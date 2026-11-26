@@ -1,4 +1,4 @@
-Status: Planned (2026-10-07).
+Status: Implemented (2026-11-26) on the dev pack `assets/world/dev_cases.json` (two matters; off by default, `CATHEDRAL_CASE_PACKS=world/dev_cases.json` loads it for one run). The journal's Case tab lists each matter with the accounts given of it, asked by typing, voice or the tab's ask control; picks, a lodge control and the city's refusal reasons; the dated review's partial or full finding; and a REQUESTS list. New accounts and reviews are toasted over whichever page is open. A bell now breaks a talk for a round leg or the lamp beat that came due during it, and the player's caption counts only hearers looking their way. Verified under the capped worker: `cargo test --workspace` green on the final code (1880 passed, 9 manual tests ignored), and a headless drive of the dev pack on 2026-11-23 whose Case tab showed checks 1–5 and 7. One account came by typing and one by the control, each with its speaker and time. A one-witness bundle got a partial finding wanting only an independent source, and two retellings of one witness counted as one source. Both reviews were held while the Words tab was open across the city; the overlay's notice line said there that a review was held, and the Case tab reported both afterwards. Lodging the second witness gave the authored full finding. A promise was listed as `SAID — words only` with nothing done. After loading a save made between lodging and review, each matter was reviewed once with the same finding. Check 6 is the pin tests (a pinned receipt outlives 70 later ones and the Case message still lists it); check 8 is the loader tests and `cathedral-headless --cases` refusing seven broken packs with a readable reason. No costs were measured. Still owed, after a reboot (the GPU driver has refused game runs since 2026-11-24): an on-screen look at what the review fixes changed after that drive, which tests pin: account rows dated `on day N` (the dev pack's mistaken barrow retelling reads `on day -1`) and the caption `heard by N people looking your way`. A spoken question takes the typed line's path and was not driven separately. Deferred: SAID rows come from a plain match on "i will", "i'll" or "i shall" in any heard line, so overheard lines can crowd the 12-row list until M7's orders; the loader does not yet refuse a fact listed twice in one inquiry or the player as reviewer, witness or subject, nor say which of several packs it refused; no test pins the Case record's use of the unknown-people rule, which M9's real cast will exercise. A loaded matter is listed from world creation; M9 decides how a case becomes known. Other deliberate limits are noted under Scope. Saves are format 2, so older slots are refused.
 
 # M4 — Accounts, inquiries and findings (the first playable dev case)
 
@@ -12,28 +12,36 @@ missing is a deterministic way to ask, evidence the player cannot lose, and a bu
 
 ## Scope
 
-- **Asking.** An explicit "ask about" control on a learned topic, and one NPC verb (e.g. `recount {fact}`, checked
-  against `knowledge::holds()`), so a spoken answer mints the same receipt as the control (D04). A model cannot
-  recount what the speaker does not hold.
-- **Evidence the player keeps.** Evidence records extend `knowledge.player_learned` with a pin and a `FactId`; the
-  knowledge README says quests own no receipt store of their own. A pinned account survives the 6-holdings /
-  64-receipts caps.
+- **Asking.** An explicit "ask about" control (as built, one per matter on the Case tab, asking whoever the crosshair
+  rests on), and one NPC verb, `recount {}`, which takes no argument and records the inquiry facts seated on the
+  speaker's sheet, so a spoken answer mints the same receipt as the control (D04). A model cannot recount what the
+  speaker does not hold.
+- **Evidence the player keeps.** Evidence records extend `knowledge.player_learned`: each receipt carries `accounts`,
+  one per speaker, and a receipt with accounts is the pin; the knowledge README says quests own no receipt store of
+  their own. A pinned account survives the 6-holdings / 64-receipts caps.
 - **Inquiries and findings.** Lodge a bundle with a reviewer. The evaluator applies data rules (independent origins,
   dated observation, identified object, confirmed account, contradiction) bound to one actor/object/incident/interval,
   and returns a partial or full finding. Missing-link text names only what the lodged bundle lacks, never unlodged
-  evidence or a suspect (D04). Two retellings of one witness are one origin.
-- **The dated review.** A review at a calendar office (a dated trigger on the existing rounds). It happens with what
-  was lodged whether or not the player is there; the result reaches the Case tab.
+  evidence or a suspect (D04). Two retellings of one witness are one origin. As built, it applies independent
+  origins, confirmed account (`recount`) and contradiction, bound by incident (an inquiry's fact list); dated
+  observation, identified object and actor/object/interval binding wait for M6 and M9.
+- **The dated review.** A review at a calendar office: lodging dates it at the next ringing of the reviewer's office,
+  and the engine holds it on that poll (`inquiry::hold_reviews`), not through the reviewer's round. It happens with
+  what was lodged whether or not the player is there; the result reaches the Case tab.
 - **Interface (D04/D05).** A request-status list showing a spoken intention, a pending request, an accepted
   undertaking, work in progress and a completed or interrupted action; an NPC's "I will…" looks different from a
-  committed action. A lodge panel, a Case tab, preserved drafts and specific refusal reasons. Open panels show change
-  notices; events missed while reading land in the Case tab. Nothing pauses.
-- **Case packs.** A loader that refuses bad cross-references with a readable error. Wire `fact_packs` into the game
-  host (`local_engine.rs` passes `fact_packs: Vec::new()` today). Packs seed only on a fresh world, never on restore
-  (D02).
+  committed action. As built, the rows are SAID, PENDING, ACCEPTED, DONE and BROKEN OFF; work in progress (UNDER WAY)
+  arrives with M7's orders. A lodge panel, a Case tab, preserved drafts and specific refusal reasons. Open panels show
+  change notices; events missed while reading land in the Case tab. Nothing pauses.
+- **Case packs.** A loader that refuses bad cross-references with a readable error. The game host reads case packs
+  (`smart_actors.knowledge.case_packs`), which carry their own fact rows, so `fact_packs` stays headless-only. Packs
+  seed only on a fresh world, never on restore (D02).
 - **Conversation obligations (Q13).** Scheduled round legs, appointments and duties break a player conversation after
-  one excuse-yourself turn.
-- **Fix: "heard by N".** The badge (`hud.rs`) counts only listeners who can see the speaker.
+  one excuse-yourself turn. As built, a round leg or the lamp beat that comes due during the talk breaks it; a leg
+  already owed when the talk began still waits, or everybody met away from their post would walk off; stock visits
+  and production stay paused by talk; and M4 has no appointment, because the review is not a physical meeting.
+- **Fix: "heard by N".** The badge (`hud.rs`) counts only listeners who can see the speaker (`heard by N people
+  looking your way`).
 
 Q3 (D08): no early real-case slice; dev mini-cases until M9.
 

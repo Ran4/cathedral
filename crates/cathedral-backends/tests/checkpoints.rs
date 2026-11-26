@@ -35,10 +35,11 @@ use cathedral_backends::{
 };
 use cathedral_sim::{
     ActorId, AreaMap, Capabilities, Checkpoint, Cognition, CognitionBusy, Engine, EngineCommand,
-    EngineConfig, EngineMessage, FakeCognition, IdleCognitionMode, ItemId, NavData,
+    EngineConfig, EngineMessage, FactId, FakeCognition, IdleCognitionMode, ItemId, NavData,
     NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv, RequestId,
     RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig, TtsBackendKind,
     Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed, custody::Confinement,
+    knowledge,
 };
 use serde_json::Value;
 
@@ -84,6 +85,8 @@ struct Assets {
     prompts: [String; 3],
     nav: Arc<NavData>,
     shelters: Arc<ShelterMap>,
+    /// The dev case pack: two small disputes among the shipped cast.
+    dev_cases: String,
 }
 
 fn assets() -> &'static Assets {
@@ -114,6 +117,7 @@ fn assets() -> &'static Assets {
             shelters: Arc::new(
                 ShelterMap::from_json_str(&read("world/shelters.json")).expect("shelters"),
             ),
+            dev_cases: read("world/dev_cases.json"),
         }
     })
 }
@@ -150,6 +154,14 @@ fn config(start: Office) -> EngineConfig {
             ..NightOfficeConfig::default()
         },
         ..EngineConfig::default()
+    }
+}
+
+/// [`config`] for a game told to load the dev case pack.
+fn config_with_dev_cases(start: Office) -> EngineConfig {
+    EngineConfig {
+        case_packs: vec![assets().dev_cases.clone()],
+        ..config(start)
     }
 }
 
@@ -190,9 +202,19 @@ impl City {
                 .expect("the generated crowd is valid");
             &crowded
         };
+        Self::build(config(start), seed, player_at)
+    }
+
+    /// The city with the dev case pack installed at its creation.
+    fn with_dev_cases(start: Office, player_at: Vec3) -> Self {
+        Self::build(config_with_dev_cases(start), &assets().seed, player_at)
+    }
+
+    fn build(config: EngineConfig, seed: &WorldSeed, player_at: Vec3) -> Self {
+        let assets = assets();
         let cognition = SharedCognition::default();
         let engine = Engine::new(
-            config(start),
+            config,
             seed,
             assets.areas.clone(),
             assets.catalog.clone(),
@@ -206,7 +228,7 @@ impl City {
             0,
             0.0,
         )
-        .expect("the shipped seed has a player");
+        .expect("the shipped city builds");
         Self {
             engine,
             cognition,
@@ -289,16 +311,21 @@ impl City {
     /// The player keeps at Ilse's shoulder, as a player walking with her
     /// would: a fresh spatial update every poll.
     fn follow_ilse(&mut self) -> (EngineCommand, i64) {
+        let command = self.stand_beside(ILSE);
+        (command, self.spatial_seq)
+    }
+
+    /// The spatial update that puts the player at `actor`'s shoulder.
+    fn stand_beside(&mut self, actor: &str) -> EngineCommand {
         self.spatial_seq += 1;
-        let command = EngineCommand::SpatialUpdate {
+        EngineCommand::SpatialUpdate {
             spatial_seq: self.spatial_seq,
             updates: vec![SpatialActorUpdate::new(
                 ActorId::from_raw(PLAYER),
-                self.position_of(ILSE) + Vec3::new(1.2, 0.0, 0.0),
+                self.position_of(actor) + Vec3::new(1.2, 0.0, 0.0),
                 None,
             )],
-        };
-        (command, self.spatial_seq)
+        }
     }
 
     /// Step until `until` holds, failing after `limit` polls.
@@ -417,7 +444,7 @@ fn assert_same_world(a: &City, c: &City) {
         event_sequence, sounds_enabled, view_cone_degrees, sound_catalog, current_time,
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, ward_moods, knowledge, fact_catalog, salience,
-        knowledge_enabled, area_adjacency, household_doors, pollen_no_salience
+        knowledge_enabled, area_adjacency, household_doors, inquiries, pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -432,6 +459,7 @@ fn republished(message: &EngineMessage) -> bool {
             | EngineMessage::ChalkStanding { .. }
             | EngineMessage::WardHeat { .. }
             | EngineMessage::ResidentStates { .. }
+            | EngineMessage::Case { .. }
     )
 }
 
@@ -949,6 +977,255 @@ fn the_weather_turns_while_bell_strokes_are_still_owed() {
     assert!(said.iter().any(
         |message| matches!(message, EngineMessage::Weather(sample) if sample.kind == WeatherKind::Rain)
     ));
+}
+
+/// A mason is kept talking from Dayspring. The High Wick bell gives him his
+/// one turn to excuse himself, and the save falls there, between the excuse
+/// and the walk. The loaded city still knows the walk he owed before the bell,
+/// so he sets off home on the same poll as in the city that never stopped. A
+/// restore that forgot it would take the walk home for the one owed when the
+/// talk began and keep him standing; a save before the bell could not tell the
+/// two apart.
+#[test]
+fn a_duty_that_comes_due_mid_talk_walks_once_after_the_restore() {
+    const MASON: &str = "b5ewk";
+    let mason = ActorId::from_raw(MASON);
+    // The ladder's own state, which has no accessor, as a checkpoint writes it.
+    let round_entry = |city: &City, pointer: &str| {
+        serde_json::to_value(city.engine.round())
+            .expect("the round encodes")
+            .pointer(pointer)
+            .cloned()
+    };
+
+    let mut a = City::new(Office::Dayspring, FAR_CORNER);
+    // Fed, and under a clear sky: hunger and rain have rungs of their own, and
+    // either would move him before the bell could.
+    a.engine
+        .world_mut()
+        .characters
+        .get_mut(&mason)
+        .expect("the mason is in the shipped cast")
+        .state
+        .needs
+        .hunger = cathedral_sim::HUNGER_MAX;
+    let mut settings = sixty_times(&mut a, 0);
+    settings.push(EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    });
+    a.step(settings);
+
+    let stood = a.position_of(MASON);
+    let beside = a.stand_beside(MASON);
+    let hail = EngineCommand::PlayerSay {
+        request_id: "hail".to_string(),
+        text: format!(
+            "{}, stay and talk with me.",
+            a.engine.world().characters[&mason].name()
+        ),
+        position_m: stood + Vec3::new(1.2, 0.0, 0.0),
+        spatial_seq: a.spatial_seq,
+    };
+    a.step(vec![beside, hail]);
+    assert_eq!(a.engine.conversation_partner(a.now), Some(&mason));
+
+    let excused = format!("/people/{MASON}/excused");
+    a.step_until(
+        320,
+        "the High Wick bell calling the mason away",
+        none,
+        |city, _| {
+            let time = city.engine.world().current_time;
+            time.is_some_and(|time| time.office == Office::HighWick)
+                && round_entry(city, &excused) == Some(Value::Bool(true))
+        },
+    );
+    assert_eq!(a.position_of(MASON), stood, "excused, and not yet walking");
+
+    let mut twins = Twins::split(a);
+    let owed = round_entry(&twins.c, &format!("/owed_at_hold/{MASON}/leg"))
+        .filter(|leg| !leg.is_null())
+        .expect("the save carries the walk he owed when the talk began");
+    // The ladder comes round again within six seconds of the excuse.
+    twins.steps(140, none);
+    let walk = format!("/people/{MASON}/travel_target");
+    for city in [&twins.a, &twins.c] {
+        assert_eq!(
+            city.engine.conversation_partner(city.now),
+            Some(&mason),
+            "the talk is still warm"
+        );
+        assert_ne!(
+            city.position_of(MASON),
+            stood,
+            "and the bell took him all the same"
+        );
+        assert_ne!(
+            round_entry(city, &walk),
+            Some(owed.clone()),
+            "on the walk the bell made due, not the one owed before it"
+        );
+    }
+}
+
+// ------------------------------------------------------------------ case packs
+
+#[test]
+fn the_dev_case_pack_installs_on_the_shipped_cast_and_a_restore_seeds_nothing() {
+    let mut a = City::with_dev_cases(Office::Dayspring, FAR_CORNER);
+    // One poll, so the save is of a city that has run and not of its seed.
+    a.step(Vec::new());
+    let world = a.engine.world();
+    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+    assert_eq!(ids, ["dev_scaffold", "dev_barrow"]);
+    // The trap is laid: two people repeat one witness, and one has the day wrong.
+    let barrow = FactId::from_raw("dev.barrow");
+    let told = |who: &str| {
+        let held = knowledge::holds(world, &ActorId::from_raw(who), &barrow)
+            .unwrap_or_else(|| panic!("{who} holds the barrow"));
+        (held.hops, held.from.map(ActorId::into_string), held.view.day_offset)
+    };
+    assert_eq!(told("b0nll"), (0, None, 0));
+    assert_eq!(told("b6clm"), (1, Some("b0nll".to_string()), -1));
+    assert_eq!(told("b5ewk"), (1, Some("b0nll".to_string()), 0));
+
+    // A restore reads the save and never a pack: the inquiries are there in a
+    // run that configures none, and are not installed a second time in a run
+    // that configures the same pack, as the game that saved does.
+    let bytes = a.capture();
+    for restoring in [config(Office::Dayspring), config_with_dev_cases(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
+        assert_eq!(c.engine.world().inquiries, world.inquiries);
+        assert_same_world(&a, &c);
+    }
+}
+
+/// An account is a row on the receipt it was given on, so it is saved with it.
+/// The restored city has the witness's account, and asking her again replaces
+/// it there exactly as it does in the city that never stopped.
+#[test]
+fn an_account_given_before_the_save_is_in_the_restored_notes() {
+    let witness = ActorId::from_raw("b0nll");
+    let beside = assets()
+        .seed
+        .character(&witness)
+        .expect("Noll is in the shipped cast")
+        .position_m
+        + Vec3::new(1.2, 0.0, 0.0);
+    let ask = |request_id: &str| EngineCommand::PlayerAsk {
+        request_id: request_id.to_string(),
+        target_id: witness.clone(),
+        inquiry_id: "dev_barrow".to_string(),
+    };
+    let accounts = |city: &City| {
+        let notes = &city.engine.world().knowledge.player_learned;
+        notes[&FactId::from_raw("dev.barrow")].accounts.clone()
+    };
+
+    let mut a = City::with_dev_cases(Office::Dayspring, beside);
+    let said = a.step(vec![ask("before")]);
+    assert!(said.iter().any(|message| matches!(
+        message,
+        EngineMessage::CommandResult { request_id, success: true, .. } if request_id == "before"
+    )));
+    let given = accounts(&a);
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].origin.as_ref(), Some(&witness), "she was there");
+
+    let mut twins = Twins::split(a);
+    assert_eq!(accounts(&twins.c), given);
+    twins.steps(40, |_, poll| {
+        if poll == 20 {
+            vec![ask("after")]
+        } else {
+            Vec::new()
+        }
+    });
+    let again = accounts(&twins.c);
+    assert_eq!(again.len(), 1);
+    assert_ne!(again[0].told, given[0].told, "asked again, her row was replaced");
+}
+
+/// Acceptance 7. Two witnesses are asked and their accounts lodged in the
+/// morning, and the save falls before the review at High Wick. The loaded
+/// city holds that review on the same poll as the city that never stopped,
+/// finds the same thing, and neither holds it a second time.
+#[test]
+fn a_lodged_bundle_is_reviewed_once_after_the_restore() {
+    let (witnesses, reviewer) = (["b6clm", "b5ewk"], "bn9et");
+    let scaffold = FactId::from_raw("dev.scaffold");
+    let succeeded = |said: &[EngineMessage], id: &str| {
+        said.iter().any(|message| {
+            matches!(
+                message,
+                EngineMessage::CommandResult { request_id, success: true, .. } if request_id == id
+            )
+        })
+    };
+
+    let mut a = City::with_dev_cases(Office::Dayspring, FAR_CORNER);
+    for witness in witnesses {
+        let beside = a.stand_beside(witness);
+        let ask = EngineCommand::PlayerAsk {
+            request_id: witness.to_string(),
+            target_id: ActorId::from_raw(witness),
+            inquiry_id: "dev_scaffold".to_string(),
+        };
+        let said = a.step(vec![beside, ask]);
+        assert!(succeeded(&said, witness), "{witness} gives an account");
+    }
+    let beside = a.stand_beside(reviewer);
+    let lodge = EngineCommand::PlayerLodge {
+        request_id: "lodge".to_string(),
+        inquiry_id: "dev_scaffold".to_string(),
+        accounts: witnesses
+            .map(|witness| (scaffold.clone(), ActorId::from_raw(witness)))
+            .to_vec(),
+    };
+    let said = a.step(vec![beside, lodge]);
+    assert!(succeeded(&said, "lodge"), "the reviewer takes both");
+    let inquiry = &a.engine.world().inquiries[0];
+    assert_eq!(inquiry.id, "dev_scaffold");
+    assert!(
+        inquiry.review_due.is_some() && inquiry.finding.is_none(),
+        "lodged, and not yet reviewed"
+    );
+
+    let reviews = |said: &[EngineMessage]| {
+        let held = "[inquiry] review of 'dev_scaffold' held at High Wick, day 0: ";
+        said.iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::Diagnostic(line) if line.starts_with(held))
+            })
+            .count()
+    };
+    let findings = |said: &[EngineMessage]| {
+        said.iter()
+            .filter(|message| {
+                matches!(
+                    message,
+                    EngineMessage::Case { inquiries }
+                        if inquiries[0].finding.as_ref().is_some_and(|finding| finding.full)
+                )
+            })
+            .count()
+    };
+    let found = |city: &City| city.engine.world().inquiries[0].finding.clone();
+
+    let mut twins = Twins::split(a);
+    // Dayspring to High Wick is five game hours: 250 polls at sixty times.
+    let mut said = twins.steps(270, sixty_times);
+    assert_eq!((reviews(&said), findings(&said)), (1, 1));
+    let finding = found(&twins.c).expect("the restored city held the review");
+    assert_eq!(Some(&finding), found(&twins.a).as_ref());
+    assert_eq!((finding.accounts, finding.sources), (2, 2));
+    assert!(finding.missing.is_empty(), "two people who were there");
+
+    said.extend(twins.steps(200, none));
+    assert_eq!((reviews(&said), findings(&said)), (1, 1), "held once, told once");
+    assert_eq!(found(&twins.c), Some(finding));
 }
 
 // ------------------------------------------------------------ conservation

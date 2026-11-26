@@ -975,11 +975,11 @@ struct Townsperson {
     /// returns the instant untouched at zero, so at `extra_ambient_npcs: 0`
     /// nothing in this file reads a different clock than it did before.
     leg_lag_share: f64,
-    /// A pressing rung (curfew, parched) came due while they were held in a
-    /// conversation, and the pressure has been injected as a `system:` percept:
-    /// they have had their one turn to excuse themselves, and the next pressing
-    /// decision walks them regardless of what they said. Cleared once the
-    /// exchange lapses.
+    /// A pressing rung (curfew, parched, famished) or a duty of the day came
+    /// due while they were held in a conversation, and the pressure has been
+    /// injected as a `system:` percept: they have had their one turn to excuse
+    /// themselves, and the next pressing decision walks them regardless of what
+    /// they said. Cleared once the exchange lapses.
     excused: bool,
 }
 
@@ -1185,6 +1185,14 @@ pub struct Round {
     /// this memory, the nearest counter would refuse them again forever, and
     /// filtering before the first visit would erase the visible refusal scene.
     knowledge_refused_buyers: BTreeSet<ActorId>,
+    /// What each held person's day already asked of them when their
+    /// conversation began, kept while the hold lasts. It is how [`run_ladder`]
+    /// tells a duty whose bell rang mid-talk, which breaks the hold, from one
+    /// that was already owed when the talk began, which waits — and a bell
+    /// that starts no new leg, or names the same place again, owes nothing new.
+    /// Saved: a restore that forgot it would take the walk the bell made due
+    /// for the one owed before it and never send them on.
+    owed_at_hold: BTreeMap<ActorId, OwedAtHold>,
     /// A person's next turn at the ward's air, in **game-days** — never real
     /// seconds (`features/knowledge_and_rumor/`, M2).
     ///
@@ -1279,6 +1287,17 @@ pub struct Round {
     /// empty between ticks, so it never affects `Clone`/`PartialEq`.
     #[serde(skip)]
     ladder_scratch: Vec<ActorId>,
+}
+
+/// The duties a held person already owed when their talk began
+/// ([`Round::owed_at_hold`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct OwedAtHold {
+    /// Where the round (rung 9) was sending them: the post they were stopped
+    /// on the way to, or `None` when no leg was live.
+    leg: Option<Vec3>,
+    /// Whether the lamp window was open, so a keeper's beat was already owed.
+    lamps: bool,
 }
 
 impl Round {
@@ -5883,6 +5902,17 @@ fn active_leg(legs: &[RoundLeg], office: Office, weekday: Weekday) -> Option<&Ro
     pick(&|leg| leg.from <= office && eligible(leg)).or_else(|| pick(&eligible))
 }
 
+/// Rung 9's leg: the active one on the person's own lagged clock, or none at
+/// night for anyone the curfew sends home ([`decide`] says why). Also what
+/// [`run_ladder`] records as owed when a conversation hold begins.
+fn round_leg(person: &Townsperson, time: WorldTime) -> Option<&RoundLeg> {
+    if matches!(time.office, Office::Snuffing | Office::Watch) && !person.curfew_exempt {
+        return None;
+    }
+    let leg_time = person.leg_time(time);
+    active_leg(&person.legs, leg_time.office, leg_time.weekday)
+}
+
 /// Side caches introduced by word refusals, separate from the fact store.
 /// Node overhead follows Knowledge::footprint_bytes's conservative estimate.
 pub(crate) fn knowledge_auxiliary_bytes(round: &Round) -> usize {
@@ -5909,7 +5939,8 @@ pub(crate) fn knowledge_auxiliary_bytes(round: &Round) -> usize {
 /// deferrable rungs skip them and a finished draw does not send them home —
 /// because nobody walks off mid-conversation. The pressing rungs (curfew,
 /// parched) still break the hold, after one turn to excuse themselves
-/// ([`run_ladder`]) — and a `go_to` errand never waits for it at all: leaving
+/// ([`run_ladder`]) — as does a round leg or a lamp beat whose bell rings while
+/// they talk — and a `go_to` errand never waits for it at all: leaving
 /// is the character's own decision, made in the same reply as the goodbye. The
 /// hold ends when the exchange goes cold and the caller stops naming them.
 ///
@@ -7785,6 +7816,17 @@ fn delivery_point(person: &Townsperson, office: Office, weekday: Weekday) -> Vec
 /// is converted into a `system:` percept on the standard self-correction
 /// channel, so the LLM gets one turn to excuse itself; the next one walks them
 /// regardless of what it said.
+///
+/// A duty of the day breaks the hold the same way once its bell rings *during*
+/// the talk: a round leg (9) for anyone who has legs, and the lamp beat (8½).
+/// [`Round::owed_at_hold`] remembers what each hold began owing — the leg's
+/// destination and whether the lamp window was open — and a walk to anywhere
+/// else, or a beat when the window has opened since, is given
+/// [`DUTY_PRESSURE`] and the one excuse turn. A duty already owed when the talk
+/// began — the post they were stopped on the way to, the taper put down to
+/// answer — still waits for the lapse, across any bell that starts no new leg.
+/// The hold set does not say who is talking to the player, so two NPCs deep in
+/// talk part at the bell as well.
 fn run_ladder(
     round: &mut Round,
     world: &mut World,
@@ -7795,6 +7837,10 @@ fn run_ladder(
     nudges: &mut Vec<ActorId>,
 ) {
     let time = clock.at(now);
+    // A lapsed hold forgets what it owed; the next one begins afresh.
+    round
+        .owed_at_hold
+        .retain(|id, _| in_conversation.contains(id));
     // Reuse the scratch allocation across ticks: iterating the cast while the
     // body mutates `round.people`/`world` needs the ids cloned into a buffer,
     // but the buffer's own allocation is reused (drained empty and restored),
@@ -7813,6 +7859,18 @@ fn run_ladder(
         }
         if !world.is_present(&id) {
             continue;
+        }
+        // What the hold owes is taken when the talk begins, ahead of the
+        // committed-errand skips below: a talk begun in a stall queue or over a
+        // meal at the pitch otherwise recorded only once the errand cleared,
+        // owing whatever leg a bell rang in meanwhile, and so never broke for it.
+        let held = in_conversation.contains(&id);
+        if held && !round.owed_at_hold.contains_key(&id) {
+            let owed = OwedAtHold {
+                leg: round_leg(&round.people[&id], time).map(|leg| leg.at),
+                lamps: lamp_window(time.office),
+            };
+            round.owed_at_hold.insert(id.clone(), owed);
         }
         // The escort's feet come before the committed-errand skips below: an
         // officer who took somebody in charge *mid-errand* — halfway to the
@@ -7833,7 +7891,6 @@ fn run_ladder(
         if round.people[&id].food.is_some() {
             continue;
         }
-        let held = in_conversation.contains(&id);
         let (phase, epoch, next_decision, excused) = {
             let person = &round.people[&id];
             (
@@ -7901,6 +7958,21 @@ fn run_ladder(
                 nudges,
             );
         }
+
+        // A duty whose bell rang during the talk presses like the rungs above:
+        // a leg's walk to anywhere but the place owed when the hold began, or
+        // the lamp beat once the window has opened since. What was owed then
+        // is left deferrable. An unpressed `Travel` for someone with legs is
+        // only ever rung 9's.
+        let came_due_mid_talk = held
+            && round.owed_at_hold.get(&id).is_some_and(|owed| match &decision {
+                Decision::Travel(target) => {
+                    !round.people[&id].legs.is_empty() && owed.leg != Some(*target)
+                }
+                Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
+                _ => false,
+            });
+        let pressure = pressure.or(came_due_mid_talk.then_some(DUTY_PRESSURE));
 
         // The hold: mid-conversation, the deferrable rungs wait. The cadence is
         // left untouched — exactly like the old player-only skip — so the first
@@ -8020,6 +8092,11 @@ const FAMISHED_PRESSURE: &str =
 /// ([`Round::tick_road_parties`]), never after.
 const ROAD_RETURN_PRESSURE: &str =
     "system: the road party is leaving — you must go to the gate; excuse yourself.";
+/// A round leg or a lamp beat that came due while its owner was held in talk:
+/// the bell of a new office rang mid-conversation ([`run_ladder`]). It names no
+/// destination, because the leg that came due may be the walk home to dinner.
+const DUTY_PRESSURE: &str =
+    "system: the bell has rung and you are due elsewhere — excuse yourself and go.";
 
 /// Minimum rain intensity this actor waits out once they have taken cover.
 /// The threshold is chosen from semantic severity and occupation, while the
@@ -8494,12 +8571,7 @@ fn decide(
     // evening tide is the Lamplight home leg, three game hours before curfew,
     // the longest hold there is (45 game minutes of a 3-hour office) is walked
     // off long before anyone is yanked back.
-    let leg_time = person.leg_time(time);
-    let leg = if night && !person.curfew_exempt {
-        None
-    } else {
-        active_leg(&person.legs, leg_time.office, leg_time.weekday)
-    };
+    let leg = round_leg(person, time);
     if let Some(leg) = leg {
         let radius = if leg.is_home {
             HOME_ARRIVE_RADIUS_M

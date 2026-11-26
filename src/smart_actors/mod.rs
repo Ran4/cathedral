@@ -17,6 +17,7 @@ pub mod saving;
 
 mod actor_sheet;
 mod area_debug;
+mod case_ui;
 mod chat;
 mod clock;
 mod config_menu;
@@ -155,7 +156,7 @@ impl Default for MarksSettings {
 }
 
 /// What the city knows: the one ablation switch
-/// (`features/knowledge_and_rumor/`, D49).
+/// (`features/knowledge_and_rumor/`, D49), and the case packs laid over it.
 #[derive(Resource, Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct KnowledgeSettings {
@@ -163,11 +164,19 @@ pub struct KnowledgeSettings {
     /// It gates **readers and writers both**, so a run with it off is a city
     /// with no knowledge layer rather than one accumulating state nobody reads.
     pub enabled: bool,
+    /// Case packs a fresh world starts with (`cathedral_sim::inquiry`), as
+    /// paths under `assets/`: `["world/dev_cases.json"]`. A pack the loader
+    /// refuses leaves the cast offline with the loader's reason on the HUD.
+    /// `CATHEDRAL_CASE_PACKS=a.json,b.json` replaces the list for one run.
+    pub case_packs: Vec<String>,
 }
 
 impl Default for KnowledgeSettings {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            case_packs: Vec::new(),
+        }
     }
 }
 
@@ -599,13 +608,20 @@ impl Plugin for SmartActorsPlugin {
         // Receipts remain readable when the actor engine is disabled.
         app.init_resource::<journal_ui::JournalUiState>()
             .init_resource::<journal_ui::PlayerJournal>()
+            .init_resource::<case_ui::PlayerCase>()
+            // The Case page reads a load to open at its top; idempotent beside
+            // the engine's own registration below.
+            .add_message::<saving::WorldLoaded>()
             .init_resource::<crate::map::WardHeatState>()
             .add_systems(Startup, journal_ui::spawn_journal_ui)
             .add_systems(
                 Update,
                 (
                     journal_ui::toggle_journal,
+                    journal_ui::switch_journal_tab,
                     journal_ui::refresh_journal_ui,
+                    case_ui::refresh_case_tab,
+                    case_ui::tint_case_buttons,
                     journal_ui::scroll_journal,
                     journal_ui::update_journal_ui,
                 )
@@ -691,6 +707,14 @@ impl Plugin for SmartActorsPlugin {
                 inventory_ui::handle_inventory_actions
                     .after(inventory_ui::handle_inventory_tile_clicks)
                     .before(inventory_ui::refresh_inventory_ui),
+            )
+            // Likewise the Case tab's buttons, which put asks and lodgings to
+            // the engine; the page itself is drawn by the always-on block.
+            .add_systems(
+                Update,
+                case_ui::case_buttons
+                    .after(journal_ui::switch_journal_tab)
+                    .before(case_ui::refresh_case_tab),
             )
             .add_systems(
                 PostUpdate,
@@ -1034,6 +1058,7 @@ struct HotChannels<'w, 's> {
     /// because it changes with every step taken near a door.
     chalk: ResMut<'w, crate::city::ChalkStanding>,
     journal: ResMut<'w, journal_ui::PlayerJournal>,
+    case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
@@ -1201,6 +1226,7 @@ fn drain_bridge_messages(
                     &mut hot.law,
                     &mut hot.chalk,
                     &mut hot.journal,
+                    &mut hot.case,
                     &mut hot.ward_heat,
                     hot.time.elapsed_secs_f64(),
                 );
@@ -1246,18 +1272,21 @@ fn drain_bridge_messages(
                 );
                 hud.clear_world_transients();
                 // Each is republished by the new engine's first poll, except
-                // an empty journal, which is simply never sent.
+                // an empty journal and a city with no inquiries, which are
+                // simply never sent.
                 hot.movement.0.clear();
                 hot.dogs.0.clear();
                 *hot.weather = WorldWeatherState::default();
                 *hot.chalk = default();
                 *hot.journal = default();
+                *hot.case = default();
                 *hot.ward_heat = default();
                 *world_clock = default();
                 *presentation.grips = default();
-                // The speech presentation, the bodies' sweeps, the sky and the
-                // soundscape's edges each forget the old world on this, the
-                // speech before it takes in the new world's first lines.
+                // The speech presentation, the bodies' sweeps, the sky, the
+                // soundscape's edges and the Case page's place each forget the
+                // old world on this, the speech before it takes in the new
+                // world's first lines.
                 presentation.loaded.write(saving::WorldLoaded);
                 hud.toast(if was_recording {
                     format!("{message}. What you were saying was not heard.")
@@ -1385,6 +1414,7 @@ fn process_engine_message(
     // what is within reach moves and not merely when a message arrives.
     chalk: &mut ResMut<crate::city::ChalkStanding>,
     journal: &mut ResMut<journal_ui::PlayerJournal>,
+    case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
     received_at_seconds: f64,
 ) {
@@ -1549,11 +1579,10 @@ fn process_engine_message(
             text,
             speaker_position_m,
             recipient_ids,
+            witness_ids,
             speaker_name_for_player,
         } => {
             let speaker_id = model::actor_id_from_sim(&speaker_id);
-            let recipients: Vec<model::ActorId> =
-                recipient_ids.iter().map(model::actor_id_from_sim).collect();
             if !valid_ui_text(&speaker_name_for_player, 256)
                 || !valid_ui_text(&text, PLAYER_SPEECH_MAX_CHARS)
                 || mirror.actor(&speaker_id).is_none()
@@ -1561,14 +1590,22 @@ fn process_engine_message(
                 hud.toast("Discarded invalid speech data from the actor engine");
                 return;
             }
-            let player_heard =
-                speaker_id.0 == PLAYER_ID || recipients.iter().any(|id| id.0 == PLAYER_ID);
+            let player_heard = speaker_id.0 == PLAYER_ID
+                || recipient_ids.iter().any(|id| id.as_str() == PLAYER_ID);
             if !player_heard {
                 return;
             }
-            let recipient_count = recipients
+            // Somebody's "I will…" is listed as words, apart from anything
+            // asked of the city or done in it.
+            if speaker_id.0 != PLAYER_ID && case_ui::sounds_like_a_promise(&text) {
+                case.note_speech(&speaker_name_for_player, &text);
+            }
+            // Only the listeners who could see the speaker: a speaker cannot
+            // tell who else, behind a back or round a corner, caught the words.
+            let recipient_count = witness_ids
                 .iter()
-                .filter(|recipient| **recipient != speaker_id && mirror.actor(recipient).is_some())
+                .map(model::actor_id_from_sim)
+                .filter(|witness| *witness != speaker_id && mirror.actor(witness).is_some())
                 .count();
             presentation.speech.write(speech::PresentSpeech {
                 event_seq: message_seq,
@@ -1851,6 +1888,23 @@ fn process_engine_message(
                 **journal = next;
             }
         }
+        EngineMessage::Case { inquiries } => {
+            // Prose the sim has already resolved through the player, and two
+            // handles the host only ever hands back: there is nothing to check.
+            if case.inquiries != inquiries {
+                // The toast holds one line, so the last of them stands; the
+                // overlay's notice line repeats it over whichever page is open.
+                if case.synced {
+                    for notice in case_ui::notices(&case.inquiries, &inquiries) {
+                        hud.toast(notice);
+                    }
+                }
+                case.inquiries = inquiries;
+            }
+            if !case.synced {
+                case.synced = true;
+            }
+        }
         EngineMessage::WardHeat { wards } => {
             if ward_heat.wards != wards {
                 ward_heat.wards = wards;
@@ -1920,6 +1974,14 @@ fn process_engine_message(
             if known && !success {
                 let code = truncate_owned(error_code.unwrap_or_else(|| "error".into()), 64);
                 hud.toast(format!("{code}: {}", truncate_owned(message, 260)));
+            } else if case.awaits(&request_id) {
+                // An ask or a lodging from the Case tab. A refusal is the
+                // city's own reason in its own words, so it is shown as it
+                // came; what was granted shows on the tab itself.
+                if !success {
+                    hud.toast(message.clone());
+                }
+                case.settle(&request_id, success, message);
             }
         }
         EngineMessage::Status(status) => apply_status(status, mirror, runtime, hud),
@@ -3376,6 +3438,12 @@ mod tests {
     }
 
     fn ready_fake_plugin_app_saving_to(saves: std::path::PathBuf) -> App {
+        ready(fake_plugin_app(saves, &[]))
+    }
+
+    /// The same city with case packs laid over it, not yet pumped: a pack the
+    /// loader refuses never comes online.
+    fn fake_plugin_app(saves: std::path::PathBuf, case_packs: &[&str]) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
             .init_asset::<Mesh>()
@@ -3413,6 +3481,10 @@ mod tests {
                 uv_binary: "uv".into(),
                 tts_backend: "local".into(),
                 pause_microphone_during_npc_voice: true,
+                knowledge: KnowledgeSettings {
+                    case_packs: case_packs.iter().map(|path| path.to_string()).collect(),
+                    ..default()
+                },
                 ..SmartActorsConfig::default()
             })
             .with_saves_dir(saves),
@@ -3425,7 +3497,10 @@ mod tests {
         app.world_mut()
             .resource_mut::<interaction::MicrophoneInputState>()
             .enabled = false;
+        app
+    }
 
+    fn ready(mut app: App) -> App {
         let deadline = std::time::Instant::now() + Duration::from_secs(8);
         while std::time::Instant::now() < deadline
             && !app.world().resource::<SmartActorRuntime>().ready
@@ -3839,6 +3914,639 @@ mod tests {
         let mut texts = world.query::<&Text>();
         assert!(texts.iter(world).any(|text| text.0 == row.attribution));
         assert!(texts.iter(world).any(|text| text.0 == row.word));
+    }
+
+    /// The city with the development case pack laid over it: two matters, both
+    /// reviewed by the bencher bn9et.
+    fn ready_dev_case_app_saving_to(saves: std::path::PathBuf) -> App {
+        ready(fake_plugin_app(saves, &["world/dev_cases.json"]))
+    }
+
+    fn matters(app: &App) -> Vec<cathedral_sim::CaseInquiry> {
+        app.world()
+            .resource::<case_ui::PlayerCase>()
+            .inquiries
+            .clone()
+    }
+
+    fn texts(app: &mut App) -> Vec<String> {
+        let world = app.world_mut();
+        let mut texts = world.query::<&Text>();
+        texts.iter(world).map(|text| text.0.clone()).collect()
+    }
+
+    /// Press a button by its `Name`, as the drive's `click` does.
+    fn click(app: &mut App, name: &str) {
+        let world = app.world_mut();
+        let mut buttons = world.query::<(&Name, &mut Interaction)>();
+        let (_, mut interaction) = buttons
+            .iter_mut(world)
+            .find(|(button, _)| button.as_str() == name)
+            .unwrap_or_else(|| panic!("no button is named {name}"));
+        *interaction = Interaction::Pressed;
+        app.update();
+    }
+
+    /// Put the player `metres` from `actor`, as somebody who knows them, where
+    /// the sim measures earshot from. This app's player never moves, so no
+    /// position report of the host's comes to say otherwise. Returns the
+    /// actor's name.
+    fn stand_from(app: &mut App, actor: &str, metres: f64) -> String {
+        let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+        let sim = engine.world_mut().expect("the engine is live");
+        let actor = cathedral_sim::ActorId::from_raw(actor);
+        let player = sim.player_id().expect("one player").clone();
+        let at = sim.characters[&actor].position_m() + cathedral_sim::Vec3::new(metres, 0.0, 0.0);
+        let me = &mut sim.characters.get_mut(&player).unwrap().state;
+        me.position_m = at;
+        me.knows.insert(actor.clone());
+        sim.characters[&actor].sheet.name.clone()
+    }
+
+    /// Stand the player at `witness`'s shoulder as somebody who knows them, and
+    /// have the witness recount `fact`. Returns the witness's name and the
+    /// stamp of the telling.
+    fn stage_account(app: &mut App, witness: &str, fact: &str) -> (String, String) {
+        let name = stand_from(app, witness, 1.2);
+        let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+        let sim = engine.world_mut().expect("the engine is live");
+        let key = sim
+            .knowledge
+            .key_of(&cathedral_sim::FactId::from_raw(fact))
+            .expect("the pack's fact");
+        cathedral_sim::knowledge::recount(sim, &cathedral_sim::ActorId::from_raw(witness), key)
+            .expect("a witness in earshot");
+        let now = sim.current_time.expect("the clock runs");
+        (name, format!("{}, day {}", now.office.label(), now.day))
+    }
+
+    /// Rest the crosshair on `actor`, or on nobody. The focus pass runs after
+    /// the page's buttons and aims from this app's fixed camera, so this holds
+    /// for the next frame only.
+    fn face(app: &mut App, actor: Option<&str>) {
+        app.world_mut().resource_mut::<ActorFocus>().actor =
+            actor.map(|id| targeting::FocusedActor {
+                actor_id: model::ActorId(id.into()),
+                entity: Entity::PLACEHOLDER,
+                ray_distance_m: 1.2,
+                body_distance_m: 1.2,
+            });
+    }
+
+    fn picks(app: &App) -> usize {
+        app.world().resource::<case_ui::PlayerCase>().picked.len()
+    }
+
+    fn requests(app: &App) -> Vec<case_ui::RequestRow> {
+        app.world()
+            .resource::<case_ui::PlayerCase>()
+            .requests
+            .clone()
+    }
+
+    /// How many lines on screen end with `mark`.
+    fn marked(app: &mut App, mark: &str) -> usize {
+        texts(app)
+            .iter()
+            .filter(|text| text.ends_with(mark))
+            .count()
+    }
+
+    /// The overlay's own notice line, while it is on show.
+    fn overlay_notice(app: &mut App) -> Option<String> {
+        let world = app.world_mut();
+        let mut notices =
+            world.query_filtered::<(&Text, &Node), With<journal_ui::JournalNoticeText>>();
+        let (text, node) = notices.single(world).expect("the overlay's notice line");
+        (node.display == Display::Flex).then(|| text.0.clone())
+    }
+
+    /// Put a partial finding on the first matter, as a review held now would.
+    /// Returns the stamp it was held at.
+    fn stage_finding(app: &mut App) -> String {
+        let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+        let sim = engine.world_mut().expect("the engine is live");
+        let held = sim.current_time.expect("the clock runs");
+        sim.inquiries[0].finding = Some(cathedral_sim::inquiry::Finding {
+            held,
+            accounts: 1,
+            sources: 1,
+            missing: vec![cathedral_sim::inquiry::Support::IndependentSource],
+        });
+        format!("{}, day {}", held.office.label(), held.day)
+    }
+
+    /// M4 acceptance 6, at the screen: what the player was told stays on the
+    /// Case tab. The tab opens from its pill and lists every matter; an account
+    /// appears under its matter with who gave it, when, and what it rests on;
+    /// and a review's finding is reported there.
+    #[test]
+    fn the_case_tab_lists_each_matter_with_its_accounts_and_its_finding() {
+        let mut app = ready_dev_case_app_saving_to(test_saves_dir());
+        update_until(&mut app, "the matters", |app| matters(app).len() == 2);
+        tap_overlay_key(&mut app, journal_key());
+        assert_eq!(
+            app.world().resource::<JournalUiState>().tab,
+            journal_ui::JournalTab::Words
+        );
+        click(&mut app, "Journal tab: Case");
+        assert_eq!(
+            app.world().resource::<JournalUiState>().tab,
+            journal_ui::JournalTab::Case
+        );
+        {
+            let world = app.world_mut();
+            let mut case = world.query_filtered::<&Node, With<journal_ui::CaseEntriesRoot>>();
+            assert_eq!(case.single(world).unwrap().display, Display::Flex);
+            let mut words = world.query_filtered::<&Node, With<journal_ui::JournalEntriesRoot>>();
+            assert_eq!(words.single(world).unwrap().display, Display::None);
+        }
+        let reviewer = matters(&app)[0].reviewer.clone();
+        let nothing_lodged = format!("Reviewer: {reviewer} — nothing lodged yet");
+        let shown = texts(&mut app);
+        for line in [
+            "The scaffold pole that fell behind the lodge",
+            "The lime barrow gone from the kiln gate",
+        ] {
+            assert!(shown.iter().any(|text| text == line), "{line}: {shown:?}");
+        }
+        assert_eq!(
+            shown.iter().filter(|text| **text == nothing_lodged).count(),
+            2,
+            "{shown:?}"
+        );
+
+        let (name, told) = stage_account(&mut app, "b6clm", "dev.scaffold");
+        let row = format!("{name} — {told}");
+        update_until(&mut app, "the account on the Case tab", |app| {
+            texts(app).iter().any(|text| text.starts_with(&row))
+        });
+        let shown = texts(&mut app);
+        let line = shown.iter().find(|text| text.starts_with(&row)).unwrap();
+        assert!(line.ends_with(" — saw it themselves"), "{line}");
+        let word = format!("“{}”", matters(&app)[0].accounts[0].word);
+        assert!(word.contains("scaffold pole"), "{word}");
+        assert!(shown.contains(&word), "{shown:?}");
+
+        let held = stage_finding(&mut app);
+        let finding = format!(
+            "Reviewed at {held}: Not established. 1 account read, from 1 source. Still \
+             wanting: a further account that does not trace back to the same person."
+        );
+        update_until(&mut app, "the finding on the Case tab", |app| {
+            texts(app).contains(&finding)
+        });
+        let shown = texts(&mut app);
+        assert!(
+            shown.contains(&format!("Reviewer: {reviewer}")),
+            "{shown:?}"
+        );
+        assert!(shown.iter().any(|text| text.starts_with(&row)), "{shown:?}");
+    }
+
+    /// M4 acceptance 1, by the control: with a witness under the crosshair and
+    /// in earshot, the Case tab's ask button puts their account under the
+    /// matter and their answer in the request list, and nobody has to speak.
+    /// The one notice it raises is for the new account. With nobody faced it
+    /// says what it needs and asks nothing.
+    #[test]
+    fn the_ask_control_records_the_account_of_whoever_the_player_faces() {
+        let mut app = ready_dev_case_app_saving_to(test_saves_dir());
+        update_until(&mut app, "the matters", |app| matters(app).len() == 2);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+
+        let name = stand_from(&mut app, "b6clm", 1.2);
+        // The control names her as the projection does when it is pressed.
+        let as_faced = app
+            .world()
+            .resource::<model::WorldMirror>()
+            .actor(&model::ActorId("b6clm".into()))
+            .expect("she is in the city")
+            .name_for_player
+            .clone();
+        face(&mut app, Some("b6clm"));
+        click(&mut app, "Case ask: dev_scaffold");
+        let shown = texts(&mut app);
+        for line in [
+            format!("Ask {as_faced} about this"),
+            format!(
+                "PENDING — Asking {as_faced} about “The scaffold pole that fell behind the lodge”"
+            ),
+        ] {
+            assert!(shown.contains(&line), "{line}: {shown:?}");
+        }
+
+        update_until(&mut app, "her account", |app| {
+            !matters(app)[0].accounts.is_empty()
+        });
+        let account = matters(&app)[0].accounts[0].clone();
+        assert_eq!(account.speaker_name, name);
+        assert!(account.word.contains("scaffold pole"), "{account:?}");
+        let answer = format!("DONE — {name} tells you: \"{}\"", account.word);
+        update_until(&mut app, "her answer in the request list", |app| {
+            texts(app).contains(&answer)
+        });
+        let shown = texts(&mut app);
+        let row = format!("{name} — ");
+        assert!(
+            shown
+                .iter()
+                .any(|text| text.starts_with(&row) && text.ends_with(" — saw it themselves")),
+            "{shown:?}"
+        );
+        assert!(shown.contains(&format!("“{}”", account.word)), "{shown:?}");
+        assert!(
+            !shown.iter().any(|text| text.starts_with("PENDING")),
+            "{shown:?}"
+        );
+        assert_eq!(
+            toast(&app),
+            Some(format!(
+                "New account: {name} on The scaffold pole that fell behind the lodge"
+            )),
+            "the account is announced; the answer is on the tab, not in a toast"
+        );
+
+        face(&mut app, None);
+        click(&mut app, "Case ask: dev_barrow");
+        assert_eq!(toast(&app).as_deref(), Some("Face someone to ask them"));
+        assert_eq!(
+            app.world().resource::<case_ui::PlayerCase>().requests.len(),
+            1
+        );
+    }
+
+    /// M4 acceptance 2, at the lodge control, and the draft it keeps. Picked
+    /// accounts are marked and counted; a lodging the reviewer is not there to
+    /// take is refused in the city's own words, on the HUD and in the overlay,
+    /// and the picks outlive it, the overlay closing and a turn of the page.
+    /// Beside the reviewer the same picks are taken, a review is dated and the
+    /// draft is spent.
+    #[test]
+    fn a_refused_lodging_keeps_the_picks_and_the_reviewer_takes_them_when_there() {
+        let mut app = ready_dev_case_app_saving_to(test_saves_dir());
+        stage_account(&mut app, "b6clm", "dev.scaffold");
+        stage_account(&mut app, "b5ewk", "dev.scaffold");
+        update_until(&mut app, "both accounts", |app| {
+            matters(app)
+                .first()
+                .is_some_and(|matter| matter.accounts.len() == 2)
+        });
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+
+        click(&mut app, "Case lodge: dev_scaffold");
+        assert_eq!(
+            toast(&app).as_deref(),
+            Some("Pick the accounts to lodge first")
+        );
+        click(&mut app, "Case account: dev.scaffold b6clm");
+        click(&mut app, "Case account: dev.scaffold b5ewk");
+        assert_eq!(picks(&app), 2);
+        assert_eq!(marked(&mut app, " — PICKED"), 2);
+
+        // Sixty metres from the reviewer.
+        let reviewer = stand_from(&mut app, "bn9et", 60.0);
+        update_until(&mut app, "the reviewer by name", |app| {
+            matters(app)[0].reviewer == reviewer
+        });
+        let lodge = format!("Lodge 2 with {reviewer}");
+        update_until(&mut app, "the count on the lodge control", |app| {
+            texts(app).contains(&lodge)
+        });
+        stand_from(&mut app, "bn9et", 60.0);
+        click(&mut app, "Case lodge: dev_scaffold");
+        let pending = format!(
+            "PENDING — Lodging 2 with {reviewer} about “The scaffold pole that fell behind the \
+             lodge”"
+        );
+        let shown = texts(&mut app);
+        assert!(shown.contains(&pending), "{shown:?}");
+        let refusal = format!("{reviewer} is not here to take it");
+        update_until(&mut app, "the refusal in the overlay", |app| {
+            overlay_notice(app).as_deref() == Some(refusal.as_str())
+        });
+        assert_eq!(toast(&app).as_deref(), Some(refusal.as_str()));
+        let broken_off = format!("BROKEN OFF — {refusal}");
+        let shown = texts(&mut app);
+        assert!(shown.contains(&broken_off), "{shown:?}");
+        assert_eq!(picks(&app), 2, "a refusal keeps the draft");
+        assert!(matters(&app)[0].review_at.is_none());
+
+        // Close the journal, open it again, turn to the other page and back.
+        tap_overlay_key(&mut app, journal_key());
+        assert!(!app.world().resource::<JournalUiState>().open);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Words");
+        click(&mut app, "Case account: dev.scaffold b6clm");
+        assert_eq!(
+            picks(&app),
+            2,
+            "the page that is not on show takes no presses"
+        );
+        click(&mut app, "Journal tab: Case");
+        assert_eq!(picks(&app), 2);
+        assert_eq!(marked(&mut app, " — PICKED"), 2);
+
+        // At the reviewer's shoulder.
+        stand_from(&mut app, "bn9et", 1.2);
+        click(&mut app, "Case lodge: dev_scaffold");
+        let review = format!("Reviewer: {reviewer} — review at High Wick, day ");
+        update_until(&mut app, "the dated review", |app| {
+            texts(app).iter().any(|text| text.starts_with(&review))
+        });
+        update_until(&mut app, "the draft spent", |app| picks(app) == 0);
+        app.update();
+        let shown = texts(&mut app);
+        assert_eq!(marked(&mut app, " — LODGED"), 2, "{shown:?}");
+        assert_eq!(marked(&mut app, " — PICKED"), 0, "{shown:?}");
+        assert!(
+            shown.contains(&format!("Lodge 0 with {reviewer}")),
+            "{shown:?}"
+        );
+        assert!(shown.contains(&broken_off), "{shown:?}");
+        assert!(
+            !shown.iter().any(|text| text.starts_with("PENDING")),
+            "{shown:?}"
+        );
+    }
+
+    /// M4 acceptance 3 and 4, at the screen. Two people repeating one witness
+    /// are lodged from the Case tab, and the bundle is listed as accepted. The
+    /// review comes round while the player has the journal open on the other
+    /// page: the sim does not wait, the overlay says over that page that it
+    /// was held, and the Case tab then reports a partial finding that counts
+    /// the two accounts as one source, with the review listed as done.
+    #[test]
+    fn a_review_held_while_the_words_page_is_open_is_on_the_case_tab_afterwards() {
+        let title = "The lime barrow gone from the kiln gate";
+        let mut app = ready_dev_case_app_saving_to(test_saves_dir());
+        stage_account(&mut app, "b6clm", "dev.barrow");
+        stage_account(&mut app, "b5ewk", "dev.barrow");
+        update_until(&mut app, "both retellings", |app| {
+            matters(app)
+                .get(1)
+                .is_some_and(|matter| matter.accounts.len() == 2)
+        });
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        click(&mut app, "Case account: dev.barrow b6clm");
+        click(&mut app, "Case account: dev.barrow b5ewk");
+        let reviewer = stand_from(&mut app, "bn9et", 1.2);
+        click(&mut app, "Case lodge: dev_barrow");
+        update_until(&mut app, "the dated review", |app| {
+            matters(app)[1].review_at.is_some()
+        });
+        let accepted = format!(
+            "ACCEPTED — {title}: lodged with {reviewer}, review at {}",
+            matters(&app)[1].review_at.as_deref().unwrap()
+        );
+        update_until(&mut app, "the bundle listed as accepted", |app| {
+            texts(app).contains(&accepted)
+        });
+        let shown = texts(&mut app);
+        assert!(
+            !shown
+                .iter()
+                .any(|text| text.starts_with("PENDING") || text.starts_with("DONE")),
+            "{shown:?}"
+        );
+
+        click(&mut app, "Journal tab: Words");
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let now = sim.current_time.expect("the clock runs").game_days();
+            sim.inquiries[1].review_due = Some(now + 1e-6);
+        }
+        update_until(&mut app, "the review", |app| {
+            matters(app)[1].finding.is_some()
+        });
+        let notice = format!("The review of {title} was held");
+        update_until(&mut app, "the notice over the Words page", |app| {
+            overlay_notice(app).as_deref() == Some(notice.as_str())
+        });
+        let journal = app.world().resource::<JournalUiState>();
+        assert!(journal.open && journal.tab == journal_ui::JournalTab::Words);
+
+        click(&mut app, "Journal tab: Case");
+        let finding = matters(&app)[1]
+            .finding
+            .clone()
+            .expect("the review was held");
+        assert!(!finding.full);
+        assert_eq!(
+            finding.text,
+            "Not established. 2 accounts read, from 1 source. Still wanting: a further account \
+             that does not trace back to the same person; the word of someone who was there, to \
+             settle accounts that disagree."
+        );
+        let shown = texts(&mut app);
+        for line in [
+            format!("Reviewed at {}: {}", finding.held, finding.text),
+            format!("Reviewer: {reviewer}"),
+            format!("DONE — {title}: review held at {}", finding.held),
+        ] {
+            assert!(shown.contains(&line), "{line}: {shown:?}");
+        }
+        assert!(
+            !shown.iter().any(|text| text.starts_with("ACCEPTED")),
+            "{shown:?}"
+        );
+        assert_eq!(marked(&mut app, " — LODGED"), 2, "{shown:?}");
+        let world = app.world_mut();
+        let mut page = world.query_filtered::<&Node, With<journal_ui::CaseEntriesRoot>>();
+        assert_eq!(page.single(world).unwrap().display, Display::Flex);
+    }
+
+    /// M4 acceptance 5, at the screen: somebody who says they will do a thing
+    /// has done nothing yet, and the request list says so. Asked to fetch the
+    /// reeve, Ilse promises; her words are listed once, as said, and nothing
+    /// in the list reads as asked of the city or done.
+    #[test]
+    fn a_promise_is_listed_as_words_and_not_as_something_done() {
+        let mut app = ready_fake_plugin_app();
+        let ilse = model::ActorId("k0fb1".into());
+        let promise = format!(
+            "{}: “I will fetch the reeve.”",
+            app.world()
+                .resource::<model::WorldMirror>()
+                .actor(&ilse)
+                .expect("she is in the city")
+                .name_for_player
+        );
+        app.world_mut().write_message(InjectPlayerTranscript {
+            text: "Will you fetch the reeve?".into(),
+            target_id: Some(ilse),
+        });
+        update_until(&mut app, "her promise", |app| {
+            requests(app).iter().any(|row| row.text == promise)
+        });
+        // Anybody else who overheard the question and promised too has a row
+        // of their own.
+        for _ in 0..30 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        let rows = requests(&app);
+        assert_eq!(
+            rows.iter().filter(|row| row.text == promise).count(),
+            1,
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter()
+                .all(|row| row.state == case_ui::RequestState::Said),
+            "{rows:?}"
+        );
+
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let shown = texts(&mut app);
+        assert!(
+            shown.contains(&format!("SAID — words only — {promise}")),
+            "{shown:?}"
+        );
+        assert!(
+            !shown
+                .iter()
+                .any(|text| text.starts_with("DONE") || text.starts_with("PENDING")),
+            "{shown:?}"
+        );
+    }
+
+    /// A load puts the saved city's record on the Case tab (D06): what the
+    /// replaced city went on to find is gone and the account given before the
+    /// save is back, unannounced, since none of it is news. The picks and the
+    /// requests made in the replaced city go with it. A slot from a city with
+    /// no matters before the player sends no record at all, and the old one
+    /// does not stay on show.
+    #[test]
+    fn a_load_replaces_the_case_record_with_the_saved_citys() {
+        fn save(app: &mut App, slot: &str) {
+            app.world_mut()
+                .write_message(saving::SaveRequest { slot: slot.into() });
+            update_until(app, "the save", |app| {
+                toast(app).is_some_and(|text| text == format!("Saved to slot {slot}"))
+            });
+        }
+        fn load(app: &mut App, slot: &str) {
+            app.world_mut()
+                .write_message(saving::LoadRequest { slot: slot.into() });
+            update_until(app, "the load", |app| {
+                toast(app).is_some_and(|text| text.starts_with(&format!("Loaded slot {slot}")))
+            });
+        }
+
+        let saves = test_saves_dir();
+        let mut app = ready_dev_case_app_saving_to(saves.clone());
+        let (name, _) = stage_account(&mut app, "b6clm", "dev.scaffold");
+        update_until(&mut app, "the account", |app| {
+            matters(app)
+                .first()
+                .is_some_and(|matter| !matter.accounts.is_empty())
+        });
+        save(&mut app, "asked");
+        // What the player goes on to do in the city about to be replaced: a
+        // pick, an ask, and a review sat through.
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        click(&mut app, "Case account: dev.scaffold b6clm");
+        stand_from(&mut app, "b6clm", 1.2);
+        face(&mut app, Some("b6clm"));
+        click(&mut app, "Case ask: dev_scaffold");
+        update_until(&mut app, "her answer", |app| {
+            requests(app)
+                .iter()
+                .any(|row| row.state == case_ui::RequestState::Done)
+        });
+        stage_finding(&mut app);
+        update_until(&mut app, "the finding", |app| {
+            matters(app)[0].finding.is_some()
+        });
+        assert_eq!(picks(&app), 1);
+
+        load(&mut app, "asked");
+        update_until(&mut app, "the saved record", |app| matters(app).len() == 2);
+        let record = matters(&app);
+        assert!(
+            record[0].finding.is_none(),
+            "found in the city that was replaced"
+        );
+        assert_eq!(record[0].accounts.len(), 1);
+        assert_eq!(record[0].accounts[0].speaker_name, name);
+        assert!(record[1].accounts.is_empty());
+        assert_eq!(picks(&app), 0);
+        assert!(requests(&app).is_empty());
+        app.update();
+        let shown = texts(&mut app);
+        assert!(!shown.contains(&"REQUESTS".to_string()), "{shown:?}");
+        assert!(
+            !toast(&app).is_some_and(|text| {
+                text.starts_with("New account") || text.starts_with("The review")
+            }),
+            "the saved account is no news: {:?}",
+            toast(&app)
+        );
+
+        // A slot saved before any case pack was configured holds no inquiries.
+        app.world_mut()
+            .non_send_mut::<local_engine::LocalEngine>()
+            .world_mut()
+            .expect("the engine is live")
+            .inquiries
+            .clear();
+        save(&mut app, "quiet");
+        assert_eq!(
+            matters(&app).len(),
+            2,
+            "nothing is published for no matters"
+        );
+        load(&mut app, "quiet");
+        assert!(matters(&app).is_empty());
+        for _ in 0..5 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(matters(&app).is_empty());
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// M4 acceptance 8, at the screen: a case pack naming somebody this city
+    /// lacks is refused before the cast comes online, and the HUD gives the
+    /// loader's own reason.
+    #[test]
+    fn a_refused_case_pack_leaves_the_cast_offline_with_the_loaders_reason() {
+        let dir = test_saves_dir();
+        std::fs::create_dir_all(&dir).expect("writable");
+        let pack = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/world/dev_cases.json"
+        ))
+        .expect("the dev pack")
+        .replace("bn9et", "zz999");
+        // An absolute path stands in for one under `assets/`: joined to the
+        // asset directory it is still itself.
+        let path = dir.join("unknown_reviewer.json");
+        std::fs::write(&path, pack).expect("writable");
+        let mut app = fake_plugin_app(dir.clone(), &[path.to_str().expect("a utf-8 path")]);
+        update_until(&mut app, "the refusal", |app| {
+            app.world().resource::<hud::SmartActorHudState>().connection
+                == hud::ConnectionUiState::Offline
+        });
+        app.update();
+        assert!(!app.world().resource::<SmartActorRuntime>().ready);
+        let world = app.world_mut();
+        let mut lines = world.query_filtered::<&Text, With<hud::ConnectionDetailText>>();
+        let detail = &lines.single(world).expect("the HUD's status line").0;
+        assert!(
+            detail.contains(
+                "case pack refused: inquiries[0].reviewer 'zz999' is not a person in this world"
+            ),
+            "{detail}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -5029,7 +5737,7 @@ mod tests {
             app.world()
                 .resource::<hud::SmartActorHudState>()
                 .player_transcript_text(),
-            Some("You: What's your name?  ·  heard by 3 nearby people")
+            Some("You: What's your name?  ·  heard by 2 people looking your way")
         );
 
         app.world_mut().write_message(InjectPlayerTranscript {

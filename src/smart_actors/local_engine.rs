@@ -627,6 +627,12 @@ fn build(
         &read("prompts/strings.toml")?,
     )
     .map_err(|error| format!("invalid prompt assets: {error}"))?;
+    let case_packs = config
+        .knowledge
+        .case_packs
+        .iter()
+        .map(|path| read(path))
+        .collect::<Result<Vec<_>, _>>()?;
 
     let options = BackendsOptions {
         uv_binary: config.uv_binary.clone(),
@@ -708,11 +714,13 @@ fn build(
             ward_sign: config.marks.ward_sign,
         },
         marks_decay_scale: config.marks.decay_scale,
-        // What the city knows (`features/knowledge_and_rumor/`). No packs from
-        // the game host: a quest plants its own rows through
-        // `EngineConfig::fact_packs`, which only the headless runner fills today.
+        // What the city knows (`features/knowledge_and_rumor/`). Case packs
+        // are the game host's one route for extra fact rows, because their
+        // loader refuses a row this world cannot honour; the lenient
+        // `fact_packs` seam stays the headless runner's.
         knowledge_enabled: config.knowledge.enabled,
         fact_packs: Vec::new(),
+        case_packs,
         clock: WorldClock::new(
             config.clock.seconds_per_day,
             Office::from_config_name(&config.clock.start_office).unwrap_or_else(|| {
@@ -1492,6 +1500,24 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
         } => EngineCommand::PlayerEat {
             request_id,
             item_id: SimItemId::from_raw(item_id.0),
+        },
+        BridgeCommand::PlayerAsk {
+            request_id,
+            target_id,
+            inquiry_id,
+        } => EngineCommand::PlayerAsk {
+            request_id,
+            target_id: SimActorId::from_raw(target_id.0),
+            inquiry_id,
+        },
+        BridgeCommand::PlayerLodge {
+            request_id,
+            inquiry_id,
+            accounts,
+        } => EngineCommand::PlayerLodge {
+            request_id,
+            inquiry_id,
+            accounts,
         },
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {

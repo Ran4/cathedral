@@ -2224,6 +2224,340 @@ fn curfew_breaks_a_warm_hold_after_one_excuse_turn() {
     );
 }
 
+/// A leg of the day outranks the chat once its bell rings mid-talk, on the
+/// curfew's terms: one `system:` line and a turn to say goodbye, then the
+/// walk. The hold remembers the walk owed when it began and forgets it when
+/// the exchange lapses.
+#[test]
+fn a_leg_that_comes_due_mid_conversation_breaks_the_hold_after_one_excuse_turn() {
+    let nav = nav();
+    // A working day, taken up ten real seconds before the Waning bell calls
+    // the warden from the yard to the lodge: High Wick's three game hours are
+    // 450 s on this clock.
+    let clock = clock_on(Office::HighWick, 1);
+    let waning = 450.0;
+    let id = ActorId::from_raw("b4hst");
+    let mut world = base_world();
+    world.add_character(person(
+        "b4hst",
+        Vec3::new(0.0, WALK_Y, 95.0),
+        Some("mason"),
+        Significance::Major,
+    ));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, waning - 10.0, &clock);
+    let lodge = round.people[&id]
+        .legs
+        .iter()
+        .find(|leg| leg.from == Office::Waning)
+        .expect("the warden's afternoon is authored")
+        .at;
+    let yard = warden_yard(&round, &id);
+    let hold = warm(&id);
+    let pressed = |world: &World| {
+        world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line == DUTY_PRESSURE)
+    };
+
+    // The talk begins at High Wick, away from the yard he should be working
+    // in. That walk was owed before anybody spoke, so it waits.
+    let due = round.people[&id].next_decision + 0.5;
+    assert_eq!(clock.at(due).office, Office::HighWick);
+    tick(&mut round, &mut world, &nav, &clock, due, &player(), &hold);
+    assert_eq!(round.owed_at_hold[&id].leg, Some(yard));
+    assert!(!world.characters[&id].is_walking() && !pressed(&world));
+
+    // The bell rings mid-talk. The first cadence after it is the excuse turn.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        waning + 1.0,
+        &player(),
+        &hold,
+    );
+    assert!(pressed(&world), "the duty lands as a system: percept");
+    // The same line is given when the leg that came due is the walk home to
+    // dinner or to bed, so it must not say that work is waiting.
+    assert!(!DUTY_PRESSURE.contains("work"), "{DUTY_PRESSURE}");
+    assert!(
+        !world.characters[&id].is_walking(),
+        "the excuse turn comes before the walk"
+    );
+
+    // The next one walks him to the lodge, whatever he said.
+    let again = round.people[&id].next_decision + 1.0;
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        again,
+        &player(),
+        &hold,
+    );
+    assert!(
+        world.characters[&id].is_walking(),
+        "the day's round beats chat after the one excuse turn"
+    );
+    assert_eq!(round.people[&id].travel_target, Some(lodge));
+
+    // The exchange lapses, and what the hold owed is forgotten with it.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        again,
+        &player(),
+        &BTreeSet::new(),
+    );
+    assert!(round.owed_at_hold.is_empty());
+    assert!(!round.people[&id].excused);
+}
+
+/// Where the warden's Dayspring leg puts him: Coswald's Yard, which his day
+/// keeps him owed at until the Waning bell — High Wick starts no leg of his.
+fn warden_yard(round: &Round, id: &ActorId) -> Vec3 {
+    round.people[id]
+        .legs
+        .iter()
+        .find(|leg| leg.from == Office::Dayspring)
+        .expect("the warden's morning is authored")
+        .at
+}
+
+/// A bell is not a duty by itself. The warden's High Wick starts no new leg,
+/// so a talk begun in the Dayspring, away from the yard, runs on through it
+/// untouched; the Waning bell, which does send him to the lodge, still breaks
+/// it, because the hold remembers the yard and not the office.
+#[test]
+fn a_bell_that_starts_no_new_leg_does_not_break_the_talk() {
+    let nav = nav();
+    // A working day, taken up ten real seconds before the High Wick bell: the
+    // Dayspring's five game hours are 750 s on this clock, High Wick's 450.
+    let clock = clock_on(Office::Dayspring, 1);
+    let high_wick = 750.0;
+    let waning = high_wick + 450.0;
+    let id = ActorId::from_raw("b4hst");
+    let mut world = base_world();
+    world.add_character(person(
+        "b4hst",
+        Vec3::new(0.0, WALK_Y, 95.0),
+        Some("mason"),
+        Significance::Major,
+    ));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, high_wick - 10.0, &clock);
+    // Fed and watered, so that thirst and hunger, rungs above the round, do
+    // not decide for him over the eight minutes this runs.
+    let fed = |world: &mut World| {
+        let needs = &mut world.characters.get_mut(&id).unwrap().state.needs;
+        needs.thirst = THIRST_MAX;
+        needs.hunger = HUNGER_MAX;
+    };
+    fed(&mut world);
+    let yard = warden_yard(&round, &id);
+    let hold = warm(&id);
+    let system_lines = |world: &World| {
+        world.characters[&id]
+            .inbox()
+            .iter()
+            .filter(|line| line.starts_with("system:"))
+            .count()
+    };
+
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        high_wick - 9.0,
+        &player(),
+        &hold,
+    );
+    assert_eq!(clock.at(high_wick - 9.0).office, Office::Dayspring);
+    assert_eq!(round.owed_at_hold[&id].leg, Some(yard));
+
+    // A minute of talk past the bell, his cadence coming due all the while.
+    let mut now = high_wick + 1.0;
+    for _ in 0..10 {
+        tick(&mut round, &mut world, &nav, &clock, now, &player(), &hold);
+        now += LADDER_DECISION_MAX_SECONDS;
+    }
+    assert_eq!(clock.at(now).office, Office::HighWick);
+    assert!(
+        !world.characters[&id].is_walking() && !round.people[&id].excused,
+        "the High Wick bell owes him nothing new"
+    );
+    assert_eq!(system_lines(&world), 0, "and nobody is told to excuse themselves");
+    assert_eq!(round.owed_at_hold[&id].leg, Some(yard), "the hold keeps what it owed");
+
+    // The Waning bell does start a leg: the excuse turn, then the walk. The
+    // afternoon's thirst is decayed in up to the bell and then slaked.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        waning - 1.0,
+        &player(),
+        &hold,
+    );
+    assert_eq!(system_lines(&world), 0);
+    fed(&mut world);
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        waning + 1.0,
+        &player(),
+        &hold,
+    );
+    assert!(
+        world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line == DUTY_PRESSURE),
+        "a leg that came due mid-talk still presses"
+    );
+}
+
+/// The rule is for a bell that rings during the talk. A walk already owed
+/// when it began waits out the exchange, however long that runs inside the
+/// office: finding somebody away from their post is not a way to lose them.
+#[test]
+fn a_leg_already_due_when_the_talk_began_still_waits() {
+    let nav = nav();
+    // High Wick on a working day: the warden has been owed at the yard since
+    // Dayspring.
+    let clock = clock_on(Office::HighWick, 1);
+    let id = ActorId::from_raw("b4hst");
+    let mut world = base_world();
+    world.add_character(person(
+        "b4hst",
+        Vec3::new(0.0, WALK_Y, 95.0),
+        Some("mason"),
+        Significance::Major,
+    ));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock);
+    let hold = warm(&id);
+
+    // A minute of talk, his cadence coming due all the while.
+    let mut now = round.people[&id].next_decision + 1.0;
+    for _ in 0..10 {
+        tick(&mut round, &mut world, &nav, &clock, now, &player(), &hold);
+        now += LADDER_DECISION_MAX_SECONDS;
+    }
+    assert_eq!(round.owed_at_hold[&id].leg, Some(warden_yard(&round, &id)));
+    assert!(
+        !world.characters[&id].is_walking() && !round.people[&id].excused,
+        "a leg owed before the talk began does not break it"
+    );
+    assert!(
+        !world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line.starts_with("system:")),
+        "and nobody is told to excuse themselves"
+    );
+
+    // The exchange goes cold: he sets off on his own.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        now,
+        &player(),
+        &BTreeSet::new(),
+    );
+    assert!(world.characters[&id].is_walking());
+}
+
+/// A talk begun over a meal at a stall owes what was due when it began, not
+/// what is due once the meal is eaten. The warden is eating at the pitch when
+/// he is spoken to, the Waning bell sends his leg to the lodge before he has
+/// finished, and that bell still breaks the talk.
+#[test]
+fn a_bell_that_rings_while_a_talker_eats_at_the_stall_still_breaks_the_talk() {
+    let nav = nav();
+    let clock = clock_on(Office::HighWick, 1);
+    let waning = 450.0;
+    let id = ActorId::from_raw("b4hst");
+    let mut world = base_world();
+    world.add_character(person(
+        "b4hst",
+        Vec3::new(0.0, WALK_Y, 95.0),
+        Some("mason"),
+        Significance::Major,
+    ));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, waning - 10.0, &clock);
+    assert!(!round.stalls.is_empty(), "the seeded city has stalls");
+    let yard = warden_yard(&round, &id);
+    // A loaf bought and being eaten at the pitch, the meal running a moment
+    // past the bell.
+    let loaf = ItemId::from_raw("loaf_b4hst");
+    world.add_item(Item::stack(loaf.clone(), "loaf", 1));
+    world
+        .characters
+        .get_mut(&id)
+        .unwrap()
+        .state
+        .holds
+        .push(loaf.clone());
+    world.assert_invariants();
+    round.people.get_mut(&id).unwrap().food = Some(FoodErrand {
+        stall: 0,
+        phase: FoodPhase::Eating {
+            item: loaf,
+            until: waning + 0.5,
+        },
+    });
+    let hold = warm(&id);
+
+    // The talk begins over the meal, before the bell.
+    let due = round.people[&id].next_decision + 0.5;
+    assert_eq!(clock.at(due).office, Office::HighWick);
+    tick(&mut round, &mut world, &nav, &clock, due, &player(), &hold);
+    assert!(round.people[&id].food.is_some(), "still eating");
+    assert_eq!(
+        round.owed_at_hold.get(&id).map(|owed| owed.leg),
+        Some(Some(yard)),
+        "the hold owes what was due when the talk began"
+    );
+
+    // The bell rings while he eats and the meal ends just after it: his first
+    // cadence free of the errand is the excuse turn.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        waning + 1.0,
+        &player(),
+        &hold,
+    );
+    assert!(round.people[&id].food.is_none(), "the meal is eaten");
+    assert!(
+        world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line == DUTY_PRESSURE),
+        "the leg that came due over the meal presses"
+    );
+    assert!(
+        !world.characters[&id].is_walking(),
+        "the excuse turn comes before the walk"
+    );
+}
+
 /// Only curfew (5) and parched (2) press hard enough to break a conversation
 /// hold; merely thirsty (6) — and everything below — defers to the exchange.
 #[test]
@@ -4251,6 +4585,155 @@ fn a_conversation_holds_the_taper() {
         }
     }
     assert!(resumed, "the beat resumes once the talk goes cold");
+}
+
+/// The lamp beat is a duty with a bell of its own. A keeper kept talking since
+/// the afternoon is given his one turn when Lamplight rings and then walks his
+/// posts with the exchange still warm: the taper waits for a talk that began
+/// at dusk, as above, and not for one that began before it.
+#[test]
+fn the_lamp_window_opening_mid_talk_gives_one_excuse_then_the_keeper_walks() {
+    let nav = nav();
+    let id = ActorId::from_raw("dtbvl");
+    let mut world = base_world();
+    world.add_character(person(
+        "dtbvl",
+        nav.node_point(nav.nearest_node(-14.0, 249.2).unwrap()),
+        Some("lamplighter"),
+        Significance::Minor,
+    ));
+    let mut round = Round::new();
+    // Ten real seconds before the Lamplight bell: the Waning's three game
+    // hours are 450 s on this clock.
+    let clock = clock_at(Office::Waning);
+    let lamplight = 450.0;
+    round.seed(&mut world, &nav, lamplight - 10.0, &clock);
+    let hold = warm(&id);
+    let lit = |round: &Round| round.lamps().iter().filter(|lamp| lamp.lit).count();
+
+    // The talk begins in the Waning, with no lamp to light yet.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        lamplight - 9.0,
+        &player(),
+        &hold,
+    );
+    assert!(!round.owed_at_hold[&id].lamps);
+
+    // Dusk falls mid-talk. The first cadence after the bell is the excuse turn.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        lamplight + 1.0,
+        &player(),
+        &hold,
+    );
+    assert!(
+        world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line == DUTY_PRESSURE),
+        "the beat lands as a system: percept"
+    );
+    assert!(
+        !world.characters[&id].is_walking() && lit(&round) == 0,
+        "the excuse turn comes before the beat"
+    );
+
+    // Still held, he takes up the taper: two posts, so he has walked between them.
+    let mut now = lamplight + 1.0;
+    let dt = 0.5;
+    while lit(&round) < 2 {
+        now += dt;
+        world.step_movement(dt, &nav, None);
+        tick(&mut round, &mut world, &nav, &clock, now, &player(), &hold);
+        assert!(
+            now < lamplight + 600.0,
+            "the held keeper never took up the beat"
+        );
+    }
+}
+
+/// The beat is owed from the Lamplight bell until the Kindling snuffs it, so a
+/// keeper held at dusk with every post still dark is owed nothing new when the
+/// Snuffing rings: the quarter stays dark for the length of the talk, and he
+/// is not told to excuse himself.
+#[test]
+fn a_beat_owed_when_the_talk_began_waits_through_the_snuffing_bell() {
+    let nav = nav();
+    let id = ActorId::from_raw("dtbvl");
+    let mut world = base_world();
+    world.add_character(person(
+        "dtbvl",
+        nav.node_point(nav.nearest_node(-14.0, 249.2).unwrap()),
+        Some("lamplighter"),
+        Significance::Minor,
+    ));
+    let mut round = Round::new();
+    // Ten real seconds before the Snuffing bell: the Lamplight's three game
+    // hours are 450 s on this clock.
+    let clock = clock_at(Office::Lamplight);
+    let snuffing = 450.0;
+    round.seed(&mut world, &nav, snuffing - 10.0, &clock);
+    // Fed and watered, so that no rung above the beat decides for him.
+    {
+        let needs = &mut world.characters.get_mut(&id).unwrap().state.needs;
+        needs.thirst = THIRST_MAX;
+        needs.hunger = HUNGER_MAX;
+    }
+    let hold = warm(&id);
+    let lit = |round: &Round| round.lamps().iter().filter(|lamp| lamp.lit).count();
+
+    // The talk begins at dusk, before he has lit a post.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        snuffing - 9.0,
+        &player(),
+        &hold,
+    );
+    assert!(round.owed_at_hold[&id].lamps);
+
+    // A minute of talk past the bell, his cadence coming due all the while.
+    let mut now = snuffing + 1.0;
+    for _ in 0..10 {
+        tick(&mut round, &mut world, &nav, &clock, now, &player(), &hold);
+        now += LADDER_DECISION_MAX_SECONDS;
+    }
+    assert_eq!(clock.at(now).office, Office::Snuffing);
+    assert!(
+        !world.characters[&id].is_walking() && !round.people[&id].excused && lit(&round) == 0,
+        "the Snuffing bell owes the keeper nothing new"
+    );
+    assert!(
+        !world.characters[&id]
+            .inbox()
+            .iter()
+            .any(|line| line.starts_with("system:")),
+        "and nobody is told to excuse themselves"
+    );
+
+    // The talk goes cold, and the beat it held takes him at once.
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        now,
+        &player(),
+        &BTreeSet::new(),
+    );
+    assert!(
+        round.lamp_targets.contains_key(&id) || lit(&round) > 0,
+        "the beat was what the talk held"
+    );
 }
 
 /// Wallets and hunger, seeded across the enrolled cast (food & items M2,
