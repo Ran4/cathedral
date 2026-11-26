@@ -49,7 +49,7 @@ use crate::{
     gesture::{self, GestureKind},
     ids::{ActorId, FactId, ItemId, SpeechEventId},
     inventory::StockSpec,
-    item::{CONDITION_METADATA_KEY, CONDITION_POOPSTAINED, POOP_KIND},
+    item::{CONDITION_METADATA_KEY, CONDITION_POOPSTAINED, Item, POOP_KIND},
     math::Vec3,
     nav::NavData,
     night::{NightGate, NightOffice, NightOfficeConfig, stage_occupied},
@@ -622,6 +622,17 @@ pub enum EngineCommand {
         request_id: String,
         inquiry_id: String,
         accounts: Vec<(FactId, ActorId)>,
+    },
+    /// The player's hand on a door of the rooms layer (M5): open, close, lock
+    /// or unlock the threshold with id `door`, through
+    /// [`crate::rooms::operate_door`]. Not a verb: nobody else has the hand.
+    /// It carries a position, because reach is the first thing it checks.
+    PlayerDoor {
+        request_id: String,
+        door: String,
+        op: crate::rooms::DoorOp,
+        position_m: Vec3,
+        spatial_seq: i64,
     },
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
@@ -1702,6 +1713,9 @@ impl Engine {
         // an empty kennel and identical bytes.
         if let Some(nav) = config.nav.as_deref() {
             world.dogs = crate::dogs::seed_pack(nav);
+            // The doors hang as `rooms.json` authors them. A fresh world's only;
+            // a restore keeps the saved states and never comes through here.
+            world.door_states = nav.rooms().initial_states();
         }
 
         // Publish the clock before anything reads it. `ring_offices` does this on
@@ -2903,6 +2917,28 @@ impl Engine {
                 self.finish_player_action(now, &request_id, result, out);
             }
 
+            EngineCommand::PlayerDoor {
+                request_id,
+                door,
+                op,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player.clone(), position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        crate::rooms::operate_door(&mut self.world, &player, &door, op)
+                            .map_err(CommandError::from)
+                    });
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
             EngineCommand::DebugSeize { officer, target } => {
                 self.debug_seize(now, &officer, target.as_deref(), out)
             }
@@ -3473,7 +3509,21 @@ impl Engine {
             .get(&target_id)
             .map(|target| target.position_m())
         {
-            let beside = Vec3::new(at.x + custody::CUSTODY_ESCORT_CONTACT_M, at.y, at.z);
+            let mut beside = Vec3::new(at.x + custody::CUSTODY_ESCORT_CONTACT_M, at.y, at.z);
+            // Upstairs, beside them on the floor they stand on, not in the air
+            // or through a wall; at worst on the node they stand at.
+            if let Some(nav) = self.world.nav.as_deref()
+                && let Some(node) = nav.on_layer(at)
+            {
+                beside = nav
+                    .nearest_layer_point(
+                        beside,
+                        at,
+                        custody::CUSTODY_LAYER_REACH_M,
+                        nav.rooms().space_of(at),
+                    )
+                    .unwrap_or_else(|| nav.node_point(node));
+            }
             if let Some(officer) = self.world.characters.get_mut(&officer_id) {
                 officer.state.position_m = beside;
                 officer.state.movement = None;
@@ -4004,14 +4054,41 @@ impl Engine {
                     CONDITION_POOPSTAINED.to_string(),
                 );
             }
-            let stock = StockSpec {
-                kind: entry.kind.clone(),
-                metadata,
-                quantity: 1,
-            };
-            let key = format!("digest:{actor_id}:{}", self.world.event_sequence);
-            let Ok(item_id) = self.world.add_stock(actor_id, &stock, &key) else {
-                continue;
+            let item_id = match entry.item_id {
+                // A unit that does not stack comes back as itself, so the
+                // same key opens the same lock — unless its id has been given
+                // to something else meanwhile, when it is fresh stock.
+                Some(item_id) if !self.world.items.contains_key(&item_id) => {
+                    self.world.items.insert(
+                        item_id.clone(),
+                        Item {
+                            id: item_id.clone(),
+                            kind: entry.kind.clone(),
+                            quantity: 1,
+                            metadata,
+                        },
+                    );
+                    self.world
+                        .characters
+                        .get_mut(actor_id)
+                        .expect("checked above")
+                        .state
+                        .holds
+                        .push(item_id.clone());
+                    item_id
+                }
+                _ => {
+                    let stock = StockSpec {
+                        kind: entry.kind.clone(),
+                        metadata,
+                        quantity: 1,
+                    };
+                    let key = format!("digest:{actor_id}:{}", self.world.event_sequence);
+                    let Ok(item_id) = self.world.add_stock(actor_id, &stock, &key) else {
+                        continue;
+                    };
+                    item_id
+                }
             };
             self.world
                 .characters

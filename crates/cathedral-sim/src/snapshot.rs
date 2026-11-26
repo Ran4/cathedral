@@ -15,6 +15,7 @@ use crate::{
     item::ItemKind,
     marks::MarkKind,
     math::Vec3,
+    rooms::DoorState,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,6 +37,11 @@ pub struct PublicSnapshot {
     /// before the feature existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<PublicMark>,
+    /// The rooms layer's doors (`World::door_states`), sorted by threshold id.
+    /// Skipped when empty, so a world without the rooms layer serializes as it
+    /// did before doors existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doors: Vec<(String, DoorState)>,
 }
 
 /// One chalk mark, as the *renderer* needs it and no more.

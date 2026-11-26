@@ -509,6 +509,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .expect("the test snapshot is well formed");
         mirror

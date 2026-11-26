@@ -1,0 +1,668 @@
+//! The dev building (M5): the two-storey block whose stair, gallery and upper
+//! rooms are `assets/world/rooms.json`'s layer. It stands in the open Bell and
+//! Sluice yard between the `east_inner_wall` road and the east curtain wall,
+//! where no route, place, home, shelter or resident spot depends on the
+//! ground. North is +x and west is +z, so the gallery runs along the west face.
+//!
+//! The ground storey is one solid mass in the walk band, so the nav bake
+//! carves it out like any building, and its top is the upper floor. The
+//! stair's treads stand on the ground and are carved with it. The gallery, its
+//! rail, the upper walls and the roof all start above head height, so the
+//! street under the gallery stays walkable. The block's outline, floor, eaves
+//! and walls are read off rooms.json's spaces, doorways are cut where it puts
+//! their jambs, and each hangs a leaf that is never in the collision world: a
+//! [`DynamicBarrier`] stops the player while the door is shut.
+
+use bevy::prelude::*;
+use cathedral_sim::{
+    custody::CUSTODY_TETHER_M,
+    rooms::{DoorState, ROOMS_JSON, Rooms, Threshold},
+};
+
+use super::{CityMaterials, CityMeshes, spawn_box_named, spawn_mesh_named};
+use crate::{
+    controller::{CollisionWorld, DynamicBarrier, PlayerController},
+    smart_actors::{actors::ActorView, custody::PlayerCustodyState, model::WorldMirror},
+};
+
+const WALL_M: f32 = 0.3;
+const DOOR_HEIGHT_M: f32 = 2.2;
+
+/// The stair and the gallery share one band against the west face.
+const STAIR_OUTER_Z: f32 = -452.6;
+const RISERS: usize = 18;
+const RISE_M: f32 = 0.175;
+const GOING_M: f32 = 0.28;
+const GALLERY_DEPTH_M: f32 = 0.15;
+const RAIL_HEIGHT_M: f32 = 1.0;
+const RAIL_M: f32 = 0.08;
+
+const LEAF_M: f32 = 0.06;
+/// What a leaf leaves of its doorway, all round, so it never touches a jamb.
+const LEAF_GAP_M: f32 = 0.03;
+/// How far past the tether's reach a held player still has a shut door opened
+/// for them.
+const HELD_SLACK_M: f64 = 0.5;
+
+enum Part {
+    Storey,
+    Tread,
+    Gallery,
+    Rail,
+    Wall,
+    Roof,
+}
+
+/// Every solid of the building, as `(min, max)` boxes: exactly what
+/// [`build_dev_house`] puts in the collision world, and what the tests walk.
+pub(crate) fn dev_house_solids() -> Vec<(Vec3, Vec3)> {
+    parts()
+        .into_iter()
+        .map(|(_, min, max)| (min, max))
+        .collect()
+}
+
+/// The box round rooms.json's spaces, which is the block's upper storey: its
+/// south face, upper floor and east face at `min`, its north face, eaves and
+/// west (gallery) face at `max`.
+fn block(rooms: &Rooms) -> (Vec3, Vec3) {
+    rooms
+        .spaces
+        .iter()
+        .fold((Vec3::MAX, Vec3::MIN), |(min, max), space| {
+            (min.min(space.min.as_vec3()), max.max(space.max.as_vec3()))
+        })
+}
+
+/// Every line a wall running along `axis` stands on, in order: wherever a
+/// rooms.json space ends across it, so the block's faces and the partition
+/// where two spaces meet.
+fn wall_lines(rooms: &Rooms, axis: Axis) -> Vec<f32> {
+    let mut lines: Vec<f32> = rooms
+        .spaces
+        .iter()
+        .flat_map(|space| {
+            [space.min, space.max].map(|corner| match axis {
+                Axis::X => corner.z as f32,
+                Axis::Z => corner.x as f32,
+            })
+        })
+        .collect();
+    lines.sort_by(f32::total_cmp);
+    lines.dedup();
+    lines
+}
+
+fn parts() -> Vec<(Part, Vec3, Vec3)> {
+    let rooms = Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses");
+    let (lo, hi) = block(&rooms);
+    let mut parts = vec![(
+        Part::Storey,
+        Vec3::new(lo.x, 0.0, lo.z),
+        Vec3::new(hi.x, lo.y, hi.z),
+    )];
+
+    // Solid treads from the ground, rising north; the last one is level with
+    // the gallery.
+    for step in 0..RISERS {
+        parts.push((
+            Part::Tread,
+            Vec3::new(lo.x + GOING_M * step as f32, 0.0, hi.z),
+            Vec3::new(
+                lo.x + GOING_M * (step + 1) as f32,
+                RISE_M * (step + 1) as f32,
+                STAIR_OUTER_Z,
+            ),
+        ));
+    }
+    let landing_x = lo.x + GOING_M * RISERS as f32;
+    parts.push((
+        Part::Gallery,
+        Vec3::new(landing_x, lo.y - GALLERY_DEPTH_M, hi.z),
+        Vec3::new(hi.x, lo.y, STAIR_OUTER_Z),
+    ));
+    parts.push((
+        Part::Rail,
+        Vec3::new(landing_x, lo.y, STAIR_OUTER_Z - RAIL_M),
+        Vec3::new(hi.x, lo.y + RAIL_HEIGHT_M, STAIR_OUTER_Z),
+    ));
+    parts.push((
+        Part::Rail,
+        Vec3::new(hi.x - RAIL_M, lo.y, hi.z + WALL_M * 0.5),
+        Vec3::new(hi.x, lo.y + RAIL_HEIGHT_M, STAIR_OUTER_Z - RAIL_M),
+    ));
+
+    // The end walls run the block's full depth; the long walls and the
+    // partition fit between them.
+    let half = WALL_M * 0.5;
+    let (depth_lo, depth_hi) = (lo.z - half, hi.z + half);
+    let (run_lo, run_hi) = (lo.x + half, hi.x - half);
+    for x in wall_lines(&rooms, Axis::Z) {
+        wall(&mut parts, &rooms, Axis::Z, x, depth_lo, depth_hi);
+    }
+    for z in wall_lines(&rooms, Axis::X) {
+        wall(&mut parts, &rooms, Axis::X, z, run_lo, run_hi);
+    }
+    parts.push((
+        Part::Roof,
+        Vec3::new(lo.x - half, hi.y, depth_lo),
+        Vec3::new(hi.x + half, hi.y + 0.25, depth_hi),
+    ));
+    parts
+}
+
+/// The direction a wall runs in.
+#[derive(Clone, Copy)]
+enum Axis {
+    X,
+    Z,
+}
+
+/// An upper wall centred on `line`, running from `lo` to `hi` and from the
+/// upper floor to the eaves, with a doorway and its lintel wherever a
+/// rooms.json threshold's jambs stand on that line.
+fn wall(
+    parts: &mut Vec<(Part, Vec3, Vec3)>,
+    rooms: &Rooms,
+    axis: Axis,
+    line: f32,
+    lo: f32,
+    hi: f32,
+) {
+    let half = WALL_M * 0.5;
+    let (floor_y, eaves_y) = {
+        let (min, max) = block(rooms);
+        (min.y, max.y)
+    };
+    let piece = |from: f32, to: f32, bottom: f32| match axis {
+        Axis::X => (
+            Part::Wall,
+            Vec3::new(from, bottom, line - half),
+            Vec3::new(to, eaves_y, line + half),
+        ),
+        Axis::Z => (
+            Part::Wall,
+            Vec3::new(line - half, bottom, from),
+            Vec3::new(line + half, eaves_y, to),
+        ),
+    };
+    let mut doorways: Vec<(f32, f32)> = rooms
+        .thresholds
+        .iter()
+        .filter_map(|threshold| {
+            let [a, b] = threshold.jambs.map(|[x, z]| match axis {
+                Axis::X => (x as f32, z as f32),
+                Axis::Z => (z as f32, x as f32),
+            });
+            ((a.1 - line).abs() < 0.01 && (b.1 - line).abs() < 0.01)
+                .then(|| (a.0.min(b.0), a.0.max(b.0)))
+        })
+        .collect();
+    doorways.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut from = lo;
+    for (jamb_lo, jamb_hi) in doorways {
+        parts.push(piece(from, jamb_lo, floor_y));
+        parts.push(piece(jamb_lo, jamb_hi, floor_y + DOOR_HEIGHT_M));
+        from = jamb_hi;
+    }
+    parts.push(piece(from, hi, floor_y));
+}
+
+/// One door of the rooms layer: where its leaf hangs shut, and where it hangs
+/// swung open on its first jamb into the space on its threshold's
+/// `between[1]` side, which for every shipped door is the room further in.
+#[derive(Component, Debug)]
+pub(crate) struct DoorLeaf {
+    pub(crate) door: Threshold,
+    shut: Transform,
+    open: Transform,
+}
+
+/// The barrier in a door's doorway, by the door's id. It is not on the leaf's
+/// entity, because a barrier stands at its own transform and a leaf swings
+/// open over a keyholder going through a locked door while the lock still
+/// stops the player.
+#[derive(Component, Debug)]
+pub(crate) struct DoorBarrier(pub(crate) String);
+
+/// Every rooms.json door as a leaf hanging shut, and the barrier in its
+/// doorway that stops the player while the door is shut: the doorway's width
+/// and height, the wall's depth.
+pub(crate) fn door_leaves() -> Vec<(
+    (DoorLeaf, Transform),
+    (DoorBarrier, DynamicBarrier, Transform),
+)> {
+    let rooms = Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses");
+    rooms
+        .thresholds
+        .into_iter()
+        .map(|door| {
+            let [hinge, latch] = door
+                .jambs
+                .map(|[x, z]| Vec3::new(x as f32, door.floor_y as f32, z as f32));
+            let width = hinge.distance(latch);
+            let along = (latch - hinge) / width;
+            // `between[1]`'s side of the wall, where `Rooms::parse` probes
+            // against the jamb line's normal.
+            let inward = Vec3::new(along.z, 0.0, -along.x);
+            let hang = |direction: Vec3| {
+                Transform::from_translation(
+                    hinge + direction * width * 0.5 + Vec3::Y * DOOR_HEIGHT_M * 0.5,
+                )
+                .with_rotation(Quat::from_rotation_y((-direction.z).atan2(direction.x)))
+                .with_scale(Vec3::new(
+                    width - 2.0 * LEAF_GAP_M,
+                    DOOR_HEIGHT_M - 2.0 * LEAF_GAP_M,
+                    LEAF_M,
+                ))
+            };
+            let (shut, open) = (hang(along), hang(inward));
+            let barrier = DynamicBarrier {
+                half_size: Vec3::new(
+                    along.x.abs() * width + inward.x.abs() * WALL_M,
+                    DOOR_HEIGHT_M,
+                    along.z.abs() * width + inward.z.abs() * WALL_M,
+                ) * 0.5,
+                active: true,
+            };
+            let doorway = (
+                DoorBarrier(door.id.clone()),
+                barrier,
+                Transform::from_translation(shut.translation),
+            );
+            ((DoorLeaf { door, shut, open }, shut), doorway)
+        })
+        .collect()
+}
+
+/// Run [`sync_door_leaves`] after the frame's teleports and before its fixed
+/// steps. A load swaps the mirror's doors and teleports the player in one
+/// `PostUpdate`, so the first step of the next frame already meets the loaded
+/// doors, not the replaced world's.
+pub(crate) fn add_door_sync(app: &mut App) {
+    app.add_systems(
+        RunFixedMainLoop,
+        sync_door_leaves
+            .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+            .after(crate::controller::apply_teleports),
+    );
+}
+
+/// Hang every leaf open or shut, at once, and let the player through the
+/// doorways that are open to them. The player passes a door the sim has open,
+/// and one shut but not locked while somebody stands in its doorway or while
+/// the law has hold of the player close by, so an escort is never stopped by a
+/// leaf the officer walked through. A locked door stops the player whoever
+/// stands in it; its leaf still swings while somebody does, which is how a
+/// keyholder is seen going through (a walker turned back by one waits at the
+/// node before it, outside the doorway). Every other leaf is shut, as is a door
+/// the sim has published no state for.
+pub(crate) fn sync_door_leaves(
+    mirror: Option<Res<WorldMirror>>,
+    custody: Res<PlayerCustodyState>,
+    player: Query<(&PlayerController, &Transform)>,
+    puppets: Query<&Transform, With<ActorView>>,
+    mut leaves: Query<(&DoorLeaf, &mut Transform), (Without<ActorView>, Without<PlayerController>)>,
+    mut barriers: Query<(&DoorBarrier, &mut DynamicBarrier)>,
+) {
+    let held_at = player.single().ok().and_then(|(controller, transform)| {
+        custody
+            .tether(controller.flying)
+            .map(|_| transform.translation.as_dvec3())
+    });
+    for (leaf, mut transform) in &mut leaves {
+        let state = mirror
+            .as_ref()
+            .map_or(DoorState::Closed, |mirror| mirror.door(&leaf.door.id));
+        let in_doorway = puppets
+            .iter()
+            .any(|puppet| leaf.door.in_doorway(puppet.translation.as_dvec3()));
+        let passable = state == DoorState::Open
+            || (state == DoorState::Closed
+                && (in_doorway
+                    || held_at.is_some_and(|at| {
+                        leaf.door.is_near(at, CUSTODY_TETHER_M + HELD_SLACK_M)
+                    })));
+        let hang = if passable || in_doorway {
+            leaf.open
+        } else {
+            leaf.shut
+        };
+        if *transform != hang {
+            *transform = hang;
+        }
+        for (_, mut barrier) in barriers
+            .iter_mut()
+            .filter(|(doorway, _)| doorway.0 == leaf.door.id)
+        {
+            if barrier.active == passable {
+                barrier.active = !passable;
+            }
+        }
+    }
+}
+
+pub(super) fn build_dev_house(
+    commands: &mut Commands,
+    meshes: &CityMeshes,
+    materials: &CityMaterials,
+    collision_world: &mut CollisionWorld,
+) {
+    for (part, min, max) in parts() {
+        let (material, name) = match part {
+            Part::Storey => (&materials.fieldstone, "Dev house ground storey"),
+            Part::Tread => (&materials.limestone, "Dev house stair tread"),
+            Part::Gallery => (&materials.timber, "Dev house gallery"),
+            Part::Rail => (&materials.dark_wood, "Dev house gallery rail"),
+            Part::Wall => (&materials.plaster, "Dev house wall"),
+            Part::Roof => (&materials.slate, "Dev house eaves"),
+        };
+        spawn_box_named(
+            commands,
+            meshes,
+            material,
+            (min + max) * 0.5,
+            max - min,
+            name,
+        );
+    }
+    for (min, max) in dev_house_solids() {
+        collision_world.add_box(min, max);
+    }
+    for ((leaf, transform), doorway) in door_leaves() {
+        commands.spawn((
+            Name::new(format!("Dev house door leaf {}", leaf.door.id)),
+            Mesh3d(meshes.cube.clone()),
+            MeshMaterial3d(materials.dark_wood.clone()),
+            leaf,
+            transform,
+        ));
+        commands.spawn((
+            Name::new(format!("Dev house doorway barrier {}", doorway.0.0)),
+            doorway,
+        ));
+    }
+    // Two slate pitches over the eaves slab, ridge running north-south, the
+    // way the Stone House is roofed. Drawn only: nothing walks up here.
+    let (lo, hi) = block(&Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
+    let half_depth = (hi.z - lo.z + WALL_M) * 0.5 + 0.1;
+    let ridge_rise = 1.5_f32;
+    let pitch = ridge_rise.atan2(half_depth);
+    for side in [-1.0_f32, 1.0] {
+        spawn_mesh_named(
+            commands,
+            &meshes.cube,
+            &materials.slate,
+            Transform::from_xyz(
+                (lo.x + hi.x) * 0.5,
+                hi.y + 0.25 + ridge_rise * 0.5,
+                (lo.z + hi.z) * 0.5 + side * half_depth * 0.5,
+            )
+            .with_rotation(Quat::from_rotation_x(pitch * side))
+            .with_scale(Vec3::new(
+                hi.x - lo.x + WALL_M + 0.4,
+                0.2,
+                half_depth.hypot(ridge_rise),
+            )),
+            "Dev house roof",
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cathedral_sim::WALK_Y;
+
+    use super::*;
+    use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
+
+    /// The bake's agent radius: how far the walkable surface stands off a
+    /// solid's footprint.
+    const AGENT_RADIUS_M: f32 = 0.35;
+    /// A body's feet on the layer stand on solid footing at most this far
+    /// below them. Between two nosings the stair's node line runs up to one
+    /// rise above the tread under it, and the feet are sampled 5 cm above the
+    /// line, so the gap reaches 0.225 m just before each riser.
+    const FOOTING_M: f32 = 0.25;
+
+    fn inside(p: Vec3, (min, max): (Vec3, Vec3)) -> bool {
+        p.cmpgt(min).all() && p.cmplt(max).all()
+    }
+
+    fn overlaps((a_min, a_max): (Vec3, Vec3), (b_min, b_max): (Vec3, Vec3)) -> bool {
+        a_min.cmplt(b_max).all() && b_min.cmplt(a_max).all()
+    }
+
+    /// The host builds the layer the sim walks: every rooms.json edge has
+    /// footing under it and headroom over it, every doorway is open from its
+    /// floor to head height, and the stair foot is on ground the bake keeps
+    /// walkable.
+    #[test]
+    fn the_dev_house_agrees_with_rooms_json() {
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let solids = dev_house_solids();
+        let at = |node: usize| rooms.nodes[node].at.as_vec3();
+        let walk_y = WALK_Y as f32;
+
+        for &(a, b) in &rooms.edges {
+            let (from, to) = (at(a), at(b));
+            let samples = ((from.distance(to) / 0.25).ceil() as usize).max(1);
+            for i in 0..=samples {
+                let body = from.lerp(to, i as f32 / samples as f32);
+                let feet = body - Vec3::Y * (walk_y - 0.05);
+                let head = feet + Vec3::Y * 1.8;
+                let edge = format!("{} - {}", rooms.nodes[a].id, rooms.nodes[b].id);
+                assert!(
+                    !solids.iter().any(|&solid| inside(feet, solid)),
+                    "{edge}: the feet at {feet} are inside a solid"
+                );
+                assert!(
+                    !solids.iter().any(|&solid| inside(head, solid)),
+                    "{edge}: the head at {head} is inside a solid"
+                );
+                let footed = feet.y <= FOOTING_M
+                    || solids.iter().any(|&(min, max)| {
+                        (min.x..=max.x).contains(&feet.x)
+                            && (min.z..=max.z).contains(&feet.z)
+                            && (feet.y - FOOTING_M..=feet.y).contains(&max.y)
+                    });
+                assert!(footed, "{edge}: nothing to stand on under {feet}");
+            }
+        }
+
+        for threshold in &rooms.thresholds {
+            let [[ax, az], [bx, bz]] = threshold.jambs.map(|jamb| jamb.map(|v| v as f32));
+            let floor = threshold.floor_y as f32;
+            // Between the jambs, through the wall and half a metre either
+            // side of it: where a body stands in the doorway.
+            let normal = Vec2::new(-(bz - az), bx - ax).normalize() * 0.5;
+            let corners = [
+                Vec2::new(ax, az) + normal,
+                Vec2::new(ax, az) - normal,
+                Vec2::new(bx, bz) + normal,
+                Vec2::new(bx, bz) - normal,
+            ];
+            let low = corners.into_iter().reduce(Vec2::min).unwrap();
+            let high = corners.into_iter().reduce(Vec2::max).unwrap();
+            let doorway = (
+                Vec3::new(low.x, floor, low.y),
+                Vec3::new(high.x, floor + 2.0, high.y),
+            );
+            assert!(
+                !solids.iter().any(|&solid| overlaps(doorway, solid)),
+                "{}'s doorway is blocked",
+                threshold.id
+            );
+        }
+
+        let foot = at(0);
+        for (min, max) in solids {
+            if max.y < WALK_BAND_LO || min.y > WALK_BAND_HI {
+                continue;
+            }
+            let outside = Vec2::new(
+                (min.x - foot.x).max(foot.x - max.x).max(0.0),
+                (min.z - foot.z).max(foot.z - max.z).max(0.0),
+            );
+            assert!(
+                outside.length() > AGENT_RADIUS_M,
+                "the stair foot is {} m from a solid's footprint",
+                outside.length()
+            );
+        }
+    }
+
+    /// A body's point at a rooms.json node, as a puppet root stands there.
+    fn node(id: &str) -> Vec3 {
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let node = rooms.nodes.iter().find(|node| node.id == id);
+        node.unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+            .as_vec3()
+    }
+
+    /// One frame of [`sync_door_leaves`] over the shipped doors, with the
+    /// mirror publishing `states`, puppets standing at `bodies` and the player
+    /// at `player`, held by the law or not. Returns the doors whose leaves
+    /// hang open, then the doors whose barriers let the player through.
+    fn open_leaves(
+        states: &[(&str, DoorState)],
+        bodies: &[Vec3],
+        player: Vec3,
+        held: bool,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut mirror = WorldMirror::default();
+        mirror.debug_set_doors(
+            states
+                .iter()
+                .map(|&(id, state)| (id.to_string(), state))
+                .collect(),
+        );
+        let custody = if held {
+            PlayerCustodyState::held_at(player, 1, 3.0)
+        } else {
+            PlayerCustodyState::default()
+        };
+        let mut app = App::new();
+        app.insert_resource(mirror)
+            .insert_resource(custody)
+            .add_systems(Update, sync_door_leaves);
+        app.world_mut().spawn((
+            PlayerController::default(),
+            Transform::from_translation(player),
+        ));
+        for &body in bodies {
+            app.world_mut()
+                .spawn((ActorView, Transform::from_translation(body)));
+        }
+        for (leaf, doorway) in door_leaves() {
+            app.world_mut().spawn(leaf);
+            app.world_mut().spawn(doorway);
+        }
+        app.update();
+
+        let world = app.world_mut();
+        let mut leaves = world.query::<(&DoorLeaf, &Transform)>();
+        let mut open = Vec::new();
+        let mut midpoints = Vec::new();
+        for (leaf, transform) in leaves.iter(world) {
+            let id = &leaf.door.id;
+            assert!(
+                *transform == leaf.shut || *transform == leaf.open,
+                "{id}: the leaf hangs shut or open"
+            );
+            if *transform == leaf.open {
+                open.push(id.clone());
+            }
+            let [x, z] = leaf.door.midpoint();
+            midpoints.push((id.clone(), Vec2::new(x as f32, z as f32)));
+        }
+        let mut barriers = world.query::<(&DoorBarrier, &DynamicBarrier, &Transform)>();
+        let mut passable = Vec::new();
+        for (doorway, barrier, transform) in barriers.iter(world) {
+            let id = &doorway.0;
+            let (_, midpoint) = midpoints
+                .iter()
+                .find(|(door, _)| door == id)
+                .expect("every barrier has its leaf");
+            assert!(
+                transform.translation.xz().distance(*midpoint) < 1e-3,
+                "{id}: the barrier stands in its doorway, however the leaf hangs"
+            );
+            if !barrier.active {
+                passable.push(id.clone());
+            }
+        }
+        open.sort();
+        passable.sort();
+        (open, passable)
+    }
+
+    /// The leaves the player sees and the doorways the player can pass: open
+    /// where the sim has the door open or somebody walks through a shut one,
+    /// shut where a walker waits outside a locked door or passes along the
+    /// gallery, and opened for the held player at a shut door, but never at a
+    /// locked one. A keyholder going through the locked inner door swings its
+    /// leaf, and the lock still stops the player beside them.
+    #[test]
+    fn a_leaf_opens_for_an_open_door_a_body_in_it_or_the_held_player() {
+        use DoorState::{Closed, Locked, Open};
+        let hung = [
+            ("dev_door_a", Closed),
+            ("dev_door_b", Closed),
+            ("dev_door_c", Locked),
+        ];
+        let far = node("foot");
+        let only = |id: &str| (vec![id.to_string()], vec![id.to_string()]);
+        let none = || (Vec::<String>::new(), Vec::<String>::new());
+
+        assert_eq!(
+            open_leaves(&[("dev_door_a", Open)], &[], far, false),
+            only("dev_door_a"),
+            "an open door stands open"
+        );
+        assert_eq!(open_leaves(&hung, &[], far, false), none());
+        assert_eq!(
+            open_leaves(&hung, &[node("door_a")], far, false),
+            only("dev_door_a"),
+            "somebody walking through a shut door is seen to open it"
+        );
+        let passer_by = node("gallery_a") + Vec3::X * 0.5;
+        assert_eq!(
+            open_leaves(&hung, &[passer_by], far, false),
+            none(),
+            "somebody on the gallery, 0.7 m off the door, leaves it shut"
+        );
+        let locked_a = [("dev_door_a", Locked), ("dev_door_c", Locked)];
+        assert_eq!(
+            open_leaves(&locked_a, &[node("gallery_a")], far, false),
+            none(),
+            "a walker turned back waits at the node before a locked door"
+        );
+        let beside = node("door_c") + Vec3::Z * 0.6;
+        assert_eq!(
+            open_leaves(&hung, &[node("door_c")], beside, false),
+            (vec!["dev_door_c".to_string()], Vec::new()),
+            "a keyholder going through the locked inner door is seen to, \
+             and the player at their back is still stopped"
+        );
+
+        let held_by_a = node("door_a") - Vec3::Z * 1.5;
+        assert_eq!(
+            open_leaves(&hung, &[], held_by_a, true),
+            only("dev_door_a"),
+            "a shut door opens for the player held 1.5 m from it"
+        );
+        assert_eq!(
+            open_leaves(&hung, &[], held_by_a, false),
+            none(),
+            "…and not for the player walking free"
+        );
+        assert_eq!(
+            open_leaves(&locked_a, &[], held_by_a, true),
+            none(),
+            "…nor at a locked door"
+        );
+    }
+}

@@ -15,15 +15,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use crate::actions;
 use crate::clock::{Office, WorldTime};
 use crate::error::{ActionError, ActionErrorCode};
-use crate::ids::{ActorId, FactId, FactKey};
+use crate::ids::{ActorId, FactId, FactKey, PlaceId};
+use crate::inventory::StockSpec;
+use crate::item::ItemKind;
 use crate::knowledge::catalog::{FactSourceSpec, RawFact, parse_fact};
 use crate::knowledge::{
     self, DAY_OFFSET_MAX, FactCatalog, FactSpec, FactView, KNOWN_SHEET_MAX, Telling,
 };
+use crate::math::Vec3;
+use crate::nav::off_plane;
 use crate::perception::{cap_first, identify};
+use crate::places::PlaceEntry;
+use crate::round::ROUND_ARRIVE_RADIUS_M;
 use crate::world::World;
 
 /// How many different facts the world's inquiries may list between them. An
@@ -127,6 +135,30 @@ struct RawPack {
     retold: Vec<RawRetold>,
     #[serde(default)]
     inquiries: Vec<RawInquiry>,
+    #[serde(default)]
+    posts: Vec<RawPost>,
+    #[serde(default)]
+    keys: Vec<RawKey>,
+}
+
+/// A post for somebody: a place registered under `id` and `name` at `at`, and
+/// their round's `leg` (numbered from 1, as their sheet numbers it) sent there.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPost {
+    actor: String,
+    leg: usize,
+    id: String,
+    name: String,
+    at: [f64; 3],
+}
+
+/// A key cut to `pattern`, in `holder`'s hands.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawKey {
+    holder: String,
+    pattern: String,
 }
 
 /// Somebody who was not there and holds the fact because `from` told them,
@@ -153,12 +185,15 @@ struct RawInquiry {
 }
 
 /// Install one case pack into a fresh world: its facts, then its retellings,
-/// then its inquiries.
+/// its inquiries, its posts and its keys.
 ///
 /// Every check runs before the world is touched, and a refusal says which
 /// field of the pack and which id. The fact, actor and place checks apply to
 /// every row. Only a fact an inquiry lists must also be standing and authored,
 /// so a pack with no inquiries is a plain fact pack and may carry news.
+///
+/// A post moves its leg the way `set_round` does, so the edit lands at the
+/// round's first tick, where the person's trade can still refuse it.
 ///
 /// The fact store can still turn a checked row away, when it is full of
 /// standing facts. That is an error too, from a world part-installed and not
@@ -374,6 +409,77 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         });
     }
 
+    let mut posts: Vec<(ActorId, usize, PlaceEntry)> = Vec::with_capacity(pack.posts.len());
+    for (index, raw) in pack.posts.iter().enumerate() {
+        let actor = person(world, format_args!("posts[{index}].actor"), &raw.actor)?;
+        // One recorded edit per person, so a second post would replace the first.
+        if posts.iter().any(|(earlier, _, _)| *earlier == actor) {
+            return Err(format!(
+                "posts[{index}].actor '{actor}' already has a post in this pack"
+            ));
+        }
+        let legs = world.characters[&actor].state.daily_round.len();
+        if !(1..=legs).contains(&raw.leg) {
+            return Err(format!(
+                "posts[{index}].leg {} is not a leg of {actor}'s round, which has {legs}",
+                raw.leg
+            ));
+        }
+        let Ok(id) = PlaceId::new(raw.id.as_str()) else {
+            return Err(format!("posts[{index}].id '{}' is not a place id", raw.id));
+        };
+        if world.places.get(&id).is_some() || posts.iter().any(|(_, _, entry)| entry.id == id) {
+            return Err(format!("posts[{index}].id '{id}' is already a place"));
+        }
+        let Some(nav) = world.nav.as_deref() else {
+            return Err(format!(
+                "posts[{index}] needs a street graph, and this world has none"
+            ));
+        };
+        let at = Vec3::from_array(raw.at);
+        if nav.on_layer(at).is_none() && (off_plane(at) || !nav.is_walkable(at.x, at.z)) {
+            return Err(format!(
+                "posts[{index}].at {:?} is neither on the rooms layer nor walkable street",
+                raw.at
+            ));
+        }
+        // A round walks to the node its leg's point snaps to, and is there
+        // only within the arrival radius of the point itself.
+        let walked_to = nav
+            .on_layer(at)
+            .or_else(|| nav.nearest_node(at.x, at.z))
+            .map(|node| nav.node_point(node));
+        if walked_to.is_none_or(|point| point.distance(at) > ROUND_ARRIVE_RADIUS_M) {
+            return Err(format!(
+                "posts[{index}].at {:?} is more than {ROUND_ARRIVE_RADIUS_M} m from the nearest \
+                 node a round walks to",
+                raw.at
+            ));
+        }
+        posts.push((
+            actor,
+            raw.leg,
+            PlaceEntry {
+                id,
+                name: raw.name.clone(),
+                point: at,
+                ward: None,
+                coarse: false,
+            },
+        ));
+    }
+
+    let mut keys: Vec<(ActorId, &str)> = Vec::with_capacity(pack.keys.len());
+    for (index, raw) in pack.keys.iter().enumerate() {
+        let holder = person(world, format_args!("keys[{index}].holder"), &raw.holder)?;
+        if raw.pattern.trim().is_empty() {
+            return Err(format!(
+                "keys[{index}].pattern is empty: a key is cut to fit a lock"
+            ));
+        }
+        keys.push((holder, raw.pattern.as_str()));
+    }
+
     let catalog = FactCatalog::from_specs(specs);
     // Everything `seed` would skip was refused above, so a diagnostic here is
     // the store being full or an item source in nobody's hands, and both are
@@ -399,6 +505,29 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         knowledge::learn(world, &by, key, telling, learned_on);
     }
     world.inquiries.extend(inquiries);
+
+    // A post is in nobody's `places_you_know`: the person walks there because
+    // their round says so, and nobody is handed a way to it.
+    for (actor, leg, entry) in posts {
+        let id = entry.id.clone();
+        world.places.insert(entry).map_err(|error| error.message)?;
+        actions::set_round_leg(world, &actor, &Value::from(leg), &id)
+            .map_err(|error| error.message)?;
+    }
+    for (index, (holder, pattern)) in keys.iter().enumerate() {
+        let stock = StockSpec {
+            kind: ItemKind::from_raw("key"),
+            metadata: BTreeMap::from([("pattern".to_string(), pattern.to_string())]),
+            quantity: 1,
+        };
+        world
+            .add_stock(holder, &stock, &format!("case_key:{index}"))
+            .map_err(|error| format!("keys[{index}]: {error}"))?;
+    }
+    // A key is in somebody's hands, which the snapshot shows.
+    if !keys.is_empty() {
+        world.touch_public_state();
+    }
     Ok(())
 }
 
@@ -743,12 +872,14 @@ fn counted(n: usize, noun: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, OnceLock};
+
     use serde_json::{Value, json};
 
     use super::*;
     use crate::character::{Character, CharacterSheet, Control, EconomicClass, Presence};
     use crate::clock::WorldClock;
-    use crate::math::Vec3;
+    use crate::nav::NavData;
 
     fn actor(id: &str) -> ActorId {
         ActorId::from_raw(id)
@@ -1568,6 +1699,129 @@ mod tests {
         let finding = world.inquiries[0].finding.as_ref().expect("held again");
         assert_eq!((finding.accounts, finding.sources), (2, 2));
         assert!(finding.missing.is_empty());
+    }
+
+    /// [`world`] and a player on the committed streets with the rooms layer,
+    /// where `ada` keeps a round of two legs.
+    fn posting_world() -> World {
+        static NAV: OnceLock<Arc<NavData>> = OnceLock::new();
+        let nav = NAV.get_or_init(|| {
+            let nav = NavData::from_parts(
+                include_str!("../../../assets/world/navigation.json"),
+                include_bytes!("../../../assets/world/navigation.bin"),
+            )
+            .and_then(|nav| nav.with_rooms(crate::rooms::ROOMS_JSON))
+            .expect("the committed nav and its rooms layer load");
+            Arc::new(nav)
+        });
+        let mut world = world();
+        world.add_character(body("player", Control::Player));
+        world.nav = Some(Arc::clone(nav));
+        world
+            .characters
+            .get_mut(&actor("ada"))
+            .expect("ada is in the world")
+            .state
+            .daily_round = vec![
+            "at Dayspring: work at the kiln".to_string(),
+            "at Lamplight: home to sleep".to_string(),
+        ];
+        world
+    }
+
+    /// `ada` posted to the dev building's hall, and a key for the player.
+    fn posting_pack() -> Value {
+        json!({
+            "schema_version": 1,
+            "facts": [],
+            "posts": [{"actor": "ada", "leg": 1, "id": "test_hall", "name": "the hall",
+                       "at": [180.5, 4.06, -456.0]}],
+            "keys": [{"holder": "player", "pattern": "hall"}]
+        })
+    }
+
+    #[test]
+    fn a_pack_posts_its_people_and_hands_out_its_keys() {
+        let mut world = posting_world();
+        let revision = world.world_revision;
+        install(&mut world, &posting_pack().to_string()).expect("the pack installs");
+
+        let post = PlaceId::from_raw("test_hall");
+        assert_eq!(
+            world.places.get(&post),
+            Some(&PlaceEntry {
+                id: post.clone(),
+                name: "the hall".to_string(),
+                point: Vec3::new(180.5, 4.06, -456.0),
+                ward: None,
+                coarse: false,
+            })
+        );
+        let ada = &world.characters[&actor("ada")].state;
+        assert_eq!(
+            ada.round_edit,
+            Some(crate::character::RoundEdit {
+                leg: 0,
+                place_id: post.clone(),
+            }),
+            "the round moves the leg at its next tick"
+        );
+        assert!(!ada.places_known.contains(&post), "nobody is handed the way");
+
+        let keys: Vec<&crate::item::Item> = world.characters[&actor("player")]
+            .holds()
+            .iter()
+            .map(|id| &world.items[id])
+            .filter(|item| item.kind.as_str() == "key")
+            .collect();
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0].metadata.get("pattern").map(String::as_str), Some("hall"));
+        assert_eq!(keys[0].quantity, 1);
+        assert!(world.world_revision > revision, "the key is on the snapshot");
+    }
+
+    #[test]
+    fn a_post_or_key_the_world_cannot_honour_is_refused_and_changes_nothing() {
+        let refused = |edit: &dyn Fn(&mut Value)| {
+            let mut world = posting_world();
+            let before = world.clone();
+            let mut pack = posting_pack();
+            edit(&mut pack);
+            let error = install(&mut world, &pack.to_string()).expect_err("the pack is refused");
+            assert!(world == before, "a refused pack leaves the world alone");
+            error
+        };
+        assert_eq!(
+            refused(&|pack| pack["posts"][0]["leg"] = 3.into()),
+            "posts[0].leg 3 is not a leg of ada's round, which has 2"
+        );
+        assert_eq!(
+            refused(&|pack| pack["posts"][0]["actor"] = "zz999".into()),
+            "posts[0].actor 'zz999' is not a person in this world"
+        );
+        // In the air over the forecourt, and on the ground off the map.
+        assert_eq!(
+            refused(&|pack| pack["posts"][0]["at"] = json!([0.0, 4.06, 95.0])),
+            "posts[0].at [0.0, 4.06, 95.0] is neither on the rooms layer nor walkable street"
+        );
+        assert_eq!(
+            refused(&|pack| pack["posts"][0]["at"] = json!([-400.0, 0.91, 0.0])),
+            "posts[0].at [-400.0, 0.91, 0.0] is neither on the rooms layer nor walkable street"
+        );
+        // In the inner room, 7.65 m from its one node: a round would stop there.
+        assert_eq!(
+            refused(&|pack| pack["posts"][0]["at"] = json!([173.0, 4.06, -461.5])),
+            "posts[0].at [173.0, 4.06, -461.5] is more than 6 m from the nearest node a round \
+             walks to"
+        );
+        assert_eq!(
+            refused(&|pack| pack["keys"][0]["holder"] = "zz999".into()),
+            "keys[0].holder 'zz999' is not a person in this world"
+        );
+        assert_eq!(
+            refused(&|pack| pack["keys"][0]["pattern"] = " ".into()),
+            "keys[0].pattern is empty: a key is cut to fit a lock"
+        );
     }
 
     #[test]

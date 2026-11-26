@@ -46,6 +46,7 @@ pub mod prompt;
 /// CPython text semantics (`str.strip`, `float.__repr__`, `repr`) — internal,
 /// but shared by the action validators, the reply parser and the scheduler.
 mod pyfmt;
+pub mod rooms;
 pub mod round;
 pub mod scheduler;
 pub mod seed;
@@ -116,6 +117,7 @@ pub use lore::{
 pub use math::{Vec3, vec3, vec3_from_json, vec3_to_json};
 pub use nav::{
     Door, Edge, NavData, NavError, NavGrid, Place, Route, Site, WALK_Y, door_edges_from_json,
+    off_plane,
 };
 pub use night::{
     NightGate, NightOffice, NightOfficeConfig, WARD_EDITS_MAX, WARD_MOOD_MAX_CHARS, stage_occupied,

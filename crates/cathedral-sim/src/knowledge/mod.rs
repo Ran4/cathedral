@@ -2578,17 +2578,19 @@ fn record_player_receipt_inner(
 }
 
 /// The player, when `speaker` is somebody else standing within earshot of
-/// them. An account is given to the player's face, so everything that offers
-/// or records one asks this first.
+/// them, with no floor or shut door between. An account is given to the
+/// player's face, so everything that offers or records one asks this first.
 pub(crate) fn player_in_earshot<'a>(world: &'a World, speaker: &ActorId) -> Option<&'a ActorId> {
     let player = world.player_id().filter(|player| *player != speaker)?;
-    let near = world.is_present(speaker)
-        && world.is_present(player)
-        && world.characters[speaker]
-            .position_m()
-            .distance(world.characters[player].position_m())
-            <= crate::HEARING_RADIUS_M;
-    near.then_some(player)
+    if !world.is_present(speaker) || !world.is_present(player) {
+        return None;
+    }
+    let (said, heard) = (
+        world.characters[speaker].position_m(),
+        world.characters[player].position_m(),
+    );
+    (said.distance(heard) <= crate::HEARING_RADIUS_M && world.hears_between(said, heard))
+        .then_some(player)
 }
 
 /// Put what `speaker` holds of a fact on the player's record, as their account

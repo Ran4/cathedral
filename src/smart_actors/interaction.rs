@@ -1,12 +1,13 @@
 //! Snapshot-driven inventory selection and player interaction intents.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::LazyLock};
 
 use bevy::{
     input::mouse::AccumulatedMouseScroll,
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
+use cathedral_sim::rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold};
 
 use crate::controller::PlayerController;
 
@@ -118,6 +119,14 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The O and L keys at a door of the rooms layer (M5).
+    Door {
+        request_id: String,
+        door: String,
+        op: DoorOp,
+        spatial_seq: u64,
+        position: Vec3,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +156,7 @@ pub(super) enum PendingKind {
     Expel,
     DebugSay,
     Say,
+    Door,
 }
 
 impl PendingKind {
@@ -157,7 +167,7 @@ impl PendingKind {
             | Self::Decline { item_id }
             | Self::Retract { item_id }
             | Self::BodySlot { item_id } => Some(item_id),
-            Self::Recording | Self::Expel | Self::DebugSay | Self::Say => None,
+            Self::Recording | Self::Expel | Self::DebugSay | Self::Say | Self::Door => None,
         }
     }
 
@@ -546,7 +556,18 @@ pub fn reconcile_interaction_state(
 
     hud.focus_hint = if runtime.interactions_enabled() {
         let hint = focus_hint(&mirror, &focus, state.selected_item.as_ref(), coin_count);
-        merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref())
+        let door = door_in_reach(player_position)
+            .filter(|_| hint.is_empty())
+            .map(|door| door_hint(door, mirror.door(&door.id)));
+        let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
+        // A person under the crosshair wins the slot, as over chalk. The keys
+        // of a door in reach and of chalk are different keys, so the two
+        // share the line rather than compete for it.
+        match door {
+            Some(door) if hint.is_empty() => door,
+            Some(door) => format!("{door}    {hint}"),
+            None => hint,
+        }
     } else {
         String::new()
     };
@@ -799,6 +820,90 @@ pub fn collect_sound_input(
     }
     intents.write(PlayerIntent::Sound {
         sound_id: "fart".into(),
+    });
+}
+
+/// The rooms layer as the host reads it: the same `rooms.json` the engine
+/// walks, parsed once.
+static ROOMS: LazyLock<Rooms> =
+    LazyLock::new(|| Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
+
+/// The door a hand at `at` works: the nearest one in reach on that floor.
+fn door_in_reach(at: Vec3) -> Option<&'static Threshold> {
+    let at = at.as_dvec3();
+    let across = |door: &Threshold| {
+        let [x, z] = door.midpoint();
+        (at.x - x).hypot(at.z - z)
+    };
+    ROOMS
+        .thresholds
+        .iter()
+        .filter(|door| door.is_near(at, DOOR_REACH_M))
+        .min_by(|a, b| across(a).total_cmp(&across(b)))
+}
+
+/// What O and L would do at `door`, for the focus line.
+fn door_hint(door: &Threshold, state: DoorState) -> String {
+    let open = if state == DoorState::Open {
+        "close"
+    } else {
+        "open"
+    };
+    match (&door.lock, state) {
+        (None, _) => format!("O: {open} {}", door.name),
+        (Some(_), DoorState::Locked) => format!("O: {open} {} · L: unlock", door.name),
+        (Some(_), _) => format!("O: {open} {} · L: lock", door.name),
+    }
+}
+
+/// O opens or shuts the door in reach and L locks or unlocks it (M5). The
+/// engine alone decides; a refusal comes back as a toast with its reason.
+/// Gated like every gameplay key: the menus take the cursor and the chat box
+/// eats the keyboard.
+#[allow(clippy::too_many_arguments)]
+pub fn collect_door_input(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    cursor: Query<&CursorOptions, With<PrimaryWindow>>,
+    runtime: Res<SmartActorRuntime>,
+    mirror: Res<WorldMirror>,
+    players: Query<&GlobalTransform, With<PlayerController>>,
+    mut spatial: ResMut<PlayerSpatialState>,
+    mut state: ResMut<InteractionState>,
+    mut intents: MessageWriter<PlayerIntent>,
+) {
+    let open_key = keyboard.just_pressed(KeyCode::KeyO);
+    if !(open_key || keyboard.just_pressed(KeyCode::KeyL))
+        || !runtime.interactions_enabled()
+        || cursor
+            .single()
+            .map_or(true, |cursor| cursor.grab_mode == CursorGrabMode::None)
+    {
+        return;
+    }
+    let Ok(player) = players.single() else { return };
+    let position = player.translation();
+    let Some(door) = door_in_reach(position) else {
+        return;
+    };
+    let op = match (open_key, mirror.door(&door.id)) {
+        (true, DoorState::Open) => DoorOp::Close,
+        (true, _) => DoorOp::Open,
+        (false, DoorState::Locked) => DoorOp::Unlock,
+        (false, _) => DoorOp::Lock,
+    };
+    let request_id = state.request_id();
+    state.insert_pending(
+        request_id.clone(),
+        PendingKind::Door,
+        runtime.mirror_revision.unwrap_or(0),
+    );
+    let spatial_seq = spatial.position_for_action(position);
+    intents.write(PlayerIntent::Door {
+        request_id,
+        door: door.id.clone(),
+        op,
+        spatial_seq,
+        position,
     });
 }
 
@@ -1284,8 +1389,15 @@ fn actionable_offer_cards(
             }
             let giver = mirror.actor(&offer.giver_id)?;
             let giver_position: Vec3 = giver.position_m.into();
+            // The engine's own reach: no card for an offer it would refuse to
+            // let the player take through a shut door or across a floor.
             if player_position.distance_squared(giver_position)
                 > ITEM_INTERACTION_RADIUS_M * ITEM_INTERACTION_RADIUS_M
+                || !ROOMS.hands_meet(
+                    player_position.as_dvec3(),
+                    giver_position.as_dvec3(),
+                    mirror.doors(),
+                )
             {
                 return None;
             }
@@ -1380,6 +1492,11 @@ mod tests {
     }
 
     fn offer_mirror(giver_x: f32) -> WorldMirror {
+        offer_mirror_at(Vec3::new(giver_x, 0.0, 0.0))
+    }
+
+    /// Ilse at `giver`, offering the player a coin and anyone a fish.
+    fn offer_mirror_at(giver: Vec3) -> WorldMirror {
         let mut mirror = WorldMirror::default();
         mirror
             .replace_snapshot(WorldSnapshot {
@@ -1404,7 +1521,7 @@ mod tests {
                         id: ActorId("ilse".into()),
                         name_for_player: "Ilse".into(),
                         control: ActorControl::Llm,
-                        position_m: Position::new(giver_x, 0.0, 0.0).unwrap(),
+                        position_m: Position::new(giver.x, giver.y, giver.z).unwrap(),
                         facing_yaw: 0.0,
                         appearance: Default::default(),
                         holds: vec![ItemId("coin".into()), ItemId("fish".into())],
@@ -1449,6 +1566,7 @@ mod tests {
                 ],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
         mirror
@@ -1510,6 +1628,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
         let holds = [ItemId("spk".into()), ItemId("one".into())];
@@ -1815,6 +1934,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
 
@@ -1940,6 +2060,34 @@ mod tests {
 
         let outside = offer_mirror(ITEM_INTERACTION_RADIUS_M + 0.001);
         assert!(actionable_offer_cards(&outside, Vec3::ZERO, &player, &HashMap::new()).is_empty());
+    }
+
+    /// A card only for an offer the hand can take, as the engine decides it:
+    /// none through the shut gallery door from the hall a pace and a half
+    /// away, nor from the yard to the gallery over it, both well inside arm's
+    /// reach. With the door open, the hall's offers show.
+    #[test]
+    fn no_offer_card_through_a_shut_door_or_a_floor() {
+        let node = |id: &str| {
+            let node = ROOMS.nodes.iter().find(|node| node.id == id);
+            node.expect("a rooms.json node").at.as_vec3()
+        };
+        let player = ActorId("player".into());
+        let cards = |mirror: &WorldMirror| {
+            actionable_offer_cards(mirror, node("gallery_a"), &player, &HashMap::new()).len()
+        };
+
+        let mut hall = offer_mirror_at(node("hall_a"));
+        assert!(node("gallery_a").distance(node("hall_a")) < ITEM_INTERACTION_RADIUS_M);
+        assert_eq!(cards(&hall), 0, "the gallery door is shut");
+        hall.debug_set_doors([("dev_door_a".to_string(), DoorState::Open)].into());
+        assert_eq!(cards(&hall), 2, "through the open gallery door");
+
+        let below = node("gallery_a").with_y(0.91);
+        assert!(node("gallery_a").distance(below) < ITEM_INTERACTION_RADIUS_M);
+        let mut yard = offer_mirror_at(below);
+        yard.debug_set_doors([("dev_door_a".to_string(), DoorState::Open)].into());
+        assert_eq!(cards(&yard), 0, "a storey down, in the yard");
     }
 
     #[test]

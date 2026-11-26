@@ -29,6 +29,7 @@ use bevy::{
     platform::collections::{HashMap as IdMap, HashSet as IdSet},
     prelude::{Component, Resource, Vec3},
 };
+use cathedral_sim::rooms::DoorState;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 /// Maximum id length the projection accepts.
@@ -65,6 +66,8 @@ pub(super) fn max_items() -> usize {
 /// already; this is the projection refusing to trust it, exactly as
 /// `MAX_ACTORS` does not trust the roster.
 const MAX_MARKS: usize = 256;
+/// Doors are hand-authored in `assets/world/rooms.json`, a few to a building.
+const MAX_DOORS: usize = 256;
 const MAX_LABEL_CHARS: usize = 256;
 /// A stack's metadata is a handful of short catalog-declared descriptors; a
 /// projection carrying more is malformed.
@@ -311,6 +314,9 @@ pub struct WorldSnapshot {
     pub road_carts: Vec<RoadCartSnapshot>,
     #[serde(default)]
     pub marks: Vec<MarkSnapshot>,
+    /// The rooms layer's doors, by threshold id.
+    #[serde(default)]
+    pub doors: Vec<(String, DoorState)>,
 }
 
 // ------------------------------------------------- the sim → renderer boundary
@@ -444,6 +450,7 @@ impl From<&cathedral_sim::PublicSnapshot> for WorldSnapshot {
                     strokes: mark.strokes,
                 })
                 .collect(),
+            doors: snapshot.doors.clone(),
         }
     }
 }
@@ -516,6 +523,9 @@ pub enum SnapshotError {
     /// A mark whose anchor point is not a finite position.
     InvalidMarkPosition(u64),
     UnknownRoadCartLeader(ActorId),
+    InvalidDoorId(String),
+    /// Two states for one door in one snapshot.
+    DuplicateDoor(String),
 }
 
 impl fmt::Display for SnapshotError {
@@ -621,6 +631,8 @@ impl fmt::Display for SnapshotError {
             Self::UnknownRoadCartLeader(id) => {
                 write!(formatter, "road cart leader {:?} is not present", id.0)
             }
+            Self::InvalidDoorId(id) => write!(formatter, "invalid door id {id:?}"),
+            Self::DuplicateDoor(id) => write!(formatter, "duplicate door {id:?}"),
         }
     }
 }
@@ -645,6 +657,7 @@ pub struct WorldMirror {
     offers: Vec<OfferSnapshot>,
     road_carts: Vec<RoadCartSnapshot>,
     marks: Vec<MarkSnapshot>,
+    doors: BTreeMap<String, DoorState>,
 }
 
 impl WorldMirror {
@@ -680,6 +693,24 @@ impl WorldMirror {
     /// The chalk on the walls (`features/implemented/chalking_the_walls.md` M3).
     pub fn marks(&self) -> impl ExactSizeIterator<Item = &MarkSnapshot> {
         self.marks.iter()
+    }
+
+    /// Test seam: hang doors without a whole snapshot round trip.
+    #[cfg(test)]
+    pub fn debug_set_doors(&mut self, doors: BTreeMap<String, DoorState>) {
+        self.doors = doors;
+    }
+
+    /// The state of the rooms layer's door `id` (M5), as the sim last
+    /// published it. A door the snapshot does not name is shut.
+    pub fn door(&self, id: &str) -> DoorState {
+        self.doors.get(id).copied().unwrap_or(DoorState::Closed)
+    }
+
+    /// Every door the sim has published a state for, by threshold id: what
+    /// [`cathedral_sim::rooms::Rooms::heard`] reads, which shuts the rest.
+    pub fn doors(&self) -> &BTreeMap<String, DoorState> {
+        &self.doors
     }
 
     pub fn actor(&self, id: &ActorId) -> Option<&ActorSnapshot> {
@@ -744,6 +775,7 @@ impl WorldMirror {
         self.offers = validated.snapshot.offers;
         self.road_carts = validated.snapshot.road_carts;
         self.marks = validated.snapshot.marks;
+        self.doors = validated.snapshot.doors.into_iter().collect();
         Ok(revision)
     }
 }
@@ -949,6 +981,19 @@ impl ValidatedSnapshot {
             }
             if !mark_ids.insert(mark.id) {
                 return Err(SnapshotError::DuplicateMark(mark.id));
+            }
+        }
+
+        if snapshot.doors.len() > MAX_DOORS {
+            return Err(SnapshotError::LimitExceeded("doors"));
+        }
+        let mut door_ids = BTreeSet::new();
+        for (id, _) in &snapshot.doors {
+            if !valid_id(id) {
+                return Err(SnapshotError::InvalidDoorId(id.clone()));
+            }
+            if !door_ids.insert(id.as_str()) {
+                return Err(SnapshotError::DuplicateDoor(id.clone()));
             }
         }
 
@@ -1159,6 +1204,7 @@ mod tests {
             }],
             road_carts: Vec::new(),
             marks: Vec::new(),
+            doors: Vec::new(),
         }
     }
 

@@ -603,11 +603,11 @@ pub fn confront(world: &mut World) {
     // couple of dozen of them in the whole city, so testing that inside the
     // scan leaves a list that is empty on almost every poll and never
     // allocates. The tests are ordered cheapest first — the distance before
-    // the served-set probe and `is_law`, both of which compare strings — so
-    // the pass over the cast costs no more than the one it replaces. All four
-    // are pure filters, so the order cannot change the set. What comes out is
-    // ordered the way `characters_within` would have ordered that same subset:
-    // distance, then id.
+    // the served-set probe and `is_law`, both of which compare strings, and
+    // the walls after them — so the pass over the cast costs no more than the
+    // one it replaces. All five are pure filters, so the order cannot change
+    // the set. What comes out is ordered the way `characters_within` would
+    // have ordered that same subset: distance, then id.
     let radius_squared = HEARING_RADIUS_M * HEARING_RADIUS_M;
     for (index, notice) in world.notices.live.iter().enumerate() {
         let Some(accused) = &notice.accused else {
@@ -634,6 +634,11 @@ pub fn confront(world: &mut World) {
                 continue;
             }
             if notice.served.contains(officer.id()) || !is_law(officer) {
+                continue;
+            }
+            // The walls `characters_within` keeps, last because it is the
+            // dearest test and the fewest ever reach it.
+            if !world.hears_between(position, officer.position_m()) {
                 continue;
             }
             in_range.push((distance_squared, officer.id()));

@@ -116,6 +116,10 @@ const SKY_PROBE_DELAY_SECONDS: f32 = 0.75;
 
 const MAX_SLIDE_PLANES: usize = 5;
 const MAX_DEPENETRATION_STEPS: usize = 8;
+/// The tallest riser a walking player climbs without jumping: the dev
+/// building's stair (0.175 m) and Bellfoot's (0.205 m), but not the Cut's
+/// kerb (0.24 m), which still takes a hop.
+const STEP_UP_M: f32 = 0.22;
 
 /// Adds first-person input, fixed-step movement, and collision to an app.
 pub struct ControllerPlugin;
@@ -808,7 +812,7 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    let movement = move_aabb(
+    let mut movement = move_aabb(
         physical_position.current,
         PLAYER_HALF_SIZE,
         delta,
@@ -816,6 +820,20 @@ fn fixed_player_movement(
         &dynamic_boxes,
         &collision_world.convex_prisms,
     );
+    if !controller.flying
+        && controller.grounded
+        && (movement.contacts.blocked_x || movement.contacts.blocked_z)
+        && let Some(stepped) = step_up(
+            physical_position.current,
+            delta,
+            &movement,
+            &collision_world.boxes,
+            &dynamic_boxes,
+            &collision_world.convex_prisms,
+        )
+    {
+        movement = stepped;
+    }
     physical_position.current = movement.position;
 
     movement.contacts.clip_velocity(&mut controller.velocity);
@@ -1119,6 +1137,40 @@ fn move_aabb(
     // If the maximum number of slide planes was reached, discarding the tiny
     // remainder is safer than allowing it to cross unchecked geometry.
     MovementResult { position, contacts }
+}
+
+/// A walking step that something stopped, tried again from [`STEP_UP_M`]
+/// higher: up, across, then back down onto whatever is there. It is kept only
+/// when it lands on ground and gets further across than the `plain` step did,
+/// so a wall, a riser too tall to clear or a drop on the far side leaves the
+/// plain step as it was.
+fn step_up(
+    start: Vec3,
+    delta: Vec3,
+    plain: &MovementResult,
+    boxes: &[SolidBox],
+    dynamic_boxes: &[SolidBox],
+    prisms: &[SolidConvexPrism],
+) -> Option<MovementResult> {
+    let sweep =
+        |from: Vec3, by: Vec3| move_aabb(from, PLAYER_HALF_SIZE, by, boxes, dynamic_boxes, prisms);
+    let up = sweep(start, Vec3::Y * STEP_UP_M);
+    let across = sweep(up.position, Vec3::new(delta.x, 0.0, delta.z));
+    let drop = up.position.y - start.y - delta.y.min(0.0);
+    let down = sweep(across.position, Vec3::NEG_Y * drop);
+    let progress = |position: Vec3| Vec2::new(position.x - start.x, position.z - start.z).length();
+    if !down.contacts.ground || progress(down.position) <= progress(plain.position) + SWEEP_EPSILON
+    {
+        return None;
+    }
+    let mut contacts = across.contacts;
+    for normal in &down.contacts.normals[..down.contacts.normal_count] {
+        contacts.add(*normal);
+    }
+    Some(MovementResult {
+        position: down.position,
+        contacts,
+    })
 }
 
 fn nearest_hit(
@@ -1921,6 +1973,161 @@ mod tests {
         assert!(
             position.distance(anchor) > CUSTODY_TETHER_M as f32,
             "geometry beating the anchor is correct; being pinned inside it is not"
+        );
+    }
+
+    /// The real fixed-step solve over `solids`, with a walking player standing
+    /// at `start`, driven from `Update` like the test above.
+    fn walking_app(start: Vec3, solids: &[(Vec3, Vec3)]) -> App {
+        let mut app = App::new();
+        let mut fixed = Time::<Fixed>::from_hz(FIXED_HZ);
+        fixed.advance_by(Duration::from_secs_f64(1.0 / FIXED_HZ));
+        app.insert_resource(fixed);
+        app.init_resource::<ControllerInput>();
+        app.init_resource::<PlayerCustodyState>();
+        let mut collision_world = CollisionWorld::default();
+        for &(min, max) in solids {
+            collision_world.add_box(min, max);
+        }
+        app.insert_resource(collision_world);
+        app.world_mut().spawn((
+            PlayerController::default(),
+            PhysicalPosition {
+                previous: start,
+                current: start,
+            },
+        ));
+        app.add_systems(Update, fixed_player_movement);
+        app
+    }
+
+    /// Walks the player to `target`'s XZ the way a person at the keys does:
+    /// face it, hold W, and let go in time to coast to a stop on it. Returns
+    /// where they stand when they get there, or when ten seconds run out.
+    /// After every update the player is still walking and their body overlaps
+    /// none of `solids`.
+    fn walk_to(app: &mut App, target: Vec3, solids: &[(Vec3, Vec3)]) -> Vec3 {
+        let mut let_go = false;
+        for _ in 0..1_200 {
+            let world = app.world_mut();
+            let movement = {
+                let mut player = world.query::<(&mut PlayerController, &PhysicalPosition)>();
+                let (mut controller, physical) =
+                    player.single_mut(world).expect("the player exists");
+                let to = Vec2::new(target.x - physical.current.x, target.z - physical.current.z);
+                let speed = controller.horizontal_speed();
+                if to.length() < 0.1 && speed < 0.05 {
+                    return physical.current;
+                }
+                if speed < 0.05 {
+                    let_go = false;
+                }
+                let_go |= to.length() < 0.1 || to.length() <= speed / GROUND_FRICTION;
+                controller.yaw = (-to.x).atan2(-to.y);
+                if let_go { Vec2::ZERO } else { Vec2::Y }
+            };
+            world.resource_mut::<ControllerInput>().movement = movement;
+            app.update();
+
+            let world = app.world_mut();
+            let mut player = world.query::<(&PlayerController, &PhysicalPosition)>();
+            let (controller, physical) = player.single(world).expect("the player exists");
+            assert!(!controller.flying);
+            let (low, high) = (
+                physical.current - PLAYER_HALF_SIZE,
+                physical.current + PLAYER_HALF_SIZE,
+            );
+            assert!(
+                !solids.iter().any(|&(min, max)| {
+                    (low + 1.0e-4).cmplt(max).all() && (min + 1.0e-4).cmplt(high).all()
+                }),
+                "the player's body at {} is inside a solid",
+                physical.current
+            );
+        }
+        let world = app.world_mut();
+        world
+            .query::<&PhysicalPosition>()
+            .single(world)
+            .expect("the player exists")
+            .current
+    }
+
+    /// M5 acceptance check 1: up the dev building's stair, along the gallery,
+    /// through the gallery door and across the hall to its post, on foot.
+    #[test]
+    fn the_player_walks_up_the_dev_stair_without_flying() {
+        use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
+
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let node = |id: &str| {
+            rooms
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+                .at
+                .as_vec3()
+        };
+        let resting = |floor: f32| floor + PLAYER_HALF_SIZE.y + COLLISION_SKIN;
+        let floor_of = |body: Vec3| body.y - cathedral_sim::WALK_Y as f32;
+
+        let mut solids = vec![(
+            Vec3::new(150.0, -1.2, -480.0),
+            Vec3::new(200.0, 0.0, -430.0),
+        )];
+        solids.extend(crate::city::dev_house::dev_house_solids());
+        let foot = node("foot");
+        let mut app = walking_app(Vec3::new(foot.x, resting(0.0), foot.z), &solids);
+
+        // Leg 1: north up the stair to the gallery, in front of the gallery
+        // door.
+        let gallery_a = node("gallery_a");
+        let on_gallery = walk_to(&mut app, gallery_a, &solids);
+        assert!(
+            on_gallery.xz().distance(gallery_a.xz()) < 0.1,
+            "the climb stopped at {on_gallery}"
+        );
+        assert!((on_gallery.y - resting(floor_of(gallery_a))).abs() < 0.05);
+
+        // Leg 2: east through the doorway, then across the hall to its post.
+        walk_to(&mut app, node("hall_a"), &solids);
+        let hall_post = node("hall_post");
+        let at_post = walk_to(&mut app, hall_post, &solids);
+        assert!(
+            at_post.xz().distance(hall_post.xz()) < 0.1,
+            "the walk stopped at {at_post}"
+        );
+        assert!(
+            (at_post.y - resting(floor_of(hall_post))).abs() < 0.05,
+            "the player stands at y {}, not on the hall floor",
+            at_post.y
+        );
+    }
+
+    /// The step-up clears a stair riser (Bellfoot's, the tallest one walked)
+    /// and stops short of a kerb: the Cut's riser stands 0.24 m.
+    #[test]
+    fn the_step_up_climbs_a_stair_riser_and_refuses_a_kerb() {
+        let walk_at_a_riser = |height: f32| {
+            let solids = [
+                (Vec3::new(-20.0, -1.0, -20.0), Vec3::new(20.0, 0.0, 20.0)),
+                (Vec3::new(0.0, 0.0, -5.0), Vec3::new(4.0, height, 5.0)),
+            ];
+            let start = Vec3::new(-3.0, PLAYER_HALF_SIZE.y + COLLISION_SKIN, 0.0);
+            let mut app = walking_app(start, &solids);
+            walk_to(&mut app, Vec3::new(2.0, 0.0, 0.0), &solids)
+        };
+
+        let climbed = walk_at_a_riser(0.205);
+        close(climbed.y, 0.205 + PLAYER_HALF_SIZE.y + COLLISION_SKIN);
+        assert!(climbed.x > 1.9, "stopped at {climbed}");
+
+        let refused = walk_at_a_riser(0.24);
+        close(refused.y, PLAYER_HALF_SIZE.y + COLLISION_SKIN);
+        assert!(
+            refused.x <= -PLAYER_HALF_SIZE.x - COLLISION_SKIN + 1.0e-3,
+            "a kerb was stepped onto: {refused}"
         );
     }
 

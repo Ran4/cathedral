@@ -109,8 +109,9 @@ impl NavData {
         if let Some(local) = self.local_route(from, to, LocalPathBudget::VISIT) {
             return Some(local);
         }
+        // Street nodes only: a connector is a walk across the plane.
         let connector = |point: Vec3| {
-            let mut nearest: Vec<_> = (0..self.node_count())
+            let mut nearest: Vec<_> = (0..self.baked_node_count())
                 .map(|n| (point.distance(self.node_point(n)), n))
                 .filter(|(distance, _)| *distance <= 30.0)
                 .collect();

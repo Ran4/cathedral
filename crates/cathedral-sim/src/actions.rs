@@ -461,6 +461,48 @@ fn require_interaction_range(
             ),
         ));
     }
+    require_no_wall_between(world, actor_id, other_id)
+}
+
+/// Whether a hand at `a` reaches a body at `b`: within
+/// [`ITEM_INTERACTION_RADIUS_M`], inclusive, and not walled off from it. What
+/// lists an offer as acceptable asks this, so it lists exactly what
+/// `accept_offered_item` and `decline` would act on.
+pub(crate) fn within_hands_reach(world: &World, a: Vec3, b: Vec3) -> bool {
+    a.distance_squared(b) <= ITEM_INTERACTION_RADIUS_M * ITEM_INTERACTION_RADIUS_M
+        && !walled_off(world, a, b)
+}
+
+/// A floor or a shut door between `a` and `b`, for a hand
+/// ([`crate::rooms::Rooms::hands_meet`]).
+fn walled_off(world: &World, a: Vec3, b: Vec3) -> bool {
+    world
+        .nav
+        .as_deref()
+        .is_some_and(|nav| !nav.rooms().hands_meet(a, b, &world.door_states))
+}
+
+/// Hands keep the senses' walls: nobody hands anything to, spits at or lays
+/// hold of anyone a floor or a shut door away. On the rooms layer the gallery
+/// and the yard under it are both street, so there a hand also reaches only
+/// its own floor: nobody a storey above or below, while two people on the
+/// open stair reach each other.
+fn require_no_wall_between(
+    world: &World,
+    actor_id: &ActorId,
+    other_id: &ActorId,
+) -> Result<(), ActionError> {
+    let a = world.characters[actor_id].position_m();
+    let b = world.characters[other_id].position_m();
+    if walled_off(world, a, b) {
+        return Err(ActionError::new(
+            ActionErrorCode::OutOfRange,
+            format!(
+                "{} is beyond a wall, a shut door or a floor from you",
+                identify_ids(world, actor_id, other_id)
+            ),
+        ));
+    }
     Ok(())
 }
 
@@ -1136,16 +1178,16 @@ fn retract_offer(
     };
     let withdrawn_noun = counted_noun(world, &item, offer.quantity);
 
-    // No proximity requirement at all — but a distant target gets no percept.
+    // No proximity requirement at all — but a target out of earshot, or a
+    // floor or a shut door away, gets no percept.
     world.offers.remove(&item_id);
     let mut recipients: Vec<ActorId> = Vec::new();
+    let origin = world.characters[actor_id].position_m();
     if let Some(target_id) = &offer.target_id
         && world.is_present(target_id)
         && let Some(target) = world.characters.get(target_id)
-        && world.characters[actor_id]
-            .position_m()
-            .distance_squared(target.position_m())
-            <= HEARING_RADIUS_M * HEARING_RADIUS_M
+        && origin.distance_squared(target.position_m()) <= HEARING_RADIUS_M * HEARING_RADIUS_M
+        && world.hears_between(origin, target.position_m())
     {
         let line = format!(
             "{} withdrew the offered {withdrawn_noun} (id {item_id})",
@@ -2106,11 +2148,12 @@ fn swallow(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
         queue_gut(world, actor_id, None);
     } else {
         // Swallow the evidence: the thing itself is queued, and comes back
-        // stained on its own schedule.
+        // stained on its own schedule — a key as the same key.
+        let same = (!world.item_catalog.stackable(&item)).then(|| item_id.clone());
         queue_gut(
             world,
             actor_id,
-            Some((item.kind.clone(), item.metadata.clone())),
+            Some((item.kind.clone(), item.metadata.clone(), same)),
         );
     }
 
@@ -2411,16 +2454,21 @@ fn raise_ward_notice_for(
 
 /// Queue what the gut is working on (`extra_pockets.md` M3): `None` is a meal
 /// (one stool per gut, however many meals — a second meal coalesces into the
-/// one already brewing), `Some((kind, metadata))` a swallowed inedible on its
-/// way back. Formation time is a pure function of (actor, meal, clock): the
-/// `hash01` idiom, so the headless runner and the tests replay identically.
+/// one already brewing), `Some((kind, metadata, item_id))` a swallowed
+/// inedible on its way back, with its own id when it does not stack. Formation
+/// time is a pure function of (actor, meal, clock): the `hash01` idiom, so the
+/// headless runner and the tests replay identically.
 ///
 /// A clock-less world (the hermetic fixtures) queues nothing at all, which is
 /// what keeps the frozen golden prompts byte-identical.
 pub(crate) fn queue_gut(
     world: &mut World,
     actor_id: &ActorId,
-    contents: Option<(ItemKind, std::collections::BTreeMap<String, String>)>,
+    contents: Option<(
+        ItemKind,
+        std::collections::BTreeMap<String, String>,
+        Option<ItemId>,
+    )>,
 ) {
     let Some(time) = world.current_time else {
         return;
@@ -2428,7 +2476,7 @@ pub(crate) fn queue_gut(
     let Some(actor) = world.characters.get(actor_id) else {
         return;
     };
-    let (kind, metadata) = match contents {
+    let (kind, metadata, item_id) = match contents {
         None => {
             if actor
                 .state
@@ -2441,6 +2489,7 @@ pub(crate) fn queue_gut(
             (
                 ItemKind::from_raw(POOP_KIND),
                 std::collections::BTreeMap::new(),
+                None,
             )
         }
         Some(contents) => contents,
@@ -2457,6 +2506,7 @@ pub(crate) fn queue_gut(
         .push(GutEntry {
             kind,
             metadata,
+            item_id,
             due_game_days,
         });
 }
@@ -3548,6 +3598,7 @@ fn seize(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
             ),
         ));
     }
+    require_no_wall_between(world, actor_id, &target_id)?;
     if world.custody.holds(&target_id) {
         return Err(ActionError::new(
             ActionErrorCode::InvalidAction,
@@ -3776,6 +3827,7 @@ fn grab(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, A
             ),
         ));
     }
+    require_no_wall_between(world, actor_id, &target_id)?;
     if world
         .custody
         .get(&target_id)
@@ -6371,6 +6423,7 @@ mod tests {
         let gut = world.characters[&carrier].state.gut.clone();
         assert_eq!(gut.len(), 1, "one stool brews, however many meals");
         assert_eq!(gut[0].kind.as_str(), "poop");
+        assert_eq!(gut[0].item_id, None, "a stool is nobody's item yet");
         assert!(gut[0].due_game_days >= now_days + crate::GUT_MIN_GAME_DAYS);
         assert!(
             gut[0].due_game_days
@@ -6404,6 +6457,10 @@ mod tests {
             Some(CONDITION_WET),
             "the mouth's wet stamp travels with it"
         );
+        // A key does not stack, so the gut remembers which key it is.
+        assert_eq!(wet_key, ItemId::from_raw("keyxx"));
+        assert_eq!(gut[1].item_id, Some(wet_key));
+        assert!(!world.items.contains_key(&ItemId::from_raw("keyxx")));
         world.assert_invariants();
     }
 

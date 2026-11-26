@@ -36,7 +36,8 @@ use std::{
 };
 
 use crate::{
-    HEARING_RADIUS_M, ITEM_INTERACTION_RADIUS_M,
+    HEARING_RADIUS_M,
+    actions::within_hands_reach,
     character::{Character, Control},
     checkpoint::Fnv,
     ids::ActorId,
@@ -527,14 +528,13 @@ pub fn context_hash(world: &World, actor_id: &ActorId) -> u64 {
                 None => hasher.write(&[0]),
             }
         } else if offer.target_id.is_none() || offer.target_id.as_ref() == Some(actor_id) {
-            // `offered_to_you`, which the prompt drops beyond arm's reach — so
-            // an offer walking into range is news, exactly as it reads.
+            // `offered_to_you`, which the prompt drops beyond arm's reach and
+            // behind a shut door or a floor — so an offer walking into range
+            // is news, exactly as it reads.
             let Some(giver) = world.characters.get(&offer.giver_id) else {
                 continue;
             };
-            if actor.position_m().distance_squared(giver.position_m())
-                <= ITEM_INTERACTION_RADIUS_M * ITEM_INTERACTION_RADIUS_M
-            {
+            if within_hands_reach(world, actor.position_m(), giver.position_m()) {
                 hasher.write_str(offer.item_id.as_str());
                 hasher.write_str(offer.giver_id.as_str());
             }

@@ -495,7 +495,7 @@ fn reusing_the_astar_working_set_changes_no_route() {
         // before the search starts (the avoided node *is* the goal), and one
         // refused for a goal off the end of the graph.
         let _ = nav.route_nodes(node, forecourt);
-        let _ = nav.route_nodes_avoiding(forecourt, node, Some(node));
+        let _ = nav.route_nodes_avoiding(forecourt, node, &[node]);
         let _ = nav.route_nodes(forecourt, nav.node_count() + 1);
         assert_eq!(&nav.route_nodes(forecourt, node), expected);
     }

@@ -1,0 +1,510 @@
+//! The rooms layer (M5): a few authored upper floors, the spaces they enclose
+//! and the doorways between them.
+//!
+//! `assets/world/rooms.json` is hand-authored, not baked.
+//! [`NavData::with_rooms`] appends its nodes to the street graph as a dead-end
+//! subgraph with real heights, attached only at its first node, the stair foot.
+//! Every doorway is upstairs, so the 2D bitset, the bake and every ground route
+//! never meet a door. Parsing needs no nav, so the host builds the same
+//! building from the same file.
+//!
+//! [`NavData::with_rooms`]: crate::nav::NavData::with_rooms
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    character::Presence,
+    error::{ActionError, ActionErrorCode},
+    ids::ActorId,
+    math::Vec3,
+    nav::{WALK_Y, off_plane},
+    world::World,
+};
+
+/// The shipped layer: the dev building in Bell and Sluice.
+pub const ROOMS_JSON: &str = include_str!("../../../assets/world/rooms.json");
+
+/// How far from a body out in the open air of the layer (the stair and the
+/// gallery) a layered node may be and still be the one it stands on: the
+/// stair's whole flight is within this of one of its nodes. Inside a declared
+/// room every point is on that room's floor, however far its nearest node.
+const LAYER_SNAP_M: f64 = 6.0;
+
+/// How far either side of a doorway's wall [`Threshold::sides`] looks for the
+/// two spaces it joins.
+const SIDE_PROBE_M: f64 = 0.3;
+
+/// How far a body may stand from the wall line and still be in the doorway.
+const DOORWAY_DEPTH_M: f64 = 0.5;
+
+/// How far from a doorway's midpoint a hand reaches its door.
+pub const DOOR_REACH_M: f64 = 2.0;
+
+/// A body within this of a floor's walking height stands on that floor.
+pub const SAME_FLOOR_M: f64 = 1.0;
+
+/// Two bodies on the layer this far apart in height stand a storey apart:
+/// more than the stair rises within a hand's 4 m reach along it (2.1 m), and
+/// less than the 3.15 m from the yard up to the gallery over it.
+pub const STOREY_APART_M: f64 = 2.5;
+
+/// A threshold's door. Saved as `"open"`, `"closed"` or `"locked"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DoorState {
+    Open,
+    Closed,
+    Locked,
+}
+
+/// What a hand can do to a door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorOp {
+    Open,
+    Close,
+    Lock,
+    Unlock,
+}
+
+/// A declared room: an axis-aligned box running to its wall centrelines.
+/// Everything outside every space is street, the stair and gallery included.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Space {
+    pub id: String,
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+/// One walkable point of the layer, at body height (floor + [`WALK_Y`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerNode {
+    pub id: String,
+    pub at: Vec3,
+}
+
+/// A doorway between two spaces (or a space and the street).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Threshold {
+    pub id: String,
+    /// What the player is told, e.g. "the gallery door".
+    pub name: String,
+    /// The node on the doorway's wall centreline, as an index into
+    /// [`Rooms::nodes`]; its nav index is `baked_node_count() + node`.
+    pub node: usize,
+    /// The two jambs on the wall centreline, in world XZ.
+    pub jambs: [[f64; 2]; 2],
+    /// Derived: the threshold node's height less [`WALK_Y`].
+    pub floor_y: f64,
+    /// Derived: the space on each side of the wall (`None` is the street).
+    pub between: [Option<usize>; 2],
+    /// The key pattern that fits its lock, or `None` for a door without one.
+    pub lock: Option<String>,
+    pub initial: DoorState,
+}
+
+impl Threshold {
+    /// The middle of the doorway, in world XZ.
+    pub fn midpoint(&self) -> [f64; 2] {
+        let [[ax, az], [bx, bz]] = self.jambs;
+        [(ax + bx) * 0.5, (az + bz) * 0.5]
+    }
+
+    /// Whether a body at `p` stands in this doorway: between the jambs, within
+    /// [`DOORWAY_DEPTH_M`] of the wall line, on this door's floor. Nobody can
+    /// shut or lock a door on them.
+    pub fn in_doorway(&self, p: Vec3) -> bool {
+        let [[ax, az], [bx, bz]] = self.jambs;
+        let (dx, dz) = (bx - ax, bz - az);
+        let width = dx.hypot(dz);
+        let along = ((p.x - ax) * dx + (p.z - az) * dz) / (width * width);
+        let across = ((p.x - ax) * dz - (p.z - az) * dx).abs() / width;
+        (0.0..=1.0).contains(&along)
+            && across <= DOORWAY_DEPTH_M
+            && (p.y - (self.floor_y + WALK_Y)).abs() < SAME_FLOOR_M
+    }
+
+    /// A probe a hand's breadth either side of the jamb line, at chest height
+    /// above this door's floor: one point in each space it joins, in
+    /// [`Threshold::between`]'s order.
+    pub fn sides(&self) -> [Vec3; 2] {
+        let [[ax, az], [bx, bz]] = self.jambs;
+        let width = (bx - ax).hypot(bz - az);
+        let (nx, nz) = (
+            -(bz - az) / width * SIDE_PROBE_M,
+            (bx - ax) / width * SIDE_PROBE_M,
+        );
+        let [mx, mz] = self.midpoint();
+        let y = self.floor_y + 1.0;
+        [
+            Vec3::new(mx + nx, y, mz + nz),
+            Vec3::new(mx - nx, y, mz - nz),
+        ]
+    }
+
+    /// Whether `p` is on this door's floor and within `within_m` of the
+    /// doorway's middle, across the ground: with [`DOOR_REACH_M`], whether a
+    /// hand there reaches the door.
+    pub fn is_near(&self, p: Vec3, within_m: f64) -> bool {
+        let [mx, mz] = self.midpoint();
+        (p.x - mx).hypot(p.z - mz) <= within_m
+            && (p.y - (self.floor_y + WALK_Y)).abs() < SAME_FLOOR_M
+    }
+}
+
+/// The parsed layer. `nodes[0]` is the stair foot, the only node on the walk
+/// plane and the only one linked to the street graph.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Rooms {
+    pub nodes: Vec<LayerNode>,
+    pub edges: Vec<(usize, usize)>,
+    pub spaces: Vec<Space>,
+    pub thresholds: Vec<Threshold>,
+    /// The box around every space, so the street answers [`Rooms::space_of`]
+    /// with one test.
+    bounds: Option<(Vec3, Vec3)>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoomsDoc {
+    schema_version: u32,
+    spaces: Vec<SpaceDoc>,
+    nodes: Vec<NodeDoc>,
+    edges: Vec<[String; 2]>,
+    thresholds: Vec<ThresholdDoc>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpaceDoc {
+    id: String,
+    min: [f64; 3],
+    max: [f64; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NodeDoc {
+    id: String,
+    at: [f64; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThresholdDoc {
+    id: String,
+    name: String,
+    node: String,
+    jambs: [[f64; 2]; 2],
+    lock: Option<String>,
+    initial: DoorState,
+}
+
+impl Rooms {
+    /// Parse `rooms.json`, resolve its node ids and derive each threshold's
+    /// floor height and the spaces it joins. The authoring rules (no
+    /// overlapping spaces, every node but the foot off the plane, door nodes on
+    /// their jambs) are held by `tests/rooms_tests.rs`, not checked here.
+    pub fn parse(json: &str) -> Result<Self, String> {
+        let doc: RoomsDoc =
+            serde_json::from_str(json).map_err(|error| format!("invalid rooms.json: {error}"))?;
+        if doc.schema_version != 1 {
+            return Err(format!(
+                "unsupported rooms schema {}; expected 1",
+                doc.schema_version
+            ));
+        }
+        if doc.nodes.is_empty() {
+            return Err("rooms.json has no nodes; the first is the stair foot".into());
+        }
+        let mut index = HashMap::new();
+        for (i, node) in doc.nodes.iter().enumerate() {
+            if index.insert(node.id.clone(), i).is_some() {
+                return Err(format!("rooms.json repeats node {}", node.id));
+            }
+        }
+        let resolve = |id: &str| {
+            index
+                .get(id)
+                .copied()
+                .ok_or_else(|| format!("rooms.json names a missing node {id}"))
+        };
+        let edges = doc
+            .edges
+            .iter()
+            .map(|[a, b]| Ok((resolve(a.as_str())?, resolve(b.as_str())?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let spaces: Vec<Space> = doc
+            .spaces
+            .into_iter()
+            .map(|space| Space {
+                id: space.id,
+                min: Vec3::from_array(space.min),
+                max: Vec3::from_array(space.max),
+            })
+            .collect();
+        let bounds = spaces
+            .iter()
+            .map(|space| (space.min, space.max))
+            .reduce(|(low, high), (min, max)| (low.min(min), high.max(max)));
+        let mut rooms = Rooms {
+            nodes: doc
+                .nodes
+                .into_iter()
+                .map(|node| LayerNode {
+                    id: node.id,
+                    at: Vec3::from_array(node.at),
+                })
+                .collect(),
+            edges,
+            spaces,
+            thresholds: Vec::new(),
+            bounds,
+        };
+
+        let mut seen = HashSet::new();
+        for threshold in doc.thresholds {
+            if !seen.insert(threshold.id.clone()) {
+                return Err(format!("rooms.json repeats threshold {}", threshold.id));
+            }
+            let node = resolve(&threshold.node)?;
+            let floor_y = rooms.nodes[node].at.y - WALK_Y;
+            let [[ax, az], [bx, bz]] = threshold.jambs;
+            if (bx - ax).hypot(bz - az) <= 0.0 {
+                return Err(format!("threshold {} has no width", threshold.id));
+            }
+            let mut door = Threshold {
+                id: threshold.id,
+                name: threshold.name,
+                node,
+                jambs: threshold.jambs,
+                floor_y,
+                between: [None, None],
+                lock: threshold.lock,
+                initial: threshold.initial,
+            };
+            door.between = door.sides().map(|side| rooms.space_of(side));
+            rooms.thresholds.push(door);
+        }
+        Ok(rooms)
+    }
+
+    /// The space containing `p`, or `None` in the street. Bounds are
+    /// inclusive; on a face two spaces share, the first listed wins.
+    pub fn space_of(&self, p: Vec3) -> Option<usize> {
+        let (low, high) = self.bounds?;
+        if !inside(low, high, p) {
+            return None;
+        }
+        self.spaces
+            .iter()
+            .position(|space| inside(space.min, space.max, p))
+    }
+
+    /// Every space a sound made in `from` carries to (`None` is the street):
+    /// `from` itself, and each space reached from it through open doors. A
+    /// door with no state in `states` is shut.
+    pub fn heard(
+        &self,
+        from: Option<usize>,
+        states: &BTreeMap<String, DoorState>,
+    ) -> Vec<Option<usize>> {
+        let mut heard = vec![from];
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for threshold in &self.thresholds {
+                if states.get(&threshold.id) != Some(&DoorState::Open) {
+                    continue;
+                }
+                let [a, b] = threshold.between;
+                for (near, far) in [(a, b), (b, a)] {
+                    if heard.contains(&near) && !heard.contains(&far) {
+                        heard.push(far);
+                        grew = true;
+                    }
+                }
+            }
+        }
+        heard
+    }
+
+    /// The index in [`Rooms::nodes`] of the node a body at `p` stands on, if
+    /// it is up on the layer at all: `None` on the walk plane, otherwise the
+    /// nearest node `avoid` does not pass over in the same space as `p`, within
+    /// [`LAYER_SNAP_M`] unless that space is a room. This is the one place that
+    /// decides "on the layer"; [`NavData::on_layer`] numbers its answer in the
+    /// street graph, and the host asks it here, with no graph.
+    ///
+    /// [`NavData::on_layer`]: crate::nav::NavData::on_layer
+    pub fn layer_node(&self, p: Vec3, avoid: impl Fn(usize) -> bool) -> Option<usize> {
+        if self.nodes.is_empty() || !off_plane(p) {
+            return None;
+        }
+        let space = self.space_of(p);
+        let mut best: Option<(f64, usize)> = None;
+        for (i, node) in self.nodes.iter().enumerate() {
+            let distance = p.distance(node.at);
+            if (distance <= LAYER_SNAP_M || space.is_some())
+                && best.is_none_or(|(nearest, _)| distance < nearest)
+                && !avoid(i)
+                && self.space_of(node.at) == space
+            {
+                best = Some((distance, i));
+            }
+        }
+        best.map(|(_, i)| i)
+    }
+
+    /// Whether a hand at `a` gets to a body at `b`, however near they are: it
+    /// keeps the senses' walls ([`Rooms::heard`]), and on the layer it keeps
+    /// to its own floor. The gallery and the yard under it are both street, so
+    /// nobody reaches a storey up or down from either, while two people on the
+    /// open stair reach each other.
+    pub fn hands_meet(&self, a: Vec3, b: Vec3, states: &BTreeMap<String, DoorState>) -> bool {
+        let on_layer = |p: Vec3| self.layer_node(p, |_| false).is_some();
+        let storeys_apart = (a.y - b.y).abs() >= STOREY_APART_M && (on_layer(a) || on_layer(b));
+        !storeys_apart
+            && self
+                .heard(self.space_of(a), states)
+                .contains(&self.space_of(b))
+    }
+
+    /// Every door as `rooms.json` hangs it, for a fresh world's
+    /// `World::door_states`.
+    pub fn initial_states(&self) -> BTreeMap<String, DoorState> {
+        self.thresholds
+            .iter()
+            .map(|threshold| (threshold.id.clone(), threshold.initial))
+            .collect()
+    }
+}
+
+/// A hand on a door, which only the player has: open, close, lock or unlock
+/// the threshold with id `door`. The actor must be on the door's floor within
+/// [`DOOR_REACH_M`] of the doorway; locking and unlocking take a key of the
+/// lock's pattern in hand ([`World::usable_key`]); nobody can shut or lock a
+/// door on a body standing in it. A door with no saved state reads as closed.
+/// Every refusal names its reason.
+pub fn operate_door(
+    world: &mut World,
+    actor: &ActorId,
+    door: &str,
+    op: DoorOp,
+) -> Result<String, ActionError> {
+    let refuse = |code, message: String| Err(ActionError::new(code, message));
+    let Some(nav) = world.nav.clone() else {
+        return refuse(
+            ActionErrorCode::UnknownTarget,
+            format!("there is no door {door}"),
+        );
+    };
+    let Some(threshold) = nav.rooms().thresholds.iter().find(|t| t.id == door) else {
+        return refuse(
+            ActionErrorCode::UnknownTarget,
+            format!("there is no door {door}"),
+        );
+    };
+    let Some(character) = world.characters.get(actor) else {
+        return refuse(
+            ActionErrorCode::UnknownActor,
+            format!("there is nobody with id {actor}"),
+        );
+    };
+    let name = &threshold.name;
+    let who = character.name().to_string();
+    let at = character.position_m();
+    if !threshold.is_near(at, DOOR_REACH_M) {
+        return refuse(
+            ActionErrorCode::OutOfRange,
+            format!("{name} is out of reach"),
+        );
+    }
+    let blocked = world.characters.values().any(|body| {
+        body.state.presence == Presence::InCity && threshold.in_doorway(body.position_m())
+    });
+    let keyless = || {
+        threshold
+            .lock
+            .as_deref()
+            .and_then(|pattern| world.usable_key(actor, pattern))
+            .is_none()
+    };
+    let state = world
+        .door_states
+        .get(door)
+        .copied()
+        .unwrap_or(DoorState::Closed);
+    let no = ActionErrorCode::InvalidAction;
+    let (next, verb) = match (op, state) {
+        (DoorOp::Open, DoorState::Closed) => (DoorState::Open, "opens"),
+        (DoorOp::Open, DoorState::Open) => return refuse(no, format!("{name} is already open")),
+        (DoorOp::Open, DoorState::Locked) => return refuse(no, format!("{name} is locked")),
+        (DoorOp::Close, DoorState::Open) if blocked => {
+            return refuse(no, format!("{name} would shut on someone standing in it"));
+        }
+        (DoorOp::Close, DoorState::Open) => (DoorState::Closed, "closes"),
+        (DoorOp::Close, _) => return refuse(no, format!("{name} is already shut")),
+        (DoorOp::Lock | DoorOp::Unlock, _) if threshold.lock.is_none() => {
+            return refuse(no, format!("{name} has no lock"));
+        }
+        (DoorOp::Lock, DoorState::Locked) => {
+            return refuse(no, format!("{name} is already locked"));
+        }
+        (DoorOp::Lock, DoorState::Open) => {
+            return refuse(no, format!("{name} is open; close it first"));
+        }
+        (DoorOp::Lock, DoorState::Closed) if blocked => {
+            return refuse(no, format!("{name} would shut on someone standing in it"));
+        }
+        (DoorOp::Unlock, DoorState::Open | DoorState::Closed) => {
+            return refuse(no, format!("{name} is not locked"));
+        }
+        (DoorOp::Lock | DoorOp::Unlock, _) if keyless() => {
+            return refuse(no, no_key_reason(world, actor, threshold));
+        }
+        (DoorOp::Lock, _) => (DoorState::Locked, "locks"),
+        (DoorOp::Unlock, _) => (DoorState::Closed, "unlocks"),
+    };
+    world.door_states.insert(threshold.id.clone(), next);
+    world.touch_public_state();
+    Ok(format!("{who} {verb} {name}"))
+}
+
+/// Why `actor` has no key to turn in `threshold`'s lock. A key of its
+/// pattern that they hold but have held out in an open offer, or carry in a
+/// body slot, is named with what would free it; otherwise none they hold fits.
+fn no_key_reason(world: &World, actor: &ActorId, threshold: &Threshold) -> String {
+    let name = &threshold.name;
+    let fitting = threshold
+        .lock
+        .as_deref()
+        .map(|pattern| world.fitting_keys(actor, pattern).collect::<Vec<_>>())
+        .unwrap_or_default();
+    if fitting.iter().any(|id| world.offered_quantity(id) > 0) {
+        return format!(
+            "the key that fits {name} is held out in an offer; take the offer back first"
+        );
+    }
+    let pocketed = world.characters.get(actor).and_then(|character| {
+        character
+            .pockets()
+            .iter()
+            .find(|unit| fitting.contains(&&unit.item_id))
+    });
+    match pocketed {
+        Some(unit) => format!(
+            "the key that fits {name} is in your {}; take it out first",
+            unit.slot.as_str()
+        ),
+        None => format!("no key you hold fits {name}"),
+    }
+}
+
+fn inside(min: Vec3, max: Vec3, p: Vec3) -> bool {
+    (min.x..=max.x).contains(&p.x)
+        && (min.y..=max.y).contains(&p.y)
+        && (min.z..=max.z).contains(&p.z)
+}

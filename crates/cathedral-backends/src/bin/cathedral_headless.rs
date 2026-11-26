@@ -51,6 +51,7 @@ use cathedral_sim::{
         DEFAULT_SOUND_COOLDOWN_SECONDS, DEFAULT_STT_STREAM_GRACE_SECONDS,
     },
     llm_turn_order,
+    rooms::ROOMS_JSON,
 };
 use clap::Parser;
 
@@ -1460,7 +1461,7 @@ fn load_nav(directory: &Path) -> Option<Arc<NavData>> {
             return None;
         }
     };
-    match NavData::from_parts(&json, &bin) {
+    match NavData::from_parts(&json, &bin).and_then(|nav| nav.with_rooms(ROOMS_JSON)) {
         Ok(nav) => Some(Arc::new(nav)),
         Err(error) => {
             eprintln!("warning: navigation graph did not load: {error}; movement is off");

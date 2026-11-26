@@ -866,6 +866,7 @@ impl Plugin for SmartActorsPlugin {
                     interaction::poll_microphone,
                     interaction::collect_item_interaction_input,
                     interaction::collect_sound_input,
+                    interaction::collect_door_input,
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -2418,10 +2419,15 @@ fn describe_world_event(
     } else {
         mirror.actor(actor_id)?.name_for_player.as_str()
     };
-    // Two kinds name no item at all (`features/extra_pockets.md`): `expel`
-    // empties whatever is down there, and `digest` is the gut announcing
-    // itself. They are answered before the item lookup so they still toast.
+    // Three kinds are answered before the item lookup, because their toast
+    // names no item: `expel` empties whatever is down there and `digest` is
+    // the gut announcing itself (`features/extra_pockets.md`), and the key a
+    // keyholder turns in a locked door of the rooms layer (M5) is theirs to
+    // know about.
     match kind {
+        // Only a walker passes a locked door this way, and the player never
+        // walks a route.
+        "unlock_door" => return Some(format!("{actor} unlocks a door and goes through")),
         "expel" => {
             return Some(if player_acted {
                 "You relieve yourself".into()
@@ -2745,6 +2751,19 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Door {
+            request_id,
+            door,
+            op,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerDoor {
+            request_id: request_id.clone(),
+            door: door.clone(),
+            op: *op,
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
     })
 }
 
@@ -2765,7 +2784,8 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::Expel { request_id }
         | interaction::PlayerIntent::Eat { request_id, .. }
         | interaction::PlayerIntent::DebugSay { request_id, .. }
-        | interaction::PlayerIntent::Say { request_id, .. } => Some(request_id),
+        | interaction::PlayerIntent::Say { request_id, .. }
+        | interaction::PlayerIntent::Door { request_id, .. } => Some(request_id),
     }
 }
 
@@ -3139,6 +3159,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
         let mut runtime = SmartActorRuntime::starting(false);
@@ -3289,6 +3310,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
         (mirror, player, giver, other, coin)
@@ -4416,6 +4438,24 @@ mod tests {
         );
     }
 
+    /// F6 into `slot`, and wait for the toast that says it is written.
+    fn save(app: &mut App, slot: &str) {
+        app.world_mut()
+            .write_message(saving::SaveRequest { slot: slot.into() });
+        update_until(app, "the save", |app| {
+            toast(app).is_some_and(|text| text == format!("Saved to slot {slot}"))
+        });
+    }
+
+    /// F9 from `slot`, and wait for the toast that says the city is swapped.
+    fn load(app: &mut App, slot: &str) {
+        app.world_mut()
+            .write_message(saving::LoadRequest { slot: slot.into() });
+        update_until(app, "the load", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&format!("Loaded slot {slot}")))
+        });
+    }
+
     /// A load puts the saved city's record on the Case tab (D06): what the
     /// replaced city went on to find is gone and the account given before the
     /// save is back, unannounced, since none of it is news. The picks and the
@@ -4424,21 +4464,6 @@ mod tests {
     /// does not stay on show.
     #[test]
     fn a_load_replaces_the_case_record_with_the_saved_citys() {
-        fn save(app: &mut App, slot: &str) {
-            app.world_mut()
-                .write_message(saving::SaveRequest { slot: slot.into() });
-            update_until(app, "the save", |app| {
-                toast(app).is_some_and(|text| text == format!("Saved to slot {slot}"))
-            });
-        }
-        fn load(app: &mut App, slot: &str) {
-            app.world_mut()
-                .write_message(saving::LoadRequest { slot: slot.into() });
-            update_until(app, "the load", |app| {
-                toast(app).is_some_and(|text| text.starts_with(&format!("Loaded slot {slot}")))
-            });
-        }
-
         let saves = test_saves_dir();
         let mut app = ready_dev_case_app_saving_to(saves.clone());
         let (name, _) = stage_account(&mut app, "b6clm", "dev.scaffold");
@@ -4511,6 +4536,254 @@ mod tests {
         }
         assert!(matters(&app).is_empty());
         let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// The city with the rooms layer's development pack laid over it: three
+    /// people posted at the dev building, and the hall key in the player's
+    /// hand.
+    fn ready_dev_rooms_app_saving_to(saves: std::path::PathBuf) -> App {
+        ready(fake_plugin_app(saves, &["world/dev_rooms.json"]))
+    }
+
+    const DEV_DOORS: [&str; 3] = ["dev_door_a", "dev_door_b", "dev_door_c"];
+
+    fn mirrored_doors(app: &App) -> [cathedral_sim::rooms::DoorState; 3] {
+        let mirror = app.world().resource::<model::WorldMirror>();
+        DEV_DOORS.map(|id| mirror.door(id))
+    }
+
+    /// Hang the dev building's doors in the sim, and wait for the mirror to
+    /// show them.
+    fn hang_doors(app: &mut App, states: [cathedral_sim::rooms::DoorState; 3]) {
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            for (id, state) in DEV_DOORS.into_iter().zip(states) {
+                sim.door_states.insert(id.into(), state);
+            }
+            sim.touch_public_state();
+        }
+        update_until(app, "the doors in the mirror", |app| {
+            mirrored_doors(app) == states
+        });
+    }
+
+    /// Stand the player at `at` with the camera at their eyes, facing `yaw`,
+    /// and run the frames that carry it to every transform the keys and the
+    /// focus line read. This app has no controller to move them after.
+    fn stand_player_at(app: &mut App, at: Vec3, yaw: f32) {
+        let world = app.world_mut();
+        let mut players =
+            world.query_filtered::<&mut Transform, With<crate::controller::PlayerController>>();
+        players.single_mut(world).expect("one player").translation = at;
+        let mut cameras =
+            world.query_filtered::<&mut Transform, With<crate::controller::PlayerCamera>>();
+        let mut camera = cameras.single_mut(world).expect("one camera");
+        *camera = Transform::from_translation(at + Vec3::Y * 0.65)
+            .with_rotation(Quat::from_rotation_y(yaw));
+        app.update();
+        app.update();
+    }
+
+    /// Each door the fixed steps met in a doorway that let them through it
+    /// while the mirror had it locked, or stopped them while it had it open.
+    #[derive(Resource, Default)]
+    struct DoorsTheStepsMet(Vec<String>);
+
+    fn meet_the_doors_as_the_steps_do(
+        mirror: Res<model::WorldMirror>,
+        doorways: Query<(
+            &crate::city::dev_house::DoorBarrier,
+            &crate::controller::DynamicBarrier,
+        )>,
+        mut wrong: ResMut<DoorsTheStepsMet>,
+    ) {
+        use cathedral_sim::rooms::DoorState::{Locked, Open};
+        for (doorway, barrier) in &doorways {
+            let state = mirror.door(&doorway.0);
+            if matches!((state, barrier.active), (Locked, false) | (Open, true)) {
+                wrong.0.push(doorway.0.clone());
+            }
+        }
+    }
+
+    /// M5 acceptance 6, in the running game: doors saved open, shut and locked
+    /// are open, shut and locked again after a load, in the mirror the keys
+    /// and the focus line read and in the barriers that stop the player. The
+    /// barriers follow the mirror before the fixed steps, so the first step
+    /// after a load already meets the loaded doors, not the replaced world's.
+    #[test]
+    fn a_load_puts_back_the_doors_it_saved() {
+        use cathedral_sim::rooms::DoorState::{Closed, Locked, Open};
+        let saves = test_saves_dir();
+        let mut app = ready_dev_rooms_app_saving_to(saves.clone());
+        for (leaf, doorway) in crate::city::dev_house::door_leaves() {
+            app.world_mut().spawn(leaf);
+            app.world_mut().spawn(doorway);
+        }
+        crate::city::dev_house::add_door_sync(&mut app);
+        app.init_resource::<DoorsTheStepsMet>().add_systems(
+            RunFixedMainLoop,
+            meet_the_doors_as_the_steps_do.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+        );
+
+        let saved = [Locked, Open, Closed];
+        hang_doors(&mut app, saved);
+        save(&mut app, "doors");
+        hang_doors(&mut app, [Open, Closed, Locked]);
+        load(&mut app, "doors");
+        update_until(&mut app, "the saved doors in the mirror", |app| {
+            mirrored_doors(app) == saved
+        });
+        app.update();
+
+        let world = app.world_mut();
+        let mut doorways = world.query::<(
+            &crate::city::dev_house::DoorBarrier,
+            &crate::controller::DynamicBarrier,
+        )>();
+        let mut barriers: Vec<(String, bool)> = doorways
+            .iter(world)
+            .map(|(doorway, barrier)| (doorway.0.clone(), barrier.active))
+            .collect();
+        barriers.sort();
+        assert_eq!(
+            barriers,
+            [
+                ("dev_door_a".to_string(), true),
+                ("dev_door_b".to_string(), false),
+                ("dev_door_c".to_string(), true),
+            ],
+            "the locked and the shut door stop the player, and the open one does not"
+        );
+        assert_eq!(
+            app.world().resource::<DoorsTheStepsMet>().0,
+            Vec::<String>::new(),
+            "no fixed step met a door the mirror no longer had"
+        );
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// M5's keys at the screen: O opens the door in reach and the focus line
+    /// says what O and L would do, and O again shuts it; L with the dev pack's
+    /// hall key locks the gallery door; L at a door no key in hand fits toasts
+    /// the reason, and the door stays locked. The hall key is not the inner
+    /// door's.
+    #[test]
+    fn the_o_key_opens_and_l_without_a_fitting_key_toasts_the_reason() {
+        use cathedral_sim::rooms::DoorState::{Closed, Locked, Open};
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let rooms = cathedral_sim::rooms::Rooms::parse(cathedral_sim::rooms::ROOMS_JSON)
+            .expect("rooms.json parses");
+        let node = |id: &str| {
+            let node = rooms.nodes.iter().find(|node| node.id == id);
+            node.expect("a rooms.json node").at.as_vec3()
+        };
+        let hint = |app: &App| {
+            app.world()
+                .resource::<hud::SmartActorHudState>()
+                .focus_hint
+                .clone()
+        };
+
+        // On the gallery, before the north door, facing it.
+        stand_player_at(&mut app, node("gallery_b"), 0.0);
+        assert_eq!(hint(&app), "O: open the north gallery door");
+        tap_overlay_key(&mut app, KeyCode::KeyO);
+        update_until(&mut app, "the north gallery door to open", |app| {
+            mirrored_doors(app)[1] == Open
+        });
+        app.update();
+        assert_eq!(hint(&app), "O: close the north gallery door");
+        tap_overlay_key(&mut app, KeyCode::KeyO);
+        update_until(&mut app, "the north gallery door to shut", |app| {
+            mirrored_doors(app)[1] == Closed
+        });
+
+        // Before the gallery door, which the hall key in hand fits.
+        stand_player_at(&mut app, node("gallery_a"), 0.0);
+        assert_eq!(mirrored_doors(&app)[0], Closed);
+        tap_overlay_key(&mut app, KeyCode::KeyL);
+        update_until(&mut app, "the gallery door to lock", |app| {
+            mirrored_doors(app)[0] == Locked
+        });
+
+        // In the hall, a metre short of the inner door.
+        stand_player_at(&mut app, node("door_c") + Vec3::Z, 0.0);
+        assert_eq!(hint(&app), "O: open the inner door · L: unlock");
+        tap_overlay_key(&mut app, KeyCode::KeyL);
+        update_until(&mut app, "the refusal", |app| {
+            toast(app).is_some_and(|text| text.ends_with("no key you hold fits the inner door"))
+        });
+        assert_eq!(mirrored_doors(&app)[2], Locked);
+    }
+
+    /// A shut leaf hides who stands behind it, as a wall does. From the hall a
+    /// metre short of the locked inner door, a body just inside the inner room
+    /// is not in focus, for a name or for an item, and the focus line keeps
+    /// the door's own keys. With the door open, the same body is in focus.
+    #[test]
+    fn a_shut_door_hides_who_stands_behind_it() {
+        use cathedral_sim::rooms::DoorState::{Closed, Locked, Open};
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        for (leaf, doorway) in crate::city::dev_house::door_leaves() {
+            app.world_mut().spawn(leaf);
+            app.world_mut().spawn(doorway);
+        }
+        crate::city::dev_house::add_door_sync(&mut app);
+        let rooms = cathedral_sim::rooms::Rooms::parse(cathedral_sim::rooms::ROOMS_JSON)
+            .expect("rooms.json parses");
+        let node = |id: &str| {
+            let node = rooms.nodes.iter().find(|node| node.id == id);
+            node.expect("a rooms.json node").at.as_vec3()
+        };
+        // Somebody the crosshair would land on, at the inner post.
+        let behind = node("inner_post");
+        app.world_mut().spawn((
+            model::ActorId("k0fb1".into()),
+            targeting::ActorTarget::default(),
+            Transform::from_translation(behind),
+            GlobalTransform::from_translation(behind),
+        ));
+        let focused = |app: &App| {
+            let focus = app.world().resource::<ActorFocus>();
+            let id = |actor: &Option<targeting::FocusedActor>| {
+                actor.as_ref().map(|actor| actor.actor_id.0.clone())
+            };
+            (id(&focus.actor), id(&focus.item))
+        };
+
+        stand_player_at(&mut app, node("door_c") + Vec3::Z, 0.0);
+        assert_eq!(mirrored_doors(&app)[2], Locked);
+        assert_eq!(focused(&app), (None, None));
+        assert_eq!(
+            app.world().resource::<hud::SmartActorHudState>().focus_hint,
+            "O: open the inner door · L: unlock"
+        );
+
+        hang_doors(&mut app, [Closed, Closed, Open]);
+        let seen = Some("k0fb1".to_string());
+        update_until(&mut app, "the body behind the open door in focus", |app| {
+            focused(app) == (seen.clone(), seen.clone())
+        });
+    }
+
+    /// A keyholder going through a locked door is named; the key is not.
+    #[test]
+    fn a_keyholder_through_a_locked_door_is_named_and_not_the_key() {
+        let (mirror, player, giver, _, coin) = offer_feedback_mirror();
+        assert_eq!(
+            describe_world_event(
+                "unlock_door",
+                &giver,
+                None,
+                Some(&coin),
+                1,
+                std::slice::from_ref(&player),
+                &mirror,
+            ),
+            Some("Ilse unlocks a door and goes through".into())
+        );
     }
 
     /// M4 acceptance 8, at the screen: a case pack naming somebody this city

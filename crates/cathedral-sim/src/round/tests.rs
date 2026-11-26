@@ -9541,3 +9541,75 @@ fn an_office_lag_is_always_walked_off_inside_its_own_office() {
         }
     }
 }
+
+/// Sent from the hall post upstairs to an off-graph spot in the yard below, a
+/// walker comes down the dev building's stair and ends on the spot itself: no
+/// connector may cut across the plane before the stair foot.
+#[test]
+fn an_upstairs_errand_to_a_ground_point_ends_at_the_point() {
+    use crate::nav::off_plane;
+    let nav = nav()
+        .with_rooms(crate::rooms::ROOMS_JSON)
+        .expect("the rooms layer attaches");
+    let at = |id: &str| {
+        nav.rooms()
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .expect("an authored rooms node")
+            .at
+    };
+    let (post, foot) = (at("hall_post"), at("foot"));
+    let yard = Vec3::new(178.0, WALK_Y, -448.0);
+    assert!(nav.is_walkable(yard.x, yard.z));
+    assert_eq!(nav.on_layer(yard), None);
+
+    let path = route_path_to_point(&nav, &ActorId::from_raw("p0001"), post, yard)
+        .expect("the errand routes");
+    assert_eq!(path.last(), Some(&yard), "the errand ends on the spot");
+    let down = path
+        .iter()
+        .position(|point| *point == foot)
+        .expect("the errand comes down to the stair foot");
+    assert!(
+        path[..down].iter().all(|point| off_plane(*point)),
+        "a waypoint on the walk plane before the stair foot: {path:?}"
+    );
+    assert!(path[down..].iter().all(|point| !off_plane(*point)));
+}
+
+/// Sent from the hall after somebody at the far end of the inner chamber, six
+/// and a half metres from that room's one node, a walker goes into the room:
+/// every point in a room is on the layer however far its nearest node, so the
+/// errand is not taken for one down to the street outside the building.
+#[test]
+fn an_errand_to_the_far_end_of_a_room_stays_upstairs() {
+    use crate::nav::off_plane;
+    let nav = nav()
+        .with_rooms(crate::rooms::ROOMS_JSON)
+        .expect("the rooms layer attaches");
+    let rooms = nav.rooms();
+    let at = |id: &str| {
+        rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .expect("an authored rooms node")
+            .at
+    };
+    let far_end = Vec3::new(174.0, 4.05, -460.5);
+    assert!(far_end.distance(at("inner_post")) > 6.0);
+    assert_eq!(rooms.space_of(far_end), rooms.space_of(at("inner_post")));
+
+    let path = route_path_to_point(&nav, &ActorId::from_raw("p0001"), at("hall_post"), far_end)
+        .expect("the errand routes");
+    assert!(
+        path.iter().all(|point| off_plane(*point)),
+        "the errand leaves the building: {path:?}"
+    );
+    assert_eq!(
+        path.last(),
+        Some(&at("inner_post")),
+        "it ends at the room's node nearest the target"
+    );
+}

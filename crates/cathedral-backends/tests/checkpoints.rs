@@ -22,7 +22,7 @@
 
 use std::{
     cell::RefCell,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     rc::Rc,
     sync::{Arc, OnceLock},
@@ -34,12 +34,12 @@ use cathedral_backends::{
     world_data::load_world_seed,
 };
 use cathedral_sim::{
-    ActorId, AreaMap, Capabilities, Checkpoint, Cognition, CognitionBusy, Engine, EngineCommand,
-    EngineConfig, EngineMessage, FactId, FakeCognition, IdleCognitionMode, ItemId, NavData,
-    NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv, RequestId,
-    RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig, TtsBackendKind,
-    Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed, custody::Confinement,
-    knowledge,
+    ActorId, AreaMap, BodySlot, Capabilities, Checkpoint, Cognition, CognitionBusy, Engine,
+    EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition, IdleCognitionMode, ItemId,
+    NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv,
+    RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig,
+    TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed,
+    custody::Confinement, knowledge, off_plane, rooms::{DoorState, ROOMS_JSON},
 };
 use serde_json::Value;
 
@@ -87,6 +87,8 @@ struct Assets {
     shelters: Arc<ShelterMap>,
     /// The dev case pack: two small disputes among the shipped cast.
     dev_cases: String,
+    /// The dev rooms pack: three posts at the dev building and two keys.
+    dev_rooms: String,
 }
 
 fn assets() -> &'static Assets {
@@ -112,12 +114,14 @@ fn assets() -> &'static Assets {
                     &read("world/navigation.json"),
                     &std::fs::read(assets.join("world/navigation.bin")).expect("the baked nav"),
                 )
-                .expect("the nav graph loads"),
+                .and_then(|nav| nav.with_rooms(ROOMS_JSON))
+                .expect("the nav graph and its rooms layer load"),
             ),
             shelters: Arc::new(
                 ShelterMap::from_json_str(&read("world/shelters.json")).expect("shelters"),
             ),
             dev_cases: read("world/dev_cases.json"),
+            dev_rooms: read("world/dev_rooms.json"),
         }
     })
 }
@@ -165,6 +169,14 @@ fn config_with_dev_cases(start: Office) -> EngineConfig {
     }
 }
 
+/// [`config`] for a game told to load the dev rooms pack.
+fn config_with_dev_rooms(start: Office) -> EngineConfig {
+    EngineConfig {
+        case_packs: vec![assets().dev_rooms.clone()],
+        ..config(start)
+    }
+}
+
 fn capabilities() -> Capabilities {
     Capabilities::new(true, false, false, false, false, TtsBackendKind::Off)
 }
@@ -208,6 +220,11 @@ impl City {
     /// The city with the dev case pack installed at its creation.
     fn with_dev_cases(start: Office, player_at: Vec3) -> Self {
         Self::build(config_with_dev_cases(start), &assets().seed, player_at)
+    }
+
+    /// The city with the dev rooms pack installed at its creation.
+    fn with_dev_rooms(start: Office, player_at: Vec3) -> Self {
+        Self::build(config_with_dev_rooms(start), &assets().seed, player_at)
     }
 
     fn build(config: EngineConfig, seed: &WorldSeed, player_at: Vec3) -> Self {
@@ -443,8 +460,9 @@ fn assert_same_world(a: &City, c: &City) {
         area_map, characters, roster, items, item_catalog, offers, world_revision,
         event_sequence, sounds_enabled, view_cone_degrees, sound_catalog, current_time,
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
-        mark_catalog, marks_enabled, mark_kinds, ward_moods, knowledge, fact_catalog, salience,
-        knowledge_enabled, area_adjacency, household_doors, inquiries, pollen_no_salience
+        mark_catalog, marks_enabled, mark_kinds, door_states, ward_moods, knowledge, fact_catalog,
+        salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
+        pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -566,6 +584,14 @@ fn reflections(messages: &[EngineMessage]) -> Vec<ActorId> {
             _ => None,
         })
         .collect()
+}
+
+/// The ladder's own state, which has no accessor, as a checkpoint writes it.
+fn round_entry(city: &City, pointer: &str) -> Option<Value> {
+    serde_json::to_value(city.engine.round())
+        .expect("the round encodes")
+        .pointer(pointer)
+        .cloned()
 }
 
 fn none(_: &mut City, _: usize) -> Vec<EngineCommand> {
@@ -990,13 +1016,6 @@ fn the_weather_turns_while_bell_strokes_are_still_owed() {
 fn a_duty_that_comes_due_mid_talk_walks_once_after_the_restore() {
     const MASON: &str = "b5ewk";
     let mason = ActorId::from_raw(MASON);
-    // The ladder's own state, which has no accessor, as a checkpoint writes it.
-    let round_entry = |city: &City, pointer: &str| {
-        serde_json::to_value(city.engine.round())
-            .expect("the round encodes")
-            .pointer(pointer)
-            .cloned()
-    };
 
     let mut a = City::new(Office::Dayspring, FAR_CORNER);
     // Fed, and under a clear sky: hunger and rain have rungs of their own, and
@@ -1226,6 +1245,240 @@ fn a_lodged_bundle_is_reviewed_once_after_the_restore() {
     said.extend(twins.steps(200, none));
     assert_eq!((reviews(&said), findings(&said)), (1, 1), "held once, told once");
     assert_eq!(found(&twins.c), Some(finding));
+}
+
+// ------------------------------------------------------------------ rooms
+
+/// One post of the dev rooms pack: whose leg (counted from 0) goes to which
+/// place.
+struct Post {
+    who: ActorId,
+    leg: usize,
+    name: String,
+    at: Vec3,
+}
+
+fn dev_posts() -> Vec<Post> {
+    let pack: Value = serde_json::from_str(&assets().dev_rooms).expect("the pack is JSON");
+    pack["posts"]
+        .as_array()
+        .expect("the pack posts people")
+        .iter()
+        .map(|post| {
+            let at: [f64; 3] = serde_json::from_value(post["at"].clone()).expect("a point");
+            Post {
+                who: ActorId::from_raw(post["actor"].as_str().expect("an actor")),
+                leg: post["leg"].as_u64().expect("a leg") as usize - 1,
+                name: post["name"].as_str().expect("a name").to_string(),
+                at: Vec3::from_array(at),
+            }
+        })
+        .collect()
+}
+
+/// Who the dev rooms pack posts to `rooms.json`'s hall post, and its point.
+fn hall_post() -> (ActorId, Vec3) {
+    let at = assets()
+        .nav
+        .rooms()
+        .nodes
+        .iter()
+        .find(|node| node.id == "hall_post")
+        .expect("rooms.json has a hall post")
+        .at;
+    let post = dev_posts()
+        .into_iter()
+        .find(|post| post.at == at)
+        .expect("somebody is posted to the hall");
+    (post.who, at)
+}
+
+/// Fed and watered: hunger and thirst have rungs of their own, and either
+/// would send a posted person somewhere before their round could.
+fn fed(city: &mut City, who: &ActorId) {
+    let needs = &mut city
+        .engine
+        .world_mut()
+        .characters
+        .get_mut(who)
+        .expect("in the shipped cast")
+        .state
+        .needs;
+    needs.hunger = cathedral_sim::HUNGER_MAX;
+    needs.thirst = cathedral_sim::THIRST_MAX;
+}
+
+/// Whether `p` stands on the walk plane or on an edge of the rooms layer, at
+/// that edge's height.
+fn on_a_surface(p: Vec3) -> bool {
+    let nav = &assets().nav;
+    let near_edge = |a: Vec3, b: Vec3| {
+        let ab = b - a;
+        let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+        p.distance(a + ab * t) <= 0.05
+    };
+    !off_plane(p)
+        || (nav.baked_node_count()..nav.node_count()).any(|node| {
+            nav.adjacency()[node]
+                .iter()
+                .any(|edge| near_edge(nav.node_point(node), nav.node_point(edge.to)))
+        })
+}
+
+/// Acceptance 1, the NPC's half. The dev rooms pack moves each posted
+/// person's leg at the round's first tick, and the person posted to the hall
+/// walks there up the stair, on the plane or on the layer's own surface at
+/// every poll. Rain then leaves them where they are: a room is shelter.
+#[test]
+fn the_dev_pack_posts_npcs_and_they_climb_the_stair() {
+    let posts = dev_posts();
+    let (hall, post) = hall_post();
+    let rooms = assets().nav.rooms();
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    for posted in &posts {
+        fed(&mut a, &posted.who);
+    }
+    a.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
+    for Post { who, leg, name, at } in &posts {
+        assert_eq!(
+            round_entry(&a, &format!("/people/{who}/legs/{leg}/at")),
+            Some(serde_json::to_value(at).expect("a point encodes")),
+            "{who}'s leg {} goes to {name}",
+            leg + 1
+        );
+        let line = &a.engine.world().characters[who].state.daily_round[*leg];
+        assert!(line.ends_with(name.as_str()), "{who}'s sheet says {line:?}");
+    }
+
+    let mut climbed = false;
+    a.step_until(3_000, "the hall post reached up the stair", none, |city, _| {
+        let p = city.position_of(hall.as_str());
+        assert!(on_a_surface(p), "{p:?} is neither on the plane nor on the layer");
+        climbed |= off_plane(p) && p.y < post.y - 1.0;
+        p.distance(post) <= 0.05
+    });
+    assert!(climbed, "up the stair");
+
+    a.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Rain,
+        intensity: Some(0.8),
+    }]);
+    let in_the_hall = rooms.space_of(post);
+    assert!(in_the_hall.is_some());
+    for _ in 0..60 {
+        a.step(Vec::new());
+        let p = a.position_of(hall.as_str());
+        assert!(
+            p.distance(post) <= 0.05 && rooms.space_of(p) == in_the_hall,
+            "the hall post is held in the rain, not left for {p:?}"
+        );
+    }
+}
+
+/// Acceptance 6's lockstep. The save falls with the three doors in three
+/// states, the player's hall key in their mouth and the hall's NPC on the
+/// stair. The loaded city walks them on exactly as the saved one does: the
+/// NPC has no key to the locked gallery door, so in both runs they go round
+/// it and in at the open north door. Neither run touches a door.
+#[test]
+fn doors_in_mixed_states_route_the_same_after_a_restore() {
+    let (hall, post) = hall_post();
+    let rooms = assets().nav.rooms();
+    let layer_point = |id: &str| {
+        rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+    };
+    let (door_a, door_b) = (layer_point("door_a"), layer_point("door_b"));
+    let player = ActorId::from_raw(PLAYER);
+    let mixed = BTreeMap::from([
+        ("dev_door_a".to_string(), DoorState::Locked),
+        ("dev_door_b".to_string(), DoorState::Open),
+        ("dev_door_c".to_string(), DoorState::Closed),
+    ]);
+
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    fed(&mut a, &hall);
+    let world = a.engine.world_mut();
+    assert!(
+        world.door_states.keys().eq(mixed.keys()),
+        "rooms.json hangs these three doors"
+    );
+    world.door_states = mixed.clone();
+    world.touch_public_state();
+    let world = a.engine.world();
+    let key = world.characters[&player]
+        .holds()
+        .iter()
+        .find(|id| {
+            let item = &world.items[*id];
+            item.kind.as_str() == "key"
+                && item.metadata.get("pattern").map(String::as_str) == Some("hall")
+        })
+        .cloned()
+        .expect("the pack gives the player the hall key");
+    let said = a.step(vec![
+        EngineCommand::SetWeatherOverride {
+            kind: WeatherKind::Clear,
+            intensity: None,
+        },
+        EngineCommand::PlayerPocket {
+            request_id: "pocket".to_string(),
+            item_id: key.clone(),
+            slot: BodySlot::Mouth,
+        },
+    ]);
+    assert!(said.iter().any(|message| matches!(
+        message,
+        EngineMessage::CommandResult { request_id, success: true, .. } if request_id == "pocket"
+    )));
+    a.step_until(3_000, "the hall's NPC on the stair", none, |city, _| {
+        let p = city.position_of(hall.as_str());
+        off_plane(p) && p.y < post.y - 1.0
+    });
+
+    let mut twins = Twins::split(a);
+    let mut through_b = [false; 2];
+    for _ in 0..400 {
+        twins.step(Vec::new());
+        for (run, city) in [&twins.a, &twins.c].into_iter().enumerate() {
+            let p = city.position_of(hall.as_str());
+            assert!(
+                p.distance(door_a) > 0.3,
+                "{p:?} is at the locked gallery door"
+            );
+            through_b[run] |= p.distance(door_b) <= 0.01;
+        }
+    }
+    twins.assert_same_city();
+    assert_eq!(through_b, [true; 2], "in at the north gallery door");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert!(
+            city.position_of(hall.as_str()).distance(post) <= 0.05,
+            "on the hall post"
+        );
+        assert_eq!(world.door_states, mixed, "every door as it was saved");
+        assert!(
+            world.characters[&player]
+                .state
+                .pockets
+                .iter()
+                .any(|unit| unit.slot == BodySlot::Mouth && unit.item_id == key),
+            "the key is still in the player's mouth"
+        );
+        assert_eq!(
+            rooms.space_of(city.position_of(hall.as_str())),
+            rooms.space_of(post),
+            "up in the hall"
+        );
+    }
 }
 
 // ------------------------------------------------------------ conservation

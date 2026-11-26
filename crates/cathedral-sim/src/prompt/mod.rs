@@ -33,7 +33,8 @@ use minijinja::{AutoEscape, Environment, context};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    HEARING_RADIUS_M, ITEM_INTERACTION_RADIUS_M, PLACE_ARRIVE_RADIUS_M, WALK_DESTINATION_SNAP_M,
+    HEARING_RADIUS_M, PLACE_ARRIVE_RADIUS_M, WALK_DESTINATION_SNAP_M,
+    actions::within_hands_reach,
     character::{Character, IntentTarget},
     error::PromptError,
     ids::{ActorId, FactKey, ItemId, PlaceId},
@@ -1259,11 +1260,9 @@ fn build_sheet<'a>(
             let Some(giver) = world.characters.get(&offer.giver_id) else {
                 continue;
             };
-            // Inclusive at exactly 4 m: only a strictly greater distance drops
-            // the offer, so `offered_to_you` lists exactly what can be accepted.
-            if actor.position_m().distance_squared(giver.position_m())
-                > ITEM_INTERACTION_RADIUS_M * ITEM_INTERACTION_RADIUS_M
-            {
+            // Inclusive at exactly 4 m, and never through a shut door or a
+            // floor: `offered_to_you` lists exactly what can be accepted.
+            if !within_hands_reach(world, actor.position_m(), giver.position_m()) {
                 continue;
             }
             offered_to_you.push(OfferedToYou {

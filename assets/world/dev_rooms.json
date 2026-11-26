@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "_doc": "The rooms layer's development pack (crates/cathedral-sim/src/inquiry.rs), not shipped content: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` in the game or `cathedral-headless --cases assets/world/dev_rooms.json`. Three people of Bell and Sluice spend their round's Dayspring leg at the dev building (assets/world/rooms.json) every day: Renna Stott in its upper hall, Gude Tarn in its inner chamber behind the locked inner door, and Jonet Skell in the yard to its north, within earshot of the hall but outside it. A post's `at` is a point on the rooms layer or on walkable street; a street post is a node of the street graph, because a round walks to the node nearest its leg. The stair foot hangs off the east inner wall road, which joins the rest of the city only at its two ends: Renna comes along it from its north end, a short walk, and Gude goes the long way round from Bellfounders' Yard. Gude carries the loft key, which fits the inner door; the player carries the hall key, which fits the gallery door.",
+
+  "facts": [],
+
+  "posts": [
+    { "actor": "p00ao", "leg": 1, "id": "dev_hall_post", "name": "the upper hall",
+      "at": [180.5, 4.06, -456.0] },
+    { "actor": "p009h", "leg": 2, "id": "dev_inner_post", "name": "the inner chamber",
+      "at": [180.5, 4.06, -460.0] },
+    { "actor": "p009g", "leg": 2, "id": "dev_yard_post", "name": "the north yard",
+      "at": [193.625, 0.91, -456.625] }
+  ],
+
+  "keys": [
+    { "holder": "p009h", "pattern": "loft" },
+    { "holder": "player", "pattern": "hall" }
+  ]
+}

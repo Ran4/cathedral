@@ -313,6 +313,25 @@ Pressing `key KeyT` twice puts the clock at 60×, which is how to reach an
 hour-gated bed (the Wickmarket at Lamplight, Maren's Green at the Kindling) or
 the daily curfew without waiting out a real hour.
 
+The rooms layer (M5) is one dev building: a two-storey block in the Bell and
+Sluice yard by the east curtain wall, x 172..184, z -462..-454, with a stair
+rising north along its west face to a gallery and two upper rooms. Its doors
+are `dev_door_a` (the gallery door; the hall key fits it), `dev_door_b` (the
+north gallery door; no lock) and `dev_door_c` (the inner door, between the
+hall and the inner chamber; the loft key fits it, and it starts locked).
+`tp 171.0 0.91 -453.3 -90; key Quote` stands you at the stair foot facing up
+it, on foot. Within 2 m of a door on its floor, `key KeyO` opens or closes it
+and `key KeyL` locks or unlocks it; the focus line says which, and a refusal
+toasts its reason (`no key you hold fits the inner door`).
+`CATHEDRAL_CASE_PACKS=world/dev_rooms.json` posts three people there for their
+Dayspring leg — Renna Stott (`p00ao`) in the hall, Gude Tarn (`p009h`, who
+holds the loft key) behind the inner door, Jonet Skell (`p009g`) in the yard
+to its north — and puts the hall key in your hand. Like every case pack it
+needs the knowledge layer on, as it is by default. A keyless walker turned
+back by a locked door waits at the node before it and goes round; a
+keyholder's leaf swings open while they stand in the doorway, and the lock
+still stops you.
+
 `CATHEDRAL_SHOT=<name> cargo run` is shorthand for a single
 `sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one
 command gets you a screenshot with nothing on screen at all. For runs without

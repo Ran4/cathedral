@@ -288,6 +288,10 @@ pub struct GutEntry {
     /// The swallowed unit's metadata; formation stamps `condition=poopstained`
     /// on non-poop kinds.
     pub metadata: std::collections::BTreeMap<String, String>,
+    /// The swallowed unit's own id when its kind does not stack, so a key
+    /// comes back as the very key that went down. `None` for a meal or a
+    /// stackable unit, which come back as fresh stock.
+    pub item_id: Option<ItemId>,
     /// The game-day stamp when it lands, from `World.current_time` at meal time.
     pub due_game_days: f64,
 }

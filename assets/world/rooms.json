@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "spaces": [
+    {"id": "dev_hall", "min": [172.0, 3.15, -458.0], "max": [184.0, 6.0, -454.0]},
+    {"id": "dev_inner", "min": [172.0, 3.15, -462.0], "max": [184.0, 6.0, -458.0]}
+  ],
+  "nodes": [
+    {"id": "foot", "at": [171.0, 0.91, -453.3]},
+    {"id": "stair_low", "at": [172.0, 1.085, -453.3]},
+    {"id": "stair_mid", "at": [174.24, 2.485, -453.3]},
+    {"id": "stair_top", "at": [176.76, 4.06, -453.3]},
+    {"id": "gallery_a", "at": [178.5, 4.06, -453.3]},
+    {"id": "gallery_b", "at": [183.0, 4.06, -453.3]},
+    {"id": "door_a", "at": [178.5, 4.06, -454.0]},
+    {"id": "door_b", "at": [183.0, 4.06, -454.0]},
+    {"id": "hall_a", "at": [178.5, 4.06, -454.8]},
+    {"id": "hall_b", "at": [183.0, 4.06, -454.8]},
+    {"id": "hall_post", "at": [180.5, 4.06, -456.0]},
+    {"id": "door_c", "at": [180.5, 4.06, -458.0]},
+    {"id": "inner_post", "at": [180.5, 4.06, -460.0]}
+  ],
+  "edges": [
+    ["foot", "stair_low"],
+    ["stair_low", "stair_mid"],
+    ["stair_mid", "stair_top"],
+    ["stair_top", "gallery_a"],
+    ["gallery_a", "gallery_b"],
+    ["gallery_a", "door_a"],
+    ["door_a", "hall_a"],
+    ["gallery_b", "door_b"],
+    ["door_b", "hall_b"],
+    ["hall_a", "hall_post"],
+    ["hall_b", "hall_post"],
+    ["hall_post", "door_c"],
+    ["door_c", "inner_post"]
+  ],
+  "thresholds": [
+    {"id": "dev_door_a", "name": "the gallery door", "node": "door_a",
+     "jambs": [[177.95, -454.0], [179.05, -454.0]], "lock": "hall", "initial": "closed"},
+    {"id": "dev_door_b", "name": "the north gallery door", "node": "door_b",
+     "jambs": [[182.45, -454.0], [183.55, -454.0]], "lock": null, "initial": "closed"},
+    {"id": "dev_door_c", "name": "the inner door", "node": "door_c",
+     "jambs": [[179.95, -458.0], [181.05, -458.0]], "lock": "loft", "initial": "locked"}
+  ]
+}

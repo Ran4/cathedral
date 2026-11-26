@@ -414,7 +414,8 @@ fn ward_name(ward: PlanningWard) -> &'static str {
 /// Legacy graph sampling for callers constructing authored spatial fixtures.
 /// Generated residents use `generate_ambient` and never these offsets.
 pub fn spread_over_walkable(nav: &NavData, count: usize) -> Vec<Vec3> {
-    let nodes = nav.node_count();
+    // Street nodes only: nobody is stood on the rooms layer.
+    let nodes = nav.baked_node_count();
     if nodes == 0 || count == 0 {
         return Vec::new();
     }

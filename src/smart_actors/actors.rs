@@ -1002,6 +1002,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
 
@@ -1124,6 +1125,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             })
             .unwrap();
 
@@ -1228,6 +1230,7 @@ mod tests {
                 offers: vec![],
                 road_carts: vec![],
                 marks: Vec::new(),
+                doors: Vec::new(),
             }
         };
 

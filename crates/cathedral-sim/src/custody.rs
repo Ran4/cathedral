@@ -88,6 +88,11 @@ pub const COMMITTED_ROAM_M: f64 = CUSTODY_LEASH_M;
 /// [`CUSTODY_REACH_M`] without being held.
 pub const CUSTODY_ESCORT_CONTACT_M: f64 = 1.5;
 
+/// On the rooms layer the pace behind is a point of its surface
+/// ([`crate::nav::NavData::nearest_layer_point`]) at most this far from the
+/// officer: the stair or the floor they stand on, never the air beside it.
+pub const CUSTODY_LAYER_REACH_M: f64 = 2.5;
+
 /// How far a held body may move around the grip point. Turn, face them, face
 /// away, circle — you simply cannot leave.
 pub const CUSTODY_TETHER_M: f64 = 1.5;
@@ -607,13 +612,36 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
         if !is_player && let Some((officer_position, yaw)) = anchor {
             // A pace behind the shoulder, on the officer's own heading: yaw 0
             // looks toward -Z, which is the world's own convention.
-            let behind = Vec3::new(
+            let pace = Vec3::new(
                 officer_position.x + yaw.sin() * CUSTODY_ESCORT_CONTACT_M,
                 officer_position.y,
                 officer_position.z + yaw.cos() * CUSTODY_ESCORT_CONTACT_M,
             );
+            let led_from = world
+                .characters
+                .get(&prisoner)
+                .map(|character| character.position_m());
+            // Up on the rooms layer, that pace is taken on its surface and on
+            // the officer's side of every wall. Where the surface has no such
+            // point, the prisoner stands still this tick.
+            let behind = match world.nav.as_deref() {
+                Some(nav)
+                    if nav.on_layer(officer_position).is_some()
+                        || led_from.is_some_and(|at| nav.on_layer(at).is_some()) =>
+                {
+                    nav.nearest_layer_point(
+                        pace,
+                        officer_position,
+                        CUSTODY_LAYER_REACH_M,
+                        nav.rooms().space_of(officer_position),
+                    )
+                }
+                _ => Some(pace),
+            };
             if let Some(character) = world.characters.get_mut(&prisoner) {
-                if character.position_m() != behind {
+                if let Some(behind) = behind
+                    && character.position_m() != behind
+                {
                     character.state.position_m = behind;
                     character.state.facing_yaw = yaw;
                     moved.push(prisoner.clone());

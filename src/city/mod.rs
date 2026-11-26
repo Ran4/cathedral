@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+pub(crate) mod dev_house;
 mod gates;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
@@ -110,6 +111,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        dev_house::add_door_sync(app);
     }
 }
 
@@ -2955,6 +2957,7 @@ fn build_named_details(
     build_kerb(commands, mesh_assets, materials, plan, collision_world);
     build_osanne_stall(commands, meshes, materials, collision_world);
     build_wharf_cranes(commands, meshes, materials);
+    dev_house::build_dev_house(commands, meshes, materials, collision_world);
 }
 
 /// The Stone House (`features/implemented/law_and_order.md` M5a) — the civic
@@ -4904,9 +4907,9 @@ pub const CUT_STEP_M: f32 = 0.25;
 /// `CUT_STEP_M` and a collider flush with them would clip the sweep — and the
 /// nav bake does not read height at all (any footprint with `max.y >= 0.01`
 /// blocks a cell outright), so nothing is bought by making it taller. From the
-/// cartway it is a wall the player cannot step up (the controller has no
-/// step-up logic — a hop clears it, which is what a kerb is); from above it is
-/// under everything.
+/// cartway it is a wall the player cannot step up (it stands taller than the
+/// controller's `STEP_UP_M` — a hop clears it, which is what a kerb is); from
+/// above it is under everything.
 const CUT_RISER_TOP_M: f32 = CUT_STEP_M - 0.01;
 /// How far behind the kerb line a kerb break's ramp runs before it meets the
 /// flags: exactly **two margin lanes** (`2 × 6.7 m / 8`), so the flag gap the

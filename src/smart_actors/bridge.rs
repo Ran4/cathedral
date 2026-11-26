@@ -205,6 +205,16 @@ pub enum BridgeCommand {
         inquiry_id: String,
         accounts: Vec<(cathedral_sim::FactId, cathedral_sim::ActorId)>,
     },
+    /// The O and L keys (M5): open, close, lock or unlock the rooms layer's
+    /// door `door` within reach. Reach is the first thing the engine checks,
+    /// so it carries a position like an offer.
+    PlayerDoor {
+        request_id: String,
+        door: String,
+        op: cathedral_sim::rooms::DoorOp,
+        position_m: Position,
+        spatial_seq: u64,
+    },
     /// Fire-and-forget deliberate player noise (the F key). No request_id and
     /// no command_result: there is no failure the player can act on, and
     /// rate-limited sounds are dropped silently at the engine.

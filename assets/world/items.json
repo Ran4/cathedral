@@ -392,8 +392,11 @@
    "display": "key",
    "display_plural": "keys",
    "visual_key": "key",
-   "stackable": true,
-   "size": "palmable"
+   "stackable": false,
+   "size": "palmable",
+   "metadata": {
+    "pattern": []
+   }
   },
   {
    "kind": "badge",

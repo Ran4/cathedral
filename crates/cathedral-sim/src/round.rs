@@ -90,7 +90,7 @@ const KEEPER_LEASH_M: f64 = 4.0;
 /// A mover is "at" a round leg's anchor (a square, a workshop, the moorings) once
 /// within this of it. Looser than [`WELL_ARRIVE_RADIUS_M`]: a place's node is one
 /// point in a wide site, not a curb.
-const ROUND_ARRIVE_RADIUS_M: f64 = 6.0;
+pub(crate) const ROUND_ARRIVE_RADIUS_M: f64 = 6.0;
 /// A follow re-lays its path once the target has drifted this far from where
 /// the standing path was aimed — "re-pathed every movement tick" without
 /// re-running A* for a target who is standing still.
@@ -8541,6 +8541,7 @@ fn decide(
         // A resident already at home needs neither a visible doorway pile nor
         // a cognition turn to remain dry.
     } else if !world.shelters.is_sheltered(position)
+        && nav.rooms().space_of(position).is_none()
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
         && let Some(intent) =
@@ -8578,8 +8579,19 @@ fn decide(
         } else {
             ROUND_ARRIVE_RADIUS_M
         };
-        if position.distance(leg.at) > radius {
+        // A post upstairs is reached in its own room, not from the street
+        // under its floor.
+        let rooms = nav.rooms();
+        if position.distance(leg.at) > radius
+            || (position.y - leg.at.y).abs() >= 1.5
+            || rooms.space_of(position) != rooms.space_of(leg.at)
+        {
             return (Decision::Travel(leg.at), None);
+        }
+        // Arrived upstairs: the leash, the social pull and the wander below all
+        // aim across the walk plane.
+        if nav.on_layer(leg.at).is_some() {
+            return (Decision::Stay, None);
         }
     }
     // A zero leash is a pin: the anchoress is bricked into her cell
@@ -9051,12 +9063,17 @@ fn clamp_to_leash(base: Vec3, target: Vec3, leash_m: f64) -> Vec3 {
 /// keeps to their right of the crown, budgeted by the traversed corridor), and
 /// trim the leading node when it is where we already stand. `None` means
 /// already there or no route.
+///
+/// A walker up on the rooms layer starts at the layered node it stands on;
+/// the head connector is a walk across the plane, so only the street gets one.
 fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
     let route = nav.route_between(from, to)?;
     let mut path = nav.offset_route(&route, lane_fraction(id));
     let first = *path.first()?;
-    let connector = nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT)?;
-    path.splice(0..1, connector.points.into_iter().skip(1));
+    if nav.on_layer(from).is_none() {
+        let connector = nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT)?;
+        path.splice(0..1, connector.points.into_iter().skip(1));
+    }
     if path.is_empty() { None } else { Some(path) }
 }
 
@@ -9067,15 +9084,26 @@ fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<V
 /// it is walkable ground; an unwalkable target keeps the node-only path and
 /// the intent's expiry ends the errand honestly. `None` still means "already
 /// there or unreachable".
+///
+/// The connectors are walks across the plane: none from or to the rooms
+/// layer, whose errands end at the layered node nearest the target.
 fn route_path_to_point(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
-    if let Some(route) = nav.connected_route(from, to, lane_fraction(id)) {
+    let from_layer = nav.on_layer(from).is_some();
+    if nav.on_layer(to).is_some() {
+        return route_path(nav, id, from, to);
+    }
+    if !from_layer && let Some(route) = nav.connected_route(from, to, lane_fraction(id)) {
         return Some(route.points.into_iter().skip(1).collect());
     }
     let to = Vec3::new(to.x, WALK_Y, to.z);
-    let mut path = route_path(nav, id, from, to).unwrap_or_default();
+    let mut path = match route_path(nav, id, from, to) {
+        Some(path) => path,
+        None if from_layer => return None,
+        None => Vec::new(),
+    };
     let tail_missing = !path.last().is_some_and(|point| planar_close(*point, to));
     if tail_missing
-        && !planar_close(from, to)
+        && (from_layer || !planar_close(from, to))
         && let Some(connector) = nav.local_route(
             path.last().copied().unwrap_or(from),
             to,

@@ -271,6 +271,58 @@ the lamp window was open), so a duty already owed then still waits, across any
 bell that starts no new leg or names the same place again. Stock visits and
 production stay paused by talk on purpose.
 
+## Rooms (`rooms.rs`)
+
+`assets/world/rooms.json` is a small authored layer of upper floors: spaces
+(boxes), nodes at body height, edges and thresholds. `NavData::with_rooms`
+appends its nodes after every baked node as a dead-end subgraph with real y,
+linked to the street graph only at its first node, the stair foot. Every
+doorway is upstairs, so the bitset, the bake and every ground route never meet
+a door. `Rooms::layer_node(p)` is the one "on the layer" predicate (`None`
+on the walk plane), numbered in the street graph as `NavData::on_layer(p)`;
+movement, round connectors, arrival and the escort all ask it, and the host
+asks it with no graph. Outside every space is street, the stair and the
+gallery included.
+
+**Doors.** `World::door_states` (saved, seeded once from rooms.json by
+`Engine::new`, never on a restore) holds each threshold as open, closed or
+locked, and goes out on the `PublicSnapshot`. Only the player changes it:
+`rooms::operate_door`, reached by `EngineCommand::PlayerDoor`, is not a verb
+and nobody else has the hand. It needs reach (2 m, same floor), refuses to
+shut or lock a door on a body standing in it, and takes a key to lock or
+unlock; every refusal names its reason. Open and closed doors never stop an
+NPC, and NPC passage never changes a door. A locked door stops a walker
+without a key at the node before it, and they reroute (`reroute_avoiding`, the
+Needle's code) or stand while the ladder retries. A keyholder passes, an
+`unlock_door` world event is heard on both sides of the door, and the door
+stays locked.
+
+**Keys** are non-stackable `key` items whose `metadata.pattern` names the lock.
+`World::usable_key` checks possession only: a held, uncommitted key of the
+pattern, whoever it came from. Pocketed, offered and swallowed keys do not
+count; a swallowed key comes back as the same `ItemId`, in the butt slot. The
+door's refusal names a fitting key that is only held out in an offer or
+riding in a body slot, and what frees it. Permission is not modelled here.
+
+**Senses.** The one neighbour scan keeps a candidate only if its space is one
+`Rooms::heard` reaches from the origin's through open doors, so speech,
+gestures, actor sounds, the stage, mint and pollen stop at floors and shut
+doors, and so does the face-to-face percept of a ward notice
+(`notices::confront`). World sounds with no actor (bells) use
+`characters_within_through_walls`. Who is seen (the prompt's people list,
+gesture and sound witnesses) goes through the same scan; only the `sees()`
+view-cone rule is unchanged (the host line-of-sight ray is M10). Hands keep
+the same walls: offering, accepting, declining, `spit`, `seize` and `grab`
+refuse anyone a floor or a shut door away, and up on the layer anyone a
+storey above or below (`Rooms::hands_meet`). An offer is listed as acceptable
+(`offered_to_you`, the novelty hash, the host's offer card) only where that
+hand reaches.
+
+A case pack may also `post` people (a place plus a round leg) and hand out
+`keys`; `assets/world/dev_rooms.json` is the layer's development pack. A post
+must lie within the round's 6 m arrival radius of the node a walk to it ends
+at, or the pack is refused.
+
 ## Data, not code
 
 The data files below are the single source of truth for what would otherwise be
@@ -286,6 +338,7 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 | `assets/world/rounds.json` | ordinary daily rounds plus fixed road-party schedules, manifests, wallet floats, and routes |
 | `assets/world/seed.json` | Shared items and the player record. |
 | `assets/world/areas.json` | named world geography: coordinate axes, stable IDs, prompt labels, and non-overlapping box unions used for containment and nearest-area descriptions |
+| `assets/world/rooms.json` | the rooms layer: upper-floor spaces, nodes, edges and doors with their locks (embedded as `rooms::ROOMS_JSON`) |
 | `lore/characters/**/*.json` | The authored cast (some 500 NPCs; one JSON per character), significance/status metadata, relationships, memories, items and canonical spawn transforms. Sorted relative paths seed the significance-aware turn order. |
 | `lore/core_lore/occupations.json` | Occupation display names, locations and valid character titles. |
 

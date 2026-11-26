@@ -13,8 +13,8 @@ use std::{
 
 use crate::{
     AVOID_MAX_NEIGHBOURS, AVOID_PERSONAL_RADIUS_M, AVOID_PUSH_MPS, DEFAULT_VIEW_CONE_DEGREES,
-    LANE_JITTER_FRACTION, LANE_KEEP_RIGHT_FRACTION, NEEDLE_CLAIM_RADIUS_M, NEEDLE_REROUTE_SECONDS,
-    WALK_SPEED_MPS,
+    HEARING_RADIUS_M, LANE_JITTER_FRACTION, LANE_KEEP_RIGHT_FRACTION, NEEDLE_CLAIM_RADIUS_M,
+    NEEDLE_REROUTE_SECONDS, WALK_SPEED_MPS,
     areas::AreaMap,
     attention::DEFAULT_STAGE_RADIUS_M,
     character::{Character, Control, Presence, StatusKind},
@@ -25,9 +25,10 @@ use crate::{
     inventory::{CompletedTransform, LegacyRestockShare, TransformJob},
     item::{Item, ItemCatalog},
     math::Vec3,
-    nav::{NavData, WALK_Y},
+    nav::{NavData, WALK_Y, off_plane},
     offer::Offer,
     places::PlaceRegistry,
+    rooms::{DoorState, Rooms, Threshold},
     snapshot::{ActorSnapshot, ItemSnapshot, OfferSnapshot, PublicSnapshot},
     sounds::SoundCatalog,
     weather::{Shelter, ShelterMap, WeatherSample},
@@ -191,6 +192,11 @@ pub struct World {
     /// responsible for something you are watching.
     #[serde(skip)]
     pub mark_kinds: crate::marks::MarkKindSwitches,
+    /// Each rooms-layer door's state, by threshold id ([`crate::rooms`]).
+    /// Seeded once by `Engine::new` from `rooms.json`, saved from then on, and
+    /// published on the cold snapshot as the marks are, so every change bumps
+    /// the revision. Empty in a world without the rooms layer.
+    pub door_states: BTreeMap<String, crate::rooms::DoorState>,
     /// What each ward is saying to itself tonight (movement M6): the Night
     /// Office's ward batch returns a few sentences of mood, and every Minor of
     /// that ward carries it on their sheet until the next night rewrites it.
@@ -299,6 +305,7 @@ impl Default for World {
             mark_catalog: Arc::new(crate::marks::MarkCatalog::default()),
             marks_enabled: true,
             mark_kinds: crate::marks::MarkKindSwitches::default(),
+            door_states: BTreeMap::new(),
             ward_moods: BTreeMap::new(),
             knowledge: crate::knowledge::Knowledge::default(),
             fact_catalog: Arc::new(crate::knowledge::FactCatalog::default()),
@@ -398,6 +405,36 @@ impl World {
     /// word across a boundary and the whole mechanic would vanish.
     pub fn ward_at(&self, point: Vec3) -> Option<crate::lore::PlanningWard> {
         crate::knowledge::pollen::ward_grid().at(point)
+    }
+
+    /// A key `actor` could turn in a lock of `pattern` right now: one of
+    /// [`World::fitting_keys`] that is not promised away — a pocketed or
+    /// offered key is no use at a door until it is taken out or back, and a
+    /// swallowed one is not held at all. Any key of the pattern serves, a
+    /// borrowed one or a copy with an id of its own. Possession only; whether
+    /// they may is not asked here.
+    pub fn usable_key(&self, actor: &ActorId, pattern: &str) -> Option<ItemId> {
+        self.fitting_keys(actor, pattern)
+            .find(|id| self.uncommitted_quantity(id) >= 1)
+            .cloned()
+    }
+
+    /// Every key of `pattern` that `actor` holds, promised away or not.
+    pub fn fitting_keys(
+        &self,
+        actor: &ActorId,
+        pattern: &str,
+    ) -> impl Iterator<Item = &ItemId> {
+        self.characters
+            .get(actor)
+            .into_iter()
+            .flat_map(|character| character.holds())
+            .filter(move |id| {
+                self.items.get(*id).is_some_and(|item| {
+                    item.kind.as_str() == "key"
+                        && item.metadata.get("pattern").map(String::as_str) == Some(pattern)
+                })
+            })
     }
 
     /// The one physical-presence predicate used at every world-facing seam.
@@ -564,6 +601,7 @@ impl World {
     }
 
     /// Characters in inclusive range of `origin`, ordered by distance then id.
+    /// Nobody a floor or a shut door away is in range ([`World::hears_between`]).
     ///
     /// The order is load-bearing: it fixes `recipient_ids` in every event and
     /// the "nearest witness" the scheduler nudges. Player-controlled characters
@@ -575,7 +613,7 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude)
+        self.neighbours_by_distance(origin, radius, exclude, false)
             .into_iter()
             .map(|(_, id)| id.clone())
             .collect()
@@ -599,34 +637,80 @@ impl World {
         radius: f64,
         exclude: Option<&ActorId>,
     ) -> Vec<&ActorId> {
-        self.neighbours_by_distance(origin, radius, exclude)
+        self.neighbours_by_distance(origin, radius, exclude, false)
             .into_iter()
             .map(|(_, id)| id)
             .collect()
     }
 
-    /// The one scan and the one comparator behind both public forms: everyone
+    /// [`characters_within`] as a world sound reaches them: the bell is not
+    /// made in any room, so no wall or shut door stops it.
+    ///
+    /// [`characters_within`]: World::characters_within
+    pub fn characters_within_through_walls(&self, origin: Vec3, radius: f64) -> Vec<ActorId> {
+        self.neighbours_by_distance(origin, radius, None, true)
+            .into_iter()
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+
+    /// Whether walls and doors let what is said at `a` carry to `b`: the
+    /// senses rule of every neighbour scan, for one pair. Distance is the
+    /// caller's to judge.
+    pub fn hears_between(&self, a: Vec3, b: Vec3) -> bool {
+        self.earshot(a)
+            .is_none_or(|(rooms, heard)| heard.contains(&rooms.space_of(b)))
+    }
+
+    /// The rooms layer and the spaces a sound made at `origin` carries to
+    /// ([`Rooms::heard`]), or `None` when no space is declared and nothing is
+    /// walled off.
+    fn earshot(&self, origin: Vec3) -> Option<(&Rooms, Vec<Option<usize>>)> {
+        let rooms = self.nav.as_deref()?.rooms();
+        if rooms.spaces.is_empty() {
+            return None;
+        }
+        Some((
+            rooms,
+            rooms.heard(rooms.space_of(origin), &self.door_states),
+        ))
+    }
+
+    /// The one scan and the one comparator behind every public form: everyone
     /// in inclusive range, paired with their squared distance, ordered by
-    /// distance then id.
+    /// distance then id. Unless `through_walls`, nobody a floor or a shut door
+    /// away is in range: a body counts only in a space that sound made at
+    /// `origin` carries to.
     fn neighbours_by_distance(
         &self,
         origin: Vec3,
         radius: f64,
         exclude: Option<&ActorId>,
+        through_walls: bool,
     ) -> Vec<(f64, &ActorId)> {
         assert!(
             radius.is_finite() && radius >= 0.0,
             "radius must be a finite non-negative number"
         );
         let radius_squared = radius * radius;
+        let earshot = if through_walls {
+            None
+        } else {
+            self.earshot(origin)
+        };
         let mut matches: Vec<(f64, &ActorId)> = self
             .characters
             .values()
             .filter(|character| character.state.presence == Presence::InCity)
             .filter(|character| Some(character.id()) != exclude)
             .filter_map(|character| {
-                let distance_squared = origin.distance_squared(character.position_m());
-                (distance_squared <= radius_squared).then_some((distance_squared, character.id()))
+                let at = character.position_m();
+                let distance_squared = origin.distance_squared(at);
+                (distance_squared <= radius_squared
+                    && earshot
+                        .as_ref()
+                        .is_none_or(|(rooms, heard)| heard.contains(&rooms.space_of(at))))
+                .then_some((distance_squared, character.id()))
             })
             .collect();
         // No NaN can be stored, so the partial order is total here.
@@ -831,6 +915,52 @@ impl World {
             None => Vec::new(),
         };
 
+        // The rooms layer's locked doors, when any door is locked at all: each
+        // one's nav node and point, and the key pattern its lock takes. Planners
+        // are door-blind, so walkers find a lock at the door, as at the Needle:
+        // whoever's next waypoint is a locked door either holds a key that fits
+        // or stands at the node before it and is turned round after the loop.
+        // Walkers are remembered by rank, like the neighbours above.
+        let locked: Vec<(usize, Vec3, &Threshold)> = if self
+            .door_states
+            .values()
+            .any(|state| *state == DoorState::Locked)
+        {
+            nav.rooms()
+                .thresholds
+                .iter()
+                .filter(|door| self.door_states.get(&door.id) == Some(&DoorState::Locked))
+                .map(|door| {
+                    let node = nav.baked_node_count() + door.node;
+                    (node, nav.node_point(node), door)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let before_locked: Vec<(usize, Option<ItemId>, &Threshold)> = if locked.is_empty() {
+            Vec::new()
+        } else {
+            self.characters
+                .values()
+                .enumerate()
+                .filter(|(_, character)| character.state.presence == Presence::InCity)
+                .filter_map(|(rank, character)| {
+                    let next = *character.state.movement.as_ref()?.path.first()?;
+                    let &(_, _, door) = locked
+                        .iter()
+                        .find(|(_, point, _)| next.distance(*point) < 0.01)?;
+                    let key = door
+                        .lock
+                        .as_deref()
+                        .and_then(|pattern| self.usable_key(character.id(), pattern));
+                    Some((rank, key, door))
+                })
+                .collect()
+        };
+        let mut turned_back: Vec<ActorId> = Vec::new();
+        let mut unlocked: Vec<(ActorId, ItemId, Vec3, &Threshold)> = Vec::new();
+
         let mut moved: Vec<ActorId> = Vec::new();
         for (rank, (id, character)) in self.characters.iter_mut().enumerate() {
             if character.state.presence != Presence::InCity || character.state.movement.is_none() {
@@ -887,9 +1017,23 @@ impl World {
                     }
                 }
 
-                // Walk toward the next waypoint, in the XZ plane only — every
-                // mover stays on the walk plane.
+                // Before a locked door with no key that fits: stand at the node
+                // before it, outside the doorway.
+                let door_ahead = before_locked
+                    .iter()
+                    .find(|(walker, _, _)| *walker == rank)
+                    .map(|(_, key, door)| (key, *door));
+                if let Some((None, _)) = door_ahead {
+                    movement.speed = 0.0;
+                    turned_back.push(id.clone());
+                    continue;
+                }
+
+                // Walk toward the next waypoint, in the XZ plane — on the walk
+                // plane, or along a rooms-layer edge (the stair, an upper floor),
+                // whose height follows the planar progress.
                 if let Some(&waypoint) = movement.path.first() {
+                    let layer = off_plane(waypoint) || nav.on_layer(start).is_some();
                     let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
                     let distance = to.length();
                     let step = WALK_SPEED_MPS * dt;
@@ -897,20 +1041,28 @@ impl World {
                     // it), or a full step toward it. Committed only if the
                     // Needle's claim below does not hold us at the mouth.
                     let (tentative, tentative_speed, pops_waypoint) = if distance <= step {
+                        let y = if layer { waypoint.y } else { WALK_Y };
                         (
-                            Vec3::new(waypoint.x, WALK_Y, waypoint.z),
+                            Vec3::new(waypoint.x, y, waypoint.z),
                             if dt > 0.0 { distance / dt } else { 0.0 },
                             true,
                         )
                     } else {
                         let dir = to / distance;
+                        let y = if layer {
+                            start.y + (waypoint.y - start.y) * (step / distance)
+                        } else {
+                            WALK_Y
+                        };
                         (
-                            Vec3::new(start.x + dir.x * step, WALK_Y, start.z + dir.z * step),
+                            Vec3::new(start.x + dir.x * step, y, start.z + dir.z * step),
                             WALK_SPEED_MPS,
                             false,
                         )
                     };
-                    if !nav.segment_walkable_exact(start, tentative) {
+                    // The bitset is the walk plane's; a layer step follows an
+                    // authored edge above it.
+                    if !layer && !nav.segment_walkable_exact(start, tentative) {
                         // A displaced/changed local path fails in place. The
                         // resident owner releases its target and starts backoff.
                         movement.path.clear();
@@ -970,33 +1122,10 @@ impl World {
                                 movement.path.clear();
                             } else if let Some((needle_node, _)) = needle
                                 && let Some(&goal) = movement.path.last()
-                                && let (Some(start_node), Some(goal_node)) = (
-                                    nav.nearest_node(start.x, start.z),
-                                    nav.nearest_node(goal.x, goal.z),
-                                )
-                                && let Some(route) = nav.route_nodes_avoiding(
-                                    start_node,
-                                    goal_node,
-                                    Some(needle_node),
-                                )
+                                && let Some(points) =
+                                    reroute_avoiding(nav, id, start, goal, &[needle_node])
                             {
-                                let mut points = nav.offset_route(&route, lane_fraction(id));
-                                if let (Some(&first), Some(&last)) = (points.first(), points.last())
-                                    && let Some(head) = nav.local_route(
-                                        start,
-                                        first,
-                                        crate::nav::LocalPathBudget::VISIT,
-                                    )
-                                    && let Some(tail) = nav.local_route(
-                                        last,
-                                        goal,
-                                        crate::nav::LocalPathBudget::VISIT,
-                                    )
-                                {
-                                    points.splice(0..1, head.points.into_iter().skip(1));
-                                    points.extend(tail.points.into_iter().skip(1));
-                                    movement.path = points;
-                                }
+                                movement.path = points;
                             }
                         }
                     } else {
@@ -1005,6 +1134,11 @@ impl World {
                         movement.speed = tentative_speed;
                         if pops_waypoint {
                             movement.path.remove(0);
+                            // Through a locked door with a key: it is unlocked,
+                            // walked through and locked again behind them.
+                            if let Some((Some(key), door)) = door_ahead {
+                                unlocked.push((id.clone(), key.clone(), tentative, door));
+                            }
                         }
                         movement.gait_phase += movement.speed * dt * GAIT_CADENCE;
                     }
@@ -1018,16 +1152,19 @@ impl World {
             // walker's personal bubble, biased to the right on a head-on meeting
             // (each walker biases to their *own* right, so the two streams break
             // apart instead of mirroring each other), clamped to walkable
-            // ground so no push can put a body inside a wall.
+            // ground so no push can put a body inside a wall. Nobody is pushed
+            // up on the rooms layer, whose floors the bitset does not describe,
+            // and a body a storey away is no neighbour.
             if new_pos != start
                 && !neighbours.is_empty()
+                && !off_plane(new_pos)
                 && stage
                     .is_some_and(|centre| planar_within(new_pos, centre, DEFAULT_STAGE_RADIUS_M))
             {
                 let mut push = Vec3::ZERO;
                 let mut counted = 0usize;
                 for (other_rank, other_pos) in &neighbours {
-                    if *other_rank == rank {
+                    if *other_rank == rank || (new_pos.y - other_pos.y).abs() > 1.0 {
                         continue;
                     }
                     let away = Vec3::new(new_pos.x - other_pos.x, 0.0, new_pos.z - other_pos.z);
@@ -1072,6 +1209,60 @@ impl World {
                 character.state.position_m = new_pos;
                 character.state.facing_yaw = new_yaw;
                 moved.push(id.clone());
+            }
+        }
+
+        // The key turns in the doorway, so it is heard on either side of the
+        // door: the door's node is on its wall line, which a room's bounds
+        // give to one side only.
+        for (actor, key, at, door) in unlocked {
+            let sides = door.sides();
+            let recipients: Vec<ActorId> = self
+                .characters_within_through_walls(at, HEARING_RADIUS_M)
+                .into_iter()
+                .filter(|id| *id != actor)
+                .filter(|id| {
+                    let p = self.characters[id].position_m();
+                    sides.iter().any(|&side| self.hears_between(side, p))
+                })
+                .collect();
+            self.emit(DomainEvent::world_event(
+                "unlock_door",
+                actor,
+                None,
+                Some(key),
+                1,
+                at,
+                recipients,
+            ));
+        }
+        // The long way round every locked door they cannot open, or, with none,
+        // a stand before it until the ladder tries again on its own cadence.
+        for id in turned_back {
+            let avoid: Vec<usize> = locked
+                .iter()
+                .filter(|&&(_, _, door)| {
+                    door.lock
+                        .as_deref()
+                        .and_then(|pattern| self.usable_key(&id, pattern))
+                        .is_none()
+                })
+                .map(|&(node, _, _)| node)
+                .collect();
+            let character = self.characters.get_mut(&id).expect("a walker of this tick");
+            let start = character.state.position_m;
+            let movement = character
+                .state
+                .movement
+                .as_mut()
+                .expect("a walker of this tick");
+            match movement
+                .path
+                .last()
+                .and_then(|&goal| reroute_avoiding(nav, &id, start, goal, &avoid))
+            {
+                Some(path) => movement.path = path,
+                None => movement.path.clear(),
             }
         }
         moved
@@ -1195,6 +1386,11 @@ impl World {
             offers,
             road_carts: Vec::new(),
             marks,
+            doors: self
+                .door_states
+                .iter()
+                .map(|(id, state)| (id.clone(), *state))
+                .collect(),
         }
     }
 
@@ -1438,6 +1634,38 @@ impl World {
         }
         Ok(())
     }
+}
+
+/// A walker's way from `start` to `goal` that passes through no node of
+/// `avoid`: the long way round the Needle, or round a locked door. An end up
+/// on the layer snaps to the nearest layered node there that is not avoided
+/// (a body a step from a locked door leaves from the node behind it); a
+/// street end snaps to the nearest street node and is joined to it by a walk
+/// across the plane, and a walk that cannot be found is no way at all. From
+/// street to street this is exactly the Needle's old reroute.
+fn reroute_avoiding(
+    nav: &NavData,
+    id: &ActorId,
+    start: Vec3,
+    goal: Vec3,
+    avoid: &[usize],
+) -> Option<Vec<Vec3>> {
+    let snap = |p: Vec3| match nav.on_layer(p) {
+        Some(_) => nav.on_layer_avoiding(p, avoid),
+        None => nav.nearest_node(p.x, p.z),
+    };
+    let route = nav.route_nodes_avoiding(snap(start)?, snap(goal)?, avoid)?;
+    let mut points = nav.offset_route(&route, lane_fraction(id));
+    let (&first, &last) = (points.first()?, points.last()?);
+    if nav.on_layer(start).is_none() {
+        let head = nav.local_route(start, first, crate::nav::LocalPathBudget::VISIT)?;
+        points.splice(0..1, head.points.into_iter().skip(1));
+    }
+    if nav.on_layer(goal).is_none() {
+        let tail = nav.local_route(last, goal, crate::nav::LocalPathBudget::VISIT)?;
+        points.extend(tail.points.into_iter().skip(1));
+    }
+    Some(points)
 }
 
 /// Whether two points coincide on the walk plane (XZ), within a hair. Used to
@@ -2174,11 +2402,11 @@ mod tests {
             "the short way runs through the Needle"
         );
         let detour = nav
-            .route_nodes_avoiding(2, 0, Some(1))
+            .route_nodes_avoiding(2, 0, &[1])
             .expect("the long way round exists");
         assert_eq!(detour.nodes, vec![2, 3, 0]);
         // A goal *in* the choke has no route around it.
-        assert!(nav.route_nodes_avoiding(2, 1, Some(1)).is_none());
+        assert!(nav.route_nodes_avoiding(2, 1, &[1]).is_none());
     }
 
     #[test]

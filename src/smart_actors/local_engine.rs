@@ -608,7 +608,9 @@ fn build(
     //
     // Loaded before the seed because the generated crowd is placed *on* it: a
     // citizen with nowhere walkable to stand is a citizen inside a wall.
-    let nav = match NavData::from_parts(NAV_JSON, NAV_BIN) {
+    let nav = match NavData::from_parts(NAV_JSON, NAV_BIN)
+        .and_then(|nav| nav.with_rooms(cathedral_sim::rooms::ROOMS_JSON))
+    {
         Ok(nav) => Some(Arc::new(nav)),
         Err(error) => {
             warn!("navigation graph did not load; NPCs will not walk: {error}");
@@ -1518,6 +1520,19 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
             request_id,
             inquiry_id,
             accounts,
+        },
+        BridgeCommand::PlayerDoor {
+            request_id,
+            door,
+            op,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerDoor {
+            request_id,
+            door,
+            op,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
         },
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {

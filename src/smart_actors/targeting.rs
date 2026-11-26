@@ -2,11 +2,12 @@
 //!
 //! Actor bodies deliberately do not participate in the character controller's
 //! collision world.  This module ray-tests the small set of semantic actor
-//! volumes and asks the collision world only for the nearest static obstruction.
+//! volumes and asks the collision world, and the active barriers of shut doors
+//! and gates, only for the nearest obstruction.
 
 use bevy::prelude::*;
 
-use crate::controller::{CollisionWorld, PlayerCamera, PlayerController};
+use crate::controller::{CollisionWorld, DynamicBarrier, PlayerCamera, PlayerController};
 
 use super::model::ActorId;
 
@@ -100,6 +101,7 @@ pub fn update_actor_focus(
     players: Query<&GlobalTransform, With<PlayerController>>,
     actors: Query<(Entity, &ActorId, &ActorTarget, &GlobalTransform)>,
     collision_world: Res<CollisionWorld>,
+    barriers: Query<(&DynamicBarrier, &Transform)>,
 ) {
     let (Ok(camera), Ok(player)) = (cameras.single(), players.single()) else {
         *focus = ActorFocus::default();
@@ -109,7 +111,20 @@ pub fn update_actor_focus(
     let origin = camera.translation();
     let body_origin = player.translation();
     let direction = *camera.forward();
-    let wall_distance = collision_world.nearest_ray_hit(origin, direction, ACTOR_FOCUS_RADIUS_M);
+    // A shut door's leaf, or a shut gate, hides who stands behind it as a wall
+    // does: the barriers that stop the player, as the controller builds them.
+    let wall_distance = collision_world
+        .nearest_ray_hit(origin, direction, ACTOR_FOCUS_RADIUS_M)
+        .into_iter()
+        .chain(
+            barriers
+                .iter()
+                .filter(|(barrier, _)| barrier.active)
+                .filter_map(|(barrier, transform)| {
+                    ray_aabb_distance(origin, direction, transform.translation, barrier.half_size)
+                }),
+        )
+        .min_by(f32::total_cmp);
 
     // Focus can only land within ACTOR_FOCUS_RADIUS_M of the player's body;
     // pre-cull the whole-cast query on a cheap squared distance (with a small

@@ -82,7 +82,12 @@ pub fn emit_sound(
         world.characters[id].position_m()
     });
 
-    let recipients = world.characters_within(position, sound.audible_distance, actor_id.as_ref());
+    // Somebody's sound stops at the walls and shut doors around them, as their
+    // speech does; a world sound is made in no room and carries through them.
+    let recipients = match &actor_id {
+        Some(id) => world.characters_within(position, sound.audible_distance, Some(id)),
+        None => world.characters_within_through_walls(position, sound.audible_distance),
+    };
     let witnesses: Vec<ActorId> = match (&actor_id, &sound.seen) {
         (Some(id), Some(_)) => {
             let actor = &world.characters[id];
