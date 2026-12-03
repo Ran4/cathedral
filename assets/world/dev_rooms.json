@@ -1,11 +1,33 @@
 {
   "schema_version": 1,
-  "_doc": "The rooms layer's development pack (crates/cathedral-sim/src/inquiry.rs), not shipped content: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` in the game or `cathedral-headless --cases assets/world/dev_rooms.json`. Three people of Bell and Sluice spend their round's Dayspring leg at the dev building (assets/world/rooms.json) every day: Renna Stott in its upper hall, Gude Tarn in its inner chamber behind the locked inner door, and Jonet Skell in the yard to its north, within earshot of the hall but outside it. A post's `at` is a point on the rooms layer or on walkable street; a street post is a node of the street graph, because a round walks to the node nearest its leg. The stair foot hangs off the east inner wall road, which joins the rest of the city only at its two ends: Renna comes along it from its north end, a short walk, and Gude goes the long way round from Bellfounders' Yard. Gude carries the loft key, which fits the inner door; the player carries the hall key, which fits the gallery door.",
+  "_doc": "The rooms layer's development pack (crates/cathedral-sim/src/inquiry.rs), not shipped content: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` in the game or `cathedral-headless --cases assets/world/dev_rooms.json`. Three people of Bell and Sluice spend their round's Dayspring leg at the dev building (assets/world/rooms.json) every day: Renna Stott in its upper hall, where she stays through the Waning as well, Gude Tarn in its inner chamber behind the locked inner door, and Jonet Skell in the yard to its north, within earshot of the hall but outside it. A post's `at` is a point on the rooms layer or on walkable street; a street post is a node of the street graph, because a round walks to the node nearest its leg; a person posted on several legs has a row for each, all naming one place. The stair foot hangs off the east inner wall road, which joins the rest of the city only at its two ends: Renna comes along it from its north end, a short walk, and Gude goes the long way round from Bellfounders' Yard. Gude carries the loft key, which fits the inner door; the player carries the hall key, which fits the gallery door. The hall's furniture is in rooms.json; `owners` says whose a piece is and how many game hours its owner's leave to search it lasts (null: never). Renna owns the chest, searched by an hour's leave, and the desk, never searched, which is locked and whose key she carries; the shelf is nobody's. `things` lie in the furniture from the start, each named by its `display`; a document has a `title` and a `text`. The sealed packet and the letter are on the shelf, which Renna reaches from her post, and the deed is in the chest. Jonet has seen the shelf watched from the yard, and that is the one fact of the hall's papers, an inquiry Gude reviews at the Snuffing: the player learns it by asking Jonet. Renna's one `errands` row has her take the packet off the shelf at Lamplight, which finds her in the hall where her Waning leg kept her, and put it in the desk; if she holds the warning by then, which the player can tell her from the Case tab once Jonet has given it, she puts it in the chest instead. The warning in the player's notes alone changes nothing. Jonet's one `examinations` row is a way she compares two things of the given kinds the player carries: asked, from the Case tab, while she stands within arm's reach, she sets the letter and the deed side by side for twenty game minutes where she stands, and what she finds is dev.hall.hands_compared, the second fact of the hall's papers, which nobody holds until a comparison is done. Done, it is her account on the player's record; broken off, by a step out of her reach or a paper that leaves the player's hands, it is nothing.",
 
-  "facts": [],
+  "facts": [
+    { "id": "dev.hall.shelf_watched",
+      "topic": "talk",
+      "said": "somebody has been watching the upper hall from the yard below it, marking what is taken off its shelf and where it goes",
+      "own": {
+        "p009g": "I have seen somebody in the yard watching the upper hall, marking what is taken off its shelf and where it goes"
+      },
+      "seeded": ["p009g"],
+      "decays": false,
+      "source": "authored" }
+  ],
+
+  "inquiries": [
+    { "id": "dev_hall_papers",
+      "title": "The hall's papers",
+      "reviewer": "p009h",
+      "review_office": "snuffing",
+      "facts": ["dev.hall.shelf_watched", "dev.hall.hands_compared"],
+      "sources_needed": 1,
+      "finding": "The upper hall's shelf is watched from the yard. Nothing kept on it is kept privately, and what was moved from it was seen to go." }
+  ],
 
   "posts": [
     { "actor": "p00ao", "leg": 1, "id": "dev_hall_post", "name": "the upper hall",
+      "at": [180.5, 4.06, -456.0] },
+    { "actor": "p00ao", "leg": 2, "id": "dev_hall_post", "name": "the upper hall",
       "at": [180.5, 4.06, -456.0] },
     { "actor": "p009h", "leg": 2, "id": "dev_inner_post", "name": "the inner chamber",
       "at": [180.5, 4.06, -460.0] },
@@ -15,6 +37,34 @@
 
   "keys": [
     { "holder": "p009h", "pattern": "loft" },
-    { "holder": "player", "pattern": "hall" }
+    { "holder": "player", "pattern": "hall" },
+    { "holder": "p00ao", "pattern": "desk" }
+  ],
+
+  "owners": [
+    { "furniture": "dev_chest", "owner": "p00ao", "leave_hours": 1 },
+    { "furniture": "dev_desk", "owner": "p00ao", "leave_hours": null }
+  ],
+
+  "things": [
+    { "id": "packet", "in": "dev_shelf", "kind": "sealed_packet",
+      "display": "packet sealed with a red cross" },
+    { "id": "letter", "in": "dev_shelf", "kind": "letter",
+      "display": "letter to the hall",
+      "title": "To whoever keeps the upper hall",
+      "text": "Keeper,\n\nThe roof over the north gallery let the rain in again on the night of the storm, and the boards under the second window are soft. Do not set anything on the floor there until the joiner has been. He says he will come after the market day, which in his mouth means when the ale runs out.\n\nThe key to the desk stays with you and with nobody else. If anyone asks for it, say that it is lost; if anyone asks twice, tell me who.\n\nThe chest is yours to keep as you see fit. The deed of the yard is in it, and it is to stay in it until the reeve's man has seen it and set his mark beside ours. He has been promised it for three weeks. When he comes, open the chest in front of him and close it again before he leaves the room.\n\nThe packet on the shelf with the red cross is not to be opened by you or by me. It goes into the desk at the lamps, as we agreed, and it comes out only for the hand it is addressed to.\n\nThe candles are short again. The chandler swears he sent two dozen at the turn of the month, and I believe he sent them, but I do not believe they all came up the stair. Count them when they come and write the count on the slate by the door, and I will do the same, and between us we will see where the rest go.\n\nThe inner door is to stay locked when the inner chamber is empty, whoever asks. Gude keeps that key and will go on keeping it. If she is away and somebody needs what is in there, they wait for her. Nobody has ever died of waiting for Gude, though several have said they might.\n\nThe benches in the hall want oiling before the cold comes, and the hinge of the north door shrieks loud enough to bring the yard to its windows. A little fat on it would spare us both.\n\nLast: the yard is not as empty as it looks in the evenings. Jonet says there is somebody about. I would rather you heard it from me twice than from her once.\n\nWritten at the Bellstand, the morning after the storm, by one who has kept this hall longer than you." },
+    { "id": "deed", "in": "dev_chest", "kind": "deed",
+      "display": "deed of the yard" }
+  ],
+
+  "errands": [
+    { "actor": "p00ao", "office": "lamplight", "thing": "packet", "to": "dev_desk",
+      "warned": { "fact": "dev.hall.shelf_watched", "put_in": "dev_chest" } }
+  ],
+
+  "examinations": [
+    { "examiner": "p009g", "kinds": ["letter", "deed"],
+      "game_minutes": 20, "fact": "dev.hall.hands_compared",
+      "said": "the letter to the hall and the deed of the yard are written in one hand" }
   ]
 }

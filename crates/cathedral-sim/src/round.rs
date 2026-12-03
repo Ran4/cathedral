@@ -56,6 +56,7 @@ use crate::{
     nav::{NavData, WALK_Y},
     perception::identify_ids,
     places::PlaceRegistry,
+    things,
     weather::{LightningStrike, ShelterAccess, WeatherKind, WeatherSample},
     world::{World, hash01, lane_fraction, planar_close},
 };
@@ -1298,6 +1299,8 @@ struct OwedAtHold {
     leg: Option<Vec3>,
     /// Whether the lamp window was open, so a keeper's beat was already owed.
     lamps: bool,
+    /// Whether their dated errand was live, so it was already owed.
+    errand: bool,
 }
 
 impl Round {
@@ -6410,6 +6413,12 @@ fn tick_intents(
         {
             continue;
         }
+        // A comparison holds the feet, fresh intent or not (rung 7¾): the
+        // intent's clock runs on, and rung 8 lays the walk once it is held or
+        // broken off. Gated as `decide` gates it, so an escort is not held.
+        if things::examining(world, &id) && !world.custody.is_escorting(&id) {
+            continue;
+        }
         let Some(person) = round.people.get(&id) else {
             continue;
         };
@@ -7818,10 +7827,11 @@ fn delivery_point(person: &Townsperson, office: Office, weekday: Weekday) -> Vec
 /// regardless of what it said.
 ///
 /// A duty of the day breaks the hold the same way once its bell rings *during*
-/// the talk: a round leg (9) for anyone who has legs, and the lamp beat (8½).
-/// [`Round::owed_at_hold`] remembers what each hold began owing — the leg's
-/// destination and whether the lamp window was open — and a walk to anywhere
-/// else, or a beat when the window has opened since, is given
+/// the talk: a round leg (9) for anyone who has legs, the lamp beat (8½) and
+/// a dated errand (8¼). [`Round::owed_at_hold`] remembers what each hold began
+/// owing — the leg's destination, whether the lamp window was open and whether
+/// the errand was live — and a walk to anywhere else, or a beat or an errand
+/// come due since, is given
 /// [`DUTY_PRESSURE`] and the one excuse turn. A duty already owed when the talk
 /// began — the post they were stopped on the way to, the taper put down to
 /// answer — still waits for the lapse, across any bell that starts no new leg.
@@ -7869,6 +7879,7 @@ fn run_ladder(
             let owed = OwedAtHold {
                 leg: round_leg(&round.people[&id], time).map(|leg| leg.at),
                 lamps: lamp_window(time.office),
+                errand: things::errand_live(world, &id, time.game_days()).is_some(),
             };
             round.owed_at_hold.insert(id.clone(), owed);
         }
@@ -7961,15 +7972,16 @@ fn run_ladder(
 
         // A duty whose bell rang during the talk presses like the rungs above:
         // a leg's walk to anywhere but the place owed when the hold began, or
-        // the lamp beat once the window has opened since. What was owed then
-        // is left deferrable. An unpressed `Travel` for someone with legs is
-        // only ever rung 9's.
+        // the lamp beat or a dated errand once it has come due since. What
+        // was owed then is left deferrable. An unpressed `Travel` for someone
+        // with legs is only ever rung 9's.
         let came_due_mid_talk = held
             && round.owed_at_hold.get(&id).is_some_and(|owed| match &decision {
                 Decision::Travel(target) => {
                     !round.people[&id].legs.is_empty() && owed.leg != Some(*target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
+                Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
                 _ => false,
             });
         let pressure = pressure.or(came_due_mid_talk.then_some(DUTY_PRESSURE));
@@ -8023,11 +8035,14 @@ fn run_ladder(
                 }
                 Decision::SeekShelter(intent) => under_way != Some(intent.target),
                 Decision::WalkToLamp(index) => under_way != Some(round.lamps[*index].position),
+                Decision::ErrandWalk(target) => under_way != Some(*target),
                 Decision::EatHeld(_)
                 | Decision::ApproachWell
                 | Decision::ApproachStall(_)
                 | Decision::LightLamp(_)
-                | Decision::WeatherPause => true,
+                | Decision::ErrandAct
+                | Decision::WeatherPause
+                | Decision::Examine => true,
                 Decision::Wander(_) | Decision::Stay => false,
             };
             if !diverts {
@@ -8064,6 +8079,9 @@ enum Decision {
     /// A short involuntary stop after nearby lightning. It is below immediate
     /// bodily needs but above chosen errands and routine work.
     WeatherPause,
+    /// The comparison rung (M6): an examiner at work on what the player
+    /// carries stands still ([`things::examining`]).
+    Examine,
     /// The lamplighter's rung (M7), walking: to the next unlit post. Lamps
     /// stand off the graph on the square's pavement, so this walk appends the
     /// final off-graph stride exactly as an intent walk does — a plain
@@ -8072,6 +8090,13 @@ enum Decision {
     /// The lamplighter's rung (M7): standing at an unlit post with the taper —
     /// light it.
     LightLamp(usize),
+    /// The errand rung (M6), walking: to where one stands to use the piece of
+    /// furniture the dated errand wants. The walk ends at the room's node
+    /// nearest that place, as every errand into the rooms layer does.
+    ErrandWalk(Vec3),
+    /// The errand rung (M6): within reach of the piece the errand wants —
+    /// make its next move ([`things::errand_act`]).
+    ErrandAct,
     /// Rungs 11 & 12: drift toward a friend, or mill about near home.
     Wander(Vec3),
     /// Stand where you are this cadence.
@@ -8448,6 +8473,16 @@ fn decide(
         return (Decision::WeatherPause, None);
     }
 
+    // Rung 7¾ — a comparison (M6): an examiner at work on two things the
+    // player carries stands where they are until it is held or broken off.
+    // Below the needs, the curfew and the flinch, whose walks break it off
+    // (`things::tick`); above a `go_to`, the errand, the lamps and the round,
+    // which wait for it. Gated with the escort's rungs above, whose prisoner
+    // outranks it.
+    if !escorting && things::examining(world, id) {
+        return (Decision::Examine, None);
+    }
+
     // Rung 8 — the errand: an LLM-issued `go_to` sits between thirsty (6) and
     // the round (9) — it outranks the day's routine, never the body's needs,
     // and curfew preempting it is deliberate (05_the_llm_seam.md §2). Arrival,
@@ -8480,6 +8515,23 @@ fn decide(
     // quarter stay dark, which is the cheaper wrong.
     if escorting {
         return (Decision::Stay, None);
+    }
+
+    // Rung 8¼ — a dated errand (M6): at its office, fetch the item from the
+    // furniture it lies in and put it where it goes. Below the needs, the
+    // flinch and a `go_to`; above the lamp beat, the shelters and the round,
+    // whose posts can wait an errand. Deferrable like them: a conversation
+    // holds it, and one whose office rings mid-talk gets the one excuse turn
+    // (`run_ladder`). A piece this world lacks is left to `errand_act` to
+    // refuse, so the errand ends rather than standing them there all office.
+    if let Some(errand) = things::errand_live(world, id, time.game_days()) {
+        let rooms = nav.rooms();
+        return match rooms.furniture(things::errand_target(world, errand)) {
+            Some(piece) if !rooms.reaches(piece, position) => {
+                (Decision::ErrandWalk(piece.at), None)
+            }
+            _ => (Decision::ErrandAct, None),
+        };
     }
 
     // Rung 8½ — the lamplighter's dusk beat (M7; `features/50_cool_suggestions.md`
@@ -8852,7 +8904,30 @@ fn apply_decision(
             person.travel_target = None;
             person.travel_for_intent = false;
         }
-        Decision::WeatherPause => {
+        Decision::ErrandWalk(target) => {
+            let position = world.characters[id].position_m();
+            if let Some(path) = route_path_to_point(nav, id, position, target) {
+                set_route(world, id, path);
+                let person = round.people.get_mut(id).expect("person exists");
+                person.motion_cause = motion::MotionCause::Round;
+                person.phase = Phase::Travelling;
+                person.travel_target = Some(target);
+                person.travel_for_intent = false;
+            }
+        }
+        Decision::ErrandAct => {
+            // Each move is its own world event, and an errand given up is the
+            // actor's own memory, as the lamp is.
+            things::errand_act(world, id);
+            if let Some(character) = world.characters.get_mut(id) {
+                character.state.movement = None;
+            }
+            let person = round.people.get_mut(id).expect("person exists");
+            person.phase = Phase::Idle;
+            person.travel_target = None;
+            person.travel_for_intent = false;
+        }
+        Decision::WeatherPause | Decision::Examine => {
             if let Some(character) = world.characters.get_mut(id) {
                 character.state.movement = None;
             }
@@ -9161,8 +9236,16 @@ fn apply_round_edits(round: &mut Round, world: &mut World, now: f64) {
     // somebody the round cannot serve is cleared rather than left to sit.
     let mut edits: Vec<(ActorId, RoundEdit)> = Vec::new();
     for (id, character) in world.characters.iter_mut() {
+        // A case pack's post on several legs moves each of them, one by one.
         if let Some(edit) = character.state.round_edit.take() {
-            edits.push((id.clone(), edit));
+            for leg in std::iter::once(edit.leg).chain(edit.also.iter().copied()) {
+                let one = RoundEdit {
+                    leg,
+                    place_id: edit.place_id.clone(),
+                    also: Vec::new(),
+                };
+                edits.push((id.clone(), one));
+            }
         }
     }
     for (id, edit) in edits {

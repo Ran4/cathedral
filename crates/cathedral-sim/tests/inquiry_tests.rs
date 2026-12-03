@@ -216,13 +216,25 @@ impl Harness {
         }]);
     }
 
+    /// The tell control: the ledger accounts of `speakers`, to `target`.
+    fn tell(&mut self, request_id: &str, target: &str, speakers: &[&str]) {
+        self.pump(vec![EngineCommand::PlayerTell {
+            request_id: request_id.to_string(),
+            target_id: actor(target),
+            accounts: speakers
+                .iter()
+                .map(|speaker| (FactId::from_raw("test.ledger"), actor(speaker)))
+                .collect(),
+        }]);
+    }
+
     /// The player's record of the ledger matter each time it was sent, oldest
     /// first. The pack has the one inquiry.
     fn cases(&self) -> Vec<&CaseInquiry> {
         self.messages
             .iter()
             .filter_map(|message| match message {
-                EngineMessage::Case { inquiries } => Some(&inquiries[0]),
+                EngineMessage::Case { inquiries, .. } => Some(&inquiries[0]),
                 _ => None,
             })
             .collect()
@@ -716,4 +728,62 @@ fn a_refused_lodging_reports_its_reason_and_the_record_does_not_change() {
     );
     assert_eq!(harness.cases().len(), sent);
     assert!(harness.engine.world().inquiries[0].lodged.is_empty());
+}
+
+/// The tell control (M6) hands an account out of the player's notes to the
+/// person faced, who holds the fact from then on one remove beyond the
+/// player's own receipt, from the player, in the account's version. A telling
+/// that would change nothing, the witness's own or a second one, is refused,
+/// as are an account the player lacks and a listener out of earshot, each
+/// with its code and its sentence.
+#[test]
+fn the_tell_control_hands_an_account_on_and_refuses_what_it_cannot() {
+    let mut harness = Harness::new();
+    harness.ask("ask", SVEN, INQUIRY);
+    let account = account_of(harness.engine.world(), SVEN).expect("Sven's account");
+    harness.tell("never-asked", ILSE, &[CONNY]);
+    harness.tell("tell", ILSE, &[SVEN]);
+    harness.tell("again", ILSE, &[SVEN]);
+    harness.tell("witness", SVEN, &[SVEN]);
+    harness.pump(vec![EngineCommand::SpatialUpdate {
+        spatial_seq: 1,
+        updates: vec![SpatialActorUpdate::new(actor(PLAYER), OUT_OF_EARSHOT, None)],
+    }]);
+    harness.tell("too-far", CONNY, &[SVEN]);
+
+    assert_eq!(
+        harness.command_result("never-asked"),
+        (
+            false,
+            Some("invalid_arguments"),
+            "there is no such account in your notes"
+        )
+    );
+    let word = &account.word;
+    assert_eq!(
+        harness.command_result("tell"),
+        (true, None, format!("You tell Ilse: \"{word}\"").as_str())
+    );
+    let world = harness.engine.world();
+    let ledger = FactId::from_raw("test.ledger");
+    let held = knowledge::holds(world, &actor(ILSE), &ledger).expect("Ilse holds it now");
+    let receipt = &world.knowledge.player_learned[&ledger];
+    assert_eq!(
+        (held.hops, held.from, held.view),
+        (receipt.hops + 1, Some(actor(PLAYER)), account.view.clone())
+    );
+    assert_eq!(
+        harness.command_result("again"),
+        (false, Some("invalid_action"), "Ilse knows that already")
+    );
+    assert_eq!(
+        harness.command_result("witness"),
+        (false, Some("invalid_action"), "Sven knows that already")
+    );
+    assert_eq!(
+        harness.command_result("too-far"),
+        (false, Some("out_of_range"), "Conny is too far to tell")
+    );
+    let conny = knowledge::holds(world, &actor(CONNY), &ledger).expect("Conny's own telling");
+    assert_eq!(conny.from, Some(actor(SVEN)), "and the refusal told her nothing");
 }

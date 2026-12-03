@@ -18,6 +18,10 @@ D03 authorises a larger redesign.
   `(-188.8, 33.1)`, beam ≈ `(-214.2, 45.5)`, the Tally Bridge over the Cut) are references, not fixed coordinates.
 - **The hoist (Q10).** A visible hoist cycle the player can watch and time, plus tenders who can testify that it ran
   uninterrupted. Its cycle is the blind interval.
+- **The stand-in demonstration (Q10; deferred from M6).** On the player's request a consenting stand-in walks the
+  private route during a hoist cycle, as an M6 dated errand, while the player watches. The result is recorded as
+  completed or interrupted; a stand-in who skips a step or finds a doorway blocked gives an interrupted
+  demonstration, never a completed one.
 - **Design rule.** Geometry, nav, places, doors, housing and collision describe the same spaces. No invisible
   blockers, no hidden speed changes, and a route that actually works is legal. The public detour must be measurably
   longer than the blind interval, with a margin chosen before measuring. If it is not, change the site or the
@@ -50,5 +54,6 @@ and escort through it. Lockstep: save with NPCs on the upper route and a door in
 6. A save from before the redesign is refused with a reason; the current city keeps running.
 7. The developer, playing, cannot beat the measured detour.
 
-Edge cases worth reusing: archive V20 (a jump or roof shortcut absent from the nav graph), V59 (an ordinary district
-with the quest disabled), V60 (historical versus present configuration).
+Edge cases worth reusing: archive V20 (a jump or roof shortcut absent from the nav graph), V35 (a demonstration
+whose stand-in skips a step), V59 (an ordinary district with the quest disabled), V60 (historical versus present
+configuration).

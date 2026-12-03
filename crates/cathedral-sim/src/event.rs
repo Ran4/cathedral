@@ -38,7 +38,8 @@ pub struct DomainEvent {
     /// non-item event and for single-unit item traffic, so the HUD toast can
     /// pluralize ("You accept the 3 sparks").
     pub quantity: u32,
-    /// Stripped speech text only.
+    /// Stripped speech text, or what a hand moved in or out of furniture
+    /// ("the deed from the chest") on a `take_thing` or `put_thing`.
     pub text: Option<String>,
     /// Actor position for speech/world events, origin for sounds.
     pub position_m: Option<Vec3>,

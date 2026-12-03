@@ -318,10 +318,84 @@ storey above or below (`Rooms::hands_meet`). An offer is listed as acceptable
 (`offered_to_you`, the novelty hash, the host's offer card) only where that
 hand reaches.
 
+**Furniture.** rooms.json also lists furniture (M6): a box in one space, the
+point `at` where a hand uses it, and an optional lock pattern. Every box sits
+above the walk band, so the bake never sees one; the host draws and collides
+them. `Rooms::reaches` is the one reach test: the piece's own space, the same
+floor, and `FURNITURE_REACH_M` (3 m) of `at` in the plane, so nobody reaches
+through a wall. `Rooms::furniture_in_reach(p)` is the nearest piece that
+reaches, and a desk refuses a missing key in a door's words (`no_key_reason`).
+
 A case pack may also `post` people (a place plus a round leg) and hand out
 `keys`; `assets/world/dev_rooms.json` is the layer's development pack. A post
 must lie within the round's 6 m arrival radius of the node a walk to it ends
-at, or the pack is refused.
+at, or the pack is refused. A person posted on several legs has a row for
+each, all naming one place, and one `RoundEdit` (its `also`) moves them all.
+
+## Things (`things.rs`)
+
+`World.things` says what lies where, and is saved. An item is in exactly one
+place: one character's `holds` (a pocket is a reservation on them) or
+`Things.placed` (item → furniture id), and `check_invariants` refuses one in
+both or neither. `World::put_in` takes a whole, free stack only, so a pocketed
+key or an offered coin must be taken out or taken back first; `take_out` keeps
+the `ItemId`, merging a stackable into the hand's stack of the same stuff and
+putting anything else at `holds[0]`, where the hands show it. A placed item is
+on no `PublicSnapshot`, and an `ItemWith` fact about it is dropped for good.
+
+**Owners and leave.** `owners` gives a piece's owner and how many game hours
+their leave lasts (`None`: never searched). `may_open` asks in order: the piece
+exists; the hand reaches it; it is unowned, the actor's, or covered by their
+live `Grant` for that piece; and a held key fits its lock. A grant never opens
+a lock. `take`, `put` and `ask_leave` (the player's
+`EngineCommand::PlayerFurniture`; not verbs) ask it again as they commit, so
+leave that ran out or a step away refuses the act itself. `ask_leave` needs
+the owner present and in the player's earshot and replaces that person's leave
+for the piece; a lapsed grant is kept so a refusal can say when it ran out.
+A take or put is a `take_thing` / `put_thing` world event, with the thing and
+the piece in its `text`, for everyone in earshot; it mints nothing, and an
+acting NPC remembers its own act. `texts` holds each document's title and
+body wherever it lies. `EngineMessage::Things` (hot) carries the player's
+papers and the piece in reach, with what lies in it or `may_open`'s refusal.
+
+**Telling.** `inquiry::tell` (`EngineCommand::PlayerTell`, the Case tab's
+tell control) hands picked accounts out of the player's notes to someone
+present and in earshot. Each is learned one remove past the player's receipt,
+from the player, at a heat that never cools: inquiry facts are standing, so
+nothing told is news or spreads by air. A telling that changes nothing is
+refused.
+
+**Examinations.** A pack's `examinations` rows become `Things.methods`: an
+examiner, two item kinds, game minutes, and a result fact that nobody holds
+(and no fact row backs) until a comparison is held; exactly one inquiry lists
+it. `things::examine` (`EngineCommand::PlayerExamine`) starts one on two things
+the player holds whole and free, with the examiner within arm's reach,
+standing and not already at one. The ladder then holds them still
+(`Decision::Examine`: below the needs, the curfew and the flinch, above
+`go_to`). `things::tick` breaks it off (`End::BrokenOff`, minting nothing) when
+either is gone, their hands no longer meet or an object leaves the player's
+hands whole; at its due time it installs the result seeded to the examiner and
+recounts it as the examiner's account on the player's record (`End::Held`).
+Setting `end` is the once-only guard. `EngineMessage::Case.examinations` lists
+each one, under way, held or broken off.
+
+**Dated errands.** A pack's `errands` row is dated at install to the next
+ringing of its office and lives for that office: its actor takes an item out of
+one piece and puts it in another. The rung (`ErrandWalk` / `ErrandAct`: below
+the needs, the flinch and `go_to`, above the lamp beat and the round) walks them
+to the piece and calls `errand_act` there. Carrying is read off their hands and
+the destination off what they know: once they hold `warned.fact` the item goes
+to `warned.put_in`, so a warning only in the player's notes changes nothing.
+Each move is its world event. A refused or impossible move ends the errand
+with the actor's memory of why, and `tick` ends one still undone when its
+office does. A talk holds an errand, and one whose office rings mid-talk gets
+the one excuse turn (`OwedAtHold.errand`).
+
+`World.things` and `OwedAtHold.errand` are saved, so saves are checkpoint
+format 4, and furniture ids are in the geometry fingerprint. Only
+`inquiry::install`, from `Engine::new`, writes their rows, so a restore seeds
+nothing. `dev_rooms.json` furnishes the dev hall with `owners`, `things`,
+`errands` and `examinations`.
 
 ## Data, not code
 
@@ -338,7 +412,7 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 | `assets/world/rounds.json` | ordinary daily rounds plus fixed road-party schedules, manifests, wallet floats, and routes |
 | `assets/world/seed.json` | Shared items and the player record. |
 | `assets/world/areas.json` | named world geography: coordinate axes, stable IDs, prompt labels, and non-overlapping box unions used for containment and nearest-area descriptions |
-| `assets/world/rooms.json` | the rooms layer: upper-floor spaces, nodes, edges and doors with their locks (embedded as `rooms::ROOMS_JSON`) |
+| `assets/world/rooms.json` | the rooms layer: upper-floor spaces, nodes, edges, doors with their locks, and furniture (embedded as `rooms::ROOMS_JSON`) |
 | `lore/characters/**/*.json` | The authored cast (some 500 NPCs; one JSON per character), significance/status metadata, relationships, memories, items and canonical spawn transforms. Sorted relative paths seed the significance-aware turn order. |
 | `lore/core_lore/occupations.json` | Occupation display names, locations and valid character titles. |
 

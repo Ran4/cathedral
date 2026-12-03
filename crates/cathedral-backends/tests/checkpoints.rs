@@ -40,6 +40,7 @@ use cathedral_sim::{
     RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig,
     TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed,
     custody::Confinement, knowledge, off_plane, rooms::{DoorState, ROOMS_JSON},
+    things::{self, End, FurnitureOp},
 };
 use serde_json::Value;
 
@@ -87,7 +88,8 @@ struct Assets {
     shelters: Arc<ShelterMap>,
     /// The dev case pack: two small disputes among the shipped cast.
     dev_cases: String,
-    /// The dev rooms pack: three posts at the dev building and two keys.
+    /// The dev rooms pack: three posts at the dev building, three keys, and
+    /// the things in its hall's furniture and whose that furniture is.
     dev_rooms: String,
 }
 
@@ -460,8 +462,8 @@ fn assert_same_world(a: &City, c: &City) {
         area_map, characters, roster, items, item_catalog, offers, world_revision,
         event_sequence, sounds_enabled, view_cone_degrees, sound_catalog, current_time,
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
-        mark_catalog, marks_enabled, mark_kinds, door_states, ward_moods, knowledge, fact_catalog,
-        salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
+        mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
+        fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
         pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
@@ -478,6 +480,7 @@ fn republished(message: &EngineMessage) -> bool {
             | EngineMessage::WardHeat { .. }
             | EngineMessage::ResidentStates { .. }
             | EngineMessage::Case { .. }
+            | EngineMessage::Things { .. }
     )
 }
 
@@ -1225,7 +1228,7 @@ fn a_lodged_bundle_is_reviewed_once_after_the_restore() {
             .filter(|message| {
                 matches!(
                     message,
-                    EngineMessage::Case { inquiries }
+                    EngineMessage::Case { inquiries, .. }
                         if inquiries[0].finding.as_ref().is_some_and(|finding| finding.full)
                 )
             })
@@ -1478,6 +1481,535 @@ fn doors_in_mixed_states_route_the_same_after_a_restore() {
             rooms.space_of(post),
             "up in the hall"
         );
+    }
+}
+
+// ------------------------------------------------------------------ things
+
+/// Before the hall's chest, nearer to it than to the desk.
+const AT_THE_CHEST: Vec3 = Vec3::new(176.6, 4.06, -456.3);
+
+/// The dev rooms pack lays its things in the hall's furniture once, at the
+/// city's creation, with the keeper's chest and desk hers and her desk key in
+/// her hand. A restore reads them from the save: they are there in a run that
+/// configures no pack, and not laid a second time in a run that configures
+/// the same one.
+#[test]
+fn a_dev_rooms_restore_installs_nothing_a_second_time() {
+    let (keeper, _) = hall_post();
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    let world = a.engine.world();
+    let mut lying: Vec<(&str, &str)> = world
+        .things
+        .placed
+        .iter()
+        .map(|(id, within)| (world.items[id].kind.as_str(), within.as_str()))
+        .collect();
+    lying.sort();
+    assert_eq!(
+        lying,
+        [
+            ("deed", "dev_chest"),
+            ("letter", "dev_shelf"),
+            ("sealed_packet", "dev_shelf")
+        ]
+    );
+    let read: Vec<&str> = world
+        .things
+        .texts
+        .keys()
+        .map(|id| world.items[id].kind.as_str())
+        .collect();
+    assert_eq!(read, ["letter"]);
+    let owned: Vec<(&str, &ActorId)> = world
+        .things
+        .owners
+        .iter()
+        .map(|(piece, owned)| (piece.as_str(), &owned.owner))
+        .collect();
+    assert_eq!(owned, [("dev_chest", &keeper), ("dev_desk", &keeper)]);
+    assert!(
+        world.characters[&keeper].holds().iter().any(|id| {
+            world.items[id].metadata.get("pattern").map(String::as_str) == Some("desk")
+        }),
+        "the keeper carries the desk key"
+    );
+
+    let bytes = a.capture();
+    for restoring in [config(Office::Dayspring), config_with_dev_rooms(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
+        let (saved, restored) = (a.engine.world(), c.engine.world());
+        assert_eq!(restored.things, saved.things);
+        assert_eq!(restored.items, saved.items);
+        assert_same_world(&a, &c);
+    }
+}
+
+/// Acceptance 3's lockstep. The keeper is at her post in the hall; the player
+/// asks her leave to search her chest and takes the deed out of it, and the
+/// save falls inside the hour her leave lasts. The loaded city and the one
+/// that never stopped agree at every poll, and both refuse the chest, saying
+/// the leave has run out, on the same poll.
+#[test]
+fn a_shelved_item_and_a_grant_restore_exactly() {
+    let (keeper, post) = hall_post();
+    let player = ActorId::from_raw(PLAYER);
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    fed(&mut a, &keeper);
+    let body = a
+        .engine
+        .world_mut()
+        .characters
+        .get_mut(&keeper)
+        .expect("in the shipped cast");
+    body.state.position_m = post;
+    body.state.movement = None;
+    let hand = |city: &mut City, request_id: &str, op: FurnitureOp| {
+        city.spatial_seq += 1;
+        let command = EngineCommand::PlayerFurniture {
+            request_id: request_id.to_string(),
+            furniture: "dev_chest".to_string(),
+            op,
+            position_m: AT_THE_CHEST,
+            spatial_seq: city.spatial_seq,
+        };
+        let said = city.step(vec![command]);
+        assert!(
+            said.iter().any(|message| matches!(
+                message,
+                EngineMessage::CommandResult { request_id: id, success: true, .. }
+                    if id == request_id
+            )),
+            "{request_id} was refused: {said:?}"
+        );
+    };
+    hand(&mut a, "leave", FurnitureOp::AskLeave);
+    let deed = a
+        .engine
+        .world()
+        .things
+        .placed
+        .iter()
+        .find(|(_, within)| *within == "dev_chest")
+        .map(|(id, _)| id.clone())
+        .expect("the pack lays the deed in the chest");
+    hand(&mut a, "take", FurnitureOp::Take(deed.clone()));
+
+    let mut twins = Twins::split(a);
+    let ran_out = "your leave to search the chest ran out at 08:00 on day 0";
+    let mut refused_at: Option<usize> = None;
+    let mut told_at: Option<usize> = None;
+    // An hour at sixty times is 50 polls.
+    for poll in 0..120 {
+        let commands = sixty_times(&mut twins.a, poll);
+        let said = twins.step(commands);
+        let refused = [&twins.a, &twins.c].map(|city| {
+            things::may_open(city.engine.world(), &player, "dev_chest")
+                .err()
+                .map(|refusal| refusal.message)
+        });
+        assert_eq!(refused[0], refused[1], "poll {poll}: the twins disagree");
+        if refused[0].is_some() && refused_at.is_none() {
+            assert_eq!(refused[0].as_deref(), Some(ran_out));
+            refused_at = Some(poll);
+        }
+        let told = said.iter().any(|message| {
+            matches!(
+                message,
+                EngineMessage::Things { here: Some(here), .. }
+                    if here.id == "dev_chest" && here.contents == Err(ran_out.to_string())
+            )
+        });
+        if told {
+            assert_eq!(told_at, None, "told once");
+            told_at = Some(poll);
+        }
+    }
+    assert!(refused_at.is_some(), "the leave ran out within the hour");
+    assert_eq!(told_at, refused_at, "the host is told on the poll it runs out");
+    twins.assert_same_city();
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert!(world.characters[&player].holds().contains(&deed));
+        assert!(!world.things.placed.contains_key(&deed));
+        assert_eq!(world.things.grants.len(), 1, "the leave is kept, run out");
+    }
+}
+
+/// The dev rooms city in the Waning at sixty times under a clear sky, the
+/// hall's keeper fed at every poll so that no need of hers outranks her
+/// errand, and stood back on her post ten game minutes before Lamplight with
+/// the errand still pending. Returns the city, the keeper and the packet.
+fn the_keeper_before_lamplight() -> (City, ActorId, ItemId) {
+    let (keeper, post) = hall_post();
+    let mut a = City::with_dev_rooms(Office::Waning, FAR_CORNER);
+    let packet = a
+        .engine
+        .world()
+        .things
+        .errands
+        .iter()
+        .find(|errand| errand.actor == keeper)
+        .expect("the pack sets the keeper an errand")
+        .item
+        .clone();
+    fed(&mut a, &keeper);
+    let mut settings = sixty_times(&mut a, 0);
+    settings.push(EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    });
+    a.step(settings);
+    let near = Office::Lamplight.start_fraction() - 10.0 / 1440.0;
+    a.step_until(
+        400,
+        "ten game minutes before Lamplight",
+        |city, _| {
+            fed(city, &keeper);
+            Vec::new()
+        },
+        |city, _| {
+            let time = city.engine.world().current_time.expect("a clock");
+            time.fraction >= near
+        },
+    );
+    fed(&mut a, &keeper);
+    let body = a
+        .engine
+        .world_mut()
+        .characters
+        .get_mut(&keeper)
+        .expect("in the shipped cast");
+    body.state.position_m = post;
+    body.state.movement = None;
+    let world = a.engine.world();
+    let time = world.current_time.expect("a clock");
+    assert_eq!(time.office, Office::Waning);
+    assert!(
+        world.things.errands[0].due > time.game_days(),
+        "the errand is pending"
+    );
+    assert_eq!(
+        world.things.placed.get(&packet).map(String::as_str),
+        Some("dev_shelf")
+    );
+    (a, keeper, packet)
+}
+
+/// The command that takes the clock from sixty times back to one at the
+/// Lamplight bell, sent once: `slowed` is whether it has been.
+fn slow_at_lamplight(city: &City, slowed: &mut bool) -> Vec<EngineCommand> {
+    let time = city.engine.world().current_time.expect("a clock");
+    if time.office == Office::Lamplight && !*slowed {
+        *slowed = true;
+        vec![EngineCommand::CycleTimeScale]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Step the twins until neither has an errand left, slowing the clock at the
+/// Lamplight bell unless it already was. Returns what they said.
+fn run_the_errand(twins: &mut Twins, mut slowed: bool) -> Vec<EngineMessage> {
+    let mut said = Vec::new();
+    for _ in 0..2_000 {
+        let commands = slow_at_lamplight(&twins.a, &mut slowed);
+        said.extend(twins.step(commands));
+        if [&twins.a, &twins.c]
+            .iter()
+            .all(|city| city.engine.world().things.errands.is_empty())
+        {
+            twins.assert_same_city();
+            return said;
+        }
+    }
+    panic!("the errand was not done within 2000 polls");
+}
+
+/// In both twins the packet, under the one id the pack laid it with, lies in
+/// the desk and nowhere else, and no second packet exists. The host was told
+/// of `takes` takes and of one put.
+fn assert_moved_once(twins: &Twins, packet: &ItemId, said: &[EngineMessage], takes: usize) {
+    let told = |kind: &str| {
+        said.iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::WorldEvent { kind: event, .. } if event == kind)
+            })
+            .count()
+    };
+    assert_eq!((told("take_thing"), told("put_thing")), (takes, 1));
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert_eq!(
+            world.things.placed.get(packet).map(String::as_str),
+            Some("dev_desk")
+        );
+        let packets: Vec<&ItemId> = world
+            .items
+            .iter()
+            .filter(|(_, item)| item.kind.as_str() == "sealed_packet")
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(packets, [packet], "the packet is never duplicated");
+    }
+}
+
+/// Acceptance 6. The save falls in the Waning with the keeper's errand
+/// pending. At the Lamplight bell the loaded city and the one that never
+/// stopped carry the packet from the shelf to the desk on the same polls,
+/// once.
+#[test]
+fn the_lamplight_errand_moves_the_packet_once_across_a_restore() {
+    let (a, _, packet) = the_keeper_before_lamplight();
+    let mut twins = Twins::split(a);
+    let said = run_the_errand(&mut twins, false);
+    assert_moved_once(&twins, &packet, &said, 1);
+}
+
+/// The save falls while the keeper carries the packet, taken and not yet put
+/// away. Both cities put it in the desk once, and neither takes it again.
+#[test]
+fn a_restore_mid_carry_finishes_once() {
+    let (mut a, keeper, packet) = the_keeper_before_lamplight();
+    let mut slowed = false;
+    a.step_until(
+        1_000,
+        "the keeper carrying the packet",
+        |city, _| slow_at_lamplight(city, &mut slowed),
+        |city, _| city.engine.world().characters[&keeper].holds().contains(&packet),
+    );
+    let mut twins = Twins::split(a);
+    let said = run_the_errand(&mut twins, true);
+    assert_moved_once(&twins, &packet, &said, 0);
+}
+
+/// Acceptance 4 from where the keeper's own round leaves her, with nobody
+/// stood anywhere: the dev rooms city from Dayspring, the keeper walked up to
+/// the hall by her posted legs, and the day run on at sixty times to the
+/// Lamplight bell. She is fed until then only because at sixty times a walk
+/// to a stall costs game hours where at one it costs minutes. The pack posts
+/// her Waning leg to the hall too, so the bell finds her there, and at one
+/// time, unfed, the packet is in the desk within minutes of it: nearly the
+/// whole office is left for a need or a talk to take.
+#[test]
+fn the_keepers_own_round_has_her_at_the_shelf_when_lamplight_rings() {
+    let (keeper, post) = hall_post();
+    let rooms = assets().nav.rooms();
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    let (packet, rung) = a
+        .engine
+        .world()
+        .things
+        .errands
+        .iter()
+        .find(|errand| errand.actor == keeper)
+        .map(|errand| (errand.item.clone(), errand.due))
+        .expect("the pack sets the keeper an errand");
+    fed(&mut a, &keeper);
+    a.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
+    a.step_until(3_000, "the keeper at her post", none, |city, _| {
+        city.position_of(keeper.as_str()).distance(post) <= 0.05
+    });
+    a.step_until(
+        1_000,
+        "the Lamplight bell",
+        |city, poll| {
+            fed(city, &keeper);
+            sixty_times(city, poll)
+        },
+        |city, _| {
+            let time = city.engine.world().current_time.expect("a clock");
+            time.office == Office::Lamplight
+        },
+    );
+    let at_the_bell = a.position_of(keeper.as_str());
+    assert_eq!(
+        rooms.space_of(at_the_bell),
+        rooms.space_of(post),
+        "the bell finds her in the hall, not at {at_the_bell:?}"
+    );
+
+    a.step(vec![EngineCommand::CycleTimeScale]);
+    a.step_until(400, "the errand done", none, |city, _| {
+        city.engine.world().things.errands.is_empty()
+    });
+    let world = a.engine.world();
+    assert_eq!(
+        world.things.placed.get(&packet).map(String::as_str),
+        Some("dev_desk")
+    );
+    let done = world.current_time.expect("a clock").game_days();
+    assert!(
+        done - rung < Office::Lamplight.span_days() / 10.0,
+        "done {} game minutes into Lamplight",
+        (done - rung) * 1440.0
+    );
+}
+
+/// The dev rooms pack's one comparison: who makes it, where they are posted,
+/// and the fact it finds.
+fn dev_comparison() -> (ActorId, Vec3, FactId) {
+    let pack: Value = serde_json::from_str(&assets().dev_rooms).expect("the pack is JSON");
+    let row = &pack["examinations"][0];
+    let examiner = ActorId::from_raw(row["examiner"].as_str().expect("an examiner"));
+    let post = dev_posts()
+        .into_iter()
+        .find(|post| post.who == examiner)
+        .expect("the examiner is posted")
+        .at;
+    (examiner, post, FactId::from_raw(row["fact"].as_str().expect("a fact")))
+}
+
+/// Acceptance 5's lockstep. The examiner stands at their post in the yard,
+/// the player at their shoulder holding the letter off the hall's shelf and
+/// the deed out of its chest, and the save falls while the comparison is under
+/// way. The loaded city and the one that never stopped hold it on the same
+/// poll, once: its finding is installed once, seeded to the examiner alone,
+/// and the player's notes carry the examiner's one account of it, under the
+/// hall's papers, as somebody who saw it.
+#[test]
+fn an_examination_under_way_completes_once_after_the_restore() {
+    let (examiner, post, found) = dev_comparison();
+    let player = ActorId::from_raw(PLAYER);
+    let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
+    let mut settings = sixty_times(&mut a, 0);
+    settings.push(EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    });
+    a.step(settings);
+    let world = a.engine.world_mut();
+    let papers: Vec<ItemId> = world
+        .things
+        .placed
+        .keys()
+        .filter(|id| matches!(world.items[*id].kind.as_str(), "letter" | "deed"))
+        .cloned()
+        .collect();
+    assert_eq!(papers.len(), 2, "the pack lays a letter and a deed");
+    for paper in &papers {
+        world.take_out(&player, paper).expect("into the player's hands");
+    }
+    world.touch_public_state();
+    // The round ticks before the commands of a poll, so a walk begun on that
+    // tick refuses the ask; stand the examiner back and ask again.
+    a.step_until(
+        20,
+        "the comparison begun",
+        |city, _| {
+            fed(city, &examiner);
+            let body = city
+                .engine
+                .world_mut()
+                .characters
+                .get_mut(&examiner)
+                .expect("in the shipped cast");
+            body.state.position_m = post;
+            body.state.movement = None;
+            city.spatial_seq += 1;
+            vec![
+                EngineCommand::SpatialUpdate {
+                    spatial_seq: city.spatial_seq,
+                    updates: vec![SpatialActorUpdate::new(
+                        player.clone(),
+                        post + Vec3::new(1.2, 0.0, 0.0),
+                        None,
+                    )],
+                },
+                EngineCommand::PlayerExamine {
+                    request_id: "examine".to_string(),
+                    examiner: examiner.clone(),
+                },
+            ]
+        },
+        |_, said| {
+            said.iter().any(|message| {
+                matches!(
+                    message,
+                    EngineMessage::CommandResult { request_id, success: true, .. }
+                        if request_id == "examine"
+                )
+            })
+        },
+    );
+    a.step(Vec::new());
+    a.step(Vec::new());
+    assert_eq!(
+        a.engine.world().things.examinations[0].end,
+        None,
+        "under way at the save"
+    );
+
+    let held = format!("[things] {examiner}'s comparison was held at ");
+    let held_lines = |said: &[EngineMessage]| {
+        said.iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::Diagnostic(line) if line.starts_with(&held))
+            })
+            .count()
+    };
+    let mut twins = Twins::split(a);
+    // Twenty game minutes are seventeen polls at sixty times.
+    let mut said = twins.steps(60, none);
+    assert_eq!(held_lines(&said), 1, "held once");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert!(matches!(
+            world.things.examinations[0].end,
+            Some(End::Held(_))
+        ));
+        let fact = world
+            .knowledge
+            .fact_by_id(&found)
+            .expect("the finding is installed");
+        assert_eq!(fact.seeded, BTreeSet::from([examiner.clone()]));
+        let accounts = &world.knowledge.player_learned[&found].accounts;
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(
+            (&accounts[0].speaker, accounts[0].origin.as_ref()),
+            (&examiner, Some(&examiner))
+        );
+    }
+    let (inquiries, examinations) = said
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            EngineMessage::Case {
+                inquiries,
+                examinations,
+            } => Some((inquiries, examinations)),
+            _ => None,
+        })
+        .expect("the record was sent");
+    assert!(matches!(
+        examinations[0].state,
+        cathedral_sim::CaseExaminationState::Held { .. }
+    ));
+    let papers = inquiries
+        .iter()
+        .find(|inquiry| inquiry.id == "dev_hall_papers")
+        .expect("the hall's papers are on the record");
+    let account = papers
+        .accounts
+        .iter()
+        .find(|account| account.fact == found)
+        .expect("the finding is an account of the hall's papers");
+    assert_eq!(
+        (&account.speaker, account.register.as_str(), account.lodged),
+        (&examiner, "saw it themselves", false),
+        "the examiner's own, ready to lodge"
+    );
+
+    said.extend(twins.steps(200, none));
+    assert_eq!(held_lines(&said), 1, "and never again");
+    for city in [&twins.a, &twins.c] {
+        let accounts = &city.engine.world().knowledge.player_learned[&found].accounts;
+        assert_eq!(accounts.len(), 1);
     }
 }
 

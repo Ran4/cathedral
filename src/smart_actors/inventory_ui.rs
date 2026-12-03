@@ -1,10 +1,13 @@
 //! The `I` inventory screen: what you carry, what rides in your body pockets,
 //! and the right-click menu that moves things between the two
-//! (`features/extra_pockets.md`).
+//! (`features/extra_pockets.md`). While the hand may open a piece of furniture
+//! (M6), what lies in it is a section of its own, and things move between it
+//! and the carry the same way. A paper the player holds can be read in place
+//! of the sections, and opens again where it was left (M6).
 //!
 //! The screen is a *projection*, exactly like the HUD: it never mutates
-//! anything. Every menu entry writes a [`PlayerIntent`] and waits for the
-//! engine's `CommandResult`, so a refused `pocket_item` ("your mouth is full")
+//! anything. Every menu entry but Read writes a [`PlayerIntent`] and waits for
+//! the engine's `CommandResult`, so a refused `pocket_item` ("your mouth is full")
 //! reaches the player as the sim's own honest error rather than as a rule this
 //! file guessed at. That is why the menu offers "Put in frontbutt" to everyone:
 //! slot availability is authored per character in the sim's seed and never
@@ -15,7 +18,10 @@
 //! from `hud.rs`, `Name` on every clickable so `CATHEDRAL_DRIVE`'s `click` can
 //! reach it, and `Changed<Interaction>` polling in `Update`.
 
+use std::collections::HashMap;
+
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
@@ -27,10 +33,11 @@ use super::config_menu::ConfigMenuState;
 use super::hud::{self, SmartActorHudState};
 use super::interaction::{InteractionState, PlayerIntent, PlayerSpatialState};
 use super::model::{ActorId, ItemId, WorldMirror};
+use super::saving;
 use super::targeting::ActorFocus;
 use super::{ITEM_INTERACTION_RADIUS_M, PLAYER_ID, SmartActorRuntime};
 
-use cathedral_sim::BodySlot;
+use cathedral_sim::{BodySlot, FurnitureHere, things::FurnitureOp};
 
 const SCRIM: Color = Color::srgba(0.01, 0.015, 0.03, 0.55);
 const PANEL_SOLID: Color = Color::srgba(0.025, 0.03, 0.045, 0.96);
@@ -45,15 +52,17 @@ const ENTRY_BG_HOVER: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
 const MENU_FALLBACK_POSITION: Vec2 = Vec2::new(700.0, 300.0);
 /// Kept clear of the window edges so a menu opened near the corner still fits.
 const MENU_WIDTH_PX: f32 = 230.0;
-const MENU_HEIGHT_PX: f32 = 190.0;
+const MENU_HEIGHT_PX: f32 = 215.0;
 
 // ---------------------------------------------------------------- the state
 
-/// Which shelf a tile's unit sits on: in the open, or in one of the cavities.
+/// Which shelf a tile's unit sits on: in the open, in one of the cavities, or
+/// in the piece of furniture the screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ItemSource {
     Carried,
     Pocketed(BodySlot),
+    Furniture,
 }
 
 /// One menu entry's effect. Every one of them is a sim verb; none of them is
@@ -67,11 +76,18 @@ pub(super) enum InventoryAction {
     Gargle,
     Expel,
     Eat,
+    /// Out of the piece of furniture the screen shows, into the hand.
+    Take,
+    /// Out of the hand, into that piece.
+    Put,
+    /// Show the paper in place of the sections. The one entry that asks
+    /// nothing of the city.
+    Read,
 }
 
 impl InventoryAction {
     /// The label the button shows — also the `Name` a drive script clicks.
-    fn label(self, spit_target: Option<&str>) -> String {
+    fn label(self, spit_target: Option<&str>, piece: Option<&str>) -> String {
         match self {
             Self::Pocket(BodySlot::Mouth) => "Put in mouth".into(),
             Self::Pocket(BodySlot::Butt) => "Put in butt".into(),
@@ -85,25 +101,70 @@ impl InventoryAction {
             Self::Gargle => "Gargle".into(),
             Self::Expel => "Expel".into(),
             Self::Eat => "Eat".into(),
+            Self::Take => "Take".into(),
+            Self::Put => match piece {
+                Some(name) => format!("Put in {name}"),
+                None => "Put".into(),
+            },
+            Self::Read => "Read".into(),
         }
     }
 }
 
 /// The open right-click menu: which unit it acts on, where it sits, and the
-/// target `spit` was aimed at when it opened (resolved once, so the menu does
-/// not change under the player's hand while he reads it).
+/// target `spit` was aimed at, the piece of furniture on show and whether the
+/// unit is a paper the player can read, when it opened (each resolved once, so
+/// the menu does not change under the player's hand while he reads it).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ContextMenu {
     pub(super) item_id: ItemId,
     pub(super) source: ItemSource,
     pub(super) screen_pos: Vec2,
     pub(super) spit_target: Option<(ActorId, String)>,
+    /// The piece's id and name.
+    pub(super) piece: Option<(String, String)>,
+    pub(super) readable: bool,
 }
 
 #[derive(Resource, Debug, Default)]
 pub struct InventoryUiState {
     pub open: bool,
     pub(super) context_menu: Option<ContextMenu>,
+    /// The paper shown in place of the sections. It outlives the screen
+    /// closing, so `I` opens it again.
+    pub(super) reading: Option<ItemId>,
+}
+
+/// Where the player left each paper they have read: the read view's scroll
+/// offset, kept when the view goes and put back when it shows that paper
+/// again. Forgotten when a load replaces the world.
+#[derive(Resource, Debug, Default)]
+pub(super) struct ReadPlaces(pub(super) HashMap<ItemId, Vec2>);
+
+/// What the player can read and what lies in the furniture their hand
+/// reaches (M6), as the engine last published it. Emptied when a load
+/// replaces the world.
+#[derive(Resource, Debug, Default, Clone, PartialEq)]
+pub(super) struct PlayerThings {
+    pub papers: Vec<cathedral_sim::Paper>,
+    pub here: Option<cathedral_sim::FurnitureHere>,
+}
+
+impl PlayerThings {
+    /// The piece in reach while the hand may open it, and what lies in it:
+    /// what the screen shows as a section of its own.
+    pub(super) fn open_piece(&self) -> Option<(&FurnitureHere, &[cathedral_sim::ItemSnapshot])> {
+        let here = self.here.as_ref()?;
+        let items = here.contents.as_ref().ok()?;
+        Some((here, items.as_slice()))
+    }
+
+    /// The text of `item`, while the player holds it.
+    pub(super) fn paper(&self, item: &ItemId) -> Option<&cathedral_sim::Paper> {
+        self.papers
+            .iter()
+            .find(|paper| super::model::item_id_from_sim(&paper.item) == *item)
+    }
 }
 
 // ----------------------------------------------------------- the components
@@ -124,6 +185,23 @@ pub(super) struct InventoryFeedbackText;
 
 #[derive(Component)]
 pub(super) struct InventoryCloseButton;
+
+/// The read view, shown in place of the sections while a paper is read.
+#[derive(Component)]
+pub(super) struct InventoryReadingRoot;
+
+#[derive(Component)]
+pub(super) struct InventoryReadingTitle;
+
+/// The scrolled page the paper's text lies on.
+#[derive(Component)]
+pub(super) struct InventoryReadingPage;
+
+#[derive(Component)]
+pub(super) struct InventoryReadingBody;
+
+#[derive(Component)]
+pub(super) struct InventoryReadBackButton;
 
 #[derive(Component, Debug, Clone)]
 pub(super) struct InventoryTile {
@@ -174,6 +252,8 @@ pub(super) fn spawn_inventory_ui(mut commands: Commands, fonts: Option<Res<Cathe
                     Node {
                         width: px(760),
                         max_width: percent(94),
+                        // A paper longer than the screen scrolls inside it.
+                        max_height: percent(88),
                         padding: UiRect::axes(px(26), px(22)),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(14),
@@ -183,7 +263,7 @@ pub(super) fn spawn_inventory_ui(mut commands: Commands, fonts: Option<Res<Cathe
                     BackgroundColor(PANEL_SOLID),
                 ))
                 .with_children(|panel| {
-                    spawn_header(panel, display_font);
+                    spawn_header(panel, display_font.clone());
                     panel.spawn((
                         Name::new("Inventory sections"),
                         InventorySectionsRoot,
@@ -194,6 +274,7 @@ pub(super) fn spawn_inventory_ui(mut commands: Commands, fonts: Option<Res<Cathe
                             ..default()
                         },
                     ));
+                    spawn_reading(panel, display_font, body_font.clone());
                     panel.spawn((
                         Name::new("Inventory feedback"),
                         InventoryFeedbackText,
@@ -274,6 +355,95 @@ fn spawn_header(panel: &mut ChildSpawnerCommands, font: FontSource) {
         });
 }
 
+/// The read view, hidden until a paper is read: its title and the way back,
+/// and the page its text lies on. The page stays spawned, so its place is
+/// never lost to a respawn.
+fn spawn_reading(
+    panel: &mut ChildSpawnerCommands,
+    title_font: FontSource,
+    body_font: FontSource,
+) {
+    panel
+        .spawn((
+            Name::new("Inventory reading"),
+            InventoryReadingRoot,
+            Node {
+                width: percent(100),
+                min_height: px(0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|reading| {
+            reading
+                .spawn(Node {
+                    width: percent(100),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: px(12),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        InventoryReadingTitle,
+                        Text::new(""),
+                        TextFont {
+                            font: title_font,
+                            font_size: FontSize::Px(17.0),
+                            ..default()
+                        },
+                        TextColor(hud::TEXT),
+                    ));
+                    row.spawn((
+                        Name::new("Inv read: back"),
+                        Button,
+                        InventoryReadBackButton,
+                        Node {
+                            flex_shrink: 0.0,
+                            padding: UiRect::axes(px(14), px(6)),
+                            border_radius: BorderRadius::all(px(999)),
+                            ..default()
+                        },
+                        BackgroundColor(TILE_BG),
+                    ))
+                    .with_child((
+                        Text::new("Back"),
+                        TextFont {
+                            font: body_font.clone(),
+                            font_size: FontSize::Px(13.5),
+                            ..default()
+                        },
+                        TextColor(hud::MUTED),
+                    ));
+                });
+            reading
+                .spawn((
+                    Name::new("Inventory reading page"),
+                    InventoryReadingPage,
+                    Node {
+                        width: percent(100),
+                        min_height: px(0),
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    ScrollPosition::default(),
+                ))
+                .with_child((
+                    InventoryReadingBody,
+                    Text::new(""),
+                    TextFont {
+                        font: body_font,
+                        font_size: FontSize::Px(15.5),
+                        ..default()
+                    },
+                    TextColor(hud::TEXT),
+                ));
+        });
+}
+
 // -------------------------------------------------------- the projection
 
 /// One clickable unit of the screen.
@@ -308,15 +478,37 @@ fn slot_title(slot: BodySlot) -> &'static str {
     }
 }
 
-/// Builds the whole screen from the mirror: the open carry first, then one
-/// section per cavity. A stack with every unit pocketed leaves the carried
-/// list entirely — it is in a cheek, and that is where it is shown.
+/// Builds the whole screen from the mirror: what lies in the piece of
+/// furniture the hand may open, if any, then the open carry, then one section
+/// per cavity. A stack with every unit pocketed leaves the carried list
+/// entirely — it is in a cheek, and that is where it is shown.
 ///
 /// `mouth` and `butt` always render (everybody has them, and an empty section
 /// is how the player learns they exist); `frontbutt` renders only when it has
 /// something in it, because whether the player has one at all is the sim's
 /// authored secret.
-pub(super) fn build_sections(mirror: Option<&WorldMirror>) -> Vec<SectionSpec> {
+pub(super) fn build_sections(
+    mirror: Option<&WorldMirror>,
+    things: Option<&PlayerThings>,
+) -> Vec<SectionSpec> {
+    let mut sections = Vec::new();
+    if let Some((piece, items)) = things.and_then(PlayerThings::open_piece) {
+        sections.push(SectionSpec {
+            title: format!("In {}", piece.name),
+            tiles: items
+                .iter()
+                .map(|item| TileSpec {
+                    item_id: super::model::item_id_from_sim(&item.id),
+                    source: ItemSource::Furniture,
+                    label: if item.quantity > 1 {
+                        format!("{} {}", item.quantity, item.display_plural)
+                    } else {
+                        item.display_name.clone()
+                    },
+                })
+                .collect(),
+        });
+    }
     let player_id = ActorId(PLAYER_ID.into());
     let player = mirror.and_then(|mirror| mirror.actor(&player_id));
     let mut carried = Vec::new();
@@ -342,10 +534,10 @@ pub(super) fn build_sections(mirror: Option<&WorldMirror>) -> Vec<SectionSpec> {
             });
         }
     }
-    let mut sections = vec![SectionSpec {
+    sections.push(SectionSpec {
         title: "Carried".into(),
         tiles: carried,
-    }];
+    });
 
     for slot in BodySlot::ALL {
         let mut tiles: Vec<TileSpec> = Vec::new();
@@ -391,15 +583,33 @@ pub(super) fn build_sections(mirror: Option<&WorldMirror>) -> Vec<SectionSpec> {
 
 /// The entries a right-click on one tile deserves. Everything a cavity can do
 /// is offered; the sim refuses what does not apply (a coin cannot be gargled)
-/// and the refusal is the feedback line.
-pub(super) fn menu_actions(source: ItemSource, has_spit_target: bool) -> Vec<InventoryAction> {
+/// and the refusal is the feedback line. A carried paper can be read first of
+/// all, a carried thing can be put in the piece of furniture on show, and a
+/// thing lying there can be taken.
+pub(super) fn menu_actions(
+    source: ItemSource,
+    has_spit_target: bool,
+    has_piece: bool,
+    readable: bool,
+) -> Vec<InventoryAction> {
     match source {
-        ItemSource::Carried => vec![
-            InventoryAction::Pocket(BodySlot::Mouth),
-            InventoryAction::Pocket(BodySlot::Butt),
-            InventoryAction::Pocket(BodySlot::Frontbutt),
-            InventoryAction::Eat,
-        ],
+        ItemSource::Carried => {
+            let mut actions = Vec::new();
+            if readable {
+                actions.push(InventoryAction::Read);
+            }
+            actions.extend([
+                InventoryAction::Pocket(BodySlot::Mouth),
+                InventoryAction::Pocket(BodySlot::Butt),
+                InventoryAction::Pocket(BodySlot::Frontbutt),
+                InventoryAction::Eat,
+            ]);
+            if has_piece {
+                actions.push(InventoryAction::Put);
+            }
+            actions
+        }
+        ItemSource::Furniture => vec![InventoryAction::Take],
         ItemSource::Pocketed(BodySlot::Mouth) => {
             let mut actions = vec![InventoryAction::Swallow];
             // No one in reach: the entry is absent rather than dead, so the
@@ -475,6 +685,7 @@ pub(super) fn handle_inventory_tile_clicks(
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     mirror: Option<Res<WorldMirror>>,
     focus: Option<Res<ActorFocus>>,
+    things: Option<Res<PlayerThings>>,
     tiles: Query<(&Interaction, &InventoryTile)>,
     changed_tiles: Query<(), (Changed<Interaction>, With<InventoryTile>)>,
     entries: Query<&Interaction, With<InventoryActionButton>>,
@@ -520,6 +731,14 @@ pub(super) fn handle_inventory_tile_clicks(
             source: tile.source,
             screen_pos,
             spit_target: resolve_spit_target(mirror.as_deref(), focus.as_deref()),
+            piece: things
+                .as_deref()
+                .and_then(PlayerThings::open_piece)
+                .map(|(piece, _)| (piece.id.clone(), piece.name.clone())),
+            readable: tile.source == ItemSource::Carried
+                && things
+                    .as_deref()
+                    .is_some_and(|things| things.paper(&tile.item_id).is_some()),
         });
         return;
     }
@@ -557,6 +776,7 @@ fn resolve_spit_target(
 
 /// Turns a pressed menu entry into a [`PlayerIntent`]. Nothing is applied
 /// locally: the tile disappears when the engine's next snapshot says so.
+/// Read alone asks nothing of the engine; it opens the read view.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_inventory_actions(
     entries: Query<(&Interaction, &InventoryActionButton), Changed<Interaction>>,
@@ -591,11 +811,10 @@ pub(super) fn handle_inventory_actions(
     else {
         return;
     };
-    let spit_target = inventory
+    let (spit_target, piece) = inventory
         .context_menu
-        .as_ref()
-        .and_then(|menu| menu.spit_target.clone());
-    inventory.context_menu = None;
+        .take()
+        .map_or((None, None), |menu| (menu.spit_target, menu.piece));
 
     if !runtime.interactions_enabled() {
         hud.toast("The actor engine is offline");
@@ -606,6 +825,7 @@ pub(super) fn handle_inventory_actions(
     let request_id = state.request_id();
     let pending = match pressed.action {
         InventoryAction::Expel => super::interaction::PendingKind::Expel,
+        InventoryAction::Take | InventoryAction::Put => super::interaction::PendingKind::Furniture,
         _ => super::interaction::PendingKind::BodySlot {
             item_id: item_id.clone(),
         },
@@ -651,9 +871,172 @@ pub(super) fn handle_inventory_actions(
                 position,
             }
         }
+        InventoryAction::Take | InventoryAction::Put => {
+            let Some((furniture, _)) = piece else { return };
+            let Ok(player) = players.single() else { return };
+            let position = player.translation();
+            let spatial_seq = spatial.position_for_action(position);
+            let item = cathedral_sim::ItemId::from_raw(item_id.0);
+            PlayerIntent::Furniture {
+                request_id: request_id.clone(),
+                furniture,
+                op: if pressed.action == InventoryAction::Take {
+                    FurnitureOp::Take(item)
+                } else {
+                    FurnitureOp::Put(item)
+                },
+                spatial_seq,
+                position,
+            }
+        }
+        InventoryAction::Read => {
+            inventory.reading = Some(item_id);
+            return;
+        }
     };
     state.insert_pending(request_id, pending, revision);
     intents.write(intent);
+}
+
+/// Keeps the open screen honest about the piece of furniture it shows (M6).
+/// When the hand may no longer open it — leave run out, the key handed over —
+/// the section goes and the engine's reason is the toast; when it leaves reach
+/// the section just goes. Either way a context menu opened beside it, which
+/// may name it, is dropped. A load forgets the piece the replaced world had
+/// open, so the loaded world's refusal is not told as a loss.
+pub(super) fn follow_the_furniture(
+    things: Res<PlayerThings>,
+    mut loads: MessageReader<saving::WorldLoaded>,
+    mut inventory: ResMut<InventoryUiState>,
+    mut hud: ResMut<SmartActorHudState>,
+    mut shown: Local<Option<String>>,
+) {
+    if loads.read().count() > 0 && shown.take().is_some() {
+        inventory.context_menu = None;
+    }
+    let showing = things
+        .open_piece()
+        .filter(|_| inventory.open)
+        .map(|(piece, _)| piece.id.clone());
+    if *shown == showing {
+        return;
+    }
+    if let (Some(was), Some(here)) = (shown.as_ref(), things.here.as_ref())
+        && inventory.open
+        && here.id == *was
+        && let Err(reason) = &here.contents
+    {
+        hud.toast(reason.clone());
+    }
+    if inventory.context_menu.is_some() {
+        inventory.context_menu = None;
+    }
+    *shown = showing;
+}
+
+/// The read view (M6): the paper the player chose to read, in place of the
+/// sections, opened where they last left it and scrolled by the wheel and
+/// PageUp/PageDown. Whenever the view goes — back, the screen closed, another
+/// paper — its place is kept for that paper; a load forgets them all. A paper
+/// that leaves the player's hands takes the view with it, and the feedback
+/// line says so. Reading holds nothing of the city still (D05).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub(super) fn read_papers(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    wheel: Option<Res<AccumulatedMouseScroll>>,
+    things: Res<PlayerThings>,
+    mut loads: MessageReader<saving::WorldLoaded>,
+    back: Query<&Interaction, (Changed<Interaction>, With<InventoryReadBackButton>)>,
+    mut inventory: ResMut<InventoryUiState>,
+    mut places: ResMut<ReadPlaces>,
+    mut hud: ResMut<SmartActorHudState>,
+    mut views: Query<
+        (&mut Node, Has<InventoryReadingRoot>),
+        Or<(With<InventorySectionsRoot>, With<InventoryReadingRoot>)>,
+    >,
+    mut page: Query<(&ComputedNode, &mut ScrollPosition), With<InventoryReadingPage>>,
+    mut texts: Query<
+        (&mut Text, Has<InventoryReadingTitle>),
+        Or<(With<InventoryReadingTitle>, With<InventoryReadingBody>)>,
+    >,
+    mut shown: Local<Option<(ItemId, String)>>,
+) {
+    let loaded = loads.read().count() > 0;
+    if loaded {
+        // The places were in the papers of the world the load replaced.
+        places.0.clear();
+        inventory.reading = None;
+    }
+    if back
+        .iter()
+        .any(|interaction| *interaction == Interaction::Pressed)
+    {
+        inventory.reading = None;
+    }
+    let paper = inventory.reading.as_ref().and_then(|id| things.paper(id));
+    if inventory.reading.is_some() && paper.is_none() {
+        inventory.reading = None;
+        if let Some((_, title)) = shown.as_ref() {
+            hud.toast(format!("“{title}” is no longer in your hands"));
+        }
+    }
+    let wanted = paper.filter(|_| inventory.open);
+    let wanted_id = wanted.map(|paper| super::model::item_id_from_sim(&paper.item));
+    let Ok((node, mut scroll)) = page.single_mut() else {
+        return;
+    };
+    if shown.as_ref().map(|(id, _)| id) != wanted_id.as_ref() {
+        if let Some((was, _)) = shown.take()
+            && !loaded
+        {
+            places.0.insert(was, scroll.0);
+        }
+        if let (Some(paper), Some(id)) = (wanted, wanted_id) {
+            for (mut text, title) in &mut texts {
+                text.0 = if title {
+                    paper.title.clone()
+                } else {
+                    paper.body.clone()
+                };
+            }
+            scroll.0 = places.0.get(&id).copied().unwrap_or_default();
+            *shown = Some((id, paper.title.clone()));
+        }
+        for (mut view, reading) in &mut views {
+            view.display = if reading == shown.is_some() {
+                Display::Flex
+            } else {
+                Display::None
+            };
+        }
+        return;
+    }
+    if shown.is_none() {
+        return;
+    }
+    let height = node.size.y * node.inverse_scale_factor;
+    let mut step = 0.0;
+    if keyboard.just_pressed(KeyCode::PageDown) {
+        step += height;
+    }
+    if keyboard.just_pressed(KeyCode::PageUp) {
+        step -= height;
+    }
+    if let Some(wheel) = wheel {
+        step -= wheel.delta.y
+            * match wheel.unit {
+                MouseScrollUnit::Line => 36.0,
+                MouseScrollUnit::Pixel => 1.0,
+            };
+    }
+    if step == 0.0 {
+        return;
+    }
+    let max = ((node.content_size.y - node.size.y) * node.inverse_scale_factor).max(0.0);
+    let y = (scroll.y + step).clamp(0.0, max);
+    if scroll.y != y {
+        scroll.y = y;
+    }
 }
 
 // ------------------------------------------------------------- the refresh
@@ -747,6 +1130,7 @@ pub(super) fn refresh_inventory_ui(
     mut commands: Commands,
     inventory: Res<InventoryUiState>,
     mirror: Option<Res<WorldMirror>>,
+    things: Option<Res<PlayerThings>>,
     fonts: Option<Res<CathedralFonts>>,
     sections_root: Query<(Entity, Option<&Children>), With<InventorySectionsRoot>>,
     menu_root: Query<(Entity, Option<&Children>), With<InventoryContextMenuRoot>>,
@@ -762,7 +1146,7 @@ pub(super) fn refresh_inventory_ui(
         .unwrap_or_default();
 
     if inventory.open {
-        let sections = build_sections(mirror.as_deref());
+        let sections = build_sections(mirror.as_deref(), things.as_deref());
         if cached_sections.as_ref() != Some(&sections) {
             for child in sections_children.into_iter().flatten() {
                 commands.entity(*child).despawn();
@@ -796,12 +1180,19 @@ pub(super) fn refresh_inventory_ui(
             commands.entity(*child).despawn();
         }
         if let Some(menu) = &wanted {
-            let actions = menu_actions(menu.source, menu.spit_target.is_some());
+            let actions = menu_actions(
+                menu.source,
+                menu.spit_target.is_some(),
+                menu.piece.is_some(),
+                menu.readable,
+            );
             let target = menu.spit_target.as_ref().map(|(_, name)| name.clone());
+            let piece = menu.piece.as_ref().map(|(_, name)| name.clone());
             let item_id = menu.item_id.clone();
             commands.entity(menu_entity).with_children(move |parent| {
                 for action in &actions {
-                    spawn_menu_entry(parent, *action, &item_id, target.as_deref(), &font);
+                    let label = action.label(target.as_deref(), piece.as_deref());
+                    spawn_menu_entry(parent, *action, &item_id, label, &font);
                 }
             });
         }
@@ -891,10 +1282,9 @@ fn spawn_menu_entry(
     parent: &mut ChildSpawnerCommands,
     action: InventoryAction,
     item_id: &ItemId,
-    spit_target: Option<&str>,
+    label: String,
     font: &FontSource,
 ) {
-    let label = action.label(spit_target);
     parent
         .spawn((
             Name::new(format!("Inv action: {label}")),
@@ -1014,7 +1404,7 @@ mod tests {
     /// player has one is the sim's business.
     #[test]
     fn an_empty_player_still_sees_the_two_common_slots() {
-        let titles: Vec<String> = build_sections(None)
+        let titles: Vec<String> = build_sections(None, None)
             .into_iter()
             .map(|section| section.title)
             .collect();
@@ -1022,7 +1412,7 @@ mod tests {
             titles,
             vec!["Carried", "In your mouth", "Carried privily, behind"]
         );
-        assert!(build_sections(None).iter().all(|s| s.tiles.is_empty()));
+        assert!(build_sections(None, None).iter().all(|s| s.tiles.is_empty()));
     }
 
     /// A stack with every unit pocketed leaves the carry list and appears in
@@ -1034,7 +1424,7 @@ mod tests {
             &[(BodySlot::Mouth, "loaf"), (BodySlot::Butt, "sparks")],
             vec![item("loaf", "loaf", 1), item("sparks", "spark", 3)],
         );
-        let sections = build_sections(Some(&mirror));
+        let sections = build_sections(Some(&mirror), None);
         let carried = &sections[0];
         assert_eq!(carried.title, "Carried");
         assert_eq!(
@@ -1067,7 +1457,7 @@ mod tests {
             vec![item("loaf", "loaf", 1)],
         );
         assert!(
-            build_sections(Some(&mirror))
+            build_sections(Some(&mirror), None)
                 .iter()
                 .any(|section| section.title == "Carried privily, before")
         );
@@ -1081,7 +1471,7 @@ mod tests {
             &[(BodySlot::Mouth, "sparks"), (BodySlot::Mouth, "sparks")],
             vec![item("sparks", "spark", 2)],
         );
-        let sections = build_sections(Some(&mirror));
+        let sections = build_sections(Some(&mirror), None);
         let mouth = sections
             .iter()
             .find(|section| section.title == "In your mouth")
@@ -1096,7 +1486,7 @@ mod tests {
     #[test]
     fn menu_entries_follow_the_shelf() {
         assert_eq!(
-            menu_actions(ItemSource::Carried, true),
+            menu_actions(ItemSource::Carried, true, false, false),
             vec![
                 InventoryAction::Pocket(BodySlot::Mouth),
                 InventoryAction::Pocket(BodySlot::Butt),
@@ -1105,7 +1495,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            menu_actions(ItemSource::Pocketed(BodySlot::Mouth), false),
+            menu_actions(ItemSource::Pocketed(BodySlot::Mouth), false, false, false),
             vec![
                 InventoryAction::Swallow,
                 InventoryAction::Gargle,
@@ -1113,13 +1503,45 @@ mod tests {
             ]
         );
         assert!(
-            menu_actions(ItemSource::Pocketed(BodySlot::Mouth), true)
+            menu_actions(ItemSource::Pocketed(BodySlot::Mouth), true, false, false)
                 .contains(&InventoryAction::Spit)
         );
         assert_eq!(
-            menu_actions(ItemSource::Pocketed(BodySlot::Butt), true),
+            menu_actions(ItemSource::Pocketed(BodySlot::Butt), true, false, false),
             vec![InventoryAction::Retrieve, InventoryAction::Expel]
         );
+    }
+
+    /// With a piece of furniture on show, what lies in it can be taken and
+    /// what is carried can be put in it, by its name.
+    #[test]
+    fn a_piece_on_show_takes_and_is_put_in() {
+        assert_eq!(
+            menu_actions(ItemSource::Carried, false, true, false).last(),
+            Some(&InventoryAction::Put)
+        );
+        assert_eq!(
+            menu_actions(ItemSource::Furniture, false, true, false),
+            vec![InventoryAction::Take]
+        );
+        assert_eq!(
+            InventoryAction::Put.label(None, Some("the shelf")),
+            "Put in the shelf"
+        );
+    }
+
+    /// A carried paper is read first of all; nothing else is offered Read.
+    #[test]
+    fn a_carried_paper_offers_read_first() {
+        assert_eq!(
+            menu_actions(ItemSource::Carried, false, false, true).first(),
+            Some(&InventoryAction::Read)
+        );
+        assert!(
+            !menu_actions(ItemSource::Carried, false, false, false)
+                .contains(&InventoryAction::Read)
+        );
+        assert_eq!(InventoryAction::Read.label(None, None), "Read");
     }
 
     /// `I` opens and closes the screen, refuses to open under the settings
@@ -1253,7 +1675,7 @@ mod tests {
         assert_eq!(name.as_str(), "Inv item: loaf (k3f9x)");
 
         assert_eq!(
-            InventoryAction::Spit.label(Some("Ilse")),
+            InventoryAction::Spit.label(Some("Ilse"), None),
             "Spit at Ilse",
             "the entry names its target so a drive click can find it"
         );

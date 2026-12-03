@@ -20,10 +20,14 @@ Every GDD route becomes reachable, in reduced form where the review said so, and
   - E13 surveillance, with a host line-of-sight ray for continuous observation (a wall or exchange breaks it);
   - Warin's cart favour as a one-use agreement;
   - the not-supplied admission detail.
+- **Entry grants and revocation** (deferred from M6, whose leave covers searching one piece of furniture until it
+  runs out). An owner's consent to enter a named scope, such as an access point, and its withdrawal by that owner;
+  revocation and expiry are honoured when the act commits. M6's grant record is widened, not joined by a second
+  store. Lise's passage access is the first caller.
 - **Reopening.** A closed inquiry reopens on new evidence without reseeding or resetting other outcomes; a corrected
   finding recalls its order (M7).
 - **Aftermath.** Relationships and later dialogue follow what each person learned; Lise may grant or restrict passage
-  access (M6 grants); the tools return only on genuine redemption or a valid release.
+  access (the entry grants above); the tools return only on genuine redemption or a valid release.
 
 ## Not in scope
 

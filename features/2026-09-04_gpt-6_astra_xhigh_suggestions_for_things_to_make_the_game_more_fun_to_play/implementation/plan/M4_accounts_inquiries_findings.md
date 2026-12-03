@@ -31,8 +31,8 @@ missing is a deterministic way to ask, evidence the player cannot lose, and a bu
 - **Interface (D04/D05).** A request-status list showing a spoken intention, a pending request, an accepted
   undertaking, work in progress and a completed or interrupted action; an NPC's "I will…" looks different from a
   committed action. As built, the rows are SAID, PENDING, ACCEPTED, DONE and BROKEN OFF; work in progress (UNDER WAY)
-  arrives with M7's orders. A lodge panel, a Case tab, preserved drafts and specific refusal reasons. Open panels show
-  change notices; events missed while reading land in the Case tab. Nothing pauses.
+  arrived with M6's comparisons. A lodge panel, a Case tab, preserved drafts and specific refusal reasons. Open panels
+  show change notices; events missed while reading land in the Case tab. Nothing pauses.
 - **Case packs.** A loader that refuses bad cross-references with a readable error. The game host reads case packs
   (`smart_actors.knowledge.case_packs`), which carry their own fact rows, so `fact_packs` stays headless-only. Packs
   seed only on a fresh world, never on restore (D02).

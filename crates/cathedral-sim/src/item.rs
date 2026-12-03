@@ -1,11 +1,12 @@
 //! Items, item kinds, and the embedded item catalog (`sim.py:83-87`, now with
 //! kinds/quantity/metadata — `features/food_and_items/01_items_and_stacks.md`).
 //!
-//! Items live only in `World.items`; possession is expressed by id in
-//! `Character.holds`. An item is a **stack**: a kind, a positive quantity, and a
-//! small map of catalog-declared metadata. The display name is *derived* from
-//! the embedded catalog (`assets/world/items.json`) so a vendor can never hold a
-//! "loaf" that secretly disagrees with its kind.
+//! Items live only in `World.items`, and each lies in one place: in a hand, by
+//! id in `Character.holds`, or in furniture, by id in `World.things.placed`
+//! ([`crate::things`]). An item is a **stack**: a kind, a positive quantity,
+//! and a small map of catalog-declared metadata. The display name is *derived*
+//! from the embedded catalog (`assets/world/items.json`) so a vendor can never
+//! hold a "loaf" that secretly disagrees with its kind.
 
 use std::{
     collections::BTreeMap,

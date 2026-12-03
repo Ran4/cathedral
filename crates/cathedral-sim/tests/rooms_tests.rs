@@ -131,6 +131,73 @@ fn rooms_json_is_well_authored() {
             rooms.nodes[b].id
         );
     }
+
+    // Whoever walks to a piece of furniture stops at the layer node nearest
+    // where one stands to use it: that node reaches it and is no doorway.
+    // Every box clears the band the 2D nav bake sweeps, so no pin moves.
+    let doorways: Vec<usize> = rooms.thresholds.iter().map(|t| t.node).collect();
+    for piece in &rooms.furniture {
+        let nearest = rooms
+            .layer_node(piece.at, |_| false)
+            .unwrap_or_else(|| panic!("{} is used from off the layer", piece.id));
+        assert!(
+            rooms.reaches(piece, rooms.nodes[nearest].at),
+            "{} is out of reach from {}",
+            piece.id,
+            rooms.nodes[nearest].id
+        );
+        assert!(
+            !doorways.contains(&nearest),
+            "{} is used from a doorway",
+            piece.id
+        );
+        assert!(
+            piece.min.x < piece.max.x && piece.min.y < piece.max.y && piece.min.z < piece.max.z,
+            "{} has an empty box",
+            piece.id
+        );
+        assert!(
+            piece.min.y > WALK_BAND_HI,
+            "{} comes down into the walk band",
+            piece.id
+        );
+    }
+}
+
+/// The top of the band the 2D nav bake sweeps for colliders
+/// (`src/controller.rs`'s `WALK_BAND_HI`).
+const WALK_BAND_HI: f64 = 1.81;
+
+/// A piece of furniture is named once and stands in a room, since what lies
+/// in it is saved under its id and its reach is its room's.
+#[test]
+fn rooms_json_refuses_repeated_or_roomless_furniture() {
+    let doc: serde_json::Value = serde_json::from_str(ROOMS_JSON).expect("rooms.json is JSON");
+    let parsed = |doc: &serde_json::Value| Rooms::parse(&doc.to_string());
+    let shelf = doc["furniture"][0].clone();
+    assert_eq!(shelf["id"], "dev_shelf");
+
+    let mut repeated = doc.clone();
+    repeated["furniture"]
+        .as_array_mut()
+        .expect("a furniture list")
+        .push(shelf);
+    assert_eq!(
+        parsed(&repeated),
+        Err("rooms.json repeats furniture dev_shelf".into())
+    );
+
+    let mut below = doc.clone();
+    below["furniture"][0]["at"] = json!([182.85, WALK_Y, -457.0]);
+    assert_eq!(
+        parsed(&below),
+        Err("furniture dev_shelf is used from outside every room".into())
+    );
+
+    let mut bare = doc.clone();
+    bare.as_object_mut().expect("an object").remove("furniture");
+    assert_eq!(parsed(&bare).map(|rooms| rooms.furniture.len()), Ok(0));
+    assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(3));
 }
 
 #[test]

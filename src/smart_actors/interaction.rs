@@ -7,7 +7,11 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use cathedral_sim::rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold};
+use cathedral_sim::{
+    FurnitureHere,
+    rooms::{DOOR_REACH_M, DoorOp, DoorState, ROOMS_JSON, Rooms, Threshold},
+    things::FurnitureOp,
+};
 
 use crate::controller::PlayerController;
 
@@ -16,6 +20,7 @@ use super::{
     SmartActorsConfig,
     bridge::{BridgeCommand, BridgeHandle, TranscriptionBackend},
     hud::SmartActorHudState,
+    inventory_ui::{InventoryUiState, PlayerThings},
     microphone::{MicrophoneCommand, MicrophoneEvent, MicrophonePoll, MicrophoneService},
     model::{ActorId, ItemId, WorldMirror},
     speech::StopNpcSpeech,
@@ -127,6 +132,15 @@ pub enum PlayerIntent {
         spatial_seq: u64,
         position: Vec3,
     },
+    /// The I-screen's take and put, and the H key's ask for leave, at a piece
+    /// of furniture of the rooms layer (M6).
+    Furniture {
+        request_id: String,
+        furniture: String,
+        op: FurnitureOp,
+        spatial_seq: u64,
+        position: Vec3,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,6 +171,12 @@ pub(super) enum PendingKind {
     DebugSay,
     Say,
     Door,
+    /// A take or a put at a piece of furniture (M6). Its world event says
+    /// what moved where, as every other act of the player's hands does.
+    Furniture,
+    /// Leave asked of a piece's owner (M6). Nothing public changes, so the
+    /// granted reply is the only word of it.
+    Leave,
 }
 
 impl PendingKind {
@@ -167,12 +187,18 @@ impl PendingKind {
             | Self::Decline { item_id }
             | Self::Retract { item_id }
             | Self::BodySlot { item_id } => Some(item_id),
-            Self::Recording | Self::Expel | Self::DebugSay | Self::Say | Self::Door => None,
+            Self::Recording
+            | Self::Expel
+            | Self::DebugSay
+            | Self::Say
+            | Self::Door
+            | Self::Furniture
+            | Self::Leave => None,
         }
     }
 
     fn expects_snapshot(&self) -> bool {
-        !matches!(self, Self::Recording | Self::DebugSay | Self::Say)
+        !matches!(self, Self::Recording | Self::DebugSay | Self::Say | Self::Leave)
     }
 }
 
@@ -218,6 +244,11 @@ impl InteractionState {
     pub(super) fn request_id(&mut self) -> String {
         self.next_request = self.next_request.wrapping_add(1).max(1);
         format!("rust-{}", self.next_request)
+    }
+
+    /// What the command `request_id` was, while it awaits its answer.
+    pub(super) fn pending_kind(&self, request_id: &str) -> Option<&PendingKind> {
+        self.pending.get(request_id).map(|pending| &pending.kind)
     }
 
     pub(super) fn insert_pending(&mut self, request_id: String, kind: PendingKind, revision: u64) {
@@ -487,6 +518,7 @@ pub fn reconcile_interaction_state(
     focus: Res<ActorFocus>,
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
+    things: Option<Res<PlayerThings>>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
@@ -563,10 +595,16 @@ pub fn reconcile_interaction_state(
         // A person under the crosshair wins the slot, as over chalk. The keys
         // of a door in reach and of chalk are different keys, so the two
         // share the line rather than compete for it.
-        match door {
+        let line = match door {
             Some(door) if hint.is_empty() => door,
             Some(door) => format!("{door}    {hint}"),
             None => hint,
+        };
+        // The furniture in reach (M6) takes only a line nothing else wants,
+        // so everything above reads as it did before there was any.
+        match things.as_deref().and_then(|things| things.here.as_ref()) {
+            Some(here) if line.is_empty() => furniture_hint(here),
+            _ => line,
         }
     } else {
         String::new()
@@ -902,6 +940,78 @@ pub fn collect_door_input(
         request_id,
         door: door.id.clone(),
         op,
+        spatial_seq,
+        position,
+    });
+}
+
+/// What U and H would do at the piece of furniture in reach, for the focus
+/// line: look in it, and ask its owner's leave while the hand may not.
+fn furniture_hint(here: &FurnitureHere) -> String {
+    match here.contents {
+        Ok(_) => format!("U: look in {}", here.name),
+        Err(_) => format!("U: look in {} · H: ask leave", here.name),
+    }
+}
+
+/// U looks in the piece of furniture the engine says is in reach, opening the
+/// I-screen on what lies in it, or toasts why the hand may not; H asks its
+/// owner's leave to search it (M6). Gated as the door keys are.
+#[allow(clippy::too_many_arguments)]
+pub fn collect_furniture_input(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>,
+    runtime: Res<SmartActorRuntime>,
+    things: Res<PlayerThings>,
+    players: Query<&GlobalTransform, With<PlayerController>>,
+    mut inventory: ResMut<InventoryUiState>,
+    mut spatial: ResMut<PlayerSpatialState>,
+    mut state: ResMut<InteractionState>,
+    mut hud: ResMut<SmartActorHudState>,
+    mut intents: MessageWriter<PlayerIntent>,
+) {
+    let look = keyboard.just_pressed(KeyCode::KeyU);
+    if !(look || keyboard.just_pressed(KeyCode::KeyH)) || !runtime.interactions_enabled() {
+        return;
+    }
+    let Ok(mut cursor) = cursor.single_mut() else {
+        return;
+    };
+    let Some(here) = things.here.as_ref() else {
+        return;
+    };
+    if cursor.grab_mode == CursorGrabMode::None {
+        return;
+    }
+    if look {
+        match &here.contents {
+            Ok(_) => {
+                inventory.open = true;
+                inventory.context_menu = None;
+                // A paper left open would stand in place of the piece's
+                // section. Its place was kept when the screen closed, so
+                // Read opens it there again.
+                inventory.reading = None;
+                cursor.visible = true;
+                cursor.grab_mode = CursorGrabMode::None;
+            }
+            Err(reason) => hud.toast(reason.clone()),
+        }
+        return;
+    }
+    let Ok(player) = players.single() else { return };
+    let position = player.translation();
+    let request_id = state.request_id();
+    state.insert_pending(
+        request_id.clone(),
+        PendingKind::Leave,
+        runtime.mirror_revision.unwrap_or(0),
+    );
+    let spatial_seq = spatial.position_for_action(position);
+    intents.write(PlayerIntent::Furniture {
+        request_id,
+        furniture: here.id.clone(),
+        op: FurnitureOp::AskLeave,
         spatial_seq,
         position,
     });

@@ -54,6 +54,7 @@ pub mod snapshot;
 pub mod sounds;
 pub mod speech_router;
 pub mod status;
+pub mod things;
 pub mod traits;
 pub mod weather;
 pub mod world;
@@ -85,9 +86,9 @@ pub use checkpoint::{
     CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
 };
 pub use engine::{
-    ActorMotion, Capabilities, CaseAccount, CaseFinding, CaseInquiry, CivicRope, Engine,
-    EngineCommand, EngineConfig, EngineMessage, EngineParts, EngineState, JournalEntry,
-    WardHeatRow,
+    ActorMotion, Capabilities, CaseAccount, CaseExamination, CaseExaminationState, CaseFinding,
+    CaseInquiry, CivicRope, Engine, EngineCommand, EngineConfig, EngineMessage, EngineParts,
+    EngineState, FurnitureHere, JournalEntry, Paper, WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,

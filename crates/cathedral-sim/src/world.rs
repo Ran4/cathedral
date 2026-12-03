@@ -197,6 +197,12 @@ pub struct World {
     /// published on the cold snapshot as the marks are, so every change bumps
     /// the revision. Empty in a world without the rooms layer.
     pub door_states: BTreeMap<String, crate::rooms::DoorState>,
+    /// What lies in the rooms layer's furniture, who owns each piece and who
+    /// has leave to search it, the errands that move things and the
+    /// comparisons made of them ([`crate::things`]). Written at world creation
+    /// by a case pack and by play from then on, and saved; never part of the
+    /// public snapshot, which shows only what somebody holds.
+    pub things: crate::things::Things,
     /// What each ward is saying to itself tonight (movement M6): the Night
     /// Office's ward batch returns a few sentences of mood, and every Minor of
     /// that ward carries it on their sheet until the next night rewrites it.
@@ -306,6 +312,7 @@ impl Default for World {
             marks_enabled: true,
             mark_kinds: crate::marks::MarkKindSwitches::default(),
             door_states: BTreeMap::new(),
+            things: crate::things::Things::default(),
             ward_moods: BTreeMap::new(),
             knowledge: crate::knowledge::Knowledge::default(),
             fact_catalog: Arc::new(crate::knowledge::FactCatalog::default()),
@@ -1268,6 +1275,20 @@ impl World {
         moved
     }
 
+    /// An item as the host sees it, its names derived here so the host never
+    /// needs the catalog.
+    pub fn item_snapshot(&self, item: &Item) -> ItemSnapshot {
+        ItemSnapshot {
+            id: item.id.clone(),
+            kind: item.kind.clone(),
+            display_name: self.item_catalog.display_name(item),
+            display_plural: self.item_catalog.display_plural(item),
+            visual_key: self.item_catalog.visual_key(item),
+            quantity: item.quantity,
+            metadata: item.metadata.clone(),
+        }
+    }
+
     pub fn public_snapshot(&self, player_id: &ActorId) -> PublicSnapshot {
         let player = self.characters.get(player_id);
         let actors = self
@@ -1328,16 +1349,7 @@ impl World {
                     .get(&item.id)
                     .is_some_and(|owner| self.is_present(owner))
             })
-            .map(|item| ItemSnapshot {
-                id: item.id.clone(),
-                kind: item.kind.clone(),
-                // Derived once here so the host never needs the catalog.
-                display_name: self.item_catalog.display_name(item),
-                display_plural: self.item_catalog.display_plural(item),
-                visual_key: self.item_catalog.visual_key(item),
-                quantity: item.quantity,
-                metadata: item.metadata.clone(),
-            })
+            .map(|item| self.item_snapshot(item))
             .collect();
         let mut offers: Vec<OfferSnapshot> = self
             .offers
@@ -1544,8 +1556,32 @@ impl World {
                 self.items[item_id].quantity
             );
         }
+        // Every item is in exactly one place: one pair of hands, or a piece of
+        // furniture. A placed item has no owner, so an offer, a pocket or a
+        // legacy share on one is refused above or below.
+        for item_id in self.things.placed.keys() {
+            ensure!(
+                !owners.contains_key(item_id),
+                "item {item_id} is both held and placed"
+            );
+            let Some(item) = self.items.get(item_id) else {
+                return Err(format!("placed item {item_id} is missing"));
+            };
+            // Quantity 0 included.
+            self.item_catalog.validate_item(item)?;
+        }
+        for examination in &self.things.examinations {
+            ensure!(
+                examination.method < self.things.methods.len(),
+                "a comparison by {} names no method",
+                examination.examiner
+            );
+        }
         for (item_id, item) in &self.items {
-            ensure!(owners.contains_key(item_id), "item {item_id} has no owner");
+            ensure!(
+                owners.contains_key(item_id) || self.things.placed.contains_key(item_id),
+                "item {item_id} has no owner"
+            );
             let reserved = self.transform_reserved_quantity(item_id);
             let offered = self.offered_quantity(item_id);
             let committed = reserved

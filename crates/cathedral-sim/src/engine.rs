@@ -59,10 +59,11 @@ use crate::{
     round::{self, Census, Round},
     scheduler::{NpcScheduler, SchedulerEvent, background_turn_order, stage_turn_order},
     seed::{WorldConfig, WorldSeed, build_world},
-    snapshot::PublicSnapshot,
+    snapshot::{ItemSnapshot, PublicSnapshot},
     sounds::SoundCatalog,
     speech_router::{SpeechContext, SpeechRouter},
     status::{STATE_UNAVAILABLE, StatusEvent, Subsystem},
+    things::FurnitureOp,
     traits::{
         Cognition, Completion, Sight, SttBackendKind, Transcription, TranscriptionOutcome, Tts,
         TtsBackendKind, TtsOutcome,
@@ -623,6 +624,24 @@ pub enum EngineCommand {
         inquiry_id: String,
         accounts: Vec<(FactId, ActorId)>,
     },
+    /// The player's tell control (M6): hand accounts out of their notes to
+    /// the person faced, who holds each fact from then on as the player told
+    /// it, through [`crate::inquiry::tell`]. `accounts` are handed back as
+    /// [`Self::PlayerLodge`]'s are. Like [`Self::PlayerAsk`] it carries no
+    /// position.
+    PlayerTell {
+        request_id: String,
+        target_id: ActorId,
+        accounts: Vec<(FactId, ActorId)>,
+    },
+    /// The player's examine control (M6): ask `examiner`, within arm's reach
+    /// and standing, to compare two things the player carries, through
+    /// [`crate::things::examine`]. Like [`Self::PlayerAsk`] it carries no
+    /// position.
+    PlayerExamine {
+        request_id: String,
+        examiner: ActorId,
+    },
     /// The player's hand on a door of the rooms layer (M5): open, close, lock
     /// or unlock the threshold with id `door`, through
     /// [`crate::rooms::operate_door`]. Not a verb: nobody else has the hand.
@@ -631,6 +650,18 @@ pub enum EngineCommand {
         request_id: String,
         door: String,
         op: crate::rooms::DoorOp,
+        position_m: Vec3,
+        spatial_seq: i64,
+    },
+    /// The player's hand at a piece of furniture (M6): take a thing out of
+    /// the piece with id `furniture`, put one in, or ask its owner's leave to
+    /// search it, through [`crate::things`]. In [`Self::PlayerDoor`]'s shape,
+    /// and for its reasons: nobody else has the hand, and reach is the first
+    /// thing each checks.
+    PlayerFurniture {
+        request_id: String,
+        furniture: String,
+        op: crate::things::FurnitureOp,
         position_m: Vec3,
         spatial_seq: i64,
     },
@@ -845,6 +876,9 @@ pub enum EngineMessage {
         /// toast can pluralize.
         quantity: u32,
         recipient_ids: Vec<ActorId>,
+        /// What a hand moved in or out of furniture on a `take_thing` or
+        /// `put_thing` ("the deed from the chest"); `None` on every other kind.
+        text: Option<String>,
     },
     /// A deliberate body-language act (`features/npc_bodies.md` §7), the
     /// transient trigger the host plays the pose from. Presented like
@@ -963,9 +997,45 @@ pub enum EngineMessage {
     /// it enters the public snapshot or the journal.
     Case {
         inquiries: Vec<CaseInquiry>,
+        /// The comparisons the player has asked for (M6), each one under
+        /// way or as it last ended: one an examiner, kept in the place their
+        /// first took. A comparison's result is a fact an inquiry lists, so a
+        /// world with none has none of these either.
+        examinations: Vec<CaseExamination>,
+    },
+    /// What the player can read and what lies within their reach (M6), on
+    /// the hot channel for [`Self::ChalkStanding`]'s reasons: it is a fact
+    /// about the player that changes with a step, and nothing lying in
+    /// furniture is ever on the public snapshot. Rebuilt every poll, sent only
+    /// when it changes, and never sent while it would say nothing.
+    Things {
+        /// The words of each document the player holds, in hand order.
+        papers: Vec<Paper>,
+        /// The nearest piece of furniture the player's hand reaches.
+        here: Option<FurnitureHere>,
     },
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
+}
+
+/// A document the player holds, and its words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paper {
+    pub item: ItemId,
+    pub title: String,
+    pub body: String,
+}
+
+/// The piece of furniture the player's hand reaches, and what they find in
+/// it: the things lying there when they may open it now, and otherwise the
+/// reason they may not, in [`crate::things::may_open`]'s words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FurnitureHere {
+    /// The handle [`EngineCommand::PlayerFurniture`] names it by.
+    pub id: String,
+    /// "the shelf".
+    pub name: String,
+    pub contents: Result<Vec<ItemSnapshot>, String>,
 }
 
 /// One matter under inquiry, as the player's record shows it.
@@ -1014,6 +1084,28 @@ pub struct CaseAccount {
     pub register: String,
     /// Already with the reviewer.
     pub lodged: bool,
+}
+
+/// One comparison the player asked for, as their record shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseExamination {
+    /// Who is comparing, as the player knows them.
+    pub examiner: String,
+    /// The two things compared, "letter to the hall", or "something" once
+    /// one is gone.
+    pub objects: [String; 2],
+    pub state: CaseExaminationState,
+}
+
+/// Where a comparison stands, with its times as the clock on the player's
+/// screen reads them: "15:04 on day 1".
+#[derive(Debug, Clone, PartialEq)]
+pub enum CaseExaminationState {
+    UnderWay { done_at: String },
+    /// Done: the examiner's account is among the matter's accounts.
+    Held { at: String },
+    /// Interrupted, giving nothing; `why` names nobody.
+    BrokenOff { at: String, why: String },
 }
 
 /// One thing the player is standing close enough to chalk.
@@ -1241,6 +1333,9 @@ pub struct Engine {
     /// The last [`EngineMessage::Case`] published, so it is resent exactly
     /// when the player's record of an inquiry changes.
     last_case: Option<EngineMessage>,
+    /// The last [`EngineMessage::Things`] built, so it is resent exactly when
+    /// what the player reads or reaches changes.
+    last_things: Option<EngineMessage>,
 }
 
 /// The part of an [`Engine`] a checkpoint carries: its fields minus the
@@ -1331,6 +1426,7 @@ impl Engine {
             last_journal_receipts: _,
             last_journal_at: _,
             last_case: _,
+            last_things: _,
         } = self;
         let time = clock.at(now);
         let area = world
@@ -1525,6 +1621,7 @@ impl Engine {
             last_journal_receipts: 0,
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
+            last_things: None,
         }
     }
 
@@ -1840,6 +1937,7 @@ impl Engine {
             last_journal_receipts: 0,
             last_journal_at: f64::NEG_INFINITY,
             last_case: None,
+            last_things: None,
         })
     }
 
@@ -1913,6 +2011,11 @@ impl Engine {
         // there to see it. A single `is_empty` check in a world with no
         // inquiries.
         for line in crate::inquiry::hold_reviews(&mut self.world) {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        // …and ends an errand left undone when its office does (M6), however
+        // far its actor is from finishing it.
+        for line in crate::things::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
         }
         // …and the ward's other hand (`features/implemented/chalking_the_walls.md` M1):
@@ -2267,6 +2370,7 @@ impl Engine {
         self.publish_chalk_standing(&mut out);
         self.publish_journal(now, &mut out);
         self.publish_case(&mut out);
+        self.publish_things(&mut out);
         self.publish_ward_heat(&mut out);
         out
     }
@@ -2917,6 +3021,25 @@ impl Engine {
                 self.finish_player_action(now, &request_id, result, out);
             }
 
+            EngineCommand::PlayerTell {
+                request_id,
+                target_id,
+                accounts,
+            } => {
+                let result = crate::inquiry::tell(&mut self.world, &target_id, &accounts)
+                    .map_err(CommandError::from);
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerExamine {
+                request_id,
+                examiner,
+            } => {
+                let result = crate::things::examine(&mut self.world, &examiner)
+                    .map_err(CommandError::from);
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
             EngineCommand::PlayerDoor {
                 request_id,
                 door,
@@ -2935,6 +3058,39 @@ impl Engine {
                     .and_then(|_| {
                         crate::rooms::operate_door(&mut self.world, &player, &door, op)
                             .map_err(CommandError::from)
+                    });
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerFurniture {
+                request_id,
+                furniture,
+                op,
+                position_m,
+                spatial_seq,
+            } => {
+                let player = self.config.player_id.clone();
+                let result = self
+                    .world
+                    .update_positions(
+                        spatial_seq,
+                        &[SpatialActorUpdate::new(player.clone(), position_m, None)],
+                    )
+                    .map_err(CommandError::from)
+                    .and_then(|_| {
+                        let world = &mut self.world;
+                        let done = match &op {
+                            FurnitureOp::Take(item) => {
+                                crate::things::take(world, &player, &furniture, item)
+                            }
+                            FurnitureOp::Put(item) => {
+                                crate::things::put(world, &player, item, &furniture)
+                            }
+                            FurnitureOp::AskLeave => {
+                                crate::things::ask_leave(world, &player, &furniture)
+                            }
+                        };
+                        done.map_err(CommandError::from)
                     });
                 self.finish_player_action(now, &request_id, result, out);
             }
@@ -5489,10 +5645,11 @@ impl Engine {
         }
     }
 
-    /// The player's record of each matter under inquiry
-    /// ([`EngineMessage::Case`]): rebuilt every poll and sent only when it
-    /// differs from the last one sent, the [`Self::publish_law_standing`]
-    /// shape. A world with no inquiries builds and sends nothing.
+    /// The player's record of each matter under inquiry and of each
+    /// comparison they asked for ([`EngineMessage::Case`]): rebuilt every poll
+    /// and sent only when it differs from the last one sent, the
+    /// [`Self::publish_law_standing`] shape. A world with no inquiries builds
+    /// and sends nothing.
     fn publish_case(&mut self, out: &mut Vec<EngineMessage>) {
         let world = &self.world;
         if world.inquiries.is_empty() {
@@ -5569,10 +5726,94 @@ impl Engine {
                 }
             })
             .collect();
-        let message = EngineMessage::Case { inquiries };
+        let stamp = |time: &crate::clock::WorldTime| crate::things::clock_stamp(time.game_days());
+        let examinations = world
+            .things
+            .examinations
+            .iter()
+            .map(|examination| CaseExamination {
+                examiner: name(&examination.examiner),
+                objects: examination
+                    .objects
+                    .each_ref()
+                    .map(|item| crate::things::object_name(world, item)),
+                state: match &examination.end {
+                    None => CaseExaminationState::UnderWay {
+                        done_at: crate::things::clock_stamp(examination.due),
+                    },
+                    Some(crate::things::End::Held(at)) => {
+                        CaseExaminationState::Held { at: stamp(at) }
+                    }
+                    Some(crate::things::End::BrokenOff { at, why }) => {
+                        CaseExaminationState::BrokenOff {
+                            at: stamp(at),
+                            why: why.clone(),
+                        }
+                    }
+                },
+            })
+            .collect();
+        let message = EngineMessage::Case {
+            inquiries,
+            examinations,
+        };
         if self.last_case.as_ref() != Some(&message) {
             self.last_case = Some(message.clone());
             out.push(message);
+        }
+    }
+
+    /// What the player can read and what their hand reaches
+    /// ([`EngineMessage::Things`]): rebuilt every poll and sent only when it
+    /// differs from the last one built. Nothing is kept about looking, so leave
+    /// that runs out or a step away changes `here` on the next poll.
+    fn publish_things(&mut self, out: &mut Vec<EngineMessage>) {
+        let world = &self.world;
+        let player_id = &self.config.player_id;
+        let Some(player) = world.characters.get(player_id) else {
+            return;
+        };
+        let papers: Vec<Paper> = player
+            .holds()
+            .iter()
+            .filter_map(|item| {
+                let text = world.things.texts.get(item)?;
+                Some(Paper {
+                    item: item.clone(),
+                    title: text.title.clone(),
+                    body: text.body.clone(),
+                })
+            })
+            .collect();
+        let here = world
+            .nav
+            .as_deref()
+            .and_then(|nav| nav.rooms().furniture_in_reach(player.position_m()))
+            .map(|piece| FurnitureHere {
+                id: piece.id.clone(),
+                name: piece.name.clone(),
+                contents: crate::things::may_open(world, player_id, &piece.id)
+                    .map(|_| {
+                        world
+                            .things
+                            .placed
+                            .iter()
+                            .filter(|(_, within)| **within == piece.id)
+                            .filter_map(|(item, _)| world.items.get(item))
+                            .map(|item| world.item_snapshot(item))
+                            .collect()
+                    })
+                    .map_err(|refusal| refusal.message),
+            });
+        let empty = papers.is_empty() && here.is_none();
+        let message = EngineMessage::Things { papers, here };
+        if self.last_things.as_ref() != Some(&message) {
+            // A player with nothing to read and no furniture in reach sends no
+            // initial empty message.
+            if self.last_things.is_some() || !empty {
+                out.push(message.clone());
+            }
+            self.last_things = Some(message);
         }
     }
 
@@ -5784,6 +6025,7 @@ fn flush_world_event(event: &DomainEvent, out: &mut Vec<EngineMessage>) {
         item_id: event.item_id.clone(),
         quantity: event.quantity,
         recipient_ids: event.recipient_ids.clone(),
+        text: event.text.clone(),
     });
 }
 

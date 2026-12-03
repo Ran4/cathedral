@@ -10,9 +10,9 @@
 //!    ┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───┬───┐
 //!    │   │   │   │   │   │   │   │   │   │   │ 0 │   ` = screenshot, 1-9 = inventory
 //!    └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
-//!      │ Q │   │ E │   │ T │   │ U │ I │ O │ P │     W=fwd  R=retract  Y=accept
+//!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  R=retract  Y=accept  U=look in
 //!      └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
-//!        │   │   │   │   │ G │ H │ J │ K │ L │       A/S/D=move  F=fart  '=fly (ä on sv-SE)
+//!        │   │   │   │   │ G │   │ J │ K │ L │       A/S/D=move  F=fart  H=ask leave  '=fly (ä on sv-SE)
 //!        └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴───┴───┘
 //!          │   │   │ C │   │ B │   │ M │             Z=STT  X=TTS  V=mic  N=decline
 //!          └───┴───┴───┴───┴───┴───┴───┘

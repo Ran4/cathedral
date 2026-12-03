@@ -205,6 +205,20 @@ pub enum BridgeCommand {
         inquiry_id: String,
         accounts: Vec<(cathedral_sim::FactId, cathedral_sim::ActorId)>,
     },
+    /// The Case tab's tell control (M6): hand picked accounts to whoever the
+    /// player is facing, carried back as `PlayerLodge`'s are.
+    PlayerTell {
+        request_id: String,
+        target_id: ActorId,
+        accounts: Vec<(cathedral_sim::FactId, cathedral_sim::ActorId)>,
+    },
+    /// The Case tab's examine control (M6): ask whoever the player is facing
+    /// to compare two things the player carries. Like `PlayerAsk` it carries
+    /// no position.
+    PlayerExamine {
+        request_id: String,
+        examiner: ActorId,
+    },
     /// The O and L keys (M5): open, close, lock or unlock the rooms layer's
     /// door `door` within reach. Reach is the first thing the engine checks,
     /// so it carries a position like an offer.
@@ -212,6 +226,16 @@ pub enum BridgeCommand {
         request_id: String,
         door: String,
         op: cathedral_sim::rooms::DoorOp,
+        position_m: Position,
+        spatial_seq: u64,
+    },
+    /// The I-screen's take and put and the H key's ask for leave (M6): the
+    /// player's hand at the rooms layer's piece of furniture `furniture`, in
+    /// `PlayerDoor`'s shape and for its reason.
+    PlayerFurniture {
+        request_id: String,
+        furniture: String,
+        op: cathedral_sim::things::FurnitureOp,
         position_m: Position,
         spatial_seq: u64,
     },

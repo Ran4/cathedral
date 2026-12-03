@@ -468,6 +468,174 @@ impl World {
         Ok(id)
     }
 
+    /// A new stack lying in the piece of furniture `furniture`, under a
+    /// collision-probed id stable for `operation_key`. Whether that piece
+    /// exists is the caller's to know. Does not bump `world_revision`.
+    pub fn place_new(
+        &mut self,
+        furniture: &str,
+        stock: &StockSpec,
+        operation_key: &str,
+    ) -> Result<ItemId, InventoryError> {
+        if stock.quantity == 0 {
+            return Err(InventoryError::new(
+                InventoryErrorCode::BadQuantity,
+                "stock quantity must be positive",
+            ));
+        }
+        let matcher = stock.matcher();
+        let probe = matcher.to_item(ItemId::from_raw("inventory_probe"), stock.quantity);
+        self.item_catalog
+            .validate_seed_item(&probe)
+            .map_err(|message| InventoryError::new(InventoryErrorCode::InvalidContent, message))?;
+        let id = self.resolve_item_id(&ItemId::from_raw(furniture), operation_key);
+        self.items
+            .insert(id.clone(), matcher.to_item(id.clone(), stock.quantity));
+        self.things.placed.insert(id.clone(), furniture.to_string());
+        Ok(id)
+    }
+
+    /// Put a whole stack `actor` holds down in `furniture`, keeping its id. A
+    /// unit riding in a pocket, held out in an offer or set aside for work has
+    /// to be freed first, so a key in a pocket is retrieved before it goes
+    /// anywhere. Legacy restock provenance never follows goods out of the hand,
+    /// as with a transfer. Does not bump `world_revision`.
+    pub fn put_in(
+        &mut self,
+        actor: &ActorId,
+        item_id: &ItemId,
+        furniture: &str,
+    ) -> Result<(), InventoryError> {
+        let Some(character) = self.characters.get(actor) else {
+            return Err(InventoryError::new(
+                InventoryErrorCode::UnknownActor,
+                format!("unknown actor '{actor}'"),
+            ));
+        };
+        if !character.holds().contains(item_id) {
+            return Err(InventoryError::new(
+                InventoryErrorCode::NotOwner,
+                "you are not holding that",
+            ));
+        }
+        let item = self.items.get(item_id).ok_or_else(|| {
+            InventoryError::new(
+                InventoryErrorCode::UnknownItem,
+                format!("missing item {item_id}"),
+            )
+        })?;
+        if self.uncommitted_quantity(item_id) < item.quantity {
+            let name = self.item_catalog.display_name(item);
+            let pocket = character
+                .pockets()
+                .iter()
+                .find(|unit| &unit.item_id == item_id);
+            let reason = match pocket {
+                Some(unit) => format!(
+                    "the {name} is in your {}; take it out first",
+                    unit.slot.as_str()
+                ),
+                None if self.offered_quantity(item_id) > 0 => {
+                    format!("the {name} is held out in an offer; take the offer back first")
+                }
+                None => format!("the {name} is set aside for work in hand"),
+            };
+            return Err(InventoryError::new(
+                InventoryErrorCode::ItemCommitted,
+                reason,
+            ));
+        }
+        self.legacy_restock_shares.remove(item_id);
+        self.characters
+            .get_mut(actor)
+            .expect("actor checked")
+            .state
+            .holds
+            .retain(|held| held != item_id);
+        self.things
+            .placed
+            .insert(item_id.clone(), furniture.to_string());
+        Ok(())
+    }
+
+    /// Take a stack out of the furniture it lies in, into `actor`'s hands. A
+    /// stackable one merges into a held stack of the same stuff; anything else
+    /// keeps its id and goes in first, as the thing now carried in the hand.
+    /// Returns the id it is held under. Does not bump `world_revision`.
+    pub fn take_out(
+        &mut self,
+        actor: &ActorId,
+        item_id: &ItemId,
+    ) -> Result<ItemId, InventoryError> {
+        if !self.characters.contains_key(actor) {
+            return Err(InventoryError::new(
+                InventoryErrorCode::UnknownActor,
+                format!("unknown actor '{actor}'"),
+            ));
+        }
+        if !self.things.placed.contains_key(item_id) {
+            return Err(InventoryError::new(
+                InventoryErrorCode::UnknownItem,
+                format!("{item_id} lies in no furniture"),
+            ));
+        }
+        let item = self.items.get(item_id).cloned().ok_or_else(|| {
+            InventoryError::new(
+                InventoryErrorCode::UnknownItem,
+                format!("missing item {item_id}"),
+            )
+        })?;
+        let matcher = self.matcher_of(item_id).expect("item checked");
+        let future = self.future_output_quantity(actor, &matcher);
+        self.held_quantity(actor, &matcher)
+            .checked_add(future)
+            .and_then(|sum| sum.checked_add(item.quantity))
+            .ok_or_else(|| {
+                let code = if future > 0 {
+                    InventoryErrorCode::OutputCapacityReserved
+                } else {
+                    InventoryErrorCode::ArithmeticOverflow
+                };
+                InventoryError::new(
+                    code,
+                    format!("taking it would overflow {actor}'s stacking key"),
+                )
+            })?;
+        let merge_target = if self.item_catalog.stackable(&item) {
+            self.characters[actor]
+                .holds()
+                .iter()
+                .find(|id| {
+                    self.items
+                        .get(*id)
+                        .is_some_and(|other| matcher.matches(other))
+                })
+                .cloned()
+        } else {
+            None
+        };
+        self.things.placed.remove(item_id);
+        match merge_target {
+            Some(target) => {
+                self.items.remove(item_id);
+                self.items
+                    .get_mut(&target)
+                    .expect("merge target exists")
+                    .quantity += item.quantity;
+                Ok(target)
+            }
+            None => {
+                self.characters
+                    .get_mut(actor)
+                    .expect("actor checked")
+                    .state
+                    .holds
+                    .insert(0, item_id.clone());
+                Ok(item_id.clone())
+            }
+        }
+    }
+
     /// Transfer uncommitted quantity. `released_offer` is used only by offer
     /// acceptance, allowing that offer's own promise while retaining all other
     /// commitments.

@@ -414,6 +414,11 @@ pub struct RoundEdit {
     /// registry when the round applies the edit, so a place that has since gone
     /// simply leaves the leg where it was.
     pub place_id: PlaceId,
+    /// Further legs, zero-based like `leg`, moved to the same place: a case
+    /// pack posting one person on several legs ([`crate::inquiry::install`]).
+    /// `set_round` moves one leg and leaves this empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<usize>,
 }
 
 /// Everything an action may change.

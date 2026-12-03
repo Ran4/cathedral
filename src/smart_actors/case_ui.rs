@@ -1,13 +1,14 @@
 //! The journal's Case tab: every matter before the player, where its review
 //! stands, the accounts people have given of it, the controls that ask for an
-//! account and lodge the picked ones, and one list that tells what was only
-//! said from what was asked, taken up, done or broken off.
+//! account, lodge the picked ones or tell them to somebody, the control that
+//! asks for a comparison of what the player carries (M6), and one list that
+//! tells what was only said from what was asked, taken up, done or broken off.
 
 use std::collections::BTreeSet;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
-use cathedral_sim::{CaseAccount, CaseInquiry, FactId};
+use cathedral_sim::{CaseAccount, CaseExamination, CaseExaminationState, CaseInquiry, FactId};
 
 use crate::fonts::CathedralFonts;
 
@@ -39,6 +40,8 @@ pub(super) type Pick = (FactId, cathedral_sim::ActorId);
 #[derive(Resource, Debug, Default, Clone, PartialEq)]
 pub(super) struct PlayerCase {
     pub inquiries: Vec<CaseInquiry>,
+    /// The comparisons the player has asked for, under way or as they ended.
+    pub examinations: Vec<CaseExamination>,
     /// The accounts picked for lodging. A draft: it outlives the overlay
     /// closing and a refused lodging, and an account leaves it only by being
     /// unpicked or taken by a reviewer.
@@ -60,6 +63,10 @@ pub(super) struct RequestRow {
     pub request_id: String,
     /// The picks a lodging handed over. Empty for anything else.
     pub sent: Vec<Pick>,
+    /// Whether granting it takes the row off the list, because what came of
+    /// it is listed in its place: a taken lodging's dated review, a begun
+    /// comparison's own row.
+    pub gives_way: bool,
     pub state: RequestState,
     /// What was asked for while it is pending, then the engine's own sentence.
     pub text: String,
@@ -73,6 +80,8 @@ pub(super) enum RequestState {
     Pending,
     /// A reviewer has taken a bundle and its review is dated.
     Accepted,
+    /// Somebody is at the work now: a comparison being made.
+    UnderWay,
     Done,
     BrokenOff,
 }
@@ -83,6 +92,7 @@ impl RequestState {
             Self::Said => "SAID — words only",
             Self::Pending => "PENDING",
             Self::Accepted => "ACCEPTED",
+            Self::UnderWay => "UNDER WAY",
             Self::Done => "DONE",
             Self::BrokenOff => "BROKEN OFF",
         }
@@ -91,7 +101,7 @@ impl RequestState {
     fn color(self) -> Color {
         match self {
             Self::Said | Self::Pending => hud::MUTED,
-            Self::Accepted => hud::TEXT,
+            Self::Accepted | Self::UnderWay => hud::TEXT,
             Self::Done => hud::ONLINE,
             Self::BrokenOff => hud::DEGRADED,
         }
@@ -107,9 +117,15 @@ pub(super) fn sounds_like_a_promise(text: &str) -> bool {
 }
 
 /// What a newly published record adds to the one on show, a line each: the
-/// accounts first and the reviews after them, so that where only the last line
-/// fits it is a review's.
-pub(super) fn notices(before: &[CaseInquiry], after: &[CaseInquiry]) -> Vec<String> {
+/// accounts first, then the comparisons broken off, and the reviews last, so
+/// that where only the last line fits it is a review's. A comparison held is
+/// news as the account it gave.
+pub(super) fn notices(
+    before: &[CaseInquiry],
+    after: &[CaseInquiry],
+    compared_before: &[CaseExamination],
+    compared_after: &[CaseExamination],
+) -> Vec<String> {
     let earlier = |inquiry: &CaseInquiry| before.iter().find(|known| known.id == inquiry.id);
     let mut lines = Vec::new();
     for inquiry in after {
@@ -130,6 +146,20 @@ pub(super) fn notices(before: &[CaseInquiry], after: &[CaseInquiry]) -> Vec<Stri
             }
         }
     }
+    // An examiner's record keeps its place in the list, and a broken-off one
+    // carries the time it ended, so it is news only where that place did not
+    // already show this ending. Its names are not compared: an examiner
+    // introduced since, or a paper gone since, renames it without ending it
+    // again.
+    for (index, examination) in compared_after.iter().enumerate() {
+        if matches!(examination.state, CaseExaminationState::BrokenOff { .. })
+            && compared_before
+                .get(index)
+                .is_none_or(|before| before.state != examination.state)
+        {
+            lines.push(comparison_row(examination).1);
+        }
+    }
     for inquiry in after {
         if inquiry.finding.is_some()
             && earlier(inquiry).is_none_or(|known| known.finding != inquiry.finding)
@@ -140,9 +170,34 @@ pub(super) fn notices(before: &[CaseInquiry], after: &[CaseInquiry]) -> Vec<Stri
     lines
 }
 
+/// Where a comparison the player asked for stands, as a row of the request
+/// list: under way, done, or broken off and why.
+fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
+    let who = &examination.examiner;
+    let [a, b] = &examination.objects;
+    match &examination.state {
+        CaseExaminationState::UnderWay { done_at } => (
+            RequestState::UnderWay,
+            format!("{who} is comparing the {a} and the {b}; done at about {done_at}"),
+        ),
+        CaseExaminationState::Held { at } => (
+            RequestState::Done,
+            format!("{who} compared the {a} and the {b} at {at}"),
+        ),
+        CaseExaminationState::BrokenOff { at, why } => (
+            RequestState::BrokenOff,
+            format!("{who} stopped comparing the {a} and the {b} at {at}: {why}"),
+        ),
+    }
+}
+
 /// The rows the matters themselves add to the request list: each review that
-/// was held, and each bundle a reviewer has taken that waits for its review.
-fn review_rows(inquiries: &[CaseInquiry]) -> Vec<(RequestState, String)> {
+/// was held, each bundle a reviewer has taken that waits for its review, and
+/// each comparison the player asked for.
+fn review_rows(
+    inquiries: &[CaseInquiry],
+    examinations: &[CaseExamination],
+) -> Vec<(RequestState, String)> {
     let mut rows = Vec::new();
     for inquiry in inquiries {
         if let Some(finding) = &inquiry.finding {
@@ -161,6 +216,7 @@ fn review_rows(inquiries: &[CaseInquiry]) -> Vec<(RequestState, String)> {
             ));
         }
     }
+    rows.extend(examinations.iter().map(comparison_row));
     rows
 }
 
@@ -196,6 +252,7 @@ impl PlayerCase {
         self.list(RequestRow {
             request_id: String::new(),
             sent: Vec::new(),
+            gives_way: false,
             state: RequestState::Said,
             text: format!("{speaker}: “{text}”"),
         });
@@ -222,9 +279,9 @@ impl PlayerCase {
 
     /// The engine's answer to a request this tab [`awaits`](Self::awaits).
     ///
-    /// An ask keeps its row, now carrying what was said. A lodging that was
-    /// taken leaves the list, since its matter's dated review is listed in its
-    /// place, and what it handed over leaves the picks. A refusal keeps the
+    /// An ask or a telling keeps its row, now carrying what was said. A row
+    /// that [gives way](RequestRow::gives_way) leaves the list when granted,
+    /// and what a lodging handed over leaves the picks. A refusal keeps the
     /// row with the reason, and the picks stay for another try.
     pub fn settle(&mut self, request_id: &str, success: bool, message: String) {
         let Some(index) = self
@@ -234,7 +291,7 @@ impl PlayerCase {
         else {
             return;
         };
-        if success && !self.requests[index].sent.is_empty() {
+        if success && self.requests[index].gives_way {
             for pick in self.requests.remove(index).sent {
                 self.picked.remove(&pick);
             }
@@ -259,6 +316,12 @@ pub(super) enum CaseButton {
     Ask(String),
     /// Lodge the matter's picked accounts with its reviewer.
     Lodge(String),
+    /// Tell whoever the player is facing the matter's picked accounts. The
+    /// picks stay picked.
+    Tell(String),
+    /// Ask whoever the player is facing to compare two things the player
+    /// carries.
+    Examine,
 }
 
 impl CaseButton {
@@ -268,6 +331,8 @@ impl CaseButton {
             Self::Account((fact, speaker)) => format!("Case account: {fact} {speaker}"),
             Self::Ask(inquiry_id) => format!("Case ask: {inquiry_id}"),
             Self::Lodge(inquiry_id) => format!("Case lodge: {inquiry_id}"),
+            Self::Tell(inquiry_id) => format!("Case tell: {inquiry_id}"),
+            Self::Examine => "Case examine".to_string(),
         }
     }
 }
@@ -320,7 +385,7 @@ fn account_line(account: &CaseAccount, picked: bool) -> String {
     line
 }
 
-/// One of a matter's two controls.
+/// One of the page's pill controls.
 fn spawn_control(
     parent: &mut ChildSpawnerCommands,
     button: CaseButton,
@@ -344,8 +409,9 @@ fn spawn_control(
 }
 
 /// A press on the Case page: pick an account or put it back, ask whoever is
-/// faced, or lodge the picks. An ask and a lodging go straight to the engine
-/// and stay listed as pending until it answers (`CommandResult`, in the drain).
+/// faced, lodge the picks or tell them to whoever is faced, or ask whoever is
+/// faced for a comparison. Each request goes straight to the engine and stays
+/// listed as pending until it answers (`CommandResult`, in the drain).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn case_buttons(
     presses: Query<(&Interaction, &CaseButton), Changed<Interaction>>,
@@ -391,6 +457,7 @@ pub(super) fn case_buttons(
                 let row = RequestRow {
                     request_id,
                     sent: Vec::new(),
+                    gives_way: false,
                     state: RequestState::Pending,
                     text,
                 };
@@ -420,8 +487,61 @@ pub(super) fn case_buttons(
                 let row = RequestRow {
                     request_id,
                     sent: accounts,
+                    gives_way: true,
                     state: RequestState::Pending,
                     text,
+                };
+                case.send(&handle, &mut hud, command, row);
+            }
+            CaseButton::Tell(inquiry_id) => {
+                let Some(inquiry) = case.inquiries.iter().find(|i| i.id == *inquiry_id) else {
+                    continue;
+                };
+                let accounts = case.picks_for(inquiry);
+                if accounts.is_empty() {
+                    hud.toast("Pick the accounts to tell first");
+                    continue;
+                }
+                let Some((target_id, name)) = faced(Some(&*focus), Some(&*mirror)) else {
+                    hud.toast("Face someone to tell them");
+                    continue;
+                };
+                let text = format!(
+                    "Telling {name} {} about “{}”",
+                    accounts.len(),
+                    inquiry.title
+                );
+                let request_id = interaction.request_id();
+                let command = BridgeCommand::PlayerTell {
+                    request_id: request_id.clone(),
+                    target_id,
+                    accounts,
+                };
+                let row = RequestRow {
+                    request_id,
+                    sent: Vec::new(),
+                    gives_way: false,
+                    state: RequestState::Pending,
+                    text,
+                };
+                case.send(&handle, &mut hud, command, row);
+            }
+            CaseButton::Examine => {
+                let Some((examiner, name)) = faced(Some(&*focus), Some(&*mirror)) else {
+                    hud.toast("Face someone to ask them");
+                    continue;
+                };
+                let request_id = interaction.request_id();
+                let command = BridgeCommand::PlayerExamine {
+                    request_id: request_id.clone(),
+                    examiner,
+                };
+                let row = RequestRow {
+                    request_id,
+                    sent: Vec::new(),
+                    gives_way: true,
+                    state: RequestState::Pending,
+                    text: format!("Asking {name} to examine what you carry"),
                 };
                 case.send(&handle, &mut hud, command, row);
             }
@@ -466,9 +586,17 @@ pub(super) fn refresh_case_tab(
             .as_deref()
             .map(CathedralFonts::body)
             .unwrap_or_default();
-        let ask_label = match asking {
-            Some(name) => format!("Ask {name} about this"),
-            None => "Ask about this".to_string(),
+        let (ask_label, tell_label, examine_label) = match asking {
+            Some(name) => (
+                format!("Ask {name} about this"),
+                format!("Tell {name}"),
+                format!("Ask {name} to examine what you carry"),
+            ),
+            None => (
+                "Ask about this".to_string(),
+                "Tell someone".to_string(),
+                "Ask someone to examine what you carry".to_string(),
+            ),
         };
         commands.entity(entity).with_children(|root| {
             if case.inquiries.is_empty() {
@@ -568,14 +696,31 @@ pub(super) fn refresh_case_tab(
                                 ),
                                 &font,
                             );
+                            spawn_control(
+                                controls,
+                                CaseButton::Tell(inquiry.id.clone()),
+                                &tell_label,
+                                &font,
+                            );
                         });
+                });
+            }
+            // A comparison's finding is a fact of some matter, so with no
+            // matter there is nothing it could be asked for.
+            if !case.inquiries.is_empty() {
+                root.spawn(Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|controls| {
+                    spawn_control(controls, CaseButton::Examine, &examine_label, &font);
                 });
             }
             let rows: Vec<(RequestState, String)> = case
                 .requests
                 .iter()
                 .map(|row| (row.state, row.text.clone()))
-                .chain(review_rows(&case.inquiries))
+                .chain(review_rows(&case.inquiries, &case.examinations))
                 .collect();
             if !rows.is_empty() {
                 root.spawn(Node {
@@ -639,9 +784,12 @@ mod tests {
         (FactId::from_raw("dev.barrow"), ActorId::from_raw(speaker))
     }
 
+    /// A request put to the engine; one that hands over picks is a lodging,
+    /// which gives way when taken.
     fn pending(request_id: &str, sent: Vec<Pick>) -> RequestRow {
         RequestRow {
             request_id: request_id.into(),
+            gives_way: !sent.is_empty(),
             sent,
             state: RequestState::Pending,
             text: format!("Request {request_id}"),
@@ -729,6 +877,7 @@ mod tests {
                 "Reviewer: Ewart Toll — nothing lodged yet",
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
+                "Tell someone",
                 "The lime barrow",
                 "Reviewer: Ewart Toll — review at High Wick, day 3",
                 "Reviewed at High Wick, day 2: Not established.",
@@ -738,6 +887,8 @@ mod tests {
                 "“The barrow was fetched.”",
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
+                "Tell someone",
+                "Ask someone to examine what you carry",
                 "REQUESTS",
                 "DONE — The lime barrow: review held at High Wick, day 2",
                 "ACCEPTED — The lime barrow: lodged with Ewart Toll, review at High Wick, day 3",
@@ -747,12 +898,12 @@ mod tests {
         // The review has been held and nothing more is lodged.
         app.world_mut().resource_mut::<PlayerCase>().inquiries[1].review_at = None;
         app.update();
-        assert_eq!(lines(&mut app)[5], "Reviewer: Ewart Toll");
+        assert_eq!(lines(&mut app)[6], "Reviewer: Ewart Toll");
 
         // A pick is marked on its row and counted on its matter's lodge
         // control alone; a request and a promise are listed under the matters,
-        // ahead of the reviews; and the ask control names whoever the
-        // crosshair rests on.
+        // ahead of the reviews; and the ask, tell and examine controls name
+        // whoever the crosshair rests on.
         {
             let mut case = app.world_mut().resource_mut::<PlayerCase>();
             case.picked.insert(pick("Clemence"));
@@ -771,7 +922,7 @@ mod tests {
         app.update();
         let shown = lines(&mut app);
         assert_eq!(
-            shown[9],
+            shown[10],
             "Clemence — the Waning, day 2, at The masons' lodge — had it from Noll — PICKED"
         );
         assert_eq!(
@@ -781,13 +932,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Lodge 0 with Ewart Toll", "Lodge 1 with Ewart Toll"]
         );
-        assert_eq!(
-            shown
-                .iter()
-                .filter(|line| *line == "Ask b6clm about this")
-                .count(),
-            2
-        );
+        for (control, count) in [
+            ("Ask b6clm about this", 2),
+            ("Tell b6clm", 2),
+            ("Ask b6clm to examine what you carry", 1),
+        ] {
+            assert_eq!(
+                shown.iter().filter(|line| *line == control).count(),
+                count,
+                "{control}"
+            );
+        }
         assert_eq!(
             shown[shown.len() - 4..],
             [
@@ -885,13 +1040,13 @@ mod tests {
             matter("dev_barrow", "The lime barrow"),
         ];
         let mut after = before.clone();
-        assert!(notices(&before, &after).is_empty());
+        assert!(notices(&before, &after, &[], &[]).is_empty());
 
         // Asked again, lodged and awaiting review: the same account still.
         after[0].accounts[0].when = "Lamplight, day 2".into();
         after[0].accounts[0].lodged = true;
         after[0].review_at = Some("High Wick, day 3".into());
-        assert!(notices(&before, &after).is_empty());
+        assert!(notices(&before, &after, &[], &[]).is_empty());
 
         let held = |day: u32| CaseFinding {
             full: false,
@@ -903,7 +1058,7 @@ mod tests {
             .accounts
             .push(account("Clemence", "had it from Noll", false));
         assert_eq!(
-            notices(&before, &after),
+            notices(&before, &after, &[], &[]),
             [
                 "New account: Clemence on The lime barrow",
                 "The review of The scaffold pole was held",
@@ -914,11 +1069,11 @@ mod tests {
         let before = after.clone();
         after[0].finding = Some(held(4));
         assert_eq!(
-            notices(&before, &after),
+            notices(&before, &after, &[], &[]),
             ["The review of The scaffold pole was held"]
         );
         // And to a record that had nothing, everything is.
-        assert_eq!(notices(&[], &after).len(), 4);
+        assert_eq!(notices(&[], &after, &[], &[]).len(), 4);
     }
 
     #[test]
@@ -945,6 +1100,101 @@ mod tests {
         case.settle("taken", true, "Ewart Toll takes 1 account".into());
         assert_eq!(case.requests.len(), 2);
         assert_eq!(case.picked, BTreeSet::from([pick("Noll")]));
+
+        // A comparison begun gives way to its own row; a telling keeps its row
+        // and the picks it told.
+        case.requests.push(RequestRow {
+            gives_way: true,
+            ..pending("examine", Vec::new())
+        });
+        case.requests.push(pending("tell", Vec::new()));
+        case.settle("examine", true, "Noll begins to compare".into());
+        case.settle("tell", true, "You tell Noll: \"It was fetched.\"".into());
+        let ids: Vec<&str> = case
+            .requests
+            .iter()
+            .map(|row| row.request_id.as_str())
+            .collect();
+        assert_eq!(ids, ["ask", "refused", "tell"]);
+        assert_eq!(case.requests[2].state, RequestState::Done);
+        assert_eq!(case.picked, BTreeSet::from([pick("Noll")]));
+    }
+
+    fn comparison(state: CaseExaminationState) -> CaseExamination {
+        CaseExamination {
+            examiner: "Noll".into(),
+            objects: ["letter".into(), "deed".into()],
+            state,
+        }
+    }
+
+    /// Each comparison asked for is a row of its own, where it stands: under
+    /// way as taken up, held as done, and broken off with the reason. Only a
+    /// newly broken-off one is news; a held one is news as the account it
+    /// gives.
+    #[test]
+    fn each_comparison_is_listed_where_it_stands_and_only_a_new_break_is_news() {
+        let under_way = comparison(CaseExaminationState::UnderWay {
+            done_at: "15:04 on day 1".into(),
+        });
+        let held = comparison(CaseExaminationState::Held {
+            at: "15:04 on day 1".into(),
+        });
+        let broken = comparison(CaseExaminationState::BrokenOff {
+            at: "14:50 on day 1".into(),
+            why: "you went out of each other's reach".into(),
+        });
+        let mut app = case_page_app();
+        {
+            let mut case = app.world_mut().resource_mut::<PlayerCase>();
+            case.inquiries = vec![CaseInquiry {
+                id: "dev_barrow".into(),
+                title: "The lime barrow".into(),
+                reviewer: "Ewart Toll".into(),
+                review_at: None,
+                finding: None,
+                accounts: Vec::new(),
+            }];
+            case.examinations = vec![under_way.clone(), held.clone(), broken.clone()];
+        }
+        app.update();
+        let broke = "Noll stopped comparing the letter and the deed at 14:50 on day 1: you went \
+                     out of each other's reach";
+        let shown = lines(&mut app);
+        assert_eq!(
+            shown[shown.len() - 4..],
+            [
+                "REQUESTS".to_string(),
+                "UNDER WAY — Noll is comparing the letter and the deed; done at about 15:04 on day 1"
+                    .to_string(),
+                "DONE — Noll compared the letter and the deed at 15:04 on day 1".to_string(),
+                format!("BROKEN OFF — {broke}"),
+            ]
+        );
+
+        assert_eq!(
+            notices(&[], &[], std::slice::from_ref(&under_way), std::slice::from_ref(&broken)),
+            [broke]
+        );
+        let already = std::slice::from_ref(&broken);
+        assert!(notices(&[], &[], already, already).is_empty());
+        assert!(notices(&[], &[], &[under_way], &[held]).is_empty());
+        // Renamed since, by an introduction or a paper gone, the same ending
+        // is not news again; another examiner's like ending is.
+        let renamed = CaseExamination {
+            examiner: "Noll Arbe".into(),
+            objects: ["letter".into(), "something".into()],
+            ..broken.clone()
+        };
+        assert!(notices(&[], &[], already, std::slice::from_ref(&renamed)).is_empty());
+        let another = CaseExamination {
+            examiner: "Wenna".into(),
+            ..broken.clone()
+        };
+        assert_eq!(
+            notices(&[], &[], already, &[renamed, another]),
+            [broke.replacen("Noll", "Wenna", 1)]
+        );
     }
 
     #[test]

@@ -41,5 +41,13 @@
      "jambs": [[182.45, -454.0], [183.55, -454.0]], "lock": null, "initial": "closed"},
     {"id": "dev_door_c", "name": "the inner door", "node": "door_c",
      "jambs": [[179.95, -458.0], [181.05, -458.0]], "lock": "loft", "initial": "locked"}
+  ],
+  "furniture": [
+    {"id": "dev_shelf", "name": "the shelf", "min": [182.0, 3.15, -457.85], "max": [183.7, 5.0, -457.45],
+     "at": [182.85, 4.06, -457.0], "lock": null},
+    {"id": "dev_desk", "name": "the desk", "min": [175.4, 3.15, -454.85], "max": [177.2, 3.95, -454.15],
+     "at": [176.3, 4.06, -455.2], "lock": "desk"},
+    {"id": "dev_chest", "name": "the chest", "min": [176.0, 3.15, -457.85], "max": [177.2, 3.7, -457.25],
+     "at": [176.6, 4.06, -456.9], "lock": null}
   ]
 }

@@ -590,6 +590,11 @@ impl Plugin for SmartActorsPlugin {
         // no mirror it simply shows an empty pack. Only the systems that write
         // a `PlayerIntent` need the engine, and they are registered below.
         app.init_resource::<inventory_ui::InventoryUiState>()
+            .init_resource::<inventory_ui::PlayerThings>()
+            .init_resource::<inventory_ui::ReadPlaces>()
+            // The read view forgets its places on a load; idempotent beside
+            // the engine's own registration below.
+            .add_message::<saving::WorldLoaded>()
             .add_systems(Startup, inventory_ui::spawn_inventory_ui)
             .add_systems(
                 Update,
@@ -598,7 +603,9 @@ impl Plugin for SmartActorsPlugin {
                     // opens the menu closes the inventory in the same frame.
                     inventory_ui::toggle_inventory,
                     inventory_ui::handle_inventory_tile_clicks,
+                    inventory_ui::follow_the_furniture,
                     inventory_ui::refresh_inventory_ui,
+                    inventory_ui::read_papers,
                     inventory_ui::update_inventory_ui,
                 )
                     .chain()
@@ -867,6 +874,7 @@ impl Plugin for SmartActorsPlugin {
                     interaction::collect_item_interaction_input,
                     interaction::collect_sound_input,
                     interaction::collect_door_input,
+                    interaction::collect_furniture_input,
                     interaction::update_microphone_toggle,
                     update_tts_backend_toggle,
                     collect_injected_transcripts,
@@ -1061,6 +1069,7 @@ struct HotChannels<'w, 's> {
     journal: ResMut<'w, journal_ui::PlayerJournal>,
     case: ResMut<'w, case_ui::PlayerCase>,
     ward_heat: ResMut<'w, crate::map::WardHeatState>,
+    things: ResMut<'w, inventory_ui::PlayerThings>,
     time: Res<'w, Time>,
     drain_timer: Local<'s, DrainTimer>,
 }
@@ -1229,6 +1238,7 @@ fn drain_bridge_messages(
                     &mut hot.journal,
                     &mut hot.case,
                     &mut hot.ward_heat,
+                    &mut hot.things,
                     hot.time.elapsed_secs_f64(),
                 );
                 // Do not open the default input device before the engine
@@ -1273,8 +1283,9 @@ fn drain_bridge_messages(
                 );
                 hud.clear_world_transients();
                 // Each is republished by the new engine's first poll, except
-                // an empty journal and a city with no inquiries, which are
-                // simply never sent.
+                // an empty journal, a city with no inquiries and a player with
+                // nothing to read and no furniture in reach, which are simply
+                // never sent.
                 hot.movement.0.clear();
                 hot.dogs.0.clear();
                 *hot.weather = WorldWeatherState::default();
@@ -1282,6 +1293,7 @@ fn drain_bridge_messages(
                 *hot.journal = default();
                 *hot.case = default();
                 *hot.ward_heat = default();
+                *hot.things = default();
                 *world_clock = default();
                 *presentation.grips = default();
                 // The speech presentation, the bodies' sweeps, the sky, the
@@ -1417,6 +1429,7 @@ fn process_engine_message(
     journal: &mut ResMut<journal_ui::PlayerJournal>,
     case: &mut ResMut<case_ui::PlayerCase>,
     ward_heat: &mut ResMut<crate::map::WardHeatState>,
+    things: &mut ResMut<inventory_ui::PlayerThings>,
     received_at_seconds: f64,
 ) {
     match message {
@@ -1682,6 +1695,7 @@ fn process_engine_message(
             item_id,
             quantity,
             recipient_ids,
+            text,
         } => {
             // Presentation feedback only. Offers and ownership still reconcile
             // exclusively from authoritative snapshots.
@@ -1711,6 +1725,7 @@ fn process_engine_message(
                     .iter()
                     .map(model::actor_id_from_sim)
                     .collect::<Vec<_>>(),
+                text.as_deref(),
                 &**mirror,
             ) {
                 hud.toast(text);
@@ -1889,18 +1904,28 @@ fn process_engine_message(
                 **journal = next;
             }
         }
-        EngineMessage::Case { inquiries } => {
+        EngineMessage::Case {
+            inquiries,
+            examinations,
+        } => {
             // Prose the sim has already resolved through the player, and two
             // handles the host only ever hands back: there is nothing to check.
-            if case.inquiries != inquiries {
+            if case.inquiries != inquiries || case.examinations != examinations {
                 // The toast holds one line, so the last of them stands; the
                 // overlay's notice line repeats it over whichever page is open.
                 if case.synced {
-                    for notice in case_ui::notices(&case.inquiries, &inquiries) {
+                    let news = case_ui::notices(
+                        &case.inquiries,
+                        &inquiries,
+                        &case.examinations,
+                        &examinations,
+                    );
+                    for notice in news {
                         hud.toast(notice);
                     }
                 }
                 case.inquiries = inquiries;
+                case.examinations = examinations;
             }
             if !case.synced {
                 case.synced = true;
@@ -1909,6 +1934,14 @@ fn process_engine_message(
         EngineMessage::WardHeat { wards } => {
             if ward_heat.wards != wards {
                 ward_heat.wards = wards;
+            }
+        }
+        EngineMessage::Things { papers, here } => {
+            // Assigned only when it differs, so the change flag means that
+            // what the player reads or reaches moved.
+            let next = inventory_ui::PlayerThings { papers, here };
+            if **things != next {
+                **things = next;
             }
         }
         EngineMessage::Gesture {
@@ -1971,14 +2004,21 @@ fn process_engine_message(
                 }
                 return;
             }
+            let leave =
+                interaction.pending_kind(&request_id) == Some(&interaction::PendingKind::Leave);
             let known = interaction.resolve_command(&request_id, success, runtime.mirror_revision);
             if known && !success {
                 let code = truncate_owned(error_code.unwrap_or_else(|| "error".into()), 64);
                 hud.toast(format!("{code}: {}", truncate_owned(message, 260)));
+            } else if leave {
+                // Leave given changes nothing anybody can see, so the owner's
+                // word is the toast.
+                hud.toast(message);
             } else if case.awaits(&request_id) {
-                // An ask or a lodging from the Case tab. A refusal is the
-                // city's own reason in its own words, so it is shown as it
-                // came; what was granted shows on the tab itself.
+                // An ask, a lodging, a telling or a comparison asked for from
+                // the Case tab. A refusal is the city's own reason in its own
+                // words, so it is shown as it came; what was granted shows on
+                // the tab itself.
                 if !success {
                     hud.toast(message.clone());
                 }
@@ -2407,6 +2447,7 @@ fn describe_world_event(
     item_id: Option<&model::ItemId>,
     quantity: u32,
     recipient_ids: &[model::ActorId],
+    text: Option<&str>,
     mirror: &model::WorldMirror,
 ) -> Option<String> {
     let player_id = mirror.player_id()?;
@@ -2419,11 +2460,11 @@ fn describe_world_event(
     } else {
         mirror.actor(actor_id)?.name_for_player.as_str()
     };
-    // Three kinds are answered before the item lookup, because their toast
-    // names no item: `expel` empties whatever is down there and `digest` is
-    // the gut announcing itself (`features/extra_pockets.md`), and the key a
-    // keyholder turns in a locked door of the rooms layer (M5) is theirs to
-    // know about.
+    // These kinds are answered before the item lookup, because their toast
+    // names no item from the mirror: `expel` empties whatever is down there
+    // and `digest` is the gut announcing itself (`features/extra_pockets.md`),
+    // the key a keyholder turns in a locked door of the rooms layer (M5) is
+    // theirs to know about, and a hand at furniture comes with its own words.
     match kind {
         // Only a walker passes a locked door this way, and the player never
         // walks a route.
@@ -2441,6 +2482,18 @@ fn describe_world_event(
             return Some("Something has made its way through you".into());
         }
         "digest" => return None,
+        // A hand at a piece of furniture (M6). The sim's text names the thing
+        // and the piece ("the deed from the chest"), and a thing lying in
+        // furniture is in no hand the mirror shows.
+        "take_thing" | "put_thing" => {
+            let text = text?;
+            let verb = kind.trim_end_matches("_thing");
+            return Some(if player_acted {
+                format!("You {verb} {text}")
+            } else {
+                format!("{actor} {verb}s {text}")
+            });
+        }
         _ => {}
     }
     let snapshot = item_id.and_then(|item_id| mirror.item(item_id))?;
@@ -2764,6 +2817,19 @@ fn intent_to_command(intent: &interaction::PlayerIntent) -> Result<bridge::Bridg
             position_m: position(*value)?,
             spatial_seq: *spatial_seq,
         },
+        interaction::PlayerIntent::Furniture {
+            request_id,
+            furniture,
+            op,
+            spatial_seq,
+            position: value,
+        } => bridge::BridgeCommand::PlayerFurniture {
+            request_id: request_id.clone(),
+            furniture: furniture.clone(),
+            op: op.clone(),
+            position_m: position(*value)?,
+            spatial_seq: *spatial_seq,
+        },
     })
 }
 
@@ -2785,7 +2851,8 @@ fn intent_request_id(intent: &interaction::PlayerIntent) -> Option<&str> {
         | interaction::PlayerIntent::Eat { request_id, .. }
         | interaction::PlayerIntent::DebugSay { request_id, .. }
         | interaction::PlayerIntent::Say { request_id, .. }
-        | interaction::PlayerIntent::Door { request_id, .. } => Some(request_id),
+        | interaction::PlayerIntent::Door { request_id, .. }
+        | interaction::PlayerIntent::Furniture { request_id, .. } => Some(request_id),
     }
 }
 
@@ -3328,6 +3395,7 @@ mod tests {
                 Some(&coin),
                 1,
                 std::slice::from_ref(&player),
+                None,
                 &mirror,
             )
             .as_deref(),
@@ -3345,6 +3413,7 @@ mod tests {
                 Some(&coin),
                 1,
                 &[player, other.clone()],
+                None,
                 &mirror,
             ),
             None
@@ -3395,6 +3464,7 @@ mod tests {
                 Some(&coin),
                 1,
                 std::slice::from_ref(&player),
+                None,
                 &mirror,
             )
             .as_deref(),
@@ -3436,6 +3506,7 @@ mod tests {
                 Some(&coin),
                 1,
                 std::slice::from_ref(&player),
+                None,
                 &mirror,
             ),
             None
@@ -4780,10 +4851,722 @@ mod tests {
                 Some(&coin),
                 1,
                 std::slice::from_ref(&player),
+                None,
                 &mirror,
             ),
             Some("Ilse unlocks a door and goes through".into())
         );
+    }
+
+    /// A pace before each piece of the dev hall's furniture, out of every
+    /// door's reach and nearer to it than to any other piece.
+    const BEFORE_THE_SHELF: Vec3 = Vec3::new(182.85, 4.06, -456.3);
+    const BEFORE_THE_CHEST: Vec3 = Vec3::new(176.6, 4.06, -456.3);
+    const BEFORE_THE_DESK: Vec3 = Vec3::new(176.3, 4.06, -455.6);
+
+    /// The piece the engine last said is in the player's reach, and the names
+    /// of what lies in it, in order, or why they may not look.
+    fn reached(app: &App) -> Option<(String, Result<Vec<String>, String>)> {
+        let things = app.world().resource::<inventory_ui::PlayerThings>();
+        things.here.as_ref().map(|here| {
+            let names = here.contents.as_ref().map(|items| {
+                let mut names: Vec<String> = items
+                    .iter()
+                    .map(|item| item.display_name.clone())
+                    .collect();
+                names.sort();
+                names
+            });
+            (here.id.clone(), names.map_err(String::clone))
+        })
+    }
+
+    /// Wait until the engine says the player reaches `piece` and finds `found`,
+    /// named in order.
+    fn reach(app: &mut App, piece: &str, found: Result<Vec<&str>, String>) {
+        let wanted = Some((
+            piece.to_string(),
+            found.map(|names| names.into_iter().map(str::to_string).collect()),
+        ));
+        update_until(app, &format!("{wanted:?}"), |app| reached(app) == wanted);
+        app.update();
+    }
+
+    /// The id of what lies in the piece in reach under `name`.
+    fn lying(app: &App, name: &str) -> model::ItemId {
+        let things = app.world().resource::<inventory_ui::PlayerThings>();
+        let items = things.here.as_ref().and_then(|here| here.contents.as_ref().ok());
+        let item = items
+            .and_then(|items| items.iter().find(|item| item.display_name == name))
+            .unwrap_or_else(|| panic!("no {name} in reach"));
+        model::item_id_from_sim(&item.id)
+    }
+
+    fn focus_line(app: &App) -> String {
+        app.world()
+            .resource::<hud::SmartActorHudState>()
+            .focus_hint
+            .clone()
+    }
+
+    fn inventory_open(app: &App) -> bool {
+        app.world().resource::<inventory_ui::InventoryUiState>().open
+    }
+
+    fn player_holds(app: &App, item: &model::ItemId) -> bool {
+        let mirror = app.world().resource::<model::WorldMirror>();
+        mirror
+            .actor(&model::ActorId(PLAYER_ID.into()))
+            .is_some_and(|player| player.holds.contains(item))
+    }
+
+    /// The dev pack's keeper, known to the player, standing still at her post
+    /// in the hall. Returns her name.
+    fn keeper_at_her_post(app: &mut App) -> String {
+        let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+        let sim = engine.world_mut().expect("the engine is live");
+        let keeper = cathedral_sim::ActorId::from_raw("p00ao");
+        let player = sim.player_id().expect("one player").clone();
+        sim.characters
+            .get_mut(&player)
+            .unwrap()
+            .state
+            .knows
+            .insert(keeper.clone());
+        let body = &mut sim.characters.get_mut(&keeper).expect("the keeper").state;
+        body.position_m = cathedral_sim::Vec3::new(180.5, 4.06, -456.0);
+        body.movement = None;
+        sim.touch_public_state();
+        sim.characters[&keeper].sheet.name.clone()
+    }
+
+    /// M6 acceptance 1 at the screen: before the shelf the focus line offers
+    /// U, and U opens the I-screen on what lies there. Take brings the packet
+    /// into the player's hand, told as their own act; Put in the shelf lays
+    /// it back.
+    #[test]
+    fn the_shelf_opens_on_u_and_take_brings_the_packet_into_the_hand() {
+        const PACKET: &str = "packet sealed with a red cross";
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        stand_player_at(&mut app, BEFORE_THE_SHELF, 0.0);
+        reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
+        assert_eq!(focus_line(&app), "U: look in the shelf");
+
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(inventory_open(&app));
+        let mut windows = app
+            .world_mut()
+            .query_filtered::<&CursorOptions, With<PrimaryWindow>>();
+        let cursor = windows.single(app.world()).expect("one window").grab_mode;
+        assert_eq!(cursor, CursorGrabMode::None, "the screen takes the cursor");
+        app.update();
+        assert!(texts(&mut app).contains(&"In the shelf".to_string()));
+
+        let packet = lying(&app, PACKET);
+        let tile = format!("Inv item: {PACKET} ({})", packet.0);
+        click(&mut app, &tile);
+        click(&mut app, "Inv action: Take");
+        let took = "You take the packet sealed with a red cross from the shelf";
+        update_until(&mut app, took, |app| toast(app).as_deref() == Some(took));
+        update_until(&mut app, "the packet in hand", |app| player_holds(app, &packet));
+        reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall"]));
+
+        click(&mut app, &tile);
+        click(&mut app, "Inv action: Put in the shelf");
+        let put = "You put the packet sealed with a red cross in the shelf";
+        update_until(&mut app, put, |app| toast(app).as_deref() == Some(put));
+        reach(&mut app, "dev_shelf", Ok(vec!["letter to the hall", PACKET]));
+        assert!(!player_holds(&app, &packet));
+    }
+
+    /// M6 acceptance 3 at the screen. The keeper's chest is shut to the
+    /// player, and U says why and H asks her leave. With it, U opens the chest
+    /// and finds the deed, while the desk is refused as outside the leave. When
+    /// the leave runs out while the player looks in the chest, the chest's
+    /// section goes and the reason is the toast.
+    #[test]
+    fn leave_covers_the_chest_not_the_desk_and_runs_out() {
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
+        let keeper = keeper_at_her_post(&mut app);
+        let ask_leave = format!("the chest is {keeper}'s; ask leave");
+        reach(&mut app, "dev_chest", Err(ask_leave.clone()));
+        assert_eq!(focus_line(&app), "U: look in the chest · H: ask leave");
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(!inventory_open(&app));
+        assert_eq!(toast(&app), Some(ask_leave));
+
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        let given = format!("{keeper} gives you leave to search the chest until ");
+        update_until(&mut app, "the leave", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&given))
+        });
+        reach(&mut app, "dev_chest", Ok(vec!["deed of the yard"]));
+        assert_eq!(focus_line(&app), "U: look in the chest");
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(inventory_open(&app));
+        app.update();
+        assert!(texts(&mut app).contains(&"In the chest".to_string()));
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        assert!(!inventory_open(&app));
+
+        let outside = "your leave covers the chest, not the desk".to_string();
+        stand_player_at(&mut app, BEFORE_THE_DESK, 0.0);
+        reach(&mut app, "dev_desk", Err(outside.clone()));
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(!inventory_open(&app));
+        assert_eq!(toast(&app), Some(outside));
+
+        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
+        reach(&mut app, "dev_chest", Ok(vec!["deed of the yard"]));
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        app.update();
+        assert!(texts(&mut app).contains(&"In the chest".to_string()));
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let now = sim.current_time.expect("the clock runs").game_days();
+            for grant in &mut sim.things.grants {
+                grant.until = now;
+            }
+        }
+        let ran_out = "your leave to search the chest ran out at ";
+        update_until(&mut app, "the run-out told", |app| {
+            toast(app).is_some_and(|text| text.starts_with(ran_out))
+        });
+        app.update();
+        assert!(inventory_open(&app), "the screen stays open on the carry");
+        assert!(!texts(&mut app).contains(&"In the chest".to_string()));
+        let (piece, found) = reached(&app).expect("the chest is still in reach");
+        assert_eq!(piece, "dev_chest");
+        assert!(found.is_err_and(|why| why.starts_with(ran_out)));
+    }
+
+    /// A load with the chest on show, from a slot saved before the leave was
+    /// asked. The chest's section goes without a word of the leave, and the
+    /// toast is the load's own confirmation.
+    #[test]
+    fn a_load_that_shuts_the_chest_on_show_tells_only_the_load() {
+        let saves = test_saves_dir();
+        let mut app = ready_dev_rooms_app_saving_to(saves.clone());
+        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
+        let keeper = keeper_at_her_post(&mut app);
+        let ask_leave = format!("the chest is {keeper}'s; ask leave");
+        reach(&mut app, "dev_chest", Err(ask_leave.clone()));
+        save(&mut app, "no_leave");
+
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        let given = format!("{keeper} gives you leave to search the chest until ");
+        update_until(&mut app, "the leave", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&given))
+        });
+        reach(&mut app, "dev_chest", Ok(vec!["deed of the yard"]));
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        app.update();
+        assert!(texts(&mut app).contains(&"In the chest".to_string()));
+
+        load(&mut app, "no_leave");
+        for _ in 0..10 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        reach(&mut app, "dev_chest", Err(ask_leave));
+        assert!(inventory_open(&app), "a load leaves the screen open");
+        assert!(!texts(&mut app).contains(&"In the chest".to_string()));
+        assert!(
+            toast(&app).is_some_and(|text| text.starts_with("Loaded slot no_leave")),
+            "{:?}",
+            toast(&app)
+        );
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// M6 acceptance 4's visible half: the keeper's hand at the furniture is
+    /// told to a player in earshot, as her act and where the thing went.
+    #[test]
+    fn a_keepers_put_is_toasted_with_its_place() {
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
+        let keeper = keeper_at_her_post(&mut app);
+        let keeper_id = model::ActorId("p00ao".into());
+        update_until(&mut app, "the keeper known by name", |app| {
+            app.world()
+                .resource::<model::WorldMirror>()
+                .actor(&keeper_id)
+                .is_some_and(|actor| actor.name_for_player == keeper)
+        });
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let her = cathedral_sim::ActorId::from_raw("p00ao");
+            let packet = sim
+                .things
+                .placed
+                .keys()
+                .find(|id| sim.items[*id].kind.as_str() == "sealed_packet")
+                .expect("the pack lays the packet on the shelf")
+                .clone();
+            let stand = |sim: &mut cathedral_sim::World, x: f64, z: f64| {
+                sim.characters.get_mut(&her).unwrap().state.position_m =
+                    cathedral_sim::Vec3::new(x, 4.06, z);
+            };
+            stand(sim, 182.85, -456.3);
+            cathedral_sim::things::take(sim, &her, "dev_shelf", &packet).expect("within reach");
+            stand(sim, 176.3, -455.6);
+            cathedral_sim::things::put(sim, &her, &packet, "dev_desk").expect("her desk key fits");
+        }
+        let told = format!("{keeper} puts the packet sealed with a red cross in the desk");
+        update_until(&mut app, &told, |app| toast(app).as_deref() == Some(told.as_str()));
+    }
+
+    /// U and H with no furniture in reach do nothing at all.
+    #[test]
+    fn u_with_nothing_in_reach_does_nothing() {
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let pending = |app: &App| {
+            app.world()
+                .resource::<interaction::InteractionState>()
+                .pending_count()
+        };
+        assert_eq!(reached(&app), None);
+        let before = pending(&app);
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        assert!(!inventory_open(&app));
+        assert_eq!(pending(&app), before, "nothing was asked of the engine");
+    }
+
+    /// Lay the hall's things of `kinds` in the player's hands, as a search of
+    /// the shelf and the chest would, and wait until the mirror shows them
+    /// held. Returns their ids, in `kinds`' order.
+    fn in_the_players_hands(app: &mut App, kinds: &[&str]) -> Vec<model::ItemId> {
+        let ids = {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let player = sim.player_id().expect("one player").clone();
+            let ids: Vec<model::ItemId> = kinds
+                .iter()
+                .map(|kind| {
+                    let lying = sim
+                        .things
+                        .placed
+                        .keys()
+                        .find(|id| sim.items[*id].kind.as_str() == *kind)
+                        .unwrap_or_else(|| panic!("the pack lays a {kind}"))
+                        .clone();
+                    let held = sim.take_out(&player, &lying).expect("into the hand");
+                    model::item_id_from_sim(&held)
+                })
+                .collect();
+            sim.touch_public_state();
+            ids
+        };
+        update_until(app, "the things in hand", |app| {
+            ids.iter().all(|id| player_holds(app, id))
+        });
+        ids
+    }
+
+    /// Whether the I-screen shows the read view, which stands in place of its
+    /// sections.
+    fn reading_shown(app: &mut App) -> bool {
+        let world = app.world_mut();
+        let mut reading =
+            world.query_filtered::<&Node, With<inventory_ui::InventoryReadingRoot>>();
+        let shown = reading.single(world).expect("the read view").display == Display::Flex;
+        let mut sections =
+            world.query_filtered::<&Node, With<inventory_ui::InventorySectionsRoot>>();
+        let hidden = sections.single(world).expect("the sections").display == Display::None;
+        assert_eq!(shown, hidden, "the read view stands in place of the sections");
+        shown
+    }
+
+    fn reading_page(app: &mut App) -> Entity {
+        let world = app.world_mut();
+        let mut pages =
+            world.query_filtered::<Entity, With<inventory_ui::InventoryReadingPage>>();
+        pages.single(world).expect("the read view's page")
+    }
+
+    fn sim_game_days(app: &App) -> f64 {
+        let engine = app.world().non_send::<local_engine::LocalEngine>();
+        let sim = engine.world().expect("the engine is running");
+        sim.current_time.expect("the clock runs").game_days()
+    }
+
+    /// Open the I-screen's menu on the carried `item` and press Read.
+    fn read(app: &mut App, item: &model::ItemId) {
+        let label = app
+            .world()
+            .resource::<model::WorldMirror>()
+            .item(item)
+            .expect("in hand")
+            .name
+            .clone();
+        click(app, &format!("Inv item: {label} ({})", item.0));
+        click(app, "Inv action: Read");
+    }
+
+    /// M6 acceptance 2 at the screen. The letter in the player's hand reads
+    /// from its tile, its title and text in place of the sections, and the
+    /// city's clock runs on while it is open (D05). Closed with I and opened
+    /// again it is where it was left, and so it is after Back and Read, even
+    /// when the page was moved in between. Put out of hand while on show, it
+    /// gives way to the sections and the feedback line says so.
+    #[test]
+    fn a_letter_reads_while_the_clock_runs_and_reopens_at_its_place() {
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let letter = in_the_players_hands(&mut app, &["letter"]).remove(0);
+        update_until(&mut app, "the letter among the papers", |app| {
+            app.world()
+                .resource::<inventory_ui::PlayerThings>()
+                .paper(&letter)
+                .is_some()
+        });
+        let paper = app
+            .world()
+            .resource::<inventory_ui::PlayerThings>()
+            .paper(&letter)
+            .expect("the letter is a paper")
+            .clone();
+        assert!(paper.body.contains("\n\n"), "a letter of several paragraphs");
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        app.update();
+        assert!(!reading_shown(&mut app));
+        read(&mut app, &letter);
+        assert!(reading_shown(&mut app));
+        let shown = texts(&mut app);
+        assert!(shown.contains(&paper.title), "{shown:?}");
+        assert!(shown.contains(&paper.body));
+
+        let opened_at = sim_game_days(&app);
+        update_until(&mut app, "the clock to run on while the letter is read", |app| {
+            sim_game_days(app) > opened_at
+        });
+        assert!(inventory_open(&app) && reading_shown(&mut app));
+
+        let page = reading_page(&mut app);
+        let place = |app: &App| app.world().get::<ScrollPosition>(page).unwrap().y;
+        app.world_mut().get_mut::<ScrollPosition>(page).unwrap().y = 240.0;
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        assert!(!inventory_open(&app));
+        assert_eq!(
+            app.world()
+                .resource::<inventory_ui::ReadPlaces>()
+                .0
+                .get(&letter),
+            Some(&Vec2::new(0.0, 240.0))
+        );
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        assert!(reading_shown(&mut app), "I opens the letter again");
+        assert_eq!(place(&app), 240.0);
+
+        click(&mut app, "Inv read: back");
+        assert!(!reading_shown(&mut app));
+        app.world_mut().get_mut::<ScrollPosition>(page).unwrap().y = 0.0;
+        read(&mut app, &letter);
+        assert!(reading_shown(&mut app));
+        assert_eq!(place(&app), 240.0, "Read opens it where it was left");
+
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let player = sim.player_id().expect("one player").clone();
+            let item = cathedral_sim::ItemId::from_raw(letter.0.clone());
+            sim.put_in(&player, &item, "dev_shelf")
+                .expect("whole and free in hand");
+            sim.touch_public_state();
+        }
+        let gone = format!("“{}” is no longer in your hands", paper.title);
+        update_until(&mut app, &gone, |app| toast(app).as_deref() == Some(gone.as_str()));
+        app.update();
+        assert!(inventory_open(&app));
+        assert!(!reading_shown(&mut app));
+        let world = app.world_mut();
+        let mut feedback =
+            world.query_filtered::<&Text, With<inventory_ui::InventoryFeedbackText>>();
+        assert_eq!(feedback.single(world).unwrap().0, gone);
+    }
+
+    /// U opens the I-screen on the piece it offers to look in, even with a
+    /// paper left open when the screen was closed: the shelf's section shows,
+    /// not the letter, and Read opens the letter again where it was left.
+    #[test]
+    fn u_shows_the_shelf_over_a_paper_left_open() {
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let letter = in_the_players_hands(&mut app, &["letter"]).remove(0);
+        update_until(&mut app, "the letter among the papers", |app| {
+            app.world()
+                .resource::<inventory_ui::PlayerThings>()
+                .paper(&letter)
+                .is_some()
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        app.update();
+        read(&mut app, &letter);
+        assert!(reading_shown(&mut app));
+        let page = reading_page(&mut app);
+        app.world_mut().get_mut::<ScrollPosition>(page).unwrap().y = 240.0;
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        assert!(!inventory_open(&app));
+
+        stand_player_at(&mut app, BEFORE_THE_SHELF, 0.0);
+        reach(&mut app, "dev_shelf", Ok(vec!["packet sealed with a red cross"]));
+        tap_overlay_key(&mut app, KeyCode::KeyU);
+        assert!(inventory_open(&app));
+        app.update();
+        assert!(!reading_shown(&mut app), "U shows the shelf, not the letter");
+        assert!(texts(&mut app).contains(&"In the shelf".to_string()));
+
+        read(&mut app, &letter);
+        assert!(reading_shown(&mut app));
+        assert_eq!(app.world().get::<ScrollPosition>(page).unwrap().y, 240.0);
+    }
+
+    /// A load replaces the papers in the player's hands and forgets where any
+    /// was read to (D06). The saved city's player held no paper and reached no
+    /// furniture, so nothing of either is published again, and the letter
+    /// that was open gives way to the sections without a word about it.
+    #[test]
+    fn a_load_forgets_the_papers_in_hand_and_where_they_were_read_to() {
+        let saves = test_saves_dir();
+        let mut app = ready_dev_rooms_app_saving_to(saves.clone());
+        save(&mut app, "unread");
+        let letter = in_the_players_hands(&mut app, &["letter"]).remove(0);
+        update_until(&mut app, "the letter among the papers", |app| {
+            app.world()
+                .resource::<inventory_ui::PlayerThings>()
+                .paper(&letter)
+                .is_some()
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyI);
+        app.update();
+        read(&mut app, &letter);
+        let page = reading_page(&mut app);
+        app.world_mut().get_mut::<ScrollPosition>(page).unwrap().y = 240.0;
+        click(&mut app, "Inv read: back");
+        read(&mut app, &letter);
+        assert!(reading_shown(&mut app));
+        assert!(
+            !app.world()
+                .resource::<inventory_ui::ReadPlaces>()
+                .0
+                .is_empty()
+        );
+
+        load(&mut app, "unread");
+        app.update();
+        for _ in 0..10 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            *app.world().resource::<inventory_ui::PlayerThings>(),
+            inventory_ui::PlayerThings::default()
+        );
+        assert!(
+            app.world()
+                .resource::<inventory_ui::ReadPlaces>()
+                .0
+                .is_empty()
+        );
+        assert!(!reading_shown(&mut app));
+        assert!(
+            !toast(&app).is_some_and(|text| text.ends_with(" is no longer in your hands")),
+            "{:?}",
+            toast(&app)
+        );
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// The dev pack's examiner, who compares a letter with a deed.
+    const EXAMINER: &str = "p009g";
+
+    fn comparisons(app: &App) -> Vec<cathedral_sim::CaseExamination> {
+        app.world()
+            .resource::<case_ui::PlayerCase>()
+            .examinations
+            .clone()
+    }
+
+    /// Stand the examiner still at the player's elbow, under the crosshair,
+    /// and press the Case tab's examine control until her comparison is under
+    /// way. The round ticks before a poll's commands, so a walk it begins on
+    /// that very poll refuses the ask as on the move: she is stood still and
+    /// asked again. Returns her name.
+    fn ask_the_examiner(app: &mut App) -> String {
+        for _ in 0..5 {
+            let name = stand_from(app, EXAMINER, 1.2);
+            {
+                let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+                let sim = engine.world_mut().expect("the engine is live");
+                let her = cathedral_sim::ActorId::from_raw(EXAMINER);
+                sim.characters.get_mut(&her).expect("in the city").state.movement = None;
+            }
+            face(app, Some(EXAMINER));
+            click(app, "Case examine");
+            update_until(app, "the answer to the ask", |app| {
+                !requests(app)
+                    .iter()
+                    .any(|row| row.state == case_ui::RequestState::Pending)
+            });
+            let under_way = comparisons(app).iter().any(|comparison| {
+                matches!(
+                    comparison.state,
+                    cathedral_sim::CaseExaminationState::UnderWay { .. }
+                )
+            });
+            if under_way {
+                return name;
+            }
+            let refusal = requests(app).last().map(|row| row.text.clone());
+            assert!(
+                refusal
+                    .as_deref()
+                    .is_some_and(|text| text.ends_with(" is on the move")),
+                "{refusal:?}"
+            );
+        }
+        panic!("the examiner never stood still to be asked");
+    }
+
+    /// M6 acceptance 5 at the screen. Asked from the Case tab with the letter
+    /// and the deed in hand, the examiner's comparison is listed as taken up
+    /// while it runs, and the granted request never reads as done. A step out
+    /// of her reach breaks it off: the row and the toast say so and why, and
+    /// no account comes of it. Asked again and let come to its end, cut short,
+    /// it is listed as done and her account is under the hall's papers.
+    #[test]
+    fn the_case_tab_lists_a_finished_comparison_and_breaks_off_an_interrupted_one() {
+        let compared = "the letter to the hall and the deed of the yard";
+        let found = cathedral_sim::FactId::from_raw("dev.hall.hands_compared");
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        in_the_players_hands(&mut app, &["letter", "deed"]);
+        update_until(&mut app, "the hall's papers", |app| matters(app).len() == 1);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+
+        let name = ask_the_examiner(&mut app);
+        let under_way = format!("UNDER WAY — {name} is comparing {compared}; done at about ");
+        update_until(&mut app, "the comparison under way", |app| {
+            texts(app).iter().any(|text| text.starts_with(&under_way))
+        });
+        let shown = texts(&mut app);
+        assert!(
+            !shown
+                .iter()
+                .any(|text| text.starts_with("DONE") || text.starts_with("PENDING")),
+            "{shown:?}"
+        );
+
+        stand_from(&mut app, EXAMINER, 30.0);
+        let broken = format!("{name} stopped comparing {compared} at ");
+        let why = ": you went out of each other's reach";
+        let row = format!("BROKEN OFF — {broken}");
+        update_until(&mut app, "the comparison broken off", |app| {
+            texts(app)
+                .iter()
+                .any(|text| text.starts_with(&row) && text.ends_with(why))
+        });
+        assert!(
+            toast(&app).is_some_and(|text| text.starts_with(&broken) && text.ends_with(why)),
+            "{:?}",
+            toast(&app)
+        );
+        assert!(
+            matters(&app)[0].accounts.is_empty(),
+            "a broken-off comparison finds nothing"
+        );
+
+        ask_the_examiner(&mut app);
+        update_until(&mut app, "the comparison under way again", |app| {
+            texts(app).iter().any(|text| text.starts_with(&under_way))
+        });
+        {
+            let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+            let sim = engine.world_mut().expect("the engine is live");
+            let now = sim.current_time.expect("the clock runs").game_days();
+            for examination in &mut sim.things.examinations {
+                examination.due = now;
+            }
+        }
+        update_until(&mut app, "her account", |app| {
+            matters(app)[0]
+                .accounts
+                .iter()
+                .any(|account| account.fact == found)
+        });
+        let account = matters(&app)[0].accounts[0].clone();
+        assert_eq!(account.speaker_name, name);
+        assert_eq!(account.register, "saw it themselves");
+        let done = format!("DONE — {name} compared {compared} at ");
+        update_until(&mut app, "the comparison done", |app| {
+            texts(app).iter().any(|text| text.starts_with(&done))
+        });
+        let shown = texts(&mut app);
+        assert!(shown.contains(&format!("“{}”", account.word)), "{shown:?}");
+        assert_eq!(
+            shown.iter().filter(|text| text.starts_with("DONE")).count(),
+            1,
+            "only the comparison reads done: {shown:?}"
+        );
+        assert!(!shown.iter().any(|text| text.starts_with(&row)), "{shown:?}");
+        assert!(
+            requests(&app)
+                .iter()
+                .all(|request| request.state != case_ui::RequestState::Done),
+            "a granted request gives way and never reads done"
+        );
+    }
+
+    /// M6 acceptance 4's warning, told from the Case tab. The examiner's
+    /// account that the shelf is watched, picked, is told to the keeper under
+    /// the crosshair: the row gives what was told, the keeper holds the
+    /// warning from then on, and the pick stays picked. Told it again, she
+    /// knows it already, and the row says so.
+    #[test]
+    fn case_tell_reaches_the_faced_keeper() {
+        let warning = cathedral_sim::FactId::from_raw("dev.hall.shelf_watched");
+        let keeper_id = cathedral_sim::ActorId::from_raw("p00ao");
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        stage_account(&mut app, EXAMINER, "dev.hall.shelf_watched");
+        update_until(&mut app, "the warning in the player's notes", |app| {
+            matters(app)
+                .first()
+                .is_some_and(|matter| !matter.accounts.is_empty())
+        });
+        let word = matters(&app)[0].accounts[0].word.clone();
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        click(&mut app, "Case tell: dev_hall_papers");
+        assert_eq!(
+            toast(&app).as_deref(),
+            Some("Pick the accounts to tell first")
+        );
+        click(&mut app, "Case account: dev.hall.shelf_watched p009g");
+
+        let keeper = keeper_at_her_post(&mut app);
+        let she_holds = |app: &App| {
+            let engine = app.world().non_send::<local_engine::LocalEngine>();
+            let sim = engine.world().expect("the engine is running");
+            cathedral_sim::knowledge::holds(sim, &keeper_id, &warning).is_some()
+        };
+        assert!(!she_holds(&app));
+        stand_from(&mut app, "p00ao", 1.2);
+        face(&mut app, Some("p00ao"));
+        click(&mut app, "Case tell: dev_hall_papers");
+        let told = format!("DONE — You tell {keeper}: \"{word}\"");
+        update_until(&mut app, &told, |app| texts(app).contains(&told));
+        assert!(she_holds(&app));
+        assert_eq!(picks(&app), 1, "a telling keeps its picks");
+        assert_eq!(marked(&mut app, " — PICKED"), 1);
+
+        stand_from(&mut app, "p00ao", 1.2);
+        face(&mut app, Some("p00ao"));
+        click(&mut app, "Case tell: dev_hall_papers");
+        let again = format!("BROKEN OFF — {keeper} knows that already");
+        update_until(&mut app, &again, |app| texts(app).contains(&again));
+        assert_eq!(picks(&app), 1);
     }
 
     /// M4 acceptance 8, at the screen: a case pack naming somebody this city

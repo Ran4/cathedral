@@ -2756,10 +2756,12 @@ fn a_night_trade_is_not_sent_home_by_curfew() {
         Decision::TravelIntent(_) => panic!("no go_to intent was issued"),
         Decision::SeekShelter(_) => panic!("clear weather creates no shelter intent"),
         Decision::WeatherPause => panic!("no lightning was observed"),
+        Decision::Examine => panic!("nobody asked for a comparison"),
         Decision::EatHeld(_) => panic!("a well-fed tavern worker holds no food to eat"),
         Decision::WalkToLamp(_) | Decision::LightLamp(_) => {
             panic!("a tavern worker carries no taper")
         }
+        Decision::ErrandWalk(_) | Decision::ErrandAct => panic!("nobody set an errand"),
     }
     // And their active Snuffing leg is a work post (the Hungry Ox / Bellstand).
     let leg = active_leg(&round.people[&id].legs, Office::Snuffing, Weekday::Bellday)
@@ -7638,6 +7640,7 @@ fn a_round_edit_that_would_strand_a_live_transform_is_refused_with_the_reason() 
         .round_edit = Some(RoundEdit {
         leg: 0,
         place_id: bellstand.clone(),
+        also: Vec::new(),
     });
     apply_round_edits(&mut round, &mut world, 0.0);
 
@@ -7667,6 +7670,7 @@ fn a_round_edit_that_would_strand_a_live_transform_is_refused_with_the_reason() 
         .round_edit = Some(RoundEdit {
         leg: 1,
         place_id: bellstand,
+        also: Vec::new(),
     });
     apply_round_edits(&mut round, &mut world, 0.0);
     assert_eq!(
@@ -7711,6 +7715,7 @@ fn a_round_edit_that_would_unstaff_a_stall_is_refused_with_the_reason() {
     world.characters.get_mut(&keeper).unwrap().state.round_edit = Some(RoundEdit {
         leg: 0,
         place_id: bellstand,
+        also: Vec::new(),
     });
     apply_round_edits(&mut round, &mut world, 0.0);
 
@@ -9612,4 +9617,943 @@ fn an_errand_to_the_far_end_of_a_room_stays_upstairs() {
         Some(&at("inner_post")),
         "it ends at the room's node nearest the target"
     );
+}
+
+// ------------------------------------------------------- M6: dated errands
+
+/// The Lamplight bell on [`clock_at`]`(Office::Waning)`: the Waning's three
+/// game hours are 450 s on that clock.
+const LAMPLIGHT_BELL: f64 = 450.0;
+/// The dev building's hall post: 2.55 m from where one stands to use the
+/// shelf, and 4 m from the desk and the chest.
+const HALL_POST: Vec3 = Vec3::new(180.5, 4.06, -456.0);
+/// The hall's west node, out of reach of the shelf.
+const HALL_WEST: Vec3 = Vec3::new(178.5, 4.06, -454.8);
+/// Before the shelf.
+const BY_THE_SHELF: Vec3 = Vec3::new(182.85, 4.06, -456.3);
+/// The one fact of [`hall_pack`]'s inquiry.
+const WATCHED: &str = "test.shelf_watched";
+
+/// A packet on the dev hall's shelf, the desk key in KEEPER's hands, and her
+/// errand: the packet to the desk at Lamplight, or to the chest once she
+/// holds the warning WITNESS has seen, which is the fact of an inquiry.
+fn hall_pack() -> String {
+    serde_json::json!({
+        "schema_version": 1,
+        "facts": [{"id": WATCHED, "topic": "talk",
+            "said": "somebody watches the hall's shelf from the yard",
+            "seeded": ["witness"], "decays": false}],
+        "inquiries": [{"id": "test_papers", "title": "The hall's papers",
+            "reviewer": "witness", "review_office": "snuffing", "facts": [WATCHED],
+            "sources_needed": 1, "finding": "The shelf is watched."}],
+        "keys": [{"holder": "keeper", "pattern": "desk"}],
+        "things": [{"id": "packet", "in": "dev_shelf", "kind": "sealed_packet",
+            "display": "packet sealed with a red cross"}],
+        "errands": [{"actor": "keeper", "office": "lamplight", "thing": "packet",
+            "to": "dev_desk",
+            "warned": {"fact": WATCHED, "put_in": "dev_chest"}}]
+    })
+    .to_string()
+}
+
+/// The dev building's hall five real seconds before the Lamplight bell, with
+/// [`hall_pack`] in: KEEPER at the hall post, WITNESS across the hall and the
+/// player at the shelf. Both are fed, and their rounds are emptied and
+/// pinned, so the errand is all that moves anybody.
+struct Hall {
+    world: World,
+    round: Round,
+    nav: std::sync::Arc<NavData>,
+    clock: WorldClock,
+    now: f64,
+    keeper: ActorId,
+    witness: ActorId,
+    packet: ItemId,
+}
+
+impl Hall {
+    fn new() -> Self {
+        let nav = std::sync::Arc::new(
+            nav()
+                .with_rooms(crate::rooms::ROOMS_JSON)
+                .expect("the rooms layer attaches"),
+        );
+        let clock = clock_at(Office::Waning);
+        let now = LAMPLIGHT_BELL - 5.0;
+        let mut world = base_world();
+        world.nav = Some(std::sync::Arc::clone(&nav));
+        world.door_states = nav.rooms().initial_states();
+        world.current_time = Some(clock.at(now));
+        world.add_character(person(
+            "keeper",
+            HALL_POST,
+            Some("mason"),
+            Significance::Minor,
+        ));
+        // Clear of every way across the hall.
+        world.add_character(person(
+            "witness",
+            Vec3::new(179.0, 4.06, -457.2),
+            None,
+            Significance::Minor,
+        ));
+        let (keeper, witness) = (ActorId::from_raw("keeper"), ActorId::from_raw("witness"));
+        let mut you = person("player", BY_THE_SHELF, None, Significance::Minor);
+        you.sheet.control = Control::Player;
+        you.state.knows.extend([keeper.clone(), witness.clone()]);
+        world.add_character(you);
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, now, &clock);
+        // The seed stands an authored body it finds off the street plane on
+        // the nearest street, as it would a bad import; she belongs upstairs.
+        world
+            .characters
+            .get_mut(&keeper)
+            .expect("in the hall")
+            .state
+            .position_m = HALL_POST;
+        crate::inquiry::install(&mut world, &hall_pack()).expect("the pack installs");
+        for id in [&keeper, &witness] {
+            let needs = &mut world.characters.get_mut(id).expect("in the hall").state.needs;
+            needs.thirst = THIRST_MAX;
+            needs.hunger = HUNGER_MAX;
+            let townsperson = round.people.get_mut(id).expect("enrolled");
+            townsperson.legs.clear();
+            townsperson.leash_m = 0.0;
+        }
+        let packet = world.things.errands[0].item.clone();
+        Self {
+            world,
+            round,
+            nav,
+            clock,
+            now,
+            keeper,
+            witness,
+            packet,
+        }
+    }
+
+    /// A quarter second, as the engine polls: the clock, the movers, the end
+    /// of any errand whose office is over, and the round, `held` in talk.
+    fn beat(&mut self, held: &BTreeSet<ActorId>) {
+        const DT: f64 = 0.25;
+        self.now += DT;
+        self.world.current_time = Some(self.clock.at(self.now));
+        self.world.step_movement(DT, &self.nav, None);
+        crate::things::tick(&mut self.world);
+        tick(
+            &mut self.round,
+            &mut self.world,
+            &self.nav,
+            &self.clock,
+            self.now,
+            &player(),
+            held,
+        );
+    }
+
+    /// Beat until `done`, failing after a real minute.
+    fn until(&mut self, held: &BTreeSet<ActorId>, what: &str, done: impl Fn(&Hall) -> bool) {
+        for _ in 0..240 {
+            if done(self) {
+                return;
+            }
+            self.beat(held);
+        }
+        panic!("{what} did not happen within a real minute");
+    }
+
+    /// The piece the packet lies in, or `None` while somebody holds it.
+    fn lies_in(&self) -> Option<&str> {
+        self.world.things.placed.get(&self.packet).map(String::as_str)
+    }
+
+    fn put_away(&self) -> bool {
+        self.lies_in().is_some_and(|piece| piece != "dev_shelf")
+    }
+
+    fn carried(&self) -> bool {
+        self.world.characters[&self.keeper]
+            .holds()
+            .contains(&self.packet)
+    }
+
+    /// The witness's account of the warning, given to the player through the
+    /// Case tab's ask control.
+    fn ask_the_witness(&mut self) {
+        crate::inquiry::ask(&mut self.world, &self.witness, "test_papers")
+            .expect("the witness gives her account");
+    }
+
+    fn the_warning(&self) -> (crate::ids::FactId, ActorId) {
+        (crate::ids::FactId::from_raw(WATCHED), self.witness.clone())
+    }
+
+    fn keeper_holds_the_warning(&self) -> bool {
+        crate::knowledge::holds(
+            &self.world,
+            &self.keeper,
+            &crate::ids::FactId::from_raw(WATCHED),
+        )
+        .is_some()
+    }
+
+    fn keeper_remembers(&self, line: &str) -> bool {
+        self.world.characters[&self.keeper]
+            .recent_history()
+            .iter()
+            .any(|said| said == line)
+    }
+}
+
+/// Acceptance 4, unwarned: nothing stirs in the Waning, and at the Lamplight
+/// bell the keeper takes the packet off the shelf into first place in her
+/// hands, where the hall sees what she carries, then puts it in her desk,
+/// which her key opens. She remembers both moves, and the errand is done.
+#[test]
+fn at_lamplight_the_keeper_carries_the_packet_from_the_shelf_to_the_desk() {
+    let mut hall = Hall::new();
+    let idle = BTreeSet::new();
+    while hall.now < LAMPLIGHT_BELL - 0.5 {
+        hall.beat(&idle);
+        assert_eq!(hall.lies_in(), Some("dev_shelf"), "nothing is due in the Waning");
+    }
+    hall.until(&idle, "the packet taken", Hall::carried);
+    assert_eq!(hall.clock.at(hall.now).office, Office::Lamplight);
+    assert_eq!(
+        hall.world.characters[&hall.keeper].holds()[0],
+        hall.packet,
+        "the taken packet is first in her hands"
+    );
+    assert_eq!(hall.lies_in(), None);
+    hall.until(&idle, "the packet put away", Hall::put_away);
+    assert_eq!(hall.lies_in(), Some("dev_desk"));
+    assert!(hall.world.things.errands.is_empty(), "the errand is done");
+    assert!(hall.keeper_remembers("You take the packet sealed with a red cross from the shelf."));
+    assert!(hall.keeper_remembers("You put the packet sealed with a red cross in the desk."));
+    hall.world.assert_invariants();
+}
+
+/// Acceptance 4, warned through the Case tab's tell path: told the warning
+/// out of the player's notes, the keeper holds it from the player, and at the
+/// Lamplight bell she puts the packet in the chest instead.
+#[test]
+fn told_the_warning_the_keeper_puts_the_packet_in_the_chest() {
+    let mut hall = Hall::new();
+    hall.ask_the_witness();
+    let pick = hall.the_warning();
+    let told = crate::inquiry::tell(&mut hall.world, &hall.keeper, &[pick])
+        .expect("the keeper is told");
+    let word = "\"somebody watches the hall's shelf from the yard\"";
+    assert_eq!(told, format!("You tell KEEPER: {word}"));
+    assert!(
+        hall.world.characters[&hall.keeper]
+            .inbox()
+            .iter()
+            .any(|line| line.ends_with(&format!(" told you: {word}."))),
+        "she is told who told her"
+    );
+    let warning = crate::knowledge::holds(
+        &hall.world,
+        &hall.keeper,
+        &crate::ids::FactId::from_raw(WATCHED),
+    )
+    .expect("she holds the warning");
+    assert_eq!(
+        (warning.hops, warning.from),
+        (2, Some(player())),
+        "one remove beyond the player's own"
+    );
+    hall.until(&BTreeSet::new(), "the packet put away", Hall::put_away);
+    assert_eq!(hall.lies_in(), Some("dev_chest"));
+    assert!(hall.keeper_remembers("You put the packet sealed with a red cross in the chest."));
+}
+
+/// V37: a warning the player only has in their notes changes nothing. The
+/// witness's account is on the player's record, the keeper never heard it,
+/// and the packet goes in the desk.
+#[test]
+fn a_warning_only_in_the_players_notes_changes_nothing() {
+    let mut hall = Hall::new();
+    hall.ask_the_witness();
+    let notes = &hall.world.knowledge.player_learned[&hall.the_warning().0];
+    assert!(notes.accounts.iter().any(|account| account.speaker == hall.witness));
+    assert!(!hall.keeper_holds_the_warning());
+    hall.until(&BTreeSet::new(), "the packet put away", Hall::put_away);
+    assert_eq!(hall.lies_in(), Some("dev_desk"));
+}
+
+/// The telling is the last thing gossip crowds out of her: told the warning
+/// at the Dayspring bell, then given seven fresh words from the street just
+/// before Lamplight, more than she can keep, the keeper still holds it at the
+/// Lamplight bell and puts the packet in the chest. Eleven game hours on, a
+/// telling that cooled would be colder than every fresh word, and go first.
+#[test]
+fn a_told_warning_outlasts_a_crowd_of_fresh_words() {
+    let mut hall = Hall::new();
+    let dayspring = LAMPLIGHT_BELL - 11.0 * 150.0;
+    assert_eq!(hall.clock.at(dayspring).office, Office::Dayspring);
+    hall.world.current_time = Some(hall.clock.at(dayspring));
+    hall.ask_the_witness();
+    let pick = hall.the_warning();
+    crate::inquiry::tell(&mut hall.world, &hall.keeper, &[pick]).expect("the keeper is told");
+    hall.world.current_time = Some(hall.clock.at(hall.now));
+    let words: Vec<serde_json::Value> = (0..7)
+        .map(|n| {
+            serde_json::json!({"id": format!("test.word{n}"), "topic": "talk",
+                "said": format!("word {n} of the street"), "seeded": ["witness"]})
+        })
+        .collect();
+    let pack = serde_json::json!({"schema_version": 1, "facts": words});
+    crate::inquiry::install(&mut hall.world, &pack.to_string()).expect("the words are abroad");
+    let today = hall.world.current_time.map(|time| time.game_days());
+    for n in 0..7 {
+        let key = hall
+            .world
+            .knowledge
+            .key_of(&crate::ids::FactId::from_raw(format!("test.word{n}")))
+            .expect("the word is in the store");
+        let fresh = crate::knowledge::Telling {
+            hops: 1,
+            from: Some(hall.witness.clone()),
+            heat: crate::knowledge::HOP_LOSS,
+            view: crate::knowledge::FactView::default(),
+        };
+        crate::knowledge::learn(&mut hall.world, &hall.keeper, key, fresh, today);
+    }
+    assert_eq!(
+        crate::knowledge::holdings_of(&hall.world, &hall.keeper).len(),
+        crate::knowledge::HOLDINGS_MAX,
+        "she could not keep them all"
+    );
+    assert!(hall.keeper_holds_the_warning(), "and the telling is not what went");
+    hall.until(&BTreeSet::new(), "the packet put away", Hall::put_away);
+    assert_eq!(hall.lies_in(), Some("dev_chest"));
+}
+
+/// The packet is gone before Lamplight: the player has taken it. The keeper,
+/// across the hall, walks to the shelf for it, finds nothing there and gives
+/// the errand up, remembering why; nothing moves.
+#[test]
+fn a_packet_already_taken_ends_the_errand_at_the_empty_shelf() {
+    let mut hall = Hall::new();
+    hall.world
+        .characters
+        .get_mut(&hall.keeper)
+        .expect("in the hall")
+        .state
+        .position_m = HALL_WEST;
+    crate::things::take(&mut hall.world, &player(), "dev_shelf", &hall.packet)
+        .expect("the player takes the packet");
+    hall.until(&BTreeSet::new(), "the errand given up", |hall| {
+        hall.world.things.errands.is_empty()
+    });
+    let rooms = hall.nav.rooms();
+    let shelf = rooms.furniture("dev_shelf").expect("rooms.json has a shelf");
+    let at = hall.world.characters[&hall.keeper].position_m();
+    assert!(
+        at.distance(HALL_WEST) > 1.0 && rooms.reaches(shelf, at),
+        "she walked to the shelf, to {at:?}"
+    );
+    assert!(hall.keeper_remembers(
+        "You went to the shelf for the packet sealed with a red cross, and it was not there."
+    ));
+    assert!(
+        hall.world.characters[&player()].holds().contains(&hall.packet),
+        "nothing moved"
+    );
+    assert!(!hall.carried());
+}
+
+/// An errand its office ends on is dropped where it stands. Held in talk from
+/// just after she took the packet, the keeper waits, the errand being owed
+/// when the talk began; at the Snuffing the errand is gone, she remembers the
+/// time going by, and the packet stays in her hands.
+#[test]
+fn an_errand_left_undone_ends_with_its_office() {
+    let mut hall = Hall::new();
+    hall.until(&BTreeSet::new(), "the packet taken", Hall::carried);
+    let hold = warm(&hall.keeper);
+    hall.beat(&hold);
+    assert!(hall.round.owed_at_hold[&hall.keeper].errand);
+    for _ in 0..40 {
+        hall.beat(&hold);
+    }
+    assert!(
+        !hall.world.characters[&hall.keeper].is_walking() && hall.carried(),
+        "a talk begun with the errand under way holds it"
+    );
+
+    hall.now = LAMPLIGHT_BELL + 451.0;
+    hall.world.current_time = Some(hall.clock.at(hall.now));
+    assert_eq!(hall.clock.at(hall.now).office, Office::Snuffing);
+    assert_eq!(
+        crate::things::tick(&mut hall.world),
+        ["[things] keeper's errand lapsed unfinished at 21:00 on day 0"]
+    );
+    assert!(hall.world.things.errands.is_empty());
+    assert!(hall.keeper_remembers(
+        "You did not get the packet sealed with a red cross into the desk in time."
+    ));
+    hall.beat(&BTreeSet::new());
+    assert!(hall.carried(), "the packet stays where her last move left it");
+    assert_eq!(hall.lies_in(), None);
+}
+
+/// A talk begun in the Waning, before the errand was due, gives the keeper one
+/// excuse turn when the Lamplight bell rings; then she takes the packet with
+/// the talk still warm.
+#[test]
+fn a_talk_begun_before_lamplight_breaks_for_the_errand_after_one_excuse() {
+    let mut hall = Hall::new();
+    let hold = warm(&hall.keeper);
+    hall.beat(&hold);
+    assert!(
+        !hall.round.owed_at_hold[&hall.keeper].errand,
+        "nothing was owed in the Waning"
+    );
+    hall.until(&hold, "the excuse turn", |hall| {
+        hall.world.characters[&hall.keeper]
+            .inbox()
+            .iter()
+            .any(|line| line == DUTY_PRESSURE)
+    });
+    assert_eq!(hall.clock.at(hall.now).office, Office::Lamplight);
+    assert_eq!(
+        hall.lies_in(),
+        Some("dev_shelf"),
+        "the excuse turn comes before the errand"
+    );
+    hall.until(&hold, "the packet taken mid-talk", Hall::carried);
+}
+
+/// The errand outranks a walk under way. A keeper whose walk out of the hall
+/// carries her past the shelf takes the packet where she is when she next
+/// looks round, and stands there.
+#[test]
+fn a_keeper_who_reaches_the_shelf_mid_walk_stops_there() {
+    let mut hall = Hall::new();
+    let idle = BTreeSet::new();
+    hall.round
+        .people
+        .get_mut(&hall.keeper)
+        .expect("enrolled")
+        .next_decision = LAMPLIGHT_BELL + 100.0;
+    while hall.now < LAMPLIGHT_BELL {
+        hall.beat(&idle);
+    }
+    let nav = std::sync::Arc::clone(&hall.nav);
+    let rooms = nav.rooms();
+    let node = |id: &str| {
+        rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .expect("an authored rooms node")
+            .at
+    };
+    let out: Vec<Vec3> = ["hall_b", "door_b", "gallery_b", "gallery_a", "stair_top"]
+        .into_iter()
+        .map(&node)
+        .collect();
+    set_route(&mut hall.world, &hall.keeper, out.clone());
+    {
+        let townsperson = hall.round.people.get_mut(&hall.keeper).expect("enrolled");
+        townsperson.phase = Phase::Travelling;
+        townsperson.travel_target = out.last().copied();
+        townsperson.next_decision = hall.now + 0.5;
+    }
+    hall.until(&idle, "the packet taken", Hall::carried);
+    let at = hall.world.characters[&hall.keeper].position_m();
+    let shelf = rooms.furniture("dev_shelf").expect("rooms.json has a shelf");
+    assert!(rooms.reaches(shelf, at), "{at:?}");
+    assert!(
+        at.distance(HALL_POST) > 0.5 && at.distance(node("hall_b")) > 0.5,
+        "taken between the post and the door, at {at:?}"
+    );
+    hall.beat(&idle);
+    let keeper = &hall.world.characters[&hall.keeper];
+    assert!(
+        !keeper.is_walking() && keeper.position_m().distance(at) < 0.05,
+        "she stops there"
+    );
+}
+
+// ------------------------------------------------------- M6: comparisons
+
+/// The Waning bell on [`clock_on`]`(Office::HighWick, 1)`: High Wick's three
+/// game hours are 450 s on that clock, where a game minute is 2.5 s.
+const WANING_BELL: f64 = 450.0;
+/// Where the warden stands when a comparison is asked of him: away from his
+/// yard, so his round is owed a walk.
+const FORECOURT: Vec3 = Vec3::new(0.0, WALK_Y, 95.0);
+/// The fact of [`bench_pack`]'s inquiry the warden saw.
+const GATE_SEEN: &str = "test.gate_seen";
+/// What [`bench_pack`]'s comparison finds.
+const HANDS: &str = "test.hands";
+
+/// The warden's way of comparing a letter and a deed, twenty game minutes
+/// long, whose finding is a fact of an inquiry he reviews himself.
+fn bench_pack() -> String {
+    serde_json::json!({
+        "schema_version": 1,
+        "facts": [{"id": GATE_SEEN, "topic": "talk", "said": "the yard gate stood open all night",
+            "seeded": ["b4hst"], "decays": false}],
+        "inquiries": [{"id": "test_papers", "title": "The yard's papers", "reviewer": "b4hst",
+            "review_office": "snuffing", "facts": [GATE_SEEN, HANDS], "sources_needed": 1,
+            "finding": "One hand wrote both."}],
+        "examinations": [{"examiner": "b4hst", "kinds": ["letter", "deed"],
+            "game_minutes": 20, "fact": HANDS,
+            "said": "the letter and the deed are written in one hand"}]
+    })
+    .to_string()
+}
+
+/// The warden at the forecourt at 14:44 on a working day, 40 real seconds
+/// before the Waning bell, fed and watered, his round seeded and
+/// [`bench_pack`] in; the player at his shoulder, carrying a letter and a
+/// deed.
+struct Bench {
+    world: World,
+    round: Round,
+    nav: NavData,
+    clock: WorldClock,
+    now: f64,
+    warden: ActorId,
+    letter: ItemId,
+    deed: ItemId,
+}
+
+impl Bench {
+    const BEAT: f64 = 0.25;
+
+    fn new() -> Self {
+        let nav = nav();
+        let clock = clock_on(Office::HighWick, 1);
+        let now = WANING_BELL - 40.0;
+        let warden = ActorId::from_raw("b4hst");
+        let mut world = base_world();
+        world.current_time = Some(clock.at(now));
+        world.add_character(person(
+            "b4hst",
+            FORECOURT,
+            Some("mason"),
+            Significance::Major,
+        ));
+        let mut you = person(
+            "player",
+            FORECOURT + Vec3::new(1.2, 0.0, 0.0),
+            None,
+            Significance::Minor,
+        );
+        you.sheet.control = Control::Player;
+        you.state.knows.insert(warden.clone());
+        world.add_character(you);
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, now, &clock);
+        crate::inquiry::install(&mut world, &bench_pack()).expect("the pack installs");
+        let needs = &mut world
+            .characters
+            .get_mut(&warden)
+            .expect("at the forecourt")
+            .state
+            .needs;
+        needs.thirst = THIRST_MAX;
+        needs.hunger = HUNGER_MAX;
+        let [letter, deed] =
+            [("letter", "letter to the hall"), ("deed", "deed of the yard")].map(|(kind, display)| {
+                let paper = StockSpec {
+                    kind: kind.into(),
+                    metadata: BTreeMap::from([("display".to_string(), display.to_string())]),
+                    quantity: 1,
+                };
+                world
+                    .add_stock(&player(), &paper, &format!("test:{kind}"))
+                    .expect("in the player's hands")
+            });
+        Self {
+            world,
+            round,
+            nav,
+            clock,
+            now,
+            warden,
+            letter,
+            deed,
+        }
+    }
+
+    /// The player asks the warden to compare what they carry.
+    fn begin(&mut self) -> String {
+        crate::things::examine(&mut self.world, &self.warden).expect("the warden begins")
+    }
+
+    /// One engine poll: the clock, the movers, what is due or broken off,
+    /// and the round.
+    fn beat(&mut self) {
+        self.now += Self::BEAT;
+        self.world.current_time = Some(self.clock.at(self.now));
+        self.world.step_movement(Self::BEAT, &self.nav, None);
+        crate::things::tick(&mut self.world);
+        tick(
+            &mut self.round,
+            &mut self.world,
+            &self.nav,
+            &self.clock,
+            self.now,
+            &player(),
+            &BTreeSet::new(),
+        );
+    }
+
+    /// Beat until `done`, failing after a real minute.
+    fn until(&mut self, what: &str, done: impl Fn(&Bench) -> bool) {
+        for _ in 0..240 {
+            if done(self) {
+                return;
+            }
+            self.beat();
+        }
+        panic!("{what} did not happen within a real minute");
+    }
+
+    /// How the warden's comparison ended, while it has.
+    fn end(&self) -> Option<&crate::things::End> {
+        self.world.things.examinations.first()?.end.as_ref()
+    }
+
+    fn found_anything(&self) -> bool {
+        let hands = crate::ids::FactId::from_raw(HANDS);
+        self.world.knowledge.key_of(&hands).is_some()
+            || self.world.knowledge.player_learned.contains_key(&hands)
+    }
+
+    fn walking(&self) -> bool {
+        self.world.characters[&self.warden].is_walking()
+    }
+}
+
+/// Acceptance 5, held. Asked at 14:44, the warden is told when he will be
+/// done, and at 15:04, and not a beat before, the comparison is held: its
+/// finding is installed once, seeded to him alone, and the player's notes
+/// carry his account of it as somebody who saw it, which he then takes as the
+/// matter's reviewer. Nothing more is recorded however long the player waits.
+#[test]
+fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
+    let mut bench = Bench::new();
+    assert_eq!(
+        bench.begin(),
+        "B4HST begins to compare the letter to the hall and the deed of the yard; done at about \
+         15:04 on day 1"
+    );
+    assert_eq!(
+        bench.world.characters[&bench.warden].inbox().last().map(String::as_str),
+        Some(
+            "A stranger (id player) asked you to compare the letter to the hall and the deed of \
+             the yard, and you will be done at about 15:04 on day 1."
+        )
+    );
+    let due = bench.world.things.examinations[0].due;
+    while bench.clock.at(bench.now + Bench::BEAT).game_days() < due {
+        bench.beat();
+        assert_eq!(bench.end(), None, "under way until it is due");
+        assert!(!bench.found_anything(), "nothing is found before it is done");
+    }
+    bench.beat();
+    let held = bench.world.current_time.expect("a clocked world");
+    assert_eq!(bench.end(), Some(&crate::things::End::Held(held)));
+
+    let hands = crate::ids::FactId::from_raw(HANDS);
+    let fact = bench
+        .world
+        .knowledge
+        .fact_by_id(&hands)
+        .expect("the finding is installed");
+    assert_eq!(fact.seeded, BTreeSet::from([bench.warden.clone()]));
+    assert!(!fact.decays, "a standing fact");
+    let accounts = bench.world.knowledge.player_learned[&hands].accounts.clone();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(
+        (
+            &accounts[0].speaker,
+            accounts[0].origin.as_ref(),
+            accounts[0].word.as_str()
+        ),
+        (
+            &bench.warden,
+            Some(&bench.warden),
+            "the letter and the deed are written in one hand"
+        ),
+        "his own account, of what he saw"
+    );
+    crate::inquiry::lodge(
+        &mut bench.world,
+        "test_papers",
+        &[(hands.clone(), bench.warden.clone())],
+    )
+    .expect("the reviewer takes it");
+    assert_eq!(bench.world.inquiries[0].lodged.len(), 1);
+
+    for _ in 0..80 {
+        bench.beat();
+    }
+    assert_eq!(bench.end(), Some(&crate::things::End::Held(held)), "held once");
+    assert_eq!(
+        bench.world.knowledge.player_learned[&hands].accounts,
+        accounts,
+        "and recorded once"
+    );
+}
+
+/// The Waning bell rings mid-comparison and the warden's afternoon leg falls
+/// due with it. He stands where he is and finishes, and only then sets off
+/// for the lodge.
+#[test]
+fn an_examiner_whose_leg_comes_due_mid_comparison_stays_and_finishes() {
+    let mut bench = Bench::new();
+    let lodge = bench.round.people[&bench.warden]
+        .legs
+        .iter()
+        .find(|leg| leg.from == Office::Waning)
+        .expect("the warden's afternoon is authored")
+        .at;
+    let at = bench.world.characters[&bench.warden].position_m();
+    bench.begin();
+    let mut rang = false;
+    while bench.end().is_none() {
+        bench.beat();
+        rang |= bench.clock.at(bench.now).office == Office::Waning;
+        let warden = &bench.world.characters[&bench.warden];
+        // The beat that holds it may lay his next walk; it has not begun.
+        assert!(
+            warden.position_m().distance(at) < 0.05
+                && (bench.end().is_some() || !warden.is_walking()),
+            "he stays at it, not at {:?}",
+            warden.position_m()
+        );
+        assert!(bench.now < WANING_BELL + 60.0, "the comparison never ended");
+    }
+    assert!(rang, "the bell rang mid-comparison");
+    assert!(matches!(bench.end(), Some(crate::things::End::Held(_))));
+    bench.until("the walk to his afternoon leg", Bench::walking);
+    assert_eq!(bench.round.people[&bench.warden].travel_target, Some(lodge));
+}
+
+/// Mid-comparison the warden's own mind sends him to the Wickmarket. The
+/// `go_to` is taken and its clock runs, but he stands at the comparison until
+/// it is held, and only then sets off.
+#[test]
+fn an_examiner_who_goes_to_somewhere_mid_comparison_finishes_first() {
+    let mut bench = Bench::new();
+    bench.world.nav = Some(std::sync::Arc::new(bench.nav.clone()));
+    let wickmarket = bench.world.places.named("The Wickmarket").expect("baked");
+    let (place_id, point) = (wickmarket.id.clone(), wickmarket.point);
+    bench
+        .world
+        .characters
+        .get_mut(&bench.warden)
+        .expect("the warden")
+        .state
+        .places_known
+        .insert(place_id.clone());
+    let at = bench.world.characters[&bench.warden].position_m();
+    bench.begin();
+    bench.beat();
+    apply_action(
+        &mut bench.world,
+        &bench.warden,
+        "go_to",
+        &json!({"place_id": place_id.as_str()}),
+    )
+    .expect("the verb takes it");
+    while bench.end().is_none() {
+        bench.beat();
+        let warden = &bench.world.characters[&bench.warden];
+        assert!(
+            warden.position_m().distance(at) < 0.05
+                && (bench.end().is_some() || !warden.is_walking()),
+            "he stays at it, not at {:?}",
+            warden.position_m()
+        );
+        assert!(bench.now < WANING_BELL + 60.0, "the comparison never ended");
+    }
+    assert!(
+        matches!(bench.end(), Some(crate::things::End::Held(_))),
+        "{:?}",
+        bench.end()
+    );
+    assert!(
+        bench.world.characters[&bench.warden].state.intent.is_some(),
+        "the errand outlives the comparison"
+    );
+    bench.until("the walk to the Wickmarket", Bench::walking);
+    let warden = &bench.round.people[&bench.warden];
+    assert!(warden.travel_for_intent);
+    assert_eq!(warden.travel_target, Some(point));
+}
+
+/// Acceptance 5, broken off. A comparison goes no further once the player
+/// steps out of the examiner's reach, gives a paper away or pockets one, or
+/// the examiner leaves the city: it is broken off on the next beat with its
+/// reason, and nothing is found when it would have been due.
+#[test]
+fn a_comparison_broken_off_finds_nothing() {
+    let player_away = |bench: &mut Bench| {
+        let you = bench.world.characters.get_mut(&player()).expect("the player");
+        you.state.position_m = FORECOURT + Vec3::new(10.0, 0.0, 0.0);
+    };
+    let deed_given = |bench: &mut Bench| {
+        bench
+            .world
+            .transfer_item_quantity(&player(), &bench.warden, &bench.deed, 1, "test:give")
+            .expect("the deed is given");
+    };
+    let letter_pocketed = |bench: &mut Bench| {
+        let pocket = serde_json::json!({"item_id": bench.letter.as_str(), "slot": "mouth"});
+        crate::actions::apply_action(&mut bench.world, &player(), "pocket_item", &pocket)
+            .expect("into the cheek");
+    };
+    let warden_gone = |bench: &mut Bench| {
+        let warden = bench.world.characters.get_mut(&bench.warden).expect("the warden");
+        warden.state.presence = crate::Presence::BeyondTheWalls;
+    };
+    let cases: [(&str, &dyn Fn(&mut Bench)); 4] = [
+        ("you went out of each other's reach", &player_away),
+        (
+            "the deed of the yard was no longer in your hands to compare",
+            &deed_given,
+        ),
+        (
+            "the letter to the hall was no longer in your hands to compare",
+            &letter_pocketed,
+        ),
+        ("the examiner left the city", &warden_gone),
+    ];
+    for (why, part) in cases {
+        let mut bench = Bench::new();
+        bench.begin();
+        bench.beat();
+        assert_eq!(bench.end(), None, "{why}: under way");
+        part(&mut bench);
+        bench.beat();
+        let broken = bench.world.current_time.expect("a clocked world");
+        let expected = crate::things::End::BrokenOff {
+            at: broken,
+            why: why.to_string(),
+        };
+        assert_eq!(bench.end(), Some(&expected));
+        while bench.now < WANING_BELL + 30.0 {
+            bench.beat();
+        }
+        assert_eq!(bench.end(), Some(&expected), "{why}: it stays broken off");
+        assert!(!bench.found_anything(), "{why}: and finds nothing");
+    }
+}
+
+/// A comparison is asked of somebody within reach and standing, who is at no
+/// other, and who knows a way to compare two things the player carries whole
+/// and free. Each refusal says why and changes nothing.
+#[test]
+fn a_moving_busy_or_unequipped_examiner_is_refused() {
+    use crate::error::ActionErrorCode;
+    fn refused(bench: &mut Bench, examiner: &ActorId) -> (crate::error::ActionErrorCode, String) {
+        let before = bench.world.clone();
+        let error =
+            crate::things::examine(&mut bench.world, examiner).expect_err("the ask is refused");
+        assert!(bench.world == before, "a refusal changes nothing");
+        (error.code, error.message)
+    }
+    let refusal = |code: ActionErrorCode, message: &str| (code, message.to_string());
+
+    let mut bench = Bench::new();
+    assert_eq!(
+        refused(&mut bench, &player()),
+        refusal(
+            ActionErrorCode::UnknownTarget,
+            "there is nobody by that id to ask"
+        )
+    );
+    let warden = bench.warden.clone();
+    bench.until("the warden setting off for his yard", Bench::walking);
+    assert_eq!(
+        refused(&mut bench, &warden),
+        refusal(ActionErrorCode::InvalidAction, "B4HST is on the move")
+    );
+
+    let mut bench = Bench::new();
+    bench
+        .world
+        .characters
+        .get_mut(&player())
+        .expect("the player")
+        .state
+        .position_m = FORECOURT + Vec3::new(10.0, 0.0, 0.0);
+    assert_eq!(
+        refused(&mut bench, &warden),
+        refusal(ActionErrorCode::OutOfRange, "B4HST is out of reach")
+    );
+
+    let mut bench = Bench::new();
+    bench.begin();
+    assert_eq!(
+        refused(&mut bench, &warden),
+        refusal(
+            ActionErrorCode::InvalidAction,
+            "B4HST is already comparing the letter to the hall and the deed of the yard"
+        )
+    );
+
+    let mut bench = Bench::new();
+    let pocket = serde_json::json!({"item_id": bench.letter.as_str(), "slot": "mouth"});
+    crate::actions::apply_action(&mut bench.world, &player(), "pocket_item", &pocket)
+        .expect("into the cheek");
+    assert_eq!(
+        refused(&mut bench, &warden),
+        refusal(
+            ActionErrorCode::InvalidAction,
+            "B4HST has nothing to compare in what you carry"
+        )
+    );
+}
+
+/// The body outranks the bench. Parched, the warden sets off for the well
+/// mid-comparison, and it is broken off as he leaves the player's reach,
+/// finding nothing.
+#[test]
+fn a_needs_rung_that_walks_the_examiner_off_breaks_the_comparison_off() {
+    let mut bench = Bench::new();
+    bench.begin();
+    let well = bench
+        .round
+        .sources
+        .iter()
+        .position(|source| source.name == "Ford Well")
+        .expect("the Ford Well is a source");
+    bench
+        .round
+        .people
+        .get_mut(&bench.warden)
+        .expect("enrolled")
+        .source = Some(well);
+    bench
+        .world
+        .characters
+        .get_mut(&bench.warden)
+        .expect("at the forecourt")
+        .state
+        .needs
+        .thirst = 0.0;
+    bench.until("the comparison broken off", |bench| bench.end().is_some());
+    assert!(
+        matches!(
+            bench.end(),
+            Some(crate::things::End::BrokenOff { why, .. })
+                if why == "you went out of each other's reach"
+        ),
+        "{:?}",
+        bench.end()
+    );
+    assert!(bench.walking(), "on his way to the well");
+    assert!(!bench.found_anything());
 }

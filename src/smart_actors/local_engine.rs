@@ -1521,6 +1521,22 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
             inquiry_id,
             accounts,
         },
+        BridgeCommand::PlayerTell {
+            request_id,
+            target_id,
+            accounts,
+        } => EngineCommand::PlayerTell {
+            request_id,
+            target_id: SimActorId::from_raw(target_id.0),
+            accounts,
+        },
+        BridgeCommand::PlayerExamine {
+            request_id,
+            examiner,
+        } => EngineCommand::PlayerExamine {
+            request_id,
+            examiner: SimActorId::from_raw(examiner.0),
+        },
         BridgeCommand::PlayerDoor {
             request_id,
             door,
@@ -1530,6 +1546,19 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
         } => EngineCommand::PlayerDoor {
             request_id,
             door,
+            op,
+            position_m: to_sim(position_m),
+            spatial_seq: to_seq(spatial_seq),
+        },
+        BridgeCommand::PlayerFurniture {
+            request_id,
+            furniture,
+            op,
+            position_m,
+            spatial_seq,
+        } => EngineCommand::PlayerFurniture {
+            request_id,
+            furniture,
             op,
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),

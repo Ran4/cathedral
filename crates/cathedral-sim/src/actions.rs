@@ -112,7 +112,7 @@ fn apply_action_with_context(
     result
 }
 
-fn inventory_action_error(error: InventoryError) -> ActionError {
+pub(crate) fn inventory_action_error(error: InventoryError) -> ActionError {
     let code = match error.code {
         InventoryErrorCode::UnknownActor => ActionErrorCode::UnknownActor,
         InventoryErrorCode::UnknownItem => ActionErrorCode::UnknownItem,
@@ -553,7 +553,7 @@ fn indefinite_article(name: &str) -> &'static str {
 /// The bare counted noun — "herring" / "3 sparks" — for the "the {noun}" and
 /// "the offered {noun}" positions (accept/decline/retract), where no article is
 /// wanted. `n <= 1` is the singular display name, byte-identical to today.
-fn counted_noun(world: &World, item: &crate::item::Item, quantity: u32) -> String {
+pub(crate) fn counted_noun(world: &World, item: &crate::item::Item, quantity: u32) -> String {
     if quantity <= 1 {
         world.item_catalog.display_name(item)
     } else {
@@ -3143,6 +3143,7 @@ pub(crate) fn set_round_leg(
     actor.state.round_edit = Some(RoundEdit {
         leg: number as usize - 1,
         place_id: place_id.clone(),
+        also: Vec::new(),
     });
     Ok(format!(
         "{} makes {place_name} leg {number} of their round",

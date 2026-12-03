@@ -30,9 +30,11 @@ enum Provenance {
     Claimed(ActorId),
     /// True while the law holds this person.
     Custody(ActorId),
-    /// True while this item is still in this pair of hands. Items have no
-    /// position in this sim (`item.rs`): an item is wherever its holder stands,
-    /// so "the item moved" means "it changed hands or left the world".
+    /// True while this item is still in this pair of hands. An item in a hand
+    /// is wherever its holder stands, so "the item moved" means it changed
+    /// hands, left the world or was put down in furniture (`item.rs`). An
+    /// `ItemWith` fact about an item is dropped for good once the item is put
+    /// down: taking it out again does not revive it.
     ItemWith { item: ItemId, holder: ActorId },
     /// True while this quest phase stands.
     QuestPhase { quest: String, phase: u8 },

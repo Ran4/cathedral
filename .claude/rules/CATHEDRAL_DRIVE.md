@@ -276,12 +276,21 @@ its reason on the HUD. The page's buttons:
 - `click Case lodge: <inquiry id>` — lodge that matter's picks with its
   reviewer, who must be within earshot (`frame bn9et 3`). The review is held at
   the reviewer's next bell whether or not the player is there.
+- `click Case tell: <inquiry id>` — tell whoever the crosshair rests on that
+  matter's picked accounts (M6). They hold each from then on as the player
+  told it; a telling that changes nothing is refused, and the picks are kept.
+- `click Case examine` — ask whoever the crosshair rests on, within arm's
+  reach (4 m) and standing, to compare two things you carry by a way a pack
+  taught them. The list shows it `UNDER WAY` while it runs, `DONE` with
+  their account among the matter's accounts, or `BROKEN OFF` with the reason
+  (a step out of reach, a paper out of your hands), which gives nothing.
 
 A typed question records the same account as the ask button; the fake only
 answers a line that has a question mark. `type Will you fetch the reeve?` gets
 a promise, which REQUESTS lists as `SAID — words only`, beside `PENDING`,
-`ACCEPTED`, `DONE` and `BROKEN OFF` rows for what was asked of the city. The
-page is long, so a tall `CATHEDRAL_DRIVE_RES` gets all of it into one shot:
+`ACCEPTED`, `UNDER WAY`, `DONE` and `BROKEN OFF` rows for what was asked of
+the city. The page is long, so a tall `CATHEDRAL_DRIVE_RES` gets all of it into
+one shot:
 
 ```sh
 # Ask by typing and by the button, lodge both accounts, read the finding after the bell.
@@ -324,13 +333,48 @@ it, on foot. Within 2 m of a door on its floor, `key KeyO` opens or closes it
 and `key KeyL` locks or unlocks it; the focus line says which, and a refusal
 toasts its reason (`no key you hold fits the inner door`).
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` posts three people there for their
-Dayspring leg — Renna Stott (`p00ao`) in the hall, Gude Tarn (`p009h`, who
+Dayspring leg — Renna Stott (`p00ao`) in the hall, and through the Waning too
+so that Lamplight finds her at the shelf, Gude Tarn (`p009h`, who
 holds the loft key) behind the inner door, Jonet Skell (`p009g`) in the yard
 to its north — and puts the hall key in your hand. Like every case pack it
 needs the knowledge layer on, as it is by default. A keyless walker turned
 back by a locked door waits at the node before it and goes round; a
 keyholder's leaf swings open while they stand in the doorway, and the lock
 still stops you.
+
+The hall's furniture (M6) is the shelf, the desk and the chest. Within 3 m of
+a piece and in its room, the focus line offers `U: look in the shelf` (only
+when it has nothing else to say), plus ` · H: ask leave` while the piece is
+shut to you. `key KeyU` opens the I-screen with an `In the shelf` section, or
+toasts why not (`your leave covers the chest, not the desk`); `key KeyH` asks
+the owner, who must be in earshot, and the leave covers that one piece for
+the owner's hours and never opens a lock. In the section, `click Inv item:
+deed of the yard` then `click Inv action: Take`; while a piece is on show a
+carried tile offers `Inv action: Put in the shelf`, and a carried paper offers
+`Inv action: Read` first. The read view stands in place of the sections:
+`key PageDown` / `key PageUp` or the wheel scroll it, `click Inv read: back`
+returns to the sections, and `key KeyI` closes the screen with the paper kept
+open, so the next `key KeyI` opens it where it was left (`key KeyU` shows the
+piece instead, and `Read` opens the paper at its place). The city runs on
+throughout. Another person's take or put is a toast (`… puts the packet sealed
+with a red cross in the desk`). `world/dev_rooms.json` lays the packet and the
+letter on the shelf, which is nobody's, and the deed in the chest. Renna owns
+the chest (an hour's leave) and the desk (locked, her key, never searched),
+and at Lamplight she carries the packet from the shelf to the desk, or to the
+chest once told Jonet's warning (`click Case ask: dev_hall_papers` facing
+Jonet, pick it, `click Case tell: dev_hall_papers` facing Renna). Jonet
+compares the letter and the deed in 20 game minutes. On foot before each piece:
+
+```sh
+tp 182.85 4.06 -456.3 0 -8; key Quote     # the shelf
+tp 176.6 4.06 -456.3 0 -35; key Quote     # the chest
+tp 176.3 4.06 -455.6 180 -30; key Quote   # the desk
+tp 172.8 4.06 -456.0 -90 -12; key Quote   # the hall's south end, looking up it
+```
+
+With the shipped 3600 s day a game hour is 150 s at 1×, 15 s at 10× and
+2.5 s at 60×, and `sleep-sim` counts unscaled seconds. Nobody walks faster at
+60×: a whole Lamplight passes in 7.5 s there, so watch an errand at 1×.
 
 `CATHEDRAL_SHOT=<name> cargo run` is shorthand for a single
 `sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one

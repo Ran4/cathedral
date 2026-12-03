@@ -11,7 +11,9 @@
 //! street under the gallery stays walkable. The block's outline, floor, eaves
 //! and walls are read off rooms.json's spaces, doorways are cut where it puts
 //! their jambs, and each hangs a leaf that is never in the collision world: a
-//! [`DynamicBarrier`] stops the player while the door is shut.
+//! [`DynamicBarrier`] stops the player while the door is shut. The hall's
+//! furniture (M6) is drawn and collided as rooms.json's boxes; it stands on
+//! the upper floor, above the band the bake reads.
 
 use bevy::prelude::*;
 use cathedral_sim::{
@@ -51,6 +53,7 @@ enum Part {
     Rail,
     Wall,
     Roof,
+    Furniture,
 }
 
 /// Every solid of the building, as `(min, max)` boxes: exactly what
@@ -148,6 +151,10 @@ fn parts() -> Vec<(Part, Vec3, Vec3)> {
         Vec3::new(lo.x - half, hi.y, depth_lo),
         Vec3::new(hi.x + half, hi.y + 0.25, depth_hi),
     ));
+    // The hall's shelf, desk and chest (M6), each the box rooms.json gives it.
+    for piece in &rooms.furniture {
+        parts.push((Part::Furniture, piece.min.as_vec3(), piece.max.as_vec3()));
+    }
     parts
 }
 
@@ -357,6 +364,7 @@ pub(super) fn build_dev_house(
             Part::Rail => (&materials.dark_wood, "Dev house gallery rail"),
             Part::Wall => (&materials.plaster, "Dev house wall"),
             Part::Roof => (&materials.slate, "Dev house eaves"),
+            Part::Furniture => (&materials.dark_wood, "Dev house furniture"),
         };
         spawn_box_named(
             commands,
@@ -436,8 +444,8 @@ mod tests {
 
     /// The host builds the layer the sim walks: every rooms.json edge has
     /// footing under it and headroom over it, every doorway is open from its
-    /// floor to head height, and the stair foot is on ground the bake keeps
-    /// walkable.
+    /// floor to head height, the furniture stands clear of both, and the stair
+    /// foot is on ground the bake keeps walkable.
     #[test]
     fn the_dev_house_agrees_with_rooms_json() {
         let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
@@ -494,6 +502,36 @@ mod tests {
                 "{}'s doorway is blocked",
                 threshold.id
             );
+        }
+
+        // The furniture's boxes are among the solids, so no doorway above is
+        // blocked by a piece; and every edge on a piece's floor passes it by
+        // more than a body's radius.
+        for piece in &rooms.furniture {
+            let (min, max) = (piece.min.as_vec3(), piece.max.as_vec3());
+            for &(a, b) in &rooms.edges {
+                let (from, to) = (at(a), at(b));
+                let samples = ((from.distance(to) / 0.25).ceil() as usize).max(1);
+                for i in 0..=samples {
+                    let body = from.lerp(to, i as f32 / samples as f32);
+                    let feet = body.y - (walk_y - 0.05);
+                    if feet + 1.8 < min.y || feet > max.y {
+                        continue;
+                    }
+                    let off = Vec2::new(
+                        (min.x - body.x).max(body.x - max.x).max(0.0),
+                        (min.z - body.z).max(body.z - max.z).max(0.0),
+                    );
+                    assert!(
+                        off.length() > AGENT_RADIUS_M,
+                        "{} - {} passes {} m from {}",
+                        rooms.nodes[a].id,
+                        rooms.nodes[b].id,
+                        off.length(),
+                        piece.name
+                    );
+                }
+            }
         }
 
         let foot = at(0);

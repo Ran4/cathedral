@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     character::Presence,
     error::{ActionError, ActionErrorCode},
-    ids::ActorId,
+    ids::{ActorId, ItemId},
     math::Vec3,
     nav::{WALK_Y, off_plane},
     world::World,
@@ -49,6 +49,10 @@ pub const SAME_FLOOR_M: f64 = 1.0;
 /// more than the stair rises within a hand's 4 m reach along it (2.1 m), and
 /// less than the 3.15 m from the yard up to the gallery over it.
 pub const STOREY_APART_M: f64 = 2.5;
+
+/// How far across the floor from where one stands to use a piece of
+/// furniture a hand still reaches into it.
+pub const FURNITURE_REACH_M: f64 = 3.0;
 
 /// A threshold's door. Saved as `"open"`, `"closed"` or `"locked"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +157,25 @@ impl Threshold {
     }
 }
 
+/// A piece of furniture things lie in: a shelf, a chest, a desk. What is in
+/// it is world state ([`crate::things`]); this is only where it stands.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Furniture {
+    pub id: String,
+    /// What the player is told, e.g. "the shelf".
+    pub name: String,
+    /// Its box, which the host draws and collides.
+    pub min: Vec3,
+    pub max: Vec3,
+    /// Where somebody stands to use it, at body height: reach is measured
+    /// from here.
+    pub at: Vec3,
+    /// Derived: the space `at` is in.
+    pub space: usize,
+    /// The key pattern that fits its lock, or `None` for one without.
+    pub lock: Option<String>,
+}
+
 /// The parsed layer. `nodes[0]` is the stair foot, the only node on the walk
 /// plane and the only one linked to the street graph.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -161,6 +184,7 @@ pub struct Rooms {
     pub edges: Vec<(usize, usize)>,
     pub spaces: Vec<Space>,
     pub thresholds: Vec<Threshold>,
+    pub furniture: Vec<Furniture>,
     /// The box around every space, so the street answers [`Rooms::space_of`]
     /// with one test.
     bounds: Option<(Vec3, Vec3)>,
@@ -174,6 +198,8 @@ struct RoomsDoc {
     nodes: Vec<NodeDoc>,
     edges: Vec<[String; 2]>,
     thresholds: Vec<ThresholdDoc>,
+    #[serde(default)]
+    furniture: Vec<FurnitureDoc>,
 }
 
 #[derive(Deserialize)]
@@ -202,9 +228,21 @@ struct ThresholdDoc {
     initial: DoorState,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FurnitureDoc {
+    id: String,
+    name: String,
+    min: [f64; 3],
+    max: [f64; 3],
+    at: [f64; 3],
+    lock: Option<String>,
+}
+
 impl Rooms {
     /// Parse `rooms.json`, resolve its node ids and derive each threshold's
-    /// floor height and the spaces it joins. The authoring rules (no
+    /// floor height and the spaces it joins, and each piece of furniture's
+    /// room, refusing a piece that stands in none. The authoring rules (no
     /// overlapping spaces, every node but the foot off the plane, door nodes on
     /// their jambs) are held by `tests/rooms_tests.rs`, not checked here.
     pub fn parse(json: &str) -> Result<Self, String> {
@@ -261,6 +299,7 @@ impl Rooms {
             edges,
             spaces,
             thresholds: Vec::new(),
+            furniture: Vec::new(),
             bounds,
         };
 
@@ -288,7 +327,52 @@ impl Rooms {
             door.between = door.sides().map(|side| rooms.space_of(side));
             rooms.thresholds.push(door);
         }
+
+        for piece in doc.furniture {
+            if rooms.furniture(&piece.id).is_some() {
+                return Err(format!("rooms.json repeats furniture {}", piece.id));
+            }
+            let at = Vec3::from_array(piece.at);
+            let Some(space) = rooms.space_of(at) else {
+                return Err(format!(
+                    "furniture {} is used from outside every room",
+                    piece.id
+                ));
+            };
+            rooms.furniture.push(Furniture {
+                id: piece.id,
+                name: piece.name,
+                min: Vec3::from_array(piece.min),
+                max: Vec3::from_array(piece.max),
+                at,
+                space,
+                lock: piece.lock,
+            });
+        }
         Ok(rooms)
+    }
+
+    /// The piece of furniture with id `id`.
+    pub fn furniture(&self, id: &str) -> Option<&Furniture> {
+        self.furniture.iter().find(|piece| piece.id == id)
+    }
+
+    /// Whether a hand at `p` reaches into `piece`: in its room, on its floor,
+    /// and within [`FURNITURE_REACH_M`] of where one stands to use it, across
+    /// the ground. Nobody reaches through a wall.
+    pub fn reaches(&self, piece: &Furniture, p: Vec3) -> bool {
+        self.space_of(p) == Some(piece.space)
+            && (p.y - piece.at.y).abs() < SAME_FLOOR_M
+            && (p.x - piece.at.x).hypot(p.z - piece.at.z) <= FURNITURE_REACH_M
+    }
+
+    /// The nearest piece of furniture a hand at `p` reaches, if any.
+    pub fn furniture_in_reach(&self, p: Vec3) -> Option<&Furniture> {
+        let across = |piece: &Furniture| (p.x - piece.at.x).hypot(p.z - piece.at.z);
+        self.furniture
+            .iter()
+            .filter(|piece| self.reaches(piece, p))
+            .min_by(|a, b| across(a).total_cmp(&across(b)))
     }
 
     /// The space containing `p`, or `None` in the street. Bounds are
@@ -463,7 +547,11 @@ pub fn operate_door(
             return refuse(no, format!("{name} is not locked"));
         }
         (DoorOp::Lock | DoorOp::Unlock, _) if keyless() => {
-            return refuse(no, no_key_reason(world, actor, threshold));
+            let pattern = threshold
+                .lock
+                .as_deref()
+                .expect("a lockless door was refused above");
+            return refuse(no, no_key_reason(world, actor, name, pattern));
         }
         (DoorOp::Lock, _) => (DoorState::Locked, "locks"),
         (DoorOp::Unlock, _) => (DoorState::Closed, "unlocks"),
@@ -473,16 +561,12 @@ pub fn operate_door(
     Ok(format!("{who} {verb} {name}"))
 }
 
-/// Why `actor` has no key to turn in `threshold`'s lock. A key of its
-/// pattern that they hold but have held out in an open offer, or carry in a
-/// body slot, is named with what would free it; otherwise none they hold fits.
-fn no_key_reason(world: &World, actor: &ActorId, threshold: &Threshold) -> String {
-    let name = &threshold.name;
-    let fitting = threshold
-        .lock
-        .as_deref()
-        .map(|pattern| world.fitting_keys(actor, pattern).collect::<Vec<_>>())
-        .unwrap_or_default();
+/// Why `actor` has no key to turn in the lock of `pattern` on the door or the
+/// piece of furniture called `name`. A key of its pattern that they hold but
+/// have held out in an open offer, or carry in a body slot, is named with what
+/// would free it; otherwise none they hold fits.
+pub(crate) fn no_key_reason(world: &World, actor: &ActorId, name: &str, pattern: &str) -> String {
+    let fitting: Vec<&ItemId> = world.fitting_keys(actor, pattern).collect();
     if fitting.iter().any(|id| world.offered_quantity(id) > 0) {
         return format!(
             "the key that fits {name} is held out in an offer; take the offer back first"

@@ -61,7 +61,7 @@ Keep allegations and requested decisions separate. Recovering property is not pr
 
 ## 8. Activities compete with ordinary duties
 
-There is no generic activity kernel: rounds, the rung ladder and `TravelIntent` already exist. M4 adds a dated review trigger, M6 a dated errand (also used for demonstrations) and M7 agreements. Examples include examining a document, attending an appointment, demonstrating a route, moving stored property, briefing an officer and escorting a prisoner.
+There is no generic activity kernel: rounds, the rung ladder and `TravelIntent` already exist. M4 adds a dated review trigger, M6 a dated errand (reused by M8's stand-in demonstration) and M7 agreements. Examples include examining a document, attending an appointment, demonstrating a route, moving stored property, briefing an officer and escorting a prisoner.
 
 An activity owns bounded resources: an actor's movement duty, an object reservation, a work position, a fixture or an access scope. Define priority and interruption rules in one place. Ordinary needs, curfew, custody, urgent danger, player conversation and LLM `go_to` cannot independently overwrite the same actor's route.
 

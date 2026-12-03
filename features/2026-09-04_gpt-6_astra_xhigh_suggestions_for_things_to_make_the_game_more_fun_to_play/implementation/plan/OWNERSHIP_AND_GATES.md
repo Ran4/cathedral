@@ -16,7 +16,8 @@ Check it with a grep over engine code for the cast's IDs and names (`fc9rn`, `fl
 |---|---|---|
 | Doors with real open/closed/locked state that nav, collision and senses all respect | [M5](M5_rooms.md) | One door state per threshold; an NPC reroutes around or unlocks a locked door. |
 | Non-stackable keys matching a lock pattern; possession separate from permission | M5 | A wrong or pocketed key fails; a copied pattern can work with a distinct item ID. |
-| Grants with expiry (consent to enter or search a scope) | [M6](M6_things_in_places.md) | A grant covers its stated scope and time only; revocation and expiry are honoured at commit time. |
+| Grants with expiry (consent to search one piece of furniture) | [M6](M6_things_in_places.md) | A grant covers its stated piece and time only; expiry is honoured at commit time. |
+| Entry grants and revocation (consent to enter a scope, withdrawn by its owner) | [M10](M10_alternatives_and_aftermath.md) | Widens M6's grant; revocation and expiry are honoured at commit time. |
 | Authorised opening of locked premises under an order (D07) | [M7](M7_orders_enforcement_agreements.md) | Entry needs an order actually delivered to the officer who opens; not a warrant boolean. |
 | Save/restore of door, key and grant state | Each owner, in its own lockstep scenario | A door mid-operation or an expiring grant restores exactly. |
 

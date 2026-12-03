@@ -16,7 +16,7 @@ use crate::{areas::AreaMap, clock::Office, engine::EngineState, nav::NavData, we
 
 /// The save format's version. Bumped whenever a saved type changes shape;
 /// there are no migrations, so a save of any other version is refused.
-pub const CHECKPOINT_VERSION: u32 = 3;
+pub const CHECKPOINT_VERSION: u32 = 4;
 
 /// One captured simulation: everything a restored engine needs to continue
 /// exactly where this one was.
@@ -81,9 +81,10 @@ impl fmt::Display for RestoreError {
 impl std::error::Error for RestoreError {}
 
 /// A cheap, build-independent hash of the geometry a saved world indexes into:
-/// the nav nodes, places, doors and resident spots, the rooms layer, the named
-/// areas and the shelters. FNV-1a rather than `DefaultHasher`, whose algorithm
-/// may change between compilers — a rebuild must not invalidate every save.
+/// the nav nodes, places, doors and resident spots, the rooms layer and its
+/// furniture, the named areas and the shelters. FNV-1a rather than
+/// `DefaultHasher`, whose algorithm may change between compilers — a rebuild
+/// must not invalidate every save.
 pub fn geometry_fingerprint(nav: Option<&NavData>, areas: &AreaMap, shelters: &ShelterMap) -> u64 {
     let mut hash = Fnv::new();
     if let Some(nav) = nav {
@@ -114,6 +115,10 @@ pub fn geometry_fingerprint(nav: Option<&NavData>, areas: &AreaMap, shelters: &S
         for threshold in &nav.rooms().thresholds {
             hash.write(threshold.id.as_bytes());
             hash.write(&(threshold.node as u64).to_le_bytes());
+        }
+        // What lies in furniture is saved under the piece's id.
+        for piece in &nav.rooms().furniture {
+            hash.write_str(&piece.id);
         }
     }
     hash.write(&serde_json::to_vec(areas).unwrap_or_default());

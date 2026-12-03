@@ -22,16 +22,17 @@ use crate::clock::{Office, WorldTime};
 use crate::error::{ActionError, ActionErrorCode};
 use crate::ids::{ActorId, FactId, FactKey, PlaceId};
 use crate::inventory::StockSpec;
-use crate::item::ItemKind;
+use crate::item::{DISPLAY_METADATA_KEY, ItemKind};
 use crate::knowledge::catalog::{FactSourceSpec, RawFact, parse_fact};
 use crate::knowledge::{
-    self, DAY_OFFSET_MAX, FactCatalog, FactSpec, FactView, KNOWN_SHEET_MAX, Telling,
+    self, DAY_OFFSET_MAX, FactCatalog, FactSpec, FactView, KNOWN_SHEET_MAX, Learned, Telling,
 };
 use crate::math::Vec3;
 use crate::nav::off_plane;
 use crate::perception::{cap_first, identify};
 use crate::places::PlaceEntry;
 use crate::round::ROUND_ARRIVE_RADIUS_M;
+use crate::things::{Errand, Method, Owned, Text, Warned};
 use crate::world::World;
 
 /// How many different facts the world's inquiries may list between them. An
@@ -139,10 +140,32 @@ struct RawPack {
     posts: Vec<RawPost>,
     #[serde(default)]
     keys: Vec<RawKey>,
+    #[serde(default)]
+    owners: Vec<RawOwner>,
+    #[serde(default)]
+    things: Vec<RawThing>,
+    #[serde(default)]
+    errands: Vec<RawErrand>,
+    #[serde(default)]
+    examinations: Vec<RawExamination>,
+}
+
+/// How `examiner` compares a thing of each of `kinds`, over `game_minutes`:
+/// what they find is the standing fact `fact`, in the words `said`, which
+/// nobody holds until a comparison is done.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawExamination {
+    examiner: String,
+    kinds: [String; 2],
+    game_minutes: f64,
+    fact: String,
+    said: String,
 }
 
 /// A post for somebody: a place registered under `id` and `name` at `at`, and
 /// their round's `leg` (numbered from 1, as their sheet numbers it) sent there.
+/// A person posted on several legs has a row for each, all naming one place.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawPost {
@@ -159,6 +182,50 @@ struct RawPost {
 struct RawKey {
     holder: String,
     pattern: String,
+}
+
+/// Whose a piece of furniture is, and for how many game hours their leave to
+/// search it lasts; `null` for an owner who will not have it searched.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOwner {
+    furniture: String,
+    owner: String,
+    leave_hours: Option<f64>,
+}
+
+/// One thing lying in the piece of furniture `in`, named `display`. `id` is
+/// the pack's own handle for it. A document carries a `title` and a `text`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawThing {
+    id: String,
+    #[serde(rename = "in")]
+    furniture: String,
+    kind: String,
+    display: String,
+    title: Option<String>,
+    text: Option<String>,
+}
+
+/// `actor`'s errand at the next ringing of `office`: carry the pack's
+/// `thing` out of the piece it lies in and put it in `to`, or in the
+/// `warned` piece once they hold the warning.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawErrand {
+    actor: String,
+    office: String,
+    thing: String,
+    to: String,
+    warned: Option<RawWarned>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWarned {
+    fact: String,
+    put_in: String,
 }
 
 /// Somebody who was not there and holds the fact because `from` told them,
@@ -185,15 +252,21 @@ struct RawInquiry {
 }
 
 /// Install one case pack into a fresh world: its facts, then its retellings,
-/// its inquiries, its posts and its keys.
+/// its inquiries, its posts, its keys, the owners of furniture, the things
+/// lying in it, the errands that move them and the ways people compare them.
 ///
 /// Every check runs before the world is touched, and a refusal says which
 /// field of the pack and which id. The fact, actor and place checks apply to
 /// every row. Only a fact an inquiry lists must also be standing and authored,
-/// so a pack with no inquiries is a plain fact pack and may carry news.
+/// so a pack with no inquiries is a plain fact pack and may carry news. An
+/// inquiry may also list the result of one of the pack's comparisons, a fact
+/// installed only when a comparison is done, so it has no row and no witness
+/// until then.
 ///
-/// A post moves its leg the way `set_round` does, so the edit lands at the
-/// round's first tick, where the person's trade can still refuse it.
+/// A post moves its legs the way `set_round` moves one, so the edit lands at
+/// the round's first tick, where the person's trade can still refuse it. An
+/// errand is dated here, by the world's clock: it falls due at the next
+/// ringing of its office and ends when that office does.
 ///
 /// The fact store can still turn a checked row away, when it is full of
 /// standing facts. That is an error too, from a world part-installed and not
@@ -212,7 +285,12 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
     for (index, raw) in pack.facts.iter().enumerate() {
         let spec = parse_fact(raw).map_err(|error| format!("facts[{index}]: {error}"))?;
         let id = &spec.id;
-        if world.knowledge.key_of(id).is_some() || specs.iter().any(|earlier| earlier.id == *id) {
+        // An earlier pack's comparison result is installed only once a
+        // comparison is held, and must then find no fact of this id.
+        if world.knowledge.key_of(id).is_some()
+            || specs.iter().any(|earlier| earlier.id == *id)
+            || world.things.methods.iter().any(|method| method.fact == *id)
+        {
             return Err(format!(
                 "facts[{index}].id '{id}' is already taken by another fact"
             ));
@@ -322,6 +400,13 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         ));
     }
 
+    // What the pack's comparisons find. Their own checks follow the
+    // inquiries, which must list each of them once.
+    let results: Vec<FactId> = pack
+        .examinations
+        .iter()
+        .map(|raw| FactId::from_raw(raw.fact.as_str()))
+        .collect();
     let mut inquiries: Vec<Inquiry> = Vec::with_capacity(pack.inquiries.len());
     let mut listed: BTreeSet<FactId> = world
         .inquiries
@@ -361,6 +446,14 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         let mut witnesses: BTreeSet<&ActorId> = BTreeSet::new();
         for fact in &raw.facts {
             let Some(spec) = specs.iter().find(|spec| spec.id.as_str() == fact.as_str()) else {
+                // A comparison's result is standing and authored when it is
+                // installed, seeded to its examiner alone, and nobody was
+                // there for it before then.
+                if let Some(result) = results.iter().find(|result| result.as_str() == fact.as_str())
+                {
+                    facts.push(result.clone());
+                    continue;
+                }
                 return Err(format!(
                     "inquiries[{index}].facts '{fact}' is not a fact of this pack"
                 ));
@@ -409,21 +502,36 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         });
     }
 
-    let mut posts: Vec<(ActorId, usize, PlaceEntry)> = Vec::with_capacity(pack.posts.len());
+    let mut posts: Vec<(ActorId, Vec<usize>, PlaceEntry)> = Vec::with_capacity(pack.posts.len());
     for (index, raw) in pack.posts.iter().enumerate() {
         let actor = person(world, format_args!("posts[{index}].actor"), &raw.actor)?;
-        // One recorded edit per person, so a second post would replace the first.
-        if posts.iter().any(|(earlier, _, _)| *earlier == actor) {
-            return Err(format!(
-                "posts[{index}].actor '{actor}' already has a post in this pack"
-            ));
-        }
         let legs = world.characters[&actor].state.daily_round.len();
         if !(1..=legs).contains(&raw.leg) {
             return Err(format!(
                 "posts[{index}].leg {} is not a leg of {actor}'s round, which has {legs}",
                 raw.leg
             ));
+        }
+        // One recorded edit per person, which points one place: a person
+        // posted again is posted there again, on another leg.
+        if let Some((_, posted, entry)) =
+            posts.iter_mut().find(|(earlier, ..)| *earlier == actor)
+        {
+            if entry.id.as_str() != raw.id
+                || entry.name != raw.name
+                || entry.point != Vec3::from_array(raw.at)
+            {
+                return Err(format!(
+                    "posts[{index}].actor '{actor}' already has a post in this pack, '{}', \
+                     and every leg of theirs it posts goes there",
+                    entry.id
+                ));
+            }
+            if posted.contains(&raw.leg) {
+                return Err(format!("posts[{index}].leg {} is posted twice", raw.leg));
+            }
+            posted.push(raw.leg);
+            continue;
         }
         let Ok(id) = PlaceId::new(raw.id.as_str()) else {
             return Err(format!("posts[{index}].id '{}' is not a place id", raw.id));
@@ -458,7 +566,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         }
         posts.push((
             actor,
-            raw.leg,
+            vec![raw.leg],
             PlaceEntry {
                 id,
                 name: raw.name.clone(),
@@ -478,6 +586,210 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             ));
         }
         keys.push((holder, raw.pattern.as_str()));
+    }
+
+    let mut owners: Vec<(&str, Owned)> = Vec::with_capacity(pack.owners.len());
+    for (index, raw) in pack.owners.iter().enumerate() {
+        let furniture = raw.furniture.as_str();
+        piece(world, format_args!("owners[{index}].furniture"), furniture)?;
+        if world.things.owners.contains_key(furniture)
+            || owners.iter().any(|(earlier, _)| *earlier == furniture)
+        {
+            return Err(format!(
+                "owners[{index}].furniture '{furniture}' already has an owner"
+            ));
+        }
+        let owner = person(world, format_args!("owners[{index}].owner"), &raw.owner)?;
+        if let Some(hours) = raw.leave_hours
+            && !(hours.is_finite() && hours > 0.0)
+        {
+            return Err(format!(
+                "owners[{index}].leave_hours {hours} must be a positive number of hours, or null \
+                 for an owner who will not have '{furniture}' searched"
+            ));
+        }
+        owners.push((
+            furniture,
+            Owned {
+                owner,
+                leave_hours: raw.leave_hours,
+            },
+        ));
+    }
+
+    let mut things: Vec<(&str, StockSpec, Option<Text>)> = Vec::with_capacity(pack.things.len());
+    for (index, raw) in pack.things.iter().enumerate() {
+        if pack.things[..index].iter().any(|earlier| earlier.id == raw.id) {
+            return Err(format!(
+                "things[{index}].id '{}' is already a thing of this pack",
+                raw.id
+            ));
+        }
+        piece(world, format_args!("things[{index}].in"), &raw.furniture)?;
+        let kind = ItemKind::from_raw(raw.kind.as_str());
+        let Some(def) = world.item_catalog.get(&kind) else {
+            return Err(format!(
+                "things[{index}].kind '{kind}' is not a kind of the item catalog"
+            ));
+        };
+        let text = match (&raw.title, &raw.text) {
+            (None, None) => None,
+            (Some(title), Some(body)) if !def.stackable => Some(Text {
+                title: title.clone(),
+                body: body.clone(),
+            }),
+            (Some(_), Some(_)) => {
+                return Err(format!(
+                    "things[{index}].text is on '{kind}', a kind that stacks: the words of a \
+                     document belong to one thing"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "things[{index}] needs a title and a text together, or neither"
+                ));
+            }
+        };
+        let stock = StockSpec {
+            kind,
+            metadata: BTreeMap::from([(DISPLAY_METADATA_KEY.to_string(), raw.display.clone())]),
+            quantity: 1,
+        };
+        things.push((raw.furniture.as_str(), stock, text));
+    }
+
+    // Each errand with the index of its thing, whose id is known only once it
+    // is laid.
+    let mut errands: Vec<(usize, ActorId, &RawErrand, Option<Warned>, f64, f64)> =
+        Vec::with_capacity(pack.errands.len());
+    for (index, raw) in pack.errands.iter().enumerate() {
+        let actor = person(world, format_args!("errands[{index}].actor"), &raw.actor)?;
+        let character = &world.characters[&actor];
+        if !character.control().is_llm() || character.state.daily_round.is_empty() {
+            return Err(format!(
+                "errands[{index}].actor '{actor}' is nobody whose round the city walks"
+            ));
+        }
+        if world.things.errands.iter().any(|errand| errand.actor == actor)
+            || errands.iter().any(|(_, earlier, ..)| *earlier == actor)
+        {
+            return Err(format!(
+                "errands[{index}].actor '{actor}' already has an errand"
+            ));
+        }
+        let Some(office) = Office::from_config_name(&raw.office) else {
+            return Err(format!(
+                "errands[{index}].office '{}' is not an office: try watch, kindling, dayspring, \
+                 high_wick, waning, lamplight or snuffing",
+                raw.office
+            ));
+        };
+        let Some(thing) = pack.things.iter().position(|thing| thing.id == raw.thing) else {
+            return Err(format!(
+                "errands[{index}].thing '{}' is not a thing of this pack",
+                raw.thing
+            ));
+        };
+        let lying = &pack.things[thing];
+        // A stack taken out merges into one in hand under that stack's id,
+        // and the errand would lose it.
+        if world
+            .item_catalog
+            .get(&ItemKind::from_raw(lying.kind.as_str()))
+            .is_some_and(|def| def.stackable)
+        {
+            return Err(format!(
+                "errands[{index}].thing '{}' is of a kind that stacks: an errand carries one thing",
+                raw.thing
+            ));
+        }
+        piece(world, format_args!("errands[{index}].to"), &raw.to)?;
+        let warned = match &raw.warned {
+            None => None,
+            Some(warned) => {
+                piece(
+                    world,
+                    format_args!("errands[{index}].warned.put_in"),
+                    &warned.put_in,
+                )?;
+                let fact = FactId::from_raw(warned.fact.as_str());
+                if world.knowledge.key_of(&fact).is_none()
+                    && !specs.iter().any(|spec| spec.id == fact)
+                {
+                    return Err(format!(
+                        "errands[{index}].warned.fact '{fact}' is not a fact of this pack or this \
+                         world"
+                    ));
+                }
+                Some(Warned {
+                    fact,
+                    put_in: warned.put_in.clone(),
+                })
+            }
+        };
+        let Some(time) = world.current_time else {
+            return Err(format!("errands[{index}] needs a clock to date it by"));
+        };
+        let due = time.next_ringing(office);
+        errands.push((thing, actor, raw, warned, due, due + office.span_days()));
+    }
+
+    let mut methods: Vec<Method> = Vec::with_capacity(pack.examinations.len());
+    for (index, (raw, fact)) in pack.examinations.iter().zip(&results).enumerate() {
+        let examiner = person(
+            world,
+            format_args!("examinations[{index}].examiner"),
+            &raw.examiner,
+        )?;
+        // The ladder is what holds an examiner where they stand.
+        let character = &world.characters[&examiner];
+        if !character.control().is_llm() || character.state.daily_round.is_empty() {
+            return Err(format!(
+                "examinations[{index}].examiner '{examiner}' is nobody whose round the city walks"
+            ));
+        }
+        let kinds = raw.kinds.each_ref().map(|kind| ItemKind::from_raw(kind.as_str()));
+        if let Some(kind) = kinds.iter().find(|kind| world.item_catalog.get(*kind).is_none()) {
+            return Err(format!(
+                "examinations[{index}].kinds '{kind}' is not a kind of the item catalog"
+            ));
+        }
+        if !(raw.game_minutes.is_finite() && raw.game_minutes > 0.0) {
+            return Err(format!(
+                "examinations[{index}].game_minutes {} must be a positive number of game minutes",
+                raw.game_minutes
+            ));
+        }
+        if raw.said.trim().is_empty() {
+            return Err(format!("examinations[{index}].said of '{fact}' is empty"));
+        }
+        if world.knowledge.key_of(fact).is_some()
+            || world.things.methods.iter().any(|method| method.fact == *fact)
+            || specs.iter().any(|spec| spec.id == *fact)
+            || results[..index].contains(fact)
+        {
+            return Err(format!(
+                "examinations[{index}].fact '{fact}' is already taken by another fact"
+            ));
+        }
+        // Its result reaches the player's record only through an inquiry.
+        let listing = inquiries
+            .iter()
+            .filter(|inquiry| inquiry.facts.contains(fact))
+            .count();
+        if listing != 1 {
+            return Err(format!(
+                "examinations[{index}].fact '{fact}' is listed by {listing} inquiries of this \
+                 pack; a comparison's result belongs to exactly one"
+            ));
+        }
+        methods.push(Method {
+            examiner,
+            kinds,
+            minutes: raw.game_minutes,
+            fact: fact.clone(),
+            said: raw.said.clone(),
+        });
     }
 
     let catalog = FactCatalog::from_specs(specs);
@@ -505,14 +817,22 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         knowledge::learn(world, &by, key, telling, learned_on);
     }
     world.inquiries.extend(inquiries);
+    world.things.methods.extend(methods);
 
     // A post is in nobody's `places_you_know`: the person walks there because
     // their round says so, and nobody is handed a way to it.
-    for (actor, leg, entry) in posts {
+    for (actor, legs, entry) in posts {
         let id = entry.id.clone();
         world.places.insert(entry).map_err(|error| error.message)?;
-        actions::set_round_leg(world, &actor, &Value::from(leg), &id)
+        actions::set_round_leg(world, &actor, &Value::from(legs[0]), &id)
             .map_err(|error| error.message)?;
+        if let Some(edit) = world
+            .characters
+            .get_mut(&actor)
+            .and_then(|character| character.state.round_edit.as_mut())
+        {
+            edit.also = legs[1..].iter().map(|leg| leg - 1).collect();
+        }
     }
     for (index, (holder, pattern)) in keys.iter().enumerate() {
         let stock = StockSpec {
@@ -524,9 +844,49 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             .add_stock(holder, &stock, &format!("case_key:{index}"))
             .map_err(|error| format!("keys[{index}]: {error}"))?;
     }
+    for (furniture, owned) in owners {
+        world.things.owners.insert(furniture.to_string(), owned);
+    }
+    let mut laid = Vec::with_capacity(things.len());
+    for (index, (furniture, stock, text)) in things.into_iter().enumerate() {
+        let id = world
+            .place_new(furniture, &stock, &format!("case_thing:{index}"))
+            .map_err(|error| format!("things[{index}]: {error}"))?;
+        if let Some(text) = text {
+            world.things.texts.insert(id.clone(), text);
+        }
+        laid.push(id);
+    }
+    for (thing, actor, raw, warned, due, ends) in errands {
+        world.things.errands.push(Errand {
+            actor,
+            item: laid[thing].clone(),
+            from: pack.things[thing].furniture.clone(),
+            to: raw.to.clone(),
+            warned,
+            due,
+            ends,
+        });
+    }
     // A key is in somebody's hands, which the snapshot shows.
-    if !keys.is_empty() {
+    if !keys.is_empty() || !laid.is_empty() {
         world.touch_public_state();
+    }
+    Ok(())
+}
+
+/// Whether `id` is a piece of furniture in this world's rooms layer, or the
+/// refusal naming the pack's `field`.
+fn piece(world: &World, field: std::fmt::Arguments<'_>, id: &str) -> Result<(), String> {
+    let Some(nav) = world.nav.as_deref() else {
+        return Err(format!(
+            "{field} '{id}' needs the rooms layer, and this world has no street graph"
+        ));
+    };
+    if nav.rooms().furniture(id).is_none() {
+        return Err(format!(
+            "{field} '{id}' is not a piece of furniture in this world"
+        ));
     }
     Ok(())
 }
@@ -749,6 +1109,93 @@ pub fn lodge(
     Ok(format!(
         "{reviewer} takes {taken}; the review is at {office}"
     ))
+}
+
+/// The player's tell control: hand accounts out of their notes to `target`,
+/// who is in earshot, and who holds each fact from then on as the player told
+/// it.
+///
+/// Each of `picks` names an account by its fact and its speaker, and every
+/// one is checked before anybody is told. The target learns it one remove
+/// beyond the player's own receipt, from the player, in the account's version
+/// and at a heat that never cools, the shape of a pack's retold row: an
+/// inquiry's facts are standing, so nothing told is news, and the telling is
+/// the last thing ordinary gossip crowds out of its holder. A telling that
+/// changes nothing for anybody, as to a witness or to somebody already told,
+/// is refused.
+pub fn tell(
+    world: &mut World,
+    target: &ActorId,
+    picks: &[(FactId, ActorId)],
+) -> Result<String, ActionError> {
+    let refuse = |code, message: &str| Err(ActionError::new(code, message));
+    if picks.is_empty() {
+        return refuse(
+            ActionErrorCode::InvalidArguments,
+            "pick at least one account to tell",
+        );
+    }
+    let them = world
+        .characters
+        .get(target)
+        .filter(|_| !world.is_player(target));
+    let (Some(player), Some(them)) = (world.player_id(), them) else {
+        return refuse(
+            ActionErrorCode::UnknownTarget,
+            "there is nobody by that id to tell",
+        );
+    };
+    let player = player.clone();
+    let named = identify(&world.characters[&player], them);
+    let name = cap_first(&named);
+    let teller = cap_first(&identify(them, &world.characters[&player]));
+    if knowledge::player_in_earshot(world, target).is_none() {
+        return refuse(
+            ActionErrorCode::OutOfRange,
+            &format!("{name} is too far to tell"),
+        );
+    }
+    let mut tellings = Vec::with_capacity(picks.len());
+    for (fact, speaker) in picks {
+        let Some((key, receipt, account)) = world.knowledge.key_of(fact).and_then(|key| {
+            let receipt = world.knowledge.player_learned.get(fact)?;
+            let account = receipt.accounts.iter().find(|a| a.speaker == *speaker)?;
+            Some((key, receipt, account))
+        }) else {
+            return refuse(
+                ActionErrorCode::InvalidArguments,
+                "there is no such account in your notes",
+            );
+        };
+        let telling = Telling {
+            hops: receipt.hops.saturating_add(1),
+            from: Some(player.clone()),
+            heat: 1.0,
+            view: account.view.clone(),
+        };
+        tellings.push((key, telling, account.word.clone()));
+    }
+
+    let mut words = Vec::new();
+    for (key, telling, word) in tellings {
+        let learned = knowledge::learn(world, target, key, telling, None);
+        if !matches!(learned, Learned::Refused | Learned::Unchanged) {
+            words.push(word);
+        }
+    }
+    if words.is_empty() {
+        return refuse(
+            ActionErrorCode::InvalidAction,
+            &format!("{name} knows that already"),
+        );
+    }
+    let said = words.join("\" and \"");
+    world
+        .characters
+        .get_mut(target)
+        .expect("the target was found above")
+        .notify_percept(format!("{teller} told you: \"{said}\"."));
+    Ok(format!("You tell {named}: \"{said}\""))
 }
 
 /// What a review held at `held` makes of an inquiry's bundle. It reads the
@@ -1763,6 +2210,7 @@ mod tests {
             Some(crate::character::RoundEdit {
                 leg: 0,
                 place_id: post.clone(),
+                also: Vec::new(),
             }),
             "the round moves the leg at its next tick"
         );
@@ -1778,6 +2226,22 @@ mod tests {
         assert_eq!(keys[0].metadata.get("pattern").map(String::as_str), Some("hall"));
         assert_eq!(keys[0].quantity, 1);
         assert!(world.world_revision > revision, "the key is on the snapshot");
+
+        // Posted again on her other leg, to the same place: one edit moves both.
+        let mut world = posting_world();
+        let mut pack = posting_pack();
+        let mut again = pack["posts"][0].clone();
+        again["leg"] = 2.into();
+        pack["posts"].as_array_mut().expect("posts").push(again);
+        install(&mut world, &pack.to_string()).expect("the pack installs");
+        assert_eq!(
+            world.characters[&actor("ada")].state.round_edit,
+            Some(crate::character::RoundEdit {
+                leg: 0,
+                place_id: post,
+                also: vec![1],
+            })
+        );
     }
 
     #[test]
@@ -1814,6 +2278,22 @@ mod tests {
             "posts[0].at [173.0, 4.06, -461.5] is more than 6 m from the nearest node a round \
              walks to"
         );
+        // One person is posted to one place, each leg once.
+        let posted_again = |pack: &mut Value, id: &str, leg: u64| {
+            let mut again = pack["posts"][0].clone();
+            again["id"] = id.into();
+            again["leg"] = leg.into();
+            pack["posts"].as_array_mut().expect("posts").push(again);
+        };
+        assert_eq!(
+            refused(&|pack| posted_again(pack, "test_gallery", 2)),
+            "posts[1].actor 'ada' already has a post in this pack, 'test_hall', and every leg of \
+             theirs it posts goes there"
+        );
+        assert_eq!(
+            refused(&|pack| posted_again(pack, "test_hall", 1)),
+            "posts[1].leg 1 is posted twice"
+        );
         assert_eq!(
             refused(&|pack| pack["keys"][0]["holder"] = "zz999".into()),
             "keys[0].holder 'zz999' is not a person in this world"
@@ -1822,6 +2302,432 @@ mod tests {
             refused(&|pack| pack["keys"][0]["pattern"] = " ".into()),
             "keys[0].pattern is empty: a key is cut to fit a lock"
         );
+    }
+
+    /// The chest `ada` owns and leaves searched for an hour, a sealed packet
+    /// and a letter on the shelf, and a deed in the chest.
+    fn furnishing_pack() -> Value {
+        json!({
+            "schema_version": 1,
+            "facts": [],
+            "owners": [{"furniture": "dev_chest", "owner": "ada", "leave_hours": 1}],
+            "things": [
+                {"id": "packet", "in": "dev_shelf", "kind": "sealed_packet",
+                 "display": "packet sealed with a red cross"},
+                {"id": "letter", "in": "dev_shelf", "kind": "letter", "display": "letter to the hall",
+                 "title": "To the hall", "text": "Keep the packet dry."},
+                {"id": "deed", "in": "dev_chest", "kind": "deed", "display": "deed of the yard"}
+            ]
+        })
+    }
+
+    #[test]
+    fn a_pack_furnishes_the_rooms_and_says_whose_each_piece_is() {
+        let mut world = posting_world();
+        let revision = world.world_revision;
+        install(&mut world, &furnishing_pack().to_string()).expect("the pack installs");
+
+        assert_eq!(
+            world.things.owners,
+            BTreeMap::from([(
+                "dev_chest".to_string(),
+                Owned {
+                    owner: actor("ada"),
+                    leave_hours: Some(1.0),
+                }
+            )])
+        );
+        let mut lying: Vec<(String, &str, u32)> = world
+            .things
+            .placed
+            .iter()
+            .map(|(id, within)| {
+                let item = &world.items[id];
+                (
+                    world.item_catalog.display_name(item),
+                    within.as_str(),
+                    item.quantity,
+                )
+            })
+            .collect();
+        lying.sort();
+        assert_eq!(
+            lying,
+            [
+                ("deed of the yard".to_string(), "dev_chest", 1),
+                ("letter to the hall".to_string(), "dev_shelf", 1),
+                ("packet sealed with a red cross".to_string(), "dev_shelf", 1),
+            ]
+        );
+        let texts: Vec<(String, &Text)> = world
+            .things
+            .texts
+            .iter()
+            .map(|(id, text)| (world.items[id].kind.to_string(), text))
+            .collect();
+        assert_eq!(
+            texts,
+            [(
+                "letter".to_string(),
+                &Text {
+                    title: "To the hall".to_string(),
+                    body: "Keep the packet dry.".to_string(),
+                }
+            )]
+        );
+        assert!(world.things.grants.is_empty());
+        assert!(world.world_revision > revision);
+        world.assert_invariants();
+    }
+
+    #[test]
+    fn an_owner_or_thing_the_world_cannot_honour_is_refused_and_changes_nothing() {
+        let refused = |edit: &dyn Fn(&mut Value)| {
+            let mut world = posting_world();
+            let before = world.clone();
+            let mut pack = furnishing_pack();
+            edit(&mut pack);
+            let error = install(&mut world, &pack.to_string()).expect_err("the pack is refused");
+            assert!(world == before, "a refused pack leaves the world alone");
+            error
+        };
+        assert_eq!(
+            refused(&|pack| pack["owners"][0]["furniture"] = "dev_sofa".into()),
+            "owners[0].furniture 'dev_sofa' is not a piece of furniture in this world"
+        );
+        assert_eq!(
+            refused(&|pack| pack["owners"][0]["owner"] = "zz999".into()),
+            "owners[0].owner 'zz999' is not a person in this world"
+        );
+        for hours in [0.0, -1.0] {
+            assert_eq!(
+                refused(&|pack| pack["owners"][0]["leave_hours"] = hours.into()),
+                format!(
+                    "owners[0].leave_hours {hours} must be a positive number of hours, or null \
+                     for an owner who will not have 'dev_chest' searched"
+                )
+            );
+        }
+        assert_eq!(
+            refused(&|pack| {
+                let again = json!({"furniture": "dev_chest", "owner": "bem", "leave_hours": null});
+                pack["owners"].as_array_mut().expect("rows").push(again);
+            }),
+            "owners[1].furniture 'dev_chest' already has an owner"
+        );
+        let error = refused(&|pack| pack["owners"][0]["by"] = "ada".into());
+        assert!(
+            error.starts_with("does not parse: unknown field `by`"),
+            "{error}"
+        );
+
+        assert_eq!(
+            refused(&|pack| pack["things"][2]["id"] = "packet".into()),
+            "things[2].id 'packet' is already a thing of this pack"
+        );
+        assert_eq!(
+            refused(&|pack| pack["things"][0]["in"] = "dev_sofa".into()),
+            "things[0].in 'dev_sofa' is not a piece of furniture in this world"
+        );
+        assert_eq!(
+            refused(&|pack| pack["things"][0]["kind"] = "parcel".into()),
+            "things[0].kind 'parcel' is not a kind of the item catalog"
+        );
+        assert_eq!(
+            refused(&|pack| pack["things"][1]["kind"] = "edict_sheet".into()),
+            "things[1].text is on 'edict_sheet', a kind that stacks: the words of a document \
+             belong to one thing"
+        );
+        assert_eq!(
+            refused(&|pack| {
+                pack["things"][1]
+                    .as_object_mut()
+                    .expect("a row")
+                    .remove("title");
+            }),
+            "things[1] needs a title and a text together, or neither"
+        );
+        let error = refused(&|pack| pack["things"][0]["quantity"] = 2.into());
+        assert!(
+            error.starts_with("does not parse: unknown field `quantity`"),
+            "{error}"
+        );
+
+        // With no street graph there are no rooms to own or furnish.
+        let mut world = world();
+        let before = world.clone();
+        let error = install(&mut world, &furnishing_pack().to_string()).expect_err("refused");
+        assert_eq!(
+            error,
+            "owners[0].furniture 'dev_chest' needs the rooms layer, and this world has no street \
+             graph"
+        );
+        assert!(world == before);
+    }
+
+    /// [`furnishing_pack`] with `ada`'s errand: the packet off the shelf at
+    /// Lamplight and into the desk, or into the chest once she holds the
+    /// warning `bem` saw.
+    fn errand_pack() -> Value {
+        let mut pack = furnishing_pack();
+        pack["facts"] = json!([{"id": "test.watched", "topic": "talk",
+            "said": "somebody watches the shelf", "seeded": ["bem"], "decays": false}]);
+        pack["errands"] = json!([{"actor": "ada", "office": "lamplight", "thing": "packet",
+            "to": "dev_desk",
+            "warned": {"fact": "test.watched", "put_in": "dev_chest"}}]);
+        pack
+    }
+
+    /// [`posting_world`] in the Waning of day 2.
+    fn errand_world() -> World {
+        let mut world = posting_world();
+        world.current_time = Some(WorldClock::new(3600.0, Office::Waning, 2, 0.0).at(0.0));
+        world
+    }
+
+    #[test]
+    fn a_pack_sets_an_errand_for_the_next_ringing_of_its_office() {
+        let mut world = errand_world();
+        install(&mut world, &errand_pack().to_string()).expect("the pack installs");
+        let packet = world
+            .things
+            .placed
+            .keys()
+            .find(|id| world.items[*id].kind.as_str() == "sealed_packet")
+            .expect("the packet is on the shelf")
+            .clone();
+        let lamplight = 2.0 + Office::Lamplight.start_fraction();
+        assert_eq!(
+            world.things.errands,
+            [Errand {
+                actor: actor("ada"),
+                item: packet,
+                from: "dev_shelf".into(),
+                to: "dev_desk".into(),
+                warned: Some(Warned {
+                    fact: FactId::from_raw("test.watched"),
+                    put_in: "dev_chest".into(),
+                }),
+                due: lamplight,
+                ends: lamplight + Office::Lamplight.span_days(),
+            }]
+        );
+        world.assert_invariants();
+
+        // Set during the Lamplight, an errand falls due at the next one.
+        let mut world = posting_world();
+        world.current_time = Some(WorldClock::new(3600.0, Office::Lamplight, 2, 0.0).at(1.0));
+        install(&mut world, &errand_pack().to_string()).expect("the pack installs");
+        assert_eq!(world.things.errands[0].due, lamplight + 1.0);
+    }
+
+    #[test]
+    fn an_errand_the_world_cannot_run_is_refused_and_changes_nothing() {
+        let refused = |world: World, edit: &dyn Fn(&mut Value)| {
+            let mut world = world;
+            let before = world.clone();
+            let mut pack = errand_pack();
+            edit(&mut pack);
+            let error = install(&mut world, &pack.to_string()).expect_err("the pack is refused");
+            assert!(world == before, "a refused pack leaves the world alone");
+            error
+        };
+        let errand = |field: &'static str, value: Value| {
+            move |pack: &mut Value| pack["errands"][0][field] = value.clone()
+        };
+        assert_eq!(
+            refused(errand_world(), &errand("actor", "bem".into())),
+            "errands[0].actor 'bem' is nobody whose round the city walks"
+        );
+        assert_eq!(
+            refused(errand_world(), &errand("actor", "player".into())),
+            "errands[0].actor 'player' is nobody whose round the city walks"
+        );
+        assert_eq!(
+            refused(errand_world(), &|pack| {
+                let again = pack["errands"][0].clone();
+                pack["errands"].as_array_mut().expect("rows").push(again);
+            }),
+            "errands[1].actor 'ada' already has an errand"
+        );
+        assert_eq!(
+            refused(errand_world(), &errand("office", "dusk".into())),
+            "errands[0].office 'dusk' is not an office: try watch, kindling, dayspring, high_wick, \
+             waning, lamplight or snuffing"
+        );
+        assert_eq!(
+            refused(errand_world(), &errand("thing", "parcel".into())),
+            "errands[0].thing 'parcel' is not a thing of this pack"
+        );
+        assert_eq!(
+            refused(errand_world(), &|pack| {
+                pack["things"][0]["kind"] = "apple".into();
+            }),
+            "errands[0].thing 'packet' is of a kind that stacks: an errand carries one thing"
+        );
+        assert_eq!(
+            refused(errand_world(), &errand("to", "dev_sofa".into())),
+            "errands[0].to 'dev_sofa' is not a piece of furniture in this world"
+        );
+        assert_eq!(
+            refused(errand_world(), &|pack| {
+                pack["errands"][0]["warned"]["put_in"] = "dev_sofa".into();
+            }),
+            "errands[0].warned.put_in 'dev_sofa' is not a piece of furniture in this world"
+        );
+        assert_eq!(
+            refused(errand_world(), &|pack| {
+                pack["errands"][0]["warned"]["fact"] = "test.unseen".into();
+            }),
+            "errands[0].warned.fact 'test.unseen' is not a fact of this pack or this world"
+        );
+        let error = refused(errand_world(), &errand("when", "dusk".into()));
+        assert!(
+            error.starts_with("does not parse: unknown field `when`"),
+            "{error}"
+        );
+        assert_eq!(
+            refused(posting_world(), &|_| {}),
+            "errands[0] needs a clock to date it by"
+        );
+    }
+
+    /// [`world`] with a round for `rev`, who was not there for the cart.
+    fn comparing_world() -> World {
+        let mut world = world();
+        world
+            .characters
+            .get_mut(&actor("rev"))
+            .expect("rev is in the world")
+            .state
+            .daily_round = vec!["at Dayspring: work at the counting house".to_string()];
+        world
+    }
+
+    /// [`pack`] with the way `rev` compares a letter and a deed, whose result
+    /// the cart's inquiry lists beside the cart.
+    fn comparing_pack() -> Value {
+        let mut pack = pack();
+        pack["inquiries"][0]["facts"] = json!(["test.cart", "test.hands"]);
+        pack["examinations"] = json!([{"examiner": "rev", "kinds": ["letter", "deed"],
+            "game_minutes": 20, "fact": "test.hands",
+            "said": "the letter and the deed are written in one hand"}]);
+        pack
+    }
+
+    /// The method is installed, and its result is listed under the inquiry
+    /// with no fact behind it yet. It adds no witness: the matter still needs
+    /// at most the two who saw the cart.
+    #[test]
+    fn a_pack_teaches_a_comparison_whose_result_nobody_holds_yet() {
+        let mut world = comparing_world();
+        install(&mut world, &comparing_pack().to_string()).expect("the pack installs");
+        let hands = FactId::from_raw("test.hands");
+        assert_eq!(
+            world.things.methods,
+            [Method {
+                examiner: actor("rev"),
+                kinds: [ItemKind::from_raw("letter"), ItemKind::from_raw("deed")],
+                minutes: 20.0,
+                fact: hands.clone(),
+                said: "the letter and the deed are written in one hand".to_string(),
+            }]
+        );
+        assert_eq!(
+            world.inquiries[0].facts,
+            [FactId::from_raw("test.cart"), hands.clone()]
+        );
+        assert!(world.knowledge.key_of(&hands).is_none(), "nobody holds it yet");
+
+        let mut pack = comparing_pack();
+        pack["inquiries"][0]["sources_needed"] = 3.into();
+        let error = install(&mut comparing_world(), &pack.to_string()).expect_err("refused");
+        assert_eq!(
+            error,
+            "inquiries[0].sources_needed 3 must be between 1 and 2, the number of people seeded \
+             with the facts of 'test_cart'"
+        );
+    }
+
+    #[test]
+    fn a_comparison_the_world_cannot_make_is_refused_and_changes_nothing() {
+        let refused = |edit: &dyn Fn(&mut Value)| {
+            let mut world = comparing_world();
+            let before = world.clone();
+            let mut pack = comparing_pack();
+            edit(&mut pack);
+            let error = install(&mut world, &pack.to_string()).expect_err("the pack is refused");
+            assert!(world == before, "a refused pack leaves the world alone");
+            error
+        };
+        let row = |field: &'static str, value: Value| {
+            move |pack: &mut Value| pack["examinations"][0][field] = value.clone()
+        };
+        assert_eq!(
+            refused(&row("examiner", "bem".into())),
+            "examinations[0].examiner 'bem' is nobody whose round the city walks"
+        );
+        assert_eq!(
+            refused(&row("examiner", "zz999".into())),
+            "examinations[0].examiner 'zz999' is not a person in this world"
+        );
+        assert_eq!(
+            refused(&row("kinds", json!(["letter", "parcel"]))),
+            "examinations[0].kinds 'parcel' is not a kind of the item catalog"
+        );
+        for minutes in [0.0, -5.0] {
+            assert_eq!(
+                refused(&row("game_minutes", minutes.into())),
+                format!(
+                    "examinations[0].game_minutes {minutes} must be a positive number of game \
+                     minutes"
+                )
+            );
+        }
+        assert_eq!(
+            refused(&row("said", " ".into())),
+            "examinations[0].said of 'test.hands' is empty"
+        );
+        assert_eq!(
+            refused(&|pack| {
+                pack["examinations"][0]["fact"] = "test.cart".into();
+                pack["inquiries"][0]["facts"] = json!(["test.cart"]);
+            }),
+            "examinations[0].fact 'test.cart' is already taken by another fact"
+        );
+        assert_eq!(
+            refused(&|pack| pack["inquiries"][0]["facts"] = json!(["test.cart"])),
+            "examinations[0].fact 'test.hands' is listed by 0 inquiries of this pack; a \
+             comparison's result belongs to exactly one"
+        );
+        assert_eq!(
+            refused(&|pack| {
+                let mut again = pack["inquiries"][0].clone();
+                again["id"] = "test_hands".into();
+                pack["inquiries"].as_array_mut().expect("rows").push(again);
+            }),
+            "examinations[0].fact 'test.hands' is listed by 2 inquiries of this pack; a \
+             comparison's result belongs to exactly one"
+        );
+        // Without the row, the listed result is no fact at all.
+        assert_eq!(
+            refused(&|pack| pack["examinations"] = json!([])),
+            "inquiries[0].facts 'test.hands' is not a fact of this pack"
+        );
+        let error = refused(&row("kinds", json!(["letter"])));
+        assert!(error.starts_with("does not parse: invalid length 1"), "{error}");
+
+        // Nor may a later pack claim the result, which no fact backs until a
+        // comparison is held, as a fact row of its own.
+        let mut world = comparing_world();
+        install(&mut world, &comparing_pack().to_string()).expect("the pack installs");
+        let before = world.clone();
+        let later = json!({"schema_version": 1, "facts": [{"id": "test.hands", "topic": "talk",
+            "said": "the letter and the deed are in two hands", "seeded": ["bem"],
+            "decays": false}]});
+        let error = install(&mut world, &later.to_string()).expect_err("the pack is refused");
+        assert_eq!(error, "facts[0].id 'test.hands' is already taken by another fact");
+        assert!(world == before, "a refused pack leaves the world alone");
     }
 
     #[test]
