@@ -44,6 +44,9 @@ serde_json = { workspace = true }
 
 [profile.dev]
 opt-level = 1
+# Backtraces keep file and line; full debuginfo made target/debug 46 GB.
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
