@@ -4738,6 +4738,7 @@ mod tests {
         )>();
         let mut barriers: Vec<(String, bool)> = doorways
             .iter(world)
+            .filter(|(doorway, _)| DEV_DOORS.contains(&doorway.0.as_str()))
             .map(|(doorway, barrier)| (doorway.0.clone(), barrier.active))
             .collect();
         barriers.sort();

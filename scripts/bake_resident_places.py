@@ -150,6 +150,11 @@ def exclusion_mask(plan, surface, doc, root):
         threshold = [(a[0]+b[0])/2,(a[1]+b[1])/2]
         circle(threshold,DOOR_CLEARANCE)
         draw.line([g.to_px(threshold),g.to_px(doc['nodes'][door['node']])],fill=255,width=16)
+    # The rooms layer's doorsteps, stair feet and posts in the street.
+    for node in json.loads((root/'assets/world/rooms.json').read_text())['nodes']:
+        x,y,z = node['at']
+        if y < 1.2:
+            circle((x,z),DOOR_CLEARANCE)
     by_name = {p['name']:doc['nodes'][p['node']] for p in doc['places']}
     by_name.update({p['name']:doc['nodes'][p['node']] for p in doc['sites']})
     for name,p in sorted(by_name.items()):

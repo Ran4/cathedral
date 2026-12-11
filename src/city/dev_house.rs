@@ -376,7 +376,7 @@ pub(super) fn build_dev_house(
             Part::Rail => (&materials.dark_wood, "Dev house gallery rail"),
             Part::Wall => (&materials.plaster, "Dev house wall"),
             Part::Roof => (&materials.slate, "Dev house eaves"),
-            Part::Furniture => (&materials.dark_wood, "Furniture"),
+            Part::Furniture => (&materials.timber, "Furniture"),
         };
         spawn_box_named(
             commands,
@@ -432,10 +432,13 @@ pub(super) fn build_dev_house(
 
 #[cfg(test)]
 mod tests {
-    use cathedral_sim::{WALK_Y, off_plane};
+    use cathedral_sim::{NavData, WALK_Y, off_plane};
 
     use super::*;
-    use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
+    use crate::{
+        city::tallage::tallage_solids,
+        controller::{WALK_BAND_HI, WALK_BAND_LO},
+    };
 
     /// The bake's agent radius: how far the walkable surface stands off a
     /// solid's footprint.
@@ -459,9 +462,10 @@ mod tests {
     /// floor to head height, the furniture stands clear of both, and every node
     /// on the walk plane is on ground the bake keeps walkable.
     #[test]
-    fn the_dev_house_agrees_with_rooms_json() {
+    fn the_built_rooms_agree_with_rooms_json() {
         let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
-        let solids = dev_house_solids();
+        let mut solids = dev_house_solids();
+        solids.extend(tallage_solids());
         let at = |node: usize| rooms.nodes[node].at.as_vec3();
         let walk_y = WALK_Y as f32;
 
@@ -561,6 +565,34 @@ mod tests {
                     "{} is {} m from a solid's footprint",
                     node.id,
                     outside.length()
+                );
+            }
+        }
+
+        // …and walkable on the baked surface itself, with every point on the
+        // plane of an edge that steps up off it: a body is nowhere else.
+        let nav = NavData::from_parts(
+            include_str!("../../assets/world/navigation.json"),
+            include_bytes!("../../assets/world/navigation.bin"),
+        )
+        .expect("the committed nav loads");
+        for node in rooms.nodes.iter().filter(|node| !off_plane(node.at)) {
+            assert!(
+                nav.is_walkable(node.at.x, node.at.z),
+                "{} is not on walkable ground",
+                node.id
+            );
+        }
+        for &(a, b) in &rooms.edges {
+            let (from, to) = (rooms.nodes[a].at, rooms.nodes[b].at);
+            let samples = ((from.distance(to) / 0.05).ceil() as usize).max(1);
+            for i in 0..=samples {
+                let at = from + (to - from) * (i as f64 / samples as f64);
+                assert!(
+                    off_plane(at) || nav.is_walkable(at.x, at.z),
+                    "{} - {} leaves the walkable ground at {at:?}",
+                    rooms.nodes[a].id,
+                    rooms.nodes[b].id
                 );
             }
         }

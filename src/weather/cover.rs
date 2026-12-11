@@ -139,7 +139,10 @@ impl PrecipitationOcclusionMap {
             let permeable = building.use_name == "bridge"
                 || matches!(
                     building.id.as_str(),
-                    "named_lanthorn" | "named_malt_house" | "named_gaunt_house"
+                    "named_lanthorn"
+                        | "named_malt_house"
+                        | "named_gaunt_house"
+                        | "named_copp_shop"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }

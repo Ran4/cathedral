@@ -22,7 +22,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::PathBuf,
     rc::Rc,
     sync::{Arc, OnceLock},
@@ -1610,18 +1610,21 @@ fn doors_in_mixed_states_route_the_same_after_a_restore() {
     };
     let (door_a, door_b) = (layer_point("door_a"), layer_point("door_b"));
     let player = ActorId::from_raw(PLAYER);
-    let mixed = BTreeMap::from([
-        ("dev_door_a".to_string(), DoorState::Locked),
-        ("dev_door_b".to_string(), DoorState::Open),
-        ("dev_door_c".to_string(), DoorState::Closed),
-    ]);
+    let mut mixed = rooms.initial_states();
+    for (door, state) in [
+        ("dev_door_a", DoorState::Locked),
+        ("dev_door_b", DoorState::Open),
+        ("dev_door_c", DoorState::Closed),
+    ] {
+        *mixed.get_mut(door).expect("rooms.json hangs this door") = state;
+    }
 
     let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
     fed(&mut a, &hall);
     let world = a.engine.world_mut();
     assert!(
         world.door_states.keys().eq(mixed.keys()),
-        "rooms.json hangs these three doors"
+        "every door of rooms.json hangs"
     );
     world.door_states = mixed.clone();
     world.touch_public_state();

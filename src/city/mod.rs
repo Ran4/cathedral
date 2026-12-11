@@ -14,6 +14,7 @@ mod plan;
 mod route_boards;
 mod smoke;
 mod surfaces;
+pub(crate) mod tallage;
 mod trade_props;
 mod vermin;
 pub mod water;
@@ -897,12 +898,12 @@ fn build_buildings(
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
-        let openings = plan_facade_openings(
-            building,
-            door_edges.get(&building.id).copied(),
-            base_y,
-            eave_y,
-        );
+        // A door opens off the street, which a raised shell does not stand on.
+        let door_edge = door_edges
+            .get(&building.id)
+            .copied()
+            .filter(|_| base_y <= 0.1);
+        let openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         let bands = jetty_bands(building, base_y, eave_y);
         let roof_polygon: Vec<[f32; 2]> = match &bands {
             Some(bands) => {
@@ -1537,6 +1538,10 @@ fn building_verticals(building: &Building) -> (f32, f32) {
         id if id.starts_with("reserve_church_") => 10.5,
         _ => building.levels as f32 * BUILDING_FLOOR_HEIGHT + 0.45,
     };
+    if building.id == "named_copp_shop" {
+        // `tallage` builds the rooms under it.
+        return (tallage::SHELL_BASE_Y, eave);
+    }
     (0.0, eave)
 }
 
@@ -2958,6 +2963,7 @@ fn build_named_details(
     build_osanne_stall(commands, meshes, materials, collision_world);
     build_wharf_cranes(commands, meshes, materials);
     dev_house::build_dev_house(commands, meshes, materials, collision_world);
+    tallage::build_tallage(commands, meshes, mesh_assets, materials, plan, collision_world);
 }
 
 /// The Stone House (`features/implemented/law_and_order.md` M5a) — the civic

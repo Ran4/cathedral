@@ -199,7 +199,8 @@ fn rooms_json_refuses_repeated_or_roomless_furniture() {
     let mut bare = doc.clone();
     bare.as_object_mut().expect("an object").remove("furniture");
     assert_eq!(parsed(&bare).map(|rooms| rooms.furniture.len()), Ok(0));
-    assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(3));
+    let pieces = doc["furniture"].as_array().expect("a furniture list").len();
+    assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(pieces));
 }
 
 /// The street nodes the layered node `layered` is linked to.

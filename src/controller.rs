@@ -2053,55 +2053,86 @@ mod tests {
             .current
     }
 
+    /// The rooms.json node `id`, as a body's point.
+    fn rooms_node(id: &str) -> Vec3 {
+        use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let node = rooms.nodes.iter().find(|node| node.id == id);
+        node.unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+            .as_vec3()
+    }
+
+    /// Walks the player from rooms.json's first node to each of the others in
+    /// turn, over `buildings` and the ground under them. They come to rest on
+    /// every one, on its floor.
+    fn walk_the_rooms(nodes: &[&str], buildings: &[(Vec3, Vec3)]) {
+        let resting = |node: Vec3| {
+            node.y - cathedral_sim::WALK_Y as f32 + PLAYER_HALF_SIZE.y + COLLISION_SKIN
+        };
+        let start = rooms_node(nodes[0]);
+        let mut solids = vec![(
+            Vec3::new(start.x - 40.0, -1.2, start.z - 40.0),
+            Vec3::new(start.x + 40.0, 0.0, start.z + 40.0),
+        )];
+        solids.extend(buildings);
+        let mut app = walking_app(Vec3::new(start.x, resting(start), start.z), &solids);
+        for id in &nodes[1..] {
+            let node = rooms_node(id);
+            let at = walk_to(&mut app, node, &solids);
+            assert!(
+                at.xz().distance(node.xz()) < 0.1 && (at.y - resting(node)).abs() < 0.05,
+                "the walk to {id} stopped at {at}"
+            );
+        }
+    }
+
     /// M5 acceptance check 1: up the dev building's stair, along the gallery,
     /// through the gallery door and across the hall to its post, on foot.
     #[test]
     fn the_player_walks_up_the_dev_stair_without_flying() {
-        use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
-
-        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
-        let node = |id: &str| {
-            rooms
-                .nodes
-                .iter()
-                .find(|node| node.id == id)
-                .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
-                .at
-                .as_vec3()
-        };
-        let resting = |floor: f32| floor + PLAYER_HALF_SIZE.y + COLLISION_SKIN;
-        let floor_of = |body: Vec3| body.y - cathedral_sim::WALK_Y as f32;
-
-        let mut solids = vec![(
-            Vec3::new(150.0, -1.2, -480.0),
-            Vec3::new(200.0, 0.0, -430.0),
-        )];
-        solids.extend(crate::city::dev_house::dev_house_solids());
-        let foot = node("foot");
-        let mut app = walking_app(Vec3::new(foot.x, resting(0.0), foot.z), &solids);
-
-        // Leg 1: north up the stair to the gallery, in front of the gallery
-        // door.
-        let gallery_a = node("gallery_a");
-        let on_gallery = walk_to(&mut app, gallery_a, &solids);
-        assert!(
-            on_gallery.xz().distance(gallery_a.xz()) < 0.1,
-            "the climb stopped at {on_gallery}"
+        walk_the_rooms(
+            &["foot", "gallery_a", "hall_a", "hall_post"],
+            &crate::city::dev_house::dev_house_solids(),
         );
-        assert!((on_gallery.y - resting(floor_of(gallery_a))).abs() < 0.05);
+    }
 
-        // Leg 2: east through the doorway, then across the hall to its post.
-        walk_to(&mut app, node("hall_a"), &solids);
-        let hall_post = node("hall_post");
-        let at_post = walk_to(&mut app, hall_post, &solids);
-        assert!(
-            at_post.xz().distance(hall_post.xz()) < 0.1,
-            "the walk stopped at {at_post}"
+    /// The pawnshop's two ways up, on foot: from the square through the shop,
+    /// up its stair to the loft and on to the comparison room, and from the
+    /// court up the court stair to the same room.
+    #[test]
+    fn the_player_walks_to_the_comparison_room_from_the_square_and_from_the_court() {
+        let mut buildings = crate::city::dev_house::dev_house_solids();
+        buildings.extend(crate::city::tallage::tallage_solids());
+        walk_the_rooms(
+            &[
+                "shop_foot",
+                "shop_in",
+                "shop_floor",
+                "counter_end",
+                "the counter's end",
+                "the pawn counter",
+                "the counter's end",
+                "shop_stair_foot",
+                "loft_top",
+                "loft_mid",
+                "the pledge loft",
+                "loft_mid",
+                "loft_top",
+                "service_wait",
+                "room_in",
+                "the comparison room",
+            ],
+            &buildings,
         );
-        assert!(
-            (at_post.y - resting(floor_of(hall_post))).abs() < 0.05,
-            "the player stands at y {}, not on the hall floor",
-            at_post.y
+        walk_the_rooms(
+            &[
+                "court_foot",
+                "court_landing",
+                "court_in",
+                "the comparison room",
+            ],
+            &buildings,
         );
     }
 

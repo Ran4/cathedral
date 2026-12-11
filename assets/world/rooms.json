@@ -2,7 +2,9 @@
   "schema_version": 1,
   "spaces": [
     {"id": "dev_hall", "min": [172.0, 3.15, -458.0], "max": [184.0, 6.0, -454.0]},
-    {"id": "dev_inner", "min": [172.0, 3.15, -462.0], "max": [184.0, 6.0, -458.0]}
+    {"id": "dev_inner", "min": [172.0, 3.15, -462.0], "max": [184.0, 6.0, -458.0]},
+    {"id": "tallage_house", "min": [-196.15, 0.175, 29.85], "max": [-188.9, 6.3, 46.45]},
+    {"id": "tallage_room", "min": [-188.9, 3.325, 29.85], "max": [-181.45, 6.3, 38.4]}
   ],
   "nodes": [
     {"id": "foot", "at": [171.0, 0.91, -453.3]},
@@ -17,7 +19,36 @@
     {"id": "hall_b", "at": [183.0, 4.06, -454.8]},
     {"id": "hall_post", "at": [180.5, 4.06, -456.0]},
     {"id": "door_c", "at": [180.5, 4.06, -458.0]},
-    {"id": "inner_post", "at": [180.5, 4.06, -460.0]}
+    {"id": "inner_post", "at": [180.5, 4.06, -460.0]},
+    {"id": "shop_foot", "at": [-198.2, 0.91, 35.0]},
+    {"id": "shop_door", "at": [-196.15, 1.085, 35.0]},
+    {"id": "shop_in", "at": [-195.2, 1.085, 35.0]},
+    {"id": "shop_floor", "at": [-192.5, 1.085, 41.0]},
+    {"id": "counter_end", "at": [-191.2, 1.085, 43.0]},
+    {"id": "the counter's end", "at": [-191.2, 1.085, 44.3]},
+    {"id": "the pawn counter", "at": [-193.5, 1.085, 44.3]},
+    {"id": "shop_stair_foot", "at": [-189.75, 1.085, 42.2]},
+    {"id": "shop_stair_low", "at": [-189.75, 1.26, 41.4]},
+    {"id": "shop_stair_mid", "at": [-189.75, 2.66, 39.16]},
+    {"id": "shop_stair_top", "at": [-189.75, 4.235, 36.64]},
+    {"id": "loft_top", "at": [-189.75, 4.235, 35.8]},
+    {"id": "loft_mid", "at": [-192.5, 4.235, 35.5]},
+    {"id": "the pledge loft", "at": [-193.6, 4.235, 39.0]},
+    {"id": "loft_desk", "at": [-194.0, 4.235, 43.6]},
+    {"id": "service_wait", "at": [-189.8, 4.235, 33.2]},
+    {"id": "service_door", "at": [-188.9, 4.235, 33.2]},
+    {"id": "room_in", "at": [-188.0, 4.235, 33.2]},
+    {"id": "the comparison room", "at": [-185.1, 4.235, 34.4]},
+    {"id": "court_in", "at": [-182.4, 4.235, 31.9]},
+    {"id": "court_door", "at": [-181.45, 4.235, 31.9]},
+    {"id": "court_landing", "at": [-180.55, 4.235, 31.9]},
+    {"id": "court_stair_top", "at": [-180.55, 4.235, 31.2]},
+    {"id": "court_stair_mid", "at": [-180.55, 2.485, 28.4]},
+    {"id": "court_stair_low", "at": [-180.55, 1.085, 26.16]},
+    {"id": "court_foot", "at": [-180.55, 0.91, 25.0]},
+    {"id": "the hoist yard", "at": [-198.0, 0.91, 38.0]},
+    {"id": "the lower beam", "at": [-174.0, 0.91, 32.2]},
+    {"id": "the writer's station", "at": [-171.0, 0.91, 27.0]}
   ],
   "edges": [
     ["foot", "stair_low"],
@@ -32,7 +63,33 @@
     ["hall_a", "hall_post"],
     ["hall_b", "hall_post"],
     ["hall_post", "door_c"],
-    ["door_c", "inner_post"]
+    ["door_c", "inner_post"],
+    ["shop_foot", "shop_door"],
+    ["shop_door", "shop_in"],
+    ["shop_in", "shop_floor"],
+    ["shop_floor", "counter_end"],
+    ["counter_end", "the counter's end"],
+    ["the counter's end", "the pawn counter"],
+    ["shop_floor", "shop_stair_foot"],
+    ["counter_end", "shop_stair_foot"],
+    ["shop_stair_foot", "shop_stair_low"],
+    ["shop_stair_low", "shop_stair_mid"],
+    ["shop_stair_mid", "shop_stair_top"],
+    ["shop_stair_top", "loft_top"],
+    ["loft_top", "loft_mid"],
+    ["loft_mid", "the pledge loft"],
+    ["the pledge loft", "loft_desk"],
+    ["loft_top", "service_wait"],
+    ["service_wait", "service_door"],
+    ["service_door", "room_in"],
+    ["room_in", "the comparison room"],
+    ["the comparison room", "court_in"],
+    ["court_in", "court_door"],
+    ["court_door", "court_landing"],
+    ["court_landing", "court_stair_top"],
+    ["court_stair_top", "court_stair_mid"],
+    ["court_stair_mid", "court_stair_low"],
+    ["court_stair_low", "court_foot"]
   ],
   "thresholds": [
     {"id": "dev_door_a", "name": "the gallery door", "node": "door_a",
@@ -40,7 +97,13 @@
     {"id": "dev_door_b", "name": "the north gallery door", "node": "door_b",
      "jambs": [[182.45, -454.0], [183.55, -454.0]], "lock": null, "initial": "closed"},
     {"id": "dev_door_c", "name": "the inner door", "node": "door_c",
-     "jambs": [[179.95, -458.0], [181.05, -458.0]], "lock": "loft", "initial": "locked"}
+     "jambs": [[179.95, -458.0], [181.05, -458.0]], "lock": "loft", "initial": "locked"},
+    {"id": "tallage_shop_door", "name": "the pawnshop door", "node": "shop_door",
+     "jambs": [[-196.15, 34.4], [-196.15, 35.6]], "lock": null, "initial": "closed"},
+    {"id": "tallage_service_door", "name": "the service door", "node": "service_door",
+     "jambs": [[-188.9, 32.65], [-188.9, 33.75]], "lock": "pledge", "initial": "closed"},
+    {"id": "tallage_court_door", "name": "the court door", "node": "court_door",
+     "jambs": [[-181.45, 32.45], [-181.45, 31.35]], "lock": null, "initial": "open"}
   ],
   "furniture": [
     {"id": "dev_shelf", "name": "the shelf", "min": [182.0, 3.15, -457.85], "max": [183.7, 5.0, -457.45],
@@ -48,6 +111,12 @@
     {"id": "dev_desk", "name": "the desk", "min": [175.4, 3.15, -454.85], "max": [177.2, 3.95, -454.15],
      "at": [176.3, 4.06, -455.2], "lock": "desk"},
     {"id": "dev_chest", "name": "the chest", "min": [176.0, 3.15, -457.85], "max": [177.2, 3.7, -457.25],
-     "at": [176.6, 4.06, -456.9], "lock": null}
+     "at": [176.6, 4.06, -456.9], "lock": null},
+    {"id": "tallage_rack", "name": "the pledge rack", "min": [-195.95, 3.325, 37.6], "max": [-195.45, 5.2, 40.2],
+     "at": [-194.8, 4.235, 38.9], "lock": null},
+    {"id": "tallage_desk", "name": "the private desk", "min": [-195.0, 3.325, 45.5], "max": [-193.2, 4.1, 46.25],
+     "at": [-194.1, 4.235, 44.9], "lock": "private_desk"},
+    {"id": "tallage_table", "name": "the comparison table", "min": [-186.0, 3.325, 35.5], "max": [-184.2, 4.15, 36.5],
+     "at": [-185.1, 4.235, 34.9], "lock": null}
   ]
 }
