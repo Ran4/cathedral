@@ -466,6 +466,26 @@ impl CollisionWorld {
         })
     }
 
+    /// Every static solid as its XZ footprint (a box as its four corners), its
+    /// bottom and its top: all the route measurement knows of the city.
+    #[cfg(test)]
+    pub fn solids(&self) -> Vec<(Vec<Vec2>, f32, f32)> {
+        let boxes = self.boxes.iter().map(|solid| {
+            let corners = vec![
+                Vec2::new(solid.min.x, solid.min.z),
+                Vec2::new(solid.max.x, solid.min.z),
+                Vec2::new(solid.max.x, solid.max.z),
+                Vec2::new(solid.min.x, solid.max.z),
+            ];
+            (corners, solid.min.y, solid.max.y)
+        });
+        let prisms = self
+            .convex_prisms
+            .iter()
+            .map(|solid| (solid.footprint.to_vec(), solid.min_y, solid.max_y));
+        boxes.chain(prisms).collect()
+    }
+
     /// Number of static colliders registered by the scene.
     #[cfg(test)]
     pub fn len(&self) -> usize {

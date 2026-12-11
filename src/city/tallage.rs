@@ -23,12 +23,12 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 
 use super::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, add_barrel, add_oriented_box,
-    add_sack, add_timber_framing, building_tint, grime_shade,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, add_barrel, add_hoist_beam,
+    add_oriented_box, add_rope_ribbons, add_sack, add_timber_framing, building_tint, grime_shade,
     plan::CityPlan,
     spawn_batch, spawn_mesh_named, stable_hash,
 };
-use crate::controller::CollisionWorld;
+use crate::{controller::CollisionWorld, smart_actors::WorldClockState};
 
 /// Where `named_copp_shop`'s own storey starts, over the rooms built here.
 pub(super) const SHELL_BASE_Y: f32 = 6.3;
@@ -52,6 +52,70 @@ const PARAPET_M: f32 = 1.3;
 const STAIR_ROOF_M: f32 = 2.6;
 const TREADS_PER_PARAPET_STEP: usize = 3;
 const STAIR_ROOF_X: [f32; 2] = [-181.3, -179.35];
+
+/// The hoist hangs over the middle of the loading stone, off the front.
+const FRONT_X: f32 = -196.3;
+const HOIST_Z: f32 = 39.8;
+/// Its loading hatch, which `build_buildings` cuts in the front of the storey
+/// over these rooms (the plan polygon's edge 3, running south from z 46.6) as
+/// it cuts that storey's windows: clear of them, and studs keep off it.
+pub(super) const HOIST_HATCH: (usize, FacadeOpening) = (
+    3,
+    FacadeOpening {
+        along: 46.6 - HOIST_Z,
+        center_y: SHELL_BASE_Y + 0.8,
+        width: 1.1,
+        height: 1.6,
+        hash: 0,
+        kind: OpeningKind::Door,
+    },
+);
+/// The beam, under the eave as `build_hoist_gantries` hangs every beam, its
+/// brace footed on the hatch's lintel, and its pulley block over the stone.
+const HOIST_BEAM_Y: f32 = 9.15;
+const HOIST_REACH_M: f32 = 0.8;
+const ROPE_TOP: Vec3 = Vec3::new(FRONT_X - HOIST_REACH_M + 0.1, HOIST_BEAM_Y - 0.31, HOIST_Z);
+/// Where the load stands, on the loading stone and on the hatch's sill.
+const LOAD_LOW_Y: f32 = 0.5;
+const LOAD_HIGH_Y: f32 = SHELL_BASE_Y + 0.12;
+const LOAD_HEIGHT_M: f32 = 0.44;
+
+/// The rope and the load of the hoist, which [`pose_hoist`] moves.
+#[derive(Component, Debug, Clone, Copy)]
+pub(super) enum HoistPart {
+    Rope,
+    Load,
+}
+
+impl HoistPart {
+    /// Where this part is with the load `height` of the way up to the hatch.
+    fn pose(self, height: f64) -> Transform {
+        let foot = LOAD_LOW_Y + (LOAD_HIGH_Y - LOAD_LOW_Y) * height as f32;
+        match self {
+            HoistPart::Rope => Transform::from_translation(ROPE_TOP).with_scale(Vec3::new(
+                1.0,
+                ROPE_TOP.y - foot - LOAD_HEIGHT_M,
+                1.0,
+            )),
+            HoistPart::Load => Transform::from_translation(ROPE_TOP.with_y(foot)),
+        }
+    }
+}
+
+/// The hoist keeps the clock (`cathedral_sim::hoist`); with no clock it stays
+/// where it is.
+pub(super) fn pose_hoist(
+    clock: Option<Res<WorldClockState>>,
+    mut parts: Query<(&HoistPart, &mut Transform)>,
+) {
+    let Some(clock) = clock.filter(|clock| clock.present) else {
+        return;
+    };
+    let height = cathedral_sim::hoist::height(clock.fraction);
+    for (part, mut transform) in &mut parts {
+        transform.set_if_neq(part.pose(height));
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Stuff {
@@ -488,6 +552,38 @@ pub(super) fn build_tallage(
         }
     }
 
+    // The hoist's beam, and the rope and load that hang from it.
+    add_hoist_beam(
+        batches.entry(DarkWood).or_default(),
+        Vec2::new(FRONT_X, HOIST_Z),
+        Vec2::NEG_X,
+        Vec2::Y,
+        0.0,
+        HOIST_REACH_M,
+        HOIST_BEAM_Y,
+    );
+    let mut rope = MeshData::default();
+    add_rope_ribbons(&mut rope, Vec3::ZERO, Vec3::NEG_Y, 0.017);
+    let mut load = MeshData::default();
+    let half = LOAD_HEIGHT_M * 0.5;
+    add_oriented_box(&mut load, Vec3::Y * half, Vec3::new(0.25, half, 0.25), Vec2::X);
+    load.set_brush([0.55, 0.5, 0.45]);
+    for y in [0.07, LOAD_HEIGHT_M - 0.07] {
+        add_oriented_box(&mut load, Vec3::Y * y, Vec3::new(0.265, 0.035, 0.265), Vec2::X);
+    }
+    for (part, mesh, material, name) in [
+        (HoistPart::Rope, rope, &materials.dark_wood, "Pawnshop hoist rope"),
+        (HoistPart::Load, load, &materials.timber, "Pawnshop hoist load"),
+    ] {
+        commands.spawn((
+            Name::new(name),
+            part,
+            Mesh3d(mesh_assets.add(mesh.into_mesh())),
+            MeshMaterial3d(material.clone()),
+            part.pose(0.0),
+        ));
+    }
+
     // What stands in the yard by the goods door.
     let mut sacks = MeshData::default();
     let mut timber = MeshData::default();
@@ -607,5 +703,432 @@ fn add_casement(
             Vec3::new(half_w + 0.16, 0.05, 0.08),
             along,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
+    use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
+    use cathedral_sim::{HEARING_RADIUS_M, NavData, WALK_SPEED_MPS, WALK_Y, hoist};
+
+    use super::super::{
+        building_verticals, cut_margin_profile, plan, plan_facade_openings,
+        segment_distance_squared,
+    };
+    use super::*;
+    use crate::controller::EYE_OFFSET;
+
+    const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
+    const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
+
+    /// A player as `controller` moves one: half as wide as a column is near a
+    /// solid, as tall as a body, a jump rising 7²/(2·22) m and carrying a
+    /// 12 m/s run for 2·7/22 s.
+    const HALF_WIDTH_M: f32 = 0.35;
+    const BODY_M: f32 = 1.8;
+    const JUMP_RISE_M: f32 = 1.11;
+    const JUMP_CARRY_M: f32 = 7.6;
+    const RUN_MPS: f32 = 12.0;
+    /// The ground searched, a column every 0.25 m: x -260..-100, z -60..140.
+    const CELL_M: f32 = 0.25;
+    const MIN_X: f32 = -260.0;
+    const MIN_Z: f32 = -60.0;
+    const ACROSS_X: usize = 640;
+    const ACROSS_Z: usize = 800;
+    /// Out of a column: to its eight neighbours and the eight a knight's move off.
+    const WAYS: [(i32, i32); 16] = [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (2, 1),
+        (1, 2),
+        (-1, 2),
+        (-2, 1),
+        (-2, -1),
+        (-1, -2),
+        (1, -2),
+        (2, -1),
+    ];
+
+    fn node(rooms: &Rooms, id: &str) -> Vec3 {
+        let node = rooms.nodes.iter().find(|node| node.id == id);
+        node.unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+            .as_vec3()
+    }
+
+    fn centre(column: usize) -> Vec2 {
+        let (i, j) = (column % ACROSS_X, column / ACROSS_X);
+        Vec2::new(
+            MIN_X + (i as f32 + 0.5) * CELL_M,
+            MIN_Z + (j as f32 + 0.5) * CELL_M,
+        )
+    }
+
+    fn neighbour(column: usize, di: i32, dj: i32) -> Option<usize> {
+        let i = (column % ACROSS_X) as i32 + di;
+        let j = (column / ACROSS_X) as i32 + dj;
+        ((0..ACROSS_X as i32).contains(&i) && (0..ACROSS_Z as i32).contains(&j))
+            .then(|| j as usize * ACROSS_X + i as usize)
+    }
+
+    /// How far `p` is from a convex footprint: nothing inside it.
+    fn distance_to(footprint: &[Vec2], p: Vec2) -> f32 {
+        let edges = || footprint.iter().zip(footprint.iter().cycle().skip(1));
+        let sides = || edges().map(move |(a, b)| (*b - *a).perp_dot(p - *a));
+        if sides().all(|side| side >= 0.0) || sides().all(|side| side <= 0.0) {
+            return 0.0;
+        }
+        edges()
+            .map(|(a, b)| segment_distance_squared(p, *a, *b))
+            .fold(f32::INFINITY, f32::min)
+            .sqrt()
+    }
+
+    /// Where a player can be, read from the colliders alone: a body centred on
+    /// a column meets every solid whose footprint comes within its half-width,
+    /// and stands on the top of any of them with a body's height clear over it.
+    struct Ground {
+        /// Per column, its solids as merged `(bottom, top)` spans, lowest first.
+        spans: Vec<Vec<(f32, f32)>>,
+        /// Every place to stand: its column, its height and the clear height
+        /// over it, column by column.
+        stands: Vec<(usize, f32, f32)>,
+        /// Column `c` stands at `stands[first[c]..first[c + 1]]`.
+        first: Vec<usize>,
+    }
+
+    impl Ground {
+        fn read(collision: &CollisionWorld) -> Self {
+            let covered = |low: f32, high: f32, origin: f32, across: usize| {
+                let first = ((low - origin) / CELL_M - 0.5).ceil().max(0.0) as usize;
+                let end = ((high - origin) / CELL_M - 0.5).floor() + 1.0;
+                let end = end.clamp(0.0, across as f32) as usize;
+                first.min(end)..end
+            };
+            let mut spans = vec![Vec::new(); ACROSS_X * ACROSS_Z];
+            for (footprint, bottom, top) in collision.solids() {
+                let low = footprint.iter().copied().reduce(Vec2::min).unwrap() - HALF_WIDTH_M;
+                let high = footprint.iter().copied().reduce(Vec2::max).unwrap() + HALF_WIDTH_M;
+                for j in covered(low.y, high.y, MIN_Z, ACROSS_Z) {
+                    for i in covered(low.x, high.x, MIN_X, ACROSS_X) {
+                        let column = j * ACROSS_X + i;
+                        if distance_to(&footprint, centre(column)) <= HALF_WIDTH_M {
+                            spans[column].push((bottom, top));
+                        }
+                    }
+                }
+            }
+            // The Cut's raised margin is ground that no collider holds up.
+            let margin = cut_margin_profile(&plan::load());
+            let mut stands = Vec::new();
+            let mut first = vec![0];
+            for (column, spans) in spans.iter_mut().enumerate() {
+                let at = centre(column);
+                let lift = margin.ground_lift(at.x, at.y);
+                if lift > 0.0 {
+                    spans.push((-1.0, lift));
+                }
+                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut merged: Vec<(f32, f32)> = Vec::new();
+                for &(bottom, top) in spans.iter() {
+                    match merged.last_mut() {
+                        Some(last) if bottom <= last.1 + 1e-3 => last.1 = last.1.max(top),
+                        _ => merged.push((bottom, top)),
+                    }
+                }
+                for (k, &(_, top)) in merged.iter().enumerate() {
+                    let ceiling = merged.get(k + 1).map_or(f32::INFINITY, |above| above.0);
+                    if ceiling - top >= BODY_M {
+                        stands.push((column, top, ceiling));
+                    }
+                }
+                *spans = merged;
+                first.push(stands.len());
+            }
+            Ground {
+                spans,
+                stands,
+                first,
+            }
+        }
+
+        fn clear(&self, column: usize, low: f32, high: f32) -> bool {
+            self.spans[column]
+                .iter()
+                .all(|&(bottom, top)| top <= low || bottom >= high)
+        }
+
+        /// The place to stand at a rooms.json node.
+        fn stand_at(&self, at: Vec3) -> usize {
+            let i = ((at.x - MIN_X) / CELL_M) as usize;
+            let column = ((at.z - MIN_Z) / CELL_M) as usize * ACROSS_X + i;
+            let floor = at.y - WALK_Y as f32;
+            (self.first[column]..self.first[column + 1])
+                .find(|&stand| (self.stands[stand].1 - floor).abs() < 0.2)
+                .unwrap_or_else(|| panic!("nowhere to stand at {at}"))
+        }
+
+        /// The shortest run from one place to another, in metres, and the
+        /// places it stands on. Two moves: a step to one of sixteen columns
+        /// round about, up no more than a jump rises and down any drop, with a
+        /// body's height clear over the higher of the two in both columns; and
+        /// a running jump straight on, over whatever stays under the body at
+        /// the top of the jump, down onto anything no higher than that.
+        fn fastest(&self, from: usize, to: usize) -> Option<(f32, Vec<usize>)> {
+            let mut best = vec![f32::INFINITY; self.stands.len()];
+            let mut came_from = vec![usize::MAX; self.stands.len()];
+            let mut open = BinaryHeap::from([Reverse((0.0_f32.to_bits(), from))]);
+            best[from] = 0.0;
+            while let Some(Reverse((run, here))) = open.pop() {
+                let run = f32::from_bits(run);
+                if run > best[here] {
+                    continue;
+                }
+                if here == to {
+                    let mut way = vec![to];
+                    while way[way.len() - 1] != from {
+                        way.push(came_from[way[way.len() - 1]]);
+                    }
+                    way.reverse();
+                    return Some((run, way));
+                }
+                let (column, height, ceiling) = self.stands[here];
+                let mut reach = |there: usize, metres: f32| {
+                    if run + metres < best[there] {
+                        best[there] = run + metres;
+                        came_from[there] = here;
+                        open.push(Reverse(((run + metres).to_bits(), there)));
+                    }
+                };
+                for (di, dj) in WAYS {
+                    let step = CELL_M * ((di * di + dj * dj) as f32).sqrt();
+                    if let Some(next) = neighbour(column, di, dj) {
+                        for there in self.first[next]..self.first[next + 1] {
+                            let (_, up, room) = self.stands[there];
+                            let head = height.max(up) + BODY_M;
+                            if up - height <= JUMP_RISE_M && ceiling >= head && room >= head {
+                                reach(there, step);
+                            }
+                        }
+                    }
+                    let top = height + JUMP_RISE_M;
+                    for k in 1..=(JUMP_CARRY_M / step) as i32 {
+                        let Some(over) = neighbour(column, di * k, dj * k) else {
+                            break;
+                        };
+                        if !self.clear(over, top, top + BODY_M) {
+                            break;
+                        }
+                        for there in self.first[over]..self.first[over + 1] {
+                            if self.stands[there].1 <= top {
+                                reach(there, step * k as f32);
+                            }
+                        }
+                    }
+                }
+            }
+            None
+        }
+
+        /// The way as a point every 20 m or so, and the highest it stands.
+        fn describe(&self, way: &[usize]) -> (String, f32) {
+            let mut points = Vec::new();
+            let mut since = f32::INFINITY;
+            for (n, &stand) in way.iter().enumerate() {
+                let (column, height, _) = self.stands[stand];
+                if n > 0 {
+                    since += centre(column).distance(centre(self.stands[way[n - 1]].0));
+                }
+                if since >= 20.0 || n + 1 == way.len() {
+                    let at = centre(column);
+                    points.push(format!("({:.1}, {height:.2}, {:.1})", at.x, at.y));
+                    since = 0.0;
+                }
+            }
+            let highest = way.iter().map(|&stand| self.stands[stand].1).fold(0.0, f32::max);
+            (points.join(" "), highest)
+        }
+    }
+
+    /// M8's go/no-go, and its check 2. While the hoist's load goes up the
+    /// counter is unwatched; the private way, up the shop stair and through
+    /// the service door, gets from it to the comparison table and back inside
+    /// that, and the public way, out of the street door and round to the court
+    /// stair, does not, however a player runs, jumps or climbs it: drops, roofs
+    /// and the Cut count exactly when a chain of real moves gets there. The
+    /// counter cannot be seen from the hoist yard, and a cry at the table is
+    /// heard in the court.
+    #[test]
+    fn the_public_way_is_longer_than_the_hoist() {
+        // Chosen before anything was measured.
+        const MARGIN_S: f32 = 4.0;
+        let walk_mps = WALK_SPEED_MPS as f32;
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let counter = node(&rooms, "the pawn counter");
+        let table = node(&rooms, "the comparison room");
+        let clock_minute_s = WorldClockState::default().seconds_per_day / (24.0 * 60.0);
+        let lift_s = (hoist::LIFT_MINUTES * clock_minute_s) as f32;
+
+        let nav = NavData::from_parts(NAV_JSON, NAV_BIN)
+            .and_then(|nav| nav.with_rooms(ROOMS_JSON))
+            .expect("the street graph and the rooms layer load");
+        let walked = |from: Vec3, to: Vec3| {
+            let route = nav.route_between(from.as_dvec3(), to.as_dvec3());
+            route.expect("a private way").length_m as f32
+        };
+        let private_m = walked(counter, table) + walked(table, counter);
+        let private_s = private_m / walk_mps + 8.0;
+        // The keeper is out of the street door watching the load.
+        let watch_m = 2.0 * node(&rooms, "shop_door").distance(node(&rooms, "the hoist yard"));
+        let unseen_s = lift_s + watch_m / walk_mps;
+
+        // The public way, with the service door shut and the others open.
+        let mut collision = crate::city::tests::built_collision_world();
+        collision.add_box(
+            Vec3::new(-189.05, UPPER_FLOOR_Y, 32.65),
+            Vec3::new(-188.75, 5.525, 33.75),
+        );
+        let ground = Ground::read(&collision);
+        let (start, goal) = (ground.stand_at(counter), ground.stand_at(table));
+        let (out_m, out) = ground.fastest(start, goal).expect("a public way to the table");
+        let (back_m, back) = ground.fastest(goal, start).expect("a public way back");
+        let detour_s = (out_m + back_m) / RUN_MPS;
+        let (out, out_top) = ground.describe(&out);
+        let (back, back_top) = ground.describe(&back);
+
+        let yard = node(&rooms, "the hoist yard");
+        let keeper = [counter + Vec3::Y * EYE_OFFSET, counter + Vec3::Y * 0.3];
+        let mut sightlines = Vec::new();
+        for dx in [-0.5, 0.0, 0.5] {
+            for dz in [-0.5, 0.0, 0.5] {
+                let eye = yard + Vec3::new(dx, EYE_OFFSET, dz);
+                sightlines.extend(keeper.map(|to| (eye, to - eye)));
+            }
+        }
+        let seen: Vec<Vec3> = sightlines
+            .iter()
+            .filter(|(eye, to)| collision.nearest_ray_hit(*eye, *to, to.length()).is_none())
+            .map(|(eye, _)| *eye)
+            .collect();
+
+        let space = |id: &str| rooms.spaces.iter().position(|space| space.id == id);
+        let heard = rooms.heard(space("tallage_room"), &rooms.initial_states());
+        let heard_in: Vec<&str> = heard
+            .iter()
+            .map(|heard| heard.map_or("the street", |index| rooms.spaces[index].id.as_str()))
+            .collect();
+        let beam_m = node(&rooms, "the lower beam").distance(table);
+        let writer_m = node(&rooms, "the writer's station").distance(table);
+
+        let short = detour_s < unseen_s + MARGIN_S;
+        let top = out_top.max(back_top);
+        println!("\nfrom the pawn counter to the comparison table and back, while the hoist lifts");
+        println!("  lift       {lift_s:.1} s ({} clock minutes)", hoist::LIFT_MINUTES);
+        println!(
+            "  unseen     {unseen_s:.1} s: the lift, and {watch_m:.1} m to the hoist yard and back"
+        );
+        println!(
+            "  private    {private_s:.1} s: {private_m:.1} m at {walk_mps} m/s, 8 s at the table"
+        );
+        println!(
+            "  detour     {detour_s:.1} s: {out_m:.1} m there, {back_m:.1} m back at {RUN_MPS} m/s"
+        );
+        println!("             standing no higher than {top:.2} m");
+        let verdict = if short { "TOO SHORT" } else { "holds" };
+        let spare_s = detour_s - unseen_s;
+        println!(
+            "  margin     {spare_s:.1} s over the unseen time, {MARGIN_S} s wanted: {verdict}"
+        );
+        let open = seen.len();
+        println!(
+            "  sightline  {open} of {} lines from the hoist yard to the keeper open",
+            sightlines.len(),
+        );
+        println!(
+            "  cry        {beam_m:.1} m to the lower beam, {writer_m:.1} m to the writer's station"
+        );
+        println!("             heard in {heard_in:?}");
+        println!("  there      {out}");
+        println!("  back       {back}");
+
+        assert!(!short, "a public way beats the hoist: {detour_s:.1} s");
+        assert!(detour_s < 60.0, "the public way takes {detour_s:.1} s");
+        assert!(private_s <= lift_s, "the private way takes {private_s:.1} s");
+        assert!(seen.is_empty(), "the counter is seen from {seen:?}");
+        let hearing_m = HEARING_RADIUS_M as f32;
+        assert!(beam_m <= hearing_m && writer_m <= hearing_m);
+        assert!(heard.contains(&None), "a cry in the room reaches the court");
+        assert!(!heard.contains(&space("tallage_house")), "and not the shop");
+    }
+
+    /// The hoist keeps the clock: the load stands on the stone, rises to the
+    /// hatch in twelve clock minutes and comes down again, and the rope always
+    /// reaches it. With no clock it stays where it was.
+    #[test]
+    fn the_load_rides_the_hoist_clock() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).add_systems(Update, pose_hoist);
+        let rope = app.world_mut().spawn((HoistPart::Rope, Transform::default())).id();
+        let load = app.world_mut().spawn((HoistPart::Load, Transform::default())).id();
+        let foot = |app: &App| app.world().get::<Transform>(load).unwrap().translation.y;
+        for (hour, minute, height) in [
+            (7, 0, 0.0),
+            (7, 6, 0.5),
+            (7, 13, 1.0),
+            (7, 17, 0.5),
+            (7, 21, 0.0),
+            (17, 44, 0.5),
+            (20, 0, 0.0),
+        ] {
+            let fraction = (hour * 60 + minute) as f64 / (24.0 * 60.0);
+            assert!((hoist::height(fraction) - height).abs() < 1e-9);
+            app.insert_resource(WorldClockState {
+                present: true,
+                fraction,
+                ..default()
+            });
+            app.update();
+            let want = LOAD_LOW_Y + (LOAD_HIGH_Y - LOAD_LOW_Y) * height as f32;
+            assert!(
+                (foot(&app) - want).abs() < 1e-4,
+                "at {hour:02}:{minute:02} the load stands at {}, not {want}",
+                foot(&app)
+            );
+            let hung = app.world().get::<Transform>(rope).unwrap();
+            let rope_end = hung.translation.y - hung.scale.y;
+            assert!((rope_end - foot(&app) - LOAD_HEIGHT_M).abs() < 1e-4);
+        }
+        app.insert_resource(WorldClockState {
+            present: false,
+            fraction: 13.0 / 24.0,
+            ..default()
+        });
+        app.update();
+        assert_eq!(foot(&app), LOAD_LOW_Y);
+    }
+
+    /// The hatch is cut clear of the windows of the storey it is in.
+    #[test]
+    fn the_hoist_hatch_is_clear_of_the_windows_beside_it() {
+        let plan = plan::load();
+        let house = plan.buildings.iter().find(|building| building.id == "named_copp_shop");
+        let house = house.expect("the plan has the pawnshop");
+        let (base_y, eave_y) = building_verticals(house);
+        let (edge, hatch) = HOIST_HATCH;
+        let openings = plan_facade_openings(house, None, base_y, eave_y);
+        assert!(!openings[edge].is_empty());
+        for window in &openings[edge] {
+            let apart = (window.along - hatch.along).abs() - (window.width + hatch.width) * 0.5;
+            assert!(apart > 0.25, "a window {apart} m from the hatch, frames and all");
+        }
     }
 }
