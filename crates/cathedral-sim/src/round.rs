@@ -54,6 +54,7 @@ use crate::{
     lore::{PlanningWard, Significance},
     math::Vec3,
     nav::{NavData, WALK_Y},
+    orders::Lead,
     perception::identify_ids,
     places::PlaceRegistry,
     things,
@@ -2486,6 +2487,33 @@ impl Round {
             walk_target,
             for_intent: person.phase == Phase::Travelling && person.travel_for_intent,
         })
+    }
+
+    /// Where the law knows to look for `id` at `time` (M7): the leg their day
+    /// has them on (their home, at night), then the day's other legs in round
+    /// order, then their home — what a neighbour could tell, never where they
+    /// stand. Empty for anybody the round does not keep.
+    pub fn leads_of(&self, id: &ActorId, time: WorldTime) -> Vec<Lead> {
+        let Some(person) = self.people.get(id) else {
+            return Vec::new();
+        };
+        let leg_lead = |leg: &RoundLeg| {
+            let label = if leg.is_home { "their home" } else { leg.label.as_str() };
+            (leg.at, label.to_string())
+        };
+        let home = person.home.map(|home| (home, "their home".to_string()));
+        let current = round_leg(person, time).map(leg_lead).or_else(|| home.clone());
+        let mut leads: Vec<Lead> = Vec::new();
+        for (at, label) in current
+            .into_iter()
+            .chain(person.legs.iter().map(leg_lead))
+            .chain(home)
+        {
+            if !leads.iter().any(|lead| lead.at == at) {
+                leads.push(Lead { label, at });
+            }
+        }
+        leads
     }
 
     /// A one-line census of the water round for `--trace-water`.
@@ -5916,6 +5944,17 @@ fn round_leg(person: &Townsperson, time: WorldTime) -> Option<&RoundLeg> {
     active_leg(&person.legs, leg_time.office, leg_time.weekday)
 }
 
+/// Whether somebody at `position` stands at a post at `at`: within `radius`,
+/// on its floor and in its room. A post upstairs is reached in its own room,
+/// not from the street under its floor or from the room beside it, whatever a
+/// wall leaves of the distance.
+pub(crate) fn at_post(nav: &NavData, position: Vec3, at: Vec3, radius: f64) -> bool {
+    let rooms = nav.rooms();
+    position.distance(at) <= radius
+        && (position.y - at.y).abs() < 1.5
+        && rooms.space_of(position) == rooms.space_of(at)
+}
+
 /// Side caches introduced by word refusals, separate from the fact store.
 /// Node overhead follows Knowledge::footprint_bytes's conservative estimate.
 pub(crate) fn knowledge_auxiliary_bytes(round: &Round) -> usize {
@@ -6318,7 +6357,11 @@ fn tick_intents(
                 // Characters are never removed; fail soft if one ever is.
                 None => ending = Some("Your errand has lapsed.".to_string()),
                 Some(target_position) => {
-                    if position.distance(target_position) <= HEARING_RADIUS_M {
+                    // Sensed as everybody is: in earshot, and through no
+                    // shut door or floor.
+                    if position.distance(target_position) <= HEARING_RADIUS_M
+                        && world.hears_between(position, target_position)
+                    {
                         *last_seen = target_position;
                         *visible = true;
                         if position.distance(target_position) <= PERSON_ARRIVE_RADIUS_M {
@@ -8517,6 +8560,21 @@ fn decide(
         return (Decision::Stay, None);
     }
 
+    // Rung 8⅛ — an order (`M7_orders_enforcement_agreements.md`): an officer
+    // sent after its subject walks to the place the law knows to look for
+    // them and stands there; what came of it is `orders::tick`'s to judge.
+    // Below the needs, the flinch, a comparison and the model's own `go_to`;
+    // above a dated errand, the lamps and the round. It walks as an errand
+    // walks, so a conversation holds it and a talk it came due in gets the
+    // one excuse turn.
+    if let Some(lead) = crate::orders::lead_point(world, id) {
+        return if at_post(nav, position, lead, ROUND_ARRIVE_RADIUS_M) {
+            (Decision::Stay, None)
+        } else {
+            (Decision::ErrandWalk(lead), None)
+        };
+    }
+
     // Rung 8¼ — a dated errand (M6): at its office, fetch the item from the
     // furniture it lies in and put it where it goes. Below the needs, the
     // flinch and a `go_to`; above the lamp beat, the shelters and the round,
@@ -8631,13 +8689,7 @@ fn decide(
         } else {
             ROUND_ARRIVE_RADIUS_M
         };
-        // A post upstairs is reached in its own room, not from the street
-        // under its floor.
-        let rooms = nav.rooms();
-        if position.distance(leg.at) > radius
-            || (position.y - leg.at.y).abs() >= 1.5
-            || rooms.space_of(position) != rooms.space_of(leg.at)
-        {
+        if !at_post(nav, position, leg.at, radius) {
             return (Decision::Travel(leg.at), None);
         }
         // Arrived upstairs: the leash, the social pull and the wander below all

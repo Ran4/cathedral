@@ -11,6 +11,7 @@
 //! represent.
 
 pub mod actions;
+pub mod agreements;
 pub mod appearance;
 pub mod areas;
 pub mod attention;
@@ -40,6 +41,7 @@ pub mod nav;
 pub mod night;
 pub mod notices;
 pub mod offer;
+pub mod orders;
 pub mod perception;
 pub mod places;
 pub mod prompt;
@@ -86,9 +88,9 @@ pub use checkpoint::{
     CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
 };
 pub use engine::{
-    ActorMotion, Capabilities, CaseAccount, CaseExamination, CaseExaminationState, CaseFinding,
-    CaseInquiry, CivicRope, Engine, EngineCommand, EngineConfig, EngineMessage, EngineParts,
-    EngineState, FurnitureHere, JournalEntry, Paper, WardHeatRow,
+    ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
+    CaseFinding, CaseInquiry, CaseOrder, CivicRope, Engine, EngineCommand, EngineConfig,
+    EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper, WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,

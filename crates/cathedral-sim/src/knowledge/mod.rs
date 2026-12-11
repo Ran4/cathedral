@@ -1745,6 +1745,53 @@ pub fn holds_about(
         .min_by_key(|(key, held)| (held.hops, *key))
 }
 
+/// Whether `holder` was told anything bearing on `about` since `since`, which
+/// makes a word they put to the ward against `about` hearsay (M7). Read only
+/// off what the sim records, never off the model's words, and any of these
+/// counts:
+///
+/// - their occasion's `from` is another mouth: an assertion made to them,
+///   whatever it named, since an occasion keeps only one placeable name and a
+///   description names nobody;
+/// - a hops-0 holding with a `from` that is another mouth: a claim they coined
+///   on somebody's say-so, whatever it is about;
+/// - a holding about `about` at hops 1 or more, warm or cold;
+/// - a ward word about `about` raised by somebody else, whether or not it is
+///   still on the ward.
+///
+/// Another mouth is anybody but `holder` and `about`: their own ward words,
+/// what they saw with no teller, authored seeds and the accused's own words
+/// count neither way, and a first-hand holding never cancels a telling. A
+/// record with no date, or a `since` of `None` (no clock), always counts.
+/// Speech they only overheard, an assertion the occasion gate refused, and an
+/// occasion overwritten before the prompt was built leave no record, so they
+/// cannot count.
+pub fn told_lately_about(
+    world: &World,
+    holder: &ActorId,
+    about: &ActorId,
+    since: Option<f64>,
+) -> bool {
+    if !world.knowledge_enabled {
+        return false;
+    }
+    let fresh = |on: Option<f64>| match (on, since) {
+        (Some(on), Some(since)) => on >= since,
+        _ => true,
+    };
+    let other = |who: &ActorId| who != holder && who != about;
+    world.knowledge.occasion(holder).is_some_and(|occasion| {
+        occasion.from.as_ref().is_some_and(other) && fresh(Some(occasion.at_game_days))
+    }) || holdings_of(world, holder).into_iter().any(|(key, held)| {
+        fresh(held.learned_on)
+            && world.knowledge.fact(key).is_some_and(|fact| {
+                (held.hops == 0 && held.from.as_ref().is_some_and(other))
+                    || (effective_is_about(fact, &held, about)
+                        && (held.hops >= 1 || mint::ward_word_raised_by_other(&fact.id, holder)))
+            })
+    })
+}
+
 fn effective_is_about(fact: &Fact, held: &Held, who: &ActorId) -> bool {
     held.view
         .subject

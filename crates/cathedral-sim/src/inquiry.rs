@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::actions;
+use crate::agreements::{Agreement, AgreementState};
 use crate::clock::{Office, WorldTime};
 use crate::error::{ActionError, ActionErrorCode};
 use crate::ids::{ActorId, FactId, FactKey, PlaceId};
@@ -57,10 +58,24 @@ pub struct Inquiry {
     pub sources_needed: u8,
     /// What the reviewer finds when the bundle lacks nothing.
     pub full_finding: String,
+    /// Whom a full finding orders taken, and for what.
+    pub order: Option<Wanted>,
+    /// The inquiry whose order a full finding recalls.
+    pub recalls: Option<String>,
     pub lodged: Vec<Lodged>,
     /// Game days at which the next review falls, while a bundle awaits one.
     pub review_due: Option<f64>,
     pub finding: Option<Finding>,
+}
+
+/// Who a full finding orders found and taken to the Stone House: `about` and
+/// `deed` are the words the order goes about in ([`crate::orders`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wanted {
+    pub subject: ActorId,
+    pub about: String,
+    pub deed: String,
 }
 
 /// One account as it was lodged: a copy, so a review reads the bundle and
@@ -148,6 +163,27 @@ struct RawPack {
     errands: Vec<RawErrand>,
     #[serde(default)]
     examinations: Vec<RawExamination>,
+    #[serde(default)]
+    agreements: Vec<RawAgreement>,
+}
+
+/// An agreement offered to be taken up ([`crate::agreements`]): `payer` pays
+/// `payee` `sparks` at the next ringing of `office` after it is taken up, for
+/// `purpose`, as `terms` tell it. With `withhold`, the payee is to lodge
+/// nothing more with that inquiry before then. `if_broken` is what the
+/// wronged party says the one who breaks it did.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAgreement {
+    id: String,
+    payer: String,
+    payee: String,
+    sparks: u32,
+    purpose: String,
+    terms: String,
+    office: String,
+    withhold: Option<String>,
+    if_broken: String,
 }
 
 /// How `examiner` compares a thing of each of `kinds`, over `game_minutes`:
@@ -249,11 +285,16 @@ struct RawInquiry {
     facts: Vec<String>,
     sources_needed: u8,
     finding: String,
+    #[serde(default)]
+    order: Option<Wanted>,
+    #[serde(default)]
+    recalls: Option<String>,
 }
 
 /// Install one case pack into a fresh world: its facts, then its retellings,
-/// its inquiries, its posts, its keys, the owners of furniture, the things
-/// lying in it, the errands that move them and the ways people compare them.
+/// its inquiries, the agreements it offers, its posts, its keys, the owners of
+/// furniture, the things lying in it, the errands that move them and the ways
+/// people compare them.
 ///
 /// Every check runs before the world is touched, and a refusal says which
 /// field of the pack and which id. The fact, actor and place checks apply to
@@ -480,6 +521,51 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         if raw.finding.trim().is_empty() {
             return Err(format!("inquiries[{index}].finding of '{id}' is empty"));
         }
+        if (raw.order.is_some() || raw.recalls.is_some())
+            && !crate::notices::is_law(&world.characters[&reviewer])
+        {
+            return Err(format!(
+                "inquiries[{index}].reviewer '{reviewer}' of '{id}' does not serve the law, and \
+                 only the law gives an order or recalls one"
+            ));
+        }
+        if let Some(wanted) = &raw.order {
+            let subject = person(
+                world,
+                format_args!("inquiries[{index}].order.subject"),
+                wanted.subject.as_str(),
+            )?;
+            if subject == reviewer {
+                return Err(format!(
+                    "inquiries[{index}].order.subject '{subject}' is the reviewer of '{id}'"
+                ));
+            }
+            if wanted.about.trim().is_empty() || wanted.deed.trim().is_empty() {
+                return Err(format!(
+                    "inquiries[{index}].order of '{id}' needs an about and a deed: they are the \
+                     words it goes about in"
+                ));
+            }
+        }
+        if let Some(target) = &raw.recalls {
+            if target == id {
+                return Err(format!("inquiries[{index}].recalls of '{id}' names itself"));
+            }
+            let ordered = pack
+                .inquiries
+                .iter()
+                .any(|other| other.id == *target && other.order.is_some())
+                || world
+                    .inquiries
+                    .iter()
+                    .any(|other| other.id == *target && other.order.is_some());
+            if !ordered {
+                return Err(format!(
+                    "inquiries[{index}].recalls '{target}' is no inquiry of this pack or this \
+                     world that gives an order"
+                ));
+            }
+        }
         listed.extend(facts.iter().cloned());
         if listed.len() > INQUIRY_FACTS_MAX {
             return Err(format!(
@@ -496,9 +582,88 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             facts,
             sources_needed: raw.sources_needed,
             full_finding: raw.finding.clone(),
+            order: raw.order.clone(),
+            recalls: raw.recalls.clone(),
             lodged: Vec::new(),
             review_due: None,
             finding: None,
+        });
+    }
+
+    // Only the player lodges accounts, so only an agreement that pays the
+    // player can ask them to withhold a matter. Nothing else asks for the
+    // player: two of the cast may agree between themselves.
+    let mut agreements: Vec<Agreement> = Vec::with_capacity(pack.agreements.len());
+    for (index, raw) in pack.agreements.iter().enumerate() {
+        let id = &raw.id;
+        if world
+            .agreements
+            .iter()
+            .chain(&agreements)
+            .any(|agreement| agreement.id == *id)
+        {
+            return Err(format!(
+                "agreements[{index}].id '{id}' is already an agreement"
+            ));
+        }
+        let payer = person(world, format_args!("agreements[{index}].payer"), &raw.payer)?;
+        let payee = person(world, format_args!("agreements[{index}].payee"), &raw.payee)?;
+        if payer == payee {
+            return Err(format!(
+                "agreements[{index}] of '{id}' has '{payer}' pay themself"
+            ));
+        }
+        if raw.sparks == 0 {
+            return Err(format!(
+                "agreements[{index}].sparks of '{id}' is 0: an agreement pays something"
+            ));
+        }
+        let Some(office) = Office::from_config_name(&raw.office) else {
+            return Err(format!(
+                "agreements[{index}].office '{}' is not an office: try watch, kindling, \
+                 dayspring, high_wick, waning, lamplight or snuffing",
+                raw.office
+            ));
+        };
+        if let Some(matter) = &raw.withhold {
+            if !world
+                .inquiries
+                .iter()
+                .chain(&inquiries)
+                .any(|inquiry| inquiry.id == *matter)
+            {
+                return Err(format!(
+                    "agreements[{index}].withhold '{matter}' is no inquiry of this pack or this \
+                     world"
+                ));
+            }
+            if world.player_id() != Some(&payee) {
+                return Err(format!(
+                    "agreements[{index}].withhold of '{id}' needs the player as its payee: only \
+                     the player lodges accounts"
+                ));
+            }
+        }
+        if raw.if_broken.trim().is_empty() {
+            return Err(format!(
+                "agreements[{index}].if_broken of '{id}' is empty: a broken agreement is talked of"
+            ));
+        }
+        agreements.push(Agreement {
+            id: id.clone(),
+            payer,
+            payee,
+            sparks: raw.sparks,
+            purpose: raw.purpose.clone(),
+            terms: raw.terms.clone(),
+            office,
+            withhold: raw.withhold.clone(),
+            if_broken: raw.if_broken.clone(),
+            state: AgreementState::Offered,
+            due: None,
+            reserved: Vec::new(),
+            lodged: 0,
+            ended: None,
         });
     }
 
@@ -817,6 +982,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         knowledge::learn(world, &by, key, telling, learned_on);
     }
     world.inquiries.extend(inquiries);
+    world.agreements.extend(agreements);
     world.things.methods.extend(methods);
 
     // A post is in nobody's `places_you_know`: the person walks there because
@@ -1242,7 +1408,9 @@ pub fn evaluate(inquiry: &Inquiry, held: WorldTime) -> Finding {
 }
 
 /// Hold every review that has come due: read the bundle, record the finding
-/// and tell the reviewer. Returns one diagnostic line for each review held.
+/// and tell the reviewer. A matter's first full finding then gives its order
+/// or recalls one ([`crate::orders`]). Returns one diagnostic line for each
+/// review held, and one for what became of each order.
 ///
 /// The engine calls this on every poll. A review's date is a position on the
 /// calendar, saved with its inquiry and cleared here, and that is the whole of
@@ -1257,12 +1425,24 @@ pub fn hold_reviews(world: &mut World) -> Vec<String> {
     };
     let now = time.game_days();
     let mut lines = Vec::new();
-    for inquiry in &mut world.inquiries {
+    let mut full: Vec<usize> = Vec::new();
+    for (index, inquiry) in world.inquiries.iter_mut().enumerate() {
         if !inquiry.review_due.is_some_and(|due| due <= now) {
             continue;
         }
         let finding = evaluate(inquiry, time);
         let text = finding_text(inquiry, &finding);
+        // A matter gives its order, or its recall, once: a review of more
+        // accounts lodged after a full finding finds it again and orders
+        // nothing new, however long ago the order was carried out and its
+        // word died down.
+        let was_full = inquiry
+            .finding
+            .as_ref()
+            .is_some_and(|finding| finding.missing.is_empty());
+        if finding.missing.is_empty() && !was_full {
+            full.push(index);
+        }
         inquiry.review_due = None;
         inquiry.finding = Some(finding);
         lines.push(format!(
@@ -1277,6 +1457,10 @@ pub fn hold_reviews(world: &mut World) -> Vec<String> {
                 inquiry.title
             ));
         }
+    }
+    for index in full {
+        lines.extend(crate::orders::issue(world, index, now));
+        lines.extend(crate::orders::recall(world, index, now));
     }
     lines
 }
@@ -1309,7 +1493,7 @@ pub(crate) fn stamp(office: Office, day: i64) -> String {
 }
 
 /// "no sources", "1 account", "2 accounts".
-fn counted(n: usize, noun: &str) -> String {
+pub(crate) fn counted(n: usize, noun: &str) -> String {
     match n {
         0 => format!("no {noun}s"),
         1 => format!("1 {noun}"),
@@ -1443,6 +1627,8 @@ mod tests {
                 facts: vec![fact],
                 sources_needed: 2,
                 full_finding: "The cart went over by itself.".to_string(),
+                order: None,
+                recalls: None,
                 lodged: Vec::new(),
                 review_due: None,
                 finding: None,

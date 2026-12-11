@@ -12,9 +12,11 @@
 mod prompt_support;
 
 use cathedral_sim::{
-    Cognition, CognitionBusy, CognitionError, Completion, Control, INBOX_MAX_ENTRIES, IdleGate,
-    NpcScheduler, PromptEnv, RequestId, SchedulerEvent, StatusEvent, Subsystem, Vec3, World,
-    apply_action, llm_turn_order,
+    Cognition, CognitionBusy, CognitionError, Completion, Control, FactId, INBOX_MAX_ENTRIES,
+    IdleGate, LoreProfile, NpcScheduler, Office, PlanningWard, PromptEnv, RequestId,
+    SchedulerEvent, Significance, StatusEvent, Subsystem, Vec3, World, WorldClock, apply_action,
+    knowledge::{self, FactCatalog, FactView, Telling},
+    llm_turn_order,
 };
 use prompt_support::{actor, md_section, prompt_env, seed_world};
 use serde_json::json;
@@ -1220,4 +1222,140 @@ fn an_actor_who_stops_being_an_llm_burns_its_slot_without_stalling_the_stream() 
     assert_eq!(harness.prompted_names(), ["Sven"]);
     harness.poll(); // the very next poll selects Ilse
     assert_eq!(harness.prompted_names(), ["Sven", "Ilse"]);
+}
+
+/// Sven serves the city's law, which is all `raise_notice` asks of a raiser.
+fn make_sven_a_watchman(world: &mut World) {
+    world
+        .characters
+        .get_mut(&actor("sv3n1"))
+        .expect("Sven is in the seed")
+        .sheet
+        .lore = Some(LoreProfile {
+        significance: Significance::Minor,
+        planning_ward: PlanningWard::Fabric,
+        age: 40,
+        gender: "m".into(),
+        occupation_id: Some("watchman_and_keeper".into()),
+        occupation_display: None,
+        title: None,
+        rank: None,
+        faction_role: None,
+        illegal_activity: None,
+        district: "Bell-and-Sluice streets".into(),
+        father: None,
+        mother: None,
+        children: Vec::new(),
+        circumstances: Vec::new(),
+        conditions: Vec::new(),
+        home: None,
+        home_point_m: None,
+        core_character_description: String::new(),
+        extended_character_description: String::new(),
+        curiosity: None,
+        generated: false,
+        generated_routine: None,
+    });
+}
+
+/// M7: a word an officer raises is judged against whom his turn's prompt
+/// showed him, not only against who is still in earshot when the reply lands.
+/// The accused who walks off while the model answers was seen; one who was
+/// never near is had at second hand.
+#[test]
+fn a_word_is_judged_against_what_the_prompt_showed() {
+    let raised = |near_at_prompt: bool| {
+        let mut harness = Harness::new(
+            Box::new(|_, _| {
+                Ok(r#"raise_notice {"about": "a stranger in a grey hood", "deed": "took a loaf", "accused": "player"}"#
+                    .to_string())
+            }),
+            0.0,
+        );
+        make_sven_a_watchman(&mut harness.world);
+        let away = Vec3::new(0.0, 0.91, 200.0);
+        let player = |harness: &mut Harness, at: Vec3| {
+            harness
+                .world
+                .characters
+                .get_mut(&actor("player"))
+                .unwrap()
+                .state
+                .position_m = at;
+        };
+        if near_at_prompt {
+            player_beside_sven(&mut harness.world);
+        } else {
+            player(&mut harness, away);
+        }
+        harness.start();
+        harness.poll_pending(); // Sven's prompt goes out
+        assert_eq!(harness.prompted_names(), ["Sven"]);
+        player(&mut harness, away); // and the player is off up the street
+        harness.poll();
+        let notice = harness.world.notices.live().last().expect("the word is raised").clone();
+        notice.hearsay
+    };
+    assert!(!raised(true), "he saw it when his turn began");
+    assert!(raised(false), "he never saw them");
+}
+
+/// M7, hearsay case 23: the hour of tellings that makes a word hearsay is
+/// counted back from when the raiser's prompt was built, not from when his
+/// reply lands. At 10x or 60x a game hour can pass during one provider call:
+/// a telling twenty game minutes old when the prompt went out is still the
+/// word he raises, though the reply lands seventy minutes after it. A late
+/// reply alone makes nothing hearsay.
+#[test]
+fn a_telling_within_the_hour_before_the_prompt_makes_a_late_reply_hearsay() {
+    // The shipped day: a game hour is 150 s.
+    let clock = WorldClock::new(3600.0, Office::Dayspring, 0, 0.05);
+    let raised = |told: bool| {
+        let mut harness = Harness::new(
+            Box::new(|_, _| {
+                Ok(r#"raise_notice {"about": "a stranger in a grey hood", "deed": "took a loaf", "accused": "player"}"#
+                    .to_string())
+            }),
+            0.0,
+        );
+        make_sven_a_watchman(&mut harness.world);
+        player_beside_sven(&mut harness.world);
+        harness.world.current_time = Some(clock.at(0.0));
+        let pack = FactCatalog::from_json(
+            r#"{"schema_version": 1, "facts": [{"id": "test.loaf", "topic": "law",
+                "said": "{subject} took a loaf from the bakehouse", "subject": ["player"],
+                "seeded": ["cb947"]}]}"#,
+        )
+        .expect("the pack parses");
+        assert!(pack.seed(&mut harness.world).is_empty());
+        if told {
+            let key = harness
+                .world
+                .knowledge
+                .key_of(&FactId::from_raw("test.loaf"))
+                .expect("seeded");
+            knowledge::learn(
+                &mut harness.world,
+                &actor("sv3n1"),
+                key,
+                Telling {
+                    hops: 1,
+                    heat: 1.0,
+                    from: Some(actor("cb947")),
+                    view: FactView::default(),
+                },
+                Some(clock.at(0.0).game_days()),
+            );
+        }
+        harness.world.current_time = Some(clock.at(50.0));
+        harness.start();
+        harness.poll_pending(); // Sven's prompt goes out twenty minutes on
+        assert_eq!(harness.prompted_names(), ["Sven"]);
+        harness.world.current_time = Some(clock.at(175.0));
+        harness.poll(); // and his reply lands seventy minutes after the telling
+        let notice = harness.world.notices.live().last().expect("the word is raised").clone();
+        notice.hearsay
+    };
+    assert!(raised(true), "told twenty minutes before his prompt");
+    assert!(!raised(false), "he saw it, and nobody told him anything");
 }

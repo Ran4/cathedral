@@ -14,13 +14,16 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use cathedral_sim::{
     ActionError, ActionErrorCode, ActorId, Character, CharacterSheet, Control, EconomicClass,
-    IntentTarget, Item, ItemId, LoreProfile, NavData, Office, PlaceId, PlaceRegistry, PlanningWard,
-    Presence, Significance, Vec3, World, WorldClock, WorldTime, apply_action,
+    FactId, IntentTarget, Item, ItemId, LoreProfile, NavData, Office, PlaceId, PlaceRegistry,
+    PlanningWard, Presence, Significance, Vec3, World, WorldClock, WorldTime, apply_action,
     custody::{
         self, CUSTODY_ESCORT_CONTACT_M, CUSTODY_MAX_ARRESTS, Confinement, STATION_ARRIVE_RADIUS_M,
         Station,
     },
+    inquiry::{self, Inquiry, Lodged, Wanted},
+    knowledge::{self, FactCatalog, FactView, Telling},
     notices::{self, Rung},
+    orders,
     prompt::render_prompt,
 };
 use prompt_support::{compact, prompt_env, seed_world};
@@ -342,7 +345,7 @@ fn seize_opens_on_a_warrant_or_on_the_officers_own_word_within_the_hour() {
     let mut world = law_world();
     let id = raise_word(&mut world, "srgnt", "tamrd");
     world.current_time = Some(at(60.0));
-    assert!(world.notices.warrant_against(&actor("tamrd")).is_none());
+    assert!(notices::warrant_against(&world, &actor("tamrd"), &actor("srgnt")).is_none());
     say_and_seize(&mut world, "srgnt", "tamrd").expect("your own eyes, within the hour");
     assert_eq!(
         world.custody.get(&actor("tamrd")).unwrap().notice_id,
@@ -1378,7 +1381,7 @@ fn a_summons_names_the_next_bell_and_only_settling_answers_it() {
             .issue_warrants(at(500.0).game_days())
             .is_empty()
     );
-    assert!(world.notices.warrant_against(&actor("tamrd")).is_none());
+    assert!(notices::warrant_against(&world, &actor("tamrd"), &actor("srgnt")).is_none());
 }
 
 // ---------------------------------------------------------------- the stations
@@ -1519,6 +1522,123 @@ fn a_held_actor_follows_their_escort_and_is_committed_at_the_station() {
     assert!(!world.custody.holds(&actor("tamrd")));
 }
 
+/// The player is judged by where they stand and never walked (M7 made an
+/// NPC arrive with their officer): an officer who has reached the station
+/// with the player in charge does not commit them from the street behind
+/// him, and the Stone House does not stand them in a cell. Their own steps to
+/// the station's door commit them, where they stand.
+#[test]
+fn the_player_in_charge_commits_only_on_reaching_the_station_themselves() {
+    for (station, officer_at, short, arrived) in
+        [(toll_house(), 10.0, 15.0, 12.0), (stone_house(), 0.0, 5.0, 3.0)]
+    {
+        let mut world = law_world();
+        let mut you = person("you", "You", short, None);
+        you.sheet.control = Control::Player;
+        world.add_character(you);
+        let player = actor("you");
+        assert_eq!(world.player_id(), Some(&player));
+        move_to(&mut world, "srgnt", officer_at);
+        world
+            .custody
+            .seize(player.clone(), actor("srgnt"), None, station.clone(), 0.0);
+
+        let step = custody::follow_escorts(&mut world, 1.0);
+        assert!(step.committed.is_empty(), "short of {}", station.name);
+        assert!(step.moved.is_empty());
+
+        move_to(&mut world, "you", arrived);
+        let step = custody::follow_escorts(&mut world, 2.0);
+        assert_eq!(step.committed, [(player.clone(), Vec::new())], "{}", station.name);
+        assert!(step.moved.is_empty());
+        assert_eq!(
+            world.characters[&player].position_m(),
+            Vec3::new(arrived, 0.0, 0.0),
+            "left where they stand at {}",
+            station.name
+        );
+    }
+}
+
+/// Nobody keeps themselves: an officer of the law held on a cried warrant
+/// may not let himself go, and the order on him stands.
+#[test]
+fn an_officer_held_on_a_warrant_cannot_release_himself() {
+    let mut world = law_world();
+    let id = raise_word(&mut world, "srgnt", "wrdn");
+    summon(&mut world, "srgnt", id);
+    world.current_time = Some(at(500.0));
+    assert_eq!(world.notices.issue_warrants(at(500.0).game_days()), [id]);
+    say_and_seize(&mut world, "srgnt", "wrdn").expect("taken on the warrant");
+    assert!(!custody::keeps(&world, &actor("wrdn"), &actor("wrdn")));
+    let refused = apply_action(
+        &mut world,
+        &actor("wrdn"),
+        "release",
+        &json!({"person": "wrdn"}),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, ActionErrorCode::InvalidAction, "{refused}");
+    assert!(refused.message.contains("in the law's hands yourself"), "{refused}");
+    assert!(world.custody.holds(&actor("wrdn")));
+    let order = world
+        .notices
+        .get(id)
+        .and_then(|notice| notice.order.as_ref())
+        .expect("the cried order");
+    assert_ne!(order.state(), orders::OrderState::Discharged);
+}
+
+/// …nor anybody else. An officer committed at the Stone House stands inside
+/// its radius, where a free officer would keep everyone in it: his sheet lists
+/// nobody in his charge, quotes him no fee and offers him no `grab`, and
+/// neither `grab` nor `release` reaches himself or the inmate beside him.
+#[test]
+fn an_officer_committed_at_the_stone_house_keeps_nobody_there() {
+    let env = prompt_env();
+    let mut world = law_world();
+    world
+        .custody
+        .seize(actor("wrdn"), actor("srgnt"), None, stone_house(), 0.0);
+    world.custody.commit(&actor("wrdn"), 1.0).expect("committed");
+    world.custody.seed_inmate(actor("tamrd"), stone_house());
+    // The free sergeant at the same door keeps them both; that is the post.
+    assert_eq!(
+        custody::kept_by(&world, &actor("srgnt")),
+        [actor("tamrd"), actor("wrdn")]
+    );
+
+    let held = actor("wrdn");
+    assert!(custody::kept_by(&world, &held).is_empty());
+    assert!(!custody::keeps_anyone(&world, &held));
+    for prisoner in ["wrdn", "tamrd"] {
+        assert!(!custody::keeps(&world, &held, &actor(prisoner)), "{prisoner}");
+    }
+    let sheet = compact(&render_prompt(&world, &held, None, &env).unwrap());
+    assert!(sheet.contains("**you_are_held**"), "{sheet}");
+    assert!(!sheet.contains("you_have_in_charge"), "{sheet}");
+    assert!(!sheet.contains("The gaol fee is posted"), "{sheet}");
+    assert!(!sheet.contains("grab {\"person\""), "{sheet}");
+
+    for prisoner in ["wrdn", "tamrd"] {
+        for verb in ["grab", "release"] {
+            let refused =
+                apply_action(&mut world, &held, verb, &json!({"person": prisoner})).unwrap_err();
+            assert_eq!(
+                refused.code,
+                ActionErrorCode::InvalidAction,
+                "{verb} {prisoner}: {refused}"
+            );
+            assert!(
+                refused.message.contains("in the law's hands yourself"),
+                "{verb} {prisoner}: {refused}"
+            );
+        }
+        let record = world.custody.get(&actor(prisoner)).expect("still held");
+        assert!(!record.holders.contains(&held), "{prisoner}");
+    }
+}
+
 // --------------------------------------------------------------- the Stone House
 
 /// M5c: **the cell is a decision, never a distance.** `nearest_station` skips
@@ -1551,10 +1671,12 @@ fn a_warrant_goes_to_the_gaol_and_every_lesser_word_to_the_nearest_arch() {
 
     // Door one — the warrant. Same street, same officer, same four metres; the
     // only thing that changed is what the ward is saying, and it is the gaol.
+    // The gate keeper raises it while the man is in front of him: a word about
+    // somebody out of earshot is hearsay, and hearsay never hardens (M7).
     let mut world = law_world();
+    let id = raise_word(&mut world, "wrdn", "tamrd");
     move_to(&mut world, "tamrd", 38.0);
     move_to(&mut world, "srgnt", 38.0);
-    let id = raise_word(&mut world, "wrdn", "tamrd");
     apply_action(
         &mut world,
         &actor("wrdn"),
@@ -1753,5 +1875,934 @@ fn a_departing_escort_frees_their_prisoner_audibly_and_with_the_reason() {
             .iter()
             .any(|line| line.contains("out of the law's hands")),
         "nobody is told they are free who is not"
+    );
+}
+
+// ------------------------------------------------- hearsay and findings (M7)
+
+/// The officer who raised the word calls its accused to answer by the next bell.
+fn summon(world: &mut World, officer: &str, notice_id: u64) {
+    apply_action(
+        world,
+        &actor(officer),
+        "summon",
+        &json!({"notice_id": notice_id}),
+    )
+    .expect("the law may summon on its own word");
+}
+
+/// M7, check 3: a rumour can bring a summons but never an executable warrant.
+/// A word raised about somebody out of the raiser's earshot is had at second
+/// hand, and so is one whose raiser knows of the accused only from somebody
+/// else, even with the accused standing in front of them. It may be summoned
+/// on, its bell passes it by, and not even its raiser's own word is a door to
+/// taking anybody on it: nobody saw it.
+#[test]
+fn a_word_raised_out_of_earshot_is_summoned_but_never_warranted() {
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert_eq!(world.notices.get(id).unwrap().rung(), Rung::Hearsay);
+    summon(&mut world, "wrdn", id);
+    let notice = world.notices.get(id).unwrap();
+    assert_eq!(notice.rung(), Rung::Summoned);
+    assert!(
+        notice.line().ends_with(
+            "; summoned to answer by the Kindling, but had at second hand, so no warrant can follow"
+        ),
+        "{}",
+        notice.line()
+    );
+
+    move_to(&mut world, "wrdn", 40.5);
+    let refused = say_and_seize(&mut world, "wrdn", "tamrd").unwrap_err();
+    assert_eq!(refused.code, ActionErrorCode::NoWarrant, "{refused}");
+
+    world.current_time = Some(at(500.0));
+    assert!(
+        world
+            .notices
+            .issue_warrants(at(500.0).game_days())
+            .is_empty(),
+        "the Kindling rings on hearsay and nothing hardens"
+    );
+    assert_eq!(world.notices.get(id).unwrap().rung(), Rung::Summoned);
+    move_to(&mut world, "srgnt", 40.5);
+    let refused = say_and_seize(&mut world, "srgnt", "tamrd").unwrap_err();
+    assert_eq!(refused.code, ActionErrorCode::NoWarrant, "{refused}");
+    assert!(!world.custody.holds(&actor("tamrd")));
+
+    // In earshot this time, but all the gate keeper has of him came from the
+    // baker.
+    let mut world = law_world();
+    let pack = FactCatalog::from_json(
+        r#"{"schema_version": 1, "facts": [{"id": "test.spark", "topic": "law",
+            "said": "a spark went from the tenter-frames", "subject": ["tamrd"],
+            "seeded": ["gossp"]}]}"#,
+    )
+    .expect("the pack parses");
+    assert!(pack.seed(&mut world).is_empty());
+    let key = world
+        .knowledge
+        .key_of(&FactId::from_raw("test.spark"))
+        .expect("seeded");
+    knowledge::learn(
+        &mut world,
+        &actor("wrdn"),
+        key,
+        Telling {
+            hops: 1,
+            heat: 1.0,
+            from: Some(actor("gossp")),
+            view: FactView::default(),
+        },
+        Some(at(0.0).game_days()),
+    );
+    assert_eq!(
+        knowledge::holds_about(&world, &actor("wrdn"), &actor("tamrd"), None, None)
+            .map(|(_, held)| held.hops),
+        Some(1),
+        "the gate keeper's best knowledge of him is second-hand"
+    );
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(
+        world.notices.get(id).unwrap().hearsay,
+        "he stands right there, but nobody saw it"
+    );
+    summon(&mut world, "wrdn", id);
+
+    // Raised again, by the gate keeper or by the sergeant who stood by as it
+    // went to the ward, it is no more seen than it was: standing by when a
+    // word is put to the ward is hearing it.
+    let word = FactId::from_raw(format!("law.word.{id}:wrdn"));
+    assert_eq!(
+        knowledge::holds(&world, &actor("srgnt"), &word).map(|held| held.hops),
+        Some(0),
+        "the sergeant stood by"
+    );
+    for raiser in ["wrdn", "srgnt"] {
+        let again = raise_word(&mut world, raiser, "tamrd");
+        assert!(
+            world.notices.get(again).unwrap().hearsay,
+            "{raiser}'s word is still had at second hand"
+        );
+        summon(&mut world, raiser, again);
+    }
+    world.current_time = Some(at(500.0));
+    assert!(
+        world
+            .notices
+            .issue_warrants(at(500.0).game_days())
+            .is_empty()
+    );
+    assert!(notices::warrant_against(&world, &actor("tamrd"), &actor("srgnt")).is_none());
+}
+
+/// The other side of check 3: a word its raiser saw for themselves — the man
+/// in earshot and nothing second-hand about him — still climbs to a warrant,
+/// and so does the word of the one wronged, wherever the man has got to.
+#[test]
+fn a_word_raised_in_earshot_or_by_the_wronged_still_hardens() {
+    let mut world = law_world();
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert_eq!(world.notices.get(id).unwrap().rung(), Rung::Word);
+    // Raised again, it is still what he saw himself.
+    let again = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!world.notices.get(again).unwrap().hearsay);
+    summon(&mut world, "wrdn", id);
+    assert!(
+        world
+            .notices
+            .get(id)
+            .unwrap()
+            .line()
+            .ends_with("; summoned to answer by the Kindling")
+    );
+    world.current_time = Some(at(500.0));
+    assert_eq!(world.notices.issue_warrants(at(500.0).game_days()), [id]);
+    assert_eq!(world.notices.get(id).unwrap().rung(), Rung::Warranted);
+
+    // The sergeant's own purse, and the thief long gone up the street.
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    apply_action(
+        &mut world,
+        &actor("srgnt"),
+        "raise_notice",
+        &json!({
+            "about": "a stranger in a grey hood",
+            "deed": "took the sergeant's own purse",
+            "accused": "tamrd",
+            "wronged": "srgnt",
+        }),
+    )
+    .expect("the law may put its own wrong to the ward");
+    let id = world.notices.live().last().unwrap().id;
+    assert!(
+        !world.notices.get(id).unwrap().hearsay,
+        "the one wronged knows what was done to them"
+    );
+    summon(&mut world, "srgnt", id);
+    world.current_time = Some(at(500.0));
+    assert_eq!(world.notices.issue_warrants(at(500.0).game_days()), [id]);
+
+    // The baker's talk of him reached the gate keeper hours ago and is still
+    // warm, but it is not what he puts to the ward now with the man in front
+    // of him: older gossip does not make a deed he saw hearsay.
+    let mut world = law_world();
+    let pack = FactCatalog::from_json(
+        r#"{"schema_version": 1, "facts": [{"id": "test.spark", "topic": "law",
+            "said": "a spark went from the tenter-frames", "subject": ["tamrd"],
+            "seeded": ["gossp"]}]}"#,
+    )
+    .expect("the pack parses");
+    assert!(pack.seed(&mut world).is_empty());
+    let key = world
+        .knowledge
+        .key_of(&FactId::from_raw("test.spark"))
+        .expect("seeded");
+    knowledge::learn(
+        &mut world,
+        &actor("wrdn"),
+        key,
+        Telling {
+            hops: 1,
+            heat: 1.0,
+            from: Some(actor("gossp")),
+            view: FactView::default(),
+        },
+        Some(at(0.0).game_days()),
+    );
+    world.current_time = Some(at(400.0));
+    assert_eq!(
+        knowledge::holds_about(&world, &actor("wrdn"), &actor("tamrd"), None, None)
+            .map(|(_, held)| held.hops),
+        Some(1),
+        "still warm, and still second-hand"
+    );
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(
+        !world.notices.get(id).unwrap().hearsay,
+        "he saw this one, whatever he heard before"
+    );
+    assert_eq!(world.notices.get(id).unwrap().rung(), Rung::Word);
+
+    // His own word, once answered and off the ward, is no telling: the next
+    // deed he watches, minutes later, is as seen as the first.
+    let mut world = law_world();
+    let first = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(world.notices.settle(first).is_some(), "the spark given back");
+    world.current_time = Some(at(10.0));
+    let next = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(
+        !world.notices.get(next).unwrap().hearsay,
+        "a settled word of his own does not make what he sees now hearsay"
+    );
+
+    // Nor is a word he raised at second hand, when the man was out of his
+    // earshot: when the man then does it in front of him, he saw it.
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    let unseen = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(world.notices.get(unseen).unwrap().hearsay);
+    move_to(&mut world, "tamrd", 1.0);
+    let seen = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(
+        !world.notices.get(seen).unwrap().hearsay,
+        "his own hearsay told him nothing about what he sees now"
+    );
+}
+
+// ------------------------------------------------- the hearsay rule, case by case
+//
+// An officer's word against somebody is first-hand only if nobody but himself
+// and the accused told him anything in the hour before his prompt was built,
+// and he perceived the accused or is the one wronged. Each test is one case of
+// the rule, numbered as the rule numbers them; cases 3 and 23 are the
+// scheduler's (`scheduler_tests.rs`) and case 4 the dev building's
+// (`rooms_tests.rs`).
+
+/// `teller` says `text` to `hearer`'s face: an assertion made to them.
+fn tell(world: &mut World, teller: &str, hearer: &str, text: &str) {
+    apply_action(
+        world,
+        &actor(teller),
+        "say",
+        &json!({"text": text, "target": hearer}),
+    )
+    .expect("said to their face");
+}
+
+/// Whose assertion `hearer`'s occasion records, if any.
+fn occasion_from(world: &World, hearer: &str) -> Option<ActorId> {
+    world
+        .knowledge
+        .occasion(&actor(hearer))
+        .and_then(|occasion| occasion.from.clone())
+}
+
+/// Lay authored fact rows over the world.
+fn lay_facts(world: &mut World, rows: &str) {
+    let pack = FactCatalog::from_json(&format!(r#"{{"schema_version": 1, "facts": [{rows}]}}"#))
+        .expect("the pack parses");
+    assert!(pack.seed(world).is_empty());
+}
+
+/// The baker's word of a spark gone from the tenter-frames, about Tam.
+const SPARK: &str = r#"{"id": "test.spark", "topic": "law",
+    "said": "a spark went from the tenter-frames", "subject": ["tamrd"], "seeded": ["gossp"]}"#;
+
+/// Something about Tam that the gate keeper saw for himself.
+const SEEN_MARK: &str = r#"{"id": "test.mark", "topic": "talk",
+    "said": "{subject} chalked a door", "subject": ["tamrd"], "seeded": ["wrdn"]}"#;
+
+/// `hearer` has `fact` from `teller`, `hops` mouths off, at `heat`, learned
+/// on `on` (game days; `None` undated).
+fn told_fact(
+    world: &mut World,
+    hearer: &str,
+    fact: &str,
+    teller: &str,
+    hops: u8,
+    heat: f32,
+    on: Option<f64>,
+) {
+    let key = world
+        .knowledge
+        .key_of(&FactId::from_raw(fact))
+        .expect("seeded");
+    knowledge::learn(
+        world,
+        &actor(hearer),
+        key,
+        Telling {
+            hops,
+            heat,
+            from: Some(actor(teller)),
+            view: FactView::default(),
+        },
+        on,
+    );
+}
+
+/// The `raise_word` verb, run by `officer` on `said`.
+fn coin(world: &mut World, officer: &str, said: &str) {
+    apply_action(
+        world,
+        &actor(officer),
+        "raise_word",
+        &json!({"said": said, "topic": "law"}),
+    )
+    .expect("a word of their own");
+}
+
+fn is_hearsay(world: &World, id: u64) -> bool {
+    world.notices.get(id).expect("raised").hearsay
+}
+
+/// What hearsay is for: summoned on, never hardened at the bell, and no door
+/// to taking him, not even for its raiser.
+fn never_executable(world: &mut World, officer: &str, id: u64) {
+    summon(world, officer, id);
+    world.current_time = Some(at(500.0));
+    assert!(
+        world
+            .notices
+            .issue_warrants(at(500.0).game_days())
+            .is_empty(),
+        "nothing hardens"
+    );
+    let refused = say_and_seize(world, officer, "tamrd").unwrap_err();
+    assert_eq!(refused.code, ActionErrorCode::NoWarrant, "{refused}");
+    assert!(!world.custody.holds(&actor("tamrd")));
+}
+
+/// Eight newer words crowd every older one off the ward.
+fn crowd_the_ward(world: &mut World) {
+    for n in 0..notices::NOTICES_MAX_LIVE {
+        world
+            .notices
+            .raise(
+                format!("carter {n}"),
+                "left a cart across the lane".into(),
+                None,
+                None,
+                Some(at(0.0).game_days()),
+                actor("gossp"),
+                None,
+                None,
+                None,
+            )
+            .expect("room on the ward");
+    }
+}
+
+#[test]
+fn hearsay_01_he_watches_it_and_nobody_told_him_anything_is_first_hand() {
+    let mut world = law_world();
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+#[test]
+fn hearsay_02_the_accused_never_in_his_senses_is_hearsay() {
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+#[test]
+fn hearsay_05_a_warm_law_telling_ten_minutes_old_is_hearsay() {
+    let mut world = law_world();
+    lay_facts(&mut world, SPARK);
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
+    world.current_time = Some(at(25.0));
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+/// Heat does not say where a word came from: a cold Talk rumour two mouths
+/// off, far below what anybody volunteers, is still somebody else's.
+#[test]
+fn hearsay_06_a_cold_talk_rumour_within_the_hour_is_hearsay() {
+    let mut world = law_world();
+    lay_facts(
+        &mut world,
+        r#"{"id": "test.rumour", "topic": "talk", "said": "{subject} keeps odd hours",
+            "subject": ["tamrd"], "seeded": ["gossp"]}"#,
+    );
+    told_fact(&mut world, "wrdn", "test.rumour", "gossp", 2, 0.05, Some(at(0.0).game_days()));
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+/// A telling with no date (the Case tab's, a pack's retold row) counts for as
+/// long as he holds it, clock or no clock.
+#[test]
+fn hearsay_07_an_undated_telling_of_a_standing_fact_in_a_clocked_world_is_hearsay() {
+    let mut world = law_world();
+    lay_facts(
+        &mut world,
+        r#"{"id": "test.standing", "topic": "law", "said": "{subject} owes the toll-house",
+            "subject": ["tamrd"], "seeded": ["gossp"], "decays": false}"#,
+    );
+    told_fact(&mut world, "wrdn", "test.standing", "gossp", 1, 1.0, None);
+    assert!(world.current_time.is_some());
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+    world.current_time = Some(at(3.0 * 3600.0));
+    let days_later = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, days_later), "it never cools");
+}
+
+#[test]
+fn hearsay_08_an_undated_telling_in_a_world_with_no_clock_is_hearsay() {
+    let mut world = law_world();
+    world.current_time = None;
+    lay_facts(&mut world, SPARK);
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, None);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+/// The baker tells him to his face that Tam gave her short measure, Tam
+/// standing by, and he puts it to the ward in the same reply without a word of
+/// his own. Only the occasion her assertion armed records the telling, and it
+/// is enough: a lie told to an officer is no door to taking anybody.
+#[test]
+fn hearsay_09_an_accusation_to_his_face_raised_at_once_is_hearsay() {
+    let mut world = law_world();
+    tell(
+        &mut world,
+        "gossp",
+        "wrdn",
+        "Tam Rud gave me short measure at the salt cellars yesterday",
+    );
+    assert_eq!(occasion_from(&world, "wrdn"), Some(actor("gossp")));
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+    never_executable(&mut world, "wrdn", id);
+}
+
+/// A report by description names nobody, and is still another mouth's word,
+/// whether he raises on it at once or first starts a word of his own.
+#[test]
+fn hearsay_10_a_report_by_description_is_hearsay_on_both_paths() {
+    for word_first in [false, true] {
+        let mut world = law_world();
+        tell(
+            &mut world,
+            "gossp",
+            "wrdn",
+            "that man in the grey hood took my purse from the stall",
+        );
+        let occasion = world.knowledge.occasion(&actor("wrdn")).expect("armed");
+        assert_eq!(
+            (occasion.subject.clone(), occasion.from.clone()),
+            (None, Some(actor("gossp")))
+        );
+        if word_first {
+            coin(&mut world, "wrdn", "a man in a grey hood took a purse from the stall");
+            assert_eq!(occasion_from(&world, "wrdn"), None, "spent into his claim");
+        }
+        let id = raise_word(&mut world, "wrdn", "tamrd");
+        assert!(is_hearsay(&world, id), "word first: {word_first}");
+    }
+}
+
+/// Naming herself first, the teller is what the occasion keeps as its
+/// subject; it is still her telling.
+#[test]
+fn hearsay_11_a_teller_naming_herself_before_the_accused_is_hearsay() {
+    let mut world = law_world();
+    tell(
+        &mut world,
+        "gossp",
+        "wrdn",
+        "I, Ulla Brant, saw Tam Rud take it from the stall",
+    );
+    let occasion = world.knowledge.occasion(&actor("wrdn")).expect("armed");
+    assert_eq!(occasion.subject, Some(actor("gossp")), "the lowest id named");
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+/// Repeating somebody's assertion in his own words makes him its first
+/// mouth, never its witness.
+#[test]
+fn hearsay_12_his_own_word_coined_on_a_telling_is_hearsay() {
+    let mut world = law_world();
+    tell(
+        &mut world,
+        "gossp",
+        "wrdn",
+        "Tam Rud stole a spark from the tenter-frames",
+    );
+    coin(&mut world, "wrdn", "Tam Rud stole a spark from the tenter-frames");
+    assert!(
+        knowledge::holdings_of(&world, &actor("wrdn"))
+            .iter()
+            .any(|(_, held)| held.hops == 0 && held.from == Some(actor("gossp"))),
+        "his claim, at hops 0, from the baker"
+    );
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+    never_executable(&mut world, "wrdn", id);
+}
+
+#[test]
+fn hearsay_13_his_own_word_coined_on_what_he_saw_is_first_hand() {
+    let mut world = law_world();
+    // What an unminted event he saw arms: an occasion with nobody's word in it.
+    world
+        .knowledge
+        .note_occasion(&actor("wrdn"), None, None, at(0.0).game_days());
+    coin(&mut world, "wrdn", "Tam Rud took a spark from the tenter-frames");
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+#[test]
+fn hearsay_14_seeing_something_else_of_him_cancels_no_telling() {
+    let mut world = law_world();
+    lay_facts(&mut world, &format!("{SPARK}, {SEEN_MARK}"));
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
+    assert_eq!(
+        knowledge::holds(&world, &actor("wrdn"), &FactId::from_raw("test.mark"))
+            .map(|held| held.hops),
+        Some(0)
+    );
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, id));
+}
+
+#[test]
+fn hearsay_15_standing_by_as_another_raised_a_live_word_is_hearsay() {
+    let mut world = law_world();
+    let first = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, first));
+    world.current_time = Some(at(10.0));
+    let again = raise_word(&mut world, "srgnt", "tamrd");
+    assert!(is_hearsay(&world, again));
+}
+
+/// Another officer's word counts against everybody but him whether or not it
+/// is still on the ward.
+#[test]
+fn hearsay_16_another_officers_word_settled_or_crowded_out_is_still_a_telling() {
+    for crowded in [false, true] {
+        let mut world = law_world();
+        let first = raise_word(&mut world, "wrdn", "tamrd");
+        let word = FactId::from_raw(format!("law.word.{first}:wrdn"));
+        assert_eq!(
+            knowledge::holds(&world, &actor("srgnt"), &word).map(|held| held.hops),
+            Some(0),
+            "the sergeant stood by"
+        );
+        if crowded {
+            crowd_the_ward(&mut world);
+        } else {
+            world.notices.settle(first).expect("the spark given back");
+        }
+        assert!(world.notices.get(first).is_none(), "off the ward");
+        world.current_time = Some(at(10.0));
+        let next = raise_word(&mut world, "srgnt", "tamrd");
+        assert!(is_hearsay(&world, next), "crowded out: {crowded}");
+    }
+}
+
+#[test]
+fn hearsay_17_another_officers_word_from_the_air_after_it_is_crowded_out_is_hearsay() {
+    let mut world = law_world();
+    move_to(&mut world, "srgnt", 40.0);
+    let first = raise_word(&mut world, "wrdn", "tamrd");
+    let word = format!("law.word.{first}:wrdn");
+    assert!(knowledge::holds(&world, &actor("srgnt"), &FactId::from_raw(word.clone())).is_none());
+    told_fact(&mut world, "srgnt", &word, "gossp", 1, 1.0, Some(at(0.0).game_days()));
+    crowd_the_ward(&mut world);
+    assert!(world.notices.get(first).is_none());
+    move_to(&mut world, "srgnt", 0.0);
+    world.current_time = Some(at(10.0));
+    let next = raise_word(&mut world, "srgnt", "tamrd");
+    assert!(is_hearsay(&world, next));
+}
+
+#[test]
+fn hearsay_18_raising_his_own_live_word_again_is_first_hand() {
+    let mut world = law_world();
+    let first = raise_word(&mut world, "wrdn", "tamrd");
+    let again = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, first) && !is_hearsay(&world, again));
+}
+
+#[test]
+fn hearsay_19_his_own_word_off_the_ward_then_a_deed_he_watches_is_first_hand() {
+    for crowded in [false, true] {
+        let mut world = law_world();
+        let first = raise_word(&mut world, "wrdn", "tamrd");
+        if crowded {
+            crowd_the_ward(&mut world);
+        } else {
+            world.notices.settle(first).expect("the spark given back");
+        }
+        world.current_time = Some(at(10.0));
+        let next = raise_word(&mut world, "wrdn", "tamrd");
+        assert!(!is_hearsay(&world, next), "crowded out: {crowded}");
+    }
+}
+
+#[test]
+fn hearsay_20_his_own_hearsay_word_then_a_deed_he_watches_is_first_hand() {
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    let unseen = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(is_hearsay(&world, unseen));
+    move_to(&mut world, "tamrd", 1.0);
+    let seen = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, seen));
+}
+
+/// A telling after his own first-hand word makes his second word hearsay,
+/// and leaves the first what it was: a door to taking him.
+#[test]
+fn hearsay_21_a_second_word_after_a_telling_is_hearsay_while_the_first_still_opens_a_seizure() {
+    let mut world = law_world();
+    lay_facts(&mut world, SPARK);
+    let first = raise_word(&mut world, "srgnt", "tamrd");
+    assert!(!is_hearsay(&world, first));
+    told_fact(&mut world, "srgnt", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
+    world.current_time = Some(at(10.0));
+    let second = raise_word(&mut world, "srgnt", "tamrd");
+    assert!(is_hearsay(&world, second));
+    say_and_seize(&mut world, "srgnt", "tamrd").expect("his own fresh word is a door");
+    assert!(world.custody.holds(&actor("tamrd")));
+}
+
+#[test]
+fn hearsay_22_a_warm_telling_nearly_three_hours_old_then_a_deed_he_watches_is_first_hand() {
+    let mut world = law_world();
+    lay_facts(&mut world, SPARK);
+    told_fact(&mut world, "wrdn", "test.spark", "gossp", 1, 1.0, Some(at(0.0).game_days()));
+    world.current_time = Some(at(400.0));
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+#[test]
+fn hearsay_24_the_wronged_with_nobody_telling_him_is_first_hand_out_of_sight() {
+    let mut world = law_world();
+    move_to(&mut world, "tamrd", 40.0);
+    let id = raise_own_wrong(&mut world);
+    assert!(!is_hearsay(&world, id));
+}
+
+/// Being wronged excuses not seeing the one who did it, never being told who
+/// it was.
+#[test]
+fn hearsay_25_the_wronged_told_who_did_it_is_hearsay_in_sight_or_not() {
+    for tam_at in [1.0, 40.0] {
+        let mut world = law_world();
+        tell(
+            &mut world,
+            "gossp",
+            "srgnt",
+            "Tam Rud is the one who took your purse at the gate",
+        );
+        assert_eq!(occasion_from(&world, "srgnt"), Some(actor("gossp")));
+        move_to(&mut world, "tamrd", tam_at);
+        let id = raise_own_wrong(&mut world);
+        assert!(is_hearsay(&world, id), "Tam at {tam_at}");
+    }
+}
+
+/// The sergeant puts his own stolen purse to the ward against Tam.
+fn raise_own_wrong(world: &mut World) -> u64 {
+    apply_action(
+        world,
+        &actor("srgnt"),
+        "raise_notice",
+        &json!({
+            "about": "a stranger in a grey hood",
+            "deed": "took the sergeant's own purse",
+            "accused": "tamrd",
+            "wronged": "srgnt",
+        }),
+    )
+    .expect("the law may put its own wrong to the ward");
+    world.notices.live().last().expect("raised").id
+}
+
+/// What the accused says of himself, unnamed or in the third person, or a
+/// word coined on it, is no rumour about him.
+#[test]
+fn hearsay_26_the_accused_s_own_words_to_him_are_first_hand() {
+    for (said, coined) in [
+        ("I am a weaver come up from Brede, nothing more", false),
+        ("Tam Rud never laid a finger on any spark", false),
+        ("Tam Rud never laid a finger on any spark", true),
+    ] {
+        let mut world = law_world();
+        tell(&mut world, "tamrd", "wrdn", said);
+        assert_eq!(occasion_from(&world, "wrdn"), Some(actor("tamrd")));
+        if coined {
+            coin(&mut world, "wrdn", said);
+        }
+        let id = raise_word(&mut world, "wrdn", "tamrd");
+        assert!(!is_hearsay(&world, id), "{said}, coined: {coined}");
+    }
+}
+
+/// The deliberate presumption: any other mouth's assertion to him within the
+/// hour, whatever it was about, leaves what he raises at second hand. The
+/// baker's talk of bread, and a fellow officer's words at somebody else that
+/// reach him as their nearest listener, both count.
+#[test]
+fn hearsay_27_an_unrelated_assertion_by_another_mouth_within_the_hour_is_hearsay() {
+    for (teller, said, to) in [
+        ("gossp", "the Wick loaves are late again this morning", Some("wrdn")),
+        ("srgnt", "Stand still. You are coming with me.", None),
+    ] {
+        let mut world = law_world();
+        let mut args = json!({"text": said});
+        if let Some(to) = to {
+            args["target"] = json!(to);
+        }
+        apply_action(&mut world, &actor(teller), "say", &args).expect("said");
+        assert_eq!(occasion_from(&world, "wrdn"), Some(actor(teller)));
+        let id = raise_word(&mut world, "wrdn", "tamrd");
+        assert!(is_hearsay(&world, id), "{said}");
+    }
+}
+
+/// Known limit: an assertion whose occasion an unminted event overwrote
+/// before his prompt was built leaves no record, so it cannot count.
+#[test]
+fn hearsay_28_known_limit_an_assertion_overwritten_before_his_turn_is_first_hand() {
+    let mut world = law_world();
+    tell(&mut world, "gossp", "wrdn", "Tam Rud took a spark from the tenter-frames");
+    world
+        .knowledge
+        .note_occasion(&actor("wrdn"), None, None, at(0.0).game_days());
+    assert_eq!(occasion_from(&world, "wrdn"), None);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+/// Known limit: only the one addressed is asserted at; an overhearer keeps
+/// no record of it.
+#[test]
+fn hearsay_29_known_limit_an_accusation_he_only_overheard_is_first_hand() {
+    let mut world = law_world();
+    tell(&mut world, "gossp", "srgnt", "Tam Rud took a spark from the tenter-frames");
+    assert_eq!(occasion_from(&world, "srgnt"), Some(actor("gossp")));
+    assert_eq!(occasion_from(&world, "wrdn"), None);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+/// Known limit: the occasion gate arms nothing for a hearer who already
+/// holds a fact about the person named, and what he held was no telling.
+#[test]
+fn hearsay_30_known_limit_an_assertion_the_gate_refused_is_first_hand() {
+    let mut world = law_world();
+    lay_facts(&mut world, SEEN_MARK);
+    tell(&mut world, "gossp", "wrdn", "Tam Rud took a spark from the tenter-frames");
+    assert_eq!(occasion_from(&world, "wrdn"), None);
+    let id = raise_word(&mut world, "wrdn", "tamrd");
+    assert!(!is_hearsay(&world, id));
+}
+
+/// M7: an NPC brought to the Stone House is stood where nobody kept there
+/// stands. One let go leaves a gap the next arrival fills, rather than the
+/// next arrival being stood inside somebody still held.
+#[test]
+fn each_arrival_at_the_gaol_is_stood_where_nobody_is() {
+    let mut world = law_world();
+    for (id, name) in [
+        ("in1", "Lise Skell"),
+        ("in2", "Aldith Hobbe"),
+        ("in3", "Sible Rud"),
+        ("in4", "Wat Crane"),
+    ] {
+        world.add_character(person(id, name, 1.5, None));
+    }
+    // The sergeant stands at the gaol, so each escort arrives on its first
+    // step.
+    let bring = |world: &mut World, who: &str, now: f64| -> Vec3 {
+        world
+            .custody
+            .seize(actor(who), actor("srgnt"), None, stone_house(), now);
+        let step = custody::follow_escorts(world, now);
+        assert_eq!(step.committed, [(actor(who), Vec::new())], "{who} arrives");
+        world.characters[&actor(who)].position_m()
+    };
+    let first = bring(&mut world, "in1", 1.0);
+    let gap = bring(&mut world, "in2", 2.0);
+    let third = bring(&mut world, "in3", 3.0);
+    let apart = |a: Vec3, b: Vec3| f64::hypot(a.x - b.x, a.z - b.z) > 0.7;
+    assert!(apart(first, gap) && apart(gap, third) && apart(first, third));
+
+    world.custody.release(&actor("in2")).expect("committed");
+    let fourth = bring(&mut world, "in4", 4.0);
+    assert_eq!(fourth, gap, "the one let go left room");
+    assert!(apart(fourth, first) && apart(fourth, third), "{fourth:?}");
+}
+
+/// M7, check 4: a hold on a finding answers to the finding. The victim and a
+/// witness — both of the law, both standing over the prisoner — the officer
+/// who brought them and the keeper at the door may not undo a review, and
+/// neither may its issuer from out of earshot. The issuer within earshot may,
+/// and letting them go recalls the order.
+#[test]
+fn only_the_issuer_releases_a_grounded_hold() {
+    let mut world = law_world();
+    world.add_character(person("revwr", "Ewan Fell", 5.0, Some("civic_officer")));
+    world.add_character(person("victm", "Wat Hale", 2.5, Some("watchman_and_keeper")));
+    world.add_character(person("witns", "Joan Bry", 3.0, Some("militia_and_soldier")));
+    let fact = FactId::from_raw("test.cart");
+    world.inquiries.push(Inquiry {
+        id: "test_cart".into(),
+        title: "The handcart".into(),
+        reviewer: actor("revwr"),
+        review_office: Office::HighWick,
+        facts: vec![fact.clone()],
+        sources_needed: 1,
+        full_finding: "The cart was taken.".into(),
+        order: Some(Wanted {
+            subject: actor("tamrd"),
+            about: "a carter in a red hood".into(),
+            deed: "took a cart from the ford".into(),
+        }),
+        recalls: None,
+        lodged: vec![Lodged {
+            fact,
+            speaker: actor("witns"),
+            origin: Some(actor("witns")),
+            view: FactView::default(),
+        }],
+        review_due: Some(0.0),
+        finding: None,
+    });
+    inquiry::hold_reviews(&mut world);
+    let notice_id = world.notices.live()[0].id;
+    // The reviewer's order reaches everybody of the law in the street, and the
+    // sergeant takes the man on it.
+    orders::relay(&mut world, at(0.0).game_days());
+    say_and_seize(&mut world, "srgnt", "tamrd").expect("the sergeant has the order");
+    let record = world.custody.get(&actor("tamrd")).expect("taken");
+    assert_eq!(record.notice_id, Some(notice_id));
+    assert_eq!(
+        orders::grounds(&world, record),
+        Some((actor("revwr"), Office::HighWick))
+    );
+    let told = world.characters[&actor("tamrd")].inbox();
+    assert!(
+        told.iter().any(|line| line.contains(
+            "you are held on a finding until High Wick; only the one whose finding it is may \
+             let you go sooner"
+        )),
+        "{told:?}"
+    );
+    world.custody.commit(&actor("tamrd"), 1.0);
+
+    move_to(&mut world, "revwr", 60.0);
+    for who in ["victm", "witns", "srgnt", "wrdn", "revwr"] {
+        assert!(!custody::keeps(&world, &actor(who), &actor("tamrd")), "{who}");
+        let refused = apply_action(
+            &mut world,
+            &actor(who),
+            "release",
+            &json!({"person": "tamrd"}),
+        )
+        .unwrap_err();
+        assert!(
+            refused
+                .message
+                .contains("held on a finding - only its issuer, or the review, lets them go"),
+            "{who}: {refused}"
+        );
+    }
+    assert!(world.custody.is_confined(&actor("tamrd")));
+    assert!(custody::kept_by(&world, &actor("revwr")).is_empty());
+
+    // The sheets say what the verb does.
+    let env = prompt_env();
+    let officer = compact(&render_prompt(&world, &actor("srgnt"), None, &env).unwrap());
+    assert!(
+        officer.contains(
+            "held on a finding: release is not yours; only its issuer, or the review at High \
+             Wick, lets them go"
+        ),
+        "{officer}"
+    );
+    let held = compact(&render_prompt(&world, &actor("tamrd"), None, &env).unwrap());
+    assert!(
+        held.contains(
+            "You are held on a finding until High Wick; only the one whose finding it is may \
+             let you go sooner"
+        ),
+        "{held}"
+    );
+    assert!(!held.contains("The posted gaol fee"), "no fee buys a review: {held}");
+
+    move_to(&mut world, "revwr", 5.0);
+    assert_eq!(custody::kept_by(&world, &actor("revwr")), [actor("tamrd")]);
+    let issuer = compact(&render_prompt(&world, &actor("revwr"), None, &env).unwrap());
+    assert!(!issuer.contains("release is not yours"), "{issuer}");
+    apply_action(
+        &mut world,
+        &actor("revwr"),
+        "release",
+        &json!({"person": "tamrd"}),
+    )
+    .expect("the issuer may let them go");
+    assert!(!world.custody.holds(&actor("tamrd")));
+    let order = world.notices.get(notice_id).unwrap().order.as_ref().unwrap();
+    assert!(order.recalled());
+    assert_eq!(order.received.get(&actor("revwr")), Some(&true));
+    assert_eq!(
+        order.log.last().unwrap().2,
+        "recalled by its issuer, who let them go"
     );
 }

@@ -295,7 +295,8 @@ NPC, and NPC passage never changes a door. A locked door stops a walker
 without a key at the node before it, and they reroute (`reroute_avoiding`, the
 Needle's code) or stand while the ladder retries. A keyholder passes, an
 `unlock_door` world event is heard on both sides of the door, and the door
-stays locked.
+stays locked. An officer out on an order passes the same way with no key
+(`orders::may_open`; the event names no key).
 
 **Keys** are non-stackable `key` items whose `metadata.pattern` names the lock.
 `World::usable_key` checks possession only: a held, uncommitted key of the
@@ -392,10 +393,91 @@ office does. A talk holds an errand, and one whose office rings mid-talk gets
 the one excuse turn (`OwedAtHold.errand`).
 
 `World.things` and `OwedAtHold.errand` are saved, so saves are checkpoint
-format 4, and furniture ids are in the geometry fingerprint. Only
+format 5, and furniture ids are in the geometry fingerprint. Only
 `inquiry::install`, from `Engine::new`, writes their rows, so a restore seeds
 nothing. `dev_rooms.json` furnishes the dev hall with `owners`, `things`,
 `errands` and `examinations`.
+
+## Orders and agreements (`orders.rs`, `agreements.rs`)
+
+**The warrant is the order.** `WardNotice.order` replaced the warrant flag: a
+notice whose order is not discharged is `Rung::Warranted`, a discharged one
+warrants nothing more, and the order's state is the last entry of its log (ten
+`OrderState`s, at most 16 entries). A *cried* order is a summons unanswered at
+its bell (`issue_warrants`); every officer of the law holds it, and a hold on
+it keeps M5's keeper, fee and ceiling. A
+*finding* order comes from a full finding whose inquiry has an `order` row
+(`orders::issue`, from `hold_reviews`): a notice the reviewer raises against
+the subject, held at first by the reviewer alone; a full finding that
+already recalls the inquiry stops it, and a matter orders once, whatever is
+lodged after its full finding. Hearsay never hardens: `raise_notice`
+raises hearsay when anybody but the raiser and the accused told the raiser
+anything in the game hour before the turn's prompt was built
+(`knowledge::told_lately_about`, read only off the sim's records: an
+assertion to their face, a claim coined on somebody's say-so, a holding about
+the accused at one remove or more, or another's ward word about them), or
+when the raiser perceived the accused, through no shut door, neither when
+that prompt was built nor when it lands (`World::seen_this_turn`); one's own
+word never counts; another's counts whether or not it is still on the ward;
+being wronged excuses not seeing, never being told. `issue_warrants` skips
+it, so a rumour can bring a summons and no more. The issuer settling a standing finding's word recalls the order rather
+than removing it, and it never expires undischarged.
+
+**Receipt and recall by earshot.** `orders::relay`, first in `orders::tick`,
+passes a finding order from any present holder to law within
+`HEARING_RADIUS_M` and through no shut door, never to its subject, one mouth a
+poll. `Order.received` maps each holder to whether they have heard it
+recalled; a later finding's `recalls` row sets its reviewer's bit, the recall
+travels the same way, and it never reverts. Holding it unrecalled
+(`orders::holds`) is the one test for carrying the word, for the sheet's
+`word_in_the_ward` and `confront`, and for `seize`'s warrant door
+(`notices::warrant_against`). An officer who has not heard the recall still
+acts on the order.
+
+**Pursuit.** `orders::tick(world, &round, now)` runs after `things::tick` and
+pursues every order not discharged; only a holder in `PURSUING_OCCUPATIONS`
+is sent. Where to look is `Round::leads_of`: the subject's current leg, their
+other legs, then home, never where they stand. Rung 8⅛ (`orders::lead_point`:
+below the needs, a comparison and `go_to`, above a dated errand) walks the
+officer to the front lead as an `ErrandWalk`; `round::at_post` (radius, floor
+and room, the test rung 9 also uses) says it was reached, and `lead_due` (the
+route budget) that it was not. A free holder who senses the subject closes on
+them, says `SEIZING_WORDS` to them through `say` (nobody is taken in silence)
+and takes them in charge for the Stone House; from then the custody record is
+the order's state. Out of his sense, he keeps the encounter while his chase
+lasts, and nobody else takes it from him meanwhile; an officer taken off the
+order stops it. An escort that comes apart stands its officer down until the
+next bell, when the search starts from where it did. Nobody keeping a cell at
+their post is sent or goes after the subject; they tell an officer on it
+within earshot where they saw them, and the spot stays where it was said.
+Each D07 situation logs its own outcome, and each step prints
+`[orders] notice N STATE — note`, whose notes name places, never people; only
+an encounter, or a release on a recall, buys the officer a turn.
+
+**Grounded holds.** A hold whose notice carries a finding's order
+(`orders::grounds`) skips the custody ceiling and ends when the review's
+office next rings. Sooner, only its issuer within earshot may release it,
+which recalls the order, or somebody who has heard the order recalled frees
+the prisoner (`orders::tick`). An NPC escort
+commits once its officer is within `PLACE_ARRIVE_RADIUS_M` of the station,
+and at the Stone House the prisoner is stood inside, in the next free cell.
+
+**Agreements.** A pack's `agreements` rows go into `World.agreements`.
+`agreements::accept` (`EngineCommand::PlayerAgree`, the player a party and the
+other party in earshot) puts the payer's sparks by: a fourth commitment,
+`World::agreed_quantity`, counted wherever offers, transforms and pockets are,
+so no purchase, offer, fee or second agreement can spend them.
+`agreements::tick` decides each once at its office, and the state write is
+the guard. Kept pays over on a staged clone through `transfer_item_quantity`.
+Broken (the payee lodged with the `withhold` inquiry since, or the payment
+failed) frees the sparks and raises the wronged party's `if_broken` word
+against the breaker.
+
+`EngineMessage::Case` carries the player's finding orders, each step dated,
+and the agreements the player is party to. Orders and agreements are saved,
+which made saves checkpoint format 5, and only `Engine::new` installs a pack's
+rows. `assets/world/dev_orders.json` is the development pack, laid over
+`dev_rooms.json`.
 
 ## Data, not code
 

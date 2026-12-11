@@ -11,15 +11,18 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use cathedral_sim::{
     ActionError, ActionErrorCode, ActorId, BodySlot, Capabilities, Character, CharacterSheet,
-    Control, EconomicClass, Engine, EngineCommand, EngineConfig, EngineMessage, FakeCognition,
-    Item, ItemId, Movement, NavData, NullSight, NullTranscription, NullTts, Office, Presence,
-    TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed, apply_action, context_hash,
-    emit_sound,
-    inquiry::{self, Inquiry},
+    Control, EconomicClass, Engine, EngineCommand, EngineConfig, EngineMessage, FactId,
+    FakeCognition, Item, ItemId, Movement, NavData, NullSight, NullTranscription, NullTts, Office,
+    PlaceRegistry, Presence, TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed,
+    apply_action, context_hash, emit_sound,
+    inquiry::{self, Inquiry, Lodged, Wanted},
+    knowledge::FactView,
     notices::confront,
     off_plane,
+    orders::{self, Lead, OrderState},
     prompt::render_sheet_value,
     rooms::{DoorOp, DoorState, ROOMS_JSON, Rooms, operate_door},
+    round::Round,
 };
 use serde_json::json;
 
@@ -1101,6 +1104,8 @@ fn the_players_words_and_ears_keep_the_same_walls() {
         facts: Vec::new(),
         sources_needed: 1,
         full_finding: String::new(),
+        order: None,
+        recalls: None,
         lodged: Vec::new(),
         review_due: None,
         finding: None,
@@ -1391,6 +1396,45 @@ fn hands_stop_at_shut_doors_and_floors() {
     offer(&mut world).expect("held out again, up the stair");
 }
 
+/// M7, hearsay case 4: a word an officer of the law puts to the ward against
+/// somebody behind a shut door is had at second hand, however near they
+/// stand, because he could not perceive them. With the door open, the same
+/// word is what he saw.
+#[test]
+fn a_word_against_somebody_behind_a_shut_door_is_hearsay() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let mut world = door_world(&nav);
+    let officer = ActorId::from_raw("officer");
+    let (gallery, hall) = (
+        layer_point(rooms, "gallery_a"),
+        layer_point(rooms, "hall_a"),
+    );
+    world.add_character(sergeant(&officer, gallery));
+    world.add_character(body(&ActorId::from_raw("accused"), hall));
+    assert!(gallery.distance(hall) < 2.0);
+    let raise = |world: &mut World| {
+        apply_action(
+            world,
+            &officer,
+            "raise_notice",
+            &json!({
+                "about": "a carter in a red hood",
+                "deed": "took a cart from the ford",
+                "accused": "accused",
+            }),
+        )
+        .expect("the law may put a wrong to the ward");
+        world.notices.live().last().expect("raised").hearsay
+    };
+    assert_eq!(world.door_states["dev_door_a"], DoorState::Closed);
+    assert!(raise(&mut world), "the gallery door shut between them");
+    world
+        .door_states
+        .insert("dev_door_a".into(), DoorState::Open);
+    assert!(!raise(&mut world), "the gallery door open");
+}
+
 /// A withdrawn offer is heard withdrawn only where the giver's words would
 /// be: through the open inner door, and not once it is shut between them.
 #[test]
@@ -1541,4 +1585,173 @@ fn the_ward_does_not_serve_its_word_through_a_shut_door() {
         .insert("dev_door_b".into(), DoorState::Open);
     confront(&mut world);
     assert_eq!(told(&world), 1, "through the open north gallery door");
+}
+
+// ------------------------------------------------------------------ orders
+
+/// Somebody standing at `at` who serves the law as `occupation`.
+fn sworn(id: &ActorId, at: Vec3, occupation: &str) -> Character {
+    let mut character = sergeant(id, at);
+    character
+        .sheet
+        .lore
+        .as_mut()
+        .expect("a law profile")
+        .occupation_id = Some(occupation.into());
+    character
+}
+
+/// [`sworn`], setting off from the street along the planner's way up to the
+/// layer node `to`, which never asks about doors.
+fn law_walker(nav: &NavData, id: &ActorId, occupation: &str, to: &str) -> Character {
+    let start = street_start(nav);
+    let route = nav
+        .route_between(start, layer_point(nav.rooms(), to))
+        .expect("the street routes up");
+    let mut character = sworn(id, start, occupation);
+    character.state.movement = walker(id, start, route.points[1..].to_vec()).state.movement;
+    character
+}
+
+/// Acceptance 2, locked premises (D07): a clerk of the law with no order is
+/// turned back at the locked inner door. A gaoler out on an order, sent from
+/// the street to look in the inner chamber, goes through it with no key; the
+/// door opens for the order and is locked again behind him, and the hall
+/// beside the chamber is never taken for it. Inside, he finds the order's
+/// subject and takes them.
+#[test]
+fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let hall = rooms
+        .spaces
+        .iter()
+        .position(|space| space.id == "dev_hall")
+        .expect("rooms.json declares the hall");
+    let door = layer_point(rooms, "door_c");
+    let mut world = door_world(&nav);
+    world.places = PlaceRegistry::from_embedded(&nav).expect("the shipped places load");
+    world.current_time = Some(WorldClock::new(3600.0, Office::Watch, 0, 0.05).at(0.0));
+
+    let clerk = ActorId::from_raw("clerk");
+    world.add_character(law_walker(&nav, &clerk, "civic_officer", "inner_post"));
+    let trace = walk_out(&mut world, &nav, &clerk);
+    assert!(trace.iter().all(|p| p.distance(door) > 0.3), "turned back");
+    assert_eq!(trace.last(), Some(&layer_point(rooms, "hall_post")));
+    assert!(world.drain_events().is_empty(), "nobody unlocked anything");
+
+    let reviewer = ActorId::from_raw("rev");
+    let gaoler = ActorId::from_raw("gaoler");
+    let subject = ActorId::from_raw("subj");
+    world.add_character(sworn(&reviewer, street_start(&nav), "civic_officer"));
+    world.add_character(law_walker(&nav, &gaoler, "bailiff_and_gaoler", "inner_post"));
+    world.add_character(body(&subject, Vec3::new(182.5, 4.06, -461.5)));
+    let fact = FactId::from_raw("test.cart");
+    let witness = ActorId::from_raw("wit");
+    world.inquiries.push(Inquiry {
+        id: "test_cart".into(),
+        title: "The matter of the cart".into(),
+        reviewer: reviewer.clone(),
+        review_office: Office::HighWick,
+        facts: vec![fact.clone()],
+        sources_needed: 1,
+        full_finding: "The cart was taken.".into(),
+        order: Some(Wanted {
+            subject: subject.clone(),
+            about: "a carter in a red hood".into(),
+            deed: "took a cart from the ford".into(),
+        }),
+        recalls: None,
+        lodged: vec![Lodged {
+            fact,
+            speaker: witness.clone(),
+            origin: Some(witness),
+            view: FactView::default(),
+        }],
+        review_due: Some(0.0),
+        finding: None,
+    });
+    inquiry::hold_reviews(&mut world);
+    let id = world.notices.live()[0].id;
+    world
+        .notices
+        .get_mut(id)
+        .and_then(|notice| notice.order.as_mut())
+        .expect("the finding's order")
+        .leads = vec![Lead {
+        label: "the inner chamber".into(),
+        at: layer_point(rooms, "inner_post"),
+    }];
+    let order = |world: &World| {
+        world
+            .notices
+            .get(id)
+            .and_then(|notice| notice.order.clone())
+            .expect("the finding's order")
+    };
+
+    // The gaoler hears it from the reviewer beside him, is sent, and walks.
+    let round = Round::new();
+    let mut now = 0.0;
+    while order(&world).state() != OrderState::Escorting {
+        now += TICK;
+        assert!(now < 120.0, "never taken: {:#?}", order(&world).log);
+        world.step_movement(TICK, &nav, None);
+        orders::tick(&mut world, &round, now);
+        let order = order(&world);
+        if order.state() == OrderState::Searching
+            && rooms.space_of(world.characters[&gaoler].position_m()) == Some(hall)
+        {
+            assert_eq!(
+                order.leads.first().map(|lead| lead.label.as_str()),
+                Some("the inner chamber"),
+                "looked for in the hall"
+            );
+        }
+    }
+
+    let steps: Vec<(OrderState, String)> = order(&world)
+        .log
+        .iter()
+        .map(|(state, _, note)| (*state, note.clone()))
+        .collect();
+    let through = (
+        OrderState::Searching,
+        "through the inner door, under the order".to_string(),
+    );
+    let at = steps
+        .iter()
+        .position(|step| *step == through)
+        .unwrap_or_else(|| panic!("never through the inner door: {steps:#?}"));
+    let after: Vec<OrderState> = steps[at + 1..].iter().map(|(state, _)| *state).collect();
+    assert_eq!(
+        after,
+        [
+            OrderState::Encountered,
+            OrderState::Seized,
+            OrderState::Escorting
+        ],
+        "{steps:#?}"
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|(_, note)| !note.starts_with("not at") && !note.starts_with("never reached")),
+        "{steps:#?}"
+    );
+    assert!(world.custody.holds(&subject));
+    assert_eq!(
+        world.door_states["dev_door_c"],
+        DoorState::Locked,
+        "locked behind him"
+    );
+    let unlocked: Vec<_> = world
+        .drain_events()
+        .into_iter()
+        .filter(|event| event.kind == "unlock_door")
+        .collect();
+    assert_eq!(unlocked.len(), 1, "{unlocked:?}");
+    assert_eq!(unlocked[0].actor_id, Some(gaoler));
+    assert_eq!(unlocked[0].item_id, None, "no key turned");
+    assert_eq!(unlocked[0].position_m, Some(door));
 }

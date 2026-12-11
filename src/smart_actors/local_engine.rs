@@ -1537,6 +1537,13 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
             request_id,
             examiner: SimActorId::from_raw(examiner.0),
         },
+        BridgeCommand::PlayerAgree {
+            request_id,
+            agreement,
+        } => EngineCommand::PlayerAgree {
+            request_id,
+            agreement,
+        },
         BridgeCommand::PlayerDoor {
             request_id,
             door,

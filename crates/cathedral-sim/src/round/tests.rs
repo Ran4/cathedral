@@ -4108,6 +4108,145 @@ fn losing_sight_degrades_the_follow_to_the_last_seen_spot() {
     assert_eq!(nudges, std::slice::from_ref(&follower));
 }
 
+/// A followed person is sensed as anybody is, in earshot and through no shut
+/// door or floor (M7): an officer an order's encounter sets after somebody
+/// does not follow them through the inner door's wall, however near they
+/// stay. He loses sight of them, and his walk goes to where he last saw them,
+/// not to where they now stand beyond it.
+#[test]
+fn a_shut_door_loses_a_followed_person_however_near() {
+    use crate::character::IntentTarget;
+    use crate::rooms::DoorState;
+    let nav = std::sync::Arc::new(
+        nav()
+            .with_rooms(crate::rooms::ROOMS_JSON)
+            .expect("the rooms layer attaches"),
+    );
+    let at = |id: &str| {
+        nav.rooms()
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .expect("an authored rooms node")
+            .at
+    };
+    let clock = clock_at(Office::Dayspring);
+    let (follower, target) = (ActorId::from_raw("follw"), ActorId::from_raw("targt"));
+    let mut world = base_world();
+    world.nav = Some(std::sync::Arc::clone(&nav));
+    world.door_states = nav.rooms().initial_states();
+    world
+        .door_states
+        .insert("dev_door_c".into(), DoorState::Open);
+    world.add_character(person("follw", at("hall_a"), None, Significance::Major));
+    world.add_character(person("targt", at("inner_post"), None, Significance::Major));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock);
+    // The seed stands a body it finds off the street plane on the nearest
+    // street; these two belong upstairs.
+    for (id, node) in [(&follower, "hall_a"), (&target, "inner_post")] {
+        world.characters.get_mut(id).unwrap().state.position_m = at(node);
+    }
+    let follow = |world: &World| match &world.characters[&follower].state.intent {
+        Some(TravelIntent {
+            target: IntentTarget::Person {
+                last_seen, visible, ..
+            },
+            ..
+        }) => (*last_seen, *visible),
+        other => panic!("not following: {other:?}"),
+    };
+
+    apply_action(&mut world, &follower, "go_to", &json!({"person": "targt"})).unwrap();
+    tick_collect(&mut round, &mut world, &nav, &clock, 0.5);
+    assert_eq!(follow(&world), (at("inner_post"), true));
+
+    // The inner door shuts between them and she steps to the far end of the
+    // room, still well within earshot of him but for the door.
+    world
+        .door_states
+        .insert("dev_door_c".into(), DoorState::Closed);
+    let far_end = Vec3::new(174.0, 4.05, -460.5);
+    assert!(far_end.distance(world.characters[&follower].position_m()) < HEARING_RADIUS_M);
+    world.characters.get_mut(&target).unwrap().state.position_m = far_end;
+    tick_collect(&mut round, &mut world, &nav, &clock, 1.0);
+    assert_eq!(follow(&world), (at("inner_post"), false));
+    assert!(
+        world.characters[&follower]
+            .inbox()
+            .iter()
+            .any(|line| line == "You have lost sight of a stranger (id targt)."),
+        "{:?}",
+        world.characters[&follower].inbox()
+    );
+}
+
+/// Where the law knows to look for somebody (M7): the leg their day has them
+/// on, then the day's other legs in round order, then their home, each place
+/// once. A leg at home is their home, and at night their home comes first.
+#[test]
+fn the_law_looks_on_their_leg_then_their_other_legs_then_at_home() {
+    let (home, yard, stall, mill) = (
+        Vec3::new(0.0, WALK_Y, 0.0),
+        Vec3::new(10.0, WALK_Y, 0.0),
+        Vec3::new(20.0, WALK_Y, 0.0),
+        Vec3::new(30.0, WALK_Y, 0.0),
+    );
+    let leg = |from: Office, at: Vec3, label: &str| RoundLeg {
+        from,
+        at,
+        label: label.into(),
+        doing: if label == "home" {
+            Arrival::Sleep
+        } else {
+            Arrival::Work
+        },
+        only_on: None,
+        is_home: label == "home",
+    };
+    let mut person = weather_person(home);
+    person.home = Some(home);
+    person.legs = vec![
+        leg(Office::Kindling, yard, "the yard"),
+        leg(Office::Dayspring, stall, "the stall"),
+        leg(Office::Waning, mill, "the mill"),
+        leg(Office::Lamplight, home, "home"),
+    ];
+    let id = ActorId::from_raw("subj");
+    let mut round = Round::new();
+    round.people.insert(id.clone(), person);
+    let leads = |office: Office| {
+        round
+            .leads_of(&id, clock_at(office).at(0.0))
+            .into_iter()
+            .map(|lead| (lead.label, lead.at))
+            .collect::<Vec<_>>()
+    };
+    let expected = |rows: &[(&str, Vec3)]| {
+        rows.iter()
+            .map(|(label, at)| (label.to_string(), *at))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        leads(Office::Dayspring),
+        expected(&[
+            ("the stall", stall),
+            ("the yard", yard),
+            ("the mill", mill),
+            ("their home", home),
+        ])
+    );
+    assert_eq!(
+        leads(Office::Snuffing),
+        expected(&[
+            ("their home", home),
+            ("the yard", yard),
+            ("the stall", stall),
+            ("the mill", mill),
+        ])
+    );
+}
+
 /// A conversation never pins a `go_to`: leaving is the character's own
 /// decision, made in the same reply as the goodbye — the walk starts within
 /// the ladder cadence even while the exchange is warm (a 30 s statue after

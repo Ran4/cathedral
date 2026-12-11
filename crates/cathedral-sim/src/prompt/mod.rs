@@ -1001,6 +1001,7 @@ fn ward_markdown(world: &World, ward: PlanningWard, strings: &PromptStrings) -> 
         &strings.nobody,
     ));
 
+    // A finding's order is no gossip: it passes only among the law who have it.
     sections.push(bullet_section(
         &format!("**the_word** ({})", strings.notices_note),
         world
@@ -1008,6 +1009,7 @@ fn ward_markdown(world: &World, ward: PlanningWard, strings: &PromptStrings) -> 
             .live()
             .iter()
             .rev()
+            .filter(|notice| !notice.from_finding())
             .map(|notice| notice.line()),
         &strings.nothing,
     ));
@@ -1454,29 +1456,40 @@ fn held_line(world: &World, actor_id: &ActorId) -> Option<String> {
     if record.is_held() {
         line.push_str("; a hand is on your arm, and struggle is the only way out of that");
     }
-    match record
-        .notice_id
-        .and_then(|notice_id| world.notices.get(notice_id))
-    {
-        // What would free you, always named. Restitution settles the word and
-        // the word is what holds you; an officer may also simply let you go.
-        Some(notice) => line.push_str(&format!(
-            ". The word against you is notice {} — {}. Settling that word, or the law choosing to let you go, is what ends this",
-            notice.id,
-            notice.line()
-        )),
-        None => line.push_str(
-            ". Only the law choosing to let you go ends this; ask them what it would take",
-        ),
+    if let Some((issuer, office)) = crate::orders::grounds(world, record) {
+        // A hold on a finding (M7): no word to settle and no fee to pay, only
+        // the review's office and the one who may end it sooner.
+        line.push_str(&format!(
+            ". You are {}",
+            crate::orders::held_on_a_finding(world, actor_id, &issuer, office)
+        ));
+    } else {
+        match record
+            .notice_id
+            .and_then(|notice_id| world.notices.get(notice_id))
+        {
+            // What would free you, always named. Restitution settles the word
+            // and the word is what holds you; an officer may also simply let
+            // you go.
+            Some(notice) => line.push_str(&format!(
+                ". The word against you is notice {} — {}. Settling that word, or the law choosing to let you go, is what ends this",
+                notice.id,
+                notice.line()
+            )),
+            None => line.push_str(
+                ". Only the law choosing to let you go ends this; ask them what it would take",
+            ),
+        }
+        // The fee is posted on the wall, so the prisoner can read it as plainly
+        // as the keeper can quote it — that is the whole point of a public fee,
+        // and it is what keeps "what would end this" from being a mystery box.
+        // It buys nothing by itself: the keeper still chooses (M3.5's
+        // bribery-by-omission).
+        line.push_str(&format!(
+            ". The posted gaol fee is {}; offering it to whoever keeps you is the plain way to ask, though taking it and freeing you is still their choice, and somebody who knows you and will come and speak for you does as well",
+            gaol_fee_phrase()
+        ));
     }
-    // The fee is posted on the wall, so the prisoner can read it as plainly as
-    // the keeper can quote it — that is the whole point of a public fee, and it
-    // is what keeps "what would end this" from being a mystery box. It buys
-    // nothing by itself: the keeper still chooses (M3.5's bribery-by-omission).
-    line.push_str(&format!(
-        ". The posted gaol fee is {}; offering it to whoever keeps you is the plain way to ask, though taking it and freeing you is still their choice, and somebody who knows you and will come and speak for you does as well",
-        gaol_fee_phrase()
-    ));
     // The sentence, stated in the clock everything else in this world is stated
     // in (M5c) — and in the Stone House the bell that ends it rings directly
     // overhead, which is what makes it a clock you are serving time against
@@ -1523,7 +1536,18 @@ fn in_charge_lines(world: &World, actor: &Character) -> Vec<String> {
             } else {
                 " — nobody has hold of them; they walk of their own accord"
             };
-            Some(format!("{who} — {where_to}{grip}"))
+            // A hold on a finding (M7) is its issuer's to end, and nobody
+            // else's who keeps them.
+            let finding = crate::orders::grounds(world, record)
+                .filter(|(issuer, _)| issuer != actor.id())
+                .map(|(_, office)| {
+                    format!(
+                        " — held on a finding: release is not yours; only its issuer, or the review at {}, lets them go",
+                        office.label()
+                    )
+                })
+                .unwrap_or_default();
+            Some(format!("{who} — {where_to}{grip}{finding}"))
         })
         .collect()
 }

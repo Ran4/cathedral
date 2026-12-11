@@ -99,6 +99,9 @@ pub struct CustodyView {
     pub release_office: Option<String>,
     /// What the keeper's book says, which is never a name.
     pub booked_as: Option<String>,
+    /// "held on a finding until …; only … may let you go sooner", when the
+    /// hold answers to a finding: no fee, surety or talk opens it then.
+    pub held_on_a_finding: Option<String>,
 }
 
 impl PlayerCustodyState {
@@ -157,6 +160,7 @@ impl PlayerCustodyState {
                 fee_sparks: 3,
                 release_office: None,
                 booked_as: None,
+                held_on_a_finding: None,
             }),
             ..Self::default()
         }
@@ -223,7 +227,14 @@ fn committed_header(custody: &CustodyView) -> String {
 /// the doorway must not lose the bell, the fee and the surety hint at exactly
 /// the moment they most need them, which is the "never a mystery box" rule
 /// failing in its worst case.
+///
+/// A hold on a finding (M7) has two doors only, the review's bell and its
+/// issuer, and offering the keeper's fee there would name a door the keeper
+/// is refused.
 fn committed_doors(custody: &CustodyView) -> String {
+    if let Some(held) = &custody.held_on_a_finding {
+        return format!("You are {held}.");
+    }
     let bell = match &custody.release_office {
         Some(office) => format!("You go at {office}."),
         None => "You go when the keeper says.".to_string(),
@@ -1274,6 +1285,26 @@ mod tests {
         assert!(arch.contains("You go when the keeper says."), "{arch}");
         assert!(arch.contains("3 sparks is the posted fee"), "{arch}");
         assert!(!arch.contains("booked as"), "{arch}");
+
+        // A hold on a finding (M7) answers to its review and its issuer: the
+        // keeper is refused, so the line names neither the fee nor the surety.
+        let custody = state.custody.as_mut().expect("custody is published");
+        custody.release_office = Some("Dayspring".into());
+        custody.held_on_a_finding = Some(
+            "held on a finding until Dayspring; only the one whose finding it is may let you \
+             go sooner"
+                .into(),
+        );
+        let finding = standing_text(&[], state.custody.as_ref(), 0.0);
+        assert!(
+            finding.contains(
+                "You are held on a finding until Dayspring; only the one whose finding it is \
+                 may let you go sooner."
+            ),
+            "{finding}"
+        );
+        assert!(!finding.contains("posted fee"), "{finding}");
+        assert!(!finding.contains("surety"), "{finding}");
     }
 
     /// What the one writer actually puts on the HUD, given a standing the drain

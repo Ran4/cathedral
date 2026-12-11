@@ -251,6 +251,11 @@ pub struct World {
     /// state as [`notices`](Self::notices) is, and like them never part of the
     /// public snapshot. Empty unless a host configured a case pack.
     pub inquiries: Vec<crate::inquiry::Inquiry>,
+    /// The agreements a case pack offered ([`crate::agreements`]), taken up,
+    /// kept or broken since. Saved with the world, and like the inquiries
+    /// never part of the public snapshot: an accepted one's put-by sparks are
+    /// a commitment ([`Self::agreed_quantity`]), which no stack shows.
+    pub agreements: Vec<crate::agreements::Agreement>,
     /// Measurement lever, not gameplay: run the pickup roll and the deposit gate
     /// with the salience factor **deleted from the expression**, which is the
     /// baseline `--pollen-flat` has to reproduce. Never in `config.ron`; set only
@@ -270,6 +275,16 @@ pub struct World {
     /// Saved although only a reply in progress reads it: it outlives the
     /// reply, and a restored world should be the one that was saved.
     pub(crate) spoke_this_turn: Option<ActorId>,
+    /// Whose reply is being applied, whom their prompt showed within earshot,
+    /// and the game-day instant that prompt was built: what `raise_notice`
+    /// judges a word first-hand against (M7), so a deed seen when the prompt
+    /// was built is not hearsay because its doer walked off while the model
+    /// answered, and the hour of tellings that make it hearsay is counted back
+    /// from the prompt, not from a reply that came late. Set and cleared
+    /// around each reply by the scheduler, so always `None` when a checkpoint
+    /// is taken.
+    #[serde(skip)]
+    pub(crate) seen_this_turn: Option<(ActorId, Vec<ActorId>, Option<f64>)>,
     /// Drained by every poll's flush, so empty whenever a checkpoint is taken.
     #[serde(skip)]
     events: Vec<DomainEvent>,
@@ -306,6 +321,7 @@ impl Default for World {
             notices: crate::notices::Notices::default(),
             custody: crate::custody::Custody::default(),
             spoke_this_turn: None,
+            seen_this_turn: None,
             dogs: Vec::new(),
             marks: crate::marks::Marks::default(),
             mark_catalog: Arc::new(crate::marks::MarkCatalog::default()),
@@ -321,6 +337,7 @@ impl Default for World {
             area_adjacency: Arc::new(crate::knowledge::AreaAdjacency::default()),
             household_doors: Arc::new(BTreeMap::new()),
             inquiries: Vec::new(),
+            agreements: Vec::new(),
             pollen_no_salience: false,
             events: Vec::new(),
         }
@@ -925,9 +942,10 @@ impl World {
         // The rooms layer's locked doors, when any door is locked at all: each
         // one's nav node and point, and the key pattern its lock takes. Planners
         // are door-blind, so walkers find a lock at the door, as at the Needle:
-        // whoever's next waypoint is a locked door either holds a key that fits
-        // or stands at the node before it and is turned round after the loop.
-        // Walkers are remembered by rank, like the neighbours above.
+        // whoever's next waypoint is a locked door has a pass through it — a
+        // key that fits, or, with none, an order they are out on (D07, `None`
+        // inside) — or stands at the node before it and is turned round after
+        // the loop. Walkers are remembered by rank, like the neighbours above.
         let locked: Vec<(usize, Vec3, &Threshold)> = if self
             .door_states
             .values()
@@ -945,7 +963,7 @@ impl World {
         } else {
             Vec::new()
         };
-        let before_locked: Vec<(usize, Option<ItemId>, &Threshold)> = if locked.is_empty() {
+        let before_locked: Vec<(usize, Option<Option<ItemId>>, &Threshold)> = if locked.is_empty() {
             Vec::new()
         } else {
             self.characters
@@ -957,16 +975,18 @@ impl World {
                     let &(_, _, door) = locked
                         .iter()
                         .find(|(_, point, _)| next.distance(*point) < 0.01)?;
-                    let key = door
+                    let pass = door
                         .lock
                         .as_deref()
-                        .and_then(|pattern| self.usable_key(character.id(), pattern));
-                    Some((rank, key, door))
+                        .and_then(|pattern| self.usable_key(character.id(), pattern))
+                        .map(Some)
+                        .or_else(|| crate::orders::may_open(self, character.id()).then_some(None));
+                    Some((rank, pass, door))
                 })
                 .collect()
         };
         let mut turned_back: Vec<ActorId> = Vec::new();
-        let mut unlocked: Vec<(ActorId, ItemId, Vec3, &Threshold)> = Vec::new();
+        let mut unlocked: Vec<(ActorId, Option<ItemId>, Vec3, &Threshold)> = Vec::new();
 
         let mut moved: Vec<ActorId> = Vec::new();
         for (rank, (id, character)) in self.characters.iter_mut().enumerate() {
@@ -1024,12 +1044,12 @@ impl World {
                     }
                 }
 
-                // Before a locked door with no key that fits: stand at the node
-                // before it, outside the doorway.
+                // Before a locked door with no pass through it: stand at the
+                // node before it, outside the doorway.
                 let door_ahead = before_locked
                     .iter()
                     .find(|(walker, _, _)| *walker == rank)
-                    .map(|(_, key, door)| (key, *door));
+                    .map(|(_, pass, door)| (pass, *door));
                 if let Some((None, _)) = door_ahead {
                     movement.speed = 0.0;
                     turned_back.push(id.clone());
@@ -1141,8 +1161,9 @@ impl World {
                         movement.speed = tentative_speed;
                         if pops_waypoint {
                             movement.path.remove(0);
-                            // Through a locked door with a key: it is unlocked,
-                            // walked through and locked again behind them.
+                            // Through a locked door with a pass: it is
+                            // unlocked, walked through and locked again behind
+                            // them.
                             if let Some((Some(key), door)) = door_ahead {
                                 unlocked.push((id.clone(), key.clone(), tentative, door));
                             }
@@ -1221,8 +1242,12 @@ impl World {
 
         // The key turns in the doorway, so it is heard on either side of the
         // door: the door's node is on its wall line, which a room's bounds
-        // give to one side only.
+        // give to one side only. Through it under an order, there is no key
+        // to name, and the order's log notes the entry.
         for (actor, key, at, door) in unlocked {
+            if key.is_none() {
+                crate::orders::note_entry(self, &actor, &door.name);
+            }
             let sides = door.sides();
             let recipients: Vec<ActorId> = self
                 .characters_within_through_walls(at, HEARING_RADIUS_M)
@@ -1237,7 +1262,7 @@ impl World {
                 "unlock_door",
                 actor,
                 None,
-                Some(key),
+                key,
                 1,
                 at,
                 recipients,
@@ -1587,6 +1612,7 @@ impl World {
             let committed = reserved
                 .checked_add(offered)
                 .and_then(|sum| sum.checked_add(self.pocketed_quantity(item_id)))
+                .and_then(|sum| sum.checked_add(self.agreed_quantity(item_id)))
                 .ok_or("inventory commitments overflow")?;
             ensure!(
                 committed <= item.quantity,

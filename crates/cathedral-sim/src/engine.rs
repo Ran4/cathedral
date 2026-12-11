@@ -642,6 +642,14 @@ pub enum EngineCommand {
         request_id: String,
         examiner: ActorId,
     },
+    /// The player's agree control (M7): take up the agreement with id
+    /// `agreement` with its other party, who must be in earshot, through
+    /// [`crate::agreements::accept`]. Like [`Self::PlayerAsk`] it carries no
+    /// position.
+    PlayerAgree {
+        request_id: String,
+        agreement: String,
+    },
     /// The player's hand on a door of the rooms layer (M5): open, close, lock
     /// or unlock the threshold with id `door`, through
     /// [`crate::rooms::operate_door`]. Not a verb: nobody else has the hand.
@@ -993,8 +1001,8 @@ pub enum EngineMessage {
     /// (`M4_accounts_inquiries_findings.md`): each one's reviewer, the review
     /// it awaits or the finding it was given, and every account in the
     /// player's notes that bears on it. Hot and deduplicated like
-    /// [`Self::Journal`], and never sent by a world with no inquiries. None of
-    /// it enters the public snapshot or the journal.
+    /// [`Self::Journal`], and never sent by a world with no inquiries and no
+    /// agreements. None of it enters the public snapshot or the journal.
     Case {
         inquiries: Vec<CaseInquiry>,
         /// The comparisons the player has asked for (M6), each one under
@@ -1002,6 +1010,11 @@ pub enum EngineMessage {
         /// first took. A comparison's result is a fact an inquiry lists, so a
         /// world with none has none of these either.
         examinations: Vec<CaseExamination>,
+        /// The orders the matters' findings gave (M7), each with every step
+        /// of its log.
+        orders: Vec<CaseOrder>,
+        /// The agreements the player is a party to (M7), offered or made.
+        agreements: Vec<CaseAgreement>,
     },
     /// What the player can read and what lies within their reach (M6), on
     /// the hot channel for [`Self::ChalkStanding`]'s reasons: it is a fact
@@ -1106,6 +1119,33 @@ pub enum CaseExaminationState {
     Held { at: String },
     /// Interrupted, giving nothing; `why` names nobody.
     BrokenOff { at: String, why: String },
+}
+
+/// The order a matter's finding gave, as the player's record shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseOrder {
+    /// The [`CaseInquiry::id`] of the matter whose finding gave it.
+    pub inquiry: String,
+    pub title: String,
+    /// Who is to be found, as the player knows them.
+    pub subject: String,
+    /// Who is carrying it out, as the player knows them.
+    pub officer: Option<String>,
+    pub state: crate::orders::OrderState,
+    /// Its log, oldest first, each step "08:00 on day 3 — not at the Tallage".
+    pub steps: Vec<(crate::orders::OrderState, String)>,
+}
+
+/// An agreement the player is a party to, as their record shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseAgreement {
+    /// The handle [`EngineCommand::PlayerAgree`] names it by.
+    pub id: String,
+    /// Who pays whom, and the bargain in words.
+    pub line: String,
+    pub state: crate::agreements::AgreementState,
+    /// How it ended, once it has.
+    pub ended: Option<String>,
 }
 
 /// One thing the player is standing close enough to chalk.
@@ -1215,6 +1255,10 @@ pub struct PlayerCustody {
     /// What the keeper's book says, which is never a name — nobody in this city
     /// knows the player. `None` when no word named them.
     pub booked_as: Option<String>,
+    /// "held on a finding until Dayspring; only … may let you go sooner" when
+    /// the hold answers to a finding (M7, [`crate::orders::grounds`]): then no
+    /// fee, surety or talking round opens it, and the HUD says so instead.
+    pub held_on_a_finding: Option<String>,
 }
 
 pub struct Engine {
@@ -2017,6 +2061,23 @@ impl Engine {
         // far its actor is from finishing it.
         for line in crate::things::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
+        }
+        // …and decides each agreement whose office has rung (M7): kept and
+        // paid, or broken and talked of. Nothing while none is accepted.
+        for line in crate::agreements::tick(&mut self.world) {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        // …and passes a finding's order, and its recall, from one officer of
+        // the law to the next by word of mouth, and sends the law after every
+        // order's subject (M7). A scan of the live notices while no order
+        // stands. An officer who has just found the subject, or let them go
+        // on a recall, gets the turn to answer it wherever they are.
+        let (lines, told) = crate::orders::tick(&mut self.world, &self.round, now);
+        for line in lines {
+            out.push(EngineMessage::Diagnostic(line));
+        }
+        for officer in told {
+            self.scheduler.prioritize(&self.world, &officer, false, now);
         }
         // …and the ward's other hand (`features/implemented/chalking_the_walls.md` M1):
         // a cross on the door of anyone who owes and has not paid. Gated to
@@ -3036,6 +3097,15 @@ impl Engine {
                 examiner,
             } => {
                 let result = crate::things::examine(&mut self.world, &examiner)
+                    .map_err(CommandError::from);
+                self.finish_player_action(now, &request_id, result, out);
+            }
+
+            EngineCommand::PlayerAgree {
+                request_id,
+                agreement,
+            } => {
+                let result = crate::agreements::accept(&mut self.world, &agreement)
                     .map_err(CommandError::from);
                 self.finish_player_action(now, &request_id, result, out);
             }
@@ -4732,8 +4802,13 @@ impl Engine {
             //    wants the room" — would empty the one room the Stone House
             //    exists to fill. `settle_notice` and `release` still free them,
             //    which is the point: their door is a person, like everyone's.
+            //
+            //    A hold on a finding (M7) is no session's custody either: it
+            //    lasts until the review's office, and only that ends it.
+            let grounded = crate::orders::grounds(&self.world, record).is_some();
             if let Some(committed_at) = record.committed_at
                 && !record.authored
+                && !grounded
                 && now - committed_at > record.station.hold_seconds()
             {
                 freed.push((prisoner.clone(), "the keeper wants the room"));
@@ -4754,7 +4829,14 @@ impl Engine {
                     .current_time
                     .is_some_and(|time| time.day as f64 + time.fraction >= due)
             {
-                freed.push((prisoner.clone(), "your time is served"));
+                freed.push((
+                    prisoner.clone(),
+                    if grounded {
+                        "the review you were held for has come"
+                    } else {
+                        "your time is served"
+                    },
+                ));
                 continue;
             }
             // 2c. Walking out (M5d). Confinement here is a keeper at a
@@ -5012,6 +5094,7 @@ impl Engine {
         let (station, officer) = (record.station.name.clone(), record.officer.clone());
         let gaol = record.station.stone_house;
         let notice_id = record.notice_id;
+        let grounds = crate::orders::grounds(&self.world, record);
         // Every hand comes off — arriving ends the walk. Say so, or the
         // presented arm stays reaching at somebody nobody is holding any more:
         // a hold that ends in silence looks exactly like one that did not.
@@ -5023,10 +5106,17 @@ impl Engine {
         // at a gate arch the honest answer is "when the keeper says", and it is
         // the Stone House where the waiting is the content rather than the price
         // of it. Stamped once, so the keeper cannot be asked twice and answer
-        // differently — and so nothing time-varying joins the hot channel.
-        let sentence = gaol
-            .then(|| self.world.current_time.map(|time| time.next_bell()))
-            .flatten();
+        // differently — and so nothing time-varying joins the hot channel. A
+        // hold on a finding (M7) goes at its review's office, wherever it is.
+        let sentence = match &grounds {
+            Some((_, office)) => self
+                .world
+                .current_time
+                .map(|time| (*office, time.next_ringing(*office))),
+            None => gaol
+                .then(|| self.world.current_time.map(|time| time.next_bell()))
+                .flatten(),
+        };
         if let Some((office, due)) = sentence
             && let Some(record) = self.world.custody.get_mut(prisoner_id)
         {
@@ -5043,18 +5133,27 @@ impl Engine {
             .and_then(|notice_id| self.world.notices.get(notice_id))
             .map(|notice| notice.about.clone());
 
+        let held_on_a_finding = grounds.as_ref().map(|(issuer, office)| {
+            crate::orders::held_on_a_finding(&self.world, prisoner_id, issuer, *office)
+        });
         if let Some(prisoner) = self.world.characters.get_mut(prisoner_id)
             && prisoner.control().is_llm()
         {
-            let mut line = format!(
-                "you have been brought to {station}, and here you are kept until the word against you is settled or the law lets you go"
-            );
-            if let Some((office, _)) = sentence {
-                line.push_str(&format!(
-                    "; you were told you go at {}, and the bell rings over this very roof",
-                    office.label()
-                ));
-            }
+            let line = match held_on_a_finding {
+                Some(held) => format!("you have been brought to {station}, and here you are {held}"),
+                None => {
+                    let mut line = format!(
+                        "you have been brought to {station}, and here you are kept until the word against you is settled or the law lets you go"
+                    );
+                    if let Some((office, _)) = sentence {
+                        line.push_str(&format!(
+                            "; you were told you go at {}, and the bell rings over this very roof",
+                            office.label()
+                        ));
+                    }
+                    line
+                }
+            };
             prisoner.notify_percept(line);
         }
         if let Some(officer_id) = officer.clone() {
@@ -5383,6 +5482,11 @@ impl Engine {
                     .notice_id
                     .and_then(|notice_id| self.world.notices.get(notice_id))
                     .map(|notice| notice.about.clone()),
+                held_on_a_finding: crate::orders::grounds(&self.world, record).map(
+                    |(issuer, office)| {
+                        crate::orders::held_on_a_finding(&self.world, player_id, &issuer, office)
+                    },
+                ),
             }
         });
         let message = EngineMessage::LawStanding { notices, custody };
@@ -5645,14 +5749,15 @@ impl Engine {
         }
     }
 
-    /// The player's record of each matter under inquiry and of each
-    /// comparison they asked for ([`EngineMessage::Case`]): rebuilt every poll
-    /// and sent only when it differs from the last one sent, the
-    /// [`Self::publish_law_standing`] shape. A world with no inquiries builds
-    /// and sends nothing.
+    /// The player's record of each matter under inquiry, of each comparison
+    /// they asked for, of the orders the findings gave and of the agreements
+    /// they are a party to ([`EngineMessage::Case`]): rebuilt every poll and
+    /// sent only when it differs from the last one sent, the
+    /// [`Self::publish_law_standing`] shape. A world with no inquiries and no
+    /// agreements builds and sends nothing.
     fn publish_case(&mut self, out: &mut Vec<EngineMessage>) {
         let world = &self.world;
-        if world.inquiries.is_empty() {
+        if world.inquiries.is_empty() && world.agreements.is_empty() {
             return;
         }
         let player = &self.config.player_id;
@@ -5753,9 +5858,55 @@ impl Engine {
                 },
             })
             .collect();
+        let orders = world
+            .notices
+            .live()
+            .iter()
+            .filter_map(|notice| {
+                let order = notice.order.as_ref()?;
+                let inquiry_id = order.inquiry.as_ref()?;
+                let inquiry = world
+                    .inquiries
+                    .iter()
+                    .find(|inquiry| inquiry.id == *inquiry_id)?;
+                Some(CaseOrder {
+                    inquiry: inquiry_id.clone(),
+                    title: inquiry.title.clone(),
+                    subject: name(notice.accused.as_ref()?),
+                    officer: order.officer.as_ref().map(name),
+                    state: order.state(),
+                    steps: order
+                        .log
+                        .iter()
+                        .map(|(state, game_days, note)| {
+                            let at = crate::things::clock_stamp(*game_days);
+                            (*state, format!("{at} — {note}"))
+                        })
+                        .collect(),
+                })
+            })
+            .collect();
+        let agreements = world
+            .agreements
+            .iter()
+            .filter(|agreement| agreement.payer == *player || agreement.payee == *player)
+            .map(|agreement| CaseAgreement {
+                id: agreement.id.clone(),
+                line: if agreement.payer == *player {
+                    format!("You pay {} — {}", name(&agreement.payee), agreement.terms)
+                } else {
+                    let payer = cap_first(&name(&agreement.payer));
+                    format!("{payer} pays you — {}", agreement.terms)
+                },
+                state: agreement.state,
+                ended: agreement.ended.clone(),
+            })
+            .collect();
         let message = EngineMessage::Case {
             inquiries,
             examinations,
+            orders,
+            agreements,
         };
         if self.last_case.as_ref() != Some(&message) {
             self.last_case = Some(message.clone());

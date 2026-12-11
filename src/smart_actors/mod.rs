@@ -1866,6 +1866,7 @@ fn process_engine_message(
                     fee_sparks: custody.fee_sparks,
                     release_office: custody.release_office,
                     booked_as: custody.booked_as,
+                    held_on_a_finding: custody.held_on_a_finding,
                 }),
             );
         }
@@ -1907,25 +1908,42 @@ fn process_engine_message(
         EngineMessage::Case {
             inquiries,
             examinations,
+            orders,
+            agreements,
         } => {
-            // Prose the sim has already resolved through the player, and two
+            // Prose the sim has already resolved through the player, and
             // handles the host only ever hands back: there is nothing to check.
-            if case.inquiries != inquiries || case.examinations != examinations {
+            if case.inquiries != inquiries
+                || case.examinations != examinations
+                || case.orders != orders
+                || case.agreements != agreements
+            {
                 // The toast holds one line, so the last of them stands; the
                 // overlay's notice line repeats it over whichever page is open.
+                // What an order or an agreement did comes after the review
+                // that gave the order.
                 if case.synced {
                     let news = case_ui::notices(
                         &case.inquiries,
                         &inquiries,
                         &case.examinations,
                         &examinations,
-                    );
+                    )
+                    .into_iter()
+                    .chain(case_ui::order_notices(
+                        &case.orders,
+                        &orders,
+                        &case.agreements,
+                        &agreements,
+                    ));
                     for notice in news {
                         hud.toast(notice);
                     }
                 }
                 case.inquiries = inquiries;
                 case.examinations = examinations;
+                case.orders = orders;
+                case.agreements = agreements;
             }
             if !case.synced {
                 case.synced = true;
@@ -2008,8 +2026,13 @@ fn process_engine_message(
                 interaction.pending_kind(&request_id) == Some(&interaction::PendingKind::Leave);
             let known = interaction.resolve_command(&request_id, success, runtime.mirror_revision);
             if known && !success {
-                let code = truncate_owned(error_code.unwrap_or_else(|| "error".into()), 64);
-                hud.toast(format!("{code}: {}", truncate_owned(message, 260)));
+                // The player reads the city's reason in its own words; the
+                // engine's code is for the log.
+                info!(
+                    "[smart actors] command {request_id} refused ({}): {message}",
+                    error_code.as_deref().unwrap_or("error")
+                );
+                hud.toast(truncate_owned(message, 260));
             } else if leave {
                 // Leave given changes nothing anybody can see, so the owner's
                 // word is the toast.
@@ -4784,7 +4807,7 @@ mod tests {
         assert_eq!(hint(&app), "O: open the inner door · L: unlock");
         tap_overlay_key(&mut app, KeyCode::KeyL);
         update_until(&mut app, "the refusal", |app| {
-            toast(app).is_some_and(|text| text.ends_with("no key you hold fits the inner door"))
+            toast(app).as_deref() == Some("no key you hold fits the inner door")
         });
         assert_eq!(mirrored_doors(&app)[2], Locked);
     }
@@ -5567,6 +5590,478 @@ mod tests {
         let again = format!("BROKEN OFF — {keeper} knows that already");
         update_until(&mut app, &again, |app| texts(app).contains(&again));
         assert_eq!(picks(&app), 1);
+    }
+
+    /// The city with the rooms pack and the orders pack laid over it: the two
+    /// handcart matters beside the hall's papers, and two agreements offered
+    /// to the player.
+    fn ready_dev_orders_app_saving_to(saves: std::path::PathBuf) -> App {
+        ready(fake_plugin_app(
+            saves,
+            &["world/dev_rooms.json", "world/dev_orders.json"],
+        ))
+    }
+
+    /// The matter whose full finding orders the singer taken.
+    const HANDCART: &str = "The handcart gone from the weighbeam";
+    const SINGER: &str = "p009h";
+    /// The bench sergeant the orders pack posts at the Tallage.
+    const SERGEANT: &str = "p009z";
+    /// The payer of the orders pack's debt to the player.
+    const MILLER: &str = "e7mil";
+
+    fn case_orders(app: &App) -> Vec<cathedral_sim::CaseOrder> {
+        app.world().resource::<case_ui::PlayerCase>().orders.clone()
+    }
+
+    fn case_agreements(app: &App) -> Vec<cathedral_sim::CaseAgreement> {
+        app.world()
+            .resource::<case_ui::PlayerCase>()
+            .agreements
+            .clone()
+    }
+
+    fn the_debt(app: &App) -> cathedral_sim::CaseAgreement {
+        case_agreements(app)
+            .into_iter()
+            .find(|agreement| agreement.id == "dev_debt")
+            .expect("the orders pack offers it")
+    }
+
+    /// Give the handcart matter's order as its full finding does, to a player
+    /// who knows the singer it names, then take it out of every officer's
+    /// hands: nothing the city does moves it on from there, so each later
+    /// step is one the test logs or a custody record's. Returns its notice and
+    /// the singer's name.
+    fn stage_the_handcart_order(app: &mut App) -> (u64, String) {
+        in_the_sim(app, |sim| {
+            let singer = cathedral_sim::ActorId::from_raw(SINGER);
+            let player = sim.player_id().expect("one player").clone();
+            let me = &mut sim.characters.get_mut(&player).expect("the player").state;
+            me.knows.insert(singer.clone());
+            let index = sim
+                .inquiries
+                .iter()
+                .position(|inquiry| inquiry.id == "dev_handcart")
+                .expect("the orders pack");
+            let today = sim.current_time.expect("the clock runs").game_days();
+            cathedral_sim::orders::issue(sim, index, today).expect("the finding gives its order");
+            let notice = sim
+                .notices
+                .live()
+                .iter()
+                .find(|notice| notice.from_finding())
+                .expect("the order's notice")
+                .id;
+            let order = sim
+                .notices
+                .get_mut(notice)
+                .and_then(|notice| notice.order.as_mut());
+            order.expect("an order").received.clear();
+            (notice, sim.characters[&singer].sheet.name.clone())
+        })
+    }
+
+    /// Log `state` with `note` on the order `notice` carries, now.
+    fn log_step(app: &mut App, notice: u64, state: cathedral_sim::orders::OrderState, note: &str) {
+        in_the_sim(app, |sim| {
+            let today = sim.current_time.expect("the clock runs").game_days();
+            let order = sim
+                .notices
+                .get_mut(notice)
+                .and_then(|notice| notice.order.as_mut());
+            order.expect("an order").push(state, today, note.into());
+        });
+    }
+
+    /// Wait for the Case tab to list the order's step `state` with `note`,
+    /// and return the line: "SEARCHING — 08:00 on day 1 — not at the Tallage".
+    fn shown_step(app: &mut App, state: cathedral_sim::orders::OrderState, note: &str) -> String {
+        let (head, tail) = (format!("{} — ", state.label()), format!(" — {note}"));
+        let mut line = None;
+        update_until(app, note, |app| {
+            line = texts(app)
+                .into_iter()
+                .find(|text| text.starts_with(&head) && text.ends_with(&tail));
+            line.is_some()
+        });
+        line.expect("listed")
+    }
+
+    /// Run `edit` on the live sim.
+    fn in_the_sim<T>(app: &mut App, edit: impl FnOnce(&mut cathedral_sim::World) -> T) -> T {
+        let mut engine = app.world_mut().non_send_mut::<local_engine::LocalEngine>();
+        edit(engine.world_mut().expect("the engine is live"))
+    }
+
+    /// M7 acceptance 1, at the screen: the status list shows each state of a
+    /// finding's order as it happens. Every step is listed under its matter
+    /// with the time it came, the ORDER line says where the order stands and
+    /// who is carrying it out, each new step is toasted, and the request list
+    /// carries it to DONE. The seizure, the commitment and the end of the
+    /// hold are logged by the city itself, from the custody record.
+    #[test]
+    fn the_case_tab_lists_each_order_step_and_toasts_new_ones() {
+        use cathedral_sim::orders::OrderState::*;
+        let mut app = ready_dev_orders_app_saving_to(test_saves_dir());
+        update_until(&mut app, "the matters", |app| matters(app).len() == 3);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let (notice, singer) = stage_the_handcart_order(&mut app);
+        let toasted = |app: &App, step: &str| {
+            toast(app).as_deref() == Some(format!("Order on {HANDCART}: {step}").as_str())
+        };
+
+        let issued = shown_step(&mut app, Issued, &format!("on the finding on {HANDCART}"));
+        assert!(toasted(&app, &issued), "{:?}", toast(&app));
+        let shown = texts(&mut app);
+        assert!(
+            shown.contains(&format!("ORDER against {singer} — ISSUED")),
+            "{shown:?}"
+        );
+        let mut steps = vec![issued];
+        for (state, note) in [
+            (Received, "by word of mouth"),
+            (Assigned, "sent after them"),
+            (Searching, "The Tallage"),
+            (Encountered, "seen near the Bell and Sluice yard"),
+        ] {
+            log_step(&mut app, notice, state, note);
+            let step = shown_step(&mut app, state, note);
+            assert!(toasted(&app, &step), "{step}: {:?}", toast(&app));
+            steps.push(step);
+        }
+
+        // The sergeant takes her on the order, well away from the Stone House.
+        let (gaol, sergeant) = in_the_sim(&mut app, |sim| {
+            let (her, him) = (
+                cathedral_sim::ActorId::from_raw(SINGER),
+                cathedral_sim::ActorId::from_raw(SERGEANT),
+            );
+            let player = sim.player_id().expect("one player").clone();
+            let me = &mut sim.characters.get_mut(&player).expect("the player").state;
+            me.knows.insert(him.clone());
+            for (who, x) in [(&her, 0.0), (&him, 1.2)] {
+                let state = &mut sim.characters.get_mut(who).expect("in the city").state;
+                state.position_m = cathedral_sim::Vec3::new(x, 0.91, 100.0);
+                state.movement = None;
+                state.intent = None;
+            }
+            let gaol = cathedral_sim::custody::stone_house(&sim.places).expect("the gaol");
+            sim.custody
+                .seize(her, him.clone(), Some(notice), gaol.clone(), 0.0);
+            (gaol, sim.characters[&him].sheet.name.clone())
+        });
+        steps.push(shown_step(&mut app, Seized, "taken in charge"));
+        let escorting = shown_step(&mut app, Escorting, &format!("to {}", gaol.name));
+        assert!(toasted(&app, &escorting), "{:?}", toast(&app));
+        let shown = texts(&mut app);
+        let officer = format!("ORDER against {singer} — ESCORTING — {sergeant}");
+        assert!(shown.contains(&officer), "{shown:?}");
+        steps.push(escorting);
+
+        // Inside, then let go before any review.
+        in_the_sim(&mut app, |sim| {
+            let her = cathedral_sim::ActorId::from_raw(SINGER);
+            let state = &mut sim.characters.get_mut(&her).expect("in the city").state;
+            state.position_m = gaol.point;
+            state.movement = None;
+            sim.custody.commit(&her, 0.0).expect("in charge");
+        });
+        let committed = shown_step(&mut app, Committed, &format!("held at {}", gaol.name));
+        assert!(toasted(&app, &committed), "{:?}", toast(&app));
+        steps.push(committed);
+        in_the_sim(&mut app, |sim| {
+            let her = cathedral_sim::ActorId::from_raw(SINGER);
+            sim.custody.release(&her).expect("held");
+        });
+        let discharged = shown_step(&mut app, Discharged, "no longer held");
+        assert!(toasted(&app, &discharged), "{:?}", toast(&app));
+
+        let shown = texts(&mut app);
+        let done = format!(
+            "DONE — {HANDCART}: order against {singer} — DISCHARGED, {}",
+            discharged
+                .strip_prefix("DISCHARGED — ")
+                .expect("a step line")
+        );
+        assert!(shown.contains(&done), "{shown:?}");
+        let officer = format!("ORDER against {singer} — DISCHARGED — {sergeant}");
+        assert!(shown.contains(&officer), "{shown:?}");
+        steps.push(discharged);
+        let at: Vec<usize> = steps
+            .iter()
+            .map(|step| {
+                shown
+                    .iter()
+                    .position(|text| text == step)
+                    .expect("still listed")
+            })
+            .collect();
+        assert!(at.is_sorted(), "every step, oldest first: {shown:?}");
+    }
+
+    /// M7 acceptance 2, at the screen: each of D07's eight situations ends in
+    /// a step of the order's log, and each is on the Case tab as it comes,
+    /// under its matter and as the order's row in the request list, with the
+    /// list's word for where it leaves the order. Each is staged as the one
+    /// step the city logs for it; `orders_tests` and `rooms_tests` show the
+    /// city logging them.
+    #[test]
+    fn every_d07_situation_shows_as_a_case_row() {
+        use cathedral_sim::orders::OrderState::{Discharged, Searching, Suspended};
+        let mut app = ready_dev_orders_app_saving_to(test_saves_dir());
+        update_until(&mut app, "the matters", |app| matters(app).len() == 3);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let (notice, singer) = stage_the_handcart_order(&mut app);
+        for (situation, state, note, row) in [
+            (
+                "absent",
+                Suspended,
+                "not found where the law knows to look; again at Lamplight",
+                "PENDING",
+            ),
+            ("stale", Searching, "not at The Tallage", "UNDER WAY"),
+            (
+                "interrupted",
+                Searching,
+                "never reached The Tallage",
+                "UNDER WAY",
+            ),
+            (
+                "an escort interrupted",
+                Suspended,
+                "the escort came apart; again at Lamplight",
+                "PENDING",
+            ),
+            (
+                "locked",
+                Searching,
+                "through the inner door, under the order",
+                "UNDER WAY",
+            ),
+            ("competing duty", Suspended, "called away", "PENDING"),
+            (
+                "no officer",
+                Suspended,
+                "every officer who has it is busy",
+                "PENDING",
+            ),
+            (
+                "already held",
+                Suspended,
+                "already held at The Stone House for another matter",
+                "PENDING",
+            ),
+            (
+                "recall",
+                Suspended,
+                "stood down: the order is recalled",
+                "PENDING",
+            ),
+            ("recall", Discharged, "recalled", "DONE"),
+        ] {
+            log_step(&mut app, notice, state, note);
+            let step = shown_step(&mut app, state, note);
+            let when_and_note = step
+                .strip_prefix(&format!("{} — ", state.label()))
+                .expect("a step line");
+            let row = format!(
+                "{row} — {HANDCART}: order against {singer} — {}, {when_and_note}",
+                state.label()
+            );
+            let shown = texts(&mut app);
+            assert!(shown.contains(&row), "{situation}: {shown:?}");
+            let order = format!("ORDER against {singer} — {}", state.label());
+            assert!(shown.contains(&order), "{situation}: {shown:?}");
+        }
+    }
+
+    /// M7 acceptance 5, at the screen, by the control. The miller's debt is
+    /// offered under AGREEMENTS with a control to take it up. Out of his
+    /// earshot it is refused in the city's own words. Beside him it is made:
+    /// three of his sparks are put by, the row reads ACCEPTED and the control
+    /// is gone. At its bell it is paid, the row reads DONE, and it is paid
+    /// once.
+    #[test]
+    fn case_agree_reserves_and_the_row_turns_done_at_its_bell() {
+        use cathedral_sim::agreements::AgreementState;
+        let mut app = ready_dev_orders_app_saving_to(test_saves_dir());
+        update_until(&mut app, "the agreements", |app| {
+            case_agreements(app).len() == 2
+        });
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let miller = stand_from(&mut app, MILLER, 40.0);
+        let line = format!(
+            "{miller} pays you — three sparks paid at the Waning for a sack of grain carried up \
+             to the mill from the river gate"
+        );
+        update_until(&mut app, "the miller by name", |app| {
+            the_debt(app).line == line
+        });
+        let shown = texts(&mut app);
+        assert!(shown.contains(&"AGREEMENTS".to_string()), "{shown:?}");
+        assert!(shown.contains(&format!("PENDING — {line}")), "{shown:?}");
+
+        click(&mut app, "Case agree: dev_debt");
+        let refusal = format!("{miller} is not here to agree with");
+        let broken_off = format!("BROKEN OFF — {refusal}");
+        update_until(&mut app, "the refusal", |app| {
+            texts(app).contains(&broken_off)
+        });
+        assert_eq!(toast(&app).as_deref(), Some(refusal.as_str()));
+        assert_eq!(the_debt(&app).state, AgreementState::Offered);
+
+        let player = cathedral_sim::ActorId::from_raw(PLAYER_ID);
+        let purse = in_the_sim(&mut app, |sim| sim.wallet_sparks(&player));
+        stand_from(&mut app, MILLER, 1.2);
+        click(&mut app, "Case agree: dev_debt");
+        update_until(&mut app, "the debt made", |app| {
+            the_debt(app).state == AgreementState::Accepted
+        });
+        let (put_by, held_back, paid) = in_the_sim(&mut app, |sim| {
+            let him = cathedral_sim::ActorId::from_raw(MILLER);
+            let debt = sim
+                .agreements
+                .iter()
+                .find(|agreement| agreement.id == "dev_debt")
+                .expect("offered");
+            let put_by: u32 = debt.reserved.iter().map(|(_, quantity)| quantity).sum();
+            let held_back = sim.wallet_sparks(&him) - sim.spendable_sparks(&him);
+            (put_by, held_back, sim.wallet_sparks(&player))
+        });
+        assert_eq!(put_by, 3);
+        assert!(held_back >= 3, "nothing else can spend them: {held_back}");
+        assert_eq!(paid, purse, "nothing is paid before its bell");
+        app.update();
+        let shown = texts(&mut app);
+        assert!(shown.contains(&format!("ACCEPTED — {line}")), "{shown:?}");
+        let controls: Vec<String> = {
+            let world = app.world_mut();
+            let mut names = world.query::<&Name>();
+            names
+                .iter(world)
+                .map(|name| name.as_str().to_string())
+                .filter(|name| name.starts_with("Case agree: "))
+                .collect()
+        };
+        assert_eq!(controls, ["Case agree: dev_hush"], "the hush is still offered");
+        assert_eq!(toast(&app), Some(format!("Agreement made: {line}")));
+        let agreeing: Vec<_> = requests(&app)
+            .into_iter()
+            .filter(|row| row.state != case_ui::RequestState::Said)
+            .map(|row| row.state)
+            .collect();
+        assert_eq!(
+            agreeing,
+            [case_ui::RequestState::BrokenOff],
+            "only the refusal is listed: the request granted gives way to the agreement's own row"
+        );
+
+        // Its bell, the Waning, brought to now.
+        in_the_sim(&mut app, |sim| {
+            let now = sim.current_time.expect("the clock runs").game_days();
+            let debt = sim
+                .agreements
+                .iter_mut()
+                .find(|agreement| agreement.id == "dev_debt")
+                .expect("offered");
+            debt.due = Some(now);
+        });
+        let kept = format!("{line} — paid at the Waning");
+        let done = format!("DONE — {kept}");
+        update_until(&mut app, "the debt paid", |app| texts(app).contains(&done));
+        assert_eq!(toast(&app), Some(format!("Agreement kept: {kept}")));
+        for _ in 0..10 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            in_the_sim(&mut app, |sim| sim.wallet_sparks(&player)),
+            purse + 3,
+            "paid three, once"
+        );
+    }
+
+    /// D06 at the screen: a load puts the saved order and the saved agreement
+    /// back on the Case tab as they stood, and none of it is news. What the
+    /// replaced city went on to do with them, the order discharged and the
+    /// debt paid, goes with it.
+    #[test]
+    fn a_load_restores_order_and_agreement_rows_without_a_toast() {
+        use cathedral_sim::agreements::AgreementState::{Accepted, Kept};
+        use cathedral_sim::orders::OrderState::{Discharged, Searching};
+        let saves = test_saves_dir();
+        let mut app = ready_dev_orders_app_saving_to(saves.clone());
+        update_until(&mut app, "the matters", |app| matters(app).len() == 3);
+        let (notice, singer) = stage_the_handcart_order(&mut app);
+        log_step(&mut app, notice, Searching, "The Tallage");
+        stand_from(&mut app, MILLER, 1.2);
+        in_the_sim(&mut app, |sim| {
+            cathedral_sim::agreements::accept(sim, "dev_debt").expect("beside him")
+        });
+        let standing = |app: &App| {
+            (
+                case_orders(app).first().map(|order| order.state),
+                case_agreements(app)
+                    .iter()
+                    .find(|agreement| agreement.id == "dev_debt")
+                    .map(|agreement| agreement.state),
+            )
+        };
+        update_until(&mut app, "the order and the debt", |app| {
+            standing(app) == (Some(Searching), Some(Accepted))
+        });
+        save(&mut app, "ordered");
+
+        log_step(&mut app, notice, Discharged, "recalled");
+        in_the_sim(&mut app, |sim| {
+            let now = sim.current_time.expect("the clock runs").game_days();
+            let debt = sim
+                .agreements
+                .iter_mut()
+                .find(|agreement| agreement.id == "dev_debt")
+                .expect("offered");
+            debt.due = Some(now);
+        });
+        update_until(&mut app, "the order discharged and the debt paid", |app| {
+            standing(app) == (Some(Discharged), Some(Kept))
+        });
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+
+        load(&mut app, "ordered");
+        update_until(&mut app, "the saved order and debt", |app| {
+            standing(app) == (Some(Searching), Some(Accepted))
+        });
+        for _ in 0..5 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        let shown = texts(&mut app);
+        let row = format!("UNDER WAY — {HANDCART}: order against {singer} — SEARCHING, ");
+        assert!(
+            shown
+                .iter()
+                .any(|text| text.starts_with(&row) && text.ends_with(" — The Tallage")),
+            "{shown:?}"
+        );
+        let debt = format!("ACCEPTED — {}", the_debt(&app).line);
+        assert!(shown.contains(&debt), "{shown:?}");
+        assert!(
+            !shown.iter().any(|text| text.starts_with("DONE — ")),
+            "{shown:?}"
+        );
+        assert!(
+            !toast(&app).is_some_and(|text| {
+                text.starts_with("Order on") || text.starts_with("Agreement")
+            }),
+            "the saved record is no news: {:?}",
+            toast(&app)
+        );
+        let _ = std::fs::remove_dir_all(&saves);
     }
 
     /// M4 acceptance 8, at the screen: a case pack naming somebody this city

@@ -39,8 +39,8 @@ use cathedral_sim::{
     NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv,
     RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig,
     TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed,
-    custody::Confinement, knowledge, off_plane, rooms::{DoorState, ROOMS_JSON},
-    things::{self, End, FurnitureOp},
+    agreements::AgreementState, custody::Confinement, inquiry::Lodged, knowledge, off_plane,
+    orders::{Order, OrderState}, rooms::{DoorState, ROOMS_JSON}, things::{self, End, FurnitureOp},
 };
 use serde_json::Value;
 
@@ -52,6 +52,8 @@ const COMPARE_EVERY: usize = 50;
 const FAR_CORNER: Vec3 = Vec3::new(-360.0, cathedral_sim::WALK_Y, -470.0);
 const ILSE: &str = "k0fb1";
 const PLAYER: &str = "player";
+/// The miller, who owes the player for a sack in the dev orders pack.
+const MILLER: &str = "e7mil";
 
 #[derive(Clone, Default)]
 struct SharedCognition(Rc<RefCell<FakeCognition>>);
@@ -91,6 +93,9 @@ struct Assets {
     /// The dev rooms pack: three posts at the dev building, three keys, and
     /// the things in its hall's furniture and whose that furniture is.
     dev_rooms: String,
+    /// The dev orders pack: a finding that gives an order, a finding that
+    /// recalls it, and a sergeant posted in earshot of the first reviewer.
+    dev_orders: String,
 }
 
 fn assets() -> &'static Assets {
@@ -124,6 +129,7 @@ fn assets() -> &'static Assets {
             ),
             dev_cases: read("world/dev_cases.json"),
             dev_rooms: read("world/dev_rooms.json"),
+            dev_orders: read("world/dev_orders.json"),
         }
     })
 }
@@ -179,6 +185,15 @@ fn config_with_dev_rooms(start: Office) -> EngineConfig {
     }
 }
 
+/// [`config`] for a game told to load the dev orders pack over the rooms
+/// pack, which puts its subject behind a locked door.
+fn config_with_dev_orders(start: Office) -> EngineConfig {
+    EngineConfig {
+        case_packs: vec![assets().dev_rooms.clone(), assets().dev_orders.clone()],
+        ..config(start)
+    }
+}
+
 fn capabilities() -> Capabilities {
     Capabilities::new(true, false, false, false, false, TtsBackendKind::Off)
 }
@@ -227,6 +242,11 @@ impl City {
     /// The city with the dev rooms pack installed at its creation.
     fn with_dev_rooms(start: Office, player_at: Vec3) -> Self {
         Self::build(config_with_dev_rooms(start), &assets().seed, player_at)
+    }
+
+    /// The city with the dev rooms and orders packs installed at its creation.
+    fn with_dev_orders(start: Office, player_at: Vec3) -> Self {
+        Self::build(config_with_dev_orders(start), &assets().seed, player_at)
     }
 
     fn build(config: EngineConfig, seed: &WorldSeed, player_at: Vec3) -> Self {
@@ -464,7 +484,7 @@ fn assert_same_world(a: &City, c: &City) {
         current_weather, shelters, nav, places, needle_claim, notices, custody, dogs, marks,
         mark_catalog, marks_enabled, mark_kinds, door_states, things, ward_moods, knowledge,
         fact_catalog, salience, knowledge_enabled, area_adjacency, household_doors, inquiries,
-        pollen_no_salience
+        agreements, pollen_no_salience
     );
     panic!("the restored world differs in {fields:?} (empty: a crate-private field)");
 }
@@ -1124,6 +1144,44 @@ fn the_dev_case_pack_installs_on_the_shipped_cast_and_a_restore_seeds_nothing() 
     }
 }
 
+/// The orders pack installs over the rooms pack on the shipped cast: the
+/// handcart's finding orders Gude taken, the yard's finding recalls that
+/// order, and the sergeant's Dayspring leg goes to the bench in earshot of the
+/// reviewer. A restore reads none of it from either pack.
+#[test]
+fn the_dev_orders_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothing() {
+    let mut a = City::with_dev_orders(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    let world = a.engine.world();
+    let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
+    assert_eq!(ids, ["dev_hall_papers", "dev_handcart", "dev_handcart_found"]);
+    let wanted = world.inquiries[1].order.as_ref().expect("the handcart's finding orders");
+    assert_eq!(wanted.subject.as_str(), "p009h");
+    assert_eq!(world.inquiries[2].recalls.as_deref(), Some("dev_handcart"));
+    assert!(
+        world.notices.live().iter().all(|notice| notice.order.is_none()),
+        "no order before a finding"
+    );
+
+    let pack: Value = serde_json::from_str(&assets().dev_orders).expect("the pack is JSON");
+    let post = &pack["posts"][0];
+    let at: [f64; 3] = serde_json::from_value(post["at"].clone()).expect("a point");
+    let sergeant = post["actor"].as_str().expect("an actor");
+    assert_eq!(
+        round_entry(&a, &format!("/people/{sergeant}/legs/1/at")),
+        Some(serde_json::to_value(Vec3::from_array(at)).expect("a point encodes")),
+        "the sergeant's Dayspring leg goes to the bench"
+    );
+
+    let bytes = a.capture();
+    for restoring in [config(Office::Dayspring), config_with_dev_orders(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
+        assert_eq!(c.engine.world().inquiries, world.inquiries);
+        assert_same_world(&a, &c);
+    }
+}
+
 /// An account is a row on the receipt it was given on, so it is saved with it.
 /// The restored city has the witness's account, and asking her again replaces
 /// it there exactly as it does in the city that never stopped.
@@ -1248,6 +1306,157 @@ fn a_lodged_bundle_is_reviewed_once_after_the_restore() {
     said.extend(twins.steps(200, none));
     assert_eq!((reviews(&said), findings(&said)), (1, 1), "held once, told once");
     assert_eq!(found(&twins.c), Some(finding));
+}
+
+// ----------------------------------------------------------------- orders
+
+/// Acceptance 5 and 6 (M7): saved while a sergeant walks the subject of a
+/// finding's order to the Stone House, with the miller's debt to the player
+/// taken up and his sparks put by, the restored city commits her and pays the
+/// debt at the same polls as the city that never stopped, each once, and
+/// neither happens again. Restored under either config, neither pack's rows
+/// are installed a second time.
+#[test]
+fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
+    let [reviewer, sergeant, subject, witness, player] =
+        ["bn9et", "p009z", "p009h", "p004x", PLAYER].map(ActorId::from_raw);
+    let mut a = City::with_dev_orders(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    // Some thirty metres of street from the Stone House's door: the bencher,
+    // the sergeant beside him, and the singer at arm's length from the
+    // sergeant.
+    let street = Vec3::new(38.5, cathedral_sim::WALK_Y, -233.6875);
+    for (who, at) in [
+        (&reviewer, street - Vec3::new(2.5, 0.0, 0.0)),
+        (&sergeant, street),
+        (&subject, street + Vec3::new(1.5, 0.0, 0.0)),
+    ] {
+        fed(&mut a, who);
+        let state = &mut a
+            .engine
+            .world_mut()
+            .characters
+            .get_mut(who)
+            .expect("in the shipped cast")
+            .state;
+        state.position_m = at;
+        state.movement = None;
+        state.intent = None;
+    }
+    // The broker's account, lodged with the bencher and read at the next poll.
+    let world = a.engine.world_mut();
+    let due = world.current_time.expect("a clock").game_days();
+    let inquiry = world
+        .inquiries
+        .iter_mut()
+        .find(|inquiry| inquiry.id == "dev_handcart")
+        .expect("the orders pack");
+    inquiry.lodged.push(Lodged {
+        fact: FactId::from_raw("dev.handcart"),
+        speaker: witness.clone(),
+        origin: Some(witness),
+        view: knowledge::FactView::default(),
+    });
+    inquiry.review_due = Some(due);
+    let state = |city: &City| {
+        city.engine
+            .world()
+            .notices
+            .live()
+            .iter()
+            .filter_map(|notice| notice.order.as_ref())
+            .find(|order| order.inquiry.as_deref() == Some("dev_handcart"))
+            .map(Order::state)
+    };
+    a.step_until(10, "the singer taken for the Stone House", none, |city, _| {
+        state(city) == Some(OrderState::Escorting)
+    });
+
+    // The player steps up to the miller and takes up his debt, then goes back
+    // to the corner.
+    let beside = a.stand_beside(MILLER);
+    let said = a.step(vec![
+        beside,
+        EngineCommand::PlayerAgree {
+            request_id: "agree".to_string(),
+            agreement: "dev_debt".to_string(),
+        },
+    ]);
+    let agreed = said.iter().find_map(|message| match message {
+        EngineMessage::CommandResult {
+            request_id,
+            success,
+            message,
+            ..
+        } if request_id == "agree" => Some((*success, message.clone())),
+        _ => None,
+    });
+    assert!(agreed.as_ref().is_some_and(|(success, _)| *success), "{agreed:?}");
+    a.spatial_seq += 1;
+    a.step(vec![EngineCommand::SpatialUpdate {
+        spatial_seq: a.spatial_seq,
+        updates: vec![SpatialActorUpdate::new(player.clone(), FAR_CORNER, None)],
+    }]);
+    assert_eq!(state(&a), Some(OrderState::Escorting), "still on the way");
+    // The Waning it falls due at, brought to a few seconds off.
+    let world = a.engine.world_mut();
+    let soon = world.current_time.expect("a clock").game_days() + 0.0005;
+    let debt = world
+        .agreements
+        .iter_mut()
+        .find(|agreement| agreement.id == "dev_debt")
+        .expect("the orders pack offers it");
+    assert_eq!(debt.state, AgreementState::Accepted);
+    debt.due = Some(soon);
+    let purse = a.engine.world().wallet_sparks(&player);
+
+    let mut twins = Twins::split(a);
+    // How many times the singer was committed and the debt was paid.
+    let finished = |said: &[EngineMessage]| {
+        let lines = said.iter().filter_map(|message| match message {
+            EngineMessage::Diagnostic(line) => Some(line.as_str()),
+            _ => None,
+        });
+        let commit = |line: &str| line.starts_with("[orders] ") && line.contains(" COMMITTED — ");
+        lines.fold((0, 0), |(commits, kept), line| {
+            (
+                commits + usize::from(commit(line)),
+                kept + usize::from(line == "[agreement] dev_debt kept"),
+            )
+        })
+    };
+    // Each poll asserts the two said the same, so C's counts are A's too.
+    let mut said = Vec::new();
+    for _ in 0..1_200 {
+        said.extend(twins.step(Vec::new()));
+        let (commits, kept) = finished(&said);
+        if commits > 0 && kept > 0 {
+            break;
+        }
+    }
+    assert_eq!(finished(&said), (1, 1), "committed once and paid once in each");
+    let more = twins.steps(200, none);
+    assert_eq!(finished(&more), (0, 0), "and neither again");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert_eq!(state(city), Some(OrderState::Committed));
+        assert!(world.custody.is_confined(&subject));
+        let debt = world.agreements.iter().find(|agreement| agreement.id == "dev_debt");
+        assert_eq!(debt.map(|debt| debt.state), Some(AgreementState::Kept));
+        assert_eq!(world.wallet_sparks(&player), purse + 3, "the player was paid three");
+    }
+
+    let bytes = twins.a.capture();
+    for restoring in [config(Office::Dayspring), config_with_dev_orders(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
+        assert_eq!(
+            c.engine.world().agreements,
+            twins.a.engine.world().agreements,
+            "the saved agreements, and no row of the pack again"
+        );
+        assert_same_world(&twins.a, &c);
+    }
 }
 
 // ------------------------------------------------------------------ rooms
@@ -1982,6 +2191,7 @@ fn an_examination_under_way_completes_once_after_the_restore() {
             EngineMessage::Case {
                 inquiries,
                 examinations,
+                ..
             } => Some((inquiries, examinations)),
             _ => None,
         })

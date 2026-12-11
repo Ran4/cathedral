@@ -88,6 +88,11 @@ pub const COMMITTED_ROAM_M: f64 = CUSTODY_LEASH_M;
 /// [`CUSTODY_REACH_M`] without being held.
 pub const CUSTODY_ESCORT_CONTACT_M: f64 = 1.5;
 
+// An NPC is committed once their officer is inside the place-arrival radius
+// ([`follow_escorts`]), a pace behind them. That pace must still be inside the
+// roam, or the escort's own stopping place would read as walking out.
+const _: () = assert!(crate::PLACE_ARRIVE_RADIUS_M + CUSTODY_ESCORT_CONTACT_M < COMMITTED_ROAM_M);
+
 /// On the rooms layer the pace behind is a point of its surface
 /// ([`crate::nav::NavData::nearest_layer_point`]) at most this far from the
 /// officer: the stair or the floor they stand on, never the air beside it.
@@ -566,8 +571,9 @@ pub fn stone_house(places: &PlaceRegistry) -> Option<Station> {
 // --------------------------------------------------------------- the escort
 
 /// Walk the escorted: every NPC merely in charge is placed at the officer's
-/// shoulder, and anyone who reaches their station is committed. Returns the ids
-/// that moved, so the engine can put them on the hot movement channel.
+/// shoulder, and anyone who reaches their station is committed — an NPC when
+/// their officer does, and inside the Stone House's wall. Returns the ids that
+/// moved, so the engine can put them on the hot movement channel.
 ///
 /// **This is the whole of NPC custody, and it is why M4b′ costs almost
 /// nothing.** The sim is already the authoritative mover for the cast, so a
@@ -587,7 +593,7 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
     let mut moved = Vec::new();
     let mut arrived = Vec::new();
 
-    let walking: Vec<(ActorId, Option<ActorId>, Vec3, bool)> = world
+    let walking: Vec<(ActorId, Option<ActorId>, Station, bool)> = world
         .custody
         .iter()
         .filter(|(_, record)| record.state == Confinement::InCharge)
@@ -595,13 +601,14 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
             (
                 prisoner.clone(),
                 record.officer.clone(),
-                record.station.point,
+                record.station.clone(),
                 Some(prisoner) == player_id.as_ref(),
             )
         })
         .collect();
 
-    for (prisoner, officer, station_point, is_player) in walking {
+    for (prisoner, officer, station, is_player) in walking {
+        let station_point = station.point;
         // Where the officer stands, and which way they are facing.
         let anchor = officer.as_ref().and_then(|officer| {
             world
@@ -651,27 +658,68 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
                 character.state.movement = None;
             }
         }
+        let planar = |at: Vec3| f64::hypot(station_point.x - at.x, station_point.z - at.z);
         let at = world
             .characters
             .get(&prisoner)
             .map(|character| character.position_m());
-        if at.is_some_and(|at| {
-            f64::hypot(station_point.x - at.x, station_point.z - at.z) <= STATION_ARRIVE_RADIUS_M
-        }) {
-            arrived.push(prisoner);
+        // An NPC arrives with their officer. The officer's own walk ends at
+        // the place-arrival radius, a pace ahead of them, and nothing re-lays
+        // it inside that radius, so waiting for the prisoner's own four metres
+        // would leave them standing outside for good. The player is judged by
+        // where they stand: the sim does not walk them.
+        let officer_arrived = !is_player
+            && anchor.is_some_and(|(officer_position, _)| {
+                planar(officer_position) <= crate::PLACE_ARRIVE_RADIUS_M
+            });
+        if officer_arrived || at.is_some_and(|at| planar(at) <= STATION_ARRIVE_RADIUS_M) {
+            arrived.push((prisoner, station, is_player));
         }
     }
 
     // Arriving drops every hand, and the hands come back out with the prisoner:
     // announcing that they came off is the engine's job (it owns the scheduler
     // the news wakes), and by then there is nothing left on the record to read.
-    let committed: Vec<(ActorId, Vec<ActorId>)> = arrived
-        .into_iter()
-        .filter_map(|prisoner| {
-            let released = world.custody.commit(&prisoner, now)?;
-            Some((prisoner, released))
-        })
-        .collect();
+    let mut committed: Vec<(ActorId, Vec<ActorId>)> = Vec::new();
+    for (prisoner, station, is_player) in arrived {
+        // The officer stops outside the Stone House's wall, so an NPC brought
+        // there is stood inside, at the first place nobody kept in it stands
+        // on: those let go leave gaps that the next arrival fills.
+        if station.stone_house && !is_player {
+            let kept: Vec<Vec3> = world
+                .custody
+                .iter()
+                .filter(|(_, record)| {
+                    record.state == Confinement::Committed
+                        && record.station.place_id == station.place_id
+                })
+                .filter_map(|(kept, _)| world.characters.get(kept))
+                .map(|kept| kept.position_m())
+                .collect();
+            let stands = cell_standings(world, station.point, kept.len() + 1);
+            let stand = stands
+                .iter()
+                .find(|stand| {
+                    kept.iter().all(|at| {
+                        f64::hypot(at.x - stand.x, at.z - stand.z) > INMATE_SPACING_M / 2.0
+                    })
+                })
+                .or(stands.last())
+                .copied()
+                .expect("one standing per prisoner");
+            if let Some(character) = world.characters.get_mut(&prisoner) {
+                if character.position_m() != stand && !moved.contains(&prisoner) {
+                    moved.push(prisoner.clone());
+                }
+                character.state.position_m = stand;
+                character.state.facing_yaw =
+                    f64::atan2(stand.x - station.point.x, stand.z - station.point.z);
+            }
+        }
+        if let Some(released) = world.custody.commit(&prisoner, now) {
+            committed.push((prisoner, released));
+        }
+    }
 
     // **Little else in the sim knows about custody, and what does is a guard,
     // not a mover.** `round::decide`'s rung 0 and the `go_to` refusal stop a
@@ -759,21 +807,40 @@ pub fn forget_departed(world: &mut World, gone: &ActorId) {
 /// that the prompt and the verb cannot disagree about who a keeper is — the
 /// sheet must not offer somebody a door the action will refuse them, and it must
 /// not hide one from somebody who has it.
+///
+/// A hold on a finding (M7, [`crate::orders::grounds`]) has one keeper: the
+/// finding's issuer, within earshot. Its officer, its victim and its witnesses
+/// may not undo a review. Nobody in the law's hands keeps anybody, themselves
+/// least: an officer of the law held on a warrant is as held as anybody, and
+/// the cell he stands in is not his post.
 pub fn keeps(world: &World, actor_id: &ActorId, prisoner_id: &ActorId) -> bool {
+    if world.custody.holds(actor_id) {
+        return false;
+    }
     let Some(record) = world.custody.get(prisoner_id) else {
         return false;
     };
+    if let Some((issuer, _)) = crate::orders::grounds(world, record) {
+        return issuer == *actor_id && within_earshot(world, actor_id, prisoner_id);
+    }
     if record.officer.as_ref() == Some(actor_id) || record.holders.contains(actor_id) {
         return true;
     }
+    world
+        .characters
+        .get(actor_id)
+        .is_some_and(crate::notices::is_law)
+        && within_earshot(world, actor_id, prisoner_id)
+}
+
+fn within_earshot(world: &World, actor_id: &ActorId, prisoner_id: &ActorId) -> bool {
     let (Some(actor), Some(prisoner)) = (
         world.characters.get(actor_id),
         world.characters.get(prisoner_id),
     ) else {
         return false;
     };
-    crate::notices::is_law(actor)
-        && actor.position_m().distance(prisoner.position_m()) <= crate::HEARING_RADIUS_M
+    actor.position_m().distance(prisoner.position_m()) <= crate::HEARING_RADIUS_M
 }
 
 /// Is this person **keeping** anybody? What the sheet gates the keeper's
@@ -807,27 +874,59 @@ pub fn keeps_anyone(world: &World, actor_id: &ActorId) -> bool {
 /// whoever has a hand on an arm, and the eight the city was already holding have
 /// neither. A sheet that offers a verb it cannot name a target for is worse than
 /// one that offers nothing.
+///
+/// A finding's issuer within earshot of its prisoner keeps them too, since
+/// they alone may let them go ([`keeps`]). Somebody in the law's hands keeps
+/// nobody, as [`keeps`] says: an officer committed at a station stands within
+/// its radius, and without this his sheet would make him keeper of his own
+/// cell and of everyone in it.
 pub fn kept_by(world: &World, actor_id: &ActorId) -> Vec<ActorId> {
-    let Some(actor) = world.characters.get(actor_id) else {
+    let Some(actor) = world
+        .characters
+        .get(actor_id)
+        .filter(|_| !world.custody.holds(actor_id))
+    else {
         return Vec::new();
     };
     let at_post = crate::notices::is_law(actor).then(|| actor.position_m());
     world
         .custody
         .iter()
-        .filter(|(_, record)| {
+        .filter(|(prisoner_id, record)| {
             record.officer.as_ref() == Some(actor_id)
                 || record.holders.contains(actor_id)
-                || (record.state == Confinement::Committed
-                    && at_post.is_some_and(|at| {
-                        f64::hypot(
-                            at.x - record.station.point.x,
-                            at.z - record.station.point.z,
-                        ) <= STATION_ARRIVE_RADIUS_M
-                    }))
+                || at_post.is_some_and(|at| attends(at, record))
+                || (crate::orders::grounds(world, record)
+                    .is_some_and(|(issuer, _)| issuer == *actor_id)
+                    && within_earshot(world, actor_id, prisoner_id))
         })
         .map(|(id, _)| id.clone())
         .collect()
+}
+
+/// Whether somebody of the law standing at `at` is at the post where
+/// `record`'s prisoner is kept: committed, at that station.
+fn attends(at: Vec3, record: &CustodyRecord) -> bool {
+    record.state == Confinement::Committed
+        && f64::hypot(at.x - record.station.point.x, at.z - record.station.point.z)
+            <= STATION_ARRIVE_RADIUS_M
+}
+
+/// Whether this person is the law at a post where somebody is kept: the
+/// keeper at the gaol door, or a gate guard with somebody committed at his
+/// arch. Nobody keeping a cell is sent after an order (M7), or the cell would
+/// go unkept, and its fee and its door with it.
+pub fn keeps_a_post(world: &World, actor_id: &ActorId) -> bool {
+    world
+        .characters
+        .get(actor_id)
+        .filter(|actor| crate::notices::is_law(actor))
+        .is_some_and(|actor| {
+            world
+                .custody
+                .iter()
+                .any(|(_, record)| attends(actor.position_m(), record))
+        })
 }
 
 // ------------------------------------------------- the city's standing inmates

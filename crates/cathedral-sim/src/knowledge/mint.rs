@@ -132,7 +132,7 @@ pub fn peal_topic(rope: crate::engine::CivicRope) -> Option<Topic> {
 /// in the minting ward's air so it can be picked up.
 ///
 /// A duplicate `id` is a **no-op**, not an error: the hooks build semantic ids
-/// (`law.taken.<prisoner>`, `law.word.<notice>`), so a second commitment of the
+/// (`law.taken.<prisoner>`, `law.word.<notice>:<raiser>`), so a second commitment of the
 /// same person is the same proposition and mints nothing new.
 ///
 /// `own` is empty for every coded mint — a coded mint has no first-person telling
@@ -376,6 +376,20 @@ pub fn mint_commitment(
     )
 }
 
+/// The id prefix of a fact minted from a ward notice, before the notice's id
+/// and, after a `:`, its raiser's. A `.` would make the raiser's id a
+/// relevance token, seating the word on every sheet that shows them.
+const WARD_WORD: &str = "law.word.";
+
+/// Whether a fact is a ward word [`mint_from_notice`] minted for somebody but
+/// `holder` to raise: a telling, to everybody else, whatever became of its
+/// notice. One with no raiser recorded counts as somebody else's.
+pub(crate) fn ward_word_raised_by_other(id: &FactId, holder: &ActorId) -> bool {
+    id.as_str()
+        .strip_prefix(WARD_WORD)
+        .is_some_and(|rest| rest.split_once(':').map(|(_, by)| by) != Some(holder.as_str()))
+}
+
 /// The notice's own words, as hearsay. Topic `Law`.
 ///
 /// **`None` when the notice names nobody the sim can resolve.** A subject-less
@@ -401,7 +415,7 @@ pub fn mint_from_notice(
     let at = world.characters.get(raiser)?.position_m();
     mint(
         world,
-        FactId::from_raw(format!("law.word.{notice_id}")),
+        FactId::from_raw(format!("{WARD_WORD}{notice_id}:{}", raiser.as_str())),
         row.topic,
         said,
         vec![accused],
@@ -898,7 +912,7 @@ mod tests {
             .expect("the ward has room");
         let key = mint_from_notice(&mut world, named, &raiser, Some(3.25)).expect("it mints");
         let fact = world.knowledge.fact(key).expect("the row");
-        assert_eq!(fact.id, FactId::from_raw(format!("law.word.{named}")));
+        assert_eq!(fact.id, FactId::from_raw(format!("law.word.{named}:bailff")));
         assert_eq!(fact.subject, vec![actor("prisnr")]);
         assert_eq!(
             fact.said,

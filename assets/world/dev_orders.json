@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "_doc": "The orders development pack (crates/cathedral-sim/src/orders.rs), not shipped content: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` in the game or `cathedral-headless --cases assets/world/dev_rooms.json --cases assets/world/dev_orders.json`. Two inquiries about one handcart. dev_handcart is reviewed by the bencher Ewart Toll (bn9et) at Dayspring, when he works at the Tallage with the city's other civic officers; its one source is the cargo broker Segwin Sedge (p004x), who works there too and watched the singer Gude Tarn (p009h) wheel his handcart away. Its full finding gives an `order`: `subject` is who is to be found and taken to the Stone House, and `about` and `deed` are the words the order goes about in. Only the reviewer has the order at first; it passes from one officer of the law to the next by word of mouth, within earshot and through no shut door. The bench sergeant Jos Fitch (p009z) is posted for his round's Dayspring leg to the Tallage, in earshot of the bencher, so the order reaches somebody who goes out after it. Layered over dev_rooms.json, Gude spends Dayspring in the dev building's inner chamber, behind its locked door, across the city. dev_handcart_found is reviewed by the Stone keeper Ede Clove (p009w) at the Waning, at the Stone House, which every way to the dev building passes: a recall held earlier in the day would reach a guard on his way there and stand him down, and at the Waning it meets him walking Gude in, or finds her in its cell; its one source is the cesspit digger Noll Skell (p008d), who found the handcart in the Bellstand yard where its own carter left it. Its full finding `recalls` dev_handcart, and the recall travels from the Stone keeper the way the order did. This pack posts nobody dev_rooms.json posts: a person has one round edit, and a second pack's post would replace the first. It also offers the player two `agreements` (crates/cathedral-sim/src/agreements.rs), each taken up with its payer in earshot: dev_debt, the miller Bertran Hobbe (e7mil) paying three sparks at the Waning for a sack of grain carried up from the river gate, and dev_hush, Jonet Skell (p009g), Gude's friend, paying two sparks at the Waning for nothing about the handcart to be lodged before then (`withhold`). Taken up, an agreement puts its payer's sparks by, so nothing else can spend them; at its office it pays them over, unless the player has lodged with the withheld inquiry since, which breaks it, and then the payer's word that the player broke it (`if_broken`) goes round the ward.",
+
+  "facts": [
+    { "id": "dev.handcart",
+      "topic": "talk",
+      "said": "the singer Gude Tarn wheeled the cargo broker's laden handcart off from the Tallage weighbeam and never brought it back",
+      "own": {
+        "p004x": "I watched Gude Tarn the singer wheel my laden handcart off from the weighbeam, and she never brought it back"
+      },
+      "subject": ["p009h"],
+      "seeded": ["p004x"],
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "dev.handcart_found",
+      "topic": "talk",
+      "said": "the cargo broker's laden handcart stands in the Bellstand yard where his own carter left it, and nobody has touched the load",
+      "own": {
+        "p008d": "I found the cargo broker's laden handcart standing in the Bellstand yard where his own carter left it, and nobody had touched the load"
+      },
+      "seeded": ["p008d"],
+      "decays": false,
+      "source": "authored" }
+  ],
+
+  "inquiries": [
+    { "id": "dev_handcart",
+      "title": "The handcart gone from the weighbeam",
+      "reviewer": "bn9et",
+      "review_office": "dayspring",
+      "facts": ["dev.handcart"],
+      "sources_needed": 1,
+      "finding": "Gude Tarn wheeled the cargo broker's handcart off from the weighbeam and kept it. She is to be found and taken to the Stone House to answer for it.",
+      "order": {
+        "subject": "p009h",
+        "about": "Gude Tarn, the singer of the Bell-and-Sluice streets",
+        "deed": "wheeled a laden handcart off from the Tallage weighbeam and kept it"
+      } },
+
+    { "id": "dev_handcart_found",
+      "title": "The handcart in the Bellstand yard",
+      "reviewer": "p009w",
+      "review_office": "waning",
+      "facts": ["dev.handcart_found"],
+      "sources_needed": 1,
+      "finding": "The handcart was never taken: the broker's own carter left it in the Bellstand yard. Gude Tarn is not to answer for it, and the order against her is recalled.",
+      "recalls": "dev_handcart" }
+  ],
+
+  "posts": [
+    { "actor": "p009z", "leg": 2, "id": "dev_bench_post", "name": "the Tallage bench",
+      "at": [-214.625, 0.91, 63.625] }
+  ],
+
+  "agreements": [
+    { "id": "dev_debt",
+      "payer": "e7mil",
+      "payee": "player",
+      "sparks": 3,
+      "purpose": "a sack of grain carried up from the river gate",
+      "terms": "three sparks paid at the Waning for a sack of grain carried up to the mill from the river gate",
+      "office": "waning",
+      "if_broken": "promised three sparks for a sack of grain carried up from the river gate, and paid none of them" },
+
+    { "id": "dev_hush",
+      "payer": "p009g",
+      "payee": "player",
+      "sparks": 2,
+      "purpose": "silence about the broker's handcart until the Waning",
+      "terms": "two sparks paid at the Waning, and nothing about the broker's handcart lodged with the bench before then",
+      "office": "waning",
+      "withhold": "dev_handcart",
+      "if_broken": "took two sparks to keep the broker's handcart from the bench, and lodged it all the same" }
+  ]
+}

@@ -23,7 +23,7 @@ the game needs ~60 s to show a city frame, so batch your checks.
 ## An Alibi in Stone
 
 The [plan](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/README.md)
-has M0–M6 shipped and M7 (orders, enforcement and agreements) next. A first attempt at M1–M6 was removed from history on 2026-10-03; read
+has M0–M7 shipped and M8 (the Tallage district) next. A first attempt at M1–M6 was removed from history on 2026-10-03; read
 [LESSONS_FROM_THE_FIRST_ATTEMPT.md](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/LESSONS_FROM_THE_FIRST_ATTEMPT.md)
 before working on it.
 

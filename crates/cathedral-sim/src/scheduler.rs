@@ -124,6 +124,12 @@ struct InFlight {
     presented: Vec<String>,
     /// Kept sim-side so a *failed* exchange can still be archived.
     prompt: String,
+    /// Whom the prompt showed within earshot, which a word the reply raises
+    /// is judged first-hand against ([`World::seen_this_turn`]).
+    sensed: Vec<ActorId>,
+    /// The game-day instant the prompt was built, `None` with no clock: the
+    /// time a word the reply raises counts its hour of tellings back from.
+    built_game_days: Option<f64>,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -668,6 +674,11 @@ impl NpcScheduler {
         // (`law_and_order.md` M4). Cleared here so the marker means "in *this*
         // reply", never "at some point earlier today".
         world.spoke_this_turn = None;
+        world.seen_this_turn = Some((
+            flight.actor_id.clone(),
+            flight.sensed.clone(),
+            flight.built_game_days,
+        ));
 
         for (verb, args) in actions {
             let value = Value::Object(args.clone());
@@ -718,6 +729,7 @@ impl NpcScheduler {
             }
         }
 
+        world.seen_this_turn = None;
         let spoke = world.spoke_this_turn.as_ref() == Some(&flight.actor_id);
         let seated = world.knowledge.take_seated(&flight.actor_id);
         if spoke {
@@ -779,6 +791,10 @@ impl NpcScheduler {
         let output_token_budget = turn_budget(actor);
         // Taken before the render, because the render is what empties the inbox.
         let drained_events = actor.inbox().to_vec();
+        // The sheet's own people: everybody within earshot of them now.
+        let sensed =
+            world.characters_within(actor.position_m(), crate::HEARING_RADIUS_M, Some(&actor_id));
+        let built_game_days = world.current_time.map(|time| time.game_days());
 
         let (prompt, presented) = match render_prompt_and_drain(world, &actor_id, env) {
             Ok(rendered) => rendered,
@@ -822,6 +838,8 @@ impl NpcScheduler {
                     drained_events,
                     presented,
                     prompt,
+                    sensed,
+                    built_game_days,
                 });
                 events.push(SchedulerEvent::Status(StatusEvent::llm(
                     STATE_THINKING,

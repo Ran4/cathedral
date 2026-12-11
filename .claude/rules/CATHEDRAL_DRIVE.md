@@ -107,8 +107,9 @@ Actions (each fires ~0.5 s after the previous):
   display name first (may contain spaces) then by actor id, exactly as `status`
   does — hence the explicit `->`, since `seize Havise Ashe` is one handle and
   not two. Every judgement above `seize` is
-  deliberately an LLM's, so a scripted run cannot otherwise reach one; this is
-  the only way to look at the tether, the grab reflex and the strain meter. It
+  deliberately an LLM's, but an order is carried out in code (the orders pack
+  below seizes in a scripted run); this is the quick way to look at the
+  tether, the grab reflex and the strain meter. It
   goes through the same code a real seizure does, minus that verb's
   preconditions, and prints `[smart actors] <officer> takes <who> in charge for
   <station>`. The officer is first placed at arm's reach of the target, because
@@ -116,11 +117,12 @@ Actions (each fires ~0.5 s after the previous):
   seizing from across the city would show nothing at all. A handle matching
   nobody is logged and skipped — not a fault.
 - `commit [<name-or-id>]` — finish the escort at the Stone House
-  (`features/implemented/law_and_order.md` M5), defaulting to the player. `seize` alone only
-  ever shows the walk, and custody commits on *arrival*, so without this a
-  scripted run can never see the inside of the gaol — not the booking, not the
-  posted fee, not the bell you are told you go at, and not what walking out of
-  it costs. It forces the Stone House rather than whatever posting the seizure
+  (`features/implemented/law_and_order.md` M5), defaulting to the player.
+  Custody commits on *arrival*: an NPC seized by the stand-in is committed when
+  the escort reaches the station it picked, and the player only by walking
+  there, so this is how a scripted run sees the inside of the gaol — the
+  booking, the posted fee, the bell you are told you go at, and what walking out
+  of it costs. It forces the Stone House rather than whatever posting the seizure
   picked (that is the thing being looked at), then runs the same
   `Custody::commit` and arrival announcement a real arrival does. Refused, with
   a logged reason, if nobody has them in charge — `seize` first. Prints
@@ -284,6 +286,10 @@ its reason on the HUD. The page's buttons:
   taught them. The list shows it `UNDER WAY` while it runs, `DONE` with
   their account among the matter's accounts, or `BROKEN OFF` with the reason
   (a step out of reach, a paper out of your hands), which gives nothing.
+- `click Case agree: <agreement id>` — take up an agreement the AGREEMENTS
+  block offers (its `Agree to this` button, shown while it is offered), with
+  its other party in earshot (`frame e7mil 3`). The payer's sparks are put by
+  until its office; a refusal toasts why (`… has not got 3 sparks to put by`).
 
 A typed question records the same account as the ask button; the fake only
 answers a line that has a question mark. `type Will you fetch the reeve?` gets
@@ -375,6 +381,60 @@ tp 172.8 4.06 -456.0 -90 -12; key Quote   # the hall's south end, looking up it
 With the shipped 3600 s day a game hour is 150 s at 1×, 15 s at 10× and
 2.5 s at 60×, and `sleep-sim` counts unscaled seconds. Nobody walks faster at
 60×: a whole Lamplight passes in 7.5 s there, so watch an errand at 1×.
+
+The orders pack (M7) goes over the rooms pack, in this order:
+`CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` (a person
+has one post, and it posts nobody the rooms pack does). Ewart Toll (`bn9et`)
+reviews `dev_handcart` at the Tallage at Dayspring on Segwin Sedge's
+(`p004x`) one account, and its full finding orders Gude Tarn (`p009h`) taken
+to the Stone House. The Stone keeper Ede Clove (`p009w`) reviews
+`dev_handcart_found` at the Waning on Noll Skell's (`p008d`), and its finding
+recalls that order. The pack also offers two agreements, each taken up beside
+its payer: `dev_debt`, the miller (`e7mil`) paying you 3 sparks at the Waning,
+and `dev_hush`, Jonet (`p009g`) paying 2 at the Waning so long as you lodge
+nothing more on the handcart before then. Lodging anyway breaks it, and her
+word against you stands on the HUD.
+
+Under its matter an order reads `ORDER against <subject> — <STATE> —
+<officer>`, then one dated line per step (`SEARCHING — 14:05 on day 3 —
+through the inner door, under the order`), and each new step is toasted.
+REQUESTS gains a row per order (`PENDING` while issued, received or
+suspended, `UNDER WAY` from assigned to escorting, `ACCEPTED` committed,
+`DONE` discharged) and a row per agreement (`PENDING` offered, `ACCEPTED`
+made, `DONE` kept, `BROKEN OFF` broken), and an AGREEMENTS block lists the
+agreements with `Agree to this` beside any still offered.
+
+No drive action stages an order: a finding gives it at the reviewer's bell.
+Lodge on day 2, run at 60× to just short of day 3's Dayspring, and watch at
+1×, because the law walks at its own pace. In one run the order went from
+mouth to mouth to a wall guard by 10:00; he walked to the dev building, went
+through the locked inner door at 14:05 and seized Gude there, and committed
+her at the Stone House at 15:32, held until the next Dayspring. Who gets the
+word, and when, changes from run to run: in another a guard had it at 10:56,
+met her outside at 15:08 and committed her at 16:26. It takes about 35
+minutes of real time under the build cap:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \
+  CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json CATHEDRAL_DRIVE_RES=1280x1800 \
+  CATHEDRAL_DRIVE='wait-online; weather clear; shot warm; key KeyJ; click Journal tab: Case; frame p004x 3; sleep 1; click Case ask: dev_handcart; frame p004x 3 90; sleep 1; click Case ask: dev_handcart; frame p004x 3 270; sleep 1; click Case ask: dev_handcart; sleep 2; click Case account: dev.handcart p004x; frame bn9et 3; sleep 1; click Case lodge: dev_handcart; sleep 1; frame e7mil 3; sleep 1; click Case agree: dev_debt; sleep 2; shot lodged; key KeyT; key KeyT; sleep-sim 58; key KeyT; sleep-sim 70; shot issued; sleep-sim 1250; shot escorting; sleep-sim 350; shot committed; key KeyJ; frame p009h 3; sleep 1; shot in_the_cell; key KeyJ; click Journal tab: Case; key KeyT; key KeyT; sleep-sim 40; key KeyT; sleep 2; shot discharged; quit' cargo run
+```
+
+`Case ask` asks whoever the crosshair rests on, and a camera framed against a
+wall finds nobody; the broker stands among the Tallage's timbers, so the run
+asks him from three sides. `sleep-sim 58` at 60× from a lodging at about
+07:10 stops near 06:35, so the review is held at 1×; one second of
+`sleep-sim` there is 24 game minutes.
+
+The other D07 situations are staged with the stand-ins once the order is
+assigned: `seize <the order's officer> -> <anyone>` calls him away, four
+seizures fill the city's cap (SUSPENDED, the law holds as many as it can),
+and `seize <another officer> -> p009h` holds Gude for another matter
+(SUSPENDED, already held). Lodging `dev_handcart_found` with Ede Clove on the
+order's own morning recalls it at the Waning. Every way to the dev building
+passes the Stone House, so the recall meets the guard walking Gude in, or
+finds her in the cell, and frees her (DISCHARGED, recalled); a recall held
+earlier in the day would reach him on his way out and stand him down.
 
 `CATHEDRAL_SHOT=<name> cargo run` is shorthand for a single
 `sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one

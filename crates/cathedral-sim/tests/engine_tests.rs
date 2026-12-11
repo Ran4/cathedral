@@ -3977,3 +3977,353 @@ fn the_players_real_draw_and_scrub_commands_mint_fixed_stranger_deeds() {
         assert!(messages.iter().any(|m| matches!(m, EngineMessage::Journal { entries, .. } if entries.iter().any(|e| e.word.contains(if kind == "draw_mark" { "chalked" } else { "scrubbed" }) && e.hops == 0 && e.from.is_none() && e.word.starts_with("You ")))), "{messages:?}");
     }
 }
+
+// --------------------------------------------------------------------------- //
+// Holds on a finding, and the escort's arrival (M7)
+// --------------------------------------------------------------------------- //
+
+/// Put a demo character in the law's service: the demo seed has no lore, and
+/// an occupation is all `notices::is_law` reads.
+fn serve_the_law(engine: &mut Engine, id: &str, occupation: &str) {
+    engine
+        .world_mut()
+        .characters
+        .get_mut(&ActorId::from_raw(id))
+        .expect("in the demo seed")
+        .sheet
+        .lore = Some(cathedral_sim::LoreProfile {
+        significance: cathedral_sim::Significance::Minor,
+        planning_ward: cathedral_sim::PlanningWard::Fabric,
+        age: 40,
+        gender: "f".into(),
+        occupation_id: Some(occupation.into()),
+        occupation_display: None,
+        title: None,
+        rank: None,
+        faction_role: None,
+        illegal_activity: None,
+        district: "Bell-and-Sluice streets".into(),
+        father: None,
+        mother: None,
+        children: Vec::new(),
+        circumstances: Vec::new(),
+        conditions: Vec::new(),
+        home: None,
+        home_point_m: None,
+        core_character_description: String::new(),
+        extended_character_description: String::new(),
+        curiosity: None,
+        generated: false,
+        generated_routine: None,
+    });
+}
+
+/// Stand somebody at `at`, with no walk or errand of their own.
+fn stand_at(engine: &mut Engine, id: &str, at: Vec3) {
+    let character = engine
+        .world_mut()
+        .characters
+        .get_mut(&ActorId::from_raw(id))
+        .expect("in the demo seed");
+    character.state.position_m = at;
+    character.state.movement = None;
+    character.state.intent = None;
+}
+
+fn act(engine: &mut Engine, actor: &str, verb: &str, args: serde_json::Value) {
+    apply_action(engine.world_mut(), &ActorId::from_raw(actor), verb, &args)
+        .unwrap_or_else(|error| panic!("{actor} {verb}: {error}"));
+}
+
+fn planar(a: Vec3, b: Vec3) -> f64 {
+    f64::hypot(a.x - b.x, a.z - b.z)
+}
+
+fn told(engine: &Engine, id: &str, words: &str) -> bool {
+    engine.world().characters[&ActorId::from_raw(id)]
+        .inbox()
+        .iter()
+        .any(|line| line.contains(words))
+}
+
+/// M7 (Q8): a hold on a finding is no session's custody. The Stone House's six
+/// real minutes pass it by; it lasts until the review's office rings — the
+/// Kindling here, most of a day off — and ends then, with that reason.
+#[test]
+fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
+    let mut engine = round_engine();
+    engine.poll(0.0, Vec::new());
+    serve_the_law(&mut engine, "sv3n1", "civic_officer");
+    serve_the_law(&mut engine, "k0fb1", "bailiff_and_gaoler");
+    let (subject, officer) = (ActorId::from_raw("cb947"), ActorId::from_raw("k0fb1"));
+    let fact = cathedral_sim::FactId::from_raw("test.cart");
+    engine
+        .world_mut()
+        .inquiries
+        .push(cathedral_sim::inquiry::Inquiry {
+            id: "test_cart".into(),
+            title: "The handcart".into(),
+            reviewer: ActorId::from_raw("sv3n1"),
+            review_office: Office::Kindling,
+            facts: vec![fact.clone()],
+            sources_needed: 1,
+            full_finding: "The cart was taken.".into(),
+            order: Some(cathedral_sim::inquiry::Wanted {
+                subject: subject.clone(),
+                about: "a carter in a red hood".into(),
+                deed: "took a cart from the ford".into(),
+            }),
+            recalls: None,
+            lodged: vec![cathedral_sim::inquiry::Lodged {
+                fact,
+                speaker: officer.clone(),
+                origin: Some(officer.clone()),
+                view: Default::default(),
+            }],
+            review_due: Some(0.0),
+            finding: None,
+        });
+    engine.poll(0.5, Vec::new());
+    let notice_id = engine
+        .world()
+        .notices
+        .live()
+        .iter()
+        .find(|notice| notice.from_finding())
+        .expect("the finding gave its order")
+        .id;
+    let gaol = cathedral_sim::custody::stone_house(&engine.world().places)
+        .expect("the baked city has its gaol");
+    engine
+        .world_mut()
+        .custody
+        .seize(subject.clone(), officer.clone(), Some(notice_id), gaol, 0.5);
+    engine.poll(
+        1.0,
+        vec![EngineCommand::DebugCommit {
+            target: Some("cb947".into()),
+        }],
+    );
+    let due = {
+        let record = engine.world().custody.get(&subject).expect("committed");
+        assert_eq!(
+            record.sentence_office,
+            Some(Office::Kindling),
+            "the review's office, not the next bell"
+        );
+        record.sentence_due_game_days.expect("stamped at commitment")
+    };
+    let committed_at = engine.world().current_time.expect("a clock");
+    assert_eq!(
+        due,
+        committed_at.next_ringing(Office::Kindling),
+        "it ends when the Kindling next rings"
+    );
+    assert!(
+        due > committed_at.next_bell().1,
+        "and not at the next bell, which is not the Kindling's"
+    );
+    // Conny knows Sven, so the one who may end it sooner has a name.
+    assert!(
+        told(
+            &engine,
+            "cb947",
+            "here you are held on a finding until the Kindling; only Sven may let you go sooner"
+        ),
+        "{:?}",
+        engine.world().characters[&subject].inbox()
+    );
+
+    let mut now = 1.0 + cathedral_sim::custody::STONE_HOUSE_HOLD_SECONDS + 1.0;
+    engine.poll(now, Vec::new());
+    assert!(
+        engine.world().custody.is_confined(&subject),
+        "the ceiling is for a session's custody, not a finding's"
+    );
+    while engine.world().custody.holds(&subject) {
+        assert!(
+            engine.world().current_time.expect("a clock").game_days() < due,
+            "kept past the Kindling"
+        );
+        now += 60.0;
+        assert!(now < 4000.0, "the Kindling never rang");
+        engine.poll(now, Vec::new());
+    }
+    assert!(engine.world().current_time.expect("a clock").game_days() >= due);
+    assert!(told(
+        &engine,
+        "cb947",
+        "you are out of the law's hands: the review you were held for has come"
+    ));
+}
+
+/// No NPC escort used to commit at all: the officer's walk ends at the place
+/// radius, the prisoner a pace behind, and the station took only somebody
+/// standing within four metres of it. Now an NPC arrives with their officer —
+/// nobody pokes the commitment.
+#[test]
+fn an_npc_escort_walked_by_its_officer_commits_on_arrival() {
+    let mut engine = round_engine();
+    engine.poll(0.0, Vec::new());
+    let (officer, prisoner) = (ActorId::from_raw("k0fb1"), ActorId::from_raw("cb947"));
+    // Some twenty metres up the street from the Tallage toll-house.
+    stand_at(
+        &mut engine,
+        "cb947",
+        Vec3::new(-215.375, WALK_Y, 67.791_666_67),
+    );
+    let mut now = 0.25;
+    engine.poll(
+        now,
+        vec![EngineCommand::DebugSeize {
+            officer: "k0fb1".into(),
+            target: Some("cb947".into()),
+        }],
+    );
+    let station = {
+        let record = engine.world().custody.get(&prisoner).expect("taken in charge");
+        assert_eq!(record.station.name, "Tallage toll-house");
+        record.station.point
+    };
+    while !engine.world().custody.is_confined(&prisoner) {
+        assert!(
+            engine.world().custody.holds(&prisoner),
+            "the escort came apart on the way"
+        );
+        now += 0.25;
+        assert!(now < 120.0, "two minutes and the escort never arrived");
+        engine.poll(now, Vec::new());
+    }
+    let (officer_at, prisoner_at) = (
+        engine.world().characters[&officer].position_m(),
+        engine.world().characters[&prisoner].position_m(),
+    );
+    assert!(planar(officer_at, station) <= cathedral_sim::PLACE_ARRIVE_RADIUS_M);
+    assert!(
+        planar(prisoner_at, station)
+            <= cathedral_sim::PLACE_ARRIVE_RADIUS_M
+                + cathedral_sim::custody::CUSTODY_ESCORT_CONTACT_M
+    );
+    assert!(told(&engine, "k0fb1", "you have brought them to Tallage toll-house"));
+
+    // Kept where the walk ended: a pace behind the officer is not walking out.
+    for _ in 0..8 {
+        now += 0.25;
+        engine.poll(now, Vec::new());
+    }
+    assert!(engine.world().custody.is_confined(&prisoner));
+}
+
+/// The Stone House's walk ends outside its wall, so the prisoner is stood
+/// inside, on the next free place beside those already kept there.
+#[test]
+fn a_stone_house_escort_commits_its_prisoner_inside() {
+    let mut engine = round_engine();
+    engine.poll(0.0, Vec::new());
+    let (officer, prisoner) = (ActorId::from_raw("k0fb1"), ActorId::from_raw("cb947"));
+    let gaol = cathedral_sim::custody::stone_house(&engine.world().places)
+        .expect("the baked city has its gaol");
+    // Some thirty metres of street from its door. With no walk laid, the
+    // custody poll aims the officer at the gaol.
+    stand_at(&mut engine, "k0fb1", Vec3::new(38.5, WALK_Y, -233.6875));
+    stand_at(&mut engine, "cb947", Vec3::new(40.0, WALK_Y, -233.6875));
+    engine
+        .world_mut()
+        .custody
+        .seize(prisoner.clone(), officer, None, gaol.clone(), 0.0);
+    let mut now = 0.0;
+    while !engine.world().custody.is_confined(&prisoner) {
+        assert!(
+            engine.world().custody.holds(&prisoner),
+            "the escort came apart on the way"
+        );
+        now += 0.25;
+        assert!(now < 120.0, "two minutes and the escort never arrived");
+        engine.poll(now, Vec::new());
+    }
+    let inside = engine.world().characters[&prisoner].position_m();
+    assert!(
+        planar(inside, gaol.point) <= cathedral_sim::custody::STATION_ARRIVE_RADIUS_M,
+        "stood inside, not at {inside:?}"
+    );
+    for _ in 0..8 {
+        now += 0.25;
+        engine.poll(now, Vec::new());
+    }
+    assert!(engine.world().custody.is_confined(&prisoner));
+    assert!(
+        planar(engine.world().characters[&prisoner].position_m(), gaol.point)
+            <= cathedral_sim::custody::STATION_ARRIVE_RADIUS_M
+    );
+}
+
+/// A keeper who lets go somebody held on a cried order ends it: the order is
+/// discharged "let go", so nothing goes after them again — not even a
+/// watchman beside them, who would otherwise — and its warrant goes with it,
+/// so no officer's own hand takes them on it either (as M4 shipped it, the
+/// warrant stood for good). Until the watchman, nobody here goes out after
+/// anybody (`orders::PURSUING_OCCUPATIONS`), so the verb is the only hand.
+#[test]
+fn a_keeper_releasing_a_cried_prisoner_ends_its_pursuit() {
+    use cathedral_sim::{notices::Rung, orders::OrderState};
+
+    let mut engine = round_engine();
+    engine.poll(0.0, Vec::new());
+    serve_the_law(&mut engine, "k0fb1", "civic_officer");
+    serve_the_law(&mut engine, "sv3n1", "civic_officer");
+    let accused = ActorId::from_raw("cb947");
+    act(
+        &mut engine,
+        "k0fb1",
+        "raise_notice",
+        json!({"about": "a stranger in a grey hood", "deed": "took a boy's spark", "accused": "cb947"}),
+    );
+    let id = engine.world().notices.live().last().expect("raised").id;
+    act(&mut engine, "k0fb1", "summon", json!({"notice_id": id}));
+    // High Wick, five game hours on, rings on a word still standing.
+    engine.poll(751.0, Vec::new());
+    let order = |engine: &Engine| {
+        engine.world().notices.get(id).expect("live").order.clone().expect("an order")
+    };
+    assert_eq!(order(&engine).inquiry, None, "a cried order");
+    assert_eq!(order(&engine).state(), OrderState::Received);
+
+    let at = engine.world().characters[&accused].position_m();
+    stand_at(&mut engine, "k0fb1", Vec3::new(at.x + 1.0, at.y, at.z));
+    act(&mut engine, "k0fb1", "say", json!({"text": "Stand still. You are coming with me."}));
+    act(&mut engine, "k0fb1", "seize", json!({"person": "cb947"}));
+    engine.poll(
+        751.5,
+        vec![EngineCommand::DebugCommit {
+            target: Some("cb947".into()),
+        }],
+    );
+    assert!(engine.world().custody.is_confined(&accused));
+
+    let cell = engine.world().characters[&accused].position_m();
+    stand_at(&mut engine, "sv3n1", Vec3::new(cell.x + 1.0, cell.y, cell.z));
+    act(&mut engine, "sv3n1", "release", json!({"person": "cb947"}));
+    let discharged = order(&engine);
+    assert_eq!(discharged.state(), OrderState::Discharged);
+    assert_eq!(discharged.log.last().expect("logged").2, "let go");
+
+    serve_the_law(&mut engine, "sv3n1", "watchman_and_keeper");
+    for step in 1..=4 {
+        engine.poll(751.5 + f64::from(step) * 0.25, Vec::new());
+    }
+    assert!(!engine.world().custody.holds(&accused));
+    assert_eq!(order(&engine), discharged, "and nothing takes it up again");
+    assert_eq!(
+        engine.world().notices.get(id).expect("live").rung(),
+        Rung::Summoned,
+        "the warrant is discharged with its order"
+    );
+    assert!(
+        cathedral_sim::notices::warrant_against(
+            engine.world(),
+            &accused,
+            &ActorId::from_raw("k0fb1")
+        )
+        .is_none()
+    );
+}

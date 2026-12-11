@@ -15,6 +15,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    agreements::AgreementState,
     event::DomainEvent,
     ids::{ActorId, ItemId},
     item::{Item, ItemKind},
@@ -255,25 +256,39 @@ impl World {
             .count() as u32
     }
 
-    /// Quantity available to a new operation. Offers, transforms and body
-    /// pockets are all commitments; none silently loses its promise to a later
-    /// caller.
+    /// Quantity of this stack put by for accepted agreements (M7), to be paid
+    /// when each falls due ([`crate::agreements`]).
+    pub fn agreed_quantity(&self, item_id: &ItemId) -> u32 {
+        self.agreements
+            .iter()
+            .filter(|agreement| agreement.state == AgreementState::Accepted)
+            .flat_map(|agreement| &agreement.reserved)
+            .filter(|(reserved, _)| reserved == item_id)
+            .fold(0u32, |sum, (_, quantity)| sum.saturating_add(*quantity))
+    }
+
+    /// Quantity available to a new operation. Offers, transforms, body pockets
+    /// and agreements are all commitments; none silently loses its promise to a
+    /// later caller.
     pub fn uncommitted_quantity(&self, item_id: &ItemId) -> u32 {
         let held = self.items.get(item_id).map_or(0, |item| item.quantity);
         held.saturating_sub(
             self.offered_quantity(item_id)
                 .saturating_add(self.transform_reserved_quantity(item_id))
-                .saturating_add(self.pocketed_quantity(item_id)),
+                .saturating_add(self.pocketed_quantity(item_id))
+                .saturating_add(self.agreed_quantity(item_id)),
         )
     }
 
     /// Offer replacement may provisionally release precisely the offer being
-    /// replaced, while retaining every transform and pocket reservation.
+    /// replaced, while retaining every transform, pocket and agreement
+    /// reservation.
     pub fn available_for_offer_replacement(&self, item_id: &ItemId) -> u32 {
         let held = self.items.get(item_id).map_or(0, |item| item.quantity);
         held.saturating_sub(
             self.transform_reserved_quantity(item_id)
-                .saturating_add(self.pocketed_quantity(item_id)),
+                .saturating_add(self.pocketed_quantity(item_id))
+                .saturating_add(self.agreed_quantity(item_id)),
         )
     }
 
@@ -320,7 +335,7 @@ impl World {
     /// and money is the one place that distinction would merely lose coins.
     /// This is also exactly the set `debit_sparks` drains, which is the point:
     /// the guard must count what the deduction will find.
-    fn spark_stacks(&self, owner: &ActorId) -> impl Iterator<Item = &ItemId> {
+    pub(crate) fn spark_stacks(&self, owner: &ActorId) -> impl Iterator<Item = &ItemId> {
         self.characters
             .get(owner)
             .into_iter()
@@ -537,6 +552,9 @@ impl World {
                 ),
                 None if self.offered_quantity(item_id) > 0 => {
                     format!("the {name} is held out in an offer; take the offer back first")
+                }
+                None if self.agreed_quantity(item_id) > 0 => {
+                    format!("the {name} is put by for an agreement")
                 }
                 None => format!("the {name} is set aside for work in hand"),
             };

@@ -1,14 +1,21 @@
 //! The journal's Case tab: every matter before the player, where its review
 //! stands, the accounts people have given of it, the controls that ask for an
 //! account, lodge the picked ones or tell them to somebody, the control that
-//! asks for a comparison of what the player carries (M6), and one list that
-//! tells what was only said from what was asked, taken up, done or broken off.
+//! asks for a comparison of what the player carries (M6), the order a finding
+//! gave and each step of it, the agreements the player is a party to with the
+//! control that takes one up (M7), and one list that tells what was only said
+//! from what was asked, taken up, done or broken off.
 
 use std::collections::BTreeSet;
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
-use cathedral_sim::{CaseAccount, CaseExamination, CaseExaminationState, CaseInquiry, FactId};
+use cathedral_sim::agreements::AgreementState;
+use cathedral_sim::orders::OrderState;
+use cathedral_sim::{
+    CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState, CaseInquiry, CaseOrder,
+    FactId,
+};
 
 use crate::fonts::CathedralFonts;
 
@@ -42,6 +49,10 @@ pub(super) struct PlayerCase {
     pub inquiries: Vec<CaseInquiry>,
     /// The comparisons the player has asked for, under way or as they ended.
     pub examinations: Vec<CaseExamination>,
+    /// The orders the matters' findings gave, each with its log.
+    pub orders: Vec<CaseOrder>,
+    /// The agreements the player is a party to, offered or made.
+    pub agreements: Vec<CaseAgreement>,
     /// The accounts picked for lodging. A draft: it outlives the overlay
     /// closing and a refused lodging, and an account leaves it only by being
     /// unpicked or taken by a reviewer.
@@ -65,7 +76,7 @@ pub(super) struct RequestRow {
     pub sent: Vec<Pick>,
     /// Whether granting it takes the row off the list, because what came of
     /// it is listed in its place: a taken lodging's dated review, a begun
-    /// comparison's own row.
+    /// comparison's own row, a made agreement's own row.
     pub gives_way: bool,
     pub state: RequestState,
     /// What was asked for while it is pending, then the engine's own sentence.
@@ -78,7 +89,8 @@ pub(super) enum RequestState {
     /// has been done.
     Said,
     Pending,
-    /// A reviewer has taken a bundle and its review is dated.
+    /// Taken up and dated: a bundle a reviewer holds until its review, an
+    /// agreement made until its office, a subject held until the review.
     Accepted,
     /// Somebody is at the work now: a comparison being made.
     UnderWay,
@@ -170,6 +182,108 @@ pub(super) fn notices(
     lines
 }
 
+/// What a newly published record's orders and agreements add to the one on
+/// show, a line each: every step an order has logged since, and every
+/// agreement whose standing has changed.
+pub(super) fn order_notices(
+    before: &[CaseOrder],
+    after: &[CaseOrder],
+    agreed_before: &[CaseAgreement],
+    agreed_after: &[CaseAgreement],
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    for order in after {
+        let known = before.iter().find(|known| known.inquiry == order.inquiry);
+        // A full log makes room by dropping an early step, so a step is new
+        // only where the record on show did not have it at all.
+        for (state, step) in &order.steps {
+            let had = known.is_some_and(|known| {
+                known
+                    .steps
+                    .iter()
+                    .any(|(was, said)| was == state && said == step)
+            });
+            if !had {
+                lines.push(format!(
+                    "Order on {}: {} — {step}",
+                    order.title,
+                    state.label()
+                ));
+            }
+        }
+    }
+    for agreement in agreed_after {
+        let known = agreed_before.iter().find(|known| known.id == agreement.id);
+        if known.is_none_or(|known| known.state != agreement.state) {
+            let word = match agreement.state {
+                AgreementState::Offered => "offered",
+                AgreementState::Accepted => "made",
+                AgreementState::Kept => "kept",
+                AgreementState::Broken => "broken",
+            };
+            lines.push(format!("Agreement {word}: {}", agreement_text(agreement)));
+        }
+    }
+    lines
+}
+
+/// An agreement in words, and how it ended once it has.
+fn agreement_text(agreement: &CaseAgreement) -> String {
+    match &agreement.ended {
+        Some(ended) => format!("{} — {ended}", agreement.line),
+        None => agreement.line.clone(),
+    }
+}
+
+/// Where an agreement stands, as a row of the request list: offered and
+/// waiting on the player, made and its sparks put by, paid, or broken.
+fn agreement_row(agreement: &CaseAgreement) -> (RequestState, String) {
+    let state = match agreement.state {
+        AgreementState::Offered => RequestState::Pending,
+        AgreementState::Accepted => RequestState::Accepted,
+        AgreementState::Kept => RequestState::Done,
+        AgreementState::Broken => RequestState::BrokenOff,
+    };
+    (state, agreement_text(agreement))
+}
+
+/// Where an order stands, as a row of the request list (D07): waiting while
+/// it is only issued, received or suspended, under way from the officer
+/// being sent to the escort, taken up while its subject is held, and done
+/// once discharged. The row ends with its last step, which is what a
+/// suspension or a failed lead is told by.
+fn order_row(order: &CaseOrder) -> (RequestState, String) {
+    let state = match order.state {
+        OrderState::Issued | OrderState::Received | OrderState::Suspended => RequestState::Pending,
+        OrderState::Assigned
+        | OrderState::Searching
+        | OrderState::Encountered
+        | OrderState::Seized
+        | OrderState::Escorting => RequestState::UnderWay,
+        OrderState::Committed => RequestState::Accepted,
+        OrderState::Discharged => RequestState::Done,
+    };
+    let mut text = format!(
+        "{}: order against {} — {}",
+        order.title,
+        order.subject,
+        order.state.label()
+    );
+    if let Some((_, step)) = order.steps.last() {
+        text.push_str(&format!(", {step}"));
+    }
+    (state, text)
+}
+
+/// What a finding's order is doing now, and who is carrying it out.
+fn order_line(order: &CaseOrder) -> String {
+    let mut line = format!("ORDER against {} — {}", order.subject, order.state.label());
+    if let Some(officer) = &order.officer {
+        line.push_str(&format!(" — {officer}"));
+    }
+    line
+}
+
 /// Where a comparison the player asked for stands, as a row of the request
 /// list: under way, done, or broken off and why.
 fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
@@ -192,14 +306,12 @@ fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
 }
 
 /// The rows the matters themselves add to the request list: each review that
-/// was held, each bundle a reviewer has taken that waits for its review, and
-/// each comparison the player asked for.
-fn review_rows(
-    inquiries: &[CaseInquiry],
-    examinations: &[CaseExamination],
-) -> Vec<(RequestState, String)> {
+/// was held, each bundle a reviewer has taken that waits for its review, each
+/// comparison the player asked for, each order a finding gave, and each
+/// agreement.
+fn review_rows(case: &PlayerCase) -> Vec<(RequestState, String)> {
     let mut rows = Vec::new();
-    for inquiry in inquiries {
+    for inquiry in &case.inquiries {
         if let Some(finding) = &inquiry.finding {
             rows.push((
                 RequestState::Done,
@@ -216,7 +328,9 @@ fn review_rows(
             ));
         }
     }
-    rows.extend(examinations.iter().map(comparison_row));
+    rows.extend(case.examinations.iter().map(comparison_row));
+    rows.extend(case.orders.iter().map(order_row));
+    rows.extend(case.agreements.iter().map(agreement_row));
     rows
 }
 
@@ -322,6 +436,8 @@ pub(super) enum CaseButton {
     /// Ask whoever the player is facing to compare two things the player
     /// carries.
     Examine,
+    /// Take up the offered agreement with this id.
+    Agree(String),
 }
 
 impl CaseButton {
@@ -333,6 +449,7 @@ impl CaseButton {
             Self::Lodge(inquiry_id) => format!("Case lodge: {inquiry_id}"),
             Self::Tell(inquiry_id) => format!("Case tell: {inquiry_id}"),
             Self::Examine => "Case examine".to_string(),
+            Self::Agree(agreement_id) => format!("Case agree: {agreement_id}"),
         }
     }
 }
@@ -409,9 +526,10 @@ fn spawn_control(
 }
 
 /// A press on the Case page: pick an account or put it back, ask whoever is
-/// faced, lodge the picks or tell them to whoever is faced, or ask whoever is
-/// faced for a comparison. Each request goes straight to the engine and stays
-/// listed as pending until it answers (`CommandResult`, in the drain).
+/// faced, lodge the picks or tell them to whoever is faced, ask whoever is
+/// faced for a comparison, or take up an agreement. Each request goes straight
+/// to the engine and stays listed as pending until it answers
+/// (`CommandResult`, in the drain).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn case_buttons(
     presses: Query<(&Interaction, &CaseButton), Changed<Interaction>>,
@@ -545,6 +663,25 @@ pub(super) fn case_buttons(
                 };
                 case.send(&handle, &mut hud, command, row);
             }
+            CaseButton::Agree(agreement_id) => {
+                let Some(agreement) = case.agreements.iter().find(|a| a.id == *agreement_id) else {
+                    continue;
+                };
+                let text = format!("Agreeing: {}", agreement.line);
+                let request_id = interaction.request_id();
+                let command = BridgeCommand::PlayerAgree {
+                    request_id: request_id.clone(),
+                    agreement: agreement_id.clone(),
+                };
+                let row = RequestRow {
+                    request_id,
+                    sent: Vec::new(),
+                    gives_way: true,
+                    state: RequestState::Pending,
+                    text,
+                };
+                case.send(&handle, &mut hud, command, row);
+            }
         }
     }
 }
@@ -625,6 +762,17 @@ pub(super) fn refresh_case_tab(
                                 hud::DEGRADED
                             },
                         );
+                    }
+                    for order in case
+                        .orders
+                        .iter()
+                        .filter(|order| order.inquiry == inquiry.id)
+                    {
+                        spawn_text(matter, &order_line(order), &font, 16.0, hud::TEXT);
+                        for (state, step) in &order.steps {
+                            let step = format!("{} — {step}", state.label());
+                            spawn_text(matter, &step, &font, 14.0, hud::MUTED);
+                        }
                     }
                     for account in &inquiry.accounts {
                         let pick = (account.fact.clone(), account.speaker.clone());
@@ -716,11 +864,36 @@ pub(super) fn refresh_case_tab(
                     spawn_control(controls, CaseButton::Examine, &examine_label, &font);
                 });
             }
+            if !case.agreements.is_empty() {
+                root.spawn(Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 0.0,
+                    row_gap: px(6),
+                    ..default()
+                })
+                .with_children(|list| {
+                    spawn_text(list, "AGREEMENTS", &font, 14.0, hud::MUTED);
+                    for agreement in &case.agreements {
+                        spawn_text(list, &agreement_text(agreement), &font, 16.0, hud::TEXT);
+                        if agreement.state == AgreementState::Offered {
+                            list.spawn(Node {
+                                flex_shrink: 0.0,
+                                ..default()
+                            })
+                            .with_children(|controls| {
+                                let agree = CaseButton::Agree(agreement.id.clone());
+                                spawn_control(controls, agree, "Agree to this", &font);
+                            });
+                        }
+                    }
+                });
+            }
             let rows: Vec<(RequestState, String)> = case
                 .requests
                 .iter()
                 .map(|row| (row.state, row.text.clone()))
-                .chain(review_rows(&case.inquiries, &case.examinations))
+                .chain(review_rows(case))
                 .collect();
             if !rows.is_empty() {
                 root.spawn(Node {
@@ -1225,5 +1398,203 @@ mod tests {
         assert_eq!(ids.len(), REQUESTS_MAX);
         assert!(!ids.contains(&"r3") && ids.contains(&"r0"), "{ids:?}");
         assert_eq!(ids.last(), Some(&"r12"));
+    }
+
+    /// The lime barrow's order, issued and then at `state` with `note`.
+    fn order(state: OrderState, officer: Option<&str>, note: &str) -> CaseOrder {
+        CaseOrder {
+            inquiry: "dev_barrow".into(),
+            title: "The lime barrow".into(),
+            subject: "Noll".into(),
+            officer: officer.map(str::to_string),
+            state,
+            steps: vec![
+                (
+                    OrderState::Issued,
+                    "06:00 on day 1 — on the finding on The lime barrow".into(),
+                ),
+                (state, format!("07:30 on day 1 — {note}")),
+            ],
+        }
+    }
+
+    fn agreement(id: &str, state: AgreementState, ended: Option<&str>) -> CaseAgreement {
+        CaseAgreement {
+            id: id.into(),
+            line: "Clemence pays you — three sparks paid at the Waning".into(),
+            state,
+            ended: ended.map(str::to_string),
+        }
+    }
+
+    /// D07's ten states each read as the request list's word for where the
+    /// order stands, its row ending with the step that put it there, and each
+    /// agreement's standing as its own word.
+    #[test]
+    fn each_order_and_agreement_state_maps_to_its_request_row() {
+        use OrderState::*;
+        for (state, row) in [
+            (Issued, RequestState::Pending),
+            (Received, RequestState::Pending),
+            (Assigned, RequestState::UnderWay),
+            (Searching, RequestState::UnderWay),
+            (Encountered, RequestState::UnderWay),
+            (Seized, RequestState::UnderWay),
+            (Escorting, RequestState::UnderWay),
+            (Committed, RequestState::Accepted),
+            (Suspended, RequestState::Pending),
+            (Discharged, RequestState::Done),
+        ] {
+            let case = PlayerCase {
+                orders: vec![order(state, None, "not at the kiln gate")],
+                ..default()
+            };
+            let text = format!(
+                "The lime barrow: order against Noll — {}, 07:30 on day 1 — not at the kiln gate",
+                state.label()
+            );
+            assert_eq!(review_rows(&case), [(row, text)], "{state:?}");
+        }
+        let line = "Clemence pays you — three sparks paid at the Waning";
+        for (state, ended, row) in [
+            (AgreementState::Offered, None, RequestState::Pending),
+            (AgreementState::Accepted, None, RequestState::Accepted),
+            (
+                AgreementState::Kept,
+                Some("paid at the Waning"),
+                RequestState::Done,
+            ),
+            (
+                AgreementState::Broken,
+                Some("the withheld matter was lodged before the Waning"),
+                RequestState::BrokenOff,
+            ),
+        ] {
+            let case = PlayerCase {
+                agreements: vec![agreement("dev_debt", state, ended)],
+                ..default()
+            };
+            let text = ended.map_or(line.to_string(), |ended| format!("{line} — {ended}"));
+            assert_eq!(review_rows(&case), [(row, text)], "{state:?}");
+        }
+    }
+
+    /// Under its matter the order says where it stands and who is carrying
+    /// it out, then every step; the agreements follow the matters, and only
+    /// one still offered has a control to take it up.
+    #[test]
+    fn a_matter_shows_its_order_and_an_offered_agreement_its_control() {
+        let mut app = case_page_app();
+        {
+            let mut case = app.world_mut().resource_mut::<PlayerCase>();
+            case.inquiries = vec![CaseInquiry {
+                id: "dev_barrow".into(),
+                title: "The lime barrow".into(),
+                reviewer: "Ewart Toll".into(),
+                review_at: None,
+                finding: None,
+                accounts: Vec::new(),
+            }];
+            case.orders = vec![order(
+                OrderState::Escorting,
+                Some("Jos Fitch"),
+                "to The Stone House",
+            )];
+            case.agreements = vec![
+                agreement("dev_debt", AgreementState::Offered, None),
+                agreement("dev_hush", AgreementState::Kept, Some("paid at the Waning")),
+            ];
+        }
+        app.update();
+        let line = "Clemence pays you — three sparks paid at the Waning";
+        let kept = format!("{line} — paid at the Waning");
+        let (offered_row, kept_row) = (format!("PENDING — {line}"), format!("DONE — {kept}"));
+        assert_eq!(
+            lines(&mut app),
+            [
+                "The lime barrow",
+                "Reviewer: Ewart Toll — nothing lodged yet",
+                "ORDER against Noll — ESCORTING — Jos Fitch",
+                "ISSUED — 06:00 on day 1 — on the finding on The lime barrow",
+                "ESCORTING — 07:30 on day 1 — to The Stone House",
+                "Ask about this",
+                "Lodge 0 with Ewart Toll",
+                "Tell someone",
+                "Ask someone to examine what you carry",
+                "AGREEMENTS",
+                line,
+                "Agree to this",
+                kept.as_str(),
+                "REQUESTS",
+                "UNDER WAY — The lime barrow: order against Noll — ESCORTING, 07:30 on day 1 — to \
+                 The Stone House",
+                offered_row.as_str(),
+                kept_row.as_str(),
+            ]
+        );
+        let world = app.world_mut();
+        let mut buttons = world.query::<&Name>();
+        let agree: Vec<&str> = buttons
+            .iter(world)
+            .map(Name::as_str)
+            .filter(|name| name.starts_with("Case agree: "))
+            .collect();
+        assert_eq!(agree, ["Case agree: dev_debt"]);
+    }
+
+    /// A step is news once, however a full log has moved it along; an
+    /// agreement is news each time its standing changes.
+    #[test]
+    fn each_new_order_step_and_agreement_change_is_news_once() {
+        let before = vec![order(OrderState::Searching, None, "the kiln gate")];
+        let mut after = before.clone();
+        assert!(order_notices(&before, &after, &[], &[]).is_empty());
+        after[0].state = OrderState::Suspended;
+        after[0].steps.extend([
+            (
+                OrderState::Searching,
+                "08:00 on day 1 — not at the kiln gate".to_string(),
+            ),
+            (
+                OrderState::Suspended,
+                "08:00 on day 1 — no known place to look".to_string(),
+            ),
+        ]);
+        assert_eq!(
+            order_notices(&before, &after, &[], &[]),
+            [
+                "Order on The lime barrow: SEARCHING — 08:00 on day 1 — not at the kiln gate",
+                "Order on The lime barrow: SUSPENDED — 08:00 on day 1 — no known place to look",
+            ]
+        );
+        // A full log drops its second step to make room for the next.
+        let mut full = after.clone();
+        full[0].steps.remove(1);
+        full[0]
+            .steps
+            .push((OrderState::Suspended, "09:00 on day 1 — called away".into()));
+        assert_eq!(
+            order_notices(&after, &full, &[], &[]),
+            ["Order on The lime barrow: SUSPENDED — 09:00 on day 1 — called away"]
+        );
+        assert_eq!(order_notices(&[], &before, &[], &[]).len(), 2);
+
+        let offered = [agreement("dev_debt", AgreementState::Offered, None)];
+        let made = [agreement("dev_debt", AgreementState::Accepted, None)];
+        let kept = [agreement(
+            "dev_debt",
+            AgreementState::Kept,
+            Some("paid at the Waning"),
+        )];
+        let line = "Clemence pays you — three sparks paid at the Waning";
+        assert!(order_notices(&[], &[], &offered, &offered).is_empty());
+        assert_eq!(
+            order_notices(&[], &[], &offered, &made),
+            [format!("Agreement made: {line}")]
+        );
+        assert_eq!(
+            order_notices(&[], &[], &made, &kept),
+            [format!("Agreement kept: {line} — paid at the Waning")]
+        );
     }
 }

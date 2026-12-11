@@ -3302,10 +3302,40 @@ fn raise_notice(
     let raised_game_days = world
         .current_time
         .map(|time| time.day as f64 + time.fraction);
+    // Hearsay (M7): a word is had at second hand when the raiser was told
+    // anything bearing on it by another mouth in the game hour before their
+    // turn's prompt was built (counted back from now outside a reply), or
+    // could not perceive the accused, through no shut door, when that prompt
+    // was built nor now. Being the one wronged excuses not having seen the
+    // accused, never having been told. Hearsay may still be summoned on, but
+    // it never hardens into a warrant. Older talk does not make a deed the
+    // raiser then watched hearsay.
+    let told_since = world.current_time.map(|time| {
+        let built = match &world.seen_this_turn {
+            Some((raiser, _, Some(built))) if raiser == actor_id => *built,
+            _ => time.game_days(),
+        };
+        built - crate::notices::WITNESSED_BREACH_GAME_DAYS
+    });
+    let hearsay = accused.as_ref().is_some_and(|accused| {
+        let seen = world
+            .seen_this_turn
+            .as_ref()
+            .is_some_and(|(raiser, seen, _)| raiser == actor_id && seen.contains(accused))
+            || nearby(world, actor_id, HEARING_RADIUS_M).contains(accused);
+        crate::knowledge::told_lately_about(world, actor_id, accused, told_since)
+            || (!seen && wronged.as_ref() != Some(actor_id))
+    });
+    let raise = if hearsay {
+        crate::notices::Notices::raise_hearsay
+    } else {
+        crate::notices::Notices::raise
+    };
     // Refused only when every slot the ward has is a live warrant (M4): a
     // warrant may not be evicted by gossip, so when there is nothing else to
     // drop, the gossip is what gives way.
-    let Some(notice_id) = world.notices.raise(
+    let Some(notice_id) = raise(
+        &mut world.notices,
         about,
         deed,
         place,
@@ -3384,7 +3414,35 @@ fn settle_notice(
     if !crate::notices::may_settle(world, actor_id, notice) {
         return Err(ActionError::new(
             ActionErrorCode::InvalidAction,
-            "only those who serve the city's law - or the one who was wronged - can take a word off the ward's tongues",
+            if notice.from_finding() {
+                "that word is a finding's order - only the one whose finding it is can take it off the ward's tongues"
+            } else {
+                "only those who serve the city's law - or the one who was wronged - can take a word off the ward's tongues"
+            },
+        ));
+    }
+    // A finding's order still standing is not taken off the ward's tongues:
+    // its issuer ending it is a recall (M7), which travels as the order did,
+    // lets a prisoner held on it go as any recall does, and leaves the order
+    // its record to the end.
+    if notice.from_finding() && !notice.answered() {
+        let line = notice.line();
+        let game_days = world.current_time.map_or(0.0, |time| time.game_days());
+        crate::orders::recall_on(
+            world,
+            notice_id,
+            actor_id,
+            "recalled by its issuer".into(),
+            game_days,
+        );
+        world
+            .characters
+            .get_mut(actor_id)
+            .expect("the settler is in the world")
+            .remember_percept(format!("You recalled your finding's order: {line}"));
+        return Ok(format!(
+            "{} recalls the order: {line}",
+            world.characters[actor_id].name()
         ));
     }
     let notice = world.notices.settle(notice_id).expect("just found above");
@@ -3448,22 +3506,26 @@ fn summon(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String,
             "that word names nobody you could summon - raise a word that names the accused first",
         ));
     }
-    match notice.rung() {
-        crate::notices::Rung::Summoned => {
-            return Err(ActionError::new(
-                ActionErrorCode::InvalidAction,
-                format!(
-                    "notice {notice_id} already carries a summons; nothing but settling it answers one"
-                ),
-            ));
-        }
-        crate::notices::Rung::Warranted => {
-            return Err(ActionError::new(
-                ActionErrorCode::InvalidAction,
-                format!("notice {notice_id} is past summoning - a warrant already stands"),
-            ));
-        }
-        crate::notices::Rung::Hearsay | crate::notices::Rung::Word => {}
+    // An order, even one discharged, is past summoning: what it ordered is
+    // done, or under way.
+    if notice.order.is_some() {
+        let stands = if notice.answered() {
+            "its warrant is discharged"
+        } else {
+            "a warrant already stands"
+        };
+        return Err(ActionError::new(
+            ActionErrorCode::InvalidAction,
+            format!("notice {notice_id} is past summoning - {stands}"),
+        ));
+    }
+    if notice.summons.is_some() {
+        return Err(ActionError::new(
+            ActionErrorCode::InvalidAction,
+            format!(
+                "notice {notice_id} already carries a summons; nothing but settling it answers one"
+            ),
+        ));
     }
     let accused = notice.accused.clone().expect("checked above");
 
@@ -3636,9 +3698,7 @@ fn seize(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
     // shut the second: an old warrant on another word would shoulder aside the
     // fresh word the officer says she is acting on, and refuse her a seizure
     // that naming nothing at all would have allowed.
-    let authority = world
-        .notices
-        .warrant_against(&target_id)
+    let authority = crate::notices::warrant_against(world, &target_id, actor_id)
         .filter(|notice| named.is_none_or(|named| named == notice.id))
         .or_else(|| {
             world
@@ -3683,7 +3743,7 @@ pub(crate) fn take_into_charge(
     // a drive-mode poke with no notice at all still takes the nearest arch.
     let warranted = notice_id
         .and_then(|notice_id| world.notices.get(notice_id))
-        .is_some_and(|notice| notice.warrant);
+        .is_some_and(|notice| notice.rung() == crate::notices::Rung::Warranted);
     let station = warranted
         .then(|| crate::custody::stone_house(&world.places))
         .flatten()
@@ -3748,15 +3808,24 @@ pub(crate) fn take_into_charge(
     // Everyone in earshot sees it happen — a seizure in the street is public by
     // nature, and a hue and cry is how this world's law works at all.
     let witnesses = nearby(world, officer_id, HEARING_RADIUS_M);
+    let grounds = notice_id
+        .and_then(|notice_id| world.notices.get(notice_id))
+        .and_then(|notice| crate::orders::grounds_of(world, notice));
     let lines: Vec<(ActorId, String)> = witnesses
         .iter()
         .map(|witness| {
             let who = cap_first(&identify_ids(world, witness, officer_id));
             let whom = identify_ids(world, witness, target_id);
             let line = if witness == target_id {
-                format!(
-                    "{who} has taken you in charge for {station_name}; you walk with them, and only settling the ward's word ends it: {notice_line}"
-                )
+                match &grounds {
+                    Some((issuer, office)) => format!(
+                        "{who} has taken you in charge for {station_name}; you walk with them, and you are {}: {notice_line}",
+                        crate::orders::held_on_a_finding(world, target_id, issuer, *office)
+                    ),
+                    None => format!(
+                        "{who} has taken you in charge for {station_name}; you walk with them, and only settling the ward's word ends it: {notice_line}"
+                    ),
+                }
             } else {
                 format!("{who} took {whom} in charge for {station_name}")
             };
@@ -3813,6 +3882,14 @@ fn grab(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, A
         return Err(ActionError::new(
             ActionErrorCode::InvalidAction,
             "only those who serve the city's law lay hands on anyone",
+        ));
+    }
+    // Nobody in the law's hands keeps anybody (`custody::keeps`), themselves
+    // least: an officer held on a warrant takes hold of nobody.
+    if world.custody.holds(actor_id) {
+        return Err(ActionError::new(
+            ActionErrorCode::InvalidAction,
+            "you are in the law's hands yourself, and the held lay hands on nobody",
         ));
     }
     let distance = world.characters[actor_id]
@@ -3881,16 +3958,27 @@ fn release(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
     // at the threshold. An unrelated townsman cannot open a door that is a
     // person; a sergeant who walks up and says "let them out" can. The test is
     // `custody::keeps`, which the sheet reads too — a door the prompt offers and
-    // the verb refuses is worse than no door at all.
-    let _ = record;
+    // the verb refuses is worse than no door at all. A hold on a finding is its
+    // issuer's alone (M7), and nobody held lets anybody go.
+    let grounded = crate::orders::grounds(world, record).is_some();
     if !crate::custody::keeps(world, actor_id, &target_id) {
         return Err(ActionError::new(
             ActionErrorCode::InvalidAction,
-            "they are not yours to release - only those who hold them, or the law standing over them, can",
+            if world.custody.holds(actor_id) {
+                "you are in the law's hands yourself - only those who keep you let you go"
+            } else if grounded {
+                "they are held on a finding - only its issuer, or the review, lets them go"
+            } else {
+                "they are not yours to release - only those who hold them, or the law standing over them, can"
+            },
         ));
     }
     let record = world.custody.release(&target_id).expect("found above");
     let station = record.station.name.clone();
+    if let Some(notice_id) = record.notice_id {
+        let game_days = world.current_time.map_or(0.0, |time| time.game_days());
+        crate::orders::released(world, notice_id, actor_id, game_days);
+    }
     // Earshot of the *releaser*, exactly as the seizure fans out from the
     // officer: `nearby` excludes its own origin, so a circle centred on the
     // prisoner is the one circle the prisoner is not in — and the whole point

@@ -219,6 +219,13 @@ pub enum BridgeCommand {
         request_id: String,
         examiner: ActorId,
     },
+    /// The Case tab's agree control (M7): take up the offered agreement
+    /// `agreement` with its other party, who must be in earshot. Like
+    /// `PlayerAsk` it carries no position.
+    PlayerAgree {
+        request_id: String,
+        agreement: String,
+    },
     /// The O and L keys (M5): open, close, lock or unlock the rooms layer's
     /// door `door` within reach. Reach is the first thing the engine checks,
     /// so it carries a position like an offer.

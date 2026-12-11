@@ -36,13 +36,21 @@
 //! **Refusal has a floor** (M4). A word that nobody answers used to decay and
 //! nothing else; now it climbs. An officer out of patience calls the accused to
 //! answer by a named office bell (`summon`), and a summons still live when that
-//! bell rings becomes a **warrant** on the clock edge — after which any law-cast
-//! actor may take the accused anywhere in the city ([`crate::custody`]). Both
-//! rungs clear [`WardNotice::served`], because every rung above the second
-//! assumes the officer keeps being told the accused is standing in front of
-//! them, and a once-ever percept would stall the ladder after one encounter.
-//! A warranted notice is also exempt from oldest-out eviction: a warrant ends
-//! because somebody ended it, never because the ward changed the subject.
+//! bell rings becomes a **warrant** on the clock edge — a cried order
+//! ([`crate::orders`]), after which any law-cast actor may take the accused
+//! anywhere in the city ([`crate::custody`]). Both rungs clear
+//! [`WardNotice::served`], because every rung above the second assumes the
+//! officer keeps being told the accused is standing in front of them, and a
+//! once-ever percept would stall the ladder after one encounter. A warranted
+//! notice is also exempt from oldest-out eviction: a warrant ends because
+//! somebody ended it, never because the ward changed the subject.
+//!
+//! Hearsay (M7) climbs no higher than the summons: a word had at second hand
+//! never becomes a warrant ([`Notices::issue_warrants`]).
+//!
+//! A finding's order (M7) rides a notice too, but it is no gossip: only the law
+//! who have had it carry it ([`carries`]), and once it is discharged nobody
+//! does.
 //!
 //! Settlement is what discharges every rung — there is no separate "presented
 //! myself" state. Going and dealing with it *is* restitution, or it is talking
@@ -60,6 +68,7 @@ use crate::{
     clock::Office,
     ids::{ActorId, ItemId},
     marks::{MarkAnchor, MarkKind},
+    orders::{self, Order, OrderState},
     world::World,
 };
 
@@ -160,9 +169,10 @@ pub struct WardNotice {
     /// Rung 3 (M4): the bell the accused was told to answer by, and who told
     /// them. `None` while the word is only a word.
     pub summons: Option<Summons>,
-    /// Rung 4: the summons went unanswered past its own bell. Any law-cast
-    /// actor may now `seize` the accused anywhere in the city.
-    pub warrant: bool,
+    /// Rung 4: an order. A summons that went unanswered past its own bell
+    /// carries a cried one, and any law-cast actor may `seize` the accused
+    /// anywhere in the city; a finding's order only those who have had it.
+    pub order: Option<Order>,
     /// The raiser was told; they did not witness the deed.
     pub hearsay: bool,
     /// Law-cast carriers already served the face-to-face percept, once each.
@@ -185,22 +195,30 @@ impl WardNotice {
         if let Some(since) = &self.since {
             line.push_str(&format!("; the word since {since}"));
         }
-        if self.warrant {
+        if self.from_finding() {
+            line.push_str("; a finding orders them taken to the Stone House");
+        } else if self.answered() {
+            line.push_str("; its warrant is discharged");
+        } else if self.order.is_some() {
             line.push_str("; a warrant stands, and any who serve the law may take them");
         } else if let Some(summons) = &self.summons {
             line.push_str(&format!(
                 "; summoned to answer by {}",
                 summons.office.label()
             ));
+            if self.hearsay {
+                line.push_str(", but had at second hand, so no warrant can follow");
+            }
         } else if self.hearsay {
             line.push_str("; had at second hand, and nobody saw it");
         }
         line
     }
 
-    /// How far up the ladder this word has climbed.
+    /// How far up the ladder this word has climbed. A discharged order no
+    /// longer warrants anything.
     pub fn rung(&self) -> Rung {
-        if self.warrant {
+        if self.order.is_some() && !self.answered() {
             Rung::Warranted
         } else if self.summons.is_some() {
             Rung::Summoned
@@ -209,6 +227,23 @@ impl WardNotice {
         } else {
             Rung::Word
         }
+    }
+
+    /// Whether this word carries a finding's order.
+    pub fn from_finding(&self) -> bool {
+        self.order
+            .as_ref()
+            .is_some_and(|order| order.inquiry.is_some())
+    }
+
+    /// Whether its order has been discharged. An order carried out, or let go,
+    /// is never a warrant to take its subject again. A finding's word then
+    /// asks nothing of anybody; a cried word still stands against its subject
+    /// until it dies down, and giving back what was taken still answers it.
+    pub fn answered(&self) -> bool {
+        self.order
+            .as_ref()
+            .is_some_and(|order| order.state() == OrderState::Discharged)
     }
 }
 
@@ -302,7 +337,11 @@ impl Notices {
         taken: Option<ItemId>,
     ) -> Option<u64> {
         if self.live.len() >= NOTICES_MAX_LIVE {
-            let Some(oldest) = self.live.iter().position(|notice| !notice.warrant) else {
+            let Some(oldest) = self
+                .live
+                .iter()
+                .position(|notice| notice.rung() != Rung::Warranted)
+            else {
                 return None;
             };
             self.live.remove(oldest);
@@ -321,7 +360,7 @@ impl Notices {
             wronged,
             taken,
             summons: None,
-            warrant: false,
+            order: None,
             hearsay,
             served: BTreeSet::new(),
         });
@@ -337,11 +376,15 @@ impl Notices {
         self.live.iter().find(|notice| notice.id == id)
     }
 
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut WardNotice> {
+        self.live.iter_mut().find(|notice| notice.id == id)
+    }
+
     /// Rung 3 (M4): call the accused to answer by `office`, which rings at
     /// `due_game_days`. Clears `served`, so every law carrier is confronted
     /// afresh — that is precisely the moment they should look at the accused
     /// again. Returns `false` for an unknown notice or one already summoned or
-    /// warranted; there is no un-summoning.
+    /// carrying an order; there is no un-summoning.
     pub fn summon(
         &mut self,
         id: u64,
@@ -352,7 +395,7 @@ impl Notices {
         let Some(notice) = self.live.iter_mut().find(|notice| notice.id == id) else {
             return false;
         };
-        if notice.summons.is_some() || notice.warrant {
+        if notice.summons.is_some() || notice.order.is_some() {
             return false;
         }
         notice.summons = Some(Summons {
@@ -365,37 +408,31 @@ impl Notices {
     }
 
     /// Rung 4, on the clock edge: every summons whose named bell has now rung
-    /// while its word still stands becomes a warrant. Returns the ids that just
-    /// changed, so the caller can tell the ward. Driven from `Engine::poll`
-    /// beside [`Self::expire`], because the sim itself is clock-free.
+    /// while its word still stands becomes a warrant, carrying a cried order.
+    /// Returns the ids that just changed, so the caller can tell the ward.
+    /// Driven from `Engine::poll` beside [`Self::expire`], because the sim
+    /// itself is clock-free.
     ///
-    /// An undated summons (a clock-less world) never comes due, exactly as an
-    /// undated notice never decays.
+    /// A notice that already carries an order, in whatever state, never gets
+    /// another, and hearsay never hardens (M7): a word had at second hand may
+    /// bring a summons, never a warrant. An undated summons (a clock-less
+    /// world) never comes due, exactly as an undated notice never decays.
     pub fn issue_warrants(&mut self, game_days: f64) -> Vec<u64> {
         let mut issued = Vec::new();
         for notice in &mut self.live {
-            if notice.warrant {
+            if notice.order.is_some() || notice.hearsay {
                 continue;
             }
-            let due = notice
-                .summons
-                .as_ref()
-                .and_then(|summons| summons.due_game_days);
-            if due.is_some_and(|due| game_days >= due) {
-                notice.warrant = true;
+            let Some(summons) = &notice.summons else {
+                continue;
+            };
+            if summons.due_game_days.is_some_and(|due| game_days >= due) {
+                notice.order = Some(Order::cried(summons.office, game_days));
                 notice.served.clear();
                 issued.push(notice.id);
             }
         }
         issued
-    }
-
-    /// Whether a live warrant names this person — the first of `seize`'s two
-    /// doors (M4).
-    pub fn warrant_against(&self, accused: &ActorId) -> Option<&WardNotice> {
-        self.live
-            .iter()
-            .find(|notice| notice.warrant && notice.accused.as_ref() == Some(accused))
     }
 
     /// `seize`'s **second door**: the lore's *immediate breach of the peace the
@@ -436,7 +473,10 @@ impl Notices {
         let mut against: Vec<&WardNotice> = self
             .live
             .iter()
-            .filter(|notice| notice.accused.as_ref() == Some(accused))
+            .filter(|notice| {
+                notice.accused.as_ref() == Some(accused)
+                    && !(notice.from_finding() && notice.answered())
+            })
             .collect();
         against.sort_by(|left, right| {
             right
@@ -458,12 +498,16 @@ impl Notices {
         self.live.is_empty()
     }
 
-    /// Drop every notice whose life has run out. Undated notices never decay.
+    /// Drop every notice whose life has run out. Undated notices never decay,
+    /// and a finding's order stands until it is discharged: it ends because
+    /// somebody ended it, and its record with it, never because the ward
+    /// stopped talking.
     pub fn expire(&mut self, game_days: f64) {
         self.live.retain(|notice| {
-            notice
-                .raised_game_days
-                .is_none_or(|raised| game_days - raised < NOTICE_LIFE_GAME_DAYS)
+            (notice.from_finding() && !notice.answered())
+                || notice
+                    .raised_game_days
+                    .is_none_or(|raised| game_days - raised < NOTICE_LIFE_GAME_DAYS)
         });
     }
 }
@@ -482,18 +526,22 @@ pub fn is_law(character: &Character) -> bool {
 /// Everyone else comes through a deterministic roll against their talkativeness
 /// — the same "hash, never a fresh draw" idiom as `attention::opens_first`, so
 /// which gossips repeat a story is reproducible in tests and drive scripts.
+///
+/// A finding's order is the exception: it is carried by exactly those who hold
+/// it ([`orders::holds`], the one notion of having it), and by nobody once it
+/// is discharged.
 pub fn carries(world: &World, actor_id: &ActorId, notice_id: u64) -> bool {
     let Some(character) = world.characters.get(actor_id) else {
         return false;
     };
+    let notice = world.notices.get(notice_id);
+    if let Some(notice) = notice.filter(|notice| notice.from_finding()) {
+        return !notice.answered() && orders::holds(world, notice, actor_id);
+    }
     if is_law(character) {
         return true;
     }
-    if world
-        .notices
-        .get(notice_id)
-        .is_some_and(|notice| notice.wronged.as_ref() == Some(actor_id))
-    {
+    if notice.is_some_and(|notice| notice.wronged.as_ref() == Some(actor_id)) {
         return true;
     }
     let mut hasher = DefaultHasher::new();
@@ -523,10 +571,29 @@ pub fn carrier_ids(world: &World, notice_id: u64, except: &ActorId) -> Vec<Actor
         .collect()
 }
 
+/// Whether a live warrant names `accused` that `seizer` holds — the first of
+/// `seize`'s two doors (M4). Any of the law holds a cried order; a finding's
+/// order only those who have had it ([`orders::holds`]).
+pub fn warrant_against<'w>(
+    world: &'w World,
+    accused: &ActorId,
+    seizer: &ActorId,
+) -> Option<&'w WardNotice> {
+    world.notices.live.iter().find(|notice| {
+        notice.rung() == Rung::Warranted
+            && notice.accused.as_ref() == Some(accused)
+            && orders::holds(world, notice, seizer)
+    })
+}
+
 /// Who may end this word: the law cast, exactly as they may raise one — and
 /// the wronged party named on it, whether or not they serve the law. It is the
-/// boy's own spark; forgiving it is his to do.
+/// boy's own spark; forgiving it is his to do. A finding's order is its
+/// issuer's alone to end.
 pub fn may_settle(world: &World, actor_id: &ActorId, notice: &WardNotice) -> bool {
+    if notice.from_finding() {
+        return orders::grounds_of(world, notice).is_some_and(|(issuer, _)| issuer == *actor_id);
+    }
     notice.wronged.as_ref() == Some(actor_id) || world.characters.get(actor_id).is_some_and(is_law)
 }
 
@@ -542,7 +609,7 @@ pub fn restitution_candidates(world: &World, giver: &ActorId, acceptor: &ActorId
         .notices
         .live
         .iter()
-        .filter(|notice| notice.accused.as_ref() == Some(giver))
+        .filter(|notice| notice.accused.as_ref() == Some(giver) && !notice.from_finding())
         .filter(|notice| acceptor_is_law || notice.wronged.as_ref() == Some(acceptor))
         .map(|notice| notice.id)
         .collect()
@@ -571,7 +638,8 @@ pub fn settle_on_return(
     let mut settled = Vec::new();
     let live = std::mem::take(&mut world.notices.live);
     for notice in live {
-        let answers = notice.accused.as_ref() == Some(giver)
+        let answers = !notice.from_finding()
+            && notice.accused.as_ref() == Some(giver)
             && notice.wronged.as_ref() == Some(acceptor)
             && (acceptor_is_player || notice.taken.as_ref() == Some(item_id));
         if answers {
@@ -633,7 +701,10 @@ pub fn confront(world: &mut World) {
             if officer.id() == accused {
                 continue;
             }
-            if notice.served.contains(officer.id()) || !is_law(officer) {
+            if notice.served.contains(officer.id())
+                || !is_law(officer)
+                || !carries(world, officer.id(), notice.id)
+            {
                 continue;
             }
             // The walls `characters_within` keeps, last because it is the
@@ -712,9 +783,10 @@ pub fn chalk_the_debtors(world: &mut World, game_days: f64) -> Vec<String> {
         .live
         .iter()
         .filter(|notice| {
-            notice
-                .raised_game_days
-                .is_some_and(|raised| game_days - raised > CROSS_AFTER_GAME_DAYS)
+            !(notice.from_finding() && notice.answered())
+                && notice
+                    .raised_game_days
+                    .is_some_and(|raised| game_days - raised > CROSS_AFTER_GAME_DAYS)
         })
         .filter_map(|notice| notice.accused.clone())
         .collect();
@@ -940,19 +1012,14 @@ mod tests {
             notices.issue_warrants(4.0).is_empty(),
             "a warrant issues once"
         );
-        assert!(
-            notices
-                .warrant_against(&ActorId::from_raw("thief"))
-                .is_some()
+        assert_eq!(
+            notices.against(&ActorId::from_raw("thief"))[0].rung(),
+            Rung::Warranted
         );
 
         // Settling is the one discharge, and it takes the warrant with it.
         notices.settle(id);
-        assert!(
-            notices
-                .warrant_against(&ActorId::from_raw("thief"))
-                .is_none()
-        );
+        assert!(notices.against(&ActorId::from_raw("thief")).is_empty());
     }
 
     /// Every rung change re-arms the face-to-face percept: an officer already
