@@ -9686,6 +9686,31 @@ fn an_office_lag_is_always_walked_off_inside_its_own_office() {
     }
 }
 
+/// A round's leg may name a room: a node of the rooms layer, by its id.
+#[test]
+fn a_leg_naming_a_rooms_node_goes_there() {
+    let rounds: RoundsDoc = serde_json::from_value(json!({
+        "workplaces": {}, "archetypes": {}, "occupations": {},
+        "routes": {"p0001": {"legs": [
+            {"from": "dayspring", "at": "hall_post", "doing": "work"}
+        ]}}
+    }))
+    .expect("a rounds document");
+    let legs = |nav: &NavData| {
+        let (resolver, id) = (PlaceResolver::new(nav), ActorId::from_raw("p0001"));
+        build_legs(&rounds, &resolver, &BTreeMap::new(), &id, None, None, Vec3::ZERO).0
+    };
+    let nav = nav();
+    assert!(legs(&nav).is_empty(), "the streets alone have no such place");
+
+    let nav = nav
+        .with_rooms(crate::rooms::ROOMS_JSON)
+        .expect("the rooms layer attaches");
+    let legs = legs(&nav);
+    assert_eq!(legs.len(), 1);
+    assert_eq!((legs[0].at, legs[0].label.as_str()), (HALL_POST, "hall_post"));
+}
+
 /// Sent from the hall post upstairs to an off-graph spot in the yard below, a
 /// walker comes down the dev building's stair and ends on the spot itself: no
 /// connector may cut across the plane before the stair foot.

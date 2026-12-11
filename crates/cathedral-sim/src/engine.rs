@@ -1726,10 +1726,7 @@ impl Checkpoint {
         }
         let current = geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters);
         if self.geometry != current {
-            return Err(RestoreError::Geometry {
-                saved: self.geometry,
-                current,
-            });
+            return Err(RestoreError::Geometry);
         }
         self.whole(&config.player_id).map_err(RestoreError::Invalid)
     }

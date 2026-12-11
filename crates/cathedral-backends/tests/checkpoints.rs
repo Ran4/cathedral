@@ -34,11 +34,12 @@ use cathedral_backends::{
     world_data::load_world_seed,
 };
 use cathedral_sim::{
-    ActorId, AreaMap, BodySlot, Capabilities, Checkpoint, Cognition, CognitionBusy, Engine,
-    EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition, IdleCognitionMode, ItemId,
-    NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv,
-    RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig,
-    TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed,
+    ActorId, AreaMap, BodySlot, CHECKPOINT_VERSION, Capabilities, Checkpoint, Cognition,
+    CognitionBusy, Engine, EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition,
+    IdleCognitionMode, ItemId, NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts,
+    Office, PromptEnv, RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate,
+    StageConfig, TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock,
+    WorldSeed,
     agreements::AgreementState, custody::Confinement, inquiry::Lodged, knowledge, off_plane,
     orders::{Order, OrderState}, rooms::{DoorState, ROOMS_JSON}, things::{self, End, FurnitureOp},
 };
@@ -2279,7 +2280,26 @@ fn a_save_of_another_version_or_city_or_with_a_body_nowhere_is_refused() {
     let saved = geometry["geometry"].as_u64().expect("a fingerprint");
     geometry["geometry"] = Value::from(saved ^ 1);
     let refused = City::from_checkpoint(serde_json::from_value(geometry).expect("decodes"), 0);
-    assert!(matches!(refused, Err(RestoreError::Geometry { .. })));
+    assert_eq!(
+        refused.err().expect("refused").to_string(),
+        "the city has been rebuilt since this save was made"
+    );
+
+    // A slot of another format is refused on its header alone.
+    let dir = std::env::temp_dir().join(format!("cathedral-old-save-{}", std::process::id()));
+    let mut checkpoint = a.engine.checkpoint(a.now);
+    checkpoint.version = 1;
+    let host = HostSave::default();
+    save::write_slot(&dir, "old", &SaveGame { checkpoint, host }).expect("writes");
+    let refused = save::read_slot(&dir, "old").err();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        refused,
+        Some(format!(
+            "slot old is from another build of the game (save format 1; this one reads \
+             {CHECKPOINT_VERSION})"
+        ))
+    );
 
     // A NaN cannot even be written as JSON (it becomes `null`, which no
     // position decodes from), and a checkpoint that carries one in memory is

@@ -530,8 +530,8 @@ impl OpenSpec {
 }
 
 /// Resolves a leg's `at` string to a world point: a nav place display name, a
-/// nav site id or name, or the keywords `home` / `workplace` (handled by the
-/// caller). Built once per seed.
+/// nav site id or name, a rooms layer node's id, or the keywords `home` /
+/// `workplace` (handled by the caller). Built once per seed.
 struct PlaceResolver<'a> {
     nav: &'a NavData,
     site_by_key: HashMap<String, usize>,
@@ -547,7 +547,8 @@ impl<'a> PlaceResolver<'a> {
         Self { nav, site_by_key }
     }
 
-    /// A named place/site to a walkable point, or `None` if it is not in the graph.
+    /// A named place, site or rooms node to a walkable point, or `None` if it
+    /// is not in the graph.
     fn resolve(&self, name: &str) -> Option<Vec3> {
         if let Some(place) = self.nav.place(name) {
             return Some(self.nav.node_point(place.node));
@@ -555,6 +556,10 @@ impl<'a> PlaceResolver<'a> {
         self.site_by_key
             .get(name)
             .map(|&node| self.nav.node_point(node))
+            .or_else(|| {
+                let mut nodes = self.nav.rooms().nodes.iter();
+                nodes.find(|node| node.id == name).map(|node| node.at)
+            })
     }
 
     /// [`resolve`], but preferring the open site's interior node over the street

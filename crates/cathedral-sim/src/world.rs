@@ -353,8 +353,17 @@ impl World {
         self.shelters.at(position)
     }
 
+    /// What covers somebody at `position`, as the weather line names it: the
+    /// shelter's label, or a plain roof in one of the rooms layer's rooms.
+    pub fn cover_label(&self, position: Vec3) -> Option<&str> {
+        self.shelters.label_at(position).or_else(|| {
+            let space = self.nav.as_ref()?.rooms().space_of(position);
+            space.map(|_| "a roof")
+        })
+    }
+
     pub fn is_sheltered(&self, position: Vec3) -> bool {
-        self.shelters.is_sheltered(position)
+        self.cover_label(position).is_some()
     }
 
     /// Seed-time only: a duplicate id is a programmer error, not an

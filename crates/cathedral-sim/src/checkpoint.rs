@@ -58,7 +58,7 @@ impl fmt::Display for CheckpointLabel {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RestoreError {
     Version { found: u32 },
-    Geometry { saved: u64, current: u64 },
+    Geometry,
     Invalid(String),
 }
 
@@ -67,12 +67,10 @@ impl fmt::Display for RestoreError {
         match self {
             Self::Version { found } => write!(
                 f,
-                "save format {found} is not this build's {CHECKPOINT_VERSION}"
+                "the save is from another build of the game (save format {found}; this one reads \
+                 {CHECKPOINT_VERSION})"
             ),
-            Self::Geometry { saved, current } => write!(
-                f,
-                "the save was made on other city geometry ({saved:016x}, now {current:016x})"
-            ),
+            Self::Geometry => write!(f, "the city has been rebuilt since this save was made"),
             Self::Invalid(reason) => write!(f, "the saved world is not valid: {reason}"),
         }
     }

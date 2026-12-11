@@ -13,8 +13,8 @@ use cathedral_sim::{
     ActionError, ActionErrorCode, ActorId, BodySlot, Capabilities, Character, CharacterSheet,
     Control, EconomicClass, Engine, EngineCommand, EngineConfig, EngineMessage, FactId,
     FakeCognition, Item, ItemId, Movement, NavData, NullSight, NullTranscription, NullTts, Office,
-    PlaceRegistry, Presence, TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed,
-    apply_action, context_hash, emit_sound,
+    PlaceRegistry, PrecipitationKind, Presence, TtsBackendKind, Vec3, WALK_Y, WeatherKind,
+    WeatherSample, World, WorldClock, WorldSeed, apply_action, context_hash, emit_sound,
     inquiry::{self, Inquiry, Lodged, Wanted},
     knowledge::FactView,
     notices::confront,
@@ -85,20 +85,19 @@ fn rooms_json_is_well_authored() {
         }
     }
 
-    assert!(
-        !off_plane(rooms.nodes[0].at),
-        "the stair foot stands on the walk plane"
-    );
-    for node in &rooms.nodes[1..] {
-        assert!(
-            off_plane(node.at),
-            "{} must be above the walk plane",
-            node.id
-        );
+    // A node on the walk plane, a stair's foot or a post, is in the street.
+    for node in rooms.nodes.iter().filter(|node| !off_plane(node.at)) {
+        assert_eq!(node.at.y, WALK_Y, "{} is off the plane", node.id);
+        assert_eq!(rooms.space_of(node.at), None, "{} is indoors", node.id);
     }
 
     for threshold in &rooms.thresholds {
         let at = rooms.nodes[threshold.node].at;
+        assert!(
+            off_plane(at),
+            "{} stands on the walk plane, where the ground routes are",
+            threshold.id
+        );
         assert!(
             jamb_distance(at, threshold.jambs) <= 0.05,
             "{}'s node is not on its jamb line",
@@ -203,42 +202,46 @@ fn rooms_json_refuses_repeated_or_roomless_furniture() {
     assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(3));
 }
 
+/// The street nodes the layered node `layered` is linked to.
+fn street_links(nav: &NavData, layered: usize) -> Vec<usize> {
+    let links = nav.adjacency()[layered].iter().map(|edge| edge.to);
+    links.filter(|&to| to < nav.baked_node_count()).collect()
+}
+
 #[test]
-fn with_rooms_appends_after_the_baked_nodes_and_links_the_foot() {
+fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
     let street = street_nav();
     let nav = layered_nav();
     let rooms = nav.rooms();
-    let foot = nav.baked_node_count();
+    let baked = nav.baked_node_count();
 
-    assert_eq!(foot, street.node_count());
+    assert_eq!(baked, street.node_count());
     assert_eq!(nav.node_count(), street.node_count() + rooms.nodes.len());
-    for (i, node) in rooms.nodes.iter().enumerate() {
-        assert_eq!(nav.node_point(foot + i), node.at, "{}", node.id);
-    }
 
-    let links: Vec<usize> = nav.adjacency()[foot]
-        .iter()
-        .map(|edge| edge.to)
-        .filter(|&to| to < foot)
-        .collect();
-    assert_eq!(links.len(), 1, "the foot hangs off exactly one street node");
-    let link = links[0];
-    assert!(nav.node_point(foot).distance(nav.node_point(link)) <= 30.0);
-    assert!(nav.segment_walkable_exact(nav.node_point(foot), nav.node_point(link)));
-    for layered in foot + 1..nav.node_count() {
-        assert!(
-            nav.adjacency()[layered].iter().all(|edge| edge.to >= foot),
-            "only the foot touches the streets"
-        );
+    let mut linked = Vec::new();
+    for (i, node) in rooms.nodes.iter().enumerate() {
+        assert_eq!(nav.node_point(baked + i), node.at, "{}", node.id);
+        let links = street_links(&nav, baked + i);
+        if off_plane(node.at) {
+            assert!(links.is_empty(), "{} touches the streets", node.id);
+            continue;
+        }
+        assert_eq!(links.len(), 1, "{} hangs off one street node", node.id);
+        let link = nav.node_point(links[0]);
+        assert!(node.at.distance(link) <= 30.0, "{}", node.id);
+        assert!(nav.segment_walkable_exact(node.at, link), "{}", node.id);
+        linked.extend(links);
     }
-    for baked in 0..foot {
-        let gained = nav.adjacency()[baked].len() - street.adjacency()[baked].len();
-        assert_eq!(gained, usize::from(baked == link), "node {baked}");
+    assert!(!linked.is_empty(), "there is a way up");
+    for n in 0..baked {
+        let gained = nav.adjacency()[n].len() - street.adjacency()[n].len();
+        let links = linked.iter().filter(|&&link| link == n).count();
+        assert_eq!(gained, links, "node {n}");
     }
 
     let post = rooms.nodes[node(rooms, "hall_post")].at;
     assert!(
-        nav.nearest_node(post.x, post.z).unwrap() < foot,
+        nav.nearest_node(post.x, post.z).unwrap() < baked,
         "street snapping never answers a layered node"
     );
 }
@@ -247,12 +250,7 @@ fn with_rooms_appends_after_the_baked_nodes_and_links_the_foot() {
 fn ground_routes_never_enter_the_layer() {
     let street = street_nav();
     let nav = layered_nav();
-    let foot = nav.baked_node_count();
-    let link = nav.adjacency()[foot]
-        .iter()
-        .map(|edge| edge.to)
-        .find(|&to| to < foot)
-        .expect("the foot is linked");
+    let baked = nav.baked_node_count();
 
     let places = street.places();
     let mut pairs: Vec<(Vec3, Vec3)> = Vec::new();
@@ -261,10 +259,12 @@ fn ground_routes_never_enter_the_layer() {
             pairs.push((street.node_point(a.node), street.node_point(b.node)));
         }
     }
-    // The one baked node whose adjacency changed, both ways.
-    for b in places.iter().step_by(7) {
-        pairs.push((street.node_point(link), street.node_point(b.node)));
-        pairs.push((street.node_point(b.node), street.node_point(link)));
+    // The baked nodes whose adjacency changed, both ways.
+    for link in (baked..nav.node_count()).flat_map(|n| street_links(&nav, n)) {
+        for b in places.iter().step_by(7) {
+            pairs.push((street.node_point(link), street.node_point(b.node)));
+            pairs.push((street.node_point(b.node), street.node_point(link)));
+        }
     }
     assert!(pairs.len() > 50);
 
@@ -273,13 +273,73 @@ fn ground_routes_never_enter_the_layer() {
         let route = nav.route_between(from, to);
         assert_eq!(route, expected, "{from:?} -> {to:?}");
         if let Some(route) = route {
-            assert!(route.nodes.iter().all(|&n| n < foot));
+            assert!(route.nodes.iter().all(|&n| n < baked));
             assert_eq!(
                 nav.offset_route(&route, 0.6),
                 street.offset_route(&route, 0.6)
             );
         }
     }
+}
+
+/// `rooms.json` with a second stair, from the inner chamber down to `foot`.
+fn two_stair_rooms(foot: Vec3) -> String {
+    let mut doc: serde_json::Value = serde_json::from_str(ROOMS_JSON).expect("rooms.json is JSON");
+    let nodes = doc["nodes"].as_array_mut().expect("a node list");
+    nodes.push(json!({"id": "back_foot", "at": [foot.x, foot.y, foot.z]}));
+    let edges = doc["edges"].as_array_mut().expect("an edge list");
+    edges.push(json!(["inner_post", "back_foot"]));
+    doc.to_string()
+}
+
+/// A building with a stair into each of two streets is a way up from either
+/// and a way down to either, and a way through for nobody: a walk between the
+/// streets goes the 700 m round, as if it were not there. The second stair
+/// here comes down in the yard behind the dev building.
+#[test]
+fn a_second_stair_is_a_way_up_and_down_and_never_a_way_through() {
+    let street = street_nav();
+    let nav = street_nav()
+        .with_rooms(&two_stair_rooms(Vec3::new(190.0, WALK_Y, -458.0)))
+        .expect("both stairs have a street");
+    let baked = nav.baked_node_count();
+    let at = |id: &str| baked + node(nav.rooms(), id);
+    let (front, back) = (
+        street_links(&nav, at("foot"))[0],
+        street_links(&nav, at("back_foot"))[0],
+    );
+    let route = |from: usize, to: usize| nav.route_nodes(from, to).expect("a route");
+
+    // It would be a short cut.
+    let round = street.route_nodes(front, back).expect("a street route");
+    let through = route(at("foot"), back);
+    assert!(through.nodes.contains(&at("inner_post")));
+    assert!(through.length_m < 70.0 && round.length_m > 700.0);
+
+    for (from, to) in [(front, back), (back, front)] {
+        assert_eq!(nav.route_nodes(from, to), street.route_nodes(from, to));
+        let reach = nav.distances_from(from);
+        assert_eq!(reach[..baked], street.distances_from(from));
+        assert!(reach[baked..].iter().all(Option::is_some));
+    }
+
+    for (outside, foot) in [(front, at("foot")), (back, at("back_foot"))] {
+        for room in [at("hall_post"), at("inner_post")] {
+            assert_eq!(route(outside, room).nodes[1], foot, "up the nearer stair");
+            let down = route(room, outside).nodes;
+            assert_eq!(down[down.len() - 2], foot, "down the nearer stair");
+        }
+    }
+}
+
+/// A foot with no clear way to a street is refused by name: here inside the
+/// dev building's own ground storey.
+#[test]
+fn a_foot_no_street_reaches_is_refused_by_name() {
+    let error = street_nav()
+        .with_rooms(&two_stair_rooms(Vec3::new(178.0, WALK_Y, -458.0)))
+        .expect_err("walled in");
+    assert!(error.message.contains("back_foot"), "{error}");
 }
 
 /// An NPC with nothing to do but walk `path`.
@@ -1008,6 +1068,37 @@ fn a_swallowed_key_comes_back_the_same_key() {
         door(&mut engine, 22.0, "dev_door_c", DoorOp::Unlock, inside),
         Err("no key you hold fits the inner door".into())
     );
+}
+
+// ------------------------------------------------------------------ weather
+
+/// A tenant at work upstairs is under a roof in the rain, and the sheet says
+/// so; somebody in the yard below is out in it.
+#[test]
+fn it_does_not_rain_indoors() {
+    let nav = Arc::new(layered_nav());
+    let mut world = door_world(&nav);
+    let tenant = ActorId::from_raw("tenant");
+    let yard = ActorId::from_raw("yard");
+    world.add_character(body(&tenant, layer_point(nav.rooms(), "hall_post")));
+    world.add_character(body(&yard, BELOW_THE_GALLERY));
+    world.current_time = Some(WorldClock::new(3600.0, Office::HighWick, 0, 0.05).at(0.0));
+    let mut rain = WeatherSample::CLEAR;
+    rain.kind = WeatherKind::Rain;
+    rain.precipitation_kind = PrecipitationKind::Rain;
+    rain.precipitation = 0.58;
+    world.current_weather = Some(rain);
+
+    let env = prompt_support::prompt_env();
+    let weather = |who: &ActorId| {
+        let sheet = render_sheet_value(&world, who, None, &env).expect("a sheet");
+        let line = &sheet["you_are"]["weather"];
+        line.as_str().expect("a weather line").to_string()
+    };
+    let (inside, outside) = (weather(&tenant), weather(&yard));
+    assert!(inside.contains("you are under a roof"), "{inside}");
+    assert!(!inside.contains("exposed"), "{inside}");
+    assert!(outside.contains("you are exposed to it"), "{outside}");
 }
 
 // ----------------------------------------------------------------- senses

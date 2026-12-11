@@ -1,19 +1,22 @@
 //! The dev building (M5): the two-storey block whose stair, gallery and upper
-//! rooms are `assets/world/rooms.json`'s layer. It stands in the open Bell and
-//! Sluice yard between the `east_inner_wall` road and the east curtain wall,
-//! where no route, place, home, shelter or resident spot depends on the
-//! ground. North is +x and west is +z, so the gallery runs along the west face.
+//! rooms are the `dev_` part of `assets/world/rooms.json`. It stands in the
+//! open Bell and Sluice yard between the `east_inner_wall` road and the east
+//! curtain wall, where no route, place, home, shelter or resident spot depends
+//! on the ground. North is +x and west is +z, so the gallery runs along the
+//! west face.
 //!
 //! The ground storey is one solid mass in the walk band, so the nav bake
 //! carves it out like any building, and its top is the upper floor. The
 //! stair's treads stand on the ground and are carved with it. The gallery, its
 //! rail, the upper walls and the roof all start above head height, so the
 //! street under the gallery stays walkable. The block's outline, floor, eaves
-//! and walls are read off rooms.json's spaces, doorways are cut where it puts
-//! their jambs, and each hangs a leaf that is never in the collision world: a
-//! [`DynamicBarrier`] stops the player while the door is shut. The hall's
-//! furniture (M6) is drawn and collided as rooms.json's boxes; it stands on
-//! the upper floor, above the band the bake reads.
+//! and walls are read off its spaces, and doorways are cut where rooms.json
+//! puts their jambs.
+//!
+//! The doors and furniture here are every building's: each rooms.json doorway
+//! hangs a leaf that is never in the collision world (a [`DynamicBarrier`]
+//! stops the player while the door is shut), and each piece of its furniture
+//! (M6) is drawn and collided as its box, above the band the bake reads.
 
 use bevy::prelude::*;
 use cathedral_sim::{
@@ -56,8 +59,9 @@ enum Part {
     Furniture,
 }
 
-/// Every solid of the building, as `(min, max)` boxes: exactly what
-/// [`build_dev_house`] puts in the collision world, and what the tests walk.
+/// Every solid of the building and of rooms.json's furniture, as `(min, max)`
+/// boxes: exactly what [`build_dev_house`] puts in the collision world, and
+/// what the tests walk.
 pub(crate) fn dev_house_solids() -> Vec<(Vec3, Vec3)> {
     parts()
         .into_iter()
@@ -65,8 +69,16 @@ pub(crate) fn dev_house_solids() -> Vec<(Vec3, Vec3)> {
         .collect()
 }
 
-/// The box round rooms.json's spaces, which is the block's upper storey: its
-/// south face, upper floor and east face at `min`, its north face, eaves and
+/// rooms.json with this building's spaces only, for its boxes and jambs: the
+/// space indices its doors and furniture carry still count the whole file's.
+fn dev_rooms() -> Rooms {
+    let mut rooms = Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses");
+    rooms.spaces.retain(|space| space.id.starts_with("dev_"));
+    rooms
+}
+
+/// The box round the building's spaces, which is its upper storey: its south
+/// face, upper floor and east face at `min`, its north face, eaves and
 /// west (gallery) face at `max`.
 fn block(rooms: &Rooms) -> (Vec3, Vec3) {
     rooms
@@ -77,8 +89,8 @@ fn block(rooms: &Rooms) -> (Vec3, Vec3) {
         })
 }
 
-/// Every line a wall running along `axis` stands on, in order: wherever a
-/// rooms.json space ends across it, so the block's faces and the partition
+/// Every line a wall running along `axis` stands on, in order: wherever one of
+/// the building's spaces ends across it, so the block's faces and the partition
 /// where two spaces meet.
 fn wall_lines(rooms: &Rooms, axis: Axis) -> Vec<f32> {
     let mut lines: Vec<f32> = rooms
@@ -97,7 +109,7 @@ fn wall_lines(rooms: &Rooms, axis: Axis) -> Vec<f32> {
 }
 
 fn parts() -> Vec<(Part, Vec3, Vec3)> {
-    let rooms = Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses");
+    let rooms = dev_rooms();
     let (lo, hi) = block(&rooms);
     let mut parts = vec![(
         Part::Storey,
@@ -151,7 +163,7 @@ fn parts() -> Vec<(Part, Vec3, Vec3)> {
         Vec3::new(lo.x - half, hi.y, depth_lo),
         Vec3::new(hi.x + half, hi.y + 0.25, depth_hi),
     ));
-    // The hall's shelf, desk and chest (M6), each the box rooms.json gives it.
+    // Every piece of furniture (M6), each the box rooms.json gives it.
     for piece in &rooms.furniture {
         parts.push((Part::Furniture, piece.min.as_vec3(), piece.max.as_vec3()));
     }
@@ -364,7 +376,7 @@ pub(super) fn build_dev_house(
             Part::Rail => (&materials.dark_wood, "Dev house gallery rail"),
             Part::Wall => (&materials.plaster, "Dev house wall"),
             Part::Roof => (&materials.slate, "Dev house eaves"),
-            Part::Furniture => (&materials.dark_wood, "Dev house furniture"),
+            Part::Furniture => (&materials.dark_wood, "Furniture"),
         };
         spawn_box_named(
             commands,
@@ -380,20 +392,20 @@ pub(super) fn build_dev_house(
     }
     for ((leaf, transform), doorway) in door_leaves() {
         commands.spawn((
-            Name::new(format!("Dev house door leaf {}", leaf.door.id)),
+            Name::new(format!("Door leaf {}", leaf.door.id)),
             Mesh3d(meshes.cube.clone()),
             MeshMaterial3d(materials.dark_wood.clone()),
             leaf,
             transform,
         ));
         commands.spawn((
-            Name::new(format!("Dev house doorway barrier {}", doorway.0.0)),
+            Name::new(format!("Doorway barrier {}", doorway.0.0)),
             doorway,
         ));
     }
     // Two slate pitches over the eaves slab, ridge running north-south, the
     // way the Stone House is roofed. Drawn only: nothing walks up here.
-    let (lo, hi) = block(&Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
+    let (lo, hi) = block(&dev_rooms());
     let half_depth = (hi.z - lo.z + WALL_M) * 0.5 + 0.1;
     let ridge_rise = 1.5_f32;
     let pitch = ridge_rise.atan2(half_depth);
@@ -420,7 +432,7 @@ pub(super) fn build_dev_house(
 
 #[cfg(test)]
 mod tests {
-    use cathedral_sim::WALK_Y;
+    use cathedral_sim::{WALK_Y, off_plane};
 
     use super::*;
     use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
@@ -444,8 +456,8 @@ mod tests {
 
     /// The host builds the layer the sim walks: every rooms.json edge has
     /// footing under it and headroom over it, every doorway is open from its
-    /// floor to head height, the furniture stands clear of both, and the stair
-    /// foot is on ground the bake keeps walkable.
+    /// floor to head height, the furniture stands clear of both, and every node
+    /// on the walk plane is on ground the bake keeps walkable.
     #[test]
     fn the_dev_house_agrees_with_rooms_json() {
         let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
@@ -534,20 +546,23 @@ mod tests {
             }
         }
 
-        let foot = at(0);
-        for (min, max) in solids {
-            if max.y < WALK_BAND_LO || min.y > WALK_BAND_HI {
-                continue;
+        for node in rooms.nodes.iter().filter(|node| !off_plane(node.at)) {
+            let foot = node.at.as_vec3();
+            for &(min, max) in &solids {
+                if max.y < WALK_BAND_LO || min.y > WALK_BAND_HI {
+                    continue;
+                }
+                let outside = Vec2::new(
+                    (min.x - foot.x).max(foot.x - max.x).max(0.0),
+                    (min.z - foot.z).max(foot.z - max.z).max(0.0),
+                );
+                assert!(
+                    outside.length() > AGENT_RADIUS_M,
+                    "{} is {} m from a solid's footprint",
+                    node.id,
+                    outside.length()
+                );
             }
-            let outside = Vec2::new(
-                (min.x - foot.x).max(foot.x - max.x).max(0.0),
-                (min.z - foot.z).max(foot.z - max.z).max(0.0),
-            );
-            assert!(
-                outside.length() > AGENT_RADIUS_M,
-                "the stair foot is {} m from a solid's footprint",
-                outside.length()
-            );
         }
     }
 

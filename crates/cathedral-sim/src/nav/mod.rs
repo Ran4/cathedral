@@ -42,7 +42,8 @@ pub use residents::{ResidentPatch, ResidentPlaces, StandingSpot};
 /// ([`NavData::with_rooms`]) stands anybody higher.
 pub const WALK_Y: f64 = 0.91;
 
-/// The street graph node the stair foot links to is the nearest within this.
+/// A rooms node on the walk plane links to the nearest street graph node within
+/// this.
 const FOOT_LINK_M: f64 = 30.0;
 
 /// Is `p` above the walk plane? A grounded player rests at about 0.902 and the
@@ -248,7 +249,7 @@ pub struct NavData {
     node_index: Option<NodeIndex>,
     /// Derived lazily from this immutable graph; clones share the tables.
     distance_cache: DistanceCache,
-    /// The authored upper floors, empty until [`NavData::with_rooms`].
+    /// The authored rooms, empty until [`NavData::with_rooms`].
     rooms: Rooms,
     /// How many nodes came from the bake; the rooms layer's follow them.
     baked: usize,
@@ -424,31 +425,35 @@ impl NavData {
     }
 
     /// Append the rooms layer (`rooms.json`, see [`crate::rooms`]) after every
-    /// baked node, as a dead-end subgraph joined to the streets only at its
-    /// stair foot. Endpoint snapping never returns a layered node; only
-    /// [`NavData::on_layer`] does. Edges cost their 3D length, which keeps the
-    /// planar A* heuristic admissible, and are `agent_radius_m` wide, so
-    /// [`NavData::offset_route`] gives layered vertices no lane.
+    /// baked node, joined to the streets at each of its nodes on the walk
+    /// plane: a stair's foot, or a post in the street. Endpoint snapping never
+    /// returns a layered node; only [`NavData::on_layer`] does. Edges cost
+    /// their 3D length, which keeps the planar A* heuristic admissible, and are
+    /// `agent_radius_m` wide, so [`NavData::offset_route`] gives layered
+    /// vertices no lane.
     pub fn with_rooms(mut self, json: &str) -> Result<Self, NavError> {
         if !self.rooms.nodes.is_empty() {
             return Err(NavError::new("the rooms layer is already attached"));
         }
         let rooms = Rooms::parse(json).map_err(NavError::new)?;
-        let foot = rooms.nodes[0].at;
-        let mut candidates: Vec<(f64, usize)> = (0..self.baked)
-            .map(|node| (foot.distance(self.node_point(node)), node))
-            .filter(|&(distance, _)| distance <= FOOT_LINK_M)
+        let baked = self.baked;
+        let mut pairs: Vec<(usize, usize)> = rooms
+            .edges
+            .iter()
+            .map(|&(a, b)| (baked + a, baked + b))
             .collect();
-        candidates.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let link = candidates
-            .into_iter()
-            .find(|&(_, node)| self.segment_walkable_exact(foot, self.node_point(node)))
-            .map(|(_, node)| node)
-            .ok_or_else(|| {
+        for (i, node) in rooms.nodes.iter().enumerate() {
+            if off_plane(node.at) {
+                continue;
+            }
+            let link = self.street_link(node.at).ok_or_else(|| {
                 NavError::new(format!(
-                    "the rooms layer's stair foot has no walkable link to a street node within {FOOT_LINK_M} m"
+                    "the rooms layer's node {} has no walkable link to a street node within {FOOT_LINK_M} m",
+                    node.id
                 ))
             })?;
+            pairs.push((baked + i, link));
+        }
 
         let half_width_m = self.grid.agent_radius_m;
         for node in &rooms.nodes {
@@ -456,13 +461,6 @@ impl NavData {
             self.layer_y.push(node.at.y);
             self.adjacency.push(Vec::new());
         }
-        let baked = self.baked;
-        let mut pairs: Vec<(usize, usize)> = rooms
-            .edges
-            .iter()
-            .map(|&(a, b)| (baked + a, baked + b))
-            .collect();
-        pairs.push((baked, link));
         for (a, b) in pairs {
             let cost = self.node_point(a).distance(self.node_point(b));
             self.adjacency[a].push(Edge {
@@ -481,6 +479,29 @@ impl NavData {
         Ok(self)
     }
 
+    /// The nearest street node within [`FOOT_LINK_M`] that a straight walk
+    /// over clear ground joins to `at`.
+    fn street_link(&self, at: Vec3) -> Option<usize> {
+        let mut candidates: Vec<(f64, usize)> = (0..self.baked)
+            .map(|node| (at.distance(self.node_point(node)), node))
+            .filter(|&(distance, _)| distance <= FOOT_LINK_M)
+            .collect();
+        candidates.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        candidates
+            .into_iter()
+            .map(|(_, node)| node)
+            .find(|&node| self.segment_walkable_exact(at, self.node_point(node)))
+    }
+
+    /// Whether a walk that set out from `start`, in the street, would step from
+    /// `node` to `to` down off the rooms layer again. No search takes such a
+    /// step: a building with two stairs is nobody's shortcut, so a walk with
+    /// both its ends in the street keeps to the streets, and only one that
+    /// begins upstairs may come down whichever stair it likes.
+    fn cuts_through(&self, start: usize, node: usize, to: usize) -> bool {
+        start < self.baked && node >= self.baked && to < self.baked
+    }
+
     pub fn grid(&self) -> NavGrid {
         self.grid
     }
@@ -496,7 +517,7 @@ impl NavData {
         self.baked
     }
 
-    /// The authored upper floors; empty unless loaded [`NavData::with_rooms`].
+    /// The authored rooms; empty unless loaded [`NavData::with_rooms`].
     pub fn rooms(&self) -> &Rooms {
         &self.rooms
     }
@@ -536,9 +557,8 @@ impl NavData {
 
     /// The point on the rooms layer's surface nearest `p`, among those within
     /// `within_m` of `near` and in `space` (`None` is the street): `p`
-    /// projected onto each edge with a layered end, the stair foot's link to
-    /// the street included. `None` without rooms, or when no edge has such a
-    /// point.
+    /// projected onto each edge with a layered end, the links to the street
+    /// included. `None` without rooms, or when no edge has such a point.
     pub fn nearest_layer_point(
         &self,
         p: Vec3,
@@ -662,6 +682,9 @@ impl NavData {
                 continue;
             }
             for edge in &self.adjacency[node] {
+                if self.cuts_through(start, node, edge.to) {
+                    continue;
+                }
                 let next = cost + edge.cost;
                 if dist[edge.to].is_none_or(|d| next < d) {
                     dist[edge.to] = Some(next);
@@ -755,7 +778,7 @@ impl NavData {
                 }
                 let base = scratch.g[node];
                 for edge in &self.adjacency[node] {
-                    if avoid.contains(&edge.to) {
+                    if avoid.contains(&edge.to) || self.cuts_through(start, node, edge.to) {
                         continue;
                     }
                     let tentative = base + edge.cost;

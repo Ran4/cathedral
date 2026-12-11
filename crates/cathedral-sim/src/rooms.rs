@@ -1,12 +1,15 @@
-//! The rooms layer (M5): a few authored upper floors, the spaces they enclose
-//! and the doorways between them.
+//! The rooms layer (M5): a few authored floors, the spaces they enclose and
+//! the doorways between them.
 //!
 //! `assets/world/rooms.json` is hand-authored, not baked.
-//! [`NavData::with_rooms`] appends its nodes to the street graph as a dead-end
-//! subgraph with real heights, attached only at its first node, the stair foot.
-//! Every doorway is upstairs, so the 2D bitset, the bake and every ground route
-//! never meet a door. Parsing needs no nav, so the host builds the same
-//! building from the same file.
+//! [`NavData::with_rooms`] appends its nodes to the street graph with their
+//! real heights, and links each one that stands on the walk plane to the
+//! street: the foot of every stair, and any post in the street. A building may
+//! have several stairs, but no walk from street to street goes through it.
+//! Every doorway is off the walk plane, be it only a step up to a raised ground
+//! floor, so the 2D bitset, the bake and every ground route never meet a door.
+//! Parsing needs no nav, so the host builds the same buildings from the same
+//! file.
 //!
 //! [`NavData::with_rooms`]: crate::nav::NavData::with_rooms
 
@@ -23,7 +26,7 @@ use crate::{
     world::World,
 };
 
-/// The shipped layer: the dev building in Bell and Sluice.
+/// The shipped layer.
 pub const ROOMS_JSON: &str = include_str!("../../../assets/world/rooms.json");
 
 /// How far from a body out in the open air of the layer (the stair and the
@@ -176,8 +179,8 @@ pub struct Furniture {
     pub lock: Option<String>,
 }
 
-/// The parsed layer. `nodes[0]` is the stair foot, the only node on the walk
-/// plane and the only one linked to the street graph.
+/// The parsed layer. Its nodes on the walk plane, each a stair's foot or a
+/// post in the street, are the ones linked to the street graph.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Rooms {
     pub nodes: Vec<LayerNode>,
@@ -185,8 +188,8 @@ pub struct Rooms {
     pub spaces: Vec<Space>,
     pub thresholds: Vec<Threshold>,
     pub furniture: Vec<Furniture>,
-    /// The box around every space, so the street answers [`Rooms::space_of`]
-    /// with one test.
+    /// The box around every space, however many buildings they are in: outside
+    /// it, [`Rooms::space_of`] answers with one test.
     bounds: Option<(Vec3, Vec3)>,
 }
 
@@ -243,7 +246,7 @@ impl Rooms {
     /// Parse `rooms.json`, resolve its node ids and derive each threshold's
     /// floor height and the spaces it joins, and each piece of furniture's
     /// room, refusing a piece that stands in none. The authoring rules (no
-    /// overlapping spaces, every node but the foot off the plane, door nodes on
+    /// overlapping spaces, every doorway off the walk plane, door nodes on
     /// their jambs) are held by `tests/rooms_tests.rs`, not checked here.
     pub fn parse(json: &str) -> Result<Self, String> {
         let doc: RoomsDoc =
@@ -255,7 +258,7 @@ impl Rooms {
             ));
         }
         if doc.nodes.is_empty() {
-            return Err("rooms.json has no nodes; the first is the stair foot".into());
+            return Err("rooms.json has no nodes".into());
         }
         let mut index = HashMap::new();
         for (i, node) in doc.nodes.iter().enumerate() {
