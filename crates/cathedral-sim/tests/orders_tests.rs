@@ -24,6 +24,7 @@ use cathedral_sim::{
     knowledge::FactView,
     marks::{MarkAnchor, MarkKind},
     notices::{self, Rung},
+    off_plane,
     orders::{self, Lead, Order, OrderState, SEIZING_WORDS},
     rooms::{DoorState, ROOMS_JSON},
     round::Round,
@@ -836,8 +837,13 @@ const SCHOLAR: &str = "cb947";
 /// bell of the shipped clock, given their parts, with no cognition to take a
 /// turn. What the law knows of the scholar is her day and her home.
 fn pursuit_engine() -> Engine {
-    let mut seed = WorldSeed::from_json_str(&prompt_support::demo_seed())
+    let seed = WorldSeed::from_json_str(&prompt_support::demo_seed())
         .expect("the demo seed loads");
+    pursuit_engine_from(seed, Office::Dayspring)
+}
+
+/// [`pursuit_engine`] over `seed`, opening at `office`'s bell.
+fn pursuit_engine_from(mut seed: WorldSeed, office: Office) -> Engine {
     for sheet in &mut seed.characters {
         let occupation = match sheet.id.as_str() {
             BENCHER => "civic_officer",
@@ -849,7 +855,7 @@ fn pursuit_engine() -> Engine {
     }
     Engine::new(
         EngineConfig {
-            clock: WorldClock::new(3600.0, Office::Dayspring, 0, 0.0),
+            clock: WorldClock::new(3600.0, office, 0, 0.0),
             nav: Some(Arc::clone(&ROOMS_NAV)),
             ..EngineConfig::default()
         },
@@ -1031,6 +1037,97 @@ fn a_finding_order_is_searched_seized_escorted_committed_and_discharged_at_the_r
     assert_eq!(
         last_steps(&order, 1),
         [step(OrderState::Discharged, "the review came")]
+    );
+}
+
+/// The pawnshop keeper's assistant, whose own round has her up in the pledge
+/// loft over the shop at High Wick.
+const TENANT: &str = "p004s";
+
+/// Acceptance 4 of the Tallage district (M8): an order against somebody at
+/// work upstairs in the pawnshop. The gaoler goes up to the loft where her
+/// day has her, by the court stair and through the comparison room and the
+/// service door, takes her there, and leads her down to the street and on to
+/// the Stone House.
+#[test]
+fn an_order_is_served_up_in_the_pawnshop_loft_and_she_is_led_down() {
+    let mut seed = WorldSeed::from_json_str(&prompt_support::demo_seed())
+        .expect("the demo seed loads");
+    let mut tenant = seed
+        .character(&actor(SCHOLAR))
+        .expect("in the demo seed")
+        .clone();
+    tenant.id = actor(TENANT);
+    tenant.name = TENANT.to_uppercase();
+    tenant.holds.clear();
+    tenant.pockets.clear();
+    tenant.lore = Some(lore("money_dealer"));
+    seed.characters.push(tenant);
+    let mut engine = pursuit_engine_from(seed, Office::HighWick);
+
+    let time = engine.world().current_time.expect("a clock");
+    let leads = engine.round().leads_of(&actor(TENANT), time);
+    assert_eq!(leads[0].label, "the pledge loft", "where her day has her");
+    let loft = leads[0].at;
+    let rooms = ROOMS_NAV.rooms();
+    let house = rooms.space_of(loft).expect("the loft is in a room");
+    // The bencher and the gaoler out in Gaunt Passage, by the court, so the
+    // walk up is over well inside High Wick.
+    let gaunt = ROOMS_NAV.place("Gaunt Passage").expect("a place").node;
+    let gaunt = ROOMS_NAV.node_point(gaunt);
+    let beside = gaunt + Vec3::new(1.0, 0.0, 0.0);
+    let world = engine.world_mut();
+    for (who, at) in [(TENANT, loft), (GAOLER, gaunt), (BENCHER, beside)] {
+        let state = &mut world.characters.get_mut(&actor(who)).expect("in the seed").state;
+        state.position_m = at;
+        state.movement = None;
+        state.needs.hunger = HUNGER_MAX;
+        state.needs.thirst = THIRST_MAX;
+    }
+    world.inquiries.push(Inquiry {
+        review_office: Office::Kindling,
+        ..ordering("test_cart", BENCHER, TENANT)
+    });
+
+    let mut now = 0.0;
+    poll_until(&mut engine, &mut now, 300.0, "the seizure", |_, lines| {
+        lines.iter().any(|line| line.contains(" SEIZED — "))
+    });
+    let world = engine.world();
+    let (gaoler, tenant) = (
+        world.characters[&actor(GAOLER)].position_m(),
+        world.characters[&actor(TENANT)].position_m(),
+    );
+    assert!(tenant.distance(loft) <= 0.05, "taken where she works, not at {tenant:?}");
+    assert!(
+        rooms.space_of(gaoler) == Some(house) && gaoler.y > 4.0,
+        "the gaoler is up in the loft with her, not at {gaoler:?}"
+    );
+
+    poll_until(&mut engine, &mut now, 120.0, "the street", |engine, _| {
+        let world = engine.world();
+        assert!(world.custody.holds(&actor(TENANT)), "let go on the way down");
+        let p = world.characters[&actor(TENANT)].position_m();
+        !off_plane(p) && rooms.space_of(p).is_none()
+    });
+    poll_until(&mut engine, &mut now, 900.0, "the commitment", |engine, _| {
+        engine.world().custody.is_confined(&actor(TENANT))
+    });
+    let order = the_order(&engine);
+    assert_eq!(
+        states(&order),
+        [
+            OrderState::Issued,
+            OrderState::Received,
+            OrderState::Assigned,
+            OrderState::Searching,
+            OrderState::Encountered,
+            OrderState::Seized,
+            OrderState::Escorting,
+            OrderState::Committed,
+        ],
+        "{:#?}",
+        order.log
     );
 }
 

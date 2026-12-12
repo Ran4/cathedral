@@ -708,7 +708,7 @@ impl WorldMirror {
     }
 
     /// Every door the sim has published a state for, by threshold id: what
-    /// [`cathedral_sim::rooms::Rooms::heard`] reads, which shuts the rest.
+    /// [`cathedral_sim::rooms::Rooms::hands_meet`] reads, which shuts the rest.
     pub fn doors(&self) -> &BTreeMap<String, DoorState> {
         &self.doors
     }

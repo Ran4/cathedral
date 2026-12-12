@@ -15,9 +15,14 @@
 //! carrying is read off their hands, and where the item goes off what they
 //! know, at every step, so neither is ever stored.
 //!
-//! An [`Examination`] is two things the player carries set side by side by
-//! somebody who knows a [`Method`] for them, over game time. Done, it gives
-//! the player the examiner's account of what they found; broken off, nothing.
+//! An [`Examination`] is somebody who knows a [`Method`] showing the player
+//! something, in one of two ways. A comparison sets two things the player
+//! carries side by side over game time. A walk is a demonstration timed by the
+//! Tallage hoist ([`crate::hoist`]): the examiner waits at its start for the
+//! load to leave the ground, walks through each of its stops in turn and back,
+//! and must be home with [`hoist::SPARE_MINUTES`] of the lift still to go,
+//! seen off and seen back by the player. Done, either gives the player the
+//! examiner's account of what they found; broken off, nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,13 +34,22 @@ use crate::{
     clock::WorldTime,
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
+    hoist,
     ids::{ActorId, FactId, ItemId},
     item::ItemKind,
     knowledge::{self, FactSource, GarbleMask, Topic},
+    math::Vec3,
     perception::{cap_first, identify},
     rooms::{Furniture, Rooms, no_key_reason},
+    round,
     world::World,
 };
+
+/// How near a stop a walker must come for it to count as passed.
+const STOP_PASSED_M: f64 = 1.0;
+/// A walk sets off only in the first half clock minute of a lift, so one
+/// asked while a load is already rising waits for the next.
+const SET_OFF_MINUTES: f64 = 0.5;
 
 /// What lies where, whose each piece is, and who may search it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -53,40 +67,60 @@ pub struct Things {
     /// The errands not yet done, at most one a person. Each leaves when its
     /// last move is made, when a move fails, or when its office ends.
     pub errands: Vec<Errand>,
-    /// The ways people here compare things, as a case pack taught them.
+    /// The ways people here compare things or show how a walk goes, as a
+    /// case pack taught them.
     pub methods: Vec<Method>,
-    /// The comparisons the player has asked for, at most one an examiner:
+    /// The examinations the player has asked for, at most one an examiner:
     /// the one under way, or the last one ended until another replaces it.
     pub examinations: Vec<Examination>,
 }
 
-/// How `examiner` compares two things: set side by side for `minutes` game
-/// minutes, things of the two `kinds` show them the fact `fact`, in the words
-/// `said`. Nobody holds that fact until a comparison is done.
+/// A way `examiner` examines: done, it shows them the fact `fact`, in the
+/// words `said`. Nobody holds that fact until an examination by it is done.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Method {
     pub examiner: ActorId,
-    pub kinds: [ItemKind; 2],
-    pub minutes: f64,
+    pub how: How,
     pub fact: FactId,
     pub said: String,
 }
 
-/// One comparison the player asked for: `examiner` at work on `objects`, two
-/// things in the player's hands, by `Things::methods[method]`, due at `due`
-/// in game days. `end` is set once, and that is the whole of the once-only
-/// guard.
+/// What a [`Method`] has its examiner do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum How {
+    /// Set a thing of each of `kinds`, from the player's hands, side by side
+    /// for `minutes` game minutes.
+    Compare { kinds: [ItemKind; 2], minutes: f64 },
+    /// Walk `what`, "the upper way to the comparison room and back", while a
+    /// load goes up the hoist: from the last of `stops`, through each of them
+    /// in turn, the last again included.
+    Walk { what: String, stops: Vec<Vec3> },
+}
+
+/// One examination the player asked for: `examiner` at work by
+/// `Things::methods[method]`. `end` is set once, and that is the whole of the
+/// once-only guard.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Examination {
     pub examiner: ActorId,
     pub method: usize,
-    pub objects: [ItemId; 2],
-    pub due: f64,
+    pub run: Run,
     pub end: Option<End>,
 }
 
-/// How a comparison ended: held, with its finding on the player's record, or
-/// broken off, with nothing, and why in the player's terms.
+/// How far an examination under way has got.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Run {
+    /// Two things in the player's hands set side by side, due at `due` in
+    /// game days.
+    Compare { objects: [ItemId; 2], due: f64 },
+    /// How many of the walk's stops are behind the walker, or `None` while
+    /// they wait at its start for the load to leave the ground.
+    Walk { passed: Option<usize> },
+}
+
+/// How an examination ended: held, with its finding on the player's record,
+/// or broken off, with nothing, and why in the player's terms.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum End {
     Held(WorldTime),
@@ -372,12 +406,15 @@ pub fn ask_leave(
     ))
 }
 
-/// The player asks `examiner` to compare two things they carry, by the first
-/// of the examiner's methods whose two kinds match two different things the
-/// player holds whole and free. The examiner must be within arm's reach and
-/// standing: one on the move is refused, and from here the ladder holds them
-/// where they stand ([`examining`]) until [`tick`] holds the comparison at its
-/// due time or breaks it off.
+/// The player asks `examiner` to compare two things they carry or, failing
+/// that, to walk the way they know while the hoist lifts. A comparison goes by
+/// the first of the examiner's methods whose two kinds match two different
+/// things the player holds whole and free; a walk, by their walking method,
+/// asked while another lift leaves today and at the walk's start. The
+/// examiner must be within arm's reach and standing: one on the move is
+/// refused, and from here the ladder holds them where they stand
+/// ([`examining`]) until [`tick`] holds the comparison at its due time, sets
+/// the walk off, or breaks either off.
 pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionError> {
     let refuse = |code, message: String| Err(ActionError::new(code, message));
     let them = world
@@ -403,6 +440,7 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
     if them.is_walking() {
         return refuse(ActionErrorCode::InvalidAction, format!("{name} is on the move"));
     }
+    let standing = them.position_m();
     if let Some(busy) = world
         .things
         .examinations
@@ -411,35 +449,85 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
     {
         return refuse(
             ActionErrorCode::InvalidAction,
-            format!("{name} is already comparing {}", pair(world, &busy.objects)),
+            format!("{name} is already {}", doing(world, busy).0),
         );
     }
-    let Some((method, objects)) = world
+    let theirs: Vec<(usize, &Method)> = world
         .things
         .methods
         .iter()
         .enumerate()
         .filter(|(_, method)| method.examiner == *examiner)
-        .find_map(|(index, method)| Some((index, matching(world, &player, &method.kinds)?)))
-    else {
+        .collect();
+    let compared = theirs.iter().find_map(|&(index, method)| match &method.how {
+        How::Compare { kinds, minutes } => {
+            Some((index, *minutes, matching(world, &player, kinds)?))
+        }
+        How::Walk { .. } => None,
+    });
+    let walked = theirs.iter().find_map(|&(index, method)| match &method.how {
+        How::Walk { what, stops } => Some((index, what.clone(), stops[stops.len() - 1])),
+        How::Compare { .. } => None,
+    });
+    let clock = world.current_time;
+    let no_clock = || {
+        Err(ActionError::new(
+            ActionErrorCode::InvalidAction,
+            "there is no clock to time it by",
+        ))
+    };
+    let (method, run, percept, answer) = if let Some((method, minutes, objects)) = compared {
+        let Some(time) = clock else {
+            return no_clock();
+        };
+        let due = time.game_days() + minutes / (24.0 * 60.0);
+        let (compared, stamp) = (pair(world, &objects), clock_stamp(due));
+        (
+            method,
+            Run::Compare { objects, due },
+            format!(
+                "{asked_by} asked you to compare {compared}, and you will be done at about \
+                 {stamp}."
+            ),
+            format!("{name} begins to compare {compared}; done at about {stamp}"),
+        )
+    } else if let Some((method, what, start)) = walked {
+        let Some(time) = clock else {
+            return no_clock();
+        };
+        if !hoist::lifts_again(time.fraction) {
+            let why = if time.fraction < 0.5 {
+                "the hoist does not lift before 07:00"
+            } else {
+                "the hoist has made its last lift today"
+            };
+            return refuse(ActionErrorCode::InvalidAction, why.into());
+        }
+        if !at_start(world, standing, start) {
+            return refuse(
+                ActionErrorCode::OutOfRange,
+                format!("{name} is not where {what} begins"),
+            );
+        }
+        (
+            method,
+            Run::Walk { passed: None },
+            format!(
+                "{asked_by} asked you to walk {what} while the hoist lifts. You set off when \
+                 the next load leaves the ground, and are to be back before it is up."
+            ),
+            format!("{name} will walk {what} when the hoist next lifts"),
+        )
+    } else {
         return refuse(
             ActionErrorCode::InvalidAction,
             format!("{name} has nothing to compare in what you carry"),
         );
     };
-    let Some(time) = world.current_time else {
-        return refuse(
-            ActionErrorCode::InvalidAction,
-            "there is no clock to time it by".into(),
-        );
-    };
-    let due = time.game_days() + world.things.methods[method].minutes / (24.0 * 60.0);
-    let (compared, stamp) = (pair(world, &objects), clock_stamp(due));
     let examination = Examination {
         examiner: examiner.clone(),
         method,
-        objects,
-        due,
+        run,
         end: None,
     };
     let examinations = &mut world.things.examinations;
@@ -451,22 +539,71 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
         .characters
         .get_mut(examiner)
         .expect("the examiner was found above")
-        .notify_percept(format!(
-            "{asked_by} asked you to compare {compared}, and you will be done at about {stamp}."
-        ));
-    Ok(format!(
-        "{name} begins to compare {compared}; done at about {stamp}"
-    ))
+        .notify_percept(percept);
+    Ok(answer)
 }
 
-/// Whether `actor` is at work on a comparison, which holds them where they
-/// stand.
+/// What `examination` has its examiner doing, and once done what they did:
+/// "comparing the letter to the hall and the deed of the yard" and "compared
+/// …", or "walking the upper way to the comparison room and back" and
+/// "walked …", which until the load leaves the ground is "waiting to walk
+/// …".
+pub(crate) fn doing(world: &World, examination: &Examination) -> (String, String) {
+    match &examination.run {
+        Run::Compare { objects, .. } => {
+            let compared = pair(world, objects);
+            (format!("comparing {compared}"), format!("compared {compared}"))
+        }
+        Run::Walk { passed } => {
+            let (what, _) = walk_of(world, examination.method);
+            let doing = match passed {
+                None => format!("waiting to walk {what}"),
+                Some(_) => format!("walking {what}"),
+            };
+            (doing, format!("walked {what}"))
+        }
+    }
+}
+
+/// When an examination under way will be done, as the player's record says
+/// it: "done at about 15:04 on day 1", or, for a walk, whether the load it
+/// waits for has left the ground.
+pub(crate) fn until(examination: &Examination) -> String {
+    match examination.run {
+        Run::Compare { due, .. } => format!("done at about {}", clock_stamp(due)),
+        Run::Walk { passed: None } => "they start when the hoist next lifts".to_string(),
+        Run::Walk { passed: Some(_) } => "the load is going up".to_string(),
+    }
+}
+
+/// The walk `Things::methods[method]` teaches: what it is called, and its
+/// stops. Only a walking method ever starts a [`Run::Walk`].
+fn walk_of(world: &World, method: usize) -> (&str, &[Vec3]) {
+    match &world.things.methods[method].how {
+        How::Walk { what, stops } => (what, stops),
+        How::Compare { .. } => unreachable!("a walk runs only by a walking method"),
+    }
+}
+
+/// Whether `actor` is at an examination, which holds them where they stand;
+/// a walker under way is left to their walk by the ladder, which never
+/// re-decides somebody walking at rest.
 pub(crate) fn examining(world: &World, actor: &ActorId) -> bool {
     world
         .things
         .examinations
         .iter()
         .any(|examination| examination.examiner == *actor && examination.end.is_none())
+}
+
+/// Whether `actor` is on the way round a walk, set off and not yet ended:
+/// their feet are the walk's, and only [`tick`] ends it.
+pub(crate) fn walking(world: &World, actor: &ActorId) -> bool {
+    world.things.examinations.iter().any(|examination| {
+        examination.examiner == *actor
+            && examination.end.is_none()
+            && matches!(examination.run, Run::Walk { passed: Some(_) })
+    })
 }
 
 /// Two different things `holder` holds whole and free, of `kinds` in order.
@@ -594,9 +731,10 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
     }
 }
 
-/// End every errand whose office is over, and hold or break off every
-/// comparison that is due or can go no further. Called on every poll; returns
-/// a diagnostic line for each errand and comparison ended.
+/// End every errand whose office is over, hold or break off every comparison
+/// that is due or can go no further, and take every walk a poll further.
+/// Called on every poll; returns a diagnostic line for each errand ended, each
+/// walk set off and each examination ended.
 pub(crate) fn tick(world: &mut World) -> Vec<String> {
     let Some(time) = world.current_time else {
         return Vec::new();
@@ -633,38 +771,87 @@ fn lapse_errands(world: &mut World, now: f64) -> Vec<String> {
 }
 
 /// End each comparison under way that can go no further, giving nothing, and
-/// hold each one still whole at its due time.
+/// hold each one still whole at its due time; then take each walk under way a
+/// poll further, and hold or break it off once it can go no further.
 fn settle_examinations(world: &mut World, time: WorldTime) -> Vec<String> {
     let mut lines = Vec::new();
     for index in 0..world.things.examinations.len() {
-        if world.things.examinations[index].end.is_some() {
+        let examination = &world.things.examinations[index];
+        let Run::Compare { objects, due } = &examination.run else {
+            continue;
+        };
+        if examination.end.is_some() {
             continue;
         }
-        let examination = world.things.examinations[index].clone();
-        let end = match broken_off(world, &examination) {
+        let (objects, due) = (objects.clone(), *due);
+        let examination = examination.clone();
+        let end = match broken_off(world, &examination, &objects) {
             Some(why) => End::BrokenOff { at: time, why },
-            None if time.game_days() >= examination.due => match hold(world, &examination, time) {
+            None if time.game_days() >= due => match hold(world, &examination, time) {
                 Ok(()) => End::Held(time),
                 Err(why) => End::BrokenOff { at: time, why },
             },
             None => continue,
         };
-        let (examiner, stamp) = (&examination.examiner, clock_stamp(time.game_days()));
-        lines.push(match &end {
-            End::Held(_) => format!("[things] {examiner}'s comparison was held at {stamp}"),
-            End::BrokenOff { why, .. } => {
-                format!("[things] {examiner}'s comparison was broken off at {stamp}: {why}")
+        lines.push(ended_line(&examination.examiner, "comparison", &end, time));
+        world.things.examinations[index].end = Some(end);
+    }
+    for index in 0..world.things.examinations.len() {
+        let examination = &world.things.examinations[index];
+        let Run::Walk { passed } = examination.run else {
+            continue;
+        };
+        if examination.end.is_some() {
+            continue;
+        }
+        let examination = examination.clone();
+        let examiner = &examination.examiner;
+        let end = match walk_on(world, &examination, passed, time.fraction) {
+            Walked::Going(next) => {
+                if passed.is_none() && next.is_some() {
+                    lines.push(format!(
+                        "[things] {examiner}'s walk set off at {}",
+                        clock_stamp(time.game_days())
+                    ));
+                }
+                world.things.examinations[index].run = Run::Walk { passed: next };
+                continue;
             }
-        });
+            Walked::Back => match hold(world, &examination, time) {
+                Ok(()) => End::Held(time),
+                Err(why) => End::BrokenOff { at: time, why },
+            },
+            Walked::BrokenOff(why) => {
+                // Off their walk, they go back to the round where they stand.
+                if passed.is_some()
+                    && let Some(character) = world.characters.get_mut(examiner)
+                {
+                    character.state.movement = None;
+                }
+                End::BrokenOff { at: time, why }
+            }
+        };
+        lines.push(ended_line(examiner, "walk", &end, time));
         world.things.examinations[index].end = Some(end);
     }
     lines
 }
 
+/// "[things] b4hst's comparison was held at 15:04 on day 1".
+fn ended_line(examiner: &ActorId, kind: &str, end: &End, time: WorldTime) -> String {
+    let stamp = clock_stamp(time.game_days());
+    match end {
+        End::Held(_) => format!("[things] {examiner}'s {kind} was held at {stamp}"),
+        End::BrokenOff { why, .. } => {
+            format!("[things] {examiner}'s {kind} was broken off at {stamp}: {why}")
+        }
+    }
+}
+
 /// Why a comparison under way can go no further, if it cannot: either person
-/// is gone, their hands no longer meet, or either thing is no longer whole
-/// and free in the player's hands. In the player's terms, naming nobody.
-fn broken_off(world: &World, examination: &Examination) -> Option<String> {
+/// is gone, their hands no longer meet, or either of `objects` is no longer
+/// whole and free in the player's hands. In the player's terms, naming nobody.
+fn broken_off(world: &World, examination: &Examination, objects: &[ItemId; 2]) -> Option<String> {
     if !world.is_present(&examination.examiner) {
         return Some("the examiner left the city".to_string());
     }
@@ -678,8 +865,7 @@ fn broken_off(world: &World, examination: &Examination) -> Option<String> {
     if !within_hands_reach(world, examiner, you) {
         return Some("you went out of each other's reach".to_string());
     }
-    examination
-        .objects
+    objects
         .iter()
         .find(|item| !in_hand(world, player, item))
         .map(|item| {
@@ -690,7 +876,120 @@ fn broken_off(world: &World, examination: &Examination) -> Option<String> {
         })
 }
 
-/// Hold a comparison: its examiner comes to hold what they found, the
+/// Where one poll leaves a walk under way.
+enum Walked {
+    /// Still waiting at the start (`None`), or on the way with this many stops
+    /// behind them.
+    Going(Option<usize>),
+    /// Every stop passed, back with the lift's spare minutes still to go, and
+    /// seen back by the player.
+    Back,
+    BrokenOff(String),
+}
+
+/// One poll of a walk with `passed` stops behind its walker. Waiting, they
+/// must stand at the start, out of the law's hands; the first poll in the
+/// first half minute of a lift, with the player there to see, lays one path
+/// from where they stand back to the start and on through every stop. Under
+/// way, a stop counts once they come within [`STOP_PASSED_M`] of it, the
+/// stops only in their order; they must keep walking until the last, and be
+/// back at it with the lift's [`hoist::SPARE_MINUTES`] still to go. A locked
+/// door turns a walker round short of the stop beyond it, so it never counts.
+fn walk_on(
+    world: &mut World,
+    examination: &Examination,
+    passed: Option<usize>,
+    fraction: f64,
+) -> Walked {
+    let examiner = &examination.examiner;
+    if !world.is_present(examiner) {
+        return Walked::BrokenOff("the examiner left the city".to_string());
+    }
+    let stops = walk_of(world, examination.method).1.to_vec();
+    let at = world.characters[examiner].position_m();
+    let lift = hoist::lift(fraction);
+    let Some(mut passed) = passed else {
+        // Rung 7¾ keeps a waiting walker standing, so on the move they were
+        // sent off by a rung above it, even while still by the start.
+        if world.custody.holds(examiner)
+            || world.characters[examiner].is_walking()
+            || !at_start(world, at, stops[stops.len() - 1])
+        {
+            return Walked::BrokenOff("they were called away".to_string());
+        }
+        if lift.is_none_or(|minutes| minutes >= SET_OFF_MINUTES) {
+            return if lift.is_none() && !hoist::lifts_again(fraction) {
+                Walked::BrokenOff("the hoist made its last lift before they set off".to_string())
+            } else {
+                Walked::Going(None)
+            };
+        }
+        if knowledge::player_in_earshot(world, examiner).is_none() {
+            return Walked::BrokenOff("you were not there to see them set off".to_string());
+        }
+        // From wherever they wait, back to the start first, so a walk held
+        // has covered all of it, start to start.
+        let whole = [&stops[stops.len() - 1..], &stops[..]].concat();
+        let Some(path) = path_through(world, at, &whole) else {
+            return Walked::BrokenOff("they could find no way to walk it".to_string());
+        };
+        round::set_route(world, examiner, path);
+        return Walked::Going(Some(0));
+    };
+    if at.distance(stops[passed]) <= STOP_PASSED_M {
+        passed += 1;
+    }
+    match lift {
+        Some(minutes) if minutes <= hoist::LIFT_MINUTES - hoist::SPARE_MINUTES => {}
+        Some(_) => {
+            return Walked::BrokenOff("the load was nearly up before they were back".to_string());
+        }
+        None => return Walked::BrokenOff("the load was up before they were back".to_string()),
+    }
+    if passed == stops.len() {
+        return if knowledge::player_in_earshot(world, examiner).is_some() {
+            Walked::Back
+        } else {
+            Walked::BrokenOff("you were not there to see them come back".to_string())
+        };
+    }
+    if world.custody.holds(examiner) {
+        return Walked::BrokenOff("they were called away".to_string());
+    }
+    if !world.characters[examiner].is_walking() {
+        return Walked::BrokenOff("they turned back before the end".to_string());
+    }
+    Walked::Going(Some(passed))
+}
+
+/// Whether somebody at `at` is where a walk that starts at `start` begins:
+/// at it as their round counts somebody at a post, so whoever the round
+/// brought there, or left there stopped short, can be asked and can wait.
+fn at_start(world: &World, at: Vec3, start: Vec3) -> bool {
+    world
+        .nav
+        .as_deref()
+        .is_some_and(|nav| round::at_post(nav, at, start, round::ROUND_ARRIVE_RADIUS_M))
+}
+
+/// One path from `from` through every stop in turn, as the street graph and
+/// the rooms layer lay it.
+fn path_through(world: &World, from: Vec3, stops: &[Vec3]) -> Option<Vec<Vec3>> {
+    let nav = world.nav.as_deref()?;
+    let mut path: Vec<Vec3> = Vec::new();
+    let mut at = from;
+    for &stop in stops {
+        for point in nav.route_between(at, stop)?.points {
+            if path.last().unwrap_or(&from).distance(point) > 0.01 {
+                path.push(point);
+            }
+        }
+        at = stop;
+    }
+    Some(path)
+}
+
+/// Hold an examination: its examiner comes to hold what they found, the
 /// method's standing fact, installed seeded to them alone the first time
 /// anybody finds it, and gives the player their account of it, as somebody
 /// who saw it. The reason when either cannot be done.

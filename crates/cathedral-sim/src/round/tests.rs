@@ -177,7 +177,9 @@ fn decide_only(
 fn the_round_content_parses_and_every_destination_resolves() {
     let rounds: RoundsDoc = serde_json::from_str(ROUNDS_JSON).expect("rounds.json parses");
     let homes: HomesDoc = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
-    let nav = nav();
+    let nav = nav()
+        .with_rooms(crate::rooms::ROOMS_JSON)
+        .expect("the rooms layer attaches");
     let resolver = PlaceResolver::new(&nav);
     let road_members: BTreeSet<String> = rounds
         .road_parties
@@ -298,6 +300,9 @@ fn the_round_content_parses_and_every_destination_resolves() {
         // postings by name rather than widening `workplaces`, which binds the
         // *nearest* candidate and would have gaoled the debt officer too.
         "p009w", "p009y", "p00a2",
+        // M8: the pawnshop's keeper, the salt-porter who climbs the court
+        // stair, and the hoist's two tenders.
+        "p004s", "fc2hb", "p000s", "p000r",
     ]
     .into_iter()
     .collect();
@@ -329,6 +334,32 @@ fn the_round_content_parses_and_every_destination_resolves() {
     for (id, route) in &rounds.routes {
         for leg in &route.legs {
             check(&leg.at, id);
+        }
+    }
+
+    // A walker sent to a post out in the street (a rooms node on the walk
+    // plane with no edge of its own, such as the hoist yard) is routed to its
+    // nearest street node, so that node has to stand within the leg's arrival
+    // radius or the walker never arrives. Two posts never share one, or the
+    // two people posted to them would stand in one body.
+    let rooms = nav.rooms();
+    let mut stood_at = BTreeMap::new();
+    for (index, node) in rooms.nodes.iter().enumerate() {
+        let joined = rooms.edges.iter().any(|&(a, b)| a == index || b == index);
+        if joined || crate::nav::off_plane(node.at) {
+            continue;
+        }
+        let nearest = nav
+            .nearest_node(node.at.x, node.at.z)
+            .expect("the street graph has nodes");
+        assert!(
+            at_post(&nav, nav.node_point(nearest), node.at, ROUND_ARRIVE_RADIUS_M),
+            "the street post {} is {:.1} m from its nearest street node",
+            node.id,
+            nav.node_point(nearest).distance(node.at)
+        );
+        if let Some(other) = stood_at.insert(nearest, &node.id) {
+            panic!("the street posts {other} and {} share street node {nearest}", node.id);
         }
     }
 }
@@ -6031,7 +6062,8 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
         (2, Some(("brede_wool_gate", 3usize))),
         (3, Some(("brede_wool_gate", 3usize))),
         (4, Some(("lantern_stone_gate", 2usize))),
-        (5, None),
+        // M8: the Lantern Road cart stands at the Tallage on its market day.
+        (5, Some(("lantern_stone_gate", 2usize))),
         (6, None),
     ];
     for (day, expected) in cases {
@@ -6104,6 +6136,26 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
         "exact-Kindling bootstrap stages once"
     );
     assert_eq!(round.party_state(&party).unwrap().trip_number, 1);
+}
+
+/// M8: the Lantern Road party also comes in on the Lowmarket, the Tallage's
+/// market day, and its cart stands at the Tallage from Dayspring through the
+/// Waning. Its Seven Lofts days are as they were.
+#[test]
+fn the_lantern_cart_stands_at_the_tallage_on_the_lowmarket() {
+    let nav = nav();
+    let mut world = road_party_world();
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 5));
+    let party = &round.road_parties[&PartyId::from_raw("lantern_stone_gate")];
+    let at = |office: Office, day: i64| {
+        active_leg(&party.legs, office, Weekday::of_day(day)).map(|leg| leg.label.as_str())
+    };
+    assert_eq!(at(Office::Dayspring, 5), Some("The Tallage"));
+    assert_eq!(at(Office::Waning, 5), Some("The Tallage"));
+    assert_eq!(at(Office::Lamplight, 5), Some("The Stone Gate"));
+    assert_eq!(at(Office::Dayspring, 4), Some("Seven Lofts"));
+    assert_eq!(at(Office::Waning, 4), Some("The Draper's Reach"));
 }
 
 #[test]
@@ -9686,6 +9738,31 @@ fn an_office_lag_is_always_walked_off_inside_its_own_office() {
     }
 }
 
+/// A round's leg may name a room: a node of the rooms layer, by its id.
+#[test]
+fn a_leg_naming_a_rooms_node_goes_there() {
+    let rounds: RoundsDoc = serde_json::from_value(json!({
+        "workplaces": {}, "archetypes": {}, "occupations": {},
+        "routes": {"p0001": {"legs": [
+            {"from": "dayspring", "at": "hall_post", "doing": "work"}
+        ]}}
+    }))
+    .expect("a rounds document");
+    let legs = |nav: &NavData| {
+        let (resolver, id) = (PlaceResolver::new(nav), ActorId::from_raw("p0001"));
+        build_legs(&rounds, &resolver, &BTreeMap::new(), &id, None, None, Vec3::ZERO).0
+    };
+    let nav = nav();
+    assert!(legs(&nav).is_empty(), "the streets alone have no such place");
+
+    let nav = nav
+        .with_rooms(crate::rooms::ROOMS_JSON)
+        .expect("the rooms layer attaches");
+    let legs = legs(&nav);
+    assert_eq!(legs.len(), 1);
+    assert_eq!((legs[0].at, legs[0].label.as_str()), (HALL_POST, "hall_post"));
+}
+
 /// Sent from the hall post upstairs to an off-graph spot in the yard below, a
 /// walker comes down the dev building's stair and ends on the spot itself: no
 /// connector may cut across the plane before the stair foot.
@@ -10393,7 +10470,9 @@ fn a_comparison_is_held_once_at_its_due_time_with_the_examiners_account() {
              the yard, and you will be done at about 15:04 on day 1."
         )
     );
-    let due = bench.world.things.examinations[0].due;
+    let crate::things::Run::Compare { due, .. } = bench.world.things.examinations[0].run else {
+        panic!("a comparison");
+    };
     while bench.clock.at(bench.now + Bench::BEAT).game_days() < due {
         bench.beat();
         assert_eq!(bench.end(), None, "under way until it is due");
@@ -10695,4 +10774,930 @@ fn a_needs_rung_that_walks_the_examiner_off_breaks_the_comparison_off() {
     );
     assert!(bench.walking(), "on his way to the well");
     assert!(!bench.found_anything());
+}
+
+// ------------------------------------------------- M8: the Tallage district
+
+/// The point of the rooms node `id`.
+fn layer_point(id: &str) -> Vec3 {
+    crate::rooms::Rooms::parse(crate::rooms::ROOMS_JSON)
+        .expect("rooms.json parses")
+        .nodes
+        .into_iter()
+        .find(|node| node.id == id)
+        .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+        .at
+}
+
+/// The district on the layered nav with its doors hung as `rooms.json` hangs
+/// them, and a few people on their own routes in `rounds.json`.
+struct District {
+    world: World,
+    round: Round,
+    nav: std::sync::Arc<NavData>,
+    clock: WorldClock,
+    now: f64,
+}
+
+impl District {
+    /// Each `(id, occupation, at)` enrolled at `now` on `clock`, then stood
+    /// at `at`: the seed stands a body it finds up on the layer in the street,
+    /// as it would a bad import.
+    fn new(clock: WorldClock, now: f64, who: &[(&str, &str, Vec3)]) -> Self {
+        let nav = std::sync::Arc::new(
+            nav()
+                .with_rooms(crate::rooms::ROOMS_JSON)
+                .expect("the rooms layer attaches"),
+        );
+        let mut world = base_world();
+        world.nav = Some(std::sync::Arc::clone(&nav));
+        world.door_states = nav.rooms().initial_states();
+        world.current_time = Some(clock.at(now));
+        for &(id, occupation, at) in who {
+            world.add_character(person(id, at, Some(occupation), Significance::Minor));
+        }
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, now, &clock);
+        for &(id, _, at) in who {
+            let body = &mut world
+                .characters
+                .get_mut(&ActorId::from_raw(id))
+                .expect("added above")
+                .state;
+            body.position_m = at;
+            body.movement = None;
+        }
+        Self {
+            world,
+            round,
+            nav,
+            clock,
+            now,
+        }
+    }
+
+    /// A quarter second, as the engine polls, with everybody fed and watered:
+    /// a need would outrank the round.
+    fn beat(&mut self) {
+        for character in self.world.characters.values_mut() {
+            character.state.needs.hunger = HUNGER_MAX;
+            character.state.needs.thirst = THIRST_MAX;
+        }
+        self.unfed_beat();
+    }
+
+    /// [`Self::beat`] without the meal, in the engine's order: the movers,
+    /// what is due or broken off, and the round.
+    fn unfed_beat(&mut self) {
+        self.beat_without_the_round();
+        tick(
+            &mut self.round,
+            &mut self.world,
+            &self.nav,
+            &self.clock,
+            self.now,
+            &player(),
+            &BTreeSet::new(),
+        );
+    }
+
+    /// The movers and what is due or broken off, as a poll whose 20 Hz round
+    /// tick is not yet due runs them.
+    fn beat_without_the_round(&mut self) {
+        const DT: f64 = 0.25;
+        self.now += DT;
+        self.world.current_time = Some(self.clock.at(self.now));
+        self.world.step_movement(DT, &self.nav, None);
+        crate::things::tick(&mut self.world);
+    }
+
+    /// Beat until `done`, failing after `limit` seconds.
+    fn until(&mut self, limit: f64, what: &str, mut done: impl FnMut(&District) -> bool) {
+        let end = self.now + limit;
+        while !done(self) {
+            assert!(self.now < end, "{what} did not happen within {limit} s");
+            self.beat();
+        }
+    }
+
+    fn at(&self, id: &str) -> Vec3 {
+        self.world.characters[&ActorId::from_raw(id)].position_m()
+    }
+
+    fn in_doorway(&self, door: &str, id: &str) -> bool {
+        let rooms = self.nav.rooms();
+        let threshold = rooms.thresholds.iter().find(|t| t.id == door);
+        threshold
+            .unwrap_or_else(|| panic!("rooms.json hangs no door {door}"))
+            .in_doorway(self.at(id))
+    }
+
+    /// The rooms space `id` stands in, by its id.
+    fn space_of(&self, id: &str) -> Option<&str> {
+        let rooms = self.nav.rooms();
+        let space = rooms.space_of(self.at(id))?;
+        Some(rooms.spaces[space].id.as_str())
+    }
+}
+
+/// Acceptance 4: the keeper's assistant goes from the pledge loft through the
+/// service door to the comparison room when the Waning rings, and stays. At
+/// Lamplight she leaves the room for home back through the service door, down
+/// the shop stair and out at the street door, the shorter way to her door,
+/// and never by the court.
+#[test]
+fn the_assistant_crosses_the_service_door_at_the_waning_and_leaves_by_the_shop() {
+    let room = layer_point("the comparison room");
+    let mut district = District::new(
+        clock_on(Office::HighWick, 1),
+        WANING_BELL - 5.0,
+        &[("p004s", "money_dealer", layer_point("the pledge loft"))],
+    );
+    let mut through = false;
+    district.until(120.0, "the walk to the comparison room", |d| {
+        through |= d.in_doorway("tallage_service_door", "p004s");
+        d.at("p004s").distance(room) <= 0.05
+    });
+    assert!(through, "through the service door");
+    assert_eq!(district.world.current_time.unwrap().office, Office::Waning);
+
+    district.until(500.0, "the Lamplight bell", |d| {
+        assert!(d.at("p004s").distance(room) <= 0.05, "she keeps the room");
+        d.world.current_time.unwrap().office == Office::Lamplight
+    });
+    let (mut back_through, mut out_at_the_street_door) = (false, false);
+    district.until(120.0, "down in the street", |d| {
+        back_through |= d.in_doorway("tallage_service_door", "p004s");
+        out_at_the_street_door |= d.in_doorway("tallage_shop_door", "p004s");
+        assert!(!d.in_doorway("tallage_court_door", "p004s"), "out by the court");
+        !crate::nav::off_plane(d.at("p004s"))
+    });
+    assert!(back_through, "back through the service door");
+    assert!(out_at_the_street_door, "out at the street door");
+}
+
+/// Acceptance 4: the salt-porter, sent from his work in Gaunt Passage to the
+/// comparison room at Dayspring, climbs the court stair and goes in at the
+/// court door, and never sets foot in the pawnshop.
+#[test]
+fn the_porter_climbs_the_court_stair_and_never_enters_the_shop() {
+    let dayspring = Office::Kindling.span_days() * 3600.0;
+    let streets = nav();
+    let gaunt = streets.place("Gaunt Passage").expect("Gaunt Passage is a place");
+    let gaunt = streets.node_point(gaunt.node);
+    let mut district = District::new(
+        clock_on(Office::Kindling, 1),
+        dayspring - 5.0,
+        &[("fc2hb", "cargo_worker", gaunt)],
+    );
+    let legs = &district.round.people[&ActorId::from_raw("fc2hb")].legs;
+    assert_eq!(legs[0].label, "Gaunt Passage", "his workplace");
+
+    let room = layer_point("the comparison room");
+    let mut climbed = false;
+    let mut in_at_the_court_door = false;
+    district.until(120.0, "the comparison room reached", |d| {
+        let p = d.at("fc2hb");
+        assert_ne!(d.space_of("fc2hb"), Some("tallage_house"), "into the shop at {p:?}");
+        climbed |= crate::nav::off_plane(p) && d.space_of("fc2hb").is_none();
+        in_at_the_court_door |= d.in_doorway("tallage_court_door", "fc2hb");
+        p.distance(room) <= 0.05
+    });
+    assert!(climbed, "up the court stair");
+    assert!(in_at_the_court_door, "in at the court door");
+    assert_eq!(district.world.current_time.unwrap().office, Office::Dayspring);
+}
+
+/// Acceptance 4: the pawnbroker, sent from home to her counter, comes in at
+/// her own street door, the nearer way now that the lanes round the shop meet
+/// again, and not round by the court stair and the comparison room.
+#[test]
+fn the_pawnbroker_comes_in_at_her_street_door() {
+    let homes: serde_json::Value = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
+    let door = &homes["homes"]["fl5cp"]["point"];
+    let [x, z] = [0, 1].map(|i| door[i].as_f64().expect("her door's point"));
+    let counter = layer_point("the pawn counter");
+    let mut district = District::new(
+        clock_on(Office::Kindling, 1),
+        10.0,
+        &[("fl5cp", "money_dealer", Vec3::new(x, WALK_Y, z))],
+    );
+    let (mut at_the_street_door, mut by_the_court) = (false, false);
+    district.until(600.0, "the pawn counter reached", |d| {
+        at_the_street_door |= d.in_doorway("tallage_shop_door", "fl5cp");
+        by_the_court |= d.in_doorway("tallage_court_door", "fl5cp")
+            || d.in_doorway("tallage_service_door", "fl5cp");
+        d.at("fl5cp").distance(counter) <= 0.05
+    });
+    assert!(at_the_street_door, "in at the street door");
+    assert!(!by_the_court, "not round by the court");
+}
+
+/// The hoist's two tenders, who say they kept it all day, are at it before
+/// its first load leaves the ground: each sets off from his own door at the
+/// Kindling and is standing at his post while it is still the Kindling.
+#[test]
+fn the_hoist_tenders_are_at_their_posts_before_the_first_lift() {
+    let homes: serde_json::Value = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
+    let first_lift = Office::Kindling.span_days() * 3600.0;
+    for (id, post) in [("p000s", "the hoist yard"), ("p000r", "the loading stone")] {
+        let door = &homes["homes"][id]["point"];
+        let [x, z] = [0, 1].map(|i| door[i].as_f64().expect("his door's point"));
+        let post = layer_point(post);
+        let mut district = District::new(
+            clock_on(Office::Kindling, 1),
+            0.0,
+            &[(id, "cargo_worker", Vec3::new(x, WALK_Y, z))],
+        );
+        district.until(first_lift, &format!("{id}'s walk to the hoist"), |d| {
+            let him = &d.world.characters[&ActorId::from_raw(id)];
+            !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
+        });
+        assert_eq!(district.world.current_time.unwrap().office, Office::Kindling, "{id}");
+    }
+}
+
+/// Dunstan Galt, the loading stone's tender, is set down at the far end of a
+/// lane whose nearest junction stands behind a block, out of a local walk's
+/// reach. He joins the graph at the lane's own nearest node instead and walks
+/// his round from there, rather than standing at his start for good.
+#[test]
+fn a_body_whose_nearest_junction_is_behind_a_block_still_walks_its_round() {
+    let sheet: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../lore/characters/cargo_worker/p000r_dunstan_galt.json"
+    ))
+    .expect("his sheet parses");
+    let spawn = &sheet["spawn_location"];
+    let [x, z] = ["x", "z"].map(|axis| spawn[axis].as_f64().expect("his start"));
+    let start = Vec3::new(x, WALK_Y, z);
+    let post = layer_point("the loading stone");
+    let mut district = District::new(
+        clock_on(Office::Kindling, 1),
+        0.0,
+        &[("p000r", "cargo_worker", start)],
+    );
+    let nav = &district.nav;
+    let junction = nav.nearest_node(x, z).expect("a junction");
+    assert!(
+        nav.local_route(start, nav.node_point(junction), crate::nav::LocalPathBudget::VISIT)
+            .is_none(),
+        "the junction nearest his start is reached by a local walk: this test has lost its \
+         subject"
+    );
+    let limit = 1.5 * Office::Kindling.span_days() * 3600.0;
+    district.until(limit, "p000r's walk from his start to the loading stone", |d| {
+        let him = &d.world.characters[&ActorId::from_raw("p000r")];
+        !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
+    });
+}
+
+// --------------------------------------- M8: the stand-in demonstration
+
+/// What [`walk_pack`]'s walk finds.
+const WALKED: &str = "test.walked";
+/// 07:05 on [`clock_on`]`(Office::Dayspring, 1)`, where a game minute is
+/// 2.5 s: five minutes into the day's first lift.
+const MID_LIFT: f64 = 12.5;
+/// 07:22, when the day's second load leaves the ground.
+const SECOND_LIFT: f64 = 55.0;
+/// The dev pack's walk: up through the service door to the comparison room,
+/// and back down to the counter's end, where it starts.
+const UPPER_WAY: [&str; 2] = ["the comparison room", "the counter's end"];
+
+/// The keeper's assistant knows a walk through `stops`, whose finding is a
+/// fact of an inquiry she reviews herself.
+fn walk_pack(stops: &[&str]) -> String {
+    serde_json::json!({
+        "schema_version": 1,
+        "facts": [{"id": "test.hoist_ran", "topic": "craft", "said": "the hoist ran all morning",
+            "seeded": ["p004s"], "decays": false}],
+        "inquiries": [{"id": "test_hoist", "title": "The hoist", "reviewer": "p004s",
+            "review_office": "waning", "facts": ["test.hoist_ran", WALKED], "sources_needed": 1,
+            "finding": "The counter can be left while a load goes up."}],
+        "examinations": [{"examiner": "p004s",
+            "walk": {"what": "the upper way and back", "stops": stops},
+            "fact": WALKED, "said": "the upper way and back is walked inside a lift"}]
+    })
+    .to_string()
+}
+
+/// The keeper's assistant in the district, standing at the rooms node
+/// `standing`, with [`walk_pack`] in; the player at her shoulder, knowing her.
+struct Demo {
+    district: District,
+    assistant: ActorId,
+}
+
+impl Demo {
+    /// At the counter's end at [`MID_LIFT`], knowing the walk through `stops`.
+    fn new(stops: &[&str]) -> Self {
+        Self::at(clock_on(Office::Dayspring, 1), MID_LIFT, stops, "the counter's end")
+    }
+
+    fn at(clock: WorldClock, now: f64, stops: &[&str], standing: &str) -> Self {
+        let at = layer_point(standing);
+        let mut district = District::new(clock, now, &[("p004s", "money_dealer", at)]);
+        let assistant = ActorId::from_raw("p004s");
+        let mut you = person(
+            "player",
+            at + Vec3::new(-1.2, 0.0, 0.0),
+            None,
+            Significance::Minor,
+        );
+        you.sheet.control = Control::Player;
+        you.state.knows.insert(assistant.clone());
+        district.world.add_character(you);
+        crate::inquiry::install(&mut district.world, &walk_pack(stops)).expect("the pack installs");
+        Self {
+            district,
+            assistant,
+        }
+    }
+
+    fn ask(&mut self) -> Result<String, crate::error::ActionError> {
+        crate::things::examine(&mut self.district.world, &self.assistant)
+    }
+
+    fn walk(&self) -> &crate::things::Examination {
+        &self.district.world.things.examinations[0]
+    }
+
+    fn end(&self) -> Option<&crate::things::End> {
+        self.walk().end.as_ref()
+    }
+
+    fn passed(&self) -> Option<usize> {
+        match self.walk().run {
+            crate::things::Run::Walk { passed } => passed,
+            crate::things::Run::Compare { .. } => panic!("a walk, not a comparison"),
+        }
+    }
+
+    fn at_now(&self) -> Vec3 {
+        self.district.at("p004s")
+    }
+
+    fn walking(&self) -> bool {
+        self.district.world.characters[&self.assistant].is_walking()
+    }
+
+    fn found_anything(&self) -> bool {
+        let walked = crate::ids::FactId::from_raw(WALKED);
+        self.district.world.knowledge.key_of(&walked).is_some()
+            || self.district.world.knowledge.player_learned.contains_key(&walked)
+    }
+
+    fn move_player(&mut self, to: Vec3) {
+        let you = self.district.world.characters.get_mut(&player()).expect("the player");
+        you.state.position_m = to;
+    }
+
+    /// Beat until her walk ends, through `watch` at every beat, failing
+    /// after two real minutes; the walk's ending.
+    fn until_end(&mut self, mut watch: impl FnMut(&Demo)) -> crate::things::End {
+        let limit = self.district.now + 120.0;
+        while self.end().is_none() {
+            assert!(self.district.now < limit, "the walk never ended");
+            self.district.beat();
+            watch(self);
+        }
+        self.end().expect("ended").clone()
+    }
+
+    /// Beat to the moment the second load leaves the ground, asserting she
+    /// waits at the counter until then, and the one beat on.
+    fn wait_for_the_lift(&mut self) {
+        let counter = layer_point("the counter's end");
+        while self.district.now < SECOND_LIFT - 0.25 {
+            self.district.beat();
+            assert_eq!(self.end(), None, "waiting at {}", self.district.now);
+            assert_eq!(self.passed(), None, "not before the load leaves the ground");
+            assert!(
+                !self.walking() && self.at_now().distance(counter) < 0.05,
+                "she waits at the counter's end, not at {:?}",
+                self.at_now()
+            );
+        }
+        self.district.beat();
+    }
+
+    /// The ending at the current clock, broken off for `why`.
+    fn broken_off_now(&self, why: &str) -> crate::things::End {
+        crate::things::End::BrokenOff {
+            at: self.district.world.current_time.expect("a clocked world"),
+            why: why.to_string(),
+        }
+    }
+}
+
+/// The demonstration, held. Asked five minutes into a lift, the assistant
+/// waits at the counter for the next, sets off as its load leaves the ground,
+/// goes up through the service door to the comparison room and back down,
+/// and is home with the lift's spare minutes to go. Her finding is installed
+/// once, seeded to her alone, and the player, who saw her off and back, has
+/// her account of it. Nothing more is recorded however long they wait.
+#[test]
+fn the_assistant_walks_the_upper_way_inside_a_lift_and_it_is_held_once() {
+    let mut demo = Demo::new(&UPPER_WAY);
+    assert_eq!(
+        demo.ask().expect("she will walk it"),
+        "P004S will walk the upper way and back when the hoist next lifts"
+    );
+    assert_eq!(
+        demo.district.world.characters[&demo.assistant].inbox().last().map(String::as_str),
+        Some(
+            "A stranger (id player) asked you to walk the upper way and back while the hoist \
+             lifts. You set off when the next load leaves the ground, and are to be back before \
+             it is up."
+        )
+    );
+    demo.wait_for_the_lift();
+    assert_eq!(demo.passed(), Some(0));
+    assert!(demo.walking(), "she sets off as the load leaves the ground");
+
+    let room = layer_point("the comparison room");
+    let (mut through, mut in_the_room) = (false, false);
+    let end = demo.until_end(|demo| {
+        through |= demo.district.in_doorway("tallage_service_door", "p004s");
+        in_the_room |= demo.at_now().distance(room) <= 1.0;
+    });
+    let held = demo.district.world.current_time.expect("a clocked world");
+    assert_eq!(end, crate::things::End::Held(held));
+    assert!(through && in_the_room, "up through the service door to the room");
+    assert!(
+        demo.at_now().distance(layer_point("the counter's end")) <= 1.0,
+        "and back at the counter"
+    );
+    let up = crate::hoist::lift(held.fraction).expect("the load is still rising");
+    assert!(
+        up <= crate::hoist::LIFT_MINUTES - crate::hoist::SPARE_MINUTES,
+        "back {up} minutes into the lift"
+    );
+
+    let walked = crate::ids::FactId::from_raw(WALKED);
+    let world = &demo.district.world;
+    let fact = world.knowledge.fact_by_id(&walked).expect("the finding is installed");
+    assert_eq!(fact.seeded, BTreeSet::from([demo.assistant.clone()]));
+    let accounts = world.knowledge.player_learned[&walked].accounts.clone();
+    assert_eq!(
+        accounts
+            .iter()
+            .map(|account| (&account.speaker, account.origin.as_ref(), account.word.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            &demo.assistant,
+            Some(&demo.assistant),
+            "the upper way and back is walked inside a lift"
+        )],
+        "her own account, of what she did"
+    );
+
+    for _ in 0..240 {
+        demo.district.beat();
+    }
+    assert_eq!(demo.end(), Some(&crate::things::End::Held(held)), "held once");
+    assert_eq!(
+        demo.district.world.knowledge.player_learned[&walked].accounts,
+        accounts,
+        "and recorded once"
+    );
+}
+
+/// A locked service door turns her round in the loft. She comes back down to
+/// the counter without the comparison room behind her, and the walk is
+/// broken off there, finding nothing.
+#[test]
+fn a_locked_service_door_turns_the_walk_back_and_it_finds_nothing() {
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.district
+        .world
+        .door_states
+        .insert("tallage_service_door".into(), crate::rooms::DoorState::Locked);
+    demo.ask().expect("she will walk it");
+    demo.wait_for_the_lift();
+    let mut in_the_room = false;
+    let end = demo.until_end(|demo| {
+        in_the_room |= demo.district.space_of("p004s") == Some("tallage_room");
+    });
+    assert_eq!(end, demo.broken_off_now("they turned back before the end"));
+    assert!(!in_the_room, "never through the locked door");
+    assert_eq!(demo.passed(), Some(0));
+    assert!(!demo.found_anything());
+}
+
+/// Archive V35: a stand-in who skips a stop. Turned round at the service
+/// door's foot, she comes back to where the walk ends without ever reaching
+/// the comparison room, and that is never a walk done.
+#[test]
+fn a_stop_never_passed_is_never_a_walk_done() {
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    demo.wait_for_the_lift();
+    let wait = layer_point("service_wait");
+    let limit = demo.district.now + 30.0;
+    while demo.at_now().distance(wait) > 0.3 {
+        assert!(demo.district.now < limit, "never at the service door");
+        demo.district.beat();
+    }
+    let counter = layer_point("the counter's end");
+    let back = demo.district.nav.route_between(demo.at_now(), counter).expect("a way back");
+    demo.district
+        .world
+        .characters
+        .get_mut(&demo.assistant)
+        .expect("the assistant")
+        .state
+        .movement
+        .as_mut()
+        .expect("under way")
+        .path = back.points;
+    let end = demo.until_end(|_| {});
+    assert_eq!(end, demo.broken_off_now("they turned back before the end"));
+    assert!(demo.at_now().distance(counter) <= 1.0, "she is back where it ends");
+    assert!(!demo.found_anything());
+}
+
+/// More stops than one lift has time for: the load is nearly up before she is
+/// back, and the walk is broken off as the spare minutes begin, wherever she
+/// is, in words true of a load still visibly rising. Taken off it, her round
+/// has her back at the counter.
+#[test]
+fn a_walk_still_under_way_as_the_load_nears_the_hatch_is_late() {
+    let mut demo = Demo::new(&[UPPER_WAY, UPPER_WAY, UPPER_WAY].concat());
+    demo.ask().expect("she will walk it");
+    demo.wait_for_the_lift();
+    let spare_begins = crate::hoist::LIFT_MINUTES - crate::hoist::SPARE_MINUTES;
+    let mut beat_before = demo.district.world.current_time;
+    let end = demo.until_end(|demo| {
+        if demo.end().is_none() {
+            beat_before = demo.district.world.current_time;
+        }
+    });
+    assert_eq!(end, demo.broken_off_now("the load was nearly up before they were back"));
+    let late = demo.district.world.current_time.expect("a clocked world");
+    let up = crate::hoist::lift(late.fraction).expect("the load still rising");
+    assert!(up > spare_begins, "not a beat early: {up} minutes up");
+    let before = crate::hoist::lift(beat_before.expect("a clocked world").fraction);
+    assert!(
+        before.is_some_and(|up| up <= spare_begins),
+        "nor a beat late: still under way {before:?} minutes up"
+    );
+    assert!(matches!(demo.passed(), Some(1..6)), "{:?}", demo.passed());
+    assert!(!demo.found_anything());
+    let counter = layer_point("the counter's end");
+    demo.district.until(60.0, "back at the counter", |district| {
+        district.at("p004s").distance(counter) <= ROUND_ARRIVE_RADIUS_M
+    });
+}
+
+/// Called away while she waits for the hoist: taken in charge by the law, or
+/// sent to the well by her thirst, even a beat before the load leaves the
+/// ground. Either breaks the walk off before it sets off, finding nothing.
+#[test]
+fn seized_or_sent_to_the_well_while_waiting_breaks_the_walk_off() {
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    demo.district.beat();
+    let station = crate::custody::Station {
+        place_id: PlaceId::from_raw("pl_test"),
+        name: crate::custody::STONE_HOUSE_PLACE_NAME.into(),
+        point: Vec3::new(200.0, WALK_Y, 0.0),
+        stone_house: true,
+    };
+    let now = demo.district.now;
+    demo.district.world.custody.seize(
+        demo.assistant.clone(),
+        ActorId::from_raw("srgnt"),
+        None,
+        station,
+        now,
+    );
+    demo.district.beat();
+    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
+    assert!(!demo.found_anything());
+
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    let well = demo
+        .district
+        .round
+        .sources
+        .iter()
+        .position(|source| source.name == "Ford Well")
+        .expect("the Ford Well is a source");
+    demo.district
+        .round
+        .people
+        .get_mut(&demo.assistant)
+        .expect("enrolled")
+        .source = Some(well);
+    let needs = &mut demo
+        .district
+        .world
+        .characters
+        .get_mut(&demo.assistant)
+        .expect("the assistant")
+        .state
+        .needs;
+    needs.hunger = HUNGER_MAX;
+    needs.thirst = 0.0;
+    let limit = demo.district.now + 20.0;
+    while demo.end().is_none() {
+        assert!(demo.district.now < limit, "the walk was never broken off");
+        demo.district.unfed_beat();
+    }
+    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
+    assert!(demo.district.now < SECOND_LIFT, "before the load left the ground");
+    assert!(demo.walking(), "on her way to the well");
+    assert!(!demo.found_anything());
+
+    // Sent to the well a beat before the load leaves the ground, she is
+    // still by the counter's end as it does. On the move, she is called away
+    // all the same, and keeps to the well rather than walking the upper way.
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    while demo.district.now < SECOND_LIFT - 0.5 {
+        demo.district.beat();
+    }
+    let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+    person.source = Some(well);
+    person.next_decision = demo.district.now;
+    let her = demo.district.world.characters.get_mut(&demo.assistant).expect("the assistant");
+    her.state.needs.thirst = 0.0;
+    demo.district.unfed_beat();
+    assert_eq!(demo.end(), None, "still waiting");
+    assert!(demo.walking(), "sent to the well");
+    demo.district.unfed_beat();
+    assert_eq!(demo.district.now, SECOND_LIFT, "as the load leaves the ground");
+    let counter = layer_point("the counter's end");
+    assert!(
+        demo.at_now().distance(counter) <= ROUND_ARRIVE_RADIUS_M,
+        "still by the counter's end"
+    );
+    assert_eq!(demo.end(), Some(&demo.broken_off_now("they were called away")));
+    assert_eq!(demo.passed(), None, "she never set off");
+    assert_eq!(demo.district.round.people[&demo.assistant].phase, Phase::Approaching);
+    assert!(demo.walking(), "on her way to the well");
+    assert!(!demo.found_anything());
+}
+
+/// Her round can still have her Travelling as the load leaves the ground: the
+/// engine's round tick runs at 20 Hz and resolves an arrival only when it
+/// runs, so a walk can be asked, and set off, before it has. Her ladder
+/// cadence falls due on the beat she sets off, and the walk is hers all the
+/// same: the comparison rung does not stand her still, and it is held.
+#[test]
+fn a_walk_set_off_while_her_round_has_her_travelling_is_walked() {
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    while demo.district.now < SECOND_LIFT - 0.25 {
+        demo.district.beat();
+    }
+    let now = demo.district.now;
+    let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+    person.phase = Phase::Travelling;
+    person.travel_target = Some(layer_point("the counter's end"));
+    person.next_decision = now;
+    demo.district.beat();
+    assert_eq!(demo.passed(), Some(0));
+    assert!(demo.walking(), "she sets off as the load leaves the ground");
+    let end = demo.until_end(|_| {});
+    assert!(matches!(end, crate::things::End::Held(_)), "{end:?}");
+}
+
+/// Her walk is the examination's, not the round's. Whatever walk of its own
+/// the round had her on as the load left the ground stopped short there: a
+/// leg she was still travelling, a `go_to`'s walk, a walk to a pitch. As she
+/// sets off the round has her exactly as it has somebody set off from rest,
+/// so a line exchanged with her on the way back from the room, or her errand
+/// lapsing there, leaves her walking, and the walk is held. So it is when the
+/// line comes in the poll she sets off, before the round has ticked.
+#[test]
+fn a_line_or_a_lapsed_errand_on_the_way_leaves_her_to_her_walk() {
+    let counter = layer_point("the counter's end");
+    let errand_point = counter + Vec3::new(60.0, 0.0, 0.0);
+    let at_rest = |_: &mut Demo| {};
+    let on_a_leg = |demo: &mut Demo| {
+        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        person.phase = Phase::Travelling;
+        person.travel_target = Some(counter);
+    };
+    let on_an_errand = |demo: &mut Demo| {
+        let now = demo.district.now;
+        let her = demo.district.world.characters.get_mut(&demo.assistant).expect("her");
+        her.state.intent = Some(TravelIntent {
+            target: IntentTarget::Place {
+                place_id: PlaceId::from_raw("pl_test_errand"),
+                name: "the errand's end".into(),
+                point: errand_point,
+            },
+            budget_seconds: 600.0,
+            deadline: Some(now + 600.0),
+        });
+        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        person.phase = Phase::Travelling;
+        person.travel_target = Some(errand_point);
+        person.travel_for_intent = true;
+    };
+    let to_a_pitch = |demo: &mut Demo| {
+        let person = demo.district.round.people.get_mut(&demo.assistant).expect("enrolled");
+        person.food = Some(FoodErrand {
+            stall: 0,
+            phase: FoodPhase::Approaching,
+        });
+    };
+    let a_line = |demo: &mut Demo| {
+        interrupt_for_conversation(
+            &mut demo.district.round,
+            &mut demo.district.world,
+            &demo.assistant,
+        );
+    };
+    let a_lapse = |demo: &mut Demo| {
+        let now = demo.district.now;
+        let her = demo.district.world.characters.get_mut(&demo.assistant).expect("her");
+        her.state.intent.as_mut().expect("her errand is live").deadline = Some(now);
+    };
+    let at_rest_to_the_round = |demo: &Demo, case: &str| {
+        let person = &demo.district.round.people[&demo.assistant];
+        assert_eq!(
+            (
+                person.phase,
+                person.travel_target,
+                person.travel_for_intent,
+                person.food.is_none()
+            ),
+            (Phase::Idle, None, false, true),
+            "{case}: the round has her at rest as she sets off"
+        );
+    };
+    let cases: [(&str, &dyn Fn(&mut Demo), &dyn Fn(&mut Demo)); 4] = [
+        ("at rest", &at_rest, &a_line),
+        ("on a leg", &on_a_leg, &a_line),
+        ("on a go_to", &on_an_errand, &a_lapse),
+        ("to a pitch", &to_a_pitch, &a_line),
+    ];
+    for (case, set_off_from, on_the_way) in cases {
+        let mut demo = Demo::new(&UPPER_WAY);
+        demo.ask().expect("she will walk it");
+        while demo.district.now < SECOND_LIFT - 0.25 {
+            demo.district.beat();
+        }
+        set_off_from(&mut demo);
+        demo.district.beat();
+        assert_eq!(demo.passed(), Some(0), "{case}");
+        assert!(demo.walking(), "{case}: she sets off as the load leaves the ground");
+        at_rest_to_the_round(&demo, case);
+        let limit = demo.district.now + 60.0;
+        while demo.passed() == Some(0) {
+            assert!(demo.district.now < limit, "{case}: she never reached the room");
+            demo.district.beat();
+        }
+        assert_eq!(demo.passed(), Some(1), "{case}: at the room, on her way back");
+        assert!(demo.walking(), "{case}: on her way back");
+        on_the_way(&mut demo);
+        demo.district.beat();
+        assert!(demo.walking(), "{case}: she walks on");
+        let end = demo.until_end(|_| {});
+        assert!(matches!(end, crate::things::End::Held(_)), "{case}: {end:?}");
+    }
+
+    // Set off by a poll whose round tick is not yet due, and spoken to in it.
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    while demo.district.now < SECOND_LIFT - 0.25 {
+        demo.district.beat();
+    }
+    on_a_leg(&mut demo);
+    demo.district.beat_without_the_round();
+    assert_eq!(demo.passed(), Some(0));
+    a_line(&mut demo);
+    at_rest_to_the_round(&demo, "spoken to before the round ticks");
+    demo.district.beat();
+    assert!(demo.walking(), "spoken to before the round ticks, she walks on");
+    let end = demo.until_end(|_| {});
+    assert!(matches!(end, crate::things::End::Held(_)), "{end:?}");
+}
+
+/// The player must see her set off and see her back. Gone into the yard as
+/// the load leaves the ground, the street door shut between them, they did
+/// not see her go, and she does not; gone there once she is under way, they
+/// did not see her back, and what she did is nobody's account.
+#[test]
+fn a_walk_the_player_did_not_see_begin_or_end_counts_for_nothing() {
+    let yard = layer_point("the hoist yard");
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    demo.move_player(yard);
+    let end = demo.until_end(|demo| assert!(!demo.walking(), "she never sets off"));
+    assert_eq!(end, demo.broken_off_now("you were not there to see them set off"));
+    assert_eq!(demo.district.now, SECOND_LIFT, "as the load left the ground");
+    assert!(!demo.found_anything());
+
+    let mut demo = Demo::new(&UPPER_WAY);
+    demo.ask().expect("she will walk it");
+    demo.wait_for_the_lift();
+    assert_eq!(demo.passed(), Some(0));
+    demo.move_player(yard);
+    let end = demo.until_end(|_| {});
+    assert_eq!(end, demo.broken_off_now("you were not there to see them come back"));
+    assert_eq!(demo.passed(), Some(1), "she was back, all the same");
+    assert!(!demo.found_anything());
+}
+
+/// A walk is timed by the hoist and starts where it ends: it is refused
+/// before the first lift, once the last has left, and of somebody standing
+/// elsewhere. Each refusal says why and changes nothing.
+#[test]
+fn a_walk_is_refused_before_seven_after_the_last_lift_or_away_from_its_start() {
+    use crate::error::ActionErrorCode;
+    fn refused(demo: &mut Demo) -> (ActionErrorCode, String) {
+        let before = demo.district.world.clone();
+        let error = demo.ask().expect_err("the ask is refused");
+        assert!(demo.district.world == before, "a refusal changes nothing");
+        (error.code, error.message)
+    }
+    let refusal = |code: ActionErrorCode, message: &str| (code, message.to_string());
+    // 06:00, an hour into the Kindling, which also has her at the counter.
+    let mut demo = Demo::at(clock_on(Office::Kindling, 1), 150.0, &UPPER_WAY, "the counter's end");
+    assert_eq!(
+        refused(&mut demo),
+        refusal(ActionErrorCode::InvalidAction, "the hoist does not lift before 07:00")
+    );
+    // 17:40, two minutes after the last load left the ground.
+    let mut demo = Demo::at(clock_on(Office::Waning, 1), 400.0, &UPPER_WAY, "the counter's end");
+    assert_eq!(
+        refused(&mut demo),
+        refusal(ActionErrorCode::InvalidAction, "the hoist has made its last lift today")
+    );
+    let dayspring = clock_on(Office::Dayspring, 1);
+    let mut demo = Demo::at(dayspring, MID_LIFT, &UPPER_WAY, "the pledge loft");
+    assert_eq!(
+        refused(&mut demo),
+        refusal(
+            ActionErrorCode::OutOfRange,
+            "P004S is not where the upper way and back begins"
+        )
+    );
+}
+
+/// Wherever her round counts her at the counter's end, she can be asked and
+/// can wait there. Stopped short of it on the shop stair's lowest tread, a
+/// little over three metres off, where her round leaves her standing, she is
+/// asked, waits, and sets off from there as the load leaves the ground. She
+/// goes down to the counter's end first, so no step of the way is skipped,
+/// and the walk is held.
+#[test]
+fn a_walk_is_asked_wherever_her_round_counts_her_at_its_start() {
+    let dayspring = clock_on(Office::Dayspring, 1);
+    let mut demo = Demo::at(dayspring, MID_LIFT, &UPPER_WAY, "shop_stair_low");
+    let start = layer_point("the counter's end");
+    let short = demo.at_now().distance(start);
+    assert!(short > 3.0, "{short} m short");
+    demo.ask().expect("she will walk it from where she stands");
+    while demo.district.now < SECOND_LIFT - 0.25 {
+        demo.district.beat();
+        assert_eq!(demo.end(), None, "waiting at {}", demo.district.now);
+    }
+    demo.district.beat();
+    assert_eq!(demo.passed(), Some(0), "she sets off as the load leaves the ground");
+    let room = layer_point("the comparison room");
+    let mut down_first = false;
+    let end = demo.until_end(|demo| {
+        down_first |= demo.at_now().distance(start) <= 1.0;
+        assert!(
+            down_first || demo.at_now().distance(room) > 1.0,
+            "in the room without the counter's end behind her"
+        );
+    });
+    assert!(matches!(end, crate::things::End::Held(_)), "{end:?}");
+}
+
+/// Indoors is under a roof for the lightning's flinch as for the weather
+/// line: a strike over the pawnshop startles nobody at its counter, and the
+/// same strike startles a tender out on the square before it.
+#[test]
+fn nobody_flinches_at_the_lightning_indoors() {
+    let (counter, yard) = (layer_point("the pawn counter"), layer_point("the hoist yard"));
+    let mut district = District::new(
+        clock_on(Office::HighWick, 1),
+        10.0,
+        &[("fl5cp", "money_dealer", counter), ("p000s", "cargo_worker", yard)],
+    );
+    district.world.current_weather = Some(test_weather(WeatherKind::Thunderstorm, 0.9));
+    let strike = crate::LightningStrike {
+        id: 902,
+        game_instant_days: 0.0,
+        origin_m: [counter.x, 520.0, counter.z],
+        strength: 0.8,
+    };
+    district.round.note_lightning(&district.world, &strike, district.now);
+    let flinched = |id: &str| {
+        district
+            .round
+            .lightning_reflex_until
+            .contains_key(&ActorId::from_raw(id))
+    };
+    assert!(!flinched("fl5cp"), "under the pawnshop's roof");
+    assert!(flinched("p000s"), "out on the square");
 }

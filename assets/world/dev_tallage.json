@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "_doc": "The Tallage district's development pack (crates/cathedral-sim/src/inquiry.rs), not shipped content: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_tallage.json` in the game or `cathedral-headless --cases assets/world/dev_tallage.json`. It posts nobody: the pawnshop's people keep their own rounds (rounds.json), so from 05:00 to noon the keeper's assistant, Osanne Sedge (p004s), stands at the counter's end, and from 05:00, before the first lift, the two hoist tenders, Hamel Clove (p000s) and Dunstan Galt (p000r), stand at the hoist yard and the loading stone in front of the shop. The matter is the hoist, dev_hoist, which Ewart Toll (bn9et) reviews at the Waning; a full finding needs two people who were there. The tenders were there all day and each says, in his own words, that the hoist ran without a stop: that is dev.hoist.steady, the player learns it by asking either of them. The second fact, dev.hoist.walked, nobody holds until it is demonstrated. Osanne's one `examinations` row is a walk, not a comparison: asked from the Case tab while she stands at the counter's end, between 07:00 and the day's last lift at 17:38, she waits for the next load to leave the ground, then walks up the shop stair, through the loft and the service door to the comparison room, and back down to the counter's end, and must be back with the lift's last 8 seconds (at 1x) still to go. The player must be in earshot as she sets off and as she comes back. Done, it is her account on the player's record; a locked service door, a stop she never reaches, a load at the hatch before she is back, or a player who did not see her go or come back gives nothing. The player carries a `pledge` key, which fits the service door: lock it (L, within 2 m of the door on the loft side) and she is turned round in the loft, which breaks the walk off.",
+
+  "facts": [
+    { "id": "dev.hoist.steady",
+      "topic": "craft",
+      "said": "the pawnshop's hoist ran all day without a stop, each load twelve minutes going up to the hatch",
+      "own": {
+        "p000s": "I kept the hoist all day and it never stopped: every load took its twelve minutes up to the hatch, no more and no less",
+        "p000r": "I was on the loading stone all day, and the hoist never once stuck: each load was twelve minutes going up"
+      },
+      "seeded": ["p000s", "p000r"],
+      "decays": false,
+      "source": "authored" }
+  ],
+
+  "inquiries": [
+    { "id": "dev_hoist",
+      "title": "The pawnshop's hoist",
+      "reviewer": "bn9et",
+      "review_office": "waning",
+      "facts": ["dev.hoist.steady", "dev.hoist.walked"],
+      "sources_needed": 2,
+      "finding": "While a load goes up the pawnshop's hoist, somebody at the counter can go up through the loft and the service door to the comparison room and be back at the counter before the load is at the hatch, and nobody in the hoist yard sees the counter left." }
+  ],
+
+  "keys": [
+    { "holder": "player", "pattern": "pledge" }
+  ],
+
+  "examinations": [
+    { "examiner": "p004s",
+      "walk": {
+        "what": "the upper way to the comparison room and back",
+        "stops": ["the comparison room", "the counter's end"]
+      },
+      "fact": "dev.hoist.walked",
+      "said": "from the counter's end up through the loft and the service door to the comparison room, and back down to the counter, is walked before a load is at the hatch" }
+  ]
+}

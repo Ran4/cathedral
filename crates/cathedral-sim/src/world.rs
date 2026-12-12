@@ -353,8 +353,17 @@ impl World {
         self.shelters.at(position)
     }
 
+    /// What covers somebody at `position`, as the weather line names it: the
+    /// shelter's label, or a plain roof in one of the rooms layer's rooms.
+    pub fn cover_label(&self, position: Vec3) -> Option<&str> {
+        self.shelters.label_at(position).or_else(|| {
+            let space = self.nav.as_ref()?.rooms().space_of(position);
+            space.map(|_| "a roof")
+        })
+    }
+
     pub fn is_sheltered(&self, position: Vec3) -> bool {
-        self.shelters.is_sheltered(position)
+        self.cover_label(position).is_some()
     }
 
     /// Seed-time only: a duplicate id is a programmer error, not an
@@ -679,32 +688,31 @@ impl World {
     }
 
     /// Whether walls and doors let what is said at `a` carry to `b`: the
-    /// senses rule of every neighbour scan, for one pair. Distance is the
-    /// caller's to judge.
+    /// senses rule of every neighbour scan, for one pair. Across one space
+    /// distance is the caller's to judge; into another, what is said goes out
+    /// through the open doorways between them ([`Rooms::sound_path`]) and
+    /// carries [`HEARING_RADIUS_M`] at most that way.
     pub fn hears_between(&self, a: Vec3, b: Vec3) -> bool {
-        self.earshot(a)
-            .is_none_or(|(rooms, heard)| heard.contains(&rooms.space_of(b)))
+        self.walled().is_none_or(|rooms| {
+            rooms.space_of(a) == rooms.space_of(b)
+                || rooms
+                    .sound_path(a, b, &self.door_states)
+                    .is_some_and(|way| way <= HEARING_RADIUS_M)
+        })
     }
 
-    /// The rooms layer and the spaces a sound made at `origin` carries to
-    /// ([`Rooms::heard`]), or `None` when no space is declared and nothing is
+    /// The rooms layer, or `None` when no space is declared and nothing is
     /// walled off.
-    fn earshot(&self, origin: Vec3) -> Option<(&Rooms, Vec<Option<usize>>)> {
+    fn walled(&self) -> Option<&Rooms> {
         let rooms = self.nav.as_deref()?.rooms();
-        if rooms.spaces.is_empty() {
-            return None;
-        }
-        Some((
-            rooms,
-            rooms.heard(rooms.space_of(origin), &self.door_states),
-        ))
+        (!rooms.spaces.is_empty()).then_some(rooms)
     }
 
     /// The one scan and the one comparator behind every public form: everyone
     /// in inclusive range, paired with their squared distance, ordered by
     /// distance then id. Unless `through_walls`, nobody a floor or a shut door
-    /// away is in range: a body counts only in a space that sound made at
-    /// `origin` carries to.
+    /// away is in range: a body in another space than `origin` counts only
+    /// within `radius` of it out through the open doorways between them.
     fn neighbours_by_distance(
         &self,
         origin: Vec3,
@@ -717,11 +725,10 @@ impl World {
             "radius must be a finite non-negative number"
         );
         let radius_squared = radius * radius;
-        let earshot = if through_walls {
-            None
-        } else {
-            self.earshot(origin)
-        };
+        let walled = self
+            .walled()
+            .filter(|_| !through_walls)
+            .map(|rooms| (rooms, rooms.space_of(origin)));
         let mut matches: Vec<(f64, &ActorId)> = self
             .characters
             .values()
@@ -731,9 +738,12 @@ impl World {
                 let at = character.position_m();
                 let distance_squared = origin.distance_squared(at);
                 (distance_squared <= radius_squared
-                    && earshot
-                        .as_ref()
-                        .is_none_or(|(rooms, heard)| heard.contains(&rooms.space_of(at))))
+                    && walled.is_none_or(|(rooms, space)| {
+                        rooms.space_of(at) == space
+                            || rooms
+                                .sound_path(origin, at, &self.door_states)
+                                .is_some_and(|way| way <= radius)
+                    }))
                 .then_some((distance_squared, character.id()))
             })
             .collect();
@@ -1595,12 +1605,38 @@ impl World {
             // Quantity 0 included.
             self.item_catalog.validate_item(item)?;
         }
+        use crate::things::{How, Run};
+        for method in &self.things.methods {
+            if let How::Walk { stops, .. } = &method.how {
+                ensure!(
+                    stops.len() >= 2,
+                    "a walk taught to {} has fewer than two stops",
+                    method.examiner
+                );
+            }
+        }
         for examination in &self.things.examinations {
+            let Some(method) = self.things.methods.get(examination.method) else {
+                return Err(format!(
+                    "an examination by {} names no method",
+                    examination.examiner
+                ));
+            };
+            let walks = matches!(examination.run, Run::Walk { .. });
             ensure!(
-                examination.method < self.things.methods.len(),
-                "a comparison by {} names no method",
+                walks == matches!(method.how, How::Walk { .. }),
+                "an examination by {} runs by another kind of method",
                 examination.examiner
             );
+            if let (Run::Walk { passed: Some(passed) }, How::Walk { stops, .. }) =
+                (&examination.run, &method.how)
+            {
+                ensure!(
+                    *passed < stops.len(),
+                    "a walk by {} has passed more stops than it has",
+                    examination.examiner
+                );
+            }
         }
         for (item_id, item) in &self.items {
             ensure!(

@@ -269,7 +269,7 @@ def add_named_buildings() -> list[Building]:
 
     add("named_toll_house", "The Tallage toll-house", rect(-268, 105, 33, 41, 0), "civic", "limestone", 3, "Weigh Ward")
     add("named_bonded_warehouse", "The Tallage bonded warehouse", rect(-345, 105, 42, 51, 0), "storage", "fieldstone", 4, "Weigh Ward")
-    add("named_copp_shop", "Lise Copp's pawnshop", rect(-262, 43, 15, 27, 3), "trade", "stone_timber", 3, "Weigh Ward")
+    add("named_copp_shop", "Lise Copp's pawnshop", rect(-262, 43, 15, 27, 0), "trade", "stone_timber", 3, "Weigh Ward")
     add("named_ferrant_house", "Doctor Ferrant's house and study", rect(-242, 20, 18, 30, -4), "trade", "plaster", 3, "Weigh Ward")
     gaunt_house = [
         (-240, -6), (-195, -6), (-195, 42), (-240, 42),
@@ -1214,6 +1214,16 @@ GATE_BUILDING_IDS = {
 
 BUILDINGS = generate_buildings()
 
+# The walls that close the court behind the pawnshop, as (x0, x1, z0, z1) in the
+# shrunk frame. `src/city/tallage.rs` is the source of truth and builds them, so
+# they are drawn on the map and are no entry in BUILDINGS.
+COURT_WALLS = [
+    (-182.3, -181.5, 46.4, 53.2),
+    (-182.0, -176.5, 21.5, 22.5),
+    (-160.3, -157.9, 57.0, 58.0),
+    (-169.0, -166.4, 31.8, 33.4),
+]
+
 
 INTENTIONAL_BUILDING_OVERLAPS = {
     frozenset(("named_toll_house", "named_tally_bridge")),
@@ -1714,6 +1724,9 @@ def render_svg() -> None:
         ra = screen(ridge_a)
         rb = screen(ridge_b)
         parts.append(f'<line class="roof-ridge" x1="{ra[0]:.2f}" y1="{ra[1]:.2f}" x2="{rb[0]:.2f}" y2="{rb[1]:.2f}"/>')
+    for x0, x1, z0, z1 in COURT_WALLS:
+        corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        parts.append(f'<polygon class="building material-limestone" points="{svg_points(corners)}"><title>Court wall</title></polygon>')
     parts.append('</g>')
 
     # Wall and towers sit over the urban fabric.

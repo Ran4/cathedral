@@ -14,6 +14,7 @@ mod plan;
 mod route_boards;
 mod smoke;
 mod surfaces;
+pub(crate) mod tallage;
 mod trade_props;
 mod vermin;
 pub mod water;
@@ -78,6 +79,7 @@ impl Plugin for CityPlugin {
                 Update,
                 (
                     smoke::animate_chimney_smoke,
+                    tallage::pose_hoist,
                     // The chalk is slow state: this rebuilds the batch only
                     // when the sim's world revision has moved, so an unchalked
                     // city costs one integer comparison a frame.
@@ -897,12 +899,16 @@ fn build_buildings(
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
-        let openings = plan_facade_openings(
-            building,
-            door_edges.get(&building.id).copied(),
-            base_y,
-            eave_y,
-        );
+        // A door opens off the street, which a raised shell does not stand on.
+        let door_edge = door_edges
+            .get(&building.id)
+            .copied()
+            .filter(|_| base_y <= 0.1);
+        let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        if building.id == "named_copp_shop" {
+            let (edge, hatch) = tallage::HOIST_HATCH;
+            openings[edge].push(hatch);
+        }
         let bands = jetty_bands(building, base_y, eave_y);
         let roof_polygon: Vec<[f32; 2]> = match &bands {
             Some(bands) => {
@@ -1537,6 +1543,10 @@ fn building_verticals(building: &Building) -> (f32, f32) {
         id if id.starts_with("reserve_church_") => 10.5,
         _ => building.levels as f32 * BUILDING_FLOOR_HEIGHT + 0.45,
     };
+    if building.id == "named_copp_shop" {
+        // `tallage` builds the rooms under it.
+        return (tallage::SHELL_BASE_Y, eave);
+    }
     (0.0, eave)
 }
 
@@ -2306,7 +2316,7 @@ fn add_facade_openings_on(
                         doors,
                         frames,
                         wall_point,
-                        opening.min_y(),
+                        opening,
                         cut_profile.ground_lift(step.x, step.y),
                         direction,
                         normal2,
@@ -2510,8 +2520,8 @@ fn add_window_room(
     rooms.reset_brush();
 }
 
-/// The door: leaf recessed behind the face, reveal returns, a proud lintel and
-/// a worn threshold slab at the foot.
+/// The door, filling its opening: leaf recessed behind the face, reveal
+/// returns, a proud lintel and a worn threshold slab at the foot.
 ///
 /// `ground_lift` is how far the street's own ground stands above the
 /// building's `base_y` at the doorway — zero everywhere except the Cut's
@@ -2529,14 +2539,13 @@ fn add_door_module(
     doors: &mut MeshData,
     frames: &mut MeshData,
     wall_point: Vec2,
-    base_y: f32,
+    opening: &FacadeOpening,
     ground_lift: f32,
     direction: Vec2,
     normal2: Vec2,
 ) {
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
-    let width = 1.35;
-    let height = 2.5;
+    let (base_y, width, height) = (opening.min_y(), opening.width, opening.height);
     let foot_y = base_y + ground_lift;
     let leaf_height = height - ground_lift;
     let center_y = foot_y + leaf_height * 0.5;
@@ -2958,6 +2967,7 @@ fn build_named_details(
     build_osanne_stall(commands, meshes, materials, collision_world);
     build_wharf_cranes(commands, meshes, materials);
     dev_house::build_dev_house(commands, meshes, materials, collision_world);
+    tallage::build_tallage(commands, meshes, mesh_assets, materials, plan, collision_world);
 }
 
 /// The Stone House (`features/implemented/law_and_order.md` M5a) — the civic
@@ -9809,7 +9819,7 @@ mod tests {
     const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
     const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
 
-    fn built_collision_world() -> CollisionWorld {
+    pub(super) fn built_collision_world() -> CollisionWorld {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()

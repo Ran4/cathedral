@@ -7,7 +7,7 @@
   "p004m": ["The Tallage"],
   "p004l": ["Maren's Green"]
  },
- "_comment": "The daily round (movement M4). `workplaces` maps an occupation to candidate nav places (the sim binds the nearest to home). `archetypes` are the office-pegged leg templates; `occupations` assigns each of the 65 trades one. `routes` overrides the ~20 authored majors by 5-char id. A leg's `at` is `home`, `workplace`, or a nav place display name / site id; `doing` is work|trade|sleep|pray|idle|draw_water|stand; `from` is the office the leg begins at; `only_on` restricts it to weekdays (market days move the crowd). `curfew_exempt` keeps night trades in the street at the Snuffing. The two market-trader archetypes split the crowd across the four market squares (lore/core_lore/trade_and_daily_life.md: Highmarket chiefly at the Wickmarket AND Coswald's Yard, Lowmarket at the Tallage AND Maren's Green): `market_trader` works the Wickmarket/Tallage pair (the weighed and chartered goods — candles, bread, cloth, salt, spice, provisions), `market_trader_green` the Coswald's Yard/Maren's Green pair (the raw provisions and open stalls — fish off the moorings, meat out of the Shambles, the general sellers). The split keeps every trade based at the Wickmarket or the Tallage on its own square's pair, so a market day always raises a square above its ordinary working crowd instead of draining it. Bellday closes the generic trades and fills the nave (04_the_round.md §5): the day_worker and market-trader templates lie in at the Kindling and pray at The Lanthorn from Dayspring through the Waning; the wharf trades keep their before-dawn work but join the nave at Dayspring (Wyn Alder's canon route). The night trades (tavern, watch, lamplighter), the clerics (already at prayer) and the anchoress are the exceptions. The day_worker and wharf templates take dinner at home at High Wick (`from: high_wick, at: home` — food & items M2, `features/food_and_items/03_hunger.md` §4): the hearth feeds those legs, so the city's hunger collapses at noon where the player is watching. The market traders stay at their stalls through noon (the market's peak) and eat at supper instead — the vendors M3 binds to the stalls.",
+ "_comment": "The daily round (movement M4). `workplaces` maps an occupation to candidate nav places (the sim binds the nearest to home). `archetypes` are the office-pegged leg templates; `occupations` assigns each of the 65 trades one. `routes` overrides the ~20 authored majors by 5-char id. A leg's `at` is `home`, `workplace`, a nav place display name / site id, or a rooms.json node id (\"the pawn counter\"); `doing` is work|trade|sleep|pray|idle|draw_water|stand; `from` is the office the leg begins at; `only_on` restricts it to weekdays (market days move the crowd). `curfew_exempt` keeps night trades in the street at the Snuffing. The two market-trader archetypes split the crowd across the four market squares (lore/core_lore/trade_and_daily_life.md: Highmarket chiefly at the Wickmarket AND Coswald's Yard, Lowmarket at the Tallage AND Maren's Green): `market_trader` works the Wickmarket/Tallage pair (the weighed and chartered goods — candles, bread, cloth, salt, spice, provisions), `market_trader_green` the Coswald's Yard/Maren's Green pair (the raw provisions and open stalls — fish off the moorings, meat out of the Shambles, the general sellers). The split keeps every trade based at the Wickmarket or the Tallage on its own square's pair, so a market day always raises a square above its ordinary working crowd instead of draining it. Bellday closes the generic trades and fills the nave (04_the_round.md §5): the day_worker and market-trader templates lie in at the Kindling and pray at The Lanthorn from Dayspring through the Waning; the wharf trades keep their before-dawn work but join the nave at Dayspring (Wyn Alder's canon route). The night trades (tavern, watch, lamplighter), the clerics (already at prayer) and the anchoress are the exceptions. The day_worker and wharf templates take dinner at home at High Wick (`from: high_wick, at: home` — food & items M2, `features/food_and_items/03_hunger.md` §4): the hearth feeds those legs, so the city's hunger collapses at noon where the player is watching. The market traders stay at their stalls through noon (the market's peak) and eat at supper instead — the vendors M3 binds to the stalls.",
 
  "workplaces": {
   "candor_cleric": ["The Lanthorn", "Chapter house and Grey Press"],
@@ -281,7 +281,7 @@
   {
    "id": "lantern_stone_gate", "leader": "rlant",
    "members": ["rlant", "clant"], "gate": "The Stone Gate",
-   "only_on": ["second", "fifth"], "stage_at": "kindling", "enter_at": "dayspring", "return_at": "lamplight",
+   "only_on": ["second", "fifth", "lowmarket"], "stage_at": "kindling", "enter_at": "dayspring", "return_at": "lamplight",
    "wallet_float_sparks": {"rlant": 25, "clant": 4},
    "commercial_cargo": [
     {"kind": "grain"}, {"kind": "cloth", "metadata": {"grade": "kersey"}}
@@ -290,7 +290,9 @@
    "legs": [
     {"from": "dayspring", "at": "Seven Lofts", "doing": "trade"},
     {"from": "waning", "at": "The Draper's Reach", "doing": "trade"},
-    {"from": "lamplight", "at": "The Stone Gate", "doing": "stand"}
+    {"from": "lamplight", "at": "The Stone Gate", "doing": "stand"},
+    {"from": "dayspring", "at": "The Tallage", "doing": "stand", "only_on": ["lowmarket"]},
+    {"from": "waning", "at": "The Tallage", "doing": "stand", "only_on": ["lowmarket"]}
    ]
   }
  ],
@@ -369,16 +371,16 @@
     {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
   "fl5cp": {"_who": "Lise Copp, pawnbroker", "legs": [
-    {"from": "kindling", "at": "Lise Copp's pawnshop", "doing": "trade"},
-    {"from": "dayspring", "at": "Lise Copp's pawnshop", "doing": "trade"},
-    {"from": "waning", "at": "Lise Copp's pawnshop", "doing": "trade"},
+    {"from": "kindling", "at": "the pawn counter", "doing": "trade"},
+    {"from": "dayspring", "at": "the pawn counter", "doing": "trade"},
+    {"from": "waning", "at": "the pawn counter", "doing": "trade"},
     {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
   "fc9rn": {"_who": "Corin Copp, scrivener (and forger by night)", "curfew_exempt": true, "legs": [
     {"from": "kindling", "at": "The Tallage", "doing": "work"},
     {"from": "dayspring", "at": "The Tallage", "doing": "work"},
     {"from": "waning", "at": "The Tallage", "doing": "work"},
-    {"from": "lamplight", "at": "Lise Copp's pawnshop", "doing": "work"},
+    {"from": "lamplight", "at": "the pledge loft", "doing": "work"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
   ]},
   "amt4p": {"_who": "Dunstan Pike, Verger", "legs": [
@@ -527,6 +529,28 @@
     {"from": "high_wick", "at": "The Stone House", "doing": "stand"},
     {"from": "lamplight", "at": "The Stone House", "doing": "stand"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
+  ]},
+  "p004s": {"_who": "Osanne Sedge, pawnshop keeper (M8 — the Tallage district: the counter's end, then the pledge loft over it, then through the service door to the comparison room at the Waning)", "legs": [
+    {"from": "kindling", "at": "the counter's end", "doing": "work"},
+    {"from": "dayspring", "at": "the counter's end", "doing": "work"},
+    {"from": "high_wick", "at": "the pledge loft", "doing": "work"},
+    {"from": "waning", "at": "the comparison room", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
+  "fc2hb": {"_who": "Cobb Hobbe, salt-porter (M8 — the Tallage district: the wharf day, but Dayspring carrying for the comparison room, up the court stair from his work in Gaunt Passage on the court side; High Wick is dinner at home, as the whole city's is, and the nearer way home from the room is through the service door and down through the shop)", "legs": [
+    {"from": "kindling", "at": "workplace", "doing": "work"},
+    {"from": "dayspring", "at": "the comparison room", "doing": "work"},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "workplace", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
+  "p000s": {"_who": "Hamel Clove, hoist tender (M8 — the Tallage district: one of the two who keep the pawnshop's hoist, there from the Kindling to be at it before its first lift at 07:00; a zero leash, because the hoist is the post)", "leash_m": 0.0, "legs": [
+    {"from": "kindling", "at": "the hoist yard", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
+  "p000r": {"_who": "Dunstan Galt, wool carrier and hoist tender (M8 — the Tallage district: the hoist's second pair of hands, on the loading stone's other side, and like Hamel near enough to be at it before its first lift)", "leash_m": 0.0, "legs": [
+    {"from": "kindling", "at": "the loading stone", "doing": "work"},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]}
  }
 }

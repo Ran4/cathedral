@@ -200,7 +200,7 @@ impl CharacterDebug {
             weather: world.current_weather.map(|weather| {
                 format!(
                     "{} · wetness: {}",
-                    weather.prompt_phrase(world.shelters.label_at(character.position_m())),
+                    weather.prompt_phrase(world.cover_label(character.position_m())),
                     weather.wetness_band(),
                 )
             }),

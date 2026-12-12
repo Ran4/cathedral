@@ -500,3 +500,30 @@ fn reusing_the_astar_working_set_changes_no_route() {
         assert_eq!(&nav.route_nodes(forecourt, node), expected);
     }
 }
+
+/// Lanes that meet on the ground meet in the graph. M8's court walls once
+/// left the lanes round Lise Copp's pawnshop joined only round a block, and
+/// a walk of 40 m on the ground took 350 m by the graph; the bake's `LINKS`
+/// join them again. Each walk here is held to its length on the bitset, as
+/// an 8-connected search of it measured: the shop's front to the lane by
+/// Ferrant's house, from both its ends, that lane's foot to the lane west to
+/// the Cut, and the shop across the square to the Tallage.
+#[test]
+fn the_lanes_round_the_pawnshop_meet_where_the_ground_does() {
+    let nav = nav();
+    for (from, to, ground_m) in [
+        ([-196.875, 33.125], [-178.375, 8.625], 36.7),
+        ([-198.125, 39.375], [-177.625, 17.375], 40.6),
+        ([-169.57, -13.97], [-180.19, -13.08], 10.8),
+        ([-196.875, 33.125], [-214.625, 63.625], 42.3),
+    ] {
+        let route = nav
+            .route_between(point(from), point(to))
+            .unwrap_or_else(|| panic!("no route from {from:?} to {to:?}"));
+        assert!(
+            route.length_m <= 1.3 * ground_m + 5.0,
+            "{from:?} to {to:?} is {:.1} m by the graph, {ground_m} m on the ground",
+            route.length_m
+        );
+    }
+}

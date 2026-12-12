@@ -1,12 +1,15 @@
-//! The rooms layer (M5): a few authored upper floors, the spaces they enclose
-//! and the doorways between them.
+//! The rooms layer (M5): a few authored floors, the spaces they enclose and
+//! the doorways between them.
 //!
 //! `assets/world/rooms.json` is hand-authored, not baked.
-//! [`NavData::with_rooms`] appends its nodes to the street graph as a dead-end
-//! subgraph with real heights, attached only at its first node, the stair foot.
-//! Every doorway is upstairs, so the 2D bitset, the bake and every ground route
-//! never meet a door. Parsing needs no nav, so the host builds the same
-//! building from the same file.
+//! [`NavData::with_rooms`] appends its nodes to the street graph with their
+//! real heights, and links each one that stands on the walk plane to the
+//! street: the foot of every stair, and any post in the street. A building may
+//! have several stairs, but no walk from street to street goes through it.
+//! Every doorway is off the walk plane, be it only a step up to a raised ground
+//! floor, so the 2D bitset, the bake and every ground route never meet a door.
+//! Parsing needs no nav, so the host builds the same buildings from the same
+//! file.
 //!
 //! [`NavData::with_rooms`]: crate::nav::NavData::with_rooms
 
@@ -23,13 +26,13 @@ use crate::{
     world::World,
 };
 
-/// The shipped layer: the dev building in Bell and Sluice.
+/// The shipped layer.
 pub const ROOMS_JSON: &str = include_str!("../../../assets/world/rooms.json");
 
 /// How far from a body out in the open air of the layer (the stair and the
 /// gallery) a layered node may be and still be the one it stands on: the
 /// stair's whole flight is within this of one of its nodes. Inside a declared
-/// room every point is on that room's floor, however far its nearest node.
+/// room every point is on a floor of that room, however far its nearest node.
 const LAYER_SNAP_M: f64 = 6.0;
 
 /// How far either side of a doorway's wall [`Threshold::sides`] looks for the
@@ -45,9 +48,10 @@ pub const DOOR_REACH_M: f64 = 2.0;
 /// A body within this of a floor's walking height stands on that floor.
 pub const SAME_FLOOR_M: f64 = 1.0;
 
-/// Two bodies on the layer this far apart in height stand a storey apart:
-/// more than the stair rises within a hand's 4 m reach along it (2.1 m), and
-/// less than the 3.15 m from the yard up to the gallery over it.
+/// Two bodies on the layer, or a body and a node, this far apart in height
+/// stand a storey apart: more than the stair rises within a hand's 4 m reach
+/// along it (2.1 m), and less than the 3.15 m from the yard up to the gallery
+/// over it, or from the shop floor up to the loft.
 pub const STOREY_APART_M: f64 = 2.5;
 
 /// How far across the floor from where one stands to use a piece of
@@ -176,8 +180,8 @@ pub struct Furniture {
     pub lock: Option<String>,
 }
 
-/// The parsed layer. `nodes[0]` is the stair foot, the only node on the walk
-/// plane and the only one linked to the street graph.
+/// The parsed layer. Its nodes on the walk plane, each a stair's foot or a
+/// post in the street, are the ones linked to the street graph.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Rooms {
     pub nodes: Vec<LayerNode>,
@@ -185,8 +189,8 @@ pub struct Rooms {
     pub spaces: Vec<Space>,
     pub thresholds: Vec<Threshold>,
     pub furniture: Vec<Furniture>,
-    /// The box around every space, so the street answers [`Rooms::space_of`]
-    /// with one test.
+    /// The box around every space, however many buildings they are in: outside
+    /// it, [`Rooms::space_of`] answers with one test.
     bounds: Option<(Vec3, Vec3)>,
 }
 
@@ -243,7 +247,7 @@ impl Rooms {
     /// Parse `rooms.json`, resolve its node ids and derive each threshold's
     /// floor height and the spaces it joins, and each piece of furniture's
     /// room, refusing a piece that stands in none. The authoring rules (no
-    /// overlapping spaces, every node but the foot off the plane, door nodes on
+    /// overlapping spaces, every doorway off the walk plane, door nodes on
     /// their jambs) are held by `tests/rooms_tests.rs`, not checked here.
     pub fn parse(json: &str) -> Result<Self, String> {
         let doc: RoomsDoc =
@@ -255,7 +259,7 @@ impl Rooms {
             ));
         }
         if doc.nodes.is_empty() {
-            return Err("rooms.json has no nodes; the first is the stair foot".into());
+            return Err("rooms.json has no nodes".into());
         }
         let mut index = HashMap::new();
         for (i, node) in doc.nodes.iter().enumerate() {
@@ -387,40 +391,81 @@ impl Rooms {
             .position(|space| inside(space.min, space.max, p))
     }
 
-    /// Every space a sound made in `from` carries to (`None` is the street):
-    /// `from` itself, and each space reached from it through open doors. A
-    /// door with no state in `states` is shut.
-    pub fn heard(
+    /// How far a sound made at `from` goes to reach `to`: straight across one
+    /// space, and from one space to another out through the open doorways
+    /// between them, the shortest way, so a wall is never a short cut. The
+    /// street is one place to a sound made in it, which goes in at every open
+    /// door; a sound made indoors that gets out into the street goes no
+    /// further in, so no building hears another across the street. `None`
+    /// when no open door joins the two. A door with no state in `states` is
+    /// shut.
+    pub fn sound_path(
         &self,
-        from: Option<usize>,
+        from: Vec3,
+        to: Vec3,
         states: &BTreeMap<String, DoorState>,
-    ) -> Vec<Option<usize>> {
-        let mut heard = vec![from];
-        let mut grew = true;
-        while grew {
-            grew = false;
-            for threshold in &self.thresholds {
-                if states.get(&threshold.id) != Some(&DoorState::Open) {
-                    continue;
+    ) -> Option<f64> {
+        let (start, end) = (self.space_of(from), self.space_of(to));
+        if start == end {
+            return Some(from.distance(to));
+        }
+        let doors: Vec<(&Threshold, Vec3)> = self
+            .open_doors(states)
+            .map(|threshold| (threshold, self.nodes[threshold.node].at))
+            .collect();
+        // The shortest way from `from` to each doorway's middle: out of
+        // `start` at once, or through a doorway that shares a space with it,
+        // never across the street from indoors.
+        let mut way: Vec<f64> = doors
+            .iter()
+            .map(|(door, at)| {
+                if door.between.contains(&start) {
+                    from.distance(*at)
+                } else {
+                    f64::INFINITY
                 }
-                let [a, b] = threshold.between;
-                for (near, far) in [(a, b), (b, a)] {
-                    if heard.contains(&near) && !heard.contains(&far) {
-                        heard.push(far);
-                        grew = true;
-                    }
+            })
+            .collect();
+        let mut done = vec![false; doors.len()];
+        while let Some(i) = (0..doors.len())
+            .filter(|&i| !done[i] && way[i].is_finite())
+            .min_by(|&a, &b| way[a].total_cmp(&way[b]))
+        {
+            done[i] = true;
+            for j in 0..doors.len() {
+                let shared = doors[i].0.between.iter().any(|side| {
+                    (side.is_some() || start.is_none()) && doors[j].0.between.contains(side)
+                });
+                if shared {
+                    way[j] = way[j].min(way[i] + doors[i].1.distance(doors[j].1));
                 }
             }
         }
-        heard
+        (0..doors.len())
+            .filter(|&j| doors[j].0.between.contains(&end) && way[j].is_finite())
+            .map(|j| way[j] + doors[j].1.distance(to))
+            .min_by(f64::total_cmp)
+    }
+
+    /// The thresholds whose doors stand open in `states`.
+    fn open_doors<'a>(
+        &'a self,
+        states: &'a BTreeMap<String, DoorState>,
+    ) -> impl Iterator<Item = &'a Threshold> {
+        self.thresholds
+            .iter()
+            .filter(move |threshold| states.get(&threshold.id) == Some(&DoorState::Open))
     }
 
     /// The index in [`Rooms::nodes`] of the node a body at `p` stands on, if
     /// it is up on the layer at all: `None` on the walk plane, otherwise the
-    /// nearest node `avoid` does not pass over in the same space as `p`, within
-    /// [`LAYER_SNAP_M`] unless that space is a room. This is the one place that
-    /// decides "on the layer"; [`NavData::on_layer`] numbers its answer in the
-    /// street graph, and the host asks it here, with no graph.
+    /// nearest node `avoid` does not pass over in the same space as `p` and
+    /// less than [`STOREY_APART_M`] above or below it, within [`LAYER_SNAP_M`]
+    /// unless that space is a room. One space may hold two storeys, as the
+    /// pawnshop and the loft over it do, and neither stands for the other.
+    /// This is the one place that decides "on the layer"; [`NavData::on_layer`]
+    /// numbers its answer in the street graph, and the host asks it here, with
+    /// no graph.
     ///
     /// [`NavData::on_layer`]: crate::nav::NavData::on_layer
     pub fn layer_node(&self, p: Vec3, avoid: impl Fn(usize) -> bool) -> Option<usize> {
@@ -432,6 +477,7 @@ impl Rooms {
         for (i, node) in self.nodes.iter().enumerate() {
             let distance = p.distance(node.at);
             if (distance <= LAYER_SNAP_M || space.is_some())
+                && (node.at.y - p.y).abs() < STOREY_APART_M
                 && best.is_none_or(|(nearest, _)| distance < nearest)
                 && !avoid(i)
                 && self.space_of(node.at) == space
@@ -443,17 +489,22 @@ impl Rooms {
     }
 
     /// Whether a hand at `a` gets to a body at `b`, however near they are: it
-    /// keeps the senses' walls ([`Rooms::heard`]), and on the layer it keeps
-    /// to its own floor. The gallery and the yard under it are both street, so
-    /// nobody reaches a storey up or down from either, while two people on the
-    /// open stair reach each other.
+    /// keeps the senses' walls, so into another space it goes round through
+    /// the open doorways between them ([`Rooms::sound_path`]) and reaches
+    /// [`ITEM_INTERACTION_RADIUS_M`] at most that way, never through a wall
+    /// beside the door. On the layer it keeps to its own floor. The gallery
+    /// and the yard under it are both street, so nobody reaches a storey up or
+    /// down from either, while two people on the open stair reach each other.
+    ///
+    /// [`ITEM_INTERACTION_RADIUS_M`]: crate::ITEM_INTERACTION_RADIUS_M
     pub fn hands_meet(&self, a: Vec3, b: Vec3, states: &BTreeMap<String, DoorState>) -> bool {
         let on_layer = |p: Vec3| self.layer_node(p, |_| false).is_some();
         let storeys_apart = (a.y - b.y).abs() >= STOREY_APART_M && (on_layer(a) || on_layer(b));
         !storeys_apart
-            && self
-                .heard(self.space_of(a), states)
-                .contains(&self.space_of(b))
+            && (self.space_of(a) == self.space_of(b)
+                || self
+                    .sound_path(a, b, states)
+                    .is_some_and(|way| way <= crate::ITEM_INTERACTION_RADIUS_M))
     }
 
     /// Every door as `rooms.json` hangs it, for a fresh world's

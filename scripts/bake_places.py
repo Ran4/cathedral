@@ -156,8 +156,10 @@ def main() -> None:
         return best_ward
 
     def nearest_node(x: float, z: float) -> int:
+        # Street endpoints only, as the sim snaps: the nodes after them are the
+        # bake's lane vertices and resident connectors.
         best, best_d2 = 0, float("inf")
-        for index, (nx, nz) in enumerate(nodes):
+        for index, (nx, nz) in enumerate(nodes[: nav["endpoint_nodes"]]):
             d2 = (nx - x) ** 2 + (nz - z) ** 2
             if d2 < best_d2:
                 best_d2, best = d2, index

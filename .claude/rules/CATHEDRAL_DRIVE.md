@@ -281,11 +281,15 @@ its reason on the HUD. The page's buttons:
 - `click Case tell: <inquiry id>` — tell whoever the crosshair rests on that
   matter's picked accounts (M6). They hold each from then on as the player
   told it; a telling that changes nothing is refused, and the picks are kept.
-- `click Case examine` — ask whoever the crosshair rests on, within arm's
-  reach (4 m) and standing, to compare two things you carry by a way a pack
-  taught them. The list shows it `UNDER WAY` while it runs, `DONE` with
+- `click Case examine` (the button reads `Ask X to examine or demonstrate`)
+  — ask whoever the crosshair rests on, within arm's reach (4 m) and
+  standing, to compare two things you carry by a way a pack taught them, or,
+  failing that, to walk the way a pack taught them while the Tallage hoist
+  lifts (below). The list shows it `UNDER WAY` while it runs (a walk is
+  `ACCEPTED` while it waits for the hoist), `DONE` with
   their account among the matter's accounts, or `BROKEN OFF` with the reason
-  (a step out of reach, a paper out of your hands), which gives nothing.
+  (a step out of reach, a paper out of your hands, a stop never reached),
+  which gives nothing.
 - `click Case agree: <agreement id>` — take up an agreement the AGREEMENTS
   block offers (its `Agree to this` button, shown while it is offered), with
   its other party in earshot (`frame e7mil 3`). The payer's sparks are put by
@@ -328,7 +332,8 @@ Pressing `key KeyT` twice puts the clock at 60×, which is how to reach an
 hour-gated bed (the Wickmarket at Lamplight, Maren's Green at the Kindling) or
 the daily curfew without waiting out a real hour.
 
-The rooms layer (M5) is one dev building: a two-storey block in the Bell and
+The rooms layer (M5) has two buildings, the dev building and the Tallage
+pawnshop (below). The dev building is a two-storey block in the Bell and
 Sluice yard by the east curtain wall, x 172..184, z -462..-454, with a stair
 rising north along its west face to a gallery and two upper rooms. Its doors
 are `dev_door_a` (the gallery door; the hall key fits it), `dev_door_b` (the
@@ -381,6 +386,77 @@ tp 172.8 4.06 -456.0 -90 -12; key Quote   # the hall's south end, looking up it
 With the shipped 3600 s day a game hour is 150 s at 1×, 15 s at 10× and
 2.5 s at 60×, and `sleep-sim` counts unscaled seconds. Nobody walks faster at
 60×: a whole Lamplight passes in 7.5 s there, so watch an errand at 1×.
+
+The Tallage pawnshop (M8) is two properties that meet only upstairs, on the
+square's north side at x -196.3..-181.3, z 19.6..46.6. The pawnshop, plaster
+and timber over stone, has a shop one step up behind its street door
+(`tallage_shop_door`, shut, no lock), the pawn counter, and a stone stair up
+to the pledge loft (the pledge rack and the private desk). Through the party
+wall the service door (`tallage_service_door`, shut; the `pledge` key fits
+it) gives on to the comparison room (the comparison table) in the stone house
+behind, whose court door (`tallage_court_door`, open, so a cry at the table
+is heard in the court) lets out on to a covered stone stair down into the
+court. Four walls close that court, so on foot the street door and the court
+stair are some 250 m apart: west along the front, round the toll-house and
+down the Gaunt-salt lane. Nobody's walk from street to street goes through
+the house. NPCs pass shut unlocked doors; you press O, within 2 m of the
+doorway's middle. A cry at the table goes out by the court door and carries
+as far as it would that way round, so not to the hoist yard; the street joins
+no two buildings, so with the street door open the shop still does not hear
+the room, nor reach into it. On foot:
+
+```sh
+tp -197.9 0.91 35 -90; key Quote      # before the street door (O opens it)
+tp -193.5 1.1 44.3 35; key Quote      # behind the pawn counter, facing the door
+tp -189.75 1.1 42.9 0; key Quote      # the shop stair's foot, facing up it
+tp -189.95 4.24 33.2 -90; key Quote   # the loft side of the service door
+tp -180.55 4.24 31.6 0; key Quote     # the court landing, facing down the stair
+tp -209 3 39.8 -90 12                 # the hoist, from the square in front
+```
+
+The hoist on the front keeps the clock (`cathedral_sim::hoist`): from 07:00 to
+18:00 a load leaves the loading stone every 22 clock minutes, rises for 12
+(30 s at 1×) to the hatch, hangs there 2, comes down in 6 and rests 2; the
+last lift leaves at 17:38. Twelve `sleep-sim 5; shot` steps at 1× cover a
+cycle. Lise Copp (`fl5cp`) keeps the pawn counter; Osanne Sedge (`p004s`) the
+counter's end until High Wick, then the pledge loft, then the comparison room
+at the Waning; the salt-porter Cobb Hobbe (`fc2hb`) carries for the
+comparison room at Dayspring and goes home at High Wick; Hamel Clove
+(`p000s`) and Dunstan Galt (`p000r`) keep the hoist yard and the loading stone
+from the Kindling, so both are at the hoist before its first lift (on a fresh
+Dayspring start they walk in late that first morning, as the whole cast does).
+Watch them at 1×: from the Dayspring start Lise and Osanne
+come in at the street door, and so does the porter, who that first morning
+comes from home rather than from his work in Gaunt Passage, up through the
+loft and the service door; from Gaunt Passage he climbs the court stair. At
+High Wick he goes home the nearer way, back down through the shop.
+On the Lowmarket (day 5, `config.ron: smart_actors.clock.start_day`) the
+Lantern Road cart (`rlant`, `clant`) stands at the Tallage.
+
+`CATHEDRAL_CASE_PACKS=world/dev_tallage.json` lays the matter `dev_hoist`
+over it (Ewart Toll reviews it at the Waning, on two sources), seeds both
+tenders with the hoist's steady running, and puts the `pledge` key in your
+hand. `click Case examine` facing Osanne at the counter's end asks her to walk
+the upper way: she waits for the next lift, sets off as the load leaves the
+stone, goes up through the service door to the comparison room and back, and
+is held only if she passes every stop, is back with 8 s of the lift to spare,
+and you are in earshot both as she goes and as she comes back. Stand inside
+the shop, not outside its shut door:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=1800 \
+  CATHEDRAL_CASE_PACKS=world/dev_tallage.json \
+  CATHEDRAL_DRIVE='wait-online; weather clear; sleep-sim 420; tp -192.4 1.1 44.3 -90 -5; key Quote; key KeyJ; click Journal tab: Case; click Case examine; sleep 3; shot asked; key KeyJ; sleep-sim 8; shot gone; sleep-sim 90; key KeyJ; sleep 2; shot record; quit' cargo run
+```
+
+`sleep-sim 420` lets her reach the counter's end from wherever Dayspring
+found her; she then waits up to a whole cycle for the next lift. In one run
+she was asked at 09:55, set off at 09:56 and was held at 10:02, and the
+`[things] p004s's walk …` lines in `logs.jsonl` say when. To see a walk broken
+off, lock the service door first, before any overlay (`tp -189.95 4.24 33.2
+-90; key Quote; key KeyL`): asked at 09:58, after that lift had gone, she set
+off at 10:18, was turned round in the loft, and the row read `BROKEN OFF …
+they turned back before the end` at 10:23.
 
 The orders pack (M7) goes over the rooms pack, in this order:
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json` (a person

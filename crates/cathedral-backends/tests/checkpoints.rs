@@ -22,7 +22,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::PathBuf,
     rc::Rc,
     sync::{Arc, OnceLock},
@@ -34,13 +34,15 @@ use cathedral_backends::{
     world_data::load_world_seed,
 };
 use cathedral_sim::{
-    ActorId, AreaMap, BodySlot, Capabilities, Checkpoint, Cognition, CognitionBusy, Engine,
-    EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition, IdleCognitionMode, ItemId,
-    NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PromptEnv,
-    RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate, StageConfig,
-    TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed,
+    ActorId, AreaMap, BodySlot, CHECKPOINT_VERSION, Capabilities, Checkpoint, Cognition,
+    CognitionBusy, Engine, EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition,
+    IdleCognitionMode, ItemId, NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts,
+    Office, PromptEnv, RequestId, RestoreError, ShelterMap, SoundCatalog, SpatialActorUpdate,
+    StageConfig, TtsBackendKind, Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock,
+    WorldSeed,
     agreements::AgreementState, custody::Confinement, inquiry::Lodged, knowledge, off_plane,
-    orders::{Order, OrderState}, rooms::{DoorState, ROOMS_JSON}, things::{self, End, FurnitureOp},
+    orders::{Order, OrderState}, rooms::{DoorOp, DoorState, ROOMS_JSON},
+    things::{self, End, FurnitureOp},
 };
 use serde_json::Value;
 
@@ -96,6 +98,9 @@ struct Assets {
     /// The dev orders pack: a finding that gives an order, a finding that
     /// recalls it, and a sergeant posted in earshot of the first reviewer.
     dev_orders: String,
+    /// The dev Tallage pack: the hoist's matter, and the keeper's assistant's
+    /// walk up to the comparison room and back while a load goes up.
+    dev_tallage: String,
 }
 
 fn assets() -> &'static Assets {
@@ -130,6 +135,7 @@ fn assets() -> &'static Assets {
             dev_cases: read("world/dev_cases.json"),
             dev_rooms: read("world/dev_rooms.json"),
             dev_orders: read("world/dev_orders.json"),
+            dev_tallage: read("world/dev_tallage.json"),
         }
     })
 }
@@ -194,6 +200,14 @@ fn config_with_dev_orders(start: Office) -> EngineConfig {
     }
 }
 
+/// [`config`] for a game told to load the dev Tallage pack.
+fn config_with_dev_tallage(start: Office) -> EngineConfig {
+    EngineConfig {
+        case_packs: vec![assets().dev_tallage.clone()],
+        ..config(start)
+    }
+}
+
 fn capabilities() -> Capabilities {
     Capabilities::new(true, false, false, false, false, TtsBackendKind::Off)
 }
@@ -247,6 +261,11 @@ impl City {
     /// The city with the dev rooms and orders packs installed at its creation.
     fn with_dev_orders(start: Office, player_at: Vec3) -> Self {
         Self::build(config_with_dev_orders(start), &assets().seed, player_at)
+    }
+
+    /// The city with the dev Tallage pack installed at its creation.
+    fn with_dev_tallage(start: Office, player_at: Vec3) -> Self {
+        Self::build(config_with_dev_tallage(start), &assets().seed, player_at)
     }
 
     fn build(config: EngineConfig, seed: &WorldSeed, player_at: Vec3) -> Self {
@@ -1609,18 +1628,21 @@ fn doors_in_mixed_states_route_the_same_after_a_restore() {
     };
     let (door_a, door_b) = (layer_point("door_a"), layer_point("door_b"));
     let player = ActorId::from_raw(PLAYER);
-    let mixed = BTreeMap::from([
-        ("dev_door_a".to_string(), DoorState::Locked),
-        ("dev_door_b".to_string(), DoorState::Open),
-        ("dev_door_c".to_string(), DoorState::Closed),
-    ]);
+    let mut mixed = rooms.initial_states();
+    for (door, state) in [
+        ("dev_door_a", DoorState::Locked),
+        ("dev_door_b", DoorState::Open),
+        ("dev_door_c", DoorState::Closed),
+    ] {
+        *mixed.get_mut(door).expect("rooms.json hangs this door") = state;
+    }
 
     let mut a = City::with_dev_rooms(Office::Dayspring, FAR_CORNER);
     fed(&mut a, &hall);
     let world = a.engine.world_mut();
     assert!(
         world.door_states.keys().eq(mixed.keys()),
-        "rooms.json hangs these three doors"
+        "every door of rooms.json hangs"
     );
     world.door_states = mixed.clone();
     world.touch_public_state();
@@ -1690,6 +1712,286 @@ fn doors_in_mixed_states_route_the_same_after_a_restore() {
             rooms.space_of(post),
             "up in the hall"
         );
+    }
+}
+
+// ------------------------------------------------------------------ the Tallage
+
+/// The pawnshop keeper's assistant: her own round has her in the pledge loft
+/// at High Wick and in the comparison room from the Waning.
+const ASSISTANT: &str = "p004s";
+
+/// Lockstep for the Tallage district (M8). The save falls with the keeper's
+/// assistant in the service doorway, on her way from the pledge loft to the
+/// comparison room as the Waning rings, and with the pawnshop's street door,
+/// which hangs shut, opened by the player's hand. The loaded city and the one
+/// that never stopped walk her on into the room on the same polls, and leave
+/// the door open.
+#[test]
+fn a_save_in_the_service_doorway_walks_on_identically() {
+    let rooms = assets().nav.rooms();
+    let point = |id: &str| {
+        rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+    };
+    let service = rooms
+        .thresholds
+        .iter()
+        .find(|threshold| threshold.id == "tallage_service_door")
+        .expect("rooms.json hangs the service door");
+    let assistant = ActorId::from_raw(ASSISTANT);
+    let mut a = City::new(Office::HighWick, FAR_CORNER);
+    let round = &a.engine.world().characters[&assistant].state.daily_round;
+    assert!(
+        round.iter().any(|line| line.ends_with("the comparison room")),
+        "she is on her own route: {round:?}"
+    );
+
+    a.spatial_seq += 1;
+    let said = a.step(vec![
+        EngineCommand::SetWeatherOverride {
+            kind: WeatherKind::Clear,
+            intensity: None,
+        },
+        EngineCommand::PlayerDoor {
+            request_id: "door".to_string(),
+            door: "tallage_shop_door".to_string(),
+            op: DoorOp::Open,
+            position_m: point("shop_in"),
+            spatial_seq: a.spatial_seq,
+        },
+    ]);
+    let opened = said.iter().find_map(|message| match message {
+        EngineMessage::CommandResult {
+            request_id,
+            success,
+            message,
+            ..
+        } if request_id == "door" => Some((*success, message.clone())),
+        _ => None,
+    });
+    assert!(matches!(opened, Some((true, _))), "{opened:?}");
+
+    // Back off the stage, and on at sixty times to a game minute before the
+    // Waning bell, when she is stood in the loft.
+    a.spatial_seq += 1;
+    let mut settings = sixty_times(&mut a, 0);
+    settings.push(EngineCommand::SpatialUpdate {
+        spatial_seq: a.spatial_seq,
+        updates: vec![SpatialActorUpdate::new(
+            ActorId::from_raw(PLAYER),
+            FAR_CORNER,
+            None,
+        )],
+    });
+    a.step(settings);
+    let near = Office::Waning.start_fraction() - 1.0 / 1440.0;
+    a.step_until(
+        400,
+        "a game minute before the Waning",
+        |city, _| {
+            fed(city, &assistant);
+            Vec::new()
+        },
+        |city, _| city.engine.world().current_time.expect("a clock").fraction >= near,
+    );
+    fed(&mut a, &assistant);
+    let body = &mut a
+        .engine
+        .world_mut()
+        .characters
+        .get_mut(&assistant)
+        .expect("in the shipped cast")
+        .state;
+    body.position_m = point("the pledge loft");
+    body.movement = None;
+    a.step(vec![EngineCommand::CycleTimeScale]);
+    a.step_until(600, "the assistant in the service doorway", none, |city, _| {
+        service.in_doorway(city.position_of(ASSISTANT))
+    });
+
+    let mut twins = Twins::split(a);
+    twins.steps(400, none);
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert_eq!(world.current_time.expect("a clock").office, Office::Waning);
+        assert!(
+            city.position_of(ASSISTANT).distance(point("the comparison room")) <= 0.05,
+            "she walks on into the comparison room"
+        );
+        assert_eq!(
+            world.door_states.get("tallage_shop_door"),
+            Some(&DoorState::Open),
+            "the street door is as the player left it"
+        );
+    }
+}
+
+/// Lockstep for the stand-in demonstration (M8). Asked at the counter's end
+/// as the day's first load leaves the ground, the keeper's assistant sets off
+/// up the upper way, and the save falls with her on the shop stair. The
+/// loaded city and the one that never stopped hold her walk on the same
+/// poll, once: its finding is installed once, seeded to her alone, and the
+/// player, who stayed behind the counter, has her one account of it under
+/// the hoist's matter.
+#[test]
+fn a_walk_saved_on_the_shop_stair_is_held_once_after_the_restore() {
+    let rooms = assets().nav.rooms();
+    let point = |id: &str| {
+        rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("rooms.json has no node {id}"))
+            .at
+    };
+    let pack: Value = serde_json::from_str(&assets().dev_tallage).expect("the pack is JSON");
+    let row = &pack["examinations"][0];
+    let assistant = ActorId::from_raw(row["examiner"].as_str().expect("an examiner"));
+    assert_eq!(assistant.as_str(), ASSISTANT);
+    let found = FactId::from_raw(row["fact"].as_str().expect("a fact"));
+    let player = ActorId::from_raw(PLAYER);
+    let counter = point("the counter's end");
+    let mut a = City::with_dev_tallage(Office::Dayspring, FAR_CORNER);
+    a.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
+    // The round ticks before the commands of a poll, so a walk begun on that
+    // tick refuses the ask; stand her back at the counter and ask again.
+    let mut listed = None;
+    a.step_until(
+        20,
+        "the walk asked for",
+        |city, _| {
+            fed(city, &assistant);
+            let body = city
+                .engine
+                .world_mut()
+                .characters
+                .get_mut(&assistant)
+                .expect("in the shipped cast");
+            body.state.position_m = counter;
+            body.state.movement = None;
+            city.spatial_seq += 1;
+            vec![
+                EngineCommand::SpatialUpdate {
+                    spatial_seq: city.spatial_seq,
+                    updates: vec![SpatialActorUpdate::new(
+                        player.clone(),
+                        counter + Vec3::new(-1.2, 0.0, 0.0),
+                        None,
+                    )],
+                },
+                EngineCommand::PlayerExamine {
+                    request_id: "walk".to_string(),
+                    examiner: assistant.clone(),
+                },
+            ]
+        },
+        |_, said| {
+            let asked = said.iter().any(|message| {
+                matches!(
+                    message,
+                    EngineMessage::CommandResult { request_id, success: true, .. }
+                        if request_id == "walk"
+                )
+            });
+            if asked {
+                listed = said.iter().find_map(|message| match message {
+                    EngineMessage::Case { examinations, .. } => examinations.first().cloned(),
+                    _ => None,
+                });
+            }
+            asked
+        },
+    );
+    // Taken up, and waiting for the load to leave the ground: not under way.
+    let listed = listed.expect("the record was sent with the answer");
+    assert_eq!(
+        listed.doing,
+        "waiting to walk the upper way to the comparison room and back"
+    );
+    assert!(
+        matches!(listed.state, cathedral_sim::CaseExaminationState::Waiting { .. }),
+        "{listed:?}"
+    );
+    let set_off = format!("[things] {assistant}'s walk set off at ");
+    a.step_until(
+        30,
+        "the walk set off",
+        none,
+        |_, said| {
+            said.iter().any(|message| {
+                matches!(message, EngineMessage::Diagnostic(line) if line.starts_with(&set_off))
+            })
+        },
+    );
+    a.step_until(400, "the assistant on the shop stair", none, |city, _| {
+        let p = city.position_of(ASSISTANT);
+        (p.x - point("shop_stair_mid").x).abs() < 0.3 && (1.5..4.0).contains(&p.y)
+    });
+    assert!(matches!(
+        a.engine.world().things.examinations[0].run,
+        things::Run::Walk { passed: Some(0) }
+    ));
+
+    let held = format!("[things] {assistant}'s walk was held at ");
+    let held_lines = |said: &[EngineMessage]| {
+        said.iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::Diagnostic(line) if line.starts_with(&held))
+            })
+            .count()
+    };
+    let mut twins = Twins::split(a);
+    // Her walk is some 36 m at 2.1 m/s: about 340 polls.
+    let mut said = twins.steps(500, none);
+    assert_eq!(held_lines(&said), 1, "held once");
+    let ended = |city: &City| city.engine.world().things.examinations[0].end.clone();
+    assert!(matches!(ended(&twins.a), Some(End::Held(_))), "{:?}", ended(&twins.a));
+    assert_eq!(ended(&twins.a), ended(&twins.c), "at the same time");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert!(city.position_of(ASSISTANT).distance(counter) <= 1.0, "back at the counter");
+        let fact = world
+            .knowledge
+            .fact_by_id(&found)
+            .expect("the finding is installed");
+        assert_eq!(fact.seeded, BTreeSet::from([assistant.clone()]));
+        let accounts = &world.knowledge.player_learned[&found].accounts;
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(
+            (&accounts[0].speaker, accounts[0].origin.as_ref()),
+            (&assistant, Some(&assistant))
+        );
+    }
+    let examinations = said
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            EngineMessage::Case { examinations, .. } => Some(examinations),
+            _ => None,
+        })
+        .expect("the record was sent");
+    assert_eq!(
+        examinations[0].doing,
+        "walking the upper way to the comparison room and back"
+    );
+    assert!(matches!(
+        examinations[0].state,
+        cathedral_sim::CaseExaminationState::Held { .. }
+    ));
+
+    said.extend(twins.steps(200, none));
+    assert_eq!(held_lines(&said), 1, "and never again");
+    for city in [&twins.a, &twins.c] {
+        let accounts = &city.engine.world().knowledge.player_learned[&found].accounts;
+        assert_eq!(accounts.len(), 1);
     }
 }
 
@@ -2279,7 +2581,26 @@ fn a_save_of_another_version_or_city_or_with_a_body_nowhere_is_refused() {
     let saved = geometry["geometry"].as_u64().expect("a fingerprint");
     geometry["geometry"] = Value::from(saved ^ 1);
     let refused = City::from_checkpoint(serde_json::from_value(geometry).expect("decodes"), 0);
-    assert!(matches!(refused, Err(RestoreError::Geometry { .. })));
+    assert_eq!(
+        refused.err().expect("refused").to_string(),
+        "the city has been rebuilt since this save was made"
+    );
+
+    // A slot of another format is refused on its header alone.
+    let dir = std::env::temp_dir().join(format!("cathedral-old-save-{}", std::process::id()));
+    let mut checkpoint = a.engine.checkpoint(a.now);
+    checkpoint.version = 1;
+    let host = HostSave::default();
+    save::write_slot(&dir, "old", &SaveGame { checkpoint, host }).expect("writes");
+    let refused = save::read_slot(&dir, "old").err();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        refused,
+        Some(format!(
+            "slot old is from another build of the game (save format 1; this one reads \
+             {CHECKPOINT_VERSION})"
+        ))
+    );
 
     // A NaN cannot even be written as JSON (it becomes `null`, which no
     // position decodes from), and a checkpoint that carries one in memory is
@@ -2307,6 +2628,45 @@ fn a_save_of_another_version_or_city_or_with_a_body_nowhere_is_refused() {
         City::from_checkpoint(nowhere, 0),
         Err(RestoreError::Invalid(_))
     ));
+
+    // A walk that does not fit its method, one taught a single stop, one past
+    // its last stop or one run by a comparing method, is refused by the
+    // restore rather than walked, each for its own reason.
+    let walk = |stops: usize| things::How::Walk {
+        what: "the way and back".into(),
+        stops: vec![standing; stops],
+    };
+    let compare = things::How::Compare {
+        kinds: ["letter", "deed"].map(|kind| cathedral_sim::ItemKind::new(kind).expect("a kind")),
+        minutes: 20.0,
+    };
+    for (how, passed, why) in [
+        (walk(1), None, "a walk taught to player has fewer than two stops"),
+        (walk(2), Some(2), "a walk by player has passed more stops than it has"),
+        (compare, None, "an examination by player runs by another kind of method"),
+    ] {
+        let world = a.engine.world_mut();
+        world.things.methods.push(things::Method {
+            examiner: player.clone(),
+            how,
+            fact: FactId::from_raw("test.walked"),
+            said: "walked".into(),
+        });
+        world.things.examinations.push(things::Examination {
+            examiner: player.clone(),
+            method: world.things.methods.len() - 1,
+            run: things::Run::Walk { passed },
+            end: None,
+        });
+        let damaged = a.engine.checkpoint(a.now);
+        let world = a.engine.world_mut();
+        world.things.methods.pop();
+        world.things.examinations.pop();
+        assert_eq!(
+            City::from_checkpoint(damaged, 0).err(),
+            Some(RestoreError::Invalid(why.to_string()))
+        );
+    }
 
     // The running engine never noticed.
     assert_eq!(a.capture(), before);

@@ -4738,6 +4738,7 @@ mod tests {
         )>();
         let mut barriers: Vec<(String, bool)> = doorways
             .iter(world)
+            .filter(|(doorway, _)| DEV_DOORS.contains(&doorway.0.as_str()))
             .map(|(doorway, barrier)| (doorway.0.clone(), barrier.active))
             .collect();
         barriers.sort();
@@ -5510,7 +5511,9 @@ mod tests {
             let sim = engine.world_mut().expect("the engine is live");
             let now = sim.current_time.expect("the clock runs").game_days();
             for examination in &mut sim.things.examinations {
-                examination.due = now;
+                if let cathedral_sim::things::Run::Compare { due, .. } = &mut examination.run {
+                    *due = now;
+                }
             }
         }
         update_until(&mut app, "her account", |app| {

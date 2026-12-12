@@ -455,15 +455,27 @@ mod tests {
             .expect("the shipped map loads");
         // 71 since `law_and_order.md` M5a put the Stone House in the side court
         // behind the Bellstand — the gaol needs a name of its own so a prisoner's
-        // `you_are` says where they are being kept.
-        assert_eq!(map.areas.len(), 71);
+        // `you_are` says where they are being kept. 72 since M8 made the
+        // pawnshop two properties: the house behind its party wall, with the
+        // comparison room, is not the shop.
+        assert_eq!(map.areas.len(), 72);
         assert_eq!(
             map.areas.iter().map(|area| area.boxes.len()).sum::<usize>(),
             // 91 since the 0.7x shrink: the Wickmarket and Bellstand squares
             // gained carve-out boxes around intruding translated neighbours;
-            // +1 for the Stone House, which is a single box.
-            92
+            // +1 for the Stone House, which is a single box; +2 for the
+            // comparison house and its court stair.
+            94
         );
+        // The pawn counter is in the shop, the comparison table across the
+        // party wall in the house behind, and so is the court stair; the foot
+        // of that stair is down in the court, in neither.
+        let id_at = |x, y, z| map.containing_area(Vec3::new(x, y, z)).map(|area| area.id.as_str());
+        assert_eq!(id_at(-193.5, 1.085, 44.3), Some("lise_copps_pawnshop"));
+        assert_eq!(id_at(-193.6, 4.235, 39.0), Some("lise_copps_pawnshop"));
+        assert_eq!(id_at(-185.1, 4.235, 34.4), Some("comparison_house"));
+        assert_eq!(id_at(-180.55, 2.485, 28.4), Some("comparison_house"));
+        assert_eq!(id_at(-180.55, 0.91, 25.0), None);
         assert_eq!(
             map.location_description(Vec3::new(44.5, 0.91, -207.3)).unwrap(),
             "In the Stone House, the civic gaol in the side court behind the Bellstand"

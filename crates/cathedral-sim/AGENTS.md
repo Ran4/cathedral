@@ -273,16 +273,30 @@ production stay paused by talk on purpose.
 
 ## Rooms (`rooms.rs`)
 
-`assets/world/rooms.json` is a small authored layer of upper floors: spaces
-(boxes), nodes at body height, edges and thresholds. `NavData::with_rooms`
-appends its nodes after every baked node as a dead-end subgraph with real y,
-linked to the street graph only at its first node, the stair foot. Every
-doorway is upstairs, so the bitset, the bake and every ground route never meet
-a door. `Rooms::layer_node(p)` is the one "on the layer" predicate (`None`
-on the walk plane), numbered in the street graph as `NavData::on_layer(p)`;
-movement, round connectors, arrival and the escort all ask it, and the host
-asks it with no graph. Outside every space is street, the stair and the
-gallery included.
+`assets/world/rooms.json` is a small authored layer of rooms off the walk
+plane: spaces (boxes), nodes at body height, edges and thresholds. It holds two
+buildings, the dev building in Bell and Sluice (the `dev_` spaces) and the
+Tallage pawnshop (M8), whose shop stands a step up off the square, so its
+ground floor is on the layer too. `NavData::with_rooms` appends the nodes after
+every baked node with real y, and links each one on the walk plane (a stair's
+foot, or a street post such as "the hoist yard") to its nearest street node
+over clear ground; one that cannot link refuses the layer by its id. Several
+feet make no shortcut: a search that starts in the street never steps from the
+layer down to the street again, so ground routes and distances are bare nav's
+and streets never cut through a building, while a walk that begins upstairs
+comes down whichever stair it likes. Every doorway is off the plane, so the
+bitset, the bake and every ground route never meet a door.
+`Rooms::layer_node(p)` is the one "on the layer" predicate (`None` on the walk
+plane; otherwise a node on p's own storey, so the shop and the loft over it,
+one space, never stand for each other), numbered in the street graph as
+`NavData::on_layer(p)`; movement, round connectors, arrival and the escort all
+ask it, and the host asks it with no graph. Outside every space is street, the
+stairs and the gallery included.
+
+A round leg's `at` may name a rooms node by its id ("the pledge loft", "the
+comparison room") once places and sites have been tried. Inside a space,
+`World::cover_label` reads "a roof", so the sheet's weather line, the inspector
+and `World::is_sheltered` never tell somebody indoors that it rains on them.
 
 **Doors.** `World::door_states` (saved, seeded once from rooms.json by
 `Engine::new`, never on a restore) holds each threshold as open, closed or
@@ -305,8 +319,12 @@ count; a swallowed key comes back as the same `ItemId`, in the butt slot. The
 door's refusal names a fitting key that is only held out in an offer or
 riding in a body slot, and what frees it. Permission is not modelled here.
 
-**Senses.** The one neighbour scan keeps a candidate only if its space is one
-`Rooms::heard` reaches from the origin's through open doors, so speech,
+**Senses.** The one neighbour scan keeps a candidate in another space than
+the origin's only within the radius measured out through the open doorways
+between them (`Rooms::sound_path`; `World::hears_between` holds a pair to
+`HEARING_RADIUS_M` that way). The street is one place to a sound made in it,
+but a sound made indoors that gets out into it goes no further in, so no
+building hears another, nor reaches into it, across the street. Speech,
 gestures, actor sounds, the stage, mint and pollen stop at floors and shut
 doors, and so does the face-to-face percept of a ward notice
 (`notices::confront`). World sounds with no actor (bells) use
@@ -315,9 +333,10 @@ gesture and sound witnesses) goes through the same scan; only the `sees()`
 view-cone rule is unchanged (the host line-of-sight ray is M10). Hands keep
 the same walls: offering, accepting, declining, `spit`, `seize` and `grab`
 refuse anyone a floor or a shut door away, and up on the layer anyone a
-storey above or below (`Rooms::hands_meet`). An offer is listed as acceptable
-(`offered_to_you`, the novelty hash, the host's offer card) only where that
-hand reaches.
+storey above or below (`Rooms::hands_meet`); into another space a hand goes
+round by the open doorways, 4 m at most that way, never through the wall
+beside one. An offer is listed as acceptable (`offered_to_you`, the novelty
+hash, the host's offer card) only where that hand reaches.
 
 **Furniture.** rooms.json also lists furniture (M6): a box in one space, the
 point `at` where a hand uses it, and an optional lock pattern. Every box sits
@@ -378,7 +397,34 @@ either is gone, their hands no longer meet or an object leaves the player's
 hands whole; at its due time it installs the result seeded to the examiner and
 recounts it as the examiner's account on the player's record (`End::Held`).
 Setting `end` is the once-only guard. `EngineMessage::Case.examinations` lists
-each one, under way, held or broken off.
+each one, under way, held or broken off, as what the examiner is doing and did.
+
+**Walks.** A pack row may teach a walk instead (`How::Walk`: what it is called
+and its stops, rooms node ids, the last of them where it starts and ends),
+timed by the Tallage hoist. Asked at its start, as the round counts somebody
+at a post (`round::at_post`), while a lift still leaves today, the examiner
+waits there (`Run::Walk { passed: None }`, shown as waiting, not under way),
+held by the same rung. On the first poll in a lift's first half minute, with the
+player in earshot, `tick` lays one path from where they wait back to the start
+and on through every stop (`round::set_route`), and a stop counts once they
+come within 1 m of it, in order. The walk is the examination's, not the
+round's: whatever walk of its own the round had them on stops short where they
+set off (`round::leave_to_their_walk`), so a line exchanged or an errand
+lapsing on the way leaves them walking, and only `tick` ends it. It is held
+only if they are back at the start with `hoist::SPARE_MINUTES` of the lift to
+go and the player in earshot. A stop never reached (a locked door turns them
+round), a late return, being called away while waiting or walking, or a player
+who missed either end breaks it off with the reason.
+`assets/world/dev_tallage.json` is the walk's pack: the pawnshop's assistant
+walks the upper way, and the player holds the `pledge` key that locks the
+service door.
+
+**The hoist** (`hoist.rs`) is pure functions of the day fraction, so nothing
+is saved and the HUD clock times it: thirty 22-minute cycles from 07:00 to
+18:00 (12 minutes up, 2 held at the hatch, 6 down, 2 at rest), the last lift
+leaving at 17:38. `lift` is the minutes since the load left the stone while it
+rises, `height` (0..=1) poses it in the host, and `lifts_again` says whether a
+walk may still be asked for today.
 
 **Dated errands.** A pack's `errands` row is dated at install to the next
 ringing of its office and lives for that office: its actor takes an item out of
@@ -392,11 +438,15 @@ with the actor's memory of why, and `tick` ends one still undone when its
 office does. A talk holds an errand, and one whose office rings mid-talk gets
 the one excuse turn (`OwedAtHold.errand`).
 
-`World.things` and `OwedAtHold.errand` are saved, so saves are checkpoint
-format 5, and furniture ids are in the geometry fingerprint. Only
-`inquiry::install`, from `Engine::new`, writes their rows, so a restore seeds
-nothing. `dev_rooms.json` furnishes the dev hall with `owners`, `things`,
-`errands` and `examinations`.
+`World.things` and `OwedAtHold.errand` are saved, and a walk under way with
+them, so saves are checkpoint format 6, which refuses any older slot on its
+header ("from another build of the game"). The street graph, places, doors,
+resident spots, shelters, areas and the rooms layer with its furniture are in
+the geometry fingerprint, so a slot saved before a rebuild is refused ("the
+city has been rebuilt since this save was made") and the running city carries
+on. Only `inquiry::install`, from `Engine::new`, writes their rows, so a
+restore seeds nothing. `dev_rooms.json` furnishes the dev hall with `owners`,
+`things`, `errands` and `examinations`.
 
 ## Orders and agreements (`orders.rs`, `agreements.rs`)
 
@@ -494,7 +544,7 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 | `assets/world/rounds.json` | ordinary daily rounds plus fixed road-party schedules, manifests, wallet floats, and routes |
 | `assets/world/seed.json` | Shared items and the player record. |
 | `assets/world/areas.json` | named world geography: coordinate axes, stable IDs, prompt labels, and non-overlapping box unions used for containment and nearest-area descriptions |
-| `assets/world/rooms.json` | the rooms layer: upper-floor spaces, nodes, edges, doors with their locks, and furniture (embedded as `rooms::ROOMS_JSON`) |
+| `assets/world/rooms.json` | the rooms layer: the dev building's and the Tallage pawnshop's spaces, nodes, street posts, edges, doors with their locks, and furniture (embedded as `rooms::ROOMS_JSON`) |
 | `lore/characters/**/*.json` | The authored cast (some 500 NPCs; one JSON per character), significance/status metadata, relationships, memories, items and canonical spawn transforms. Sorted relative paths seed the significance-aware turn order. |
 | `lore/core_lore/occupations.json` | Occupation display names, locations and valid character titles. |
 

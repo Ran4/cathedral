@@ -952,16 +952,17 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
         request_id: format!("examine {examiner}"),
         examiner: examiner.clone(),
     };
-    let row = |examiner: &str, objects: [&str; 2], state| CaseExamination {
+    let row = |examiner: &str, compared: &str, state| CaseExamination {
         examiner: examiner.into(),
-        objects: objects.map(String::from),
+        doing: format!("comparing {compared}"),
+        did: format!("compared {compared}"),
         state,
     };
-    let hands = |state| row("OWNER", ["letter to the hall", "deed of the yard"], state);
+    let hands = |state| row("OWNER", "the letter to the hall and the deed of the yard", state);
     let seals = |state| {
         row(
             "a stranger (id clerk)",
-            ["deed of the yard", "letter to the hall"],
+            "the deed of the yard and the letter to the hall",
             state,
         )
     };
@@ -983,7 +984,7 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
             .into())
     );
     let under_way = hands(CaseExaminationState::UnderWay {
-        done_at: "07:21 on day 3".into(),
+        when: "done at about 07:21 on day 3".into(),
     });
     assert_eq!(comparisons_said(&said), Some(vec![under_way]));
     assert_eq!(comparisons_said(&engine.poll(10.0, Vec::new())), None, "unchanged");
@@ -1026,7 +1027,7 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
             .into())
     );
     let seals_under_way = seals(CaseExaminationState::UnderWay {
-        done_at: "07:56 on day 3".into(),
+        when: "done at about 07:56 on day 3".into(),
     });
     assert_eq!(
         comparisons_said(&said),

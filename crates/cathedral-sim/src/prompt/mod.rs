@@ -1350,7 +1350,7 @@ fn build_sheet<'a>(
             weather: world.current_time.and_then(|_| {
                 world
                     .current_weather
-                    .map(|weather| weather.prompt_phrase(world.shelters.label_at(position)))
+                    .map(|weather| weather.prompt_phrase(world.cover_label(position)))
             }),
             on_your_way: on_your_way(world, actor, strings),
             position_m: Position {

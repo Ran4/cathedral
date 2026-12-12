@@ -33,7 +33,7 @@ use crate::nav::off_plane;
 use crate::perception::{cap_first, identify};
 use crate::places::PlaceEntry;
 use crate::round::ROUND_ARRIVE_RADIUS_M;
-use crate::things::{Errand, Method, Owned, Text, Warned};
+use crate::things::{Errand, How, Method, Owned, Text, Warned};
 use crate::world::World;
 
 /// How many different facts the world's inquiries may list between them. An
@@ -186,17 +186,29 @@ struct RawAgreement {
     if_broken: String,
 }
 
-/// How `examiner` compares a thing of each of `kinds`, over `game_minutes`:
-/// what they find is the standing fact `fact`, in the words `said`, which
-/// nobody holds until a comparison is done.
+/// A way `examiner` examines, one of two: a comparison of a thing of each of
+/// `kinds` over `game_minutes`, or a `walk` while the hoist lifts. What they
+/// find is the standing fact `fact`, in the words `said`, which nobody holds
+/// until an examination is done.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawExamination {
     examiner: String,
-    kinds: [String; 2],
-    game_minutes: f64,
+    kinds: Option<[String; 2]>,
+    game_minutes: Option<f64>,
+    walk: Option<RawWalk>,
     fact: String,
     said: String,
+}
+
+/// What a walk is called, "the upper way to the comparison room and back",
+/// and its stops: ids of the rooms layer's nodes, the last where it starts
+/// and ends.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWalk {
+    what: String,
+    stops: Vec<String>,
 }
 
 /// A post for somebody: a place registered under `id` and `name` at `at`, and
@@ -300,9 +312,9 @@ struct RawInquiry {
 /// field of the pack and which id. The fact, actor and place checks apply to
 /// every row. Only a fact an inquiry lists must also be standing and authored,
 /// so a pack with no inquiries is a plain fact pack and may carry news. An
-/// inquiry may also list the result of one of the pack's comparisons, a fact
-/// installed only when a comparison is done, so it has no row and no witness
-/// until then.
+/// inquiry may also list the result of one of the pack's examinations, a
+/// comparison or a walk, a fact installed only when an examination is done,
+/// so it has no row and no witness until then.
 ///
 /// A post moves its legs the way `set_round` moves one, so the edit lands at
 /// the round's first tick, where the person's trade can still refuse it. An
@@ -913,18 +925,64 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                 "examinations[{index}].examiner '{examiner}' is nobody whose round the city walks"
             ));
         }
-        let kinds = raw.kinds.each_ref().map(|kind| ItemKind::from_raw(kind.as_str()));
-        if let Some(kind) = kinds.iter().find(|kind| world.item_catalog.get(*kind).is_none()) {
-            return Err(format!(
-                "examinations[{index}].kinds '{kind}' is not a kind of the item catalog"
-            ));
-        }
-        if !(raw.game_minutes.is_finite() && raw.game_minutes > 0.0) {
-            return Err(format!(
-                "examinations[{index}].game_minutes {} must be a positive number of game minutes",
-                raw.game_minutes
-            ));
-        }
+        let how = match (&raw.kinds, raw.game_minutes, &raw.walk) {
+            (Some(kinds), Some(minutes), None) => {
+                let kinds = kinds.each_ref().map(|kind| ItemKind::from_raw(kind.as_str()));
+                let unknown = kinds.iter().find(|kind| world.item_catalog.get(*kind).is_none());
+                if let Some(kind) = unknown {
+                    return Err(format!(
+                        "examinations[{index}].kinds '{kind}' is not a kind of the item catalog"
+                    ));
+                }
+                if !(minutes.is_finite() && minutes > 0.0) {
+                    return Err(format!(
+                        "examinations[{index}].game_minutes {minutes} must be a positive number \
+                         of game minutes"
+                    ));
+                }
+                How::Compare { kinds, minutes }
+            }
+            (None, None, Some(walk)) => {
+                if walk.what.trim().is_empty() {
+                    return Err(format!("examinations[{index}].walk.what is empty"));
+                }
+                if walk.stops.len() < 2 {
+                    return Err(format!(
+                        "examinations[{index}].walk.stops has {} stops; a walk goes to one at \
+                         least and comes back to its last, where it starts",
+                        walk.stops.len()
+                    ));
+                }
+                let Some(nav) = world.nav.as_deref() else {
+                    return Err(format!(
+                        "examinations[{index}].walk needs a street graph, and this world has none"
+                    ));
+                };
+                let stops = walk
+                    .stops
+                    .iter()
+                    .map(|stop| {
+                        let node = nav.rooms().nodes.iter().find(|node| node.id == *stop);
+                        node.map(|node| node.at).ok_or_else(|| {
+                            format!(
+                                "examinations[{index}].walk.stops '{stop}' is not a node of the \
+                                 rooms layer"
+                            )
+                        })
+                    })
+                    .collect::<Result<Vec<Vec3>, String>>()?;
+                How::Walk {
+                    what: walk.what.clone(),
+                    stops,
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "examinations[{index}] needs kinds and game_minutes, to compare, or a walk, \
+                     and not both"
+                ));
+            }
+        };
         if raw.said.trim().is_empty() {
             return Err(format!("examinations[{index}].said of '{fact}' is empty"));
         }
@@ -950,8 +1008,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         }
         methods.push(Method {
             examiner,
-            kinds,
-            minutes: raw.game_minutes,
+            how,
             fact: fact.clone(),
             said: raw.said.clone(),
         });
@@ -2813,8 +2870,10 @@ mod tests {
             world.things.methods,
             [Method {
                 examiner: actor("rev"),
-                kinds: [ItemKind::from_raw("letter"), ItemKind::from_raw("deed")],
-                minutes: 20.0,
+                how: How::Compare {
+                    kinds: [ItemKind::from_raw("letter"), ItemKind::from_raw("deed")],
+                    minutes: 20.0,
+                },
                 fact: hands.clone(),
                 said: "the letter and the deed are written in one hand".to_string(),
             }]
@@ -2914,6 +2973,137 @@ mod tests {
         let error = install(&mut world, &later.to_string()).expect_err("the pack is refused");
         assert_eq!(error, "facts[0].id 'test.hands' is already taken by another fact");
         assert!(world == before, "a refused pack leaves the world alone");
+    }
+
+    /// [`posting_world`], which has the rooms layer, with a round for `rev`.
+    fn walking_world() -> World {
+        let mut world = posting_world();
+        world
+            .characters
+            .get_mut(&actor("rev"))
+            .expect("rev is in the world")
+            .state
+            .daily_round = vec!["at Dayspring: work at the counting house".to_string()];
+        world
+    }
+
+    /// [`pack`] with the walk `rev` knows, up to the Tallage's comparison
+    /// room and back to the counter, whose result the cart's inquiry lists.
+    fn walking_pack() -> Value {
+        let mut pack = pack();
+        pack["inquiries"][0]["facts"] = json!(["test.cart", "test.walked"]);
+        pack["examinations"] = json!([{"examiner": "rev",
+            "walk": {"what": "the upper way and back",
+                "stops": ["the comparison room", "the counter's end"]},
+            "fact": "test.walked", "said": "the upper way and back is walked inside a lift"}]);
+        pack
+    }
+
+    /// A walk's stops are the rooms layer's own points, the last of them
+    /// where it starts and ends; the walk adds no witness, as a comparison
+    /// adds none.
+    #[test]
+    fn a_pack_teaches_a_walk_between_rooms_nodes() {
+        let mut world = walking_world();
+        install(&mut world, &walking_pack().to_string()).expect("the pack installs");
+        let rooms = world.nav.as_deref().expect("a street graph").rooms();
+        let point = |id: &str| {
+            rooms
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .expect("a node of rooms.json")
+                .at
+        };
+        assert_eq!(
+            world.things.methods,
+            [Method {
+                examiner: actor("rev"),
+                how: How::Walk {
+                    what: "the upper way and back".into(),
+                    stops: vec![point("the comparison room"), point("the counter's end")],
+                },
+                fact: FactId::from_raw("test.walked"),
+                said: "the upper way and back is walked inside a lift".to_string(),
+            }]
+        );
+        assert!(world.knowledge.key_of(&FactId::from_raw("test.walked")).is_none());
+    }
+
+    /// An examination row is one form or the other, a walk names somewhere
+    /// to go and back, by the rooms layer's node ids, and needs that layer.
+    #[test]
+    fn a_walk_the_world_cannot_make_is_refused_and_changes_nothing() {
+        let refused = |mut world: World, edit: &dyn Fn(&mut Value)| {
+            let before = world.clone();
+            let mut pack = walking_pack();
+            edit(&mut pack);
+            let error = install(&mut world, &pack.to_string()).expect_err("the pack is refused");
+            assert!(world == before, "a refused pack leaves the world alone");
+            error
+        };
+        let both = "examinations[0] needs kinds and game_minutes, to compare, or a walk, and not \
+                    both";
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]["kinds"] = json!(["letter", "deed"]);
+                pack["examinations"][0]["game_minutes"] = 20.into();
+            }),
+            both
+        );
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]["kinds"] = json!(["letter", "deed"]);
+                pack["examinations"][0]
+                    .as_object_mut()
+                    .expect("a row")
+                    .remove("walk");
+            }),
+            both,
+            "a comparison without its minutes"
+        );
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]
+                    .as_object_mut()
+                    .expect("a row")
+                    .remove("walk");
+            }),
+            both,
+            "neither"
+        );
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]["walk"]["what"] = " ".into();
+            }),
+            "examinations[0].walk.what is empty"
+        );
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]["walk"]["stops"] = json!(["the counter's end"]);
+            }),
+            "examinations[0].walk.stops has 1 stops; a walk goes to one at least and comes \
+             back to its last, where it starts"
+        );
+        assert_eq!(
+            refused(walking_world(), &|pack| {
+                pack["examinations"][0]["walk"]["stops"][0] = "The Tallage".into();
+            }),
+            "examinations[0].walk.stops 'The Tallage' is not a node of the rooms layer"
+        );
+        let mut streetless = walking_world();
+        streetless.nav = None;
+        assert_eq!(
+            refused(streetless, &|_| {}),
+            "examinations[0].walk needs a street graph, and this world has none"
+        );
+        let error = refused(walking_world(), &|pack| {
+            pack["examinations"][0]["walk"]["speed"] = 2.into();
+        });
+        assert!(
+            error.starts_with("does not parse: unknown field `speed`"),
+            "{error}"
+        );
     }
 
     #[test]

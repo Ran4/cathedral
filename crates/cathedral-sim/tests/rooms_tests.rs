@@ -12,8 +12,9 @@ use std::{collections::BTreeSet, sync::Arc};
 use cathedral_sim::{
     ActionError, ActionErrorCode, ActorId, BodySlot, Capabilities, Character, CharacterSheet,
     Control, EconomicClass, Engine, EngineCommand, EngineConfig, EngineMessage, FactId,
-    FakeCognition, Item, ItemId, Movement, NavData, NullSight, NullTranscription, NullTts, Office,
-    PlaceRegistry, Presence, TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed,
+    FakeCognition, HEARING_RADIUS_M, ITEM_INTERACTION_RADIUS_M, Item, ItemId, Movement, NavData,
+    NullSight, NullTranscription, NullTts, Office, PlaceRegistry, PrecipitationKind, Presence,
+    TtsBackendKind, Vec3, WALK_Y, WeatherKind, WeatherSample, World, WorldClock, WorldSeed,
     apply_action, context_hash, emit_sound,
     inquiry::{self, Inquiry, Lodged, Wanted},
     knowledge::FactView,
@@ -85,20 +86,19 @@ fn rooms_json_is_well_authored() {
         }
     }
 
-    assert!(
-        !off_plane(rooms.nodes[0].at),
-        "the stair foot stands on the walk plane"
-    );
-    for node in &rooms.nodes[1..] {
-        assert!(
-            off_plane(node.at),
-            "{} must be above the walk plane",
-            node.id
-        );
+    // A node on the walk plane, a stair's foot or a post, is in the street.
+    for node in rooms.nodes.iter().filter(|node| !off_plane(node.at)) {
+        assert_eq!(node.at.y, WALK_Y, "{} is off the plane", node.id);
+        assert_eq!(rooms.space_of(node.at), None, "{} is indoors", node.id);
     }
 
     for threshold in &rooms.thresholds {
         let at = rooms.nodes[threshold.node].at;
+        assert!(
+            off_plane(at),
+            "{} stands on the walk plane, where the ground routes are",
+            threshold.id
+        );
         assert!(
             jamb_distance(at, threshold.jambs) <= 0.05,
             "{}'s node is not on its jamb line",
@@ -200,45 +200,50 @@ fn rooms_json_refuses_repeated_or_roomless_furniture() {
     let mut bare = doc.clone();
     bare.as_object_mut().expect("an object").remove("furniture");
     assert_eq!(parsed(&bare).map(|rooms| rooms.furniture.len()), Ok(0));
-    assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(3));
+    let pieces = doc["furniture"].as_array().expect("a furniture list").len();
+    assert_eq!(parsed(&doc).map(|rooms| rooms.furniture.len()), Ok(pieces));
+}
+
+/// The street nodes the layered node `layered` is linked to.
+fn street_links(nav: &NavData, layered: usize) -> Vec<usize> {
+    let links = nav.adjacency()[layered].iter().map(|edge| edge.to);
+    links.filter(|&to| to < nav.baked_node_count()).collect()
 }
 
 #[test]
-fn with_rooms_appends_after_the_baked_nodes_and_links_the_foot() {
+fn with_rooms_appends_after_the_baked_nodes_and_links_each_foot() {
     let street = street_nav();
     let nav = layered_nav();
     let rooms = nav.rooms();
-    let foot = nav.baked_node_count();
+    let baked = nav.baked_node_count();
 
-    assert_eq!(foot, street.node_count());
+    assert_eq!(baked, street.node_count());
     assert_eq!(nav.node_count(), street.node_count() + rooms.nodes.len());
-    for (i, node) in rooms.nodes.iter().enumerate() {
-        assert_eq!(nav.node_point(foot + i), node.at, "{}", node.id);
-    }
 
-    let links: Vec<usize> = nav.adjacency()[foot]
-        .iter()
-        .map(|edge| edge.to)
-        .filter(|&to| to < foot)
-        .collect();
-    assert_eq!(links.len(), 1, "the foot hangs off exactly one street node");
-    let link = links[0];
-    assert!(nav.node_point(foot).distance(nav.node_point(link)) <= 30.0);
-    assert!(nav.segment_walkable_exact(nav.node_point(foot), nav.node_point(link)));
-    for layered in foot + 1..nav.node_count() {
-        assert!(
-            nav.adjacency()[layered].iter().all(|edge| edge.to >= foot),
-            "only the foot touches the streets"
-        );
+    let mut linked = Vec::new();
+    for (i, node) in rooms.nodes.iter().enumerate() {
+        assert_eq!(nav.node_point(baked + i), node.at, "{}", node.id);
+        let links = street_links(&nav, baked + i);
+        if off_plane(node.at) {
+            assert!(links.is_empty(), "{} touches the streets", node.id);
+            continue;
+        }
+        assert_eq!(links.len(), 1, "{} hangs off one street node", node.id);
+        let link = nav.node_point(links[0]);
+        assert!(node.at.distance(link) <= 30.0, "{}", node.id);
+        assert!(nav.segment_walkable_exact(node.at, link), "{}", node.id);
+        linked.extend(links);
     }
-    for baked in 0..foot {
-        let gained = nav.adjacency()[baked].len() - street.adjacency()[baked].len();
-        assert_eq!(gained, usize::from(baked == link), "node {baked}");
+    assert!(!linked.is_empty(), "there is a way up");
+    for n in 0..baked {
+        let gained = nav.adjacency()[n].len() - street.adjacency()[n].len();
+        let links = linked.iter().filter(|&&link| link == n).count();
+        assert_eq!(gained, links, "node {n}");
     }
 
     let post = rooms.nodes[node(rooms, "hall_post")].at;
     assert!(
-        nav.nearest_node(post.x, post.z).unwrap() < foot,
+        nav.nearest_node(post.x, post.z).unwrap() < baked,
         "street snapping never answers a layered node"
     );
 }
@@ -247,12 +252,7 @@ fn with_rooms_appends_after_the_baked_nodes_and_links_the_foot() {
 fn ground_routes_never_enter_the_layer() {
     let street = street_nav();
     let nav = layered_nav();
-    let foot = nav.baked_node_count();
-    let link = nav.adjacency()[foot]
-        .iter()
-        .map(|edge| edge.to)
-        .find(|&to| to < foot)
-        .expect("the foot is linked");
+    let baked = nav.baked_node_count();
 
     let places = street.places();
     let mut pairs: Vec<(Vec3, Vec3)> = Vec::new();
@@ -261,10 +261,12 @@ fn ground_routes_never_enter_the_layer() {
             pairs.push((street.node_point(a.node), street.node_point(b.node)));
         }
     }
-    // The one baked node whose adjacency changed, both ways.
-    for b in places.iter().step_by(7) {
-        pairs.push((street.node_point(link), street.node_point(b.node)));
-        pairs.push((street.node_point(b.node), street.node_point(link)));
+    // The baked nodes whose adjacency changed, both ways.
+    for link in (baked..nav.node_count()).flat_map(|n| street_links(&nav, n)) {
+        for b in places.iter().step_by(7) {
+            pairs.push((street.node_point(link), street.node_point(b.node)));
+            pairs.push((street.node_point(b.node), street.node_point(link)));
+        }
     }
     assert!(pairs.len() > 50);
 
@@ -273,13 +275,73 @@ fn ground_routes_never_enter_the_layer() {
         let route = nav.route_between(from, to);
         assert_eq!(route, expected, "{from:?} -> {to:?}");
         if let Some(route) = route {
-            assert!(route.nodes.iter().all(|&n| n < foot));
+            assert!(route.nodes.iter().all(|&n| n < baked));
             assert_eq!(
                 nav.offset_route(&route, 0.6),
                 street.offset_route(&route, 0.6)
             );
         }
     }
+}
+
+/// `rooms.json` with a second stair, from the inner chamber down to `foot`.
+fn two_stair_rooms(foot: Vec3) -> String {
+    let mut doc: serde_json::Value = serde_json::from_str(ROOMS_JSON).expect("rooms.json is JSON");
+    let nodes = doc["nodes"].as_array_mut().expect("a node list");
+    nodes.push(json!({"id": "back_foot", "at": [foot.x, foot.y, foot.z]}));
+    let edges = doc["edges"].as_array_mut().expect("an edge list");
+    edges.push(json!(["inner_post", "back_foot"]));
+    doc.to_string()
+}
+
+/// A building with a stair into each of two streets is a way up from either
+/// and a way down to either, and a way through for nobody: a walk between the
+/// streets goes the 700 m round, as if it were not there. The second stair
+/// here comes down in the yard behind the dev building.
+#[test]
+fn a_second_stair_is_a_way_up_and_down_and_never_a_way_through() {
+    let street = street_nav();
+    let nav = street_nav()
+        .with_rooms(&two_stair_rooms(Vec3::new(190.0, WALK_Y, -458.0)))
+        .expect("both stairs have a street");
+    let baked = nav.baked_node_count();
+    let at = |id: &str| baked + node(nav.rooms(), id);
+    let (front, back) = (
+        street_links(&nav, at("foot"))[0],
+        street_links(&nav, at("back_foot"))[0],
+    );
+    let route = |from: usize, to: usize| nav.route_nodes(from, to).expect("a route");
+
+    // It would be a short cut.
+    let round = street.route_nodes(front, back).expect("a street route");
+    let through = route(at("foot"), back);
+    assert!(through.nodes.contains(&at("inner_post")));
+    assert!(through.length_m < 70.0 && round.length_m > 700.0);
+
+    for (from, to) in [(front, back), (back, front)] {
+        assert_eq!(nav.route_nodes(from, to), street.route_nodes(from, to));
+        let reach = nav.distances_from(from);
+        assert_eq!(reach[..baked], street.distances_from(from));
+        assert!(reach[baked..].iter().all(Option::is_some));
+    }
+
+    for (outside, foot) in [(front, at("foot")), (back, at("back_foot"))] {
+        for room in [at("hall_post"), at("inner_post")] {
+            assert_eq!(route(outside, room).nodes[1], foot, "up the nearer stair");
+            let down = route(room, outside).nodes;
+            assert_eq!(down[down.len() - 2], foot, "down the nearer stair");
+        }
+    }
+}
+
+/// A foot with no clear way to a street is refused by name: here inside the
+/// dev building's own ground storey.
+#[test]
+fn a_foot_no_street_reaches_is_refused_by_name() {
+    let error = street_nav()
+        .with_rooms(&two_stair_rooms(Vec3::new(178.0, WALK_Y, -458.0)))
+        .expect_err("walled in");
+    assert!(error.message.contains("back_foot"), "{error}");
 }
 
 /// An NPC with nothing to do but walk `path`.
@@ -456,6 +518,27 @@ fn on_layer_answers_only_off_the_walk_plane() {
         nav.on_layer(Vec3::new(172.5, 4.06, -457.5)),
         Some(at("hall_a"))
     );
+}
+
+/// M8's pawnshop and the loft over it are one space and two storeys. A body
+/// in the shop's open bay under the loft stands on a shop-floor node, not on
+/// the loft's service door a storey overhead though that is nearer, and one
+/// in the loft's far corner on a loft node, not the shop's below it.
+#[test]
+fn one_space_of_two_storeys_keeps_each_body_on_its_own() {
+    let nav = layered_nav();
+    let rooms = nav.rooms();
+    let baked = nav.baked_node_count();
+    let at = |id: &str| baked + node(rooms, id);
+    let point = |id: &str| rooms.nodes[node(rooms, id)].at;
+
+    let bay = Vec3::new(-189.4, 1.085, 30.5);
+    let corner = Vec3::new(-195.5, 4.235, 31.0);
+    assert_eq!(rooms.space_of(bay), rooms.space_of(corner));
+    assert!(bay.distance(point("service_wait")) < bay.distance(point("shop_in")));
+    assert!(corner.distance(point("shop_in")) < corner.distance(point("loft_mid")));
+    assert_eq!(nav.on_layer(bay), Some(at("shop_in")));
+    assert_eq!(nav.on_layer(corner), Some(at("loft_mid")));
 }
 
 // ------------------------------------------------------------------ doors
@@ -1010,6 +1093,37 @@ fn a_swallowed_key_comes_back_the_same_key() {
     );
 }
 
+// ------------------------------------------------------------------ weather
+
+/// A tenant at work upstairs is under a roof in the rain, and the sheet says
+/// so; somebody in the yard below is out in it.
+#[test]
+fn it_does_not_rain_indoors() {
+    let nav = Arc::new(layered_nav());
+    let mut world = door_world(&nav);
+    let tenant = ActorId::from_raw("tenant");
+    let yard = ActorId::from_raw("yard");
+    world.add_character(body(&tenant, layer_point(nav.rooms(), "hall_post")));
+    world.add_character(body(&yard, BELOW_THE_GALLERY));
+    world.current_time = Some(WorldClock::new(3600.0, Office::HighWick, 0, 0.05).at(0.0));
+    let mut rain = WeatherSample::CLEAR;
+    rain.kind = WeatherKind::Rain;
+    rain.precipitation_kind = PrecipitationKind::Rain;
+    rain.precipitation = 0.58;
+    world.current_weather = Some(rain);
+
+    let env = prompt_support::prompt_env();
+    let weather = |who: &ActorId| {
+        let sheet = render_sheet_value(&world, who, None, &env).expect("a sheet");
+        let line = &sheet["you_are"]["weather"];
+        line.as_str().expect("a weather line").to_string()
+    };
+    let (inside, outside) = (weather(&tenant), weather(&yard));
+    assert!(inside.contains("you are under a roof"), "{inside}");
+    assert!(!inside.contains("exposed"), "{inside}");
+    assert!(outside.contains("you are exposed to it"), "{outside}");
+}
+
 // ----------------------------------------------------------------- senses
 
 /// In the street under the gallery, a floor below the hall and a few metres
@@ -1394,6 +1508,90 @@ fn hands_stop_at_shut_doors_and_floors() {
         "up the stair, as far as the warrant"
     );
     offer(&mut world).expect("held out again, up the stair");
+}
+
+/// M8's two properties meet only at the service door. With the court door
+/// hung open and the street door left open behind the player, the street
+/// joins neither the shop to the comparison room nor the hands in them: a
+/// body in the loft at the service door neither hears nor reaches one just
+/// through it, whether the door is locked or only shut. A cry at the table
+/// goes out by the court door to the lower beam, and round the house by that
+/// way the hoist yard is out of earshot. Open the service door, and they meet.
+#[test]
+fn the_street_joins_no_two_buildings() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let mut world = door_world(&nav);
+    world
+        .door_states
+        .insert("tallage_shop_door".into(), DoorState::Open);
+    assert_eq!(world.door_states["tallage_court_door"], DoorState::Open);
+    let at = |id: &str| layer_point(rooms, id);
+    let (loft, room) = (at("service_wait"), at("room_in"));
+    let (table, counter) = (at("the comparison room"), at("the pawn counter"));
+    let (beam, yard) = (at("the lower beam"), at("the hoist yard"));
+    // 13.5 m apart through the walls, and 17.3 m by the street.
+    let (court, shop) = (at("court_in"), at("shop_in"));
+    assert!(court.distance(shop) < HEARING_RADIUS_M);
+    for state in [DoorState::Closed, DoorState::Locked] {
+        world
+            .door_states
+            .insert("tallage_service_door".into(), state);
+        assert!(!rooms.hands_meet(loft, room, &world.door_states), "{state:?}");
+        assert!(!world.hears_between(loft, room), "{state:?}");
+        assert!(!world.hears_between(room, loft), "{state:?}");
+        assert!(!world.hears_between(table, counter), "{state:?}");
+        assert!(!world.hears_between(court, shop), "{state:?}");
+        assert!(!world.hears_between(shop, court), "{state:?}");
+    }
+    assert!(world.hears_between(table, beam), "out by the court door");
+    assert!(world.hears_between(beam, table), "and in by it");
+    assert!(world.hears_between(counter, yard), "out by the street door");
+    assert!(!world.hears_between(table, yard), "round the house");
+    assert!(!world.hears_between(yard, table), "round the house");
+    // Who hears what is said at the table: the lower beam, 12.6 m out by the
+    // court door, and not the hoist yard, 13.8 m off through the walls and
+    // 22.4 m round.
+    let (at_the_beam, at_the_hoist) = (ActorId::from_raw("beam"), ActorId::from_raw("hoist"));
+    world.add_character(body(&at_the_beam, beam));
+    world.add_character(body(&at_the_hoist, yard));
+    assert!(table.distance(yard) < HEARING_RADIUS_M);
+    assert_eq!(world.characters_within(table, HEARING_RADIUS_M, None), [at_the_beam]);
+
+    world
+        .door_states
+        .insert("tallage_service_door".into(), DoorState::Open);
+    assert!(rooms.hands_meet(loft, room, &world.door_states));
+    assert!(world.hears_between(table, counter));
+}
+
+/// A hand into another space goes round by the open doorway, as a sound does,
+/// and no further than arm's length that way. With the pawnshop's street door
+/// open, the player against its front, level with the counter and well within
+/// arm's length of whoever stands at it, reaches nobody through the wall; nor,
+/// with that door shut, round by the court door and the service door. A step
+/// either side of the doorway, hands meet through it.
+#[test]
+fn a_hand_reaches_indoors_only_by_the_doorway() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let mut doors = rooms.initial_states();
+    let at = |id: &str| layer_point(rooms, id);
+    let counter = at("the pawn counter");
+    let front = Vec3::new(-196.85, WALK_Y, counter.z);
+    assert!(front.distance(counter) < ITEM_INTERACTION_RADIUS_M);
+
+    doors.insert("tallage_shop_door".into(), DoorState::Open);
+    assert!(!rooms.hands_meet(front, counter, &doors), "in through the front");
+    assert!(!rooms.hands_meet(counter, front, &doors), "out through the front");
+    assert!(rooms.hands_meet(at("shop_foot"), at("shop_in"), &doors), "in at the door");
+    assert!(rooms.hands_meet(at("shop_in"), at("shop_foot"), &doors), "out at the door");
+
+    doors.insert("tallage_shop_door".into(), DoorState::Closed);
+    doors.insert("tallage_service_door".into(), DoorState::Open);
+    assert_eq!(doors["tallage_court_door"], DoorState::Open);
+    assert!(!rooms.hands_meet(front, counter, &doors), "round by the court");
+    assert!(!rooms.hands_meet(counter, front, &doors), "round by the court");
 }
 
 /// M7, hearsay case 4: a word an officer of the law puts to the ward against

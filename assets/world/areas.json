@@ -186,7 +186,7 @@
       "id": "lise_copps_pawnshop",
       "label": "Lise Copp's pawnshop",
       "boxes": [
-        { "min_m": { "x": -197.8, "y": -1.0, "z": 19.1 }, "max_m": { "x": -179.8, "y": 18.0, "z": 47.1 } }
+        { "min_m": { "x": -197.8, "y": -1.0, "z": 19.1 }, "max_m": { "x": -188.75, "y": 18.0, "z": 47.1 } }
       ]
     },
     {
@@ -523,6 +523,14 @@
       "label": "At the Seven Lofts fire tanks",
       "boxes": [
         { "min_m": { "x": 271.0, "y": -1.0, "z": 283.5 }, "max_m": { "x": 283.0, "y": 24.0, "z": 291.5 } }
+      ]
+    },
+    {
+      "id": "comparison_house",
+      "label": "The comparison house, on the court behind Lise Copp's pawnshop",
+      "boxes": [
+        { "min_m": { "x": -188.75, "y": -1.0, "z": 19.1 }, "max_m": { "x": -181.3, "y": 18.0, "z": 47.1 } },
+        { "min_m": { "x": -181.3, "y": -1.0, "z": 26.16 }, "max_m": { "x": -179.8, "y": 18.0, "z": 32.9 } }
       ]
     }
   ]

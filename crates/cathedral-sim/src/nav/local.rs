@@ -102,6 +102,22 @@ impl NavData {
         best.map(|(_, p)| p)
     }
 
+    /// Where a walk across the plane from `point` joins the street graph: the
+    /// first of the sixteen street nodes nearest it, within 30 m, that a
+    /// local route reaches, and that route. Street nodes only: a connector is
+    /// a walk across the plane.
+    pub fn street_connector(&self, point: Vec3) -> Option<(usize, LocalRoute)> {
+        let mut nearest: Vec<_> = (0..self.baked_node_count())
+            .map(|n| (point.distance(self.node_point(n)), n))
+            .filter(|(distance, _)| *distance <= 30.0)
+            .collect();
+        nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        nearest.into_iter().take(16).find_map(|(_, n)| {
+            self.local_route(point, self.node_point(n), LocalPathBudget::VISIT)
+                .map(|route| (n, route))
+        })
+    }
+
     /// A necessary long journey with exact, bounded local connectors at each
     /// end. Only graph search is city-wide; failed connectors do not widen the
     /// local search. Optional resident walks never call this method.
@@ -109,20 +125,8 @@ impl NavData {
         if let Some(local) = self.local_route(from, to, LocalPathBudget::VISIT) {
             return Some(local);
         }
-        // Street nodes only: a connector is a walk across the plane.
-        let connector = |point: Vec3| {
-            let mut nearest: Vec<_> = (0..self.baked_node_count())
-                .map(|n| (point.distance(self.node_point(n)), n))
-                .filter(|(distance, _)| *distance <= 30.0)
-                .collect();
-            nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-            nearest.into_iter().take(16).find_map(|(_, n)| {
-                self.local_route(point, self.node_point(n), LocalPathBudget::VISIT)
-                    .map(|route| (n, route))
-            })
-        };
-        let (start, mut first) = connector(from)?;
-        let (end, last) = connector(to)?;
+        let (start, mut first) = self.street_connector(from)?;
+        let (end, last) = self.street_connector(to)?;
         let route = self.route_nodes(start, end)?;
         let lane_path = self.offset_route(&route, lane);
         let lane_start = *lane_path.first()?;

@@ -128,7 +128,8 @@ pub fn read_slot(dir: &Path, slot: &str) -> Result<SaveGame, String> {
     let header = read_header(&mut reader)?;
     if header.version != CHECKPOINT_VERSION {
         return Err(format!(
-            "slot {slot} is save format {}; this build reads {CHECKPOINT_VERSION}",
+            "slot {slot} is from another build of the game (save format {}; this one reads \
+             {CHECKPOINT_VERSION})",
             header.version
         ));
     }

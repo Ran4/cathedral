@@ -90,9 +90,10 @@ pub(super) enum RequestState {
     Said,
     Pending,
     /// Taken up and dated: a bundle a reviewer holds until its review, an
-    /// agreement made until its office, a subject held until the review.
+    /// agreement made until its office, a subject held until the review, a
+    /// walk waiting for the hoist.
     Accepted,
-    /// Somebody is at the work now: a comparison being made.
+    /// Somebody is at the work now: a comparison being made, a walk walked.
     UnderWay,
     Done,
     BrokenOff,
@@ -284,23 +285,26 @@ fn order_line(order: &CaseOrder) -> String {
     line
 }
 
-/// Where a comparison the player asked for stands, as a row of the request
-/// list: under way, done, or broken off and why.
+/// Where a comparison or a walk the player asked for stands, as a row of the
+/// request list: under way, done, or broken off and why.
 fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
-    let who = &examination.examiner;
-    let [a, b] = &examination.objects;
+    let CaseExamination {
+        examiner: who,
+        doing,
+        did,
+        ..
+    } = examination;
     match &examination.state {
-        CaseExaminationState::UnderWay { done_at } => (
-            RequestState::UnderWay,
-            format!("{who} is comparing the {a} and the {b}; done at about {done_at}"),
-        ),
-        CaseExaminationState::Held { at } => (
-            RequestState::Done,
-            format!("{who} compared the {a} and the {b} at {at}"),
-        ),
+        CaseExaminationState::Waiting { when } => {
+            (RequestState::Accepted, format!("{who} is {doing}; {when}"))
+        }
+        CaseExaminationState::UnderWay { when } => {
+            (RequestState::UnderWay, format!("{who} is {doing}; {when}"))
+        }
+        CaseExaminationState::Held { at } => (RequestState::Done, format!("{who} {did} at {at}")),
         CaseExaminationState::BrokenOff { at, why } => (
             RequestState::BrokenOff,
-            format!("{who} stopped comparing the {a} and the {b} at {at}: {why}"),
+            format!("{who} stopped {doing} at {at}: {why}"),
         ),
     }
 }
@@ -659,7 +663,7 @@ pub(super) fn case_buttons(
                     sent: Vec::new(),
                     gives_way: true,
                     state: RequestState::Pending,
-                    text: format!("Asking {name} to examine what you carry"),
+                    text: format!("Asking {name} to examine or demonstrate"),
                 };
                 case.send(&handle, &mut hud, command, row);
             }
@@ -727,12 +731,12 @@ pub(super) fn refresh_case_tab(
             Some(name) => (
                 format!("Ask {name} about this"),
                 format!("Tell {name}"),
-                format!("Ask {name} to examine what you carry"),
+                format!("Ask {name} to examine or demonstrate"),
             ),
             None => (
                 "Ask about this".to_string(),
                 "Tell someone".to_string(),
-                "Ask someone to examine what you carry".to_string(),
+                "Ask someone to examine or demonstrate".to_string(),
             ),
         };
         commands.entity(entity).with_children(|root| {
@@ -1061,7 +1065,7 @@ mod tests {
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
                 "Tell someone",
-                "Ask someone to examine what you carry",
+                "Ask someone to examine or demonstrate",
                 "REQUESTS",
                 "DONE — The lime barrow: review held at High Wick, day 2",
                 "ACCEPTED — The lime barrow: lodged with Ewart Toll, review at High Wick, day 3",
@@ -1108,7 +1112,7 @@ mod tests {
         for (control, count) in [
             ("Ask b6clm about this", 2),
             ("Tell b6clm", 2),
-            ("Ask b6clm to examine what you carry", 1),
+            ("Ask b6clm to examine or demonstrate", 1),
         ] {
             assert_eq!(
                 shown.iter().filter(|line| *line == control).count(),
@@ -1296,7 +1300,8 @@ mod tests {
     fn comparison(state: CaseExaminationState) -> CaseExamination {
         CaseExamination {
             examiner: "Noll".into(),
-            objects: ["letter".into(), "deed".into()],
+            doing: "comparing the letter and the deed".into(),
+            did: "compared the letter and the deed".into(),
             state,
         }
     }
@@ -1308,7 +1313,7 @@ mod tests {
     #[test]
     fn each_comparison_is_listed_where_it_stands_and_only_a_new_break_is_news() {
         let under_way = comparison(CaseExaminationState::UnderWay {
-            done_at: "15:04 on day 1".into(),
+            when: "done at about 15:04 on day 1".into(),
         });
         let held = comparison(CaseExaminationState::Held {
             at: "15:04 on day 1".into(),
@@ -1356,7 +1361,8 @@ mod tests {
         // is not news again; another examiner's like ending is.
         let renamed = CaseExamination {
             examiner: "Noll Arbe".into(),
-            objects: ["letter".into(), "something".into()],
+            doing: "comparing the letter and the something".into(),
+            did: "compared the letter and the something".into(),
             ..broken.clone()
         };
         assert!(notices(&[], &[], already, std::slice::from_ref(&renamed)).is_empty());
@@ -1367,6 +1373,70 @@ mod tests {
         assert_eq!(
             notices(&[], &[], already, &[renamed, another]),
             [broke.replacen("Noll", "Wenna", 1)]
+        );
+    }
+
+    /// A walk (M8) is listed as a comparison is, in its own words: accepted
+    /// while it waits for the hoist, under way while the load goes up,
+    /// walked, or stopped and why, before it set off as well as after.
+    #[test]
+    fn a_walk_is_listed_waiting_on_its_way_walked_or_stopped() {
+        let walk = |state| CaseExamination {
+            examiner: "Noll".into(),
+            doing: "walking the upper way and back".into(),
+            did: "walked the upper way and back".into(),
+            state,
+        };
+        let waiting = |state| CaseExamination {
+            doing: "waiting to walk the upper way and back".into(),
+            ..walk(state)
+        };
+        let mut app = case_page_app();
+        {
+            let mut case = app.world_mut().resource_mut::<PlayerCase>();
+            case.inquiries = vec![CaseInquiry {
+                id: "dev_hoist".into(),
+                title: "The hoist".into(),
+                reviewer: "Ewart Toll".into(),
+                review_at: None,
+                finding: None,
+                accounts: Vec::new(),
+            }];
+            case.examinations = vec![
+                waiting(CaseExaminationState::Waiting {
+                    when: "they start when the hoist next lifts".into(),
+                }),
+                walk(CaseExaminationState::UnderWay {
+                    when: "the load is going up".into(),
+                }),
+                walk(CaseExaminationState::Held {
+                    at: "07:30 on day 1".into(),
+                }),
+                walk(CaseExaminationState::BrokenOff {
+                    at: "07:31 on day 1".into(),
+                    why: "the load was nearly up before they were back".into(),
+                }),
+                waiting(CaseExaminationState::BrokenOff {
+                    at: "07:22 on day 1".into(),
+                    why: "you were not there to see them set off".into(),
+                }),
+            ];
+        }
+        app.update();
+        let shown = lines(&mut app);
+        assert_eq!(
+            shown[shown.len() - 6..],
+            [
+                "REQUESTS",
+                "ACCEPTED — Noll is waiting to walk the upper way and back; they start when the \
+                 hoist next lifts",
+                "UNDER WAY — Noll is walking the upper way and back; the load is going up",
+                "DONE — Noll walked the upper way and back at 07:30 on day 1",
+                "BROKEN OFF — Noll stopped walking the upper way and back at 07:31 on day 1: the \
+                 load was nearly up before they were back",
+                "BROKEN OFF — Noll stopped waiting to walk the upper way and back at 07:22 on \
+                 day 1: you were not there to see them set off",
+            ]
         );
     }
 
@@ -1520,7 +1590,7 @@ mod tests {
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
                 "Tell someone",
-                "Ask someone to examine what you carry",
+                "Ask someone to examine or demonstrate",
                 "AGREEMENTS",
                 line,
                 "Agree to this",

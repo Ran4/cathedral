@@ -530,8 +530,8 @@ impl OpenSpec {
 }
 
 /// Resolves a leg's `at` string to a world point: a nav place display name, a
-/// nav site id or name, or the keywords `home` / `workplace` (handled by the
-/// caller). Built once per seed.
+/// nav site id or name, a rooms layer node's id, or the keywords `home` /
+/// `workplace` (handled by the caller). Built once per seed.
 struct PlaceResolver<'a> {
     nav: &'a NavData,
     site_by_key: HashMap<String, usize>,
@@ -547,7 +547,8 @@ impl<'a> PlaceResolver<'a> {
         Self { nav, site_by_key }
     }
 
-    /// A named place/site to a walkable point, or `None` if it is not in the graph.
+    /// A named place, site or rooms node to a walkable point, or `None` if it
+    /// is not in the graph.
     fn resolve(&self, name: &str) -> Option<Vec3> {
         if let Some(place) = self.nav.place(name) {
             return Some(self.nav.node_point(place.node));
@@ -555,6 +556,10 @@ impl<'a> PlaceResolver<'a> {
         self.site_by_key
             .get(name)
             .map(|&node| self.nav.node_point(node))
+            .or_else(|| {
+                let mut nodes = self.nav.rooms().nodes.iter();
+                nodes.find(|node| node.id == name).map(|node| node.at)
+            })
     }
 
     /// [`resolve`], but preferring the open site's interior node over the street
@@ -1365,7 +1370,7 @@ impl Round {
             let dz = position.z - strike.origin_m[2];
             if !world.is_present(id)
                 || at_home
-                || world.shelters.is_sheltered(position)
+                || world.is_sheltered(position)
                 || dx * dx + dz * dz > radius_squared
             {
                 continue;
@@ -6024,6 +6029,11 @@ pub fn tick(
     // standing in when the tick begins.
     tick_pollen(round, world, clock, now);
     tick_lamps(round, clock, now);
+    // Before anything reads a walk phase: a walk an examination set off
+    // since the last tick took over from the round's own.
+    for examination in &world.things.examinations {
+        leave_to_their_walk(round, world, &examination.examiner);
+    }
     resolve_arrivals(round, world);
     resolve_food_arrivals(round, world);
     update_weather_shelter_intents(round, world, clock.game_days(now), now);
@@ -6225,8 +6235,12 @@ fn lamp_ring(nav: &NavData, centre: Vec3) -> Vec<Vec3> {
 /// interrupted errand resumes on its own. Anyone not enrolled (a scripted
 /// mover) is none of the round's business and is left alone — as is an
 /// *excused* walker: their pressing errand has already outranked the
-/// conversation, and a parting line must not stop them again.
+/// conversation, and a parting line must not stop them again. So is an
+/// examination's walk, which is not the round's to stop: a line in the poll
+/// it sets off, before the next round tick, finds the round's own walk
+/// stopped short where it did (`leave_to_their_walk`).
 pub fn interrupt_for_conversation(round: &mut Round, world: &mut World, id: &ActorId) {
+    leave_to_their_walk(round, world, id);
     if round.residents.people.contains_key(id) && round.people.get(id).is_some_and(|p| !p.excused) {
         residents::interrupt(round, world, id);
     }
@@ -7589,6 +7603,40 @@ fn stall_has_affordable(round: &Round, world: &World, stall: &FoodStall, sparks:
                 && world.uncommitted_quantity(id) > 0
         })
     })
+}
+
+/// An examination's walk is not the round's (M8). `things::tick` lays it over
+/// whatever walk the round had `id` on and does not tell the round, so the
+/// round's own walk stops short where they set off, as [`resolve_arrivals`]
+/// and [`resolve_food_arrivals`] stop it for somebody who stood still short of
+/// a well, a pitch or a destination: no walk phase, nowhere they are being
+/// travelled to, no intent's walk and no walk to a pitch. That is how the
+/// ladder leaves anybody waiting at the start (`Decision::Examine`), so the
+/// round sees them at rest whichever walk they set off from, and a line
+/// exchanged or an intent ended on the way leaves the walk to `things::tick`,
+/// which alone ends it. The movement is the walk's, and is kept.
+fn leave_to_their_walk(round: &mut Round, world: &World, id: &ActorId) {
+    if !things::walking(world, id) {
+        return;
+    }
+    let Some(person) = round.people.get_mut(id) else {
+        return;
+    };
+    if matches!(
+        person.phase,
+        Phase::Approaching | Phase::Returning | Phase::Travelling
+    ) {
+        person.phase = Phase::Idle;
+    }
+    person.travel_target = None;
+    person.travel_for_intent = false;
+    if person
+        .food
+        .as_ref()
+        .is_some_and(|errand| matches!(errand.phase, FoodPhase::Approaching))
+    {
+        person.food = None;
+    }
 }
 
 /// Move arrivals through the state machine: an approacher who reached the curb
@@ -9193,13 +9241,30 @@ fn clamp_to_leash(base: Vec3, target: Vec3, leash_m: f64) -> Vec3 {
 ///
 /// A walker up on the rooms layer starts at the layered node it stands on;
 /// the head connector is a walk across the plane, so only the street gets one.
+/// The junction nearest a lane's far end can stand behind a block, out of a
+/// local walk's reach; the walker then joins the graph where a necessary
+/// journey does ([`NavData::street_connector`]), or never takes a step.
 fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
     let route = nav.route_between(from, to)?;
     let mut path = nav.offset_route(&route, lane_fraction(id));
     let first = *path.first()?;
     if nav.on_layer(from).is_none() {
-        let connector = nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT)?;
-        path.splice(0..1, connector.points.into_iter().skip(1));
+        match nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT) {
+            Some(connector) => {
+                path.splice(0..1, connector.points.into_iter().skip(1));
+            }
+            None => {
+                let (start, connector) = nav.street_connector(from)?;
+                let lane = nav.offset_route(&nav.route_from_node(start, to)?, lane_fraction(id));
+                if !nav.segment_walkable_exact(nav.node_point(start), *lane.first()?) {
+                    return None;
+                }
+                let mut points = connector.points;
+                points.extend(lane);
+                points.dedup();
+                path = points.into_iter().skip(1).collect();
+            }
+        }
     }
     if path.is_empty() { None } else { Some(path) }
 }
@@ -9451,7 +9516,7 @@ fn round_edit_refusal(
 /// is about the *prisoner's* feet alone: the escort's station walk, the closing
 /// chase and every keeper's round belong to people the law is not holding, and
 /// a slaved body is moved by `follow_escorts` placing it, never through here.
-fn set_route(world: &mut World, id: &ActorId, path: Vec<Vec3>) {
+pub(crate) fn set_route(world: &mut World, id: &ActorId, path: Vec<Vec3>) {
     if world.custody.holds(id) {
         return;
     }

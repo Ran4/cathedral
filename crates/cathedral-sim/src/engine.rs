@@ -635,7 +635,8 @@ pub enum EngineCommand {
         accounts: Vec<(FactId, ActorId)>,
     },
     /// The player's examine control (M6): ask `examiner`, within arm's reach
-    /// and standing, to compare two things the player carries, through
+    /// and standing, to compare two things the player carries or to walk the
+    /// way they know while the hoist lifts (M8), through
     /// [`crate::things::examine`]. Like [`Self::PlayerAsk`] it carries no
     /// position.
     PlayerExamine {
@@ -1005,10 +1006,10 @@ pub enum EngineMessage {
     /// agreements. None of it enters the public snapshot or the journal.
     Case {
         inquiries: Vec<CaseInquiry>,
-        /// The comparisons the player has asked for (M6), each one under
-        /// way or as it last ended: one an examiner, kept in the place their
-        /// first took. A comparison's result is a fact an inquiry lists, so a
-        /// world with none has none of these either.
+        /// The comparisons (M6) and walks (M8) the player has asked for,
+        /// each one under way or as it last ended: one an examiner, kept in
+        /// the place their first took. An examination's result is a fact an
+        /// inquiry lists, so a world with none has none of these either.
         examinations: Vec<CaseExamination>,
         /// The orders the matters' findings gave (M7), each with every step
         /// of its log.
@@ -1099,22 +1100,31 @@ pub struct CaseAccount {
     pub lodged: bool,
 }
 
-/// One comparison the player asked for, as their record shows it.
+/// One examination the player asked for, a comparison or a walk, as their
+/// record shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaseExamination {
-    /// Who is comparing, as the player knows them.
+    /// Who is examining, as the player knows them.
     pub examiner: String,
-    /// The two things compared, "letter to the hall", or "something" once
-    /// one is gone.
-    pub objects: [String; 2],
+    /// What they are at: "comparing the letter to the hall and the deed of
+    /// the yard" ("something" once a thing is gone), or "walking the upper
+    /// way to the comparison room and back".
+    pub doing: String,
+    /// What they did, once done: "compared …", "walked …".
+    pub did: String,
     pub state: CaseExaminationState,
 }
 
-/// Where a comparison stands, with its times as the clock on the player's
+/// Where an examination stands, with its times as the clock on the player's
 /// screen reads them: "15:04 on day 1".
 #[derive(Debug, Clone, PartialEq)]
 pub enum CaseExaminationState {
-    UnderWay { done_at: String },
+    /// Taken up and not begun: a walk waiting at its start for the hoist,
+    /// "they start when the hoist next lifts".
+    Waiting { when: String },
+    /// When it will be done: "done at about 15:04 on day 1", or a walk's
+    /// "the load is going up".
+    UnderWay { when: String },
     /// Done: the examiner's account is among the matter's accounts.
     Held { at: String },
     /// Interrupted, giving nothing; `why` names nobody.
@@ -1726,10 +1736,7 @@ impl Checkpoint {
         }
         let current = geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters);
         if self.geometry != current {
-            return Err(RestoreError::Geometry {
-                saved: self.geometry,
-                current,
-            });
+            return Err(RestoreError::Geometry);
         }
         self.whole(&config.player_id).map_err(RestoreError::Invalid)
     }
@@ -5836,26 +5843,36 @@ impl Engine {
             .things
             .examinations
             .iter()
-            .map(|examination| CaseExamination {
-                examiner: name(&examination.examiner),
-                objects: examination
-                    .objects
-                    .each_ref()
-                    .map(|item| crate::things::object_name(world, item)),
-                state: match &examination.end {
-                    None => CaseExaminationState::UnderWay {
-                        done_at: crate::things::clock_stamp(examination.due),
-                    },
-                    Some(crate::things::End::Held(at)) => {
-                        CaseExaminationState::Held { at: stamp(at) }
-                    }
-                    Some(crate::things::End::BrokenOff { at, why }) => {
-                        CaseExaminationState::BrokenOff {
-                            at: stamp(at),
-                            why: why.clone(),
+            .map(|examination| {
+                let (doing, did) = crate::things::doing(world, examination);
+                CaseExamination {
+                    examiner: name(&examination.examiner),
+                    doing,
+                    did,
+                    state: match &examination.end {
+                        None if matches!(
+                            examination.run,
+                            crate::things::Run::Walk { passed: None }
+                        ) =>
+                        {
+                            CaseExaminationState::Waiting {
+                                when: crate::things::until(examination),
+                            }
                         }
-                    }
-                },
+                        None => CaseExaminationState::UnderWay {
+                            when: crate::things::until(examination),
+                        },
+                        Some(crate::things::End::Held(at)) => {
+                            CaseExaminationState::Held { at: stamp(at) }
+                        }
+                        Some(crate::things::End::BrokenOff { at, why }) => {
+                            CaseExaminationState::BrokenOff {
+                                at: stamp(at),
+                                why: why.clone(),
+                            }
+                        }
+                    },
+                }
             })
             .collect();
         let orders = world

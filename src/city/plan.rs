@@ -387,7 +387,11 @@ mod tests {
             "stone_house",
         ];
 
-        assert_eq!(map.areas.len(), 71, "70 lore places plus Lanthorn grounds");
+        assert_eq!(
+            map.areas.len(),
+            72,
+            "70 lore places, the Lanthorn grounds and the comparison house"
+        );
         for (place, expected_id) in plan.named_place_index.iter().zip(expected_area_ids) {
             let height = if place.number == 2 { 84.0 } else { 0.91 };
             let position =

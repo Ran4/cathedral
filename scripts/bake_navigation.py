@@ -75,6 +75,20 @@ SKIP_DOOR_IDS = {"named_lanthorn", "named_malt_house"}
 # Places whose anchor sits deep inside a large footprint (the Lanthorn nave is
 # ~44 m from its nearest wall) still resolve to the nearest walkable apron.
 PLACE_SNAP_M = 60.0
+# Lanes that meet on the ground but that no road draws and no leaf happens to
+# walk. Each leaf joins whatever node is nearest when its turn comes, so two
+# lanes a few metres apart can otherwise meet only round a block: M8's court
+# walls left these two so, and walkers went hundreds of metres about. Each is
+# a pair of nodes the graph already has, by position, joined along walkable
+# ground after every leaf, so no node before them is renumbered.
+LINKS = [
+    # Lise Copp's pawnshop, across the square, to the Tallage.
+    ((-196.875, 33.125), (-214.625, 63.625)),
+    # The pawnshop, round the shop's corner, to the lane by Ferrant's.
+    ((-196.875, 33.125), (-177.875, 17.375)),
+    # The foot of that lane, to the lane west to the Cut.
+    ((-167.125, -16.375), (-176.875, -14.875)),
+]
 
 
 def log(msg):
@@ -644,6 +658,11 @@ def bake():
     log(f"doors: {len(doors)} reachable, {door_far} with no stand-able edge")
 
     forecourt = graph.attach_leaf(*FORECOURT_XZ)
+
+    for ends in LINKS:
+        a, b = (graph.node_at[grid.cell(*end)] for end in ends)
+        assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
+        graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:
