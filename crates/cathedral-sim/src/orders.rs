@@ -32,6 +32,7 @@ use crate::{
     clock::{Office, WorldTime},
     custody::{Confinement, CustodyRecord},
     ids::ActorId,
+    inquiry::Inquiry,
     math::Vec3,
     notices::{WardNotice, is_law},
     perception::{cap_first, identify_ids},
@@ -139,6 +140,36 @@ impl Order {
         order
     }
 
+    /// The order a held matter's finding gave before the run began
+    /// ([`crate::inquiry::install`]): issued at `since` and carried out then,
+    /// its subject held at `station` until `until`, the date its grounds set
+    /// whatever review may fall then. Only the reviewer has it.
+    pub(crate) fn held(
+        inquiry: &Inquiry,
+        since: WorldTime,
+        until: WorldTime,
+        station: &str,
+    ) -> Self {
+        let at = since.game_days();
+        let reviewer = BTreeMap::from([(inquiry.reviewer.clone(), false)]);
+        let mut order = Self::new(Some(inquiry.id.clone()), reviewer);
+        order.push(
+            OrderState::Issued,
+            at,
+            format!("on the finding on {}", inquiry.title),
+        );
+        order.push(
+            OrderState::Committed,
+            at,
+            format!(
+                "held at {station} until {}",
+                crate::inquiry::stamp(until.office, until.day)
+            ),
+        );
+        order.held_until = Some(until.game_days());
+        order
+    }
+
     /// The last state logged.
     pub fn state(&self) -> OrderState {
         self.log.last().map_or(OrderState::Issued, |(state, ..)| *state)
@@ -206,12 +237,14 @@ pub fn grounds(world: &World, record: &CustodyRecord) -> Option<(ActorId, Office
 
 /// What `prisoner` is told of a hold on a finding: "held on a finding until
 /// <office>; only <issuer> may let you go sooner", naming the issuer only to
-/// somebody who knows them.
+/// somebody who knows them, and the review's day when it is not today
+/// ([`review_at`]).
 pub(crate) fn held_on_a_finding(
     world: &World,
     prisoner: &ActorId,
     issuer: &ActorId,
     office: Office,
+    due: Option<f64>,
 ) -> String {
     let known = world
         .characters
@@ -224,8 +257,19 @@ pub(crate) fn held_on_a_finding(
         .map_or("the one whose finding it is", Character::name);
     format!(
         "held on a finding until {}; only {who} may let you go sooner",
-        office.label()
+        review_at(world, office, due)
     )
+}
+
+/// When the review a hold on a finding waits for comes, as it is said now
+/// ([`crate::inquiry::ringing`]): at `due`, the game days stamped on its
+/// record at commitment, or before then at the next ringing of `office`.
+pub(crate) fn review_at(world: &World, office: Office, due: Option<f64>) -> String {
+    let now = world.current_time;
+    match due.or_else(|| now.map(|time| time.next_ringing(office))) {
+        Some(due) => crate::inquiry::ringing(office, due, now),
+        None => office.label().to_string(),
+    }
 }
 
 /// The line every logged step prints.
@@ -236,8 +280,9 @@ fn logged(notice_id: u64, state: OrderState, note: &str) -> String {
 /// A full finding of `world.inquiries[index]` gives its order, unless a notice
 /// already carries one for that inquiry, or a full finding already recalls it:
 /// a correction reviewed first, or in the same poll, is not lost. The order is
-/// raised as a ward notice by the reviewer against the subject, and only the
-/// reviewer has it. Returns the line to log.
+/// raised as a ward notice by the reviewer against the subject, however many
+/// warrants the ward already carries, and only the reviewer has it. Returns
+/// the line to log.
 pub fn issue(world: &mut World, index: usize, game_days: f64) -> Option<String> {
     let inquiry = &world.inquiries[index];
     let wanted = inquiry.order.clone()?;
@@ -270,38 +315,18 @@ pub fn issue(world: &mut World, index: usize, game_days: f64) -> Option<String> 
     let since = world
         .current_time
         .map(|time| format!("{}'s {}", time.weekday.label(), time.office.label()));
-    let raised = world.notices.raise(
-        wanted.about.clone(),
-        wanted.deed.clone(),
-        None,
-        since,
-        Some(game_days),
-        reviewer.clone(),
-        Some(wanted.subject),
-        None,
-        None,
-    );
-    let Some(notice_id) = raised else {
-        if let Some(character) = world.characters.get_mut(&reviewer) {
-            character.notify_percept(format!(
-                "your finding would have {} taken, but the ward carries as many warrants as it \
-                 can hold",
-                wanted.about
-            ));
-        }
-        return Some(format!(
-            "[orders] the finding on '{id}' gives no order: the ward carries as many warrants as \
-             it can hold"
-        ));
-    };
     let note = format!("on the finding on {title}");
     let mut order = Order::new(Some(id), BTreeMap::from([(reviewer.clone(), false)]));
     order.push(OrderState::Issued, game_days, note.clone());
-    world
-        .notices
-        .get_mut(notice_id)
-        .expect("just raised")
-        .order = Some(order);
+    let notice_id = world.notices.raise_order(
+        wanted.about.clone(),
+        wanted.deed.clone(),
+        since,
+        Some(game_days),
+        reviewer.clone(),
+        wanted.subject,
+        order,
+    );
     if let Some(character) = world.characters.get_mut(&reviewer) {
         character.notify_percept(format!(
             "your finding orders it: {} is to be found and taken to the Stone House — {}",
@@ -591,7 +616,6 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     let Some(subject) = notice.accused.clone() else {
         return;
     };
-    let issuer = grounds_of(world, notice).map(|(issuer, _)| issuer);
     let order = chase.order(world);
 
     // a. Whoever holds the subject on this order is its officer, and the
@@ -609,13 +633,18 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
         }
         return;
     }
-    // Carried out: an order executed is never pursued again.
+    // Carried out: an order executed is never pursued again. A hold taken in
+    // this run lasts until its review's office; one the world began with
+    // ([`Order::held`], never seized here) runs to its own date, and no
+    // review comes with that.
     if order.state() == OrderState::Committed {
         let served = order.held_until.is_some_and(|until| game_days >= until);
-        let note = match (served, order.inquiry.is_some()) {
-            (true, true) => "the review came",
-            (true, false) => "their time is served",
-            (false, _) => "no longer held",
+        let taken_here = order.log.iter().any(|(state, ..)| *state == OrderState::Seized);
+        let note = match (served, order.inquiry.is_some(), taken_here) {
+            (true, true, true) => "the review came",
+            (true, true, false) => "the hold ran out",
+            (true, false, _) => "their time is served",
+            (false, ..) => "no longer held",
         };
         chase.log(world, OrderState::Discharged, note, None);
         return;
@@ -711,11 +740,7 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     let pursuers: Vec<ActorId> = world
         .characters
         .values()
-        .filter(|character| {
-            is_pursuer(character)
-                && Some(character.id()) != issuer.as_ref()
-                && holds(world, notice, character.id())
-        })
+        .filter(|character| is_pursuer(character) && holds(world, notice, character.id()))
         .map(|character| character.id().clone())
         .collect();
     let order = chase.order(world);
@@ -1197,7 +1222,8 @@ impl Chase<'_> {
 /// shut door between them, takes in what that holder has. Somebody who had
 /// nothing takes the holder's word as it is, and the order once had is
 /// recalled when any holder in earshot has heard it recalled. A recall is
-/// never unheard.
+/// never unheard. Word of an order already carried out is that its subject is
+/// held on it, not that they are to be found.
 ///
 /// What each listener hears is read before anybody's changes, so the word goes
 /// one mouth further a poll.
@@ -1261,6 +1287,8 @@ pub fn relay(world: &mut World, game_days: f64) -> Vec<String> {
         order.received.insert(listener.clone(), recalled);
         let percept = if recalled {
             format!("word reaches you that the order against {} is recalled", notice.about)
+        } else if order.state() == OrderState::Committed {
+            format!("word reaches you: {} is held on a finding — {}", notice.about, notice.deed)
         } else {
             format!(
                 "an order reaches you: {} is to be found and taken to the Stone House — {}",

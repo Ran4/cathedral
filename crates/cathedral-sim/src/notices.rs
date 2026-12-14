@@ -195,7 +195,13 @@ impl WardNotice {
         if let Some(since) = &self.since {
             line.push_str(&format!("; the word since {since}"));
         }
-        if self.from_finding() {
+        let committed = self
+            .order
+            .as_ref()
+            .is_some_and(|order| order.state() == OrderState::Committed);
+        if self.from_finding() && committed {
+            line.push_str("; held on a finding");
+        } else if self.from_finding() {
             line.push_str("; a finding orders them taken to the Stone House");
         } else if self.answered() {
             line.push_str("; its warrant is discharged");
@@ -322,6 +328,40 @@ impl Notices {
         )
     }
 
+    /// Record the word a finding's `order` goes about in, raised by its
+    /// reviewer against `accused`, and return its id. Never refused for room:
+    /// when every live notice carries a warrant this one is the ward's one
+    /// too many, and a finding gives at most one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn raise_order(
+        &mut self,
+        about: String,
+        deed: String,
+        since: Option<String>,
+        raised_game_days: Option<f64>,
+        raised_by: ActorId,
+        accused: ActorId,
+        order: Order,
+    ) -> u64 {
+        self.make_room();
+        self.append(WardNotice {
+            id: 0,
+            about,
+            deed,
+            place: None,
+            since,
+            raised_game_days,
+            raised_by,
+            accused: Some(accused),
+            wronged: None,
+            taken: None,
+            summons: None,
+            order: Some(order),
+            hearsay: false,
+            served: BTreeSet::new(),
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn push(
         &mut self,
@@ -336,20 +376,11 @@ impl Notices {
         wronged: Option<ActorId>,
         taken: Option<ItemId>,
     ) -> Option<u64> {
-        if self.live.len() >= NOTICES_MAX_LIVE {
-            let Some(oldest) = self
-                .live
-                .iter()
-                .position(|notice| notice.rung() != Rung::Warranted)
-            else {
-                return None;
-            };
-            self.live.remove(oldest);
+        if !self.make_room() {
+            return None;
         }
-        self.next_id += 1;
-        let id = self.next_id;
-        self.live.push(WardNotice {
-            id,
+        Some(self.append(WardNotice {
+            id: 0,
             about,
             deed,
             place,
@@ -363,8 +394,32 @@ impl Notices {
             order: None,
             hearsay,
             served: BTreeSet::new(),
-        });
-        Some(id)
+        }))
+    }
+
+    /// Drop the oldest unwarranted notice when the ward is at its cap.
+    /// Returns whether there is room under it now.
+    fn make_room(&mut self) -> bool {
+        if self.live.len() < NOTICES_MAX_LIVE {
+            return true;
+        }
+        let Some(oldest) = self
+            .live
+            .iter()
+            .position(|notice| notice.rung() != Rung::Warranted)
+        else {
+            return false;
+        };
+        self.live.remove(oldest);
+        true
+    }
+
+    /// Give `notice` the next id and put it on the ward's tongues.
+    fn append(&mut self, mut notice: WardNotice) -> u64 {
+        self.next_id += 1;
+        notice.id = self.next_id;
+        self.live.push(notice);
+        self.next_id
     }
 
     pub fn live(&self) -> &[WardNotice] {
@@ -979,6 +1034,41 @@ mod tests {
             None,
             "a ward of eight warrants takes no more gossip"
         );
+    }
+
+    /// An order raised as a word (M9) is never refused for room: it takes the
+    /// oldest unwarranted word's place, and a ward of nothing but warrants
+    /// takes it as one too many.
+    #[test]
+    fn an_order_is_raised_past_a_ward_of_warrants() {
+        let raise_order = |notices: &mut Notices| {
+            notices.raise_order(
+                "a carter in a red hood".into(),
+                "took a cart from the ford".into(),
+                None,
+                Some(1.0),
+                ActorId::from_raw("rev"),
+                ActorId::from_raw("subj"),
+                Order::cried(Office::Waning, 1.0),
+            )
+        };
+        let mut notices = Notices::default();
+        let word = raise(&mut notices, None, None);
+        for _ in 1..NOTICES_MAX_LIVE {
+            raise_order(&mut notices);
+        }
+        let id = raise_order(&mut notices);
+        assert_eq!(notices.live().len(), NOTICES_MAX_LIVE);
+        assert!(notices.get(word).is_none(), "the word made room");
+        let notice = notices.get(id).expect("raised");
+        assert_eq!(
+            (notice.rung(), notice.accused.as_ref().map(ActorId::as_str)),
+            (Rung::Warranted, Some("subj"))
+        );
+
+        let past = raise_order(&mut notices);
+        assert_eq!(notices.live().len(), NOTICES_MAX_LIVE + 1, "one too many");
+        assert!(notices.get(past).is_some());
     }
 
     /// M4a: the deadline has exactly one thing that clears it — the notice

@@ -14,7 +14,7 @@ use cathedral_sim::agreements::AgreementState;
 use cathedral_sim::orders::OrderState;
 use cathedral_sim::{
     CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState, CaseInquiry, CaseOrder,
-    FactId,
+    CaseWarrant, FactId,
 };
 
 use crate::fonts::CathedralFonts;
@@ -489,6 +489,14 @@ fn review_line(inquiry: &CaseInquiry) -> String {
     }
 }
 
+/// The leave a matter's finding gives the player to search, and until when,
+/// or when it ran out.
+fn warrant_line(warrant: &CaseWarrant) -> String {
+    let CaseWarrant { what, until, live } = warrant;
+    let when = if *live { "until" } else { "ran out at" };
+    format!("LEAVE ON THE FINDING — {what}, {when} {until}")
+}
+
 /// Who gave the account, when and where, what it rests on, and where it
 /// stands with the player and the reviewer.
 fn account_line(account: &CaseAccount, picked: bool) -> String {
@@ -767,6 +775,10 @@ pub(super) fn refresh_case_tab(
                             },
                         );
                     }
+                    if let Some(warrant) = &inquiry.warrant {
+                        let color = if warrant.live { hud::TEXT } else { hud::MUTED };
+                        spawn_text(matter, &warrant_line(warrant), &font, 16.0, color);
+                    }
                     for order in case
                         .orders
                         .iter()
@@ -1031,6 +1043,7 @@ mod tests {
                 reviewer: "Ewart Toll".into(),
                 review_at: None,
                 finding: None,
+                warrant: None,
                 accounts: Vec::new(),
             },
             CaseInquiry {
@@ -1043,6 +1056,7 @@ mod tests {
                     text: "Not established.".into(),
                     held: "High Wick, day 2".into(),
                 }),
+                warrant: None,
                 accounts: vec![noll, account("Clemence", "had it from Noll", false)],
             },
         ];
@@ -1135,6 +1149,51 @@ mod tests {
         assert!(lines(&mut app).is_empty());
     }
 
+    /// A full finding that names a search shows the leave it gives under the
+    /// finding, until when, and once it has run out, when it did.
+    #[test]
+    fn a_found_matter_shows_its_leave_to_search_and_when_it_ran_out() {
+        let mut app = case_page_app();
+        app.world_mut().resource_mut::<PlayerCase>().inquiries = vec![CaseInquiry {
+            id: "dev_findings_candles".into(),
+            title: "The candles".into(),
+            reviewer: "Gude Tarn".into(),
+            review_at: None,
+            finding: Some(CaseFinding {
+                full: true,
+                text: "The desk is to be searched.".into(),
+                held: "the Snuffing, day 1".into(),
+            }),
+            warrant: Some(CaseWarrant {
+                what: "the desk".into(),
+                until: "21:00 on day 4".into(),
+                live: true,
+            }),
+            accounts: Vec::new(),
+        }];
+        app.update();
+        assert_eq!(
+            lines(&mut app)[..4],
+            [
+                "The candles",
+                "Reviewer: Gude Tarn",
+                "Reviewed at the Snuffing, day 1: The desk is to be searched.",
+                "LEAVE ON THE FINDING — the desk, until 21:00 on day 4",
+            ]
+        );
+
+        app.world_mut().resource_mut::<PlayerCase>().inquiries[0]
+            .warrant
+            .as_mut()
+            .unwrap()
+            .live = false;
+        app.update();
+        assert_eq!(
+            lines(&mut app)[3],
+            "LEAVE ON THE FINDING — the desk, ran out at 21:00 on day 4"
+        );
+    }
+
     /// D05: closing the overlay to walk to the reviewer and opening it again
     /// finds the page where the reader left it.
     #[test]
@@ -1210,6 +1269,7 @@ mod tests {
             reviewer: "Ewart Toll".into(),
             review_at: None,
             finding: None,
+            warrant: None,
             accounts: vec![account("Noll", "saw it themselves", false)],
         };
         let before = vec![
@@ -1331,6 +1391,7 @@ mod tests {
                 reviewer: "Ewart Toll".into(),
                 review_at: None,
                 finding: None,
+                warrant: None,
                 accounts: Vec::new(),
             }];
             case.examinations = vec![under_way.clone(), held.clone(), broken.clone()];
@@ -1400,6 +1461,7 @@ mod tests {
                 reviewer: "Ewart Toll".into(),
                 review_at: None,
                 finding: None,
+                warrant: None,
                 accounts: Vec::new(),
             }];
             case.examinations = vec![
@@ -1563,6 +1625,7 @@ mod tests {
                 reviewer: "Ewart Toll".into(),
                 review_at: None,
                 finding: None,
+                warrant: None,
                 accounts: Vec::new(),
             }];
             case.orders = vec![order(

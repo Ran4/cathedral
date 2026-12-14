@@ -4067,6 +4067,7 @@ fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
             review_office: Office::Kindling,
             facts: vec![fact.clone()],
             sources_needed: 1,
+            every_fact: false,
             full_finding: "The cart was taken.".into(),
             order: Some(cathedral_sim::inquiry::Wanted {
                 subject: subject.clone(),
@@ -4074,6 +4075,7 @@ fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
                 deed: "took a cart from the ford".into(),
             }),
             recalls: None,
+            search: None,
             lodged: vec![cathedral_sim::inquiry::Lodged {
                 fact,
                 speaker: officer.clone(),
@@ -4123,12 +4125,14 @@ fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
         due > committed_at.next_bell().1,
         "and not at the next bell, which is not the Kindling's"
     );
-    // Conny knows Sven, so the one who may end it sooner has a name.
+    // Conny knows Sven, so the one who may end it sooner has a name, and the
+    // Kindling that ends it is tomorrow's, so it has its day.
     assert!(
         told(
             &engine,
             "cb947",
-            "here you are held on a finding until the Kindling; only Sven may let you go sooner"
+            "here you are held on a finding until the Kindling, day 1; only Sven may let you go \
+             sooner"
         ),
         "{:?}",
         engine.world().characters[&subject].inbox()

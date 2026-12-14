@@ -248,6 +248,9 @@ mod tests {
                 let expected = match character.id.as_str() {
                     // The opening trio deliberately share the Gradine.
                     "sv3n1" | "cb947" | "k0fb1" => "gradine",
+                    // The bench sergeant lodges in Bell-and-Sluice streets,
+                    // which no area maps, and starts at the toll-house bench.
+                    "p00a3" => "tally_bridge",
                     _ => area_for_district(&lore.district),
                 };
                 let actual = areas

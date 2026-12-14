@@ -1040,6 +1040,8 @@ fn a_set_round_edit_moves_one_leg_and_rewrites_only_its_sheet_line() {
 
     // The verb records; the round carries out.
     assert!(world.characters[&mason].state.round_edit.is_some());
+    let leash = round.people[&mason].leash_m;
+    assert!(leash > 0.0, "{leash}");
     tick(
         &mut round,
         &mut world,
@@ -1053,6 +1055,7 @@ fn a_set_round_edit_moves_one_leg_and_rewrites_only_its_sheet_line() {
         world.characters[&mason].state.round_edit.is_none(),
         "the edit is consumed, not re-applied every tick"
     );
+    assert_eq!(round.people[&mason].leash_m, leash, "set_round leaves the leash");
 
     let after = &world.characters[&mason].state.daily_round;
     assert_eq!(after.len(), before.len(), "no leg was added or removed");
@@ -1069,6 +1072,24 @@ fn a_set_round_edit_moves_one_leg_and_rewrites_only_its_sheet_line() {
         before[0],
         after[0]
     );
+
+    // A case pack's post with a leash sets it as it lands.
+    world.characters.get_mut(&mason).unwrap().state.round_edit = Some(RoundEdit {
+        leg: 0,
+        place_id: lanthorn,
+        also: Vec::new(),
+        leash_m: Some(0.0),
+    });
+    tick(
+        &mut round,
+        &mut world,
+        &nav,
+        &clock,
+        2.0,
+        &player(),
+        &BTreeSet::new(),
+    );
+    assert_eq!(round.people[&mason].leash_m, 0.0, "the post pins him");
 }
 
 /// An edit naming a leg the round no longer has, or a place the registry does
@@ -7832,6 +7853,7 @@ fn a_round_edit_that_would_strand_a_live_transform_is_refused_with_the_reason() 
         leg: 0,
         place_id: bellstand.clone(),
         also: Vec::new(),
+        leash_m: None,
     });
     apply_round_edits(&mut round, &mut world, 0.0);
 
@@ -7862,6 +7884,7 @@ fn a_round_edit_that_would_strand_a_live_transform_is_refused_with_the_reason() 
         leg: 1,
         place_id: bellstand,
         also: Vec::new(),
+        leash_m: None,
     });
     apply_round_edits(&mut round, &mut world, 0.0);
     assert_eq!(
@@ -7907,6 +7930,7 @@ fn a_round_edit_that_would_unstaff_a_stall_is_refused_with_the_reason() {
         leg: 0,
         place_id: bellstand,
         also: Vec::new(),
+        leash_m: None,
     });
     apply_round_edits(&mut round, &mut world, 0.0);
 
@@ -10180,6 +10204,38 @@ fn a_packet_already_taken_ends_the_errand_at_the_empty_shelf() {
         "nothing moved"
     );
     assert!(!hall.carried());
+}
+
+/// Her desk key gone before Lamplight, the keeper does not take the packet off
+/// the shelf to carry it nowhere: at the shelf she gives the errand up,
+/// remembering why, and the packet lies where it lay, for whoever searches the
+/// shelf.
+#[test]
+fn a_keeper_without_her_desk_key_leaves_the_packet_on_the_shelf() {
+    let mut hall = Hall::new();
+    let pattern = hall
+        .nav
+        .rooms()
+        .furniture("dev_desk")
+        .and_then(|desk| desk.lock.clone())
+        .expect("the desk locks");
+    let key = hall
+        .world
+        .usable_key(&hall.keeper, &pattern)
+        .expect("her desk key");
+    let keeper = hall.keeper.clone();
+    hall.world
+        .transfer_item_quantity(&keeper, &player(), &key, 1, "test:the desk key")
+        .expect("the key to the player");
+    hall.until(&BTreeSet::new(), "the errand given up", |hall| {
+        hall.world.things.errands.is_empty()
+    });
+    assert_eq!(hall.lies_in(), Some("dev_shelf"));
+    assert!(!hall.carried());
+    assert!(hall.keeper_remembers(
+        "You went to the shelf for the packet sealed with a red cross, but no key you hold fits \
+         the desk."
+    ));
 }
 
 /// An errand its office ends on is dropped where it stands. Held in talk from

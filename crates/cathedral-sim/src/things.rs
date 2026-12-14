@@ -16,26 +16,37 @@
 //! know, at every step, so neither is ever stored.
 //!
 //! An [`Examination`] is somebody who knows a [`Method`] showing the player
-//! something, in one of two ways. A comparison sets two things the player
-//! carries side by side over game time. A walk is a demonstration timed by the
-//! Tallage hoist ([`crate::hoist`]): the examiner waits at its start for the
-//! load to leave the ground, walks through each of its stops in turn and back,
-//! and must be home with [`hoist::SPARE_MINUTES`] of the lift still to go,
-//! seen off and seen back by the player. Done, either gives the player the
-//! examiner's account of what they found; broken off, nothing.
+//! something, in one of two ways. A comparison sets two things side by side
+//! over game time: two of given kinds the player carries, or the two named
+//! things it is about, each in the player's hands or the examiner's. A walk is
+//! a demonstration timed by the Tallage hoist ([`crate::hoist`]): the examiner
+//! waits at its start for the load to leave the ground, walks through each of
+//! its stops in turn and back, and must be home with [`hoist::SPARE_MINUTES`]
+//! of the lift still to go, seen off and seen back by the player. Done, either
+//! gives the player the examiner's account of what they found; broken off,
+//! nothing.
+//!
+//! A full finding whose matter names a search gives the player leave to make
+//! it ([`leave_on_finding`]): derived from the finding, never stored. It
+//! passes a piece's owner but opens no lock, and asked about the matter, the
+//! owner hands over the key or the holder the thing ([`crate::inquiry::ask`]).
+//! A thing with a keeper is theirs to have back: offered to them, it is taken
+//! in code.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::{
     HEARING_RADIUS_M,
-    actions::{counted_noun, inventory_action_error, within_hands_reach},
+    actions::{self, counted_noun, inventory_action_error, within_hands_reach},
     clock::WorldTime,
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
     hoist,
     ids::{ActorId, FactId, ItemId},
+    inquiry::{Inquiry, Scope},
     item::ItemKind,
     knowledge::{self, FactSource, GarbleMask, Topic},
     math::Vec3,
@@ -73,6 +84,9 @@ pub struct Things {
     /// The examinations the player has asked for, at most one an examiner:
     /// the one under way, or the last one ended until another replaces it.
     pub examinations: Vec<Examination>,
+    /// Whom each kept thing goes back to: an offer of it to its keeper is
+    /// taken in code ([`tick`]), whoever holds it out.
+    pub keepers: BTreeMap<ItemId, ActorId>,
 }
 
 /// A way `examiner` examines: done, it shows them the fact `fact`, in the
@@ -91,6 +105,9 @@ pub enum How {
     /// Set a thing of each of `kinds`, from the player's hands, side by side
     /// for `minutes` game minutes.
     Compare { kinds: [ItemKind; 2], minutes: f64 },
+    /// Set `items` side by side for `minutes` game minutes, each from the
+    /// player's hands or the examiner's own.
+    CompareThese { items: [ItemId; 2], minutes: f64 },
     /// Walk `what`, "the upper way to the comparison room and back", while a
     /// load goes up the hoist: from the last of `stops`, through each of them
     /// in turn, the last again included.
@@ -111,8 +128,7 @@ pub struct Examination {
 /// How far an examination under way has got.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Run {
-    /// Two things in the player's hands set side by side, due at `due` in
-    /// game days.
+    /// Two things set side by side, due at `due` in game days.
     Compare { objects: [ItemId; 2], due: f64 },
     /// How many of the walk's stops are behind the walker, or `None` while
     /// they wait at its start for the load to leave the ground.
@@ -186,8 +202,8 @@ pub enum FurnitureOp {
 
 /// Whether `actor` may open `furniture` now, and the piece when they may. In
 /// order: the piece exists; their hand reaches it; it is unowned, theirs, or
-/// they hold its owner's live leave for it; and a key they hold fits its lock.
-/// Every refusal names its reason.
+/// they hold its owner's live leave for it, or, for the player, leave on a
+/// finding; and a key they hold fits its lock. Every refusal names its reason.
 pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furniture, ActionError> {
     let refuse = |code, message: String| Err(ActionError::new(code, message));
     let (rooms, piece) = find(world, furniture)?;
@@ -215,9 +231,14 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
             .iter()
             .filter(|grant| grant.to == *actor)
             .collect();
+        let found = world
+            .is_player(actor)
+            .then(|| leave_on_finding(world, &Scope::Piece(furniture.to_string())))
+            .flatten();
         if !theirs
             .iter()
             .any(|grant| grant.scope == furniture && live(grant.until))
+            && !found.is_some_and(|(_, found_live)| found_live)
         {
             let elsewhere = theirs
                 .iter()
@@ -231,13 +252,17 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
                 })
                 .find_map(|grant| rooms.furniture(&grant.scope));
             let lapsed = theirs.iter().find(|grant| grant.scope == furniture);
-            let reason = match (elsewhere, lapsed) {
-                (Some(other), _) => format!("your leave covers {}, not {name}", other.name),
-                (None, Some(lapsed)) => format!(
+            let reason = match (found, elsewhere, lapsed) {
+                (Some((until, _)), _, _) => format!(
+                    "your leave on the finding to search {name} ran out at {}",
+                    clock_stamp(until)
+                ),
+                (None, Some(other), _) => format!("your leave covers {}, not {name}", other.name),
+                (None, None, Some(lapsed)) => format!(
                     "your leave to search {name} ran out at {}",
                     clock_stamp(lapsed.until)
                 ),
-                (None, None) => {
+                (None, None, None) => {
                     let owner = world
                         .characters
                         .get(&owned.owner)
@@ -257,6 +282,44 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
         );
     }
     Ok(piece.clone())
+}
+
+/// The player's leave on a finding to search `scope`: when it runs out in
+/// game days, and whether it is live now; of several matters searching it,
+/// the one that runs longest. Nothing stores it. It runs from the review that
+/// found the matter, so a later full review dates it again, and a review that
+/// finds the matter wanting ends it.
+pub fn leave_on_finding(world: &World, scope: &Scope) -> Option<(f64, bool)> {
+    let until = world
+        .inquiries
+        .iter()
+        .filter(|inquiry| {
+            inquiry
+                .search
+                .as_ref()
+                .is_some_and(|search| search.scope == *scope)
+        })
+        .filter_map(leave_of)
+        .max_by(f64::total_cmp)?;
+    Some((until, live(world, until)))
+}
+
+/// Whether a leave running until `until`, in game days, is live now.
+pub(crate) fn live(world: &World, until: f64) -> bool {
+    world
+        .current_time
+        .is_some_and(|now| until > now.game_days())
+}
+
+/// When the leave `inquiry`'s finding gives the player runs out, in game
+/// days, if the matter names a search and was found in full.
+pub(crate) fn leave_of(inquiry: &Inquiry) -> Option<f64> {
+    let search = inquiry.search.as_ref()?;
+    let finding = inquiry
+        .finding
+        .as_ref()
+        .filter(|finding| finding.missing.is_empty())?;
+    Some(finding.held.game_days() + search.hours / 24.0)
 }
 
 /// `actor` takes `item` out of `furniture`, if they may open it now and it
@@ -406,13 +469,14 @@ pub fn ask_leave(
     ))
 }
 
-/// The player asks `examiner` to compare two things they carry or, failing
-/// that, to walk the way they know while the hoist lifts. A comparison goes by
-/// the first of the examiner's methods whose two kinds match two different
-/// things the player holds whole and free; a walk, by their walking method,
-/// asked while another lift leaves today and at the walk's start. The
-/// examiner must be within arm's reach and standing: one on the move is
-/// refused, and from here the ladder holds them where they stand
+/// The player asks `examiner` to compare two things or, failing that, to walk
+/// the way they know while the hoist lifts. A comparison goes by the first of
+/// the examiner's methods whose things are at hand: two different things of
+/// its two kinds the player holds whole and free, or the two things it names,
+/// each whole and free in the player's hands or the examiner's. A walk goes
+/// by their walking method, asked while another lift leaves today and at the
+/// walk's start. The examiner must be within arm's reach and standing: one on
+/// the move is refused, and from here the ladder holds them where they stand
 /// ([`examining`]) until [`tick`] holds the comparison at its due time, sets
 /// the walk off, or breaks either off.
 pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionError> {
@@ -463,11 +527,15 @@ pub fn examine(world: &mut World, examiner: &ActorId) -> Result<String, ActionEr
         How::Compare { kinds, minutes } => {
             Some((index, *minutes, matching(world, &player, kinds)?))
         }
+        How::CompareThese { items, minutes } => items
+            .iter()
+            .all(|item| in_hand(world, &player, item) || in_hand(world, examiner, item))
+            .then(|| (index, *minutes, items.clone())),
         How::Walk { .. } => None,
     });
     let walked = theirs.iter().find_map(|&(index, method)| match &method.how {
         How::Walk { what, stops } => Some((index, what.clone(), stops[stops.len() - 1])),
-        How::Compare { .. } => None,
+        How::Compare { .. } | How::CompareThese { .. } => None,
     });
     let clock = world.current_time;
     let no_clock = || {
@@ -581,7 +649,9 @@ pub(crate) fn until(examination: &Examination) -> String {
 fn walk_of(world: &World, method: usize) -> (&str, &[Vec3]) {
     match &world.things.methods[method].how {
         How::Walk { what, stops } => (what, stops),
-        How::Compare { .. } => unreachable!("a walk runs only by a walking method"),
+        How::Compare { .. } | How::CompareThese { .. } => {
+            unreachable!("a walk runs only by a walking method")
+        }
     }
 }
 
@@ -620,8 +690,8 @@ fn matching(world: &World, holder: &ActorId, kinds: &[ItemKind; 2]) -> Option<[I
 }
 
 /// Whether `holder` holds the whole of `item` with none of it pocketed,
-/// offered or set aside, as a comparison needs it.
-fn in_hand(world: &World, holder: &ActorId, item: &ItemId) -> bool {
+/// offered or set aside, as a comparison needs it and a hand gives it.
+pub(crate) fn in_hand(world: &World, holder: &ActorId, item: &ItemId) -> bool {
     world
         .characters
         .get(holder)
@@ -685,11 +755,26 @@ fn destination<'e>(world: &World, errand: &'e Errand) -> &'e str {
     }
 }
 
+/// Whether `actor` is carrying their errand's thing to `furniture`. Their key
+/// to it stays in their hands until it is put there, so a carry begun is
+/// never left with the thing in their hands for want of it.
+pub(crate) fn carrying_to(world: &World, actor: &ActorId, furniture: &str) -> bool {
+    world.things.errands.iter().any(|errand| {
+        errand.actor == *actor
+            && destination(world, errand) == furniture
+            && world
+                .characters
+                .get(actor)
+                .is_some_and(|character| character.holds().contains(&errand.item))
+    })
+}
+
 /// `actor`'s next move on their errand, made where the ladder stood them: take
 /// the item out of `from` while it lies there, or put it in its destination,
 /// which ends the errand. An item that is neither, or a move refused, ends it
-/// too, and the actor remembers why. A move is its own world event, so
-/// nothing is returned to log.
+/// too, and the actor remembers why; so does a take whose destination locks
+/// against every key they hold, which would leave the item in their hands.
+/// A move is its own world event, so nothing is returned to log.
 pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
     let Some(index) = world
         .things
@@ -713,12 +798,23 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
             .err()
             .map(|refusal| format!("You meant to put {thing} in {name}, but {}.", refusal.message))
     } else if world.things.placed.get(&errand.item) == Some(&errand.from) {
-        match take(world, actor, &errand.from, &errand.item) {
-            Ok(_) => return,
-            Err(refusal) => Some(format!(
+        let to = destination(world, &errand).to_string();
+        let locked = find(world, &to)
+            .ok()
+            .and_then(|(_, piece)| piece.lock.clone())
+            .filter(|pattern| world.usable_key(actor, pattern).is_none());
+        match locked {
+            Some(pattern) => Some(format!(
                 "You went to {from} for {thing}, but {}.",
-                refusal.message
+                no_key_reason(world, actor, &piece_name(world, &to), &pattern)
             )),
+            None => match take(world, actor, &errand.from, &errand.item) {
+                Ok(_) => return,
+                Err(refusal) => Some(format!(
+                    "You went to {from} for {thing}, but {}.",
+                    refusal.message
+                )),
+            },
         }
     } else {
         Some(format!("You went to {from} for {thing}, and it was not there."))
@@ -731,17 +827,48 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
     }
 }
 
-/// End every errand whose office is over, hold or break off every comparison
-/// that is due or can go no further, and take every walk a poll further.
-/// Called on every poll; returns a diagnostic line for each errand ended, each
-/// walk set off and each examination ended.
+/// End every errand whose office is over, have each keeper take back what is
+/// held out to them, then hold or break off every comparison that is due or
+/// can go no further and take every walk a poll further. A thing handed back
+/// to a keeper who is comparing it is in their hands before the comparison
+/// looks for it. Called on every poll; returns a diagnostic line for each
+/// errand ended, each thing taken back, each walk set off and each
+/// examination ended.
 pub(crate) fn tick(world: &mut World) -> Vec<String> {
     let Some(time) = world.current_time else {
         return Vec::new();
     };
     let mut lines = lapse_errands(world, time.game_days());
+    lines.extend(take_back(world));
     lines.extend(settle_examinations(world, time));
     lines
+}
+
+/// Each keeper accepts every live offer of a thing they keep that is held out
+/// to them, through the verb they would accept it with, so a lent paper goes
+/// home with no turn spent. An offer they cannot take yet, from out of reach,
+/// stands until they can or it lapses.
+fn take_back(world: &mut World) -> Vec<String> {
+    if world.things.keepers.is_empty() {
+        return Vec::new();
+    }
+    let returned: Vec<(ItemId, ActorId)> = world
+        .offers
+        .values()
+        .filter_map(|offer| {
+            let keeper = world.things.keepers.get(&offer.item_id)?;
+            (offer.target_id.as_ref() == Some(keeper))
+                .then(|| (offer.item_id.clone(), keeper.clone()))
+        })
+        .collect();
+    returned
+        .into_iter()
+        .filter_map(|(item, keeper)| {
+            let args = json!({"item_id": item.as_str()});
+            actions::apply_action(world, &keeper, "accept_offered_item", &args).ok()?;
+            Some(format!("[things] {keeper} took back {item}"))
+        })
+        .collect()
 }
 
 /// End every errand whose office is over at `now`: the item stays wherever
@@ -850,7 +977,8 @@ fn ended_line(examiner: &ActorId, kind: &str, end: &End, time: WorldTime) -> Str
 
 /// Why a comparison under way can go no further, if it cannot: either person
 /// is gone, their hands no longer meet, or either of `objects` is no longer
-/// whole and free in the player's hands. In the player's terms, naming nobody.
+/// whole and free in the player's hands, or, for a comparison of two named
+/// things, in the examiner's either. In the player's terms, naming nobody.
 fn broken_off(world: &World, examination: &Examination, objects: &[ItemId; 2]) -> Option<String> {
     if !world.is_present(&examination.examiner) {
         return Some("the examiner left the city".to_string());
@@ -865,12 +993,20 @@ fn broken_off(world: &World, examination: &Examination, objects: &[ItemId; 2]) -
     if !within_hands_reach(world, examiner, you) {
         return Some("you went out of each other's reach".to_string());
     }
+    let named = matches!(
+        world.things.methods[examination.method].how,
+        How::CompareThese { .. }
+    );
+    let hands = if named { "your hands or theirs" } else { "your hands" };
     objects
         .iter()
-        .find(|item| !in_hand(world, player, item))
+        .find(|item| {
+            !(in_hand(world, player, item)
+                || (named && in_hand(world, &examination.examiner, item)))
+        })
         .map(|item| {
             format!(
-                "the {} was no longer in your hands to compare",
+                "the {} was no longer in {hands} to compare",
                 object_name(world, item)
             )
         })
@@ -1030,7 +1166,7 @@ fn errand_thing(world: &World, item: &ItemId) -> String {
 }
 
 /// "the shelf", or the id of a piece this world's rooms lack.
-fn piece_name(world: &World, furniture: &str) -> String {
+pub(crate) fn piece_name(world: &World, furniture: &str) -> String {
     find(world, furniture).map_or_else(|_| furniture.to_string(), |(_, piece)| piece.name.clone())
 }
 

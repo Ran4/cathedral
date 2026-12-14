@@ -8911,7 +8911,15 @@ fn apply_decision(
         }
         Decision::Travel(target) => {
             let position = world.characters[id].position_m();
-            if let Some(path) = route_path(nav, id, position, target) {
+            // A zero leash stands its holder wherever the walk ends, so a
+            // pinned walk ends on the spot itself and not on the street node
+            // nearest it, where others posted at that node stand too.
+            let path = if round.people[id].leash_m <= 0.0 {
+                route_path_to_point(nav, id, position, target)
+            } else {
+                route_path(nav, id, position, target)
+            };
+            if let Some(path) = path {
                 set_route(world, id, path);
                 let person = round.people.get_mut(id).expect("person exists");
                 person.motion_cause = if person.home == Some(target) {
@@ -9360,6 +9368,7 @@ fn apply_round_edits(round: &mut Round, world: &mut World, now: f64) {
                     leg,
                     place_id: edit.place_id.clone(),
                     also: Vec::new(),
+                    leash_m: edit.leash_m,
                 };
                 edits.push((id.clone(), one));
             }
@@ -9387,6 +9396,10 @@ fn apply_round_edits(round: &mut Round, world: &mut World, now: f64) {
         let Some(person) = round.people.get_mut(&id) else {
             continue;
         };
+        // A case pack's post may pin them where its walks end.
+        if let Some(leash_m) = edit.leash_m {
+            person.leash_m = leash_m;
+        }
         let Some(leg) = person.legs.get_mut(edit.leg) else {
             continue;
         };

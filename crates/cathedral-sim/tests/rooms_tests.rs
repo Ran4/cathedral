@@ -1217,9 +1217,11 @@ fn the_players_words_and_ears_keep_the_same_walls() {
         review_office: Office::Dayspring,
         facts: Vec::new(),
         sources_needed: 1,
+        every_fact: false,
         full_finding: String::new(),
         order: None,
         recalls: None,
+        search: None,
         lodged: Vec::new(),
         review_due: None,
         finding: None,
@@ -1853,6 +1855,7 @@ fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
         review_office: Office::HighWick,
         facts: vec![fact.clone()],
         sources_needed: 1,
+        every_fact: false,
         full_finding: "The cart was taken.".into(),
         order: Some(Wanted {
             subject: subject.clone(),
@@ -1860,6 +1863,7 @@ fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
             deed: "took a cart from the ford".into(),
         }),
         recalls: None,
+        search: None,
         lodged: vec![Lodged {
             fact,
             speaker: witness.clone(),

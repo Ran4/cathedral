@@ -242,7 +242,10 @@ lays facts, retellings and inquiries over a fresh world. `inquiry::install`
 checks every cross-reference before it touches anything, and a refusal stops
 `Engine::new` with a sentence naming the field and the id. A restore installs
 nothing: the rules an inquiry is judged by are saved with it. The development
-pack is `assets/world/dev_cases.json`; nothing loads it by default.
+pack is `assets/world/dev_cases.json`; nothing loads it by default. The game
+host lays the shipped case, `assets/world/alibi_in_stone.json`, over every fresh
+world (`KnowledgeSettings::default`); `cathedral-headless` and the tests'
+configs install none unless told to.
 
 An **account** is a row on the player's own receipt
 (`knowledge.player_learned[fact].accounts`), one per speaker, and
@@ -260,8 +263,25 @@ guard, so neither a rate change nor a restore repeats or skips it. `evaluate`
 reads only the lodged copies. Distinct traceable origins are sources, so two
 retellings of one witness count once, and accounts of one fact that disagree
 need a first-hand one to settle them. Dated observations and identified objects
-are not evaluated yet. `EngineMessage::Case` carries the whole record to the
-host whenever it changes.
+are not evaluated yet. `every_fact` also wants an account of each listed fact
+that traces back to somebody who was there (`Support::Unaccounted(n)`).
+`EngineMessage::Case` carries the whole record to the host whenever it changes.
+
+**A history.** With `days_from_opening`, a pack's fact days and held dates
+count from the day the world opens, and a fact dated after it is refused.
+`memories` go into `state.memories`, private and never facts, and `grants` are
+standing leave on an owned piece. An inquiry's `lodged` rows are accounts
+lodged before the opening, each a witness's own (its speaker is seeded with
+the fact; a retelling is refused), with a review dated at the next ringing of
+`review_office`, or with `review_after` at the first one after that office. A
+`held` row seats the subject at a registered station from `since` until
+`until` (a ringing of the review office) on those grounds: the finding is read
+at `since`, `Notices::raise_order` raises the notice, `Order::held` logs it
+issued and committed, and `Custody::seed_held` records the hold off the
+custody ceiling. It ends on its own date, not at a review: the order is
+discharged as "the hold ran out", whatever review falls then. Install
+validates every row first, then lays things, resolves handles, pushes methods
+and inquiries, and seeds held matters last.
 
 **A bell breaks a talk.** A round leg or the lamp beat that comes due while its
 owner is held in conversation gets one `system:` excuse-yourself line, and the
@@ -351,6 +371,14 @@ A case pack may also `post` people (a place plus a round leg) and hand out
 must lie within the round's 6 m arrival radius of the node a walk to it ends
 at, or the pack is refused. A person posted on several legs has a row for
 each, all naming one place, and one `RoundEdit` (its `also`) moves them all.
+A round's walk ends on the street node nearest its place, and the leash's
+wander and social pull aim at nodes too, so everyone at one place stands on
+one node; a zero leash pins its holder where the walk ends, and that walk
+goes on to the place's own point, so a post a few metres off a node is stood
+on apart from whoever stands at the node. A post's `leash_m` (every row of one
+person's alike) sets their round's leash as its `RoundEdit` lands, which is how
+the case pins its bench sergeant to his bench and a city without it leaves him
+his beat.
 
 ## Things (`things.rs`)
 
@@ -387,8 +415,12 @@ refused.
 
 **Examinations.** A pack's `examinations` rows become `Things.methods`: an
 examiner, two item kinds, game minutes, and a result fact that nobody holds
-(and no fact row backs) until a comparison is held; exactly one inquiry lists
-it. `things::examine` (`EngineCommand::PlayerExamine`) starts one on two things
+(and no fact row backs) until a comparison is held; at least one inquiry lists
+it, and its examiner counts toward the `sources_needed` those may ask. A row
+may name the two very things instead of kinds (`things: [a, b]`,
+`How::CompareThese`): it matches only those, each whole and free in the
+player's hands or the examiner's own, so a lookalike never does.
+`things::examine` (`EngineCommand::PlayerExamine`) starts one on two things
 the player holds whole and free, with the examiner within arm's reach,
 standing and not already at one. The ladder then holds them still
 (`Decision::Examine`: below the needs, the curfew and the flinch, above
@@ -398,6 +430,25 @@ hands whole; at its due time it installs the result seeded to the examiner and
 recounts it as the examiner's account on the player's record (`End::Held`).
 Setting `end` is the once-only guard. `EngineMessage::Case.examinations` lists
 each one, under way, held or broken off, as what the examiner is doing and did.
+
+**Things in hands, keepers and leave on a finding.** A pack's thing lies `in` a
+piece or is `held_by` somebody, and may name a `keeper` (`Things.keepers`):
+`things::tick` has the keeper accept any live offer of it held out to them, in
+code and with no turn, so a lent paper or a pledge comes home; it does so
+before comparisons are settled, so a thing handed back to a keeper who is
+comparing it stays in the comparison. An inquiry's
+`search` (a piece, or one of the pack's things, for so many hours) gives the
+player leave once its finding is full: `things::leave_on_finding`, derived and
+never stored, running from the review that found it. It passes `may_open`'s
+owner check, never a lock, and once lapsed says when it ran out. Asked about the
+matter within arm's reach (`inquiry::ask`), a person hands over, under live
+leave, the thing it covers from their hands, or the key in their hands to a
+locked piece of theirs it covers (kept back, saying so, while they carry
+their errand's thing to that piece, so it never strands in their hands for
+want of the key), and lends any paper they keep that a named
+comparison of the matter needs, unless the comparison is theirs to make. Each
+is a `take_thing` event, and Ask is refused only with neither an account nor
+anything to hand. `CaseInquiry.warrant` shows the leave under its matter.
 
 **Walks.** A pack row may teach a walk instead (`How::Walk`: what it is called
 and its stops, rooms node ids, the last of them where it starts and ends),
@@ -434,14 +485,16 @@ to the piece and calls `errand_act` there. Carrying is read off their hands and
 the destination off what they know: once they hold `warned.fact` the item goes
 to `warned.put_in`, so a warning only in the player's notes changes nothing.
 Each move is its world event. A refused or impossible move ends the errand
-with the actor's memory of why, and `tick` ends one still undone when its
-office does. A talk holds an errand, and one whose office rings mid-talk gets
+with the actor's memory of why, and so does a take whose destination locks
+against every key they hold, which would only strand the item in their
+hands; `tick` ends one still undone when its office does. A talk holds an errand, and one whose office rings mid-talk gets
 the one excuse turn (`OwedAtHold.errand`).
 
 `World.things` and `OwedAtHold.errand` are saved, and a walk under way with
-them, so saves are checkpoint format 6, which refuses any older slot on its
-header ("from another build of the game"). The street graph, places, doors,
-resident spots, shelters, areas and the rooms layer with its furniture are in
+them, and with M9's keepers, searches and every-fact matters saves are
+checkpoint format 7, which refuses any older slot on its header ("from another
+build of the game"). The street graph, places, doors, resident spots,
+shelters, areas and the rooms layer with its furniture are in
 the geometry fingerprint, so a slot saved before a rebuild is refused ("the
 city has been rebuilt since this save was made") and the running city carries
 on. Only `inquiry::install`, from `Engine::new`, writes their rows, so a
@@ -458,7 +511,9 @@ its bell (`issue_warrants`); every officer of the law holds it, and a hold on
 it keeps M5's keeper, fee and ceiling. A
 *finding* order comes from a full finding whose inquiry has an `order` row
 (`orders::issue`, from `hold_reviews`): a notice the reviewer raises against
-the subject, held at first by the reviewer alone; a full finding that
+the subject through `Notices::raise_order`, which a ward already carrying all
+the warrants it can still takes, held at first by the reviewer alone, who
+carries it out themselves if they pursue; a full finding that
 already recalls the inquiry stops it, and a matter orders once, whatever is
 lodged after its full finding. Hearsay never hardens: `raise_notice`
 raises hearsay when anybody but the raiser and the accused told the raiser
@@ -508,9 +563,13 @@ an encounter, or a release on a recall, buys the officer a turn.
 (`orders::grounds`) skips the custody ceiling and ends when the review's
 office next rings. Sooner, only its issuer within earshot may release it,
 which recalls the order, or somebody who has heard the order recalled frees
-the prisoner (`orders::tick`). An NPC escort
-commits once its officer is within `PLACE_ARRIVE_RADIUS_M` of the station,
-and at the Stone House the prisoner is stood inside, in the next free cell.
+the prisoner (`orders::tick`). A pack's `held` matter is such a hold at a
+station; the law at that station's post does not keep it. The ward's line and
+the relayed word say it is held on a finding, and the prisoner's sheet and the
+sentence lines say until when, with the review's day when that is not today.
+An NPC escort commits once its officer is within `PLACE_ARRIVE_RADIUS_M` of
+the station, and at the Stone House the prisoner is stood inside, in the next
+free cell.
 
 **Agreements.** A pack's `agreements` rows go into `World.agreements`.
 `agreements::accept` (`EngineCommand::PlayerAgree`, the player a party and the

@@ -109,6 +109,17 @@
             // Ring the town bell for the player as each office comes round.
             ring_the_offices: true,
         ),
+        // What the city knows (features/knowledge_and_rumor/). CATHEDRAL_NO_KNOWLEDGE=1
+        // turns the whole layer off for one run.
+        knowledge: (
+            enabled: true,
+            // Case packs a fresh world opens with, as paths under assets/: the
+            // shipped case, An Alibi in Stone. A loaded save carries its own
+            // and reads none. CATHEDRAL_CASE_PACKS=a.json,b.json replaces the
+            // list for one run, and an empty CATHEDRAL_CASE_PACKS= opens the
+            // city without a case.
+            case_packs: ["world/alibi_in_stone.json"],
+        ),
         // Generated ambient citizens spread over the walkable city, on top of
         // the ~500 authored ones (crates/cathedral-sim/src/crowd.rs). 0..=20000.
         // They are strangers — no authored sheet, no bed, no civic post — and

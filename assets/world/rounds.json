@@ -468,7 +468,7 @@
     {"from": "waning", "at": "Coswald's Yard", "doing": "work"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
   ]},
-  "p00a3": {"_who": "Segwin Mott, bench sergeant (law_and_order.md M2 — the south beat: Maren's Green morning and evening, the Tallage at midday where the recorded complaints land)", "leash_m": 16.0, "curfew_exempt": true, "legs": [
+  "p00a3": {"_who": "Segwin Mott, bench sergeant (law_and_order.md M2 — the south beat: Maren's Green morning and evening, the Tallage at midday where the recorded complaints land; the shipped case posts him to the toll-house bench with a zero leash)", "leash_m": 16.0, "curfew_exempt": true, "legs": [
     {"from": "kindling", "at": "home", "doing": "idle"},
     {"from": "dayspring", "at": "Maren's Green", "doing": "work"},
     {"from": "high_wick", "at": "The Tallage", "doing": "work"},

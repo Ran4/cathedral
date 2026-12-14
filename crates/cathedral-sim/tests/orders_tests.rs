@@ -19,7 +19,9 @@ use cathedral_sim::{
     HUNGER_MAX, IntentTarget, LoreProfile, NavData, NullSight, NullTranscription, NullTts, Office,
     PlaceRegistry, PlanningWard, Presence, Significance, THIRST_MAX, TtsBackendKind, Vec3, WALK_Y,
     World, WorldClock, WorldSeed, WorldTime, apply_action,
-    custody::{STONE_HOUSE_HOLD_SECONDS, nearest_station, stone_house},
+    custody::{
+        Confinement, STATION_HOLD_SECONDS, STONE_HOUSE_HOLD_SECONDS, nearest_station, stone_house,
+    },
     inquiry::{self, Inquiry, Lodged, Wanted},
     knowledge::FactView,
     marks::{MarkAnchor, MarkKind},
@@ -29,7 +31,7 @@ use cathedral_sim::{
     rooms::{DoorState, ROOMS_JSON},
     round::Round,
 };
-use prompt_support::{prompt_env, sheet};
+use prompt_support::{compact, prompt_env, sheet};
 use serde_json::{Value, json};
 
 // ------------------------------------------------------------------- fixtures
@@ -167,6 +169,7 @@ fn ordering(id: &str, reviewer: &str, subject: &str) -> Inquiry {
         review_office: Office::HighWick,
         facts: vec![fact.clone()],
         sources_needed: 1,
+        every_fact: false,
         full_finding: "The cart was taken.".into(),
         order: Some(Wanted {
             subject: actor(subject),
@@ -174,6 +177,7 @@ fn ordering(id: &str, reviewer: &str, subject: &str) -> Inquiry {
             deed: "took a cart from the ford".into(),
         }),
         recalls: None,
+        search: None,
         lodged: vec![Lodged {
             fact,
             speaker: actor("wit"),
@@ -315,6 +319,64 @@ fn a_full_finding_issues_one_order_only_its_reviewer_holds() {
         .expect("the ward prompt renders");
     assert!(ward.contains("a boy in a blue cap — took a spark"), "{ward}");
     assert!(!ward.contains("a carter in a red hood"), "{ward}");
+}
+
+/// A ward already carrying as many warrants as it can hold still takes a
+/// finding's order, as one too many: a full finding always gives it, and a
+/// second review of the matter still gives no second.
+#[test]
+fn a_full_ward_still_gets_a_findings_order() {
+    let mut world = street_world();
+    world.add_character(body("rev", street(0.0), Some("civic_officer")));
+    world.add_character(body("subj", street(50.0), None));
+    for _ in 0..notices::NOTICES_MAX_LIVE {
+        let id = world
+            .notices
+            .raise(
+                "a boy in a blue cap".into(),
+                "took a spark".into(),
+                None,
+                None,
+                Some(0.0),
+                actor("rev"),
+                None,
+                None,
+                None,
+            )
+            .expect("room on the ward");
+        world.notices.summon(id, actor("rev"), Office::Watch, Some(0.0));
+    }
+    world.notices.issue_warrants(today(&world));
+    assert!(
+        world
+            .notices
+            .live()
+            .iter()
+            .all(|notice| notice.rung() == Rung::Warranted),
+        "the ward carries as many warrants as it can hold"
+    );
+    world.inquiries.push(ordering("test_cart", "rev", "subj"));
+
+    let lines = inquiry::hold_reviews(&mut world);
+    let issued = format!(
+        "[orders] notice {} ISSUED — on the finding on The matter of test_cart",
+        notices::NOTICES_MAX_LIVE + 1
+    );
+    assert!(lines.contains(&issued), "{lines:?}");
+    assert_eq!(world.notices.live().len(), notices::NOTICES_MAX_LIVE + 1);
+    let notice = order_of(&world, "test_cart");
+    assert_eq!(notice.accused.as_ref(), Some(&actor("subj")));
+    assert!(orders::holds(&world, notice, &actor("rev")));
+    assert!(told(&world, "rev", "your finding orders it: a carter in a red hood"));
+    assert!(!told(&world, "rev", "as many warrants"));
+
+    world.inquiries[0].review_due = Some(0.0);
+    let again = inquiry::hold_reviews(&mut world);
+    assert!(
+        again.iter().all(|line| !line.starts_with("[orders]")),
+        "{again:?}"
+    );
+    assert_eq!(world.notices.live().len(), notices::NOTICES_MAX_LIVE + 1);
 }
 
 /// D07, the finding corrected before its order goes out: a recall whose
@@ -2128,6 +2190,58 @@ fn a_keeper_at_his_post_is_not_sent() {
     assert!(world.characters[&actor("srgnt")].state.intent.is_none());
 }
 
+/// A reviewer who goes out after people carries out his own order: nobody
+/// else has it, and he is sent where the law knows to look, finds the
+/// subject and takes them in his own charge, held on his own finding.
+#[test]
+fn an_issuer_who_pursues_carries_out_his_own_order() {
+    let mut world = street_world();
+    world.add_character(body("rev", street(0.0), Some("bailiff_and_gaoler")));
+    world.add_character(body("subj", street(50.0), None));
+    world.inquiries.push(ordering("test_cart", "rev", "subj"));
+    inquiry::hold_reviews(&mut world);
+    let id = order_of(&world, "test_cart").id;
+    let ford = Lead {
+        label: "the ford".into(),
+        at: street(30.0),
+    };
+    world
+        .notices
+        .get_mut(id)
+        .and_then(|notice| notice.order.as_mut())
+        .expect("the order")
+        .leads = vec![ford];
+
+    poll_orders(&mut world, 0.25);
+    let order = street_order_of(&world);
+    assert_eq!(order.officer, Some(actor("rev")));
+    assert_eq!(
+        last_steps(&order, 2),
+        [
+            step(OrderState::Assigned, "sent after them"),
+            step(OrderState::Searching, "the ford"),
+        ]
+    );
+    assert!(told(
+        &world,
+        "rev",
+        "you are sent to look for a carter in a red hood at the ford"
+    ));
+
+    place(&mut world, "rev", street(49.0));
+    poll_orders(&mut world, 0.5);
+    let record = world.custody.get(&actor("subj")).expect("taken");
+    assert_eq!(
+        (record.officer.as_ref(), record.notice_id),
+        (Some(&actor("rev")), Some(id))
+    );
+    assert_eq!(
+        orders::grounds(&world, record),
+        Some((actor("rev"), Office::HighWick))
+    );
+    assert_eq!(street_order_of(&world).state(), OrderState::Escorting);
+}
+
 /// Taking a standing finding's word off the ward's tongues is its issuer
 /// recalling the order. The word stays, with every step of its record, and a
 /// prisoner held on it stays held on the finding, which no keeper may undo,
@@ -2299,4 +2413,406 @@ fn a_standing_order_outlives_the_wards_talk() {
         .push(OrderState::Discharged, gd, "recalled".into());
     world.notices.expire(gone);
     assert!(world.notices.is_empty());
+}
+
+// --------------------------------------------------------------- held matters
+
+/// A matter found before the world began: `reviewer`'s own account of
+/// finding `subject` beside the cart the day before, lodged with him then,
+/// whose order has held them at the toll-house since that day's Waning, and
+/// holds them until `office` rings today, its review.
+fn held_pack(reviewer: &str, subject: &str, office: &str) -> Value {
+    json!({
+        "schema_version": 1,
+        "days_from_opening": true,
+        "facts": [{
+            "id": "test.found",
+            "topic": "law",
+            "said": "{subject} was found beside the overturned cart {day}",
+            "subject": [subject],
+            "seeded": [reviewer],
+            "day": -1,
+            "decays": false,
+            "source": "authored"
+        }],
+        "inquiries": [{
+            "id": "test_held",
+            "title": "The cart overturned at the ford",
+            "reviewer": reviewer,
+            "review_office": office,
+            "facts": ["test.found"],
+            "sources_needed": 1,
+            "finding": "They were found beside the cart, and are held to the hold's own date.",
+            "order": {
+                "subject": subject,
+                "about": "a carter in a red hood",
+                "deed": "was found beside an overturned cart"
+            },
+            "lodged": [{"fact": "test.found", "speaker": reviewer}],
+            "held": {
+                "at": "Tallage toll-house",
+                "since": {"day": -1, "office": "waning"},
+                "until": {"day": 0, "office": office}
+            }
+        }]
+    })
+}
+
+/// [`street_world`] at the Watch, with the reviewer at the gaol end of the
+/// street, in earshot of the toll-house ten metres up, the subject at the far
+/// end, and another officer of the law out of earshot of both.
+fn held_street() -> World {
+    let mut world = street_world();
+    world.add_character(body("rev", street(0.0), Some("civic_officer")));
+    world.add_character(body("subj", street(45.0), None));
+    world.add_character(body("keeper", street(50.0), Some("civic_officer")));
+    world
+}
+
+/// The order the held matter gave.
+fn held_order(world: &World) -> Order {
+    order_of(world, "test_held").order.clone().expect("an order")
+}
+
+/// A hold the world begins with is a finding's: read before the opening from
+/// what was lodged, its order given and carried out then, its subject
+/// committed at the toll-house, grounded on the finding and out of the count
+/// of the law's arrests. Its reviewer beside the cell, who has heard no
+/// recall, keeps them; a recall out of earshot does not reach them, and in
+/// earshot it lets them go long before their date.
+#[test]
+fn a_held_matter_is_freed_by_a_recall_heard_in_earshot() {
+    let mut world = held_street();
+    let pack = held_pack("rev", "subj", "high_wick");
+    inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
+    let subj = actor("subj");
+    let record = world.custody.get(&subj).expect("held from the opening").clone();
+    let toll = world.places.named("Tallage toll-house").expect("a station").point;
+    assert_eq!(
+        (
+            record.state,
+            record.station.name.as_str(),
+            record.authored,
+            record.officer.as_ref()
+        ),
+        (Confinement::Committed, "Tallage toll-house", true, None)
+    );
+    assert_eq!(world.characters[&subj].position_m(), toll);
+    assert_eq!(
+        orders::grounds(&world, &record),
+        Some((actor("rev"), Office::HighWick))
+    );
+    assert_eq!(world.custody.arrest_count(), 0, "off the cap");
+    assert_eq!(
+        (record.sentence_office, record.sentence_due_game_days),
+        (Some(Office::HighWick), Some(0.5))
+    );
+
+    let since = WorldTime::at_office(-1, Office::Waning);
+    let notice = order_of(&world, "test_held");
+    assert_eq!(record.notice_id, Some(notice.id));
+    assert_eq!(
+        (notice.raised_game_days, notice.since.as_deref(), notice.rung()),
+        (Some(since.game_days()), Some("Seventh's the Waning"), Rung::Warranted)
+    );
+    let order = held_order(&world);
+    assert_eq!(
+        order.log,
+        [
+            (
+                OrderState::Issued,
+                since.game_days(),
+                "on the finding on The cart overturned at the ford".to_string()
+            ),
+            (
+                OrderState::Committed,
+                since.game_days(),
+                "held at Tallage toll-house until High Wick, day 0".to_string()
+            ),
+        ]
+    );
+    assert_eq!(order.held_until, Some(0.5));
+    assert_eq!(order.received, BTreeMap::from([(actor("rev"), false)]));
+    let matter = &world.inquiries[0];
+    assert_eq!(matter.review_due, None, "its review is its date");
+    let finding = matter.finding.as_ref().expect("found before the opening");
+    assert_eq!((finding.held, finding.sources), (since, 1));
+    assert!(finding.missing.is_empty());
+
+    for n in 1..=3_u32 {
+        poll_orders(&mut world, f64::from(n));
+    }
+    assert!(world.custody.is_confined(&subj), "its own reviewer keeps them");
+    assert_eq!(held_order(&world).log, order.log);
+
+    world.inquiries.push(recalling("test_found", "keeper", "test_held"));
+    inquiry::hold_reviews(&mut world);
+    assert!(held_order(&world).recalled());
+    poll_orders(&mut world, 4.0);
+    assert!(world.custody.is_confined(&subj), "the recall is out of earshot");
+
+    place(&mut world, "keeper", street(25.0));
+    poll_orders(&mut world, 5.0);
+    assert!(!world.custody.holds(&subj), "let go");
+    assert!(today(&world) < 0.5, "long before the date");
+    assert_eq!(
+        last_steps(&held_order(&world), 1),
+        [step(OrderState::Discharged, "recalled")]
+    );
+    assert!(told(
+        &world,
+        "subj",
+        "lets you go: the order against you is recalled"
+    ));
+}
+
+/// A held matter on the demo cast at the Dayspring bell, its subject held at
+/// the toll-house until the Waning. The toll-house's own four minutes pass
+/// it by; the Waning frees them on the hold's own date, and the order is
+/// discharged as a hold that ran out, not as a review that never sat. A hold
+/// taken in the run still ends as its review's (the M7 pins above).
+#[test]
+fn a_held_matter_seats_its_subject_until_its_own_date() {
+    let mut engine = pursuit_engine();
+    let scholar = actor(SCHOLAR);
+    let pack = held_pack(BENCHER, SCHOLAR, "waning");
+    inquiry::install(engine.world_mut(), &pack.to_string()).expect("the pack installs");
+    let world = engine.world();
+    let record = world.custody.get(&scholar).expect("held from the opening");
+    let toll = world.places.named("Tallage toll-house").expect("the toll-house").point;
+    assert_eq!((record.state, record.authored), (Confinement::Committed, true));
+    assert_eq!(world.characters[&scholar].position_m(), toll);
+    assert!(world.characters[&scholar].state.movement.is_none());
+    assert_eq!(
+        orders::grounds(world, record),
+        Some((actor(BENCHER), Office::Waning))
+    );
+    assert!(world.custody.has_room() && world.custody.arrest_count() == 0);
+    let until = Office::Waning.start_fraction();
+    assert_eq!(record.sentence_due_game_days, Some(until));
+
+    let mut now = 0.0;
+    while now <= STATION_HOLD_SECONDS {
+        now += 30.0;
+        engine.poll(now, Vec::new());
+    }
+    assert!(engine.world().custody.is_confined(&scholar));
+    assert_eq!(held_order(engine.world()).state(), OrderState::Committed);
+
+    // Nobody walks from here, so half a minute a poll to the Waning.
+    while held_order(engine.world()).state() != OrderState::Discharged {
+        let world = engine.world();
+        assert!(today(world) < until + 0.1, "never discharged");
+        assert!(
+            world.custody.holds(&scholar) || today(world) >= until,
+            "let go before the date"
+        );
+        now += 30.0;
+        engine.poll(now, Vec::new());
+    }
+    let world = engine.world();
+    assert!(today(world) >= until);
+    assert!(!world.custody.holds(&scholar));
+    assert_eq!(
+        last_steps(&held_order(world), 1),
+        [step(OrderState::Discharged, "the hold ran out")]
+    );
+    let freed = "you are out of the law's hands: the term you were held for has run";
+    let inbox = world.characters[&scholar].inbox();
+    assert!(inbox.iter().any(|line| line == freed), "{inbox:#?}");
+}
+
+/// Every check of a held matter refuses the pack before anything is touched.
+#[test]
+fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
+    let refused = |world: World, edit: &dyn Fn(&mut Value)| {
+        let mut world = world;
+        let before = world.clone();
+        let mut pack = held_pack("rev", "subj", "high_wick");
+        edit(&mut pack);
+        let error = inquiry::install(&mut world, &pack.to_string()).expect_err("refused");
+        assert!(world == before, "a refused pack leaves the world alone");
+        error
+    };
+    let set = |pointer: &'static str, value: Value| {
+        move |pack: &mut Value| *pack.pointer_mut(pointer).expect("in the pack") = value.clone()
+    };
+    let unordered = |pack: &mut Value| {
+        let matter = pack["inquiries"][0].as_object_mut().expect("an inquiry");
+        matter.remove("order");
+    };
+    assert_eq!(
+        refused(held_street(), &unordered),
+        "inquiries[0].held of 'test_held' needs an order: a hold is taken on one"
+    );
+    let error = refused(held_street(), &set("/inquiries/0/lodged", json!([])));
+    assert_eq!(
+        error,
+        "inquiries[0].held of 'test_held' is held on a finding, and what was lodged finds: Not \
+         established. no accounts read, from no sources. Still wanting: an account that traces \
+         back to someone who was there."
+    );
+    assert_eq!(
+        refused(held_street(), &set("/inquiries/0/held/until/office", "waning".into())),
+        "inquiries[0].held.until of 'test_held' falls at the Waning, and a hold on a finding \
+         lasts until its review at High Wick"
+    );
+    assert_eq!(
+        refused(held_street(), &set("/inquiries/0/held/since/day", 0.into())),
+        "inquiries[0].held of 'test_held' runs from the Waning, day 0 to High Wick, day 0, and \
+         the world opens at the Watch, day 0: a hold the world begins with has begun and not yet \
+         ended"
+    );
+    assert_eq!(
+        refused(held_street(), &set("/inquiries/0/held/until/day", (-1).into())),
+        "inquiries[0].held of 'test_held' runs from the Waning, day -1 to High Wick, day -1, and \
+         the world opens at the Watch, day 0: a hold the world begins with has begun and not yet \
+         ended"
+    );
+    assert_eq!(
+        refused(held_street(), &set("/inquiries/0/held/since/office", "dusk".into())),
+        "inquiries[0].held.since.office 'dusk' is not an office: try watch, kindling, dayspring, \
+         high_wick, waning, lamplight or snuffing"
+    );
+    for elsewhere in ["Coswald's Yard", "The River Gate"] {
+        assert_eq!(
+            refused(held_street(), &set("/inquiries/0/held/at", elsewhere.into())),
+            format!("inquiries[0].held.at '{elsewhere}' is not a station of this world")
+        );
+    }
+    assert_eq!(
+        refused(held_street(), &|pack| {
+            pack["inquiries"][0]["review_after"] = "lamplight".into();
+        }),
+        "inquiries[0].review_after of 'test_held' dates a review, and a held matter's was held at \
+         its since"
+    );
+    let error = refused(held_street(), &|pack| {
+        pack["inquiries"][0]["held"]["for"] = "ever".into();
+    });
+    assert!(error.starts_with("does not parse: unknown field `for`"), "{error}");
+
+    // Somebody the law holds already, by another hand or by the same pack.
+    let mut seized = held_street();
+    escort(&mut seized, "subj", "keeper");
+    assert_eq!(
+        refused(seized, &|_| {}),
+        "inquiries[0].held of 'test_held' would hold 'subj', who is held already"
+    );
+    let twice = |pack: &mut Value| {
+        let mut again = pack["inquiries"][0].clone();
+        again["id"] = "test_held_again".into();
+        pack["inquiries"].as_array_mut().expect("inquiries").push(again);
+    };
+    assert_eq!(
+        refused(held_street(), &twice),
+        "inquiries[1].held of 'test_held_again' would hold 'subj', who is held already"
+    );
+
+    // A hold is dated by the clock.
+    let mut clockless = held_street();
+    clockless.current_time = None;
+    assert_eq!(
+        refused(clockless.clone(), &|_| {}),
+        "days_from_opening needs a clock to count from"
+    );
+    assert_eq!(
+        refused(clockless, &set("/days_from_opening", false.into())),
+        "inquiries[0].held of 'test_held' needs a clock to date it by"
+    );
+}
+
+/// Word of a held matter's order reaches the law as what it is: its subject
+/// held on a finding, not somebody to be found and taken to the Stone House.
+/// The ward's own line for the word says the same.
+#[test]
+fn a_held_order_reaches_new_listeners_as_held() {
+    let mut world = held_street();
+    world.add_character(body("srgnt", street(5.0), Some("bailiff_and_gaoler")));
+    let pack = held_pack("rev", "subj", "high_wick");
+    inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
+
+    let gd = today(&world);
+    let lines = orders::relay(&mut world, gd);
+    assert!(lines.is_empty(), "nothing to log of an order carried out: {lines:?}");
+    assert_eq!(bit(&world, "test_held", "srgnt"), Some(false));
+    assert!(told(
+        &world,
+        "srgnt",
+        "word reaches you: a carter in a red hood is held on a finding — was found beside an \
+         overturned cart"
+    ));
+    assert!(!told(&world, "srgnt", "an order reaches you"));
+    assert_eq!(held_order(&world).state(), OrderState::Committed);
+    let line = order_of(&world, "test_held").line();
+    assert!(line.ends_with("; held on a finding"), "{line}");
+}
+
+/// A prisoner held on a finding is told the day of the review that frees
+/// them when it is not today's, and the bell over their roof only in the
+/// Stone House, which is the one station that has it overhead.
+#[test]
+fn a_held_prisoners_sheet_names_the_day_and_no_roof_at_a_station() {
+    let env = prompt_env();
+    let held = |at: &str, until_day: i64| {
+        let mut world = held_street();
+        let mut pack = held_pack("rev", "subj", "high_wick");
+        pack["inquiries"][0]["held"]["at"] = at.into();
+        pack["inquiries"][0]["held"]["until"]["day"] = until_day.into();
+        inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
+        let line = sheet(&world, "subj", &env)["you_are_held"]
+            .as_str()
+            .expect("held")
+            .to_string();
+        compact(&line)
+    };
+    assert_eq!(
+        held("Tallage toll-house", 1),
+        "you are held at Tallage toll-house. You are held on a finding until High Wick, day 1; \
+         only the one whose finding it is may let you go sooner. You were told you go at High \
+         Wick, day 1"
+    );
+    assert_eq!(
+        held("Tallage toll-house", 0),
+        "you are held at Tallage toll-house. You are held on a finding until High Wick; only the \
+         one whose finding it is may let you go sooner. You were told you go at High Wick"
+    );
+    assert!(
+        held("The Stone House", 1).ends_with(
+            "You were told you go at High Wick, day 1; the bell rings over this very roof"
+        ),
+        "{}",
+        held("The Stone House", 1)
+    );
+}
+
+/// Nobody keeps a hold on a finding by standing at its post: the law at the
+/// toll-house is no keeper of the prisoner held there on a finding and is
+/// offered no fee for them, while its issuer in earshot keeps them, and the
+/// same officer still keeps a prisoner held there on no finding.
+#[test]
+fn the_law_at_the_post_does_not_keep_a_grounded_hold() {
+    let mut world = held_street();
+    let pack = held_pack("rev", "subj", "high_wick");
+    inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
+    let toll = world.places.named("Tallage toll-house").expect("a station").point;
+    place(&mut world, "keeper", toll);
+    let (keeper, subj) = (actor("keeper"), actor("subj"));
+    assert!(cathedral_sim::custody::kept_by(&world, &keeper).is_empty());
+    assert!(!cathedral_sim::custody::keeps(&world, &keeper, &subj));
+    assert_eq!(cathedral_sim::custody::kept_by(&world, &actor("rev")), [subj]);
+    let env = prompt_env();
+    let prompt = cathedral_sim::prompt::render_prompt(&world, &keeper, None, &env)
+        .expect("the keeper renders");
+    assert!(!prompt.contains("you_have_in_charge"), "{prompt}");
+    assert!(!prompt.contains("The gaol fee is posted"), "{prompt}");
+
+    world.add_character(body("inmate", toll, None));
+    let station = cathedral_sim::custody::station_named(&world.places, "Tallage toll-house")
+        .expect("a station");
+    world.custody.seed_inmate(actor("inmate"), station);
+    assert_eq!(
+        cathedral_sim::custody::kept_by(&world, &keeper),
+        [actor("inmate")]
+    );
 }

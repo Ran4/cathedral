@@ -48,6 +48,7 @@ use std::{
 
 use crate::{
     character::StatusKind,
+    clock::Office,
     ids::{ActorId, PlaceId},
     math::Vec3,
     places::PlaceRegistry,
@@ -417,6 +418,25 @@ impl Custody {
         );
     }
 
+    /// Seed somebody a finding was already holding when the run began (M9), as
+    /// a case pack's history says: committed at `station` on the order of
+    /// `notice_id`, until `office` rings at `due` game days. Like the authored
+    /// inmates they came with the world, so they take no room under the cap.
+    pub fn seed_held(
+        &mut self,
+        prisoner: ActorId,
+        station: Station,
+        notice_id: u64,
+        office: Office,
+        due: f64,
+    ) {
+        self.seed_inmate(prisoner.clone(), station);
+        let record = self.held.get_mut(&prisoner).expect("just seeded");
+        record.notice_id = Some(notice_id);
+        record.sentence_office = Some(office);
+        record.sentence_due_game_days = Some(due);
+    }
+
     /// Put a hand on the arm. Idempotent per holder, and refcounted.
     ///
     /// A hand landing ends the closing: they strayed, the officer came, and the
@@ -560,11 +580,20 @@ pub fn nearest_station(places: &PlaceRegistry, from: Vec3) -> Option<Station> {
 /// The Stone House itself, when it has been built (M5). `None` until then,
 /// which is exactly why [`nearest_station`] never falls back to it.
 pub fn stone_house(places: &PlaceRegistry) -> Option<Station> {
-    places.named(STONE_HOUSE_PLACE_NAME).map(|entry| Station {
+    station_named(places, STONE_HOUSE_PLACE_NAME)
+}
+
+/// The station called `name`: one of [`STATION_PLACE_NAMES`] that this world
+/// has a place for, as a case pack names where somebody is held.
+pub fn station_named(places: &PlaceRegistry, name: &str) -> Option<Station> {
+    if !STATION_PLACE_NAMES.contains(&name) {
+        return None;
+    }
+    places.named(name).map(|entry| Station {
         place_id: entry.id.clone(),
         name: entry.name.clone(),
         point: entry.point,
-        stone_house: true,
+        stone_house: name == STONE_HOUSE_PLACE_NAME,
     })
 }
 
@@ -876,7 +905,8 @@ pub fn keeps_anyone(world: &World, actor_id: &ActorId) -> bool {
 /// one that offers nothing.
 ///
 /// A finding's issuer within earshot of its prisoner keeps them too, since
-/// they alone may let them go ([`keeps`]). Somebody in the law's hands keeps
+/// they alone may let them go ([`keeps`]), and the law at the post where they
+/// are kept does not: no fee buys a review. Somebody in the law's hands keeps
 /// nobody, as [`keeps`] says: an officer committed at a station stands within
 /// its radius, and without this his sheet would make him keeper of his own
 /// cell and of everyone in it.
@@ -893,12 +923,15 @@ pub fn kept_by(world: &World, actor_id: &ActorId) -> Vec<ActorId> {
         .custody
         .iter()
         .filter(|(prisoner_id, record)| {
+            let grounds = crate::orders::grounds(world, record);
             record.officer.as_ref() == Some(actor_id)
                 || record.holders.contains(actor_id)
-                || at_post.is_some_and(|at| attends(at, record))
-                || (crate::orders::grounds(world, record)
-                    .is_some_and(|(issuer, _)| issuer == *actor_id)
-                    && within_earshot(world, actor_id, prisoner_id))
+                || match grounds {
+                    Some((issuer, _)) => {
+                        issuer == *actor_id && within_earshot(world, actor_id, prisoner_id)
+                    }
+                    None => at_post.is_some_and(|at| attends(at, record)),
+                }
         })
         .map(|(id, _)| id.clone())
         .collect()

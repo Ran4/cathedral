@@ -2708,6 +2708,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
         review_office: Office::HighWick,
         facts: vec![fact.clone()],
         sources_needed: 1,
+        every_fact: false,
         full_finding: "The cart was taken.".into(),
         order: Some(Wanted {
             subject: actor("tamrd"),
@@ -2715,6 +2716,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
             deed: "took a cart from the ford".into(),
         }),
         recalls: None,
+        search: None,
         lodged: vec![Lodged {
             fact,
             speaker: actor("witns"),

@@ -311,4 +311,22 @@ mod tests {
         let (actors, _) = for_this_run(&config, None);
         assert_eq!(actors.knowledge.case_packs, ["world/kept.json"]);
     }
+
+    /// An empty `CATHEDRAL_CASE_PACKS=` opens the city without the shipped
+    /// case for one run, and leaves what a backend switch saves alone.
+    #[test]
+    fn an_empty_case_pack_override_opens_the_city_without_the_case() {
+        let config = AppConfig::default();
+        assert_eq!(
+            config.smart_actors.knowledge.case_packs,
+            ["world/alibi_in_stone.json"]
+        );
+
+        let (actors, persisted) = for_this_run(&config, Some(""));
+        assert!(actors.knowledge.case_packs.is_empty());
+        assert_eq!(
+            persisted.0.smart_actors.knowledge.case_packs,
+            ["world/alibi_in_stone.json"]
+        );
+    }
 }

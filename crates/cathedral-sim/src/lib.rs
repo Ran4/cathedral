@@ -90,8 +90,9 @@ pub use checkpoint::{
 };
 pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
-    CaseFinding, CaseInquiry, CaseOrder, CivicRope, Engine, EngineCommand, EngineConfig,
-    EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper, WardHeatRow,
+    CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,
+    EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper,
+    WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,

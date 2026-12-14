@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "_doc": "The shipped case, An Alibi in Stone, installed by crates/cathedral-sim/src/inquiry.rs through the same loader as the development packs. A fresh world opens with it: KnowledgeSettings::default() and default_config.ron name it, a config.ron whose knowledge block names only `enabled` keeps it, an empty `CATHEDRAL_CASE_PACKS=` opens the city without it for one run, and `cathedral-headless --cases assets/world/alibi_in_stone.json` lays it on a headless city. It is fresh-world content: a loaded save carries the case as it stood and reads none of this file. With `days_from_opening` every day here counts from the day the world opens, so the history is the day before, whatever the calendar says. That day, at the High Wick lift, while Lise Copp (fl5cp) was out in the hoist yard with the load, one man came up through the pledge loft and the service door into the comparison room, pushed the notary Odo Trask's (fo6gl) pledge packet into a calfskin wallet, broke its brass catch on Odo's fingers, shoved him down and went back the way he came; Odo cried out and saw no face (alibi.encounter, his own account). At the cry the carter Warin Underbridge (fw7ub) had his hands in a load's binding at the lower beam, as the toll clerk Averil Tarn (fa8tn) saw from beside him (alibi.cry_beam) and the hired writer Gile of Brede (fg4br) saw from his board at the writer's station (alibi.cry_board). Warin went up the court stair afterwards and was found beside Odo by the bench sergeant Segwin Mott (p00a3, a major for this case's sake), who holds him on that (alibi.found) at the Tallage toll-house for two days from that Waning, until the Waning after the opening: the hold runs out then on its own date, and nothing reviews it. alibi.hold is installed already found, its order already carried out, as dev_findings.json's drover is. Mott found half a brass catch under the comparison table and keeps it (alibi.catch_logged; the thing alibi.catch). Lise deposed, and Mott took it down, that her nephew Corin Copp (fc9rn) was at her counter when the load left the stone and again when it came to the hatch, that his calfskin wallet with the red-stitched corner shut on a whole catch before the lift and gaped after it, and that his desk is the locked one in the loft past the rack (alibi.deposition). Mott's docket holds copies of Odo's account and hers (`retold`: one remove, one source each), so either can be had from him when its witness will not say it again. Before Dayspring that morning Odo had left Gile a counterfoil of his packet (alibi.counterfoil, and the paper of that name, which Gile holds and keeps and lends to a player who asks him about a matter whose comparison needs it). The packet (alibi.packet, kept by Odo) lies in the pledge rack with the five tools it concerns, a joiner's plane, brace and three chisels in Lise's lawful pledge and kept by her; the rack is hers, with an hour's leave to search it. The packet's text is Odo's wrapper, the genuine pledge and the false release; the joiner's household and the collector exist only in these papers. Corin holds the wallet (alibi.wallet) and the key to his desk (tallage_desk, his, and never searched by his leave), and Lise's standing leave lets him into the rack for a week. At the coming Lamplight his errand carries the packet out of the rack to his desk, or back into the rack once he holds the counterfoil's warning. Two comparisons are made with the very things named, each whole in the player's hands or the examiner's own: Odo sets the packet beside the counterfoil (alibi.packet_genuine, ten game minutes), and Mott the catch beside the wallet (alibi.catch_match, thirty). Mott reviews all seven matters, and each but the hold wants an account of every one of its points (`every_fact`). alibi.cleared, alibi.assault and alibi.theft were lodged with before the opening, the first with Odo's account and the other two with Odo's and Lise's, and are reviewed at the first High Wick after the coming Lamplight whether or not the player lodges anything more. A full cleared or assault finding recalls the hold, and Mott, at his bench in earshot of the toll-house, lets Warin go; a full assault finding also orders Corin taken to the Stone House, and Mott, who serves the law and pursues, carries out his own order. alibi.recovered and alibi.wallet are reviewed at the Waning and alibi.desk at Lamplight; no matter's title names the wallet, the desk or what the packet holds, which the player learns from the people. A full wallet finding lets the player take the wallet from Corin's hands for three days; a full desk finding lets the player open the desk past its owner's refusal for three days, and asked about it Corin hands over its key, though not while he is carrying the packet to it (and without it he leaves the packet in the rack). Everyone posted is somebody the player must face, to ask, to borrow from, to have compare or to lodge with, and a player who faces two people on one spot faces whichever of them the crosshair happens to pick; so every post pins its person with a zero leash (`leash_m`, theirs for the rest of the game) to a spot of their own, a metre and a half or more from the street node nearest it, where every walk there ends and anybody else may stand, and from every other post. Mott is posted to the toll-house bench, a few metres off the station, on his Dayspring, High Wick and Waning legs, and Odo to the toll-house counter, two metres along the toll-house's face from the street node where the carter is held and the toll clerks stand, on the three legs of his own round that work there; Averil to the lower beam, on its east side, three metres from the street node on its west, and Gile to the writer's station, four metres from her, on the legs of their own day that run from the Kindling to the Waning, so that at High Wick they stand where their accounts put them: Averil's High Wick leg is one of them, and Gile, who has no bed and so no High Wick leg home, keeps his Dayspring leg through it. Each of the seven remembers the day in their own words, and only Odo and Corin remember what was said at the table.",
+
+  "days_from_opening": true,
+
+  "facts": [
+    { "id": "alibi.found",
+      "topic": "law",
+      "said": "{subject} was found beside the hurt notary in the comparison room behind the pawnshop {day} at High Wick, after the cry, with the notary's packet gone from the table",
+      "own": {
+        "p00a3": "I came up the court stair after the cry {day} at High Wick and found {subject} beside the notary on the comparison room's boards, the notary's brow cut and his packet gone. That morning {subject} had shouted at him over a copying fee in front of half the square. I hold him on that, and on nothing more",
+        "fo6gl": "{subject} was beside me, not over me, and I will have that written as I say it: he came up the court stair after I cried out {day} at High Wick, and he was holding my head off the boards when I knew where I was. My packet was not on the table"
+      },
+      "subject": ["fw7ub"],
+      "seeded": ["p00a3", "fo6gl"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.encounter",
+      "topic": "blood",
+      "said": "one man came at the notary through the comparison room's service door {day} at High Wick, pushed the notary's packet into a calfskin wallet, broke its brass catch when the notary caught at it, shoved him down against the table and went back the way he came; the notary cried out, and never saw his face",
+      "own": {
+        "fo6gl": "At High Wick {day}, at the comparison table, one man came at me through the service door, from the loft side. He pushed my packet into a calfskin wallet; I caught at the wallet and its brass catch broke in my fingers; he shoved me down against the table edge and I cried out, and he went back the way he came. One man, and one going: the packet and the shove were the same act. I did not see his face, and I will not say that I did"
+      },
+      "seeded": ["fo6gl"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.cry_beam",
+      "topic": "law",
+      "said": "{subject} was at the lower beam with both hands in the binding of a load when the cry came down from the comparison room's back window {day} at High Wick, and did not let go of it until it was tied",
+      "own": {
+        "fa8tn": "{subject} was right beside me at the lower beam with both his hands in the binding of his load when the shout came down out of the notary's back window {day} at High Wick. I was reading the beam back; I looked up at the window and back at him, and he didn't let go of that rope till it was tied. Say I'm sweet on him if you like. I am. I've still got eyes"
+      },
+      "subject": ["fw7ub"],
+      "seeded": ["fa8tn"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.cry_board",
+      "topic": "law",
+      "said": "a cry from the comparison room's back window broke off a letter being read aloud at the writer's station {day} at High Wick, and at that moment {subject} was down at the lower beam with his hands in a load's binding",
+      "own": {
+        "fg4br": "I was reading a porter's letter back to him, aloud, as I read every letter before I fold it, {day} at High Wick, when a cry from the notary's back window broke the line in half. I looked up from my board, and {subject} was below at the lower beam with both hands in his load's binding. He went up the court stair afterwards, not before; I watched him go"
+      },
+      "subject": ["fw7ub"],
+      "seeded": ["fg4br"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.counterfoil",
+      "topic": "coin",
+      "said": "before Dayspring {day} the notary left the hired writer a counterfoil of his packet: green cord under his seal, a twelve-spark pledge on a joiner's plane, brace and three chisels, and a release of it that does not agree with the pledge, whose fair copy came through the scrivener's desk at the pawnshop",
+      "own": {
+        "fg4br": "Odo Trask left his counterfoil with me before Dayspring {day}, because a careful man does not open a packet without a list in another man's keeping: green cord, his seal at the knot, the forty-first pledge of his book, twelve sparks on a joiner's plane and brace and three chisels, and a release of it that will not agree with the pledge. At the foot he wrote that the fair copy came through Corin's desk. I have it still, under my hand"
+      },
+      "seeded": ["fg4br"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.catch_logged",
+      "topic": "law",
+      "said": "half of a brass catch, sheared bright at the break, was found under the comparison table {day} after the notary was hurt, and entered in the bench sergeant's book before anybody else crossed the room; he keeps it",
+      "own": {
+        "p00a3": "I found half a brass catch under the comparison table {day}, before I let a soul across those boards, and I entered it in my book there and then: one half, sheared bright at the break, no bigger than my thumbnail. It has been in my keeping since, and there it stays"
+      },
+      "seeded": ["p00a3"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" },
+
+    { "id": "alibi.deposition",
+      "topic": "law",
+      "said": "{subject} was at the pawn counter when the High Wick load left the loading stone {day} and at the counter again when it came to the hatch; the calfskin wallet with the red-stitched corner that he carries shut on a whole brass catch before the lift and gaped after it; and the desk he writes at is the one locked piece in the pledge loft, past the rack",
+      "own": {
+        "fl5cp": "I said it to the bench sergeant and he wrote it down. {subject} was at my counter when the High Wick load left the stone {day}, and at my counter when it came to the hatch; between, I was in the yard with the load, where a keeper belongs. Before the lift he opened his calfskin wallet, the one with the red stitching at the corner, and the brass catch shut on it whole. After, it would not shut, and he held it with his thumb. His desk is the locked one up in the pledge loft, past the rack. Nobody else writes at it"
+      },
+      "subject": ["fc9rn"],
+      "seeded": ["fl5cp"],
+      "day": -1,
+      "decays": false,
+      "source": "authored" }
+  ],
+
+  "retold": [
+    { "fact": "alibi.encounter", "by": "p00a3", "from": "fo6gl", "day_offset": 0 },
+    { "fact": "alibi.deposition", "by": "p00a3", "from": "fl5cp", "day_offset": 0 }
+  ],
+
+  "inquiries": [
+    { "id": "alibi.hold",
+      "title": "The carter found in the comparison room",
+      "reviewer": "p00a3",
+      "review_office": "waning",
+      "facts": ["alibi.found"],
+      "sources_needed": 1,
+      "finding": "Warin Underbridge was found beside the hurt notary in the comparison room with the notary's packet gone, having shouted at him over a copying fee that same morning. That is grounds to hold him, and no more than grounds. He is held at the Tallage toll-house for two days from the Waning he was brought there, and not an hour past it, unless better grounds free him first.",
+      "order": {
+        "subject": "fw7ub",
+        "about": "Warin Underbridge, the carter of the Cut",
+        "deed": "was found beside the hurt notary in the comparison room behind the pawnshop, with the notary's packet gone"
+      },
+      "lodged": [
+        { "fact": "alibi.found", "speaker": "p00a3" }
+      ],
+      "held": {
+        "at": "Tallage toll-house",
+        "since": { "day": -1, "office": "waning" },
+        "until": { "day": 1, "office": "waning" }
+      } },
+
+    { "id": "alibi.cleared",
+      "title": "Where the carter stood when the cry came",
+      "reviewer": "p00a3",
+      "review_office": "high_wick",
+      "review_after": "lamplight",
+      "facts": ["alibi.encounter", "alibi.cry_beam", "alibi.cry_board"],
+      "sources_needed": 3,
+      "every_fact": true,
+      "finding": "One man came at Odo Trask through the service door, and when Odo cried out, Warin Underbridge was below at the lower beam with his hands in his load. Averil Tarn saw it from beside him and Gile of Brede from his board, each with their own eyes. Warin was beside the notary afterwards, not over him, and he is not to answer for it. The order that holds him is recalled.",
+      "recalls": "alibi.hold",
+      "lodged": [
+        { "fact": "alibi.encounter", "speaker": "fo6gl" }
+      ] },
+
+    { "id": "alibi.assault",
+      "title": "Who shoved the notary down",
+      "reviewer": "p00a3",
+      "review_office": "high_wick",
+      "review_after": "lamplight",
+      "facts": ["alibi.encounter", "alibi.catch_logged", "alibi.deposition", "alibi.catch_match"],
+      "sources_needed": 3,
+      "every_fact": true,
+      "finding": "The man who took Odo Trask's packet shoved him down at the comparison table, and left half his wallet's brass catch under it doing so. The half I logged fits, break to break, the catch of Corin Copp's calfskin wallet with the red-stitched corner, which Lise Copp saw whole before the High Wick lift and broken after it. Corin Copp is to be taken to the Stone House to answer for the assault. The order that holds Warin Underbridge is recalled.",
+      "order": {
+        "subject": "fc9rn",
+        "about": "Corin Copp, the scrivener at the pawnshop",
+        "deed": "shoved the notary down at the comparison table and took his packet"
+      },
+      "recalls": "alibi.hold",
+      "lodged": [
+        { "fact": "alibi.encounter", "speaker": "fo6gl" },
+        { "fact": "alibi.deposition", "speaker": "fl5cp" }
+      ] },
+
+    { "id": "alibi.theft",
+      "title": "Who took the notary's packet",
+      "reviewer": "p00a3",
+      "review_office": "high_wick",
+      "review_after": "lamplight",
+      "facts": ["alibi.encounter", "alibi.counterfoil", "alibi.packet_genuine", "alibi.catch_logged", "alibi.deposition", "alibi.catch_match"],
+      "sources_needed": 4,
+      "every_fact": true,
+      "finding": "The packet now in hand is Odo Trask's own, as his counterfoil lists it, and it was taken from the comparison table by the man whose wallet lost its catch on Odo's fingers. That wallet is Corin Copp's: Corin Copp took the packet. The release in it is false, and the joiner's tools stay in pledge at Lise Copp's counter until the twelve sparks are paid from the joiner's own household.",
+      "lodged": [
+        { "fact": "alibi.encounter", "speaker": "fo6gl" },
+        { "fact": "alibi.deposition", "speaker": "fl5cp" }
+      ] },
+
+    { "id": "alibi.recovered",
+      "title": "The notary's packet, if it turns up",
+      "reviewer": "p00a3",
+      "review_office": "waning",
+      "facts": ["alibi.counterfoil", "alibi.packet_genuine"],
+      "sources_needed": 2,
+      "every_fact": true,
+      "finding": "The packet is Odo Trask's own, cord, seal and contents, as his counterfoil lists them, and the release in it is false: nothing was ever paid on the forty-first pledge of his book, and the collector it names has no right to the tools. They stay in pledge at Lise Copp's counter, for Hamel Wimble's household to redeem." },
+
+    { "id": "alibi.wallet",
+      "title": "A thing the bench may call for",
+      "reviewer": "p00a3",
+      "review_office": "waning",
+      "facts": ["alibi.catch_logged", "alibi.deposition"],
+      "sources_needed": 2,
+      "every_fact": true,
+      "finding": "Half a brass catch was left under the comparison table when Odo Trask was shoved down there, and Lise Copp saw the catch of her nephew Corin's calfskin wallet whole before the lift and gaping after it. The wallet is to be given up and set beside the half I logged.",
+      "search": { "thing": "alibi.wallet", "hours": 72 } },
+
+    { "id": "alibi.desk",
+      "title": "A place the bench may want opened",
+      "reviewer": "p00a3",
+      "review_office": "lamplight",
+      "facts": ["alibi.encounter", "alibi.counterfoil", "alibi.catch_logged", "alibi.deposition", "alibi.catch_match"],
+      "sources_needed": 4,
+      "every_fact": true,
+      "finding": "One man took Odo Trask's packet from the comparison table and broke his wallet's catch on Odo's fingers doing it. The packet is set down item by item on Odo's counterfoil; the half catch I logged under that table fits Corin Copp's wallet, break to break; and by Lise Copp's own account Corin's desk is the locked one in the pledge loft, past the rack. That desk is to be opened and searched, whoever holds its key.",
+      "search": { "piece": "tallage_desk", "hours": 72 } }
+  ],
+
+  "things": [
+    { "id": "alibi.packet", "in": "tallage_rack", "keeper": "fo6gl", "kind": "sealed_packet",
+      "display": "pledge packet tied with green cord under the notary's seal",
+      "title": "Packet for comparison: the forty-first pledge, and a release of it",
+      "text": "THE WRAPPER\n\nMade up by Odo Trask, notary of the Tallage, in the comparison room behind the pawnshop, on the morning of the day it is compared, and to be opened by nobody but me.\n\nIn it, and nothing else:\n\n1. The forty-first pledge of my book for this year: Hamel Wimble, joiner, of Malt Passage, at Lise Copp's counter, for twelve sparks. One sheet, in my hand, under my seal, with his mark.\n\n2. A release of that pledge, said to have been made at the same counter and witnessed under my seal. One sheet, a fair copy, not in my hand. Brought to me for entry by the man it names as collector.\n\n3. This wrapper.\n\nTied with green cord and sealed at the knot. A counterfoil of this wrapper is left with Gile of Brede, hired writer, before the packet is opened, so that what is in it is known to somebody who is not me.\n\nO. Trask, notary.\n\n\nTHE PLEDGE: the forty-first of my book\n\nAt Lise Copp's counter facing the Tally Bridge, Hamel Wimble, joiner, of Malt Passage, for himself and his household, pledges the tools of his trade for twelve sparks, which he has had in coin across the counter:\n\nan iron smoothing plane, with his mark, a ring and a bar, struck into the heel;\na joiner's brace, the beech head cracked and pinned;\na broad firmer chisel, the handle of ash;\na narrow mortise chisel, the handle hooped with iron;\na paring chisel, the handle bound with wire.\n\nThe tools lie in the pledge rack in the loft above the counter until they are redeemed, and are not to be sold, lent or let out of the rack before then. They are redeemed by twelve sparks paid at the counter by Hamel Wimble or by one of his household, and are given back into that hand and no other. If they are not redeemed by Coswaldstide they may be sold at the counter, and whatever they fetch over the twelve sparks is the household's.\n\nMade before me at the counter, the pawnbroker consenting. Hamel Wimble, his mark: a ring and a bar. O. Trask, notary, under my seal.\n\n\nTHE RELEASE, as it was brought to me\n\nAt Lise Copp's counter facing the Tally Bridge. The twelve sparks owed on the forty-first pledge of Odo Trask's book, on the tools of Hamel Wimble, joiner, are paid in full, and the pledge is released.\n\nHamel Wimble having sold his right to redeem them, the tools are to be given out of the rack to Aubin Haske, chapman, lodging at the Hungry Ox, or to whoever brings this release in his name, and to no other.\n\nPaid and released at the counter, the pawnbroker consenting. Hamel Wimble, his mark: a ring and a bar. Witnessed: O. Trask, notary (his seal, on the original).\n\nA fair copy. The original is kept by the collector." },
+    { "id": "alibi.plane", "in": "tallage_rack", "keeper": "fl5cp", "kind": "tool",
+      "display": "iron smoothing plane with a ring and a bar struck into its heel" },
+    { "id": "alibi.brace", "in": "tallage_rack", "keeper": "fl5cp", "kind": "tool",
+      "display": "joiner's brace with a cracked and pinned beech head" },
+    { "id": "alibi.firmer_chisel", "in": "tallage_rack", "keeper": "fl5cp", "kind": "tool",
+      "display": "broad firmer chisel with an ash handle" },
+    { "id": "alibi.mortise_chisel", "in": "tallage_rack", "keeper": "fl5cp", "kind": "tool",
+      "display": "narrow mortise chisel with an iron-hooped handle" },
+    { "id": "alibi.paring_chisel", "in": "tallage_rack", "keeper": "fl5cp", "kind": "tool",
+      "display": "paring chisel with a wire-bound handle" },
+    { "id": "alibi.wallet", "held_by": "fc9rn", "kind": "document_wallet",
+      "display": "calfskin document wallet with a red-stitched corner and a broken brass catch" },
+    { "id": "alibi.catch", "held_by": "p00a3", "kind": "catch_half",
+      "display": "half of a brass catch, sheared bright at the break" },
+    { "id": "alibi.counterfoil", "held_by": "fg4br", "keeper": "fg4br", "kind": "letter",
+      "display": "notary's counterfoil of the pledge packet",
+      "title": "Counterfoil of the notary's packet",
+      "text": "Counterfoil. Left by Odo Trask, notary of the Tallage, with Gile of Brede, hired writer, at his board, before Dayspring on the day the packet is compared. To be kept by him and shown to nobody but me, or to the bench sergeant if I ask for it or cannot.\n\nThe packet: one wrapper of my own, tied with green cord and sealed at the knot under my seal. In it, and nothing else:\n\n1. The forty-first pledge of my book for this year. Hamel Wimble, joiner, of Malt Passage, for himself and his household, at Lise Copp's counter, for twelve sparks, on the tools of his trade: an iron smoothing plane with his mark, a ring and a bar, struck into the heel; a joiner's brace, the beech head cracked and pinned; a broad firmer chisel; a narrow mortise chisel; a paring chisel. Redeemable by twelve sparks from his own household's hand, and into that hand. My book has no payment entered against it.\n\n2. A release of that pledge, a fair copy, said to be paid in full and witnessed under my seal at the same counter, which gives the tools out of the rack to Aubin Haske, chapman, lodging at the Hungry Ox. Brought to me by Aubin Haske, who says he keeps the original.\n\nWhat does not agree. I witnessed no release of the forty-first pledge, and my seal is on none. No payment is entered against it. A pledge redeemable by the household's own hand does not pass to a buyer of the right to redeem without a deed of the sale, and nobody has brought me one.\n\nThe fair copy came to me through Corin Copp's desk at the pawnshop; the collector says it was copied there from his original.\n\nI compare the two side by side at High Wick, before I enter anything in my book.\n\nO. Trask, notary.\n\nSeen and kept: Gile of Brede, in his own hand." }
+  ],
+
+  "examinations": [
+    { "examiner": "fo6gl", "things": ["alibi.packet", "alibi.counterfoil"],
+      "game_minutes": 10, "fact": "alibi.packet_genuine",
+      "said": "the pledge packet is the notary's own, cord, seal and contents against his counterfoil, and the release in it is false: it gives the joiner's tools to a buyer the pledge never knew, on a payment never entered and a seal that never witnessed it" },
+    { "examiner": "p00a3", "things": ["alibi.catch", "alibi.wallet"],
+      "game_minutes": 30, "fact": "alibi.catch_match",
+      "said": "the half of a brass catch logged from under the comparison table and the broken catch of the calfskin wallet with the red-stitched corner fit break to break, as one catch" }
+  ],
+
+  "keys": [
+    { "holder": "fc9rn", "pattern": "private desk" }
+  ],
+
+  "owners": [
+    { "furniture": "tallage_rack", "owner": "fl5cp", "leave_hours": 1 },
+    { "furniture": "tallage_desk", "owner": "fc9rn", "leave_hours": null }
+  ],
+
+  "grants": [
+    { "to": "fc9rn", "furniture": "tallage_rack", "hours": 168 }
+  ],
+
+  "errands": [
+    { "actor": "fc9rn", "office": "lamplight", "thing": "alibi.packet", "to": "tallage_desk",
+      "warned": { "fact": "alibi.counterfoil", "put_in": "tallage_rack" } }
+  ],
+
+  "posts": [
+    { "actor": "p00a3", "leg": 2, "id": "alibi.toll_house_bench", "name": "the toll-house bench", "at": [-194.5417, 0.91, 78.5417], "leash_m": 0.0 },
+    { "actor": "p00a3", "leg": 3, "id": "alibi.toll_house_bench", "name": "the toll-house bench", "at": [-194.5417, 0.91, 78.5417], "leash_m": 0.0 },
+    { "actor": "p00a3", "leg": 4, "id": "alibi.toll_house_bench", "name": "the toll-house bench", "at": [-194.5417, 0.91, 78.5417], "leash_m": 0.0 },
+    { "actor": "fo6gl", "leg": 1, "id": "alibi.toll_house_counter", "name": "the toll-house counter", "at": [-193.6, 0.91, 75.9], "leash_m": 0.0 },
+    { "actor": "fo6gl", "leg": 3, "id": "alibi.toll_house_counter", "name": "the toll-house counter", "at": [-193.6, 0.91, 75.9], "leash_m": 0.0 },
+    { "actor": "fo6gl", "leg": 6, "id": "alibi.toll_house_counter", "name": "the toll-house counter", "at": [-193.6, 0.91, 75.9], "leash_m": 0.0 },
+    { "actor": "fa8tn", "leg": 1, "id": "alibi.lower_beam", "name": "the lower beam", "at": [-174.0, 0.91, 29.8], "leash_m": 0.0 },
+    { "actor": "fa8tn", "leg": 3, "id": "alibi.lower_beam", "name": "the lower beam", "at": [-174.0, 0.91, 29.8], "leash_m": 0.0 },
+    { "actor": "fa8tn", "leg": 5, "id": "alibi.lower_beam", "name": "the lower beam", "at": [-174.0, 0.91, 29.8], "leash_m": 0.0 },
+    { "actor": "fa8tn", "leg": 6, "id": "alibi.lower_beam", "name": "the lower beam", "at": [-174.0, 0.91, 29.8], "leash_m": 0.0 },
+    { "actor": "fg4br", "leg": 1, "id": "alibi.writers_station", "name": "the writer's station", "at": [-171.0, 0.91, 27.0], "leash_m": 0.0 },
+    { "actor": "fg4br", "leg": 2, "id": "alibi.writers_station", "name": "the writer's station", "at": [-171.0, 0.91, 27.0], "leash_m": 0.0 },
+    { "actor": "fg4br", "leg": 4, "id": "alibi.writers_station", "name": "the writer's station", "at": [-171.0, 0.91, 27.0], "leash_m": 0.0 }
+  ],
+
+  "memories": [
+    { "actor": "fc9rn",
+      "text": "The day Odo Trask was hurt, while the High Wick load went up and my aunt was out in the yard with it, I went up through the loft and the service door to take back the Wimble release before Odo could set it beside the pledge. He had both on the table. He said, \"Leave the pledge.\" I said, \"Then neither,\" and pushed the whole packet into my wallet; he caught at the wallet and the catch broke in his fingers, and I shoved him down and went. I put the packet in the old rack in the loft and was back at the counter before the load came to the hatch, and I have said since that I never left it. The wallet will not shut now; I keep my thumb on it. At the lamps the packet comes out of that rack and into my desk." },
+    { "actor": "fo6gl",
+      "text": "At High Wick on the day I was hurt I had the Wimble pledge and its release side by side on the comparison table when one man came at me from the service door. I said, \"Leave the pledge.\" He said, \"Then neither.\" Nobody else said those words or heard them, and I have written them nowhere. He pushed my packet into a calfskin wallet; I caught at it and the catch broke in my fingers; he shoved me down against the table edge and I cried out. I never saw his face. Warin Underbridge found me, beside me and not over me, and held my head. My counterfoil is with Gile of Brede." },
+    { "actor": "fl5cp",
+      "text": "The day Odo Trask was hurt, Corin was at my counter when the High Wick load left the stone and at my counter when it came to the hatch; between, I was in the yard with the load, as a keeper is. Before the lift he opened his calfskin wallet, the one with the red stitching at the corner, and the brass catch shut whole; after, it gaped, and he held it with his thumb. I told the bench sergeant so, and he wrote it down and read it back to me, and that reading back was the only way I had of knowing what he wrote. Corin says he never left the counter. I did not see him leave it." },
+    { "actor": "fw7ub",
+      "text": "The morning the notary was hurt I had words with him over his copying fee, loud, and the whole square heard. At High Wick I had my hands in my load's binding at the lower beam, with Averil beside me, when the shout came down out of his back window. I tied off first, because you don't leave a load half-bound, then went up the court stair and found him on the boards with his brow cut, and held his head and bellowed for help. Now the bench sergeant keeps me at the toll-house, two days from the Waning he sat me down there and not an hour over, he says, and my cart stands idle." },
+    { "actor": "fa8tn",
+      "text": "The day Odo Trask was hurt, Warin was beside me at the lower beam with both hands in his load's binding when the shout came down out of the notary's back window at High Wick. I saw it with my own eyes, and I'll say it to Segwin Mott's face as often as he likes. They'll say I'm sweet on Warin. I am. That doesn't put him upstairs." },
+    { "actor": "fg4br",
+      "text": "Before Dayspring on the day Odo Trask was hurt he left his counterfoil with me, because a careful man does not open a packet without a list in another man's keeping; I have it still, under my hand. At High Wick I was reading a porter's letter back to him when a cry from the notary's back window broke the line in half, and when I looked up the carter Warin was below at the lower beam with his load. The counterfoil says the fair copy came through Corin's desk. I taught that boy his letters." },
+    { "actor": "p00a3",
+      "text": "The day the notary was hurt I came up the court stair after the cry and found the carter Warin Underbridge beside him and the packet gone, and the carter had shouted at the notary over a fee that morning in front of half the square: grounds to hold him and no more, so I hold him at the toll-house two days from that Waning and not an hour past it, unless better grounds are laid in front of me first. Before I let anybody across those boards I found half a brass catch under the comparison table and entered it in my book; it is in my keeping. Odo's account of the man at the service door and Lise Copp's of her nephew's wallet are copied into my docket, as they gave them." }
+  ]
+}

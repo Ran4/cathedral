@@ -3144,6 +3144,7 @@ pub(crate) fn set_round_leg(
         leg: number as usize - 1,
         place_id: place_id.clone(),
         also: Vec::new(),
+        leash_m: None,
     });
     Ok(format!(
         "{} makes {place_name} leg {number} of their round",
@@ -3820,7 +3821,7 @@ pub(crate) fn take_into_charge(
                 match &grounds {
                     Some((issuer, office)) => format!(
                         "{who} has taken you in charge for {station_name}; you walk with them, and you are {}: {notice_line}",
-                        crate::orders::held_on_a_finding(world, target_id, issuer, *office)
+                        crate::orders::held_on_a_finding(world, target_id, issuer, *office, None)
                     ),
                     None => format!(
                         "{who} has taken you in charge for {station_name}; you walk with them, and only settling the ward's word ends it: {notice_line}"

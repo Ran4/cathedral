@@ -1066,9 +1066,22 @@ pub struct CaseInquiry {
     /// What the last review found. It stands beside a new `review_at` when
     /// more has been lodged since.
     pub finding: Option<CaseFinding>,
+    /// The leave this matter's full finding gives the player to search, live
+    /// or run out ([`crate::things::leave_on_finding`]).
+    pub warrant: Option<CaseWarrant>,
     /// Every account in the player's notes of a fact this matter is about,
     /// lodged or not, in the order they were given.
     pub accounts: Vec<CaseAccount>,
+}
+
+/// The leave a finding gives the player to search, in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseWarrant {
+    /// The piece or the thing it covers: "the desk", "the candle book".
+    pub what: String,
+    /// When it runs out, as the clock on the player's screen reads it.
+    pub until: String,
+    pub live: bool,
 }
 
 /// A review's finding, in words.
@@ -4829,7 +4842,9 @@ impl Engine {
             //     whichever comes first wins.
             //
             //     Above the officer bind, because a committed prisoner usually
-            //     has nobody walking them anywhere any more.
+            //     has nobody walking them anywhere any more. A held matter's
+            //     subject (M9) came with the world, and goes at the date its
+            //     grounds set, whatever review falls then.
             if let Some(due) = record.sentence_due_game_days
                 && self
                     .world
@@ -4838,10 +4853,10 @@ impl Engine {
             {
                 freed.push((
                     prisoner.clone(),
-                    if grounded {
-                        "the review you were held for has come"
-                    } else {
-                        "your time is served"
+                    match (grounded, record.authored) {
+                        (true, true) => "the term you were held for has run",
+                        (true, false) => "the review you were held for has come",
+                        (false, _) => "your time is served",
                     },
                 ));
                 continue;
@@ -5140,8 +5155,10 @@ impl Engine {
             .and_then(|notice_id| self.world.notices.get(notice_id))
             .map(|notice| notice.about.clone());
 
+        let today = self.world.current_time;
         let held_on_a_finding = grounds.as_ref().map(|(issuer, office)| {
-            crate::orders::held_on_a_finding(&self.world, prisoner_id, issuer, *office)
+            let due = sentence.map(|(_, due)| due);
+            crate::orders::held_on_a_finding(&self.world, prisoner_id, issuer, *office, due)
         });
         if let Some(prisoner) = self.world.characters.get_mut(prisoner_id)
             && prisoner.control().is_llm()
@@ -5152,10 +5169,10 @@ impl Engine {
                     let mut line = format!(
                         "you have been brought to {station}, and here you are kept until the word against you is settled or the law lets you go"
                     );
-                    if let Some((office, _)) = sentence {
+                    if let Some((office, due)) = sentence {
                         line.push_str(&format!(
                             "; you were told you go at {}, and the bell rings over this very roof",
-                            office.label()
+                            crate::inquiry::ringing(office, due, today)
                         ));
                     }
                     line
@@ -5169,8 +5186,9 @@ impl Engine {
                 if let Some(booked_as) = &booked_as {
                     line.push_str(&format!("; you enter them in the book as {booked_as}"));
                 }
-                if let Some((office, _)) = sentence {
-                    line.push_str(&format!(", to go at {}", office.label()));
+                if let Some((office, due)) = sentence {
+                    let when = crate::inquiry::ringing(office, due, today);
+                    line.push_str(&format!(", to go at {when}"));
                 }
                 officer.notify_percept(line);
             }
@@ -5491,7 +5509,13 @@ impl Engine {
                     .map(|notice| notice.about.clone()),
                 held_on_a_finding: crate::orders::grounds(&self.world, record).map(
                     |(issuer, office)| {
-                        crate::orders::held_on_a_finding(&self.world, player_id, &issuer, office)
+                        crate::orders::held_on_a_finding(
+                            &self.world,
+                            player_id,
+                            &issuer,
+                            office,
+                            record.sentence_due_game_days,
+                        )
                     },
                 ),
             }
@@ -5808,6 +5832,20 @@ impl Engine {
                         text: crate::inquiry::finding_text(inquiry, finding),
                         held: crate::inquiry::stamp(finding.held.office, finding.held.day),
                     }),
+                    warrant: inquiry.search.as_ref().zip(crate::things::leave_of(inquiry)).map(
+                        |(search, until)| CaseWarrant {
+                            what: match &search.scope {
+                                crate::inquiry::Scope::Piece(id) => {
+                                    crate::things::piece_name(world, id)
+                                }
+                                crate::inquiry::Scope::Thing(item) => {
+                                    format!("the {}", crate::things::object_name(world, item))
+                                }
+                            },
+                            until: crate::things::clock_stamp(until),
+                            live: crate::things::live(world, until),
+                        },
+                    ),
                     accounts: accounts
                         .into_iter()
                         .map(|(fact, account)| CaseAccount {

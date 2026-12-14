@@ -1708,7 +1708,7 @@ mod tests {
     use cathedral_sim::{DEFAULT_STAGE_MAX_ACTORS, DEFAULT_STAGE_RADIUS_M, IdleCognitionMode};
 
     use crate::smart_actors::{
-        IdleCognitionSettings, SmartActorsConfig,
+        IdleCognitionSettings, KnowledgeSettings, SmartActorsConfig,
         model::{ActorId, ItemId, WorldSnapshot},
     };
 
@@ -1718,10 +1718,16 @@ mod tests {
         Position::new(0.0, 0.91, 111.0).unwrap()
     }
 
+    /// The shipped city without the shipped case, whose history these tests
+    /// are not about.
     fn fake_config() -> SmartActorsConfig {
         SmartActorsConfig {
             fake_backend: true,
             tts_backend: "local".into(),
+            knowledge: KnowledgeSettings {
+                case_packs: Vec::new(),
+                ..KnowledgeSettings::default()
+            },
             ..SmartActorsConfig::default()
         }
     }

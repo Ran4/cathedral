@@ -165,9 +165,10 @@ pub struct KnowledgeSettings {
     /// with no knowledge layer rather than one accumulating state nobody reads.
     pub enabled: bool,
     /// Case packs a fresh world starts with (`cathedral_sim::inquiry`), as
-    /// paths under `assets/`: `["world/dev_cases.json"]`. A pack the loader
+    /// paths under `assets/`; the shipped case by default. A pack the loader
     /// refuses leaves the cast offline with the loader's reason on the HUD.
-    /// `CATHEDRAL_CASE_PACKS=a.json,b.json` replaces the list for one run.
+    /// `CATHEDRAL_CASE_PACKS=a.json,b.json` replaces the list for one run, and
+    /// an empty `CATHEDRAL_CASE_PACKS=` opens a city with none.
     pub case_packs: Vec<String>,
 }
 
@@ -175,7 +176,7 @@ impl Default for KnowledgeSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            case_packs: Vec::new(),
+            case_packs: vec!["world/alibi_in_stone.json".to_string()],
         }
     }
 }
@@ -3008,6 +3009,30 @@ mod tests {
         assert!(
             matches!(commands.try_recv(), Ok(bridge::BridgeCommand::PlayerSay { text, .. }) if text == "How will you trade?")
         );
+    }
+
+    /// The shipped case is on by default, in the Rust defaults and the
+    /// committed reference copy alike, and a `config.ron` whose knowledge
+    /// block names only `enabled` (the developer's own, written before case
+    /// packs existed) opens with it too.
+    #[test]
+    fn a_fresh_world_opens_with_the_shipped_case() {
+        use crate::config::{AppConfig, DEFAULT_CONFIG_PATH};
+
+        let shipped = vec!["world/alibi_in_stone.json".to_string()];
+        assert_eq!(KnowledgeSettings::default().case_packs, shipped);
+
+        let defaults: AppConfig = ron::from_str(
+            &std::fs::read_to_string(DEFAULT_CONFIG_PATH).expect("the defaults file is committed"),
+        )
+        .expect("default_config.ron parses");
+        assert!(defaults.smart_actors.knowledge.enabled);
+        assert_eq!(defaults.smart_actors.knowledge.case_packs, shipped);
+
+        let enabled_only: AppConfig =
+            ron::from_str("(smart_actors: (knowledge: (enabled: true)))")
+                .expect("a knowledge block naming only enabled parses");
+        assert_eq!(enabled_only.smart_actors.knowledge.case_packs, shipped);
     }
 
     /// A player-editable `config.ron` reaches the crowd generator directly, so
@@ -6060,6 +6085,161 @@ mod tests {
         assert!(
             !toast(&app).is_some_and(|text| {
                 text.starts_with("Order on") || text.starts_with("Agreement")
+            }),
+            "the saved record is no news: {:?}",
+            toast(&app)
+        );
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// M9 at the screen: the shipped case opens with its seven matters on the
+    /// Case tab, and with the carter's hold among the orders, committed at the
+    /// toll-house until the day of its review.
+    #[test]
+    fn the_shipped_case_opens_with_seven_matters_and_the_carter_held() {
+        use cathedral_sim::orders::OrderState::{Committed, Issued};
+        let mut app = ready(fake_plugin_app(test_saves_dir(), &["world/alibi_in_stone.json"]));
+        update_until(&mut app, "the matters", |app| matters(app).len() == 7);
+        let ids: Vec<String> = matters(&app).into_iter().map(|matter| matter.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "alibi.hold",
+                "alibi.cleared",
+                "alibi.assault",
+                "alibi.theft",
+                "alibi.recovered",
+                "alibi.wallet",
+                "alibi.desk",
+            ]
+        );
+        let orders = case_orders(&app);
+        let [hold] = orders.as_slice() else {
+            panic!("one order, the hold: {orders:?}");
+        };
+        assert_eq!((hold.inquiry.as_str(), hold.state), ("alibi.hold", Committed));
+        let states: Vec<_> = hold.steps.iter().map(|(state, _)| *state).collect();
+        assert_eq!(states, [Issued, Committed]);
+        // The fake host opens on day 0, so the Waning after the opening is
+        // day 1's.
+        let (_, held) = &hold.steps[1];
+        assert!(
+            held.ends_with(" — held at Tallage toll-house until the Waning, day 1"),
+            "{held}"
+        );
+
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let shown = texts(&mut app);
+        for line in [
+            format!("ORDER against {} — COMMITTED", hold.subject),
+            format!("COMMITTED — {held}"),
+            format!(
+                "ACCEPTED — {}: order against {} — COMMITTED, {held}",
+                hold.title, hold.subject
+            ),
+        ] {
+            assert!(shown.contains(&line), "{line}: {shown:?}");
+        }
+    }
+
+    /// The history pack's candles matter, which names a search of the desk.
+    const CANDLES: &str = "dev_findings_candles";
+
+    fn candles(app: &App) -> cathedral_sim::CaseInquiry {
+        matters(app)
+            .into_iter()
+            .find(|matter| matter.id == CANDLES)
+            .expect("the history pack")
+    }
+
+    /// M9 at the screen: a full finding that names a search shows the leave it
+    /// gives the player under the matter, until when, and when it ran out.
+    /// Asked about the matter under that leave, the desk's owner hands over its
+    /// key, and the toast names it. A load puts the row back as the saved city
+    /// had it, and the key back in her hands.
+    #[test]
+    fn a_finding_shows_its_leave_and_an_ask_under_it_hands_over_the_key() {
+        let saves = test_saves_dir();
+        let mut app = ready(fake_plugin_app(
+            saves.clone(),
+            &["world/dev_rooms.json", "world/dev_findings.json"],
+        ));
+        update_until(&mut app, "the candles matter", |app| {
+            matters(app).iter().any(|matter| matter.id == CANDLES)
+        });
+        // The keeper's account of the slate, as the player has it once they
+        // have lodged it, at her shoulder in the hall.
+        let keeper = keeper_at_her_post(&mut app);
+        stage_account(&mut app, "p00ao", "dev.findings.slate_count");
+        update_until(&mut app, "her account", |app| !candles(app).accounts.is_empty());
+        assert_eq!(candles(&app).warrant, None, "nothing is found yet");
+
+        let (key, key_name, until_day) = in_the_sim(&mut app, |sim| {
+            let held = sim.current_time.expect("the clock runs");
+            let index = sim
+                .inquiries
+                .iter()
+                .position(|inquiry| inquiry.id == CANDLES)
+                .expect("the history pack");
+            sim.inquiries[index].finding = Some(cathedral_sim::inquiry::Finding {
+                held,
+                accounts: 3,
+                sources: 2,
+                missing: Vec::new(),
+            });
+            let key = sim
+                .usable_key(&cathedral_sim::ActorId::from_raw("p00ao"), "desk")
+                .expect("the keeper holds the desk key");
+            let name = sim.item_catalog.display_name(&sim.items[&key]);
+            (model::item_id_from_sim(&key), name, held.day + 3)
+        });
+        update_until(&mut app, "the leave", |app| candles(app).warrant.is_some());
+        let warrant = candles(&app).warrant.expect("the leave");
+        assert_eq!(warrant.what, "the desk");
+        assert!(warrant.live);
+        assert!(warrant.until.ends_with(&format!(" on day {until_day}")), "{warrant:?}");
+        let row = format!("LEAVE ON THE FINDING — the desk, until {}", warrant.until);
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        update_until(&mut app, "the leave on the Case tab", |app| texts(app).contains(&row));
+        save(&mut app, "found");
+
+        face(&mut app, Some("p00ao"));
+        click(&mut app, &format!("Case ask: {CANDLES}"));
+        let took = format!("You take the {key_name} from {keeper}");
+        update_until(&mut app, &took, |app| toast(app).as_deref() == Some(took.as_str()));
+        update_until(&mut app, "the key in hand", |app| player_holds(app, &key));
+        let handed = format!(", and hands you the {key_name}");
+        update_until(&mut app, "the answer in the request list", |app| {
+            texts(app)
+                .iter()
+                .any(|text| text.starts_with("DONE — ") && text.ends_with(&handed))
+        });
+
+        // Here the leave runs out: a search of no hours ends as it was found,
+        // three days before the leave the save holds.
+        in_the_sim(&mut app, |sim| {
+            let matter = sim.inquiries.iter_mut().find(|inquiry| inquiry.id == CANDLES);
+            let search = matter.and_then(|inquiry| inquiry.search.as_mut());
+            search.expect("the desk's search").hours = 0.0;
+        });
+        let found_at = warrant.until.replace(
+            &format!(" on day {until_day}"),
+            &format!(" on day {}", until_day - 3),
+        );
+        let ran_out = format!("LEAVE ON THE FINDING — the desk, ran out at {found_at}");
+        update_until(&mut app, "the leave run out", |app| texts(app).contains(&ran_out));
+
+        load(&mut app, "found");
+        update_until(&mut app, "the saved leave", |app| {
+            candles(app).warrant == Some(warrant.clone())
+        });
+        update_until(&mut app, "the saved row", |app| texts(app).contains(&row));
+        assert!(!player_holds(&app, &key), "the key is back in her hands");
+        assert!(
+            !toast(&app).is_some_and(|text| {
+                text.starts_with("New account") || text.starts_with("The review")
             }),
             "the saved record is no news: {:?}",
             toast(&app)

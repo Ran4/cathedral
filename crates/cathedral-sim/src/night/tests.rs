@@ -757,6 +757,7 @@ fn a_reflection_may_settle_memory_goal_and_one_leg_but_may_not_act() {
             leg: 1,
             place_id: PlaceId::from_raw("pl_bbbb"),
             also: Vec::new(),
+            leash_m: None,
         }),
         "leg 2 on the sheet is index 1 in the round"
     );
@@ -926,6 +927,7 @@ fn a_ward_moves_its_own_peoples_rounds_and_teaches_them_the_way() {
             leg: 0,
             place_id: PlaceId::from_raw("pl_bbbb"),
             also: Vec::new(),
+            leash_m: None,
         })
     );
     assert!(
@@ -1145,6 +1147,7 @@ fn the_offline_fake_moves_a_leg_it_read_off_the_night_sheet() {
             leg: 0,
             place_id: PlaceId::from_raw("pl_bbbb"),
             also: Vec::new(),
+            leash_m: None,
         }),
     );
     assert!(

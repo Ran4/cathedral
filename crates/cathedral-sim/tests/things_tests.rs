@@ -12,11 +12,12 @@ use std::sync::{Arc, LazyLock};
 use cathedral_sim::{
     ActionError, ActionErrorCode, ActorId, Capabilities, CaseExamination, CaseExaminationState,
     Character, CharacterSheet, Control, EconomicClass, Engine, EngineCommand, EngineConfig,
-    EngineMessage, FakeCognition, FurnitureHere, ItemId, ItemKind, NavData, NullSight,
+    EngineMessage, FactId, FakeCognition, FurnitureHere, ItemId, ItemKind, NavData, NullSight,
     NullTranscription, NullTts, Office, Paper, Presence, SpatialActorUpdate, StockSpec,
-    TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed, apply_action, inquiry,
+    TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed, apply_action,
+    inquiry::{self, Finding, Scope, Support},
     rooms::ROOMS_JSON,
-    things::{self, FurnitureOp, Grant, Owned, Text},
+    things::{self, End, Errand, FurnitureOp, Grant, Owned, Run, Text},
 };
 use serde_json::json;
 
@@ -1058,4 +1059,600 @@ fn the_case_message_lists_each_comparison_under_way_held_or_broken_off() {
         world.knowledge.key_of(&cathedral_sim::FactId::from_raw("test.seals")).is_none(),
         "and found nothing"
     );
+}
+
+// ------------------------------------- named things, and leave on a finding
+
+/// In the hall, more than an arm's reach from its post and in earshot of it.
+const ACROSS_THE_HALL: Vec3 = Vec3::new(174.5, 4.06, -456.0);
+/// Beside the hall's post, in reach of the shelf.
+const BESIDE_THE_POST: Vec3 = Vec3::new(181.5, 4.06, -456.0);
+
+/// OWNER's candle book, which they hold, and the chandler's docket, which
+/// CLERK holds and keeps. OWNER compares the two, and what they find is the
+/// one point of the book's matter, whose full finding lets the player take the
+/// book for two hours; the desk's matter's lets them search OWNER's locked
+/// desk.
+fn candles_pack() -> String {
+    json!({
+        "schema_version": 1,
+        "facts": [{"id": "test.short", "topic": "talk", "said": "the candles came up short",
+            "seeded": ["owner"], "decays": false}],
+        "things": [
+            {"id": "book", "held_by": "owner", "kind": "ledger", "display": "candle book",
+             "title": "Candles in", "text": "Fourteen came up."},
+            {"id": "docket", "held_by": "clerk", "keeper": "clerk", "kind": "letter",
+             "display": "chandler's docket", "title": "Docket", "text": "Two dozen sent."}
+        ],
+        "examinations": [{"examiner": "owner", "things": ["book", "docket"], "game_minutes": 20,
+            "fact": "test.counted",
+            "said": "the candle book enters fourteen where the docket bills two dozen"}],
+        "inquiries": [
+            {"id": "test_desk", "title": "The candles", "reviewer": "owner",
+             "review_office": "snuffing", "facts": ["test.short"], "sources_needed": 1,
+             "finding": "The candles came up short.", "search": {"piece": "dev_desk", "hours": 2}},
+            {"id": "test_book", "title": "The candle book", "reviewer": "owner",
+             "review_office": "snuffing", "facts": ["test.counted"], "sources_needed": 1,
+             "finding": "The book enters fewer than were sent.",
+             "search": {"thing": "book", "hours": 2}}
+        ]
+    })
+    .to_string()
+}
+
+/// CLERK beside OWNER, a round for each, and [`candles_pack`] laid in a world
+/// where OWNER already owns the chest and the desk: the book and the docket.
+fn lay_candles(world: &mut World) -> (ItemId, ItemId) {
+    let owner = ActorId::from_raw("owner");
+    let clerk = add(world, "clerk", BESIDE_THE_POST, Control::Llm, &["owner"]);
+    for who in [&owner, &clerk] {
+        world
+            .characters
+            .get_mut(who)
+            .expect("in the hall")
+            .state
+            .daily_round = vec!["at Dayspring: keep the hall".into()];
+    }
+    inquiry::install(world, &candles_pack()).expect("the pack installs");
+    let first = |who: &ActorId| world.characters[who].holds()[0].clone();
+    (first(&owner), first(&clerk))
+}
+
+/// [`hall_world`] with YOU, the player, before the shelf, OWNER at the hall's
+/// post, and [`lay_candles`].
+fn candles_world() -> (World, ActorId, ItemId, ItemId) {
+    let mut world = hall_world();
+    let you = add(&mut world, "you", BY_THE_SHELF, Control::Player, &["owner"]);
+    let owner = add(&mut world, "owner", HALL_POST, Control::Llm, &[]);
+    own_the_chest_and_desk(&mut world, &owner);
+    let (book, docket) = lay_candles(&mut world);
+    (world, you, book, docket)
+}
+
+/// [`hall_engine`] with [`lay_candles`].
+fn candles_engine() -> (Engine, ItemId, ItemId) {
+    let mut engine = hall_engine();
+    let (book, docket) = lay_candles(engine.world_mut());
+    (engine, book, docket)
+}
+
+/// `matter`'s review found it in full `minutes` after 07:00 on day 3.
+fn found_in_full(world: &mut World, matter: &str, minutes: f64) {
+    world
+        .inquiries
+        .iter_mut()
+        .find(|inquiry| inquiry.id == matter)
+        .expect("a matter of the pack")
+        .finding = Some(Finding {
+        held: clock().at(minutes),
+        accounts: 1,
+        sources: 1,
+        missing: Vec::new(),
+    });
+}
+
+/// The leave on a finding to search `scope`: when it runs out in minutes
+/// after 07:00 on day 3, and whether it is live.
+fn leave(world: &World, scope: &Scope) -> Option<(i64, bool)> {
+    let opening = clock().at(0.0).game_days();
+    things::leave_on_finding(world, scope)
+        .map(|(until, live)| (((until - opening) * 24.0 * 60.0).round() as i64, live))
+}
+
+/// The player standing at `at`.
+fn stand(at: Vec3, spatial_seq: i64) -> EngineCommand {
+    EngineCommand::SpatialUpdate {
+        spatial_seq,
+        updates: vec![SpatialActorUpdate::new(player(), at, None)],
+    }
+}
+
+fn ask_to_compare(examiner: &ActorId) -> EngineCommand {
+    EngineCommand::PlayerExamine {
+        request_id: "examine".into(),
+        examiner: examiner.clone(),
+    }
+}
+
+/// A comparison of two named things takes each from the player's hands or
+/// the examiner's own: OWNER sets the candle book they hold beside the docket
+/// the player holds, and the book stays where it was. Held, what OWNER found is
+/// their account on the player's record, as one who saw it.
+#[test]
+fn a_named_comparison_takes_the_examiners_own_thing() {
+    let (mut engine, book, docket) = candles_engine();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    engine
+        .world_mut()
+        .transfer_item_quantity(&clerk, &player(), &docket, 1, "test:lent")
+        .expect("into the player's hands");
+
+    let said = engine.poll(1.0, vec![stand(BY_THE_SHELF, 1), ask_to_compare(&owner)]);
+    assert_eq!(
+        answer(&said, "examine"),
+        Ok("OWNER begins to compare the candle book and the chandler's docket; done at about \
+            07:21 on day 3"
+            .into())
+    );
+    let world = engine.world();
+    assert!(matches!(
+        &world.things.examinations[0].run,
+        Run::Compare { objects, .. } if *objects == [book.clone(), docket.clone()]
+    ));
+
+    engine.poll(25.0, Vec::new());
+    let world = engine.world();
+    assert!(matches!(world.things.examinations[0].end, Some(End::Held(_))));
+    let accounts = &world.knowledge.player_learned[&FactId::from_raw("test.counted")].accounts;
+    assert_eq!(
+        (accounts.len(), &accounts[0].speaker, accounts[0].origin.as_ref()),
+        (1, &owner, Some(&owner))
+    );
+    assert!(world.characters[&owner].holds().contains(&book), "the book never moved");
+    assert!(world.characters[&player()].holds().contains(&docket));
+}
+
+/// A named comparison wants the very things it names: a docket that looks
+/// the same is not the one. Under way, the real one held out in an offer
+/// breaks it off, the lookalike in hand notwithstanding.
+#[test]
+fn a_named_comparison_refuses_a_lookalike() {
+    let (mut engine, _, docket) = candles_engine();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    engine
+        .world_mut()
+        .add_stock(
+            &player(),
+            &stock("letter", &[("display", "chandler's docket")], 1),
+            "test:lookalike",
+        )
+        .expect("a docket that looks the same");
+    let said = engine.poll(1.0, vec![stand(BY_THE_SHELF, 1), ask_to_compare(&owner)]);
+    assert_eq!(
+        answer(&said, "examine"),
+        Err("OWNER has nothing to compare in what you carry".into())
+    );
+
+    let world = engine.world_mut();
+    world
+        .transfer_item_quantity(&clerk, &player(), &docket, 1, "test:lent")
+        .expect("the real one");
+    let said = engine.poll(2.0, vec![ask_to_compare(&owner)]);
+    assert!(answer(&said, "examine").is_ok(), "{said:?}");
+    let offer = json!({"item_id": docket.as_str(), "target": "owner"});
+    apply_action(engine.world_mut(), &player(), "offer_item", &offer).expect("held out");
+    engine.poll(3.0, Vec::new());
+    let end = engine.world().things.examinations[0].end.clone();
+    assert!(
+        matches!(&end, Some(End::BrokenOff { why, .. })
+            if why == "the chandler's docket was no longer in your hands or theirs to compare"),
+        "{end:?}"
+    );
+}
+
+/// A thing its keeper is comparing, held out to them under way, is taken back
+/// into their hands before the comparison looks for it, and the comparison
+/// goes on: the examiner's hands are one of the two it may lie in.
+#[test]
+fn a_named_comparison_goes_on_when_the_examiner_takes_back_what_they_keep() {
+    let (mut engine, _, docket) = candles_engine();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    let world = engine.world_mut();
+    world
+        .transfer_item_quantity(&clerk, &player(), &docket, 1, "test:lent")
+        .expect("into the player's hands");
+    world.things.keepers.insert(docket.clone(), owner.clone());
+    let said = engine.poll(1.0, vec![stand(BY_THE_SHELF, 1), ask_to_compare(&owner)]);
+    assert!(answer(&said, "examine").is_ok(), "{said:?}");
+    let offer = json!({"item_id": docket.as_str(), "target": "owner"});
+    apply_action(engine.world_mut(), &player(), "offer_item", &offer).expect("held out");
+
+    engine.poll(2.0, Vec::new());
+    let world = engine.world();
+    assert!(world.characters[&owner].holds().contains(&docket), "taken back");
+    assert!(
+        world.things.examinations[0].end.is_none(),
+        "{:?}",
+        world.things.examinations[0].end
+    );
+    engine.poll(25.0, Vec::new());
+    let end = engine.world().things.examinations[0].end.clone();
+    assert!(matches!(end, Some(End::Held(_))), "{end:?}");
+}
+
+/// A full finding on the desk's matter gives the player leave to search the
+/// desk for the two hours the matter names, from the review that found it:
+/// past its owner, who will not have it searched, and never past its lock.
+/// Nobody else holds it, a finding still wanting gives none, it runs out, and
+/// a later full review dates it again. (A grant on the desk still opens no
+/// lock: `may_open_asks_reach_then_leave_then_the_lock`.)
+#[test]
+fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
+    use ActionErrorCode::{InvalidAction, NotOwner};
+
+    let (mut world, you, _, _) = candles_world();
+    let clerk = ActorId::from_raw("clerk");
+    for who in [&you, &clerk] {
+        place(&mut world, who, BY_THE_DESK);
+    }
+    world
+        .add_stock(&clerk, &stock("key", &[("pattern", "desk")], 1), "test:clerk")
+        .expect("a desk key");
+    let desk = Scope::Piece("dev_desk".into());
+    let open = |world: &World, who: &ActorId, piece: &str| {
+        things::may_open(world, who, piece).map(|piece| piece.id)
+    };
+    let ask_leave = (NotOwner, "the desk is OWNER's; ask leave".to_string());
+    assert_eq!(leave(&world, &desk), None);
+    assert_eq!(refused(open(&world, &you, "dev_desk")), ask_leave);
+
+    found_in_full(&mut world, "test_desk", 0.0);
+    world.inquiries[0]
+        .finding
+        .as_mut()
+        .expect("found")
+        .missing = vec![Support::IndependentSource];
+    assert_eq!(leave(&world, &desk), None, "a finding still wanting gives none");
+    assert_eq!(refused(open(&world, &you, "dev_desk")), ask_leave);
+
+    found_in_full(&mut world, "test_desk", 0.0);
+    assert_eq!(leave(&world, &desk), Some((120, true)));
+    let no_key = (InvalidAction, "no key you hold fits the desk".to_string());
+    assert_eq!(refused(open(&world, &you, "dev_desk")), no_key);
+    assert_eq!(
+        refused(open(&world, &you, "dev_chest")),
+        (NotOwner, "the chest is OWNER's; ask leave".into()),
+        "it covers the desk alone"
+    );
+    assert_eq!(
+        refused(open(&world, &clerk, "dev_desk")),
+        ask_leave,
+        "it is the player's alone"
+    );
+    world
+        .add_stock(&you, &stock("key", &[("pattern", "desk")], 1), "test:yours")
+        .expect("a desk key");
+    assert_eq!(open(&world, &you, "dev_desk"), Ok("dev_desk".into()));
+
+    world.current_time = Some(clock().at(121.0));
+    assert_eq!(leave(&world, &desk), Some((120, false)));
+    assert_eq!(
+        refused(open(&world, &you, "dev_desk")),
+        (
+            NotOwner,
+            "your leave on the finding to search the desk ran out at 09:00 on day 3".into()
+        )
+    );
+
+    found_in_full(&mut world, "test_desk", 90.0);
+    assert_eq!(leave(&world, &desk), Some((210, true)));
+    assert_eq!(open(&world, &you, "dev_desk"), Ok("dev_desk".into()));
+}
+
+/// Asked about the book's matter under the leave its full finding gives, the
+/// one holding the book hands it over whole: within arm's reach, and while
+/// the leave lasts. A refusal says why and changes nothing. Everyone in
+/// earshot sees the book taken, and its holder is told why.
+#[test]
+fn asked_under_a_leave_the_holder_hands_over_within_reach_only() {
+    use ActionErrorCode::{InvalidAction, OutOfRange};
+
+    let (mut world, you, book, _) = candles_world();
+    let owner = ActorId::from_raw("owner");
+    let nothing = (
+        InvalidAction,
+        "OWNER has nothing to tell you about that".to_string(),
+    );
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &owner, "test_book")),
+        nothing,
+        "no finding, no leave"
+    );
+
+    found_in_full(&mut world, "test_book", 0.0);
+    place(&mut world, &you, ACROSS_THE_HALL);
+    let before = world.clone();
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &owner, "test_book")),
+        (
+            OutOfRange,
+            "OWNER is out of reach to hand you the candle book".into()
+        )
+    );
+    assert!(world == before, "a refused ask changes nothing");
+
+    place(&mut world, &you, BY_THE_SHELF);
+    world.drain_events();
+    assert_eq!(
+        inquiry::ask(&mut world, &owner, "test_book"),
+        Ok("OWNER hands you the candle book".into())
+    );
+    assert!(world.characters[&you].holds().contains(&book));
+    assert!(!world.characters[&owner].holds().contains(&book));
+    let events = world.drain_events();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(
+        (
+            events[0].kind.as_str(),
+            events[0].text.as_deref(),
+            events[0].item_id.as_ref()
+        ),
+        ("take_thing", Some("the candle book from OWNER"), Some(&book))
+    );
+    assert!(events[0].recipient_ids.contains(&owner));
+    assert_eq!(
+        world.characters[&owner]
+            .state
+            .inbox
+            .last()
+            .map(String::as_str),
+        Some(
+            "A stranger (id you) took the candle book from your hands, as the finding on \"The \
+             candle book\" gives them leave to."
+        )
+    );
+    world.assert_invariants();
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &owner, "test_book")),
+        nothing,
+        "it is not theirs to hand over any more"
+    );
+
+    world
+        .transfer_item_quantity(&you, &owner, &book, 1, "test:back")
+        .expect("handed back");
+    world.current_time = Some(clock().at(121.0));
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &owner, "test_book")),
+        nothing,
+        "the leave has run out"
+    );
+}
+
+/// Under the desk's leave its owner, asked about the matter, gives their
+/// account and hands over the key in their hands that fits the desk, and the
+/// player opens it; a key in their mouth is not to hand. Their own desk is
+/// shut to them from then on.
+#[test]
+fn asked_under_a_desk_leave_the_owner_hands_over_its_key() {
+    let (mut world, you, _, _) = candles_world();
+    let owner = ActorId::from_raw("owner");
+    let key = world
+        .add_stock(&owner, &stock("key", &[("pattern", "desk")], 1), "test:key")
+        .expect("the desk key");
+    found_in_full(&mut world, "test_desk", 0.0);
+    let account = "OWNER tells you: \"the candles came up short\"";
+
+    let id = json!({"item_id": key.as_str()});
+    apply_action(
+        &mut world,
+        &owner,
+        "pocket_item",
+        &json!({"item_id": key.as_str(), "slot": "mouth"}),
+    )
+    .expect("into the cheek");
+    assert_eq!(
+        inquiry::ask(&mut world, &owner, "test_desk"),
+        Ok(account.to_string()),
+        "an account, and no key out of a mouth"
+    );
+    apply_action(&mut world, &owner, "retrieve_item", &id).expect("out again");
+    assert_eq!(
+        inquiry::ask(&mut world, &owner, "test_desk"),
+        Ok(format!("{account}, and hands you the wet desk key"))
+    );
+    assert!(world.characters[&you].holds().contains(&key));
+
+    place(&mut world, &you, BY_THE_DESK);
+    assert_eq!(
+        things::may_open(&world, &you, "dev_desk").map(|piece| piece.id),
+        Ok("dev_desk".into())
+    );
+    place(&mut world, &owner, BY_THE_DESK);
+    assert_eq!(
+        refused(things::may_open(&world, &owner, "dev_desk")),
+        (
+            ActionErrorCode::InvalidAction,
+            "no key you hold fits the desk".into()
+        )
+    );
+    world.assert_invariants();
+}
+
+/// Carrying their errand's thing to the desk, whoever owns it keeps its key
+/// until it is put there, so what they carry is never left in their hands for
+/// want of it: asked under the desk's leave, they say so, with their account
+/// if they have one. With nothing of the errand's in hand, they hand the key
+/// over.
+#[test]
+fn an_owner_on_an_errand_to_the_desk_keeps_its_key_until_done() {
+    let (mut world, you, book, docket) = candles_world();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    let key = world
+        .add_stock(&owner, &stock("key", &[("pattern", "desk")], 1), "test:key")
+        .expect("the desk key");
+    found_in_full(&mut world, "test_desk", 0.0);
+    let now = world.current_time.expect("a clock").game_days();
+    let errand = |actor: &ActorId, item: &ItemId| Errand {
+        actor: actor.clone(),
+        item: item.clone(),
+        from: "dev_shelf".into(),
+        to: "dev_desk".into(),
+        warned: None,
+        due: now,
+        ends: now + 0.1,
+    };
+    // OWNER holds the book, as if just taken off the shelf.
+    world.things.errands.push(errand(&owner, &book));
+    assert_eq!(
+        inquiry::ask(&mut world, &owner, "test_desk"),
+        Ok("OWNER tells you: \"the candles came up short\", but will not give up the key to \
+            the desk until done with it"
+            .to_string())
+    );
+    assert!(world.characters[&owner].holds().contains(&key));
+    world.things.errands.clear();
+    world.things.errands.push(errand(&owner, &docket));
+    let handed = inquiry::ask(&mut world, &owner, "test_desk").expect("an account and the key");
+    assert!(handed.contains(", and hands you the "), "{handed}");
+    assert!(world.characters[&you].holds().contains(&key));
+
+    // Somebody with no account to give says only why the key stays with them.
+    world.things.owners.insert(
+        "dev_desk".into(),
+        Owned {
+            owner: clerk.clone(),
+            leave_hours: None,
+        },
+    );
+    world
+        .transfer_item_quantity(&you, &clerk, &key, 1, "test:to the clerk")
+        .expect("the key to the clerk");
+    world.things.errands.clear();
+    world.things.errands.push(errand(&clerk, &docket));
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &clerk, "test_desk")),
+        (
+            ActionErrorCode::InvalidAction,
+            "A stranger (id clerk) will not give up the key to the desk until done with it"
+                .into()
+        )
+    );
+    assert!(world.characters[&clerk].holds().contains(&key));
+}
+
+/// Asked about the book's matter, CLERK, who keeps the docket its comparison
+/// needs, lends it with no finding needed and is told it is to come back;
+/// holding it without keeping it lends nothing.
+/// Asked about another matter, nobody lends it, and the comparison's own
+/// examiner keeps what they keep. Held out to anybody but CLERK it stays held
+/// out; to CLERK, it is taken back on the next poll, with no turn spent.
+#[test]
+fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
+    let (mut engine, book, docket) = candles_engine();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    let ask = |who: &ActorId, matter: &str| EngineCommand::PlayerAsk {
+        request_id: format!("ask {who} {matter}"),
+        target_id: who.clone(),
+        inquiry_id: matter.into(),
+    };
+    let said = engine.poll(1.0, vec![stand(BY_THE_SHELF, 1), ask(&clerk, "test_desk")]);
+    assert_eq!(
+        answer(&said, "ask clerk test_desk"),
+        Err("A stranger (id clerk) has nothing to tell you about that".into())
+    );
+    // Holding the docket is not keeping it: kept by nobody, it is not lent.
+    let kept = engine
+        .world_mut()
+        .things
+        .keepers
+        .remove(&docket)
+        .expect("CLERK keeps the docket");
+    let unkept = EngineCommand::PlayerAsk {
+        request_id: "ask an unkept docket".into(),
+        target_id: clerk.clone(),
+        inquiry_id: "test_book".into(),
+    };
+    let said = engine.poll(1.5, vec![unkept]);
+    assert_eq!(
+        answer(&said, "ask an unkept docket"),
+        Err("A stranger (id clerk) has nothing to tell you about that".into())
+    );
+    assert!(engine.world().characters[&clerk].holds().contains(&docket));
+    engine.world_mut().things.keepers.insert(docket.clone(), kept);
+    engine
+        .world_mut()
+        .things
+        .keepers
+        .insert(book.clone(), owner.clone());
+    let said = engine.poll(2.0, vec![ask(&owner, "test_book")]);
+    assert_eq!(
+        answer(&said, "ask owner test_book"),
+        Err("OWNER has nothing to tell you about that".into())
+    );
+
+    let said = engine.poll(3.0, vec![ask(&clerk, "test_book")]);
+    assert_eq!(
+        answer(&said, "ask clerk test_book"),
+        Ok("A stranger (id clerk) hands you the chandler's docket".into())
+    );
+    assert_eq!(
+        moves(&said),
+        [(
+            "take_thing".to_string(),
+            Some(docket.clone()),
+            Some("the chandler's docket from a stranger (id clerk)".to_string())
+        )]
+    );
+    let world = engine.world();
+    assert!(world.characters[&player()].holds().contains(&docket));
+    assert_eq!(
+        world.characters[&clerk]
+            .state
+            .inbox
+            .last()
+            .map(String::as_str),
+        Some(
+            "You lent a stranger (id player) the chandler's docket, which they need for \"The \
+             candle book\". It is yours, and is to come back to you."
+        )
+    );
+
+    let offer = |target: &ActorId, spatial_seq: i64| EngineCommand::PlayerOffer {
+        request_id: format!("offer {target}"),
+        item_id: docket.clone(),
+        target_id: target.clone(),
+        quantity: None,
+        position_m: BY_THE_SHELF,
+        spatial_seq,
+    };
+    let took_back = |said: &[EngineMessage]| {
+        said.iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::Diagnostic(line)
+                    if line.starts_with("[things] clerk took back"))
+            })
+            .count()
+    };
+    let said = engine.poll(4.0, vec![offer(&owner, 2)]);
+    assert!(answer(&said, "offer owner").is_ok(), "{said:?}");
+    assert_eq!(took_back(&engine.poll(5.0, Vec::new())), 0);
+    assert!(engine.world().offers.contains_key(&docket), "OWNER does not keep it");
+
+    let retract = EngineCommand::PlayerRetract {
+        request_id: "retract".into(),
+        item_id: docket.clone(),
+    };
+    engine.poll(6.0, vec![retract, offer(&clerk, 3)]);
+    let said = engine.poll(7.0, Vec::new());
+    assert!(
+        said.iter().any(|message| matches!(message, EngineMessage::Diagnostic(line)
+            if *line == format!("[things] clerk took back {docket}"))),
+        "{said:?}"
+    );
+    let world = engine.world();
+    assert!(world.characters[&clerk].holds().contains(&docket));
+    assert!(world.offers.is_empty());
+    world.assert_invariants();
+    assert_eq!(took_back(&engine.poll(8.0, Vec::new())), 0, "and once");
 }

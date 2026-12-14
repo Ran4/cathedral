@@ -1461,7 +1461,13 @@ fn held_line(world: &World, actor_id: &ActorId) -> Option<String> {
         // the review's office and the one who may end it sooner.
         line.push_str(&format!(
             ". You are {}",
-            crate::orders::held_on_a_finding(world, actor_id, &issuer, office)
+            crate::orders::held_on_a_finding(
+                world,
+                actor_id,
+                &issuer,
+                office,
+                record.sentence_due_game_days,
+            )
         ));
     } else {
         match record
@@ -1491,14 +1497,18 @@ fn held_line(world: &World, actor_id: &ActorId) -> Option<String> {
         ));
     }
     // The sentence, stated in the clock everything else in this world is stated
-    // in (M5c) — and in the Stone House the bell that ends it rings directly
-    // overhead, which is what makes it a clock you are serving time against
-    // rather than a number on a screen.
+    // in (M5c), with its day when that is not today — and in the Stone House
+    // the bell that ends it rings directly overhead, which is what makes it a
+    // clock you are serving time against rather than a number on a screen.
     if let Some(office) = record.sentence_office {
-        line.push_str(&format!(
-            ". You were told you go at {}; the bell rings over this very roof",
-            office.label()
-        ));
+        let when = record.sentence_due_game_days.map_or_else(
+            || office.label().to_string(),
+            |due| crate::inquiry::ringing(office, due, world.current_time),
+        );
+        line.push_str(&format!(". You were told you go at {when}"));
+        if record.station.stone_house {
+            line.push_str("; the bell rings over this very roof");
+        }
     }
     Some(line)
 }
@@ -1543,7 +1553,7 @@ fn in_charge_lines(world: &World, actor: &Character) -> Vec<String> {
                 .map(|(_, office)| {
                     format!(
                         " — held on a finding: release is not yours; only its issuer, or the review at {}, lets them go",
-                        office.label()
+                        crate::orders::review_at(world, office, record.sentence_due_game_days)
                     )
                 })
                 .unwrap_or_default();

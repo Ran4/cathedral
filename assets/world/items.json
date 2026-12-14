@@ -388,6 +388,13 @@
    }
   },
   {
+   "kind": "tool",
+   "display": "tool",
+   "display_plural": "tools",
+   "visual_key": "generic",
+   "stackable": false
+  },
+  {
    "kind": "key",
    "display": "key",
    "display_plural": "keys",
@@ -476,6 +483,20 @@
    "visual_key": "packet",
    "stackable": false,
    "size": "palmable"
+  },
+  {
+   "kind": "document_wallet",
+   "display": "document wallet",
+   "display_plural": "document wallets",
+   "visual_key": "purse",
+   "stackable": false
+  },
+  {
+   "kind": "catch_half",
+   "display": "half of a brass catch",
+   "display_plural": "halves of brass catches",
+   "visual_key": "generic",
+   "stackable": false
   },
   {
    "kind": "tally_stick",

@@ -419,6 +419,11 @@ pub struct RoundEdit {
     /// `set_round` moves one leg and leaves this empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<usize>,
+    /// Their round's leash from when the edit lands, in metres, as a case
+    /// pack's post may set it; `None` leaves it as it is. `set_round` never
+    /// sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leash_m: Option<f64>,
 }
 
 /// Everything an action may change.

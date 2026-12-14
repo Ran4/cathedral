@@ -1291,15 +1291,15 @@ mod tests {
         let custody = state.custody.as_mut().expect("custody is published");
         custody.release_office = Some("Dayspring".into());
         custody.held_on_a_finding = Some(
-            "held on a finding until Dayspring; only the one whose finding it is may let you \
-             go sooner"
+            "held on a finding until Dayspring, day 3; only the one whose finding it is may let \
+             you go sooner"
                 .into(),
         );
         let finding = standing_text(&[], state.custody.as_ref(), 0.0);
         assert!(
             finding.contains(
-                "You are held on a finding until Dayspring; only the one whose finding it is \
-                 may let you go sooner."
+                "You are held on a finding until Dayspring, day 3; only the one whose finding it \
+                 is may let you go sooner."
             ),
             "{finding}"
         );

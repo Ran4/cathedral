@@ -535,6 +535,7 @@ fn the_case_message_follows_a_matter_from_its_accounts_to_its_finding() {
             reviewer: "Ilse".to_string(),
             review_at: None,
             finding: None,
+            warrant: None,
             accounts: Vec::new(),
         }]
     );

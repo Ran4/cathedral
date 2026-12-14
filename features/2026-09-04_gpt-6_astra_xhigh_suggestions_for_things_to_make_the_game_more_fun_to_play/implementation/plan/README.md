@@ -1,4 +1,4 @@
-Status: M0 is closed and M1–M8 are implemented; each milestone file's own Status line has the detail. Next is [M9](M9_core_case.md), the core case. A first attempt at M1–M6 (2026-09-07 → 10-02) was removed from history on 2026-10-03; see [LESSONS_FROM_THE_FIRST_ATTEMPT.md](LESSONS_FROM_THE_FIRST_ATTEMPT.md).
+Status: M0 is closed and M1–M9 are implemented; each milestone file's own Status line has the detail. Next is [M10](M10_alternatives_and_aftermath.md), alternatives and aftermath. A first attempt at M1–M6 (2026-09-07 → 10-02) was removed from history on 2026-10-03; see [LESSONS_FROM_THE_FIRST_ATTEMPT.md](LESSONS_FROM_THE_FIRST_ATTEMPT.md).
 
 # An Alibi in Stone — systems first, then the full quest
 
@@ -23,7 +23,7 @@ Each milestone has an observable result a player could notice. M1–M7 build the
 | [M6 — Things in places](M6_things_in_places.md) (R6, done) | M7 + grants + M8 errands | Find an item on a shelf, read a document, get consent to search, and watch a keeper move an item at Lamplight unless warned. | 1.5–2k |
 | [M7 — Orders, enforcement, agreements](M7_orders_enforcement_agreements.md) (R7, done) | M11 + M12 + M8 agreements | A finding issues an order. A guard learns of it, searches, seizes, escorts and commits the subject, and the hold lasts until review. An agreement can be kept or breached. | 1.2–1.7k |
 | [M8 — The Tallage district](M8_tallage_district.md) (R8, done) | M14 | Walk the district: the counter loses sight of the yard, and the public detour is measurably longer than the blind interval. | geometry + bake |
-| [M9 — The core case](M9_core_case.md) (R9, D01 review point) | M15 + M16 + M18 core | The quest plays from a fresh world to Warin's release and Corin's guard-executed arrest. | 0.6–1.2k + content |
+| [M9 — The core case](M9_core_case.md) (R9, D01 review point, done) | M15 + M16 + M18 core | The quest plays from a fresh world to Warin's release and Corin's guard-executed arrest. | 0.6–1.2k + content |
 | [M10 — Alternatives and aftermath](M10_alternatives_and_aftermath.md) (R10) | M17 + M18 rest + LOS ray | Every GDD route is reachable, and consequences persist on return visits. | 1.2–2k |
 | [M11 — Playtest and release](M11_playtest_and_release.md) (R11) | M19, shrunk | Developer playtests, a main-path drive run, a multi-day fake run and perf at default and +2,000 residents. | tests |
 

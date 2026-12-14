@@ -268,6 +268,16 @@ pub struct WorldTime {
 }
 
 impl WorldTime {
+    /// The instant `office` rings on `day`: a date as a case pack writes one.
+    pub fn at_office(day: i64, office: Office) -> WorldTime {
+        WorldTime {
+            day,
+            fraction: office.start_fraction(),
+            office,
+            weekday: Weekday::of_day(day),
+        }
+    }
+
     /// Absolute game-days at this instant — the same scale
     /// [`WorldClock::game_days`] returns, and the one `WardNotice` stamps.
     pub fn game_days(&self) -> f64 {
