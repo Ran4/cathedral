@@ -23,7 +23,7 @@ the game needs ~60 s to show a city frame, so batch your checks.
 ## An Alibi in Stone
 
 The [plan](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/README.md)
-has M0–M8 shipped and M9 (the core case) next. A first attempt at M1–M6 was removed from history on 2026-10-03; read
+has M0–M9 shipped and M10 (alternatives and aftermath) next. A first attempt at M1–M6 was removed from history on 2026-10-03; read
 [LESSONS_FROM_THE_FIRST_ATTEMPT.md](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/LESSONS_FROM_THE_FIRST_ATTEMPT.md)
 before working on it.
 
@@ -63,7 +63,7 @@ cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6    # off
 cargo run -p cathedral-backends --bin cathedral-headless -- -t 10 -v       # live provider, full prompts
 cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6 --stage  # gate idle turns on proximity
 cargo run -p cathedral-backends --bin cathedral-headless -- --one-shot FILE  # send one file, print the reply
-# a whole game night in a few seconds: 30 majors, 8 wards, the ambient roll
+# a whole game night in a few seconds: every major, 8 wards, the ambient roll
 cargo run -p cathedral-backends --bin cathedral-headless -- \
     --fake --night-office --start-office waning --seconds-per-day 300 --watch-clock 0.6
 ```

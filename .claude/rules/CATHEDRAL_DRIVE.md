@@ -259,8 +259,10 @@ pickups within a ward rather than travel across the city. Each new run moves
 `logs/latest_session`, so earlier shots stay under their own session directory.
 
 The journal's second page is the Case tab: the matters before the player, the
-accounts people have given of each, and a REQUESTS list. A fresh city has
-matters only if a case pack is laid over it. `CATHEDRAL_CASE_PACKS` takes
+accounts people have given of each, and a REQUESTS list. A fresh city opens
+with the shipped case, `world/alibi_in_stone.json` (the default
+`config.ron: smart_actors.knowledge.case_packs`), and an empty
+`CATHEDRAL_CASE_PACKS=` opens one with none. `CATHEDRAL_CASE_PACKS` takes
 comma-separated paths under `assets/` and replaces `config.ron:
 smart_actors.knowledge.case_packs` for one run. `world/dev_cases.json` is the
 development pack: two matters, `dev_scaffold` and `dev_barrow`, which Ewart
