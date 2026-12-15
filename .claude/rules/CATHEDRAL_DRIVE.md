@@ -61,6 +61,14 @@ Actions (each fires ~0.5 s after the previous):
 - `type <text>` — inject text into the Enter chat box as a raw keyboard message
   (`;` cannot appear in the text).
 - `click <Name substring>` — case-insensitive match on a UI element's `Name`.
+- `mouse <Left|Right|Middle>` — press a mouse button for one frame. `mouse Right`
+  holds the quickbar's selected item (`key Digit2` selects slot 2) out to
+  whoever the crosshair rests on within reach, as a right-click does; like
+  Enter, it does nothing once an overlay has been open in a headless run.
+- `wheel <lines>` — turn the mouse wheel that many lines toward the end of what
+  is on show (negative: back toward its start); `wheel 1000` reaches the foot
+  of the journal's Case page.
+
 - `shot <name>` — capture a PNG to `logs/latest_session/screenshots/<name>.png`.
 - `sleep <seconds>` — wait on real elapsed time.
 - `sleep-sim <seconds>` — wait for that much existing virtual simulation time.
@@ -296,6 +304,13 @@ its reason on the HUD. The page's buttons:
   block offers (its `Agree to this` button, shown while it is offered), with
   its other party in earshot (`frame e7mil 3`). The payer's sparks are put by
   until its office; a refusal toasts why (`… has not got 3 sparks to put by`).
+  An `upfront` row pays on agreeing instead, and a row between two of the
+  cast is taken up beside its payer. Under each row is when it falls due. A
+  favour's button reads `Call in this favour`: hold one whole thing that does
+  not stack out to its giver first (`mouse Right`, before any overlay), then
+  click it with them within reach; they carry it to the piece it names, and
+  a second call-in is refused.
+
 
 A typed question records the same account as the ask button; the fake only
 answers a line that has a question mark. `type Will you fetch the reeve?` gets
@@ -344,8 +359,13 @@ hall and the inner chamber; the loft key fits it, and it starts locked).
 `tp 171.0 0.91 -453.3 -90; key Quote` stands you at the stair foot facing up
 it, on foot. Within 2 m of a door on its floor, `key KeyO` opens or closes it
 and `key KeyL` locks or unlocks it; the focus line says which, and a refusal
-toasts its reason (`no key you hold fits the inner door`).
+toasts its reason (`no key you hold fits the inner door`). A door a pack
+gives an owner opens or unlocks to you only on the owner's live leave: with
+no piece of furniture in reach, `key KeyH` asks the owner, who must be in
+earshot (the focus line adds ` · H: ask leave` while it is wanting), and once
+the owner withdraws it for good, O and H are both refused as withdrawn.
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` posts three people there for their
+
 Dayspring leg — Renna Stott (`p00ao`) in the hall, and through the Waning too
 so that Lamplight finds her at the shelf, Gude Tarn (`p009h`, who
 holds the loft key) behind the inner door, Jonet Skell (`p009g`) in the yard
@@ -402,7 +422,11 @@ court. Four walls close that court, so on foot the street door and the court
 stair are some 250 m apart: west along the front, round the toll-house and
 down the Gaunt-salt lane. Nobody's walk from street to street goes through
 the house. NPCs pass shut unlocked doors; you press O, within 2 m of the
-doorway's middle. A cry at the table goes out by the court door and carries
+doorway's middle. In the shipped case the service door is Lise Copp's: O
+opens it to you only on her leave, a day's, which `key KeyH` asks from the
+loft side, where her counter is in earshot, and which she withdraws for good
+once she knows of the catch or a finding against Corin.
+ A cry at the table goes out by the court door and carries
 as far as it would that way round, so not to the hoist yard; the street joins
 no two buildings, so with the street door open the shop still does not hear
 the room, nor reach into it. On foot:
@@ -473,6 +497,14 @@ and `dev_hush`, Jonet (`p009g`) paying 2 at the Waning so long as you lodge
 nothing more on the handcart before then. Lodging anyway breaks it, and her
 word against you stands on the HUD.
 
+`CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_aftermath.json` is M10's
+pack. Tell the milk seller Renna Fitch (`p008y`) Jonet's warning and she
+offers her hush (two sparks paid on agreeing) and her amends to the
+cheesemonger Clemence Quern (`p0091`), taken up beside Renna. Once the First
+Seat (`p009p`) finds the matter, its word offers Clemence's favour (carried to
+the hall's shelf) and withdraws her leave to pass `dev_door_b`, which she owns.
+
+
 Under its matter an order reads `ORDER against <subject> — <STATE> —
 <officer>`, then one dated line per step (`SEARCHING — 14:05 on day 3 —
 through the inner door, under the order`), and each new step is toasted.
@@ -513,6 +545,23 @@ order's own morning recalls it at the Waning. Every way to the dev building
 passes the Stone House, so the recall meets the guard walking Gude in, or
 finds her in the cell, and frees her (DISCHARGED, recalled); a recall held
 earlier in the day would reach him on his way out and stand him down.
+
+In the shipped case Corin Copp (`fc9rn`) carries the pledge packet from the
+loft rack to the private desk at Lamplight, and the camera decides whether you
+see him (within 30 m and 35° of where it looks, no wall or shut door between).
+A take made in sight starts a watch on the Case tab; the put holds it, giving
+you your own lodgeable account (`DONE — You watched …`), and a wall, a glance
+away, an open journal or a handoff breaks it off (`BROKEN OFF — … passed
+behind a wall …`). From eye A, at the loft's south end, every step is seen;
+from eye B in the comparison room (`tp -187.25 4.235 31.25 142 -2`, with the
+service door open on Lise's leave) the carry passes behind a wall. From a
+Dayspring start:
+
+```sh
+CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \\
+  CATHEDRAL_DRIVE_RES=1280x1800 \\
+  CATHEDRAL_DRIVE='wait-online; shot warm; weather clear; key KeyT; key KeyT; sleep-sim 26.5; key KeyT; sleep 1; tp -194.5 4.235 30.25 182 -4; key Quote; sleep-sim 150; key KeyJ; click Journal tab: Case; sleep 1; shot watched; wheel 1000; sleep 1; shot watched_end; quit' cargo run
+```
 
 `CATHEDRAL_SHOT=<name> cargo run` is shorthand for a single
 `sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one
