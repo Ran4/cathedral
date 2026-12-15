@@ -251,9 +251,11 @@ An **account** is a row on the player's own receipt
 (`knowledge.player_learned[fact].accounts`), one per speaker, and
 `knowledge::recount` is its only writer. The `recount {}` verb after a typed or
 spoken question and `EngineCommand::PlayerAsk` (the Case tab's control, where
-nobody speaks) both end there. A receipt with accounts is never evicted. An
-account's sentence names its day as a date (`on day 3`), so two taken on
-different days read alike exactly when they agree.
+nobody speaks) both end there, and so does the player's own account of a watch
+they held (M10), where the player is the speaker and no earshot is asked. A
+receipt with accounts is never evicted. An account's sentence names its day as
+a date (`on day 3`), so two taken on different days read alike exactly when
+they agree.
 
 `EngineCommand::PlayerLodge` copies picked accounts to the inquiry's reviewer,
 who must be within earshot, and dates a review at the next ringing of the
@@ -267,6 +269,20 @@ are not evaluated yet. `every_fact` also wants an account of each listed fact
 that traces back to somebody who was there (`Support::Unaccounted(n)`).
 `EngineMessage::Case` carries the whole record to the host whenever it changes.
 
+**A finding's word.** An inquiry's `word` row (`Inquiry.word`: `said`, and
+`own` exactly when the finding orders somebody, or recalls an order against
+somebody, who is then its subject) is put about by its first full finding,
+after the order and the recall (`inquiry::put_word_about`): the fact
+`<inquiry id>.word`, `Topic::Law` news minted where the reviewer stands, so it
+is in that ward's air. The reviewer is seeded with it, and so is the subject,
+in their `own` words, when they are one of the people it is told to: the
+lodged accounts' speakers (never the player) and the recalled order's subject.
+The rest of those learn it at one remove from the reviewer. A later full
+review mints nothing; a short one says nothing. Words and the examinations'
+results are the facts installed only in play: no fact row takes their ids, no
+inquiry lists a word, and `offered_when` and `withdraw_when` may wait on
+either.
+
 **A history.** With `days_from_opening`, a pack's fact days and held dates
 count from the day the world opens, and a fact dated after it is refused.
 `memories` go into `state.memories`, private and never facts, and `grants` are
@@ -279,7 +295,11 @@ the fact; a retelling is refused), with a review dated at the next ringing of
 at `since`, `Notices::raise_order` raises the notice, `Order::held` logs it
 issued and committed, and `Custody::seed_held` records the hold off the
 custody ceiling. It ends on its own date, not at a review: the order is
-discharged as "the hold ran out", whatever review falls then. Install
+discharged as "the hold ran out", whatever review falls then. A held row's
+`surety` (`by`, somebody other than the subject, and `terms`, which name
+nobody) rides on `Order.surety`; when the hold runs out on its date, the
+subject and the sponsor each get a percept with the terms, naming the other as
+they know them, and nobody is held again for it. Install
 validates every row first, then lays things, resolves handles, pushes methods
 and inquiries, and seeds held matters last.
 
@@ -320,11 +340,14 @@ and `World::is_sheltered` never tell somebody indoors that it rains on them.
 
 **Doors.** `World::door_states` (saved, seeded once from rooms.json by
 `Engine::new`, never on a restore) holds each threshold as open, closed or
-locked, and goes out on the `PublicSnapshot`. Only the player changes it:
-`rooms::operate_door`, reached by `EngineCommand::PlayerDoor`, is not a verb
-and nobody else has the hand. It needs reach (2 m, same floor), refuses to
-shut or lock a door on a body standing in it, and takes a key to lock or
-unlock; every refusal names its reason. Open and closed doors never stop an
+locked, and goes out on the `PublicSnapshot`. Only the player's hand changes
+it: `rooms::operate_door`, reached by `EngineCommand::PlayerDoor`, is not a
+verb and nobody else has the hand. The one other writer is `things::tick`,
+which shuts an owned door left open to a player with no leave to pass it
+(M10, under **Owners and leave**). It needs reach (2 m, same floor), refuses
+to shut or lock a door on a body standing in it, takes a key to lock or
+unlock, and asks an owned door's owner for leave to open or unlock it; every
+refusal names its reason. Open and closed doors never stop an
 NPC, and NPC passage never changes a door. A locked door stops a walker
 without a key at the node before it, and they reroute (`reroute_avoiding`, the
 Needle's code) or stand while the ladder retries. A keyholder passes, an
@@ -337,7 +360,8 @@ stays locked. An officer out on an order passes the same way with no key
 pattern, whoever it came from. Pocketed, offered and swallowed keys do not
 count; a swallowed key comes back as the same `ItemId`, in the butt slot. The
 door's refusal names a fitting key that is only held out in an offer or
-riding in a body slot, and what frees it. Permission is not modelled here.
+riding in a body slot, and what frees it. Permission is not the key's: an
+owner's leave to pass a door is a `things::Grant`, asked of the player alone.
 
 **Senses.** The one neighbour scan keeps a candidate in another space than
 the origin's only within the radius measured out through the open doorways
@@ -366,8 +390,9 @@ floor, and `FURNITURE_REACH_M` (3 m) of `at` in the plane, so nobody reaches
 through a wall. `Rooms::furniture_in_reach(p)` is the nearest piece that
 reaches, and a desk refuses a missing key in a door's words (`no_key_reason`).
 
-A case pack may also `post` people (a place plus a round leg) and hand out
-`keys`; `assets/world/dev_rooms.json` is the layer's development pack. A post
+A case pack may also `post` people (a place plus a round leg), hand out
+`keys` and put `sparks` in purses (`World::credit_sparks`, merged into the
+holder's stack); `assets/world/dev_rooms.json` is the layer's development pack. A post
 must lie within the round's 6 m arrival radius of the node a walk to it ends
 at, or the pack is refused. A person posted on several legs has a row for
 each, all naming one place, and one `RoundEdit` (its `also`) moves them all.
@@ -394,12 +419,25 @@ on no `PublicSnapshot`, and an `ItemWith` fact about it is dropped for good.
 **Owners and leave.** `owners` gives a piece's owner and how many game hours
 their leave lasts (`None`: never searched). `may_open` asks in order: the piece
 exists; the hand reaches it; it is unowned, the actor's, or covered by their
-live `Grant` for that piece; and a held key fits its lock. A grant never opens
-a lock. `take`, `put` and `ask_leave` (the player's
+live `Grant` for that piece (`things::owner_consents`); and a held key fits its
+lock. A grant never opens a lock. `take`, `put` and `ask_leave` (the player's
 `EngineCommand::PlayerFurniture`; not verbs) ask it again as they commit, so
 leave that ran out or a step away refuses the act itself. `ask_leave` needs
 the owner present and in the player's earshot and replaces that person's leave
 for the piece; a lapsed grant is kept so a refusal can say when it ran out.
+An owner row or a grant may name a door instead (`door` in the pack): its
+leave is leave to pass, and `rooms::operate_door` opens or unlocks an owned
+door for the player only through `owner_consents`; closing, locking, every
+NPC's walk and an order's entry ask nothing. An owner's `withdraw_when` facts
+withdraw the player's leave for good once the owner holds one (`things::tick`
+writes a `Grant` with `withdrawn`, dated now, whether or not the player had
+asked or when their leave ran out; asking never replaces it, and the refusal
+says since when), and an
+owned door left open to a player with no live leave is shut on the next poll
+unless somebody stands in its doorway. `EngineMessage::Things.door_leave`
+names the owned door in the player's reach they may not pass now, for the
+host's "H: ask leave". A thing whose keeper owns the piece it
+lies in is taken out by the keeper alone.
 A take or put is a `take_thing` / `put_thing` world event, with the thing and
 the piece in its `text`, for everyone in earshot; it mints nothing, and an
 acting NPC remembers its own act. `texts` holds each document's title and
@@ -446,9 +484,10 @@ leave, the thing it covers from their hands, or the key in their hands to a
 locked piece of theirs it covers (kept back, saying so, while they carry
 their errand's thing to that piece, so it never strands in their hands for
 want of the key), and lends any paper they keep that a named
-comparison of the matter needs, unless the comparison is theirs to make. Each
-is a `take_thing` event, and Ask is refused only with neither an account nor
-anything to hand. `CaseInquiry.warrant` shows the leave under its matter.
+comparison of the matter needs, unless the comparison is theirs to make, saying
+it is to be held out to them again. Each is a `take_thing` event, and Ask is
+refused only with neither an account nor anything to hand; under leave that has
+run out, it says so in `may_open`'s words. `CaseInquiry.warrant` shows the leave under its matter.
 
 **Walks.** A pack row may teach a walk instead (`How::Walk`: what it is called
 and its stops, rooms node ids, the last of them where it starts and ends),
@@ -481,7 +520,12 @@ walk may still be asked for today.
 ringing of its office and lives for that office: its actor takes an item out of
 one piece and puts it in another. The rung (`ErrandWalk` / `ErrandAct`: below
 the needs, the flinch and `go_to`, above the lamp beat and the round) walks them
-to the piece and calls `errand_act` there. Carrying is read off their hands and
+to the piece and calls `errand_act` there. Once the item is in their hands, the
+walks thirst and hunger would make wait for the put (M10, as an escort's
+do), so a favour called in at the dinner hour is carried before the dinner;
+eating what they hold still happens, but never the errand's own thing
+(`held_edible`), so a favour's bowl of stew is carried, not eaten, and is food
+again once the errand is over. Carrying is read off their hands and
 the destination off what they know: once they hold `warned.fact` the item goes
 to `warned.put_in`, so a warning only in the player's notes changes nothing.
 Each move is its world event. A refused or impossible move ends the errand
@@ -490,10 +534,32 @@ against every key they hold, which would only strand the item in their
 hands; `tick` ends one still undone when its office does. A talk holds an errand, and one whose office rings mid-talk gets
 the one excuse turn (`OwedAtHold.errand`).
 
+**Watching an errand (M10).** The sim cannot see; the host can. `EngineMessage::Things.watch`
+names whom the host is to sample the player's sight of (`things::watch_target`: the carrier
+of the watch under way, else whoever on a live errand stands nearest the player), and the
+host answers with `EngineCommand::PlayerSight { actor_id, sighting }` (`Seen`, `Walled`,
+`Away`), which `things::sighted` keeps in `Things.sight` at command time. A take made while
+the last sample has its carrier `Seen` begins `Things.watch`, and so does the first `Seen`
+of a carrier still within reach of the piece they just took the thing from, since the
+host samples the body it shows, which arrives a poll or more after the take (never after a
+watch of that thing was broken off, nor for a favour's carry); the first sample of them not
+`Seen`, or of anybody else, breaks it off at once in what the player saw ("… passed behind
+a wall; the …'s identity through that interval is unverified"), and so does the thing
+leaving the carrier's whole hands or the errand ending with no put (`tick`). The put holds
+it. Held where the errand meant the thing to go (`to`, not a warning's `put_in`), an errand
+with `watched` installs that standing fact, about its actor, seeded to the player alone, and
+`knowledge::recount` gives the player their own account, origin the player: a matter may
+list it, with the player its one witness. `tick` forgets the sample whenever there is
+nobody to watch. No samples, no watch, so `cathedral-headless` and `NullSight` watch
+nothing. The sample and the watch are saved. The game's camera decides the
+sample (`targeting::sighting`: within 30 m and 35° of where it looks, `Walled`
+when a collider or a shut door's barrier stands short of the body), and says
+nothing after a load until the restored player and body are in place.
+
 `World.things` and `OwedAtHold.errand` are saved, and a walk under way with
-them, and with M9's keepers, searches and every-fact matters saves are
-checkpoint format 7, which refuses any older slot on its header ("from another
-build of the game"). The street graph, places, doors, resident spots,
+them, and with M9's keepers, searches and every-fact matters saves were
+checkpoint format 7; M10 makes them 8, which refuses any older slot on its
+header ("from another build of the game"). The street graph, places, doors, resident spots,
 shelters, areas and the rooms layer with its furniture are in
 the geometry fingerprint, so a slot saved before a rebuild is refused ("the
 city has been rebuilt since this save was made") and the running city carries
@@ -571,22 +637,68 @@ An NPC escort commits once its officer is within `PLACE_ARRIVE_RADIUS_M` of
 the station, and at the Stone House the prisoner is stood inside, in the next
 free cell.
 
-**Agreements.** A pack's `agreements` rows go into `World.agreements`.
-`agreements::accept` (`EngineCommand::PlayerAgree`, the player a party and the
-other party in earshot) puts the payer's sparks by: a fourth commitment,
-`World::agreed_quantity`, counted wherever offers, transforms and pockets are,
-so no purchase, offer, fee or second agreement can spend them.
-`agreements::tick` decides each once at its office, and the state write is
-the guard. Kept pays over on a staged clone through `transfer_item_quantity`.
-Broken (the payee lodged with the `withhold` inquiry since, or the payment
-failed) frees the sparks and raises the wronged party's `if_broken` word
-against the breaker.
+**Agreements.** A pack's `agreements` rows go into `World.agreements`. A row
+with `offered_when` starts `Unoffered`, is never published, and is refused as
+no such agreement; `agreements::tick` offers it once its payer holds one of
+those facts, and that state write is the latch. `agreements::accept`
+(`EngineCommand::PlayerAgree`) takes a row up: with the player a party, beside
+the other party, in earshot; between two of the cast, beside the payer, whose
+consent that is, and the payee is told. It puts the payer's sparks by: a
+fourth commitment, `World::agreed_quantity`, counted wherever offers,
+transforms and pockets are, so no purchase, offer, fee or second agreement can
+spend them. An `upfront` row, whose payee must be the player, pays instead, on
+a staged clone while the row is still offered, and is later decided without
+moving anything. A row falls due
+at the next ringing of its office, or, if a matter it `withhold`s awaits a
+later review, at the first ringing at or after that review. A row whose payer
+`admits` a fact counts them among that fact's witnesses at install, and so
+does one that `owns` to a deed (`{fact, said, own}`: a standing fact about
+them that nobody holds until they own to it); agreeing, they learn the
+admitted fact at hops 0 from nobody, and the owned one is installed seeded to
+them in their own words, and they `knowledge::recount` each to the player.
+Unless they held the admitted fact already: told it, they keep it at their
+hops, which is no source, and own to nothing. `agreements::tick` decides each once at its office, and the
+state write is the guard. Kept pays over on a staged clone through
+`transfer_item_quantity`. `withhold` lists matters the player, the payee, is
+to keep back: `inquiry::lodge` into one, or `inquiry::tell` of a fact one
+lists to anybody but the payer, writes `breached` (`agreements::breach`),
+which the lodge's or the telling's reply says, and
+a breached row is broken by its payee when it falls due, after that poll's
+reviews. A resident's sparks an agreement paid them are theirs, and so is
+what a pack's `sparks` row put in their purse: the night's household
+settlement shares out neither (`agreements::paid_to`,
+`Round::protect_pack_sparks`). Broken (breached, or the payment failed) frees the sparks and tells
+the wronged party; with an `if_broken`, it raises their word against the
+breaker as a ward notice.
+
+**Favours.** A row with `carry` (a piece of furniture, nobody's or its
+payer's) is a favour: no sparks, the player its payee, nothing upfront,
+withheld or admitted, and a payer whose round the city walks. Calling it in
+(`accept`) needs the payer in earshot, not held, on no errand and within
+hands' reach, and a live offer from the player to them of one whole thing of
+a kind that does not stack and that nobody keeps. Until then such an offer
+is not on the payer's sheet and they can neither accept nor decline it
+(`agreements::held_for_a_favour`); anything else the player holds out to
+them is theirs to take or turn down as ever, and a call-in passes it over
+for the thing a favour carries. The payer takes it through
+`accept_offered_item`, and a `things::Errand` from and to that piece, live
+from now until the end of the office's next ringing, has rung 8¼ walk them
+there and `errand_act` put it in. `Agreement.carried` is the thing.
+`agreements::tick` decides an accepted favour once no errand of its payer
+carries it: kept if `Things.placed` has it in the piece, otherwise broken by
+the payer, who keeps what they held when the errand lapsed. A second call-in
+is refused, "that favour has been called in already".
 
 `EngineMessage::Case` carries the player's finding orders, each step dated,
-and the agreements the player is party to. Orders and agreements are saved,
-which made saves checkpoint format 5, and only `Engine::new` installs a pack's
-rows. `assets/world/dev_orders.json` is the development pack, laid over
-`dev_rooms.json`.
+every agreement once offered (between two of the cast too, "{Payer} pays
+{payee} — …"), each with when it falls due (or that the player breached it
+and it breaks then), whether it is a favour, the matters it withholds and the
+facts whose telling would breach it now, and the player's watch, as an examination whose examiner
+is "You". Orders and agreements are
+saved, which made saves checkpoint format 5 (M10's agreement fields, 8), and
+only `Engine::new` installs a pack's rows. `assets/world/dev_orders.json` is
+the development pack, laid over `dev_rooms.json`, and
+`assets/world/dev_aftermath.json` M10's, laid over it too.
 
 ## Data, not code
 
@@ -634,3 +746,5 @@ prompt, via the ignored `regenerate_golden_fixtures` test.
 - Recent history is a bounded short-term aid, not durable memory.
 - `Sight` (occlusion, NPC-eye screenshots) is plumbed as a trait but stubbed:
   `line_of_sight` always returns true and `npc_pov_frame` always returns `None`.
+  Watching an errand (M10) does not use it: the host's camera answers with
+  `EngineCommand::PlayerSight`, and without samples nothing is watched.

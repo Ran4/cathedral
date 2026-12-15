@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "_doc": "The aftermath development pack (crates/cathedral-sim/src/agreements.rs), not shipped content, laid over the rooms pack: nothing loads it unless a host is told to, e.g. `CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_aftermath.json` in the game or `cathedral-headless --cases assets/world/dev_rooms.json --cases assets/world/dev_aftermath.json`. Its people are nobody another pack uses, and it posts nobody. The cheesemonger Clemence Quern (p0091) watched the milk seller Renna Fitch (p008y) weigh out butter against a stone filed light: dev.after.words is that, with Clemence the one witness, and dev_after_seal is the matter, which the First Seat Gude Dask (p009p) reviews at the Snuffing and which needs two sources. The second is Renna herself, once she owns it. Both `agreements` wait on what Renna knows (`offered_when`): neither is offered until she holds dev.hall.shelf_watched, the rooms pack's word that somebody watches the yard, which the player can tell her once Jonet Skell (p009g) has given it them. dev_after_hush is then Renna paying the player two sparks there and then (`upfront`) for nothing about the light stone to be lodged with the First Seat, or told to anybody but Renna, before the Waning (`withhold`, a list of matters; it falls due no sooner than any review of them already set). Lodging or telling breaches it, and the breach breaks it when it falls due; with no `if_broken`, only Renna is told. dev_after_amends is Renna paying Clemence two sparks at the Waning, an agreement between two of the cast that the player brings them to with Renna in earshot: her sparks are put by, Clemence is told, and Renna `admits` the light stone, holding it from then on as one who was there and giving the player her account of it, which is why dev_after_seal's second source installs. Had the player told her of it first, her account would rest on their telling and be no source. The `sparks` row puts four more sparks in Renna's purse, so she can pay both. The matter's `word` is what its first full finding puts about, as the fact dev_after_seal.word: news of the law, minted where the First Seat stands, so it is in her ward's air for anybody to pick up; she holds it as one who was there, and everyone whose account was lodged has it from her at one remove. It has no subject, since the finding orders nobody, so it has no `own` line. Clemence owns the dev building's north gallery door (an `owners` row may name a `door` instead of a piece of furniture), and her leave lets the player pass it for two hours; the player has her standing leave for a week (`grants`, which may name a `door` too), so the door opens to them from the start. Once she holds the finding's word (`withdraw_when`), she withdraws that leave for good, whether or not the player had any: the door no longer opens or unlocks to the player's hand, asking her again is refused, and left open it is shut, unless somebody stands in its doorway. Nobody else's way through it changes. The same word puts Clemence's favour on offer: dev_after_favour pays no sparks, and its `carry` names the piece of furniture she carries one thing to for the player, the hall's shelf. Calling it in, the player holds out to her one whole thing of a kind that does not stack and that nobody keeps; within reach, she takes it, and the round walks her to the shelf on an errand that lasts until the end of the Waning. Once that errand is over the favour is decided, once: kept if the thing lies on the shelf, broken by her, and the thing still hers to hold, if the Waning ends first. It is called in once. A favour's payee is the player, it pays nothing upfront, withholds nothing and admits nothing, its piece is nobody's or its payer's, and its payer is somebody whose round the city walks. dev_hall_handled is the rooms pack's packet: the one fact it turns on is what the player sees watching Renna Stott's Lamplight errand from the shelf into the desk, dev.hall.packet_carried, which is no row of either pack but the rooms pack's errand's `watched`, so its one witness is the player and it needs one source, their own account. Found in full at the First Seat's Snuffing, it gives the player leave to search the desk for a day, which passes Renna, who never has it searched, but not its lock: asked about the matter, she hands over its key.",
+
+  "facts": [
+    { "id": "dev.after.words",
+      "topic": "coin",
+      "said": "the milk seller of the yard weighs out her butter against a stone filed light, and takes full price for the short weight",
+      "own": {
+        "p0091": "I stood at the milk seller's board and watched her weigh out my butter against a stone filed light, and she took my full price for it"
+      },
+      "seeded": ["p0091"],
+      "decays": false,
+      "source": "authored" }
+  ],
+
+  "inquiries": [
+    { "id": "dev_after_seal",
+      "title": "The light stone on the milk board",
+      "reviewer": "p009p",
+      "review_office": "snuffing",
+      "facts": ["dev.after.words"],
+      "sources_needed": 2,
+      "finding": "Two accounts that do not rest on one pair of eyes: the milk seller weighs out her butter against a stone filed light. The stone is to be broken, and what was sold short by it made good.",
+      "word": {
+        "said": "the First Seat has found that the milk seller of the yard weighed out her butter against a stone filed light, and the stone is to be broken" } },
+
+    { "id": "dev_hall_handled",
+      "title": "Where the hall's packet went",
+      "reviewer": "p009p",
+      "review_office": "snuffing",
+      "facts": ["dev.hall.packet_carried"],
+      "sources_needed": 1,
+      "finding": "The packet sealed with a red cross went off the upper hall's shelf and into its desk at Lamplight, watched all the way. The desk is to be opened on this finding, whoever keeps its key.",
+      "search": { "piece": "dev_desk", "hours": 24 } }
+  ],
+
+  "owners": [
+    { "door": "dev_door_b", "owner": "p0091", "leave_hours": 2,
+      "withdraw_when": ["dev_after_seal.word"] }
+  ],
+
+  "grants": [
+    { "to": "player", "door": "dev_door_b", "hours": 168 }
+  ],
+
+  "sparks": [
+    { "holder": "p008y", "quantity": 4 }
+  ],
+
+  "agreements": [
+    { "id": "dev_after_hush",
+      "payer": "p008y",
+      "payee": "player",
+      "sparks": 2,
+      "purpose": "silence about the light stone on the milk board",
+      "terms": "two sparks paid now, and nothing about the light stone on the milk board lodged with the First Seat, or told to anybody but the milk seller, before the Waning",
+      "office": "waning",
+      "upfront": true,
+      "withhold": ["dev_after_seal"],
+      "offered_when": ["dev.hall.shelf_watched"] },
+
+    { "id": "dev_after_amends",
+      "payer": "p008y",
+      "payee": "p0091",
+      "sparks": 2,
+      "purpose": "the butter she weighed short",
+      "terms": "two sparks paid to the cheesemonger at the Waning for the butter weighed short against a filed stone, and the milk seller owns to the stone",
+      "office": "waning",
+      "admits": "dev.after.words",
+      "offered_when": ["dev.hall.shelf_watched"],
+      "if_broken": "promised two sparks for the butter she weighed short, and paid none of them" },
+
+    { "id": "dev_after_favour",
+      "payer": "p0091",
+      "payee": "player",
+      "sparks": 0,
+      "purpose": "the word put about against the light stone",
+      "terms": "one thing held out to the cheesemonger, carried up to the shelf in the upper hall and set down there by the end of the Waning, once, for the word put about against the light stone",
+      "office": "waning",
+      "carry": "dev_shelf",
+      "offered_when": ["dev_after_seal.word"] }
+  ]
+}

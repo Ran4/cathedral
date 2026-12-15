@@ -31,7 +31,7 @@ mod lamps;
 mod microphone;
 mod sound;
 mod speech;
-mod targeting;
+pub(crate) mod targeting;
 
 use bevy::audio::AddAudioSource;
 use bevy::ecs::system::SystemParam;
@@ -861,9 +861,19 @@ impl Plugin for SmartActorsPlugin {
                     .chain_ignore_deferred()
                     .in_set(SmartActorSet::ReconcileMirror),
             )
+            .init_resource::<targeting::WatchSight>()
             .add_systems(
                 PostUpdate,
-                targeting::update_actor_focus.in_set(SmartActorSet::UpdateFocus),
+                (
+                    targeting::update_actor_focus,
+                    // What the camera makes of whoever is watched, aimed as
+                    // the focus is. Neither owns a `Commands`, and a plain
+                    // `.chain()` would cash in the drain's and the
+                    // reconcile's (see `CollectInput` below).
+                    targeting::report_watch_sight,
+                )
+                    .chain_ignore_deferred()
+                    .in_set(SmartActorSet::UpdateFocus),
             )
             .add_systems(
                 PostUpdate,
@@ -1911,6 +1921,7 @@ fn process_engine_message(
             examinations,
             orders,
             agreements,
+            watch,
         } => {
             // Prose the sim has already resolved through the player, and
             // handles the host only ever hands back: there is nothing to check.
@@ -1918,6 +1929,7 @@ fn process_engine_message(
                 || case.examinations != examinations
                 || case.orders != orders
                 || case.agreements != agreements
+                || case.watch != watch
             {
                 // The toast holds one line, so the last of them stands; the
                 // overlay's notice line repeats it over whichever page is open.
@@ -1931,6 +1943,7 @@ fn process_engine_message(
                         &examinations,
                     )
                     .into_iter()
+                    .chain(case_ui::watch_notice(case.watch.as_ref(), watch.as_ref()))
                     .chain(case_ui::order_notices(
                         &case.orders,
                         &orders,
@@ -1945,6 +1958,7 @@ fn process_engine_message(
                 case.examinations = examinations;
                 case.orders = orders;
                 case.agreements = agreements;
+                case.watch = watch;
             }
             if !case.synced {
                 case.synced = true;
@@ -1955,10 +1969,20 @@ fn process_engine_message(
                 ward_heat.wards = wards;
             }
         }
-        EngineMessage::Things { papers, here } => {
+        EngineMessage::Things {
+            papers,
+            here,
+            watch,
+            door_leave,
+        } => {
             // Assigned only when it differs, so the change flag means that
-            // what the player reads or reaches moved.
-            let next = inventory_ui::PlayerThings { papers, here };
+            // what the player reads, reaches or watches moved.
+            let next = inventory_ui::PlayerThings {
+                papers,
+                here,
+                watch: watch.as_ref().map(model::actor_id_from_sim),
+                door_leave,
+            };
             if **things != next {
                 **things = next;
             }
@@ -6092,14 +6116,399 @@ mod tests {
         let _ = std::fs::remove_dir_all(&saves);
     }
 
-    /// M9 at the screen: the shipped case opens with its seven matters on the
-    /// Case tab, and with the carter's hold among the orders, committed at the
-    /// toll-house until the day of its review.
+    /// The rooms pack with the aftermath pack laid over it: the milk seller's
+    /// agreements, the cheesemonger's favour and her north gallery door.
+    fn ready_dev_aftermath_app() -> App {
+        ready(fake_plugin_app(
+            test_saves_dir(),
+            &["world/dev_rooms.json", "world/dev_aftermath.json"],
+        ))
+    }
+
+    /// The rooms pack's keeper, whose Lamplight errand carries the packet.
+    const KEEPER: &str = "p00ao";
+    /// Where `keeper_at_her_post` stands her, and the way to face her from
+    /// before the shelf.
+    const KEEPER_POST: Vec3 = Vec3::new(180.5, 4.06, -456.0);
+    const FACING_THE_KEEPER: f32 = std::f32::consts::FRAC_PI_2;
+
+    /// Where the host has the body of `actor`, once it has one.
+    fn body_at(app: &mut App, actor: &str) -> Option<Vec3> {
+        let world = app.world_mut();
+        let mut bodies = world
+            .query_filtered::<(&model::ActorId, &GlobalTransform), With<targeting::ActorTarget>>();
+        bodies
+            .iter(world)
+            .find(|(id, _)| id.0 == actor)
+            .map(|(_, at)| at.translation())
+    }
+
+    /// The last sample of the player's sight the host sent.
+    fn sight_sent(app: &App) -> Option<cathedral_sim::things::Sighting> {
+        let sent = &app.world().resource::<targeting::WatchSight>().0;
+        sent.as_ref()
+            .filter(|(actor, _)| actor.0 == KEEPER)
+            .map(|(_, sighting)| *sighting)
+    }
+
+    /// Why a watch was broken off, if it was.
+    fn broken_off(end: Option<cathedral_sim::things::End>) -> Option<String> {
+        match end {
+            Some(cathedral_sim::things::End::BrokenOff { why, .. }) => Some(why),
+            _ => None,
+        }
+    }
+
+    /// The sim's watch of the keeper: its last sample, and how the watch
+    /// ended, if it has.
+    fn the_watch(
+        app: &App,
+    ) -> (
+        Option<cathedral_sim::things::Sighting>,
+        Option<cathedral_sim::things::End>,
+    ) {
+        let engine = app.world().non_send::<local_engine::LocalEngine>();
+        let things = &engine.world().expect("the engine is running").things;
+        let watch = things.watch.as_ref().expect("a watch was begun");
+        assert_eq!(watch.actor.as_str(), KEEPER);
+        (
+            things.sight.as_ref().map(|(_, sighting)| *sighting),
+            watch.end.clone(),
+        )
+    }
+
+    /// The keeper at her post with the packet in her hands, taken off the
+    /// shelf by her errand while the player, a pace from the shelf and facing
+    /// her, had her in sight, and the host has said so: the player's watch of
+    /// her is under way. The errand is not due until Lamplight, so the round
+    /// leaves her standing there with it. Returns her name.
+    fn watching_the_keeper(app: &mut App) -> String {
+        let name = keeper_at_her_post(app);
+        stand_player_at(app, BEFORE_THE_SHELF, FACING_THE_KEEPER);
+        update_until(app, "her body at her post", |app| {
+            body_at(app, KEEPER).is_some_and(|at| (at - KEEPER_POST).with_y(0.0).length() < 0.1)
+        });
+        in_the_sim(app, |sim| {
+            let keeper = cathedral_sim::ActorId::from_raw(KEEPER);
+            sim.things.sight = Some((keeper.clone(), cathedral_sim::things::Sighting::Seen));
+            cathedral_sim::things::errand_act(sim, &keeper);
+            sim.touch_public_state();
+        });
+        update_until(app, "the keeper in sight", |app| {
+            sight_sent(app) == Some(cathedral_sim::things::Sighting::Seen)
+        });
+        assert_eq!(the_watch(app), (Some(cathedral_sim::things::Sighting::Seen), None));
+        name
+    }
+
+    /// M10 acceptance 3 at the host: a wall put up between the camera and the
+    /// carrier is what the camera reports, and the engine breaks the watch
+    /// off at once, saying so; the toast is the record's line for it.
     #[test]
-    fn the_shipped_case_opens_with_seven_matters_and_the_carter_held() {
+    fn a_wall_between_camera_and_carrier_reports_walled() {
+        use cathedral_sim::things::Sighting;
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let keeper = watching_the_keeper(&mut app);
+        let between = (BEFORE_THE_SHELF + KEEPER_POST) / 2.0;
+        app.world_mut()
+            .resource_mut::<crate::controller::CollisionWorld>()
+            .add_box(between - Vec3::new(0.1, 2.0, 2.0), between + Vec3::new(0.1, 2.0, 2.0));
+        update_until(&mut app, "the wall reported", |app| {
+            sight_sent(app) == Some(Sighting::Walled)
+        });
+        let why = format!(
+            "{keeper} passed behind a wall; the packet sealed with a red cross's identity through \
+             that interval is unverified"
+        );
+        update_until(&mut app, "the watch broken off", |app| {
+            broken_off(the_watch(app).1).as_ref() == Some(&why)
+        });
+        let stopped =
+            format!("You stopped watching {keeper} carry the packet sealed with a red cross at ");
+        update_until(&mut app, "the break toasted", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&stopped) && text.ends_with(&why))
+        });
+    }
+
+    /// A journal open over the city is looking away from it.
+    #[test]
+    fn an_open_journal_is_looking_away() {
+        use cathedral_sim::things::Sighting;
+        let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
+        let keeper = watching_the_keeper(&mut app);
+        // Said in the frame the journal opens; once the engine has broken the
+        // watch off there is nobody to watch, and the sample is forgotten.
+        tap_overlay_key(&mut app, journal_key());
+        assert_eq!(sight_sent(&app), Some(Sighting::Away));
+        let why = format!(
+            "you lost sight of {keeper}; the packet sealed with a red cross's identity through \
+             that interval is unverified"
+        );
+        update_until(&mut app, "the watch broken off", |app| {
+            broken_off(the_watch(app).1).as_ref() == Some(&why)
+        });
+    }
+
+    /// D06 for the watch: saved while the carrier is in sight, the watch is
+    /// still under way after a load, though the city it replaced lost sight
+    /// of her. The host says nothing until the restored player and the
+    /// restored body are where the save has them, so its first sample after
+    /// the load is the one that sees her, and nothing breaks the watch first.
+    #[test]
+    fn a_load_mid_watch_keeps_the_watch() {
+        use cathedral_sim::things::Sighting;
+        let saves = test_saves_dir();
+        let mut app = ready_dev_rooms_app_saving_to(saves.clone());
+        watching_the_keeper(&mut app);
+        save(&mut app, "watching");
+
+        // In the city about to be replaced she steps behind the player.
+        in_the_sim(&mut app, |sim| {
+            let keeper = cathedral_sim::ActorId::from_raw(KEEPER);
+            let behind = cathedral_sim::Vec3::new(183.8, 4.06, -456.3);
+            sim.characters.get_mut(&keeper).expect("the keeper").state.position_m = behind;
+            sim.touch_public_state();
+        });
+        update_until(&mut app, "the replaced city's watch lost", |app| {
+            broken_off(the_watch(app).1).is_some()
+        });
+
+        load(&mut app, "watching");
+        assert_eq!(
+            the_watch(&app),
+            (Some(Sighting::Seen), None),
+            "the saved watch, still under way"
+        );
+        update_until(&mut app, "the first sample after the load", |app| {
+            sight_sent(app).is_some()
+        });
+        for _ in 0..10 {
+            app.update();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(sight_sent(&app), Some(Sighting::Seen));
+        assert_eq!(
+            the_watch(&app),
+            (Some(Sighting::Seen), None),
+            "no sample of the moment before the load broke it off"
+        );
+        let _ = std::fs::remove_dir_all(&saves);
+    }
+
+    /// M10 at the screen: each agreement on offer says when it would fall
+    /// due, a favour is called in rather than agreed to, two of the cast are
+    /// brought to one, and once made an agreement says when it is due and
+    /// whether its payment is outstanding. Each matter says its lodging is
+    /// sealed, and the one the hush withholds says lodging it breaks the
+    /// hush. The player's watch is listed in the second person; an overlay
+    /// over it breaks it off, which is toasted and listed.
+    #[test]
+    fn the_case_tab_shows_due_favour_seal_and_watch_rows() {
+        use cathedral_sim::agreements::AgreementState::{Accepted, Offered, Unoffered};
+        let mut app = ready_dev_aftermath_app();
+        let (seller, cheesemonger, reviewer, today) = in_the_sim(&mut app, |sim| {
+            let player = sim.player_id().expect("one player").clone();
+            let ids = ["p008y", "p0091", "p009p"].map(cathedral_sim::ActorId::from_raw);
+            let me = &mut sim.characters.get_mut(&player).expect("the player").state;
+            me.knows.extend(ids.iter().cloned());
+            let [seller, cheesemonger, reviewer] =
+                ids.each_ref().map(|id| sim.characters[id].sheet.name.clone());
+            let watched = sim
+                .knowledge
+                .key_of(&cathedral_sim::FactId::from_raw("dev.hall.shelf_watched"))
+                .expect("the rooms pack's fact");
+            let now = sim.current_time.expect("the clock runs");
+            let telling = cathedral_sim::knowledge::Telling {
+                from: Some(cathedral_sim::ActorId::from_raw("p009g")),
+                hops: 1,
+                heat: 1.0,
+                view: Default::default(),
+            };
+            cathedral_sim::knowledge::learn(sim, &ids[0], watched, telling, Some(now.game_days()));
+            // The favour waits for a finding's word; as if it had come.
+            let favour = sim.agreements.iter_mut().find(|a| a.id == "dev_after_favour");
+            favour.expect("the aftermath pack's favour").state = Offered;
+            (seller, cheesemonger, reviewer, now.day)
+        });
+        update_until(&mut app, "the agreements on offer", |app| {
+            case_agreements(app).len() == 3
+        });
+        assert!(
+            in_the_sim(&mut app, |sim| sim
+                .agreements
+                .iter()
+                .all(|agreement| agreement.state != Unoffered)),
+            "telling the milk seller the yard is watched put hers on offer"
+        );
+        let waning = |day: i64| format!("the Waning, day {day}");
+        let hush = format!(
+            "{seller} pays you — two sparks paid now, and nothing about the light stone on the \
+             milk board lodged with the First Seat, or told to anybody but the milk seller, \
+             before the Waning"
+        );
+        let amends = format!(
+            "{seller} pays {cheesemonger} — two sparks paid to the cheesemonger at the Waning for \
+             the butter weighed short against a filed stone, and the milk seller owns to the stone"
+        );
+        let favour = format!(
+            "{cheesemonger} pays you — one thing held out to the cheesemonger, carried up to the \
+             shelf in the upper hall and set down there by the end of the Waning, once, for the \
+             word put about against the light stone"
+        );
+        let offered = format!("Falls due at {} if agreed now", waning(today));
+        let carried = format!("Carried by the end of {} if called in now", waning(today));
+
+        // The watch, before the journal is open over it.
+        let keeper = watching_the_keeper(&mut app);
+        let watch = app.world().resource::<case_ui::PlayerCase>().watch.clone();
+        let since = match watch.map(|watch| watch.state) {
+            Some(cathedral_sim::CaseExaminationState::UnderWay { when }) => when,
+            other => panic!("the watch is not under way: {other:?}"),
+        };
+        assert!(since.starts_with("carried from the shelf, watched since "), "{since}");
+        tap_overlay_key(&mut app, journal_key());
+        click(&mut app, "Journal tab: Case");
+        let stopped =
+            format!("You stopped watching {keeper} carry the packet sealed with a red cross at ");
+        update_until(&mut app, "the watch broken off by the journal", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&stopped))
+        });
+        let shown = texts(&mut app);
+        let broken_row = format!("BROKEN OFF — {stopped}");
+        assert!(
+            shown.iter().any(|text| text.starts_with(&broken_row)),
+            "{shown:?}"
+        );
+        assert!(shown.contains(&"AGREEMENTS".to_string()), "{shown:?}");
+        for line in [&hush, &amends, &favour] {
+            assert!(shown.contains(line), "{line} in {shown:?}");
+        }
+        assert_eq!(shown.iter().filter(|text| **text == offered).count(), 2, "{shown:?}");
+        assert!(shown.contains(&carried), "{shown:?}");
+        let sealed = format!("Lodged under seal: only {reviewer} reads it.");
+        assert_eq!(shown.iter().filter(|text| **text == sealed).count(), 2, "{shown:?}");
+        let controls = |app: &mut App| -> Vec<String> {
+            let mut buttons = app.world_mut().query::<(&Name, &Children)>();
+            let world = app.world();
+            let mut controls: Vec<String> = buttons
+                .iter(world)
+                .filter(|(name, _)| name.as_str().starts_with("Case agree: "))
+                .map(|(name, children)| {
+                    let label = world.get::<Text>(children[0]).expect("a pill's label");
+                    format!("{}: {}", name.as_str(), label.0)
+                })
+                .collect();
+            controls.sort();
+            controls
+        };
+        assert_eq!(
+            controls(&mut app),
+            [
+                "Case agree: dev_after_amends: Agree to this",
+                "Case agree: dev_after_favour: Call in this favour",
+                "Case agree: dev_after_hush: Agree to this",
+            ]
+        );
+
+        // Taken up beside the milk seller: the hush paid there and then, the
+        // amends put by until the Waning.
+        stand_from(&mut app, "p008y", 1.2);
+        click(&mut app, "Case agree: dev_after_hush");
+        click(&mut app, "Case agree: dev_after_amends");
+        update_until(&mut app, "both made", |app| {
+            case_agreements(app)
+                .iter()
+                .filter(|agreement| agreement.state == Accepted)
+                .count()
+                == 2
+        });
+        app.update();
+        let shown = texts(&mut app);
+        let due = format!("Due at {}", waning(today));
+        let outstanding = format!("Due at {}; payment outstanding", waning(today));
+        assert!(shown.contains(&due), "{shown:?}");
+        assert!(shown.contains(&outstanding), "{shown:?}");
+        let breaks = format!("Lodging this breaks: {hush}");
+        assert_eq!(shown.iter().filter(|text| **text == breaks).count(), 1, "{shown:?}");
+        assert_eq!(
+            controls(&mut app),
+            ["Case agree: dev_after_favour: Call in this favour"]
+        );
+    }
+
+    /// H at a door its owner gives leave to pass (M10): with no leave, the
+    /// focus line offers H, the door refuses to open and says whose it is; H
+    /// with its owner out of earshot says so; with her beside the player, H
+    /// gives the leave, the door opens and H is offered no more.
+    #[test]
+    fn h_at_an_owned_door_asks_leave() {
+        use cathedral_sim::rooms::DoorState::{Closed, Open};
+        let mut app = ready_dev_aftermath_app();
+        let rooms = cathedral_sim::rooms::Rooms::parse(cathedral_sim::rooms::ROOMS_JSON)
+            .expect("rooms.json parses");
+        let gallery = rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == "gallery_b")
+            .expect("a rooms.json node")
+            .at;
+        let owner = in_the_sim(&mut app, |sim| {
+            let player = sim.player_id().expect("one player").clone();
+            let her = cathedral_sim::ActorId::from_raw("p0091");
+            sim.things
+                .grants
+                .retain(|grant| !(grant.to == player && grant.scope == "dev_door_b"));
+            let me = &mut sim.characters.get_mut(&player).expect("the player").state;
+            me.knows.insert(her.clone());
+            sim.characters[&her].sheet.name.clone()
+        });
+        stand_player_at(&mut app, gallery.as_vec3(), 0.0);
+        assert_eq!(reached(&app), None, "no piece of furniture is in reach");
+        assert_eq!(mirrored_doors(&app)[1], Closed);
+        update_until(&mut app, "the focus line offering H", |app| {
+            focus_line(&*app).contains("O: open the north gallery door · H: ask leave")
+        });
+
+        tap_overlay_key(&mut app, KeyCode::KeyO);
+        let refused = format!("the north gallery door is {owner}'s; ask leave");
+        update_until(&mut app, "the door refused", |app| {
+            toast(app).as_deref() == Some(refused.as_str())
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        let away = format!("{owner} is not here to ask");
+        update_until(&mut app, "her absence", |app| {
+            toast(app).as_deref() == Some(away.as_str())
+        });
+        assert_eq!(mirrored_doors(&app)[1], Closed);
+
+        in_the_sim(&mut app, |sim| {
+            let her = cathedral_sim::ActorId::from_raw("p0091");
+            let body = &mut sim.characters.get_mut(&her).expect("the owner").state;
+            body.position_m = gallery - cathedral_sim::Vec3::X;
+            body.movement = None;
+            sim.touch_public_state();
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        let given = format!("{owner} gives you leave to pass the north gallery door until ");
+        update_until(&mut app, "the leave", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&given))
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyO);
+        update_until(&mut app, "the door open", |app| mirrored_doors(app)[1] == Open);
+        update_until(&mut app, "the focus line with leave", |app| {
+            let line = focus_line(&*app);
+            line.contains("O: close the north gallery door") && !line.contains("H: ask leave")
+        });
+    }
+
+    /// M9 and M10 at the screen: the shipped case opens with its nine matters
+    /// on the Case tab, and with the carter's hold among the orders, committed
+    /// at the toll-house until the day of its review.
+    #[test]
+    fn the_shipped_case_opens_with_nine_matters_and_the_carter_held() {
         use cathedral_sim::orders::OrderState::{Committed, Issued};
         let mut app = ready(fake_plugin_app(test_saves_dir(), &["world/alibi_in_stone.json"]));
-        update_until(&mut app, "the matters", |app| matters(app).len() == 7);
+        update_until(&mut app, "the matters", |app| matters(app).len() == 9);
         let ids: Vec<String> = matters(&app).into_iter().map(|matter| matter.id).collect();
         assert_eq!(
             ids,
@@ -6111,6 +6520,8 @@ mod tests {
                 "alibi.recovered",
                 "alibi.wallet",
                 "alibi.desk",
+                "alibi.admitted",
+                "alibi.handled",
             ]
         );
         let orders = case_orders(&app);

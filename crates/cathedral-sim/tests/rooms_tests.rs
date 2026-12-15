@@ -17,13 +17,14 @@ use cathedral_sim::{
     TtsBackendKind, Vec3, WALK_Y, WeatherKind, WeatherSample, World, WorldClock, WorldSeed,
     apply_action, context_hash, emit_sound,
     inquiry::{self, Inquiry, Lodged, Wanted},
-    knowledge::FactView,
+    knowledge::{self, FactView, Telling},
     notices::confront,
     off_plane,
     orders::{self, Lead, OrderState},
     prompt::render_sheet_value,
     rooms::{DoorOp, DoorState, ROOMS_JSON, Rooms, operate_door},
     round::Round,
+    things::{self, Grant, Owned},
 };
 use serde_json::json;
 
@@ -1222,6 +1223,7 @@ fn the_players_words_and_ears_keep_the_same_walls() {
         order: None,
         recalls: None,
         search: None,
+        word: None,
         lodged: Vec::new(),
         review_due: None,
         finding: None,
@@ -1864,6 +1866,7 @@ fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
         }),
         recalls: None,
         search: None,
+        word: None,
         lodged: vec![Lodged {
             fact,
             speaker: witness.clone(),
@@ -1956,4 +1959,456 @@ fn an_officer_with_the_order_passes_a_locked_door_and_it_stays_locked() {
     assert_eq!(unlocked[0].actor_id, Some(gaoler));
     assert_eq!(unlocked[0].item_id, None, "no key turned");
     assert_eq!(unlocked[0].position_m, Some(door));
+}
+
+// ------------------------------------------------------------ owned doors
+
+/// Somebody called `id` in capitals, standing still at `at` and knowing
+/// `knows`.
+fn someone(id: &ActorId, at: Vec3, control: Control, knows: &[&ActorId]) -> Character {
+    Character::from_sheet(CharacterSheet {
+        pockets: Vec::new(),
+        frontbutt: None,
+        id: id.clone(),
+        name: id.as_str().to_uppercase(),
+        control,
+        back_story: "test".into(),
+        location_description: "the dev building".into(),
+        appearance: Default::default(),
+        voice_key: None,
+        position_m: at,
+        facing_yaw: 0.0,
+        holds: Vec::new(),
+        goal: "None".into(),
+        memories: Vec::new(),
+        knows: knows.iter().map(|known| (*known).clone()).collect(),
+        lore: None,
+        presence: Presence::InCity,
+        presence_epoch: 0,
+        economic_class: EconomicClass::Resident,
+    })
+}
+
+fn stand(world: &mut World, who: &ActorId, at: Vec3) {
+    world
+        .characters
+        .get_mut(who)
+        .expect("in the world")
+        .state
+        .position_m = at;
+}
+
+/// 07:00 on day 3, the Dayspring bell, running a game minute a second.
+fn door_clock() -> WorldClock {
+    WorldClock::new(1440.0, Office::Dayspring, 3, 0.0)
+}
+
+/// Out in the street, out of earshot of the gallery.
+const ACROSS_THE_YARD: Vec3 = Vec3::new(150.0, WALK_Y, -400.0);
+
+/// [`door_world`] at 07:00 on day 3, with YOU, the player, on the gallery
+/// before the north door, and OWNER beside them, whose the gallery door and
+/// the north door are, and who gives leave to pass either for two hours.
+fn owned_doors() -> (World, ActorId, ActorId) {
+    let nav = Arc::new(layered_nav());
+    let mut world = door_world(&nav);
+    world.current_time = Some(door_clock().at(0.0));
+    let (you, owner) = (ActorId::from_raw("you"), ActorId::from_raw("owner"));
+    let gallery_b = layer_point(nav.rooms(), "gallery_b");
+    world.add_character(someone(&you, gallery_b, Control::Player, &[&owner]));
+    world.add_character(someone(
+        &owner,
+        gallery_b + Vec3::new(1.0, 0.0, 0.0),
+        Control::Llm,
+        &[],
+    ));
+    for door in ["dev_door_a", "dev_door_b"] {
+        world.things.owners.insert(
+            door.into(),
+            Owned {
+                owner: owner.clone(),
+                leave_hours: Some(2.0),
+                withdraw_when: Vec::new(),
+            },
+        );
+    }
+    (world, you, owner)
+}
+
+/// M10's entry grants, at the door. The player opens or unlocks a door
+/// somebody owns only on its owner's live leave to pass it: leave standing
+/// from before or leave asked for, never leave that ran out, nor leave to
+/// pass another of the owner's doors. Shutting and locking ask nothing, and
+/// nobody else's hand asks at all.
+#[test]
+fn an_owned_door_opens_to_the_player_only_on_live_leave() {
+    use ActionErrorCode::NotOwner;
+
+    let (mut world, you, owner) = owned_doors();
+    let nav = world.nav.clone().expect("the layered nav");
+    let door_b = |world: &mut World, op: DoorOp| operate_door(world, &you, "dev_door_b", op);
+    assert_eq!(
+        refusal(door_b(&mut world, DoorOp::Open)),
+        (NotOwner, "the north gallery door is OWNER's; ask leave".into()),
+        "never asked"
+    );
+    assert_eq!(world.door_states["dev_door_b"], DoorState::Closed);
+    assert_eq!(
+        operate_door(&mut world, &owner, "dev_door_b", DoorOp::Open),
+        Ok("OWNER opens the north gallery door".into()),
+        "an NPC's hand asks nobody"
+    );
+    assert_eq!(
+        door_b(&mut world, DoorOp::Close),
+        Ok("YOU closes the north gallery door".into()),
+        "shutting asks nobody"
+    );
+
+    world.things.grants.push(Grant {
+        to: you.clone(),
+        scope: "dev_door_b".into(),
+        until: door_clock().at(60.0).game_days(),
+        withdrawn: false,
+    });
+    assert_eq!(
+        door_b(&mut world, DoorOp::Open),
+        Ok("YOU opens the north gallery door".into()),
+        "standing leave"
+    );
+    assert!(door_b(&mut world, DoorOp::Close).is_ok());
+    world.current_time = Some(door_clock().at(61.0));
+    assert_eq!(
+        refusal(door_b(&mut world, DoorOp::Open)),
+        (
+            NotOwner,
+            "your leave to pass the north gallery door ran out at 08:00 on day 3".into()
+        )
+    );
+
+    assert_eq!(
+        things::ask_leave(&mut world, &you, "dev_door_b"),
+        Ok("OWNER gives you leave to pass the north gallery door until 10:01 on day 3".into())
+    );
+    assert_eq!(
+        world.characters[&owner].state.inbox.last().map(String::as_str),
+        Some(
+            "A stranger (id you) asked you for leave to pass the north gallery door, and you \
+             gave it until 10:01 on day 3."
+        )
+    );
+    assert_eq!(
+        door_b(&mut world, DoorOp::Open),
+        Ok("YOU opens the north gallery door".into()),
+        "asked"
+    );
+
+    // Leave to pass the north door is no leave to unlock the gallery door,
+    // which is the owner's too; locking it asks nothing.
+    stand(&mut world, &you, layer_point(nav.rooms(), "gallery_a"));
+    give_key(&mut world, &you, "hallk", "hall");
+    let door_a = |world: &mut World, op: DoorOp| operate_door(world, &you, "dev_door_a", op);
+    assert_eq!(
+        door_a(&mut world, DoorOp::Lock),
+        Ok("YOU locks the gallery door".into())
+    );
+    assert_eq!(
+        refusal(door_a(&mut world, DoorOp::Unlock)),
+        (
+            NotOwner,
+            "your leave covers the north gallery door, not the gallery door".into()
+        )
+    );
+    assert_eq!(world.door_states["dev_door_a"], DoorState::Locked);
+    things::ask_leave(&mut world, &you, "dev_door_a").expect("the owner is in earshot");
+    assert_eq!(
+        door_a(&mut world, DoorOp::Unlock),
+        Ok("YOU unlocks the gallery door".into())
+    );
+    world.assert_invariants();
+}
+
+/// [`owned_doors`] with the north door's row laid by a case pack, which
+/// withdraws the player's leave once OWNER knows TELLER's word that somebody
+/// forced it; TELLER saw it from the yard.
+fn withdrawing_doors() -> (World, ActorId, ActorId) {
+    let (mut world, you, owner) = owned_doors();
+    world.things.owners.remove("dev_door_b");
+    world.add_character(someone(
+        &ActorId::from_raw("teller"),
+        BELOW_THE_GALLERY,
+        Control::Llm,
+        &[],
+    ));
+    let pack = json!({
+        "schema_version": 1,
+        "facts": [{"id": "test.forced", "topic": "law",
+            "said": "somebody forced the north gallery door", "seeded": ["teller"],
+            "decays": false}],
+        "owners": [{"door": "dev_door_b", "owner": "owner", "leave_hours": 2,
+            "withdraw_when": ["test.forced"]}]
+    });
+    inquiry::install(&mut world, &pack.to_string()).expect("the pack installs");
+    (world, you, owner)
+}
+
+/// OWNER has it from TELLER that somebody forced the north door.
+fn told_of_the_forcing(world: &mut World, owner: &ActorId) {
+    let key = world
+        .knowledge
+        .key_of(&FactId::from_raw("test.forced"))
+        .expect("the pack's fact");
+    let telling = Telling {
+        hops: 1,
+        from: Some(ActorId::from_raw("teller")),
+        heat: 1.0,
+        view: FactView::default(),
+    };
+    knowledge::learn(world, owner, key, telling, None);
+}
+
+/// Once the owner knows what their row withdraws leave on, the player's
+/// leave to pass is withdrawn for good, whether they had asked for it or
+/// never had: the door refuses them, and so does asking, said even with the
+/// owner out of earshot, and the owner remembers withdrawing it.
+#[test]
+fn a_withdrawn_leave_refuses_the_door_and_the_asking() {
+    let withdrawn = |stamp: &str| {
+        (
+            ActionErrorCode::NotOwner,
+            format!(
+                "OWNER has withdrawn leave for you to pass the north gallery door, since {stamp}"
+            ),
+        )
+    };
+    let open = |world: &mut World, you: &ActorId| {
+        operate_door(world, you, "dev_door_b", DoorOp::Open)
+    };
+
+    // Asked, and then the owner is told.
+    let (mut world, you, owner) = withdrawing_doors();
+    assert_eq!(
+        world.things.owners["dev_door_b"].withdraw_when,
+        [FactId::from_raw("test.forced")]
+    );
+    things::ask_leave(&mut world, &you, "dev_door_b").expect("given until 09:00");
+    assert!(open(&mut world, &you).is_ok());
+    operate_door(&mut world, &you, "dev_door_b", DoorOp::Close).expect("shut again");
+    world.current_time = Some(door_clock().at(30.0));
+    assert!(things::tick(&mut world).is_empty(), "nothing known, nothing withdrawn");
+    told_of_the_forcing(&mut world, &owner);
+    assert_eq!(
+        things::tick(&mut world),
+        ["[things] owner withdrew leave for you to pass dev_door_b"]
+    );
+    assert_eq!(
+        world.things.grants,
+        [Grant {
+            to: you.clone(),
+            scope: "dev_door_b".into(),
+            until: door_clock().at(30.0).game_days(),
+            withdrawn: true,
+        }]
+    );
+    assert_eq!(
+        world.characters[&owner].state.recent_history.last().map(String::as_str),
+        Some(
+            "You withdrew your leave for a stranger (id you) to pass the north gallery door, \
+             for good."
+        )
+    );
+    assert_eq!(refusal(open(&mut world, &you)), withdrawn("07:30 on day 3"));
+    stand(&mut world, &owner, ACROSS_THE_YARD);
+    assert_eq!(
+        refusal(things::ask_leave(&mut world, &you, "dev_door_b")),
+        withdrawn("07:30 on day 3"),
+        "out of earshot, and told all the same"
+    );
+    world.current_time = Some(door_clock().at(600.0));
+    assert!(things::tick(&mut world).is_empty(), "withdrawn once");
+    assert_eq!(refusal(open(&mut world, &you)), withdrawn("07:30 on day 3"), "for good");
+
+    // Told before the player ever asked, with the owner across the yard.
+    let (mut world, you, owner) = withdrawing_doors();
+    stand(&mut world, &owner, ACROSS_THE_YARD);
+    told_of_the_forcing(&mut world, &owner);
+    world.current_time = Some(door_clock().at(5.0));
+    assert_eq!(things::tick(&mut world).len(), 1);
+    assert_eq!(
+        world.things.grants,
+        [Grant {
+            to: you.clone(),
+            scope: "dev_door_b".into(),
+            until: door_clock().at(5.0).game_days(),
+            withdrawn: true,
+        }]
+    );
+    assert_eq!(refusal(open(&mut world, &you)), withdrawn("07:05 on day 3"));
+    assert_eq!(
+        refusal(things::ask_leave(&mut world, &you, "dev_door_b")),
+        withdrawn("07:05 on day 3")
+    );
+
+    // Asked, run out at 09:00, and the owner told only at noon: refused
+    // since the owner withdrew it, not since the leave ran out.
+    let (mut world, you, owner) = withdrawing_doors();
+    things::ask_leave(&mut world, &you, "dev_door_b").expect("given until 09:00");
+    world.current_time = Some(door_clock().at(300.0));
+    things::tick(&mut world);
+    told_of_the_forcing(&mut world, &owner);
+    assert_eq!(things::tick(&mut world).len(), 1);
+    assert_eq!(refusal(open(&mut world, &you)), withdrawn("12:00 on day 3"));
+    assert_eq!(
+        refusal(things::ask_leave(&mut world, &you, "dev_door_b")),
+        withdrawn("12:00 on day 3")
+    );
+}
+
+/// Leave left open is not leave: once the player's leave to pass it ends, a
+/// door its owner has left standing open is shut on the next poll, unless
+/// somebody stands in its doorway. A door nobody owns stays as it was left.
+#[test]
+fn an_open_owned_door_is_shut_when_leave_ends_unless_someone_stands_in_it() {
+    let (mut world, you, owner) = owned_doors();
+    let nav = world.nav.clone().expect("the layered nav");
+    let rooms = nav.rooms();
+    world.things.owners.remove("dev_door_a");
+    world.things.grants.push(Grant {
+        to: you.clone(),
+        scope: "dev_door_b".into(),
+        until: door_clock().at(60.0).game_days(),
+        withdrawn: false,
+    });
+    operate_door(&mut world, &you, "dev_door_b", DoorOp::Open).expect("on leave");
+    stand(&mut world, &you, layer_point(rooms, "gallery_a"));
+    operate_door(&mut world, &you, "dev_door_a", DoorOp::Open).expect("nobody's");
+    assert!(things::tick(&mut world).is_empty(), "leave while it lasts");
+
+    world.current_time = Some(door_clock().at(61.0));
+    let aside = world.characters[&owner].position_m();
+    stand(&mut world, &owner, layer_point(rooms, "door_b"));
+    assert!(things::tick(&mut world).is_empty(), "not shut on somebody in it");
+    assert_eq!(world.door_states["dev_door_b"], DoorState::Open);
+
+    stand(&mut world, &owner, aside);
+    let revision = world.world_revision;
+    assert_eq!(
+        things::tick(&mut world),
+        ["[things] dev_door_b was shut: open, with no leave to pass it"]
+    );
+    assert_eq!(world.door_states["dev_door_b"], DoorState::Closed);
+    assert!(world.world_revision > revision, "the snapshot is owed it");
+    assert_eq!(world.door_states["dev_door_a"], DoorState::Open);
+    assert!(things::tick(&mut world).is_empty());
+}
+
+/// The owner of a door restricts the player's hand on it and nobody else's
+/// feet. With every dev door owned and the player given leave for none, a
+/// keyless walker goes round the locked gallery door and in at the shut
+/// north door, as ever, and a gaoler out on an order passes the locked inner
+/// door with no key and finds his man; it is locked behind him.
+#[test]
+fn npcs_and_orders_pass_an_owned_door() {
+    let nav = Arc::new(layered_nav());
+    let rooms = nav.rooms();
+    let mut world = door_world(&nav);
+    world.places = PlaceRegistry::from_embedded(&nav).expect("the shipped places load");
+    world.current_time = Some(WorldClock::new(3600.0, Office::Watch, 0, 0.05).at(0.0));
+    let (you, owner) = (ActorId::from_raw("you"), ActorId::from_raw("owner"));
+    world.add_character(someone(&you, ACROSS_THE_YARD, Control::Player, &[]));
+    world.add_character(someone(&owner, ACROSS_THE_YARD, Control::Llm, &[]));
+    for door in ["dev_door_a", "dev_door_b", "dev_door_c"] {
+        world.things.owners.insert(
+            door.into(),
+            Owned {
+                owner: owner.clone(),
+                leave_hours: None,
+                withdraw_when: Vec::new(),
+            },
+        );
+    }
+    world
+        .door_states
+        .insert("dev_door_a".into(), DoorState::Locked);
+
+    let walker_id = ActorId::from_raw("walker");
+    sent_up(&mut world, &nav, &walker_id, "hall_post");
+    let trace = walk_out(&mut world, &nav, &walker_id);
+    assert_went_round(rooms, &trace, "door_a", "door_b");
+    assert_eq!(trace.last(), Some(&layer_point(rooms, "hall_post")));
+
+    let reviewer = ActorId::from_raw("rev");
+    let gaoler = ActorId::from_raw("gaoler");
+    let subject = ActorId::from_raw("subj");
+    world.add_character(sworn(&reviewer, street_start(&nav), "civic_officer"));
+    world.add_character(law_walker(&nav, &gaoler, "bailiff_and_gaoler", "inner_post"));
+    world.add_character(body(&subject, Vec3::new(182.5, 4.06, -461.5)));
+    let fact = FactId::from_raw("test.cart");
+    let witness = ActorId::from_raw("wit");
+    world.inquiries.push(Inquiry {
+        id: "test_cart".into(),
+        title: "The matter of the cart".into(),
+        reviewer: reviewer.clone(),
+        review_office: Office::HighWick,
+        facts: vec![fact.clone()],
+        sources_needed: 1,
+        every_fact: false,
+        full_finding: "The cart was taken.".into(),
+        order: Some(Wanted {
+            subject: subject.clone(),
+            about: "a carter in a red hood".into(),
+            deed: "took a cart from the ford".into(),
+        }),
+        recalls: None,
+        search: None,
+        word: None,
+        lodged: vec![Lodged {
+            fact,
+            speaker: witness.clone(),
+            origin: Some(witness),
+            view: FactView::default(),
+        }],
+        review_due: Some(0.0),
+        finding: None,
+    });
+    inquiry::hold_reviews(&mut world);
+    let id = world.notices.live()[0].id;
+    world
+        .notices
+        .get_mut(id)
+        .and_then(|notice| notice.order.as_mut())
+        .expect("the finding's order")
+        .leads = vec![Lead {
+        label: "the inner chamber".into(),
+        at: layer_point(rooms, "inner_post"),
+    }];
+    let state = |world: &World| {
+        world
+            .notices
+            .get(id)
+            .and_then(|notice| notice.order.as_ref())
+            .expect("the finding's order")
+            .state()
+    };
+    let round = Round::new();
+    let mut now = 0.0;
+    while state(&world) != OrderState::Escorting {
+        now += TICK;
+        assert!(now < 120.0, "never taken");
+        world.step_movement(TICK, &nav, None);
+        orders::tick(&mut world, &round, now);
+        things::tick(&mut world);
+    }
+    let log = &world
+        .notices
+        .get(id)
+        .and_then(|notice| notice.order.as_ref())
+        .expect("the finding's order")
+        .log;
+    assert!(
+        log.iter().any(|(_, _, note)| note == "through the inner door, under the order"),
+        "{log:#?}"
+    );
+    assert!(world.custody.holds(&subject));
+    assert_eq!(world.door_states["dev_door_c"], DoorState::Locked, "locked behind him");
+    assert_eq!(world.door_states["dev_door_a"], DoorState::Locked);
 }

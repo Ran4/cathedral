@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::HEARING_RADIUS_M;
 use crate::MEMORY_MAX_CHARS;
 use crate::actions::{self, within_hands_reach};
-use crate::agreements::{Agreement, AgreementState};
+use crate::agreements::{Agreement, AgreementState, Owning};
 use crate::clock::{Office, WorldTime};
 use crate::custody::{Station, station_named};
 use crate::error::{ActionError, ActionErrorCode};
@@ -30,7 +30,8 @@ use crate::inventory::StockSpec;
 use crate::item::{DISPLAY_METADATA_KEY, ItemKind};
 use crate::knowledge::catalog::{FactSourceSpec, RawFact, parse_fact};
 use crate::knowledge::{
-    self, DAY_OFFSET_MAX, FactCatalog, FactSpec, FactView, KNOWN_SHEET_MAX, Learned, Telling,
+    self, DAY_OFFSET_MAX, FactCatalog, FactSource, FactSpec, FactView, GarbleMask, HOP_LOSS,
+    KNOWN_SHEET_MAX, Learned, Telling, Topic,
 };
 use crate::math::Vec3;
 use crate::nav::off_plane;
@@ -38,14 +39,16 @@ use crate::orders::Order;
 use crate::perception::{cap_first, identify};
 use crate::places::PlaceEntry;
 use crate::round::ROUND_ARRIVE_RADIUS_M;
-use crate::things::{self, Errand, Grant, How, Method, Owned, Text, Warned};
+use crate::things::{self, Errand, Grant, How, Method, Owned, Text, Warned, Watched};
 use crate::world::World;
 
 /// How many different facts the world's inquiries may list between them. An
 /// account of one is kept on the player's receipt for good, and the receipts
 /// are capped at [`knowledge::PLAYER_RECEIPTS_MAX`], so the kept ones must
-/// leave most of that room to ordinary hearsay.
-pub const INQUIRY_FACTS_MAX: usize = 24;
+/// leave much of that room to ordinary hearsay. Half of it, because the
+/// shipped case laid over every development pack lists 26: the case alone
+/// lists 11, and the dev packs are there for the developer to lay over it.
+pub const INQUIRY_FACTS_MAX: usize = 32;
 
 /// One matter under inquiry. Everything down to `search` is the pack's rule,
 /// copied into the save; the rest is what play has done with it.
@@ -72,6 +75,8 @@ pub struct Inquiry {
     pub recalls: Option<String>,
     /// What a full finding gives the player leave to search.
     pub search: Option<Search>,
+    /// What the first full finding puts about ([`hold_reviews`]).
+    pub word: Option<Word>,
     pub lodged: Vec<Lodged>,
     /// Game days at which the next review falls, while a bundle awaits one.
     pub review_due: Option<f64>,
@@ -86,6 +91,17 @@ pub struct Wanted {
     pub subject: ActorId,
     pub about: String,
     pub deed: String,
+}
+
+/// The word a matter's first full finding puts about, as the fact
+/// `<inquiry id>.word`: news of the law that `said` tells. Its subject is
+/// whom the finding orders taken, or else whom the order it recalls was
+/// against, and `own` is how that subject tells it, given exactly when there
+/// is one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Word {
+    pub said: String,
+    pub own: Option<String>,
 }
 
 /// The search a full finding gives the player leave to make, for `hours` game
@@ -199,6 +215,8 @@ struct RawPack {
     #[serde(default)]
     keys: Vec<RawKey>,
     #[serde(default)]
+    sparks: Vec<RawSparks>,
+    #[serde(default)]
     owners: Vec<RawOwner>,
     #[serde(default)]
     things: Vec<RawThing>,
@@ -222,21 +240,30 @@ struct RawMemory {
     text: String,
 }
 
-/// Leave the owner of `furniture` has already given `to` to search it, which
-/// lasts `hours` game hours from the opening.
+/// Leave the owner of `furniture`, a piece of furniture or (spelled `door`)
+/// a door, has already given `to` to search it or pass it, which lasts
+/// `hours` game hours from the opening.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawGrant {
     to: String,
+    #[serde(alias = "door")]
     furniture: String,
     hours: f64,
 }
 
-/// An agreement offered to be taken up ([`crate::agreements`]): `payer` pays
-/// `payee` `sparks` at the next ringing of `office` after it is taken up, for
-/// `purpose`, as `terms` tell it. With `withhold`, the payee is to lodge
-/// nothing more with that inquiry before then. `if_broken` is what the
-/// wronged party says the one who breaks it did.
+/// An agreement to be taken up ([`crate::agreements`]): `payer` pays `payee`
+/// `sparks` at the next ringing of `office` after it is taken up, or then and
+/// there if `upfront`, for `purpose`, as `terms` tell it. With
+/// `offered_when`, it is offered only once the payer holds one of those
+/// facts. With `withhold`, the payee is to lodge nothing more with those
+/// inquiries, nor tell anybody but the payer what they turn on, before then.
+/// With `admits`, agreeing, the payer holds that fact as one who was there,
+/// and with `owns`, owns to what they did in words of their own, unless they
+/// were told the admitted fact first.
+/// `if_broken` is what the wronged party says the one who breaks it did. With
+/// `carry`, a piece of furniture, it is a favour: no sparks, and the payer
+/// carries one thing the player holds out to them there, once.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawAgreement {
@@ -247,8 +274,31 @@ struct RawAgreement {
     purpose: String,
     terms: String,
     office: String,
-    withhold: Option<String>,
-    if_broken: String,
+    #[serde(default)]
+    offered_when: Vec<String>,
+    #[serde(default)]
+    upfront: bool,
+    #[serde(default)]
+    withhold: Vec<String>,
+    #[serde(default)]
+    admits: Option<String>,
+    #[serde(default)]
+    owns: Option<RawOwned>,
+    #[serde(default)]
+    if_broken: Option<String>,
+    #[serde(default)]
+    carry: Option<String>,
+}
+
+/// What an agreement's payer owns to doing: the standing fact `fact`, about
+/// them, in the words `said` as a fact row's and `own` as they tell it, which
+/// nobody holds until they own to it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOwned {
+    fact: String,
+    said: String,
+    own: String,
 }
 
 /// A way `examiner` examines, one of two: a comparison over `game_minutes`,
@@ -302,14 +352,27 @@ struct RawKey {
     pattern: String,
 }
 
-/// Whose a piece of furniture is, and for how many game hours their leave to
-/// search it lasts; `null` for an owner who will not have it searched.
+/// `quantity` sparks more in `holder`'s purse.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSparks {
+    holder: String,
+    quantity: u32,
+}
+
+/// Whose a piece of furniture, or (spelled `door`) a door, is, and for how
+/// many game hours their leave to search it or pass it lasts; `null` for an
+/// owner who gives none. Once the owner holds any fact of `withdraw_when`,
+/// they withdraw the player's leave for good.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawOwner {
+    #[serde(alias = "door")]
     furniture: String,
     owner: String,
     leave_hours: Option<f64>,
+    #[serde(default)]
+    withdraw_when: Vec<String>,
 }
 
 /// One thing, named `display`, lying in the piece of furniture `in` or in
@@ -331,7 +394,8 @@ struct RawThing {
 
 /// `actor`'s errand at the next ringing of `office`: carry the pack's
 /// `thing` out of the piece it lies in and put it in `to`, or in the
-/// `warned` piece once they hold the warning.
+/// `warned` piece once they hold the warning. `watched` is what the player
+/// sees, having watched it from the take to the put in `to`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawErrand {
@@ -340,6 +404,7 @@ struct RawErrand {
     thing: String,
     to: String,
     warned: Option<RawWarned>,
+    watched: Option<RawWatched>,
 }
 
 #[derive(Deserialize)]
@@ -347,6 +412,15 @@ struct RawErrand {
 struct RawWarned {
     fact: String,
     put_in: String,
+}
+
+/// The standing fact `fact`, about the errand's actor, in the words `said`
+/// as a fact row's.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWatched {
+    fact: String,
+    said: String,
 }
 
 /// Somebody who was not there and holds the fact because `from` told them,
@@ -388,6 +462,18 @@ struct RawInquiry {
     every_fact: bool,
     #[serde(default)]
     search: Option<RawSearch>,
+    #[serde(default)]
+    word: Option<RawWord>,
+}
+
+/// What a matter's first full finding puts about: `said` as a fact row's,
+/// and `own` as its subject tells it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWord {
+    said: String,
+    #[serde(default)]
+    own: Option<String>,
 }
 
 /// What a full finding lets the player search for `hours` game hours: an
@@ -409,13 +495,26 @@ struct RawLodged {
 }
 
 /// A matter found before the world began, whose order has held its subject
-/// at the station `at` since `since`, until its review at `until`.
+/// at the station `at` since `since`, until its review at `until`, and who
+/// stands `surety` for them when the hold runs out, if anybody does.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawHeld {
     at: String,
     since: RawDate,
     until: RawDate,
+    #[serde(default)]
+    surety: Option<RawSurety>,
+}
+
+/// `by` answers for a held matter's subject once the hold runs out, on
+/// `terms`, which name nobody: each of the two hears them with the other
+/// named as they know them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSurety {
+    by: String,
+    terms: String,
 }
 
 /// The ringing of `office` on `day`.
@@ -447,11 +546,11 @@ enum Sought<'p> {
 }
 
 /// Install one case pack into a fresh world: its facts, then its retellings,
-/// the agreements it offers, its posts, its keys, the owners of furniture, the
-/// things lying in it or in people's hands, the errands that move them, the
-/// ways people compare them and its inquiries, which may name them, the leave
-/// already given, what people remember, and last the holds its history has
-/// already taken.
+/// the agreements it offers, its posts, its keys, the sparks it puts in
+/// people's purses, the owners of furniture, the things lying in it or in
+/// people's hands, the errands that move them, the ways people compare them
+/// and its inquiries, which may name them, the leave already given, what
+/// people remember, and last the holds its history has already taken.
 ///
 /// A pack can carry a history. With `days_from_opening` its days count from
 /// the day the world opens, so yesterday is day -1 whatever the calendar says.
@@ -471,8 +570,21 @@ enum Sought<'p> {
 /// so it has no row, and its one witness is its examiner. What an examination
 /// finds may bear on several matters, and each of them may list it.
 ///
-/// A thing lies in a piece of furniture or in somebody's hands, and may have
-/// a keeper, who takes it back when it is offered to them. A comparison may
+/// An inquiry may list what an errand of this pack or of the world says the
+/// player sees, having watched it from its take to its put, a fact installed
+/// only then, whose one witness is the player.
+///
+/// A matter may carry the word its first full finding puts about. The word
+/// is a fact too, `<inquiry id>.word`, installed only then: no fact row or
+/// result may take its id, and no matter may list it, since it is news.
+/// What the comparisons find, what a watch sees and the words are the facts
+/// installed only in play, and an agreement's `offered_when` or an owner's
+/// `withdraw_when` may wait on any of them as on any fact of the pack or the
+/// world.
+///
+/// An owner's row, and a grant of leave, names a piece of furniture or a
+/// door. A thing lies in a piece of furniture or in somebody's hands, and may
+/// have a keeper, who takes it back when it is offered to them. A comparison may
 /// name the two things it sets side by side, and a matter may name the piece
 /// or the thing a full finding lets the player search, so neither is resolved
 /// to its item until the things are laid.
@@ -481,6 +593,10 @@ enum Sought<'p> {
 /// the round's first tick, where the person's trade can still refuse it. An
 /// errand is dated here, by the world's clock: it falls due at the next
 /// ringing of its office and ends when that office does.
+///
+/// An agreement that waits on facts is offered only once its payer holds one
+/// of them. One whose payer admits a fact on agreeing makes them a witness of
+/// it to every matter that lists it, as if they had been seeded with it.
 ///
 /// The fact store can still turn a checked row away, when it is full of
 /// standing facts. That is an error too, from a world part-installed and not
@@ -505,6 +621,72 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         }
     };
 
+    // What the pack's comparisons find. Their own checks follow the
+    // inquiries, which must list each of them.
+    let results: Vec<FactId> = pack
+        .examinations
+        .iter()
+        .map(|raw| FactId::from_raw(raw.fact.as_str()))
+        .collect();
+    // The word each worded matter of this pack and of the world will put
+    // about on its first full finding.
+    let words: BTreeSet<FactId> = world
+        .inquiries
+        .iter()
+        .filter(|inquiry| inquiry.word.is_some())
+        .map(|inquiry| word_of(&inquiry.id))
+        .chain(
+            pack.inquiries
+                .iter()
+                .filter(|raw| raw.word.is_some())
+                .map(|raw| word_of(&raw.id)),
+        )
+        .collect();
+    // What the player sees watching an errand of this pack or of the world.
+    // This pack's own are checked with its errands.
+    let watched: BTreeSet<FactId> = world
+        .things
+        .errands
+        .iter()
+        .filter_map(|errand| errand.watched.as_ref())
+        .map(|watched| watched.fact.clone())
+        .chain(
+            pack.errands
+                .iter()
+                .filter_map(|raw| raw.watched.as_ref())
+                .map(|watched| FactId::from_raw(watched.fact.as_str())),
+        )
+        .collect();
+    // What the payers of this pack's and the world's agreements own to on
+    // agreeing, and who each is. A pack's payers are checked with its
+    // agreements; a row naming nobody is refused there.
+    let owning: Vec<(FactId, ActorId)> = world
+        .agreements
+        .iter()
+        .filter_map(|agreement| {
+            let fact = agreement.owns.as_ref()?.fact.clone();
+            Some((fact, agreement.payer.clone()))
+        })
+        .chain(pack.agreements.iter().filter_map(|raw| {
+            let fact = FactId::from_raw(raw.owns.as_ref()?.fact.as_str());
+            Some((fact, ActorId::from_raw(raw.payer.as_str())))
+        }))
+        .collect();
+    let owned: BTreeSet<FactId> = owning.iter().map(|(fact, _)| fact.clone()).collect();
+    // The facts installed only in play, which no row backs: what this pack's
+    // and the world's comparisons find, what watches see, what payers own to,
+    // and the words. An agreement or an owner may wait on any of them.
+    let late: BTreeSet<FactId> = world
+        .things
+        .methods
+        .iter()
+        .map(|method| method.fact.clone())
+        .chain(results.iter().cloned())
+        .chain(watched.iter().cloned())
+        .chain(owned.iter().cloned())
+        .chain(words.iter().cloned())
+        .collect();
+
     let mut specs: Vec<FactSpec> = Vec::with_capacity(pack.facts.len());
     for (index, raw) in pack.facts.iter().enumerate() {
         let mut spec = parse_fact(raw).map_err(|error| format!("facts[{index}]: {error}"))?;
@@ -521,10 +703,15 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         }
         let id = &spec.id;
         // An earlier pack's comparison result is installed only once a
-        // comparison is held, and must then find no fact of this id.
+        // comparison is held, what a watch sees only once it is held, and a
+        // word only once a matter is found, and each must then find no fact
+        // of its id.
         if world.knowledge.key_of(id).is_some()
             || specs.iter().any(|earlier| earlier.id == *id)
             || world.things.methods.iter().any(|method| method.fact == *id)
+            || watched.contains(id)
+            || owned.contains(id)
+            || words.contains(id)
         {
             return Err(format!(
                 "facts[{index}].id '{id}' is already taken by another fact"
@@ -635,16 +822,19 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         ));
     }
 
-    // What the pack's comparisons find. Their own checks follow the
-    // inquiries, which must list each of them.
-    let results: Vec<FactId> = pack
-        .examinations
-        .iter()
-        .map(|raw| FactId::from_raw(raw.fact.as_str()))
-        .collect();
+    // Who will have been there for a fact once they admit it on agreeing, so
+    // they count among its witnesses. The agreements' own checks follow the
+    // inquiries, which they may withhold.
+    let mut admitting: Vec<(&str, ActorId)> = Vec::new();
+    for (index, raw) in pack.agreements.iter().enumerate() {
+        if let Some(fact) = &raw.admits {
+            let payer = person(world, format_args!("agreements[{index}].payer"), &raw.payer)?;
+            admitting.push((fact.as_str(), payer));
+        }
+    }
     let mut inquiries: Vec<Inquiry> = Vec::with_capacity(pack.inquiries.len());
-    // Each held matter's subject, inquiry, station, since and until.
-    let mut holds: Vec<(ActorId, String, Station, WorldTime, WorldTime)> = Vec::new();
+    // Each held matter's subject, inquiry, station, since, until and surety.
+    let mut holds: Vec<Held> = Vec::new();
     let mut listed: BTreeSet<FactId> = world
         .inquiries
         .iter()
@@ -690,6 +880,23 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                     witnesses.insert(ActorId::from_raw(pack.examinations[at].examiner.as_str()));
                     continue;
                 }
+                // So is what a watch sees, seeded to the player alone.
+                if let Some(seen) = watched.get(&FactId::from_raw(fact.as_str())) {
+                    facts.push(seen.clone());
+                    witnesses.extend(world.player_id().cloned());
+                    continue;
+                }
+                // And what a payer owns to, seeded to them once they do.
+                if let Some(own) = owned.get(&FactId::from_raw(fact.as_str())) {
+                    facts.push(own.clone());
+                    witnesses.extend(
+                        owning
+                            .iter()
+                            .filter(|(owned, _)| owned == own)
+                            .map(|(_, payer)| payer.clone()),
+                    );
+                    continue;
+                }
                 return Err(format!(
                     "inquiries[{index}].facts '{fact}' is not a fact of this pack"
                 ));
@@ -703,6 +910,12 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                 ));
             }
             witnesses.extend(spec.seeded.iter().cloned());
+            witnesses.extend(
+                admitting
+                    .iter()
+                    .filter(|(admits, _)| *admits == fact.as_str())
+                    .map(|(_, payer)| payer.clone()),
+            );
             facts.push(spec.id.clone());
         }
         if raw.sources_needed == 0 || usize::from(raw.sources_needed) > witnesses.len() {
@@ -761,6 +974,10 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                 ));
             }
         }
+        let word = match &raw.word {
+            None => None,
+            Some(word) => Some(worded(world, &pack.inquiries, index, word)?),
+        };
         listed.extend(facts.iter().cloned());
         if listed.len() > INQUIRY_FACTS_MAX {
             return Err(format!(
@@ -863,6 +1080,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             order: raw.order.clone(),
             recalls: raw.recalls.clone(),
             search: None,
+            word,
             lodged,
             review_due,
             finding: None,
@@ -927,15 +1145,47 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                     finding_text(&inquiry, &finding)
                 ));
             }
-            holds.push((wanted.subject.clone(), inquiry.id.clone(), station, since, until));
+            let surety = match &held.surety {
+                None => None,
+                Some(surety) => {
+                    let by = person(world, format_args!("{field}.surety.by"), &surety.by)?;
+                    if by == wanted.subject {
+                        return Err(format!(
+                            "{field}.surety.by '{by}' of '{id}' is the one held: a surety \
+                             answers for somebody else"
+                        ));
+                    }
+                    let terms = surety.terms.trim();
+                    if terms.is_empty() {
+                        return Err(format!(
+                            "{field}.surety.terms of '{id}' is empty: a surety stands on terms"
+                        ));
+                    }
+                    if let Some(named) = named_in(world, terms) {
+                        return Err(format!(
+                            "{field}.surety.terms of '{id}' names {named}: each of the two \
+                             hears them with the other named as they know them"
+                        ));
+                    }
+                    Some((by, terms.to_string()))
+                }
+            };
+            holds.push((
+                wanted.subject.clone(),
+                inquiry.id.clone(),
+                station,
+                since,
+                until,
+                surety,
+            ));
             inquiry.finding = Some(finding);
         }
         inquiries.push(inquiry);
     }
 
-    // Only the player lodges accounts, so only an agreement that pays the
-    // player can ask them to withhold a matter. Nothing else asks for the
-    // player: two of the cast may agree between themselves.
+    // Only the player lodges and tells accounts, so only an agreement that
+    // pays the player can ask them to withhold a matter. Two of the cast may
+    // also agree between themselves, and the player brings them to it.
     let mut agreements: Vec<Agreement> = Vec::with_capacity(pack.agreements.len());
     for (index, raw) in pack.agreements.iter().enumerate() {
         let id = &raw.id;
@@ -956,13 +1206,27 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                 "agreements[{index}] of '{id}' has '{payer}' pay themself"
             ));
         }
-        if raw.sparks == 0 {
+        if raw.sparks == 0 && raw.carry.is_none() {
             return Err(format!(
                 "agreements[{index}].sparks of '{id}' is 0: an agreement pays something"
             ));
         }
         let office = office(format_args!("agreements[{index}].office"), &raw.office)?;
-        if let Some(matter) = &raw.withhold {
+        let is_fact = |fact: &FactId| {
+            world.knowledge.key_of(fact).is_some() || specs.iter().any(|spec| spec.id == *fact)
+        };
+        let mut offered_when = Vec::with_capacity(raw.offered_when.len());
+        for fact in &raw.offered_when {
+            let fact = FactId::from_raw(fact.as_str());
+            if !is_fact(&fact) && !late.contains(&fact) {
+                return Err(format!(
+                    "agreements[{index}].offered_when '{fact}' is not a fact of this pack or this \
+                     world"
+                ));
+            }
+            offered_when.push(fact);
+        }
+        for matter in &raw.withhold {
             if !world
                 .inquiries
                 .iter()
@@ -974,17 +1238,169 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                      world"
                 ));
             }
-            if world.player_id() != Some(&payee) {
+        }
+        if !raw.withhold.is_empty() && world.player_id() != Some(&payee) {
+            return Err(format!(
+                "agreements[{index}].withhold of '{id}' needs the player as its payee: only the \
+                 player lodges accounts"
+            ));
+        }
+        if raw.upfront && world.player_id() != Some(&payee) {
+            return Err(format!(
+                "agreements[{index}].upfront of '{id}' needs the player as its payee: only the \
+                 player is paid on agreeing"
+            ));
+        }
+        let admits = match &raw.admits {
+            None => None,
+            Some(fact) => {
+                let fact = FactId::from_raw(fact.as_str());
+                let field = format!("agreements[{index}].admits '{fact}' of '{id}'");
+                if world.is_player(&payer) {
+                    return Err(format!(
+                        "{field} needs one of the cast to pay: an admission is an account given \
+                         to the player"
+                    ));
+                }
+                let seeded = match specs.iter().find(|spec| spec.id == fact) {
+                    Some(spec) => &spec.seeded,
+                    None => match world.knowledge.fact_by_id(&fact) {
+                        Some(installed) => &installed.seeded,
+                        None => {
+                            return Err(format!(
+                                "{field} is not a fact of this pack or this world"
+                            ));
+                        }
+                    },
+                };
+                // A matter lists only standing authored facts, so this is one.
+                if !world
+                    .inquiries
+                    .iter()
+                    .chain(&inquiries)
+                    .any(|inquiry| inquiry.facts.contains(&fact))
+                {
+                    return Err(format!(
+                        "{field} is listed by no inquiry: what is admitted is an account a matter \
+                         turns on"
+                    ));
+                }
+                if seeded.contains(&payer) {
+                    return Err(format!(
+                        "{field} is seeded to '{payer}', who was there already and has nothing to \
+                         admit"
+                    ));
+                }
+                Some(fact)
+            }
+        };
+        let owns = match &raw.owns {
+            None => None,
+            Some(owning_row) => {
+                let fact = FactId::from_raw(owning_row.fact.as_str());
+                let field = format!("agreements[{index}].owns '{fact}' of '{id}'");
+                if world.is_player(&payer) {
+                    return Err(format!(
+                        "{field} needs one of the cast to pay: what is owned to is an account \
+                         given to the player"
+                    ));
+                }
+                if world.knowledge.key_of(&fact).is_some()
+                    || specs.iter().any(|spec| spec.id == fact)
+                    || world.things.methods.iter().any(|method| method.fact == fact)
+                    || results.contains(&fact)
+                    || watched.contains(&fact)
+                    || words.contains(&fact)
+                    || owning.iter().filter(|(owned, _)| *owned == fact).count() > 1
+                {
+                    return Err(format!("{field} is already taken by another fact"));
+                }
+                if !world
+                    .inquiries
+                    .iter()
+                    .chain(&inquiries)
+                    .any(|inquiry| inquiry.facts.contains(&fact))
+                {
+                    return Err(format!(
+                        "{field} is listed by no inquiry: what is owned to is an account a \
+                         matter turns on"
+                    ));
+                }
+                // Checked as the fact row it is installed as.
+                let own = [(payer.to_string(), Value::from(owning_row.own.as_str()))];
+                let row = serde_json::json!({"id": fact.as_str(), "topic": "law",
+                    "said": owning_row.said, "subject": [payer.as_str()],
+                    "seeded": [payer.as_str()], "own": serde_json::Map::from_iter(own),
+                    "decays": false});
+                let row: RawFact = serde_json::from_value(row)
+                    .map_err(|error| format!("{field} does not parse: {error}"))?;
+                parse_fact(&row).map_err(|error| format!("{field}: {error}"))?;
+                if owning_row.own.trim().is_empty() {
+                    return Err(format!(
+                        "{field} has an empty own line: its payer owns to it in their own words"
+                    ));
+                }
+                Some(Owning {
+                    fact,
+                    said: owning_row.said.clone(),
+                    own: owning_row.own.clone(),
+                })
+            }
+        };
+        if raw.if_broken.as_ref().is_some_and(|said| said.trim().is_empty()) {
+            return Err(format!(
+                "agreements[{index}].if_broken of '{id}' is empty: a broken agreement is talked \
+                 of, or leave it out and only the wronged party is told"
+            ));
+        }
+        // A favour is carried on an errand, which the round walks and the
+        // payer's own hand ends in the piece; its owners are known only once
+        // this pack's rows are, so they are read raw here.
+        if let Some(carry) = &raw.carry {
+            if raw.sparks != 0 {
                 return Err(format!(
-                    "agreements[{index}].withhold of '{id}' needs the player as its payee: only \
-                     the player lodges accounts"
+                    "agreements[{index}].sparks of '{id}' is {}: a favour carries something and \
+                     pays nothing",
+                    raw.sparks
                 ));
             }
-        }
-        if raw.if_broken.trim().is_empty() {
-            return Err(format!(
-                "agreements[{index}].if_broken of '{id}' is empty: a broken agreement is talked of"
-            ));
+            if world.player_id() != Some(&payee) {
+                return Err(format!(
+                    "agreements[{index}].carry of '{id}' needs the player as its payee: a favour \
+                     carries what the player holds out"
+                ));
+            }
+            if raw.upfront || !raw.withhold.is_empty() || admits.is_some() || owns.is_some() {
+                return Err(format!(
+                    "agreements[{index}].carry of '{id}' makes it a favour, which pays nothing \
+                     upfront, withholds nothing and admits nothing"
+                ));
+            }
+            piece(world, format_args!("agreements[{index}].carry"), carry)?;
+            let owner = world
+                .things
+                .owners
+                .get(carry)
+                .map(|owned| owned.owner.clone())
+                .or_else(|| {
+                    pack.owners
+                        .iter()
+                        .find(|row| row.furniture == *carry)
+                        .map(|row| ActorId::from_raw(row.owner.as_str()))
+                });
+            if let Some(owner) = owner.filter(|owner| *owner != payer) {
+                return Err(format!(
+                    "agreements[{index}].carry '{carry}' of '{id}' is {owner}'s: a favour \
+                     carries to a piece that is nobody's or its payer's"
+                ));
+            }
+            let character = &world.characters[&payer];
+            if !character.control().is_llm() || character.state.daily_round.is_empty() {
+                return Err(format!(
+                    "agreements[{index}].payer '{payer}' of '{id}' is nobody whose round the city \
+                     walks: a favour is carried on an errand"
+                ));
+            }
         }
         agreements.push(Agreement {
             id: id.clone(),
@@ -994,12 +1410,22 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             purpose: raw.purpose.clone(),
             terms: raw.terms.clone(),
             office,
+            state: if offered_when.is_empty() {
+                AgreementState::Offered
+            } else {
+                AgreementState::Unoffered
+            },
+            offered_when,
+            upfront: raw.upfront,
             withhold: raw.withhold.clone(),
+            admits,
+            owns,
             if_broken: raw.if_broken.clone(),
-            state: AgreementState::Offered,
+            carry: raw.carry.clone(),
             due: None,
             reserved: Vec::new(),
-            lodged: 0,
+            breached: None,
+            carried: None,
             ended: None,
         });
     }
@@ -1104,11 +1530,21 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
         }
         keys.push((holder, raw.pattern.as_str()));
     }
+    let mut purses: Vec<(ActorId, u32)> = Vec::with_capacity(pack.sparks.len());
+    for (index, raw) in pack.sparks.iter().enumerate() {
+        let holder = person(world, format_args!("sparks[{index}].holder"), &raw.holder)?;
+        if raw.quantity == 0 {
+            return Err(format!(
+                "sparks[{index}].quantity is 0: a purse row puts sparks in somebody's purse"
+            ));
+        }
+        purses.push((holder, raw.quantity));
+    }
 
     let mut owners: Vec<(&str, Owned)> = Vec::with_capacity(pack.owners.len());
     for (index, raw) in pack.owners.iter().enumerate() {
         let furniture = raw.furniture.as_str();
-        piece(world, format_args!("owners[{index}].furniture"), furniture)?;
+        piece_or_door(world, format_args!("owners[{index}].furniture"), furniture)?;
         if world.things.owners.contains_key(furniture)
             || owners.iter().any(|(earlier, _)| *earlier == furniture)
         {
@@ -1125,11 +1561,26 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                  for an owner who will not have '{furniture}' searched"
             ));
         }
+        let mut withdraw_when = Vec::with_capacity(raw.withdraw_when.len());
+        for fact in &raw.withdraw_when {
+            let fact = FactId::from_raw(fact.as_str());
+            if world.knowledge.key_of(&fact).is_none()
+                && !specs.iter().any(|spec| spec.id == fact)
+                && !late.contains(&fact)
+            {
+                return Err(format!(
+                    "owners[{index}].withdraw_when '{fact}' is not a fact of this pack or this \
+                     world"
+                ));
+            }
+            withdraw_when.push(fact);
+        }
         owners.push((
             furniture,
             Owned {
                 owner,
                 leave_hours: raw.leave_hours,
+                withdraw_when,
             },
         ));
     }
@@ -1141,7 +1592,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
     for (index, raw) in pack.grants.iter().enumerate() {
         let to = person(world, format_args!("grants[{index}].to"), &raw.to)?;
         let furniture = raw.furniture.as_str();
-        piece(world, format_args!("grants[{index}].furniture"), furniture)?;
+        piece_or_door(world, format_args!("grants[{index}].furniture"), furniture)?;
         let owner = world
             .things
             .owners
@@ -1180,6 +1631,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             to,
             scope: furniture.to_string(),
             until: time.game_days() + raw.hours / 24.0,
+            withdrawn: false,
         });
     }
 
@@ -1348,6 +1800,42 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
                 })
             }
         };
+        if let Some(seen) = &raw.watched {
+            let fact = FactId::from_raw(seen.fact.as_str());
+            let field = format!("errands[{index}].watched");
+            let Some(player) = world.player_id() else {
+                return Err(format!(
+                    "{field} of '{fact}' is what the player sees, and this world has no player"
+                ));
+            };
+            if world.knowledge.key_of(&fact).is_some()
+                || specs.iter().any(|spec| spec.id == fact)
+                || world.things.methods.iter().any(|method| method.fact == fact)
+                || results.contains(&fact)
+                || words.contains(&fact)
+                || owned.contains(&fact)
+                || world
+                    .things
+                    .errands
+                    .iter()
+                    .filter_map(|errand| errand.watched.as_ref())
+                    .any(|other| other.fact == fact)
+                || pack.errands[..index]
+                    .iter()
+                    .filter_map(|earlier| earlier.watched.as_ref())
+                    .any(|earlier| earlier.fact == seen.fact)
+            {
+                return Err(format!(
+                    "{field}.fact '{fact}' is already taken by another fact"
+                ));
+            }
+            // Checked as the fact row it is installed as.
+            let row = serde_json::json!({"id": fact.as_str(), "topic": "law", "said": seen.said,
+                "subject": [actor.as_str()], "seeded": [player.as_str()], "decays": false});
+            let row: RawFact = serde_json::from_value(row)
+                .map_err(|error| format!("{field} does not parse: {error}"))?;
+            parse_fact(&row).map_err(|error| format!("{field}: {error}"))?;
+        }
         let Some(time) = world.current_time else {
             return Err(format!("errands[{index}] needs a clock to date it by"));
         };
@@ -1457,6 +1945,8 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             || world.things.methods.iter().any(|method| method.fact == *fact)
             || specs.iter().any(|spec| spec.id == *fact)
             || results[..index].contains(fact)
+            || watched.contains(fact)
+            || words.contains(fact)
         {
             return Err(format!(
                 "examinations[{index}].fact '{fact}' is already taken by another fact"
@@ -1564,6 +2054,11 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             .add_stock(holder, &stock, &format!("case_key:{index}"))
             .map_err(|error| format!("keys[{index}]: {error}"))?;
     }
+    for (index, (holder, quantity)) in purses.iter().enumerate() {
+        world
+            .credit_sparks(holder, *quantity, &format!("case_sparks:{index}"))
+            .map_err(|error| format!("sparks[{index}]: {error}"))?;
+    }
     for (furniture, owned) in owners {
         world.things.owners.insert(furniture.to_string(), owned);
     }
@@ -1590,6 +2085,10 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             from: from.to_string(),
             to: raw.to.clone(),
             warned,
+            watched: raw.watched.as_ref().map(|seen| Watched {
+                fact: FactId::from_raw(seen.fact.as_str()),
+                said: seen.said.clone(),
+            }),
             due,
             ends,
         });
@@ -1640,7 +2139,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
     // began: the word of it is about, and its subject stands where they are
     // kept, with nothing walking them anywhere.
     let seated = !holds.is_empty();
-    for (subject, inquiry_id, station, since, until) in holds {
+    for (subject, inquiry_id, station, since, until, surety) in holds {
         let inquiry = world
             .inquiries
             .iter()
@@ -1648,7 +2147,7 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             .expect("installed above");
         let wanted = inquiry.order.clone().expect("a held matter has an order");
         let reviewer = inquiry.reviewer.clone();
-        let order = Order::held(inquiry, since, until, &station.name);
+        let order = Order::held(inquiry, since, until, &station.name, surety);
         let notice_id = world.notices.raise_order(
             wanted.about,
             wanted.deed,
@@ -1674,9 +2173,9 @@ pub fn install(world: &mut World, json: &str) -> Result<(), String> {
             .custody
             .seed_held(subject, station, notice_id, until.office, until.game_days());
     }
-    // A key is in somebody's hands, which the snapshot shows, as it shows
-    // where the held stand.
-    if !keys.is_empty() || !laid.is_empty() || seated {
+    // A key or a purse is in somebody's hands, which the snapshot shows, as
+    // it shows where the held stand.
+    if !keys.is_empty() || !purses.is_empty() || !laid.is_empty() || seated {
         world.touch_public_state();
     }
     Ok(())
@@ -1696,6 +2195,102 @@ fn piece(world: &World, field: std::fmt::Arguments<'_>, id: &str) -> Result<(), 
         ));
     }
     Ok(())
+}
+
+/// Whether `id` is a piece of furniture or a door in this world's rooms
+/// layer, and not both, or the refusal naming the pack's `field`.
+fn piece_or_door(world: &World, field: std::fmt::Arguments<'_>, id: &str) -> Result<(), String> {
+    let Some(nav) = world.nav.as_deref() else {
+        return Err(format!(
+            "{field} '{id}' needs the rooms layer, and this world has no street graph"
+        ));
+    };
+    let rooms = nav.rooms();
+    match (
+        rooms.furniture(id).is_some(),
+        rooms.thresholds.iter().any(|door| door.id == id),
+    ) {
+        (true, true) => Err(format!(
+            "{field} '{id}' names both a piece of furniture and a door"
+        )),
+        (false, false) => Err(format!(
+            "{field} '{id}' is not a piece of furniture or a door in this world"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The fact a matter's word goes about as: `<inquiry id>.word`.
+pub(crate) fn word_of(inquiry_id: &str) -> FactId {
+    FactId::from_raw(format!("{inquiry_id}.word"))
+}
+
+/// The word of `inquiries[index]`, checked as a fact row about its subject
+/// would be: whom its order names, else whom the order it recalls names.
+/// `own` comes exactly with a subject. Its order and recall are checked
+/// already.
+fn worded(
+    world: &World,
+    inquiries: &[RawInquiry],
+    index: usize,
+    word: &RawWord,
+) -> Result<Word, String> {
+    let raw = &inquiries[index];
+    let field = format!("inquiries[{index}].word of '{}'", raw.id);
+    let ordered = |id: &str| {
+        let this_pack = inquiries.iter().find(|other| other.id == id);
+        let earlier = world.inquiries.iter().find(|other| other.id == id);
+        let order = this_pack.map(|other| &other.order).or(earlier.map(|other| &other.order));
+        order?.as_ref().map(|wanted| wanted.subject.clone())
+    };
+    let subject = raw
+        .order
+        .as_ref()
+        .map(|wanted| wanted.subject.clone())
+        .or_else(|| raw.recalls.as_deref().and_then(ordered));
+    let id = word_of(&raw.id);
+    let mut row = serde_json::json!({"id": id.as_str(), "topic": "law", "said": word.said});
+    match (&subject, &word.own) {
+        (Some(subject), Some(own)) => {
+            row["subject"] = serde_json::json!([subject.as_str()]);
+            row["seeded"] = serde_json::json!([subject.as_str()]);
+            let own = [(subject.to_string(), Value::from(own.as_str()))];
+            row["own"] = serde_json::Map::from_iter(own).into();
+        }
+        (Some(subject), None) => {
+            return Err(format!(
+                "{field} needs an own line: it is about '{subject}', who tells it in their own \
+                 words"
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(format!(
+                "{field} has an own line, and the finding orders nobody and recalls no order: \
+                 an own line is its subject's"
+            ));
+        }
+        (None, None) => {}
+    }
+    if world.knowledge.key_of(&id).is_some()
+        || world.things.methods.iter().any(|method| method.fact == id)
+        || world
+            .things
+            .errands
+            .iter()
+            .filter_map(|errand| errand.watched.as_ref())
+            .any(|watched| watched.fact == id)
+    {
+        return Err(format!(
+            "{field} goes about as '{id}', which is already taken by another fact"
+        ));
+    }
+    let row: RawFact =
+        serde_json::from_value(row).map_err(|error| format!("{field} does not parse: {error}"))?;
+    parse_fact(&row).map_err(|error| format!("{field}: {error}"))?;
+    Ok(Word {
+        said: word.said.clone(),
+        own: word.own.clone(),
+    })
 }
 
 /// The row of the pack's thing `handle`, of a kind that keeps its id from
@@ -1729,6 +2324,25 @@ fn office(field: std::fmt::Arguments<'_>, name: &str) -> Result<Office, String> 
             "{field} '{name}' is not an office: try watch, kindling, dayspring, high_wick, \
              waning, lamplight or snuffing"
         )
+    })
+}
+
+/// A held matter's subject, its inquiry, the station it holds them at, its
+/// since and until, and who stands surety for them on what terms.
+type Held = (ActorId, String, Station, WorldTime, WorldTime, Option<(ActorId, String)>);
+
+/// The name of somebody of this world that `text` says in so many words, if
+/// it says one.
+fn named_in<'w>(world: &'w World, text: &str) -> Option<&'w str> {
+    fn words(text: &str) -> Vec<&str> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect()
+    }
+    let said = words(text);
+    world.characters.values().map(|character| character.name()).find(|name| {
+        let name = words(name);
+        !name.is_empty() && said.windows(name.len()).any(|window| window == name.as_slice())
     })
 }
 
@@ -1791,16 +2405,17 @@ pub(crate) fn recount_all(
 
 /// The player's ask control: `target` gives their account of every fact of one
 /// inquiry that they hold, and nothing is said aloud. Within arm's reach they
-/// also hand over what the matter asks of them ([`handed_over`]).
+/// also hand over, or lend, what the matter asks of them ([`handed_over`]).
 ///
 /// It records through [`knowledge::recount`], exactly as the `recount` verb
 /// does after a spoken answer, so asking by the control and asking in words
 /// leave the same account. The target is told they were asked. Each thing
 /// handed over goes whole from their hands to the player's, everyone in
-/// earshot sees it taken, and the target is told why. Nothing is held out
-/// again by itself: the player asks each time. A refusal, when there is
-/// neither an account to give nor anything to hand over, names its own reason
-/// and leaves the world as it was.
+/// earshot sees it taken, and the target is told why; a lent one comes with
+/// how to give it back. Nothing is held out again by itself: the player asks
+/// each time. A refusal, when there is neither an account to give nor
+/// anything to hand over, names its own reason, a leave on the finding that
+/// ran out among them, and leaves the world as it was.
 pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<String, ActionError> {
     let Some(inquiry) = world.inquiries.iter().find(|i| i.id == inquiry_id) else {
         return Err(ActionError::new(
@@ -1829,23 +2444,28 @@ pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<Stri
         .filter_map(|fact| world.knowledge.key_of(fact))
         .filter(|key| knowledge::holds_key(world, target, *key).is_some())
         .collect();
-    let (wanted, kept) = handed_over(world, target, inquiry);
+    let (wanted, withheld) = handed_over(world, target, inquiry);
     let (handed, unreached) = if within_hands_reach(world, you.position_m(), them.position_m()) {
         (wanted, None)
     } else {
         let first = wanted.first().map(|(item, _)| things::object_name(world, item));
         (Vec::new(), first)
     };
-    let kept = kept.map(|piece| format!("will not give up the key to {piece} until done with it"));
+    // What follows "but" after an account, and the refusal without one.
+    let withheld = withheld.map(|withheld| match withheld {
+        Withheld::Kept(piece) => (
+            format!("will not give up the key to {piece} until done with it"),
+            format!("{name} will not give up the key to {piece} until done with it"),
+        ),
+        Withheld::Lapsed(why) => (why.clone(), why),
+    });
     if keys.is_empty() && handed.is_empty() {
-        return Err(match (unreached, kept) {
+        return Err(match (unreached, withheld) {
             (Some(thing), _) => ActionError::new(
                 ActionErrorCode::OutOfRange,
                 format!("{name} is out of reach to hand you the {thing}"),
             ),
-            (None, Some(kept)) => {
-                ActionError::new(ActionErrorCode::InvalidAction, format!("{name} {kept}"))
-            }
+            (None, Some((_, refusal))) => ActionError::new(ActionErrorCode::InvalidAction, refusal),
             (None, None) => ActionError::new(
                 ActionErrorCode::InvalidAction,
                 format!("{name} has nothing to tell you about that"),
@@ -1857,7 +2477,7 @@ pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<Stri
     let from = identify(you, them);
     let at = you.position_m();
 
-    let mut given = Vec::with_capacity(handed.len());
+    let (mut given, mut lent_out) = (Vec::new(), Vec::new());
     for (item, lent) in handed {
         let stack = &world.items[&item];
         let quantity = stack.quantity;
@@ -1895,9 +2515,14 @@ pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<Stri
             .get_mut(target)
             .expect("the target was found above")
             .notify_percept(told);
-        given.push(format!("the {noun}"));
+        if lent {
+            lent_out.push(format!("the {noun}"));
+        } else {
+            given.push(format!("the {noun}"));
+        }
     }
-    if !given.is_empty() {
+    let handing = handing(&given, &lent_out);
+    if handing.is_some() {
         world.touch_public_state();
         world.assert_invariants();
     }
@@ -1905,14 +2530,14 @@ pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<Stri
     // What was handed over stands whether or not an account follows it.
     let words = match recount_all(world, target, &keys) {
         Ok(words) => words,
-        Err(reason) if given.is_empty() => {
+        Err(reason) if handing.is_none() => {
             return Err(ActionError::new(ActionErrorCode::InvalidAction, reason));
         }
         Err(_) => Vec::new(),
     };
-    let given = given.join(" and ");
     if words.is_empty() {
-        return Ok(format!("{name} hands you {given}"));
+        let handing = handing.expect("nothing to tell and nothing handed is refused above");
+        return Ok(format!("{name} {handing}"));
     }
     world
         .characters
@@ -1923,42 +2548,69 @@ pub fn ask(world: &mut World, target: &ActorId, inquiry_id: &str) -> Result<Stri
             cap_first(&asker)
         ));
     let told = format!("{name} tells you: \"{}\"", words.join("\" and \""));
-    Ok(if !given.is_empty() {
-        format!("{told}, and hands you {given}")
+    Ok(if let Some(handing) = handing {
+        format!("{told}, and {handing}")
     } else if let Some(thing) = unreached {
         format!("{told}, but is out of reach to hand you the {thing}")
-    } else if let Some(kept) = kept {
-        format!("{told}, but {kept}")
+    } else if let Some((but, _)) = withheld {
+        format!("{told}, but {but}")
     } else {
         told
     })
+}
+
+/// "hands you the key", "lends you the docket; hold it out to them when you
+/// are done", or both, for what was given and what was lent. `None` for
+/// nothing.
+fn handing(given: &[String], lent: &[String]) -> Option<String> {
+    let hands = (!given.is_empty()).then(|| format!("hands you {}", given.join(" and ")));
+    let lends = (!lent.is_empty()).then(|| {
+        let it = if lent.len() == 1 { "it" } else { "each" };
+        format!(
+            "lends you {}; hold {it} out to them when you are done",
+            lent.join(" and ")
+        )
+    });
+    match (hands, lends) {
+        (Some(hands), Some(lends)) => Some(format!("{hands}, and {lends}")),
+        (hands, lends) => hands.or(lends),
+    }
+}
+
+/// Why the leave on a matter's finding hands over nothing that it would: the
+/// key to a piece is kept until the errand's thing is put in it (the piece's
+/// name), or the leave ran out (the refusal in [`things::may_open`]'s words).
+enum Withheld {
+    Kept(String),
+    Lapsed(String),
 }
 
 /// What `target` hands the player, asked about `inquiry`, each with whether
 /// it is lent. Under the matter's live leave on its finding: the thing it lets
 /// the player search for, whole and free in their hands, or, for a locked
 /// piece of theirs it lets the player search, the key to it in their hands,
-/// unless they are carrying their errand's thing to that piece: then the
-/// piece whose key they keep until it is put there comes back instead. And each thing they keep, whole
-/// and free in their hands, that a comparison of two named things needs whose
-/// finding the matter lists, unless they are to make that comparison
-/// themselves.
+/// unless they are carrying their errand's thing to that piece: then why they
+/// keep it until it is put there comes back instead, as it does when the leave
+/// has run out. And each thing they keep, whole and free in their hands, that
+/// a comparison of two named things needs whose finding the matter lists,
+/// unless they are to make that comparison themselves.
 fn handed_over(
     world: &World,
     target: &ActorId,
     inquiry: &Inquiry,
-) -> (Vec<(ItemId, bool)>, Option<String>) {
+) -> (Vec<(ItemId, bool)>, Option<Withheld>) {
     if world.is_player(target) {
         return (Vec::new(), None);
     }
     let mut handed: Vec<(ItemId, bool)> = Vec::new();
-    let mut kept = None;
-    let leave = things::leave_of(inquiry).is_some_and(|until| things::live(world, until));
-    if leave && let Some(search) = &inquiry.search {
-        let item = match &search.scope {
-            Scope::Thing(item) => {
-                Some(item.clone()).filter(|item| things::in_hand(world, target, item))
-            }
+    let mut withheld = None;
+    if let (Some(search), Some(until)) = (&inquiry.search, things::leave_of(inquiry)) {
+        let (item, name, carrying) = match &search.scope {
+            Scope::Thing(item) => (
+                Some(item.clone()).filter(|item| things::in_hand(world, target, item)),
+                format!("the {}", things::object_name(world, item)),
+                false,
+            ),
             Scope::Piece(furniture) => {
                 let key = world
                     .things
@@ -1969,15 +2621,24 @@ fn handed_over(
                         world.nav.as_deref()?.rooms().furniture(furniture)?.lock.as_deref()
                     })
                     .and_then(|pattern| world.usable_key(target, pattern));
-                if key.is_some() && things::carrying_to(world, target, furniture) {
-                    kept = Some(things::piece_name(world, furniture));
-                    None
-                } else {
-                    key
-                }
+                (
+                    key,
+                    things::piece_name(world, furniture),
+                    things::carrying_to(world, target, furniture),
+                )
             }
         };
-        handed.extend(item.map(|item| (item, false)));
+        match item {
+            None => {}
+            Some(_) if !things::live(world, until) => {
+                withheld = Some(Withheld::Lapsed(format!(
+                    "your leave on the finding to search {name} ran out at {}",
+                    things::clock_stamp(until)
+                )));
+            }
+            Some(_) if carrying => withheld = Some(Withheld::Kept(name)),
+            Some(item) => handed.push((item, false)),
+        }
     }
     for method in &world.things.methods {
         let How::CompareThese { items, .. } = &method.how else {
@@ -1995,7 +2656,7 @@ fn handed_over(
             }
         }
     }
-    (handed, kept)
+    (handed, withheld)
 }
 
 /// The player's lodge control: hand accounts out of their notes to the
@@ -2010,7 +2671,9 @@ fn handed_over(
 /// refused.
 ///
 /// A bundle already awaiting its review keeps its date. Lodging after a
-/// finding sets a new date, and the whole bundle is read again.
+/// finding sets a new date, and the whole bundle is read again. Lodging with
+/// a matter an agreement withholds breaches it ([`crate::agreements::breach`]),
+/// and the reply says whose agreement that breaks.
 pub fn lodge(
     world: &mut World,
     inquiry_id: &str,
@@ -2104,8 +2767,14 @@ pub fn lodge(
         .get_mut(&inquiry.reviewer)
         .expect("the reviewer was found above")
         .notify_percept(lodged);
+    let breaks = crate::agreements::breach(
+        world,
+        &[inquiry_id.to_string()],
+        None,
+        "an account of a withheld matter was lodged",
+    );
     Ok(format!(
-        "{reviewer} takes {taken}; the review is at {when}"
+        "{reviewer} takes {taken}; the review is at {when}{breaks}"
     ))
 }
 
@@ -2120,7 +2789,8 @@ pub fn lodge(
 /// inquiry's facts are standing, so nothing told is news, and the telling is
 /// the last thing ordinary gossip crowds out of its holder. A telling that
 /// changes nothing for anybody, as to a witness or to somebody already told,
-/// is refused.
+/// is refused. Telling what a matter an agreement withholds turns on, to
+/// anybody but that agreement's payer, breaches it, and the reply says so.
 pub fn tell(
     world: &mut World,
     target: &ActorId,
@@ -2171,13 +2841,15 @@ pub fn tell(
             heat: 1.0,
             view: account.view.clone(),
         };
-        tellings.push((key, telling, account.word.clone()));
+        tellings.push((fact, key, telling, account.word.clone()));
     }
 
+    let mut told = Vec::new();
     let mut words = Vec::new();
-    for (key, telling, word) in tellings {
+    for (fact, key, telling, word) in tellings {
         let learned = knowledge::learn(world, target, key, telling, None);
         if !matches!(learned, Learned::Refused | Learned::Unchanged) {
+            told.push(fact);
             words.push(word);
         }
     }
@@ -2187,13 +2859,25 @@ pub fn tell(
             &format!("{name} knows that already"),
         );
     }
+    let matters: Vec<String> = world
+        .inquiries
+        .iter()
+        .filter(|inquiry| inquiry.facts.iter().any(|fact| told.contains(&fact)))
+        .map(|inquiry| inquiry.id.clone())
+        .collect();
+    let breaks = crate::agreements::breach(
+        world,
+        &matters,
+        Some(target),
+        "an account of a withheld matter was told",
+    );
     let said = words.join("\" and \"");
     world
         .characters
         .get_mut(target)
         .expect("the target was found above")
         .notify_percept(format!("{teller} told you: \"{said}\"."));
-    Ok(format!("You tell {named}: \"{said}\""))
+    Ok(format!("You tell {named}: \"{said}\"{breaks}"))
 }
 
 /// What a review held at `held` makes of an inquiry's bundle. It reads the
@@ -2260,8 +2944,9 @@ pub fn evaluate(inquiry: &Inquiry, held: WorldTime) -> Finding {
 
 /// Hold every review that has come due: read the bundle, record the finding
 /// and tell the reviewer. A matter's first full finding then gives its order
-/// or recalls one ([`crate::orders`]). Returns one diagnostic line for each
-/// review held, and one for what became of each order.
+/// or recalls one ([`crate::orders`]), and puts its word about
+/// ([`put_word_about`]). Returns one diagnostic line for each review held,
+/// one for what became of each order, and one for each word put about.
 ///
 /// The engine calls this on every poll. A review's date is a position on the
 /// calendar, saved with its inquiry and cleared here, and that is the whole of
@@ -2312,8 +2997,82 @@ pub fn hold_reviews(world: &mut World) -> Vec<String> {
     for index in full {
         lines.extend(crate::orders::issue(world, index, now));
         lines.extend(crate::orders::recall(world, index, now));
+        lines.extend(put_word_about(world, index, now));
     }
     lines
+}
+
+/// The word of `world.inquiries[index]`'s first full finding, if it has one,
+/// goes about from its reviewer as `<id>.word`: news of the law, minted where
+/// the reviewer stands, so it is in that ward's air for anybody to pick up.
+/// It is told to the people the finding concerns: the speakers of the lodged
+/// accounts, the player aside, and the subject of the order it recalls. The
+/// reviewer holds it as one who was there, and so does its subject when they
+/// are one of those people, in their own words; each of the rest has it from
+/// the reviewer at one remove. A word already about mints nothing. Returns the
+/// line to log.
+fn put_word_about(world: &mut World, index: usize, now: f64) -> Option<String> {
+    let inquiry = &world.inquiries[index];
+    let word = inquiry.word.clone()?;
+    let reviewer = inquiry.reviewer.clone();
+    let at = world.characters.get(&reviewer)?.position_m();
+    let recalled = inquiry.recalls.as_deref().and_then(|target| {
+        let order = world.inquiries.iter().find(|other| other.id == target)?;
+        order.order.as_ref().map(|wanted| wanted.subject.clone())
+    });
+    let subject = inquiry
+        .order
+        .as_ref()
+        .map(|wanted| wanted.subject.clone())
+        .or_else(|| recalled.clone());
+    let mut told: BTreeSet<ActorId> = inquiry
+        .lodged
+        .iter()
+        .map(|lodged| lodged.speaker.clone())
+        .filter(|speaker| !world.is_player(speaker))
+        .chain(recalled)
+        .collect();
+    told.remove(&reviewer);
+    let id = word_of(&inquiry.id);
+    let mut seeded = BTreeSet::from([reviewer.clone()]);
+    let mut own = BTreeMap::new();
+    if let Some(subject) = &subject
+        && told.remove(subject)
+    {
+        seeded.insert(subject.clone());
+        own.extend(word.own.map(|line| (subject.clone(), line)));
+    }
+    let key = knowledge::mint::install_fact(
+        world,
+        id.clone(),
+        Topic::Law,
+        word.said,
+        own,
+        subject.into_iter().collect(),
+        seeded.clone(),
+        at,
+        GarbleMask::NONE,
+        true,
+        FactSource::authored(),
+        Some(now),
+    )?;
+    for actor in &told {
+        let telling = Telling {
+            hops: 1,
+            from: Some(reviewer.clone()),
+            heat: HOP_LOSS,
+            view: FactView::default(),
+        };
+        knowledge::learn(world, actor, key, telling, Some(now));
+    }
+    let names = |people: &BTreeSet<ActorId>| {
+        people.iter().map(ActorId::as_str).collect::<Vec<_>>().join(", ")
+    };
+    Some(format!(
+        "[inquiry] {id} goes about: held by {}, told to {}",
+        names(&seeded),
+        if told.is_empty() { "nobody".to_string() } else { names(&told) }
+    ))
 }
 
 /// A finding in words: the inquiry's authored one when the bundle lacked
@@ -2493,6 +3252,7 @@ mod tests {
                 order: None,
                 recalls: None,
                 search: None,
+                word: None,
                 lodged: Vec::new(),
                 review_due: None,
                 finding: None,
@@ -2714,8 +3474,8 @@ mod tests {
         });
         assert_eq!(
             error,
-            "inquiries[0].facts of 'test_cart' brings the world to 25 facts under inquiry; the \
-             limit is 24"
+            "inquiries[0].facts of 'test_cart' brings the world to 33 facts under inquiry; the \
+             limit is 32"
         );
     }
 
@@ -3531,6 +4291,7 @@ mod tests {
                 Owned {
                     owner: actor("ada"),
                     leave_hours: Some(1.0),
+                    withdraw_when: Vec::new(),
                 }
             )])
         );
@@ -3590,7 +4351,7 @@ mod tests {
         };
         assert_eq!(
             refused(&|pack| pack["owners"][0]["furniture"] = "dev_sofa".into()),
-            "owners[0].furniture 'dev_sofa' is not a piece of furniture in this world"
+            "owners[0].furniture 'dev_sofa' is not a piece of furniture or a door in this world"
         );
         assert_eq!(
             refused(&|pack| pack["owners"][0]["owner"] = "zz999".into()),
@@ -3664,14 +4425,16 @@ mod tests {
 
     /// [`furnishing_pack`] with `ada`'s errand: the packet off the shelf at
     /// Lamplight and into the desk, or into the chest once she holds the
-    /// warning `bem` saw.
+    /// warning `bem` saw, and what the player sees watching it to the desk.
     fn errand_pack() -> Value {
         let mut pack = furnishing_pack();
         pack["facts"] = json!([{"id": "test.watched", "topic": "talk",
             "said": "somebody watches the shelf", "seeded": ["bem"], "decays": false}]);
         pack["errands"] = json!([{"actor": "ada", "office": "lamplight", "thing": "packet",
             "to": "dev_desk",
-            "warned": {"fact": "test.watched", "put_in": "dev_chest"}}]);
+            "warned": {"fact": "test.watched", "put_in": "dev_chest"},
+            "watched": {"fact": "test.carried",
+                "said": "{subject} carried the packet off the shelf and into the desk {day}"}}]);
         pack
     }
 
@@ -3705,9 +4468,19 @@ mod tests {
                     fact: FactId::from_raw("test.watched"),
                     put_in: "dev_chest".into(),
                 }),
+                watched: Some(Watched {
+                    fact: FactId::from_raw("test.carried"),
+                    said: "{subject} carried the packet off the shelf and into the desk {day}"
+                        .into(),
+                }),
                 due: lamplight,
                 ends: lamplight + Office::Lamplight.span_days(),
             }]
+        );
+        assert_eq!(
+            world.knowledge.key_of(&FactId::from_raw("test.carried")),
+            None,
+            "what a watch sees is installed only when one is held"
         );
         world.assert_invariants();
 
@@ -3796,6 +4569,85 @@ mod tests {
             refused(posting_world(), &|_| {}),
             "errands[0] needs a clock to date it by"
         );
+
+        // What a watch sees is a fact row's said about the errand's actor,
+        // and no other fact's id.
+        let watched = |field: &'static str, value: &'static str| {
+            move |pack: &mut Value| pack["errands"][0]["watched"][field] = value.into()
+        };
+        let error = refused(errand_world(), &watched("said", "{subject}'s packet went"));
+        let possessive = "errands[0].watched: fact test.carried puts {subject} in the possessive";
+        assert!(error.starts_with(possessive), "{error}");
+        assert_eq!(
+            refused(errand_world(), &watched("said", "the packet went to {where}")),
+            "errands[0].watched: fact test.carried uses unknown placeholder 'where'; only \
+             {subject}, {place} and {day} are substituted"
+        );
+        assert_eq!(
+            refused(errand_world(), &watched("fact", "test.watched")),
+            "facts[0].id 'test.watched' is already taken by another fact"
+        );
+        assert_eq!(
+            refused(errand_world(), &|pack| {
+                pack["inquiries"] = json!([{"id": "test_desk", "title": "The desk",
+                    "reviewer": "bem", "review_office": "snuffing", "facts": ["test.watched"],
+                    "sources_needed": 1, "finding": "Watched.", "word": {"said": "news"}}]);
+                pack["errands"][0]["watched"]["fact"] = "test_desk.word".into();
+            }),
+            "errands[0].watched.fact 'test_desk.word' is already taken by another fact"
+        );
+        let mut world = errand_world();
+        install(&mut world, &errand_pack().to_string()).expect("the pack installs");
+        world
+            .characters
+            .get_mut(&actor("rev"))
+            .expect("rev is in the world")
+            .state
+            .daily_round = vec!["at Lamplight: keep the hall".to_string()];
+        let again = json!({"schema_version": 1, "facts": [],
+            "things": [{"id": "parcel", "in": "dev_shelf", "kind": "sealed_packet",
+                "display": "parcel"}],
+            "errands": [{"actor": "rev", "office": "lamplight", "thing": "parcel",
+                "to": "dev_desk",
+                "watched": {"fact": "test.carried", "said": "{subject} carried the parcel"}}]});
+        assert_eq!(
+            refused(world, &|pack| *pack = again.clone()),
+            "errands[0].watched.fact 'test.carried' is already taken by another fact",
+            "another pack's errand sees it already"
+        );
+    }
+
+    /// What a watch sees is installed only in play and has one witness, the
+    /// player: a matter may list it, of the pack's own errand or of one
+    /// already in the world, and needs no more than one source for it.
+    #[test]
+    fn a_matter_may_list_what_a_watch_sees() {
+        let matter = |id: &str, sources: u8| {
+            json!({"id": id, "title": "The packet", "reviewer": "bem",
+                "review_office": "snuffing", "facts": ["test.carried"],
+                "sources_needed": sources, "finding": "The packet went into the desk."})
+        };
+        let mut pack = errand_pack();
+        pack["inquiries"] = json!([matter("test_twice", 2)]);
+        let mut world = errand_world();
+        assert_eq!(
+            install(&mut world, &pack.to_string()),
+            Err("inquiries[0].sources_needed 2 must be between 1 and 1, the number of people \
+                 seeded with the facts of 'test_twice'"
+                .to_string())
+        );
+
+        pack["inquiries"] = json!([matter("test_handled", 1)]);
+        let mut world = errand_world();
+        install(&mut world, &pack.to_string()).expect("the pack installs");
+        let carried = FactId::from_raw("test.carried");
+        assert_eq!(world.inquiries[0].facts, [carried.clone()]);
+        assert_eq!(world.knowledge.key_of(&carried), None);
+
+        let later = json!({"schema_version": 1, "facts": [],
+            "inquiries": [matter("test_again", 1)]});
+        install(&mut world, &later.to_string()).expect("a later pack lists it too");
+        assert_eq!(world.inquiries[1].facts, [carried]);
     }
 
     /// [`world`] with a round for `rev`, who was not there for the cart.
@@ -4302,6 +5154,7 @@ mod tests {
                 to: actor("bem"),
                 scope: "dev_chest".into(),
                 until: opening + 7.0,
+                withdrawn: false,
             }]
         );
         assert_eq!(
@@ -4323,6 +5176,7 @@ mod tests {
                 to: actor("cob"),
                 scope: "dev_chest".into(),
                 until: opening + 1.0 / 24.0,
+                withdrawn: false,
             }
         );
         assert_eq!(world.characters[&actor("bem")].memories().len(), 1);
@@ -4341,7 +5195,7 @@ mod tests {
         );
         assert_eq!(
             refused(&grant("furniture", "dev_sofa".into())),
-            "grants[0].furniture 'dev_sofa' is not a piece of furniture in this world"
+            "grants[0].furniture 'dev_sofa' is not a piece of furniture or a door in this world"
         );
         assert_eq!(
             refused(&grant("furniture", "dev_shelf".into())),
@@ -4585,6 +5439,303 @@ mod tests {
         assert!(
             error.starts_with("does not parse: unknown field `until`"),
             "{error}"
+        );
+    }
+
+    /// `id` as somebody who serves the city's law, which is whom a matter's
+    /// order or recall needs as its reviewer.
+    fn sworn(world: &mut World, id: &str) {
+        world
+            .characters
+            .get_mut(&actor(id))
+            .expect("in the world")
+            .sheet
+            .lore = Some(
+            serde_json::from_value(json!({
+                "significance": "minor",
+                "planning_ward": "bell_and_sluice",
+                "age": 40,
+                "gender": "f",
+                "occupation_id": "civic_officer",
+                "district": "Bell-and-Sluice streets",
+                "children": [],
+                "circumstances": [],
+                "conditions": [],
+                "core_character_description": "",
+                "extended_character_description": ""
+            }))
+            .expect("a law profile"),
+        );
+    }
+
+    /// The cart's matter as a word: its full finding orders `ada` taken,
+    /// whom it is about, and puts about what it found, which she tells as
+    /// her own.
+    fn worded_pack() -> Value {
+        let mut pack = pack();
+        let matter = &mut pack["inquiries"][0];
+        matter["order"] = json!({"subject": "ada", "about": "the drover in the brown hood",
+            "deed": "left the cart standing in the ford"});
+        matter["word"] = json!({
+            "said": "the reeve's clerk has found that {subject} left the cart standing in the ford",
+            "own": "the reeve's clerk has found that I left the cart standing in the ford"
+        });
+        pack
+    }
+
+    /// [`world`], with `dan`, the player and `rev` sworn, [`worded_pack`] in
+    /// it and the clock at 07:00 on day 0.
+    fn worded_world() -> World {
+        let mut world = world();
+        world.add_character(body("dan", Control::Llm));
+        world.add_character(body("player", Control::Player));
+        sworn(&mut world, "rev");
+        install(&mut world, &worded_pack().to_string()).expect("the pack installs");
+        world.current_time = Some(clock().at(0.0));
+        world
+    }
+
+    /// Hold the cart's review at the ringing it is due at.
+    fn review_when_due(world: &mut World) -> Vec<String> {
+        let due = world.inquiries[0].review_due.expect("a review is due");
+        let opening = clock().at(0.0).game_days();
+        world.current_time = Some(clock().at((due - opening) * 3_600.0 + 1.0));
+        hold_reviews(world)
+    }
+
+    /// The shipped prompt strings, as a sheet renders a holding.
+    fn strings() -> crate::prompt::PromptStrings {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |name: &str| {
+            std::fs::read_to_string(root.join("assets/prompts").join(name))
+                .unwrap_or_else(|error| panic!("read {name}: {error}"))
+        };
+        crate::prompt::PromptEnv::new(&read("turn.j2"), &read("night.j2"), &read("strings.toml"))
+            .expect("the shipped prompt assets load")
+            .strings()
+            .clone()
+    }
+
+    /// M10: a matter's first full finding puts its word about, and no other
+    /// review does. A short finding says nothing. The full one is news of the
+    /// law in the reviewer's ward's air: the reviewer holds it as one who was
+    /// there, and so does its subject, whose account was lodged, in her own
+    /// words; the other witness lodged has it from the reviewer, and nobody
+    /// else is told. A later full review, of more accounts, mints nothing.
+    #[test]
+    fn a_first_full_finding_puts_its_word_about_once() {
+        let mut world = worded_world();
+        let word = FactId::from_raw("test_cart.word");
+        lodge_cart(&mut world, &["ada"]);
+        let lines = review_when_due(&mut world);
+        assert_eq!(lines.len(), 1, "the short review alone: {lines:?}");
+        assert!(world.knowledge.key_of(&word).is_none(), "a short finding says nothing");
+
+        lodge_cart(&mut world, &["bem"]);
+        let lines = review_when_due(&mut world);
+        let about = "[inquiry] test_cart.word goes about: held by ada, rev, told to bem";
+        assert!(lines.iter().any(|line| line == about), "{lines:?}");
+        let key = world.knowledge.key_of(&word).expect("the word");
+        let fact = world.knowledge.fact(key).expect("installed").clone();
+        assert!(fact.decays);
+        assert_eq!(fact.topic, Topic::Law);
+        assert_eq!(fact.subject, [actor("ada")]);
+        assert_eq!(fact.seeded, BTreeSet::from([actor("ada"), actor("rev")]));
+        let held = |world: &World, who: &str| knowledge::holds(world, &actor(who), &word);
+        assert_eq!(held(&world, "rev").map(|held| held.hops), Some(0));
+        assert_eq!(held(&world, "ada").map(|held| held.hops), Some(0));
+        let told = held(&world, "bem").expect("bem, whose account was lodged");
+        assert_eq!((told.hops, told.from.clone()), (1, Some(actor("rev"))));
+        for nobody in ["cob", "dan", "player"] {
+            assert!(held(&world, nobody).is_none(), "{nobody} was told nothing");
+        }
+        let at = world.characters[&actor("rev")].position_m();
+        let ward = world.ward_at(at).expect("the reviewer stands in a ward");
+        assert!(world.knowledge.drift(ward, key).is_some(), "in the ward's air");
+
+        let now = world.current_time.map(|time| time.game_days());
+        let strings = strings();
+        let ada = held(&world, "ada").expect("seeded");
+        let hers = knowledge::render_line(&world, &actor("ada"), key, &ada, &strings, now)
+            .expect("the subject tells it as her own");
+        assert!(
+            hers.contains("has found that I left the cart standing in the ford"),
+            "{hers}"
+        );
+        let his = knowledge::render_line(&world, &actor("bem"), key, &told, &strings, now)
+            .expect("bem can say it");
+        assert!(his.contains("left the cart standing in the ford"), "{his}");
+        assert!(!his.contains(" I left"), "{his}");
+
+        let sequence = fact.sequence;
+        lodge_cart(&mut world, &["cob"]);
+        let lines = review_when_due(&mut world);
+        let finding = world.inquiries[0].finding.as_ref().expect("reviewed again");
+        assert!(finding.missing.is_empty(), "full again: {lines:?}");
+        assert!(lines.iter().all(|line| !line.contains(".word")), "{lines:?}");
+        let again = world.knowledge.fact(key).expect("still about");
+        assert_eq!(again.sequence, sequence, "minted once");
+        assert!(held(&world, "cob").is_none());
+    }
+
+    /// The words and the comparisons' results are the facts installed only in
+    /// play. No fact row, of this pack or a later one, takes a word's id, nor
+    /// may a matter list a word, which is news; a word's id that a fact
+    /// already has is refused. An agreement or an owner may wait on a word,
+    /// and only on what is a fact or will be one. A word's own line comes
+    /// exactly with its subject, and its said text is a fact's.
+    #[test]
+    fn the_late_minted_ids_are_nobody_elses() {
+        /// [`pack`] with a word on the cart's matter, then `edit`.
+        fn word(edit: impl Fn(&mut Value)) -> impl Fn(&mut Value) {
+            move |pack: &mut Value| {
+                let said = "the cart was found to go over by itself";
+                pack["inquiries"][0]["word"] = json!({ "said": said });
+                edit(pack);
+            }
+        }
+        let row = json!({"id": "test_cart.word", "topic": "talk", "said": "the cart is talked of",
+            "seeded": ["ada"]});
+        assert_eq!(
+            refused(word(|pack| pack["facts"].as_array_mut().expect("rows").push(row.clone()))),
+            "facts[1].id 'test_cart.word' is already taken by another fact"
+        );
+        assert_eq!(
+            refused(word(|pack| pack["inquiries"][0]["facts"] = json!(["test_cart.word"]))),
+            "inquiries[0].facts 'test_cart.word' is not a fact of this pack"
+        );
+        assert_eq!(
+            refused(word(|pack| pack["inquiries"][0]["word"]["own"] = "I saw it go".into())),
+            "inquiries[0].word of 'test_cart' has an own line, and the finding orders nobody and \
+             recalls no order: an own line is its subject's"
+        );
+        assert_eq!(
+            refused(word(|pack| {
+                pack["inquiries"][0]["word"]["said"] = "{subject} let the cart go".into();
+            })),
+            "inquiries[0].word of 'test_cart': fact test_cart.word names a {subject} placeholder \
+             but has no subject to put in it"
+        );
+        let error = refused(word(|pack| pack["inquiries"][0]["word"]["said"] = "the {cart".into()));
+        assert!(error.contains("has an unclosed '{'"), "{error}");
+        let error = refused(word(|pack| pack["inquiries"][0]["word"]["heard"] = "x".into()));
+        assert!(error.starts_with("does not parse: unknown field `heard`"), "{error}");
+        let mut earlier = world();
+        let named = json!({"schema_version": 1, "facts": [row.clone()]});
+        install(&mut earlier, &named.to_string()).expect("a plain fact pack");
+        let mut worded = pack();
+        word(|_| {})(&mut worded);
+        assert_eq!(
+            install(&mut earlier, &worded.to_string()),
+            Err("inquiries[0].word of 'test_cart' goes about as 'test_cart.word', which is \
+                 already taken by another fact"
+                .to_string())
+        );
+
+        // A word's subject is the finding's order's, or the recalled order's.
+        let mut lawful = world();
+        sworn(&mut lawful, "rev");
+        let mut unowned = worded_pack();
+        unowned["inquiries"][0]["word"]
+            .as_object_mut()
+            .expect("a word")
+            .remove("own");
+        assert_eq!(
+            install(&mut lawful.clone(), &unowned.to_string()),
+            Err("inquiries[0].word of 'test_cart' needs an own line: it is about 'ada', who tells \
+                 it in their own words"
+                .to_string())
+        );
+        install(&mut lawful, &worded_pack().to_string()).expect("the worded pack installs");
+        let later = json!({"schema_version": 1, "facts": [{"id": "test.found", "topic": "talk",
+            "said": "the cart was found mended", "seeded": ["cob"], "decays": false}],
+            "inquiries": [{"id": "test_found", "title": "The cart mended", "reviewer": "rev",
+            "review_office": "waning", "facts": ["test.found"], "sources_needed": 1,
+            "finding": "The cart was mended.", "recalls": "test_cart",
+            "word": {"said": "{subject} is no longer wanted for the cart"}}]});
+        assert_eq!(
+            install(&mut lawful.clone(), &later.to_string()),
+            Err("inquiries[0].word of 'test_found' needs an own line: it is about 'ada', who tells \
+                 it in their own words"
+                .to_string())
+        );
+        let mut later = later;
+        later["inquiries"][0]["word"]["own"] = "I am no longer wanted for the cart".into();
+        let before = lawful.clone();
+        let taken = json!({"schema_version": 1, "facts": [{"id": "test_found.word",
+            "topic": "talk", "said": "x", "seeded": ["cob"]}]});
+        let mut both = later.clone();
+        both["facts"].as_array_mut().expect("rows").push(taken["facts"][0].clone());
+        assert_eq!(
+            install(&mut lawful, &both.to_string()),
+            Err("facts[1].id 'test_found.word' is already taken by another fact".to_string())
+        );
+        assert!(lawful == before);
+        install(&mut lawful, &later.to_string()).expect("the recall's word installs");
+        assert_eq!(
+            install(&mut lawful, &taken.to_string()),
+            Err("facts[0].id 'test_found.word' is already taken by another fact".to_string()),
+            "nor by a later pack"
+        );
+
+        // Waiting on a word, or on what is no fact.
+        let waiting = |when: &str| {
+            let mut furnished = furnishing_pack();
+            furnished["facts"] = pack()["facts"].clone();
+            furnished["inquiries"] = pack()["inquiries"].clone();
+            word(|_| {})(&mut furnished);
+            furnished["owners"][0]["withdraw_when"] = json!([when]);
+            furnished["agreements"] = json!([{"id": "test_quiet", "payer": "ada", "payee": "bem",
+                "sparks": 1, "purpose": "quiet", "terms": "say nothing", "office": "waning",
+                "offered_when": [when]}]);
+            furnished
+        };
+        let mut world = granting_world();
+        install(&mut world, &waiting("test_cart.word").to_string()).expect("waits on the word");
+        assert_eq!(
+            world.things.owners["dev_chest"].withdraw_when,
+            [FactId::from_raw("test_cart.word")]
+        );
+        assert_eq!(world.agreements[0].offered_when, [FactId::from_raw("test_cart.word")]);
+        let mut pack = waiting("test.nothing");
+        assert_eq!(
+            refused_by(granting_world(), &pack),
+            "agreements[0].offered_when 'test.nothing' is not a fact of this pack or this world"
+        );
+        pack["agreements"] = json!([]);
+        assert_eq!(
+            refused_by(granting_world(), &pack),
+            "owners[0].withdraw_when 'test.nothing' is not a fact of this pack or this world"
+        );
+    }
+
+    /// An owner's row and a standing grant may name a door, spelled `door`,
+    /// and an id that names a piece of furniture and a door at once is
+    /// refused.
+    #[test]
+    fn an_owner_and_a_grant_may_name_a_door() {
+        let doors = json!({"schema_version": 1, "facts": [],
+            "owners": [{"door": "dev_door_b", "owner": "ada", "leave_hours": 2}],
+            "grants": [{"to": "player", "door": "dev_door_b", "hours": 168}]});
+        let mut world = granting_world();
+        install(&mut world, &doors.to_string()).expect("the doors pack installs");
+        assert_eq!(world.things.owners["dev_door_b"].owner, actor("ada"));
+        assert_eq!(world.things.grants[0].scope, "dev_door_b");
+
+        let mut rooms: Value =
+            serde_json::from_str(crate::rooms::ROOMS_JSON).expect("rooms.json parses");
+        rooms["furniture"][0]["id"] = "dev_door_b".into();
+        let nav = NavData::from_parts(
+            include_str!("../../../assets/world/navigation.json"),
+            include_bytes!("../../../assets/world/navigation.bin"),
+        )
+        .and_then(|nav| nav.with_rooms(&rooms.to_string()))
+        .expect("a shelf with a door's id still parses");
+        let mut world = granting_world();
+        world.nav = Some(Arc::new(nav));
+        assert_eq!(
+            refused_by(world, &doors),
+            "owners[0].furniture 'dev_door_b' names both a piece of furniture and a door"
         );
     }
 

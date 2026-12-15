@@ -2655,6 +2655,11 @@ pub(crate) fn player_in_earshot<'a>(world: &'a World, speaker: &ActorId) -> Opti
 /// themselves when they were there, for whoever told them at one remove, and
 /// for nobody beyond that.
 ///
+/// The player may be the speaker too, of what they saw themselves (a watch
+/// held, [`crate::things`]): there is nobody to be in earshot of, and they
+/// learn it as a witness does, from nobody, so their account rests on their
+/// own eyes. This is still the only writer of an [`Account`].
+///
 /// A refusal records nothing.
 pub fn recount(world: &mut World, speaker: &ActorId, key: FactKey) -> Result<String, &'static str> {
     let (Some(held), Some(fact)) = (holds_key(world, speaker, key), world.knowledge.fact(key))
@@ -2662,8 +2667,14 @@ pub fn recount(world: &mut World, speaker: &ActorId, key: FactKey) -> Result<Str
         return Err("you have nothing to recount about that");
     };
     let id = fact.id.clone();
-    let Some(player) = player_in_earshot(world, speaker).cloned() else {
-        return Err("there is nobody within earshot to give your account to");
+    let own = world.is_player(speaker);
+    let player = if own {
+        speaker.clone()
+    } else {
+        let Some(player) = player_in_earshot(world, speaker).cloned() else {
+            return Err("there is nobody within earshot to give your account to");
+        };
+        player
     };
     let days = world.current_time.map(|time| time.game_days());
     // The speaker's version, in the words the player would read it in, with
@@ -2685,18 +2696,22 @@ pub fn recount(world: &mut World, speaker: &ActorId, key: FactKey) -> Result<Str
         return Err("your notes on this matter are full");
     }
 
-    learn(
-        world,
-        &player,
-        key,
+    let telling = if own {
+        Telling {
+            hops: 0,
+            from: None,
+            heat: 1.0,
+            view: held.view.clone(),
+        }
+    } else {
         Telling {
             hops: held.hops.saturating_add(1),
             from: Some(speaker.clone()),
             heat: held.heat(days) * HOP_LOSS,
             view: held.view.clone(),
-        },
-        days,
-    );
+        }
+    };
+    learn(world, &player, key, telling, days);
     let account = Account {
         speaker: speaker.clone(),
         origin: match held.hops {

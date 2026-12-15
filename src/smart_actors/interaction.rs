@@ -133,7 +133,7 @@ pub enum PlayerIntent {
         position: Vec3,
     },
     /// The I-screen's take and put, and the H key's ask for leave, at a piece
-    /// of furniture of the rooms layer (M6).
+    /// of furniture of the rooms layer (M6) or, for leave, at a door (M10).
     Furniture {
         request_id: String,
         furniture: String,
@@ -174,8 +174,8 @@ pub(super) enum PendingKind {
     /// A take or a put at a piece of furniture (M6). Its world event says
     /// what moved where, as every other act of the player's hands does.
     Furniture,
-    /// Leave asked of a piece's owner (M6). Nothing public changes, so the
-    /// granted reply is the only word of it.
+    /// Leave asked of a piece's owner (M6), or a door's (M10). Nothing
+    /// public changes, so the granted reply is the only word of it.
     Leave,
 }
 
@@ -395,6 +395,11 @@ impl PlayerSpatialState {
         self.restored_at = Some((position, now + 2.0));
     }
 
+    /// Whether position reports are still held for a restored save.
+    pub fn restoring(&self) -> bool {
+        self.restored_at.is_some()
+    }
+
     pub fn retry_latest_position(&mut self) {
         self.last_position = None;
         self.last_yaw = None;
@@ -588,9 +593,15 @@ pub fn reconcile_interaction_state(
 
     hud.focus_hint = if runtime.interactions_enabled() {
         let hint = focus_hint(&mirror, &focus, state.selected_item.as_ref(), coin_count);
+        // H asks a door's leave only with no piece of furniture in reach.
+        let ask_leave = |door: &Threshold| {
+            things.as_deref().is_some_and(|things| {
+                things.here.is_none() && things.door_leave.as_deref() == Some(door.id.as_str())
+            })
+        };
         let door = door_in_reach(player_position)
             .filter(|_| hint.is_empty())
-            .map(|door| door_hint(door, mirror.door(&door.id)));
+            .map(|door| door_hint(door, mirror.door(&door.id), ask_leave(door)));
         let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
         // A person under the crosshair wins the slot, as over chalk. The keys
         // of a door in reach and of chalk are different keys, so the two
@@ -880,17 +891,23 @@ fn door_in_reach(at: Vec3) -> Option<&'static Threshold> {
         .min_by(|a, b| across(a).total_cmp(&across(b)))
 }
 
-/// What O and L would do at `door`, for the focus line.
-fn door_hint(door: &Threshold, state: DoorState) -> String {
+/// What O and L would do at `door`, for the focus line, and H while its
+/// owner's leave to pass it is wanting.
+fn door_hint(door: &Threshold, state: DoorState, ask_leave: bool) -> String {
     let open = if state == DoorState::Open {
         "close"
     } else {
         "open"
     };
-    match (&door.lock, state) {
+    let keys = match (&door.lock, state) {
         (None, _) => format!("O: {open} {}", door.name),
         (Some(_), DoorState::Locked) => format!("O: {open} {} · L: unlock", door.name),
         (Some(_), _) => format!("O: {open} {} · L: lock", door.name),
+    };
+    if ask_leave {
+        format!("{keys} · H: ask leave")
+    } else {
+        keys
     }
 }
 
@@ -956,7 +973,9 @@ fn furniture_hint(here: &FurnitureHere) -> String {
 
 /// U looks in the piece of furniture the engine says is in reach, opening the
 /// I-screen on what lies in it, or toasts why the hand may not; H asks its
-/// owner's leave to search it (M6). Gated as the door keys are.
+/// owner's leave to search it (M6), or, with no piece in reach, the leave of
+/// the owner of the door in reach to pass it (M10). Gated as the door keys
+/// are.
 #[allow(clippy::too_many_arguments)]
 pub fn collect_furniture_input(
     keyboard: Res<ButtonInput<KeyCode>>,
@@ -977,13 +996,15 @@ pub fn collect_furniture_input(
     let Ok(mut cursor) = cursor.single_mut() else {
         return;
     };
-    let Some(here) = things.here.as_ref() else {
-        return;
-    };
     if cursor.grab_mode == CursorGrabMode::None {
         return;
     }
+    let Ok(player) = players.single() else { return };
+    let position = player.translation();
     if look {
+        let Some(here) = things.here.as_ref() else {
+            return;
+        };
         match &here.contents {
             Ok(_) => {
                 inventory.open = true;
@@ -999,8 +1020,11 @@ pub fn collect_furniture_input(
         }
         return;
     }
-    let Ok(player) = players.single() else { return };
-    let position = player.translation();
+    let scope = match (&things.here, door_in_reach(position)) {
+        (Some(here), _) => here.id.clone(),
+        (None, Some(door)) => door.id.clone(),
+        (None, None) => return,
+    };
     let request_id = state.request_id();
     state.insert_pending(
         request_id.clone(),
@@ -1010,7 +1034,7 @@ pub fn collect_furniture_input(
     let spatial_seq = spatial.position_for_action(position);
     intents.write(PlayerIntent::Furniture {
         request_id,
-        furniture: here.id.clone(),
+        furniture: scope,
         op: FurnitureOp::AskLeave,
         spatial_seq,
         position,

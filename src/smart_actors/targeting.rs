@@ -1,4 +1,5 @@
-//! Gaze targeting for stationary smart actors.
+//! Gaze targeting for stationary smart actors, and the player's sight of the
+//! one the engine has them watch (M10).
 //!
 //! Actor bodies deliberately do not participate in the character controller's
 //! collision world.  This module ray-tests the small set of semantic actor
@@ -6,10 +7,18 @@
 //! and gates, only for the nearest obstruction.
 
 use bevy::prelude::*;
+use cathedral_sim::things::Sighting;
 
 use crate::controller::{CollisionWorld, DynamicBarrier, PlayerCamera, PlayerController};
+use crate::map::MapState;
 
+use super::bridge::{BridgeCommand, BridgeHandle};
+use super::config_menu::ConfigMenuState;
+use super::interaction::PlayerSpatialState;
+use super::inventory_ui::{InventoryUiState, PlayerThings};
+use super::journal_ui::JournalUiState;
 use super::model::ActorId;
+use super::saving::WorldLoaded;
 
 /// Maximum body-centre distance at which an actor can be identified under the
 /// crosshair. This visual focus has no effect on who hears microphone speech.
@@ -19,6 +28,15 @@ pub const ACTOR_FOCUS_RADIUS_M: f32 = 20.0;
 pub const ITEM_FOCUS_RADIUS_M: f32 = 4.0;
 
 const RAY_EPSILON: f32 = 1.0e-6;
+
+/// How far off the player keeps somebody in view, and how far from the middle
+/// of where the camera looks.
+const SIGHT_RANGE_M: f32 = 30.0;
+const SIGHT_CONE_DEGREES: f32 = 35.0;
+
+/// How much nearer than the watched body something solid must be to hide it,
+/// so the wall they brush past or the doorway they stand in does not.
+const SIGHT_SLACK_M: f32 = 0.3;
 
 /// A local-space, axis-aligned interaction volume attached to an actor root.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -185,6 +203,127 @@ fn focused_actor(records: &[(Entity, &ActorId, TargetCandidate)], hit: TargetHit
         entity,
         ray_distance_m: hit.ray_distance,
         body_distance_m: hit.body_distance,
+    }
+}
+
+/// What the player's eyes at `origin`, looking along `forward`, make of the
+/// middle of somebody's body at `target`: in view; in range and in view but
+/// for something solid in the way, a static collider or one of `barriers`
+/// (the active ones, each its centre and half size); or not in view. An
+/// overlay drawn over the city is looking away from it.
+pub fn sighting(
+    origin: Vec3,
+    forward: Vec3,
+    target: Vec3,
+    collision: &CollisionWorld,
+    barriers: &[(Vec3, Vec3)],
+    overlay_open: bool,
+) -> Sighting {
+    let offset = target - origin;
+    let distance = offset.length();
+    let (Some(along), Some(forward)) = (offset.try_normalize(), forward.try_normalize()) else {
+        return Sighting::Away;
+    };
+    if overlay_open
+        || distance > SIGHT_RANGE_M
+        || along.dot(forward) < SIGHT_CONE_DEGREES.to_radians().cos()
+    {
+        return Sighting::Away;
+    }
+    let hidden = collision
+        .nearest_ray_hit(origin, along, distance)
+        .into_iter()
+        .chain(
+            barriers
+                .iter()
+                .filter_map(|&(centre, half)| ray_aabb_distance(origin, along, centre, half)),
+        )
+        .any(|hit| hit < distance - SIGHT_SLACK_M);
+    if hidden {
+        Sighting::Walled
+    } else {
+        Sighting::Seen
+    }
+}
+
+/// The last sample [`report_watch_sight`] sent, and of whom. Forgotten when
+/// a load replaces the world and while there is nobody to watch, so the first
+/// sample of whoever is watched next is always sent.
+#[derive(Resource, Debug, Default, Clone, PartialEq)]
+pub(super) struct WatchSight(pub Option<(ActorId, Sighting)>);
+
+/// While the engine names somebody to watch ([`PlayerThings::watch`]), tell
+/// it what the camera makes of the middle of their body whenever that
+/// changes. The journal, the I-screen, the settings menu or the full map open
+/// is looking away. After a load, or a start from a slot, nothing is said
+/// until the player stands where the save put them and the watched body is
+/// there to aim at: the camera and the bodies of the moment before would
+/// break off the watch the save kept. Somebody already sampled who has no
+/// body any more is out of sight.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn report_watch_sight(
+    things: Res<PlayerThings>,
+    spatial: Res<PlayerSpatialState>,
+    journal: Res<JournalUiState>,
+    inventory: Res<InventoryUiState>,
+    menu: Res<ConfigMenuState>,
+    map: Option<Res<MapState>>,
+    cameras: Query<&GlobalTransform, With<PlayerCamera>>,
+    bodies: Query<(&ActorId, &ActorTarget, &GlobalTransform)>,
+    collision_world: Res<CollisionWorld>,
+    barriers: Query<(&DynamicBarrier, &Transform)>,
+    handle: Res<BridgeHandle>,
+    mut loads: MessageReader<WorldLoaded>,
+    mut sent: ResMut<WatchSight>,
+) {
+    if loads.read().count() > 0 {
+        sent.0 = None;
+    }
+    let Some(watched) = things.watch.as_ref() else {
+        if sent.0.is_some() {
+            sent.0 = None;
+        }
+        return;
+    };
+    if spatial.restoring() {
+        return;
+    }
+    let Ok(camera) = cameras.single() else {
+        return;
+    };
+    let sighting = match bodies.iter().find(|(id, ..)| *id == watched) {
+        Some((_, target, transform)) => {
+            let overlay_open = journal.open
+                || inventory.open
+                || menu.open
+                || map.is_some_and(|map| map.fullscreen_open);
+            let barriers: Vec<(Vec3, Vec3)> = barriers
+                .iter()
+                .filter(|(barrier, _)| barrier.active)
+                .map(|(barrier, transform)| (transform.translation, barrier.half_size))
+                .collect();
+            sighting(
+                camera.translation(),
+                *camera.forward(),
+                world_aabb(*target, transform).0,
+                &collision_world,
+                &barriers,
+                overlay_open,
+            )
+        }
+        None if sent.0.as_ref().is_some_and(|(actor, _)| actor == watched) => Sighting::Away,
+        None => return,
+    };
+    let sample = (watched.clone(), sighting);
+    if sent.0.as_ref() == Some(&sample) {
+        return;
+    }
+    let command = BridgeCommand::PlayerSight {
+        actor_id: watched.clone(),
+        sighting,
+    };
+    if handle.try_send(command).is_ok() {
+        sent.0 = Some(sample);
     }
 }
 
@@ -396,6 +535,66 @@ mod tests {
             nearest_visible_target(Vec3::ZERO, Vec3::Z, Vec3::ZERO, 4.0, None, &[target(0.0)])
                 .expect("origin starts inside target");
         assert_eq!(hit.ray_distance, 0.0);
+    }
+
+    /// Somebody 10 m ahead, 20° off the middle of the view: in view with
+    /// nothing between, behind a wall halfway there, and not behind one that
+    /// stands at their back or that they brush against.
+    #[test]
+    fn sighting_is_seen_unless_something_solid_stands_short_of_the_target() {
+        let target = Quat::from_rotation_y(20f32.to_radians()) * Vec3::NEG_Z * 10.0;
+        let open = CollisionWorld::default();
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, target, &open, &[], false),
+            Sighting::Seen
+        );
+
+        let mut walled = CollisionWorld::default();
+        walled.add_box(Vec3::new(-10.0, -2.0, -5.5), Vec3::new(10.0, 2.0, -5.0));
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, target, &walled, &[], false),
+            Sighting::Walled
+        );
+
+        let mut behind = CollisionWorld::default();
+        behind.add_box(Vec3::new(-10.0, -2.0, -12.0), Vec3::new(10.0, 2.0, -11.0));
+        let brushed = target - target.normalize() * 0.2;
+        behind.add_box(brushed - Vec3::splat(0.05), brushed + Vec3::splat(0.05));
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, target, &behind, &[], false),
+            Sighting::Seen
+        );
+    }
+
+    /// A shut door's barrier hides as a wall does; out of range, outside the
+    /// cone, or with an overlay over the city, nobody is in view.
+    #[test]
+    fn sighting_walls_at_a_barrier_and_is_away_out_of_range_cone_or_under_an_overlay() {
+        let open = CollisionWorld::default();
+        let ahead = Vec3::NEG_Z * 10.0;
+        let leaf = [(Vec3::NEG_Z * 4.0, Vec3::new(1.0, 2.0, 0.1))];
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, ahead, &open, &leaf, false),
+            Sighting::Walled
+        );
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, ahead, &open, &[], true),
+            Sighting::Away
+        );
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, Vec3::NEG_Z * 30.5, &open, &[], false),
+            Sighting::Away
+        );
+        let wide = Quat::from_rotation_y(36f32.to_radians()) * ahead;
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::NEG_Z, wide, &open, &[], false),
+            Sighting::Away
+        );
+        // Out of view is out of view, whatever stands in the way.
+        assert_eq!(
+            sighting(Vec3::ZERO, Vec3::Z, ahead, &open, &leaf, false),
+            Sighting::Away
+        );
     }
 
     #[test]

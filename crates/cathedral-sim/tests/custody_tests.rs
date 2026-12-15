@@ -2717,6 +2717,7 @@ fn only_the_issuer_releases_a_grounded_hold() {
         }),
         recalls: None,
         search: None,
+        word: None,
         lodged: vec![Lodged {
             fact,
             speaker: actor("witns"),

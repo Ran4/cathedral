@@ -237,14 +237,22 @@ pub enum BridgeCommand {
         spatial_seq: u64,
     },
     /// The I-screen's take and put and the H key's ask for leave (M6): the
-    /// player's hand at the rooms layer's piece of furniture `furniture`, in
-    /// `PlayerDoor`'s shape and for its reason.
+    /// player's hand at the rooms layer's piece of furniture `furniture`, or
+    /// leave asked to pass the door with that id (M10), in `PlayerDoor`'s
+    /// shape and for its reason.
     PlayerFurniture {
         request_id: String,
         furniture: String,
         op: cathedral_sim::things::FurnitureOp,
         position_m: Position,
         spatial_seq: u64,
+    },
+    /// What the camera makes of the one the engine names to watch (M10), by
+    /// [`super::targeting::sighting`]. Fire-and-forget: sent on a change, and
+    /// the engine breaks a watch under way that it says is lost.
+    PlayerSight {
+        actor_id: ActorId,
+        sighting: cathedral_sim::things::Sighting,
     },
     /// Fire-and-forget deliberate player noise (the F key). No request_id and
     /// no command_result: there is no failure the player can act on, and

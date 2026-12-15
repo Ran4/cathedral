@@ -2,9 +2,11 @@
 //! stands, the accounts people have given of it, the controls that ask for an
 //! account, lodge the picked ones or tell them to somebody, the control that
 //! asks for a comparison of what the player carries (M6), the order a finding
-//! gave and each step of it, the agreements the player is a party to with the
-//! control that takes one up (M7), and one list that tells what was only said
-//! from what was asked, taken up, done or broken off.
+//! gave and each step of it, the agreements the player is a party to or can
+//! bring two of the cast to, with when each falls due and the control that
+//! takes one up or calls in a favour (M7, M10), what lodging a matter would
+//! break, the player's own watch of an errand (M10), and one list that tells
+//! what was only said from what was asked, taken up, done or broken off.
 
 use std::collections::BTreeSet;
 
@@ -14,7 +16,7 @@ use cathedral_sim::agreements::AgreementState;
 use cathedral_sim::orders::OrderState;
 use cathedral_sim::{
     CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState, CaseInquiry, CaseOrder,
-    CaseWarrant, FactId,
+    CaseWarrant, FactId, cap_first,
 };
 
 use crate::fonts::CathedralFonts;
@@ -51,8 +53,10 @@ pub(super) struct PlayerCase {
     pub examinations: Vec<CaseExamination>,
     /// The orders the matters' findings gave, each with its log.
     pub orders: Vec<CaseOrder>,
-    /// The agreements the player is a party to, offered or made.
+    /// The agreements offered, made or decided.
     pub agreements: Vec<CaseAgreement>,
+    /// The player's watch of an errand's carrier, under way or as it ended.
+    pub watch: Option<CaseExamination>,
     /// The accounts picked for lodging. A draft: it outlives the overlay
     /// closing and a refused lodging, and an account leaves it only by being
     /// unpicked or taken by a reviewer.
@@ -183,6 +187,19 @@ pub(super) fn notices(
     lines
 }
 
+/// What a newly published watch adds to the one on show: its line, once it
+/// is newly broken off. Held, it is news as the account it gave.
+pub(super) fn watch_notice(
+    before: Option<&CaseExamination>,
+    after: Option<&CaseExamination>,
+) -> Option<String> {
+    let after = after.filter(|after| {
+        matches!(after.state, CaseExaminationState::BrokenOff { .. })
+            && before.is_none_or(|before| before.state != after.state)
+    })?;
+    Some(comparison_row(after).1)
+}
+
 /// What a newly published record's orders and agreements add to the one on
 /// show, a line each: every step an order has logged since, and every
 /// agreement whose standing has changed.
@@ -217,7 +234,7 @@ pub(super) fn order_notices(
         let known = agreed_before.iter().find(|known| known.id == agreement.id);
         if known.is_none_or(|known| known.state != agreement.state) {
             let word = match agreement.state {
-                AgreementState::Offered => "offered",
+                AgreementState::Unoffered | AgreementState::Offered => "offered",
                 AgreementState::Accepted => "made",
                 AgreementState::Kept => "kept",
                 AgreementState::Broken => "broken",
@@ -228,10 +245,12 @@ pub(super) fn order_notices(
     lines
 }
 
-/// An agreement in words, and how it ended once it has.
+/// An agreement in words, and how it ended once it has, or that the player
+/// has breached it.
 fn agreement_text(agreement: &CaseAgreement) -> String {
     match &agreement.ended {
         Some(ended) => format!("{} — {ended}", agreement.line),
+        None if agreement.breached => format!("{} — breached by you", agreement.line),
         None => agreement.line.clone(),
     }
 }
@@ -240,7 +259,7 @@ fn agreement_text(agreement: &CaseAgreement) -> String {
 /// waiting on the player, made and its sparks put by, paid, or broken.
 fn agreement_row(agreement: &CaseAgreement) -> (RequestState, String) {
     let state = match agreement.state {
-        AgreementState::Offered => RequestState::Pending,
+        AgreementState::Unoffered | AgreementState::Offered => RequestState::Pending,
         AgreementState::Accepted => RequestState::Accepted,
         AgreementState::Kept => RequestState::Done,
         AgreementState::Broken => RequestState::BrokenOff,
@@ -285,8 +304,9 @@ fn order_line(order: &CaseOrder) -> String {
     line
 }
 
-/// Where a comparison or a walk the player asked for stands, as a row of the
-/// request list: under way, done, or broken off and why.
+/// Where a comparison or a walk the player asked for, or their own watch,
+/// stands, as a row of the request list: under way, done, or broken off and
+/// why.
 fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
     let CaseExamination {
         examiner: who,
@@ -294,12 +314,13 @@ fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
         did,
         ..
     } = examination;
+    let is = if who == "You" { "are" } else { "is" };
     match &examination.state {
         CaseExaminationState::Waiting { when } => {
-            (RequestState::Accepted, format!("{who} is {doing}; {when}"))
+            (RequestState::Accepted, format!("{who} {is} {doing}; {when}"))
         }
         CaseExaminationState::UnderWay { when } => {
-            (RequestState::UnderWay, format!("{who} is {doing}; {when}"))
+            (RequestState::UnderWay, format!("{who} {is} {doing}; {when}"))
         }
         CaseExaminationState::Held { at } => (RequestState::Done, format!("{who} {did} at {at}")),
         CaseExaminationState::BrokenOff { at, why } => (
@@ -311,8 +332,8 @@ fn comparison_row(examination: &CaseExamination) -> (RequestState, String) {
 
 /// The rows the matters themselves add to the request list: each review that
 /// was held, each bundle a reviewer has taken that waits for its review, each
-/// comparison the player asked for, each order a finding gave, and each
-/// agreement.
+/// comparison the player asked for, their watch, each order a finding gave,
+/// and each agreement.
 fn review_rows(case: &PlayerCase) -> Vec<(RequestState, String)> {
     let mut rows = Vec::new();
     for inquiry in &case.inquiries {
@@ -333,6 +354,7 @@ fn review_rows(case: &PlayerCase) -> Vec<(RequestState, String)> {
         }
     }
     rows.extend(case.examinations.iter().map(comparison_row));
+    rows.extend(case.watch.iter().map(comparison_row));
     rows.extend(case.orders.iter().map(order_row));
     rows.extend(case.agreements.iter().map(agreement_row));
     rows
@@ -440,7 +462,7 @@ pub(super) enum CaseButton {
     /// Ask whoever the player is facing to compare two things the player
     /// carries.
     Examine,
-    /// Take up the offered agreement with this id.
+    /// Take up the offered agreement with this id, or call in the favour.
     Agree(String),
 }
 
@@ -867,6 +889,29 @@ pub(super) fn refresh_case_tab(
                                 &font,
                             );
                         });
+                    let sealed = format!("Lodged under seal: only {} reads it.", inquiry.reviewer);
+                    spawn_text(matter, &sealed, &font, 14.0, hud::MUTED);
+                    let picks = case.picks_for(inquiry);
+                    for agreement in case.agreements.iter().filter(|agreement| {
+                        agreement.state == AgreementState::Accepted && !agreement.breached
+                    }) {
+                        if agreement.withhold.contains(&inquiry.id) {
+                            let breaks = format!("Lodging this breaks: {}", agreement.line);
+                            spawn_text(matter, &breaks, &font, 14.0, hud::DEGRADED);
+                        }
+                        // The same test the telling applies: a picked account
+                        // of a fact some withheld matter turns on.
+                        if picks
+                            .iter()
+                            .any(|(fact, _)| agreement.breaking_facts.contains(fact))
+                        {
+                            let breaks = format!(
+                                "Telling this to anybody but its payer breaks: {}",
+                                agreement.line
+                            );
+                            spawn_text(matter, &breaks, &font, 14.0, hud::DEGRADED);
+                        }
+                    }
                 });
             }
             // A comparison's finding is a fact of some matter, so with no
@@ -892,6 +937,9 @@ pub(super) fn refresh_case_tab(
                     spawn_text(list, "AGREEMENTS", &font, 14.0, hud::MUTED);
                     for agreement in &case.agreements {
                         spawn_text(list, &agreement_text(agreement), &font, 16.0, hud::TEXT);
+                        if let Some(due) = &agreement.due {
+                            spawn_text(list, &cap_first(due), &font, 14.0, hud::MUTED);
+                        }
                         if agreement.state == AgreementState::Offered {
                             list.spawn(Node {
                                 flex_shrink: 0.0,
@@ -899,7 +947,12 @@ pub(super) fn refresh_case_tab(
                             })
                             .with_children(|controls| {
                                 let agree = CaseButton::Agree(agreement.id.clone());
-                                spawn_control(controls, agree, "Agree to this", &font);
+                                let label = if agreement.favour {
+                                    "Call in this favour"
+                                } else {
+                                    "Agree to this"
+                                };
+                                spawn_control(controls, agree, label, &font);
                             });
                         }
                     }
@@ -1069,6 +1122,7 @@ mod tests {
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
                 "Tell someone",
+                "Lodged under seal: only Ewart Toll reads it.",
                 "The lime barrow",
                 "Reviewer: Ewart Toll — review at High Wick, day 3",
                 "Reviewed at High Wick, day 2: Not established.",
@@ -1079,6 +1133,7 @@ mod tests {
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
                 "Tell someone",
+                "Lodged under seal: only Ewart Toll reads it.",
                 "Ask someone to examine or demonstrate",
                 "REQUESTS",
                 "DONE — The lime barrow: review held at High Wick, day 2",
@@ -1089,7 +1144,7 @@ mod tests {
         // The review has been held and nothing more is lodged.
         app.world_mut().resource_mut::<PlayerCase>().inquiries[1].review_at = None;
         app.update();
-        assert_eq!(lines(&mut app)[6], "Reviewer: Ewart Toll");
+        assert_eq!(lines(&mut app)[7], "Reviewer: Ewart Toll");
 
         // A pick is marked on its row and counted on its matter's lodge
         // control alone; a request and a promise are listed under the matters,
@@ -1113,7 +1168,7 @@ mod tests {
         app.update();
         let shown = lines(&mut app);
         assert_eq!(
-            shown[10],
+            shown[11],
             "Clemence — the Waning, day 2, at The masons' lodge — had it from Noll — PICKED"
         );
         assert_eq!(
@@ -1555,6 +1610,11 @@ mod tests {
             id: id.into(),
             line: "Clemence pays you — three sparks paid at the Waning".into(),
             state,
+            due: None,
+            favour: false,
+            withhold: Vec::new(),
+            breaking_facts: Vec::new(),
+            breached: false,
             ended: ended.map(str::to_string),
         }
     }
@@ -1653,6 +1713,7 @@ mod tests {
                 "Ask about this",
                 "Lodge 0 with Ewart Toll",
                 "Tell someone",
+                "Lodged under seal: only Ewart Toll reads it.",
                 "Ask someone to examine or demonstrate",
                 "AGREEMENTS",
                 line,
@@ -1673,6 +1734,153 @@ mod tests {
             .filter(|name| name.starts_with("Case agree: "))
             .collect();
         assert_eq!(agree, ["Case agree: dev_debt"]);
+    }
+
+    /// Each agreement says when it falls due, a favour is called in, a matter
+    /// says that its lodging is sealed and which agreement made with the
+    /// player it would break, and the player's own watch is a row of the
+    /// request list in the second person. Only a newly broken-off watch is
+    /// news.
+    #[test]
+    fn agreements_say_when_they_fall_due_and_a_lodge_what_it_breaks() {
+        let mut app = case_page_app();
+        let hush = CaseAgreement {
+            line: "Renna pays you — two sparks paid now".into(),
+            due: Some("due at the Waning, day 0".into()),
+            withhold: vec!["dev_after_seal".into()],
+            ..agreement("dev_after_hush", AgreementState::Accepted, None)
+        };
+        let favour = CaseAgreement {
+            line: "Clemence pays you — one thing carried to the shelf".into(),
+            due: Some("carried by the end of the Waning, day 0 if called in now".into()),
+            favour: true,
+            ..agreement("dev_after_favour", AgreementState::Offered, None)
+        };
+        let watching = CaseExamination {
+            examiner: "You".into(),
+            doing: "watching Renna carry the packet".into(),
+            did: "watched Renna carry the packet from the shelf".into(),
+            state: CaseExaminationState::UnderWay {
+                when: "carried from the shelf, watched since 17:02 on day 0".into(),
+            },
+        };
+        {
+            let mut case = app.world_mut().resource_mut::<PlayerCase>();
+            case.inquiries = vec![CaseInquiry {
+                id: "dev_after_seal".into(),
+                title: "The light stone".into(),
+                reviewer: "Gude Dask".into(),
+                review_at: None,
+                finding: None,
+                warrant: None,
+                accounts: Vec::new(),
+            }];
+            case.agreements = vec![hush.clone(), favour];
+            case.watch = Some(watching.clone());
+        }
+        app.update();
+        let shown = lines(&mut app);
+        assert_eq!(
+            shown[5..],
+            [
+                "Lodged under seal: only Gude Dask reads it.",
+                "Lodging this breaks: Renna pays you — two sparks paid now",
+                "Ask someone to examine or demonstrate",
+                "AGREEMENTS",
+                "Renna pays you — two sparks paid now",
+                "Due at the Waning, day 0",
+                "Clemence pays you — one thing carried to the shelf",
+                "Carried by the end of the Waning, day 0 if called in now",
+                "Call in this favour",
+                "REQUESTS",
+                "UNDER WAY — You are watching Renna carry the packet; carried from the shelf, \
+                 watched since 17:02 on day 0",
+                "ACCEPTED — Renna pays you — two sparks paid now",
+                "PENDING — Clemence pays you — one thing carried to the shelf",
+            ]
+        );
+
+        let broken = CaseExamination {
+            state: CaseExaminationState::BrokenOff {
+                at: "17:03 on day 0".into(),
+                why: "Renna passed behind a wall".into(),
+            },
+            ..watching.clone()
+        };
+        let line = "You stopped watching Renna carry the packet at 17:03 on day 0: Renna passed \
+                    behind a wall";
+        assert_eq!(watch_notice(None, Some(&watching)), None);
+        assert_eq!(watch_notice(Some(&watching), Some(&broken)).as_deref(), Some(line));
+        assert_eq!(watch_notice(None, Some(&broken)).as_deref(), Some(line));
+        assert_eq!(watch_notice(Some(&broken), Some(&broken)), None);
+        let held = CaseExamination {
+            state: CaseExaminationState::Held {
+                at: "17:05 on day 0".into(),
+            },
+            did: "watched Renna carry the packet from the shelf to the desk".into(),
+            ..watching
+        };
+        assert_eq!(watch_notice(Some(&broken), Some(&held)), None);
+        let case = PlayerCase {
+            watch: Some(held),
+            ..default()
+        };
+        assert_eq!(
+            review_rows(&case),
+            [(
+                RequestState::Done,
+                "You watched Renna carry the packet from the shelf to the desk at 17:05 on day 0"
+                    .to_string()
+            )]
+        );
+        // A picked account of a fact the hush withholds says telling it
+        // breaks the hush; breached, the hush says so and warns of nothing.
+        {
+            let mut case = app.world_mut().resource_mut::<PlayerCase>();
+            case.inquiries[0].accounts = vec![account("p0091", "her own eyes", false)];
+            case.picked.insert(pick("p0091"));
+            case.agreements = vec![CaseAgreement {
+                breaking_facts: vec![FactId::from_raw("dev.barrow")],
+                ..hush.clone()
+            }];
+        }
+        app.update();
+        let shown = lines(&mut app);
+        let telling = "Telling this to anybody but its payer breaks: Renna pays you — two sparks \
+                       paid now";
+        assert!(shown.iter().any(|line| line == telling), "{shown:?}");
+        app.world_mut().resource_mut::<PlayerCase>().agreements = vec![CaseAgreement {
+            breached: true,
+            due: Some(
+                "breached: an account of a withheld matter was told; it breaks at the Waning, \
+                 day 0"
+                    .into(),
+            ),
+            ..hush.clone()
+        }];
+        app.update();
+        let shown = lines(&mut app);
+        assert!(!shown.iter().any(|line| line.contains(" breaks: ")), "{shown:?}");
+        for line in [
+            "Breached: an account of a withheld matter was told; it breaks at the Waning, day 0",
+            "ACCEPTED — Renna pays you — two sparks paid now — breached by you",
+        ] {
+            assert!(shown.iter().any(|shown| shown == line), "{line} in {shown:?}");
+        }
+
+        // Decided, the hush withholds nothing more.
+        let kept = CaseAgreement {
+            state: AgreementState::Kept,
+            due: None,
+            ..hush
+        };
+        app.world_mut().resource_mut::<PlayerCase>().agreements = vec![kept];
+        app.update();
+        assert!(
+            !lines(&mut app)
+                .iter()
+                .any(|line| line.starts_with("Lodging this breaks"))
+        );
     }
 
     /// A step is news once, however a full log has moved it along; an

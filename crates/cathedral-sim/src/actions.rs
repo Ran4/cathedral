@@ -909,6 +909,15 @@ fn offer_item(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<Str
     Ok(line)
 }
 
+/// The refusal of a thing the player holds out to the payer of their favour
+/// on offer, which is taken only when the favour is called in.
+fn favour_waits() -> ActionError {
+    ActionError::new(
+        ActionErrorCode::InvalidAction,
+        "that is held out to you for the favour you owe, and you take it when it is called in",
+    )
+}
+
 fn accept_offered_item(
     world: &mut World,
     actor_id: &ActorId,
@@ -944,6 +953,9 @@ fn accept_offered_item(
                 repr_id(item_id.as_str())
             ),
         ));
+    }
+    if crate::agreements::held_for_a_favour(world, &offer) {
+        return Err(favour_waits());
     }
     let giver_id = offer.giver_id.clone();
     if !world.is_present(&giver_id) {
@@ -1087,6 +1099,9 @@ fn decline_offer(
             ),
         ));
     };
+    if crate::agreements::held_for_a_favour(world, &offer) {
+        return Err(favour_waits());
+    }
     let giver_id = offer.giver_id;
     if !world.is_present(&giver_id) {
         return Err(repair_and_fail(

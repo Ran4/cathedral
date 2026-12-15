@@ -178,6 +178,7 @@ fn ordering(id: &str, reviewer: &str, subject: &str) -> Inquiry {
         }),
         recalls: None,
         search: None,
+        word: None,
         lodged: vec![Lodged {
             fact,
             speaker: actor("wit"),
@@ -2622,6 +2623,71 @@ fn a_held_matter_seats_its_subject_until_its_own_date() {
     assert!(inbox.iter().any(|line| line == freed), "{inbox:#?}");
 }
 
+/// The demo cast's held matter, its subject held at the toll-house until the
+/// Waning with the gaoler standing surety for her. When the hold runs out on
+/// its own date the order is discharged as any such hold is, and the two are
+/// each told the terms once, the scholar naming the gaoler she knows and the
+/// gaoler, who does not know her, a stranger. Nobody holds her again.
+#[test]
+fn a_hold_that_runs_out_on_surety_tells_subject_and_sponsor() {
+    let mut engine = pursuit_engine();
+    let (scholar, gaoler) = (actor(SCHOLAR), actor(GAOLER));
+    let terms = "to keep to the Lanthorn until the cart is settled, and to come when sent for";
+    let mut pack = held_pack(BENCHER, SCHOLAR, "waning");
+    pack["inquiries"][0]["held"]["surety"] = json!({"by": GAOLER, "terms": terms});
+    inquiry::install(engine.world_mut(), &pack.to_string()).expect("the pack installs");
+    engine
+        .world_mut()
+        .characters
+        .get_mut(&gaoler)
+        .expect("in the seed")
+        .state
+        .knows
+        .remove(&scholar);
+    assert_eq!(
+        held_order(engine.world()).surety,
+        Some((gaoler.clone(), terms.to_string()))
+    );
+
+    let until = Office::Waning.start_fraction();
+    let mut now = 0.0;
+    while held_order(engine.world()).state() != OrderState::Discharged {
+        assert!(today(engine.world()) < until + 0.1, "never discharged");
+        now += 30.0;
+        engine.poll(now, Vec::new());
+    }
+    assert_eq!(
+        last_steps(&held_order(engine.world()), 1),
+        [step(OrderState::Discharged, "the hold ran out")]
+    );
+    let told = |who: &ActorId, line: String| {
+        let inbox = engine.world().characters[who].inbox();
+        assert_eq!(
+            inbox.iter().filter(|said| **said == line).count(),
+            1,
+            "{who}: {inbox:#?}"
+        );
+    };
+    told(
+        &scholar,
+        format!("the hold has run out, and Sven stands surety for you: {terms}"),
+    );
+    told(
+        &gaoler,
+        format!(
+            "the hold on a stranger (id {SCHOLAR}) has run out, and you stand surety for them: \
+             {terms}"
+        ),
+    );
+    for _ in 0..10 {
+        now += 30.0;
+        engine.poll(now, Vec::new());
+    }
+    let world = engine.world();
+    assert!(!world.custody.holds(&scholar), "a surety holds nobody");
+    assert_eq!(held_order(world).state(), OrderState::Discharged);
+}
+
 /// Every check of a held matter refuses the pack before anything is touched.
 #[test]
 fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
@@ -2691,6 +2757,32 @@ fn a_held_matter_the_world_cannot_seat_is_refused_and_changes_nothing() {
         pack["inquiries"][0]["held"]["for"] = "ever".into();
     });
     assert!(error.starts_with("does not parse: unknown field `for`"), "{error}");
+
+    // Somebody else stands surety, on terms that name nobody.
+    let surety = |by: &'static str, terms: &'static str| {
+        move |pack: &mut Value| {
+            pack["inquiries"][0]["held"]["surety"] = json!({"by": by, "terms": terms});
+        }
+    };
+    let terms = "to keep to the ford until the cart is settled";
+    assert_eq!(
+        refused(held_street(), &surety("nobody", terms)),
+        "inquiries[0].held.surety.by 'nobody' is not a person in this world"
+    );
+    assert_eq!(
+        refused(held_street(), &surety("subj", terms)),
+        "inquiries[0].held.surety.by 'subj' of 'test_held' is the one held: a surety answers \
+         for somebody else"
+    );
+    assert_eq!(
+        refused(held_street(), &surety("keeper", " ")),
+        "inquiries[0].held.surety.terms of 'test_held' is empty: a surety stands on terms"
+    );
+    assert_eq!(
+        refused(held_street(), &surety("keeper", "to report to REV at the toll-house")),
+        "inquiries[0].held.surety.terms of 'test_held' names REV: each of the two hears them \
+         with the other named as they know them"
+    );
 
     // Somebody the law holds already, by another hand or by the same pack.
     let mut seized = held_street();

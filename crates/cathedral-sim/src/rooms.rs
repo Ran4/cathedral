@@ -521,8 +521,9 @@ impl Rooms {
 /// the threshold with id `door`. The actor must be on the door's floor within
 /// [`DOOR_REACH_M`] of the doorway; locking and unlocking take a key of the
 /// lock's pattern in hand ([`World::usable_key`]); nobody can shut or lock a
-/// door on a body standing in it. A door with no saved state reads as closed.
-/// Every refusal names its reason.
+/// door on a body standing in it. The player opens or unlocks an owned door
+/// only with its owner's leave to pass it ([`crate::things::owner_consents`]).
+/// A door with no saved state reads as closed. Every refusal names its reason.
 pub fn operate_door(
     world: &mut World,
     actor: &ActorId,
@@ -572,6 +573,15 @@ pub fn operate_door(
         .get(door)
         .copied()
         .unwrap_or(DoorState::Closed);
+    // Opening a way through an owned door is the player's only with its
+    // owner's leave. Shutting it never is, and nobody else's hand asks.
+    if matches!(
+        (op, state),
+        (DoorOp::Open, DoorState::Closed) | (DoorOp::Unlock, DoorState::Locked)
+    ) && world.is_player(actor)
+    {
+        crate::things::owner_consents(world, actor, door, name, "pass")?;
+    }
     let no = ActionErrorCode::InvalidAction;
     let (next, verb) = match (op, state) {
         (DoorOp::Open, DoorState::Closed) => (DoorState::Open, "opens"),

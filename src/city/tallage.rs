@@ -1211,4 +1211,70 @@ mod tests {
             assert!(proud <= FRAME_M + 1e-4, "{block:?} stands {proud:.2} m proud");
         }
     }
+
+    /// The scrivener's way from the pledge rack to his desk as the shipped nav
+    /// routes it, a point every 0.25 m or less, each at the middle of his body,
+    /// which is where the camera aims at a watched puppet.
+    fn the_carry(nav: &NavData, rooms: &Rooms) -> Vec<Vec3> {
+        let at = |id: &str| {
+            let piece = rooms.furniture(id);
+            piece.unwrap_or_else(|| panic!("rooms.json has no {id}")).at.as_vec3()
+        };
+        let (rack, desk) = (at("tallage_rack"), at("tallage_desk"));
+        let route = nav.route_between(rack.as_dvec3(), desk.as_dvec3());
+        let route = route.expect("a way from the rack to the desk");
+        let mut corners = vec![rack];
+        corners.extend(route.points.iter().map(|point| point.as_vec3()));
+        corners.push(desk);
+        let mut samples = vec![rack];
+        for leg in corners.windows(2) {
+            let steps = (leg[0].distance(leg[1]) / 0.25).ceil() as usize;
+            let along = |step: usize| leg[0].lerp(leg[1], step as f32 / steps as f32);
+            samples.extend((1..=steps).map(along));
+        }
+        samples
+    }
+
+    /// The two vantages the acceptance drives watch the scrivener's Lamplight
+    /// carry from: `tp <x> 4.235 <z> <yaw> <pitch>; key Quote` stands the
+    /// player there on the floor, at eye height, looking that way. Eye A is
+    /// at the south end of the pledge loft, looking up it; eye B is in the
+    /// comparison room, looking through the service doorway at the rack.
+    const EYE_A: (f32, f32, f32, f32) = (-194.5, 30.25, 182.0, -4.0);
+    const EYE_B: (f32, f32, f32, f32) = (-187.25, 31.25, 142.0, -2.0);
+
+    /// What the host makes of the scrivener at each step of his carry, seen
+    /// from the eyes the drives stand at, with the service door open: from eye
+    /// A he is in sight the whole way from the rack to his desk, so a watch
+    /// begun at the take holds to the put; from eye B he is in sight at the
+    /// rack, and the first step that takes him out of it puts a wall between
+    /// them, so a watch begun there is broken off as passing behind a wall.
+    #[test]
+    fn the_watching_and_walled_eyes_see_what_the_drives_need() {
+        use crate::smart_actors::targeting::sighting;
+        use cathedral_sim::things::Sighting;
+
+        let collision = crate::city::tests::built_collision_world();
+        let nav = NavData::from_parts(NAV_JSON, NAV_BIN)
+            .and_then(|nav| nav.with_rooms(ROOMS_JSON))
+            .expect("the street graph and the rooms layer load");
+        let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
+        let carry = the_carry(&nav, &rooms);
+        let seen_from = |(x, z, yaw, pitch): (f32, f32, f32, f32)| {
+            let eye = Vec3::new(x, UPPER_FLOOR_Y + WALK_Y as f32 + EYE_OFFSET, z);
+            let forward = Quat::from_rotation_y(yaw.to_radians())
+                * Quat::from_rotation_x(pitch.to_radians())
+                * Vec3::NEG_Z;
+            carry
+                .iter()
+                .map(|body| sighting(eye, forward, *body, &collision, &[], false))
+                .collect::<Vec<_>>()
+        };
+        let a = seen_from(EYE_A);
+        assert!(a.iter().all(|seen| *seen == Sighting::Seen), "eye A: {a:?}");
+        let b = seen_from(EYE_B);
+        assert_eq!(b[0], Sighting::Seen, "eye B at the rack: {b:?}");
+        let lost = b.iter().find(|seen| **seen != Sighting::Seen);
+        assert_eq!(lost, Some(&Sighting::Walled), "eye B: {b:?}");
+    }
 }

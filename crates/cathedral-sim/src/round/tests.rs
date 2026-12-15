@@ -2774,6 +2774,55 @@ fn a_famished_holder_eats_at_his_own_door_through_the_curfew() {
     }
 }
 
+/// A thing carried on an errand is the errand's, not a meal (M10). A favour
+/// may carry a bowl of stew, a food that does not stack: in a famished or a
+/// merely hungry carrier's hands at the dinner hour it goes where it goes
+/// uneaten, since eating it would break the favour by nothing he chose. Once
+/// the errand is over it is food again.
+#[test]
+fn a_carrier_does_not_eat_the_stew_his_errand_carries() {
+    let (round, mut world, nav, id) = seed_hamel();
+    let stew = ItemId::from_raw("errand_stew");
+    world.add_item(Item::stack(stew.clone(), "stew", 1));
+    world
+        .characters
+        .get_mut(&id)
+        .expect("enrolled")
+        .state
+        .holds
+        .push(stew.clone());
+    let time = at_office(Office::HighWick, Weekday::Bellday);
+    world.things.errands.push(things::Errand {
+        actor: id.clone(),
+        item: stew.clone(),
+        from: "a_shelf".into(),
+        to: "a_shelf".into(),
+        warned: None,
+        watched: None,
+        due: time.game_days(),
+        ends: time.game_days() + 0.25,
+    });
+    for hunger in [HUNGER_FAMISHED / 2.0, (HUNGER_FAMISHED + HUNGER_HUNGRY) / 2.0] {
+        world
+            .characters
+            .get_mut(&id)
+            .expect("enrolled")
+            .state
+            .needs
+            .hunger = hunger;
+        assert_eq!(held_edible(&round, &world, &world.characters[&id]), None);
+        match decide(&round, &world, &nav, &id, 0, time).0 {
+            Decision::ErrandWalk(_) | Decision::ErrandAct => {}
+            other => panic!("at hunger {hunger} he carries the stew, got {other:?}"),
+        }
+    }
+    world.things.errands.clear();
+    match decide(&round, &world, &nav, &id, 0, time).0 {
+        Decision::EatHeld(item) => assert_eq!(item, stew, "the errand over, it is his dinner"),
+        other => panic!("hungry with the stew his own, he eats it, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_night_trade_is_not_sent_home_by_curfew() {
     // A tavern worker (curfew-exempt) keeps their post at the Snuffing.
@@ -7516,6 +7565,68 @@ fn household_settlement_redistributes_before_minting_only_the_residual() {
         world.items[&cargo].quantity, 3,
         "settlement never touches stock"
     );
+    world.assert_invariants();
+}
+
+/// What a case pack put in a resident's purse at the opening is part of the
+/// purse they protect, and what an agreement paid them is theirs on top of
+/// it: neither is shared out at night, and the household in need is paid
+/// its alms instead.
+#[test]
+fn household_settlement_keeps_a_case_purse_and_an_agreements_payment() {
+    use crate::agreements::{Agreement, AgreementState};
+    let mut world = base_world();
+    for id in ["a0000", "b0000", "c0000"] {
+        world.add_character(person(id, Vec3::ZERO, None, Significance::Minor));
+    }
+    let [cased, paid, short] = ["a0000", "b0000", "c0000"].map(ActorId::from_raw);
+    world.credit_sparks(&cased, 5, "settlement:cased").unwrap();
+    world.credit_sparks(&paid, 4, "settlement:paid").unwrap();
+    let mut round = Round::new();
+    round.household_reserves.insert(cased.clone(), 5);
+    round.household_reserves.insert(paid.clone(), 4);
+    round.household_reserves.insert(short.clone(), 0);
+
+    let before: BTreeMap<ActorId, u32> = [&cased, &paid, &short]
+        .map(|id| (id.clone(), world.spendable_sparks(id)))
+        .into();
+    world.credit_sparks(&cased, 8, "case_sparks:0").unwrap();
+    round.protect_pack_sparks(&world, &before);
+    assert_eq!(round.household_reserves[&cased], 13);
+    assert_eq!(round.household_reserves[&paid], 4);
+    assert_eq!(round.household_reserves[&short], 0);
+
+    world.credit_sparks(&paid, 8, "agreement:amends:0").unwrap();
+    world.agreements.push(Agreement {
+        id: "amends".into(),
+        payer: cased.clone(),
+        payee: paid.clone(),
+        sparks: 8,
+        purpose: "a cart stood idle".into(),
+        terms: "eight sparks at the Waning".into(),
+        office: Office::Waning,
+        offered_when: Vec::new(),
+        upfront: false,
+        withhold: Vec::new(),
+        admits: None,
+        owns: None,
+        if_broken: None,
+        carry: None,
+        state: AgreementState::Kept,
+        due: Some(0.6),
+        reserved: Vec::new(),
+        breached: None,
+        carried: None,
+        ended: Some("paid at the Waning".into()),
+    });
+    assert_eq!(crate::agreements::paid_to(&world, &paid), 8);
+
+    let receipt = round.settle_households(&mut world, 3).unwrap();
+    assert!(receipt.transfers.is_empty(), "{:?}", receipt.transfers);
+    assert_eq!(receipt.institutional_payroll_sparks, 4);
+    assert_eq!(world.spendable_sparks(&cased), 13);
+    assert_eq!(world.spendable_sparks(&paid), 12);
+    assert_eq!(world.spendable_sparks(&short), 4);
     world.assert_invariants();
 }
 

@@ -1262,6 +1262,10 @@ fn build_sheet<'a>(
             let Some(giver) = world.characters.get(&offer.giver_id) else {
                 continue;
             };
+            // Taken only when the player calls the favour in, never offered.
+            if crate::agreements::held_for_a_favour(world, offer) {
+                continue;
+            }
             // Inclusive at exactly 4 m, and never through a shut door or a
             // floor: `offered_to_you` lists exactly what can be accepted.
             if !within_hands_reach(world, actor.position_m(), giver.position_m()) {

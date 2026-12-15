@@ -664,7 +664,8 @@ pub enum EngineCommand {
     },
     /// The player's hand at a piece of furniture (M6): take a thing out of
     /// the piece with id `furniture`, put one in, or ask its owner's leave to
-    /// search it, through [`crate::things`]. In [`Self::PlayerDoor`]'s shape,
+    /// search it, or, with a door's id, to pass the door (M10), through
+    /// [`crate::things`]. In [`Self::PlayerDoor`]'s shape,
     /// and for its reasons: nobody else has the hand, and reach is the first
     /// thing each checks.
     PlayerFurniture {
@@ -673,6 +674,16 @@ pub enum EngineCommand {
         op: crate::things::FurnitureOp,
         position_m: Vec3,
         spatial_seq: i64,
+    },
+    /// What the player's eyes make of `actor_id`, the one the last
+    /// [`EngineMessage::Things`] named to watch, by the host's ray from the
+    /// camera (M10). Sent when that changes, and first of all when the target
+    /// does; kept at command time by [`crate::things::sighted`], where a watch
+    /// under way that loses sight is broken off. Fire-and-forget: no
+    /// `CommandResult`.
+    PlayerSight {
+        actor_id: ActorId,
+        sighting: crate::things::Sighting,
     },
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
@@ -1014,8 +1025,13 @@ pub enum EngineMessage {
         /// The orders the matters' findings gave (M7), each with every step
         /// of its log.
         orders: Vec<CaseOrder>,
-        /// The agreements the player is a party to (M7), offered or made.
+        /// The agreements the player is a party to (M7), or can bring two of
+        /// the cast to (M10), offered or made.
         agreements: Vec<CaseAgreement>,
+        /// The player's own watch of an errand's carrier (M10), the one under
+        /// way or the last one ended, as an examination whose examiner is
+        /// "You".
+        watch: Option<CaseExamination>,
     },
     /// What the player can read and what lies within their reach (M6), on
     /// the hot channel for [`Self::ChalkStanding`]'s reasons: it is a fact
@@ -1027,6 +1043,13 @@ pub enum EngineMessage {
         papers: Vec<Paper>,
         /// The nearest piece of furniture the player's hand reaches.
         here: Option<FurnitureHere>,
+        /// Whom the host is to sample the player's sight of
+        /// ([`EngineCommand::PlayerSight`]), while anybody is to be watched
+        /// ([`crate::things::watch_target`]).
+        watch: Option<ActorId>,
+        /// The owned door in the player's reach whose owner does not let them
+        /// pass it now, which H asks leave of (M10).
+        door_leave: Option<String>,
     },
     /// A former `[smart actors] …` stderr line; the host logs it.
     Diagnostic(String),
@@ -1159,7 +1182,8 @@ pub struct CaseOrder {
     pub steps: Vec<(crate::orders::OrderState, String)>,
 }
 
-/// An agreement the player is a party to, as their record shows it.
+/// An agreement the player is a party to, or can bring two of the cast to,
+/// as their record shows it, once it has been offered.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaseAgreement {
     /// The handle [`EngineCommand::PlayerAgree`] names it by.
@@ -1167,6 +1191,20 @@ pub struct CaseAgreement {
     /// Who pays whom, and the bargain in words.
     pub line: String,
     pub state: crate::agreements::AgreementState,
+    /// When it falls due, until it is decided: "falls due at High Wick, day
+    /// 2 if agreed now", "due at High Wick, day 2; payment outstanding", or a
+    /// favour's "carried by the end of the Waning, day 1".
+    pub due: Option<String>,
+    /// It is a favour, called in rather than agreed to.
+    pub favour: bool,
+    /// The [`CaseInquiry::id`]s of the matters it withholds from the player,
+    /// which lodging breaks it.
+    pub withhold: Vec<String>,
+    /// The facts whose telling to anybody but its payer would breach it now:
+    /// every fact of a matter it withholds, while it stands unbreached.
+    pub breaking_facts: Vec<FactId>,
+    /// The player has breached it, and it breaks when it falls due.
+    pub breached: bool,
     /// How it ended, once it has.
     pub ended: Option<String>,
 }
@@ -1894,12 +1932,20 @@ impl Engine {
             // `Arc` is cloned first — a refcount bump, not a copy.
             let catalog = Arc::clone(&world.fact_catalog);
             startup_diagnostics.extend(catalog.seed(&mut world));
+            let purses: BTreeMap<ActorId, u32> = world
+                .characters
+                .keys()
+                .map(|id| (id.clone(), world.spendable_sparks(id)))
+                .collect();
             // Case packs are fresh-world content, so they are installed here
             // and not in `bind_world`, which a restore runs too (D02).
             for pack in &config.case_packs {
                 crate::inquiry::install(&mut world, pack).map_err(EngineInitError::CasePack)?;
             }
             if !config.case_packs.is_empty() {
+                // What a pack put in a resident's purse is theirs to keep, as
+                // the rest of what they opened with is.
+                round.protect_pack_sparks(&world, &purses);
                 startup_diagnostics.push(format!(
                     "[inquiry] case packs installed: {} inquiries in this world",
                     world.inquiries.len()
@@ -2078,12 +2124,15 @@ impl Engine {
             out.push(EngineMessage::Diagnostic(line));
         }
         // …and ends an errand left undone when its office does (M6), however
-        // far its actor is from finishing it.
+        // far its actor is from finishing it; an owner who has just learned
+        // what withdraws their leave withdraws it, and a door they own left
+        // open is shut (M10).
         for line in crate::things::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
         }
-        // …and decides each agreement whose office has rung (M7): kept and
-        // paid, or broken and talked of. Nothing while none is accepted.
+        // …and offers each agreement whose payer has come to know what it
+        // waits on, and decides each whose office has rung (M7): kept and
+        // paid, or broken. Nothing while none waits or is accepted.
         for line in crate::agreements::tick(&mut self.world) {
             out.push(EngineMessage::Diagnostic(line));
         }
@@ -3187,6 +3236,12 @@ impl Engine {
 
             EngineCommand::DebugSeize { officer, target } => {
                 self.debug_seize(now, &officer, target.as_deref(), out)
+            }
+
+            EngineCommand::PlayerSight { actor_id, sighting } => {
+                if let Some(line) = crate::things::sighted(&mut self.world, &actor_id, sighting) {
+                    out.push(EngineMessage::Diagnostic(line));
+                }
             }
 
             EngineCommand::DebugCommit { target } => self.debug_commit(now, target.as_deref(), out),
@@ -5781,8 +5836,8 @@ impl Engine {
     }
 
     /// The player's record of each matter under inquiry, of each comparison
-    /// they asked for, of the orders the findings gave and of the agreements
-    /// they are a party to ([`EngineMessage::Case`]): rebuilt every poll and
+    /// they asked for, of the orders the findings gave, of the agreements
+    /// offered and of their watch ([`EngineMessage::Case`]): rebuilt every poll and
     /// sent only when it differs from the last one sent, the
     /// [`Self::publish_law_standing`] shape. A world with no inquiries and no
     /// agreements builds and sends nothing.
@@ -5851,7 +5906,12 @@ impl Engine {
                         .map(|(fact, account)| CaseAccount {
                             fact: fact.clone(),
                             speaker: account.speaker.clone(),
-                            speaker_name: name(&account.speaker),
+                            // What a watch held gave the player is their own.
+                            speaker_name: if account.speaker == *player {
+                                "You".to_string()
+                            } else {
+                                name(&account.speaker)
+                            },
                             word: account.word.clone(),
                             when: account.told.map_or_else(
                                 || crate::knowledge::when_phrase(None, None),
@@ -5863,7 +5923,12 @@ impl Engine {
                                 .map(str::to_string),
                             register: match &account.origin {
                                 Some(origin) if *origin == account.speaker => {
-                                    "saw it themselves".to_string()
+                                    let who = if origin == player {
+                                        "yourself"
+                                    } else {
+                                        "themselves"
+                                    };
+                                    format!("saw it {who}")
                                 }
                                 Some(origin) => format!("had it from {}", name(origin)),
                                 None => "at second hand or worse".to_string(),
@@ -5941,27 +6006,65 @@ impl Engine {
                 })
             })
             .collect();
+        // Every agreement is the player's or one they can bring two of the
+        // cast to, so each is listed once it is offered.
         let agreements = world
             .agreements
             .iter()
-            .filter(|agreement| agreement.payer == *player || agreement.payee == *player)
+            .filter(|agreement| agreement.state != crate::agreements::AgreementState::Unoffered)
             .map(|agreement| CaseAgreement {
                 id: agreement.id.clone(),
                 line: if agreement.payer == *player {
                     format!("You pay {} — {}", name(&agreement.payee), agreement.terms)
-                } else {
+                } else if agreement.payee == *player {
                     let payer = cap_first(&name(&agreement.payer));
                     format!("{payer} pays you — {}", agreement.terms)
+                } else {
+                    let payer = cap_first(&name(&agreement.payer));
+                    format!("{payer} pays {} — {}", name(&agreement.payee), agreement.terms)
                 },
                 state: agreement.state,
+                due: crate::agreements::due_line(world, agreement),
+                favour: agreement.carry.is_some(),
+                withhold: agreement.withhold.clone(),
+                breaking_facts: crate::agreements::breaking_facts(world, agreement),
+                breached: agreement.breached.is_some(),
                 ended: agreement.ended.clone(),
             })
             .collect();
+        let watch = world.things.watch.as_ref().map(|watch| {
+            let who = name(&watch.actor);
+            let thing = crate::things::object_name(world, &watch.item);
+            let from = crate::things::piece_name(world, &watch.from);
+            let to = watch.to.as_ref().map_or_else(String::new, |to| {
+                format!(" to {}", crate::things::piece_name(world, to))
+            });
+            CaseExamination {
+                examiner: "You".to_string(),
+                doing: format!("watching {who} carry the {thing}"),
+                did: format!("watched {who} carry the {thing} from {from}{to}"),
+                state: match &watch.end {
+                    None => CaseExaminationState::UnderWay {
+                        when: format!("carried from {from}, watched since {}", stamp(&watch.began)),
+                    },
+                    Some(crate::things::End::Held(at)) => {
+                        CaseExaminationState::Held { at: stamp(at) }
+                    }
+                    Some(crate::things::End::BrokenOff { at, why }) => {
+                        CaseExaminationState::BrokenOff {
+                            at: stamp(at),
+                            why: why.clone(),
+                        }
+                    }
+                },
+            }
+        });
         let message = EngineMessage::Case {
             inquiries,
             examinations,
             orders,
             agreements,
+            watch,
         };
         if self.last_case.as_ref() != Some(&message) {
             self.last_case = Some(message.clone());
@@ -5969,10 +6072,11 @@ impl Engine {
         }
     }
 
-    /// What the player can read and what their hand reaches
-    /// ([`EngineMessage::Things`]): rebuilt every poll and sent only when it
-    /// differs from the last one built. Nothing is kept about looking, so leave
-    /// that runs out or a step away changes `here` on the next poll.
+    /// What the player can read, what their hand reaches, whom they are to
+    /// watch and which door in reach they may not pass without asking
+    /// ([`EngineMessage::Things`]): rebuilt every poll and sent only
+    /// when it differs from the last one built. Nothing is kept about looking,
+    /// so leave that runs out or a step away changes `here` on the next poll.
     fn publish_things(&mut self, out: &mut Vec<EngineMessage>) {
         let world = &self.world;
         let player_id = &self.config.player_id;
@@ -6011,11 +6115,36 @@ impl Engine {
                     })
                     .map_err(|refusal| refusal.message),
             });
-        let empty = papers.is_empty() && here.is_none();
-        let message = EngineMessage::Things { papers, here };
+        let watch = crate::things::watch_target(world);
+        // The nearest door in reach, as the host's O and H pick it.
+        let door_leave = world.nav.as_deref().and_then(|nav| {
+            let at = player.position_m();
+            let across = |door: &crate::rooms::Threshold| {
+                let [x, z] = door.midpoint();
+                (at.x - x).hypot(at.z - z)
+            };
+            nav.rooms()
+                .thresholds
+                .iter()
+                .filter(|door| door.is_near(at, crate::rooms::DOOR_REACH_M))
+                .min_by(|a, b| across(a).total_cmp(&across(b)))
+                .filter(|door| {
+                    crate::things::owner_consents(world, player_id, &door.id, &door.name, "pass")
+                        .is_err()
+                })
+                .map(|door| door.id.clone())
+        });
+        let empty =
+            papers.is_empty() && here.is_none() && watch.is_none() && door_leave.is_none();
+        let message = EngineMessage::Things {
+            papers,
+            here,
+            watch,
+            door_leave,
+        };
         if self.last_things.as_ref() != Some(&message) {
-            // A player with nothing to read and no furniture in reach sends no
-            // initial empty message.
+            // A player with nothing to read, no furniture in reach and nobody
+            // to watch sends no initial empty message.
             if self.last_things.is_some() || !empty {
                 out.push(message.clone());
             }

@@ -4407,9 +4407,20 @@ impl Round {
         }
     }
 
+    /// Add to each protected purse what the case packs put in it since
+    /// `before` was taken (`inquiry::install`'s `sparks`): what a fresh world
+    /// opens with is all of it its holder's day-zero purse.
+    pub fn protect_pack_sparks(&mut self, world: &World, before: &BTreeMap<ActorId, u32>) {
+        for (id, reserve) in &mut self.household_reserves {
+            let had = before.get(id).copied().unwrap_or_default();
+            *reserve = reserve.saturating_add(world.spendable_sparks(id).saturating_sub(had));
+        }
+    }
+
     /// Deterministic resident-only redistribution followed by only the exact
     /// residual wages/alms mint. Applying it to a cloned world gives the whole
-    /// multi-purse plan atomic rollback semantics.
+    /// multi-purse plan atomic rollback semantics. What agreements paid a
+    /// resident is never shared out.
     pub fn settle_households(
         &self,
         world: &mut World,
@@ -4430,6 +4441,7 @@ impl Round {
             .filter(|(_, sparks)| **sparks < 4)
             .map(|(id, sparks)| (id.clone(), 4 - *sparks))
             .collect();
+        // What agreements paid a resident is theirs on top of their reserve.
         let mut donors: Vec<(ActorId, u32)> = before
             .iter()
             .filter_map(|(id, sparks)| {
@@ -4438,7 +4450,8 @@ impl Round {
                     .get(id)
                     .copied()
                     .unwrap_or(*sparks)
-                    .max(4);
+                    .max(4)
+                    .saturating_add(crate::agreements::paid_to(world, id));
                 (*sparks > reserve).then(|| (id.clone(), *sparks - reserve))
             })
             .collect();
@@ -8436,6 +8449,14 @@ fn decide(
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
+    // A dated errand's thing in hand (M10) outranks the walks thirst and
+    // hunger would make, as a prisoner does: somebody carrying a thing where
+    // it goes puts it there before they see to themselves, so a favour called
+    // in at the dinner hour is carried, not dropped for the dinner. Eating
+    // what they hold is standing still, and still happens. Bounded by the
+    // errand: the put ends it, and so does the end of its office.
+    let carrying = things::errand_live(world, id, time.game_days())
+        .is_some_and(|errand| character.holds().contains(&errand.item));
 
     // Rung 5 — curfew: at night, the housed go home (unless a night trade), even
     // parched — the well can wait until the Kindling; the watch cannot
@@ -8473,6 +8494,7 @@ fn decide(
     // a housed drawer waits out the night at home and sets off at the Kindling;
     // the homeless and the night trades still draw at any hour.
     if !escorting
+        && !carrying
         && let Some((thirst, _)) = water
         && thirst < THIRST_PARCHED
     {
@@ -8501,7 +8523,9 @@ fn decide(
         // market is the right place to feed — and rides the pressure percept, so
         // an on-stage actor gets one turn to excuse itself before the body walks,
         // exactly as parched does, and only when the rung actually diverts.
-        if let Some(stall) = nearest_open_stall(round, world, id, position, office, weekday, false)
+        if !carrying
+            && let Some(stall) =
+                nearest_open_stall(round, world, id, position, office, weekday, false)
         {
             return (Decision::ApproachStall(stall), Some(FAMISHED_PRESSURE));
         }
@@ -8518,6 +8542,7 @@ fn decide(
         // hearth to make for; both fall through to the lesser rungs. Night needs
         // no branch here — the curfew rung already has the non-exempt home.
         if is_meal_office(office)
+            && !carrying
             && !person.curfew_exempt
             && let Some(home) = person.home
         {
@@ -8531,6 +8556,7 @@ fn decide(
 
     // Rung 6 — thirsty: the well, but only if its queue is short.
     if !escorting
+        && !carrying
         && let Some((thirst, queue_len)) = water
         && thirst < THIRST_THIRSTY
         && queue_len < WELL_QUEUE_SHORT
@@ -8549,8 +8575,9 @@ fn decide(
             if !held_meal_waits_for_home(round, world, id, office, weekday) {
                 return (Decision::EatHeld(item_id), None);
             }
-        } else if let Some(stall) =
-            nearest_open_stall(round, world, id, position, office, weekday, true)
+        } else if !carrying
+            && let Some(stall) =
+                nearest_open_stall(round, world, id, position, office, weekday, true)
         {
             return (Decision::ApproachStall(stall), None);
         }
@@ -8624,8 +8651,9 @@ fn decide(
     }
 
     // Rung 8¼ — a dated errand (M6): at its office, fetch the item from the
-    // furniture it lies in and put it where it goes. Below the needs, the
-    // flinch and a `go_to`; above the lamp beat, the shelters and the round,
+    // furniture it lies in and put it where it goes. Below the needs (whose
+    // walks wait while its thing is in hand, `carrying`), the flinch and a
+    // `go_to`; above the lamp beat, the shelters and the round,
     // whose posts can wait an errand. Deferrable like them: a conversation
     // holds it, and one whose office rings mid-talk gets the one excuse turn
     // (`run_ladder`). A piece this world lacks is left to `errand_act` to
@@ -9103,6 +9131,12 @@ fn held_edible(round: &Round, world: &World, character: &Character) -> Option<It
         .iter()
         .filter(|item_id| {
             world.uncommitted_quantity(item_id) > 0
+                // A thing carried on one of their errands (M10) is the
+                // errand's, not a meal: a favour's bowl of stew goes where it
+                // goes uneaten, and is food again once the errand is over.
+                && !world.things.errands.iter().any(|errand| {
+                    errand.actor == *character.id() && errand.item == **item_id
+                })
                 && world
                     .items
                     .get(*item_id)

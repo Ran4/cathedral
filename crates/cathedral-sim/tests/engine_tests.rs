@@ -21,7 +21,7 @@ use cathedral_sim::{
     Movement, NavData, NullSight, NullTranscription, Office, Patrol, PublicSnapshot, SpeechError,
     SpeechEventId, SpeechRouter, SttBackendKind, Subsystem, Tts, TtsBackendKind, TtsOutcome,
     TtsRequest, TtsSubmitError, Vec3, WALK_SPEED_MPS, WALK_Y, WeatherKind, WorldClock, WorldSeed,
-    apply_action, ids::RequestId, speech_reading_seconds,
+    apply_action, ids::RequestId, speech_reading_seconds, things::Sighting,
 };
 use prompt_support::{areas, catalog, prompt_env};
 use serde_json::json;
@@ -2600,6 +2600,58 @@ fn speech_event_id(messages: &[EngineMessage]) -> SpeechEventId {
     }
 }
 
+// ------------------------------------------------------------- the watch (M10)
+
+/// The host is told whom to sample the player's sight of while somebody in
+/// the city is on a live errand, and told again, with nobody, once it is
+/// over. A sample is kept at command time, with nothing to answer and no
+/// watch under way to break, and is forgotten with the one it was of.
+#[test]
+fn the_things_channel_names_whom_to_watch_while_an_errand_is_live() {
+    let mut harness = Builder::default().build();
+    harness.ready();
+    let sven = ActorId::from_raw("sv3n1");
+    let world = harness.engine.world_mut();
+    let now = world.current_time.expect("a clock").game_days();
+    let item = world.characters[&sven].holds()[0].clone();
+    world.things.errands.push(cathedral_sim::things::Errand {
+        actor: sven.clone(),
+        item,
+        from: "dev_shelf".into(),
+        to: "dev_desk".into(),
+        warned: None,
+        watched: None,
+        due: now + 1.0,
+        ends: now + 1.5,
+    });
+    let watch = |messages: &[EngineMessage]| {
+        messages.iter().find_map(|message| match message {
+            EngineMessage::Things { watch, .. } => Some(watch.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(watch(&harness.poll()), None, "not due: nothing to say, nothing sent");
+
+    harness.engine.world_mut().things.errands[0].due = now;
+    assert_eq!(watch(&harness.poll()), Some(Some(sven.clone())));
+    let sighted = harness.send(EngineCommand::PlayerSight {
+        actor_id: sven.clone(),
+        sighting: Sighting::Seen,
+    });
+    assert!(command_results(&sighted).is_empty(), "fire-and-forget");
+    assert_eq!(watch(&sighted), None, "unchanged, so not sent again");
+    assert_eq!(
+        harness.engine.world().things.sight,
+        Some((sven.clone(), Sighting::Seen))
+    );
+
+    harness.engine.world_mut().things.errands[0].ends = now;
+    let over = harness.poll();
+    assert_eq!(watch(&over), Some(None), "the errand lapsed, and nobody is to be watched");
+    assert_eq!(harness.engine.world().things.sight, None);
+    assert_eq!(watch(&harness.poll()), None, "and that is said once");
+}
+
 // ---------------------------------------------- body pockets (extra_pockets.md)
 
 /// Put one apple and one spark in the player's hands, both palmable.
@@ -4076,6 +4128,7 @@ fn a_grounded_hold_ignores_the_ceiling_and_ends_at_its_office() {
             }),
             recalls: None,
             search: None,
+            word: None,
             lodged: vec![cathedral_sim::inquiry::Lodged {
                 fact,
                 speaker: officer.clone(),

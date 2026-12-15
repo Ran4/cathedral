@@ -1570,6 +1570,10 @@ fn translate(command: BridgeCommand) -> Option<EngineCommand> {
             position_m: to_sim(position_m),
             spatial_seq: to_seq(spatial_seq),
         },
+        BridgeCommand::PlayerSight { actor_id, sighting } => EngineCommand::PlayerSight {
+            actor_id: SimActorId::from_raw(actor_id.0),
+            sighting,
+        },
         BridgeCommand::PlayerSound { sound_id } => EngineCommand::PlayerSound { sound_id },
         BridgeCommand::PlayerGrabbed { holder_id } => EngineCommand::PlayerGrabbed {
             holder_id: SimActorId::from_raw(holder_id.0),

@@ -14,7 +14,10 @@
 //!
 //! A hold taken on a finding's order is **grounded** ([`grounds`]): it lasts
 //! until the review's office rings, and only the order's issuer may free its
-//! prisoner sooner, or somebody who has heard it recalled.
+//! prisoner sooner, or somebody who has heard it recalled. A hold the world
+//! began with runs to its own date instead, and somebody may stand surety for
+//! its subject when it runs out: the two are told the terms, and nobody is
+//! held again for it.
 //!
 //! The officer out on an order goes through a locked door as a keyholder
 //! does, and leaves it locked ([`may_open`]).
@@ -35,7 +38,7 @@ use crate::{
     inquiry::Inquiry,
     math::Vec3,
     notices::{WardNotice, is_law},
-    perception::{cap_first, identify_ids},
+    perception::{cap_first, identify, identify_ids},
     round::{ROUND_ARRIVE_RADIUS_M, Round, at_post},
     world::World,
 };
@@ -109,6 +112,9 @@ pub struct Order {
     pub retry_at: Option<f64>,
     /// Game days until which the committed subject is held.
     pub held_until: Option<f64>,
+    /// Who stands surety for the subject of a hold the world began with once
+    /// it runs out, and on what terms, which name nobody.
+    pub surety: Option<(ActorId, String)>,
     /// What has happened to it, oldest first: the state, game days, a note.
     pub log: Vec<(OrderState, f64, String)>,
 }
@@ -123,6 +129,7 @@ impl Order {
             lead_due: None,
             retry_at: None,
             held_until: None,
+            surety: None,
             log: Vec::new(),
         }
     }
@@ -143,12 +150,14 @@ impl Order {
     /// The order a held matter's finding gave before the run began
     /// ([`crate::inquiry::install`]): issued at `since` and carried out then,
     /// its subject held at `station` until `until`, the date its grounds set
-    /// whatever review may fall then. Only the reviewer has it.
+    /// whatever review may fall then, with `surety` standing for them after.
+    /// Only the reviewer has it.
     pub(crate) fn held(
         inquiry: &Inquiry,
         since: WorldTime,
         until: WorldTime,
         station: &str,
+        surety: Option<(ActorId, String)>,
     ) -> Self {
         let at = since.game_days();
         let reviewer = BTreeMap::from([(inquiry.reviewer.clone(), false)]);
@@ -167,6 +176,7 @@ impl Order {
             ),
         );
         order.held_until = Some(until.game_days());
+        order.surety = surety;
         order
     }
 
@@ -595,6 +605,37 @@ fn call_off(world: &mut World, officer: &ActorId, subject: &ActorId) {
     }
 }
 
+/// The hold on `subject` ran out on its own date, and `sponsor` stands surety
+/// for them on `terms`: each is told, naming the other as they know them.
+/// Only the two of them hear of it, and it holds nobody again.
+fn stand_surety(world: &mut World, subject: &ActorId, sponsor: &ActorId, terms: &str) {
+    let (Some(them), Some(it)) = (world.characters.get(subject), world.characters.get(sponsor))
+    else {
+        return;
+    };
+    let told = [
+        (
+            subject,
+            format!(
+                "the hold has run out, and {} stands surety for you: {terms}",
+                identify(them, it)
+            ),
+        ),
+        (
+            sponsor,
+            format!(
+                "the hold on {} has run out, and you stand surety for them: {terms}",
+                identify(it, them)
+            ),
+        ),
+    ];
+    for (who, percept) in told {
+        if let Some(character) = world.characters.get_mut(who) {
+            character.notify_percept(percept);
+        }
+    }
+}
+
 /// The named area somebody at `at` is in: a note names places, never people.
 fn near(world: &World, at: Vec3) -> String {
     world
@@ -636,7 +677,7 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
     // Carried out: an order executed is never pursued again. A hold taken in
     // this run lasts until its review's office; one the world began with
     // ([`Order::held`], never seized here) runs to its own date, and no
-    // review comes with that.
+    // review comes with that, but its surety does.
     if order.state() == OrderState::Committed {
         let served = order.held_until.is_some_and(|until| game_days >= until);
         let taken_here = order.log.iter().any(|(state, ..)| *state == OrderState::Seized);
@@ -647,6 +688,13 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
             (false, ..) => "no longer held",
         };
         chase.log(world, OrderState::Discharged, note, None);
+        if served
+            && order.inquiry.is_some()
+            && !taken_here
+            && let Some((sponsor, terms)) = &order.surety
+        {
+            stand_surety(world, &subject, sponsor, terms);
+        }
         return;
     }
 

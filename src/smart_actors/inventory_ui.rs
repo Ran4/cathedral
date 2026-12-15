@@ -142,12 +142,16 @@ pub struct InventoryUiState {
 pub(super) struct ReadPlaces(pub(super) HashMap<ItemId, Vec2>);
 
 /// What the player can read and what lies in the furniture their hand
-/// reaches (M6), as the engine last published it. Emptied when a load
-/// replaces the world.
+/// reaches (M6), and whom they are to watch (M10), as the engine last
+/// published it. Emptied when a load replaces the world.
 #[derive(Resource, Debug, Default, Clone, PartialEq)]
 pub(super) struct PlayerThings {
     pub papers: Vec<cathedral_sim::Paper>,
     pub here: Option<cathedral_sim::FurnitureHere>,
+    /// Whose sight the host is to report, by its ray from the camera.
+    pub watch: Option<ActorId>,
+    /// The door in reach whose owner's leave H would ask, by its id.
+    pub door_leave: Option<String>,
 }
 
 impl PlayerThings {

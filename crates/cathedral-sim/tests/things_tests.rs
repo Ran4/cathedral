@@ -16,8 +16,11 @@ use cathedral_sim::{
     NullTranscription, NullTts, Office, Paper, Presence, SpatialActorUpdate, StockSpec,
     TtsBackendKind, Vec3, WALK_Y, World, WorldClock, WorldSeed, apply_action,
     inquiry::{self, Finding, Scope, Support},
+    knowledge,
     rooms::ROOMS_JSON,
-    things::{self, End, Errand, FurnitureOp, Grant, Owned, Run, Text},
+    things::{
+        self, End, Errand, FurnitureOp, Grant, Owned, Run, Sighting, Text, Warned, Watch, Watched,
+    },
 };
 use serde_json::json;
 
@@ -128,6 +131,7 @@ fn own_the_chest_and_desk(world: &mut World, owner: &ActorId) {
         Owned {
             owner: owner.clone(),
             leave_hours: Some(1.0),
+            withdraw_when: Vec::new(),
         },
     );
     world.things.owners.insert(
@@ -135,6 +139,7 @@ fn own_the_chest_and_desk(world: &mut World, owner: &ActorId) {
         Owned {
             owner: owner.clone(),
             leave_hours: None,
+            withdraw_when: Vec::new(),
         },
     );
 }
@@ -471,6 +476,7 @@ fn may_open_asks_reach_then_leave_then_the_lock() {
         to: you.clone(),
         scope: "dev_desk".into(),
         until: clock().at(120.0).game_days(),
+        withdrawn: false,
     });
     assert_eq!(refused(open(&world, &you, "dev_desk")), no_key);
 }
@@ -591,6 +597,7 @@ fn leave_is_asked_of_an_owner_in_earshot() {
             to: you.clone(),
             scope: "dev_chest".into(),
             until: clock().at(30.0).game_days() + 1.0 / 24.0,
+            withdrawn: false,
         }]
     );
 }
@@ -683,7 +690,7 @@ fn moves(messages: &[EngineMessage]) -> Vec<(String, Option<ItemId>, Option<Stri
 /// The `Things` message among `messages`, if one was sent.
 fn things_said(messages: &[EngineMessage]) -> Option<(Vec<Paper>, Option<FurnitureHere>)> {
     messages.iter().find_map(|message| match message {
-        EngineMessage::Things { papers, here } => Some((papers.clone(), here.clone())),
+        EngineMessage::Things { papers, here, .. } => Some((papers.clone(), here.clone())),
         _ => None,
     })
 }
@@ -1424,8 +1431,11 @@ fn asked_under_a_leave_the_holder_hands_over_within_reach_only() {
     world.current_time = Some(clock().at(121.0));
     assert_eq!(
         refused(inquiry::ask(&mut world, &owner, "test_book")),
-        nothing,
-        "the leave has run out"
+        (
+            InvalidAction,
+            "your leave on the finding to search the candle book ran out at 09:00 on day 3".into()
+        ),
+        "the leave has run out, and the refusal says so"
     );
 }
 
@@ -1499,6 +1509,7 @@ fn an_owner_on_an_errand_to_the_desk_keeps_its_key_until_done() {
         from: "dev_shelf".into(),
         to: "dev_desk".into(),
         warned: None,
+        watched: None,
         due: now,
         ends: now + 0.1,
     };
@@ -1523,6 +1534,7 @@ fn an_owner_on_an_errand_to_the_desk_keeps_its_key_until_done() {
         Owned {
             owner: clerk.clone(),
             leave_hours: None,
+            withdraw_when: Vec::new(),
         },
     );
     world
@@ -1594,7 +1606,9 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
     let said = engine.poll(3.0, vec![ask(&clerk, "test_book")]);
     assert_eq!(
         answer(&said, "ask clerk test_book"),
-        Ok("A stranger (id clerk) hands you the chandler's docket".into())
+        Ok("A stranger (id clerk) lends you the chandler's docket; hold it out to them when you \
+            are done"
+            .into())
     );
     assert_eq!(
         moves(&said),
@@ -1655,4 +1669,446 @@ fn a_keeper_lends_a_paper_a_matters_comparison_needs_and_takes_it_back() {
     assert!(world.offers.is_empty());
     world.assert_invariants();
     assert_eq!(took_back(&engine.poll(8.0, Vec::new())), 0, "and once");
+}
+
+/// Asked about the desk's matter once the leave its finding gave has run
+/// out, the desk's owner still gives their account, says the leave ran out
+/// in the words the desk itself would, and keeps the key. Somebody with
+/// nothing the leave would have them hand over is asked as before.
+#[test]
+fn asked_under_a_lapsed_finding_leave_the_owner_says_it_ran_out() {
+    let (mut world, you, _, _) = candles_world();
+    let [owner, clerk] = ["owner", "clerk"].map(ActorId::from_raw);
+    let key = world
+        .add_stock(&owner, &stock("key", &[("pattern", "desk")], 1), "test:key")
+        .expect("the desk key");
+    found_in_full(&mut world, "test_desk", 0.0);
+    world.current_time = Some(clock().at(121.0));
+    let ran_out = "your leave on the finding to search the desk ran out at 09:00 on day 3";
+    place(&mut world, &you, BY_THE_DESK);
+    assert_eq!(
+        things::may_open(&world, &you, "dev_desk").map_err(|refusal| refusal.message),
+        Err(ran_out.to_string()),
+        "the desk's own words"
+    );
+    place(&mut world, &you, BY_THE_SHELF);
+    assert_eq!(
+        inquiry::ask(&mut world, &owner, "test_desk"),
+        Ok(format!(
+            "OWNER tells you: \"the candles came up short\", but {ran_out}"
+        ))
+    );
+    assert!(world.characters[&owner].holds().contains(&key));
+    assert_eq!(
+        refused(inquiry::ask(&mut world, &clerk, "test_desk")),
+        (
+            ActionErrorCode::InvalidAction,
+            "A stranger (id clerk) has nothing to tell you about that".into()
+        )
+    );
+}
+
+/// A kept thing lying in a piece its keeper owns stays there: leave to
+/// search the piece lets the player look, not take it out, and the keeper
+/// alone takes it. A thing kept by somebody else, or lying in a piece that is
+/// not its keeper's, is taken as anything else is.
+#[test]
+fn a_kept_thing_stays_in_its_keepers_piece() {
+    let mut world = hall_world();
+    let you = add(&mut world, "you", BY_THE_CHEST, Control::Player, &["owner"]);
+    let owner = add(&mut world, "owner", HALL_POST, Control::Llm, &[]);
+    let clerk = add(&mut world, "clerk", BESIDE_THE_POST, Control::Llm, &[]);
+    own_the_chest_and_desk(&mut world, &owner);
+    let lay = |world: &mut World, piece: &str, keeper: &ActorId, n: u32| {
+        let tools = stock("tool", &[("display", "carpenter's plane")], 1);
+        let item = world
+            .place_new(piece, &tools, &format!("test:tool {n}"))
+            .expect("laid");
+        world.things.keepers.insert(item.clone(), keeper.clone());
+        item
+    };
+    let pledged = lay(&mut world, "dev_chest", &owner, 0);
+    let others = lay(&mut world, "dev_chest", &clerk, 1);
+    let on_the_shelf = lay(&mut world, "dev_shelf", &owner, 2);
+    world.things.grants.push(Grant {
+        to: you.clone(),
+        scope: "dev_chest".into(),
+        until: clock().at(60.0).game_days(),
+        withdrawn: false,
+    });
+
+    let before = world.clone();
+    assert_eq!(
+        refused(things::take(&mut world, &you, "dev_chest", &pledged)),
+        (
+            ActionErrorCode::NotOwner,
+            "the carpenter's plane is in OWNER's keeping and stays in the chest".into()
+        )
+    );
+    assert!(world == before, "a refusal moves nothing");
+    assert!(things::take(&mut world, &you, "dev_chest", &others).is_ok());
+    place(&mut world, &you, BY_THE_SHELF);
+    assert!(things::take(&mut world, &you, "dev_shelf", &on_the_shelf).is_ok());
+
+    place(&mut world, &owner, BY_THE_CHEST);
+    assert!(things::take(&mut world, &owner, "dev_chest", &pledged).is_ok());
+    world.assert_invariants();
+}
+
+// ------------------------------------------------------------- watching
+
+/// What the player sees, watching OWNER's errand through to the desk.
+const CARRIED: &str = "test.carried";
+
+/// [`hall_world`] with YOU, the player, across the hall, knowing OWNER and
+/// CLERK; CLERK beside the desk; and OWNER, who owns the chest and the desk
+/// and holds the desk's key, before the shelf on an errand live now: the
+/// packet off the shelf and into the desk, or into the chest once OWNER holds
+/// the warning, and what the player sees watching it to the desk. Returns the
+/// world, the player, OWNER and the packet.
+fn watch_world() -> (World, ActorId, ActorId, ItemId) {
+    let mut world = hall_world();
+    let you = add(&mut world, "you", ACROSS_THE_HALL, Control::Player, &["owner", "clerk"]);
+    let owner = add(&mut world, "owner", BY_THE_SHELF, Control::Llm, &[]);
+    add(&mut world, "clerk", BY_THE_DESK, Control::Llm, &[]);
+    own_the_chest_and_desk(&mut world, &owner);
+    world
+        .add_stock(&owner, &stock("key", &[("pattern", "desk")], 1), "test:key")
+        .expect("the desk key");
+    let packet = world
+        .place_new("dev_shelf", &packet(), "test:packet")
+        .expect("on the shelf");
+    let now = world.current_time.expect("a clock").game_days();
+    world.things.errands.push(Errand {
+        actor: owner.clone(),
+        item: packet.clone(),
+        from: "dev_shelf".into(),
+        to: "dev_desk".into(),
+        warned: Some(Warned {
+            fact: FactId::from_raw("test.warning"),
+            put_in: "dev_chest".into(),
+        }),
+        watched: Some(Watched {
+            fact: FactId::from_raw(CARRIED),
+            said: "{subject} carried the packet off the shelf and into the desk {day}".into(),
+        }),
+        due: now,
+        ends: now + 0.1,
+    });
+    (world, you, owner, packet)
+}
+
+/// The world `minutes` game minutes after 07:00 on day 3.
+fn at_minute(world: &mut World, minutes: f64) {
+    world.current_time = Some(clock().at(minutes));
+}
+
+/// Why the last watch was broken off, if it was.
+fn broken_off(world: &World) -> Option<String> {
+    match &world.things.watch {
+        Some(Watch {
+            end: Some(End::BrokenOff { why, .. }),
+            ..
+        }) => Some(why.clone()),
+        _ => None,
+    }
+}
+
+/// [`watch_world`] with the packet taken off the shelf in the player's sight.
+fn watching() -> (World, ActorId, ActorId, ItemId) {
+    let (mut world, you, owner, packet) = watch_world();
+    assert_eq!(things::sighted(&mut world, &owner, Sighting::Seen), None);
+    things::errand_act(&mut world, &owner);
+    assert!(world.things.watch.is_some(), "begun");
+    (world, you, owner, packet)
+}
+
+/// A watch begins only with a take made while the last sample has its
+/// carrier in sight: not behind a wall, not out of sight, and not with the
+/// player's eyes on somebody else. The one to watch is whoever on a live
+/// errand stands nearest the player until a watch begins, and its carrier
+/// from then on, and a put in the desk holds it with where the thing went.
+/// Over, with nobody else's errand still live, it names nobody, and the last
+/// sample is forgotten.
+#[test]
+fn a_watch_starts_only_in_sight_and_holds_to_the_put() {
+    let clerk = ActorId::from_raw("clerk");
+    for (whom, sighting) in [
+        ("owner", Sighting::Walled),
+        ("owner", Sighting::Away),
+        ("clerk", Sighting::Seen),
+    ] {
+        let (mut world, _, owner, packet) = watch_world();
+        things::sighted(&mut world, &ActorId::from_raw(whom), sighting);
+        things::errand_act(&mut world, &owner);
+        assert!(world.characters[&owner].holds().contains(&packet), "taken all the same");
+        assert_eq!(world.things.watch, None, "{whom} {sighting:?}");
+    }
+
+    let (mut world, _, owner, packet) = watch_world();
+    assert_eq!(things::watch_target(&world), Some(owner.clone()), "a live errand");
+    // CLERK, nearer the player, has a live errand of their own until 07:01:30.
+    let letter = world
+        .place_new("dev_shelf", &stock("letter", &[("display", "letter")], 1), "test:letter")
+        .expect("on the shelf");
+    let mut theirs = world.things.errands[0].clone();
+    (theirs.actor, theirs.item, theirs.watched) = (clerk.clone(), letter, None);
+    theirs.ends = clock().at(1.5).game_days();
+    world.things.errands.push(theirs);
+    assert_eq!(things::watch_target(&world), Some(clerk.clone()), "the nearest");
+    let began = world.current_time.expect("a clock");
+    things::sighted(&mut world, &owner, Sighting::Seen);
+    things::errand_act(&mut world, &owner);
+    assert_eq!(
+        world.things.watch,
+        Some(Watch {
+            actor: owner.clone(),
+            item: packet.clone(),
+            from: "dev_shelf".into(),
+            to: None,
+            began,
+            end: None,
+        })
+    );
+    assert_eq!(
+        things::watch_target(&world),
+        Some(owner.clone()),
+        "the carrier under watch, whoever stands nearer"
+    );
+    at_minute(&mut world, 1.0);
+    assert_eq!(things::tick(&mut world), Vec::<String>::new());
+    assert_eq!(things::sighted(&mut world, &owner, Sighting::Seen), None);
+
+    place(&mut world, &owner, BY_THE_DESK);
+    at_minute(&mut world, 2.0);
+    things::errand_act(&mut world, &owner);
+    let watch = world.things.watch.clone().expect("the watch's record");
+    assert_eq!(
+        (watch.to.as_deref(), watch.end),
+        (Some("dev_desk"), Some(End::Held(clock().at(2.0))))
+    );
+    assert_eq!(
+        world.things.placed.get(&packet).map(String::as_str),
+        Some("dev_desk")
+    );
+    let lines = things::tick(&mut world);
+    assert_eq!(lines.len(), 1, "CLERK's errand lapses, and nothing else: {lines:?}");
+    assert!(world.things.errands.is_empty());
+    assert_eq!(things::watch_target(&world), None);
+    assert_eq!(world.things.sight, None, "nobody to watch, no sample kept");
+    world.assert_invariants();
+}
+
+/// The host's sample of a carrier arriving at the piece comes a poll after the
+/// take they made there, so the first sight of them still at the shelf with
+/// the packet just taken begins the watch as a take in sight does, and the put
+/// in the desk holds it into the player's own account. Seen only once they
+/// have left the shelf, they begin nothing.
+#[test]
+fn a_carrier_first_seen_at_the_piece_with_the_thing_is_watched_from_there() {
+    let (mut world, you, owner, packet) = watch_world();
+    things::sighted(&mut world, &owner, Sighting::Walled);
+    things::errand_act(&mut world, &owner);
+    assert!(world.characters[&owner].holds().contains(&packet), "taken");
+    assert_eq!(world.things.watch, None, "the take itself unseen");
+    at_minute(&mut world, 0.5);
+    assert_eq!(things::sighted(&mut world, &owner, Sighting::Seen), None);
+    let began = world.current_time.expect("a clock");
+    assert_eq!(
+        world.things.watch,
+        Some(Watch {
+            actor: owner.clone(),
+            item: packet.clone(),
+            from: "dev_shelf".into(),
+            to: None,
+            began,
+            end: None,
+        })
+    );
+    place(&mut world, &owner, BY_THE_DESK);
+    at_minute(&mut world, 2.0);
+    things::errand_act(&mut world, &owner);
+    let watch = world.things.watch.clone().expect("the watch's record");
+    assert_eq!(watch.end, Some(End::Held(clock().at(2.0))));
+    let carried = FactId::from_raw(CARRIED);
+    let accounts = &world.knowledge.player_learned[&carried].accounts;
+    assert!(accounts.iter().any(|account| account.speaker == you), "{accounts:?}");
+
+    let (mut world, _, owner, _) = watch_world();
+    things::sighted(&mut world, &owner, Sighting::Away);
+    things::errand_act(&mut world, &owner);
+    place(&mut world, &owner, BY_THE_DESK);
+    assert_eq!(things::sighted(&mut world, &owner, Sighting::Seen), None);
+    assert_eq!(world.things.watch, None, "first seen away from the shelf");
+}
+
+/// A sample with the carrier behind a wall breaks the watch off at once, in
+/// what the player saw, and so does one with them out of sight or with the
+/// player's eyes on somebody else; nothing seen afterwards mends it, and the
+/// put gives nothing. The thing let out of the carrier's hands, or their
+/// errand over with it still in them, breaks it off at the next tick.
+#[test]
+fn a_wall_a_glance_away_or_a_handoff_breaks_a_watch_at_once() {
+    let unverified =
+        "the packet sealed with a red cross's identity through that interval is unverified";
+
+    let (mut world, _, owner, _) = watching();
+    let why = format!("OWNER passed behind a wall; {unverified}");
+    assert_eq!(
+        things::sighted(&mut world, &owner, Sighting::Walled),
+        Some(format!(
+            "[things] the watch on owner was broken off at 07:00 on day 3: {why}"
+        ))
+    );
+    assert_eq!(broken_off(&world), Some(why.clone()));
+    assert_eq!(things::sighted(&mut world, &owner, Sighting::Seen), None);
+    place(&mut world, &owner, BY_THE_DESK);
+    things::errand_act(&mut world, &owner);
+    assert_eq!(broken_off(&world), Some(why), "the put holds nothing");
+    assert_eq!(world.knowledge.key_of(&FactId::from_raw(CARRIED)), None);
+
+    for (whom, sighting) in [("owner", Sighting::Away), ("clerk", Sighting::Seen)] {
+        let (mut world, ..) = watching();
+        let line = things::sighted(&mut world, &ActorId::from_raw(whom), sighting);
+        assert!(line.is_some(), "{whom} {sighting:?}");
+        assert_eq!(
+            broken_off(&world),
+            Some(format!("you lost sight of OWNER; {unverified}"))
+        );
+    }
+
+    let (mut world, you, owner, packet) = watching();
+    world
+        .transfer_item_quantity(&owner, &you, &packet, 1, "test:handed")
+        .expect("handed over");
+    let why = "OWNER let the packet sealed with a red cross out of their hands; its identity \
+               after that is unverified";
+    assert_eq!(
+        things::tick(&mut world),
+        [format!(
+            "[things] the watch on owner was broken off at 07:00 on day 3: {why}"
+        )]
+    );
+    assert_eq!(broken_off(&world).as_deref(), Some(why));
+    assert_eq!(things::tick(&mut world), Vec::<String>::new(), "once");
+
+    let (mut world, ..) = watching();
+    at_minute(&mut world, 200.0);
+    let lines = things::tick(&mut world);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].starts_with("[things] owner's errand lapsed unfinished"));
+    assert_eq!(
+        broken_off(&world).as_deref(),
+        Some("OWNER never put the packet sealed with a red cross away")
+    );
+}
+
+/// Held where the errand meant the thing to go, a watch gives the player what
+/// they saw as a fact seeded to them alone, and their own account of it on
+/// their record, resting on their own eyes: the one source of a matter that
+/// lists it, once lodged with its reviewer.
+#[test]
+fn a_watch_held_gives_the_player_their_own_lodgeable_account() {
+    let (mut world, you, owner, _) = watch_world();
+    let pack = json!({
+        "schema_version": 1,
+        "facts": [],
+        "inquiries": [{"id": "test_handled", "title": "Where the packet went",
+            "reviewer": "clerk", "review_office": "snuffing", "facts": [CARRIED],
+            "sources_needed": 1, "finding": "The packet went into the desk."}]
+    });
+    inquiry::install(&mut world, &pack.to_string()).expect("a matter may list what a watch sees");
+    things::sighted(&mut world, &owner, Sighting::Seen);
+    things::errand_act(&mut world, &owner);
+    place(&mut world, &owner, BY_THE_DESK);
+    things::errand_act(&mut world, &owner);
+
+    let carried = FactId::from_raw(CARRIED);
+    let fact = world.knowledge.fact_by_id(&carried).expect("installed at the put");
+    assert_eq!(
+        (fact.seeded.iter().collect::<Vec<_>>(), &fact.subject, fact.decays),
+        (vec![&you], &vec![owner.clone()], false)
+    );
+    assert!(knowledge::holds(&world, &owner, &carried).is_none(), "the player's alone");
+    let accounts = &world.knowledge.player_learned[&carried].accounts;
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(
+        (&accounts[0].speaker, accounts[0].origin.as_ref(), accounts[0].word.as_str()),
+        (
+            &you,
+            Some(&you),
+            "OWNER carried the packet off the shelf and into the desk on day 3"
+        )
+    );
+
+    assert_eq!(
+        inquiry::lodge(&mut world, "test_handled", &[(carried, you.clone())]),
+        Ok("CLERK takes 1 account; the review is at the Snuffing".to_string())
+    );
+    let finding = inquiry::evaluate(&world.inquiries[0], clock().at(1.0));
+    assert_eq!((finding.accounts, finding.sources), (1, 1));
+    assert!(finding.missing.is_empty(), "the player saw it themselves");
+}
+
+/// With no sample of the player's sight there is no watch: the errand runs as
+/// it always has and the player is given nothing. A sample taken while
+/// nobody is to be watched is forgotten at the next tick, so it begins none
+/// later.
+#[test]
+fn no_samples_no_watch() {
+    let (mut world, _, owner, packet) = watch_world();
+    things::errand_act(&mut world, &owner);
+    place(&mut world, &owner, BY_THE_DESK);
+    things::errand_act(&mut world, &owner);
+    assert_eq!(
+        world.things.placed.get(&packet).map(String::as_str),
+        Some("dev_desk")
+    );
+    assert_eq!(world.things.watch, None);
+    assert_eq!(world.knowledge.key_of(&FactId::from_raw(CARRIED)), None);
+    assert!(world.knowledge.player_learned.is_empty());
+
+    let (mut world, _, owner, packet) = watch_world();
+    world.things.errands[0].due = clock().at(30.0).game_days();
+    assert_eq!(things::watch_target(&world), None, "not due yet");
+    things::sighted(&mut world, &owner, Sighting::Seen);
+    things::tick(&mut world);
+    assert_eq!(world.things.sight, None);
+    at_minute(&mut world, 30.0);
+    assert_eq!(things::watch_target(&world), Some(owner.clone()));
+    things::errand_act(&mut world, &owner);
+    assert!(world.characters[&owner].holds().contains(&packet));
+    assert_eq!(world.things.watch, None);
+}
+
+/// Warned, the carrier puts the thing in the chest instead: a watch to there
+/// is held with where it went, and gives the player nothing, since what the
+/// errand says they see is the desk.
+#[test]
+fn a_warned_put_is_held_with_no_fact() {
+    let (mut world, _, owner, packet) = watch_world();
+    let warning = json!({"schema_version": 1, "facts": [{"id": "test.warning", "topic": "talk",
+        "said": "somebody watches the shelf", "seeded": ["owner"], "decays": false}]});
+    inquiry::install(&mut world, &warning.to_string()).expect("the warning installs");
+    things::sighted(&mut world, &owner, Sighting::Seen);
+    things::errand_act(&mut world, &owner);
+    place(&mut world, &owner, BY_THE_CHEST);
+    at_minute(&mut world, 1.0);
+    things::errand_act(&mut world, &owner);
+    assert_eq!(
+        world.things.placed.get(&packet).map(String::as_str),
+        Some("dev_chest")
+    );
+    let watch = world.things.watch.clone().expect("the watch's record");
+    assert_eq!(
+        (watch.to.as_deref(), watch.end),
+        (Some("dev_chest"), Some(End::Held(clock().at(1.0))))
+    );
+    assert_eq!(world.knowledge.key_of(&FactId::from_raw(CARRIED)), None);
+    assert!(
+        !world
+            .knowledge
+            .player_learned
+            .contains_key(&FactId::from_raw(CARRIED))
+    );
 }

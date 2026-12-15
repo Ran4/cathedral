@@ -26,12 +26,26 @@
 //! gives the player the examiner's account of what they found; broken off,
 //! nothing.
 //!
+//! A [`Watch`] is the player keeping an errand's carrier in sight from the
+//! take to the put, by the host's samples of what the player's eyes make of
+//! them ([`sighted`]): begun by a take made in sight, held by the put, and
+//! broken off by the first sample out of sight, behind a wall or of somebody
+//! else, or by the thing leaving the carrier's hands. Held where the errand
+//! meant the thing to go, it gives the player their own account of what they
+//! saw, when the errand says what that is. No samples, no watch.
+//!
+//! A door may be owned too, and its owner's leave is leave to pass it, which
+//! the player's hand on the door asks for ([`owner_consents`]). An owner may
+//! withdraw the player's leave for good once they know a fact their row
+//! names, and a door they own left open to a player they no longer let
+//! through is shut ([`tick`]).
+//!
 //! A full finding whose matter names a search gives the player leave to make
 //! it ([`leave_on_finding`]): derived from the finding, never stored. It
 //! passes a piece's owner but opens no lock, and asked about the matter, the
 //! owner hands over the key or the holder the thing ([`crate::inquiry::ask`]).
 //! A thing with a keeper is theirs to have back: offered to them, it is taken
-//! in code.
+//! in code, and lying in a piece of theirs, it is taken out by nobody else.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +55,7 @@ use serde_json::json;
 use crate::{
     HEARING_RADIUS_M,
     actions::{self, counted_noun, inventory_action_error, within_hands_reach},
+    character::Presence,
     clock::WorldTime,
     error::{ActionError, ActionErrorCode},
     event::DomainEvent,
@@ -51,7 +66,7 @@ use crate::{
     knowledge::{self, FactSource, GarbleMask, Topic},
     math::Vec3,
     perception::{cap_first, identify},
-    rooms::{Furniture, Rooms, no_key_reason},
+    rooms::{DoorState, Furniture, Rooms, no_key_reason},
     round,
     world::World,
 };
@@ -67,13 +82,14 @@ const SET_OFF_MINUTES: f64 = 0.5;
 pub struct Things {
     /// Each item lying in furniture, and the id of the piece it lies in.
     pub placed: BTreeMap<ItemId, String>,
-    /// The owned pieces, by furniture id. Anybody may open an unowned one.
+    /// The owned pieces and doors, by furniture or threshold id. Anybody may
+    /// open an unowned one.
     pub owners: BTreeMap<String, Owned>,
     /// The words of the documents among the items, wherever they are.
     pub texts: BTreeMap<ItemId, Text>,
     /// The leave owners have given. Asking again replaces a person's leave
-    /// for a piece; leave that has run out is kept until then, so a refusal
-    /// can say when it ran out.
+    /// for a piece or a door; leave that has run out is kept until then, so a
+    /// refusal can say when it ran out. Withdrawn leave is never replaced.
     pub grants: Vec<Grant>,
     /// The errands not yet done, at most one a person. Each leaves when its
     /// last move is made, when a move fails, or when its office ends.
@@ -87,6 +103,38 @@ pub struct Things {
     /// Whom each kept thing goes back to: an offer of it to its keeper is
     /// taken in code ([`tick`]), whoever holds it out.
     pub keepers: BTreeMap<ItemId, ActorId>,
+    /// The host's last sample of the player's sight of the one it was told to
+    /// watch ([`watch_target`]), and whom it was of. Forgotten whenever there
+    /// is nobody to watch, so a stale sample never begins a watch.
+    pub sight: Option<(ActorId, Sighting)>,
+    /// The player's watch of an errand's carrier: the one under way, or the
+    /// last one ended until another begins, at a take in sight or at the
+    /// first sight of a carrier still at the piece with the thing they took
+    /// from it ([`seen_at_the_take`]).
+    pub watch: Option<Watch>,
+}
+
+/// What the player's eyes make of somebody, as the host's ray finds it: in
+/// view, in view but for something solid in the way, or not in view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sighting {
+    Seen,
+    Walled,
+    Away,
+}
+
+/// The player watching `actor` carry `item` taken out of the piece `from`,
+/// since `began`: the take, made in their sight, or their first sight of the
+/// carrier still at the piece with it. `to` is the piece it was put in, once
+/// it was, and `end` is set once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Watch {
+    pub actor: ActorId,
+    pub item: ItemId,
+    pub from: String,
+    pub to: Option<String>,
+    pub began: WorldTime,
+    pub end: Option<End>,
 }
 
 /// A way `examiner` examines: done, it shows them the fact `fact`, in the
@@ -153,8 +201,18 @@ pub struct Errand {
     pub from: String,
     pub to: String,
     pub warned: Option<Warned>,
+    pub watched: Option<Watched>,
     pub due: f64,
     pub ends: f64,
+}
+
+/// What the player saw, having watched an errand from its take to its put in
+/// `to`: the standing fact `fact`, in the words `said`, about its actor. It is
+/// installed seeded to the player alone the first time anybody sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Watched {
+    pub fact: FactId,
+    pub said: String,
 }
 
 /// What a warning does to an errand: once its actor holds `fact`, the item
@@ -165,13 +223,16 @@ pub struct Warned {
     pub put_in: String,
 }
 
-/// Whose a piece of furniture is.
+/// Whose a piece of furniture or a door is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Owned {
     pub owner: ActorId,
-    /// How many game hours the owner's leave to search it lasts, or `None`
-    /// for an owner who will not have it searched.
+    /// How many game hours the owner's leave to search it, or pass it, lasts,
+    /// or `None` for an owner who gives none.
     pub leave_hours: Option<f64>,
+    /// Once the owner holds any of these, they withdraw the player's leave
+    /// for good ([`tick`]).
+    pub withdraw_when: Vec<FactId>,
 }
 
 /// A document's words.
@@ -181,15 +242,18 @@ pub struct Text {
     pub body: String,
 }
 
-/// An owner's leave for `to` to search one piece; its issuer is the owner of
-/// its scope. It never opens a lock.
+/// An owner's leave for `to` to search one piece or pass one door; its issuer
+/// is the owner of its scope. It never opens a lock.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Grant {
     pub to: ActorId,
-    /// The furniture id it covers.
+    /// The furniture or threshold id it covers.
     pub scope: String,
     /// When it runs out, in game days.
     pub until: f64,
+    /// Withdrawn by the owner at `until`, for good: never live again, and
+    /// not replaced by asking.
+    pub withdrawn: bool,
 }
 
 /// What the player's hand can do at a piece of furniture.
@@ -220,59 +284,7 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
             format!("{name} is out of reach"),
         );
     }
-    if let Some(owned) = world.things.owners.get(furniture)
-        && owned.owner != *actor
-    {
-        let now = world.current_time.map(|time| time.game_days());
-        let live = |until: f64| now.is_some_and(|now| until > now);
-        let theirs: Vec<&Grant> = world
-            .things
-            .grants
-            .iter()
-            .filter(|grant| grant.to == *actor)
-            .collect();
-        let found = world
-            .is_player(actor)
-            .then(|| leave_on_finding(world, &Scope::Piece(furniture.to_string())))
-            .flatten();
-        if !theirs
-            .iter()
-            .any(|grant| grant.scope == furniture && live(grant.until))
-            && !found.is_some_and(|(_, found_live)| found_live)
-        {
-            let elsewhere = theirs
-                .iter()
-                .filter(|grant| grant.scope != furniture && live(grant.until))
-                .filter(|grant| {
-                    world
-                        .things
-                        .owners
-                        .get(&grant.scope)
-                        .is_some_and(|other| other.owner == owned.owner)
-                })
-                .find_map(|grant| rooms.furniture(&grant.scope));
-            let lapsed = theirs.iter().find(|grant| grant.scope == furniture);
-            let reason = match (found, elsewhere, lapsed) {
-                (Some((until, _)), _, _) => format!(
-                    "your leave on the finding to search {name} ran out at {}",
-                    clock_stamp(until)
-                ),
-                (None, Some(other), _) => format!("your leave covers {}, not {name}", other.name),
-                (None, None, Some(lapsed)) => format!(
-                    "your leave to search {name} ran out at {}",
-                    clock_stamp(lapsed.until)
-                ),
-                (None, None, None) => {
-                    let owner = world
-                        .characters
-                        .get(&owned.owner)
-                        .map_or_else(|| "somebody".to_string(), |them| identify(character, them));
-                    format!("{name} is {owner}'s; ask leave")
-                }
-            };
-            return refuse(ActionErrorCode::NotOwner, reason);
-        }
-    }
+    owner_consents(world, actor, furniture, name, "search")?;
     if let Some(pattern) = piece.lock.as_deref()
         && world.usable_key(actor, pattern).is_none()
     {
@@ -282,6 +294,110 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
         );
     }
     Ok(piece.clone())
+}
+
+/// Whether the owner of `scope`, the piece of furniture or the door called
+/// `name`, lets `actor` `verb` it now ("search", "pass"): nobody owns it, it
+/// is theirs, or they hold its owner's live leave for it or, for the player,
+/// leave on a finding. A refusal names its reason: leave withdrawn, leave on
+/// the finding run out, leave that covers another of the owner's, leave run
+/// out, or none ever asked for.
+pub(crate) fn owner_consents(
+    world: &World,
+    actor: &ActorId,
+    scope: &str,
+    name: &str,
+    verb: &str,
+) -> Result<(), ActionError> {
+    let Some(owned) = world
+        .things
+        .owners
+        .get(scope)
+        .filter(|owned| owned.owner != *actor)
+    else {
+        return Ok(());
+    };
+    let Some(character) = world.characters.get(actor) else {
+        return Err(ActionError::new(
+            ActionErrorCode::UnknownActor,
+            format!("there is nobody with id {actor}"),
+        ));
+    };
+    let theirs: Vec<&Grant> = world
+        .things
+        .grants
+        .iter()
+        .filter(|grant| grant.to == *actor)
+        .collect();
+    let found = world
+        .is_player(actor)
+        .then(|| leave_on_finding(world, &Scope::Piece(scope.to_string())))
+        .flatten();
+    if theirs
+        .iter()
+        .any(|grant| grant.scope == scope && live_grant(world, grant))
+        || found.is_some_and(|(_, found_live)| found_live)
+    {
+        return Ok(());
+    }
+    let owner = world
+        .characters
+        .get(&owned.owner)
+        .map_or_else(|| "somebody".to_string(), |them| identify(character, them));
+    let elsewhere = theirs
+        .iter()
+        .filter(|grant| grant.scope != scope && live_grant(world, grant))
+        .filter(|grant| {
+            world
+                .things
+                .owners
+                .get(&grant.scope)
+                .is_some_and(|other| other.owner == owned.owner)
+        })
+        .find_map(|grant| covered(world, &grant.scope).ok());
+    let mine = theirs.iter().find(|grant| grant.scope == scope);
+    let reason = match (mine.filter(|grant| grant.withdrawn), found, elsewhere, mine) {
+        (Some(withdrawn), ..) => withdrawn_leave(&owner, verb, name, withdrawn.until),
+        (None, Some((until, _)), _, _) => format!(
+            "your leave on the finding to {verb} {name} ran out at {}",
+            clock_stamp(until)
+        ),
+        (None, None, Some((other, _)), _) => format!("your leave covers {other}, not {name}"),
+        (None, None, None, Some(lapsed)) => format!(
+            "your leave to {verb} {name} ran out at {}",
+            clock_stamp(lapsed.until)
+        ),
+        (None, None, None, None) => format!("{name} is {owner}'s; ask leave"),
+    };
+    Err(ActionError::new(ActionErrorCode::NotOwner, reason))
+}
+
+/// Whether `grant` is leave now: not withdrawn, and not yet run out.
+fn live_grant(world: &World, grant: &Grant) -> bool {
+    !grant.withdrawn && live(world, grant.until)
+}
+
+/// "The keeper has withdrawn leave for you to pass the north gallery door,
+/// since 21:00 on day 3", with `owner` as the one refused knows them.
+fn withdrawn_leave(owner: &str, verb: &str, name: &str, since: f64) -> String {
+    format!(
+        "{} has withdrawn leave for you to {verb} {name}, since {}",
+        cap_first(owner),
+        clock_stamp(since)
+    )
+}
+
+/// What `id`, a door or a piece of furniture, is called, and what its
+/// owner's leave lets somebody do with it: pass it, or search it.
+fn covered(world: &World, id: &str) -> Result<(String, &'static str), ActionError> {
+    let door = world
+        .nav
+        .as_deref()
+        .and_then(|nav| nav.rooms().thresholds.iter().find(|door| door.id == id));
+    match door {
+        Some(door) => Ok((door.name.clone(), "pass")),
+        None => find(world, id).map(|(_, piece)| (piece.name.clone(), "search")),
+    }
 }
 
 /// The player's leave on a finding to search `scope`: when it runs out in
@@ -323,7 +439,8 @@ pub(crate) fn leave_of(inquiry: &Inquiry) -> Option<f64> {
 }
 
 /// `actor` takes `item` out of `furniture`, if they may open it now and it
-/// still lies there.
+/// still lies there. A thing whose keeper owns the piece it lies in is in
+/// their keeping, and nobody else takes it out, whatever leave they have.
 pub fn take(
     world: &mut World,
     actor: &ActorId,
@@ -340,6 +457,23 @@ pub fn take(
     let stack = &world.items[item];
     let quantity = stack.quantity;
     let noun = counted_noun(world, stack, quantity);
+    if let Some(keeper) = world.things.keepers.get(item)
+        && keeper != actor
+        && world
+            .things
+            .owners
+            .get(furniture)
+            .is_some_and(|owned| owned.owner == *keeper)
+    {
+        let keeper = world.characters.get(keeper).map_or_else(
+            || "somebody".to_string(),
+            |them| identify(&world.characters[actor], them),
+        );
+        return Err(ActionError::new(
+            ActionErrorCode::NotOwner,
+            format!("the {noun} is in {keeper}'s keeping and stays in {}", piece.name),
+        ));
+    }
     let text = format!("the {noun} from {}", piece.name);
     let held = world
         .take_out(actor, item)
@@ -401,18 +535,19 @@ fn moved(
     format!("{who} {verb}s {text}")
 }
 
-/// The player asks the owner of `furniture` for leave to search it. The
-/// owner's authored leave is the consent, given when the player asks (D04): it
-/// lasts the owner's `leave_hours` from now and replaces any leave `actor`
-/// had for that piece. The owner must be present and in earshot of them.
+/// The player asks the owner of `scope`, a piece of furniture or a door, for
+/// leave to search it or pass it. The owner's authored leave is the consent,
+/// given when the player asks (D04): it lasts the owner's `leave_hours` from
+/// now and replaces any leave `actor` had for it. The owner must be present
+/// and in earshot of them, except to hear that they have withdrawn it.
 pub fn ask_leave(
     world: &mut World,
     actor: &ActorId,
-    furniture: &str,
+    scope: &str,
 ) -> Result<String, ActionError> {
     let refuse = |code, message: String| Err(ActionError::new(code, message));
-    let name = find(world, furniture)?.1.name.clone();
-    let Some(owned) = world.things.owners.get(furniture).cloned() else {
+    let (name, verb) = covered(world, scope)?;
+    let Some(owned) = world.things.owners.get(scope).cloned() else {
         return refuse(
             ActionErrorCode::InvalidAction,
             format!("nobody owns {name}"),
@@ -429,6 +564,17 @@ pub fn ask_leave(
     };
     let owner = cap_first(&identify(asker, them));
     let asked_by = identify(them, asker);
+    if let Some(withdrawn) = world
+        .things
+        .grants
+        .iter()
+        .find(|grant| grant.to == *actor && grant.scope == scope && grant.withdrawn)
+    {
+        return refuse(
+            ActionErrorCode::NotOwner,
+            withdrawn_leave(&owner, verb, &name, withdrawn.until),
+        );
+    }
     if knowledge::player_in_earshot(world, &owned.owner) != Some(actor) {
         return refuse(
             ActionErrorCode::OutOfRange,
@@ -436,10 +582,11 @@ pub fn ask_leave(
         );
     }
     let Some(hours) = owned.leave_hours else {
-        return refuse(
-            ActionErrorCode::InvalidAction,
-            format!("{owner} will not have {name} searched"),
-        );
+        let never = match verb {
+            "search" => format!("{owner} will not have {name} searched"),
+            _ => format!("{owner} will not let you {verb} {name}"),
+        };
+        return refuse(ActionErrorCode::InvalidAction, never);
     };
     let Some(time) = world.current_time else {
         return refuse(
@@ -450,22 +597,23 @@ pub fn ask_leave(
     let until = time.game_days() + hours / 24.0;
     let stamp = clock_stamp(until);
     let grants = &mut world.things.grants;
-    grants.retain(|grant| !(grant.to == *actor && grant.scope == furniture));
+    grants.retain(|grant| !(grant.to == *actor && grant.scope == scope));
     grants.push(Grant {
         to: actor.clone(),
-        scope: furniture.to_string(),
+        scope: scope.to_string(),
         until,
+        withdrawn: false,
     });
     world
         .characters
         .get_mut(&owned.owner)
         .expect("the owner was found above")
         .notify_percept(format!(
-            "{} asked you for leave to search {name}, and you gave it until {stamp}.",
+            "{} asked you for leave to {verb} {name}, and you gave it until {stamp}.",
             cap_first(&asked_by)
         ));
     Ok(format!(
-        "{owner} gives you leave to search {name} until {stamp}"
+        "{owner} gives you leave to {verb} {name} until {stamp}"
     ))
 }
 
@@ -774,8 +922,10 @@ pub(crate) fn carrying_to(world: &World, actor: &ActorId, furniture: &str) -> bo
 /// which ends the errand. An item that is neither, or a move refused, ends it
 /// too, and the actor remembers why; so does a take whose destination locks
 /// against every key they hold, which would leave the item in their hands.
-/// A move is its own world event, so nothing is returned to log.
-pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
+/// A take the player sees begins their watch of it, and the put holds it
+/// ([`watch_put`]). A move is its own world event, so nothing is returned to
+/// log.
+pub fn errand_act(world: &mut World, actor: &ActorId) {
     let Some(index) = world
         .things
         .errands
@@ -794,9 +944,16 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
     let gave_up = if held {
         let to = destination(world, &errand).to_string();
         let name = piece_name(world, &to);
-        put(world, actor, &errand.item, &to)
-            .err()
-            .map(|refusal| format!("You meant to put {thing} in {name}, but {}.", refusal.message))
+        match put(world, actor, &errand.item, &to) {
+            Ok(_) => {
+                watch_put(world, &errand, &to);
+                None
+            }
+            Err(refusal) => Some(format!(
+                "You meant to put {thing} in {name}, but {}.",
+                refusal.message
+            )),
+        }
     } else if world.things.placed.get(&errand.item) == Some(&errand.from) {
         let to = destination(world, &errand).to_string();
         let locked = find(world, &to)
@@ -809,7 +966,10 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
                 no_key_reason(world, actor, &piece_name(world, &to), &pattern)
             )),
             None => match take(world, actor, &errand.from, &errand.item) {
-                Ok(_) => return,
+                Ok(_) => {
+                    watch_take(world, &errand);
+                    return;
+                }
                 Err(refusal) => Some(format!(
                     "You went to {from} for {thing}, but {}.",
                     refusal.message
@@ -827,20 +987,318 @@ pub(crate) fn errand_act(world: &mut World, actor: &ActorId) {
     }
 }
 
-/// End every errand whose office is over, have each keeper take back what is
-/// held out to them, then hold or break off every comparison that is due or
-/// can go no further and take every walk a poll further. A thing handed back
-/// to a keeper who is comparing it is in their hands before the comparison
-/// looks for it. Called on every poll; returns a diagnostic line for each
-/// errand ended, each thing taken back, each walk set off and each
-/// examination ended.
-pub(crate) fn tick(world: &mut World) -> Vec<String> {
+/// The host's sample of what the player's eyes make of `actor`, the one it
+/// was told to watch, at command time: kept, and a watch under way of anybody
+/// else, or of them out of sight, is broken off at once, in what the player
+/// saw. Returns the line for a watch broken off.
+pub fn sighted(world: &mut World, actor: &ActorId, sighting: Sighting) -> Option<String> {
+    world.things.sight = Some((actor.clone(), sighting));
+    let time = world.current_time?;
+    if sighting == Sighting::Seen {
+        seen_at_the_take(world, actor);
+    }
+    let watch = world.things.watch.as_ref().filter(|watch| watch.end.is_none())?;
+    if watch.actor == *actor && sighting == Sighting::Seen {
+        return None;
+    }
+    let who = watched_name(world, &watch.actor);
+    let unverified = format!(
+        "the {}'s identity through that interval is unverified",
+        object_name(world, &watch.item)
+    );
+    let why = if watch.actor == *actor && sighting == Sighting::Walled {
+        format!("{} passed behind a wall; {unverified}", cap_first(&who))
+    } else {
+        format!("you lost sight of {who}; {unverified}")
+    };
+    Some(break_watch(world, time, why))
+}
+
+/// Whom the host is to sample the player's sight of: the carrier of the
+/// watch under way, or else, of everyone in the city on a live errand, the
+/// one nearest the player.
+pub fn watch_target(world: &World) -> Option<ActorId> {
+    if let Some(watch) = world.things.watch.as_ref().filter(|watch| watch.end.is_none()) {
+        return Some(watch.actor.clone());
+    }
+    let now = world.current_time?.game_days();
+    let you = world.characters.get(world.player_id()?)?.position_m();
+    world
+        .things
+        .errands
+        .iter()
+        .filter(|errand| errand.due <= now && now < errand.ends && world.is_present(&errand.actor))
+        .filter_map(|errand| {
+            let at = world.characters.get(&errand.actor)?.position_m();
+            Some((at.distance(you), &errand.actor))
+        })
+        .min_by(|(near, _), (far, _)| near.total_cmp(far))
+        .map(|(_, actor)| actor.clone())
+}
+
+/// A take in the player's sight, by the last sample, begins their watch of
+/// what was taken.
+fn watch_take(world: &mut World, errand: &Errand) {
+    if world.things.sight == Some((errand.actor.clone(), Sighting::Seen)) {
+        begin_watch(world, errand);
+    }
+}
+
+/// The host samples where a carrier's body is shown, which reaches the piece
+/// they fetch from a poll or more after the take it made there. So the
+/// player's first sight of `actor` still within reach of that piece, with the
+/// thing they took from it in their hands, begins the watch as a take in
+/// sight would. A carrier seen only once they have left the piece, or seen
+/// again after a watch of the thing was broken off, begins nothing; nor does
+/// a favour's carrier, who took nothing from where they put it.
+fn seen_at_the_take(world: &mut World, actor: &ActorId) {
+    let Some(errand) = world.things.errands.iter().find(|errand| {
+        errand.actor == *actor && errand.from != errand.to && in_hand(world, actor, &errand.item)
+    }) else {
+        return;
+    };
+    let watched = world.things.watch.as_ref().is_some_and(|watch| {
+        watch.end.is_none() || (watch.actor == *actor && watch.item == errand.item)
+    });
+    let still_there = world.characters.get(actor).is_some_and(|body| {
+        let at = body.position_m();
+        find(world, &errand.from).is_ok_and(|(rooms, piece)| rooms.reaches(piece, at))
+    });
+    if !watched && still_there {
+        let errand = errand.clone();
+        begin_watch(world, &errand);
+    }
+}
+
+/// Begin the player's watch of `errand`'s carrier and thing, from now.
+fn begin_watch(world: &mut World, errand: &Errand) {
+    let Some(time) = world.current_time else {
+        return;
+    };
+    world.things.watch = Some(Watch {
+        actor: errand.actor.clone(),
+        item: errand.item.clone(),
+        from: errand.from.clone(),
+        to: None,
+        began: time,
+        end: None,
+    });
+}
+
+/// The put of a thing watched since its take holds the watch, with where it
+/// went. Put where the errand meant it to go, rather than where a warning
+/// sent it, what the errand says the player saw is installed, seeded to the
+/// player alone, and is their own account on their record.
+fn watch_put(world: &mut World, errand: &Errand, to: &str) {
+    let Some(time) = world.current_time else {
+        return;
+    };
+    let Some(watch) = world.things.watch.as_mut().filter(|watch| {
+        watch.end.is_none() && watch.actor == errand.actor && watch.item == errand.item
+    }) else {
+        return;
+    };
+    watch.to = Some(to.to_string());
+    watch.end = Some(End::Held(time));
+    let (Some(watched), Some(player)) = (
+        errand.watched.as_ref().filter(|_| to == errand.to),
+        world.player_id().cloned(),
+    ) else {
+        return;
+    };
+    // The errand is gone once put, and no other errand or fact may take its
+    // fact's id, so this installs it the one time anybody sees it.
+    let at = world.characters[&errand.actor].position_m();
+    let key = knowledge::mint::install_fact(
+        world,
+        watched.fact.clone(),
+        Topic::Law,
+        watched.said.clone(),
+        BTreeMap::new(),
+        vec![errand.actor.clone()],
+        BTreeSet::from([player.clone()]),
+        at,
+        GarbleMask::NONE,
+        false,
+        FactSource::authored(),
+        Some(time.game_days()),
+    );
+    if let Some(key) = key {
+        // Never refused: the player holds what was just installed seeded to
+        // them, and nobody has recounted it before.
+        let _ = knowledge::recount(world, &player, key);
+    }
+}
+
+/// Break off the watch under way once its thing has left its carrier's whole
+/// hands or its errand is over with no put, and forget the last sample once
+/// there is nobody to watch. Returns the line for a watch broken off.
+fn lose_watch(world: &mut World, time: WorldTime) -> Option<String> {
+    let lost = world
+        .things
+        .watch
+        .as_ref()
+        .filter(|watch| watch.end.is_none())
+        .and_then(|watch| {
+            let who = cap_first(&watched_name(world, &watch.actor));
+            let thing = object_name(world, &watch.item);
+            if !in_hand(world, &watch.actor, &watch.item) {
+                Some(format!(
+                    "{who} let the {thing} out of their hands; its identity after that is \
+                     unverified"
+                ))
+            } else if !world
+                .things
+                .errands
+                .iter()
+                .any(|errand| errand.actor == watch.actor && errand.item == watch.item)
+            {
+                Some(format!("{who} never put the {thing} away"))
+            } else {
+                None
+            }
+        });
+    let line = lost.map(|why| break_watch(world, time, why));
+    if watch_target(world).is_none() {
+        world.things.sight = None;
+    }
+    line
+}
+
+/// End the watch under way broken off at `time`, for `why`, and say so.
+fn break_watch(world: &mut World, time: WorldTime, why: String) -> String {
+    let watch = world
+        .things
+        .watch
+        .as_mut()
+        .expect("only a watch under way is broken off");
+    let line = format!(
+        "[things] the watch on {} was broken off at {}: {why}",
+        watch.actor,
+        clock_stamp(time.game_days())
+    );
+    watch.end = Some(End::BrokenOff { at: time, why });
+    line
+}
+
+/// Somebody watched, as the player knows them.
+fn watched_name(world: &World, actor: &ActorId) -> String {
+    let you = world.player_id().and_then(|player| world.characters.get(player));
+    match (you, world.characters.get(actor)) {
+        (Some(you), Some(them)) => identify(you, them),
+        _ => "somebody".to_string(),
+    }
+}
+
+/// End every errand whose office is over, and the player's watch of one that
+/// can go no further; have each keeper take back what is held out to them,
+/// then hold or break off every comparison that is due or can go no further
+/// and take every walk a poll further. A thing handed back to a keeper who is
+/// comparing it is in their hands before the comparison looks for it. Last,
+/// every owner who now knows what withdraws their leave withdraws it, and
+/// every owned door left open to a player who may no longer pass it is shut.
+/// Called on every poll; returns a diagnostic line for each errand ended,
+/// each watch broken off, each thing taken back, each walk set off, each
+/// examination ended, each leave withdrawn and each door shut.
+pub fn tick(world: &mut World) -> Vec<String> {
     let Some(time) = world.current_time else {
         return Vec::new();
     };
     let mut lines = lapse_errands(world, time.game_days());
+    lines.extend(lose_watch(world, time));
     lines.extend(take_back(world));
     lines.extend(settle_examinations(world, time));
+    lines.extend(withdraw_leave(world, time.game_days()));
+    lines.extend(shut_doors_left_open(world));
+    lines
+}
+
+/// Each owner who has come to hold one of the facts their row withdraws
+/// leave on withdraws the player's leave to search or pass what they own, at
+/// `now`, whether or not the player ever had any: what the player had ends
+/// now if it had not run out already, and the withdrawn row, dated now,
+/// stands in its place for good, which asking never replaces. The row is
+/// written once, so a fact that fades from the owner later gives nothing
+/// back.
+fn withdraw_leave(world: &mut World, now: f64) -> Vec<String> {
+    let Some(player) = world.player_id().cloned() else {
+        return Vec::new();
+    };
+    let due: Vec<(String, ActorId)> = world
+        .things
+        .owners
+        .iter()
+        .filter(|(_, owned)| {
+            owned
+                .withdraw_when
+                .iter()
+                .any(|fact| knowledge::holds(world, &owned.owner, fact).is_some())
+        })
+        .filter(|(scope, _)| {
+            !world
+                .things
+                .grants
+                .iter()
+                .any(|grant| grant.to == player && grant.scope == **scope && grant.withdrawn)
+        })
+        .map(|(scope, owned)| (scope.clone(), owned.owner.clone()))
+        .collect();
+    let mut lines = Vec::with_capacity(due.len());
+    for (scope, owner) in due {
+        // Dated when it is withdrawn, whenever what it replaces ran out: the
+        // refusal says since when the owner has refused.
+        let grants = &mut world.things.grants;
+        grants.retain(|grant| !(grant.to == player && grant.scope == scope));
+        grants.push(Grant {
+            to: player.clone(),
+            scope: scope.clone(),
+            until: now,
+            withdrawn: true,
+        });
+        let (name, verb) =
+            covered(world, &scope).unwrap_or_else(|_| (scope.clone(), "search"));
+        let them = identify(&world.characters[&owner], &world.characters[&player]);
+        if let Some(character) = world.characters.get_mut(&owner) {
+            character.remember_percept(format!(
+                "You withdrew your leave for {them} to {verb} {name}, for good."
+            ));
+        }
+        lines.push(format!(
+            "[things] {owner} withdrew leave for {player} to {verb} {scope}"
+        ));
+    }
+    lines
+}
+
+/// Shut every owned door standing open that the player may not pass now,
+/// unless somebody stands in its doorway: leave left open is not leave.
+fn shut_doors_left_open(world: &mut World) -> Vec<String> {
+    let (Some(player), Some(nav)) = (world.player_id(), world.nav.as_deref()) else {
+        return Vec::new();
+    };
+    let shut: Vec<String> = nav
+        .rooms()
+        .thresholds
+        .iter()
+        .filter(|door| world.things.owners.contains_key(&door.id))
+        .filter(|door| world.door_states.get(&door.id) == Some(&DoorState::Open))
+        .filter(|door| owner_consents(world, player, &door.id, &door.name, "pass").is_err())
+        .filter(|door| {
+            !world.characters.values().any(|body| {
+                body.state.presence == Presence::InCity && door.in_doorway(body.position_m())
+            })
+        })
+        .map(|door| door.id.clone())
+        .collect();
+    if shut.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = Vec::with_capacity(shut.len());
+    for door in shut {
+        lines.push(format!("[things] {door} was shut: open, with no leave to pass it"));
+        world.door_states.insert(door, DoorState::Closed);
+    }
+    world.touch_public_state();
     lines
 }
 

@@ -788,3 +788,42 @@ fn the_tell_control_hands_an_account_on_and_refuses_what_it_cannot() {
     let conny = knowledge::holds(world, &actor(CONNY), &ledger).expect("Conny's own telling");
     assert_eq!(conny.from, Some(actor(SVEN)), "and the refusal told her nothing");
 }
+
+/// A pack's `sparks` row puts that many more sparks in its holder's purse,
+/// merged into the stack they already carry. A row for nobody of this world,
+/// or for no sparks, is refused and changes nothing.
+#[test]
+fn a_sparks_row_joins_its_holders_purse() {
+    let sven = actor(SVEN);
+    let stacks = |world: &World| {
+        world.characters[&sven]
+            .holds()
+            .iter()
+            .filter(|item| world.items[*item].kind.as_str() == "spark")
+            .count()
+    };
+    let pack = |holder: &str, quantity: u32| {
+        json!({
+            "schema_version": 1,
+            "facts": [],
+            "sparks": [{"holder": holder, "quantity": quantity}]
+        })
+        .to_string()
+    };
+    let mut world = seed_world();
+    let (purse, carried) = (world.wallet_sparks(&sven), stacks(&world));
+    for (holder, quantity, refusal) in [
+        ("zz999", 4, "sparks[0].holder 'zz999' is not a person in this world"),
+        (SVEN, 0, "sparks[0].quantity is 0"),
+    ] {
+        let before = world.clone();
+        let error = inquiry::install(&mut world, &pack(holder, quantity)).expect_err("refused");
+        assert!(error.starts_with(refusal), "{error}");
+        assert_eq!(world, before, "a refused pack leaves the world alone");
+    }
+
+    inquiry::install(&mut world, &pack(SVEN, 4)).expect("the pack installs");
+    assert_eq!(world.wallet_sparks(&sven), purse + 4);
+    assert_eq!(stacks(&world), carried.max(1), "one purse");
+    world.check_invariants().expect("the sparks are counted");
+}

@@ -36,14 +36,14 @@ use cathedral_backends::{
 use cathedral_sim::{
     ActorId, AreaMap, BodySlot, CHECKPOINT_VERSION, Capabilities, Checkpoint, Cognition,
     CognitionBusy, Engine, EngineCommand, EngineConfig, EngineMessage, FactId, FakeCognition,
-    IdleCognitionMode, ItemId, NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts,
-    Office, PromptEnv, RequestId, RestoreError, ShelterMap, Significance, SoundCatalog,
-    SpatialActorUpdate, StageConfig, TtsBackendKind, Vec3, WeatherConfig, WeatherKind,
-    WeatherMode, WorldClock, WorldSeed, WorldTime,
+    IdleCognitionMode, ItemId, ItemKind, NavData, NightOfficeConfig, NullSight,
+    NullTranscription, NullTts, Office, PromptEnv, RequestId, RestoreError, ShelterMap,
+    Significance, SoundCatalog, SpatialActorUpdate, StageConfig, StockSpec, TtsBackendKind,
+    Vec3, WeatherConfig, WeatherKind, WeatherMode, WorldClock, WorldSeed, WorldTime,
     agreements::AgreementState, custody::Confinement, inquiry::{Lodged, Scope, Support},
     knowledge, off_plane,
     orders::{Order, OrderState}, rooms::{DoorOp, DoorState, ROOMS_JSON},
-    things::{self, End, FurnitureOp},
+    things::{self, End, FurnitureOp, Sighting},
 };
 use serde_json::Value;
 
@@ -61,6 +61,10 @@ const ILSE: &str = "k0fb1";
 const PLAYER: &str = "player";
 /// The miller, who owes the player for a sack in the dev orders pack.
 const MILLER: &str = "e7mil";
+/// The milk seller of the dev aftermath pack, who pays the player for a hush
+/// and the cheesemonger for the butter she weighed short.
+const MILK_SELLER: &str = "p008y";
+const CHEESEMONGER: &str = "p0091";
 
 #[derive(Clone, Default)]
 struct SharedCognition(Rc<RefCell<FakeCognition>>);
@@ -110,6 +114,10 @@ struct Assets {
     /// before it, a butcher held at the River Gate on a finding until its
     /// review, a memory and a standing leave.
     dev_findings: String,
+    /// The dev aftermath pack: the milk seller's hush and amends, waiting on
+    /// what she knows, and the matter of her light stone that her amends
+    /// admits.
+    dev_aftermath: String,
     /// The shipped case, which a fresh game world opens with.
     alibi_in_stone: String,
 }
@@ -148,6 +156,7 @@ fn assets() -> &'static Assets {
             dev_orders: read("world/dev_orders.json"),
             dev_tallage: read("world/dev_tallage.json"),
             dev_findings: read("world/dev_findings.json"),
+            dev_aftermath: read("world/dev_aftermath.json"),
             alibi_in_stone: read("world/alibi_in_stone.json"),
         }
     })
@@ -230,6 +239,15 @@ fn config_with_dev_findings(start: Office) -> EngineConfig {
     }
 }
 
+/// [`config`] for a game told to load the dev aftermath pack over the rooms
+/// pack, whose word of the watched yard puts its agreements on offer.
+fn config_with_dev_aftermath(start: Office) -> EngineConfig {
+    EngineConfig {
+        case_packs: vec![assets().dev_rooms.clone(), assets().dev_aftermath.clone()],
+        ..config(start)
+    }
+}
+
 /// [`config`] for a fresh world with the shipped case, as the game opens one.
 fn config_with_case(start: Office) -> EngineConfig {
     EngineConfig {
@@ -238,7 +256,7 @@ fn config_with_case(start: Office) -> EngineConfig {
     }
 }
 
-/// [`config`] for a fresh world with all five dev packs and then the shipped
+/// [`config`] for a fresh world with all six dev packs and then the shipped
 /// case laid over them.
 fn config_with_every_pack(start: Office) -> EngineConfig {
     let assets = assets();
@@ -249,6 +267,7 @@ fn config_with_every_pack(start: Office) -> EngineConfig {
             assets.dev_orders.clone(),
             assets.dev_tallage.clone(),
             assets.dev_findings.clone(),
+            assets.dev_aftermath.clone(),
             assets.alibi_in_stone.clone(),
         ],
         ..config(start)
@@ -322,6 +341,12 @@ impl City {
     /// creation.
     fn with_dev_findings(start: Office, player_at: Vec3) -> Self {
         Self::build(config_with_dev_findings(start), &assets().seed, player_at)
+    }
+
+    /// The city with the dev rooms and aftermath packs installed at its
+    /// creation.
+    fn with_dev_aftermath(start: Office, player_at: Vec3) -> Self {
+        Self::build(config_with_dev_aftermath(start), &assets().seed, player_at)
     }
 
     /// The city with the shipped case installed at its creation.
@@ -1635,7 +1660,7 @@ fn the_case_things(world: &cathedral_sim::World) -> [ItemId; 4] {
 }
 
 /// The shipped case installs on the shipped cast and nav, by itself and over
-/// all five dev packs, within the facts a world may keep under inquiry. Its
+/// all six dev packs, within the facts a world may keep under inquiry. Its
 /// history is in place as the world opens: the carter committed at the
 /// toll-house on the hold's finding, off the count of the law's arrests; the
 /// packet and the five tools in the pledge rack with their keepers; the
@@ -1643,12 +1668,19 @@ fn the_case_things(world: &cathedral_sim::World) -> [ItemId; 4] {
 /// sergeant's and the counterfoil in the writer's; three matters lodged with
 /// before the opening and dated for the High Wick after the coming Lamplight;
 /// the sergeant's docket copies; the scrivener's errand, due at that
-/// Lamplight; and the day remembered, the words at the table by the notary
-/// and the scrivener alone. A restore reads none of it from the pack.
+/// Lamplight, and what watching it gives the player; and the day remembered,
+/// the words at the table by the notary and the scrivener alone. The
+/// alternatives wait on what people come to know: the scrivener's hush and
+/// his restitution to the carter, with eight more sparks in his purse to pay
+/// for one of them, the carter's favour, and the pawnbroker's leave to pass
+/// her service door; the words at the table are the notary's alone, four
+/// findings put their word about, and the toll clerk stands surety for the
+/// carter when his hold runs out. A restore reads none of it from the pack.
 #[test]
 fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
-    let [carter, sergeant, scrivener, keeper, notary, writer, clerk] =
-        ["fw7ub", "p00a3", "fc9rn", "fl5cp", "fo6gl", "fg4br", "fa8tn"].map(ActorId::from_raw);
+    let [carter, sergeant, scrivener, keeper, notary, writer, clerk, player] =
+        ["fw7ub", "p00a3", "fc9rn", "fl5cp", "fo6gl", "fg4br", "fa8tn", PLAYER]
+            .map(ActorId::from_raw);
     let case_ids = [
         "alibi.hold",
         "alibi.cleared",
@@ -1657,6 +1689,8 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         "alibi.recovered",
         "alibi.wallet",
         "alibi.desk",
+        "alibi.admitted",
+        "alibi.handled",
     ];
     let under_inquiry = |world: &cathedral_sim::World| {
         world
@@ -1690,7 +1724,7 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     let world = a.engine.world();
     let ids: Vec<&str> = world.inquiries.iter().map(|inquiry| inquiry.id.as_str()).collect();
     assert_eq!(ids, case_ids);
-    assert_eq!(under_inquiry(world), 9);
+    assert_eq!(under_inquiry(world), 12);
     for fact in [
         "alibi.found",
         "alibi.encounter",
@@ -1699,6 +1733,7 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         "alibi.counterfoil",
         "alibi.catch_logged",
         "alibi.deposition",
+        "alibi.admission",
     ] {
         let installed = world.knowledge.fact_by_id(&FactId::from_raw(fact)).expect(fact);
         assert_eq!(installed.day, Some(-1), "{fact}: the day before the opening");
@@ -1839,6 +1874,95 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
         Some(("alibi.counterfoil", "tallage_rack"))
     );
     assert_eq!(errand.due, Office::Lamplight.start_fraction());
+    assert_eq!(
+        errand.watched.as_ref().map(|watched| watched.fact.as_str()),
+        Some("alibi.carried"),
+        "watched from the rack to the desk, it is the player's own account"
+    );
+    let (_, hold_order) = order_of(world, "alibi.hold").expect("the carter's hold");
+    assert!(
+        hold_order.surety.as_ref().is_some_and(|(by, terms)| *by == clerk
+            && terms.contains("report at the toll-house bench at the next High Wick")),
+        "{:?}",
+        hold_order.surety
+    );
+    let worded: Vec<&str> = world
+        .inquiries
+        .iter()
+        .filter(|inquiry| inquiry.word.is_some())
+        .map(|inquiry| inquiry.id.as_str())
+        .collect();
+    assert_eq!(
+        worded,
+        ["alibi.cleared", "alibi.assault", "alibi.theft", "alibi.admitted"]
+    );
+    let admitted = inquiry("alibi.admitted");
+    assert_eq!(
+        (
+            admitted.order.as_ref().map(|order| &order.subject),
+            admitted.recalls.as_deref(),
+            admitted.review_office
+        ),
+        (Some(&scrivener), Some("alibi.hold"), Office::Lamplight)
+    );
+    let handled = inquiry("alibi.handled");
+    assert!(handled.order.is_none() && handled.recalls.is_none());
+    assert_eq!(
+        handled.search.as_ref().map(|search| (&search.scope, search.hours)),
+        Some((&Scope::Piece("tallage_desk".into()), 72.0))
+    );
+    let admission = world
+        .knowledge
+        .fact_by_id(&FactId::from_raw("alibi.admission"))
+        .expect("the words at the table");
+    assert_eq!(admission.seeded, BTreeSet::from([notary.clone()]));
+    assert!(admission.subject.is_empty(), "about nobody");
+    let agreement = |id: &str| {
+        world
+            .agreements
+            .iter()
+            .find(|row| row.id == id)
+            .unwrap_or_else(|| panic!("the case offers {id}"))
+    };
+    for (id, payer, payee, sparks) in [
+        ("alibi.hush", &scrivener, &player, 8),
+        ("alibi.restitution", &scrivener, &carter, 8),
+        ("alibi.favour", &carter, &player, 0),
+    ] {
+        let row = agreement(id);
+        assert_eq!(
+            (&row.payer, &row.payee, row.sparks, row.state),
+            (payer, payee, sparks, AgreementState::Unoffered),
+            "{id}"
+        );
+    }
+    assert!(agreement("alibi.hush").upfront && agreement("alibi.hush").if_broken.is_none());
+    assert_eq!(agreement("alibi.hush").withhold.len(), 7);
+    assert_eq!(
+        agreement("alibi.restitution").admits,
+        Some(FactId::from_raw("alibi.admission"))
+    );
+    let owned = FactId::from_raw("alibi.owned");
+    assert_eq!(
+        agreement("alibi.restitution").owns.as_ref().map(|owns| &owns.fact),
+        Some(&owned)
+    );
+    assert_eq!(world.knowledge.key_of(&owned), None, "nobody has owned to it yet");
+    assert_eq!(agreement("alibi.favour").carry.as_deref(), Some("tallage_table"));
+    let purse = world.wallet_sparks(&scrivener);
+    assert!(
+        (10..=15).contains(&purse),
+        "two to seven sparks of his own, and the case's eight: {purse}"
+    );
+    let door = world
+        .things
+        .owners
+        .get("tallage_service_door")
+        .expect("the pawnbroker owns the service door");
+    assert_eq!(
+        (&door.owner, door.leave_hours, door.withdraw_when.len()),
+        (&keeper, Some(24.0), 4)
+    );
     for (fact, witness) in [("alibi.encounter", &notary), ("alibi.deposition", &keeper)] {
         let held = knowledge::holds(world, &sergeant, &FactId::from_raw(fact))
             .unwrap_or_else(|| panic!("the docket holds {fact}"));
@@ -1866,10 +1990,11 @@ fn the_shipped_case_installs_alone_and_over_the_dev_packs() {
     }
 }
 
-/// What a fact or a comparison's result says goes about as hearsay among
-/// people who may not know who is meant, so the shipped case names its
-/// people only through `{subject}`: no word of the name of anybody it binds
-/// is baked into the said text of a fact or of a comparison.
+/// What a fact, a comparison's result, a finding's word, a watch or what a
+/// payer owns to says goes about as hearsay among people who may not know
+/// who is meant, so the
+/// shipped case names its people only through `{subject}`: no word of the
+/// name of anybody it binds is baked into any of their said texts.
 #[test]
 fn the_shipped_case_bakes_no_cast_name_into_a_said() {
     fn strings<'v>(value: &'v Value, out: &mut Vec<&'v str>) {
@@ -1890,12 +2015,21 @@ fn the_shipped_case_bakes_no_cast_name_into_a_said() {
         .filter(|word| word.chars().next().is_some_and(char::is_uppercase))
         .collect();
     assert!(names.contains("Corin") && names.contains("Mott"), "{names:?}");
-    let saids = pack["facts"]
-        .as_array()
-        .expect("facts")
-        .iter()
-        .chain(pack["examinations"].as_array().expect("comparisons"))
-        .map(|row| row["said"].as_str().expect("a said text"));
+    let rows = |field: &str| pack[field].as_array().cloned().unwrap_or_default();
+    let words = rows("inquiries").into_iter().map(|row| row["word"].clone());
+    let watched = rows("errands").into_iter().map(|row| row["watched"].clone());
+    let owned = rows("agreements").into_iter().map(|row| row["owns"].clone());
+    let saids: Vec<String> = rows("facts")
+        .into_iter()
+        .chain(rows("examinations"))
+        .map(|row| row["said"].as_str().expect("a said text").to_string())
+        .chain(
+            words
+                .chain(watched)
+                .chain(owned)
+                .filter_map(|row| row["said"].as_str().map(str::to_string)),
+        )
+        .collect();
     for said in saids {
         let baked: Vec<&&str> = names
             .iter()
@@ -1916,9 +2050,11 @@ fn the_shipped_case_bakes_no_cast_name_into_a_said() {
 /// face, on the legs of his own round that work there. The toll clerk and the
 /// writer stand at the beam and the writer's station on exactly the legs of
 /// their own day from the Kindling to the Waning, so High Wick finds them
-/// there. The pawnbroker at her counter hears somebody at the pledge rack, so
-/// her leave to search it can be asked there. Every posted leg has moved by
-/// the round's first tick.
+/// there. The carter works at a stand of his own at the Alder Moorings, off
+/// the node his neighbours there stand on, so the player bringing him a thing
+/// to carry faces him. The pawnbroker at her counter hears somebody at the
+/// pledge rack, so her leave to search it can be asked there. Every posted
+/// leg has moved by the round's first tick.
 #[test]
 fn the_case_posts_stand_where_they_must() {
     let pack: Value = serde_json::from_str(&assets().alibi_in_stone).expect("the pack is JSON");
@@ -1995,7 +2131,7 @@ fn the_case_posts_stand_where_they_must() {
     assert!(world.hears_between(counter, station));
 
     // Every post pins its person to a spot of their own: the bench, the
-    // counter, the beam and the writer's station.
+    // counter, the beam, the writer's station and the carter's stand.
     let nav = &assets().nav;
     let mut spots: Vec<(&str, Vec3)> = Vec::new();
     for post in pack["posts"].as_array().expect("the case posts people") {
@@ -2017,7 +2153,34 @@ fn the_case_posts_stand_where_they_must() {
         spots.push((actor, at));
     }
     let posted_people: Vec<&str> = spots.iter().map(|(actor, _)| *actor).collect();
-    assert_eq!(posted_people, ["p00a3", "fo6gl", "fa8tn", "fg4br"]);
+    assert_eq!(posted_people, ["p00a3", "fo6gl", "fa8tn", "fg4br", "fw7ub"]);
+
+    // The carter, once let go, works at a stand of his own on every leg of
+    // his trade's day that works at the Alder Moorings, off the street node
+    // where the other moorings hands stand.
+    let carter = assets()
+        .seed
+        .character(&ActorId::from_raw(CARTER))
+        .expect("in the shipped cast");
+    let trade = carter
+        .lore
+        .as_ref()
+        .and_then(|lore| lore.occupation_id.as_deref())
+        .expect("a trade");
+    let archetype = rounds["occupations"][trade].as_str().expect("an archetype");
+    let working: Vec<usize> = rounds["archetypes"][archetype]["legs"]
+        .as_array()
+        .expect("the archetype's legs")
+        .iter()
+        .enumerate()
+        .filter(|(_, leg)| leg["at"] == "workplace")
+        .map(|(index, _)| index + 1)
+        .collect();
+    let (legs, stand) = posted(CARTER);
+    assert_eq!(legs, working, "the carter's working legs");
+    let moorings = world.places.named("The Alder Moorings").expect("the moorings").point;
+    let off = planar(stand, moorings);
+    assert!((1.5..=3.0).contains(&off), "the stand is {off:.2} m off the moorings");
 
     // Every leg of their own round from the Kindling to the Waning, on every
     // day of the week: the writer has no bed, so no leg home at High Wick,
@@ -2077,7 +2240,7 @@ fn the_case_posts_stand_where_they_must() {
     assert!(counter.distance(rack) <= cathedral_sim::HEARING_RADIUS_M);
     assert!(world.hears_between(counter, rack));
 
-    for actor in ["p00a3", "fo6gl", "fa8tn", "fg4br"] {
+    for actor in ["p00a3", "fo6gl", "fa8tn", "fg4br", "fw7ub"] {
         let (legs, at) = posted(actor);
         for leg in legs {
             assert_eq!(
@@ -2613,13 +2776,13 @@ fn corins_arrest_mid_escort_commits_once() {
     }
 }
 
-/// The dev packs still decide with the shipped case laid over all five of
+/// The dev packs still decide with the shipped case laid over all six of
 /// them, on the shipped cast and nav. Each one's decisive step runs once, in a
 /// city of its own and with no restore: the kiln witnesses' reviews, the hall
 /// keeper's errand, the hall's doors and the leave to search its furniture,
 /// the yard's comparison, the handcart's order carried out to the Stone House
-/// by whichever pursuer has it, the hoist's stand-in walk, and the butcher's
-/// hold ending at its own date.
+/// by whichever pursuer has it, the hoist's stand-in walk, the butcher's hold
+/// ending at its own date, and the milk seller's two agreements kept.
 #[test]
 fn the_dev_packs_still_decide_with_the_case_loaded() {
     let every_pack =
@@ -2705,9 +2868,11 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
     }
 
     // The dev rooms pack's doors and the hall's furniture. The player's hall
-    // key locks the gallery door and fits no other lock, and the hall's
-    // keeper, who holds no key to it, walks up to her post round it and in at
-    // the north door; the key then lets it open again. In the hall the shelf,
+    // key locks the gallery door and fits no other lock, the aftermath pack's
+    // standing leave opens its owner's north door to the player, and the
+    // hall's keeper, who holds no key to the gallery door, walks up to her
+    // post round it and in at the north door; the key then lets it open
+    // again. In the hall the shelf,
     // which is nobody's, shows its letter and gives it up to be read; the
     // history pack's standing leave opens the keeper's chest and no other
     // piece of hers; she will not have her desk searched; and the hour's leave
@@ -2826,7 +2991,10 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         assert_eq!(refused, Some(ran_out));
         let grants = &a.engine.world().things.grants;
         assert_eq!(
-            grants.iter().filter(|grant| grant.to == player).count(),
+            grants
+                .iter()
+                .filter(|grant| grant.to == player && grant.scope == "dev_chest")
+                .count(),
             1,
             "the hour replaced the week"
         );
@@ -3126,6 +3294,25 @@ fn the_dev_packs_still_decide_with_the_case_loaded() {
         assert_eq!(lines, 1, "discharged once");
         assert!(!a.engine.world().custody.holds(&butcher));
     }
+
+    // The dev aftermath pack: told of the watched yard, the milk seller
+    // offers her hush and her amends, the player takes up both, and at their
+    // Waning, brought near, each is kept once.
+    {
+        let mut a = every_pack(Office::Dayspring);
+        a.step(Vec::new());
+        the_milk_sellers_agreements(&mut a, &["dev_after_hush", "dev_after_amends"]);
+        due_soon(&mut a);
+        let mut kept = 0;
+        a.step_until(600, "the milk seller's agreements kept", none, |_, said| {
+            kept += logged(said, "[agreement] dev_after_");
+            kept >= 2
+        });
+        for id in ["dev_after_hush", "dev_after_amends"] {
+            let row = a.engine.world().agreements.iter().find(|row| row.id == id);
+            assert_eq!(row.map(|row| row.state), Some(AgreementState::Kept), "{id}");
+        }
+    }
 }
 
 // ------------------------------------------------------------ the case's routes
@@ -3360,6 +3547,11 @@ fn give_back(city: &mut City, item: &ItemId, keeper: &str) {
 /// of the case: each account of `accounts`, by its fact and its speaker, from
 /// the player's notes into `matter`'s bundle.
 fn lodge(city: &mut City, matter: &str, accounts: &[(&str, &str)]) {
+    lodge_with(city, SERGEANT, matter, accounts);
+}
+
+/// [`lodge`], pressed facing `reviewer`.
+fn lodge_with(city: &mut City, reviewer: &str, matter: &str, accounts: &[(&str, &str)]) {
     let request = format!("lodge {matter}");
     let command = EngineCommand::PlayerLodge {
         request_id: request.clone(),
@@ -3369,7 +3561,7 @@ fn lodge(city: &mut City, matter: &str, accounts: &[(&str, &str)]) {
             .map(|(fact, speaker)| (FactId::from_raw(*fact), ActorId::from_raw(*speaker)))
             .collect(),
     };
-    press_facing(city, SERGEANT, &request, command);
+    press_facing(city, reviewer, &request, command);
 }
 
 /// The matter `id` of the case, as `city` has it now.
@@ -3672,7 +3864,8 @@ fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
 /// the opening is everything the clearing turns on. At the next High Wick it
 /// is found in full in its own words, and the sergeant, in earshot, lets the
 /// carter go on its recall before the hold's own date; the assault is not
-/// established, and no order names the scrivener then or after.
+/// established, and no order names the scrivener then or after. The night
+/// has left the scrivener the case's eight sparks.
 #[test]
 fn two_cry_witnesses_clear_warin_with_no_corin_case() {
     let carter = ActorId::from_raw(CARTER);
@@ -3726,24 +3919,33 @@ fn two_cry_witnesses_clear_warin_with_no_corin_case() {
     assert_eq!(lines, 1, "let go once");
     assert!(!city.engine.world().custody.holds(&carter));
     assert!(!ordered_taken(&city, SCRIVENER), "and no order since");
+    // The eight sparks the case put in the scrivener's purse are his after
+    // the night, so either of his bargains could still be made.
+    let purse = city.engine.world().spendable_sparks(&ActorId::from_raw(SCRIVENER));
+    assert!(purse >= 8, "the scrivener has {purse} sparks a night on");
 }
 
 /// Acceptance 3, a late player. From the shipped opening the developer's T
 /// carries the day to the Lamplight bell, from where, at one time, the
 /// scrivener, whom nobody has warned, carries the packet out of the pledge
-/// rack and into his private desk. The next High Wick's reviews are held on
-/// what was lodged before the opening and find nothing. Then the player
-/// lodges the wallet's grounds, which are found at that Waning; the
-/// scrivener, asked, hands over his wallet; the sergeant matches it to the
-/// catch; and the desk's grounds are lodged and found at Lamplight. The desk
-/// is refused the player before that finding, as its owner's, and after it,
-/// for its lock, until the scrivener, asked where he works at Lamplight, hands
-/// over the key to it. Then the packet comes out of it.
+/// rack and into his private desk. Then the late route to it, as
+/// [`the_late_desk_route`] takes it.
 #[test]
 fn a_late_player_reaches_a_lawful_desk_search() {
-    let scrivener = ActorId::from_raw(SCRIVENER);
     let mut city = the_opening();
     let [packet, _, _, wallet] = the_case_things(city.engine.world());
+    to_the_errands_end(&mut city, |_| Vec::new());
+    the_late_desk_route(&mut city, &packet, &wallet);
+}
+
+/// From the shipped opening the developer's T carries the day to the
+/// Lamplight bell, from where, at one time and fed, the scrivener, whom nobody
+/// has warned, carries the packet out of the pledge rack and into his private
+/// desk. `sight` is what the host says the player's eyes make of him at each
+/// poll of the errand.
+fn to_the_errands_end(city: &mut City, mut sight: impl FnMut(&ActorId) -> Vec<EngineCommand>) {
+    let scrivener = ActorId::from_raw(SCRIVENER);
+    let [packet, ..] = the_case_things(city.engine.world());
     let due = city
         .engine
         .world()
@@ -3754,57 +3956,66 @@ fn a_late_player_reaches_a_lawful_desk_search() {
         .expect("the scrivener's errand")
         .due;
     assert_eq!(due, ringing(OPENING_DAY, Office::Lamplight));
-    let placed = |city: &City| city.engine.world().things.placed.get(&packet).cloned();
-
-    faster(&mut city);
+    faster(city);
     city.step_until(200, "the Lamplight bell", none, |city, _| {
         clock(city).game_days() >= due
     });
-    assert!(!the_scrivener_is_warned(&city), "unwarned as the errand falls due");
-    slower(&mut city);
+    assert!(!the_scrivener_is_warned(city), "unwarned as the errand falls due");
+    slower(city);
     city.step_until(
         3_000,
         "the scrivener's errand done",
         |city, _| {
             fed(city, &scrivener);
-            Vec::new()
+            sight(&scrivener)
         },
         |city, _| city.engine.world().things.errands.is_empty(),
     );
+    let world = city.engine.world();
     assert_eq!(
-        placed(&city).as_deref(),
+        world.things.placed.get(&packet).map(String::as_str),
         Some("tallage_desk"),
         "the scrivener at {:?}",
         city.position_of(SCRIVENER)
     );
+}
 
-    to_the_next_high_wick(&mut city);
+/// A late player's way to the packet, from the evening the scrivener's errand
+/// put it in his desk. The next High Wick's reviews are held on what was
+/// lodged before the opening and find nothing. Then the player lodges the
+/// wallet's grounds, which are found at that Waning; the scrivener, asked,
+/// hands over his wallet; the sergeant matches it to the catch; and the desk's
+/// grounds are lodged and found at Lamplight. The desk is refused the player
+/// before that finding, as its owner's, and after it as [`the_key_and_the_packet`]
+/// opens it.
+fn the_late_desk_route(city: &mut City, packet: &ItemId, wallet: &ItemId) {
+    to_the_next_high_wick(city);
     let mut reviews = Vec::new();
     city.step_until(200, "the High Wick reviews", none, |_, said| {
         lines_of(said, &["[inquiry] review of "], &mut reviews);
         reviews.len() >= 3
     });
     for id in ["alibi.cleared", "alibi.assault", "alibi.theft"] {
-        assert!(!found(&city, id), "{id}: {}", finding_words(&city, id));
+        assert!(!found(city, id), "{id}: {}", finding_words(city, id));
     }
-    assert!(!ordered_taken(&city, SCRIVENER));
+    assert!(!ordered_taken(city, SCRIVENER));
 
-    ask(&mut city, SERGEANT, "alibi.wallet");
+    ask(city, SERGEANT, "alibi.wallet");
     lodge(
-        &mut city,
+        city,
         "alibi.wallet",
         &[("alibi.catch_logged", SERGEANT), ("alibi.deposition", SERGEANT)],
     );
-    until_reviewed(&mut city, "alibi.wallet");
-    assert_eq!(clock(&city).day, OPENING_DAY + 1);
-    assert!(found(&city, "alibi.wallet"), "{}", finding_words(&city, "alibi.wallet"));
-    ask(&mut city, SCRIVENER, "alibi.wallet");
-    assert!(holding(&city, PLAYER, &wallet), "the scrivener handed over his wallet");
-    compare(&mut city, SERGEANT, "alibi.catch_match");
-    ask(&mut city, WRITER, "alibi.desk");
-    ask(&mut city, SERGEANT, "alibi.desk");
+    until_reviewed(city, "alibi.wallet");
+    assert_eq!(clock(city).day, OPENING_DAY + 1);
+    assert!(found(city, "alibi.wallet"), "{}", finding_words(city, "alibi.wallet"));
+    ask(city, SCRIVENER, "alibi.wallet");
+    assert!(holding(city, PLAYER, wallet), "the scrivener handed over his wallet");
+    compare(city, SERGEANT, "alibi.catch_match");
+    ask(city, WRITER, "alibi.desk");
+    ask(city, SERGEANT, "alibi.desk");
     lodge(
-        &mut city,
+        city,
         "alibi.desk",
         &[
             ("alibi.encounter", SERGEANT),
@@ -3814,20 +4025,29 @@ fn a_late_player_reaches_a_lawful_desk_search() {
             ("alibi.catch_match", SERGEANT),
         ],
     );
-    let (taken, why) = take_from(&mut city, "tallage_desk", &packet);
+    let (taken, why) = take_from(city, "tallage_desk", packet);
     assert!(!taken && why.ends_with("; ask leave"), "before the finding: {why}");
 
-    until_reviewed(&mut city, "alibi.desk");
-    assert!(found(&city, "alibi.desk"), "{}", finding_words(&city, "alibi.desk"));
+    until_reviewed(city, "alibi.desk");
+    assert!(found(city, "alibi.desk"), "{}", finding_words(city, "alibi.desk"));
+    the_key_and_the_packet(city, "alibi.desk", packet);
+}
+
+/// With leave on `matter`'s finding to search the private desk, it is refused
+/// the player for its lock, until the scrivener, at work in the pledge loft,
+/// where his round has him by Lamplight, and asked about `matter` from the
+/// pledge rack, hands over its key. Then the packet comes out of it.
+fn the_key_and_the_packet(city: &mut City, matter: &str, packet: &ItemId) {
+    let scrivener = ActorId::from_raw(SCRIVENER);
     let desk = Scope::Piece("tallage_desk".to_string());
     let leave = things::leave_on_finding(city.engine.world(), &desk);
     assert!(leave.is_some_and(|(_, live)| live), "{leave:?}");
-    let (taken, why) = take_from(&mut city, "tallage_desk", &packet);
+    let (taken, why) = take_from(city, "tallage_desk", packet);
     assert!(!taken && why.starts_with("no key you hold fits"), "before the key: {why}");
 
     let rack = standing_at("tallage_rack");
     city.step_until(
-        600,
+        4_000,
         "the scrivener at work in the pledge loft",
         |city, _| {
             fed(city, &scrivener);
@@ -3849,14 +4069,14 @@ fn a_late_player_reaches_a_lawful_desk_search() {
         .world()
         .usable_key(&scrivener, &lock)
         .expect("the scrivener holds its key");
-    let (request, command) = ask_command(SCRIVENER, "alibi.desk");
+    let (request, command) = ask_command(SCRIVENER, matter);
     let stand = city.stand_at(rack);
-    press(&mut city, stand, &request, command);
-    assert!(holding(&city, PLAYER, &key), "the scrivener handed over his key");
-    let (taken, why) = take_from(&mut city, "tallage_desk", &packet);
+    press(city, stand, &request, command);
+    assert!(holding(city, PLAYER, &key), "the scrivener handed over his key");
+    let (taken, why) = take_from(city, "tallage_desk", packet);
     assert!(taken, "{why}");
-    assert!(holding(&city, PLAYER, &packet));
-    assert_eq!(placed(&city), None);
+    assert!(holding(city, PLAYER, packet));
+    assert_eq!(city.engine.world().things.placed.get(packet), None);
 }
 
 /// Acceptance 4. From the shipped opening nobody lodges anything, and the
@@ -4015,6 +4235,1325 @@ fn everyone_the_case_posts_works_from_a_spot_of_their_own() {
                 .collect();
             assert!(crowding.is_empty(), "poll {poll}: {crowding:?} stand on {who}");
         }
+    }
+}
+
+// ------------------------------------------------------ the case's alternatives
+
+/// The sergeant, asked what bears on the wallet, gives the player his own
+/// account of the catch he logged, and the player tells the scrivener of it,
+/// which puts his two bargains on offer on the next poll: the hush, and his
+/// restitution to the carter.
+fn tell_the_scrivener_of_the_catch(city: &mut City) {
+    ask(city, SERGEANT, "alibi.wallet");
+    let tell = EngineCommand::PlayerTell {
+        request_id: "tell corin".to_string(),
+        target_id: ActorId::from_raw(SCRIVENER),
+        accounts: vec![(
+            FactId::from_raw("alibi.catch_logged"),
+            ActorId::from_raw(SERGEANT),
+        )],
+    };
+    let mut said = press_facing(city, SCRIVENER, "tell corin", tell);
+    said.extend(city.step(Vec::new()));
+    for id in ["alibi.hush", "alibi.restitution"] {
+        assert_eq!(logged(&said, &format!("[agreement] {id} offered")), 1, "{id}");
+    }
+}
+
+/// The agreement `id` of the case, as `city` has it now.
+fn agreement_of(city: &City, id: &str) -> cathedral_sim::agreements::Agreement {
+    let rows = &city.engine.world().agreements;
+    let row = rows.iter().find(|row| row.id == id);
+    row.cloned().unwrap_or_else(|| panic!("the case offers {id}"))
+}
+
+/// The Case tab's Agree for the agreement `id`, or its Call in for a favour.
+fn agree(request: &str, id: &str) -> EngineCommand {
+    EngineCommand::PlayerAgree {
+        request_id: request.to_string(),
+        agreement: id.to_string(),
+    }
+}
+
+/// Acceptance 2 (M10), the hush, from the shipped opening. Told of the catch,
+/// the scrivener offers his bargains; the hush, taken up at the opening
+/// Dayspring, pays the player eight sparks there and then and falls due at the
+/// High Wick that reviews the theft and the shove, and his restitution to the
+/// carter is then refused, for he has not eight sparks left to put by. Asked
+/// about the theft at the Case tab, and asked in words what happened at the
+/// table, the notary answers, and neither breaches it: saved a moment before
+/// that High Wick, the loaded city and the one that never stopped keep it on
+/// the same poll, once, and pay nothing more, and loaded under either config
+/// it stands kept. In a twin of the morning the player lodges the writer's
+/// account of the counterfoil with the recovery of the packet, sealed, as
+/// every lodge is, and is told that this breaks the hush, which the record
+/// shows breached: at that High Wick the hush is broken by the player, who
+/// keeps what was paid, and no word against them goes round the ward.
+#[test]
+fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
+    let [player, scrivener, notary] = [PLAYER, SCRIVENER, NOTARY].map(ActorId::from_raw);
+    let purses =
+        |city: &City| [&player, &scrivener].map(|who| city.engine.world().wallet_sparks(who));
+    let mut a = the_opening();
+    at_work(&mut a, &[SERGEANT, NOTARY, WRITER]);
+    assert_eq!(agreement_of(&a, "alibi.hush").state, AgreementState::Unoffered);
+    tell_the_scrivener_of_the_catch(&mut a);
+    let had = purses(&a);
+    let said = press_facing(&mut a, SCRIVENER, "hush", agree("hush", "alibi.hush"));
+    let (_, told) = reply(&said, "hush").expect("answered");
+    assert!(
+        told.ends_with(" agrees and pays you 8 sparks; it stands until High Wick, day 3"),
+        "{told}"
+    );
+    assert_eq!(purses(&a), [had[0] + 8, had[1] - 8], "paid on agreeing");
+    let review = ringing(OPENING_DAY + 1, Office::HighWick);
+    for id in ["alibi.theft", "alibi.assault"] {
+        assert_eq!(matter(&a, id).review_due, Some(review), "{id}");
+    }
+    let made = agreement_of(&a, "alibi.hush");
+    assert_eq!(
+        (made.state, made.due, made.reserved.len()),
+        (AgreementState::Accepted, Some(review), 0),
+        "due at the review of the theft and the shove, and nothing left to pay"
+    );
+    let beside = a.stand_beside(SCRIVENER);
+    let said = a.step(vec![beside, agree("amends", "alibi.restitution")]);
+    let refused = reply(&said, "amends");
+    assert!(
+        matches!(&refused, Some((false, why)) if why.ends_with(" has not got 8 sparks to put by")),
+        "{refused:?}"
+    );
+    let mut b = City::restored(&a.capture(), a.spatial_seq).expect("the morning restores");
+    b.step_seconds = a.step_seconds;
+
+    ask(&mut a, NOTARY, "alibi.theft");
+    let beside = a.stand_beside(NOTARY);
+    let question = EngineCommand::PlayerSay {
+        request_id: "question".to_string(),
+        text: "What happened at the comparison table?".to_string(),
+        position_m: a.position_of(NOTARY) + Vec3::new(1.2, 0.0, 0.0),
+        spatial_seq: a.spatial_seq,
+    };
+    a.step(vec![beside, question]);
+    a.step_until(
+        400,
+        "the notary answering the question",
+        |city, _| vec![city.stand_beside(NOTARY)],
+        |_, said| {
+            said.iter().any(|message| {
+                matches!(message, EngineMessage::PromptExchange { actor_id, answer: Some(_), .. }
+                    if *actor_id == notary)
+            })
+        },
+    );
+    assert_eq!(agreement_of(&a, "alibi.hush").breached, None, "asking breaches nothing");
+    to_the_next_high_wick(&mut a);
+    let paid = purses(&a);
+    let mut twins = Twins::split(a);
+    let mut said = Vec::new();
+    for _ in 0..600 {
+        said.extend(twins.step(Vec::new()));
+        if logged(&said, "[agreement] alibi.hush") > 0 {
+            break;
+        }
+    }
+    assert_eq!(logged(&said, "[agreement] alibi.hush kept"), 1, "kept once in each");
+    assert_eq!(logged(&said, "[agreement] alibi.hush"), 1);
+    assert!(clock(&twins.c).game_days() >= review, "at that High Wick");
+    let more = twins.steps(100, none);
+    assert_eq!(logged(&more, "[agreement] alibi.hush"), 0, "and never again");
+    for city in [&twins.a, &twins.c] {
+        assert_eq!(agreement_of(city, "alibi.hush").state, AgreementState::Kept);
+        assert_eq!(purses(city)[0], paid[0], "nothing more paid at the deadline");
+    }
+    let bytes = twins.a.capture();
+    for restoring in [config(Office::Dayspring), config_with_case(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
+        assert_eq!(c.engine.world().agreements, twins.a.engine.world().agreements);
+        assert_same_world(&twins.a, &c);
+    }
+
+    ask(&mut b, WRITER, "alibi.recovered");
+    let sealed = EngineCommand::PlayerLodge {
+        request_id: "sealed".to_string(),
+        inquiry_id: "alibi.recovered".to_string(),
+        accounts: vec![(FactId::from_raw("alibi.counterfoil"), ActorId::from_raw(WRITER))],
+    };
+    let mut said = press_facing(&mut b, SERGEANT, "sealed", sealed);
+    let (_, taken) = reply(&said, "sealed").expect("answered");
+    assert!(taken.contains("; this breaks your agreement with "), "{taken}");
+    assert_eq!(
+        agreement_of(&b, "alibi.hush").breached.as_deref(),
+        Some("an account of a withheld matter was lodged")
+    );
+    said.extend(b.step(Vec::new()));
+    let shown = said
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            EngineMessage::Case { agreements, .. } => {
+                agreements.iter().find(|row| row.id == "alibi.hush").cloned()
+            }
+            _ => None,
+        })
+        .expect("the record shows the hush");
+    let due = shown.due.unwrap_or_default();
+    let breached = "breached: an account of a withheld matter was lodged; it breaks at ";
+    assert!(
+        shown.breached && shown.breaking_facts.is_empty() && due.starts_with(breached),
+        "{due}"
+    );
+    // Saved and loaded with the breach written and not yet read: the loaded
+    // city breaks the hush, once, at the review.
+    let mut b = loaded(&b);
+    assert_eq!(
+        agreement_of(&b, "alibi.hush").breached.as_deref(),
+        Some("an account of a withheld matter was lodged")
+    );
+    to_the_next_high_wick(&mut b);
+    let accusing = |city: &City| {
+        let live = city.engine.world().notices.live();
+        live.iter().filter(|notice| notice.accused.as_ref() == Some(&player)).count()
+    };
+    assert_eq!(accusing(&b), 0);
+    let paid = purses(&b);
+    let broken = "[agreement] alibi.hush broken: an account of a withheld matter was lodged \
+                  before High Wick";
+    let reviewed = "[inquiry] review of 'alibi.theft' held at High Wick, day 3: ";
+    let mut at_once = None;
+    b.step_until(600, "the hush broken at the review", none, |_, said| {
+        let lines = (logged(said, broken), logged(said, reviewed));
+        if lines.0 > 0 {
+            at_once = Some(lines);
+        }
+        at_once.is_some()
+    });
+    assert_eq!(at_once, Some((1, 1)), "broken on the poll that reviews the theft");
+    assert_eq!(agreement_of(&b, "alibi.hush").state, AgreementState::Broken);
+    assert_eq!(purses(&b)[0], paid[0], "the player keeps what was paid");
+    for _ in 0..50 {
+        assert_eq!(logged(&b.step(Vec::new()), "[agreement] alibi.hush"), 0);
+    }
+    assert_eq!(accusing(&b), 0, "and no word against the player goes round the ward");
+}
+
+/// Acceptance 4 (M10), the carter's favour, from the shipped opening. The toll
+/// clerk and the writer say where the carter stood when the cry came and their
+/// accounts are lodged; at the next High Wick the clearing is found in full,
+/// the sergeant lets the carter go, and the carter holds its word in his own
+/// voice, as one who was there, which puts his favour on offer. The player
+/// holds out to him a bowl of stew, one whole thing of a kind that does not
+/// stack and that nobody keeps, and calls the favour in at the dinner hour,
+/// with him famished: he takes it, and the save falls while he carries it. The
+/// loaded city and the one that never stopped put it on the comparison table
+/// on the same poll, once, before the Waning, since a thing in his hands goes
+/// where it goes before he goes to his dinner, uneaten, and keep the favour
+/// once. Called in again, it is refused.
+#[test]
+fn the_carters_favour_carries_one_thing_once() {
+    let [player, carter] = [PLAYER, CARTER].map(ActorId::from_raw);
+    let mut a = the_opening();
+    at_work(&mut a, &[CLERK, WRITER, SERGEANT]);
+    ask(&mut a, CLERK, "alibi.cleared");
+    ask(&mut a, WRITER, "alibi.cleared");
+    lodge(
+        &mut a,
+        "alibi.cleared",
+        &[("alibi.cry_beam", CLERK), ("alibi.cry_board", WRITER)],
+    );
+    assert_eq!(agreement_of(&a, "alibi.favour").state, AgreementState::Unoffered);
+    to_the_next_high_wick(&mut a);
+    let mut offered = 0;
+    a.step_until(1_500, "the carter let go, his favour offered", none, |city, said| {
+        offered += logged(said, "[agreement] alibi.favour offered");
+        offered > 0 && !city.engine.world().custody.holds(&carter)
+    });
+    assert_eq!(offered, 1);
+    let word = FactId::from_raw("alibi.cleared.word");
+    let world = a.engine.world();
+    let held = knowledge::holds(world, &carter, &word).expect("the carter holds the word");
+    let fact = world.knowledge.fact_by_id(&word).expect("put about");
+    assert_eq!(held.hops, 0, "as one who was there");
+    assert_eq!(fact.subject, [carter.clone()]);
+    assert!(fact.own.contains_key(&carter), "in his own words");
+
+    let day = clock(&a).day;
+    assert_eq!(clock(&a).office, Office::HighWick, "the dinner hour");
+    a.engine
+        .world_mut()
+        .characters
+        .get_mut(&carter)
+        .expect("in the shipped cast")
+        .state
+        .needs
+        .hunger = cathedral_sim::HUNGER_FAMISHED / 3.0;
+    let stew = StockSpec {
+        kind: ItemKind::from_raw("stew"),
+        metadata: BTreeMap::new(),
+        quantity: 1,
+    };
+    let stew = a
+        .engine
+        .world_mut()
+        .add_stock(&player, &stew, "test:stew")
+        .expect("a bowl of stew in the player's hands");
+    let beside = a.stand_beside(CARTER);
+    let offer = EngineCommand::PlayerOffer {
+        request_id: "offer".to_string(),
+        item_id: stew.clone(),
+        target_id: carter.clone(),
+        quantity: None,
+        position_m: a.position_of(CARTER) + Vec3::new(1.2, 0.0, 0.0),
+        spatial_seq: a.spatial_seq,
+    };
+    let said = a.step(vec![beside, offer]);
+    assert!(succeeded(&said, "offer"), "{:?}", reply(&said, "offer"));
+    let said = press_facing(&mut a, CARTER, "favour", agree("favour", "alibi.favour"));
+    let (_, took) = reply(&said, "favour").expect("answered");
+    let carried =
+        " takes the bowl of stew to carry to the comparison table by the end of the Waning";
+    assert!(took.ends_with(carried), "{took}");
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    for _ in 0..5 {
+        a.step(Vec::new());
+    }
+    assert!(holding(&a, CARTER, &stew), "saved with the stew in his hands");
+    assert_eq!(agreement_of(&a, "alibi.favour").state, AgreementState::Accepted);
+
+    let mut twins = Twins::split(a);
+    let counted = |said: &[EngineMessage]| {
+        let put = said
+            .iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::WorldEvent { kind, item_id: Some(item), .. }
+                    if kind == "put_thing" && *item == stew)
+            })
+            .count();
+        (put, logged(said, "[agreement] alibi.favour kept"))
+    };
+    let mut said = Vec::new();
+    for _ in 0..3_000 {
+        said.extend(twins.step(Vec::new()));
+        if counted(&said).1 > 0 {
+            break;
+        }
+    }
+    assert_eq!(counted(&said), (1, 1), "put once and kept once in each");
+    assert_eq!(logged(&said, "[agreement] alibi.favour"), 1, "and nothing else of it");
+    let kept = clock(&twins.c);
+    assert!(kept.game_days() < ringing(day, Office::Waning), "kept only at {kept:?}");
+    let more = twins.steps(100, none);
+    assert_eq!(counted(&more), (0, 0), "and neither again");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert_eq!(
+            world.things.placed.get(&stew).map(String::as_str),
+            Some("tallage_table")
+        );
+        assert!(!world.things.errands.iter().any(|errand| errand.actor == carter));
+        assert_eq!(agreement_of(city, "alibi.favour").state, AgreementState::Kept);
+    }
+    let said = twins.c.step(vec![agree("again", "alibi.favour")]);
+    assert_eq!(
+        reply(&said, "again"),
+        Some((false, "that favour has been called in already".to_string()))
+    );
+}
+
+/// The player's hand at the service door from its loft side: `op`, or, with
+/// none, asking its owner's leave to pass it.
+fn at_the_service_door(city: &mut City, op: Option<DoorOp>, request: &str) -> EngineCommand {
+    city.spatial_seq += 1;
+    let (request_id, position_m, spatial_seq) =
+        (request.to_string(), rooms_node("service_wait"), city.spatial_seq);
+    match op {
+        Some(op) => EngineCommand::PlayerDoor {
+            request_id,
+            door: "tallage_service_door".to_string(),
+            op,
+            position_m,
+            spatial_seq,
+        },
+        None => EngineCommand::PlayerFurniture {
+            request_id,
+            furniture: "tallage_service_door".to_string(),
+            op: FurnitureOp::AskLeave,
+            position_m,
+            spatial_seq,
+        },
+    }
+}
+
+/// From the loft side the player presses O at the service door and asks its
+/// owner's leave to pass it, and is refused both as leave withdrawn.
+fn the_service_door_is_withdrawn(city: &mut City) {
+    for (request, op) in [("open", Some(DoorOp::Open)), ("leave", None)] {
+        let command = at_the_service_door(city, op, request);
+        let refused = reply(&city.step(vec![command]), request);
+        assert!(
+            matches!(&refused, Some((false, why))
+                if why.contains(" has withdrawn leave for you to pass the service door, since ")),
+            "{request}: {refused:?}"
+        );
+    }
+}
+
+/// The player, beside the pawnbroker, tells her the sergeant's account of the
+/// catch. Returns how many times she withdrew the player's leave to pass the
+/// service door, and how many times it was shut, from that poll until it
+/// stands shut, within `polls` more.
+fn tell_the_pawnbroker_of_the_catch(city: &mut City, polls: usize) -> (usize, usize) {
+    let withdrew =
+        format!("[things] {PAWNBROKER} withdrew leave for {PLAYER} to pass tallage_service_door");
+    let shut = "[things] tallage_service_door was shut: open, with no leave to pass it";
+    let tell = EngineCommand::PlayerTell {
+        request_id: "tell lise".to_string(),
+        target_id: ActorId::from_raw(PAWNBROKER),
+        accounts: vec![(
+            FactId::from_raw("alibi.catch_logged"),
+            ActorId::from_raw(SERGEANT),
+        )],
+    };
+    let said = press_facing(city, PAWNBROKER, "tell lise", tell);
+    let mut lines = (logged(&said, &withdrew), logged(&said, shut));
+    let shut_now = |city: &City| {
+        let doors = &city.engine.world().door_states;
+        doors.get("tallage_service_door") != Some(&DoorState::Open)
+    };
+    for _ in 0..polls {
+        if lines.0 > 0 && shut_now(city) {
+            break;
+        }
+        let said = city.step(Vec::new());
+        lines.0 += logged(&said, &withdrew);
+        lines.1 += logged(&said, shut);
+    }
+    lines
+}
+
+/// The admission's way to its review, from the shipped opening with the
+/// sergeant and the notary at work. Told of the catch, the scrivener puts his
+/// bargains on offer; taken up beside him, his restitution to the carter gives
+/// the player his own account of the words at the table and, unless he was
+/// told them first, of coming through the service door, taking the packet and
+/// shoving the notary down; the notary, asked, gives his account of the words;
+/// and every account of them is lodged with the sergeant, to be read at that
+/// day's Lamplight.
+fn the_admission_lodged(city: &mut City) {
+    tell_the_scrivener_of_the_catch(city);
+    let said = press_facing(city, SCRIVENER, "amends", agree("amends", "alibi.restitution"));
+    let (_, told) = reply(&said, "amends").expect("answered");
+    assert!(
+        told.contains(" agrees to pay ") && told.contains(" tells you: \""),
+        "his own account of the words at the table: {told}"
+    );
+    // The reply is cut short in transit; the player's notes keep each account
+    // whole.
+    let owned = FactId::from_raw("alibi.owned");
+    let learned = &city.engine.world().knowledge.player_learned;
+    let acts = learned.get(&owned).and_then(|receipt| {
+        let mut accounts = receipt.accounts.iter();
+        let theirs = accounts.find(|account| account.speaker.as_str() == SCRIVENER)?;
+        Some(theirs.word.clone())
+    });
+    if let Some(word) = &acts {
+        assert!(
+            word.contains(" pushed the notary's packet into his calfskin wallet"),
+            "his account of what he did: {word}"
+        );
+    }
+    let owns = acts.is_some();
+    ask(city, NOTARY, "alibi.admitted");
+    let mut accounts = vec![("alibi.admission", NOTARY), ("alibi.admission", SCRIVENER)];
+    if owns {
+        accounts.push(("alibi.owned", SCRIVENER));
+    }
+    lodge(city, "alibi.admitted", &accounts);
+    assert_eq!(
+        matter(city, "alibi.admitted").review_due,
+        Some(ringing(OPENING_DAY, Office::Lamplight))
+    );
+}
+
+/// Acceptance 5 (M10): a day later, and after a load, people act on what they
+/// learned. From the shipped opening the player, on the loft side of the
+/// service door, asks the pawnbroker, at her counter below and in earshot, for
+/// leave to pass it, which she gives for a day, and opens it. Told of the
+/// catch the sergeant logged, she withdraws that leave for good, and the door,
+/// standing open with nobody in it, is shut; in a twin of the morning, told
+/// before the player ever asked, she withdraws it all the same. The player
+/// then brings the scrivener to his restitution to the carter, which gives his
+/// own account of the words at the table, and lodges it with the notary's: at
+/// Lamplight the matter of those words is found in full, its order is issued
+/// against the scrivener, the carter's hold is recalled, and its word goes
+/// about in the air of the ward the sergeant's bench stands in. By a day on it
+/// is in the Weigh ward's air too, where somebody it was told to nobody holds
+/// it and says it when asked. The law that had the order has gone after the
+/// scrivener and taken him, the carter is free, and the eight sparks paid him
+/// at the Waning are still his after the night. Then, with
+/// the pawnbroker nowhere in earshot, the door and the asking are both refused
+/// as withdrawn; loaded under either config, every order, who has heard each
+/// recalled and what each has come to are as they were, and both refusals
+/// stand; and the loaded city's law takes the scrivener on to the Stone House
+/// poll for poll as the city that never stopped does.
+#[test]
+fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
+    let [player, sergeant, scrivener, carter] =
+        [PLAYER, SERGEANT, SCRIVENER, CARTER].map(ActorId::from_raw);
+    let door = "tallage_service_door";
+    let (loft_side, counter) = (rooms_node("service_wait"), rooms_node("the pawn counter"));
+    let mut a = the_opening();
+    at_work(&mut a, &[PAWNBROKER, NOTARY, SERGEANT]);
+    let world = a.engine.world();
+    assert!(
+        loft_side.distance(counter) <= cathedral_sim::HEARING_RADIUS_M
+            && world.hears_between(loft_side, counter),
+        "the pawn counter is in earshot of the loft side of the service door"
+    );
+    let mut twin = City::restored(&a.capture(), a.spatial_seq).expect("the morning restores");
+    twin.step_seconds = a.step_seconds;
+
+    a.step_until(
+        400,
+        "the pawnbroker's leave to pass the service door",
+        |city, _| vec![at_the_service_door(city, None, "leave")],
+        |_, said| succeeded(said, "leave"),
+    );
+    let open = at_the_service_door(&mut a, Some(DoorOp::Open), "open");
+    let said = a.step(vec![open]);
+    assert!(succeeded(&said, "open"), "{:?}", reply(&said, "open"));
+    assert_eq!(a.engine.world().door_states.get(door), Some(&DoorState::Open));
+    ask(&mut a, SERGEANT, "alibi.wallet");
+    assert_eq!(
+        tell_the_pawnbroker_of_the_catch(&mut a, 200),
+        (1, 1),
+        "withdrawn once, and the open door shut once"
+    );
+    assert_eq!(a.engine.world().door_states.get(door), Some(&DoorState::Closed));
+    let theirs: Vec<things::Grant> = a
+        .engine
+        .world()
+        .things
+        .grants
+        .iter()
+        .filter(|grant| grant.to == player && grant.scope == door)
+        .cloned()
+        .collect();
+    assert!(matches!(theirs.as_slice(), [grant] if grant.withdrawn), "{theirs:?}");
+
+    ask(&mut twin, SERGEANT, "alibi.wallet");
+    assert_eq!(
+        tell_the_pawnbroker_of_the_catch(&mut twin, 20),
+        (1, 0),
+        "withdrawn though never asked, and nothing to shut"
+    );
+    the_service_door_is_withdrawn(&mut twin);
+    drop(twin);
+
+    the_admission_lodged(&mut a);
+
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    fed(&mut a, &sergeant);
+    faster(&mut a);
+    let goes = "[inquiry] alibi.admitted.word goes about: ";
+    let mut put_about = 0;
+    a.step_until(400, "the review of the words at the table", none, |_, said| {
+        put_about += logged(said, goes);
+        logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0
+    });
+    assert_eq!(put_about, 1, "its word put about on the poll that found it");
+    assert!(found(&a, "alibi.admitted"), "{}", finding_words(&a, "alibi.admitted"));
+    assert!(ordered_taken(&a, SCRIVENER), "the order against the scrivener");
+    let word = FactId::from_raw("alibi.admitted.word");
+    let world = a.engine.world();
+    let ward = world.ward_at(a.position_of(SERGEANT)).expect("the bench is in a ward");
+    let key = world.knowledge.key_of(&word).expect("put about");
+    assert!(
+        world.knowledge.ward_air(ward).any(|(in_air, _)| in_air == key),
+        "in the air of {ward:?}"
+    );
+    let fact = world.knowledge.fact_by_id(&word).expect("put about");
+    assert!(fact.seeded.contains(&scrivener) && fact.own.contains_key(&scrivener));
+    eprintln!("the words' finding goes about in the air of {ward:?}");
+
+    let a_day_on = ringing(OPENING_DAY + 1, Office::Snuffing);
+    a.step_until(1_000, "a day on", none, |city, _| clock(city).game_days() >= a_day_on);
+    slower(&mut a);
+    let world = a.engine.world();
+    let keeper_at = a.position_of(PAWNBROKER);
+    assert!(
+        keeper_at.distance(loft_side) > cathedral_sim::HEARING_RADIUS_M
+            || !world.hears_between(keeper_at, loft_side),
+        "the pawnbroker is nowhere in earshot: {keeper_at:?}"
+    );
+    let weigh = cathedral_sim::PlanningWard::Weigh;
+    assert!(
+        world.knowledge.ward_air(weigh).any(|(in_air, _)| in_air == key),
+        "a day on, in the Weigh ward's air"
+    );
+    let told: BTreeSet<ActorId> =
+        [PLAYER, SERGEANT, SCRIVENER, NOTARY, CARTER].map(ActorId::from_raw).into();
+    let heard: Vec<&ActorId> = world
+        .characters
+        .keys()
+        .filter(|who| !told.contains(*who) && knowledge::holds(world, who, &word).is_some())
+        .collect();
+    let in_weigh = |who: &&&ActorId| {
+        world.ward_at(world.characters[**who].position_m()) == Some(weigh)
+    };
+    let asked = ["Player said to you: \"What has been admitted?\"".to_string()];
+    let says = heard.iter().filter(in_weigh).find(|who| {
+        let sheet = cathedral_sim::render_prompt(world, who, Some(&asked), &prompts())
+            .expect("the sheet renders");
+        cathedral_sim::fake_reply(&sheet)
+            .contains("owned in his own words to coming through the service door")
+    });
+    let says = says.unwrap_or_else(|| panic!("nobody in the Weigh ward of {heard:?} says it"));
+    eprintln!(
+        "drive G2: {says} ({}), in the Weigh ward at {:?} and told it by nobody, holds the \
+         words' finding and says it when asked \"What has been admitted?\"; {} people it was \
+         not told to hold it",
+        world.characters[*says].name(),
+        a.position_of(says.as_str()),
+        heard.len()
+    );
+    // The guards a day on: the law that had the order went after the
+    // scrivener and took him, and the carter is free on the recall.
+    let (_, order) = order_of(world, "alibi.admitted").expect("the order against the scrivener");
+    let states: Vec<OrderState> = order.log.iter().map(|(state, ..)| *state).collect();
+    eprintln!("a day on, the order against the scrivener: {states:?}");
+    assert!(states.contains(&OrderState::Seized), "reached and taken: {states:?}");
+    assert!(world.custody.holds(&scrivener), "the scrivener is in the law's hands");
+    assert_eq!(
+        order_of(world, "alibi.hold").map(|(_, order)| order.state()),
+        Some(OrderState::Discharged),
+        "the carter's hold recalled"
+    );
+    assert!(!world.custody.holds(&carter), "the carter is free");
+    // His eight sparks of restitution are his own, and no night's sharing
+    // out among the households takes them.
+    assert_eq!(agreement_of(&a, "alibi.restitution").state, AgreementState::Kept);
+    let purse = world.spendable_sparks(&carter);
+    assert!(purse >= 8, "the carter has {purse} sparks a day on");
+
+    the_service_door_is_withdrawn(&mut a);
+    let bytes = a.capture();
+    for restoring in [config(Office::Dayspring), config_with_case(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let mut c = City::restore_under(checkpoint, a.spatial_seq, restoring).expect("restores");
+        c.step_seconds = a.step_seconds;
+        let (saved, restored) = (a.engine.world(), c.engine.world());
+        assert_eq!(
+            restored.notices, saved.notices,
+            "every order, who has heard it recalled, and what it has come to"
+        );
+        assert_eq!(restored.inquiries, saved.inquiries);
+        assert_eq!(restored.custody, saved.custody);
+        assert_same_world(&a, &c);
+        the_service_door_is_withdrawn(&mut c);
+    }
+
+    // And after a load the law carries on with him as in the city that
+    // never stopped, poll for poll, until he is committed to the Stone House.
+    let committed = |city: &City| {
+        order_of(city.engine.world(), "alibi.admitted")
+            .is_some_and(|(_, order)| order.state() == OrderState::Committed)
+    };
+    let mut twins = Twins::split(a);
+    for _ in 0..4_000 {
+        if committed(&twins.a) {
+            break;
+        }
+        twins.step(Vec::new());
+    }
+    twins.assert_same_city();
+    for city in [&twins.a, &twins.c] {
+        assert!(committed(city), "the order against the scrivener carried out");
+        let record = city.engine.world().custody.get(&scrivener).expect("committed");
+        assert_eq!(
+            (record.state, record.station.name.as_str()),
+            (Confinement::Committed, "The Stone House")
+        );
+    }
+}
+
+// ---------------------------------------------------- the case's playthroughs
+
+/// The city a new process loads from `city`'s save under the shipped game's
+/// own config, carrying on from where it stood.
+fn loaded(city: &City) -> City {
+    let checkpoint: Checkpoint = serde_json::from_slice(&city.capture()).expect("decodes");
+    let config = config_with_case(Office::Dayspring);
+    let mut c = City::restore_under(checkpoint, city.spatial_seq, config).expect("restores");
+    c.step_seconds = city.step_seconds;
+    assert_same_world(city, &c);
+    c
+}
+
+/// Each account of `fact` in the player's notes: its speaker, and whom it
+/// traces back to.
+fn origins(city: &City, fact: &str) -> BTreeSet<(ActorId, Option<ActorId>)> {
+    let learned = &city.engine.world().knowledge.player_learned;
+    let accounts = &learned[&FactId::from_raw(fact)].accounts;
+    let traced = |account: &knowledge::Account| (account.speaker.clone(), account.origin.clone());
+    accounts.iter().map(traced).collect()
+}
+
+/// Acceptance 1 (M10), playthrough 3: a private admission. From the shipped
+/// opening the player brings the scrivener to his restitution to the carter,
+/// whose own accounts of the words at the table and of coming through the
+/// service door, taking the packet and shoving the notary down rest on him
+/// alone, and lodges them with the notary's account of the words. Loaded in a
+/// new process with the restitution agreed and not yet paid (playthrough 9),
+/// it is paid at the Waning once, eight sparks, on the same poll as in the
+/// city that never stopped, and the city finds the matter in full, once, at
+/// that Lamplight: its order is issued against the scrivener, the
+/// carter is let go on its recall, and its word goes about, which the
+/// scrivener holds in his own words, as one who was there. In a twin of the
+/// morning the player first tells the scrivener the notary's account of those
+/// words, so that his own rests on nobody and he owns to nothing: the matter
+/// is not established, for want of an account that does not trace back to the
+/// notary and of any account of the acts, nobody is
+/// ordered taken on it and the carter stays held, and the shove and the theft
+/// still take the sergeant's account of the catch.
+#[test]
+fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
+    let [carter, notary, scrivener] = [CARTER, NOTARY, SCRIVENER].map(ActorId::from_raw);
+    let mut a = the_opening();
+    at_work(&mut a, &[NOTARY, SERGEANT]);
+    let mut twin = City::restored(&a.capture(), a.spatial_seq).expect("the morning restores");
+    twin.step_seconds = a.step_seconds;
+    let (hold, _) = order_of(a.engine.world(), "alibi.hold").expect("the carter is held");
+
+    the_admission_lodged(&mut a);
+    assert_eq!(
+        origins(&a, "alibi.admission"),
+        BTreeSet::from([
+            (notary.clone(), Some(notary.clone())),
+            (scrivener.clone(), Some(scrivener.clone())),
+        ]),
+        "each account rests on the one who gave it"
+    );
+    assert_eq!(
+        origins(&a, "alibi.owned"),
+        BTreeSet::from([(scrivener.clone(), Some(scrivener.clone()))]),
+        "he owns to the acts in his own words"
+    );
+    let lodged = &matter(&a, "alibi.admitted").lodged;
+    assert!(
+        lodged.iter().any(|account| account.fact.as_str() == "alibi.owned"
+            && account.origin.as_ref() == Some(&scrivener)),
+        "his account of the acts is in the bundle: {lodged:?}"
+    );
+    assert_a_restore_installs_nothing(&a, Office::Dayspring);
+    // Playthrough 9: the save falls with the restitution agreed and not yet
+    // paid. The city a new process loads and the one that never stopped pay
+    // the carter his eight sparks at the Waning on the same poll, once.
+    let restitution = agreement_of(&a, "alibi.restitution");
+    assert_eq!(
+        (restitution.state, restitution.due),
+        (AgreementState::Accepted, Some(ringing(OPENING_DAY, Office::Waning))),
+        "agreed, and to be paid at the Waning"
+    );
+    let c = loaded(&a);
+    let mut twins = Twins { a, c, polls: 0 };
+    let corner = twins.a.stand_at(FAR_CORNER);
+    twins.c.spatial_seq = twins.a.spatial_seq;
+    twins.step(vec![corner]);
+    let sixty = sixty_times(&mut twins.a, 0);
+    twins.step(sixty);
+    let purses = |city: &City| {
+        let world = city.engine.world();
+        [&carter, &scrivener].map(|who| world.wallet_sparks(who))
+    };
+    let (kept, mut paid) = ("[agreement] alibi.restitution kept", 0);
+    let mut said = Vec::new();
+    let mut had = [purses(&twins.a), purses(&twins.c)];
+    for _ in 0..200 {
+        had = [purses(&twins.a), purses(&twins.c)];
+        let now = twins.step(Vec::new());
+        lines_of(&now, &["[inquiry] ", "[orders] ", "[agreement] "], &mut said);
+        paid = logged(&now, kept);
+        if paid > 0 {
+            break;
+        }
+    }
+    assert_eq!(paid, 1, "the restitution paid at the Waning, in both, once");
+    twins.assert_same_city();
+    for (city, [carter_had, scrivener_had]) in [&twins.a, &twins.c].into_iter().zip(had) {
+        assert_eq!(
+            purses(city),
+            [carter_had + 8, scrivener_had - 8],
+            "eight sparks from the scrivener to the carter"
+        );
+        assert_eq!(agreement_of(city, "alibi.restitution").state, AgreementState::Kept);
+    }
+    let Twins { c: mut a, .. } = twins;
+    let reviewed = "[inquiry] review of 'alibi.admitted' held at ";
+    a.step_until(200, "the review of the words at the table", none, |_, now| {
+        lines_of(now, &["[inquiry] ", "[orders] ", "[agreement] "], &mut said);
+        said.iter().any(|line| line.starts_with(reviewed))
+    });
+    slower(&mut a);
+    let recalled = format!("[orders] notice {hold} DISCHARGED — recalled");
+    a.step_until(600, "the carter let go on the recall", none, |_, now| {
+        lines_of(now, &["[orders] ", "[agreement] "], &mut said);
+        said.iter().any(|line| line.starts_with(&recalled))
+    });
+    let times = |prefix: &str| said.iter().filter(|line| line.starts_with(prefix)).count();
+    assert_eq!(
+        (times(kept), times(reviewed)),
+        (1, 1),
+        "paid once, and the matter heard once, in the loaded city"
+    );
+    assert!(found(&a, "alibi.admitted"), "{}", finding_words(&a, "alibi.admitted"));
+    assert_eq!(
+        finding_words(&a, "alibi.admitted"),
+        matter(&a, "alibi.admitted").full_finding
+    );
+    assert!(order_of(a.engine.world(), "alibi.admitted").is_some());
+    assert!(ordered_taken(&a, SCRIVENER), "the order against the scrivener");
+    let world = a.engine.world();
+    assert!(!world.custody.holds(&carter), "the carter is free");
+    let word = FactId::from_raw("alibi.admitted.word");
+    let fact = world.knowledge.fact_by_id(&word).expect("its word is put about");
+    assert_eq!(fact.subject, [scrivener.clone()]);
+    assert!(fact.seeded.contains(&scrivener) && fact.own.contains_key(&scrivener));
+    let held = knowledge::holds(world, &scrivener, &word).expect("the scrivener holds it");
+    assert_eq!(held.hops, 0, "in the first person");
+
+    ask(&mut twin, NOTARY, "alibi.admitted");
+    let leak = EngineCommand::PlayerTell {
+        request_id: "leak".to_string(),
+        target_id: scrivener.clone(),
+        accounts: vec![(FactId::from_raw("alibi.admission"), notary.clone())],
+    };
+    press_facing(&mut twin, SCRIVENER, "leak", leak);
+    the_admission_lodged(&mut twin);
+    assert_eq!(
+        origins(&twin, "alibi.admission"),
+        BTreeSet::from([(notary.clone(), Some(notary.clone())), (scrivener.clone(), None)]),
+        "told the words, the scrivener's own account of them rests on nobody"
+    );
+    let owned = FactId::from_raw("alibi.owned");
+    assert_eq!(
+        twin.engine.world().knowledge.key_of(&owned),
+        None,
+        "and told them, he owns to nothing"
+    );
+    until_reviewed(&mut twin, "alibi.admitted");
+    let finding = matter(&twin, "alibi.admitted").finding.clone().expect("reviewed");
+    assert_eq!(
+        (finding.accounts, finding.sources, finding.missing),
+        (2, 1, vec![Support::IndependentSource, Support::Unaccounted(1)])
+    );
+    let words = finding_words(&twin, "alibi.admitted");
+    assert!(words.starts_with("Not established."), "{words}");
+    assert!(order_of(twin.engine.world(), "alibi.admitted").is_none());
+    assert!(!ordered_taken(&twin, SCRIVENER));
+    assert!(twin.engine.world().custody.holds(&carter), "the carter is held still");
+    let review = ringing(OPENING_DAY + 1, Office::HighWick);
+    for id in ["alibi.assault", "alibi.theft"] {
+        lodge(&mut twin, id, &[("alibi.catch_logged", SERGEANT)]);
+        assert_eq!(matter(&twin, id).review_due, Some(review), "{id}");
+    }
+}
+
+/// Acceptance 1 and 3 (M10), playthrough 4: a watcher. In a city opened with
+/// the case in the Waning, staged as [`the_scrivener_before_lamplight`] stages
+/// it, the writer gives the player his account of the counterfoil before the
+/// bell, and the host says the player has the scrivener in sight at every
+/// poll of his errand, as eye A in the pledge loft has him
+/// (`src/city/tallage.rs`). The take begins the watch and the put in the desk
+/// holds it, which gives the player their own account of what they saw; saved
+/// between the two (playthrough 9), the loaded city and the one that never
+/// stopped hold it on the same poll, once, with one account, and put the
+/// packet in the desk once.
+/// Loaded in a new process, that account and the writer's are lodged with the
+/// sergeant; at the next High Wick the matter of where the packet went is
+/// found in full, which orders nobody taken but gives leave to search the
+/// desk, and with its key from the scrivener the packet comes out of it. In a
+/// twin he passes behind a wall a few polls after the take and the save: the
+/// watch is broken off there and then, once, in both cities, saying so, and
+/// the player is given nothing.
+#[test]
+fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
+    let [player, scrivener] = [PLAYER, SCRIVENER].map(ActorId::from_raw);
+    let carried = FactId::from_raw("alibi.carried");
+    for walled in [true, false] {
+        let (mut a, packet) = the_scrivener_before_lamplight(false);
+        ask(&mut a, WRITER, "alibi.handled");
+        let corner = a.stand_at(FAR_CORNER);
+        a.step(vec![corner]);
+        let mut slowed = false;
+        a.step_until(
+            1_000,
+            "the scrivener carrying the packet in the player's sight",
+            |city, _| {
+                fed(city, &scrivener);
+                let mut commands = slow_at_lamplight(city, &mut slowed);
+                commands.push(sight_of(&scrivener, Sighting::Seen));
+                commands
+            },
+            |city, _| holding(city, SCRIVENER, &packet),
+        );
+        let watch = a.engine.world().things.watch.clone().expect("the take was seen");
+        assert_eq!(
+            (&watch.actor, &watch.item, watch.from.as_str(), &watch.end),
+            (&scrivener, &packet, "tallage_rack", &None)
+        );
+        // Playthrough 9: the save falls with the packet in his hands and the
+        // watch under way. The city a new process loads and the one that
+        // never stopped break it off behind the wall, or hold it at the desk,
+        // on the same poll, once, and the packet goes into the desk once.
+        let c = loaded(&a);
+        let mut twins = Twins { a, c, polls: 0 };
+        let mut said = Vec::new();
+        for poll in 0..2_000 {
+            for city in [&mut twins.a, &mut twins.c] {
+                fed(city, &scrivener);
+            }
+            let lost = walled && poll == 3;
+            let sighting = if lost { Sighting::Walled } else { Sighting::Seen };
+            said.extend(twins.step(vec![sight_of(&scrivener, sighting)]));
+            if twins.a.engine.world().things.errands.is_empty() {
+                break;
+            }
+        }
+        assert!(twins.a.engine.world().things.errands.is_empty(), "the scrivener's errand done");
+        said.extend(twins.steps(100, none));
+        assert_moved_once(&twins, &packet, &said, 0, "tallage_desk");
+        let broken = format!("[things] the watch on {SCRIVENER} was broken off at ");
+        assert_eq!(logged(&said, &broken), usize::from(walled), "broken off once, or never");
+        for city in [&twins.a, &twins.c] {
+            let world = city.engine.world();
+            let watch = world.things.watch.as_ref().expect("the watch's record");
+            if walled {
+                let Some(End::BrokenOff { why, .. }) = &watch.end else {
+                    panic!("{:?}", watch.end);
+                };
+                assert!(
+                    why.ends_with(
+                        " passed behind a wall; the pledge packet tied with green cord under \
+                         the notary's seal's identity through that interval is unverified"
+                    ),
+                    "{why}"
+                );
+                assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+                assert!(!world.knowledge.player_learned.contains_key(&carried));
+                continue;
+            }
+            assert!(matches!(watch.end, Some(End::Held(_))), "{:?}", watch.end);
+            assert_eq!(watch.to.as_deref(), Some("tallage_desk"));
+            assert_eq!(
+                origins(city, "alibi.carried"),
+                BTreeSet::from([(player.clone(), Some(player.clone()))]),
+                "the player's own account, resting on their own eyes"
+            );
+            let accounts = &world.knowledge.player_learned[&carried].accounts;
+            assert_eq!(accounts.len(), 1, "one account of what they saw");
+        }
+        if walled {
+            continue;
+        }
+        let Twins { a, .. } = twins;
+        assert_a_restore_installs_nothing(&a, Office::Waning);
+        let mut c = loaded(&a);
+        c.step_seconds = WALK_STEP;
+        lodge(
+            &mut c,
+            "alibi.handled",
+            &[("alibi.carried", PLAYER), ("alibi.counterfoil", WRITER)],
+        );
+        assert_eq!(
+            matter(&c, "alibi.handled").review_due,
+            Some(ringing(1, Office::HighWick))
+        );
+        to_the_next_high_wick(&mut c);
+        let held = "[inquiry] review of 'alibi.handled' held at ";
+        let mut lines = 0;
+        c.step_until(200, "the review of where the packet went", none, |_, said| {
+            lines += logged(said, held);
+            lines > 0
+        });
+        assert!(found(&c, "alibi.handled"), "{}", finding_words(&c, "alibi.handled"));
+        assert!(!ordered_taken(&c, SCRIVENER), "it finds where the packet went, not who took it");
+        the_key_and_the_packet(&mut c, "alibi.handled", &packet);
+    }
+}
+
+/// Acceptance 1 (M10), playthrough 6: the explorer who finds the packet first.
+/// On the opening morning the player takes it out of the pledge rack on the
+/// pawnbroker's leave, knowing nothing of what it is. At the Lamplight bell
+/// the scrivener goes to the rack for it and finds it not there, and it stays
+/// in the player's hands. Loaded in a new process, which installs nothing a
+/// second time, the next morning, with everybody back at work, the writer
+/// lends the counterfoil, the notary finds the packet his own against it, and
+/// the recovery is lodged and found at that Waning, on the one packet there
+/// is.
+#[test]
+fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
+    let scrivener = ActorId::from_raw(SCRIVENER);
+    let mut a = the_opening();
+    let [packet, counterfoil, ..] = the_case_things(a.engine.world());
+    at_work(&mut a, &[PAWNBROKER]);
+    take_the_packet(&mut a, &packet);
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    let due = ringing(OPENING_DAY, Office::Lamplight);
+    faster(&mut a);
+    a.step_until(200, "the Lamplight bell", none, |city, _| clock(city).game_days() >= due);
+    slower(&mut a);
+    a.step_until(
+        3_000,
+        "the scrivener's errand over",
+        |city, _| {
+            fed(city, &scrivener);
+            Vec::new()
+        },
+        |city, _| city.engine.world().things.errands.is_empty(),
+    );
+    assert!(holding(&a, PLAYER, &packet), "the packet stays in the player's hands");
+    assert_eq!(a.engine.world().things.placed.get(&packet), None);
+    let history = &a.engine.world().characters[&scrivener].state.recent_history;
+    assert!(
+        history.iter().any(|line| {
+            line.starts_with("You went to the pledge rack for ")
+                && line.ends_with(", and it was not there.")
+        }),
+        "{history:?}"
+    );
+
+    assert_a_restore_installs_nothing(&a, Office::Dayspring);
+    let mut c = loaded(&a);
+    let corner = c.stand_at(FAR_CORNER);
+    c.step(vec![corner]);
+    faster(&mut c);
+    let morning = ringing(OPENING_DAY + 1, Office::Dayspring);
+    c.step_until(300, "the next Dayspring", none, |city, _| clock(city).game_days() >= morning);
+    slower(&mut c);
+    at_work(&mut c, &[NOTARY, WRITER, SERGEANT]);
+    ask(&mut c, WRITER, "alibi.recovered");
+    assert!(holding(&c, PLAYER, &counterfoil), "the writer lent the counterfoil");
+    compare(&mut c, NOTARY, "alibi.packet_genuine");
+    lodge(
+        &mut c,
+        "alibi.recovered",
+        &[("alibi.counterfoil", WRITER), ("alibi.packet_genuine", NOTARY)],
+    );
+    assert_eq!(
+        matter(&c, "alibi.recovered").review_due,
+        Some(ringing(OPENING_DAY + 1, Office::Waning))
+    );
+    until_reviewed(&mut c, "alibi.recovered");
+    assert!(found(&c, "alibi.recovered"), "{}", finding_words(&c, "alibi.recovered"));
+    let packets: Vec<&ItemId> = c
+        .engine
+        .world()
+        .items
+        .iter()
+        .filter(|(_, item)| item.kind.as_str() == "sealed_packet")
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(packets, [&packet], "the packet is never duplicated");
+}
+
+/// Acceptance 1 (M10), playthrough 7: the player reads through the Lamplight
+/// errand. From the shipped opening the developer's T carries the day to the
+/// bell, and all through the scrivener's errand the host says the player's
+/// eyes are elsewhere, as an open journal makes them: nothing is watched,
+/// nothing is seen through, and the packet goes into his desk. Loaded in a new
+/// process, the late route to it is still there to take, and the player takes
+/// it as [`a_late_player_reaches_a_lawful_desk_search`] does.
+#[test]
+fn p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route() {
+    let mut city = the_opening();
+    let [packet, _, _, wallet] = the_case_things(city.engine.world());
+    to_the_errands_end(&mut city, |scrivener| vec![sight_of(scrivener, Sighting::Away)]);
+    let world = city.engine.world();
+    assert_eq!(world.things.watch, None, "nothing was watched");
+    let carried = FactId::from_raw("alibi.carried");
+    assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+    assert_a_restore_installs_nothing(&city, Office::Dayspring);
+    let mut city = loaded(&city);
+    the_late_desk_route(&mut city, &packet, &wallet);
+}
+
+/// Acceptance 1 (M10), playthrough 8: an order given while its subject is
+/// elsewhere. From the shipped opening the admission is lodged as in
+/// [`p3_a_private_admission_is_found_and_a_leaked_detail_is_not`], and at that
+/// Lamplight its finding orders the scrivener taken while he is in the pledge
+/// loft, out of the sergeant's earshot. The save falls once the order is
+/// under way. In the loaded city and the one that never stopped it goes the
+/// same way, poll for poll: the law that has it goes after him, takes him and
+/// commits him to the Stone House, once.
+#[test]
+fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
+    let [sergeant, scrivener] = [SERGEANT, SCRIVENER].map(ActorId::from_raw);
+    let mut a = the_opening();
+    at_work(&mut a, &[NOTARY, SERGEANT]);
+    the_admission_lodged(&mut a);
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    fed(&mut a, &sergeant);
+    faster(&mut a);
+    let mut apart = None;
+    a.step_until(200, "the review of the words at the table", none, |city, said| {
+        let reviewed = logged(said, "[inquiry] review of 'alibi.admitted' held at ") > 0;
+        if reviewed {
+            let (from, to) = (city.position_of(SERGEANT), city.position_of(SCRIVENER));
+            apart = Some((planar(from, to), city.engine.world().hears_between(from, to)));
+        }
+        reviewed
+    });
+    slower(&mut a);
+    let (off, hears) = apart.expect("reviewed");
+    assert!(
+        off > cathedral_sim::HEARING_RADIUS_M || !hears,
+        "the scrivener is {off:.1} m from the sergeant, heard: {hears}"
+    );
+    let (notice, issued) = order_of(a.engine.world(), "alibi.admitted").expect("issued");
+    assert!(issued.received.contains_key(&sergeant), "{:?}", issued.received);
+    let under_way = |city: &City| {
+        order_of(city.engine.world(), "alibi.admitted").is_some_and(|(_, order)| {
+            matches!(
+                order.state(),
+                OrderState::Assigned
+                    | OrderState::Searching
+                    | OrderState::Encountered
+                    | OrderState::Seized
+                    | OrderState::Escorting
+            )
+        })
+    };
+    a.step_until(1_500, "the order under way", none, |city, _| under_way(city));
+    assert_a_restore_installs_nothing(&a, Office::Dayspring);
+
+    let committed = format!("[orders] notice {notice} COMMITTED — ");
+    let mut twins = Twins::split(a);
+    let mut said = Vec::new();
+    for _ in 0..4_000 {
+        said.extend(twins.step(Vec::new()));
+        if logged(&said, &committed) > 0 {
+            break;
+        }
+    }
+    said.extend(twins.steps(200, none));
+    // The fake run is deterministic, and in it the guards reach him: taken
+    // and walked in, once, in the loaded city as in the one that never
+    // stopped.
+    assert_eq!(logged(&said, &committed), 1, "committed once in each");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        let (_, order) = order_of(world, "alibi.admitted").expect("the order");
+        let states: Vec<OrderState> = order.log.iter().map(|(state, ..)| *state).collect();
+        eprintln!(
+            "the order against the scrivener: {states:?}, received by {:?}",
+            order.received
+        );
+        let sent = states.iter().any(|state| {
+            matches!(state, OrderState::Assigned | OrderState::Searching)
+        });
+        assert!(sent, "somebody was sent after him: {states:?}");
+        let seized = states.iter().position(|state| *state == OrderState::Seized);
+        let committed = states.iter().position(|state| *state == OrderState::Committed);
+        assert!(
+            matches!((seized, committed), (Some(taken), Some(at)) if taken < at),
+            "seized, then committed: {states:?}"
+        );
+        let record = world.custody.get(&scrivener).expect("committed");
+        assert_eq!(
+            (record.state, record.station.name.as_str()),
+            (Confinement::Committed, "The Stone House")
+        );
+        assert_eq!(world.custody.arrest_count(), 1, "one arrest");
+    }
+}
+
+/// Acceptance 6 (M10), on the dev orders pack over the rooms pack: a corrected
+/// finding reaches the officers by travelling, and a distant guard still acts
+/// on the old order. On a street thirty metres from the Stone House the player
+/// asks the cargo broker who wheeled his handcart off and lodges his account
+/// with the bencher, to be read at the next Dayspring; and asks the cesspit
+/// digger where he found it, tells the broker, and lodges the broker's account
+/// of that, at second hand, with the Stone keeper. At the Waning that matter is
+/// reviewed short, wanting an account that traces back to somebody who was
+/// there. At the next Dayspring the bencher's finding orders the singer taken;
+/// the bench sergeant, posted in earshot of him, has it, and it goes on from
+/// mouth to mouth to a guard who takes her. The player lodges the digger's own
+/// account with the keeper, which reopens her matter for the Waning. While the
+/// guard walks the singer in from across the city, that review, brought near,
+/// finds it in full and recalls the order, which only the keeper has heard.
+/// Saved there, the loaded city and the one that never stopped each have the
+/// guard, who has not heard, walk her on toward the Stone House until the
+/// recall, gone from mouth to mouth from the keeper, meets them and she is let
+/// go, once; the order's log says so.
+#[test]
+fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_order() {
+    let [bencher, keeper, sergeant, singer, broker, digger] =
+        ["bn9et", "p009w", "p009z", "p009h", "p004x", "p008d"].map(ActorId::from_raw);
+    let (ordering, correcting) = ("dev_handcart", "dev_handcart_found");
+    let mut a = City::with_dev_orders(Office::Dayspring, FAR_CORNER);
+    a.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
+    a.step_seconds = WALK_STEP;
+    // Some thirty metres of street from the Stone House's door, as the orders
+    // pack's own lockstep stands its people.
+    let street = Vec3::new(38.5, cathedral_sim::WALK_Y, -233.6875);
+    for (who, dx) in [(&bencher, -2.5), (&keeper, -1.0), (&broker, 0.0), (&digger, 1.5)] {
+        fed(&mut a, who);
+        let state = &mut a
+            .engine
+            .world_mut()
+            .characters
+            .get_mut(who)
+            .expect("in the shipped cast")
+            .state;
+        state.position_m = street + Vec3::new(dx, 0.0, 0.0);
+        state.movement = None;
+        state.intent = None;
+    }
+    ask(&mut a, broker.as_str(), ordering);
+    lodge_with(&mut a, bencher.as_str(), ordering, &[("dev.handcart", broker.as_str())]);
+    ask(&mut a, digger.as_str(), correcting);
+    let tell = EngineCommand::PlayerTell {
+        request_id: "tell the broker".to_string(),
+        target_id: broker.clone(),
+        accounts: vec![(FactId::from_raw("dev.handcart_found"), digger.clone())],
+    };
+    press_facing(&mut a, broker.as_str(), "tell the broker", tell);
+    ask(&mut a, broker.as_str(), correcting);
+    let second_hand = (broker.clone(), None);
+    assert!(origins(&a, "dev.handcart_found").contains(&second_hand));
+    let hearsay = [("dev.handcart_found", broker.as_str())];
+    lodge_with(&mut a, keeper.as_str(), correcting, &hearsay);
+    assert_eq!(matter(&a, ordering).review_due, Some(ringing(1, Office::Dayspring)));
+    assert_eq!(matter(&a, correcting).review_due, Some(ringing(0, Office::Waning)));
+
+    until_reviewed(&mut a, correcting);
+    let short = matter(&a, correcting).finding.clone().expect("reviewed");
+    assert_eq!(
+        (short.accounts, short.sources, short.missing),
+        (1, 0, vec![Support::IndependentSource])
+    );
+    assert!(order_of(a.engine.world(), ordering).is_none(), "nothing is ordered yet");
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    faster(&mut a);
+    let reviewed = format!("[inquiry] review of '{ordering}' held at ");
+    a.step_until(400, "the review of the handcart", none, |_, said| {
+        logged(said, &reviewed) > 0
+    });
+    slower(&mut a);
+    let (notice, _) = order_of(a.engine.world(), ordering).expect("the singer ordered taken");
+    a.step_until(1_500, "the bench sergeant has the order", none, |city, _| {
+        order_of(city.engine.world(), ordering)
+            .is_some_and(|(_, order)| order.received.contains_key(&sergeant))
+    });
+    lodge_with(&mut a, keeper.as_str(), correcting, &[("dev.handcart_found", digger.as_str())]);
+    assert_eq!(
+        matter(&a, correcting).review_due,
+        Some(ringing(1, Office::Waning)),
+        "lodged after its finding, the bundle is read again at the next Waning"
+    );
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    // Out of the dev building and on the street, well out of the keeper's
+    // earshot.
+    let walking_in = |city: &City| {
+        let escorting = order_of(city.engine.world(), ordering)
+            .is_some_and(|(_, order)| order.state() == OrderState::Escorting);
+        let at = city.position_of(singer.as_str());
+        let off = planar(at, city.position_of(keeper.as_str()));
+        escorting && !off_plane(at) && off > 3.0 * cathedral_sim::HEARING_RADIUS_M
+    };
+    a.step_until(4_000, "the singer walked out into the street", none, |city, _| {
+        walking_in(city)
+    });
+    let record = a.engine.world().custody.get(&singer).cloned().expect("in charge");
+    let guard = record.officer.expect("somebody has her in charge");
+    let world = a.engine.world();
+    assert!(cathedral_sim::orders::is_pursuer(&world.characters[&guard]), "{guard}");
+    eprintln!("{guard} ({}) walks the singer in", world.characters[&guard].name());
+
+    // Her matter's second review, brought near.
+    let now = clock(&a).game_days();
+    let world = a.engine.world_mut();
+    let row = world.inquiries.iter_mut().find(|inquiry| inquiry.id == correcting);
+    row.expect("the orders pack").review_due = Some(now);
+    let again = format!("[inquiry] review of '{correcting}' held at ");
+    a.step_until(20, "the corrected finding", none, |_, said| logged(said, &again) > 0);
+    let finding = matter(&a, correcting).finding.clone().expect("reviewed again");
+    assert_eq!((finding.accounts, finding.sources, finding.missing), (2, 1, Vec::new()));
+    let (_, order) = order_of(a.engine.world(), ordering).expect("the order");
+    assert_eq!(order.received.get(&keeper), Some(&true), "the keeper has it recalled");
+    assert_eq!(order.received.get(&guard), Some(&false), "the guard has not heard");
+    assert_eq!(order.state(), OrderState::Escorting, "and walks her on");
+    let recalled_at = order.log.len();
+
+    let discharged = format!("[orders] notice {notice} DISCHARGED — recalled");
+    // Who has heard the order recalled when she is let go, whether one of them
+    // is in earshot of her, and what she is told.
+    let freed = |city: &City| {
+        let world = city.engine.world();
+        let (_, order) = order_of(world, ordering).expect("the order");
+        let heard: Vec<&ActorId> = order
+            .received
+            .iter()
+            .filter_map(|(who, recalled)| recalled.then_some(who))
+            .collect();
+        let at = city.position_of(singer.as_str());
+        let by = heard.iter().any(|who| {
+            let from = city.position_of(who.as_str());
+            from.distance(at) <= cathedral_sim::HEARING_RADIUS_M && world.hears_between(from, at)
+        });
+        let let_go = " lets you go: the order against you is recalled";
+        let inbox = world.characters[&singer].inbox();
+        let told = inbox.iter().find(|line| line.ends_with(let_go)).cloned();
+        (heard.len(), by, told)
+    };
+    let mut twins = Twins::split(a);
+    let mut said = Vec::new();
+    let mut at_release = None;
+    for _ in 0..3_000 {
+        let now = twins.step(Vec::new());
+        let released = logged(&now, &discharged) > 0;
+        said.extend(now);
+        if released {
+            at_release = Some([&twins.a, &twins.c].map(freed));
+            break;
+        }
+    }
+    let at_release = at_release.expect("the singer let go on the recall");
+    said.extend(twins.steps(100, none));
+    assert_eq!(logged(&said, &discharged), 1, "let go once in each");
+    for (heard, by, told) in at_release {
+        assert!(heard > 1, "the recall went on by mouth from the keeper");
+        assert!(by, "somebody who has heard it is in earshot of her");
+        let told = told.expect("she is told why she is let go");
+        eprintln!("let go: {told}");
+    }
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert!(!world.custody.holds(&singer), "let go");
+        let (_, order) = order_of(world, ordering).expect("the order");
+        let since: Vec<(OrderState, &str)> = order.log[recalled_at..]
+            .iter()
+            .map(|(state, _, note)| (*state, note.as_str()))
+            .collect();
+        eprintln!("the handcart order since its recall: {since:?}");
+        let (last, before) = since.split_last().expect("the order went on after its recall");
+        assert_eq!(*last, (OrderState::Discharged, "recalled"), "{:?}", order.log);
+        assert!(
+            before.iter().all(|(state, _)| *state == OrderState::Committed),
+            "walked in on the old order, never stood down: {since:?}"
+        );
     }
 }
 
@@ -4292,6 +5831,382 @@ fn an_order_escort_and_an_accepted_agreement_restore_and_finish_once() {
             "the saved agreements, and no row of the pack again"
         );
         assert_same_world(&twins.a, &c);
+    }
+}
+
+/// Below the dev hall, in the yard, the player is given the yard watcher's
+/// account of the watched shelf and tells it to the milk seller, which puts
+/// both her agreements on offer, and takes up each of `taken` beside her: the
+/// hush, paid on agreeing, and her amends to the cheesemonger, put by, with
+/// her admission of the light stone. Returns what the player was told on
+/// taking up the last.
+fn the_milk_sellers_agreements(city: &mut City, taken: &[&str]) -> String {
+    let watcher = "p009g";
+    let yard = Vec3::new(193.625, cathedral_sim::WALK_Y, -456.625);
+    for (who, at) in [(watcher, yard), (MILK_SELLER, yard + Vec3::new(0.0, 0.0, 2.0))] {
+        let who = ActorId::from_raw(who);
+        fed(city, &who);
+        let state = &mut city
+            .engine
+            .world_mut()
+            .characters
+            .get_mut(&who)
+            .expect("in the shipped cast")
+            .state;
+        state.position_m = at;
+        state.movement = None;
+        state.intent = None;
+    }
+    ask(city, watcher, "dev_hall_papers");
+    let tell = EngineCommand::PlayerTell {
+        request_id: "tell".to_string(),
+        target_id: ActorId::from_raw(MILK_SELLER),
+        accounts: vec![(
+            FactId::from_raw("dev.hall.shelf_watched"),
+            ActorId::from_raw(watcher),
+        )],
+    };
+    let mut said = press_facing(city, MILK_SELLER, "tell", tell);
+    said.extend(city.step(Vec::new()));
+    assert_eq!(logged(&said, "[agreement] dev_after_"), 2, "both offered: {said:?}");
+    let mut told = String::new();
+    for &id in taken {
+        let agree = EngineCommand::PlayerAgree {
+            request_id: id.to_string(),
+            agreement: id.to_string(),
+        };
+        let said = press_facing(city, MILK_SELLER, id, agree);
+        told = reply(&said, id).expect("answered").1;
+    }
+    told
+}
+
+/// The milk seller's agreements, taken up, fall due a few seconds from now
+/// instead of at their Waning.
+fn due_soon(city: &mut City) {
+    let world = city.engine.world_mut();
+    let soon = world.current_time.expect("a clock").game_days() + 0.0005;
+    for row in world.agreements.iter_mut().filter(|row| row.payer.as_str() == MILK_SELLER) {
+        assert_eq!(row.state, AgreementState::Accepted, "{}", row.id);
+        row.due = Some(soon);
+    }
+}
+
+/// D06 for an agreement before its deadline (M10): the milk seller's hush,
+/// paid to the player on agreeing, and her amends to the cheesemonger, put
+/// by, both taken up and saved before they fall due. The restored city keeps
+/// each once, at the same poll as the city that never stopped, the amends
+/// paying the cheesemonger its two sparks there and the hush nothing more,
+/// and neither is decided again. Restored under either config, the pack's
+/// rows are not installed a second time.
+#[test]
+fn an_agreement_saved_before_its_deadline_pays_once() {
+    let people = [PLAYER, MILK_SELLER, CHEESEMONGER].map(ActorId::from_raw);
+    let purses =
+        |city: &City| people.each_ref().map(|who| city.engine.world().wallet_sparks(who));
+    let mut a = City::with_dev_aftermath(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    let [player_had, seller_had, monger_had] = purses(&a);
+    let told = the_milk_sellers_agreements(&mut a, &["dev_after_hush", "dev_after_amends"]);
+    assert!(told.contains(" tells you: \""), "the admission: {told}");
+    assert_eq!(
+        purses(&a),
+        [player_had + 2, seller_had - 2, monger_had],
+        "the hush paid on agreeing"
+    );
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    due_soon(&mut a);
+
+    let mut twins = Twins::split(a);
+    let kept = |said: &[EngineMessage]| {
+        ["dev_after_hush", "dev_after_amends"]
+            .map(|id| logged(said, &format!("[agreement] {id} kept")))
+    };
+    let mut decided = None;
+    for _ in 0..1_200 {
+        let before = purses(&twins.c);
+        let said = twins.step(Vec::new());
+        if logged(&said, "[agreement] ") > 0 {
+            decided = Some((kept(&said), logged(&said, "[agreement] "), before, purses(&twins.c)));
+            break;
+        }
+    }
+    let (kept_lines, lines, before, after) = decided.expect("decided within the polls");
+    assert_eq!((kept_lines, lines), ([1, 1], 2), "both kept on one poll, and nothing else");
+    let moved = |who: usize| i64::from(after[who]) - i64::from(before[who]);
+    assert_eq!(
+        [moved(0), moved(1), moved(2)],
+        [0, -2, 2],
+        "the amends paid there, and the hush nothing more"
+    );
+    let more = twins.steps(200, none);
+    assert_eq!(logged(&more, "[agreement] "), 0, "and neither again");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        for row in world.agreements.iter().filter(|row| row.payer.as_str() == MILK_SELLER) {
+            assert_eq!(row.state, AgreementState::Kept, "{}", row.id);
+            assert!(row.reserved.is_empty(), "{}: nothing put by", row.id);
+        }
+        assert_eq!(purses(city)[0], player_had + 2, "the player was paid two, once");
+    }
+
+    let bytes = twins.a.capture();
+    for restoring in [config(Office::Dayspring), config_with_dev_aftermath(Office::Dayspring)] {
+        let checkpoint: Checkpoint = serde_json::from_slice(&bytes).expect("decodes");
+        let c = City::restore_under(checkpoint, twins.a.spatial_seq, restoring).expect("restores");
+        assert_eq!(
+            c.engine.world().agreements,
+            twins.a.engine.world().agreements,
+            "the saved agreements, and no row of the pack again"
+        );
+        assert_same_world(&twins.a, &c);
+    }
+}
+
+/// D06 for a favour saved mid-carry (M10): the cheesemonger owes the player
+/// a favour, and called in, she takes the mallet the player holds out to her
+/// in the yard and carries it up to the dev hall's shelf. Saved with it in
+/// her hands, the restored city and the one that never stopped put it on the
+/// shelf on the same poll, once, and keep the favour once; neither calls it
+/// in again.
+#[test]
+fn a_favour_saved_mid_carry_puts_once() {
+    let (monger, player) = (ActorId::from_raw(CHEESEMONGER), ActorId::from_raw(PLAYER));
+    let yard = Vec3::new(193.625, cathedral_sim::WALK_Y, -456.625);
+    let mut a = City::with_dev_aftermath(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    fed(&mut a, &monger);
+    let world = a.engine.world_mut();
+    // The light stone's finding puts about the word that offers it, a day
+    // off; its offer is a state write, and that write is all this needs.
+    let favour = world
+        .agreements
+        .iter_mut()
+        .find(|row| row.id == "dev_after_favour")
+        .expect("the aftermath pack has a favour");
+    assert_eq!(favour.state, AgreementState::Unoffered);
+    favour.state = AgreementState::Offered;
+    let body = &mut world.characters.get_mut(&monger).expect("in the shipped cast").state;
+    body.position_m = yard;
+    body.movement = None;
+    body.intent = None;
+    let mallet = StockSpec {
+        kind: ItemKind::from_raw("tool"),
+        metadata: BTreeMap::from([("display".to_string(), "mallet".to_string())]),
+        quantity: 1,
+    };
+    let mallet = world
+        .add_stock(&player, &mallet, "test:mallet")
+        .expect("a mallet in the player's hands");
+
+    let beside = a.stand_beside(CHEESEMONGER);
+    let offer = EngineCommand::PlayerOffer {
+        request_id: "offer".to_string(),
+        item_id: mallet.clone(),
+        target_id: monger.clone(),
+        quantity: None,
+        position_m: a.position_of(CHEESEMONGER) + Vec3::new(1.2, 0.0, 0.0),
+        spatial_seq: a.spatial_seq,
+    };
+    let said = a.step(vec![beside, offer]);
+    assert!(succeeded(&said, "offer"), "{:?}", reply(&said, "offer"));
+    let agree = EngineCommand::PlayerAgree {
+        request_id: "favour".to_string(),
+        agreement: "dev_after_favour".to_string(),
+    };
+    let said = press_facing(&mut a, CHEESEMONGER, "favour", agree);
+    let (_, took) = reply(&said, "favour").expect("answered");
+    assert!(took.ends_with(" takes the mallet to carry to the shelf by the end of the Waning"));
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    a.step_seconds = WALK_STEP;
+    for _ in 0..5 {
+        a.step(Vec::new());
+    }
+    assert!(holding(&a, CHEESEMONGER, &mallet), "saved with the mallet in her hands");
+    let row = |city: &City| {
+        city.engine
+            .world()
+            .agreements
+            .iter()
+            .find(|row| row.id == "dev_after_favour")
+            .cloned()
+            .expect("the favour")
+    };
+    assert_eq!(row(&a).state, AgreementState::Accepted);
+
+    let mut twins = Twins::split(a);
+    let counted = |said: &[EngineMessage]| {
+        let put = said
+            .iter()
+            .filter(|message| {
+                matches!(message, EngineMessage::WorldEvent { kind, item_id: Some(item), .. }
+                    if kind == "put_thing" && *item == mallet)
+            })
+            .count();
+        (put, logged(said, "[agreement] dev_after_favour kept"))
+    };
+    let mut said = Vec::new();
+    for _ in 0..1_500 {
+        said.extend(twins.step(Vec::new()));
+        if counted(&said).1 > 0 {
+            break;
+        }
+    }
+    assert_eq!(counted(&said), (1, 1), "put once and kept once in each");
+    assert_eq!(logged(&said, "[agreement] "), 1, "and nothing else decided");
+    let more = twins.steps(100, none);
+    assert_eq!(counted(&more), (0, 0), "and neither again");
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        assert_eq!(
+            world.things.placed.get(&mallet).map(String::as_str),
+            Some("dev_shelf")
+        );
+        assert!(!world.things.errands.iter().any(|errand| errand.actor == monger));
+        assert_eq!(row(city).state, AgreementState::Kept);
+    }
+    let again = EngineCommand::PlayerAgree {
+        request_id: "again".to_string(),
+        agreement: "dev_after_favour".to_string(),
+    };
+    let said = twins.c.step(vec![again]);
+    assert_eq!(
+        reply(&said, "again"),
+        Some((false, "that favour has been called in already".to_string()))
+    );
+}
+
+/// D06 for a reopened inquiry (M10). The light stone's matter is reviewed
+/// short on the cheesemonger's account alone; the milk seller's amends then
+/// has her own to it, which is lodged too, and that dates the bundle's second
+/// review at the next Snuffing. Saved before it, brought near, both cities
+/// hold it on the same poll, once: a full finding, its word put about, the
+/// cheesemonger, told it, withdrawing the player's leave to pass her north
+/// gallery door, and her favour offered on it. Nothing of the other matters'
+/// findings, the things and the leave in the world, or who holds the light
+/// stone moves with it.
+#[test]
+fn a_reopened_inquiry_saved_before_its_review_is_reviewed_once() {
+    let (seal, stone) = ("dev_after_seal", FactId::from_raw("dev.after.words"));
+    let first_seat = "p009p";
+    let people = [PLAYER, CHEESEMONGER, MILK_SELLER, first_seat].map(ActorId::from_raw);
+    let [player, monger, ..] = people.clone();
+    let yard = Vec3::new(193.625, cathedral_sim::WALK_Y, -456.625);
+    let mut a = City::with_dev_aftermath(Office::Dayspring, FAR_CORNER);
+    a.step(Vec::new());
+    for (who, at) in [(&people[1], -2.0), (&people[3], -4.0)] {
+        fed(&mut a, who);
+        let state = &mut a
+            .engine
+            .world_mut()
+            .characters
+            .get_mut(who)
+            .expect("in the shipped cast")
+            .state;
+        state.position_m = yard + Vec3::new(0.0, 0.0, at);
+        state.movement = None;
+        state.intent = None;
+    }
+    let lodge = |city: &mut City, speaker: &str| {
+        let request = format!("lodge {speaker}'s");
+        let command = EngineCommand::PlayerLodge {
+            request_id: request.clone(),
+            inquiry_id: seal.to_string(),
+            accounts: vec![(stone.clone(), ActorId::from_raw(speaker))],
+        };
+        press_facing(city, first_seat, &request, command);
+    };
+    let review_due = |city: &mut City, due: f64| {
+        let world = city.engine.world_mut();
+        let row = world.inquiries.iter_mut().find(|inquiry| inquiry.id == seal);
+        row.expect("the aftermath pack's matter").review_due = Some(due);
+    };
+
+    // The cheesemonger's own account, read at the next poll.
+    ask(&mut a, CHEESEMONGER, seal);
+    lodge(&mut a, CHEESEMONGER);
+    let now = clock(&a).game_days();
+    review_due(&mut a, now);
+    a.step(Vec::new());
+    let short = matter(&a, seal).finding.clone().expect("reviewed");
+    assert_eq!(
+        (short.accounts, short.sources, short.missing),
+        (1, 1, vec![Support::IndependentSource])
+    );
+    // The milk seller's amends, and her admission lodged with it.
+    let told = the_milk_sellers_agreements(&mut a, &["dev_after_amends"]);
+    assert!(told.contains(" tells you: \""), "the admission: {told}");
+    lodge(&mut a, MILK_SELLER);
+    assert_eq!(
+        matter(&a, seal).review_due,
+        Some(ringing(0, Office::Snuffing)),
+        "lodged after a finding, the bundle is read again at the next Snuffing"
+    );
+    let corner = a.stand_at(FAR_CORNER);
+    a.step(vec![corner]);
+    let soon = clock(&a).game_days() + 0.0005;
+    review_due(&mut a, soon);
+
+    // What the second review must leave as it was: the other matters'
+    // findings, the things and leave in the world but the withdrawn one, and
+    // who holds the light stone.
+    let unmoved = |city: &City| {
+        let world = city.engine.world();
+        let mut things = world.things.clone();
+        things
+            .grants
+            .retain(|grant| !(grant.to == player && grant.scope == "dev_door_b"));
+        let findings: Vec<(String, Option<cathedral_sim::inquiry::Finding>)> = world
+            .inquiries
+            .iter()
+            .filter(|inquiry| inquiry.id != seal)
+            .map(|inquiry| (inquiry.id.clone(), inquiry.finding.clone()))
+            .collect();
+        let holders = people
+            .each_ref()
+            .map(|who| knowledge::holds(world, who, &stone).map(|held| (held.hops, held.from)));
+        (things, findings, holders)
+    };
+    let before = unmoved(&a);
+    let mut twins = Twins::split(a);
+    let counted = |said: &[EngineMessage]| {
+        [
+            format!("[inquiry] review of '{seal}' held at "),
+            format!("[inquiry] {seal}.word goes about: "),
+            format!("[things] {CHEESEMONGER} withdrew leave for {PLAYER} to pass dev_door_b"),
+            "[agreement] dev_after_favour offered".to_string(),
+        ]
+        .map(|prefix| logged(said, &prefix))
+    };
+    let mut said = Vec::new();
+    for _ in 0..100 {
+        said.extend(twins.step(Vec::new()));
+        if counted(&said)[0] > 0 {
+            break;
+        }
+    }
+    assert_eq!(counted(&said), [1, 1, 1, 1], "reviewed, put about, withdrawn and offered");
+    let more = twins.steps(200, none);
+    assert_eq!(counted(&more), [0, 0, 0, 0], "and none of it again");
+    let word = FactId::from_raw(format!("{seal}.word"));
+    for city in [&twins.a, &twins.c] {
+        let world = city.engine.world();
+        let finding = matter(city, seal).finding.clone().expect("reviewed again");
+        assert_eq!(
+            (finding.accounts, finding.sources, finding.missing),
+            (2, 2, Vec::new())
+        );
+        let theirs: Vec<&things::Grant> = world
+            .things
+            .grants
+            .iter()
+            .filter(|grant| grant.to == player && grant.scope == "dev_door_b")
+            .collect();
+        assert!(matches!(theirs.as_slice(), [grant] if grant.withdrawn), "{theirs:?}");
+        assert!(knowledge::holds(world, &monger, &word).is_some(), "she was told");
+        assert_eq!(unmoved(city), before);
     }
 }
 
@@ -5129,6 +7044,106 @@ fn a_restore_mid_carry_finishes_once() {
     let mut twins = Twins::split(a);
     let said = run_the_errand(&mut twins, true, |_| {});
     assert_moved_once(&twins, &packet, &said, 0, "dev_desk");
+}
+
+/// What the player's eyes make of `who`, as the host's ray reports it.
+fn sight_of(who: &ActorId, sighting: Sighting) -> EngineCommand {
+    EngineCommand::PlayerSight {
+        actor_id: who.clone(),
+        sighting,
+    }
+}
+
+/// D06 for surveillance saved mid-observation (M10). The player has the
+/// hall's keeper in sight from before the Lamplight bell, a sample every
+/// poll, so she takes the packet off the shelf in their sight, and the save
+/// falls with it in her hands. Lost behind a wall a few polls on, the watch is
+/// broken off in both cities on the same poll, once; seen again, nothing
+/// comes back, and the put gives the player nothing. Kept in sight to the
+/// desk, it is held there instead, and the player has one account of what
+/// they saw, their own. Either way the packet moves once.
+#[test]
+fn surveillance_saved_mid_observation_breaks_once() {
+    let (player, carried) = (
+        ActorId::from_raw(PLAYER),
+        FactId::from_raw("dev.hall.packet_carried"),
+    );
+    for walled in [true, false] {
+        let (mut a, keeper, packet) =
+            the_keeper_before_lamplight(config_with_dev_rooms(Office::Waning));
+        let broken = format!("[things] the watch on {keeper} was broken off at ");
+        let mut slowed = false;
+        a.step_until(
+            1_000,
+            "the keeper carrying the packet in the player's sight",
+            |city, _| {
+                let mut commands = slow_at_lamplight(city, &mut slowed);
+                commands.push(sight_of(&keeper, Sighting::Seen));
+                commands
+            },
+            |city, _| holding(city, keeper.as_str(), &packet),
+        );
+        let watch = a.engine.world().things.watch.clone().expect("the take was seen");
+        assert_eq!(
+            (&watch.actor, &watch.item, watch.from.as_str(), &watch.to, &watch.end),
+            (&keeper, &packet, "dev_shelf", &None, &None)
+        );
+
+        let mut twins = Twins::split(a);
+        let mut said = twins.steps(5, |_, _| vec![sight_of(&keeper, Sighting::Seen)]);
+        for city in [&twins.a, &twins.c] {
+            assert!(holding(city, keeper.as_str(), &packet), "still carrying it");
+        }
+        if walled {
+            let lost = twins.step(vec![sight_of(&keeper, Sighting::Walled)]);
+            assert_eq!(logged(&lost, &broken), 1, "broken off at once, on one poll in both");
+            said.extend(lost);
+        }
+        for _ in 0..2_000 {
+            said.extend(twins.step(vec![sight_of(&keeper, Sighting::Seen)]));
+            if [&twins.a, &twins.c]
+                .iter()
+                .all(|city| city.engine.world().things.errands.is_empty())
+            {
+                break;
+            }
+        }
+        twins.assert_same_city();
+        said.extend(twins.steps(200, none));
+        assert_moved_once(&twins, &packet, &said, 0, "dev_desk");
+        assert_eq!(logged(&said, &broken), usize::from(walled), "and never again");
+        for city in [&twins.a, &twins.c] {
+            let world = city.engine.world();
+            let watch = world.things.watch.as_ref().expect("the watch's record");
+            let accounts = world
+                .knowledge
+                .player_learned
+                .get(&carried)
+                .map_or(0, |receipt| receipt.accounts.len());
+            if walled {
+                let Some(End::BrokenOff { why, .. }) = &watch.end else {
+                    panic!("{:?}", watch.end);
+                };
+                assert!(
+                    why.ends_with(
+                        " passed behind a wall; the packet sealed with a red cross's identity \
+                         through that interval is unverified"
+                    ),
+                    "{why}"
+                );
+                assert_eq!(watch.to, None);
+                assert_eq!(world.knowledge.key_of(&carried), None, "nothing seen through");
+                assert_eq!(accounts, 0);
+            } else {
+                assert!(matches!(watch.end, Some(End::Held(_))), "{:?}", watch.end);
+                assert_eq!(watch.to.as_deref(), Some("dev_desk"));
+                let receipt = &world.knowledge.player_learned[&carried];
+                assert_eq!(accounts, 1);
+                let account = &receipt.accounts[0];
+                assert_eq!((&account.speaker, account.origin.as_ref()), (&player, Some(&player)));
+            }
+        }
+    }
 }
 
 /// Acceptance 4 from where the keeper's own round leaves her, with nobody

@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::input::{ButtonState, InputSystems};
 use bevy::prelude::*;
 use bevy::reflect::enums::{DynamicEnum, DynamicVariant};
@@ -154,6 +155,7 @@ impl Plugin for DrivePlugin {
             scheduler: Scheduler::new(self.actions.clone()),
             shot_saved: None,
             pressed_key: None,
+            pressed_button: None,
             held_key: None,
         })
         .add_systems(
@@ -190,6 +192,13 @@ fn spawn_watchdog(timeout: Duration) {
 #[derive(Debug, Clone, PartialEq)]
 enum Action {
     Key(KeyCode),
+    /// Press a mouse button for one frame: `mouse Right` is the right-click
+    /// that holds the quickbar's selected item out to whoever is in reach.
+    Mouse(MouseButton),
+    /// Turn the mouse wheel this many lines toward the end of what is on show
+    /// (negative: back toward its start), as `wheel 1000` reaches the foot of
+    /// the journal's Case page.
+    Wheel(f32),
     /// Hold a key down for a duration (e.g. `hold KeyW 20` walks forward for
     /// 20 s). The scheduler waits out the hold like a `sleep`, so the next
     /// action fires after release.
@@ -301,6 +310,8 @@ impl Action {
     fn describe(&self) -> String {
         match self {
             Self::Key(key) => format!("key {key:?}"),
+            Self::Mouse(button) => format!("mouse {button:?}"),
+            Self::Wheel(lines) => format!("wheel {lines}"),
             Self::Hold { key, seconds } => format!("hold {key:?} {seconds}"),
             Self::Type(text) => format!("type {text}"),
             Self::Click(name) => format!("click {name}"),
@@ -382,6 +393,16 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
                 .ok_or_else(|| format!("unknown key code `{argument}` in `{statement}`"))?;
             Ok(Action::Key(key))
         }
+        "mouse" => match argument {
+            "Left" => Ok(Action::Mouse(MouseButton::Left)),
+            "Right" => Ok(Action::Mouse(MouseButton::Right)),
+            "Middle" => Ok(Action::Mouse(MouseButton::Middle)),
+            _ => Err(format!("`mouse` needs Left, Right or Middle, got `{statement}`")),
+        },
+        "wheel" => match argument.parse::<f32>() {
+            Ok(lines) if lines.is_finite() && lines != 0.0 => Ok(Action::Wheel(lines)),
+            _ => Err(format!("`wheel` needs a number of lines, got `{statement}`")),
+        },
         "hold" => {
             let (key_name, duration) = argument
                 .split_once(char::is_whitespace)
@@ -756,6 +777,8 @@ fn keycode_from_name(name: &str) -> Option<KeyCode> {
 #[derive(Debug, Clone, PartialEq)]
 enum Directive {
     PressKey(KeyCode),
+    PressMouse(MouseButton),
+    Wheel(f32),
     Hold {
         key: KeyCode,
         until: f64,
@@ -912,6 +935,8 @@ impl Scheduler {
         self.push_log(now, &action.describe());
         match action {
             Action::Key(key) => Some(Directive::PressKey(key)),
+            Action::Mouse(button) => Some(Directive::PressMouse(button)),
+            Action::Wheel(lines) => Some(Directive::Wheel(lines)),
             Action::Hold { key, seconds } => {
                 self.next_at = now + seconds;
                 Some(Directive::Hold {
@@ -1003,6 +1028,8 @@ struct DriveState {
     /// Key injected last frame, released on the next so handlers see a full
     /// press/release cycle.
     pressed_key: Option<KeyCode>,
+    /// Likewise the mouse button injected last frame.
+    pressed_button: Option<MouseButton>,
     /// A `hold` in progress: no device backs the key, so `ButtonInput` keeps
     /// it pressed on its own until this releases it at the deadline.
     held_key: Option<(KeyCode, f64)>,
@@ -1112,7 +1139,11 @@ fn run_drive_script(
     time: Res<Time<Real>>,
     sim_time: Res<Time<Virtual>>,
     mut state: ResMut<DriveState>,
-    mut keys: ResMut<ButtonInput<KeyCode>>,
+    (mut keys, mut mouse, mut wheel): (
+        ResMut<ButtonInput<KeyCode>>,
+        ResMut<ButtonInput<MouseButton>>,
+        ResMut<AccumulatedMouseScroll>,
+    ),
     mut keyboard_events: MessageWriter<KeyboardInput>,
     windows: Query<Entity, With<PrimaryWindow>>,
     runtime: (Option<Res<SmartActorRuntime>>, Option<Res<WorldClockState>>),
@@ -1131,6 +1162,9 @@ fn run_drive_script(
 ) {
     if let Some(key) = state.pressed_key.take() {
         keys.release(key);
+    }
+    if let Some(button) = state.pressed_button.take() {
+        mouse.release(button);
     }
 
     let now = time.elapsed_secs_f64();
@@ -1172,6 +1206,16 @@ fn run_drive_script(
         Some(Directive::PressKey(key)) => {
             keys.press(key);
             state.pressed_key = Some(key);
+        }
+        Some(Directive::PressMouse(button)) => {
+            mouse.press(button);
+            state.pressed_button = Some(button);
+        }
+        // This frame's turn of the wheel; the input systems set the next
+        // frame's from the device again.
+        Some(Directive::Wheel(lines)) => {
+            wheel.unit = MouseScrollUnit::Line;
+            wheel.delta = Vec2::new(0.0, -lines);
         }
         Some(Directive::Hold { key, until }) => {
             keys.press(key);
@@ -1603,6 +1647,30 @@ mod tests {
                 Action::Quit,
             ]
         );
+    }
+
+    #[test]
+    fn mouse_names_one_of_three_buttons() {
+        assert_eq!(
+            parse_script("key Digit2; mouse Right"),
+            Ok(vec![
+                Action::Key(KeyCode::Digit2),
+                Action::Mouse(MouseButton::Right),
+            ])
+        );
+        assert!(parse_script("mouse").is_err());
+        assert!(parse_script("mouse Back").is_err());
+    }
+
+    #[test]
+    fn wheel_takes_lines_either_way() {
+        assert_eq!(
+            parse_script("wheel 1000; wheel -2.5"),
+            Ok(vec![Action::Wheel(1000.0), Action::Wheel(-2.5)])
+        );
+        assert!(parse_script("wheel").is_err());
+        assert!(parse_script("wheel 0").is_err());
+        assert!(parse_script("wheel down").is_err());
     }
 
     #[test]
