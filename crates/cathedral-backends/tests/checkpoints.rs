@@ -4025,8 +4025,13 @@ fn the_late_desk_route(city: &mut City, packet: &ItemId, wallet: &ItemId) {
             ("alibi.catch_match", SERGEANT),
         ],
     );
+    // Its owner never gives leave, so the refusal does not send the player to
+    // ask for it.
     let (taken, why) = take_from(city, "tallage_desk", packet);
-    assert!(!taken && why.ends_with("; ask leave"), "before the finding: {why}");
+    assert!(
+        !taken && why.starts_with("the private desk is ") && why.ends_with("'s"),
+        "before the finding: {why}"
+    );
 
     until_reviewed(city, "alibi.desk");
     assert!(found(city, "alibi.desk"), "{}", finding_words(city, "alibi.desk"));
@@ -4650,8 +4655,9 @@ fn the_admission_lodged(city: &mut City) {
         told.contains(" agrees to pay ") && told.contains(" tells you: \""),
         "his own account of the words at the table: {told}"
     );
-    // The reply is cut short in transit; the player's notes keep each account
-    // whole.
+    // The reply carries each of his accounts whole, as the player's notes
+    // keep them.
+    assert!(told.ends_with('"'), "the reply is not cut short: {told}");
     let owned = FactId::from_raw("alibi.owned");
     let learned = &city.engine.world().knowledge.player_learned;
     let acts = learned.get(&owned).and_then(|receipt| {
@@ -4664,6 +4670,7 @@ fn the_admission_lodged(city: &mut City) {
             word.contains(" pushed the notary's packet into his calfskin wallet"),
             "his account of what he did: {word}"
         );
+        assert!(told.contains(word.as_str()), "his whole account in the reply: {told}");
     }
     let owns = acts.is_some();
     ask(city, NOTARY, "alibi.admitted");
@@ -5139,7 +5146,8 @@ fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
                 assert!(
                     why.ends_with(
                         " passed behind a wall; the pledge packet tied with green cord under \
-                         the notary's seal's identity through that interval is unverified"
+                         the notary's seal was out of sight through that interval, so its \
+                         identity is unverified"
                     ),
                     "{why}"
                 );
@@ -7126,8 +7134,8 @@ fn surveillance_saved_mid_observation_breaks_once() {
                 };
                 assert!(
                     why.ends_with(
-                        " passed behind a wall; the packet sealed with a red cross's identity \
-                         through that interval is unverified"
+                        " passed behind a wall; the packet sealed with a red cross was out of \
+                         sight through that interval, so its identity is unverified"
                     ),
                     "{why}"
                 );

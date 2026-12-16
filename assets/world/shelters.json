@@ -775,6 +775,32 @@
       "capacity": 14,
       "spread_radius_m": 5.0,
       "cover": "stone"
+    },
+    {
+      "id": "tallage_court_stair",
+      "label": "the court stair roof",
+      "polygon_xz": [
+        [
+          -181.3,
+          25.81
+        ],
+        [
+          -179.35,
+          25.81
+        ],
+        [
+          -179.35,
+          33.05
+        ],
+        [
+          -181.3,
+          33.05
+        ]
+      ],
+      "route_node": 6831,
+      "access": "private",
+      "capacity": 1,
+      "cover": "slate"
     }
   ]
 }

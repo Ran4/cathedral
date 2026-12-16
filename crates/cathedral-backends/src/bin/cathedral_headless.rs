@@ -26,6 +26,7 @@
 
 use std::{
     cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -43,14 +44,18 @@ use cathedral_backends::{
 use cathedral_sim::{
     ActorId, AreaMap, Capabilities, Cognition, CognitionBusy, Completion, CuriosityConfig,
     DEFAULT_VIEW_CONE_DEGREES, Engine, EngineCommand, EngineConfig, EngineMessage, FakeCognition,
-    IdleCognitionMode, NavData, NightOfficeConfig, NullSight, NullTranscription, NullTts, Office,
-    PlayerKnowledge, PromptEnv, RequestId, ShelterMap, SoundCatalog, StageConfig, StatusKind,
-    TtsBackendKind, Vec3, WeatherConfig, WeatherMode, World, WorldClock, WorldSeed,
+    IdleCognitionMode, MAX_MOVEMENT_CATCHUP_SLICES, MOVEMENT_TICK_SECONDS, NavData,
+    NightOfficeConfig, NullSight, NullTranscription, NullTts, Office, PlayerKnowledge, PromptEnv,
+    RequestId, ShelterMap, SoundCatalog, StageConfig, StatusKind, TtsBackendKind, Vec3,
+    WeatherConfig, WeatherMode, World, WorldClock, WorldSeed, WorldTime,
+    agreements::{Agreement, AgreementState},
     engine::{
         DEFAULT_MAXIMUM_BACKOFF_SECONDS, DEFAULT_NIGHT_BRIGHTNESS, DEFAULT_SECONDS_PER_DAY,
         DEFAULT_SOUND_COOLDOWN_SECONDS, DEFAULT_STT_STREAM_GRACE_SECONDS,
     },
+    inquiry::Inquiry,
     llm_turn_order,
+    orders::OrderState,
     rooms::ROOMS_JSON,
 };
 use clap::Parser;
@@ -338,6 +343,46 @@ struct Args {
     /// the baseline `--pollen-flat` must reproduce, field for field
     #[arg(long)]
     pollen_no_salience: bool,
+
+    /// continue from `saves/SLOT.save` instead of a fresh world
+    ///
+    /// Restored as the game's own load restores it: nothing is installed, and
+    /// the run goes on from the save's time and weather. Save the slot at 1×:
+    /// it keeps the T key's scale, while `--watch-clock` counts days of this
+    /// run's own 3600 s clock. Refused beside the flags that shape or poke a
+    /// fresh world (`--cases`, `--extra-ambient`, `--know-everybody`,
+    /// `--seconds-per-day`, `--start-day`, `--start-office`, `--weather`,
+    /// `--say` from the spawn, `--trace-knowledge`, `--pollen-seed`), which a
+    /// restore would silently ignore or overwrite. `--facts` stays: the catalog
+    /// is not saved, so a slot made with a fact pack needs it again.
+    #[arg(
+        long,
+        value_name = "SLOT",
+        conflicts_with_all = [
+            "trace_knowledge",
+            "pollen_seed",
+            "say",
+            "extra_ambient",
+            "know_everybody",
+            "cases",
+            "seconds_per_day",
+            "start_day",
+            "start_office",
+            "weather",
+        ]
+    )]
+    load: Option<String>,
+
+    /// with `--watch-clock`, check after every poll that the city stays
+    /// coherent, and exit non-zero if it does not
+    ///
+    /// No order left where it stands for over a game day, nothing in two
+    /// places, no matter or decided agreement put back, no agreement decided
+    /// twice. The step is capped at 0.4 s, the most walking one poll can
+    /// realise, so escorts and errands are really walked. Ends with a
+    /// `[coherence]` line and up to ten `[coherence] FAULT` lines.
+    #[arg(long)]
+    coherence: bool,
 }
 
 fn main() -> ExitCode {
@@ -461,6 +506,9 @@ fn one_shot(path: &Path, config: &BackendsConfig) -> ExitCode {
 // ------------------------------------------------------------------- tick loop
 
 fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
+    if args.coherence && args.watch_clock <= 0.0 {
+        return Err("--coherence watches the clock: give it --watch-clock DAYS".to_string());
+    }
     let lore = args.lore.clone().unwrap_or_else(|| {
         args.assets
             .parent()
@@ -504,104 +552,66 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         args.start_day,
         DEFAULT_NIGHT_BRIGHTNESS,
     );
-    let weather_mode = WeatherMode::from_config_name(&args.weather).ok_or_else(|| {
-        format!(
-            "unknown --weather `{}` (try timeline, clear, broken, overcast, fog, drizzle, rain, downpour, storm)",
-            args.weather
-        )
-    })?;
     // A quest's own fact rows (`features/knowledge_and_rumor/`) and case packs.
     // Read here because the sim never touches the filesystem — it takes the
     // JSON as text.
     let fact_packs = read_packs("--facts", &args.facts)?;
     let case_packs = read_packs("--cases", &args.cases)?;
-    let engine = Engine::new(
-        EngineConfig {
-            player_id: ActorId::from_raw(PLAYER_ID),
-            fake_mode: args.fake,
-            sounds_enabled: true,
-            view_cone_degrees: DEFAULT_VIEW_CONE_DEGREES,
-            sound_cooldown_seconds: DEFAULT_SOUND_COOLDOWN_SECONDS,
-            turn_delay_seconds,
-            maximum_backoff_seconds: DEFAULT_MAXIMUM_BACKOFF_SECONDS,
-            // The terminal has no speakers: `Off` also means the floor paces the
-            // cast by the reading estimate rather than by audio (floor.rs).
-            tts_selected: TtsBackendKind::Off,
-            // Silence was the plan, so there is nothing to apologize for.
-            tts_startup_message: None,
-            stt_stream_grace_seconds: DEFAULT_STT_STREAM_GRACE_SECONDS,
-            // The terminal has no microphone either: no recording will ever be
-            // named, so there is no directory to name it in.
-            runtime_dir: PathBuf::new(),
-            // `--news` is meaningless ungated, so it implies `--stage` rather
-            // than silently doing nothing — and `--curiosity` is meaningless
-            // without news for the same reason, so it implies both.
-            idle_mode: match args.stage || args.news || args.curiosity {
-                true => IdleCognitionMode::Stage,
-                false => IdleCognitionMode::All,
-            },
-            stage: StageConfig::default(),
-            idle_requires_news: args.news || args.curiosity,
-            idle_curiosity: CuriosityConfig {
-                enabled: args.curiosity,
-                ..CuriosityConfig::default()
-            },
-            clock,
-            ring_the_offices: true,
-            weather: WeatherConfig {
-                mode: weather_mode,
-                ..WeatherConfig::default()
-            },
-            shelters: assets.shelters.clone(),
-            // Movement and the daily round only exist when a nav graph is present.
-            nav: assets.nav.clone(),
-            // The second lane, off unless asked for: 39 provider calls a game
-            // day is not something a `-t 6` run should buy by accident.
-            night_office: NightOfficeConfig {
-                enabled: args.night_office,
-                ..NightOfficeConfig::default()
-            },
-            // The pack is always on and costs nothing here — a transcript line
-            // only when a dog drifts through somebody's you_see.
-            // The chalk costs nothing either — the walls start bare, and a
-            // mark reaches a sheet only when a hand has drawn one — so the
-            // default stands here too. `--marks-decay-scale` weathers a wall
-            // in a short run instead of over nine game days.
-            marks_enabled: true,
-            mark_kinds: cathedral_sim::marks::MarkKindSwitches::default(),
-            marks_decay_scale: args.marks_decay_scale,
-            // The knowledge layer (`features/knowledge_and_rumor/`), on by
-            // default and inert until something is seeded. The same env lever
-            // the game reads, so a cost guard can ablate this binary without a
-            // second flag.
-            knowledge_enabled: std::env::var_os("CATHEDRAL_NO_KNOWLEDGE").is_none(),
-            fact_packs,
-            case_packs,
-            // The two cadence-measurement levers, and the only way to reach them:
-            // neither is a `config.ron` key, so the game host cannot run a
-            // measurement table by accident (`02_numbers.md` §5).
-            pollen_flat: args.pollen_flat,
-            pollen_no_salience: args.pollen_no_salience,
-        },
-        &assets.seed,
-        assets.areas,
-        assets.catalog,
-        assets.prompts,
-        cognition,
-        Box::new(NullTranscription),
-        Box::new(NullTts),
-        Box::new(NullSight),
-        Capabilities::new(true, false, false, false, false, TtsBackendKind::Off),
-        (player_spawn, player_yaw),
-        0,
-        0.0,
-    )
-    .map_err(|error| error.to_string())?;
+    let engine_config = engine_config(
+        args,
+        &assets,
+        clock,
+        turn_delay_seconds,
+        fact_packs,
+        case_packs,
+    )?;
+    let capabilities = Capabilities::new(true, false, false, false, false, TtsBackendKind::Off);
+    // A slot goes on from the time it was saved at; a fresh world starts at 0.
+    let (engine, now) = match &args.load {
+        Some(slot) => {
+            let game = cathedral_backends::save::read_slot(Path::new("saves"), slot)?;
+            let (now, label) = (game.checkpoint.now, game.checkpoint.label.clone());
+            let engine = Engine::restore(
+                game.checkpoint,
+                engine_config,
+                assets.areas,
+                assets.catalog,
+                assets.prompts,
+                cognition,
+                Box::new(NullTranscription),
+                Box::new(NullTts),
+                Box::new(NullSight),
+                capabilities,
+            )
+            .map_err(|error| format!("slot {slot}: {error}"))?;
+            println!("[load] slot {slot}: {label}");
+            (engine, now)
+        }
+        None => {
+            let engine = Engine::new(
+                engine_config,
+                &assets.seed,
+                assets.areas,
+                assets.catalog,
+                assets.prompts,
+                cognition,
+                Box::new(NullTranscription),
+                Box::new(NullTts),
+                Box::new(NullSight),
+                capabilities,
+                (player_spawn, player_yaw),
+                0,
+                0.0,
+            )
+            .map_err(|error| error.to_string())?;
+            (engine, 0.0)
+        }
+    };
 
     let mut runner = Runner {
         engine,
         brain,
-        now: 0.0,
+        now,
         verbose: args.verbose,
         printed_lines: 0,
         provider_failed: false,
@@ -611,6 +621,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         trace_water: args.trace_water,
         census_by_area: args.census_by_area,
         trace_motion: args.trace_motion,
+        coherence: args.coherence,
         census_per_day: args.census_per_day,
         trace_food: args.trace_food,
         trace_pollen: args.trace_pollen,
@@ -726,6 +737,91 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
     })
 }
 
+/// The engine's settings for this run, the same for a fresh world and a
+/// loaded one: everything but the world comes from the flags.
+fn engine_config(
+    args: &Args,
+    assets: &Assets,
+    clock: WorldClock,
+    turn_delay_seconds: f64,
+    fact_packs: Vec<String>,
+    case_packs: Vec<String>,
+) -> Result<EngineConfig, String> {
+    let weather_mode = WeatherMode::from_config_name(&args.weather).ok_or_else(|| {
+        format!(
+            "unknown --weather `{}` (try timeline, clear, broken, overcast, fog, drizzle, rain, downpour, storm)",
+            args.weather
+        )
+    })?;
+    Ok(EngineConfig {
+        player_id: ActorId::from_raw(PLAYER_ID),
+        fake_mode: args.fake,
+        sounds_enabled: true,
+        view_cone_degrees: DEFAULT_VIEW_CONE_DEGREES,
+        sound_cooldown_seconds: DEFAULT_SOUND_COOLDOWN_SECONDS,
+        turn_delay_seconds,
+        maximum_backoff_seconds: DEFAULT_MAXIMUM_BACKOFF_SECONDS,
+        // The terminal has no speakers: `Off` also means the floor paces the
+        // cast by the reading estimate rather than by audio (floor.rs).
+        tts_selected: TtsBackendKind::Off,
+        // Silence was the plan, so there is nothing to apologize for.
+        tts_startup_message: None,
+        stt_stream_grace_seconds: DEFAULT_STT_STREAM_GRACE_SECONDS,
+        // The terminal has no microphone either: no recording will ever be
+        // named, so there is no directory to name it in.
+        runtime_dir: PathBuf::new(),
+        // `--news` is meaningless ungated, so it implies `--stage` rather
+        // than silently doing nothing — and `--curiosity` is meaningless
+        // without news for the same reason, so it implies both.
+        idle_mode: match args.stage || args.news || args.curiosity {
+            true => IdleCognitionMode::Stage,
+            false => IdleCognitionMode::All,
+        },
+        stage: StageConfig::default(),
+        idle_requires_news: args.news || args.curiosity,
+        idle_curiosity: CuriosityConfig {
+            enabled: args.curiosity,
+            ..CuriosityConfig::default()
+        },
+        clock,
+        ring_the_offices: true,
+        weather: WeatherConfig {
+            mode: weather_mode,
+            ..WeatherConfig::default()
+        },
+        shelters: assets.shelters.clone(),
+        // Movement and the daily round only exist when a nav graph is present.
+        nav: assets.nav.clone(),
+        // The second lane, off unless asked for: 39 provider calls a game
+        // day is not something a `-t 6` run should buy by accident.
+        night_office: NightOfficeConfig {
+            enabled: args.night_office,
+            ..NightOfficeConfig::default()
+        },
+        // The pack is always on and costs nothing here — a transcript line
+        // only when a dog drifts through somebody's you_see.
+        // The chalk costs nothing either — the walls start bare, and a
+        // mark reaches a sheet only when a hand has drawn one — so the
+        // default stands here too. `--marks-decay-scale` weathers a wall
+        // in a short run instead of over nine game days.
+        marks_enabled: true,
+        mark_kinds: cathedral_sim::marks::MarkKindSwitches::default(),
+        marks_decay_scale: args.marks_decay_scale,
+        // The knowledge layer (`features/knowledge_and_rumor/`), on by
+        // default and inert until something is seeded. The same env lever
+        // the game reads, so a cost guard can ablate this binary without a
+        // second flag.
+        knowledge_enabled: std::env::var_os("CATHEDRAL_NO_KNOWLEDGE").is_none(),
+        fact_packs,
+        case_packs,
+        // The two cadence-measurement levers, and the only way to reach them:
+        // neither is a `config.ron` key, so the game host cannot run a
+        // measurement table by accident (`02_numbers.md` §5).
+        pollen_flat: args.pollen_flat,
+        pollen_no_salience: args.pollen_no_salience,
+    })
+}
+
 /// Where the completions come from.
 enum Brain {
     /// Staged synchronously at submit time; drained by the loop.
@@ -762,6 +858,8 @@ struct Runner {
     /// `--census-by-area`: echo a behavioural census as each office rings.
     census_by_area: bool,
     trace_motion: bool,
+    /// `--coherence`: check the city after every poll of a watched clock.
+    coherence: bool,
     /// `--census-per-day`: how many census samples a watched game day takes.
     census_per_day: f64,
     /// `--trace-food`: echo the M2 hunger census.
@@ -860,6 +958,11 @@ impl Runner {
         if self.trace_pollen {
             step = step.min(self.pollen_step);
         }
+        // An escort or an errand that is not really walked is never seen to
+        // arrive, and would read as an order stuck where it stood.
+        if self.coherence {
+            step = step.min(MAX_MOVEMENT_CATCHUP_SLICES as f64 * MOVEMENT_TICK_SECONDS);
+        }
         if self.trace_motion {
             step = 0.05;
         }
@@ -896,6 +999,7 @@ impl Runner {
             .trace_motion
             .then(|| cathedral_sim::round::motion::MotionProbe::new(self.engine.world()));
         let mut next_motion = self.now;
+        let mut coherence = self.coherence.then(|| Coherence::new(self.engine.world()));
         let mut pump_seconds = 0.0;
         let mut pump_count = 0u64;
         let mut snapshot_count = 0u64;
@@ -939,6 +1043,9 @@ impl Runner {
                 pump_seconds += start.elapsed().as_secs_f64();
                 pump_count += 1;
             }
+            if let Some(coherence) = coherence.as_mut() {
+                coherence.observe(self.engine.world());
+            }
             if let (Some(probe), Some(before)) = (motion_probe.as_mut(), before.as_ref()) {
                 let census = self.engine.motion_census(probe, before, self.now);
                 println!(
@@ -976,6 +1083,19 @@ impl Runner {
                 "[motion-cost] {{\"pump_seconds\":{pump_seconds},\"polls\":{pump_count},\"snapshots\":{snapshot_count},\"resident_status_updates\":{resident_update_count},\"mean_pump_ms\":{}}}",
                 pump_seconds * 1000.0 / pump_count.max(1) as f64
             );
+        }
+        if let Some(mut coherence) = coherence {
+            let world = self.engine.world();
+            coherence.finish(world);
+            for line in coherence.report(world) {
+                println!("{line}");
+            }
+            if !coherence.faults.is_empty() {
+                return Err(format!(
+                    "the city is not coherent: {} fault(s)",
+                    coherence.faults.len()
+                ));
+            }
         }
         Ok(())
     }
@@ -1314,6 +1434,273 @@ fn cache_line(usage: &UsageLedger) -> Option<String> {
         "Input tokens: {prompt_tokens} ({cached} served from the provider's \
          prompt cache, {percent:.0}%)"
     ))
+}
+
+// ------------------------------------------------------------------- coherence
+
+/// What `--coherence` found wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    /// An order that has not moved for over a game day while somebody should
+    /// be carrying it out, or one the custody or its officer do not match.
+    Stuck,
+    /// The world's own invariants broken: a thing held and placed, an offer
+    /// of more than is held.
+    TwoPlaces,
+    /// A matter or a decided agreement that is not what it was at the start.
+    Reseeded,
+    /// A decided agreement whose state moved again: undone, or decided a
+    /// second time, which pays it twice.
+    DecidedTwice,
+}
+
+impl Fault {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Stuck => "stuck",
+            Self::TwoPlaces => "in two places",
+            Self::Reseeded => "reseeded",
+            Self::DecidedTwice => "decided twice",
+        }
+    }
+}
+
+/// `--coherence`: what must never happen to a city however long it runs,
+/// checked after every poll of a watched clock. It knows no case: it reads
+/// the world, and its time only from `world.current_time`, so a loaded slot
+/// is judged by the save's own clock.
+struct Coherence {
+    /// The matters and agreements as the run found them.
+    inquiries: Vec<Inquiry>,
+    agreements: Vec<Agreement>,
+    /// Each agreement decided so far, and how. Only `agreements::tick`
+    /// decides one, and only once, so a decision never changes.
+    decided: BTreeMap<String, AgreementState>,
+    start: Option<WorldTime>,
+    polls: u64,
+    /// What did not match on the last poll. The orders are ticked before the
+    /// custody in a poll, so an escort coming apart shows one poll of
+    /// mismatch; only two in a row are a fault.
+    mismatched: BTreeSet<String>,
+    /// Each fault once, in the order found.
+    faults: Vec<(Fault, String)>,
+}
+
+impl Coherence {
+    fn new(world: &World) -> Self {
+        Self {
+            inquiries: world.inquiries.clone(),
+            agreements: world.agreements.clone(),
+            decided: world
+                .agreements
+                .iter()
+                .filter(|agreement| {
+                    matches!(agreement.state, AgreementState::Kept | AgreementState::Broken)
+                })
+                .map(|agreement| (agreement.id.clone(), agreement.state))
+                .collect(),
+            start: world.current_time,
+            polls: 0,
+            mismatched: BTreeSet::new(),
+            faults: Vec::new(),
+        }
+    }
+
+    fn fault(&mut self, kind: Fault, line: String) {
+        if !self.faults.iter().any(|(_, seen)| *seen == line) {
+            self.faults.push((kind, line));
+        }
+    }
+
+    fn observe(&mut self, world: &World) {
+        self.polls += 1;
+        if let Err(error) = world.check_invariants() {
+            self.fault(Fault::TwoPlaces, error);
+        }
+        for agreement in &world.agreements {
+            let state = agreement.state;
+            match self.decided.get(&agreement.id).copied() {
+                Some(was) if was != state => self.fault(
+                    Fault::DecidedTwice,
+                    format!("{} was decided {was:?} and is now {state:?}", agreement.id),
+                ),
+                None if matches!(state, AgreementState::Kept | AgreementState::Broken) => {
+                    self.decided.insert(agreement.id.clone(), state);
+                }
+                _ => {}
+            }
+        }
+        let Some(now) = world.current_time.map(|time| time.game_days()) else {
+            return;
+        };
+        let mut mismatched = BTreeSet::new();
+        let mut officers: BTreeMap<&ActorId, usize> = BTreeMap::new();
+        for notice in world.notices.live() {
+            let Some(order) = &notice.order else {
+                continue;
+            };
+            let state = order.state();
+            // Suspended is the law's own stated wait (no lead, no room,
+            // everyone busy), and the log does not repeat it, so its stamp
+            // ages without anything being wrong.
+            if matches!(
+                state,
+                OrderState::Committed | OrderState::Suspended | OrderState::Discharged
+            ) {
+                continue;
+            }
+            let since = order
+                .log
+                .last()
+                .map(|(_, at, _)| *at)
+                .into_iter()
+                .chain(order.retry_at)
+                .fold(f64::NEG_INFINITY, f64::max);
+            if now - since > 1.0 {
+                self.fault(
+                    Fault::Stuck,
+                    format!(
+                        "notice {} has been {} since game day {since:.2}",
+                        notice.id,
+                        state.label()
+                    ),
+                );
+            }
+            if matches!(state, OrderState::Seized | OrderState::Escorting)
+                && !world
+                    .custody
+                    .iter()
+                    .any(|(_, record)| record.notice_id == Some(notice.id))
+            {
+                mismatched.insert(format!(
+                    "notice {} is taken in, but nobody is in custody for it",
+                    notice.id
+                ));
+            }
+            if let Some(officer) = &order.officer
+                && !matches!(state, OrderState::Issued | OrderState::Received)
+            {
+                *officers.entry(officer).or_default() += 1;
+            }
+        }
+        for (officer, orders) in officers {
+            if orders > 1 {
+                mismatched.insert(format!("{officer} is the officer of {orders} orders at once"));
+            }
+        }
+        let twice: Vec<String> = mismatched.intersection(&self.mismatched).cloned().collect();
+        for line in twice {
+            self.fault(Fault::Stuck, line);
+        }
+        self.mismatched = mismatched;
+    }
+
+    /// The matters and the decided agreements, against the start.
+    fn finish(&mut self, world: &World) {
+        let ids = |inquiries: &[Inquiry]| -> Vec<String> {
+            inquiries.iter().map(|inquiry| inquiry.id.clone()).collect()
+        };
+        let (before, after) = (ids(&self.inquiries), ids(&world.inquiries));
+        let mut lines = Vec::new();
+        if before != after {
+            lines.push(format!("the matters were {before:?} and are {after:?}"));
+        }
+        for inquiry in &self.inquiries {
+            let Some(now) = world.inquiries.iter().find(|now| now.id == inquiry.id) else {
+                continue;
+            };
+            if now.lodged.len() < inquiry.lodged.len() {
+                lines.push(format!(
+                    "{} had {} accounts lodged and has {}",
+                    inquiry.id,
+                    inquiry.lodged.len(),
+                    now.lodged.len()
+                ));
+            }
+            if inquiry.finding.is_some() && now.finding.is_none() {
+                lines.push(format!("{} lost its finding", inquiry.id));
+            }
+        }
+        for agreement in &self.agreements {
+            let decided = matches!(agreement.state, AgreementState::Kept | AgreementState::Broken);
+            if decided && !world.agreements.contains(agreement) {
+                lines.push(format!("{} was decided and is no longer as it was", agreement.id));
+            }
+        }
+        for line in lines {
+            self.fault(Fault::Reseeded, line);
+        }
+    }
+
+    /// The `[coherence]` line, then up to ten of the faults.
+    fn report(&self, world: &World) -> Vec<String> {
+        let at = |time: Option<WorldTime>| {
+            time.map_or("no clock".to_string(), |time| {
+                format!("day {} {}", time.day, time.office.label())
+            })
+        };
+        let days = match (self.start, world.current_time) {
+            (Some(start), Some(end)) => end.game_days() - start.game_days(),
+            _ => 0.0,
+        };
+        // Found is established: a review that came up short keeps a finding
+        // too, with what it lacked.
+        let found = world
+            .inquiries
+            .iter()
+            .filter(|inquiry| {
+                inquiry.finding.as_ref().is_some_and(|finding| finding.missing.is_empty())
+            })
+            .count();
+        let decided = |state: AgreementState| {
+            world
+                .agreements
+                .iter()
+                .filter(|agreement| agreement.state == state)
+                .count()
+        };
+        let mut orders: BTreeMap<&str, usize> = BTreeMap::new();
+        for notice in world.notices.live() {
+            if let Some(order) = &notice.order {
+                *orders.entry(order.state().label()).or_default() += 1;
+            }
+        }
+        let by_state: Vec<String> = orders
+            .iter()
+            .map(|(state, count)| format!("{state} {count}"))
+            .collect();
+        let by_state = match by_state.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", by_state.join(", ")),
+        };
+        let count = |kind: Fault| self.faults.iter().filter(|(seen, _)| *seen == kind).count();
+        let mut lines = vec![format!(
+            "[coherence] {} polls, {} to {} ({days:.2} game days); matters {} ({found} found); \
+             agreements {} ({} kept, {} broken); orders {}{by_state}; held {}; items {}; \
+             stuck {}, in two places {}, reseeded {}, decided twice {}",
+            self.polls,
+            at(self.start),
+            at(world.current_time),
+            world.inquiries.len(),
+            world.agreements.len(),
+            decided(AgreementState::Kept),
+            decided(AgreementState::Broken),
+            orders.values().sum::<usize>(),
+            world.custody.iter().count(),
+            world.items.len(),
+            count(Fault::Stuck),
+            count(Fault::TwoPlaces),
+            count(Fault::Reseeded),
+            count(Fault::DecidedTwice),
+        )];
+        lines.extend(
+            self.faults
+                .iter()
+                .take(10)
+                .map(|(kind, line)| format!("[coherence] FAULT {}: {line}", kind.label())),
+        );
+        lines
+    }
 }
 
 // ------------------------------------------------------------------ the assets
@@ -1821,6 +2208,7 @@ mod tests {
             trace_water: false,
             census_by_area: false,
             trace_motion: false,
+            coherence: false,
             census_per_day: 16.0,
             trace_food: false,
             trace_pollen: false,
@@ -1838,5 +2226,184 @@ mod tests {
         assert!(!runner.provider_failed, "the stub answered both turns");
         // The floor really was held: both lines made the transcript.
         assert_eq!(runner.engine.transcript().len(), 2);
+    }
+
+    /// `--coherence` over the shipped case: the fresh world is coherent, and
+    /// each fault staged into it is found as that fault and nothing else; the
+    /// line counts as found only a matter whose last review established it.
+    #[test]
+    fn coherence_finds_each_staged_fault_and_nothing_else() {
+        fn order(world: &mut World, notice: u64) -> &mut cathedral_sim::orders::Order {
+            world
+                .notices
+                .get_mut(notice)
+                .and_then(|notice| notice.order.as_mut())
+                .expect("the hold's order")
+        }
+        let kinds = |coherence: &Coherence| -> Vec<Fault> {
+            coherence.faults.iter().map(|(kind, _)| *kind).collect()
+        };
+
+        let args = Args::parse_from([
+            "cathedral-headless",
+            "--fake",
+            "--assets",
+            "../../assets",
+            "--cases",
+            "../../assets/world/alibi_in_stone.json",
+            "--start-day",
+            "2",
+        ]);
+        let assets = Assets::load(&args.assets, Path::new("../../lore"), false, 0)
+            .expect("the shipped assets");
+        let (player_spawn, player_yaw) = assets.player_spawn();
+        let clock = WorldClock::new(
+            args.seconds_per_day,
+            Office::Dayspring,
+            args.start_day,
+            DEFAULT_NIGHT_BRIGHTNESS,
+        );
+        let case_packs = read_packs("--cases", &args.cases).expect("the shipped case reads");
+        let config = engine_config(
+            &args,
+            &assets,
+            clock,
+            MIN_TURN_DELAY_SECONDS,
+            Vec::new(),
+            case_packs,
+        )
+        .expect("the flags are valid");
+        let mut engine = Engine::new(
+            config,
+            &assets.seed,
+            assets.areas,
+            assets.catalog,
+            assets.prompts,
+            Box::new(FakeCognition::new()),
+            Box::new(NullTranscription),
+            Box::new(NullTts),
+            Box::new(NullSight),
+            Capabilities::new(true, false, false, false, false, TtsBackendKind::Off),
+            (player_spawn, player_yaw),
+            0,
+            0.0,
+        )
+        .expect("the shipped case installs");
+
+        let mut clean = Coherence::new(engine.world());
+        clean.observe(engine.world());
+        clean.finish(engine.world());
+        assert!(clean.faults.is_empty(), "{:?}", clean.faults);
+
+        // The order the case began holding somebody on, searching again and
+        // logged two game days ago.
+        let now = engine.world().current_time.expect("a clock").game_days();
+        let hold = engine
+            .world()
+            .notices
+            .live()
+            .iter()
+            .find(|notice| {
+                notice.order.as_ref().is_some_and(|order| {
+                    order.inquiry.is_some() && order.state() == OrderState::Committed
+                })
+            })
+            .expect("the case holds somebody")
+            .id;
+        order(engine.world_mut(), hold).push(OrderState::Searching, now - 2.0, "staged".into());
+        let mut stuck = Coherence::new(engine.world());
+        stuck.observe(engine.world());
+        assert_eq!(kinds(&stuck), [Fault::Stuck], "{:?}", stuck.faults);
+        order(engine.world_mut(), hold).log.pop();
+
+        // A thing somebody holds, lying in a piece of furniture as well.
+        let held = engine
+            .world()
+            .characters
+            .values()
+            .find_map(|character| character.holds().first().cloned())
+            .expect("somebody holds something");
+        engine.world_mut().things.placed.insert(held.clone(), "staged".into());
+        let mut twice = Coherence::new(engine.world());
+        twice.observe(engine.world());
+        assert_eq!(kinds(&twice), [Fault::TwoPlaces], "{:?}", twice.faults);
+        engine.world_mut().things.placed.remove(&held);
+
+        // An agreement decided in the run, then decided again the other way.
+        let was = engine.world().agreements[0].state;
+        let mut redecided = Coherence::new(engine.world());
+        engine.world_mut().agreements[0].state = AgreementState::Kept;
+        redecided.observe(engine.world());
+        assert!(redecided.faults.is_empty(), "{:?}", redecided.faults);
+        engine.world_mut().agreements[0].state = AgreementState::Broken;
+        redecided.observe(engine.world());
+        assert_eq!(kinds(&redecided), [Fault::DecidedTwice], "{:?}", redecided.faults);
+        engine.world_mut().agreements[0].state = was;
+
+        // A review that came up short is not a matter found; a full one is.
+        let found = |coherence: &Coherence, world: &World| -> usize {
+            let line = coherence.report(world).remove(0);
+            let (head, _) = line.split_once(" found)").expect("the found count");
+            head.rsplit('(').next().and_then(|count| count.parse().ok()).expect("a count")
+        };
+        let before = found(&clean, engine.world());
+        let open = engine
+            .world()
+            .inquiries
+            .iter()
+            .position(|inquiry| inquiry.finding.is_none())
+            .expect("a matter not yet reviewed");
+        let held = engine.world().current_time.expect("a clock");
+        engine.world_mut().inquiries[open].finding = Some(cathedral_sim::inquiry::Finding {
+            held,
+            accounts: 1,
+            sources: 0,
+            missing: vec![cathedral_sim::inquiry::Support::IndependentSource],
+        });
+        assert_eq!(found(&clean, engine.world()), before, "a short review");
+        if let Some(finding) = engine.world_mut().inquiries[open].finding.as_mut() {
+            finding.missing.clear();
+        }
+        assert_eq!(found(&clean, engine.world()), before + 1, "a full review");
+        engine.world_mut().inquiries[open].finding = None;
+
+        // A matter gone by the end of the run.
+        let mut reseeded = Coherence::new(engine.world());
+        engine.world_mut().inquiries.remove(0);
+        reseeded.observe(engine.world());
+        reseeded.finish(engine.world());
+        assert_eq!(kinds(&reseeded), [Fault::Reseeded], "{:?}", reseeded.faults);
+    }
+
+    /// `--load` goes on from a save, so a flag that shapes or pokes a fresh
+    /// world beside it is refused rather than ignored or, for `--say` from the
+    /// spawn, written over the restored player. Defaults are no conflict.
+    #[test]
+    fn load_refuses_the_fresh_world_flags() {
+        let parse = |extra: &[&str]| {
+            let base = ["cathedral-headless", "--fake", "--load", "slot"];
+            Args::try_parse_from(base.iter().chain(extra))
+        };
+        assert!(parse(&["--watch-clock", "1", "--coherence"]).is_ok());
+        assert!(parse(&["--night-office", "--facts", "pack.json"]).is_ok());
+        for flag in [
+            &["--say", "hello"][..],
+            &["--extra-ambient", "2000"],
+            &["--know-everybody"],
+            &["--trace-knowledge"],
+            &["--pollen-seed", "Wick"],
+            &["--cases", "pack.json"],
+            &["--seconds-per-day", "300"],
+            &["--start-day", "2"],
+            &["--start-office", "waning"],
+            &["--weather", "clear"],
+        ] {
+            let refused = parse(flag).expect_err("refused beside --load");
+            assert_eq!(
+                refused.kind(),
+                clap::error::ErrorKind::ArgumentConflict,
+                "{flag:?}"
+            );
+        }
     }
 }

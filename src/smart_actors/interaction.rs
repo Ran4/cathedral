@@ -963,11 +963,12 @@ pub fn collect_door_input(
 }
 
 /// What U and H would do at the piece of furniture in reach, for the focus
-/// line: look in it, and ask its owner's leave while the hand may not.
+/// line: look in it, and ask its owner's leave while asking could give it.
 fn furniture_hint(here: &FurnitureHere) -> String {
-    match here.contents {
-        Ok(_) => format!("U: look in {}", here.name),
-        Err(_) => format!("U: look in {} · H: ask leave", here.name),
+    if here.ask_leave {
+        format!("U: look in {} · H: ask leave", here.name)
+    } else {
+        format!("U: look in {}", here.name)
     }
 }
 

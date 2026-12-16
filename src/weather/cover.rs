@@ -9,6 +9,8 @@
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use crate::city::tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y};
+
 const CELL_M: f32 = 2.0;
 const MIN_X: f32 = -620.0;
 const MIN_Z: f32 = -700.0;
@@ -157,6 +159,27 @@ impl PrecipitationOcclusionMap {
             CoverMaterial::Stone,
             true,
         );
+
+        // The Tallage court stair's roof rakes up over the treads to a level
+        // hood over the landing. Each 2 m row it crosses stops the rain at the
+        // roof's uphill end in that row, so nobody on the row stands above it.
+        // A cell takes the roof only when its centre is under it, so on this
+        // 2 m grid the column the treads climb in is covered, while the strip
+        // over the parapet lies in the open court's column and stays wet.
+        let [roof_south, roof_north] = COURT_STAIR_ROOF_Z;
+        let first_row = ((roof_south - MIN_Z) / CELL_M).floor() as usize;
+        let last_row = ((roof_north - MIN_Z) / CELL_M).ceil() as usize;
+        for row in first_row..last_row {
+            let south = (MIN_Z + row as f32 * CELL_M).max(roof_south);
+            let north = (MIN_Z + (row + 1) as f32 * CELL_M).min(roof_north);
+            map.rasterize_rect(
+                Vec2::new(STAIR_ROOF_X[0], south),
+                Vec2::new(STAIR_ROOF_X[1], north),
+                court_stair_roof_y(north),
+                CoverMaterial::Slate,
+                true,
+            );
+        }
 
         // Gate vaults: they are open routes under masonry, not house interiors.
         for (centre, half, height) in [
@@ -455,6 +478,8 @@ mod tests {
             ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
             ("Wickmarket awning", Vec3::new(-15.05, 1.5, 249.55)),
             ("Ford Well roof", Vec3::new(88.0, 1.5, 35.0)),
+            ("Tallage court stair", Vec3::new(-180.55, 2.9, 27.9)),
+            ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
         ] {
             assert!(map.is_sheltered(point), "{name} should be covered");
             assert!(map.sample(point.x, point.z).impact_y > point.y);

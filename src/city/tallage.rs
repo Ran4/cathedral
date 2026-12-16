@@ -56,7 +56,10 @@ const LANDING_Z: f32 = COURT_FOOT_Z + GOING_M * TREADS as f32;
 const PARAPET_M: f32 = 1.3;
 const STAIR_ROOF_M: f32 = 2.6;
 const TREADS_PER_PARAPET_STEP: usize = 3;
-const STAIR_ROOF_X: [f32; 2] = [-181.3, -179.35];
+pub(crate) const STAIR_ROOF_X: [f32; 2] = [-181.3, -179.35];
+/// Where the court stair's roof runs, from the rake's foot to the hood's
+/// end over the landing: `weather::cover` keeps rain off what is under it.
+pub(crate) const COURT_STAIR_ROOF_Z: [f32; 2] = [COURT_FOOT_Z - 0.35, 33.05];
 
 /// The hoist hangs over the middle of the loading stone, off the front.
 const FRONT_X: f32 = -196.3;
@@ -392,7 +395,7 @@ fn wall_the_court_stair(blocks: &mut Vec<Block>) {
             stuff,
             STAIR_ROOF_X,
             [hood_y + y, hood_y + y + 0.06],
-            [LANDING_Z - 0.04, 33.05],
+            [LANDING_Z - 0.04, COURT_STAIR_ROOF_Z[1]],
         ));
     }
 }
@@ -400,6 +403,12 @@ fn wall_the_court_stair(blocks: &mut Vec<Block>) {
 /// The line the court stair's nosings lie on.
 fn nosing_y(z: f32) -> f32 {
     RISE_M + (z - COURT_FOOT_Z) * RISE_M / GOING_M
+}
+
+/// The underside of the court stair's roof at `z`: raked over the treads,
+/// level over the landing.
+pub(crate) fn court_stair_roof_y(z: f32) -> f32 {
+    nosing_y(z.min(LANDING_Z)) + STAIR_ROOF_M
 }
 
 /// What stops a head under the court stair's raked roof: a box over each
@@ -514,7 +523,7 @@ pub(super) fn build_tallage(
         });
         add_oriented_box(mesh, (min + max) * 0.5, (max - min) * 0.5, Vec2::X);
     }
-    let rake = [COURT_FOOT_Z - 0.35, LANDING_Z];
+    let rake = [COURT_STAIR_ROOF_Z[0], LANDING_Z];
     for (stuff, x, up, thickness) in [
         (Timber, STAIR_ROOF_X, STAIR_ROOF_M, 0.06),
         (Slate, STAIR_ROOF_X, STAIR_ROOF_M + 0.06, 0.06),

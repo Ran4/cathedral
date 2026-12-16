@@ -2042,8 +2042,13 @@ fn process_engine_message(
                     hud.set_npc_voice_backend(requested);
                     hud.toast(format!("NPC voices: {}", requested.name().to_uppercase()));
                 } else {
-                    let code = truncate_owned(error_code.unwrap_or_else(|| "error".into()), 64);
-                    hud.toast(format!("{code}: {}", truncate_owned(message, 260)));
+                    // As with every other refusal: the reason is the toast,
+                    // the engine's code is for the log.
+                    info!(
+                        "[smart actors] NPC voice selection {request_id} refused ({}): {message}",
+                        error_code.as_deref().unwrap_or("error")
+                    );
+                    hud.toast(truncate_owned(message, 260));
                 }
                 return;
             }
@@ -3377,6 +3382,38 @@ mod tests {
         assert!(!tts_selection_is_usable(&runtime));
         runtime.tts_selected = bridge::TtsBackend::Cloud;
         assert!(tts_selection_is_usable(&runtime));
+    }
+
+    /// A refused voice selection toasts the engine's reason alone, as every
+    /// other refusal does, and keeps the voice it had. The fake voices take
+    /// every backend, so the engine's refusal that answers the pending
+    /// selection's id is the one for an agreement nobody offered: the host
+    /// knows the answer by its id alone.
+    #[test]
+    fn a_refused_voice_selection_toasts_only_the_reason() {
+        let mut app = ready_fake_plugin_app();
+        let before = app.world().resource::<SmartActorRuntime>().tts_selected;
+        app.world_mut()
+            .resource_mut::<SmartActorRuntime>()
+            .tts_selection_pending = Some(("tts-mode-9".into(), bridge::TtsBackend::Cloud));
+        app.world()
+            .resource::<bridge::BridgeHandle>()
+            .try_send(bridge::BridgeCommand::PlayerAgree {
+                request_id: "tts-mode-9".into(),
+                agreement: "no_such_agreement".into(),
+            })
+            .expect("the command queue has room");
+        update_until(&mut app, "the refusal", |app| {
+            app.world()
+                .resource::<SmartActorRuntime>()
+                .tts_selection_pending
+                .is_none()
+        });
+        assert_eq!(toast(&app).as_deref(), Some("there is no such agreement"));
+        assert_eq!(
+            app.world().resource::<SmartActorRuntime>().tts_selected,
+            before
+        );
     }
 
     /// The player, Ilse (holding a copper coin) and Frans, close together.
@@ -5060,8 +5097,14 @@ mod tests {
     #[test]
     fn leave_covers_the_chest_not_the_desk_and_runs_out() {
         let mut app = ready_dev_rooms_app_saving_to(test_saves_dir());
-        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
+        stand_player_at(&mut app, BEFORE_THE_DESK, 0.0);
         let keeper = keeper_at_her_post(&mut app);
+        // The desk is never searched, so neither U's reason nor the focus
+        // line sends the player to ask.
+        reach(&mut app, "dev_desk", Err(format!("the desk is {keeper}'s")));
+        assert_eq!(focus_line(&app), "U: look in the desk");
+
+        stand_player_at(&mut app, BEFORE_THE_CHEST, 0.0);
         let ask_leave = format!("the chest is {keeper}'s; ask leave");
         reach(&mut app, "dev_chest", Err(ask_leave.clone()));
         assert_eq!(focus_line(&app), "U: look in the chest · H: ask leave");
@@ -6217,8 +6260,8 @@ mod tests {
             sight_sent(app) == Some(Sighting::Walled)
         });
         let why = format!(
-            "{keeper} passed behind a wall; the packet sealed with a red cross's identity through \
-             that interval is unverified"
+            "{keeper} passed behind a wall; the packet sealed with a red cross was out of sight \
+             through that interval, so its identity is unverified"
         );
         update_until(&mut app, "the watch broken off", |app| {
             broken_off(the_watch(app).1).as_ref() == Some(&why)
@@ -6241,8 +6284,8 @@ mod tests {
         tap_overlay_key(&mut app, journal_key());
         assert_eq!(sight_sent(&app), Some(Sighting::Away));
         let why = format!(
-            "you lost sight of {keeper}; the packet sealed with a red cross's identity through \
-             that interval is unverified"
+            "you lost sight of {keeper}; the packet sealed with a red cross was out of sight \
+             through that interval, so its identity is unverified"
         );
         update_until(&mut app, "the watch broken off", |app| {
             broken_off(the_watch(app).1).as_ref() == Some(&why)
@@ -6300,7 +6343,8 @@ mod tests {
     /// brought to one, and once made an agreement says when it is due and
     /// whether its payment is outstanding. Each matter says its lodging is
     /// sealed, and the one the hush withholds says lodging it breaks the
-    /// hush. The player's watch is listed in the second person; an overlay
+    /// player's agreement with its payer, whose terms are listed once. The
+    /// player's watch is listed in the second person; an overlay
     /// over it breaks it off, which is toasted and listed.
     #[test]
     fn the_case_tab_shows_due_favour_seal_and_watch_rows() {
@@ -6404,7 +6448,7 @@ mod tests {
         assert_eq!(
             controls(&mut app),
             [
-                "Case agree: dev_after_amends: Agree to this",
+                "Case agree: dev_after_amends: Bring them to agree",
                 "Case agree: dev_after_favour: Call in this favour",
                 "Case agree: dev_after_hush: Agree to this",
             ]
@@ -6428,8 +6472,9 @@ mod tests {
         let outstanding = format!("Due at {}; payment outstanding", waning(today));
         assert!(shown.contains(&due), "{shown:?}");
         assert!(shown.contains(&outstanding), "{shown:?}");
-        let breaks = format!("Lodging this breaks: {hush}");
+        let breaks = format!("Lodging this breaks your agreement with {seller}");
         assert_eq!(shown.iter().filter(|text| **text == breaks).count(), 1, "{shown:?}");
+        assert_eq!(shown.iter().filter(|text| **text == hush).count(), 1, "{shown:?}");
         assert_eq!(
             controls(&mut app),
             ["Case agree: dev_after_favour: Call in this favour"]
@@ -6498,6 +6543,57 @@ mod tests {
         update_until(&mut app, "the focus line with leave", |app| {
             let line = focus_line(&*app);
             line.contains("O: close the north gallery door") && !line.contains("H: ask leave")
+        });
+    }
+
+    /// Leave its owner has withdrawn is not to be had by asking (M11): at the
+    /// door the focus line keeps O and stops offering H, and H, pressed
+    /// anyway, says she has withdrawn it.
+    #[test]
+    fn a_withdrawn_leave_offers_no_h() {
+        let mut app = ready_dev_aftermath_app();
+        let rooms = cathedral_sim::rooms::Rooms::parse(cathedral_sim::rooms::ROOMS_JSON)
+            .expect("rooms.json parses");
+        let gallery = rooms
+            .nodes
+            .iter()
+            .find(|node| node.id == "gallery_b")
+            .expect("a rooms.json node")
+            .at;
+        let owner = in_the_sim(&mut app, |sim| {
+            let player = sim.player_id().expect("one player").clone();
+            let her = cathedral_sim::ActorId::from_raw("p0091");
+            sim.things
+                .grants
+                .retain(|grant| !(grant.to == player && grant.scope == "dev_door_b"));
+            let me = &mut sim.characters.get_mut(&player).expect("the player").state;
+            me.knows.insert(her.clone());
+            sim.characters[&her].sheet.name.clone()
+        });
+        stand_player_at(&mut app, gallery.as_vec3(), 0.0);
+        update_until(&mut app, "the focus line offering H", |app| {
+            focus_line(&*app).contains("O: open the north gallery door · H: ask leave")
+        });
+
+        in_the_sim(&mut app, |sim| {
+            let player = sim.player_id().expect("one player").clone();
+            let now = sim.current_time.expect("a clock").game_days();
+            sim.things.grants.push(cathedral_sim::things::Grant {
+                to: player,
+                scope: "dev_door_b".to_string(),
+                until: now,
+                withdrawn: true,
+            });
+        });
+        update_until(&mut app, "the focus line without H", |app| {
+            let line = focus_line(&*app);
+            line.contains("O: open the north gallery door") && !line.contains("H: ask leave")
+        });
+        tap_overlay_key(&mut app, KeyCode::KeyH);
+        let withdrawn =
+            format!("{owner} has withdrawn leave for you to pass the north gallery door, since ");
+        update_until(&mut app, "the withdrawn refusal", |app| {
+            toast(app).is_some_and(|text| text.starts_with(&withdrawn))
         });
     }
 

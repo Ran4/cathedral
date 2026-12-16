@@ -301,7 +301,7 @@ pub fn may_open(world: &World, actor: &ActorId, furniture: &str) -> Result<Furni
 /// is theirs, or they hold its owner's live leave for it or, for the player,
 /// leave on a finding. A refusal names its reason: leave withdrawn, leave on
 /// the finding run out, leave that covers another of the owner's, leave run
-/// out, or none ever asked for.
+/// out, or none ever asked for, with "ask leave" only of an owner who gives it.
 pub(crate) fn owner_consents(
     world: &World,
     actor: &ActorId,
@@ -367,6 +367,8 @@ pub(crate) fn owner_consents(
             "your leave to {verb} {name} ran out at {}",
             clock_stamp(lapsed.until)
         ),
+        // Asking is no use with an owner who never gives leave.
+        (None, None, None, None) if owned.leave_hours.is_none() => format!("{name} is {owner}'s"),
         (None, None, None, None) => format!("{name} is {owner}'s; ask leave"),
     };
     Err(ActionError::new(ActionErrorCode::NotOwner, reason))
@@ -375,6 +377,40 @@ pub(crate) fn owner_consents(
 /// Whether `grant` is leave now: not withdrawn, and not yet run out.
 fn live_grant(world: &World, grant: &Grant) -> bool {
     !grant.withdrawn && live(world, grant.until)
+}
+
+/// Whether asking could give `actor` leave to `verb` `scope`, the piece of
+/// furniture or the door called `name`, which [`owner_consents`] refuses
+/// them now: its owner gives leave at all and has not withdrawn theirs for
+/// good. The host's focus line offers H only then.
+pub(crate) fn leave_to_ask(
+    world: &World,
+    actor: &ActorId,
+    scope: &str,
+    name: &str,
+    verb: &str,
+) -> bool {
+    world
+        .things
+        .owners
+        .get(scope)
+        .is_some_and(|owned| owned.leave_hours.is_some())
+        && owner_consents(world, actor, scope, name, verb).is_err()
+        && withdrawn_grant(world, actor, scope).is_none()
+}
+
+/// The owner's withdrawal of `actor`'s leave for `scope`, a door or a piece
+/// of furniture, if they have withdrawn it: for good, so asking is no use.
+fn withdrawn_grant<'a>(
+    world: &'a World,
+    actor: &ActorId,
+    scope: &str,
+) -> Option<&'a Grant> {
+    world
+        .things
+        .grants
+        .iter()
+        .find(|grant| grant.to == *actor && grant.scope == scope && grant.withdrawn)
 }
 
 /// "The keeper has withdrawn leave for you to pass the north gallery door,
@@ -539,7 +575,8 @@ fn moved(
 /// leave to search it or pass it. The owner's authored leave is the consent,
 /// given when the player asks (D04): it lasts the owner's `leave_hours` from
 /// now and replaces any leave `actor` had for it. The owner must be present
-/// and in earshot of them, except to hear that they have withdrawn it.
+/// and in earshot of them, except to hear that they have withdrawn it or
+/// never give it.
 pub fn ask_leave(
     world: &mut World,
     actor: &ActorId,
@@ -564,21 +601,10 @@ pub fn ask_leave(
     };
     let owner = cap_first(&identify(asker, them));
     let asked_by = identify(them, asker);
-    if let Some(withdrawn) = world
-        .things
-        .grants
-        .iter()
-        .find(|grant| grant.to == *actor && grant.scope == scope && grant.withdrawn)
-    {
+    if let Some(withdrawn) = withdrawn_grant(world, actor, scope) {
         return refuse(
             ActionErrorCode::NotOwner,
             withdrawn_leave(&owner, verb, &name, withdrawn.until),
-        );
-    }
-    if knowledge::player_in_earshot(world, &owned.owner) != Some(actor) {
-        return refuse(
-            ActionErrorCode::OutOfRange,
-            format!("{owner} is not here to ask"),
         );
     }
     let Some(hours) = owned.leave_hours else {
@@ -588,6 +614,12 @@ pub fn ask_leave(
         };
         return refuse(ActionErrorCode::InvalidAction, never);
     };
+    if knowledge::player_in_earshot(world, &owned.owner) != Some(actor) {
+        return refuse(
+            ActionErrorCode::OutOfRange,
+            format!("{owner} is not here to ask"),
+        );
+    }
     let Some(time) = world.current_time else {
         return refuse(
             ActionErrorCode::InvalidAction,
@@ -1003,7 +1035,7 @@ pub fn sighted(world: &mut World, actor: &ActorId, sighting: Sighting) -> Option
     }
     let who = watched_name(world, &watch.actor);
     let unverified = format!(
-        "the {}'s identity through that interval is unverified",
+        "the {} was out of sight through that interval, so its identity is unverified",
         object_name(world, &watch.item)
     );
     let why = if watch.actor == *actor && sighting == Sighting::Walled {
@@ -1234,13 +1266,7 @@ fn withdraw_leave(world: &mut World, now: f64) -> Vec<String> {
                 .iter()
                 .any(|fact| knowledge::holds(world, &owned.owner, fact).is_some())
         })
-        .filter(|(scope, _)| {
-            !world
-                .things
-                .grants
-                .iter()
-                .any(|grant| grant.to == player && grant.scope == **scope && grant.withdrawn)
-        })
+        .filter(|(scope, _)| withdrawn_grant(world, &player, scope).is_none())
         .map(|(scope, owned)| (scope.clone(), owned.owner.clone()))
         .collect();
     let mut lines = Vec::with_capacity(due.len());

@@ -424,7 +424,7 @@ fn may_open_asks_reach_then_leave_then_the_lock() {
     // Whose it is comes before the lock.
     assert_eq!(
         refused(open(&world, &you, "dev_desk")),
-        (NotOwner, "the desk is OWNER's; ask leave".into())
+        (NotOwner, "the desk is OWNER's".into())
     );
 
     things::ask_leave(&mut world, &you, "dev_chest").expect("leave for the chest");
@@ -444,7 +444,7 @@ fn may_open_asks_reach_then_leave_then_the_lock() {
     );
     assert_eq!(
         refused(open(&world, &you, "dev_desk")),
-        (NotOwner, "the desk is OWNER's; ask leave".into())
+        (NotOwner, "the desk is OWNER's".into())
     );
 
     // The owner's own desk wants its key in hand, not in the mouth.
@@ -555,14 +555,17 @@ fn leave_is_asked_of_an_owner_in_earshot() {
         (OutOfRange, "OWNER is not here to ask".into()),
         "a floor and a shut door away"
     );
-    place(&mut world, &owner, HALL_POST);
+    let never = (
+        InvalidAction,
+        "OWNER will not have the desk searched".to_string(),
+    );
     assert_eq!(
         refused(ask(&mut world, "dev_desk")),
-        (
-            InvalidAction,
-            "OWNER will not have the desk searched".into()
-        )
+        never,
+        "away, an owner who never gives leave is not sought"
     );
+    place(&mut world, &owner, HALL_POST);
+    assert_eq!(refused(ask(&mut world, "dev_desk")), never);
     world.current_time = None;
     assert_eq!(
         refused(ask(&mut world, "dev_chest")),
@@ -794,8 +797,9 @@ fn the_players_hand_takes_puts_and_asks_leave_by_command() {
 
 /// The `Things` message: nothing until there is something to say, then the
 /// nearest piece in reach with what lies in it, or why the player may not
-/// look, and the words of every document they hold. It is sent again only
-/// when it changes: a step, a take, leave given and leave run out.
+/// look and whether asking leave could help, and the words of every document
+/// they hold. It is sent again only when it changes: a step, a take, leave
+/// given and leave run out.
 #[test]
 fn the_things_message_says_what_the_player_reads_and_reaches() {
     let mut engine = hall_engine();
@@ -856,6 +860,7 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
         found(&here),
         ("dev_shelf", Ok(vec!["letter to the hall".to_string()]))
     );
+    assert!(!here.ask_leave, "nobody owns the shelf");
     assert_eq!(step(&mut engine, 1.5, BY_THE_SHELF, None), None, "unchanged");
 
     let (papers, here) = step(
@@ -870,10 +875,12 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
 
     let (papers, here) = step(&mut engine, 2.5, BY_THE_CHEST, None).expect("at the chest");
     assert_eq!(papers, [paper.clone()]);
+    let here = here.expect("in reach");
     assert_eq!(
-        found(&here.expect("in reach")),
+        found(&here),
         ("dev_chest", Err("the chest is OWNER's; ask leave".into()))
     );
+    assert!(here.ask_leave, "its owner gives an hour's leave");
     let (_, here) = step(
         &mut engine,
         3.0,
@@ -881,18 +888,28 @@ fn the_things_message_says_what_the_player_reads_and_reaches() {
         Some(("dev_chest", FurnitureOp::AskLeave)),
     )
     .expect("leave given");
+    let here = here.expect("in reach");
     assert_eq!(
-        found(&here.expect("in reach")),
+        found(&here),
         ("dev_chest", Ok(vec!["deed of the yard".to_string()]))
     );
+    assert!(!here.ask_leave, "leave in hand");
     let (_, here) = step(&mut engine, 64.0, BY_THE_CHEST, None).expect("leave run out");
+    let here = here.expect("in reach");
     assert_eq!(
-        found(&here.expect("in reach")),
+        found(&here),
         (
             "dev_chest",
             Err("your leave to search the chest ran out at 08:03 on day 3".into())
         )
     );
+    assert!(here.ask_leave, "asking again gives it again");
+
+    // The desk is never searched: shut, but asking is no use, so not offered.
+    let (_, here) = step(&mut engine, 64.25, BY_THE_DESK, None).expect("at the desk");
+    let here = here.expect("in reach");
+    assert_eq!(found(&here), ("dev_desk", Err("the desk is OWNER's".into())));
+    assert!(!here.ask_leave);
 
     assert_eq!(
         step(&mut engine, 64.5, BELOW, None),
@@ -1309,9 +1326,9 @@ fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
     let open = |world: &World, who: &ActorId, piece: &str| {
         things::may_open(world, who, piece).map(|piece| piece.id)
     };
-    let ask_leave = (NotOwner, "the desk is OWNER's; ask leave".to_string());
+    let theirs = (NotOwner, "the desk is OWNER's".to_string());
     assert_eq!(leave(&world, &desk), None);
-    assert_eq!(refused(open(&world, &you, "dev_desk")), ask_leave);
+    assert_eq!(refused(open(&world, &you, "dev_desk")), theirs);
 
     found_in_full(&mut world, "test_desk", 0.0);
     world.inquiries[0]
@@ -1320,7 +1337,7 @@ fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
         .expect("found")
         .missing = vec![Support::IndependentSource];
     assert_eq!(leave(&world, &desk), None, "a finding still wanting gives none");
-    assert_eq!(refused(open(&world, &you, "dev_desk")), ask_leave);
+    assert_eq!(refused(open(&world, &you, "dev_desk")), theirs);
 
     found_in_full(&mut world, "test_desk", 0.0);
     assert_eq!(leave(&world, &desk), Some((120, true)));
@@ -1333,7 +1350,7 @@ fn a_finding_leave_passes_the_owner_not_the_lock_until_it_lapses() {
     );
     assert_eq!(
         refused(open(&world, &clerk, "dev_desk")),
-        ask_leave,
+        theirs,
         "it is the player's alone"
     );
     world
@@ -1949,8 +1966,8 @@ fn a_carrier_first_seen_at_the_piece_with_the_thing_is_watched_from_there() {
 /// errand over with it still in them, breaks it off at the next tick.
 #[test]
 fn a_wall_a_glance_away_or_a_handoff_breaks_a_watch_at_once() {
-    let unverified =
-        "the packet sealed with a red cross's identity through that interval is unverified";
+    let unverified = "the packet sealed with a red cross was out of sight through that interval, \
+                      so its identity is unverified";
 
     let (mut world, _, owner, _) = watching();
     let why = format!("OWNER passed behind a wall; {unverified}");

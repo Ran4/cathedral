@@ -337,6 +337,10 @@ A round leg's `at` may name a rooms node by its id ("the pledge loft", "the
 comparison room") once places and sites have been tried. Inside a space,
 `World::cover_label` reads "a roof", so the sheet's weather line, the inspector
 and `World::is_sheltered` never tell somebody indoors that it rains on them.
+The court stair and its landing are not a space (one there would take in the
+court door's outer side probe); their roof is the private shelter
+`tallage_court_stair` in `shelters.json`, which `cover_label` reads as any
+shelter and which nobody is ever sent to.
 
 **Doors.** `World::door_states` (saved, seeded once from rooms.json by
 `Engine::new`, never on a restore) holds each threshold as open, closed or
@@ -423,8 +427,10 @@ live `Grant` for that piece (`things::owner_consents`); and a held key fits its
 lock. A grant never opens a lock. `take`, `put` and `ask_leave` (the player's
 `EngineCommand::PlayerFurniture`; not verbs) ask it again as they commit, so
 leave that ran out or a step away refuses the act itself. `ask_leave` needs
-the owner present and in the player's earshot and replaces that person's leave
-for the piece; a lapsed grant is kept so a refusal can say when it ran out.
+the owner present and in the player's earshot, except to hear that they never
+give leave or have withdrawn it, and replaces that person's leave for the
+piece; a lapsed grant is kept so a refusal can say when it ran out. A refusal
+says "ask leave" only of an owner who gives it.
 An owner row or a grant may name a door instead (`door` in the pack): its
 leave is leave to pass, and `rooms::operate_door` opens or unlocks an owned
 door for the player only through `owner_consents`; closing, locking, every
@@ -435,9 +441,12 @@ asked or when their leave ran out; asking never replaces it, and the refusal
 says since when), and an
 owned door left open to a player with no live leave is shut on the next poll
 unless somebody stands in its doorway. `EngineMessage::Things.door_leave`
-names the owned door in the player's reach they may not pass now, for the
-host's "H: ask leave". A thing whose keeper owns the piece it
-lies in is taken out by the keeper alone.
+names the owned door in the player's reach they may not pass now, and
+`FurnitureHere.ask_leave` says the same of the piece in reach, for the host's
+"H: ask leave", only while asking could help (`things::leave_to_ask`): not
+when the owner never gives leave or has withdrawn it, though pressing H still
+gives the refusal. A thing whose keeper owns the
+piece it lies in is taken out by the keeper alone.
 A take or put is a `take_thing` / `put_thing` world event, with the thing and
 the piece in its `text`, for everyone in earshot; it mints nothing, and an
 acting NPC remembers its own act. `texts` holds each document's title and
@@ -544,9 +553,10 @@ of a carrier still within reach of the piece they just took the thing from, sinc
 host samples the body it shows, which arrives a poll or more after the take (never after a
 watch of that thing was broken off, nor for a favour's carry); the first sample of them not
 `Seen`, or of anybody else, breaks it off at once in what the player saw ("… passed behind
-a wall; the …'s identity through that interval is unverified"), and so does the thing
-leaving the carrier's whole hands or the errand ending with no put (`tick`). The put holds
-it. Held where the errand meant the thing to go (`to`, not a warning's `put_in`), an errand
+a wall; the … was out of sight through that interval, so its identity is unverified"),
+and so does the thing leaving the carrier's whole hands or the errand ending with no
+put (`tick`). The put holds it. Held where the errand meant the thing to go (`to`, not a
+warning's `put_in`), an errand
 with `watched` installs that standing fact, about its actor, seeded to the player alone, and
 `knowledge::recount` gives the player their own account, origin the player: a matter may
 list it, with the player its one witness. `tick` forgets the sample whenever there is
@@ -691,7 +701,10 @@ is refused, "that favour has been called in already".
 
 `EngineMessage::Case` carries the player's finding orders, each step dated,
 every agreement once offered (between two of the cast too, "{Payer} pays
-{payee} — …"), each with when it falls due (or that the player breached it
+{payee} — …"), each with its other party as the player knows them
+(`other_party`: the payee when the player pays, the payer when the player is
+paid, none between two of the cast; a projection, never saved), when it
+falls due (or that the player breached it
 and it breaks then), whether it is a favour, the matters it withholds and the
 facts whose telling would breach it now, and the player's watch, as an examination whose examiner
 is "You". Orders and agreements are

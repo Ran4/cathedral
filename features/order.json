@@ -54,6 +54,10 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/",
+            "when": "2026-12-16T0810"
+        },
+        {
             "path": "features/implemented/animal_visuals_and_animation.md",
             "when": "2026-09-07T0357"
         },

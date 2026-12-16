@@ -110,6 +110,10 @@ pub const DEFAULT_STT_STREAM_GRACE_SECONDS: f64 = 2.0;
 pub const MIN_STT_STREAM_GRACE_SECONDS: f64 = 0.2;
 /// `command_result.message` is truncated here (`server.py:980`).
 pub const MAX_COMMAND_MESSAGE_CHARS: usize = 300;
+/// A player action's successful reply is cut here instead: an ask or a
+/// telling answered with several accounts keeps every one whole on the Case
+/// tab.
+pub const MAX_COMMAND_REPLY_CHARS: usize = 2000;
 /// `tts_failed.reason` is truncated here (`server.py:2018`).
 pub const MAX_TTS_FAILURE_REASON_CHARS: usize = 160;
 
@@ -1048,7 +1052,8 @@ pub enum EngineMessage {
         /// ([`crate::things::watch_target`]).
         watch: Option<ActorId>,
         /// The owned door in the player's reach whose owner does not let them
-        /// pass it now, which H asks leave of (M10).
+        /// pass it now, gives leave at all and has not withdrawn theirs for
+        /// good, which H asks leave of (M10).
         door_leave: Option<String>,
     },
     /// A former `[smart actors] …` stderr line; the host logs it.
@@ -1073,6 +1078,10 @@ pub struct FurnitureHere {
     /// "the shelf".
     pub name: String,
     pub contents: Result<Vec<ItemSnapshot>, String>,
+    /// Whether H could get leave to search it: its owner does not let the
+    /// player now, gives leave at all, and has not withdrawn it for good
+    /// ([`crate::things::leave_to_ask`]).
+    pub ask_leave: bool,
 }
 
 /// One matter under inquiry, as the player's record shows it.
@@ -1190,6 +1199,10 @@ pub struct CaseAgreement {
     pub id: String,
     /// Who pays whom, and the bargain in words.
     pub line: String,
+    /// The party the player made or would make it with, as the player knows
+    /// them: the payee when the player pays, the payer when the player is
+    /// paid. `None` between two of the cast.
+    pub other_party: Option<String>,
     pub state: crate::agreements::AgreementState,
     /// When it falls due, until it is decided: "falls due at High Wick, day
     /// 2 if agreed now", "due at High Wick, day 2; payment outstanding", or a
@@ -3438,7 +3451,7 @@ impl Engine {
                     request_id: request_id.to_string(),
                     success: true,
                     error_code: None,
-                    message: truncate_chars(&line, MAX_COMMAND_MESSAGE_CHARS),
+                    message: truncate_chars(&line, MAX_COMMAND_REPLY_CHARS),
                 });
             }
             Err(error) => {
@@ -6023,6 +6036,13 @@ impl Engine {
                     let payer = cap_first(&name(&agreement.payer));
                     format!("{payer} pays {} — {}", name(&agreement.payee), agreement.terms)
                 },
+                other_party: if agreement.payer == *player {
+                    Some(name(&agreement.payee))
+                } else if agreement.payee == *player {
+                    Some(name(&agreement.payer))
+                } else {
+                    None
+                },
                 state: agreement.state,
                 due: crate::agreements::due_line(world, agreement),
                 favour: agreement.carry.is_some(),
@@ -6114,6 +6134,13 @@ impl Engine {
                             .collect()
                     })
                     .map_err(|refusal| refusal.message),
+                ask_leave: crate::things::leave_to_ask(
+                    world,
+                    player_id,
+                    &piece.id,
+                    &piece.name,
+                    "search",
+                ),
             });
         let watch = crate::things::watch_target(world);
         // The nearest door in reach, as the host's O and H pick it.
@@ -6129,8 +6156,7 @@ impl Engine {
                 .filter(|door| door.is_near(at, crate::rooms::DOOR_REACH_M))
                 .min_by(|a, b| across(a).total_cmp(&across(b)))
                 .filter(|door| {
-                    crate::things::owner_consents(world, player_id, &door.id, &door.name, "pass")
-                        .is_err()
+                    crate::things::leave_to_ask(world, player_id, &door.id, &door.name, "pass")
                 })
                 .map(|door| door.id.clone())
         });

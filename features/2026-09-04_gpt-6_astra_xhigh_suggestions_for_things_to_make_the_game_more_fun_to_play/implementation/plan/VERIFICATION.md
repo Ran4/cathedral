@@ -1,4 +1,4 @@
-Status: Case playthroughs V64–V74, kept 2026-10-07 (PLAN_REVIEW item 3). Planned, none run yet.
+Status: Case playthroughs V64–V74, kept 2026-10-07 (PLAN_REVIEW item 3). Run in reduced form by M9–M11 on the fake backend, as route tests on the shipped city and headless drives (each milestone's Status line has the detail): V64–V66, V68–V70, V72 and V74. Partly: V67's empty rack is no ground for the desk, since a search that finds nothing records no account; V73's tools are never redeemed (its favour is one-use and kept once); V70 shows the player nothing of the surety; and V74's reopening was driven on the dev fixture. V71 is a human session and, with a look under live LLM cognition, is owed as [M11](M11_playtest_and_release.md)'s acceptance check 1.
 
 # Case playthroughs
 

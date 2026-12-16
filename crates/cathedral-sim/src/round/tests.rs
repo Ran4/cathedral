@@ -8393,6 +8393,11 @@ fn every_committed_shelter_has_a_valid_route_node_and_walkable_spread_point() {
             "{} route node",
             shelter.id
         );
+        // Deliberately skipped: a private shelter is never a destination, so
+        // nobody is ever routed to it or spread inside it.
+        if shelter.access != ShelterAccess::Public {
+            continue;
+        }
         let target = shelter_spread_target(&nav, shelter, &actor, index)
             .unwrap_or_else(|| panic!("{} has no walkable spread point", shelter.id));
         assert!(shelter.contains(target), "{} target {target:?}", shelter.id);
@@ -8402,6 +8407,30 @@ fn every_committed_shelter_has_a_valid_route_node_and_walkable_spread_point() {
             shelter.id
         );
     }
+}
+
+/// The court stair and its landing are under a roof, so nobody on them is
+/// told it rains on them or sent off to shelter; the court beside it is open.
+#[test]
+fn the_court_stair_is_private_cover() {
+    let shelters =
+        crate::ShelterMap::from_json_str(include_str!("../../../../assets/world/shelters.json"))
+            .expect("committed shelter data loads");
+    for on_the_stair in [Vec3::new(-180.55, 1.3, 27.0), Vec3::new(-180.55, 3.3, 32.4)] {
+        assert_eq!(
+            shelters.label_at(on_the_stair),
+            Some("the court stair roof"),
+            "{on_the_stair:?}"
+        );
+        assert_eq!(
+            shelters.at(on_the_stair).map(|shelter| shelter.access),
+            Some(ShelterAccess::Private)
+        );
+    }
+    assert_ne!(
+        shelters.label_at(Vec3::new(-178.5, 0.9, 28.0)),
+        Some("the court stair roof")
+    );
 }
 
 #[test]

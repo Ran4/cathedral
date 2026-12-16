@@ -1,4 +1,4 @@
-Status: GDD/implementation plan delivered; plan reviewed 2026-10-04 and accepted 2026-10-07 ([PLAN_REVIEW](implementation/plan/PLAN_REVIEW.md), D08), now M0–M11; M0 closed, M1–M2 implemented (2026-10-04); no quest gameplay shipped yet.
+Status: GDD/implementation plan delivered; plan reviewed 2026-10-04 and accepted 2026-10-07 ([PLAN_REVIEW](implementation/plan/PLAN_REVIEW.md), D08), M0–M11; M0 closed and M1–M11 implemented (M11 on 2026-12-16). The quest ships as `assets/world/alibi_in_stone.json`, on in a fresh world. Pending: the developer's playtest ([M11](implementation/plan/M11_playtest_and_release.md) acceptance check 1) and a look with live LLM cognition.
 
 # An Alibi in Stone
 
