@@ -20,6 +20,21 @@ Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
 plus `CATHEDRAL_HEADLESS=1`. Under the cap a debug rebuild takes tens of minutes and
 the game needs ~60 s to show a city frame, so batch your checks.
 
+The everyday `cargo test --workspace` skips the 35 slowest tests (most of
+`pollen_cadence`, the longest `checkpoints` scenarios, five sim and one game unit
+test, each in its file's `mod slow`) and takes about 9 minutes under the cap. An
+acceptance gate runs both, about 40 minutes together:
+
+```sh
+cargo test --workspace
+cargo test --workspace -- --ignored slow::
+```
+
+Never use `--include-ignored`, or `--ignored` without the `slow::` filter: the
+other nine ignored tests rewrite assets, need a committed tree or call the paid
+LLM provider. Prefer `--workspace` to `-p <crate>` in jobs, since a different
+feature set rebuilds the crate.
+
 ## An Alibi in Stone
 
 The [plan](features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/README.md)
