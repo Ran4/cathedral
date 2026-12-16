@@ -35,7 +35,7 @@ CATHEDRAL_DRIVE='wait-online; weather clear; tp -215 95 160 0 -50; sleep 3; shot
 cargo run > /tmp/alibi_plan_tallage_survey.log 2>&1
 ```
 
-The renderer logged software-only support at `09:43:47 UTC`. Drive reached `shot plan_tallage_overview` at its 11.7-second mark and then hit the 120-second watchdog. The directory [session 777 screenshots](../../../../../logs/session_777_2026-09-05_11_43_46/screenshots/) was empty when checked. The run also logged cursor-confinement and audio-loader errors. No claim is made about their cause beyond the recorded messages; they were not repaired by this planning pass.
+The renderer logged software-only support at `09:43:47 UTC`. Drive reached `shot plan_tallage_overview` at its 11.7-second mark and then hit the 120-second watchdog. The directory [session 777 screenshots](../../../../../../logs/session_777_2026-09-05_11_43_46/screenshots/) was empty when checked. The run also logged cursor-confinement and audio-loader errors. No claim is made about their cause beyond the recorded messages; they were not repaired by this planning pass.
 
 The headless flag was used throughout. No synthetic desktop input was sent. This failed run was not retried as a slow software-rendering benchmark. The useful fallback was to illustrate the actual cadastral/navigation source, explicitly labeled as such.
 

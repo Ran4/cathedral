@@ -10,7 +10,7 @@ Check it with a grep over engine code for the cast's IDs and names (`fc9rn`, `fl
 
 ## Boundary with the separate keys proposal
 
-[Keys and locked places](../../../keys_and_locked_places.md) still says "SPEC ONLY — unimplemented", and its milestone numbers are local to that feature. This plan absorbs a required subset; it does not mark that feature shipped.
+[Keys and locked places](../../../../keys_and_locked_places.md) still says "SPEC ONLY — unimplemented", and its milestone numbers are local to that feature. This plan absorbs a required subset; it does not mark that feature shipped.
 
 | Required behaviour | Owner here | Boundary |
 |---|---|---|

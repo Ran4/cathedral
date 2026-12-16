@@ -39,7 +39,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = HERE.parents[2]
 FIGURES = HERE / "figures"
 PREVIEWS = HERE / "previews"
 STEM = "an_alibi_in_stone_gdd"

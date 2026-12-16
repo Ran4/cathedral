@@ -74,7 +74,7 @@ submit without sudo:
 ```sh
 uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
   scripts/capped_verification/worker.py submit \
-  --runner features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py \
+  --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py \
   --run-name 20261007-example-01
 ```
 

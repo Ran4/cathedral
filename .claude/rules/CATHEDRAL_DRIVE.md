@@ -301,7 +301,8 @@ its reason on the HUD. The page's buttons:
   (a step out of reach, a paper out of your hands, a stop never reached),
   which gives nothing.
 - `click Case agree: <agreement id>` — take up an agreement the AGREEMENTS
-  block offers (its `Agree to this` button, shown while it is offered), with
+  block offers (its `Agree to this` button, `Bring them to agree` on a row
+  between two of the cast, shown while it is offered), with
   its other party in earshot (`frame e7mil 3`). The payer's sparks are put by
   until its office; a refusal toasts why (`… has not got 3 sparks to put by`).
   An `upfront` row pays on agreeing instead, and a row between two of the
@@ -362,8 +363,9 @@ and `key KeyL` locks or unlocks it; the focus line says which, and a refusal
 toasts its reason (`no key you hold fits the inner door`). A door a pack
 gives an owner opens or unlocks to you only on the owner's live leave: with
 no piece of furniture in reach, `key KeyH` asks the owner, who must be in
-earshot (the focus line adds ` · H: ask leave` while it is wanting), and once
-the owner withdraws it for good, O and H are both refused as withdrawn.
+earshot (the focus line adds ` · H: ask leave` while it is wanting and the
+owner still gives it), and once the owner withdraws it for good the focus line
+drops H, and O and H are both refused as withdrawn.
 `CATHEDRAL_CASE_PACKS=world/dev_rooms.json` posts three people there for their
 
 Dayspring leg — Renna Stott (`p00ao`) in the hall, and through the Waning too
@@ -378,7 +380,8 @@ still stops you.
 The hall's furniture (M6) is the shelf, the desk and the chest. Within 3 m of
 a piece and in its room, the focus line offers `U: look in the shelf` (only
 when it has nothing else to say), plus ` · H: ask leave` while the piece is
-shut to you. `key KeyU` opens the I-screen with an `In the shelf` section, or
+shut to you and asking could open it (never at a piece whose owner gives no
+leave, such as the desk, nor once leave is withdrawn). `key KeyU` opens the I-screen with an `In the shelf` section, or
 toasts why not (`your leave covers the chest, not the desk`); `key KeyH` asks
 the owner, who must be in earshot, and the leave covers that one piece for
 the owner's hours and never opens a lock. In the section, `click Inv item:
@@ -511,8 +514,9 @@ through the inner door, under the order`), and each new step is toasted.
 REQUESTS gains a row per order (`PENDING` while issued, received or
 suspended, `UNDER WAY` from assigned to escorting, `ACCEPTED` committed,
 `DONE` discharged) and a row per agreement (`PENDING` offered, `ACCEPTED`
-made, `DONE` kept, `BROKEN OFF` broken), and an AGREEMENTS block lists the
-agreements with `Agree to this` beside any still offered.
+made, `UNDER WAY` a favour called in, `DONE` kept, `BROKEN OFF` broken), and an
+AGREEMENTS block lists the agreements with `Agree to this` (`Bring them to
+agree` between two of the cast) beside any still offered.
 
 No drive action stages an order: a finding gives it at the reviewer's bell.
 Lodge on day 2, run at 60× to just short of day 3's Dayspring, and watch at

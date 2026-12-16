@@ -40,7 +40,7 @@ Regenerate from the repository root:
 
 ```sh
 uv run --cache-dir /tmp/cathedral-gdd-uv \
-  features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/generate_gdd.py --open
+  features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/generate_gdd.py --open
 ```
 
 The script runs the design checks, generates the figures and DOCX with `python-docx`, then invokes
@@ -53,7 +53,7 @@ Run only the written quest-model checks:
 
 ```sh
 uv run --cache-dir /tmp/cathedral-gdd-uv \
-  features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/validate_quest.py
+  features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/validate_quest.py
 ```
 
 The original model checks limited **design arithmetic and recipes**, not implemented gameplay.

@@ -5,13 +5,13 @@
 The developer asked for builds to be capped at 40% of one core. Run cargo and the
 game through the persistent `cathedral-alibi-build` system service
 (`scripts/capped_verification/README.md`), not directly. Write a bash job to
-`features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/jobs/<run-name>.sh`
+`features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/jobs/<run-name>.sh`
 (it runs from the repo root; run names can't be reused), then:
 
 ```sh
 uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
   scripts/capped_verification/worker.py submit --run-name <run-name> \
-  --runner features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
+  --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
 ```
 
 Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
@@ -22,9 +22,9 @@ the game needs ~60 s to show a city frame, so batch your checks.
 
 ## An Alibi in Stone
 
-The [plan](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/README.md)
-has M0–M10 shipped and M11 (playtest and release) next. A first attempt at M1–M6 was removed from history on 2026-10-03; read
-[LESSONS_FROM_THE_FIRST_ATTEMPT.md](features/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/LESSONS_FROM_THE_FIRST_ATTEMPT.md)
+The [plan](features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/README.md)
+has M0–M11 shipped and is complete once the developer has playtested it (M11's acceptance check 1). A first attempt at M1–M6 was removed from history on 2026-10-03; read
+[LESSONS_FROM_THE_FIRST_ATTEMPT.md](features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/LESSONS_FROM_THE_FIRST_ATTEMPT.md)
 before working on it.
 
 Untracked user paths to leave alone: `docs/codex_gdd/`, `reference/`,
@@ -66,6 +66,10 @@ cargo run -p cathedral-backends --bin cathedral-headless -- --one-shot FILE  # s
 # a whole game night in a few seconds: every major, 8 wards, the ambient roll
 cargo run -p cathedral-backends --bin cathedral-headless -- \
     --fake --night-office --start-office waning --seconds-per-day 300 --watch-clock 0.6
+# the shipped case for three game days, asserting a coherent city (non-zero exit on a
+# fault); --load SLOT continues a game save
+cargo run -p cathedral-backends --bin cathedral-headless -- \
+    --fake --night-office --cases assets/world/alibi_in_stone.json --start-day 2 --watch-clock 3 --coherence
 ```
 
 stdout is the transcript, the final world state and the run cost in USD;

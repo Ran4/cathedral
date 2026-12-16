@@ -41,7 +41,7 @@ The superseded milestone files (old M3–M19) are in [archive/](archive/), as ed
 
 ## Existing work and ownership
 
-Knowledge and rumour is a separate shared feature, [implemented and accepted on 2026-09-06](../../../implemented/knowledge_and_rumor/README.md). [BASELINE_RECONCILIATION](BASELINE_RECONCILIATION.md) records its actual fact, holder, receipt and journal interfaces. This plan extends that service; it does not build a second fact store.
+Knowledge and rumour is a separate shared feature, [implemented and accepted on 2026-09-06](../../../knowledge_and_rumor/README.md). [BASELINE_RECONCILIATION](BASELINE_RECONCILIATION.md) records its actual fact, holder, receipt and journal interfaces. This plan extends that service; it does not build a second fact store.
 
 Law, movement, items, speech, weather and ordinary NPC rounds already exist. Their implementation is the starting point, including fixes and extensions required by this plan. Historical files under `features/implemented/` are records and must not be rewritten to pretend the new work has shipped.
 
