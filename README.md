@@ -224,4 +224,10 @@ All smart-actor tests are offline; the fake backends never contact a provider:
 cargo fmt --check
 cargo clippy --workspace --all-targets --offline -- -D warnings
 cargo test --workspace --offline
+cargo test --workspace --offline -- --ignored slow::
 ```
+
+The third line skips the slowest tests, each file's `mod slow`; the fourth runs
+only those, and an acceptance gate runs both. Never add `--include-ignored`, or
+`--ignored` without the `slow::` filter: the other ignored tests rewrite assets,
+need a committed tree or call a paid provider.

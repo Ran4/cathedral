@@ -8,10 +8,11 @@
 //! can check either, because nothing there has 519 people, a nav graph or a daily
 //! round. This crate owns the filesystem, so this is where the city is.
 //!
-//! Read the table it prints:
+//! Read the table it prints. The band tests are slow, so a plain `cargo test`
+//! skips them (`mod slow` at the end of the file); ask for them:
 //!
 //! ```sh
-//! cargo test -p cathedral-backends --test pollen_cadence -- --nocapture
+//! cargo test -p cathedral-backends --test pollen_cadence -- --ignored slow:: --nocapture
 //! ```
 //!
 //! **Three rules bind every test here, and each one is a lesson already paid for.**
@@ -394,7 +395,7 @@ fn trace(samples: &[(f64, PollenCensus)], topic: Topic) {
 ///
 /// The only lever if this misses is `STIRS_PER_GAME_HOUR` — the wave's *density*.
 /// **The bells do not move: they are the city's.**
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_fast_end_crosses_a_ward_within_one_office() {
     let samples = run_band(WICKMARKET, 9.5, Levers::default());
     trace(&samples, Topic::Bed);
@@ -434,7 +435,7 @@ fn the_fast_end_crosses_a_ward_within_one_office() {
 /// **F2.** *"and has reached every ward inside a game day."* Asserted as a
 /// **measurement**: saturation is certain by `02_numbers.md` §4's arithmetic, but it
 /// is a branching process over the ward graph with no honest closed form.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_fast_end_reaches_every_ward_inside_a_game_day() {
     let samples = run_band(WICKMARKET, 24.0, Levers::default());
     let day = row(at(&samples, 24.0), Topic::Bed);
@@ -462,7 +463,7 @@ fn the_fast_end_reaches_every_ward_inside_a_game_day() {
 /// The pack's whole reason is here: none of the four seeded mouths holds the
 /// subject's trade, so `s = 0.20 × 0.60 = 0.12` and `t_warm = 0.145 gh` — about one
 /// poll. `volunteering` is 4 at the mint and 0 by the next sample.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_slow_end_may_never_leave_its_ward() {
     let samples = run_band(WICKMARKET, 24.0, Levers::default());
     trace(&samples, Topic::Craft);
@@ -500,7 +501,7 @@ fn the_slow_end_may_never_leave_its_ward() {
 
 /// **S2.** *"is still in its own ward at nightfall"* — Lamplight, 11 gh after a
 /// Dayspring mint.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_slow_end_is_still_confined_at_nightfall() {
     let samples = run_band(WICKMARKET, 11.0, Levers::default());
     let night = row(at(&samples, 11.0), Topic::Craft);
@@ -534,7 +535,7 @@ fn the_slow_end_is_still_confined_at_nightfall() {
 /// takes the maximum, and the Bed row was back at 0.9998 within 0.4 s. So the
 /// first sample after the first round tick asserts the row is still at ≤ 0.31 —
 /// the guard that would have caught it.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_cold_scandal_out_travels_a_fresh_squabble_across_the_city() {
     let mut run = city(Levers::default(), SECONDS_PER_DAY, Vec::new(), 0);
     // The pack chooses the four mouths and the subject by its own rule; the two
@@ -687,7 +688,7 @@ fn a_cold_scandal_out_travels_a_fresh_squabble_across_the_city() {
 /// The subject is the cadence pack's own (`revenue_worker`, four in the cast), so
 /// this scenario differs from the pack's slow end in exactly one thing — who the
 /// mouths are.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_same_trade_ear_is_reported() {
     let mut run = city(Levers::default(), SECONDS_PER_DAY, Vec::new(), 0);
     let (pack, _) = run
@@ -891,7 +892,7 @@ fn the_same_trade_ear_is_reported() {
 /// figure every expectation divides by is therefore stated **at the harness
 /// cadence** (two samples a game hour), and `m2_measurements.md` §4 records the
 /// whole curve.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_crossing_tally_does_not_count_the_mill() {
     let x_at = |samples_per_game_hour: f64| -> (f64, f64, f64) {
         let mut run = city(Levers::default(), SECONDS_PER_DAY, Vec::new(), 0);
@@ -952,7 +953,7 @@ fn the_crossing_tally_does_not_count_the_mill() {
 /// both levers touch (D51). With the rule *inside* `salience()` this failed by
 /// construction: under the lever a subject picked up their own fact and under
 /// `flat()` never did.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn pollen_flat_reproduces_the_no_salience_run() {
     let flat = run_band(
         WICKMARKET,
@@ -1014,7 +1015,7 @@ fn pollen_flat_reproduces_the_no_salience_run() {
 /// sim-seconds, so a person's *phase* on the grid differs by clock too — coins are
 /// never skipped by it (a gap is always under a stir window), but which coin a
 /// deposit lands before is not clock-invariant.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_roll_count_is_invariant_under_the_time_scale() {
     let stirs_of = |seconds_per_day: f64| -> (usize, BTreeMap<(&'static str, u32), u32>) {
         let mut run = city(Levers::default(), seconds_per_day, Vec::new(), 0);
@@ -1083,7 +1084,7 @@ fn the_roll_count_is_invariant_under_the_time_scale() {
 /// The re-heat here goes through `Knowledge::stir_up`, which is exactly what M4's
 /// `knowledge::reheat` calls — M4 owns `reheat`'s body (D62), so this is the
 /// mechanism one layer down and not a stand-in for it.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_standing_fact_is_answerable_and_never_loud() {
     const ID: &str = "test.standing.promise";
     // Three of the Wickmarket's own mouths, so the holders stand in one ward.
@@ -1211,7 +1212,7 @@ fn a_standing_fact_is_answerable_and_never_loud() {
 /// At `--extra-ambient 0` only the **kin** limb of `quiet_among` can fire — all 413
 /// baked doors are distinct and `HOUSEHOLD_EPSILON_M` is below their 1.2748 m minimum
 /// separation — which is why the subject is chosen for kin, and for the **most** kin.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_household_hears_it_after_the_city() {
     let mut run = city(Levers::default(), SECONDS_PER_DAY, Vec::new(), 0);
     // The subject with the *most* kin present, found in the shipped lore rather than
@@ -1814,4 +1815,82 @@ fn the_store_stays_bounded_at_twenty_thousand() {
         "a guard that rolled nothing guards nothing: the saturation is what makes this \
          measure a real load"
     );
+}
+
+// ---------------------------------------------------------------------------
+// The slow ones
+// ---------------------------------------------------------------------------
+
+/// The band tests above take 20 s to two minutes each under the 40% build cap
+/// (measured 2026-12-16), nearly all of this binary's time, so the everyday
+/// `cargo test --workspace` skips them. The acceptance gate runs them, with every
+/// other file's `mod slow`, as `cargo test --workspace -- --ignored slow::`. That
+/// filter selects this module's path, which no hand-run `#[ignore]` (the 20,000
+/// above) has: never widen it to `--include-ignored`.
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_fast_end_crosses_a_ward_within_one_office() {
+        super::the_fast_end_crosses_a_ward_within_one_office()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_fast_end_reaches_every_ward_inside_a_game_day() {
+        super::the_fast_end_reaches_every_ward_inside_a_game_day()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_slow_end_may_never_leave_its_ward() {
+        super::the_slow_end_may_never_leave_its_ward()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_slow_end_is_still_confined_at_nightfall() {
+        super::the_slow_end_is_still_confined_at_nightfall()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_cold_scandal_out_travels_a_fresh_squabble_across_the_city() {
+        super::a_cold_scandal_out_travels_a_fresh_squabble_across_the_city()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_same_trade_ear_is_reported() {
+        super::the_same_trade_ear_is_reported()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_crossing_tally_does_not_count_the_mill() {
+        super::the_crossing_tally_does_not_count_the_mill()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn pollen_flat_reproduces_the_no_salience_run() {
+        super::pollen_flat_reproduces_the_no_salience_run()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_roll_count_is_invariant_under_the_time_scale() {
+        super::the_roll_count_is_invariant_under_the_time_scale()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_standing_fact_is_answerable_and_never_loud() {
+        super::a_standing_fact_is_answerable_and_never_loud()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_household_hears_it_after_the_city() {
+        super::the_household_hears_it_after_the_city()
+    }
 }

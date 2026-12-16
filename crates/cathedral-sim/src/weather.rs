@@ -1892,7 +1892,7 @@ mod tests {
     /// changes with the light, which has no schedule.  Wetness is an integral of
     /// that rate, so with nothing falling it may only ever go down, and it may
     /// never travel far in one game minute even when something is.
-    #[test]
+    // Slow: its #[test] is in `mod slow` at the end of this file.
     fn wetness_only_falls_in_dry_weather_and_never_jumps_in_a_minute() {
         // A downpour's own wetting is the fastest legitimate move on either
         // curve; the measured worst case across these seeds is about 0.066 for
@@ -2236,5 +2236,18 @@ mod tests {
         assert_eq!(wind_from([0.0, -4.0]), "west");
         assert_eq!(wind_from([4.0, 0.0]), "south");
         assert_eq!(wind_from([0.0, 4.0]), "east");
+    }
+
+    /// The tests above that take 10 s or more each under the 40% build cap (measured
+    /// 2026-12-16). The everyday `cargo test --workspace` skips them; the acceptance
+    /// gate runs every file's `mod slow` as `cargo test --workspace -- --ignored
+    /// slow::`, a filter no hand-run `#[ignore]` matches: never widen it to
+    /// `--include-ignored`.
+    mod slow {
+        #[test]
+        #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+        fn wetness_only_falls_in_dry_weather_and_never_jumps_in_a_minute() {
+            super::wetness_only_falls_in_dry_weather_and_never_jumps_in_a_minute()
+        }
     }
 }

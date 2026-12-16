@@ -14,10 +14,13 @@
 //! Where an LLM call was out at the capture, the claim is conservation: asked
 //! once more, answered once.
 //!
-//! Under the developer's 40%-of-one-core cap, two test threads is plenty:
+//! Under the developer's 40%-of-one-core cap, two test threads is plenty. The
+//! longest scenarios sit behind `mod slow` at the end of the file, which a plain
+//! run skips; the second line runs only those:
 //!
 //! ```sh
 //! cargo test -p cathedral-backends --test checkpoints -- --test-threads=2
+//! cargo test -p cathedral-backends --test checkpoints -- --ignored slow:: --test-threads=2
 //! ```
 
 use std::{
@@ -870,7 +873,7 @@ fn two_captures_with_no_poll_between_them_are_the_same_bytes() {
 
 // ------------------------------------------------------------------ lockstep
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn an_idle_city_at_sixty_times_rings_in_the_night_identically() {
     // From Waning to past the Snuffing: the Lamplight and Snuffing bells, the
     // lamps, the ward's curfew and the first of the night's reflections — with
@@ -1111,7 +1114,7 @@ fn a_fact_seeded_into_the_air_spreads_identically_after_the_restore() {
     assert!(held(&twins.c) > before, "nobody picked the word up");
 }
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_weather_turns_while_bell_strokes_are_still_owed() {
     let mut a = City::new(Office::Waning, FAR_CORNER);
     // The Lamplight bell: six strokes three seconds apart, the first on the
@@ -1406,7 +1409,7 @@ fn the_dev_findings_pack_installs_over_the_rooms_pack_and_a_restore_seeds_nothin
 /// installs nothing of either pack a second time, and the loaded city and the
 /// one that never stopped let him go on the same poll and discharge the order
 /// once.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_dev_held_matter_restores_and_ends_once() {
     let butcher = ActorId::from_raw("dbskl");
     let until = 1.0 + Office::Waning.start_fraction();
@@ -2686,7 +2689,7 @@ fn warins_clearing_between_lodging_and_review_is_heard_once() {
 /// save falls thirty metres on. The loaded city and the one that never stopped
 /// commit the scrivener there on the same poll, once, and neither does it
 /// again.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn corins_arrest_mid_escort_commits_once() {
     let [carter, sergeant, scrivener] = [CARTER, SERGEANT, SCRIVENER].map(ActorId::from_raw);
     let mut a = City::with_case(Office::Dayspring, FAR_CORNER);
@@ -2783,7 +2786,7 @@ fn corins_arrest_mid_escort_commits_once() {
 /// the yard's comparison, the handcart's order carried out to the Stone House
 /// by whichever pursuer has it, the hoist's stand-in walk, the butcher's hold
 /// ending at its own date, and the milk seller's two agreements kept.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_dev_packs_still_decide_with_the_case_loaded() {
     let every_pack =
         |start: Office| City::build(config_with_every_pack(start), &assets().seed, FAR_CORNER);
@@ -3667,7 +3670,7 @@ fn lines_of(said: &[EngineMessage], prefixes: &[&str], into: &mut Vec<String>) {
 /// full; the sergeant, in earshot, lets the carter go on the recall, then
 /// goes after the scrivener under the order the assault gave, comes upon him,
 /// takes him and walks him to the Stone House, where he is committed.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
     let [carter, sergeant, scrivener] = [CARTER, SERGEANT, SCRIVENER].map(ActorId::from_raw);
     let mut city = the_opening();
@@ -3814,7 +3817,7 @@ fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
 /// them and gives his account of the packet's being genuine whether he was
 /// handed his packet back before the comparison, and compared it out of his
 /// own hands, or after it, from the player's. Either way it ends in his.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
     let notary = ActorId::from_raw(NOTARY);
     let genuine = FactId::from_raw("alibi.packet_genuine");
@@ -3866,7 +3869,7 @@ fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
 /// carter go on its recall before the hold's own date; the assault is not
 /// established, and no order names the scrivener then or after. The night
 /// has left the scrivener the case's eight sparks.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn two_cry_witnesses_clear_warin_with_no_corin_case() {
     let carter = ActorId::from_raw(CARTER);
     let mut city = the_opening();
@@ -3930,7 +3933,7 @@ fn two_cry_witnesses_clear_warin_with_no_corin_case() {
 /// scrivener, whom nobody has warned, carries the packet out of the pledge
 /// rack and into his private desk. Then the late route to it, as
 /// [`the_late_desk_route`] takes it.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_late_player_reaches_a_lawful_desk_search() {
     let mut city = the_opening();
     let [packet, _, _, wallet] = the_case_things(city.engine.world());
@@ -4295,7 +4298,7 @@ fn agree(request: &str, id: &str) -> EngineCommand {
 /// every lodge is, and is told that this breaks the hush, which the record
 /// shows breached: at that High Wick the hush is broken by the player, who
 /// keeps what was paid, and no word against them goes round the ward.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
     let [player, scrivener, notary] = [PLAYER, SCRIVENER, NOTARY].map(ActorId::from_raw);
     let purses =
@@ -4456,7 +4459,7 @@ fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
 /// on the same poll, once, before the Waning, since a thing in his hands goes
 /// where it goes before he goes to his dinner, uneaten, and keep the favour
 /// once. Called in again, it is refused.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn the_carters_favour_carries_one_thing_once() {
     let [player, carter] = [PLAYER, CARTER].map(ActorId::from_raw);
     let mut a = the_opening();
@@ -4706,7 +4709,7 @@ fn the_admission_lodged(city: &mut City) {
 /// recalled and what each has come to are as they were, and both refusals
 /// stand; and the loaded city's law takes the scrivener on to the Stone House
 /// poll for poll as the city that never stopped does.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
     let [player, sergeant, scrivener, carter] =
         [PLAYER, SERGEANT, SCRIVENER, CARTER].map(ActorId::from_raw);
@@ -5087,7 +5090,7 @@ fn p3_a_private_admission_is_found_and_a_leaked_detail_is_not() {
 /// twin he passes behind a wall a few polls after the take and the save: the
 /// watch is broken off there and then, once, in both cities, saying so, and
 /// the player is given nothing.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
     let [player, scrivener] = [PLAYER, SCRIVENER].map(ActorId::from_raw);
     let carried = FactId::from_raw("alibi.carried");
@@ -5277,7 +5280,7 @@ fn p6_the_packet_taken_first_keeps_its_clues_across_a_load() {
 /// nothing is seen through, and the packet goes into his desk. Loaded in a new
 /// process, the late route to it is still there to take, and the player takes
 /// it as [`a_late_player_reaches_a_lawful_desk_search`] does.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route() {
     let mut city = the_opening();
     let [packet, _, _, wallet] = the_case_things(city.engine.world());
@@ -5299,7 +5302,7 @@ fn p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route() {
 /// under way. In the loaded city and the one that never stopped it goes the
 /// same way, poll for poll: the law that has it goes after him, takes him and
 /// commits him to the Stone House, once.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
     let [sergeant, scrivener] = [SERGEANT, SCRIVENER].map(ActorId::from_raw);
     let mut a = the_opening();
@@ -5400,7 +5403,7 @@ fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
 /// guard, who has not heard, walk her on toward the Stone House until the
 /// recall, gone from mouth to mouth from the keeper, meets them and she is let
 /// go, once; the order's log says so.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_order() {
     let [bencher, keeper, sergeant, singer, broker, digger] =
         ["bn9et", "p009w", "p009z", "p009h", "p004x", "p008d"].map(ActorId::from_raw);
@@ -5978,7 +5981,7 @@ fn an_agreement_saved_before_its_deadline_pays_once() {
 /// her hands, the restored city and the one that never stopped put it on the
 /// shelf on the same poll, once, and keep the favour once; neither calls it
 /// in again.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn a_favour_saved_mid_carry_puts_once() {
     let (monger, player) = (ActorId::from_raw(CHEESEMONGER), ActorId::from_raw(PLAYER));
     let yard = Vec3::new(193.625, cathedral_sim::WALK_Y, -456.625);
@@ -7070,7 +7073,7 @@ fn sight_of(who: &ActorId, sighting: Sighting) -> EngineCommand {
 /// comes back, and the put gives the player nothing. Kept in sight to the
 /// desk, it is held there instead, and the player has one account of what
 /// they saw, their own. Either way the packet moves once.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn surveillance_saved_mid_observation_breaks_once() {
     let (player, carried) = (
         ActorId::from_raw(PLAYER),
@@ -7534,7 +7537,7 @@ fn a_save_of_another_version_or_city_or_with_a_body_nowhere_is_refused() {
 
 // ------------------------------------------------------------------ cost
 
-/// `cargo test -p cathedral-backends --test checkpoints -- --ignored --nocapture`
+/// `cargo test -p cathedral-backends --test checkpoints -- --ignored a_crowded_city --nocapture`
 #[test]
 #[ignore = "measurement: a 2,000-resident city"]
 fn a_crowded_city_checkpoint_costs() {
@@ -7597,5 +7600,124 @@ fn a_crowded_city_checkpoint_costs() {
             restored.as_secs_f64() * 1e3,
             bytes.len()
         );
+    }
+}
+
+// ------------------------------------------------------------------ slow
+
+/// The scenarios above that take 10 s or more each under the 40% build cap
+/// (measured 2026-12-16: two thirds of this binary's time), mostly the case's
+/// routes and playthroughs plus the two longest lockstep twins. The everyday
+/// `cargo test --workspace` skips them. The acceptance gate runs them, with every
+/// other file's `mod slow`, as `cargo test --workspace -- --ignored slow::`. That
+/// filter selects this module's path, which no hand-run `#[ignore]` (the
+/// 2,000-resident measurement above) has: never widen it to `--include-ignored`.
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn an_idle_city_at_sixty_times_rings_in_the_night_identically() {
+        super::an_idle_city_at_sixty_times_rings_in_the_night_identically()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_weather_turns_while_bell_strokes_are_still_owed() {
+        super::the_weather_turns_while_bell_strokes_are_still_owed()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_dev_held_matter_restores_and_ends_once() {
+        super::a_dev_held_matter_restores_and_ends_once()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn corins_arrest_mid_escort_commits_once() {
+        super::corins_arrest_mid_escort_commits_once()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_dev_packs_still_decide_with_the_case_loaded() {
+        super::the_dev_packs_still_decide_with_the_case_loaded()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him() {
+        super::the_main_path_ends_in_release_and_an_arrest_by_a_guard_who_reached_him()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_packet_is_authenticated_whether_odo_has_it_back_or_not() {
+        super::the_packet_is_authenticated_whether_odo_has_it_back_or_not()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn two_cry_witnesses_clear_warin_with_no_corin_case() {
+        super::two_cry_witnesses_clear_warin_with_no_corin_case()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_late_player_reaches_a_lawful_desk_search() {
+        super::a_late_player_reaches_a_lawful_desk_search()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo() {
+        super::the_hush_pays_eight_once_and_breaks_on_a_sealed_lodge_not_on_odo()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_carters_favour_carries_one_thing_once() {
+        super::the_carters_favour_carries_one_thing_once()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_day_later_and_after_a_load_people_act_on_what_they_learned() {
+        super::a_day_later_and_after_a_load_people_act_on_what_they_learned()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding() {
+        super::p4_a_watched_retrieval_opens_the_desk_on_the_handling_finding()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route() {
+        super::p7_reading_through_lamplight_misses_the_watch_and_leaves_the_desk_route()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once() {
+        super::p8_an_order_issued_while_the_scrivener_is_away_is_carried_out_once()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_order() {
+        super::a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_order()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_favour_saved_mid_carry_puts_once() {
+        super::a_favour_saved_mid_carry_puts_once()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn surveillance_saved_mid_observation_breaks_once() {
+        super::surveillance_saved_mid_observation_breaks_once()
     }
 }

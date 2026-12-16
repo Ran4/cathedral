@@ -9836,7 +9836,7 @@ mod tests {
     /// surface from the cadastral plan, and this proves the bake agrees with what
     /// actually stops the player. No cell that an NPC may stand on is inside a
     /// `CollisionWorld` solid at walking height (02_navigation.md §2, §8).
-    #[test]
+    // Slow: its #[test] is in `mod slow` at the end of this file.
     fn no_walkable_cell_is_solid() {
         let collision = built_collision_world();
         let nav = cathedral_sim::NavData::from_parts(NAV_JSON, NAV_BIN)
@@ -11966,5 +11966,18 @@ mod tests {
             }
         }
         inside
+    }
+
+    /// The tests above that take 10 s or more each under the 40% build cap (measured
+    /// 2026-12-16). The everyday `cargo test --workspace` skips them; the acceptance
+    /// gate runs every file's `mod slow` as `cargo test --workspace -- --ignored
+    /// slow::`, a filter no hand-run `#[ignore]` matches: never widen it to
+    /// `--include-ignored`.
+    mod slow {
+        #[test]
+        #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+        fn no_walkable_cell_is_solid() {
+            super::no_walkable_cell_is_solid()
+        }
     }
 }

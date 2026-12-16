@@ -375,7 +375,7 @@ fn off_surface_run_m(nav: &NavData, a: Vec3, b: Vec3) -> f64 {
 /// The second assertion is the other half of the bargain: the cheap way to keep
 /// every lane out of a wall is to have no lanes, and a conga line down the crown
 /// of the street is what the offset exists to prevent.
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn lanes_clear_the_walls_between_their_vertices() {
     let nav = nav();
     let nodes: Vec<usize> = nav.places().iter().map(|p| p.node).collect();
@@ -525,5 +525,18 @@ fn the_lanes_round_the_pawnshop_meet_where_the_ground_does() {
             "{from:?} to {to:?} is {:.1} m by the graph, {ground_m} m on the ground",
             route.length_m
         );
+    }
+}
+
+/// The tests above that take 10 s or more each under the 40% build cap (measured
+/// 2026-12-16). The everyday `cargo test --workspace` skips them; the acceptance
+/// gate runs every file's `mod slow` as `cargo test --workspace -- --ignored
+/// slow::`, a filter no hand-run `#[ignore]` matches: never widen it to
+/// `--include-ignored`.
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn lanes_clear_the_walls_between_their_vertices() {
+        super::lanes_clear_the_walls_between_their_vertices()
     }
 }

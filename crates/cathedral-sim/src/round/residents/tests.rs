@@ -213,7 +213,7 @@ fn retained_origin_can_be_recovered_when_every_other_spot_is_taken() {
     );
 }
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn weather_uses_distinct_local_claims_and_never_calls_the_global_shelter_ladder() {
     let (mut world, mut round, clock) = fixture(1000, Office::Dayspring);
     world.shelters = std::sync::Arc::new(
@@ -485,7 +485,7 @@ fn lightning_and_curfew_preempt_resident_feet_without_optional_recall() {
     assert!(world.is_present(&id));
 }
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn residents_have_no_jobs_queues_or_legs_and_keep_their_frontage_claims() {
     let (mut world, mut round, clock) = fixture(200, Office::Dayspring);
     assert_eq!(round.resident_count(), 200);
@@ -562,7 +562,7 @@ fn residents_have_no_jobs_queues_or_legs_and_keep_their_frontage_claims() {
     }
 }
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn support_uses_game_time_does_not_mint_food_and_recovers_after_a_missed_meal() {
     let (mut world, mut round, clock) = fixture(24, Office::Dayspring);
     let initial_items = world.items.clone();
@@ -784,4 +784,29 @@ fn explicit_worker_uses_the_named_workplace_and_ordinary_archetype() {
             .any(|l| l.doing == Arrival::Work && l.label == workplace)
     );
     assert!(round.people[&id].legs.iter().any(|l| l.is_home));
+}
+
+/// The tests above that take 10 s or more each under the 40% build cap (measured
+/// 2026-12-16). The everyday `cargo test --workspace` skips them; the acceptance
+/// gate runs every file's `mod slow` as `cargo test --workspace -- --ignored
+/// slow::`, a filter no hand-run `#[ignore]` matches: never widen it to
+/// `--include-ignored`.
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn weather_uses_distinct_local_claims_and_never_calls_the_global_shelter_ladder() {
+        super::weather_uses_distinct_local_claims_and_never_calls_the_global_shelter_ladder()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn residents_have_no_jobs_queues_or_legs_and_keep_their_frontage_claims() {
+        super::residents_have_no_jobs_queues_or_legs_and_keep_their_frontage_claims()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn support_uses_game_time_does_not_mint_food_and_recovers_after_a_missed_meal() {
+        super::support_uses_game_time_does_not_mint_food_and_recovers_after_a_missed_meal()
+    }
 }
