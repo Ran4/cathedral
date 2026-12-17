@@ -618,6 +618,7 @@ mod tests {
         build_fixtures(
             &mut world.commands(),
             &meshes,
+            &mut assets,
             &materials,
             &fixtures,
             &mut solids,
