@@ -14,10 +14,6 @@ TODO.md
 
 ## S
 
-- **1. Children at children’s height** — *People stop being mannequins*
-- **3. The yellow cube becomes a bucket** — *People stop being mannequins*
-- **13. The blank signs get pictures** — *Doors, windows and what leaks out*
-- **16. Shutters open a hand’s breadth** — *Doors, windows and what leaks out*
 - **21. The man inside the wheel** — *Work you can watch*
 - **26. The oven opens in the dark** — *Work you can watch*
 - **27. The stalls get legs and goods** — *The market sells something*
