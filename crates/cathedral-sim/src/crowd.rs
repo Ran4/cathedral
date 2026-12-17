@@ -349,9 +349,16 @@ fn ambient_sheet(
     });
     CharacterSheet {
         appearance: if worker.is_some() {
-            AppearanceSnapshot::compose(&id, gender, occupation_id.as_deref(), None, &circumstances)
+            AppearanceSnapshot::compose(
+                &id,
+                gender,
+                age,
+                occupation_id.as_deref(),
+                None,
+                &circumstances,
+            )
         } else {
-            AppearanceSnapshot::resident(&id, gender, poor)
+            AppearanceSnapshot::resident(&id, gender, age, poor)
         },
         voice_key: Some(default_voice_key(gender, &id)),
         control: Control::Llm,

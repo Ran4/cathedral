@@ -762,6 +762,36 @@ fn player_say(city: &mut City, text: &str) -> Vec<EngineCommand> {
 // ------------------------------------------------------------------ round trip
 
 #[test]
+fn the_authored_children_keep_their_stature_even_in_an_older_save() {
+    let city = City::beside_ilse();
+    let world = city.engine.world();
+    let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
+    let mut children = 0;
+    for (id, actor) in &world.characters {
+        let child = actor.lore().is_some_and(|sheet| sheet.age < 16);
+        assert_eq!(actor.appearance().stature() < 1.0, child, "{id}");
+        if child {
+            children += 1;
+            // Recreate a pre-stature save entirely in memory.
+            saved["state"]["world"]["characters"][id.as_str()]["sheet"]["appearance"]
+                .as_object_mut()
+                .unwrap()
+                .remove("stature_pct")
+                .unwrap();
+        }
+    }
+    assert_eq!(children, 73);
+    let restored = City::restored(&serde_json::to_vec(&saved).unwrap(), city.spatial_seq).unwrap();
+    let player = ActorId::from_raw(PLAYER);
+    let snapshot = restored.engine.world().public_snapshot(&player);
+    assert_eq!(snapshot, world.public_snapshot(&player));
+    for (id, expected) in [("p005s", 0.68), ("p00ar", 0.5)] {
+        let actor = snapshot.actors.iter().find(|a| a.id.as_str() == id).unwrap();
+        assert_eq!(actor.appearance.stature(), expected);
+    }
+}
+
+#[test]
 fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
     let mut a = City::beside_ilse();
     a.step_until(400, "a busy afternoon", sixty_times, |city, _| {

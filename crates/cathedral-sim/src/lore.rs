@@ -418,6 +418,7 @@ impl LoreCharacterSheet {
         let appearance = AppearanceSnapshot::compose(
             &self.id,
             &self.gender,
+            self.age,
             self.occupation_id.as_deref(),
             self.rank.as_deref(),
             &self.circumstances,
@@ -720,7 +721,7 @@ mod tests {
         // smith with no bespoke override dresses as a craftsman.
         assert_eq!(
             sheets[0].appearance,
-            AppearanceSnapshot::compose(&sheets[0].id, "m", Some("smith"), None, &[])
+            AppearanceSnapshot::compose(&sheets[0].id, "m", 20, Some("smith"), None, &[])
         );
         assert_eq!(sheets[0].appearance.bespoke, None);
         assert!(matches!(
@@ -755,7 +756,7 @@ mod tests {
         // The composed facts stay intact underneath the override.
         assert_eq!(
             sheets[0].appearance,
-            AppearanceSnapshot::compose(&sheets[0].id, "m", Some("smith"), None, &[])
+            AppearanceSnapshot::compose(&sheets[0].id, "m", 20, Some("smith"), None, &[])
                 .with_bespoke(Some("sven".into()))
         );
     }

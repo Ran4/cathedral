@@ -51,6 +51,11 @@ pub enum Headgear {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppearanceSnapshot {
     pub build: Build,
+    /// Leg and torso length as a percentage of the adult rig. Only children
+    /// need a value on the wire. The player's appearance and old fixtures
+    /// without a sheet keep the adult proportions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stature_pct: Option<u8>,
     pub outfit: OutfitClass,
     pub headgear: Headgear,
     /// Deterministic per-id tint seed (FNV-1a of the actor id). The host picks
@@ -73,6 +78,7 @@ impl Default for AppearanceSnapshot {
     fn default() -> Self {
         Self {
             build: Build::Male,
+            stature_pct: None,
             outfit: OutfitClass::Laborer,
             headgear: Headgear::None,
             palette_seed: 0,
@@ -82,10 +88,21 @@ impl Default for AppearanceSnapshot {
 }
 
 impl AppearanceSnapshot {
+    /// Half size at two, growing linearly to full size at sixteen. Round
+    /// once here so the snapshot carries a scale without the sheet's age.
+    pub(crate) fn stature_pct(age: u16) -> Option<u8> {
+        (age < 16).then(|| 50 + ((age.saturating_sub(2) * 50 + 7) / 14) as u8)
+    }
+
+    pub fn stature(&self) -> f32 {
+        f32::from(self.stature_pct.unwrap_or(100).clamp(50, 100)) / 100.0
+    }
+
     /// Compose a body from the facts a lore sheet actually carries.
     ///
     /// What is used and what is deliberately not:
     /// - `gender` → [`Build`] (the authored values are `"f"`/`"m"`).
+    /// - `age` → stature, with the adult silhouette from sixteen.
     /// - `occupation_id` → [`OutfitClass`] via [`outfit_class_of`]; no
     ///   occupation (the `no_fixed_trade` folder) reads as [`OutfitClass::Poor`].
     /// - `rank == "warden"` promotes a trade to [`OutfitClass::Notable`] —
@@ -102,6 +119,7 @@ impl AppearanceSnapshot {
     pub fn compose(
         id: &ActorId,
         gender: &str,
+        age: u16,
         occupation_id: Option<&str>,
         rank: Option<&str>,
         circumstances: &[String],
@@ -140,6 +158,7 @@ impl AppearanceSnapshot {
         let palette_seed = palette_seed_of(id);
         Self {
             build,
+            stature_pct: Self::stature_pct(age),
             outfit,
             headgear: headgear_of(outfit, palette_seed),
             palette_seed,
@@ -149,8 +168,8 @@ impl AppearanceSnapshot {
 
     /// Ordinary resident clothes reuse civilian assets without manufacturing
     /// an occupation. Authored null-occupation presentation stays unchanged.
-    pub fn resident(id: &ActorId, gender: &str, hardship: bool) -> Self {
-        let mut body = Self::compose(id, gender, None, None, &[]);
+    pub fn resident(id: &ActorId, gender: &str, age: u16, hardship: bool) -> Self {
+        let mut body = Self::compose(id, gender, age, None, None, &[]);
         if !hardship {
             body.outfit = match body.palette_seed % 3 {
                 0 => OutfitClass::Laborer,
@@ -277,15 +296,36 @@ mod tests {
         ActorId::from_raw(raw)
     }
 
+    #[test]
+    fn stature_grows_from_two_to_sixteen_and_defaults_to_adult() {
+        let body = |age| AppearanceSnapshot::compose(&id("p005s"), "f", age, None, None, &[]);
+        assert_eq!(body(0).stature(), 0.5);
+        assert_eq!(body(2).stature(), 0.5);
+        assert_eq!(body(7).stature(), 0.68);
+        for age in 2..16 {
+            assert!(body(age).stature() < body(age + 1).stature());
+        }
+        assert_eq!(body(16).stature(), 1.0);
+        assert_eq!(body(16), body(u16::MAX));
+        assert_eq!(AppearanceSnapshot::default().stature(), 1.0);
+
+        let adult = serde_json::to_value(body(16)).unwrap();
+        assert!(adult.get("stature_pct").is_none());
+        assert_eq!(serde_json::from_value::<AppearanceSnapshot>(adult).unwrap(), body(16));
+        let child = serde_json::to_value(body(7)).unwrap();
+        assert!(child.get("age").is_none());
+        assert_eq!(serde_json::from_value::<AppearanceSnapshot>(child).unwrap(), body(7));
+    }
+
     /// The determinism contract: identical facts compose identical bodies,
     /// and the palette seed is a pure function of the id.
     #[test]
     fn composition_is_deterministic_per_id_and_facts() {
         let circumstances = vec!["recent_migrant".to_string()];
         let first =
-            AppearanceSnapshot::compose(&id("sv3n1"), "m", Some("smith"), None, &circumstances);
+            AppearanceSnapshot::compose(&id("sv3n1"), "m", 20, Some("smith"), None, &circumstances);
         let second =
-            AppearanceSnapshot::compose(&id("sv3n1"), "m", Some("smith"), None, &circumstances);
+            AppearanceSnapshot::compose(&id("sv3n1"), "m", 20, Some("smith"), None, &circumstances);
         assert_eq!(first, second);
         assert_eq!(first.palette_seed, palette_seed_of(&id("sv3n1")));
         // Different ids draw different tints (spot-checked, not universal —
@@ -297,7 +337,7 @@ mod tests {
     fn sheet_facts_map_to_the_expected_classes() {
         let none: &[String] = &[];
         let compose = |gender: &str, occupation: Option<&str>, rank: Option<&str>| {
-            AppearanceSnapshot::compose(&id("aaaaa"), gender, occupation, rank, none)
+            AppearanceSnapshot::compose(&id("aaaaa"), gender, 20, occupation, rank, none)
         };
 
         let cleric = compose("f", Some("candor_cleric"), None);
@@ -346,18 +386,19 @@ mod tests {
     fn poverty_pulls_trades_down_but_never_strips_a_uniform() {
         let poor = vec!["pauper".to_string()];
         let beggar =
-            AppearanceSnapshot::compose(&id("aaaaa"), "f", Some("entertainer"), None, &poor);
+            AppearanceSnapshot::compose(&id("aaaaa"), "f", 20, Some("entertainer"), None, &poor);
         assert_eq!(beggar.outfit, OutfitClass::Poor);
         assert_eq!(beggar.headgear, Headgear::Hood);
 
         // No fixed trade reads poor even before circumstances.
-        let no_trade = AppearanceSnapshot::compose(&id("aaaaa"), "m", None, None, &[]);
+        let no_trade = AppearanceSnapshot::compose(&id("aaaaa"), "m", 20, None, None, &[]);
         assert_eq!(no_trade.outfit, OutfitClass::Poor);
 
         // Uniforms, vows and office trump rags.
         let poor_watchman = AppearanceSnapshot::compose(
             &id("aaaaa"),
             "m",
+            20,
             Some("watchman_and_keeper"),
             None,
             &poor,
@@ -370,13 +411,13 @@ mod tests {
     /// `name_for_player`, which the unknown-people rule rewrites.
     #[test]
     fn bespoke_rides_on_top_of_a_composed_body() {
-        let sven = AppearanceSnapshot::compose(&id("sv3n1"), "m", Some("smith"), None, &[])
+        let sven = AppearanceSnapshot::compose(&id("sv3n1"), "m", 20, Some("smith"), None, &[])
             .with_bespoke(Some("sven".to_string()));
         assert_eq!(sven.bespoke.as_deref(), Some("sven"));
         // The composed facts survive underneath the override.
         assert_eq!(sven.outfit, OutfitClass::Craftsman);
 
-        let ambient = AppearanceSnapshot::compose(&id("aaaaa"), "m", Some("smith"), None, &[]);
+        let ambient = AppearanceSnapshot::compose(&id("aaaaa"), "m", 20, Some("smith"), None, &[]);
         assert_eq!(ambient.bespoke, None);
     }
 }

@@ -727,7 +727,22 @@ pub(crate) struct RestPose {
     right_shin: Transform,
 }
 
-fn rest_pose(scales: &BuildScales) -> RestPose {
+/// The head grows more slowly than the limbs. At half stature it retains
+/// 80% of its adult size, including the hair and headgear parented to it.
+fn head_scale(stature: f32) -> f32 {
+    1.0 - 0.4 * (1.0 - stature)
+}
+
+/// How far to lower the adult head landmarks, measured from the sole to
+/// the neck and then from the neck to the crown. Keep the same clearance
+/// over either build as the existing adult labels.
+pub(super) fn head_drop(stature: f32) -> f32 {
+    let neck_height = TORSO_JOINT_Y - GROUND_Y + NECK_JOINT_Y;
+    neck_height * (1.0 - stature)
+        + (HEAD_CENTER_ABOVE_NECK + HEAD_HALF_HEIGHT) * (1.0 - head_scale(stature))
+}
+
+fn rest_pose(scales: &BuildScales, stature: f32) -> RestPose {
     let arm = |sign: f32| {
         Transform::from_xyz(sign * SHOULDER_X, SHOULDER_Y, 0.0)
             .with_rotation(Quat::from_rotation_z(sign * ARM_HANG_TILT_RAD))
@@ -739,13 +754,16 @@ fn rest_pose(scales: &BuildScales) -> RestPose {
             .with_rotation(Quat::from_rotation_z(sign * THIGH_SPLAY_RAD))
     };
     RestPose {
-        pelvis: Transform::IDENTITY.with_scale(Vec3::new(scales.hip, 1.0, scales.hip)),
+        // Scale about the soles. The root stays on the sim's walk plane.
+        pelvis: Transform::from_xyz(0.0, GROUND_Y * (1.0 - stature), 0.0)
+            .with_scale(Vec3::new(scales.hip, 1.0, scales.hip) * stature),
         torso: Transform::from_xyz(0.0, TORSO_JOINT_Y, 0.0).with_scale(Vec3::new(
             scales.shoulder / scales.hip,
             scales.height,
             scales.shoulder / scales.hip,
         )),
-        head: Transform::from_xyz(0.0, NECK_JOINT_Y, 0.0),
+        head: Transform::from_xyz(0.0, NECK_JOINT_Y, 0.0)
+            .with_scale(Vec3::splat(head_scale(stature) / stature)),
         left_upper_arm: arm(-1.0),
         right_upper_arm: arm(1.0),
         left_forearm: forearm,
@@ -780,7 +798,7 @@ pub(super) fn spawn_body(
     fade: &VisibilityRange,
 ) -> BodyRig {
     let scales = build_scales(appearance.build);
-    let rest = rest_pose(&scales);
+    let rest = rest_pose(&scales, appearance.stature());
     let outfit = assets.outfit_material(appearance);
     let face = assets.face_material(appearance);
     let skin = assets.skin_material(appearance);
@@ -1067,6 +1085,7 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
         for (build_index, build) in [Build::Female, Build::Male].into_iter().enumerate() {
             cast.push(AppearanceSnapshot {
                 build,
+                stature_pct: None,
                 outfit: class,
                 headgear: if index == 0 && build_index == 1 {
                     Headgear::Coif
@@ -1296,9 +1315,8 @@ const GAZE_GIVE_UP_RAD: f32 = 2.4;
 /// The gaze layer's weight ramp and the head's tracking rate (the "slerp").
 const GAZE_BLEND_SECONDS: f32 = 0.25;
 const GAZE_TRACK_PER_S: f32 = 7.0;
-/// Aim height of eyes over the actor root — the head pivot sits ≈ 0.52 above
-/// the root and the halved head centres ≈ 0.08 up (see [`HEAD_SCALE`]); both the
-/// gazer's eye and an NPC gaze target use this one offset.
+/// Adult gaze height over the actor root. Both ends of a conversation
+/// follow the head down on a shorter rig.
 const GAZE_EYE_OFFSET_Y: f32 = 0.60;
 /// Listeners this close to a live speaker glance at them — the social radius
 /// speech itself uses.
@@ -1654,7 +1672,7 @@ pub(crate) fn drive_gesture_pose(
             .target_id
             .as_ref()
             .and_then(|id| mirror.actor(id))
-            .map(|actor| Vec3::from(actor.position_m) + Vec3::Y * GAZE_EYE_OFFSET_Y);
+            .map(|actor| eye_position(actor.position_m.into(), actor.appearance.stature()));
         for (actor_id, mut pose) in poses.iter_mut() {
             if actor_id == &trigger.actor_id {
                 pose.start_gesture(kind, face, now);
@@ -1846,12 +1864,16 @@ pub(crate) fn track_reflex_signals(
     state.prune(now);
 }
 
+fn eye_position(root: Vec3, stature: f32) -> Vec3 {
+    root + Vec3::Y * (GAZE_EYE_OFFSET_Y - head_drop(stature))
+}
+
 /// Local-frame head aim at a world point: signed yaw off the torso facing and
 /// elevation pitch, clamped to the neck's range. `None` when the target is
 /// essentially behind the actor — the head returns to neutral rather than
 /// pinning at the clamp.
-fn gaze_aim(root: &Transform, at: Vec3) -> Option<(f32, f32)> {
-    let eye = root.translation + Vec3::Y * GAZE_EYE_OFFSET_Y;
+fn gaze_aim(root: &Transform, stature: f32, at: Vec3) -> Option<(f32, f32)> {
+    let eye = eye_position(root.translation, stature);
     let local = root.rotation.inverse() * (at - eye);
     let yaw = (-local.x).atan2(-local.z);
     if yaw.abs() > GAZE_GIVE_UP_RAD {
@@ -2523,7 +2545,10 @@ fn write_pose(
             transform.scale = rest.scale * delta.scale;
         }
     };
-    write(rig.pelvis, &rest.pelvis, &pose.pelvis);
+    // The pelvis alone translates in the unscaled root's coordinates.
+    let mut pelvis = pose.pelvis;
+    pelvis.translation *= rest.pelvis.scale.y;
+    write(rig.pelvis, &rest.pelvis, &pelvis);
     write(rig.torso, &rest.torso, &pose.torso);
     write(rig.head, &rest.head, &pose.head);
     write(rig.left_upper_arm, &rest.left_upper_arm, &pose.left_upper_arm);
@@ -2580,7 +2605,7 @@ pub(crate) fn animate_body_pose(
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
-    for (entity, actor_id, transform, _, _) in roots.iter() {
+    for (entity, actor_id, transform, _, state) in roots.iter() {
         let distance_sq = camera_position.distance_squared(transform.translation);
         if distance_sq < TIER_A_DISTANCE_M * TIER_A_DISTANCE_M {
             tier_a_candidates.push((distance_sq, entity));
@@ -2588,7 +2613,7 @@ pub(crate) fn animate_body_pose(
         if gaze_ids.contains(actor_id) {
             gaze_points.insert(
                 actor_id.clone(),
-                transform.translation + Vec3::Y * GAZE_EYE_OFFSET_Y,
+                eye_position(transform.translation, state.rest.pelvis.scale.y),
             );
         }
     }
@@ -2715,6 +2740,13 @@ pub(crate) fn animate_body_pose(
                     / MOVEMENT_TICK_SECONDS as f32;
             }
         }
+        // The sim measures travel in adult strides. Leg length is fixed
+        // for the lifetime of the rig, so converting both phase and rate
+        // preserves continuity even across skipped frames and reroutes.
+        // Urgency still varies over time and only affects the rate.
+        let stature = state.rest.pelvis.scale.y;
+        gait_phase /= stature;
+        phase_rate /= stature;
         state.yaw_rate +=
             (target_yaw_rate - state.yaw_rate) * (dt * YAW_RATE_SMOOTHING_PER_S).min(1.0);
         state.walk_blend = move_toward(state.walk_blend, walk_factor(speed), dt / WALK_BLEND_SECONDS);
@@ -2804,7 +2836,7 @@ pub(crate) fn animate_body_pose(
             };
             let aim = reflex
                 .gaze_point(actor_id, &gaze_query, now, &resolve)
-                .and_then(|at| gaze_aim(transform, at));
+                .and_then(|at| gaze_aim(transform, stature, at));
             state.gaze_blend = move_toward(
                 state.gaze_blend,
                 if aim.is_some() { 1.0 } else { 0.0 },
@@ -3948,6 +3980,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn children_stand_on_the_same_ground_with_proportionally_larger_heads() {
+        let (boot, _) = geometry(&foot_mesh());
+        for build in [Build::Female, Build::Male] {
+            let scales = build_scales(build);
+            for (stature, expected_height) in [(0.5, 0.92), (0.68, 1.20), (1.0, 1.71)] {
+                let rest = rest_pose(&scales, stature);
+                let ankle = rest.pelvis.compute_affine()
+                    * rest.left_thigh.compute_affine()
+                    * rest.left_shin.compute_affine();
+                let sole = boot
+                    .iter()
+                    .map(|p| ankle.transform_point3(*p + Vec3::Y * ANKLE_Y).y)
+                    .fold(f32::INFINITY, f32::min);
+                assert!((sole - GROUND_Y).abs() < 0.002, "sole at {sole}");
+
+                let head = rest.pelvis.compute_affine()
+                    * rest.torso.compute_affine()
+                    * rest.head.compute_affine();
+                let crown =
+                    head.transform_point3(Vec3::Y * (HEAD_CENTER_ABOVE_NECK + HEAD_HALF_HEIGHT));
+                let height = crown.y - GROUND_Y;
+                assert!((height - expected_height).abs() < 0.03, "{build:?} at {height} m");
+                assert_eq!(rest.head.scale.y > 1.0, stature < 1.0);
+                assert!((height + head_drop(stature) - 1.71).abs() < 0.03);
+            }
+        }
+    }
+
     /// Hands mirror: same shape, thumbs on opposite sides.
     #[test]
     fn hands_mirror_across_the_body() {
@@ -4486,7 +4547,7 @@ mod tests {
         );
 
         // The blend flag rides the pose state.
-        let rest = rest_pose(&build_scales(cathedral_sim::Build::Male));
+        let rest = rest_pose(&build_scales(cathedral_sim::Build::Male), 1.0);
         let mut state = BodyPoseState::new(&ActorId("dancer".into()), rest);
         assert!(!state.dance);
         state.set_dance(true);
@@ -4497,7 +4558,7 @@ mod tests {
     /// system, a pulse expires on its own, and a finished gesture clears.
     #[test]
     fn hand_activity_and_gestures_ride_the_pose_state() {
-        let rest = rest_pose(&build_scales(cathedral_sim::Build::Female));
+        let rest = rest_pose(&build_scales(cathedral_sim::Build::Female), 1.0);
         let mut state = BodyPoseState::new(&ActorId("someone".into()), rest);
         state.set_hand_activity(true, Some(Vec3::new(0.0, 0.91, -2.0)));
         assert!(state.carry_target);
@@ -4616,25 +4677,28 @@ mod tests {
         let root = Transform::from_xyz(0.0, 0.91, 0.0);
 
         // Dead ahead: no yaw, level pitch.
-        let (yaw, pitch) = gaze_aim(&root, Vec3::new(0.0, 0.91 + GAZE_EYE_OFFSET_Y, -4.0)).unwrap();
+        let ahead = Vec3::new(0.0, 0.91, -4.0);
+        let (yaw, pitch) = gaze_aim(&root, 1.0, eye_position(ahead, 1.0)).unwrap();
         assert!(yaw.abs() < 1e-6 && pitch.abs() < 1e-6);
+        assert!(gaze_aim(&root, 0.5, eye_position(ahead, 1.0)).unwrap().1 > 0.15);
+        assert!(gaze_aim(&root, 1.0, eye_position(ahead, 0.5)).unwrap().1 < -0.15);
 
         // Far off to the side: clamped to the ±70° limit, not further.
-        let (yaw, _) = gaze_aim(&root, Vec3::new(6.0, 1.5, -0.3)).unwrap();
+        let (yaw, _) = gaze_aim(&root, 1.0, Vec3::new(6.0, 1.5, -0.3)).unwrap();
         assert!((yaw.abs() - GAZE_YAW_CLAMP_RAD).abs() < 1e-5, "yaw {yaw}");
 
         // High overhead: pitch clamps.
-        let (_, pitch) = gaze_aim(&root, Vec3::new(0.0, 12.0, -2.0)).unwrap();
+        let (_, pitch) = gaze_aim(&root, 1.0, Vec3::new(0.0, 12.0, -2.0)).unwrap();
         assert!((pitch - GAZE_PITCH_CLAMP_RAD).abs() < 1e-6);
 
         // Directly behind: no gaze at all.
-        assert_eq!(gaze_aim(&root, Vec3::new(0.0, 1.5, 5.0)), None);
+        assert_eq!(gaze_aim(&root, 1.0, Vec3::new(0.0, 1.5, 5.0)), None);
 
         // The clamp is measured off the torso facing, not the world axes: a
         // rotated root looking at the same world point aims straight ahead.
         let turned = Transform::from_xyz(0.0, 0.91, 0.0)
             .with_rotation(Quat::from_rotation_y(FRAC_PI_2));
-        let (yaw, _) = gaze_aim(&turned, Vec3::new(-4.0, 1.57, 0.0)).unwrap();
+        let (yaw, _) = gaze_aim(&turned, 1.0, Vec3::new(-4.0, 1.57, 0.0)).unwrap();
         assert!(yaw.abs() < 1e-5, "relative-to-torso yaw, got {yaw}");
     }
 
@@ -4982,6 +5046,13 @@ mod tests {
                     actor("walker", 0.0),
                     actor("idler", 2.0),
                     ActorSnapshot {
+                        appearance: AppearanceSnapshot {
+                            stature_pct: Some(68),
+                            ..Default::default()
+                        },
+                        ..actor("child", 4.0)
+                    },
+                    ActorSnapshot {
                         resident: None,
                         id: ActorId("player".into()),
                         name_for_player: "You".into(),
@@ -5020,29 +5091,26 @@ mod tests {
         app.update();
 
         let world = app.world_mut();
-        let walker_root = world
-            .query::<(Entity, &ActorId, &BodyRig)>()
-            .iter(world)
-            .find(|(_, id, _)| id.0 == "walker")
-            .map(|(entity, _, _)| entity)
-            .expect("walker spawned");
-        // A fresh mid-stride sample at peak swing; walk_blend is preset so the
-        // 0.25 s idle→walk ramp doesn't need to be simulated in wall time.
-        world
-            .resource_mut::<MovementInbox>()
-            .0
-            .insert(ActorId("walker".into()), MotionSample {
-                position: Vec3::new(0.0, 0.91, 0.0),
-                facing_yaw: 0.0,
-                speed: 1.8,
-                gait_phase: 0.25,
-                seq: 1,
-            });
-        world
-            .entity_mut(walker_root)
-            .get_mut::<BodyPoseState>()
-            .unwrap()
-            .walk_blend = 1.0;
+        // Halfway through an adult stride, Pin is three quarters through
+        // hers. Preset the blend to skip the idle-to-walk ramp.
+        for (id, mut state) in world.query::<(&ActorId, &mut BodyPoseState)>().iter_mut(world)
+        {
+            if id.0 != "idler" {
+                state.walk_blend = 1.0;
+            }
+        }
+        for (id, x, gait_phase) in [("walker", 0.0, 0.25), ("child", 4.0, 0.51)] {
+            world.resource_mut::<MovementInbox>().0.insert(
+                ActorId(id.into()),
+                MotionSample {
+                    position: Vec3::new(x, 0.91, 0.0),
+                    facing_yaw: 0.0,
+                    speed: 1.8,
+                    gait_phase,
+                    seq: 1,
+                },
+            );
+        }
         app.update();
 
         let world = app.world_mut();
@@ -5062,13 +5130,21 @@ mod tests {
             "the walker's thigh must swing forward at phase 0.25"
         );
         assert!(
+            thigh_forwardness(world, "child") > 0.4,
+            "0.51 adult strides should be 0.75 strides for a seven-year-old"
+        );
+        assert!(
             thigh_forwardness(world, "idler").abs() < 0.05,
             "the idler's legs stay at rest"
         );
         for (id, _, state, transform) in rigs.iter(world) {
             assert_eq!(state.tier, PoseTier::A, "{} should be on stage", id.0);
             // The pose never moves the ROOT: still exactly the snapshot pose.
-            let expected_x = if id.0 == "walker" { 0.0 } else { 2.0 };
+            let expected_x = match id.0.as_str() {
+                "walker" => 0.0,
+                "child" => 4.0,
+                _ => 2.0,
+            };
             assert_eq!(transform.translation, Vec3::new(expected_x, 0.91, 0.0));
             assert_eq!(transform.scale, Vec3::ONE);
         }

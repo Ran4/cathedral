@@ -1674,6 +1674,13 @@ impl Engine {
         world.nav = config.nav.clone();
         world.shelters = config.shelters.clone();
         world.places.reindex();
+        // Earlier saves already carry the sheet age but lack the derived
+        // stature. Rebuild just that measurement before the first snapshot.
+        for actor in world.characters.values_mut() {
+            if let Some(lore) = &actor.sheet.lore {
+                actor.sheet.appearance.stature_pct = crate::AppearanceSnapshot::stature_pct(lore.age);
+            }
+        }
         let mut startup_diagnostics = Vec::new();
         bind_world(&mut world, &config, &mut startup_diagnostics);
         // The saved schedule continues, but whether there is weather at all is

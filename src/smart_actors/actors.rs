@@ -446,12 +446,21 @@ fn spawn_actor(
     // The fog already owns depth at that distance, and the name labels
     // self-cull far earlier.
     let fade = super::body::crowd_fade();
+    let stature = actor.appearance.stature();
+    let head_drop = super::body::head_drop(stature);
+    // Lower the top of the focus volume with the head, keeping its base
+    // at the feet. The root still owns the simulation's interaction range.
+    let mut target = ActorTarget::default();
+    target.center.y -= head_drop * 0.5;
+    target.half_extents.y -= head_drop * 0.5;
+    target.half_extents.x *= stature;
+    target.half_extents.z *= stature;
     let root = commands
         .spawn((
             Name::new(format!("Smart actor: {}", actor.name_for_player)),
             actor_id.clone(),
             ActorView,
-            ActorTarget::default(),
+            target,
             Transform::from_translation(actor.position_m.into())
                 .with_rotation(Quat::from_rotation_y(actor.facing_yaw)),
             Visibility::default(),
@@ -472,12 +481,12 @@ fn spawn_actor(
         root.spawn((
             Name::new("Actor name anchor"),
             NameAnchor(actor_id.clone()),
-            Transform::from_xyz(0.0, NAME_ANCHOR_Y, 0.0),
+            Transform::from_xyz(0.0, NAME_ANCHOR_Y - head_drop, 0.0),
         ));
         root.spawn((
             Name::new("Actor speech anchor"),
             SpeechAnchor(actor_id.clone()),
-            Transform::from_xyz(0.0, SPEECH_ANCHOR_Y, 0.0),
+            Transform::from_xyz(0.0, SPEECH_ANCHOR_Y - head_drop, 0.0),
         ));
     });
 
@@ -974,10 +983,11 @@ mod tests {
                             ..Default::default()
                         },
                     ),
-                    // Hooded cleric: 12 parts, cloth headgear.
+                    // A half-height rig still shares the cloth hood.
                     actor(
                         "cleric",
                         AppearanceSnapshot {
+                            stature_pct: Some(50),
                             outfit: OutfitClass::Cleric,
                             headgear: Headgear::Hood,
                             palette_seed: 7,
@@ -1034,6 +1044,31 @@ mod tests {
         for (id, has_headgear) in &rigs {
             assert_eq!(*has_headgear, id != "plain", "headgear mismatch for {id}");
         }
+
+        // The child's labels and focus volume descend with the head.
+        // A horizontal ray at the player's eyes should clear the child.
+        for (id, target) in world.query::<(&ActorId, &ActorTarget)>().iter(world) {
+            if id.0 == "cleric" {
+                let top = 0.91 + target.center.y + target.half_extents.y;
+                let bottom = 0.91 + target.center.y - target.half_extents.y;
+                assert!((0.93..1.1).contains(&top) && bottom.abs() < 0.03);
+            } else {
+                assert_eq!(*target, ActorTarget::default());
+            }
+        }
+        let child = ActorId("cleric".into());
+        let name_y = world
+            .query::<(&NameAnchor, &Transform)>()
+            .iter(world)
+            .find_map(|(anchor, t)| (anchor.0 == child).then_some(t.translation.y))
+            .unwrap();
+        let speech_y = world
+            .query::<(&SpeechAnchor, &Transform)>()
+            .iter(world)
+            .find_map(|(anchor, t)| (anchor.0 == child).then_some(t.translation.y))
+            .unwrap();
+        assert!((1.0..1.1).contains(&(0.91 + name_y)));
+        assert!((speech_y - name_y - (SPEECH_ANCHOR_Y - NAME_ANCHOR_Y)).abs() < 1e-5);
 
         let parts: Vec<_> = world
             .query::<(
