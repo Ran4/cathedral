@@ -5,9 +5,11 @@
 //! NPC voices only persist once the engine confirms the switch.
 //!
 //! Below them, one row per save slot with a Load button (D06). The list is
-//! read from the slots' header lines each time the menu opens.
+//! read from the slots' header lines each time the menu opens, and scrolls
+//! under the settings, which stay on screen however many slots there are.
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
@@ -108,6 +110,7 @@ pub(super) fn spawn_config_menu(mut commands: Commands, fonts: Option<Res<Cathed
                     Node {
                         width: px(940),
                         max_width: percent(94),
+                        max_height: percent(92),
                         padding: UiRect::axes(px(26), px(22)),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(16),
@@ -148,10 +151,16 @@ pub(super) fn spawn_config_menu(mut commands: Commands, fonts: Option<Res<Cathed
                         SaveSlotList,
                         Node {
                             width: percent(100),
+                            // The one part of the panel that gives way: a long
+                            // list scrolls instead of pushing Continue and the
+                            // settings off the screen.
+                            min_height: px(0),
                             flex_direction: FlexDirection::Column,
                             row_gap: px(6),
+                            overflow: Overflow::scroll_y(),
                             ..default()
                         },
+                        ScrollPosition::default(),
                     ));
                 });
         });
@@ -308,12 +317,16 @@ pub(super) fn refresh_save_slots(
     menu: Res<ConfigMenuState>,
     slots: Option<Res<SaveSlots>>,
     fonts: Option<Res<CathedralFonts>>,
-    list: Single<(Entity, Option<&Children>), With<SaveSlotList>>,
+    list: Single<(Entity, Option<&Children>, &mut ScrollPosition), With<SaveSlotList>>,
 ) {
     if !menu.is_changed() || !menu.open {
         return;
     }
-    let (list, rows) = *list;
+    let (list, rows, mut scroll) = list.into_inner();
+    // Each opening starts at the newest slot.
+    if scroll.0 != Vec2::ZERO {
+        scroll.0 = Vec2::ZERO;
+    }
     for row in rows.into_iter().flatten() {
         commands.entity(*row).despawn();
     }
@@ -391,6 +404,31 @@ pub(super) fn refresh_save_slots(
             });
         }
     });
+}
+
+/// The wheel moves the slot list while the menu is open.
+pub(super) fn scroll_save_slots(
+    menu: Res<ConfigMenuState>,
+    wheel: Option<Res<AccumulatedMouseScroll>>,
+    list: Single<(&ComputedNode, &mut ScrollPosition), With<SaveSlotList>>,
+) {
+    if !menu.open {
+        return;
+    }
+    let Some(wheel) = wheel else { return };
+    if wheel.delta.y == 0.0 {
+        return;
+    }
+    let step = match wheel.unit {
+        MouseScrollUnit::Line => 36.0,
+        MouseScrollUnit::Pixel => 1.0,
+    };
+    let (node, mut position) = list.into_inner();
+    let max = ((node.content_size.y - node.size.y) * node.inverse_scale_factor).max(0.0);
+    let y = (position.y - wheel.delta.y * step).clamp(0.0, max);
+    if position.y != y {
+        position.y = y;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -675,6 +713,58 @@ mod tests {
 
         let mut status_query = app.world_mut().query::<&RowStatusText>();
         assert_eq!(status_query.iter(app.world()).count(), 2);
+    }
+
+    #[test]
+    fn a_long_slot_list_scrolls_inside_a_panel_that_fits_the_screen() {
+        let mut app = App::new();
+        app.init_resource::<ConfigMenuState>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .add_systems(Startup, spawn_config_menu)
+            .add_systems(Update, scroll_save_slots);
+        app.update();
+        let world = app.world_mut();
+        let panel = world
+            .query::<(&Name, &Node)>()
+            .iter(world)
+            .find(|(name, _)| name.as_str() == "Config menu panel")
+            .map(|(_, node)| node.max_height)
+            .unwrap();
+        assert_eq!(panel, percent(92));
+        let list = {
+            let (entity, node) = world
+                .query_filtered::<(Entity, &Node), With<SaveSlotList>>()
+                .single(world)
+                .unwrap();
+            assert_eq!(node.overflow.y, OverflowAxis::Scroll);
+            assert_eq!(node.min_height, px(0));
+            entity
+        };
+        // 246 rows of 36 px under a 600 px window onto them, at scale 2.
+        world.entity_mut(list).insert(ComputedNode {
+            content_size: Vec2::new(880.0, 2.0 * 246.0 * 36.0),
+            size: Vec2::new(880.0, 1200.0),
+            inverse_scale_factor: 0.5,
+            ..default()
+        });
+        let scrolled = |app: &App| app.world().get::<ScrollPosition>(list).unwrap().y;
+        let turn = |app: &mut App, lines: f32| {
+            app.world_mut()
+                .resource_mut::<AccumulatedMouseScroll>()
+                .delta
+                .y = lines;
+            app.update();
+        };
+        // Closed, the wheel is the game's.
+        turn(&mut app, -3.0);
+        assert_eq!(scrolled(&app), 0.0);
+        app.world_mut().resource_mut::<ConfigMenuState>().open = true;
+        turn(&mut app, -3.0);
+        assert_eq!(scrolled(&app), 108.0);
+        turn(&mut app, -1000.0);
+        assert_eq!(scrolled(&app), 246.0 * 36.0 - 600.0);
+        turn(&mut app, 1000.0);
+        assert_eq!(scrolled(&app), 0.0);
     }
 
     #[test]

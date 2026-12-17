@@ -628,12 +628,14 @@ pub fn select_inventory_item(
     mirror: Res<WorldMirror>,
     inventory: Option<Res<super::inventory_ui::InventoryUiState>>,
     journal: Option<Res<super::journal_ui::JournalUiState>>,
+    menu: Option<Res<super::config_menu::ConfigMenuState>>,
     mut state: ResMut<InteractionState>,
 ) {
-    // The inventory and journal own the pointer while open: their wheel and
-    // digit input must not also change the quickbar selection.
+    // The inventory, journal and settings menu own the pointer while open:
+    // their wheel and digit input must not also change the quickbar selection.
     if inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
+        || menu.is_some_and(|menu| menu.open)
     {
         return;
     }

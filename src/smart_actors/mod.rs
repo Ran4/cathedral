@@ -580,6 +580,7 @@ impl Plugin for SmartActorsPlugin {
                 (
                     config_menu::toggle_config_menu,
                     config_menu::refresh_save_slots,
+                    config_menu::scroll_save_slots,
                     config_menu::handle_config_menu_buttons,
                     config_menu::persist_backend_selections,
                     config_menu::update_config_menu,
