@@ -12,6 +12,7 @@ const BOARD: f32 = 1.02;
 const RAIL: f32 = 2.15;
 const POST_X: f32 = 2.31;
 const POST_Z: f32 = 1.22;
+const POST_HEIGHT: f32 = 2.80;
 const EAVE: f32 = 2.69;
 const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
 
@@ -37,37 +38,41 @@ fn display(id: &str) -> Goods {
     }
 }
 
-/// Most stands fill their plot. Four pairs of old boxes actually intersect.
-/// Take a strip off the shared edge of each, leaving the street edge fixed.
-/// The two end stands at the Moorings also back onto a warehouse wall.
-/// This adjustment is local to the art. The collision export still uses the
-/// full, unshifted plot in spawn_market_stall.
+/// Trim the low and high ends of one local axis, in metres. Only the art
+/// moves. The collider in spawn_market_stall still uses the full plot.
 fn stand_pose(id: &str, position: Vec3, size: Vec2, yaw: f32) -> Transform {
-    let inset = match id {
-        "wick_fixture_05" => Vec2::Y * 1.28,
-        "wick_fixture_09" => Vec2::NEG_Y * 1.28,
-        "tallage_fixture_04" => Vec2::NEG_X * 1.12,
-        "tallage_fixture_06" => Vec2::X * 1.12,
-        "gradine_fixture_02" => Vec2::X * 1.35,
-        "gradine_fixture_06" => Vec2::NEG_X * 1.35,
-        "gradine_fixture_05" => Vec2::Y * 0.70,
-        "gradine_fixture_08" => Vec2::NEG_Y * 0.70,
-        "maren_fixture_07" => Vec2::Y * 1.25,
-        "maren_fixture_10" => Vec2::X * 2.48,
-        // A pile of stone occupies all but a narrow strip at the end of
-        // this plot. Run the fish board along the strip.
-        "coswald_fixture_08" => Vec2::NEG_X * 4.18,
-        _ => Vec2::ZERO,
+    let (axis, low, high) = match id {
+        // Four pairs share part of their plots. Keep each outer edge fixed.
+        "wick_fixture_05" => (Vec2::Y, 1.28, 0.0),
+        "wick_fixture_09" => (Vec2::Y, 0.0, 1.28),
+        "tallage_fixture_04" => (Vec2::X, 0.0, 1.12),
+        "tallage_fixture_06" => (Vec2::X, 1.12, 0.0),
+        "gradine_fixture_02" => (Vec2::X, 1.35, 0.0),
+        "gradine_fixture_06" => (Vec2::X, 0.0, 1.35),
+        "gradine_fixture_05" => (Vec2::Y, 0.70, 0.0),
+        "gradine_fixture_08" => (Vec2::Y, 0.0, 0.70),
+        // The cistern drain and roof post, toll house arcade and smoke rack.
+        "wick_fixture_10" | "wick_fixture_11" => (Vec2::Y, 0.0, 0.44),
+        "tallage_fixture_02" => (Vec2::Y, 0.0, 0.32),
+        "maren_fixture_08" => (Vec2::Y, 0.55, 0.0),
+        // One board fits between the Moorings wall and its arcade posts.
+        // The other stands outside the posts, as beside Coswald's stone pile.
+        "maren_fixture_07" => (Vec2::Y, 1.28, 0.64),
+        "maren_fixture_10" => (Vec2::X, 3.60, 0.0),
+        "coswald_fixture_08" => (Vec2::X, 0.0, 4.18),
+        _ => (Vec2::ZERO, 0.0, 0.0),
     };
     let rotation = Quat::from_rotation_y(yaw);
-    let extent = size - inset.abs();
-    let (face, span) = if id == "coswald_fixture_08" {
+    let offset = axis * ((low - high) * 0.5);
+    let extent = size - axis * (low + high);
+    // Run the fish board along the longer edge of a narrow end strip.
+    let (face, span) = if extent.x < extent.y {
         (rotation * Quat::from_rotation_y(TAU * 0.25), extent.yx())
     } else {
         (rotation, extent)
     };
     Transform {
-        translation: position + rotation * Vec3::new(inset.x, 0.0, inset.y) * 0.5,
+        translation: position + rotation * Vec3::new(offset.x, 0.0, offset.y),
         rotation: face,
         scale: Vec3::new(span.x / 5.0, 1.0, span.y / 2.8),
     }
@@ -162,8 +167,8 @@ fn frame() -> MeshData {
         for end in [-1.0, 1.0] {
             block(
                 &mut wood,
-                Vec3::new(post, 1.40, POST_Z * end),
-                Vec3::new(0.11, 2.8, 0.11),
+                Vec3::new(post, POST_HEIGHT * 0.5, POST_Z * end),
+                Vec3::new(0.11, POST_HEIGHT, 0.11),
             );
             spar(
                 &mut wood,
@@ -577,32 +582,29 @@ fn eels(mesh: &mut MeshData) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::{build_fixtures, build_osanne_stall, create_materials, create_meshes, plan};
+    use crate::city::{
+        CityMeshes, ROOM_DEPTH, build_fixtures, build_osanne_stall, build_square_arcades,
+        building_verticals, create_materials, create_meshes, door_edges, plan, point_in_polygon,
+    };
     use crate::controller::CollisionWorld;
     use std::collections::BTreeSet;
 
-    // Two rectangular roofs are separate if their projections are disjoint
-    // along at least one edge normal. Test both yaws, even at the tight pairs.
-    fn roofs_clear(a: Transform, b: Transform) -> bool {
-        let delta = a.translation - b.translation;
-        [a.rotation, b.rotation].into_iter().any(|yaw| {
-            [Vec3::X, Vec3::Z].into_iter().any(|axis| {
-                let axis = yaw * axis;
-                let radius = |t: Transform| {
-                    let local = t.rotation.inverse() * axis;
-                    CLOTH_HALF.dot(local.xz().abs() * t.scale.xz())
-                };
-                delta.dot(axis).abs() > radius(a) + radius(b)
-            })
+    const GAP: f32 = 0.02;
+
+    // Project the neighbouring roof, wall or prop triangle onto the paving. A
+    // separating axis can belong to either shape, especially at skew beams.
+    fn clears_stand<const N: usize>(stand: Transform, polygon: [Vec3; N], gap: f32) -> bool {
+        let half = CLOTH_HALF * stand.scale.xz() + Vec2::splat(gap);
+        let points = polygon.map(|p| (stand.rotation.inverse() * (p - stand.translation)).xz());
+        let normals = (0..N).map(|i| (points[(i + 1) % N] - points[i]).perp());
+        [Vec2::X, Vec2::Y].into_iter().chain(normals).any(|axis| {
+            let extent = half.dot(axis.abs());
+            points.iter().all(|p| p.dot(axis) > extent)
+                || points.iter().all(|p| p.dot(axis) < -extent)
         })
     }
 
-    #[test]
-    fn all_45_stands_share_meshes_and_keep_the_baked_obstacles() {
-        let mut fixtures = plan::load().fixtures;
-        fixtures.retain(|f| f.kind == "stall");
-        assert_eq!(fixtures.len(), 44);
-
+    fn scene() -> (App, Assets<Mesh>, CityMeshes, CityMaterials) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
@@ -614,6 +616,17 @@ mod tests {
             &mut Assets::default(),
             &mut Assets::default(),
         );
+        (app, assets, meshes, materials)
+    }
+
+    #[test]
+    fn all_45_stands_share_meshes_and_keep_the_baked_obstacles() {
+        let mut fixtures = plan::load().fixtures;
+        fixtures.retain(|f| f.kind == "stall");
+        assert_eq!(fixtures.len(), 44);
+
+        let (mut app, mut assets, meshes, materials) = scene();
+        let world = app.world_mut();
         let mut solids = CollisionWorld::default();
         build_fixtures(
             &mut world.commands(),
@@ -683,8 +696,18 @@ mod tests {
                 .find(|p| p.0 == name)
                 .unwrap_or_else(|| panic!("no frame at {id}"));
             assert_eq!(frame_mesh, meshes.stalls.frame.id());
+            let corners = [
+                CLOTH_HALF,
+                Vec2::new(-CLOTH_HALF.x, CLOTH_HALF.y),
+                -CLOTH_HALF,
+                Vec2::new(CLOTH_HALF.x, -CLOTH_HALF.y),
+            ]
+            .map(|p| pose.transform_point(Vec3::new(p.x, 0.0, p.y)));
             for &(other, previous) in &roofs {
-                assert!(roofs_clear(previous, pose), "{other} and {id} overlap");
+                assert!(
+                    clears_stand(previous, corners, GAP),
+                    "{other} and {id} overlap"
+                );
             }
             roofs.push((id, pose));
             let at_frame = || parts.iter().filter(|p| p.1 == pose);
@@ -732,6 +755,86 @@ mod tests {
             BTreeSet::from([Goods::Wick, Goods::Wax, Goods::Apples])
         );
         assert_eq!(maren, BTreeSet::from([Goods::Herring, Goods::Eels]));
+    }
+
+    #[test]
+    fn stands_clear_walls_window_rooms_and_market_props() {
+        let mut plan = plan::load();
+        plan.fixtures.retain(|f| {
+            f.id == "slate_cistern"
+                || matches!(f.kind.as_str(), "stall" | "smoke_rack" | "stone_stack")
+        });
+        let (mut app, mut assets, meshes, materials) = scene();
+        let world = app.world_mut();
+        let mut solids = CollisionWorld::default();
+        build_fixtures(
+            &mut world.commands(),
+            &meshes,
+            &mut assets,
+            &materials,
+            &plan.fixtures,
+            &mut solids,
+        );
+        build_osanne_stall(&mut world.commands(), &meshes, &materials, &mut solids);
+        build_square_arcades(
+            &mut world.commands(),
+            &mut assets,
+            &materials,
+            &plan,
+            &door_edges(),
+        );
+        world.flush();
+
+        // The colonnade is tiled, the rack beam rotated and its posts square
+        // to the street. Read their actual mesh faces in world coordinates.
+        let mut parts = world.query::<(&Name, &Transform, &Mesh3d)>();
+        let stands: Vec<_> = parts
+            .iter(world)
+            .filter(|(_, _, mesh)| mesh.0 == meshes.stalls.frame)
+            .map(|(name, pose, _)| (name.as_str(), *pose))
+            .collect();
+        assert_eq!(stands.len(), 45);
+
+        // Three old Tallage plots fall inside closed shells. No stand may
+        // cut a facade or show through the rooms behind its windows.
+        for building in &plan.buildings {
+            if building_verticals(building).0 > POST_HEIGHT {
+                continue;
+            }
+            let wall = &building.polygon;
+            for &(id, stand) in &stands {
+                let gap = if point_in_polygon(stand.translation.xz(), wall) {
+                    ROOM_DEPTH + GAP
+                } else {
+                    GAP
+                };
+                for (&a, &b) in wall.iter().zip(wall.iter().cycle().skip(1)) {
+                    let edge = [a, b].map(|[x, z]| Vec3::new(x, 0.0, z));
+                    assert!(clears_stand(stand, edge, gap), "{id} meets {}", building.id);
+                }
+            }
+        }
+
+        for (name, pose, mesh) in parts.iter(world) {
+            if mesh.0 == meshes.stalls.frame
+                || meshes.stalls.cloth.contains(&mesh.0)
+                || meshes.stalls.goods.values().any(|h| h == &mesh.0)
+            {
+                continue;
+            }
+            for triangle in assets.get(&mesh.0).unwrap().triangles().unwrap() {
+                let points = triangle.vertices.map(|p| pose.transform_point(p));
+                if points.iter().all(|p| p.y > POST_HEIGHT) {
+                    continue;
+                }
+                for &(id, stand) in &stands {
+                    assert!(
+                        clears_stand(stand, points, GAP),
+                        "{id} meets {name} at {points:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
