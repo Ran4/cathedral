@@ -1,8 +1,8 @@
 //! Hands: carried and offered item props (`features/npc_bodies.md` §6, M2).
 //!
 //! The successor of the retired above-head offer fan. The first held
-//! non-currency item rides the LEFT hand anchor (the basket-carry), the oldest
-//! standing offer's item rides the RIGHT hand at the end of the extended arm
+//! non-currency item rides the LEFT hand (firewood rests on the shoulder).
+//! The oldest standing offer rides the RIGHT hand at the end of the extended arm
 //! (`body.rs` L2 owns that arm), and the consent dance the sim already runs —
 //! accept / decline / retract — plus the silent `sale` hand-over
 //! choreography: a short prop flight between hands and a habit-tier nod or
@@ -21,9 +21,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 
-use super::body::{self, BodyPoseState, BodySide, HandAnchor, OneShotGesture};
+use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
-use super::model::{ActorControl, ActorId, ActorSnapshot, ItemId, OfferSnapshot, WorldMirror};
+use super::model::{
+    ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, OfferSnapshot, WorldMirror,
+};
 use crate::controller::{PhysicalPosition, PlayerController};
 
 /// How long a hand-over prop flies giver-hand → recipient-hand (§6: ~0.3 s).
@@ -52,7 +54,7 @@ const GRIP_BELOW_SHOULDER_M: f32 = 0.10;
 /// simply walking apart between events.
 pub(crate) const GRIP_BREAKS_AT_M: f32 = CUSTODY_REACH_M as f32 + 1.0;
 
-/// A renderer-only prop parented to one hand anchor.
+/// A renderer-only prop occupying one hand.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct HeldProp {
     pub actor: ActorId,
@@ -66,8 +68,81 @@ pub struct HeldProp {
 pub(crate) struct HandoverFlight {
     item_id: ItemId,
     to_actor: ActorId,
-    from: Vec3,
+    visual_key: String,
+    from: Transform,
     started_at: f64,
+}
+
+impl HandoverFlight {
+    fn progress(&self, now: f64) -> f32 {
+        ((now - self.started_at) / HANDOVER_FLIGHT_SECONDS) as f32
+    }
+}
+
+/// Several unrelated kinds share the catalog's escape-hatch key. The four
+/// authored small bundles are themselves generic. Never parse their names.
+fn prop_key(item: &ItemSnapshot) -> &str {
+    match (item.visual_key.as_str(), item.kind.as_str()) {
+        ("generic", "tool" | "catch_half" | "holy_water" | "poop") => &item.kind,
+        ("generic", _) => "bundle",
+        ("writing_kit", "chalk_pen") => "chalk_pen",
+        (key, _) => key,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CarryGrip {
+    Palm,
+    Handle,
+    Shoulder,
+}
+
+fn carry_grip(key: &str) -> CarryGrip {
+    match key {
+        "firewood" => CarryGrip::Shoulder,
+        "bucket" | "water_pail" | "basket" | "milk_can" | "cook_pot" => CarryGrip::Handle,
+        _ => CarryGrip::Palm,
+    }
+}
+
+/// One anchor and local transform for both a held item and a flight's landing.
+/// The shoulder socket lives in torso space so it inherits the carrier's build,
+/// stature, lean and stride without inheriting the arm's rotation.
+fn attachment(rig: &BodyRig, side: BodySide, key: &str) -> (Entity, Transform) {
+    let grip = carry_grip(key);
+    if side == BodySide::Left && grip == CarryGrip::Shoulder {
+        return (
+            rig.torso,
+            Transform::from_translation(body::LEFT_SHOULDER + Vec3::new(-0.055, 0.082, 0.030))
+                .with_rotation(Quat::from_rotation_x(0.12)),
+        );
+    }
+    let hand = match side {
+        BodySide::Left => rig.left_hand,
+        BodySide::Right => rig.right_hand,
+    };
+    let mut at = Transform::from_xyz(0.0, PROP_IN_HAND_Y, 0.0);
+    match key {
+        // The original props are already authored in the hand frame.
+        "fish" | "copper_coin" | "coin" | "loaf" | "stew" | "ale_pot" | "cup" | "bowl"
+        | "apple" | "candle" | "letter" | "page" | "book" => {}
+        // Offer crosswise on the palm, clear of the giver's own shoulder.
+        "firewood" => {
+            at.rotation = body::level_in_hand(side, grip);
+            at.translation += at.rotation * Vec3::Y * 0.093;
+            at.rotation *= Quat::from_rotation_y(FRAC_PI_2);
+        }
+        "blanket" | "coat" => {
+            at.rotation = body::level_in_hand(side, grip);
+            // Straddle the wrist, with the longer loose end away from the ribs.
+            at.translation += at.rotation * Vec3::new(0.0, 0.040, 0.080);
+            if side == BodySide::Right {
+                at.rotation *= Quat::from_rotation_y(PI);
+            }
+        }
+        _ => at.rotation = body::level_in_hand(side, grip),
+    }
+    (hand, at)
 }
 
 /// One world event the hands choreograph, forwarded from the engine drain
@@ -150,6 +225,8 @@ impl GripHolds {
 /// The shared item-prop meshes and palette (moved out of the offer fan).
 #[derive(Resource)]
 pub(crate) struct ItemPropAssets {
+    models: HashMap<&'static str, Handle<Mesh>>,
+    painted: Handle<StandardMaterial>,
     fish_body_mesh: Handle<Mesh>,
     fish_tail_mesh: Handle<Mesh>,
     coin_mesh: Handle<Mesh>,
@@ -177,6 +254,8 @@ pub(crate) fn setup_item_prop_assets(
     };
 
     commands.insert_resource(ItemPropAssets {
+        models: models::build(&mut meshes),
+        painted: materials.add(matte(Color::WHITE)),
         fish_body_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         fish_tail_mesh: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4)),
         coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
@@ -202,9 +281,8 @@ pub(crate) fn setup_item_prop_assets(
 }
 
 /// Spawns the prop hierarchy for one visual key under a fresh root and returns
-/// it. The same prop vocabulary the offer fan used — fish (two parts), coin,
-/// loaf, stew, generic — every mesh and material a shared handle, every mesh
-/// carrying the crowd fade so a distant prop leaves the render with its owner.
+/// it. Every mesh and material is shared. Every mesh carries the crowd fade
+/// so a distant prop leaves the render with its owner.
 fn spawn_prop_root(
     commands: &mut Commands,
     assets: &ItemPropAssets,
@@ -299,17 +377,635 @@ fn spawn_prop_root(
                 ));
             }
             _ => {
+                // One vertex-coloured mesh per model, including its details.
+                // An unfamiliar good can still travel as a wrapped parcel.
+                let mesh = assets
+                    .models
+                    .get(visual_key)
+                    .unwrap_or_else(|| &assets.models["bundle"]);
                 prop.spawn((
-                    Name::new("Generic held item"),
-                    Mesh3d(assets.generic_item_mesh.clone()),
-                    MeshMaterial3d(assets.generic_item.clone()),
-                    Transform::from_rotation(Quat::from_rotation_x(0.28))
-                        .with_scale(Vec3::splat(0.7)),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(assets.painted.clone()),
+                    Transform::IDENTITY,
                     fade.clone(),
                 ));
             }
         });
     root
+}
+
+/// Meshes are built once, in metres relative to the grip. Each part supplies
+/// its colour before merging so a tied load costs one mesh instance in a crowd.
+mod models {
+    use super::body::{Caps, Ring, loft, merge_meshes};
+    use bevy::{mesh::Indices, prelude::*};
+    use std::{
+        collections::HashMap,
+        f32::consts::{FRAC_PI_2, PI},
+    };
+
+    type Dye = [u8; 3];
+    const BARK: Dye = [111, 63, 38];
+    const OAK: Dye = [170, 108, 61];
+    const HEMP: Dye = [210, 165, 94];
+    const LINEN: Dye = [233, 217, 180];
+    const IRON: Dye = [63, 62, 62];
+    const STEEL: Dye = [186, 197, 194];
+    const RED: Dye = [162, 53, 38];
+    const BLUE: Dye = [55, 96, 116];
+    const BRASS: Dye = [202, 143, 63];
+
+    fn painted(parts: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
+        let mut colors = Vec::new();
+        let mesh = merge_meshes(parts.into_iter().map(|([r, g, b], mesh)| {
+            let rgba = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
+            colors.resize(colors.len() + mesh.count_vertices(), rgba);
+            mesh
+        }));
+        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    }
+
+    fn solid(rings: &[Ring]) -> Mesh {
+        const SECTORS: usize = 12;
+        let mut mesh = loft(rings, SECTORS, Caps::BOTH, 1.0);
+        // The loft's flat end fans wind opposite their normals. The ends
+        // of a handle or blade are visible from both above and below.
+        if let Some(Indices::U32(indices)) = mesh.indices_mut() {
+            let sides = (rings.len() - 1) * SECTORS * 6;
+            for triangle in indices[sides..].chunks_exact_mut(3) {
+                triangle.swap(1, 2);
+            }
+        }
+        mesh
+    }
+
+    fn rod(a: Vec3, b: Vec3, radius: f32) -> Mesh {
+        Cylinder::new(radius, a.distance(b))
+            .mesh()
+            .resolution(8)
+            .build()
+            .rotated_by(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize()))
+            .translated_by((a + b) * 0.5)
+    }
+
+    fn block(size: Vec3, center: Vec3) -> Mesh {
+        Mesh::from(Cuboid::from_size(size)).translated_by(center)
+    }
+
+    fn oval(radii: Vec3, center: Vec3) -> Mesh {
+        Sphere::new(1.0)
+            .mesh()
+            .uv(12, 6)
+            .scaled_by(radii)
+            .translated_by(center)
+    }
+
+    fn hoop(radius: f32, thickness: f32) -> Mesh {
+        Torus::new(radius - thickness, radius + thickness)
+            .mesh()
+            .major_resolution(16)
+            .minor_resolution(6)
+            .build()
+    }
+
+    fn firewood() -> Mesh {
+        let mut pieces = Vec::new();
+        // One large stick inside six smaller ones. Stagger the cuts and
+        // leave a few branch stubs protruding beyond the two lashings.
+        for i in 0_usize..7 {
+            let (sin, cos) = (i as f32 * PI / 3.0).sin_cos();
+            let radius = if i == 6 {
+                0.027
+            } else {
+                0.022 + 0.002 * (i % 3) as f32
+            };
+            let center = if i == 6 {
+                Vec3::ZERO
+            } else {
+                vec3(cos, sin, 0.0) * 0.050
+            };
+            let front = center - Vec3::Z * (0.413 + 0.037 * (i % 4) as f32);
+            let back = center + Vec3::Z * (0.382 + 0.032 * ((i * 3) % 5) as f32);
+            let bark = [BARK, [142, 83, 42], OAK][i % 3];
+            pieces.push((bark, rod(front, back, radius)));
+            for end in [front, back] {
+                pieces.push((
+                    LINEN,
+                    rod(end - Vec3::Z * 0.001, end + Vec3::Z * 0.001, radius * 0.83),
+                ));
+            }
+            if i == 1 || i == 3 {
+                let stub = center + Vec3::Z * if i == 1 { -0.365 } else { 0.30 };
+                pieces.push((bark, rod(stub, stub + center * 1.4 + Vec3::Z * 0.07, 0.009)));
+            }
+        }
+        for z in [-0.31, 0.232] {
+            for turn in [-0.008, 0.008] {
+                pieces.push((
+                    HEMP,
+                    hoop(0.074, 0.009)
+                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                        .translated_by(Vec3::Z * (z + turn)),
+                ));
+            }
+        }
+        painted(pieces)
+    }
+
+    fn blanket(wool: Dye) -> Mesh {
+        // A rounded fold over the forearm with two unequal, flaring ends.
+        let fold = solid(&[
+            Ring::new(-0.141, 0.092, 0.037).boxy(3.0),
+            Ring::new(0.0, 0.105, 0.048).boxy(3.0),
+            Ring::new(0.141, 0.092, 0.037).boxy(3.0),
+        ])
+        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+        .translated_by(Vec3::Y * 0.056);
+        let mut pieces = vec![(wool, fold)];
+        for (x, hem) in [(-0.070, -0.315), (0.070, -0.245)] {
+            let panel = solid(&[
+                Ring::new(hem, 0.026, 0.141).boxy(5.0),
+                Ring::new(hem + 0.025, 0.031, 0.146).boxy(5.0),
+                Ring::new(-0.075, 0.028, 0.139).boxy(4.0),
+                Ring::new(0.055, 0.030, 0.140).boxy(4.0),
+            ])
+            .translated_by(Vec3::X * x);
+            pieces.push((wool, panel));
+            for dy in [0.038, 0.066] {
+                pieces.push((
+                    LINEN,
+                    solid(&[
+                        Ring::new(hem + dy, 0.032, 0.148).boxy(5.0),
+                        Ring::new(hem + dy + 0.011, 0.032, 0.148).boxy(5.0),
+                    ])
+                    .translated_by(Vec3::X * x),
+                ));
+            }
+            for i in -4..=4 {
+                let tip = vec3(x, hem, i as f32 * 0.029);
+                pieces.push((wool, rod(tip, tip - Vec3::Y * 0.022, 0.006)));
+            }
+        }
+        painted(pieces)
+    }
+
+    fn knife() -> Mesh {
+        let blade = solid(&[
+            Ring::new(-0.251, 0.001, 0.001).at(0.018, 0.0),
+            Ring::new(-0.212, 0.015, 0.003).at(0.005, 0.0),
+            Ring::new(-0.164, 0.021, 0.004),
+            Ring::new(-0.060, 0.022, 0.004),
+        ]);
+        painted([
+            (STEEL, blade),
+            (BARK, rod(-Vec3::Y * 0.064, Vec3::Y * 0.066, 0.017)),
+            (BRASS, block(vec3(0.057, 0.012, 0.034), -Vec3::Y * 0.063)),
+            (BRASS, rod(Vec3::Y * 0.058, Vec3::Y * 0.071, 0.019)),
+        ])
+        .rotated_by(Quat::from_rotation_z(-0.40) * Quat::from_rotation_x(0.48))
+    }
+
+    /// The top of the bail passes through the fingers at the origin. Run the
+    /// profile back down the inside so an empty vessel has a rim and a floor.
+    fn pail(water: bool, wicker: bool) -> Mesh {
+        let bottom = if wicker { -0.317 } else { -0.404 };
+        let rim = -0.150;
+        let shell = solid(&[
+            Ring::new(bottom, 0.111, 0.111),
+            Ring::new(rim - 0.012, 0.147, 0.147),
+            Ring::new(rim, 0.147, 0.147),
+            Ring::new(rim, 0.135, 0.135),
+            Ring::new(rim - 0.012, 0.135, 0.135),
+            Ring::new(bottom + 0.015, 0.100, 0.100),
+        ]);
+        let handle = Torus::new(0.139, 0.161)
+            .mesh()
+            .major_resolution(12)
+            .minor_resolution(6)
+            .angle_range(0.0..=PI)
+            .build()
+            .rotated_by(Quat::from_rotation_x(-FRAC_PI_2))
+            .translated_by(Vec3::Y * rim);
+        let trim = if wicker { BARK } else { IRON };
+        let mut pieces = vec![
+            (if wicker { HEMP } else { OAK }, shell),
+            (trim, handle),
+            (trim, hoop(0.142, 0.009).translated_by(Vec3::Y * rim)),
+        ];
+        for i in 0..12 {
+            let (sin, cos) = (i as f32 * PI / 6.0).sin_cos();
+            let radial = vec3(cos, 0.0, sin);
+            pieces.push((
+                BARK,
+                rod(
+                    radial * 0.111 + Vec3::Y * bottom,
+                    radial * 0.147 + Vec3::Y * (rim - 0.009),
+                    0.003,
+                ),
+            ));
+        }
+        let bands: &[f32] = if wicker {
+            &[0.04, 0.19, 0.34, 0.49, 0.64, 0.79]
+        } else {
+            &[0.12, 0.82]
+        };
+        for &t in bands {
+            let radius = 0.111 + 0.036 * t;
+            let y = bottom + (rim - 0.012 - bottom) * t;
+            pieces.push((
+                if wicker { OAK } else { IRON },
+                hoop(radius, 0.007).translated_by(Vec3::Y * y),
+            ));
+        }
+        if water {
+            pieces.push((
+                [80, 148, 176],
+                rod(Vec3::Y * -0.181, Vec3::Y * -0.170, 0.134),
+            ));
+        }
+        let mesh = painted(pieces);
+        if wicker {
+            mesh.scaled_by(vec3(1.13, 1.0, 0.77))
+        } else {
+            mesh
+        }
+    }
+
+    fn sack(cloth: Dye, stripe: Dye) -> Mesh {
+        painted([
+            (
+                cloth,
+                solid(&[
+                    Ring::new(-0.334, 0.086, 0.070).boxy(3.0),
+                    Ring::new(-0.306, 0.124, 0.104).boxy(3.0),
+                    Ring::new(-0.216, 0.137, 0.109),
+                    Ring::new(-0.110, 0.110, 0.096),
+                    Ring::new(-0.034, 0.044, 0.042),
+                    Ring::new(0.007, 0.025, 0.024),
+                    Ring::new(0.069, 0.066, 0.045).at(-0.018, 0.0).boxy(3.0),
+                ]),
+            ),
+            (
+                stripe,
+                hoop(0.136, 0.007)
+                    .scaled_by(vec3(1.0, 1.4, 0.81))
+                    .translated_by(Vec3::Y * -0.223),
+            ),
+            (BARK, hoop(0.039, 0.009).translated_by(Vec3::Y * -0.025)),
+            (
+                HEMP,
+                rod(
+                    vec3(-0.034, -0.024, 0.0),
+                    vec3(-0.109, -0.107, 0.040),
+                    0.006,
+                ),
+            ),
+        ])
+    }
+
+    fn bundle(cloth: Dye) -> Mesh {
+        // The small cloth parcel sits in the palm and is tied in two directions.
+        let mut pieces = vec![(
+            cloth,
+            solid(&[
+                Ring::new(0.014, 0.072, 0.054).boxy(3.0),
+                Ring::new(0.044, 0.116, 0.082).boxy(3.0),
+                Ring::new(0.092, 0.119, 0.085).boxy(3.0),
+                Ring::new(0.145, 0.079, 0.053).boxy(3.0),
+            ]),
+        )];
+        for (extent, turn) in [(0.117, 0.0), (0.084, FRAC_PI_2)] {
+            let cord = hoop(0.067, 0.006)
+                .scaled_by(vec3(extent / 0.067, 1.0, 1.0))
+                .rotated_by(Quat::from_rotation_y(turn) * Quat::from_rotation_x(FRAC_PI_2))
+                .translated_by(Vec3::Y * 0.080);
+            pieces.push((HEMP, cord));
+        }
+        for sign in [-1.0, 1.0] {
+            let knot = oval(vec3(0.042, 0.019, 0.025), Vec3::ZERO)
+                .rotated_by(Quat::from_rotation_z(sign * 0.5))
+                .translated_by(vec3(sign * 0.031, 0.159, 0.0));
+            pieces.push((cloth, knot));
+        }
+        painted(pieces)
+    }
+
+    fn coil(fibre: Dye) -> Mesh {
+        let mut pieces = Vec::new();
+        for z in [-0.030, 0.0, 0.030] {
+            pieces.push((
+                fibre,
+                hoop(0.095, 0.015)
+                    .scaled_by(vec3(1.0, 1.0, 1.45))
+                    .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                    .translated_by(vec3(0.0, -0.137, z)),
+            ));
+        }
+        pieces.push((
+            BARK,
+            hoop(0.041, 0.009)
+                .scaled_by(vec3(0.58, 1.0, 1.0))
+                .rotated_by(Quat::from_rotation_z(FRAC_PI_2))
+                .translated_by(-Vec3::Y * 0.275),
+        ));
+        pieces.push((
+            fibre,
+            rod(
+                vec3(0.082, -0.185, -0.030),
+                vec3(0.122, -0.340, -0.030),
+                0.012,
+            ),
+        ));
+        painted(pieces)
+    }
+
+    fn dice() -> Mesh {
+        let mut pieces = Vec::new();
+        for side in [-1.0, 1.0] {
+            let center = vec3(side * 0.024, 0.040, 0.0);
+            pieces.push((LINEN, block(Vec3::splat(0.042), center)));
+            for pip in [-0.010, 0.010] {
+                pieces.push((
+                    IRON,
+                    rod(
+                        center + vec3(pip, pip * side, -0.021),
+                        center + vec3(pip, pip * side, -0.022),
+                        0.0045,
+                    ),
+                ));
+            }
+            pieces.push((
+                IRON,
+                rod(center + Vec3::Y * 0.021, center + Vec3::Y * 0.022, 0.005),
+            ));
+        }
+        painted(pieces)
+    }
+
+    fn cheese() -> Mesh {
+        let wedge = Triangle2d::new(
+            Vec2::new(-0.109, 0.0),
+            Vec2::new(0.083, -0.084),
+            Vec2::new(0.083, 0.084),
+        );
+        painted([
+            (
+                [243, 204, 112],
+                Mesh::from(Extrusion::new(wedge, 0.085))
+                    .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                    .translated_by(Vec3::Y * 0.059),
+            ),
+            (
+                OAK,
+                block(vec3(0.012, 0.086, 0.169), vec3(0.085, 0.059, 0.0)),
+            ),
+        ])
+    }
+
+    fn flask(color: Dye) -> Mesh {
+        painted([
+            (
+                color,
+                solid(&[
+                    Ring::new(-0.120, 0.044, 0.044),
+                    Ring::new(-0.072, 0.068, 0.068),
+                    Ring::new(-0.035, 0.061, 0.061),
+                    Ring::new(0.012, 0.022, 0.022),
+                    Ring::new(0.062, 0.023, 0.023),
+                ]),
+            ),
+            (OAK, rod(Vec3::Y * 0.061, Vec3::Y * 0.081, 0.019)),
+            (HEMP, hoop(0.023, 0.005).translated_by(Vec3::Y * 0.051)),
+        ])
+    }
+
+    pub(super) fn build(meshes: &mut Assets<Mesh>) -> HashMap<&'static str, Handle<Mesh>> {
+        let mut models = HashMap::new();
+        let mut add = |key: &'static str, mesh| {
+            models.insert(key, meshes.add(mesh));
+        };
+        add("firewood", firewood());
+        add("blanket", blanket(RED));
+        add("knife", knife());
+        add("bundle", bundle(BLUE));
+        add("dice", dice());
+        add(
+            "badge",
+            painted([
+                (BRASS, rod(-Vec3::Z * 0.024, -Vec3::Z * 0.033, 0.043)),
+                (IRON, block(vec3(0.012, 0.068, 0.005), -Vec3::Z * 0.034)),
+                (
+                    IRON,
+                    block(vec3(0.051, 0.010, 0.005), vec3(0.0, 0.011, -0.034)),
+                ),
+            ]),
+        );
+
+        add("bucket", pail(false, false));
+        add("water_pail", pail(true, false));
+        add("basket", pail(false, true));
+        add("rope_coil", coil(HEMP));
+        add("grain_sack", sack([163, 126, 81], LINEN));
+        add("flour_sack", sack(LINEN, RED));
+        add("salt_sack", sack([195, 176, 142], BLUE));
+        add("cheese", cheese());
+        add(
+            "tool",
+            painted([
+                (OAK, rod(-Vec3::Y * 0.105, Vec3::Y * 0.240, 0.018)),
+                (IRON, block(vec3(0.159, 0.056, 0.057), Vec3::Y * 0.203)),
+                (
+                    STEEL,
+                    block(vec3(0.019, 0.067, 0.065), vec3(-0.075, 0.203, 0.0)),
+                ),
+            ])
+            .rotated_by(Quat::from_rotation_z(0.33)),
+        );
+
+        // Smaller trade goods use the same cuts, bindings and finishes.
+        add("wool_bale", bundle(LINEN).scaled_by(Vec3::splat(1.35)));
+        add("coat", blanket(BLUE));
+        add("purse", sack(BARK, HEMP).scaled_by(Vec3::splat(0.50)));
+        add("wick_coil", coil(LINEN).scaled_by(Vec3::splat(0.41)));
+        add("bandage", coil(LINEN).scaled_by(vec3(0.35, 0.27, 0.86)));
+        for (key, material) in [("cloth_bolt", BLUE), ("hide", OAK), ("leather", BARK)] {
+            add(
+                key,
+                painted([
+                    (
+                        material,
+                        rod(vec3(-0.183, 0.077, 0.0), vec3(0.183, 0.077, 0.0), 0.063),
+                    ),
+                    (
+                        HEMP,
+                        hoop(0.064, 0.007)
+                            .rotated_by(Quat::from_rotation_z(FRAC_PI_2))
+                            .translated_by(Vec3::Y * 0.077),
+                    ),
+                ]),
+            );
+        }
+        add(
+            "cap",
+            painted([
+                (BLUE, oval(vec3(0.10, 0.059, 0.111), Vec3::Y * 0.070)),
+                (BARK, hoop(0.108, 0.016).translated_by(Vec3::Y * 0.054)),
+            ]),
+        );
+        add(
+            "shoes",
+            painted(
+                [-0.052, 0.052]
+                    .map(|x| (BARK, oval(vec3(0.048, 0.049, 0.124), vec3(x, 0.059, 0.0)))),
+            ),
+        );
+        add("oil_flask", flask([99, 123, 66]));
+        add("holy_water", flask(BLUE).scaled_by(Vec3::splat(0.56)));
+        add(
+            "milk_can",
+            painted([
+                (
+                    STEEL,
+                    solid(&[
+                        Ring::new(-0.363, 0.101, 0.101),
+                        Ring::new(-0.157, 0.106, 0.106),
+                        Ring::new(-0.121, 0.073, 0.073),
+                        Ring::new(-0.088, 0.075, 0.075),
+                    ]),
+                ),
+                (
+                    IRON,
+                    hoop(0.074, 0.009)
+                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                        .translated_by(Vec3::Y * -0.075),
+                ),
+            ]),
+        );
+        add(
+            "cook_pot",
+            painted([
+                (IRON, oval(vec3(0.15, 0.113, 0.15), Vec3::Y * -0.204)),
+                (STEEL, hoop(0.118, 0.012).translated_by(Vec3::Y * -0.136)),
+                (
+                    IRON,
+                    hoop(0.126, 0.009)
+                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                        .translated_by(Vec3::Y * -0.126),
+                ),
+            ]),
+        );
+        add(
+            "lamp",
+            painted([
+                (OAK, oval(vec3(0.087, 0.039, 0.065), Vec3::Y * 0.055)),
+                (
+                    IRON,
+                    hoop(0.036, 0.007)
+                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+                        .translated_by(vec3(0.071, 0.071, 0.0)),
+                ),
+                (
+                    LINEN,
+                    rod(vec3(-0.063, 0.060, 0.0), vec3(-0.091, 0.101, 0.0), 0.007),
+                ),
+            ]),
+        );
+        for (key, color) in [
+            ("egg", LINEN),
+            ("dough", [225, 188, 136]),
+            ("meat_cut", RED),
+            ("poop", [81, 57, 35]),
+        ] {
+            let size = match key {
+                "egg" => vec3(0.024, 0.034, 0.024),
+                "poop" => vec3(0.060, 0.027, 0.026),
+                _ => vec3(0.110, 0.056, 0.081),
+            };
+            add(
+                key,
+                painted([(color, oval(size, Vec3::Y * (0.014 + size.y)))]),
+            );
+        }
+        add(
+            "pie",
+            painted([
+                (OAK, rod(Vec3::Y * 0.017, Vec3::Y * 0.076, 0.115)),
+                (HEMP, oval(vec3(0.119, 0.021, 0.119), Vec3::Y * 0.076)),
+            ]),
+        );
+        add(
+            "honeycomb",
+            painted([(
+                BRASS,
+                Cylinder::new(0.085, 0.044)
+                    .mesh()
+                    .resolution(6)
+                    .build()
+                    .translated_by(Vec3::Y * 0.040),
+            )]),
+        );
+        add(
+            "herb_bundle",
+            painted((-2..=2).map(|i| {
+                (
+                    [74, 115, 64],
+                    rod(-Vec3::Y * 0.065, vec3(0.045 * i as f32, 0.164, 0.0), 0.013),
+                )
+            })),
+        );
+        add(
+            "key",
+            painted([
+                (
+                    BRASS,
+                    hoop(0.027, 0.007).rotated_by(Quat::from_rotation_x(FRAC_PI_2)),
+                ),
+                (BRASS, rod(-Vec3::Y * 0.027, -Vec3::Y * 0.115, 0.007)),
+                (
+                    BRASS,
+                    block(vec3(0.036, 0.019, 0.014), vec3(0.012, -0.1, 0.0)),
+                ),
+            ]),
+        );
+        add(
+            "catch_half",
+            painted([(
+                BRASS,
+                hoop(0.026, 0.006).rotated_by(Quat::from_rotation_x(FRAC_PI_2)),
+            )]),
+        );
+        add(
+            "keepsake",
+            painted([(BRASS, oval(Vec3::splat(0.028), Vec3::Y * 0.041))]),
+        );
+        add(
+            "packet",
+            painted([
+                (LINEN, block(vec3(0.201, 0.031, 0.128), Vec3::Y * 0.033)),
+                (RED, rod(Vec3::Y * 0.048, Vec3::Y * 0.055, 0.023)),
+            ]),
+        );
+        add(
+            "writing_kit",
+            painted([
+                (BARK, block(vec3(0.193, 0.051, 0.096), Vec3::Y * 0.041)),
+                (HEMP, block(vec3(0.024, 0.054, 0.101), Vec3::Y * 0.041)),
+            ]),
+        );
+        for (key, color) in [("tally_stick", OAK), ("chalk_pen", LINEN)] {
+            add(
+                key,
+                painted([(color, rod(-Vec3::Y * 0.067, Vec3::Y * 0.105, 0.012))]),
+            );
+        }
+        for (key, color) in [("wax_block", HEMP), ("tallow_block", LINEN)] {
+            add(
+                key,
+                painted([(color, block(vec3(0.130, 0.061, 0.093), Vec3::Y * 0.046))]),
+            );
+        }
+        models
+    }
 }
 
 /// One hand's desired content: the item and its prop vocabulary key.
@@ -371,7 +1067,7 @@ fn desired_hand_props(
     let right = offered.as_ref().and_then(|item_id| {
         mirror
             .item(item_id)
-            .map(|item| (item_id.clone(), item.visual_key.clone()))
+            .map(|item| (item_id.clone(), prop_key(item).to_owned()))
     });
     let left = actor.holds.iter().find_map(|item_id| {
         if Some(item_id) == offered.as_ref() {
@@ -384,7 +1080,7 @@ fn desired_hand_props(
         if pocketed_units(actor, item_id) >= item.quantity {
             return None;
         }
-        Some((item_id.clone(), item.visual_key.clone()))
+        Some((item_id.clone(), prop_key(item).to_owned()))
     });
     (left, right)
 }
@@ -439,18 +1135,18 @@ fn offer_aim_point(
 /// confirms it — the fan's rule, inherited unchanged.
 pub(crate) fn reconcile_hand_props(
     mut commands: Commands,
+    time: Res<Time>,
     mirror: Res<WorldMirror>,
     assets: Res<ItemPropAssets>,
-    anchors: Query<(Entity, &HandAnchor)>,
     props: Query<(Entity, &HeldProp)>,
     flights: Query<&HandoverFlight>,
     mut removed_flights: RemovedComponents<HandoverFlight>,
-    mut poses: Query<(&ActorId, &mut BodyPoseState)>,
+    mut poses: Query<(&ActorId, &BodyRig, &mut BodyPoseState)>,
 ) {
     // Hand contents only change with a snapshot or around a handover flight
     // (its 0.3 s of existence, plus the landing frame where the flight
     // component disappears). Every other frame this reconcile would rebuild
-    // three N-entry maps and re-flag every pose just to conclude nothing moved.
+    // its maps and re-flag every pose just to conclude nothing moved.
     if !mirror.is_changed() && flights.is_empty() && removed_flights.read().next().is_none() {
         return;
     }
@@ -458,52 +1154,57 @@ pub(crate) fn reconcile_hand_props(
     // reconcile would otherwise double the item for the flight's 0.3 s.
     let in_flight: HashSet<(ActorId, ItemId)> = flights
         .iter()
+        // On the landing frame the animation retires the flying mesh. Put
+        // the carry in place in this frame too, with no blank frame between.
+        .filter(|flight| flight.progress(time.elapsed_secs_f64()) < 1.0)
         .map(|flight| (flight.to_actor.clone(), flight.item_id.clone()))
         .collect();
     let standing_offers = earliest_offers(&mirror);
 
-    let mut desired: HashMap<(ActorId, BodySide), (ItemId, String)> = HashMap::new();
-    let mut activity: HashMap<ActorId, (bool, Option<Vec3>)> = HashMap::new();
-    for actor in mirror
-        .actors()
-        .filter(|actor| actor.control == ActorControl::Llm)
-    {
+    // The rig already indexes both hand anchors and its torso. Keep it only
+    // for occupied hands and resolve their grip only when creating a prop.
+    let mut desired = HashMap::new();
+    for (actor_id, rig, mut pose) in &mut poses {
+        let Some(actor) = mirror
+            .actor(actor_id)
+            .filter(|a| a.control == ActorControl::Llm)
+        else {
+            pose.set_hand_activity(None, None);
+            continue;
+        };
         let standing = standing_offers.get(&actor.id).copied();
         let (left, right) = desired_hand_props(&mirror, actor, standing);
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
-        let carrying = left.is_some();
+        let carrying = left.as_ref().map(|(_, key)| carry_grip(key));
         if let Some((item_id, visual_key)) = left
             && !in_flight.contains(&(actor.id.clone(), item_id.clone()))
         {
-            desired.insert((actor.id.clone(), BodySide::Left), (item_id, visual_key));
+            desired.insert(
+                (actor.id.clone(), BodySide::Left),
+                (item_id, visual_key, rig),
+            );
         }
         let offer_at = right
             .is_some()
             .then(|| offer_aim_point(&mirror, actor, standing))
             .flatten();
         if let Some((item_id, visual_key)) = right {
-            desired.insert((actor.id.clone(), BodySide::Right), (item_id, visual_key));
+            desired.insert(
+                (actor.id.clone(), BodySide::Right),
+                (item_id, visual_key, rig),
+            );
         }
-        activity.insert(actor.id.clone(), (carrying, offer_at));
+        pose.set_hand_activity(carrying, offer_at);
     }
 
-    for (actor_id, mut pose) in &mut poses {
-        let (carry, offer_at) = activity
-            .get(actor_id)
-            .copied()
-            .unwrap_or((false, None));
-        pose.set_hand_activity(carry, offer_at);
-    }
-
-    let mut existing: HashMap<(ActorId, BodySide), Entity> = HashMap::new();
     for (entity, prop) in &props {
         let key = (prop.actor.clone(), prop.side);
         match desired.get(&key) {
-            Some((item_id, visual_key))
+            Some((item_id, visual_key, _))
                 if prop_disposition(Some(prop), item_id, visual_key) == PropDisposition::Keep =>
             {
-                existing.insert(key, entity);
+                desired.remove(&key);
             }
             // Replace and stale alike: the snapshot no longer backs this prop.
             _ => {
@@ -512,30 +1213,14 @@ pub(crate) fn reconcile_hand_props(
         }
     }
 
-    // The hand-anchor index is read only by this loop, which is empty on almost
-    // every run: a snapshot that moved nothing spawns nothing. Built up front
-    // it cost a thousand `ActorId` clones — two per body — for a lookup nobody
-    // made, so it is built on the first prop that actually needs it.
-    let mut anchor_by_hand: Option<HashMap<(ActorId, BodySide), Entity>> = None;
-    for ((actor, side), (item_id, visual_key)) in desired {
-        if existing.contains_key(&(actor.clone(), side)) {
-            continue;
-        }
-        let index = anchor_by_hand.get_or_insert_with(|| {
-            anchors
-                .iter()
-                .map(|(entity, anchor)| ((anchor.actor.clone(), anchor.side), entity))
-                .collect()
-        });
-        let Some(anchor) = index.get(&(actor.clone(), side)).copied() else {
-            continue; // no body (the player), or the rig is not spawned yet
-        };
+    for ((actor, side), (item_id, visual_key, rig)) in desired {
+        let (anchor, at) = attachment(rig, side, &visual_key);
         let root = spawn_prop_root(
             &mut commands,
             &assets,
             format!("Held item: {}", item_id.0),
             &visual_key,
-            Transform::from_xyz(0.0, PROP_IN_HAND_Y, 0.0),
+            at,
         );
         commands.entity(root).insert((
             HeldProp {
@@ -749,6 +1434,14 @@ fn pulse_offer_for(
     }
 }
 
+/// Moving a prop out of a rig with different height and shoulder scales
+/// can leave a slight shear. A free flight needs a unit rotation for slerp.
+fn flight_pose(global: &GlobalTransform) -> Transform {
+    let mut at = global.compute_transform();
+    at.rotation = at.rotation.normalize();
+    at
+}
+
 /// Detach the giver's in-hand prop (or conjure one at the giving hand) and
 /// send it flying toward the recipient's receiving hand.
 #[allow(clippy::too_many_arguments)]
@@ -768,14 +1461,14 @@ fn launch_flight(
     // player has no body but can still give things).
     let mut visual_key = mirror
         .item(item)
-        .map(|item| item.visual_key.clone())
-        .unwrap_or_else(|| "generic".into());
+        .map(|item| prop_key(item).to_owned())
+        .unwrap_or_else(|| "bundle".into());
     let mut from = None;
     if let Some((entity, prop, global)) = props
         .iter()
         .find(|(_, prop, _)| prop.actor == *giver && prop.item_id == *item)
     {
-        from = Some(global.translation());
+        from = Some(flight_pose(global));
         visual_key.clone_from(&prop.visual_key);
         commands.entity(entity).despawn();
     }
@@ -784,13 +1477,9 @@ fn launch_flight(
             anchors
                 .iter()
                 .find(|(anchor, _)| anchor.actor == *giver && anchor.side == BodySide::Right)
-                .map(|(_, global)| global.translation())
+                .map(|(_, global)| flight_pose(global))
         })
-        .or_else(|| {
-            mirror
-                .actor(giver)
-                .map(|actor| Vec3::from(actor.position_m) + Vec3::Y * HANDLESS_HAND_HEIGHT_M)
-        });
+        .or_else(|| chest_point(mirror, giver).map(Transform::from_translation));
     let Some(from) = from else {
         return;
     };
@@ -799,11 +1488,12 @@ fn launch_flight(
         assets,
         format!("Handover: {}", item.0),
         &visual_key,
-        Transform::from_translation(from),
+        from,
     );
     commands.entity(root).insert(HandoverFlight {
         item_id: item.clone(),
         to_actor: recipient.clone(),
+        visual_key,
         from,
         started_at: now,
     });
@@ -815,36 +1505,36 @@ pub(crate) fn animate_handover_flights(
     mut commands: Commands,
     time: Res<Time>,
     mirror: Res<WorldMirror>,
-    anchors: Query<(&HandAnchor, &GlobalTransform)>,
+    rigs: Query<(&ActorId, &BodyRig)>,
+    globals: Query<&GlobalTransform>,
     mut flights: Query<(Entity, &HandoverFlight, &mut Transform)>,
 ) {
     let now = time.elapsed_secs_f64();
     for (entity, flight, mut transform) in &mut flights {
-        let t = ((now - flight.started_at) / HANDOVER_FLIGHT_SECONDS) as f32;
+        let t = flight.progress(now);
         if t >= 1.0 {
             commands.entity(entity).despawn();
             continue;
         }
-        // The receiving left hand tracked live; a bodiless recipient (the
-        // player) catches at chest height over their mirror position.
-        let target = anchors
+        // Track the actual grip so a bundle lands on the shoulder and a
+        // child's catch already has the scale inherited from their rig.
+        let target = rigs
             .iter()
-            .find(|(anchor, _)| {
-                anchor.actor == flight.to_actor && anchor.side == BodySide::Left
+            .find(|(actor, _)| **actor == flight.to_actor)
+            .and_then(|(_, rig)| {
+                let (parent, at) = attachment(rig, BodySide::Left, &flight.visual_key);
+                Some(flight_pose(&globals.get(parent).ok()?.mul_transform(at)))
             })
-            .map(|(_, global)| global.translation())
-            .or_else(|| {
-                mirror
-                    .actor(&flight.to_actor)
-                    .map(|actor| Vec3::from(actor.position_m) + Vec3::Y * HANDLESS_HAND_HEIGHT_M)
-            });
+            .or_else(|| chest_point(&mirror, &flight.to_actor).map(Transform::from_translation));
         let Some(target) = target else {
             commands.entity(entity).despawn();
             continue;
         };
         let eased = t * t * (3.0 - 2.0 * t);
-        transform.translation =
-            flight.from.lerp(target, eased) + Vec3::Y * (FLIGHT_ARC_M * (PI * t).sin());
+        transform.translation = flight.from.translation.lerp(target.translation, eased)
+            + Vec3::Y * (FLIGHT_ARC_M * (PI * t).sin());
+        transform.rotation = flight.from.rotation.slerp(target.rotation, eased);
+        transform.scale = flight.from.scale.lerp(target.scale, eased);
     }
 }
 
@@ -935,6 +1625,397 @@ mod tests {
     fn hand_props(mirror: &WorldMirror, actor: &ActorSnapshot) -> (HandContent, HandContent) {
         let standing = earliest_offers(mirror);
         desired_hand_props(mirror, actor, standing.get(&actor.id).copied())
+    }
+
+    #[test]
+    fn authored_starting_hands_resolve_the_seeded_bundles_and_tools() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let seed = cathedral_backends::world_data::load_world_seed(
+            &root.join("assets"),
+            &root.join("lore"),
+        )
+        .unwrap();
+        let world = cathedral_sim::build_world(&seed, Default::default());
+        let snapshot = world.public_snapshot(&cathedral_sim::ActorId::from_raw("player"));
+        let mut mirror = WorldMirror::default();
+        mirror
+            .replace_snapshot(WorldSnapshot::from(&snapshot))
+            .unwrap();
+
+        let hands: HashMap<_, _> = mirror
+            .actors()
+            .filter(|a| a.control == ActorControl::Llm)
+            .filter_map(|a| {
+                desired_hand_props(&mirror, a, None)
+                    .0
+                    .map(|(_, key)| (a.id.0.as_str(), key))
+            })
+            .collect();
+        for (actor, key) in [
+            ("p0036", "firewood"),
+            ("p002o", "blanket"),
+            ("p000p", "knife"),
+            ("p005s", "bundle"),
+            ("p00ar", "bundle"),
+            ("p009f", "dice"),
+            ("p0014", "badge"),
+        ] {
+            assert_eq!(hands[actor], key, "{actor}");
+        }
+        for (key, count) in [
+            ("firewood", 18),
+            ("blanket", 15),
+            ("knife", 10),
+            ("bundle", 4),
+        ] {
+            assert_eq!(
+                hands.values().filter(|k| k.as_str() == key).count(),
+                count,
+                "{key}"
+            );
+        }
+        // The catalog deliberately gives both the hammer and the parcel
+        // the same visual key. An offer must use the same resolution as a carry.
+        let mut tool = item("mallet", "tool", "generic");
+        tool.name = "small bundle".into();
+        let offer = OfferSnapshot {
+            giver_id: ActorId("maker".into()),
+            item_id: tool.id.clone(),
+            target_id: None,
+            created_seq: 1,
+        };
+        let maker = actor("maker", &["mallet"]);
+        let mirror = mirror_with(vec![maker.clone()], vec![tool], vec![offer]);
+        assert_eq!(hand_props(&mirror, &maker).1.unwrap().1, "tool");
+    }
+
+    #[test]
+    fn catalog_models_have_complete_geometry_and_distinct_silhouettes() {
+        use bevy::mesh::VertexAttributeValues;
+        let mut meshes = Assets::<Mesh>::default();
+        let models = models::build(&mut meshes);
+        let catalog = cathedral_sim::ItemCatalog::embedded();
+        for def in catalog.kinds() {
+            let item = item("thing", def.kind.as_str(), &def.visual_key);
+            let key = prop_key(&item);
+            if matches!(
+                key,
+                "fish"
+                    | "copper_coin"
+                    | "loaf"
+                    | "stew"
+                    | "ale_pot"
+                    | "cup"
+                    | "bowl"
+                    | "apple"
+                    | "candle"
+                    | "letter"
+                    | "page"
+                    | "book"
+            ) {
+                continue;
+            }
+            assert!(
+                models.contains_key(key),
+                "{} fell through to the fallback",
+                def.kind
+            );
+            assert_eq!(carry_grip(key) == CarryGrip::Shoulder, key == "firewood");
+        }
+        let mut sizes = HashMap::new();
+        for (&key, handle) in &models {
+            let mesh = meshes.get(handle).unwrap();
+            let Some(VertexAttributeValues::Float32x3(vertices)) =
+                mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!("{key} has no positions");
+            };
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for &xyz in vertices {
+                let v = Vec3::from_array(xyz);
+                assert!(v.is_finite(), "{key}");
+                min = min.min(v);
+                max = max.max(v);
+            }
+            assert!((max - min).min_element() > 0.0, "{key} is empty or flat");
+            for attr in [
+                Mesh::ATTRIBUTE_NORMAL,
+                Mesh::ATTRIBUTE_COLOR,
+                Mesh::ATTRIBUTE_UV_0,
+            ] {
+                assert_eq!(mesh.attribute(attr).unwrap().len(), vertices.len(), "{key}");
+            }
+            let indices = mesh.indices().unwrap();
+            assert!(
+                !indices.is_empty() && indices.iter().all(|i| i < vertices.len()),
+                "{key}"
+            );
+            sizes.insert(key, max - min);
+        }
+        assert!(sizes["firewood"].z > 0.90 && sizes["firewood"].x < 0.25);
+        assert!(sizes["blanket"].y > 0.40 && sizes["blanket"].z > 0.25);
+        assert!(sizes["knife"].y > 0.22 && sizes["knife"].z < 0.17);
+        assert!(sizes["bundle"].max_element() < 0.27);
+        assert!(sizes["bucket"].y > 0.38 && sizes["basket"].x > sizes["basket"].z);
+        assert!(
+            meshes.get(&models["water_pail"]).unwrap().count_vertices()
+                > meshes.get(&models["bucket"]).unwrap().count_vertices()
+        );
+    }
+
+    fn prop_app(mirror: WorldMirror) -> App {
+        use crate::controller::PlayerCamera;
+        use crate::smart_actors::model::MovementInbox;
+        use bevy::{time::TimeUpdateStrategy, transform::TransformPlugin};
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<Image>()
+            .insert_resource(mirror)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                75,
+            )))
+            .init_resource::<MovementInbox>()
+            .init_resource::<body::ReflexState>()
+            .init_resource::<GripHolds>()
+            .add_message::<HandoverFeedback>()
+            .add_systems(Startup, (setup_item_prop_assets, body::setup_body_assets))
+            .add_systems(
+                Update,
+                (
+                    reconcile_actor_views,
+                    apply_handover_feedback,
+                    reconcile_hand_props,
+                    animate_handover_flights,
+                    body::animate_body_pose,
+                )
+                    .chain(),
+            );
+        app.world_mut()
+            .spawn((PlayerCamera, Transform::from_xyz(0.0, 1.5, 2.0)));
+        for _ in 0..5 {
+            app.update();
+        }
+        app
+    }
+
+    fn prop_mesh(world: &World, prop: Entity) -> Handle<Mesh> {
+        use bevy::camera::visibility::VisibilityRange;
+        let parts = world.get::<Children>(prop).unwrap();
+        assert_eq!(parts.len(), 1, "detail belongs in the shared mesh");
+        let part = parts[0];
+        let fade = world.get::<VisibilityRange>(part).unwrap();
+        assert_eq!(fade.end_margin, body::crowd_fade().end_margin);
+        world.get::<Mesh3d>(part).unwrap().0.clone()
+    }
+
+    #[test]
+    fn loaded_arms_meet_the_grip_in_motion_and_at_distance() {
+        use crate::smart_actors::model::{MotionSample, MovementInbox};
+        let mut distant = actor("distant", &["other"]);
+        distant.position_m = Position::new(130.0, 0.91, 0.0).unwrap();
+        let mirror = mirror_with(
+            vec![
+                actor("wood", &["sticks"]),
+                distant,
+                actor("cloth", &["rug"]),
+                actor("seller", &["pail"]),
+            ],
+            vec![
+                item("sticks", "firewood", "firewood"),
+                item("other", "firewood", "firewood"),
+                item("rug", "blanket", "blanket"),
+                item("pail", "water", "water_pail"),
+            ],
+            vec![],
+        );
+        let mut app = prop_app(mirror);
+        for seq in 1..=5 {
+            app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                ActorId("wood".into()),
+                MotionSample {
+                    speed: 1.1,
+                    gait_phase: seq as f32 * 0.15,
+                    seq,
+                    ..default()
+                },
+            );
+            app.update();
+        }
+
+        let world = app.world_mut();
+        let mut rigs = world.query::<(&ActorId, &BodyRig)>();
+        let mut props = world.query::<(Entity, &HeldProp, &ChildOf)>();
+        assert_eq!(props.iter(world).count(), 4);
+        let global = |e| *world.get::<GlobalTransform>(e).unwrap();
+        for (actor, rig) in rigs.iter(world) {
+            let (entity, prop, parent) = props
+                .iter(world)
+                .find(|(_, p, _)| &p.actor == actor)
+                .unwrap();
+            assert_eq!(prop.side, BodySide::Left);
+            let assets = world.resource::<ItemPropAssets>();
+            assert_eq!(
+                prop_mesh(world, entity),
+                assets.models[prop.visual_key.as_str()]
+            );
+            let load = global(entity).affine().inverse();
+            let palm = global(rig.left_hand).transform_point(Vec3::Y * PROP_IN_HAND_Y);
+            let grip = load.transform_point3(palm);
+            match prop.visual_key.as_str() {
+                "firewood" => {
+                    assert_eq!(parent.parent(), rig.torso);
+                    // The hand rests on the outer circumference of the front lashing.
+                    assert!((grip.xy().length() - 0.074).abs() < 0.022, "{grip:?}");
+                    assert!((grip.z + 0.31).abs() < 0.04, "{grip:?}");
+                    assert!(palm.y > global(rig.left_forearm).translation().y + 0.20);
+                }
+                "water_pail" => {
+                    assert_eq!(parent.parent(), rig.left_hand);
+                    assert!(grip.length() < 1e-4);
+                    let torso = global(rig.torso).affine();
+                    let at = torso.inverse().transform_point3(palm);
+                    assert!(
+                        at.x < -0.34 && at.y < -0.22,
+                        "lowered, outside the thigh: {at:?}"
+                    );
+                    assert!(
+                        load.transform_vector3(torso.transform_vector3(Vec3::Y))
+                            .distance(Vec3::Y)
+                            < 1e-4,
+                        "pail is upright"
+                    );
+                }
+                "blanket" => {
+                    assert_eq!(parent.parent(), rig.left_hand);
+                    let wrist = global(rig.left_forearm).transform_point(-Vec3::Y * 0.26);
+                    let fold = load.transform_point3(wrist);
+                    assert!(fold.x.abs() < 0.035 && fold.z.abs() < 0.030, "{fold:?}");
+                    assert!(fold.y.abs() < 0.035);
+                }
+                other => panic!("unexpected prop {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn firewood_moves_from_shoulder_to_offer_to_a_smaller_carrier_without_a_gap() {
+        let scene = |offered: bool, accepted: bool| {
+            let giver = actor("giver", if accepted { &[] } else { &["load"] });
+            let mut receiver = actor("receiver", if accepted { &["load"] } else { &[] });
+            receiver.position_m = Position::new(0.0, 0.91, -2.0).unwrap();
+            let offers = if offered {
+                vec![OfferSnapshot {
+                    giver_id: giver.id.clone(),
+                    target_id: Some(receiver.id.clone()),
+                    item_id: ItemId("load".into()),
+                    created_seq: 1,
+                }]
+            } else {
+                vec![]
+            };
+            mirror_with(
+                vec![giver, receiver],
+                vec![item("load", "firewood", "firewood")],
+                offers,
+            )
+        };
+        let mut app = prop_app(scene(false, false));
+        let world = app.world_mut();
+        let mut rigs = world.query::<(Entity, &ActorId, &BodyRig)>();
+        let mut held = world.query::<(Entity, &HeldProp, &ChildOf)>();
+        let mut flights = world.query::<(Entity, &HandoverFlight)>();
+        let (_, _, giver) = rigs.iter(world).find(|(_, a, _)| a.0 == "giver").unwrap();
+        let (receiver, _, receiving_rig) = rigs
+            .iter(world)
+            .find(|(_, a, _)| a.0 == "receiver")
+            .unwrap();
+        let (right, shoulder) = (giver.right_hand, receiving_rig.torso);
+        let receiving_hand = receiving_rig.left_hand;
+        let (carried, _, parent) = held.single(world).unwrap();
+        assert_eq!(parent.parent(), giver.torso);
+        let mesh = prop_mesh(world, carried);
+        let shoulder_offset = *world.get::<Transform>(carried).unwrap();
+        let resources = world.resource::<Assets<Mesh>>().len();
+
+        // Apply scale above the entire rig, without relying on how a particular
+        // age is represented in the appearance or which joint owns stature.
+        let small = world.spawn(Transform::from_scale(Vec3::splat(0.65))).id();
+        world.entity_mut(receiver).insert(ChildOf(small));
+        app.insert_resource(scene(true, false));
+        for _ in 0..5 {
+            app.update();
+        }
+        let world = app.world();
+        let (offered, prop, parent) = held.single(world).unwrap();
+        assert_eq!(parent.parent(), right);
+        assert_eq!(prop.side, BodySide::Right);
+        assert_eq!(prop_mesh(world, offered), mesh);
+        let start = world.get::<GlobalTransform>(offered).unwrap().translation();
+
+        app.insert_resource(scene(false, true));
+        app.world_mut().write_message(HandoverFeedback::Accepted {
+            giver: ActorId("giver".into()),
+            recipient: ActorId("receiver".into()),
+            item: ItemId("load".into()),
+        });
+        // One 75 ms tick per frame. The 300 ms flight retires on frame 4.
+        for frame in 0..=5 {
+            app.update();
+            let world = app.world();
+            assert_eq!(
+                held.iter(world).count() + flights.iter(world).count(),
+                1,
+                "frame {frame}"
+            );
+            if frame < 4 {
+                let (entity, flight) = flights.single(world).unwrap();
+                assert_eq!(prop_mesh(world, entity), mesh);
+                assert!(flight.from.translation.distance(start) < 1e-5);
+                if frame == 3 {
+                    let at = world.get::<Transform>(entity).unwrap();
+                    assert!(
+                        at.scale.max_element() < 0.82,
+                        "scaling toward the smaller rig"
+                    );
+                    let target = world
+                        .get::<GlobalTransform>(shoulder)
+                        .unwrap()
+                        .mul_transform(shoulder_offset)
+                        .translation();
+                    assert!(at.translation.distance(target) < at.translation.distance(start));
+                }
+            } else {
+                let (entity, prop, parent) = held.single(world).unwrap();
+                assert_eq!(prop.actor.0, "receiver");
+                assert_eq!(parent.parent(), shoulder);
+                assert_eq!(*world.get::<Transform>(entity).unwrap(), shoulder_offset);
+                assert_eq!(prop_mesh(world, entity), mesh);
+            }
+        }
+        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), resources);
+
+        // Emptying the hand retires the mesh and lets the raised arm relax.
+        app.insert_resource(mirror_with(
+            vec![actor("giver", &[]), actor("receiver", &[])],
+            vec![],
+            vec![],
+        ));
+        for _ in 0..5 {
+            app.update();
+        }
+        let world = app.world();
+        assert!(held.iter(world).next().is_none());
+        let torso = world.get::<GlobalTransform>(shoulder).unwrap().affine();
+        let hand = world
+            .get::<GlobalTransform>(receiving_hand)
+            .unwrap()
+            .translation();
+        assert!(torso.inverse().transform_point3(hand).y < 0.0);
     }
 
     /// §6's hand assignment: the offered item sits in the RIGHT hand, the

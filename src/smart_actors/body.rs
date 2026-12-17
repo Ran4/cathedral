@@ -38,6 +38,7 @@ use crate::controller::PlayerCamera;
 use crate::materials::load_repeating_texture;
 
 use super::actors::{ActorOutfit, ActorView};
+use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
 // ---------------------------------------------------------------------------
@@ -73,6 +74,8 @@ const TORSO_HEIGHT: f32 = 0.435;
 /// past it to the ≈0.45 m shoulder breadth of a 1.71 m figure.
 const SHOULDER_X: f32 = 0.160;
 const SHOULDER_Y: f32 = 0.345;
+/// Torso-local socket. A shoulder load inherits the same build and stature as the arm.
+pub(super) const LEFT_SHOULDER: Vec3 = Vec3::new(-SHOULDER_X, SHOULDER_Y, 0.0);
 /// Neck pivot (torso-local): the head nods around this, not its centre.
 const NECK_JOINT_Y: f32 = 0.445;
 /// Head centre above the neck pivot (baked into the head mesh).
@@ -1513,6 +1516,8 @@ pub(crate) struct BodyPoseState {
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
     // (state-driven, ReconcileMirror) and blended here (cosmetic, Present).
     carry_target: bool,
+    /// Remember the last grip as the arm relaxes after letting go.
+    carry_grip: CarryGrip,
     /// The world point the offered right arm aims at, while an offer stands.
     offer_target: Option<Vec3>,
     /// A transient stall hand-over pulse: aim point and expiry.
@@ -1567,6 +1572,7 @@ impl BodyPoseState {
             last_eval: 0.0,
             at_rest: true,
             carry_target: false,
+            carry_grip: CarryGrip::Palm,
             offer_target: None,
             offer_pulse: None,
             grip_target: None,
@@ -1585,11 +1591,25 @@ impl BodyPoseState {
         }
     }
 
-    /// The habit tier's L2 targets (§6): `carry` fills the basket-carry left
-    /// arm; `offer_at` extends the right arm toward the world point.
-    pub(super) fn set_hand_activity(&mut self, carry: bool, offer_at: Option<Vec3>) {
-        self.carry_target = carry;
+    /// The carried load sets the left arm. Only an offer extends the right.
+    pub(super) fn set_hand_activity(&mut self, carry: Option<CarryGrip>, offer_at: Option<Vec3>) {
+        if self.carry_target.then_some(self.carry_grip) != carry {
+            self.at_rest = false;
+        }
+        self.carry_target = carry.is_some();
+        if let Some(grip) = carry {
+            self.carry_grip = grip;
+        }
         self.offer_target = offer_at;
+    }
+
+    /// Distant stationary actors still need to support their visible loads.
+    fn resting_pose(&self) -> PoseDeltas {
+        let mut pose = PoseDeltas::default();
+        if self.carry_target {
+            apply_carry(&mut pose, 1.0, self.carry_grip);
+        }
+        pose
     }
 
     /// A short vendor hand-over pulse toward `at` — the `sale`
@@ -2310,18 +2330,59 @@ fn offer_aim(root: &Transform, at: Vec3) -> (f32, f32) {
     )
 }
 
-/// L2 carry (§6): the left arm owns the basket-carry — at full weight it
-/// replaces the L0 arm swing outright (`blend_over`'s override rule), which is
-/// exactly the "suppressed on any arm owned by L2" behavior §5 asks for.
-fn apply_carry(pose: &mut PoseDeltas, weight: f32) {
-    pose.left_upper_arm.blend_over(
-        JointDelta::from_rotation(Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD)),
-        weight,
-    );
-    pose.left_forearm.blend_over(
-        JointDelta::from_rotation(Quat::from_rotation_x(CARRY_FOREARM_BEND_RAD)),
-        weight,
-    );
+/// Keep the elbow below the firewood and curl the palm up against the
+/// forward binding. These angles are local to the same rig as the bundle.
+fn firewood_arm() -> (Quat, Quat) {
+    (
+        Quat::from_rotation_y(0.40) * Quat::from_rotation_x(0.60),
+        Quat::from_rotation_x(1.94),
+    )
+}
+
+/// Upper arm and forearm deltas, relative to their rest rotations.
+fn carry_arm(grip: CarryGrip) -> (Quat, Quat) {
+    match grip {
+        CarryGrip::Shoulder => firewood_arm(),
+        // A heavy load pulls the elbow straight. Stand it off the swinging knee.
+        CarryGrip::Handle => (
+            Quat::from_rotation_z(-0.26) * Quat::from_rotation_x(0.08),
+            Quat::from_rotation_x(-ELBOW_BEND_RAD),
+        ),
+        CarryGrip::Palm => (
+            Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD),
+            Quat::from_rotation_x(CARRY_FOREARM_BEND_RAD),
+        ),
+    }
+}
+
+/// Counter-rotate a model authored upright about the fingers. Live motion,
+/// including the right arm aiming an offer, is still inherited from the rig.
+pub(super) fn level_in_hand(side: BodySide, grip: CarryGrip) -> Quat {
+    let rotation = match side {
+        BodySide::Left => {
+            let (upper, forearm) = carry_arm(grip);
+            Quat::from_rotation_z(-ARM_HANG_TILT_RAD)
+                * upper
+                * Quat::from_rotation_x(ELBOW_BEND_RAD)
+                * forearm
+        }
+        BodySide::Right => {
+            Quat::from_rotation_z(ARM_HANG_TILT_RAD)
+                * Quat::from_rotation_x(
+                    OFFER_LIFT_RAD + ELBOW_BEND_RAD + OFFER_FOREARM_STRAIGHTEN_RAD,
+                )
+        }
+    };
+    rotation.inverse()
+}
+
+/// L2 owns the carrying arm over the locomotion swing at full weight.
+fn apply_carry(pose: &mut PoseDeltas, weight: f32, grip: CarryGrip) {
+    let (upper, forearm) = carry_arm(grip);
+    pose.left_upper_arm
+        .blend_over(JointDelta::from_rotation(upper), weight);
+    pose.left_forearm
+        .blend_over(JointDelta::from_rotation(forearm), weight);
 }
 
 /// L2 offer (§6): the right arm extends toward the recipient — lifted almost
@@ -2638,9 +2699,8 @@ pub(crate) fn animate_body_pose(
         } else {
             PoseTier::C
         };
-        let previous_tier = state.tier;
         state.tier = tier;
-        // The transient upper-body layers (L2 carry/offer, L3 dance, L4
+        // The transient upper-body layers (L2 offer, L3 dance, L4
         // talk/gaze) only ramp inside the Tier A block below. If we let their
         // weights freeze while a body sits off-stage, an activity that ends
         // there (speech finishes, a dance verb clears) would leave the weight
@@ -2649,8 +2709,10 @@ pub(crate) fn animate_body_pose(
         // them the moment a body leaves Tier A so it re-enters each layer from a
         // weight consistent with its current target (a still-active layer simply
         // ramps back in, per the "gestures/gaze ramp in and OUT" intent).
-        if tier != PoseTier::A {
-            state.carry_blend = 0.0;
+        if state.tier != PoseTier::A {
+            // A carried object is visible in every tier. Preserve contact when
+            // crossing the tier boundary in either direction.
+            state.carry_blend = if state.carry_target { 1.0 } else { 0.0 };
             state.offer_blend = 0.0;
             state.talk_blend = 0.0;
             state.gaze_blend = 0.0;
@@ -2660,8 +2722,8 @@ pub(crate) fn animate_body_pose(
             PoseTier::C => {
                 // Leaving the animated tiers: settle to rest once, then stop
                 // writing entirely (the fade owns everything past 120 m).
-                if previous_tier != PoseTier::C && !state.at_rest {
-                    write_pose(&mut parts, rig, &state.rest, &PoseDeltas::default());
+                if !state.at_rest {
+                    write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
                     state.at_rest = true;
                 }
                 continue;
@@ -2763,7 +2825,7 @@ pub(crate) fn animate_body_pose(
         };
         if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 {
             if !state.at_rest {
-                write_pose(&mut parts, rig, &state.rest, &PoseDeltas::default());
+                write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
                 state.at_rest = true;
             }
             continue;
@@ -2810,8 +2872,8 @@ pub(crate) fn animate_body_pose(
             if let Some(at) = offer_at {
                 state.offer_aim = offer_aim(transform, at);
             }
-            if state.carry_blend > 1e-3 {
-                apply_carry(&mut pose, state.carry_blend);
+            if state.carry_blend > 1e-3 && state.carry_grip == CarryGrip::Palm {
+                apply_carry(&mut pose, state.carry_blend, state.carry_grip);
             }
             if state.offer_blend > 1e-3 {
                 let (yaw, pitch) = state.offer_aim;
@@ -2902,6 +2964,12 @@ pub(crate) fn animate_body_pose(
                     );
                 }
             }
+            // A shrug or dance must not lift a pail or lose the shoulder binding.
+            if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
+                apply_carry(&mut pose, state.carry_blend, state.carry_grip);
+            }
+        } else if state.carry_target {
+            apply_carry(&mut pose, 1.0, state.carry_grip);
         }
         write_pose(&mut parts, rig, &state.rest, &pose);
         state.at_rest = false;
@@ -4405,7 +4473,7 @@ mod tests {
         let mut pose = PoseDeltas::default();
         apply_locomotion(&mut pose, 1.0, 0.25, 0.0, Carriage::default(), 0.0, 0);
         let swinging_right = pose.right_upper_arm;
-        apply_carry(&mut pose, 1.0);
+        apply_carry(&mut pose, 1.0, CarryGrip::Palm);
 
         let expected = Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD);
         assert!(pose.left_upper_arm.rotation.angle_between(expected) < 1e-5);
@@ -4560,7 +4628,7 @@ mod tests {
     fn hand_activity_and_gestures_ride_the_pose_state() {
         let rest = rest_pose(&build_scales(cathedral_sim::Build::Female), 1.0);
         let mut state = BodyPoseState::new(&ActorId("someone".into()), rest);
-        state.set_hand_activity(true, Some(Vec3::new(0.0, 0.91, -2.0)));
+        state.set_hand_activity(Some(CarryGrip::Palm), Some(Vec3::new(0.0, 0.91, -2.0)));
         assert!(state.carry_target);
         assert!(state.offer_target.is_some());
 
