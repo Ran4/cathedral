@@ -10,6 +10,7 @@ mod gates;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod monuments;
+mod oven;
 mod plan;
 mod route_boards;
 mod shop_signs;
@@ -83,6 +84,7 @@ impl Plugin for CityPlugin {
                 (
                     smoke::animate_chimney_smoke,
                     shutters::animate,
+                    oven::animate.after(crate::soundscape::SoundscapeSet::ProjectActivity),
                     tallage::pose_hoist,
                     // The chalk is slow state: this rebuilds the batch only
                     // when the sim's world revision has moved, so an unchalked
@@ -354,6 +356,7 @@ fn build_city(
         &mut commands,
         &mut meshes,
         &city_materials,
+        &mut materials,
         &plan,
         &doors,
         &mut collision_world,
@@ -877,6 +880,7 @@ fn build_buildings(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
+    palette: &mut Assets<StandardMaterial>,
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
@@ -981,6 +985,20 @@ fn build_buildings(
             }
             roof_height
         };
+        // The hole stays full height. Only the leaf and its ledge are low.
+        if building.id == oven::BUILDING
+            && let Some(edge) = door_edge
+        {
+            oven::build(
+                commands,
+                meshes,
+                materials,
+                palette,
+                building,
+                edge,
+                &mut openings[edge],
+            );
+        }
         match &bands {
             Some(bands) => {
                 for band in bands {

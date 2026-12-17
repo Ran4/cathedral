@@ -22,6 +22,9 @@
 //! assembled from one reviewed stroke rather than baked
 //! (`lore/second_sun/design/06` §1) and are never pitch-shifted.
 
+mod oven;
+pub(crate) use oven::OvenFire;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -89,7 +92,8 @@ const WICKMARKET: Vec3 = Vec3::new(-17.5, 1.3, 248.5);
 const TALLAGE_WEIGHBEAM: Vec3 = Vec3::new(-214.2, 1.5, 45.5);
 const TALLAGE_SQUARE: Vec2 = Vec2::new(-213.5, 63.0);
 const TALLAGE_MEASUREMENT_RADIUS_M: f32 = 43.0;
-const COMMON_OVEN: Vec3 = Vec3::new(-116.1125, 1.2, 307.7375);
+/// Ansel Quern's door node in homes.json, also the bake_loaves work site.
+const COMMON_OVEN: Vec3 = Vec3::new(-95.875, 1.2, 324.875);
 const CINDER_ROW: Vec3 = Vec3::new(-91.0, 1.2, 143.5);
 const BURNT_COURT: Vec3 = Vec3::new(-123.4, 1.2, 166.4);
 const STONE_GATE: Vec3 = Vec3::new(346.5, 5.0, 94.5);
@@ -511,6 +515,8 @@ impl Plugin for SoundscapePlugin {
             )
                 .chain(),
         );
+
+        oven::install(app);
 
         // Cue policy and the law's clock edge are independent of playback.
         // Headless/silent hosts must still tell the sim which bell was rung.
@@ -1730,6 +1736,7 @@ fn schedule_curfew_bell(
 /// ropes are not held, and the clock it arrives at is a first reading rather
 /// than an edge: the curfew and the office bells ring when the loaded world
 /// reaches them, never because the clock jumped.
+#[allow(clippy::too_many_arguments)]
 fn forget_replaced_world(
     mut loads: MessageReader<WorldLoaded>,
     mut scheduled: ResMut<ScheduledSounds>,
@@ -1738,6 +1745,8 @@ fn forget_replaced_world(
     mut wells: ResMut<WellSoundState>,
     mut carts: ResMut<CartSoundState>,
     mut nature: ResMut<UrbanNatureState>,
+    mut work: ResMut<WorkSoundState>,
+    mut clock_sounds: ResMut<ClockSoundState>,
 ) {
     if loads.read().count() == 0 {
         return;
@@ -1747,6 +1756,8 @@ fn forget_replaced_world(
     *civic = default();
     *wells = default();
     *carts = default();
+    work.0.remove(&WorkActivityKind::Baking);
+    clock_sounds.flour_day = None;
     nature.observed_office = None;
 }
 
@@ -1848,8 +1859,7 @@ fn schedule_clock_sounds(
     if work.0.contains_key(&WorkActivityKind::Baking) {
         return;
     }
-    if clock.weekday != Weekday::Bellday
-        && matches!(clock.office, Office::Watch | Office::Kindling)
+    if schedule_is_active(EmitterSchedule::Bakehouse, Some(&clock))
         && state.flour_day != Some(clock.day)
     {
         state.flour_day = Some(clock.day);
@@ -3018,7 +3028,9 @@ fn schedule_is_active(schedule: EmitterSchedule, clock: Option<&WorldClockState>
     let Some(clock) = clock.filter(|clock| clock.present) else {
         return !matches!(
             schedule,
-            EmitterSchedule::WickmarketHighmarket | EmitterSchedule::MarenLowmarket
+            EmitterSchedule::WickmarketHighmarket
+                | EmitterSchedule::MarenLowmarket
+                | EmitterSchedule::Bakehouse
         );
     };
     match schedule {
