@@ -304,19 +304,19 @@ mod tests {
 
     #[test]
     fn the_live_walk_includes_the_player_and_ends_even_at_a_gate() {
-        let seed =
-            sim::WorldSeed::from_json_str(include_str!("../../assets/world/seed.json")).unwrap();
+        // The base inventory's owners live in the lore sheets. Load the
+        // whole cast, including the same two escorts as in the drive.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let seed = cathedral_backends::world_data::load_world_seed(
+            &root.join("assets"),
+            &root.join("lore"),
+        )
+        .unwrap();
         let mut world = sim::build_world(&seed, sim::WorldConfig::default());
-        let [officer, npc, player, inmate] =
-            ["p009x", "k0fb1", "player", "inmate"].map(ActorId::from_raw);
-        for id in [&officer, &npc, &inmate] {
-            let mut sheet = seed.characters[0].clone();
-            sheet.id = id.clone();
-            sheet.control = sim::Control::Llm;
-            sheet.holds.clear();
-            sheet.position_m = sim::Vec3::new(1.0, 0.91, 95.0);
-            world.add_character(sim::Character::from_sheet(sheet));
-        }
+        let [officer, relief, npc, player, inmate] =
+            ["p009x", "p009w", "p0066", "player", "p00b0"].map(ActorId::from_raw);
+        world.characters.get_mut(&officer).unwrap().state.position_m =
+            sim::Vec3::new(1.0, 0.91, 95.0);
         let gate = custody::Station {
             place_id: sim::PlaceId::from_raw("gate"),
             name: "The Stone Gate".into(),
@@ -336,17 +336,18 @@ mod tests {
             [Vec2::new(1.0, 95.0), Vec2::new(2.0, 95.0)]
         );
         // A handover replaces the escort. A missing officer ends the pair.
-        world.characters.get_mut(&npc).unwrap().state.position_m = sim::Vec3::new(3.0, 0.91, 95.0);
+        world.characters.get_mut(&relief).unwrap().state.position_m =
+            sim::Vec3::new(3.0, 0.91, 95.0);
         world
             .custody
-            .seize(player.clone(), npc.clone(), None, gate.clone(), 0.5);
+            .seize(player.clone(), relief.clone(), None, gate.clone(), 0.5);
         assert_eq!(
             positions(&world),
             [Vec2::new(3.0, 95.0), Vec2::new(2.0, 95.0)]
         );
-        world.characters.get_mut(&npc).unwrap().state.presence = sim::Presence::BeyondTheWalls;
+        world.characters.get_mut(&relief).unwrap().state.presence = sim::Presence::BeyondTheWalls;
         assert!(positions(&world).is_empty());
-        world.characters.get_mut(&npc).unwrap().state.presence = sim::Presence::InCity;
+        world.characters.get_mut(&relief).unwrap().state.presence = sim::Presence::InCity;
         world.custody.release(&player).unwrap();
         assert!(positions(&world).is_empty());
 
