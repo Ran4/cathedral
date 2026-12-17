@@ -1,9 +1,8 @@
-Status: Code and focused tests ready (2026-12-17). Shared build, test run
-and headless visual inspection with #1 pending.
+Status: Implemented and verified (2026-12-17)
 
 # 3. The yellow cube becomes a bucket
 
-*People stop being mannequins* · S · [Article n3](../index.html#n3) · [Sketch](../sketches/003.webp)
+*People stop being mannequins* · S · [Article n3](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n3) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/003.webp)
 
 Osanne Sark (`p0036`) should be recognisable by the uneven ends of her kindling
 and the two ties across it. Havise Vell (`p002o`) carries a blanket folded over
@@ -30,7 +29,7 @@ The ten borrowed knives should have a grip and a short, tapered blade.
   handover, once in flight and once on landing, at the appropriate grip.
   No changes to inventories, simulation, streets or first-person controls.
 
-## Verification
+## Verification criteria
 
 - Run `smart_actors::hands::tests::` and `smart_actors::body::tests::` in the
   capped worker. Check the real catalog and seed, mesh reuse and bounds,
@@ -41,4 +40,34 @@ The ten borrowed knives should have a grip and a short, tapered blade.
   bundle and Sible Hobbe's firewood. Check the two children's proportions
   with #1. Use a private drive fixture for the water pail, empty bucket,
   basket, salt sack, rope, hammer and cheese. Look for clipping, detached
-  grips and duplicated props. Keep the ticket here until verified.
+  grips and duplicated props.
+
+## Result
+
+All 47 catalog kinds that used the cube now resolve to shared models. Each
+new model merges its coloured parts into one mesh with crowd fade. Related
+goods share shapes. The wood follows the torso and a dedicated arm pose
+brings the palm to the front binding. The blanket folds over the wrist and
+the pail hangs from the lowered hand. The grips follow #1's stature scale.
+Cloth and water use static geometry.
+
+- The 40% worker built the game in `ambient-001-003-013-016-20261217-01`.
+  After the #16 fixture fix, `ambient-001-003-013-016-20261217-03` passed
+  105 focused tests, including 13 hand and 36 body tests, with no failures.
+  The manual release timing test stayed ignored. A Bevy test tracked one
+  load through the offer, flight, landing on a 65% scale rig and release.
+- Reviewed 47 hidden, silent captures on the same binary with private
+  fixtures and the fake backend. Discarded the blank first run and excluded
+  obscured views as evidence. In `ambient-003-013-016-20261217-02`,
+  `shoulder` shows Osanne supporting the front tie mid-stride. `parcel`,
+  `basket` and `salt` show Pin's knot, a handled basket and a gathered sack.
+- In `ambient-003-extra-20261217-04`, `water` shows the same seller as
+  `bucket` in the previous run. The blue surface distinguishes the full
+  pail. Both hang clear of the legs. `havise_side` shows the striped hem,
+  `knife` the grip and taper, and `sible` the child's shoulder load. The
+  coil, hammer, dice and badge were also visible.
+- The first cheese views were inconclusive. In `ambient-003-cheese-20261217-05`
+  each carrier received four portions. `corin_side` and `skell` show one
+  wedge resting on the palm while walking. The unobstructed views showed
+  no detached or duplicate props. The captures sample the catalog. Only
+  the Bevy test covered the handover.
