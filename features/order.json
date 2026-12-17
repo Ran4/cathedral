@@ -54,6 +54,18 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/003_the_yellow_cube_becomes_a_bucket.md",
+            "when": "2026-12-17T2347"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/016_shutters_open_a_hands_breadth.md",
+            "when": "2026-12-17T2339"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/013_the_blank_signs_get_pictures.md",
+            "when": "2026-12-17T2332"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/001_children_at_childrens_height.md",
             "when": "2026-12-17T2312"
         },
