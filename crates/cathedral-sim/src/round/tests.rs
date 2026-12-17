@@ -10,6 +10,9 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "bread_line_tests.rs"]
+mod bread_line_tests;
+
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 
@@ -2132,7 +2135,7 @@ fn a_conversation_stops_a_walk_to_a_food_stall() {
     // ...and, stopped short of the pitch, the errand is handed back to the ladder
     // rather than pinning them out of the ladder's reach for a queue slot they
     // never reached.
-    resolve_food_arrivals(&mut round, &mut world);
+    resolve_food_arrivals(&mut round, &mut world, &nav, clock.at(0.0));
     assert!(
         round.people[&id].food.is_none(),
         "the abandoned stall errand does not outlive the interrupt"
@@ -5298,6 +5301,7 @@ fn bread_stall_world() -> (World, Round, ActorId, ActorId, ItemId) {
         name: "Bread".into(),
         site: "The Wickmarket".into(),
         pitch: Vec3::ZERO,
+        bread_line: None,
         trade: "bread".into(),
         vendor: Some(vendor.clone()),
         queue: vec![buyer.clone()],
@@ -5590,6 +5594,7 @@ fn bind_vendors_keeps_you_sell_when_a_vendor_moves_to_a_lower_index_stall() {
         name: site.into(),
         site: site.into(),
         pitch,
+        bread_line: None,
         trade: "fish".into(),
         vendor: Some(ActorId::from_raw(vendor)),
         queue: Vec::new(),
@@ -8021,6 +8026,7 @@ fn a_round_edit_that_would_unstaff_a_stall_is_refused_with_the_reason() {
         name: "Flour Board".into(),
         site: "Test Mill".into(),
         pitch: Vec3::ZERO,
+        bread_line: None,
         trade: "bread".into(),
         vendor: Some(keeper.clone()),
         queue: Vec::new(),

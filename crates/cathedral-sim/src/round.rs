@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+mod bread_line;
 pub mod motion;
 pub mod residents;
 
@@ -613,8 +614,11 @@ pub struct FoodStall {
     /// The site's nav display name — the square or tavern — for binding and the
     /// census (`"The Wickmarket"`).
     pub site: String,
-    /// The walkable point the queue forms at and the `coin_clink` comes from.
+    /// The board's centre, where the `coin_clink` comes from.
     pub pitch: Vec3,
+    /// Derived from the pitch and the walking surface on seed and restore.
+    #[serde(skip)]
+    bread_line: Option<bread_line::BreadLine>,
     /// A key into [`Round::food_trades`] (`"bread"`, `"pot"`, …).
     trade: String,
     /// The townsperson keeping the stall today (bound each morning to the
@@ -873,9 +877,9 @@ struct FoodErrand {
 enum FoodPhase {
     /// Walking to the stall's pitch.
     Approaching,
-    /// Standing in the queue.
+    /// Waiting in the queue or stepping up to a newly freed place.
     Queued,
-    /// Standing at the pitch eating what was bought — the bought item and the
+    /// Eating what was bought near the pitch — the bought item and the
     /// real-clock time the meal ends (satiety applies then, not at the buy).
     Eating { item: ItemId, until: f64 },
 }
@@ -2603,14 +2607,10 @@ impl Round {
             .stalls
             .iter()
             .filter(|stall| {
-                stall.vendor.as_ref().is_some_and(|v| {
-                    world.is_present(v)
-                        && world.characters.get(v).is_some_and(|c| {
-                            c.position_m().distance(stall.pitch) <= STALL_PITCH_REACH_M
-                        })
-                }) && time.is_some_and(|t| {
-                    stall.open.is_open(t.office, t.weekday) && stall_weather_open(world, stall)
-                })
+                stall.staffed(world)
+                    && time.is_some_and(|t| {
+                        stall.open.is_open(t.office, t.weekday) && stall_weather_open(world, stall)
+                    })
             })
             .count();
         let queued: usize = self.stalls.iter().map(|stall| stall.queue.len()).sum();
@@ -3694,6 +3694,7 @@ impl Round {
                 name: spec.name.clone(),
                 site: spec.site.clone(),
                 pitch,
+                bread_line: None,
                 trade: spec.trade.clone(),
                 vendor: None,
                 queue: Vec::new(),
@@ -3706,6 +3707,8 @@ impl Round {
                 cry_next: 0.0,
             });
         }
+
+        self.lay_bread_line(nav);
 
         let resolve_site = |site: &str, anchor: Option<&ActorId>| -> Option<Vec3> {
             resolver
@@ -6048,11 +6051,12 @@ pub fn tick(
         leave_to_their_walk(round, world, &examination.examiner);
     }
     resolve_arrivals(round, world);
-    resolve_food_arrivals(round, world);
+    resolve_food_arrivals(round, world, nav, clock.at(now));
     update_weather_shelter_intents(round, world, clock.game_days(now), now);
     tick_intents(round, world, nav, now, in_conversation, &mut nudges);
     service_sources(round, world, nav, clock, now, player_id, in_conversation);
     service_stalls(round, world, clock, now, player_id);
+    round.advance_bread_line(world, nav);
     round.tick_stock_plans(world, nav, clock.at(now), now, in_conversation);
     // Credit the interval that just elapsed before the office ladder can send
     // a worker away at the new bell.
@@ -6798,7 +6802,7 @@ fn tick_food_economy(
 /// A food buyer who reached the pitch joins its queue; one who stopped short
 /// abandons the errand and is handed back to the ladder. Runs after the water
 /// [`resolve_arrivals`], which has already dropped a finished round walk to Idle.
-fn resolve_food_arrivals(round: &mut Round, world: &mut World) {
+fn resolve_food_arrivals(round: &mut Round, world: &mut World, nav: &NavData, time: WorldTime) {
     if round.stalls.is_empty() {
         return;
     }
@@ -6828,14 +6832,18 @@ fn resolve_food_arrivals(round: &mut Round, world: &mut World) {
         if !matches!(errand.phase, FoodPhase::Approaching) {
             continue;
         }
-        let Some(character) = world.characters.get(&id) else {
-            continue;
-        };
+        let stall = &round.stalls[errand.stall];
+        if stall.bread_line.is_some() {
+            if stall.buyer_diverted(world, &round.people[&id], &id) {
+                continue; // service_stalls releases the errand, keeping the new walk
+            }
+            stall.follow_back(world, nav, &id, time);
+        }
+        let character = &world.characters[&id];
         if character.is_walking() {
             continue; // still on the way
         }
-        let pitch = round.stalls[errand.stall].pitch;
-        if character.position_m().distance(pitch) <= STALL_ARRIVE_RADIUS_M {
+        if stall.at_back(character.position_m()) {
             if !round.stalls[errand.stall].queue.contains(&id) {
                 round.stalls[errand.stall].queue.push(id.clone());
             }
@@ -6879,25 +6887,28 @@ fn service_stalls(
     // acquisition immediately, so cancel the stale queue slot before it can
     // commit a second purchase. Famished/hungry actors eat now unless their
     // active supper leg is still carrying them home.
-    let cancelled: Vec<(ActorId, ItemId)> = round
+    let cancelled: Vec<_> = round
         .people
         .iter()
         .filter_map(|(id, person)| {
-            matches!(
-                person.food.as_ref().map(|errand| &errand.phase),
-                Some(FoodPhase::Approaching | FoodPhase::Queued)
-            )
-            .then(|| {
-                world
-                    .characters
-                    .get(id)
-                    .and_then(|actor| held_edible(round, world, actor))
-                    .map(|item| (id.clone(), item))
-            })
-            .flatten()
+            let errand = person.food.as_ref()?;
+            if matches!(errand.phase, FoodPhase::Eating { .. }) {
+                return None;
+            }
+            let item = held_edible(round, world, world.characters.get(id)?)?;
+            Some((id.clone(), item, errand.stall))
         })
         .collect();
-    for (buyer, item) in cancelled {
+    for (buyer, item, s) in cancelled {
+        let stall = &round.stalls[s];
+        if stall.bread_line.is_some() && !stall.buyer_diverted(world, &round.people[&buyer], &buyer)
+        {
+            if stall.queue.contains(&buyer) {
+                stall.leave_counter(world, &buyer);
+            } else if let Some(actor) = world.characters.get_mut(&buyer) {
+                actor.state.movement = None;
+            }
+        }
         for stall in &mut round.stalls {
             stall.queue.retain(|queued| queued != &buyer);
             if stall
@@ -6940,18 +6951,22 @@ fn service_stalls(
     // twin there is nothing to let finish first: a draw is one body and a
     // bucket, a sale is two bodies now hundreds of metres apart. A meal
     // already in hand keeps its few-second timer, exactly as for the escort.
-    let seized: Vec<ActorId> = round
+    // At the bread board a fresh walk can also take over during a shuffle.
+    // Release that place before the sale or the next step can claim it.
+    let diverted: Vec<ActorId> = round
         .people
         .iter()
         .filter_map(|(id, person)| {
-            (matches!(
-                person.food.as_ref().map(|errand| &errand.phase),
-                Some(FoodPhase::Approaching | FoodPhase::Queued)
-            ) && world.custody.holds(id))
-            .then(|| id.clone())
+            let errand = person.food.as_ref()?;
+            if matches!(errand.phase, FoodPhase::Eating { .. }) {
+                return None;
+            }
+            round.stalls[errand.stall]
+                .buyer_diverted(world, person, id)
+                .then(|| id.clone())
         })
         .collect();
-    for buyer in seized {
+    for buyer in diverted {
         for stall in &mut round.stalls {
             stall.queue.retain(|queued| queued != &buyer);
             if stall
@@ -6969,22 +6984,16 @@ fn service_stalls(
             .food = None;
     }
 
-    // Open = the hours predicate holds *and* the bound vendor is at the pitch —
-    // the seller the round delivered to the square (no pin). Computed first, so
-    // the mutable pass below is free of the world borrow.
+    // Hours and the keeper's physical presence are independent of the weather.
     let availability: Vec<(bool, bool)> = round
         .stalls
         .iter()
         .map(|stall| {
-            let ordinary_open = stall.open.is_open(time.office, time.weekday)
-                && stall.vendor.as_ref().is_some_and(|vendor| {
-                    world.is_present(vendor)
-                        && world.characters.get(vendor).is_some_and(|character| {
-                            character.position_m().distance(stall.pitch) <= STALL_PITCH_REACH_M
-                        })
-                });
+            let ordinary_open =
+                stall.open.is_open(time.office, time.weekday) && stall.staffed(world);
             let weather_open = stall_weather_open(world, stall);
-            (ordinary_open && weather_open, !weather_open)
+            let paused = !weather_open && (stall.bread_line.is_none() || ordinary_open);
+            (ordinary_open && weather_open, paused)
         })
         .collect();
 
@@ -7009,7 +7018,11 @@ fn service_stalls(
             // weather closes the bare board mid-count, finish that one hurried
             // exchange instead of deleting it; only the waiting queue is sent
             // away. Ordinary office/vendor closure retains its old behavior.
-            if weather_paused && let Some((buyer, _)) = round.stalls[s].serving.take() {
+            if weather_paused
+                && let Some((buyer, _)) = round.stalls[s].serving.clone()
+                && round.stalls[s].at_counter(world, &buyer)
+            {
+                round.stalls[s].serving = None;
                 if round.stalls[s].queue.first() == Some(&buyer) {
                     round.stalls[s].queue.remove(0);
                 } else {
@@ -7031,6 +7044,7 @@ fn service_stalls(
         // Finish a completed sale: the buyer leaves the head of the queue.
         if let Some((buyer, ends_at)) = round.stalls[s].serving.clone()
             && now >= ends_at
+            && round.stalls[s].at_counter(world, &buyer)
         {
             round.stalls[s].serving = None;
             if round.stalls[s].queue.first() == Some(&buyer) {
@@ -7071,9 +7085,6 @@ fn service_stalls(
                             until: now + EAT_SECONDS,
                         },
                     });
-                }
-                if let Some(character) = world.characters.get_mut(&buyer) {
-                    character.state.movement = None;
                 }
                 world.assert_invariants();
                 round.push_food_log(format!(
@@ -7169,11 +7180,9 @@ fn service_stalls(
                     round.knowledge_refused_buyers.insert(buyer.clone());
                 }
                 round.people.get_mut(&buyer).expect("buyer exists").food = None;
-                if let Some(character) = world.characters.get_mut(&buyer) {
-                    character.state.movement = None;
-                }
             }
         }
+        round.stalls[s].leave_counter(world, &buyer);
     }
 
     // The eat-at-pitch timer: when a meal ends, apply the real `eat` (the stack
@@ -7537,13 +7546,7 @@ fn nearest_open_stall(
         if !stall.open.is_open(office, weekday) || !stall_weather_open(world, stall) {
             continue;
         }
-        let staffed = stall.vendor.as_ref().is_some_and(|vendor| {
-            world.is_present(vendor)
-                && world.characters.get(vendor).is_some_and(|character| {
-                    character.position_m().distance(stall.pitch) <= STALL_PITCH_REACH_M
-                })
-        });
-        if !staffed {
+        if !stall.staffed(world) || stall.join_point().is_none() {
             continue;
         }
         if short && stall.queue.len() >= FOOD_QUEUE_SHORT {
@@ -8760,6 +8763,16 @@ fn decide(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if leg.doing == Arrival::Trade
+            && let Some(post) = round.bread_vendor_post(world, id, leg, time)
+        {
+            // Like a dated errand, the keeper needs the last off-graph stride.
+            return if post.distance(position) <= bread_line::AT_PLACE_M {
+                (Decision::Stay, None)
+            } else {
+                (Decision::ErrandWalk(post), None)
+            };
+        }
         let radius = if leg.is_home {
             HOME_ARRIVE_RADIUS_M
         } else if person.leash_m <= 0.0
@@ -8910,7 +8923,9 @@ fn apply_decision(
             }
         }
         Decision::ApproachStall(stall) => {
-            let pitch = round.stalls[stall].pitch;
+            let Some(pitch) = round.stalls[stall].join_point() else {
+                return;
+            };
             let position = world.characters[id].position_m();
             // Idle + a food errand: the water phase is left standing (they draw
             // no water) and `run_ladder` skips them while the errand lives.
@@ -8928,7 +8943,9 @@ fn apply_decision(
                         phase: FoodPhase::Approaching,
                     });
                 }
-                None => {
+                None if round.stalls[stall].bread_line.is_none()
+                    || round.stalls[stall].at_back(position) =>
+                {
                     // Already at the pitch: join the queue now.
                     if !round.stalls[stall].queue.contains(id) {
                         round.stalls[stall].queue.push(id.clone());
@@ -8944,6 +8961,7 @@ fn apply_decision(
                         .state
                         .movement = None;
                 }
+                None => {} // No route to the back of the line.
             }
         }
         Decision::Travel(target) => {

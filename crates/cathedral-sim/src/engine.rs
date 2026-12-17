@@ -1658,7 +1658,7 @@ impl Engine {
             bell_strokes,
             bell_seq,
             movement_now,
-            round,
+            mut round,
             mut night,
             next_round_tick_at,
             next_stage_hop_at,
@@ -1672,6 +1672,9 @@ impl Engine {
         world.sounds_enabled = config.sounds_enabled;
         world.view_cone_degrees = crate::seed::view_cone_degrees(config.view_cone_degrees);
         world.nav = config.nav.clone();
+        if let Some(nav) = &world.nav {
+            round.lay_bread_line(nav);
+        }
         world.shelters = config.shelters.clone();
         world.places.reindex();
         // Earlier saves already carry the sheet age but lack the derived
@@ -4107,6 +4110,11 @@ impl Engine {
         for (prisoner, released) in escort.committed {
             self.announce_commitment(now, &prisoner, &released);
         }
+
+        // A final turn at the bread board must replace the last walking
+        // bearing in the same hot sample, even if nobody takes another step.
+        self.round
+            .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
 
         // The dogs' own hot channel, before the human movers' early-out: a
         // city where only the dogs are abroad still animates.
