@@ -49,7 +49,10 @@
     {"id": "the hoist yard", "at": [-198.0, 0.91, 38.0]},
     {"id": "the lower beam", "at": [-174.0, 0.91, 32.2]},
     {"id": "the writer's station", "at": [-171.0, 0.91, 27.0]},
-    {"id": "the loading stone", "at": [-198.5, 0.91, 41.0]}
+    {"id": "the loading stone", "at": [-198.5, 0.91, 41.0]},
+    {"id": "treadwheel_foot", "at": [240.253789, 0.91, 99.508572]},
+    {"id": "treadwheel_step", "at": [240.551792, 1.06, 98.038472]},
+    {"id": "the treadwheel in Coswald's Yard", "at": [240.708603, 1.10, 98.070259]}
   ],
   "edges": [
     ["foot", "stair_low"],
@@ -90,7 +93,9 @@
     ["court_landing", "court_stair_top"],
     ["court_stair_top", "court_stair_mid"],
     ["court_stair_mid", "court_stair_low"],
-    ["court_stair_low", "court_foot"]
+    ["court_stair_low", "court_foot"],
+    ["treadwheel_foot", "treadwheel_step"],
+    ["treadwheel_step", "the treadwheel in Coswald's Yard"]
   ],
   "thresholds": [
     {"id": "dev_door_a", "name": "the gallery door", "node": "door_a",

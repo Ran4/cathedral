@@ -544,6 +544,17 @@
     {"from": "waning", "at": "workplace", "doing": "work"},
     {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
+  "b0nll": {"_who": "Noll Limeburn, the man in the treadwheel. Walk over before first light, take breath in the wheel at noon, keep the day worker's Bellday.", "leash_m": 0.0, "legs": [
+    {"from": "kindling", "at": "the treadwheel in Coswald's Yard", "doing": "stand"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "the treadwheel in Coswald's Yard", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "the treadwheel in Coswald's Yard", "doing": "idle"},
+    {"from": "high_wick", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "waning", "at": "the treadwheel in Coswald's Yard", "doing": "work"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
   "p000s": {"_who": "Hamel Clove, hoist tender (M8 — the Tallage district: one of the two who keep the pawnshop's hoist, there from the Kindling to be at it before its first lift at 07:00; a zero leash, because the hoist is the post)", "leash_m": 0.0, "legs": [
     {"from": "kindling", "at": "the hoist yard", "doing": "work"},
     {"from": "lamplight", "at": "home", "doing": "sleep"}

@@ -8762,6 +8762,15 @@ fn decide(
     if let Some(leg) = leg {
         let radius = if leg.is_home {
             HOME_ARRIVE_RADIUS_M
+        } else if person.leash_m <= 0.0
+            && nav
+                .on_layer(leg.at)
+                .is_some_and(|node| nav.node_point(node) == leg.at)
+        {
+            // A pinned, elevated post (Noll's treadwheel) needs the last
+            // step even after an interruption on the ground just beside it.
+            // Layer paths end at the exact node, without lane or crowd push.
+            0.0
         } else {
             ROUND_ARRIVE_RADIUS_M
         };

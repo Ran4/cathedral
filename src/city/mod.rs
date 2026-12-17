@@ -18,6 +18,7 @@ mod smoke;
 mod surfaces;
 pub(crate) mod tallage;
 mod trade_props;
+pub(crate) mod treadwheel;
 mod vermin;
 pub mod water;
 
@@ -117,6 +118,7 @@ impl Plugin for CityPlugin {
                 ),
             );
         dev_house::add_door_sync(app);
+        treadwheel::install(app);
     }
 }
 
@@ -370,6 +372,7 @@ fn build_city(
     build_fixtures(
         &mut commands,
         &city_meshes,
+        &mut meshes,
         &city_materials,
         &plan.fixtures,
         &mut collision_world,
@@ -2691,6 +2694,7 @@ fn add_footprint_colliders(
 fn build_fixtures(
     commands: &mut Commands,
     meshes: &CityMeshes,
+    mesh_assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     fixtures: &[Fixture],
     collision_world: &mut CollisionWorld,
@@ -2796,6 +2800,9 @@ fn build_fixtures(
                 angle,
                 name,
             ),
+            "crane" if fixture.id == "coswald_crane" => {
+                treadwheel::spawn(commands, mesh_assets, materials, position, angle);
+            }
             "crane" => spawn_yard_crane(commands, meshes, materials, position, angle, &name),
             other => warn!("unrendered Ombreval fixture kind: {other}"),
         }

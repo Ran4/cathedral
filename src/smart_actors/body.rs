@@ -41,6 +41,9 @@ use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+mod treadwheel;
+pub(crate) use treadwheel::Wheelman;
+
 // ---------------------------------------------------------------------------
 // Proportions. All root-local metres; the root sits on the sim walk plane
 // (`WALK_Y` = 0.91 above ground), so ground is [`GROUND_Y`] = −0.91 and the
@@ -1008,22 +1011,29 @@ pub(super) fn spawn_body(
                 ChildOf(thigh),
             ))
             .id();
-        commands.spawn((
-            fixed_part(
-                match side {
-                    BodySide::Left => "Left foot",
-                    BodySide::Right => "Right foot",
-                },
-                &assets.foot_mesh,
-                &assets.leather_material,
-                Transform::from_xyz(0.0, ANKLE_Y, 0.0),
-            ),
-            ChildOf(shin),
-        ));
-        (thigh, shin)
+        let foot = commands
+            .spawn((
+                fixed_part(
+                    match side {
+                        BodySide::Left => "Left foot",
+                        BodySide::Right => "Right foot",
+                    },
+                    &assets.foot_mesh,
+                    &assets.leather_material,
+                    Transform::from_xyz(0.0, ANKLE_Y, 0.0),
+                ),
+                ChildOf(shin),
+            ))
+            .id();
+        (thigh, shin, foot)
     };
-    let (left_thigh, left_shin) = leg(BodySide::Left);
-    let (right_thigh, right_shin) = leg(BodySide::Right);
+    let (left_thigh, left_shin, left_foot) = leg(BodySide::Left);
+    let (right_thigh, right_shin, right_foot) = leg(BodySide::Right);
+    if actor_id.0 == "b0nll" {
+        commands
+            .entity(root)
+            .insert(Wheelman::new(left_foot, right_foot));
+    }
 
     commands
         .entity(root)
@@ -2646,6 +2656,7 @@ pub(crate) fn animate_body_pose(
     inbox: Res<MovementInbox>,
     reflex: Res<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
+    wheelmen: Query<(Entity, &Wheelman)>,
     mut roots: Query<(Entity, &ActorId, &Transform, &BodyRig, &mut BodyPoseState), With<ActorView>>,
     mut parts: Query<&mut Transform, Without<ActorView>>,
     mut frame: Local<u64>,
@@ -2690,6 +2701,7 @@ pub(crate) fn animate_body_pose(
 
     let mut tier_a_count = 0usize;
     let mut tier_b_count = 0usize;
+    let wheelman = wheelmen.single().ok();
     for (entity, actor_id, transform, rig, mut state) in &mut roots {
         let distance_sq = camera_position.distance_squared(transform.translation);
         let tier = if tier_a.contains(&entity) {
@@ -2700,6 +2712,9 @@ pub(crate) fn animate_body_pose(
             PoseTier::C
         };
         state.tier = tier;
+        let tread = wheelman
+            .filter(|&(operator, _)| operator == entity)
+            .and_then(|(_, man)| man.stance(&mut parts, tier));
         // The transient upper-body layers (L2 offer, L3 dance, L4
         // talk/gaze) only ramp inside the Tier A block below. If we let their
         // weights freeze while a body sits off-stage, an activity that ends
@@ -2809,6 +2824,19 @@ pub(crate) fn animate_body_pose(
         let stature = state.rest.pelvis.scale.y;
         gait_phase /= stature;
         phase_rate /= stature;
+        // The post is stationary. The operator's phase already counts
+        // planks per stride, including backwards on the descent.
+        if let Some((_, motion)) = tread {
+            gait_phase = motion.phase;
+            // Even a slowly turning wheel needs a full stride to plant a foot.
+            speed = if motion.moving {
+                WALK_FULL_SPEED_MPS
+            } else {
+                0.0
+            };
+            phase_rate = 0.0;
+            target_yaw_rate = 0.0;
+        }
         state.yaw_rate +=
             (target_yaw_rate - state.yaw_rate) * (dt * YAW_RATE_SMOOTHING_PER_S).min(1.0);
         state.walk_blend = move_toward(state.walk_blend, walk_factor(speed), dt / WALK_BLEND_SECONDS);
@@ -2823,7 +2851,7 @@ pub(crate) fn animate_body_pose(
         } else {
             0.0
         };
-        if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 {
+        if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 && tread.is_none() {
             if !state.at_rest {
                 write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
                 state.at_rest = true;
@@ -2833,10 +2861,13 @@ pub(crate) fn animate_body_pose(
 
         let mut pose = PoseDeltas::default();
         if locomotion_weight > 1e-3 {
+            if tread.is_none() {
+                gait_phase += state.urgent_phase;
+            }
             apply_locomotion(
                 &mut pose,
                 locomotion_weight,
-                gait_phase + state.urgent_phase,
+                gait_phase,
                 state.yaw_rate,
                 state.carriage,
                 now,
@@ -2845,6 +2876,15 @@ pub(crate) fn animate_body_pose(
         }
         if idle_weight > 1e-3 {
             apply_idle(&mut pose, idle_weight, now, state.seed, state.carriage);
+        }
+        if let Some((man, _)) = tread {
+            man.plant_feet(
+                &mut pose,
+                &mut parts,
+                &state.rest,
+                gait_phase,
+                locomotion_weight,
+            );
         }
         // L2 activity (M2) + L4 speech & gaze (M3) + L3 one-shot gestures,
         // Tier A only per §9 — at Tier B distances they fail the §1

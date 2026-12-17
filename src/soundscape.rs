@@ -50,6 +50,8 @@ use crate::{
     weather::{CoverMaterial, PrecipitationOcclusionMap, WeatherLightning, WorldWeatherState},
 };
 
+mod treadwheel;
+
 const SOUND_ROOT: &str = "sounds/soundscape";
 /// Concurrent decoders the virtualizer will own. Raised from eight with the
 /// named-place beds: a bed is the identity of wherever you are standing, and it
@@ -540,6 +542,7 @@ impl Plugin for SoundscapePlugin {
                     schedule_npc_body_sounds,
                     schedule_weather_thunder,
                     update_weather_audio,
+                    treadwheel::play_axle,
                     schedule_urban_nature_sounds,
                     spawn_due_sounds,
                     update_virtualized_loops,

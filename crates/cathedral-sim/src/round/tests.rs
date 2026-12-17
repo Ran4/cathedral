@@ -303,6 +303,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         // M8: the pawnshop's keeper, the salt-porter who climbs the court
         // stair, and the hoist's two tenders.
         "p004s", "fc2hb", "p000s", "p000r",
+        // The treadwheel operator in Coswald's Yard.
+        "b0nll",
     ]
     .into_iter()
     .collect();
@@ -972,7 +974,7 @@ fn seed_writes_the_daily_round_onto_the_character_state() {
 /// override, so the occupation template's `lamplight: home, sleep` leg is the
 /// one the ambient evening roll finds.
 const HOUSED_AMBIENT_IDS: [&str; 40] = [
-    "a2gpk", "a3crk", "a4anh", "a5sbp", "a6avh", "a7pcr", "a8ewf", "a9rnh", "ar5tl", "b0nll",
+    "a2gpk", "a3crk", "a4anh", "a5sbp", "a6avh", "a7pcr", "a8ewf", "a9rnh", "ar5tl", "c8ghd",
     "b1sbb", "b3glc", "b5ewk", "b6clm", "b9stt", "ba8hf", "bc6tf", "bd7hb", "bn1id", "bn2hm",
     "bn3sg", "bn4cp", "bn5jk", "bn6gb", "bn7an", "bn8jm", "bn9et", "bnawr", "bnbcr", "bndhk",
     "bnpro", "bnrse", "br2sk", "brn5o", "bt4hb", "c2nsl", "c3wnk", "c5tbo", "c6pkl", "c7kbd",
@@ -11245,6 +11247,76 @@ fn a_body_whose_nearest_junction_is_behind_a_block_still_walks_its_round() {
         let him = &d.world.characters[&ActorId::from_raw("p000r")];
         !him.is_walking() && him.position_m().distance(post) <= ROUND_ARRIVE_RADIUS_M
     });
+}
+
+#[test]
+fn treadwheel_operator_can_walk_from_his_sheet_to_the_yard_by_dayspring() {
+    let sheet: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../lore/characters/general_labourer/b0nll_noll_limeburn.json"
+    ))
+    .expect("Noll's sheet parses");
+    let spawn = &sheet["spawn_location"];
+    let [x, z] = ["x", "z"].map(|axis| spawn[axis].as_f64().expect("his start"));
+    let mut yard = District::new(
+        clock_on(Office::Kindling, 2),
+        0.0,
+        &[("b0nll", "general_labourer", Vec3::new(x, WALK_Y, z))],
+    );
+    let post = layer_point("the treadwheel in Coswald's Yard");
+    yard.until(
+        Office::Kindling.span_days() * 3600.0,
+        "walk to the yard",
+        |d| d.at("b0nll") == post,
+    );
+    assert_eq!(yard.clock.at(yard.now).office, Office::Kindling);
+}
+
+#[test]
+fn treadwheel_operator_mounts_faces_the_tread_rests_and_walks_home() {
+    let id = ActorId::from_raw("b0nll");
+    let foot = layer_point("treadwheel_foot");
+    let step = layer_point("treadwheel_step");
+    let post = layer_point("the treadwheel in Coswald's Yard");
+    let mut yard = District::new(
+        clock_on(Office::Kindling, 2),
+        0.0,
+        &[("b0nll", "general_labourer", foot)],
+    );
+    let worker = &yard.round.people[&id];
+    let home = worker.home.expect("Noll has a bed");
+    assert_eq!(worker.leash_m, 0.0);
+    for (office, doing) in [
+        (Office::Kindling, Arrival::Stand),
+        (Office::Dayspring, Arrival::Work),
+        (Office::HighWick, Arrival::Idle),
+        (Office::Waning, Arrival::Work),
+    ] {
+        let leg = active_leg(&worker.legs, office, Weekday::Highmarket).unwrap();
+        assert_eq!((leg.at, leg.doing), (post, doing));
+        let holy = active_leg(&worker.legs, office, Weekday::Bellday).unwrap();
+        assert_ne!(holy.at, post);
+    }
+
+    // Even if he was stopped just outside the wheel, where the normal
+    // arrival radius would let him stay, he must take the two last steps.
+    let mut mounted = false;
+    yard.until(30.0, "Noll on his tread", |d| {
+        mounted |= d.at("b0nll") == step;
+        d.at("b0nll") == post && !d.world.characters[&id].is_walking()
+    });
+    assert!(mounted);
+    let yaw = yard.world.characters[&id].facing_yaw();
+    assert!((yaw - (step.x - post.x).atan2(step.z - post.z)).abs() < 1e-5);
+    yard.until(2000.0, "Lamplight", |d| {
+        assert_eq!(d.at("b0nll"), post);
+        d.clock.at(d.now).office == Office::Lamplight
+    });
+    let mut dismounted = false;
+    yard.until(450.0, "Noll back at his door", |d| {
+        dismounted |= d.at("b0nll") == foot;
+        d.at("b0nll").distance(home) <= HOME_ARRIVE_RADIUS_M
+    });
+    assert!(dismounted);
 }
 
 // --------------------------------------- M8: the stand-in demonstration
