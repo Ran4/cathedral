@@ -13,6 +13,7 @@ mod monuments;
 mod plan;
 mod route_boards;
 mod shop_signs;
+mod shutters;
 mod smoke;
 mod surfaces;
 pub(crate) mod tallage;
@@ -80,6 +81,7 @@ impl Plugin for CityPlugin {
                 Update,
                 (
                     smoke::animate_chimney_smoke,
+                    shutters::animate,
                     tallage::pose_hoist,
                     // The chalk is slow state: this rebuilds the batch only
                     // when the sim's world revision has moved, so an unchalked
@@ -569,7 +571,7 @@ fn create_materials(
         dark_wood: materials.add(StandardMaterial {
             base_color: Color::srgb(0.075, 0.045, 0.028),
             perceptual_roughness: 0.86,
-            // Door leaves and shutters are authored as single wall-plane
+            // Door leaves are authored as single wall-plane
             // panels; without this, half of them face the wrong way and
             // vanish, leaving pale see-through doorways.
             double_sided: true,
@@ -881,6 +883,7 @@ fn build_buildings(
     let mut windows = MeshData::default();
     let mut rooms = MeshData::default();
     let mut doors = MeshData::default();
+    let mut shutters = shutters::Shutters::default();
     let mut frames = MeshData::default();
     let mut timber_frames = MeshData::default();
     let mut chimney_anchors = Vec::new();
@@ -984,6 +987,7 @@ fn build_buildings(
                         &mut rooms,
                         &mut doors,
                         &mut frames,
+                        &mut shutters,
                         &band.polygon,
                         &scoped,
                         &cut_profile,
@@ -995,6 +999,7 @@ fn build_buildings(
                 &mut rooms,
                 &mut doors,
                 &mut frames,
+                &mut shutters,
                 &building.polygon,
                 &openings,
                 &cut_profile,
@@ -1061,8 +1066,9 @@ fn build_buildings(
         meshes,
         &materials.dark_wood,
         doors,
-        "Ombreval doors and shutters",
+        "Ombreval doors",
     );
+    shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
         commands,
         meshes,
@@ -2262,11 +2268,13 @@ const OPENING_DEPTH: f32 = 0.15;
 /// `cut_profile` is the Cut margin's ground (`CutMarginProfile`), sampled at
 /// each doorway so a door opening onto the raised flags keeps its threshold
 /// on them — see `add_door_module` for what rides up and why.
+#[allow(clippy::too_many_arguments)]
 fn add_facade_openings_on(
     windows: &mut MeshData,
     rooms: &mut MeshData,
     doors: &mut MeshData,
     frames: &mut MeshData,
+    shutters: &mut shutters::Shutters,
     polygon: &[[f32; 2]],
     openings: &[Vec<FacadeOpening>],
     cut_profile: &CutMarginProfile,
@@ -2296,20 +2304,14 @@ fn add_facade_openings_on(
         for opening in edge_openings {
             let wall_point = a + direction * opening.along;
             match opening.kind {
-                OpeningKind::Window { shutters } => add_window_module(
-                    windows,
-                    rooms,
-                    doors,
-                    frames,
-                    wall_point,
-                    opening.center_y,
-                    direction,
-                    normal2,
-                    opening.width,
-                    opening.height,
-                    opening.hash,
-                    shutters,
-                ),
+                OpeningKind::Window { shutters: hinged } => {
+                    add_window_module(
+                        windows, rooms, frames, wall_point, direction, normal2, opening,
+                    );
+                    if hinged {
+                        shutters.add(frames, wall_point, normal2, opening);
+                    }
+                }
                 OpeningKind::Door => {
                     // Sampled where the threshold slab actually lies — 0.3 m
                     // out from the wall face — which for a Cut-margin door is
@@ -2331,24 +2333,27 @@ fn add_facade_openings_on(
 }
 
 /// One real window: glass sunk behind the wall face, reveal returns, a
-/// projecting sill and lintel, a mullion cross, and sometimes open shutters.
-#[allow(clippy::too_many_arguments)]
+/// projecting sill and lintel, and a mullion cross.
 fn add_window_module(
     windows: &mut MeshData,
     rooms: &mut MeshData,
-    doors: &mut MeshData,
     frames: &mut MeshData,
     wall_point: Vec2,
-    center_y: f32,
     direction: Vec2,
     normal2: Vec2,
-    width: f32,
-    height: f32,
-    hash: u32,
-    shutters_allowed: bool,
+    opening: &FacadeOpening,
 ) {
+    let FacadeOpening {
+        center_y,
+        width,
+        height,
+        hash,
+        ..
+    } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
-    add_window_room(rooms, wall_point, center_y, direction, normal2, width, height, hash);
+    add_window_room(
+        rooms, wall_point, center_y, direction, normal2, width, height, hash,
+    );
     // The glass slightly overlaps the hole so no slit into the hollow shell
     // survives at the reveal borders.
     let glass_center = wall_point - normal2 * OPENING_DEPTH;
@@ -2407,25 +2412,6 @@ fn add_window_module(
         Vec3::new(width * 0.5 + 0.06, 0.055, 0.07),
         direction,
     );
-
-    // Shutters folded back against the wall — one leaf or both.
-    if shutters_allowed {
-        let leaf_width = width * 0.52;
-        let sides: &[f32] = if hash % 5 < 3 { &[-1.0, 1.0] } else { &[1.0] };
-        for side in sides {
-            let leaf_center =
-                wall_point + direction * side * (width * 0.5 + leaf_width * 0.5 + 0.04);
-            add_facade_panel(
-                doors,
-                leaf_center + normal2 * 0.045,
-                center_y,
-                direction,
-                normal,
-                leaf_width,
-                height - 0.04,
-            );
-        }
-    }
 }
 
 /// How deep the room shell behind every pane extends into the building.
@@ -9588,8 +9574,9 @@ fn detail_fade_range(name: &str) -> Option<VisibilityRange> {
         "Bellfoot lantern",
         "Square arcade posts",
     ];
-    const MEDIUM: [&str; 4] = [
-        "Ombreval doors and shutters",
+    const MEDIUM: [&str; 5] = [
+        "Ombreval doors",
+        "Ombreval shutters",
         "Ombreval reveals, sills and lintels",
         "Ombreval timber framing",
         "Ombreval windows",
