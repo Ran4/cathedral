@@ -14,11 +14,7 @@ TODO.md
 
 ## S
 
-- **21. The man inside the wheel** — *Work you can watch*
-- **26. The oven opens in the dark** — *Work you can watch*
-- **27. The stalls get legs and goods** — *The market sells something*
 - **28. Averil’s twenty loaves, going down** — *The market sells something*
-- **30. A bread line, not a bread blob** — *The market sells something*
 - **35. A horse in front of the cart** — *Animals and green things*
 - **36. Ten people, one missing hen** — *Animals and green things*
 - **38. The ravens go to work** — *Animals and green things*
