@@ -7,6 +7,7 @@
 
 pub(crate) mod dev_house;
 mod gates;
+mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod monuments;
@@ -148,6 +149,7 @@ struct CityMeshes {
     pyramid: Handle<Mesh>,
     /// A cylinder with its middle taken out: the hollow mouth of a well.
     curb_ring: Handle<Mesh>,
+    stalls: market_stalls::StallMeshes,
 }
 
 #[derive(Clone)]
@@ -184,6 +186,7 @@ struct CityMaterials {
     linen: Handle<StandardMaterial>,
     /// Awning cloth: coarse patched hemp, dyed per sheet by vertex brush.
     canvas: Handle<StandardMaterial>,
+    stall_goods: Handle<StandardMaterial>,
     water: Handle<StandardMaterial>,
     /// The wet lining you see when you lean over a curb.
     well_shaft: Handle<StandardMaterial>,
@@ -466,6 +469,7 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
         sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         pyramid: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4).build()),
         curb_ring: meshes.add(water::curb_ring_mesh()),
+        stalls: market_stalls::StallMeshes::new(meshes),
     }
 }
 
@@ -671,6 +675,10 @@ fn create_materials(
             perceptual_roughness: 0.96,
             double_sided: true,
             cull_mode: None,
+            ..default()
+        }),
+        stall_goods: materials.add(StandardMaterial {
+            perceptual_roughness: 0.62,
             ..default()
         }),
         water: materials.add(StandardMaterial {
@@ -2717,7 +2725,7 @@ fn build_fixtures(
     fixtures: &[Fixture],
     collision_world: &mut CollisionWorld,
 ) {
-    for (index, fixture) in fixtures.iter().enumerate() {
+    for fixture in fixtures {
         if fixture.kind == "statue" {
             continue;
         }
@@ -2736,7 +2744,7 @@ fn build_fixtures(
                 position,
                 Vec2::from_array(fixture.size),
                 angle,
-                index,
+                &fixture.id,
                 name,
             ),
             "stone_stack" => {
@@ -2836,32 +2844,12 @@ fn spawn_market_stall(
     position: Vec3,
     size: Vec2,
     angle: f32,
-    variant: usize,
+    id: &str,
     name: String,
 ) {
-    spawn_rotated_box_named(
-        commands,
-        meshes,
-        &materials.timber,
-        position + Vec3::Y * 0.65,
-        Vec3::new(size.x, 1.3, size.y),
-        angle,
-        name,
-    );
-    let canopy = if variant.is_multiple_of(2) {
-        &materials.cloth_ochre
-    } else {
-        &materials.cloth_russet
-    };
-    spawn_rotated_box_named(
-        commands,
-        meshes,
-        canopy,
-        position + Vec3::Y * 2.45,
-        Vec3::new(size.x + 0.55, 0.18, size.y + 0.55),
-        angle,
-        "Stall awning",
-    );
+    meshes
+        .stalls
+        .spawn(commands, materials, position, size, angle, id, name);
     add_rotated_box_collider(collision_world, position, size, angle, 1.35);
 }
 
@@ -6507,7 +6495,7 @@ fn build_osanne_stall(
         Vec3::new(12.6, 0.0, 245.0),
         Vec2::new(5.2, 3.0),
         -8.0_f32.to_radians(),
-        1,
+        "osanne_vells_stall",
         "Osanne Vell's stall".into(),
     );
 }
