@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-17). Shared build, test run and daylight inspection pending.
+Status: Implemented and verified (2026-12-17)
 
 # 13. The blank signs get pictures
 
-*Doors, windows and what leaks out* · S · [Article n13](../index.html#n13) · [Sketch](../sketches/013.webp)
+*Doors, windows and what leaks out* · S · [Article n13](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n13) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/013.webp)
 
 Turn sign arms and boards out over the street so a walker can see the faces
 from either direction. Keep roughly the current count, using trade, workshop
@@ -35,17 +35,26 @@ marks other taverns, a fish marks the Reed trade. A hammer, scales, bell,
 wheat, boot and key distinguish the other trades and workshops. Build once
 with the tiled street props, with no new per-frame systems or colliders.
 
-* Run the `city::shop_signs::tests` filter through the shared capped job.
-  Exercise the committed plan and navigation doors. Check density, allowed
-  uses, the unique ox, landmarks around the Wickmarket, Draper's Reach and
-  Cinder Row, and coverage of all twelve pictures.
-* Inspect emitted geometry and UVs for both approaches, including the
-  direction of the iron, clearance, upright paint and separation from wood.
-* In the shared debug build, check `ox_lane` from 11.8 m and compare
-  `ox_in` and `ox_out` from either side. The ribs and horns should read
-  against the ochre and the ox should face right in both close views.
-  Compare `wick_lane` and `wick_candle` at the Wickmarket, then inspect
-  `cloth_shears` on Draper's Reach and `cinder_flask` near Cinder Row.
-  Look for neighbouring atlas colours, floating supports and overlaps with
-  awnings or balconies. The static scene uses its fixed afternoon light with
-  the save writer and actor engine disabled.
+## Verification
+
+The 40% worker built `7607a8d` in `ambient-001-003-013-016-20261217-01`.
+All four `city::shop_signs::tests` passed, covering placement, ward choices,
+the unique ox, twelve atlas cells, arm reach, clearance, winding, UVs and
+both faces in the street meshes. The city, door and Cut threshold checks
+passed too. The only failure was a separate shutter test in #16.
+
+The first captures were black. With X11 scale locked to 1, the rerun
+`ambient-003-013-016-20261217-02` verified the same binary and atlas hashes
+and passed. I inspected seven 1920 × 1080 views from `run-13.uSUg9q`.
+
+* In `ox_lane` the ochre ox stands out from the tankard opposite at 11.8 m.
+  The horns and ribs are clear and the animal faces right in both `ox_in`
+  and `ox_out`, including the shaded side. Both straps meet the arm.
+* `wick_lane` and `wick_candle` show an upright candle from both directions.
+  `cloth_shears` shows shears on red at Draper's Reach and `cinder_flask`
+  a turquoise flask near Cinder Row. The sampled signs show no atlas bleed
+  or obstruction by canvas or balconies.
+
+The hidden, silent run used the fake backend and fixed afternoon light with
+actors and weather disabled. Shaded faces remained legible. Night and moving
+crowds were outside this check.
