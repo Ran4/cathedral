@@ -12,6 +12,7 @@ pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod monuments;
 mod plan;
 mod route_boards;
+mod shop_signs;
 mod smoke;
 mod surfaces;
 pub(crate) mod tallage;
@@ -163,6 +164,7 @@ struct CityMaterials {
     thatch: Handle<StandardMaterial>,
     timber: Handle<StandardMaterial>,
     dark_wood: Handle<StandardMaterial>,
+    sign_paint: Handle<StandardMaterial>,
     iron: Handle<StandardMaterial>,
     bronze: Handle<StandardMaterial>,
     window: Handle<WindowGlassMaterial>,
@@ -574,6 +576,7 @@ fn create_materials(
             cull_mode: None,
             ..default()
         }),
+        sign_paint: materials.add(shop_signs::paint_material(asset_server)),
         iron: matte(materials, Color::srgb(0.055, 0.06, 0.06), 0.68),
         bronze: materials.add(StandardMaterial {
             base_color: Color::srgb(0.16, 0.12, 0.075),
@@ -6759,10 +6762,8 @@ fn build_square_arcades(
 }
 
 /// The street-life kit: barrels, crates, sacks, firewood and hanging signs
-/// hugging the façades beside doors. Everything is merged into five batched
-/// meshes (one per material), and none of it collides: the baked navigation
-/// predates these, so they are scenery for the eye, not walls for the feet —
-/// exactly like the NPCs, which never collide with props either.
+/// hugging the façades beside doors. Everything is batched by material.
+/// None of it collides, so the baked navigation stays valid.
 ///
 /// Each clutter spot stands on the sampled street ground rather than on
 /// `y = 0`: the Cut's raised margin (`CutMarginProfile`, M3) runs its flags
@@ -6779,6 +6780,7 @@ fn build_street_props(
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
     let mut dark_wood = MeshData::default();
+    let mut paint = MeshData::default();
     let mut ochre = MeshData::default();
     let mut russet = MeshData::default();
     let mut placed = 0;
@@ -6788,17 +6790,13 @@ fn build_street_props(
         let Some(&edge_index) = door_edges.get(&building.id) else {
             continue;
         };
-        let hash = stable_hash(&building.id).rotate_left(9);
-        // Two thirds of doorways get something standing outside.
-        if hash % 3 == 0 {
-            continue;
-        }
         let polygon = &building.polygon;
         let a = Vec2::from_array(polygon[edge_index]);
         let b = Vec2::from_array(polygon[(edge_index + 1) % polygon.len()]);
         let edge = b - a;
         let length = edge.length();
-        if length < 4.5 {
+        // Same minimum as plan_facade_openings for a rendered door.
+        if length < 3.2 {
             continue;
         }
         let direction = edge / length;
@@ -6809,6 +6807,16 @@ fn build_street_props(
             normal = -normal;
         }
         let door = a + direction * (length * 0.5);
+
+        if let Some(picture) = shop_signs::picture_for(building) {
+            picture.hang(door, normal, &mut iron, &mut dark_wood, &mut paint);
+        }
+
+        // Ground clutter keeps its own spacing and draw, independent of signs.
+        let hash = stable_hash(&building.id).rotate_left(9);
+        if length < 4.5 || hash % 3 == 0 {
+            continue;
+        }
 
         // One or two clutter spots flanking the door, tight to the wall.
         let spots = if hash % 5 < 2 { 2 } else { 1 };
@@ -6887,26 +6895,15 @@ fn build_street_props(
             }
             placed += 1;
         }
-
-        // A hanging trade sign over some doors: bracket arm and swinging board.
-        if hash % 8 == 0 {
-            let arm_center = door + normal * 0.55;
-            add_oriented_box(
-                &mut iron,
-                Vec3::new(arm_center.x, 3.35, arm_center.y),
-                Vec3::new(0.03, 0.03, 0.5),
-                direction,
-            );
-            let board2 = door + normal * 0.78;
-            add_oriented_box(
-                &mut dark_wood,
-                Vec3::new(board2.x, 2.78, board2.y),
-                Vec3::new(0.29, 0.33, 0.03),
-                direction,
-            );
-        }
     }
 
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.sign_paint,
+        paint,
+        "Street props: painted shop signs",
+    );
     spawn_batch(
         commands,
         meshes,
@@ -7052,10 +7049,8 @@ fn build_shopfront_awnings(
         if length < 3.2 {
             continue;
         }
-        // A hanging trade sign's board swings exactly through the canvas:
-        // mirror its gate and let the sign keep those doors.
-        let sign_hash = stable_hash(&building.id).rotate_left(9);
-        if length >= 4.5 && sign_hash % 3 != 0 && sign_hash % 8 == 0 {
+        // The signboard would cut through the canvas.
+        if shop_signs::picture_for(building).is_some() {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into
@@ -7699,12 +7694,9 @@ fn build_open_balconies(
             let lo = 1.0 + deck_len * 0.5;
             let hi = length - 1.0 - deck_len * 0.5;
             let frac = ((hash >> 11) % 41) as f32 / 40.0;
-            // A hanging trade sign (arm out to 1.05 m at 3.35 m) would spear a
-            // deck hung right over its door: mirror the sign gate and step to
-            // one flank of a 1.4 m door zone when it fires.
-            let sign_hash = stable_hash(&building.id).rotate_left(9);
+            // Leave a 1.4 m zone either side of a projecting sign arm.
             let centre_along =
-                if door_edge == Some(edge_index) && sign_hash % 3 != 0 && sign_hash % 8 == 0 {
+                if door_edge == Some(edge_index) && shop_signs::picture_for(building).is_some() {
                     let pick = |window_lo: f32, window_hi: f32| {
                         (window_hi >= window_lo).then(|| window_lo + (window_hi - window_lo) * frac)
                     };
