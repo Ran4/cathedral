@@ -27,6 +27,7 @@ use super::model::{
     ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, OfferSnapshot, WorldMirror,
 };
 use crate::city::bread_board::BreadBoard;
+use crate::city::water::drips::Pails;
 use crate::controller::{PhysicalPosition, PlayerController};
 
 pub(super) mod procession;
@@ -83,6 +84,11 @@ pub struct HeldProp {
     pub item_id: ItemId,
     pub visual_key: String,
 }
+
+/// A well errand refills a need. Its temporary vessel has no item id
+/// and cannot be offered or taken into a handover flight.
+#[derive(Component)]
+pub(super) struct DrawnPail(Entity);
 
 /// A prop in flight between two hands after a hand-over event.
 #[derive(Component, Debug, Clone)]
@@ -1287,12 +1293,14 @@ pub(crate) fn reconcile_hand_props(
         &mut BodyPoseState,
         Option<&mut procession::Kit>,
         Option<&LadlePot>,
+        Option<&DrawnPail>,
     )>,
     inbox: Option<Res<super::model::MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
     ale: Option<Res<HangmanAle>>,
+    pails: Option<Res<Pails>>,
 ) {
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
@@ -1307,13 +1315,12 @@ pub(crate) fn reconcile_hand_props(
         }
     }
     let changed = std::mem::replace(&mut *last_cradles, cradles) != cradles;
-    // Otherwise hand contents only change with a snapshot or a handover flight
-    // (its 0.3 s of existence, plus the landing frame where the flight
-    // component disappears). Every other frame this reconcile would rebuild
-    // its maps and re-flag every pose just to conclude nothing moved.
+    // Apart from the round's temporary props, hand contents only change
+    // with a snapshot, handover flight or landing.
     if !changed
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
+        && !pails.as_ref().is_some_and(|p| p.is_changed())
         && !mirror.is_changed()
         && !board.as_ref().is_some_and(|b| b.is_changed())
         && flights.is_empty()
@@ -1335,7 +1342,7 @@ pub(crate) fn reconcile_hand_props(
     // The rig already indexes both hand anchors and its torso. Keep it only
     // for occupied hands and resolve their grip only when creating a prop.
     let mut desired = HashMap::new();
-    for (root, actor_id, rig, mut pose, kit, pot) in &mut poses {
+    for (root, actor_id, rig, mut pose, kit, pot, pail) in &mut poses {
         let Some(actor) = mirror
             .actor(actor_id)
             .filter(|a| a.control == ActorControl::Llm)
@@ -1380,19 +1387,39 @@ pub(crate) fn reconcile_hand_props(
             // Invalidate even a distant resting pose with the same grip.
             pose.set_hand_activity(None, None);
         }
-        if cradles != 0
+        let cradling = cradles != 0
             && inbox
                 .as_ref()
                 .and_then(|inbox| inbox.0.get(actor_id))
-                .is_some_and(|sample| sample.swaddle_lift.is_some())
-        {
+                .is_some_and(|sample| sample.swaddle_lift.is_some());
+        let returning = !rehearsing
+            && !cradling
+            && pails
+                .as_ref()
+                .is_some_and(|p| p.0.contains(actor_id.0.as_str()));
+        if returning && pail.is_none() {
+            let (anchor, at) = attachment(rig, BodySide::Left, "water_pail");
+            let prop = spawn_prop_root(
+                &mut commands,
+                &assets,
+                "Water from the well".into(),
+                "water_pail",
+                at,
+            );
+            commands.entity(prop).insert(ChildOf(anchor));
+            commands.entity(root).insert(DrawnPail(prop));
+        } else if !returning && let Some(pail) = pail {
+            commands.entity(pail.0).try_despawn();
+            commands.entity(root).remove::<DrawnPail>();
+        }
+        if cradling || returning {
             // Stow the everyday carry (including Osanne's shoulder load).
             // An explicit right-hand offer still has its ordinary life.
             left = None;
         }
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
-        let carrying = rehearsing
+        let carrying = (rehearsing || returning)
             .then_some(CarryGrip::Handle)
             .or_else(|| drinking.then_some(CarryGrip::Palm))
             .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
@@ -2097,6 +2124,65 @@ mod tests {
             holds
                 .iter(world)
                 .any(|p| carrying(p) && p.item_id.0 == "sticks")
+        );
+    }
+
+    #[test]
+    fn drips_borrow_the_filled_pail_without_disturbing_an_offer_or_inventory() {
+        let carrier = actor("p005v", &["sticks", "loaf"]);
+        let offer = OfferSnapshot {
+            giver_id: carrier.id.clone(),
+            target_id: None,
+            item_id: ItemId("loaf".into()),
+            created_seq: 1,
+        };
+        let mut app = prop_app(mirror_with(
+            vec![carrier.clone()],
+            vec![
+                item("sticks", "firewood", "firewood"),
+                item("loaf", "loaf", "loaf"),
+            ],
+            vec![offer],
+        ));
+        let mut held = app.world_mut().query::<(&HeldProp, &ChildOf)>();
+        assert_eq!(held.iter(app.world()).count(), 2);
+        let mesh_count = app.world().resource::<Assets<Mesh>>().len();
+        let id = cathedral_sim::ActorId::from_raw("p005v");
+        app.insert_resource(Pails([id].into_iter().collect()));
+        app.update();
+        let mut pails = app.world_mut().query::<(&BodyRig, &DrawnPail)>();
+        let world = app.world();
+        let (rig, &DrawnPail(pail)) = pails.single(world).unwrap();
+        let shoulder = rig.torso;
+        assert_eq!(world.get::<ChildOf>(pail).unwrap().parent(), rig.left_hand);
+        assert_eq!(
+            prop_mesh(world, pail),
+            world.resource::<ItemPropAssets>().models["water_pail"]
+        );
+        let (offered, hand) = held.single(world).unwrap();
+        assert_eq!(offered.item_id, ItemId("loaf".into()));
+        assert_eq!(hand.parent(), rig.right_hand);
+        app.update();
+        assert_eq!(pails.single(app.world()).unwrap().1.0, pail);
+
+        app.world_mut().resource_mut::<Pails>().0.clear();
+        app.update();
+        let world = app.world();
+        assert!(pails.iter(world).next().is_none());
+        assert!(world.get_entity(pail).is_err());
+        assert_eq!(held.iter(world).count(), 2);
+        assert!(
+            held.iter(world)
+                .any(|(prop, parent)| prop.visual_key == "firewood" && parent.parent() == shoulder)
+        );
+        assert_eq!(world.resource::<Assets<Mesh>>().len(), mesh_count);
+        assert_eq!(
+            world
+                .resource::<WorldMirror>()
+                .actor(&carrier.id)
+                .unwrap()
+                .holds,
+            carrier.holds
         );
     }
 

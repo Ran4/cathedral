@@ -46,6 +46,7 @@ use cathedral_sim::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    city::water::drips,
     config::WeatherSettings,
     weather::{WeatherLightning, WorldWeatherState},
 };
@@ -1027,7 +1028,10 @@ impl Plugin for SmartActorsPlugin {
         hands::procession::install(app);
         app.init_resource::<hands::HangmanAle>().add_systems(
             PostUpdate,
-            hands::follow_hangman
+            (
+                hands::follow_hangman,
+                drips::follow.run_if(resource_exists::<drips::Drips>),
+            )
                 .before_ignore_deferred(hands::reconcile_hand_props)
                 .in_set(SmartActorSet::ReconcileMirror),
         );

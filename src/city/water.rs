@@ -30,6 +30,12 @@ use super::{
     spawn_box_named, spawn_cylinder, spawn_mesh_named, spawn_rotated_box_named,
 };
 
+pub(crate) mod drips;
+
+const FORD_APRON: Vec2 = Vec2::new(11.0, 9.0);
+const CHAIN_APRON: Vec2 = Vec2::splat(7.0);
+const APRON_TOP: f32 = 0.06;
+
 /// The hollow curb's inner radius, as a fraction of its outer radius. The mouth
 /// has to be wide enough to lower a bucket and to see the water from a standing
 /// eye height, and narrow enough that the stone still reads as a thick rim.
@@ -415,7 +421,7 @@ fn ford_well(
     collision: &mut CollisionWorld,
     base: Vec3,
 ) {
-    apron(commands, meshes, materials, base, Vec2::new(11.0, 9.0), 0.0);
+    apron(commands, meshes, materials, base, FORD_APRON, 0.0);
     well_mouth(
         commands,
         meshes,
@@ -692,7 +698,7 @@ fn chain_well(
     collision: &mut CollisionWorld,
     base: Vec3,
 ) {
-    apron(commands, meshes, materials, base, Vec2::new(7.0, 7.0), 0.0);
+    apron(commands, meshes, materials, base, CHAIN_APRON, 0.0);
     well_mouth(
         commands,
         meshes,
@@ -1716,8 +1722,8 @@ fn apron(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * 0.03,
-        Vec3::new(size.x, 0.06, size.y),
+        base + Vec3::Y * (APRON_TOP * 0.5),
+        Vec3::new(size.x, APRON_TOP, size.y),
         angle,
         "Drain apron and queue space",
     );
