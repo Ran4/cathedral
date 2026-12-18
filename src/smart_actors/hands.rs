@@ -1394,6 +1394,7 @@ pub(crate) fn reconcile_hand_props(
                 .is_some_and(|sample| sample.swaddle_lift.is_some());
         let returning = !rehearsing
             && !cradling
+            && !drinking
             && pails
                 .as_ref()
                 .is_some_and(|p| p.0.contains(actor_id.0.as_str()));
@@ -2184,6 +2185,49 @@ mod tests {
                 .holds,
             carrier.holds
         );
+    }
+
+    #[test]
+    fn a_pot_and_a_pail_can_coexist_but_never_on_the_same_hand() {
+        use cathedral_sim::round::hangman::GILE;
+
+        let mut app = prop_app(mirror_with(
+            vec![actor(GILE, &["sticks"]), actor("p005v", &["loaf"])],
+            vec![
+                item("sticks", "firewood", "firewood"),
+                item("loaf", "loaf", "loaf"),
+            ],
+            vec![OfferSnapshot {
+                item_id: ItemId("loaf".into()),
+                giver_id: ActorId("p005v".into()),
+                target_id: None,
+                created_seq: 1,
+            }],
+        ));
+        // Exercise both temporary claims in the same reconciliation pass,
+        // including a stale claim on Gile's occupied hand.
+        let carriers = [GILE, "p005v"].map(cathedral_sim::ActorId::from_raw);
+        app.insert_resource(Pails(carriers.into_iter().collect()))
+            .insert_resource(HangmanAle(true));
+        app.update();
+        let world = app.world_mut();
+        let mut pots = world.query_filtered::<&ActorId, With<LadlePot>>();
+        let mut pails = world.query_filtered::<&ActorId, With<DrawnPail>>();
+        let mut held = world.query::<&HeldProp>();
+        assert_eq!(pots.single(world).unwrap().0, GILE);
+        assert_eq!(pails.single(world).unwrap().0, "p005v");
+        let offer = held.single(world).unwrap();
+        assert_eq!(offer.item_id.0, "loaf");
+        assert_eq!(offer.side, BodySide::Right);
+
+        world.resource_mut::<Pails>().0.clear();
+        app.update();
+        assert_eq!(pots.single(app.world()).unwrap().0, GILE);
+        assert!(pails.iter(app.world()).next().is_none());
+        app.world_mut().resource_mut::<HangmanAle>().0 = false;
+        app.update();
+        assert!(pots.iter(app.world()).next().is_none());
+        assert_eq!(held.iter(app.world()).count(), 2);
     }
 
     #[test]
