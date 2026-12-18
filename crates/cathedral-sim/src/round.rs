@@ -8726,13 +8726,22 @@ fn decide(
             (Decision::SeekShelter(intent), None)
         };
     }
+    // Petronel must collect the drove even in rain and cannot take it
+    // under a market awning. Check the actual leg too. A saved animal
+    // worker's old Harne Gate round still seeks shelter as before.
+    let herding = id.as_str() == "p007x"
+        && person.leash_m == 0.0
+        && round_leg(person, time).is_some_and(|leg| {
+            leg.from <= office && matches!(leg.label.as_str(), "The River Gate" | "Chain Well")
+        });
     if person
         .home
         .is_some_and(|home| position.distance(home) <= HOME_ARRIVE_RADIUS_M)
     {
         // A resident already at home needs neither a visible doorway pile nor
         // a cognition turn to remain dry.
-    } else if !world.shelters.is_sheltered(position)
+    } else if !herding
+        && !world.shelters.is_sheltered(position)
         && nav.rooms().space_of(position).is_none()
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)

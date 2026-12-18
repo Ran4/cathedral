@@ -308,6 +308,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "p004s", "fc2hb", "p000s", "p000r",
         // The treadwheel operator in Coswald's Yard.
         "b0nll",
+        // Petronel's swine round, River Gate to Chain Well.
+        "p007x",
     ]
     .into_iter()
     .collect();
@@ -8183,6 +8185,62 @@ fn test_weather(kind: WeatherKind, precipitation: f64) -> WeatherSample {
         thunder: matches!(kind, WeatherKind::Thunderstorm) as u8 as f64,
         semantic_revision: 41,
     }
+}
+
+#[test]
+fn pigs_keep_petronel_on_duty_in_rain_only_on_the_new_round() {
+    let nav = nav();
+    let mut world = base_world();
+    let id = ActorId::from_raw("p007x");
+    let start = nav.node_point(35); // exposed, near the Bellstand hearth
+    world.add_character(person(
+        "p007x",
+        start,
+        Some("animal_worker"),
+        Significance::Minor,
+    ));
+    world.shelters = std::sync::Arc::new(
+        crate::ShelterMap::from_json_str(include_str!("../../../../assets/world/shelters.json"))
+            .unwrap(),
+    );
+    world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.88));
+    let mut round = Round::new();
+    let clock = clock_on(Office::Lamplight, 2);
+    round.seed(&mut world, &nav, 0.0, &clock);
+    for (office, target) in [
+        (Office::Dayspring, "The River Gate"),
+        (Office::Lamplight, "Chain Well"),
+    ] {
+        let time = WorldTime::at_office(2, office);
+        let (decision, _) = decide(&round, &world, &nav, &id, 0, time);
+        let post = nav.node_point(nav.place(target).unwrap().node);
+        assert!(matches!(decision, Decision::Travel(p) if p == post));
+    }
+
+    // Reconstruct the pre-drive legs a checkpoint already holds. Seeding
+    // again must neither re-post her nor change her shelter decision.
+    let mut old: RoundsDoc = serde_json::from_str(ROUNDS_JSON).unwrap();
+    old.routes.remove(id.as_str());
+    let (legs, leash, _) = build_legs(
+        &old,
+        &PlaceResolver::new(&nav),
+        &round.worksites,
+        &id,
+        Some("animal_worker"),
+        None,
+        start,
+    );
+    let worker = round.people.get_mut(&id).unwrap();
+    worker.legs = legs;
+    worker.leash_m = leash;
+    round.seed(&mut world, &nav, 0.0, &clock);
+    assert_eq!(world.characters[&id].position_m(), start);
+    assert_eq!(
+        round.leads_of(&id, clock.at(0.0))[0].label,
+        "The Harne Gate"
+    );
+    let (decision, _) = decide(&round, &world, &nav, &id, 0, clock.at(0.0));
+    assert!(matches!(decision, Decision::SeekShelter(_)));
 }
 
 #[test]

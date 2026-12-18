@@ -298,6 +298,10 @@
  ],
 
  "routes": {
+  "p007x": {"_who": "Petronel Husk, swineherd. Her last stop is a public well. She has no door of her own.", "leash_m": 0.0, "legs": [
+   {"from": "dayspring", "at": "The River Gate", "doing": "work"},
+   {"from": "lamplight", "at": "Chain Well", "doing": "idle"}
+  ]},
   "p008s": {"_who": "Betriss Skep, Seven Lofts provisioner", "legs": [
    {"from": "kindling", "at": "home", "doing": "idle"},
    {"from": "dayspring", "at": "Seven Lofts", "doing": "trade"},

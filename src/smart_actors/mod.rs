@@ -12,6 +12,7 @@ pub mod bridge;
 pub mod dogs;
 pub mod local_engine;
 pub mod model;
+pub(crate) mod pigs;
 pub mod road_carts;
 pub mod saving;
 
@@ -1019,6 +1020,7 @@ impl Plugin for SmartActorsPlugin {
                     lamps::sync_lamp_props,
                 ),
             );
+        pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {
             app.add_systems(
                 PostUpdate,

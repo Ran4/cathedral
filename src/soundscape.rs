@@ -23,6 +23,7 @@
 //! (`lore/second_sun/design/06` §1) and are never pitch-shifted.
 
 mod oven;
+mod pigs;
 pub(crate) use oven::OvenFire;
 
 use std::{
@@ -549,6 +550,7 @@ impl Plugin for SoundscapePlugin {
                     schedule_weather_thunder,
                     update_weather_audio,
                     treadwheel::play_axle,
+                    pigs::grunt_at_door,
                     schedule_urban_nature_sounds,
                     spawn_due_sounds,
                     update_virtualized_loops,
