@@ -22,6 +22,29 @@ pub enum Build {
     Male,
 }
 
+/// Visible age for the painted portrait. Stature stops changing at sixteen.
+/// A player or fixture without a sheet keeps the ordinary adult look.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceAge {
+    SmallChild,
+    Child,
+    Adolescent,
+    YoungAdult,
+    #[default]
+    Adult,
+    Mature,
+    MiddleAged,
+    Older,
+    Elder,
+}
+
+impl FaceAge {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The seven readable-at-30-m dress classes. The host maps each to a band of
 /// outfit materials; `palette_seed` tints within the band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +79,12 @@ pub struct AppearanceSnapshot {
     /// without a sheet keep the adult proportions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stature_pct: Option<u8>,
+    #[serde(default, skip_serializing_if = "FaceAge::is_default")]
+    pub face_age: FaceAge,
     pub outfit: OutfitClass,
     pub headgear: Headgear,
     /// Deterministic per-id tint seed (FNV-1a of the actor id). The host picks
-    /// a tint within the outfit's palette band (and, later, a face texture)
-    /// from it.
+    /// a tint within the outfit's palette band and a matching portrait from it.
     pub palette_seed: u32,
     /// The bespoke-look override for the named majors (`"sven"`, `"conny"`,
     /// `"ilse"`), carried explicitly so their established colors survive the
@@ -79,6 +103,7 @@ impl Default for AppearanceSnapshot {
         Self {
             build: Build::Male,
             stature_pct: None,
+            face_age: FaceAge::default(),
             outfit: OutfitClass::Laborer,
             headgear: Headgear::None,
             palette_seed: 0,
@@ -88,10 +113,22 @@ impl Default for AppearanceSnapshot {
 }
 
 impl AppearanceSnapshot {
-    /// Half size at two, growing linearly to full size at sixteen. Round
-    /// once here so the snapshot carries a scale without the sheet's age.
-    pub(crate) fn stature_pct(age: u16) -> Option<u8> {
-        (age < 16).then(|| 50 + ((age.saturating_sub(2) * 50 + 7) / 14) as u8)
+    /// Both measurements come from the same sheet at creation and on load.
+    /// Only the visual group and scale cross into the public snapshot.
+    pub(crate) fn set_age(&mut self, age: u16) {
+        // Half size at two, growing linearly to full size at sixteen.
+        self.stature_pct = (age < 16).then(|| 50 + ((age.saturating_sub(2) * 50 + 7) / 14) as u8);
+        self.face_age = match age {
+            0..=5 => FaceAge::SmallChild,
+            6..=11 => FaceAge::Child,
+            12..=15 => FaceAge::Adolescent,
+            16..=23 => FaceAge::YoungAdult,
+            24..=32 => FaceAge::Adult,
+            33..=42 => FaceAge::Mature,
+            43..=54 => FaceAge::MiddleAged,
+            55..=64 => FaceAge::Older,
+            _ => FaceAge::Elder,
+        };
     }
 
     pub fn stature(&self) -> f32 {
@@ -102,7 +139,7 @@ impl AppearanceSnapshot {
     ///
     /// What is used and what is deliberately not:
     /// - `gender` → [`Build`] (the authored values are `"f"`/`"m"`).
-    /// - `age` → stature, with the adult silhouette from sixteen.
+    /// - `age` → portrait group and stature, with the adult silhouette from sixteen.
     /// - `occupation_id` → [`OutfitClass`] via [`outfit_class_of`]; no
     ///   occupation (the `no_fixed_trade` folder) reads as [`OutfitClass::Poor`].
     /// - `rank == "warden"` promotes a trade to [`OutfitClass::Notable`] —
@@ -156,14 +193,15 @@ impl AppearanceSnapshot {
             outfit = OutfitClass::Poor;
         }
         let palette_seed = palette_seed_of(id);
-        Self {
+        let mut body = Self {
             build,
-            stature_pct: Self::stature_pct(age),
             outfit,
             headgear: headgear_of(outfit, palette_seed),
             palette_seed,
-            bespoke: None,
-        }
+            ..Self::default()
+        };
+        body.set_age(age);
+        body
     }
 
     /// Ordinary resident clothes reuse civilian assets without manufacturing
@@ -306,15 +344,34 @@ mod tests {
             assert!(body(age).stature() < body(age + 1).stature());
         }
         assert_eq!(body(16).stature(), 1.0);
-        assert_eq!(body(16), body(u16::MAX));
+        assert_eq!(body(16).face_age, FaceAge::YoungAdult);
+        assert_eq!(
+            body(u16::MAX),
+            AppearanceSnapshot {
+                face_age: FaceAge::Elder,
+                ..body(16)
+            }
+        );
         assert_eq!(AppearanceSnapshot::default().stature(), 1.0);
 
+        let ordinary = serde_json::to_value(body(30)).unwrap();
+        assert!(ordinary.get("face_age").is_none());
+        assert_eq!(
+            serde_json::from_value::<AppearanceSnapshot>(ordinary).unwrap(),
+            body(30)
+        );
         let adult = serde_json::to_value(body(16)).unwrap();
         assert!(adult.get("stature_pct").is_none());
-        assert_eq!(serde_json::from_value::<AppearanceSnapshot>(adult).unwrap(), body(16));
+        assert_eq!(
+            serde_json::from_value::<AppearanceSnapshot>(adult).unwrap(),
+            body(16)
+        );
         let child = serde_json::to_value(body(7)).unwrap();
         assert!(child.get("age").is_none());
-        assert_eq!(serde_json::from_value::<AppearanceSnapshot>(child).unwrap(), body(7));
+        assert_eq!(
+            serde_json::from_value::<AppearanceSnapshot>(child).unwrap(),
+            body(7)
+        );
     }
 
     /// The determinism contract: identical facts compose identical bodies,

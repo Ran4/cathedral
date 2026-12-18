@@ -3,7 +3,6 @@
 //! No head transform is read or written by this layer.
 use super::*;
 use crate::smart_actors::SmartActorSet;
-use cathedral_sim::round::spare_shadow::mother_index;
 
 mod cloth;
 #[cfg(test)]
@@ -16,16 +15,6 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
             .after_ignore_deferred(super::animate_body_pose)
             .in_set(SmartActorSet::Present),
     );
-}
-
-/// The general portrait lottery assigns three male faces (two identical)
-/// to these four women. Use distinct adult portraits from the same atlas
-/// throughout the week, including on an appearance refresh.
-pub(super) fn portrait(id: &ActorId, appearance: &AppearanceSnapshot) -> usize {
-    mother_index(&id.0).map_or_else(
-        || face_index(appearance.palette_seed),
-        |i| [9, 17, 15, 4][i],
-    )
 }
 
 /// The non-colliding marble inlays in scene.rs sit above the walk plane.

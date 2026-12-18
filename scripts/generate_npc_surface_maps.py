@@ -45,7 +45,7 @@ OUTFIT_CLASSES = [
     "poor",
     "watch",
 ]
-FACE_COUNT = 24
+FACE_COUNT = 38  # 24 originals and 14 local variants from derive_npc_portraits.py
 
 #: Height-field blur (texels) before differentiating. Below this the weave is
 #: photographic noise and the normal map turns into sparkle.

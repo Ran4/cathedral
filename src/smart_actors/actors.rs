@@ -300,12 +300,9 @@ pub(crate) fn reconcile_actor_views(
             }
         }
     }
-    for (face, mut material) in &mut faces {
-        if let Some(actor) = desired_by_id.get(&face.0) {
-            let desired = body_assets.face_material(&actor.id, &actor.appearance);
-            if material.0 != desired {
-                material.0 = desired;
-            }
+    for (face, material) in &mut faces {
+        if let Some(actor) = desired_by_id.get(&face.actor) {
+            face.refresh(&mut commands, material, &body_assets, &actor.appearance);
         }
     }
 }

@@ -770,14 +770,15 @@ fn the_authored_children_keep_their_stature_even_in_an_older_save() {
     for (id, actor) in &world.characters {
         let child = actor.lore().is_some_and(|sheet| sheet.age < 16);
         assert_eq!(actor.appearance().stature() < 1.0, child, "{id}");
+        // Simulate an older save entirely in memory. Adults also need to
+        // recover their face group from the stored sheet.
+        let appearance = saved["state"]["world"]["characters"][id.as_str()]["sheet"]["appearance"]
+            .as_object_mut()
+            .unwrap();
+        appearance.remove("face_age");
         if child {
             children += 1;
-            // Recreate a pre-stature save entirely in memory.
-            saved["state"]["world"]["characters"][id.as_str()]["sheet"]["appearance"]
-                .as_object_mut()
-                .unwrap()
-                .remove("stature_pct")
-                .unwrap();
+            appearance.remove("stature_pct").unwrap();
         }
     }
     assert_eq!(children, 73);

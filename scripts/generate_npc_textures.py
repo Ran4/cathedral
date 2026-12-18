@@ -18,6 +18,10 @@ Two families under assets/textures/npc/:
   projection reads as a head instead of a small face on a pale ball. NOT run
   through the seamless pass (a face must not be rolled).
 
+The other portraits (24–37) are derived offline by derive_npc_portraits.py.
+Regenerate them locally after changing any source paintings and before
+sampling skin tones. Keep the provider jobs limited to the originals.
+
 Existing outputs are skipped so an interrupted run resumes; pass --force to
 regenerate everything. If the API rejects gpt-image-2 the script falls back to
 gpt-image-1 and says so. Each image is retried once on transient failure; a

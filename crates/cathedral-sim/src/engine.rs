@@ -1681,11 +1681,11 @@ impl Engine {
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
-        // Earlier saves already carry the sheet age but lack the derived
-        // stature. Rebuild just that measurement before the first snapshot.
+        // Earlier saves carry the sheet age but can lack the derived stature
+        // or portrait group. Rebuild both before the first snapshot.
         for actor in world.characters.values_mut() {
             if let Some(lore) = &actor.sheet.lore {
-                actor.sheet.appearance.stature_pct = crate::AppearanceSnapshot::stature_pct(lore.age);
+                actor.sheet.appearance.set_age(lore.age);
             }
         }
         let mut startup_diagnostics = Vec::new();

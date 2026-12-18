@@ -9,8 +9,8 @@
 //! `drive_npc_bodies` own its translation/yaw — and all pose lives on parts.
 //!
 //! Everything visual is a **shared handle**: 7 outfit-class textures × a small
-//! quantized tint band, 3 bespoke-major tints, 24 clamped face materials, and
-//! 4 headgear looks. 514 actors draw from that fixed set so batching holds.
+//! quantized tint band, 3 bespoke-major tints, painted portraits with matching
+//! skin and 4 headgear looks. The entire cast draws from that fixed set.
 //!
 //! The pose pipeline (M1) lives at the bottom of this module:
 //! [`animate_body_pose`] evaluates layered joint deltas over the authored rest
@@ -30,6 +30,7 @@ use bevy::camera::visibility::VisibilityRange;
 use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, Mesh, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
+use cathedral_sim::appearance::FaceAge;
 use cathedral_sim::{
     AppearanceSnapshot, Build, Headgear, MOVEMENT_TICK_SECONDS, OutfitClass, SETTLED_SPEED_MPS,
 };
@@ -47,6 +48,8 @@ pub(super) mod lanterns;
 mod needle;
 pub(super) mod one_shadow;
 pub(crate) mod pillory;
+#[cfg(test)]
+mod portrait_tests;
 pub(super) mod spare_shadow;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
@@ -147,7 +150,7 @@ const FACE_EDGE_ANGLE_RAD: f32 = FRAC_PI_2;
 const FACE_UV_RHO_MAX: f32 = 1.8;
 
 const OUTFIT_TINT_BAND: usize = 4;
-const FACE_COUNT: usize = 24;
+const FACE_COUNT: usize = 38;
 
 /// Hose are dyed separately from the tunic they are worn under, so the legs
 /// get their own small tint band over the same class weave. This is the single
@@ -192,6 +195,20 @@ const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
     [0.655, 0.492, 0.319],
     [0.588, 0.471, 0.338],
     [0.425, 0.337, 0.229],
+    [0.582, 0.448, 0.319],
+    [0.564, 0.425, 0.298],
+    [0.561, 0.428, 0.298],
+    [0.613, 0.477, 0.361],
+    [0.606, 0.443, 0.320],
+    [0.645, 0.514, 0.375],
+    [0.575, 0.428, 0.298],
+    [0.583, 0.465, 0.345],
+    [0.548, 0.436, 0.311],
+    [0.602, 0.481, 0.352],
+    [0.597, 0.479, 0.315],
+    [0.654, 0.520, 0.359],
+    [0.625, 0.506, 0.358],
+    [0.673, 0.527, 0.359],
 ];
 
 /// Hair colours, in the engraving's muted register. Uncovered heads used to
@@ -238,10 +255,46 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// Marks the head part carrying an actor's face material, so reconcile can
-/// hot-swap it alongside the outfit if the appearance ever changes.
+/// The head owns the skin and hair bindings. A changed portrait can repaint
+/// the exposed parts without querying every hand and neck on every revision.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ActorFace(pub(crate) ActorId);
+pub(crate) struct ActorFace {
+    pub(super) actor: ActorId,
+    hair: Option<Entity>,
+    neck_and_palms: [Entity; 3],
+    bare_forearms: Option<[Entity; 2]>,
+}
+
+impl ActorFace {
+    fn skin_parts(&self) -> impl Iterator<Item = Entity> {
+        self.neck_and_palms
+            .into_iter()
+            .chain(self.bare_forearms.into_iter().flatten())
+    }
+
+    pub(super) fn refresh(
+        &self,
+        commands: &mut Commands,
+        mut head: Mut<MeshMaterial3d<StandardMaterial>>,
+        assets: &BodyAssets,
+        appearance: &AppearanceSnapshot,
+    ) {
+        let portrait = assets.portrait(appearance);
+        if head.0 == portrait.face {
+            return;
+        }
+        head.0 = portrait.face.clone();
+        for part in self.skin_parts() {
+            commands
+                .entity(part)
+                .insert(MeshMaterial3d(portrait.skin.clone()));
+        }
+        if let Some(hair) = self.hair {
+            let material = assets.hair[hair_index(appearance)].clone();
+            commands.entity(hair).insert(MeshMaterial3d(material));
+        }
+    }
+}
 
 /// Marks a cloth part that wears the separately-dyed hose rather than the
 /// tunic. It still carries [`ActorOutfit`] — the hose is derived from the
@@ -277,6 +330,11 @@ pub struct BodyRig {
 // Shared assets
 // ---------------------------------------------------------------------------
 
+struct Portrait {
+    face: Handle<StandardMaterial>,
+    skin: Handle<StandardMaterial>,
+}
+
 /// The bounded shared-handle set every puppet draws from.
 #[derive(Resource)]
 pub(crate) struct BodyAssets {
@@ -310,10 +368,7 @@ pub(crate) struct BodyAssets {
     sven_outfit: Handle<StandardMaterial>,
     conny_outfit: Handle<StandardMaterial>,
     ilse_outfit: Handle<StandardMaterial>,
-    faces: Vec<Handle<StandardMaterial>>,
-    /// One flat skin material per face, tinted to that portrait's tone, for
-    /// the neck and hands.
-    skins: Vec<Handle<StandardMaterial>>,
+    portraits: [Portrait; FACE_COUNT],
     hair: Vec<Handle<StandardMaterial>>,
     leather_material: Handle<StandardMaterial>,
     hood_material: Handle<StandardMaterial>,
@@ -337,22 +392,8 @@ impl BodyAssets {
         self.outfits[class_index(appearance.outfit)][tint_index(appearance.palette_seed)].clone()
     }
 
-    /// The face material for this appearance (deterministic per palette seed).
-    pub(crate) fn face_material(
-        &self,
-        id: &ActorId,
-        appearance: &AppearanceSnapshot,
-    ) -> Handle<StandardMaterial> {
-        self.faces[spare_shadow::portrait(id, appearance)].clone()
-    }
-
-    /// The bare-skin material matching this appearance's face — neck, hands.
-    fn skin_material(
-        &self,
-        id: &ActorId,
-        appearance: &AppearanceSnapshot,
-    ) -> Handle<StandardMaterial> {
-        self.skins[spare_shadow::portrait(id, appearance)].clone()
+    fn portrait(&self, appearance: &AppearanceSnapshot) -> &Portrait {
+        &self.portraits[face_index(appearance)]
     }
 
     /// The hose material for this appearance's legs.
@@ -373,7 +414,7 @@ impl BodyAssets {
         match appearance.headgear {
             Headgear::None | Headgear::Brim => Some((
                 self.hair_mesh.clone(),
-                self.hair[hair_index(appearance.palette_seed)].clone(),
+                self.hair[hair_index(appearance)].clone(),
             )),
             Headgear::Hood | Headgear::Coif | Headgear::KettleHelm => None,
         }
@@ -421,16 +462,41 @@ fn tint_index(palette_seed: u32) -> usize {
     ((palette_seed >> 16) & (OUTFIT_TINT_BAND as u32 - 1)) as usize
 }
 
-/// Deterministic face pick — the seed rehashed so the face does not correlate
-/// with the tint drawn from the raw seed's bits.
-fn face_index(palette_seed: u32) -> usize {
-    (palette_seed.wrapping_mul(0x9E37_79B1) >> 8) as usize % FACE_COUNT
+/// Each pair lists the women's and men's paintings in the atlas. The order
+/// also keeps the four women in the nave distinct throughout the week.
+fn face_index(appearance: &AppearanceSnapshot) -> usize {
+    let (female, male): (&[usize], &[usize]) = match appearance.face_age {
+        FaceAge::SmallChild => (&[24, 25], &[26, 27]),
+        FaceAge::Child => (&[28, 29], &[30, 31]),
+        FaceAge::Adolescent => (&[32, 33], &[23, 34]),
+        FaceAge::YoungAdult => (&[4, 17], &[1, 13]),
+        FaceAge::Adult => (&[36, 35, 9, 15], &[8, 20]),
+        FaceAge::Mature => (&[15, 21], &[10, 5]),
+        FaceAge::MiddleAged => (&[7, 12], &[0, 3, 14, 18]),
+        FaceAge::Older => (&[37, 19], &[16, 22, 11]),
+        FaceAge::Elder => (&[2, 19], &[6, 11]),
+    };
+    let choices = match appearance.build {
+        Build::Female => female,
+        Build::Male => male,
+    };
+    // Take the high half after mixing, away from the raw clothing tint bits.
+    let draw = appearance.palette_seed.wrapping_mul(0x9E37_79B1) >> 16;
+    choices[draw as usize % choices.len()]
 }
 
-/// Deterministic hair pick, on a third rehash so hair, face and tint vary
-/// independently across the crowd.
-fn hair_index(palette_seed: u32) -> usize {
-    (palette_seed.wrapping_mul(0x85EB_CA6B) >> 13) as usize % HAIR_COLORS.len()
+/// Keep the existing variation where the shell meets the painted hairline.
+/// The last two swatches are ash and grey.
+fn hair_index(appearance: &AppearanceSnapshot) -> usize {
+    let draw = (appearance.palette_seed.wrapping_mul(0x85EB_CA6B) >> 13) as usize;
+    let original = draw % HAIR_COLORS.len();
+    let grey = HAIR_COLORS.len() - 1;
+    match appearance.face_age {
+        FaceAge::Older | FaceAge::Elder => grey - 1 + draw % 2,
+        FaceAge::MiddleAged => original,
+        _ if original == grey => (draw / HAIR_COLORS.len()) % grey,
+        _ => original,
+    }
 }
 
 /// Deterministic hose pick, on a fourth rehash — a tunic tint and a hose dye
@@ -573,38 +639,28 @@ pub(crate) fn setup_body_assets(
     // Painted faces, clamp-to-edge: the head mesh sends everything outside the
     // front hemisphere past [0,1], where the sampler holds the image's uniform
     // skin-tone border.
-    let faces = (0..FACE_COUNT)
-        .map(|index| {
-            let texture = load_clamped_texture(
-                &asset_server,
-                format!("textures/npc/face_{index:02}.png"),
-            );
-            materials.add(StandardMaterial {
+    let portraits = std::array::from_fn(|index| {
+        let texture =
+            load_clamped_texture(&asset_server, format!("textures/npc/face_{index:02}.png"));
+        // The painting already carries some shade. Bare skin takes the sun
+        // full on, so darken its sampled tone a little to keep the match.
+        const SKIN_SHADE: f32 = 0.84;
+        let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
+        Portrait {
+            face: materials.add(StandardMaterial {
                 base_color_texture: Some(texture),
                 perceptual_roughness: 0.72,
                 reflectance: 0.24,
                 ..default()
-            })
-        })
-        .collect();
-
-    // Bare skin for the neck and hands, one tone per face so they always
-    // match the portrait the actor drew. Darkened a little against the
-    // sampled tone: the portrait is a *painted* surface carrying its own
-    // shading, while these are flat albedo taking the sun full on, so
-    // matching the numbers exactly makes a neck glow next to its own face.
-    const SKIN_SHADE: f32 = 0.84;
-    let skins = FACE_SKIN_TONES
-        .iter()
-        .map(|[r, g, b]| {
-            materials.add(StandardMaterial {
-                base_color: Color::srgb(r * SKIN_SHADE, g * SKIN_SHADE, b * SKIN_SHADE),
+            }),
+            skin: materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
                 perceptual_roughness: 0.70,
                 reflectance: 0.22,
                 ..default()
-            })
-        })
-        .collect();
+            }),
+        }
+    });
     let hair = HAIR_COLORS
         .iter()
         .map(|[r, g, b]| {
@@ -654,8 +710,7 @@ pub(crate) fn setup_body_assets(
         sven_outfit,
         conny_outfit,
         ilse_outfit,
-        faces,
-        skins,
+        portraits,
         hair,
         leather_material: materials.add(StandardMaterial {
             base_color: Color::srgb(0.20, 0.145, 0.100),
@@ -824,8 +879,7 @@ pub(super) fn spawn_body(
     let scales = build_scales(appearance.build);
     let rest = rest_pose(&scales, appearance.stature());
     let outfit = assets.outfit_material(appearance);
-    let face = assets.face_material(actor_id, appearance);
-    let skin = assets.skin_material(actor_id, appearance);
+    let Portrait { face, skin } = assets.portrait(appearance);
 
     let hose = assets.hose_material(appearance);
     let dressed_part = |name: &'static str,
@@ -850,8 +904,8 @@ pub(super) fn spawn_body(
     let hose_part = |name: &'static str, mesh: &Handle<Mesh>, transform: Transform| {
         (dressed_part(name, mesh, &hose, transform), HosePart)
     };
-    // Skin, leather and hair are not outfit-tinted, so they carry no
-    // `ActorOutfit` — an appearance hot-swap must not repaint a hand.
+    // Skin, leather and hair carry no outfit tint. Only a change of
+    // portrait repaints the skin and hair.
     let fixed_part = |name: &'static str,
                       mesh: &Handle<Mesh>,
                       material: &Handle<StandardMaterial>,
@@ -903,27 +957,30 @@ pub(super) fn spawn_body(
             ChildOf(torso),
         ));
     }
-    commands.spawn((
-        fixed_part("Body neck", &assets.neck_mesh, &skin, Transform::IDENTITY),
-        ChildOf(torso),
-    ));
+    let neck = commands
+        .spawn((
+            fixed_part("Body neck", &assets.neck_mesh, skin, Transform::IDENTITY),
+            ChildOf(torso),
+        ))
+        .id();
     let head = commands
         .spawn((
             Name::new("Body head"),
-            ActorFace(actor_id.clone()),
             Mesh3d(assets.head_mesh.clone()),
-            MeshMaterial3d(face),
+            MeshMaterial3d(face.clone()),
             rest.head,
             fade.clone(),
             ChildOf(torso),
         ))
         .id();
-    if let Some((mesh, material)) = assets.hair_visual(appearance) {
-        commands.spawn((
-            fixed_part("Body hair", &mesh, &material, Transform::IDENTITY),
-            ChildOf(head),
-        ));
-    }
+    let hair = assets.hair_visual(appearance).map(|(mesh, material)| {
+        commands
+            .spawn((
+                fixed_part("Body hair", &mesh, &material, Transform::IDENTITY),
+                ChildOf(head),
+            ))
+            .id()
+    });
     let headgear = assets
         .headgear_visual(appearance)
         .map(|(mesh, material)| {
@@ -964,7 +1021,7 @@ pub(super) fn spawn_body(
         let forearm = if bares_forearms(appearance.outfit) {
             commands
                 .spawn((
-                    fixed_part(fore_name, &assets.forearm_mesh, &skin, fore_rest),
+                    fixed_part(fore_name, &assets.forearm_mesh, skin, fore_rest),
                     ChildOf(upper),
                 ))
                 .id()
@@ -985,7 +1042,7 @@ pub(super) fn spawn_body(
                 fixed_part(
                     hand_name,
                     hand_mesh,
-                    &skin,
+                    skin,
                     Transform::from_xyz(0.0, WRIST_Y, 0.0),
                 ),
                 ChildOf(forearm),
@@ -1010,6 +1067,12 @@ pub(super) fn spawn_body(
     };
     let (left_upper_arm, left_forearm, left_hand, left_palm) = arm(BodySide::Left);
     let (right_upper_arm, right_forearm, right_hand, right_palm) = arm(BodySide::Right);
+    commands.entity(head).insert(ActorFace {
+        actor: actor_id.clone(),
+        hair,
+        neck_and_palms: [neck, left_palm, right_palm],
+        bare_forearms: bares_forearms(appearance.outfit).then_some([left_forearm, right_forearm]),
+    });
 
     let mut leg = |side: BodySide| {
         let (thigh_rest, shin_rest, thigh_name, shin_name) = match side {
@@ -1134,7 +1197,6 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
         for (build_index, build) in [Build::Female, Build::Male].into_iter().enumerate() {
             cast.push(AppearanceSnapshot {
                 build,
-                stature_pct: None,
                 outfit: class,
                 headgear: if index == 0 && build_index == 1 {
                     Headgear::Coif
@@ -1145,7 +1207,7 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
                 palette_seed: (index as u32 * 2 + build_index as u32)
                     .wrapping_mul(0x27D4_EB2D)
                     .wrapping_add(0x1234_5678),
-                bespoke: None,
+                ..Default::default()
             });
         }
     }
@@ -3771,7 +3833,7 @@ fn head_point(direction: Vec3) -> Vec3 {
 ///
 /// Solves the documented "uncovered heads read bald from behind" hole: the
 /// face texture clamps to flat skin over the whole rear cap, and the answer is
-/// to put hair there rather than to paint the back of 24 portraits.
+/// to put hair there rather than to paint the back of every portrait.
 fn hair_mesh() -> Mesh {
     /// Hair volume at the crown; it thins to nothing at the rim so the
     /// hairline is an edge in the shading rather than a shelf sticking out.
@@ -4299,9 +4361,19 @@ mod tests {
     fn tint_and_face_picks_are_deterministic_and_in_band() {
         for seed in [0_u32, 1, 0x80, 0xFFFF_FFFF, 0xDEAD_BEEF] {
             assert!(tint_index(seed) < OUTFIT_TINT_BAND);
-            assert!(face_index(seed) < FACE_COUNT);
-            assert_eq!(tint_index(seed), tint_index(seed));
-            assert_eq!(face_index(seed), face_index(seed));
+            let appearance = AppearanceSnapshot {
+                palette_seed: seed,
+                ..Default::default()
+            };
+            assert!(face_index(&appearance) < FACE_COUNT);
+            let dressed = AppearanceSnapshot {
+                outfit: OutfitClass::Notable,
+                headgear: Headgear::Hood,
+                bespoke: Some("sven".into()),
+                ..appearance.clone()
+            };
+            assert_eq!(tint_index(seed), tint_index(dressed.palette_seed));
+            assert_eq!(face_index(&appearance), face_index(&dressed));
         }
         // Bit 7 (the sim's headgear variance bit) never changes the tint.
         assert_eq!(tint_index(0x80), tint_index(0x00));
@@ -5703,9 +5775,9 @@ mod tests {
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        // 7×4 outfit band + 7×4 hose band + 3 bespoke + 24 faces + 24 skins
+        // 7×4 outfit band + 7×4 hose band + 3 bespoke + a face and skin per portrait
         // + 6 hair + 1 leather + 4 headgear + 1 for the swaddles and stole.
-        assert_eq!(materials.len(), 119);
+        assert_eq!(materials.len(), 71 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,

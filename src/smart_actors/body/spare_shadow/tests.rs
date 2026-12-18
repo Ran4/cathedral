@@ -9,7 +9,7 @@ use bevy::{
     picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
     time::TimeUpdateStrategy,
 };
-use cathedral_sim::round::spare_shadow::MOTHERS;
+use cathedral_sim::round::spare_shadow::{MOTHERS, mother_index};
 use std::{path::Path, time::Duration};
 
 fn child_space(child: Transform, at: Vec3) -> Vec3 {
@@ -237,13 +237,22 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
                 let expected = if lift.is_some() { worn } else { ordinary };
                 assert_eq!(world.get::<Mesh3d>(part).unwrap().0.id(), expected.id());
             }
-            portraits.insert(
+            // Same face on the street, in the veil, through the lift and
+            // on return. The two younger paintings have aged with the women.
+            let index = [9, 35, 15, 36][mother_index(&id.0).unwrap()];
+            let expected = &assets.portraits[index];
+            let material = |part| {
                 world
-                    .get::<MeshMaterial3d<StandardMaterial>>(rig.head)
+                    .get::<MeshMaterial3d<StandardMaterial>>(part)
                     .unwrap()
                     .0
-                    .id(),
-            );
+                    .id()
+            };
+            assert_eq!(material(rig.head), expected.face.id(), "{}", id.0);
+            portraits.insert(material(rig.head));
+            for palm in kit.palms {
+                assert_eq!(material(palm), expected.skin.id(), "{}", id.0);
+            }
             for part in [kit.child, kit.gown, kit.wimple]
                 .into_iter()
                 .chain(kit.stole)
