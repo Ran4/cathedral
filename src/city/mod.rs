@@ -25,6 +25,7 @@ mod plan;
 mod ravens;
 mod reed_poles;
 mod route_boards;
+mod rye;
 mod shop_signs;
 mod shutters;
 mod smoke;
@@ -143,6 +144,7 @@ impl Plugin for CityPlugin {
         missing_hen::install(app);
         morris::install(app);
         ravens::install(app);
+        rye::install(app);
         treadwheel::install(app);
         yard_capital::install(app);
     }
@@ -802,6 +804,7 @@ fn build_ground_context(
         Vec3::new(GROUND_MIN_X, -1.2, GROUND_MIN_Z),
         Vec3::new(GROUND_MAX_X, 0.0, GROUND_MAX_Z),
     );
+    rye::extend_ground(commands, meshes, materials, collision_world);
 
     // The Serle remains wholly beyond the south wall, exactly as on the map.
     let mut river = MeshData::default();

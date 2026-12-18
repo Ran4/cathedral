@@ -1,0 +1,223 @@
+use super::{MeshData, Road};
+use crate::{
+    city::{
+        CityMaterials, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, add_surface_quad,
+        spawn_batch,
+    },
+    controller::CollisionWorld,
+};
+use bevy::{math::vec3, prelude::*};
+use std::f32::consts::TAU;
+
+const REACH: f32 = 2_000.;
+const SOIL: f32 = -0.035;
+
+pub(in crate::city) fn extend_ground(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    collision: &mut CollisionWorld,
+) {
+    // Continue the existing plane's height, UVs and support. Nothing
+    // under the plan (in particular the Serle) gets a second surface.
+    let (x0, x1) = (GROUND_MIN_X, GROUND_MAX_X);
+    let (z0, z1) = (GROUND_MIN_Z, GROUND_MAX_Z);
+    let mut skirt = MeshData::default();
+    for (a, b, c, d) in [
+        (x0 - REACH, x0, z0, z1),
+        (x1, x1 + REACH, z0, z1),
+        (x0 - REACH, x1 + REACH, z0 - REACH, z0),
+        (x0 - REACH, x1 + REACH, z1, z1 + REACH),
+    ] {
+        add_surface_quad(&mut skirt, a, b, c, d, SOIL, 9.);
+        collision.add_box(vec3(a, -1.2, c), vec3(b, 0., d));
+    }
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.ground,
+        skirt,
+        "Beyond Ombreval",
+    );
+
+    let mut lanes = MeshData::default();
+    let mut banks = MeshData::default();
+    for road in Road::ALL {
+        lane(&mut lanes, road);
+        for side in [-1., 1.] {
+            outfields(&mut banks, road, side);
+            // Leave a break facing the reserved mill site, all the
+            // way down to the trestle as seen from West Approach.
+            let start = if road == Road::Brede && side > 0. {
+                16.
+            } else {
+                5.6
+            };
+            hedge(&mut banks, road, side, road.hedge(), start, 69.);
+            hedge(&mut banks, road, side, 132., 7., 42.);
+        }
+    }
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.dry_cut,
+        lanes,
+        "Country wheel tracks",
+    );
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.dry_cut,
+        banks,
+        "Hedgerows and outfields",
+    );
+}
+
+// Linear tints on the city's pale, weather-reactive beaten earth.
+const DUST: Vec3 = vec3(2.28, 1.94, 1.43);
+const RUT: Vec3 = vec3(0.58, 0.43, 0.31);
+const GRASS: Vec3 = vec3(0.47, 0.60, 0.26);
+
+fn lane(mesh: &mut MeshData, road: Road) {
+    // The entire cross-section shares vertices. The ruts are shallow
+    // hollows with raised lips, at the wagon's 1.10 m hub offset. Start
+    // beneath the round cobble cap (y = 0.0242) and taper to a dirt track.
+    let mut previous = None;
+    let near = (0..160).map(|i| i as f32 * 1.5);
+    let far = (240..REACH as u32).step_by(6).map(|d| d as f32);
+    for d in near.chain(far).chain([REACH]) {
+        let track = 0.09 * (d * 0.31).sin();
+        let width = 2.64 + 0.17 * (d * 0.62).sin() + 0.55 * (1. - d / 22.).max(0.)
+            - 0.85 * (1. - d / 3.).max(0.);
+        let rough = 0.03 * (d * 1.76).cos();
+        let lip = DUST * 0.71;
+        let first = mesh.positions.len() as u32;
+        let section = [
+            (-width - 0.73, SOIL + 0.002, GRASS * 0.45),
+            (-width - 0.27, -0.014, GRASS),
+            (-width, -0.004, DUST * 0.76),
+            (track - 1.33, 0.006, DUST),
+            (track - 1.25, 0.008, lip),
+            (track - 1.21 - rough, -0.012, RUT),
+            (track - 1.00, -0.012, RUT),
+            (track - 0.94, 0.006, lip),
+            (track - 0.83, 0.004, DUST),
+            (track, 0.008, DUST * (0.82 + 0.13 * (d * 0.83).sin())),
+            (track + 0.83, 0.004, DUST),
+            (track + 0.95, 0.006, lip),
+            (track + 1.00, -0.012, RUT),
+            (track + 1.20 - rough, -0.012, RUT),
+            (track + 1.26, 0.008, lip),
+            (track + 1.33, 0.006, DUST),
+            (width, -0.004, DUST * 0.76),
+            (width + 0.34, -0.014, GRASS),
+            (width + 0.81, SOIL + 0.002, GRASS * 0.45),
+        ];
+        for (x, y, colour) in section {
+            mesh.set_brush(colour.to_array());
+            let p = road.at(d, x).with_y(y);
+            let j = mesh.vertex(p, Vec3::Y, p.xz() / 4.5);
+            if let Some(prev) = previous
+                && j > first
+            {
+                let k = prev + (j - first);
+                mesh.indices.extend([k - 1, k, j, k - 1, j, j - 1]);
+            }
+        }
+        previous = Some(first);
+    }
+}
+
+// Broad alternating furlongs beyond the detailed crop. Run well past
+// clear-weather visibility, including the longer view from under a vault.
+fn outfields(mesh: &mut MeshData, road: Road, side: f32) {
+    let edges = [
+        4.25, 11., 20., 33., 51., 74., 93., 119., 158., 193., 235., 292.,
+    ];
+    let tints = [
+        vec3(2.36, 1.42, 0.34),
+        vec3(1.48, 1.10, 0.49),
+        vec3(0.88, 0.99, 0.32),
+        vec3(1.95, 1.24, 0.26),
+    ];
+    for (i, pair) in edges.windows(2).enumerate() {
+        let start = if i < 3 {
+            218.
+        } else {
+            20. + (i % 3) as f32 * 3.
+        };
+        let tint = tints[(i + usize::from(side > 0.)) % tints.len()];
+        let section = |d: f32| {
+            let shift = 0.11 * (d * 0.27).sin();
+            [pair[0] + shift, pair[1] - 0.68 + shift].map(|w| road.at(d, w * side).with_y(-0.018))
+        };
+        let mut a = section(start);
+        for j in 1..=64 {
+            let b = section(start + j as f32 * 8.);
+            let mut p = [a[0], a[1], b[1], b[0]];
+            if side < 0. {
+                p.reverse();
+            }
+            mesh.set_brush((tint * (0.94 + 0.06 * (j as f32 * 0.5).sin())).to_array());
+            mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
+            a = b;
+        }
+    }
+}
+
+fn hedge(mesh: &mut MeshData, road: Road, side: f32, out: f32, start: f32, end: f32) {
+    // Overlapping thorn stools with a dark skirt and smaller sunlit
+    // sprays. Vary both the crowns and the gaps at the headland.
+    let mut w = start;
+    while w < end {
+        let seed = w * 4.21 + side * out;
+        let base = road.at(out + 0.46 * (w * 0.25).sin(), side * w);
+        let h = 1.71 + 0.33 * seed.sin() + 0.23 * (w * 0.73).cos();
+        for (p, r, height) in [
+            (base, 1.26, h),
+            (
+                base + vec3(0.65 * seed.sin(), 0., 0.82 * seed.cos()),
+                0.79,
+                h * 0.76,
+            ),
+        ] {
+            let ring = |i: i32, radius: f32, y: f32| {
+                let theta = (i % 7) as f32 * TAU / 7. + seed;
+                let radius = r * radius * (1. + 0.17 * (theta * 4.).cos());
+                p + vec3(theta.cos() * radius, y, theta.sin() * radius)
+            };
+            let shoulder = |i: i32| {
+                ring(
+                    i,
+                    0.78,
+                    height * (0.83 + 0.08 * (seed + (i % 7) as f32).sin()),
+                )
+            };
+            for i in 0..7 {
+                let a = ring(i, 0.67, SOIL);
+                let b = ring(i, 1., height * 0.55);
+                let c = ring(i + 1, 1., height * 0.55);
+                let d = ring(i + 1, 0.67, SOIL);
+                let e = shoulder(i);
+                let f = shoulder(i + 1);
+                let tip = p + vec3(0.27 * seed.sin(), height, 0.23 * seed.cos());
+                let green = GRASS * (0.57 + 0.14 * (seed + i as f32).cos());
+                mesh.set_brush((green * 0.53).to_array());
+                mesh.quad(
+                    [a, b, c, d],
+                    (b - a).cross(c - a),
+                    [Vec2::ZERO, Vec2::Y, Vec2::ONE, Vec2::X],
+                );
+                mesh.set_brush(green.to_array());
+                mesh.quad(
+                    [b, e, f, c],
+                    (e - b).cross(c - b),
+                    [Vec2::ZERO, Vec2::Y, Vec2::ONE, Vec2::X],
+                );
+                mesh.set_brush((green * 1.33).to_array());
+                mesh.triangle([e, tip, f], [Vec2::ZERO, Vec2::Y, Vec2::X], true);
+            }
+        }
+        w += 1.59 + 0.29 * seed.sin();
+    }
+}
