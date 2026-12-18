@@ -7754,3 +7754,6 @@ mod slow {
 
 #[path = "checkpoints/spare_shadow.rs"]
 mod spare_shadow;
+
+#[path = "checkpoints/procession.rs"]
+mod procession;

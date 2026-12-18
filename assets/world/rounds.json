@@ -77,6 +77,7 @@
   "sex_worker": ["The Hungry Ox"]
  },
 
+ "_procession": "only_for limits a template leg to named people. Append the Waning exceptions to keep existing leg numbers. The pilgrim is coming to pray, not to carry a taper.",
  "archetypes": {
   "day_worker": {
    "leash_m": 10.0,
@@ -89,7 +90,8 @@
     {"from": "high_wick", "at": "home", "doing": "idle"},
     {"from": "waning", "at": "workplace", "doing": "work"},
     {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
-    {"from": "lamplight", "at": "home", "doing": "sleep"}
+    {"from": "lamplight", "at": "home", "doing": "sleep"},
+    {"from": "waning", "at": "The Great Rose and eye", "doing": "pray", "only_on": ["fourth", "seventh"], "only_for": ["k0fb1"]}
    ]
   },
   "market_trader": {
@@ -134,7 +136,9 @@
     {"from": "dayspring", "at": "workplace", "doing": "pray"},
     {"from": "high_wick", "at": "workplace", "doing": "pray"},
     {"from": "waning", "at": "workplace", "doing": "pray"},
-    {"from": "lamplight", "at": "home", "doing": "sleep"}
+    {"from": "lamplight", "at": "home", "doing": "sleep"},
+    {"from": "waning", "at": "The Gradine", "doing": "rehearse", "only_on": ["fourth", "seventh"], "only_for": ["a5sbp", "a1clo", "a6avh"]},
+    {"from": "waning", "at": "The Great Rose and eye", "doing": "stand", "only_on": ["fourth", "seventh"], "only_for": ["a3crk"]}
    ]
   },
   "tavern": {
@@ -393,7 +397,8 @@
     {"from": "dayspring", "at": "The Lanthorn", "doing": "work"},
     {"from": "waning", "at": "The Lanthorn", "doing": "work"},
     {"from": "lamplight", "at": "The Bellstand", "doing": "idle"},
-    {"from": "snuffing", "at": "home", "doing": "sleep"}
+    {"from": "snuffing", "at": "home", "doing": "sleep"},
+    {"from": "waning", "at": "The Gradine", "doing": "rehearse", "only_on": ["fourth", "seventh"]}
   ]},
   "hj6br": {"_who": "Jos Brant, Crier", "legs": [
     {"from": "kindling", "at": "The Bellstand", "doing": "work"},

@@ -4118,6 +4118,12 @@ impl Engine {
         self.round
             .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
         let swaddles = if slices > 0 {
+            self.round.face_procession(
+                &mut self.world,
+                self.clock.at(now),
+                MOVEMENT_TICK_SECONDS * slices as f64,
+                &mut moved_ids,
+            );
             self.round
                 .spare_shadow_motion(&mut self.world, self.clock.at(now), now, &mut moved_ids)
         } else {

@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 mod bread_line;
 pub(crate) mod cart_road;
 pub mod motion;
+pub mod procession;
 pub mod residents;
 pub mod spare_shadow;
 
@@ -281,6 +282,7 @@ pub enum Arrival {
     Idle,
     DrawWater,
     Stand,
+    Rehearse,
 }
 
 // --------------------------------------------------------------------------- //
@@ -328,6 +330,9 @@ struct LegSpec {
     doing: Arrival,
     #[serde(default)]
     only_on: Option<Vec<Weekday>>,
+    /// Named exceptions to a shared template leave the other workers alone.
+    #[serde(default)]
+    only_for: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1174,6 +1179,8 @@ pub struct Round {
     /// Old checkpoints have ordinary prayer legs and no visit in progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spare_shadow: Option<spare_shadow::Visit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    procession: Option<procession::Rehearsal>,
     residents: residents::Residents,
     /// Active deterministic weather diversions.  Kept at round level so the
     /// authored townsperson seed format and LLM-facing intent model stay clean.
@@ -2521,6 +2528,10 @@ impl Round {
         let current = self
             .spare_shadow_mark(id, time)
             .map(|at| (at, "The Lanthorn".to_owned()))
+            .or_else(|| {
+                self.procession_post(id, time)
+                    .map(|(at, name)| (at, name.to_owned()))
+            })
             .or_else(|| round_leg(person, time).map(leg_lead))
             .or_else(|| home.clone());
         let mut leads: Vec<Lead> = Vec::new();
@@ -2875,15 +2886,14 @@ impl Round {
             // up would report them as loose in the street. `leg_time` is the
             // instant unchanged for the whole authored cast.
             let leg_time = person.leg_time(time);
-            if self
+            if let Some((at, name)) = self
                 .spare_shadow_mark(id, time)
-                .is_some_and(|at| position.distance(at) <= post_radius)
+                .map(|at| (at, "The Lanthorn"))
+                .or_else(|| self.procession_post(id, time))
+                && position.distance(at) <= post_radius
             {
                 census.at_post += 1;
-                *census
-                    .by_place
-                    .entry("The Lanthorn".to_owned())
-                    .or_insert(0) += 1;
+                *census.by_place.entry(name.to_owned()).or_insert(0) += 1;
                 continue;
             }
             if let Some(leg) = active_leg(&person.legs, leg_time.office, leg_time.weekday)
@@ -4148,7 +4158,9 @@ impl Round {
                 .and_then(|character| character.lore())
                 .and_then(|lore| lore.occupation_id.as_deref());
             occupation.is_some_and(|occupation| trade.occupations.iter().any(|o| o == occupation))
-                && person.legs.iter().any(|leg| leg.label == stall.site)
+                // Crossing the Gradine in file never qualifies a church
+                // attendant to take over the badge stall.
+                && person.legs.iter().any(|leg| leg.doing != Arrival::Rehearse && leg.label == stall.site)
         };
 
         // The authored keeper first, when they are in the cast and routed here.
@@ -5916,6 +5928,9 @@ fn build_legs(
 
     let mut legs = Vec::with_capacity(leg_specs.len());
     for spec in leg_specs {
+        if !spec.only_for.is_empty() && !spec.only_for.iter().any(|who| who == id.as_str()) {
+            continue;
+        }
         let (at, label, is_home) = match spec.at.as_str() {
             "home" => match home {
                 Some(home) => (home, "home".to_string(), true),
@@ -5960,9 +5975,13 @@ fn crowd_leash_m(id: &ActorId) -> f64 {
 /// (deep night before the first leg), the day's tail leg carries over.
 fn active_leg(legs: &[RoundLeg], office: Office, weekday: Weekday) -> Option<&RoundLeg> {
     let eligible = |leg: &&RoundLeg| {
-        leg.only_on
-            .as_ref()
-            .is_none_or(|days| days.contains(&weekday))
+        // Clemence sleeps rough and has no following home leg. The
+        // rehearsal still ends at the bell, including on her round.
+        (leg.doing != Arrival::Rehearse || leg.from == office)
+            && leg
+                .only_on
+                .as_ref()
+                .is_none_or(|days| days.contains(&weekday))
     };
     let pick = |filter: &dyn Fn(&&RoundLeg) -> bool| -> Option<&RoundLeg> {
         let mut best: Option<&RoundLeg> = None;
@@ -6085,6 +6104,7 @@ pub fn tick(
     round.tick_production(world, clock, now, in_conversation);
     residents::tick(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.tick_spare_shadow(world, nav, clock, now, in_conversation);
+    round.tick_procession(world, nav, clock.at(now), now, in_conversation);
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -8163,9 +8183,9 @@ fn run_ladder(
         if phase == Phase::Travelling {
             let under_way = round.people[&id].travel_target;
             let diverts = match &decision {
-                Decision::Travel(target) | Decision::TravelIntent(target) => {
-                    under_way != Some(*target)
-                }
+                Decision::Travel(target)
+                | Decision::TravelIntent(target)
+                | Decision::Rehearse(target) => under_way != Some(*target),
                 Decision::SeekShelter(intent) => under_way != Some(intent.target),
                 Decision::WalkToLamp(index) => under_way != Some(round.lamps[*index].position),
                 Decision::ErrandWalk(target) => under_way != Some(*target),
@@ -8203,6 +8223,8 @@ enum Decision {
     ApproachStall(usize),
     /// Rungs 5 & 9: walk to a round anchor (or home, at curfew).
     Travel(Vec3),
+    /// The exact mark in the current pass. Deferrable even mid-conversation.
+    Rehearse(Vec3),
     /// Rung 8: walk toward the `go_to` intent's target (M5) — the same walk as
     /// [`Decision::Travel`], but flagged so a `stop {}` halts exactly it.
     TravelIntent(Vec3),
@@ -8758,6 +8780,13 @@ fn decide(
             (Decision::Travel(at), None)
         };
     }
+    if let Some((at, _)) = round.procession_post(id, time) {
+        return if position.distance(at) <= procession::AT_MARK_M {
+            (Decision::Stay, None)
+        } else {
+            (Decision::Rehearse(at), None)
+        };
+    }
     // Petronel must collect the drove even in rain and cannot take it
     // under a market awning. Check the actual leg too. A saved animal
     // worker's old Harne Gate round still seeks shelter as before.
@@ -8832,6 +8861,12 @@ fn decide(
             ROUND_ARRIVE_RADIUS_M
         };
         if !at_post(nav, position, leg.at, radius) {
+            // After the fourth return, disperse across the square by
+            // the same open apron. Snapping back to the street graph
+            // from the head of the file would send them around town.
+            if leg.doing == Arrival::Rehearse && leg.label == procession::SQUARE {
+                return (Decision::Rehearse(leg.at), None);
+            }
             return (Decision::Travel(leg.at), None);
         }
         // Arrived upstairs: the leash, the social pull and the wander below all
@@ -9007,6 +9042,9 @@ fn apply_decision(
                 }
                 None => {} // No route to the back of the line.
             }
+        }
+        Decision::Rehearse(target) => {
+            procession::walk_to_mark(round, world, nav, id, target);
         }
         Decision::Travel(target) => {
             let position = world.characters[id].position_m();
@@ -9450,6 +9488,7 @@ fn leg_line(leg: &RoundLeg) -> String {
         (Arrival::Idle, false) => format!("your ease at {}", leg.label),
         (Arrival::DrawWater, _) => format!("drawing water at {}", leg.label),
         (Arrival::Stand, _) => format!("standing at {}", leg.label),
+        (Arrival::Rehearse, _) => format!("procession rehearsal at {}", leg.label),
     };
     let days = match &leg.only_on {
         None => String::new(),
@@ -9585,7 +9624,9 @@ fn round_edit_refusal(
             } else {
                 leg.label.as_str()
             };
-            label == site && required.is_none_or(|doing| leg.doing == doing)
+            leg.doing != Arrival::Rehearse
+                && label == site
+                && required.is_none_or(|doing| leg.doing == doing)
         })
     };
     let removes = |site: &str, required: Option<Arrival>| {
@@ -9609,8 +9650,8 @@ fn round_edit_refusal(
             "Your half-worked batch at {site} holds you there; your round keeps that leg."
         ));
     }
-    // The stall this actor keeps today: eligibility is any leg labelled the
-    // site, whatever it is for, so the guard asks exactly that.
+    // The stall this actor keeps today. As in pick_vendor, a rehearsal
+    // crossing the square cannot keep the stall open.
     for stall in &round.stalls {
         if stall.vendor.as_ref() == Some(id) && removes(&stall.site, None) {
             return Some(format!(

@@ -29,6 +29,8 @@ use super::model::{
 use crate::city::bread_board::BreadBoard;
 use crate::controller::{PhysicalPosition, PlayerController};
 
+pub(super) mod procession;
+
 /// How long a hand-over prop flies giver-hand → recipient-hand (§6: ~0.3 s).
 const HANDOVER_FLIGHT_SECONDS: f64 = 0.3;
 /// The flight's small upward arc, so a pass reads as a toss-and-take.
@@ -458,6 +460,65 @@ mod models {
             .build()
     }
 
+    // A long, light ash handle with a cut end, two bindings and a fan
+    // of darker twigs. The upper end is as plain as the verger could
+    // wish, even when seen from above.
+    fn rehearsal_broom() -> Mesh {
+        let mut parts = vec![
+            (
+                [229, 174, 76],
+                rod(Vec3::NEG_Y * 0.37, Vec3::Y * 1.24, 0.023),
+            ),
+            (LINEN, rod(Vec3::Y * 1.24, Vec3::Y * 1.25, 0.023)),
+            (
+                BARK,
+                solid(&[
+                    Ring::new(-0.67, 0.111, 0.076),
+                    Ring::new(-0.49, 0.083, 0.061),
+                    Ring::new(-0.34, 0.051, 0.047),
+                    Ring::new(-0.28, 0.046, 0.044),
+                ]),
+            ),
+        ];
+        for i in 0..16 {
+            let (s, c) = (i as f32 * PI / 8.0).sin_cos();
+            let tip = -0.68 - (i * 3 % 5) as f32 * 0.009;
+            parts.push((
+                [HEMP, OAK, OAK, BARK][i % 4],
+                rod(
+                    vec3(s * 0.118, tip, c * 0.08),
+                    vec3(s * 0.041, -0.285, c * 0.04),
+                    0.009,
+                ),
+            ));
+        }
+        parts.push((RED, rod(Vec3::NEG_Y * 0.35, Vec3::NEG_Y * 0.31, 0.061)));
+        for height in [-0.351, -0.31] {
+            parts.push((HEMP, hoop(0.06, 0.006).translated_by(Vec3::Y * height)));
+        }
+        painted(parts)
+    }
+
+    fn walking_stick() -> Mesh {
+        painted([
+            (BARK, rod(-Vec3::Y, Vec3::ZERO, 0.019)),
+            (IRON, rod(Vec3::NEG_Y * 1.01, Vec3::NEG_Y * 0.97, 0.022)),
+            (BRASS, rod(Vec3::NEG_Y * 0.064, Vec3::NEG_Y * 0.025, 0.024)),
+            (OAK, rod(Vec3::NEG_Z * 0.10, Vec3::Z * 0.08, 0.029)),
+            (OAK, oval(vec3(0.03, 0.03, 0.036), Vec3::NEG_Z * 0.10)),
+        ])
+    }
+
+    fn foot_wrap() -> Mesh {
+        painted((0..4).map(|i| {
+            let z = -0.025 - 0.048 * i as f32;
+            (
+                if i % 2 == 0 { LINEN } else { [208, 192, 162] },
+                oval(vec3(0.067, 0.055, 0.046), vec3(0.0, -0.404, z)),
+            )
+        }))
+    }
+
     fn firewood() -> Mesh {
         let mut pieces = Vec::new();
         // One large stick inside six smaller ones. Stagger the cuts and
@@ -784,6 +845,9 @@ mod models {
         let mut add = |key: &'static str, mesh| {
             models.insert(key, meshes.add(mesh));
         };
+        add("rehearsal_broom", rehearsal_broom());
+        add("walking_stick", walking_stick());
+        add("foot_wrap", foot_wrap());
         add("loaf", loaf());
         add("firewood", firewood());
         add("blanket", blanket(RED));
@@ -1146,10 +1210,17 @@ pub(crate) fn reconcile_hand_props(
     props: Query<(Entity, &HeldProp)>,
     flights: Query<&HandoverFlight>,
     mut removed_flights: RemovedComponents<HandoverFlight>,
-    mut poses: Query<(&ActorId, &BodyRig, &mut BodyPoseState)>,
+    mut poses: Query<(
+        Entity,
+        &ActorId,
+        &BodyRig,
+        &mut BodyPoseState,
+        Option<&mut procession::Kit>,
+    )>,
     inbox: Option<Res<super::model::MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
+    practice: Option<Res<procession::Practice>>,
 ) {
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
@@ -1169,6 +1240,7 @@ pub(crate) fn reconcile_hand_props(
     // component disappears). Every other frame this reconcile would rebuild
     // its maps and re-flag every pose just to conclude nothing moved.
     if !changed
+        && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !mirror.is_changed()
         && !board.as_ref().is_some_and(|b| b.is_changed())
         && flights.is_empty()
@@ -1190,7 +1262,7 @@ pub(crate) fn reconcile_hand_props(
     // The rig already indexes both hand anchors and its torso. Keep it only
     // for occupied hands and resolve their grip only when creating a prop.
     let mut desired = HashMap::new();
-    for (actor_id, rig, mut pose) in &mut poses {
+    for (root, actor_id, rig, mut pose, kit) in &mut poses {
         let Some(actor) = mirror
             .actor(actor_id)
             .filter(|a| a.control == ActorControl::Llm)
@@ -1200,6 +1272,19 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        let rehearsing = practice.as_ref().is_some_and(|p| p.carries(actor_id));
+        if rehearsing {
+            left = None;
+            if let Some(mut kit) = kit {
+                kit.offering = right.is_some();
+            } else {
+                procession::equip(&mut commands, &assets, root, rig, actor_id, right.is_some());
+            }
+        } else if let Some(kit) = kit {
+            kit.put_away(&mut commands, root);
+            // Invalidate even a distant resting pose with the same grip.
+            pose.set_hand_activity(None, None);
+        }
         if cradles != 0
             && inbox
                 .as_ref()
@@ -1212,7 +1297,9 @@ pub(crate) fn reconcile_hand_props(
         }
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
-        let carrying = left.as_ref().map(|(_, key)| carry_grip(key));
+        let carrying = rehearsing
+            .then_some(CarryGrip::Handle)
+            .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
         if let Some((item_id, visual_key)) = left
             && !in_flight.contains(&(actor.id.clone(), item_id.clone()))
         {

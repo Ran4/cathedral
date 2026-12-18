@@ -1074,7 +1074,9 @@ impl World {
                     let layer = off_plane(waypoint) || nav.on_layer(start).is_some();
                     let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
                     let distance = to.length();
-                    let pace = crew_pace(id).unwrap_or(WALK_SPEED_MPS);
+                    let pace = crew_pace(id)
+                        .or_else(|| crate::round::procession::pace(id, movement))
+                        .unwrap_or(WALK_SPEED_MPS);
                     let step = pace * dt;
                     // The tentative advance: snap onto a near waypoint (dropping
                     // it), or a full step toward it. Committed only if the
