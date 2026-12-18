@@ -11,6 +11,7 @@ mod gates;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
+mod missing_hen;
 mod monuments;
 mod oven;
 mod plan;
@@ -123,6 +124,7 @@ impl Plugin for CityPlugin {
             );
         bread_board::install(app);
         dev_house::add_door_sync(app);
+        missing_hen::install(app);
         treadwheel::install(app);
     }
 }
@@ -6786,6 +6788,7 @@ fn build_street_props(
 ) {
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
+    let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron);
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
     let mut ochre = MeshData::default();
@@ -6838,6 +6841,7 @@ fn build_street_props(
             let position2 = door + direction * side * along_offset + normal * 0.55;
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let position = Vec3::new(position2.x, lift, position2.y);
+            perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
             match spot_hash % 4 {
                 // A barrel, sometimes two.
                 0 => {
@@ -6946,6 +6950,7 @@ fn build_street_props(
         russet,
         "Street props: more sacks",
     );
+    commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
 }
 
