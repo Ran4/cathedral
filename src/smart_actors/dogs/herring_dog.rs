@@ -44,7 +44,7 @@ impl Market {
         config.smart_actors.fake_backend = true;
         config.smart_actors.tts_backend = "off".into();
         config.smart_actors.clock.start_day = 5;
-        config.smart_actors.clock.start_office = "high_wick".into();
+        config.smart_actors.clock.start_office = "dayspring".into();
         config.weather.mode = "clear".into();
         let (handle, inbox, guard, engine) = local_engine::spawn(
             &config.smart_actors,
@@ -88,10 +88,9 @@ impl Market {
         );
         let world = market.engine.world().unwrap();
         assert!(!world.inquiries.is_empty());
-        assert_eq!(
-            world.current_time.unwrap(),
-            sim::WorldTime::at_office(5, sim::Office::HighWick)
-        );
+        let opened = world.current_time.unwrap();
+        assert_eq!((opened.day, opened.office), (5, sim::Office::Dayspring));
+        assert!((opened.fraction - 7.0 / 24.0).abs() < 1e-10);
         market
     }
 
@@ -137,56 +136,183 @@ impl Market {
         self.step(0.0);
     }
 
-    // Wait for a keeper in trading range with real, uncommitted fish.
-    // Pick a clear sight line from Pip's actual position through the rim
-    // for the two stops. No simulated foot or counter is moved to set it up.
-    fn opportunity(&self) -> Option<(ActorId, Vec3, Vec3, f64)> {
-        let world = self.engine.world()?;
-        let nav = world.nav.as_deref()?;
-        let (seller, pitch) = self
-            .engine
-            .round()?
-            .stalls()
+    fn green(&self) -> &sim::Dog {
+        self.engine
+            .world()
+            .unwrap()
+            .dogs
             .iter()
-            .filter(|s| s.site == "Maren's Green")
-            .find_map(|s| {
-                let id = s.vendor.as_ref()?;
+            .find(|d| d.name == "Pip")
+            .unwrap()
+    }
+
+    fn position(&self) -> Vec3 {
+        self.engine.world().unwrap().characters["player"].position_m()
+    }
+
+    // The trade and the encounter are independent. Watch the live counter
+    // from opening, including the seller's long inbound market walk.
+    fn counter(&mut self, fish: &ItemMatcher) -> (ActorId, Vec3) {
+        let mut nearest = f64::INFINITY;
+        let mut listed = 0;
+        let mut staffed = 0_usize;
+        let mut stocked = 0_usize;
+        for _ in 0..2250 {
+            self.step(0.4);
+            let world = self.engine.world().unwrap();
+            for stall in self
+                .engine
+                .round()
+                .unwrap()
+                .stalls()
+                .iter()
+                .filter(|s| s.site == "Maren's Green")
+            {
+                let Some(id) = &stall.vendor else { continue };
                 let vendor = &world.characters[id];
-                (world.is_present(id)
-                    && vendor.position_m().distance(s.pitch) <= sim::STALL_PITCH_REACH_M
-                    && vendor
+                if !world.is_present(id)
+                    || !vendor
                         .state
                         .you_sell
                         .iter()
-                        .any(|line| line.name == "herring" && line.price_sparks == 1)
-                    && world.uncommitted_held_quantity(id, &ItemMatcher::new("herring")) > 0)
-                    .then(|| (id.clone(), s.pitch))
-            })?;
-        let pip = world.dogs.iter().find(|d| d.name == "Pip")?;
-        let delta = pip.position_m - pip.base;
-        let inside = pip.leash_m.powi(2) - delta.length_squared();
-        if inside < 0.0 {
-            return None;
+                        .any(|l| l.name == "herring" && l.price_sparks == 1)
+                {
+                    continue;
+                }
+                let d = vendor.position_m().distance(stall.pitch);
+                let free = world.uncommitted_held_quantity(id, fish);
+                listed += 1;
+                nearest = nearest.min(d);
+                staffed += usize::from(d <= sim::STALL_PITCH_REACH_M);
+                stocked += usize::from(free > 0);
+                if d <= sim::STALL_PITCH_REACH_M && free > 0 {
+                    let pip = self.green();
+                    println!(
+                        "SILLHUND_97_COUNTER at={:.2}s seller={id} distance={d:.3}m stock={free} pip_to_counter={:.3}m pip_to_home={:.3}m leash={:.1}m",
+                        self.now,
+                        pip.position_m.distance(stall.pitch),
+                        pip.position_m.distance(pip.base),
+                        pip.leash_m
+                    );
+                    return (id.clone(), stall.pitch);
+                }
+            }
         }
-        // Prefer a first stop within buying distance of the counter.
-        let board = pitch - pip.position_m;
-        (0..32).find_map(|n| {
-            let a = board.x.atan2(board.z) + std::f64::consts::TAU * f64::from(n) / 32.0;
-            let dir = Vec3::new(a.sin(), 0.0, a.cos());
+        panic!(
+            "no Green herring sale by {:.2}s, nearest listed vendor {nearest:.2} m, samples listed={listed} staffed={staffed} stocked={stocked}",
+            self.now
+        );
+    }
+
+    // After the transaction every step belongs to the player. Walk at
+    // 8 m/s on the baked surface, facing Pip even while backing away.
+    fn walk(&mut self, to: Vec3, facing: Option<f32>) {
+        let from = self.position();
+        let length = from.distance(to);
+        assert!(
+            self.engine
+                .world()
+                .unwrap()
+                .nav
+                .as_ref()
+                .unwrap()
+                .segment_walkable_exact(from, to),
+            "blocked player walk from {from:?} to {to:?}"
+        );
+        let yaw = facing.unwrap_or_else(|| (from.x - to.x).atan2(from.z - to.z) as f32);
+        for i in 1..=(length / 0.4).ceil() as usize {
+            let t = (i as f64 * 0.4 / length).min(1.0);
+            self.player_at(from.lerp(to, t), yaw);
+            self.step(0.05);
+        }
+        assert!(self.position().distance(to) < 0.001);
+    }
+
+    fn leave_square(&mut self) {
+        let pip = self.green();
+        let apron = pip.base + Vec3::new(8.0, 0.0, 13.0);
+        let outside = pip.base + Vec3::Z * (pip.leash_m + 3.0);
+        for point in [apron, outside] {
+            let nav = self.engine.world().unwrap().nav.as_ref().unwrap();
+            let route = nav
+                .local_route(self.position(), point, sim::nav::LocalPathBudget::VISIT)
+                .expect("paved way round the stalls");
+            for step in route.points.into_iter().skip(1) {
+                self.walk(step, None);
+            }
+        }
+    }
+
+    // Come back from the edge on a clear line when Pip has just stopped
+    // on his own. A drift can take the long road outside the home circle.
+    fn wait_for_lane(&mut self) -> (Vec3, Vec3, f64) {
+        let outside = self.position();
+        let mut inside = 0;
+        let mut clear = 0;
+        let mut moving = false;
+        while self.now < 1100.0 {
+            let previous = (self.pip().position_m, self.pip().facing_yaw);
+            self.step(0.4);
+            let world = self.engine.world().unwrap();
+            if world.current_time.unwrap().office != sim::Office::HighWick
+                || self.pip().food.is_some()
+            {
+                moving = false;
+                continue;
+            }
+            let pip = self.green();
+            let here = pip.position_m;
+            if previous != (here, pip.facing_yaw) || pip.speed != 0.0 {
+                moving = true;
+                continue;
+            }
+            if !moving {
+                continue;
+            }
+            moving = false;
+            let delta = here - pip.base;
+            if delta.length() >= pip.leash_m {
+                continue;
+            }
+            inside += 1;
+            if !world
+                .nav
+                .as_ref()
+                .unwrap()
+                .segment_walkable_exact(here, outside)
+            {
+                continue;
+            }
+            clear += 1;
+            let dir = (outside - here).normalize();
             let along = delta.dot(dir);
-            let rim = (along * along + inside).sqrt() - along;
-            (rim >= 14.0
-                && nav.segment_walkable_exact(pip.position_m, pip.position_m + dir * (rim + 3.0)))
-            .then(|| (seller.clone(), pitch, dir, rim))
-        })
+            let rim = (along * along + pip.leash_m.powi(2) - delta.length_squared()).sqrt() - along;
+            if (14.0..=28.0).contains(&rim) {
+                println!(
+                    "SILLHUND_97_LANE at={:.2}s pip={here:?} rim={rim:.3}m inside_stops={inside} clear_stops={clear}",
+                    self.now
+                );
+                return (here, dir, rim);
+            }
+        }
+        panic!("no High Wick lane, {inside} stops inside the leash, {clear} clear");
     }
 
     fn wait_for_sit(&mut self, at: Vec3) {
+        let stopped = self.now;
+        let lag = self.pip().position_m.distance(at);
+        assert!(lag > 3.15, "already at the new stop, gap {lag:.3} m");
         for _ in 0..40 {
             self.step(0.2);
             if self.pip().food == Some(FoodFocus::Sit) {
+                assert!(self.now - stopped >= 0.35);
                 assert_eq!(self.pip().speed, 0.0);
-                assert!((self.pip().position_m.distance(at) - 3.0).abs() < 0.011);
+                let gap = self.pip().position_m.distance(at);
+                assert!((gap - 3.0).abs() < 0.011);
+                println!(
+                    "SILLHUND_97_STOP at={stopped:.2}s initial_gap={lag:.3}m seated_after={:.2}s final_gap={gap:.3}m",
+                    self.now - stopped
+                );
                 return;
             }
         }
@@ -212,22 +338,14 @@ fn a_real_sale_two_stops_and_the_last_herring_in_the_shipped_town() {
     const FIRST_STOP_M: f64 = 5.25;
     let output = private_directory();
     let mut town = Market::open(output.as_deref());
-    let (seller, pitch, dir, rim) = (0..900)
-        .find_map(|_| {
-            town.step(0.4);
-            town.opportunity()
-        })
-        .expect("a staffed Green fish counter and an open stretch of the square");
     let player = ActorId::from_raw("player");
     let fish = ItemMatcher::new("herring");
-    let yaw = dir.x.atan2(dir.z) as f32;
-    let from = town.pip().position_m;
-    let first = from + dir * FIRST_STOP_M;
-    let at_counter = first.distance(pitch) < sim::STALL_ARRIVE_RADIUS_M - 0.01;
-    town.player_at(if at_counter { first } else { pitch }, yaw);
+    let (seller, pitch) = town.counter(&fish);
+    town.player_at(pitch, 0.0);
     assert_eq!(town.pip().food, None);
     let world = town.engine.world_mut().unwrap();
     assert!(world.characters[&player].position_m().distance(pitch) < sim::STALL_ARRIVE_RADIUS_M);
+    assert!(world.characters[&seller].position_m().distance(pitch) <= sim::STALL_PITCH_REACH_M);
     assert_eq!(world.held_quantity(&player, &fish), 0);
     // The visitor starts without a purse. Fund just the one catalog sale.
     world
@@ -252,17 +370,36 @@ fn a_real_sale_two_stops_and_the_last_herring_in_the_shipped_town() {
     assert_eq!(world.wallet_sparks(&seller), purse + 1);
     assert_eq!(world.held_quantity(&seller, &fish), stock - 1);
     assert_eq!(world.held_quantity(&player, &fish), 1);
+    let bought = &sale.lines[0].destination_item_id;
+    let sold_at = town.now;
     println!(
-        "SILLHUND_97_SALE={seller} pitch={pitch:?} first_stop_at_counter={at_counter} time={:.2}",
-        town.now
+        "SILLHUND_97_RECEIPT item={bought} seller_sparks={purse}->{} herring={stock}->{}",
+        world.wallet_sparks(&seller),
+        stock - 1
     );
 
-    if !at_counter {
-        town.player_at(first, yaw);
-    }
-    town.step(0.15);
+    town.leave_square();
+    let (from, dir, rim) = town.wait_for_lane();
+    let first = from + dir * FIRST_STOP_M;
+    let yaw = dir.x.atan2(dir.z) as f32;
+    let at_counter = first.distance(pitch) < sim::STALL_ARRIVE_RADIUS_M;
+    println!(
+        "SILLHUND_97_SALE={seller} pitch={pitch:?} first_stop_at_counter={at_counter} time={sold_at:.2}"
+    );
+    assert_eq!(town.pip().food, None);
+    assert!(
+        town.engine.world().unwrap().characters[&player]
+            .holds()
+            .contains(bought)
+    );
+    town.walk(first, Some(yaw));
     assert_eq!(town.pip().food, Some(FoodFocus::Notice));
     assert_eq!(town.pip().position_m, from);
+    println!(
+        "SILLHUND_97_NOTICE at={:.2}s item={bought} gap={:.3}m",
+        town.now,
+        town.pip().position_m.distance(town.position())
+    );
     town.wait_for_sit(first);
     if output.is_some() {
         town.capture("carried");
@@ -278,26 +415,46 @@ fn a_real_sale_two_stops_and_the_last_herring_in_the_shipped_town() {
             distance + 5.0
         };
         let before = town.pip().position_m;
-        while distance < stop {
-            distance = (distance + 0.4).min(stop);
-            town.player_at(from + dir * distance, yaw);
-            town.step(0.05);
-        }
+        distance = stop;
+        town.walk(from + dir * stop, Some(yaw));
         assert!(town.pip().position_m.distance(before) < 0.6);
+        assert_eq!(town.pip().food, Some(FoodFocus::Follow));
         town.wait_for_sit(from + dir * stop);
     }
+    assert!(
+        town.engine.world().unwrap().characters[&player]
+            .holds()
+            .contains(bought)
+    );
+    assert!(
+        ((town.position() + dir * 0.75).distance(town.green().base) - town.green().leash_m).abs()
+            < 0.001
+    );
     if output.is_some() {
         town.capture("rim");
     }
+    let seated = town.pip().position_m;
+    town.walk(from + dir * (rim + 1.5), Some(yaw));
     let planted = town.pip().position_m;
-    town.player_at(from + dir * (rim + 1.5), yaw);
+    // One 0.4 m player stride was still inside the circle.
+    assert!(planted.distance(seated) < 0.02);
     town.step(0.4);
     assert_eq!(town.pip().food, Some(FoodFocus::WatchAtEdge));
     assert_eq!(town.pip().position_m, planted);
+    let home = town.green().base;
+    assert!(town.position().distance(home) > town.green().leash_m);
+    assert!(planted.distance(home) <= town.green().leash_m);
+    println!(
+        "SILLHUND_97_WATCH at={:.2}s player_to_home={:.3}m pip_to_home={:.3}m leash={:.1}m",
+        town.now,
+        town.position().distance(home),
+        planted.distance(home),
+        town.green().leash_m
+    );
     town.handle
         .try_send(BridgeCommand::PlayerEat {
             request_id: "last_herring".into(),
-            item_id: item_id_from_sim(&sale.lines[0].destination_item_id),
+            item_id: item_id_from_sim(bought),
         })
         .unwrap();
     town.step(0.1);
@@ -307,6 +464,10 @@ fn a_real_sale_two_stops_and_the_last_herring_in_the_shipped_town() {
         0
     );
     assert_eq!(town.pip().food, None);
+    println!(
+        "SILLHUND_97_EAT at={:.2}s item={bought} remaining=0 focus=None",
+        town.now
+    );
     drop(town); // Join the private writer before advertising its output.
     if let Some(dir) = output {
         for slot in ["carried", "rim"] {
