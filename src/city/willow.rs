@@ -350,10 +350,16 @@ mod tests {
     fn three_bare_arms_and_only_one_trailing_over_fallen_leaves() {
         let tree = willow();
         let bare = spans(&tree, 3.24, |[r, g, b, _]| r < g && g < b);
-        let live = spans(&tree, 3.24, |[r, g, _, _]| r > g * 1.3);
         assert_eq!(bare.len(), 3);
-        assert_eq!(live.len(), 1);
+
+        // Count the living bough below its dipping tip. At the height of
+        // the bare arms the same arch crosses the plane on both sides.
+        let living_wood = |[r, g, _, _]: [f32; 4]| r > g * 1.3;
+        assert_eq!(spans(&tree, 3.0, living_wood).len(), 1);
+        let live = spans(&tree, 3.24, living_wood);
+        assert_eq!(live.len(), 2);
         assert!(bare[2].end < live[0].start);
+        assert!(live[0].end + 2.0 < live[1].start);
         assert_eq!(spans(&tree, 1.0, |[r, g, _, _]| r > g).len(), 1);
 
         let mut low_green = 0;
