@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-18). Five bodies, 25 sites and seven focused tests in place. Shared build, test run and visual verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 41. The cats keep to the sun
 
-*Animals and green things* · S · [Article n41](../index.html#n41) · [Sketch](../sketches/041.webp)
+*Animals and green things* · S · [Article n41](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n41) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/041.webp)
 
 Give each of the five rooftop voices a cat. Find sunlit places nearby for
 the morning, High Wick and the Waning. Let each cat curl up, sit or tuck
@@ -67,19 +67,37 @@ even if more bells have rung or the rain has stopped. A different cat
 across town can move independently. No visible pose swap, despawn or
 travel, and no new saved state.
 
-## Verification plan
+## Result
 
-- Run `city::cats::tests::` through the shared capped job. Check all five
-  rounds against the built city, including support under paws, overhead
-  cover, roof proximity and clear sun rays at 09:45, 13:15 and 16:30
-  using the rendered direction.
-  Exercise office boundaries, wet weather, changing the destination
-  while watched, the edge of frame and looking back.
-- Use the integrated debug executable in a hidden, silent, isolated drive.
-  Discard a warm-up shot and record the actual clock at each capture.
-  Start on day 2 at 02:00 with 144 seconds per day. Compare the dry
-  Burnt Court step with the same view in rain. Check the empty awning,
-  turn away from both places, then return to the identical view and
-  check the sitting cat. Look for three sleepers at High Wick and three
-  barrel tops in the Waning. Check the ginger silhouette at Lamplight
-  and again after 21:00.
+The city spawns one persistent body per voice and reuses three posed
+meshes for each coat. The five cats share a matte material lit by the
+city. Each frame after the camera turns, a pending move checks both
+places against the updated view, including the tail. A wall inside
+that view can delay the move. Looking away lets the cat take the
+place due now. Loading a world clears the previous wait.
+
+The 40% worker built `ac1870e` with the new moonlight in
+`ambient-038-039-041-052-20261218-01`. All seven `city::cats::tests::`
+checks passed. They covered all 25 sites, paw support, rain cover,
+roof proximity, direct sun rays at 09:45, 13:15 and 16:30, all weather
+kinds, bell boundaries, world replacement and camera turns on the
+frame of a move. Both `41-day` and `41-day-audit` returned 0. The
+shared job returned 1 for the separate #39 route test and #52 light
+comparison.
+
+Inspected all 13 distinct 1920×1080 captures after discarding the
+warm-up. The game ran hidden and silent with the fake backend. Times
+below are from the capture records on day 2, Highmarket.
+
+* At 08:26:53 the ginger cat lay in sunlight on the Burnt Court step.
+  At 08:55:47 rain dimmed the scene while the sleeper held its pose.
+  The awning was empty at 09:03:47. After turning away and back to the
+  same view, the cat sat beneath it at 09:17:46. The doorway was very
+  dark. The close view at 09:26:46 showed open eyes, bib and front paws.
+* The ginger, black-and-white and cream cats curled up on sunlit sills
+  at 12:10:19, 12:27:09 and 12:36:59. The Gaunt, Eelback and Burnt
+  Court cats rested on barrel lids at 15:13:27, 15:25:18 and 15:35:06.
+* The ginger cat sat on the ridge in warm side light at 18:13:14.
+  At 21:01:45, early in the moonlight fade-in, its ears, whiskers and
+  back formed a very dark silhouette against the sky. The night capture
+  was clear. Tests covered the roof choice in wet weather after dark.
