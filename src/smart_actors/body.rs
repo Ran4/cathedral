@@ -5633,8 +5633,8 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
-        // swaddle, wimple and stole.
-        assert_eq!(meshes.len(), 24);
+        // swaddle, wimple, stole, carrying sleeve, forearm and 2 palms.
+        assert_eq!(meshes.len(), 28);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

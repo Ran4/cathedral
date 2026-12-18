@@ -4,7 +4,11 @@ use crate::smart_actors::{
     hands::{self, HeldProp},
     model::{MotionSample, WorldSnapshot},
 };
-use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
+use bevy::{
+    asset::AssetPlugin,
+    picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
+    time::TimeUpdateStrategy,
+};
 use cathedral_sim::round::spare_shadow::MOTHERS;
 use std::{path::Path, time::Duration};
 
@@ -12,8 +16,45 @@ fn child_space(child: Transform, at: Vec3) -> Vec3 {
     child.rotation.inverse() * (at - child.translation)
 }
 
+fn points(mesh: &Mesh) -> &[[f32; 3]] {
+    mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap()
+}
+
+/// Signed distance from the reference point to the surface a camera
+/// outside the mesh would see. An inside-out palm returns a negative depth.
+fn surface(mesh: &Mesh, at: Vec3, outside: Vec3) -> f32 {
+    let Some(Indices::U32(ids)) = mesh.indices() else {
+        unreachable!()
+    };
+    let ray = Ray3d::new(at + outside * 0.5, Dir3::new(-outside).unwrap());
+    let hit = ray_mesh_intersection(
+        ray,
+        &Transform::IDENTITY.compute_affine(),
+        points(mesh),
+        None,
+        Some(ids),
+        None,
+        Backfaces::Cull,
+    )
+    .unwrap_or_else(|| panic!("open surface at {at:?} from {outside:?}"));
+    0.5 - hit.distance
+}
+
 #[test]
 fn spare_shadow_both_palms_follow_the_wrap_through_a_continuous_reach() {
+    let wrap = cloth::swaddle();
+    // Sample just off the centre seam, on both sides of each hand.
+    let grip = PALM_CENTRE + Vec3::new(0.0013, -0.003, 0.0);
+    let depths = [-1.0, 1.0].map(|side| {
+        let mesh = cloth::palm(side);
+        let back = surface(&mesh, grip, Vec3::Z);
+        let inside = surface(&mesh, grip, Vec3::NEG_Z);
+        assert!(back > 0.020 && inside > 0.020);
+        (back, inside)
+    });
     let mut previous = [Vec3::ZERO; 2];
     let mut previous_rotation = [Quat::IDENTITY; 2];
     let mut high = 0.0;
@@ -39,6 +80,14 @@ fn spare_shadow_both_palms_follow_the_wrap_through_a_continuous_reach() {
             assert!((0.095..=0.124).contains(&p.xz().length()), "{frame} {p:?}");
             assert!(p.z >= -0.001 && sign * p.x >= -0.001);
             assert!(wrist.z < -0.08 && sign * elbow.x > 0.10);
+            // The skin must reach the cloth, but neither the wrap nor
+            // its raised bands may break through the back of the hand.
+            let rotation = child.rotation.inverse() * (upper * fore * hand);
+            let at = p + rotation * (grip - PALM_CENTRE);
+            let cloth = surface(&wrap, at, rotation * Vec3::Z);
+            let (back, inside) = depths[i];
+            assert!(cloth + inside >= -0.004, "gap at {frame} {sign}: {cloth}");
+            assert!(back - cloth > 0.005, "overlap at {frame} {sign}: {cloth}");
             if frame > 0 {
                 assert!(previous[i].distance(palm) < 0.012);
                 assert!(previous_rotation[i].dot(upper * fore * hand).abs() > 0.998);
@@ -123,9 +172,38 @@ fn has_wood(app: &mut App, item: &str) -> bool {
         .any(|p| p.item_id.0 == item && p.visual_key == "firewood")
 }
 
+fn check_carrying_clothes(world: &World) {
+    let assets = world.resource::<BodyAssets>();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let veil = meshes.get(&assets.chapel.wimple).unwrap();
+    for head in [&assets.head_mesh, &assets.hair_mesh] {
+        for &vertex in points(meshes.get(head).unwrap()) {
+            let p = Vec3::from_array(vertex) - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
+            // Offset the vertical ray a fraction of a millimetre so it
+            // doesn't lie exactly on a shared edge of the two meshes.
+            let probe = p + Vec3::new(0.0003, 0.0, 0.0007);
+            assert!(
+                surface(veil, probe, Vec3::Y) > 0.002,
+                "exposed scalp at {p:?}"
+            );
+        }
+    }
+    for (mesh, joint) in [
+        (&assets.chapel.sleeve, ELBOW_Y),
+        (&assets.chapel.forearm, WRIST_Y),
+    ] {
+        let at = Vec3::new(0.002, joint - 0.0007, 0.003);
+        let part = meshes.get(mesh).unwrap();
+        for side in [Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
+            assert!(surface(part, at, side) > 0.020, "open joint at {at:?}");
+        }
+    }
+}
+
 #[test]
 fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
     let mut app = puppets();
+    check_carrying_clothes(app.world());
     assert!(has_wood(&mut app, "fw016"));
     let actor_count = app.world().resource::<WorldMirror>().actors().count();
     for lift in [Some(0.0), Some(0.5), Some(1.0), Some(0.0), None] {
@@ -143,9 +221,22 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
         let world = app.world_mut();
         let mut women = world.query::<(&ActorId, &BodyRig, &Cradle)>();
         assert_eq!(women.iter(world).count(), 4);
+        let assets = world.resource::<BodyAssets>();
         let mut portraits = HashSet::new();
         for (id, rig, kit) in women.iter(world) {
             assert_eq!(kit.stole.is_some(), id.0 == "p004e");
+            let chapel = &assets.chapel;
+            for (part, worn, ordinary) in [
+                (rig.left_upper_arm, &chapel.sleeve, &assets.upper_arm_mesh),
+                (rig.right_upper_arm, &chapel.sleeve, &assets.upper_arm_mesh),
+                (rig.left_forearm, &chapel.forearm, &assets.forearm_mesh),
+                (rig.right_forearm, &chapel.forearm, &assets.forearm_mesh),
+                (kit.palms[0], &chapel.palms[0], &assets.left_hand_mesh),
+                (kit.palms[1], &chapel.palms[1], &assets.right_hand_mesh),
+            ] {
+                let expected = if lift.is_some() { worn } else { ordinary };
+                assert_eq!(world.get::<Mesh3d>(part).unwrap().0.id(), expected.id());
+            }
             portraits.insert(
                 world
                     .get::<MeshMaterial3d<StandardMaterial>>(rig.head)

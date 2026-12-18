@@ -45,6 +45,9 @@ pub(super) struct ChapelAssets {
     swaddle: Handle<Mesh>,
     wimple: Handle<Mesh>,
     stole: Handle<Mesh>,
+    sleeve: Handle<Mesh>,
+    forearm: Handle<Mesh>,
+    palms: [Handle<Mesh>; 2],
     linen: Handle<StandardMaterial>,
 }
 
@@ -54,6 +57,9 @@ impl ChapelAssets {
             swaddle: meshes.add(cloth::swaddle()),
             wimple: meshes.add(cloth::wimple()),
             stole: meshes.add(cloth::stole()),
+            sleeve: meshes.add(cloth::sleeve()),
+            forearm: meshes.add(cloth::forearm()),
+            palms: [-1.0, 1.0].map(|side| meshes.add(cloth::palm(side))),
             linen: materials.add(StandardMaterial {
                 perceptual_roughness: 0.91,
                 reflectance: 0.22,
@@ -208,14 +214,36 @@ fn supporting_arm(child: Transform, u: f32, side: f32) -> [Quat; 3] {
 fn cradle(
     time: Res<Time>,
     inbox: Res<MovementInbox>,
+    assets: Res<BodyAssets>,
     mut women: Query<(&ActorId, &BodyRig, &mut Cradle, &mut BodyPoseState), With<ActorView>>,
     mut parts: Query<&mut Transform, Without<ActorView>>,
     mut visible: Query<&mut Visibility>,
+    mut meshes: Query<&mut Mesh3d>,
 ) {
     for (id, rig, mut kit, mut pose) in &mut women {
         let lift = inbox.0.get(id).and_then(|sample| sample.swaddle_lift);
+        let arms = [
+            (-1.0, rig.left_upper_arm, rig.left_forearm),
+            (1.0, rig.right_upper_arm, rig.right_forearm),
+        ];
         if kit.worn != lift.is_some() {
             kit.worn = lift.is_some();
+            // Keep the rig, skin tones, sleeve materials and prop anchors.
+            // Only these four women change meshes, once at each transition.
+            let chapel = &assets.chapel;
+            let hands = [&assets.left_hand_mesh, &assets.right_hand_mesh];
+            for (i, (_, upper, fore)) in arms.into_iter().enumerate() {
+                for (entity, carrying, ordinary) in [
+                    (upper, &chapel.sleeve, &assets.upper_arm_mesh),
+                    (fore, &chapel.forearm, &assets.forearm_mesh),
+                    (kit.palms[i], &chapel.palms[i], hands[i]),
+                ] {
+                    if let Ok(mut mesh) = meshes.get_mut(entity) {
+                        mesh.0
+                            .clone_from(if kit.worn { carrying } else { ordinary });
+                    }
+                }
+            }
             for entity in [kit.child, kit.gown, kit.wimple]
                 .into_iter()
                 .chain(kit.stole)
@@ -259,13 +287,7 @@ fn cradle(
         if let Ok(mut transform) = parts.get_mut(kit.child) {
             transform.set_if_neq(child);
         }
-        for (i, (side, upper, fore)) in [
-            (-1.0, rig.left_upper_arm, rig.left_forearm),
-            (1.0, rig.right_upper_arm, rig.right_forearm),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (i, (side, upper, fore)) in arms.into_iter().enumerate() {
             if offering && i == 1 {
                 if let Ok(mut part) = parts.get_mut(kit.palms[i]) {
                     part.rotation = Quat::IDENTITY;
