@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Code and focused tests ready. Shared build, test run and visual verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 30. A bread line, not a bread blob
 
-*The market sells something* · S · [Article n30](../index.html#n30) · [Sketch](../sketches/030.webp)
+*The market sells something* · S · Simulation · [Article n30](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n30) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/030.webp)
 
 Give each buyer at Averil Quern’s Wickmarket board a walkable place about
 0.9 m behind the next. Face them toward the bread, let the last buyer stand
@@ -36,21 +36,30 @@ is served, preserving queue order and the four-second service cadence.
   Leave the other trades, wells, baking, stock plan, other routes and
   collision map alone. Stalls belong to #27 and the visible loaves to #28.
 
-## Verification plan
+## Result
 
-- Run the simulation tests filtered by `round::tests::bread_line_tests`.
-  Exercise the real map and movement ticks with the player nearby. Check
-  arrival order, spacing and yaw for five buyers, the offset changing hands,
-  sale times, wallets, remaining stock, the space left by an eater and the
-  steps after a cancellation. Cover simultaneous arrivals, a changed
-  destination, an absent seller, the end of trade and a blocked path.
-  Verify that the final facing reaches the movement channel and that
-  restoring a checkpoint preserves the queue and sale in progress.
-- In the shared debug build use a private, read-only seed overlay for the
-  first morning. Averil normally starts far from the pitch with no loaves.
-  Give her 20 loaves and start eight hungry workers nearby, leaving the choice to
-  buy, walks, queue and sales to the simulation. Use an unmapped, silent
-  fake-backend drive with a discarded warm-up. Compare the four Dayspring
-  side views before and after a sale, then inspect the two elevated views
-  for the tail and the High Wick views for the vendor and buyers' orientation.
-  Check each capture's clock, resolution, brightness and pixel signature.
+In `3d6236f` the bread FIFO assigns walkable places on the existing map.
+The host receives the final turn and stop even without another step.
+
+- The 40% worker built the game in `ambient-021-026-027-030-20261218-01`.
+  The workspace had 2,218 passes, 0 failures and 44 ignored tests. All 79
+  required tests passed, including all seven `round::tests::bread_line_tests`.
+  Five buyers on the real map advanced in order with four seconds between
+  sales. Tests covered spacing, facing, wallets, stock, exits, cancellations,
+  blocked steps, an absent seller, a late buyer and restoring a sale.
+- The first drive failed its clock check after warm-up delayed the first
+  capture to 14:34. In `ambient-021-026-030-20261218-02` the same debug
+  binary ran with a longer morning. I checked the on-screen clocks in all
+  eight distinct 1920×1080 captures.
+- At Dayspring 08:47 and 08:54 six buyers faced Averil in single file.
+  At 09:00 the red-haired buyer had stepped aside and the next five had
+  advanced one place. They held those places at 09:08. The overhead views
+  at 09:11 and 09:23 show four then three buyers, Ede Kett slightly aside
+  at the back and a served buyer carrying a loaf clear of the line.
+- At High Wick 14:13 Ede stood opposite Averil. By 14:54 Ede was walking
+  away and Averil still faced the pitch.
+
+The hidden, silent run with the fake backend placed Averil at the pitch
+with 20 loaves and eleven hungry people nearby in a private seed. The sim
+decided who bought. Averil normally starts elsewhere with no loaves.
+Held loaves appear as yellow blocks. The stock display belongs to #28.
