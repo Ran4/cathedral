@@ -41,7 +41,7 @@ use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
-mod averted_gaze;
+pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
 pub(super) mod lanterns;
 pub(super) mod spare_shadow;

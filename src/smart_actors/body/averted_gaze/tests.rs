@@ -6,7 +6,7 @@ use crate::{
         body::{self, BodyAssets, BodyRig},
         bridge::BridgeCommand,
         local_engine::{self, SaveSettings},
-        model::{MotionSample, MovementInbox, Position},
+        model::{MotionSample, MovementInbox, Position, WorldMirror, WorldSnapshot},
         saving::WorldLoaded,
         sound::PlaySoundEffect,
         speech::PresentSpeech,
@@ -21,15 +21,7 @@ fn stand(x: f32, z: f32, degrees: f32) -> Transform {
     Transform::from_xyz(x, 0.91, z).with_rotation(Quat::from_rotation_y(degrees.to_radians()))
 }
 
-// Pose fixture only. Take the rigs from the shipped seed. No reduced cast
-// ever runs a round or hands out a well keeper's job.
-fn scene<const N: usize>(poses: [(&str, Transform); N]) -> (App, [Entity; N]) {
-    static SEED: OnceLock<sim::WorldSeed> = OnceLock::new();
-    let seed = SEED.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
-            .unwrap()
-    });
+fn presentation() -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
         .init_asset::<Mesh>()
@@ -43,6 +35,28 @@ fn scene<const N: usize>(poses: [(&str, Transform); N]) -> (App, [Entity; N]) {
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             50,
         )));
+    app.add_systems(
+        Update,
+        (
+            actors::drive_npc_bodies,
+            body::track_reflex_signals,
+            body::animate_body_pose,
+        )
+            .chain(),
+    );
+    app
+}
+
+// Pose fixture only. Take the rigs from the shipped seed. No reduced cast
+// ever runs a round or hands out a well keeper's job.
+fn scene<const N: usize>(poses: [(&str, Transform); N]) -> (App, [Entity; N]) {
+    static SEED: OnceLock<sim::WorldSeed> = OnceLock::new();
+    let seed = SEED.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
+            .unwrap()
+    });
+    let mut app = presentation();
     let camera = poses[0].1.translation + Vec3::new(0., 0.65, 4.);
     app.world_mut()
         .spawn((PlayerCamera, Transform::from_translation(camera)));
@@ -73,15 +87,6 @@ fn scene<const N: usize>(poses: [(&str, Transform); N]) -> (App, [Entity; N]) {
                     commands.entity(*root).insert(rig);
                 }
             },
-        )
-            .chain(),
-    )
-    .add_systems(
-        Update,
-        (
-            actors::drive_npc_bodies,
-            body::track_reflex_signals,
-            body::animate_body_pose,
         )
             .chain(),
     );
@@ -395,13 +400,254 @@ fn the_eight_named_people_have_their_own_bellday_legs_in_the_full_city() {
         ["Dunstan Hobbe", "Noll Limeburn"],
     ];
     for (pair, names) in PAIRS.into_iter().zip(names) {
-        let [a, b] = pair.map(|id| &world.characters[&sim::ActorId::from_raw(id)]);
+        let [a, b] = pair.map(|(id, _)| &world.characters[&sim::ActorId::from_raw(id)]);
         assert_eq!([a.name(), b.name()], names);
         assert!(a.knows().contains(b.id()) && b.knows().contains(a.id()));
         for actor in [a, b] {
             assert!(world.is_present(actor.id()));
             assert!(!keepers.contains(actor.id()));
             assert_eq!(round.leads_of(actor.id(), time)[0].label, "The Lanthorn");
+        }
+    }
+}
+
+#[test]
+fn only_the_eight_visitors_clear_the_lanthorn_corner() {
+    let node = Vec3::new(LANTHORN.x, sim::WALK_Y as f32, LANTHORN.y);
+    for who in ["e3cob", "p004e", "player"] {
+        assert_eq!(clear_lanthorn(&ActorId(who.into()), node), node);
+    }
+    for (who, spot) in PAIRS.into_iter().flatten() {
+        let id = ActorId(who.into());
+        assert!(clear_lanthorn(&id, node).xz().distance(spot) < 1e-5);
+        for clear in [
+            Vec3::new(-46., node.y, -4.5),
+            Vec3::new(-42., node.y, -4.5),
+            Vec3::new(-46., node.y, -9.),
+            node - Vec3::X * 6.,
+            node + Vec3::Y,
+        ] {
+            assert_eq!(clear_lanthorn(&id, clear), clear);
+        }
+    }
+}
+
+const STREET: Vec3 = Vec3::new(-50., 1.65, -2.);
+
+// Keep the full Bellday engine intact. Pose its eight *views* at the
+// shared node with the incoming bearing seen in the departure checkpoint.
+fn lanthorn(city: &sim::World, warin: Vec3) -> (App, [[Entity; 2]; 4]) {
+    let nav = city.nav.as_ref().unwrap();
+    let goal = nav
+        .node_point(nav.place("The Lanthorn").unwrap().node)
+        .as_vec3();
+    assert_eq!(goal.xz(), LANTHORN);
+    let mut snapshot =
+        WorldSnapshot::from(&city.public_snapshot(&sim::ActorId::from_raw("player")));
+    snapshot
+        .actors
+        .retain(|a| a.id.0 == "player" || member(&a.id).is_some());
+    snapshot
+        .items
+        .retain(|item| snapshot.actors.iter().any(|a| a.holds.contains(&item.id)));
+    for actor in &mut snapshot.actors {
+        if member(&actor.id).is_some() {
+            actor.position_m =
+                Position::try_from(if actor.id.0 == "e4bln" { warin } else { goal }).unwrap();
+            actor.facing_yaw = -75_f32.to_radians();
+        }
+    }
+    let mut mirror = WorldMirror::default();
+    mirror.replace_snapshot(snapshot).unwrap();
+    let mut app = presentation();
+    app.insert_resource(mirror)
+        .init_asset::<bevy::light::atmosphere::ScatteringMedium>()
+        .init_resource::<CollisionWorld>()
+        .add_plugins(crate::scene::CathedralPlugin)
+        .add_systems(Startup, body::setup_body_assets)
+        .add_systems(
+            Update,
+            actors::reconcile_actor_views.before(actors::drive_npc_bodies),
+        );
+    app.world_mut()
+        .spawn((PlayerCamera, Transform::from_translation(STREET)));
+    advance(&mut app, 16);
+    let world = app.world_mut();
+    let mut roots = world.query_filtered::<(Entity, &ActorId), With<actors::ActorView>>();
+    let pairs = PAIRS
+        .map(|pair| pair.map(|(who, _)| roots.iter(world).find(|(_, id)| id.0 == who).unwrap().0));
+    (app, pairs)
+}
+
+fn facing_away_within_reach(app: &App, [a, b]: [Entity; 2]) {
+    for (me, other) in [(a, b), (b, a)] {
+        let away = (at(app, me) - at(app, other)).with_y(0.).normalize();
+        let root = app.world().get::<Transform>(me).unwrap();
+        let look = face(app, me);
+        let angle = |v: Vec3| v.with_y(0.).angle_between(away).to_degrees();
+        let best = (angle(*root.forward()) - 70.).max(0.);
+        assert!(
+            (angle(look) - best).abs() < 4. && (0.15..0.34).contains(&look.y),
+            "{me:?} should look within {best} degrees of {away:?}, got {look:?}"
+        );
+    }
+}
+
+#[test]
+fn all_eight_stands_clear_the_masonry_and_keep_both_anchors() {
+    let engine = bellday();
+    let city = engine.world().unwrap();
+    let nav = city.nav.as_ref().unwrap();
+    let node = nav
+        .node_point(nav.place("The Lanthorn").unwrap().node)
+        .as_vec3();
+    let (mut app, pairs) = lanthorn(city, node);
+    let walls = app.world().resource::<CollisionWorld>();
+    assert!(walls.contains_point(node));
+    let mut occupied = Vec::new();
+    for pair in pairs {
+        facing_away_within_reach(&app, pair);
+        for root in pair {
+            let world = app.world();
+            let id = world.get::<ActorId>(root).unwrap();
+            let source = world.resource::<WorldMirror>().actor(id).unwrap();
+            assert_eq!(Vec3::from(source.position_m), node);
+            assert_eq!(
+                world.get::<Transform>(root).unwrap().rotation,
+                Quat::from_rotation_y(source.facing_yaw)
+            );
+            assert_eq!(
+                world.get::<Name>(root).unwrap().as_str(),
+                format!("Smart actor: {}", source.name_for_player)
+            );
+            let p = at(&app, root);
+            assert_eq!(p.y, node.y);
+            assert!(p.distance(node) < 4. && nav.is_walkable(p.x as f64, p.z as f64));
+            for dir in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+                assert!(
+                    !walls.contains_point(p + dir * 0.35),
+                    "{id:?} against stone"
+                );
+            }
+            let head = world.get::<BodyRig>(root).unwrap().head;
+            let sight = world.get::<GlobalTransform>(head).unwrap().translation() - STREET;
+            assert!(
+                walls
+                    .nearest_ray_hit(STREET, sight, sight.length())
+                    .is_none()
+            );
+            assert!(
+                occupied.iter().all(|&(_, other)| p.distance(other) > 0.8),
+                "{id:?} at {p:?}"
+            );
+            occupied.push((root, p));
+        }
+    }
+    // Cold refresh of an arrived walker must not apply the offset twice.
+    app.world_mut().resource_mut::<WorldMirror>().set_changed();
+    app.update();
+    let world = app.world_mut();
+    let mut anchors = world.query_filtered::<(&ChildOf, &GlobalTransform),
+        Or<(With<actors::NameAnchor>, With<actors::SpeechAnchor>)>>();
+    for (root, p) in occupied {
+        assert_eq!(world.get::<Transform>(root).unwrap().translation, p);
+        let mut count = 0;
+        for (parent, anchor) in anchors.iter(world) {
+            if parent.parent() == root {
+                assert_eq!(anchor.translation().xz(), p.xz());
+                count += 1;
+            }
+        }
+        assert_eq!(count, 2);
+    }
+}
+
+#[test]
+fn the_last_steps_in_and_out_keep_moving_and_both_heads_release() {
+    let engine = bellday();
+    let city = engine.world().unwrap();
+    let nav = city.nav.as_ref().unwrap();
+    let node = nav.place("The Lanthorn").unwrap().node;
+    // The last three edges and lane fraction from Warin's return from
+    // the well. Sample this pavement in both directions at 20 Hz.
+    let route = |a, b| nav.offset_route(&nav.route_nodes(a, b).unwrap(), 0.143454316);
+    let incoming = route(7720, node);
+    let outgoing = route(node, 7720);
+    let (mut app, pairs) = lanthorn(city, incoming[0].as_vec3());
+    // Render twice per movement tick to catch a snap between samples.
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        25,
+    )));
+    let [warin, rohese] = pairs[0];
+    ordinary(&app, warin);
+    ordinary(&app, rohese);
+    let id = ActorId("e4bln".into());
+    let mut seq = 0;
+    let mut last = at(&app, warin);
+    let stride = sim::WALK_SPEED_MPS * sim::MOVEMENT_TICK_SECONDS;
+    for (path, sign) in [(incoming, 1.), (outgoing, -1.)] {
+        let mut previous = path[0].as_vec3();
+        let mut gait_phase = 0.;
+        for leg in path.windows(2) {
+            let dir = leg[1] - leg[0];
+            let steps = (dir.length() / stride).ceil() as usize;
+            for step in 1..=steps {
+                let raw = leg[0].move_towards(leg[1], step as f64 * stride).as_vec3();
+                let distance = raw.distance(previous);
+                gait_phase += distance * 0.67;
+                seq += 1;
+                app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                    id.clone(),
+                    MotionSample {
+                        position: raw,
+                        facing_yaw: (-dir.x).atan2(-dir.z) as f32,
+                        speed: distance / sim::MOVEMENT_TICK_SECONDS as f32,
+                        gait_phase,
+                        seq,
+                        ..default()
+                    },
+                );
+                app.update();
+                // At the start of this tick we see the preceding sample.
+                let p = at(&app, warin);
+                assert!(p.distance(clear_lanthorn(&id, previous)) < 1e-4);
+                assert!(
+                    p.distance(last) < 0.17 && (p.x - last.x) * sign >= -1e-5,
+                    "jump or reversal from {last:?} to {p:?} at {raw:?}"
+                );
+                assert!(nav.segment_walkable_exact(last.as_dvec3(), p.as_dvec3()));
+                assert!(
+                    !app.world()
+                        .resource::<CollisionWorld>()
+                        .contains_point(p - Vec3::Z * 0.35)
+                );
+                for other in pairs.into_iter().flatten().filter(|&e| e != warin) {
+                    assert!(p.distance(at(&app, other)) > 0.8);
+                }
+                assert_eq!(app.world().resource::<MovementInbox>().0[&id].position, raw);
+                app.update();
+                let halfway = p.lerp(clear_lanthorn(&id, raw), 0.5);
+                assert!(at(&app, warin).distance(halfway) < 1e-4);
+                last = p;
+                previous = raw;
+            }
+        }
+        advance(&mut app, 32);
+        assert!(last.distance(at(&app, warin)) < 0.17);
+        last = at(&app, warin);
+        if sign > 0. {
+            assert!((1.9..2.2).contains(&last.distance(at(&app, rohese))));
+            // A restore at this same destination must not snap him back
+            // into the wall or begin a new sweep from inside it.
+            app.world_mut().write_message(WorldLoaded);
+            app.update();
+            assert_eq!(at(&app, warin), last);
+            facing_away_within_reach(&app, [warin, rohese]);
+        } else {
+            assert_eq!(last, previous);
+            assert!(last.distance(at(&app, rohese)) > RANGE_M);
+            ordinary(&app, warin);
+            ordinary(&app, rohese);
         }
     }
 }

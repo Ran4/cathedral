@@ -14,6 +14,7 @@ use cathedral_sim::MOVEMENT_TICK_SECONDS;
 
 use crate::{controller::PlayerCamera, fonts::CathedralFonts};
 
+use super::body::averted_gaze::clear_lanthorn;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::targeting::ActorTarget;
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
@@ -213,7 +214,7 @@ pub(crate) fn reconcile_actor_views(
             // ground-height function. The projection is where feet meet drawn
             // ground, so the lift is applied here — the authoritative
             // position, hearing ranges and every sim distance stay planar.
-            let mut translation: Vec3 = actor.position_m.into();
+            let mut translation = clear_lanthorn(actor_id, actor.position_m.into());
             if let Some(profile) = margin.as_ref() {
                 translation.y += profile.ground_lift(translation.x, translation.z);
             }
@@ -376,7 +377,9 @@ pub(crate) fn drive_npc_bodies(
                         sample.position.y,
                         transform.translation.z,
                     ),
-                    current: sample.position,
+                    // Store both ends in presentation space. The previous
+                    // end already came through the snapshot projection.
+                    current: clear_lanthorn(actor_id, sample.position),
                     prev_yaw: sample.facing_yaw,
                     cur_yaw: sample.facing_yaw,
                     t0: now,
@@ -387,7 +390,7 @@ pub(crate) fn drive_npc_bodies(
                 if snap || sample.seq != motion.seq {
                     motion.previous = motion.current;
                     motion.prev_yaw = motion.cur_yaw;
-                    motion.current = sample.position;
+                    motion.current = clear_lanthorn(actor_id, sample.position);
                     motion.cur_yaw = sample.facing_yaw;
                     motion.t0 = now;
                     motion.seq = sample.seq;
@@ -464,7 +467,7 @@ fn spawn_actor(
             actor_id.clone(),
             ActorView,
             target,
-            Transform::from_translation(actor.position_m.into())
+            Transform::from_translation(clear_lanthorn(&actor_id, actor.position_m.into()))
                 .with_rotation(Quat::from_rotation_y(actor.facing_yaw)),
             Visibility::default(),
         ))

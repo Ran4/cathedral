@@ -1,5 +1,6 @@
-Status: Implemented locally (2026-12-18). Integrated tests and hidden
-visual review pending.
+Status: In progress (2026-12-18). Seven integrated tests passed before the
+first city review failed. The corner correction, three more tests and a
+second city review await integrated verification.
 
 # 75. People who will not look
 
@@ -47,6 +48,25 @@ calendar gate, rendezvous or change of destination. Stay within the normal
 nearby head animation budget. Leave the bodies' facing, arms, the mothers'
 visit, light, simulation, model calls and saves alone.
 
+## What the city review exposed
+
+The first 16 images in `ambient-066-064-061-075-20261218-02` identify
+the four people on their way in. In all 12 views at the church the Pikes
+stand at the same XZ point, (−44.375, −6.625). The corner of the nave and
+transept covers that point. Neither a visible head nor a direction between
+the two people exists there. Warin draws water on his way to prayers.
+At 11:20:11 he was still 269.79 m from Rohese on the shortened day.
+
+The renderer now moves only these eight visitors, only where their bodies
+would touch the stone on the final 4.4 m of the approach. Each has a place
+on the pavement next to the corner. At the shared node the largest offset
+is 3.89 m. The two principal pairs stand 2.06 m and 1.97 m apart.
+The same projection applies to a new body, a snapshot and both ends of a
+walking step before interpolation. It leaves clear positions alone in
+either direction. The puppet keeps its height, facing, name and speech
+anchors. The eyes follow the visible bodies. The engine retains the real
+walk, destination, interaction rules and saved positions.
+
 ## Acceptance
 
 - Check names and IDs in the shipped world. Exercise the actual head joints
@@ -62,17 +82,22 @@ visit, light, simulation, model calls and saves alone.
 
 ## Verification plan
 
-Run the seven `smart_actors::body::averted_gaze::tests::` cases with the
+Run the ten `smart_actors::body::averted_gaze::tests::` cases with the
 existing speech, gesture, weather and chapel checks. The crossing test
 measures the visible head joints as the two people pass and separate.
 The city test starts the shipped case and checks all nine well keepers
-before looking up the eight people's Bellday destinations.
+before looking up the eight people's Bellday destinations. The three
+new presentation tests cover the limits of the correction, the eight
+standing bodies against the built masonry and the navigation grid, and
+Warin's approach and departure on the last three street edges. Check each
+step and its midpoint, both heads at rest and the return to idle.
 
-For the hidden city pass, start at 07:00 on day 0 with a clear sky,
-1,800 seconds per day and normal walking speed. Identify Gile, Dunstan,
-Warin and Rohese on their way in. Watch the west approach to the ordinary
-Lanthorn gathering point, outside the nave. Match the root and speech
-records from `averted_gaze` to the projected heads from `hammer_weather`
-by actor ID and frame time. Check both faces are unobstructed in the
-image. Record a visible return separately when both are still in view
-after they part.
+For the second hidden city pass, resume a read-only copy of the mothers'
+full Bellday departure checkpoint at 11:17:31, 3,600 seconds per day,
+normal speed. Watch the Pikes first, then Warin returning from the well
+and leaving at High Wick. Compare the latest movement or snapshot position
+at rest with the visible root. Match speech and root records from
+`averted_gaze` to projected heads from `hammer_weather` by ID and frame
+time. Inspect the actual faces and check that both chins come down after
+the pair separate. Keep separate portraits as a fallback if the noon
+crowd takes one head outside the nearest 64 animated people.
