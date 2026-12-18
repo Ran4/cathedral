@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-18). Shared build, offline run and visual verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 35. A horse in front of the cart
 
-*Animals and green things* · S · [Article n35](../index.html#n35) · [Sketch](../sketches/035.webp)
+*Animals and green things* · S · Animation · [Article n35](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n35) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/035.webp)
 
 Put a heavy brown horse between the leader and each of the two road carts.
 Set it in the shafts, match its gait to the journey and turn spoked wheels
@@ -52,18 +52,43 @@ they finish across the open apron, clear of the diagonal foot lane. Each
 leg is checked against the walk surface. Personal errands retain ordinary
 routing. No change to pedestrian navigation, market hours or dog movement.
 
-## Pending checks
+The horse uses the dogs' surface builder and a four-beat walk with planted
+hooves. The Lantern team turns in a wider arc at the Draper's Reach and the
+Tallage. Colin, Clement and Douce adjust their pace on their offset lanes
+to stay alongside through bends and when setting out again.
 
-- Run the `supply_chain_host_tests` integration target, filtering on
-  `road_cart_` and `committed_default_enters_brede`. The real-route test
-  keeps the player and both crews from the shipped cast and walks the
-  committed city at 20 Hz. It covers both gates to Seven Lofts (days 1
-  and 2), the Draper's Reach, Lowmarket at the Tallage (day 5), and the
-  return through each gate. Check the printed arrival times and positions.
-- Check the wheel mesh and roll, planted beats, hitch in a tight turn,
-  cargo replacement, a halt with chewing, a discontinuity and retirement.
-- In the hidden game with the full cast, compare two moving frames at the
-  Wool Gate after 07:00, the turn and a side view with Colin. At Seven
-  Lofts check the stationary wheels, jaw and passing traffic before 15:00.
-  Repeat the travel and rest comparison on Lowmarket. Confirm the day and
-  time recorded with each frame. File after the integrated checks.
+## Verification
+
+- The first run found a 2.499 m gap leaving the Draper's Reach on day 1.
+  The test now waits for the whole party at stops and reports faults
+  across all eight legs. The limit remains 2.55 m to under 3.65 m.
+- The 40% worker ran `ambient-028-035-043-20261218-02` at `a1b4a24`.
+  All five focused tests passed, then all 26 in `supply_chain_host_tests`.
+  The workspace had 2,241 passes, no failures and 44 ignored tests.
+- At 20 Hz the two crews completed the shipped routes via Seven Lofts
+  and the Draper's Reach (days 1 and 2) and the Tallage (day 5), including
+  all three returns. Horse and bed centres stayed 2.643–3.430 m apart,
+  with a day 1 return minimum of 2.894 m. The carter was within 2 m of
+  the cheek in all 6,331 samples at 5 Hz. The full-city trace also shows
+  Brede selling grain at Seven Lofts and leaving on days 2 and 3.
+
+## Visual review
+
+Inspected 23 distinct 1920×1080 frames from hidden, silent runs with the
+fake backend. Times come from the game clock. Warm-ups are excluded.
+
+- `ambient-028-035-036-043-20261218-01` on `f0a41b4` before the fix.
+  Day 2 shows the Wool Gate at 07:06, the turn at 07:14–07:22 and Colin
+  alongside at 07:29. At Seven Lofts the jaw moves at 12:50–12:51 while
+  wheels, shafts and hooves stay put. Day 5 shows the second team moving
+  at 08:22–08:26 and standing at the Tallage at 17:15.
+- `ambient-035-svang-20261218-01` on the rebuilt `a1b4a24` binary.
+  Day 1 shows the stop at 17:50:10 and 17:59:24. At 18:02:35–18:08:57
+  the horse turns first, the shafts pivot and the bed follows. The views
+  at 18:10:11 and 18:11:31 show the team straight again with Clement.
+
+The return lies in deep shade. Day 2's `team` and `chewing` show spokes,
+harness and hooves most clearly. No pedestrian passed in the Seven Lofts
+stills. The route test checked the west footpath past both parked teams.
+The wheel check starts after 8 m on entry at the Wool Gate because its
+open throat extends beyond the walk grid.
