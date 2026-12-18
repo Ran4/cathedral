@@ -1,4 +1,4 @@
-//! Host-side M5 acceptance: committed clock loading and Bevy cart projection.
+//! The committed market calendar, simulated road parties and rendered teams.
 
 use std::path::PathBuf;
 
@@ -7,6 +7,7 @@ use cathedral_sim::{
     ActorId as SimActorId, CartLoadKind, NavData, Office, PartyId, PartyPhase, Round, WorldClock,
     WorldConfig, build_world,
 };
+use road_carts::{CartPart, Joint, RoadCartView};
 
 // These are the production host modules. The game is currently a binary crate,
 // so the integration target supplies only the small parent modules their
@@ -18,9 +19,15 @@ mod actors {
     pub struct ActorView;
 }
 
+#[path = "../src/smart_actors/dogs/geometry.rs"]
+#[allow(dead_code)]
+pub(crate) mod geometry;
 #[path = "../src/smart_actors/model.rs"]
 #[allow(dead_code)]
 mod model;
+mod dogs {
+    pub(super) use super::geometry;
+}
 #[path = "../src/smart_actors/road_carts.rs"]
 mod road_carts;
 
@@ -85,6 +92,12 @@ fn repo_root() -> PathBuf {
 }
 
 fn committed_default_brede_snapshot() -> model::WorldSnapshot {
+    // Load the full city once. Each Bevy harness owns its projection.
+    static BREDE: std::sync::OnceLock<model::WorldSnapshot> = std::sync::OnceLock::new();
+    BREDE.get_or_init(load_brede_snapshot).clone()
+}
+
+fn load_brede_snapshot() -> model::WorldSnapshot {
     let root = repo_root();
     let loaded = config::load_config_from_paths(
         root.join("tests/fixtures/m5-no-local-config.ron"),
@@ -150,30 +163,13 @@ fn cargo_counts(world: &mut World) -> (usize, usize, usize) {
     (grain, wool, cloth)
 }
 
-fn cart_state(world: &mut World) -> (usize, Vec3, usize) {
-    let mut query = world.query::<(&road_carts::RoadCartView, &Transform, &Children)>();
-    let carts: Vec<_> = query.iter(world).collect();
-    assert!(carts.len() <= 1);
-    carts
-        .first()
-        .map_or((0, Vec3::ZERO, 0), |(view, transform, children)| {
-            assert_eq!(view.party_id, "brede_wool_gate");
-            (1, transform.translation, children.len())
-        })
-}
-
-#[test]
-fn committed_default_enters_brede_and_cart_projection_tracks_load_pose_and_departure() {
-    let mut snapshot = committed_default_brede_snapshot();
-    let leader_id = model::ActorId("rbrde".into());
-
+fn cart_app(snapshot: &model::WorldSnapshot, pose: Transform) -> (App, Entity) {
     let mut mirror = model::WorldMirror::default();
-    mirror
-        .replace_snapshot(snapshot.clone())
-        .expect("the sim snapshot validates in the host mirror");
-
+    mirror.replace_snapshot(snapshot.clone()).unwrap();
     let mut app = App::new();
-    app.init_resource::<Assets<Mesh>>()
+    app.add_plugins(TransformPlugin)
+        .init_resource::<Time>()
+        .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()
         .insert_resource(mirror)
         .add_systems(Startup, road_carts::setup_road_cart_assets)
@@ -181,39 +177,102 @@ fn committed_default_enters_brede_and_cart_projection_tracks_load_pose_and_depar
     let leader = app
         .world_mut()
         .spawn((
-            leader_id,
+            snapshot.road_carts[0].leader_id.clone(),
             actors::ActorView,
-            Transform::from_xyz(10.0, 5.0, 20.0),
+            pose,
         ))
         .id();
-
     app.update();
+    (app, leader)
+}
+
+fn step(app: &mut App, leader: Entity, pose: Transform, seconds: f64) {
+    app.world_mut().entity_mut(leader).insert(pose);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f64(seconds));
+    app.update();
+}
+
+fn cart(world: &mut World) -> (Entity, Transform) {
+    let mut carts = world.query_filtered::<(Entity, &Transform), With<RoadCartView>>();
+    let (id, bed) = carts.single(world).unwrap();
+    (id, *bed)
+}
+
+fn part(world: &mut World, joint: Joint) -> (Entity, Transform) {
+    let mut parts = world.query::<(Entity, &CartPart, &Transform)>();
+    let mut matches = parts.iter(world).filter(|(_, part, _)| part.joint == joint);
+    let (entity, _, pose) = matches.next().unwrap();
+    assert!(matches.next().is_none(), "duplicate {joint:?}");
+    (entity, *pose)
+}
+
+fn world_point(app: &App, entity: Entity) -> Vec3 {
+    app.world()
+        .get::<GlobalTransform>(entity)
+        .unwrap()
+        .translation()
+}
+
+#[test]
+fn committed_default_enters_brede_and_cart_projection_tracks_load_pose_and_departure() {
+    let mut snapshot = committed_default_brede_snapshot();
+    let start = Transform::from_xyz(10., cathedral_sim::WALK_Y as f32, 20.);
+    let (mut app, leader) = cart_app(&snapshot, start);
+    let (root, bed) = cart(app.world_mut());
     assert_eq!(
-        cart_state(app.world_mut()),
-        (1, Vec3::new(10.0, 0.0, 22.7), 10)
+        app.world().get::<RoadCartView>(root).unwrap().party_id,
+        "brede_wool_gate"
     );
+    assert!(bed.translation.distance(Vec3::new(10., 0., 25.55)) < 0.001);
     assert_eq!(cargo_counts(app.world_mut()), (2, 1, 0));
 
+    let mut moved = start;
+    moved.translation.z -= 0.52;
+    step(&mut app, leader, moved, 0.25);
+    let wheel = part(app.world_mut(), Joint::Wheel(0, 0));
+    let horse = part(app.world_mut(), Joint::Body).0;
+    assert!(wheel.1.rotation.angle_between(Quat::from_rotation_x(-1.)) < 0.002);
+    let travelled = cart(app.world_mut());
+    // Changing the goods and looking around must leave all four wheels
+    // parked and keep the original rig, including its roll and trail.
     snapshot.world_revision += 1;
-    snapshot.road_carts[0].load = vec![
-        CartLoadKind::GrainSacks,
-        CartLoadKind::WoolBales,
-        CartLoadKind::ClothBolts,
-    ];
+    snapshot.road_carts[0].load.push(CartLoadKind::ClothBolts);
     app.world_mut()
         .resource_mut::<model::WorldMirror>()
         .replace_snapshot(snapshot.clone())
         .unwrap();
-    app.world_mut()
-        .entity_mut(leader)
-        .insert(Transform::from_xyz(30.0, 4.0, -8.0));
-    app.update();
-    assert_eq!(
-        cart_state(app.world_mut()),
-        (1, Vec3::new(30.0, 0.0, -5.3), 11)
-    );
+    moved.rotation = Quat::from_rotation_y(1.7);
+    step(&mut app, leader, moved, 0.4);
+    assert_eq!(cart(app.world_mut()), travelled);
+    assert_eq!(part(app.world_mut(), Joint::Wheel(0, 0)), wheel);
+    assert_eq!(part(app.world_mut(), Joint::Body).0, horse);
     assert_eq!(cargo_counts(app.world_mut()), (2, 1, 1));
+    for leg in 0..4 {
+        assert_eq!(
+            part(app.world_mut(), Joint::Leg(leg, 2)).1.translation.y,
+            0.
+        );
+    }
+    let jaw = part(app.world_mut(), Joint::Jaw).1;
+    step(&mut app, leader, moved, 0.23);
+    assert_ne!(part(app.world_mut(), Joint::Jaw).1, jaw);
+    assert_eq!(cart(app.world_mut()), travelled);
 
+    let jump = Transform::from_xyz(30., cathedral_sim::WALK_Y as f32, -8.);
+    step(&mut app, leader, jump, 0.05);
+    assert!(
+        cart(app.world_mut())
+            .1
+            .translation
+            .distance(Vec3::new(30., 0., -2.45))
+            < 0.001
+    );
+    assert_eq!(
+        part(app.world_mut(), Joint::Wheel(1, 1)).1.rotation,
+        Quat::IDENTITY
+    );
     snapshot.world_revision += 1;
     snapshot.road_carts.clear();
     app.world_mut()
@@ -221,6 +280,325 @@ fn committed_default_enters_brede_and_cart_projection_tracks_load_pose_and_depar
         .replace_snapshot(snapshot)
         .unwrap();
     app.update();
-    assert_eq!(cart_state(app.world_mut()).0, 0);
-    assert_eq!(cargo_counts(app.world_mut()), (0, 0, 0));
+    let world = app.world_mut();
+    assert!(world.query::<&RoadCartView>().iter(world).next().is_none());
+    assert!(world.query::<&CartPart>().iter(world).next().is_none());
+    assert_eq!(cargo_counts(world), (0, 0, 0));
+}
+
+#[test]
+fn road_cart_bends_last_and_both_ends_of_the_drawbar_stay_pinned() {
+    let snapshot = committed_default_brede_snapshot();
+    let mut lead = Transform::from_xyz(0., cathedral_sim::WALK_Y as f32, 0.);
+    let (mut app, leader) = cart_app(&snapshot, lead);
+    // Eight metres north, then a right turn. The loaded cart must still
+    // be on the northbound approach as the horse takes the new street.
+    for i in 1..=140 {
+        if i <= 80 {
+            lead.translation.z -= 0.1;
+        } else {
+            lead.translation.x += 0.1;
+            lead.rotation = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+        }
+        step(&mut app, leader, lead, 0.05);
+        let bed = cart(app.world_mut()).1;
+        let shafts = part(app.world_mut(), Joint::Shafts).1;
+        let bar = part(app.world_mut(), Joint::Drawbar).1;
+        let end = shafts.transform_point(Vec3::new(0., 0.76, 1.34));
+        assert!(bar.transform_point(Vec3::NEG_Z * 0.5).distance(end) < 0.001);
+        assert!(
+            bar.transform_point(Vec3::Z * 0.5)
+                .distance(Vec3::new(0., 0.68, -1.34))
+                < 0.001
+        );
+        if i == 115 {
+            let horse = bed.mul_transform(shafts);
+            assert!(horse.translation.x > 1.3);
+            assert!(bed.translation.x.abs() < 0.01);
+            assert!((bed.rotation * Vec3::NEG_Z).dot(Vec3::NEG_Z) > 0.99);
+        }
+        if i == 134 {
+            let left = part(app.world_mut(), Joint::Wheel(0, 0)).1;
+            let right = part(app.world_mut(), Joint::Wheel(1, 0)).1;
+            assert!(left.rotation.angle_between(right.rotation) > 0.1);
+        }
+    }
+}
+
+#[test]
+fn road_cart_walk_plants_each_hoof_in_world_space_on_its_own_beat() {
+    let snapshot = committed_default_brede_snapshot();
+    let mut lead = Transform::from_xyz(0., cathedral_sim::WALK_Y as f32, 0.);
+    let (mut app, leader) = cart_app(&snapshot, lead);
+    let feet: [Entity; 4] = std::array::from_fn(|i| part(app.world_mut(), Joint::Leg(i, 2)).0);
+    let mut previous = feet.map(|e| world_point(&app, e));
+    let mut strikes = Vec::new();
+    // Sample more often than trail knots are laid. Ignore the first
+    // half metre as the horse moves off from its square stand.
+    for i in 1..=160 {
+        lead.translation.z -= 0.025;
+        step(&mut app, leader, lead, 1. / 84.);
+        let current = feet.map(|e| world_point(&app, e));
+        if i > 20 {
+            for leg in 0..4 {
+                if current[leg].y < 1e-8 {
+                    if previous[leg].y < 1e-8 {
+                        assert!(
+                            current[leg].distance(previous[leg]) < 0.0001,
+                            "leg {leg} slid"
+                        );
+                    } else {
+                        strikes.push(leg);
+                    }
+                }
+            }
+        }
+        previous = current;
+    }
+    // Left hind, left fore, right hind, right fore, at quarter strides.
+    assert!(strikes.len() >= 8);
+    for pair in strikes.windows(2) {
+        assert_eq!(pair[1], [3, 2, 0, 1][pair[0]], "strikes {strikes:?}");
+    }
+}
+
+fn check_loft_lane(nav: &NavData, post: cathedral_sim::Vec3, bed: Transform) {
+    // Follow the unchanged pedestrian graph from the west entrance to
+    // the yard, checking the *segments*, not just its widely spaced nodes.
+    let entrance = cathedral_sim::Vec3::new(233.875, cathedral_sim::WALK_Y, 245.125);
+    let pass = nav.route_between(entrance, post).unwrap();
+    assert!(pass.length_m > 15.);
+    for edge in pass.points.windows(2) {
+        let samples = (edge[0].distance(edge[1]) * 8.).ceil().max(1.) as usize;
+        for i in 0..=samples {
+            let p = edge[0].lerp(edge[1], i as f64 / samples as f64).as_vec3();
+            let local = bed.rotation.inverse() * (p - bed.translation);
+            // Clearance for a 35 cm walker outside tyres, shafts and head.
+            if (-2.0..2.0).contains(&local.z) {
+                assert!(local.x.abs() > 1.6, "pedestrian through wagon at {p:?}");
+            } else if (-5.35..=-2.0).contains(&local.z) {
+                assert!(local.x.abs() > 1., "pedestrian through horse at {p:?}");
+            }
+        }
+    }
+}
+
+/// Real road sheets, rounds, nav and 20 Hz movement. Leave the unrelated
+/// citizens out so following the entire run remains a small offline test.
+/// Four slices per host frame also exercises sampling at low frame rates.
+#[test]
+fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
+    use cathedral_sim::{MOVEMENT_TICK_SECONDS as DT, WALK_Y};
+    let root = repo_root();
+    let mut seed =
+        cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
+            .unwrap();
+    seed.characters.retain(|c| {
+        matches!(
+            c.id.as_str(),
+            "player" | "rbrde" | "cbred" | "dbred" | "rlant" | "clant"
+        )
+    });
+    seed.items
+        .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
+    let nav = NavData::from_parts(
+        include_str!("../assets/world/navigation.json"),
+        include_bytes!("../assets/world/navigation.bin"),
+    )
+    .unwrap()
+    .with_rooms(include_str!("../assets/world/rooms.json"))
+    .unwrap();
+    let player = SimActorId::from_raw("player");
+    for (day, party, merchant, carter, dest, limit) in [
+        (2, "brede_wool_gate", "rbrde", "cbred", "Seven Lofts", 185.),
+        (
+            1,
+            "lantern_stone_gate",
+            "rlant",
+            "clant",
+            "Seven Lofts",
+            120.,
+        ),
+        (
+            5,
+            "lantern_stone_gate",
+            "rlant",
+            "clant",
+            "The Tallage",
+            320.,
+        ),
+    ] {
+        let clock = WorldClock::new(3600., Office::Dayspring, day, 0.05);
+        let mut sim = build_world(&seed, WorldConfig::default());
+        let mut round = Round::new();
+        round.seed(&mut sim, &nav, 0., &clock);
+        let mut snapshot = sim.public_snapshot(&player);
+        snapshot.road_carts = round.road_carts(&sim);
+        assert_eq!(snapshot.road_carts.len(), 1);
+        assert_eq!(snapshot.road_carts[0].party_id.as_str(), party);
+        let id = SimActorId::from_raw(merchant);
+        let driver = SimActorId::from_raw(carter);
+        let party_id = PartyId::from_raw(party);
+        let at = |sim: &cathedral_sim::World| {
+            let actor = &sim.characters[&id];
+            Transform::from_translation(actor.position_m().as_vec3())
+                .with_rotation(Quat::from_rotation_y(actor.facing_yaw() as f32))
+        };
+        let gate = at(&sim);
+        let (mut app, leader) = cart_app(&model::WorldSnapshot::from(&snapshot), gate);
+        let bed_id = cart(app.world_mut()).0;
+        let shafts = part(app.world_mut(), Joint::Shafts).0;
+        let wheels: [Entity; 4] =
+            std::array::from_fn(|i| part(app.world_mut(), Joint::Wheel(i / 2, i % 2)).0);
+        let hooves: [Entity; 4] =
+            std::array::from_fn(|i| part(app.world_mut(), Joint::Leg(i, 2)).0);
+        let exit = if day == 2 {
+            "The Wool Gate"
+        } else {
+            "The Stone Gate"
+        };
+        let mut legs = vec![(Office::Dayspring, dest, limit)];
+        if day != 5 {
+            legs.push((Office::Waning, "The Draper's Reach", 155.));
+        }
+        legs.push((Office::Lamplight, exit, if day == 5 { 320. } else { 190. }));
+
+        // Skip the hours of standing between bells. Keep the same world,
+        // people and hitch all the way back to the gate.
+        for (office, dest, allowance) in legs {
+            let post = nav.node_point(nav.place(dest).unwrap().node);
+            let start = (office.start_fraction() - Office::Dayspring.start_fraction())
+                * clock.seconds_per_day();
+            let mut time = start;
+            let mut turns = 0;
+            let mut beside = 0;
+            let mut underway = 0;
+            let mut lifted = [false; 4];
+            let mut last = cart(app.world_mut()).1;
+            loop {
+                cathedral_sim::round::tick(
+                    &mut round,
+                    &mut sim,
+                    &nav,
+                    &clock,
+                    time,
+                    &player,
+                    &Default::default(),
+                );
+                let at_gate =
+                    round.party_state(&party_id).unwrap().phase == PartyPhase::DeparturePending;
+                if sim.characters[&id].position_m().distance(post) <= 6.0
+                    && !sim.characters[&id].is_walking()
+                    && (office != Office::Lamplight || at_gate)
+                {
+                    break;
+                }
+                assert!(
+                    time < start + allowance,
+                    "{party} missed {dest} at {:?} after {time}s",
+                    at(&sim)
+                );
+                for _ in 0..4 {
+                    let centre = sim.characters[&id].position_m();
+                    sim.step_movement(DT, &nav, Some(centre));
+                    time += DT;
+                }
+                let lead = at(&sim);
+                step(&mut app, leader, lead, DT * 4.);
+                let bed = *app.world().get::<Transform>(bed_id).unwrap();
+                let horse = app.world().get::<GlobalTransform>(shafts).unwrap();
+                let d = horse.translation().distance(bed.translation);
+                assert!(
+                    (2.55..3.65).contains(&d),
+                    "{party} bad hitch distance {d} at {time}"
+                );
+                if bed.rotation.angle_between(last.rotation) > 0.025 {
+                    turns += 1;
+                }
+                last = bed;
+                let cheek = horse.transform_point(Vec3::new(0., WALK_Y as f32, -1.15));
+                if sim.characters[&driver]
+                    .position_m()
+                    .as_vec3()
+                    .distance(cheek)
+                    < 2.0
+                {
+                    beside += 1;
+                }
+                underway += 1;
+                // The Wool Gate's open throat extends beyond the city's
+                // walk bitset. Start checking when the rear axle is inside.
+                if day != 2
+                    || office != Office::Dayspring
+                    || lead.translation.distance(gate.translation) > 8.
+                {
+                    for wheel in wheels {
+                        let hub = world_point(&app, wheel);
+                        assert!(
+                            nav.is_walkable(hub.x as f64, hub.z as f64),
+                            "{party} hub off road at {hub:?} after {time}s"
+                        );
+                        assert!((hub.y - 0.52).abs() < 0.001);
+                    }
+                }
+                let mut planted = 0;
+                for (leg, seen) in lifted.iter_mut().enumerate() {
+                    let height = world_point(&app, hooves[leg]).y;
+                    assert!((-0.001..0.16).contains(&height));
+                    *seen |= height > 0.08;
+                    planted += usize::from(height < 0.001);
+                }
+                assert!(planted >= 2);
+            }
+            assert!(turns > 4 && lifted.into_iter().all(|foot| foot));
+            if office == Office::Dayspring {
+                assert!(
+                    beside * 4 > underway * 3,
+                    "{carter} near the cheek on {beside}/{underway} frames"
+                );
+            }
+            let lead = at(&sim);
+            step(&mut app, leader, lead, 0.5);
+            let rest = part(app.world_mut(), Joint::Wheel(0, 0));
+            let jaw = part(app.world_mut(), Joint::Jaw);
+            step(&mut app, leader, lead, 0.2);
+            assert_eq!(cart(app.world_mut()).1, last);
+            assert_eq!(part(app.world_mut(), Joint::Wheel(0, 0)), rest);
+            assert_ne!(part(app.world_mut(), Joint::Jaw), jaw);
+            if dest == "Seven Lofts" {
+                check_loft_lane(&nav, post, last);
+            }
+            assert!(
+                round
+                    .road_carts(&sim)
+                    .iter()
+                    .any(|cart| cart.leader_id == id)
+            );
+            sim.assert_invariants();
+            let (hour, minute) = clock.at(time).hour_minute();
+            println!(
+                "Day {day} {hour:02}:{minute:02} {party} reached {dest} in {:.1}s, bed {:?}, driver beside {beside}/{underway}",
+                time - start,
+                last.translation
+            );
+            if office == Office::Lamplight {
+                cathedral_sim::round::tick(
+                    &mut round,
+                    &mut sim,
+                    &nav,
+                    &clock,
+                    time + DT,
+                    &player,
+                    &Default::default(),
+                );
+                assert_eq!(
+                    round.party_state(&party_id).unwrap().phase,
+                    PartyPhase::BeyondTheWalls
+                );
+                assert!(round.road_carts(&sim).is_empty());
+                assert!(!sim.is_present(&id) && !sim.is_present(&driver));
+                sim.assert_invariants();
+            }
+        }
+    }
 }

@@ -1,4 +1,4 @@
-//! Small, closed dog surfaces. The profile may run in either direction:
+//! Closed surfaces shared by the dogs and cart horses. The profile may run in either direction:
 //! winding is chosen from the actual axial direction, never from ring order.
 use bevy::{
     asset::RenderAssetUsages,
@@ -8,7 +8,7 @@ use bevy::{
 use std::f32::consts::{PI, TAU};
 
 #[derive(Clone, Copy)]
-pub(super) struct Section {
+pub(crate) struct Section {
     pub center: Vec3,
     pub radii: Vec2,
 }
@@ -23,7 +23,7 @@ impl Section {
 }
 
 #[derive(Default)]
-pub(super) struct Surface {
+pub(crate) struct Surface {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,

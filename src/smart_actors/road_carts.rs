@@ -1,6 +1,10 @@
-//! Presentation-only road carts derived from the sim snapshot.
+//! One turnout per visible road party. The sim owns the people and
+//! cargo. The walking merchant's interpolated path pulls the whole rig.
 
-use std::collections::{HashMap, HashSet};
+#[path = "road_carts/horse.rs"]
+mod horse;
+#[path = "road_carts/team.rs"]
+mod team;
 
 use bevy::prelude::*;
 
@@ -8,6 +12,7 @@ use super::{
     actors::ActorView,
     model::{ActorId, RoadCartSnapshot, WorldMirror},
 };
+use team::{RADIUS, TRACK, Team};
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct RoadCartView {
@@ -38,7 +43,10 @@ pub struct RoadCartCargo(pub cathedral_sim::CartLoadKind);
 pub struct RoadCartAssets {
     bed: Handle<Mesh>,
     rail: Handle<Mesh>,
-    wheel: Handle<Mesh>,
+    axle: Handle<Mesh>,
+    bar: Handle<Mesh>,
+    forms: horse::Forms,
+    painted: Handle<StandardMaterial>,
     sack: Handle<Mesh>,
     bale: Handle<Mesh>,
     bolt: Handle<Mesh>,
@@ -62,7 +70,10 @@ pub fn setup_road_cart_assets(
     commands.insert_resource(RoadCartAssets {
         bed: meshes.add(Cuboid::new(2.0, 0.22, 3.1)),
         rail: meshes.add(Cuboid::new(0.12, 0.62, 3.0)),
-        wheel: meshes.add(Torus::new(0.42, 0.52)),
+        axle: meshes.add(Cuboid::new(TRACK * 2., 0.12, 0.12)),
+        bar: meshes.add(Cuboid::new(0.14, 0.12, 1.)),
+        forms: horse::Forms::new(&mut meshes),
+        painted: materials.add(matte(Color::WHITE)),
         sack: meshes.add(Sphere::new(0.42).mesh().uv(12, 8)),
         bale: meshes.add(Cuboid::new(0.72, 0.48, 0.55)),
         bolt: meshes.add(Cylinder::new(0.22, 0.9)),
@@ -74,139 +85,257 @@ pub fn setup_road_cart_assets(
     });
 }
 
+#[derive(Component)]
+pub(crate) struct CartRig {
+    team: Team,
+    cargo: Entity,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Joint {
+    Wheel(usize, usize),
+    Drawbar,
+    Shafts,
+    Body,
+    Head,
+    Jaw,
+    Tail,
+    Leg(usize, usize),
+}
+
+#[derive(Component)]
+pub(crate) struct CartPart {
+    cart: Entity,
+    pub joint: Joint,
+}
+
+// Spawn and update use the same poses. In particular a newly visible
+// cart never spends its first frame with the horse inside the load.
+struct Pose<'a> {
+    team: &'a Team,
+    horse: horse::Pose,
+    shafts: Transform,
+}
+
+impl<'a> Pose<'a> {
+    fn new(team: &'a Team, now: f32) -> Self {
+        Self {
+            team,
+            horse: horse::Pose::new(team.phase, team.walk, now),
+            shafts: team.horse_in_cart(),
+        }
+    }
+
+    fn local(&self, joint: Joint) -> Transform {
+        match joint {
+            Joint::Wheel(side, axle) => {
+                let x = [-TRACK, TRACK][side];
+                let z = [-1., 1.][axle];
+                Transform::from_xyz(x, RADIUS, z)
+                    .with_rotation(Quat::from_rotation_x(self.team.roll[side]))
+            }
+            Joint::Drawbar => {
+                let pin = Vec3::new(0., 0.68, -1.34);
+                let tree = self.shafts.transform_point(horse::HITCH);
+                Transform::from_translation(pin.midpoint(tree))
+                    .looking_to(tree - pin, Vec3::Y)
+                    .with_scale(Vec3::new(1., 1., pin.distance(tree)))
+            }
+            Joint::Shafts => self.shafts,
+            Joint::Body => self.horse.body,
+            Joint::Head => self.horse.head,
+            Joint::Jaw => self.horse.jaw,
+            Joint::Tail => self.horse.tail,
+            Joint::Leg(i, j) => self.horse.legs[i][j],
+        }
+    }
+}
+
 #[allow(clippy::type_complexity)]
-pub fn reconcile_road_carts(
+pub(crate) fn reconcile_road_carts(
     mut commands: Commands,
     mirror: Res<WorldMirror>,
     assets: Res<RoadCartAssets>,
-    leaders: Query<(&ActorId, &Transform), (With<ActorView>, Without<RoadCartView>)>,
-    mut carts: Query<(Entity, &mut RoadCartView, &mut Transform), Without<ActorView>>,
+    time: Res<Time>,
+    leaders: Query<(&ActorId, &Transform), With<ActorView>>,
+    mut carts: Query<(Entity, &mut RoadCartView, &mut CartRig, &mut Transform), Without<ActorView>>,
+    mut parts: Query<(&CartPart, &mut Transform), (Without<ActorView>, Without<RoadCartView>)>,
 ) {
-    let desired: HashMap<&str, &RoadCartSnapshot> = mirror
-        .road_carts()
-        .map(|cart| (cart.party_id.as_str(), cart))
-        .collect();
-    // Road parties are on the roads for a small fraction of a session, and the
-    // only real cost in here is the whole-cast transform map below — five
-    // hundred `ActorId` string hashes for a city that has no cart in it. With
-    // nothing to place and nothing to despawn there is nothing to do at all.
+    // At most two carts. Don't hash the entire cast to find one merchant.
+    let mut desired: Vec<_> = mirror.road_carts().collect();
     if desired.is_empty() && carts.is_empty() {
         return;
     }
-    let leader_transforms: HashMap<&ActorId, &Transform> = leaders.iter().collect();
-    let mut existing = HashSet::new();
-    for (entity, view, mut transform) in &mut carts {
-        let Some(cart) = desired.get(view.party_id.as_str()) else {
+    let find = |cart: &RoadCartSnapshot| {
+        leaders
+            .iter()
+            .find(|(id, _)| **id == cart.leader_id)
+            .map(|(_, t)| *t)
+    };
+    let now = time.elapsed_secs();
+    for (entity, mut view, mut rig, mut transform) in &mut carts {
+        let Some(index) = desired
+            .iter()
+            .position(|cart| cart.party_id == view.party_id)
+        else {
             commands.entity(entity).despawn();
             continue;
         };
-        let Some(leader) = leader_transforms.get(&cart.leader_id) else {
+        let cart = desired.swap_remove(index);
+        let Some(leader) = find(cart) else {
             commands.entity(entity).despawn();
             continue;
         };
         if view.load != cart.load {
-            commands.entity(entity).despawn();
-            continue;
+            commands.entity(rig.cargo).despawn();
+            rig.cargo = spawn_load(&mut commands, entity, &assets, cart);
+            view.load.clone_from(&cart.load);
         }
-        existing.insert(view.party_id.clone());
-        // A cart standing at a gate wants the same transform it already has,
-        // and writing it through the `Mut` anyway would re-flag the root every
-        // frame — which re-propagates and re-extracts the whole cart, bed,
-        // rails, four wheels and every cargo prop hanging off it.
-        let next = cart_transform(leader);
-        if *transform != next {
-            *transform = next;
+        rig.team.follow(&leader, time.delta_secs());
+        let pose = Pose::new(&rig.team, now);
+        transform.set_if_neq(rig.team.bed);
+        for (part, mut local) in &mut parts {
+            if part.cart == entity {
+                local.set_if_neq(pose.local(part.joint));
+            }
         }
     }
-    for cart in desired.values() {
-        if existing.contains(&cart.party_id) {
-            continue;
+    for cart in desired {
+        if let Some(leader) = find(cart) {
+            spawn_cart(&mut commands, &assets, cart, &leader, now);
         }
-        let Some(leader) = leader_transforms.get(&cart.leader_id) else {
-            continue;
-        };
-        spawn_cart(&mut commands, &assets, cart, cart_transform(leader));
     }
-}
-
-fn cart_transform(leader: &Transform) -> Transform {
-    let mut translation = leader.translation + leader.rotation * Vec3::new(0.0, 0.0, 2.7);
-    translation.y = 0.0;
-    Transform::from_translation(translation).with_rotation(leader.rotation)
 }
 
 fn spawn_cart(
     commands: &mut Commands,
     assets: &RoadCartAssets,
     cart: &RoadCartSnapshot,
-    transform: Transform,
+    leader: &Transform,
+    now: f32,
 ) {
-    commands
+    let team = Team::new(leader);
+    let root = commands
         .spawn((
             Name::new(format!("Road cart: {}", cart.party_id)),
             RoadCartView {
                 party_id: cart.party_id.clone(),
                 load: cart.load.clone(),
             },
-            transform,
+            team.bed,
             Visibility::default(),
         ))
-        .with_children(|root| {
-            root.spawn((
-                Mesh3d(assets.bed.clone()),
-                MeshMaterial3d(assets.wood.clone()),
-                Transform::from_xyz(0.0, 0.68, 0.0),
-            ));
-            for x in [-1.02, 1.02] {
-                root.spawn((
-                    Mesh3d(assets.rail.clone()),
-                    MeshMaterial3d(assets.wood.clone()),
-                    Transform::from_xyz(x, 1.02, 0.0),
+        .id();
+    let cargo = spawn_load(commands, root, assets, cart);
+
+    commands.spawn((
+        ChildOf(root),
+        Mesh3d(assets.bed.clone()),
+        MeshMaterial3d(assets.wood.clone()),
+        Transform::from_xyz(0.0, 0.68, 0.0),
+    ));
+    for x in [-1.02, 1.02] {
+        commands.spawn((
+            ChildOf(root),
+            Mesh3d(assets.rail.clone()),
+            MeshMaterial3d(assets.wood.clone()),
+            Transform::from_xyz(x, 1.02, 0.0),
+        ));
+    }
+    for z in [-1., 1.] {
+        commands.spawn((
+            ChildOf(root),
+            Mesh3d(assets.axle.clone()),
+            MeshMaterial3d(assets.dark_wood.clone()),
+            Transform::from_xyz(0., RADIUS, z),
+        ));
+    }
+
+    let pose = Pose::new(&team, now);
+    let mut part = |parent, joint, mesh: &Handle<Mesh>| {
+        let material = if joint == Joint::Drawbar {
+            &assets.wood
+        } else {
+            &assets.painted
+        };
+        commands
+            .spawn((
+                ChildOf(parent),
+                CartPart { cart: root, joint },
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                pose.local(joint),
+            ))
+            .id()
+    };
+    let forms = &assets.forms;
+    for side in 0..2 {
+        for axle in 0..2 {
+            part(root, Joint::Wheel(side, axle), &forms.wheel);
+        }
+    }
+    part(root, Joint::Drawbar, &assets.bar);
+    let shafts = part(root, Joint::Shafts, &forms.shafts);
+    let body = part(shafts, Joint::Body, &forms.body);
+    let head = part(body, Joint::Head, &forms.head);
+    part(head, Joint::Jaw, &forms.jaw);
+    part(body, Joint::Tail, &forms.tail);
+    for leg in 0..4 {
+        let rear = leg / 2;
+        part(shafts, Joint::Leg(leg, 0), &forms.upper[rear]);
+        part(shafts, Joint::Leg(leg, 1), &forms.lower[rear]);
+        part(shafts, Joint::Leg(leg, 2), &forms.hoof);
+    }
+    commands.entity(root).insert(CartRig { team, cargo });
+}
+
+fn spawn_load(
+    commands: &mut Commands,
+    parent: Entity,
+    assets: &RoadCartAssets,
+    cart: &RoadCartSnapshot,
+) -> Entity {
+    use cathedral_sim::CartLoadKind;
+    let rack = commands
+        .spawn((ChildOf(parent), Transform::default(), Visibility::default()))
+        .id();
+    for &load in &cart.load {
+        let mut piece =
+            |mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, pose: Transform| {
+                commands.spawn((
+                    ChildOf(rack),
+                    RoadCartCargo(load),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    pose,
                 ));
-            }
-            for x in [-1.06, 1.06] {
-                for z in [-1.0, 1.0] {
-                    root.spawn((
-                        Mesh3d(assets.wheel.clone()),
-                        MeshMaterial3d(assets.dark_wood.clone()),
-                        Transform::from_xyz(x, 0.5, z)
-                            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                    ));
+            };
+        match load {
+            CartLoadKind::GrainSacks => {
+                for x in [-0.38, 0.38] {
+                    piece(
+                        &assets.sack,
+                        &assets.grain,
+                        Transform::from_xyz(x, 1.21, 0.43).with_scale(Vec3::new(0.86, 1.05, 0.77)),
+                    );
                 }
             }
-            for (slot, load) in cart.load.iter().enumerate() {
-                let x = -0.62 + (slot % 3) as f32 * 0.62;
-                let z = -0.65 + (slot / 3) as f32 * 0.75;
-                match load {
-                    cathedral_sim::CartLoadKind::GrainSacks => {
-                        for dx in [0.0, 0.42] {
-                            root.spawn((
-                                RoadCartCargo(*load),
-                                Mesh3d(assets.sack.clone()),
-                                MeshMaterial3d(assets.grain.clone()),
-                                Transform::from_xyz(x + dx, 1.15, z)
-                                    .with_scale(Vec3::new(0.8, 1.05, 0.7)),
-                            ));
-                        }
-                    }
-                    cathedral_sim::CartLoadKind::WoolBales => {
-                        root.spawn((
-                            RoadCartCargo(*load),
-                            Mesh3d(assets.bale.clone()),
-                            MeshMaterial3d(assets.wool.clone()),
-                            Transform::from_xyz(x, 1.18, z),
-                        ));
-                    }
-                    cathedral_sim::CartLoadKind::ClothBolts => {
-                        root.spawn((
-                            RoadCartCargo(*load),
-                            Mesh3d(assets.bolt.clone()),
-                            MeshMaterial3d(assets.cloth.clone()),
-                            Transform::from_xyz(x, 1.17, z)
-                                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                        ));
-                    }
-                }
+            CartLoadKind::WoolBales => {
+                piece(
+                    &assets.bale,
+                    &assets.wool,
+                    Transform::from_xyz(0.45, 1.03, -0.5),
+                );
             }
-        });
+            CartLoadKind::ClothBolts => {
+                piece(
+                    &assets.bolt,
+                    &assets.cloth,
+                    Transform::from_xyz(-0.43, 1.01, -0.5)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                );
+            }
+        }
+    }
+    rack
 }

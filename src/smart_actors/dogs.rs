@@ -29,7 +29,7 @@ mod appearance;
 #[path = "dogs/coat_surface.rs"]
 mod coat_surface;
 #[path = "dogs/geometry.rs"]
-mod geometry;
+pub(super) mod geometry;
 
 // ---------------------------------------------------------------------------
 // Proportions. Ground-local metres for a middling street dog (`build` = 1.0),

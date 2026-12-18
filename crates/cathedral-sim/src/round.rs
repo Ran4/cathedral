@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 mod bread_line;
+mod cart_road;
 pub mod motion;
 pub mod residents;
 
@@ -1892,13 +1893,7 @@ impl Round {
             .members
             .iter()
             .enumerate()
-            .map(|(index, member)| {
-                let side = index as f64 * 0.8;
-                (
-                    member.clone(),
-                    Vec3::new(party.gate_point.x + side, WALK_Y, party.gate_point.z),
-                )
-            })
+            .map(|(index, member)| (member.clone(), cart_road::entry(&party, member, index)))
             .collect::<BTreeMap<_, _>>();
         match world.transition_presence(&party.members, crate::Presence::InCity, &positions) {
             Ok(_) => {
@@ -1910,6 +1905,9 @@ impl Round {
                     actor.state.needs.hunger = HUNGER_MAX;
                     actor.state.needs.thirst = THIRST_MAX;
                     actor.state.leaving_city = false;
+                    if let Some(inward) = cart_road::inward(&party) {
+                        actor.state.facing_yaw = (-inward.x).atan2(-inward.z);
+                    }
                 }
                 party.state.phase = PartyPhase::InCity;
                 self.push_food_log(road_transition_trace("road_in", &party, world, day));
@@ -2096,7 +2094,7 @@ impl Round {
                                     .movement = None;
                             } else if !actor.is_walking()
                                 && let Some(path) =
-                                    route_path_to_point(nav, member, actor.position_m(), target)
+                                    cart_road::path(nav, &party, actor, target, time.weekday)
                             {
                                 set_route(world, member, path);
                             }
@@ -2160,8 +2158,13 @@ impl Round {
                         }
                         if position.distance(party.gate_point) > PLACE_ARRIVE_RADIUS_M {
                             if !walking
-                                && let Some(path) =
-                                    route_path_to_point(nav, member, position, party.gate_point)
+                                && let Some(path) = cart_road::path(
+                                    nav,
+                                    &party,
+                                    &world.characters[member],
+                                    party.gate_point,
+                                    time.weekday,
+                                )
                             {
                                 set_route(world, member, path);
                             }
