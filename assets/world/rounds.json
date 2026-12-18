@@ -138,7 +138,9 @@
     {"from": "waning", "at": "workplace", "doing": "pray"},
     {"from": "lamplight", "at": "home", "doing": "sleep"},
     {"from": "waning", "at": "The Gradine", "doing": "rehearse", "only_on": ["fourth", "seventh"], "only_for": ["a5sbp", "a1clo", "a6avh"]},
-    {"from": "waning", "at": "The Great Rose and eye", "doing": "stand", "only_on": ["fourth", "seventh"], "only_for": ["a3crk"]}
+    {"from": "waning", "at": "The Great Rose and eye", "doing": "stand", "only_on": ["fourth", "seventh"], "only_for": ["a3crk"]},
+    {"from": "high_wick", "at": "The Wickmarket", "doing": "work", "only_on": ["highmarket"], "only_for": ["ar5tl"]},
+    {"from": "waning", "at": "The Wickmarket", "doing": "work", "only_on": ["highmarket"], "only_for": ["ar5tl"]}
    ]
   },
   "tavern": {

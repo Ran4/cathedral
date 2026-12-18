@@ -7766,3 +7766,6 @@ mod pillory;
 
 #[path = "checkpoints/one_shadow.rs"]
 mod one_shadow;
+
+#[path = "checkpoints/puppet_booth.rs"]
+mod puppet_booth;

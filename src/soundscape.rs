@@ -28,6 +28,7 @@ mod nave;
 mod oven;
 mod pigs;
 mod pillory;
+pub(crate) mod puppet_booth;
 pub(crate) use oven::OvenFire;
 pub(crate) use pillory::WetStrike;
 

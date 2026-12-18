@@ -24,6 +24,7 @@ mod oven;
 pub(crate) mod pillory;
 mod plan;
 mod post_mill;
+pub(crate) mod puppet_booth;
 mod ravens;
 mod reed_poles;
 mod route_boards;
@@ -151,6 +152,7 @@ impl Plugin for CityPlugin {
         ravens::install(app);
         rye::install(app);
         post_mill::install(app);
+        puppet_booth::install(app);
         scold::install(app);
         tobin::install(app);
         treadwheel::install(app);
