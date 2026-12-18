@@ -9,6 +9,7 @@ pub(crate) mod bread_board;
 mod cats;
 pub(crate) mod dev_house;
 mod gates;
+mod laundry;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
@@ -128,6 +129,7 @@ impl Plugin for CityPlugin {
         bread_board::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
+        laundry::install(app);
         missing_hen::install(app);
         ravens::install(app);
         treadwheel::install(app);
@@ -191,7 +193,7 @@ struct CityMaterials {
     lantern_glass: Handle<StandardMaterial>,
     cloth_ochre: Handle<StandardMaterial>,
     cloth_russet: Handle<StandardMaterial>,
-    /// Washing on the lines: woven linen artwork, tinted per piece by vertex brush.
+    /// Woven linen for the crane tackle and the base of the washing material.
     linen: Handle<StandardMaterial>,
     /// Awning cloth: coarse patched hemp, dyed per sheet by vertex brush.
     canvas: Handle<StandardMaterial>,
@@ -223,6 +225,8 @@ struct MeshData {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
+    /// Optional second channel. Washing carries its line and drop across tile cuts.
+    uvs_b: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
     /// Multiplied into every vertex written while it is set — the per-building
@@ -236,6 +240,7 @@ impl Default for MeshData {
             positions: Vec::new(),
             normals: Vec::new(),
             uvs: Vec::new(),
+            uvs_b: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
             brush: [1.0; 4],
@@ -304,7 +309,7 @@ impl MeshData {
     }
 
     fn into_mesh(self) -> Mesh {
-        let mesh = Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::default(),
         )
@@ -312,6 +317,9 @@ impl MeshData {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
+        if !self.uvs_b.is_empty() {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, self.uvs_b);
+        }
         if self.colors.iter().any(|color| *color != [1.0; 4]) {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         } else {
@@ -326,6 +334,7 @@ fn build_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut glass_materials: ResMut<Assets<WindowGlassMaterial>>,
+    washing_assets: Option<laundry::WashingAssets>,
     mut collision_world: ResMut<CollisionWorld>,
 ) {
     let plan = plan::load();
@@ -441,7 +450,14 @@ fn build_city(
     );
     build_street_props(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_shopfront_awnings(&mut commands, &mut meshes, &city_materials, &plan, &doors);
-    build_laundry_lines(&mut commands, &mut meshes, &city_materials, &plan);
+    let washing = build_laundry_lines(&mut commands, &mut meshes, &city_materials, &plan);
+    washing.hang(
+        &mut commands,
+        &mut meshes,
+        &city_materials.linen,
+        &materials,
+        washing_assets,
+    );
     build_hoist_gantries(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_fortifications(
         &mut commands,
@@ -7936,7 +7952,7 @@ fn build_laundry_lines(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     plan: &CityPlan,
-) {
+) -> laundry::Washing {
     let bounds: Vec<(Vec2, Vec2)> = plan
         .buildings
         .iter()
@@ -8087,7 +8103,7 @@ fn build_laundry_lines(
     };
 
     let mut rope = MeshData::default();
-    let mut cloth = MeshData::default();
+    let mut cloth = laundry::Washing::default();
     let mut strung = 0;
 
     // Street lines: strung wall to wall over the narrow streets.
@@ -8125,8 +8141,23 @@ fn build_laundry_lines(
                 };
                 let half_a = road.width_m * 0.5 + seat_a;
                 let half_b = road.width_m * 0.5 + seat_b;
-                let anchor_a = center + across * half_a;
-                let anchor_b = center - across * half_b;
+                let mut anchor_a = center + across * half_a;
+                let mut anchor_b = center - across * half_b;
+                let mut clear = (
+                    seat_a + jetty_reach(flank_a) + 0.12,
+                    half_a + half_b - seat_b - jetty_reach(flank_b) - 0.12,
+                );
+                if road.id == "tanners_slip"
+                    && segment_index == 2
+                    && flank_a.id == "named_moorings_1"
+                    && flank_b.id == flank_a.id
+                    && let Some((a, b)) = laundry::slip_seats(plan, slot)
+                {
+                    // Keep the original washing centred on the longer ropes.
+                    let extra = (a.distance(b) - half_a - half_b) * 0.5;
+                    clear = (clear.0 + extra, clear.1 + extra);
+                    (anchor_a, anchor_b) = (a, b);
+                }
                 if [0.15_f32, 0.3, 0.5, 0.7, 0.85]
                     .into_iter()
                     .any(|t| overhead_blocked(anchor_a.lerp(anchor_b, t)))
@@ -8142,10 +8173,7 @@ fn build_laundry_lines(
                     &mut cloth,
                     Vec3::new(anchor_a.x, y_a, anchor_a.y),
                     Vec3::new(anchor_b.x, y_b, anchor_b.y),
-                    (
-                        seat_a + jetty_reach(flank_a) + 0.12,
-                        half_a + half_b - seat_b - jetty_reach(flank_b) - 0.12,
-                    ),
+                    clear,
                     hash,
                 );
                 strung += 1;
@@ -8242,8 +8270,8 @@ fn build_laundry_lines(
         rope,
         "Laundry ropes",
     );
-    spawn_batch(commands, meshes, &materials.linen, cloth, "Laundry washing");
     info!("strung {strung} laundry lines");
+    cloth
 }
 
 /// One strung line: the sagging rope between two buried wall anchors and the
@@ -8252,7 +8280,7 @@ fn build_laundry_lines(
 /// overhangs have already been subtracted by the caller.
 fn add_laundry_line(
     rope: &mut MeshData,
-    cloth: &mut MeshData,
+    cloth: &mut laundry::Washing,
     start: Vec3,
     end: Vec3,
     clear: (f32, f32),
@@ -8282,6 +8310,7 @@ fn add_laundry_line(
     if corridor < 0.45 {
         return;
     }
+    cloth.begin_line(start, end);
     let count = (2 + (hash >> 11) % 4).min((corridor / 0.62) as u32).max(1);
     for piece in 0..count {
         let piece_hash = hash ^ piece.wrapping_mul(0x9E37_79B9);
@@ -8304,10 +8333,8 @@ fn add_laundry_line(
         let lean = Vec3::new(-along.y, 0.0, along.x)
             * (0.05 + ((piece_hash >> 6) % 11) as f32 / 150.0)
             * if piece_hash & 1 == 0 { 1.0 } else { -1.0 };
-        cloth.set_brush(cloth_tint(piece_hash));
-        add_cloth_piece(cloth, top, drop, lean);
+        cloth.add_cloth_piece(top, drop, lean, cloth_tint(piece_hash));
     }
-    cloth.reset_brush();
 }
 
 /// Mostly undyed linen, with the odd dull madder, ochre or grey piece.
@@ -8350,40 +8377,6 @@ fn add_rope_ribbons(rope: &mut MeshData, from: Vec3, to: Vec3, radius: f32) {
             ],
         );
     }
-}
-
-/// One washed piece pegged over the rope: a 3x2 vertex strip whose top edge
-/// rides the rope's sag and whose bottom mid-point drops and leans a little,
-/// so it hangs rather than stands.
-fn add_cloth_piece(cloth: &mut MeshData, top: [Vec3; 3], drop: f32, lean: Vec3) {
-    let bottom = [
-        top[0] - Vec3::Y * drop,
-        top[1] - Vec3::Y * (drop + 0.05) + lean,
-        top[2] - Vec3::Y * drop,
-    ];
-    let normal = (top[2] - top[0]).cross(Vec3::NEG_Y).normalize_or(Vec3::Z);
-    // The linen tile repeats seamlessly, so anchoring the sample window to the
-    // piece's position gives every sheet its own stains for free.
-    let shift = Vec2::new((top[0].x * 0.37).fract(), (top[0].z * 0.29).fract());
-    let first = cloth.positions.len() as u32;
-    for (index, point) in top.iter().chain(bottom.iter()).enumerate() {
-        let uv = Vec2::new((index % 3) as f32 * 0.5, if index < 3 { 0.0 } else { 1.0 });
-        cloth.vertex(*point, normal, uv + shift);
-    }
-    cloth.indices.extend_from_slice(&[
-        first,
-        first + 1,
-        first + 4,
-        first,
-        first + 4,
-        first + 3,
-        first + 1,
-        first + 2,
-        first + 5,
-        first + 1,
-        first + 5,
-        first + 4,
-    ]);
 }
 
 /// One computed street-gallery placement — the mirror of what
@@ -9709,6 +9702,9 @@ fn split_batch_into_tiles(data: MeshData, tile_m: f32) -> Vec<(i32, i32, MeshDat
                 tile.positions.push(data.positions[source]);
                 tile.normals.push(data.normals[source]);
                 tile.uvs.push(data.uvs[source]);
+                if let Some(uv) = data.uvs_b.get(source) {
+                    tile.uvs_b.push(*uv);
+                }
                 tile.colors.push(data.colors[source]);
                 next
             });
