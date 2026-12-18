@@ -98,16 +98,8 @@ fn petronel_walks_from_weigh_ward_to_the_gate_and_reaches_chain_well_alone() {
     let mut seed =
         cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
             .unwrap();
-    seed.characters.retain(|c| {
-        matches!(c.id.as_str(), "player" | PETRONEL | "p007z")
-            || HOUSEHOLDS.contains(&c.id.as_str())
-    });
-    seed.items
-        .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
     let player = sim::ActorId::from_raw("player");
     let id = sim::ActorId::from_raw(PETRONEL);
-    let mut world = sim::build_world(&seed, sim::WorldConfig::default());
-    let mut round = sim::Round::new();
     let defaults: crate::config::AppConfig =
         ron::from_str(include_str!("../../../default_config.ron")).unwrap();
     let settings = defaults.smart_actors.clock;
@@ -123,16 +115,73 @@ fn petronel_walks_from_weigh_ward_to_the_gate_and_reaches_chain_well_alone() {
         mode: sim::WeatherMode::from_config_name(&defaults.weather.mode).unwrap(),
         frequency: defaults.weather.frequency,
     });
-    world.shelters = std::sync::Arc::new(
+    let shelters = std::sync::Arc::new(
         sim::ShelterMap::from_json_str(include_str!("../../../assets/world/shelters.json"))
             .unwrap(),
     );
-    world.current_weather = Some(weather.sample(clock.game_days(0.)));
-    let start = world.characters[&id].position_m();
-    assert!(start.distance(Point::new(-155.6106, WALK_Y, 62.7061)) < 0.001);
-    round.seed(&mut world, nav, 0., &clock);
-    assert_eq!(world.characters[&id].position_m(), start);
-    assert!(world.places.home_of(&id).is_none());
+    let city = std::sync::Arc::new(nav.clone());
+    let start_day = |cast: &sim::WorldSeed| {
+        let mut world = sim::build_world(cast, sim::WorldConfig::default());
+        world.nav = Some(city.clone());
+        world.shelters = shelters.clone();
+        world.current_weather = Some(weather.sample(clock.game_days(0.)));
+        let start = world.characters[&id].position_m();
+        assert!(start.distance(Point::new(-155.6106, WALK_Y, 62.7061)) < 0.001);
+        let mut round = sim::Round::new();
+        round.seed(&mut world, nav, 0., &clock);
+        assert_eq!(world.characters[&id].position_m(), start);
+        assert!(world.places.home_of(&id).is_none());
+        (world, round)
+    };
+
+    // Let the full town pick its nine keepers first. Without Gile Dask
+    // the reduced cast puts Petronel on the Chain Well curb at seeding
+    // and replaces her entire round. Also capture the actual first walk
+    // before thinning the cast for the continuous day below.
+    let gate = post("The River Gate");
+    let (posts, morning_path) = {
+        let (mut town, mut day) = start_day(&seed);
+        let posts = day.sources().to_vec();
+        assert_eq!(posts.len(), 9);
+        assert!(
+            posts
+                .iter()
+                .all(|s| s.keeper.is_some() && s.keeper.as_ref() != Some(&id))
+        );
+        let mut tick = 0_u32;
+        loop {
+            let now = f64::from(tick) * DT;
+            assert!(now < 10., "no morning walk in the full town");
+            let before = town.characters[&id].position_m();
+            if tick.is_multiple_of(4) {
+                town.current_weather = Some(weather.sample(clock.game_days(now)));
+                sim::round::tick(
+                    &mut day,
+                    &mut town,
+                    nav,
+                    &clock,
+                    now,
+                    &player,
+                    &Default::default(),
+                );
+            }
+            if let Some(walk) = &town.characters[&id].state.movement {
+                assert_eq!(round_destination(&town, &day), Some(gate));
+                break (posts, walk.path.clone());
+            }
+            town.step_movement(DT, nav, Some(before));
+            tick += 1;
+        }
+    };
+    seed.characters.retain(|c| {
+        matches!(c.id.as_str(), "player" | PETRONEL | "p007z")
+            || HOUSEHOLDS.contains(&c.id.as_str())
+            || posts.iter().any(|s| s.keeper.as_ref() == Some(&c.id))
+    });
+    seed.items
+        .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
+    let (mut world, mut round) = start_day(&seed);
+    assert_eq!(round.sources(), posts.as_slice());
     let other = sim::ActorId::from_raw("p007z");
     assert_eq!(
         round.leads_of(&other, clock.at(0.))[0].label,
@@ -148,7 +197,6 @@ fn petronel_walks_from_weigh_ward_to_the_gate_and_reaches_chain_well_alone() {
     let mut bend = false;
     let mut full_file = false;
     let mut steps = Vec::new();
-    let gate = post("The River Gate");
     let mut last = [gate; COUNT];
     let mut slow_last = [gate; COUNT];
     let mut tick = 0_u32;
@@ -184,6 +232,15 @@ fn petronel_walks_from_weigh_ward_to_the_gate_and_reaches_chain_well_alone() {
                     now,
                     &player,
                     &Default::default(),
+                );
+            }
+            if office == Office::Dayspring
+                && distance == 0.
+                && let Some(walk) = &world.characters[&id].state.movement
+            {
+                assert_eq!(
+                    walk.path, morning_path,
+                    "the reduced cast changed the morning walk"
                 );
             }
             world.step_movement(DT, nav, Some(before));
@@ -270,14 +327,7 @@ fn petronel_walks_from_weigh_ward_to_the_gate_and_reaches_chain_well_alone() {
                     "{target} reached in {:.1}s after {distance:.1} m",
                     now - bell
                 );
-                assert!(
-                    distance
-                        > if office == Office::Dayspring {
-                            250.
-                        } else {
-                            480.
-                        }
-                );
+                assert!(distance > 480., "{target} in only {distance:.1} m");
                 if office == Office::Lamplight {
                     break;
                 }
