@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/053_walkers_become_lanterns.md",
+            "when": "2026-12-18T0813"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/055_the_wind_takes_hold_of_the_washing.md",
+            "when": "2026-12-18T0803"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/040_the_bold_pigeon_of_the_bellstand.md",
+            "when": "2026-12-18T0801"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/046_this_weeks_tune.md",
+            "when": "2026-12-18T0717"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/039_petronels_pigs_know_their_doors.md",
             "when": "2026-12-18T0655"
         },
