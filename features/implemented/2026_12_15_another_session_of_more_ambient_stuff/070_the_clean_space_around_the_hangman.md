@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Evening round, crowd response, ale and tests written. Awaiting the shared build, simulation and visual check.
+Status: Implemented and verified (2026-12-18)
 
 # 70. The clean space around the hangman
 
-*Small dramas, no quests* · S · [Article n70](../index.html#n70) · [Sketch](../sketches/070.webp)
+*Small dramas, no quests* · S · Simulation · [Article n70](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n70) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/070.webp)
 
 At Lamplight, give Gile of Harne a pot of ale among the crowd outside
 the Bell and Ladle on the Bellstand. Let the other townsfolk leave
@@ -46,21 +46,10 @@ step over the checked paving. Never move a body by rewriting its
 position. Leave conversations, custody, explicit trips, shelter,
 food, water, work and supply errands in charge of their walkers.
 
-## Checks for review
+## Implementation and verification
 
-- Check the named route across the week, the two kinds of optional
-  target, a walker already committed to a spot, a stander within
-  three metres, a player beside him and a change of office.
-- Start the complete town at High Wick on Fifth. Gile starts hungry
-  by the River Gate. Let him eat at his door before he leaves in the
-  Waning. Use the shipped case, nav, needs, nine ordinary well keepers
-  and working counters. Follow the walk across town, measure real
-  neighbours and the moving gap, reload during the visit and follow
-  the return into the passage.
-- Check the actual hand rig and the removal of the pot. Use private
-  checkpoints of the full walk for a silent hidden inspection of
-  the crowd before and after a shift, the pot from inside the gap,
-  and the passage after curfew. Verify each capture's clock.
+Gile's position at the Ladle now controls both the pot and the
+gap, even after a reload. Essential trips can still cross the gap.
 
 The early simulation filter is `hangman::` in the `checkpoints`
 integration tests. The full walk checks the chosen and routed ends
@@ -70,6 +59,44 @@ three metres clear. Set `CATHEDRAL_70_EVIDENCE_DIR` to a private
 temporary directory to export `first`, `shifted`, `returning` and
 `home` from that walk. The test writes nothing by default.
 
-The wider `hangman` filter also covers redrawing a random destination,
-a street junction inside the gap and the left-hand grip. Run the
-round content and hand catalogue checks alongside it.
+### The walk on Fifth
+
+`ambient-070-sim-20261218-01` passed 22/22 on `18e11c0`. The town
+kept all nine well keepers and Renna at her counter. Gile started
+hungry by the River Gate at 12:00, ate at his door and was still
+walking at 18:00. He covered 1,303.9 m.
+
+| Checkpoint | Time | Observation |
+| --- | --- | --- |
+| `first` | 18:48:49 | 25 neighbours within 11 m, nearest 3.87 m away. |
+| `shifted` | 19:03:51 | After a 2.50 m shift, 26 neighbours within 11 m, nearest 3.30 m away. |
+| `returning` | 21:01:46 | Walking to Bellfoot Passage. |
+| `home` | 21:06:44 | At his lodging. He stayed there for over ten simulation seconds. |
+
+After reload the player stood undisturbed 1.20 m from Gile. The
+walk tracked 16 wandering neighbours. Separate tests covered the
+week, random and social destinations, a route ending inside the
+gap, a committed walk interrupted early and a stander stepping away.
+
+### Shared game checks
+
+`ambient-070-081-082-083-20261218-01` on `23f4b62` passed all 17
+#70 checks in a hidden, silent run with the fake backend. The five
+1920×1080 views below were reviewed after warm-up. Times are from
+the 1× capture clock in clear weather. Distances above are from the saves.
+
+| Time | View |
+| --- | --- |
+| 18:51:09 | `first` shows Gile left of the crosshair, with bare paving between him and the crowd. |
+| 18:51:59 | `pot` shows the handle at his left hand and the ale inside the rim. |
+| 19:06:14 | `shifted` shows Gile and the gap right of the crosshair from the same camera. |
+| 21:04:06 | `returning` shows him on the way back with his lantern. |
+| 21:09:11 | `home` identifies Gile in the covered passage. It is too dark to read his grip. |
+
+An unrelated test compile error (E0596) stopped the first test run.
+`ambient-070-081-082-083-20261218-02` on `413f842` retained the same
+binary and views and passed 29/29 game tests. The four `70-hand`
+tests checked the models, the upright pot on Gile's left palm,
+right-hand offers, pot removal and restored carry. The shared
+`70-83-hand` test kept the pot and well pail on separate people
+even with a stale pail claim on Gile.
