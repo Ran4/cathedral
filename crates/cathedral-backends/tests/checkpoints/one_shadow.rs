@@ -125,9 +125,46 @@ fn projection(t: WorldTime, feet: Vec3) -> Shadow {
     }
 }
 
-fn observe(city: &mut City, feet: Vec3) {
+// Engine::poll runs the round *before* accepting commands. Deliver the
+// host frame halfway between rounds, then check the very next 20 Hz tick.
+// In particular, a fresh observation on load must precede that first tick.
+#[track_caller]
+fn player_tick(city: &mut City, commands: Vec<EngineCommand>) {
+    let before = game(city);
+    let previous_step = city.step_seconds;
+    let due = city.now + STEP;
+    city.step_seconds = STEP / 2.0;
+    city.step(commands);
+    assert_eq!(game(city), before, "round advanced before the next tick");
+    city.step_seconds = due - city.now;
+    city.step(vec![]);
+    city.step_seconds = previous_step;
+}
+
+#[track_caller]
+fn observe(city: &mut City, feet: Vec3) -> Shadow {
     let sample = projection(clock(city), feet);
-    city.step(vec![EngineCommand::PlayerShadow(Some(sample))]);
+    player_tick(city, vec![EngineCommand::PlayerShadow(Some(sample))]);
+    sample
+}
+
+#[track_caller]
+fn expect_behind(city: &mut City) {
+    let sample = observe(city, FEET);
+    let world = city.engine.world();
+    let player = &world.characters[PLAYER];
+    assert_eq!(
+        game(city).map(|g| (g.stage, g.head)),
+        Some((Stage::Behind, sample.head)),
+        "#98 first round after {sample:?} at {:?}, sky {:?}, player {:?} yaw {:.1}°, \
+         children {:?}, jobs {:?}",
+        clock(city),
+        world.current_weather,
+        player.position_m(),
+        player.facing_yaw().to_degrees(),
+        positions(city),
+        CHILDREN.map(|id| city.engine.round().errand_debug(&ActorId::from_raw(id)))
+    );
 }
 
 fn time_of_day(city: &City) -> f64 {
@@ -278,29 +315,36 @@ fn clear_waning_two_real_walks_one_moving_shadow_and_a_single_count() {
     observe(&mut city, FEET);
     assert!(game(&city).is_none(), "facing away");
     let turn = look(&mut city, FEET, -104.0);
-    city.step(vec![turn, EngineCommand::PlayerShadow(None)]);
+    player_tick(&mut city, vec![turn, EngineCommand::PlayerShadow(None)]);
     assert!(game(&city).is_none(), "no light");
     let mut stale = projection(clock(&city), FEET);
     stale.day -= 1;
-    city.step(vec![EngineCommand::PlayerShadow(Some(stale))]);
+    player_tick(&mut city, vec![EngineCommand::PlayerShadow(Some(stale))]);
     assert!(game(&city).is_none(), "yesterday's sun");
     let mut short = projection(clock(&city), FEET);
     short.head = FEET + Vec3::X * 1.5;
-    city.step(vec![EngineCommand::PlayerShadow(Some(short))]);
+    player_tick(&mut city, vec![EngineCommand::PlayerShadow(Some(short))]);
     assert!(game(&city).is_none(), "short or spurious projection");
     let correction = FEET + Vec3::Z * 0.34;
-    observe(&mut city, FEET);
-    assert_eq!(game(&city).unwrap().stage, Stage::Behind);
+    expect_behind(&mut city);
     interruptions(&city);
 
     // The pair have to get behind the new position. No teleport to the
     // target, even on the poll that shortens or replaces either route.
     for _ in 0..5 {
-        observe(&mut city, FEET);
+        expect_behind(&mut city);
     }
     let stride = look(&mut city, correction, -104.);
     let shadow = projection(clock(&city), correction);
-    city.step(vec![stride, EngineCommand::PlayerShadow(Some(shadow))]);
+    player_tick(
+        &mut city,
+        vec![stride, EngineCommand::PlayerShadow(Some(shadow))],
+    );
+    assert_eq!(
+        game(&city).map(|g| (g.stage, g.head)),
+        Some((Stage::Behind, shadow.head)),
+        "both children must follow the player's step"
+    );
     let mut stages = vec![Stage::Behind];
     let mut count = 0;
     let mut counted_at = 0.;
@@ -386,13 +430,16 @@ fn interruptions(city: &City) {
     let bytes = city.capture();
     let resume = || City::restored(&bytes, city.spatial_seq).unwrap();
     let mut lost = resume();
-    lost.step(vec![EngineCommand::PlayerShadow(None)]);
+    lost.step(vec![]);
     assert!(game(&lost).is_none(), "no borrowed light on reload");
     let mut lost = resume();
-    observe(&mut lost, FEET);
-    assert_eq!(game(&lost).unwrap().stage, Stage::Behind);
+    expect_behind(&mut lost);
+    player_tick(&mut lost, vec![EngineCommand::PlayerShadow(None)]);
+    assert!(game(&lost).is_none(), "light lost during the approach");
+    let mut lost = resume();
+    expect_behind(&mut lost);
     let flee = look(&mut lost, FEET + Vec3::X * 4.0, -104.);
-    lost.step(vec![flee]);
+    player_tick(&mut lost, vec![flee]);
     assert!(game(&lost).is_none(), "lost player");
     for _ in 0..120 {
         lost.step(vec![]);
@@ -400,11 +447,16 @@ fn interruptions(city: &City) {
     assert!(at_stalls(&lost));
 
     let mut rain = resume();
+    expect_behind(&mut rain);
     let spot = projection(clock(&rain), FEET);
-    rain.step(vec![
-        sky(WeatherKind::Rain),
-        EngineCommand::PlayerShadow(Some(spot)),
-    ]);
+    player_tick(
+        &mut rain,
+        vec![
+            sky(WeatherKind::Rain),
+            EngineCommand::PlayerShadow(Some(spot)),
+        ],
+    );
+    assert!(game(&rain).is_none(), "rain interrupted the approach");
     observe(&mut rain, FEET);
     assert_eq!(
         rain.engine.world().current_weather.unwrap().kind,
@@ -413,7 +465,7 @@ fn interruptions(city: &City) {
     assert!(game(&rain).is_none(), "wet paving with a stale sun report");
     let mut duty = resume();
     for _ in 0..8 {
-        observe(&mut duty, FEET);
+        expect_behind(&mut duty);
     }
     let id = ActorId::from_raw(CHILDREN[0]);
     let home = duty.engine.world().places.home_of(&id).unwrap().id.clone();
