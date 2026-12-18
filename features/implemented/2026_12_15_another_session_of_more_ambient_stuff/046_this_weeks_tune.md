@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-18). Shared build and verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 46. This week’s tune
 
-*The city by ear* · S · Sound · [Article n46](../index.html#n46) · [Sketch](../sketches/046.webp)
+*The city by ear* · S · Sound · [Article n46](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n46) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/046.webp)
 
 Let a wordless tune spread a ward a day. On Bellday someone in the Reed
 Ward hums it. On Second a porter at the Tallage knows it, and by Highmarket
@@ -54,13 +54,31 @@ them. No recorded words, external services or asset downloads.
   contours, voice colour and headroom, and mix samples through a dialogue
   duck and recovery without opening any sound device. No screenshots.
 
-## Verification handoff
+## Result
 
-Run `cargo test --workspace --locked soundscape::weekly_tune::tests::`
-in the shared `cathedral-alibi-build` job. The six tests use the baked
-navigation points and Bevy’s body scheduler. The stereo test feeds a real
-spatial player into Rodio’s in-memory mixer at 44,100 Hz and reads both
-channels while the production one-shot system controls the sink. Rodio is
-the version already locked for Bevy, exposed directly for tests only.
-All six 22,050 Hz source clips are generated in memory. There are no new
-LFS objects to upload.
+The 40% worker completed `ambient-046-audio-20261218-01` on
+`5316fca20791b78a6195c0549c53de76aa6481de` with exit code 0.
+The locked offline workspace run selected the `cathedralbevy` binary and
+`soundscape::weekly_tune::tests::`. All six named tests passed in 0.60 s,
+with none ignored. The game stayed closed and no audio device was opened.
+All six clips are generated in memory and need no LFS objects.
+
+- `six_decoded_hums_carry_the_notes_breath_and_two_voice_colours`
+  decoded all six 22,050 Hz mono sources and checked each note, the
+  110 ms breath, attacks, releases, level and second harmonic.
+- `seven_shipped_stops_share_a_tune_until_bellday_and_cinder_stays_quiet`
+  checked the seven baked places and the three-week cycle, including
+  the pitch of each new week's first cached phrase.
+- `only_the_singers_ward_and_the_four_daylight_offices_can_start_a_hum`
+  checked every office and the two sides of the Cinder and Wick boundary.
+- `walking_leaving_earshot_or_changing_day_cancels_the_wait` checked
+  motion, the missing clock, day changes and the 10 m limit in 3D.
+- `a_cough_holds_the_floor_then_two_neighbours_take_turns_on_long_cooldowns`
+  exercised the body scheduler at normal and accelerated city time.
+  The cough reserved 12 seconds, then two voices took turns and the first
+  voice reused its clip.
+- `offline_stereo_mix_pans_falls_with_distance_and_ducks_then_recovers`
+  read 50 ms blocks from a 44,100 Hz Rodio stereo mixer while the game's
+  one-shot system controlled the spatial sink. Changing sides swapped
+  channels. At 9 m the measured level was 4.5–8.5% of the 1 m level.
+  Conversation took the level down to 6–12% before it recovered above 85%.
