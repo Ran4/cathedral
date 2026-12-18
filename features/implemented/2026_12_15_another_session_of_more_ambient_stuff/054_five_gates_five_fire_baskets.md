@@ -1,8 +1,8 @@
-Status: Code and focused tests ready (2026-12-18). Shared build, test results and visual review pending.
+Status: Implemented and verified (2026-12-18)
 
 # 54. Five gates, five fire baskets
 
-*Night, wind and weather* · S · [Article n54](../index.html#n54) · [Sketch](../sketches/054.webp)
+*Night, wind and weather* · S · [Article n54](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n54) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/054.webp)
 
 At dusk put an iron basket of burning logs in each of the five gate
 vaults. Throw sparks and warm light up the stone. At the Harne Gate
@@ -21,7 +21,7 @@ Keep the collision export, navigation, gate mechanisms and all routes intact.
 
 | Gate | X, Z in metres | Siting |
 |---|---|---|
-| Wool | −18.35, 355.40 | Under the store, off the west approach |
+| Wool | −30.65, 355.40 | Against tower 2, opposite the route map |
 | Stone | 348.40, 105.65 | Beyond the inward swing, against tower 2 |
 | Harne | 16.65, −464.35 | Right of the outward view, across from the tower door |
 | River | −355.40, −110.15 | Outboard of the hinges and lifting bar |
@@ -72,3 +72,64 @@ No scheduled cues or actor percepts.
   views at all five gates, two distinct frames at Harne, then the same
   stone as the fire sinks, glows red and goes cold. Check recorded game
   times, days and speed at capture. Discard the warm-up.
+
+## Result
+
+Five iron baskets share meshes for grates, logs and coals. One batch
+draws nearby flames and sparks. Each fire has its own flicker and
+shadowless light. One clock drives the light and the fireplace loop.
+The moon, lanterns, scheduled sounds, routes and collision data are unchanged.
+
+The first review on `a2761c6` found dark masonry and a fire in front of
+the Wool map. Reversing triangle winding on just the five faces beside
+the fires lets the double-sided stone take light from the baskets.
+Wool's basket, light and sound moved together to the opposite tower.
+
+### Checks on e941653
+
+The 40% worker built the game and passed all 35 selected tests in
+`ambient-054-058-recheck-20261218-02`, including all six for #54.
+
+- Rays from each light hit the front of the rendered wall 0.84–0.85 m
+  away. Rims cleared the roads by at least 2.28 m. Wool's rim stood
+  12.62 m from the plane of the board. Checks included all four moving
+  leaves, the bar, the full fade, sparks, point lights and cold iron.
+- `each_gate_owns_one_local_loop_until_the_watch` checked all five
+  sources, gain and range.
+  `harne_crackles_round_the_corner_ducks_recovers_and_burns_out_in_stereo`
+  decoded the 44.1 kHz recording into a stereo mixer in memory. Behind
+  the tower, out of sight of the post, RMS was 6.1% of the near level.
+  Speech reduced the near level to 22.6%, with recovery above 97%.
+  Midnight gave 40% and the Watch silence. The loop crossed the 12 s
+  seam without a dropout.
+
+### Renn on the ordinary clock
+
+`renn_skell_harne_round_trip_on_the_shipped_clock` used the full town,
+all nine well keepers and day 2 at 07:00, 3,600 seconds/day, 1×.
+From his actual start 447.9 m away in a straight line, Renn walked
+1,483.1 m to the post by 11:47. He left at 13:38, sought food and
+returned by 15:43. At 18:00 he was 12.3 m from the basket. By 18:02
+he was back on post. The separate encounter check measured a closest
+distance of 6.2 m to the lit basket and 417.8 of 450 seconds standing
+within 9 m, totalling 167.12 game minutes across his stops. He headed
+home at 21:00 and arrived on day 3 at 01:25.
+
+### Visual review
+
+The hidden, muted debug run used clear weather and the fake backend.
+Of 15 distinct 1920 × 1080 captures after warm-up, 14 showed the intended
+view. All five fires lit the limestone orange between 20:15 and 20:37.
+At Harne the sparks and flames moved between frames. In the closer view
+the flame shrank by 23:11, only red coals remained at 03:40 and the iron
+and logs were cold by 08:26. Stone, Wool and Reed also showed cold
+baskets against textured masonry. The whole Wool map was visible at
+08:41. The run used 480 seconds/day and 10× for the fading fire and
+embers. Renn's presence was measured separately in the route test.
+
+The 08:34 River view was obscured during the accelerated opening. The
+bar and leaves take 9.039 real seconds to open. On the same binary,
+`ambient-054-river-20261218-03` started at Dayspring with the gate
+open, 3,600 seconds/day and 1×. All three views from walkable ground
+at 07:16:48–07:17:51 showed cold iron, logs and stone clearly, including
+the original angle.
