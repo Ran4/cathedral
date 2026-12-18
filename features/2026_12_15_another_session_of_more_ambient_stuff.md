@@ -17,11 +17,7 @@ TODO.md
 
 ## A
 
-- **5. The eight who sit all day** — *People stop being mannequins*
 - **6. One foot against the wall** — *People stop being mannequins*
-- **7. Eleven limps, each its own** — *People stop being mannequins*
-- **12. The candle goes up to bed** — *Doors, windows and what leaks out*
-- **45. The oven horn** — *The city by ear*
 
 ## B
 
