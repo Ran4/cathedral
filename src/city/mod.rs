@@ -8,6 +8,7 @@
 pub(crate) mod bread_board;
 mod cats;
 pub(crate) mod dev_house;
+pub(crate) mod dung_heap;
 pub(crate) mod gate_fires;
 mod gates;
 mod laundry;
@@ -132,6 +133,7 @@ impl Plugin for CityPlugin {
         bread_board::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
+        dung_heap::install(app);
         laundry::install(app);
         missing_hen::install(app);
         ravens::install(app);

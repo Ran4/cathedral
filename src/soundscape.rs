@@ -3845,7 +3845,17 @@ fn update_virtualized_loops(
         }
     }
 
-    for emitter in STATIC_EMITTERS {
+    // One extra waste source follows the heap, sharing the other three's
+    // daylight, weather, range, virtualisation and speech mix.
+    let heap_flies =
+        crate::city::dung_heap::fly_position(clock.as_deref()).map(|position| StaticEmitter {
+            key: 39,
+            sound: SoundscapeSound::FliesAtWaste,
+            position,
+            schedule: EmitterSchedule::WarmDayWaste,
+            priority: 18,
+        });
+    for emitter in STATIC_EMITTERS.into_iter().chain(heap_flies) {
         let overridden =
             work_kind_for_sound(emitter.sound).is_some_and(|kind| work.0.contains_key(&kind));
         let ravens_scattered =
@@ -4204,6 +4214,7 @@ fn signed_unit(hash: u64) -> f32 {
 mod tests {
     use super::*;
 
+    mod dung_heap;
     mod gate_fire_audio;
 
     #[test]
