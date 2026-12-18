@@ -14,14 +14,10 @@ TODO.md
 
 ## S
 
-- **28. Averil’s twenty loaves, going down** — *The market sells something*
-- **35. A horse in front of the cart** — *Animals and green things*
-- **36. Ten people, one missing hen** — *Animals and green things*
 - **38. The ravens go to work** — *Animals and green things*
 - **39. Petronel’s pigs know their doors** — *Animals and green things*
 - **40. The bold pigeon of the Bellstand** — *Animals and green things*
 - **41. The cats keep to the sun** — *Animals and green things*
-- **43. The willow that missed the river** — *Animals and green things*
 - **46. This week’s tune** — *The city by ear*
 - **48. The cock that cannot tell time** — *The city by ear*
 - **49. The bad fiddler of Crookneck Lane** — *The city by ear*
