@@ -415,9 +415,9 @@ fn glove(m: &mut MeshData) {
     );
     // Unequal fingers curl a little towards the palm. Separate the tips
     // so the spread reads against the passage even at walking distance.
-    for (i, len) in [0.111, 0.125, 0.114, 0.083].into_iter().enumerate() {
+    for (i, len) in [0.111_f32, 0.125, 0.114, 0.083].into_iter().enumerate() {
         let x = (i as f32 - 1.5) * 0.035;
-        let finger = |(t, r)| {
+        let finger = |(t, r): (f32, f32)| {
             (
                 vec3(x * (1. + 0.39 * t), -0.23 - len * t, -0.046 * t * t),
                 Vec3::X * r,
