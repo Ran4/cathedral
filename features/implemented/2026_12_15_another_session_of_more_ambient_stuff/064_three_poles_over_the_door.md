@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-18). Integrated tests and street views pending.
+Status: Implemented and verified (2026-12-18)
 
 # 64. Three poles over the door
 
-*Rites and small superstitions* · S · [Article n64](../index.html#n64) · [Sketch](../sketches/064.webp)
+*Rites and small superstitions* · S · [Article n64](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n64) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/064.webp)
 
 Hang five river poles above the Alder Moorings’ door on Maren’s Slip,
 one for each boatman the family has buried. The oldest is black and cracked.
@@ -68,3 +68,32 @@ simulation and no save writer. Discard the warm-up. Check ten distinct
 * Approach Averil’s door obliquely to see through the three empty pairs
   of hooks. Check all six neighbouring doors, particularly the narrow
   view down Ewart’s lane and the single row under Tobin’s overhang.
+
+## Verification on 2026-12-18
+
+The 40% worker ran `ambient-066-064-061-075-20261218-02` on integrated
+revision `de1a7732053068b89629052e6da3d87dbe5da857`. All 55 selected game
+tests passed, including all three under `city::reed_poles::tests::`.
+
+* `street_batches_match_the_warehouse_and_actual_household_doors`
+  found the 17 shafts on the eight baked door edges. Both sets of seats
+  meet the poles within 2 mm. Averil’s irons have no wood across them.
+* `the_slip_and_the_shipped_lanes_have_a_clear_approach_below_the_racks`
+  checked the walk from the street to each threshold, the Moorings yard
+  and the clearances around windows, doors and overhanging storeys.
+* `the_oldest_pole_has_a_black_surface_and_an_open_split_facing_the_street`
+  checked the black outer faces, recessed cut and exposed lip.
+
+Inspected ten distinct 1920 × 1080 views on foot after discarding the
+warm-up. The hidden, silent run used the fake backend, static daylight
+and an empty, read-only save directory. In `slip` the rack is visible
+across the street. In `moorings` two upright iron straps carry five
+staggered shafts clear of the shutters. The facade is in shadow. Looking
+up in `split` shows the jagged line of exposed grain across the black
+shaft. In `skell_empty` the wall is visible between the two sets of
+three open hooks.
+
+`gile_three`, `wyn_three` and `idonea_three` each show three forked
+ends. `tobin_one` shows the single shaft tucked below the overhang.
+`ewart_lane` shows both supports from underneath in the narrow gap
+between houses. `hobbe_one` shows one pole clear of both windows.
