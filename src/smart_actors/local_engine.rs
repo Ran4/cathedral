@@ -389,6 +389,14 @@ pub struct LocalEngine {
 }
 
 impl LocalEngine {
+    /// Street geometry is built before the handshake. Borrow the very
+    /// same door nodes and resident paths that the round will use.
+    pub(crate) fn navigation(&self) -> Option<&NavData> {
+        self.world()
+            .and_then(|world| world.nav.as_deref())
+            .or_else(|| self.seed.as_ref()?.config.nav.as_deref())
+    }
+
     /// The single parsed map moves from the pending seed into the live sim at
     /// handshake time. Debug rendering borrows it here instead of loading or
     /// maintaining another coordinate source.

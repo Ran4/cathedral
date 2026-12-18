@@ -69,7 +69,7 @@ pub struct SpeechAnchor(pub ActorId);
 pub(crate) struct NameAnchor(ActorId);
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ActorNameLabel(ActorId);
+pub(crate) struct ActorNameLabel(pub(super) ActorId);
 
 /// Small animated thought bubble projected above one actor's head.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -574,6 +574,7 @@ fn spawn_actor(
 /// Projects actor name anchors to screen space, producing billboarded labels.
 pub(crate) fn position_actor_name_labels(
     mirror: Res<WorldMirror>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
     mut labels: Query<(
@@ -606,7 +607,9 @@ pub(crate) fn position_actor_name_labels(
         // strangerhood string test are paid only by the couple of dozen
         // anchors that could possibly qualify — not by the whole cast, most of
         // which is hundreds of metres away. Same visible set either way.
-        if distance_squared > MAX_NAME_LABEL_DISTANCE_M * MAX_NAME_LABEL_DISTANCE_M {
+        if distance_squared > MAX_NAME_LABEL_DISTANCE_M * MAX_NAME_LABEL_DISTANCE_M
+            || doors.as_ref().is_some_and(|doors| doors.hidden(&anchor.0))
+        {
             continue;
         }
         let stranger = mirror
@@ -693,6 +696,7 @@ pub(crate) fn position_actor_name_labels(
 pub(crate) fn update_thinking_indicators(
     time: Res<Time>,
     runtime: Res<SmartActorRuntime>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
     mut indicators: Query<(&ThinkingIndicator, &mut Text, &mut Node, &mut Visibility)>,
@@ -705,7 +709,9 @@ pub(crate) fn update_thinking_indicators(
         }
         return;
     };
-    let active_actor = runtime.thinking_actor();
+    let active_actor = runtime
+        .thinking_actor()
+        .filter(|id| !doors.as_ref().is_some_and(|doors| doors.hidden(id)));
     // At most one actor thinks at a time; only its anchor is worth resolving
     // (an N-entry map here cloned every actor id every frame).
     let active_position = active_actor.and_then(|actor_id| {

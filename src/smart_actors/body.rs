@@ -2733,6 +2733,7 @@ pub(crate) struct PoseTimer {
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
     clock: Option<Res<super::WorldClockState>>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     hush: Option<Res<crate::soundscape::OxHush>>,
     drinkers: Option<Res<super::hands::OxDrinkers>>,
     inbox: Res<MovementInbox>,
@@ -2764,6 +2765,9 @@ pub(crate) fn animate_body_pose(
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
     for (entity, actor_id, transform, _, state) in roots.iter() {
+        if doors.as_ref().is_some_and(|doors| doors.hidden(actor_id)) {
+            continue;
+        }
         let distance_sq = camera_position.distance_squared(transform.translation);
         if distance_sq < TIER_A_DISTANCE_M * TIER_A_DISTANCE_M {
             tier_a_candidates.push((distance_sq, entity));
@@ -2796,7 +2800,9 @@ pub(crate) fn animate_body_pose(
         let distance_sq = camera_position.distance_squared(transform.translation);
         let tier = if tier_a.contains(&entity) {
             PoseTier::A
-        } else if distance_sq < TIER_B_DISTANCE_M * TIER_B_DISTANCE_M {
+        } else if distance_sq < TIER_B_DISTANCE_M * TIER_B_DISTANCE_M
+            && !doors.as_ref().is_some_and(|doors| doors.hidden(actor_id))
+        {
             PoseTier::B
         } else {
             PoseTier::C
@@ -2911,6 +2917,14 @@ pub(crate) fn animate_body_pose(
                 target_yaw_rate = angle_delta(history.prev_yaw, history.cur_yaw)
                     / MOVEMENT_TICK_SECONDS as f32;
             }
+        }
+        // The last metres to a house and the first ones back out belong
+        // to the puppet. Never put them into the movement inbox.
+        if let Some((phase, pace)) = doors.as_ref().and_then(|d| d.gait(actor_id)) {
+            gait_phase = phase;
+            speed = pace;
+            phase_rate = 0.;
+            target_yaw_rate = 0.;
         }
         // The sim measures travel in adult strides. Leg length is fixed
         // for the lifetime of the rig, so converting both phase and rate

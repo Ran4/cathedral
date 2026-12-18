@@ -12,6 +12,7 @@ pub(crate) mod dung_heap;
 mod fishing_rod;
 pub(crate) mod gate_fires;
 mod gates;
+pub(crate) mod home_doors;
 mod laundry;
 mod market_stalls;
 mod marks;
@@ -360,6 +361,7 @@ fn build_city(
     mut glass_materials: ResMut<Assets<WindowGlassMaterial>>,
     washing_assets: Option<laundry::WashingAssets>,
     mut collision_world: ResMut<CollisionWorld>,
+    engine: Option<NonSend<crate::smart_actors::local_engine::LocalEngine>>,
 ) {
     let plan = plan::load();
     commands.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
@@ -406,6 +408,7 @@ fn build_city(
         &plan,
         &doors,
         &mut collision_world,
+        engine.as_ref().and_then(|engine| engine.navigation()),
     );
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
@@ -963,6 +966,7 @@ fn door_edges() -> HashMap<String, usize> {
         .expect("the committed navigation.json parses")
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_buildings(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -971,12 +975,14 @@ fn build_buildings(
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
+    nav: Option<&cathedral_sim::NavData>,
 ) -> (usize, Vec<smoke::ChimneyAnchor>) {
     let mut walls = BTreeMap::<WallKind, MeshData>::new();
     let mut roofs = BTreeMap::<RoofKind, MeshData>::new();
     let mut windows = MeshData::default();
     let mut rooms = MeshData::default();
     let mut doors = MeshData::default();
+    let mut homes = home_doors::Builder::new(nav);
     let mut shutters = shutters::Shutters::default();
     let mut frames = MeshData::default();
     let mut timber_frames = MeshData::default();
@@ -1086,6 +1092,7 @@ fn build_buildings(
                 &mut openings[edge],
             );
         }
+        homes.mark(building, &mut openings, &cut_profile);
         match &bands {
             Some(bands) => {
                 for band in bands {
@@ -1176,6 +1183,7 @@ fn build_buildings(
         doors,
         "Ombreval doors",
     );
+    homes.spawn(commands, meshes, &materials.timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
         commands,
@@ -1208,6 +1216,7 @@ fn building_tint(building: &Building) -> [f32; 3] {
 enum OpeningKind {
     Window { shutters: bool },
     Door,
+    HomeDoor,
 }
 
 /// One rectangular hole in one façade edge, in edge-local coordinates:
@@ -2447,7 +2456,7 @@ fn add_facade_openings_on(
                         shutters.add(frames, wall_point, normal2, opening);
                     }
                 }
-                OpeningKind::Door => {
+                OpeningKind::Door | OpeningKind::HomeDoor => {
                     // Sampled where the threshold slab actually lies — 0.3 m
                     // out from the wall face — which for a Cut-margin door is
                     // the outermost flag lane, never a feathered strip end.
@@ -2673,15 +2682,20 @@ fn add_door_module(
     let foot_y = base_y + ground_lift;
     let leaf_height = height - ground_lift;
     let center_y = foot_y + leaf_height * 0.5;
-    add_facade_panel(
-        doors,
-        wall_point - normal2 * (OPENING_DEPTH - 0.03),
-        center_y,
-        direction,
-        normal,
-        width + 0.06,
-        leaf_height + 0.04,
-    );
+    let seat = wall_point - normal2 * (OPENING_DEPTH - 0.03);
+    if opening.kind == OpeningKind::HomeDoor {
+        home_doors::recess(doors, seat, foot_y, normal, width, leaf_height);
+    } else {
+        add_facade_panel(
+            doors,
+            seat,
+            center_y,
+            direction,
+            normal,
+            width + 0.06,
+            leaf_height + 0.04,
+        );
+    }
     add_reveal(
         frames,
         wall_point,

@@ -115,6 +115,7 @@ struct TargetHit {
 /// Run this after transform propagation and before collecting interaction input.
 pub fn update_actor_focus(
     mut focus: ResMut<ActorFocus>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     actors: Query<(Entity, &ActorId, &ActorTarget, &GlobalTransform)>,
@@ -151,8 +152,11 @@ pub fn update_actor_focus(
     let cull_radius = ACTOR_FOCUS_RADIUS_M + 2.0;
     let mut actor_records: Vec<_> = actors
         .iter()
-        .filter(|(_, _, _, transform)| {
+        .filter(|(_, id, _, transform)| {
             transform.translation().distance_squared(body_origin) <= cull_radius * cull_radius
+                && doors.as_ref().is_none_or(|doors| {
+                    doors.within_reach(id, body_origin, ACTOR_FOCUS_RADIUS_M)
+                })
         })
         .map(|(entity, actor_id, target, transform)| {
             let (center, half_extents) = world_aabb(*target, transform);
@@ -193,7 +197,12 @@ pub fn update_actor_focus(
         wall_distance,
         &candidates,
     )
-    .map(|hit| focused_actor(&actor_records, hit));
+    .map(|hit| focused_actor(&actor_records, hit))
+    .filter(|hit| {
+        doors.as_ref().is_none_or(|doors| {
+            doors.within_reach(&hit.actor_id, body_origin, ITEM_FOCUS_RADIUS_M)
+        })
+    });
 }
 
 fn focused_actor(records: &[(Entity, &ActorId, TargetCandidate)], hit: TargetHit) -> FocusedActor {
@@ -263,6 +272,7 @@ pub(super) struct WatchSight(pub Option<(ActorId, Sighting)>);
 #[allow(clippy::too_many_arguments)]
 pub(super) fn report_watch_sight(
     things: Res<PlayerThings>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     spatial: Res<PlayerSpatialState>,
     journal: Res<JournalUiState>,
     inventory: Res<InventoryUiState>,
@@ -302,14 +312,19 @@ pub(super) fn report_watch_sight(
                 .filter(|(barrier, _)| barrier.active)
                 .map(|(barrier, transform)| (transform.translation, barrier.half_size))
                 .collect();
-            sighting(
+            let sight = sighting(
                 camera.translation(),
                 *camera.forward(),
                 world_aabb(*target, transform).0,
                 &collision_world,
                 &barriers,
                 overlay_open,
-            )
+            );
+            if sight == Sighting::Seen && doors.as_ref().is_some_and(|d| d.hidden(watched)) {
+                Sighting::Walled
+            } else {
+                sight
+            }
         }
         None if sent.0.as_ref().is_some_and(|(actor, _)| actor == watched) => Sighting::Away,
         None => return,

@@ -518,6 +518,7 @@ pub fn sync_player_position(
 
 pub fn reconcile_interaction_state(
     mirror: Res<WorldMirror>,
+    doors: Option<Res<super::home_doors::HomeDoors>>,
     runtime: Res<SmartActorRuntime>,
     players: Query<&GlobalTransform, With<PlayerController>>,
     focus: Res<ActorFocus>,
@@ -555,7 +556,7 @@ pub fn reconcile_interaction_state(
         .single()
         .map(GlobalTransform::translation)
         .unwrap_or(Vec3::ZERO);
-    let cards = if runtime.interactions_enabled() {
+    let mut cards = if runtime.interactions_enabled() {
         actionable_offer_cards(
             &mirror,
             player_position,
@@ -565,6 +566,11 @@ pub fn reconcile_interaction_state(
     } else {
         Vec::new()
     };
+    if let Some(doors) = doors {
+        cards.retain(|card| {
+            doors.within_reach(&card.giver_id, player_position, ITEM_INTERACTION_RADIUS_M)
+        });
+    }
     state.active_offer = cards.first().cloned().map(|mut card| {
         card.additional_count = cards.len().saturating_sub(1);
         card

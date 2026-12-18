@@ -24,6 +24,7 @@ mod clock;
 mod config_menu;
 pub mod custody;
 mod hands;
+pub(crate) mod home_doors;
 mod hud;
 mod interaction;
 mod inventory_ui;
@@ -657,6 +658,8 @@ impl Plugin for SmartActorsPlugin {
         let (handle, inbox, worker, engine) =
             local_engine::spawn(&self.config, &self.weather, &self.saves);
         app.insert_non_send(engine);
+        #[cfg(debug_assertions)]
+        home_doors::evidence::install(app);
         app.insert_resource(saving::SaveSlots {
             dir: self.saves.dir.clone(),
         });
@@ -667,6 +670,8 @@ impl Plugin for SmartActorsPlugin {
             .init_resource::<model::WorldMirror>()
             .init_resource::<clock::WorldClockState>()
             .init_resource::<model::MovementInbox>()
+            .init_resource::<home_doors::HomeDoors>()
+            .add_message::<home_doors::Contact>()
             .init_resource::<lamps::CityLamps>()
             .init_resource::<dogs::DogInbox>()
             // Owned by `CityPlugin`, which draws from it, but the drain writes
@@ -819,6 +824,7 @@ impl Plugin for SmartActorsPlugin {
                     // a flight it cannot see is a prop it re-mints into the
                     // receiving hand, doubling the item for the flight's 0.3 s.
                     (
+                        home_doors::restore,
                         actors::reconcile_actor_views,
                         // Feedback first (the giver's in-hand prop must still exist
                         // to launch a hand-over flight from), then the hand-prop
@@ -841,11 +847,16 @@ impl Plugin for SmartActorsPlugin {
                         // from gesture triggers and keep the looping-dance flag in
                         // step with the snapshot, on the roots reconcile just placed.
                         body::drive_gesture_pose,
-                        interaction::reconcile_interaction_state,
                         // After reconcile, so it overrides the stale snapshot position
                         // reconcile writes for a mover between revisions with the live
                         // interpolated pose off the hot channel.
                         actors::drive_npc_bodies,
+                        // The puppets write after transform propagation. Let
+                        // their visibility and nameplates reach the renderer
+                        // on the same frame as the new pose and the hinge.
+                        home_doors::animate.after_ignore_deferred(
+                            bevy::camera::visibility::VisibilitySystems::VisibilityPropagate,
+                        ),
                         // …and after that in turn: a custody grip aims at where the
                         // prisoner is *this* frame, which for anyone being walked to
                         // a station is the hot channel's position, not the mirror's
@@ -870,6 +881,9 @@ impl Plugin for SmartActorsPlugin {
                 PostUpdate,
                 (
                     targeting::update_actor_focus,
+                    // Offers and the hint must see this frame's focus and
+                    // the same closed door as the hand and the watch.
+                    interaction::reconcile_interaction_state,
                     // What the camera makes of whoever is watched, aimed as
                     // the focus is. Neither owns a `Commands`, and a plain
                     // `.chain()` would cash in the drain's and the

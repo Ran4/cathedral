@@ -24,6 +24,7 @@
 
 mod cockcrow;
 mod fiddler;
+mod home_doors;
 mod hungry_ox;
 mod nave;
 mod oven;
@@ -553,6 +554,7 @@ impl Plugin for SoundscapePlugin {
         }
 
         fiddler::install(app);
+        home_doors::install(app);
         app.add_systems(Startup, load_soundscape_assets)
             .add_systems(
                 Update,

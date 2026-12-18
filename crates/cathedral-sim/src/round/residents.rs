@@ -181,7 +181,7 @@ pub(super) fn dwell(id: &ActorId, epoch: u64) -> f64 {
         + hash01("resident_dwell", id, epoch) * (DWELL_MAX_SECONDS - DWELL_MIN_SECONDS)
 }
 
-fn retiring(id: &ActorId, time: WorldTime) -> bool {
+pub(super) fn retiring(id: &ActorId, time: WorldTime) -> bool {
     let hour = time.fraction * 24.0;
     let morning = 5.0 + 2.0 * hash01("resident_morning", id, time.day as u64);
     let evening = 18.0 + 2.5 * hash01("resident_evening", id, time.day as u64);

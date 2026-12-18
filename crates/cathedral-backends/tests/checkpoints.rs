@@ -7761,6 +7761,9 @@ mod procession;
 #[path = "checkpoints/hangman.rs"]
 mod hangman;
 
+#[path = "checkpoints/home_doors.rs"]
+mod home_doors;
+
 #[path = "checkpoints/hungry_ox.rs"]
 mod hungry_ox;
 

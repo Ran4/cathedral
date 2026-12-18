@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 mod bread_line;
 pub(crate) mod cart_road;
 pub mod hangman;
+pub mod home_doors;
 pub mod hungry_ox;
 pub mod motion;
 pub mod one_shadow;
