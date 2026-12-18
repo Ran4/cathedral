@@ -14,13 +14,9 @@ TODO.md
 
 ## S
 
-- **40. The bold pigeon of the Bellstand** — *Animals and green things*
-- **46. This week’s tune** — *The city by ear*
 - **48. The cock that cannot tell time** — *The city by ear*
 - **49. The bad fiddler of Crookneck Lane** — *The city by ear*
-- **53. Walkers become lanterns** — *Night, wind and weather*
 - **54. Five gates, five fire baskets** — *Night, wind and weather*
-- **55. The wind takes hold of the washing** — *Night, wind and weather*
 - **58. Heads go up at hammer-weather** — *Night, wind and weather*
 - **61. Seven strokes put out the nave** — *Rites and small superstitions*
 - **64. Three poles over the door** — *Rites and small superstitions*
