@@ -5,10 +5,14 @@ use crate::{
     materials::WindowGlassMaterial,
     mesh_batch::IDLE_BATCH_VERTICES,
     scene::CathedralPlugin,
+    soundscape::NORTH_TOWER_NESTS,
 };
 use bevy::{
-    asset::AssetPlugin, camera::CameraProjection, light::atmosphere::ScatteringMedium,
+    asset::AssetPlugin,
+    camera::CameraProjection,
+    light::atmosphere::ScatteringMedium,
     mesh::VertexAttributeValues,
+    picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
 };
 use cathedral_sim::{AreaMap, NavData, WorldClock, dogs};
 
@@ -107,7 +111,7 @@ fn launch_waits_for_the_last_stroke_then_the_same_line_comes_home() {
             let home = pose(&dawn(0.0), i).feet;
             assert_eq!(pose(&out, i).feet, home);
             assert_eq!(pose(&back, i).feet, home);
-            assert!(home.distance(NORTH_TOWER_NESTS) < 18.0);
+            assert!(home.distance(NORTH_TOWER_NESTS) < 11.0);
         }
         assert_eq!(seats_filled(&clock(7, Office::Dayspring, bell + t)), 10);
         assert_eq!(seats_filled(&clock(7, Office::Lamplight, t)), 10);
@@ -124,7 +128,7 @@ fn launch_waits_for_the_last_stroke_then_the_same_line_comes_home() {
 }
 
 #[test]
-fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city() {
+fn the_scaffold_supports_the_flock_and_all_three_routes_clear_the_city() {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default(), CathedralPlugin))
         .init_asset::<Mesh>()
@@ -135,6 +139,48 @@ fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city()
         .init_resource::<CollisionWorld>()
         .add_systems(Startup, build_city);
     app.update();
+    // The scaffold deliberately adds no collider. Cast down onto the
+    // rendered rail, including either foot and the tips of the toes.
+    let world = app.world_mut();
+    let mut batches = world.query::<(&Name, &Mesh3d, &Transform)>();
+    let (_, handle, transform) = batches
+        .iter(world)
+        .find(|(name, ..)| name.starts_with("Lanthorn scaffold ["))
+        .unwrap();
+    let mesh = world.resource::<Assets<Mesh>>().get(&handle.0).unwrap();
+    let points = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let Some(bevy::mesh::Indices::U32(ids)) = mesh.indices() else {
+        panic!("no scaffold triangles")
+    };
+    let mut lo = Vec3::splat(f32::INFINITY);
+    let mut hi = Vec3::splat(f32::NEG_INFINITY);
+    for &point in points {
+        let p = transform.transform_point(Vec3::from_array(point));
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
+    for (i, offset) in SEATS.iter().enumerate() {
+        let feet = pose(&clock(7, Office::HighWick, 0.), i).feet;
+        assert_eq!(feet, ROOST + Vec3::X * *offset);
+        for dz in [-0.11, 0., 0.11] {
+            let eye = feet + vec3(0., 2., dz);
+            let hit = ray_mesh_intersection(
+                Ray3d::new(eye, Dir3::NEG_Y),
+                &transform.compute_affine(),
+                points,
+                None,
+                Some(ids),
+                None,
+                Backfaces::Cull,
+            )
+            .unwrap();
+            assert!((hit.distance - 2.).abs() < 0.001, "seat {i} at {feet}");
+        }
+    }
     let city = app.world().resource::<CollisionWorld>();
     let roads = app.world().resource::<CobbleRoadNetwork>();
     let margin = app.world().resource::<CutMarginProfile>();
@@ -147,18 +193,14 @@ fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city()
         .into_iter()
         .find(|dog| dog.name == "Gnaw")
         .unwrap();
-    for x in SEATS {
-        let feet = ROOST + Vec3::X * x;
-        assert!(city.contains_point(feet - Vec3::Y * 0.01));
-        assert!(!city.contains_point(feet + Vec3::Y * 0.01));
-    }
     for (day, yard) in [(1, Yard::Shambles), (2, Yard::Coswald), (5, Yard::Maren)] {
         for i in 0..8 {
             let at = |t| pose(&clock(day, Office::Dayspring, t), i);
             let mut last = at(0.0).feet;
             let mut length = 0.0;
             for sample in 0..=250 {
-                let bird = at(14.0 + f64::from(sample) * 0.2);
+                let elapsed = 14.0 + f64::from(sample) * 0.2;
+                let bird = at(elapsed);
                 let p = bird.feet;
                 let step = last.distance(p);
                 assert!(
@@ -171,6 +213,21 @@ fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city()
                 );
                 if bird.spread > 0.0 {
                     length += step;
+                    // They reverse the queue at Lamplight. Trace the same
+                    // instant home and allow the whole unfolded wingspan.
+                    let reverse = office_bell_span_seconds(Office::Dayspring)
+                        + f64::from(yard.flight_seconds())
+                        + 7. * 0.53
+                        - elapsed;
+                    let back = pose(&clock(day, Office::Lamplight, reverse), i);
+                    assert!(
+                        p.distance(back.feet) < 0.001,
+                        "{yard:?} #{i} {p} vs {}",
+                        back.feet
+                    );
+                    if bird.spread == 1. {
+                        assert!(p.distance(p.clamp(lo, hi)) > 1.1, "{yard:?} #{i} at {p}");
+                    }
                 }
                 last = p;
             }
@@ -201,7 +258,7 @@ fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city()
 }
 
 #[test]
-fn toes_touch_the_stone_and_fingers_unfold_on_both_sides() {
+fn toes_touch_the_perch_and_fingers_unfold_on_both_sides() {
     let shape = |pose| {
         let mut batch = BatchScratch::default();
         model::draw(&mut batch, pose, true);

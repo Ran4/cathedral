@@ -17,16 +17,15 @@ use bevy::{
 };
 use cathedral_sim::{Office, Weekday};
 
+use super::north_tower::ROOST;
 use crate::{
     controller::PlayerCamera,
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
     smart_actors::WorldClockState,
-    soundscape::{NORTH_TOWER_NESTS, office_bell_span_seconds},
+    soundscape::office_bell_span_seconds,
 };
 
-// The lip of build_west_end under the north tower calls. When #85 raises
-// the scaffold, move this origin to the rail. The pair live in the middle.
-const ROOST: Vec3 = vec3(NORTH_TOWER_NESTS.x, 30.0, 80.8);
+// Along the scaffold's outer rail. The resident pair live in the middle.
 const SEATS: [f32; 10] = [-6.3, -4.85, -3.60, -2.1, 2.15, 3.8, 5.25, 6.45, -0.65, 0.6];
 const TRAVELLERS: usize = 8;
 const DRAW_M: f32 = 180.0;
@@ -90,7 +89,7 @@ impl Yard {
     }
 
     /// Points on the line, in seconds from takeoff. First drop clear of
-    /// the stone, then row above the chimneys. Turn *outside* the west
+    /// the rail, then row above the chimneys. Turn *outside* the west
     /// front for Maren's Green to give the crossing dome a wide berth.
     fn route(self, seat: Vec3, rank: usize) -> [(f32, Vec3); 6] {
         let (first, second, approach) = match self {
@@ -242,8 +241,8 @@ fn pose(clock: &WorldClockState, index: usize) -> Pose {
     let velocity = if returning { -tangent } else { tangent };
     let edge = t.min(duration - t);
     let spread = smooth(edge / 0.32);
-    let on_stone = t < duration * 0.5;
-    let standing = if on_stone {
+    let near_roost = t < duration * 0.5;
+    let standing = if near_roost {
         home.facing
     } else {
         (yard.patch() - yard.landing(rank)).xz().normalize()
@@ -256,7 +255,7 @@ fn pose(clock: &WorldClockState, index: usize) -> Pose {
         pitch: velocity.y.atan2(velocity.xz().length()).clamp(-0.48, 0.45) * spread,
         spread,
         beat: 0.12 + 0.88 * stroke.sin() * (1.0 - glide) * smooth((edge - 0.24) / 0.32),
-        look: if on_stone {
+        look: if near_roost {
             home.look * (1.0 - spread)
         } else {
             0.0

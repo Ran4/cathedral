@@ -18,6 +18,7 @@ pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod missing_hen;
 mod monuments;
 mod morris;
+mod north_tower;
 mod oven;
 mod plan;
 mod ravens;
@@ -3027,6 +3028,7 @@ fn build_named_details(
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
 ) {
+    north_tower::spawn(commands, mesh_assets, materials);
     build_bellstand_belfry(commands, meshes, materials, collision_world);
     build_stone_house(commands, meshes, materials, collision_world);
     build_saint_maren_tower(commands, meshes, materials, collision_world);
