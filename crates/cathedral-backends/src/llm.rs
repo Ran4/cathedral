@@ -90,12 +90,15 @@ use crate::{
 /// provider will actually serve wants a row here, not only the default.
 /// `kimi-k2.5` keeps its row for the prompt archive's sake: the logs under
 /// `logs/*/prompts/` name it, and the provider has retired it.
-pub const PRICING: [(&str, (f64, f64)); 5] = [
+/// `gpt-6-luna` is OpenAI's own endpoint rate as OpenRouter passes it through,
+/// read on 2026-12-18.
+pub const PRICING: [(&str, (f64, f64)); 6] = [
     ("kimi-k3", (3.00, 15.00)),
     ("kimi-k2.6", (0.95, 4.00)),
     ("kimi-k2.7-code", (0.95, 4.00)),
     ("kimi-k2.5", (0.60, 3.00)),
     ("gpt-5.6-luna", (1.00, 6.00)),
+    ("gpt-6-luna", (0.10, 0.50)),
 ];
 
 /// The price row for a model, or `None` for one we have no price for.
@@ -1451,6 +1454,7 @@ mod tests {
         // Retired upstream; priced so the prompt archive still costs out.
         assert_eq!(pricing_for("kimi-k2.5"), Some((0.60, 3.00)));
         assert_eq!(pricing_for("gpt-5.6-luna"), Some((1.00, 6.00)));
+        assert_eq!(pricing_for("gpt-6-luna"), Some((0.10, 0.50)));
         assert_eq!(pricing_for("kimi-k9"), None);
     }
 
