@@ -32,6 +32,7 @@ pub(crate) mod treadwheel;
 mod vermin;
 pub mod water;
 mod willow;
+mod yard_capital;
 
 pub(crate) use surfaces::CobbleRoadNetwork;
 
@@ -138,6 +139,7 @@ impl Plugin for CityPlugin {
         missing_hen::install(app);
         ravens::install(app);
         treadwheel::install(app);
+        yard_capital::install(app);
     }
 }
 
@@ -2897,6 +2899,7 @@ fn build_fixtures(
             other => warn!("unrendered Ombreval fixture kind: {other}"),
         }
     }
+    yard_capital::spawn(commands, mesh_assets, &materials.limestone, fixtures);
 }
 
 #[allow(clippy::too_many_arguments)]
