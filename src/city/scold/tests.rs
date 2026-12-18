@@ -51,11 +51,14 @@ fn show(app: &mut App, clock: WorldClock, now: f64) {
 
 fn check_pose(app: &mut App, direction: f32) -> GlobalTransform {
     let world = app.world_mut();
-    let mut parts = world.query::<(&Name, &GlobalTransform)>();
+    // The named tower also has a non-rendering marker with this prefix.
+    // Count meshes so a leftover static crown, lip or yoke still fails.
+    let mut parts = world.query_filtered::<(&Name, &GlobalTransform), With<Mesh3d>>();
     let mut bells = parts
         .iter(world)
         .filter(|(name, _)| name.starts_with("The Bellstand watch-bell"));
-    let (_, bell) = bells.next().unwrap();
+    let (name, bell) = bells.next().expect("missing Bellstand casting");
+    assert_eq!(name.as_str(), "The Bellstand watch-bell");
     assert!(bells.next().is_none(), "a second bell on the stage");
     let (_, ball) = parts
         .iter(world)
