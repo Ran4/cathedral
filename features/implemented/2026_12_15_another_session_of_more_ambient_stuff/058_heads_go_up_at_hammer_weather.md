@@ -1,8 +1,8 @@
-Status: Revised after the first integrated test run (2026-12-18). Retest and hidden city review pending.
+Status: Implemented and verified (2026-12-18)
 
 # 58. Heads go up at hammer-weather
 
-*Night, wind and weather* · S · [Article n58](../index.html#n58) · [Sketch](../sketches/058.webp)
+*Night, wind and weather* · S · Animation · [Article n58](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n58) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/058.webp)
 
 When cloud flattens the morning light at the Wickmarket on Highmarket,
 let one person look up, then a chandler, then most of the square.
@@ -69,11 +69,60 @@ other occupied poses. An interruption ends the glance for this front.
   and inspect a baseline, successive lifts, overlap and the return to
   work while still overcast. Record the clock, wind and actual poses
   for the frames. Check for empty or duplicate captures and empty saves.
-  This controlled transition tests the visible response, not the
-  frequency of natural fronts.
 
-The test filter is `hammer_weather`. The private drive sets
-`CATHEDRAL_DRIVE_GLANCES=1` to log the propagated head direction, screen
-position, smoothed cloud cover and each glance's start and end at the
-requested shots. Inspect the profiles beside the first sale. Its coin
-can legitimately cut short a look, as can taking a step up the line.
+## Result
+
+`hammer_weather` keeps a rolling minimum of `SmoothedWeather.cloud_cover`
+in `ReflexState` and schedules a single wave of head turns at the crossing.
+It reads the existing weather and uses the ordinary gaze layer. The 40%
+worker built `e9416535` in `ambient-054-058-recheck-20261218-02` and
+passed all 35 selected tests, including all six `hammer_weather` tests,
+two gaze regressions and four weather projection tests.
+
+The tests covered all seven weekdays and interruptions by speech, offers
+and sound. In the four-person Bevy pose test, at least three heads were
+up together after staggered starts. They held the original bearing as
+the wind veered, then returned to idle after their 2–4 s windows.
+The roots, torso, arm and leg checks matched ordinary idle.
+
+### Ordinary weather
+
+The first test wrongly expected a glance on day 2. The corrected test
+measured smoothed cover from 07:00 to 12:30 on the shipped clock.
+Each cell gives the largest ten-minute rise and the first time the rise
+exceeded 0.10. Each positive run triggered once.
+
+| Morning | 1× | 10× |
+| --- | --- | --- |
+| Day 2, Highmarket, downpour | 0.08796, none | 0.08072, none |
+| Day 5, Lowmarket, drizzle | 0.17555, 11:24 | 0.15978, 11:33 |
+| Day 51, Highmarket, downpour | 0.13418, 10:12 | 0.12235, 10:22 |
+
+The unsmoothed timeline suggests opportunities on days 5, 7, 10, 11, 12
+and 14 in the first fortnight. The first takes about 3 h 11 min at 1×
+from day 2 at 07:00. A player can miss the entire reaction by playing
+for less time or being away from settled people with a view of the sky.
+
+### Controlled city capture
+
+Reviewed all 13 distinct 1920×1080 frames after the warm-up. The hidden,
+silent fake-backend run kept the ordinary cast and rounds at 1×, with
+private saves still empty. The day 2 transition was drive-controlled.
+Times come from the frame clock. Angles come from the propagated heads
+logged with `CATHEDRAL_DRIVE_GLANCES=1`.
+
+| Frame | Time | Smoothed cloud | Noll Stott | Petronel Crake |
+| --- | --- | ---: | ---: | ---: |
+| `clear` | 07:55:27 | 0.060 | −0.7° | +1.9° |
+| `sky_02` | 07:56:15 | 0.419 | +25.7° | −0.2° |
+| `sky_03` | 07:56:30 | 0.534 | +24.7° | +23.8° |
+| `sky_04` | 07:56:51 | 0.652 | +24.6° | +25.3° |
+| `sky_05` | 07:57:10 | 0.719 | −9.3° | −6.9° |
+| `after` | 07:59:46 | 0.907 | −1.2° | 0.0° |
+
+Noll's hat brim lifts on the right, then the chandler's profile tilts
+back on the left. Their scheduled starts were 1.06 s apart. Both look
+upwind. A child's label partly covers Petronel's face. At the sale the
+coin caption appears, the queue moves and both heads drop. The sale
+cuts short the wave before a third clear lift. No glance restarts as
+the sky darkens. The pose test covers the uninterrupted group return.
