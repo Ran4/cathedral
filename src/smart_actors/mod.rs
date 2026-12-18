@@ -1021,6 +1021,7 @@ impl Plugin for SmartActorsPlugin {
                     lamps::sync_lamp_props,
                 ),
             );
+        body::lanterns::install(app);
         pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {

@@ -35,7 +35,7 @@ const HANDOVER_FLIGHT_SECONDS: f64 = 0.3;
 const FLIGHT_ARC_M: f32 = 0.12;
 /// Prop offset below the hand anchor, so the item sits in the palm rather
 /// than on the wrist.
-const PROP_IN_HAND_Y: f32 = -0.05;
+pub(super) const PROP_IN_HAND_Y: f32 = -0.05;
 /// Where a flight lands on an actor with no body (the player is a disembodied
 /// camera): chest height over the mirror position.
 const HANDLESS_HAND_HEIGHT_M: f32 = 0.35;

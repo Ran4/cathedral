@@ -41,6 +41,7 @@ use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+pub(super) mod lanterns;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
 
@@ -1636,6 +1637,14 @@ impl BodyPoseState {
         self.grip_target = at;
     }
 
+    /// Custody has first claim on the right hand, then an offer or sale.
+    fn right_arm_target(&self, now: f64) -> Option<Vec3> {
+        self.grip_target.or(self.offer_target).or_else(|| {
+            let (at, until) = self.offer_pulse?;
+            (now < until).then_some(at)
+        })
+    }
+
     #[cfg(test)]
     pub(super) fn grip(&self) -> Option<Vec3> {
         self.grip_target
@@ -2653,6 +2662,7 @@ pub(crate) struct PoseTimer {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
+    clock: Option<Res<super::WorldClockState>>,
     inbox: Res<MovementInbox>,
     reflex: Res<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -2670,6 +2680,7 @@ pub(crate) fn animate_body_pose(
     };
     let camera_position = camera.translation();
     let now = time.elapsed_secs_f64();
+    let dark = lanterns::after_dark(clock.as_deref());
 
     // Tier A membership first: the cap needs the whole field ranked. The same
     // pass collects live eye points for everyone a gaze may track (speakers
@@ -2890,15 +2901,7 @@ pub(crate) fn animate_body_pose(
         // Tier A only per §9 — at Tier B distances they fail the §1
         // readability test anyway. M4 extends the one-shot catalog.
         if tier == PoseTier::A {
-            // A custody grip outranks both (M4c): the arm is already on
-            // somebody, so it cannot be holding anything out to them.
-            let offer_at = state
-                .grip_target
-                .or(state.offer_target)
-                .or(match state.offer_pulse {
-                    Some((at, until)) if now < until => Some(at),
-                    _ => None,
-                });
+            let offer_at = state.right_arm_target(now);
             state.carry_blend = move_toward(
                 state.carry_blend,
                 if state.carry_target { 1.0 } else { 0.0 },
@@ -3010,6 +3013,9 @@ pub(crate) fn animate_body_pose(
             }
         } else if state.carry_target {
             apply_carry(&mut pose, 1.0, state.carry_grip);
+        }
+        if dark && tread.is_none() && lanterns::can_carry(state) {
+            lanterns::clear_hem(&mut pose);
         }
         write_pose(&mut parts, rig, &state.rest, &pose);
         state.at_rest = false;
