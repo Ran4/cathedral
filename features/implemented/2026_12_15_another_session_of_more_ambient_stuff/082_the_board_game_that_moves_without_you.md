@@ -1,9 +1,8 @@
-Status: Code and four focused tests ready (2026-12-18). Waiting for the
-shared capped build, test run and visual review on develop.
+Status: Implemented and verified (2026-12-18)
 
 # 82. The board game that moves without you
 
-*What yesterday left behind* · S · [Article n82](../index.html#n82) · [Sketch](../sketches/082.webp)
+*What yesterday left behind* · S · [Article n82](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n82) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/082.webp)
 
 Scratch a nine men’s morris board into a flag beside the east bollard
 where the Cut leaves the Tallage. Use white pebbles and chips of red
@@ -58,8 +57,40 @@ even if several bells passed. Returning within the same office preserves it.
   the same office after going beyond 15 m and returning. Check shot clocks
   and individual occupied points, then compare dusk and the next morning.
 
-The test filter is `city::morris::tests::`. On the default day 2 opening,
-the Dayspring and watched High Wick pictures should match. After the walk,
-look for white G7 to G4 and D6 to D5, and red B2 to B4. At Lamplight the
-count is five white to seven red. At Dayspring on day 3, look for the
-crossing mills at A4 and F4.
+## Implementation and verification
+
+`city::morris` draws the scratches on the existing flag and reuses 18 piece
+entities. On departure it replays the score up to the latest bell. The
+paving, navigation and save format are unchanged.
+
+The shared 40% worker built `23f4b62` and captured the board in
+`ambient-070-081-082-083-20261218-01`. A compile error in a #81 test
+blocked that job's tests. After the test-only fix, the worker retained the
+same game binary and images. All 29 game tests passed on `413f842` in
+`ambient-070-081-082-083-20261218-02`, including all four
+`city::morris::tests::` cases.
+
+The tests replayed all 90 turns and checked 18 distinct positions, captures,
+the three-day cycle, midnight, Watch and the 05:00 reset. Live piece poses
+and visibility held at 14.999 m and 15 m, including the 9–12–15 diagonal,
+and advanced at 15.001 m. Missed bells and a world load also passed. The
+geometry check placed all 16 cuts and both piece shapes on one paving flag.
+
+One hidden, silent run with the fake backend yielded seven distinct
+1920 × 1080 frames after warm-up. All were inspected at the recorded
+game times below. A separate colour check compared each point with its
+surrounding stone in the five fixed close views. All 120 readings agreed
+with the expected white, red and empty points.
+
+| Day | Game time | View | Observation |
+| --- | --- | --- | --- |
+| 2 | 07:17:12 | `bollard` | The entire board lies beside the east Tallage bollard. |
+| 2 | 07:18:04 | `dayspring` | Seven white pebbles, seven red chips and ten empty points. |
+| 2 | 12:32:15 | `held` | All 24 points stayed the same across the noon bell while the player remained near. |
+| 2 | 12:34:09 | `walked` | The player walked away along the Cut. |
+| 2 | 12:36:19 | `back` | Still High Wick. White moved G7 to G4 and D6 to D5. Red moved B2 to B4. Only those six points changed. |
+| 2 | 18:43:00 | `lamplight` | Five white against seven red. The red chips are faint in the deep shade. |
+| 3 | 08:08:34 | `next_day` | A new game with crossing mills at A4 and F4. |
+
+The walk demonstrates the change on return. The tests establish the exact
+distance threshold and cover the positions outside these views.
