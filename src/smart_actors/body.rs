@@ -41,6 +41,7 @@ use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+pub(super) mod hammer_weather;
 pub(super) mod lanterns;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
@@ -1775,12 +1776,13 @@ struct GazeQuery {
     seed: u32,
 }
 
-/// The talk/sound signal store the pose system reads. Bounded: one entry per
-/// concurrently-live speaker, at most [`MAX_RECENT_SOUNDS`] sounds.
+/// One entry per live speaker, at most [`MAX_RECENT_SOUNDS`] sounds and
+/// one passing cloud front for the nearby market.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct ReflexState {
     talkers: HashMap<ActorId, TalkEntry>,
     sounds: Vec<SoundGlance>,
+    sky: hammer_weather::Glances,
 }
 
 impl ReflexState {
@@ -2664,7 +2666,7 @@ pub(crate) fn animate_body_pose(
     time: Res<Time>,
     clock: Option<Res<super::WorldClockState>>,
     inbox: Res<MovementInbox>,
-    reflex: Res<ReflexState>,
+    mut reflex: ResMut<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
     wheelmen: Query<(Entity, &Wheelman)>,
     mut roots: Query<(Entity, &ActorId, &Transform, &BodyRig, &mut BodyPoseState), With<ActorView>>,
@@ -2939,8 +2941,14 @@ pub(crate) fn animate_body_pose(
                 idle: state.walk_blend < 0.5,
                 seed: state.seed,
             };
-            let aim = reflex
-                .gaze_point(actor_id, &gaze_query, now, &resolve)
+            // Choose before clamping. Even a speaker, offer or sound behind
+            // the listener has precedence over the weather. A speaker with
+            // no resolved addressee and their listener are still occupied.
+            let focus = reflex.gaze_point(actor_id, &gaze_query, now, &resolve);
+            let occupied = focus.is_some() || gaze_ids.contains(actor_id);
+            let sky = reflex.sky.target(entity, state, speed, now, occupied);
+            let aim = focus
+                .or(sky)
                 .and_then(|at| gaze_aim(transform, stature, at));
             state.gaze_blend = move_toward(
                 state.gaze_blend,

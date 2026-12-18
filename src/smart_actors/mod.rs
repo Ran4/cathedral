@@ -1021,6 +1021,7 @@ impl Plugin for SmartActorsPlugin {
                     lamps::sync_lamp_props,
                 ),
             );
+        body::hammer_weather::install(app);
         body::lanterns::install(app);
         pigeons::install(app);
         pigs::install(app);
