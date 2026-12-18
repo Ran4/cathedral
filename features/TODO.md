@@ -2,9 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/091_a_fishing_rod_on_the_eel_bridge.md ⟨par 22⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/074_the_thin_ox_puppet_booth.md ⟨par 23⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/099_the_ox_goes_quiet.md ⟨par 23⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/011_the_door_lets_its_owner_in.md ⟨par 24⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/002_a_womans_face_on_a_woman.md ⟨par 24⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/004_six_ways_to_stand_still.md ⟨par 25⟩
@@ -14,6 +11,9 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/037_swallows_
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/074_the_thin_ox_puppet_booth.md [färdig: 2026-12-19 00:18]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/099_the_ox_goes_quiet.md [färdig: 2026-12-19 00:16]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/091_a_fishing_rod_on_the_eel_bridge.md [färdig: 2026-12-19 00:13]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/092_the_bell_swings_when_it_rings.md [färdig: 2026-12-18 22:27]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/086_tobins_lantern_climbs_before_dawn.md [färdig: 2026-12-18 21:42]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/088_the_mill_in_the_wool_gate_arch.md [färdig: 2026-12-18 21:24]

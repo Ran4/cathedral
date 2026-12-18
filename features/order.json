@@ -54,6 +54,18 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/074_the_thin_ox_puppet_booth.md",
+            "when": "2026-12-19T0018"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/099_the_ox_goes_quiet.md",
+            "when": "2026-12-19T0016"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/091_a_fishing_rod_on_the_eel_bridge.md",
+            "when": "2026-12-19T0013"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/092_the_bell_swings_when_it_rings.md",
             "when": "2026-12-18T2227"
         },
