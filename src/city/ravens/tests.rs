@@ -1,0 +1,307 @@
+use super::*;
+use crate::{
+    city::{CobbleRoadNetwork, CutMarginProfile, build_city},
+    controller::CollisionWorld,
+    materials::WindowGlassMaterial,
+    mesh_batch::IDLE_BATCH_VERTICES,
+    scene::CathedralPlugin,
+};
+use bevy::{
+    asset::AssetPlugin, camera::CameraProjection, light::atmosphere::ScatteringMedium,
+    mesh::VertexAttributeValues,
+};
+use cathedral_sim::{AreaMap, NavData, WorldClock, dogs};
+
+fn clock(day: i64, office: Office, elapsed: f64) -> WorldClockState {
+    let sim = WorldClock::new(3600.0, office, day, 0.05);
+    let t = sim.at(elapsed);
+    WorldClockState {
+        present: true,
+        day: t.day,
+        weekday: t.weekday,
+        fraction: t.fraction,
+        office: t.office,
+        brightness: sim.brightness(elapsed),
+        seconds_per_day: sim.seconds_per_day(),
+        ..default()
+    }
+}
+
+fn seats_filled(time: &WorldClockState) -> usize {
+    SEATS
+        .iter()
+        .enumerate()
+        .filter(|&(i, &x)| pose(time, i).feet == ROOST + Vec3::X * x)
+        .count()
+}
+
+#[test]
+fn all_seven_days_follow_the_shipped_butcher_template() {
+    let rounds: serde_json::Value =
+        serde_json::from_str(include_str!("../../../assets/world/rounds.json")).unwrap();
+    let trade = rounds["occupations"]["butcher"].as_str().unwrap();
+    let legs = rounds["archetypes"][trade]["legs"].as_array().unwrap();
+    let areas = AreaMap::from_json_str(include_str!("../../../assets/world/areas.json")).unwrap();
+    assert!(
+        rounds["workplaces"]["butcher"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|at| at == "The Shambles")
+    );
+    for day in 0..7 {
+        for office in [Office::Dayspring, Office::Waning] {
+            let time = clock(day, office, 90.0);
+            let weekday = serde_json::to_value(time.weekday).unwrap();
+            let from = serde_json::to_value(office).unwrap();
+            // Later eligible overrides win, as in round::active_leg.
+            let leg = legs
+                .iter()
+                .rev()
+                .find(|leg| {
+                    leg["from"] == from
+                        && leg["only_on"]
+                            .as_array()
+                            .is_none_or(|days| days.contains(&weekday))
+                })
+                .unwrap();
+            if leg["doing"] == "pray" {
+                assert_eq!(time.weekday, Weekday::Bellday);
+                assert_eq!(seats_filled(&time), 10);
+                continue;
+            }
+            assert_eq!(leg["doing"], "trade");
+            let place = match leg["at"].as_str().unwrap() {
+                "workplace" => "The Shambles",
+                name => name,
+            };
+            assert_eq!(seats_filled(&time), 2);
+            for i in 0..8 {
+                let bird = pose(&time, i);
+                let area = areas.containing_area(bird.feet.as_dvec3()).unwrap();
+                assert_eq!(area.label, place);
+                assert!(bird.feet.y < 0.16 && bird.spread == 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn launch_waits_for_the_last_stroke_then_the_same_line_comes_home() {
+    let dawn = |t| clock(1, Office::Dayspring, t);
+    let dusk = |t| clock(1, Office::Lamplight, t);
+    let bell = office_bell_span_seconds(Office::Dayspring);
+    assert_eq!(seats_filled(&WorldClockState::default()), 10);
+    assert_eq!(seats_filled(&dawn(-1.0)), 10);
+    assert_eq!(seats_filled(&dawn(bell - 0.01)), 10);
+    assert_eq!(seats_filled(&dawn(bell + 0.40)), 9);
+    assert!(pose(&dawn(bell + 1.2), 0).feet.y < ROOST.y - 2.0);
+    assert_eq!(seats_filled(&dawn(bell + 4.0)), 2);
+    assert_eq!(seats_filled(&dusk(-0.1)), 2);
+    assert_eq!(seats_filled(&dusk(36.0)), 10);
+    assert_eq!(seats_filled(&clock(1, Office::Snuffing, 0.0)), 10);
+    for t in (0..=400).map(|i| f64::from(i) * 0.1) {
+        let out = dawn(bell + t);
+        let back = dusk(t);
+        for i in 8..10 {
+            let home = pose(&dawn(0.0), i).feet;
+            assert_eq!(pose(&out, i).feet, home);
+            assert_eq!(pose(&back, i).feet, home);
+            assert!(home.distance(NORTH_TOWER_NESTS) < 18.0);
+        }
+        assert_eq!(seats_filled(&clock(7, Office::Dayspring, bell + t)), 10);
+        assert_eq!(seats_filled(&clock(7, Office::Lamplight, t)), 10);
+    }
+    for i in 0..8 {
+        let morning = pose(&dawn(bell + 12.0 + 0.53 * i as f64), i);
+        let evening = pose(&dusk(20.0 + 0.53 * (7 - i) as f64), i);
+        assert!(morning.feet.xz().distance(vec2(-91., 143.5)) < 3.0);
+        assert!(morning.feet.y > 28.0 && morning.spread == 1.0);
+        assert!(morning.facing.x < 0.0 && morning.facing.y > 0.0);
+        assert!(morning.feet.distance(evening.feet) < 0.001);
+        assert!(morning.facing.dot(evening.facing) < -0.999);
+    }
+}
+
+#[test]
+fn the_actual_west_wall_supports_the_flock_and_all_three_routes_clear_the_city() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), CathedralPlugin))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<ScatteringMedium>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<WindowGlassMaterial>()
+        .init_resource::<CollisionWorld>()
+        .add_systems(Startup, build_city);
+    app.update();
+    let city = app.world().resource::<CollisionWorld>();
+    let roads = app.world().resource::<CobbleRoadNetwork>();
+    let margin = app.world().resource::<CutMarginProfile>();
+    let nav = NavData::from_parts(
+        include_str!("../../../assets/world/navigation.json"),
+        include_bytes!("../../../assets/world/navigation.bin"),
+    )
+    .unwrap();
+    let gnaw = dogs::seed_pack(&nav)
+        .into_iter()
+        .find(|dog| dog.name == "Gnaw")
+        .unwrap();
+    for x in SEATS {
+        let feet = ROOST + Vec3::X * x;
+        assert!(city.contains_point(feet - Vec3::Y * 0.01));
+        assert!(!city.contains_point(feet + Vec3::Y * 0.01));
+    }
+    for (day, yard) in [(1, Yard::Shambles), (2, Yard::Coswald), (5, Yard::Maren)] {
+        for i in 0..8 {
+            let at = |t| pose(&clock(day, Office::Dayspring, t), i);
+            let mut last = at(0.0).feet;
+            let mut length = 0.0;
+            for sample in 0..=250 {
+                let bird = at(14.0 + f64::from(sample) * 0.2);
+                let p = bird.feet;
+                let step = last.distance(p);
+                assert!(
+                    step < 4.0 && bird.facing.is_normalized(),
+                    "{yard:?} #{i} {last} → {p}"
+                );
+                assert!(
+                    !city.contains_point(p + Vec3::Y * 0.10),
+                    "{yard:?} #{i} at {p}"
+                );
+                if bird.spread > 0.0 {
+                    length += step;
+                }
+                last = p;
+            }
+            if yard == Yard::Shambles {
+                assert!((340.0..385.0).contains(&length), "{length} m");
+                assert!(last.xz().distance(gnaw.base.as_vec3().xz()) < 3.0);
+            }
+            // Walkable contact at both ends of a hop, including Maren's
+            // unraised stretch of the Cut and Coswald's lower paving.
+            let mut hopped = false;
+            let mut pecked = false;
+            for sample in 0..=160 {
+                let bird = at(64.0 + f64::from(sample) * 0.05);
+                let p = bird.feet;
+                assert!(nav.segment_walkable_exact(last.as_dvec3(), p.as_dvec3()));
+                assert_eq!(roads.contains(p.xz()), yard == Yard::Shambles);
+                assert_eq!(margin.ground_lift(p.x, p.z), 0.0);
+                assert!(!city.contains_point(p + Vec3::Y * 0.07));
+                let height = p.y - yard.patch().y;
+                assert!((0.0..=0.131).contains(&height));
+                hopped |= height > 0.11;
+                pecked |= bird.peck > 0.90 && height == 0.0;
+                last = p;
+            }
+            assert!(hopped && pecked);
+        }
+    }
+}
+
+#[test]
+fn toes_touch_the_stone_and_fingers_unfold_on_both_sides() {
+    let shape = |pose| {
+        let mut batch = BatchScratch::default();
+        model::draw(&mut batch, pose, true);
+        let mut lo = Vec3::splat(f32::INFINITY);
+        let mut hi = Vec3::splat(f32::NEG_INFINITY);
+        for (&p, &n) in batch.positions.iter().zip(&batch.normals) {
+            let p = Vec3::from_array(p);
+            assert!(p.is_finite() && Vec3::from_array(n).is_normalized());
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+        assert!(
+            batch
+                .indices
+                .iter()
+                .all(|&i| (i as usize) < batch.positions.len())
+        );
+        (lo, hi)
+    };
+    let perched = Pose {
+        facing: Vec2::X,
+        ..default()
+    };
+    for peck in [0.0, 0.5, 1.0] {
+        let (lo, hi) = shape(Pose { peck, ..perched });
+        assert!(lo.y >= -0.001 && lo.y < 0.004 && hi.z - lo.z < 0.3);
+    }
+    let flying = Pose {
+        spread: 1.0,
+        ..perched
+    };
+    let (lo, hi) = shape(flying);
+    assert!(lo.z < -0.65 && hi.z > 0.65);
+    let (_, high) = shape(Pose {
+        beat: 1.0,
+        ..flying
+    });
+    let (low, _) = shape(Pose {
+        beat: -0.76,
+        ..flying
+    });
+    assert!(high.y - low.y > 0.95);
+}
+
+#[test]
+fn one_batch_follows_the_camera_and_clock_without_replaying_a_missed_flight() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>();
+    install(&mut app);
+    let camera = app.world_mut().spawn(PlayerCamera).id();
+    let mut frame = |time: WorldClockState, eye: Vec3, target: Vec3| {
+        let view =
+            GlobalTransform::from(Transform::from_translation(eye).looking_at(target, Vec3::Y));
+        let frustum = PerspectiveProjection {
+            fov: 70.0_f32.to_radians(),
+            aspect_ratio: 16.0 / 9.0,
+            ..default()
+        }
+        .compute_frustum(&view);
+        app.world_mut().entity_mut(camera).insert((view, frustum));
+        app.insert_resource(time);
+        app.update();
+        let world = app.world_mut();
+        let handle = world
+            .query_filtered::<&Mesh3d, With<Ravens>>()
+            .single(world)
+            .unwrap();
+        let mesh = world.resource::<Assets<Mesh>>().get(&handle.0).unwrap();
+        let Some(VertexAttributeValues::Float32x3(points)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("no raven vertices")
+        };
+        points.clone()
+    };
+    let noon = clock(1, Office::HighWick, 0.0);
+    let eye = ROOST + vec3(0., 0.8, 9.);
+    let home = frame(noon, eye, ROOST);
+    let mut model = BatchScratch::default();
+    model::draw(&mut model, pose(&noon, 8), true);
+    let count = model.positions.len();
+    assert_eq!(home.len(), 2 * count);
+    let patch = Yard::Shambles.patch();
+    let here = patch + vec3(0., 1.6, 6.);
+    let ground = frame(noon, here, patch);
+    assert_eq!(ground.len(), 8 * count);
+    assert_eq!(frame(noon, here, patch), ground);
+    assert_ne!(frame(clock(1, Office::HighWick, 0.4), here, patch), ground);
+    assert_eq!(frame(noon, here, here + Vec3::Z).len(), IDLE_BATCH_VERTICES);
+    assert_eq!(
+        frame(noon, ROOST + Vec3::X * 300., ROOST).len(),
+        IDLE_BATCH_VERTICES
+    );
+    let closed = clock(7, Office::HighWick, 0.0);
+    assert_eq!(frame(closed, eye, ROOST).len(), 10 * count);
+    assert_eq!(frame(closed, here, patch).len(), IDLE_BATCH_VERTICES);
+    assert_eq!(
+        frame(WorldClockState { scale: 60., ..noon }, eye, ROOST),
+        home
+    );
+}

@@ -15,6 +15,7 @@ mod missing_hen;
 mod monuments;
 mod oven;
 mod plan;
+mod ravens;
 mod route_boards;
 mod shop_signs;
 mod shutters;
@@ -126,6 +127,7 @@ impl Plugin for CityPlugin {
         bread_board::install(app);
         dev_house::add_door_sync(app);
         missing_hen::install(app);
+        ravens::install(app);
         treadwheel::install(app);
     }
 }

@@ -113,7 +113,7 @@ const CHAIN_WELL: Vec3 = Vec3::new(-123.8, -2.5, 63.1);
 // The city plan's compass is north +x, east -z. This is the north half of
 // the west front, high enough that 3D attenuation carries the calls down from
 // the canonical unfinished tower rather than making them sound street-level.
-const NORTH_TOWER_NESTS: Vec3 = Vec3::new(34.0, 46.0, 75.0);
+pub(crate) const NORTH_TOWER_NESTS: Vec3 = Vec3::new(34.0, 46.0, 75.0);
 // The fish landing sits at the eastern end of the built outer-wharf strip,
 // close to the Reed Postern but some 200 m from the dry Cut.
 const OUTER_FISH_WHARF: Vec3 = Vec3::new(-415.8, 13.0, -282.8);
@@ -2438,7 +2438,7 @@ impl UrbanNatureState {
     }
 }
 
-fn office_bell_span_seconds(office: Office) -> f64 {
+pub(crate) fn office_bell_span_seconds(office: Office) -> f64 {
     f64::from(office.ordinal().saturating_sub(1)) * BELL_STROKE_INTERVAL_SECONDS
         + TOWN_BELL_CLIP_SECONDS
 }
