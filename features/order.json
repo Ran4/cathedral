@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/083_follow_the_drips_home.md",
+            "when": "2026-12-18T1750"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/081_one_block_six_days.md",
+            "when": "2026-12-18T1747"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/070_the_clean_space_around_the_hangman.md",
+            "when": "2026-12-18T1745"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/082_the_board_game_that_moves_without_you.md",
+            "when": "2026-12-18T1745"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/075_people_who_will_not_look.md",
             "when": "2026-12-18T1635"
         },

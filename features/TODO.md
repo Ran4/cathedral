@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/081_one_block_six_days.md ⟨par 16⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/070_the_clean_space_around_the_hangman.md ⟨par 17⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/082_the_board_game_that_moves_without_you.md ⟨par 17⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/083_follow_the_drips_home.md ⟨par 18⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/085_the_tower_the_ravens_already_live_on.md ⟨par 18⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/071_aubin_clove_in_the_pillory.md ⟨par 19⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/087_rye_to_the_horizon.md ⟨par 19⟩
@@ -16,6 +12,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/086_tobins_la
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/083_follow_the_drips_home.md [färdig: 2026-12-18 17:50]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/081_one_block_six_days.md [färdig: 2026-12-18 17:47]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/070_the_clean_space_around_the_hangman.md [färdig: 2026-12-18 17:45]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/082_the_board_game_that_moves_without_you.md [färdig: 2026-12-18 17:45]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/075_people_who_will_not_look.md [färdig: 2026-12-18 16:35]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/067_the_provost_rehearses_a_procession.md [färdig: 2026-12-18 14:35]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/068_two_fingers_on_the_eyelid.md [färdig: 2026-12-18 14:33]
