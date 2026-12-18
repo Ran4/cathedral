@@ -44,6 +44,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
+mod idle_arms;
 pub(super) mod lanterns;
 mod needle;
 pub(super) mod one_shadow;
@@ -322,8 +323,9 @@ pub struct BodyRig {
     pub right_shin: Entity,
     pub left_hand: Entity,
     pub right_hand: Entity,
-    /// The skin mesh at the wrist, separate from the prop anchor.
+    /// The skin meshes at the wrists, separate from the prop anchors.
     left_palm: Entity,
+    right_palm: Entity,
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +348,7 @@ pub(crate) struct BodyAssets {
     hair_mesh: Handle<Mesh>,
     upper_arm_mesh: Handle<Mesh>,
     forearm_mesh: Handle<Mesh>,
+    long_sleeve: Handle<Mesh>,
     left_hand_mesh: Handle<Mesh>,
     two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
@@ -692,6 +695,7 @@ pub(crate) fn setup_body_assets(
         hair_mesh: meshes.add(hair_mesh()),
         upper_arm_mesh: meshes.add(upper_arm_mesh()),
         forearm_mesh: meshes.add(forearm_mesh()),
+        long_sleeve: meshes.add(idle_arms::long_sleeve()),
         left_hand_mesh: meshes.add(hand_mesh(BodySide::Left)),
         two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh: meshes.add(hand_mesh(BodySide::Right)),
@@ -1033,6 +1037,14 @@ pub(super) fn spawn_body(
                 ))
                 .id()
         };
+        // Tobin wears his sleeves down. Leave a strip of wrist visible
+        // between the two cuffs when his fingers are tucked inside.
+        if actor_id.0 == idle_arms::TOBIN {
+            commands.spawn((
+                cloth_part("Tobin's sleeve", &assets.long_sleeve, Transform::IDENTITY),
+                ChildOf(forearm),
+            ));
+        }
         let (hand_mesh, hand_name) = match side {
             BodySide::Left => (&assets.left_hand_mesh, "Left hand"),
             BodySide::Right => (&assets.right_hand_mesh, "Right hand"),
@@ -1122,7 +1134,7 @@ pub(super) fn spawn_body(
 
     commands
         .entity(root)
-        .insert(BodyPoseState::new(actor_id, rest));
+        .insert(BodyPoseState::new(actor_id, rest, appearance));
 
     let rig = BodyRig {
         pelvis,
@@ -1140,6 +1152,7 @@ pub(super) fn spawn_body(
         left_hand,
         right_hand,
         left_palm,
+        right_palm,
     };
     if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
         spare_shadow::dress(
@@ -1621,6 +1634,7 @@ pub(crate) struct BodyPoseState {
     /// The parts currently hold exactly the rest pose, so an idle far-away
     /// body costs zero transform writes.
     at_rest: bool,
+    idle_arms: idle_arms::Habit,
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
     // (state-driven, ReconcileMirror) and blended here (cosmetic, Present).
     carry_target: bool,
@@ -1697,10 +1711,12 @@ impl BodyPoseState {
             .then_some(eyes)
     }
 
-    fn new(actor_id: &ActorId, rest: RestPose) -> Self {
+    fn new(actor_id: &ActorId, rest: RestPose, appearance: &AppearanceSnapshot) -> Self {
+        let seed = fnv1a(actor_id.0.as_bytes());
         Self {
             rest,
-            seed: fnv1a(actor_id.0.as_bytes()),
+            seed,
+            idle_arms: idle_arms::Habit::new(&actor_id.0, appearance, seed),
             walk_blend: 0.0,
             yaw_rate: 0.0,
             history: None,
@@ -1732,6 +1748,7 @@ impl BodyPoseState {
 
     /// The carried load sets the left arm. Only an offer extends the right.
     pub(super) fn set_hand_activity(&mut self, carry: Option<CarryGrip>, offer_at: Option<Vec3>) {
+        self.idle_arms.hands_free = carry.is_none() && offer_at.is_none();
         if self.carry_target.then_some(self.carry_grip) != carry {
             self.at_rest = false;
         }
@@ -2802,9 +2819,20 @@ pub(crate) fn animate_body_pose(
     mut reflex: ResMut<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
     wheelmen: Query<(Entity, &Wheelman)>,
-    mut roots: Query<(Entity, &ActorId, &Transform, &BodyRig, &mut BodyPoseState), With<ActorView>>,
+    mut roots: Query<
+        (
+            Entity,
+            &ActorId,
+            &Transform,
+            &BodyRig,
+            &mut BodyPoseState,
+            Has<pillory::Kit>,
+        ),
+        With<ActorView>,
+    >,
     mut parts: Query<&mut Transform, Without<ActorView>>,
     mut palms: needle::Palms,
+    #[cfg(debug_assertions)] shots: Query<(), Added<bevy::render::view::screenshot::Screenshot>>,
     mut frame: Local<u64>,
     mut timer: Local<PoseTimer>,
 ) {
@@ -2817,7 +2845,13 @@ pub(crate) fn animate_body_pose(
     let camera_position = camera.translation();
     let now = time.elapsed_secs_f64();
     let dark = lanterns::after_dark(clock.as_deref());
+    let waning = clock
+        .as_ref()
+        .is_some_and(|c| c.office == cathedral_sim::Office::Waning);
     let quiet = hush.as_ref().and_then(|h| h.age(now)).filter(|&t| t < 3.0);
+    #[cfg(debug_assertions)]
+    let show_hands =
+        !shots.is_empty() && std::env::var("CATHEDRAL_DRIVE_IDLE_ARMS").as_deref() == Ok("1");
 
     // Tier A membership first: the cap needs the whole field ranked. The same
     // pass collects live eye points for speakers and their addressees,
@@ -2826,7 +2860,7 @@ pub(crate) fn animate_body_pose(
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
-    for (entity, actor_id, transform, _, state) in roots.iter() {
+    for (entity, actor_id, transform, _, state, _) in roots.iter() {
         if doors.as_ref().is_some_and(|doors| doors.hidden(actor_id)) {
             continue;
         }
@@ -2858,7 +2892,11 @@ pub(crate) fn animate_body_pose(
     let mut tier_a_count = 0usize;
     let mut tier_b_count = 0usize;
     let wheelman = wheelmen.single().ok();
-    for (entity, actor_id, transform, rig, mut state) in &mut roots {
+    for (entity, actor_id, transform, rig, mut state, at_stocks) in &mut roots {
+        #[cfg(debug_assertions)]
+        if show_hands && state.tier == PoseTier::A {
+            idle_arms::observe(actor_id, transform, &state, now);
+        }
         let distance_sq = camera_position.distance_squared(transform.translation);
         let tier = if tier_a.contains(&entity) {
             PoseTier::A
@@ -2884,8 +2922,9 @@ pub(crate) fn animate_body_pose(
         // ramps back in, per the "gestures/gaze ramp in and OUT" intent).
         // If a raised hand just left close view, reset its shoulder and
         // elbow on the same frame as the wrist, even on Tier B's off tick.
-        let lowering_hand = state.needle.raised();
+        let lowering_hand = state.needle.raised() || state.idle_arms.active();
         if state.tier != PoseTier::A {
+            state.idle_arms.release(rig, &mut parts);
             palms.leave(&mut state.needle, rig, &mut parts);
             // A carried object is visible in every tier. Preserve contact when
             // crossing the tier boundary in either direction.
@@ -3061,6 +3100,29 @@ pub(crate) fn animate_body_pose(
         // Tier A only per §9 — at Tier B distances they fail the §1
         // readability test anyway. M4 extends the one-shot catalog.
         if tier == PoseTier::A {
+            // L1 hands go underneath every activity. An incidental glance
+            // can play independently, even in a crowd full of listeners.
+            let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
+            // The stamping pair own their arms on their afternoon errand.
+            let playing =
+                waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
+            if at_stocks
+                || cradling
+                || playing
+                || tread.is_some()
+                || state.needle.raised()
+                || (dark && lanterns::can_carry(state))
+            {
+                state.idle_arms.release(rig, &mut parts);
+            } else {
+                let free = speed < SETTLED_SPEED_MPS as f32
+                    && state.free_to_look(now)
+                    && state.carry_blend < 0.01
+                    && !gaze_ids.contains(actor_id);
+                state
+                    .idle_arms
+                    .apply(&mut pose, rig, &mut parts, now, dt, free);
+            }
             let offer_at = state.right_arm_target(now);
             state.carry_blend = move_toward(
                 state.carry_blend,
@@ -3187,7 +3249,6 @@ pub(crate) fn animate_body_pose(
                     );
                 }
             }
-            let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
             palms.pass(
                 &mut pose, state, rig, &mut parts, actor_id, transform, speed, occupied || cradling,
             );
@@ -3549,21 +3610,25 @@ fn neck_mesh() -> Mesh {
 
 /// Upper arm: deltoid cap at the shoulder, tapering to the elbow. Origin at
 /// the shoulder joint, hanging down −Y — the pivot convention every part
-/// follows.
+/// follows. Folding the arms exposes the outside of both joints. Round
+/// the ends over the pivots and trace the outside of each loft upwards.
 fn upper_arm_mesh() -> Mesh {
     loft(
         &[
+            Ring::new(ELBOW_Y - 0.042, 0.001, 0.001),
+            Ring::new(ELBOW_Y - 0.030, 0.030, 0.029),
+            Ring::new(ELBOW_Y, 0.042, 0.041),
+            Ring::new(-0.190, 0.047, 0.046),
+            Ring::new(-0.080, 0.053, 0.052),
             // The top ring stays small so the arm continues the trapezius
             // slope instead of budding off it: outer edge 0.19 under a torso
             // that is 0.165 wide there, then 0.215 under a 0.187 chest.
-            Ring::new(0.030, 0.030, 0.030),
             Ring::new(-0.005, 0.055, 0.054),
-            Ring::new(-0.080, 0.053, 0.052),
-            Ring::new(-0.190, 0.047, 0.046),
-            Ring::new(ELBOW_Y, 0.042, 0.041),
+            Ring::new(0.030, 0.030, 0.030),
+            Ring::new(0.042, 0.001, 0.001),
         ],
         LIMB_SECTORS,
-        Caps::NONE,
+        Caps::BOTH,
         CLOTH_TILE_M,
     )
 }
@@ -3572,13 +3637,17 @@ fn upper_arm_mesh() -> Mesh {
 fn forearm_mesh() -> Mesh {
     loft(
         &[
-            Ring::new(0.020, 0.043, 0.042),
-            Ring::new(-0.055, 0.047, 0.045),
-            Ring::new(-0.150, 0.037, 0.036),
+            Ring::new(WRIST_Y - 0.027, 0.001, 0.001),
+            Ring::new(WRIST_Y - 0.019, 0.021, 0.019),
             Ring::new(WRIST_Y, 0.029, 0.026),
+            Ring::new(-0.150, 0.037, 0.036),
+            Ring::new(-0.055, 0.047, 0.045),
+            Ring::new(0.0, 0.043, 0.042),
+            Ring::new(0.028, 0.030, 0.029),
+            Ring::new(0.042, 0.001, 0.001),
         ],
         LIMB_SECTORS,
-        Caps::NONE,
+        Caps::BOTH,
         CLOTH_TILE_M,
     )
 }
@@ -3596,26 +3665,29 @@ fn hand_mesh(side: BodySide) -> Mesh {
     };
     let palm = loft(
         &[
-            Ring::new(0.006, 0.029, 0.025).boxy(2.6),
-            Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
-            Ring::new(-0.075, 0.040, 0.023).boxy(3.2),
-            Ring::new(-0.120, 0.037, 0.020).boxy(3.0),
-            Ring::new(-0.152, 0.028, 0.015).boxy(2.6),
+            Ring::new(-0.170, 0.001, 0.001),
             Ring::new(-0.168, 0.015, 0.009),
+            Ring::new(-0.152, 0.028, 0.015).boxy(2.6),
+            Ring::new(-0.120, 0.037, 0.020).boxy(3.0),
+            Ring::new(-0.075, 0.040, 0.023).boxy(3.2),
+            Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
+            Ring::new(0.006, 0.029, 0.025).boxy(2.6),
+            Ring::new(0.022, 0.001, 0.001),
         ],
         LIMB_SECTORS,
-        Caps::NONE,
+        Caps::BOTH,
         CLOTH_TILE_M,
     );
     // The thumb leaves the palm forward and out, so it reads from the front.
     let thumb = loft(
         &[
-            Ring::new(0.000, 0.016, 0.015),
-            Ring::new(-0.030, 0.015, 0.014),
+            Ring::new(-0.061, 0.001, 0.001),
             Ring::new(-0.055, 0.011, 0.010),
+            Ring::new(-0.030, 0.015, 0.014),
+            Ring::new(0.000, 0.016, 0.015),
         ],
         8,
-        Caps::TOP,
+        Caps::BOTH,
         CLOTH_TILE_M,
     )
     .rotated_by(Quat::from_rotation_z(sign * 0.62) * Quat::from_rotation_x(-0.30))
@@ -4856,7 +4928,7 @@ mod tests {
 
         // The blend flag rides the pose state.
         let rest = rest_pose(&build_scales(cathedral_sim::Build::Male), 1.0);
-        let mut state = BodyPoseState::new(&ActorId("dancer".into()), rest);
+        let mut state = BodyPoseState::new(&ActorId("dancer".into()), rest, &default());
         assert!(!state.dance);
         state.set_dance(true);
         assert!(state.dance);
@@ -4867,7 +4939,7 @@ mod tests {
     #[test]
     fn hand_activity_and_gestures_ride_the_pose_state() {
         let rest = rest_pose(&build_scales(cathedral_sim::Build::Female), 1.0);
-        let mut state = BodyPoseState::new(&ActorId("someone".into()), rest);
+        let mut state = BodyPoseState::new(&ActorId("someone".into()), rest, &default());
         state.set_hand_activity(Some(CarryGrip::Palm), Some(Vec3::new(0.0, 0.91, -2.0)));
         assert!(state.carry_target);
         assert!(state.offer_target.is_some());
@@ -5781,9 +5853,9 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
-        // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms
-        // and the Needle's two extended fingers.
-        assert_eq!(meshes.len(), 29);
+        // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms,
+        // the Needle's two extended fingers and Tobin's long sleeve.
+        assert_eq!(meshes.len(), 30);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

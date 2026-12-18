@@ -1,0 +1,280 @@
+//! Two free hands at conversational distance. Each stance is a pair:
+//! an occupied hand releases its partner too. Only the skin meshes turn
+//! at the wrist. The prop anchors stay fixed to the forearms.
+
+use super::*;
+use std::sync::LazyLock;
+
+#[cfg(test)]
+mod tests;
+
+pub(super) const TOBIN: &str = "bt4hb";
+const WEIGHER: &str = "fe2tn";
+const SERGEANTS: [&str; 3] = ["p00a3", "p009x", "p009z"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stance {
+    Belt,
+    Belly,
+    Behind,
+    Heart,
+    Ribs,
+    Sleeves,
+}
+
+use Stance::*;
+
+/// One habitual stance, one alternative. The watch and the merchants
+/// have different silhouettes even across a square.
+fn favourites(id: &str, class: OutfitClass, seed: u32) -> [Stance; 2] {
+    if id == TOBIN {
+        return [Sleeves; 2]; // Retuck the hands in the opposite order.
+    }
+    if id == WEIGHER {
+        return [Belt, Heart]; // Ewart Tarn keeps at least one thumb hooked.
+    }
+    if SERGEANTS.contains(&id) {
+        return [Behind, Belt];
+    }
+    let [first, a, b] = match class {
+        OutfitClass::Merchant => [Belly, Belt, Heart],
+        OutfitClass::Watch => [Behind, Ribs, Belt],
+        OutfitClass::Poor => [Ribs, Heart, Belly],
+        OutfitClass::Notable => [Belt, Behind, Belly],
+        OutfitClass::Cleric => [Heart, Belly, Behind],
+        OutfitClass::Craftsman => [Belt, Ribs, Heart],
+        OutfitClass::Laborer => [Ribs, Belt, Behind],
+    };
+    [first, if hash01(seed, 43) < 0.5 { a } else { b }]
+}
+
+#[derive(Debug)]
+pub(super) struct Habit {
+    pair: [Stance; 2],
+    build: Build,
+    period: f32,
+    offset: f32,
+    left_over: bool,
+    // Wait for the first hand reconciliation. A newly made rig alone
+    // says nothing about whether an item or a sale occupies either hand.
+    pub(super) hands_free: bool,
+    blend: f32,
+}
+
+impl Habit {
+    pub(super) fn new(id: &str, look: &AppearanceSnapshot, seed: u32) -> Self {
+        let pair = favourites(id, look.outfit, seed);
+        let phase = hash01(seed, 42);
+        let offset = if id == WEIGHER || SERGEANTS.contains(&id) {
+            0.05 + 0.3 * phase
+        } else {
+            2.0 * phase
+        };
+        Self {
+            pair,
+            build: look.build,
+            period: 53.0 + 14.0 * hash01(seed, 41),
+            offset,
+            left_over: hash01(seed, 44) < 0.5,
+            hands_free: false,
+            blend: 0.0,
+        }
+    }
+
+    fn sample(&self, now: f64) -> (Stance, bool, f32) {
+        let cycles = now / f64::from(self.period) + f64::from(self.offset);
+        let second = cycles as u64 % 2 == 1;
+        // Release *outside* the hips before crossing from front to back.
+        // Both sides of the wrap meet at the ordinary loose arm swing.
+        let t = cycles.fract() as f32;
+        let edge = t.min(1.0 - t) * self.period;
+        (
+            self.pair[usize::from(second)],
+            self.left_over ^ second,
+            (edge / 1.15).min(1.0),
+        )
+    }
+
+    pub(super) fn active(&self) -> bool {
+        self.blend > 0.0
+    }
+
+    pub(super) fn release(
+        &mut self,
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+    ) {
+        if self.active() {
+            self.blend = 0.0;
+            for palm in [rig.left_palm, rig.right_palm] {
+                if let Ok(mut hand) = parts.get_mut(palm) {
+                    hand.rotation = Quat::IDENTITY;
+                }
+            }
+        }
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        pose: &mut PoseDeltas,
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+        now: f64,
+        dt: f32,
+        free: bool,
+    ) {
+        if free && self.hands_free {
+            self.blend = (self.blend + dt / 0.95).min(1.0);
+        } else if self.blend <= dt / GESTURE_RAMP_IN_S {
+            self.release(rig, parts);
+            return;
+        } else {
+            self.blend -= dt / GESTURE_RAMP_IN_S;
+        }
+
+        let (stance, left_over, amount) = self.sample(now);
+        let [left, right] = stance.arms(self.build, left_over);
+        let reach = self.blend.min(amount);
+        // Swing clear first. Coming back out, open the elbows before
+        // the shoulders close, so the fingers don't cut through the coat.
+        let lift = smoothstep(0.0, 0.78, reach);
+        let fold = smoothstep(0.18, 1.0, reach);
+        let mut turn = |arm: Arm, upper: &mut JointDelta, fore: &mut JointDelta, palm| {
+            upper.blend_over(JointDelta::from_rotation(arm.upper), lift);
+            fore.blend_over(JointDelta::from_rotation(arm.fore), fold);
+            if let Ok(mut hand) = parts.get_mut(palm) {
+                let angle = if fold == 1.0 {
+                    arm.wrist
+                } else {
+                    Quat::IDENTITY.slerp(arm.wrist, fold)
+                };
+                if hand.rotation != angle {
+                    hand.rotation = angle;
+                }
+            }
+        };
+        turn(
+            left,
+            &mut pose.left_upper_arm,
+            &mut pose.left_forearm,
+            rig.left_palm,
+        );
+        turn(
+            right,
+            &mut pose.right_upper_arm,
+            &mut pose.right_forearm,
+            rig.right_palm,
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Arm {
+    upper: Quat,
+    fore: Quat,
+    wrist: Quat,
+}
+
+// The pose runs after transform propagation. Report the sample on screen
+// at the drive's shutter, before the next one is written to the joints.
+#[cfg(debug_assertions)]
+pub(super) fn observe(id: &ActorId, root: &Transform, state: &BodyPoseState, now: f64) {
+    let arms = &state.idle_arms;
+    let (stance, left_over, edge) = arms.sample(state.last_eval);
+    debug!(target: "idle_arms", seconds = now, actor = id.0.as_str(),
+        x = root.translation.x, z = root.translation.z, pose = ?stance,
+        reach = arms.blend.min(edge), left_over, carry = state.carry_blend,
+        offer = state.offer_blend, walk = state.walk_blend, "Hands on screen");
+}
+
+impl Stance {
+    /// Torso-local metres, forward along −Z. Solve the six pairs only
+    /// once per build. The belt rides the hips, the chest the shoulders.
+    fn arms(self, build: Build, left_over: bool) -> [Arm; 2] {
+        type MirroredPair = [[Arm; 2]; 2];
+        static TABLE: LazyLock<[[MirroredPair; 6]; 2]> = LazyLock::new(|| {
+            [Build::Male, Build::Female].map(|build| {
+                let scales = build_scales(build);
+                let hip = scales.hip / scales.shoulder;
+                [Belt, Belly, Behind, Heart, Ribs, Sleeves].map(|pose| {
+                    [false, true].map(|over| [pose.arm(-1.0, over, hip), pose.arm(1.0, !over, hip)])
+                })
+            })
+        });
+        TABLE[usize::from(build == Build::Female)][self as usize][usize::from(left_over)]
+    }
+
+    fn arm(self, side: f32, over: bool, hip: f32) -> Arm {
+        // Wrist, elbow pole depth, angle of the fingers in from vertical,
+        // roll of the palm. Stagger the clasps by one hand's thickness.
+        let (mut wrist, depth, inward, roll) = match (self, over) {
+            (Belt, _) | (Heart, false) => (
+                vec3(0.124 * hip, -0.010, -0.149 * hip),
+                -0.07,
+                0.06,
+                PI - 0.58,
+            ),
+            (Belly, false) => (vec3(0.085, 0.008, -0.162), 0.08, 1.18, PI),
+            (Belly, true) => (vec3(0.085, 0.024, -0.209), 0.08, 1.18, PI),
+            (Behind, false) => (vec3(0.076, -0.075, 0.177), 1.35, 1.13, 0.0),
+            (Behind, true) => (vec3(0.076, -0.062, 0.223), 1.35, 1.13, 0.0),
+            (Heart, true) => (vec3(0.086, 0.153, -0.175), 0.23, 2.22, PI),
+            (Ribs, false) => (vec3(-0.054, 0.075, -0.187), 0.04, 1.53, PI),
+            (Ribs, true) => (vec3(-0.052, 0.211, -0.165), 0.14, 1.72, PI),
+            // Cross the bare wrists, then follow the axis of the *other*
+            // forearm back into its sleeve.
+            (Sleeves, false) => (vec3(-0.024, 0.055, -0.214), -0.18, 2.08, PI - 0.80),
+            (Sleeves, true) => (vec3(-0.024, 0.115, -0.208), 0.06, 1.62, 0.80),
+        };
+        wrist.x *= side;
+        let reach = wrist - vec3(side * SHOULDER_X, SHOULDER_Y, 0.0);
+        let axis = reach.normalize();
+        let pole = vec3(side, 0.0, depth);
+        let out = (pole - axis * pole.dot(axis)).normalize();
+        let a = UPPER_ARM_LENGTH;
+        let b = FOREARM_LENGTH;
+        let along = (a * a - b * b + reach.length_squared()) / (2.0 * reach.length());
+        let elbow = axis * along + out * (a * a - along * along).sqrt();
+        let upper = Quat::from_rotation_arc(Vec3::NEG_Y, elbow.normalize());
+        let fore = Quat::from_rotation_arc(Vec3::NEG_Y, (reach - elbow).normalize());
+        let wrap = match (self, over) {
+            (Ribs, true) => 0.28,
+            (Sleeves, _) => 0.08,
+            _ => 0.0,
+        };
+        let hand = Quat::from_rotation_y(side * wrap)
+            * Quat::from_rotation_z(-side * inward)
+            * Quat::from_rotation_y(-side * roll);
+        Arm {
+            upper: Quat::from_rotation_z(-side * ARM_HANG_TILT_RAD) * upper,
+            fore: Quat::from_rotation_x(-ELBOW_BEND_RAD) * upper.inverse() * fore,
+            wrist: fore.inverse() * hand,
+        }
+    }
+}
+
+const CUFF: f32 = -0.18;
+
+/// A hollow, flared cuff with a turned hem. Both arms share the same
+/// cloth and dye as the tunic, including on an appearance refresh.
+pub(super) fn long_sleeve() -> Mesh {
+    let rings = [
+        Ring::new(-0.045, 0.049, 0.047),
+        Ring::new(-0.110, 0.068, 0.065),
+        Ring::new(CUFF, 0.082, 0.079),
+        Ring::new(CUFF - 0.004, 0.089, 0.086),
+        Ring::new(CUFF, 0.094, 0.091),
+        Ring::new(CUFF + 0.024, 0.090, 0.087),
+        Ring::new(CUFF + 0.029, 0.084, 0.081),
+        Ring::new(-0.110, 0.074, 0.071),
+        Ring::new(-0.060, 0.063, 0.060),
+        Ring::new(0.0, 0.050, 0.048),
+        Ring::new(0.032, 0.037, 0.035),
+        Ring::new(0.047, 0.001, 0.001),
+    ];
+    let mut mesh = loft(&rings, LIMB_SECTORS, Caps::BOTH, CLOTH_TILE_M);
+    let mut tints = vec![[1.0_f32; 4]; mesh.count_vertices()];
+    tints[..(LIMB_SECTORS + 1) * 6].fill([0.44, 0.39, 0.35, 1.0]);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, tints);
+    mesh
+}
