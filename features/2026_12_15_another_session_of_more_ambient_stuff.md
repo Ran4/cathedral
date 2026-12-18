@@ -15,10 +15,6 @@ TODO.md
 ## S
 
 - **74. The thin ox puppet booth** — *Small dramas, no quests*
-- **88. The mill in the Wool Gate arch** — *Up high and outside the walls*
-- **91. A fishing rod on the Eel Bridge** — *Up high and outside the walls*
-- **92. The bell swings when it rings** — *Up high and outside the walls*
-- **98. One shadow, stranger, only one** — *The city notices you*
 - **99. The Ox goes quiet** — *The city notices you*
 
 ## A
