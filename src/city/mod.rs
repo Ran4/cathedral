@@ -17,6 +17,7 @@ mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
 mod missing_hen;
 mod monuments;
+mod morris;
 mod oven;
 mod plan;
 mod ravens;
@@ -137,6 +138,7 @@ impl Plugin for CityPlugin {
         dung_heap::install(app);
         laundry::install(app);
         missing_hen::install(app);
+        morris::install(app);
         ravens::install(app);
         treadwheel::install(app);
         yard_capital::install(app);

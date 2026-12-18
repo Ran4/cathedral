@@ -1,0 +1,119 @@
+use super::games::LINES;
+use crate::city::MeshData;
+use bevy::prelude::*;
+use std::f32::consts::TAU;
+
+pub(super) fn scratches() -> Mesh {
+    let mut mesh = MeshData::default();
+    for (i, [a, _, b]) in LINES.into_iter().enumerate() {
+        let (a, b) = (a.offset(), b.offset());
+        let along = (b - a).normalize();
+        let across = along.cross(Vec3::Y);
+        // A dark cut with a fine lip of fresh stone along one edge. The tool
+        // wavers, varies in pressure and runs a little beyond the corners.
+        let edge = |n: usize| {
+            let phase = (i * 13 + n) as f32 * 1.43;
+            let t = n as f32 / 10.0;
+            let p = (a - along * 0.005).lerp(b + along * 0.006, t)
+                + across * (0.0011 * phase.sin())
+                + Vec3::Y * (0.0007 + 0.0002 * (i % 2) as f32);
+            let w = 0.0026 + 0.0006 * phase.cos();
+            [p - across * w, p + across * w, p + across * (w + 0.0022)]
+        };
+        for n in 0..10 {
+            let (p, q) = (edge(n), edge(n + 1));
+            for (k, tint) in [[0.008, 0.005, 0.003], [0.47, 0.41, 0.30]]
+                .into_iter()
+                .enumerate()
+            {
+                mesh.set_brush(tint);
+                mesh.quad([p[k], p[k + 1], q[k + 1], q[k]], Vec3::Y, [Vec2::ZERO; 4]);
+            }
+        }
+    }
+
+    // One punched seat per point. Walking the three squares visits each
+    // corner once if we leave the end of each stroke for the next one.
+    mesh.set_brush([0.013, 0.009, 0.005]);
+    for &[a, b, _] in &LINES[..12] {
+        for point in [a, b] {
+            let p = point.offset() + Vec3::Y * 0.0012;
+            let rim = |i| {
+                let angle = i as f32 * TAU / 9.0;
+                p + Vec3::new(angle.cos(), 0.0, angle.sin()) * 0.0065
+            };
+            for i in 0..9 {
+                mesh.triangle([p, rim(i), rim(i + 1)], [Vec2::ZERO; 3], true);
+            }
+        }
+    }
+    mesh.into_mesh()
+}
+
+// Rim coordinates and heights in millimetres. Each ring gives the width
+// and the colour of the band above it, the last gives the face colour.
+fn piece<const N: usize>(outline: [[f32; 2]; N], rings: &[(f32, f32, [f32; 3])]) -> Mesh {
+    let mut mesh = MeshData::default();
+    let rim = |(y, scale, _): (f32, f32, [f32; 3])| {
+        outline.map(|[x, z]| Vec3::new(x * scale, y, z * scale) * 0.001)
+    };
+    for band in rings.windows(2) {
+        let (lo, hi) = (rim(band[0]), rim(band[1]));
+        mesh.set_brush(band[0].2);
+        for i in 0..N {
+            let j = (i + 1) % N;
+            let normal = (hi[i] - lo[i]).cross(lo[j] - lo[i]);
+            mesh.quad([lo[i], hi[i], hi[j], lo[j]], normal, [Vec2::ZERO; 4]);
+        }
+    }
+    let top = *rings.last().unwrap();
+    mesh.set_brush(top.2);
+    let cap = rim(top);
+    for i in 1..N - 1 {
+        mesh.triangle([cap[0], cap[i], cap[i + 1]], [Vec2::ZERO; 3], true);
+    }
+    mesh.into_mesh()
+}
+
+pub(super) fn pebble() -> Mesh {
+    piece(
+        [
+            [23., 1.],
+            [19., 11.],
+            [9., 17.],
+            [-3., 19.],
+            [-15., 16.],
+            [-22., 7.],
+            [-21., -6.],
+            [-12., -16.],
+            [1., -19.],
+            [15., -14.],
+        ],
+        &[
+            (0., 0.64, [0.28, 0.26, 0.21]),
+            (5., 0.95, [0.53, 0.50, 0.44]),
+            (10., 1.0, [0.73, 0.70, 0.63]),
+            (16., 0.78, [0.80, 0.78, 0.71]),
+            (19., 0.40, [0.86, 0.84, 0.77]),
+        ],
+    )
+}
+
+pub(super) fn tile() -> Mesh {
+    piece(
+        [
+            [-20., -15.],
+            [7., -18.],
+            [21., -7.],
+            [16., 16.],
+            [-13., 18.],
+            [-21., 9.],
+        ],
+        &[
+            (0., 0.90, [0.12, 0.019, 0.008]),
+            (2., 1.0, [0.35, 0.058, 0.018]),
+            (11., 1.0, [0.76, 0.20, 0.061]),
+            (13., 0.88, [0.59, 0.052, 0.016]),
+        ],
+    )
+}
