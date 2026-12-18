@@ -12,7 +12,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 mod tests;
 
 const AXLE: Vec3 = Vec3::new(33.8, 29.55, -183.375);
-const LANTERN: Vec3 = Vec3::new(32.75, 26.20, -186.25);
+// Reach out over the paving. Even at full throw the wick is beyond
+// the plane of the mouth, so it lights the underside and the clapper.
+const LANTERN: Vec3 = Vec3::new(31.40, 25.20, -186.00);
 const THROW: f32 = 47_f32.to_radians();
 const HINGE: f32 = 0.62;
 const ARM: f32 = 2.25;
@@ -83,9 +85,25 @@ pub(super) fn spawn(
     shapes: &CityMeshes,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
+    palette: &mut Assets<StandardMaterial>,
 ) {
     frame(commands, meshes, materials);
     lantern(commands, shapes, meshes, materials);
+
+    // Broad reflections keep the worn bronze and the paler striking ball
+    // distinct at street distance. Both take their light from the scene.
+    let bronze = palette.add(StandardMaterial {
+        base_color: Color::srgb(0.82, 0.60, 0.34),
+        metallic: 0.46,
+        perceptual_roughness: 0.56,
+        ..default()
+    });
+    let iron = palette.add(StandardMaterial {
+        base_color: Color::srgb(0.80, 0.76, 0.67),
+        metallic: 0.40,
+        perceptual_roughness: 0.48,
+        ..default()
+    });
 
     commands
         .spawn((
@@ -111,7 +129,7 @@ pub(super) fn spawn(
             stock.spawn((
                 Name::new("The Bellstand watch-bell"),
                 Mesh3d(meshes.add(casting().into_mesh())),
-                MeshMaterial3d(materials.bronze.clone()),
+                MeshMaterial3d(bronze),
             ));
             stock
                 .spawn((
@@ -130,7 +148,7 @@ pub(super) fn spawn(
                     clapper.spawn((
                         Name::new("The Scold clapper ball"),
                         Mesh3d(shapes.sphere.clone()),
-                        MeshMaterial3d(materials.iron.clone()),
+                        MeshMaterial3d(iron),
                         Transform::from_xyz(0., -ARM, 0.).with_scale(Vec3::splat(BALL)),
                     ));
                 });
@@ -157,8 +175,8 @@ fn casting() -> MeshData {
         (1.20, 2.47, 1.18),
         (1.43, 2.69, 1.50),
         (1.46, 2.80, 1.35),
-        (1.40, 2.85, 0.82),
-        (1.20, 2.85, 0.45),
+        (1.40, 2.85, 1.55),
+        (1.20, 2.85, 0.95),
         (SOUND_BOW, 2.76, 0.24),
         (SOUND_BOW, 2.46, 0.17),
         (0.79, 1.60, 0.12),
@@ -171,9 +189,8 @@ fn casting() -> MeshData {
         Vec3::new(c, 0., s)
     };
     for &[(r, y, shine), (s, z, _)] in profile.array_windows() {
-        // The city's bronze is dark with age. The raised bands and the
-        // freshly worn sound bow catch considerably more of the lantern.
-        shell.set_brush([20. * shine, 13. * shine, 6.5 * shine]);
+        // The rubbed lip catches the lantern around the dark hollow.
+        shell.set_brush([shine; 3]);
         for i in 0..32 {
             let (a, b) = (radial(i), radial(i + 1));
             let normal = (a + b).normalize() * (z - y) + Vec3::Y * (s - r);
@@ -243,9 +260,16 @@ fn lantern(
 ) {
     let mut iron = MeshData::default();
     let mut bar = |at, half| add_oriented_box(&mut iron, at, half, Vec2::X);
-    // A hook out from the left cheek holds the light clear of the sill.
-    bar(Vec3::new(0.54, 3.35, 0.), Vec3::new(0.60, 0.065, 0.065));
-    bar(Vec3::Y * 1.95, Vec3::new(0.035, 1.4, 0.035));
+    // Fit the hook between the left bearing timber and the hood.
+    let reach = AXLE - LANTERN;
+    bar(
+        Vec3::new(reach.x * 0.5, reach.y, 0.),
+        Vec3::new(reach.x * 0.5 + 0.06, 0.085, 0.085),
+    );
+    bar(
+        Vec3::Y * ((reach.y + 0.55) * 0.5),
+        Vec3::new(0.035, (reach.y - 0.55) * 0.5, 0.035),
+    );
     for side in [-1., 1.] {
         bar(Vec3::Y * side * 0.37, Vec3::new(0.32, 0.045, 0.32));
         for other in [-1., 1.] {
@@ -276,8 +300,10 @@ fn lantern(
         Mesh3d(shapes.cube.clone()),
         MeshMaterial3d(materials.lantern_glass.clone()),
         PointLight {
-            color: Color::srgb(1.0, 0.68, 0.32),
-            intensity: 320_000.,
+            // Fixed daylight exposure (EV100 12.8). The far side of the
+            // swinging skirt is over five metres from this one wick.
+            color: Color::srgb(1.0, 0.78, 0.48),
+            intensity: 2_400_000.,
             range: 7.5,
             radius: 0.24,
             shadow_maps_enabled: false,

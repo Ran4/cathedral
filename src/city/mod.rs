@@ -443,6 +443,13 @@ fn build_city(
         &plan,
         &mut collision_world,
     );
+    scold::spawn(
+        &mut commands,
+        &city_meshes,
+        &mut meshes,
+        &city_materials,
+        &mut materials,
+    );
     build_street_galleries(
         &mut commands,
         &city_meshes,
@@ -3048,7 +3055,7 @@ fn build_named_details(
     collision_world: &mut CollisionWorld,
 ) {
     north_tower::spawn(commands, mesh_assets, materials);
-    build_bellstand_belfry(commands, meshes, mesh_assets, materials, collision_world);
+    build_bellstand_belfry(commands, meshes, materials, collision_world);
     build_stone_house(commands, meshes, materials, collision_world);
     build_saint_maren_tower(commands, meshes, materials, collision_world);
     build_parish_towers(commands, meshes, materials, plan, collision_world);
@@ -3399,12 +3406,12 @@ fn spawn_bell(
 }
 
 /// The open bell stage crowning the Bellstand tower: piers, parapet,
-/// entablature, corner pinnacles, the great bell, and a slate spire — the
-/// silhouette `the_bellstand_001.png` promises. The stage floor is walkable.
+/// entablature, corner pinnacles and a slate spire — the silhouette
+/// `the_bellstand_001.png` promises. The stage floor is walkable.
+/// The swinging bell and its lantern are fitted by `scold::spawn`.
 fn build_bellstand_belfry(
     commands: &mut Commands,
     meshes: &CityMeshes,
-    mesh_assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
 ) {
@@ -3549,8 +3556,6 @@ fn build_bellstand_belfry(
             );
         }
     }
-
-    scold::spawn(commands, meshes, mesh_assets, materials);
 
     // Slate spire and finial.
     spawn_mesh_named(

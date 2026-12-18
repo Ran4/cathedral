@@ -85,19 +85,32 @@ fn check_view(world: &mut World, bell: GlobalTransform, direction: f32) {
     let meshes = world.resource::<Assets<Mesh>>();
     let city = world.resource::<CollisionWorld>();
     let lip = bell.transform_point(Vec3::new(-1.26, -2.75, 0.53));
+    let mouth = bell.transform_point(Vec3::NEG_Y * 2.85);
+    let axis = bell.rotation() * Vec3::NEG_Y;
+    let mut targets = vec![
+        (lip, "The Bellstand watch-bell"),
+        (LANTERN - Vec3::X * 0.235, "The Scold lantern"),
+    ];
+    if direction >= 0. {
+        // A grazing light leaves only a thread of bronze against the arch.
+        let incidence = (LANTERN - mouth).normalize().dot(axis);
+        assert!(incidence > 0.3, "wick too nearly edge-on at {mouth}");
+    }
+    if direction == 1. {
+        let (_, _, ball) = props
+            .iter(world)
+            .find(|(name, _, _)| name.as_str() == "The Scold clapper ball")
+            .unwrap();
+        targets.push((ball.translation(), "The Scold clapper ball"));
+    }
     for eye in SQUARE {
-        let facing = (eye - bell.transform_point(Vec3::NEG_Y * 2.85))
-            .normalize()
-            .dot(bell.rotation() * Vec3::NEG_Y);
+        let facing = (eye - mouth).normalize().dot(axis);
         if direction == 1. {
             assert!(facing > 0.7, "mouth hidden from {eye}");
         } else if direction == -1. {
             assert!(facing < 0., "mouth still faces {eye}");
         }
-        for (target, expected) in [
-            (lip, "The Bellstand watch-bell"),
-            (LANTERN - Vec3::X * 0.235, "The Scold lantern"),
-        ] {
+        for &(target, expected) in &targets {
             let ray = Ray3d::new(eye, Dir3::new(target - eye).unwrap());
             let (distance, name) = props
                 .iter(world)
