@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 mod bread_line;
 pub(crate) mod cart_road;
 pub mod hangman;
+pub mod hungry_ox;
 pub mod motion;
 pub mod one_shadow;
 pub mod procession;
@@ -5956,6 +5957,14 @@ fn build_legs(
                 None => continue, // a place not in this graph
             },
         };
+        let at = if label == "The Hungry Ox"
+            && spec.doing == Arrival::Idle
+            && spec.from == Office::Lamplight
+        {
+            hungry_ox::stand(id).unwrap_or(at)
+        } else {
+            at
+        };
         legs.push(RoundLeg {
             from: spec.from,
             at,
@@ -6007,7 +6016,7 @@ fn active_leg(legs: &[RoundLeg], office: Office, weekday: Weekday) -> Option<&Ro
 /// night for anyone the curfew sends home ([`decide`] says why). Also what
 /// [`run_ladder`] records as owed when a conversation hold begins.
 fn round_leg(person: &Townsperson, time: WorldTime) -> Option<&RoundLeg> {
-    if matches!(time.office, Office::Snuffing | Office::Watch) && !person.curfew_exempt {
+    if person.under_curfew(time) {
         return None;
     }
     let leg_time = person.leg_time(time);
@@ -6715,6 +6724,8 @@ fn decay_needs(round: &mut Round, world: &mut World, nav: &NavData, clock: &Worl
                     .taverns
                     .iter()
                     .any(|tavern| position.distance(*tavern) <= TAVERN_HEARTH_RADIUS_M)
+                // Supper at the Ox also reaches its two outside places.
+                || hungry_ox::stand(id).is_some_and(|at| position.distance(at) <= hungry_ox::AT_STAND)
                 // A stationary actor never walks to a hearth — the anchoress is
                 // bricked into her cell (`stationary` archetype: zero legs), with
                 // no homes.json house and no tavern — so where she stands *is*
@@ -8159,6 +8170,7 @@ fn run_ladder(
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
+                        && hungry_ox::stand(&id) != Some(*target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
                 Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
@@ -8535,7 +8547,6 @@ fn decide(
     let person = &round.people[id];
     let character = &world.characters[id];
     let position = character.position_m();
-    let night = matches!(office, Office::Snuffing | Office::Watch);
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
@@ -8554,10 +8565,9 @@ fn decide(
     // homeless have nowhere to go and fall through — the parched rung below still
     // works for them, and the rest linger in the street, which is exactly the
     // person the watch stops (`04_the_round.md` §6).
-    if night
+    if person.under_curfew(time)
         && !resident
         && !escorting
-        && !person.curfew_exempt
         && let Some(home) = hangman::lodging(id, person, time)
             .map(|leg| leg.at)
             .or(person.home)
@@ -8891,6 +8901,13 @@ fn decide(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if hungry_ox::visit(leg) {
+            return if position.distance(leg.at) <= hungry_ox::AT_STAND {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(leg.at), None)
+            };
+        }
         if let Some(mark) = round.shadow_destination(id, leg, time, position) {
             return if position.distance(mark) <= one_shadow::AT_MARK {
                 (Decision::Stay, None)
@@ -9149,6 +9166,7 @@ fn apply_decision(
             } else if spare_shadow::is_mark(id, target) {
                 spare_shadow::processional_path(nav, id, position, target)
             } else if round.people[id].leash_m <= 0.0
+                || hungry_ox::stand(id) == Some(target)
                 || hangman::local_walk(id, &round.people[id], target)
             {
                 route_path_to_point(nav, id, position, target)

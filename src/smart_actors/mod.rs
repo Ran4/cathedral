@@ -1028,10 +1028,12 @@ impl Plugin for SmartActorsPlugin {
         body::pillory::install(app);
         body::spare_shadow::install(app);
         hands::procession::install(app);
+        app.init_resource::<hands::OxDrinkers>();
         app.init_resource::<hands::HangmanAle>().add_systems(
             PostUpdate,
             (
                 hands::follow_hangman,
+                hands::follow_ox,
                 drips::follow.run_if(resource_exists::<drips::Drips>),
             )
                 .before_ignore_deferred(hands::reconcile_hand_props)

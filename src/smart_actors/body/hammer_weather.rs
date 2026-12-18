@@ -1,9 +1,9 @@
 //! One shared look into the wind at the Wickmarket. The changing light is
 //! measured in town minutes. The people take their time in ordinary seconds.
 
-use super::{
-    ActorId, ActorView, BodyPoseState, PoseTier, ReflexState, eye_position, gaze_aim, hash01,
-};
+#[cfg(any(test, debug_assertions))]
+use super::PoseTier;
+use super::{ActorId, ActorView, BodyPoseState, ReflexState, eye_position, gaze_aim, hash01};
 use crate::{
     controller::{CollisionWorld, PlayerCamera},
     smart_actors::{
@@ -176,23 +176,12 @@ impl Glances {
             return None;
         }
         // A brief interruption must not make the head go up twice.
-        if occupied || speed >= SETTLED_SPEED_MPS as f32 || !free(state, now) {
+        if occupied || speed >= SETTLED_SPEED_MPS as f32 || !state.free_to_look(now) {
             self.looks.remove(&entity);
             return None;
         }
         (now < look.end).then_some(look.at)
     }
-}
-
-fn free(state: &BodyPoseState, now: f64) -> bool {
-    state.tier == PoseTier::A
-        && state.walk_blend < 0.01
-        && state.right_arm_target(now).is_none()
-        && state.offer_blend < 0.01
-        && state.talk_blend < 0.01
-        && state.gesture.is_none()
-        && !state.dance
-        && state.dance_blend < 0.01
 }
 
 // Stall colliders stop at counter height. The rain grid's canvas marks
@@ -259,7 +248,7 @@ impl Market<'_, '_> {
         };
         let mut crowd = Vec::new();
         for (entity, id, root, state) in &self.actors {
-            if !free(state, now)
+            if !state.free_to_look(now)
                 || state.gaze_blend > 0.01
                 || !world
                     .area_map
@@ -356,7 +345,7 @@ fn capture(
         let facing = head.forward();
         debug!(target: "hammer_weather", seconds = time.elapsed_secs_f64(), actor = id.0.as_str(),
             x = pixel.x, y = pixel.y, pitch = facing.y.asin().to_degrees(),
-            dx = facing.x, dz = facing.z, cloud = sky.cloud_cover,
+            dx = facing.x, dz = facing.z, blend = state.gaze_blend, cloud = sky.cloud_cover,
             start = look.map_or(0.0, |g| g.start), end = look.map_or(0.0, |g| g.end), "Market head");
     }
 }

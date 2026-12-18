@@ -451,6 +451,26 @@
     {"from": "waning", "at": "The Old Sluice", "doing": "work"},
     {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
+  "g4ewt": {"_who": "Ewart Alder, bargeman. The wharf round, then a pot at Bertran's.", "leash_m": 15.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "kindling", "at": "workplace", "doing": "work"},
+    {"from": "dayspring", "at": "workplace", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "workplace", "doing": "work"},
+    {"from": "lamplight", "at": "The Hungry Ox", "doing": "idle"}
+  ]},
+  "g8rnn": {"_who": "Renn of the Slip, salvage picker. The day worker's round, then to the Ox where he keeps Cobb's tab.", "leash_m": 10.0, "legs": [
+    {"from": "watch", "at": "home", "doing": "sleep"},
+    {"from": "kindling", "at": "workplace", "doing": "work"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "workplace", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "workplace", "doing": "work"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "The Hungry Ox", "doing": "idle"}
+  ]},
   "az2sm": {"_who": "Sible Mott, custody clerk", "legs": [
     {"from": "kindling", "at": "Chapter house and Grey Press", "doing": "work"},
     {"from": "dayspring", "at": "Chapter house and Grey Press", "doing": "work"},

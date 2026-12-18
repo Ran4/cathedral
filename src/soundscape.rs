@@ -24,11 +24,13 @@
 
 mod cockcrow;
 mod fiddler;
+mod hungry_ox;
 mod nave;
 mod oven;
 mod pigs;
 mod pillory;
 pub(crate) mod puppet_booth;
+pub(crate) use hungry_ox::OxHush;
 pub(crate) use oven::OvenFire;
 pub(crate) use pillory::WetStrike;
 
@@ -528,6 +530,7 @@ impl Plugin for SoundscapePlugin {
                 .chain(),
         );
 
+        hungry_ox::install(app);
         oven::install(app);
         pillory::install(app);
 
@@ -1144,7 +1147,9 @@ const SOUND_DESCRIPTORS: [SoundDescriptor; ALL_SOUNDS.len()] = [
         "snd_337_hungry_ox_doorway_spill.wav",
         ClipMode::Loop,
         0.30,
-        30.0,
+        // A single opening now, even along the long wall. With rodio's
+        // inverse-square law keep 16% of the near level at twenty metres.
+        64.0,
         0.06,
     ),
     descriptor(
@@ -1322,7 +1327,6 @@ fn load_soundscape_assets(
         .map(|sound| (sound, asset_server.load(sound.asset_path())))
         .collect();
     commands.insert_resource(SoundscapeAssets(handles));
-    commands.insert_resource(AreaBedGeometry::from_shipped_map());
 
     // Weather beds are original deterministic procedural recordings. Keeping
     // the generated PCM in shared assets gives rodio normal loop/duck controls
@@ -3369,7 +3373,7 @@ const AREA_BEDS: [AreaBed; 14] = [
         sound: SoundscapeSound::HungryOxDoorway,
         schedule: AreaBedSchedule::HungryOxEvening,
         priority: 84,
-        // Canon gives the Ox 30 m of spill; the door is the source, not the room.
+        // Just beyond the twenty-metre approach to the sign.
         spill_m: 22.0,
         open_air: false,
         muffles: &[],
@@ -3751,7 +3755,7 @@ fn update_virtualized_loops(
     clock: Option<Res<WorldClockState>>,
     activity: Option<Res<AudioActivity>>,
     assets: Res<SoundscapeAssets>,
-    beds: Option<Res<AreaBedGeometry>>,
+    room: (Option<Res<AreaBedGeometry>>, Option<Res<OxHush>>),
     player: Query<&Transform, With<PlayerController>>,
     actors: Query<&GlobalTransform, With<ActorView>>,
     mut occupancy: Local<OccupancyCache>,
@@ -3810,10 +3814,23 @@ fn update_virtualized_loops(
     // The named-place beds come first: they decide which point sources the
     // listener is currently hearing through a screen rather than in the open.
     let mut muffled_by_bed: HashSet<SoundscapeSound> = HashSet::new();
+    let (beds, hush) = room;
     if let (Some(beds), Some(listener)) = (beds.as_deref(), player_position) {
         for bed in AREA_BEDS {
-            let Some((anchor, distance_m)) = beds.anchor(bed.area_id, listener) else {
-                continue;
+            // Count the company across the whole room as before. Only
+            // sound reaching the street passes through the signed door.
+            let (anchor, distance_m, level) = if bed.sound == SoundscapeSound::HungryOxDoorway {
+                let door = hungry_ox::source();
+                (
+                    door,
+                    door.distance(listener),
+                    hush.as_ref().map_or(1.0, |h| h.gain(now)),
+                )
+            } else {
+                let Some((at, distance)) = beds.anchor(bed.area_id, listener) else {
+                    continue;
+                };
+                (at, distance, 1.0)
             };
             let reach = bed.spill_m
                 * if existing_keys.contains(&bed.key) {
@@ -3852,6 +3869,7 @@ fn update_virtualized_loops(
                 sound: bed.sound,
                 position: anchor,
                 gain: descriptor.gain
+                    * level
                     * area_bed_gain_scale(bed, clock.as_deref(), weather.as_deref(), occupants),
                 radius_m: descriptor.radius_m,
                 speed: 1.0,

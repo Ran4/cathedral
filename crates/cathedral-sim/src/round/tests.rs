@@ -312,6 +312,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "p007x",
         // Gile of Harne's evening at the Bell and Ladle.
         "hgiha",
+        // Ewart Alder and Renn of the Slip, regulars at the Hungry Ox.
+        "g4ewt", "g8rnn",
     ]
     .into_iter()
     .collect();

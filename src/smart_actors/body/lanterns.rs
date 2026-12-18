@@ -30,7 +30,8 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
     // after propagation. They will reach the renderer together next frame.
     app.add_systems(Startup, setup).add_systems(
         PostUpdate,
-        sync.after_ignore_deferred(super::animate_body_pose)
+        (sync, ox_lamp)
+            .after_ignore_deferred(super::animate_body_pose)
             .in_set(SmartActorSet::Present),
     );
     #[cfg(debug_assertions)]
@@ -279,7 +280,7 @@ struct Lantern {
     near: bool,
 }
 
-fn hang(commands: &mut Commands, assets: &LanternAssets, hand: Entity) -> Entity {
+fn hang(commands: &mut Commands, assets: &LanternAssets, mount: impl Bundle) -> Entity {
     let frame = commands
         .spawn((
             Name::new("Horn lantern"),
@@ -287,8 +288,7 @@ fn hang(commands: &mut Commands, assets: &LanternAssets, hand: Entity) -> Entity
             MeshMaterial3d(assets.iron.clone()),
             NotShadowCaster,
             fade(),
-            grip(),
-            ChildOf(hand),
+            mount,
         ))
         .id();
     commands.spawn((
@@ -300,6 +300,45 @@ fn hang(commands: &mut Commands, assets: &LanternAssets, hand: Entity) -> Entity
         ChildOf(frame),
     ));
     frame
+}
+
+/// When the regulars take their pots outside, a horn lamp hangs from
+/// the lower edge of the projecting sign. The lane gets almost no sky.
+fn ox_lamp(
+    mut commands: Commands,
+    assets: Res<LanternAssets>,
+    guests: Option<Res<super::super::hands::OxDrinkers>>,
+    mut lamp: Local<Option<Entity>>,
+) {
+    use cathedral_sim::round::hungry_ox::{DOOR, OUTWARD_YAW};
+    let Some(guests) = guests.filter(|g| g.is_changed()) else {
+        return;
+    };
+    if !guests.0.contains(&true) {
+        if let Some(frame) = lamp.take() {
+            commands.entity(frame).try_despawn();
+        }
+    } else if lamp.is_none() {
+        let rotation = Quat::from_rotation_y(OUTWARD_YAW as f32);
+        let hook = DOOR.as_vec3().with_y(2.42) + rotation * Vec3::NEG_Z * 1.32;
+        let frame = hang(
+            &mut commands,
+            &assets,
+            Transform::from_translation(hook).with_rotation(rotation),
+        );
+        commands.spawn((
+            PointLight {
+                color: Color::srgb(1.0, 0.79, 0.49),
+                intensity: 575_000.0,
+                range: 3.8,
+                radius: 0.14,
+                ..point(1.0)
+            },
+            Transform::from_translation(WICK),
+            ChildOf(frame),
+        ));
+        *lamp = Some(frame);
+    }
 }
 
 fn sync(
@@ -365,7 +404,7 @@ fn sync(
             commands.entity(lantern.spill).despawn();
             lantern.frame
         } else {
-            hang(&mut commands, &assets, rig.right_hand)
+            hang(&mut commands, &assets, (grip(), ChildOf(rig.right_hand)))
         };
         let spill = if near {
             commands

@@ -38,6 +38,31 @@ pub(super) mod procession;
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct HangmanAle(bool);
 
+/// Like Gile's pot, these belong to the house. The round decides when
+/// each regular has actually reached their place and stopped walking.
+#[derive(Resource, Default, PartialEq)]
+pub(crate) struct OxDrinkers(pub(super) [bool; 2]);
+
+impl OxDrinkers {
+    pub(super) fn index(&self, id: &ActorId) -> Option<usize> {
+        cathedral_sim::round::hungry_ox::REGULARS
+            .iter()
+            .position(|(who, _)| *who == id.0)
+            .filter(|&i| self.0[i])
+    }
+}
+
+pub(super) fn follow_ox(
+    engine: NonSend<super::local_engine::LocalEngine>,
+    mut guests: ResMut<OxDrinkers>,
+) {
+    let here = engine
+        .world()
+        .zip(engine.round())
+        .map_or([false; 2], |(world, round)| round.ox_drinkers(world));
+    guests.set_if_neq(OxDrinkers(here));
+}
+
 #[derive(Component)]
 pub(crate) struct LadlePot(Entity);
 
@@ -1315,10 +1340,11 @@ pub(crate) fn reconcile_hand_props(
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
-    ale: Option<Res<HangmanAle>>,
+    taverns: (Option<Res<HangmanAle>>, Option<Res<OxDrinkers>>),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
+    let (ale, guests) = taverns;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1337,6 +1363,7 @@ pub(crate) fn reconcile_hand_props(
     if !changed
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
+        && !guests.as_ref().is_some_and(|g| g.is_changed())
         && !pails.as_ref().is_some_and(|p| p.is_changed())
         && !duty.as_ref().is_some_and(|d| d.is_changed())
         && !mirror.is_changed()
@@ -1370,15 +1397,25 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
-        let drinking =
-            actor_id.0 == cathedral_sim::round::hangman::GILE && ale.as_ref().is_some_and(|a| a.0);
+        let at_ox = left.is_none()
+            && guests.as_ref().and_then(|g| g.index(actor_id)).is_some()
+            && !pails
+                .as_ref()
+                .is_some_and(|p| p.0.contains(actor_id.0.as_str()));
+        let drinking = at_ox
+            || (actor_id.0 == cathedral_sim::round::hangman::GILE
+                && ale.as_ref().is_some_and(|a| a.0));
         if drinking {
             left = None;
             if pot.is_none() {
                 let (hand, at) = attachment(rig, BodySide::Left, "ladle_pot");
                 let prop = commands
                     .spawn((
-                        Name::new("Gile's pot of ale"),
+                        Name::new(if at_ox {
+                            "Hungry Ox ale"
+                        } else {
+                            "Gile's pot of ale"
+                        }),
                         Mesh3d(assets.models["ladle_pot"].clone()),
                         MeshMaterial3d(assets.painted.clone()),
                         at,

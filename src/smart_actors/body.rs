@@ -1606,6 +1606,35 @@ pub(crate) struct BodyPoseState {
 }
 
 impl BodyPoseState {
+    /// An incidental glance must yield to the actor's current business.
+    fn free_to_look(&self, now: f64) -> bool {
+        self.tier == PoseTier::A
+            && self.walk_blend < 0.01
+            && self.right_arm_target(now).is_none()
+            && self.offer_blend < 0.01
+            && self.talk_blend < 0.01
+            && self.gesture.is_none()
+            && !self.dance
+            && self.dance_blend < 0.01
+    }
+
+    /// For a short, authored look at the player. Keep tracking the live
+    /// eye point. The ordinary gaze layer limits the turn and blends out.
+    fn player_glance(
+        &self,
+        now: f64,
+        speed: f32,
+        occupied: bool,
+        root: &Transform,
+        eyes: Vec3,
+    ) -> Option<Vec3> {
+        (!occupied
+            && speed < SETTLED_SPEED_MPS as f32
+            && self.free_to_look(now)
+            && root.translation.distance_squared(eyes) <= 7.0 * 7.0)
+            .then_some(eyes)
+    }
+
     fn new(actor_id: &ActorId, rest: RestPose) -> Self {
         Self {
             rest,
@@ -2704,6 +2733,8 @@ pub(crate) struct PoseTimer {
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
     clock: Option<Res<super::WorldClockState>>,
+    hush: Option<Res<crate::soundscape::OxHush>>,
+    drinkers: Option<Res<super::hands::OxDrinkers>>,
     inbox: Res<MovementInbox>,
     mut reflex: ResMut<ReflexState>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -2723,6 +2754,7 @@ pub(crate) fn animate_body_pose(
     let camera_position = camera.translation();
     let now = time.elapsed_secs_f64();
     let dark = lanterns::after_dark(clock.as_deref());
+    let quiet = hush.as_ref().and_then(|h| h.age(now)).filter(|&t| t < 3.0);
 
     // Tier A membership first: the cap needs the whole field ranked. The same
     // pass collects live eye points for speakers and their addressees,
@@ -3003,6 +3035,16 @@ pub(crate) fn animate_body_pose(
             let sky = reflex.sky.target(entity, state, speed, now, occupied);
             let aim = focus
                 .or(sky)
+                .or_else(|| {
+                    let t = quiet?;
+                    let i = drinkers.as_ref()?.index(actor_id)?;
+                    // Ewart looks up first. Renn holds the look a beat longer.
+                    let delay = 0.08 + 0.24 * i as f64;
+                    if !(delay..delay + 2.64).contains(&t) {
+                        return None;
+                    }
+                    state.player_glance(now, speed, occupied, transform, camera_position)
+                })
                 .and_then(|at| gaze_aim(transform, stature, at));
             state.gaze_blend = move_toward(
                 state.gaze_blend,

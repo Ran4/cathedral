@@ -480,3 +480,137 @@ fn nolls_tread_is_not_a_street_stride() {
     walk(&mut app, 8);
     assert_eq!(count::<Lantern>(&mut app), 1);
 }
+
+/// Puppet and lighting test only. The full town checkpoint test owns the
+/// walk to these places, the actual occupancies and the two departures.
+#[test]
+fn hungry_ox_two_pots_and_two_heads_follow_the_walking_player_then_release() {
+    use crate::{controller::PlayerController, soundscape::SoundscapePlugin};
+    use cathedral_sim::round::hungry_ox::{OUTWARD_YAW, REGULARS};
+
+    let mut street = scene(&["g4ewt", "g8rnn", "p002t"]);
+    let bystander = Vec3::new(-242.2, 0.91, -354.4);
+    for (a, at) in
+        street
+            .actors
+            .iter_mut()
+            .zip([REGULARS[0].1.as_vec3(), REGULARS[1].1.as_vec3(), bystander])
+    {
+        a.position_m = Position::try_from(at).unwrap();
+    }
+    let mut app = puppets(&street);
+    app.add_plugins(SoundscapePlugin)
+        .insert_resource(hands::OxDrinkers([true; 2]))
+        .insert_resource(clock(2, 19.0));
+    for sample in app
+        .world_mut()
+        .resource_mut::<MovementInbox>()
+        .0
+        .values_mut()
+    {
+        sample.facing_yaw = OUTWARD_YAW as f32;
+        sample.seq += 1;
+    }
+    let roots = ["g4ewt", "g8rnn", "p002t"].map(|id| actor(&mut app, id));
+    let joints = roots.map(|e| {
+        let rig = app.world().get::<BodyRig>(e).unwrap();
+        (rig.head, rig.left_hand)
+    });
+    let camera = app
+        .world_mut()
+        .query_filtered::<Entity, With<PlayerCamera>>()
+        .single(app.world())
+        .unwrap();
+    let player = app
+        .world_mut()
+        .spawn((PlayerController::default(), Transform::default()))
+        .id();
+    let step = |app: &mut App, feet: Vec3, frames: usize| {
+        app.world_mut()
+            .get_mut::<Transform>(player)
+            .unwrap()
+            .translation = feet;
+        app.world_mut()
+            .get_mut::<Transform>(camera)
+            .unwrap()
+            .translation = feet + Vec3::Y * crate::controller::EYE_OFFSET;
+        for _ in 0..frames {
+            app.update();
+        }
+    };
+    let facing = |app: &App, i: usize| {
+        app.world()
+            .get::<GlobalTransform>(joints[i].0)
+            .unwrap()
+            .forward()
+            .x
+    };
+    let blend = |app: &App, i: usize| {
+        app.world()
+            .get::<BodyPoseState>(roots[i])
+            .unwrap()
+            .gaze_blend
+    };
+    let lane = Vec3::new(-243.4, 0.91, -354.5);
+    let at = Vec3::new(-238.93, 0.91, -355.12);
+    step(&mut app, lane, 12);
+    assert_eq!(count::<PointLight>(&mut app), 1);
+    assert_eq!(count::<hands::LadlePot>(&mut app), 2);
+    let mut pots = app
+        .world_mut()
+        .query::<(&Name, &ChildOf, &GlobalTransform)>();
+    for i in 0..2 {
+        let wrist = joints[i].1;
+        let (_, _, pot) = pots
+            .iter(app.world())
+            .find(|(n, parent, _)| n.as_str() == "Hungry Ox ale" && parent.parent() == wrist)
+            .unwrap();
+        let palm = app
+            .world()
+            .get::<GlobalTransform>(wrist)
+            .unwrap()
+            .transform_point(Vec3::Y * PROP_IN_HAND_Y);
+        assert!(palm.distance(pot.translation()) < 0.001 && pot.up().y > 0.96);
+        assert_eq!(blend(&app, i), 0.0);
+    }
+    step(&mut app, at, 5);
+    assert!(blend(&app, 0) > 0.3 && blend(&app, 1) == 0.0);
+    step(&mut app, at, 16);
+    let straight = [facing(&app, 0), facing(&app, 1)];
+    assert!(
+        straight[0] > 0.38 && straight[1] < -0.5,
+        "heads {straight:?}"
+    );
+    assert_eq!(blend(&app, 2), 0.0);
+    step(&mut app, at + Vec3::X * 0.85, 13);
+    for (i, x) in straight.into_iter().enumerate() {
+        assert!(facing(&app, i) > x + 0.10);
+    }
+    // A real conversation overrides the glance before the room recovers.
+    let now = app.world().resource::<Time>().elapsed_secs_f64();
+    app.world_mut()
+        .resource_mut::<body::ReflexState>()
+        .note_speech(
+            street.actors[0].id.clone(),
+            Some(street.actors[2].id.clone()),
+            "A pot.",
+            now,
+        );
+    step(&mut app, at, 10);
+    assert!(facing(&app, 0) < -0.45);
+    app.world_mut()
+        .resource_mut::<body::ReflexState>()
+        .talkers
+        .clear();
+    step(&mut app, at, 29);
+    // The usual unrelated side glance can occur in an idle pose.
+    // There must be no residual directed gaze, even on a second pass.
+    assert_eq!([blend(&app, 0), blend(&app, 1)], [0.0; 2]);
+    step(&mut app, lane, 2);
+    step(&mut app, at, 16);
+    assert_eq!([blend(&app, 0), blend(&app, 1)], [0.0; 2]);
+    app.insert_resource(hands::OxDrinkers([false; 2]));
+    app.update();
+    assert_eq!(count::<hands::LadlePot>(&mut app), 0);
+    assert_eq!(count::<PointLight>(&mut app), 0);
+}
