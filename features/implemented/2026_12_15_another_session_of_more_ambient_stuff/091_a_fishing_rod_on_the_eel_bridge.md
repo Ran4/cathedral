@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-18). Shared build, test run and visual review pending.
+Status: Implemented and verified (2026-12-19)
 
 # 91. A fishing rod on the Eel Bridge
 
-*Up high and outside the walls* · S · [Article n91](../index.html#n91) · [Sketch](../sketches/091.webp)
+*Up high and outside the walls* · S · [Article n91](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n91) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/091.webp)
 
 Rig a fishing rod on the Eel Bridge above Maren’s Green. Let the
 line hang straight down over the dry paving, clear of passers-by.
@@ -57,16 +57,34 @@ large jump or a return to an earlier day. Keep the rig fixed.
   the lane and compare the glove and shoe from the same spot on consecutive
   days. Check the captured clocks and the visible shapes in the images.
 
-## Verification plan
+## Verification
 
-Run the `city::fishing_rod::tests::` filter in the integrated workspace. The
-three tests check visibility after Bevy propagation, ray-cast the five actual
-profiles and inspect the built city with its shipped walkable surface.
+All three `city::fishing_rod::tests::` cases passed in the integrated
+`--workspace --bin cathedralbevy` run on `e53345c` in
+`ambient-091-074-099-game-20261218-03`.
 
-Use the shared debug binary with a private clear-weather clock starting at
-12:00 on day 4. All six views are on foot. Inspect the dry approach in
-`green` and the joint at the fourth stud in `lashings`. Keep the camera at
-(-239.65, 0.91, -245.66) across the change from `glove` to `shoe`. Compare
-the cuff and fingers with the toe and loose sole below the same iron bend.
-Check the whole cane, float and line in `rod` and the reverse view in `lane`
-on Lowmarket. Confirm the day and time in each capture's clock record.
+* Bevy showed exactly one catch before and at each of six midnights. The
+  same five entities survived clock jumps in both directions.
+* Rays through the five meshes distinguished the loose sole, key bow and
+  teeth, bottle neck, pail handle and separate fingers. Each catch reached
+  within 12 mm of the bend and left at least 2.40 m above the paving.
+* In the built city the saddle straddled the sill surface at X = −242.37.
+  The paving below was walkable. From both approaches and beside the hook,
+  rays from standing eye height reached the line on both sides of the float,
+  the shank, the upturned point and the catch without hitting the buildings.
+
+I reviewed six distinct 1920 × 1080 views on foot in one hidden run after
+discarding the warm-up. The capture records show clear weather and normal
+speed in every view. The camera stayed at (−239.65, 0.91, −245.66) as the
+clock advanced from day 4 to Lowmarket. The hook stayed in place while the
+glove changed to the shoe. The other three catches were checked in the mesh
+and clock tests.
+
+| View | Day | Game time | Visible detail |
+| --- | --- | --- | --- |
+| `green` | 4 | 13:09:37 | Glove above the dry lane and passing walkers |
+| `lashings` | 4 | 13:13:48 | Bindings around the saddle against the gallery rail at the stud |
+| `glove` | 4 | 13:17:42 | Grey cuff, thumb and four fingers under the iron bend |
+| `shoe` | 5 | 13:16:19 | Russet toe and dark sole hanging loose |
+| `rod` | 5 | 13:20:23 | Bent cane and taut line through the red and white float |
+| `lane` | 5 | 13:24:49 | Line, hook point and shoe against the sky from the other side |
