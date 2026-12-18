@@ -1,11 +1,8 @@
-Status: In progress (2026-12-18). On `91cf94c` all 15 focused tests passed.
-Both principal encounters were visible. The full-city check failed on
-the way out. The revised transition and a sixteenth test await a new
-integrated run.
+Status: Implemented and verified (2026-12-18)
 
 # 75. People who will not look
 
-*Small dramas, no quests* · S · [Article n75](../index.html#n75) · [Sketch](../sketches/075.webp)
+*Small dramas, no quests* · S · [Article n75](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n75) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/075.webp)
 
 Late on Bellday morning, let Warin Bluehand and Rohese Skell meet
 in the Lanthorn crowd. Two metres apart, both turn their heads away
@@ -13,6 +10,89 @@ from each other and lift their chins. Let the verger and his son do the same.
 
 Hold the averted glance while the pair are close and neither is speaking.
 Release it when they part.
+
+## Result on `782f6e1`
+
+Each pair uses its two visible positions. The ordinary head animation
+turns both people away and raises their chins while they are silent and
+less than 6 m apart. Either voice releases both heads. At the Lanthorn
+only these eight visitors step around the wall and make room for each
+other. All eight rejoined the original walk. The simulation, schedules,
+arm poses, other residents and saves are unchanged.
+
+The 40% worker finished `ambient-075-corner-20261218-01` with exit 0.
+All 36 named tests passed on the game target, none ignored. The 16 for
+this feature include all four pairs, both voices, the 6 m boundary,
+weather priority, the three recorded walks and all seven previously
+failing start orders in both directions. The other 20 cover projection,
+head animation, ordinary gaze and camera behaviour. The worker built
+the game and passed all 75 checks of the city run.
+
+### What the player can see
+
+I reviewed all 25 distinct 1920 × 1080 captures after warm-up. The hidden,
+silent run used the fake backend and a read-only copy of the full Bellday
+departure at 11:17:31, with all nine well keepers. Times below come from
+the capture clock. Positions, speech and head angles share the same frame.
+
+- At 11:19:48 and 11:20:18, `pikes` and `side` show Dunstan and Gile Pike
+  separately, 2.043 m apart. In the first view the two silent men look
+  away with their chins up 14.0° and 10.8°. They stay within 6 m throughout
+  the recording, so this run cannot show their release at separation.
+- In `nearer` at 11:56:10, Warin Bluehand and Rohese Skell are 7.449 m
+  apart with ordinary gaze. Both start to turn in `crossing`. They are
+  clear in `turn`, `cloth`, `profiles` and `pair`. At 11:59:08 in `pair`
+  the gap is 2.510 m on screen and 3.999 m in the simultaneous engine
+  interpolation. Both are silent with full gaze weight. Their chins are
+  up 15.5° and 12.0° and each head points within 0.4° of the outward
+  bearing. Neither speaks in any of their 118 frames within 6 m.
+- After they part, both return to ordinary gaze. Skell is visible in
+  `free` at 12:01:55 and `street` at 12:02:24, Warin in `warin` at
+  12:04:34. Both gaze weights are zero in these frames. The crowd
+  hides Skell in the final `rohese` view.
+- `return` and `exit_a` show Hobbe passing Limeburn. Their smallest gap
+  over ten frames with Limeburn waiting is 1.292 m. Across the run
+  their minimum is 1.232 m in rendered positions and 1.218 m in the
+  calculated substeps.
+
+### Movement and limits
+
+The trace covers 1,366 frames and all 28 pairings, giving 38,248
+distances. The 760 internal substeps across 154 intervals add 21,280
+distances. Every final substep matches the next propagated position.
+Neither the frames nor the substeps introduced or worsened a close
+pass. The estimates along straight lines between successive frames
+and between successive substeps also found no new loss of clearance.
+
+All 10,920 frame-to-frame distances and all 1,232 measured path lengths
+stayed within the original movement limit. The peak was 57.7% of the limit.
+Hobbe left ahead of the Pikes this time. The table compares each person's
+longest step while the corner correction was active on departure. The
+earlier build logged only the endpoints. Internal distances in the last
+column sum the segments within one frame interval.
+
+| Visitor | Previous displacement (m) | New displacement (m) | New path length (m) |
+| --- | ---: | ---: | ---: |
+| Dunstan Pike | 0.527 | 0.339 | 0.339 |
+| Noll Limeburn | 0.388 | 0.199 | 0.200 |
+| Tobin Crake | 0.389 | 0.317 | 0.317 |
+
+Pike's largest lateral step continued the turn by 8.5°. He moved 0.333 m
+over eight segments totalling 0.334 m against a 0.292 m engine step
+and a 0.606 m limit. This interval spanned 9.4 ms of virtual time and
+82 ms between log entries. In the preceding interval the straight line
+between frames suggested a 0.642 m pass with Limeburn. Their measured
+separation stayed near 0.660 m through all eight internal steps.
+
+**Remaining crowding.** Bodies can still overlap in the departing crowd.
+Of 26 short distances in rendered frames, 20 were unchanged and six
+improved. At 12:00:50.824 in the movement log, the Pikes were 0.094 m
+apart before the correction and 0.160 m apart after it. They spent
+seven consecutive frames below 0.46 m. At 12:04:18.314, Gile and Hobbe
+were 0.171 m apart more than 20 m from the node, with identical engine
+and displayed positions. Both minima fell between screenshots. These
+are root distances, so they cannot measure the exact intersection of
+animated limbs. General crowd collision handling remains unchanged.
 
 ## Whose eyes
 
@@ -169,12 +249,9 @@ On the way in, the walker going deeper passes on the open side.
 The standing places, gaze rules and engine paths are unchanged.
 
 The fifteenth test replays 96 frames of that departure including the
-return to ordinary positions. Both recordings also exercise six start
-orders in both directions. Offline geometry predicts no new crowding
-or jumps in these cases. Independently shifting all eight people can
-still produce abrupt steps or close passes in artificial combinations.
-Recheck the recorded walks, actual heads and uninterrupted movement
-trace in the next full-city run.
+return to ordinary positions. At that stage both recordings exercised
+six start orders in both directions. Independent shifts of all eight
+people exposed further abrupt steps and close passes.
 
 ## A sideways step at the wall
 
@@ -201,8 +278,8 @@ clearance still applies. A neighbour already on the pavement can also
 move towards a visitor between that visitor's own ticks. The standing
 places, heads, heights and unmodified street remain the same.
 
-The new test uses 100 more recorded frames. Gile and Hobbe leave
-together ahead of Dunstan Pike. Check both 100 ms intervals above
+The sixteenth test uses 100 more recorded frames. Gile and Hobbe leave
+together ahead of Dunstan Pike. It checks both 100 ms intervals above
 and all crossings. The three recordings now cover 13 start orders
 each way, including all seven that previously lost clearance under
 independent shifts of up to three frames.
@@ -216,11 +293,5 @@ Their closest projected gap in the three recorded walks is 0.870 m.
 The longest estimated quarter step along the internal path is 0.1988 m
 against 0.20 m. This leaves little margin. The shifts combine observed
 motions without recomputing crowd reactions. Reversed walks are artificial.
-These estimates give no frequency of occurrence in play.
-
-Repeat the hidden full-city check from the same departure checkpoint.
-Compare actual propagated steps, the sum of their internal segment
-lengths and the straight chords separately. Match each substep to the
-unmodified motion at the same fraction, and its endpoint to the next
-propagated pose. Recheck both meetings and the individual recoveries
-by eye.
+These estimates give no frequency of occurrence in play. The result
+above uses the measurements from the subsequent full-city run.
