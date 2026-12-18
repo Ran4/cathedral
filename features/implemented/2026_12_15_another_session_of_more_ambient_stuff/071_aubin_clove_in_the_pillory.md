@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Custody, market round, timber, poses, hand props, wet strike and tests written. Awaiting the shared build, simulation, in-memory mix and hidden visual inspection.
+Status: Implemented and verified (2026-12-18)
 
 # 71. Aubin Clove in the pillory
 
-*Small dramas, no quests* · M · [Article n71](../index.html#n71) · [Sketch](../sketches/071.webp)
+*Small dramas, no quests* · M · Simulation · [Article n71](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n71) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/071.webp)
 
 From 12:00 to 15:00 on Highmarket and Lowmarket, put Aubin Clove
 in the pillory beside the crier’s platform on the Bellstand. Hang
@@ -55,18 +55,58 @@ from the same point on the board just beside the ear. The sound has a
 wooden attack and a wet tail. Use local audio, respect distance and
 speech ducking, and keep the visual action working without playback.
 
-## Checks for review
+## Implementation and verification
 
-- Check the week and both clock edges, interrupted or replaced custody,
-  observations from both ends of a transfer, save and return.
-- From Dayspring follow the shipped town with the case, nine staffed
-  wells, ordinary hunger, vendors and street graph on both markets.
-  Compare a non-market day. Track the feet, post, hands and all eight
-  inmates. Export private checkpoints only on explicit request.
-- Exercise the articulated poses, borrowed hands, geometry, actual
-  sound samples, spatial source and mix in memory. In the integrated
-  hidden game inspect the empty frame, both actors, wet plank and
-  return. Check the game clock on each picture.
+Custody follows Aubin's feet and saves his destination. Direct moves
+require over 165 m of horizontal clearance from the player at both
+ends. Gile approaches from 11:30 and takes the ladle in his left
+hand once both men are in place during High Wick.
+
+### Full town on `d8eac83`
+
+`ambient-071-097-sim-recheck-20261218-01` passed 47/47 tests and
+31/31 steps on the original six saves after correcting the 15:00:00
+clock check. The town of 520 kept all nine well keepers, Renna at
+the pot and the seven other inmates at the Stone House.
+
+- **Highmarket** · Gile was at his post at 11:52:09. Watched both
+  walks (100.1 m) and reloaded on the way out. Aubin set off back
+  at 15:00:00 and was in his cell by 15:14:04. Gile walked 1,189.6 m
+  and served for 426 of 450 simulation seconds.
+- **Lowmarket** · With the player far away, both transfers avoided
+  cross-town interpolation. Gile walked 1,315.3 m and served all
+  450 seconds. Both markets had both men in place at 13:00:09.
+- **Fifth** · Dinner at the River Gate at 12:11:02. The nearest
+  neighbours were 3.87 m and 3.30 m away at 18:48:49 and 19:03:51.
+  Gile left at 21:01:46 and reached Bellfoot Passage at 21:06:44.
+
+### Hidden game and in-memory sound
+
+`ambient-071-085-087-097-game-20261218-01` passed all 32 checks for
+this ticket, including six pillory and six related hand tests. The
+shared suite passed 39/41 (#87 and #97 failed). Reviewed ten muted
+1920×1080 captures after warm-up at 1× with the fake backend.
+
+| Day | Game time | Observation |
+| --- | --- | --- |
+| Highmarket | 11:54:27 | `before` · Three open holes beside the platform. Gile has no ladle. |
+| Highmarket | 13:02:23, 13:03:08 | `market`, `ladle` · Both wrists through the wood, the blue stone on its loop and water in Gile's bowl. Aubin's bowed head hides his eyes. |
+| Lowmarket | 13:02:30 | `lowmarket` · Both men at the clean board. |
+| Lowmarket | 13:03:55, 13:04:46 | `burst`, `wet` · Yellow strike by his head. The middle runnel grew 33 pixels in a fixed view. The airborne drops had already fallen. |
+| Highmarket | 15:02:11, 15:02:54 | `returning`, `walking` · Empty board, then Aubin upright on the left with the frame behind him. |
+| Highmarket | 15:16:29 | `cell` · Camera on `p00b0` in the dark cell. The offer prompt selects another inmate. |
+| Fifth | 12:13:17 | `ordinary` · Empty frame at lunchtime. |
+
+Tests tracked the falling drops and the muted strike three seconds
+after approach within 14 m. Decoding 11,025 mono samples at 22,050 Hz
+confirmed the 191 and 473 Hz knock, spray and a final drop at 338–360 ms
+above four times the preceding quiet window's RMS. Rodio mixed stereo
+at 44,100 Hz in memory. Swapping sides swapped channels. At 12 m the
+first block measured under 12% of the level at 1.5 m. Ongoing speech
+reduced it to 32% (±0.5 percentage point). Mid-clip speech produced a
+gradual fall and recovery.
+
+### Repeating the checks
 
 The workspace filter `pillory` covers the custody, checkpoint, puppet,
 mesh and audio tests. The checkpoint walk starts at 07:00 with all nine
