@@ -1,7 +1,7 @@
-Status: In progress (2026-12-18). All twelve focused tests passed on
-`28c454a`. The two principal encounters were visible. The departure failed
-when the visitors left in a different order. The next correction needs
-integrated testing and image review.
+Status: In progress (2026-12-18). Both principal encounters were visible
+on `deb801e`. Twelve of fourteen focused tests passed. Two movement tests
+and the full-city departure check failed. A local correction and a
+fifteenth test await integrated verification.
 
 # 75. People who will not look
 
@@ -133,7 +133,7 @@ The extra movement is limited to 0.90 m and fades out with the correction
 at the wall. A person already on the unmodified street stays there.
 The movement inbox, ordinary routes, saves and other people are unchanged.
 
-Two new tests await the worker. One replays the second departure using
+Two tests exposed problems on the worker. One replays the second departure using
 all 299 recorded frames, including intervals without a new movement tick.
 The other follows those walks in both directions with the original timing
 order and four sets of earlier and later starts. The six observations
@@ -146,3 +146,32 @@ of the interval. Below 0.60 m (0.80 m for Hobbe and Limeburn), flag any
 further loss of more than 1 mm. Report existing crowding separately.
 Keep the silent meetings, raised chins, departure and the return to
 ordinary gaze in the full-city check.
+
+## Rejoining the street
+
+I reviewed the 25 images and the measurements from
+`ambient-067-068-072-075-20261218-01`. The silent Pikes were 2.04 m
+apart at 11:20:14. Warin and Rohese Skell went from 8.04 m at 11:56:01
+to 2.34 m at 11:58:47. Both pairs looked away with raised chins.
+Skell's ordinary gaze is visible at 12:02:05 and Warin's at 12:04:10.
+The last view of Skell was obstructed. The Pikes did not part on camera.
+
+Across 1,645 frames and all 28 pairings, the correction made two close
+passes worse. Between frames at 12:00:58, Pike and Hobbe went from
+0.482 m to 0.462 m. At 12:00:59, Pike and Limeburn went from 1.296 m
+to 0.549 m. Hobbe and Limeburn cleared 0.85 m even between frames.
+The earlier recorded walk also exposed a jump as Pike left the corner.
+
+The sidestep used to end too late. It now shrinks with the remaining
+offset, keeping the walkers in their street order as they rejoin the
+unmodified lane. The wall row retains the stagger from the crowd.
+On the way in, the walker going deeper passes on the open side.
+The standing places, gaze rules and engine paths are unchanged.
+
+The new test replays 96 frames of the latest departure including the
+return to ordinary positions. Both recordings also exercise six start
+orders in both directions. Offline geometry predicts no new crowding
+or jumps in these cases. Independently shifting all eight people can
+still produce abrupt steps or close passes in artificial combinations.
+Recheck the recorded walks, actual heads and uninterrupted movement
+trace in the next full-city run.

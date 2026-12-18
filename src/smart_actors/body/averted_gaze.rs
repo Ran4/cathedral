@@ -68,8 +68,8 @@ impl Passage {
     fn at(self, stand: Vec2, metres: f32) -> Vec2 {
         let (elbow, end, first) = match self {
             Self::End => return stand.lerp(Vec2::new(-48.28, -5.55), metres / TURN),
-            Self::Wall(x) => (Vec2::new(x, -4.89), Vec2::new(-48.35, -4.89), 0.9),
-            Self::Street(x) => (Vec2::new(x, -4.25), Vec2::new(-47.82, -4.25), 1.1),
+            Self::Wall(x) => (Vec2::new(x, -4.89), Vec2::new(-48.15, -4.89), 0.9),
+            Self::Street(x) => (Vec2::new(x, -4.25), Vec2::new(-47.95, -4.25), 1.1),
         };
         // Round the bend across two ordinary movement ticks. The quadratic
         // matches the incoming and outgoing velocities at either end.
@@ -110,7 +110,14 @@ pub(in crate::smart_actors) fn clear_lanthorn(id: &ActorId, raw: Vec3) -> Vec3 {
     // Node 464 has just one exit, towards 7718. Let the original lane
     // and crowd movement take over along the last 1.4 m of the correction.
     let out = Vec2::new(-94., 25.).normalize();
-    let at = passage.at(stand, distance.min(TURN)) + out * (distance - TURN).max(0.);
+    let mut at = passage.at(stand, distance.min(TURN)) + out * (distance - TURN).max(0.);
+    if let Passage::Wall(_) = passage {
+        // A walker pressed inwards by the crowd has less ground to
+        // cover along the street. Preserve that stagger at the mouth
+        // of the aisle instead of lining everyone up abreast.
+        let inward = (LANTHORN.y + distance * out.y - raw.z).clamp(0., 0.7);
+        at += Vec2::new(1., -1.) * inward * ((distance - 2.2) / (TURN - 2.2)).clamp(0., 1.);
+    }
     let weight = ((LAST_STEPS - distance) / (LAST_STEPS - TURN))
         .min(contact / (-5.5 - LANTHORN.y - TURN * out.y))
         .min(outside / 0.875)

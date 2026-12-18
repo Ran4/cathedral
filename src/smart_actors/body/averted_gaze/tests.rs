@@ -819,12 +819,10 @@ fn staggered_steps_keep_the_four_pairs_apart_on_the_way_in_and_out() {
     }
 }
 
-// All 299 successive frames of ambient-075-exit-20261218-01. The first
-// column is elapsed microseconds since "approach". Each remaining column
-// is a new X,Z engine sample in metres (0.1 mm resolution), or a dash
-// when that frame received no new sequence for this visitor.
-fn departure() -> Vec<(u64, [Vec3; 8])> {
-    let mut lines = include_str!("departure.tsv").lines();
+// Elapsed microseconds from the first observation, then new X,Z engine
+// samples in metres (0.1 mm resolution). A dash is no new sequence.
+fn recorded_steps(data: &str, count: usize) -> Vec<(u64, [Vec3; 8])> {
+    let mut lines = data.lines();
     let names = PAIRS.into_iter().flatten().map(|(who, ..)| who);
     assert!(
         lines
@@ -849,8 +847,20 @@ fn departure() -> Vec<(u64, [Vec3; 8])> {
         assert!(columns.next().is_none());
         frames.push((us, raw));
     }
-    assert_eq!(frames.len(), 299);
+    assert_eq!(frames.len(), count);
     frames
+}
+
+fn departure() -> Vec<(u64, [Vec3; 8])> {
+    // All frames from "approach" in ambient-075-exit-20261218-01.
+    recorded_steps(include_str!("departure.tsv"), 299)
+}
+
+fn passage() -> Vec<(u64, [Vec3; 8])> {
+    // Frames 166..262 from "approach" in ambient-067-068-072-075-20261218-01.
+    // Hobbe starts first this time. The recording spans 12:00:02–12:02:44,
+    // including the last walker back on the unmodified street.
+    recorded_steps(include_str!("passage.tsv"), 96)
 }
 
 // Look along each chord as well as at the two ends. When a pair is
@@ -877,12 +887,13 @@ fn check_crossings(step: usize, old: [Vec3; 8], new: [Vec3; 8], from: [Vec3; 8],
     }
 }
 
-#[test]
-fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() {
+fn replay_walk(
+    records: &[(u64, [Vec3; 8])],
+    mut observe: impl FnMut(usize, [Vec3; 8], [Vec3; 8], [Vec3; 8]),
+) {
     // Use real, uneven delivery intervals through the production mover.
     // The full city and the recorded motions supply the actors and route.
     let engine = bellday();
-    let records = departure();
     let mut latest = records[0].1;
     let (mut app, pairs) = lanthorn(engine.world().unwrap(), latest[0]);
     let roots: [_; 8] = std::array::from_fn(|i| pairs[i / 2][i % 2]);
@@ -891,7 +902,6 @@ fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() 
     let mut before = latest;
     let mut source = latest;
     let mut started = [0; 8];
-    let mut caught = [false; 2];
     for (k, &(us, points)) in records.iter().enumerate().skip(1) {
         let dt = us - records[k - 1].0;
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_micros(
@@ -944,6 +954,23 @@ fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() 
             shown[6].distance(shown[7]) > 0.80,
             "Hobbe and Limeburn at {k}"
         );
+        observe(k, raw, path, shown);
+        last = shown;
+        source = raw;
+    }
+    advance(&mut app, 16);
+    for (i, e) in roots.into_iter().enumerate() {
+        assert_eq!(at(&app, e), latest[i]);
+    }
+    for e in pairs[0] {
+        assert_eq!(pose(&app, e).gaze_blend, 0.);
+    }
+}
+
+#[test]
+fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() {
+    let mut caught = [false; 2];
+    replay_walk(&departure(), |_, raw, path, shown| {
         // Both failure modes must actually occur in the input, including
         // the one whose two engine positions also coincide.
         if path[3].distance(path[7]) < 0.10 && raw[3].distance(raw[7]) > 1. {
@@ -957,22 +984,36 @@ fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() 
             assert!(shown[2].distance(shown[6]) > 0.60);
             caught[1] = true;
         }
-        last = shown;
-        source = raw;
-    }
+    });
     assert_eq!(caught, [true; 2]);
-    advance(&mut app, 16);
-    for (i, e) in roots.into_iter().enumerate() {
-        assert_eq!(at(&app, e), latest[i]);
-    }
-    for e in pairs[0] {
-        assert_eq!(pose(&app, e).gaze_blend, 0.);
-    }
+}
+
+#[test]
+fn recorded_street_return_keeps_pike_clear_of_limeburn_after_hobbe_leaves() {
+    let mut caught = false;
+    replay_walk(&passage(), |k, raw, path, shown| {
+        // At 12:00:59 Pike is back in his real lane. Limeburn is still
+        // turning the corner. The previous chord also used to compress
+        // Pike and Hobbe (checked against the simultaneous walk above).
+        if k == 30 {
+            assert_eq!(path[2], raw[2]);
+            assert!(path[7].distance(raw[7]) > 1.);
+            assert!((raw[2].distance(raw[7]) - 1.296).abs() < 0.001);
+            assert!((raw[2].distance(raw[6]) - 0.489).abs() < 0.001);
+            assert!(shown[2].distance(shown[7]) >= 0.60);
+            caught = true;
+        }
+    });
+    assert!(caught);
 }
 
 #[test]
 fn earlier_and_later_starts_clear_all_eight_visitors_in_both_directions() {
-    let records = departure();
+    check_timings(&departure());
+    check_timings(&passage());
+}
+
+fn check_timings(records: &[(u64, [Vec3; 8])]) {
     let ids: [_; 8] = std::array::from_fn(|i| ActorId(PAIRS[i / 2][i % 2].0.into()));
     // Shift the recorded starts independently by a few rendered frames.
     // The same footfalls now also exercise an overtake in the other order.
@@ -982,6 +1023,8 @@ fn earlier_and_later_starts_clear_all_eight_visitors_in_both_directions() {
         [0, -2, -2, 1, 2, -2, 2, -1],
         [0, 0, 1, 3, -2, 1, -1, -3],
         [0, 0, -1, -3, 2, -1, 1, 3],
+        // Gile passes Limeburn as the latter turns in towards the wall.
+        [0, 0, 1, 3, 0, 0, -1, 1],
     ] {
         for reverse in [false, true] {
             let mut visitors = Visitors::default();
