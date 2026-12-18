@@ -1,8 +1,8 @@
-Status: Code and focused tests ready (2026-12-18). Shared build, test runs and pedestrian screenshots pending.
+Status: Implemented and verified (2026-12-19)
 
 # 74. The thin ox puppet booth
 
-*Small dramas, no quests* · M · [Article n74](../index.html#n74) · [Sketch](../sketches/074.webp)
+*Small dramas, no quests* · M · [Article n74](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n74) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/074.webp)
 
 On Highmarket, from High Wick through the Waning, set up a narrow
 striped booth where the West Approach meets the Wickmarket.
@@ -40,14 +40,13 @@ stays up alone. Wait for the last coat to clear the pitch before
 raising the pair and starting a new exchange. A load or a closed
 market must leave no queued blows or lingering laughter.
 
-Rue ordinarily works at the Tallage. His street walk to the Wickmarket
-is about 717 m by the Chain Bridge side of town, through the turn at
-(−17.375, 294.125), down the Approach and on past the booth. His
-journey from the charnel door is longer. Give only him the Highmarket
-assignment starting at High Wick and retain it at the Waning change
-of leg. Keep his other days and his sleep leg, real hunger, shelter
-and conversations. Leave the nine keepers, Nan and Corin's water
-deliveries and their late shadow game on their own rounds.
+Rue ordinarily works at the Tallage. With a noon departure he came
+no closer than 272.54 m to the booth. On Highmarket only,
+he now goes home for dinner at High Wick and sets off for market at
+the Waning. He turns onto the West Approach by the Chain Bridge and
+walks past the booth. His other days, sleep, speed and needs are
+unchanged. Guard orders, shelter and conversations still take priority.
+The other two clerks keep their rounds.
 
 ## Performance
 
@@ -62,22 +61,46 @@ At 7 m a coat silences the booth and the men drop in 0.24 s. The
 pair stays hidden until every coat has been beyond 8 m for 0.65 s.
 They rise in 0.53 s. The first new sound is the squeak.
 
-## Shared verification plan
+## Verification
 
-* Cover all seven weekdays and offices, opening and packing up, a
-  whole exchange, movement and actual tool contact, a second coat
-  during an interruption, a clean return and loading during play.
-  Check the mesh bounds and pedestrian sight lines on the baked map.
-* Keep squeak, wooden blows and laughter local to this stage. Decode
-  the mono samples and check playback position, range, onset, speech
-  gain and interruption without an output device. Preserve the town
-  bells and the Hungry Ox's own mix.
-* Walk the full fresh city on day 2 with the shipped case, normal
-  keepers, food, weather and 3,600 s day. Measure Rue's actual passage
-  and departure. Inspect the approach, both blows, the solitary ox
-  and the return from a standing player's view in the shared hidden,
-  silent debug build. Use private data and record the clock with the
-  frames.
+The 40% worker passed all 33 simulation cases in
+`ambient-091-074-099-all-20261218-02` at `0b972e9`. The game build
+there stopped on a type error in #91. After that fix,
+`ambient-091-074-099-game-20261218-03` at `e53345c` confirmed the
+unchanged simulation inputs and exports, passed all 34 game tests and
+built the debug game. The two route tests and eight game tests for
+this booth all passed.
+
+* The shipped Dayspring case ran on day 2 with 520 characters, all
+  nine ordinary well keepers, normal food and weather and a 3,600 s
+  day. Rue left home at 15:01 with both needs at 255, walking at
+  2.1 m/s. He covered 879.6 m to enter the 7 m zone at 17:51,
+  came within 4.61 m and cleared 8 m after 5.6 s. Nan and Corin
+  delivered water from Step Cistern and reached both pitches. The
+  separate #98 walks also passed, including one count in clear weather.
+* Tests checked all weekdays and offices, the barrier and both street
+  sight lines. The tool tips met at each of four clacks per exchange
+  for two exchanges. A second clerk kept the men hidden. The sound tests
+  decoded all three 22,050 Hz mono takes and checked six cues, their
+  position and range, speech ducking and recovery, silence on approach
+  and cleanup on loading or closing. The stereo mix ran in memory.
+  The Scold and Hungry Ox tests passed alongside it.
+* Inspected 28 distinct 1920 × 1080 frames after a discarded warm-up
+  in the hidden, silent game with the fake backend. The paving was
+  empty at 07:14:02. The private checkpoint captured Rue's actual
+  turn at 17:47:12. At 17:48:43 all three figures were on stage.
+  In `pass04` the pair began to drop at 6.95 m. Only the ox stayed up
+  through `pass05`–`pass13`. Rue briefly crossed the sight line in
+  `pass07`. The pair began rising in `pass14` at 9.19 m and were back in
+  `after` at 17:55:15.
+* The ten close views ran from 17:56:04 to 17:58:43 at normal speed.
+  Despite the low backlight, the faces, ribs, oar and cleaver were
+  distinct. `play03` and `play06` show the wind-ups. In `play08` and
+  `play09` the men lunge from opposite sides and the ox tips each way.
+  The stills fall between sound cues. The contact and playback tests
+  establish the exact timing.
+
+## Repeating the check
 
 Use the workspace filter `puppet_booth::` with `--nocapture` in the
 capped worker. The full walk can export a private checkpoint just
