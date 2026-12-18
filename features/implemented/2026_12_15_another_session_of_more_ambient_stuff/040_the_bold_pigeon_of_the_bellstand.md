@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Code, nine focused tests and a private drive are ready. The shared build, test run and visual verification are pending.
+Status: Implemented and verified (2026-12-18)
 
 # 40. The bold pigeon of the Bellstand
 
-*Animals and green things* · S · [Article n40](../index.html#n40) · [Sketch](../sketches/040.webp)
+*Animals and green things* · S · [Article n40](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n40) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/040.webp)
 
 Let two dozen pigeons peck at the paving around the Bellstand and the
 Gradine. They part around walking feet. Run at them and they take flight
@@ -42,27 +42,38 @@ hand holding bread, whether yours or one of the four children’s.
 - Keep each flock in a reusable, culled mesh batch. Reset the encounter
   on load. Leave other birds, lanterns and the humming cue alone.
 
-## Verification plan
+## Result
 
-- Check the real day offices and the clear ground at both sites. Cover
-  slow approach, fast crossings at a long frame interval, no false
-  launches, one circuit and a landing behind the runner. Check one
-  spatial sound per takeoff and the mix under speech without an audio
-  device. Exercise both flocks and their rendered geometry.
-- Use the shipped town and its ordinary hand reconciliation to check
-  Segwin Rook, Ib Quern, Tib Sedge and Tib Thorn. Exercise showing,
-  pocketing, offering, losing and changing the nearest loaf. Keep the
-  full cast for any route simulation, with the original well keepers.
-- Run the `pigeon` filter plus the soundscape asset and manifest checks.
-  The flight test follows the birds over the shipped navigation surface.
-  The audio test decodes the shipped MP3 and measures its gain through
-  speech onset and release without opening a device.
-- Use one silent hidden drive at High Wick on day 2, with saves masked.
-  After the warm-up, start 3.4 m south of each flock, face north and
-  leave flight mode. Use `hold-sim KeyW 0.30`, return to the start, then
-  use `hold-sim ShiftLeft+KeyW 0.34`. Both go through normal controller
-  input with the same virtual clock as movement. Record six views at
-  each site, from rest and walking through takeoff, turn and landing.
-  Compare the lone bird on the flags at the Bellstand with the empty
-  patch on the Gradine. Check the actual clocks, movement and distinct
-  lit 1920 × 1080 frames.
+`71ad79e` adds two reusable flocks, one grounded bread seeker, the
+spatial wingbeat and timed drive chords. The 40% worker built the
+integrated `91454d2` in `ambient-040-046-053-055-20261218-01`.
+All 86 selected game tests passed, including all nine for #40.
+
+- Tests traced 11 and 12 fliers over the shipped navigation surface.
+  In three directions per square each made one turn and landed behind
+  the runner. Tests also covered hours, culling, geometry and rearming.
+- Bread was checked in tests only. The real town and the grips of
+  Segwin Rook, Ib Quern, Tib Sedge and Tib Thorn covered nearest loaf,
+  hidden hands, offers, transfer, player selection and pockets. Only
+  rendered poses moved near the bird. Routes stayed intact.
+- Offline decoding and mixing verified the shipped MP3, one source
+  at takeoff, 24 m range and gain from 0.62 to 0.11–0.15 after 300 ms
+  of speech, then 0.53–0.58 after 1.1 s of recovery.
+
+I inspected all 12 distinct 1920 × 1080 frames from `40-squares` after
+warm-up. The hidden, silent run used the fake backend and masked saves.
+All checks passed in clear weather on day 2 at 1×.
+
+At both sites `hold-sim KeyW 0.30` parted birds at 8.00 m/s without
+flight. From the same start `hold-sim ShiftLeft+KeyW 0.34` triggered
+one flush. Speeds are from the controller. WALK covers both gaits.
+
+- Bellstand had twelve at 12:15:26, still grounded at 12:15:50.
+  The flock rose at 12.00 m/s. The close view caught a wing at the
+  edge. At 12:17:56 the birds banked above the lone blue bird.
+  They came down around it at 12:18:49. At 12:20:12 I counted twelve
+  on the paving again.
+- Gradine had twelve at 12:20:53, walking aside at 12:21:17. They
+  flushed at 10.13 m/s during acceleration. Barred wings filled the
+  view at 12:22:56. Only shadows crossed the flags beneath them at
+  12:23:24 and 12:23:54. All twelve were down at 12:25:20.
