@@ -153,7 +153,7 @@ const MARKET_DOG_ANCHORS: [Vec3; 6] = [
     RIVER_GATE,
 ];
 
-const CAT_ROOF_ANCHORS: [Vec3; 5] = [
+pub(crate) const CAT_ROOF_ANCHORS: [Vec3; 5] = [
     Vec3::new(-275.5, 10.5, -328.6), // Eelback Alley / fish lanes
     Vec3::new(-123.4, 11.5, 166.4),  // Burnt Court
     Vec3::new(107.1, 11.0, -9.1),    // Crookneck Lane

@@ -6,6 +6,7 @@
 //! inventing a second procedural grid here.
 
 pub(crate) mod bread_board;
+mod cats;
 pub(crate) mod dev_house;
 mod gates;
 mod market_stalls;
@@ -125,6 +126,7 @@ impl Plugin for CityPlugin {
                 ),
             );
         bread_board::install(app);
+        cats::install(app);
         dev_house::add_door_sync(app);
         missing_hen::install(app);
         ravens::install(app);
@@ -6792,6 +6794,7 @@ fn build_street_props(
 ) {
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
+    commands.insert_resource(cats::build_perches(plan, door_edges, &mut timber, &mut iron));
     let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron);
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
@@ -7042,14 +7045,15 @@ fn build_shopfront_awnings(
     let mut stretched = 0;
 
     for building in &plan.buildings {
-        if building.use_name != "trade" {
+        let shelter = cats::shelters(&building.id);
+        if !shelter && building.use_name != "trade" {
             continue;
         }
         let Some(&edge_index) = door_edges.get(&building.id) else {
             continue;
         };
         let hash = stable_hash(&format!("awning-{}", building.id));
-        if hash % 4 != 0 {
+        if !shelter && hash % 4 != 0 {
             continue;
         }
         let (base_y, eave_y) = building_verticals(building);
