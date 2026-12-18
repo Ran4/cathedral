@@ -55,6 +55,7 @@ use crate::{
 };
 
 mod treadwheel;
+mod weekly_tune;
 
 const SOUND_ROOT: &str = "sounds/soundscape";
 /// Concurrent decoders the virtualizer will own. Raised from eight with the
@@ -2047,6 +2048,7 @@ fn advance_footstep(
 #[derive(Debug, Default)]
 struct NpcTimer {
     next_cough_at: f64,
+    next_hum_at: f64,
     yawn_evening: Option<i64>,
     yawn_due_at: Option<f64>,
 }
@@ -2055,8 +2057,8 @@ struct NpcTimer {
 struct NpcSoundState {
     actors: HashMap<String, NpcTimer>,
     next_global_at: f64,
-    /// Body sounds trigger on 45 s+ timers; scanning the whole cast (with a
-    /// String clone per actor) every frame bought nothing. 4 Hz is plenty.
+    /// The shortest lead-in is a few seconds. 4 Hz is plenty to tell whether
+    /// a prospective singer is still standing nearby.
     next_scan_at: f64,
     /// The office the last scan read, and how many evenings have opened since
     /// the session began — what [`NpcTimer::yawn_evening`] counts in.
@@ -2086,6 +2088,7 @@ fn schedule_npc_body_sounds(
     actors: Query<(&ActorId, &GlobalTransform), With<ActorView>>,
     mut state: ResMut<NpcSoundState>,
     mut scheduled: ResMut<ScheduledSounds>,
+    mut humming: weekly_tune::Humming,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
     let Ok(player) = player.single() else { return };
@@ -2172,6 +2175,15 @@ fn schedule_npc_body_sounds(
             state.actors.insert(id.0.clone(), timer);
         }
     }
+
+    humming.schedule(
+        now,
+        clock.as_deref(),
+        player.translation,
+        candidates.iter().map(|(id, position, ..)| (*id, *position)),
+        mirror.as_deref(),
+        &mut state,
+    );
 
     if now >= state.next_global_at {
         let cough_hours = office.is_none_or(|office| {

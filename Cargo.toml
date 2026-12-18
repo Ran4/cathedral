@@ -42,6 +42,10 @@ ron = "0.12"
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+# Feed Bevy's spatial player into an in-memory mixer without an output device.
+rodio = { version = "0.22", default-features = false }
+
 [profile.dev]
 opt-level = 1
 # Backtraces keep file and line; full debuginfo made target/debug 46 GB.

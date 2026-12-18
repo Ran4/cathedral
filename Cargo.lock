@@ -2039,6 +2039,7 @@ dependencies = [
  "crossbeam-channel",
  "hound",
  "libc",
+ "rodio",
  "ron",
  "serde",
  "serde_json",
