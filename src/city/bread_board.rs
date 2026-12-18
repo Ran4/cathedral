@@ -5,8 +5,6 @@
 mod tests;
 mod wood_and_bread;
 
-use std::f32::consts::FRAC_PI_2;
-
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 use cathedral_sim::{Office, Round, round::FoodStall};
 
@@ -125,6 +123,13 @@ fn read_board(
     }
 }
 
+fn trestle_pose(pitch: Vec3) -> Transform {
+    // Buyers double back across the handover point after leaving the line.
+    // Angle the board beside Averil, between the return walk and the through traffic.
+    Transform::from_translation(pitch + Vec3::new(-0.6, 0.0, 1.7))
+        .with_rotation(Quat::from_rotation_y(50_f32.to_radians()))
+}
+
 fn lay_out(
     board: Res<BreadBoard>,
     mut trestles: Query<(&mut Transform, &mut Visibility), With<Trestle>>,
@@ -137,10 +142,7 @@ fn lay_out(
         return;
     };
     if let Some(at) = board.pitch {
-        // Local +Z faces the first buyer, north (+X) in the Wickmarket.
-        pose.set_if_neq(
-            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
-        );
+        pose.set_if_neq(trestle_pose(at));
         visible.set_if_neq(Visibility::Inherited);
     } else {
         visible.set_if_neq(Visibility::Hidden);

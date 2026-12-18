@@ -422,8 +422,7 @@ fn each_visible_loaf_tracks_one_unit_even_across_a_new_stack() {
             .single(ecs)
             .unwrap();
         assert_eq!(*visibility, Visibility::Inherited);
-        assert_eq!(table.translation, vec3_from_sim(PITCH).with_y(0.0));
-        assert!((table.rotation * Vec3::Z).distance(Vec3::X) < 1e-5);
+        assert_eq!(*table, trestle_pose(vec3_from_sim(PITCH).with_y(0.0)));
         let mut shown = 0;
         for (entity, loaf, visible, pose, mesh) in ecs
             .query::<(Entity, &Loaf, &Visibility, &Transform, &Mesh3d)>()
@@ -485,9 +484,42 @@ fn the_starter_is_not_a_daily_or_market_day_restock() {
 }
 
 #[test]
+fn the_board_stays_beside_averil_and_off_the_return_walks() {
+    let pitch = vec3_from_sim(PITCH).with_y(0.0);
+    let table = trestle_pose(pitch);
+    let clearance = |offset: Vec2| {
+        let p = pitch + Vec3::new(offset.x, 0.0, offset.y);
+        let local = table.rotation.inverse() * (p - table.translation);
+        (local.xz().abs() - Vec2::new(0.67, 0.31))
+            .max(Vec2::ZERO)
+            .length()
+    };
+    assert!(clearance(Vec2::ZERO) < 1.1);
+    assert!(clearance(Vec2::new(-0.75, 0.0)) < 1.1);
+
+    // Recorded XZ segments relative to the pitch. The first customer walks
+    // straight back across it. The others passed closest to the new corners
+    // in the two-day round and the separate 20 Hz morning rush.
+    for (actor, from, to, margin) in [
+        ("p009e", [0.755, 1.505], [-0.765, -1.495], 0.43),
+        ("p0079", [0.025, 1.075], [-0.705, 0.655], 0.10),
+        ("p0029", [-0.915, 3.055], [-0.505, 2.315], 0.10),
+        ("p003t", [-0.575, 0.885], [-0.485, 0.835], 0.10),
+    ] {
+        let (a, b) = (Vec2::from_array(from), Vec2::from_array(to));
+        let steps = (a.distance(b) * 100.0).ceil() as u32;
+        for i in 0..=steps {
+            let at = a.lerp(b, i as f32 / steps as f32);
+            assert!(clearance(at) > margin, "{actor} at {at:?}");
+        }
+    }
+}
+
+#[test]
 fn the_pyramid_has_support_and_the_counter_clears_the_line_and_stands() {
     use wood_and_bread::{TOP, loaf, place, trestle};
     let nav = nav();
+    let table = trestle_pose(vec3_from_sim(PITCH).with_y(0.0));
     let front = PITCH + sim::Vec3::X * 0.75;
     assert!(nav.segment_walkable_exact(PITCH - sim::Vec3::X * 0.75, front));
     assert!(nav.segment_walkable_exact(front - sim::Vec3::Z * 1.5, front + sim::Vec3::Z * 1.5));
@@ -496,13 +528,16 @@ fn the_pyramid_has_support_and_the_counter_clears_the_line_and_stands() {
         .iter()
         .filter(|f| f.kind == "stall")
     {
-        let gap = Vec2::from_array(f.position).distance(vec3_from_sim(PITCH).xz())
+        let gap = Vec2::from_array(f.position).distance(table.translation.xz())
             - 0.5 * Vec2::from_array(f.size).length();
         assert!(gap > 0.76);
     }
     // Allow a 35 cm body and the line's final 8 cm of separation movement.
-    for [x, _, z] in trestle().positions {
-        assert!(x.abs() <= 0.67 && z.abs() + 0.35 + 0.08 < 0.75);
+    for [x, y, z] in trestle().positions {
+        assert!(x.abs() <= 0.67 && z.abs() <= 0.31);
+        let point = table.transform_point(Vec3::new(x, y, z));
+        assert!(point.x + 0.35 + 0.08 < front.x);
+        assert!(point.z - 0.35 - 0.08 > PITCH.z);
     }
     let mesh = loaf();
     for tri in mesh.indices.chunks_exact(3) {
