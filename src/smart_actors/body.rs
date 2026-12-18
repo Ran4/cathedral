@@ -43,6 +43,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod hammer_weather;
 pub(super) mod lanterns;
+pub(super) mod spare_shadow;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
 
@@ -273,6 +274,7 @@ pub struct BodyRig {
 /// The bounded shared-handle set every puppet draws from.
 #[derive(Resource)]
 pub(crate) struct BodyAssets {
+    chapel: spare_shadow::ChapelAssets,
     pelvis_mesh: Handle<Mesh>,
     torso_mesh: Handle<Mesh>,
     neck_mesh: Handle<Mesh>,
@@ -331,14 +333,19 @@ impl BodyAssets {
     /// The face material for this appearance (deterministic per palette seed).
     pub(crate) fn face_material(
         &self,
+        id: &ActorId,
         appearance: &AppearanceSnapshot,
     ) -> Handle<StandardMaterial> {
-        self.faces[face_index(appearance.palette_seed)].clone()
+        self.faces[spare_shadow::portrait(id, appearance)].clone()
     }
 
     /// The bare-skin material matching this appearance's face — neck, hands.
-    fn skin_material(&self, appearance: &AppearanceSnapshot) -> Handle<StandardMaterial> {
-        self.skins[face_index(appearance.palette_seed)].clone()
+    fn skin_material(
+        &self,
+        id: &ActorId,
+        appearance: &AppearanceSnapshot,
+    ) -> Handle<StandardMaterial> {
+        self.skins[spare_shadow::portrait(id, appearance)].clone()
     }
 
     /// The hose material for this appearance's legs.
@@ -614,6 +621,7 @@ pub(crate) fn setup_body_assets(
     };
 
     commands.insert_resource(BodyAssets {
+        chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
         pelvis_mesh: meshes.add(pelvis_mesh()),
         torso_mesh: meshes.add(torso_mesh()),
         neck_mesh: meshes.add(neck_mesh()),
@@ -808,8 +816,8 @@ pub(super) fn spawn_body(
     let scales = build_scales(appearance.build);
     let rest = rest_pose(&scales, appearance.stature());
     let outfit = assets.outfit_material(appearance);
-    let face = assets.face_material(appearance);
-    let skin = assets.skin_material(appearance);
+    let face = assets.face_material(actor_id, appearance);
+    let skin = assets.skin_material(actor_id, appearance);
 
     let hose = assets.hose_material(appearance);
     let dressed_part = |name: &'static str,
@@ -856,14 +864,16 @@ pub(super) fn spawn_body(
         ))
         .id();
     // The garment hangs off the hips, not the ribs, so it rides the pelvis.
-    commands.spawn((
-        cloth_part(
-            "Body skirt",
-            &assets.skirt_mesh(appearance),
-            Transform::IDENTITY,
-        ),
-        ChildOf(pelvis),
-    ));
+    let skirt = commands
+        .spawn((
+            cloth_part(
+                "Body skirt",
+                &assets.skirt_mesh(appearance),
+                Transform::IDENTITY,
+            ),
+            ChildOf(pelvis),
+        ))
+        .id();
     commands.spawn((
         fixed_part(
             "Body belt",
@@ -962,15 +972,17 @@ pub(super) fn spawn_body(
             BodySide::Left => (&assets.left_hand_mesh, "Left hand"),
             BodySide::Right => (&assets.right_hand_mesh, "Right hand"),
         };
-        commands.spawn((
-            fixed_part(
-                hand_name,
-                hand_mesh,
-                &skin,
-                Transform::from_xyz(0.0, WRIST_Y, 0.0),
-            ),
-            ChildOf(forearm),
-        ));
+        let palm = commands
+            .spawn((
+                fixed_part(
+                    hand_name,
+                    hand_mesh,
+                    &skin,
+                    Transform::from_xyz(0.0, WRIST_Y, 0.0),
+                ),
+                ChildOf(forearm),
+            ))
+            .id();
         let hand = commands
             .spawn((
                 Name::new(match side {
@@ -986,10 +998,10 @@ pub(super) fn spawn_body(
                 ChildOf(forearm),
             ))
             .id();
-        (upper, forearm, hand)
+        (upper, forearm, hand, palm)
     };
-    let (left_upper_arm, left_forearm, left_hand) = arm(BodySide::Left);
-    let (right_upper_arm, right_forearm, right_hand) = arm(BodySide::Right);
+    let (left_upper_arm, left_forearm, left_hand, left_palm) = arm(BodySide::Left);
+    let (right_upper_arm, right_forearm, right_hand, right_palm) = arm(BodySide::Right);
 
     let mut leg = |side: BodySide| {
         let (thigh_rest, shin_rest, thigh_name, shin_name) = match side {
@@ -1041,7 +1053,7 @@ pub(super) fn spawn_body(
         .entity(root)
         .insert(BodyPoseState::new(actor_id, rest));
 
-    BodyRig {
+    let rig = BodyRig {
         pelvis,
         torso,
         head,
@@ -1056,7 +1068,20 @@ pub(super) fn spawn_body(
         right_shin,
         left_hand,
         right_hand,
+    };
+    if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
+        spare_shadow::dress(
+            commands,
+            assets,
+            root,
+            &rig,
+            fade,
+            appearance,
+            skirt,
+            [left_palm, right_palm],
+        );
     }
+    rig
 }
 
 // ---------------------------------------------------------------------------
@@ -5229,6 +5254,7 @@ mod tests {
                     facing_yaw: 0.0,
                     speed: 1.8,
                     gait_phase,
+                    swaddle_lift: None,
                     seq: 1,
                 },
             );
@@ -5367,6 +5393,7 @@ mod tests {
             facing_yaw: 0.0,
             speed: 1.8,
             gait_phase,
+            swaddle_lift: None,
             seq,
         };
         // 80 cycles — ~120 m — into one continuous errand.
@@ -5538,6 +5565,7 @@ mod tests {
                     facing_yaw: 0.1,
                     speed: 1.8,
                     gait_phase: index as f32 * 0.173,
+                    swaddle_lift: None,
                     seq: 1,
                 });
             }
@@ -5587,12 +5615,13 @@ mod tests {
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
         // 7×4 outfit band + 7×4 hose band + 3 bespoke + 24 faces + 24 skins
-        // + 6 hair + 1 leather + 4 headgear = 118.
-        assert_eq!(materials.len(), 118);
+        // + 6 hair + 1 leather + 4 headgear + 1 for the swaddles and stole.
+        assert_eq!(materials.len(), 119);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
-        // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear = 21.
-        assert_eq!(meshes.len(), 21);
+        // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
+        // swaddle, wimple and stole.
+        assert_eq!(meshes.len(), 24);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

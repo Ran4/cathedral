@@ -7751,3 +7751,6 @@ mod slow {
         super::surveillance_saved_mid_observation_breaks_once()
     }
 }
+
+#[path = "checkpoints/spare_shadow.rs"]
+mod spare_shadow;

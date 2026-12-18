@@ -781,6 +781,8 @@ pub struct ActorMotion {
     pub facing_yaw: f64,
     pub speed: f32,
     pub gait_phase: f32,
+    /// None for empty arms, zero for a cradle, one at full extension.
+    pub swaddle_lift: Option<f32>,
 }
 
 /// One street lamp, as the host sees it (M7): where the post stands and whether
@@ -4115,6 +4117,12 @@ impl Engine {
         // bearing in the same hot sample, even if nobody takes another step.
         self.round
             .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
+        let swaddles = if slices > 0 {
+            self.round
+                .spare_shadow_motion(&mut self.world, self.clock.at(now), now, &mut moved_ids)
+        } else {
+            [None; 4]
+        };
 
         // The dogs' own hot channel, before the human movers' early-out: a
         // city where only the dogs are abroad still animates.
@@ -4134,6 +4142,8 @@ impl Engine {
                 let character = &self.world.characters[&actor_id];
                 ActorMotion {
                     position_m: character.position_m(),
+                    swaddle_lift: round::spare_shadow::mother_index(actor_id.as_str())
+                        .and_then(|i| swaddles[i]),
                     facing_yaw: character.facing_yaw(),
                     speed: character.speed() as f32,
                     gait_phase: character

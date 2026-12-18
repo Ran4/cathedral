@@ -301,7 +301,7 @@ pub(crate) fn reconcile_actor_views(
     }
     for (face, mut material) in &mut faces {
         if let Some(actor) = desired_by_id.get(&face.0) {
-            let desired = body_assets.face_material(&actor.appearance);
+            let desired = body_assets.face_material(&actor.id, &actor.appearance);
             if material.0 != desired {
                 material.0 = desired;
             }
@@ -404,6 +404,9 @@ pub(crate) fn drive_npc_bodies(
                 // as a slope rather than a 20 Hz staircase.
                 if let Some(profile) = margin.as_ref() {
                     translation.y += profile.ground_lift(translation.x, translation.z);
+                }
+                if sample.swaddle_lift.is_some() {
+                    translation.y += body::spare_shadow::runner_top(translation);
                 }
                 let rotation = Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
                 // An arrived walker keeps its stale sample forever (the sim

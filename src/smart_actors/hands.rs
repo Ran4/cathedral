@@ -1147,12 +1147,29 @@ pub(crate) fn reconcile_hand_props(
     flights: Query<&HandoverFlight>,
     mut removed_flights: RemovedComponents<HandoverFlight>,
     mut poses: Query<(&ActorId, &BodyRig, &mut BodyPoseState)>,
+    inbox: Option<Res<super::model::MovementInbox>>,
+    mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
+    mut last_cradles: Local<u8>,
 ) {
-    // Hand contents only change with a snapshot or around a handover flight
+    // The four cradles ride the movement channel. Only picking up or
+    // putting down a child changes the props, never a step or a lift.
+    let mut cradles = 0u8;
+    if let Some(inbox) = inbox.as_ref() {
+        for id in &mothers {
+            if inbox.0.get(id).is_some_and(|s| s.swaddle_lift.is_some())
+                && let Some(i) = cathedral_sim::round::spare_shadow::mother_index(&id.0)
+            {
+                cradles |= 1 << i;
+            }
+        }
+    }
+    let changed = std::mem::replace(&mut *last_cradles, cradles) != cradles;
+    // Otherwise hand contents only change with a snapshot or a handover flight
     // (its 0.3 s of existence, plus the landing frame where the flight
     // component disappears). Every other frame this reconcile would rebuild
     // its maps and re-flag every pose just to conclude nothing moved.
-    if !mirror.is_changed()
+    if !changed
+        && !mirror.is_changed()
         && !board.as_ref().is_some_and(|b| b.is_changed())
         && flights.is_empty()
         && removed_flights.read().next().is_none()
@@ -1182,7 +1199,17 @@ pub(crate) fn reconcile_hand_props(
             continue;
         };
         let standing = standing_offers.get(&actor.id).copied();
-        let (left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        let (mut left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        if cradles != 0
+            && inbox
+                .as_ref()
+                .and_then(|inbox| inbox.0.get(actor_id))
+                .is_some_and(|sample| sample.swaddle_lift.is_some())
+        {
+            // Stow the everyday carry (including Osanne's shoulder load).
+            // An explicit right-hand offer still has its ordinary life.
+            left = None;
+        }
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
         let carrying = left.as_ref().map(|(_, key)| carry_grip(key));

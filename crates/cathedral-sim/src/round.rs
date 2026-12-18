@@ -34,6 +34,7 @@ mod bread_line;
 pub(crate) mod cart_road;
 pub mod motion;
 pub mod residents;
+pub mod spare_shadow;
 
 use crate::{
     EAT_SECONDS, FOOD_QUEUE_SHORT, GO_TO_BUDGET_FACTOR, GO_TO_MIN_BUDGET_SECONDS, HEARING_RADIUS_M,
@@ -1170,6 +1171,9 @@ pub struct Round {
     /// ticks (`WorldClock::offices_crossed_since`).
     last_office_days: f64,
     people: BTreeMap<ActorId, Townsperson>,
+    /// Old checkpoints have ordinary prayer legs and no visit in progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spare_shadow: Option<spare_shadow::Visit>,
     residents: residents::Residents,
     /// Active deterministic weather diversions.  Kept at round level so the
     /// authored townsperson seed format and LLM-facing intent model stay clean.
@@ -2514,7 +2518,11 @@ impl Round {
             (leg.at, label.to_string())
         };
         let home = person.home.map(|home| (home, "their home".to_string()));
-        let current = round_leg(person, time).map(leg_lead).or_else(|| home.clone());
+        let current = self
+            .spare_shadow_mark(id, time)
+            .map(|at| (at, "The Lanthorn".to_owned()))
+            .or_else(|| round_leg(person, time).map(leg_lead))
+            .or_else(|| home.clone());
         let mut leads: Vec<Lead> = Vec::new();
         for (at, label) in current
             .into_iter()
@@ -2867,6 +2875,17 @@ impl Round {
             // up would report them as loose in the street. `leg_time` is the
             // instant unchanged for the whole authored cast.
             let leg_time = person.leg_time(time);
+            if self
+                .spare_shadow_mark(id, time)
+                .is_some_and(|at| position.distance(at) <= post_radius)
+            {
+                census.at_post += 1;
+                *census
+                    .by_place
+                    .entry("The Lanthorn".to_owned())
+                    .or_insert(0) += 1;
+                continue;
+            }
             if let Some(leg) = active_leg(&person.legs, leg_time.office, leg_time.weekday)
                 && position.distance(leg.at) <= post_radius
             {
@@ -3520,13 +3539,13 @@ impl Round {
                 continue;
             }
             let original = c.position_m();
-            if nav.segment_walkable_exact(original, original) {
+            if nav.street_start(original) {
                 continue;
             }
-            // Two real mobile starts lie 36m inside the nav-excluded nave.
+            // Two real mobile starts lie 36m inside the cathedral.
             // Their existing Lanthorn work destination is on its outer apron.
             // A reviewed, building-specific initial-placement exception keeps
-            // that outward routine possible without inventing interior routes.
+            // that outward routine independent of the processional runner.
             let nave = person.legs.iter().any(|leg| leg.label == "The Lanthorn")
                 && world
                     .shelters
@@ -6065,6 +6084,7 @@ pub fn tick(
     // a worker away at the new bell.
     round.tick_production(world, clock, now, in_conversation);
     residents::tick(round, world, nav, clock, now, in_conversation, &mut nudges);
+    round.tick_spare_shadow(world, nav, clock, now, in_conversation);
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -8088,7 +8108,10 @@ fn run_ladder(
         let came_due_mid_talk = held
             && round.owed_at_hold.get(&id).is_some_and(|owed| match &decision {
                 Decision::Travel(target) => {
-                    !round.people[&id].legs.is_empty() && owed.leg != Some(*target)
+                    // A voluntary visit during prayer can wait for a conversation.
+                    !round.people[&id].legs.is_empty()
+                        && owed.leg != Some(*target)
+                        && !spare_shadow::is_mark(&id, *target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
                 Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
@@ -8726,6 +8749,15 @@ fn decide(
             (Decision::SeekShelter(intent), None)
         };
     }
+    // The four families are already heading for a roof. Honour any
+    // existing shelter claim above, but don't acquire a second destination.
+    if let Some(at) = round.spare_shadow_mark(id, time) {
+        return if position.distance(at) <= spare_shadow::AT_MARK_M {
+            (Decision::Stay, None)
+        } else {
+            (Decision::Travel(at), None)
+        };
+    }
     // Petronel must collect the drove even in rain and cannot take it
     // under a market awning. Check the actual leg too. A saved animal
     // worker's old Harne Gate round still seeks shelter as before.
@@ -8981,7 +9013,9 @@ fn apply_decision(
             // A zero leash stands its holder wherever the walk ends, so a
             // pinned walk ends on the spot itself and not on the street node
             // nearest it, where others posted at that node stand too.
-            let path = if round.people[id].leash_m <= 0.0 {
+            let path = if spare_shadow::is_mark(id, target) {
+                spare_shadow::processional_path(nav, id, position, target)
+            } else if round.people[id].leash_m <= 0.0 {
                 route_path_to_point(nav, id, position, target)
             } else {
                 route_path(nav, id, position, target)
@@ -9367,6 +9401,17 @@ fn route_path_to_point(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Opt
     }
     if !from_layer && let Some(route) = nav.connected_route(from, to, lane_fraction(id)) {
         return Some(route.points.into_iter().skip(1).collect());
+    }
+    // An approach from a room still ends on the street at the west doors.
+    // Never accept a snapped endpoint on the far side of the nave wall.
+    if let Some(door) = nav.nave_door(to) {
+        let entrance = nav.node_point(door);
+        let mut path = route_path(nav, id, from, entrance)?;
+        if *path.last()? != entrance || !nav.segment_walkable_exact(entrance, to) {
+            return None;
+        }
+        path.push(to);
+        return Some(path);
     }
     let to = Vec3::new(to.x, WALK_Y, to.z);
     let mut path = match route_path(nav, id, from, to) {

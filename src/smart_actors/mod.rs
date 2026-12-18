@@ -1023,6 +1023,7 @@ impl Plugin for SmartActorsPlugin {
             );
         body::hammer_weather::install(app);
         body::lanterns::install(app);
+        body::spare_shadow::install(app);
         pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {
@@ -1547,6 +1548,7 @@ fn process_engine_message(
                 sample.facing_yaw = motion.facing_yaw as f32;
                 sample.speed = motion.speed;
                 sample.gait_phase = motion.gait_phase;
+                sample.swaddle_lift = motion.swaddle_lift;
                 sample.seq = sample.seq.wrapping_add(1);
             }
         }

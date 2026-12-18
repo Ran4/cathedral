@@ -99,6 +99,7 @@ pub struct MotionSample {
     pub facing_yaw: f32,
     pub speed: f32,
     pub gait_phase: f32,
+    pub swaddle_lift: Option<f32>,
     pub seq: u64,
 }
 

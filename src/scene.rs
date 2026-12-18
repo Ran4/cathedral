@@ -1648,6 +1648,44 @@ mod tests {
         );
     }
 
+    #[test]
+    fn spare_shadow_runner_clears_the_built_west_doors_and_nave() {
+        let app = built_cathedral();
+        let masonry = app.world().resource::<CollisionWorld>();
+        let nav = cathedral_sim::NavData::from_parts(
+            include_str!("../assets/world/navigation.json"),
+            include_bytes!("../assets/world/navigation.bin"),
+        )
+        .unwrap();
+        let grid = nav.grid();
+        let (r0, c0) = grid.cell(-3.75, 29.0).unwrap();
+        let (r1, c1) = grid.cell(3.75, 81.5).unwrap();
+        let mut open = 0;
+        for r in r0..r1 {
+            for c in c0..c1 {
+                let (x, z) = grid.centre(r, c);
+                if !nav.is_walkable(x, z) {
+                    continue;
+                }
+                open += 1;
+                let margin = (grid.agent_radius_m + grid.cell_m * 0.5) as f32;
+                for dx in [-margin, 0.0, margin] {
+                    for dz in [-margin, 0.0, margin] {
+                        for height in [0.1, 0.91, 1.8] {
+                            let p = Vec3::new(x as f32 + dx, height, z as f32 + dz);
+                            assert!(!masonry.contains_point(p), "walk through masonry at {p:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(open > 5000);
+        for x in [-7.0, 7.0] {
+            assert!(masonry.contains_point(Vec3::new(x, 1.0, 80.0)));
+            assert!(!nav.is_walkable(x as f64, 80.0));
+        }
+    }
+
     /// The outer aisle wall is broken for the transept, and the break has to
     /// land on the transept's own lines or the shell is not closed. Walk the
     /// whole wall line at standing height: from the apse to the west front,

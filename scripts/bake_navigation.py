@@ -63,8 +63,8 @@ FORECOURT_XZ = (0.0, 95.0)  # PLAYER_SPAWN — a guaranteed-walkable reference
 #   * named_lanthorn: its cathedral interior is built by scene.rs (CathedralPlugin),
 #     not build_city, so its colliders are absent from the collision export and its
 #     front doors are baked there too, not by add_facade_openings. Its footprint is
-#     subtracted explicitly (build_walkable) so the nave is not treated as open
-#     ground; routing inside the cathedral is a later interior carve-in, not M1.
+#     subtracted explicitly for street routing. Only the local walking surface
+#     extends through the open west doors, after the street graph is fixed.
 #   * named_malt_house and the three `use == "bridge"` buildings: overhead scenery.
 #     "roads win" leaves the ground *under* them walkable (their collider starts
 #     above head height), so choose_door_edge would otherwise bake a door standing
@@ -141,7 +141,7 @@ class Grid:
         return 0 <= row < self.h and 0 <= col < self.w
 
 
-def build_walkable(plan, grid):
+def build_walkable(plan, grid, *, nave=False):
     """inside_wall minus every collider that stops the player at walking height,
     eroded by the agent radius, reduced to the single main component.
 
@@ -168,7 +168,15 @@ def build_walkable(plan, grid):
     # The cathedral is built by CathedralPlugin, not build_city, so its interior
     # colliders are not in the export; subtract its footprint here.
     lanthorn = next(b for b in plan["buildings"] if b["id"] == "named_lanthorn")
+    # scene.rs: the 7.6 m processional runner, down to mid-nave, fits
+    # between the leaves of the 10 m west opening at z=80. Preserve any
+    # exported obstacles, then erode and flood-fill as for every other walk.
+    if nave:
+        box = tuple(map(int, (*grid.to_px((-3.75, 29)), *grid.to_px((3.75, 81.5)))))
+        aisle = img.crop(box)
     draw.polygon([grid.to_px(p) for p in lanthorn["polygon"]], fill=0)
+    if nave:
+        img.paste(aisle, box)
 
     free = np.array(img) > 0
     log(f"free (inside wall minus {len(footprints)} collider footprints): "
@@ -586,17 +594,42 @@ def choose_door_edge(building, surface):
 # --------------------------------------------------------------------------- #
 # Bake
 # --------------------------------------------------------------------------- #
+def walkable_bitset(plan, grid):
+    """Local walks can use the aisle. Keep street widths, named places
+    (including the outside congregation), graph indices and spots on the
+    original street surface, so no through route or saved index moves."""
+    main = build_walkable(plan, grid, nave=True)
+    raw = np.packbits(main.reshape(-1)).tobytes()  # row-major, MSB first
+    # A non-cryptographic FNV-1a the sim suite can recompute with no dependency.
+    fnv = 14695981039346656037
+    for byte in raw:
+        fnv = ((fnv ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return raw, {"bitset_sha256": hashlib.sha256(raw).hexdigest(), "bitset_fnv1a": fnv}
+
+
 def bake():
     plan = json.loads(PLAN_PATH.read_text())
     grid = Grid(plan)
     log(f"grid {grid.w} x {grid.h} = {grid.w * grid.h / 1e6:.1f}M cells @ {CELL} m")
 
+    if "--nave-only" in sys.argv:
+        # Reproduce just the final surface when no street geometry changed.
+        doc = json.loads(OUT_JSON.read_text())
+        raw, hashes = walkable_bitset(plan, grid)
+        old = OUT_BIN.read_bytes()
+        street = np.packbits(build_walkable(plan, grid).reshape(-1)).tobytes()
+        if old not in (street, raw) or hashlib.sha256(old).hexdigest() != doc["grid"]["bitset_sha256"]:
+            raise SystemExit("Street surface changed; run the full navigation bake")
+        doc["grid"].update(hashes)
+        OUT_BIN.write_bytes(raw)
+        OUT_JSON.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+        return
+
     if "--resident-places-only" in sys.argv or "--route-clearance-only" in sys.argv:
         # Add/rebuild optional resident metadata without changing street graph,
         # widths or bitset. The full bake below emits the same metadata.
         doc = json.loads(OUT_JSON.read_text())
-        bits = np.unpackbits(np.frombuffer(OUT_BIN.read_bytes(), dtype=np.uint8))
-        main = bits[:grid.w * grid.h].reshape((grid.h, grid.w)).astype(bool)
+        main = build_walkable(plan, grid)
         if "--route-clearance-only" in sys.argv:
             from bake_route_clearance import refine_routes
             measurements = refine_routes(Surface(grid, main), doc)
@@ -683,16 +716,8 @@ def bake():
         log(f"SELF-CHECK: {seg_bad} edges fail segment_walkable, "
             f"{mid_bad} fail midpoint")
 
-    # Emit the bitset (main component, row-major, MSB-first within each byte).
-    packed = np.packbits(main.reshape(-1))
-    raw = packed.tobytes()
+    raw, hashes = walkable_bitset(plan, grid)
     OUT_BIN.write_bytes(raw)
-    digest = hashlib.sha256(raw).hexdigest()
-    # A non-cryptographic FNV-1a the sim suite can recompute with no dependency,
-    # to prove the committed bitset still matches its manifest.
-    fnv = 14695981039346656037
-    for byte in raw:
-        fnv = ((fnv ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
 
     edges = []
     for a in sorted(graph.adj):
@@ -713,8 +738,7 @@ def bake():
             "agent_radius_m": AGENT_RADIUS,
             "bitset_file": "navigation.bin",
             "bitset_bits": grid.w * grid.h,
-            "bitset_sha256": digest,
-            "bitset_fnv1a": fnv,
+            **hashes,
         },
         "nodes": [[round(x, 4), round(z, 4)] for x, z in graph.nodes],
         "edges": edges,
@@ -733,7 +757,7 @@ def bake():
     log(f"wrote {OUT_JSON.relative_to(ROOT)} "
         f"({len(graph.nodes)} nodes, {len(edges)} edges, {len(places)} places, "
         f"{len(sites)} sites, {len(doors)} doors)")
-    log(f"wrote {OUT_BIN.relative_to(ROOT)} ({len(packed)} bytes, sha {digest[:12]})")
+    log(f"wrote {OUT_BIN.relative_to(ROOT)} ({len(raw)} bytes, sha {hashes['bitset_sha256'][:12]})")
 
 
 if __name__ == "__main__":

@@ -43,6 +43,22 @@ impl LocalRoute {
 }
 
 impl NavData {
+    /// The runner from the middle bay to the open west doors is a cul-de-sac.
+    /// It has no street vertices of its own. The nearest one in plan may be
+    /// on the wrong side of a wall. Keep this in step with bake_navigation.py.
+    pub(crate) fn nave_door(&self, point: Vec3) -> Option<usize> {
+        if point.x.abs() <= 3.75 && (29.0..=81.5).contains(&point.z) {
+            return self.place("The Great Rose and eye").map(|place| place.node);
+        }
+        None
+    }
+
+    /// Imported street workers, including the verger, still start on the
+    /// apron. Opening the runner must not move any of their starting places.
+    pub(crate) fn street_start(&self, point: Vec3) -> bool {
+        self.nave_door(point).is_none() && self.segment_walkable_exact(point, point)
+    }
+
     /// Initial placement only, before a body is published. Imported authored
     /// coordinates can be in a wall or precisely on a conservative blocked
     /// boundary. Return the closest safe cell centre within a hard local bound;
@@ -56,7 +72,7 @@ impl NavData {
         if !position.is_finite() || !limit_m.is_finite() || !(0.0..=40.0).contains(&limit_m) {
             return None;
         }
-        if self.segment_walkable_exact(position, position) {
+        if self.street_start(position) {
             return Some(position);
         }
         let g = self.grid;
@@ -79,17 +95,17 @@ impl NavData {
                     if distance > limit_m || best.is_some_and(|(d, _)| distance >= d) {
                         continue;
                     }
-                    if occupied.iter().any(|other| p.distance(*other) < 1.2) {
+                    if self.nave_door(p).is_some()
+                        || occupied.iter().any(|other| p.distance(*other) < 1.2)
+                    {
                         continue;
                     }
                     // An extra 15cm in eight directions protects a standing
                     // initial body beyond the already agent-eroded bitset.
                     if (0..8).all(|i| {
                         let angle = i as f64 * std::f64::consts::TAU / 8.0;
-                        self.segment_walkable_exact(
-                            p,
-                            p + Vec3::new(angle.cos() * 0.15, 0.0, angle.sin() * 0.15),
-                        )
+                        let probe = p + Vec3::new(angle.cos() * 0.15, 0.0, angle.sin() * 0.15);
+                        self.nave_door(probe).is_none() && self.segment_walkable_exact(p, probe)
                     }) {
                         best = Some((distance, p));
                     }
@@ -105,8 +121,23 @@ impl NavData {
     /// Where a walk across the plane from `point` joins the street graph: the
     /// first of the sixteen street nodes nearest it, within 30 m, that a
     /// local route reaches, and that route. Street nodes only: a connector is
-    /// a walk across the plane.
+    /// a walk across the plane. The nave has a single, longer, straight
+    /// approach. Check every crossed cell without expanding the search budget.
     pub fn street_connector(&self, point: Vec3) -> Option<(usize, LocalRoute)> {
+        if let Some(node) = self.nave_door(point) {
+            let point = Vec3::new(point.x, WALK_Y, point.z);
+            let door = self.node_point(node);
+            return self.segment_walkable_exact(point, door).then(|| {
+                (
+                    node,
+                    LocalRoute {
+                        points: vec![point, door],
+                        length_m: point.distance(door),
+                        expanded_cells: 0,
+                    },
+                )
+            });
+        }
         let mut nearest: Vec<_> = (0..self.baked_node_count())
             .map(|n| (point.distance(self.node_point(n)), n))
             .filter(|(distance, _)| *distance <= 30.0)
@@ -124,6 +155,18 @@ impl NavData {
     pub fn connected_route(&self, from: Vec3, to: Vec3, lane: f64) -> Option<LocalRoute> {
         if let Some(local) = self.local_route(from, to, LocalPathBudget::VISIT) {
             return Some(local);
+        }
+        if self.nave_door(from).is_some()
+            && self.nave_door(to).is_some()
+            && self.segment_walkable_exact(from, to)
+        {
+            let from = Vec3::new(from.x, WALK_Y, from.z);
+            let to = Vec3::new(to.x, WALK_Y, to.z);
+            return Some(LocalRoute {
+                points: vec![from, to],
+                length_m: from.distance(to),
+                expanded_cells: 0,
+            });
         }
         let (start, mut first) = self.street_connector(from)?;
         let (end, last) = self.street_connector(to)?;

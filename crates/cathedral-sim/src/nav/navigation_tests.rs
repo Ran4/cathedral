@@ -56,10 +56,53 @@ fn navigation_loads_with_a_plausible_shape() {
     assert!((nav.grid().agent_radius_m - 0.35).abs() < 1e-9);
     // Player spawn is on the walkable apron before the west doors.
     assert!(nav.is_walkable(0.0, 95.0));
-    // Inside the cathedral nave (its footprint is subtracted) is not walkable.
+    // The choir, beyond the middle of the nave, is still closed.
     assert!(!nav.is_walkable(0.0, -50.0));
     // Beyond the south wall is not walkable.
     assert!(!nav.is_walkable(0.0, -800.0));
+}
+
+#[test]
+fn navigation_spare_shadow_runner_has_one_checked_way_out() {
+    let nav = nav().with_rooms(crate::rooms::ROOMS_JSON).unwrap();
+    let side = nav.node_point(nav.place("The Lanthorn").unwrap().node);
+    let gate = nav.node_point(nav.place("The Great Rose and eye").unwrap().node);
+    assert_eq!(side, point([-44.375, -6.625]));
+    assert_eq!(gate, point([0.125, 81.625]));
+    assert!(!nav.is_walkable(0.0, 28.5));
+    assert!(!nav.is_walkable(4.0, 44.0));
+    for inside in [point([-2.3, 32.5]), point([2.3, 32.5]), point([1.0, 46.0])] {
+        assert!(
+            nav.local_route(inside, gate, LocalPathBudget::VISIT)
+                .is_none()
+        );
+        let (_, walk) = nav.street_connector(inside).unwrap();
+        assert_eq!(walk.points, [inside, gate]);
+        assert_eq!(walk.expanded_cells, 0);
+        for (start, end) in [(inside, side), (side, inside)] {
+            let route = nav.connected_route(start, end, 0.6).unwrap();
+            assert_eq!(route.points[0], start);
+            assert_eq!(route.points.last(), Some(&end));
+            assert!(route.points.contains(&gate));
+            assert!(
+                route
+                    .points
+                    .windows(2)
+                    .all(|p| nav.segment_walkable_exact(p[0], p[1]))
+            );
+        }
+    }
+    // The Gradine is still outside this connector. Earlier street starts
+    // within the footprint retain their reviewed outward correction.
+    assert!(
+        nav.nave_door(nav.node_point(nav.place("The Gradine").unwrap().node))
+            .is_none()
+    );
+    for start in [point([0.0, 45.0]), point([-8.0, 25.0])] {
+        let outside = nav.initial_surface_position(start, 40.0, &[]).unwrap();
+        assert!(outside.distance(start) > 20.0);
+        assert!(nav.street_start(outside));
+    }
 }
 
 #[test]
