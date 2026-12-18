@@ -31,6 +31,7 @@ mod shutters;
 mod smoke;
 mod surfaces;
 pub(crate) mod tallage;
+mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
@@ -145,6 +146,7 @@ impl Plugin for CityPlugin {
         morris::install(app);
         ravens::install(app);
         rye::install(app);
+        tobin::install(app);
         treadwheel::install(app);
         yard_capital::install(app);
     }
