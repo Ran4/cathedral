@@ -1,4 +1,4 @@
-Status: Queued (2026-12-18)
+Status: Code ready (2026-12-18). Integrated tests and street views pending.
 
 # 64. Three poles over the door
 
@@ -9,3 +9,62 @@ one for each boatman the family has buried. The oldest is black and cracked.
 
 Give other Reed Ward doors one or three poles. Leave the iron brackets
 over Averil Skell’s door empty.
+
+## Which doors
+
+The family hangs its dead over the cart entrance on the Green side
+(`lore/families/family_alder.md`, “The Moorings, bay by bay” and “The
+dead, and the poles over the door”). The plan has four warehouse ranges
+and no separate cart gate. Use the existing door of range 2. It faces
+the Green, directly across the last stretch of Maren’s Slip. A person
+standing on `reed_route` at (−249.15, −292.95) faces its lintel almost
+squarely. Keep the other three warehouse doors bare.
+
+Use the baked homes of neighbouring boat families. Averil is the fish
+smoker `g2rhs` by the Reed Postern. Her market pitch and her daughter’s
+house are different places.
+
+| Door | Building | Baked edge | Poles |
+| --- | --- | ---: | ---: |
+| Alder Moorings | `named_moorings_2` | 2 | 5 |
+| Averil Skell | `omb_f0128` | 3 | 0 |
+| Gile Tarn | `omb_f0369` | 0 | 3 |
+| Idonea Tarn | `omb_i0389` | 3 | 3 |
+| Wyn Alder | `omb_i0135` | 2 | 3 |
+| Tobin Alder | `omb_f0169` | 0 | 1 |
+| Ewart Alder | `omb_i0209` | 0 | 1 |
+| Renn Hobbe | `omb_i0575` | 2 | 1 |
+
+## At street level
+
+* Centre a pair of iron straps on each actual door edge. Turn the hooks
+  up under the shafts and leave all three pairs of hooks open at Averil’s.
+  Stagger the ends of the roughly five-metre poles, with forked iron shoes
+  as in the sketch. Work up from pale wood to the black, visibly split
+  oldest shaft at the top of the Moorings rack.
+* Keep the poles clear of the lintel, window heads and moving shutters.
+  Leave room behind them for the projecting timber frame. The two houses
+  with overhanging upper storeys take a single low row under the soffit.
+  Avoid shop signs and awnings. Keep existing buildings and fittings.
+* Add the geometry once in the street prop batches, independent of the
+  random doorstep clutter. No collision, navigation, simulation, sound,
+  save or interaction changes.
+
+## Acceptance
+
+Run `city::reed_poles::tests::` in the integrated build. The tests slice
+the tiled wood and iron over the actual doors, count separate shafts
+as seen from below, and check contact with each hook. They check the
+recess and exposed grain of the black pole, the openings, the height
+under the jetties and the walkable approach to each door.
+
+Use one hidden run with the fixed afternoon sun, no actors or weather
+simulation and no save writer. Discard the warm-up. Check ten distinct
+1920 × 1080 frames with the player on foot.
+
+* From the Slip, check the approach to the warehouse. At 3.8 m, count
+  five poles and look for the forks and gaps. At 1.88 m, look up at
+  the split in the black wood.
+* Approach Averil’s door obliquely to see through the three empty pairs
+  of hooks. Check all six neighbouring doors, particularly the narrow
+  view down Ewart’s lane and the single row under Tobin’s overhang.

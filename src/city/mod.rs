@@ -19,6 +19,7 @@ mod monuments;
 mod oven;
 mod plan;
 mod ravens;
+mod reed_poles;
 mod route_boards;
 mod shop_signs;
 mod shutters;
@@ -6873,6 +6874,8 @@ fn build_street_props(
 
         if let Some(picture) = shop_signs::picture_for(building) {
             picture.hang(door, normal, &mut iron, &mut dark_wood, &mut paint);
+        } else {
+            reed_poles::hang(&building.id, door, normal, &mut timber, &mut iron);
         }
 
         // Ground clutter keeps its own spacing and draw, independent of signs.
