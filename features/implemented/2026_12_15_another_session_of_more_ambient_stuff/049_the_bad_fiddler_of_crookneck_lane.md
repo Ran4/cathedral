@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-18). Shared build and verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 49. The bad fiddler of Crookneck Lane
 
-*The city by ear* · S · Sound · [Article n49](../index.html#n49) · [Sketch](../sketches/049.webp)
+*The city by ear* · S · Sound · [Article n49](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n49) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/049.webp)
 
 At Lamplight let someone above Crookneck Lane practise the same eight
 bars on a rebec, stumble at the same note and set the roof cat off.
@@ -50,20 +50,37 @@ Keep this in the soundscape. No new actors, routes, visuals or sim cues.
   direction, distance, timing, dialogue duck and recovery. No output
   device, game process, images or save files.
 
-## Verification handoff
+## Result and audio verification
 
-Run `cargo test --workspace --locked soundscape::fiddler::tests::` in
-the shared `cathedral-alibi-build` job. All six tests are device-free.
+The module synthesises five takes, the cat and applause locally. The two
+reply tracks have timed rests. The ordinary roof timer yields for 12 s.
 
-- `five_takes_clear_high_d_then_tune_the_cadence` and
-  `cat_over_the_scrape_and_four_claps_after_the_release` reproduce and
-  decode the seven 22,050 Hz sources. The scrape lasts to 4.20 s, the
-  cat enters at 4.00 s, the last bow lifts at 9.60 s and clapping begins
-  at 10.00 s.
-- `three_starts_per_lamplight_and_two_days_per_take` and
-  `late_arrival_fast_forward_and_world_replacement` cover the clock,
-  caching, the ordinary cat timer, skipped starts, 60× speed and loads.
-- `stereo_positions_and_falloff_on_crookneck_lane` and
-  `stereo_dialogue_duck_and_recovery` read both channels of a 44,100 Hz
-  Rodio mixer fed by the scheduled spatial players and Bevy's live
-  one-shot gains.
+The 40% worker completed `ambient-048-049-audio-20261218-01` on
+`491e13f77f0d339aed5809f23b12b8eff6308dde` with exit code 0.
+All 68 exact names passed once, none ignored. The manifest and log agree
+on 4/4 in `49` and 2/2 in `49-mix`.
+
+All seven scheduled WAVs reproduced byte for byte. Tests decoded their
+22,050 Hz mono PCM. The log confirms bounds, without individual readings.
+
+- `five_takes_clear_high_d_then_tune_the_cadence` measured 628–691 Hz
+  then 537–570 Hz on the failed leap. Day 6 reached 576–599 Hz and
+  lasted 7.20 s. The final note moved from within 4 Hz of 277 Hz to
+  within 4 Hz of 294 Hz. All eight clean downbeats matched.
+- `cat_over_the_scrape_and_four_claps_after_the_release` found the cat
+  at 4.00 s over the scrape ending at 4.20 s. The call fell from above
+  655 Hz to below 465 Hz. Four separate claps exceeded 0.075 RMS each,
+  starting at 10.00 s after the 9.60 s tune.
+- `three_starts_per_lamplight_and_two_days_per_take` checked 33 starts
+  across eleven evenings, seven cached sources and no double cat call.
+- `late_arrival_fast_forward_and_world_replacement` checked a missing
+  clock, a listener 37 m overhead, skipped starts, a busy mix, cancellation
+  on load and no overlap at 60×.
+- `stereo_positions_and_falloff_on_crookneck_lane` found the replies
+  panned opposite the bow at the baked lane point (114.125, 0.91, −9.125).
+  At (133, 0.91, 7) the bow fell to 1.5–6% and the first clap below 22%.
+- `stereo_dialogue_duck_and_recovery` measured 9–14% of normal level
+  under speech, above 85% by 2.30 s and within 1% at the first clap.
+
+Both stereo tests used 50 ms blocks from a 44,100 Hz in-memory Rodio
+mix with live one-shot gains. No playback, game start, images or saves.
