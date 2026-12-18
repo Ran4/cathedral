@@ -14,7 +14,7 @@ use cathedral_sim::MOVEMENT_TICK_SECONDS;
 
 use crate::{controller::PlayerCamera, fonts::CathedralFonts};
 
-use super::body::averted_gaze::clear_lanthorn;
+use super::body::averted_gaze::{Visitors, clear_lanthorn};
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::targeting::ActorTarget;
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
@@ -341,12 +341,15 @@ pub(crate) fn drive_npc_bodies(
     margin: Option<Res<crate::city::CutMarginProfile>>,
     mut loads: MessageReader<super::saving::WorldLoaded>,
     mut movers: Query<(Entity, &ActorId, &mut Transform, Option<&mut NpcMotion>), With<ActorView>>,
+    mirror: Option<Res<WorldMirror>>,
+    mut visitors: Local<Visitors>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::ActorViews);
     let now = time.elapsed_secs_f64();
     // A loaded world puts everyone where it has them: a sweep from where the
     // replaced world last had a walker would cross the city through walls.
     let snap = loads.read().count() > 0;
+    visitors.begin(now, snap);
     for (entity, actor_id, mut transform, motion) in &mut movers {
         let Some(sample) = inbox.0.get(actor_id) else {
             // Either a non-mover, who never had a sample, or somebody whose
@@ -358,6 +361,7 @@ pub(crate) fn drive_npc_bodies(
             if motion.is_some() {
                 commands.entity(entity).remove::<NpcMotion>();
             }
+            visitors.standing(entity, actor_id, transform.translation, mirror.as_deref());
             continue;
         };
         match motion {
@@ -366,20 +370,18 @@ pub(crate) fn drive_npc_bodies(
             // Deferred insertion means there is nothing to interpolate this frame;
             // reconcile already owns the transform, so leave it be.
             None => {
+                let start =
+                    visitors.standing(entity, actor_id, transform.translation, mirror.as_deref());
                 commands.entity(entity).insert(NpcMotion {
                     // The samples are flat sim positions, and the interpolated
                     // pose below gets the margin lift re-applied every frame —
                     // so the seed pose must be flat too, or a walker starting
                     // on the raised margin would be lifted twice. The root's
                     // XZ is reconcile's (authoritative), its y is the sim's.
-                    previous: Vec3::new(
-                        transform.translation.x,
-                        sample.position.y,
-                        transform.translation.z,
-                    ),
-                    // Store both ends in presentation space. The previous
-                    // end already came through the snapshot projection.
-                    current: clear_lanthorn(actor_id, sample.position),
+                    // Keep both samples in engine space, even for a visitor
+                    // already standing clear of the Lanthorn wall.
+                    previous: start.with_y(sample.position.y),
+                    current: sample.position,
                     prev_yaw: sample.facing_yaw,
                     cur_yaw: sample.facing_yaw,
                     t0: now,
@@ -390,7 +392,7 @@ pub(crate) fn drive_npc_bodies(
                 if snap || sample.seq != motion.seq {
                     motion.previous = motion.current;
                     motion.prev_yaw = motion.cur_yaw;
-                    motion.current = clear_lanthorn(actor_id, sample.position);
+                    motion.current = sample.position;
                     motion.cur_yaw = sample.facing_yaw;
                     motion.t0 = now;
                     motion.seq = sample.seq;
@@ -400,7 +402,8 @@ pub(crate) fn drive_npc_bodies(
                     motion.prev_yaw = motion.cur_yaw;
                 }
                 let t = ((now - motion.t0) / MOVEMENT_TICK_SECONDS).clamp(0.0, 1.0) as f32;
-                let mut translation = motion.previous.lerp(motion.current, t);
+                let mut translation =
+                    visitors.walking(entity, actor_id, motion.previous, motion.current, t);
                 // The motion samples are the sim's, which is flat; the Cut's
                 // raised margin (M3) is applied at presentation, sampled at
                 // the *interpolated* XZ so a walker takes a kerb-break ramp
@@ -421,6 +424,13 @@ pub(crate) fn drive_npc_bodies(
                     transform.rotation = rotation;
                 }
             }
+        }
+    }
+    // Both eyes and both anchors must see the same final roots this frame.
+    for (entity, p) in visitors.make_room() {
+        if let Ok((_, _, mut transform, _)) = movers.get_mut(entity) {
+            transform.translation.x = p.x;
+            transform.translation.z = p.y;
         }
     }
 }

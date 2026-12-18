@@ -1,6 +1,7 @@
-Status: In progress (2026-12-18). Ten tests and the two principal encounters
-passed on `5335bf4`. Fixing a collision between Hobbe and Limeburn during
-the High Wick departure. The revised passage needs integrated verification.
+Status: In progress (2026-12-18). All twelve focused tests passed on
+`28c454a`. The two principal encounters were visible. The departure failed
+when the visitors left in a different order. The next correction needs
+integrated testing and image review.
 
 # 75. People who will not look
 
@@ -104,7 +105,7 @@ take the same sides as in their observed walk out. On the last 1.4 m of
 the correction the normal lane and the crowd's movement take over.
 The same calculation works in reverse on arrival.
 
-Two more tests await the worker. One follows each visitor past all seven
+Two more tests passed on the worker. One follows each visitor past all seven
 occupied places on the real approach in both directions. The other
 replays the six full-city observations from 11:59:37 to 12:03:14 in both
 directions through the renderer. It interpolates movement between these
@@ -116,3 +117,32 @@ the two head directions to the visible positions. Sample all eight
 between screenshots as they leave. Check the nearest pass, the return
 to unadjusted positions and the end of the averted glance after
 separation. No check requires both people to stop together.
+
+## When the departures coincide
+
+The 25 views and 299 movement frames in `ambient-075-exit-20261218-01`
+showed why two fixed paths were insufficient. At 12:00:42 in the movement
+trace Gile Pike and Limeburn were drawn 0.060 m apart while their latest
+engine samples were 1.324 m apart. Dunstan Pike and Hobbe were together
+in the engine too. At 12:00:45 Hobbe and Limeburn came within 0.587 m.
+
+The eight retain their standing places. Where two corrected steps meet,
+the walkers share the space available on either side of the aisle.
+The previous visible positions carry the turn across movement ticks.
+The extra movement is limited to 0.90 m and fades out with the correction
+at the wall. A person already on the unmodified street stays there.
+The movement inbox, ordinary routes, saves and other people are unchanged.
+
+Two new tests await the worker. One replays the second departure using
+all 299 recorded frames, including intervals without a new movement tick.
+The other follows those walks in both directions with the original timing
+order and four sets of earlier and later starts. The six observations
+from the first departure remain a separate check in both directions.
+
+For all 28 distances, compare each rendered position to the unadjusted
+position at the same interpolation instant. Also check the closest point
+between successive frames, comparing both walks at the same fraction
+of the interval. Below 0.60 m (0.80 m for Hobbe and Limeburn), flag any
+further loss of more than 1 mm. Report existing crowding separately.
+Keep the silent meetings, raised chins, departure and the return to
+ordinary gaze in the full-city check.

@@ -4,6 +4,9 @@
 use super::{ActorId, BodyPoseState, ReflexState, eye_position};
 use bevy::prelude::*;
 
+mod passage;
+pub(crate) use passage::Visitors;
+
 #[cfg(test)]
 mod tests;
 
@@ -52,8 +55,8 @@ fn member(id: &ActorId) -> Option<(usize, usize)> {
 
 // Node 464 is inside both outer walls (x = -45 and z = -6). The approach
 // comes from the west. Only displace a visitor whose body reaches the
-// masonry in these last few metres. The same point on the way out gives
-// exactly the same result, even if a snapshot replaces the movement stream.
+// masonry in these last few metres. This gives the path before allowing
+// for other people walking through the same gap (see passage).
 const LANTHORN: Vec2 = Vec2::new(-44.375, -6.625);
 const LAST_STEPS: f32 = 4.4;
 const TURN: f32 = 3.0;
@@ -184,20 +187,23 @@ pub(crate) struct Shots<'w, 's> {
 }
 
 #[cfg(debug_assertions)]
+fn private_drive() -> bool {
+    std::env::var_os("CATHEDRAL_DRIVE").is_some()
+        && [
+            "CATHEDRAL_DRIVE_GLANCES",
+            "CATHEDRAL_HEADLESS",
+            "CATHEDRAL_FAKE_BACKEND",
+        ]
+        .iter()
+        .all(|key| std::env::var(key).as_deref() == Ok("1"))
+}
+
+#[cfg(debug_assertions)]
 impl Shots<'_, '_> {
     pub(super) fn record(&self, now: f64, reflex: &ReflexState) {
         let shot = !self.added.is_empty();
         let steps = std::env::var("CATHEDRAL_DRIVE_LANTHORN").as_deref() == Ok("1");
-        if !(shot || steps)
-            || std::env::var_os("CATHEDRAL_DRIVE").is_none()
-            || [
-                "CATHEDRAL_DRIVE_GLANCES",
-                "CATHEDRAL_HEADLESS",
-                "CATHEDRAL_FAKE_BACKEND",
-            ]
-            .iter()
-            .any(|key| std::env::var(key).as_deref() != Ok("1"))
-        {
+        if !(shot || steps) || !private_drive() {
             return;
         }
         for (id, root, rig, state) in &self.actors {

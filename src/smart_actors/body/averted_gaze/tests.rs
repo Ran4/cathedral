@@ -769,6 +769,7 @@ fn staggered_steps_keep_the_four_pairs_apart_on_the_way_in_and_out() {
     let roots: [_; 8] = std::array::from_fn(|i| pairs[i / 2][i % 2]);
     let ids = roots.map(|e| app.world().get::<ActorId>(e).unwrap().clone());
     let mut last = ticks[0];
+    let mut previous_raw = last;
     let mut previous = roots.map(|e| at(&app, e));
     for (seq, raw) in ticks.iter().chain(ticks.iter().rev()).enumerate() {
         for (i, id) in ids.iter().enumerate() {
@@ -790,39 +791,250 @@ fn staggered_steps_keep_the_four_pairs_apart_on_the_way_in_and_out() {
         for t in [0., 0.5] {
             app.update();
             let shown = roots.map(|e| at(&app, e));
+            let source = std::array::from_fn(|i| last[i].lerp(raw[i], t));
+            check_crossings(seq, previous, shown, previous_raw, source);
             for i in 0..8 {
-                let source = last[i].lerp(raw[i], t);
                 let from = clear_lanthorn(&ids[i], last[i]);
                 let to = clear_lanthorn(&ids[i], raw[i]);
-                assert!(shown[i].distance(from.lerp(to, t)) < 1e-4);
+                let path = from.lerp(to, t);
+                if path == source[i] || source[i] == node {
+                    assert!(shown[i].distance(path) < 1e-4);
+                }
+                assert!(shown[i].distance(path) < 0.901);
                 assert!(
                     shown[i].distance(previous[i]) < 0.13,
                     "{} jumped at {seq}",
                     ids[i].0
                 );
                 assert!((shown[i].y - node.y).abs() < 1e-5);
-                for j in 0..i {
-                    let gap = shown[i].distance(shown[j]);
-                    let actual = source.distance(last[j].lerp(raw[j], t));
-                    // Two walkers can already be sharing the same narrow
-                    // engine lane. Never turn a clear gap into an overlap.
-                    if actual >= 0.70 {
-                        assert!(
-                            gap > 0.50,
-                            "{} / {} at {seq}: {actual} -> {gap}",
-                            ids[i].0,
-                            ids[j].0
-                        );
-                    }
-                }
             }
             assert!(
                 shown[6].distance(shown[7]) > 0.80,
                 "Hobbe and Limeburn at {seq}"
             );
             previous = shown;
+            previous_raw = source;
         }
         last = *raw;
+    }
+}
+
+// All 299 successive frames of ambient-075-exit-20261218-01. The first
+// column is elapsed microseconds since "approach". Each remaining column
+// is a new X,Z engine sample in metres (0.1 mm resolution), or a dash
+// when that frame received no new sequence for this visitor.
+fn departure() -> Vec<(u64, [Vec3; 8])> {
+    let mut lines = include_str!("departure.tsv").lines();
+    let names = PAIRS.into_iter().flatten().map(|(who, ..)| who);
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .eq(std::iter::once("us").chain(names))
+    );
+    let mut raw = [Vec3::NAN; 8];
+    let mut frames = Vec::new();
+    for row in lines {
+        let mut columns = row.split_whitespace();
+        let us = columns.next().unwrap().parse().unwrap();
+        for p in &mut raw {
+            let input = columns.next().unwrap();
+            if input != "-" {
+                let (x, z) = input.split_once(',').unwrap();
+                *p = Vec3::new(x.parse().unwrap(), sim::WALK_Y as f32, z.parse().unwrap());
+            }
+            assert!(p.is_finite());
+        }
+        assert!(columns.next().is_none());
+        frames.push((us, raw));
+    }
+    assert_eq!(frames.len(), 299);
+    frames
+}
+
+// Look along each chord as well as at the two ends. When a pair is
+// already close in the engine, compare at exactly the same instant.
+fn check_crossings(step: usize, old: [Vec3; 8], new: [Vec3; 8], from: [Vec3; 8], to: [Vec3; 8]) {
+    for i in 0..8 {
+        for j in 0..i {
+            let a = old[i] - old[j];
+            let b = new[i] - new[j];
+            let delta = b - a;
+            let closest = (-a.dot(delta) / delta.length_squared().max(1e-10)).clamp(0., 1.);
+            for t in [closest, 1.] {
+                let gap = a.lerp(b, t).length();
+                let raw = (from[i] - from[j]).lerp(to[i] - to[j], t).length();
+                let clearance = if (i, j) == (7, 6) { 0.80 } else { 0.60 };
+                assert!(
+                    gap >= clearance || gap + 0.001 >= raw,
+                    "{} / {} frame {step}+{t:.2}: {raw:.3} m became {gap:.3} m",
+                    PAIRS[i / 2][i % 2].0,
+                    PAIRS[j / 2][j % 2].0
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn recorded_departure_keeps_the_aisle_open_when_hobbe_and_pike_start_together() {
+    // Use real, uneven delivery intervals through the production mover.
+    // The full city and the recorded motions supply the actors and route.
+    let engine = bellday();
+    let records = departure();
+    let mut latest = records[0].1;
+    let (mut app, pairs) = lanthorn(engine.world().unwrap(), latest[0]);
+    let roots: [_; 8] = std::array::from_fn(|i| pairs[i / 2][i % 2]);
+    let ids = roots.map(|e| app.world().get::<ActorId>(e).unwrap().clone());
+    let mut last = roots.map(|e| at(&app, e));
+    let mut before = latest;
+    let mut source = latest;
+    let mut started = [0; 8];
+    let mut caught = [false; 2];
+    for (k, &(us, points)) in records.iter().enumerate().skip(1) {
+        let dt = us - records[k - 1].0;
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_micros(
+            dt,
+        )));
+        for i in 0..8 {
+            let delta = points[i] - latest[i];
+            if delta != Vec3::ZERO {
+                started[i] = us;
+                before[i] = latest[i];
+                app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                    ids[i].clone(),
+                    MotionSample {
+                        position: points[i],
+                        facing_yaw: (-delta.x).atan2(-delta.z),
+                        speed: sim::WALK_SPEED_MPS as f32,
+                        seq: k as u64,
+                        ..default()
+                    },
+                );
+            }
+        }
+        latest = points;
+        app.update();
+        let shown = roots.map(|e| at(&app, e));
+        let phase = |i: usize| {
+            ((us - started[i]) as f64 * 1e-6 / sim::MOVEMENT_TICK_SECONDS).min(1.) as f32
+        };
+        let raw = std::array::from_fn(|i| before[i].lerp(latest[i], phase(i)));
+        let path: [_; 8] = std::array::from_fn(|i| {
+            clear_lanthorn(&ids[i], before[i]).lerp(clear_lanthorn(&ids[i], latest[i]), phase(i))
+        });
+        for i in 0..8 {
+            let stride = records[k.saturating_sub(3)..=k]
+                .windows(2)
+                .map(|w| w[0].1[i].distance(w[1].1[i]))
+                .fold(0., f32::max);
+            assert!(
+                shown[i].distance(last[i]) < 1.8 * stride + 0.08,
+                "{} jumped at {k}",
+                ids[i].0
+            );
+            assert!(shown[i].distance(path[i]) < 0.901);
+            if raw[i] == path[i] || raw[i].xz() == LANTHORN {
+                assert!(shown[i].distance(path[i]) < 1e-4);
+            }
+        }
+        check_crossings(k, last, shown, source, raw);
+        assert!(
+            shown[6].distance(shown[7]) > 0.80,
+            "Hobbe and Limeburn at {k}"
+        );
+        // Both failure modes must actually occur in the input, including
+        // the one whose two engine positions also coincide.
+        if path[3].distance(path[7]) < 0.10 && raw[3].distance(raw[7]) > 1. {
+            assert!(shown[3].distance(shown[7]) > 0.60);
+            caught[0] = true;
+        }
+        if path[2].distance(path[6]) < 0.01
+            && raw[2].distance(raw[6]) < 0.01
+            && raw[2].xz().distance(LANTHORN) < 3.3
+        {
+            assert!(shown[2].distance(shown[6]) > 0.60);
+            caught[1] = true;
+        }
+        last = shown;
+        source = raw;
+    }
+    assert_eq!(caught, [true; 2]);
+    advance(&mut app, 16);
+    for (i, e) in roots.into_iter().enumerate() {
+        assert_eq!(at(&app, e), latest[i]);
+    }
+    for e in pairs[0] {
+        assert_eq!(pose(&app, e).gaze_blend, 0.);
+    }
+}
+
+#[test]
+fn earlier_and_later_starts_clear_all_eight_visitors_in_both_directions() {
+    let records = departure();
+    let ids: [_; 8] = std::array::from_fn(|i| ActorId(PAIRS[i / 2][i % 2].0.into()));
+    // Shift the recorded starts independently by a few rendered frames.
+    // The same footfalls now also exercise an overtake in the other order.
+    for shift in [
+        [0; 8],
+        [0, 2, 2, -2, -1, 2, -2, 1],
+        [0, -2, -2, 1, 2, -2, 2, -1],
+        [0, 0, 1, 3, -2, 1, -1, -3],
+        [0, 0, -1, -3, 2, -1, 1, 3],
+    ] {
+        for reverse in [false, true] {
+            let mut visitors = Visitors::default();
+            let frame = |k: usize| -> [Vec3; 8] {
+                let end = records.len() as isize - 1;
+                let tick = if reverse {
+                    end - k as isize
+                } else {
+                    k as isize
+                };
+                std::array::from_fn(|i| records[(tick + shift[i]).clamp(0, end) as usize].1[i])
+            };
+            let mut from = frame(0);
+            let mut previous = from;
+            let mut old = std::array::from_fn(|i| clear_lanthorn(&ids[i], from[i]));
+            for k in 0..records.len() {
+                let to = frame(k);
+                for t in [0.25, 0.5, 0.75, 1.] {
+                    visitors.begin(0., false);
+                    let mut shown: [_; 8] = std::array::from_fn(|i| {
+                        visitors.walking(
+                            Entity::from_raw_u32(i as u32).unwrap(),
+                            &ids[i],
+                            from[i],
+                            to[i],
+                            t,
+                        )
+                    });
+                    for (entity, p) in visitors.make_room() {
+                        let i = entity.index_u32() as usize;
+                        shown[i].x = p.x;
+                        shown[i].z = p.y;
+                    }
+                    let raw = std::array::from_fn(|i| from[i].lerp(to[i], t));
+                    check_crossings(k, old, shown, previous, raw);
+                    for i in 0..8 {
+                        assert!(
+                            shown[i].distance(old[i]) < 0.20,
+                            "{} jumped at {k} with {shift:?}, reverse={reverse}",
+                            ids[i].0
+                        );
+                        if from[i].xz().distance(LANTHORN) > LAST_STEPS
+                            && to[i].xz().distance(LANTHORN) > LAST_STEPS
+                        {
+                            assert_eq!(shown[i], raw[i]);
+                        }
+                    }
+                    previous = raw;
+                    old = shown;
+                }
+                from = to;
+            }
+        }
     }
 }
 
