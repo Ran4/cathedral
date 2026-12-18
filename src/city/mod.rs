@@ -20,6 +20,7 @@ mod monuments;
 mod morris;
 mod north_tower;
 mod oven;
+pub(crate) mod pillory;
 mod plan;
 mod ravens;
 mod reed_poles;
@@ -98,6 +99,7 @@ impl Plugin for CityPlugin {
                     smoke::animate_chimney_smoke,
                     shutters::animate,
                     oven::animate.after(crate::soundscape::SoundscapeSet::ProjectActivity),
+                    pillory::animate.after(crate::soundscape::SoundscapeSet::ProjectActivity),
                     tallage::pose_hoist,
                     // The chalk is slow state: this rebuilds the batch only
                     // when the sim's world revision has moved, so an unchalked
@@ -417,6 +419,13 @@ fn build_city(
         &mut meshes,
         city_materials.timber.clone(),
         city_materials.stall_goods.clone(),
+    );
+    pillory::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &city_meshes,
+        &city_materials,
     );
     build_named_details(
         &mut commands,

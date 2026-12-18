@@ -27,7 +27,9 @@ mod fiddler;
 mod nave;
 mod oven;
 mod pigs;
+mod pillory;
 pub(crate) use oven::OvenFire;
+pub(crate) use pillory::WetStrike;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -526,6 +528,7 @@ impl Plugin for SoundscapePlugin {
         );
 
         oven::install(app);
+        pillory::install(app);
 
         // Cue policy and the law's clock edge are independent of playback.
         // Headless/silent hosts must still tell the sim which bell was rung.

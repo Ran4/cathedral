@@ -7760,3 +7760,6 @@ mod procession;
 
 #[path = "checkpoints/hangman.rs"]
 mod hangman;
+
+#[path = "checkpoints/pillory.rs"]
+mod pillory;

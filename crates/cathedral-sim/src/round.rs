@@ -6123,7 +6123,16 @@ fn update_weather_shelter_intents(round: &mut Round, world: &mut World, game_day
         .precipitation;
     let mut release = Vec::new();
     for (id, intent) in &mut round.weather_shelter_intents {
-        if !world.is_present(id) {
+        // The hangman's outdoor duty ends his wait under the awning.
+        if !world.is_present(id)
+            || (id.as_str() == hangman::GILE
+                && world
+                    .current_time
+                    .zip(round.people.get(id))
+                    .is_some_and(|(time, person)| {
+                        hangman::pillory_post(id, person, time).is_some()
+                    }))
+        {
             release.push(id.clone());
             continue;
         }
@@ -8576,6 +8585,10 @@ fn decide(
         return (Decision::ApproachWell, Some(PARCHED_PRESSURE));
     }
 
+    // The pillory stands inside the Bell and Ladle's existing hearth
+    // radius. On market duty Gile can eat there. Sending him to the
+    // River Gate for the very same meal costs the entire office.
+    let pillory = hangman::pillory_post(id, person, time);
     // Rung 3 — famished: drop everything. Eat what you hold first — the market is
     // for empty hands (`03_hunger.md` §3) — else, while the hearth is serving,
     // head home to it. The pressure percept gives an on-stage actor one turn to
@@ -8599,6 +8612,7 @@ fn decide(
         // an on-stage actor gets one turn to excuse itself before the body walks,
         // exactly as parched does, and only when the rung actually diverts.
         if !carrying
+            && pillory.is_none()
             && let Some(stall) =
                 nearest_open_stall(round, world, id, position, office, weekday, false)
         {
@@ -8617,6 +8631,7 @@ fn decide(
         // hearth to make for; both fall through to the lesser rungs. Night needs
         // no branch here — the curfew rung already has the non-exempt home.
         if is_meal_office(office)
+            && pillory.is_none()
             && !carrying
             && !person.curfew_exempt
             && let Some(home) = person.home
@@ -8651,6 +8666,7 @@ fn decide(
                 return (Decision::EatHeld(item_id), None);
             }
         } else if !carrying
+            && pillory.is_none()
             && let Some(stall) =
                 nearest_open_stall(round, world, id, position, office, weekday, true)
         {
@@ -8809,6 +8825,13 @@ fn decide(
             (Decision::Stay, None)
         } else {
             (Decision::Rehearse(at), None)
+        };
+    }
+    if let Some(at) = pillory {
+        return if position.distance(at) <= crate::custody::pillory::AT_POST {
+            (Decision::Stay, None)
+        } else {
+            (Decision::Travel(at), None)
         };
     }
     // Petronel must collect the drove even in rain and cannot take it

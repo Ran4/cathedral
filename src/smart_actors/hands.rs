@@ -21,6 +21,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 
+use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
 use super::model::{
@@ -43,11 +44,22 @@ pub(crate) struct LadlePot(Entity);
 pub(super) fn follow_hangman(
     engine: NonSend<super::local_engine::LocalEngine>,
     mut ale: ResMut<HangmanAle>,
+    mut duty: ResMut<pillory::Duty>,
 ) {
     let visit = engine
         .world()
         .and_then(|world| engine.round()?.hangman_at_ladle(world, world.current_time?));
     ale.set_if_neq(HangmanAle(visit.is_some()));
+    let occupied = engine
+        .world()
+        .filter(|w| cathedral_sim::custody::pillory::occupied(w));
+    duty.set_if_neq(pillory::Duty {
+        day: occupied.and_then(|w| w.current_time).map(|t| t.day),
+        serving: occupied
+            .and_then(|w| engine.round()?.hangman_at_pillory(w))
+            .is_some(),
+        sounds: occupied.is_some_and(|w| w.sounds_enabled),
+    });
 }
 
 /// How long a hand-over prop flies giver-hand → recipient-hand (§6: ~0.3 s).
@@ -413,6 +425,7 @@ fn spawn_prop_root(
 /// Meshes are built once, in metres relative to the grip. Each part supplies
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 mod models {
+    mod pillory;
     use super::body::{Caps, Ring, loft, merge_meshes};
     use bevy::{camera::primitives::MeshAabb, mesh::Indices, prelude::*};
     use std::{
@@ -922,6 +935,8 @@ mod models {
         };
         add("rehearsal_broom", rehearsal_broom());
         add("ladle_pot", ladle_pot());
+        add("water_ladle", pillory::water_ladle());
+        add("liars_stone", pillory::whetstone());
         add("walking_stick", walking_stick());
         add("foot_wrap", foot_wrap());
         add("loaf", loaf());
@@ -1294,6 +1309,7 @@ pub(crate) fn reconcile_hand_props(
         Option<&mut procession::Kit>,
         Option<&LadlePot>,
         Option<&DrawnPail>,
+        Option<&pillory::Kit>,
     )>,
     inbox: Option<Res<super::model::MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
@@ -1301,6 +1317,7 @@ pub(crate) fn reconcile_hand_props(
     practice: Option<Res<procession::Practice>>,
     ale: Option<Res<HangmanAle>>,
     pails: Option<Res<Pails>>,
+    duty: Option<Res<pillory::Duty>>,
 ) {
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
@@ -1321,6 +1338,7 @@ pub(crate) fn reconcile_hand_props(
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !pails.as_ref().is_some_and(|p| p.is_changed())
+        && !duty.as_ref().is_some_and(|d| d.is_changed())
         && !mirror.is_changed()
         && !board.as_ref().is_some_and(|b| b.is_changed())
         && flights.is_empty()
@@ -1342,7 +1360,7 @@ pub(crate) fn reconcile_hand_props(
     // The rig already indexes both hand anchors and its torso. Keep it only
     // for occupied hands and resolve their grip only when creating a prop.
     let mut desired = HashMap::new();
-    for (root, actor_id, rig, mut pose, kit, pot, pail) in &mut poses {
+    for (root, actor_id, rig, mut pose, kit, pot, pail, at_stock) in &mut poses {
         let Some(actor) = mirror
             .actor(actor_id)
             .filter(|a| a.control == ActorControl::Llm)
@@ -1351,7 +1369,7 @@ pub(crate) fn reconcile_hand_props(
             continue;
         };
         let standing = standing_offers.get(&actor.id).copied();
-        let (mut left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         let drinking =
             actor_id.0 == cathedral_sim::round::hangman::GILE && ale.as_ref().is_some_and(|a| a.0);
         if drinking {
@@ -1413,6 +1431,41 @@ pub(crate) fn reconcile_hand_props(
             commands.entity(pail.0).try_despawn();
             commands.entity(root).remove::<DrawnPail>();
         }
+        let locked = actor_id.0 == cathedral_sim::custody::pillory::AUBIN
+            && duty.as_ref().is_some_and(|d| d.day.is_some());
+        let serving = actor_id.0 == cathedral_sim::round::hangman::GILE
+            && !returning
+            && !drinking
+            && !rehearsing
+            && !cradling
+            && duty.as_ref().is_some_and(|d| d.serving);
+        if locked || serving {
+            left = None;
+            if locked {
+                right = None;
+            }
+            if at_stock.is_none() {
+                let (parent, name, key) = if locked {
+                    (root, "The whetstone for liars", "liars_stone")
+                } else {
+                    (rig.left_hand, "Gile's ladle of water", "water_ladle")
+                };
+                let prop = commands
+                    .spawn((
+                        Name::new(name),
+                        Mesh3d(assets.models[key].clone()),
+                        MeshMaterial3d(assets.painted.clone()),
+                        Transform::IDENTITY,
+                        body::crowd_fade(),
+                        ChildOf(parent),
+                    ))
+                    .id();
+                commands.entity(root).insert(pillory::Kit(prop));
+            }
+        } else if let Some(kit) = at_stock {
+            commands.entity(kit.0).try_despawn();
+            commands.entity(root).remove::<pillory::Kit>();
+        }
         if cradling || returning {
             // Stow the everyday carry (including Osanne's shoulder load).
             // An explicit right-hand offer still has its ordinary life.
@@ -1422,7 +1475,7 @@ pub(crate) fn reconcile_hand_props(
         // prop itself waits for the landing.
         let carrying = (rehearsing || returning)
             .then_some(CarryGrip::Handle)
-            .or_else(|| drinking.then_some(CarryGrip::Palm))
+            .or_else(|| (drinking || serving).then_some(CarryGrip::Palm))
             .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
         if let Some((item_id, visual_key)) = left
             && !in_flight.contains(&(actor.id.clone(), item_id.clone()))
@@ -1787,6 +1840,8 @@ pub(crate) fn animate_handover_flights(
 
 #[cfg(test)]
 mod tests {
+    mod stocks;
+
     use bevy::asset::{AssetApp, AssetPlugin};
 
     use super::*;

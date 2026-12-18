@@ -1,6 +1,7 @@
 //! At Lamplight the Bell and Ladle's customers leave Gile room.
 //! The two places are his. Everyone else keeps their own post.
 use super::*;
+use crate::custody::pillory;
 use std::f64::consts::TAU;
 
 pub const GILE: &str = "hgiha";
@@ -43,7 +44,31 @@ fn is_bed(leg: &RoundLeg) -> bool {
 /// node on the way home would send him back through the counter.
 pub(super) fn local_walk(id: &ActorId, person: &Townsperson, to: Vec3) -> bool {
     id.as_str() == GILE
-        && (PLACES.contains(&to) || person.legs.iter().any(|leg| leg.at == to && is_bed(leg)))
+        && (to == pillory::ATTENDANT
+            || PLACES.contains(&to)
+            || person.legs.iter().any(|leg| leg.at == to && is_bed(leg)))
+}
+
+/// Approach in the last half hour of the morning's work. A well
+/// binding or a changed leg takes precedence. No ladle before noon.
+pub(super) fn pillory_post(id: &ActorId, person: &Townsperson, time: WorldTime) -> Option<Vec3> {
+    if id.as_str() != GILE || !time.weekday.is_market_day() {
+        return None;
+    }
+    let leg = round_leg(person, time)?;
+    let noon = match time.office {
+        Office::HighWick => leg,
+        Office::Dayspring
+            if time.fraction >= 11.5 / 24.0
+                && leg.label == SQUARE
+                && leg.doing == Arrival::Work =>
+        {
+            active_leg(&person.legs, Office::HighWick, time.weekday)?
+        }
+        _ => return None,
+    };
+    (noon.from == Office::HighWick && noon.doing == Arrival::Stand && noon.label == SQUARE)
+        .then_some(pillory::ATTENDANT)
 }
 
 /// The household register puts him at the River Gate. Only his night
@@ -60,6 +85,46 @@ pub(super) fn lodging<'a>(
 }
 
 impl Round {
+    pub fn hangman_at_pillory(&self, world: &World) -> Option<Vec3> {
+        if !pillory::occupied(world) {
+            return None;
+        }
+        let (id, person) = self.people.get_key_value(GILE)?;
+        let time = world.current_time?;
+        let mark = pillory_post(id, person, time)?;
+        let actor = world.characters.get(id)?;
+        (world.is_present(id)
+            && !actor.is_walking()
+            && actor.position_m().distance(mark) <= pillory::AT_POST
+            && !world.custody.holds(id)
+            && !world.custody.is_escorting(id)
+            && actor.state.intent.is_none()
+            && person.food.is_none()
+            && matches!(person.phase, Phase::Idle | Phase::Travelling)
+            && !self.market_errands.contains_key(id)
+            && !self.weather_shelter_intents.contains_key(id)
+            && crate::orders::lead_point(world, id).is_none()
+            && !things::examining(world, id)
+            && things::errand_live(world, id, time.game_days()).is_none())
+        .then_some(actor.position_m())
+    }
+
+    pub(crate) fn face_pillory(&self, world: &mut World, moved: &mut BTreeSet<ActorId>) {
+        let Some(at) = self.hangman_at_pillory(world) else {
+            return;
+        };
+        let actor = world.characters.get_mut(GILE).unwrap();
+        let to = pillory::FEET + Vec3::X * 0.45 - at;
+        let yaw = (-to.x).atan2(-to.z);
+        if actor.facing_yaw() != yaw || actor.speed() != 0.0 {
+            actor.state.facing_yaw = yaw;
+            if let Some(walk) = &mut actor.state.movement {
+                walk.speed = 0.0;
+            }
+            moved.insert(actor.id().clone());
+        }
+    }
+
     /// One source for the pot in his hand and the space in the crowd.
     /// Derive it from this visit, including the walk between his places,
     /// so reloading needs no timer or saved copy of the centre.

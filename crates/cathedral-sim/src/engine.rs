@@ -4117,6 +4117,7 @@ impl Engine {
         // bearing in the same hot sample, even if nobody takes another step.
         self.round
             .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
+        self.round.face_pillory(&mut self.world, &mut moved_ids);
         let swaddles = if slices > 0 {
             self.round.face_procession(
                 &mut self.world,

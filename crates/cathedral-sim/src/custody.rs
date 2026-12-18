@@ -55,6 +55,8 @@ use crate::{
     world::World,
 };
 
+pub mod pillory;
+
 /// Arm's length. The same order as [`crate::WELL_ARRIVE_RADIUS_M`] and inside
 /// the 4 m offer radius: a grab is a reflex at contact range, never a lasso.
 /// An LLM turn costs seconds and the player runs at 12 m/s, so anything wider
@@ -296,6 +298,10 @@ impl CustodyRecord {
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Custody {
     held: BTreeMap<ActorId, CustodyRecord>,
+    /// Only the destination of a witnessed transfer. The ordinary mover
+    /// owns the route and gait, including across a save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pillory_trip: Option<Vec3>,
 }
 
 impl Custody {
@@ -615,7 +621,7 @@ pub fn station_named(places: &PlaceRegistry, name: &str) -> Option<Station> {
 /// — but they *are* committed by it when they walk to the station themselves,
 /// which is the compliance path working exactly as it reads.
 pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
-    if world.custody.is_empty() {
+    if world.custody.is_empty() && world.custody.pillory_trip.is_none() {
         return EscortStep::default();
     }
     let player_id = world.player_id().cloned();
@@ -769,6 +775,7 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
     // rather than once at commitment, because a hand-off between systems can
     // land a stale intent between any two polls and one missed clear is a
     // branding.
+    let transferring = pillory::transfer(world, player_id.as_ref(), &mut moved);
     let confined: Vec<ActorId> = world
         .custody
         .iter()
@@ -781,7 +788,11 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
             continue;
         }
         if let Some(character) = world.characters.get_mut(&prisoner) {
-            character.state.movement = None;
+            // Only custody's own checked walk survives this sweep. It
+            // never grants a prisoner the right to set a route or intent.
+            if !transferring || prisoner.as_str() != pillory::AUBIN {
+                character.state.movement = None;
+            }
             character.state.intent = None;
         }
     }
