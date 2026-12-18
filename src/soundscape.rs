@@ -23,6 +23,7 @@
 //! (`lore/second_sun/design/06` §1) and are never pitch-shifted.
 
 mod cockcrow;
+mod fiddler;
 mod oven;
 mod pigs;
 pub(crate) use oven::OvenFire;
@@ -543,6 +544,7 @@ impl Plugin for SoundscapePlugin {
             return;
         }
 
+        fiddler::install(app);
         app.add_systems(Startup, load_soundscape_assets)
             .add_systems(
                 Update,
