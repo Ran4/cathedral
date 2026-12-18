@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/026_the_oven_opens_in_the_dark.md",
+            "when": "2026-12-18T0207"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/027_the_stalls_get_legs_and_goods.md",
+            "when": "2026-12-18T0157"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/021_the_man_inside_the_wheel.md",
+            "when": "2026-12-18T0117"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/030_a_bread_line_not_a_bread_blob.md",
+            "when": "2026-12-18T0116"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/003_the_yellow_cube_becomes_a_bucket.md",
             "when": "2026-12-17T2347"
         },

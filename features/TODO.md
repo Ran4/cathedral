@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/021_the_man_inside_the_wheel.md ⟨par 3⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/026_the_oven_opens_in_the_dark.md ⟨par 3⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/027_the_stalls_get_legs_and_goods.md ⟨par 4⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/030_a_bread_line_not_a_bread_blob.md ⟨par 4⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/028_averils_twenty_loaves_going_down.md ⟨par 5⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/035_a_horse_in_front_of_the_cart.md ⟨par 5⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/036_ten_people_one_missing_hen.md ⟨par 6⟩
@@ -15,6 +11,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/043_the_willo
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/026_the_oven_opens_in_the_dark.md [färdig: 2026-12-18 02:07]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/027_the_stalls_get_legs_and_goods.md [färdig: 2026-12-18 01:57]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/021_the_man_inside_the_wheel.md [färdig: 2026-12-18 01:17]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/030_a_bread_line_not_a_bread_blob.md [färdig: 2026-12-18 01:16]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/003_the_yellow_cube_becomes_a_bucket.md [färdig: 2026-12-17 23:47]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/016_shutters_open_a_hands_breadth.md [färdig: 2026-12-17 23:39]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/013_the_blank_signs_get_pictures.md [färdig: 2026-12-17 23:32]
