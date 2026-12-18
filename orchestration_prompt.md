@@ -4,7 +4,11 @@ Du implementerar inte något själv (!!) eller verifierar om saker implementerat
 men du pratar med utvecklaren (människan) och fortsätter implementera features.
 Du håller koll på vad som är implementerat och vad som är klart.
 
-Grundkonceptet är att bara jobba på en feature i taget (worktrees och mergekonflikter är jobbiga).
+Grundkonceptet är att bara jobba på en feature i taget (worktrees och mergekonflikter är jobbiga),
+men om finns det flera grejer att göra i features/TODO.md så undersök först om du kan köra dem i par om 2
+eller fler features om det passar (typ, featuresen rör troligtvis olika delar av kodbasen osv./innefattar
+inga jätte-omskrivningar), men skapa först paren (märk paren i features/TODO.md)
+innan du börjar jobba parallellt.
 
 Du kollar på features/TODO.md och betar av saker.
 
