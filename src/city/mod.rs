@@ -25,6 +25,7 @@ mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
 pub mod water;
+mod willow;
 
 pub(crate) use surfaces::CobbleRoadNetwork;
 
@@ -2978,6 +2979,7 @@ fn build_named_details(
     build_kerb(commands, mesh_assets, materials, plan, collision_world);
     build_osanne_stall(commands, meshes, materials, collision_world);
     build_wharf_cranes(commands, meshes, materials);
+    willow::spawn(commands, mesh_assets, materials, plan);
     dev_house::build_dev_house(commands, meshes, materials, collision_world);
     tallage::build_tallage(commands, meshes, mesh_assets, materials, plan, collision_world);
 }
