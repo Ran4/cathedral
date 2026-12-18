@@ -10,6 +10,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/067_the_provo
 features/2026_12_15_another_session_of_more_ambient_stuff/features/068_two_fingers_on_the_eyelid.md ⟨par 15⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/072_the_dung_heap_nobody_owns.md ⟨par 16⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/081_one_block_six_days.md ⟨par 16⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/070_the_clean_space_around_the_hangman.md ⟨par 17⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/082_the_board_game_that_moves_without_you.md ⟨par 17⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/083_follow_the_drips_home.md ⟨par 18⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/085_the_tower_the_ravens_already_live_on.md ⟨par 18⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
