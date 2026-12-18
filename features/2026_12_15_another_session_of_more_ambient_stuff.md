@@ -17,14 +17,10 @@ TODO.md
 
 ## A
 
-- **2. A woman’s face on a woman** — *People stop being mannequins*
-- **4. Six ways to stand still** — *People stop being mannequins*
 - **5. The eight who sit all day** — *People stop being mannequins*
 - **6. One foot against the wall** — *People stop being mannequins*
 - **7. Eleven limps, each its own** — *People stop being mannequins*
-- **11. The door lets its owner in** — *Doors, windows and what leaks out*
 - **12. The candle goes up to bed** — *Doors, windows and what leaks out*
-- **37. Swallows at hat height before rain** — *Animals and green things*
 - **45. The oven horn** — *The city by ear*
 
 ## B
