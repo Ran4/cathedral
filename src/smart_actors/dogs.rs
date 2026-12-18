@@ -20,6 +20,7 @@ use bevy::camera::visibility::DynamicSkinnedMeshBounds;
 use bevy::camera::visibility::VisibilityRange;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
+use cathedral_sim::dogs::FoodFocus;
 use cathedral_sim::{DogCoat, MOVEMENT_TICK_SECONDS};
 
 #[path = "dogs/motion.rs"]
@@ -30,6 +31,9 @@ mod appearance;
 mod coat_surface;
 #[path = "dogs/geometry.rs"]
 pub(super) mod geometry;
+#[cfg(test)]
+#[path = "dogs/herring_dog.rs"]
+mod herring_dog;
 
 // ---------------------------------------------------------------------------
 // Proportions. Ground-local metres for a middling street dog (`build` = 1.0),
@@ -67,6 +71,7 @@ pub struct DogSample {
     pub facing_yaw: f32,
     pub speed: f32,
     pub gait_phase: f32,
+    pub food: Option<FoodFocus>,
     pub seq: u64,
 }
 
@@ -129,6 +134,7 @@ pub(crate) struct DogMotion {
     prev_phase: f32,
     cur_phase: f32,
     speed: f32,
+    food: Option<FoodFocus>,
     t0: f64,
     seq: u64,
 }
@@ -556,17 +562,29 @@ pub fn drive_dog_bodies(
     inbox: Res<DogInbox>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
     mut loads: MessageReader<super::saving::WorldLoaded>,
-    mut dogs: Query<(Entity, &StreetDog, &mut Transform, Option<&mut DogMotion>)>,
+    mut dogs: Query<(
+        Entity,
+        &StreetDog,
+        &mut Transform,
+        Option<&mut DogMotion>,
+        &mut DogGait,
+    )>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Dogs);
     let now = time.elapsed_secs_f64();
     // A loaded world puts every dog where it has them, with no sweep from
     // where the replaced world left them.
     let snap = loads.read().count() > 0;
-    for (entity, dog, mut transform, motion) in &mut dogs {
+    for (entity, dog, mut transform, motion, mut gait) in &mut dogs {
         let Some(sample) = inbox.0.get(&dog.id) else {
             continue;
         };
+        if snap {
+            // Stance anchors are absolute positions. A seated dog must not
+            // keep its paws in the previous world when its root snaps.
+            gait.animation = animation::State::new(&dog.id);
+            gait.blend = 0.0;
+        }
         match motion {
             None => {
                 commands.entity(entity).insert(DogMotion {
@@ -585,6 +603,7 @@ pub fn drive_dog_bodies(
                     prev_phase: sample.gait_phase,
                     cur_phase: sample.gait_phase,
                     speed: sample.speed,
+                    food: sample.food,
                     t0: now,
                     seq: sample.seq,
                 });
@@ -598,6 +617,7 @@ pub fn drive_dog_bodies(
                     motion.cur_yaw = sample.facing_yaw;
                     motion.cur_phase = sample.gait_phase;
                     motion.speed = sample.speed;
+                    motion.food = sample.food;
                     motion.t0 = now;
                     motion.seq = sample.seq;
                 }

@@ -4084,6 +4084,7 @@ impl Engine {
             .map(|player| player.position_m());
 
         let mut moved_ids: BTreeSet<ActorId> = BTreeSet::new();
+        let carrier = crate::dogs::food_carrier(&self.world, &self.config.player_id);
         let mut dogs_moved = false;
         let mut slices = 0usize;
         while self.movement_now + MOVEMENT_TICK_SECONDS <= now
@@ -4092,7 +4093,12 @@ impl Engine {
             for id in self.world.step_movement(MOVEMENT_TICK_SECONDS, &nav, stage) {
                 moved_ids.insert(id);
             }
-            dogs_moved |= crate::dogs::step_dogs(&mut self.world.dogs, MOVEMENT_TICK_SECONDS, &nav);
+            dogs_moved |= crate::dogs::step_with_carrier(
+                &mut self.world.dogs,
+                MOVEMENT_TICK_SECONDS,
+                &nav,
+                carrier,
+            );
             self.movement_now += MOVEMENT_TICK_SECONDS;
             slices += 1;
         }

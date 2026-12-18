@@ -1609,12 +1609,14 @@ fn process_engine_message(
                         facing_yaw: view.facing_yaw as f32,
                         speed: view.speed,
                         gait_phase: view.gait_phase,
+                        food: view.food,
                         seq: 0,
                     });
                 sample.position = model::vec3_from_sim(view.position_m);
                 sample.facing_yaw = view.facing_yaw as f32;
                 sample.speed = view.speed;
                 sample.gait_phase = view.gait_phase;
+                sample.food = view.food;
                 sample.seq = sample.seq.wrapping_add(1);
             }
         }

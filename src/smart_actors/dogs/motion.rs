@@ -14,6 +14,7 @@ enum Action {
     Watch,
     Shake,
     Sit,
+    WaitForFood,
     Yawn,
 }
 
@@ -220,8 +221,15 @@ impl State {
         self.seed ^= self.seed << 5;
         (self.seed >> 8) as f32 / 16_777_216.0
     }
-    fn update(&mut self, dt: f32, moving: bool, relative_speed: f32) {
-        if moving && self.action == Action::Sit && self.sit_release.is_none() {
+    fn update(&mut self, dt: f32, moving: bool, relative_speed: f32, food: Option<FoodFocus>) {
+        let waiting = !moving && food == Some(FoodFocus::Sit);
+        let busy = moving || food.is_some();
+        let rise = match self.action {
+            Action::Sit => busy,
+            Action::WaitForFood => !waiting,
+            _ => false,
+        };
+        if rise && self.sit_release.is_none() {
             self.sit_release = Some(SitRelease {
                 pose: sitting_pose(self.clock, self.duration),
                 elapsed: 0.0,
@@ -244,10 +252,19 @@ impl State {
         }
         self.strength = move_toward(
             self.strength,
-            if moving { 0.0 } else { 1.0 },
-            dt / if moving { 0.22 } else { 0.7 },
+            if busy { 0.0 } else { 1.0 },
+            dt / if busy { 0.22 } else { 0.7 },
         );
-        if moving {
+        if waiting && self.sit_release.is_none() && self.stopping.is_none() {
+            // Let the last trot contacts land, tuck both hind paws, then
+            // hold the seated part of the ordinary sit until the sim lets go.
+            if self.action != Action::WaitForFood {
+                self.action = Action::WaitForFood;
+                self.duration = 8.0;
+                self.clock = 0.0;
+            }
+            self.clock = (self.clock + dt).min(2.0);
+        } else if busy {
             if self.strength <= 0.0 && self.sit_release.is_none() {
                 self.action = Action::Quiet;
                 self.clock = 0.0;
@@ -293,7 +310,7 @@ impl State {
     fn sit_pose(&self) -> SitPose {
         if let Some(release) = self.sit_release {
             release.pose()
-        } else if self.action == Action::Sit {
+        } else if matches!(self.action, Action::Sit | Action::WaitForFood) {
             sitting_pose(self.clock, self.duration)
         } else {
             SitPose::default()
@@ -476,7 +493,8 @@ pub fn animate_dog_gait(
             }
         }
         state.previous_speed = speed;
-        state.update(dt, moving, speed / rig.build);
+        let food = motion.and_then(|sample| sample.food);
+        state.update(dt, moving, speed / rig.build, food);
         let trot = smoothstep(0.65, 1.3, travel_speed);
         let cycle = phase * STRIDE_PHASE_SCALE / rig.build + state.turn_phase;
         let beat = cycle * TAU;
@@ -566,10 +584,12 @@ pub fn animate_dog_gait(
             if let Some(release) = release_step {
                 let (step, clearance) = release.step(i);
                 let from = root.rotation.inverse() * (state.contacts[i] - frame_origin) / rig.build;
-                let landing = station
-                    + elbow(rear)
-                    + ankle(rear)
-                    + Vec3::new(0.0, 0.0, -stride * duty * 0.25);
+                // A dog rising as the last fish disappears can still be
+                // standing in the same spot when its paws land.
+                let mut landing = station + elbow(rear) + ankle(rear);
+                if moving {
+                    landing.z -= stride * duty * 0.25;
+                }
                 // Depart from the actual supporting contact, rather than
                 // snapping a newly lifted foot back into the moving frame.
                 target = from.lerp(landing, step);
@@ -726,18 +746,22 @@ pub fn animate_dog_gait(
         let mut attention_target = Vec2::ZERO;
         if let Some(camera) = camera {
             let eye = frame_origin + root.rotation * (Vec3::new(0.0, 0.61, -0.40) * rig.build);
-            let offset = camera.translation() - eye;
+            // Aim below the player's eyes, at the carrying hand. The food
+            // stays interesting even when the player looks the other way.
+            let carrying = food.is_some();
+            let offset = camera.translation() - eye - Vec3::Y * if carrying { 0.42 } else { 0.0 };
             let distance = offset.length();
             let facing = camera.forward().dot(-offset.normalize_or(Vec3::Z));
             let local = root.rotation.inverse() * offset;
             let yaw = (-local.x).atan2(-local.z);
-            if distance < 6.5 && distance > 0.35 && yaw.abs() < 1.3 && facing > 0.88 {
+            if distance > 0.35 && yaw.abs() < 1.3 && (carrying || (distance < 6.5 && facing > 0.88))
+            {
                 attention_target = Vec2::new(
                     yaw.clamp(-0.52, 0.52),
                     (local.y / local.xz().length().max(0.5))
                         .atan()
                         .clamp(-0.22, 0.3),
-                ) * look_gate;
+                ) * if carrying { 1.0 } else { look_gate };
             }
         }
         state.attention = state.attention.lerp(
@@ -829,6 +853,101 @@ pub fn animate_dog_gait(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn herring_dog_watches_the_hand_holds_the_seated_rig_and_unfolds_when_the_food_goes() {
+        let mut app = App::new();
+        app.add_plugins(TransformPlugin)
+            .init_resource::<Time>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<SkinnedMeshInverseBindposes>>()
+            .init_resource::<DogInbox>()
+            .add_message::<crate::smart_actors::saving::WorldLoaded>()
+            .add_systems(
+                Update,
+                (sync_dogs, drive_dog_bodies, animate_dog_gait).chain(),
+            );
+        // The player faces away. The ordinary mutual glance cannot fire.
+        let camera = app
+            .world_mut()
+            .spawn((PlayerCamera, Transform::from_xyz(0.0, 1.56, -3.0)))
+            .id();
+        app.world_mut().resource_mut::<DogInbox>().0.insert(
+            "dog_green".into(),
+            DogSample {
+                name: "Pip".into(),
+                coat: DogCoat::White,
+                build: 0.72,
+                position: Vec3::new(0.0, -FRAME_Y, 0.0),
+                facing_yaw: 0.0,
+                speed: 0.0,
+                gait_phase: 0.0,
+                food: Some(FoodFocus::Notice),
+                seq: 1,
+            },
+        );
+        app.update();
+        let root = app
+            .world_mut()
+            .query_filtered::<Entity, With<DogGait>>()
+            .single(app.world())
+            .unwrap();
+        let advance = |app: &mut App, frames| {
+            for _ in 0..frames {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_secs_f32(1.0 / 30.0));
+                app.update();
+            }
+        };
+        let change = |app: &mut App, food| {
+            let mut inbox = app.world_mut().resource_mut::<DogInbox>();
+            let sample = inbox.0.get_mut("dog_green").unwrap();
+            sample.food = food;
+            sample.seq += 1;
+        };
+        advance(&mut app, 15);
+        let rig = app.world().get::<DogRig>(root).unwrap();
+        let (body, head) = (rig.body, rig.head);
+        let nose = app.world().get::<Transform>(head).unwrap().rotation * Vec3::NEG_Z;
+        assert!(nose.y > 0.09, "a lift before the sit");
+        change(&mut app, Some(FoodFocus::Sit));
+        advance(&mut app, 60);
+        // Longer than an ordinary eight-second sit, through the idle glance
+        // and yawn windows. Read actual transforms and loaded paw contacts.
+        for _ in 0..12 {
+            advance(&mut app, 30);
+            let state = &app.world().get::<DogGait>(root).unwrap().animation;
+            assert_eq!(state.sit_pose().pelvis, 1.0);
+            assert!(state.stance.iter().all(|loaded| *loaded));
+            assert_eq!(state.yawn(), 0.0);
+            assert!(state.attention.y > 0.20 && state.attention.x.abs() < 0.001);
+            assert!(app.world().get::<Transform>(body).unwrap().translation.y < BODY_Y - 0.13);
+        }
+        let paws = app.world().get::<DogGait>(root).unwrap().animation.contacts;
+        app.world_mut()
+            .get_mut::<Transform>(camera)
+            .unwrap()
+            .translation
+            .x = 0.6;
+        advance(&mut app, 30);
+        let turned = &app.world().get::<DogGait>(root).unwrap().animation;
+        assert!(turned.attention.x < -0.18);
+        assert_eq!(turned.contacts, paws);
+        assert_eq!(turned.sit_pose().pelvis, 1.0);
+        change(&mut app, None);
+        advance(&mut app, 1);
+        let rising = &app.world().get::<DogGait>(root).unwrap().animation;
+        assert!(rising.sit_release.is_some() && rising.sit_pose().pelvis > 0.99);
+        advance(&mut app, 30);
+        let free = &app.world().get::<DogGait>(root).unwrap().animation;
+        assert!(free.sit_release.is_none() && free.action == Action::Quiet);
+        assert_eq!(free.sit_pose().pelvis, 0.0);
+        assert!(app.world().get::<Transform>(body).unwrap().translation.y > BODY_Y - 0.01);
+    }
+
     #[test]
     fn yawn_opens_and_closes_completely_and_closes_on_interruption() {
         let mut state = State::new("yawn_test");
@@ -847,7 +966,7 @@ mod tests {
         assert_eq!(state.yawn(), 0.0);
         state.clock = 0.9;
         for _ in 0..15 {
-            state.update(1.0 / 60.0, true, 0.8);
+            state.update(1.0 / 60.0, true, 0.8, None);
         }
         assert_eq!(state.yawn(), 0.0);
         assert!(state.action == Action::Quiet);
@@ -941,10 +1060,10 @@ mod tests {
         state.clock = 3.0;
         state.duration = 8.0;
         state.strength = 1.0;
-        state.update(1.0 / 60.0, true, 0.8);
+        state.update(1.0 / 60.0, true, 0.8, None);
         assert!(state.sit_pose().pelvis > 0.98);
         for _ in 0..48 {
-            state.update(1.0 / 60.0, true, 0.8);
+            state.update(1.0 / 60.0, true, 0.8, None);
         }
         assert!(state.action == Action::Quiet);
         assert_eq!(state.sit_pose().pelvis, 0.0);
@@ -1006,6 +1125,7 @@ mod tests {
                     facing_yaw: yaw,
                     speed: 0.0,
                     gait_phase: 0.0,
+                    food: None,
                     seq: 1,
                 },
             );
@@ -1086,6 +1206,7 @@ mod tests {
                         facing_yaw: 0.0,
                         speed: 0.0,
                         gait_phase: 0.0,
+                        food: None,
                         seq: 1,
                     },
                 );
@@ -1156,6 +1277,7 @@ mod tests {
                         prev_phase: phase,
                         cur_phase: phase,
                         speed,
+                        food: None,
                         t0: clock as f64,
                         seq: 1,
                     });

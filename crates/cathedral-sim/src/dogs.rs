@@ -13,8 +13,8 @@
 //! The pack is hand-authored like the cast (the no-procedural-characters
 //! rule): each dog has a name, a coat and a home patch, anchored where the
 //! city already asserts dogs — the market bark anchors, the Sparr furnace
-//! yard, the Shambles. Motion is pure [`hash01`]-style rolls, never an RNG,
-//! so a replayed world walks every dog down the same lanes.
+//! yard, the Shambles. Drifts use pure [`hash01`]-style rolls. The two
+//! market dogs can break off a drift to follow food the player carries.
 //!
 //! Positions reach the host on their own hot channel
 //! ([`EngineMessage::Dogs`](crate::engine::EngineMessage::Dogs)), the
@@ -24,9 +24,10 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use crate::ids::DogId;
+use crate::ids::{ActorId, DogId};
 use crate::math::Vec3;
 use crate::nav::{NavData, WALK_Y};
+use crate::{Office, World};
 
 /// A dog's amble — slower than the cast's [`WALK_SPEED_MPS`](crate::WALK_SPEED_MPS)
 /// (2.1): a street dog drifts, it does not march.
@@ -48,6 +49,51 @@ pub const DOG_GAIT_CADENCE: f64 = 1.15;
 /// The render rig also handles slower start/stop
 /// steps so a rising dog does not slide before the sheet calls it moving.
 pub const DOG_SETTLED_MPS: f64 = 0.15;
+
+const NOTICE_M: f64 = 6.0;
+const SIT_M: f64 = 3.0;
+// A player walks at 8 m/s. Let them get a few strides ahead once noticed.
+const LOSE_SIGHT_M: f64 = 12.0;
+
+/// A market dog's exception to its ordinary wander. The same pose request
+/// reaches the rig even when neither position nor heading has changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FoodFocus {
+    Notice,
+    Follow,
+    Sit,
+    WatchAtEdge,
+}
+
+/// Read the actual holder once for the pack. An offered or pocketed portion
+/// is still there until it changes hands or is consumed.
+pub(crate) fn food_carrier(world: &World, player: &ActorId) -> Option<Vec3> {
+    if !matches!(
+        world.current_time?.office,
+        Office::Dayspring | Office::HighWick | Office::Waning
+    ) || !world.is_present(player)
+    {
+        return None;
+    }
+    let player = world.characters.get(player)?;
+    let at = player.position_m();
+    if player.control() != crate::Control::Player || (at.y - WALK_Y).abs() > 1.0 {
+        return None;
+    }
+    player
+        .holds()
+        .iter()
+        .any(|id| {
+            world.items.get(id).is_some_and(|item| {
+                item.quantity > 0
+                    && matches!(
+                        item.kind.as_str(),
+                        "herring" | "smoked_eel" | "pie" | "meat"
+                    )
+            })
+        })
+        .then_some(Vec3::new(at.x, WALK_Y, at.z))
+}
 
 /// The coat, for the host's material choice. Render vocabulary only — the
 /// sheet renders the authored `description` prose instead.
@@ -87,8 +133,10 @@ pub struct Dog {
     pub gait_phase: f64,
     /// Remaining waypoints of the current drift.
     path: Vec<Vec3>,
-    /// Seconds of sitting/sniffing left before the next drift.
+    /// Seconds until the next drift, or the current look/settle ends.
     rest_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    food: Option<FoodFocus>,
     /// Decision counter salting the wander rolls.
     epoch: u64,
 }
@@ -106,6 +154,7 @@ pub struct DogView {
     pub facing_yaw: f64,
     pub speed: f32,
     pub gait_phase: f32,
+    pub food: Option<FoodFocus>,
 }
 
 impl Dog {
@@ -119,6 +168,7 @@ impl Dog {
             facing_yaw: self.facing_yaw,
             speed: self.speed as f32,
             gait_phase: self.gait_phase as f32,
+            food: self.food,
         }
     }
 
@@ -281,6 +331,7 @@ pub fn seed_pack(nav: &NavData) -> Vec<Dog> {
                 gait_phase: 0.0,
                 path: Vec::new(),
                 rest_s,
+                food: None,
                 epoch: 0,
             }
         })
@@ -295,98 +346,206 @@ pub fn seed_pack(nav: &NavData) -> Vec<Dog> {
 /// no lane discipline. Between drifts a dog rests a hashed few seconds where
 /// it stands.
 pub fn step_dogs(dogs: &mut [Dog], dt: f64, nav: &NavData) -> bool {
-    let mut any_moved = false;
-    for dog in dogs.iter_mut() {
-        if dog.path.is_empty() {
-            // The stop is itself a pose change: the host latches the last
-            // sample's speed, so a dog arriving with a positive speed must be
-            // published once at zero or it trots in place through its rest.
-            if dog.speed != 0.0 {
-                any_moved = true;
+    step_with_carrier(dogs, dt, nav, None)
+}
+
+/// The city supplies the live carrier. Standalone route and rig previews
+/// have no player and still exercise the same movement code.
+pub(crate) fn step_with_carrier(
+    dogs: &mut [Dog],
+    dt: f64,
+    nav: &NavData,
+    carrier: Option<Vec3>,
+) -> bool {
+    let mut changed = false;
+    for dog in dogs {
+        // Publish the last zero-speed sample and changes of attention even
+        // when all four paws stay planted. A held sit stays quiet.
+        let before = dog.pose();
+        if let Some(at) = carrier.filter(|&at| dog.sees_food(at, nav)) {
+            dog.follow_food(at, dt, nav);
+        } else if dog.food.is_some() {
+            dog.lose_interest();
+        } else {
+            dog.wander(dt, nav);
+        }
+        changed |= dog.pose() != before;
+    }
+    changed
+}
+
+impl Dog {
+    fn pose(&self) -> (Vec3, f64, f64, Option<FoodFocus>) {
+        (self.position_m, self.facing_yaw, self.speed, self.food)
+    }
+
+    fn sees_food(&self, at: Vec3, nav: &NavData) -> bool {
+        if !matches!(self.id.as_str(), "dog_green" | "dog_wick") {
+            return false;
+        }
+        let fresh = self.food.is_none();
+        let limit = if fresh { NOTICE_M } else { LOSE_SIGHT_M };
+        self.position_m.distance_squared(at) <= limit * limit
+            && self.position_m.distance(self.base) <= self.leash_m
+            && (!fresh || at.distance(self.base) <= self.leash_m)
+            && nav.segment_walkable_exact(self.position_m, at)
+    }
+
+    fn lose_interest(&mut self) {
+        self.food = None;
+        self.speed = 0.0;
+        self.rest_s = 1.5; // Time to unfold before the next ordinary drift.
+    }
+
+    fn follow_food(&mut self, at: Vec3, dt: f64, nav: &NavData) {
+        let offset = at - self.position_m;
+        let direction = offset.normalize_or(Vec3::NEG_Z);
+        if at.distance(self.base) > self.leash_m {
+            // Only a dog already following may watch someone leave. No
+            // further stride, even if a chase would still be walkable.
+            if self.food != Some(FoodFocus::WatchAtEdge) {
+                self.food = Some(FoodFocus::WatchAtEdge);
+                self.rest_s = 3.0;
             }
-            dog.speed = 0.0;
-            dog.rest_s -= dt;
-            if dog.rest_s > 0.0 {
-                continue;
+            self.speed = 0.0;
+            self.face(direction, dt);
+            self.rest_s -= dt;
+            if self.rest_s <= 1e-9 {
+                self.lose_interest();
             }
-            dog.epoch = dog.epoch.wrapping_add(1);
-            match drift_path(nav, dog) {
-                Some(path) => {
-                    dog.path = path;
-                    // The rest taken after *this* drift arrives, rolled now so
-                    // arrival needs no second decision.
-                    // Leave enough quiet time for a sniff or sit to develop.
-                    // This remains one deterministic roll per drift, with no
-                    // extra routing, cognition, or cosmetic publications.
-                    dog.rest_s = 5.0 + dog_hash01("dog_rest", &dog.id, dog.epoch) * 14.0;
-                }
-                // Every try landed on stone — sit a little and try again.
-                None => {
-                    dog.rest_s = 4.0;
-                    continue;
-                }
-            }
+            return;
         }
 
-        let start = dog.position_m;
-        let old_yaw = dog.facing_yaw;
-        if let Some(&waypoint) = dog.path.first() {
-            let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
-            let distance = to.length();
-            // Some investigations are an unhurried walk; others are a trot.
-            // The choice stays fixed along a path so gait does not flutter at
-            // waypoint joins, and geometry/navigation remain authoritative.
-            let cruise_speed = if dog_hash01("dog_pace", &dog.id, dog.epoch) < 0.38 {
-                0.65 + f64::from(dog.build) * 0.16
-            } else {
-                DOG_TROT_MPS
-            };
-            let mut aligned = true;
-            let mut stop_at_waypoint = dog.path.len() == 1;
-            if distance > 1e-9 {
-                let dir = to / distance;
-                // A reversed route begins with a planted turn, not a half-turn
-                // squeezed into one sample. Translation waits until the dog
-                // mostly faces its route. The path itself remains unchanged.
-                let desired = (-dir.x).atan2(-dir.z);
-                let turn = yaw_delta(desired, old_yaw);
-                dog.facing_yaw = old_yaw + turn.clamp(-DOG_TURN_RAD_S * dt, DOG_TURN_RAD_S * dt);
-                aligned = yaw_delta(desired, dog.facing_yaw).abs() <= TRAVEL_ALIGNMENT_RAD;
-                if let Some(next) = dog.path.get(1) {
-                    let onward = Vec3::new(next.x - waypoint.x, 0.0, next.z - waypoint.z);
-                    if onward.length() > 1e-9 {
-                        // Slow before a sharp corner so its turn does not
-                        // begin with a full-speed sideways or backward step.
-                        stop_at_waypoint |=
-                            dir.dot(onward / onward.length()) < TRAVEL_ALIGNMENT_RAD.cos();
-                    }
-                }
-            }
-            let target_speed = if !aligned {
-                0.0
-            } else if stop_at_waypoint {
-                cruise_speed.min((2.0 * DOG_BRAKE_MPS2 * distance).sqrt())
-            } else {
-                cruise_speed
-            };
-            let travel_speed = target_speed.min(dog.speed + DOG_ACCEL_MPS2 * dt);
-            let step = travel_speed * dt;
-            if distance <= step {
-                dog.position_m = Vec3::new(waypoint.x, WALK_Y, waypoint.z);
-                dog.speed = if dt > 0.0 { distance / dt } else { 0.0 };
-                dog.path.remove(0);
-            } else {
-                let dir = to / distance;
-                dog.position_m = Vec3::new(start.x + dir.x * step, WALK_Y, start.z + dir.z * step);
-                dog.speed = travel_speed;
-            }
-            dog.gait_phase += dog.speed * dt * DOG_GAIT_CADENCE;
+        if self.food.is_none() {
+            self.path.clear(); // Discard the interrupted drift, including its last leg.
+            self.food = Some(FoodFocus::Notice);
+            self.rest_s = 0.45;
         }
-        if dog.position_m != start || dog.facing_yaw != old_yaw {
-            any_moved = true;
+        if self.food == Some(FoodFocus::Notice) && self.rest_s > 1e-9 {
+            self.speed = 0.0;
+            self.face(direction, dt);
+            self.rest_s -= dt;
+            return;
+        }
+
+        let gap = offset.length() - SIT_M;
+        if self.food == Some(FoodFocus::Sit)
+            && gap.abs() <= 0.15
+            && yaw_delta((-direction.x).atan2(-direction.z), self.facing_yaw).abs() <= 0.40
+        {
+            // The head can follow a small shuffle without moving the paws.
+            return;
+        }
+
+        // Give even a dog already standing at three metres a settling
+        // beat. A previous watch at the rim has its own, longer timer.
+        if self.food != Some(FoodFocus::Follow) || gap.abs() > 0.01 {
+            self.rest_s = 0.35;
+        }
+        self.food = Some(FoodFocus::Follow);
+        if gap.abs() > 0.01 {
+            let goal = at - direction * SIT_M;
+            // Approaching strides are a subset of the clear sight segment
+            // inside a convex leash. If crowded, check behind us as well.
+            if gap > 0.0
+                || (goal.distance(self.base) <= self.leash_m
+                    && nav.segment_walkable_exact(self.position_m, goal))
+            {
+                self.advance(goal, None, DOG_TROT_MPS, dt);
+            } else {
+                self.speed = 0.0;
+                self.face(direction, dt);
+            }
+            return;
+        }
+
+        self.speed = 0.0;
+        if self.face(direction, dt) < 0.01 {
+            self.rest_s -= dt;
+            if self.rest_s <= 1e-9 {
+                self.food = Some(FoodFocus::Sit);
+            }
         }
     }
-    any_moved
+
+    fn wander(&mut self, dt: f64, nav: &NavData) {
+        if self.path.is_empty() {
+            self.speed = 0.0;
+            self.rest_s -= dt;
+            if self.rest_s > 0.0 {
+                return;
+            }
+            self.epoch = self.epoch.wrapping_add(1);
+            let Some(path) = drift_path(nav, self) else {
+                // Every try landed on stone — sit a little and try again.
+                self.rest_s = 4.0;
+                return;
+            };
+            self.path = path;
+            // Roll the next rest once, leaving room for a complete longer idle.
+            self.rest_s = 5.0 + dog_hash01("dog_rest", &self.id, self.epoch) * 14.0;
+        }
+
+        // Keep one pace through all waypoint joins of a drift.
+        let cruise = if dog_hash01("dog_pace", &self.id, self.epoch) < 0.38 {
+            0.65 + f64::from(self.build) * 0.16
+        } else {
+            DOG_TROT_MPS
+        };
+        if self.advance(self.path[0], self.path.get(1).copied(), cruise, dt) {
+            self.path.remove(0);
+        }
+    }
+
+    /// A planted turn. Return the angle still to go.
+    fn face(&mut self, direction: Vec3, dt: f64) -> f64 {
+        let desired = (-direction.x).atan2(-direction.z);
+        let turn = yaw_delta(desired, self.facing_yaw);
+        self.facing_yaw += turn.clamp(-DOG_TURN_RAD_S * dt, DOG_TURN_RAD_S * dt);
+        yaw_delta(desired, self.facing_yaw).abs()
+    }
+
+    /// One stride for both kinds of travel. Return true at the waypoint.
+    fn advance(&mut self, waypoint: Vec3, next: Option<Vec3>, cruise: f64, dt: f64) -> bool {
+        let start = self.position_m;
+        let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
+        let distance = to.length();
+        let mut aligned = true;
+        let mut stop_at_waypoint = next.is_none();
+        if distance > 1e-9 {
+            let dir = to / distance;
+            // Translation waits until the dog mostly faces its route.
+            aligned = self.face(dir, dt) <= TRAVEL_ALIGNMENT_RAD;
+            if let Some(next) = next {
+                let onward = Vec3::new(next.x - waypoint.x, 0.0, next.z - waypoint.z);
+                if onward.length() > 1e-9 {
+                    // Slow before a sharp corner so its turn does not
+                    // begin with a full-speed sideways or backward step.
+                    stop_at_waypoint |=
+                        dir.dot(onward / onward.length()) < TRAVEL_ALIGNMENT_RAD.cos();
+                }
+            }
+        }
+        let target_speed = if !aligned {
+            0.0
+        } else if stop_at_waypoint {
+            cruise.min((2.0 * DOG_BRAKE_MPS2 * distance).sqrt())
+        } else {
+            cruise
+        };
+        let travel_speed = target_speed.min(self.speed + DOG_ACCEL_MPS2 * dt);
+        let step = travel_speed * dt;
+        if distance <= step {
+            self.position_m = Vec3::new(waypoint.x, WALK_Y, waypoint.z);
+            self.speed = if dt > 0.0 { distance / dt } else { 0.0 };
+        } else {
+            let dir = to / distance;
+            self.position_m = Vec3::new(start.x + dir.x * step, WALK_Y, start.z + dir.z * step);
+            self.speed = travel_speed;
+        }
+        self.gait_phase += self.speed * dt * DOG_GAIT_CADENCE;
+        distance <= step
+    }
 }
 
 fn yaw_delta(target: f64, current: f64) -> f64 {
@@ -463,6 +622,9 @@ fn dog_hash01(salt: &str, id: &DogId, epoch: u64) -> f64 {
     epoch.hash(&mut hasher);
     (hasher.finish() >> 11) as f64 / (1u64 << 53) as f64
 }
+
+#[cfg(test)]
+mod herring_dog;
 
 #[cfg(test)]
 mod tests {
@@ -554,6 +716,7 @@ mod tests {
             gait_phase: 0.0,
             path: Vec::new(),
             rest_s: 0.0,
+            food: None,
             epoch: 0,
         };
         let mut drifts = 0;
@@ -626,6 +789,7 @@ mod tests {
             gait_phase: 0.0,
             path: Vec::new(),
             rest_s: 1.0,
+            food: None,
             epoch: 0,
         }];
 

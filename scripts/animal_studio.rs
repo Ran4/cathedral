@@ -294,7 +294,7 @@ fn benchmark(out: PathBuf) {
         app.world_mut().resource_mut::<dogs::DogInbox>().0.insert(format!("dog_bench_{index}"), dogs::DogSample {
             name: format!("Bench {index}"), coat, build,
             position: Vec3::new(index as f32 * 1.2, 0.91, 0.0), facing_yaw: 0.0,
-            speed: 1.7, gait_phase: 0.0, seq: 0,
+            speed: 1.7, gait_phase: 0.0, food: None, seq: 0,
         });
     }
     let mut dog_ms = Vec::new();
@@ -506,7 +506,7 @@ fn setup(mut commands: Commands, mut inbox: ResMut<dogs::DogInbox>,
         }
         inbox.0.insert(id, dogs::DogSample {
         name: name.into(), coat, build, position: Vec3::new(0.0, 0.91, 0.0),
-        facing_yaw: yaw, speed: 0.0, gait_phase: 0.0, seq: 1,
+        facing_yaw: yaw, speed: 0.0, gait_phase: 0.0, food: None, seq: 1,
         });
     } else {
         if let Ok(path) = std::env::var("ANIMAL_RAT_TRACE") {
