@@ -409,10 +409,10 @@ impl LocalEngine {
         self.engine.as_ref().map(|engine| engine.world())
     }
 
-    /// The daily round, borrowed exactly like [`Self::world`]: the character
-    /// debug sheet reads a walker's errand (destination, well queue standing)
-    /// from it. `None` until the engine is live.
-    pub(super) fn round(&self) -> Option<&cathedral_sim::Round> {
+    /// The daily round, borrowed exactly like [`Self::world`]. The character
+    /// sheet reads errands and the bread board reads its resolved pitch and
+    /// keeper. `None` until the engine is live.
+    pub(crate) fn round(&self) -> Option<&cathedral_sim::Round> {
         self.engine.as_ref().map(|engine| engine.round())
     }
 

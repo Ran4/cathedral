@@ -1,0 +1,453 @@
+use super::*;
+use crate::smart_actors::model::{WorldSnapshot, item_id_from_sim};
+use cathedral_sim as sim;
+use sim::{ItemMatcher, WorldClock, round::tick};
+use std::{
+    path::Path,
+    sync::{Arc, OnceLock},
+};
+
+const PITCH: sim::Vec3 = sim::Vec3::new(-13.875, sim::WALK_Y, 249.875);
+
+fn nav() -> Arc<sim::NavData> {
+    static NAV: OnceLock<Arc<sim::NavData>> = OnceLock::new();
+    NAV.get_or_init(|| {
+        Arc::new(
+            sim::NavData::from_parts(
+                include_str!("../../../assets/world/navigation.json"),
+                include_bytes!("../../../assets/world/navigation.bin"),
+            )
+            .unwrap()
+            .with_rooms(sim::rooms::ROOMS_JSON)
+            .unwrap(),
+        )
+    })
+    .clone()
+}
+
+// Keep the real baker, her father, the miller and one worker. Nobody else
+// can buy, keep a competing stall or take the worker off to mind a well.
+fn seed() -> sim::WorldSeed {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut seed =
+        cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
+            .unwrap();
+    seed.characters.retain(|c| {
+        matches!(
+            c.id.as_str(),
+            AVERIL | "danqn" | "e7mil" | "b0nll" | "player"
+        )
+    });
+    seed.items
+        .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
+    seed
+}
+
+fn id(name: &str) -> sim::ActorId {
+    sim::ActorId::from_raw(name)
+}
+
+fn market(office: Office) -> (sim::World, Round, WorldClock) {
+    let mut world = sim::build_world(&seed(), default());
+    let mut round = Round::new();
+    let nav = nav();
+    world.nav = Some(nav.clone());
+    let clock = WorldClock::new(1440.0, office, 3, 0.05);
+    round.seed(&mut world, &nav, 0.0, &clock);
+    (world, round, clock)
+}
+
+fn loaf_id(world: &sim::World) -> sim::ItemId {
+    world.characters[&id(AVERIL)]
+        .holds()
+        .iter()
+        .find(|item| world.items[*item].kind.as_str() == "loaf")
+        .unwrap()
+        .clone()
+}
+
+fn mirror(world: &sim::World) -> WorldMirror {
+    let mut mirror = WorldMirror::default();
+    mirror
+        .replace_snapshot(WorldSnapshot::from(&world.public_snapshot(&id("player"))))
+        .unwrap();
+    mirror
+}
+
+fn board(stall: &FoodStall, mirror: &WorldMirror, office: Office) -> BreadBoard {
+    let clock = WorldClockState {
+        present: true,
+        office,
+        ..default()
+    };
+    BreadBoard::read(stall, mirror, &clock, &ActorId(AVERIL.into()))
+}
+
+fn buy(world: &mut sim::World, buyer: &str, seller: &str, kind: &str, quantity: u32) -> u32 {
+    let line = sim::MarketRequestLine {
+        matcher: ItemMatcher::new(kind),
+        quantity,
+    };
+    let receipt = world
+        .market_sale(&id(buyer), &id(seller), &[line], u32::MAX, "bread-board")
+        .unwrap();
+    assert_eq!(receipt.lines[0].quantity, quantity);
+    receipt.total_sparks
+}
+
+#[test]
+fn the_first_buyer_and_averils_own_meal_reduce_the_mirrored_pile() {
+    let mut seed = seed();
+    let (baker, buyer) = (id(AVERIL), id("b0nll"));
+    for c in &mut seed.characters {
+        if c.id == baker {
+            c.position_m = PITCH - sim::Vec3::X * 0.75;
+        } else if c.id == buyer {
+            c.position_m = PITCH + sim::Vec3::X * 0.75;
+        }
+    }
+    let config = sim::EngineConfig {
+        fake_mode: true,
+        nav: Some(nav()),
+        clock: WorldClock::new(3600.0, Office::Dayspring, 2, 0.05),
+        weather: sim::WeatherConfig {
+            mode: sim::WeatherMode::Forced(sim::WeatherKind::Clear),
+            ..default()
+        },
+        ..default()
+    };
+    let prompts = || {
+        sim::PromptEnv::new(
+            include_str!("../../../assets/prompts/turn.j2"),
+            include_str!("../../../assets/prompts/night.j2"),
+            include_str!("../../../assets/prompts/strings.toml"),
+        )
+        .unwrap()
+    };
+    let sounds = || {
+        sim::SoundCatalog::from_toml_str(include_str!("../../../assets/sounds/catalog.toml"))
+            .unwrap()
+    };
+    let mut engine = sim::Engine::new(
+        config.clone(),
+        &seed,
+        default(),
+        sounds(),
+        prompts(),
+        Box::new(sim::FakeCognition::new()),
+        Box::new(sim::NullTranscription),
+        Box::new(sim::NullTts),
+        Box::new(sim::NullSight),
+        default(),
+        (PITCH + sim::Vec3::Z * 5.0, 0.0),
+        0,
+        0.0,
+    )
+    .unwrap();
+    let world = engine.world_mut();
+    world.characters.get_mut(&baker).unwrap().state.needs.hunger = sim::HUNGER_MAX;
+    world.characters.get_mut(&buyer).unwrap().state.needs.hunger = 0.0;
+    let purse = world.wallet_sparks(&buyer);
+    assert_eq!(world.wallet_sparks(&baker), 24);
+    assert_eq!(world.held_quantity(&baker, &ItemMatcher::new("flour")), 0);
+
+    // Feed the renderer the actual published snapshots, including the sale.
+    let mut view = WorldMirror::default();
+    let mut queued = false;
+    let mut now = 0.0;
+    while now < 15.0 {
+        for event in engine.poll(now, vec![]) {
+            match event {
+                sim::EngineMessage::Ready { snapshot, .. }
+                | sim::EngineMessage::Snapshot(snapshot) => {
+                    view.replace_snapshot(WorldSnapshot::from(&snapshot))
+                        .unwrap();
+                }
+                _ => {}
+            }
+        }
+        let stall = bread_stall(engine.round()).unwrap();
+        let shown = board(stall, &view, Office::Dayspring).shown;
+        if engine.world().wallet_sparks(&buyer) < purse {
+            assert!(queued && stall.queue.is_empty());
+            assert_eq!(shown, 19);
+            break;
+        }
+        queued |= stall.queue.first() == Some(&buyer);
+        assert_eq!(shown, 20);
+        now += 0.1;
+    }
+    let world = engine.world_mut();
+    assert_eq!(world.wallet_sparks(&buyer), purse - 2);
+    assert_eq!(world.wallet_sparks(&baker), 26);
+    assert_eq!(world.held_quantity(&buyer, &ItemMatcher::new("loaf")), 1);
+    let loaf = loaf_id(world);
+    sim::apply_action(world, &baker, "eat", &serde_json::json!({"item_id": loaf})).unwrap();
+    assert_eq!(
+        board(
+            bread_stall(engine.round()).unwrap(),
+            &mirror(engine.world()),
+            Office::HighWick
+        )
+        .shown,
+        18
+    );
+
+    // Neither a partly depleted nor an empty saved board receives the
+    // starting stack again. The checkpoint never visits a save directory.
+    for left in [18, 0] {
+        if left == 0 {
+            let world = engine.world_mut();
+            world
+                .settle_wallet_exact(&buyer, 36, "last-customer")
+                .unwrap();
+            assert_eq!(buy(world, "b0nll", AVERIL, "loaf", 18), 36);
+        }
+        let bytes = serde_json::to_vec(&engine.checkpoint(now)).unwrap();
+        engine = sim::Engine::restore(
+            serde_json::from_slice(&bytes).unwrap(),
+            config.clone(),
+            default(),
+            sounds(),
+            prompts(),
+            Box::new(sim::FakeCognition::new()),
+            Box::new(sim::NullTranscription),
+            Box::new(sim::NullTts),
+            Box::new(sim::NullSight),
+            default(),
+        )
+        .unwrap();
+        let world = engine.world();
+        world.assert_invariants();
+        assert_eq!(world.held_quantity(&baker, &ItemMatcher::new("loaf")), left);
+        assert_eq!(
+            board(
+                bread_stall(engine.round()).unwrap(),
+                &mirror(world),
+                Office::Waning
+            )
+            .shown,
+            left as usize
+        );
+    }
+}
+
+#[test]
+fn only_a_finished_batch_replenishes_the_board() {
+    let (mut world, mut round, clock) = market(Office::Watch);
+    let nav = nav();
+    let baker = id(AVERIL);
+    let oven = world.places.home_of(&id("danqn")).unwrap().point;
+    let actor = world.characters.get_mut(&baker).unwrap();
+    actor.state.position_m = oven;
+    actor.state.needs.hunger = sim::HUNGER_MAX;
+    // As in the oven drive, Bertran has flour for sale. Only the ordinary
+    // production pass may turn it into bread.
+    let flour = sim::StockSpec {
+        kind: "flour".into(),
+        quantity: 1,
+        metadata: default(),
+    };
+    world.add_stock(&id("e7mil"), &flour, "miller").unwrap();
+    assert_eq!(buy(&mut world, AVERIL, "e7mil", "flour", 1), 5);
+    assert_eq!(world.wallet_sparks(&baker), 19);
+    let step = |round: &mut Round, world: &mut sim::World, now| {
+        tick(round, world, &nav, &clock, now, &id("player"), &default());
+    };
+    step(&mut round, &mut world, 0.0);
+    assert!(world.active_transform_job(&baker).is_none());
+    world
+        .settle_wallet_exact(&id("b0nll"), 40, "customer")
+        .unwrap();
+    assert_eq!(buy(&mut world, "b0nll", AVERIL, "loaf", 4), 8);
+    step(&mut round, &mut world, 0.1);
+    assert!(
+        world.active_transform_job(&baker).is_none(),
+        "16 + 5 exceeds the target"
+    );
+    assert_eq!(buy(&mut world, "b0nll", AVERIL, "loaf", 16), 32);
+    step(&mut round, &mut world, 0.2);
+    let job = world.active_transform_job(&baker).unwrap();
+    assert_eq!(job.spec_id, "bake_loaves");
+    assert_eq!(job.outputs[0].quantity, 5);
+    assert_eq!(
+        board(
+            bread_stall(&round).unwrap(),
+            &mirror(&world),
+            Office::Dayspring
+        )
+        .shown,
+        0
+    );
+    step(&mut round, &mut world, 46.0);
+    assert!(world.active_transform_job(&baker).is_none());
+    assert_eq!(world.held_quantity(&baker, &flour.matcher()), 0);
+    assert_eq!(world.held_quantity(&baker, &ItemMatcher::new("loaf")), 5);
+    let view = mirror(&world);
+    let stall = bread_stall(&round).unwrap();
+    assert_eq!(board(stall, &view, Office::Watch).shown, 0);
+    assert_eq!(board(stall, &view, Office::Dayspring).shown, 5);
+    world.assert_invariants();
+}
+
+#[test]
+fn each_visible_loaf_tracks_one_unit_even_across_a_new_stack() {
+    let (mut world, round, _) = market(Office::Dayspring);
+    let stall = bread_stall(&round).unwrap();
+    let baker = id(AVERIL);
+    let original = loaf_id(&world);
+    let mut app = App::new();
+    app.init_resource::<BreadBoard>()
+        .add_systems(Update, lay_out);
+    let mut meshes = Assets::default();
+    spawn(
+        &mut app.world_mut().commands(),
+        &mut meshes,
+        default(),
+        default(),
+    );
+    app.world_mut().flush();
+
+    let mut view = WorldMirror::default();
+    let mut slots = std::collections::BTreeMap::new();
+    for left in (0..=20).rev().chain([0, 5, 5, 25]) {
+        let held = world.held_quantity(&baker, &ItemMatcher::new("loaf"));
+        if left < held {
+            world.consume_item_quantity(&baker, &original, 1).unwrap();
+        } else if left > held {
+            let batch = sim::StockSpec {
+                kind: "loaf".into(),
+                quantity: left - held,
+                metadata: default(),
+            };
+            world.add_stock(&baker, &batch, "new-bread").unwrap();
+            assert_ne!(loaf_id(&world), original);
+        }
+        // A replaced world can have the same revision as the previous one.
+        let mut snapshot = WorldSnapshot::from(&world.public_snapshot(&id("player")));
+        snapshot.world_revision = 7;
+        view.replace_snapshot(snapshot).unwrap();
+        let state = board(stall, &view, Office::HighWick);
+        assert_eq!(state.held, left);
+        app.world_mut()
+            .resource_mut::<BreadBoard>()
+            .set_if_neq(state);
+        app.update();
+        let ecs = app.world_mut();
+        let (table, visibility) = ecs
+            .query_filtered::<(&Transform, &Visibility), With<Trestle>>()
+            .single(ecs)
+            .unwrap();
+        assert_eq!(*visibility, Visibility::Inherited);
+        assert_eq!(table.translation, vec3_from_sim(PITCH).with_y(0.0));
+        assert!((table.rotation * Vec3::Z).distance(Vec3::X) < 1e-5);
+        let mut shown = 0;
+        for (entity, loaf, visible, pose, mesh) in ecs
+            .query::<(Entity, &Loaf, &Visibility, &Transform, &Mesh3d)>()
+            .iter(ecs)
+        {
+            let slot = (entity, *pose, mesh.0.id());
+            assert_eq!(slots.entry(loaf.0).or_insert(slot), &slot);
+            assert_eq!(*visible == Visibility::Inherited, loaf.0 < left as usize);
+            shown += u32::from(*visible == Visibility::Inherited);
+        }
+        assert_eq!(shown, left.min(20));
+        assert_eq!(slots.len(), 20);
+        assert!(slots.values().all(|slot| slot.2 == slots[&0].2));
+    }
+}
+
+#[test]
+fn only_averils_plain_bread_belongs_on_this_board() {
+    let (world, round, _) = market(Office::Dayspring);
+    let mut other_stall = bread_stall(&round).unwrap().clone();
+    let start = mirror(&world);
+    let open = board(&other_stall, &start, Office::Dayspring);
+    let averil = ActorId(AVERIL.into());
+    let plain = start.item(&item_id_from_sim(&loaf_id(&world))).unwrap();
+    assert!(open.displays(&averil, plain));
+    assert!(!open.displays(&ActorId("danqn".into()), plain));
+    let mut wet = plain.clone();
+    wet.metadata.insert("condition".into(), "wet".into());
+    assert!(!open.displays(&averil, &wet));
+    other_stall.vendor = Some(id("danqn"));
+    assert_eq!(board(&other_stall, &start, Office::Dayspring).shown, 0);
+}
+
+#[test]
+fn the_starter_is_not_a_daily_or_market_day_restock() {
+    let (mut world, mut round, clock) = market(Office::Dayspring);
+    let baker = id(AVERIL);
+    let item = loaf_id(&world);
+    world.consume_item_quantity(&baker, &item, 20).unwrap();
+    let nav = nav();
+    // Cross seven Kindlings, including Lowmarket, Bellday and Highmarket.
+    for n in 1..=7 {
+        let now = f64::from(n) * 1440.0;
+        tick(
+            &mut round,
+            &mut world,
+            &nav,
+            &clock,
+            now,
+            &id("player"),
+            &default(),
+        );
+        let stall = bread_stall(&round).unwrap();
+        assert_eq!(stall.vendor.as_ref(), Some(&baker));
+        assert_eq!(world.held_quantity(&baker, &ItemMatcher::new("loaf")), 0);
+        assert_eq!(board(stall, &mirror(&world), clock.at(now).office).shown, 0);
+    }
+    world.assert_invariants();
+}
+
+#[test]
+fn the_pyramid_has_support_and_the_counter_clears_the_line_and_stands() {
+    use wood_and_bread::{TOP, loaf, place, trestle};
+    let nav = nav();
+    let front = PITCH + sim::Vec3::X * 0.75;
+    assert!(nav.segment_walkable_exact(PITCH - sim::Vec3::X * 0.75, front));
+    assert!(nav.segment_walkable_exact(front - sim::Vec3::Z * 1.5, front + sim::Vec3::Z * 1.5));
+    for f in crate::city::plan::load()
+        .fixtures
+        .iter()
+        .filter(|f| f.kind == "stall")
+    {
+        let gap = Vec2::from_array(f.position).distance(vec3_from_sim(PITCH).xz())
+            - 0.5 * Vec2::from_array(f.size).length();
+        assert!(gap > 0.76);
+    }
+    // Allow a 35 cm body and the line's final 8 cm of separation movement.
+    for [x, _, z] in trestle().positions {
+        assert!(x.abs() <= 0.67 && z.abs() + 0.35 + 0.08 < 0.75);
+    }
+    let mesh = loaf();
+    for tri in mesh.indices.chunks_exact(3) {
+        let [a, b, c] =
+            [tri[0], tri[1], tri[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+        let normal: Vec3 = tri
+            .iter()
+            .map(|&i| Vec3::from_array(mesh.normals[i as usize]))
+            .sum();
+        assert!(
+            (b - a).cross(c - a).dot(normal) > 0.0,
+            "back-facing crust at {a:?}"
+        );
+    }
+    for i in 0..20 {
+        let pose = place(i);
+        for &p in &mesh.positions {
+            let point = pose.transform_point(Vec3::from_array(p));
+            assert!(point.x.abs() < 0.67 && point.z.abs() < 0.3075 && point.y >= TOP);
+        }
+        if pose.translation.y > TOP {
+            let supports = (0..i)
+                .filter(|&j| {
+                    let d = pose.translation - place(j).translation;
+                    d.y > 0.0 && d.y < 0.10 && d.x.abs() < 0.14 && d.z.abs() < 0.10
+                })
+                .count();
+            assert_eq!(supports, 4, "loaf {i}");
+        }
+    }
+}

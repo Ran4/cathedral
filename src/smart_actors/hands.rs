@@ -26,6 +26,7 @@ use super::custody::PlayerCustodyState;
 use super::model::{
     ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, OfferSnapshot, WorldMirror,
 };
+use crate::city::bread_board::BreadBoard;
 use crate::controller::{PhysicalPosition, PlayerController};
 
 /// How long a hand-over prop flies giver-hand → recipient-hand (§6: ~0.3 s).
@@ -1062,6 +1063,7 @@ fn desired_hand_props(
     mirror: &WorldMirror,
     actor: &ActorSnapshot,
     standing: Option<&OfferSnapshot>,
+    board: Option<&BreadBoard>,
 ) -> (HandContent, HandContent) {
     let offered = standing.map(|offer| offer.item_id.clone());
     let right = offered.as_ref().and_then(|item_id| {
@@ -1074,7 +1076,9 @@ fn desired_hand_props(
             return None;
         }
         let item = mirror.item(item_id)?;
-        if item.kind == "spark" {
+        // The last loaf cannot be both on the planks and in the idle hand.
+        // Explicit offers and the hand-over flight keep their usual poses.
+        if item.kind == "spark" || board.is_some_and(|b| b.displays(&actor.id, item)) {
             return None;
         }
         if pocketed_units(actor, item_id) >= item.quantity {
@@ -1137,6 +1141,7 @@ pub(crate) fn reconcile_hand_props(
     mut commands: Commands,
     time: Res<Time>,
     mirror: Res<WorldMirror>,
+    board: Option<Res<BreadBoard>>,
     assets: Res<ItemPropAssets>,
     props: Query<(Entity, &HeldProp)>,
     flights: Query<&HandoverFlight>,
@@ -1147,7 +1152,11 @@ pub(crate) fn reconcile_hand_props(
     // (its 0.3 s of existence, plus the landing frame where the flight
     // component disappears). Every other frame this reconcile would rebuild
     // its maps and re-flag every pose just to conclude nothing moved.
-    if !mirror.is_changed() && flights.is_empty() && removed_flights.read().next().is_none() {
+    if !mirror.is_changed()
+        && !board.as_ref().is_some_and(|b| b.is_changed())
+        && flights.is_empty()
+        && removed_flights.read().next().is_none()
+    {
         return;
     }
     // While a hand-over prop is still flying, the receiving hand stays empty —
@@ -1173,7 +1182,7 @@ pub(crate) fn reconcile_hand_props(
             continue;
         };
         let standing = standing_offers.get(&actor.id).copied();
-        let (left, right) = desired_hand_props(&mirror, actor, standing);
+        let (left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
         let carrying = left.as_ref().map(|(_, key)| carry_grip(key));
@@ -1624,7 +1633,7 @@ mod tests {
     /// the same entry out of it, so the two agree by construction.
     fn hand_props(mirror: &WorldMirror, actor: &ActorSnapshot) -> (HandContent, HandContent) {
         let standing = earliest_offers(mirror);
-        desired_hand_props(mirror, actor, standing.get(&actor.id).copied())
+        desired_hand_props(mirror, actor, standing.get(&actor.id).copied(), None)
     }
 
     #[test]
@@ -1646,7 +1655,7 @@ mod tests {
             .actors()
             .filter(|a| a.control == ActorControl::Llm)
             .filter_map(|a| {
-                desired_hand_props(&mirror, a, None)
+                desired_hand_props(&mirror, a, None, None)
                     .0
                     .map(|(_, key)| (a.id.0.as_str(), key))
             })

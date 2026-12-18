@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+pub(crate) mod bread_board;
 pub(crate) mod dev_house;
 mod gates;
 mod market_stalls;
@@ -120,6 +121,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        bread_board::install(app);
         dev_house::add_door_sync(app);
         treadwheel::install(app);
     }
@@ -382,6 +384,12 @@ fn build_city(
         &city_materials,
         &plan.fixtures,
         &mut collision_world,
+    );
+    bread_board::spawn(
+        &mut commands,
+        &mut meshes,
+        city_materials.timber.clone(),
+        city_materials.stall_goods.clone(),
     );
     build_named_details(
         &mut commands,
