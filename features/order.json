@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/039_petronels_pigs_know_their_doors.md",
+            "when": "2026-12-18T0655"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/052_the_moon_gives_the_streets_back.md",
+            "when": "2026-12-18T0644"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/041_the_cats_keep_to_the_sun.md",
+            "when": "2026-12-18T0642"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/038_the_ravens_go_to_work.md",
+            "when": "2026-12-18T0638"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/028_averils_twenty_loaves_going_down.md",
             "when": "2026-12-18T0539"
         },

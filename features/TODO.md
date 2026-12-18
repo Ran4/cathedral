@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/038_the_ravens_go_to_work.md ⟨par 7⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/039_petronels_pigs_know_their_doors.md ⟨par 7⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/041_the_cats_keep_to_the_sun.md ⟨par 8⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/052_the_moon_gives_the_streets_back.md ⟨par 8⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/040_the_bold_pigeon_of_the_bellstand.md ⟨par 9⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/046_this_weeks_tune.md ⟨par 9⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/053_walkers_become_lanterns.md ⟨par 10⟩
@@ -15,6 +11,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/055_the_wind_
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/039_petronels_pigs_know_their_doors.md [färdig: 2026-12-18 06:55]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/052_the_moon_gives_the_streets_back.md [färdig: 2026-12-18 06:44]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/041_the_cats_keep_to_the_sun.md [färdig: 2026-12-18 06:42]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/038_the_ravens_go_to_work.md [färdig: 2026-12-18 06:38]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/028_averils_twenty_loaves_going_down.md [färdig: 2026-12-18 05:39]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/035_a_horse_in_front_of_the_cart.md [färdig: 2026-12-18 05:10]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/043_the_willow_that_missed_the_river.md [färdig: 2026-12-18 04:30]
