@@ -14,14 +14,10 @@ TODO.md
 
 ## S
 
-- **71. Aubin Clove in the pillory** — *Small dramas, no quests*
 - **74. The thin ox puppet booth** — *Small dramas, no quests*
-- **86. Tobin’s lantern climbs before dawn** — *Up high and outside the walls*
-- **87. Rye to the horizon** — *Up high and outside the walls*
 - **88. The mill in the Wool Gate arch** — *Up high and outside the walls*
 - **91. A fishing rod on the Eel Bridge** — *Up high and outside the walls*
 - **92. The bell swings when it rings** — *Up high and outside the walls*
-- **97. The dog that followed the herring** — *The city notices you*
 - **98. One shadow, stranger, only one** — *The city notices you*
 - **99. The Ox goes quiet** — *The city notices you*
 

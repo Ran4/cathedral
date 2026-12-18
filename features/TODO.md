@@ -7,6 +7,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/070_the_clean
 features/2026_12_15_another_session_of_more_ambient_stuff/features/082_the_board_game_that_moves_without_you.md ⟨par 17⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/083_follow_the_drips_home.md ⟨par 18⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/085_the_tower_the_ravens_already_live_on.md ⟨par 18⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/071_aubin_clove_in_the_pillory.md ⟨par 19⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/087_rye_to_the_horizon.md ⟨par 19⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/097_the_dog_that_followed_the_herring.md ⟨par 20⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/086_tobins_lantern_climbs_before_dawn.md ⟨par 20⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
