@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
-    city::{CobbleRoadNetwork, build_city, gate_fires, gates},
+    city::{CobbleRoadNetwork, build_city, gate_fires, gates, segment_distance_squared},
     controller::{
-        CollisionWorld, ControllerPlugin, DynamicBarrier, PhysicalPosition, PlayerController,
-        TeleportPlayer, WALK_BAND_HI, WALK_BAND_LO,
+        CollisionWorld, ControllerPlugin, DynamicBarrier, EYE_OFFSET, PhysicalPosition,
+        PlayerController, TeleportPlayer, WALK_BAND_HI, WALK_BAND_LO,
     },
     map::MapState,
     materials::WindowGlassMaterial,
@@ -15,13 +15,17 @@ use bevy::{
     camera::visibility::{VisibilityPlugin, VisibilityRange},
     input::mouse::AccumulatedMouseMotion,
     math::{vec2, vec3},
-    mesh::skinning::SkinnedMeshInverseBindposes,
+    mesh::{Indices, skinning::SkinnedMeshInverseBindposes},
+    picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
     time::TimeUpdateStrategy,
     transform::TransformPlugin,
     window::{CursorOptions, PrimaryWindow},
 };
 use cathedral_sim::{Office, Weekday, WorldClock};
 use std::{collections::BTreeSet, time::Duration};
+
+const WALK_Y: f32 = cathedral_sim::WALK_Y as f32;
+const MILL: Vec2 = vec2(-33., 432.);
 
 fn clock(day: i64, office: Office, elapsed: f64) -> WorldClockState {
     let c = WorldClock::new(3600., office, day, 0.05);
@@ -169,7 +173,7 @@ fn both_versions_keep_the_lane_and_mill_clear_and_leave_a_real_row_of_tied_stook
                 p.is_finite() && out > 14. && side.abs() > 2.75,
                 "{road:?} {p}"
             );
-            assert!(p.xz().distance(vec2(-33., 432.)) > 8.);
+            assert!(p.xz().distance(MILL) > 8.);
             high = high.max(p.y);
             if p.y > 0.7 {
                 heads.push(out);
@@ -219,11 +223,7 @@ fn both_versions_keep_the_lane_and_mill_clear_and_leave_a_real_row_of_tied_stook
         let road = nearest_road(pose.translation);
         let points = vertices(meshes.get(&mesh.0).unwrap(), pose);
         assert!(points.iter().any(|p| p.y > 5.), "{name}");
-        assert!(
-            points
-                .iter()
-                .all(|p| p.xz().distance(vec2(-33., 432.)) > 8.)
-        );
+        assert!(points.iter().all(|p| p.xz().distance(MILL) > 8.));
         stacks[road as usize] += 1;
     }
     assert_eq!(stacks, [2; 3]);
@@ -265,8 +265,58 @@ fn city() -> App {
     app
 }
 
+fn gate_eye(road: Road) -> Vec3 {
+    // The curtain turns at (353.5, 91). From the centre of Fabric Way
+    // its end hides the far rick. Stand inside the right leaf to see both.
+    let eye = WALK_Y + EYE_OFFSET;
+    match road {
+        Road::Lantern => vec3(337.5, eye, 102.1),
+        Road::Brede => vec3(-23.7, eye, 349.5),
+        Road::Harne => vec3(11.4, eye, -458.),
+    }
+}
+
+fn inspect_rick(road: Road, mesh: &Mesh, pose: &Transform, collision: &CollisionWorld) {
+    let eye = gate_eye(road);
+    assert!(!collision.blocks_walk_band(eye.x, eye.z, WALK_BAND_LO, WALK_BAND_HI));
+    let Some(Indices::U32(ids)) = mesh.indices() else {
+        panic!("missing rick triangles");
+    };
+    let positions = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let right = road.arch().1.perp();
+    // Sight the centre and both sides of the actual thatched cap from
+    // one eye per gate. No static solid may cut any of the three rays.
+    for offset in [-1., 0., 1.] {
+        let aim = pose.translation + vec3(right.x * offset, 4., right.y * offset);
+        let to = aim - eye;
+        let face = ray_mesh_intersection(
+            Ray3d::new(eye, Dir3::new(to).unwrap()),
+            &pose.compute_affine(),
+            positions,
+            None,
+            Some(ids),
+            None,
+            Backfaces::Cull,
+        )
+        .unwrap_or_else(|| panic!("{road:?} missing rick face from {eye} to {aim}"));
+        if let Some(distance) = collision.nearest_ray_hit(eye, to, face.distance) {
+            let hit = eye + to.normalize() * distance;
+            panic!("{road:?} view from {eye} to {aim} blocked at {hit}");
+        }
+    }
+}
+
 fn inspect_ground(world: &mut World) {
-    let mut barriers = world.query::<(&DynamicBarrier, &Transform)>();
+    let active = world
+        .query::<(&DynamicBarrier, &Transform)>()
+        .iter(world)
+        .filter(|(b, _)| b.active)
+        .map(|(barrier, pose)| (pose.translation.xz(), barrier.half_size.xz()))
+        .collect::<Vec<_>>();
     let mut terrain = world.query::<(
         &Name,
         &Mesh3d,
@@ -277,25 +327,15 @@ fn inspect_ground(world: &mut World) {
     let materials = world.resource::<Assets<StandardMaterial>>();
     let collision = world.resource::<CollisionWorld>();
     let cobbles = world.resource::<CobbleRoadNetwork>();
+    let west = gate_eye(Road::Brede);
     let mut tracks = [[0; 2]; 3];
     let mut area = 0_f32;
     let mut caps = [0; 3];
     for (name, handle, pose, material) in terrain.iter(world) {
         let name = name.as_str();
         if name.ends_with(" hayrick") {
-            // Same eyes as the ground-level captures. Keep both ricks
-            // in the actual arch opening, clear of the flanking towers.
             let road = nearest_road(pose.translation);
-            let eye = match road {
-                Road::Lantern => vec3(335.6, 1.56, 94.5),
-                Road::Brede => vec3(-23.7, 1.56, 349.5),
-                Road::Harne => vec3(11.4, 1.56, -458.),
-            };
-            let to = pose.translation + Vec3::Y * 4. - eye;
-            assert!(
-                collision.nearest_ray_hit(eye, to, to.length()).is_none(),
-                "{name} behind stone at {pose:?}"
-            );
+            inspect_rick(road, meshes.get(&handle.0).unwrap(), pose, collision);
             caps[road as usize] += 1;
             continue;
         }
@@ -322,21 +362,35 @@ fn inspect_ground(world: &mut World) {
             continue;
         }
         for p in vertices(mesh, pose) {
-            assert!(p.xz().distance(vec2(-33., 432.)) > 8., "mill site at {p}");
+            assert!(p.xz().distance(MILL) > 8., "mill site at {p}");
             let road = nearest_road(p);
             let (gate, forward) = road.arch();
             let out = (p.xz() - gate).dot(forward);
             let side = (p - road.at(out, 0.)).xz().dot(forward.perp());
             if lane && (p.y + 0.012).abs() < 0.0001 && out <= 350. {
                 assert!((0.82..1.35).contains(&side.abs()));
+                assert!(
+                    !collision.blocks_walk_band(p.x, p.z, WALK_BAND_LO, WALK_BAND_HI),
+                    "blocked wheel track at {p}"
+                );
                 tracks[road as usize][usize::from(side > 0.)] += 1;
             }
             if !lane && p.y > 0. {
                 assert!(side.abs() > 3.4, "hedge in track at {p}");
+                assert!(
+                    segment_distance_squared(p.xz(), west.xz(), MILL) > 1.,
+                    "hedge in mill sightline at {p}"
+                );
             }
         }
     }
     assert_eq!(caps, [2; 3]);
+    let mill = vec3(MILL.x, 4., MILL.y) - west;
+    assert!(
+        collision
+            .nearest_ray_hit(west, mill, mill.length())
+            .is_none()
+    );
     assert!((area - (4882. * 4976.5 - 882. * 976.5)).abs() < 5.);
     assert!(tracks.into_iter().flatten().all(|n| n >= 350));
     for road in Road::ALL {
@@ -348,32 +402,55 @@ fn inspect_ground(world: &mut World) {
                 .iter()
                 .any(|(_, p)| (5.9..12.).contains(&p.xz().distance(gate.xz())))
         );
-        for d in (0..=350).step_by(2).chain([1999]) {
-            for offset in [-2.4, 0., 2.4] {
+        let mut gate_width_dm = usize::MAX;
+        for d in (0..16).chain((16..=350).step_by(2)).chain([1999]) {
+            let clear = |offset: f32| {
                 let p = road.at(d as f32, offset);
                 assert!(
                     collision.contains_point(p.with_y(-0.02)),
                     "no ground at {p}"
                 );
-                assert!(
-                    !collision.blocks_walk_band(p.x, p.z, WALK_BAND_LO, WALK_BAND_HI),
-                    "{p}"
-                );
-                for (barrier, pose) in barriers.iter(world).filter(|(b, _)| b.active) {
-                    let gap = (p.xz() - pose.translation.xz()).abs() - barrier.half_size.xz();
-                    assert!(gap.max_element() > 0.35, "obstacle at {p}");
-                }
+                !collision.blocks_walk_band(p.x, p.z, WALK_BAND_LO, WALK_BAND_HI)
+                    && active
+                        .iter()
+                        .all(|&(at, half)| ((p.xz() - at).abs() - half).max_element() > 0.35)
+            };
+            // Measure a continuous 4.8 m passage across the actual opening.
+            // At the Stone jamb the left shoulder ends at Z = 93.08 and
+            // the extra room is on the right. Keep both wheels clear and
+            // insist on the full 2.4 m each side out among the strips.
+            assert!(clear(0.), "{road:?} centre blocked at {d} m");
+            let limit_dm = if d < 16 { 35 } else { 24 };
+            let [left, right] = [-1., 1.].map(|sign| {
+                (1..=limit_dm)
+                    .take_while(|&i| clear(sign * i as f32 * 0.1))
+                    .count()
+            });
+            assert!(
+                left.min(right) >= 12 && left + right >= 48,
+                "{road:?} at {d} m: {left} dm left, {right} dm right"
+            );
+            if d < 16 {
+                gate_width_dm = gate_width_dm.min(left + right);
             }
         }
+        eprintln!(
+            "RYE_87_GATE={road:?} clear_at_least_dm={gate_width_dm} caps={} eye={}",
+            caps[road as usize],
+            gate_eye(road)
+        );
     }
 }
+
+// Wool's curtain crosses West Approach 17.5 m inside the gate centre.
+const APPROACH: f32 = -20.;
 
 fn approach(app: &mut App, road: Road) {
     let (_, f) = road.arch();
     let world = app.world_mut();
     world.resource_mut::<ButtonInput<KeyCode>>().release_all();
     world.write_message(TeleportPlayer {
-        position: road.at(-3., 0.).with_y(0.91),
+        position: road.at(APPROACH, 0.).with_y(WALK_Y),
         yaw_degrees: (-f.x).atan2(-f.y).to_degrees(),
         pitch_degrees: 0.,
         fly: false,
@@ -391,11 +468,12 @@ fn the_closed_stone_gate_stops_the_player_then_all_three_roads_carry_them_past_t
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::KeyW);
-    for _ in 0..10 {
+    for _ in 0..40 {
         app.update();
     }
     let stopped = player.single(app.world()).unwrap().0.current.x;
     assert!((345.5..345.7).contains(&stopped), "{stopped}");
+    eprintln!("RYE_87_CLOSED_STONE_X={stopped:.3}");
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .release_all();
@@ -403,12 +481,11 @@ fn the_closed_stone_gate_stops_the_player_then_all_three_roads_carry_them_past_t
     for _ in 0..60 {
         app.update();
     }
-    inspect_ground(app.world_mut());
     for road in Road::ALL {
         approach(&mut app, road);
         let (gate, forward) = road.arch();
-        let mut out = -3.;
-        for _ in 0..210 {
+        let mut out = APPROACH;
+        for _ in 0..260 {
             let (body, controller) = player.single(app.world()).unwrap();
             assert!(
                 !controller.flying && controller.is_grounded(),
@@ -435,5 +512,7 @@ fn the_closed_stone_gate_stops_the_player_then_all_three_roads_carry_them_past_t
             app.update();
         }
         assert!(out > 110., "{road:?} stopped {out} m out");
+        eprintln!("RYE_87_WALK={road:?} start_m={APPROACH} end_m={out:.2}");
     }
+    inspect_ground(app.world_mut());
 }
