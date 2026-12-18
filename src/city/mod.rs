@@ -8,6 +8,7 @@
 pub(crate) mod bread_board;
 mod cats;
 pub(crate) mod dev_house;
+pub(crate) mod gate_fires;
 mod gates;
 mod laundry;
 mod market_stalls;
@@ -116,6 +117,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                     gates::animate_gate_mechanisms
                         .in_set(crate::soundscape::SoundscapeSet::EmitCues),
+                    gate_fires::animate,
                     water::animate_well_mechanisms
                         .after(crate::soundscape::SoundscapeSet::ProjectActivity),
                     (
@@ -466,6 +468,7 @@ fn build_city(
         &plan,
         &mut collision_world,
     );
+    gate_fires::spawn(&mut commands, &mut meshes, &mut materials, &city_materials);
     route_boards::spawn_route_boards(
         &mut commands,
         &asset_server,

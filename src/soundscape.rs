@@ -43,7 +43,7 @@ use bevy::{
 use cathedral_sim::{BELL_STROKE_INTERVAL_SECONDS, CartLoadKind, Office, WeatherKind, Weekday};
 
 use crate::{
-    city::CobbleRoadNetwork,
+    city::{CobbleRoadNetwork, gate_fires},
     controller::PlayerController,
     smart_actors::{
         AudioActivity, WorldClockState,
@@ -670,9 +670,10 @@ enum SoundscapeSound {
     GatekeeperKeyRing,
     StoneHouseCellDoor,
     PigeonFlush,
+    Fireplace,
 }
 
-const ALL_SOUNDS: [SoundscapeSound; 56] = [
+const ALL_SOUNDS: [SoundscapeSound; 57] = [
     SoundscapeSound::CobbleFootstep,
     SoundscapeSound::WorkshopCough,
     SoundscapeSound::EveningYawn,
@@ -729,9 +730,10 @@ const ALL_SOUNDS: [SoundscapeSound; 56] = [
     SoundscapeSound::GatekeeperKeyRing,
     SoundscapeSound::StoneHouseCellDoor,
     SoundscapeSound::PigeonFlush,
+    SoundscapeSound::Fireplace,
 ];
 
-const SOUND_DESCRIPTORS: [SoundDescriptor; 56] = [
+const SOUND_DESCRIPTORS: [SoundDescriptor; ALL_SOUNDS.len()] = [
     descriptor(
         SoundscapeSound::CobbleFootstep,
         "snd_001_soft_shoes_on_dry_cobbles.mp3",
@@ -1195,6 +1197,14 @@ const SOUND_DESCRIPTORS: [SoundDescriptor; 56] = [
         24.0,
         0.18,
     ),
+    descriptor(
+        SoundscapeSound::Fireplace,
+        "fireplace.wav",
+        ClipMode::Loop,
+        0.48,
+        40.0,
+        0.22,
+    ),
 ];
 
 const fn descriptor(
@@ -1223,7 +1233,13 @@ impl SoundscapeSound {
     }
 
     fn asset_path(self) -> String {
-        format!("{SOUND_ROOT}/{}", self.descriptor().file)
+        // The ambient catalogue lives one level above the numbered recordings.
+        let root = if self == Self::Fireplace {
+            "sounds"
+        } else {
+            SOUND_ROOT
+        };
+        format!("{root}/{}", self.descriptor().file)
     }
 }
 
@@ -3874,6 +3890,21 @@ fn update_virtualized_loops(
             });
         }
     }
+    if let Some(heat) = gate_fires::flame(clock.as_deref()).filter(|f| *f > 0.0) {
+        let sound = SoundscapeSound::Fireplace;
+        let descriptor = sound.descriptor();
+        for (i, (_, position)) in gate_fires::BASKETS.into_iter().enumerate() {
+            demands.push(LoopDemand {
+                key: 6_000 + i as u64,
+                sound,
+                position,
+                gain: descriptor.gain * heat,
+                radius_m: descriptor.radius_m,
+                speed: 1.0,
+                priority: 78,
+            });
+        }
+    }
     for (kind, state) in &work.0 {
         if state.active {
             let sound = sound_for_work_kind(*kind);
@@ -4171,6 +4202,8 @@ fn signed_unit(hash: u64) -> f32 {
 mod tests {
     use super::*;
 
+    mod gate_fire_audio;
+
     #[test]
     fn pigeon_flush_decodes_once_at_takeoff_and_ducks_under_speech() {
         use bevy::audio::{Decodable, PlaybackMode, Source};
@@ -4242,7 +4275,7 @@ mod tests {
 
     #[test]
     fn every_route_has_a_unique_asset_and_the_right_container() {
-        assert_eq!(ALL_SOUNDS.len(), 56);
+        assert_eq!(ALL_SOUNDS.len(), 57);
         let mut files = HashSet::new();
         for (index, sound) in ALL_SOUNDS.into_iter().enumerate() {
             let descriptor = sound.descriptor();
@@ -4267,7 +4300,7 @@ mod tests {
 
     #[test]
     fn every_descriptor_points_at_a_nonempty_reviewed_asset() {
-        let assets: [&[u8]; 56] = [
+        let assets: [&[u8]; ALL_SOUNDS.len()] = [
             include_bytes!("../assets/sounds/soundscape/snd_001_soft_shoes_on_dry_cobbles.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_034_dusty_workshop_cough.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_037_end_of_day_yawn.mp3"),
@@ -4330,6 +4363,7 @@ mod tests {
             include_bytes!("../assets/sounds/soundscape/snd_065_gatekeepers_key_ring.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_080_stone_house_cell_door.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_242_gradine_pigeon_flush.mp3"),
+            include_bytes!("../assets/sounds/fireplace.wav"),
         ];
         for (sound, bytes) in ALL_SOUNDS.into_iter().zip(assets) {
             assert!(
@@ -4346,7 +4380,7 @@ mod tests {
             "../features/more_sounds/sounds_to_implement.json"
         ))
         .expect("sound implementation manifest is valid JSON");
-        let routed_ids: HashSet<_> = ALL_SOUNDS
+        let mut routed_ids: HashSet<_> = ALL_SOUNDS
             .into_iter()
             .map(|sound| {
                 sound
@@ -4357,6 +4391,14 @@ mod tests {
                     .0
             })
             .collect();
+        // The gate fire is already in the original scene catalogue. All
+        // numbered routes still have to appear in both later manifests.
+        let ambient = cathedral_sim::SoundCatalog::from_toml_str(include_str!(
+            "../assets/sounds/catalog.toml"
+        ))
+        .unwrap();
+        assert!(ambient.ambients().iter().any(|a| a.sound_id == "fireplace"));
+        assert!(routed_ids.remove("fireplace"));
         let sounds = manifest["sounds"]
             .as_array()
             .expect("manifest sounds is an array");
