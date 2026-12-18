@@ -406,7 +406,7 @@ pub(crate) fn drive_npc_bodies(
                     translation.y += profile.ground_lift(translation.x, translation.z);
                 }
                 if sample.swaddle_lift.is_some() {
-                    translation.y += body::spare_shadow::runner_top(translation);
+                    translation.y += super::body::spare_shadow::runner_top(translation);
                 }
                 let rotation = Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
                 // An arrived walker keeps its stale sample forever (the sim
