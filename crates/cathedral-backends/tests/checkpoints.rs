@@ -7757,3 +7757,6 @@ mod spare_shadow;
 
 #[path = "checkpoints/procession.rs"]
 mod procession;
+
+#[path = "checkpoints/hangman.rs"]
+mod hangman;

@@ -1025,6 +1025,12 @@ impl Plugin for SmartActorsPlugin {
         body::lanterns::install(app);
         body::spare_shadow::install(app);
         hands::procession::install(app);
+        app.init_resource::<hands::HangmanAle>().add_systems(
+            PostUpdate,
+            hands::follow_hangman
+                .before_ignore_deferred(hands::reconcile_hand_props)
+                .in_set(SmartActorSet::ReconcileMirror),
+        );
         pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {

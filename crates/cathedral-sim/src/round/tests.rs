@@ -310,6 +310,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "b0nll",
         // Petronel's swine round, River Gate to Chain Well.
         "p007x",
+        // Gile of Harne's evening at the Bell and Ladle.
+        "hgiha",
     ]
     .into_iter()
     .collect();
@@ -1281,6 +1283,58 @@ fn a_housed_major_is_enrolled_with_a_home_and_an_authored_route() {
         .find(|leg| leg.from == Office::Kindling)
         .expect("the route has a Kindling leg");
     assert_eq!(kindling.label, "Coswald's Yard");
+}
+
+/// Check individual choices and the street connector, without ticking a
+/// partial town. The route and the gathering run in the full city tests.
+#[test]
+fn hangman_redraws_wanders_and_rechecks_snapped_endpoints() {
+    let nav = nav();
+    let id = ActorId::from_raw("hj6br");
+    let square = nav.node_point(nav.place("The Bellstand").unwrap().node);
+    // Half a metre towards the street junction from Gile's northern spot.
+    let at = Vec3::new(26.375, WALK_Y, -176.875);
+    let space = hangman::Space(at);
+    let mut redrawn = 0;
+    for epoch in 0..512 {
+        let candidate = |p| space.allows(&nav, square, p);
+        let first = wander_target(&nav, &id, epoch, square, 10.0, WANDER_ATTEMPTS, |_| true);
+        let new = wander_target(&nav, &id, epoch, square, 10.0, WANDER_ATTEMPTS, candidate);
+        if let Some(to) = new {
+            assert!(to.distance(at) >= 3.0 && nav.segment_walkable_exact(square, to));
+            if first.is_some_and(|p| p.distance(at) < 3.0) {
+                redrawn += 1;
+            }
+        }
+    }
+    assert!(redrawn > 0);
+
+    // A perfectly clear destination can still end a pre-existing, ordinary
+    // street walk inside three metres. A delivery to that node must continue.
+    let mut world = base_world();
+    let mut round = Round::new();
+    round.people.insert(id.clone(), weather_person(square));
+    world.add_character(person(
+        id.as_str(),
+        square,
+        Some("crier"),
+        Significance::Major,
+    ));
+    let target = at - Vec3::X * 3.4;
+    apply_decision(&mut round, &mut world, &nav, &id, Decision::Wander(target));
+    let actor = &world.characters[&id];
+    let end = actor.state.movement.as_ref().unwrap().path.last().unwrap();
+    assert!(target.distance(at) > 3.0 && end.distance(at) < 3.0);
+    let walker = round.people.get_mut(&id).unwrap();
+    assert!(space.displaced(walker, actor));
+    for cause in [
+        motion::MotionCause::Round,
+        motion::MotionCause::Market,
+        motion::MotionCause::Water,
+    ] {
+        walker.motion_cause = cause;
+        assert!(!space.displaced(walker, actor));
+    }
 }
 
 #[test]
@@ -2859,6 +2913,7 @@ fn a_night_trade_is_not_sent_home_by_curfew() {
         Weekday::Bellday,
     ) {
         Decision::Travel(_) | Decision::Stay | Decision::Wander(_) => {}
+        Decision::LocalWander(_) => panic!("the Bellstand gap closes at the Snuffing"),
         Decision::Rehearse(_) => panic!("a tavern worker has no procession duty"),
         Decision::ApproachWell => panic!("a tavern worker draws no water here"),
         Decision::ApproachStall(_) => panic!("no food stall is in reach of this tavern worker"),

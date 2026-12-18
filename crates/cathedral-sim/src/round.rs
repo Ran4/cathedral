@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 
 mod bread_line;
 pub(crate) mod cart_road;
+pub mod hangman;
 pub mod motion;
 pub mod procession;
 pub mod residents;
@@ -972,8 +973,8 @@ struct Townsperson {
     /// a `stop {}` — or the intent ending any other way — halts exactly this
     /// walk and never a round errand that happens to be under way.
     travel_for_intent: bool,
-    /// Diagnostic only: why the last committed route was started. Never read
-    /// by the ladder, so observations cannot alter an actor's decisions.
+    /// Why the last committed route was started. Only a voluntary
+    /// wander yields its destination to the hangman's moving space.
     motion_cause: motion::MotionCause,
     /// Real-clock time of this idle actor's next ladder evaluation.
     next_decision: f64,
@@ -2532,6 +2533,7 @@ impl Round {
                 self.procession_post(id, time)
                     .map(|(at, name)| (at, name.to_owned()))
             })
+            .or_else(|| hangman::lodging(id, person, time).map(leg_lead))
             .or_else(|| round_leg(person, time).map(leg_lead))
             .or_else(|| home.clone());
         let mut leads: Vec<Lead> = Vec::new();
@@ -7997,6 +7999,7 @@ fn run_ladder(
     nudges: &mut Vec<ActorId>,
 ) {
     let time = clock.at(now);
+    let space = round.hangman_at_ladle(world, time).map(hangman::Space);
     // A lapsed hold forgets what it owed; the next one begins afresh.
     round
         .owed_at_hold
@@ -8069,7 +8072,13 @@ fn run_ladder(
         let Some(character) = world.characters.get(&id) else {
             continue;
         };
-        if now < next_decision {
+        let displaced = !held
+            && space.is_some_and(|s| s.displaced(&round.people[&id], character))
+            && !round.market_errands.contains_key(&id)
+            && !round.weather_shelter_intents.contains_key(&id)
+            && !world.custody.holds(&id)
+            && !world.custody.is_escorting(&id);
+        if now < next_decision && !displaced {
             continue;
         }
         match phase {
@@ -8128,10 +8137,11 @@ fn run_ladder(
         let came_due_mid_talk = held
             && round.owed_at_hold.get(&id).is_some_and(|owed| match &decision {
                 Decision::Travel(target) => {
-                    // A voluntary visit during prayer can wait for a conversation.
+                    // A voluntary visit or a step with one's ale can wait for a conversation.
                     !round.people[&id].legs.is_empty()
                         && owed.leg != Some(*target)
                         && !spare_shadow::is_mark(&id, *target)
+                        && !hangman::is_place(&id, *target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
                 Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
@@ -8179,7 +8189,8 @@ fn run_ladder(
 
         // A traveller is only re-aimed by a genuinely different destination:
         // travelling to where we are already headed changes nothing (no re-route
-        // thrash), and a wander/stay never interrupts a committed journey.
+        // thrash). A wander/stay may interrupt only another wander whose
+        // destination Gile has just occupied.
         if phase == Phase::Travelling {
             let under_way = round.people[&id].travel_target;
             let diverts = match &decision {
@@ -8196,10 +8207,18 @@ fn run_ladder(
                 | Decision::ErrandAct
                 | Decision::WeatherPause
                 | Decision::Examine => true,
-                Decision::Wander(_) | Decision::Stay => false,
+                Decision::Wander(_) | Decision::LocalWander(_) | Decision::Stay => displaced,
             };
             if !diverts {
                 continue;
+            }
+            if displaced && matches!(decision, Decision::Stay) {
+                // There may be no clear step inside a very short leash.
+                // At least abandon the now occupied destination.
+                let person = round.people.get_mut(&id).unwrap();
+                person.phase = Phase::Idle;
+                person.travel_target = None;
+                world.characters.get_mut(&id).unwrap().state.movement = None;
             }
         }
 
@@ -8254,6 +8273,9 @@ enum Decision {
     ErrandAct,
     /// Rungs 11 & 12: drift toward a friend, or mill about near home.
     Wander(Vec3),
+    /// A short, swept walk on the Bellstand paving. End at the chosen
+    /// spot rather than the street node nearest it.
+    LocalWander(Vec3),
     /// Stand where you are this cadence.
     Stay,
 }
@@ -8519,7 +8541,9 @@ fn decide(
         && !resident
         && !escorting
         && !person.curfew_exempt
-        && let Some(home) = person.home
+        && let Some(home) = hangman::lodging(id, person, time)
+            .map(|leg| leg.at)
+            .or(person.home)
     {
         if position.distance(home) > HOME_ARRIVE_RADIUS_M {
             return (Decision::Travel(home), Some(CURFEW_PRESSURE));
@@ -8836,6 +8860,13 @@ fn decide(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if let Some(spot) = hangman::place(id, leg, time, position) {
+            return if position.distance(spot) <= 0.08 {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(spot), None)
+            };
+        }
         if leg.doing == Arrival::Trade
             && let Some(post) = round.bread_vendor_post(world, id, leg, time)
         {
@@ -8927,11 +8958,30 @@ fn decide(
         return (Decision::Travel(person.base), None);
     }
 
+    // At Renna's counter even a well-chosen wander can become untenable
+    // between decisions. All duties above still take precedence.
+    let space = round.hangman_at_ladle(world, time).map(hangman::Space);
+    if let Some(space) = space
+        && space.displaced(person, character)
+    {
+        let step = space.step_aside(nav, character, anchor, person.leash_m);
+        return (step.map_or(Decision::Stay, Decision::LocalWander), None);
+    }
+    let local = |target| space.filter(|s| s.near(position) || s.near(target));
+    let allowed = |target| local(target).is_none_or(|s| s.allows(nav, position, target));
+    let wander = |target| {
+        if local(target).is_some() {
+            Decision::LocalWander(target)
+        } else {
+            Decision::Wander(target)
+        }
+    };
+
     // Rung 11 — the social pull: drift toward a known, settled neighbour.
     if let Some(friend) = nearest_known_settled(world, id, position) {
         let toward = drift_target(anchor, position, friend, person.leash_m);
-        if nav.is_walkable(toward.x, toward.z) {
-            return (Decision::Wander(toward), None);
+        if nav.is_walkable(toward.x, toward.z) && allowed(toward) {
+            return (wander(toward), None);
         }
     }
     // Rung 12 — wander: mill near the post, but not every time — people mostly
@@ -8942,9 +8992,10 @@ fn decide(
         WANDER_ATTEMPTS
     };
     if hash01("round_wander_gate", id, epoch) < 0.35
-        && let Some(target) = wander_target(nav, id, epoch, anchor, person.leash_m, attempts)
+        && let Some(target) =
+            wander_target(nav, id, epoch, anchor, person.leash_m, attempts, allowed)
     {
-        return (Decision::Wander(target), None);
+        return (wander(target), None);
     }
     (Decision::Stay, None)
 }
@@ -9055,7 +9106,9 @@ fn apply_decision(
             // nearest it, where others posted at that node stand too.
             let path = if spare_shadow::is_mark(id, target) {
                 spare_shadow::processional_path(nav, id, position, target)
-            } else if round.people[id].leash_m <= 0.0 {
+            } else if round.people[id].leash_m <= 0.0
+                || hangman::local_walk(id, &round.people[id], target)
+            {
                 route_path_to_point(nav, id, position, target)
             } else {
                 route_path(nav, id, position, target)
@@ -9109,10 +9162,21 @@ fn apply_decision(
                 person.travel_for_intent = false;
             }
         }
-        Decision::Wander(target) => {
+        Decision::Wander(target) | Decision::LocalWander(target) => {
             let position = world.characters[id].position_m();
-            if let Some(path) = route_path(nav, id, position, target) {
+            let local = matches!(decision, Decision::LocalWander(_));
+            let path = if local {
+                (!planar_close(position, target)).then(|| vec![target])
+            } else {
+                route_path(nav, id, position, target)
+            };
+            if let Some(path) = path {
                 set_route(world, id, path);
+                if local
+                    && let Some(walk) = &mut world.characters.get_mut(id).unwrap().state.movement
+                {
+                    walk.exact_local = true;
+                }
                 // A wander is a short errand like any other: mark it Travelling so
                 // resolve_arrivals clears the (now empty) `movement` on arrival,
                 // rather than leaving a stale `Some(path: [])` behind.
@@ -9361,6 +9425,7 @@ fn wander_target(
     base: Vec3,
     leash_m: f64,
     attempts: u64,
+    allowed: impl Fn(Vec3) -> bool,
 ) -> Option<Vec3> {
     for attempt in 0..attempts {
         let angle = hash01("round_wander_angle", id, epoch ^ attempt) * std::f64::consts::TAU;
@@ -9370,7 +9435,7 @@ fn wander_target(
             WALK_Y,
             base.z + angle.sin() * radius,
         );
-        if nav.is_walkable(target.x, target.z) {
+        if nav.is_walkable(target.x, target.z) && allowed(target) {
             return Some(target);
         }
     }

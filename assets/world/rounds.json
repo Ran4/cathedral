@@ -408,6 +408,17 @@
     {"from": "lamplight", "at": "The Bellstand", "doing": "idle"},
     {"from": "snuffing", "at": "home", "doing": "sleep"}
   ]},
+  "hgiha": {"_who": "Gile of Harne, hangman. The day worker's round until Lamplight, then Renna's counter and the lodging under the tower stair.", "legs": [
+    {"from": "kindling", "at": "workplace", "doing": "work"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "workplace", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "workplace", "doing": "work"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "The Bellstand", "doing": "idle"},
+    {"from": "snuffing", "at": "Bellfoot Passage", "doing": "sleep"}
+  ]},
   "em3rl": {"_who": "Betriss Marle, needleworker", "legs": [
     {"from": "kindling", "at": "The Lanthorn", "doing": "pray"},
     {"from": "dayspring", "at": "The Lanthorn", "doing": "work"},

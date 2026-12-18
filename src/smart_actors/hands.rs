@@ -31,6 +31,24 @@ use crate::controller::{PhysicalPosition, PlayerController};
 
 pub(super) mod procession;
 
+/// Renna's drinking vessel stays at the house. No inventory id, sale
+/// or transfer is involved. The round also owns the walk with it.
+#[derive(Resource, Default, PartialEq)]
+pub(crate) struct HangmanAle(bool);
+
+#[derive(Component)]
+pub(crate) struct LadlePot(Entity);
+
+pub(super) fn follow_hangman(
+    engine: NonSend<super::local_engine::LocalEngine>,
+    mut ale: ResMut<HangmanAle>,
+) {
+    let visit = engine
+        .world()
+        .and_then(|world| engine.round()?.hangman_at_ladle(world, world.current_time?));
+    ale.set_if_neq(HangmanAle(visit.is_some()));
+}
+
 /// How long a hand-over prop flies giver-hand → recipient-hand (§6: ~0.3 s).
 const HANDOVER_FLIGHT_SECONDS: f64 = 0.3;
 /// The flight's small upward arc, so a pass reads as a toss-and-take.
@@ -460,6 +478,57 @@ mod models {
             .build()
     }
 
+    /// Glazed stoneware with a dark foot, rolled lip and a little
+    /// foam on the amber surface. The grip is the back of the loop.
+    fn ladle_pot() -> Mesh {
+        let clay = [197, 117, 51];
+        let centre = Vec3::NEG_Z * 0.135;
+        let mut pieces = vec![
+            (
+                clay,
+                solid(&[
+                    Ring::new(-0.094, 0.060, 0.060),
+                    Ring::new(-0.071, 0.074, 0.074),
+                    Ring::new(0.055, 0.079, 0.079),
+                    Ring::new(0.108, 0.073, 0.073),
+                    Ring::new(0.108, 0.066, 0.066),
+                    Ring::new(0.080, 0.066, 0.066),
+                ])
+                .translated_by(centre),
+            ),
+            (
+                BARK,
+                hoop(0.063, 0.009).translated_by(centre - Vec3::Y * 0.088),
+            ),
+            (
+                LINEN,
+                hoop(0.071, 0.007).translated_by(centre + Vec3::Y * 0.108),
+            ),
+            (
+                BARK,
+                hoop(0.077, 0.004).translated_by(centre + Vec3::Y * 0.065),
+            ),
+            (
+                [222, 130, 23],
+                rod(centre + Vec3::Y * 0.086, centre + Vec3::Y * 0.101, 0.066),
+            ),
+            (
+                LINEN,
+                hoop(0.058, 0.007).translated_by(centre + Vec3::Y * 0.102),
+            ),
+        ];
+        let handle = [
+            vec3(0.0, -0.060, -0.074),
+            vec3(0.0, -0.058, -0.017),
+            vec3(0.0, -0.043, 0.0),
+            vec3(0.0, 0.050, 0.0),
+            vec3(0.0, 0.070, -0.017),
+            vec3(0.0, 0.070, -0.074),
+        ];
+        pieces.extend(handle.windows(2).map(|p| (clay, rod(p[0], p[1], 0.014))));
+        painted(pieces)
+    }
+
     // A long, light ash handle with a cut end, two bindings and a fan
     // of darker twigs. The upper end is as plain as the verger could
     // wish, even when seen from above.
@@ -846,6 +915,7 @@ mod models {
             models.insert(key, meshes.add(mesh));
         };
         add("rehearsal_broom", rehearsal_broom());
+        add("ladle_pot", ladle_pot());
         add("walking_stick", walking_stick());
         add("foot_wrap", foot_wrap());
         add("loaf", loaf());
@@ -1216,11 +1286,13 @@ pub(crate) fn reconcile_hand_props(
         &BodyRig,
         &mut BodyPoseState,
         Option<&mut procession::Kit>,
+        Option<&LadlePot>,
     )>,
     inbox: Option<Res<super::model::MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
+    ale: Option<Res<HangmanAle>>,
 ) {
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
@@ -1241,6 +1313,7 @@ pub(crate) fn reconcile_hand_props(
     // its maps and re-flag every pose just to conclude nothing moved.
     if !changed
         && !practice.as_ref().is_some_and(|p| p.is_changed())
+        && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !mirror.is_changed()
         && !board.as_ref().is_some_and(|b| b.is_changed())
         && flights.is_empty()
@@ -1262,7 +1335,7 @@ pub(crate) fn reconcile_hand_props(
     // The rig already indexes both hand anchors and its torso. Keep it only
     // for occupied hands and resolve their grip only when creating a prop.
     let mut desired = HashMap::new();
-    for (root, actor_id, rig, mut pose, kit) in &mut poses {
+    for (root, actor_id, rig, mut pose, kit, pot) in &mut poses {
         let Some(actor) = mirror
             .actor(actor_id)
             .filter(|a| a.control == ActorControl::Llm)
@@ -1272,6 +1345,28 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        let drinking =
+            actor_id.0 == cathedral_sim::round::hangman::GILE && ale.as_ref().is_some_and(|a| a.0);
+        if drinking {
+            left = None;
+            if pot.is_none() {
+                let (hand, at) = attachment(rig, BodySide::Left, "ladle_pot");
+                let prop = commands
+                    .spawn((
+                        Name::new("Gile's pot of ale"),
+                        Mesh3d(assets.models["ladle_pot"].clone()),
+                        MeshMaterial3d(assets.painted.clone()),
+                        at,
+                        body::crowd_fade(),
+                        ChildOf(hand),
+                    ))
+                    .id();
+                commands.entity(root).insert(LadlePot(prop));
+            }
+        } else if let Some(pot) = pot {
+            commands.entity(pot.0).try_despawn();
+            commands.entity(root).remove::<LadlePot>();
+        }
         let rehearsing = practice.as_ref().is_some_and(|p| p.carries(actor_id));
         if rehearsing {
             left = None;
@@ -1299,6 +1394,7 @@ pub(crate) fn reconcile_hand_props(
         // prop itself waits for the landing.
         let carrying = rehearsing
             .then_some(CarryGrip::Handle)
+            .or_else(|| drinking.then_some(CarryGrip::Palm))
             .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
         if let Some((item_id, visual_key)) = left
             && !in_flight.contains(&(actor.id.clone(), item_id.clone()))
@@ -1933,6 +2029,75 @@ mod tests {
         let fade = world.get::<VisibilityRange>(part).unwrap();
         assert_eq!(fade.end_margin, body::crowd_fade().end_margin);
         world.get::<Mesh3d>(part).unwrap().0.clone()
+    }
+
+    #[test]
+    fn hangman_holds_one_upright_pot_then_resumes_his_usual_carry() {
+        use cathedral_sim::round::hangman::GILE;
+        let mirror = mirror_with(
+            vec![
+                actor(GILE, &["sticks", "fruit"]),
+                actor("a2gpk", &["bread"]),
+            ],
+            vec![
+                item("sticks", "firewood", "firewood"),
+                item("fruit", "apple", "apple"),
+                item("bread", "loaf", "loaf"),
+            ],
+            vec![OfferSnapshot {
+                item_id: ItemId("fruit".into()),
+                giver_id: ActorId(GILE.into()),
+                target_id: Some(ActorId("player".into())),
+                created_seq: 5,
+            }],
+        );
+        let mut app = prop_app(mirror);
+        app.insert_resource(HangmanAle(true));
+        for _ in 0..8 {
+            app.update();
+        }
+
+        let world = app.world_mut();
+        let mut pots = world.query::<(&ActorId, &BodyRig, &LadlePot)>();
+        let (who, rig, pot) = pots.single(world).unwrap();
+        assert_eq!(who.0, GILE);
+        let prop = pot.0;
+        assert_eq!(world.get::<ChildOf>(prop).unwrap().parent(), rig.left_hand);
+        assert_eq!(
+            world.get::<Mesh3d>(prop).unwrap().0,
+            world.resource::<ItemPropAssets>().models["ladle_pot"]
+        );
+        let global = |e| *world.get::<GlobalTransform>(e).unwrap();
+        let load = global(prop).affine().inverse();
+        let palm = global(rig.left_hand).transform_point(Vec3::Y * PROP_IN_HAND_Y);
+        assert!(load.transform_point3(palm).length() < 1e-4);
+        let up = load.transform_vector3(global(rig.torso).affine().transform_vector3(Vec3::Y));
+        assert!(up.normalize().dot(Vec3::Y) > 0.99, "{up:?}");
+
+        let mut holds = world.query::<&HeldProp>();
+        let carrying = |p: &HeldProp| p.actor.0 == GILE && p.side == BodySide::Left;
+        assert!(!holds.iter(world).any(carrying));
+        assert!(
+            holds
+                .iter(world)
+                .any(|p| p.actor.0 == GILE && p.side == BodySide::Right && p.item_id.0 == "fruit")
+        );
+        assert!(
+            holds
+                .iter(world)
+                .any(|p| p.actor.0 == "a2gpk" && p.item_id.0 == "bread")
+        );
+
+        world.resource_mut::<HangmanAle>().0 = false;
+        app.update();
+        let world = app.world();
+        assert!(world.get_entity(prop).is_err());
+        assert!(pots.iter(world).next().is_none());
+        assert!(
+            holds
+                .iter(world)
+                .any(|p| carrying(p) && p.item_id.0 == "sticks")
+        );
     }
 
     #[test]
