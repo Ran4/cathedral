@@ -6,6 +6,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/040_the_bold_
 features/2026_12_15_another_session_of_more_ambient_stuff/features/046_this_weeks_tune.md ⟨par 9⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/053_walkers_become_lanterns.md ⟨par 10⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/055_the_wind_takes_hold_of_the_washing.md ⟨par 10⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/048_the_cock_that_cannot_tell_time.md ⟨par 11⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/049_the_bad_fiddler_of_crookneck_lane.md ⟨par 11⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/054_five_gates_five_fire_baskets.md ⟨par 12⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/058_heads_go_up_at_hammer_weather.md ⟨par 12⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
