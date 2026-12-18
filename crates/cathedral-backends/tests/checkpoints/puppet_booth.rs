@@ -78,19 +78,17 @@ fn only_rue_draws_market_duty_and_only_on_highmarket_afternoon() {
             let time = WorldTime::at_office(day, office);
             for &who in &clerks {
                 let post = &round.leads_of(&ActorId::from_raw(who), time)[0].label;
-                let duty = who == TILMAN
-                    && time.weekday == Weekday::Highmarket
-                    && matches!(office, Office::HighWick | Office::Waning);
-                assert_eq!(post == WICK, duty, "{who} at {time:?}");
-                if who == TILMAN && !duty {
-                    assert_eq!(
-                        post,
-                        match office {
-                            Office::Watch | Office::Lamplight | Office::Snuffing => "their home",
-                            _ => "The Tallage",
-                        }
-                    );
+                if who != TILMAN {
+                    assert_ne!(post, WICK, "{who} at {time:?}");
+                    continue;
                 }
+                let expected = match (time.weekday, office) {
+                    (_, Office::Watch | Office::Lamplight | Office::Snuffing)
+                    | (Weekday::Highmarket, Office::HighWick) => "their home",
+                    (Weekday::Highmarket, Office::Waning) => WICK,
+                    _ => "The Tallage",
+                };
+                assert_eq!(post, expected, "{who} at {time:?}");
             }
         }
     }
@@ -132,6 +130,16 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
     let mut delivered = [false; 2];
     let mut at_work = [false; 2];
     let mut carrying = [false; 2];
+    let home = city
+        .engine
+        .world()
+        .places
+        .home_of(&ActorId::from_raw(TILMAN))
+        .unwrap()
+        .point;
+    let mut dinner_gain = 0.0_f64;
+    let mut satiety = city.engine.world().characters[TILMAN].needs().hunger;
+    let mut departure = None;
     let children = CHILDREN.map(ActorId::from_raw);
     let doors = children
         .each_ref()
@@ -156,6 +164,12 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         );
         walked += stride;
         previous = at;
+        // A clerk sent straight from the Tallage at noon turns back
+        // hungry. Measure the ordinary meal at Rue's own hearth.
+        if time.office == Office::HighWick && at.distance(home) <= 5. {
+            dinner_gain += (rue.needs().hunger - satiety).max(0.);
+        }
+        satiety = rue.needs().hunger;
         for (i, id) in children.iter().enumerate() {
             let child = &world.characters[id];
             carrying[i] |= city.engine.round().errand_debug(id).unwrap().phase
@@ -169,6 +183,23 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
             continue;
         }
         assert_eq!(time.weekday, Weekday::Highmarket);
+        if time.office == Office::Waning && departure.is_none() {
+            let job = city.engine.round().errand_debug(rue.id()).unwrap();
+            if job.walk_target == Some(wick) && !job.for_intent {
+                let (h, m) = time.hour_minute();
+                println!(
+                    "#74 {h:02}:{m:02} leaves for market at {at:?}, dinner +{dinner_gain:.1}, needs {:?}",
+                    rue.needs()
+                );
+                assert!(dinner_gain > 0. && satiety > cathedral_sim::HUNGER_HUNGRY);
+                assert!(
+                    job.well.is_none()
+                        && cathedral_sim::orders::lead_point(world, rue.id()).is_none()
+                );
+                assert!(!world.custody.holds(rue.id()) && !world.custody.is_escorting(rue.id()));
+                departure = Some(walked);
+            }
+        }
         // Check the whole passing crowd, including approaches to the bread
         // counter. The temporary façade is deliberately outside their lanes.
         for person in world
@@ -186,6 +217,8 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         if turn.is_none() && (-21.0..-13.0).contains(&at.x) && (289.0..293.0).contains(&at.z) {
             let job = city.engine.round().errand_debug(rue.id()).unwrap();
             assert!(!job.for_intent && job.walk_target == Some(wick), "{job:?}");
+            let left = (afternoon_end - time.game_days()) * 3600.;
+            println!("#74 West Approach at {at:?}, {left:.2} s to Lamplight, satiety {satiety:.1}");
             passage(&city);
             turn = Some(city.now);
         }
@@ -194,10 +227,13 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
         if distance <= 7. && entered.is_none() {
             assert!(turn.is_some() && rue.is_walking() && at.z > BOOTH.z);
             assert!(world.is_present(rue.id()));
-            assert!(walked > 650.);
+            let from_dinner = walked - departure.expect("a normal market leg after dinner");
+            assert!(from_dinner > 650.);
             entered = Some(city.now);
             let (h, m) = time.hour_minute();
-            println!("#74 Highmarket {h:02}:{m:02}, {walked:.1} m on foot, enters at {at:?}");
+            println!(
+                "#74 Highmarket {h:02}:{m:02}, {walked:.1} m on foot, {from_dinner:.1} m since dinner, enters at {at:?}"
+            );
         }
         if let Some(start) = entered
             && !passed
@@ -216,7 +252,7 @@ fn dayspring_to_market_rue_walks_in_front_then_clears_the_booth() {
     assert_eq!(clock(&city).office, Office::Lamplight);
     assert!(
         passed,
-        "Closest approach {nearest:.2} m, walked {walked:.1} m, ended at {previous:?}"
+        "Closest approach {nearest:.2} m, walked {walked:.1} m, ended at {previous:?}, dinner +{dinner_gain:.1}, departure {departure:?}"
     );
     assert_eq!(delivered, [true; 2], "water came home");
     assert_eq!(
