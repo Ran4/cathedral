@@ -22,6 +22,7 @@
 //! assembled from one reviewed stroke rather than baked
 //! (`lore/second_sun/design/06` §1) and are never pitch-shifted.
 
+mod cockcrow;
 mod oven;
 mod pigs;
 pub(crate) use oven::OvenFire;
@@ -550,6 +551,7 @@ impl Plugin for SoundscapePlugin {
                     schedule_clock_sounds
                         .after(project_well_mechanism_activity)
                         .before(schedule_curfew_bell),
+                    cockcrow::schedule,
                     schedule_player_footsteps.after(schedule_curfew_bell),
                     schedule_npc_body_sounds,
                     schedule_weather_thunder,
