@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/028_averils_twenty_loaves_going_down.md",
+            "when": "2026-12-18T0539"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/035_a_horse_in_front_of_the_cart.md",
+            "when": "2026-12-18T0510"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/043_the_willow_that_missed_the_river.md",
+            "when": "2026-12-18T0430"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/036_ten_people_one_missing_hen.md",
+            "when": "2026-12-18T0401"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/026_the_oven_opens_in_the_dark.md",
             "when": "2026-12-18T0207"
         },
