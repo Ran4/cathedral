@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/086_tobins_lantern_climbs_before_dawn.md ⟨par 20⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/088_the_mill_in_the_wool_gate_arch.md ⟨par 21⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/098_one_shadow_stranger_only_one.md ⟨par 21⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/092_the_bell_swings_when_it_rings.md ⟨par 22⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/091_a_fishing_rod_on_the_eel_bridge.md ⟨par 22⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/074_the_thin_ox_puppet_booth.md ⟨par 23⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/099_the_ox_goes_quiet.md ⟨par 23⟩
@@ -14,6 +10,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/099_the_ox_go
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/092_the_bell_swings_when_it_rings.md [färdig: 2026-12-18 22:27]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/086_tobins_lantern_climbs_before_dawn.md [färdig: 2026-12-18 21:42]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/088_the_mill_in_the_wool_gate_arch.md [färdig: 2026-12-18 21:24]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/098_one_shadow_stranger_only_one.md [färdig: 2026-12-18 21:13]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/087_rye_to_the_horizon.md [färdig: 2026-12-18 19:46]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/097_the_dog_that_followed_the_herring.md [färdig: 2026-12-18 19:45]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/071_aubin_clove_in_the_pillory.md [färdig: 2026-12-18 19:27]

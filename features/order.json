@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/092_the_bell_swings_when_it_rings.md",
+            "when": "2026-12-18T2227"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/086_tobins_lantern_climbs_before_dawn.md",
+            "when": "2026-12-18T2142"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/088_the_mill_in_the_wool_gate_arch.md",
+            "when": "2026-12-18T2124"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/098_one_shadow_stranger_only_one.md",
+            "when": "2026-12-18T2113"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/087_rye_to_the_horizon.md",
             "when": "2026-12-18T1946"
         },
