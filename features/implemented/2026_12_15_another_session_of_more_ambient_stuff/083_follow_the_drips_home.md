@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Code and focused tests ready. Shared build, test run and visual verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 83. Follow the drips home
 
-*What yesterday left behind* · M · [Article n83](../index.html#n83) · [Sketch](../sketches/083.webp)
+*What yesterday left behind* · M · Animation · [Article n83](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n83) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/083.webp)
 
 At Dayspring and High Wick, follow people carrying water back from
 Ford Well and Chain Well. Leave a line of dark drops along the actual
@@ -44,32 +44,43 @@ walks. Share one mesh with reusable vertex and index buffers. Park it
 when no marks are near the camera. On load, forget the old street,
 pick up any live returns and paint only the steps taken from then on.
 
-## Checks
+## Integrated checks
 
-- Start the shipped town with the case, navigation, homes, needs,
-  stalls and all nine ordinary keepers. Observe the queue, timed draw,
-  refill and real return at both wells. Check the trail against walked
-  distances and street surfaces, and follow a household delivery to
-  the door. Do not force a phase, reposition a drawer or cut a route.
-- Check the pail and restored hand, pauses, bends, interruptions, clock
-  changes, rain residue, expiry order and the limits on histories and
-  mesh buffers. Run the focused tests with the shared build.
-- From private checkpoints of these walks, let the same people walk
-  again. Compare the curb with a later stretch, a delivery, the same
-  ground as it dries and a wet interval. Use a hidden, silent fake
-  session, discard the first frame and check the recorded times.
-
-## Shared verification plan
+Job `ambient-070-081-082-083-20261218-02` passed 29/29 game tests
+on `413f842`, including all eight `drips` cases. The joint hand test
+kept #70's pot on Gile and the pail on Sible while she offered a loaf.
+The carry, handover, cradle and procession checks also passed.
 
 The `drips` test filter includes the hand rig, distance, drying, weather,
 geometry, buffer limits and the local host. The host opens the full town
 on day 2 at 07:00 for Ford and 12:00 for Chain, with clear weather.
-It selects the actual drawer and records the walked distance, marks
-and cobble hits. At High Wick the goal must match the drawer's own
-registered home.
+All nine regular keepers were in place. Both drawers queued, refilled
+after 3.2 s at 0.4 s polling and walked to their registered doors.
+
+| Well and opening | Drawer | Walk | Drops | On cobbles |
+| --- | --- | ---: | ---: | ---: |
+| Ford, 07:00 | Sible Hobbe (`p005v`) | 280.40 m | 201 | 112 |
+| Chain, 12:00 | Clemence Husk (`p005j`) | 262.67 m | 190 | 48 |
+
+The first four gaps on both walks were within 0.312–0.368 m and the
+last two within 1.378–1.622 m. Tests also covered bends, interruptions,
+oldest-first expiry across a speed change, residual wetness, the drop
+limit and reuse of the mesh buffers after repeated full batches.
+
+## Picture review
 
 Only when `CATHEDRAL_83_EVIDENCE_DIR` names a private temporary parent
 does the test make new checkpoints. Use the printed `DRIPS_83_FIXTURES`
-directory for the shared debug drive. Inspect the pail and close drops,
-then the same lane fresh, fading and dry. Compare Chain before and
-during rain. Finally check the approach and the last drops at the door.
+directory for the shared debug drive. The hidden, silent replay gave
+nine distinct 1920×1080 views after warm-up. Times are day 2 requests.
+
+- Ford at 07:38:31 was in shadow, with a post hiding part of the bend.
+  At 07:38:50 Sible held one full pail in her left hand, with the trail
+  curving back to the well.
+- The same lane showed fresh drops at 07:40:03, fainter marks at
+  08:08:59 and bare ground at 08:48:29. The last two views used 10×.
+- At Chain at 12:35:51 nine drops crossed the apron, cobbles and earth.
+  Rain cleared the whole line in the same view at 12:37:06.
+- A separate clear-weather checkpoint showed Clemence carrying the
+  pail at 13:24:20. By 13:25:49 she had left the frame and three
+  widely spaced drops led to her doorstep.
