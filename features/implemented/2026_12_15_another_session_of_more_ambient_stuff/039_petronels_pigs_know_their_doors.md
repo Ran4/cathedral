@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-18). Shared build, test execution and visual verification pending.
+Status: Implemented and verified (2026-12-18)
 
 # 39. Petronel’s pigs know their doors
 
-*Animals and green things* · S · [Article n39](../index.html#n39) · [Sketch](../sketches/039.webp)
+*Animals and green things* · S · [Article n39](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n39) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/039.webp)
 
 Give Petronel Husk her own daily route. At Dayspring she heads for the
 River Gate. At Lamplight nine pigs follow her into town in single file,
@@ -15,9 +15,8 @@ still has no home of her own.
 ## Starting point
 
 Petronel Husk (`p007x`) is an authored thirty-year-old swineherd. Her
-bedless entry already names Chain Well. Her occupation sends every animal
-worker to the Harne Gate and her missing home drops the evening leg. No
-earlier pig procession or pig sound is present.
+bedless entry already named Chain Well. The old animal worker round sent
+her to the Harne Gate and her missing home dropped the evening leg.
 
 ## The walk
 
@@ -63,14 +62,15 @@ still show the stop and the snout movement.
   Check repeated days, a halt, a world replacement and an interrupted
   route. Exercise the rig and deterministic audio without an output device.
 * In the shared hidden build use a private clear afternoon leading into
-  Lamplight. Only this short visual run starts her on her daytime post,
+  Lamplight. Only the short visual runs start her on her daytime post,
   via a read-only private copy of her sheet. Discard a warm-up frame.
   Record the gate, the first bend, the tail pig breaking away and its
-  arrival at the door. Check the real
-  clock for each view and reject blank or repeated frames. Use the full
-  route test for the later doors and Chain Well.
+  arrival at the door. Check each frame's clock and reject blank or
+  repeated views. Use the full route test for the other doors and well.
 
-## Ready for the shared run
+## Implementation
+
+Only Petronel gets the two outdoor posts. Her sheet and spawn are unchanged.
 
 The host starts the file only on Petronel's committed round walk from
 the gate to the well. Each pig trails at a multiple of 1.70 m. The
@@ -79,14 +79,54 @@ navigation to the baked door. The two rear entrances have an extra
 corner. One arrival component cues the spatial sound. The rig lifts
 the snout on the same two beats, even with audio disabled.
 
-* Filter `pigs` across the workspace. The real walk uses the shipped
-  clock, weather and shelter map with a reduced cast of Petronel, her
-  fellow swineherd, the nine households and the player. Step continuously
-  from 07:00 through the stay at the gate. Check the same walk at 20 Hz
-  and 5 Hz against the swept navigation mask and the real door panels.
+## Verification
+
+* `ambient-038-039-041-sim-20261218-01` passed 10/10 on the 40% worker,
+  including destination resolution and rain behaviour with both rounds.
   The rain comparison reconstructs the former occupation legs in memory.
-* Also run `the_round_content_parses_and_every_destination_resolves`.
-* For the private visual run, compare the pre-bell gate with the first
-  arrivals. Match the file, the split and Corin Skell's doorstep to the
-  host's timed events. Inspect the hooves, spacing, turn and final pose
-  in the images before closing the ticket.
+* The first test omitted Gile Dask, so the town moved Petronel to keep
+  Chain Well at startup. The full town now picks all nine keepers and
+  commits her first walk in the test. The smaller cast retains the keepers
+  and must match the spawn, assignments and path.
+* `ambient-039-052-20261218-02` at `41a32f1` passed all five `pigs` tests,
+  including resets, gait, snout lift, grunt samples, range and speech
+  ducking without playback. No player saves were used.
+
+The continuous day 2 test used the shipped clock and weather. Petronel
+walked 531.7 m from Weigh Ward in 260.0 s, waited at the gate until
+Lamplight and reached Chain Well alone after another 524.4 m in 254.9 s.
+At 20 Hz and 5 Hz every segment of each pig's path stayed on the walkable
+grid. Each stopped at its resident's door node facing the rendered panel.
+Departure times are simulation seconds since the Lamplight bell.
+
+| Resident | Door | Departure (s) | Walk (m) | Home |
+|---|---|---:|---:|---:|
+| Corin Skell | `omb_f0082` | 17.4 | 21.13 | 18:10 |
+| Corin Kern | `omb_f0085` | 26.5 | 25.48 | 18:14 |
+| Renn Crake | `omb_i0520` | 73.1 | 22.90 | 18:32 |
+| Bertran Hobbe | `omb_f0363` | 103.4 | 19.53 | 18:44 |
+| Corin Copp | `omb_f0442` | 121.5 | 3.92 | 18:49 |
+| Rohese Sedge | `omb_f0006` | 132.6 | 13.41 | 18:55 |
+| Aubin Wren | `omb_f0443` | 152.9 | 12.17 | 19:03 |
+| Ansel Vell | `omb_i0383` | 200.2 | 14.71 | 19:22 |
+| Sibbe Rud | `omb_i0480` | 208.5 | 6.71 | 19:24 |
+
+## Visual review
+
+Inspected 22 distinct 1920×1080 frames after warm-up. Both hidden,
+silent runs used the `ac1870e` binary, fake backend and a private day 2
+start at the gate at 15:00. Clock times come from frame metadata.
+
+* `ambient-038-039-041-052-20261218-01` (384 s/day, 13 frames). At
+  17:45:13 she stands alone. Two pigs follow at 18:17:48, seven at
+  18:33:12 and nine at 18:41:04. The line bends at 18:53:22–19:01:56.
+  The alley is very dark and the first departure is at the frame edge.
+* `ambient-039-052-20261218-02` (576 s/day, nine frames). With shadow
+  maps off for detail, `before` shows all nine at 18:38:16. The spotted
+  tail pig breaks away 89.00 s into the run, visible in `curve` at 18:44:21.
+  It arrives at 96.49 s. In `nearing` at 19:02:55 it is already at Corin
+  Skell's door. At 19:14:49 and 19:26:31 it stands facing the door.
+* Both image audits passed. The second driver's final time check failed
+  on the awk name `split`. `ambient-039-door-check-20261218-03` renamed
+  that counter and passed on the same hash-checked logs with one full
+  file, four departure views and two designated doorstep views.
