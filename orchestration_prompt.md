@@ -11,25 +11,14 @@ Du kollar på features/TODO.md och betar av saker.
 Arbetssätt när du fått in en ny feature:
 
 * Starta en ny Codex- eller Claude Code-session i ett nytt **fönster i samma tmux-session som orkestratorn**.
-  Skapa aldrig en ny tmux-session. Hela `room:FEATUREKORTNAMN` är fönstrets namn, t.ex. `room:dalahastbilen`.
+  Skapa aldrig en ny tmux-session. Hela `cathedral:FEATUREKORTNAMN` är fönstrets namn, t.ex. `cathedral:dalahastbilen`.
 * Hitta orkestratorns tmux-session via `tmux display-message -p -t "$TMUX_PANE" '#{session_id}'`.
   Om `TMUX_PANE` saknas, identifiera orkestratorns panel med
   `tmux list-panes -a -F '#{session_id} #S:#I.#P #W #{pane_current_command} #{pane_current_path}'`.
   Spara sessionens id i `session_id` och använd samma id för hela kön.
-* Öppna fönstret i bakgrunden så att användaren behåller fokus. Spara det returnerade fönster-id:t.
-  Sätt `ROOM_PROVIDER=openai` och ta bort ett ärvt `ROOM_MODEL` i varje utvecklarsession,
-  även för Claude Code och vid återupptagning.
-  Då använder spelet `OPENAI_API_KEY` vid utveckling. Låt användarens vanliga spelstart följa
-  `config.toml` och sätt aldrig variabeln globalt i tmux.
-
-  ```sh
-  window_id=$(tmux new-window -d -P -F '#{window_id}' -t "${session_id}:" -n "room:${kortnamn}" -c "$PWD" env -u ROOM_MODEL ROOM_PROVIDER=openai codex "$uppdrag")
-  ```
 
 * Be agenten implementera och verifiera en feature, flytta den till features/implemented/ när den är klar,
   uppdatera features/TODO.md, committa och pusha.
-  Be agenten använda `make dev` för utvecklarkörningar. Vid direkt start med Cargo används
-  `env -u ROOM_MODEL ROOM_PROVIDER=openai cargo run` så att valet gäller även om miljön inte ärvs.
 * När agenten är klar, stäng bara dess eget fönster med `tmux kill-window -t "$window_id"`.
   Ta sedan nästa feature och öppna ett nytt fönster i samma tmux-session.
 
