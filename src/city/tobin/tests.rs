@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    city::{build_city, north_tower::ROOST},
+    city::{CobbleRoadNetwork, build_city, north_tower::ROOST},
     controller::{CollisionWorld, EYE_OFFSET},
     materials::WindowGlassMaterial,
     scene::{
@@ -9,11 +9,8 @@ use crate::{
     },
 };
 use bevy::{
-    asset::AssetPlugin,
-    camera::visibility::VisibilityPlugin,
-    light::atmosphere::ScatteringMedium,
-    mesh::{Indices, skinning::SkinnedMeshInverseBindposes},
-    picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
+    asset::AssetPlugin, camera::visibility::VisibilityPlugin, ecs::system::SystemState,
+    light::atmosphere::ScatteringMedium, mesh::skinning::SkinnedMeshInverseBindposes,
 };
 
 // From the shipped day 2 Dayspring start. The next Kindling is 3300 s
@@ -168,67 +165,91 @@ fn one_yellow_wick_and_its_spill_seek_rewind_and_go_dark_together() {
 #[test]
 fn both_streets_see_the_stops_and_the_boards_support_the_turns() {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, AssetPlugin::default(), CathedralPlugin))
-        .init_asset::<Mesh>()
-        .init_asset::<Image>()
-        .init_asset::<ScatteringMedium>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<WindowGlassMaterial>()
-        .init_resource::<CollisionWorld>()
-        .add_systems(Startup, build_city);
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        TransformPlugin,
+        VisibilityPlugin,
+        CathedralPlugin,
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<SkinnedMeshInverseBindposes>()
+    .init_asset::<Image>()
+    .init_asset::<ScatteringMedium>()
+    .init_asset::<StandardMaterial>()
+    .init_asset::<WindowGlassMaterial>()
+    .init_resource::<CollisionWorld>()
+    .add_systems(Startup, build_city);
+    install(&mut app);
     app.update();
     let world = app.world_mut();
-    let mut batches = world.query::<(&Name, &Mesh3d, &Transform)>();
-    let (_, wood, pose) = batches
-        .iter(world)
-        .find(|(name, ..)| name.starts_with("Lanthorn scaffold ["))
-        .unwrap();
-    let mesh = world.resource::<Assets<Mesh>>().get(&wood.0).unwrap();
-    let points = mesh
-        .attribute(Mesh::ATTRIBUTE_POSITION)
-        .unwrap()
-        .as_float3()
-        .unwrap();
-    let Some(Indices::U32(ids)) = mesh.indices() else {
-        panic!("no scaffold indices")
-    };
-    let hit = |p, dir| {
-        ray_mesh_intersection(
-            Ray3d::new(p, dir),
-            &pose.compute_affine(),
-            points,
-            None,
-            Some(ids),
-            None,
-            Backfaces::Cull,
-        )
-        .map_or(f32::INFINITY, |h| h.distance)
-    };
-    let climb = Climb::new();
-    let lamp = |s: i32| climb.position(&morning(f64::from(s))).unwrap();
-    let city = world.resource::<CollisionWorld>();
     let y = cathedral_sim::WALK_Y as f32 + EYE_OFFSET;
-    for eye in [vec3(110., y, 68.4), vec3(77.4, y, 78.)] {
-        for s in [78, 260, 460, 680, 900, 1260, 1440] {
-            let ray = lamp(s) - eye;
-            assert!(
-                city.nearest_ray_hit(eye, ray, ray.length()).is_none(),
-                "{eye} at {s}"
+    let eyes = [vec3(110., y, 68.4), vec3(77.4, y, 78.)];
+    for eye in eyes {
+        assert!(world.resource::<CobbleRoadNetwork>().contains(eye.xz()));
+        assert!(!world.resource::<CollisionWorld>().contains_point(eye));
+    }
+
+    // The movement prism over omb_i0462 reaches ridge height even at
+    // the eaves. Cast through the actual roofs, scaffold and ironwork.
+    let mut rays = SystemState::<MeshRayCast>::new(world);
+    let visible = MeshRayCastSettings::default().with_visibility(RayCastVisibility::Visible);
+    let mut lantern = world.query_filtered::<(Entity, &GlobalTransform), With<Climb>>();
+    for s in [0, 78, 260, 460, 680, 900, 1260, 1440] {
+        app.insert_resource(morning(f64::from(s))).update();
+        let world = app.world();
+        let (lamp, pose) = lantern.single(world).unwrap();
+        // Just off the diagonal seam of the street-facing pane.
+        let pane = pose.transform_point(vec3(0.11, 0.04, 0.));
+        let mut cast = rays.get(world).unwrap();
+        // Before the bend the timber front in #85 must still hide the light.
+        let house = vec3(193., y, 88.4);
+        let blocked = Ray3d::new(house, Dir3::new(pane - house).unwrap());
+        let (_, wall) = cast.cast_ray(blocked, &visible).first().unwrap();
+        assert!(
+            wall.distance < house.distance(pane) - 1.,
+            "open view at {s}"
+        );
+        for eye in eyes {
+            let ray = Ray3d::new(eye, Dir3::new(pane - eye).unwrap());
+            let &(first, _) = cast.cast_ray(ray, &visible).first().expect("missed lamp");
+            assert_eq!(
+                world.get::<ChildOf>(first).map(ChildOf::parent),
+                Some(lamp),
+                "{eye} at {s} hit {:?}",
+                world.get::<Name>(first)
             );
+            let material = world
+                .get::<MeshMaterial3d<StandardMaterial>>(first)
+                .unwrap();
+            let palette = world.resource::<Assets<StandardMaterial>>();
             assert!(
-                hit(eye, Dir3::new(ray).unwrap()) > ray.length(),
+                palette.get(&material.0).unwrap().emissive.red > 1.,
                 "{eye} at {s}"
             );
         }
     }
+
     // Either side of the boot can span the narrow gaps between boards.
+    let world = app.world();
+    let scaffold = |id| {
+        world
+            .get::<Name>(id)
+            .is_some_and(|name| name.starts_with("Lanthorn scaffold ["))
+    };
+    let boards = visible.with_filter(&scaffold);
+    let mut cast = rays.get(world).unwrap();
+    let climb = Climb::new();
     for arrival in [144, 342, 546, 780, 1074] {
         for s in (arrival..=arrival + 42).step_by(3) {
-            let p = lamp(s) - WICK;
+            let p = climb.position(&morning(f64::from(s))).unwrap() - WICK;
             assert!(
-                [-0.06, 0., 0.06]
-                    .into_iter()
-                    .any(|dx| { (hit(p + vec3(dx, 0.12, 0.), Dir3::NEG_Y) - 0.12).abs() < 0.001 }),
+                [-0.06, 0., 0.06].into_iter().any(|dx| {
+                    let ray = Ray3d::new(p + vec3(dx, 0.12, 0.), Dir3::NEG_Y);
+                    cast.cast_ray(ray, &boards)
+                        .first()
+                        .is_some_and(|(_, hit)| (hit.distance - 0.12).abs() < 0.001)
+                }),
                 "no plank at {p} at {s}"
             );
         }
