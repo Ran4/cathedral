@@ -233,13 +233,16 @@ fn the_first_buyer_and_averils_own_meal_reduce_the_mirrored_pile() {
 
 #[test]
 fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
-    // The full-city trace's trading party, suppliers and a sample of real
-    // customers from both mornings. Keep their doors, spawns, needs and money.
+    // Both cart parties bind the arriving_grain_carts counter group. Keep
+    // the city's actual well keepers too. With eight dry wells and no Slate
+    // buyer, the last loaf stays on sale until Bertran joins the wrong queue.
+    // The remaining customers retain their doors, spawns, needs and money.
     let seed = seed_with(&[
-        "player", "rbrde", "cbred", "dbred", "p008s", "e7mil", AVERIL, "danqn", "e2rhs", "p009e",
-        "dewvl", "p002t", "p0029", "dnnsl", "p003n", "p0016", "dgskl", "c3wnk", "p004v", "p006t",
-        "p002v", "p0010", "p002s", "p008t", "p008z", "p0097", "p0098", "dv8ll", "p000y", "p0013",
-        "p001p",
+        "player", "rbrde", "cbred", "dbred", "rlant", "clant", "p008s", "e7mil", AVERIL, "danqn",
+        "p002b", "p002c", "p002k", "p0035", "p0066", "p006f", "p006n", "p0085", "p008a", "e2rhs",
+        "p009e", "dewvl", "p002t", "p0029", "dnnsl", "p003n", "p0016", "dgskl", "c3wnk", "p004v",
+        "p006t", "p002v", "p0010", "p002s", "p008t", "p008z", "p0097", "p0098", "dv8ll", "p000y",
+        "p0013", "p001p",
     ]);
     let (player, miller, baker) = (id("player"), id("e7mil"), id(AVERIL));
     let (grain, flour, bread) = (
@@ -253,6 +256,9 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
     let clock = WorldClock::new(3600.0, Office::Dayspring, 2, 0.05);
     let mut round = Round::new();
     round.seed(&mut world, &nav, 0.0, &clock);
+    for source in round.sources() {
+        assert!(source.keeper.is_some(), "unattended {}", source.name);
+    }
     assert_eq!(world.held_quantity(&miller, &grain), 0);
     assert_eq!(world.held_quantity(&baker, &flour), 0);
     assert_eq!(world.held_quantity(&baker, &bread), 20);
@@ -272,6 +278,8 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
         }
     };
     walk_until(&mut world, &mut round, 12);
+    // Six at Seven Lofts, plus four bought from Brede, less Bertran's three.
+    assert_eq!(world.held_quantity(&id("p008s"), &grain), 7);
     assert_eq!(world.held_quantity(&miller, &grain), 3);
     assert_eq!(world.wallet_sparks(&miller), miller_purse - 9);
     assert!(world.held_quantity(&baker, &bread) <= 15);
@@ -280,12 +288,14 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
     // A counter visit alone cannot produce a sack.
     walk_until(&mut world, &mut round, 18);
     let sacks = world.held_quantity(&baker, &flour);
-    assert!(sacks > 0, "Averil must buy flour before the counter closes");
+    assert_eq!(world.held_quantity(&baker, &bread), 0);
     assert!(
         world
             .completed_transforms()
-            .any(|job| job.receipt.producer == miller)
+            .any(|job| job.receipt.producer == miller),
+        "Bertran must finish milling before the end of the Waning"
     );
+    assert!(sacks > 0, "Averil must buy flour before the counter closes");
     assert_eq!(world.wallet_sparks(&miller), miller_purse - 9 + 5 * sacks);
 
     walk_until(&mut world, &mut round, 24 + 7);
