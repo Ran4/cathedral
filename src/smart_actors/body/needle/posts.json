@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "_doc": "Test and private drive only. Two Dayspring destinations beyond the bend. All spawn points, well keepers, wayfinding, lane offsets and the opposing traffic remain the town's.",
+  "facts": [],
+  "posts": [
+    { "actor": "p006m", "leg": 3, "id": "test_needle_corner", "name": "the back lane", "at": [-90.875, 0.91, 189.125] },
+    { "actor": "brn5o", "leg": 3, "id": "test_needle_statue", "name": "beside the statue", "at": [-71.875, 0.91, 194.625] }
+  ]
+}

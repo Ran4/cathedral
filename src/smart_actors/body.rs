@@ -44,6 +44,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
 pub(super) mod lanterns;
+mod needle;
 pub(super) mod spare_shadow;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
@@ -266,6 +267,8 @@ pub struct BodyRig {
     pub right_shin: Entity,
     pub left_hand: Entity,
     pub right_hand: Entity,
+    /// The skin mesh at the wrist, separate from the prop anchor.
+    left_palm: Entity,
 }
 
 // ---------------------------------------------------------------------------
@@ -284,6 +287,7 @@ pub(crate) struct BodyAssets {
     upper_arm_mesh: Handle<Mesh>,
     forearm_mesh: Handle<Mesh>,
     left_hand_mesh: Handle<Mesh>,
+    two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
     thigh_mesh: Handle<Mesh>,
     shin_mesh: Handle<Mesh>,
@@ -631,6 +635,7 @@ pub(crate) fn setup_body_assets(
         upper_arm_mesh: meshes.add(upper_arm_mesh()),
         forearm_mesh: meshes.add(forearm_mesh()),
         left_hand_mesh: meshes.add(hand_mesh(BodySide::Left)),
+        two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh: meshes.add(hand_mesh(BodySide::Right)),
         thigh_mesh: meshes.add(thigh_mesh()),
         shin_mesh: meshes.add(shin_mesh()),
@@ -1069,6 +1074,7 @@ pub(super) fn spawn_body(
         right_shin,
         left_hand,
         right_hand,
+        left_palm,
     };
     if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
         spare_shadow::dress(
@@ -1572,6 +1578,7 @@ pub(crate) struct BodyPoseState {
     offer_aim: (f32, f32),
     // -- L3 one-shot gesture (M2 habit tier; M4 adds the deliberate verb).
     gesture: Option<ActiveGesture>,
+    needle: needle::Passage,
     // -- L3 looping dance (M4): driven by the snapshot's `active_gesture`, not
     // a fixed envelope, so a player who arrives mid-loop still sees it. The
     // target is a bool ramped through `dance_blend`.
@@ -1618,6 +1625,7 @@ impl BodyPoseState {
             offer_blend: 0.0,
             offer_aim: (0.0, 0.0),
             gesture: None,
+            needle: default(),
             dance: false,
             dance_blend: 0.0,
             talk_blend: 0.0,
@@ -2700,6 +2708,7 @@ pub(crate) fn animate_body_pose(
     wheelmen: Query<(Entity, &Wheelman)>,
     mut roots: Query<(Entity, &ActorId, &Transform, &BodyRig, &mut BodyPoseState), With<ActorView>>,
     mut parts: Query<&mut Transform, Without<ActorView>>,
+    mut palms: needle::Palms,
     mut frame: Local<u64>,
     mut timer: Local<PoseTimer>,
 ) {
@@ -2771,7 +2780,11 @@ pub(crate) fn animate_body_pose(
         // them the moment a body leaves Tier A so it re-enters each layer from a
         // weight consistent with its current target (a still-active layer simply
         // ramps back in, per the "gestures/gaze ramp in and OUT" intent).
+        // If a raised hand just left close view, reset its shoulder and
+        // elbow on the same frame as the wrist, even on Tier B's off tick.
+        let lowering_hand = state.needle.raised();
         if state.tier != PoseTier::A {
+            palms.leave(&mut state.needle, rig, &mut parts);
             // A carried object is visible in every tier. Preserve contact when
             // crossing the tier boundary in either direction.
             state.carry_blend = if state.carry_target { 1.0 } else { 0.0 };
@@ -2794,7 +2807,7 @@ pub(crate) fn animate_body_pose(
                 tier_b_count += 1;
                 // L0 only, every other frame; the parity is seeded so the
                 // skipped half of the crowd differs frame to frame.
-                if (frame.wrapping_add(u64::from(state.seed))) & 1 == 1 {
+                if !lowering_hand && (frame.wrapping_add(u64::from(state.seed))) & 1 == 1 {
                     continue;
                 }
             }
@@ -2811,7 +2824,8 @@ pub(crate) fn animate_body_pose(
         let mut speed = 0.0_f32;
         let mut phase_rate = 0.0_f32;
         let mut target_yaw_rate = 0.0_f32;
-        if let Some(sample) = inbox.0.get(actor_id) {
+        let motion = inbox.0.get(actor_id);
+        if let Some(sample) = motion {
             let history = state.history.get_or_insert(GaitHistory {
                 prev_phase: sample.gait_phase,
                 cur_phase: sample.gait_phase,
@@ -3053,6 +3067,10 @@ pub(crate) fn animate_body_pose(
                     );
                 }
             }
+            let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
+            palms.pass(
+                &mut pose, state, rig, &mut parts, actor_id, transform, speed, occupied || cradling,
+            );
             // A shrug or dance must not lift a pail or lose the shoulder binding.
             if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
                 apply_carry(&mut pose, state.carry_blend, state.carry_grip);
@@ -5633,8 +5651,9 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
-        // swaddle, wimple, stole, carrying sleeve, forearm and 2 palms.
-        assert_eq!(meshes.len(), 28);
+        // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms
+        // and the Needle's two extended fingers.
+        assert_eq!(meshes.len(), 29);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();
