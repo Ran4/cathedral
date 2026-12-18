@@ -54,9 +54,9 @@ fn member(id: &ActorId) -> Option<(usize, usize)> {
 }
 
 // Node 464 is inside both outer walls (x = -45 and z = -6). The approach
-// comes from the west. Only displace a visitor whose body reaches the
-// masonry in these last few metres. This gives the path before allowing
-// for other people walking through the same gap (see passage).
+// comes from the west. The wall and the occupied row beside it share
+// one narrow approach. This gives the path before allowing for other
+// people walking through the same gap (see passage).
 const LANTHORN: Vec2 = Vec2::new(-44.375, -6.625);
 const LAST_STEPS: f32 = 4.4;
 const TURN: f32 = 3.0;
@@ -94,22 +94,28 @@ pub(in crate::smart_actors) fn clear_lanthorn(id: &ActorId, raw: Vec3) -> Vec3 {
     {
         return raw;
     }
-    // Start the correction when sleeves would reach either face.
-    // Taper out inside the stone so even nearby points across the
-    // transept or aisle wall stay exactly where the engine put them.
-    let contact = (raw.x + 45.5).max(-5.5 - raw.z);
+    // Node 464 has just one exit, towards 7718. Return to that lane
+    // over the last 1.4 m. Widen the blend by a shoulder at the turn
+    // so a small sideways crowd push can't reapply the whole sidestep.
+    // The extra width tapers to zero on the street. Keep the original
+    // clearance for the other face of the corner.
+    const SHOULDER_ROOM: f32 = 0.30;
+    let out = Vec2::new(-94., 25.).normalize();
+    let distance = delta.length();
+    let release = ((LAST_STEPS - distance) / (LAST_STEPS - TURN)).min(1.);
+    let depth = -5.5 - LANTHORN.y - TURN * out.y;
+    let face = (raw.x + 45.5) / depth;
+    let aisle = (-5.5 + SHOULDER_ROOM * release - raw.z) / (depth + SHOULDER_ROOM);
+    // Taper out inside the stone so points across either wall stay put.
     let outside = (-43.5 - raw.x).min(raw.z + 7.5);
-    if contact <= 0.0 || outside <= 0.0 {
+    let weight = release.min(face.max(aisle)).min(outside / 0.875);
+    if weight <= 0. {
         return raw;
     }
     let Some((pair, side)) = member(id) else {
         return raw;
     };
     let (_, stand, passage) = PAIRS[pair][side];
-    let distance = delta.length();
-    // Node 464 has just one exit, towards 7718. Let the original lane
-    // and crowd movement take over along the last 1.4 m of the correction.
-    let out = Vec2::new(-94., 25.).normalize();
     let mut at = passage.at(stand, distance.min(TURN)) + out * (distance - TURN).max(0.);
     if let Passage::Wall(_) = passage {
         // A walker pressed inwards by the crowd has less ground to
@@ -118,10 +124,6 @@ pub(in crate::smart_actors) fn clear_lanthorn(id: &ActorId, raw: Vec3) -> Vec3 {
         let inward = (LANTHORN.y + distance * out.y - raw.z).clamp(0., 0.7);
         at += Vec2::new(1., -1.) * inward * ((distance - 2.2) / (TURN - 2.2)).clamp(0., 1.);
     }
-    let weight = ((LAST_STEPS - distance) / (LAST_STEPS - TURN))
-        .min(contact / (-5.5 - LANTHORN.y - TURN * out.y))
-        .min(outside / 0.875)
-        .clamp(0., 1.);
     let p = raw.xz().lerp(at, weight);
     Vec3::new(p.x, raw.y, p.y)
 }

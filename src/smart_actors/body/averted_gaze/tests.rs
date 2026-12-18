@@ -863,6 +863,12 @@ fn passage() -> Vec<(u64, [Vec3; 8])> {
     recorded_steps(include_str!("passage.tsv"), 96)
 }
 
+fn corner() -> Vec<(u64, [Vec3; 8])> {
+    // Frames 152..252 from "approach" in ambient-075-passage-20261218-01.
+    // Gile and Hobbe leave together, then Dunstan Pike, then Limeburn.
+    recorded_steps(include_str!("corner.tsv"), 100)
+}
+
 // Look along each chord as well as at the two ends. When a pair is
 // already close in the engine, compare at exactly the same instant.
 fn check_crossings(step: usize, old: [Vec3; 8], new: [Vec3; 8], from: [Vec3; 8], to: [Vec3; 8]) {
@@ -1008,9 +1014,45 @@ fn recorded_street_return_keeps_pike_clear_of_limeburn_after_hobbe_leaves() {
 }
 
 #[test]
+fn recorded_corner_keeps_pike_limeburn_and_crake_in_stride() {
+    let records = corner();
+    let mut previous = records[0].1;
+    let mut last = previous;
+    let mut caught = [false; 2];
+    // Each of these intervals spans two ordinary 20 Hz ticks, even
+    // with the full crowd push. Check the step as well as the gap.
+    let two_steps =
+        (2. * (sim::WALK_SPEED_MPS + sim::AVOID_PUSH_MPS) * sim::MOVEMENT_TICK_SECONDS) as f32;
+    replay_walk(&records, |k, raw, _, shown| {
+        if k == 31 || k == 56 {
+            let (case, i, j, start, end) = if k == 31 {
+                (0, 2, 7, 1.147, 1.043)
+            } else {
+                (1, 4, 5, 1.098, 0.913)
+            };
+            assert_eq!(records[k].0 - records[k - 1].0, 100_000);
+            assert!((previous[i].distance(previous[j]) - start).abs() < 0.001);
+            assert!((raw[i].distance(raw[j]) - end).abs() < 0.001);
+            assert!(last[i].distance(last[j]) >= 0.65);
+            assert!(shown[i].distance(shown[j]) >= 0.65);
+            for walker in [i, j] {
+                assert!(raw[walker].distance(previous[walker]) > 0.10);
+                let step = shown[walker].distance(last[walker]);
+                assert!(step < two_steps, "visitor {walker} moved {step} m at {k}");
+            }
+            caught[case] = true;
+        }
+        previous = raw;
+        last = shown;
+    });
+    assert_eq!(caught, [true; 2]);
+}
+
+#[test]
 fn earlier_and_later_starts_clear_all_eight_visitors_in_both_directions() {
     check_timings(&departure());
     check_timings(&passage());
+    check_timings(&corner());
 }
 
 fn check_timings(records: &[(u64, [Vec3; 8])]) {
@@ -1025,6 +1067,16 @@ fn check_timings(records: &[(u64, [Vec3; 8])]) {
         [0, 0, -1, -3, 2, -1, 1, 3],
         // Gile passes Limeburn as the latter turns in towards the wall.
         [0, 0, 1, 3, 0, 0, -1, 1],
+        // The seven orders that reduced clearance when independently
+        // shifting each visitor by up to three recorded frames. Include
+        // both directions even when only one had lost space.
+        [3, -2, 0, 2, 2, 2, -3, 3],
+        [1, 2, 3, -2, -3, 0, 0, 3],
+        [-1, 2, 0, 2, -2, 3, -3, 0],
+        [3, 1, 2, 0, -1, 0, -2, -1],
+        [3, -1, -3, 2, -1, -3, 3, -1],
+        [-3, -3, -3, -1, -1, -2, -3, -3],
+        [-3, 0, 3, 3, -2, 3, -1, -2],
     ] {
         for reverse in [false, true] {
             let mut visitors = Visitors::default();

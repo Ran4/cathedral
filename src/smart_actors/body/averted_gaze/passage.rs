@@ -23,19 +23,20 @@ type Frame = [Option<Step>; COUNT];
 pub(crate) struct Visitors {
     last: Frame,
     here: Frame,
-    trace: bool,
+    trace: Option<f64>,
 }
 
 impl Visitors {
     pub(in crate::smart_actors) fn begin(&mut self, _now: f64, snap: bool) {
         #[cfg(debug_assertions)]
         {
-            self.trace = std::env::var("CATHEDRAL_DRIVE_LANTHORN").as_deref() == Ok("1")
-                && super::private_drive();
+            self.trace = (std::env::var("CATHEDRAL_DRIVE_LANTHORN").as_deref() == Ok("1")
+                && super::private_drive())
+            .then_some(_now);
             // GlobalTransform and joints at the screenshot are from the
             // previous animation pass. Compare them to that same sweep
             // without either corner correction, never to the newest tick.
-            if self.trace {
+            if self.trace.is_some() {
                 for (i, entry) in self.here.iter().enumerate() {
                     if let Some(s) = entry {
                         debug!(target: "lanthorn_motion", seconds = _now, actor = PAIRS[i/2][i%2].0,
@@ -54,7 +55,9 @@ impl Visitors {
     fn slot(&self, id: &ActorId, position: Vec3) -> Option<usize> {
         // Leave the ordinary walk alone. Include a stationary neighbour
         // just beyond the end of the correction when testing clearance.
-        if !self.trace && position.xz().distance_squared(LANTHORN) > (LAST_STEPS + 2.).powi(2) {
+        if self.trace.is_none()
+            && position.xz().distance_squared(LANTHORN) > (LAST_STEPS + 2.).powi(2)
+        {
             return None;
         }
         member(id).map(|(pair, side)| pair * 2 + side)
@@ -107,7 +110,7 @@ impl Visitors {
     }
 
     pub(in crate::smart_actors) fn make_room(&mut self) -> impl Iterator<Item = (Entity, Vec2)> {
-        separate(&self.last, &mut self.here);
+        separate(&self.last, &mut self.here, self.trace);
         self.here
             .iter()
             .flatten()
@@ -142,10 +145,10 @@ impl Foot {
         let raw = start.raw.lerp(end.raw.xz(), t);
         let distance = raw.distance(LANTHORN);
         let offset = raw.distance(path);
-        // Shed the sidestep in proportion to the correction still left.
-        // Waiting for the last step to clamp it caused a visible lurch.
+        // Give back the sidestep before we run out of pavement. When
+        // half the wall correction remains, keep a quarter of the sway.
         let keep = (offset / self.offset.max(1e-5)).min(1.);
-        let side = (self.shown - self.path).move_towards(Vec2::ZERO, 0.30 * raw.distance(self.raw));
+        let side = (self.shown - self.path).move_towards(Vec2::ZERO, 0.35 * raw.distance(self.raw));
         // The wall row has to cross the mouth of the other row. Let it
         // yield sooner. Both budgets vanish at the stand and on the street.
         let reach = match passage {
@@ -160,7 +163,7 @@ impl Foot {
         *self = Self {
             raw,
             path,
-            shown: path + keep * side,
+            shown: path + keep * keep * side,
             room,
             distance,
             inward: self.distance - distance,
@@ -169,7 +172,7 @@ impl Foot {
         self.limit();
     }
 
-    fn share(&mut self, other: &mut Self, width: f32, stands: Vec2) -> bool {
+    fn share(&mut self, other: &mut Self, width: f32, stands: Vec2, turn_step: f32) -> bool {
         let room = self.room + other.room;
         if room == 0. {
             return false;
@@ -190,8 +193,11 @@ impl Foot {
         if nearer > TURN && raw.length_squared() < 1. {
             let axis = raw.normalize_or(n);
             let left = self.offset.max(other.offset);
-            let along = width.min(raw.length()) - 1.2 * (left - 0.30).max(0.);
-            let missing = along - apart.dot(axis);
+            // Start turning into street order a full body spacing out.
+            // A change of bearing must not swap sides in one pass. Only
+            // the turn is gradual. The clearance above still applies now.
+            let along = width.min(raw.length()) - 0.40 * (left - width).max(0.);
+            let missing = (along - apart.dot(axis)).min(turn_step);
             if missing > need {
                 need = missing;
                 n = axis;
@@ -227,12 +233,13 @@ impl Foot {
     }
 }
 
-fn separate(last: &Frame, here: &mut Frame) {
+fn separate(last: &Frame, here: &mut Frame, _from_seconds: Option<f64>) {
     // Slots are in PAIRS order, independent of how ECS visits the roots.
     // Keep the side acquired on the preceding step, including when both
     // uncorrected centres coincide. No history survives a replacement.
     let mut before = [Foot::default(); COUNT];
     let mut stride = 0.0_f32;
+    let mut active = false;
     for (i, entry) in here.iter().enumerate() {
         let Some(s) = entry else { continue };
         let from = last[i]
@@ -247,13 +254,17 @@ fn separate(last: &Frame, here: &mut Frame) {
             offset: from.raw.xz().distance(from.path.xz()),
             ..default()
         };
-        if s.path != s.raw || from.path != from.raw {
+        active |= s.path != s.raw || from.path != from.raw;
+        // A visitor on the ordinary pavement can step towards another
+        // who is still turning, even when only the former gets a tick.
+        // Use the same neighbourhood when recording distant roots.
+        if s.raw.xz().distance_squared(LANTHORN) < (LAST_STEPS + 1.).powi(2) {
             stride = stride
                 .max(s.raw.distance(from.raw))
                 .max(s.path.distance(from.path));
         }
     }
-    if stride == 0. {
+    if !active || stride == 0. {
         for (i, s) in here.iter_mut().enumerate() {
             if let Some(s) = s
                 && s.path != s.raw
@@ -267,6 +278,7 @@ fn separate(last: &Frame, here: &mut Frame) {
     // One slow render frame can span several engine ticks. Take small
     // steps rather than finding a new side from two crossed endpoints.
     let count = (stride / 0.04).ceil() as usize;
+    let turn_step = 0.20 * stride / count as f32;
     let mut feet = before;
     for k in 1..=count {
         let t = k as f32 / count as f32;
@@ -296,11 +308,23 @@ fn separate(last: &Frame, here: &mut Frame) {
                         // of the one turning into a place by the wall.
                         stands += stands.perp();
                     }
-                    changed |= tail[0].share(b, width, stands);
+                    changed |= tail[0].share(b, width, stands, turn_step);
                 }
             }
             if !changed {
                 break;
+            }
+        }
+        // The substeps are internal, not extra renders. The last part
+        // becomes the next propagated sample after `from_seconds`.
+        #[cfg(debug_assertions)]
+        if let Some(from_seconds) = _from_seconds {
+            for (i, foot) in feet.iter().enumerate() {
+                if here[i].is_some() {
+                    debug!(target: "lanthorn_path", from_seconds = from_seconds, part = k, total = count,
+                        actor = PAIRS[i/2][i%2].0, raw_x = foot.raw.x, raw_z = foot.raw.y,
+                        x = foot.shown.x, z = foot.shown.y, "Lanthorn substep");
+                }
             }
         }
     }

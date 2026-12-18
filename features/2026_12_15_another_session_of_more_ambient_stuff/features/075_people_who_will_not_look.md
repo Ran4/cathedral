@@ -1,7 +1,7 @@
-Status: In progress (2026-12-18). Both principal encounters were visible
-on `deb801e`. Twelve of fourteen focused tests passed. Two movement tests
-and the full-city departure check failed. A local correction and a
-fifteenth test await integrated verification.
+Status: In progress (2026-12-18). On `91cf94c` all 15 focused tests passed.
+Both principal encounters were visible. The full-city check failed on
+the way out. The revised transition and a sixteenth test await a new
+integrated run.
 
 # 75. People who will not look
 
@@ -58,8 +58,8 @@ transept covers that point. Neither a visible head nor a direction between
 the two people exists there. Warin draws water on his way to prayers.
 At 11:20:11 he was still 269.79 m from Rohese on the shortened day.
 
-The renderer moves only these eight visitors, only where their bodies
-would touch the stone on the final 4.4 m of the approach. Each has a place
+The renderer moves only these eight visitors at the masonry and the row
+beside it on the final 4.4 m of the approach. Each has a place
 on the pavement next to the corner. At the shared node the largest offset
 is 3.98 m. The two principal pairs stand 2.18 m and 2.04 m apart.
 The same projection applies to a new body, a snapshot and both ends of a
@@ -168,10 +168,59 @@ unmodified lane. The wall row retains the stagger from the crowd.
 On the way in, the walker going deeper passes on the open side.
 The standing places, gaze rules and engine paths are unchanged.
 
-The new test replays 96 frames of the latest departure including the
+The fifteenth test replays 96 frames of that departure including the
 return to ordinary positions. Both recordings also exercise six start
 orders in both directions. Offline geometry predicts no new crowding
 or jumps in these cases. Independently shifting all eight people can
 still produce abrupt steps or close passes in artificial combinations.
 Recheck the recorded walks, actual heads and uninterrupted movement
 trace in the next full-city run.
+
+## A sideways step at the wall
+
+On `91cf94c`, `ambient-075-passage-20261218-01` passed 35 of 35 tests.
+I reviewed the 25 images. The silent Pikes were 2.04 m apart with both
+chins raised. Warin and Rohese Skell went from 7.86 m apart to 2.36 m
+at 11:58:50, looking away with chins up, then back to ordinary gaze.
+The street views show each recovery separately. The Pikes stayed close.
+
+The check exited 1. Across 1,392 frames and 28 pairings no displayed
+position made existing crowding worse or introduced a new close pass.
+However, in 100 ms of animation time at 12:00:55–12:00:58, Dunstan Pike
+moved 0.527 m against an unadjusted 0.148 m. Limeburn moved 0.388 m
+against 0.191 m, almost backwards. Crake later moved 0.389 m against
+0.134 m. Pike and Limeburn were 0.660 and 0.749 m apart in the two
+frames. The 0.533 m minimum was an estimate along the straight chord.
+Neither screenshot caught that interval. The 0.60 m clearance measures
+root spacing. It cannot establish contact between animated limbs.
+
+The wall blend now starts a shoulder earlier and tapers back to the
+same pavement. A visitor returns the sidestep gradually as space opens.
+The turn into street order is limited at each substep while the full
+clearance still applies. A neighbour already on the pavement can also
+move towards a visitor between that visitor's own ticks. The standing
+places, heads, heights and unmodified street remain the same.
+
+The new test uses 100 more recorded frames. Gile and Hobbe leave
+together ahead of Dunstan Pike. Check both 100 ms intervals above
+and all crossings. The three recordings now cover 13 start orders
+each way, including all seven that previously lost clearance under
+independent shifts of up to three frames.
+
+Offline geometry using the original samples predicts displacements of
+0.228 m for Pike, 0.119 m for Limeburn and 0.233 m for Crake. Across 30
+sets of shifts per recording each way (180 combinations), the projection
+adds no close passes. In one artificial order Hobbe and Limeburn come
+within 0.438 m on the street, where their positions are unmodified.
+Their closest projected gap in the three recorded walks is 0.870 m.
+The longest estimated quarter step along the internal path is 0.1988 m
+against 0.20 m. This leaves little margin. The shifts combine observed
+motions without recomputing crowd reactions. Reversed walks are artificial.
+These estimates give no frequency of occurrence in play.
+
+Repeat the hidden full-city check from the same departure checkpoint.
+Compare actual propagated steps, the sum of their internal segment
+lengths and the straight chords separately. Match each substep to the
+unmodified motion at the same fraction, and its endpoint to the next
+propagated pose. Recheck both meetings and the individual recoveries
+by eye.
