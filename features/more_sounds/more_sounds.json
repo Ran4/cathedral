@@ -4899,7 +4899,7 @@
       "playback_mode": "one_shot",
       "suggested_duration_seconds": 3,
       "id": "snd_242_gradine_pigeon_flush",
-      "implemented_in_game": false
+      "implemented_in_game": true
     },
     {
       "sound_name": "Sparrows under the Eaves",

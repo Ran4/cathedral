@@ -30,6 +30,7 @@ mod inventory_ui;
 mod journal_ui;
 mod lamps;
 mod microphone;
+mod pigeons;
 mod sound;
 mod speech;
 pub(crate) mod targeting;
@@ -1020,6 +1021,7 @@ impl Plugin for SmartActorsPlugin {
                     lamps::sync_lamp_props,
                 ),
             );
+        pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {
             app.add_systems(

@@ -156,7 +156,7 @@ impl Plugin for DrivePlugin {
             shot_saved: None,
             pressed_key: None,
             pressed_button: None,
-            held_key: None,
+            held_keys: Vec::new(),
         })
         .add_systems(
             PreUpdate,
@@ -199,12 +199,13 @@ enum Action {
     /// (negative: back toward its start), as `wheel 1000` reaches the foot of
     /// the journal's Case page.
     Wheel(f32),
-    /// Hold a key down for a duration (e.g. `hold KeyW 20` walks forward for
-    /// 20 s). The scheduler waits out the hold like a `sleep`, so the next
-    /// action fires after release.
+    /// Hold a key or chord for a duration. `hold KeyW 20` walks forward,
+    /// `hold-sim ShiftLeft+KeyW 0.4` sprints for 0.4 simulation seconds
+    /// even when the frame catch-up limit slows the virtual clock.
     Hold {
-        key: KeyCode,
+        keys: Vec<KeyCode>,
         seconds: f64,
+        simulated: bool,
     },
     /// Inject text as a raw `KeyboardInput` message, the stream the chat box
     /// reads. `;` cannot appear in the text — it separates script actions.
@@ -312,7 +313,19 @@ impl Action {
             Self::Key(key) => format!("key {key:?}"),
             Self::Mouse(button) => format!("mouse {button:?}"),
             Self::Wheel(lines) => format!("wheel {lines}"),
-            Self::Hold { key, seconds } => format!("hold {key:?} {seconds}"),
+            Self::Hold {
+                keys,
+                seconds,
+                simulated,
+            } => {
+                let verb = if *simulated { "hold-sim" } else { "hold" };
+                let chord = keys
+                    .iter()
+                    .map(|k| format!("{k:?}"))
+                    .collect::<Vec<_>>()
+                    .join("+");
+                format!("{verb} {chord} {seconds}")
+            }
             Self::Type(text) => format!("type {text}"),
             Self::Click(name) => format!("click {name}"),
             Self::Shot(name) => format!("shot {name}"),
@@ -403,16 +416,21 @@ fn parse_statement(statement: &str) -> Result<Action, String> {
             Ok(lines) if lines.is_finite() && lines != 0.0 => Ok(Action::Wheel(lines)),
             _ => Err(format!("`wheel` needs a number of lines, got `{statement}`")),
         },
-        "hold" => {
+        "hold" | "hold-sim" => {
             let (key_name, duration) = argument
                 .split_once(char::is_whitespace)
-                .ok_or_else(|| format!("`hold` needs a key and seconds in `{statement}`"))?;
-            let key = keycode_from_name(key_name.trim())
+                .ok_or_else(|| format!("`{verb}` needs a key and seconds in `{statement}`"))?;
+            let keys = key_name
+                .split('+')
+                .map(keycode_from_name)
+                .collect::<Option<Vec<_>>>()
                 .ok_or_else(|| format!("unknown key code `{key_name}` in `{statement}`"))?;
             match duration.trim().parse::<f64>() {
-                Ok(seconds) if seconds.is_finite() && seconds > 0.0 => {
-                    Ok(Action::Hold { key, seconds })
-                }
+                Ok(seconds) if seconds.is_finite() && seconds > 0.0 => Ok(Action::Hold {
+                    keys,
+                    seconds,
+                    simulated: verb == "hold-sim",
+                }),
                 _ => Err(format!("bad hold duration `{duration}` in `{statement}`")),
             }
         }
@@ -779,10 +797,7 @@ enum Directive {
     PressKey(KeyCode),
     PressMouse(MouseButton),
     Wheel(f32),
-    Hold {
-        key: KeyCode,
-        until: f64,
-    },
+    Hold(Vec<KeyCode>),
     Type(String),
     Click(String),
     Shot(String),
@@ -874,6 +889,12 @@ impl Scheduler {
         std::mem::take(&mut self.log)
     }
 
+    // Both the scheduler and the injected keys must finish a hold on the
+    // same frame, including consecutive holds sharing a key.
+    fn waiting(&self, now: f64, sim_now: f64) -> bool {
+        now < self.next_at || self.sim_deadline.is_some_and(|deadline| sim_now < deadline)
+    }
+
     /// `online` is `None` when the smart-actor runtime does not exist (actors
     /// disabled in config), `Some(ready)` otherwise. `shot_saved` reports
     /// whether the most recently requested screenshot has reached disk.
@@ -924,7 +945,7 @@ impl Scheduler {
             self.next_at = now + ACTION_SPACING;
             return None;
         }
-        if now < self.next_at {
+        if self.waiting(now, sim_now) {
             return None;
         }
         let Some(action) = self.actions.get(self.index).cloned() else {
@@ -937,12 +958,18 @@ impl Scheduler {
             Action::Key(key) => Some(Directive::PressKey(key)),
             Action::Mouse(button) => Some(Directive::PressMouse(button)),
             Action::Wheel(lines) => Some(Directive::Wheel(lines)),
-            Action::Hold { key, seconds } => {
-                self.next_at = now + seconds;
-                Some(Directive::Hold {
-                    key,
-                    until: now + seconds,
-                })
+            Action::Hold {
+                keys,
+                seconds,
+                simulated,
+            } => {
+                if simulated {
+                    self.next_at = now;
+                    self.sim_deadline = Some(sim_now + seconds);
+                } else {
+                    self.next_at = now + seconds;
+                }
+                Some(Directive::Hold(keys))
             }
             Action::Type(text) => Some(Directive::Type(text)),
             Action::Click(name) => Some(Directive::Click(name)),
@@ -1030,9 +1057,8 @@ struct DriveState {
     pressed_key: Option<KeyCode>,
     /// Likewise the mouse button injected last frame.
     pressed_button: Option<MouseButton>,
-    /// A `hold` in progress: no device backs the key, so `ButtonInput` keeps
-    /// it pressed on its own until this releases it at the deadline.
-    held_key: Option<(KeyCode, f64)>,
+    /// No device backs these keys. Release the chord at its deadline.
+    held_keys: Vec<KeyCode>,
 }
 
 fn select_resident(world: &cathedral_sim::World, selector: &str, from: Vec3) -> Option<String> {
@@ -1168,17 +1194,21 @@ fn run_drive_script(
     }
 
     let now = time.elapsed_secs_f64();
-    if let Some((key, until)) = state.held_key {
-        if now >= until {
-            keys.release(key);
-            state.held_key = None;
+    let sim_now = sim_time.elapsed_secs_f64();
+    if !state.held_keys.is_empty() {
+        if !state.scheduler.waiting(now, sim_now) {
+            for key in state.held_keys.drain(..) {
+                keys.release(key);
+            }
         } else {
             // Re-assert every frame: a window focus loss makes Bevy
             // release_all() the keyboard, which would silently end the hold
             // while the evidence log still claims a full walk. `press` only
             // sets `just_pressed` on the released→pressed transition, so
             // re-asserting an already-held key is free.
-            keys.press(key);
+            for &key in &state.held_keys {
+                keys.press(key);
+            }
         }
     }
     let online = runtime
@@ -1190,10 +1220,9 @@ fn run_drive_script(
         .as_ref()
         .is_none_or(|saved| saved.load(Ordering::Acquire));
 
-    let directive =
-        state
-            .scheduler
-            .tick_clocks(now, sim_time.elapsed_secs_f64(), online, shot_saved);
+    let directive = state
+        .scheduler
+        .tick_clocks(now, sim_now, online, shot_saved);
     if !state.scheduler.awaiting_shot {
         state.shot_saved = None;
     }
@@ -1217,9 +1246,11 @@ fn run_drive_script(
             wheel.unit = MouseScrollUnit::Line;
             wheel.delta = Vec2::new(0.0, -lines);
         }
-        Some(Directive::Hold { key, until }) => {
-            keys.press(key);
-            state.held_key = Some((key, until));
+        Some(Directive::Hold(held)) => {
+            for &key in &held {
+                keys.press(key);
+            }
+            state.held_keys = held;
         }
         Some(Directive::Type(text)) => match windows.single() {
             // One raw keyboard message carrying the whole string: the chat box
@@ -2012,6 +2043,31 @@ mod tests {
             scheduler.drain_log(),
             vec!["[drive] 0.5s key Escape", "[drive] 1.0s key KeyZ"]
         );
+    }
+
+    #[test]
+    fn pigeon_sprint_holds_shift_and_walk_for_the_same_interval() {
+        let actions = parse_script("hold-sim ShiftLeft+KeyW 0.5; hold KeyW 1; quit").unwrap();
+        let mut scheduler = Scheduler::new(actions);
+        assert_eq!(
+            scheduler.tick_clocks(0.5, 0.25, None, true),
+            Some(Directive::Hold(vec![KeyCode::ShiftLeft, KeyCode::KeyW]))
+        );
+        assert!(scheduler.waiting(2.0, 0.74));
+        assert_eq!(scheduler.tick_clocks(2.0, 0.74, None, true), None);
+        assert!(!scheduler.waiting(2.1, 0.75));
+        assert_eq!(
+            scheduler.tick_clocks(2.1, 0.75, None, true),
+            Some(Directive::Hold(vec![KeyCode::KeyW]))
+        );
+        assert!(scheduler.waiting(3.0, 0.80));
+        assert!(!scheduler.waiting(3.1, 0.81));
+        assert_eq!(
+            scheduler.tick_clocks(3.1, 0.81, None, true),
+            Some(Directive::Quit)
+        );
+        assert!(parse_script("hold ShiftLeft+ 1").is_err());
+        assert!(parse_script("hold ShiftLeft+NoSuchKey 1").is_err());
     }
 
     #[test]

@@ -2,9 +2,9 @@
   "schema_version": 1,
   "source_catalog": "more_sounds.json",
   "workflow": "Implement the selected sounds in the game using each generated_audio.path when present, then set implemented_in_game to true. The workbench reconciles true flags back into more_sounds.json.",
-  "selected_count": 55,
-  "implemented_count": 55,
-  "generated_count": 55,
+  "selected_count": 56,
+  "implemented_count": 56,
+  "generated_count": 56,
   "selected_sound_ids": [
     "snd_001_soft_shoes_on_dry_cobbles",
     "snd_034_dusty_workshop_cough",
@@ -31,6 +31,7 @@
     "snd_207_three_curb_crossed_buckets",
     "snd_243_sparrows_under_the_eaves",
     "snd_241_north_tower_ravens",
+    "snd_242_gradine_pigeon_flush",
     "snd_244_swallows_over_a_court",
     "snd_245_river_gulls_at_the_outer_wharf",
     "snd_246_market_dog_warning_bark",
@@ -778,6 +779,35 @@
         "size_bytes": 2116878,
         "modified_ns": 1784719784852757609,
         "path": "generated/snd_241_north_tower_ravens.wav"
+      }
+    },
+    {
+      "sound_name": "Gradine Pigeon Flush",
+      "category": "Animals & Urban Nature",
+      "description": "A small ground flock erupts from the steps in layered wings, with a few stone-foot scrapes and no heroic bird swarm.",
+      "tags": [
+        "animal",
+        "nature",
+        "exterior",
+        "cathedral",
+        "crowd",
+        "day",
+        "one-shot"
+      ],
+      "game_placement": "Trigger when the player, cart, procession, or crowd crosses a pigeon cluster on the Gradine and major squares.",
+      "generation_prompt": "Eight or ten city pigeons suddenly taking flight from broad limestone steps, layered close wingbeats, feet scraping stone and a few coos. Isolated one-shot with a clean attack and the full natural decay; no music, no electronic effects, and no modern machinery.",
+      "playback_mode": "one_shot",
+      "suggested_duration_seconds": 3,
+      "id": "snd_242_gradine_pigeon_flush",
+      "implemented_in_game": true,
+      "generated_audio": {
+        "sound_id": "snd_242_gradine_pigeon_flush",
+        "filename": "snd_242_gradine_pigeon_flush.mp3",
+        "url": "/generated/snd_242_gradine_pigeon_flush.mp3?v=1784755243842240707",
+        "media_type": "audio/mpeg",
+        "size_bytes": 48945,
+        "modified_ns": 1784755243842240707,
+        "path": "generated/snd_242_gradine_pigeon_flush.mp3"
       }
     },
     {

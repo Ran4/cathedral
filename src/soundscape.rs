@@ -177,6 +177,10 @@ const GATE_GEESE_ANCHORS: [Vec3; 4] = [
 /// debounce, delays, loop lifetime and ducking.  Positions are world metres.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub(crate) enum SoundscapeCue {
+    /// One cluster of wings, at the feet of the flock taking off.
+    PigeonFlush {
+        position: Vec3,
+    },
     MarketCry {
         position: Vec3,
     },
@@ -661,9 +665,10 @@ enum SoundscapeSound {
     SevenLoftsGrain,
     GatekeeperKeyRing,
     StoneHouseCellDoor,
+    PigeonFlush,
 }
 
-const ALL_SOUNDS: [SoundscapeSound; 55] = [
+const ALL_SOUNDS: [SoundscapeSound; 56] = [
     SoundscapeSound::CobbleFootstep,
     SoundscapeSound::WorkshopCough,
     SoundscapeSound::EveningYawn,
@@ -719,9 +724,10 @@ const ALL_SOUNDS: [SoundscapeSound; 55] = [
     SoundscapeSound::SevenLoftsGrain,
     SoundscapeSound::GatekeeperKeyRing,
     SoundscapeSound::StoneHouseCellDoor,
+    SoundscapeSound::PigeonFlush,
 ];
 
-const SOUND_DESCRIPTORS: [SoundDescriptor; 55] = [
+const SOUND_DESCRIPTORS: [SoundDescriptor; 56] = [
     descriptor(
         SoundscapeSound::CobbleFootstep,
         "snd_001_soft_shoes_on_dry_cobbles.mp3",
@@ -1177,6 +1183,14 @@ const SOUND_DESCRIPTORS: [SoundDescriptor; 55] = [
         34.0,
         0.4,
     ),
+    descriptor(
+        SoundscapeSound::PigeonFlush,
+        "snd_242_gradine_pigeon_flush.mp3",
+        ClipMode::OneShot,
+        0.62,
+        24.0,
+        0.18,
+    ),
 ];
 
 const fn descriptor(
@@ -1593,6 +1607,10 @@ fn ingest_soundscape_cues(
     let now = time.elapsed_secs_f64();
     for cue in cues.read().copied() {
         match cue {
+            SoundscapeCue::PigeonFlush { position } => {
+                // The flock owns the edge. A turn lasts longer than the clip.
+                scheduled.push(now, SoundscapeSound::PigeonFlush, position);
+            }
             SoundscapeCue::MarketCry { position } => {
                 let key = positional_cooldown_key(SoundscapeSound::WaresCall, position, 8.0);
                 if cooldowns.allow(key, now, 10.0) {
@@ -4150,8 +4168,77 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pigeon_flush_decodes_once_at_takeoff_and_ducks_under_speech() {
+        use bevy::audio::{Decodable, PlaybackMode, Source};
+        use std::time::Duration;
+
+        // Use the real decoder and mixer, without AudioPlugin or an output device.
+        let sound = SoundscapeSound::PigeonFlush;
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(sound.asset_path());
+        assert_eq!(sound.descriptor().file, "snd_242_gradine_pigeon_flush.mp3");
+        let clip = AudioSource {
+            bytes: std::fs::read(file).unwrap().into(),
+        };
+        let decoder = clip.decoder();
+        let rate = decoder.sample_rate().get() as f32 * decoder.channels().get() as f32;
+        let samples: Vec<_> = decoder.collect();
+        assert!((2.8..3.3).contains(&(samples.len() as f32 / rate)));
+        assert!(samples.iter().map(|x| x * x).sum::<f32>() / rate > 0.00001);
+
+        let mut sources = Assets::<AudioSource>::default();
+        let handle = sources.add(clip);
+        let mut app = App::new();
+        app.insert_resource(sources)
+            .insert_resource(SoundscapeAssets(HashMap::from([(sound, handle.clone())])))
+            .init_resource::<Time>()
+            .init_resource::<AudioActivity>()
+            .init_resource::<ScheduledSounds>()
+            .init_resource::<CueCooldowns>()
+            .init_resource::<WellSoundState>()
+            .init_resource::<WorkSoundState>()
+            .add_message::<SoundscapeCue>()
+            .add_systems(
+                Update,
+                (
+                    ingest_soundscape_cues,
+                    spawn_due_sounds,
+                    update_playing_one_shots,
+                )
+                    .chain(),
+            );
+        let position = Vec3::new(0.1, 0.25, 129.);
+        app.world_mut()
+            .write_message(SoundscapeCue::PigeonFlush { position });
+        app.update();
+        let mut playing = app.world_mut().query::<(
+            &AudioPlayer,
+            &PlaybackSettings,
+            &Transform,
+            &PlayingSoundscapeOneShot,
+        )>();
+        let (source, settings, origin, mix) = playing.single(app.world()).unwrap();
+        assert_eq!(source.0, handle);
+        assert_eq!(origin.translation, position);
+        assert!(matches!(settings.mode, PlaybackMode::Despawn) && settings.spatial);
+        assert_eq!(settings.spatial_scale.unwrap().0, spatial_scale(24.).0);
+        assert_eq!((settings.speed, settings.volume.to_linear()), (1., 0.62));
+        assert_eq!(mix.current_gain, 0.62);
+        for (busy, ms, range) in [(true, 300, 0.11..0.15), (false, 1100, 0.53..0.58)] {
+            app.world_mut().resource_mut::<AudioActivity>().busy = busy;
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_millis(ms));
+            app.update();
+            let (_, _, _, mix) = playing.single(app.world()).unwrap();
+            assert!(range.contains(&mix.current_gain));
+        }
+    }
+
+    #[test]
     fn every_route_has_a_unique_asset_and_the_right_container() {
-        assert_eq!(ALL_SOUNDS.len(), 55);
+        assert_eq!(ALL_SOUNDS.len(), 56);
         let mut files = HashSet::new();
         for (index, sound) in ALL_SOUNDS.into_iter().enumerate() {
             let descriptor = sound.descriptor();
@@ -4176,7 +4263,7 @@ mod tests {
 
     #[test]
     fn every_descriptor_points_at_a_nonempty_reviewed_asset() {
-        let assets: [&[u8]; 55] = [
+        let assets: [&[u8]; 56] = [
             include_bytes!("../assets/sounds/soundscape/snd_001_soft_shoes_on_dry_cobbles.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_034_dusty_workshop_cough.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_037_end_of_day_yawn.mp3"),
@@ -4238,6 +4325,7 @@ mod tests {
             include_bytes!("../assets/sounds/soundscape/snd_340_seven_lofts_grain_interior.wav"),
             include_bytes!("../assets/sounds/soundscape/snd_065_gatekeepers_key_ring.mp3"),
             include_bytes!("../assets/sounds/soundscape/snd_080_stone_house_cell_door.mp3"),
+            include_bytes!("../assets/sounds/soundscape/snd_242_gradine_pigeon_flush.mp3"),
         ];
         for (sound, bytes) in ALL_SOUNDS.into_iter().zip(assets) {
             assert!(
@@ -4268,7 +4356,7 @@ mod tests {
         let sounds = manifest["sounds"]
             .as_array()
             .expect("manifest sounds is an array");
-        assert_eq!(manifest["implemented_count"], 55);
+        assert_eq!(manifest["implemented_count"], 56);
         let manifested_ids: HashSet<_> = sounds
             .iter()
             .filter_map(|sound| {
