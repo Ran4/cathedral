@@ -5,7 +5,7 @@ use cathedral_sim::{
     GestureKind, Presence, WALK_Y,
     round::{
         self,
-        procession::{BEARERS, PILGRIM, PROVOST, WAIT, WATCH, doors, square},
+        procession::{BEARERS, PILGRIM, PROVOST, QUEUE, WAIT, WATCH, doors, square},
     },
 };
 
@@ -19,6 +19,13 @@ fn waning(day: i64) -> City {
     // At most eight 50 ms slices, including while crossing the city.
     city.step_seconds = WALK_STEP;
     city
+}
+
+fn clear_weather(city: &mut City) {
+    city.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
 }
 
 fn check_posts(city: &City) -> BTreeSet<ActorId> {
@@ -66,6 +73,11 @@ fn record(dir: &Option<PathBuf>, slot: &str, city: &City) {
         t.weekday.label(),
         city.now
     );
+    println!(
+        "  Ilse {:?}, Dunstan to Gile {:.2} m",
+        city.position_of(PILGRIM),
+        pike_gap(city)
+    );
     if let Some(dir) = dir {
         let game = SaveGame {
             checkpoint: city.engine.checkpoint(city.now),
@@ -82,9 +94,86 @@ fn at(city: &City, mark: fn(usize) -> Vec3) -> bool {
         .all(|(i, &who)| city.position_of(who).distance(mark(i)) <= 0.08)
 }
 
+fn pike_gap(city: &City) -> f64 {
+    city.position_of("amt4p").distance(city.position_of("a2gpk"))
+}
+
+fn describe(city: &City, who: &str) -> String {
+    let actor = &city.engine.world().characters[who];
+    let errand = city.engine.round().errand_debug(actor.id());
+    format!(
+        "{who} at {:.2}s {:?}, hunger {:.1}, walking {}, {errand:?}",
+        city.now,
+        actor.position_m(),
+        actor.needs().hunger,
+        actor.is_walking(),
+    )
+}
+
+// The pilgrim can miss an early pass. Follow the real meal and walk
+// instead of assuming she has waited on the square since the bell.
+#[derive(Debug, Default)]
+struct Pilgrim {
+    ate: bool,
+    queued: bool,
+    followed: bool,
+    waiting_since: Option<f64>,
+}
+
+impl Pilgrim {
+    fn observe(&mut self, city: &City) {
+        let world = city.engine.world();
+        let ilse = &world.characters[PILGRIM];
+        let p = ilse.position_m();
+        if !self.ate && ilse.needs().hunger >= cathedral_sim::HUNGER_HUNGRY {
+            // She can also buy food when the street passes the Wickmarket.
+            // Prove the gauge rose, and report where it happened.
+            let home = world.places.home_of(ilse.id()).unwrap().point;
+            self.ate = true;
+            println!(
+                "  supper {:.2} m from home: {}",
+                p.distance(home),
+                describe(city, PILGRIM)
+            );
+        }
+        // Arrival and the fifth cue can share one poll. In that case the
+        // new walk is already queued but the feet have not moved yet.
+        if self.ate && !self.queued && p.distance(QUEUE) <= 0.08 {
+            self.queued = true;
+            println!("  queue {}", describe(city, PILGRIM));
+        }
+        if city.engine.round().procession_pose().is_none() {
+            return;
+        }
+        let last = &world.characters[BEARERS[3]];
+        if self.queued && !self.followed && p.z < QUEUE.z - 0.1 {
+            assert!(
+                last.is_walking() && p.z > last.position_m().z + 1.0,
+                "Ilse overtook the file: {:?}, Dunstan {:?}",
+                p,
+                last.position_m()
+            );
+            assert!(ilse.is_walking() && (ilse.speed() - 1.4).abs() < 1e-6);
+            self.followed = true;
+            println!("  following {}", describe(city, PILGRIM));
+        }
+        let waiting = !ilse.is_walking() && p.distance(WAIT) <= 0.08;
+        if self.waiting_since.is_some() {
+            assert!(
+                waiting,
+                "left before the last return: {}",
+                describe(city, PILGRIM)
+            );
+        } else if self.followed && waiting {
+            self.waiting_since = Some(city.now);
+            println!("  waiting {}", describe(city, PILGRIM));
+        }
+    }
+}
+
 /// Check every sample, including the approaches and the last retreat.
 /// A snap to a mark or a missing leg cannot pass as a walk.
-fn advance(city: &mut City) -> bool {
+fn advance(city: &mut City, pilgrim: &mut Pilgrim) -> bool {
     let cast = [
         BEARERS[0], BEARERS[1], BEARERS[2], BEARERS[3], PROVOST, PILGRIM,
     ];
@@ -99,8 +188,10 @@ fn advance(city: &mut City) -> bool {
     assert_eq!(
         clock(city).office,
         Office::Waning,
-        "ran out of time at {before:?}"
+        "ran out of time: {:?}",
+        cast.map(|who| describe(city, who))
     );
+    pilgrim.observe(city);
     let mut refused = false;
     for message in messages {
         if let EngineMessage::Gesture {
@@ -115,7 +206,23 @@ fn advance(city: &mut City) -> bool {
             assert!(at(city, doors));
             let crake = &world.characters[PROVOST];
             assert!(crake.position_m().distance(WATCH) <= 0.08 && !crake.is_walking());
-            for who in BEARERS.into_iter().chain([PILGRIM]) {
+            let attempt = city.engine.round().procession_pose().unwrap().attempt;
+            let gap = pike_gap(city);
+            println!(
+                "  refusal {attempt} at {:.2}s, Pikes {gap:.2} m apart, Ilse {:?}",
+                city.now, city.position_of(PILGRIM)
+            );
+            assert!(gap >= 6.0, "Dunstan is within averted-gaze range of Gile");
+            if attempt == 4 {
+                assert!(
+                    pilgrim.waiting_since.is_some(),
+                    "missed the fourth pass: {pilgrim:?}, {}",
+                    describe(city, PILGRIM)
+                );
+                assert!(city.position_of(PILGRIM).z > city.position_of(BEARERS[3]).z + 1.0);
+            }
+            let witness = pilgrim.waiting_since.map(|_| PILGRIM);
+            for who in BEARERS.into_iter().chain(witness) {
                 let person = &world.characters[who];
                 assert!(
                     recipient_ids.contains(person.id()),
@@ -133,7 +240,6 @@ fn advance(city: &mut City) -> bool {
                         .segment_walkable_exact(crake.position_m(), person.position_m())
                 );
             }
-            assert!(city.position_of(PILGRIM).distance(WAIT) <= 0.08);
             refused = true;
         }
     }
@@ -223,21 +329,23 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
                 assert!(initial.distance(authored) <= 20.0);
             }
         }
-        city.step(vec![EngineCommand::SetWeatherOverride {
-            kind: WeatherKind::Clear,
-            intensity: None,
-        }]);
+        let mut pilgrim = Pilgrim::default();
+        let ilse = &city.engine.world().characters[PILGRIM];
+        assert!(ilse.needs().hunger < cathedral_sim::HUNGER_HUNGRY);
+        println!("\nDay {day} at the bell: {}", describe(&city, PILGRIM));
+        clear_weather(&mut city);
         assert_eq!(clock(&city).day, day);
+        while city.engine.round().procession_pose().is_none() {
+            assert!(!advance(&mut city, &mut pilgrim));
+        }
+        // The duty has now become the actual assembly post. At the bell
+        // a hungry bearer's first destination can still be their own hearth.
         for (i, who) in BEARERS.iter().enumerate() {
             let id = ActorId::from_raw(*who);
             let post = &city.engine.round().leads_of(&id, clock(&city))[0];
             assert_eq!(post.label, "The Gradine");
             assert_eq!(post.at, square(i));
         }
-        while city.engine.round().procession_pose().is_none() {
-            assert!(!advance(&mut city));
-        }
-        assert!(city.position_of(PILGRIM).z > square(3).z + 1.0);
         if day == 3 {
             record(&dir, "first", &city);
         }
@@ -252,7 +360,7 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
             let mut returning = [false; 4];
             let mut previous = BEARERS.map(|who| city.position_of(who));
             loop {
-                let refusal = advance(&mut city);
+                let refusal = advance(&mut city, &mut pilgrim);
                 let pose = city.engine.round().procession_pose();
                 let file = BEARERS.map(|who| city.position_of(who));
                 if sent.is_some() && at(&city, doors) {
@@ -262,7 +370,8 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
                 }
                 assert!(
                     city.now - start < 60.0,
-                    "pass {attempt} stalled at {file:?}"
+                    "pass {attempt} stalled: {:?}, pose {pose:?}",
+                    BEARERS.map(|who| describe(&city, who))
                 );
                 for (i, &p) in file.iter().enumerate() {
                     if i > 0 {
@@ -290,9 +399,6 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
                     }
                 }
                 previous = file;
-                if attempt > 1 {
-                    assert!(city.position_of(PILGRIM).distance(WAIT) <= 0.08);
-                }
                 if !passed && departed.iter().all(Option::is_some) {
                     assert!(file.windows(2).all(|p| p[1].z - p[0].z > 3.2));
                     for who in BEARERS {
@@ -328,7 +434,11 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
                     assert!(sent.is_none(), "two refusals on pass {attempt}");
                     let pause = city.now - arrived.unwrap();
                     let expected = if attempt == 4 { 5.0 } else { 3.25 };
-                    assert!((expected..=expected + WALK_STEP + 1e-6).contains(&pause));
+                    assert!(
+                        (expected..=expected + WALK_STEP + 1e-6).contains(&pause),
+                        "attempt {attempt}: arrived {arrived:?}, refused at {:.2}s, pause {pause:.2}s",
+                        city.now
+                    );
                     assert!(pose.unwrap().dismissing);
                     sent = Some(city.now);
                     if day == 3 && attempt == 4 {
@@ -345,19 +455,27 @@ fn procession_four_walks_and_four_refusals_on_both_wanings() {
                 }
             }
         }
+        assert!(pilgrim.ate && pilgrim.queued && pilgrim.followed);
+        let waited = city.now - pilgrim.waiting_since.unwrap();
+        assert!(waited > 10.0, "Ilse waited only {waited:.2}s");
+        assert!(city.position_of(PILGRIM).distance(WAIT) <= 0.08);
+        println!("  released after {waited:.2}s: {}", describe(&city, PILGRIM));
         if day == 3 {
             record(&dir, "clear", &city);
         }
         let mut through = false;
         for _ in 0..24 {
-            assert!(!advance(&mut city));
+            assert!(!advance(&mut city, &mut pilgrim));
             assert_eq!(city.engine.round().procession_pose(), None);
-            through |= city.position_of(PILGRIM).z < 84.0;
+            if !through && city.position_of(PILGRIM).z < 84.0 {
+                println!("  through {}", describe(&city, PILGRIM));
+                through = true;
+            }
         }
         assert!(
             through,
-            "Ilse is still waiting at {:?}",
-            city.position_of(PILGRIM)
+            "Ilse is still waiting: {}",
+            describe(&city, PILGRIM)
         );
         assert_eq!(check_posts(&city), keepers);
     }
@@ -378,6 +496,7 @@ fn procession_obeys_the_calendar_and_never_recruits_a_substitute() {
         assert!(loaded.procession_pose().is_none());
         let verger = ActorId::from_raw("amt4p");
         let sweeper = ActorId::from_raw("a1clo");
+        let pilgrim = ActorId::from_raw(PILGRIM);
         for d in 0..7 {
             let at = |office| {
                 loaded.leads_of(&verger, WorldTime::at_office(d, office))[0]
@@ -396,6 +515,16 @@ fn procession_obeys_the_calendar_and_never_recruits_a_substitute() {
             assert_eq!(at(Office::Lamplight), "The Bellstand");
             let dusk = WorldTime::at_office(d, Office::Lamplight);
             assert_eq!(loaded.leads_of(&sweeper, dusk)[0].label, "The Lanthorn");
+            let waning = WorldTime::at_office(d, Office::Waning);
+            assert_eq!(
+                loaded.leads_of(&pilgrim, waning)[0].label,
+                match d {
+                    0 => "The Lanthorn",
+                    3 | 6 => "The Great Rose and eye",
+                    _ => "The Gradine",
+                }
+            );
+            assert_eq!(loaded.leads_of(&pilgrim, dusk)[0].label, "their home");
         }
         if day == 3 {
             city.engine
@@ -407,9 +536,20 @@ fn procession_obeys_the_calendar_and_never_recruits_a_substitute() {
                 )
                 .unwrap();
         }
+        let start = city.position_of(PILGRIM);
+        clear_weather(&mut city);
         for _ in 0..16 {
             city.step(vec![]);
             assert_eq!(city.engine.round().procession_pose(), None);
+        }
+        if day == 2 {
+            let duty = &city.engine.round().leads_of(&pilgrim, clock(&city))[0];
+            assert_eq!(duty.label, "The Gradine");
+            assert!(
+                city.position_of(PILGRIM).distance(duty.at) < start.distance(duty.at),
+                "no ordinary walk: {}",
+                describe(&city, PILGRIM)
+            );
         }
         let post = &city.engine.round().leads_of(&verger, clock(&city))[0];
         assert_ne!(post.at, square(3));

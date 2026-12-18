@@ -7,6 +7,9 @@ use crate::{GestureKind, nav::LocalPathBudget};
 pub const BEARERS: [&str; 4] = ["a5sbp", "a1clo", "a6avh", "amt4p"];
 pub const PROVOST: &str = "a3crk";
 pub const PILGRIM: &str = "k0fb1";
+const CAST: [&str; 6] = [
+    BEARERS[0], BEARERS[1], BEARERS[2], BEARERS[3], PROVOST, PILGRIM,
+];
 pub(super) const SQUARE: &str = "The Gradine";
 const DOORS: &str = "The Great Rose and eye";
 const ATTEMPTS: u8 = 4;
@@ -18,7 +21,9 @@ pub(super) const AT_MARK_M: f64 = 0.08; // includes a final separation step
 // shoulder, and Ilse must have somewhere to stand as they turn back.
 pub const WATCH: Vec3 = Vec3::new(-1.5, WALK_Y, 81.85);
 pub const WAIT: Vec3 = Vec3::new(3.35, WALK_Y, 91.25);
-const QUEUE: Vec3 = Vec3::new(2.05, WALK_Y, 112.95);
+// Stay on the square's side of the street-node divide at z = 113.125.
+// Someone leaving the queue for supper must not set out via the nave.
+pub const QUEUE: Vec3 = Vec3::new(1.8, WALK_Y, 114.0);
 
 pub fn square(index: usize) -> Vec3 {
     Vec3::new(1.55, WALK_Y, 106.25 + 1.65 * index as f64)
@@ -49,6 +54,10 @@ pub(super) struct Rehearsal {
     attempt: u8,
     stage: Stage,
     pilgrim: bool,
+    #[serde(default)]
+    following: bool,
+    #[serde(default)]
+    supper: [bool; CAST.len()],
 }
 
 /// The hands need only this much of the live round. The head shake
@@ -69,27 +78,24 @@ impl Rehearsal {
         }
     }
 
-    fn post(self, who: &str) -> Option<(Vec3, &'static str)> {
-        if self.stage == Stage::Finished {
+    fn post(self, round: &Round, who: &str) -> Option<(Vec3, &'static str)> {
+        if self.stage == Stage::Finished || (who == PILGRIM && !self.pilgrim) {
             return None;
+        }
+        let i = CAST.iter().position(|&id| id == who)?;
+        if self.supper[i] {
+            return Some((round.people.get(who)?.home?, "their home"));
         }
         if who == PROVOST {
             return Some((WATCH, DOORS));
         }
-        if who == PILGRIM && self.pilgrim {
-            let behind = self.attempt == 1
-                && match self.stage {
-                    Stage::Gathering => true,
-                    Stage::Forward { released, .. } => released <= BEARERS.len(),
-                    _ => false,
-                };
-            return Some(if behind {
-                (QUEUE, SQUARE)
-            } else {
+        if who == PILGRIM {
+            return Some(if self.following {
                 (WAIT, DOORS)
+            } else {
+                (QUEUE, SQUARE)
             });
         }
-        let i = BEARERS.iter().position(|&id| id == who)?;
         let forward = match self.stage {
             Stage::Forward { released, .. } => i < released,
             Stage::Inspect { .. } | Stage::Refusal { .. } | Stage::AboutTurn { .. } => true,
@@ -121,7 +127,19 @@ impl Round {
         if practice.day != time.day || !scheduled(time) {
             return None;
         }
-        practice.post(id.as_str())
+        practice.post(self, id.as_str())
+    }
+
+    /// Once the last file has gone, Ilse can walk straight to her prayer
+    /// post. The nearest street node would take her back into the square.
+    pub(super) fn procession_exit(&self, id: &ActorId, position: Vec3, leg: &RoundLeg) -> bool {
+        id.as_str() == PILGRIM
+            && position.distance(WAIT) <= AT_MARK_M
+            && leg.label == DOORS
+            && leg.doing == Arrival::Pray
+            && self.procession.is_some_and(|p| {
+                p.stage == Stage::Finished && p.pilgrim && p.following
+            })
     }
 
     // A name alone is insufficient. A replaced leg, a keeper's binding,
@@ -166,6 +184,8 @@ impl Round {
             attempt: 1,
             stage: Stage::Gathering,
             pilgrim: false,
+            following: false,
+            supper: [false; CAST.len()],
         });
         let company = BEARERS.into_iter().chain([PROVOST]);
         if !company.clone().all(|who| self.called(world, time, who)) {
@@ -177,6 +197,22 @@ impl Round {
             return;
         }
         practice.pilgrim = self.called(world, time, PILGRIM);
+        // Waning is already a meal office. Those hungry at the bell go
+        // home first, before committing to a long walk and four passes.
+        // Only the ordinary hearth, a meal or food they hold can fill the
+        // gauge. Once fed, don't recall them as it falls on the way back.
+        for (pending, who) in practice.supper.iter_mut().zip(CAST) {
+            if previous.is_none() || *pending {
+                let threshold = if *pending {
+                    HUNGER_MAX / 2.0
+                } else {
+                    HUNGER_HUNGRY
+                };
+                *pending = (who != PILGRIM || practice.pilgrim)
+                    && self.people[who].home.is_some()
+                    && world.characters[who].needs().hunger < threshold;
+            }
+        }
         let free = company.clone().all(|who| {
             let actor = &world.characters[who];
             let id = actor.id();
@@ -223,7 +259,14 @@ impl Round {
                         || world.characters[BEARERS[released - 1]].position_m().z
                             < square(released - 1).z - 1.5) =>
             {
-                // Ilse takes the fifth cue, but is never required to be there.
+                // Ilse sets off two seconds after Dunstan, on whichever
+                // pass finds her back from supper and waiting in line.
+                if released == BEARERS.len()
+                    && practice.post(self, PILGRIM) == Some((QUEUE, SQUARE))
+                    && at(PILGRIM, QUEUE)
+                {
+                    practice.following = true;
+                }
                 Stage::Forward {
                     released: released + 1,
                     next: now + INTERVAL,
@@ -271,8 +314,8 @@ impl Round {
         if let Some(old) = previous
             && old != practice
         {
-            for who in company.chain([PILGRIM]) {
-                if old.post(who) != practice.post(who)
+            for who in CAST {
+                if old.post(self, who) != practice.post(self, who)
                     && let Some(person) = self.people.get_mut(who)
                 {
                     person.next_decision = now;
@@ -282,7 +325,7 @@ impl Round {
     }
 
     fn release_file(&mut self, now: f64) {
-        for who in BEARERS.into_iter().chain([PROVOST, PILGRIM]) {
+        for who in CAST {
             if let Some(person) = self.people.get_mut(who) {
                 person.next_decision = now;
             }
@@ -307,8 +350,11 @@ impl Round {
             .get(BEARERS[0])
             .map(|a| a.position_m())
             .unwrap_or(square(0));
-        for who in BEARERS.into_iter().chain([PROVOST, PILGRIM]) {
-            let Some((mark, _)) = p.post(who) else {
+        for (i, who) in CAST.into_iter().enumerate() {
+            if p.supper[i] {
+                continue;
+            }
+            let Some((mark, _)) = p.post(self, who) else {
                 continue;
             };
             let Some((id, _)) = self.people.get_key_value(who) else {
@@ -375,8 +421,15 @@ pub(super) fn walk_to_mark(
     let local = nav.on_layer(from).is_none()
         && from.distance(target) <= LocalPathBudget::VISIT.max_distance_m
         && nav.segment_walkable_exact(from, target);
+    let supper = round.people[id].home == Some(target);
     let path = if local {
         vec![target]
+    } else if supper {
+        // Go straight to the person's own door on the street network.
+        let Some(path) = route_path_to_point(nav, id, from, target) else {
+            return;
+        };
+        path
     } else {
         // The two street approaches face each other across open paving
         // but are far apart on the graph. Use the nearer journey from
@@ -411,7 +464,11 @@ pub(super) fn walk_to_mark(
         walk.exact_local = local;
     }
     let person = round.people.get_mut(id).unwrap();
-    person.motion_cause = motion::MotionCause::Round;
+    person.motion_cause = if supper {
+        motion::MotionCause::Domestic
+    } else {
+        motion::MotionCause::Round
+    };
     person.phase = Phase::Travelling;
     person.travel_target = Some(target);
     person.travel_for_intent = false;

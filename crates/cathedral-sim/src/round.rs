@@ -8864,7 +8864,9 @@ fn decide(
             // After the fourth return, disperse across the square by
             // the same open apron. Snapping back to the street graph
             // from the head of the file would send them around town.
-            if leg.doing == Arrival::Rehearse && leg.label == procession::SQUARE {
+            if (leg.doing == Arrival::Rehearse && leg.label == procession::SQUARE)
+                || round.procession_exit(id, position, leg)
+            {
                 return (Decision::Rehearse(leg.at), None);
             }
             return (Decision::Travel(leg.at), None);

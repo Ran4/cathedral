@@ -2859,6 +2859,7 @@ fn a_night_trade_is_not_sent_home_by_curfew() {
         Weekday::Bellday,
     ) {
         Decision::Travel(_) | Decision::Stay | Decision::Wander(_) => {}
+        Decision::Rehearse(_) => panic!("a tavern worker has no procession duty"),
         Decision::ApproachWell => panic!("a tavern worker draws no water here"),
         Decision::ApproachStall(_) => panic!("no food stall is in reach of this tavern worker"),
         Decision::TravelIntent(_) => panic!("no go_to intent was issued"),
