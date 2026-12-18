@@ -22,6 +22,7 @@ mod north_tower;
 mod oven;
 pub(crate) mod pillory;
 mod plan;
+mod post_mill;
 mod ravens;
 mod reed_poles;
 mod route_boards;
@@ -146,6 +147,7 @@ impl Plugin for CityPlugin {
         morris::install(app);
         ravens::install(app);
         rye::install(app);
+        post_mill::install(app);
         tobin::install(app);
         treadwheel::install(app);
         yard_capital::install(app);
@@ -807,6 +809,7 @@ fn build_ground_context(
         Vec3::new(GROUND_MAX_X, 0.0, GROUND_MAX_Z),
     );
     rye::extend_ground(commands, meshes, materials, collision_world);
+    post_mill::spawn(commands, meshes, materials);
 
     // The Serle remains wholly beyond the south wall, exactly as on the map.
     let mut river = MeshData::default();
