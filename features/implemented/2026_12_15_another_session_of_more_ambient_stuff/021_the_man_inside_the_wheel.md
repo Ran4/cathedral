@@ -1,9 +1,8 @@
-Status: Code and focused tests ready (2026-12-17). Shared build, test run and
-visual verification pending. Keep queued until integration and review.
+Status: Implemented and verified (2026-12-18)
 
 # 21. The man inside the wheel
 
-*Work you can watch* · S · [Article n21](../index.html#n21) · [Sketch](../sketches/021.webp)
+*Work you can watch* · S · Animation · [Article n21](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n21) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/021.webp)
 
 Fit a timber treadwheel to the existing crane in Coswald’s Yard. While Noll
 Limeburn works at Dayspring and Waning, match his steps to the wheel and
@@ -55,21 +54,38 @@ yard walkable and the existing navigation intact.
   view across several strides, a lift, a hold and a return. Inspect the
   soles, spokes and axle, both rope ends, the load above the chips and the
   High Wick hold. Use clear weather, a private session and the fake backend.
-  Leave the ticket here for the integrator until the checks have run.
 
-## Shared verification plan
+## Result
 
-- Use the workspace test filter `treadwheel` for the sim, geometry, motion,
-  puppet and silent audio checks. Also run
-  `the_round_content_parses_and_every_destination_resolves` and
-  `the_built_rooms_agree_with_rooms_json` against the expanded graph.
-- Start the integrated debug game on Highmarket at 07:00. Discard the first
-  capture. Compare the empty wheel to Noll's arrival, then the two close
-  views of his boots. Follow the marked spoke and stone together for a
-  whole cycle. Each lift should take 20 strides and 2½ turns for a rise of
-  about 3.14 m.
-- Compare two High Wick frames four seconds apart. Look for an unchanged
-  spoke angle, line length and block height but a different facing of the
-  stone. Check that the wheel resumes at the Waning. Inspect each frame at
-  1920×1080 with scale 1, check its recorded office and reject blank or
-  repeated frames. Keep the game hidden and muted throughout.
+Noll enters through the open side of the wheel. The final two steps
+put his feet on the boards and turn him along the tread. Twenty strides
+turn the drum 2½ times and lift the stone 3.14 m in 30 s at 1×. When
+Noll steps away the brake holds the load. The stone still turns on its
+sling. His sheet prompts him to ask about the stone’s weight when asked
+about ropes. The fake backend cannot verify a live reply.
+
+- The 40% worker built the game on `3d6236f` in
+  `ambient-021-026-027-030-20261218-01`. The ordinary workspace run
+  passed 2,218 tests with 44 ignored and no failures. The job returned
+  exit 1 because the bread queue images missed the intended hours.
+  The follow-up below passed all three image checks.
+- All ten `treadwheel` tests passed, two in the sim and eight in the game.
+  They cover the route home, approach and facing, board contact, the
+  full shift and an empty wheel. The sound tests checked deterministic
+  samples, ducking and spatial playback requests without opening a device.
+  Both room checks, 36 body tests and 13 hand tests passed.
+- Reviewed 22 distinct 1920×1080 captures after warm-up in a hidden,
+  muted session. The empty wheel at 07:11 and Noll mid-step at 08:17
+  show his arrival from his regular start. In the 13 side views the
+  stone reaches the chips, rises, hangs and descends again. The sling
+  knot tracks the expected line length within about two pixels.
+- At 12:44 and 12:46 the spoke angle and load height match while the
+  stone turns in the sling. At 15:41 and 15:45 Noll is off the tread and
+  the brake holds again.
+- In `ambient-021-026-030-20261218-02` the same debug binary started
+  at the Waning with Noll at his normal spawn. All 12 further captures
+  were distinct. The high view shows the line over both sheaves. A stall
+  partly obscures the stone in the side view, but the load is down on the
+  chips at 16:12 and rising again by 16:16. The close views at 16:25 and
+  16:26 show Noll shifting his weight as the axle turns. All 34 captures
+  used clear weather and 1× speed after discarding both warm-up frames.
