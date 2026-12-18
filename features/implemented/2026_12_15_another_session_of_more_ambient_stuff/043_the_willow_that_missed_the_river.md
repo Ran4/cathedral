@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-18). Integrated tests and visual verification at the Waning pending.
+Status: Implemented and verified (2026-12-18)
 
 # 43. The willow that missed the river
 
-*Animals and green things* · S · [Article n43](../index.html#n43) · [Sketch](../sketches/043.webp)
+*Animals and green things* · S · [Article n43](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n43) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/043.webp)
 
 Set an old pollard willow beside the warehouse wall in the Alder Moorings
 near Maren’s Green. Three limbs are grey and bare. The fourth trails green
@@ -46,3 +46,26 @@ a continuous bar even at arm’s length. The Cut keeps its existing rings.
   and all three rings from above the yard and at player height, then
   approach from the other side. Inspect the pair of staples to the left
   and the last ring beyond the green tips and yellow leaves up close.
+
+## Result
+
+The willow module builds one static pollard with 28 trailing shoots on
+the living bough, eleven yellow leaves on the ground and three empty
+hoops fixed to the warehouse. It adds no collision or movement and
+leaves the yard, navigation and simulation unchanged.
+
+* The 40% worker built `f0a41b4` in `ambient-028-035-036-043-20261218-01`.
+  The ring and route checks passed. The first silhouette test counted
+  the living bough twice where its tip bends down. The test now counts
+  one rising bough at 3.00 m and checks both sides of the arch alongside
+  three bare arms at 3.24 m. Only the test changed in `e49a821`.
+  All three `city::willow::tests::` checks passed in the early stage of
+  `ambient-028-035-043-20261218-02` on `a1b4a24`.
+* Inspected five distinct 1920×1080 captures from the first job after
+  discarding the warm-up. The game ran hidden and silent with the fake
+  backend. On day 2, Highmarket, the Waning, both `yard` at 15:16 and
+  `player` at 15:17 show the full silhouette and all three rings.
+  At 15:18 `approach` separates the four limbs at the head, with the
+  far ring hidden by foliage. The close views `left_rings` at 15:19
+  and `leaves_and_ring` at 15:20 show the three open centres and their
+  fixings, the low green tips and the fallen leaves on dry ground.
