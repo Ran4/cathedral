@@ -1,6 +1,6 @@
-Status: In progress (2026-12-18). Seven integrated tests passed before the
-first city review failed. The corner correction, three more tests and a
-second city review await integrated verification.
+Status: In progress (2026-12-18). Ten tests and the two principal encounters
+passed on `5335bf4`. Fixing a collision between Hobbe and Limeburn during
+the High Wick departure. The revised passage needs integrated verification.
 
 # 75. People who will not look
 
@@ -57,10 +57,10 @@ transept covers that point. Neither a visible head nor a direction between
 the two people exists there. Warin draws water on his way to prayers.
 At 11:20:11 he was still 269.79 m from Rohese on the shortened day.
 
-The renderer now moves only these eight visitors, only where their bodies
+The renderer moves only these eight visitors, only where their bodies
 would touch the stone on the final 4.4 m of the approach. Each has a place
 on the pavement next to the corner. At the shared node the largest offset
-is 3.89 m. The two principal pairs stand 2.06 m and 1.97 m apart.
+is 3.98 m. The two principal pairs stand 2.18 m and 2.04 m apart.
 The same projection applies to a new body, a snapshot and both ends of a
 walking step before interpolation. It leaves clear positions alone in
 either direction. The puppet keeps its height, facing, name and speech
@@ -80,24 +80,39 @@ walk, destination, interaction rules and saved positions.
   directions with the frames before, during and after a close pass.
   Discard the warm-up shot and reject blank or repeated images.
 
-## Verification plan
+## Review of the first correction
 
-Run the ten `smart_actors::body::averted_gaze::tests::` cases with the
-existing speech, gesture, weather and chapel checks. The crossing test
-measures the visible head joints as the two people pass and separate.
-The city test starts the shipped case and checks all nine well keepers
-before looking up the eight people's Bellday destinations. The three
-new presentation tests cover the limits of the correction, the eight
-standing bodies against the built masonry and the navigation grid, and
-Warin's approach and departure on the last three street edges. Check each
-step and its midpoint, both heads at rest and the return to idle.
+The worker passed all ten gaze tests in `ambient-066-075-20261218-01`.
+The image check exited 1 because it required both people to stop at the
+same node. Warin walked past. The separate `ambient-075-read-20261218-01`
+check passed on the unchanged 21 views and measurements. Warin and Rohese
+Skell went from 7.35 m apart to 2.45 m with both chins up, then back to
+normal at 11.32 m. Dunstan and Gile Pike turned away at 1.97 m. They
+stayed within 6 m throughout the captures.
 
-For the second hidden city pass, resume a read-only copy of the mothers'
-full Bellday departure checkpoint at 11:17:31, 3,600 seconds per day,
-normal speed. Watch the Pikes first, then Warin returning from the well
-and leaving at High Wick. Compare the latest movement or snapshot position
-at rest with the visible root. Match speech and root records from
-`averted_gaze` to projected heads from `hammer_weather` by ID and frame
-time. Inspect the actual faces and check that both chins come down after
-the pair separate. Keep separate portraits as a fallback if the noon
-crowd takes one head outside the nearest 64 animated people.
+The same series exposed a fault at 12:00:16. Hobbe stepped through
+Limeburn's place on his way out. Their displayed roots came within
+0.076 m while the latest engine samples were 1.95 m apart. Those samples
+can lead the displayed step. The two standing places themselves were
+1.05 m apart.
+
+## Last steps at the corner
+
+The visitors now step into the gap between two rows before following
+the street. Hobbe and Limeburn use opposite sides of the gap. The Pikes
+take the same sides as in their observed walk out. On the last 1.4 m of
+the correction the normal lane and the crowd's movement take over.
+The same calculation works in reverse on arrival.
+
+Two more tests await the worker. One follows each visitor past all seven
+occupied places on the real approach in both directions. The other
+replays the six full-city observations from 11:59:37 to 12:03:14 in both
+directions through the renderer. It interpolates movement between these
+observations and checks all 28 distances at each step and midpoint.
+
+Resume the verified full-city departure checkpoint at 11:17:31 on
+Bellday, 3,600 seconds per day, at normal speed. Match actual speech and
+the two head directions to the visible positions. Sample all eight
+between screenshots as they leave. Check the nearest pass, the return
+to unadjusted positions and the end of the averted glance after
+separation. No check requires both people to stop together.

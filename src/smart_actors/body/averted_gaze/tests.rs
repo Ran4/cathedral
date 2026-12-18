@@ -400,7 +400,7 @@ fn the_eight_named_people_have_their_own_bellday_legs_in_the_full_city() {
         ["Dunstan Hobbe", "Noll Limeburn"],
     ];
     for (pair, names) in PAIRS.into_iter().zip(names) {
-        let [a, b] = pair.map(|(id, _)| &world.characters[&sim::ActorId::from_raw(id)]);
+        let [a, b] = pair.map(|(id, ..)| &world.characters[&sim::ActorId::from_raw(id)]);
         assert_eq!([a.name(), b.name()], names);
         assert!(a.knows().contains(b.id()) && b.knows().contains(a.id()));
         for actor in [a, b] {
@@ -417,7 +417,7 @@ fn only_the_eight_visitors_clear_the_lanthorn_corner() {
     for who in ["e3cob", "p004e", "player"] {
         assert_eq!(clear_lanthorn(&ActorId(who.into()), node), node);
     }
-    for (who, spot) in PAIRS.into_iter().flatten() {
+    for (who, spot, _) in PAIRS.into_iter().flatten() {
         let id = ActorId(who.into());
         assert!(clear_lanthorn(&id, node).xz().distance(spot) < 1e-5);
         for clear in [
@@ -475,7 +475,7 @@ fn lanthorn(city: &sim::World, warin: Vec3) -> (App, [[Entity; 2]; 4]) {
     let world = app.world_mut();
     let mut roots = world.query_filtered::<(Entity, &ActorId), With<actors::ActorView>>();
     let pairs = PAIRS
-        .map(|pair| pair.map(|(who, _)| roots.iter(world).find(|(_, id)| id.0 == who).unwrap().0));
+        .map(|pair| pair.map(|(who, ..)| roots.iter(world).find(|(_, id)| id.0 == who).unwrap().0));
     (app, pairs)
 }
 
@@ -649,6 +649,180 @@ fn the_last_steps_in_and_out_keep_moving_and_both_heads_release() {
             ordinary(&app, warin);
             ordinary(&app, rohese);
         }
+    }
+}
+
+#[test]
+fn every_visitor_can_pass_the_seven_occupied_stands() {
+    let engine = bellday();
+    let city = engine.world().unwrap();
+    let nav = city.nav.as_ref().unwrap();
+    let node = nav.place("The Lanthorn").unwrap().node;
+    let lane = nav.offset_route(&nav.route_nodes(node, 7720).unwrap(), 0.);
+    let (app, pairs) = lanthorn(city, lane[0].as_vec3());
+    let walls = app.world().resource::<CollisionWorld>();
+    let legs = &lane[..3];
+    let mut walk = Vec::new();
+    for leg in legs.windows(2) {
+        let stride = sim::WALK_SPEED_MPS * sim::MOVEMENT_TICK_SECONDS;
+        let n = (leg[0].distance(leg[1]) / stride).ceil() as usize;
+        for i in 1..=n {
+            walk.push(leg[0].move_towards(leg[1], i as f64 * stride).as_vec3());
+        }
+    }
+
+    for actor in pairs.into_iter().flatten() {
+        let id = app.world().get::<ActorId>(actor).unwrap();
+        let start = at(&app, actor);
+        let mut previous = start;
+        // Approach as well as departure. Check inside each interpolation
+        // interval, including the turns and the handoff to the actual lane.
+        for &raw in walk.iter().chain(walk.iter().rev()) {
+            let p = clear_lanthorn(id, raw);
+            assert!(previous.distance(p) < 0.17, "{id:?} jumped at {raw:?}");
+            assert!(nav.segment_walkable_exact(previous.as_dvec3(), p.as_dvec3()));
+            if raw.distance(lane[0].as_vec3()) >= LAST_STEPS {
+                assert_eq!(p, raw);
+            }
+            for q in [previous.lerp(p, 0.5), p] {
+                assert_eq!(q.y, start.y);
+                for direction in [Vec3::X, Vec3::NEG_Z] {
+                    assert!(
+                        !walls.contains_point(q + direction * 0.35),
+                        "{id:?} at {q:?}"
+                    );
+                }
+                for other in pairs.into_iter().flatten().filter(|&e| e != actor) {
+                    let there = at(&app, other);
+                    assert!(
+                        q.distance(there) > 0.60,
+                        "{id:?} at {q:?} through {there:?}"
+                    );
+                }
+            }
+            previous = p;
+        }
+        assert!(start.distance(previous) < 0.17);
+    }
+}
+
+#[test]
+fn staggered_steps_keep_the_four_pairs_apart_on_the_way_in_and_out() {
+    let engine = bellday();
+    let city = engine.world().unwrap();
+    let nav = city.nav.as_ref().unwrap();
+    let node = nav
+        .node_point(nav.place("The Lanthorn").unwrap().node)
+        .as_vec3();
+    let p = |x, z| Vec3::new(x, node.y, z);
+    // Engine samples (XZ) in PAIRS order from the unmodified full-city
+    // Bellday trace, ambient-066-075-20261218-01. At 12:00:16 Hobbe was
+    // 1.95 m along the edge, both Pikes 0.45 m and Limeburn still at the
+    // corner. The first column counts elapsed 20 Hz ticks.
+    #[rustfmt::skip]
+    let samples = [
+        (0, [p(-50.8052, -5.3304), node, node, node, node, node, node, node]),
+        (33, [
+            p(-54.0577, -4.3214), node, p(-44.8099, -6.5093), p(-44.8099, -6.5093),
+            node, node, p(-46.2595, -6.1238), node,
+        ]),
+        (44, [
+            p(-58.2735, -3.1872), node, p(-49.8991, -4.9815), p(-50.1579, -5.6547),
+            p(-46.5453, -6.0534), node, p(-51.4676, -4.7418), p(-47.7748, -5.7177),
+        ]),
+        (28, [
+            p(-61.0341, -2.3652), p(-45.8464, -6.2167), p(-52.3240, -5.1499), p(-53.0025, -5.3148),
+            p(-49.6981, -5.6472), p(-46.9635, -5.6502), p(-54.0772, -3.9955), p(-50.5908, -5.7032),
+        ]),
+        (30, [
+            p(-63.9134, -1.7337), p(-47.9269, -5.7850), p(-54.6704, -4.6608), p(-55.8199, -4.4846),
+            p(-52.3813, -4.2955), p(-50.1280, -5.7413), p(-56.7307, -3.1002), p(-53.3539, -4.8458),
+        ]),
+        (46, [
+            p(-68.0330, -0.2367), p(-51.7070, -5.2740), p(-58.7602, -3.6994), p(-60.0984, -2.9089),
+            p(-56.6881, -3.0981), p(-54.2570, -5.4877), p(-60.9830, -2.1474), p(-57.2670, -3.8721),
+        ]),
+    ];
+    // Exercise the real renderer between observations, without running a
+    // second simulation on a reduced cast. Interpolate the missing ticks,
+    // starting each first step at the briskest speed the crowd permits.
+    let stride = ((sim::WALK_SPEED_MPS + sim::AVOID_PUSH_MPS) * sim::MOVEMENT_TICK_SECONDS) as f32;
+    let mut ticks = vec![samples[0].1];
+    for window in samples.windows(2) {
+        let [(_, start), (count, end)] = [window[0], window[1]];
+        for tick in 1..=count {
+            ticks.push(std::array::from_fn(|i| {
+                let t = if start[i] == node && end[i] != node {
+                    (1. - (count - tick) as f32 * stride / start[i].distance(end[i])).max(0.)
+                } else {
+                    tick as f32 / count as f32
+                };
+                start[i].lerp(end[i], t)
+            }));
+        }
+    }
+
+    let (mut app, pairs) = lanthorn(city, ticks[0][0]);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        25,
+    )));
+    let roots: [_; 8] = std::array::from_fn(|i| pairs[i / 2][i % 2]);
+    let ids = roots.map(|e| app.world().get::<ActorId>(e).unwrap().clone());
+    let mut last = ticks[0];
+    let mut previous = roots.map(|e| at(&app, e));
+    for (seq, raw) in ticks.iter().chain(ticks.iter().rev()).enumerate() {
+        for (i, id) in ids.iter().enumerate() {
+            let delta = raw[i] - last[i];
+            if delta == Vec3::ZERO {
+                continue;
+            }
+            app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                id.clone(),
+                MotionSample {
+                    position: raw[i],
+                    facing_yaw: (-delta.x).atan2(-delta.z),
+                    speed: delta.length() / sim::MOVEMENT_TICK_SECONDS as f32,
+                    seq: seq as u64 + 1,
+                    ..default()
+                },
+            );
+        }
+        for t in [0., 0.5] {
+            app.update();
+            let shown = roots.map(|e| at(&app, e));
+            for i in 0..8 {
+                let source = last[i].lerp(raw[i], t);
+                let from = clear_lanthorn(&ids[i], last[i]);
+                let to = clear_lanthorn(&ids[i], raw[i]);
+                assert!(shown[i].distance(from.lerp(to, t)) < 1e-4);
+                assert!(
+                    shown[i].distance(previous[i]) < 0.13,
+                    "{} jumped at {seq}",
+                    ids[i].0
+                );
+                assert!((shown[i].y - node.y).abs() < 1e-5);
+                for j in 0..i {
+                    let gap = shown[i].distance(shown[j]);
+                    let actual = source.distance(last[j].lerp(raw[j], t));
+                    // Two walkers can already be sharing the same narrow
+                    // engine lane. Never turn a clear gap into an overlap.
+                    if actual >= 0.70 {
+                        assert!(
+                            gap > 0.50,
+                            "{} / {} at {seq}: {actual} -> {gap}",
+                            ids[i].0,
+                            ids[j].0
+                        );
+                    }
+                }
+            }
+            assert!(
+                shown[6].distance(shown[7]) > 0.80,
+                "Hobbe and Limeburn at {seq}"
+            );
+            previous = shown;
+        }
+        last = *raw;
     }
 }
 
