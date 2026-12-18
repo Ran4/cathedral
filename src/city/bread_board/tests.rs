@@ -533,11 +533,12 @@ fn the_pyramid_has_support_and_the_counter_clears_the_line_and_stands() {
         assert!(gap > 0.76);
     }
     // Allow a 35 cm body and the line's final 8 cm of separation movement.
+    let buyer = vec3_from_sim(front);
     for [x, y, z] in trestle().positions {
         assert!(x.abs() <= 0.67 && z.abs() <= 0.31);
         let point = table.transform_point(Vec3::new(x, y, z));
-        assert!(point.x + 0.35 + 0.08 < front.x);
-        assert!(point.z - 0.35 - 0.08 > PITCH.z);
+        assert!(point.x + 0.35 + 0.08 < buyer.x);
+        assert!(point.z - 0.35 - 0.08 > buyer.z);
     }
     let mesh = loaf();
     for tri in mesh.indices.chunks_exact(3) {
