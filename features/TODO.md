@@ -7,6 +7,8 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/088_the_mill_
 features/2026_12_15_another_session_of_more_ambient_stuff/features/098_one_shadow_stranger_only_one.md ⟨par 21⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/092_the_bell_swings_when_it_rings.md ⟨par 22⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/091_a_fishing_rod_on_the_eel_bridge.md ⟨par 22⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/074_the_thin_ox_puppet_booth.md ⟨par 23⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/099_the_ox_goes_quiet.md ⟨par 23⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

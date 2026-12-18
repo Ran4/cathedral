@@ -14,8 +14,6 @@ TODO.md
 
 ## S
 
-- **74. The thin ox puppet booth** — *Small dramas, no quests*
-- **99. The Ox goes quiet** — *The city notices you*
 
 ## A
 
