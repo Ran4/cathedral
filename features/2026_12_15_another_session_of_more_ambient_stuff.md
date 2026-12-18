@@ -14,13 +14,9 @@ TODO.md
 
 ## S
 
-- **67. The Provost rehearses a procession** — *Rites and small superstitions*
-- **68. Two fingers on the eyelid** — *Rites and small superstitions*
 - **70. The clean space around the hangman** — *Small dramas, no quests*
 - **71. Aubin Clove in the pillory** — *Small dramas, no quests*
-- **72. The dung heap nobody owns** — *Small dramas, no quests*
 - **74. The thin ox puppet booth** — *Small dramas, no quests*
-- **81. One block, six days** — *What yesterday left behind*
 - **82. The board game that moves without you** — *What yesterday left behind*
 - **83. Follow the drips home** — *What yesterday left behind*
 - **85. The tower the ravens already live on** — *Up high and outside the walls*
