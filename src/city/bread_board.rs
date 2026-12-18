@@ -154,13 +154,18 @@ fn lay_out(
     }
 }
 
+/// The same scored crust travels from the board to a customer's palm.
+pub(crate) fn loaf_mesh() -> Mesh {
+    wood_and_bread::loaf().into_mesh()
+}
+
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     timber: Handle<StandardMaterial>,
     goods: Handle<StandardMaterial>,
 ) {
-    let loaf = meshes.add(wood_and_bread::loaf().into_mesh());
+    let loaf = meshes.add(loaf_mesh());
     commands
         .spawn((
             Trestle,

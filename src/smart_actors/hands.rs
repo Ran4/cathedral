@@ -125,8 +125,8 @@ fn attachment(rig: &BodyRig, side: BodySide, key: &str) -> (Entity, Transform) {
     let mut at = Transform::from_xyz(0.0, PROP_IN_HAND_Y, 0.0);
     match key {
         // The original props are already authored in the hand frame.
-        "fish" | "copper_coin" | "coin" | "loaf" | "stew" | "ale_pot" | "cup" | "bowl"
-        | "apple" | "candle" | "letter" | "page" | "book" => {}
+        "fish" | "copper_coin" | "coin" | "stew" | "ale_pot" | "cup" | "bowl" | "apple"
+        | "candle" | "letter" | "page" | "book" => {}
         // Offer crosswise on the palm, clear of the giver's own shoulder.
         "firewood" => {
             at.rotation = body::level_in_hand(side, grip);
@@ -326,17 +326,6 @@ fn spawn_prop_root(
                     fade.clone(),
                 ));
             }
-            "loaf" => {
-                // A flattened brown block — a loaf on the palm, life-size now
-                // that it sits in a hand instead of floating overhead.
-                prop.spawn((
-                    Name::new("Loaf"),
-                    Mesh3d(assets.generic_item_mesh.clone()),
-                    MeshMaterial3d(assets.generic_item.clone()),
-                    Transform::from_scale(Vec3::new(0.90, 0.45, 0.60)),
-                    fade.clone(),
-                ));
-            }
             "stew" | "ale_pot" | "cup" | "bowl" => {
                 // A squat cylinder standing in for a bowl, pot or cup.
                 prop.spawn((
@@ -399,7 +388,7 @@ fn spawn_prop_root(
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 mod models {
     use super::body::{Caps, Ring, loft, merge_meshes};
-    use bevy::{mesh::Indices, prelude::*};
+    use bevy::{camera::primitives::MeshAabb, mesh::Indices, prelude::*};
     use std::{
         collections::HashMap,
         f32::consts::{FRAC_PI_2, PI},
@@ -780,11 +769,22 @@ mod models {
         ])
     }
 
+    fn loaf() -> Mesh {
+        // The board uses the heel as its origin. Centre the same crust on
+        // the grip and retain the carried loaf's dimensions before rig scale.
+        let mesh = crate::city::bread_board::loaf_mesh();
+        let bounds = mesh.compute_aabb().expect("board loaf has vertices");
+        let size = Vec3::from(bounds.half_extents) * 2.0;
+        mesh.translated_by(-Vec3::from(bounds.center))
+            .scaled_by(Vec3::new(0.27, 0.135, 0.18) / size)
+    }
+
     pub(super) fn build(meshes: &mut Assets<Mesh>) -> HashMap<&'static str, Handle<Mesh>> {
         let mut models = HashMap::new();
         let mut add = |key: &'static str, mesh| {
             models.insert(key, meshes.add(mesh));
         };
+        add("loaf", loaf());
         add("firewood", firewood());
         add("blanket", blanket(RED));
         add("knife", knife());
@@ -1711,7 +1711,6 @@ mod tests {
                 key,
                 "fish"
                     | "copper_coin"
-                    | "loaf"
                     | "stew"
                     | "ale_pot"
                     | "cup"
@@ -1908,6 +1907,73 @@ mod tests {
                 }
                 other => panic!("unexpected prop {other}"),
             }
+        }
+    }
+
+    #[test]
+    fn stall_sale_passes_one_scored_loaf_to_the_buyers_palm() {
+        use bevy::camera::primitives::MeshAabb;
+
+        let scene = |sold: bool| {
+            let mut buyer = actor("buyer", if sold { &["sold"] } else { &[] });
+            buyer.position_m = Position::new(0.0, 0.91, -1.5).unwrap();
+            let items = sold
+                .then(|| item("sold", "loaf", "loaf"))
+                .into_iter()
+                .collect();
+            mirror_with(vec![actor("davqn", &[]), buyer], items, vec![])
+        };
+        let mut app = prop_app(scene(false));
+        let world = app.world_mut();
+        let mut held = world.query::<(Entity, &HeldProp, &ChildOf)>();
+        let mut flights = world.query::<(Entity, &HandoverFlight)>();
+        let palm = world
+            .query::<(&ActorId, &BodyRig)>()
+            .iter(world)
+            .find(|(id, _)| id.0 == "buyer")
+            .unwrap()
+            .1
+            .left_hand;
+        let handle = world.resource::<ItemPropAssets>().models["loaf"].clone();
+        let mesh = world.resource::<Assets<Mesh>>().get(&handle).unwrap();
+        let board = crate::city::bread_board::loaf_mesh();
+        assert_eq!(mesh.indices(), board.indices());
+        assert_eq!(
+            mesh.attribute(Mesh::ATTRIBUTE_COLOR),
+            board.attribute(Mesh::ATTRIBUTE_COLOR)
+        );
+        let bounds = mesh.compute_aabb().unwrap();
+        assert!(bounds.center.length() < 1e-5);
+        let size = Vec3::from(bounds.half_extents) * 2.0;
+        assert!(size.distance(Vec3::new(0.27, 0.135, 0.18)) < 1e-5);
+
+        // A stall sale has no standing offer. The engine reports the
+        // destination item in the same poll as the buyer's new inventory.
+        app.insert_resource(scene(true));
+        app.world_mut().write_message(HandoverFeedback::StallSale {
+            vendor: ActorId("davqn".into()),
+            buyer: ActorId("buyer".into()),
+            item: ItemId("sold".into()),
+        });
+        for frame in 0..6 {
+            app.update();
+            let world = app.world();
+            assert_eq!(held.iter(world).count() + flights.iter(world).count(), 1);
+            let root = if frame < 4 {
+                flights.single(world).unwrap().0
+            } else {
+                let (root, prop, parent) = held.single(world).unwrap();
+                assert_eq!(prop.item_id.0, "sold");
+                assert_eq!(parent.parent(), palm);
+                let at = world.get::<Transform>(root).unwrap();
+                assert_eq!(at.translation, Vec3::Y * PROP_IN_HAND_Y);
+                assert_eq!(at.scale, Vec3::ONE);
+                root
+            };
+            assert_eq!(prop_mesh(world, root), handle);
+            let part = world.get::<Children>(root).unwrap()[0];
+            let paint = world.get::<MeshMaterial3d<StandardMaterial>>(part).unwrap();
+            assert_eq!(paint.0, world.resource::<ItemPropAssets>().painted);
         }
     }
 
