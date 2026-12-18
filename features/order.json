@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/054_five_gates_five_fire_baskets.md",
+            "when": "2026-12-18T1002"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/058_heads_go_up_at_hammer_weather.md",
+            "when": "2026-12-18T1002"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/049_the_bad_fiddler_of_crookneck_lane.md",
+            "when": "2026-12-18T0837"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/048_the_cock_that_cannot_tell_time.md",
+            "when": "2026-12-18T0837"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/053_walkers_become_lanterns.md",
             "when": "2026-12-18T0813"
         },

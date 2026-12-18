@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/048_the_cock_that_cannot_tell_time.md ⟨par 11⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/049_the_bad_fiddler_of_crookneck_lane.md ⟨par 11⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/054_five_gates_five_fire_baskets.md ⟨par 12⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/058_heads_go_up_at_hammer_weather.md ⟨par 12⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/066_held_up_for_a_spare_shadow.md ⟨par 13⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/064_three_poles_over_the_door.md ⟨par 13⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/061_seven_strokes_put_out_the_nave.md ⟨par 14⟩
@@ -15,6 +11,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/075_people_wh
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/054_five_gates_five_fire_baskets.md [färdig: 2026-12-18 10:02]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/058_heads_go_up_at_hammer_weather.md [färdig: 2026-12-18 10:02]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/049_the_bad_fiddler_of_crookneck_lane.md [färdig: 2026-12-18 08:37]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/048_the_cock_that_cannot_tell_time.md [färdig: 2026-12-18 08:37]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/053_walkers_become_lanterns.md [färdig: 2026-12-18 08:13]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/055_the_wind_takes_hold_of_the_washing.md [färdig: 2026-12-18 08:03]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/040_the_bold_pigeon_of_the_bellstand.md [färdig: 2026-12-18 08:01]
