@@ -1,8 +1,8 @@
-Status: Code and focused tests ready (2026-12-18). Shared build, test run and visual review pending.
+Status: Implemented and verified (2026-12-18)
 
 # 61. Seven strokes put out the nave
 
-*Rites and small superstitions* · S · [Article n61](../index.html#n61) · [Sketch](../sketches/061.webp)
+*Rites and small superstitions* · S · Sound · [Article n61](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n61) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/061.webp)
 
 At the Snuffing, extinguish the Lanthorn’s five chandeliers one per
 stroke, starting by the west doors. Let an unseen snuffer knock on bronze.
@@ -70,12 +70,58 @@ No new sim sound, percept, character or public peal. Morning is quiet.
   each sequence. Inspect the surviving candle and the west Rose, using
   the recorded clock at each capture to identify the actual phase.
 
-The filter `nave::tests::` selects five scene and clock tests and four
-sound tests. The audio checks decode the actual clip and run the spatial
-player through a memory mixer. No output device is involved.
+## Result
 
-For the two visual checks use a clear 432-second day. Start on day 2 at
-18:00 and day 3 at 02:00. In each run the first change falls 54 seconds
-after the start, the last at 72 seconds. Check the west view against the
-sketch on the third or fourth step. Compare the same side chapel, altar
-and Rose before and after the rite.
+The five crowns share bronze hoops, wax tapers and flame meshes. Each
+flame group switches with its point light. Two further switches control
+the aisles and spots. The altar candle stays lit independently. The
+Rose follows the clock under the existing lightning pulse. No changes
+to doors, collision, routes, population or the number of office bells.
+
+### Checks on de1a773
+
+The 40% worker built the integrated game in
+`ambient-066-064-061-075-20261218-02`. All 55 selected game tests
+passed, including all nine under `nave::tests::`. The five scene tests
+checked the actual fixtures at all 14 boundaries, midnight, the Watch,
+a speed change, restart, load, rewind, shadow gates and the Rose's
+recovery after lightning. Three simulator clock tests also passed.
+
+The four sound tests traced all seven evening contacts to their positions
+and checked silence at dawn, outside and on reload. They decoded the
+26,460 mono samples at 22,050 Hz, checked the 90 ms lead-in, the attack
+at 473, 1,257 and 2,611 Hz and the silent tail. In the 44,100 Hz stereo
+memory mix, the distant attack measured 5–7% of the near level and the
+speech-ducked attack 23–25%. Panning, gain recovery and final silence
+passed without opening an output device.
+
+### Visual review
+
+Both hidden, muted runs used clear weather, the fake backend and a
+432-second day at 1×. After discarding one warm-up per run, all 36
+1920 × 1080 captures had distinct, nonblank centres. Both save directories
+stayed empty. The table pairs the fixed west view with the recorded
+game clock. The numbers count burning crowns, from the choir outwards.
+
+| Evening frame | Day 2 | Lit | Morning frame | Day 3 | Lit |
+|---|---|---:|---|---|---:|
+| nave01 | 20:52:45 | 5 | nave00 | 04:54:56 | 0 |
+| nave02 | 21:06:53 | 4 | nave01 | 05:09:07 | 0 |
+| nave03 | 21:20:38 | 2 | nave02 | 05:23:14 | 1 |
+| nave04 | 21:34:46 | 1 | nave03 | 05:36:27 | 2 |
+| nave05 | 21:48:38 | 0 | nave04 | 05:50:44 | 4 |
+| nave06 | 22:02:30 | 0 | nave05 | 06:04:49 | 5 |
+
+Evening `nave03` shows the two choir crowns burning beyond three dark
+ones as in the sketch. By `nave06`, 0.75 seconds after stroke seven,
+the warm reflections on the side chapel and canopy had disappeared.
+From `nave05` to `nave06`, peak red fell from 67 to 16 in a 9 × 9 patch
+at (927, 739) on the canopy. It held at 191 out of 255 in the 7 × 7
+patch at (927, 777) on the flame.
+The lone flame is a tiny point from the doors, clear in the altar
+close-ups at 23:43:34 and 04:49:06. The Rose dimmed from 20:13:42 to
+23:56:26 and brightened from 04:35:58 to 08:09:31. Coloured aisle
+glass and moonlight remain visible at night.
+
+The camera sampled steps 1, 3, 4, 5 and 7 at dusk and 1, 3, 4, 6
+and 7 at dawn. The scene tests distinguish the steps between captures.
