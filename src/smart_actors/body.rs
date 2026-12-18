@@ -45,6 +45,7 @@ pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
 pub(super) mod lanterns;
 mod needle;
+pub(super) mod one_shadow;
 pub(crate) mod pillory;
 pub(super) mod spare_shadow;
 mod treadwheel;

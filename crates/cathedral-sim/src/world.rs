@@ -898,6 +898,16 @@ impl World {
     ///
     /// [`touch_public_state`]: World::touch_public_state
     pub fn step_movement(&mut self, dt: f64, nav: &NavData, stage: Option<Vec3>) -> Vec<ActorId> {
+        self.step_movement_with_round(dt, nav, stage, None)
+    }
+
+    pub(crate) fn step_movement_with_round(
+        &mut self,
+        dt: f64,
+        nav: &NavData,
+        stage: Option<Vec3>,
+        round: Option<&crate::Round>,
+    ) -> Vec<ActorId> {
         // The Needle's choke, resolved from the graph (one map lookup a tick).
         let needle = nav
             .place("The Needle")
@@ -1076,6 +1086,7 @@ impl World {
                     let distance = to.length();
                     let pace = crew_pace(id)
                         .or_else(|| crate::round::procession::pace(id, movement))
+                        .or_else(|| round?.shadow_pace(id, movement, self.current_time))
                         .unwrap_or(WALK_SPEED_MPS);
                     let step = pace * dt;
                     // The tentative advance: snap onto a near waypoint (dropping

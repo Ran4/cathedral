@@ -1024,6 +1024,7 @@ impl Plugin for SmartActorsPlugin {
             );
         body::hammer_weather::install(app);
         body::lanterns::install(app);
+        body::one_shadow::install(app);
         body::pillory::install(app);
         body::spare_shadow::install(app);
         hands::procession::install(app);

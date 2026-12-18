@@ -199,9 +199,17 @@ fn free(state: &BodyPoseState, now: f64) -> bool {
 // trading pitches, not the actual 45 sheets. Take the oriented bounds of
 // the rendered cloth once, including Osanne's and the shortened stands.
 #[derive(Resource, Default)]
-struct Awnings(Vec<(Aabb3d, Affine3A)>);
+pub(super) struct Awnings(Vec<(Aabb3d, Affine3A)>);
 
-fn collect_awnings(
+impl Awnings {
+    pub(super) fn blocks(&self, ray: Ray3d) -> bool {
+        self.0
+            .iter()
+            .any(|(bounds, pose)| ray_aabb_intersection_3d(ray, bounds, pose).is_some())
+    }
+}
+
+pub(super) fn collect_awnings(
     mut commands: Commands,
     meshes: Res<Assets<Mesh>>,
     scenery: Query<(&Name, &Mesh3d, &Transform)>,
@@ -274,11 +282,7 @@ impl Market<'_, '_> {
             let at = eye + *direction * VIEW_M;
             let ray = Ray3d::new(eye, direction);
             if gaze_aim(root, stature, at).is_none()
-                || self
-                    .awnings
-                    .0
-                    .iter()
-                    .any(|(bounds, pose)| ray_aabb_intersection_3d(ray, bounds, pose).is_some())
+                || self.awnings.blocks(ray)
                 || self
                     .solids
                     .nearest_ray_hit(eye, *direction, VIEW_M)

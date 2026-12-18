@@ -7763,3 +7763,6 @@ mod hangman;
 
 #[path = "checkpoints/pillory.rs"]
 mod pillory;
+
+#[path = "checkpoints/one_shadow.rs"]
+mod one_shadow;

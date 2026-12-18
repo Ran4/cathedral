@@ -34,6 +34,7 @@ mod bread_line;
 pub(crate) mod cart_road;
 pub mod hangman;
 pub mod motion;
+pub mod one_shadow;
 pub mod procession;
 pub mod residents;
 pub mod spare_shadow;
@@ -1180,6 +1181,11 @@ pub struct Round {
     /// Old checkpoints have ordinary prayer legs and no visit in progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spare_shadow: Option<spare_shadow::Visit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shadow_game: Option<one_shadow::Game>,
+    // A view of the current street. A load needs fresh light from its host.
+    #[serde(skip)]
+    player_shadow: Option<(f64, one_shadow::Shadow)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     procession: Option<procession::Rehearsal>,
     residents: residents::Residents,
@@ -6107,6 +6113,7 @@ pub fn tick(
     residents::tick(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.tick_spare_shadow(world, nav, clock, now, in_conversation);
     round.tick_procession(world, nav, clock.at(now), now, in_conversation);
+    round.tick_shadow_game(world, nav, clock, now, player_id, in_conversation);
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -8150,6 +8157,7 @@ fn run_ladder(
                     !round.people[&id].legs.is_empty()
                         && owed.leg != Some(*target)
                         && !spare_shadow::is_mark(&id, *target)
+                        && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
@@ -8648,7 +8656,7 @@ fn decide(
     if !escorting
         && !carrying
         && let Some((thirst, queue_len)) = water
-        && thirst < THIRST_THIRSTY
+        && one_shadow::refill_due(world, character, person, time, thirst)
         && queue_len < WELL_QUEUE_SHORT
     {
         return (Decision::ApproachWell, None);
@@ -8883,6 +8891,13 @@ fn decide(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if let Some(mark) = round.shadow_destination(id, leg, time, position) {
+            return if position.distance(mark) <= one_shadow::AT_MARK {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(mark), None)
+            };
+        }
         if let Some(spot) = hangman::place(id, leg, time, position) {
             return if position.distance(spot) <= 0.08 {
                 (Decision::Stay, None)
@@ -9127,7 +9142,11 @@ fn apply_decision(
             // A zero leash stands its holder wherever the walk ends, so a
             // pinned walk ends on the spot itself and not on the street node
             // nearest it, where others posted at that node stand too.
-            let path = if spare_shadow::is_mark(id, target) {
+            let shadow = round.shadow_mark(id, target);
+            let path = if shadow {
+                nav.local_route(position, target, crate::nav::LocalPathBudget::VISIT)
+                    .map(|route| route.points.into_iter().skip(1).collect())
+            } else if spare_shadow::is_mark(id, target) {
                 spare_shadow::processional_path(nav, id, position, target)
             } else if round.people[id].leash_m <= 0.0
                 || hangman::local_walk(id, &round.people[id], target)
@@ -9138,6 +9157,11 @@ fn apply_decision(
             };
             if let Some(path) = path {
                 set_route(world, id, path);
+                if shadow
+                    && let Some(walk) = &mut world.characters.get_mut(id).unwrap().state.movement
+                {
+                    walk.exact_local = true;
+                }
                 let person = round.people.get_mut(id).expect("person exists");
                 person.motion_cause = if person.home == Some(target) {
                     motion::MotionCause::Domestic

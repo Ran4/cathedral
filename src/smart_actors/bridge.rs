@@ -254,6 +254,8 @@ pub enum BridgeCommand {
         actor_id: ActorId,
         sighting: cathedral_sim::things::Sighting,
     },
+    /// The caster and the paving are visible to the same sun. None on loss.
+    PlayerShadow(Option<cathedral_sim::round::one_shadow::Shadow>),
     /// Fire-and-forget deliberate player noise (the F key). No request_id and
     /// no command_result: there is no failure the player can act on, and
     /// rate-limited sounds are dropped silently at the engine.

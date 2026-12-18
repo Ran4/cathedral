@@ -288,6 +288,29 @@ pub struct SpeechPresentationState {
 }
 
 impl SpeechPresentationState {
+    /// Show a local utterance in the speaker's normal stack. A prerecorded
+    /// word has neither an engine speech sequence nor a pending TTS clip.
+    pub(super) fn local_caption(
+        &mut self,
+        commands: &mut Commands,
+        speaker: &ActorId,
+        position: Vec3,
+        text: &str,
+        expires_at: f64,
+        fonts: Option<&CathedralFonts>,
+    ) {
+        spawn_speech_bubble(
+            commands,
+            &mut self.bubble_stacks,
+            speaker,
+            position,
+            text,
+            "local-caption",
+            expires_at,
+            fonts.map(CathedralFonts::body).unwrap_or_default(),
+        );
+    }
+
     pub fn clear(&mut self) {
         self.last_event_seq = None;
         self.subtitles.clear();

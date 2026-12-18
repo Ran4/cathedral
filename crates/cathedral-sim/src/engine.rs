@@ -689,6 +689,8 @@ pub enum EngineCommand {
         actor_id: ActorId,
         sighting: crate::things::Sighting,
     },
+    /// Direct sunlight on the player's projected head, observed by the renderer.
+    PlayerShadow(Option<round::one_shadow::Shadow>),
     /// CATHEDRAL_DRIVE `commit` (`law_and_order.md` M5): finish the escort at
     /// the Stone House, so a scripted run can look at the inside of the gaol —
     /// the booking, the posted fee, the bell, and what walking out costs.
@@ -3263,6 +3265,7 @@ impl Engine {
                 self.debug_seize(now, &officer, target.as_deref(), out)
             }
 
+            EngineCommand::PlayerShadow(shadow) => self.round.observe_shadow(now, shadow),
             EngineCommand::PlayerSight { actor_id, sighting } => {
                 if let Some(line) = crate::things::sighted(&mut self.world, &actor_id, sighting) {
                     out.push(EngineMessage::Diagnostic(line));
@@ -4090,7 +4093,12 @@ impl Engine {
         while self.movement_now + MOVEMENT_TICK_SECONDS <= now
             && slices < MAX_MOVEMENT_CATCHUP_SLICES
         {
-            for id in self.world.step_movement(MOVEMENT_TICK_SECONDS, &nav, stage) {
+            for id in self.world.step_movement_with_round(
+                MOVEMENT_TICK_SECONDS,
+                &nav,
+                stage,
+                Some(&self.round),
+            ) {
                 moved_ids.insert(id);
             }
             dogs_moved |= crate::dogs::step_with_carrier(
@@ -4124,6 +4132,7 @@ impl Engine {
         self.round
             .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
         self.round.face_pillory(&mut self.world, &mut moved_ids);
+        self.round.face_shadow(&mut self.world, &mut moved_ids);
         let swaddles = if slices > 0 {
             self.round.face_procession(
                 &mut self.world,
