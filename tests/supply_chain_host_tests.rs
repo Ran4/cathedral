@@ -362,25 +362,30 @@ fn road_cart_walk_plants_each_hoof_in_world_space_on_its_own_beat() {
     }
 }
 
-fn check_loft_lane(nav: &NavData, post: cathedral_sim::Vec3, bed: Transform) {
+fn check_loft_lane(nav: &NavData, post: cathedral_sim::Vec3, bed: Transform) -> Result<(), String> {
     // Follow the unchanged pedestrian graph from the west entrance to
     // the yard, checking the *segments*, not just its widely spaced nodes.
     let entrance = cathedral_sim::Vec3::new(233.875, cathedral_sim::WALK_Y, 245.125);
-    let pass = nav.route_between(entrance, post).unwrap();
-    assert!(pass.length_m > 15.);
+    let pass = nav
+        .route_between(entrance, post)
+        .ok_or("no pedestrian route")?;
+    if pass.length_m <= 15. {
+        return Err("pedestrian approach too short".into());
+    }
     for edge in pass.points.windows(2) {
         let samples = (edge[0].distance(edge[1]) * 8.).ceil().max(1.) as usize;
         for i in 0..=samples {
             let p = edge[0].lerp(edge[1], i as f64 / samples as f64).as_vec3();
             let local = bed.rotation.inverse() * (p - bed.translation);
             // Clearance for a 35 cm walker outside tyres, shafts and head.
-            if (-2.0..2.0).contains(&local.z) {
-                assert!(local.x.abs() > 1.6, "pedestrian through wagon at {p:?}");
-            } else if (-5.35..=-2.0).contains(&local.z) {
-                assert!(local.x.abs() > 1., "pedestrian through horse at {p:?}");
+            if (-2.0..2.0).contains(&local.z) && local.x.abs() <= 1.6 {
+                return Err(format!("pedestrian through wagon at {p:?}"));
+            } else if (-5.35..=-2.0).contains(&local.z) && local.x.abs() <= 1. {
+                return Err(format!("pedestrian through horse at {p:?}"));
             }
         }
     }
+    Ok(())
 }
 
 /// Real road sheets, rounds, nav and 20 Hz movement. Leave the unrelated
@@ -409,6 +414,10 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
     .with_rooms(include_str!("../assets/world/rooms.json"))
     .unwrap();
     let player = SimActorId::from_raw("player");
+    // Keep the first example of each fault per leg and finish the route.
+    // A bad turn on day 1 must not hide the rest of the return or day 5.
+    let mut failures = Vec::new();
+    let mut arrivals = 0;
     for (day, party, merchant, carter, dest, limit) in [
         (2, "brede_wool_gate", "rbrde", "cbred", "Seven Lofts", 185.),
         (
@@ -438,6 +447,10 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
         assert_eq!(snapshot.road_carts[0].party_id.as_str(), party);
         let id = SimActorId::from_raw(merchant);
         let driver = SimActorId::from_raw(carter);
+        let mut crew = vec![id.clone(), driver.clone()];
+        if day == 2 {
+            crew.push(SimActorId::from_raw("dbred"));
+        }
         let party_id = PartyId::from_raw(party);
         let at = |sim: &cathedral_sim::World| {
             let actor = &sim.characters[&id];
@@ -466,6 +479,7 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
         // Skip the hours of standing between bells. Keep the same world,
         // people and hitch all the way back to the gate.
         for (office, dest, allowance) in legs {
+            let mut faults = std::collections::BTreeMap::new();
             let post = nav.node_point(nav.place(dest).unwrap().node);
             let start = (office.start_fraction() - Office::Dayspring.start_fraction())
                 * clock.seconds_per_day();
@@ -473,8 +487,11 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
             let mut turns = 0;
             let mut beside = 0;
             let mut underway = 0;
+            let mut min_hitch = f32::INFINITY;
+            let mut max_hitch = 0_f32;
             let mut lifted = [false; 4];
             let mut last = cart(app.world_mut()).1;
+            let mut rejoined = false;
             loop {
                 cathedral_sim::round::tick(
                     &mut round,
@@ -487,17 +504,23 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                 );
                 let at_gate =
                     round.party_state(&party_id).unwrap().phase == PartyPhase::DeparturePending;
-                if sim.characters[&id].position_m().distance(post) <= 6.0
-                    && !sim.characters[&id].is_walking()
-                    && (office != Office::Lamplight || at_gate)
+                // Do not skip ahead to Waning while a carter still has the
+                // previous leg's waypoints. Everyone settles at the stand.
+                if crew.iter().all(|member| {
+                    let actor = &sim.characters[member];
+                    actor.position_m().distance(post) <= 6.0 && !actor.is_walking()
+                }) && (office != Office::Lamplight || at_gate)
                 {
+                    arrivals += 1;
                     break;
                 }
-                assert!(
-                    time < start + allowance,
-                    "{party} missed {dest} at {:?} after {time}s",
-                    at(&sim)
-                );
+                if time >= start + allowance {
+                    faults.insert(
+                        "arrival",
+                        format!("timed out at {:?} after {allowance}s", at(&sim)),
+                    );
+                    break;
+                }
                 for _ in 0..4 {
                     let centre = sim.characters[&id].position_m();
                     sim.step_movement(DT, &nav, Some(centre));
@@ -508,10 +531,14 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                 let bed = *app.world().get::<Transform>(bed_id).unwrap();
                 let horse = app.world().get::<GlobalTransform>(shafts).unwrap();
                 let d = horse.translation().distance(bed.translation);
-                assert!(
-                    (2.55..3.65).contains(&d),
-                    "{party} bad hitch distance {d} at {time}"
-                );
+                let elapsed = time - start;
+                min_hitch = min_hitch.min(d);
+                max_hitch = max_hitch.max(d);
+                if !(2.55..3.65).contains(&d) {
+                    faults.entry("hitch").or_insert_with(|| {
+                        format!("distance {d} at {elapsed:.1}s, bed {:?}", bed.translation)
+                    });
+                }
                 if bed.rotation.angle_between(last.rotation) > 0.025 {
                     turns += 1;
                 }
@@ -524,6 +551,7 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                     < 2.0
                 {
                     beside += 1;
+                    rejoined |= (4.0..=8.0).contains(&elapsed);
                 }
                 underway += 1;
                 // The Wool Gate's open throat extends beyond the city's
@@ -534,50 +562,74 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                 {
                     for wheel in wheels {
                         let hub = world_point(&app, wheel);
-                        assert!(
-                            nav.is_walkable(hub.x as f64, hub.z as f64),
-                            "{party} hub off road at {hub:?} after {time}s"
-                        );
-                        assert!((hub.y - 0.52).abs() < 0.001);
+                        if !nav.is_walkable(hub.x as f64, hub.z as f64) {
+                            faults.entry("road").or_insert_with(|| {
+                                format!("hub off road at {hub:?} after {elapsed:.1}s")
+                            });
+                        }
+                        if (hub.y - 0.52).abs() >= 0.001 {
+                            faults
+                                .entry("axle")
+                                .or_insert_with(|| format!("hub at {hub:?} after {elapsed:.1}s"));
+                        }
                     }
                 }
                 let mut planted = 0;
                 for (leg, seen) in lifted.iter_mut().enumerate() {
                     let height = world_point(&app, hooves[leg]).y;
-                    assert!((-0.001..0.16).contains(&height));
+                    if !(-0.001..0.16).contains(&height) {
+                        faults.entry("hoof").or_insert_with(|| {
+                            format!("leg {leg} at {height} after {elapsed:.1}s")
+                        });
+                    }
                     *seen |= height > 0.08;
                     planted += usize::from(height < 0.001);
                 }
-                assert!(planted >= 2);
+                if planted < 2 {
+                    faults
+                        .entry("support")
+                        .or_insert_with(|| format!("{planted} planted at {elapsed:.1}s"));
+                }
             }
-            assert!(turns > 4 && lifted.into_iter().all(|foot| foot));
-            if office == Office::Dayspring {
-                assert!(
-                    beside * 4 > underway * 3,
-                    "{carter} near the cheek on {beside}/{underway} frames"
-                );
+            if turns <= 4 || !lifted.into_iter().all(|foot| foot) {
+                faults.insert("walk", format!("{turns} turns, feet lifted {lifted:?}"));
+            }
+            if !rejoined || beside * 4 <= underway * 3 {
+                faults.insert("carter", format!("{carter} near the cheek on {beside}/{underway} frames, beside at 4–8s: {rejoined}"));
             }
             let lead = at(&sim);
             step(&mut app, leader, lead, 0.5);
-            let rest = part(app.world_mut(), Joint::Wheel(0, 0));
+            let rest = wheels.map(|wheel| *app.world().get::<Transform>(wheel).unwrap());
             let jaw = part(app.world_mut(), Joint::Jaw);
             step(&mut app, leader, lead, 0.2);
-            assert_eq!(cart(app.world_mut()).1, last);
-            assert_eq!(part(app.world_mut(), Joint::Wheel(0, 0)), rest);
-            assert_ne!(part(app.world_mut(), Joint::Jaw), jaw);
-            if dest == "Seven Lofts" {
-                check_loft_lane(&nav, post, last);
-            }
-            assert!(
-                round
-                    .road_carts(&sim)
+            if cart(app.world_mut()).1 != last
+                || wheels.map(|wheel| *app.world().get::<Transform>(wheel).unwrap()) != rest
+                || part(app.world_mut(), Joint::Jaw) == jaw
+                || hooves
                     .iter()
-                    .any(|cart| cart.leader_id == id)
-            );
+                    .any(|&hoof| world_point(&app, hoof).y.abs() >= 0.001)
+            {
+                faults.insert(
+                    "halt",
+                    "expected still bed, wheels, planted feet and chewing".into(),
+                );
+            }
+            if dest == "Seven Lofts"
+                && let Err(problem) = check_loft_lane(&nav, post, last)
+            {
+                faults.insert("lane", problem);
+            }
+            if !round
+                .road_carts(&sim)
+                .iter()
+                .any(|cart| cart.leader_id == id)
+            {
+                faults.insert("cart", "missing at halt".into());
+            }
             sim.assert_invariants();
             let (hour, minute) = clock.at(time).hour_minute();
             println!(
-                "Day {day} {hour:02}:{minute:02} {party} reached {dest} in {:.1}s, bed {:?}, driver beside {beside}/{underway}",
+                "Day {day} {hour:02}:{minute:02} {party} to {dest} in {:.1}s, bed {:?}, hitch {min_hitch:.3}..{max_hitch:.3} m, driver beside {beside}/{underway}, rejoined {rejoined}",
                 time - start,
                 last.translation
             );
@@ -591,14 +643,22 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                     &player,
                     &Default::default(),
                 );
-                assert_eq!(
-                    round.party_state(&party_id).unwrap().phase,
-                    PartyPhase::BeyondTheWalls
-                );
-                assert!(round.road_carts(&sim).is_empty());
-                assert!(!sim.is_present(&id) && !sim.is_present(&driver));
+                if round.party_state(&party_id).unwrap().phase != PartyPhase::BeyondTheWalls
+                    || !round.road_carts(&sim).is_empty()
+                    || crew.iter().any(|member| sim.is_present(member))
+                {
+                    faults.insert("departure", "team did not leave through the gate".into());
+                }
                 sim.assert_invariants();
+            }
+            for (check, detail) in faults {
+                failures.push(format!("day {day} {party} to {dest}, {check}: {detail}"));
             }
         }
     }
+    assert!(
+        arrivals == 8 && failures.is_empty(),
+        "{arrivals}/8 arrivals\n{}",
+        failures.join("\n")
+    );
 }

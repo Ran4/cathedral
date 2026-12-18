@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 mod bread_line;
-mod cart_road;
+pub(crate) mod cart_road;
 pub mod motion;
 pub mod residents;
 

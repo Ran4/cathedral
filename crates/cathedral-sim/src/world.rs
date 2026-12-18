@@ -998,6 +998,7 @@ impl World {
         let mut turned_back: Vec<ActorId> = Vec::new();
         let mut unlocked: Vec<(ActorId, Option<ItemId>, Vec3, &Threshold)> = Vec::new();
 
+        let crew_pace = crate::round::cart_road::crew_pace(self);
         let mut moved: Vec<ActorId> = Vec::new();
         for (rank, (id, character)) in self.characters.iter_mut().enumerate() {
             if character.state.presence != Presence::InCity || character.state.movement.is_none() {
@@ -1073,7 +1074,8 @@ impl World {
                     let layer = off_plane(waypoint) || nav.on_layer(start).is_some();
                     let to = Vec3::new(waypoint.x - start.x, 0.0, waypoint.z - start.z);
                     let distance = to.length();
-                    let step = WALK_SPEED_MPS * dt;
+                    let pace = crew_pace(id).unwrap_or(WALK_SPEED_MPS);
+                    let step = pace * dt;
                     // The tentative advance: snap onto a near waypoint (dropping
                     // it), or a full step toward it. Committed only if the
                     // Needle's claim below does not hold us at the mouth.
@@ -1093,7 +1095,7 @@ impl World {
                         };
                         (
                             Vec3::new(start.x + dir.x * step, y, start.z + dir.z * step),
-                            WALK_SPEED_MPS,
+                            pace,
                             false,
                         )
                     };

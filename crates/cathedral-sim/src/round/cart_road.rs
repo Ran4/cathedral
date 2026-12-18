@@ -68,14 +68,18 @@ const DRAPERS_WOOL: &[Bend] = &[
     (-9.5, 293.5),
     (-23.5, 324.),
 ];
-// Lantern Road must turn back east from either stand. Lead the horse
-// round the end of the load in stages, leaving room for the rear axle.
+// Lantern Road must turn back east from either stand. Sweep across the
+// open apron on a roughly 3.5 m radius. A walker can reverse more tightly,
+// but that folds the shafts back against the front axle as it comes round.
 const DRAPERS_STONE: &[Bend] = &[
-    (103., 212.),
-    (100.875, 211.),
-    (100.625, 209.5),
-    (102., 208.),
-    (105., 207.5),
+    (103.25, 211.5),
+    (101.975, 210.25),
+    (101.5, 208.5),
+    (101.975, 206.75),
+    (103.25, 205.47),
+    (105., 205.),
+    (109., 204.5),
+    (138.5, 194.25), // keep the near wheels south of the corner at (138, 192)
     (151., 186.5),
     (181., 164.5),
     (200.5, 153.5),
@@ -84,11 +88,13 @@ const DRAPERS_STONE: &[Bend] = &[
     (300., 98.),
 ];
 const TALLAGE_TURN: &[Bend] = &[
-    (-213., 68.),
-    (-211.5, 67.5),
-    (-209.75, 68.25),
-    (-209., 70.),
-    (-209., 74.),
+    (-212.625, 68.25),
+    (-211., 67.5),
+    (-209.25, 67.75),
+    (-207.75, 69.),
+    (-207.375, 70.75),
+    (-207.75, 72.5),
+    (-209., 74.625),
 ];
 
 /// Colin and Clement walk to the right of the head, Douce on the far
@@ -99,6 +105,46 @@ fn side(id: &ActorId) -> f64 {
         "cbred" | "clant" => 0.96,
         "dbred" => -1.14,
         _ => 0.0,
+    }
+}
+
+/// Offset lanes differ in length at every bend. Match the pace of the
+/// three walkers to the horse's cheek, also when setting out again from
+/// separate positions at a stand. Sample before anyone takes this step.
+pub(crate) fn crew_pace(world: &World) -> impl Fn(&ActorId) -> Option<f64> + use<> {
+    let walking = |id: &str| {
+        let actor = world.characters.get(id)?;
+        let route = actor.state.movement.as_ref()?;
+        (actor.state.economic_class == EconomicClass::RoadParty
+            && world.is_present(actor.id())
+            && actor.state.intent.is_none()
+            && !world.custody.holds(actor.id())
+            && !route.exact_local
+            && route.patrol.is_none())
+        .then_some((actor, &route.path))
+    };
+    let pace = |merchant: &str, member: &str| -> Option<f64> {
+        let (lead, route) = walking(merchant)?;
+        let (walker, lane) = walking(member)?;
+        // Only a matched pair of cart lanes has these displaced endpoints.
+        let spacing = route.last()?.distance(*lane.last()?);
+        if (spacing - side(walker.id()).abs()).abs() > 0.01 {
+            return None;
+        }
+        let forward = (*route.first()? - lead.position_m()).try_normalize()?;
+        let behind = (lead.position_m() - walker.position_m()).dot(forward);
+        // Settle just over a metre behind the leader. A short inside lane
+        // calls for a slower walk and the outside of a bend for a brisk one.
+        Some(WALK_SPEED_MPS + ((behind - 1.15) * 1.5).clamp(-1.5, 1.0))
+    };
+    let colin = pace("rbrde", "cbred");
+    let douce = pace("rbrde", "dbred");
+    let clement = pace("rlant", "clant");
+    move |id| match id.as_str() {
+        "cbred" => colin,
+        "dbred" => douce,
+        "clant" => clement,
+        _ => None,
     }
 }
 
