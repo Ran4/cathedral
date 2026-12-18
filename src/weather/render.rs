@@ -1,13 +1,15 @@
 //! Bounded weather presentation: one rain mesh, one impact mesh, one static
-//! puddle batch, two cloud sheets, and two broad fog volumes.
+//! puddle batch, a moon, two cloud sheets, and two broad fog volumes.
+
+mod moon;
 
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::{
-        AtmosphereEnvironmentMapLight, FogVolume, NotShadowCaster, VolumetricFog, VolumetricLight,
-        light_consts::lux,
+        AtmosphereEnvironmentMapLight, FogVolume, NotShadowCaster, SunDisk, VolumetricFog,
+        VolumetricLight, light_consts::lux,
     },
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
@@ -134,6 +136,7 @@ pub(super) fn setup_weather_rendering(
     });
     let (cloud_textures, fog_texture): ([Option<Handle<Image>>; 2], Option<Handle<Image>>) =
         if let Some(mut images) = images {
+            moon::spawn_disc(&mut commands, &mut meshes, &mut materials);
             (
                 [
                     Some(images.add(cloud_noise_image(0x41c6))),
@@ -444,6 +447,19 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
     low + (high - low) * sy
 }
 
+/// The light, disc and both moving cloud sheets must see the same clock
+/// sample, even if a bridge update or a load arrives during this frame.
+pub(super) struct Sky {
+    night: f32,
+    moon: Option<moon::Moon>,
+}
+
+impl Sky {
+    fn tint(&self, day: Color, night: Color) -> Color {
+        day.mix(&night, self.night)
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::type_complexity,
@@ -461,6 +477,7 @@ pub(super) fn compose_environment(
             &mut Transform,
             &mut DirectionalLight,
             Has<VolumetricLight>,
+            Has<SunDisk>,
         ),
         With<Sun>,
     >,
@@ -478,7 +495,7 @@ pub(super) fn compose_environment(
     clear_color: Option<ResMut<ClearColor>>,
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
-) {
+) -> Sky {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
         (clock.fraction as f32, clock.brightness as f32)
@@ -488,14 +505,35 @@ pub(super) fn compose_environment(
     let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
-    let cloud_sun = direct_light_transmission(cloud, storm);
+    let sky = Sky {
+        night: 1.0 - smoothstep(lit / 0.4),
+        moon: moon::Moon::at(clock, &weather),
+    };
+    let silver = sky.moon.map_or(0.0, |moon| moon.strength);
 
-    if let Ok((sun_entity, mut transform, mut light, volumetric)) = sun.single_mut() {
-        let direction = solar_direction(fraction);
-        *transform = Transform::from_translation(direction * 500.0)
-            .looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y);
-        light.illuminance = lux::RAW_SUNLIGHT * lit * cloud_sun.max(0.025);
-        light.color = Color::srgb(1.0 - 0.18 * cloud, 1.0 - 0.12 * cloud, 1.0 - 0.03 * cloud);
+    if let Ok((sun_entity, mut transform, mut light, volumetric, has_disk_override)) =
+        sun.single_mut()
+    {
+        if let Some(moon) = sky.moon {
+            *transform = Transform::from_translation(moon.direction * 500.0)
+                .looking_to(-moon.direction, Vec3::Y);
+            light.illuminance = moon::FULL_MOON_LUX * moon.strength;
+            light.color = Color::srgb(0.65, 0.80, 1.0);
+            // Otherwise the physical atmosphere draws a small, white sun
+            // through the unlit half of the moon.
+            if !has_disk_override {
+                commands.entity(sun_entity).insert(SunDisk::OFF);
+            }
+        } else {
+            let direction = solar_direction(fraction);
+            *transform = Transform::from_translation(direction * 500.0)
+                .looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y);
+            light.illuminance = lux::RAW_SUNLIGHT * lit * direct_light_transmission(cloud, storm);
+            light.color = Color::srgb(1.0 - 0.18 * cloud, 1.0 - 0.12 * cloud, 1.0 - 0.03 * cloud);
+            if has_disk_override {
+                commands.entity(sun_entity).remove::<SunDisk>();
+            }
+        }
         // Same warm-up + hysteresis as the camera's VolumetricFog below: the
         // sunbeam pipeline variant compiles on first use too.
         let wants_volumetric = settings.volumetric_fog
@@ -526,10 +564,17 @@ pub(super) fn compose_environment(
         );
     }
     if let Some(mut clear) = clear_color {
-        clear.0 = Color::srgb(
-            0.52 - cloud * 0.28,
-            0.67 - cloud * 0.31,
-            0.76 - cloud * 0.29,
+        clear.0 = sky.tint(
+            Color::srgb(
+                0.52 - cloud * 0.28,
+                0.67 - cloud * 0.31,
+                0.76 - cloud * 0.29,
+            ),
+            Color::srgb(
+                0.13 + silver * 0.04,
+                0.17 + silver * 0.06,
+                0.24 + silver * 0.09 - cloud * 0.04,
+            ),
         );
     }
 
@@ -541,13 +586,22 @@ pub(super) fn compose_environment(
             transform.translation().y,
             sheltered,
         );
-        fog.color = Color::srgba(
-            0.67 - cloud * 0.13,
-            0.75 - cloud * 0.13,
-            0.79 - cloud * 0.11,
-            1.0,
+        fog.color = sky.tint(
+            Color::srgb(
+                0.67 - cloud * 0.13,
+                0.75 - cloud * 0.13,
+                0.79 - cloud * 0.11,
+            ),
+            Color::srgb(
+                0.15 + silver * 0.08,
+                0.19 + silver * 0.10,
+                0.24 + silver * 0.14 - cloud * 0.03,
+            ),
         );
-        fog.directional_light_color = Color::srgba(0.92, 0.82, 0.68, 0.24 * (1.0 - cloud));
+        fog.directional_light_color = sky.tint(
+            Color::srgba(0.92, 0.82, 0.68, 0.24 * (1.0 - cloud)),
+            Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
+        );
         fog.directional_light_exponent = 20.0;
         fog.falloff = FogFalloff::from_visibility_squared(visibility);
         if let Some(mut environment) = environment {
@@ -612,6 +666,7 @@ pub(super) fn compose_environment(
             );
         }
     }
+    sky
 }
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
@@ -644,6 +699,11 @@ fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {
     ((1.0 - cloud.clamp(0.0, 1.0) * 0.88) * (1.0 - storm.clamp(0.0, 1.0) * 0.55)).max(0.025)
 }
 
+fn smoothstep(value: f32) -> f32 {
+    let t = value.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Morning mist is a low layer rather than a camera-centred white wall. Rain
 /// visibility remains altitude-independent; only the fog contribution burns
 /// away as the camera climbs above the roofs.
@@ -659,7 +719,12 @@ fn fog_response(fog: f32, visibility_m: f32, camera_y: f32, sheltered: bool) -> 
     )
 }
 
-pub(super) fn animate_clouds(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the disc and both cloud sheets share a camera and clock sample"
+)]
+pub(super) fn animate_sky(
+    In(sky): In<Sky>,
     time: Res<Time>,
     weather: Res<SmoothedWeather>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -669,9 +734,20 @@ pub(super) fn animate_clouds(
         &MeshMaterial3d<StandardMaterial>,
         &mut Visibility,
     )>,
+    mut disc: moon::DiscQuery,
+    images: Option<ResMut<Assets<Image>>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Ok(camera) = camera.single() else { return };
+    if let Some(mut images) = images {
+        moon::place_disc(
+            &mut disc,
+            sky.moon,
+            camera.translation(),
+            &mut materials,
+            &mut images,
+        );
+    }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
         let cover = weather.cloud_cover;
         let next_visibility = if cover > 0.015 {
@@ -700,7 +776,10 @@ pub(super) fn animate_clouds(
         set_base_color_if_changed(
             &mut materials,
             &material_handle.0,
-            Color::srgba(shade, shade + 0.025, shade + 0.045, alpha),
+            sky.tint(
+                Color::srgba(shade, shade + 0.025, shade + 0.045, alpha),
+                Color::srgba(shade * 0.28, shade * 0.34, shade * 0.43, alpha),
+            ),
         );
     }
 }
@@ -1133,7 +1212,7 @@ pub(super) fn update_weather_materials(
         Color::srgba(0.67, 0.78, 0.86, 0.28 + weather.precipitation * 0.30),
     );
     // Touch cloud handles here so asset loss is diagnosed by absence rather
-    // than a stale resource; color itself is updated by `animate_clouds`.
+    // than a stale resource; color itself is updated by `animate_sky`.
     let _ = &state.cloud_materials;
 }
 

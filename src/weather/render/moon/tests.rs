@@ -1,0 +1,306 @@
+use super::*;
+use crate::{
+    controller::PlayerCamera,
+    scene::Sun,
+    smart_actors::saving::WorldLoaded,
+    weather::{WeatherPlugin, WeatherSettings, WorldWeatherState},
+};
+use bevy::{
+    camera::Exposure,
+    light::{SunDisk, light_consts::lux},
+    time::TimeUpdateStrategy,
+};
+use cathedral_sim::{
+    WeatherConfig, WeatherKind, WeatherMode, WeatherSample, WeatherTimeline, WorldClock,
+};
+use std::time::Duration;
+
+fn clock(day: i64, hour: f64) -> WorldClockState {
+    let source = WorldClock::new(86_400.0, Office::HighWick, day, 0.05);
+    let now = (hour - 12.0) * 3_600.0;
+    let at = source.at(now);
+    WorldClockState {
+        present: true,
+        day: at.day,
+        fraction: at.fraction,
+        brightness: source.brightness(now),
+        weekday: at.weekday,
+        office: at.office,
+        ..default()
+    }
+}
+
+fn clear(day: i64, hour: f64) -> Moon {
+    Moon::at(clock(day, hour), &SmoothedWeather::default()).unwrap()
+}
+
+#[test]
+fn one_phase_until_dawn_and_the_same_sky_four_weeks_later() {
+    for day in -26..30 {
+        let before = clear(day, 24.0 - 1.0 / 3600.0);
+        let midnight = clear(day + 1, 0.0);
+        let next = clear(day + 29, 0.0);
+        assert_eq!(before.phase, midnight.phase);
+        assert_eq!(midnight.phase, next.phase);
+        assert_eq!(midnight.direction, next.direction);
+        assert_eq!(midnight.strength, next.strength);
+        assert!(before.direction.distance(midnight.direction) < 0.0002);
+        assert!((before.opacity - midnight.opacity).abs() < 0.001);
+        assert_eq!(clear(day, 22.0).phase, clear(day + 1, 2.5).phase);
+    }
+    for hour in [22.0, 24.0, 26.5] {
+        assert!(clear(2, hour).strength > 0.8);
+        assert_eq!(clear(16, hour).strength, 0.0);
+        assert_eq!(clear(16, hour).opacity, 0.0);
+    }
+}
+
+#[test]
+fn quarters_trade_the_evening_for_the_watch_and_light_opposite_limbs() {
+    let last = clear(10, 3.0);
+    let first = clear(23, 21.5);
+    assert!(last.strength > 0.15 && first.strength > 0.15);
+    assert_eq!(clear(9, 21.5).strength, 0.0);
+    assert_eq!(clear(24, 3.0).strength, 0.0);
+    // Count lit texels on either side of the actual rendered texture.
+    let limbs = |moon: Moon| {
+        let image = phase_image(moon.phase);
+        let width = image.width() as usize;
+        let mut sides = [0_usize; 2];
+        for (i, rgba) in image.data.unwrap().chunks_exact(4).enumerate() {
+            if rgba[3] > 127 && rgba[0] > 100 {
+                sides[usize::from(i % width >= width / 2)] += 1;
+            }
+        }
+        sides
+    };
+    let [left, right] = limbs(last);
+    let [full, _] = limbs(clear(2, 22.0));
+    assert!(full > 5_000 && left > full * 9 / 10 && right < full / 100);
+    assert_eq!(limbs(first), [right, left]);
+    assert_eq!(limbs(clear(16, 22.0)), [0, 0]);
+    let [crescent, dark] = limbs(clear(13, 4.5));
+    assert!(crescent > 0 && crescent < left / 2 && dark == 0);
+}
+
+#[test]
+fn key_and_disc_fade_at_both_bells_and_at_moonrise() {
+    let weather = SmoothedWeather::default();
+    assert!(Moon::at(clock(2, 20.999), &weather).is_none());
+    assert!(Moon::at(clock(3, 5.001), &weather).is_none());
+    for (day, hours) in [
+        (2, [21.0, 21.125, 21.25]),
+        (3, [4.9999, 4.875, 4.75]),
+        // Last quarter rises just after 22:00.
+        (9, [22.0, 22.5, 23.5]),
+    ] {
+        let [off, edge, up] = hours.map(|hour| clear(day, hour));
+        assert!(off.strength < 0.001 && off.opacity < 0.001);
+        assert!(off.strength < edge.strength && edge.strength < up.strength);
+        assert!(off.opacity < edge.opacity && edge.opacity < up.opacity);
+    }
+}
+
+fn material(world: &World, entity: Entity) -> &StandardMaterial {
+    let handle = world
+        .get::<MeshMaterial3d<StandardMaterial>>(entity)
+        .unwrap();
+    world
+        .resource::<Assets<StandardMaterial>>()
+        .get(&handle.0)
+        .unwrap()
+}
+
+/// Run the actual plugin and inspect the same ECS inputs the renderer
+/// extracts, including the occlusion and exposure settings.
+#[test]
+fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            250,
+        )))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let key = app
+        .world_mut()
+        .spawn((
+            Sun,
+            DirectionalLight {
+                shadow_maps_enabled: true,
+                ..default()
+            },
+        ))
+        .id();
+    let camera = app
+        .world_mut()
+        .spawn((
+            PlayerCamera,
+            Camera3d::default(),
+            DistanceFog::default(),
+            Exposure { ev100: 12.8 },
+        ))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    app.update();
+    let world = app.world_mut();
+    let disc = world
+        .query_filtered::<Entity, With<Disc>>()
+        .single(world)
+        .unwrap();
+    let cloud = world
+        .query_filtered::<Entity, With<CloudLayer>>()
+        .iter(world)
+        .next()
+        .unwrap();
+    let day_cloud = material(world, cloud).base_color.to_srgba();
+    let day_sky = world.resource::<ClearColor>().0;
+    let day_fog = world.get::<DistanceFog>(camera).unwrap().color;
+    let day_pose = *world.get::<Transform>(key).unwrap();
+    let day_light = *world.get::<DirectionalLight>(key).unwrap();
+    assert_eq!(world.get::<Visibility>(disc), Some(&Visibility::Hidden));
+    assert!(day_light.illuminance > 0.9 * lux::RAW_SUNLIGHT);
+    assert!(day_pose.translation.x < 0.0);
+
+    app.insert_resource(clock(2, 22.0));
+    app.update();
+    let world = app.world();
+    let light = *world.get::<DirectionalLight>(key).unwrap();
+    let pose = *world.get::<Transform>(key).unwrap();
+    let to_moon = world.get::<Transform>(disc).unwrap().translation;
+    assert!(light.shadow_maps_enabled && light.illuminance > 10_000.0);
+    assert!(light.illuminance < day_light.illuminance / 4.0);
+    assert!(light.color.to_srgba().blue > light.color.to_srgba().red);
+    let incoming = pose.rotation * Vec3::Z;
+    assert!(to_moon.normalize().dot(incoming) > 0.99999);
+    // Outward normals on the Reach, omb_f0134 opposite named_cloth_hall_2.
+    // Only the first frontage can receive direct light at this hour.
+    assert!(incoming.dot(Vec3::new(0.414, 0.0, 0.910)) > 0.4);
+    assert!(incoming.dot(Vec3::new(-0.616, 0.0, -0.788)) < 0.0);
+    assert_eq!(world.get::<SunDisk>(key).unwrap().intensity, 0.0);
+    assert_eq!(world.get::<Visibility>(disc), Some(&Visibility::Inherited));
+    assert!(world.get::<NotShadowCaster>(disc).is_some());
+    assert!(!material(world, disc).fog_enabled && material(world, disc).unlit);
+    let texture = material(world, disc).base_color_texture.clone().unwrap();
+    let full_sky = world.resource::<ClearColor>().0.to_srgba();
+    let full_fog = world.get::<DistanceFog>(camera).unwrap().color.to_srgba();
+    assert!(full_sky.blue < day_sky.to_srgba().blue && full_sky.blue > full_sky.red);
+    assert!(full_fog.blue < day_fog.to_srgba().blue && full_fog.blue > full_fog.red);
+    assert!(material(world, cloud).base_color.to_srgba().blue < day_cloud.blue);
+    let full_alpha = material(world, disc).base_color.alpha();
+
+    let eye = Vec3::new(-214.8, 1.6, -263.0);
+    app.world_mut()
+        .entity_mut(camera)
+        .insert(GlobalTransform::from_translation(eye));
+    // Let the actual smoothing system close the sky over ten seconds.
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..6 {
+        app.update();
+    }
+    let world = app.world();
+    let broken = world.get::<DirectionalLight>(key).unwrap().illuminance;
+    assert!(broken < light.illuminance * 0.6 && broken > 0.0);
+    assert!(material(world, disc).base_color.alpha() < full_alpha);
+    assert_eq!(
+        material(world, disc).base_color_texture.as_ref(),
+        Some(&texture)
+    );
+    assert!(
+        world
+            .get::<Transform>(disc)
+            .unwrap()
+            .translation
+            .distance(eye + to_moon)
+            < 0.001
+    );
+
+    for _ in 6..40 {
+        app.update();
+    }
+    assert!(
+        app.world()
+            .get::<DirectionalLight>(key)
+            .unwrap()
+            .illuminance
+            < broken / 4.0
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(disc),
+        Some(&Visibility::Hidden)
+    );
+
+    app.world_mut().write_message(WorldLoaded);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 10.25);
+    app.insert_resource(clock(16, 22.0));
+    app.update();
+    assert_eq!(
+        app.world().resource::<SmoothedWeather>().cloud_cover,
+        WeatherSample::CLEAR.cloud_cover as f32
+    );
+    assert_eq!(
+        app.world()
+            .get::<DirectionalLight>(key)
+            .unwrap()
+            .illuminance,
+        0.0
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(disc),
+        Some(&Visibility::Hidden)
+    );
+    assert!(app.world().resource::<ClearColor>().0.to_srgba().blue < full_sky.blue);
+    assert!(
+        app.world()
+            .get::<DistanceFog>(camera)
+            .unwrap()
+            .color
+            .to_srgba()
+            .blue
+            < full_fog.blue
+    );
+    assert_eq!(app.world().get::<Exposure>(camera).unwrap().ev100, 12.8);
+
+    app.insert_resource(clock(17, 17.0));
+    app.update();
+    let world = app.world();
+    assert!(world.get::<SunDisk>(key).is_none());
+    assert_eq!(*world.get::<Transform>(key).unwrap(), day_pose);
+    assert_eq!(
+        world.get::<DirectionalLight>(key).unwrap().illuminance,
+        day_light.illuminance
+    );
+    assert_eq!(world.resource::<ClearColor>().0, day_sky);
+    assert_eq!(world.get::<DistanceFog>(camera).unwrap().color, day_fog);
+    assert_eq!(material(world, cloud).base_color.to_srgba(), day_cloud);
+
+    // At local noon the sun is due south. The original lighting looks
+    // at z=40, not the origin. Both position and shadow direction matter.
+    app.insert_resource(clock(18, 12.0));
+    app.update();
+    let noon = app.world().get::<Transform>(key).unwrap();
+    let (south, up) = (48.0_f32 - 23.44).to_radians().sin_cos();
+    let position = Vec3::new(0.0, up, south) * 500.0;
+    assert!(noon.translation.distance(position) < 0.001);
+    let ray = (Vec3::Z * 40.0 - position).normalize();
+    assert!(ray.distance(noon.rotation * Vec3::NEG_Z) < 0.00001);
+}

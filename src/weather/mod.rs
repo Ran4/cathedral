@@ -180,12 +180,13 @@ impl Plugin for WeatherPlugin {
             app.add_systems(Startup, render::setup_weather_rendering)
                 .add_systems(
                     Update,
-                    render::compose_environment.in_set(WeatherSet::Environment),
+                    render::compose_environment
+                        .pipe(render::animate_sky)
+                        .in_set(WeatherSet::Environment),
                 )
                 .add_systems(
                     Update,
                     (
-                        render::animate_clouds,
                         render::animate_precipitation,
                         render::update_weather_materials,
                         materials::update_wet_materials,
