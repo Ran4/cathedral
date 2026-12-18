@@ -15,7 +15,7 @@ Du kollar på features/TODO.md och betar av saker.
 Arbetssätt när du fått in en ny feature:
 
 * Starta en ny Codex- eller Claude Code-session i ett nytt **fönster i samma tmux-session som orkestratorn**.
-  Skapa aldrig en ny tmux-session. Hela `cathedral:FEATUREKORTNAMN` är fönstrets namn, t.ex. `cathedral:dalahastbilen`.
+  Skapa aldrig en ny tmux-session. Fönstrets namn ska vara `{reponamn}:FEATUREKORTNAMN`, t.ex. `cathedralbevy:dalahastbilen`.
 * Hitta orkestratorns tmux-session via `tmux display-message -p -t "$TMUX_PANE" '#{session_id}'`.
   Om `TMUX_PANE` saknas, identifiera orkestratorns panel med
   `tmux list-panes -a -F '#{session_id} #S:#I.#P #W #{pane_current_command} #{pane_current_path}'`.
