@@ -1,8 +1,8 @@
-Status: In progress (2026-12-18). Code, focused tests and private capture script ready. Shared build, test runs and visual review pending.
+Status: Implemented and verified (2026-12-18)
 
 # 67. The Provost rehearses a procession
 
-*Rites and small superstitions* · S · [Article n67](../index.html#n67) · [Sketch](../sketches/067.webp)
+*Rites and small superstitions* · S · [Article n67](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n67) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/067.webp)
 
 At the Waning on Fourth and Seventh, send four churchfolk in single
 file across the Gradine towards the west doors. Give them broom handles
@@ -63,19 +63,18 @@ back out. Release that stance outside the rite so a resting pose (#5)
 can use his legs. Keep this work in the hands presentation, separate
 from the Needle gesture (#68) and the cradle (#66).
 
-## Verification
+## Result
 
-- Start the shipped town at Waning on both days with the case, real
-  navigation, home and need bindings, nine ordinary well keepers and
-  staffed counters. Follow actual displacements, departures, spacing,
-  facing, four arrivals and four returns. Check the pilgrim, a saved
-  attempt, an interruption, a missing participant and a different day.
-- Check the real rig, broom grip, Crake's reaction and views through
-  the built west entrance. Check that the normal hands come back.
-- Save optional private checkpoints from those walks for the shared
-  debug build. After a hidden, silent warm-up, check the clock and
-  review the formation, a passing broom, the view from the doors, the
-  fourth refusal, the return and Ilse's clear way through.
+The Waning legs and the saved rehearsal use the town's existing routes
+and checked paving. The four set off at two-second intervals at 1.4 m/s.
+Actual arrivals start Crake's inspection and each return to the square
+must finish before the next attempt. Hungry participants can go home
+for supper. Ilse can join a later pass behind Dunstan. The hands system
+provides the brooms, cane, wrapped right foot and dismissal. Crake's head
+shake uses the existing one-shot gesture. The props and stance clear when
+practice ends.
+
+## Verification
 
 The `procession` test filter covers the full-town walks, calendar,
 interruptions, grips, gesture and built doors. With
@@ -83,3 +82,44 @@ interruptions, grips, gesture and built doors. With
 walks emit `PROCESSION_67_FIXTURES` after both days pass. The six slots
 are the first assembly, the moving fourth file, the last arrival,
 Crake's dismissal, the clear path and Seventh's fourth pass.
+
+### Results on `deb801e`
+
+- `ambient-067-sim-20261218-02` passed 55/55 tests with the shipped
+  town, case, nine well keepers and staffed counters in the two
+  `procession` tests. The four walked out and back four times each day.
+  Crake refused them 236.8, 277.6, 318.4 and 360.8 seconds after the bell.
+  Dunstan and Gile were at least 106.58 m apart at those refusals. Ilse
+  ate at home, followed on the second pass, waited 97.6 seconds and walked
+  on after the fourth return. The tests also covered a restored pass,
+  interruption, missing and reassigned people and the weekly schedule.
+- `ambient-067-068-072-075-20261218-01` passed both `procession` game
+  tests. Across 16 walking frames both palms stayed within 25 mm of each
+  shaft, with the brush over 10 cm clear of the stones. The rig test
+  followed Crake's head in both directions over 18 frames of 50 ms,
+  checked the free arm, cane and raised leg, then checked recovery.
+  The built entrance gave clear sight to all four from inside and from
+  Crake's position. Two separate #75 Lanthorn tests failed in this job.
+
+Reviewed nine distinct 1920×1080 captures after warm-up in the hidden,
+silent debug build with the fake backend. All 24 `67-gradine` checks
+passed. Each view reloads a checkpoint from the walks. Times are from
+the 1× capture clock in clear weather.
+
+| Day | Time | View |
+| --- | --- | --- |
+| Fourth | 16:26:09 | `setting_out` shows the staggered start on the square. |
+| Fourth | 17:18:27 | `march` shows Sibbe, Clemence, Averil and Dunstan in order. |
+| Fourth | 17:18:26 | `grip` shows Averil's two hands and the tied brush clear of the ground. |
+| Fourth | 17:24:12 | `doorway` looks out past Crake at the halted file, 4.939 s after arrival. |
+| Fourth | 17:24:24 | `shake` catches Crake's turned head, cane and raised right arm at 5.406 s. |
+| Fourth | 17:24:38 | `again` shows the dismissal, the wrapped foot and Ilse waiting behind Dunstan at 5.999 s. |
+| Fourth | 17:26:38 | `back` shows Dunstan leading the return past Ilse. |
+| Fourth | 17:31:58 | `pilgrim` shows Ilse beside Crake at the cleared entrance. |
+| Seventh | 17:18:30 | `seventh` shows the same four approaching on the fourth pass. |
+
+The doorway lies in deep shade and the labels overlap from inside.
+The side view separates all six people. The close-up falls within the
+5.0–5.9 s capture window after the last arrival. It shows one instant
+of the shake. The simulation verifies the gesture event and the rig
+test verifies the full sweep.
