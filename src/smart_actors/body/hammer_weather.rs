@@ -18,7 +18,7 @@ use bevy::{
     picking::mesh_picking::ray_cast::ray_aabb_intersection_3d,
     prelude::*,
 };
-use cathedral_sim::{Office, SETTLED_SPEED_MPS, Weekday};
+use cathedral_sim::{Office, SETTLED_SPEED_MPS};
 use std::collections::{HashMap, VecDeque};
 
 #[cfg(test)]
@@ -78,7 +78,6 @@ impl Glances {
         now: f64,
     ) -> Option<Dir3> {
         let open = clock.present
-            && clock.weekday == Weekday::Highmarket
             && matches!(
                 clock.office,
                 Office::Dayspring | Office::HighWick | Office::Waning

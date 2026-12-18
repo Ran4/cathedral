@@ -6,10 +6,13 @@ use crate::{
         sound::PlaySoundEffect,
         speech::PresentSpeech,
     },
-    weather::{WeatherPlugin, WeatherSettings},
+    weather::WeatherPlugin,
 };
 use bevy::{asset::AssetPlugin, ecs::system::SystemState, time::TimeUpdateStrategy};
-use cathedral_sim::{AreaMap, WeatherConfig, WeatherTimeline, WorldClock, WorldConfig};
+use cathedral_sim::{
+    AreaMap, WeatherConfig, WeatherKind, WeatherMode, WeatherTimeline, Weekday, WorldClock,
+    WorldConfig,
+};
 use std::{path::Path, time::Duration};
 
 fn clock(source: WorldClock, now: f64) -> WorldClockState {
@@ -60,9 +63,9 @@ fn ten_game_minutes_a_strict_rise_and_one_reaction_per_front() {
 }
 
 #[test]
-fn a_new_sky_is_a_baseline_and_only_highmarket_trading_hours_count() {
+fn a_new_sky_is_a_baseline_and_trading_hours_apply_all_week() {
     for office in Office::ALL {
-        for day in [2, 5] {
+        for day in 0..7 {
             let time = WorldClock::new(3600., office, day, 0.05).cycle_scale(0.);
             let mut glances = Glances::default();
             assert!(glances.observe(&clock(time, 0.), None, false, 0.).is_none());
@@ -72,11 +75,12 @@ fn a_new_sky_is_a_baseline_and_only_highmarket_trading_hours_count() {
                     .is_none()
             );
             let rising = glances.observe(&clock(time, 3.), Some(&sky(0.9)), false, 3.);
-            let open = matches!(
-                office,
-                Office::Dayspring | Office::HighWick | Office::Waning
+            let hour = time.at(3.).hour_minute().0;
+            assert_eq!(
+                rising.is_some(),
+                (7..18).contains(&hour),
+                "{day} {office:?}"
             );
-            assert_eq!(rising.is_some(), day == 2 && open, "{day} {office:?}");
         }
     }
     let time = WorldClock::new(3600., Office::HighWick, 2, 0.05);
@@ -104,36 +108,89 @@ fn a_new_sky_is_a_baseline_and_only_highmarket_trading_hours_count() {
 
 #[test]
 fn the_shipped_morning_front_crosses_once_through_real_weather_smoothing() {
-    // At 10x a quarter second is one game minute. No renderer or route clock.
-    let time = WorldClock::new(3600., Office::Dayspring, 2, 0.05).cycle_scale(0.);
+    // On day 2 it is already cloudy when the downpour approaches.
+    // Day 5 darkens faster before a mere drizzle. Seven weeks after
+    // opening the same schedule also has a sharp Highmarket front.
+    let defaults: crate::config::AppConfig =
+        ron::from_str(include_str!("../../../../default_config.ron")).unwrap();
+    let c = defaults.smart_actors.clock;
+    assert_eq!((c.start_day, defaults.weather.seed), (2, 7553));
     let weather = WeatherTimeline::new(WeatherConfig {
-        seed: 7553,
-        ..default()
+        enabled: defaults.weather.enabled,
+        seed: defaults.weather.seed,
+        mode: WeatherMode::from_config_name(&defaults.weather.mode).unwrap(),
+        frequency: defaults.weather.frequency,
     });
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)
-        .add_plugins(WeatherPlugin::new(WeatherSettings::default()))
-        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            250,
-        )));
-    let mut glances = Glances::default();
-    let mut crossings = Vec::new();
-    for minute in 0..=240 {
-        let now = f64::from(minute) * 0.25;
-        let sample = weather.sample(time.game_days(now));
-        app.world_mut()
-            .resource_mut::<WorldWeatherState>()
-            .receive(sample, now);
-        app.update();
-        let visual = app.world().resource::<SmoothedWeather>();
-        if let Some(dir) = glances.observe(&clock(time, now), Some(visual), false, now) {
-            assert!(visual.cloud_cover < sample.cloud_cover as f32);
-            assert!(dir.xz().normalize().dot(-visual.wind.normalize()) > 0.9999);
-            crossings.push(minute);
+    for (day, weekday, rain, lift_hour) in [
+        (
+            c.start_day,
+            Weekday::Highmarket,
+            WeatherKind::Downpour,
+            None,
+        ),
+        (5, Weekday::Lowmarket, WeatherKind::Drizzle, Some(11)),
+        (51, Weekday::Highmarket, WeatherKind::Downpour, Some(10)),
+    ] {
+        let opening = WorldClock::new(
+            c.seconds_per_day,
+            Office::from_config_name(&c.start_office).unwrap(),
+            day,
+            c.night_brightness,
+        );
+        assert_eq!(opening.at(0.).weekday, weekday);
+        for time in [opening, opening.cycle_scale(0.)] {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .add_plugins(WeatherPlugin::new(defaults.weather.clone()))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                    250,
+                )));
+            let ticks_per_minute =
+                (time.seconds_per_day() / (1440. * time.scale() * 0.25)) as usize;
+            let mut glances = Glances::default();
+            let mut readings = Vec::new();
+            let mut strongest = 0.0_f32;
+            let mut crossings = Vec::new();
+            // From 07:00 through 12:30, including the rain itself.
+            for tick in 0..=330 * ticks_per_minute {
+                let now = tick as f64 * 0.25;
+                let sample = weather.sample(time.game_days(now));
+                app.world_mut()
+                    .resource_mut::<WorldWeatherState>()
+                    .receive(sample, now);
+                app.update();
+                let visual = app.world().resource::<SmoothedWeather>();
+                // Check the ten-minute rise independently against all readings.
+                readings.push(visual.cloud_cover);
+                let span = &readings[tick.saturating_sub(10 * ticks_per_minute)..];
+                let rise = visual.cloud_cover - span.iter().copied().fold(f32::INFINITY, f32::min);
+                strongest = strongest.max(rise);
+                if let Some(dir) = glances.observe(&clock(time, now), Some(visual), false, now) {
+                    assert!(rise > 0.10 && visual.cloud_cover < sample.cloud_cover as f32);
+                    assert!(dir.xz().normalize().dot(-visual.wind.normalize()) > 0.9999);
+                    crossings.push(time.at(now).hour_minute());
+                }
+            }
+            let last = app.world().resource::<WorldWeatherState>();
+            assert_eq!(last.current.kind, rain);
+            assert!(glances.samples.len() <= 10 * ticks_per_minute + 1);
+            let first = crossings
+                .first()
+                .map_or_else(|| "none".to_owned(), |(h, m)| format!("{h:02}:{m:02}"));
+            println!(
+                "Hammer-weather day {day} {}x  maximum 10-minute rise {strongest:.5}  first crossing {first}",
+                time.scale()
+            );
+            if let Some(hour) = lift_hour {
+                assert!(strongest > 0.10, "{strongest}");
+                assert_eq!(crossings.len(), 1, "{crossings:?}");
+                assert_eq!(crossings[0].0, hour);
+            } else {
+                assert!((0.07..0.09).contains(&strongest), "{strongest}");
+                assert!(crossings.is_empty(), "{crossings:?}");
+            }
         }
     }
-    assert_eq!(crossings.len(), 1, "{crossings:?}");
-    assert!(glances.samples.len() <= 11);
 }
 
 // A rendering fixture only. Take the real appearances, occupations and area
