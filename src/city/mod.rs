@@ -9,6 +9,7 @@ pub(crate) mod bread_board;
 mod cats;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
+mod fishing_rod;
 pub(crate) mod gate_fires;
 mod gates;
 mod laundry;
@@ -143,6 +144,7 @@ impl Plugin for CityPlugin {
         cats::install(app);
         dev_house::add_door_sync(app);
         dung_heap::install(app);
+        fishing_rod::install(app);
         laundry::install(app);
         missing_hen::install(app);
         morris::install(app);
@@ -466,6 +468,12 @@ fn build_city(
         &mut collision_world,
     );
     build_bridge_arches(&mut commands, &mut meshes, &city_materials, &plan);
+    fishing_rod::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials.stall_goods,
+        &plan,
+    );
     build_square_arcades(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_yard_stairs(
         &mut commands,
