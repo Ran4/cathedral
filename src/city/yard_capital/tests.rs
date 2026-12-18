@@ -111,7 +111,7 @@ fn the_six_profiles_read_from_the_actual_front_faces() {
     let world = app.world_mut();
     let mut cuts = world.query::<(&Cut, &Mesh3d)>();
     let meshes = world.resource::<Assets<Mesh>>();
-    let radius = |cut: Cut, y: f32, angle: f32| {
+    let mut radius = |cut: Cut, y: f32, angle: f32| {
         let (_, handle) = cuts.iter(world).find(|(c, _)| **c == cut).unwrap();
         let mesh = meshes.get(&handle.0).unwrap();
         let aim = Vec3::Y * y;
