@@ -1,8 +1,8 @@
-Status: Code and focused tests ready (2026-12-18). Awaiting the shared build, tests and visual review on develop.
+Status: Implemented and verified (2026-12-18)
 
 # 88. The mill in the Wool Gate arch
 
-*Up high and outside the walls* · M · [Article n88](../index.html#n88) · [Sketch](../sketches/088.webp)
+*Up high and outside the walls* · M · [Article n88](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n88) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/088.webp)
 
 Frame a timber post mill in the Wool Gate arch as seen from the
 West Approach. Use the clearing left by #87 at (−33, 432).
@@ -54,29 +54,43 @@ two-sided canvas, with the repairs sewn into the panels. The timber,
 slate and canvas take the same rain as the surrounding buildings.
 
 The house turns at most 15° per second. The sails start above 0.35 m/s
-and reach their limit at 16 rpm. At midnight into Bellday, chock the
-tail and brake at the nearest quarter turn so the repairs stay on the
-same arms. Hold both through changes of weather. A load takes a fresh
-bearing from the incoming sky.
+and reach their limit at 16 rpm. At midnight into Bellday the tail
+locks and the sails brake at the nearest quarter turn. The house and
+stocks hold that position through changes of weather. A load takes a
+fresh bearing from the incoming sky.
 
-## Acceptance
+## Integrated tests
 
-- Check the real city ground, hedge, gate opening, player barrier and
-  road. Sight the built mill through the opening from eye height.
-  Measure the moving meshes at the shaft, including every repair and
-  clearance from the roof, ground and fixed woodwork.
-- Exercise the transform hierarchy with the game clock and weather.
-  Compare a light breeze and rain, a veering wind, calm, the midnight
-  crossing, a windy Bellday, resumption and a return to Bellday.
-- In one shared hidden run, discard the first frame and record the
-  arch at Dayspring, the working sails at a fixed closer camera, the
-  changed bearing and faster sails in rain at the Waning, then the
-  stopped cross on the next morning. Confirm the day, time, weather
-  and distinct moments from the screenshot records.
+On `04acc5f`, all three `city::post_mill::tests::` cases passed.
+They checked the full sweep and clearances, steering across ±180°,
+calm, acceleration and the speed limit. The city test checked the
+soil, piers, barrier and road, sighted all four repairs through the
+gate in both winds and exercised the midnight brake, restart on
+Second and a world load.
 
-The test filter is `city::post_mill::tests::`. For the pictures, use
-weather seed 66338 in the private run, starting on day 6 at Dayspring
-with an 1800 s day. The timeline brings stronger wind and rain during
-the Waning. Return to the same cameras on day 7. Call a final shower
-to check that the cross holds when the wind changes. The shipped
-settings stay unchanged.
+All six gate and three outfield tests passed. The controller walked
+110.68 m beyond Wool Gate with at least 7.0 m clear at the gate.
+The shared run passed 109 of 111 tests. Only #86 and #92 had failures.
+
+## Visual review
+
+In `ambient-086-088-098-092-game-20261218-01` all 34 mill checks passed.
+I reviewed the 11 distinct 1920 × 1080 frames after warm-up. The hidden,
+silent run used the shared debug build, full town, fake backend, empty
+read-only saves, seed 66338 and an 1800 s day. Times are from the
+capture records at 1×.
+
+| Day | Town time | Frames | Observation |
+|---|---|---|---|
+| 6 | 07:32:19 | `arch` | Sails clear the hedge. Ruts bend left of the mill. |
+| 6 | 07:33:52, 07:34:30 | `breeze_a`, `breeze_b` | Sails turn 21° in 0.785 s at 1.74 m/s. |
+| 6 | 07:36:20 | `foot` | Braces on stone pads, tail wheel on soil. |
+| 6 | 15:57:44, 15:58:15, 15:58:44 | `rain_a`, `rain_b`, `rain_c` | House turned 33° on the fixed stand. Sails turn 113° in 1.174 s at 6.54 m/s. |
+| 6 | 16:00:08 | `arch_rain` | All four arms visible in the rain haze. |
+| 7 | 08:09:29 | `arch_cross` | Upright cross above the sheaves. |
+| 7 | 08:11:05, 08:15:25 | `cross`, `wet_cross` | House and cross hold through a forced shower, 3.03 to 3.47 m/s. |
+
+Angles are estimates from the four repair centres at the fixed near
+camera. Each stayed within two pixels over 5.413 s on Bellday. Day 6
+rain came from the timeline. Sheaves partly hide the footings from
+the gate, so I checked them from the side.
