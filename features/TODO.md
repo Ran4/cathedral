@@ -6,6 +6,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/028_averils_t
 features/2026_12_15_another_session_of_more_ambient_stuff/features/035_a_horse_in_front_of_the_cart.md ⟨par 5⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/036_ten_people_one_missing_hen.md ⟨par 6⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/043_the_willow_that_missed_the_river.md ⟨par 6⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/038_the_ravens_go_to_work.md ⟨par 7⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/039_petronels_pigs_know_their_doors.md ⟨par 7⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/041_the_cats_keep_to_the_sun.md ⟨par 8⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/052_the_moon_gives_the_streets_back.md ⟨par 8⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
