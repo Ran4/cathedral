@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/087_rye_to_the_horizon.md",
+            "when": "2026-12-18T1946"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/097_the_dog_that_followed_the_herring.md",
+            "when": "2026-12-18T1945"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/071_aubin_clove_in_the_pillory.md",
+            "when": "2026-12-18T1927"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/085_the_tower_the_ravens_already_live_on.md",
+            "when": "2026-12-18T1923"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/083_follow_the_drips_home.md",
             "when": "2026-12-18T1750"
         },
