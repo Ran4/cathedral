@@ -1406,7 +1406,15 @@ fn add_building_walls(
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
         mesh.set_brush(tint);
-        add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
+        add_extruded_walls(
+            mesh,
+            polygon,
+            bottom,
+            top,
+            base_y,
+            edge_openings,
+            gate_fires::lit_edge(&building.id),
+        );
         mesh.reset_brush();
     };
     match dominant {
@@ -1513,7 +1521,15 @@ fn add_jettied_walls(
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
         mesh.set_brush(tint);
-        add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
+        add_extruded_walls(
+            mesh,
+            &band.polygon,
+            band.bottom,
+            band.top,
+            base_y,
+            &scoped,
+            None,
+        );
         mesh.reset_brush();
 
         if index == 0 {
@@ -1667,6 +1683,7 @@ fn add_extruded_walls(
     top: f32,
     ground: f32,
     openings: &[Vec<FacadeOpening>],
+    lit_edge: Option<usize>,
 ) {
     if top <= bottom + 0.01 {
         return;
@@ -1689,6 +1706,7 @@ fn add_extruded_walls(
             normal = -normal;
         }
         let edge_openings = openings.get(edge_index).map(Vec::as_slice).unwrap_or(&[]);
+        let first = mesh.indices.len();
         add_wall_face_with_holes(
             mesh,
             a2,
@@ -1700,6 +1718,15 @@ fn add_extruded_walls(
             ground,
             edge_openings,
         );
+        // On positive XZ rings, walking the edge then up winds the
+        // triangles inward. Bevy flips a double-sided material's normal
+        // on back faces, putting the basket behind its own wall. Turn
+        // only that face, preserving its UVs, shading and openings.
+        if lit_edge == Some(edge_index) && orientation > 0.0 {
+            for triangle in mesh.indices[first..].chunks_exact_mut(3) {
+                triangle.swap(1, 2);
+            }
+        }
     }
 }
 

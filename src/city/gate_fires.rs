@@ -18,15 +18,27 @@ const HEARTH: f32 = GROUND + 0.90;
 const TOP_LOG_ANGLE: f32 = 0.54;
 
 /// Sound and light originate among the logs. Stone and River swing inwards,
-/// so use the outboard half of the vault. Reed's map pin is solid masonry:
-/// follow the angled face past the walkable post, on the city side.
+/// so use the outboard half of the vault. Wool's other wall carries the
+/// route map. At Reed follow the angled face on the city side.
 pub(crate) const BASKETS: [(&str, Vec3); 5] = [
-    ("Wool Gate", Vec3::new(-18.35, HEARTH, 355.40)),
+    ("Wool Gate", Vec3::new(-30.65, HEARTH, 355.40)),
     ("Stone Gate", Vec3::new(348.40, HEARTH, 105.65)),
     ("Harne Gate", Vec3::new(16.65, HEARTH, -464.35)),
     ("River Gate", Vec3::new(-355.40, HEARTH, -110.15)),
     ("Reed Postern", Vec3::new(-308.11, HEARTH, -378.80)),
 ];
+
+/// Only these five faces of the cadastral towers receive a basket.
+/// Edge numbering follows the same polygons as the doors and boards.
+pub(super) fn lit_edge(tower: &str) -> Option<usize> {
+    match tower {
+        "gate_stone_2" => Some(0),
+        "gate_wool_2" | "gate_reed_1" => Some(1),
+        "gate_river_1" => Some(2),
+        "gate_harne_1" => Some(3),
+        _ => None,
+    }
+}
 
 /// None for cold iron, zero for live coals, one for open flame.
 pub(crate) fn flame(clock: Option<&WorldClockState>) -> Option<f32> {

@@ -3,13 +3,20 @@ use crate::{
     city::{
         build_city,
         gates::{GateLeaf, RiverGateBar},
-        plan, segment_distance_squared,
+        plan,
+        route_boards::RoadSupplyRouteBoard,
+        segment_distance_squared,
     },
     controller::CollisionWorld,
     materials::WindowGlassMaterial,
     mesh_batch::IDLE_BATCH_VERTICES,
 };
-use bevy::{asset::AssetPlugin, mesh::VertexAttributeValues, time::TimeUpdateStrategy};
+use bevy::{
+    asset::AssetPlugin,
+    mesh::{Indices, VertexAttributeValues},
+    picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection},
+    time::TimeUpdateStrategy,
+};
 use cathedral_sim as sim;
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -49,11 +56,20 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let mut hinges = world.query_filtered::<(Entity, &Transform), With<GateLeaf>>();
     let mut parts = world.query::<(&ChildOf, &Transform)>();
     let mut bar = world.query_filtered::<&Transform, With<RiverGateBar>>();
+    let mut boards = world.query::<(&RoadSupplyRouteBoard, &Transform)>();
+    let meshes = world.resource::<Assets<Mesh>>();
     let collision = world.resource::<CollisionWorld>();
     let plan = plan::load();
+    assert_eq!(
+        plan.buildings
+            .iter()
+            .filter(|b| lit_edge(&b.id).is_some())
+            .count(),
+        BASKETS.len()
+    );
     let mut checked_leaves = 0;
     for (gate, wall, tower) in [
-        ("Wool Gate", Vec3::X, "gate_wool_1"),
+        ("Wool Gate", Vec3::NEG_X, "gate_wool_2"),
         ("Stone Gate", Vec3::Z, "gate_stone_2"),
         ("Harne Gate", Vec3::X, "gate_harne_1"),
         ("River Gate", Vec3::NEG_Z, "gate_river_1"),
@@ -83,6 +99,43 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
         assert!((foot - GROUND).abs() < 0.003 && (0.42..0.45).contains(&rim));
         let face = collision.nearest_ray_hit(at, wall, 1.0).unwrap();
         assert!(face > rim + 0.20 && !collision.contains_point(at));
+        // A two-sided wall can stop the ray yet shade the back of the
+        // stone. Check both winding and the actual interpolated normal.
+        let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
+        let facing_fire = props.iter(world).any(|(name, handle, pose)| {
+            if !name.as_str().starts_with("Limestone buildings [") {
+                return false;
+            }
+            let mesh = meshes.get(&handle.0).unwrap();
+            let Some(Indices::U32(ids)) = mesh.indices() else {
+                panic!("expected indexed limestone")
+            };
+            let normals = mesh
+                .attribute(Mesh::ATTRIBUTE_NORMAL)
+                .unwrap()
+                .as_float3()
+                .unwrap();
+            ray_mesh_intersection(
+                ray,
+                &pose.compute_affine(),
+                vertices(world, handle),
+                Some(normals),
+                Some(ids),
+                None,
+                Backfaces::Cull,
+            )
+            .is_some_and(|hit| (hit.distance - face).abs() < 0.01 && hit.normal.dot(-wall) > 0.98)
+        });
+        assert!(facing_fire, "{gate} must light the front of the stone");
+        if gate == "Wool Gate" {
+            let (_, board) = boards
+                .iter(world)
+                .find(|(b, _)| b.location == "The Wool Gate")
+                .unwrap();
+            let gap = (at - board.translation).dot(*board.back()) - rim;
+            println!("Wool Gate basket rim to board plane {gap:.2} m");
+            assert!(gap > 10.0, "leave the map approach open");
+        }
         let building = plan.buildings.iter().find(|b| b.id == tower).unwrap();
         assert!(crate::city::point_in_polygon(
             (at + wall * (face + 0.1)).xz(),
