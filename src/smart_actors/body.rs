@@ -41,6 +41,7 @@ use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+mod averted_gaze;
 pub(super) mod hammer_weather;
 pub(super) mod lanterns;
 pub(super) mod spare_shadow;
@@ -1914,8 +1915,11 @@ pub(crate) fn track_reflex_signals(
     mut state: ResMut<ReflexState>,
     mut speech: MessageReader<super::speech::PresentSpeech>,
     mut sounds: MessageReader<super::sound::PlaySoundEffect>,
+    #[cfg(debug_assertions)] shots: averted_gaze::Shots,
 ) {
     let now = time.elapsed_secs_f64();
+    #[cfg(debug_assertions)]
+    shots.record(now, &state);
     for line in speech.read() {
         state.note_speech(
             line.speaker_id.clone(),
@@ -2710,8 +2714,9 @@ pub(crate) fn animate_body_pose(
     let dark = lanterns::after_dark(clock.as_deref());
 
     // Tier A membership first: the cap needs the whole field ranked. The same
-    // pass collects live eye points for everyone a gaze may track (speakers
-    // and their addressees) — usually zero or a handful of ids.
+    // pass collects live eye points for speakers and their addressees,
+    // and the positions of silent pairs independently of the speech set.
+    let mut encounters = averted_gaze::Encounters::default();
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
@@ -2719,6 +2724,10 @@ pub(crate) fn animate_body_pose(
         let distance_sq = camera_position.distance_squared(transform.translation);
         if distance_sq < TIER_A_DISTANCE_M * TIER_A_DISTANCE_M {
             tier_a_candidates.push((distance_sq, entity));
+        }
+        // A visible actor's partner can be just outside Tier A.
+        if distance_sq < (TIER_A_DISTANCE_M + averted_gaze::RANGE_M).powi(2) {
+            encounters.observe(actor_id, transform.translation, &reflex, now);
         }
         if gaze_ids.contains(actor_id) {
             gaze_points.insert(
@@ -2969,7 +2978,11 @@ pub(crate) fn animate_body_pose(
             // Choose before clamping. Even a speaker, offer or sound behind
             // the listener has precedence over the weather. A speaker with
             // no resolved addressee and their listener are still occupied.
-            let focus = reflex.gaze_point(actor_id, &gaze_query, now, &resolve);
+            // Hold through the chatter of the crowd. Either member speaking
+            // has already released both heads to the usual gaze priorities.
+            let focus = encounters
+                .target(actor_id, transform, state)
+                .or_else(|| reflex.gaze_point(actor_id, &gaze_query, now, &resolve));
             let occupied = focus.is_some() || gaze_ids.contains(actor_id);
             let sky = reflex.sky.target(entity, state, speed, now, occupied);
             let aim = focus
