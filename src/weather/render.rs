@@ -1276,6 +1276,7 @@ pub(super) fn update_lightning_flashes(
     time: Res<Time>,
     mut flashes: Query<(Entity, &LightningFlash, &mut PointLight)>,
     rose: Res<WeatherRoseWindow>,
+    clock: Option<Res<WorldClockState>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -1293,9 +1294,12 @@ pub(super) fn update_lightning_flashes(
         }
     }
     if let Some(handle) = &rose.handle {
-        let target = rose.baseline_emissive * (1.0 + rose_boost);
-        // Outside storms rose_boost is 0.0 every frame; leave the shared
-        // cathedral material untouched unless the flash actually moves it.
+        // Keep the flash itself bright at night. Always work from the
+        // original daylight glass, including on the last frame of a flash.
+        let daylight = clock
+            .filter(|c| c.present)
+            .map_or(1.0, |c| c.brightness as f32);
+        let target = rose.baseline_emissive * (daylight + rose_boost);
         if materials.get(handle).is_some_and(|m| m.emissive != target)
             && let Some(mut material) = materials.get_mut(handle)
         {

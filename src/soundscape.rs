@@ -24,6 +24,7 @@
 
 mod cockcrow;
 mod fiddler;
+mod nave;
 mod oven;
 mod pigs;
 pub(crate) use oven::OvenFire;
@@ -559,6 +560,7 @@ impl Plugin for SoundscapePlugin {
                     schedule_weather_thunder,
                     update_weather_audio,
                     treadwheel::play_axle,
+                    nave::play.after(crate::scene::nave::follow_clock),
                     pigs::grunt_at_door,
                     schedule_urban_nature_sounds,
                     spawn_due_sounds,
@@ -568,9 +570,9 @@ impl Plugin for SoundscapePlugin {
                     // The order is the contract — the schedulers push into
                     // `ScheduledSounds` in a fixed sequence and `spawn_due_sounds`
                     // drains it — but the global joins a plain `.chain()` mints on
-                    // top of it are not. Four of the thirteen own a `Commands`, so
-                    // a plain chain stops the whole Update schedule three times a
-                    // frame, whether or not anything was queued.
+                    // top of it are not. A plain chain stops the whole Update
+                    // schedule after each system with `Commands`, whether or
+                    // not anything was queued.
                     //
                     // Nothing here reads an entity a predecessor spawned in the
                     // same run: a one-shot is spawned already at its final volume

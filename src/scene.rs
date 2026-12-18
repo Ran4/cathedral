@@ -3,6 +3,8 @@
 //! Bevy units are metres. The west entrance is at positive Z and the high altar
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
+pub(crate) mod nave;
+
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::{
@@ -31,8 +33,17 @@ pub struct Sun;
 
 impl Plugin for CathedralPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (build_cathedral, build_daylight_atmosphere))
-            .add_systems(Update, (add_fog_to_new_cameras, gate_interior_shadow_lights));
+        app.add_message::<crate::smart_actors::saving::WorldLoaded>()
+            .init_resource::<nave::NaveRite>()
+            .add_systems(Startup, (build_cathedral, build_daylight_atmosphere))
+            .add_systems(
+                Update,
+                (
+                    nave::follow_clock,
+                    add_fog_to_new_cameras,
+                    gate_interior_shadow_lights,
+                ),
+            );
     }
 }
 
@@ -122,6 +133,7 @@ struct CathedralMeshes {
     floor: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
+    crown: nave::CrownMeshes,
     pane: Handle<Mesh>,
     rose_disc: Handle<Mesh>,
     nave_arch: Handle<Mesh>,
@@ -148,6 +160,7 @@ struct CathedralMaterials {
     blue_glass: Handle<StandardMaterial>,
     amber_glass: Handle<StandardMaterial>,
     red_glass: Handle<StandardMaterial>,
+    wax: Handle<StandardMaterial>,
     candle: Handle<StandardMaterial>,
     apse_mosaic: Handle<StandardMaterial>,
 }
@@ -203,6 +216,7 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
         floor: meshes.add(cathedral_floor_mesh()),
         cylinder: meshes.add(Cylinder::new(1.0, 1.0)),
         sphere: meshes.add(Sphere::new(1.0).mesh().uv(24, 16)),
+        crown: nave::CrownMeshes::new(meshes),
         pane: meshes.add(Rectangle::new(1.0, 1.0)),
         rose_disc: meshes.add(Circle::new(1.0).mesh().resolution(64)),
         nave_arch: meshes.add(half_arch(11.45, 12.75, 32)),
@@ -315,6 +329,11 @@ fn create_materials(
             Color::srgba(0.48, 0.035, 0.045, 0.84),
             LinearRgba::rgb(2.3, 0.13, 0.10),
         ),
+        wax: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.98, 0.88, 0.65),
+            perceptual_roughness: 0.7,
+            ..default()
+        }),
         candle: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.55, 0.15),
             emissive: LinearRgba::rgb(15.0, 4.0, 0.45),
@@ -1104,13 +1123,21 @@ fn build_apse_and_altar(
         Vec3::new(7.2, 1.2, 2.3),
         Quat::IDENTITY,
     );
+    let tabernacle = Vec3::new(0.0, 3.35, -76.2);
+    let size = Vec3::new(1.8, 1.65, 1.1);
     spawn_box(
         commands,
         mesh,
         &material.gold,
-        Vec3::new(0.0, 3.35, -76.2),
-        Vec3::new(1.8, 1.65, 1.1),
+        tabernacle,
+        size,
         Quat::IDENTITY,
+    );
+    nave::altar_candle(
+        commands,
+        mesh,
+        material,
+        tabernacle + Vec3::Y * size.y * 0.5,
     );
 }
 
@@ -1268,6 +1295,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
 
     // A cool shaft from the oculus and a warm focus on the high altar.
     commands.spawn((
+        nave::SPOTS,
         SpotLight {
             color: Color::srgb(0.62, 0.76, 1.0),
             intensity: 1_200_000.0,
@@ -1284,6 +1312,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
         Transform::from_xyz(-2.0, 60.0, -21.0).looking_at(Vec3::new(2.0, 0.0, -25.0), Vec3::Z),
     ));
     commands.spawn((
+        nave::SPOTS,
         SpotLight {
             color: Color::srgb(1.0, 0.52, 0.20),
             intensity: 850_000.0,
@@ -1302,7 +1331,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
 
     // Sparse chandeliers; only alternating lights cast shadows to keep the large
     // procedural scene affordable.
-    for (index, z) in [56.0, 32.0, 8.0, -52.0, -72.0].into_iter().enumerate() {
+    for (index, z) in nave::CROWNS.into_iter().enumerate() {
         spawn_cylinder(
             commands,
             mesh,
@@ -1311,13 +1340,10 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             0.08,
             8.0,
         );
-        spawn_mesh(
-            commands,
-            &mesh.sphere,
-            &material.candle,
-            Transform::from_xyz(0.0, 17.3, z).with_scale(Vec3::splat(0.24)),
-        );
+        let group = nave::Group(index + 1);
+        mesh.crown.hang(commands, material, group, z);
         let mut chandelier = commands.spawn((
+            group,
             PointLight {
                 color: Color::srgb(1.0, 0.56, 0.24),
                 intensity: 55_000.0,
@@ -1341,6 +1367,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
     for side in [-1.0, 1.0] {
         for z in [60.0, 36.0, 12.0, -50.0, -74.0] {
             commands.spawn((
+                nave::AISLES,
                 PointLight {
                     color: if side < 0.0 {
                         Color::srgb(0.38, 0.55, 1.0)

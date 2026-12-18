@@ -111,8 +111,8 @@ impl SmoothedWeather {
 pub(crate) struct WeatherLightning(pub LightningStrike);
 
 /// Shared material seam for the west rose. The cathedral registers its one
-/// existing handle; lightning temporarily raises that handle's emissive value
-/// and restores the exact authored baseline after the pulse.
+/// existing handle and the authored daylight emission. The renderer scales
+/// that baseline with the clock and adds lightning to it.
 #[derive(Resource, Debug, Clone)]
 pub(crate) struct WeatherRoseWindow {
     pub handle: Option<Handle<StandardMaterial>>,

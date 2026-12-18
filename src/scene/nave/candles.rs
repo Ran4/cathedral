@@ -1,0 +1,149 @@
+//! A single set of meshes for all five chandeliers. Leave the bronze and
+//! the ivory wax visible against the next crown when the fire goes out.
+
+use super::Group;
+use crate::scene::{CathedralMaterials, CathedralMeshes, spawn_cylinder};
+use bevy::{light::NotShadowCaster, mesh::VertexAttributeValues, prelude::*};
+use std::f32::consts::TAU;
+
+#[derive(Clone)]
+pub(in crate::scene) struct CrownMeshes {
+    bronze: Handle<Mesh>,
+    tapers: Handle<Mesh>,
+    flames: Handle<Mesh>,
+    single_flame: Handle<Mesh>,
+}
+
+/// A broad foot around the wick, narrowing to a slightly bent tip.
+fn flame() -> Mesh {
+    let mut mesh = Sphere::new(1.0).mesh().uv(12, 10);
+    if let Some(VertexAttributeValues::Float32x3(vertices)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for [x, y, z] in vertices {
+            let width = 0.85 - *y * 0.67;
+            *x = *x * width + 0.22 * (*y).max(0.0).powi(2);
+            *z *= width;
+        }
+    }
+    mesh
+}
+
+impl CrownMeshes {
+    pub(in crate::scene) fn new(meshes: &mut Assets<Mesh>) -> Self {
+        const RADIUS: f32 = 2.15;
+        let mut bronze = Torus::new(RADIUS - 0.085, RADIUS + 0.085)
+            .mesh()
+            .major_resolution(48)
+            .minor_resolution(8)
+            .build()
+            .scaled_by(Vec3::new(1.0, 1.65, 1.0));
+        let single = flame();
+        let taper = Cylinder::new(0.08, 0.42)
+            .mesh()
+            .resolution(10)
+            .build()
+            .translated_by(Vec3::Y * 0.33);
+        let fire = single
+            .clone()
+            .scaled_by(Vec3::new(0.075, 0.14, 0.075))
+            .translated_by(Vec3::Y * 0.68);
+        let mut tapers = taper.clone().translated_by(Vec3::X * RADIUS);
+        let mut flames = fire.clone().translated_by(Vec3::X * RADIUS);
+        for i in 0..12 {
+            let radial = Quat::from_rotation_y(i as f32 * TAU / 12.0) * Vec3::X;
+            if i > 0 {
+                tapers
+                    .merge(&taper.clone().translated_by(radial * RADIUS))
+                    .unwrap();
+                flames
+                    .merge(&fire.clone().translated_by(radial * RADIUS))
+                    .unwrap();
+            }
+            if i % 3 == 0 {
+                // Four stays meet the existing central hanger above the wicks.
+                let foot = radial * (RADIUS - 0.07);
+                let top = Vec3::Y * 2.8;
+                let stay = Cylinder::new(0.034, foot.distance(top))
+                    .mesh()
+                    .resolution(8)
+                    .build()
+                    .rotated_by(Quat::from_rotation_arc(Vec3::Y, (top - foot).normalize()))
+                    .translated_by((foot + top) * 0.5);
+                bronze.merge(&stay).unwrap();
+            }
+        }
+        Self {
+            bronze: meshes.add(bronze),
+            tapers: meshes.add(tapers),
+            flames: meshes.add(flames),
+            single_flame: meshes.add(single),
+        }
+    }
+
+    pub(in crate::scene) fn hang(
+        &self,
+        commands: &mut Commands,
+        material: &CathedralMaterials,
+        group: Group,
+        z: f32,
+    ) {
+        let at = Transform::from_xyz(0.0, 17.5, z);
+        for (mesh, surface) in [
+            (&self.bronze, &material.bronze),
+            (&self.tapers, &material.wax),
+        ] {
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(surface.clone()),
+                at,
+                NotShadowCaster,
+            ));
+        }
+        commands.spawn((
+            group,
+            Mesh3d(self.flames.clone()),
+            MeshMaterial3d(material.candle.clone()),
+            at,
+            NotShadowCaster,
+        ));
+    }
+}
+
+pub(in crate::scene) fn altar_candle(
+    commands: &mut Commands,
+    mesh: &CathedralMeshes,
+    material: &CathedralMaterials,
+    base: Vec3,
+) {
+    // The socket stands directly on the tabernacle. This candle has no
+    // stroke number. It burns all day and alone after the seventh stroke.
+    for (surface, y, radius, height) in [
+        (&material.bronze, 0.045, 0.31, 0.09),
+        (&material.gold, 0.10, 0.24, 0.08),
+        (&material.wax, 0.54, 0.155, 0.82),
+        (&material.wood, 0.98, 0.019, 0.07),
+    ] {
+        spawn_cylinder(commands, mesh, surface, base + Vec3::Y * y, radius, height);
+    }
+    let at = base + Vec3::Y * 1.18;
+    commands.spawn((
+        Name::new("High altar flame"),
+        Mesh3d(mesh.crown.single_flame.clone()),
+        MeshMaterial3d(material.candle.clone()),
+        Transform::from_translation(at).with_scale(Vec3::new(0.115, 0.19, 0.115)),
+        NotShadowCaster,
+    ));
+    commands.spawn((
+        Name::new("High altar candle"),
+        PointLight {
+            color: Color::srgb(1.0, 0.55, 0.20),
+            intensity: 18_000.0,
+            range: 6.0,
+            radius: 0.12,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+    ));
+}
