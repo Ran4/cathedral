@@ -1,0 +1,288 @@
+//! The Bellstand's −X face overlooks the square. The axle spans the bay between the
+//! middle pier (Z −188.25) and the Bellfoot corner (Z −178.50).
+
+use super::{
+    CityMaterials, CityMeshes, MeshData, add_mouth_arch, add_oriented_box, spawn_mesh_named,
+};
+use crate::soundscape::CivicBellState;
+use bevy::{prelude::*, transform::TransformSystems};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+
+#[cfg(test)]
+mod tests;
+
+const AXLE: Vec3 = Vec3::new(33.8, 29.55, -183.375);
+const LANTERN: Vec3 = Vec3::new(32.75, 26.20, -186.25);
+const THROW: f32 = 47_f32.to_radians();
+const HINGE: f32 = 0.62;
+const ARM: f32 = 2.25;
+const BALL: f32 = 0.24;
+const SOUND_BOW: f32 = 1.10;
+
+#[derive(Component)]
+enum Swing {
+    Headstock,
+    Clapper,
+}
+
+pub(super) fn install(app: &mut App) {
+    // Both playback and silent hosts have scheduled this frame's peal in
+    // Update. Move the two pivots before their children are propagated.
+    app.add_systems(PostUpdate, animate.before(TransformSystems::Propagate));
+}
+
+/// +1 opens towards the square. Each half cycle runs from one actual
+/// contact to the next. Take a quarter cycle to pull up and to brake.
+fn swing(strokes: &[f64], now: f64) -> f32 {
+    let n = strokes.len();
+    if n < 2 {
+        return 0.;
+    }
+    let end = |i: usize| if i.is_multiple_of(2) { 1. } else { -1. };
+    let ease = |dt: f64, interval: f64| {
+        if dt >= interval * 0.5 {
+            0.
+        } else {
+            0.5 + 0.5 * (TAU * (dt / interval) as f32).cos()
+        }
+    };
+    match strokes.partition_point(|&at| at < now) {
+        0 => ease(strokes[0] - now, strokes[1] - strokes[0]),
+        i if i == n => end(n - 1) * ease(now - strokes[n - 1], strokes[n - 1] - strokes[n - 2]),
+        i => {
+            let t = (now - strokes[i - 1]) / (strokes[i] - strokes[i - 1]);
+            end(i - 1) * (PI * t as f32).cos()
+        }
+    }
+}
+
+fn animate(
+    time: Res<Time>,
+    bell: Option<Res<CivicBellState>>,
+    mut pivots: Query<(&Swing, &mut Transform)>,
+) {
+    let amount = bell.map_or(0., |bell| {
+        swing(&bell.curfew_strokes, time.elapsed_secs_f64())
+    });
+    for (part, mut pose) in &mut pivots {
+        let angle = match part {
+            Swing::Headstock => -THROW,
+            // The iron hangs back inside the turning shell. The ball just
+            // reaches the inner face of the thickened lip at either limit.
+            Swing::Clapper => ((SOUND_BOW - BALL) / ARM).asin(),
+        };
+        let rotation = Quat::from_rotation_z(angle * amount);
+        if pose.rotation != rotation {
+            pose.rotation = rotation;
+        }
+    }
+}
+
+pub(super) fn spawn(
+    commands: &mut Commands,
+    shapes: &CityMeshes,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+) {
+    frame(commands, meshes, materials);
+    lantern(commands, shapes, meshes, materials);
+
+    commands
+        .spawn((
+            Name::new("The Scold headstock"),
+            Swing::Headstock,
+            Transform::from_translation(AXLE),
+            Visibility::Inherited,
+        ))
+        .with_children(|stock| {
+            stock.spawn((
+                Name::new("The Scold axle"),
+                Mesh3d(shapes.cylinder.clone()),
+                MeshMaterial3d(materials.iron.clone()),
+                Transform::from_rotation(Quat::from_rotation_x(FRAC_PI_2))
+                    .with_scale(Vec3::new(0.16, 4.12, 0.16)),
+            ));
+            stock.spawn((
+                Name::new("The Scold oak yoke"),
+                Mesh3d(shapes.cube.clone()),
+                MeshMaterial3d(materials.timber.clone()),
+                Transform::from_scale(Vec3::new(0.82, 0.66, 3.64)),
+            ));
+            stock.spawn((
+                Name::new("The Bellstand watch-bell"),
+                Mesh3d(meshes.add(casting().into_mesh())),
+                MeshMaterial3d(materials.bronze.clone()),
+            ));
+            stock
+                .spawn((
+                    Name::new("The Scold clapper"),
+                    Swing::Clapper,
+                    Transform::from_xyz(0., -HINGE, 0.),
+                    Visibility::Inherited,
+                ))
+                .with_children(|clapper| {
+                    clapper.spawn((
+                        Mesh3d(shapes.cylinder.clone()),
+                        MeshMaterial3d(materials.iron.clone()),
+                        Transform::from_xyz(0., -ARM * 0.5, 0.)
+                            .with_scale(Vec3::new(0.075, ARM, 0.075)),
+                    ));
+                    clapper.spawn((
+                        Name::new("The Scold clapper ball"),
+                        Mesh3d(shapes.sphere.clone()),
+                        MeshMaterial3d(materials.iron.clone()),
+                        Transform::from_xyz(0., -ARM, 0.).with_scale(Vec3::splat(BALL)),
+                    ));
+                });
+        });
+}
+
+/// Turn the section down the shoulder, over the lip and back up the
+/// inside. A solid bottom would hide the clapper from the paving.
+fn casting() -> MeshData {
+    // Radius, drop from axle, polish on the band below this point.
+    let profile = [
+        (0.32, 0.20, 0.65),
+        (0.32, 0.41, 1.25),
+        (0.73, 0.53, 1.00),
+        (0.88, 0.73, 1.45),
+        (0.92, 0.77, 1.25),
+        (0.92, 0.86, 0.65),
+        (0.89, 0.89, 0.92),
+        (0.92, 1.50, 1.00),
+        (1.01, 2.03, 1.55),
+        (1.07, 2.07, 1.30),
+        (1.08, 2.14, 0.72),
+        (1.06, 2.17, 1.00),
+        (1.20, 2.47, 1.18),
+        (1.43, 2.69, 1.50),
+        (1.46, 2.80, 1.35),
+        (1.40, 2.85, 0.82),
+        (1.20, 2.85, 0.45),
+        (SOUND_BOW, 2.76, 0.24),
+        (SOUND_BOW, 2.46, 0.17),
+        (0.79, 1.60, 0.12),
+        (0.72, 0.85, 0.10),
+        (0.08, HINGE, 0.10),
+    ];
+    let mut shell = MeshData::default();
+    let radial = |i: usize| {
+        let (s, c) = (TAU * i as f32 / 32.).sin_cos();
+        Vec3::new(c, 0., s)
+    };
+    for &[(r, y, shine), (s, z, _)] in profile.array_windows() {
+        // The city's bronze is dark with age. The raised bands and the
+        // freshly worn sound bow catch considerably more of the lantern.
+        shell.set_brush([20. * shine, 13. * shine, 6.5 * shine]);
+        for i in 0..32 {
+            let (a, b) = (radial(i), radial(i + 1));
+            let normal = (a + b).normalize() * (z - y) + Vec3::Y * (s - r);
+            shell.quad(
+                [
+                    a * r - Vec3::Y * y,
+                    b * r - Vec3::Y * y,
+                    b * s - Vec3::Y * z,
+                    a * s - Vec3::Y * z,
+                ],
+                normal,
+                [Vec2::ZERO; 4],
+            );
+        }
+    }
+    shell
+}
+
+fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials) {
+    let mut stone = MeshData::default();
+    add_mouth_arch(
+        &mut stone,
+        AXLE.xz() + Vec2::X * 0.16,
+        Vec2::Y,
+        Vec2::NEG_X,
+        -4.90,
+        4.90,
+        28.30,
+        30.78,
+        0.34,
+        31.20,
+    );
+    spawn_mesh_named(
+        commands,
+        &meshes.add(stone.into_mesh()),
+        &materials.limestone,
+        Transform::IDENTITY,
+        "Bellstand curfew arch",
+    );
+
+    // Each oak cheek reaches from its pier to one end of the yoke.
+    let cheek = Cuboid::new(0.68, 0.55, 3.32).mesh().build();
+    let mut beams = cheek.clone().translated_by(Vec3::Z * 3.51);
+    beams.merge(&cheek.translated_by(-Vec3::Z * 3.51)).unwrap();
+    for side in [-1., 1.] {
+        let brace = Cuboid::new(0.40, 0.31, 3.05)
+            .mesh()
+            .build()
+            .rotated_by(Quat::from_rotation_x(side * 0.66))
+            .translated_by(Vec3::new(0., -1.04, side * 3.84));
+        beams.merge(&brace).unwrap();
+    }
+    spawn_mesh_named(
+        commands,
+        &meshes.add(beams),
+        &materials.timber,
+        Transform::from_translation(AXLE),
+        "The Scold bearing timbers",
+    );
+}
+
+fn lantern(
+    commands: &mut Commands,
+    shapes: &CityMeshes,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+) {
+    let mut iron = MeshData::default();
+    let mut bar = |at, half| add_oriented_box(&mut iron, at, half, Vec2::X);
+    // A hook out from the left cheek holds the light clear of the sill.
+    bar(Vec3::new(0.54, 3.35, 0.), Vec3::new(0.60, 0.065, 0.065));
+    bar(Vec3::Y * 1.95, Vec3::new(0.035, 1.4, 0.035));
+    for side in [-1., 1.] {
+        bar(Vec3::Y * side * 0.37, Vec3::new(0.32, 0.045, 0.32));
+        for other in [-1., 1.] {
+            bar(
+                Vec3::new(side * 0.24, 0., other * 0.24),
+                Vec3::new(0.035, 0.37, 0.035),
+            );
+        }
+    }
+    spawn_mesh_named(
+        commands,
+        &meshes.add(iron.into_mesh()),
+        &materials.iron,
+        Transform::from_translation(LANTERN),
+        "The Scold lantern cage",
+    );
+    spawn_mesh_named(
+        commands,
+        &shapes.pyramid,
+        &materials.iron,
+        Transform::from_translation(LANTERN + Vec3::Y * 0.54)
+            .with_rotation(Quat::from_rotation_y(FRAC_PI_4))
+            .with_scale(Vec3::new(0.46, 0.30, 0.46)),
+        "The Scold lantern hood",
+    );
+    commands.spawn((
+        Name::new("The Scold lantern"),
+        Mesh3d(shapes.cube.clone()),
+        MeshMaterial3d(materials.lantern_glass.clone()),
+        PointLight {
+            color: Color::srgb(1.0, 0.68, 0.32),
+            intensity: 320_000.,
+            range: 7.5,
+            radius: 0.24,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(LANTERN).with_scale(Vec3::new(0.48, 0.70, 0.48)),
+    ));
+}

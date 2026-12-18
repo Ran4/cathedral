@@ -27,6 +27,7 @@ mod ravens;
 mod reed_poles;
 mod route_boards;
 mod rye;
+mod scold;
 mod shop_signs;
 mod shutters;
 mod smoke;
@@ -148,6 +149,7 @@ impl Plugin for CityPlugin {
         ravens::install(app);
         rye::install(app);
         post_mill::install(app);
+        scold::install(app);
         tobin::install(app);
         treadwheel::install(app);
         yard_capital::install(app);
@@ -3046,7 +3048,7 @@ fn build_named_details(
     collision_world: &mut CollisionWorld,
 ) {
     north_tower::spawn(commands, mesh_assets, materials);
-    build_bellstand_belfry(commands, meshes, materials, collision_world);
+    build_bellstand_belfry(commands, meshes, mesh_assets, materials, collision_world);
     build_stone_house(commands, meshes, materials, collision_world);
     build_saint_maren_tower(commands, meshes, materials, collision_world);
     build_parish_towers(commands, meshes, materials, plan, collision_world);
@@ -3315,8 +3317,7 @@ fn build_stone_house(
     ));
 }
 
-/// A cast bronze bell assembled from primitives, mouth down, hung from a
-/// headstock beam. `scale` 1.0 is the great Bellstand bell (~2.6 m mouth).
+/// A fixed parish bell assembled from primitives, mouth down.
 fn spawn_bell(
     commands: &mut Commands,
     meshes: &CityMeshes,
@@ -3403,6 +3404,7 @@ fn spawn_bell(
 fn build_bellstand_belfry(
     commands: &mut Commands,
     meshes: &CityMeshes,
+    mesh_assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
 ) {
@@ -3548,15 +3550,7 @@ fn build_bellstand_belfry(
         }
     }
 
-    // The great bell, hung from the middle of the stage.
-    spawn_bell(
-        commands,
-        meshes,
-        materials,
-        Vec3::new(center.x, 26.4, center.y),
-        1.0,
-        "The Bellstand watch-bell",
-    );
+    scold::spawn(commands, meshes, mesh_assets, materials);
 
     // Slate spire and finial.
     spawn_mesh_named(

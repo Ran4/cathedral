@@ -1761,19 +1761,29 @@ fn schedule_curfew_bell(
     state.curfew_day = Some(clock.day);
     // Wait out the Lanthorn's seven strokes, then the grace, then the law.
     let first_stroke_at = now + office_bell_span_seconds(Office::Snuffing) + DUSK_GRACE_SECONDS;
+    let start = scheduled.0.len();
     let plan = schedule_bell_pattern(
         BellPattern::ScoldCurfew,
         first_stroke_at,
         &format!("curfew:{}", clock.day),
         &mut scheduled,
     );
+    // Keep the actual, jittered contacts for the headstock. Playback consumes
+    // this queue and a muted host drops even its future sounds this frame.
+    state.curfew_strokes = scheduled.0[start..].iter().map(|sound| sound.at).collect();
     // The law's peal is never refused, but it must still take the rope, and
     // take it from here rather than from the first stroke: the whole peal is
     // queued now, and a summons cried anywhere in the grace or the nine
     // strokes would fall between them at its own faster tempo.
     let (key, occupies) = bell_occupancy(&plan);
     cooldowns.hold(key, first_stroke_at + occupies);
-    log_bell_peal(&plan, &format!(", day {}", clock.day));
+    log_bell_peal(
+        &plan,
+        &format!(
+            ", day {}, elapsed seconds {:.3?}",
+            clock.day, state.curfew_strokes
+        ),
+    );
     send_bell_to_sim(BellPattern::ScoldCurfew, bridge.as_deref());
 }
 
@@ -1887,9 +1897,10 @@ struct ClockSoundState {
 /// so the day number changes *inside* it, and a day-keyed edge would ring the
 /// city's curfew a second time at midnight.
 #[derive(Resource, Default)]
-struct CivicBellState {
+pub(crate) struct CivicBellState {
     observed_office: Option<Office>,
     curfew_day: Option<i64>,
+    pub(crate) curfew_strokes: Vec<f64>,
 }
 
 fn schedule_clock_sounds(
@@ -5020,6 +5031,79 @@ mod tests {
         let replay: Vec<f64> = again.0.iter().map(|sound| sound.at).collect();
         let first: Vec<f64> = scheduled.0.iter().map(|sound| sound.at).collect();
         assert_eq!(first, replay);
+    }
+
+    #[test]
+    fn scold_headstock_contacts_are_the_nine_actual_playback_deadlines() {
+        use std::time::Duration;
+
+        // Run both the scheduler and the playback consumer without opening
+        // an audio device. Leave another bell's tail in front of this peal.
+        let sound = SoundscapeSound::ScoldStroke;
+        let mut sources = Assets::<AudioSource>::default();
+        let stroke = sources.add(AudioSource {
+            bytes: include_bytes!("../assets/sounds/soundscape/snd_308_scold_single_stroke.mp3")
+                .as_slice()
+                .into(),
+        });
+        let mut app = App::new();
+        app.insert_resource(sources)
+            .insert_resource(SoundscapeAssets(HashMap::from([(sound, stroke.clone())])))
+            .init_resource::<Time>()
+            .init_resource::<CivicBellState>()
+            .init_resource::<CueCooldowns>()
+            .init_resource::<ScheduledSounds>()
+            .insert_resource(clock(Office::Lamplight, Weekday::Highmarket))
+            .add_systems(Update, (schedule_curfew_bell, spawn_due_sounds).chain());
+        app.update();
+        app.world_mut().resource_mut::<ScheduledSounds>().push(
+            180.,
+            SoundscapeSound::SmallvoiceStroke,
+            SMALLVOICE_TOWER,
+        );
+        let edge = 54.;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_to(Duration::from_secs_f64(edge));
+        app.world_mut().resource_mut::<WorldClockState>().office = Office::Snuffing;
+        app.update();
+
+        let at = app
+            .world()
+            .resource::<CivicBellState>()
+            .curfew_strokes
+            .clone();
+        let queued = &app.world().resource::<ScheduledSounds>().0;
+        assert_eq!((at.len(), queued.len()), (9, 10));
+        for (i, (&t, sound)) in at.iter().zip(&queued[1..]).enumerate() {
+            assert_eq!(sound.sound, SoundscapeSound::ScoldStroke);
+            assert_eq!(t, sound.at);
+            let jitter = t - (edge + 6. * 3. + 9.04 + 8. + i as f64 * 3.);
+            assert!(jitter.abs() <= 0.04);
+            assert!(if i == 0 {
+                jitter >= 0.
+            } else {
+                jitter.abs() >= 0.02
+            });
+        }
+        let mut playing = app
+            .world_mut()
+            .query::<(&AudioPlayer, &Transform, &PlaybackSettings)>();
+        for (i, t) in at.into_iter().enumerate() {
+            for (now, count) in [(t - 1e-6, i), (t + 1e-6, i + 1)] {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_to(Duration::from_secs_f64(now));
+                app.update();
+                assert_eq!(playing.iter(app.world()).count(), count);
+                for (source, pose, settings) in playing.iter(app.world()) {
+                    assert_eq!(source.0, stroke);
+                    assert_eq!(pose.translation, SCOLD_TOWER);
+                    assert!(settings.spatial && settings.speed == 1.);
+                }
+            }
+        }
+        assert_eq!(app.world().resource::<ScheduledSounds>().0.len(), 1);
     }
 
     #[test]
