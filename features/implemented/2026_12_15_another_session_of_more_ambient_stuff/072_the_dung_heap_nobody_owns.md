@@ -1,8 +1,8 @@
-Status: Code and five focused tests ready (2026-12-18). Shared build, test runs, image review and sign-off pending.
+Status: Implemented and verified (2026-12-18)
 
 # 72. The dung heap nobody owns
 
-*Small dramas, no quests* · S · [Article n72](../index.html#n72) · [Sketch](../sketches/072.webp)
+*Small dramas, no quests* · S · [Article n72](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n72) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/072.webp)
 
 Set a dung heap with a shovel sticking out of it beside the Three-Curb
 well off Cinder Row. Let flies buzz over it.
@@ -60,17 +60,45 @@ off Cinder Row.
   the warm-up. Check the frame clocks and distinct nonblank images, then
   inspect each front, tool, stain and the clear lane around the well.
 
-## Integrated review
+## Integrated result
 
-The `dung_heap` filter in the game target covers three city tests and two
-offline sound tests. For the image run only, give the full-town test a
-fresh private parent in `CATHEDRAL_72_EVIDENCE_DIR`. The test writes to a
-new child and prints `DUNG_72_FIXTURES`. With the variable absent it writes
-nothing. Each checkpoint starts with the full cast, Havise Rasp at Three-Curb,
-the same eight other keepers and the player's usual starting pose.
+`city::dung_heap` moves one heap and shovel, selects one trail from the
+previous court and places the buzz directly over the heap at Y = 0.90 m.
+Only a flat stain crosses the road. No new save field,
+collision shape or resident route is needed.
 
-Load `storehouse`, `bencher` and `trade` in order. At each stop check a
-street-level shot with that name and a higher view of the last move
-(`from_trade`, `by_well`, `crossing`, respectively). All six views should
-fall between 12:00 and 12:06 on the days above. Check the flattened patch
-at the former door, three streaks across the cobbles and only one shovel.
+The 40% worker ran `ambient-067-068-072-075-20261218-01` on `deb801e`.
+All five `dung_heap` tests and the six related well and soundscape checks
+passed. The two failures in the wider selection were in #75.
+
+* The clock test stepped across midnight and immediately before, at and
+  after 03:00. It checked the same heap entity, active trail and fly anchor
+  across jumps, backwards loads, Bellday and a missing clock. The geometry
+  test checked all three fronts against the actual mesh, door nodes, road
+  widths, walking corridors, resident spots and paths, and the 10 m square
+  around the well.
+* The loop selector moved source 39 through all three courts and back.
+  The three older sources, Three-Curb ropes and Cinder Row furnace remained
+  available. The 14 m range, hysteresis, daylight, rain and storm checks
+  passed. The in-memory stereo mixer decoded the seven-second `snd_259`
+  recording at 44,100 Hz. Left/right RMS was 0.003666/0.006003 at 2 m and
+  0.000148/0.000285 at 10 m. Speech reduced the level to 8.2% of the
+  reference. It recovered to 99.6%, looped across the seam in the daylight
+  run and reached silence at night in the mixed run. No device played audio.
+
+One hidden, silent start with the fake backend loaded three private,
+read-only noon checkpoints. Each contained 520 characters and the same nine
+keepers, including Havise Rasp at Three-Curb. The copies retained their
+hashes. After discarding the warm-up, all six 1920 × 1080 frames had distinct
+nonblank centres. Frame metadata confirmed clear weather at High Wick,
+1× and 3,600 seconds per day.
+
+| Day | Street view | Overview | Visual inspection |
+|---|---|---|---|
+| 2 | `storehouse` 12:02:23 | `from_trade` 12:03:18 | The flattened patch by the shop leads across the lane to the straw-flecked heap opposite the barrel. The well apron is clear. |
+| 3 | `bencher` 12:02:26 | `by_well` 12:03:17 | The drag curves from the old storehouse patch along the cobbled edge. The shovel stands beside Petronel’s step, clear of the doorway. |
+| 4 | `trade` 12:02:25 | `crossing` 12:03:13 | Parallel streaks cross the lane to the heap beside the shop sacks. The iron blade, tilted shaft, T grip and loose clods are distinct. |
+
+Deep shade at Petronel’s wall makes that end of the drag faint. These
+daylight views verify the three outcomes. The 03:00 transition and the
+night-time mix were verified in the focused tests.
