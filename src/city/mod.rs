@@ -35,6 +35,7 @@ mod shop_signs;
 mod shutters;
 mod smoke;
 mod surfaces;
+pub(crate) mod swallows;
 pub(crate) mod tallage;
 mod tobin;
 mod trade_props;
@@ -155,6 +156,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
         yard_capital::install(app);

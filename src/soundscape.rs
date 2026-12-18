@@ -31,6 +31,7 @@ mod oven;
 mod pigs;
 mod pillory;
 pub(crate) mod puppet_booth;
+mod swallows;
 pub(crate) use hungry_ox::OxHush;
 pub(crate) use oven::OvenFire;
 pub(crate) use pillory::WetStrike;
@@ -50,7 +51,7 @@ use bevy::{
 use cathedral_sim::{BELL_STROKE_INTERVAL_SECONDS, CartLoadKind, Office, WeatherKind, Weekday};
 
 use crate::{
-    city::{CobbleRoadNetwork, gate_fires},
+    city::{CobbleRoadNetwork, gate_fires, swallows::Swallows},
     controller::PlayerController,
     smart_actors::{
         AudioActivity, WorldClockState,
@@ -571,6 +572,7 @@ impl Plugin for SoundscapePlugin {
                     treadwheel::play_axle,
                     nave::play.after(crate::scene::nave::follow_clock),
                     pigs::grunt_at_door,
+                    swallows::flyby,
                     schedule_urban_nature_sounds,
                     spawn_due_sounds,
                     update_virtualized_loops,
@@ -3000,29 +3002,9 @@ const STATIC_EMITTERS: [StaticEmitter; 31] = [
         schedule: EmitterSchedule::DaylightAnimals,
         priority: 28,
     },
-    // The fixed world is a temperate-summer city (see smart_actors/clock.rs),
-    // so these are the seasonal court sources rather than year-round birds.
-    StaticEmitter {
-        key: 26,
-        sound: SoundscapeSound::SwallowsOverCourt,
-        position: Vec3::new(-123.4, 17.2, 166.4),
-        schedule: EmitterSchedule::DaylightAnimals,
-        priority: 36,
-    },
-    StaticEmitter {
-        key: 27,
-        sound: SoundscapeSound::SwallowsOverCourt,
-        position: Vec3::new(135.0, 17.0, 188.0),
-        schedule: EmitterSchedule::DaylightAnimals,
-        priority: 36,
-    },
-    StaticEmitter {
-        key: 28,
-        sound: SoundscapeSound::SwallowsOverCourt,
-        position: Vec3::new(35.8, 17.0, -219.0),
-        schedule: EmitterSchedule::DaylightAnimals,
-        priority: 36,
-    },
+    swallows::calls(0),
+    swallows::calls(1),
+    swallows::calls(2),
     StaticEmitter {
         key: 29,
         sound: SoundscapeSound::RiverWharfGulls,
@@ -3766,7 +3748,7 @@ fn update_virtualized_loops(
     wells: Res<WellSoundState>,
     work: Res<WorkSoundState>,
     nature: Res<UrbanNatureState>,
-    weather: Option<Res<WorldWeatherState>>,
+    sky: (Option<Res<WorldWeatherState>>, Option<Res<Swallows>>),
     mut playing: Query<
         (
             Entity,
@@ -3778,6 +3760,7 @@ fn update_virtualized_loops(
     >,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
+    let (weather, flocks) = sky;
     let now = time.elapsed_secs_f64();
     let dt = time.delta_secs();
     let busy = activity.as_deref().is_some_and(|activity| activity.busy);
@@ -3890,7 +3873,16 @@ fn update_virtualized_loops(
             schedule: EmitterSchedule::WarmDayWaste,
             priority: 18,
         });
-    for emitter in STATIC_EMITTERS.into_iter().chain(heap_flies) {
+    for mut emitter in STATIC_EMITTERS.into_iter().chain(heap_flies) {
+        if emitter.sound == SoundscapeSound::SwallowsOverCourt {
+            let Some(flock) = flocks.as_ref().and_then(|f| f.0.as_ref()) else {
+                continue;
+            };
+            if emitter.key != swallows::calls(flock.court).key {
+                continue;
+            }
+            emitter.position = flock.centre();
+        }
         let overridden =
             work_kind_for_sound(emitter.sound).is_some_and(|kind| work.0.contains_key(&kind));
         let ravens_scattered =

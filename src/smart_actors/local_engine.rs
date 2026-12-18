@@ -417,6 +417,11 @@ impl LocalEngine {
         self.engine.as_ref().map(|engine| engine.world())
     }
 
+    /// Let the swallows read ahead on the very sky that feeds the bridge.
+    pub(crate) fn weather_timeline(&self) -> Option<&cathedral_sim::WeatherTimeline> {
+        self.engine.as_ref().map(Engine::weather_timeline)
+    }
+
     /// The daily round, borrowed exactly like [`Self::world`]. The character
     /// sheet reads errands and the bread board reads its resolved pitch and
     /// keeper. `None` until the engine is live.

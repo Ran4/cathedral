@@ -2546,6 +2546,12 @@ impl Engine {
         &self.config
     }
 
+    /// Read the running schedule, including restored weather and overrides.
+    /// Sampling another instant never advances the sky or publishes a strike.
+    pub fn weather_timeline(&self) -> &WeatherTimeline {
+        &self.weather
+    }
+
     /// The omniscient transcript: every applied action's terminal line, `wait`
     /// excepted.
     pub fn transcript(&self) -> &[String] {
