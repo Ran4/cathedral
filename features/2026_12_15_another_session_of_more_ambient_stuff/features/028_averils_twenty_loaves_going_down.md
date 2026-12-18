@@ -1,4 +1,4 @@
-Status: Code and six focused tests ready (2026-12-18). Shared build, test run and visual verification pending.
+Status: Code and seven focused tests ready (2026-12-18). Shared build, test run and visual verification pending.
 
 # 28. Averil’s twenty loaves, going down
 
@@ -41,15 +41,34 @@ board and the next replenishment.
   migration or change to #26. The normal recipe takes one sack for five
   loaves only when a whole batch fits under the target of twenty.
 
+## Keeping the mill supplied
+
+The proposed display assumes that baking already replenishes the board.
+In both two-day traces, before and after the cart changes, Bertran bought
+grain but went home late. Hunger can take priority over work. He walked
+through the mill on Highmarket and missed it altogether on Fourth. His
+brief pass opened the counter long enough for Averil to set out, but
+neither day produced flour.
+
+Give Bertran the ordinary day worker's High Wick meal at home. He still
+trades at Seven Lofts from Dayspring and works at the Wool Gate from the
+Waning. The meal shortens his time at Seven Lofts, so check the grain
+purchase as well as the mill. Use the normal hearth refill.
+Keep the prices, work times, hunger rules and all other routes unchanged.
+
 ## Verification
 
+* Walk the grain and bread trades from one morning to the next on the
+  committed routes. Check a paid grain purchase, a completed mill job,
+  a paid flour purchase, a completed bake and the next morning's sale.
+  Repeat with the whole city over two days in the ordinary simulator.
 * Use the shipped seed, nav and trading rules. Check the first twenty,
   position and direction of service, a purchase for two sparks, Averil's
   own meal and a bare board. Check that a checkpoint preserves depletion
   and that only a finished ordinary bake replenishes it. Check the
   rendered slots at each count, including repeated counts, and that
   remaining loaves have support. Run #30's existing bread line tests
-  and #26's oven test in the same capped workspace job.
+  and all eight oven and sound tests for #26 in the same capped workspace job.
 * Use the shared debug binary with an unmapped, muted, offline drive,
   private data and no save actions. Discard a warm-up image on each run.
   Inspect a fresh town's twenty before staging any buyers. For the sale

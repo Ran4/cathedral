@@ -28,16 +28,15 @@ fn nav() -> Arc<sim::NavData> {
 // Keep the real baker, her father, the miller and one worker. Nobody else
 // can buy, keep a competing stall or take the worker off to mind a well.
 fn seed() -> sim::WorldSeed {
+    seed_with(&[AVERIL, "danqn", "e7mil", "b0nll", "player"])
+}
+
+fn seed_with(actors: &[&str]) -> sim::WorldSeed {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut seed =
         cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
             .unwrap();
-    seed.characters.retain(|c| {
-        matches!(
-            c.id.as_str(),
-            AVERIL | "danqn" | "e7mil" | "b0nll" | "player"
-        )
-    });
+    seed.characters.retain(|c| actors.contains(&c.id.as_str()));
     seed.items
         .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
     seed
@@ -230,6 +229,80 @@ fn the_first_buyer_and_averils_own_meal_reduce_the_mirrored_pile() {
             left as usize
         );
     }
+}
+
+#[test]
+fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
+    // The full-city trace's trading party, suppliers and a sample of real
+    // customers from both mornings. Keep their doors, spawns, needs and money.
+    let seed = seed_with(&[
+        "player", "rbrde", "cbred", "dbred", "p008s", "e7mil", AVERIL, "danqn", "e2rhs", "p009e",
+        "dewvl", "p002t", "p0029", "dnnsl", "p003n", "p0016", "dgskl", "c3wnk", "p004v", "p006t",
+        "p002v", "p0010", "p002s", "p008t", "p008z", "p0097", "p0098", "dv8ll", "p000y", "p0013",
+        "p001p",
+    ]);
+    let (player, miller, baker) = (id("player"), id("e7mil"), id(AVERIL));
+    let (grain, flour, bread) = (
+        ItemMatcher::new("grain"),
+        ItemMatcher::new("flour"),
+        ItemMatcher::new("loaf"),
+    );
+    let mut world = sim::build_world(&seed, default());
+    let nav = nav();
+    world.nav = Some(nav.clone());
+    let clock = WorldClock::new(3600.0, Office::Dayspring, 2, 0.05);
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock);
+    assert_eq!(world.held_quantity(&miller, &grain), 0);
+    assert_eq!(world.held_quantity(&baker, &flour), 0);
+    assert_eq!(world.held_quantity(&baker, &bread), 20);
+    let miller_purse = world.wallet_sparks(&miller);
+
+    // Poll as in the two-day headless trace. Never skip a movement slice
+    // or place the miller at his post by hand.
+    let mut now = 0.0;
+    let mut walk_until = |world: &mut sim::World, round: &mut Round, hour: u32| {
+        let until = f64::from(hour - 7) * clock.seconds_per_day() / 24.0;
+        while now < until {
+            for _ in 0..sim::MAX_MOVEMENT_CATCHUP_SLICES {
+                world.step_movement(sim::MOVEMENT_TICK_SECONDS, &nav, None);
+            }
+            now += sim::MOVEMENT_TICK_SECONDS * sim::MAX_MOVEMENT_CATCHUP_SLICES as f64;
+            tick(round, world, &nav, &clock, now, &player, &default());
+        }
+    };
+    walk_until(&mut world, &mut round, 12);
+    assert_eq!(world.held_quantity(&miller, &grain), 3);
+    assert_eq!(world.wallet_sparks(&miller), miller_purse - 9);
+    assert!(world.held_quantity(&baker, &bread) <= 15);
+
+    // Without dinner Bertran walks through the mill without stopping.
+    // A counter visit alone cannot produce a sack.
+    walk_until(&mut world, &mut round, 18);
+    let sacks = world.held_quantity(&baker, &flour);
+    assert!(sacks > 0, "Averil must buy flour before the counter closes");
+    assert!(
+        world
+            .completed_transforms()
+            .any(|job| job.receipt.producer == miller)
+    );
+    assert_eq!(world.wallet_sparks(&miller), miller_purse - 9 + 5 * sacks);
+
+    walk_until(&mut world, &mut round, 24 + 7);
+    assert!(
+        world
+            .completed_transforms()
+            .any(|job| job.receipt.producer == baker)
+    );
+    assert!(world.held_quantity(&baker, &flour) < sacks);
+    let stall = bread_stall(&round).unwrap();
+    let fresh = board(stall, &mirror(&world), Office::Dayspring).shown;
+    assert!(fresh > 0);
+    let purse = world.wallet_sparks(&baker);
+    walk_until(&mut world, &mut round, 24 + 11);
+    assert!(world.wallet_sparks(&baker) > purse);
+    assert!(world.held_quantity(&baker, &bread) < fresh as u32);
+    world.assert_invariants();
 }
 
 #[test]

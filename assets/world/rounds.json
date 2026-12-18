@@ -305,6 +305,7 @@
   ]},
   "e7mil": {"_who": "Bertran Hobbe, miller", "legs": [
    {"from": "dayspring", "at": "Seven Lofts", "doing": "trade"},
+   {"from": "high_wick", "at": "home", "doing": "idle"},
    {"from": "waning", "at": "The Wool Gate", "doing": "work"},
    {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
