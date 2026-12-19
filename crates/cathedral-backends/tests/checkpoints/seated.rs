@@ -2,7 +2,7 @@
 //! A walk begins at the shipped spawn even when a camera will see its end.
 use super::*;
 use cathedral_sim::{
-    WALK_Y,
+    RoundPhase, WALK_Y,
     character::RoundEdit,
     round::seated::{WORKERS, Work},
 };
@@ -62,13 +62,82 @@ fn seated(city: &City, job: Work) -> Option<Vec3> {
 }
 
 #[test]
+fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg() {
+    let mut city = opening(true);
+    let job = Work::Needlework;
+    let id = ActorId::from_raw(job.who());
+    let start = city.position_of(job.who());
+    let nav = &assets().nav;
+    let curb = |name| nav.node_point(nav.place(name).unwrap().node);
+    let chain = curb("Chain Well");
+    let three = curb("Three-Curb");
+    let ford = curb("Ford Well");
+    let walk = |from, to| nav.connected_route(from, to, 0.).unwrap().length_m;
+    let trip = |well| walk(start, well) + walk(well, job.pitch());
+    assert!(start.distance(chain) < start.distance(three));
+    assert!(job.pitch().distance(ford) < job.pitch().distance(three));
+    assert!(trip(three) + 300. < trip(chain));
+    assert!(walk(ford, job.pitch()) > 3. * walk(three, job.pitch()));
+
+    // The same real opening and the same nine keepers, but with the old
+    // Lanthorn waypoint. A saved round outside the nave keeps its old choice.
+    let dawn = WorldTime::at_office(OPENING_DAY, Office::Kindling);
+    let wall = city.engine.round().leads_of(&id, dawn)[0].at;
+    assert_ne!(wall, job.pitch());
+    let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
+    let leg = saved["state"]["round"]["people"][job.who()]["legs"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|leg| leg["from"] == "dayspring" && leg["doing"] == "work")
+        .unwrap();
+    assert_eq!(leg["at"], serde_json::to_value(job.pitch()).unwrap());
+    leg["at"] = serde_json::to_value(wall).unwrap();
+    let mut old = City::restored(&serde_json::to_vec(&saved).unwrap(), city.spatial_seq).unwrap();
+    old.step_seconds = WALK_STEP;
+    let errand = |c: &City| c.engine.round().errand_debug(&id).unwrap();
+    for (c, well) in [(&mut old, chain), (&mut city, three)] {
+        assert_eq!(c.position_of(job.who()), start);
+        c.step_until(40, "the first water trip", none, |c, _| {
+            errand(c).phase == RoundPhase::Approaching
+        });
+        assert_eq!(errand(c).walk_target, Some(well));
+    }
+    assert_eq!(clock(&old), clock(&city));
+    let needs = |c: &City| c.engine.world().characters[&id].needs();
+    assert_eq!(needs(&old), needs(&city));
+    city.step_until(300, "a real draw at Three-Curb", none, |c, _| {
+        errand(c).phase == RoundPhase::Drawing
+    });
+    assert!(city.engine.round().is_drawing_at("Three-Curb"));
+    assert!(city.position_of(job.who()).distance(three) < 1.);
+    assert!(needs(&city).thirst < cathedral_sim::THIRST_THIRSTY);
+    city.step_until(20, "carrying the water to work", none, |c, _| {
+        errand(c).phase == RoundPhase::Returning
+    });
+    assert_eq!(needs(&city).thirst, cathedral_sim::THIRST_MAX);
+    let delivery = city.engine.world().characters[&id]
+        .state
+        .movement
+        .as_ref()
+        .unwrap();
+    assert_eq!(delivery.path.last(), Some(&job.pitch()));
+    assert!(delivery.path.contains(&curb("The Great Rose and eye")));
+    city.step_until(400, "stitching after delivery", none, |c, _| {
+        seated(c, job) == Some(job.pitch())
+    });
+    assert!(needs(&city).thirst < cathedral_sim::THIRST_MAX);
+    assert_eq!(clock(&city).office, Office::Dayspring);
+}
+
+#[test]
 fn crakes_old_yard_leg_does_not_give_him_a_stool_on_restore() {
     let mut city = opening(true);
     let job = Work::Stone;
     let id = ActorId::from_raw(job.who());
     city.step_until(1800, "Crake settles at the tracing floor", none, |c, _| {
         seated(c, job) == Some(job.pitch())
-            && c.engine.round().errand_debug(&id).unwrap().phase == cathedral_sim::RoundPhase::Idle
+            && c.engine.round().errand_debug(&id).unwrap().phase == RoundPhase::Idle
     });
     let now = clock(&city);
     assert_eq!(now.office, Office::Dayspring);
@@ -292,17 +361,55 @@ struct Shift {
     walking: usize,
     current: usize,
     longest: usize,
+    parched: usize,
+    empty: usize,
+    ate: bool,
+    last_hunger: Option<f64>,
+    previous: Option<(Office, RoundPhase, Option<Vec3>, bool, bool)>,
 }
 
 impl Shift {
-    fn observe(&mut self, down: bool, walking: bool) {
-        self.walking += usize::from(walking);
+    fn observe(&mut self, city: &City, job: Work, down: bool) {
+        let who = job.who();
+        let actor = &city.engine.world().characters[who];
+        self.walking += usize::from(actor.is_walking());
         if down {
             self.seated += 1;
             self.current += 1;
             self.longest = self.longest.max(self.current);
         } else {
             self.current = 0;
+        }
+        if !matches!(job, Work::Needlework | Work::Badges) {
+            return;
+        }
+        let needs = actor.needs();
+        self.parched += usize::from(needs.thirst < cathedral_sim::THIRST_PARCHED);
+        self.empty += usize::from(needs.thirst == 0.);
+        let eating = self.last_hunger.is_some_and(|last| needs.hunger > last);
+        self.ate |= eating;
+        self.last_hunger = Some(needs.hunger);
+        let errand = city.engine.round().errand_debug(actor.id()).unwrap();
+        let target = actor
+            .state
+            .movement
+            .as_ref()
+            .and_then(|m| m.path.last())
+            .copied();
+        let event = (clock(city).office, errand.phase, target, eating, down);
+        if self.previous != Some(event) {
+            let (h, m) = clock(city).hour_minute();
+            println!(
+                "#5 errand {who} {h:02}:{m:02} {:.2}s at {:?} {:?} {:?} to {target:?} \
+                 water {:.1} hunger {:.1} eating {eating} seated {down}",
+                city.now,
+                actor.position_m(),
+                errand.phase,
+                errand.well,
+                needs.thirst,
+                needs.hunger
+            );
+            self.previous = Some(event);
         }
     }
 }
@@ -316,8 +423,6 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
     let mut still = WORKERS.map(|_| Sitting::default());
     let mut seen = [false; 8];
     let mut shifts = WORKERS.map(|_| Shift::default());
-    let mut previous = None;
-    let mut hunger = city.engine.world().characters["em3rl"].needs().hunger;
     let remaining =
         |city: &City| (ringing(OPENING_DAY, Office::Lamplight) - clock(city).game_days()) * 3600.;
     // Follow every step from Dayspring to Lamplight, including the meal
@@ -334,40 +439,8 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
             assert!(step < 1.8, "{who} jumped {step:.2} m at {:.2}", city.now);
             walked[i] += step;
             last[i] = at;
-            let actor = &city.engine.world().characters[who];
             let seat = seated(&city, job);
-            shifts[i].observe(seat.is_some(), actor.is_walking());
-            if job == Work::Needlework {
-                let errand = city.engine.round().errand_debug(actor.id()).unwrap();
-                let target = actor
-                    .state
-                    .movement
-                    .as_ref()
-                    .and_then(|m| m.path.last())
-                    .copied();
-                let eating = actor.needs().hunger > hunger;
-                hunger = actor.needs().hunger;
-                let event = (
-                    clock(&city).office,
-                    errand.phase,
-                    target,
-                    eating,
-                    seat.is_some(),
-                );
-                if previous != Some(event) {
-                    let (h, m) = clock(&city).hour_minute();
-                    println!(
-                        "#5 errand em3rl {h:02}:{m:02} {:.2}s at {at:?} {:?} {:?} to {target:?} \
-                         water {:.1} hunger {hunger:.1} eating {eating} seated {}",
-                        city.now,
-                        errand.phase,
-                        errand.well,
-                        actor.needs().thirst,
-                        seat.is_some()
-                    );
-                    previous = Some(event);
-                }
-            }
+            shifts[i].observe(&city, job, seat.is_some());
             if seen[i] {
                 continue;
             }
@@ -383,6 +456,7 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                     job.pitch()
                 }
             );
+            let actor = &city.engine.world().characters[who];
             assert!(!actor.is_walking() && actor.is_settled() && at.distance(seat) <= 0.12);
             assert!(
                 city.engine
@@ -436,6 +510,14 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
             100. * shift.seated as f64 / polls as f64,
             minutes(shift.longest)
         );
+        if WORKERS[i] == Work::Needlework {
+            println!(
+                "#5 water em3rl parched {:.1} game minutes, empty {:.1}, ate {}",
+                minutes(shift.parched),
+                minutes(shift.empty),
+                shift.ate
+            );
+        }
     }
     // Collect evidence for both towns even if a worker never settled.
     check_bridge(&dir);
@@ -449,6 +531,18 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
             city.engine.round().errand_debug(a.id()),
             clock(&city)
         );
+        if job == Work::Needlework {
+            // A six-second window is enough to photograph. Look for real
+            // work over the day, including an unbroken half-hour of sewing.
+            let shift = &shifts[i];
+            assert!(shift.ate, "Betriss missed her meal");
+            assert!(
+                minutes(shift.seated) >= 120. && minutes(shift.longest) >= 30.,
+                "Betriss sat for {:.1} game minutes, longest {:.1}",
+                minutes(shift.seated),
+                minutes(shift.longest)
+            );
+        }
     }
 }
 

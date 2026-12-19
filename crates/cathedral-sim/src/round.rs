@@ -7554,10 +7554,15 @@ fn notch_the_tally(round: &Round, world: &mut World, source_index: usize, game_d
 /// run — and with no chalk anywhere this returns exactly what
 /// `nearest_staffed_source` would.
 fn tallied_source(round: &Round, world: &World, base: Vec3) -> Option<usize> {
-    let charge = |index: usize| -> f64 {
-        let Some(source) = round.sources.get(index) else {
-            return 0.0;
-        };
+    tallied_source_by(round, world, |source| Some(source.draw_point.distance(base)))
+}
+
+fn tallied_source_by(
+    round: &Round,
+    world: &World,
+    metres: impl Fn(&WaterSource) -> Option<f64>,
+) -> Option<usize> {
+    let charge = |source: &WaterSource| {
         let anchor = crate::marks::MarkAnchor::Place(source.name.clone());
         world
             .marks
@@ -7567,15 +7572,18 @@ fn tallied_source(round: &Round, world: &World, base: Vec3) -> Option<usize> {
                 f64::from(mark.strokes) * TALLY_METRES_PER_STROKE
             })
     };
-    (0..round.sources.len())
-        .filter(|index| round.sources[*index].keeper.is_some())
-        .min_by(|left, right| {
-            let dl = round.sources[*left].draw_point.distance(base) + charge(*left);
-            let dr = round.sources[*right].draw_point.distance(base) + charge(*right);
-            dl.partial_cmp(&dr)
+    round
+        .sources
+        .iter()
+        .enumerate()
+        .filter(|(_, source)| source.keeper.is_some())
+        .filter_map(|(i, source)| Some((i, metres(source)? + charge(source))))
+        .min_by(|(left, dl), (right, dr)| {
+            dl.partial_cmp(dr)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| left.cmp(right))
         })
+        .map(|(i, _)| i)
 }
 
 /// The nearest open, staffed, affordable stall within [`STALL_SEEK_RADIUS_M`] of
@@ -9095,14 +9103,16 @@ fn apply_decision(
             let bound = round.people[id]
                 .source
                 .expect("a well decision has a source");
-            // Re-pick for *this trip* against the chalk (M4). The bound source
-            // is the fallback, so a world with no tallies anywhere behaves
-            // exactly as before. Written back onto the person because
+            // Re-pick for *this trip* against the chalk (M4). Only the
+            // seamstress delivering into the nave counts the round trip.
+            // The bound source is the fallback. Write it back because
             // `enqueue`, the arrival and the queue all read `person.source`
             // again later — walking to one curb and queueing at another would
             // be worse than not re-picking at all.
             let base = world.characters[id].position_m();
-            let source = tallied_source(round, world, base).unwrap_or(bound);
+            let source = seated::needlework_well(round, world, nav, id, base)
+                .or_else(|| tallied_source(round, world, base))
+                .unwrap_or(bound);
             if source != bound
                 && let Some(person) = round.people.get_mut(id)
             {

@@ -191,6 +191,36 @@ pub(super) fn place(id: &ActorId, leg: &RoundLeg, time: WorldTime) -> Option<Vec
     }
 }
 
+/// Ford Well is only 93 m through the wall, but nearly 700 m on foot.
+/// A trade draw must make it back through the west doors as well. Choose
+/// once when the errand starts, leaving the decision to draw and the
+/// actual delivery at the end of the queue to the ordinary water round.
+pub(super) fn needlework_well(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    id: &ActorId,
+    from: Vec3,
+) -> Option<usize> {
+    if id.as_str() != Work::Needlework.who() {
+        return None;
+    }
+    let time = world.current_time?;
+    let person = round.people.get(id)?;
+    let post = place(id, round_leg(person, time)?, time)?;
+    if person.is_household || delivery_point(person, time.office, time.weekday) != post {
+        return None;
+    }
+    let (start, _) = nav.street_connector(from)?;
+    let (door, _) = nav.street_connector(post)?;
+    // Both local connectors are common to every choice. The undirected
+    // street graph caches one distance table per well, even across draws.
+    tallied_source_by(round, world, |source| {
+        let well = nav.place(&source.name)?.node;
+        Some(nav.cached_distance_m(start, well)? + nav.cached_distance_m(door, well)?)
+    })
+}
+
 impl Round {
     fn arrived_for_work(&self, world: &World, job: Work) -> Option<Vec3> {
         let time = world.current_time?;
