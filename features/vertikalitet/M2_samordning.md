@@ -276,6 +276,24 @@ sparningar med en **egen** senare bakning efter par 29–30.
   sikt är olika villkor. Behåll marktrafik och logiska möten också när
   spelaren kan se ned på samma XZ.
 
+### Bellfoot · kritans räckvidd
+
+På 6f7ed5a gav en verklig C-hållning på tvärgången (37,50 / 5,102 / −167,00)
+ett streck på väggen nere. Q21 saknade spelarens märke. Q22 sparade ett
+`well_tally` på `Bellfoot Passage` och Q23 visade det på väggen. Q24–Q25
+utgick från samma omärkta kopia på marken vid Y 0,902 och gav ett giltigt
+streck. Det finns bara ett ankare där, vid (35,875 / 0,91 / −167,125).
+Tvärgången ger 1,630 m i plan men 4,498 m i rymden. Den äldre sökningen
+blev åtkomlig till fots direkt ovanför målet när gången kom till.
+
+Behåll `entries_within` för planurvalet. I `chalkable_anchors` gäller samma
+2 m i rymden för erbjudandet och för handlingen, även om en beställning
+blivit gammal mellan dem. Sudda har redan samma räckvidd. Spara befintliga
+märken med samma id, ankare, hand och streck. Verifiera med privat omläsning,
+ett lågt steg, precis på gränsen, strax utanför och ett nåbart mål på höjd.
+Kontrollera även 68, 642 och hemmets 2223. Mät var kritan ritas i ett eget
+prov. Räckvidden flyttar varken fästpunkten eller bilden på väggen.
+
 ## Markexport och provbakning
 
 1. Jämför verkliga `solid_footprints_in_band` från samma `build_city`.

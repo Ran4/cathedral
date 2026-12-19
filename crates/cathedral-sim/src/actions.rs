@@ -1648,11 +1648,17 @@ pub fn chalkable_anchors(
     let here = actor.position_m();
     let mut found: Vec<(f64, String, crate::marks::MarkAnchor)> = Vec::new();
     for entry in world.places.entries_within(here, CHALK_REACH_M) {
+        // The registry filters in XZ. A walk can pass right over an
+        // anchor, so use the same spatial reach here as for scrubbing.
+        let distance = entry.point.distance(here);
+        if distance > CHALK_REACH_M {
+            continue;
+        }
         let anchor = match world.places.owner_of_home(&entry.id) {
             Some(owner) => crate::marks::MarkAnchor::Household(owner.clone()),
             None => crate::marks::MarkAnchor::Place(entry.name.clone()),
         };
-        found.push((entry.point.distance(here), anchor_handle(&anchor), anchor));
+        found.push((distance, anchor_handle(&anchor), anchor));
     }
     found.sort_by(|left, right| {
         left.0

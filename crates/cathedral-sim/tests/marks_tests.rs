@@ -967,6 +967,101 @@ fn there_is_nothing_to_chalk_out_of_arms_reach() {
     assert_eq!(error.code.as_str(), "nothing_to_chalk");
 }
 
+#[test]
+fn chalk_reach_includes_two_metres_in_space_and_keeps_reachable_upper_doors() {
+    use cathedral_sim::actions::chalkable_anchors;
+
+    let mut world = world_at_a_door();
+    let actor = ActorId::from_raw("sv3n1");
+    let upper = ActorId::from_raw("upper");
+    world
+        .places
+        .add_home(&upper, "Upstairs", Vec3::new(10.0, 5.11, 0.0));
+    // The two doors share XZ. A small step can stay in reach, and moving
+    // upstairs should reveal the higher door and drop the lower one.
+    for (x, y, expected) in [
+        (8.0, 0.91, Some("debtor")),
+        (7.9999, 0.91, None),
+        (10.0, 2.91, Some("debtor")),
+        (10.0, 2.9101, None),
+        (8.1, 1.115, Some("debtor")),
+        (8.1, 1.73, None),
+        (10.0, 3.1099, None),
+        (9.0, 5.11, Some("upper")),
+    ] {
+        world.characters.get_mut(&actor).unwrap().state.position_m = Vec3::new(x, y, 0.0);
+        let anchors = chalkable_anchors(&world, &actor);
+        assert_eq!(
+            anchors.len(),
+            usize::from(expected.is_some()),
+            "at {x}, {y}"
+        );
+        assert_eq!(
+            anchors.first().map(|a| a.0.as_str()),
+            expected,
+            "at {x}, {y}"
+        );
+    }
+    apply_action(
+        &mut world,
+        &actor,
+        "draw_mark",
+        &json!({"kind":"chalk_cross", "anchor":"upper"}),
+    )
+    .expect("an upper door is still usable from its own level");
+    let (id, _) = world
+        .marks
+        .find(MarkKind::ChalkCross, &MarkAnchor::Household(upper))
+        .unwrap();
+    apply_action(&mut world, &actor, "scrub_mark", &json!({"mark_id":id.0})).unwrap();
+    assert!(world.marks.is_empty());
+}
+
+#[test]
+fn bellfoot_chalk_offer_and_action_agree_across_the_walk_and_leave_old_marks_alone() {
+    use cathedral_sim::actions::chalkable_anchors;
+
+    let mut world = World::new();
+    world.places = real_place_registry();
+    let name = "Bellfoot Passage";
+    assert_eq!(
+        world.places.named(name).unwrap().point,
+        Vec3::new(35.875, 0.91, -167.125)
+    );
+    let actor = ActorId::from_raw("sv3n1");
+    world.add_character(character("sv3n1", "Sven", 37.5));
+    give_a_pen(&mut world, "sv3n1");
+    let ground = Vec3::new(37.5, 0.902, -167.0);
+    let walk = Vec3::new(37.5, 5.102, -167.0);
+    let draw = json!({"kind":"well_tally", "anchor":name});
+    let offered = |world: &World| chalkable_anchors(world, &actor).iter().any(|a| a.0 == name);
+    world.characters.get_mut(&actor).unwrap().state.position_m = ground;
+    assert!(offered(&world));
+    world.characters.get_mut(&actor).unwrap().state.position_m = walk;
+    assert!(!offered(&world));
+    // A command already queued while standing below must also fail.
+    let error = apply_action(&mut world, &actor, "draw_mark", &draw).unwrap_err();
+    assert_eq!(error.code.as_str(), "nothing_to_chalk");
+    assert!(world.marks.is_empty());
+
+    world.characters.get_mut(&actor).unwrap().state.position_m = ground;
+    apply_action(&mut world, &actor, "draw_mark", &draw).unwrap();
+    let (id, _) = world
+        .marks
+        .find(MarkKind::WellTally, &MarkAnchor::Place(name.into()))
+        .unwrap();
+    let scrub = json!({"mark_id":id.0});
+    let saved = world.marks.clone();
+    world.characters.get_mut(&actor).unwrap().state.position_m = walk;
+    assert!(!offered(&world));
+    let error = apply_action(&mut world, &actor, "scrub_mark", &scrub).unwrap_err();
+    assert_eq!(error.code.as_str(), "out_of_range");
+    assert_eq!(world.marks, saved);
+    world.characters.get_mut(&actor).unwrap().state.position_m = ground;
+    apply_action(&mut world, &actor, "scrub_mark", &scrub).unwrap();
+    assert!(world.marks.is_empty());
+}
+
 /// The catalog decides where a kind may hang, not the hand.
 #[test]
 fn a_tally_cannot_be_drawn_on_a_door() {
