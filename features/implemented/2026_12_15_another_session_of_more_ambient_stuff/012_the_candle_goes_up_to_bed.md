@@ -1,16 +1,15 @@
-Status: Code and tests ready (2026-12-19). Pair 27. Awaiting the shared
-build, test run and visual acceptance. Keep queued until verified.
+Status: Implemented and verified (2026-12-19)
 
 # 12. The candle goes up to bed
 
-*Doors, windows and what leaks out* · M · [Article n12](../index.html#n12) · [Sketch](../sketches/012.webp)
+*Doors, windows and what leaks out* · M · [Article n12](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n12) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/012.webp)
 
 After Lamplight, light the downstairs windows of occupied homes one
 household at a time. Around the Snuffing, let each light go out, appear
 upstairs a little later and fade as the household settles. Leave empty
 houses dark.
 
-## What exists on `1fd5169`
+## Baseline on `1fd5169`
 
 The drawing pairs a lit casement, a dark pane below it and an empty
 neighbour. Fabric Way has exactly that view. Grigor Vell (`p000v`)
@@ -20,7 +19,7 @@ door (`omb_f0062`) has windows but no resident in the opening cast.
 
 The street already has actual wall cuts, mullions and 1.5 m deep
 chambers with five shaded faces. Glass blends at 0.06 alpha within
-12 m and is opaque by 22 m. The unlit room stays tan all night.
+12 m and is opaque by 22 m. The unlit room used to stay tan all night.
 Shutters can close across the pane (#16). #11 has a separate recess,
 hinge, reflected light on moving timber and a small pool below the
 window. The earlier neighbour-lighting suggestion never shipped.
@@ -68,27 +67,7 @@ rules on 2026-12-19. These are counts from the data, before a game run.
   No new world lights, changes to exposure, door or shutter animation,
   lanterns, weather, the simulation, saves or world data.
 
-## Acceptance
-
-Use the `window_candles` game tests. Check emitted panes against
-chambers across tile boundaries, an overhang and a single-storey house.
-Check phase order, actual darkness, different households, stable
-restores and buffer updates. Verify both the shipped city and a city
-with real generated housemates. Use the full seed, cases, nav and all
-nine well keepers. Never place actors by hand.
-
-In the shared capped job only, export private test checkpoints for one
-hidden, silent drive. Use the fake backend, 1920 × 1080 at scale 1,
-clear weather, unmodified night brightness and an expendable warm-up.
-Look across Fabric Way from street height with Grigor's door, both
-storeys and the empty neighbour in frame. Compare daylight, downstairs,
-the stair interval, upstairs and night without moving the camera.
-Watch a real change after restoring and look across the Wickmarket
-from beyond 22 m as well. Check the actual clocks and load receipts,
-discard blank or repeated captures and inspect the pixels. Leave the
-queue and ticket move for acceptance with the integrator.
-
-## Implementation and planned evidence
+## Implementation in `ff051c5`
 
 The tiled meshes carry an aperture number and local room coordinates.
 Both materials keep their original handle from daylight through night.
@@ -98,21 +77,51 @@ does not shine through closed timber. Occupancy comes from the live home
 places matched to unique navigation points. The clock and that registry
 are sufficient to reconstruct an evening after a load.
 
-The three `city::window_candles::tests` cases cover the curve, a start
-with 96 extra townspeople, and the full opening cast on its actual route.
-Only `fabric_way_on_the_shipped_clock` accepts the optional private
-`CATHEDRAL_12_EVIDENCE_DIR`. Its four checkpoints are taken in order
-on day 2 at 1×. No game save command is needed. The test reloads the
-third checkpoint, checks the restored light bytes and checks the first
-fresh upload on the same handle.
+## Verification on `b1b6acc`
 
-| Target checkpoint | Purpose in the hidden drive |
-| --- | --- |
-| `supper12` 20:30 | Downstairs glass across the Wickmarket and a close look into Grigor's room |
-| `turn12` 21:07 | Bedroom glass across the market, then Grigor's ground floor and his return |
-| `rise12` 21:20 | Both rooms dark, then the upper room lighting in continuous play |
-| `night12` 22:15 | All the candles out on both streets |
+The shared capped run `ambient-005-007-012-045-game-20261219-08` passed
+all three `city::window_candles::tests` cases (22/22 host tests), 5/5
+route tests and 139/139 regression tests, including doors and shutters.
 
-These are planned times. The drive starts at High Wick for the discarded
-warm-up and daylight comparison. Read the actual times from the image
-metadata and check the rendered panes before marking this complete.
+* `each_evening_has_a_dark_stair_interval_and_a_gentle_snuff` checked
+  the timing, the dark gap and the fade to zero.
+* `generated_housemates_share_a_real_door_but_keep_their_own_hours`
+  added 96 townspeople. Of 610 enrolled, 487 had homes. Behind a shared
+  door, one household's window lit while the other's was still dark.
+* `fabric_way_on_the_shipped_clock` used the full start with all nine
+  well keepers. It confirmed the 413 addresses, checked the glass and
+  five-sided rooms, and recorded Grigor at door 939 (`AtDoor`) at
+  21:13:45.6 on his ordinary walk home.
+  Restoring `rise12` reproduced the light buffer byte for byte. The
+  first advancing tick updated that same buffer. The upper light was
+  fading at 21:46 and out by 22:15.
+
+The hidden, silent drive loaded private test copies of `supper12`,
+`turn12`, `rise12` and `night12` in that order. The engine confirmed
+all four loads and read the glass shader without shader or GPU errors.
+After discarding the warm-up I inspected 12 distinct 1920 × 1080 frames.
+All times below come from day 2 image metadata at 1× in clear weather
+with normal night exposure.
+
+| Fabric Way, one fixed street view | Time | Warm pixels downstairs / upstairs |
+| --- | --- | ---: |
+| `day` | 12:19:41 | 0 / 0 |
+| `lower` | 21:09:40 | 4119 / 0 |
+| `approach`, `threshold`, `latch` | 21:13:36, 21:13:56, 21:14:12 | 4121 / 0 each |
+| `stairs` | 21:21:51 | 0 / 0 |
+| `upper` | 21:27:47 | 0 / 5227 |
+| `night` | 22:17:00 | 0 / 0 |
+
+Both measured windows of empty `omb_f0062` stayed at zero throughout.
+Grigor's lantern and #11's light on the threshold remained distinct
+from the downstairs candle as he walked in. Household timing allows
+the room to be lit before his arrival. The last doorway frame shows
+him entering. The stair gap and bedroom light followed in continuous
+play after loading `rise12`, without another load or camera move.
+
+At 20:32:33 the close view (about 4.5 m) showed dark mullions in front
+of the warm recessed room. Across the Wickmarket (about 27 m, beyond
+the glass transition), `omb_f0057` showed 363 / 0 at 20:31:48, 0 / 656
+at 21:08:52 and 0 / 0 at 22:17:46. The counts measure lit areas in
+different-sized window crops. Shared households and single-storey
+homes were covered by tests. The pictures cover one clear evening.
