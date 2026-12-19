@@ -16,7 +16,7 @@ pub(crate) struct Duty {
 }
 
 #[derive(Component)]
-pub(in crate::smart_actors) struct Kit(pub Entity);
+pub(crate) struct Kit(pub(in crate::smart_actors) Entity);
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
     app.init_resource::<Duty>().add_systems(
