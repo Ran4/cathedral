@@ -134,6 +134,8 @@ fn trace(city: &City) {
 struct Review {
     failed: BTreeSet<(Office, &'static str)>,
     shelter: Option<String>,
+    under_awning: bool,
+    rain_cleared: bool,
     dinner_walk: bool,
     full: bool,
     minutes: f64,
@@ -155,16 +157,30 @@ impl Review {
         let actor = &world.characters[IDONEA];
         let round = city.engine.round();
         let shelter = round.weather_shelter(world, actor.id());
+        let office = clock(city).office;
+        const AWNING: &str = "wickmarket_bread_awning";
+        if shelter == Some(AWNING) {
+            self.check(office, basket(city).is_none(), "stop trade for shelter");
+            self.under_awning |= world
+                .current_weather
+                .is_some_and(|w| w.kind == WeatherKind::Downpour && w.precipitation >= 0.22)
+                && world
+                    .shelter_at(actor.position_m())
+                    .is_some_and(|s| s.id == AWNING);
+        }
         if self.shelter.as_deref() != shelter {
             trace(city);
             let weather = world.current_weather.map(|w| (w.kind, w.precipitation));
+            self.rain_cleared |= self.under_awning
+                && self.shelter.as_deref() == Some(AWNING)
+                && shelter.is_none()
+                && weather.is_some_and(|(_, wet)| wet < 0.22);
             println!(
                 "#34 shelter {:?} -> {shelter:?}, weather {weather:?}",
                 self.shelter
             );
             self.shelter = shelter.map(str::to_owned);
         }
-        let office = clock(city).office;
         if matches!(office, Office::HighWick | Office::Waning) && !self.back {
             // A rain delay may carry a domestic walk across a bell.
             let home = world.places.home_of(actor.id()).unwrap().point;
@@ -235,20 +251,43 @@ impl Sale {
     }
 }
 
-/// Follow the entire shift. Check the first encounter poll by poll,
-/// then keep measuring the open pitch through any later interruptions.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Meeting {
+    MorningPatrol,
+    GuardAlreadyPresent,
+    AfternoonPatrol,
+}
+
+/// Her dinner walk ends after the guard reaches the market. That first
+/// covered detour leads to the afternoon pitch. It cannot count as Ashe
+/// approaching an open basket. Keep measuring both walks across the turn.
 fn encounter(
     city: &mut City,
     review: &mut Review,
-    from: Corner,
-    to: Corner,
+    meeting: Meeting,
+    walked: &mut [f64; 2],
     dir: &Option<PathBuf>,
 ) {
-    let office = clock(city).office;
-    let morning = office == Office::Dayspring;
+    let (office, from, to) = match meeting {
+        Meeting::MorningPatrol => (Office::Dayspring, Corner::NorthRow, Corner::Mouth),
+        Meeting::GuardAlreadyPresent => (Office::Waning, Corner::Stall, Corner::NorthRow),
+        Meeting::AfternoonPatrol => (Office::Waning, Corner::NorthRow, Corner::Mouth),
+    };
+    let morning = meeting == Meeting::MorningPatrol;
+    let already = meeting == Meeting::GuardAlreadyPresent;
     let (mut before_sale, mut after_sale) = (Sale::default(), Sale::default());
+    if meeting == Meeting::AfternoonPatrol {
+        // The last poll of the detour is the first open one here.
+        before_sale.sample(
+            basket(city)
+                == Some(Basket {
+                    corner: from,
+                    stage: Stage::Selling,
+                }),
+            city.step_seconds,
+        );
+    }
     let mut approach = None;
-    let mut walked = [0.; 2];
     let mut previous = gap(city);
     let mut cover = None;
     let mut walking = None;
@@ -285,6 +324,7 @@ fn encounter(
             after_sale.sample(open, city.step_seconds);
             continue;
         }
+        let was_open = before_sale.continuous > 0.;
         before_sale.sample(open && cover.is_none(), city.step_seconds);
         for (total, stride) in walked
             .iter_mut()
@@ -331,17 +371,27 @@ fn encounter(
                         corner == from && here.distance(from.at()) < 0.13,
                         "cover at starting pitch",
                     );
-                    check(previous > COVER_M && d <= COVER_M, "25 m crossing");
+                    if already {
+                        check(
+                            previous <= COVER_M
+                                && d <= COVER_M
+                                && here != before
+                                && guard.distance(there) < 1e-6,
+                            "Idonea reaches a pitch already watched by Ashe",
+                        );
+                    } else {
+                        check(previous > COVER_M && d <= COVER_M, "25 m crossing");
+                        check(
+                            was_open && world.characters[ASHE].speed() > 0. && here == before,
+                            "Ashe walks up to a stationary seller",
+                        );
+                    }
                     check(
                         previous - d <= city.step_seconds * WALK_SPEED_MPS + 1e-5,
                         "continuous approach",
                     );
-                    check(
-                        world.characters[ASHE].speed() > 0. && here == before,
-                        "Ashe walks up to a stationary seller",
-                    );
                     println!(
-                        "#34 {office:?} walked {:.1} m and {:.1} m, gap {previous:.2} -> {d:.2}",
+                        "#34 {meeting:?} walked {:.1} m and {:.1} m, gap {previous:.2} -> {d:.2}",
                         walked[0], walked[1]
                     );
                     if morning {
@@ -424,6 +474,9 @@ fn encounter(
                     );
                     check(!morning || restored.is_some(), "mid-walk restore exercised");
                     reopened = true;
+                    if already {
+                        break;
+                    }
                     after_sale.sample(open, city.step_seconds);
                 }
             }
@@ -433,16 +486,24 @@ fn encounter(
         previous = d;
     }
     println!(
-        "#34 {office:?} cover {cover:?}, walk {walking:?}, look {look:?}, turned {turned}, reopened {reopened}"
-    );
-    println!(
-        "#34 {office:?} sale before/after {:.1}/{:.1}s, longest continuous {:.1}/{:.1}s",
-        before_sale.total, after_sale.total, before_sale.longest, after_sale.longest
+        "#34 {meeting:?} cover {cover:.2?}, walk {walking:.2?}, look {look:.2?}, turned {turned}, reopened {reopened}"
     );
     review.check(
         office,
         cover.is_some() && walking.is_some() && look.is_some() && reopened,
-        "complete encounter",
+        if already {
+            "detour at watched stall"
+        } else {
+            "complete encounter"
+        },
+    );
+    if already {
+        review.check(office, before_sale.total == 0., "no sale at watched stall");
+        return;
+    }
+    println!(
+        "#34 {meeting:?} sale before/after {:.1}/{:.1}s, longest continuous {:.1}/{:.1}s",
+        before_sale.total, after_sale.total, before_sale.longest, after_sale.longest
     );
     review.check(office, !morning || approach.is_some(), "open approach");
     // Ten real seconds at normal speed leaves ample time to see the open
@@ -479,8 +540,8 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
     encounter(
         &mut city,
         &mut review,
-        Corner::NorthRow,
-        Corner::Mouth,
+        Meeting::MorningPatrol,
+        &mut [0.; 2],
         &dir,
     );
     let nav = &assets().nav;
@@ -496,16 +557,29 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
         review.step(&mut city);
     }
     review.check(Office::HighWick, at_gradine, "Ashe at the Gradine");
+    review.check(
+        Office::HighWick,
+        review.rain_cleared,
+        "downpour under the bread awning and release",
+    );
     trace(&city);
     println!(
         "#34 at the Waning bell: full {}, back {}",
         review.full, review.back
     );
+    let mut walked = [0.; 2];
     encounter(
         &mut city,
         &mut review,
-        Corner::Stall,
-        Corner::NorthRow,
+        Meeting::GuardAlreadyPresent,
+        &mut walked,
+        &None,
+    );
+    encounter(
+        &mut city,
+        &mut review,
+        Meeting::AfternoonPatrol,
+        &mut walked,
         &None,
     );
     let dinner = review.dinner_walk && review.minutes > 10. && review.full && review.back;
