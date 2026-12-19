@@ -192,16 +192,16 @@ pub(super) fn place(id: &ActorId, leg: &RoundLeg, time: WorldTime) -> Option<Vec
 }
 
 /// Ford Well is only 93 m through the wall, but nearly 700 m on foot.
-/// A trade draw must make it back through the west doors as well. Choose
-/// once when the errand starts, leaving the decision to draw and the
-/// actual delivery at the end of the queue to the ordinary water round.
-pub(super) fn needlework_well(
+/// Choose by the round trip, including the return through the west doors.
+/// Return the curb and the outward metres needed before the draw. Only
+/// setting off commits the worker to that curb.
+pub(super) fn needlework_trip(
     round: &Round,
     world: &World,
     nav: &NavData,
     id: &ActorId,
     from: Vec3,
-) -> Option<usize> {
+) -> Option<(usize, f64)> {
     if id.as_str() != Work::Needlework.who() {
         return None;
     }
@@ -211,14 +211,75 @@ pub(super) fn needlework_well(
     if person.is_household || delivery_point(person, time.office, time.weekday) != post {
         return None;
     }
-    let (start, _) = nav.street_connector(from)?;
-    let (door, _) = nav.street_connector(post)?;
+    let (door, runner) = nav.street_connector(post)?;
+    let (start, first) = if from == post {
+        (door, runner)
+    } else {
+        nav.street_connector(from)?
+    };
     // Both local connectors are common to every choice. The undirected
     // street graph caches one distance table per well, even across draws.
-    tallied_source_by(round, world, |source| {
+    let index = tallied_source_by(round, world, |source| {
         let well = nav.place(&source.name)?.node;
         Some(nav.cached_distance_m(start, well)? + nav.cached_distance_m(door, well)?)
-    })
+    })?;
+    let well = nav.place(&round.sources[index].name)?.node;
+    Some((index, first.length_m + nav.cached_distance_m(start, well)?))
+}
+
+/// A seamstress can finish some more stitches before a voluntary top-up.
+/// Never postpone a pressing draw or touch a walk, queue, vessel or gauge.
+pub(super) fn can_keep_sewing(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    actor: &Character,
+    clock: &WorldClock,
+) -> bool {
+    let job = Work::Needlework;
+    if actor.id().as_str() != job.who()
+        || clock.scale() != 1.
+        || actor.appearance().limp.is_some()
+        || round.seated_work(world, job).is_none()
+    {
+        return false;
+    }
+    let Some(time) = world.current_time else {
+        return false;
+    };
+    // At this post the only local check is a straight line along the
+    // nave runner. Don't search for a way through the grid on each poll.
+    let from = actor.position_m();
+    if nav.nave_door(from).is_none() {
+        return false;
+    }
+    let Some((index, metres)) = needlework_trip(round, world, nav, actor.id(), from) else {
+        return false;
+    };
+    // Allow 15% for lane offsets, turns and passing people. Reserve a
+    // whole short queue ahead (including room for another household), our
+    // own draw and the maximum wait for the next decision. Each can also
+    // cost a full movement poll before it is noticed.
+    let poll = crate::MOVEMENT_TICK_SECONDS * crate::MAX_MOVEMENT_CATCHUP_SLICES as f64;
+    let walk = metres * 1.15 / WALK_SPEED_MPS;
+    let turns = round.sources[index].queue.len().max(WELL_QUEUE_SHORT) + 1;
+    let seconds =
+        walk + turns as f64 * (WATER_DRAW_SECONDS + poll) + LADDER_DECISION_MAX_SECONDS + poll;
+    let game_seconds = seconds * 86_400. / clock.seconds_per_day();
+    if !game_seconds.is_finite() || game_seconds <= 0. {
+        return false;
+    }
+    // If dinner will be due at the next bell, don't defer the last
+    // opportunity to draw before the walk home takes precedence.
+    if time.office == Office::Dayspring {
+        let to_noon = (Office::HighWick.start_fraction() - time.fraction) * 86_400.;
+        if to_noon <= game_seconds
+            && actor.needs().hunger - to_noon * HUNGER_DECAY_PER_GAME_SECOND < HUNGER_FAMISHED
+        {
+            return false;
+        }
+    }
+    actor.needs().thirst > THIRST_PARCHED + game_seconds * crate::THIRST_DECAY_PER_GAME_SECOND
 }
 
 /// The last domestic destination survives arrival and a save. A passer-by

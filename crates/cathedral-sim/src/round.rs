@@ -8138,7 +8138,8 @@ fn run_ladder(
             _ => continue,
         }
 
-        let (decision, pressure) = decide(round, world, nav, &id, epoch, time);
+        let (decision, pressure) =
+            decide_with_clock(round, world, nav, &id, epoch, time, Some(clock));
 
         // A live stock visit is the resumable rung immediately above the
         // ordinary round and convenient hunger. It keeps its route through
@@ -8533,6 +8534,20 @@ fn decide(
     epoch: u64,
     time: WorldTime,
 ) -> (Decision, Option<&'static str>) {
+    // Callers asking about a duty at a particular office don't supply a
+    // clock rate. Only a live poll can budget time for a later water trip.
+    decide_with_clock(round, world, nav, id, epoch, time, None)
+}
+
+fn decide_with_clock(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    id: &ActorId,
+    epoch: u64,
+    time: WorldTime,
+    clock: Option<&WorldClock>,
+) -> (Decision, Option<&'static str>) {
     // The city's own clock — the curfew, the meal offices, the lamp window and
     // every stall's hours are the city's, and stay the city's for everyone. Only
     // the round leg (rung 9) is read on the person's own, lagged clock (M5).
@@ -8693,6 +8708,7 @@ fn decide(
         && let Some((thirst, queue_len)) = water
         && one_shadow::refill_due(world, character, person, time, thirst)
         && queue_len < WELL_QUEUE_SHORT
+        && !clock.is_some_and(|clock| seated::can_keep_sewing(round, world, nav, character, clock))
     {
         return (Decision::ApproachWell, None);
     }
@@ -9117,7 +9133,8 @@ fn apply_decision(
             // again later — walking to one curb and queueing at another would
             // be worse than not re-picking at all.
             let base = world.characters[id].position_m();
-            let source = seated::needlework_well(round, world, nav, id, base)
+            let source = seated::needlework_trip(round, world, nav, id, base)
+                .map(|(index, _)| index)
                 .or_else(|| tallied_source(round, world, base))
                 .unwrap_or(bound);
             if source != bound

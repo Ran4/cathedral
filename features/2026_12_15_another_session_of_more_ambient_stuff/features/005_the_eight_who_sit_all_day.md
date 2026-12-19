@@ -57,6 +57,29 @@ to the Tally Bridge. Look under the upper passage at the edge facing
 the Tallage, towards the toll-house (−205.875, 67.625). In both towns,
 try High Wick on a working day. He goes to prayer on Bellday.
 
+### Food and water on the working day
+
+Gile of Brede, Tib and Cobb already had no home hearth. None lost a
+scheduled meal. They can still eat what they hold or buy a portion
+when a staffed stall within reach has food they can afford. Moving a
+pitch can change which vendors are near enough, and stock and staffing
+vary. In the Highmarket opening on 207af44, Cobb bought and ate stew.
+Tib's purse was unchanged. No missed purchase was established for her
+at the former yard. All three had zero satiety at 17:57:37. Keep
+their food rules and check availability at the stalls when comparing
+days. A stool supplies no meal.
+
+Marle still draws a trade vessel and carries it back through the
+west doors. During ordinary sewing at her nave post she may put off
+a routine top-up while there is water for the next decision, the
+walk, a short queue and her own draw. Let the usual rule act if the
+clock is fast, the route or reserve is uncertain or dinner is due
+before she could draw. Preserve the old workplace on a saved round,
+household priority, chalk, deliveries and urgent thirst. Compare
+the whole 07:00–18:00 shift with run 06 on 207af44. She sat for
+130.72 minutes and made five draws. Her first trip cost 3.52 minutes
+below the urgent threshold. She never ran dry.
+
 ## Getting down and up
 
 Keep the stool on the paving, its seat about 0.45 m high. Lower the

@@ -62,6 +62,26 @@ fn seated(city: &City, job: Work) -> Option<Vec3> {
     city.engine.round().seated_work(city.engine.world(), job)
 }
 
+// Keep the full checkpoint, including her feet, source and water. Only
+// the saved Dayspring workplace differs from the present town.
+fn old_lanthorn_stop(city: &City) -> City {
+    let job = Work::Needlework;
+    let id = ActorId::from_raw(job.who());
+    let dawn = WorldTime::at_office(OPENING_DAY, Office::Kindling);
+    let wall = city.engine.round().leads_of(&id, dawn)[0].at;
+    assert_ne!(wall, job.pitch());
+    let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
+    let leg = saved["state"]["round"]["people"][job.who()]["legs"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|leg| leg["from"] == "dayspring" && leg["doing"] == "work")
+        .unwrap();
+    assert_eq!(leg["at"], serde_json::to_value(job.pitch()).unwrap());
+    leg["at"] = serde_json::to_value(wall).unwrap();
+    resume_walk(&(serde_json::to_vec(&saved).unwrap(), city.spatial_seq))
+}
+
 #[test]
 fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg() {
     let mut city = opening(true);
@@ -82,20 +102,7 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
 
     // The same real opening and the same nine keepers, but with the old
     // Lanthorn waypoint. A saved round outside the nave keeps its old choice.
-    let dawn = WorldTime::at_office(OPENING_DAY, Office::Kindling);
-    let wall = city.engine.round().leads_of(&id, dawn)[0].at;
-    assert_ne!(wall, job.pitch());
-    let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
-    let leg = saved["state"]["round"]["people"][job.who()]["legs"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|leg| leg["from"] == "dayspring" && leg["doing"] == "work")
-        .unwrap();
-    assert_eq!(leg["at"], serde_json::to_value(job.pitch()).unwrap());
-    leg["at"] = serde_json::to_value(wall).unwrap();
-    let mut old = City::restored(&serde_json::to_vec(&saved).unwrap(), city.spatial_seq).unwrap();
-    old.step_seconds = WALK_STEP;
+    let mut old = old_lanthorn_stop(&city);
     let errand = |c: &City| c.engine.round().errand_debug(&id).unwrap();
     for (c, well) in [(&mut old, chain), (&mut city, three)] {
         assert_eq!(c.position_of(job.who()), start);
@@ -131,35 +138,52 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
     assert_eq!(clock(&city).office, Office::Dayspring);
 }
 
-// Run the morning once per test process. Every branch restores the same
-// unedited town before Marle first crosses the hearth radius. Keep enough
-// road ahead to slow the clock before that crossing in the thirst test.
+// Private in-memory copies of the ordinary opening. A later draw may
+// cross noon, so neither person's dinner depends on who gets home first.
+type SavedCity = (Vec<u8>, i64);
+
+fn resume_walk((bytes, seq): &SavedCity) -> City {
+    let mut city = City::restored(bytes, *seq).unwrap();
+    city.step_seconds = WALK_STEP;
+    city
+}
+
 fn before_dinner(job: Work) -> (City, ActorId, Vec3) {
-    static WALK: OnceLock<(Vec<u8>, i64)> = OnceLock::new();
-    let (bytes, seq) = WALK.get_or_init(|| {
+    static NOON: OnceLock<SavedCity> = OnceLock::new();
+    static MARLE: OnceLock<SavedCity> = OnceLock::new();
+    static PIKE: OnceLock<SavedCity> = OnceLock::new();
+    let noon = NOON.get_or_init(|| {
         let mut city = opening(true);
-        let id = ActorId::from_raw(Work::Needlework.who());
+        city.step_until(2000, "the dinner bell", none, |c, _| {
+            clock(c).office == Office::HighWick
+        });
+        (city.capture(), city.spatial_seq)
+    });
+    let snapshot = match job {
+        Work::Needlework => &MARLE,
+        Work::Badges => &PIKE,
+        _ => unreachable!(),
+    };
+    let id = ActorId::from_raw(job.who());
+    let saved = snapshot.get_or_init(|| {
+        let mut city = resume_walk(noon);
         let home = city.engine.world().places.home_of(&id).unwrap().point;
-        city.step_until(2600, "last stretch home", none, |c, _| {
+        // Leave enough road to slow the clock before the hearth crossing
+        // in the urgent thirst test. Neither feet nor gauges are edited.
+        city.step_until(1125, "last stretch home", none, |c, _| {
             let actor = &c.engine.world().characters[&id];
             let Some(walk) = &actor.state.movement else {
                 return false;
             };
-            if walk.path.last() != Some(&home) || clock(c).office != Office::HighWick {
+            if walk.path.last() != Some(&home) || actor.position_m().distance(home) >= 37. {
                 return false;
             }
-            let left: f64 = std::iter::once(actor.position_m())
-                .chain(walk.path.iter().copied())
-                .zip(&walk.path)
-                .map(|(a, b)| a.distance(*b))
-                .sum();
-            (34.0..37.0).contains(&left)
+            (34.0..37.0).contains(&remaining_walk(c, &id))
         });
+        assert_eq!(clock(&city).office, Office::HighWick);
         (city.capture(), city.spatial_seq)
     });
-    let mut city = City::restored(bytes, *seq).unwrap();
-    city.step_seconds = WALK_STEP;
-    let id = ActorId::from_raw(job.who());
+    let city = resume_walk(saved);
     let home = city.engine.world().places.home_of(&id).unwrap().point;
     assert_eq!(
         city.engine.round().errand_debug(&id).unwrap().walk_target,
@@ -167,6 +191,16 @@ fn before_dinner(job: Work) -> (City, ActorId, Vec3) {
     );
     assert!(city.position_of(job.who()).distance(home) > 5.);
     (city, id, home)
+}
+
+fn remaining_walk(city: &City, id: &ActorId) -> f64 {
+    let actor = &city.engine.world().characters[id];
+    let path = &actor.state.movement.as_ref().unwrap().path;
+    std::iter::once(actor.position_m())
+        .chain(path.iter().copied())
+        .zip(path)
+        .map(|(a, b)| a.distance(*b))
+        .sum()
 }
 
 fn meal_trace(city: &City, id: &ActorId, home: Vec3, event: &str) {
@@ -365,6 +399,182 @@ fn end_work(job: Work) {
 
 mod marle {
     use super::*;
+    use cathedral_sim::{
+        THIRST_MAX, THIRST_THIRSTY, WALK_SPEED_MPS, WATER_DRAW_SECONDS, WELL_QUEUE_SHORT,
+    };
+
+    // Past the normal top-up threshold, after a real delivery. Both the
+    // changed leg and the fast clock start with these exact same reserves.
+    fn sewing_with_water() -> &'static SavedCity {
+        static SEWING: OnceLock<SavedCity> = OnceLock::new();
+        SEWING.get_or_init(|| {
+            let mut city = opening(true);
+            let job = Work::Needlework;
+            city.step_until(800, "sewing below the top-up threshold", none, |c, _| {
+                let water = c.engine.world().characters[job.who()].needs().thirst;
+                (160.0..170.0).contains(&water) && seated(c, job) == Some(job.pitch())
+            });
+            assert_eq!(clock(&city).office, Office::Dayspring);
+            (city.capture(), city.spatial_seq)
+        })
+    }
+
+    #[test]
+    fn saved_stitches_leave_time_for_a_real_draw_and_delivery() {
+        let job = Work::Needlework;
+        let id = ActorId::from_raw(job.who());
+        let mut city = resume_walk(sewing_with_water());
+        let errand = |c: &City| c.engine.round().errand_debug(&id).unwrap();
+        let water = |c: &City| c.engine.world().characters[&id].needs().thirst;
+        assert_eq!(seated(&city, job), Some(job.pitch()));
+        assert_eq!(errand(&city).phase, RoundPhase::Idle);
+        assert!(water(&city) < THIRST_THIRSTY);
+        let start = city.now;
+        let reserve = water(&city);
+        city.step_until(610, "walking to draw before parched", none, |c, _| {
+            let spent = (c.now - start) * 24. * THIRST_DECAY_PER_GAME_SECOND;
+            assert!((reserve - spent - water(c)).abs() < 1e-5);
+            if errand(c).phase == RoundPhase::Approaching {
+                return true;
+            }
+            assert_eq!(seated(c, job), Some(job.pitch()));
+            false
+        });
+        let extra = (city.now - start) * 24. / 60.;
+        assert!(extra >= 40., "only {extra:.2} minutes more sewing");
+        assert_eq!(errand(&city).well.as_deref(), Some("Three-Curb"));
+        assert_eq!(seated(&city, job), None);
+        // Check the route actually issued, independently of the estimate.
+        let metres = remaining_walk(&city, &id);
+        let turns = (WELL_QUEUE_SHORT + 1) as f64 * WATER_DRAW_SECONDS;
+        let needed = (metres / WALK_SPEED_MPS + turns) * 24. * THIRST_DECAY_PER_GAME_SECOND;
+        println!(
+            "#5 sewing {extra:.2} more minutes, {metres:.1} m to Three-Curb, \
+             water {:.2}, need {needed:.2} above {THIRST_PARCHED}",
+            water(&city)
+        );
+        assert!(water(&city) > THIRST_PARCHED + needed);
+        let mut walking = resume_walk(&(city.capture(), city.spatial_seq));
+        assert_eq!(errand(&walking), errand(&city));
+        assert_eq!(
+            walking.engine.world().characters[&id].state.movement,
+            city.engine.world().characters[&id].state.movement
+        );
+        walking.step_until(350, "drawing before parched", none, |c, _| {
+            assert!(water(c) > THIRST_PARCHED);
+            assert_eq!(seated(c, job), None);
+            errand(c).phase == RoundPhase::Drawing
+        });
+        walking.step_until(20, "taking a full vessel to the nave", none, |c, _| {
+            assert!(water(c) > THIRST_PARCHED);
+            errand(c).phase == RoundPhase::Returning
+        });
+        assert_eq!(water(&walking), THIRST_MAX);
+        walking.step_until(400, "sewing after the next delivery", none, |c, _| {
+            seated(c, job) == Some(job.pitch())
+        });
+        assert!(water(&walking) < THIRST_MAX);
+    }
+
+    #[test]
+    fn saved_queue_and_return_finish_before_more_stitching() {
+        let job = Work::Needlework;
+        let id = ActorId::from_raw(job.who());
+        let errand = |c: &City| c.engine.round().errand_debug(&id).unwrap();
+        let mut city = opening(true);
+        city.step_until(300, "Marle at the front of Three-Curb", none, |c, _| {
+            errand(c).phase == RoundPhase::Drawing
+        });
+        let snapshot = (city.capture(), city.spatial_seq);
+        let mut drawing = resume_walk(&snapshot);
+        // In this opening the empty curb starts serving on the arrival
+        // poll. Also restore the instant just before service in memory,
+        // keeping the actual queue, keeper, source, needs and feet.
+        let mut saved: Value = serde_json::from_slice(&snapshot.0).unwrap();
+        let round = &mut saved["state"]["round"];
+        let index = round["people"][job.who()]["source"].as_u64().unwrap() as usize;
+        assert_eq!(round["sources"][index]["serving"][0], job.who());
+        round["sources"][index]["serving"] = Value::Null;
+        round["people"][job.who()]["phase"] = Value::String("Queued".into());
+        let mut queued = resume_walk(&(serde_json::to_vec(&saved).unwrap(), snapshot.1));
+        assert_eq!(errand(&queued).phase, RoundPhase::Queued);
+        assert_eq!(errand(&queued).ahead_in_queue, Some(0));
+        queued.step(Vec::new());
+        for c in [&mut drawing, &mut queued] {
+            assert_eq!(errand(c).phase, RoundPhase::Drawing);
+            let queue = c.engine.round().queue_at("Three-Curb").unwrap();
+            assert_eq!(queue.first(), Some(&id));
+            let start = c.now;
+            c.step_until(20, "the keeper fills her vessel", none, |c, _| {
+                assert_eq!(seated(c, job), None);
+                let water = c.engine.world().characters[&id].needs().thirst;
+                if errand(c).phase == RoundPhase::Returning {
+                    assert_eq!(water, THIRST_MAX);
+                    return true;
+                }
+                assert!(water < THIRST_PARCHED);
+                false
+            });
+            let elapsed = c.now - start;
+            assert!((WATER_DRAW_SECONDS..=WATER_DRAW_SECONDS + WALK_STEP).contains(&elapsed));
+            assert!(!c.engine.round().queue_at("Three-Curb").unwrap().contains(&id));
+            let actor = &c.engine.world().characters[&id];
+            let walk = actor.state.movement.as_ref().unwrap();
+            assert_eq!(walk.path.last(), Some(&job.pitch()));
+        }
+        let mut delivery = resume_walk(&(drawing.capture(), drawing.spatial_seq));
+        assert_eq!(errand(&delivery).phase, RoundPhase::Returning);
+        delivery.step_until(400, "arrival with the saved vessel", none, |c, _| {
+            let water = c.engine.world().characters[&id].needs().thirst;
+            let spent = (c.now - drawing.now) * 24. * THIRST_DECAY_PER_GAME_SECOND;
+            assert!((THIRST_MAX - spent - water).abs() < 1e-5);
+            seated(c, job) == Some(job.pitch())
+        });
+        assert_eq!(delivery.position_of(job.who()), job.pitch());
+    }
+
+    #[test]
+    fn old_leg_and_fast_clock_keep_the_ordinary_top_up() {
+        let job = Work::Needlework;
+        let id = ActorId::from_raw(job.who());
+        let mut city = resume_walk(sewing_with_water());
+        let mut old = old_lanthorn_stop(&city);
+        assert_eq!(old.position_of(job.who()), job.pitch());
+        assert_eq!(seated(&old, job), None);
+        assert_eq!(seated(&city, job), Some(job.pitch()));
+        let ordinary = |c: &City, _: &[EngineMessage]| {
+            let water = c.engine.world().characters[&id].needs().thirst;
+            assert!((THIRST_PARCHED..THIRST_THIRSTY).contains(&water));
+            c.engine.round().errand_debug(&id).unwrap().phase == RoundPhase::Approaching
+        };
+        old.step_until(20, "ordinary draw on the old leg", none, ordinary);
+
+        // Switch just before her next genuine decision. A whole decision
+        // interval at 60x can spend the vessel and exercise urgency instead.
+        let next = round_entry(&city, &format!("/people/{}/next_decision", job.who()))
+            .unwrap()
+            .as_f64()
+            .unwrap();
+        assert!(next > city.now && next - city.now <= cathedral_sim::LADDER_DECISION_MAX_SECONDS);
+        city.step_seconds = STEP;
+        while city.now + 3. * STEP < next {
+            city.step(Vec::new());
+        }
+        assert_eq!(seated(&city, job), Some(job.pitch()));
+        city.step_seconds = ((next - city.now) / 2.).min(STEP);
+        faster(&mut city);
+        city.step_seconds = STEP;
+        let start = clock(&city).game_days();
+        let now = city.now;
+        city.step_until(5, "ordinary draw at 60x", none, ordinary);
+        let elapsed = (clock(&city).game_days() - start) * 86_400.;
+        assert!((elapsed - (city.now - now) * 24. * 60.).abs() < 1e-5);
+        assert_eq!(seated(&city, job), None);
+        assert_eq!(
+            city.engine.round().errand_debug(&id).unwrap().well.as_deref(),
+            Some("Three-Curb")
+        );
+    }
 
     #[test]
     fn dinner_at_home() {
@@ -699,6 +909,7 @@ struct Shift {
     longest: usize,
     parched: usize,
     empty: usize,
+    draws: usize,
     ate: bool,
     longest_after_dinner: usize,
     waning_at_work: usize,
@@ -744,6 +955,12 @@ impl Shift {
         }
         self.last_hunger = Some(needs.hunger);
         let errand = city.engine.round().errand_debug(actor.id()).unwrap();
+        if errand.phase == RoundPhase::Returning
+            && matches!(self.previous, Some((_, RoundPhase::Drawing, ..)))
+        {
+            assert_eq!(needs.thirst, cathedral_sim::THIRST_MAX);
+            self.draws += 1;
+        }
         let target = actor
             .state
             .movement
@@ -871,6 +1088,14 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                 minutes(shift.empty),
                 shift.ate
             );
+            println!(
+                "#5 needlework 1x {:.2} minutes, {} draws, parched {:.2}, empty {:.2}. \
+                 Run 06 had 130.72 minutes, 5 draws, parched 3.52, empty 0.00",
+                minutes(shift.seated),
+                shift.draws,
+                minutes(shift.parched),
+                minutes(shift.empty)
+            );
         }
         if matches!(WORKERS[i], Work::Needlework | Work::Badges) {
             println!(
@@ -921,6 +1146,20 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                 minutes(shift.seated),
                 minutes(shift.longest)
             );
+            // Same opening at 1x on 207af44. Her first draw already cost
+            // 3.52 parched minutes before she ever reached the nave.
+            assert!(shift.draws >= 2, "only {} real draws", shift.draws);
+            assert!(
+                minutes(shift.seated) > 130.72 + 1e-6,
+                "no gain over 06 at {:.2} minutes",
+                minutes(shift.seated)
+            );
+            assert!(
+                minutes(shift.parched) <= 3.52 + 1e-6,
+                "worse than 06 at {:.2} parched minutes",
+                minutes(shift.parched)
+            );
+            assert_eq!(shift.empty, 0, "empty vessel during the shift");
         }
     }
 }
