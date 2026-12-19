@@ -284,6 +284,29 @@ fn witness(city: &City) {
     assert!(visit.position_of(WRITER).distance(STATION) <= 0.12);
 }
 
+// A trade vessel returns to the post. Reaching it is no guarantee of
+// staying there. Count only the time the renderer can actually seat them.
+#[derive(Default)]
+struct Shift {
+    seated: usize,
+    walking: usize,
+    current: usize,
+    longest: usize,
+}
+
+impl Shift {
+    fn observe(&mut self, down: bool, walking: bool) {
+        self.walking += usize::from(walking);
+        if down {
+            self.seated += 1;
+            self.current += 1;
+            self.longest = self.longest.max(self.current);
+        } else {
+            self.current = 0;
+        }
+    }
+}
+
 #[test]
 fn eight_real_walks_both_writer_posts_and_getting_up() {
     let dir = private_dir();
@@ -292,21 +315,63 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
     let mut walked = [0.; 8];
     let mut still = WORKERS.map(|_| Sitting::default());
     let mut seen = [false; 8];
-    // Enough to cross town even after a drink. No position edits, fast
-    // travel, artificial feeding or suspension of the normal errands.
-    for _ in 0..3000 {
-        city.step(Vec::new());
+    let mut shifts = WORKERS.map(|_| Shift::default());
+    let mut previous = None;
+    let mut hunger = city.engine.world().characters["em3rl"].needs().hunger;
+    let remaining =
+        |city: &City| (ringing(OPENING_DAY, Office::Lamplight) - clock(city).game_days()) * 3600.;
+    // Follow every step from Dayspring to Lamplight, including the meal
+    // and all well trips. Capture the bell without accelerating the day.
+    let mut polls = 0;
+    let mut bell = None;
+    while clock(&city).office != Office::Lamplight {
+        polls += 1;
+        assert!(polls <= 4200, "clock stalled at {:?}", clock(&city));
         for (i, job) in WORKERS.into_iter().enumerate() {
-            if seen[i] {
-                continue;
-            }
             let who = job.who();
             let at = city.position_of(who);
             let step = at.distance(last[i]);
             assert!(step < 1.8, "{who} jumped {step:.2} m at {:.2}", city.now);
             walked[i] += step;
             last[i] = at;
-            let Some(seat) = seated(&city, job) else {
+            let actor = &city.engine.world().characters[who];
+            let seat = seated(&city, job);
+            shifts[i].observe(seat.is_some(), actor.is_walking());
+            if job == Work::Needlework {
+                let errand = city.engine.round().errand_debug(actor.id()).unwrap();
+                let target = actor
+                    .state
+                    .movement
+                    .as_ref()
+                    .and_then(|m| m.path.last())
+                    .copied();
+                let eating = actor.needs().hunger > hunger;
+                hunger = actor.needs().hunger;
+                let event = (
+                    clock(&city).office,
+                    errand.phase,
+                    target,
+                    eating,
+                    seat.is_some(),
+                );
+                if previous != Some(event) {
+                    let (h, m) = clock(&city).hour_minute();
+                    println!(
+                        "#5 errand em3rl {h:02}:{m:02} {:.2}s at {at:?} {:?} {:?} to {target:?} \
+                         water {:.1} hunger {hunger:.1} eating {eating} seated {}",
+                        city.now,
+                        errand.phase,
+                        errand.well,
+                        actor.needs().thirst,
+                        seat.is_some()
+                    );
+                    previous = Some(event);
+                }
+            }
+            if seen[i] {
+                continue;
+            }
+            let Some(seat) = seat else {
                 still[i] = Sitting::default();
                 continue;
             };
@@ -318,7 +383,6 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                     job.pitch()
                 }
             );
-            let actor = &city.engine.world().characters[who];
             assert!(!actor.is_walking() && actor.is_settled() && at.distance(seat) <= 0.12);
             assert!(
                 city.engine
@@ -335,10 +399,46 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                 seen[i] = true;
             }
         }
-        if seen.iter().all(|v| *v) {
-            break;
+        if bell.is_none() && remaining(&city) <= 6. {
+            assert_eq!(clock(&city).office, Office::Waning);
+            bell = [
+                Work::Stone,
+                Work::Badges,
+                Work::Wax,
+                Work::Needlework,
+                Work::Oven,
+                Work::Letter,
+                Work::Oakum,
+                Work::Rushlights,
+            ]
+            .into_iter()
+            .find(|&job| seated(&city, job).is_some());
+            let leaving = bell.expect("still at work before the bell");
+            record(&dir, "bell", &city, None);
+            if let Some(dir) = &dir {
+                std::fs::write(dir.join("worker"), leaving.who()).unwrap();
+            }
         }
+        city.step(Vec::new());
     }
+    assert!(bell.is_some());
+    assert!(WORKERS.into_iter().all(|job| seated(&city, job).is_none()));
+    let minutes = |n: usize| n as f64 * WALK_STEP * 24. / 60.;
+    assert!((minutes(polls) - 660.).abs() < 0.01);
+    for (i, shift) in shifts.iter().enumerate() {
+        println!(
+            "#5 shift {} walked {:.1} m in {:.1} game minutes, seated {:.1} of {:.1} ({:.1}%), longest {:.1}",
+            WORKERS[i].who(),
+            walked[i],
+            minutes(shift.walking),
+            minutes(shift.seated),
+            minutes(polls),
+            100. * shift.seated as f64 / polls as f64,
+            minutes(shift.longest)
+        );
+    }
+    // Collect evidence for both towns even if a worker never settled.
+    check_bridge(&dir);
     for (i, job) in WORKERS.into_iter().enumerate() {
         let a = &city.engine.world().characters[job.who()];
         assert!(
@@ -350,40 +450,9 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
             clock(&city)
         );
     }
+}
 
-    // Only shorten the wait for the bell. Slow down before the last
-    // minute so the exported pair can be seen at the ordinary speed.
-    let remaining =
-        |city: &City| (ringing(OPENING_DAY, Office::Lamplight) - clock(city).game_days()) * 3600.;
-    faster(&mut city);
-    city.step_until(100, "before Lamplight", none, |c, _| remaining(c) <= 60.);
-    slower(&mut city);
-    city.step_until(130, "the last moments at work", none, |c, _| {
-        remaining(c) <= 6.
-    });
-    assert_eq!(clock(&city).office, Office::Waning);
-    let leaving = [
-        Work::Stone,
-        Work::Badges,
-        Work::Wax,
-        Work::Needlework,
-        Work::Oven,
-        Work::Letter,
-        Work::Oakum,
-        Work::Rushlights,
-    ]
-    .into_iter()
-    .find(|&job| seated(&city, job).is_some())
-    .expect("still at work before the bell");
-    record(&dir, "bell", &city, None);
-    if let Some(dir) = &dir {
-        std::fs::write(dir.join("worker"), leaving.who()).unwrap();
-    }
-    city.step_until(20, "Lamplight", none, |c, _| {
-        clock(c).office == Office::Lamplight
-    });
-    assert!(WORKERS.into_iter().all(|job| seated(&city, job).is_none()));
-
+fn check_bridge(dir: &Option<PathBuf>) {
     // A second full town. This is the writer's actual unposted round.
     let mut town = opening(false);
     let id = ActorId::from_raw(WRITER);
@@ -408,7 +477,7 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
     let mut steady = Sitting::default();
     town.step_until(2200, "the unposted writer at the bridge", none, |c, _| {
         if seated(c, Work::Letter).is_some() {
-            steady.observe(c, &dir, "bridge")
+            steady.observe(c, dir, "bridge")
         } else {
             steady = Sitting::default();
             false
