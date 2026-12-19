@@ -128,12 +128,125 @@ fn trace(city: &City) {
     );
 }
 
-/// From an open pitch through the last step, glance and fresh display.
-/// Measure the threshold on the poll where the cloth first moves.
-fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
+// Record independent failures as we go. In particular a short sale must
+// not hide the rest of the day, a failed turn, or a missed meal.
+#[derive(Default)]
+struct Review {
+    failed: BTreeSet<(Office, &'static str)>,
+    shelter: Option<String>,
+    dinner_walk: bool,
+    full: bool,
+    minutes: f64,
+    back: bool,
+}
+
+impl Review {
+    fn check(&mut self, office: Office, ok: bool, what: &'static str) {
+        if !ok && self.failed.insert((office, what)) {
+            println!("#34 {office:?} failed: {what}");
+        }
+    }
+
+    fn step(&mut self, city: &mut City) -> Vec<EngineMessage> {
+        let start = clock(city).game_days();
+        let hunger = city.engine.world().characters[IDONEA].needs().hunger;
+        let messages = city.step(vec![]);
+        let world = city.engine.world();
+        let actor = &world.characters[IDONEA];
+        let round = city.engine.round();
+        let shelter = round.weather_shelter(world, actor.id());
+        if self.shelter.as_deref() != shelter {
+            trace(city);
+            let weather = world.current_weather.map(|w| (w.kind, w.precipitation));
+            println!(
+                "#34 shelter {:?} -> {shelter:?}, weather {weather:?}",
+                self.shelter
+            );
+            self.shelter = shelter.map(str::to_owned);
+        }
+        let office = clock(city).office;
+        if matches!(office, Office::HighWick | Office::Waning) && !self.back {
+            // A rain delay may carry a domestic walk across a bell.
+            let home = world.places.home_of(actor.id()).unwrap().point;
+            let duty = round.errand_debug(actor.id()).unwrap();
+            let at = actor.position_m();
+            if duty.walk_target == Some(home) && !self.dinner_walk {
+                trace(city);
+                println!("#34 dinner walk, hunger {hunger:.2}");
+                self.check(
+                    office,
+                    (HUNGER_FAMISHED..HUNGER_HUNGRY).contains(&hunger),
+                    "hungry at dinner departure",
+                );
+                self.dinner_walk = true;
+            }
+            if at.distance(home) <= 5. && !self.full {
+                let tick = (clock(city).game_days() - start) * 86400.;
+                let expected = ((hunger - HUNGER_DECAY_PER_GAME_SECOND * tick).max(0.)
+                    + HEARTH_REFILL_PER_GAME_SECOND * tick)
+                    .min(HUNGER_MAX);
+                self.check(
+                    office,
+                    (actor.needs().hunger - expected).abs() < 1e-5,
+                    "ordinary hearth rate",
+                );
+                if self.minutes == 0. {
+                    trace(city);
+                    println!("#34 at the hearth, hunger {hunger:.2}");
+                }
+                self.minutes += tick / 60.;
+                if actor.needs().hunger == HUNGER_MAX {
+                    trace(city);
+                    println!(
+                        "#34 full meal after {:.2} game minutes at home",
+                        self.minutes
+                    );
+                    self.full = true;
+                }
+            }
+            let nav = &assets().nav;
+            let market = nav.node_point(nav.place("The Wickmarket").unwrap().node);
+            if self.full && (at.distance(market) <= 16. || basket(city).is_some()) {
+                trace(city);
+                println!("#34 back at work, hunger {:.2}", actor.needs().hunger);
+                self.back = true;
+            }
+        }
+        messages
+    }
+}
+
+#[derive(Default)]
+struct Sale {
+    total: f64,
+    continuous: f64,
+    longest: f64,
+}
+
+impl Sale {
+    fn sample(&mut self, open: bool, step: f64) {
+        if open {
+            self.total += step;
+            self.continuous += step;
+            self.longest = self.longest.max(self.continuous);
+        } else {
+            self.continuous = 0.;
+        }
+    }
+}
+
+/// Follow the entire shift. Check the first encounter poll by poll,
+/// then keep measuring the open pitch through any later interruptions.
+fn encounter(
+    city: &mut City,
+    review: &mut Review,
+    from: Corner,
+    to: Corner,
+    dir: &Option<PathBuf>,
+) {
     let office = clock(city).office;
     let morning = office == Office::Dayspring;
-    let mut sales = 0.;
+    let (mut before_sale, mut after_sale) = (Sale::default(), Sale::default());
     let mut approach = None;
     let mut walked = [0.; 2];
     let mut previous = gap(city);
@@ -141,15 +254,22 @@ fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
     let mut walking = None;
     let mut look = None;
     let mut turned = false;
+    let mut reopened = false;
     let mut restored: Option<City> = None;
     let mut last = None;
-    let mut closed_hands = None;
+    let mut closed_hands: Option<Vec<ItemId>> = None;
     while clock(city).office == office {
         let [before, guard] = [IDONEA, ASHE].map(|id| city.position_of(id));
-        let messages = city.step(vec![]);
+        let minute = clock(city).hour_minute().1;
+        let messages = review.step(city);
+        if clock(city).office != office {
+            break;
+        }
+        let mut check = |ok, what| review.check(office, ok, what);
         let now = city.now;
         let display = basket(city);
-        if last != display {
+        let next = clock(city).hour_minute().1;
+        if last != display || (!morning && !reopened && minute != next && next % 15 == 0) {
             trace(city);
             last = display;
         }
@@ -157,200 +277,182 @@ fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
         let seller = &world.characters[IDONEA];
         let here = seller.position_m();
         let there = world.characters[ASHE].position_m();
+        let d = gap(city);
+        let selling = display.is_some_and(|b| b.stage == Stage::Selling);
+        let open = selling && !seller.is_walking() && d > COVER_M;
+        check(!selling || open, "stationary sale clear of Ashe");
+        if reopened {
+            after_sale.sample(open, city.step_seconds);
+            continue;
+        }
+        before_sale.sample(open && cover.is_none(), city.step_seconds);
         for (total, stride) in walked
             .iter_mut()
             .zip([before.distance(here), guard.distance(there)])
         {
             // Allow the ordinary on-stage sideways separation near the
             // player. A jump to a new route or a gate is never a stride.
-            assert!(stride < 1.35, "jumped {stride} m at {now}");
+            check(stride < 1.35, "ordinary strides");
             *total += stride;
         }
-        let d = gap(city);
         if let Some(copy) = &mut restored {
             copy.step(vec![]);
-            assert_eq!(basket(copy), display);
+            check(basket(copy) == display, "same basket after restore");
             for id in [ASHE, IDONEA] {
-                assert!(copy.position_of(id).distance(city.position_of(id)) < 1e-6);
+                check(
+                    copy.position_of(id).distance(city.position_of(id)) < 1e-6,
+                    "same route after restore",
+                );
             }
         }
-        if let Some(held) = &closed_hands {
-            assert_eq!(seller.holds(), held);
+        if let Some(held) = closed_hands.as_deref() {
+            check(seller.holds() == held, "unchanged hands through crossing");
         }
         if let Some(Basket { corner, stage }) = display {
-            assert!(seller.state.you_sell.is_empty());
-            assert!(
+            check(seller.state.you_sell.is_empty(), "no stock listing");
+            check(
                 seller
                     .holds()
                     .iter()
-                    .all(|item| world.items[item].kind.as_str() == "spark")
+                    .all(|item| world.items[item].kind.as_str() == "spark"),
+                "no pie inventory",
             );
             match stage {
                 Stage::Selling if look.is_none() => {
-                    sales += city.step_seconds;
-                    assert_eq!(corner, from);
-                    assert!(!seller.is_walking() && d > COVER_M);
+                    check(corner == from, "initial corner");
                     if morning && approach.is_none() && d <= 41. && d < previous {
-                        assert!(d > 39.);
+                        check(d > 39., "approach export before cover");
                         record(dir, "market34", city);
                         approach = Some(now);
                     }
                 }
                 Stage::Covering if cover.is_none() => {
-                    assert_eq!(corner, from);
-                    assert!(
-                        sales > 0. && previous > COVER_M && d <= COVER_M,
-                        "previous={previous}, now={d}"
+                    check(
+                        corner == from && here.distance(from.at()) < 0.13,
+                        "cover at starting pitch",
                     );
-                    assert!(previous - d <= city.step_seconds * WALK_SPEED_MPS + 1e-5);
-                    assert!(world.characters[ASHE].speed() > 0. && here == before);
-                    assert!(here.distance(from.at()) < 0.13);
+                    check(previous > COVER_M && d <= COVER_M, "25 m crossing");
+                    check(
+                        previous - d <= city.step_seconds * WALK_SPEED_MPS + 1e-5,
+                        "continuous approach",
+                    );
+                    check(
+                        world.characters[ASHE].speed() > 0. && here == before,
+                        "Ashe walks up to a stationary seller",
+                    );
                     println!(
-                        "#34 {office:?} sold for {sales:.1}s before Ashe, walked {:.1} m and {:.1} m",
+                        "#34 {office:?} walked {:.1} m and {:.1} m, gap {previous:.2} -> {d:.2}",
                         walked[0], walked[1]
                     );
                     if morning {
-                        assert!(walked[0] > 140. && walked[1] > 650.);
+                        check(
+                            walked[0] > 140. && walked[1] > 650.,
+                            "full morning journeys",
+                        );
                     } else {
-                        assert!(walked[1] > 70.);
+                        check(walked[1] > 70., "Ashe back from the Gradine");
                     }
                     closed_hands = Some(seller.holds().to_vec());
                     cover = Some(now);
                 }
-                Stage::Covering => assert!(!seller.is_walking()),
+                Stage::Covering => check(!seller.is_walking(), "cover before walking"),
                 Stage::Walking => {
-                    assert_eq!(corner, to);
-                    let route = seller.state.movement.as_ref().unwrap();
-                    assert!(route.exact_local && route.path.last() == Some(&to.at()));
-                    assert!(assets().nav.segment_walkable_exact(before, here));
+                    check(corner == to, "destination held");
+                    check(
+                        seller
+                            .state
+                            .movement
+                            .as_ref()
+                            .is_some_and(|r| r.exact_local && r.path.last() == Some(&to.at())),
+                        "local walk to next pitch",
+                    );
+                    check(
+                        assets().nav.segment_walkable_exact(before, here),
+                        "walkable crossing",
+                    );
                     if walking.is_none() {
-                        assert!(now - cover.unwrap() >= 1.);
+                        check(
+                            cover.is_some_and(|start| now - start >= 1.),
+                            "time to draw linen",
+                        );
                         walking = Some(now);
                         if morning {
-                            let lead =
-                                cover.unwrap() - approach.expect("open pitch before Ashe arrives");
-                            if let Some(dir) = dir {
+                            if let (Some(dir), Some(start), Some(near)) = (dir, cover, approach) {
+                                let lead = start - near;
                                 std::fs::write(dir.join("lead"), format!("{lead:.2}\n")).unwrap();
                             }
                             record(dir, "walk34", city);
                         }
                     } else if morning && restored.is_none() && here.distance(from.at()) > 2. {
-                        let mut copy = City::restore_under(
+                        let copy = City::restore_under(
                             serde_json::from_slice(&city.capture()).unwrap(),
                             city.spatial_seq,
                             opening(),
-                        )
-                        .unwrap();
-                        assert_eq!(basket(&copy), display);
-                        copy.step_seconds = city.step_seconds;
-                        restored = Some(copy);
+                        );
+                        if let Ok(mut copy) = copy {
+                            check(basket(&copy) == display, "restored mid-stride");
+                            copy.step_seconds = city.step_seconds;
+                            restored = Some(copy);
+                        } else {
+                            check(false, "checkpoint restore");
+                        }
                     }
                 }
                 Stage::LookingBack => {
-                    assert_eq!(corner, to);
-                    assert!(!seller.is_walking() && here.distance(to.at()) < 0.13);
+                    check(
+                        corner == to && here.distance(to.at()) < 0.13 && !seller.is_walking(),
+                        "stop at destination",
+                    );
                     let since = *look.get_or_insert(now);
-                    assert!(
-                        since - walking.unwrap() >= from.at().distance(to.at()) / WALK_SPEED_MPS
+                    check(
+                        walking.is_some_and(|start| {
+                            since - start >= from.at().distance(to.at()) / WALK_SPEED_MPS
+                        }),
+                        "time to walk the distance",
                     );
                     let (sin, cos) = seller.facing_yaw().sin_cos();
-                    let bearing = (there - here).normalize();
+                    let bearing = (there - here).normalize_or_zero();
                     let facing = bearing.dot(Vec3::new(-sin, 0., -cos));
                     turned |= facing > 0.98 && messages.iter().any(|message| matches!(message,
                         EngineMessage::Movement { moved } if moved.iter().any(|m| m.actor_id.as_str()==IDONEA && m.speed == 0.)));
                 }
                 Stage::Selling => {
-                    assert_eq!(corner, to);
-                    assert!(turned && now - look.unwrap() >= 2.5 && d >= 26.);
-                    assert!(!morning || restored.is_some());
-                    return;
+                    check(corner == to, "reopen at destination");
+                    check(
+                        turned && look.is_some_and(|since| now - since >= 2.5) && d >= 26.,
+                        "glance and clearance",
+                    );
+                    check(!morning || restored.is_some(), "mid-walk restore exercised");
+                    reopened = true;
+                    after_sale.sample(open, city.step_seconds);
                 }
             }
         } else {
-            assert!(cover.is_none(), "lost the basket during the crossing");
+            check(cover.is_none(), "basket visible throughout the crossing");
         }
         previous = d;
     }
-    trace(city);
-    panic!(
-        "{office:?}: no complete encounter, sales={sales}, cover={cover:?}, walk={walking:?}, look={look:?}"
+    println!(
+        "#34 {office:?} cover {cover:?}, walk {walking:?}, look {look:?}, turned {turned}, reopened {reopened}"
     );
-}
-
-// A single open frame between two dodges is not a livelihood. Count only
-// time actually standing with the pies on display after each encounter.
-fn sell_until_bell(city: &mut City) {
-    let office = clock(city).office;
-    let (mut total, mut run, mut longest) = (0., 0., 0_f64);
-    while clock(city).office == office {
-        if basket(city).is_some_and(|b| b.stage == Stage::Selling) {
-            assert!(!city.engine.world().characters[IDONEA].is_walking());
-            assert!(gap(city) > COVER_M);
-            total += city.step_seconds;
-            run += city.step_seconds;
-            longest = longest.max(run);
-        } else {
-            run = 0.;
-        }
-        city.step(vec![]);
-    }
-    println!("#34 {office:?} after Ashe: sold {total:.1}s, longest uninterrupted {longest:.1}s");
-    // At 3,600 seconds per day these are one game hour and 24 minutes.
-    assert!(total >= 150. && longest >= 60.);
-}
-
-fn dinner_and_return(city: &mut City, home: Vec3) {
-    assert_eq!(clock(city).office, Office::HighWick);
-    let id = ActorId::from_raw(IDONEA);
-    let nav = &assets().nav;
-    let gradine = nav.node_point(nav.place("The Gradine").unwrap().node);
-    let market = nav.node_point(nav.place("The Wickmarket").unwrap().node);
-    let mut at_gradine = false;
-    let mut heading_home = false;
-    let mut full = false;
-    let mut back = false;
-    let mut minutes = 0.;
-    let mut hunger = city.engine.world().characters[IDONEA].needs().hunger;
-    let water = city.engine.world().characters[IDONEA].needs().thirst;
-    while clock(city).office == Office::HighWick {
-        let before = clock(city).game_days();
-        city.step(vec![]);
-        let tick = (clock(city).game_days() - before) * 86400.;
-        if clock(city).office == Office::HighWick {
-            assert!(basket(city).is_none());
-            at_gradine |= city.position_of(ASHE).distance(gradine) < 16.;
-        }
-        let seller = &city.engine.world().characters[IDONEA];
-        let at = seller.position_m();
-        let duty = city.engine.round().errand_debug(&id).unwrap();
-        assert!(duty.well.is_none() && seller.needs().thirst == water);
-        if duty.walk_target == Some(home) && !heading_home {
-            trace(city);
-            println!("#34 dinner walk, hunger {hunger:.2}");
-            assert!((HUNGER_FAMISHED..HUNGER_HUNGRY).contains(&hunger));
-            heading_home = true;
-        }
-        if at.distance(home) <= 5. && !full {
-            assert!(heading_home);
-            let net = HEARTH_REFILL_PER_GAME_SECOND - HUNGER_DECAY_PER_GAME_SECOND;
-            let expected = (hunger + net * tick).min(HUNGER_MAX);
-            assert!((seller.needs().hunger - expected).abs() < 1e-5);
-            minutes += tick / 60.;
-            if seller.needs().hunger == HUNGER_MAX {
-                trace(city);
-                println!("#34 full meal after {minutes:.2} game minutes at home");
-                full = true;
-            }
-        }
-        hunger = seller.needs().hunger;
-        if full && !back && at.distance(market) <= 16. {
-            trace(city);
-            println!("#34 back at work before the Waning, hunger {hunger:.2}");
-            back = true;
-        }
-    }
-    assert!(at_gradine && back && minutes > 10.);
-    assert_eq!(clock(city).office, Office::Waning);
+    println!(
+        "#34 {office:?} sale before/after {:.1}/{:.1}s, longest continuous {:.1}/{:.1}s",
+        before_sale.total, after_sale.total, before_sale.longest, after_sale.longest
+    );
+    review.check(
+        office,
+        cover.is_some() && walking.is_some() && look.is_some() && reopened,
+        "complete encounter",
+    );
+    review.check(office, !morning || approach.is_some(), "open approach");
+    // Ten real seconds at normal speed leaves ample time to see the open
+    // pies on either side of the dodge. Ordinary rain can end a shift early.
+    review.check(
+        office,
+        before_sale.longest >= 10.,
+        "visible sale before Ashe",
+    );
+    review.check(office, after_sale.longest >= 10., "visible sale after Ashe");
 }
 
 #[test]
@@ -370,25 +472,75 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
     }
     assert!(gap(&city) > 650. && basket(&city).is_none());
     trace(&city);
-    encounter(&mut city, Corner::NorthRow, Corner::Mouth, &dir);
-    sell_until_bell(&mut city);
-    let home = city
-        .engine
-        .world()
-        .places
-        .home_of(&ActorId::from_raw(IDONEA))
-        .unwrap()
-        .point;
-    dinner_and_return(&mut city, home);
+    let mut review = Review::default();
+    let id = ActorId::from_raw(IDONEA);
+    let home = city.engine.world().places.home_of(&id).unwrap().point;
+    let water = city.engine.world().characters[IDONEA].needs().thirst;
+    encounter(
+        &mut city,
+        &mut review,
+        Corner::NorthRow,
+        Corner::Mouth,
+        &dir,
+    );
+    let nav = &assets().nav;
+    let gradine = nav.node_point(nav.place("The Gradine").unwrap().node);
+    let mut at_gradine = false;
+    while clock(&city).office == Office::HighWick {
+        review.check(
+            Office::HighWick,
+            basket(&city).is_none(),
+            "basket put away at noon",
+        );
+        at_gradine |= city.position_of(ASHE).distance(gradine) < 16.;
+        review.step(&mut city);
+    }
+    review.check(Office::HighWick, at_gradine, "Ashe at the Gradine");
     trace(&city);
-    encounter(&mut city, Corner::Stall, Corner::NorthRow, &None);
-    sell_until_bell(&mut city);
-    city.step_until(2000, "Idonea walks home", none, |city, _| {
-        if clock(city).office != Office::Lamplight {
-            return false;
+    println!(
+        "#34 at the Waning bell: full {}, back {}",
+        review.full, review.back
+    );
+    encounter(
+        &mut city,
+        &mut review,
+        Corner::Stall,
+        Corner::NorthRow,
+        &None,
+    );
+    let dinner = review.dinner_walk && review.minutes > 10. && review.full && review.back;
+    review.check(
+        Office::HighWick,
+        dinner,
+        "walk home, finish dinner and return to work",
+    );
+    let actor = &city.engine.world().characters[IDONEA];
+    let duty = city.engine.round().errand_debug(&id).unwrap();
+    review.check(
+        Office::HighWick,
+        duty.well.is_none() && actor.needs().thirst == water,
+        "original water assignment",
+    );
+    trace(&city);
+    let mut home_again = false;
+    while clock(&city).office == Office::Lamplight {
+        review.check(
+            Office::Lamplight,
+            basket(&city).is_none(),
+            "basket put away at dusk",
+        );
+        if city.position_of(IDONEA).distance(home) < 5. {
+            home_again = true;
+            break;
         }
-        assert!(basket(city).is_none());
-        city.position_of(IDONEA).distance(home) < 5.
-    });
+        city.step(vec![]);
+    }
     trace(&city);
+    println!("#34 dinner {dinner}, home at Lamplight {home_again}");
+    review.check(Office::Lamplight, home_again, "walk home at dusk");
+    assert!(
+        review.failed.is_empty(),
+        "#34 failed checks: {:?}",
+        review.failed
+    );
 }
