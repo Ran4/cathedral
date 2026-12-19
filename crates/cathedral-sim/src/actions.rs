@@ -4860,6 +4860,89 @@ mod tests {
     }
 
     #[test]
+    fn bellfoot_hands_cannot_trade_through_either_walk_and_can_meet_on_one_level() {
+        let giver = ActorId::from_raw("giver");
+        let receiver = ActorId::from_raw("receiver");
+        let apple = ItemId::from_raw("apple");
+        let nav = std::sync::Arc::new(
+            crate::nav::NavData::from_parts(
+                include_str!("../../../assets/world/navigation.json"),
+                include_bytes!("../../../assets/world/navigation.bin"),
+            )
+            .unwrap(),
+        );
+        for (x, z, lower, upper) in [
+            (37.5, -167., 0.902, 5.102),
+            (41.4, -175.86, 0.902, 9.612),
+            (33.2, -175.55, 0.902, 9.612),
+            // Two walkable levels closer than the general four-metre limit.
+            // A stone tread lies between the hands at the same XZ.
+            (39.5, -164.27, 0.902, 4.077),
+        ] {
+            let below = Vec3::new(x, lower, z);
+            let above = Vec3::new(x, upper, z);
+            for (from, to) in [(below, above), (above, below)] {
+                let mut world = offer_world();
+                world.nav = Some(nav.clone());
+                let place = |world: &mut World, a, b| {
+                    world.characters.get_mut(&giver).unwrap().state.position_m = a;
+                    world
+                        .characters
+                        .get_mut(&receiver)
+                        .unwrap()
+                        .state
+                        .position_m = b;
+                };
+                place(&mut world, from, to);
+                let listed = within_hands_reach(&world, from, to);
+                let item = json!({"item_id":"apple","target":"receiver"});
+                let offer = apply_action(&mut world, &giver, "offer_item", &item);
+                assert_eq!(offer.is_ok(), listed);
+                // Recheck an offer already made on a level, after one party
+                // has moved. The hand changes direction on the return visit.
+                // Stay on the tread for the control. A step along Z could
+                // put the upper participant in mid-air or on the next step.
+                let beside = |p: Vec3| {
+                    if x == 39.5 {
+                        p + Vec3::X * if p.y > lower { 0.75 } else { -0.75 }
+                    } else if z < -174. {
+                        p + Vec3::Z * 0.75
+                    } else {
+                        p - Vec3::Z * 0.75
+                    }
+                };
+                assert!(within_hands_reach(&world, from, beside(from)));
+                assert!(within_hands_reach(&world, beside(to), to));
+                if let Err(e) = offer {
+                    assert_eq!(e.code, ActionErrorCode::OutOfRange);
+                    place(&mut world, from, beside(from));
+                    offer_the_apple(&mut world, Some("receiver"));
+                    place(&mut world, from, to);
+                }
+                let args = json!({"item_id":"apple"});
+                let accept = apply_action(&mut world, &receiver, "accept_offered_item", &args);
+                eprintln!(
+                    "M2-HAND x={x} z={z} y={} -> {} reachable={listed} accepted={}",
+                    from.y,
+                    to.y,
+                    accept.is_ok()
+                );
+                assert_eq!(accept.is_ok(), listed);
+                if (upper - lower) > ITEM_INTERACTION_RADIUS_M {
+                    assert!(!listed);
+                }
+                if let Err(e) = accept {
+                    assert_eq!(e.code, ActionErrorCode::OutOfRange);
+                    assert!(world.offers.contains_key(&apple));
+                    place(&mut world, beside(to), to);
+                    apply_action(&mut world, &receiver, "accept_offered_item", &args).unwrap();
+                }
+                assert!(world.characters[&receiver].holds().contains(&apple));
+            }
+        }
+    }
+
+    #[test]
     fn accept_revalidates_distance_and_the_offer_survives() {
         let mut world = offer_world();
         let giver = ActorId::from_raw("giver");
