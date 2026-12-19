@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-19). Pair 24. Pending the shared build, tests and visual verification. Keep queued until acceptance.
+Status: Implemented and verified (2026-12-19)
 
 # 11. The door lets its owner in
 
-*Doors, windows and what leaks out* · L · [Article n11](../index.html#n11) · [Sketch](../sketches/011.webp)
+*Doors, windows and what leaks out* · L · [Article n11](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n11) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/011.webp)
 
 After Lamplight, let Grigor Vell walk home along Fabric Way. His door
 swings inward, he steps inside and the latch falls behind him. Leave
@@ -10,7 +10,7 @@ the step empty all night. At the Kindling he comes out again.
 
 Give residents in every ward the same passage through their own doors.
 
-## What exists on `0f1ae5a`
+## Baseline at `0f1ae5a`
 
 The drawing shows one metre of darkness behind a hinged plank door.
 The city already cuts the hole and builds the jambs, step and lintel.
@@ -151,82 +151,109 @@ no household leaf. The shop's nav node 679 alone grants no passage.
    contact, loading or coming into range. The visual timing must work
    without an audio device.
 
-## Implementation and pending verification
+## Implementation
 
-The city registers one hinged mesh per usable address. All leaves share
-its geometry. The host samples the read-only `Round::home_rest` decision,
-queues simultaneous walkers by door, and restores the original movement
-sample before each reconciliation. A steady sleeper costs no hinge or
-puppet transform writes from this module. The doorstep lasts 1.13 m
-behind the façade. The planks swing 89° in 0.65 s and shut in 0.55 s.
-The iron pin falls 107 ms after wood contact. Six excluded addresses
-keep their existing structures and ordinary outdoor actors.
+The city registers 988 hinged leaves with one shared mesh and a recessed,
+dark backing. Each opens inward 89° in 0.65 s and closes in 0.55 s.
+The existing puppet clears the sill and walks 1.13 m into the recess.
+Housemates queue at the same hinge. The last crossing closes the door
+and sounds the latch once. Loading a settled household is silent.
 
-The `home_doors` filter selects three checkpoint tests, two geometry
-tests, four presentation and path tests and two offline sound tests.
-No execution results yet. Supplement with the existing `hungry_ox`,
-`a_keyholder_through_a_locked_door_is_named_and_not_the_key`,
-`the_o_key_opens_and_l_without_a_fitting_key_toasts_the_reason` and
-`h_at_an_owned_door_asks_leave` regressions.
+`Round::home_rest` reads the live round and held spot. The host's
+`home_doors` module supplies only the last steps, the indoor interval
+and the return to the route. It restores the underlying movement sample
+before the next reconciliation. A sleeper stays present and can answer
+speech at the original position. Body, lantern, name, focus, offer and
+watch sight go away together. Keys, locks, chalk and notices stay with
+their original systems.
 
-For the shared job set `CATHEDRAL_11_EVIDENCE_DIR` to a new private
-directory under the job's temporary root before running the checkpoint
-tests. The normal case and full opening cast produce `step11`, `night11`
-and `dawn11`. A second opening with 1,600 generated inhabitants produces
-`shared11`, the two residents' IDs, a measured lead time and a camera
-with a clear line down the lane. The private drive reads copies of these
-four fixtures. It takes ordinary frames at rest and triggers the short
-crossing frames on the rendered pose, recording clock, angle, body and
-label state. This observer is available only in an explicitly enabled
-debug drive with a hidden window and fake backend.
+At night the nearest two moving doors within 14 m can each cast a
+1.9 m warm beam below the windows. The light fades with the swing,
+distance and daylight. A second UV set carries the matching reflected
+grain on the six street-facing plank fronts. The edge, hardware, gaps
+and backing receive none of this extra colour. Idle and lit wood share
+the same rendering pipeline from the first frame. This removes the
+first-use switch to a lightmap that left a flat blue silhouette in
+trial 09. The ordinary timber remains in place while the grain loads.
+Two reusable materials share one reflection texture. They follow wet
+wood and release the leaf to its original finish on closure, loss of
+range or selection, interruption and reload. No window change for #12.
 
-## Focused acceptance
+## Verification on 2026-12-19
 
-- Use the filter `home_doors` in the shared capped job. Join
-  every registered threshold to the rendered plan and nav data. Check
-  the six exclusions, a raised sill, hinge direction, clearance, dark
-  backing, no duplicate panel and no idle mesh writes. Exercise the
-  actual Bevy rig, labels, focus, watch and light cleanup through both
-  crossings. Decode and mix the real foot and latch samples offline.
-  Measure timing, source, range, ducking and one closure for overlapping
-  crossings. Turn away and back without replaying the entrance.
-- Check a named call just inside and outside 20 m of the real actor.
-  A reply while hidden must not restore focus or a positive sighting.
-  Check existing notices and chalk, denied access and a genuine unlock
-  toast. Lise Copp retains the Tallage service door. Corin's private
-  desk key grants no household access. No domestic crossing spends a
-  key or announces an unlock.
-- Follow Grigor from an ordinary day 2 Lamplight start with the shipped
-  case, full seed, navigation, player at (0, 0.91, 95), fake backend,
-  3,600 s per day and clear weather. Verify the 520 characters, 514
-  enrolled, all nine regular well assignments and Bertran (`g5brt`) at
-  the Ox pot as in #99. Check the live evening choice. Grigor is eligible
-  for the 15% tavern roll. If diverted, follow him home at curfew.
-  Record the actual walk from spawn, the last metres on Fabric Way,
-  arrival, midnight, a restore and the first outbound steps after
-  05:00. Accelerate only the wait between events. Check speech in a
-  separate branch of the same state. Never place the porter by hand.
-- Sample Ansel Hobbe at Three-Curb (Fabric, 3818), Renna Tapster by
-  Step Cistern (Bell and Sluice, 3181) and the two Reed addresses.
-  Renna works at the Bellstand through Snuffing. Her sleep leg runs
-  from 02:00 to 07:00, so she should still be inside when Grigor leaves.
-  Check Ansel Quern's oven as the negative case. In a second full-seed
-  setup add residents through the normal generator. Select real shared
-  housing, a path around a corner, a distant resting spot and a bedless
-  neighbour. Check staggered entries and exits, a mid-sleep conversation,
-  an interruption and no stolen roles or lost reservations.
-- Use one silent hidden drive of the shared debug binary. Export only
-  the four temporary test checkpoints above. Isolate logs and settings,
-  bind private fixtures read-only
-  over both save roots, block networking and issue no save. Use
-  `CATHEDRAL_HEADLESS=1`, `CATHEDRAL_FAKE_BACKEND=1`, `CATHEDRAL_DRIVE`,
-  `CATHEDRAL_DRIVE_RESIDENT_EVIDENCE=1` and `WINIT_X11_SCALE_FACTOR=1`
-  in the clean process environment.
-  Allow 32 simulated seconds for startup, confirm online, discard a
-  warm-up capture, then load the short approaches at normal speed.
-  From (300.17, 0.91, 98.93), yaw −175.8°, pitch −5°, compare approach,
-  open leaf and stride, shut empty step, pre-dawn, emerging face and
-  departure. Add an oblique view at a shared address and the unchanged
-  oven. Record actual office, time, actor, leaf and label state alongside
-  1920 × 1080 frames at scale 1. Reject black, duplicate or mistimed
-  evidence. Run builds, tests and drive only through `cathedral-alibi-build`.
+The 40% worker completed `ambient-011-002-004-037-timber-20261219-10` on
+`1fd5169`. All 113 selected tests passed, including 3 checkpoint tests,
+104 host tests and 6 pose tests. The 16 for #11 comprised 3 checkpoint,
+3 geometry, 8 presentation and 2 sound tests. The debug build succeeded
+with the existing warning about unused performance counters. The earlier
+workspace run in game-06 on `ceaa877` passed before the lighting changes.
+The final run targeted the affected systems.
+
+- Tested the real plan, navigation and registers against all six exceptions,
+  raised steps and all 7,087 frontage paths, including 29 spots over 20 m
+  from home. Tested the real rig in both directions, one latch for shared
+  crossings, reversals, hiding and recovery, sight, offers and interaction.
+  The original material returned on the first closed or out-of-range frame.
+  The cold-start test decoded the shipped timber and measured linear red
+  from 0.00857 to 0.06301 within one plank. Across 24 release and selection
+  cycles the same two lit handles and one reflection texture served three
+  nearby addresses. Daylight, wetness, shutters, lanterns and poses passed.
+- The checkpoint rerun matched `ambient-011-002-004-037-sim-20261219-02`
+  on `a8385b3` (64/64 across the simulation group after the rerun).
+  The full opening had 520 characters, 514 on the round, all nine regular
+  well keepers and Bertran at the Ox pot. Starting at Lamplight on day 2,
+  Grigor walked 998.3 m to node 939, arriving at 21:14. He answered a
+  named call without moving. The hearing check included him at 19.99 m
+  and excluded him at 20.01 m. Ansel Hobbe reached Three-Curb. Renn and
+  Ewart reached their Reed addresses at 02:43 and 02:52.
+- Both outcomes for Renna used the same midnight checkpoint. With the
+  player keeping Grigor on stage, Renna reached node 3181 at 02:53 and
+  was still home at Kindling. With the stage clear the fake Night Office
+  changed her sleep destination. She walked toward (−274.375, −177.875)
+  without changing her home or triggering a false entry there.
+- The offline mixer decoded the shipped `snd_001` steps and the 22,050 Hz
+  mono latch. The iron pin follows wood contact by 107 ms. At 1 m the
+  latch measured 0.0480 and 0.0307 stereo RMS, reversing on the opposite
+  side and falling to 0.00076 and 0.00048 at 11.9 m. At 5.9 m the first
+  channel for left and right steps measured 0.000236 and 0.000227.
+  Outside 6 m for steps or 12 m for the latch there was no source.
+  Speech reduced the two channels to 65% for steps and 38% for the latch.
+  No audio device was used.
+
+### Street inspection
+
+Inspected all 17 distinct 1920 × 1080 captures from timber-10, excluding
+one warm-up away from the door. The hidden, silent fake-backend drive
+used the same cameras as leaf-09 and byte-identical copies of `step11`,
+`night11`, `dawn11` and `shared11` from sim-02. Night brightness stayed
+at 0.05 until the ordinary dawn transition. The times below come from
+the captured game clock. There was no advance opening for the camera.
+
+- **Fabric Way, day 2.** `approach11` shows the porter with his lantern
+  at 21:13:11. In `swing11` at 21:13:41 the first sampled motion (20.1°)
+  already shows grain, seams, dark straps and the ring. The free plank's
+  median RGB rose from (0, 0, 0) in trial 09 to (27, 8, 1) in 10.
+  The leaf narrowed through `wide11` (58.5°)
+  to `enter11` (89°), partly obscured by Grigor. His body and label had
+  disappeared in `clear11` at 21:14:17. The wood widened and dimmed in
+  `closing11` (60.1°) and `last11` (16.0°). In `shut` the angle and both
+  light contributions were zero. The projected samples caught all five
+  failed views from 09 and found no blue silhouette in 10. At 89° in
+  `clear11`, the same plank changed from (12, 24, 45) to (63, 27, 7).
+  The neighbouring window stayed at median RGB (45, 30, 16).
+- **Night and morning, day 3.** `midnight` at 00:38:44 and `dawn` at
+  04:58:09 show no porter, lamp or name. The closed doorway is very dark.
+  In `out11` at 05:00:25 the leaf is open, the porter is in deep shadow
+  and the stranger label and offer identify `p000v`. In `leaving` at
+  05:01:07 he strides away at the left edge with the lantern, door shut.
+  The rig test also checks visibility and targeting throughout the crossing.
+- **Other addresses.** In `ox` at 00:39:32 both #99 regulars hold their
+  pots by the jambs. Unrelated names overlap in the background. In `oven`
+  at 00:40:23 Ansel Quern remains selectable at the original half-door.
+  The other five exceptions were checked against the actual mesh register.
+- **Shared home, separate day 2 start.** The full seed plus 1,600 generated
+  residents produced two personal home IDs and separate reservations at
+  node 3039. Both residents are hidden in `together` at 05:01:57. The
+  lantern in front belongs to passer-by `p0071`. Only `x01297` comes out
+  in `resident11` at 05:03:32. In `apart` at 05:04:34 the leaf is shut
+  and `x00063` is still hidden.
