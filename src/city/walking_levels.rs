@@ -3,11 +3,15 @@
 //! The plan below is in world metres. Treads, landings, reserved air and rain
 //! all read the same sections. A deck does not raise the street underneath it.
 
+mod bellfoot;
+mod joinery;
 mod layout;
+mod rails;
 #[cfg(test)]
 mod tests;
 
 use crate::weather::CoverMaterial;
+pub(super) use bellfoot::bellfoot;
 use bevy::prelude::*;
 use layout::{BELL, GRADINE, PORCH, Run, Strip};
 

@@ -168,3 +168,120 @@ fn the_rain_finds_each_deck_the_old_boards_the_light_slot_and_the_open_square() 
         }
     }
 }
+
+mod movement;
+
+use crate::controller::{CollisionWorld, WALK_BAND_HI, WALK_BAND_LO};
+use bevy::math::vec3;
+
+fn mesh_cost(layers: &[city::MeshData]) -> usize {
+    let mut triangles = 0;
+    for mesh in layers {
+        assert_eq!(mesh.brush, [1.; 4]);
+        let n = mesh.positions.len();
+        assert!(n > 0);
+        assert_eq!(
+            (mesh.normals.len(), mesh.colors.len(), mesh.uvs.len()),
+            (n, n, n)
+        );
+        assert!(mesh.uvs.iter().flatten().all(|v| v.is_finite()));
+        for triangle in mesh.indices.chunks_exact(3) {
+            let at = |i: usize| Vec3::from_array(mesh.positions[triangle[i] as usize]);
+            let normal = Vec3::from_array(mesh.normals[triangle[0] as usize]);
+            let winding = (at(1) - at(0)).cross(at(2) - at(0)).normalize_or_zero();
+            assert!(
+                normal.dot(winding) > 0.98,
+                "bad triangle at {:?}: {normal:?} {winding:?}",
+                at(0)
+            );
+            triangles += 1;
+        }
+    }
+    triangles
+}
+
+fn bell_geometry() -> (CollisionWorld, [city::MeshData; 3]) {
+    let mut world = CollisionWorld::default();
+    let mut layers = [
+        city::MeshData::default(),
+        city::MeshData::default(),
+        city::MeshData::default(),
+    ];
+    // The host builds the side walls immediately before our two posts.
+    for wall in &PORCH[..2] {
+        wall.solid(&mut world);
+    }
+    let [stone, wood, iron] = &mut layers;
+    bellfoot(stone, wood, iron, &mut world);
+    (world, layers)
+}
+
+#[test]
+fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
+    let (world, layers) = bell_geometry();
+    let triangles = mesh_cost(&layers);
+    let solids = world.solids().len();
+    eprintln!(
+        "M1B Bellfoot: {triangles} triangles in existing batches, {solids} solids including both walls"
+    );
+    assert!(triangles < 15_000 && solids < 250);
+    let band = world.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
+    assert_eq!(band.len(), 14);
+    let export: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../assets/world/collision_footprints.json"
+    ))
+    .unwrap();
+    let polys: Vec<Vec<[f32; 2]>> = serde_json::from_value(export["footprints"].clone()).unwrap();
+    let measured: Vec<Vec<_>> = band
+        .iter()
+        .map(|p| p.iter().map(|v| v.to_array()).collect())
+        .collect();
+    // Other districts can move this contiguous run to a different index.
+    assert!(
+        polys
+            .windows(measured.len())
+            .any(|run| run == measured.as_slice()),
+        "{measured:?}"
+    );
+    assert!(world.contains_point(vec3(40.30, 2.25, -163.50)));
+    assert!(!world.contains_point(vec3(40.30, 3.10, -163.50)));
+    assert!(world.contains_point(vec3(37.5, 8.65, -175.80)));
+    assert!(!world.contains_point(vec3(41.8, 8.65, -176.40)));
+    let nav = nav();
+    for x in [28., 33., 37.5] {
+        for j in 0..=78 {
+            let z = -174.5 + 0.25 * j as f32;
+            assert!(nav.is_walkable(x as f64, z as f64));
+            assert!(!world.blocks_walk_band(x, z, WALK_BAND_LO, WALK_BAND_HI));
+        }
+    }
+}
+
+#[test]
+fn the_watch_walk_shades_the_paving_and_leaves_the_view_between_balusters_open() {
+    let (world, _) = bell_geometry();
+    let from = vec3(36.60, WATCH + 1.552, -175.75);
+    let y = MID + 0.8;
+    let down = world.nearest_ray_hit(from, Vec3::NEG_Y, 12.).unwrap();
+    nearly(down, 1.552);
+    assert!(
+        world
+            .nearest_ray_hit(vec3(36.5, y, -167.), Vec3::NEG_Z, 1.5)
+            .is_none()
+    );
+    assert!(
+        world
+            .nearest_ray_hit(vec3(36.5, MID + 1.25, -167.), Vec3::NEG_Z, 1.5)
+            .is_some()
+    );
+    assert!(
+        world
+            .nearest_ray_hit(vec3(37.5, 1.552, -174.4), Vec3::Z, 19.)
+            .is_none()
+    );
+    assert!(
+        world
+            .nearest_ray_hit(vec3(33., 1.552, -155.), Vec3::NEG_Z, 19.)
+            .is_none()
+    );
+}
