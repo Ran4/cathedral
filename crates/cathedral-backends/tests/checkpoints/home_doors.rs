@@ -10,6 +10,7 @@ const GRIGOR: &str = "p000v";
 const RENNA: &str = "gr8tp";
 const REGULARS: [&str; 2] = ["g4ewt", "g8rnn"];
 const START: Vec3 = Vec3::new(0., WALK_Y, 95.);
+const FABRIC: Vec3 = Vec3::new(300.17, WALK_Y, 98.93);
 
 fn opening(seed: &WorldSeed, office: Office) -> City {
     let mut config = config_with_case(office);
@@ -94,7 +95,7 @@ fn call_through_door(city: &City) {
         let hearers = world.characters_within(at - Vec3::Z * distance, HEARING_RADIUS_M, None);
         assert_eq!(hearers.contains(&id), expected);
     }
-    let position_m = Vec3::new(300.17, WALK_Y, 98.93);
+    let position_m = FABRIC;
     let moved = caller.stand_at(position_m);
     let hail = EngineCommand::PlayerSay {
         request_id: "grigor".into(),
@@ -113,6 +114,49 @@ fn call_through_door(city: &City) {
     });
     assert_eq!(caller.position_of(GRIGOR), at);
     assert_eq!(rest(&caller, GRIGOR), Some(HomeRest::AtDoor));
+}
+
+/// Same save and same Night Office in both branches. A player on Fabric
+/// Way keeps Grigor on stage, even indoors. With the stage clear the fake
+/// gets to rewrite Renna's first leg at the Watch.
+fn at_watch(midnight: &City, player: Vec3) -> City {
+    let mut city = City::restored(&midnight.capture(), midnight.spatial_seq).unwrap();
+    city.step_seconds = WALK_STEP;
+    let moved = city.stand_at(player);
+    city.step(vec![moved]);
+    assert_eq!(city.position_of(PLAYER), player);
+    assert_eq!(rest(&city, GRIGOR), Some(HomeRest::AtDoor));
+    faster(&mut city);
+    city.step_until(50, "the Watch", none, |c, _| {
+        clock(c).office == Office::Watch
+    });
+    slower(&mut city);
+    assert_eq!(
+        city.engine.round().ox_drinkers(city.engine.world()),
+        [false; 2]
+    );
+    city
+}
+
+fn changed_lodging(midnight: &City) {
+    let id = ActorId::from_raw(RENNA);
+    let home = assets().nav.node_point(3181);
+    let watch = WorldTime::at_office(OPENING_DAY + 1, Office::Watch);
+    assert_eq!(midnight.engine.round().leads_of(&id, watch)[0].at, home);
+    let mut away = at_watch(midnight, FAR_CORNER);
+    away.step_until(100, "Renna's revised sleep leg", none, |c, _| {
+        let destination = c.engine.round().leads_of(&id, clock(c))[0].at;
+        if destination == home {
+            return false;
+        }
+        assert_eq!(rest(c, RENNA), None);
+        assert_eq!(c.engine.world().places.home_of(&id).unwrap().point, home);
+        if c.engine.round().errand_debug(&id).unwrap().walk_target != Some(destination) {
+            return false;
+        }
+        println!("#11 Renna follows the revised leg to {destination:?}, home stays {home:?}");
+        true
+    });
 }
 
 #[test]
@@ -238,10 +282,22 @@ fn the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_
         clock(c).day == OPENING_DAY + 1
     });
     slower(&mut city);
-    city.step_until(350, "settled at midnight", none, |c, _| {
-        rest(c, GRIGOR) == Some(HomeRest::AtDoor)
+    // At midnight the oven keeper is still on the road. Keep the actual
+    // half-door occupied through the drive's three short camera stops.
+    let oven = assets().nav.node_point(3497);
+    let mut night = None;
+    city.step_until(520, "Quern at his working half-door", none, |c, _| {
+        assert_eq!(clock(c).office, Office::Snuffing);
+        assert_eq!(rest(c, "danqn"), None);
+        if rest(c, GRIGOR) != Some(HomeRest::AtDoor) || c.position_of("danqn").distance(oven) > 1. {
+            night = None;
+            return false;
+        }
+        let first = night.get_or_insert_with(|| c.engine.checkpoint(c.now));
+        c.now - first.now >= 9.
     });
-    assert_eq!(clock(&city).office, Office::Snuffing);
+    let night = night.expect("Quern at the oven, Grigor at home");
+    let city = City::from_checkpoint(night.clone(), city.spatial_seq).unwrap();
     assert_eq!(
         city.engine.round().ox_drinkers(city.engine.world()),
         [true; 2]
@@ -249,30 +305,37 @@ fn the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_
     assert_eq!(REGULARS.map(|id| rest(&city, id)), [None; 2]);
     assert_eq!(rest(&city, RENNA), None);
     if let Some(dir) = &dir {
-        export(dir, "night11", city.engine.checkpoint(city.now));
+        export(dir, "night11", night);
     }
     call_through_door(&city);
-    let mut city = City::restored(&city.capture(), city.spatial_seq).unwrap();
-    city.step_seconds = WALK_STEP;
-    assert_eq!(rest(&city, GRIGOR), Some(HomeRest::AtDoor));
-    faster(&mut city);
-    city.step_until(50, "the Watch", none, |c, _| {
-        clock(c).office == Office::Watch
-    });
-    slower(&mut city);
+    changed_lodging(&city);
+    let mut city = at_watch(&city, FABRIC);
+    assert!(city.engine.night().owed() > 0, "Grigor is still on stage");
+    let sleepers = [REGULARS[0], REGULARS[1], RENNA];
     let mut reached = [false; 3];
-    city.step_until(
-        900,
-        "two Reed households and Renna sleeping after work",
-        none,
-        |c, _| {
-            assert_eq!(rest(c, GRIGOR), Some(HomeRest::AtDoor));
-            for (i, who) in [REGULARS[0], REGULARS[1], RENNA].iter().enumerate() {
-                reached[i] |= rest(c, who) == Some(HomeRest::AtDoor);
+    for _ in 0..900 {
+        city.step(Vec::new());
+        assert_eq!(rest(&city, GRIGOR), Some(HomeRest::AtDoor));
+        for (i, who) in sleepers.iter().enumerate() {
+            if !reached[i] && rest(&city, who) == Some(HomeRest::AtDoor) {
+                let (h, m) = clock(&city).hour_minute();
+                println!("#11 {who} home at {h:02}:{m:02}");
+                reached[i] = true;
             }
-            reached == [true; 3]
-        },
-    );
+        }
+        if reached == [true; 3] {
+            break;
+        }
+    }
+    for (who, home) in sleepers.into_iter().zip(reached) {
+        let id = ActorId::from_raw(who);
+        assert!(
+            home,
+            "{who} still at {:?}, errand {:?}",
+            city.position_of(who),
+            city.engine.round().errand_debug(&id)
+        );
+    }
 
     let until_dawn =
         |c: &City| (ringing(OPENING_DAY + 1, Office::Kindling) - clock(c).game_days()) * 3600.;
