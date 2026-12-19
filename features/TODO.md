@@ -6,6 +6,8 @@ features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩
+features/vertikalitet/M4A_sluice.md ⟨par 31⟩
+features/vertikalitet/M4B_coswald.md ⟨par 31⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
