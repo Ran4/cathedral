@@ -225,9 +225,40 @@ fn the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_
     let mut approach = None;
     let mut pair = false;
     let mut bell_ringer = false;
+    let oven = assets().nav.node_point(3497);
+    let mut quern_last = city.position_of("danqn");
+    let mut quern_walked = 0.;
+    let mut at_oven = false;
+    let mut last_hour = None;
+    let mut follow_quern = |c: &City| {
+        let position = c.position_of("danqn");
+        quern_walked += position.distance(quern_last);
+        quern_last = position;
+        let gap = position.distance(oven);
+        let seconds = (clock(c).fraction * 86400.).floor() as u32;
+        let hour = seconds / 3600;
+        let inside = gap <= 1.;
+        if last_hour != Some(hour) || inside != at_oven {
+            let event = match (at_oven, inside) {
+                (false, true) => "arrived",
+                (true, false) => "left",
+                _ => "position",
+            };
+            println!(
+                "#11 Ansel Quern {event} {hour:02}:{:02}:{:02} {position:?}, walked {quern_walked:.1} m, oven {gap:.2} m",
+                seconds / 60 % 60,
+                seconds % 60
+            );
+            last_hour = Some(hour);
+            at_oven = inside;
+        }
+        inside
+    };
+    follow_quern(&city);
     // Leave the actual route, the water round and the evening roll alone.
     while city.now < 700. {
         city.step(Vec::new());
+        follow_quern(&city);
         let position = city.position_of(GRIGOR);
         let step = position.distance(last);
         assert!(step < 1.22, "a jump of {step} m at {}", city.now);
@@ -276,25 +307,32 @@ fn the_porter_returns_the_regulars_finish_their_pots_and_the_same_man_leaves_at_
         export(dir, "step11", before);
     }
 
-    // Only the wait is shortened. The natural curfew stops idle milling.
-    faster(&mut city);
-    city.step_until(100, "midnight", none, |c, _| {
+    // Let Quern walk all the way to midnight. Speeding up the clock
+    // advances the bells without giving him the corresponding steps.
+    let evening =
+        (3600. * (1. - Office::Lamplight.start_fraction()) / WALK_STEP).ceil() as usize + 1;
+    city.step_until(evening, "midnight at normal speed", none, |c, _| {
+        follow_quern(c);
         clock(c).day == OPENING_DAY + 1
     });
-    slower(&mut city);
-    // At midnight the oven keeper is still on the road. Keep the actual
-    // half-door occupied through the drive's three short camera stops.
-    let oven = assets().nav.node_point(3497);
+    // Keep the half-door occupied through the drive's three camera stops.
     let mut night = None;
     city.step_until(520, "Quern at his working half-door", none, |c, _| {
         assert_eq!(clock(c).office, Office::Snuffing);
         assert_eq!(rest(c, "danqn"), None);
-        if rest(c, GRIGOR) != Some(HomeRest::AtDoor) || c.position_of("danqn").distance(oven) > 1. {
+        if !follow_quern(c) || rest(c, GRIGOR) != Some(HomeRest::AtDoor) {
             night = None;
             return false;
         }
         let first = night.get_or_insert_with(|| c.engine.checkpoint(c.now));
-        c.now - first.now >= 9.
+        let stay = c.now - first.now;
+        if stay >= 9. {
+            println!(
+                "#11 Ansel Quern stayed {stay:.2} s within 1 m of {oven:?} with Grigor home, now {:?}",
+                c.position_of("danqn")
+            );
+        }
+        stay >= 9.
     });
     let night = night.expect("Quern at the oven, Grigor at home");
     let city = City::from_checkpoint(night.clone(), city.spatial_seq).unwrap();
