@@ -19,5 +19,3 @@ TODO.md
 
 
 ## B
-
-- **100. Room for one more under the awning** — *The city notices you*
