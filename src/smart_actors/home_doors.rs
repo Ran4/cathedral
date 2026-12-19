@@ -33,9 +33,8 @@ use passage::{Passage, Stage};
 use std::collections::VecDeque;
 
 pub(super) fn install(app: &mut App) {
-    app.init_resource::<HomeDoors>()
-        .add_message::<Contact>()
-        .add_systems(Update, light::spill);
+    app.init_resource::<HomeDoors>().add_message::<Contact>();
+    light::install(app);
     #[cfg(debug_assertions)]
     evidence::install(app);
 }

@@ -95,6 +95,28 @@ fn the_actual_house_cuts_yield_one_leaf_per_door_and_no_leaf_at_the_six_exceptio
 }
 
 #[test]
+fn only_the_six_plank_fronts_take_the_bounce_across_their_grain() {
+    let data = plank_door();
+    assert_eq!(data.positions.len(), data.uvs_b.len());
+    let mut fronts = 0;
+    for i in 0..data.positions.len() {
+        let [x, y, z] = data.positions[i];
+        let [u, v] = data.uvs_b[i];
+        if (z - 0.034).abs() < 1e-5 && data.normals[i] == Vec3::Z.to_array() {
+            fronts += 1;
+            assert!((u - 0.5 - (x - HINGE) / WIDTH).abs() < 1e-5);
+            assert!((v * HEIGHT - y).abs() < 1e-5);
+            // The city texture still tiles at its original scale on UV0.
+            assert!(data.uvs[i][0] <= 0.032 && data.uvs[i][1] <= 0.345);
+        } else {
+            // Including the latch ring, rivets, narrow sides and dark backing.
+            assert_eq!([u, v], [0., 0.]);
+        }
+    }
+    assert_eq!(fronts, 6 * 4);
+}
+
+#[test]
 fn one_dark_recess_instead_of_a_solid_panel_with_the_same_lintel_and_step() {
     let door = threshold(939);
     assert!(door.sill.xz().distance(Vec2::new(300.482, 103.123)) < 0.002);

@@ -263,6 +263,26 @@ pub(super) fn recess(
 /// so the butt of the board stays seated as its free end swings inward.
 fn plank_door() -> MeshData {
     let mut data = MeshData::default();
+    let plank = 1.34 / 6.;
+    for (i, shade) in [0.54, 0.42, 0.49, 0.57, 0.46, 0.51].into_iter().enumerate() {
+        data.set_brush([shade, shade * 0.86, shade * 0.72]);
+        add_oriented_box(
+            &mut data,
+            Vec3::new(HINGE + (i as f32 - 2.5) * plank, HEIGHT * 0.5, 0.),
+            Vec3::new(plank * 0.5 - 0.004, HEIGHT * 0.5 - 0.004, 0.034),
+            Vec2::X,
+        );
+    }
+    // UV0 remains the real timber grain. One patch of reflected light
+    // spans all six fronts in UV1. The sides, gaps and hardware sample
+    // the black corner, so the door has no luminous outline.
+    for (&[x, y, _], normal) in data.positions.iter().zip(&data.normals) {
+        data.uvs_b.push(if normal[2] > 0. {
+            [(x - HINGE) / WIDTH + 0.5, y / HEIGHT]
+        } else {
+            [0.; 2]
+        });
+    }
     let mut block = |centre, half, tint| {
         data.set_brush(tint);
         add_oriented_box(&mut data, centre, half, Vec2::X);
@@ -272,14 +292,6 @@ fn plank_door() -> MeshData {
         Vec3::new(0.674, HEIGHT * 0.5, 0.022),
         [0.09; 3],
     );
-    let plank = 1.34 / 6.;
-    for (i, shade) in [0.54, 0.42, 0.49, 0.57, 0.46, 0.51].into_iter().enumerate() {
-        block(
-            Vec3::new(HINGE + (i as f32 - 2.5) * plank, HEIGHT * 0.5, 0.),
-            Vec3::new(plank * 0.5 - 0.004, HEIGHT * 0.5 - 0.004, 0.034),
-            [shade, shade * 0.86, shade * 0.72],
-        );
-    }
     let iron = [0.05, 0.075, 0.1];
     for y in [0.38, HEIGHT - 0.38] {
         block(
@@ -326,5 +338,6 @@ fn plank_door() -> MeshData {
             [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y],
         );
     }
+    data.uvs_b.resize(data.positions.len(), [0.; 2]);
     data
 }

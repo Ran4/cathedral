@@ -20,6 +20,7 @@ use crate::{
 use bevy::{
     asset::AssetPlugin,
     camera::{ComputedCameraValues, RenderTargetInfo},
+    pbr::Lightmap,
     time::TimeUpdateStrategy,
 };
 use cathedral_sim::things::Sighting;
@@ -342,14 +343,37 @@ fn the_same_rig_steps_inside_loses_its_label_light_and_focus_then_walks_out() {
     assert!(app.world().resource::<HomeDoors>().visits.is_empty());
 }
 
+fn shared_timber(app: &mut App) -> Handle<StandardMaterial> {
+    let texture = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    app.world_mut()
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial {
+            base_color: Color::srgb(0.72, 0.65, 0.56),
+            base_color_texture: Some(texture),
+            perceptual_roughness: 0.88,
+            ..default()
+        })
+}
+
+fn surface(world: &World, leaf: Entity) -> &Handle<StandardMaterial> {
+    &world.get::<MeshMaterial3d<StandardMaterial>>(leaf).unwrap().0
+}
+
 #[test]
 fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
     let id = ActorId("p000v".into());
     let (mut app, _watch) = render_app(&id);
-    app.add_systems(Update, light::spill);
+    light::install(&mut app);
     let actor = only::<ActorView>(&mut app);
     let door = threshold(939);
-    let leaf = app.world_mut().spawn((HomeLeaf, door.pose(0.))).id();
+    let timber = shared_timber(&mut app);
+    let leaf = app
+        .world_mut()
+        .spawn((HomeLeaf, door.pose(0.), MeshMaterial3d(timber.clone())))
+        .id();
     let start = |app: &mut App| {
         app.world_mut().resource_mut::<HomeDoors>().visits.insert(
             id.clone(),
@@ -371,11 +395,25 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
         let world = app.world();
         let wood = world.get::<GlobalTransform>(leaf).unwrap();
         let normal = wood.rotation() * Vec3::Z;
+        let materials = world.resource::<Assets<StandardMaterial>>();
+        let base = materials.get(&timber).unwrap();
+        assert_eq!(base.lightmap_exposure, 1.);
         if normal.dot(door.out) > 0.999_999 {
             assert_eq!(beams.iter(world).count(), 0);
+            assert_eq!(surface(world, leaf), &timber);
+            assert!(world.get::<Lightmap>(leaf).is_none());
             return 0.;
         }
         let (mark, beam, lamp) = beams.single(world).unwrap();
+        let local = surface(world, leaf);
+        assert_ne!(local, &timber);
+        let reflected = materials.get(local).unwrap();
+        assert_eq!(reflected.base_color, base.base_color);
+        assert_eq!(reflected.base_color_texture, base.base_color_texture);
+        assert_eq!(reflected.perceptual_roughness, base.perceptual_roughness);
+        assert_eq!(reflected.emissive, base.emissive);
+        assert!(!reflected.unlit && world.get::<Lightmap>(leaf).is_some());
+        assert!((reflected.lightmap_exposure / beam.intensity - 96. / 410.).abs() < 1e-5);
         fully_open |= normal.dot(door.out) < 0.02;
         assert_eq!(mark.0, leaf);
         assert!(!beam.shadow_maps_enabled && !beam.contact_shadows_enabled);
@@ -428,15 +466,76 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
 }
 
 #[test]
-fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
+fn original_timber_returns_on_the_first_frame_out_of_range() {
     let mut app = App::new();
     app.init_resource::<HomeDoors>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
         .insert_resource(WorldClockState {
             present: true,
             brightness: 0.05,
             ..default()
-        })
-        .add_systems(Update, light::spill);
+        });
+    light::install(&mut app);
+    let timber = shared_timber(&mut app);
+    let door = threshold(939);
+    let leaf = app
+        .world_mut()
+        .spawn((HomeLeaf, door.pose(1.), MeshMaterial3d(timber.clone())))
+        .id();
+    let mut swing = Swing::default();
+    swing.waiting.push_back(ActorId("p000v".into()));
+    swing.advance(1.);
+    app.world_mut()
+        .resource_mut::<HomeDoors>()
+        .moving
+        .insert(leaf, (door, swing));
+    let eye = |distance: f32| GlobalTransform::from_translation(door.sill + door.out * distance);
+    let camera = app.world_mut().spawn((PlayerCamera, eye(3.))).id();
+    app.update();
+    let world = app.world();
+    let warmed = surface(world, leaf).clone();
+    assert_ne!(warmed, timber);
+    let map = world.get::<Lightmap>(leaf).unwrap();
+    let image = world.resource::<Assets<Image>>().get(&map.image).unwrap();
+    let sample = |u: f32, v: f32| {
+        let x = (u * image.width() as f32) as u32;
+        let y = (v * image.height() as f32) as u32;
+        image.get_color_at(x, y).unwrap().to_linear()
+    };
+    let free = sample(0.97, 0.22);
+    let centre = sample(0.79, 0.40);
+    assert!(free.red > 0.65 && free.red < centre.red);
+    assert!(free.red > free.green && free.green > free.blue && free.blue > 0.);
+    assert!(sample(0.97, 0.94).red < 0.1);
+    assert_eq!(sample(0., 0.), LinearRgba::BLACK);
+
+    // Keep the leaf fully open. Only proximity changes.
+    *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = eye(12.);
+    app.update();
+    assert_eq!(surface(app.world(), leaf), &warmed);
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+    assert!((materials.get(&warmed).unwrap().lightmap_exposure - 48_000.).abs() < 1.);
+    *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = eye(15.);
+    app.update();
+    assert_eq!(surface(app.world(), leaf), &timber);
+    assert!(app.world().get::<Lightmap>(leaf).is_none());
+    assert_eq!(app.world().get::<Transform>(leaf), Some(&door.pose(1.)));
+}
+
+#[test]
+fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
+    let mut app = App::new();
+    app.init_resource::<HomeDoors>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .insert_resource(WorldClockState {
+            present: true,
+            brightness: 0.05,
+            ..default()
+        });
+    light::install(&mut app);
+    let timber = shared_timber(&mut app);
     let eye = NAV.node_point(3731).as_vec3();
     app.world_mut()
         .spawn((PlayerCamera, GlobalTransform::from_translation(eye)));
@@ -446,7 +545,10 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
     // leaf has two people waiting. No simulation or replacement roster.
     let [near, next, third, far] = [3731, 3571, 2409, 939].map(|node| {
         let door = threshold(node);
-        let leaf = app.world_mut().spawn((HomeLeaf, door.pose(1.))).id();
+        let leaf = app
+            .world_mut()
+            .spawn((HomeLeaf, door.pose(1.), MeshMaterial3d(timber.clone())))
+            .id();
         let mut swing = Swing::default();
         swing.waiting.push_back(ActorId(format!("a{node}")));
         swing.waiting.push_back(ActorId(format!("b{node}")));
@@ -468,10 +570,28 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
             assert!(leaves.insert(marker.0));
         }
         assert!(leaves.len() <= 2 && !leaves.contains(&far));
+        for leaf in [near, next, third, far] {
+            if world.get::<HomeLeaf>(leaf).is_some() {
+                assert_eq!(world.get::<Lightmap>(leaf).is_some(), leaves.contains(&leaf));
+                assert_eq!(surface(world, leaf) == &timber, !leaves.contains(&leaf));
+            }
+        }
         leaves
     };
     let selected = lit(&mut app);
     assert!(selected.contains(&near) && selected.contains(&next));
+    assert_ne!(surface(app.world(), near), surface(app.world(), next));
+    // Both still open. Move the viewer toward the other frontage,
+    // dropping the second door from the nearest pair in one update.
+    let camera = only::<PlayerCamera>(&mut app);
+    let shift = |app: &mut App, point| {
+        *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() =
+            GlobalTransform::from_translation(point);
+    };
+    shift(&mut app, NAV.node_point(2409).as_vec3());
+    let selected = lit(&mut app);
+    assert!(selected.contains(&near) && selected.contains(&third));
+    shift(&mut app, eye);
     app.world_mut().entity_mut(near).despawn();
     let selected = lit(&mut app);
     assert!(selected.contains(&next) && selected.contains(&third));
