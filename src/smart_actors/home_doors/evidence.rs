@@ -2,10 +2,7 @@
 //! than a stride. Release the shutter on the propagated threshold pose.
 use super::*;
 use crate::smart_actors::{SmartActorSet, WorldClockState, actors::ActorNameLabel};
-use bevy::{
-    pbr::Lightmap,
-    render::view::screenshot::{Capturing, Screenshot, save_to_disk},
-};
+use bevy::render::view::screenshot::{Capturing, Screenshot, save_to_disk};
 
 #[derive(Resource)]
 struct Housemates(Vec<String>);
@@ -45,14 +42,7 @@ fn capture(
     thresholds: Option<Res<Thresholds>>,
     eyes: Query<&GlobalTransform, With<PlayerCamera>>,
     actors: Query<(&ActorId, &GlobalTransform, &Visibility), With<ActorView>>,
-    leaves: Query<
-        (
-            &GlobalTransform,
-            &MeshMaterial3d<StandardMaterial>,
-            Has<Lightmap>,
-        ),
-        With<HomeLeaf>,
-    >,
+    leaves: Query<(&GlobalTransform, &MeshMaterial3d<StandardMaterial>), With<HomeLeaf>>,
     materials: Res<Assets<StandardMaterial>>,
     spill: Query<(&light::Spill, &SpotLight)>,
     labels: Query<(&ActorNameLabel, &Visibility)>,
@@ -87,16 +77,13 @@ fn capture(
         let stage = homes.visits.get(id).map(|v| v.walk.stage);
         let (angle, bounce) = entry
             .and_then(|(leaf, d)| {
-                let (wood, surface, lit) = leaves.get(leaf).ok()?;
+                let (wood, surface) = leaves.get(leaf).ok()?;
                 let angle = wood
                     .rotation()
                     .angle_between(d.pose(0.).rotation)
                     .to_degrees();
-                let bounce = if lit {
-                    materials.get(&surface.0)?.lightmap_exposure
-                } else {
-                    0.
-                };
+                let finish = materials.get(&surface.0)?;
+                let bounce = finish.emissive.red / finish.base_color.to_linear().red.max(1e-6);
                 Some((angle, bounce))
             })
             .unwrap_or_default();

@@ -3,13 +3,7 @@
 
 use super::{HomeDoors, HomeLeaf, PlayerCamera, Threshold};
 use crate::smart_actors::WorldClockState;
-use bevy::{
-    asset::RenderAssetUsages,
-    image::ImageSampler,
-    pbr::Lightmap,
-    prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-};
+use bevy::prelude::*;
 
 // The camera stays at daylight exposure. A smaller pool than a walker's
 // lantern, with the key directed across the boards instead of up the wall.
@@ -99,96 +93,108 @@ fn spill(
     }
 }
 
-// Diffuse reflection from the inside of the reveal. At grazing angles
-// the cone alone catches only the bottom of the wood. Let the broader
-// bounce reach across the moving planks, strongest below the latch.
-// Bevy multiplies this by the real grain, tint and camera exposure.
-// It adds no light to the actor, street, windows or other doors.
-struct Bounce(Handle<Image>);
-
-impl FromWorld for Bounce {
-    fn from_world(world: &mut World) -> Self {
-        const W: u32 = 16;
-        const H: u32 = 32;
-        let mut pixels = Vec::with_capacity((W * H * 4) as usize);
-        for y in 0..H {
-            for x in 0..W {
-                let u = (x as f32 + 0.5) / W as f32;
-                let v = (y as f32 + 0.5) / H as f32;
-                let offset = Vec2::new(u - 0.79, (v - 0.40) * 1.65);
-                let power = (1. - 0.9 * offset.length_squared()).max(0.).powi(2);
-                let warm = |value: f32| (value * power) as u8;
-                pixels.extend_from_slice(&[warm(255.), warm(185.), warm(107.), 255]);
-            }
-        }
-        pixels[..3].fill(0); // UV1 (0, 0) is reserved for unlit surfaces.
-        let mut image = Image::new(
-            Extent3d {
-                width: W,
-                height: H,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8Unorm,
-            RenderAssetUsages::default(),
-        );
-        image.sampler = ImageSampler::linear();
-        Self(world.resource_mut::<Assets<Image>>().add(image))
-    }
+// One unmodified finish for every idle door, two reusable copies for
+// the nearest moving leaves. UV1 and the mesh stay the same throughout.
+// The emissive channel carries just reflected radiance, modulated by
+// camera exposure. It lights no other surface and never replaces the sky.
+struct TimberPool {
+    plain: Handle<StandardMaterial>,
+    slots: [Slot; LIMIT],
 }
 
-#[derive(Component)]
-struct LitTimber {
-    original: Handle<StandardMaterial>,
-    local: Handle<StandardMaterial>,
+struct Slot {
+    surface: Handle<StandardMaterial>,
+    leaf: Option<Entity>,
+}
+
+impl TimberPool {
+    fn prepare(
+        plain: &Handle<StandardMaterial>,
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) -> Option<Self> {
+        let mut wood = materials.get(plain)?.clone();
+        let grain = images.get(wood.base_color_texture.as_ref()?)?;
+        let reflection = crate::city::home_doors::reflected_grain(grain)?;
+        wood.emissive_texture = Some(images.add(reflection));
+        Some(Self {
+            plain: plain.clone(),
+            slots: std::array::from_fn(|_| Slot {
+                surface: materials.add(wood.clone()),
+                leaf: None,
+            }),
+        })
+    }
 }
 
 fn reflect(
-    mut commands: Commands,
-    bounce: Local<Bounce>,
+    mut pool: Local<Option<TimberPool>>,
     lights: Query<(&Spill, &SpotLight)>,
-    lit: Query<(Entity, &LitTimber)>,
-    mut leaves: Query<&mut MeshMaterial3d<StandardMaterial>, Or<(With<HomeLeaf>, With<LitTimber>)>>,
+    mut leaves: Query<&mut MeshMaterial3d<StandardMaterial>, With<HomeLeaf>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
-    // Follow the *selected* lights, including a change of nearest pair.
-    // Both systems run before propagation. Even on a load, the first
-    // closed pose goes to the renderer with the shared timber restored.
-    for (leaf, timber) in &lit {
-        if !lights.iter().any(|(marker, _)| marker.0 == leaf) {
+    // Prepare as soon as the city texture arrives. If it is still
+    // loading, keep rendering the original timber and hardware.
+    if pool.is_none()
+        && let Some(surface) = leaves.iter().next()
+    {
+        *pool = TimberPool::prepare(&surface.0, &mut materials, &mut images);
+    }
+    let Some(pool) = pool.as_mut() else { return };
+
+    // Release before reassigning, even when both nearest doors change in
+    // a single frame. A closed or reloaded leaf gets its exact handle back
+    // before transform propagation.
+    for slot in &mut pool.slots {
+        if let Some(leaf) = slot.leaf
+            && !lights.iter().any(|(marker, _)| marker.0 == leaf)
+        {
             if let Ok(mut surface) = leaves.get_mut(leaf)
-                && surface.0 == timber.local
+                && surface.0 == slot.surface
             {
-                surface.0 = timber.original.clone();
+                surface.0 = pool.plain.clone();
             }
-            commands.entity(leaf).remove::<(LitTimber, Lightmap)>();
+            slot.leaf = None;
         }
     }
+
     for (marker, light) in &lights {
+        let Some(index) = pool
+            .slots
+            .iter()
+            .position(|slot| slot.leaf == Some(marker.0))
+            .or_else(|| pool.slots.iter().position(|slot| slot.leaf.is_none()))
+        else {
+            continue;
+        };
+        let slot = &mut pool.slots[index];
+        let Ok(mut surface) = leaves.get_mut(marker.0) else {
+            continue;
+        };
+        let Some(original) = materials.get(&pool.plain) else {
+            continue;
+        };
+        // Rain continues to act on the plain finish during a passage.
+        let color = original.base_color;
+        let roughness = original.perceptual_roughness;
+        let tint = color.to_linear();
         let level = BOUNCE_EXPOSURE * (light.intensity / LUMENS);
-        if let Ok((_, timber)) = lit.get(marker.0) {
-            if let Some(mut wood) = materials.get_mut(&timber.local)
-                && wood.lightmap_exposure != level
-            {
-                wood.lightmap_exposure = level;
-            }
-        } else if let Ok(mut surface) = leaves.get_mut(marker.0)
-            && let Some(mut wood) = materials.get(&surface.0).cloned()
+        let reflected = LinearRgba::rgb(tint.red * level, tint.green * level, tint.blue * level);
+        let Some(mut local) = materials.get_mut(&slot.surface) else {
+            continue;
+        };
+        if local.emissive != reflected
+            || local.base_color != color
+            || local.perceptual_roughness != roughness
         {
-            wood.lightmap_exposure = level;
-            let local = materials.add(wood);
-            commands.entity(marker.0).insert((
-                LitTimber {
-                    original: surface.0.clone(),
-                    local: local.clone(),
-                },
-                Lightmap {
-                    image: bounce.0.clone(),
-                    ..default()
-                },
-            ));
-            surface.0 = local;
+            local.emissive = reflected;
+            local.base_color = color;
+            local.perceptual_roughness = roughness;
+        }
+        if slot.leaf.is_none() && surface.0 == pool.plain {
+            surface.0 = slot.surface.clone();
+            slot.leaf = Some(marker.0);
         }
     }
 }

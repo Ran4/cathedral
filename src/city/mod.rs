@@ -209,6 +209,7 @@ struct CityMaterials {
     slate: Handle<StandardMaterial>,
     thatch: Handle<StandardMaterial>,
     timber: Handle<StandardMaterial>,
+    door_timber: Handle<StandardMaterial>,
     dark_wood: Handle<StandardMaterial>,
     sign_paint: Handle<StandardMaterial>,
     iron: Handle<StandardMaterial>,
@@ -384,6 +385,7 @@ fn build_city(
             (city_materials.slate.clone(), WetResponse::ROOF),
             (city_materials.thatch.clone(), WetResponse::TIMBER),
             (city_materials.timber.clone(), WetResponse::TIMBER),
+            (city_materials.door_timber.clone(), WetResponse::TIMBER),
             (city_materials.canvas.clone(), WetResponse::CANVAS),
         ],
     ));
@@ -575,6 +577,13 @@ fn create_materials(
         })
     };
 
+    let timber = textured(
+        materials,
+        "textures/ombreval_timber.png",
+        Color::srgb(0.72, 0.65, 0.56),
+        0.88,
+    );
+    let door_timber = home_doors::leaf_material(materials.get(&timber).unwrap());
     CityMaterials {
         ground: textured(
             materials,
@@ -654,12 +663,8 @@ fn create_materials(
             Color::srgb(0.72, 0.67, 0.55),
             0.96,
         ),
-        timber: textured(
-            materials,
-            "textures/ombreval_timber.png",
-            Color::srgb(0.72, 0.65, 0.56),
-            0.88,
-        ),
+        timber,
+        door_timber: materials.add(door_timber),
         dark_wood: materials.add(StandardMaterial {
             base_color: Color::srgb(0.075, 0.045, 0.028),
             perceptual_roughness: 0.86,
@@ -1185,7 +1190,7 @@ fn build_buildings(
         doors,
         "Ombreval doors",
     );
-    homes.spawn(commands, meshes, &materials.timber);
+    homes.spawn(commands, meshes, &materials.door_timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
         commands,

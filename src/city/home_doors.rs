@@ -5,7 +5,13 @@ use super::{
     Building, CutMarginProfile, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind,
     add_oriented_box, detail_fade_range, oven, plan,
 };
-use bevy::prelude::*;
+use bevy::{
+    asset::RenderAssetUsages,
+    image::ImageSampler,
+    mesh::UvChannel,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
 use cathedral_sim::{NavData, Vec3 as Point};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +28,17 @@ const DEPTH: f32 = 1.68;
 
 #[derive(Component)]
 pub(crate) struct HomeLeaf;
+
+/// Keep the same StandardMaterial pipeline key from the very first
+/// closed frame. Switching to Bevy's Lightmap at the first approach
+/// can leave a depth-only silhouette while the colour pass compiles.
+pub(crate) fn leaf_material(timber: &StandardMaterial) -> StandardMaterial {
+    StandardMaterial {
+        emissive_channel: UvChannel::Uv1,
+        emissive_exposure_weight: 1.,
+        ..timber.clone()
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Threshold {
@@ -340,4 +357,58 @@ fn plank_door() -> MeshData {
     }
     data.uvs_b.resize(data.positions.len(), [0.; 2]);
     data
+}
+
+/// Bake the diffuse bounce once, at the resolution of the original
+/// grain on six boards. Read both UV sets from the actual mesh so the
+/// reflected grain, streaks and plank tints line up with the daylight
+/// surface. The material still supplies the weather-dependent colour.
+pub(crate) fn reflected_grain(grain: &Image) -> Option<Image> {
+    grain.get_color_at(0, 0).ok()?;
+    let data = plank_door();
+    let mut image = Image::new_fill(
+        Extent3d {
+            width: 192,
+            height: 352,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[0, 0, 0, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::linear();
+    let size = image.size().as_vec2();
+    for (face, quad) in data.uvs_b.chunks_exact(4).enumerate() {
+        let a = Vec2::from_array(quad[0]);
+        let b = Vec2::from_array(quad[2]);
+        if a == b {
+            continue; // iron, edges and backing all read the black corner
+        }
+        let i = face * 4;
+        let start = Vec2::from_array(data.uvs[i]);
+        let span = Vec2::from_array(data.uvs[i + 2]) - start;
+        let [red, green, blue, _] = data.colors[i];
+        let lo = (a.min(b) * size).floor().as_uvec2();
+        let hi = (a.max(b) * size).ceil().as_uvec2();
+        for y in lo.y..hi.y {
+            // The iron and edges use UV1 (0, 0). Leave the first
+            // column black even with a linearly filtered sampler.
+            for x in lo.x.max(1)..hi.x {
+                let uv = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / size;
+                let t = ((uv - a) / (b - a)).clamp(Vec2::ZERO, Vec2::ONE);
+                let texel = ((start + span * t) * grain.size().as_vec2()).as_uvec2();
+                let color = grain.get_color_at(texel.x, texel.y).ok()?.to_linear();
+                let offset = Vec2::new(uv.x - 0.79, (uv.y - 0.40) * 1.65);
+                let power = (1. - 0.9 * offset.length_squared()).max(0.).powi(2);
+                let reflected = Color::linear_rgb(
+                    color.red * red * power,
+                    color.green * green * power * 0.725,
+                    color.blue * blue * power * 0.42,
+                );
+                image.set_color_at(x, y, reflected).ok()?;
+            }
+        }
+    }
+    Some(image)
 }

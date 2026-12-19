@@ -1,6 +1,9 @@
 use super::*;
 use crate::{
-    city::home_doors::tests::{NAV, threshold},
+    city::home_doors::{
+        leaf_material,
+        tests::{NAV, threshold},
+    },
     controller::{CollisionWorld, PlayerController},
     smart_actors::{
         SmartActorRuntime, WorldClockState, actors, body,
@@ -20,7 +23,8 @@ use crate::{
 use bevy::{
     asset::AssetPlugin,
     camera::{ComputedCameraValues, RenderTargetInfo},
-    pbr::Lightmap,
+    mesh::UvChannel,
+    pbr::{Lightmap, StandardMaterialKey},
     time::TimeUpdateStrategy,
 };
 use cathedral_sim::things::Sighting;
@@ -343,19 +347,40 @@ fn the_same_rig_steps_inside_loses_its_label_light_and_focus_then_walks_out() {
     assert!(app.world().resource::<HomeDoors>().visits.is_empty());
 }
 
+fn light_app() -> App {
+    let mut app = App::new();
+    app.init_resource::<HomeDoors>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .insert_resource(WorldClockState {
+            present: true,
+            brightness: 0.05,
+            ..default()
+        });
+    light::install(&mut app);
+    app
+}
+
 fn shared_timber(app: &mut App) -> Handle<StandardMaterial> {
     let texture = app
         .world_mut()
         .resource_mut::<Assets<Image>>()
         .add(Image::default());
+    timber_with_grain(app, texture)
+}
+
+fn timber_with_grain(app: &mut App, texture: Handle<Image>) -> Handle<StandardMaterial> {
     app.world_mut()
         .resource_mut::<Assets<StandardMaterial>>()
-        .add(StandardMaterial {
+        .add(leaf_material(&StandardMaterial {
             base_color: Color::srgb(0.72, 0.65, 0.56),
             base_color_texture: Some(texture),
             perceptual_roughness: 0.88,
+            reflectance: 0.28,
+            cull_mode: None,
+            double_sided: true,
             ..default()
-        })
+        }))
 }
 
 fn surface(world: &World, leaf: Entity) -> &Handle<StandardMaterial> {
@@ -397,11 +422,12 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
         let normal = wood.rotation() * Vec3::Z;
         let materials = world.resource::<Assets<StandardMaterial>>();
         let base = materials.get(&timber).unwrap();
-        assert_eq!(base.lightmap_exposure, 1.);
+        assert_eq!(base.emissive, LinearRgba::BLACK);
+        assert!(base.emissive_texture.is_none());
+        assert!(world.get::<Lightmap>(leaf).is_none());
         if normal.dot(door.out) > 0.999_999 {
             assert_eq!(beams.iter(world).count(), 0);
             assert_eq!(surface(world, leaf), &timber);
-            assert!(world.get::<Lightmap>(leaf).is_none());
             return 0.;
         }
         let (mark, beam, lamp) = beams.single(world).unwrap();
@@ -411,9 +437,11 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
         assert_eq!(reflected.base_color, base.base_color);
         assert_eq!(reflected.base_color_texture, base.base_color_texture);
         assert_eq!(reflected.perceptual_roughness, base.perceptual_roughness);
-        assert_eq!(reflected.emissive, base.emissive);
-        assert!(!reflected.unlit && world.get::<Lightmap>(leaf).is_some());
-        assert!((reflected.lightmap_exposure / beam.intensity - 96. / 410.).abs() < 1e-5);
+        assert!(StandardMaterialKey::from(reflected) == StandardMaterialKey::from(base));
+        assert!(reflected.emissive_texture.is_some() && !reflected.unlit);
+        assert_eq!(reflected.emissive_exposure_weight, 1.);
+        let level = reflected.emissive.red / base.base_color.to_linear().red;
+        assert!((level / beam.intensity - 96. / 410.).abs() < 1e-5);
         fully_open |= normal.dot(door.out) < 0.02;
         assert_eq!(mark.0, leaf);
         assert!(!beam.shadow_maps_enabled && !beam.contact_shadows_enabled);
@@ -466,17 +494,103 @@ fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
 }
 
 #[test]
+fn cold_first_opening_keeps_the_pipeline_and_reflects_the_shipped_grain() {
+    use bevy::image::{CompressedImageFormats, ImageType};
+
+    let mut app = light_app();
+    let texture = app.world().resource::<Assets<Image>>().reserve_handle();
+    let timber = timber_with_grain(&mut app, texture.clone());
+    let door = threshold(939);
+    let mut swing = Swing::default();
+    swing.waiting.push_back(ActorId("p000v".into()));
+    swing.advance(0.2);
+    let leaf = app
+        .world_mut()
+        .spawn((HomeLeaf, door.pose(swing.amount), MeshMaterial3d(timber.clone())))
+        .id();
+    app.world_mut()
+        .resource_mut::<HomeDoors>()
+        .moving
+        .insert(leaf, (door, swing));
+    app.world_mut().spawn((
+        PlayerCamera,
+        GlobalTransform::from_translation(door.sill + door.out * 3.),
+    ));
+
+    // The very first swing starts before the texture arrives. Keep the
+    // regular door in place, without a new mesh pipeline or placeholder.
+    app.update();
+    assert_eq!(surface(app.world(), leaf), &timber);
+    assert!(app.world().get::<Lightmap>(leaf).is_none());
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+    assert_eq!(materials.len(), 1);
+    let idle = materials.get(&timber).unwrap();
+    assert_eq!(idle.emissive_channel, UvChannel::Uv1);
+    assert_eq!(idle.emissive_exposure_weight, 1.);
+    assert_eq!(idle.emissive, LinearRgba::BLACK);
+    let key = StandardMaterialKey::from(idle);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/textures/ombreval_timber.png");
+    let grain = Image::from_buffer(
+        &std::fs::read(path).unwrap(),
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        default(),
+        default(),
+    )
+    .unwrap();
+    app.world_mut()
+        .resource_mut::<Assets<Image>>()
+        .insert(texture.id(), grain)
+        .unwrap();
+    app.update();
+    let world = app.world();
+    let lit = surface(world, leaf).clone();
+    assert_ne!(lit, timber);
+    assert!(world.get::<Lightmap>(leaf).is_none());
+    let materials = world.resource::<Assets<StandardMaterial>>();
+    let first = materials.get(&lit).unwrap();
+    assert!(StandardMaterialKey::from(first) == key);
+    assert_eq!(first.base_color_texture.as_ref(), Some(&texture));
+    assert!(first.emissive.red > 0. && first.emissive_exposure_weight == 1.);
+    let image = world
+        .resource::<Assets<Image>>()
+        .get(first.emissive_texture.as_ref().unwrap())
+        .unwrap();
+    assert_eq!(image.get_color_at(0, 0).unwrap().to_linear(), LinearRgba::BLACK);
+    // Within a single plank, beneath the latch. A flat patch of colour
+    // or a gradient alone must not pass for the original wood grain.
+    let (mut low, mut high) = (1_f32, 0_f32);
+    for y in 110..135 {
+        for x in 164..190 {
+            let grain = image.get_color_at(x, y).unwrap().to_linear();
+            low = low.min(grain.red);
+            high = high.max(grain.red);
+        }
+    }
+    println!("#11 first opening, free plank linear red {low:.5}..{high:.5}");
+    assert!(high > 0.01 && low < 0.6 * high);
+
+    // Wet timber keeps its current colour and roughness while moving.
+    let wet = Color::srgb(0.56, 0.51, 0.44);
+    {
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        let mut idle = materials.get_mut(&timber).unwrap();
+        idle.base_color = wet;
+        idle.perceptual_roughness = 0.62;
+    }
+    app.update();
+    assert_eq!(surface(app.world(), leaf), &lit);
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+    let current = materials.get(&lit).unwrap();
+    assert_eq!(current.base_color, wet);
+    assert_eq!(current.perceptual_roughness, 0.62);
+    assert!(StandardMaterialKey::from(current) == key);
+}
+
+#[test]
 fn original_timber_returns_on_the_first_frame_out_of_range() {
-    let mut app = App::new();
-    app.init_resource::<HomeDoors>()
-        .init_resource::<Assets<Image>>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .insert_resource(WorldClockState {
-            present: true,
-            brightness: 0.05,
-            ..default()
-        });
-    light::install(&mut app);
+    let mut app = light_app();
     let timber = shared_timber(&mut app);
     let door = threshold(939);
     let leaf = app
@@ -496,8 +610,14 @@ fn original_timber_returns_on_the_first_frame_out_of_range() {
     let world = app.world();
     let warmed = surface(world, leaf).clone();
     assert_ne!(warmed, timber);
-    let map = world.get::<Lightmap>(leaf).unwrap();
-    let image = world.resource::<Assets<Image>>().get(&map.image).unwrap();
+    let active = world
+        .resource::<Assets<StandardMaterial>>()
+        .get(&warmed)
+        .unwrap();
+    let image = world
+        .resource::<Assets<Image>>()
+        .get(active.emissive_texture.as_ref().unwrap())
+        .unwrap();
     let sample = |u: f32, v: f32| {
         let x = (u * image.width() as f32) as u32;
         let y = (v * image.height() as f32) as u32;
@@ -505,7 +625,8 @@ fn original_timber_returns_on_the_first_frame_out_of_range() {
     };
     let free = sample(0.97, 0.22);
     let centre = sample(0.79, 0.40);
-    assert!(free.red > 0.65 && free.red < centre.red);
+    // A white input texture leaves the per-board tint and the falloff.
+    assert!(free.red > 0.35 && free.red < centre.red);
     assert!(free.red > free.green && free.green > free.blue && free.blue > 0.);
     assert!(sample(0.97, 0.94).red < 0.1);
     assert_eq!(sample(0., 0.), LinearRgba::BLACK);
@@ -515,7 +636,8 @@ fn original_timber_returns_on_the_first_frame_out_of_range() {
     app.update();
     assert_eq!(surface(app.world(), leaf), &warmed);
     let materials = app.world().resource::<Assets<StandardMaterial>>();
-    assert!((materials.get(&warmed).unwrap().lightmap_exposure - 48_000.).abs() < 1.);
+    let local = materials.get(&warmed).unwrap();
+    assert!((local.emissive.red / local.base_color.to_linear().red - 48_000.).abs() < 1.);
     *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = eye(15.);
     app.update();
     assert_eq!(surface(app.world(), leaf), &timber);
@@ -525,16 +647,7 @@ fn original_timber_returns_on_the_first_frame_out_of_range() {
 
 #[test]
 fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
-    let mut app = App::new();
-    app.init_resource::<HomeDoors>()
-        .init_resource::<Assets<Image>>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .insert_resource(WorldClockState {
-            present: true,
-            brightness: 0.05,
-            ..default()
-        });
-    light::install(&mut app);
+    let mut app = light_app();
     let timber = shared_timber(&mut app);
     let eye = NAV.node_point(3731).as_vec3();
     app.world_mut()
@@ -572,7 +685,7 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
         assert!(leaves.len() <= 2 && !leaves.contains(&far));
         for leaf in [near, next, third, far] {
             if world.get::<HomeLeaf>(leaf).is_some() {
-                assert_eq!(world.get::<Lightmap>(leaf).is_some(), leaves.contains(&leaf));
+                assert!(world.get::<Lightmap>(leaf).is_none());
                 assert_eq!(surface(world, leaf) == &timber, !leaves.contains(&leaf));
             }
         }
@@ -580,7 +693,12 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
     };
     let selected = lit(&mut app);
     assert!(selected.contains(&near) && selected.contains(&next));
-    assert_ne!(surface(app.world(), near), surface(app.world(), next));
+    let pair = [near, next].map(|leaf| surface(app.world(), leaf).clone());
+    assert_ne!(pair[0], pair[1]);
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+    let grain = materials.get(&pair[0]).unwrap().emissive_texture.clone();
+    assert!(grain.is_some());
+    assert_eq!(materials.get(&pair[1]).unwrap().emissive_texture, grain);
     // Both still open. Move the viewer toward the other frontage,
     // dropping the second door from the nearest pair in one update.
     let camera = only::<PlayerCamera>(&mut app);
@@ -591,6 +709,25 @@ fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
     shift(&mut app, NAV.node_point(2409).as_vec3());
     let selected = lit(&mut app);
     assert!(selected.contains(&near) && selected.contains(&third));
+    // Repeated closures and reassignments keep exactly the same two
+    // handles and one grain texture, with no asset cleanup system here.
+    for i in 0..24 {
+        let moving = std::mem::take(&mut app.world_mut().resource_mut::<HomeDoors>().moving);
+        assert!(lit(&mut app).is_empty());
+        let other_eye = NAV.node_point(2409).as_vec3();
+        shift(&mut app, if i % 2 == 0 { eye } else { other_eye });
+        app.world_mut().resource_mut::<HomeDoors>().moving = moving;
+        let selected = lit(&mut app);
+        assert_eq!(selected.len(), 2);
+        let materials = app.world().resource::<Assets<StandardMaterial>>();
+        assert_eq!(materials.len(), 3);
+        assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
+        for leaf in selected {
+            let handle = surface(app.world(), leaf);
+            assert!(pair.contains(handle));
+            assert_eq!(materials.get(handle).unwrap().emissive_texture, grain);
+        }
+    }
     shift(&mut app, eye);
     app.world_mut().entity_mut(near).despawn();
     let selected = lit(&mut app);
