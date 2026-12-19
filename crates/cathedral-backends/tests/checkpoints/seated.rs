@@ -54,6 +54,65 @@ fn seated(city: &City, job: Work) -> Option<Vec3> {
 }
 
 #[test]
+fn crakes_old_yard_leg_does_not_give_him_a_stool_on_restore() {
+    let mut city = opening(true);
+    let job = Work::Stone;
+    let id = ActorId::from_raw(job.who());
+    city.step_until(1800, "Crake settles at the tracing floor", none, |c, _| {
+        seated(c, job) == Some(job.pitch())
+            && c.engine.round().errand_debug(&id).unwrap().phase == cathedral_sim::RoundPhase::Idle
+    });
+    let now = clock(&city);
+    assert_eq!(now.office, Office::Dayspring);
+
+    // Before #5 the mason's Dayspring and Kindling work used the same
+    // workplace node. Kindling still does. Even the place name is the same.
+    let dawn = WorldTime::at_office(now.day, Office::Kindling);
+    let yard = city.engine.round().leads_of(&id, dawn).remove(0);
+    assert_eq!(yard.label, "Coswald's Yard");
+    assert_ne!(yard.at, job.pitch());
+
+    // Both copies lack the derived appearance fields, as in #7's old save.
+    let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
+    let look = saved["state"]["world"]["characters"][job.who()]["sheet"]["appearance"]
+        .as_object_mut()
+        .unwrap();
+    look.remove("limp");
+    look.remove("face_age");
+
+    // Restore two in-memory copies before another tick. Only the active
+    // work point differs. Nobody moves to make the negative case pass.
+    let restore = |data: &Value| {
+        City::restored(&serde_json::to_vec(data).unwrap(), city.spatial_seq).unwrap()
+    };
+    assert_eq!(seated(&restore(&saved), job), Some(job.pitch()));
+    let work = saved["state"]["round"]["people"][job.who()]["legs"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|leg| leg["from"] == "dayspring" && leg["doing"] == "work")
+        .unwrap();
+    assert_eq!(work["label"], yard.label);
+    assert_eq!(work["at"], serde_json::to_value(job.pitch()).unwrap());
+    work["at"] = serde_json::to_value(yard.at).unwrap();
+    let old = restore(&saved);
+    assert_eq!(clock(&old), now);
+    assert_eq!(old.engine.round().leads_of(&id, now)[0], yard);
+    let before = &city.engine.world().characters[&id];
+    let after = &old.engine.world().characters[&id];
+    assert_eq!(after.appearance(), before.appearance());
+    assert_eq!(after.position_m(), before.position_m());
+    assert_eq!(after.facing_yaw(), before.facing_yaw());
+    assert_eq!(after.state.movement, before.state.movement);
+    assert_eq!(seated(&old, job), None);
+
+    let writer = ActorId::from_raw(WRITER);
+    assert_eq!(old.engine.round().leads_of(&writer, now)[0].at, STATION);
+    let [_, foil, _, _] = the_case_things(old.engine.world());
+    assert!(holding(&old, WRITER, &foil));
+}
+
+#[test]
 fn the_actual_week_keeps_prayers_rehearsals_the_oven_and_the_case() {
     use Office::*;
     let city = opening(true);
