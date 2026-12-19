@@ -2,6 +2,8 @@
 //! stalls. The dry strip on the east is where a visitor can join the group.
 
 use super::*;
+use crate::smart_actors::WorldClockState;
+use bevy::camera::visibility::VisibilitySystems;
 
 // wickmarket_bread_awning in the social shelter map. The cover grid is
 // coarser than the gap between this and the provisions pitch.
@@ -44,6 +46,70 @@ fn poles() -> MeshData {
     wood
 }
 
+#[derive(Component)]
+struct ReflectedSky;
+
+pub(in crate::city) fn install(app: &mut App) {
+    // The weather pass has already set the outdoor fill in Update.
+    app.add_systems(
+        PostUpdate,
+        reflect_sky.before(VisibilitySystems::VisibilityPropagate),
+    );
+}
+
+fn bounce() -> impl Bundle {
+    // Keep the canvas's hard sun shadow. Approximate the diffuse return
+    // from its pale underside at the open, eastern edge. Even the highest
+    // ray points down. The far edge falls short of the provisions pitch.
+    let x = CENTRE.x + 1.8;
+    let y = height(x, CENTRE.y).unwrap() - 0.02;
+    (
+        Name::new("Daylight reflected by the bread awning"),
+        ReflectedSky,
+        Visibility::Hidden,
+        SpotLight {
+            color: Color::srgb(1., 0.94, 0.85),
+            intensity: 0.,
+            range: 4.45,
+            radius: 0.48,
+            inner_angle: 0.69,
+            outer_angle: 0.89,
+            shadow_maps_enabled: false,
+            contact_shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(x, y, CENTRE.y).looking_to(vec3(-0.75, -1., 0.), Vec3::Y),
+    )
+}
+
+fn reflect_sky(
+    clock: Option<Res<WorldClockState>>,
+    sky: Option<Res<GlobalAmbientLight>>,
+    mut lamps: Query<(&mut SpotLight, &mut Visibility), With<ReflectedSky>>,
+) {
+    let mut intensity = 0.;
+    if let Some(clock) = clock.filter(|c| c.present)
+        && let Some(sky) = sky
+    {
+        // Ease in before Dayspring and out before Lamplight. At the
+        // camera's EV 12.8 the Highmarket downpour gives about 900 klm,
+        // or 8 klux on a surface facing the opening 2.7 m away.
+        let hour = (clock.fraction * 24.) as f32;
+        let daylight = (hour - 6.).min(18. - hour).clamp(0., 1.);
+        intensity = daylight * (sky.brightness * 14_000.).clamp(0., 1_200_000.);
+    }
+    for (mut light, mut visibility) in &mut lamps {
+        if light.intensity != intensity {
+            light.intensity = intensity;
+        }
+        visibility.set_if_neq(if intensity > 0. {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
 pub(in crate::city) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -65,6 +131,7 @@ pub(in crate::city) fn spawn(
         Transform::from_xyz(CENTRE.x, 0., CENTRE.y),
         "Bread awning poles",
     );
+    commands.spawn(bounce());
 }
 
 #[cfg(test)]
@@ -72,6 +139,64 @@ mod tests {
     use super::*;
     use crate::weather::{CoverMaterial, PrecipitationOcclusionMap};
     use cathedral_sim as sim;
+
+    #[test]
+    fn reflected_sky_reaches_the_waiting_faces_and_fades_without_lighting_the_square_at_night() {
+        let mut app = App::new();
+        install(&mut app);
+        let id = app.world_mut().spawn(bounce()).id();
+        let other = app.world_mut().spawn(SpotLight::default()).id();
+        let untouched = app.world().get::<SpotLight>(other).unwrap().intensity;
+        app.insert_resource(WorldClockState {
+            present: true,
+            fraction: 11. / 24.,
+            ..default()
+        })
+        .insert_resource(GlobalAmbientLight {
+            brightness: 66.,
+            ..default()
+        });
+        app.update();
+        let w = app.world();
+        let light = w.get::<SpotLight>(id).unwrap();
+        let source = w.get::<Transform>(id).unwrap();
+        let p = source.translation;
+        let forward = *source.forward();
+        assert!(p.y < height(p.x, p.z).unwrap() && p.x - light.range > -16.75);
+        assert!(forward.angle_between(Vec3::NEG_Y) + light.outer_angle < TAU / 4.);
+        assert!(!light.shadow_maps_enabled && !light.contact_shadows_enabled);
+        assert_eq!(w.get::<Visibility>(id), Some(&Visibility::Inherited));
+        // The near hand, the far side of the real group and the loaves.
+        for at in [
+            vec3(-13.55, 1.55, 251.),
+            vec3(-15.61, 1.51, 249.),
+            vec3(-14.475, 1., 251.575),
+        ] {
+            assert!(
+                p.distance(at) < light.range && forward.angle_between(at - p) < light.outer_angle
+            );
+        }
+        let overcast = light.intensity;
+        assert!(overcast > 0.);
+        app.world_mut()
+            .resource_mut::<GlobalAmbientLight>()
+            .brightness = 110.;
+        app.update();
+        let day = app.world().get::<SpotLight>(id).unwrap().intensity;
+        assert!(day > overcast);
+        for (hour, amount) in [(17.5, 0.5), (18., 0.), (2., 0.), (11., 1.)] {
+            app.world_mut().resource_mut::<WorldClockState>().fraction = hour / 24.;
+            app.update();
+            let w = app.world();
+            assert_eq!(w.get::<SpotLight>(id).unwrap().intensity, day * amount);
+            assert_eq!(
+                w.get::<Visibility>(id) == Some(&Visibility::Hidden),
+                amount == 0.
+            );
+            assert_eq!(w.get::<SpotLight>(other).unwrap().intensity, untouched);
+            assert_eq!(w.resource::<GlobalAmbientLight>().brightness, 110.);
+        }
+    }
 
     #[test]
     fn the_rendered_sheet_stops_rain_right_out_to_the_dry_walk_in_strip() {

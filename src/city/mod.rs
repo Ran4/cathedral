@@ -149,6 +149,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        bread_awning::install(app);
         bread_board::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
