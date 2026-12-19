@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 35. A horse in front of the cart
 
-*Animals and green things* · S · Animation · [Article n35](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n35) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/035.webp)
+*Animals and green things* · S · Animation · [Article n35](index.html#n35) · [Sketch](sketches/035.webp)
 
 Put a heavy brown horse between the leader and each of the two road carts.
 Set it in the shafts, match its gait to the journey and turn spoked wheels

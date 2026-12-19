@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 91. A fishing rod on the Eel Bridge
 
-*Up high and outside the walls* · S · [Article n91](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n91) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/091.webp)
+*Up high and outside the walls* · S · [Article n91](index.html#n91) · [Sketch](sketches/091.webp)
 
 Rig a fishing rod on the Eel Bridge above Maren’s Green. Let the
 line hang straight down over the dry paving, clear of passers-by.

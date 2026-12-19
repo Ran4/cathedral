@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 55. The wind takes hold of the washing
 
-*Night, wind and weather* · S · Animation · [Article n55](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n55) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/055.webp)
+*Night, wind and weather* · S · Animation · [Article n55](index.html#n55) · [Sketch](sketches/055.webp)
 
 Let a gust travel down Crookneck Lane, lifting the washing one line at a
 time until a sheet stretches out overhead. Keep the cloth fixed to the

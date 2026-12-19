@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 52. The moon gives the streets back
 
-*Night, wind and weather* · S · [Article n52](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n52) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/052.webp)
+*Night, wind and weather* · S · [Article n52](index.html#n52) · [Sketch](sketches/052.webp)
 
 Give the moon a visible disc and a 28-day cycle. On clear nights let cold
 light pick out one side of the street and leave the other in shadow.

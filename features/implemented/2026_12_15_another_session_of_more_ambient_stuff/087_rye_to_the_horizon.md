@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 87. Rye to the horizon
 
-*Up high and outside the walls* · M · [Article n87](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n87) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/087.webp)
+*Up high and outside the walls* · M · [Article n87](index.html#n87) · [Sketch](sketches/087.webp)
 
 Carry the countryside beyond the Stone, Wool and Harne gates.
 Looking out through the Stone Gate, follow the pale ruts of the

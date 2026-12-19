@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 6. One foot against the wall
 
-*People stop being mannequins* · M · [Article n6](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n6) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/006.webp)
+*People stop being mannequins* · M · [Article n6](index.html#n6) · [Sketch](sketches/006.webp)
 
 In the lanes around Bellfounders’ Yard, let one lingering resident in
 three lean against the wall with arms folded and one sole flat against

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 61. Seven strokes put out the nave
 
-*Rites and small superstitions* · S · Sound · [Article n61](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n61) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/061.webp)
+*Rites and small superstitions* · S · Sound · [Article n61](index.html#n61) · [Sketch](sketches/061.webp)
 
 At the Snuffing, extinguish the Lanthorn’s five chandeliers one per
 stroke, starting by the west doors. Let an unseen snuffer knock on bronze.

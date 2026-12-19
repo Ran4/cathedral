@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 9. Everybody itches
 
-*People stop being mannequins* · S · Animation · [Article n9](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n9) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/009.webp)
+*People stop being mannequins* · S · Animation · [Article n9](index.html#n9) · [Sketch](sketches/009.webp)
 
 Let idle townspeople scratch their heads, armpits or necks, more often
 in poor clothes. Occasionally have them pinch something between their

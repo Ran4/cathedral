@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 99. The Ox goes quiet
 
-*The city notices you* · S · Sound · [Article n99](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n99) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/099.webp)
+*The city notices you* · S · Sound · [Article n99](index.html#n99) · [Sketch](sketches/099.webp)
 
 At Lamplight and the Snuffing, let the Hungry Ox by Maren’s Green
 carry twenty metres. The first time each evening the player steps

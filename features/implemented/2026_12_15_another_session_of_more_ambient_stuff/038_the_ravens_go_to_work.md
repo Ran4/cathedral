@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 38. The ravens go to work
 
-*Animals and green things* · S · Animation · [Article n38](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n38) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/038.webp)
+*Animals and green things* · S · Animation · [Article n38](index.html#n38) · [Sketch](sketches/038.webp)
 
 When the Dayspring bell stops, send eight ravens from the cathedral’s west
 front over Cinder Row to hop beside Gnaw at the Shambles. Bring them home

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 39. Petronel’s pigs know their doors
 
-*Animals and green things* · S · [Article n39](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n39) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/039.webp)
+*Animals and green things* · S · [Article n39](index.html#n39) · [Sketch](sketches/039.webp)
 
 Give Petronel Husk her own daily route. At Dayspring she heads for the
 River Gate. At Lamplight nine pigs follow her into town in single file,

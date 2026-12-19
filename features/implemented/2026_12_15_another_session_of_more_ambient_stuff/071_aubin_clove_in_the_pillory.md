@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 71. Aubin Clove in the pillory
 
-*Small dramas, no quests* · M · Simulation · [Article n71](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n71) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/071.webp)
+*Small dramas, no quests* · M · Simulation · [Article n71](index.html#n71) · [Sketch](sketches/071.webp)
 
 From 12:00 to 15:00 on Highmarket and Lowmarket, put Aubin Clove
 in the pillory beside the crier’s platform on the Bellstand. Hang

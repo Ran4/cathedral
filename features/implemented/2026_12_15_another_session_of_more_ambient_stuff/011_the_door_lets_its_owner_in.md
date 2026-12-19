@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 11. The door lets its owner in
 
-*Doors, windows and what leaks out* · L · [Article n11](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n11) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/011.webp)
+*Doors, windows and what leaks out* · L · [Article n11](index.html#n11) · [Sketch](sketches/011.webp)
 
 After Lamplight, let Grigor Vell walk home along Fabric Way. His door
 swings inward, he steps inside and the latch falls behind him. Leave

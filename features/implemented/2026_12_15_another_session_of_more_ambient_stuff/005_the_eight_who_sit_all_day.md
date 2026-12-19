@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 5. The eight who sit all day
 
-*People stop being mannequins* · M · Animation · [Article n5](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n5) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/005.webp)
+*People stop being mannequins* · M · Animation · [Article n5](index.html#n5) · [Sketch](sketches/005.webp)
 
 Give the eight seated workers a place to sit at their work. Let Gile of
 Brede write across his knees by the Tally Bridge, Ewart Crake carve with

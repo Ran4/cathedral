@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 92. The bell swings when it rings
 
-*Up high and outside the walls* · S · [Article n92](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n92) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/092.webp)
+*Up high and outside the walls* · S · [Article n92](index.html#n92) · [Sketch](sketches/092.webp)
 
 Hang the Scold in the Bellstand arch, lit by one lantern and
 visible from the square. At the Snuffing, let the Lanthorn finish

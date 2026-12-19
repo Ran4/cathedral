@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-17)
 
 # 1. Children at children’s height
 
-*People stop being mannequins* · S · Animation · [Article n1](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n1) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/001.webp)
+*People stop being mannequins* · S · Animation · [Article n1](index.html#n1) · [Sketch](sketches/001.webp)
 
 In the Wickmarket and the Bell-and-Sluice streets at Kindling, Dayspring and
 Waning, the children should be easy to spot below the adults. Pin Quern

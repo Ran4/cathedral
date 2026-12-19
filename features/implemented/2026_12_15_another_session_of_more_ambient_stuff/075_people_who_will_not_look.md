@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 75. People who will not look
 
-*Small dramas, no quests* · S · [Article n75](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n75) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/075.webp)
+*Small dramas, no quests* · S · [Article n75](index.html#n75) · [Sketch](sketches/075.webp)
 
 Late on Bellday morning, let Warin Bluehand and Rohese Skell meet
 in the Lanthorn crowd. Two metres apart, both turn their heads away

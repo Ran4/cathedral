@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 28. Averil’s twenty loaves, going down
 
-*The market sells something* · S · Animation · [Article n28](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n28) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/028.webp)
+*The market sells something* · S · Animation · [Article n28](index.html#n28) · [Sketch](sketches/028.webp)
 
 Show Averil Quern’s real bread stock on her Wickmarket board. Stack up to
 twenty brown loaves in a pyramid and expose the planks as the stack shrinks.

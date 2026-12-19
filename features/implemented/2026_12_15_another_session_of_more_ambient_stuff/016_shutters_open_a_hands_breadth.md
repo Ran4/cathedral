@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-17)
 
 # 16. Shutters open a hand’s breadth
 
-*Doors, windows and what leaks out* · S · Animation · [Article n16](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n16) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/016.webp)
+*Doors, windows and what leaks out* · S · Animation · [Article n16](index.html#n16) · [Sketch](sketches/016.webp)
 
 As an officer walks a prisoner down the street, nearby households draw their
 shutters one after another. Each leaves a hand-wide dark gap. The street

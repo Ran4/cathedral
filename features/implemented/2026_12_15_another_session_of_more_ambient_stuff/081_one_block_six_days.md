@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 81. One block, six days
 
-*What yesterday left behind* · S · [Article n81](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n81) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/081.webp)
+*What yesterday left behind* · S · [Article n81](index.html#n81) · [Sketch](sketches/081.webp)
 
 On a stone stack beside the tracing floor in Coswald’s Yard, turn a
 limestone cube into a carved capital over six days. Show a drum on

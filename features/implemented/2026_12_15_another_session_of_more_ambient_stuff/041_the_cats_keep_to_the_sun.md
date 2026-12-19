@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 41. The cats keep to the sun
 
-*Animals and green things* · S · [Article n41](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n41) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/041.webp)
+*Animals and green things* · S · [Article n41](index.html#n41) · [Sketch](sketches/041.webp)
 
 Give each of the five rooftop voices a cat. Find sunlit places nearby for
 the morning, High Wick and the Waning. Let each cat curl up, sit or tuck

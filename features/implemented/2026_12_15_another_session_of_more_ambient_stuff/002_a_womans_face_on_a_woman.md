@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 2. A woman’s face on a woman
 
-*People stop being mannequins* · S · [Article n2](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n2) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/002.webp)
+*People stop being mannequins* · S · [Article n2](index.html#n2) · [Sketch](sketches/002.webp)
 
 Match each resident’s painted face to their sex and age. At talking
 distance, let Nan, Rohese Ashe and Petronel Skell look their parts

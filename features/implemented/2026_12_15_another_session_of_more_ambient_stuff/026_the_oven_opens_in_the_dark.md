@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 26. The oven opens in the dark
 
-*Work you can watch* · S · Animation · [Article n26](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n26) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/026.webp)
+*Work you can watch* · S · Animation · [Article n26](index.html#n26) · [Sketch](sketches/026.webp)
 
 Give Ansel Quern’s common oven near the Wool Gate a half-door and a dim glow.
 From the Watch until Dayspring, the iron door scrapes open. For five seconds,

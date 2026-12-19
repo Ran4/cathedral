@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 74. The thin ox puppet booth
 
-*Small dramas, no quests* · M · [Article n74](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n74) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/074.webp)
+*Small dramas, no quests* · M · [Article n74](index.html#n74) · [Sketch](sketches/074.webp)
 
 On Highmarket, from High Wick through the Waning, set up a narrow
 striped booth where the West Approach meets the Wickmarket.

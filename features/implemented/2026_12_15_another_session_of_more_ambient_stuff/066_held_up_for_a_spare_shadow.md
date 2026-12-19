@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 66. Held up for a spare shadow
 
-*Rites and small superstitions* · S · [Article n66](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n66) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/066.webp)
+*Rites and small superstitions* · S · [Article n66](index.html#n66) · [Sketch](sketches/066.webp)
 
 On Bellday at Dayspring, bring four women into the middle of the
 Lanthorn nave facing the Great Rose. One of them is a wick-priest.

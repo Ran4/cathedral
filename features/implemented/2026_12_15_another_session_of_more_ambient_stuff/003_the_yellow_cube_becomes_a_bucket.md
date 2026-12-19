@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-17)
 
 # 3. The yellow cube becomes a bucket
 
-*People stop being mannequins* · S · [Article n3](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n3) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/003.webp)
+*People stop being mannequins* · S · [Article n3](index.html#n3) · [Sketch](sketches/003.webp)
 
 Osanne Sark (`p0036`) should be recognisable by the uneven ends of her kindling
 and the two ties across it. Havise Vell (`p002o`) carries a blanket folded over

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 12. The candle goes up to bed
 
-*Doors, windows and what leaks out* · M · [Article n12](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n12) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/012.webp)
+*Doors, windows and what leaks out* · M · [Article n12](index.html#n12) · [Sketch](sketches/012.webp)
 
 After Lamplight, light the downstairs windows of occupied homes one
 household at a time. Around the Snuffing, let each light go out, appear

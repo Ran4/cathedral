@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 70. The clean space around the hangman
 
-*Small dramas, no quests* · S · Simulation · [Article n70](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n70) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/070.webp)
+*Small dramas, no quests* · S · Simulation · [Article n70](index.html#n70) · [Sketch](sketches/070.webp)
 
 At Lamplight, give Gile of Harne a pot of ale among the crowd outside
 the Bell and Ladle on the Bellstand. Let the other townsfolk leave

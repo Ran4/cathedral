@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 43. The willow that missed the river
 
-*Animals and green things* · S · [Article n43](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n43) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/043.webp)
+*Animals and green things* · S · [Article n43](index.html#n43) · [Sketch](sketches/043.webp)
 
 Set an old pollard willow beside the warehouse wall in the Alder Moorings
 near Maren’s Green. Three limbs are grey and bare. The fourth trails green

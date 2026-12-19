@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 37. Swallows at hat height before rain
 
-*Animals and green things* · M · Animation · [Article n37](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n37) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/037.webp)
+*Animals and green things* · M · Animation · [Article n37](index.html#n37) · [Sketch](sketches/037.webp)
 
 On clear mornings, let swallows circle above the roofs of Burnt Court
 and the lanes by the Bellstand. An hour before a shower, bring them

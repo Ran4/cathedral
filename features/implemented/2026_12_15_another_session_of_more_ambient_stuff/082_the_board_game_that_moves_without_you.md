@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 82. The board game that moves without you
 
-*What yesterday left behind* · S · [Article n82](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n82) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/082.webp)
+*What yesterday left behind* · S · [Article n82](index.html#n82) · [Sketch](sketches/082.webp)
 
 Scratch a nine men’s morris board into a flag beside the east bollard
 where the Cut leaves the Tallage. Use white pebbles and chips of red

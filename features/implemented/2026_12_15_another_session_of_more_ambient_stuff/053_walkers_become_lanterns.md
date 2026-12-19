@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 53. Walkers become lanterns
 
-*Night, wind and weather* · S · [Article n53](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n53) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/053.webp)
+*Night, wind and weather* · S · [Article n53](index.html#n53) · [Sketch](sketches/053.webp)
 
 Give walkers with a free right hand a horn lantern after dark. Let it
 swing with each stride, casting a small yellow pool around their legs.

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 46. This week’s tune
 
-*The city by ear* · S · Sound · [Article n46](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n46) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/046.webp)
+*The city by ear* · S · Sound · [Article n46](index.html#n46) · [Sketch](sketches/046.webp)
 
 Let a wordless tune spread a ward a day. On Bellday someone in the Reed
 Ward hums it. On Second a porter at the Tallage knows it, and by Highmarket

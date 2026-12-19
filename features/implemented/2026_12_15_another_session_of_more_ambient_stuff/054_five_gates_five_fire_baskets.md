@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 54. Five gates, five fire baskets
 
-*Night, wind and weather* · S · [Article n54](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n54) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/054.webp)
+*Night, wind and weather* · S · [Article n54](index.html#n54) · [Sketch](sketches/054.webp)
 
 At dusk put an iron basket of burning logs in each of the five gate
 vaults. Throw sparks and warm light up the stone. At the Harne Gate

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 58. Heads go up at hammer-weather
 
-*Night, wind and weather* · S · Animation · [Article n58](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n58) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/058.webp)
+*Night, wind and weather* · S · Animation · [Article n58](index.html#n58) · [Sketch](sketches/058.webp)
 
 When cloud flattens the morning light at the Wickmarket on Highmarket,
 let one person look up, then a chandler, then most of the square.

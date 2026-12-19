@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 40. The bold pigeon of the Bellstand
 
-*Animals and green things* · S · [Article n40](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n40) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/040.webp)
+*Animals and green things* · S · [Article n40](index.html#n40) · [Sketch](sketches/040.webp)
 
 Let two dozen pigeons peck at the paving around the Bellstand and the
 Gradine. They part around walking feet. Run at them and they take flight

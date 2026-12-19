@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 49. The bad fiddler of Crookneck Lane
 
-*The city by ear* · S · Sound · [Article n49](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n49) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/049.webp)
+*The city by ear* · S · Sound · [Article n49](index.html#n49) · [Sketch](sketches/049.webp)
 
 At Lamplight let someone above Crookneck Lane practise the same eight
 bars on a rebec, stumble at the same note and set the roof cat off.

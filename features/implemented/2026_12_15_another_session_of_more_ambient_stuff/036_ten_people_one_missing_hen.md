@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 36. Ten people, one missing hen
 
-*Animals and green things* · S · Animation · [Article n36](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n36) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/036.webp)
+*Animals and green things* · S · Animation · [Article n36](index.html#n36) · [Sketch](sketches/036.webp)
 
 Give the missing brown hen sought by ten townsfolk a single visible body.
 Choose a perch out of sight each day from places including a barrel in

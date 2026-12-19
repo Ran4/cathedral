@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-17)
 
 # 13. The blank signs get pictures
 
-*Doors, windows and what leaks out* · S · [Article n13](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n13) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/013.webp)
+*Doors, windows and what leaks out* · S · [Article n13](index.html#n13) · [Sketch](sketches/013.webp)
 
 Turn sign arms and boards out over the street so a walker can see the faces
 from either direction. Keep roughly the current count, using trade, workshop

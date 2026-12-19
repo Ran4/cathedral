@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 68. Two fingers on the eyelid
 
-*Rites and small superstitions* · S · Animation · [Article n68](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n68) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/068.webp)
+*Rites and small superstitions* · S · Animation · [Article n68](index.html#n68) · [Sketch](sketches/068.webp)
 
 At the narrowest point of the Needle, let passers-by bow their heads,
 lay two fingers flat over the left eye and hurry on.

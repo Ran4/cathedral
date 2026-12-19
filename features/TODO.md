@@ -1,13 +1,13 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/100_room_for_one_more_under_the_awning.md ⟨solo⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff.md [färdig: 2026-12-19 18:35]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/100_room_for_one_more_under_the_awning.md [färdig: 2026-12-19 17:09]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/034_idonea_covers_her_basket.md [färdig: 2026-12-19 14:31]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/009_everybody_itches.md [färdig: 2026-12-19 14:29]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/006_one_foot_against_the_wall.md [färdig: 2026-12-19 10:45]

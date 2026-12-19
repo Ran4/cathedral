@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 67. The Provost rehearses a procession
 
-*Rites and small superstitions* · S · [Article n67](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n67) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/067.webp)
+*Rites and small superstitions* · S · [Article n67](index.html#n67) · [Sketch](sketches/067.webp)
 
 At the Waning on Fourth and Seventh, send four churchfolk in single
 file across the Gradine towards the west doors. Give them broom handles

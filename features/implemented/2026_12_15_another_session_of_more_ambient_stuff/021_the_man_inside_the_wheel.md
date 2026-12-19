@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 21. The man inside the wheel
 
-*Work you can watch* · S · Animation · [Article n21](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n21) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/021.webp)
+*Work you can watch* · S · Animation · [Article n21](index.html#n21) · [Sketch](sketches/021.webp)
 
 Fit a timber treadwheel to the existing crane in Coswald’s Yard. While Noll
 Limeburn works at Dayspring and Waning, match his steps to the wheel and

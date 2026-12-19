@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 86. Tobin’s lantern climbs before dawn
 
-*Up high and outside the walls* · S · [Article n86](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n86) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/086.webp)
+*Up high and outside the walls* · S · [Article n86](index.html#n86) · [Sketch](sketches/086.webp)
 
 At Kindling, let Tobin Hobbe’s yellow lantern emerge on the
 Lanthorn’s aisle roof and climb the north tower scaffold from #85.

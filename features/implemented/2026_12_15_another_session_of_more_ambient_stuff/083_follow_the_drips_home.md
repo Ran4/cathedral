@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 83. Follow the drips home
 
-*What yesterday left behind* · M · Animation · [Article n83](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n83) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/083.webp)
+*What yesterday left behind* · M · Animation · [Article n83](index.html#n83) · [Sketch](sketches/083.webp)
 
 At Dayspring and High Wick, follow people carrying water back from
 Ford Well and Chain Well. Leave a line of dark drops along the actual

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 98. One shadow, stranger, only one
 
-*The city notices you* · L · Simulation · [Article n98](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n98) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/098.webp)
+*The city notices you* · L · Simulation · [Article n98](index.html#n98) · [Sketch](sketches/098.webp)
 
 Late in the Waning, let the player cast a long shadow across the
 Wickmarket. Have two errand children run up from behind, stamp on

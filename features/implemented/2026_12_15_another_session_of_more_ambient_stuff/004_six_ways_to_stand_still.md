@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 4. Six ways to stand still
 
-*People stop being mannequins* · S · Animation · [Article n4](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n4) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/004.webp)
+*People stop being mannequins* · S · Animation · [Article n4](index.html#n4) · [Sketch](sketches/004.webp)
 
 Give standing residents six ways to rest their arms. In the Tallage,
 let Ewart Tarn hook his thumbs in his belt and the bench sergeant clasp

@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 97. The dog that followed the herring
 
-*The city notices you* · M · [Article n97](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n97) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/097.webp)
+*The city notices you* · M · [Article n97](index.html#n97) · [Sketch](sketches/097.webp)
 
 When the player buys herring on Maren’s Green, let a small white
 dog lift its head. Nearby dogs here and at the Wickmarket should

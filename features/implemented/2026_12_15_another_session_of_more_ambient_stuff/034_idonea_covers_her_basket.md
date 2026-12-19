@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-19)
 
 # 34. Idonea covers her basket
 
-*The market sells something* · M · Simulation · [Article n34](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n34) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/034.webp)
+*The market sells something* · M · Simulation · [Article n34](index.html#n34) · [Sketch](sketches/034.webp)
 
 At the mouth of the Draper’s Reach, show Idonea Pell selling pies from
 a basket on her arm. When Sergeant Havise Ashe approaches on her

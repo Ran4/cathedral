@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 88. The mill in the Wool Gate arch
 
-*Up high and outside the walls* · M · [Article n88](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n88) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/088.webp)
+*Up high and outside the walls* · M · [Article n88](index.html#n88) · [Sketch](sketches/088.webp)
 
 Frame a timber post mill in the Wool Gate arch as seen from the
 West Approach. Use the clearing left by #87 at (−33, 432).

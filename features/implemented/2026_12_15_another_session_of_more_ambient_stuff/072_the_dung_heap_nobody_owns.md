@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 72. The dung heap nobody owns
 
-*Small dramas, no quests* · S · [Article n72](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n72) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/072.webp)
+*Small dramas, no quests* · S · [Article n72](index.html#n72) · [Sketch](sketches/072.webp)
 
 Set a dung heap with a shovel sticking out of it beside the Three-Curb
 well off Cinder Row. Let flies buzz over it.

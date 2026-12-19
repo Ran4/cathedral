@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 30. A bread line, not a bread blob
 
-*The market sells something* · S · Simulation · [Article n30](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n30) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/030.webp)
+*The market sells something* · S · Simulation · [Article n30](index.html#n30) · [Sketch](sketches/030.webp)
 
 Give each buyer at Averil Quern’s Wickmarket board a walkable place about
 0.9 m behind the next. Face them toward the bread, let the last buyer stand

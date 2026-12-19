@@ -2,7 +2,7 @@ Status: Implemented and verified (2026-12-18)
 
 # 27. The stalls get legs and goods
 
-*The market sells something* · S · [Article n27](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n27) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/027.webp)
+*The market sells something* · S · [Article n27](index.html#n27) · [Sketch](sketches/027.webp)
 
 Build the 45 market stalls with a trestle, four posts and sagging cloth.
 Show candles, honeycombs and apples at the Wickmarket, and rows of herring
