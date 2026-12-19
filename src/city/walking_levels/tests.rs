@@ -100,7 +100,7 @@ fn the_low_shop_eave_clears_the_gallery_laterally_even_at_the_bridge_corner() {
 
 #[test]
 fn clearance_follows_the_rake_the_skew_and_the_body_through_a_turn() {
-    let check = |x, z, y| {
+    let check = |x: f32, z: f32, y: f32| {
         let p = Strip::rect(x - 0.01, x + 0.01, z - 0.01, z + 0.01);
         intersects_clearance(&p.corners().map(|q| q.to_array()), y, y)
     };
