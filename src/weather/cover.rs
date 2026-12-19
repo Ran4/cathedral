@@ -149,17 +149,6 @@ impl PrecipitationOcclusionMap {
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
 
-        // The Bellfoot stair porch is authored separately from the plan's
-        // building shells. Its generous roof rectangle is the named drive-mode
-        // acceptance point at the tower's foot.
-        map.rasterize_rect(
-            Vec2::new(28.3, -176.0),
-            Vec2::new(43.8, -158.0),
-            8.2,
-            CoverMaterial::Stone,
-            true,
-        );
-
         // The Tallage court stair's roof rakes up over the treads to a level
         // hood over the landing. Each 2 m row it crosses stops the rain at the
         // roof's uphill end in that row, so nobody on the row stands above it.
@@ -280,6 +269,13 @@ impl PrecipitationOcclusionMap {
             return CoverSample::default();
         };
         let mut sample = self.cells[index];
+        // A single cell can contain both a tread and open air. Sample the
+        // real horizontal sections at the drop, keeping the ground beneath.
+        if let Some((height, material)) = crate::city::walk_rain_surface(x, z) {
+            sample.impact_y = height;
+            sample.material = material;
+            sample.sheltered_listener = material != CoverMaterial::Open;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
@@ -494,6 +490,35 @@ mod tests {
             assert!(map.sample(point.x, point.z).impact_y > point.y);
         }
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
+    }
+
+    #[test]
+    fn bellfoot_rain_distinguishes_the_porch_the_walk_and_the_light_slot() {
+        use CoverMaterial::{Open, Stone, Timber};
+        let map = PrecipitationOcclusionMap::default();
+        for (x, z, y, material) in [
+            (37.5, -170.0, 3.24, Timber),
+            (37.5, -167.0, 4.20, Timber),
+            (40.5, -163.5, 2.765, Stone),
+            (40.5, -175.86, 8.71, Stone),
+            (41.4, -175.86, 8.71, Stone),
+            (33.0, -175.86, 8.71, Stone),
+        ] {
+            let surface = map.sample(x, z);
+            assert_eq!(surface.material, material);
+            assert!((surface.impact_y - y).abs() < 0.001, "{x}, {z}: {surface:?}");
+            assert!(map.is_sheltered(Vec3::new(x, y - 0.16, z)));
+            assert!(!map.is_sheltered(Vec3::new(x, y - 0.14, z)));
+            assert!(!map.is_sheltered(Vec3::new(x, y + 1.552, z)));
+        }
+        // The slot and the step adjoining it share a two-metre cell.
+        for (x, z) in [(38.82, -170.0), (33.0, -164.0), (28.8, -170.0)] {
+            let sample = map.sample(x, z);
+            assert_eq!(sample.material, Open, "{x}, {z}");
+            assert!(!sample.sheltered_listener);
+        }
+        assert_eq!(map.sample(39.1, -170.0).material, Stone);
+        assert!(crate::city::walk_rain_surface(-31.0, 161.0).is_none());
     }
 
     #[test]

@@ -41,6 +41,7 @@ mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
+mod walking_levels;
 pub(crate) mod wall_rest;
 pub mod water;
 mod willow;
@@ -382,6 +383,13 @@ fn build_city(
     let plan = plan::load();
     commands.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
     let doors = door_edges();
+    // A tower or shop may support the walk, but its working street door
+    // must keep its own approach on a different face.
+    debug_assert!(
+        doors
+            .iter()
+            .all(|(id, &edge)| walking_levels::reserved_edge(id, edge).is_none())
+    );
     let city_meshes = create_meshes(&mut meshes);
     let city_materials = create_materials(&asset_server, &mut materials, &mut glass_materials);
     water::drips::spawn(&mut commands, &mut meshes, &plan, &city_materials.water);
@@ -3664,6 +3672,15 @@ fn build_bellstand_belfry(
     );
 }
 
+/// Match the active walks only. Gradine still has its original ground and sky.
+pub(crate) fn walk_rain_surface(x: f32, z: f32) -> Option<(f32, crate::weather::CoverMaterial)> {
+    if x > 0.0 {
+        walking_levels::rain_surface(x, z)
+    } else {
+        None
+    }
+}
+
 /// Bellfoot Passage — the covered way at the foot of the Bellstand tower's
 /// external stair, after `bellfoot_passage_001.png`. A stone porch projects
 /// north from the tower's civic masonry into the bright Bellstand square: solid
@@ -3809,185 +3826,19 @@ fn build_bellfoot_passage(
     );
     stone.reset_brush();
 
-    // --- Mouth: oak posts, lintel, knee braces, stone header -------------
-    let post_half = 0.20_f32;
-    for px in [x_w, x_e] {
-        spawn_box_named(
-            commands,
-            city_meshes,
-            &materials.timber,
-            Vec3::new(px, (wall_top - 0.1) * 0.5, mouth_z),
-            Vec3::new(post_half * 2.0, wall_top - 0.1, post_half * 2.0),
-            "Bellfoot mouth post",
-        );
-        collision_world.add_box(
-            Vec3::new(px - post_half, 0.0, mouth_z - post_half),
-            Vec3::new(px + post_half, wall_top - 0.1, mouth_z + post_half),
-        );
-    }
-    spawn_box_named(
-        commands,
-        city_meshes,
-        &materials.timber,
-        Vec3::new((x_w + x_e) * 0.5, wall_top - 0.32, mouth_z),
-        Vec3::new(x_e - x_w + post_half * 2.0, 0.44, 0.4),
-        "Bellfoot mouth lintel",
-    );
-    // Knee braces from each post up to the lintel, in the plane of the mouth.
-    for (px, sign) in [(x_w, 1.0_f32), (x_e, -1.0)] {
-        let brace_len = 1.25_f32;
-        let dir = Vec3::new(
-            sign * std::f32::consts::FRAC_1_SQRT_2,
-            std::f32::consts::FRAC_1_SQRT_2,
-            0.0,
-        );
-        let center =
-            Vec3::new(px + sign * 0.42, wall_top - 0.95, mouth_z) + dir * (brace_len * 0.5);
-        spawn_mesh_named(
-            commands,
-            &city_meshes.cube,
-            &materials.timber,
-            Transform::from_translation(center)
-                .with_rotation(Quat::from_rotation_arc(Vec3::X, dir))
-                .with_scale(Vec3::new(brace_len, 0.16, 0.16)),
-            "Bellfoot mouth brace",
-        );
-    }
-    // Stone header/parapet over the mouth, carried on the walls.
-    stone.set_brush([0.84, 0.82, 0.77]);
-    ab(
-        &mut stone,
-        x_w - wall_th * 0.5,
-        x_e + wall_th * 0.5,
-        wall_top - 0.15,
-        wall_top + 0.55,
-        mouth_z - 0.2,
-        mouth_z + 0.18,
-    );
-    stone.reset_brush();
-
-    // Heavy oak tie-beams span the whole passage — the reference's thick
-    // timber bracing, and what the soffit boards hang from.
-    for z in [-166.6_f32, -171.4] {
-        spawn_box_named(
-            commands,
-            city_meshes,
-            &materials.timber,
-            Vec3::new((in_w + in_e) * 0.5, ceil_y - 0.14, z),
-            Vec3::new(in_e - in_w + 0.2, 0.26, 0.3),
-            "Bellfoot tie-beam",
-        );
-    }
-
-    // --- The great external stair over the east flank --------------------
-    // A solid stone flight: filled step blocks between stone stringer parapets,
-    // climbing the tower face to the watch door. Never floating treads over a
-    // plank — the earlier build read as a hollow wooden ramp.
-    let x_stair = 40.5_f32;
-    let stair_half = 1.55_f32;
-    let foot_z = -158.0_f32;
-    let foot_y = 0.1_f32;
-    let n_steps = 42_usize;
-    let going = 0.42_f32;
-    let rise = 0.205_f32;
-    let tread_z = |i: f32| foot_z - going * i; // north edge of tread i
-    let tread_y = |i: f32| foot_y + rise * i;
-    let top_z = tread_z(n_steps as f32);
-    let top_y = tread_y(n_steps as f32);
-    let span = Vec3::new(0.0, top_y - foot_y, top_z - foot_z);
-    let mid = Vec3::new(x_stair, (foot_y + top_y) * 0.5, (foot_z + top_z) * 0.5);
-    let rake = Quat::from_rotation_arc(Vec3::NEG_Z, span.normalize());
-    let flight_len = span.length();
-
-    // Broad bottom step where the flight lands in the square.
-    stone.set_brush([0.78, 0.76, 0.72]);
-    ab(
-        &mut stone,
-        x_stair - stair_half - 0.45,
-        x_stair + stair_half + 0.45,
-        -0.12,
-        foot_y + 0.04,
-        foot_z - 0.15,
-        foot_z + 0.85,
-    );
-    // Filled steps: each block reaches well below its own tread, so the flight
-    // is a solid mass with a corbelled stone soffit — no hollow underside.
-    stone.set_brush([0.83, 0.81, 0.77]);
-    for i in 0..n_steps {
-        let zc = tread_z(i as f32);
-        let yc = tread_y(i as f32);
-        ab(
-            &mut stone,
-            x_stair - stair_half,
-            x_stair + stair_half,
-            yc - 0.66,
-            yc,
-            zc - going - 0.03,
-            zc + 0.03,
-        );
-        collision_world.add_box(
-            Vec3::new(x_stair - stair_half, yc - 0.3, zc - going - 0.03),
-            Vec3::new(x_stair + stair_half, yc, zc + 0.03),
-        );
-    }
-    stone.reset_brush();
-
-    // Solid stone stringer parapets flanking the flight — the guard, and what
-    // hides the step ends.
-    for s in [-1.0_f32, 1.0] {
-        spawn_mesh_named(
-            commands,
-            &city_meshes.cube,
-            &materials.limestone,
-            Transform::from_translation(mid + Vec3::X * s * (stair_half + 0.18) + Vec3::Y * 0.26)
-                .with_rotation(rake)
-                .with_scale(Vec3::new(0.34, 1.25, flight_len + 0.2)),
-            "Bellfoot stair stringer",
-        );
-    }
-
-    // Landing against the tower face, and its collider.
-    stone.set_brush([0.83, 0.81, 0.77]);
-    ab(
-        &mut stone,
-        x_stair - stair_half,
-        x_stair + stair_half,
-        top_y - 0.75,
-        top_y,
-        face_z,
-        top_z + 0.1,
-    );
-    stone.reset_brush();
-    collision_world.add_box(
-        Vec3::new(x_stair - stair_half, top_y - 0.3, face_z),
-        Vec3::new(x_stair + stair_half, top_y, top_z + 0.1),
-    );
-
-    // Studded oak watch door set into the tower face above the landing.
-    boards.set_brush([0.24, 0.18, 0.13]);
-    ab(
-        &mut boards,
-        x_stair - 0.62,
-        x_stair + 0.62,
-        top_y + 0.05,
-        top_y + 2.15,
-        face_z - 0.18,
-        face_z - 0.02,
-    );
-    boards.reset_brush();
-    for dz in [-0.35_f32, 0.0, 0.35] {
-        for dy in [0.5_f32, 1.1, 1.7] {
-            ab(
-                &mut iron,
-                x_stair + dz - 0.04,
-                x_stair + dz + 0.04,
-                top_y + dy - 0.04,
-                top_y + dy + 0.04,
-                face_z - 0.22,
-                face_z - 0.16,
-            );
-        }
-    }
+    // The soffit belongs to the porch. Its outer edge must leave the
+    // rising flight free even after allowing for the player's shoulders.
+    debug_assert!(!walking_levels::intersects_clearance(
+        &[
+            [in_w, face_z],
+            [board_e, face_z],
+            [board_e, mouth_z],
+            [in_w, mouth_z],
+        ],
+        ceil_y,
+        ceil_y + 0.09,
+    ));
+    walking_levels::bellfoot(&mut stone, &mut boards, &mut iron, collision_world);
 
     // Rear porch door + a shallow relieving lintel, at ground under the stair.
     boards.set_brush([0.24, 0.18, 0.13]);
