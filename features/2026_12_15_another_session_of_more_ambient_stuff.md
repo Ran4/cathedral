@@ -20,6 +20,4 @@ TODO.md
 
 ## B
 
-- **9. Everybody itches** — *People stop being mannequins*
-- **34. Idonea covers her basket** — *The market sells something*
 - **100. Room for one more under the awning** — *The city notices you*

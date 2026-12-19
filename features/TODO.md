@@ -3,6 +3,8 @@
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
 features/2026_12_15_another_session_of_more_ambient_stuff/features/006_one_foot_against_the_wall.md ⟨solo⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/009_everybody_itches.md ⟨par 28⟩
+features/2026_12_15_another_session_of_more_ambient_stuff/features/034_idonea_covers_her_basket.md ⟨par 28⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
