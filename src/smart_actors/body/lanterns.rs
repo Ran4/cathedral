@@ -2,7 +2,7 @@
 //! The grip, swing and height come from the same joints as the real goods.
 
 use super::{
-    ARM_HANG_TILT_RAD, ActorView, BodyPoseState, BodyRig, ELBOW_BEND_RAD, GROUND_Y, OneShotGesture,
+    ARM_HANG_TILT_RAD, ActorView, BodyPoseState, BodyRig, ELBOW_BEND_RAD, GROUND_Y,
     PoseDeltas, PoseTier, TIER_B_DISTANCE_M, Wheelman, crowd_fade, merge_meshes,
 };
 use crate::{
@@ -87,19 +87,13 @@ pub(super) fn can_carry(state: &BodyPoseState) -> bool {
     // The blend handles stale samples. A reported stop wins immediately,
     // including the instant Noll steps off a still-turning wheel.
     state.tier != PoseTier::C
+        && !state.uses_stick()
         && state.walk_blend > 0.05
         && state
             .history
             .is_some_and(|g| g.speed > super::SETTLED_SPEED_MPS as f32)
-        && state.right_arm_target(state.last_eval).is_none()
-        && state.offer_blend <= 0.001
+        && state.right_hand_free()
         && state.talk_blend <= 0.001
-        && !state.dance
-        && state.dance_blend <= 0.001
-        && state.gesture.is_none_or(|g| {
-            matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead)
-                || state.last_eval >= g.started_at + f64::from(g.kind.duration_seconds())
-        })
 }
 
 pub(super) fn clear_hem(pose: &mut PoseDeltas) {

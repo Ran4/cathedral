@@ -415,7 +415,7 @@ impl LoreCharacterSheet {
             .unwrap_or_else(|| default_voice_key(&self.gender, &self.id));
         // The one place a body is composed: sheet facts in, a structured
         // appearance out, deterministic per id (`features/npc_bodies.md` §2).
-        let appearance = AppearanceSnapshot::compose(
+        let mut appearance = AppearanceSnapshot::compose(
             &self.id,
             &self.gender,
             self.age,
@@ -424,6 +424,7 @@ impl LoreCharacterSheet {
             &self.circumstances,
         )
         .with_bespoke(self.bespoke_appearance.clone());
+        appearance.limp = crate::gait::Limp::from_sheet(&self.id, &self.conditions);
         CharacterSheet {
             id: self.id,
             name: self.name,

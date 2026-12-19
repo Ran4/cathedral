@@ -27,6 +27,7 @@ pub mod error;
 pub mod event;
 pub mod fake;
 pub mod floor;
+pub mod gait;
 pub mod gesture;
 pub mod hoist;
 mod homes;

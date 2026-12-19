@@ -3,8 +3,8 @@
 //! [`AppearanceSnapshot`] is composed **once**, at character creation, from
 //! sheet facts — never per frame and never host-side — and then crosses the
 //! boundary verbatim on [`crate::ActorSnapshot`]. The host maps it to
-//! materials/meshes; the sim never reads it back, and nothing about it ever
-//! enters a prompt.
+//! materials/meshes. Movement shares the sheet's gait with the rig. Nothing
+//! about the snapshot enters a prompt.
 //!
 //! Determinism: everything here is a pure function of the character's authored
 //! facts and id (FNV-1a, not `DefaultHasher`, so the same cast dresses the same
@@ -81,6 +81,8 @@ pub struct AppearanceSnapshot {
     pub stature_pct: Option<u8>,
     #[serde(default, skip_serializing_if = "FaceAge::is_default")]
     pub face_age: FaceAge,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limp: Option<crate::gait::Limp>,
     pub outfit: OutfitClass,
     pub headgear: Headgear,
     /// Deterministic per-id tint seed (FNV-1a of the actor id). The host picks
@@ -104,6 +106,7 @@ impl Default for AppearanceSnapshot {
             build: Build::Male,
             stature_pct: None,
             face_age: FaceAge::default(),
+            limp: None,
             outfit: OutfitClass::Laborer,
             headgear: Headgear::None,
             palette_seed: 0,

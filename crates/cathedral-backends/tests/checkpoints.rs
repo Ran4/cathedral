@@ -7779,3 +7779,6 @@ mod one_shadow;
 
 #[path = "checkpoints/puppet_booth.rs"]
 mod puppet_booth;
+
+#[path = "checkpoints/limps.rs"]
+mod limps;

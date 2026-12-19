@@ -46,6 +46,7 @@ pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
 mod idle_arms;
 pub(super) mod lanterns;
+mod limps;
 mod needle;
 pub(super) mod one_shadow;
 pub(crate) mod pillory;
@@ -342,6 +343,7 @@ struct Portrait {
 #[derive(Resource)]
 pub(crate) struct BodyAssets {
     chapel: spare_shadow::ChapelAssets,
+    wood: limps::Wood,
     pelvis_mesh: Handle<Mesh>,
     torso_mesh: Handle<Mesh>,
     neck_mesh: Handle<Mesh>,
@@ -689,6 +691,7 @@ pub(crate) fn setup_body_assets(
 
     commands.insert_resource(BodyAssets {
         chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
+        wood: limps::Wood::new(&mut meshes, &mut materials),
         pelvis_mesh: meshes.add(pelvis_mesh()),
         torso_mesh: meshes.add(torso_mesh()),
         neck_mesh: meshes.add(neck_mesh()),
@@ -1133,9 +1136,19 @@ pub(super) fn spawn_body(
             .insert(Wheelman::new(left_foot, right_foot));
     }
 
-    commands
-        .entity(root)
-        .insert(BodyPoseState::new(actor_id, rest, appearance));
+    let mut state = BodyPoseState::new(actor_id, rest, appearance);
+    state.limp = appearance.limp.map(|gait| {
+        limps::Walk::new(
+            commands,
+            root,
+            assets,
+            gait,
+            [left_foot, right_foot],
+            right_shin,
+            fade,
+        )
+    });
+    commands.entity(root).insert(state);
 
     let rig = BodyRig {
         pelvis,
@@ -1639,6 +1652,7 @@ pub(crate) struct BodyPoseState {
     walk_blend: f32,
     yaw_rate: f32,
     history: Option<GaitHistory>,
+    limp: Option<Box<limps::Walk>>,
     tier: PoseTier,
     last_eval: f64,
     /// The parts currently hold exactly the rest pose, so an idle far-away
@@ -1692,6 +1706,22 @@ pub(crate) struct BodyPoseState {
 }
 
 impl BodyPoseState {
+    fn uses_stick(&self) -> bool {
+        self.limp.as_deref().is_some_and(limps::Walk::has_stick)
+    }
+
+    /// The lantern and the walking stick both yield to the same reaches.
+    fn right_hand_free(&self) -> bool {
+        self.right_arm_target(self.last_eval).is_none()
+            && self.offer_blend <= 0.001
+            && !self.dance
+            && self.dance_blend <= 0.001
+            && self.gesture.is_none_or(|g| {
+                matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead)
+                    || self.last_eval >= g.started_at + f64::from(g.kind.duration_seconds())
+            })
+    }
+
     /// An incidental glance must yield to the actor's current business.
     fn free_to_look(&self, now: f64) -> bool {
         self.tier == PoseTier::A
@@ -1730,6 +1760,7 @@ impl BodyPoseState {
             walk_blend: 0.0,
             yaw_rate: 0.0,
             history: None,
+            limp: None,
             // Spawned parts already stand in the rest pose; distant actors
             // then never get touched until they come into range.
             tier: PoseTier::C,
@@ -2841,7 +2872,10 @@ pub(crate) fn animate_body_pose(
         ),
         With<ActorView>,
     >,
-    mut parts: Query<&mut Transform, Without<ActorView>>,
+    (mut parts, mut visibility): (
+        Query<&mut Transform, Without<ActorView>>,
+        Query<&mut Visibility>,
+    ),
     mut palms: needle::Palms,
     #[cfg(debug_assertions)] shots: Query<(), Added<bevy::render::view::screenshot::Screenshot>>,
     mut frame: Local<u64>,
@@ -2863,6 +2897,8 @@ pub(crate) fn animate_body_pose(
     #[cfg(debug_assertions)]
     let show_hands =
         !shots.is_empty() && std::env::var("CATHEDRAL_DRIVE_IDLE_ARMS").as_deref() == Ok("1");
+    #[cfg(debug_assertions)]
+    let show_limps = !shots.is_empty() && limps::observing();
 
     // Tier A membership first: the cap needs the whole field ranked. The same
     // pass collects live eye points for speakers and their addressees,
@@ -2910,6 +2946,10 @@ pub(crate) fn animate_body_pose(
         if show_hands && state.tier == PoseTier::A {
             idle_arms::observe(actor_id, transform, &state, now);
         }
+        #[cfg(debug_assertions)]
+        if show_limps && state.tier == PoseTier::A && state.limp.is_some() {
+            limps::observe(actor_id, rig, &state, &parts, &visibility, now);
+        }
         let distance_sq = camera_position.distance_squared(transform.translation);
         let tier = if tier_a.contains(&entity) {
             PoseTier::A
@@ -2954,6 +2994,9 @@ pub(crate) fn animate_body_pose(
             PoseTier::C if seated.is_none() => {
                 // Leaving the animated tiers: settle to rest once, then stop
                 // writing entirely (the fade owns everything past 120 m).
+                if let Some(walk) = &mut state.limp {
+                    walk.settle(&mut parts, &mut visibility);
+                }
                 if !state.at_rest {
                     write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
                     state.at_rest = true;
@@ -2970,7 +3013,11 @@ pub(crate) fn animate_body_pose(
                 tier_b_count += 1;
                 // L0 only, every other frame; the parity is seeded so the
                 // skipped half of the crowd differs frame to frame.
-                if !lowering_hand && (frame.wrapping_add(u64::from(state.seed))) & 1 == 1 {
+                // A planted tip must follow even a skipped root sample.
+                if !lowering_hand
+                    && !state.uses_stick()
+                    && (frame.wrapping_add(u64::from(state.seed))) & 1 == 1
+                {
                     continue;
                 }
             }
@@ -3056,6 +3103,13 @@ pub(crate) fn animate_body_pose(
         let stature = state.rest.pelvis.scale.y;
         gait_phase /= stature;
         phase_rate /= stature;
+        if let Some(walk) = &state.limp {
+            // Left foot forward at contact. A pressed walker still stoops
+            // and draws in the knees, but the sim already sets the pace
+            // on each foot. An extra cycle here would swap the sore side.
+            gait_phase = walk.gait.cycles(f64::from(gait_phase)) as f32 + 0.25;
+            phase_rate = 0.;
+        }
         // The post is stationary. The operator's phase already counts
         // planks per stride, including backwards on the descent.
         if let Some((_, motion)) = tread {
@@ -3083,6 +3137,11 @@ pub(crate) fn animate_body_pose(
         } else {
             0.0
         };
+        if locomotion_weight <= 1e-3
+            && let Some(walk) = &mut state.limp
+        {
+            walk.settle(&mut parts, &mut visibility);
+        }
         if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 && tread.is_none() {
             if !state.at_rest {
                 write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
@@ -3105,6 +3164,17 @@ pub(crate) fn animate_body_pose(
                 now,
                 state.seed,
             );
+            if let Some(walk) = &mut state.limp {
+                // The torso can stagger over a planted shoe or stick.
+                walk.stride(
+                    &mut pose,
+                    &state.rest,
+                    &mut parts,
+                    gait_phase - 0.25,
+                    locomotion_weight,
+                    state.carriage.urgency,
+                );
+            }
         }
         if idle_weight > 1e-3 {
             apply_idle(&mut pose, idle_weight, now, state.seed, state.carriage);
@@ -3293,7 +3363,9 @@ pub(crate) fn animate_body_pose(
         } else if state.carry_target && !seated.is_some_and(seated::Seat::writing) {
             apply_carry(&mut pose, 1.0, state.carry_grip);
         }
-        if dark && tread.is_none() && lanterns::can_carry(state) {
+        if state.uses_stick() {
+            limps::support(state, transform, &mut pose, &mut parts, &mut visibility);
+        } else if dark && tread.is_none() && lanterns::can_carry(state) {
             lanterns::clear_hem(&mut pose);
         }
         write_pose(&mut parts, rig, &state.rest, &pose);
@@ -5879,13 +5951,14 @@ mod tests {
         let materials = app.world().resource::<Assets<StandardMaterial>>();
         // 7×4 outfit band + 7×4 hose band + 3 bespoke + a face and skin per portrait
         // + 6 hair + 1 leather + 4 headgear + 1 for the swaddles and stole.
-        assert_eq!(materials.len(), 71 + 2 * FACE_COUNT);
+        // Gile's stick and Cobb's wooden leg share one vertex-colour material.
+        assert_eq!(materials.len(), 72 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
         // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms,
         // the Needle's two extended fingers and Tobin's long sleeve.
-        assert_eq!(meshes.len(), 30);
+        assert_eq!(meshes.len(), 32); // also the stick and peg
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

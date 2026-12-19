@@ -1681,11 +1681,13 @@ impl Engine {
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
-        // Earlier saves carry the sheet age but can lack the derived stature
-        // or portrait group. Rebuild both before the first snapshot.
+        // Earlier saves can lack the derived stature, portrait group or
+        // gait. Recover them from the saved sheet before the first snapshot.
         for actor in world.characters.values_mut() {
             if let Some(lore) = &actor.sheet.lore {
                 actor.sheet.appearance.set_age(lore.age);
+                actor.sheet.appearance.limp =
+                    crate::gait::Limp::from_sheet(&actor.sheet.id, &lore.conditions);
             }
         }
         let mut startup_diagnostics = Vec::new();
