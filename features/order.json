@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/007_eleven_limps_each_its_own.md",
+            "when": "2026-12-19T0920"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/005_the_eight_who_sit_all_day.md",
+            "when": "2026-12-19T0919"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/012_the_candle_goes_up_to_bed.md",
+            "when": "2026-12-19T0915"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/045_the_oven_horn.md",
+            "when": "2026-12-19T0857"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/011_the_door_lets_its_owner_in.md",
             "when": "2026-12-19T0553"
         },
