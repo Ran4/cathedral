@@ -1,10 +1,11 @@
 //! The door lets its owner in. This is a projection like the puppets:
 //! the round, the movement samples, hearing and the save remain untouched.
 
+mod light;
 mod passage;
 
 #[cfg(debug_assertions)]
-pub(super) mod evidence;
+mod evidence;
 
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,14 @@ use bevy::{
 use cathedral_sim::{NavData, Vec3 as Point, round::home_doors::HomeRest};
 use passage::{Passage, Stage};
 use std::collections::VecDeque;
+
+pub(super) fn install(app: &mut App) {
+    app.init_resource::<HomeDoors>()
+        .add_message::<Contact>()
+        .add_systems(Update, light::spill);
+    #[cfg(debug_assertions)]
+    evidence::install(app);
+}
 
 #[derive(Clone, Copy, Debug, Message)]
 pub(crate) enum Contact {
@@ -157,6 +166,7 @@ pub(crate) struct DoorwayView<'w, 's> {
     >,
     leaves: Query<'w, 's, &'static mut Transform, (With<HomeLeaf>, Without<ActorView>)>,
     contacts: MessageWriter<'w, Contact>,
+    loads: MessageReader<'w, 's, WorldLoaded>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -164,34 +174,19 @@ pub(crate) fn animate(
     time: Res<Time>,
     engine: NonSend<LocalEngine>,
     mirror: Res<WorldMirror>,
-    mut loads: MessageReader<WorldLoaded>,
     thresholds: Option<Res<Thresholds>>,
     margin: Option<Res<CutMarginProfile>>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
     mut view: DoorwayView,
     mut doors: ResMut<HomeDoors>,
 ) {
-    let loaded = loads.read().count() > 0;
-    let Some(thresholds) = thresholds else { return };
     let doors = &mut *doors;
     let day = engine
         .world()
         .and_then(|w| w.current_time)
         .map(|t| t.game_days());
-    if loaded || day < doors.day {
-        for visit in doors.visits.values() {
-            if let Ok((.., mut visibility)) = view.people.get_mut(visit.actor) {
-                visibility.set_if_neq(Visibility::Inherited);
-            }
-        }
-        for (leaf, (door, _)) in &doors.moving {
-            if let Ok(mut root) = view.leaves.get_mut(*leaf) {
-                root.set_if_neq(door.pose(0.));
-            }
-        }
-        *doors = HomeDoors::default();
-    }
-    doors.day = day;
+    view.begin(doors, day);
+    let Some(thresholds) = thresholds else { return };
     let (Some(world), Some(round)) = (engine.world(), engine.round()) else {
         return;
     };
@@ -268,6 +263,24 @@ pub(crate) fn animate(
 }
 
 impl DoorwayView<'_, '_> {
+    fn begin(&mut self, doors: &mut HomeDoors, day: Option<f64>) {
+        if self.loads.read().count() == 0 && day >= doors.day {
+            doors.day = day;
+            return;
+        }
+        for visit in doors.visits.values() {
+            if let Ok((.., mut visibility)) = self.people.get_mut(visit.actor) {
+                visibility.set_if_neq(Visibility::Inherited);
+            }
+        }
+        for (leaf, (door, _)) in &doors.moving {
+            if let Ok(mut root) = self.leaves.get_mut(*leaf) {
+                root.set_if_neq(door.pose(0.));
+            }
+        }
+        *doors = HomeDoors { day, ..default() };
+    }
+
     fn present(
         &mut self,
         doors: &mut HomeDoors,

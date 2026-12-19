@@ -28,6 +28,7 @@ use std::{path::Path, time::Duration};
 const STEP: f32 = 0.05;
 
 fn present(mut view: DoorwayView, mut doors: ResMut<HomeDoors>) {
+    view.begin(&mut doors, None);
     view.present(&mut doors, &NAV, None, STEP, |_| NAV.node_point(939));
 }
 
@@ -342,10 +343,148 @@ fn the_same_rig_steps_inside_loses_its_label_light_and_focus_then_walks_out() {
 }
 
 #[test]
+fn the_visible_planks_catch_the_spill_and_go_dark_on_interruption_and_load() {
+    let id = ActorId("p000v".into());
+    let (mut app, _watch) = render_app(&id);
+    app.add_systems(Update, light::spill);
+    let actor = only::<ActorView>(&mut app);
+    let door = threshold(939);
+    let leaf = app.world_mut().spawn((HomeLeaf, door.pose(0.))).id();
+    let start = |app: &mut App| {
+        app.world_mut().resource_mut::<HomeDoors>().visits.insert(
+            id.clone(),
+            Visit {
+                actor,
+                leaf,
+                walk: at_door(false),
+                original: None,
+                stature: 1.,
+            },
+        );
+    };
+    let mut beams = app
+        .world_mut()
+        .query::<(&light::Spill, &SpotLight, &GlobalTransform)>();
+    let mut fully_open = false;
+    let mut sample = |app: &mut App| {
+        app.update();
+        let world = app.world();
+        let wood = world.get::<GlobalTransform>(leaf).unwrap();
+        let normal = wood.rotation() * Vec3::Z;
+        if normal.dot(door.out) > 0.999_999 {
+            assert_eq!(beams.iter(world).count(), 0);
+            return 0.;
+        }
+        let (mark, beam, lamp) = beams.single(world).unwrap();
+        fully_open |= normal.dot(door.out) < 0.02;
+        assert_eq!(mark.0, leaf);
+        assert!(!beam.shadow_maps_enabled && !beam.contact_shadows_enabled);
+        let aim = lamp.rotation() * Vec3::NEG_Z;
+        assert!(lamp.translation().y < 1.54 && -aim.y > beam.outer_angle.sin());
+        // The face of a middle plank and a rivet on the bottom strap.
+        // The source must be in front of both, even at the last 89°.
+        for point in [Vec3::new(0.52, 0.7, 0.034), Vec3::new(0.32, 0.38, 0.072)] {
+            let ray = wood.transform_point(point) - lamp.translation();
+            assert!(ray.dot(normal) < 0.);
+            assert!(ray.length() < beam.range);
+            assert!(ray.normalize().dot(aim) > beam.outer_angle.cos());
+        }
+        beam.intensity
+    };
+    start(&mut app);
+    let levels: Vec<_> = (0..60).map(|_| sample(&mut app)).collect();
+    let peak = levels.iter().copied().fold(0., f32::max);
+    assert!(peak > 0. && levels.last() == Some(&0.));
+    assert!(levels.windows(2).any(|p| p[0] > 0. && p[0] < p[1]));
+    assert!(levels.windows(2).any(|p| p[1] > 0. && p[1] < p[0]));
+
+    // Cancel a second arrival before the shoulders have clearance.
+    start(&mut app);
+    for _ in 0..6 {
+        sample(&mut app);
+    }
+    let rising = sample(&mut app);
+    assert!(rising > 0. && rising < peak);
+    app.world_mut()
+        .resource_mut::<HomeDoors>()
+        .visits
+        .get_mut(&id)
+        .unwrap()
+        .walk
+        .leave(&NAV, NAV.node_point(939));
+    let tail: Vec<_> = (0..12).map(|_| sample(&mut app)).collect();
+    assert!(tail[1] > 0. && tail[1] < tail[0] && tail.last() == Some(&0.));
+
+    start(&mut app);
+    for _ in 0..6 {
+        sample(&mut app);
+    }
+    assert!(sample(&mut app) > 0.);
+    app.world_mut().write_message(WorldLoaded);
+    sample(&mut app); // Last propagated frame of the old world.
+    assert_eq!(sample(&mut app), 0.);
+    assert!(fully_open);
+    assert!(app.world().resource::<HomeDoors>().moving.is_empty());
+}
+
+#[test]
+fn only_two_nearby_households_cast_light_even_when_housemates_queue() {
+    let mut app = App::new();
+    app.init_resource::<HomeDoors>()
+        .insert_resource(WorldClockState {
+            present: true,
+            brightness: 0.05,
+            ..default()
+        })
+        .add_systems(Update, light::spill);
+    let eye = NAV.node_point(3731).as_vec3();
+    app.world_mut()
+        .spawn((PlayerCamera, GlobalTransform::from_translation(eye)));
+    let other = app.world_mut().spawn(SpotLight::default()).id();
+    let original = app.world().get::<SpotLight>(other).unwrap().intensity;
+    // Three genuine nearby addresses and Grigor's distant street. Each
+    // leaf has two people waiting. No simulation or replacement roster.
+    let [near, next, third, far] = [3731, 3571, 2409, 939].map(|node| {
+        let door = threshold(node);
+        let leaf = app.world_mut().spawn((HomeLeaf, door.pose(1.))).id();
+        let mut swing = Swing::default();
+        swing.waiting.push_back(ActorId(format!("a{node}")));
+        swing.waiting.push_back(ActorId(format!("b{node}")));
+        swing.advance(1.);
+        app.world_mut()
+            .resource_mut::<HomeDoors>()
+            .moving
+            .insert(leaf, (door, swing));
+        leaf
+    });
+    let lit = |app: &mut App| {
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.get::<SpotLight>(other).unwrap().intensity, original);
+        let mut lights = world.query::<(&light::Spill, &SpotLight)>();
+        let mut leaves = HashSet::new();
+        for (marker, light) in lights.iter(world) {
+            assert!(light.intensity > 0. && light.range <= 1.9);
+            assert!(leaves.insert(marker.0));
+        }
+        assert!(leaves.len() <= 2 && !leaves.contains(&far));
+        leaves
+    };
+    let selected = lit(&mut app);
+    assert!(selected.contains(&near) && selected.contains(&next));
+    app.world_mut().entity_mut(near).despawn();
+    let selected = lit(&mut app);
+    assert!(selected.contains(&next) && selected.contains(&third));
+    app.world_mut().resource_mut::<WorldClockState>().brightness = 1.;
+    assert!(lit(&mut app).is_empty());
+}
+
+#[test]
 fn sleeping_housemates_share_the_swing_but_only_the_leader_emerges_and_the_latch_falls_once() {
     let mut app = App::new();
     app.init_resource::<HomeDoors>()
         .add_message::<Contact>()
+        .add_message::<WorldLoaded>()
         .add_systems(Update, (restore, present).chain());
     let leaf = app
         .world_mut()

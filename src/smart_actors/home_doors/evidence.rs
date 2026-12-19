@@ -7,7 +7,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 #[derive(Resource)]
 struct Housemates(Vec<String>);
 
-pub(in crate::smart_actors) fn install(app: &mut App) {
+pub(super) fn install(app: &mut App) {
     if std::env::var_os("CATHEDRAL_DRIVE").is_some()
         && [
             "CATHEDRAL_DRIVE_HOME_DOORS",
@@ -43,6 +43,7 @@ fn capture(
     eyes: Query<&GlobalTransform, With<PlayerCamera>>,
     actors: Query<(&ActorId, &GlobalTransform, &Visibility), With<ActorView>>,
     leaves: Query<&GlobalTransform, With<HomeLeaf>>,
+    spill: Query<(&light::Spill, &SpotLight)>,
     labels: Query<(&ActorNameLabel, &Visibility)>,
     mut taken: Local<HashSet<&'static str>>,
 ) {
@@ -73,6 +74,18 @@ fn capture(
         }
         let entry = thresholds.get(place.point);
         let stage = homes.visits.get(id).map(|v| v.walk.stage);
+        let angle = entry
+            .and_then(|(leaf, d)| {
+                Some(
+                    leaves
+                        .get(leaf)
+                        .ok()?
+                        .rotation()
+                        .angle_between(d.pose(0.).rotation)
+                        .to_degrees(),
+                )
+            })
+            .unwrap_or(0.);
         let mut frame = "drive";
         if shots.is_empty() {
             let Some((_, door)) = entry else { continue };
@@ -87,6 +100,18 @@ fn capture(
                     "approach11"
                 }
                 ("p000v", Some(Stage::Enter)) if crossing && clock.day == 2 => "enter11",
+                ("p000v", Some(Stage::Enter))
+                    if clock.day == 2 && (12.0..72.0).contains(&angle) =>
+                {
+                    "swing11"
+                }
+                ("p000v", Some(Stage::Inside))
+                    if clock.day == 2
+                        && taken.contains("enter11")
+                        && (5.0..63.0).contains(&angle) =>
+                {
+                    "closing11"
+                }
                 ("p000v", Some(Stage::Exit)) if crossing && clock.day == 3 => "out11",
                 (_, Some(Stage::Exit)) if crossing && pair.0.first() == Some(&id.0) => "resident11",
                 _ => continue,
@@ -102,25 +127,17 @@ fn capture(
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(path));
         }
-        let angle = entry
-            .and_then(|(leaf, d)| {
-                Some(
-                    leaves
-                        .get(leaf)
-                        .ok()?
-                        .rotation()
-                        .angle_between(d.pose(0.).rotation)
-                        .to_degrees(),
-                )
-            })
-            .unwrap_or(0.);
         let label = labels
             .iter()
             .any(|(l, vis)| l.0 == *id && *vis != Visibility::Hidden);
+        let lumens = entry
+            .and_then(|(leaf, _)| spill.iter().find(|(mark, _)| mark.0 == leaf))
+            .map_or(0., |(_, light)| light.intensity);
         debug!(target: "home_doors", seconds = time.elapsed_secs_f64(), frame = frame,
             day = clock.day, fraction = clock.fraction, office = clock.office.label(),
             scale = clock.scale, actor = id.0.as_str(), x = at.x, y = at.y, z = at.z,
             node = entry.map_or(0, |(_, d)| d.node), degrees = angle,
+            spill_lm = lumens, door_lights = spill.iter().count(), brightness = clock.brightness,
             stage = ?stage, hidden = *visibility == Visibility::Hidden, label = label,
             "Household at screenshot");
     }

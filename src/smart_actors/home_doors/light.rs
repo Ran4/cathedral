@@ -1,0 +1,86 @@
+//! A little reflected hearth light coming through the opening. The source
+//! sits just inside the latch jamb, on the street side of the moving wood.
+
+use super::{HomeDoors, HomeLeaf, PlayerCamera, Threshold};
+use crate::smart_actors::WorldClockState;
+use bevy::prelude::*;
+
+// The camera stays at daylight exposure. A smaller pool than a walker's
+// lantern, with the key directed across the boards instead of up the wall.
+const LUMENS: f32 = 410_000.;
+const LIMIT: usize = 2;
+
+#[derive(Component)]
+pub(super) struct Spill(pub(super) Entity);
+
+fn source(door: Threshold, intensity: f32) -> (SpotLight, Transform) {
+    let right = Vec3::Y.cross(door.out);
+    // Measure down from the lintel even over raised paving. The highest
+    // ray slopes down from 1.45 m, below the lowest pane at 1.54 m.
+    let at = door.sill + Vec3::Y * (door.height - 1.05) + right * 0.49 - door.out * 0.07;
+    let direction = -Vec3::Y - right * 0.58 - door.out * 0.27;
+    (
+        SpotLight {
+            color: Color::srgb(1., 0.74, 0.43),
+            intensity,
+            range: 1.9,
+            radius: 0.14,
+            inner_angle: 0.55,
+            outer_angle: 0.95,
+            shadow_maps_enabled: false,
+            contact_shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at).looking_to(direction, Vec3::Y),
+    )
+}
+
+// The hinge writes its local transform *after* propagation in PostUpdate.
+// Read the same swing in Update, before the next propagation. That way the
+// cone and leaf reach the renderer together, including the first shut
+// frame after an interruption, a rewind or a load.
+pub(super) fn spill(
+    mut commands: Commands,
+    doors: Res<HomeDoors>,
+    clock: Res<WorldClockState>,
+    camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    leaves: Query<(), With<HomeLeaf>>,
+    mut lights: Query<(Entity, &Spill, &mut SpotLight)>,
+) {
+    if doors.moving.is_empty() && lights.is_empty() {
+        return;
+    }
+    let mut nearby = Vec::new();
+    if clock.present
+        && clock.brightness < 0.42
+        && let Ok(eye) = camera.single()
+    {
+        let dark = ((0.42 - clock.brightness as f32) / 0.2).clamp(0., 1.);
+        // A shared leaf has just one aperture, however long its queue.
+        for (&leaf, (door, swing)) in &doors.moving {
+            let distance = eye.translation().distance(door.sill);
+            // A residual fraction of a degree can survive one last tick.
+            if distance < 14. && swing.amount > 0.02 && leaves.contains(leaf) {
+                let close = ((14. - distance) / 4.).min(1.);
+                let t = (swing.amount / 0.75).min(1.);
+                let intensity = LUMENS * dark * close * t * t * (3. - 2. * t);
+                nearby.push((distance, leaf, *door, intensity));
+            }
+        }
+        nearby.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.2.node.cmp(&b.2.node)));
+        nearby.truncate(LIMIT);
+    }
+    for (entity, marker, mut light) in &mut lights {
+        if let Some(i) = nearby.iter().position(|row| row.1 == marker.0) {
+            let intensity = nearby.swap_remove(i).3;
+            if light.intensity != intensity {
+                light.intensity = intensity;
+            }
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    for (_, leaf, door, intensity) in nearby {
+        commands.spawn((Spill(leaf), source(door, intensity)));
+    }
+}

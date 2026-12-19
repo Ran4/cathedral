@@ -658,8 +658,7 @@ impl Plugin for SmartActorsPlugin {
         let (handle, inbox, worker, engine) =
             local_engine::spawn(&self.config, &self.weather, &self.saves);
         app.insert_non_send(engine);
-        #[cfg(debug_assertions)]
-        home_doors::evidence::install(app);
+        home_doors::install(app);
         app.insert_resource(saving::SaveSlots {
             dir: self.saves.dir.clone(),
         });
@@ -670,8 +669,6 @@ impl Plugin for SmartActorsPlugin {
             .init_resource::<model::WorldMirror>()
             .init_resource::<clock::WorldClockState>()
             .init_resource::<model::MovementInbox>()
-            .init_resource::<home_doors::HomeDoors>()
-            .add_message::<home_doors::Contact>()
             .init_resource::<lamps::CityLamps>()
             .init_resource::<dogs::DogInbox>()
             // Owned by `CityPlugin`, which draws from it, but the drain writes
