@@ -1,9 +1,8 @@
-Status: Code ready (2026-12-19). Shared build, tests and street-level
-review pending.
+Status: Implemented and verified (2026-12-19)
 
 # 7. Eleven limps, each its own
 
-*People stop being mannequins* · M · [Article n7](../index.html#n7) · [Sketch](../sketches/007.webp)
+*People stop being mannequins* · M · [Article n7](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n7) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/007.webp)
 
 Give each of the eleven residents a gait that reflects their condition.
 Let Petronel Skell roll from side to side, Bertran Nett swing a stiff
@@ -58,7 +57,7 @@ inventory and facial choices already on each sheet.
   backend and private data. Check the actual clock, framing and movement
   at each capture. Exclude blank and repeated frames.
 
-## Implementation and verification plan
+## Implementation
 
 The sheet supplies one optional walk. Restore it from the stored conditions
 on older saves. The mover varies speed as weight transfers between feet.
@@ -69,17 +68,53 @@ rigid stick while the tip stays on one spot. Cobb's wooden leg occupies
 his right shin joint. Its end reaches the old sole line. The empty ankle
 stays available to #5, whose seated pose and rise write after locomotion.
 
-Use the `limps` filter across the workspace. The city test opens the
-shipped case on Bellday, day 7 at 07:00, checks all nine keepers, follows
-three residents and an ordinary carpenter, then restores an older save
-in memory midway through the walk. The body tests use actual portraits,
-clothes and limb transforms. Compare heel and toe height through two
-strides, check the hand, shaft and tip together, and check an offer, wave,
-distance cut and return to the weigher's standing pose.
+## Verification
 
-For the street review use the same clear Bellday opening. After warm-up
-take five views of Petronel down the lane and close up, four of Nett from
-the right and five of Tarn across the stick. Compare both sides of the
-roll, the straight knee on the outward swing and the ferrule at left
-footfall and in the air. Record the observed clock and stride phase for
-the selected frames. Retain the ticket here until the integrated review.
+All seven `limps` tests passed across the simulation and client. In
+`ambient-005-007-sim-20261219-07` (`a45af5b`, 119/119), the shipped case
+opened on Bellday, day 7 at 07:00 with 520 people, 514 on the round and
+all nine usual well keepers. At tick 160 of 300, the street test restored
+an in-memory checkpoint without `limp` or `face_age`. The public snapshot
+matched exactly. Petronel, Nett and Tarn varied their speed with the step.
+For each, distance from the stride agreed with travel to within 0.00001 m
+per full movement sample. Ansel Pell kept his usual 2.10 m/s.
+
+All 185 tests in `ambient-005-007-012-045-game-20261219-08` (`b1b6acc`)
+passed. The eleven bodies planted a sole or the peg within 1 mm of the
+ground. Over two strides, Tarn's stick tip and left sole stayed within
+1 mm of their respective planting points for 22 samples. In eight swing
+samples the tip cleared 45 mm and the sole cleared 22 mm. His hand stayed
+within 1 mm of the handle throughout. Offers, lamps, a gesture, ordinary
+walking, distant rest and the weigher's standing arms also passed.
+
+All four rises at 18:00 with #5 returned control to the individual walk.
+The first free step was 0.557 m from Crake's seat, 0.388 m from Hawser's,
+0.546 m from Pike's and 0.577 m from Quern's. Hawser kept one peg and one
+boot. The same view of Pike showed him seated with his tray at 17:59:23
+and walking clear of the stool and tray at 18:01:18.
+
+### Street review
+
+Both runs used the same hidden, silent debug build, private data, the
+fake backend, a discarded warm-up and a clear Bellday at 1×. Of the 14
+views in 08, a passer-by blocked the long view of Petronel. Her close
+views showed the roll through the shoulders and hood. The recorded
+lateral shift went from −8.46 cm at 07:18:57 (phase 0.299) through
+−0.64 cm at 07:19:40 to +5.03 cm at 07:20:06 (phase 0.920).
+
+Run 08 returned 1 because the captures missed Nett's outward swing and
+Tarn's high lift. `ambient-007-phases-20261219-09` reused the verified
+binary and sampled those two walks at different times. All four phase
+checks passed. Of 27 views, `nett12` was obstructed. The remaining
+views included four clear outward swings and six lifts.
+
+- At 07:20:47 (`nett6`, phase 0.115) Nett's right knee was straight
+  while the left bent 46.2°. At 07:22:45 (`nett9`, phase 0.411) the
+  front view showed the right boot coming round with the knee still
+  straight and the left bent 38.4°.
+- Tarn planted the stick at 07:27:29 (`tarn4`, phase 0.494). Sunlight
+  separated the tip from its shadow at 07:29:26 (`tarn7`, 7.53 cm
+  clear). At 07:30:08 (`tarn8`, phase 0.774) the measured clearance was
+  7.89 cm. At 07:30:38 (`tarn9`, phase 0.181) the tip was back on the
+  ground. These views sample several steps. The body test follows each
+  contact frame by frame through the supporting half of the stride.
