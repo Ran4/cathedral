@@ -39,12 +39,20 @@ fn opening(case: bool) -> City {
             "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
         ]
     );
+    // Both openings bind stalls before installing any case. On Highmarket
+    // Coswald's Yard takes Gude first, leaving Ede to keep the badge stall.
+    assert_eq!(clock(&city).weekday, cathedral_sim::Weekday::Highmarket);
     for (name, who) in [
         ("The Hungry Ox pot", "g5brt"),
-        ("The Gradine badge stall", "p0014"),
+        ("The Coswald's Yard stall", "p0014"),
+        ("The Gradine badge stall", "p0012"),
     ] {
         let stall = round.stalls().iter().find(|s| s.name == name).unwrap();
-        assert_eq!(stall.vendor.as_ref().unwrap().as_str(), who);
+        assert_eq!(
+            stall.vendor.as_ref().map(ActorId::as_str),
+            Some(who),
+            "{name}, case={case}"
+        );
     }
     city
 }
