@@ -54,6 +54,22 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/011_the_door_lets_its_owner_in.md",
+            "when": "2026-12-19T0553"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/004_six_ways_to_stand_still.md",
+            "when": "2026-12-19T0348"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/002_a_womans_face_on_a_woman.md",
+            "when": "2026-12-19T0208"
+        },
+        {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/037_swallows_at_hat_height_before_rain.md",
+            "when": "2026-12-19T0208"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/074_the_thin_ox_puppet_booth.md",
             "when": "2026-12-19T0018"
         },

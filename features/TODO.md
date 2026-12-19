@@ -2,10 +2,6 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/2026_12_15_another_session_of_more_ambient_stuff.md <- låt denna ligga överst till allt är klart i den
-features/2026_12_15_another_session_of_more_ambient_stuff/features/011_the_door_lets_its_owner_in.md ⟨par 24⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/002_a_womans_face_on_a_woman.md ⟨par 24⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/004_six_ways_to_stand_still.md ⟨par 25⟩
-features/2026_12_15_another_session_of_more_ambient_stuff/features/037_swallows_at_hat_height_before_rain.md ⟨par 25⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/005_the_eight_who_sit_all_day.md ⟨par 26⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/007_eleven_limps_each_its_own.md ⟨par 26⟩
 features/2026_12_15_another_session_of_more_ambient_stuff/features/012_the_candle_goes_up_to_bed.md ⟨par 27⟩
@@ -15,6 +11,10 @@ features/2026_12_15_another_session_of_more_ambient_stuff/features/045_the_oven_
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/011_the_door_lets_its_owner_in.md [färdig: 2026-12-19 05:53]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/004_six_ways_to_stand_still.md [färdig: 2026-12-19 03:48]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/002_a_womans_face_on_a_woman.md [färdig: 2026-12-19 02:08]
+features/implemented/2026_12_15_another_session_of_more_ambient_stuff/037_swallows_at_hat_height_before_rain.md [färdig: 2026-12-19 02:08]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/074_the_thin_ox_puppet_booth.md [färdig: 2026-12-19 00:18]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/099_the_ox_goes_quiet.md [färdig: 2026-12-19 00:16]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff/091_a_fishing_rod_on_the_eel_bridge.md [färdig: 2026-12-19 00:13]
