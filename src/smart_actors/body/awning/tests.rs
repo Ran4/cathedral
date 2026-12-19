@@ -240,3 +240,42 @@ fn the_basket_linen_offers_custody_and_deliberate_gestures_keep_their_arms() {
     state.start_gesture(OneShotGesture::Point, Some(at), 1.);
     assert!(!ready(&state));
 }
+
+#[test]
+fn the_bellfoot_approach_is_open_until_a_real_roof_and_other_cover_still_counts() {
+    let mut world = sim::World::new();
+    let map = PrecipitationOcclusionMap::default();
+    let data = include_str!("../../../../assets/world/shelters.json");
+    world.shelters = std::sync::Arc::new(sim::ShelterMap::from_json_str(data).unwrap());
+    let roof = Roof::Bellfoot;
+    let exposure = |p, w: &sim::World| roof.exposure(p, &map, roof.other_cover(p, w));
+    for (p, expected) in [
+        (vec3(38.2, 1.56, -159.), Exposure::Open),
+        (vec3(38.2, 1.56, -163.31), Exposure::Open),
+        (vec3(38.2, 1.56, -163.32), Exposure::OtherCover),
+        (vec3(38.2, 1.56, -163.51), Exposure::Inside),
+        (vec3(33.25, 1.56, -165.99), Exposure::Open),
+        (vec3(33.25, 1.56, -166.), Exposure::OtherCover),
+        (vec3(37.5, 1.56, -167.), Exposure::Inside),
+        (vec3(37.5, 5.752, -167.), Exposure::Open),
+        (vec3(41.4, 10.262, -175.86), Exposure::Open),
+    ] {
+        assert!(world.is_sheltered((p - Vec3::Y * EYE_OFFSET).as_dvec3()));
+        assert!(exposure(p, &world) == expected, "{p:?}");
+        if p.y > 3. {
+            assert!(Roof::nearby(p).is_none());
+        }
+    }
+    let mut data: serde_json::Value = serde_json::from_str(data).unwrap();
+    let shelters = data["shelters"].as_array_mut().unwrap();
+    let mut overlapping = shelters
+        .iter()
+        .find(|s| s["id"] == roof.id())
+        .unwrap()
+        .clone();
+    overlapping["id"] = "other".into();
+    shelters.push(overlapping);
+    world.shelters =
+        std::sync::Arc::new(sim::ShelterMap::from_json_str(&data.to_string()).unwrap());
+    assert!(exposure(vec3(38.2, 1.56, -159.), &world) == Exposure::OtherCover);
+}

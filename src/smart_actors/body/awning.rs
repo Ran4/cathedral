@@ -89,6 +89,24 @@ impl Roof {
         inside && cover.is_sheltered(p)
     }
 
+    // The survey polygon also includes open approaches. Trust the physical
+    // cover map for this one roof, retaining every other shelter and room.
+    fn other_cover(self, eyes: Vec3, world: &sim::World) -> bool {
+        let body = (eyes - Vec3::Y * EYE_OFFSET).as_dvec3();
+        if self != Self::Bellfoot {
+            return world.is_sheltered(body);
+        }
+        world
+            .shelters
+            .shelters()
+            .iter()
+            .any(|s| s.id != self.id() && s.contains(body))
+            || world
+                .nav
+                .as_ref()
+                .is_some_and(|nav| nav.rooms().space_of(body).is_some())
+    }
+
     fn exposure(self, eyes: Vec3, map: &PrecipitationOcclusionMap, covered: bool) -> Exposure {
         if self.under(eyes, map) {
             Exposure::Inside
@@ -422,11 +440,7 @@ fn notice(
         welcome.suspend();
         return;
     };
-    let exposure = roof.exposure(
-        eyes,
-        &cover,
-        world.is_sheltered((eyes - Vec3::Y * EYE_OFFSET).as_dvec3()),
-    );
+    let exposure = roof.exposure(eyes, &cover, roof.other_cover(eyes, world));
     // Scan only when an invitation or a look is possible. Keep the
     // authoritative claims and the visible bodies in agreement.
     let company = actors
