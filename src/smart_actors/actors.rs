@@ -631,6 +631,11 @@ pub(crate) fn position_actor_name_labels(
         {
             continue;
         }
+        // Test a handful of nearby anchors before the label cap. A name
+        // behind the walk should not take a slot from someone in plain view.
+        if crate::city::walk_hides_name(camera_position, position) {
+            continue;
+        }
         nearest.push((&anchor.0, position, stranger, distance_squared));
     }
     nearest.sort_unstable_by(|left, right| {
@@ -812,6 +817,9 @@ fn nearest_name_anchor_ids(
             {
                 return None;
             }
+            if crate::city::walk_hides_name(camera_position, *position) {
+                return None;
+            }
             Some((actor_id, distance_squared))
         })
         .collect();
@@ -862,6 +870,96 @@ mod tests {
         // The short arc at t=0.5 lands just past ±π (equivalently ∓π), never 0.
         let mid = lerp_angle(-0.9 * PI, 0.9 * PI, 0.5);
         assert!(mid.abs() > 0.99 * PI, "took the long way: {mid}");
+    }
+
+    #[test]
+    fn a_name_disappears_behind_the_walk_and_returns_over_the_square() {
+        use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+
+        // Use the actual projection pass, including changes back to visible on
+        // the same UI entity. The camera always looks straight at the anchor.
+        let mut app = App::new();
+        app.init_resource::<WorldMirror>()
+            .add_systems(Update, position_actor_name_labels);
+        let id = ActorId("resident".into());
+        let target = Vec3::new(18.64266, 1.81, -173.89162);
+        let world = app.world_mut();
+        let anchor = world
+            .spawn((
+                NameAnchor(id.clone()),
+                GlobalTransform::from_translation(target),
+            ))
+            .id();
+        let label = world
+            .spawn((
+                ActorNameLabel(id),
+                Node::default(),
+                Visibility::Hidden,
+                TextColor::default(),
+                BackgroundColor::default(),
+                TextShadow::default(),
+            ))
+            .id();
+        let camera = world
+            .spawn((
+                PlayerCamera,
+                Camera {
+                    computed: ComputedCameraValues {
+                        target_info: Some(RenderTargetInfo {
+                            physical_size: UVec2::new(1920, 1080),
+                            scale_factor: 1.,
+                        }),
+                        clip_from_view: Mat4::perspective_infinite_reverse_rh(
+                            70_f32.to_radians(),
+                            16. / 9.,
+                            0.1,
+                        ),
+                        ..default()
+                    },
+                    ..default()
+                },
+                GlobalTransform::default(),
+            ))
+            .id();
+        let mut check = |eye: Vec3, name: Vec3, expected: Visibility| {
+            let at = Transform::from_translation(eye).looking_at(name, Vec3::Y);
+            app.world_mut()
+                .entity_mut(camera)
+                .insert(GlobalTransform::from(at));
+            app.world_mut()
+                .entity_mut(anchor)
+                .insert(GlobalTransform::from_translation(name));
+            app.update();
+            assert_eq!(
+                *app.world().get::<Visibility>(label).unwrap(),
+                expected,
+                "{eye}"
+            );
+        };
+        use Visibility::{Hidden, Inherited};
+        check(Vec3::new(41.4, 1.552, -175.86), target, Inherited);
+        check(Vec3::new(41.4, 10.262, -175.86), target, Hidden);
+        check(Vec3::new(39.15, 10.262, -175.56), target, Hidden);
+        check(Vec3::new(36.86, 10.262, -175.55), target, Hidden);
+        check(Vec3::new(33.20, 10.262, -175.55), target, Inherited);
+        check(Vec3::new(33.20, 1.552, -175.55), target, Inherited);
+        check(
+            Vec3::new(36.5, 10.262, -175.64),
+            Vec3::new(36.5, 7.7, -173.),
+            Inherited,
+        );
+        // From the crossing, a ground-level anchor is behind the second
+        // timber tread, then in the open after a few steps to the side.
+        let across = Vec3::new(24.125, 1.81, -171.125);
+        check(Vec3::new(37.5, 5.752, -167.), across, Hidden);
+        check(Vec3::new(33.702_732, 5.752, -167.), across, Inherited);
+        // Identical ray in a different street crosses no such walk.
+        let other = Vec3::X * 100.;
+        check(
+            Vec3::new(41.4, 10.262, -175.86) + other,
+            target + other,
+            Inherited,
+        );
     }
 
     #[test]

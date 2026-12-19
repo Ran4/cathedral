@@ -3672,6 +3672,12 @@ fn build_bellstand_belfry(
     );
 }
 
+/// Only opaque decks and return treads hide a projected name.
+/// Keep this separate from interaction, focus and the weather raster.
+pub(crate) fn walk_hides_name(eye: Vec3, anchor: Vec3) -> bool {
+    walking_levels::bellfoot_deck_between(eye, anchor)
+}
+
 /// Match the active walks only. Gradine still has its original ground and sky.
 pub(crate) fn walk_rain_surface(x: f32, z: f32) -> Option<(f32, crate::weather::CoverMaterial)> {
     if x > 0.0 {
@@ -11579,6 +11585,21 @@ mod tests {
             .iter(world)
             .count();
         assert!(count > 150, "expected authored details, got {count}");
+        let triangles: usize = world
+            .resource::<Assets<Mesh>>()
+            .iter()
+            .map(|(_, mesh)| mesh)
+            .filter(|mesh| mesh.primitive_topology() == PrimitiveTopology::TriangleList)
+            .map(|mesh| {
+                mesh.indices()
+                    .map_or_else(|| mesh.count_vertices(), |i| i.len())
+                    / 3
+            })
+            .sum();
+        let solids = world.resource::<CollisionWorld>().len();
+        eprintln!(
+            "Built city: {count} mesh entities, {triangles} unique mesh triangles, {solids} solids"
+        );
         // Each material batch is split into ~128 m ground tiles so culling
         // works (2026-07 perf work): ~2,600 tiles today. The ceiling guards
         // against regressing to per-feature entities (tens of thousands), not
