@@ -224,7 +224,6 @@ fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
     eprintln!(
         "M1B Bellfoot: {triangles} triangles in existing batches, {solids} solids including both walls"
     );
-    assert!(triangles < 15_000 && solids < 250);
     let band = world.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
     assert_eq!(band.len(), 14);
     let export: serde_json::Value = serde_json::from_str(include_str!(
@@ -254,6 +253,34 @@ fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
             assert!(nav.is_walkable(x as f64, z as f64));
             assert!(!world.blocks_walk_band(x, z, WALK_BAND_LO, WALK_BAND_HI));
         }
+    }
+    assert!(triangles < 15_000 && solids < 250);
+}
+
+#[test]
+fn all_three_upper_grips_stop_rays_on_the_beam_including_the_joints() {
+    let (world, _) = bell_geometry();
+    for (x, dir) in [(32.40, Vec3::NEG_X), (34.20, Vec3::X), (39.20, Vec3::NEG_X)] {
+        for n in 1..19 * 8 {
+            let t = n as f32 / (19. * 8.);
+            let axis = vec3(x, MID + 0.205 + 1.30 + 4.305 * t, -168. - 6.72 * t);
+            assert!(
+                world.nearest_ray_hit(axis, dir, 0.30).is_some(),
+                "gap at {axis:?}"
+            );
+            assert!(
+                world
+                    .nearest_ray_hit(axis + Vec3::Y * 0.232, dir, 0.30)
+                    .is_none(),
+                "above the grip at {axis:?}"
+            );
+        }
+        // A ray between the two first upright posts clears the timber.
+        assert!(
+            world
+                .nearest_ray_hit(vec3(x, 5.61, -168.41), dir, 0.30)
+                .is_none()
+        );
     }
 }
 

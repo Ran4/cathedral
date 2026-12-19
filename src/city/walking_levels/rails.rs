@@ -167,8 +167,8 @@ impl Builder<'_> {
                 run.tread(i - 1).y + if run == Run::Shop { 0.18 } else { 0.205 }
             }
         };
-        // One continuous rail in the mesh. Each horizontal collision slice
-        // tracks its rise to within half a riser. No full-height curtain.
+        // One continuous rail in the mesh. Keep the space between uprights
+        // open for sight lines down into the passage.
         let a = run.rail_point(side, first);
         let b = run.rail_point(side, end);
         self.oak_tint(1.55);
@@ -205,10 +205,37 @@ impl Builder<'_> {
                 0.16,
             );
         }
+        let upper_flight = matches!(run, Run::Tower | Run::Outside);
+        if upper_flight {
+            // These three beams rise continuously by 4.305 m. Partition
+            // by beam rise, independently of the 21 steps and their posts.
+            // A 14 cm beam at this pitch has 8.3 cm half-depth on a
+            // vertical cut. Nineteen boxes follow the axis everywhere,
+            // with <15 cm worst edge error (formerly 16.7 cm below it).
+            let rail = run.edge(side, first, end);
+            let rise = height(end) - height(first);
+            let count = (rise / 0.23).ceil() as usize;
+            let axis = |t: f32| height(first) + TOP + rise * t;
+            // Overlap by the skin at internal seams. A horizontal ray
+            // exactly on the end face of a box runs parallel to that face.
+            let length = rail.length(false);
+            for n in 0..count {
+                let t0 = n as f32 / count as f32;
+                let t1 = (n + 1) as f32 / count as f32;
+                rail.slice(
+                    false,
+                    (length * (1. - t1) - 0.002).max(0.),
+                    (length * (1. - t0) + 0.002).min(length),
+                )
+                .solid(self.world, axis(t0) - 0.002, axis(t1) + 0.002);
+            }
+        }
         for i in first..end {
             let p = run.edge(side, i, i + 1);
             let y = height(i);
-            p.solid(self.world, y + TOP - 0.045, y + TOP + 0.20);
+            if !upper_flight {
+                p.solid(self.world, y + TOP - 0.045, y + TOP + 0.20);
+            }
             if cantilever {
                 continue;
             }
