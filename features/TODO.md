@@ -1,7 +1,7 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/vertikalitet.md
+features/vertikalitet.md ⟨par 34⟩
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩
@@ -10,7 +10,9 @@ features/vertikalitet/M4A_sluice.md ⟨par 31⟩
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
-features/bildsprak_malad_kalk_och_blyglas.md
+features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
+features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩
+features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
