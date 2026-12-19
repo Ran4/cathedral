@@ -4,7 +4,7 @@
 
 use super::{
     joinery::{Builder, beam, block},
-    layout::{BELL, MID, PORCH, Run, Strip, WATCH},
+    layout::{BELL, Floor, MID, PORCH, Run, Strip, WATCH},
     rails::Rail,
 };
 use crate::{
@@ -29,13 +29,15 @@ pub(in crate::city) fn bellfoot(
         oak: [5.6, 4.7, 3.8],
     };
     mouth(&mut b);
+    b.iron.set_brush([2.62, 2.45, 2.19]);
     for run in Run::BELL {
         b.steps(run);
         b.flight_rails(run);
     }
-    for deck in BELL {
-        b.deck(deck, true);
-    }
+    let [crossing, walk, reveal] = BELL;
+    crosswalk(&mut b, crossing);
+    b.deck(walk, true);
+    b.deck(reveal, true);
     support(&mut b);
     // Leave three breaks, one at the lower approach and one at each upper
     // flight. The cap of the stone cheek leads straight into the oak grip.
@@ -59,14 +61,83 @@ pub(in crate::city) fn bellfoot(
     b.reset();
 }
 
+/// Broad through stones at the foot and occasional two-piece repairs among
+/// the three-piece rows. The most worn nosing lies on the main walking line.
+pub(super) fn nosings(stone: &mut MeshData, p: Strip, bed: f32, top: f32, i: usize) {
+    let split = (i * 3 + i / 3) % 7;
+    let off = ((i * 5 + i / 2) % 9) as f32 * 0.014;
+    let cuts = if i == 0 {
+        [0., 1., 1., 1.]
+    } else if split < 3 {
+        let seam = if split == 1 { 0.62 - off } else { 0.29 + off };
+        [0., seam, 1., 1.]
+    } else {
+        [0., 0.19 + off, 0.63 + off, 1.]
+    };
+    for (j, ends) in cuts.windows(2).enumerate() {
+        if ends[0] == ends[1] {
+            break;
+        }
+        let middle = ends[0] < 0.5 && ends[1] > 0.5;
+        let tone = if middle { 0.94 } else { 0.78 } + ((i + 3 * j) % 5) as f32 * 0.032;
+        stone.set_brush([tone, tone - 0.031, tone - 0.083]);
+        let piece = p.slice(true, p.length(true) * ends[0], p.length(true) * ends[1]);
+        let bevel = if middle { 0.018 + off * 0.06 } else { 0.009 };
+        block(stone, piece, bed, top, bevel);
+    }
+}
+
+/// Long oak boards run towards the side stair. Stagger the butt joints
+/// over the west wall, the rib and the stair bearing. This is the one
+/// place where the grain of the floor leads across the two flights.
+fn crosswalk(b: &mut Builder<'_>, deck: Floor) {
+    deck.solid(b.world);
+    let p = deck.plan;
+    let bed = deck.y - 0.07;
+    b.oak_tint(1.34);
+    block(b.wood, p, deck.bottom, bed, 0.);
+    let pitch = p.length(false) / 7.;
+    for i in 0..7 {
+        let row = p.slice(false, pitch * i as f32, pitch * (i + 1) as f32);
+        let joints = if i % 2 == 0 {
+            [p.x0, 34.66, 38.56, p.x1]
+        } else {
+            [p.x0, 34.91, 40.30, p.x1]
+        };
+        for (j, ends) in joints.windows(2).enumerate() {
+            let wear = if i == 0 || i == 6 { 0.89 } else { 1.26 };
+            b.oak_tint(wear + ((5 * i + j * 2) % 7) as f32 * 0.055);
+            block(
+                b.wood,
+                Strip {
+                    x0: ends[0],
+                    x1: ends[1],
+                    ..row
+                },
+                bed,
+                deck.y,
+                0.009,
+            );
+        }
+    }
+}
+
 fn mouth(b: &mut Builder<'_>) {
     // Match old band footprints 328/329 exactly, including their order.
     // The eastern post used to run up through tread 12 to Y 3.85.
-    b.oak_tint(0.82);
     for (x, y) in [(34.8_f32, 3.85), (40.3, Run::Porch.tread(12).bottom)] {
         let p = Strip::rect(x - 0.20, x + 0.20, -163.5 - 0.20, -163.5 + 0.20);
-        block(b.wood, p, 0., y, 0.008);
         p.solid(b.world, 0., y);
+        // Keep the timber out of the wet. From the square the dressed
+        // stone reads against both the paving and the shaded oak. The
+        // outside of the shoe is the original post footprint throughout.
+        b.stone.set_brush([0.71, 0.68, 0.62]);
+        block(b.stone, p, 0., 0.145, 0.008);
+        b.stone.set_brush([1.06, 1.01, 0.92]);
+        block(b.stone, p, 0.145, 0.59, 0.024);
+        let post = p.slice(true, 0.025, 0.375).slice(false, 0.025, 0.375);
+        b.oak_tint(1.46);
+        block(b.wood, post, 0.59, y.min(3.41), 0.);
     }
 
     // The city owns the two walls and draws the boards and longitudinal
@@ -79,16 +150,18 @@ fn mouth(b: &mut Builder<'_>) {
     block(b.stone, head.plan, head.bottom, head.y - 0.11, 0.01);
     b.stone.set_brush([0.95, 0.91, 0.83]);
     block(b.stone, head.plan, head.y - 0.11, head.y, 0.025);
-    b.oak_tint(0.86);
+    b.oak_tint(1.65);
     for tie in [spine, first, second] {
         block(b.wood, tie.plan, tie.bottom, tie.y, 0.008);
     }
 
     // Return the header along the rib to a shoe under the crosswalk. The
     // shorter eastern post now carries a projecting sole beneath the stair.
+    b.oak_tint(1.16);
     let lintel = Strip::rect(34.60, 38.72, -163.70, -163.30);
     block(b.wood, lintel, 3.41, 3.80, 0.012);
     lintel.solid(b.world, 3.41, 3.80);
+    b.oak_tint(1.79);
     for (p, lo, hi) in [
         (Strip::rect(38.45, 40.31, -163.66, -163.34), 2.09, 2.25),
         (Strip::rect(38.45, 38.72, -163.68, -163.32), 2.25, 3.41),
@@ -97,6 +170,16 @@ fn mouth(b: &mut Builder<'_>) {
         block(b.wood, p, lo, hi, 0.008);
         p.solid(b.world, lo, hi);
     }
+    // The inside of this elbow is seen against the bright opening. Seat
+    // the short knee above the sole, within the slot beside the stair.
+    b.oak_tint(2.52);
+    beam(
+        b.wood,
+        vec3(38.60, 2.69, -163.50),
+        vec3(38.99, 2.17, -163.50),
+        0.23,
+        0.147,
+    );
     // A broad segmental ring, set back from the posted wall. The low end
     // springs to the right of the main walking line, under the stone stair.
     b.stone.set_brush([0.73, 0.69, 0.61]);
@@ -105,7 +188,7 @@ fn mouth(b: &mut Builder<'_>) {
         vec2(0., -163.49),
         Vec2::X,
         Vec2::Y,
-        35.01,
+        34.96, // house the springing 15 mm into the western post
         38.57,
         2.38,
         2.96,
@@ -155,13 +238,14 @@ fn support(b: &mut Builder<'_>) {
             0.014,
         );
     }
-    b.oak_tint(0.94);
+    b.oak_tint(1.46);
     // End girder of the watch walk and a return beam on the upper edge of
     // the crosswalk. Two raking stringers lap each of their seats.
     for (y, z) in [(8.29, -175.25), (3.83, -167.72)] {
         beam(b.wood, vec3(32.18, y, z), vec3(42.02, y, z), 0.29, 0.26);
     }
     for x in [32.34, 34.26, 39.14, 41.86] {
+        b.oak_tint(if x < 35. { 1.95 } else { 1.31 });
         beam(
             b.wood,
             vec3(x, 3.69, -167.55),
@@ -192,7 +276,9 @@ fn support(b: &mut Builder<'_>) {
                 0.012,
             );
         }
-        b.oak_tint(0.84 + i as f32 * 0.045);
+        // The entire bearing is in the shade of the return. Differentiate
+        // its sawn ends, diagonal props and darker horizontal timbers.
+        b.oak_tint(1.56 + i as f32 * 0.055);
         beam(
             b.wood,
             vec3(34.72, 3.81, z),
@@ -209,10 +295,11 @@ fn support(b: &mut Builder<'_>) {
                 0.235,
             );
         }
+        b.oak_tint(2.70 - i as f32 * 0.11);
         if i == 0 {
             beam(
                 b.wood,
-                vec3(34.38, 3.30, z),
+                vec3(34.38, 3.35, z),
                 vec3(32.42, 3.81, z),
                 0.19,
                 0.18,
@@ -233,6 +320,7 @@ fn support(b: &mut Builder<'_>) {
                 0.21,
             );
             if i >= 2 {
+                b.oak_tint(1.94);
                 beam(
                     b.wood,
                     vec3(34.62, seat - 0.76, z),
@@ -253,13 +341,13 @@ fn support(b: &mut Builder<'_>) {
 
     // The east flight is seated on the existing low wall. Light enters on
     // either side of these bents, even when seen from deep inside the bay.
-    b.oak_tint(0.81);
     for (z, head) in [
         (-165.78, 3.56),
         (-167.72, 3.83),
         (-171.40, 5.91),
         (-175.25, 8.29),
     ] {
+        b.oak_tint(1.41);
         beam(
             b.wood,
             vec3(40.30, 2.42, z),
@@ -276,6 +364,7 @@ fn support(b: &mut Builder<'_>) {
                 0.27,
             );
         }
+        b.oak_tint(2.08);
         for x in [39.19, 41.78] {
             beam(
                 b.wood,
@@ -288,9 +377,9 @@ fn support(b: &mut Builder<'_>) {
     }
 }
 
-/// The closed watch panel was behind the tower wall. Bring the boards, studs
-/// and lock irons out into the 25 cm reveal. The working entrance is still on
-/// the other side of the tower, at its own baked door node.
+/// The watch opening is barred from this side. Both keepers are let into
+/// the stone, clear of the route along the wall. The working entrance is
+/// still on the opposite face of the tower, at its own baked door node.
 fn watch_panel(b: &mut Builder<'_>) {
     let base = WATCH + 0.02;
     let face = Strip::rect(39.88, 41.12, -176.505, -176.425);
@@ -314,7 +403,7 @@ fn watch_panel(b: &mut Builder<'_>) {
     for x in [39.79, 41.21] {
         block(
             b.stone,
-            Strip::rect(x - 0.09, x + 0.09, -176.51, -176.36),
+            Strip::rect(x - 0.09, x + 0.09, -176.51, -176.394),
             WATCH,
             WATCH + 2.15,
             0.012,
@@ -328,7 +417,7 @@ fn watch_panel(b: &mut Builder<'_>) {
         0.024,
     );
     b.iron.set_brush([2.4, 2.0, 1.65]);
-    for y in [base + 0.38, base + 1.06, base + 1.80] {
+    for y in [base + 0.38, base + 1.83] {
         block(
             b.iron,
             Strip::rect(39.87, 41.02, -176.43, -176.39),
@@ -346,11 +435,31 @@ fn watch_panel(b: &mut Builder<'_>) {
             );
         }
     }
+    b.oak_tint(1.98);
+    let bar = base + 1.39;
     block(
-        b.iron,
-        Strip::rect(40.94, 41.06, -176.43, -176.36),
-        base + 0.92,
-        base + 1.19,
-        0.011,
+        b.wood,
+        Strip::rect(39.69, 41.31, -176.425, -176.38),
+        bar - 0.095,
+        bar + 0.095,
+        0.013,
     );
+    for x in [39.80, 41.20] {
+        block(
+            b.iron,
+            Strip::rect(x - 0.041, x + 0.041, -176.41, -176.371),
+            bar - 0.16,
+            bar + 0.16,
+            0.006,
+        );
+        for y in [bar - 0.124, bar + 0.124] {
+            block(
+                b.iron,
+                Strip::rect(x - 0.021, x + 0.021, -176.371, -176.36),
+                y - 0.021,
+                y + 0.021,
+                0.005,
+            );
+        }
+    }
 }

@@ -258,6 +258,135 @@ fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
 }
 
 #[test]
+fn porch_posts_bear_on_their_shoes_and_a_side_step_opens_the_view_to_feet() {
+    let (world, [stone, wood, _]) = bell_geometry();
+    for x in [34.8, 40.3] {
+        let foot = wood
+            .positions
+            .iter()
+            .map(|&p| Vec3::from_array(p))
+            .filter(|p| (p.x - x).abs() < 0.20 && (p.z + 163.5).abs() < 0.20)
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap();
+        nearly(foot.y, 0.59);
+        assert!(stone.positions.iter().any(|&v| {
+            let p = Vec3::from_array(v);
+            (p.y - foot.y).abs() < 0.0001 && p.xz().distance(foot.xz()) < 0.002
+        }));
+        assert!(world.contains_point(foot));
+    }
+
+    // P02 looks obliquely across the first treads. A pedestrian at the
+    // arch is visible at eye level, but their feet only clear the stone
+    // after moving left across the square.
+    let clear = |eye: Vec3, y: f32| {
+        let to = vec3(36.25, y, -163.50) - eye;
+        world.nearest_ray_hit(eye, to, to.length()).is_none()
+    };
+    let start = vec3(43.50, 1.552, -154.);
+    assert!(clear(start, 1.552));
+    assert!(!clear(start, 0.25));
+    assert!(clear(start - Vec3::X * 2., 0.25));
+    assert!(clear(vec3(37.50, 1.552, -166.6), 0.25));
+}
+
+#[test]
+fn bellfoot_stone_caps_rise_continuously_with_headroom_for_the_view() {
+    let (world, [stone, _, _]) = bell_geometry();
+    for (run, x, first, out) in [
+        (Run::Porch, 39.025, 9, Vec3::NEG_X),
+        (Run::Porch, 41.975, 9, Vec3::X),
+        (Run::Tower, 41.975, 0, Vec3::X),
+    ] {
+        for i in first..run.count() {
+            let tread = run.tread(i);
+            let front = tread.plan.z1;
+            let back = if i + 1 == run.count() {
+                run.bounds().z0
+            } else {
+                run.tread(i + 1).plan.z1
+            };
+            for t in [0.25, 0.75] {
+                let z = front + (back - front) * t;
+                let y = rendered_top(&stone, x, z);
+                let expected = tread.y + 1.30 + 0.205 * t;
+                assert!(
+                    (y - expected).abs() < 0.012,
+                    "{run:?} tread {i} at {z}: {y}"
+                );
+                let from = vec3(x, tread.y, z) - out * 0.25;
+                assert!(
+                    world
+                        .nearest_ray_hit(from + Vec3::Y * 1.24, out, 0.4)
+                        .is_some()
+                );
+                assert!(
+                    world
+                        .nearest_ray_hit(from + Vec3::Y * 1.552, out, 0.4)
+                        .is_none()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn each_low_standard_bears_on_stone_and_the_two_oak_elbows_close_the_turn() {
+    let (world, [stone, wood, iron]) = bell_geometry();
+    for (x, out) in [(39.025, Vec3::NEG_X), (41.975, Vec3::X)] {
+        for i in [3, 6] {
+            let tread = Run::Porch.tread(i);
+            let z = tread.plan.z1 - 0.135;
+            let bed = rendered_top(&stone, x, z);
+            nearly(bed, tread.y);
+            let bottom = iron
+                .positions
+                .iter()
+                .filter(|p| (p[0] - x).abs() < 0.08 && (p[2] - z).abs() < 0.09)
+                .map(|p| p[1])
+                .fold(f32::INFINITY, f32::min);
+            nearly(bottom, bed);
+            let head = rendered_top(&iron, x, z);
+            let top = rendered_top(&wood, x, z);
+            assert!((0.015..0.085).contains(&(top - head)));
+            assert!(
+                world
+                    .nearest_ray_hit(vec3(x, head, z) - out * 0.25, out, 0.4)
+                    .is_some()
+            );
+        }
+    }
+    for x in [34.45, 38.95] {
+        let elbow = rendered_top(&wood, x, -174.72);
+        assert!((WATCH + 1.24..WATCH + 1.32).contains(&elbow));
+    }
+}
+
+/// Vertical line against the actual triangle mesh so a good controller
+/// result cannot disguise an unsupported railing or a level coping.
+fn rendered_top(mesh: &city::MeshData, x: f32, z: f32) -> f32 {
+    mesh.indices
+        .chunks_exact(3)
+        .filter_map(|tri| {
+            let [a, b, c] =
+                [tri[0], tri[1], tri[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+            let u = (b - a).xz();
+            let v = (c - a).xz();
+            let det = u.perp_dot(v);
+            if det.abs() < 1e-8 {
+                return None;
+            }
+            let d = Vec2::new(x, z) - a.xz();
+            let s = d.perp_dot(v) / det;
+            let t = u.perp_dot(d) / det;
+            (s >= -0.0001 && t >= -0.0001 && s + t <= 1.0001)
+                .then_some(a.y + s * (b.y - a.y) + t * (c.y - a.y))
+        })
+        .max_by(f32::total_cmp)
+        .unwrap_or_else(|| panic!("no face above {x}/{z}"))
+}
+
+#[test]
 fn all_three_upper_grips_stop_rays_on_the_beam_including_the_joints() {
     let (world, _) = bell_geometry();
     for (x, dir) in [(32.40, Vec3::NEG_X), (34.20, Vec3::X), (39.20, Vec3::NEG_X)] {

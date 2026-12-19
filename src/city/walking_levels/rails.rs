@@ -86,26 +86,24 @@ impl Builder<'_> {
                     );
                 }
             } else if watch {
-                // Forked wrought balusters and a collar, below the line
-                // from the watch door out to the square.
-                for t in [0.26, 0.74] {
-                    let stem = a.lerp(b, t);
+                // One fork between each pair of posts leaves an open view
+                // between the two rails where the path turns at the well.
+                let stem = a.lerp(b, 0.5);
+                beam(
+                    self.iron,
+                    at(stem, y + sill),
+                    at(stem, y + 1.20),
+                    0.04,
+                    0.04,
+                );
+                for t in [0.27, 0.73] {
                     beam(
                         self.iron,
-                        at(stem, y + sill),
-                        at(stem, y + 1.20),
-                        0.04,
-                        0.04,
+                        at(stem, y + 0.82),
+                        at(a.lerp(b, t), y + 1.20),
+                        0.028,
+                        0.028,
                     );
-                    for dt in [-0.13, 0.13] {
-                        beam(
-                            self.iron,
-                            at(stem, y + 0.82),
-                            at(a.lerp(b, t + dt), y + 1.20),
-                            0.028,
-                            0.028,
-                        );
-                    }
                 }
             } else {
                 beam(self.wood, at(a, y + 0.55), at(b, y + 0.55), 0.09, 0.095);
@@ -119,15 +117,15 @@ impl Builder<'_> {
 
     /// The two low market cheeks are deliberately part of the street
     /// export. Each of the first five pairs on each side starts at grade.
-    /// On Bellfoot all new pieces rise from above 1.81 m.
+    /// Bellfoot adds no contacts below or at 1.81 m.
     pub fn flight_rails(&mut self, run: Run) {
         for high_side in [false, true] {
             match run {
                 Run::Porch => {
                     self.grip(run, high_side, 3, 9);
-                    self.parapet(run, high_side, 9, run.count());
+                    watch::parapet(self, run, high_side, 9);
                 }
-                Run::Tower if high_side => self.parapet(run, true, 0, run.count()),
+                Run::Tower if high_side => watch::parapet(self, run, true, 0),
                 Run::Tower | Run::Outside => self.grip(run, high_side, 0, run.count()),
                 Run::Market => self.parapet(run, high_side, 0, run.count()),
                 Run::Shop => {
@@ -159,7 +157,7 @@ impl Builder<'_> {
     }
 
     fn grip(&mut self, run: Run, side: bool, first: usize, end: usize) {
-        let cantilever = run == Run::Porch;
+        let porch = run == Run::Porch;
         let height = |i: usize| {
             if i < run.count() {
                 run.tread(i).y
@@ -171,31 +169,25 @@ impl Builder<'_> {
         // open for sight lines down into the passage.
         let a = run.rail_point(side, first);
         let b = run.rail_point(side, end);
-        self.oak_tint(1.55);
-        beam(
-            self.wood,
-            at(a, height(first) + TOP),
-            at(b, height(end) + TOP),
-            0.145,
-            0.14,
-        );
-        if cantilever {
-            // The first three stones flare open onto the square. A forged
-            // return braces the projecting grip back to the first high cheek.
-            let low = at(a, height(first) + TOP - 0.05);
-            let heel = at(b, height(end) + 0.10);
-            beam(self.iron, low, heel, 0.075, 0.09);
+        if run == Run::Shop {
+            self.oak_tint(1.55);
             beam(
-                self.iron,
-                low.lerp(heel, 0.55),
-                at(
-                    a.lerp(b, 0.55),
-                    height(first) + TOP + (height(end) - height(first)) * 0.55,
-                ),
-                0.055,
-                0.065,
+                self.wood,
+                at(a, height(first) + TOP),
+                at(b, height(end) + TOP),
+                0.145,
+                0.14,
             );
         } else {
+            watch::handrail(
+                self,
+                run,
+                side,
+                first..end,
+                [height(first) + TOP, height(end) + TOP],
+            );
+        }
+        if !porch {
             self.oak_tint(0.8);
             beam(
                 self.wood,
@@ -236,7 +228,7 @@ impl Builder<'_> {
             if !upper_flight {
                 p.solid(self.world, y + TOP - 0.045, y + TOP + 0.20);
             }
-            if cantilever {
+            if porch {
                 continue;
             }
             if (i - first).is_multiple_of(3) || i + 1 == end {
@@ -308,3 +300,6 @@ impl Run {
         }
     }
 }
+
+// Fitted stone copings and the oak turns above the Bellfoot passage.
+mod watch;

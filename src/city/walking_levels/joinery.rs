@@ -19,7 +19,7 @@ pub(super) fn at(p: Vec2, y: f32) -> Vec3 {
     vec3(p.x, y, p.y)
 }
 
-fn face(mesh: &mut MeshData, p: [Vec3; 4], tint: f32) {
+pub(super) fn face(mesh: &mut MeshData, p: [Vec3; 4], tint: f32) {
     let a = p[1] - p[0];
     let b = p[3] - p[0];
     let normal = a.cross(b).normalize();
@@ -38,7 +38,7 @@ fn face(mesh: &mut MeshData, p: [Vec3; 4], tint: f32) {
         .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
 }
 
-fn wrap(mesh: &mut MeshData, from: [Vec3; 4], to: [Vec3; 4], tint: f32) {
+pub(super) fn wrap(mesh: &mut MeshData, from: [Vec3; 4], to: [Vec3; 4], tint: f32) {
     for i in 0..4 {
         let j = (i + 1) % 4;
         face(mesh, [from[i], to[i], to[j], from[j]], tint);
@@ -153,6 +153,13 @@ impl Builder<'_> {
             if tread.material == CoverMaterial::Stone {
                 self.stone
                     .set_brush([0.63 + grain, 0.60 + grain, 0.56 + grain]);
+                if matches!(run, Run::Porch | Run::Tower) {
+                    // A second bright arris directly under the nosing
+                    // breaks into dots on the long view from the square.
+                    block(self.stone, p, tread.bottom, cap, 0.);
+                    super::bellfoot::nosings(self.stone, p, cap, tread.y, i);
+                    continue;
+                }
                 block(self.stone, p, tread.bottom, cap, 0.006);
                 // Joints stagger across the width. The nosings are separate
                 // pieces, worn lighter than the shaded masonry behind them.
