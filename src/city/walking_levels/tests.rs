@@ -285,6 +285,60 @@ fn all_three_upper_grips_stop_rays_on_the_beam_including_the_joints() {
 }
 
 #[test]
+fn p13_and_the_two_side_steps_lose_the_name_only_behind_the_watch_walk() {
+    // Sibbe Vell on the square in the P13 checkpoint, with the adult
+    // name anchor 0.90 m above the simulation position.
+    let name = vec3(18.64266, 1.81, -173.89162);
+    let eye = vec3(41.40, 10.262, -175.86);
+    let hit = eye.lerp(name, (eye.y - WATCH) / (eye.y - name.y));
+    assert!(hit.xz().distance(Vec2::new(37.22, -175.50)) < 0.01);
+    for from in [
+        eye,
+        vec3(39.15, eye.y, -175.56),
+        vec3(36.86, eye.y, -175.55),
+    ] {
+        assert!(bellfoot_deck_between(from, name));
+        assert!(bellfoot_deck_between(name, from));
+        assert!(!bellfoot_deck_between(from.with_y(1.552), name));
+    }
+    // At P44 the same sight line goes over the end, and at P45 beneath.
+    for y in [eye.y, 1.552] {
+        assert!(!bellfoot_deck_between(vec3(33.20, y, -175.55), name));
+    }
+    assert!(!bellfoot_deck_between(eye, eye.lerp(hit, 0.98)));
+}
+
+#[test]
+fn a_deck_side_blocks_a_name_but_the_reveal_open_well_and_rail_gap_do_not() {
+    let vertical = |x, z| bellfoot_deck_between(vec3(x, 10., z), vec3(x, 1.8, z));
+    assert!(vertical(37.5, -167.));
+    assert!(vertical(41.55, -175.90));
+    assert!(vertical(41.80, -176.20));
+    assert!(!vertical(41.80, -176.40));
+    assert!(!vertical(37.5, -171.));
+    // The top plane alone would miss this crossing through the fascia.
+    let a = vec3(31., 8.57, -175.);
+    assert!(bellfoot_deck_between(a, vec3(43., a.y, a.z)));
+    assert!(!bellfoot_deck_between(a, vec3(32.15, a.y, a.z)));
+    let inside = vec3(32.8, a.y, a.z);
+    assert!(!bellfoot_deck_between(inside, inside));
+    let from = vec3(36.50, WATCH + 1.552, -175.64);
+    let through = vec3(36.50, 7.70, -173.);
+    assert!(!bellfoot_deck_between(from, through));
+    let (world, _) = bell_geometry();
+    assert!(
+        world
+            .nearest_ray_hit(from, through - from, from.distance(through))
+            .is_none()
+    );
+    // The same slab test on a slant must not fill its triangular corners.
+    let mut slant = BELL[0];
+    slant.plan.skew = 2.;
+    assert!(slant.occludes(vec3(41., 6., -165.), vec3(41., 1., -165.)));
+    assert!(!slant.occludes(vec3(41., 6., -167.), vec3(41., 1., -167.)));
+}
+
+#[test]
 fn the_watch_walk_shades_the_paving_and_leaves_the_view_between_balusters_open() {
     let (world, _) = bell_geometry();
     let from = vec3(36.60, WATCH + 1.552, -175.75);

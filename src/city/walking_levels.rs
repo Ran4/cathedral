@@ -119,6 +119,12 @@ pub(super) fn intersects_clearance(xz: &[[f32; 2]], lo_y: f32, hi_y: f32) -> boo
                 || touches(Strip::rect(35.15, 39.95, -176., -163.5), 0., 2.20)))
 }
 
+/// Only the three opaque slabs. A view through the well or between the
+/// uprights must stay open even when the name anchor is below the eye.
+pub(super) fn bellfoot_deck_between(eye: Vec3, target: Vec3) -> bool {
+    eye.is_finite() && target.is_finite() && BELL.iter().any(|floor| floor.occludes(eye, target))
+}
+
 /// Roof and floor impacts, including the part of the old porch that the city
 /// still draws. An unroofed gap is open sky. The host combines this with other
 /// roof hits and tests the listener at their own height.

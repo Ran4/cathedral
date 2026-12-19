@@ -3,7 +3,7 @@
 
 use crate::{controller::CollisionWorld, weather::CoverMaterial};
 use CoverMaterial::{Stone, Timber};
-use bevy::math::{Vec2, vec2, vec3};
+use bevy::math::{Vec2, Vec3, vec2, vec3};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Strip {
@@ -79,6 +79,45 @@ impl Floor {
 
     pub fn solid(self, world: &mut CollisionWorld) {
         self.plan.solid(world, self.bottom, self.y);
+    }
+
+    /// Clip the finite eye-to-anchor segment to the slab, including its
+    /// vertical sides. A mere touch at either endpoint is not an obstruction.
+    pub fn occludes(&self, eye: Vec3, target: Vec3) -> bool {
+        if eye.y.max(target.y) <= self.bottom || eye.y.min(target.y) >= self.y {
+            return false;
+        }
+        let p = self.plan;
+        // Undo the shear of the plan before clipping to its three intervals.
+        let z = |v: Vec3| {
+            if p.skew == 0. {
+                v.z
+            } else {
+                v.z - p.skew * ((v.x - p.x0) / (p.x1 - p.x0))
+            }
+        };
+        let (mut enter, mut exit) = (0_f32, 1_f32);
+        for (a, b, lo, hi) in [
+            (eye.x, target.x, p.x0, p.x1),
+            (z(eye), z(target), p.z0, p.z1),
+            (eye.y, target.y, self.bottom, self.y),
+        ] {
+            if a == b {
+                // Include shared seams between adjacent flags.
+                if a < lo || a > hi {
+                    return false;
+                }
+                continue;
+            }
+            let t0 = (lo - a) / (b - a);
+            let t1 = (hi - a) / (b - a);
+            enter = enter.max(t0.min(t1));
+            exit = exit.min(t0.max(t1));
+            if enter >= exit {
+                return false;
+            }
+        }
+        eye != target
     }
 }
 
