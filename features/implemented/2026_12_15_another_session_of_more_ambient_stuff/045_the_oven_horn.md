@@ -1,8 +1,8 @@
-Status: Code and tests ready (2026-12-19). Integrated audio verification pending.
+Status: Implemented and verified (2026-12-19)
 
 # 45. The oven horn
 
-*The city by ear* · S · Sound · [Article n45](../index.html#n45) · [Sketch](../sketches/045.webp)
+*The city by ear* · S · Sound · [Article n45](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n45) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/045.webp)
 
 Sound the common oven’s cow horn across the Wick Ward on baking days.
 Give one long blast at 04:30 for people to bring their dough and two
@@ -40,15 +40,35 @@ keep their own turns.
   recording on first use. Speech and microphone use bring the horn down
   to 16% of its normal gain. No actor percepts, downloads or save state.
 
-## Verification plan
+## Integrated audio verification
 
-Exercise the production sound systems with the shipped day 2 Dayspring
-clock. Check a full week, both boundaries, shared starts with other
-morning sounds, fast polls, skips, pauses, reloads and the 3D range limit.
-Compare the emitter with the baked door and a listener across the ward.
-Decode the actual players and measure the notes, silence, overtones,
-headroom, stereo direction, falloff, speech duck and recovery in memory.
-Run the nine tests under `soundscape::oven::horn::tests::` through the
-shared capped worker with `--nocapture`. Keep the PCM, simultaneous
-horn and iron peak, Wickmarket stereo levels and gain readings in the
-worker log. No game, screen or audio device is needed.
+`ambient-005-007-012-045-game-20261219-08` on `b1b6acc` passed 22/22
+host tests, including all 9 under `soundscape::oven::horn::tests::`,
+and 139/139 regressions (6 oven, 2 oven door, 8 cockcrow).
+
+From day 2 at 07:00, node 3497 gave both calls on days 3–6 and 8–9.
+The horn stayed silent on Bellday and when work stopped or moved.
+Both calls survived 72-second steps at 60×. Pauses, skips, clock gaps
+and rewinds produced no repeats. Loading stopped the old horn.
+
+All six readings in `horn-45.tsv` match `host.log` lines 876–890.
+The decoded PCM repeated byte for byte. Note RMS excludes the first
+50 ms and last 80 ms.
+
+| Call | Sounding interval | Fundamental checked | Mono RMS |
+| --- | --- | --- | --- |
+| 04:30 | 0–2140 ms | 174 Hz | 0.4179 |
+| 06:30 first | 0–460 ms | 177 Hz | 0.4118 |
+| 06:30 second | 760–1320 ms | 172 Hz | 0.4152 |
+
+Each note had two clear overtones and a falling release. At Wickmarket
+(109.61 m), 50 ms stereo RMS at 60× was 0.012194 for the long note
+and 0.011959, zero, 0.011996 across the pair. Both calls started at
+180 m horizontally and vertically, neither at 180.1 m. The 180 m
+level was 1.56% of that at 4 m. Channels swapped across the door.
+Speech left 16.0% gain. It recovered to 89.7% after 1.10 s.
+
+Horn and iron peaked together at 0.5320. The three local sounds kept
+their 20 m settings, the Wool Gate cock kept its turn and a 06:30
+work cue added one sack. Verification used a 44,100 Hz in-memory
+mix without speaker playback, subjective listening or images.
