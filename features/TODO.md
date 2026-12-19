@@ -10,6 +10,7 @@ features/vertikalitet/M4A_sluice.md ⟨par 31⟩
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
+features/bildsprak_malad_kalk_och_blyglas.md
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
