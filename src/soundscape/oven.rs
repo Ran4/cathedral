@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod horn;
+
 const WARM_UP_S: f64 = 10.0;
 const OPEN_S: f64 = 5.0;
 const REACH_M: f32 = 20.0;
@@ -11,6 +13,7 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<OvenFire>()
         .add_systems(Update, tend.in_set(SoundscapeSet::ProjectActivity));
     if app.is_plugin_added::<AudioPlugin>() {
+        horn::install(app);
         app.add_systems(Startup, prepare_scrape)
             .add_systems(Update, scrape.after(tend));
     }
