@@ -109,10 +109,20 @@ fn the_two_real_roofs_share_one_invitation_until_a_dry_spell() {
     assert!(Roof::Bellfoot.under(porch, &map));
     assert!(!Roof::Bellfoot.under(porch + Vec3::Y * 3., &map));
     assert!(Roof::nearby(porch + Vec3::Y * 3.).is_none());
-    // The social and rain maps reach past the lintel and outside the walls.
-    for offset in [Vec3::Z * 6., Vec3::NEG_X * 4.] {
-        assert!(map.is_sheltered(porch + offset));
-        assert!(!Roof::Bellfoot.under(porch + offset, &map));
+    // The old coarse roof rectangle covered the paving in front of the
+    // lintel and 0.15 m beyond the new landing. Both are open to rain.
+    for outside in [vec3(36., 1.56, -161.), vec3(32., 1.56, -167.)] {
+        assert!(!map.is_sheltered(outside));
+        assert!(!Roof::Bellfoot.under(outside, &map));
+    }
+    // Under the landing and the return stair there is real cover, but
+    // neither belongs to the group between the walls of the porch.
+    for below in [vec3(33., 1.56, -167.), vec3(33., 1.56, -171.)] {
+        assert!(map.is_sheltered(below));
+        assert!(!Roof::Bellfoot.under(below, &map));
+        let above = vec3(below.x, map.sample(below.x, below.z).impact_y + 1.56, below.z);
+        assert!(!map.is_sheltered(above));
+        assert!(Roof::nearby(above).is_none());
     }
     let visit = |state: &mut Welcome, now, at: Vec3, standing: Vec3| {
         let roof = Roof::nearby(at).unwrap();
