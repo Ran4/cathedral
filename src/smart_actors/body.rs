@@ -55,6 +55,7 @@ mod portrait_tests;
 pub(super) mod seated;
 pub(super) mod spare_shadow;
 mod treadwheel;
+pub(super) mod wall_rest;
 pub(crate) use treadwheel::Wheelman;
 
 // ---------------------------------------------------------------------------
@@ -312,6 +313,9 @@ pub(crate) struct HosePart;
 #[allow(dead_code, /* the pose pipeline (M1) and hands (M2) read the parts */)]
 pub struct BodyRig {
     pub pelvis: Entity,
+    skirt: Entity,
+    neck: Entity,
+    feet: [Entity; 2],
     pub torso: Entity,
     pub head: Entity,
     pub headgear: Option<Entity>,
@@ -1152,6 +1156,9 @@ pub(super) fn spawn_body(
 
     let rig = BodyRig {
         pelvis,
+        skirt,
+        neck,
+        feet: [left_foot, right_foot],
         torso,
         head,
         headgear,
@@ -2869,6 +2876,7 @@ pub(crate) fn animate_body_pose(
             &mut BodyPoseState,
             Has<pillory::Kit>,
             Option<&seated::Seat>,
+            Option<&wall_rest::Idler>,
         ),
         With<ActorView>,
     >,
@@ -2907,7 +2915,7 @@ pub(crate) fn animate_body_pose(
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
-    for (entity, actor_id, transform, _, state, _, seat) in roots.iter() {
+    for (entity, actor_id, transform, _, state, _, seat, idler) in roots.iter() {
         if doors.as_ref().is_some_and(|doors| doors.hidden(actor_id)) {
             continue;
         }
@@ -2920,9 +2928,12 @@ pub(crate) fn animate_body_pose(
             encounters.observe(actor_id, transform.translation, &reflex, now);
         }
         if gaze_ids.contains(actor_id) {
+            let eyes = idler
+                .and_then(wall_rest::Idler::pose)
+                .map_or(transform.translation, |f| f.eyes.translation);
             gaze_points.insert(
                 actor_id.clone(),
-                eye_position(transform.translation, state.rest.pelvis.scale.y)
+                eye_position(eyes, state.rest.pelvis.scale.y)
                     + transform.rotation * seat.map_or(Vec3::ZERO, seated::Seat::offset),
             );
         }
@@ -2940,8 +2951,9 @@ pub(crate) fn animate_body_pose(
     let mut tier_a_count = 0usize;
     let mut tier_b_count = 0usize;
     let wheelman = wheelmen.single().ok();
-    for (entity, actor_id, transform, rig, mut state, at_stocks, seat) in &mut roots {
+    for (entity, actor_id, transform, rig, mut state, at_stocks, seat, idler) in &mut roots {
         let seated = seat.filter(|s| s.active());
+        let wall = idler.and_then(wall_rest::Idler::pose);
         #[cfg(debug_assertions)]
         if show_hands && state.tier == PoseTier::A {
             idle_arms::observe(actor_id, transform, &state, now);
@@ -2978,8 +2990,14 @@ pub(crate) fn animate_body_pose(
         // elbow on the same frame as the wrist, even on Tier B's off tick.
         let lowering_hand = state.needle.raised()
             || state.idle_arms.active()
+            || (idler.is_some() && last_tier == PoseTier::A)
             || seat.is_some_and(seated::Seat::changing);
         if state.tier != PoseTier::A {
+            if wall.is_some() {
+                // A nearer body may have taken the last close slot
+                // even though this one is still within forty metres.
+                wall_rest::restore(rig, &mut parts);
+            }
             state.idle_arms.release(rig, &mut parts);
             palms.leave(&mut state.needle, rig, &mut parts);
             // A carried object is visible in every tier. Preserve contact when
@@ -3195,6 +3213,10 @@ pub(crate) fn animate_body_pose(
         // Tier A only per §9 — at Tier B distances they fail the §1
         // readability test anyway. M4 extends the one-shot catalog.
         if tier == PoseTier::A {
+            if let Some(f) = wall {
+                f.pose(&mut pose, &state.rest, transform, rig, &mut parts);
+            }
+            let facing = wall.map_or(transform, |f| &f.body);
             // L1 hands go underneath every activity. An incidental glance
             // can play independently, even in a crowd full of listeners.
             let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
@@ -3208,10 +3230,17 @@ pub(crate) fn animate_body_pose(
                 || tread.is_some()
                 || state.needle.raised()
                 || (dark && lanterns::can_carry(state))
+                || (wall.is_some()
+                    && (!wall_rest::available(state, now)
+                        || reflex.is_talking(actor_id, now)
+                        || speed >= SETTLED_SPEED_MPS as f32))
             {
                 state.idle_arms.release(rig, &mut parts);
+            } else if let Some(reach) = wall.map(|f| f.fold()).filter(|&reach| reach > 0.) {
+                state.idle_arms.fold(&mut pose, rig, &mut parts, reach);
             } else {
-                let free = speed < SETTLED_SPEED_MPS as f32
+                let free = wall.is_none()
+                    && speed < SETTLED_SPEED_MPS as f32
                     && state.free_to_look(now)
                     && state.carry_blend < 0.01
                     && !gaze_ids.contains(actor_id);
@@ -3231,7 +3260,7 @@ pub(crate) fn animate_body_pose(
                 dt / ARM_BLEND_SECONDS,
             );
             if let Some(at) = offer_at {
-                state.offer_aim = offer_aim(transform, at);
+                state.offer_aim = offer_aim(facing, at);
             }
             if state.carry_blend > 1e-3
                 && state.carry_grip == CarryGrip::Palm
@@ -3254,10 +3283,13 @@ pub(crate) fn animate_body_pose(
                 if talking { 1.0 } else { 0.0 },
                 dt / TALK_BLEND_SECONDS,
             );
+            let passerby = wall.and_then(|f| f.passerby);
             let gaze_query = GazeQuery {
                 position: transform.translation,
                 offer_at,
-                idle: state.walk_blend < 0.5,
+                // Keep watching down the lane through street noise. A
+                // speaker or an offer still has the ordinary priority.
+                idle: state.walk_blend < 0.5 && passerby.is_none(),
                 seed: state.seed,
             };
             // Choose before clamping. Even a speaker, offer or sound behind
@@ -3272,6 +3304,7 @@ pub(crate) fn animate_body_pose(
             let sky = reflex.sky.target(entity, state, speed, now, occupied);
             let aim = focus
                 .or(sky)
+                .or(passerby)
                 .or_else(|| {
                     let t = quiet?;
                     let i = drinkers.as_ref()?.index(actor_id)?;
@@ -3284,7 +3317,8 @@ pub(crate) fn animate_body_pose(
                 })
                 .and_then(|at| {
                     let offset = transform.rotation * seated.map_or(Vec3::ZERO, seated::Seat::offset);
-                    gaze_aim(transform, stature, at - offset)
+                    let eyes = wall.map_or(transform, |f| &f.eyes);
+                    gaze_aim(eyes, stature, at - offset)
                 });
             state.gaze_blend = move_toward(
                 state.gaze_blend,
@@ -3297,10 +3331,15 @@ pub(crate) fn animate_body_pose(
                 state.gaze_pitch += (pitch - state.gaze_pitch) * track;
             }
             if state.gaze_blend > 1e-3 {
+                let pitch = if wall.is_some() {
+                    // A brim can't tilt back through the masonry.
+                    state.gaze_pitch.min(0.06)
+                } else {
+                    state.gaze_pitch
+                };
                 pose.head.blend_over(
                     JointDelta::from_rotation(
-                        Quat::from_rotation_y(state.gaze_yaw)
-                            * Quat::from_rotation_x(state.gaze_pitch),
+                        Quat::from_rotation_y(state.gaze_yaw) * Quat::from_rotation_x(pitch),
                     ),
                     state.gaze_blend,
                 );
@@ -3338,7 +3377,7 @@ pub(crate) fn animate_body_pose(
                     let face_yaw = gesture
                         .face
                         .map(|at| {
-                            offer_aim(transform, at).0.clamp(
+                            offer_aim(facing, at).0.clamp(
                                 -GESTURE_FACE_YAW_CLAMP_RAD,
                                 GESTURE_FACE_YAW_CLAMP_RAD,
                             )
@@ -3359,6 +3398,9 @@ pub(crate) fn animate_body_pose(
             // A shrug or dance must not lift a pail or lose the shoulder binding.
             if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
                 apply_carry(&mut pose, state.carry_blend, state.carry_grip);
+            }
+            if let Some(f) = wall {
+                f.collar(&mut pose, rig, &mut parts);
             }
         } else if state.carry_target && !seated.is_some_and(seated::Seat::writing) {
             apply_carry(&mut pose, 1.0, state.carry_grip);

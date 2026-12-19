@@ -41,6 +41,7 @@ mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
+pub(crate) mod wall_rest;
 pub mod water;
 mod willow;
 mod window_candles;
@@ -517,7 +518,7 @@ fn build_city(
         &doors,
         &mut collision_world,
     );
-    build_street_props(&mut commands, &mut meshes, &city_materials, &plan, &doors);
+    let clutter = build_street_props(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_shopfront_awnings(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     let washing = build_laundry_lines(&mut commands, &mut meshes, &city_materials, &plan);
     washing.hang(
@@ -551,6 +552,16 @@ fn build_city(
         &mut collision_world,
     );
     spawn_place_markers(&mut commands, &plan);
+
+    if let Some(nav) = engine.as_ref().and_then(|engine| engine.navigation()) {
+        commands.insert_resource(wall_rest::Frontages::new(
+            &plan,
+            nav,
+            &doors,
+            &collision_world,
+            &clutter,
+        ));
+    }
 
     commands.insert_resource(CityBuildStats {
         planned_buildings: plan.buildings.len(),
@@ -6925,7 +6936,7 @@ fn build_street_props(
     materials: &CityMaterials,
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
-) {
+) -> Vec<Vec2> {
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
     commands.insert_resource(cats::build_perches(plan, door_edges, &mut timber, &mut iron));
@@ -6935,6 +6946,7 @@ fn build_street_props(
     let mut ochre = MeshData::default();
     let mut russet = MeshData::default();
     let mut placed = 0;
+    let mut clutter = Vec::new();
     let cut_profile = cut_margin_profile(plan);
 
     for building in &plan.buildings {
@@ -6982,6 +6994,7 @@ fn build_street_props(
             let spot_hash = hash.rotate_left(5 + spot as u32 * 7) ^ 0xA5A5_5A5A;
             let along_offset = 1.6 + (spot_hash % 90) as f32 / 100.0;
             let position2 = door + direction * side * along_offset + normal * 0.55;
+            clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let position = Vec3::new(position2.x, lift, position2.y);
             perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
@@ -6990,6 +7003,7 @@ fn build_street_props(
                 0 => {
                     add_barrel(&mut timber, &mut iron, position);
                     if spot_hash % 7 == 0 {
+                        clutter.push(position2 + direction * side * 0.72);
                         add_barrel(
                             &mut timber,
                             &mut iron,
@@ -7095,6 +7109,7 @@ fn build_street_props(
     );
     commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
+    clutter
 }
 
 /// Sloped canvas awnings over a quarter of the trade-house doors — the

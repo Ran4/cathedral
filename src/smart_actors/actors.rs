@@ -15,6 +15,7 @@ use cathedral_sim::MOVEMENT_TICK_SECONDS;
 use crate::{controller::PlayerCamera, fonts::CathedralFonts};
 
 use super::body::averted_gaze::{Visitors, clear_lanthorn};
+use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::targeting::ActorTarget;
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
@@ -165,7 +166,7 @@ pub(crate) fn reconcile_actor_views(
     body_assets: Res<super::body::BodyAssets>,
     fonts: Option<Res<CathedralFonts>>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
-    mut roots: Query<(Entity, &ActorId, &mut Transform), With<ActorView>>,
+    mut roots: Query<(Entity, &ActorId, &mut Transform, Has<Idler>), With<ActorView>>,
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
     indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
@@ -206,9 +207,13 @@ pub(crate) fn reconcile_actor_views(
         .map(CathedralFonts::display)
         .unwrap_or_default();
     let mut existing_ids = HashSet::new();
-    for (entity, actor_id, mut transform) in &mut roots {
+    for (entity, actor_id, mut transform, resident) in &mut roots {
         if let Some(actor) = desired_by_id.get(actor_id) {
             existing_ids.insert(actor_id.clone());
+            // A sparse resident update can follow the first appearance.
+            if !resident && actor.resident.is_some() {
+                commands.entity(entity).insert(Idler::default());
+            }
             // The sim is flat: its positions ride the nav plane, and the Cut's
             // raised margin (`the_cut_kerb.md` M3) exists only as a
             // ground-height function. The projection is where feet meet drawn
@@ -495,6 +500,9 @@ fn spawn_actor(
         &actor.appearance,
         &fade,
     );
+    if actor.resident.is_some() {
+        commands.entity(root).insert(Idler::default());
+    }
     commands.entity(root).insert(rig).with_children(|root| {
         root.spawn((
             Name::new("Actor name anchor"),

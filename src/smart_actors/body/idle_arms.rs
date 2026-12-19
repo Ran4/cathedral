@@ -133,8 +133,36 @@ impl Habit {
         }
 
         let (stance, left_over, amount) = self.sample(now);
-        let [left, right] = stance.arms(self.build, left_over);
         let reach = self.blend.min(amount);
+        Self::pose_pair(pose, rig, parts, stance.arms(self.build, left_over), reach);
+    }
+
+    /// Keep the same fold through the minute boundary while the shoulders
+    /// are braced. The step onto and off the wall supplies its own envelope.
+    pub(super) fn fold(
+        &mut self,
+        pose: &mut PoseDeltas,
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+        reach: f32,
+    ) {
+        self.blend = reach;
+        Self::pose_pair(
+            pose,
+            rig,
+            parts,
+            Ribs.arms(self.build, self.left_over),
+            reach,
+        );
+    }
+
+    fn pose_pair(
+        pose: &mut PoseDeltas,
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+        [left, right]: [Arm; 2],
+        reach: f32,
+    ) {
         // Swing clear first. Coming back out, open the elbows before
         // the shoulders close, so the fingers don't cut through the coat.
         let lift = smoothstep(0.0, 0.78, reach);
