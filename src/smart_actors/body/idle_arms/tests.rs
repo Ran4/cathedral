@@ -13,12 +13,17 @@ use std::{path::PathBuf, sync::OnceLock, time::Duration};
 
 // Keep the installed case, all nine well keepers and every ordinary
 // assignment. Only the renderer gets a cut-down copy, never the round.
-fn lowmarket(dir: PathBuf) -> (BridgeHandle, BridgeInbox, EngineGuard, LocalEngine) {
+fn morning(
+    dir: PathBuf,
+    day: i64,
+    office: &str,
+) -> (BridgeHandle, BridgeInbox, EngineGuard, LocalEngine) {
     let mut config: crate::config::AppConfig =
         ron::from_str(include_str!("../../../../default_config.ron")).unwrap();
     config.smart_actors.fake_backend = true;
     config.smart_actors.tts_backend = "off".into();
-    config.smart_actors.clock.start_day = 5; // Lowmarket at the Tallage
+    config.smart_actors.clock.start_day = day;
+    config.smart_actors.clock.start_office = office.into();
     config.weather.mode = "clear".into();
     let (handle, events, guard, mut engine) = local_engine::spawn(
         &config.smart_actors,
@@ -55,7 +60,7 @@ fn opening() -> &'static WorldSnapshot {
     static TOWN: OnceLock<WorldSnapshot> = OnceLock::new();
     TOWN.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("idle-arms-{}", std::process::id()));
-        let (_handle, _events, _guard, engine) = lowmarket(dir);
+        let (_handle, _events, _guard, engine) = morning(dir, 5, "dayspring");
         WorldSnapshot::from(
             &engine
                 .world()
@@ -72,27 +77,35 @@ fn walk_second(engine: &mut LocalEngine, events: &BridgeInbox, second: usize) {
     }
 }
 
-// One checkpoint, successive street views. Scout the ordinary morning
-// walk and prefer stops during each person's own camera window (seconds
-// after load). No single stop, position or overlap is required.
+// Co-workers share destination nodes in the Yard and at the Tallage.
+// On Bellday before service, their normal idle legs are at separate homes.
+// Score each camera window independently. Only the time of the save changes.
 fn photo_start(dir: PathBuf) -> usize {
-    const FIRST: usize = 300; // 09:00
-    const LAST: usize = 600; // 11:00
+    const FIRST: usize = 180; // 06:12
+    const LAST: usize = 248; // 06:39:12, leaving time before Dayspring
+    // Seconds after load, bearing from the front, priority.
     let views = [
-        ("p009z", 4usize, 9usize),
-        (WEIGHER, 5, 12),
-        ("fg2sh", 6, 14),
-        ("fr5as", 7, 16),
-        ("p008w", 8, 18),
-        ("p00a3", 9, 20),
-        ("p0002", 10, 22),
-        (WEIGHER, 11, 24),
-        ("p0052", 12, 26),
-        (TOBIN, 13, 33),
-        ("bd7hb", 16, 36),
+        ("p009x", 3usize, 7usize, 170_f64, 5),
+        (WEIGHER, 5, 10, 8., 5),
+        ("p003m", 8, 13, -12., 1),
+        ("p003n", 10, 16, 15., 1),
+        ("p0009", 12, 18, 165., 2),
+        (WEIGHER, 14, 21, 14., 4),
+        ("b1sbb", 16, 24, 10., 2),
+        ("g3ans", 18, 27, -18., 2),
+        ("bd7hb", 20, 29, 22., 1),
+        (TOBIN, 22, 38, 7., 6),
     ]
-    .map(|(who, first, last)| (sim::ActorId::from_raw(who), first, last));
-    let (_handle, events, _guard, mut engine) = lowmarket(dir);
+    .map(|(who, first, last, angle, weight)| {
+        (
+            sim::ActorId::from_raw(who),
+            first,
+            last,
+            angle.to_radians(),
+            weight,
+        )
+    });
+    let (_handle, events, _guard, mut engine) = morning(dir, 7, "kindling");
     let mut scores = [0; LAST + 1];
     let last_view = views.iter().map(|view| view.2).max().unwrap();
     for second in 1..=LAST + last_view {
@@ -101,20 +114,30 @@ fn photo_start(dir: PathBuf) -> usize {
             continue;
         }
         let town = engine.world().unwrap();
-        for (id, first, last) in &views {
+        let nav = engine.navigation().unwrap();
+        for (id, first, last, bearing, weight) in &views {
             let actor = &town.characters[id];
-            if !actor.is_settled() {
+            if !town.is_present(id) || !actor.is_settled() || actor.is_walking() {
                 continue;
             }
             let p = actor.position_m();
-            let weight = match id.as_str() {
-                TOBIN if (p.x - 223.625).hypot(p.z - 108.625) < 16. => 4,
-                WEIGHER if (p.x + 214.625).hypot(p.z - 63.625) < 38. => 3,
-                _ => 1,
-            };
+            // Same bearing as drive's frame_view. Leave room both for the
+            // camera and for two open elbows without another body in shot.
+            let yaw = actor.facing_yaw() + *bearing;
+            let eye = p - sim::Vec3::new(yaw.sin(), 0., yaw.cos()) * 1.65;
+            let middle = p.lerp(eye, 0.5);
+            if !nav.segment_walkable_exact(p, eye)
+                || town.characters.iter().any(|(other, person)| {
+                    other != id
+                        && person.position_m().distance_squared(middle) < 1.5 * 1.5
+                        && town.is_present(other)
+                })
+            {
+                continue;
+            }
             for delay in *first..=*last {
                 if let Some(score) = scores.get_mut(second.saturating_sub(delay)) {
-                    *score += weight;
+                    *score += *weight;
                 }
             }
         }
@@ -124,7 +147,7 @@ fn photo_start(dir: PathBuf) -> usize {
 
 // Only the optional drive producer writes a save. Keep the shared
 // renderer fixture independent of the filesystem and of camera timing.
-fn export_lowmarket() {
+fn export_bellday() {
     let Some(base) = std::env::var_os("CATHEDRAL_4_EVIDENCE_DIR") else {
         return;
     };
@@ -133,12 +156,12 @@ fn export_lowmarket() {
     let dir = base.join(format!("idle-4-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let start = photo_start(dir.clone());
-    let (handle, events, _guard, mut engine) = lowmarket(dir.clone());
+    let (handle, events, _guard, mut engine) = morning(dir.clone(), 7, "kindling");
     for second in 1..=start {
         walk_second(&mut engine, &events, second);
     }
     let town = engine.world().unwrap();
-    for id in ["p009z", WEIGHER, TOBIN] {
+    for id in ["p009x", WEIGHER, TOBIN] {
         let person = &town.characters[&sim::ActorId::from_raw(id)];
         let p = person.position_m();
         println!(
@@ -214,7 +237,7 @@ fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits()
     assert_ne!(a.left_over, b.left_over);
     assert!((a.period - b.period).abs() > 5.);
     assert_eq!(a.sample(84.5), habit("p003m").sample(84.5));
-    export_lowmarket();
+    export_bellday();
 }
 
 fn scene(ids: &[&str]) -> WorldSnapshot {
