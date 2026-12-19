@@ -27,7 +27,7 @@ fn the_wood_stops_before_the_pin_falls_and_the_tail_dies_away() {
 }
 
 // Use the same producer and spatial mixer as live play. No AudioPlugin,
-// output stream or device. Read one stereo block back from each source.
+// output stream or device. Measure half a second of stereo RMS.
 fn mix(contact: Contact, busy: bool) -> Vec2 {
     let mut app = App::new();
     let mut assets = Assets::default();
@@ -102,7 +102,7 @@ fn mix(contact: Contact, busy: bool) -> Vec2 {
     );
     let spatial = rodio::SpatialPlayer::connect_new(
         &mixer,
-        (at * scale).to_array(),
+        (transform.translation * scale).to_array(),
         ((head + ears.left_ear_offset) * scale).to_array(),
         ((head + ears.right_ear_offset) * scale).to_array(),
     );
@@ -114,8 +114,8 @@ fn mix(contact: Contact, busy: bool) -> Vec2 {
             .decoder(),
     );
     let mut sink = SpatialAudioSink::new(spatial);
-    sink.set_volume(settings.volume);
     sink.set_speed(settings.speed);
+    sink.set_volume(settings.volume);
     let mut energy = Vec2::ZERO;
     for _ in 0..22_050 {
         let pair = Vec2::new(
@@ -124,11 +124,33 @@ fn mix(contact: Contact, busy: bool) -> Vec2 {
         );
         energy += pair * pair;
     }
-    Vec2::new(energy.x.sqrt(), energy.y.sqrt())
+    Vec2::new(energy.x.sqrt(), energy.y.sqrt()) / 22_050_f32.sqrt()
 }
 
 #[test]
 fn shoe_and_catch_are_spatial_range_limited_and_ducked_under_speech() {
+    fn check(source: impl Fn(f32) -> Contact, range: f32, speech_gain: f32) {
+        // Rodio 0.22.2's difference term boosts channel zero for +X at
+        // these positions. Measure the actual pan in both directions.
+        let stereo = |x: f32| {
+            let a = mix(source(x), false);
+            let b = mix(source(-x), false);
+            println!("#11 {:?} stereo RMS {a:?}, mirrored {b:?}", source(x));
+            assert!(a.min_element() > 0. && a.max_element() > 1.2 * a.min_element());
+            assert!(a.distance(b.yx()) < 0.001 * a.length());
+            a
+        };
+        let near = stereo(1.);
+        let far = stereo(range - 0.1);
+        assert!(far.length() < 0.2 * near.length());
+        assert_eq!(mix(source(range + 0.1), false), Vec2::ZERO);
+        assert_eq!(mix(source(-range - 0.1), false), Vec2::ZERO);
+
+        let ratio = mix(source(1.), true) / near;
+        println!("#11 {:?} speech gain {ratio:?}", source(1.));
+        assert!((ratio - Vec2::splat(speech_gain)).abs().max_element() < 0.02);
+    }
+
     let latch = |x| Contact::Latch {
         at: Vec3::new(x, 1.16, 0.),
     };
@@ -136,18 +158,7 @@ fn shoe_and_catch_are_spatial_range_limited_and_ducked_under_speech() {
         at: Vec3::new(x, 0.08, 0.),
         left,
     };
-    for (contact, gain) in [
-        (latch(1.), 0.38),
-        (step(1., true), 0.65),
-        (step(1., false), 0.65),
-    ] {
-        let ordinary = mix(contact, false);
-        assert!(ordinary.y > ordinary.x && ordinary.x > 0.);
-        let ducked = mix(contact, true);
-        assert!((ducked.length() / ordinary.length() - gain).abs() < 0.02);
-    }
-    let far = mix(latch(-11.9), false);
-    assert!(far.x > far.y && far.y > 0. && far.length() < mix(latch(-1.), false).length());
-    assert_eq!(mix(latch(12.1), false), Vec2::ZERO);
-    assert_eq!(mix(step(-6.1, false), false), Vec2::ZERO);
+    check(latch, 12., 0.38);
+    check(|x| step(x, true), 6., 0.65);
+    check(|x| step(x, false), 6., 0.65);
 }
