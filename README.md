@@ -170,6 +170,9 @@ engine, world rules, HUD, and interaction paths.
 - `F` - fart (a real sound percept: everyone within 20 m hears it, and anyone
   whose view cone contains you knows it was you - see `features/sounds.md`)
 - `'` - toggle gravity-free flight (physical key position; `ä` on sv-SE)
+- `Ö` on sv-SE (physical `;` on US) - cycle Original → Målad kalk → Blyglas
+  → Original. Every launch starts in Original. Blyglas uses a painted sky.
+  Chat and overlays keep this key while they own input.
 - `Space` / `Ctrl` - rise / descend while flying
 - `Esc` - release the mouse
 - Left click - recapture the mouse

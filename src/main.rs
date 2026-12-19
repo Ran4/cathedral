@@ -1,3 +1,4 @@
+mod art_style;
 mod city;
 mod config;
 mod controller;
@@ -188,6 +189,7 @@ fn main() {
     app.add_plugins((
         CathedralFontsPlugin,
         ControllerPlugin,
+        art_style::ArtStylePlugin,
         CathedralPlugin,
         SoundscapePlugin,
         CityPlugin,

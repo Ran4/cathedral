@@ -1,6 +1,10 @@
 use bevy::prelude::*;
 
-use crate::{controller::PlayerController, fonts::CathedralFonts};
+use crate::{
+    art_style::ArtStyle,
+    controller::{PlayerCamera, PlayerController},
+    fonts::CathedralFonts,
+};
 
 const PANEL_BACKGROUND: Color = Color::srgba(0.025, 0.03, 0.045, 0.78);
 const TEXT_PRIMARY: Color = Color::srgb(0.94, 0.92, 0.84);
@@ -14,13 +18,36 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_hud)
-            .add_systems(Update, update_flight_status);
+            .add_systems(Update, update_flight_status)
+            .add_systems(
+                PostUpdate,
+                update_style_hint
+                    .after(crate::art_style::cycle_style)
+                    .before(bevy::ui::UiSystems::Content),
+            );
     }
 }
 
 /// Marks the text that reports whether the player is walking or flying.
 #[derive(Component)]
 pub struct FlightStatusText;
+
+#[derive(Component)]
+struct StyleHint;
+
+fn controls_line(style: ArtStyle) -> String {
+    format!(
+        "WASD  move   ·   SHIFT  run   ·   SPACE  jump   ·   Ö  {}",
+        style.label()
+    )
+}
+
+fn update_style_hint(
+    style: Single<&ArtStyle, (With<PlayerCamera>, Changed<ArtStyle>)>,
+    mut hint: Single<&mut Text, With<StyleHint>>,
+) {
+    hint.0 = controls_line(**style);
+}
 
 fn spawn_hud(mut commands: Commands, fonts: Res<CathedralFonts>) {
     spawn_crosshair(&mut commands);
@@ -104,7 +131,8 @@ fn spawn_controls(commands: &mut Commands, fonts: &CathedralFonts) {
             ));
 
             panel.spawn((
-                Text::new("WASD  move   ·   SHIFT  run   ·   SPACE  jump"),
+                StyleHint,
+                Text::new(controls_line(ArtStyle::default())),
                 TextFont {
                     font: fonts.body(),
                     font_size: FontSize::Px(12.5),

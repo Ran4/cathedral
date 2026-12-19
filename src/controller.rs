@@ -12,7 +12,7 @@
 //!    └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
 //!      │ Q │   │ E │   │ T │   │   │ I │ O │ P │     W=fwd  R=retract  Y=accept  U=look in
 //!      └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┘
-//!        │   │   │   │   │ G │   │ J │ K │ L │       A/S/D=move  F=fart  H=ask leave  '=fly (ä on sv-SE)
+//!        │   │   │   │   │ G │   │ J │ K │ L │       A/S/D=move  F=fart  H=ask leave  ;=style (ö on sv-SE)  '=fly (ä on sv-SE)
 //!        └─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴─┬─┴───┴───┘
 //!          │   │   │ C │   │ B │   │ M │             Z=STT  X=TTS  V=mic  N=decline
 //!          └───┴───┴───┴───┴───┴───┴───┘
@@ -34,6 +34,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
+use crate::art_style::ArtStyle;
 use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
@@ -559,6 +560,7 @@ fn spawn_player(mut commands: Commands) {
             player.spawn((
                 Name::new("Player camera"),
                 PlayerCamera,
+                ArtStyle::default(),
                 SpatialListener::new(0.18),
                 Camera3d::default(),
                 Projection::Perspective(PerspectiveProjection {

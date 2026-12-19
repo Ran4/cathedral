@@ -1,0 +1,218 @@
+// The colour attachment is still linear after Bevy's tone mapping. Work in a
+// perceptual space for the paint mixtures, then return to linear before SMAA.
+#import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
+#import bevy_render::view::{View, uv_to_ndc, position_ndc_to_world}
+
+@group(0) @binding(0) var scene: texture_2d<f32>;
+@group(0) @binding(1) var depths: texture_depth_2d;
+@group(0) @binding(2) var normals: texture_2d<f32>;
+@group(0) @binding(3) var<uniform> view: View;
+@group(0) @binding(4) var sheet: texture_2d<f32>;
+@group(0) @binding(5) var repeat_sampler: sampler;
+
+fn value(c: vec3f) -> f32 {
+    return dot(c, vec3f(0.269, 0.588, 0.143));
+}
+
+fn paint(c: vec3f, alpha: f32) -> vec4f {
+    let clamped = saturate(c);
+    return vec4f(clamped * clamped, alpha);
+}
+
+struct Surface {
+    colour: vec3f,
+    alpha: f32,
+    normal: vec3f,
+    metres: f32,
+    sky: bool,
+    tile: vec2f,
+    contour: f32,
+}
+
+// Project onto the dominant plane of a wall, roof or paving stone in metres.
+// Offset parallel surfaces so that different buildings cut different panes.
+// Use a stereographic projection for the sky, fixed to the viewing direction.
+fn coordinates(p: vec3f, n: vec3f, sky: bool) -> vec2f {
+    if sky {
+        let ray = normalize(p - view.world_position);
+        return 2.35 * ray.xz / max(0.5, 1.0 + ray.y);
+    }
+    let a = abs(n);
+    let offset = vec2f(0.219, 0.573);
+    if a.y >= max(a.x, a.z) {
+        return p.xz + p.y * offset;
+    }
+    if a.x > a.z {
+        return p.zy + p.x * offset;
+    }
+    return p.xy + p.z * offset;
+}
+
+const CROSS = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+
+fn surface(frag: FullscreenVertexOutput) -> Surface {
+    let px = vec2i(frag.position.xy);
+    let last = vec2i(textureDimensions(scene)) - 1;
+    let centre = textureLoad(scene, px, 0);
+    let c = sqrt(saturate(centre.rgb));
+    let depth = textureLoad(depths, px, 0);
+    let n = textureLoad(normals, px, 0).xyz * 2.0 - 1.0;
+    let sky = depth == 0.0;
+    let ndc = vec3f(uv_to_ndc(frag.uv), max(depth, 1e-6));
+    let world = position_ndc_to_world(ndc, view.world_from_clip);
+    let metres = distance(world, view.world_position);
+
+    // Ink the foreground side of a depth break. Reverse-Z is affine on a
+    // plane, so the second difference ignores a receding floor at the horizon.
+    var neighbours = vec4f(0.0);
+    var crease = 0.0;
+    var contrast = 0.0;
+    var total = c * 1.5;
+    var weights = 1.5;
+    for (var i = 0; i < 4; i++) {
+        let q = clamp(px + CROSS[i], vec2i(0), last);
+        let z = textureLoad(depths, q, 0);
+        let other_n = textureLoad(normals, q, 0).xyz * 2.0 - 1.0;
+        let other = sqrt(saturate(textureLoad(scene, q, 0).rgb));
+        let difference = length(c - other);
+        let facing = saturate(dot(n, other_n));
+        neighbours[i] = z;
+        crease = max(crease, 1.0 - facing);
+        contrast = max(contrast, difference);
+        // Keep pigment within a surface even at fine silhouettes.
+        let w = facing * (1.0 - smoothstep(0.08, 0.33, difference));
+        total += other * w;
+        weights += w;
+    }
+    let ridge = 2.0 * depth - neighbours.xz - neighbours.yw;
+    let silhouette = smoothstep(0.005, 0.042, max(ridge.x, ridge.y) / max(depth, 1e-7));
+    let fold = smoothstep(0.19, 0.83, crease);
+    let detail = smoothstep(0.17, 0.51, contrast);
+    let near = 1.0 - smoothstep(6.0, 48.0, metres);
+    let line = max(silhouette, max(0.58 * fold, 0.44 * detail) * (0.61 + 0.39 * near));
+    let ink = line * mix(0.64, 1.0, near) * (1.0 - 0.60 * smoothstep(60.0, 240.0, metres));
+    return Surface(total / weights, centre.a, n, metres, sky, coordinates(world, n, sky),
+                   select(ink, 0.0, sky));
+}
+
+// The colour film is more sensitive in shadow, especially in the narrow
+// alleys. Preserve black and let the sky and emissive surfaces keep their range.
+fn pigment(s: Surface, saturation: f32) -> vec3f {
+    let c = s.colour;
+    let y = value(c);
+    // Keep reds legible in the ochre light of the market. Separate the red
+    // component from the yellow shared by the roof tiles and sunlit walls.
+    let upright = 1.0 - smoothstep(0.30, 0.83, abs(s.normal.y));
+    let madder = smoothstep(0.023, 0.108, c.r - c.g - 0.55 * (c.g - c.b))
+                 * smoothstep(0.044, 0.132, c.r - c.g);
+    let dye = vec3f(0.043, -0.208, -0.146) * madder * mix(0.18, 1.0, upright);
+    return (y + (c - y) * saturation) / (0.441 + 0.559 * y) + dye;
+}
+
+fn daylight(c: vec3f) -> f32 {
+    return smoothstep(0.023, 0.195, value(c));
+}
+
+fn sky_light(c: vec3f) -> f32 {
+    return smoothstep(0.36, 0.65, value(c));
+}
+
+@fragment
+fn limewash(frag: FullscreenVertexOutput) -> @location(0) vec4f {
+    let s = surface(frag);
+    let c = s.colour;
+    let light = daylight(c);
+    let wash = textureSample(sheet, repeat_sampler, s.tile * 0.103).b - 0.5;
+    let strokes = vec2f(s.tile.x + s.tile.y * 0.14, s.tile.y - s.tile.x * 0.065);
+    let brush = textureSample(sheet, repeat_sampler, strokes * vec2f(0.039, 0.32) + wash * 0.014).b - 0.5;
+    let dry = textureSample(sheet, repeat_sampler, strokes * vec2f(0.30, 1.76)).b - 0.5;
+
+    let lime = pigment(s, 1.075);
+    let sun = smoothstep(0.30, 0.80, value(lime));
+    let earth = mix(vec3f(1.008, 0.885, 1.045), vec3f(1.047, 0.963, 0.887), sun);
+    let chalk = mix(vec3f(0.046, 0.022, 0.051), vec3f(0.051, 0.033, 0.026), sun);
+    var col = lime * earth + chalk * light + vec3f(0.017, 0.009, 0.016);
+    col += light * (vec3f(0.115, 0.098, 0.079) * (wash + brush) + 0.102 * dry);
+    col = mix(col, vec3f(0.23, 0.142, 0.156) * light, 0.21 * s.contour);
+    if s.sky {
+        col = c * vec3f(0.96, 0.98, 1.0) + sky_light(c) * (vec3f(0.070, 0.057, 0.055) + 0.053 * wash);
+    }
+    return paint(col, s.alpha);
+}
+
+// A close-up of a face, a hand or a narrow prop already has a silhouette
+// small enough to form a single piece of glass. Test the surrounding surface
+// in a 17 cm radius to avoid cutting extra lead lines across these pieces.
+const RING = array<vec2f, 8>(
+    vec2f(1, 0), vec2f(0.707, 0.707), vec2f(0, 1), vec2f(-0.707, 0.707),
+    vec2f(-1, 0), vec2f(-0.707, -0.707), vec2f(0, -1), vec2f(0.707, -0.707)
+);
+
+fn pane_coverage(px: vec2i, s: Surface) -> f32 {
+    if s.sky || s.metres >= 10.0 {
+        return 1.0;
+    }
+    let size = textureDimensions(scene);
+    let depth = textureLoad(depths, px, 0);
+    let forward = view.clip_from_view[3].z / depth;
+    let radius = 0.17 * 0.5 * f32(size.y) * view.clip_from_view[1].y / forward;
+    var same = 0.0;
+    for (var i = 0; i < 8; i++) {
+        let q = clamp(px + vec2i(round(RING[i] * radius)), vec2i(0), vec2i(size) - 1);
+        let z = textureLoad(depths, q, 0);
+        let n = 2.0 * textureLoad(normals, q, 0).xyz - 1.0;
+        let gap = forward * abs(z - depth) / depth;
+        same += smoothstep(0.59, 0.965, dot(n, s.normal)) * (1.0 - smoothstep(0.19, 0.56, gap));
+    }
+    return mix(smoothstep(1.75, 5.85, same), 1.0, smoothstep(5.5, 10.0, s.metres));
+}
+
+@fragment
+fn stained_glass(frag: FullscreenVertexOutput) -> @location(0) vec4f {
+    let s = surface(frag);
+    let c = s.colour;
+    let light = daylight(c);
+    let st = select(s.tile * vec2f(0.183, 0.208), s.tile, s.sky);
+    // Blend to a second, coarser sheet as the small panes approach pixel
+    // size. Both are anchored to the masonry throughout the transition.
+    let fine = textureSample(sheet, repeat_sampler, st);
+    let coarse = textureSample(sheet, repeat_sampler, st * 0.331);
+    let cloud = textureSample(sheet, repeat_sampler, st * vec2f(1.23, 1.67) + vec2f(0.12, 0.07)).b;
+    // Sample ahead of the depth-dependent branch to keep implicit derivatives
+    // valid. Only the sky uses the two washes. No cames or bevels there.
+    let wet = textureSample(sheet, repeat_sampler, st * vec2f(0.135, 0.95)).b - 0.5;
+    let wash = textureSample(sheet, repeat_sampler, st * vec2f(0.37, 2.6) + wet * 0.027).b - 0.5;
+    if s.sky {
+        // Invert the stereographic projection to recover the ray's height.
+        let dir = s.tile / 2.35;
+        let height = saturate((1.0 - dot(dir, dir)) / (1.0 + dot(dir, dir)));
+        let sun = sky_light(c);
+        let y_sky = value(c);
+        let air = vec3f(y_sky) + (c - y_sky) * 1.1 + vec3f(0.018, 0.021, 0.015) * sun;
+        let horizon = 1.0 - smoothstep(0.02, 0.56, height + 0.095 * wet);
+        let tint = mix(vec3f(0.907, 0.978, 1.021), vec3f(1.16, 1.055, 0.935), horizon);
+        let paper = air * mix(vec3f(1.0), tint, 0.90 * sun)
+                    + sun * vec3f(0.051, 0.028, -0.011);
+        let brush = (wet * 0.085 + wash * 0.054) * (0.25 + 0.75 * sun);
+        return paint(paper + brush, s.alpha);
+    }
+
+    let coverage = pane_coverage(vec2i(frag.position.xy), s);
+    let glass = mix(fine, coarse, smoothstep(12.0, 29.0, s.metres));
+    let temper = dot(glass.gb - 0.5, vec2f(0.318, 0.583)) + (cloud - 0.5) * 0.318;
+    let jewel = pigment(s, 1.62);
+    let y = value(jewel);
+    let warm = smoothstep(0.35, 0.74, y);
+    let neutral = 1.0 - smoothstep(0.060, 0.32, length(jewel - y));
+    let stone = mix(vec3f(0.223, 0.205, 0.300), vec3f(1.0, 0.869, 0.615), warm);
+    let tint = (0.105 + 0.308 * neutral) * mix(0.16, 1.0, coverage) * light;
+    var col = mix(jewel, stone * (0.391 + 0.886 * y), tint);
+    col += vec3f(0.040, 0.026, 0.037) * light;
+    let glint = glass.a * light * coverage;
+    col *= 0.943 + temper * mix(0.13, 1.0, coverage);
+    col += vec3f(1.0, 0.795, 0.39) * 0.37 * glint;
+    col += vec3f(0.07, 0.15, 0.24) * abs(glass.g - 0.5) * light * coverage;
+    let lead = vec3f(0.045, 0.024, 0.053) + vec3f(0.10, 0.08, 0.12) * glint;
+    let outline = max(saturate(glass.r * 1.17) * coverage, saturate(1.72 * s.contour));
+    return paint(mix(col, lead, 0.98 * outline), s.alpha);
+}

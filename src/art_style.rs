@@ -1,0 +1,460 @@
+//! Optional paint for the player's view, after tone mapping and before SMAA and UI.
+//! Original leaves the city's normal ACES render path intact.
+
+use bevy::{
+    anti_alias::smaa::smaa,
+    asset::RenderAssetUsages,
+    core_pipeline::{
+        Core3dSystems, FullscreenShader,
+        prepass::ViewPrepassTextures,
+        schedule::Core3d,
+        tonemapping::{Tonemapping, tonemapping},
+    },
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    input::{InputSystems, keyboard::KeyboardInput},
+    prelude::*,
+    render::{
+        RenderApp, RenderStartup,
+        diagnostic::RecordDiagnostics,
+        extract_component::{ExtractComponent, ExtractComponentPlugin},
+        render_asset::RenderAssets,
+        render_resource::{
+            binding_types::{sampler, texture_2d, texture_depth_2d, uniform_buffer},
+            *,
+        },
+        renderer::{RenderContext, ViewQuery},
+        texture::GpuImage,
+        view::{ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+    },
+    window::{CursorOptions, PrimaryWindow},
+};
+
+use crate::{
+    controller::PlayerCamera,
+    smart_actors::{ChatInputSet, ChatInputState},
+};
+
+pub struct ArtStylePlugin;
+
+// Bloom enables the default HDR main colour attachment on the player camera.
+const PAINT_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, ExtractComponent)]
+#[extract_component_filter(With<PlayerCamera>)]
+pub enum ArtStyle {
+    #[default]
+    Original,
+    Limewash,
+    StainedGlass,
+}
+
+impl ArtStyle {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Original => "Original",
+            Self::Limewash => "Målad kalk",
+            Self::StainedGlass => "Blyglas",
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            Self::Original => Self::Limewash,
+            Self::Limewash => Self::StainedGlass,
+            Self::StainedGlass => Self::Original,
+        }
+    }
+
+    fn tonemapping(self) -> Tonemapping {
+        match self {
+            Self::Original => Tonemapping::AcesFitted,
+            Self::Limewash | Self::StainedGlass => Tonemapping::Reinhard,
+        }
+    }
+}
+
+impl Plugin for ArtStylePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(ExtractComponentPlugin::<ArtStyle>::default())
+            .init_resource::<StylePresses>()
+            .add_systems(
+                PreUpdate,
+                collect_style_presses
+                    .after(InputSystems)
+                    .after(ChatInputSet),
+            )
+            .add_systems(PostUpdate, cycle_style);
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render
+                .add_systems(RenderStartup, init_pipelines)
+                .add_systems(
+                    Core3d,
+                    paint_city
+                        .in_set(Core3dSystems::PostProcess)
+                        .after(tonemapping)
+                        .before(smaa),
+                );
+        }
+    }
+}
+
+/// Physical Ö presses in this frame, after chat has consumed its input.
+#[derive(Resource, Default)]
+pub(crate) struct StylePresses(usize);
+
+fn collect_style_presses(
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Single<(Entity, &CursorOptions), With<PrimaryWindow>>,
+    mut events: MessageReader<KeyboardInput>,
+    mut presses: ResMut<StylePresses>,
+) {
+    let (primary, cursor) = window.into_inner();
+    presses.0 = 0;
+    // Check both sides of Update. An overlay closing this frame still owns Ö.
+    if cursor.visible || !keys.just_pressed(KeyCode::Semicolon) {
+        events.clear();
+        return;
+    }
+
+    // ButtonInput collapses several taps in one frame. It can also report an
+    // OS repeat as a new press after chat cleared the keyboard on close.
+    let mut physical = false;
+    for event in events.read() {
+        if event.key_code == KeyCode::Semicolon && event.state.is_pressed() {
+            physical = true;
+            if event.window == primary && !event.repeat {
+                presses.0 += 1;
+            }
+        }
+    }
+    if !physical {
+        // A button-only press has no corresponding raw keyboard event.
+        presses.0 = 1;
+    }
+}
+
+// The menu, map, journal and inventory show the cursor while they own input.
+// Visibility follows the UI even if the OS refuses to re-grab the mouse.
+pub(crate) fn cycle_style(
+    presses: Res<StylePresses>,
+    cursor: Single<&CursorOptions, With<PrimaryWindow>>,
+    chat: Option<Res<ChatInputState>>,
+    camera: Single<(&mut ArtStyle, &mut Tonemapping), With<PlayerCamera>>,
+) {
+    if presses.0 == 0 || cursor.visible || chat.is_some_and(|chat| chat.open) {
+        return;
+    }
+    let (mut style, mut tone) = camera.into_inner();
+    for _ in 0..presses.0 {
+        let next = style.next();
+        *style = next;
+        tone.set_if_neq(next.tonemapping());
+        info!("Art style: {}", next.label());
+    }
+}
+
+#[derive(Resource)]
+struct PaintPipelines {
+    layout: BindGroupLayoutDescriptor,
+    material: Handle<Image>,
+    limewash: CachedRenderPipelineId,
+    stained_glass: CachedRenderPipelineId,
+}
+
+fn init_pipelines(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    fullscreen: Res<FullscreenShader>,
+    cache: Res<PipelineCache>,
+) {
+    let layout = BindGroupLayoutDescriptor::new(
+        "city_paint_layout",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::FRAGMENT,
+            (
+                texture_2d(TextureSampleType::Float { filterable: false }),
+                texture_depth_2d(),
+                texture_2d(TextureSampleType::Float { filterable: false }),
+                uniform_buffer::<ViewUniform>(true),
+                texture_2d(TextureSampleType::Float { filterable: true }),
+                sampler(SamplerBindingType::Filtering),
+            ),
+        ),
+    );
+    // The four linear channels (lead, pane tint, clouding, bevel)
+    // include the whole mip chain. The plaster also uses the clouding.
+    let material = assets
+        .load_builder()
+        .with_settings(|settings: &mut ImageLoaderSettings| {
+            settings.is_srgb = false;
+            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
+            let mut sampler = ImageSamplerDescriptor::linear();
+            sampler
+                .set_address_mode(ImageAddressMode::Repeat)
+                .set_anisotropic_filter(4);
+            settings.sampler = ImageSampler::Descriptor(sampler);
+        })
+        .load("textures/ombreval_vitraux.ktx2");
+
+    // Original never needs a paint pipeline.
+    let shader: Handle<Shader> = assets.load("shaders/art_style.wgsl");
+    let queue = |entry: &'static str| {
+        cache.queue_render_pipeline(RenderPipelineDescriptor {
+            label: Some(entry.into()),
+            layout: vec![layout.clone()],
+            vertex: fullscreen.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: shader.clone(),
+                entry_point: Some(entry.into()),
+                targets: vec![Some(ColorTargetState {
+                    format: PAINT_FORMAT,
+                    blend: None,
+                    write_mask: ColorWrites::ALL,
+                })],
+                ..default()
+            }),
+            ..default()
+        })
+    };
+    commands.insert_resource(PaintPipelines {
+        limewash: queue("limewash"),
+        stained_glass: queue("stained_glass"),
+        layout,
+        material,
+    });
+}
+
+fn paint_city(
+    view: ViewQuery<(
+        &ViewTarget,
+        &ViewPrepassTextures,
+        &ViewUniformOffset,
+        &ArtStyle,
+    )>,
+    uniforms: Res<ViewUniforms>,
+    paints: Res<PaintPipelines>,
+    images: Res<RenderAssets<GpuImage>>,
+    cache: Res<PipelineCache>,
+    mut ctx: RenderContext,
+) {
+    let (target, prepass, offset, style) = view.into_inner();
+    let id = match style {
+        ArtStyle::Original => return,
+        ArtStyle::Limewash => paints.limewash,
+        ArtStyle::StainedGlass => paints.stained_glass,
+    };
+
+    // Bloom gives the player an HDR target. SSAO already provides single-sample
+    // depth and world normals. Never flip the target until all inputs exist.
+    if target.main_texture_format() != PAINT_FORMAT {
+        return;
+    }
+    let (Some(pipeline), Some(depth), Some(normals), Some(view_binding), Some(material)) = (
+        cache.get_render_pipeline(id),
+        prepass.depth_view(),
+        prepass.normal_view(),
+        uniforms.uniforms.binding(),
+        images.get(&paints.material),
+    ) else {
+        return;
+    };
+
+    let post = target.post_process_write();
+    let bindings = ctx.render_device().create_bind_group(
+        "city_paint",
+        &cache.get_bind_group_layout(&paints.layout),
+        &BindGroupEntries::sequential((
+            post.source,
+            depth,
+            normals,
+            view_binding,
+            &material.texture_view,
+            &material.sampler,
+        )),
+    );
+    let diagnostics = ctx.diagnostic_recorder();
+    let diagnostics = diagnostics.as_deref();
+    let span = diagnostics.time_span(ctx.command_encoder(), "city_paint");
+    {
+        let mut pass = ctx
+            .command_encoder()
+            .begin_render_pass(&RenderPassDescriptor {
+                label: Some("city_paint"),
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: post.destination,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Operations::default(),
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bindings, &[offset.offset]);
+        pass.draw(0..3, 0..1);
+    }
+    span.end(ctx.command_encoder());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (App, Entity, Entity) {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ChatInputState>()
+            .add_message::<KeyboardInput>()
+            .add_plugins(ArtStylePlugin);
+        let camera = app
+            .world_mut()
+            .spawn((PlayerCamera, ArtStyle::default(), Tonemapping::AcesFitted))
+            .id();
+        let window = app
+            .world_mut()
+            .spawn((
+                PrimaryWindow,
+                CursorOptions {
+                    visible: false,
+                    ..default()
+                },
+            ))
+            .id();
+        (app, camera, window)
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        keys.press(key);
+        app.update();
+    }
+
+    fn expect(app: &App, camera: Entity, style: ArtStyle, tone: Tonemapping) {
+        assert_eq!(app.world().get::<ArtStyle>(camera), Some(&style));
+        assert_eq!(app.world().get::<Tonemapping>(camera), Some(&tone));
+    }
+
+    #[test]
+    fn original_is_default_and_restores_aces_after_every_round() {
+        let (mut app, camera, _) = setup();
+        let other = app.world_mut().spawn(Tonemapping::None).id();
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        for _ in 0..4 {
+            for (style, tone, name) in [
+                (ArtStyle::Limewash, Tonemapping::Reinhard, "Målad kalk"),
+                (ArtStyle::StainedGlass, Tonemapping::Reinhard, "Blyglas"),
+                (ArtStyle::Original, Tonemapping::AcesFitted, "Original"),
+            ] {
+                press(&mut app, KeyCode::Semicolon);
+                expect(&app, camera, style, tone);
+                assert_eq!(style.label(), name);
+                // Emulate the input plugin clearing edges while a key stays down.
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.clear();
+                assert!(keys.pressed(KeyCode::Semicolon));
+                app.update();
+                expect(&app, camera, style, tone);
+            }
+        }
+        assert_eq!(
+            app.world().get::<Tonemapping>(other),
+            Some(&Tonemapping::None)
+        );
+    }
+
+    #[test]
+    fn chat_overlays_and_adjacent_keys_leave_the_camera_alone() {
+        let (mut app, camera, window) = setup();
+        for key in [KeyCode::Quote, KeyCode::BracketLeft] {
+            press(&mut app, key);
+            expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        }
+        app.world_mut().resource_mut::<ChatInputState>().open = true;
+        press(&mut app, KeyCode::Semicolon);
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        app.world_mut().resource_mut::<ChatInputState>().open = false;
+        app.world_mut()
+            .get_mut::<CursorOptions>(window)
+            .unwrap()
+            .visible = true;
+        press(&mut app, KeyCode::Semicolon);
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        app.world_mut()
+            .get_mut::<CursorOptions>(window)
+            .unwrap()
+            .visible = false;
+        app.world_mut().remove_resource::<ChatInputState>();
+        press(&mut app, KeyCode::Semicolon);
+        expect(&app, camera, ArtStyle::Limewash, Tonemapping::Reinhard);
+    }
+
+    #[test]
+    fn overlay_owns_the_opening_and_closing_frame() {
+        let (mut app, camera, _) = setup();
+        app.add_systems(
+            Update,
+            |keys: Res<ButtonInput<KeyCode>>, mut cursor: Single<&mut CursorOptions>| {
+                if keys.just_pressed(KeyCode::KeyM) {
+                    cursor.visible = !cursor.visible;
+                }
+            },
+        );
+        for _ in 0..2 {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::KeyM);
+            keys.press(KeyCode::Semicolon);
+            app.update();
+            expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        app.update();
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+        press(&mut app, KeyCode::Semicolon);
+        expect(&app, camera, ArtStyle::Limewash, Tonemapping::Reinhard);
+    }
+
+    #[test]
+    fn ignores_repeats_after_chat_reset_and_counts_two_taps_in_one_frame() {
+        use bevy::input::{ButtonState, InputPlugin, keyboard::Key};
+
+        let (mut app, camera, window) = setup();
+        app.add_plugins(InputPlugin);
+        let event = |state: ButtonState, repeat| KeyboardInput {
+            key_code: KeyCode::Semicolon,
+            logical_key: Key::Character("ö".into()),
+            state,
+            text: state.is_pressed().then(|| "ö".into()),
+            repeat,
+            window,
+        };
+        app.world_mut().resource_mut::<ChatInputState>().open = true;
+        app.world_mut()
+            .write_message(event(ButtonState::Pressed, false));
+        app.update();
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+
+        app.world_mut().resource_mut::<ChatInputState>().open = false;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.world_mut()
+            .write_message(event(ButtonState::Pressed, true));
+        app.update();
+        expect(&app, camera, ArtStyle::Original, Tonemapping::AcesFitted);
+
+        for _ in 0..2 {
+            app.world_mut()
+                .write_message(event(ButtonState::Released, false));
+            app.world_mut()
+                .write_message(event(ButtonState::Pressed, false));
+        }
+        app.update();
+        expect(&app, camera, ArtStyle::StainedGlass, Tonemapping::Reinhard);
+    }
+}
