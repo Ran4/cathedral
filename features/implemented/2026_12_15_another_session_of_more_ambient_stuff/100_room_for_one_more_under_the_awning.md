@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-19). Shared build, tests and picture review pending.
+Status: Implemented and verified (2026-12-19)
 
 # 100. Room for one more under the awning
 
-*The city notices you* · S · [Article n100](../index.html#n100) · [Sketch](../sketches/100.webp)
+*The city notices you* · S · [Article n100](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n100) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/100.webp)
 
 In steady rain, have one idle person under the Wickmarket bread awning
 beckon the exposed player in once per shower. When the player steps
@@ -83,27 +83,76 @@ precipitation reaches zero. The head leads the hand by 0.28 s. The
 existing 1.5 s Beckon rhythm curls up above the board, leaving the
 deliberate gesture slot free. Enter mid-curl and the hand lowers over
 0.20 s. The heads follow the moving eye for 1.95 s each, starting
-0.06–0.38 s apart from entry, through the same local tracking used at
+0.06–0.38 s after entry, through the same local tracking used at
 the Ox. There is no dependency on #93.
 
-## Checks prepared
+In the first pictures faces disappeared in the canvas shadow. The sheet
+still casts that shadow. A downward light models reflected daylight near
+the open edge. It follows sky brightness, reaches 4.45 m and fades in at
+06:00–07:00 and out at 17:00–18:00. Global lighting, exposure, weather
+and other roofs are unchanged. Only the overview camera moved to clear
+a street lamp.
 
-- The `awning` filter covers the sheet, clearance, line of sight,
-  occupied hands, the partial curl and both roofs. The threshold
-  and second-shower checks use controlled samples only.
-- `the_shipped_highmarket_walks_in_under_real_rain_and_trades_again`
-  follows the installed day from 07:00 to Lamplight on weather seed
-  7553. It checks the stalls and wells, Idonea's break and return,
-  and records the peak number waiting under each real roof. Between
-  polls the camera chooses a free path from the actual group and uses
-  the ordinary fixed-step WALK controller and built city solids. Check
-  the raised wrist, two curls, planted feet, at least two turned heads,
-  their release and the return to the open.
-- With `CATHEDRAL_100_EVIDENCE_DIR` set to a private temporary directory,
-  the same run exports a Wickmarket instant and, if a second group can
-  see the player through the mouth of Bellfoot, a separate Bellfoot
-  instant. Each view starts in flight for a neutral reference. Walk
-  forward into shelter and back out without changing the weather.
-  Inspect the bread, sight lines, posture, hands and faces in the
-  actual frames. Record the observed clock times and both groups here
-  after the integrated run.
+## Verification on 2026-12-19
+
+Job `ambient-100-markis-20261219-02` passed all nine `awning` tests
+and 56 related checks with three in common. These covered market
+geometry, rain cover, the board and line, idle arms, weather reactions,
+#9, #34 and #99. Only the separate 42-person mill test for #28 missed
+its 18:00 deadline, giving the job exit code 1.
+
+### Full Highmarket
+
+`the_shipped_highmarket_walks_in_under_real_rain_and_trades_again`
+ran from 07:00 to Lamplight on day 2 with 520 characters, 514 on
+rounds, all nine regular well keepers and the shipped player start.
+Weather followed seed 7553. At most four people waited under the bread
+awning and ten under the Bellfoot roof.
+
+At 11:04:49 precipitation was 0.903. The test found a walkable approach
+to Idonea Pell, Sibbe Vell, Osanne Skell and Tobin Kett. Averil Quern
+kept the counter. Idonea sold pies before and after the rain and put
+the basket away while sheltering. The test used the city solids and
+WALK controller to check both curls, planted feet, four head turns,
+release and exit. With `CATHEDRAL_100_EVIDENCE_DIR` set, the next
+ordinary poll at 11:04:59 supplied the private checkpoint.
+
+### Picture review
+
+Both hidden, silent runs used the same debug build, checkpoint and
+natural downpour at 1×. Manual review covered nine Wickmarket frames
+and seven from the Bellfoot trip at 1920×1080 after discarding both
+warm-ups. Times come from the game clock at capture.
+
+| Highmarket | Wickmarket |
+| --- | --- |
+| 11:06:56 and 11:07:39 | The overview shows the sheet and open approach. In the flight reference Idonea's hands rest together. |
+| 11:08:16 and 11:08:28 | In WALK at (−8.20, 249), Idonea looks over and beckons from 5.96 m. Her wrist rises from 41 cm below the neck to 2 cm and then 4 cm above it. |
+| 11:09:16 and 11:09:59 | The hand rests again. WALK registers entry at x = −10.94. The player stops at −11.93, 1.13 m inside the hem. |
+| 11:10:16 | All four heads track the player. Idonea, Osanne and Sibbe are visible. Averil obscures Tobin, whose turn is recorded at his head joint. |
+| 11:11:19 and 11:12:04 | All four gaze weights return to zero. Idonea turns from −48° to −76°. Walking back into the rain draws no second gesture. |
+
+Compared with the first build, the median grey value on Idonea's
+face in the curl frame rose from 8 to 33 and on the palm from 8 to
+26 on a 0–255 scale. The distant facade stayed at 103. From inside,
+the median on her face rose from 4 to 26. The back row remains dim.
+
+### Bellfoot Passage
+
+In WALK the player went from open rain at 11:07:21 through the rain
+grid's dry strip at 11:08:03 (z = −161.53) and under the lintel at
+11:08:50 (−166.06), then back out at 11:09:53. Nobody beckoned or
+turned to greet them. The available guests under the roof faced inwards.
+Corin Sedge faced out from x = 32.06, within the social shelter but
+beyond the west wall at 35.15.
+
+The camera jumped between addresses without a reload. Each observation
+was in WALK. Idonea beckoned at 11:11:00. Returning to Bellfoot at
+11:12:38 and to the pitch at 11:13:51 drew no further invitation.
+
+The positive Bellfoot case belongs to
+`the_two_real_roofs_share_one_invitation_until_a_dry_spell`. It uses
+controlled rain and two facing guests on the real cover map. It checks
+the 0.22 threshold, the shared limit across both places, a dry break
+and a fresh invitation and two glances under the lintel. The real
+shower supplied only the negative case there.
