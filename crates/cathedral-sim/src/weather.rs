@@ -1571,9 +1571,30 @@ impl Shelter {
     }
 }
 
+/// Host geometry for public waiting on the ground. This is rebound with the
+/// city, never serialized as part of a shelter, a slot, or a saved journey.
+#[derive(Debug)]
+pub struct WaitingGround {
+    pub covered: fn(Vec3) -> bool,
+    pub clear: fn(Vec3, Vec3, f64) -> bool,
+    pub alternate_xz: &'static [[f64; 2]],
+    pub entry_nodes: &'static [usize],
+    pub aisle_xz: &'static [[f64; 2]],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RegisteredGround(usize, &'static WaitingGround);
+
+impl PartialEq for RegisteredGround {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && std::ptr::eq(self.1, other.1)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShelterMap {
     shelters: Vec<Shelter>,
+    grounds: Vec<RegisteredGround>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1597,6 +1618,41 @@ struct ShelterDocument {
 }
 
 impl ShelterMap {
+    /// Keep authored polygon indices stable. Only opted-in waiting decisions
+    /// use this finer geometry, including after a checkpoint is restored.
+    pub fn bind_waiting_ground(
+        &mut self,
+        id: &str,
+        ground: &'static WaitingGround,
+    ) -> Result<(), ShelterError> {
+        let index = self
+            .shelters
+            .iter()
+            .position(|s| s.id == id)
+            .ok_or_else(|| ShelterError {
+                message: format!("unknown waiting ground {id}"),
+            })?;
+        self.grounds.retain(|entry| entry.0 != index);
+        self.grounds.push(RegisteredGround(index, ground));
+        Ok(())
+    }
+
+    pub fn waiting_ground(&self, index: usize) -> Option<&'static WaitingGround> {
+        self.grounds
+            .iter()
+            .find(|entry| entry.0 == index)
+            .map(|entry| entry.1)
+    }
+
+    pub(crate) fn waiting_cover(&self, position: Vec3) -> bool {
+        self.shelters.iter().enumerate().any(|(i, s)| {
+            s.contains(position)
+                && self
+                    .waiting_ground(i)
+                    .is_none_or(|ground| (ground.covered)(position))
+        })
+    }
+
     pub fn from_json_str(source: &str) -> Result<Self, ShelterError> {
         let document: ShelterDocument =
             serde_json::from_str(source).map_err(|error| ShelterError {
@@ -1636,6 +1692,7 @@ impl ShelterMap {
         }
         Ok(Self {
             shelters: document.shelters,
+            grounds: Vec::new(),
         })
     }
 

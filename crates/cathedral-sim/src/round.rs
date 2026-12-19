@@ -42,6 +42,7 @@ pub mod procession;
 pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
+mod waiting;
 
 use crate::{
     EAT_SECONDS, FOOD_QUEUE_SHORT, GO_TO_BUDGET_FACTOR, GO_TO_MIN_BUDGET_SECONDS, HEARING_RADIUS_M,
@@ -6125,6 +6126,7 @@ pub fn tick(
     resolve_arrivals(round, world);
     resolve_food_arrivals(round, world, nav, clock.at(now));
     update_weather_shelter_intents(round, world, clock.game_days(now), now);
+    waiting::review(round, world, nav, now, in_conversation);
     tick_intents(round, world, nav, now, in_conversation, &mut nudges);
     service_sources(round, world, nav, clock, now, player_id, in_conversation);
     service_stalls(round, world, clock, now, player_id);
@@ -8446,26 +8448,40 @@ fn choose_weather_shelter(
         {
             continue;
         }
-        let occupants_here = world
-            .characters
-            .iter()
-            .filter(|(actor_id, actor)| {
-                world.is_present(actor_id) && shelter.contains(actor.position_m())
-            })
-            .count();
-        let occupants_en_route = round
-            .weather_shelter_intents
-            .iter()
-            .filter(|(actor_id, intent)| {
-                intent.shelter == index
-                    && world
-                        .characters
-                        .get(*actor_id)
-                        .is_none_or(|actor| !shelter.contains(actor.position_m()))
-            })
-            .count();
-        if occupants_here + occupants_en_route >= shelter.capacity {
-            continue;
+        let refined = world.shelters.waiting_ground(index).is_some();
+        if refined {
+            // A full list of claims is enough to decline without routing.
+            if round
+                .weather_shelter_intents
+                .values()
+                .filter(|w| w.shelter == index)
+                .count()
+                >= shelter.capacity
+            {
+                continue;
+            }
+        } else {
+            let occupants_here = world
+                .characters
+                .iter()
+                .filter(|(actor_id, actor)| {
+                    world.is_present(actor_id) && shelter.contains(actor.position_m())
+                })
+                .count();
+            let occupants_en_route = round
+                .weather_shelter_intents
+                .iter()
+                .filter(|(actor_id, intent)| {
+                    intent.shelter == index
+                        && world
+                            .characters
+                            .get(*actor_id)
+                            .is_none_or(|actor| !shelter.contains(actor.position_m()))
+                })
+                .count();
+            if occupants_here + occupants_en_route >= shelter.capacity {
+                continue;
+            }
         }
         let Some(route) = nav.route_between(position, nav.node_point(shelter.route_node)) else {
             continue;
@@ -8473,7 +8489,12 @@ fn choose_weather_shelter(
         if route.length_m > SHELTER_SEEK_RADIUS_M {
             continue;
         }
-        let Some(target) = shelter_spread_target(nav, shelter, id, index) else {
+        let target = if refined {
+            waiting::candidate(round, world, nav, id, index)
+        } else {
+            shelter_spread_target(nav, shelter, id, index)
+        };
+        let Some(target) = target else {
             continue;
         };
         let score = route.length_m + hash01("weather_shelter_choice", id, index as u64) * 2.0;
@@ -8506,6 +8527,16 @@ fn shelter_spread_target(
     id: &ActorId,
     shelter_index: usize,
 ) -> Option<Vec3> {
+    spread_if(nav, shelter, id, shelter_index, |_| true)
+}
+
+fn spread_if(
+    nav: &NavData,
+    shelter: &crate::weather::Shelter,
+    id: &ActorId,
+    shelter_index: usize,
+    accept: impl Fn(Vec3) -> bool,
+) -> Option<Vec3> {
     let count = shelter.polygon_xz.len() as f64;
     let centre = shelter.polygon_xz.iter().fold([0.0, 0.0], |sum, point| {
         [sum[0] + point[0], sum[1] + point[1]]
@@ -8525,15 +8556,18 @@ fn shelter_spread_target(
             WALK_Y,
             centre.z + angle.sin() * radius,
         );
-        if shelter.contains(candidate) && nav.is_walkable(candidate.x, candidate.z) {
+        if shelter.contains(candidate)
+            && nav.is_walkable(candidate.x, candidate.z)
+            && accept(candidate)
+        {
             return Some(candidate);
         }
     }
-    if shelter.contains(centre) && nav.is_walkable(centre.x, centre.z) {
+    if shelter.contains(centre) && nav.is_walkable(centre.x, centre.z) && accept(centre) {
         return Some(centre);
     }
     let node = nav.node_point(shelter.route_node);
-    (shelter.contains(node) && nav.is_walkable(node.x, node.z)).then_some(node)
+    (shelter.contains(node) && nav.is_walkable(node.x, node.z) && accept(node)).then_some(node)
 }
 
 /// The ladder pass for one idle person: the decision, plus — when it came off a
@@ -8878,7 +8912,18 @@ fn decide_with_clock(
             .shelters
             .shelters()
             .get(intent.shelter)
-            .is_some_and(|shelter| shelter.contains(position));
+            .is_some_and(|shelter| {
+                shelter.contains(position)
+                    && world
+                        .shelters
+                        .waiting_ground(intent.shelter)
+                        .is_none_or(|ground| {
+                            intent.below_since_days.is_some()
+                                || (ground.covered)(position)
+                                    && position.distance(intent.target)
+                                        <= crate::nav::residents::SPOT_ARRIVAL_M
+                        })
+            });
         return if sheltered {
             (Decision::Stay, None)
         } else {
@@ -8923,7 +8968,7 @@ fn decide_with_clock(
         // A resident already at home needs neither a visible doorway pile nor
         // a cognition turn to remain dry.
     } else if !herding
-        && !world.shelters.is_sheltered(position)
+        && !world.shelters.waiting_cover(position)
         && nav.rooms().space_of(position).is_none()
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
@@ -9138,6 +9183,12 @@ fn apply_decision(
     id: &ActorId,
     decision: Decision,
 ) {
+    let leaving = !matches!(decision, Decision::SeekShelter(_) | Decision::Stay)
+        && round
+            .people
+            .get(id)
+            .is_some_and(|p| p.motion_cause == motion::MotionCause::Weather)
+        && !world.characters[id].is_walking();
     match decision {
         Decision::EatHeld(item_id) => {
             // A code-driven meal standing where they are (`04_the_bread_round.md`
@@ -9287,9 +9338,30 @@ fn apply_decision(
             }
         }
         Decision::SeekShelter(intent) => {
-            round.weather_shelter_intents.insert(id.clone(), intent);
             let position = world.characters[id].position_m();
-            if let Some(path) = route_path_to_point(nav, id, position, intent.target) {
+            let mut path = route_path_to_point(nav, id, position, intent.target);
+            if let Some(ground) = world.shelters.waiting_ground(intent.shelter) {
+                let arrived = position.distance(intent.target)
+                    <= crate::nav::residents::SPOT_ARRIVAL_M
+                    && (ground.covered)(position);
+                if !arrived
+                    && !path.as_mut().is_some_and(|p| {
+                        p.last()
+                            .is_some_and(|end| planar_close(*end, intent.target))
+                            && waiting::guide(ground, nav, position, p)
+                    })
+                {
+                    // A partial connector is not a reservation. The normal
+                    // decision cadence provides the next opportunity.
+                    round.weather_shelter_intents.remove(id);
+                    return;
+                }
+                if arrived {
+                    path = None;
+                }
+            }
+            round.weather_shelter_intents.insert(id.clone(), intent);
+            if let Some(path) = path {
                 set_route(world, id, path);
                 let person = round.people.get_mut(id).expect("person exists");
                 person.motion_cause = motion::MotionCause::Weather;
@@ -9397,6 +9469,25 @@ fn apply_decision(
             person.travel_for_intent = false;
         }
         Decision::Stay => {}
+    }
+    if leaving {
+        let start = world.characters[id].position_m();
+        if let Some(ground) = waiting::departure(world, start)
+            && let Some(walk) = world
+                .characters
+                .get_mut(id)
+                .unwrap()
+                .state
+                .movement
+                .as_mut()
+            && !waiting::guide(ground, nav, start, &mut walk.path)
+        {
+            world.characters.get_mut(id).unwrap().state.movement = None;
+            let person = round.people.get_mut(id).unwrap();
+            person.phase = Phase::Idle;
+            person.travel_target = None;
+            person.motion_cause = motion::MotionCause::Weather;
+        }
     }
 }
 

@@ -677,10 +677,11 @@ fn build(
     let prompt_log = backends
         .prompt_log(crate::session_log::paths().map(|session| session.root.join("prompts")));
 
-    let shelters = Arc::new(
-        ShelterMap::from_json_str(SHELTERS_JSON)
-            .map_err(|error| format!("invalid world shelters: {error}"))?,
-    );
+    let mut shelters = ShelterMap::from_json_str(SHELTERS_JSON)
+        .map_err(|error| format!("invalid world shelters: {error}"))?;
+    crate::city::configure_waiting_ground(&mut shelters)
+        .map_err(|e| format!("invalid waiting ground: {e}"))?;
+    let shelters = Arc::new(shelters);
     let weather_mode = WeatherMode::from_config_name(&weather.mode).unwrap_or_else(|| {
         warn!(
             "unknown weather.mode `{}` in config.ron; using timeline",

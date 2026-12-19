@@ -12093,3 +12093,187 @@ fn nobody_flinches_at_the_lightning_indoors() {
     assert!(!flinched("fl5cp"), "under the pawnshop's roof");
     assert!(flinched("p000s"), "out on the square");
 }
+
+// A small artificial roof on real walkable ground for deterministic pressure
+// tests. The host checks the rendered Bellfoot sections against its rain map.
+mod waiting_ground {
+    use super::*;
+    use crate::{AVOID_PERSONAL_RADIUS_M, weather::WaitingGround};
+    static FLOOR: WaitingGround = WaitingGround {
+        covered: |p| p.x > 35.5 && p.x < 39.4 && p.z < -164. && p.z > -176.,
+        clear: |_, _, _| true,
+        alternate_xz: &[[38.625, -167.625], [36.625, -164.625], [38.625, -164.625]],
+        entry_nodes: &[563],
+        aisle_xz: &[[37.625, -167.125]],
+    };
+    fn fixture() -> (World, Round, NavData, usize) {
+        let nav = nav();
+        let mut world = base_world();
+        let mut shelters = crate::ShelterMap::from_json_str(include_str!(
+            "../../../../assets/world/shelters.json"
+        ))
+        .unwrap();
+        let index = shelters
+            .shelters()
+            .iter()
+            .position(|s| s.id == "bellfoot_passage")
+            .unwrap();
+        shelters
+            .bind_waiting_ground("bellfoot_passage", &FLOOR)
+            .unwrap();
+        world.shelters = std::sync::Arc::new(shelters);
+        world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.9));
+        (world, Round::default(), nav, index)
+    }
+    fn add(world: &mut World, round: &mut Round, key: &str, p: Vec3) -> ActorId {
+        let id = ActorId::from_raw(key);
+        world.add_character(person(key, p, Some("baker"), Significance::Minor));
+        round.people.insert(id.clone(), weather_person(p));
+        id
+    }
+    fn intent(shelter: usize, target: Vec3) -> WeatherShelterIntent {
+        WeatherShelterIntent {
+            shelter,
+            target,
+            release_threshold: 0.32,
+            below_since_days: None,
+            release_after_days: 0.011,
+        }
+    }
+    #[test]
+    fn simultaneous_claims_stay_apart_and_the_full_roof_has_no_node_fallback() {
+        let (mut world, mut round, nav, index) = fixture();
+        let from = nav.node_point(4667);
+        let parked = Vec3::new(36.625, WALK_Y, -171.625);
+        let other = add(&mut world, &mut round, "already-there", parked);
+        let mut held = vec![parked];
+        let mut turned_away = 0;
+        for i in 0..40 {
+            let id = add(&mut world, &mut round, &format!("candidate-{i}"), from);
+            if let Some(p) = waiting::candidate(&round, &world, &nav, &id, index) {
+                assert!((FLOOR.covered)(p));
+                assert!(
+                    held.iter()
+                        .all(|other| p.distance(*other) >= AVOID_PERSONAL_RADIUS_M)
+                );
+                held.push(p);
+                round.weather_shelter_intents.insert(id, intent(index, p));
+            } else {
+                turned_away += 1;
+            }
+        }
+        assert!((8..=18).contains(&held.len()));
+        assert!(turned_away > 0);
+        assert_eq!(parked, world.characters[&other].position_m());
+        // Establish a hard capacity limit independently of how tightly the
+        // earlier actor-specific proposals packed this particular fixture.
+        for i in held.len()..18 {
+            add(&mut world, &mut round, &format!("bystander-{i}"), parked);
+        }
+        let late = add(&mut world, &mut round, "last", from);
+        assert!(waiting::candidate(&round, &world, &nav, &late, index).is_none());
+        eprintln!(
+            "waiting ground pressure: {} positions, {turned_away} declined",
+            held.len()
+        );
+    }
+
+    #[test]
+    fn old_neighbours_share_a_roof_without_sharing_one_position() {
+        let (mut world, mut round, nav, index) = fixture();
+        // Three actual positions in a saved shower. This fixture has no
+        // baskets, so any of the three targets would work on its own.
+        let mut original = Vec::new();
+        for (i, (x, z)) in [(35.661, -169.329), (35.636, -169.518), (35.868, -169.500)]
+            .into_iter()
+            .enumerate()
+        {
+            let p = Vec3::new(x, WALK_Y, z);
+            assert!(waiting::usable(&FLOOR, &nav, p));
+            let id = add(&mut world, &mut round, &format!("neighbour-{i}"), p);
+            round
+                .weather_shelter_intents
+                .insert(id.clone(), intent(index, p));
+            original.push((id, p));
+        }
+        let (still_talking, at) = original[2].clone();
+        let held = BTreeSet::from([still_talking.clone()]);
+        waiting::review(&mut round, &mut world, &nav, 0., &held);
+        assert_eq!(round.weather_shelter_intents[&still_talking].target, at);
+        let mut assigned: Vec<Vec3> = Vec::new();
+        for (id, p) in original {
+            assert_eq!(world.characters[&id].position_m(), p);
+            let goal = round.weather_shelter_intents[&id].target;
+            assert!(
+                assigned
+                    .iter()
+                    .all(|other| goal.distance(*other) >= AVOID_PERSONAL_RADIUS_M)
+            );
+            assigned.push(goal);
+        }
+        let before = round.weather_shelter_intents.clone();
+        waiting::review(&mut round, &mut world, &nav, 0.25, &BTreeSet::new());
+        assert_eq!(round.weather_shelter_intents, before);
+    }
+
+    #[test]
+    fn rain_replaces_only_bad_claims_and_a_saved_clear_interval_expires_on_time() {
+        let (mut world, mut round, nav, index) = fixture();
+        let open = Vec3::new(33.18, WALK_Y, -165.1);
+        let dry = Vec3::new(36.625, WALK_Y, -169.625);
+        let good = add(&mut world, &mut round, "waiting", dry);
+        let wet = add(&mut world, &mut round, "exposed", open);
+        let incoming = add(&mut world, &mut round, "incoming", nav.node_point(4667));
+        for (id, p) in [
+            (&good, dry),
+            (&wet, open),
+            (&incoming, dry + Vec3::Z * 0.08),
+        ] {
+            round
+                .weather_shelter_intents
+                .insert(id.clone(), intent(index, p));
+        }
+        let bytes = serde_json::to_vec(&round).unwrap();
+        let mut saved: Round = serde_json::from_slice(&bytes).unwrap();
+        waiting::review(&mut saved, &mut world, &nav, 0., &BTreeSet::new());
+        assert_eq!(saved.weather_shelter_intents[&good], intent(index, dry));
+        for id in [&wet, &incoming] {
+            let claim = saved.weather_shelter_intents[id];
+            assert!((FLOOR.covered)(claim.target));
+            assert!(claim.target.distance(dry) >= AVOID_PERSONAL_RADIUS_M);
+            assert_eq!(claim.release_after_days, 0.011);
+            assert_eq!(claim.release_threshold, 0.32);
+        }
+        let goal = saved.weather_shelter_intents[&wet];
+        apply_decision(
+            &mut saved,
+            &mut world,
+            &nav,
+            &wet,
+            Decision::SeekShelter(goal),
+        );
+        let path = &world.characters[&wet].state.movement.as_ref().unwrap().path;
+        assert!(planar_close(*path.last().unwrap(), goal.target));
+        assert!(
+            path.windows(2)
+                .all(|s| nav.segment_walkable_exact(s[0], s[1]))
+        );
+        world.current_weather = Some(WeatherSample::CLEAR);
+        update_weather_shelter_intents(&mut saved, &mut world, 2.1, 10.);
+        update_weather_shelter_intents(&mut saved, &mut world, 2.1109, 49.);
+        assert_eq!(saved.weather_shelter_intents.len(), 3);
+        update_weather_shelter_intents(&mut saved, &mut world, 2.1111, 50.);
+        assert!(saved.weather_shelter_intents.is_empty());
+        assert!(!world.characters[&wet].is_walking());
+        assert_eq!(saved.people[&wet].phase, Phase::Idle);
+        // Same saved claims, now already in a break in the shower.
+        update_weather_shelter_intents(&mut round, &mut world, 2.1, 10.);
+        let before = round.weather_shelter_intents.clone();
+        let mut dry_copy: Round =
+            serde_json::from_slice(&serde_json::to_vec(&round).unwrap()).unwrap();
+        waiting::review(&mut dry_copy, &mut world, &nav, 11., &BTreeSet::new());
+        assert_eq!(dry_copy.weather_shelter_intents, before);
+        update_weather_shelter_intents(&mut dry_copy, &mut world, 2.112, 54.);
+        assert!(dry_copy.weather_shelter_intents.is_empty());
+    }
+}

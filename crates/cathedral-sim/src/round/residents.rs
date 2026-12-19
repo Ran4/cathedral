@@ -135,7 +135,7 @@ fn project(round: &mut Round, world: &mut World, nav: &NavData, now: f64) {
         } else {
             r.phase
         };
-        let sheltered = world.shelters.is_sheltered(c.position_m());
+        let sheltered = world.shelters.waiting_cover(c.position_m());
         let cause = round.motion_cause(world, id);
         let remaining = (r.dwell_until - now).max(0.0);
         let changed = c.state.resident.as_ref().is_none_or(|s| {
@@ -255,7 +255,7 @@ impl Round {
             sheltered: world
                 .characters
                 .get(id)
-                .is_some_and(|c| world.shelters.is_sheltered(c.position_m())),
+                .is_some_and(|c| world.shelters.waiting_cover(c.position_m())),
         })
     }
     pub fn resident_count(&self) -> usize {
@@ -523,9 +523,15 @@ fn start_move(
                 .then(|| nav.connected_route(c.position_m(), spot.position(), lane_fraction(id)))
                 .flatten()
         });
-    let Some(route) = route else {
+    let Some(mut route) = route else {
         return false;
     };
+    if round.people[id].motion_cause == motion::MotionCause::Weather
+        && let Some(ground) = waiting::departure(world, c.position_m())
+        && !waiting::guide(ground, nav, c.position_m(), &mut route.points)
+    {
+        return false;
+    }
     if !people.reservations.reserve_destination(id, &spot.id) {
         return false;
     }
@@ -567,6 +573,15 @@ pub(super) fn interrupt(round: &mut Round, world: &mut World, id: &ActorId) {
     round.residents = residents;
 }
 
+pub(super) fn weather_claims(
+    residents: &Residents,
+) -> impl Iterator<Item = (&ActorId, WeatherShelterIntent)> {
+    residents
+        .people
+        .iter()
+        .filter_map(|(id, r)| r.weather.as_ref().map(|w| (id, w.intent)))
+}
+
 fn weather_tick(
     round: &mut Round,
     world: &mut World,
@@ -580,6 +595,7 @@ fn weather_tick(
     curfew: bool,
 ) -> bool {
     let position = world.characters[id].position_m();
+    let mut previous = None;
     if let Some(weather) = &mut r.weather {
         let precipitation = world
             .current_weather
@@ -602,29 +618,49 @@ fn weather_tick(
             settle(r, id, now);
             return false;
         }
-        if !world.characters[id].is_walking() && !weather.arrived {
-            if residents.reservations.settle(id, position) {
-                weather.arrived = true;
-                r.spot = None;
-            } else {
-                stop_owned(round, world, residents, id, r);
-                settle(r, id, now);
-                r.weather_retry_until = r.dwell_until;
-                return true;
+        let invalid = precipitation + f64::EPSILON >= weather.intent.release_threshold
+            && world
+                .shelters
+                .waiting_ground(weather.intent.shelter)
+                .is_some_and(|ground| {
+                    !(ground.covered)(weather.intent.target)
+                        || !(ground.clear)(
+                            weather.intent.target,
+                            weather.intent.target,
+                            nav.grid().agent_radius_m,
+                        )
+                        || (!world.characters[id].is_walking() && !(ground.covered)(position))
+                        || !waiting::check_walk(ground, nav, world.characters.get_mut(id).unwrap())
+                });
+        if invalid {
+            previous = Some(weather.intent);
+            stop_owned(round, world, residents, id, r);
+            settle(r, id, now);
+        } else {
+            if !world.characters[id].is_walking() && !weather.arrived {
+                if residents.reservations.settle(id, position) {
+                    weather.arrived = true;
+                    r.spot = None;
+                } else {
+                    stop_owned(round, world, residents, id, r);
+                    settle(r, id, now);
+                    r.weather_retry_until = r.dwell_until;
+                    return true;
+                }
             }
+            r.phase = ResidentPhase::Sheltering;
+            return true;
         }
-        r.phase = ResidentPhase::Sheltering;
-        return true;
     }
-    if !due
-        || now < r.weather_retry_until
+    if (previous.is_none()
+        && (!due || now < r.weather_retry_until || world.shelters.waiting_cover(position)))
         || (curfew && r.spot.is_none())
-        || world.shelters.is_sheltered(position)
     {
         return false;
     }
-    let Some(threshold) =
-        weather_shelter_threshold(&world.characters[id], id, world.current_weather)
+    let Some(threshold) = previous
+        .map(|w| w.release_threshold)
+        .or_else(|| weather_shelter_threshold(&world.characters[id], id, world.current_weather))
     else {
         return false;
     };
@@ -642,6 +678,7 @@ fn weather_tick(
         };
         score(a).total_cmp(&score(b))
     });
+    let mut spaces = BTreeMap::new();
     for (slot, shelter_index) in candidates {
         let shelter = &world.shelters.shelters()[shelter_index];
         let spot = &nav.resident_places().shelter_spots[slot].spot;
@@ -651,32 +688,50 @@ fn weather_tick(
         {
             continue;
         }
-        let occupied = world
-            .characters
-            .iter()
-            .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()))
-            .count();
-        let incoming = residents
-            .people
-            .values()
-            .filter(|other| {
-                other
-                    .weather
-                    .as_ref()
-                    .is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
-            })
-            .count();
-        let authored_incoming = round
-            .weather_shelter_intents
-            .values()
-            .filter(|i| i.shelter == shelter_index)
-            .count();
-        if occupied + incoming + authored_incoming >= shelter.capacity {
-            continue;
+        let ground = world.shelters.waiting_ground(shelter_index);
+        if let Some(ground) = ground {
+            if !waiting::usable(ground, nav, spot.position())
+                || !spaces
+                    .entry(shelter_index)
+                    .or_insert_with(|| {
+                        waiting::Space::at(round, residents, world, shelter_index, id)
+                    })
+                    .accepts(shelter.capacity, spot.position())
+            {
+                continue;
+            }
+        } else {
+            let occupied = world
+                .characters
+                .iter()
+                .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()))
+                .count();
+            let incoming = residents
+                .people
+                .values()
+                .filter(|other| {
+                    other
+                        .weather
+                        .as_ref()
+                        .is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
+                })
+                .count();
+            let authored_incoming = round
+                .weather_shelter_intents
+                .values()
+                .filter(|i| i.shelter == shelter_index)
+                .count();
+            if occupied + incoming + authored_incoming >= shelter.capacity {
+                continue;
+            }
         }
-        let Some(route) = nav.local_route(position, spot.position(), LocalPathBudget::VISIT) else {
+        let Some(mut route) = nav.local_route(position, spot.position(), LocalPathBudget::VISIT)
+        else {
             continue;
         };
+        if ground.is_some_and(|g| !waiting::guide(g, nav, position, &mut route.points)) {
+            continue;
+        }
         stop_owned(round, world, residents, id, r);
         if !residents.reservations.reserve_destination(id, &spot.id) {
             continue;
@@ -696,6 +751,11 @@ fn weather_tick(
                     / (24.0 * 60.0),
             },
         });
+        if let Some(old) = previous {
+            let new = &mut r.weather.as_mut().unwrap().intent;
+            new.release_after_days = old.release_after_days;
+            new.release_threshold = old.release_threshold;
+        }
         r.phase = ResidentPhase::Sheltering;
         let person = round.people.get_mut(id).unwrap();
         person.phase = Phase::Travelling;
