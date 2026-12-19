@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-19). Shared build, tests and in-game review pending.
+Status: Implemented and verified (2026-12-19)
 
 # 2. A woman’s face on a woman
 
-*People stop being mannequins* · S · [Article n2](../index.html#n2) · [Sketch](../sketches/002.webp)
+*People stop being mannequins* · S · [Article n2](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n2) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/002.webp)
 
 Match each resident’s painted face to their sex and age. At talking
 distance, let Nan, Rohese Ashe and Petronel Skell look their parts
@@ -50,20 +50,39 @@ studies to the original 24. Nan, Rohese, Petronel and Gude draw portraits
 Renna draw 35 and 36, painted from their original 17 and 04 with older
 features from 21 and 15. All four use the common selector all week.
 
-## Shared verification plan
+## Verification
 
-- Exercise both builds across every boundary and extreme seeds. Decode
-  the portraits and compare the four skin samples to the material table.
-  Refresh existing rigs with covered and bare forearms.
-- Check the shipped cast through the mirror, including the Ashe, Rill
-  and Quern families, plus 256 generated residents. Generated profiles
-  currently supply ages 16–65 and no named kin. Reload a checkpoint
-  without portrait groups in memory and check the public snapshot bound.
-- Check #66 on the actual rigs from cradle to lift and back. Use its
-  existing full-town route test with the usual well keepers.
-- Use one private, silent, hidden run of the shared debug build with the
-  fake backend and no player saves. At High Wick on day 2, discard a warm-up
-  shot and inspect two talking-distance angles per principal. Compare
-  Grigor, Pin, two generated residents aged 18 and 64, and the four women
-  from #66 in ordinary dress. Check the captured time, visibility, features,
-  hairline and exposed skin in the 16 distinct daylight views.
+The 40% worker passed all 20 tests for #2 in the `ambient-011-002-004-037` jobs.
+
+- `sim-20261219-01` (`18b513b`), 7/7. With 100 chalk marks the public
+  snapshot occupied 158,191 bytes, 5,649 below the limit.
+- `sim-20261219-02` (`a8385b3`), 3/3, completing 64/64 for the group.
+  Removing all portrait groups and all 73 children's statures in memory
+  yielded the same public snapshot after restore. #66 retained nine well
+  keepers, the lift order, a mid-lift restore and all four departures.
+- `game-20261219-04` (`4ece17c`), 10/10. Tested both sexes at ages 0–81
+  and 65,535 with 66 seeds. All 38 paintings decoded and matched their
+  skin samples. A portrait swap updated bare skin and hair, leaving sleeves
+  intact. The four #66 rigs kept their faces and palm colours through prayer.
+  The mirror covered all 519 authored residents, including Ashe, Rill and
+  Quern family links, and 256 generated residents (ages 16–65, no named kin).
+
+## In-game review
+
+The same debug build passed `drive-2` and `files-2`. Reviewed 16 distinct
+1920×1080 captures after warm-up, hidden and silent with the fake backend
+and empty read-only save folders. Capture times are High Wick, day 2, 1×.
+
+| Time | View | Observation |
+| --- | --- | --- |
+| 12:15:12 | `gude_side` | Round cheeks, short nose and small chin below a deep hood. |
+| 12:15:43–12:16:14 | `nan`, `nan_side` | Lined cheeks and bare chin, unchanged as she folds her arms. |
+| 12:16:47–12:17:13 | `rohese`, `rohese_near` | Younger adult with brown hair under the brim. |
+| 12:17:45 | `petronel` | Grey temples and creases under the eyes, distinct from Nan. |
+| 12:18:46–12:19:12 | `grigor`, `pin` | Grigor (15) has a longer face than his sister Gude. Pin (7) has a small jaw and full cheeks. |
+| 12:19:37–12:20:01 | `young`, `older` | Smooth-faced young man `x00009` (18) and lined older woman `x00004` (64). |
+| 12:20:27–12:21:58 | `betriss`, `sibbe`, `osanne`, `renna` | Four distinct adults in everyday dress. Osanne carries wood. |
+
+Discarded `gude` (below frame) and `petronel_near` (out of view).
+Gude's usable face is small. Nan's hood hides most of her hair. Shaded
+faces look darker than sunlit hands. The tests cover the ritual itself.
