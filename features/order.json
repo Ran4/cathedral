@@ -1,6 +1,15 @@
 {
     "order": [
         {
+            "path": "features/vertikalitet.md"
+        },
+        {
+            "path": "features/vertikalitet/M1A_husformer.md"
+        },
+        {
+            "path": "features/vertikalitet/M1B_gangnivaer.md"
+        },
+        {
             "path": "features/the_cut_improvements/"
         },
         {
