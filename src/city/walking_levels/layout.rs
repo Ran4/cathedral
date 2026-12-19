@@ -99,8 +99,20 @@ pub(super) const BELL: [Floor; 3] = [
 // Old west bay, low east spandrel, planked soffit, rib and the re-seated
 // portal header. The old 8.2 m rain rectangle crossed two open streets.
 pub(super) const PORCH: [Floor; 8] = [
-    Floor::new(rect(34.45, 35.15, -176.5, -163.5), 0., 3.95, Stone),
-    Floor::new(rect(39.95, 40.65, -176.5, -163.5), 0., 2.45, Stone),
+    // The host computes its walls from centres and half-thickness. Rounded
+    // endpoints differ by one f32 ulp from the ordered street export.
+    Floor::new(
+        rect(34.8 - 0.35, 34.8 + 0.35, -176.5, -163.5),
+        0.,
+        3.95,
+        Stone,
+    ),
+    Floor::new(
+        rect(40.3 - 0.35, 40.3 + 0.35, -176.5, -163.5),
+        0.,
+        2.45,
+        Stone,
+    ),
     Floor::new(rect(35.15, 38.50, -176.5, -163.5), 3.15, 3.24, Timber),
     Floor::new(rect(38.45, 38.72, -176.5, -163.5), 3.09, 3.49, Stone),
     Floor::new(rect(34.45, 38.72, -163.70, -163.32), 3.80, 4.50, Stone),
