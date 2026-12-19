@@ -112,14 +112,29 @@ fn catch_firewood_and_incoming_handle_keep_their_grips() {
     released(&app, aubin);
     assert!(app.world().get::<hands::DrawnPail>(aubin).is_some());
     assert_eq!(state(&app, aubin).carry_grip, CarryGrip::Handle);
-    for (cycle, (who, key, grip)) in [
-        (2, ("p00a3", "catch_half", CarryGrip::Palm)),
-        (4, ("p0036", "firewood", CarryGrip::Shoulder)),
+    for (who, key, grip) in [
+        ("p00a3", "catch_half", CarryGrip::Palm),
+        ("p0036", "firewood", CarryGrip::Shoulder),
     ] {
         let e = root(&mut app, who);
         let at = app.world().get::<Transform>(e).unwrap().translation;
         camera(&mut app, at - Vec3::Z * 2.);
+        // The watchman has a 120 s period, the wood carrier just 30 s.
+        // Take the next crossing with room for begin's lead-in on this
+        // shared clock. A later cycle number can be earlier in time.
+        let now = app.world().resource::<Time>().elapsed_secs_f64();
+        let habit = &state(&app, e).itch;
+        let cycle = ((now + 0.1) / habit.period() + f64::from(habit.phase)).floor() as u32 + 1;
         let start = begin(&mut app, e, cycle);
+        assert!(start > now + 0.08);
+        released(&app, e);
+        let carrier = state(&app, e);
+        assert!(
+            carrier
+                .itch
+                .sample(start + 0.02, 0.10, carrier.seed)
+                .is_some()
+        );
         seek(&mut app, start + 1.6);
         released(&app, e);
         let w = app.world_mut();
