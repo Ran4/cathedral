@@ -17,7 +17,6 @@ TODO.md
 
 ## A
 
-- **6. One foot against the wall** — *People stop being mannequins*
 
 ## B
 
