@@ -23,7 +23,7 @@ const NAV_JSON: &str = include_str!("../../../../assets/world/navigation.json");
 const NAV_BIN: &[u8] = include_bytes!("../../../../assets/world/navigation.bin");
 const CATALOG: &str = include_str!("../../../../assets/sounds/catalog.toml");
 
-fn nav() -> NavData {
+pub(super) fn nav() -> NavData {
     NavData::from_parts(NAV_JSON, NAV_BIN).expect("the committed nav loads")
 }
 
@@ -44,7 +44,7 @@ fn player() -> ActorId {
 }
 
 /// A character at `position` with an optional occupation and significance.
-fn person(
+pub(super) fn person(
     id: &str,
     position: Vec3,
     occupation: Option<&str>,
@@ -314,6 +314,8 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "hgiha",
         // Ewart Alder and Renn of the Slip, regulars at the Hungry Ox.
         "g4ewt", "g8rnn",
+        // Idonea Pell sells her pies at the Wickmarket on both market days.
+        "p0013",
     ]
     .into_iter()
     .collect();

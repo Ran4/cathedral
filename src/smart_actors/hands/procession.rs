@@ -99,7 +99,7 @@ pub(super) fn equip(
 
 // Two links to the centre of the palm. Solve in torso space so both
 // hands stay on the same piece of wood under stride, build and breath.
-fn grip(side: f32, palm: Vec3) -> [Quat; 2] {
+pub(super) fn grip(side: f32, palm: Vec3) -> [Quat; 2] {
     let shoulder = body::LEFT_SHOULDER * vec3(-side, 1.0, 1.0);
     let to = palm - shoulder;
     let axis = to.normalize();

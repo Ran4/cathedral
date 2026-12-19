@@ -1042,6 +1042,7 @@ impl Plugin for SmartActorsPlugin {
         body::seated::install(app);
         body::wall_rest::install(app);
         body::spare_shadow::install(app);
+        hands::pie_basket::install(app);
         hands::procession::install(app);
         app.init_resource::<hands::OxDrinkers>();
         app.init_resource::<hands::HangmanAle>().add_systems(

@@ -1733,6 +1733,16 @@ impl BodyPoseState {
             })
     }
 
+    // At a distance the resting pose is written only once. Don't leave
+    // its right hand suspended over the hem between animated frames.
+    pub(super) fn can_draw_linen(&self) -> bool {
+        self.tier == PoseTier::A
+            && self.carry_target
+            && self.carry_grip == CarryGrip::PieBasket
+            && self.talk_blend < 0.01
+            && self.right_hand_free()
+    }
+
     /// An incidental glance must yield to the actor's current business.
     fn free_to_look(&self, now: f64) -> bool {
         self.tier == PoseTier::A
@@ -2569,6 +2579,16 @@ fn carry_arm(grip: CarryGrip) -> (Quat, Quat) {
             Quat::from_rotation_z(-0.26) * Quat::from_rotation_x(0.08),
             Quat::from_rotation_x(-ELBOW_BEND_RAD),
         ),
+        // Bring the handle in front of the waist. The free hand can
+        // reach under the bow without clipping the cuff or the pies.
+        CarryGrip::PieBasket => {
+            let upper = Quat::from_rotation_z(-0.25) * Quat::from_rotation_x(0.24);
+            let fore = Quat::from_rotation_arc(Vec3::NEG_Y, vec3(0.39, 0.27, -0.88).normalize());
+            (
+                Quat::from_rotation_z(ARM_HANG_TILT_RAD) * upper,
+                Quat::from_rotation_x(-ELBOW_BEND_RAD) * upper.inverse() * fore,
+            )
+        }
         CarryGrip::Palm => (
             Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD),
             Quat::from_rotation_x(CARRY_FOREARM_BEND_RAD),

@@ -7782,3 +7782,6 @@ mod puppet_booth;
 
 #[path = "checkpoints/limps.rs"]
 mod limps;
+
+#[path = "checkpoints/pie_basket.rs"]
+mod pie_basket;

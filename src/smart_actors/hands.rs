@@ -31,6 +31,7 @@ use crate::city::bread_board::BreadBoard;
 use crate::city::water::drips::Pails;
 use crate::controller::{PhysicalPosition, PlayerController};
 
+pub(super) mod pie_basket;
 pub(super) mod procession;
 
 /// Renna's drinking vessel stays at the house. No inventory id, sale
@@ -158,6 +159,7 @@ fn prop_key(item: &ItemSnapshot) -> &str {
 pub(super) enum CarryGrip {
     Palm,
     Handle,
+    PieBasket,
     Shoulder,
 }
 
@@ -290,6 +292,7 @@ impl GripHolds {
 #[derive(Resource)]
 pub(crate) struct ItemPropAssets {
     models: HashMap<&'static str, Handle<Mesh>>,
+    pie_cloth: Vec<Handle<Mesh>>,
     pub(super) painted: Handle<StandardMaterial>,
     fish_body_mesh: Handle<Mesh>,
     fish_tail_mesh: Handle<Mesh>,
@@ -319,6 +322,7 @@ pub(crate) fn setup_item_prop_assets(
 
     commands.insert_resource(ItemPropAssets {
         models: models::build(&mut meshes),
+        pie_cloth: models::pies::linen(&mut meshes),
         painted: materials.add(matte(Color::WHITE)),
         fish_body_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         fish_tail_mesh: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4)),
@@ -450,6 +454,7 @@ fn spawn_prop_root(
 /// Meshes are built once, in metres relative to the grip. Each part supplies
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 pub(super) mod models {
+    pub(super) mod pies;
     mod pillory;
     use super::body::{Caps, Ring, loft, merge_meshes};
     use bevy::{camera::primitives::MeshAabb, mesh::Indices, prelude::*};
@@ -960,6 +965,8 @@ pub(super) mod models {
         };
         add("rehearsal_broom", rehearsal_broom());
         add("ladle_pot", ladle_pot());
+        add("pie_basket", pies::basket());
+        add("pie_lids", pies::pies());
         add("water_ladle", pillory::water_ladle());
         add("liars_stone", pillory::whetstone());
         add("walking_stick", walking_stick());
@@ -1335,16 +1342,21 @@ pub(crate) fn reconcile_hand_props(
         Option<&LadlePot>,
         Option<&DrawnPail>,
         Option<&pillory::Kit>,
+        Option<&pie_basket::Kit>,
     )>,
     inbox: Option<Res<super::model::MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
-    taverns: (Option<Res<HangmanAle>>, Option<Res<OxDrinkers>>),
+    visits: (
+        Option<Res<HangmanAle>>,
+        Option<Res<OxDrinkers>>,
+        Option<Res<pie_basket::Trade>>,
+    ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests) = taverns;
+    let (ale, guests, pies) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1364,6 +1376,7 @@ pub(crate) fn reconcile_hand_props(
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
+        && !pies.as_ref().is_some_and(|p| p.is_changed())
         && !pails.as_ref().is_some_and(|p| p.is_changed())
         && !duty.as_ref().is_some_and(|d| d.is_changed())
         && !mirror.is_changed()
@@ -1387,11 +1400,14 @@ pub(crate) fn reconcile_hand_props(
     // The rig already indexes both hand anchors and its torso. Keep it only
     // for occupied hands and resolve their grip only when creating a prop.
     let mut desired = HashMap::new();
-    for (root, actor_id, rig, mut pose, kit, pot, pail, at_stock) in &mut poses {
+    for (root, actor_id, rig, mut pose, kit, pot, pail, at_stock, basket) in &mut poses {
         let Some(actor) = mirror
             .actor(actor_id)
             .filter(|a| a.control == ActorControl::Llm)
         else {
+            if let Some(basket) = basket {
+                basket.put_away(&mut commands, root);
+            }
             pose.set_hand_activity(None, None);
             continue;
         };
@@ -1514,6 +1530,27 @@ pub(crate) fn reconcile_hand_props(
             .then_some(CarryGrip::Handle)
             .or_else(|| (drinking || serving).then_some(CarryGrip::Palm))
             .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
+        // A real load, even an inbound handover, has first claim. The
+        // right hand can independently offer an item or keep a grip.
+        let carrying = if actor_id.0 == cathedral_sim::round::pie_basket::IDONEA {
+            if carrying.is_none()
+                && !cradling
+                && !locked
+                && let Some(display) = pies.as_ref().and_then(|p| p.0)
+            {
+                if basket.is_none() {
+                    pie_basket::equip(&mut commands, &assets, root, rig, display);
+                }
+                Some(CarryGrip::PieBasket)
+            } else {
+                if let Some(basket) = basket {
+                    basket.put_away(&mut commands, root);
+                }
+                carrying
+            }
+        } else {
+            carrying
+        };
         if let Some((item_id, visual_key)) = left
             && !in_flight.contains(&(actor.id.clone(), item_id.clone()))
         {
@@ -2102,7 +2139,7 @@ mod tests {
         );
     }
 
-    fn prop_app(mirror: WorldMirror) -> App {
+    pub(super) fn prop_app(mirror: WorldMirror) -> App {
         use crate::controller::PlayerCamera;
         use crate::smart_actors::model::MovementInbox;
         use bevy::{time::TimeUpdateStrategy, transform::TransformPlugin};

@@ -506,6 +506,15 @@
     {"from": "waning", "at": "Maren's Green", "doing": "trade"},
     {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
+  "p0013": {"_who": "Idonea Pell, food seller. Even on market days she works the mouth of the Draper's Reach, carrying her pies round the corners of the Wickmarket.", "leash_m": 12.0, "legs": [
+    {"from": "kindling", "at": "workplace", "doing": "work"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "The Wickmarket", "doing": "trade"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "waning", "at": "The Wickmarket", "doing": "trade"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
   "p009x": {"_who": "Havise Ashe, bench sergeant (law_and_order.md M2 — the west beat: law presence where people are; her waning leg holds the evening market through Lamplight, and the exemption lets a night cry pull her out)", "leash_m": 16.0, "curfew_exempt": true, "legs": [
     {"from": "kindling", "at": "home", "doing": "idle"},
     {"from": "dayspring", "at": "The Wickmarket", "doing": "work"},

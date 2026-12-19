@@ -37,6 +37,7 @@ pub mod home_doors;
 pub mod hungry_ox;
 pub mod motion;
 pub mod one_shadow;
+pub mod pie_basket;
 pub mod procession;
 pub mod residents;
 pub mod seated;
@@ -1194,6 +1195,8 @@ pub struct Round {
     player_shadow: Option<(f64, one_shadow::Shadow)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     procession: Option<procession::Rehearsal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pies: Option<pie_basket::Visit>,
     residents: residents::Residents,
     /// Active deterministic weather diversions.  Kept at round level so the
     /// authored townsperson seed format and LLM-facing intent model stay clean.
@@ -2545,6 +2548,10 @@ impl Round {
                 self.procession_post(id, time)
                     .map(|(at, name)| (at, name.to_owned()))
             })
+            .or_else(|| {
+                self.pie_post(id, time)
+                    .map(|(at, name)| (at, name.to_owned()))
+            })
             .or_else(|| hangman::lodging(id, person, time).map(leg_lead))
             .or_else(|| round_leg(person, time).map(leg_lead))
             .or_else(|| home.clone());
@@ -2904,6 +2911,7 @@ impl Round {
                 .spare_shadow_mark(id, time)
                 .map(|at| (at, "The Lanthorn"))
                 .or_else(|| self.procession_post(id, time))
+                .or_else(|| self.pie_post(id, time))
                 && position.distance(at) <= post_radius
             {
                 census.at_post += 1;
@@ -6129,6 +6137,12 @@ pub fn tick(
     round.tick_spare_shadow(world, nav, clock, now, in_conversation);
     round.tick_procession(world, nav, clock.at(now), now, in_conversation);
     round.tick_shadow_game(world, nav, clock, now, player_id, in_conversation);
+    round.tick_pies(
+        world,
+        clock.at(now),
+        now,
+        in_conversation.contains(pie_basket::IDONEA),
+    );
     run_ladder(round, world, nav, clock, now, in_conversation, &mut nudges);
     round.trace_cart_load_changes(world);
     nudges
@@ -8191,6 +8205,7 @@ fn run_ladder(
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
                         && !seated::is_pitch(&id, *target)
+                        && !pie_basket::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
@@ -8942,6 +8957,13 @@ fn decide_with_clock(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if let Some((at, _)) = round.pie_post(id, time) {
+            return if at_post(nav, position, at, pie_basket::AT_PITCH) {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(at), None)
+            };
+        }
         if let Some(at) = seated::place(id, leg, time) {
             return if let Some(decision) = dinner {
                 (decision, None)
@@ -9213,12 +9235,15 @@ fn apply_decision(
             // pinned walk ends on the spot itself and not on the street node
             // nearest it, where others posted at that node stand too.
             let shadow = round.shadow_mark(id, target);
-            let path = if shadow {
+            let pitch = pie_basket::is_pitch(id, target);
+            let local = shadow || (pitch && pie_basket::from_pitch(position));
+            let path = if local {
                 nav.local_route(position, target, crate::nav::LocalPathBudget::VISIT)
                     .map(|route| route.points.into_iter().skip(1).collect())
             } else if spare_shadow::is_mark(id, target) {
                 spare_shadow::processional_path(nav, id, position, target)
             } else if round.people[id].leash_m <= 0.0
+                || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
                 || hangman::local_walk(id, &round.people[id], target)
@@ -9229,7 +9254,7 @@ fn apply_decision(
             };
             if let Some(path) = path {
                 set_route(world, id, path);
-                if shadow
+                if local
                     && let Some(walk) = &mut world.characters.get_mut(id).unwrap().state.movement
                 {
                     walk.exact_local = true;
