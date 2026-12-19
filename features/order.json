@@ -54,6 +54,10 @@
     ],
     "finished": [
         {
+            "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/006_one_foot_against_the_wall.md",
+            "when": "2026-12-19T1045"
+        },
+        {
             "path": "features/implemented/2026_12_15_another_session_of_more_ambient_stuff/007_eleven_limps_each_its_own.md",
             "when": "2026-12-19T0920"
         },
