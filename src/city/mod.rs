@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod bellfoot_wait;
 pub(crate) mod bread_board;
 mod cats;
 pub(crate) mod dev_house;
@@ -4002,10 +4003,7 @@ fn build_bellfoot_passage(
     ));
 
     // --- A little market clutter, inhabiting the shade -------------------
-    for (bx, bz, r, hgt) in [
-        (in_w + 0.55, -170.0_f32, 0.34_f32, 0.42_f32),
-        (in_w + 0.5, -171.1, 0.30, 0.36),
-    ] {
+    for (bx, bz, r, hgt) in bellfoot_wait::BASKETS {
         spawn_cylinder(
             commands,
             city_meshes,
@@ -4019,8 +4017,8 @@ fn build_bellfoot_passage(
         commands,
         city_meshes,
         &materials.timber,
-        Vec3::new(in_w + 0.55, 0.32, -168.6),
-        Vec3::new(0.7, 0.64, 0.5),
+        bellfoot_wait::CRATE_CENTER,
+        bellfoot_wait::CRATE_SIZE,
         "Bellfoot crate",
     );
 
