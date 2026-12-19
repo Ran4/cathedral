@@ -8682,14 +8682,14 @@ fn decide(
         }
     }
 
-    // At their own hearth two long walks can wait for dinner to finish:
-    // the routine refill and the return to work. A parched drawer already
-    // left above. Food, intents, orders and other duties still decide below.
-    let finishing_dinner = seated::finishing_dinner(person, character, time);
+    // A routine refill and the return to work can wait for the walk home
+    // and dinner. A parched drawer already left above. Food, intents,
+    // orders and other duties still decide below.
+    let dinner = seated::finishing_dinner(person, character, time);
     // Rung 6 — thirsty: the well, but only if its queue is short.
     if !escorting
         && !carrying
-        && !finishing_dinner
+        && dinner.is_none()
         && let Some((thirst, queue_len)) = water
         && one_shadow::refill_due(world, character, person, time, thirst)
         && queue_len < WELL_QUEUE_SHORT
@@ -8927,7 +8927,9 @@ fn decide(
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
         if let Some(at) = seated::place(id, leg, time) {
-            return if finishing_dinner || at_post(nav, position, at, seated::AT_SEAT) {
+            return if let Some(decision) = dinner {
+                (decision, None)
+            } else if at_post(nav, position, at, seated::AT_SEAT) {
                 (Decision::Stay, None)
             } else {
                 (Decision::Travel(at), None)

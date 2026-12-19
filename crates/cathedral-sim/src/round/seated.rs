@@ -221,27 +221,37 @@ pub(super) fn needlework_well(
     })
 }
 
-/// Pike needs nearly two hours to walk back. Leaving as soon as hunger
-/// crosses FAMISHED sends him home again before he reaches the steps.
 /// The last domestic destination survives arrival and a save. A passer-by
 /// in the same hearth radius, or a worker sent elsewhere, owes no wait.
 pub(super) fn finishing_dinner(
     person: &Townsperson,
     actor: &Character,
     time: WorldTime,
-) -> bool {
+) -> Option<Decision> {
     let id = actor.id();
     if id.as_str() != Work::Needlework.who() && id.as_str() != Work::Badges.who() {
-        return false;
+        return None;
     }
-    is_meal_office(time.office)
-        && actor.needs().hunger < HUNGER_MAX
-        && person.motion_cause == motion::MotionCause::Domestic
-        && person.home.is_some_and(|home| {
-            person.travel_target == Some(home)
-                && actor.position_m().distance(home) <= CENSUS_HOME_RADIUS_M
-        })
-        && round_leg(person, time).is_some_and(|leg| place(id, leg, time).is_some())
+    let home = person.home?;
+    if !is_meal_office(time.office)
+        || person.motion_cause != motion::MotionCause::Domestic
+        || person.travel_target != Some(home)
+        || person.travel_for_intent
+    {
+        return None;
+    }
+    place(id, round_leg(person, time)?, time)?;
+
+    // Marle passes within five metres, then leaves that circle to round
+    // the corner to her door. Keep the existing walk through the bend.
+    // The hearth still feeds only inside its ordinary radius.
+    if id.as_str() == Work::Needlework.who() && person.phase == Phase::Travelling {
+        return Some(Decision::Travel(home));
+    }
+    // Pike needs nearly two hours to walk back. Leaving as soon as hunger
+    // crosses FAMISHED sends him home again before he reaches the steps.
+    (actor.needs().hunger < HUNGER_MAX && actor.position_m().distance(home) <= CENSUS_HOME_RADIUS_M)
+        .then_some(Decision::Stay)
 }
 
 impl Round {

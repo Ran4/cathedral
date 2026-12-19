@@ -3,7 +3,7 @@
 use super::*;
 use cathedral_sim::{
     HEARTH_REFILL_PER_GAME_SECOND, HUNGER_DECAY_PER_GAME_SECOND, HUNGER_FAMISHED, HUNGER_HUNGRY,
-    HUNGER_MAX, RoundPhase, THIRST_PARCHED, WALK_Y,
+    HUNGER_MAX, RoundPhase, THIRST_DECAY_PER_GAME_SECOND, THIRST_PARCHED, WALK_Y,
     character::RoundEdit,
     round::seated::{WORKERS, Work},
 };
@@ -131,143 +131,338 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
     assert_eq!(clock(&city).office, Office::Dayspring);
 }
 
-// Branch only from the actual walk or meal. Keep the whole town and use
-// the normal clock controls without editing feet, inventory or gauges.
-fn resume_dinner(city: &City) -> City {
-    City::from_checkpoint(city.engine.checkpoint(city.now), city.spatial_seq).unwrap()
+// Run the morning once per test process. Every branch restores the same
+// unedited town before Marle first crosses the hearth radius. Keep enough
+// road ahead to slow the clock before that crossing in the thirst test.
+fn before_dinner(job: Work) -> (City, ActorId, Vec3) {
+    static WALK: OnceLock<(Vec<u8>, i64)> = OnceLock::new();
+    let (bytes, seq) = WALK.get_or_init(|| {
+        let mut city = opening(true);
+        let id = ActorId::from_raw(Work::Needlework.who());
+        let home = city.engine.world().places.home_of(&id).unwrap().point;
+        city.step_until(2600, "last stretch home", none, |c, _| {
+            let actor = &c.engine.world().characters[&id];
+            let Some(walk) = &actor.state.movement else {
+                return false;
+            };
+            if walk.path.last() != Some(&home) || clock(c).office != Office::HighWick {
+                return false;
+            }
+            let left: f64 = std::iter::once(actor.position_m())
+                .chain(walk.path.iter().copied())
+                .zip(&walk.path)
+                .map(|(a, b)| a.distance(*b))
+                .sum();
+            (34.0..37.0).contains(&left)
+        });
+        (city.capture(), city.spatial_seq)
+    });
+    let mut city = City::restored(bytes, *seq).unwrap();
+    city.step_seconds = WALK_STEP;
+    let id = ActorId::from_raw(job.who());
+    let home = city.engine.world().places.home_of(&id).unwrap().point;
+    assert_eq!(
+        city.engine.round().errand_debug(&id).unwrap().walk_target,
+        Some(home)
+    );
+    assert!(city.position_of(job.who()).distance(home) > 5.);
+    (city, id, home)
 }
 
-fn parched_on_the_way_home(city: &City, id: &ActorId, home: Vec3) {
-    let mut visit = resume_dinner(city);
-    // Let more game time pass over a few metres of her approach. End
-    // acceleration before the doorway so she gets thirsty over dinner.
-    faster(&mut visit);
-    visit.step_until(120, "using the vessel on the walk", none, |c, _| {
-        c.engine.world().characters[id].needs().thirst <= 50.
+fn meal_trace(city: &City, id: &ActorId, home: Vec3, event: &str) {
+    let actor = &city.engine.world().characters[id];
+    let (h, m) = clock(city).hour_minute();
+    let errand = city.engine.round().errand_debug(id).unwrap();
+    println!(
+        "#5 meal {} {event} {h:02}:{m:02} {:.2}s at {:?}, home {home:?}, {:.2} m, \
+         {errand:?}, walking {}, water {:.2}, hunger {:.2}",
+        id.as_str(),
+        city.now,
+        actor.position_m(),
+        actor.position_m().distance(home),
+        actor.is_walking(),
+        actor.needs().thirst,
+        actor.needs().hunger
+    );
+}
+
+// Branch from the real, stationary meal, independently of the assertions
+// about the turn in the street or the other worker's dinner.
+fn at_dinner(job: Work) -> (City, ActorId, Vec3) {
+    let (mut city, id, home) = before_dinner(job);
+    city.step_until(400, "eating at the door", none, |c, _| {
+        let actor = &c.engine.world().characters[&id];
+        actor.position_m() == home && !actor.is_walking() && actor.needs().hunger >= HUNGER_HUNGRY
     });
-    slower(&mut visit);
-    assert!(visit.position_of(id.as_str()).distance(home) > 5.);
-    visit.step_seconds = WALK_STEP;
-    let mut dining = false;
-    visit.step_until(110, "urgent water interrupts dinner", none, |c, _| {
-        let actor = &c.engine.world().characters[id];
-        let needs = actor.needs();
-        let phase = c.engine.round().errand_debug(id).unwrap().phase;
-        if phase == RoundPhase::Approaching {
-            assert!(dining && needs.thirst < THIRST_PARCHED && needs.hunger < HUNGER_MAX);
-            assert!(actor.is_walking());
-            let (h, m) = clock(c).hour_minute();
-            println!(
-                "#5 urgent water at {h:02}:{m:02}, water {:.1}, hunger {:.1}",
-                needs.thirst, needs.hunger
-            );
-            return true;
-        }
-        dining |= actor.position_m().distance(home) <= 5.
-            && needs.hunger > HUNGER_FAMISHED
-            && needs.thirst >= THIRST_PARCHED;
-        false
-    });
+    meal_trace(&city, &id, home, "eating");
+    assert!(city.engine.world().characters[&id].needs().hunger < HUNGER_MAX);
+    (city, id, home)
 }
 
 fn finish_at_hearth(city: &mut City, id: &ActorId, home: Vec3, speed: f64) {
     let held = city.engine.world().characters[id].holds().to_vec();
     let start = clock(city).game_days();
+    let water = city.engine.world().characters[id].needs().thirst;
     let mut hunger = city.engine.world().characters[id].needs().hunger;
     let net = HEARTH_REFILL_PER_GAME_SECOND - HUNGER_DECAY_PER_GAME_SECOND;
     let expected_seconds = (HUNGER_MAX - hunger) / net;
     let tick = city.step_seconds * 24. * speed;
     city.step_until(140, "finishing the actual meal", none, |c, _| {
         let actor = &c.engine.world().characters[id];
-        assert!(actor.position_m().distance(home) <= 5.);
+        assert_eq!(actor.position_m(), home, "{id:?} at {speed}x");
         assert_eq!(actor.holds(), held.as_slice());
         let expected = (hunger + net * tick).min(HUNGER_MAX);
         hunger = actor.needs().hunger;
-        assert!((hunger - expected).abs() < 1e-5, "{id:?} at {speed}x");
+        assert!(
+            (hunger - expected).abs() < 1e-5,
+            "{id:?} at {speed}x, hunger {hunger}, expected {expected}"
+        );
         hunger == HUNGER_MAX
     });
     let elapsed = (clock(city).game_days() - start) * 86400.;
     assert!((elapsed - expected_seconds).abs() <= tick + 1e-5);
+    let spent = water - city.engine.world().characters[id].needs().thirst;
+    let expected = if id.as_str() == Work::Needlework.who() {
+        elapsed * THIRST_DECAY_PER_GAME_SECOND
+    } else {
+        0.
+    };
+    assert!(
+        (spent - expected).abs() < 1e-5,
+        "{id:?} at {speed}x, spent {spent} water, expected {expected}"
+    );
     let (h, m) = clock(city).hour_minute();
     println!(
-        "#5 {} finished at {h:02}:{m:02} after {:.1} more game minutes at {speed}x",
+        "#5 {} finished at {h:02}:{m:02} after {:.1} more game minutes at {speed}x, \
+         water used {spent:.2}",
         id.as_str(),
         elapsed / 60.
     );
 }
 
-#[test]
-fn pike_and_marle_finish_real_meals_but_yield_to_thirst_duties_and_the_bell() {
-    let mut city = opening(true);
-    for job in [Work::Needlework, Work::Badges] {
-        let id = ActorId::from_raw(job.who());
-        let home = city.engine.world().places.home_of(&id).unwrap().point;
-        if job == Work::Needlework {
-            city.step_until(2600, "last stretch home", none, |c, _| {
-                let actor = &c.engine.world().characters[&id];
-                let Some(walk) = &actor.state.movement else {
-                    return false;
-                };
-                if walk.path.last() != Some(&home) || clock(c).office != Office::HighWick {
-                    return false;
-                }
-                let left: f64 = std::iter::once(actor.position_m())
-                    .chain(walk.path.iter().copied())
-                    .zip(&walk.path)
-                    .map(|(a, b)| a.distance(*b))
-                    .sum();
-                (22.0..25.0).contains(&left)
-            });
-            parched_on_the_way_home(&city, &id, home);
+fn walk_home_and_eat(job: Work) {
+    let (mut city, id, home) = before_dinner(job);
+    city.step_until(400, "first taste of dinner", none, |c, _| {
+        let actor = &c.engine.world().characters[&id];
+        actor.position_m().distance(home) <= 5. && actor.needs().hunger > 0.
+    });
+    meal_trace(&city, &id, home, "first crossing");
+    let actor = &city.engine.world().characters[&id];
+    assert!(actor.is_walking());
+    let held = actor.holds().to_vec();
+    let mut hunger = actor.needs().hunger;
+    assert!(hunger < HUNGER_FAMISHED);
+    let started = clock(&city).game_days();
+    let tick = city.step_seconds * 24.;
+    let mut outside = 0;
+    let mut arrived = false;
+    city.step_until(60, "still eating past the hungry threshold", none, |c, _| {
+        let actor = &c.engine.world().characters[&id];
+        let errand = c.engine.round().errand_debug(&id).unwrap();
+        let inside = actor.position_m().distance(home) <= 5.;
+        if !inside {
+            if outside == 0 {
+                meal_trace(c, &id, home, "outside again");
+                assert!(hunger > HUNGER_FAMISHED);
+            }
+            outside += 1;
+            assert!(actor.needs().thirst >= THIRST_PARCHED);
+            assert!(actor.needs().thirst < cathedral_sim::THIRST_THIRSTY);
         }
-        city.step_until(400, "dinner at their own door", none, |c, _| {
-            let actor = &c.engine.world().characters[&id];
-            actor.position_m().distance(home) <= 5. && actor.needs().hunger > 0.
-        });
-        assert!(city.engine.world().characters[&id].needs().hunger < HUNGER_FAMISHED);
-        let started = clock(&city).game_days();
-        city.step_until(60, "still eating past the hungry threshold", none, |c, _| {
-            let actor = &c.engine.world().characters[&id];
-            assert!(actor.position_m().distance(home) <= 5.);
-            actor.needs().hunger >= HUNGER_HUNGRY
-        });
-        assert!(!city.engine.world().characters[&id].is_walking());
+        if actor.is_walking() {
+            assert!(!arrived);
+            assert_eq!(errand.phase, RoundPhase::Travelling, "{errand:?}");
+            assert_eq!(errand.walk_target, Some(home), "{errand:?}");
+            assert!(!errand.for_intent);
+        } else {
+            if !arrived {
+                meal_trace(c, &id, home, "at the door");
+                arrived = true;
+            }
+            assert_eq!(actor.position_m(), home);
+            assert_eq!(errand.phase, RoundPhase::Idle);
+        }
+        // Every poll outside the circle costs hunger. Only the time
+        // inside it earns the normal hearth rate, even before arrival.
+        let gain = if inside {
+            HEARTH_REFILL_PER_GAME_SECOND * tick
+        } else {
+            0.
+        };
+        let expected = (hunger - HUNGER_DECAY_PER_GAME_SECOND * tick).max(0.) + gain;
+        hunger = actor.needs().hunger;
+        assert!(
+            (hunger - expected).abs() < 1e-5,
+            "{job:?} at {:?}, hunger {hunger}, expected {expected}",
+            actor.position_m()
+        );
+        assert_eq!(actor.holds(), held.as_slice());
+        hunger >= HUNGER_HUNGRY
+    });
+    assert!(arrived && !city.engine.world().characters[&id].is_walking());
+    if job == Work::Needlework {
+        assert!(
+            outside > 0,
+            "missed the bend between the crossing and the door"
+        );
+    }
+    finish_at_hearth(&mut city, &id, home, 1.);
+    let elapsed = (clock(&city).game_days() - started) * 1440.;
+    let away = f64::from(outside) * tick / 60.;
+    let minutes = elapsed - away;
+    println!(
+        "#5 dinner {} total {minutes:.2} game minutes at the hearth, \
+         {away:.2} outside, {elapsed:.2} elapsed",
+        id.as_str()
+    );
+    assert!((20.0..21.0).contains(&minutes), "{job:?}: {minutes}");
+}
 
-        let mut duty = resume_dinner(&city);
-        let post = duty
-            .engine
-            .world()
-            .places
-            .named("The Tallage")
-            .unwrap()
-            .clone();
-        cathedral_sim::apply_action(
-            duty.engine.world_mut(),
-            &id,
-            "go_to",
-            &serde_json::json!({"place_id": post.id}),
-        )
-        .unwrap();
-        duty.step_seconds = WALK_STEP;
-        duty.step_until(20, "a real go_to interrupts dinner", none, |c, _| {
+fn fast_meal(job: Work) {
+    let (mut city, id, home) = at_dinner(job);
+    city.step_seconds = STEP;
+    faster(&mut city);
+    finish_at_hearth(&mut city, &id, home, 60.);
+}
+
+fn interrupt_meal(job: Work) {
+    let (mut city, id, home) = at_dinner(job);
+    let post = city
+        .engine
+        .world()
+        .places
+        .named("The Tallage")
+        .unwrap()
+        .clone();
+    cathedral_sim::apply_action(
+        city.engine.world_mut(),
+        &id,
+        "go_to",
+        &serde_json::json!({"place_id": post.id}),
+    )
+    .unwrap();
+    city.step_until(20, "a real go_to interrupts dinner", none, |c, _| {
+        let errand = c.engine.round().errand_debug(&id).unwrap();
+        errand.for_intent && errand.walk_target == Some(post.point)
+    });
+    meal_trace(&city, &id, home, "leaving for the Tallage");
+    let actor = &city.engine.world().characters[&id];
+    assert!(actor.is_walking());
+    assert!(actor.needs().hunger < HUNGER_MAX);
+}
+
+fn end_work(job: Work) {
+    let (mut city, id, home) = at_dinner(job);
+    city.step_seconds = STEP;
+    faster(&mut city);
+    city.step_until(260, "the bell on the fast clock", none, |c, _| {
+        clock(c).office == Office::Lamplight
+    });
+    meal_trace(&city, &id, home, "Lamplight");
+    assert_eq!(city.engine.round().leads_of(&id, clock(&city))[0].at, home);
+    assert_eq!(seated(&city, job), None);
+}
+
+mod marle {
+    use super::*;
+
+    #[test]
+    fn dinner_at_home() {
+        walk_home_and_eat(Work::Needlework);
+    }
+
+    #[test]
+    fn dinner_at_60x() {
+        fast_meal(Work::Needlework);
+    }
+
+    #[test]
+    fn go_to_interrupts_dinner() {
+        interrupt_meal(Work::Needlework);
+    }
+
+    #[test]
+    fn lamplight_ends_work_at_60x() {
+        end_work(Work::Needlework);
+    }
+
+    #[test]
+    fn urgent_thirst_interrupts_dinner() {
+        let (mut city, id, home) = before_dinner(Work::Needlework);
+        // Consume water by the clock on the approach. Slow down before
+        // the first crossing and become parched at the actual door.
+        city.step_seconds = STEP;
+        faster(&mut city);
+        city.step_until(120, "using the vessel on the walk", none, |c, _| {
+            c.engine.world().characters[&id].needs().thirst <= 50.
+        });
+        slower(&mut city);
+        meal_trace(&city, &id, home, "back to 1x");
+        assert!(city.position_of(id.as_str()).distance(home) > 5.);
+        assert!(city.engine.world().characters[&id].needs().thirst >= THIRST_PARCHED);
+        city.step_seconds = WALK_STEP;
+        let mut dining = false;
+        let mut parched = false;
+        city.step_until(110, "urgent water interrupts dinner", none, |c, _| {
+            let actor = &c.engine.world().characters[&id];
+            let needs = actor.needs();
             let errand = c.engine.round().errand_debug(&id).unwrap();
-            errand.for_intent && errand.walk_target == Some(post.point)
+            if !parched && needs.thirst < THIRST_PARCHED {
+                meal_trace(c, &id, home, "parched");
+                parched = true;
+            }
+            if errand.phase == RoundPhase::Approaching {
+                meal_trace(c, &id, home, "off for water");
+                assert!(dining, "left before eating at the door");
+                assert!(
+                    needs.thirst < THIRST_PARCHED,
+                    "routine draw at {:.2}",
+                    needs.thirst
+                );
+                assert!(needs.hunger < HUNGER_MAX, "already finished dinner");
+                assert!(actor.is_walking(), "no route to the well");
+                assert!(
+                    c.engine.round().sources().iter().any(|well| {
+                        well.keeper.is_some()
+                            && Some(well.draw_point) == errand.walk_target
+                            && Some(well.name.as_str()) == errand.well.as_deref()
+                    }),
+                    "missing staffed destination for {errand:?}"
+                );
+                return true;
+            }
+            if !dining && actor.position_m() == home && !actor.is_walking() {
+                meal_trace(c, &id, home, "eating at the door");
+                assert!(needs.hunger > HUNGER_FAMISHED, "has not eaten yet");
+                assert!(needs.thirst >= THIRST_PARCHED, "already parched on arrival");
+                dining = true;
+            }
+            false
         });
-        assert!(duty.engine.world().characters[&id].needs().hunger < HUNGER_MAX);
+    }
+}
 
-        let mut quick = resume_dinner(&city);
-        faster(&mut quick);
-        finish_at_hearth(&mut quick, &id, home, 60.);
-        quick.step_until(260, "the bell on the fast clock", none, |c, _| {
-            clock(c).office == Office::Lamplight
-        });
-        assert_eq!(quick.engine.round().leads_of(&id, clock(&quick))[0].at, home);
-        assert_eq!(seated(&quick, job), None);
+mod pike {
+    use super::*;
 
-        finish_at_hearth(&mut city, &id, home, 1.);
-        let minutes = (clock(&city).game_days() - started) * 1440.;
-        assert!((20.0..21.0).contains(&minutes), "{job:?}: {minutes}");
-        println!("#5 dinner {} total {minutes:.2} game minutes", id.as_str());
+    #[test]
+    fn dinner_at_home() {
+        walk_home_and_eat(Work::Badges);
+    }
+
+    #[test]
+    fn dinner_at_60x() {
+        fast_meal(Work::Badges);
+    }
+
+    #[test]
+    fn go_to_interrupts_dinner() {
+        interrupt_meal(Work::Badges);
+    }
+
+    #[test]
+    fn lamplight_ends_work_at_60x() {
+        end_work(Work::Badges);
     }
 }
 
@@ -506,6 +701,7 @@ struct Shift {
     empty: usize,
     ate: bool,
     longest_after_dinner: usize,
+    waning_at_work: usize,
     last_hunger: Option<f64>,
     previous: Option<(Office, RoundPhase, Option<Vec3>, bool, bool)>,
 }
@@ -532,10 +728,19 @@ impl Shift {
         if eating && needs.hunger == HUNGER_MAX {
             let home = city.engine.world().places.home_of(actor.id()).unwrap();
             assert!(actor.position_m().distance(home.point) <= 5.);
-            self.ate = true;
+            if !self.ate {
+                assert_eq!(
+                    actor.position_m(),
+                    home.point,
+                    "{who} finished away from home"
+                );
+                meal_trace(city, actor.id(), home.point, "full");
+                self.ate = true;
+            }
         }
         if self.ate {
             self.longest_after_dinner = self.longest_after_dinner.max(self.current);
+            self.waning_at_work += usize::from(down && clock(city).office == Office::Waning);
         }
         self.last_hunger = Some(needs.hunger);
         let errand = city.engine.round().errand_debug(actor.id()).unwrap();
@@ -673,6 +878,11 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
                 WORKERS[i].who(),
                 minutes(shift.longest_after_dinner)
             );
+            println!(
+                "#5 Waning {} seated {:.1} game minutes after dinner",
+                WORKERS[i].who(),
+                minutes(shift.waning_at_work)
+            );
         }
     }
     // Collect evidence for both towns even if a worker never settled.
@@ -690,6 +900,10 @@ fn eight_real_walks_both_writer_posts_and_getting_up() {
         if matches!(job, Work::Needlework | Work::Badges) {
             let shift = &shifts[i];
             assert!(shift.ate, "{job:?} missed dinner at home");
+            assert!(
+                shift.waning_at_work > 0,
+                "{job:?} missed work during the Waning"
+            );
             let uninterrupted = if job == Work::Badges { 90. } else { 30. };
             assert!(
                 minutes(shift.longest_after_dinner) >= uninterrupted,
