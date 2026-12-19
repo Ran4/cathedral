@@ -1,8 +1,8 @@
-Status: Code ready (2026-12-19). Integrated build, tests and image review pending.
+Status: Implemented and verified (2026-12-19)
 
 # 9. Everybody itches
 
-*People stop being mannequins* · S · [Article n9](../index.html#n9) · [Sketch](../sketches/009.webp)
+*People stop being mannequins* · S · Animation · [Article n9](../../2026_12_15_another_session_of_more_ambient_stuff/index.html#n9) · [Sketch](../../2026_12_15_another_session_of_more_ambient_stuff/sketches/009.webp)
 
 Let idle townspeople scratch their heads, armpits or necks, more often
 in poor clothes. Occasionally have them pinch something between their
@@ -11,10 +11,10 @@ House and for the same habit in the Shambles.
 
 ## What the sketch asks for
 
-The opening on ad8f4de has breathing, glances, weight shifts and #4's
-six resting arm positions. The hands have a thumb and a single block
-of fingers. The Needle already changes a hand for one passing stride.
-There is no scratch or follow-up pinch in the body layers or in the
+The opening on ad8f4de had breathing, glances, weight shifts and #4's
+six resting arm positions. The hands had a thumb and a single block
+of fingers. The Needle already changed a hand for one passing stride.
+There was no scratch or follow-up pinch in the body layers or in the
 implemented tickets.
 
 At conversation distance, break the resting silhouette for a few
@@ -70,7 +70,7 @@ clock, person and pose to the pictures. Reject black, repeated,
 obscured or mistimed frames. Check the other targets against the
 articulated bodies and the same timing outside the gaol.
 
-## Implementation and verification plan
+## Implementation
 
 The close pose uses three shared skin meshes. A two-link arm reaches
 a moving index pad, follows the rim, ribs or neck and withdraws. The
@@ -79,6 +79,8 @@ The first 0.48 seconds let the usual clasp unfold. The 0.64-second
 lift leads to 1.50 seconds of rubbing at 3.88–4.12 Hz. The optional
 pinch adds 1.76 seconds before the 0.64-second return. No simulation
 command, prop, sound, save field or route is added.
+
+## Simulation and rig checks
 
 All simulation fixtures open the installed case on day 2 with the
 normal player start, 520 characters, 514 enrolled and the nine named
@@ -94,14 +96,60 @@ arrival of a handle. The catch and the shoulder load are ordinary
 inventory. The stock test uses the real High Wick transfer and checks
 both forearms against the holes in the boards.
 
-The keeper test follows Ede's normal route until settled at the Stone
-House with her own equipment. In that snapshot it measures a complete
-crown beat against her mounted iron brim. It also checks a drawer at
-the wells and a trade at a real seat. The cadence check covers the
-cast, including Noll Mott in the Shambles.
+- The half-hour cadence test covered the opening cast, including Noll
+  Mott in the Shambles. It counted 60 opportunities per person in poor
+  clothes and 15 otherwise, evenly split across the three sites. Every
+  fifth included the pinch. Busy people skip their turn.
+- At the Stone House, 61 samples at 40 Hz per rub showed five to seven
+  peaks, over 30 mm of fingertip travel along each target and over
+  8 mm of forearm movement. Aubin’s thumbnail vertices went from
+  over 85 mm apart to under 2 mm and back beyond 85 mm. The three
+  bodies returned to rest with unchanged roots and prop anchors.
+- `ede_under_the_iron_brim_at_her_post_drawer_and_seated_worker`
+  followed Ede Clove on her ordinary route until she settled within
+  6 m of the Stone House, hands free and still wearing her kettle helm.
+  The renderer sampled her crown reach at that position. At all 61
+  samples the index pad was 7–24 mm below the mounted brim, the whole
+  hand stayed below it and the fingertip swept over 30 mm. Ede and the
+  Shambles were checked without screenshots.
+- A stationary well drawer, a seated worker and a resident leaning on
+  a wall kept their jobs or poses. The High Wick stock kept both of
+  Aubin’s forearms within 2 mm of the openings. Speech, direct address,
+  wave, beckon, walking, distance and a pail arriving mid-pinch all
+  released the special hands. The brass catch and firewood kept their
+  original parents and arm rotations through a scratch opportunity.
 
-The separate debug drive keeps the full opening crowd. The camera
-visits Aubin, Osanne Tarn and Sible in turn. Expected opportunities
-begin at 44.50, 51.70 and 57.88 seconds of presentation time. Compare
-the propagated joints and actual game clock with the pictures before
-accepting the sequence. Ede has a directed rig check of her own.
+## Stone House pictures
+
+The 40% worker ran two fresh, hidden, silent day 2 openings at
+1920×1080 with the full cast, fake backend and same `b0eb775` binary.
+After discarding the warm-ups, I matched each frame to camera targets,
+joint records and the Dayspring clock. Nearby name labels can overlap.
+
+- `ambient-009-034-game-20261219-01` caught seven frames of Aubin
+  (`p00b0`) at 07:17:48–07:19:38. He unfolds his arms, works under
+  the hood, bows, brings his hands together and lowers them. The dark
+  hood limits the view of the fingertip. The recorded nail gap falls
+  from 97.7 mm in `apart` to zero in `pinch`. The first image write
+  delayed both later camera moves past their targets.
+- `ambient-009-034-game-20261219-02` took the first warm-up
+  asynchronously. Five frames of Osanne Tarn (`p0057`, 07:20:42–07:21:50)
+  show her elbow lifting and fingers working behind the collar. Five of
+  Sible Rud (`p005f`, 07:23:09–07:24:18) show her left arm lifting and
+  right hand crossing to the armpit. The prompt overlaps part of her
+  hand in `rub`. The fingers show below it in `back`. The logged
+  fingertip positions in these two frames differ by 35 mm.
+  She is at rest in `after` at 07:25:36.
+- In #34’s separate private market checkpoints, Idonea Pell keeps
+  the basket in `lane`, `watch` and `linen` at 61.806–64.212 s, within
+  her calculated 60.960–64.220 s opportunity. The handle stayed at
+  the palm in all 12 recorded samples, including the covered walk.
+
+## Integrated results
+
+The pair passed 95 simulation checks, 43 client checks (all eight
+for #9) and 92 regressions across the jobs. The first client run
+passed 40 of 43. `catch_firewood_and_incoming_handle_keep_their_grips`
+now takes each carrier’s next opportunity on the shared clock, keeping
+every grip assertion. It and both basket tests passed on `3fc09de`.
+Only test code changed between revisions.
