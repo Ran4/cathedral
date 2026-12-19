@@ -2,9 +2,9 @@ use super::*;
 use crate::city::water::drips::Pails;
 use crate::smart_actors::{
     WorldClockState, actors,
-    bridge::BridgeCommand,
+    bridge::{BridgeCommand, BridgeHandle, BridgeInbox},
     hands::{self, HeldProp},
-    local_engine::{self, SaveSettings},
+    local_engine::{self, EngineGuard, LocalEngine, SaveSettings},
     model::{ActorSnapshot, MotionSample, OfferSnapshot, Position, WorldSnapshot},
 };
 use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
@@ -13,92 +13,151 @@ use std::{path::PathBuf, sync::OnceLock, time::Duration};
 
 // Keep the installed case, all nine well keepers and every ordinary
 // assignment. Only the renderer gets a cut-down copy, never the round.
+fn lowmarket(dir: PathBuf) -> (BridgeHandle, BridgeInbox, EngineGuard, LocalEngine) {
+    let mut config: crate::config::AppConfig =
+        ron::from_str(include_str!("../../../../default_config.ron")).unwrap();
+    config.smart_actors.fake_backend = true;
+    config.smart_actors.tts_backend = "off".into();
+    config.smart_actors.clock.start_day = 5; // Lowmarket at the Tallage
+    config.weather.mode = "clear".into();
+    let (handle, events, guard, mut engine) = local_engine::spawn(
+        &config.smart_actors,
+        &config.weather,
+        &SaveSettings {
+            dir,
+            boot_slot: None,
+        },
+    );
+    handle
+        .try_send(BridgeCommand::Hello {
+            position_m: Position::new(0., 0.91, 95.).unwrap(),
+            spatial_seq: 0,
+        })
+        .unwrap();
+    engine.pump(0.);
+    let town = engine.world().unwrap();
+    let round = engine.round().unwrap();
+    assert_eq!((town.characters.len(), round.enrolled()), (520, 514));
+    assert_eq!(
+        round
+            .sources()
+            .iter()
+            .map(|s| s.keeper.as_ref().unwrap().as_str())
+            .collect::<Vec<_>>(),
+        [
+            "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
+        ]
+    );
+    (handle, events, guard, engine)
+}
+
 fn opening() -> &'static WorldSnapshot {
     static TOWN: OnceLock<WorldSnapshot> = OnceLock::new();
     TOWN.get_or_init(|| {
-        let mut config: crate::config::AppConfig =
-            ron::from_str(include_str!("../../../../default_config.ron")).unwrap();
-        config.smart_actors.fake_backend = true;
-        config.smart_actors.tts_backend = "off".into();
-        config.smart_actors.clock.start_day = 5; // Lowmarket at the Tallage
-        config.weather.mode = "clear".into();
-        let export = std::env::var_os("CATHEDRAL_4_EVIDENCE_DIR").map(|base| {
-            let base = PathBuf::from(base);
-            assert!(base.starts_with("/tmp") && base.canonicalize().unwrap() == base);
-            let dir = base.join(format!("idle-4-{}", std::process::id()));
-            std::fs::create_dir(&dir).unwrap();
-            dir
-        });
-        let (handle, events, _guard, mut engine) = local_engine::spawn(
-            &config.smart_actors,
-            &config.weather,
-            &SaveSettings {
-                dir: export.clone().unwrap_or_else(|| {
-                    std::env::temp_dir().join(format!("idle-arms-{}", std::process::id()))
-                }),
-                boot_slot: None,
-            },
-        );
-        handle
-            .try_send(BridgeCommand::Hello {
-                position_m: Position::new(0., 0.91, 95.).unwrap(),
-                spatial_seq: 0,
-            })
-            .unwrap();
-        engine.pump(0.);
+        let dir = std::env::temp_dir().join(format!("idle-arms-{}", std::process::id()));
+        let (_handle, _events, _guard, engine) = lowmarket(dir);
+        WorldSnapshot::from(
+            &engine
+                .world()
+                .unwrap()
+                .public_snapshot(&sim::ActorId::from_raw("player")),
+        )
+    })
+}
+
+fn walk_second(engine: &mut LocalEngine, events: &BridgeInbox, second: usize) {
+    for tick in (second - 1) * 5 + 1..=second * 5 {
+        engine.pump(tick as f64 / 5.);
+        while events.try_recv().is_some() {}
+    }
+}
+
+// One checkpoint, successive street views. Scout the ordinary morning
+// walk and prefer stops during each person's own camera window (seconds
+// after load). No single stop, position or overlap is required.
+fn photo_start(dir: PathBuf) -> usize {
+    const FIRST: usize = 300; // 09:00
+    const LAST: usize = 600; // 11:00
+    let views = [
+        ("p009z", 4usize, 9usize),
+        (WEIGHER, 5, 12),
+        ("fg2sh", 6, 14),
+        ("fr5as", 7, 16),
+        ("p008w", 8, 18),
+        ("p00a3", 9, 20),
+        ("p0002", 10, 22),
+        (WEIGHER, 11, 24),
+        ("p0052", 12, 26),
+        (TOBIN, 13, 33),
+        ("bd7hb", 16, 36),
+    ]
+    .map(|(who, first, last)| (sim::ActorId::from_raw(who), first, last));
+    let (_handle, events, _guard, mut engine) = lowmarket(dir);
+    let mut scores = [0; LAST + 1];
+    let last_view = views.iter().map(|view| view.2).max().unwrap();
+    for second in 1..=LAST + last_view {
+        walk_second(&mut engine, &events, second);
+        if second < FIRST {
+            continue;
+        }
         let town = engine.world().unwrap();
-        let round = engine.round().unwrap();
-        assert_eq!((town.characters.len(), round.enrolled()), (520, 514));
-        assert_eq!(
-            round
-                .sources()
-                .iter()
-                .map(|s| s.keeper.as_ref().unwrap().as_str())
-                .collect::<Vec<_>>(),
-            [
-                "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
-            ]
-        );
-        let opening = WorldSnapshot::from(&town.public_snapshot(&sim::ActorId::from_raw("player")));
-        // Optional short drive. Run the entire walk here so the GPU need
-        // only render the last few seconds. No orders or position edits.
-        if let Some(dir) = export {
-            let mut arrived = false;
-            for tick in 1..=2500 {
-                let now = tick as f64 * 0.2;
-                engine.pump(now);
-                while events.try_recv().is_some() {}
-                if tick < 1250 || tick % 5 != 0 {
-                    continue;
-                }
-                let town = engine.world().unwrap();
-                let posted = |who: &str, x: f64, z: f64, radius: f64| {
-                    let person = &town.characters[&sim::ActorId::from_raw(who)];
-                    let p = person.position_m();
-                    !person.is_walking() && person.is_settled() && (p.x - x).hypot(p.z - z) < radius
-                };
-                if posted(TOBIN, 223.625, 108.625, 16.)
-                    && posted(WEIGHER, -214.625, 63.625, 38.)
-                    && posted("p009z", 0.125, 131.125, 20.)
-                {
-                    handle
-                        .try_send(BridgeCommand::Save {
-                            slot: "idle4".into(),
-                            host: cathedral_backends::save::HostSave::default(),
-                        })
-                        .unwrap();
-                    engine.pump(now + 0.01);
-                    arrived = true;
-                    break;
+        for (id, first, last) in &views {
+            let actor = &town.characters[id];
+            if !actor.is_settled() {
+                continue;
+            }
+            let p = actor.position_m();
+            let weight = match id.as_str() {
+                TOBIN if (p.x - 223.625).hypot(p.z - 108.625) < 16. => 4,
+                WEIGHER if (p.x + 214.625).hypot(p.z - 63.625) < 38. => 3,
+                _ => 1,
+            };
+            for delay in *first..=*last {
+                if let Some(score) = scores.get_mut(second.saturating_sub(delay)) {
+                    *score += weight;
                 }
             }
-            assert!(arrived, "no shared pause in the Yard, Tallage and Gradine");
-            drop(engine); // join the private writer
-            assert!(dir.join("idle4.save").is_file());
-            println!("IDLE_4_FIXTURES={}", dir.display());
         }
-        opening
-    })
+    }
+    (FIRST..=LAST).max_by_key(|&s| scores[s]).unwrap()
+}
+
+// Only the optional drive producer writes a save. Keep the shared
+// renderer fixture independent of the filesystem and of camera timing.
+fn export_lowmarket() {
+    let Some(base) = std::env::var_os("CATHEDRAL_4_EVIDENCE_DIR") else {
+        return;
+    };
+    let base = PathBuf::from(base);
+    assert!(base.starts_with("/tmp") && base.canonicalize().unwrap() == base);
+    let dir = base.join(format!("idle-4-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let start = photo_start(dir.clone());
+    let (handle, events, _guard, mut engine) = lowmarket(dir.clone());
+    for second in 1..=start {
+        walk_second(&mut engine, &events, second);
+    }
+    let town = engine.world().unwrap();
+    for id in ["p009z", WEIGHER, TOBIN] {
+        let person = &town.characters[&sim::ActorId::from_raw(id)];
+        let p = person.position_m();
+        println!(
+            "idle4 +{start}s {id} at {:.2}, {:.2} speed {:.2}",
+            p.x,
+            p.z,
+            person.speed()
+        );
+    }
+    handle
+        .try_send(BridgeCommand::Save {
+            slot: "idle4".into(),
+            host: cathedral_backends::save::HostSave::default(),
+        })
+        .unwrap();
+    engine.pump(start as f64 + 0.01);
+    drop(engine); // join the private writer
+    assert!(dir.join("idle4.save").is_file());
+    println!("IDLE_4_FIXTURES={}", dir.display());
 }
 
 fn sheet(id: &str) -> &'static ActorSnapshot {
@@ -155,6 +214,7 @@ fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits()
     assert_ne!(a.left_over, b.left_over);
     assert!((a.period - b.period).abs() > 5.);
     assert_eq!(a.sample(84.5), habit("p003m").sample(84.5));
+    export_lowmarket();
 }
 
 fn scene(ids: &[&str]) -> WorldSnapshot {

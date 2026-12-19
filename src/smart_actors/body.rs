@@ -3391,10 +3391,6 @@ impl Caps {
         bottom: true,
         top: true,
     };
-    pub(super) const TOP: Self = Self {
-        bottom: false,
-        top: true,
-    };
     pub(super) const BOTTOM: Self = Self {
         bottom: true,
         top: false,
