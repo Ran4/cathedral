@@ -10,6 +10,8 @@ use cathedral_sim as sim;
 use sim::round::seated::WORKERS;
 use std::time::Duration;
 
+mod rising;
+
 /// No reduced seed. Crop only the renderer's copy, after opening the case,
 /// assigning jobs and creating the actual hands, clothing and document.
 fn models_at_work() -> (App, Entity, WorldSnapshot) {
