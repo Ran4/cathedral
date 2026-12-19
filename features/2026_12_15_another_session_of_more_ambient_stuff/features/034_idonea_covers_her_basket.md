@@ -1,4 +1,4 @@
-Status: Code ready (2026-12-19). Pair 28. Integrated build, tests and street review pending.
+Status: In verification (2026-12-19). Pair 28. The afternoon walk needs a repeat after the dinner change.
 
 # 34. Idonea covers her basket
 
@@ -65,7 +65,9 @@ beside the stall (4.375, 248.625) in the Waning. The third pitch is
 the mouth (20.125, 240.125). Her route loops north row → mouth →
 stall → north row. The street graph gets her to work. A bounded local
 walk connects the pitches, including the bend around the blocked stall.
-She continues ordinary trade on the Wickmarket at High Wick. Ashe's
+At High Wick she can walk home for dinner as soon as she is hungry
+and no ordinary food errand takes precedence. She finishes at her
+existing hearth before walking back to the Wickmarket. Ashe's
 workplaces, route, leash and needs are unchanged.
 
 The round remembers the corner and phase across a restore. Idonea

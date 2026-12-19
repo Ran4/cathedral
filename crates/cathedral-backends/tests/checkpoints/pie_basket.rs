@@ -2,7 +2,8 @@
 //! gauge, weather, position or clock changes after the town opens.
 use super::*;
 use cathedral_sim::{
-    WALK_SPEED_MPS, WALK_Y,
+    HEARTH_REFILL_PER_GAME_SECOND, HUNGER_DECAY_PER_GAME_SECOND, HUNGER_FAMISHED, HUNGER_HUNGRY,
+    HUNGER_MAX, WALK_SPEED_MPS, WALK_Y,
     round::pie_basket::{ASHE, Basket, COVER_M, Corner, IDONEA, Stage},
 };
 
@@ -132,7 +133,7 @@ fn trace(city: &City) {
 fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
     let office = clock(city).office;
     let morning = office == Office::Dayspring;
-    let mut seen = false;
+    let mut sales = 0.;
     let mut approach = None;
     let mut walked = [0.; 2];
     let mut previous = gap(city);
@@ -186,7 +187,7 @@ fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
             );
             match stage {
                 Stage::Selling if look.is_none() => {
-                    seen = true;
+                    sales += city.step_seconds;
                     assert_eq!(corner, from);
                     assert!(!seller.is_walking() && d > COVER_M);
                     if morning && approach.is_none() && d <= 41. && d < previous {
@@ -198,14 +199,14 @@ fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
                 Stage::Covering if cover.is_none() => {
                     assert_eq!(corner, from);
                     assert!(
-                        seen && previous > COVER_M && d <= COVER_M,
+                        sales > 0. && previous > COVER_M && d <= COVER_M,
                         "previous={previous}, now={d}"
                     );
                     assert!(previous - d <= city.step_seconds * WALK_SPEED_MPS + 1e-5);
                     assert!(world.characters[ASHE].speed() > 0. && here == before);
                     assert!(here.distance(from.at()) < 0.13);
                     println!(
-                        "#34 {office:?} walked {:.1} m and {:.1} m",
+                        "#34 {office:?} sold for {sales:.1}s before Ashe, walked {:.1} m and {:.1} m",
                         walked[0], walked[1]
                     );
                     if morning {
@@ -272,8 +273,84 @@ fn encounter(city: &mut City, from: Corner, to: Corner, dir: &Option<PathBuf>) {
     }
     trace(city);
     panic!(
-        "{office:?}: no complete encounter, saw sale={seen}, cover={cover:?}, walk={walking:?}, look={look:?}"
+        "{office:?}: no complete encounter, sales={sales}, cover={cover:?}, walk={walking:?}, look={look:?}"
     );
+}
+
+// A single open frame between two dodges is not a livelihood. Count only
+// time actually standing with the pies on display after each encounter.
+fn sell_until_bell(city: &mut City) {
+    let office = clock(city).office;
+    let (mut total, mut run, mut longest) = (0., 0., 0_f64);
+    while clock(city).office == office {
+        if basket(city).is_some_and(|b| b.stage == Stage::Selling) {
+            assert!(!city.engine.world().characters[IDONEA].is_walking());
+            assert!(gap(city) > COVER_M);
+            total += city.step_seconds;
+            run += city.step_seconds;
+            longest = longest.max(run);
+        } else {
+            run = 0.;
+        }
+        city.step(vec![]);
+    }
+    println!("#34 {office:?} after Ashe: sold {total:.1}s, longest uninterrupted {longest:.1}s");
+    // At 3,600 seconds per day these are one game hour and 24 minutes.
+    assert!(total >= 150. && longest >= 60.);
+}
+
+fn dinner_and_return(city: &mut City, home: Vec3) {
+    assert_eq!(clock(city).office, Office::HighWick);
+    let id = ActorId::from_raw(IDONEA);
+    let nav = &assets().nav;
+    let gradine = nav.node_point(nav.place("The Gradine").unwrap().node);
+    let market = nav.node_point(nav.place("The Wickmarket").unwrap().node);
+    let mut at_gradine = false;
+    let mut heading_home = false;
+    let mut full = false;
+    let mut back = false;
+    let mut minutes = 0.;
+    let mut hunger = city.engine.world().characters[IDONEA].needs().hunger;
+    let water = city.engine.world().characters[IDONEA].needs().thirst;
+    while clock(city).office == Office::HighWick {
+        let before = clock(city).game_days();
+        city.step(vec![]);
+        let tick = (clock(city).game_days() - before) * 86400.;
+        if clock(city).office == Office::HighWick {
+            assert!(basket(city).is_none());
+            at_gradine |= city.position_of(ASHE).distance(gradine) < 16.;
+        }
+        let seller = &city.engine.world().characters[IDONEA];
+        let at = seller.position_m();
+        let duty = city.engine.round().errand_debug(&id).unwrap();
+        assert!(duty.well.is_none() && seller.needs().thirst == water);
+        if duty.walk_target == Some(home) && !heading_home {
+            trace(city);
+            println!("#34 dinner walk, hunger {hunger:.2}");
+            assert!((HUNGER_FAMISHED..HUNGER_HUNGRY).contains(&hunger));
+            heading_home = true;
+        }
+        if at.distance(home) <= 5. && !full {
+            assert!(heading_home);
+            let net = HEARTH_REFILL_PER_GAME_SECOND - HUNGER_DECAY_PER_GAME_SECOND;
+            let expected = (hunger + net * tick).min(HUNGER_MAX);
+            assert!((seller.needs().hunger - expected).abs() < 1e-5);
+            minutes += tick / 60.;
+            if seller.needs().hunger == HUNGER_MAX {
+                trace(city);
+                println!("#34 full meal after {minutes:.2} game minutes at home");
+                full = true;
+            }
+        }
+        hunger = seller.needs().hunger;
+        if full && !back && at.distance(market) <= 16. {
+            trace(city);
+            println!("#34 back at work before the Waning, hunger {hunger:.2}");
+            back = true;
+        }
+    }
+    assert!(at_gradine && back && minutes > 10.);
+    assert_eq!(clock(city).office, Office::Waning);
 }
 
 #[test]
@@ -294,20 +371,7 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
     assert!(gap(&city) > 650. && basket(&city).is_none());
     trace(&city);
     encounter(&mut city, Corner::NorthRow, Corner::Mouth, &dir);
-    let gradine = assets()
-        .nav
-        .node_point(assets().nav.place("The Gradine").unwrap().node);
-    let mut at_noon = false;
-    while clock(&city).office != Office::Waning {
-        city.step(vec![]);
-        if clock(&city).office == Office::HighWick {
-            assert!(basket(&city).is_none());
-            at_noon |= city.position_of(ASHE).distance(gradine) < 16.;
-        }
-    }
-    assert!(at_noon);
-    trace(&city);
-    encounter(&mut city, Corner::Stall, Corner::NorthRow, &None);
+    sell_until_bell(&mut city);
     let home = city
         .engine
         .world()
@@ -315,6 +379,10 @@ fn both_approaches_and_the_walk_home_from_the_shipped_highmarket() {
         .home_of(&ActorId::from_raw(IDONEA))
         .unwrap()
         .point;
+    dinner_and_return(&mut city, home);
+    trace(&city);
+    encounter(&mut city, Corner::Stall, Corner::NorthRow, &None);
+    sell_until_bell(&mut city);
     city.step_until(2000, "Idonea walks home", none, |city, _| {
         if clock(city).office != Office::Lamplight {
             return false;

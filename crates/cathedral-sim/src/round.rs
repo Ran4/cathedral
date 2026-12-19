@@ -8957,6 +8957,9 @@ fn decide_with_clock(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if let Some(decision) = round.pie_dinner(character, person, leg, time) {
+            return (decision, None);
+        }
         if let Some((at, _)) = round.pie_post(id, time) {
             return if at_post(nav, position, at, pie_basket::AT_PITCH) {
                 (Decision::Stay, None)

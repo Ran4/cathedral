@@ -123,6 +123,45 @@ fn sergeant(world: &World) -> Option<Vec3> {
 }
 
 impl Round {
+    // At the normal clock, waiting until she is famished puts Idonea at
+    // her door just as Ashe sets out again. Take the dinner break when
+    // hungry at High Wick, after the usual food, water and duty rungs.
+    // The existing domestic walk survives a save. Let the hearth finish
+    // feeding her before the long return, even if the Waning bell rings.
+    pub(super) fn pie_dinner(
+        &self,
+        seller: &Character,
+        person: &Townsperson,
+        leg: &RoundLeg,
+        time: WorldTime,
+    ) -> Option<Decision> {
+        if seller.id().as_str() != IDONEA
+            || !matches!(time.office, Office::HighWick | Office::Waning)
+            || leg.doing != Arrival::Trade
+            || leg.label != MARKET
+            || self.owed_at_hold.contains_key(seller.id())
+        {
+            return None;
+        }
+        let home = person.home?;
+        let hunger = seller.needs().hunger;
+        let due = time.office == Office::HighWick && hunger < HUNGER_HUNGRY;
+        let finishing = person.motion_cause == motion::MotionCause::Domestic
+            && person.travel_target == Some(home)
+            && !person.travel_for_intent
+            && hunger < HUNGER_MAX;
+        if !due && !finishing {
+            return None;
+        }
+        Some(
+            if seller.position_m().distance(home) <= CENSUS_HOME_RADIUS_M {
+                Decision::Stay
+            } else {
+                Decision::Travel(home)
+            },
+        )
+    }
+
     pub(super) fn pie_post(&self, id: &ActorId, time: WorldTime) -> Option<(Vec3, &'static str)> {
         if id.as_str() != IDONEA {
             return None;
