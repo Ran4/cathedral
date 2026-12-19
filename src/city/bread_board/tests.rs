@@ -264,6 +264,84 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
     assert_eq!(world.held_quantity(&baker, &bread), 20);
     let miller_purse = world.wallet_sparks(&miller);
 
+    // Trace the existing polls, including the last sale and any lost counter
+    // binding. Only the diagnostic --trace-food buffer is drained.
+    let mill = nav.place("The Wool Gate").map(|p| nav.node_point(p.node));
+    let (ansel, idonea) = (id("danqn"), id("p0013"));
+    for source in round.sources() {
+        eprintln!("#28 {} keeper {:?}", source.name, source.keeper);
+    }
+    let mut previous = [None; 4];
+    let mut last_hunger = [0.0; 4];
+    let mut observe = |world: &sim::World, round: &mut Round, now: f64| {
+        let time = clock.at(now);
+        let seconds = (time.fraction * 86_400.0).floor() as u32;
+        let stamp = format!(
+            "#28 d{} {:02}:{:02}:{:02} t={now:.1}",
+            time.day,
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        );
+        for line in round.drain_food_log() {
+            eprintln!("{stamp} {line}");
+        }
+        let stock = world.held_quantity(&baker, &bread);
+        let queue = round.stall_queue(STALL).unwrap_or_default();
+        for (i, who) in [&miller, &baker, &ansel, &idonea].into_iter().enumerate() {
+            let Some(actor) = world.characters.get(who) else {
+                continue;
+            };
+            let at = actor.position_m();
+            let home = world.places.home_of(who).map(|p| at.distance(p.point));
+            let gate = mill.map(|p| at.distance(p));
+            let pitch = at.distance(PITCH);
+            let errand = round.errand_debug(who);
+            let end = actor
+                .state
+                .movement
+                .as_ref()
+                .and_then(|m| m.path.last())
+                .copied();
+            let hunger = actor.needs().hunger;
+            let feeding = now > 0.0 && hunger > last_hunger[i];
+            last_hunger[i] = hunger;
+            let job = world.active_transform_job(who);
+            let event = (
+                time.office,
+                errand.as_ref().map(|e| (e.phase, e.walk_target)),
+                end,
+                home.is_some_and(|d| d <= 5.0),
+                gate.is_some_and(|d| d <= 6.0),
+                pitch <= sim::STALL_SEEK_RADIUS_M,
+                queue.contains(who),
+                feeding,
+                job.map(|j| (j.start_slot, j.progress_work_minutes as u32 / 5)),
+                (who == &baker).then_some(stock),
+                (who == &miller).then_some(seconds / 900),
+            );
+            if previous[i] != Some(event) {
+                previous[i] = Some(event);
+                eprintln!(
+                    "{stamp} {who} {:?} at {at:.2?} speed {:.2} walking {} end {end:.2?} \
+                     errand {errand:.2?} home {home:.2?} gate {gate:.2?} pitch {pitch:.2} \
+                     hunger {hunger:.2} rising {feeding} thirst {:.2} sparks {} grain {} flour {} \
+                     loaf {} board {stock} queue {queue:?} work {:?}",
+                    time.office,
+                    actor.speed(),
+                    actor.is_walking(),
+                    actor.needs().thirst,
+                    world.wallet_sparks(who),
+                    world.held_quantity(who, &grain),
+                    world.held_quantity(who, &flour),
+                    world.held_quantity(who, &bread),
+                    job.map(|j| (&j.spec_id, j.progress_work_minutes)),
+                );
+            }
+        }
+    };
+    observe(&world, &mut round, 0.0);
+
     // Poll as in the two-day headless trace. Never skip a movement slice
     // or place the miller at his post by hand.
     let mut now = 0.0;
@@ -275,6 +353,7 @@ fn the_shipped_round_carries_grain_through_the_mill_to_tomorrows_board() {
             }
             now += sim::MOVEMENT_TICK_SECONDS * sim::MAX_MOVEMENT_CATCHUP_SLICES as f64;
             tick(round, world, &nav, &clock, now, &player, &default());
+            observe(world, round, now);
         }
     };
     walk_until(&mut world, &mut round, 12);
