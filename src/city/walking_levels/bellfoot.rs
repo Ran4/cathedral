@@ -44,6 +44,10 @@ pub(in crate::city) fn bellfoot(
     for p in [
         Strip::rect(32.30, 38.95, -166.15, -166.),
         Strip::rect(34.45, 38.95, -168., -167.85),
+    ] {
+        b.rail(p, MID, Rail::Turn);
+    }
+    for p in [
         Strip::rect(32.15, 32.30, -168., -166.),
         Strip::rect(41.90, 42.05, -168., -166.),
     ] {
@@ -96,17 +100,19 @@ fn crosswalk(b: &mut Builder<'_>, deck: Floor) {
     let bed = deck.y - 0.07;
     b.oak_tint(1.34);
     block(b.wood, p, deck.bottom, bed, 0.);
-    let pitch = p.length(false) / 7.;
-    for i in 0..7 {
-        let row = p.slice(false, pitch * i as f32, pitch * (i + 1) as f32);
-        let joints = if i % 2 == 0 {
-            [p.x0, 34.66, 38.56, p.x1]
-        } else {
-            [p.x0, 34.91, 40.30, p.x1]
+    // Two long, foot-polished boards span both turns without a butt joint
+    // at the mouth. The shorter replacements still break over bearings.
+    let rows = [0., 0.23, 0.51, 0.82, 1.17, 1.49, 1.76, p.length(false)];
+    let wear = [0.94, 1.43, 2.09, 1.91, 2.16, 1.49, 1.02];
+    for (i, span) in rows.windows(2).enumerate() {
+        let row = p.slice(false, span[0], span[1]);
+        let joints: &[f32] = match i {
+            2 | 4 => &[p.x0, 34.66, p.x1],
+            0 | 6 => &[p.x0, 34.66, 38.56, p.x1],
+            _ => &[p.x0, 34.91, 40.30, p.x1],
         };
         for (j, ends) in joints.windows(2).enumerate() {
-            let wear = if i == 0 || i == 6 { 0.89 } else { 1.26 };
-            b.oak_tint(wear + ((5 * i + j * 2) % 7) as f32 * 0.055);
+            b.oak_tint(wear[i] + ((5 * i + j * 2) % 7) as f32 * 0.034);
             block(
                 b.wood,
                 Strip {

@@ -6,7 +6,69 @@ use super::super::{
 };
 use super::{Builder, Run, Strip, TOP, Vec2, WIDTH, at, beam, block};
 use crate::city::MeshData;
+use bevy::math::Vec3;
 use std::ops::Range;
+
+/// Hands follow the top arris round the bend. Fade the exposed oak down
+/// the same timber towards the outside flight, leaving its underside dark.
+pub(super) fn rubbed_end(mesh: &mut MeshData, start: usize, p: Strip, top: f32) {
+    for (&[x, y, _], tint) in mesh.positions[start..].iter().zip(&mut mesh.colors[start..]) {
+        let rub = (x - p.x0) / p.length(true) * (1. - (top - y) * 5.);
+        tint[0] *= 1. + 1.08 * rub;
+        tint[1] *= 1. + 1.34 * rub;
+        tint[2] *= 1. + 1.45 * rub;
+    }
+}
+
+/// Square heel and head, with broad stopped chamfers between. The shoulders
+/// stay inside the old post and the oak pin ends inside the iron strap width.
+pub(super) fn newel(b: &mut Builder<'_>, post: Strip, bed: f32, head: f32) {
+    let foot = bed + 0.12;
+    let neck = head - 0.18;
+    b.oak_tint(1.38);
+    block(b.wood, post, bed, foot, 0.);
+    b.oak_tint(2.18);
+    block(b.wood, post, neck, head, 0.);
+    let corners = post.corners();
+    let shaft = |p, q| [at(p, foot), at(p, neck), at(q, neck), at(q, foot)];
+    for i in 0..4 {
+        let a = corners[i];
+        let c = corners[(i + 1) % 4];
+        let d = corners[(i + 2) % 4];
+        let end = c.lerp(a, 0.19);
+        face(b.wood, shaft(a.lerp(c, 0.19), end), 0.84);
+        face(b.wood, shaft(end, c.lerp(d, 0.19)), 1.13);
+    }
+    let pin = Strip {
+        z0: post.z0 - 0.004,
+        z1: post.z1 + 0.004,
+        ..post.slice(true, 0.045, 0.089)
+    };
+    b.oak_tint(1.04);
+    block(b.wood, pin, neck + 0.034, neck + 0.078, 0.005);
+}
+
+/// Carry the worn bevel round the diagonal without projecting into the
+/// opening. The lower shoulder keeps the full section of the original seat.
+fn elbow(b: &mut Builder<'_>, a: Vec3, end: Vec3, width: f32, depth: f32) {
+    let axis = (end - a).normalize();
+    let side = axis.cross(Vec3::Y).normalize();
+    let up = side.cross(axis);
+    let rim = |height: f32, cut: f32| {
+        let half = side * (0.5 * width - cut);
+        let rise = up * height;
+        [a - half, end - half, end + half, a + half].map(|p| p + rise)
+    };
+    let bed = rim(-0.5 * depth, 0.);
+    let shoulder = rim(0.5 * depth - 0.022, 0.);
+    let mut crown = rim(0.5 * depth, 0.022);
+    b.oak_tint(2.85);
+    face(b.wood, bed, 0.63);
+    wrap(b.wood, bed, shoulder, 0.86);
+    wrap(b.wood, shoulder, crown, 1.14);
+    crown.reverse();
+    face(b.wood, crown, 1.);
+}
 
 /// A pitched course with an optional level bed. Leave a small V at the end
 /// joint while taking a much broader bevel off the two working edges.
@@ -87,9 +149,8 @@ pub(super) fn parapet(b: &mut Builder<'_>, run: Run, side: bool, first: usize) {
         // The coping and the crosswalk meet at a re-entrant corner.
         // Bed the rail diagonally across the angle, over the void.
         let corner = run.rail_point(side, end);
-        b.oak_tint(1.68);
-        beam(
-            b.wood,
+        elbow(
+            b,
             at(corner + Vec2::Y * 0.083, MID + TOP - 0.105),
             at(corner - Vec2::new(WIDTH, WIDTH * 0.5), MID + TOP - 0.063),
             0.114,
@@ -190,11 +251,11 @@ pub(super) fn handrail(
             0.117,
         );
     }
-    beam(
-        b.wood,
-        at(lower, low - 0.205 - 0.063),
-        at(Vec2::new(x, p.z1 - 0.075), low + 0.025),
-        0.115,
-        0.126,
-    );
+    let foot = at(lower, low - 0.205 - 0.063);
+    let toe = at(Vec2::new(x, p.z1 - 0.075), low + 0.025);
+    if run == Run::Tower {
+        elbow(b, foot, toe, 0.115, 0.126);
+    } else {
+        beam(b.wood, foot, toe, 0.115, 0.126);
+    }
 }

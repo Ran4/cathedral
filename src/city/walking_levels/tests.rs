@@ -532,6 +532,51 @@ fn a_deck_side_blocks_a_name_but_the_reveal_open_well_and_rail_gap_do_not() {
 }
 
 #[test]
+fn both_approaches_see_the_far_turn_before_the_crosswalk() {
+    let (world, [_, wood, _]) = bell_geometry();
+    for (run, step, z, rail, outer) in [
+        (Run::Porch, 14, -163.80, -167.925_f32, 34.45),
+        (Run::Tower, 7, -170.15, -166.075, 32.30),
+    ] {
+        // The opposite return is still ahead even with the near one hidden.
+        let target = vec3(38.60, MID + 1.23, rail);
+        let dir = Vec3::Z * (rail + 167.).signum();
+        for x in [40.50, 41.40] {
+            let eye = vec3(x, run.tread(step).y + 1.552, z);
+            let to = target - eye;
+            let d = world.nearest_ray_hit(eye, to, to.length()).unwrap();
+            let hit = eye + to.normalize() * d;
+            nearly(hit.z, -167. + dir.z * 0.85);
+            nearly(rendered_top(&wood, hit.x, rail), MID + 1.30);
+        }
+        let crown = |x: f32| {
+            wood.positions
+                .iter()
+                .zip(&wood.colors)
+                .find(|(p, _)| {
+                    (p[0] - x).abs() < 0.025
+                        && (p[1] - MID - 1.30).abs() < 0.0001
+                        && (p[2] - rail).abs() < 0.07
+                })
+                .unwrap()
+                .1[1]
+        };
+        assert!(crown(38.95) > 1.5 * crown(outer));
+        let gap = vec3(target.x, MID + 0.8, -167.);
+        assert!(world.nearest_ray_hit(gap, dir, 1.5).is_none());
+        let post = gap.with_x(38.875);
+        nearly(world.nearest_ray_hit(post, dir, 1.5).unwrap(), 0.858);
+    }
+
+    // Both long boards pass the old butt joints at full walking height.
+    for z in [-167.34, -166.67] {
+        for x in [38.56, 40.30] {
+            nearly(rendered_top(&wood, x, z), MID);
+        }
+    }
+}
+
+#[test]
 fn the_watch_walk_shades_the_paving_and_leaves_the_view_between_balusters_open() {
     let (world, _) = bell_geometry();
     let from = vec3(36.60, WATCH + 1.552, -175.75);

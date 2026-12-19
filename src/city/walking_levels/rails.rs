@@ -12,6 +12,7 @@ const TOP: f32 = 1.30;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rail {
     Watch,
+    Turn,
     Gallery,
     Truss,
 }
@@ -22,9 +23,11 @@ impl Builder<'_> {
     pub fn rail(&mut self, p: Strip, y: f32, style: Rail) {
         let along_x = p.length(true) > p.length(false);
         let len = p.length(along_x);
-        let watch = style == Rail::Watch;
+        let turn = style == Rail::Turn;
+        let watch = style == Rail::Watch || turn;
         let truss = style == Rail::Truss;
         let sill = if watch { 0.26 } else { 0.16 };
+        let grip_start = self.wood.positions.len();
         self.oak_tint(0.86);
         self.stone.set_brush([0.72, 0.70, 0.65]);
         if watch {
@@ -43,6 +46,10 @@ impl Builder<'_> {
             (len / 1.45).ceil().max(1.) as usize
         };
         let pitch = (len - WIDTH) / bays as f32;
+        if turn {
+            // Only the grip is oak above the stone sill at these two turns.
+            watch::rubbed_end(self.wood, grip_start, p, y + TOP);
+        }
         let station = |i: usize| {
             let start = i as f32 * pitch;
             p.slice(along_x, start, start + WIDTH)
@@ -52,8 +59,12 @@ impl Builder<'_> {
             let post =
                 band.slice(along_x, 0.008, WIDTH - 0.008)
                     .slice(!along_x, 0.008, WIDTH - 0.008);
-            self.oak_tint(if i == 0 || i == bays { 0.92 } else { 1.03 });
-            block(self.wood, post, y + sill, y + TOP - 0.125, 0.);
+            if turn && i == bays {
+                watch::newel(self, post, y + sill, y + TOP - 0.125);
+            } else {
+                self.oak_tint(if i == 0 || i == bays { 0.92 } else { 1.03 });
+                block(self.wood, post, y + sill, y + TOP - 0.125, 0.);
+            }
             post.solid(self.world, y + sill, y + TOP - 0.125);
             block(self.iron, band, y + TOP - 0.205, y + TOP - 0.14, 0.005);
             if i == 0 {
