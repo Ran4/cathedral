@@ -520,11 +520,27 @@ fn the_brass_catch_and_firewood_keep_their_grips_through_switch_offer_and_releas
     let mut app = present(&shot);
     let mott = root(&mut app, "p00a3");
     let tobin = root(&mut app, TOBIN);
-    let clasp = check_load(&mut app, "p00a3", "catch_half", CarryGrip::Palm);
+    // The case calls it alibi.catch. The installed item has its own id,
+    // which the renderer resolves from Mott's inventory through the mirror.
+    let mirror = app.world().resource::<WorldMirror>();
+    let item = mirror
+        .actor(&sheet("p00a3").id)
+        .unwrap()
+        .holds
+        .iter()
+        .filter_map(|id| mirror.item(id))
+        .find(|held| held.kind == "catch_half")
+        .unwrap()
+        .id
+        .clone();
+    let check_clasp = |app: &mut App, holder: &str| {
+        let prop = check_load(app, holder, "catch_half", CarryGrip::Palm);
+        assert_eq!(app.world().get::<HeldProp>(prop).unwrap().item_id, item);
+        prop
+    };
+    let clasp = check_clasp(&mut app, "p00a3");
     let wood = check_load(&mut app, "p0036", "firewood", CarryGrip::Shoulder);
     check_load(&mut app, "p002o", "blanket", CarryGrip::Palm);
-    let item = app.world().get::<HeldProp>(clasp).unwrap().item_id.clone();
-    assert_eq!(item.0, "alibi.catch");
     // A water errand is a handle grip without an inventory item. Both
     // sleeves stay down but the real left hand must hang outside the hip.
     app.insert_resource(Pails([sim::ActorId::from_raw(TOBIN)].into_iter().collect()));
@@ -542,10 +558,7 @@ fn the_brass_catch_and_firewood_keep_their_grips_through_switch_offer_and_releas
     // At 59 seconds both Mott and Osanne have crossed their first
     // boundary. Neither the joints nor the prop entities should change.
     seek(&mut app, 59.);
-    assert_eq!(
-        check_load(&mut app, "p00a3", "catch_half", CarryGrip::Palm),
-        clasp
-    );
+    assert_eq!(check_clasp(&mut app, "p00a3"), clasp);
     assert_eq!(
         check_load(&mut app, "p0036", "firewood", CarryGrip::Shoulder),
         wood
@@ -566,7 +579,7 @@ fn the_brass_catch_and_firewood_keep_their_grips_through_switch_offer_and_releas
     shot.actors[3].holds.push(item.clone());
     shot.actors[0].position_m = Position::new(3.6, 0.91, -1.5).unwrap();
     replace(&mut app, &mut shot);
-    check_load(&mut app, TOBIN, "catch_half", CarryGrip::Palm);
+    check_clasp(&mut app, TOBIN);
     shot.offers.push(OfferSnapshot {
         item_id: item.clone(),
         giver_id: sheet(TOBIN).id.clone(),
@@ -579,6 +592,7 @@ fn the_brass_catch_and_firewood_keep_their_grips_through_switch_offer_and_releas
     let w = app.world_mut();
     let mut props = w.query::<(&HeldProp, &ChildOf)>();
     let (held, parent) = props.iter(w).find(|(p, _)| p.item_id == item).unwrap();
+    assert_eq!(held.actor, sheet(TOBIN).id);
     assert_eq!(held.side, BodySide::Right);
     let rig = w.get::<BodyRig>(tobin).unwrap();
     assert_eq!(parent.parent(), rig.right_hand);
@@ -589,9 +603,9 @@ fn the_brass_catch_and_firewood_keep_their_grips_through_switch_offer_and_releas
     }
     shot.offers.clear();
     shot.actors[3].holds.retain(|i| *i != item);
-    shot.actors[0].holds.push(item);
+    shot.actors[0].holds.push(item.clone());
     replace(&mut app, &mut shot);
-    check_load(&mut app, "p00a3", "catch_half", CarryGrip::Palm);
+    check_clasp(&mut app, "p00a3");
     check_cuffs(app.world(), app.world().get::<BodyRig>(tobin).unwrap());
 }
 
