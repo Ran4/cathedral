@@ -1,0 +1,280 @@
+//! A household takes its light upstairs. The sim owns the addresses and
+//! clock. No door, puppet, weather input or saved state belongs to this layer.
+
+use super::{
+    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, stable_hash,
+};
+use crate::smart_actors::{WorldClockState, local_engine::LocalEngine, saving::WorldLoaded};
+use bevy::{prelude::*, render::storage::ShaderBuffer};
+use cathedral_sim::{Office, World as Town};
+use std::collections::HashMap;
+
+#[cfg(test)]
+mod tests;
+
+pub(super) fn install(app: &mut App) {
+    // Like the sky and the light below a moving door, read the completed
+    // bridge poll in Update. This includes the clock on the load message.
+    app.add_message::<WorldLoaded>()
+        .add_systems(Update, light_windows);
+}
+
+#[derive(Clone, Copy, Default)]
+struct Bay {
+    downstairs: Option<usize>,
+    upstairs: Option<usize>,
+    gain: f32,
+}
+
+/// One float per real pane. The address book is independent of the cast,
+/// which arrives later and can be different after a load.
+#[derive(Default)]
+pub(super) struct Layout {
+    panes: usize,
+    buildings: HashMap<String, Vec<Bay>>,
+}
+
+impl Layout {
+    pub(super) fn record(&mut self, building: &Building, base_y: f32, glass: &MeshData) {
+        // Look at the actual quads, after jetty offsets, skipped openings
+        // and the doorway cut. Jitter is at most 0.7 m between two rows.
+        let mut columns: Vec<(Vec2, Vec2, Bay)> = Vec::new();
+        let count = glass.positions.len() / 4;
+        for i in self.panes..count {
+            let first = i * 4;
+            let at = (Vec3::from_array(glass.positions[first])
+                + Vec3::from_array(glass.positions[first + 2]))
+                * 0.5;
+            let floor = ((at.y - base_y) / BUILDING_FLOOR_HEIGHT).floor() as i32;
+            if !(0..=1).contains(&floor) {
+                continue;
+            }
+            let out = Vec3::from_array(glass.normals[first]).xz();
+            let index = columns
+                .iter()
+                .position(|(p, n, _)| out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < 1.0)
+                .unwrap_or_else(|| {
+                    columns.push((at.xz(), out, Bay::default()));
+                    columns.len() - 1
+                });
+            let bay = &mut columns[index].2;
+            let slot = glass.uvs_b[first][0] as usize;
+            if floor == 0 {
+                bay.downstairs = Some(slot);
+            } else {
+                bay.upstairs = Some(slot);
+            }
+        }
+        self.panes = count;
+        if columns.is_empty() {
+            return;
+        }
+        // Give the clearest paired view on each side the direct light.
+        // Neighbouring rooms catch a little of it through the doorway.
+        columns.sort_by_key(|(_, _, bay)| bay.downstairs.is_none() || bay.upstairs.is_none());
+        let mut bays = Vec::with_capacity(columns.len());
+        for (i, &(_, normal, mut bay)) in columns.iter().enumerate() {
+            let secondary = columns[..i].iter().any(|(_, n, _)| normal.dot(*n) > 0.999);
+            bay.gain = if secondary { 0.23 } else { 1.0 };
+            bays.push(bay);
+        }
+        self.buildings.insert(building.id.clone(), bays);
+    }
+
+    pub(super) fn bind(
+        self,
+        commands: &mut Commands,
+        buffers: &mut Assets<ShaderBuffer>,
+        materials: &mut Assets<WindowGlassMaterial>,
+        palette: &CityMaterials,
+    ) {
+        let mut samples = vec![0.0_f32; self.panes + 1];
+        samples[0] = 1.0;
+        let buffer = buffers.add(ShaderBuffer::from(&samples));
+        for handle in [&palette.window, &palette.window_room] {
+            materials.get_mut(handle).unwrap().extension.candles = buffer.clone();
+        }
+        commands.insert_resource(Candles {
+            layout: self,
+            samples,
+            buffer,
+            households: Vec::new(),
+            census: None,
+            last: None,
+        });
+    }
+
+    fn households(&self, town: &Town) -> Vec<Household> {
+        let Some(nav) = town.nav.as_deref() else {
+            return Vec::new();
+        };
+        let key = |p: cathedral_sim::Vec3| p.to_array().map(f64::to_bits);
+        let mut addresses = HashMap::new();
+        for door in nav.doors() {
+            addresses
+                .entry(key(nav.node_point(door.node)))
+                .and_modify(|entry| *entry = None)
+                .or_insert(Some(door.building.as_str()));
+        }
+        let mut residents = HashMap::<_, Vec<_>>::new();
+        for id in town.characters.keys() {
+            if let Some(place) = town.places.home_of(id)
+                && let Some(&Some(building)) = addresses.get(&key(place.point))
+            {
+                residents.entry(building).or_default().push(id.as_str());
+            }
+        }
+        let mut households = Vec::new();
+        for (building, mut people) in residents {
+            let Some(bays) = self.buildings.get(building) else {
+                continue;
+            };
+            // Households keep aligned panes together. If there are more
+            // households than bays, share a bay at peak (never summed) light.
+            people.sort_unstable();
+            let count = people.len();
+            for (i, owner) in people.into_iter().enumerate() {
+                let seed = stable_hash(building) ^ stable_hash(owner).rotate_left(16);
+                let mut rooms: Vec<_> = (i..count.max(bays.len()))
+                    .step_by(count)
+                    .map(|j| bays[j % bays.len()])
+                    .collect();
+                // A lodger who only got a side room still has a direct light.
+                if rooms.iter().all(|bay| bay.gain < 1.) {
+                    rooms[0].gain = 1.;
+                }
+                households.push(Household { seed, rooms });
+            }
+        }
+        households
+    }
+}
+
+struct Household {
+    seed: u32,
+    rooms: Vec<Bay>,
+}
+
+const MINUTES: f64 = 1440.0;
+
+/// All times in game minutes. Each home has regular habits with a few
+/// minutes' variation each evening. No timer to restart on a camera cut.
+struct Evening {
+    strike: f32,
+    leave: f32,
+    snuff: f32,
+}
+
+impl Evening {
+    fn new(seed: u32, day: i64) -> Self {
+        let mut tonight = seed ^ (day as u32).wrapping_mul(0x9e37_79b9);
+        tonight = (tonight ^ (tonight >> 16)).wrapping_mul(0x85eb_ca6b);
+        tonight ^= tonight >> 13;
+        let unit = |word: u32| (word & 255) as f32 / 255.0;
+        let dusk = (Office::Lamplight.start_fraction() * MINUTES) as f32;
+        let bell = (Office::Snuffing.start_fraction() * MINUTES) as f32;
+        let strike = dusk + 2.0 + 41.0 * unit(seed) + 10.0 * unit(tonight);
+        let leave = bell - 20.0 + 30.0 * unit(seed >> 8) + 10.0 * unit(tonight >> 8);
+        let snuff = leave + 26.0 + 12.0 * unit(tonight >> 16);
+        Self {
+            strike,
+            leave,
+            snuff,
+        }
+    }
+
+    fn levels(&self, minute: f32) -> [f32; 2] {
+        let ease = |start: f32, duration: f32| {
+            let t = ((minute - start) / duration).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        [
+            ease(self.strike, 3.0) * (1.0 - ease(self.leave, 2.0)),
+            ease(self.leave + 10.0, 2.0) * (1.0 - ease(self.snuff, 6.0)),
+        ]
+    }
+}
+
+impl Household {
+    fn light(&self, day: i64, minute: f32, samples: &mut [f32]) {
+        let evening = Evening::new(self.seed, day);
+        let levels = evening.levels(minute);
+        if levels == [0.0; 2] {
+            return;
+        }
+        // A little draught at the wick. The phase travels with the candle
+        // and freezes with the world clock, even across a reload.
+        let t = minute - evening.strike;
+        let flame = 0.95 + 0.035 * (t * 13.1).sin() + 0.015 * (t * 31.7).sin();
+        for bay in &self.rooms {
+            for (slot, level) in [bay.downstairs, bay.upstairs].into_iter().zip(levels) {
+                if let Some(i) = slot {
+                    samples[i] = samples[i].max(level * flame * bay.gain);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Resource)]
+struct Candles {
+    layout: Layout,
+    households: Vec<Household>,
+    census: Option<(usize, usize)>,
+    buffer: Handle<ShaderBuffer>,
+    samples: Vec<f32>,
+    last: Option<(i64, f32, f32)>,
+}
+
+impl Candles {
+    fn project(
+        &mut self,
+        town: Option<&Town>,
+        loaded: bool,
+        clock: Option<&WorldClockState>,
+    ) -> bool {
+        let census = town.map(|t| (t.characters.len(), t.places.len()));
+        if loaded || self.census != census {
+            self.households = town.map_or_else(Vec::new, |t| self.layout.households(t));
+            self.census = census;
+            self.last = None;
+        }
+        let clock = clock.filter(|c| c.present);
+        let daylight = clock.map_or(1.0, |c| (c.brightness as f32).clamp(0.0, 1.0).powi(2));
+        // Collapse the long, fully settled parts of the day and night.
+        let (day, minute) = clock
+            .filter(|c| (Office::Lamplight.start_fraction()..23.0 / 24.0).contains(&c.fraction))
+            .map_or((0, 0.0), |c| (c.day, (c.fraction * MINUTES) as f32));
+        let key = (day, minute, daylight);
+        if self.last == Some(key) {
+            return false;
+        }
+        self.last = Some(key);
+        self.samples.fill(0.0);
+        self.samples[0] = daylight;
+        if minute > 0.0 {
+            for home in &self.households {
+                home.light(day, minute, &mut self.samples);
+            }
+        }
+        true
+    }
+}
+
+fn light_windows(
+    engine: Option<NonSend<LocalEngine>>,
+    clock: Option<Res<WorldClockState>>,
+    mut loads: MessageReader<WorldLoaded>,
+    mut candles: ResMut<Candles>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+) {
+    let town = engine.as_ref().and_then(|e| e.world());
+    if candles.project(town, loads.read().count() > 0, clock.as_deref()) {
+        // Same handle and byte count from the first daylight frame. Bevy
+        // updates the existing GPU buffer in place, including the first flame.
+        buffers
+            .get_mut(&candles.buffer)
+            .unwrap()
+            .set_data(&candles.samples);
+    }
+}

@@ -4,11 +4,11 @@ use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::{render_resource::AsBindGroup, storage::ShaderBuffer},
     shader::ShaderRef,
 };
 
-/// The city's window panes: a StandardMaterial glass whose alpha fades with
+/// The city's window panes and the unlit rooms seen behind them. Glass fades with
 /// camera distance (see `assets/shaders/window_glass.wgsl`) — see-through up
 /// close, the plain opaque pane at range. The batched window meshes span whole
 /// map tiles, so the fade must be per-fragment; no per-entity swap could do it.
@@ -20,6 +20,10 @@ pub struct WindowGlassExtension {
     /// fully opaque again, z: the point-blank alpha, w: padding.
     #[uniform(100)]
     pub fade: Vec4,
+    /// One shared, fixed-size table for the entire town. The opaque room
+    /// and the blended pane in front of it read the same slot.
+    #[storage(101, read_only, visibility(fragment))]
+    pub candles: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for WindowGlassExtension {

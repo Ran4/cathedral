@@ -1,0 +1,502 @@
+use super::*;
+use crate::{
+    city::build_city,
+    controller::CollisionWorld,
+    smart_actors::{
+        bridge::{BridgeCommand, BridgeEvent, BridgeHandle, BridgeInbox},
+        local_engine::{self, SaveSettings},
+        model::Position,
+    },
+};
+use bevy::{asset::AssetPlugin, mesh::VertexAttributeValues, time::TimeUpdateStrategy};
+use cathedral_sim::{EngineMessage, round::home_doors::HomeRest};
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+#[test]
+fn each_evening_has_a_dark_stair_interval_and_a_gentle_snuff() {
+    let seed = stable_hash("omb_f0063") ^ stable_hash("p000v").rotate_left(16);
+    let e = Evening::new(seed, 2);
+    assert_ne!(e.leave, Evening::new(seed, 3).leave);
+    for (minute, expected) in [
+        (0.0, [0., 0.]),
+        (12. * 60., [0., 0.]),
+        (18. * 60., [0., 0.]),
+        (e.strike + 1.5, [0.5, 0.]),
+        (e.leave, [1., 0.]),
+        (e.leave + 1., [0.5, 0.]),
+        (e.leave + 2., [0., 0.]),
+        (e.leave + 10., [0., 0.]),
+        (e.leave + 11., [0., 0.5]),
+        (e.leave + 12., [0., 1.]),
+        (e.snuff, [0., 1.]),
+        (e.snuff + 3., [0., 0.5]),
+        (e.snuff + 6., [0., 0.]),
+        (1439., [0., 0.]),
+    ] {
+        assert_eq!(e.levels(minute), expected, "{minute}");
+    }
+}
+
+// Use the local host with its ordinary clock, cast, case, movement slices
+// and fake replies. Only mirror the two messages the window system needs.
+fn receive(
+    inbox: Res<BridgeInbox>,
+    handle: Res<BridgeHandle>,
+    mut clock: ResMut<WorldClockState>,
+    mut loaded: MessageWriter<WorldLoaded>,
+) {
+    while let Some(event) = inbox.try_recv() {
+        match event {
+            BridgeEvent::Disconnected(reason)
+            | BridgeEvent::Saved(Err(reason))
+            | BridgeEvent::Loaded(Err(reason)) => panic!("{reason}"),
+            BridgeEvent::Loaded(Ok(_)) => {
+                loaded.write(WorldLoaded);
+            }
+            BridgeEvent::Message(message) => match *message {
+                EngineMessage::Clock {
+                    day,
+                    day_fraction,
+                    office,
+                    weekday,
+                    brightness,
+                    scale,
+                    seconds_per_day,
+                } => {
+                    *clock = WorldClockState {
+                        present: true,
+                        day,
+                        fraction: day_fraction,
+                        office,
+                        weekday,
+                        brightness,
+                        scale,
+                        seconds_per_day,
+                    };
+                }
+                EngineMessage::Speech { event_id, .. } => handle
+                    .try_send(BridgeCommand::SpeechPresented {
+                        speech_event_id: event_id.0,
+                    })
+                    .unwrap(),
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+}
+
+const STEP: Duration = Duration::from_millis(400);
+
+fn opening(extra: u32, dir: Option<&Path>) -> App {
+    let mut config: crate::config::AppConfig =
+        ron::from_str(include_str!("../../../default_config.ron")).unwrap();
+    config.smart_actors.fake_backend = true;
+    config.smart_actors.tts_backend = "off".into();
+    config.smart_actors.extra_ambient_npcs = extra;
+    config.smart_actors.clock.start_office = "lamplight".into();
+    config.weather.mode = "clear".into();
+    let (handle, inbox, guard, engine) = local_engine::spawn(
+        &config.smart_actors,
+        &config.weather,
+        &SaveSettings {
+            dir: dir.unwrap_or(Path::new("/dev/null")).to_owned(),
+            boot_slot: None,
+        },
+    );
+    assert!(matches!(
+        inbox.try_recv(),
+        Some(BridgeEvent::ProcessStarted)
+    ));
+    handle
+        .try_send(BridgeCommand::Hello {
+            position_m: Position::new(0.0, 0.91, 95.0).unwrap(),
+            spatial_seq: 0,
+        })
+        .unwrap();
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
+        .insert_resource(Time::<Virtual>::from_max_delta(STEP))
+        .insert_resource(guard)
+        .insert_resource(handle)
+        .insert_resource(inbox)
+        .insert_non_send(engine)
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<WindowGlassMaterial>()
+        .init_asset::<ShaderBuffer>()
+        .init_resource::<CollisionWorld>()
+        .init_resource::<WorldClockState>()
+        .add_systems(Startup, build_city)
+        .add_systems(
+            PreUpdate,
+            (local_engine::pump_local_engine, receive).chain(),
+        );
+    install(&mut app);
+    app.update();
+    let engine = app.world().non_send::<LocalEngine>();
+    let round = engine.round().unwrap();
+    assert_eq!(
+        engine.world().unwrap().characters.len(),
+        520 + extra as usize
+    );
+    assert_eq!(round.enrolled(), 514 + extra as usize);
+    assert_eq!(
+        round
+            .sources()
+            .iter()
+            .map(|s| s.keeper.as_ref().unwrap().as_str())
+            .collect::<Vec<_>>(),
+        [
+            "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
+        ]
+    );
+    let pot = round
+        .stalls()
+        .iter()
+        .find(|s| s.name == "The Hungry Ox pot")
+        .unwrap();
+    assert_eq!(pot.vendor.as_ref().unwrap().as_str(), "g5brt");
+    let c = app.world().resource::<WorldClockState>();
+    assert_eq!(
+        (c.day, c.fraction, c.scale, c.seconds_per_day),
+        (2, 0.75, 1., 3600.)
+    );
+    app
+}
+
+// Inspect the final tiled meshes, not a second version of the opening rules.
+// Each tri has a constant address, even where a tile splits a recess.
+fn aperture_centres(app: &mut App) -> Vec<Vec3> {
+    let mut query = app.world_mut().query::<(
+        &Name,
+        &Mesh3d,
+        &MeshMaterial3d<WindowGlassMaterial>,
+        &Transform,
+    )>();
+    let ecs = app.world();
+    let candles = ecs.resource::<Candles>();
+    let mut indices = vec![[0, 0]; candles.samples.len()];
+    let mut centres = vec![Vec3::ZERO; indices.len()];
+    for (name, mesh, material, transform) in query.iter(ecs) {
+        let room = name.as_str().starts_with("Ombreval window rooms [");
+        if !room && !name.as_str().starts_with("Ombreval windows [") {
+            continue;
+        }
+        let mat = ecs
+            .resource::<Assets<WindowGlassMaterial>>()
+            .get(&material.0)
+            .unwrap();
+        assert_eq!(mat.extension.candles, candles.buffer);
+        assert_eq!(mat.base.unlit, room);
+        if !room {
+            assert_eq!(mat.base.alpha_mode, AlphaMode::Blend);
+            assert_eq!(mat.extension.fade, Vec4::new(12., 22., 0.06, 0.));
+        }
+        let mesh = ecs.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+        let Some(VertexAttributeValues::Float32x2(coords)) = mesh.attribute(Mesh::ATTRIBUTE_UV_1)
+        else {
+            panic!("no pane indices in {name}")
+        };
+        let Some(VertexAttributeValues::Float32x3(points)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("no points in {name}")
+        };
+        let mut slot = 0;
+        for (i, vertex) in mesh.indices().unwrap().iter().enumerate() {
+            let [index, depth] = coords[vertex];
+            if i % 3 == 0 {
+                slot = index as usize;
+                assert!(slot > 0);
+            }
+            assert_eq!(index, slot as f32);
+            indices[slot][usize::from(room)] += 1;
+            if room {
+                assert!((0.16..1.51).contains(&depth));
+            } else {
+                assert_eq!(depth, super::super::ROOM_DEPTH);
+                centres[slot] += (Vec3::from_array(points[vertex]) + transform.translation) / 6.;
+            }
+        }
+    }
+    assert!(indices[1..].iter().all(|&count| count == [6, 30]));
+    centres
+}
+
+#[test]
+fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
+    let mut app = opening(96, None);
+    let mut candles = app.world_mut().remove_resource::<Candles>().unwrap();
+    let engine = app.world().non_send::<LocalEngine>();
+    let town = engine.world().unwrap();
+    let nav = town.nav.as_ref().unwrap();
+    let mut neighbours: HashMap<_, Vec<_>> = HashMap::new();
+    for id in town.characters.keys() {
+        if let Some(home) = town.places.home_of(id) {
+            let door = nav
+                .doors()
+                .iter()
+                .find(|d| nav.node_point(d.node) == home.point)
+                .unwrap();
+            neighbours
+                .entry(door.building.as_str())
+                .or_default()
+                .push(id.as_str());
+        }
+    }
+    assert!(neighbours.len() > 413, "new doors as well as housemates");
+    assert_eq!(
+        candles.households.len(),
+        neighbours.values().map(Vec::len).sum::<usize>()
+    );
+    let mut clock = *app.world().resource::<WorldClockState>();
+    let mut distinct = Vec::new();
+    for (building, people) in neighbours {
+        if people.len() != 2 {
+            continue;
+        }
+        let [first, second] = [people[0], people[1]].map(|id| {
+            let seed = stable_hash(building) ^ stable_hash(id).rotate_left(16);
+            candles.households.iter().find(|h| h.seed == seed).unwrap()
+        });
+        if candles.layout.buildings[building].len() < 2 {
+            continue;
+        }
+        let [Some(a), Some(b)] = [first, second].map(|h| {
+            let slot = h.rooms.iter().find_map(|r| r.downstairs)?;
+            Some((Evening::new(h.seed, 2).strike, slot))
+        }) else {
+            continue;
+        };
+        assert_ne!(a.1, b.1);
+        if (a.0 - b.0).abs() > 4. {
+            distinct.push(if a.0 < b.0 { (a, b) } else { (b, a) });
+        }
+    }
+    assert!(!distinct.is_empty());
+    for ((strike, early), (_, late)) in distinct {
+        clock.fraction = f64::from(strike + 3.5) / MINUTES;
+        candles.project(Some(town), false, Some(&clock));
+        assert!(candles.samples[early] > 0.);
+        assert_eq!(candles.samples[late], 0.);
+    }
+
+    // Same clock, same-sized cast. A pause is a no-op, but replacing the
+    // world must still rebind every room even if no time elapsed.
+    let evening = candles.samples.clone();
+    assert!(!candles.project(Some(town), false, Some(&clock)));
+    assert!(candles.project(Some(town), true, Some(&clock)));
+    assert_eq!(candles.samples, evening);
+    clock.fraction = Office::HighWick.start_fraction();
+    clock.brightness = 1.;
+    assert!(candles.project(Some(town), false, Some(&clock)));
+    assert_eq!(candles.samples[0], 1.);
+    assert!(candles.samples[1..].iter().all(|&s| s == 0.));
+}
+
+/// Only an explicitly requested evidence run writes checkpoints. Require
+/// an empty private input directory and never use a player's save path.
+fn evidence() -> Option<PathBuf> {
+    let base = PathBuf::from(std::env::var_os("CATHEDRAL_12_EVIDENCE_DIR")?);
+    assert!(base.starts_with("/tmp") && base != Path::new("/tmp"));
+    assert_eq!(base.canonicalize().unwrap(), base);
+    assert!(base.read_dir().unwrap().next().is_none());
+    let dir = base.join(format!("windows-12-{}", std::process::id()));
+    let mut private = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    private.create(&dir).unwrap();
+    println!("CANDLES_12_FIXTURES={}", dir.display());
+    Some(dir)
+}
+
+fn lights(app: &App) -> &Candles {
+    app.world().resource::<Candles>()
+}
+
+// Extraction takes the bytes. A new light has to reach the *existing*
+// material buffer after that, including on the very first change.
+fn take_upload(app: &mut App, buffer: &Handle<ShaderBuffer>) -> Vec<u8> {
+    assert_eq!(&lights(app).buffer, buffer);
+    let bytes = app
+        .world_mut()
+        .resource_mut::<Assets<ShaderBuffer>>()
+        .get_mut(buffer)
+        .unwrap()
+        .data
+        .take()
+        .unwrap();
+    let samples = &lights(app).samples;
+    assert_eq!(bytes.len(), samples.len() * 4);
+    for (value, word) in samples.iter().zip(bytes.chunks_exact(4)) {
+        assert_eq!(value.to_le_bytes(), word);
+    }
+    bytes
+}
+
+fn street_pair(candles: &Candles, centres: &[Vec3], building: &str, x: f32, z: f32) -> [usize; 2] {
+    let bay = candles.layout.buildings[building]
+        .iter()
+        .find(|bay| {
+            bay.downstairs
+                .is_some_and(|s| centres[s].xz().distance(vec2(x, z)) < 0.3)
+        })
+        .unwrap();
+    let pair = [bay.downstairs.unwrap(), bay.upstairs.unwrap()];
+    let [bottom, top] = pair.map(|i| centres[i]);
+    assert!((top.y - bottom.y - BUILDING_FLOOR_HEIGHT).abs() < 0.001);
+    assert!(top.xz().distance(bottom.xz()) < 1.);
+    assert_eq!(bay.gain, 1.);
+    pair
+}
+
+#[test]
+fn fabric_way_on_the_shipped_clock() {
+    let dir = evidence();
+    let mut app = opening(0, dir.as_deref());
+    let centres = aperture_centres(&mut app);
+    let candles = lights(&app);
+    let buffer = candles.buffer.clone();
+    let fabric = street_pair(candles, &centres, "omb_f0063", 298.28, 103.29);
+    let store = street_pair(candles, &centres, "omb_f0062", 311.31, 102.32);
+    let wick = street_pair(candles, &centres, "omb_f0057", -30.10, 277.25);
+    let engine = app.world().non_send::<LocalEngine>();
+    let town = engine.world().unwrap();
+    let id = town.characters["p000v"].id();
+    let home = town.nav.as_ref().unwrap().node_point(939);
+    assert_eq!(town.places.home_of(id).unwrap().point, home);
+    assert!(town.characters["p000v"].position_m().distance(home) > 25.);
+    assert_eq!(candles.households.len(), 413);
+    let pairs = candles
+        .households
+        .iter()
+        .filter(|h| {
+            h.rooms
+                .iter()
+                .any(|b| b.downstairs.is_some() && b.upstairs.is_some())
+        })
+        .count();
+    assert_eq!(pairs, 364);
+    let singles = candles
+        .households
+        .iter()
+        .filter(|h| h.rooms.iter().all(|b| b.upstairs.is_none()))
+        .count();
+    assert_eq!(singles, 49);
+    assert!(candles.samples[1..].iter().all(|&s| s == 0.));
+    take_upload(&mut app, &buffer);
+
+    // At 1x and 3600 s/day each movement poll advances 9.6 game seconds.
+    // The full city walks through the evening. No teleports or clock jumps.
+    let mut arrival = None;
+    let mut stairs = Vec::new();
+    for step in 1..=1594 {
+        let slot = match step {
+            938 => Some("supper12"), // 20:30:05
+            1169 => Some("turn12"),  // 21:07:02
+            1250 => Some("rise12"),  // 21:20:00
+            1594 => Some("night12"), // 22:15:02
+            _ => None,
+        };
+        if let Some(slot) = slot
+            && dir.is_some()
+        {
+            app.world()
+                .resource::<BridgeHandle>()
+                .try_send(BridgeCommand::Save {
+                    slot: slot.into(),
+                    host: default(),
+                })
+                .unwrap();
+        }
+        app.update();
+        let clock = app.world().resource::<WorldClockState>();
+        let seconds = clock.fraction * 86400.;
+        let candles = lights(&app);
+        let sample = |pair: [usize; 2]| pair.map(|i| candles.samples[i]);
+        let [down, up] = sample(fabric);
+        assert_eq!(sample(store), [0., 0.]);
+        assert_eq!(down * up, 0.);
+        let engine = app.world().non_send::<LocalEngine>();
+        let town = engine.world().unwrap();
+        let porter = &town.characters["p000v"];
+        if arrival.is_none()
+            && engine.round().unwrap().home_rest(town, porter.id()) == Some(HomeRest::AtDoor)
+        {
+            assert!(porter.position_m().distance(home) <= 3.);
+            arrival = Some(seconds);
+            println!(
+                "Fabric Way arrival on day {} at {seconds:.1} seconds",
+                clock.day
+            );
+        }
+        if let Some(slot) = slot {
+            assert_eq!(clock.day, 2);
+            assert!((seconds - (64800. + f64::from(step) * 9.6)).abs() < 0.1);
+            println!("{slot} day {} at {seconds:.1} seconds", clock.day);
+        }
+        match step {
+            938 => {
+                assert!(down > 0.89 && sample(wick)[0] > 0.89);
+                let occupied = candles
+                    .households
+                    .iter()
+                    .flat_map(|h| &h.rooms)
+                    .filter_map(|b| b.downstairs)
+                    .collect::<Vec<_>>();
+                assert!(occupied.iter().all(|&i| candles.samples[i] > 0.));
+                assert_eq!(
+                    candles.samples[1..].iter().filter(|&&s| s > 0.).count(),
+                    occupied.len()
+                );
+                take_upload(&mut app, &buffer);
+            }
+            1169 => assert!(down > 0.89 && sample(wick)[1] > 0.89),
+            1250 => {
+                assert_eq!([down, up], [0., 0.]);
+                assert!(arrival.is_some());
+                stairs = take_upload(&mut app, &buffer);
+            }
+            1313 => assert!(up > 0.89),            // 21:30
+            1413 => assert!(up > 0. && up < 0.89), // 21:46
+            1594 => {
+                assert_eq!(clock.brightness, 0.05);
+                assert!(candles.samples[0] < 0.003);
+                assert!(candles.samples[1..].iter().all(|&s| s == 0.));
+                take_upload(&mut app, &buffer);
+            }
+            _ => {}
+        }
+    }
+    if dir.is_some() {
+        // The asynchronous writer queues loads behind writes. Stop the
+        // clock until the actual restore receipt, then take one normal step.
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        app.world()
+            .resource::<BridgeHandle>()
+            .try_send(BridgeCommand::Load {
+                slot: "rise12".into(),
+            })
+            .unwrap();
+        let start = Instant::now();
+        while app.world().resource::<WorldClockState>().fraction > 22. / 24. {
+            assert!(start.elapsed() < Duration::from_secs(30), "restore timeout");
+            app.update();
+            std::thread::yield_now();
+        }
+        assert_eq!(take_upload(&mut app, &buffer), stairs);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(STEP));
+        app.update();
+        assert_ne!(take_upload(&mut app, &buffer), stairs);
+        for _ in 1..50 {
+            app.update();
+        }
+        assert!(lights(&app).samples[fabric[1]] > 0.89);
+    }
+}

@@ -43,6 +43,7 @@ pub(crate) mod treadwheel;
 mod vermin;
 pub mod water;
 mod willow;
+mod window_candles;
 mod yard_capital;
 
 pub(crate) use surfaces::CobbleRoadNetwork;
@@ -59,6 +60,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     pbr::ExtendedMaterial,
     prelude::*,
+    render::storage::ShaderBuffer,
 };
 
 use crate::{
@@ -159,6 +161,7 @@ impl Plugin for CityPlugin {
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
+        window_candles::install(app);
         yard_capital::install(app);
     }
 }
@@ -216,7 +219,7 @@ struct CityMaterials {
     bronze: Handle<StandardMaterial>,
     window: Handle<WindowGlassMaterial>,
     /// What a near-clear pane shows: the dark room shell behind the glass.
-    window_room: Handle<StandardMaterial>,
+    window_room: Handle<WindowGlassMaterial>,
     /// The warm pane of a hanging lantern: lit from within, always.
     lantern_glass: Handle<StandardMaterial>,
     cloth_ochre: Handle<StandardMaterial>,
@@ -253,7 +256,8 @@ struct MeshData {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
-    /// Optional second channel. Washing carries its line and drop across tile cuts.
+    /// Optional second channel. Keeps laundry lines and paired pane/room
+    /// samples intact across tile cuts.
     uvs_b: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
@@ -362,7 +366,11 @@ fn build_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut glass_materials: ResMut<Assets<WindowGlassMaterial>>,
-    washing_assets: Option<laundry::WashingAssets>,
+    // Both batches allocate from Assets<ShaderBuffer> at startup.
+    mut batches: ParamSet<(
+        Option<ResMut<Assets<ShaderBuffer>>>,
+        Option<laundry::WashingAssets>,
+    )>,
     mut collision_world: ResMut<CollisionWorld>,
     engine: Option<NonSend<crate::smart_actors::local_engine::LocalEngine>>,
 ) {
@@ -404,7 +412,7 @@ fn build_city(
         &plan.sites,
         &plan.roads,
     );
-    let (rendered_plan_buildings, chimney_anchors) = build_buildings(
+    let (rendered_plan_buildings, chimney_anchors, windows) = build_buildings(
         &mut commands,
         &mut meshes,
         &city_materials,
@@ -414,6 +422,15 @@ fn build_city(
         &mut collision_world,
         engine.as_ref().and_then(|engine| engine.navigation()),
     );
+    // Collision-only tests build the same geometry without a render device.
+    if let Some(mut buffers) = batches.p0() {
+        windows.bind(
+            &mut commands,
+            &mut buffers,
+            &mut glass_materials,
+            &city_materials,
+        );
+    }
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -508,7 +525,7 @@ fn build_city(
         &mut meshes,
         &city_materials.linen,
         &materials,
-        washing_assets,
+        batches.p1(),
     );
     build_hoist_gantries(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_fortifications(
@@ -584,6 +601,12 @@ fn create_materials(
         0.88,
     );
     let door_timber = home_doors::leaf_material(materials.get(&timber).unwrap());
+    // Clearest within 12 m at alpha 0.06, fully opaque again past
+    // 22 m. Even 0.12 veiled the recess in sky sheen at arm's length.
+    let glass = WindowGlassExtension {
+        fade: Vec4::new(12.0, 22.0, 0.06, 0.0),
+        candles: default(), // Bound once the last pane has its index.
+    };
     CityMaterials {
         ground: textured(
             materials,
@@ -700,27 +723,19 @@ fn create_materials(
                 cull_mode: None,
                 ..default()
             },
-            // Clearest within 12 m at alpha 0.06, fully opaque again past
-            // 22 m. Point-blank the pane must nearly vanish: at 0.3 — and
-            // still at 0.12 — the residual sky sheen veiled the room behind
-            // it and near windows kept reading as blank dark glass.
-            extension: WindowGlassExtension {
-                fade: Vec4::new(12.0, 22.0, 0.06, 0.0),
-            },
+            extension: glass.clone(),
         }),
-        window_room: materials.add(StandardMaterial {
-            // Rooms behind the panes are UNLIT: the atmosphere environment
-            // light has no occlusion, so a lit interior surface facing the
-            // horizon renders as bright as the open street — scene lighting
-            // cannot keep a shell interior dark. The chamber look is baked
-            // into the vertex colors instead (`add_window_room`). Bright
-            // enough to read instantly from the street in any daylight —
-            // tuned darker twice and the rooms vanished into the panes.
-            base_color: Color::srgb(0.36, 0.29, 0.21),
-            unlit: true,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
+        window_room: glass_materials.add(ExtendedMaterial {
+            // The atmosphere environment map has no occlusion in a shell.
+            // Keep the vertex-painted daylight and add candlelight locally.
+            base: StandardMaterial {
+                base_color: Color::srgb(0.36, 0.29, 0.21),
+                unlit: true,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            },
+            extension: glass,
         }),
         lantern_glass: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.85, 0.55),
@@ -983,11 +998,12 @@ fn build_buildings(
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
     nav: Option<&cathedral_sim::NavData>,
-) -> (usize, Vec<smoke::ChimneyAnchor>) {
+) -> (usize, Vec<smoke::ChimneyAnchor>, window_candles::Layout) {
     let mut walls = BTreeMap::<WallKind, MeshData>::new();
     let mut roofs = BTreeMap::<RoofKind, MeshData>::new();
     let mut windows = MeshData::default();
     let mut rooms = MeshData::default();
+    let mut candles = window_candles::Layout::default();
     let mut doors = MeshData::default();
     let mut homes = home_doors::Builder::new(nav);
     let mut shutters = shutters::Shutters::default();
@@ -1127,6 +1143,7 @@ fn build_buildings(
                 &cut_profile,
             ),
         }
+        candles.record(building, base_y, &windows);
         add_footprint_colliders(
             collision_world,
             &building.polygon,
@@ -1207,7 +1224,7 @@ fn build_buildings(
         "Ombreval timber framing",
     );
 
-    (rendered, chimney_anchors)
+    (rendered, chimney_anchors, candles)
 }
 
 /// A stable per-building colour multiplier: small value and warm/cool swings
@@ -2502,8 +2519,10 @@ fn add_window_module(
         ..
     } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
+    // One quad per pane. Reserve slot zero for the available daylight.
+    let slot = (windows.positions.len() / 4 + 1) as f32;
     add_window_room(
-        rooms, wall_point, center_y, direction, normal2, width, height, hash,
+        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot,
     );
     // The glass slightly overlaps the hole so no slit into the hollow shell
     // survives at the reveal borders.
@@ -2517,6 +2536,13 @@ fn add_window_module(
         width + 0.06,
         height + 0.06,
     );
+    // At range the glass stands in for the back wall. Give both the
+    // same light coordinates (in metres relative to the opening).
+    for uv in windows.uvs.iter_mut().rev().take(4) {
+        uv[0] = (uv[0] - 0.5) * (width + 0.06);
+        uv[1] = (uv[1] - 0.5) * (height + 0.06);
+    }
+    windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
     add_reveal(
         frames,
         wall_point,
@@ -2585,6 +2611,7 @@ fn add_window_room(
     width: f32,
     height: f32,
     hash: u32,
+    slot: f32,
 ) {
     let along = Vec3::new(direction.x, 0.0, direction.y);
     let inward = -Vec3::new(normal2.x, 0.0, normal2.y);
@@ -2599,14 +2626,17 @@ fn add_window_room(
     let shade = 0.72 + ((hash >> 9) % 33) as f32 / 100.0;
     rooms.set_brush([shade, shade * 0.93, shade * 0.82]);
     let corner = |base: Vec3, side: f32, y: f32| Vec3::new(base.x, y, base.z) + along * side;
-    let uvs = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y];
     // The material is unlit, so the chamber's light is painted here: the back
     // wall catches the window light, the floor a little less, the cheeks fall
     // off, and the ceiling sits in the dark — a hand-shaded room interior.
     let mut shaded_quad = |points: [Vec3; 4], normal: Vec3, surface_shade: f32| {
         let first = rooms.positions.len() as u32;
-        for (point, uv) in points.into_iter().zip(uvs) {
+        // Local metres keep the pool continuous round the corners. The
+        // second channel carries the shared pane index and depth into the room.
+        for point in points {
+            let uv = Vec2::new((point - anchor).dot(along), point.y - center_y);
             rooms.vertex_shaded(point, normal, uv, surface_shade);
+            rooms.uvs_b.push([slot, (point - anchor).dot(inward)]);
         }
         rooms
             .indices
