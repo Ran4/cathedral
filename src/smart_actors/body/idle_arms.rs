@@ -121,10 +121,11 @@ impl Habit {
         parts: &mut Query<&mut Transform, Without<ActorView>>,
         now: f64,
         dt: f32,
-        free: bool,
+        rest: f32,
     ) {
-        if free && self.hands_free {
-            self.blend = (self.blend + dt / 0.95).min(1.0);
+        if rest > 0. && self.hands_free {
+            // A scheduled scratch gives the clasp time to unfold first.
+            self.blend = (self.blend + dt / 0.95).min(rest);
         } else if self.blend <= dt / GESTURE_RAMP_IN_S {
             self.release(rig, parts);
             return;

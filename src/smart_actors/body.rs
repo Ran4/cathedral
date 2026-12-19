@@ -45,6 +45,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 pub(super) mod averted_gaze;
 pub(super) mod hammer_weather;
 mod idle_arms;
+pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
 mod needle;
@@ -359,6 +360,7 @@ pub(crate) struct BodyAssets {
     left_hand_mesh: Handle<Mesh>,
     two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
+    itching: itch::Hands,
     thigh_mesh: Handle<Mesh>,
     shin_mesh: Handle<Mesh>,
     foot_mesh: Handle<Mesh>,
@@ -707,6 +709,7 @@ pub(crate) fn setup_body_assets(
         left_hand_mesh: meshes.add(hand_mesh(BodySide::Left)),
         two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh: meshes.add(hand_mesh(BodySide::Right)),
+        itching: itch::Hands::new(&mut meshes),
         thigh_mesh: meshes.add(thigh_mesh()),
         shin_mesh: meshes.add(shin_mesh()),
         foot_mesh: meshes.add(foot_mesh()),
@@ -1666,6 +1669,7 @@ pub(crate) struct BodyPoseState {
     /// body costs zero transform writes.
     at_rest: bool,
     idle_arms: idle_arms::Habit,
+    itch: itch::Habit,
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
     // (state-driven, ReconcileMirror) and blended here (cosmetic, Present).
     carry_target: bool,
@@ -1764,6 +1768,7 @@ impl BodyPoseState {
             rest,
             seed,
             idle_arms: idle_arms::Habit::new(&actor_id.0, appearance, seed),
+            itch: itch::Habit::new(appearance, seed),
             walk_blend: 0.0,
             yaw_rate: 0.0,
             history: None,
@@ -2860,6 +2865,7 @@ pub(crate) struct PoseTimer {
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
     clock: Option<Res<super::WorldClockState>>,
+    engine: Option<NonSend<super::local_engine::LocalEngine>>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
     hush: Option<Res<crate::soundscape::OxHush>>,
     drinkers: Option<Res<super::hands::OxDrinkers>>,
@@ -2990,6 +2996,7 @@ pub(crate) fn animate_body_pose(
         // elbow on the same frame as the wrist, even on Tier B's off tick.
         let lowering_hand = state.needle.raised()
             || state.idle_arms.active()
+            || state.itch.active()
             || (idler.is_some() && last_tier == PoseTier::A)
             || seat.is_some_and(seated::Seat::changing);
         if state.tier != PoseTier::A {
@@ -2998,6 +3005,7 @@ pub(crate) fn animate_body_pose(
                 // even though this one is still within forty metres.
                 wall_rest::restore(rig, &mut parts);
             }
+            state.itch.release(rig, &mut palms, &mut parts);
             state.idle_arms.release(rig, &mut parts);
             palms.leave(&mut state.needle, rig, &mut parts);
             // A carried object is visible in every tier. Preserve contact when
@@ -3108,7 +3116,8 @@ pub(crate) fn animate_body_pose(
         }
         // The last metres to a house and the first ones back out belong
         // to the puppet. Never put them into the movement inbox.
-        if let Some((phase, pace)) = doors.as_ref().and_then(|d| d.gait(actor_id)) {
+        let crossing = doors.as_ref().and_then(|d| d.gait(actor_id));
+        if let Some((phase, pace)) = crossing {
             gait_phase = phase;
             speed = pace;
             phase_rate = 0.;
@@ -3223,7 +3232,7 @@ pub(crate) fn animate_body_pose(
             // The stamping pair own their arms on their afternoon errand.
             let playing =
                 waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
-            if at_stocks
+            let reserved = at_stocks
                 || seated.is_some()
                 || cradling
                 || playing
@@ -3233,20 +3242,50 @@ pub(crate) fn animate_body_pose(
                 || (wall.is_some()
                     && (!wall_rest::available(state, now)
                         || reflex.is_talking(actor_id, now)
-                        || speed >= SETTLED_SPEED_MPS as f32))
+                        || speed >= SETTLED_SPEED_MPS as f32));
+            let free = !reserved
+                && wall.is_none()
+                && speed < SETTLED_SPEED_MPS as f32
+                && state.free_to_look(now)
+                && state.carry_blend < 0.01
+                && !gaze_ids.contains(actor_id);
+            // Only interrupt an ordinary stance. A body can be stationary
+            // for a whole frame with a new route or a sale already in hand.
+            let scratch = if free
+                && crossing.is_none()
+                && state.idle_arms.hands_free
+                && !state.carry_target
+                && !state.uses_stick()
+                && state.gaze_blend < 0.01
             {
+                state
+                    .itch
+                    .sample(now, dt, state.seed)
+                    .filter(|_| engine.as_ref().is_some_and(|e| itch::idle(e, actor_id)))
+            } else {
+                None
+            };
+            if scratch.is_none() {
+                state.itch.release(rig, &mut palms, &mut parts);
+            }
+            if reserved {
                 state.idle_arms.release(rig, &mut parts);
             } else if let Some(reach) = wall.map(|f| f.fold()).filter(|&reach| reach > 0.) {
                 state.idle_arms.fold(&mut pose, rig, &mut parts, reach);
             } else {
-                let free = wall.is_none()
-                    && speed < SETTLED_SPEED_MPS as f32
-                    && state.free_to_look(now)
-                    && state.carry_blend < 0.01
-                    && !gaze_ids.contains(actor_id);
+                let rest = if free {
+                    scratch.map_or(1., itch::Beat::rest)
+                } else {
+                    0.
+                };
                 state
                     .idle_arms
-                    .apply(&mut pose, rig, &mut parts, now, dt, free);
+                    .apply(&mut pose, rig, &mut parts, now, dt, rest);
+                if let Some(beat) = scratch {
+                    state
+                        .itch
+                        .apply(beat, &mut pose, &state.rest, rig, &mut palms, &mut parts);
+                }
             }
             let offer_at = state.right_arm_target(now);
             state.carry_blend = move_toward(
@@ -3289,7 +3328,7 @@ pub(crate) fn animate_body_pose(
                 offer_at,
                 // Keep watching down the lane through street noise. A
                 // speaker or an offer still has the ordinary priority.
-                idle: state.walk_blend < 0.5 && passerby.is_none(),
+                idle: state.walk_blend < 0.5 && passerby.is_none() && scratch.is_none(),
                 seed: state.seed,
             };
             // Choose before clamping. Even a speaker, offer or sound behind
@@ -5999,8 +6038,9 @@ mod tests {
         // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
         // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms,
-        // the Needle's two extended fingers and Tobin's long sleeve.
-        assert_eq!(meshes.len(), 32); // also the stick and peg
+        // the Needle's two extended fingers, Tobin's long sleeve, stick,
+        // peg, one scratching hand and two hands for the thumbnail pinch.
+        assert_eq!(meshes.len(), 35);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

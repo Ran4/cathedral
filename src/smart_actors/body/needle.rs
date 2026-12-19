@@ -100,8 +100,8 @@ impl Passage {
 
 #[derive(SystemParam)]
 pub(crate) struct Palms<'w, 's> {
-    assets: Res<'w, BodyAssets>,
-    meshes: Query<'w, 's, &'static mut Mesh3d>,
+    pub(super) assets: Res<'w, BodyAssets>,
+    pub(super) meshes: Query<'w, 's, &'static mut Mesh3d>,
     #[cfg(debug_assertions)]
     shots: capture::Shots<'w, 's>,
 }
