@@ -1,0 +1,406 @@
+use super::*;
+use crate::smart_actors::{
+    actors,
+    bridge::BridgeCommand,
+    local_engine::{self, SaveSettings},
+    model::{MotionSample, Position, WorldSnapshot, position_from_sim},
+};
+use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
+use cathedral_sim as sim;
+use sim::round::seated::WORKERS;
+use std::time::Duration;
+
+/// No reduced seed. Crop only the renderer's copy, after opening the case,
+/// assigning jobs and creating the actual hands, clothing and document.
+fn models_at_work() -> (App, Entity, WorldSnapshot) {
+    let mut config: crate::config::AppConfig =
+        ron::from_str(include_str!("../../../../default_config.ron")).unwrap();
+    config.smart_actors.fake_backend = true;
+    config.smart_actors.tts_backend = "off".into();
+    config.weather.mode = "clear".into();
+    let (handle, _events, _guard, mut engine) = local_engine::spawn(
+        &config.smart_actors,
+        &config.weather,
+        &SaveSettings {
+            dir: std::env::temp_dir().join(format!("seated-models-{}", std::process::id())),
+            boot_slot: None,
+        },
+    );
+    handle
+        .try_send(BridgeCommand::Hello {
+            position_m: Position::new(0., 0.91, 95.).unwrap(),
+            spatial_seq: 0,
+        })
+        .unwrap();
+    engine.pump(0.);
+    let world = engine.world().unwrap();
+    let round = engine.round().unwrap();
+    assert_eq!((world.characters.len(), round.enrolled()), (520, 514));
+    assert_eq!(
+        round
+            .sources()
+            .iter()
+            .map(|s| s.keeper.as_ref().unwrap().as_str())
+            .collect::<Vec<_>>(),
+        [
+            "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
+        ]
+    );
+    let mut snapshot =
+        WorldSnapshot::from(&world.public_snapshot(&sim::ActorId::from_raw("player")));
+    // This is a joint/geometry fixture only. The checkpoint tests separately
+    // walk all eight here under their own power and provide the drive slots.
+    snapshot.actors.retain_mut(|actor| {
+        let Some(job) = Work::of(&actor.id.0) else {
+            return matches!(actor.id.0.as_str(), "player" | "bt4hb");
+        };
+        let at = if job == Work::Letter {
+            world.places.named("the writer's station").unwrap().point
+        } else {
+            job.pitch()
+        };
+        actor.position_m = position_from_sim(at);
+        actor.facing_yaw = job.yaw(at) as f32;
+        true
+    });
+    snapshot
+        .items
+        .retain(|item| snapshot.actors.iter().any(|a| a.holds.contains(&item.id)));
+    snapshot.road_carts.clear();
+    snapshot.marks.clear();
+    snapshot.offers.clear();
+    let mut mirror = WorldMirror::default();
+    mirror.replace_snapshot(snapshot.clone()).unwrap();
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .add_message::<WorldLoaded>()
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            50,
+        )))
+        .insert_resource(mirror)
+        .init_resource::<MovementInbox>()
+        .init_resource::<ReflexState>()
+        .add_systems(
+            Startup,
+            (
+                setup_body_assets,
+                hands::setup_item_prop_assets,
+                models::setup,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                actors::reconcile_actor_views,
+                hands::reconcile_hand_props,
+                prepare,
+                animate_body_pose,
+            )
+                .chain(),
+        );
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Transform::from_xyz(0., 1.6, 32.)))
+        .id();
+    app.update();
+    let w = app.world_mut();
+    let mut seats = w.query::<(&Transform, &mut Seat)>();
+    assert_eq!(seats.iter(w).count(), 8);
+    for (root, mut seat) in seats.iter_mut(w) {
+        seat.at = Some(root.translation);
+    }
+    (app, camera, snapshot)
+}
+
+fn actor(app: &mut App, job: Work) -> Entity {
+    let w = app.world_mut();
+    w.query::<(Entity, &Seat)>()
+        .iter(w)
+        .find(|(_, seat)| seat.job == job)
+        .unwrap()
+        .0
+}
+
+fn frames(app: &mut App, n: usize) {
+    for _ in 0..n {
+        app.update();
+    }
+}
+
+fn point(w: &World, frame: Entity, part: Entity, local: Vec3) -> Vec3 {
+    let at = |e| w.get::<GlobalTransform>(e).unwrap();
+    at(frame)
+        .affine()
+        .inverse()
+        .transform_point3(at(part).transform_point(local))
+}
+
+fn show(app: &mut App, camera: Entity, root: Entity, distance: f32) {
+    let at = app.world().get::<Transform>(root).unwrap().translation;
+    app.world_mut()
+        .get_mut::<Transform>(camera)
+        .unwrap()
+        .translation = at + Vec3::Z * distance;
+    frames(app, 4);
+}
+
+fn on_stool(w: &World, root: Entity, job: Work) -> Vec3 {
+    let rig = w.get::<BodyRig>(root).unwrap();
+    let seat = w.get::<Seat>(root).unwrap();
+    let kit = seat.kit.as_ref().unwrap();
+    assert_eq!(seat.progress, 1., "{job:?}");
+    assert!(!w.get::<BodyPoseState>(root).unwrap().idle_arms.active());
+    for part in [kit.stool, kit.lap, kit.tool] {
+        assert_eq!(w.get::<Visibility>(part), Some(&Visibility::Inherited));
+    }
+    let seat_top = point(w, root, kit.stool, Vec3::Y * HEIGHT);
+    let hips = point(w, root, rig.pelvis, Vec3::Y * PELVIS_CROTCH_Y);
+    // Include the actual marble runner and tracing floor under the timber.
+    let floor = match job {
+        Work::Stone => 0.105,
+        Work::Needlework | Work::Wax => 0.05,
+        _ => 0.,
+    };
+    let feet = w.get::<GlobalTransform>(kit.stool).unwrap().translation();
+    assert!((feet.y - floor).abs() < 0.001, "{job:?} stool {feet:?}");
+    assert!((seat_top.y - GROUND_Y - 0.45).abs() < 0.001);
+    assert!(
+        seat_top.distance(hips) < 0.02,
+        "{job:?} {hips:?} vs {seat_top:?}"
+    );
+    let target = w.get::<ActorTarget>(root).unwrap();
+    assert!((target.center.y + target.half_extents.y - (0.93 - DROP)).abs() < 0.001);
+    let children = w.get::<Children>(root).unwrap();
+    for (anchor, y) in [
+        (
+            children
+                .iter()
+                .find(|&e| w.get::<NameAnchor>(e).is_some())
+                .unwrap(),
+            NAME_ANCHOR_Y,
+        ),
+        (
+            children
+                .iter()
+                .find(|&e| w.get::<SpeechAnchor>(e).is_some())
+                .unwrap(),
+            SPEECH_ANCHOR_Y,
+        ),
+    ] {
+        assert!((point(w, root, anchor, Vec3::ZERO).y - y + DROP).abs() < 0.001);
+    }
+    for (i, foot) in seat.feet.into_iter().enumerate() {
+        let sole = point(w, root, foot, Vec3::NEG_Y * FOOT_HEIGHT);
+        let rise = if job == Work::Wax && i == 1 { PROP } else { 0. };
+        assert!(
+            (sole.y - GROUND_Y - rise).abs() < 0.002,
+            "{job:?} sole {sole:?}"
+        );
+        let toe = point(w, root, foot, vec3(0., -FOOT_HEIGHT, -0.15));
+        assert!((toe.y - sole.y).abs() < 0.002, "tipped toe {job:?}");
+    }
+    let shin = w.get::<Transform>(rig.right_shin).unwrap();
+    if job == Work::Stone {
+        assert!(shin.rotation.angle_between(Quat::IDENTITY) < 0.16);
+        let left = point(w, root, seat.feet[0], Vec3::ZERO);
+        let right = point(w, root, seat.feet[1], Vec3::ZERO);
+        assert!(left.z - right.z > 0.24);
+    } else if job == Work::Oakum {
+        let knee = point(w, root, rig.right_shin, Vec3::ZERO);
+        // #7 puts the peg tip directly in the shin's local frame.
+        let peg = point(w, root, rig.right_shin, Vec3::Y * (ANKLE_Y - FOOT_HEIGHT));
+        assert!((peg.y - GROUND_Y).abs() < 0.002);
+        assert!(knee.xz().distance(peg.xz()) < 0.001);
+    } else if matches!(job, Work::Oven | Work::Badges) {
+        let left = point(w, root, seat.feet[0], Vec3::ZERO);
+        let right = point(w, root, seat.feet[1], Vec3::ZERO);
+        assert!(right.z - left.z > 0.045, "{job:?} left leg needs room");
+    }
+    let grip = Vec3::Y * hands::PROP_IN_HAND_Y;
+    let left = point(
+        w,
+        kit.lap,
+        rig.left_hand,
+        if seat.writing() { Vec3::ZERO } else { grip },
+    );
+    let right = point(w, kit.lap, rig.right_hand, grip);
+    assert!(
+        left.distance(seat.stroke.left) < 0.003,
+        "{job:?} left {left:?}"
+    );
+    assert!(
+        right.distance(seat.stroke.right) < 0.003,
+        "{job:?} right {right:?}"
+    );
+    let tool = point(w, kit.lap, kit.tool, Vec3::ZERO);
+    assert!(tool.distance(seat.stroke.tool) < 0.001);
+    tool
+}
+
+#[test]
+fn the_actual_eight_rigs_support_their_weight_and_work_then_release_their_joints() {
+    let (mut app, camera, mut snapshot) = models_at_work();
+    frames(&mut app, 23);
+    for job in WORKERS {
+        let root = actor(&mut app, job);
+        show(&mut app, camera, root, 3.);
+        let first = on_stool(app.world(), root, job);
+        let w = app.world();
+        let stool = w.get::<Seat>(root).unwrap().kit.as_ref().unwrap().stool;
+        let mesh = w
+            .resource::<Assets<Mesh>>()
+            .get(&w.get::<Mesh3d>(stool).unwrap().0)
+            .unwrap();
+        let vertices = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap();
+        let (bottom, top) = vertices.iter().fold((f32::MAX, f32::MIN), |(min, max), v| {
+            (min.min(v[1]), max.max(v[1]))
+        });
+        assert!(
+            bottom.abs() < 0.006 && (top - HEIGHT).abs() < 0.006,
+            "{job:?}"
+        );
+        let mut travel = 0f32;
+        for _ in 0..16 {
+            app.update();
+            travel = travel.max(first.distance(on_stool(app.world(), root, job)));
+        }
+        assert!(travel > 0.014, "{job:?} has a static tool");
+        if job == Work::Letter {
+            let w = app.world_mut();
+            let papers = w
+                .query::<(Entity, &HeldProp)>()
+                .iter(w)
+                .filter(|(_, p)| p.actor.0 == job.who())
+                .collect::<Vec<_>>();
+            assert_eq!(papers.len(), 1);
+            let (paper, prop) = papers[0];
+            assert_eq!(
+                (prop.side, prop.visual_key.as_str()),
+                (BodySide::Left, "letter")
+            );
+            let seat = w.get::<Seat>(root).unwrap();
+            assert!(seat.writing());
+            let lap = seat.kit.as_ref().unwrap().lap;
+            let at = point(w, lap, paper, Vec3::ZERO);
+            assert!(
+                at.x < -0.1 && (0.006..0.022).contains(&at.y),
+                "counterfoil {at:?}"
+            );
+            let back = point(w, lap, paper, Vec3::Z * 0.145);
+            assert!((at.y - back.y).abs() < 0.006);
+            // Same snapshot boundary as the real loan in checkpoints.
+            // Neither lending nor accepting back may clone the letter.
+            let item = prop.item_id.clone();
+            let writer = snapshot
+                .actors
+                .iter()
+                .position(|a| a.id.0 == job.who())
+                .unwrap();
+            let player = snapshot
+                .actors
+                .iter()
+                .position(|a| a.id == snapshot.player_id)
+                .unwrap();
+            for (from, to) in [(writer, player), (player, writer)] {
+                snapshot.actors[from].holds.retain(|i| *i != item);
+                snapshot.actors[to].holds.push(item.clone());
+                snapshot.world_revision += 1;
+                app.world_mut()
+                    .resource_mut::<WorldMirror>()
+                    .replace_snapshot(snapshot.clone())
+                    .unwrap();
+                frames(&mut app, 34);
+                let w = app.world_mut();
+                let copies = w
+                    .query::<&HeldProp>()
+                    .iter(w)
+                    .filter(|p| p.item_id == item)
+                    .count();
+                assert_eq!(copies, usize::from(to == writer));
+                assert_eq!(w.get::<Seat>(root).unwrap().writing(), to == writer);
+                on_stool(w, root, job);
+            }
+        }
+    }
+
+    let ewart = actor(&mut app, Work::Stone);
+    show(&mut app, camera, ewart, 61.);
+    assert_eq!(
+        app.world().get::<BodyPoseState>(ewart).unwrap().tier,
+        PoseTier::B
+    );
+    show(&mut app, camera, ewart, 135.);
+    on_stool(app.world(), ewart, Work::Stone);
+    show(&mut app, camera, ewart, 3.);
+    let w = app.world_mut();
+    for mut seat in w.query::<&mut Seat>().iter_mut(w) {
+        seat.at = None;
+    }
+    frames(&mut app, 4);
+    let weight = app.world().get::<Seat>(ewart).unwrap().weight();
+    assert!(weight > 0.1 && weight < 0.95, "rise is not a cut");
+    frames(&mut app, 30);
+    for job in WORKERS {
+        let root = actor(&mut app, job);
+        let w = app.world();
+        let seat = w.get::<Seat>(root).unwrap();
+        let kit = seat.kit.as_ref().unwrap();
+        let rig = w.get::<BodyRig>(root).unwrap();
+        assert!(!seat.active());
+        for part in [kit.stool, kit.tool, kit.lap] {
+            assert_eq!(w.get::<Visibility>(part), Some(&Visibility::Hidden));
+        }
+        assert_eq!(w.get::<Mesh3d>(seat.skirt).unwrap().0, seat.standing);
+        for part in [seat.feet[0], seat.feet[1], rig.left_hand] {
+            assert_eq!(w.get::<Transform>(part).unwrap().rotation, Quat::IDENTITY);
+        }
+        assert!(point(w, root, rig.pelvis, Vec3::ZERO).y > -0.03);
+        assert_eq!(*w.get::<ActorTarget>(root).unwrap(), ActorTarget::default());
+    }
+    assert!(
+        app.world()
+            .get::<BodyPoseState>(ewart)
+            .unwrap()
+            .idle_arms
+            .active(),
+        "the empty standing hands go back to #4"
+    );
+    let id = ActorId(Work::Stone.who().into());
+    for seq in 1..=9 {
+        app.world_mut().resource_mut::<MovementInbox>().0.insert(
+            id.clone(),
+            MotionSample {
+                speed: 1.5,
+                gait_phase: seq as f32 * 0.10,
+                seq,
+                ..default()
+            },
+        );
+        app.update();
+    }
+    let state = app.world().get::<BodyPoseState>(ewart).unwrap();
+    assert_eq!(state.walk_blend, 1.);
+    assert!(!app.world().get::<Seat>(ewart).unwrap().active());
+    app.world_mut().resource_mut::<MovementInbox>().0.clear();
+    let at = app.world().get::<Transform>(ewart).unwrap().translation;
+    app.world_mut().get_mut::<Seat>(ewart).unwrap().at = Some(at);
+    frames(&mut app, 35);
+    on_stool(app.world(), ewart, Work::Stone);
+    app.world_mut()
+        .get_mut::<BodyPoseState>(ewart)
+        .unwrap()
+        .set_grip(Some(at + Vec3::X));
+    frames(&mut app, 15);
+    assert!(!app.world().get::<Seat>(ewart).unwrap().active());
+    assert_eq!(
+        app.world().get::<BodyPoseState>(ewart).unwrap().offer_blend,
+        1.
+    );
+}

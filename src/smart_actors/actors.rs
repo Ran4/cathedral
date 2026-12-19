@@ -19,7 +19,7 @@ use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::targeting::ActorTarget;
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
 
-const NAME_ANCHOR_Y: f32 = 0.9;
+pub(super) const NAME_ANCHOR_Y: f32 = 0.9;
 const MAX_NAME_LABEL_DISTANCE_M: f32 = 35.0;
 const FULL_STRANGER_NAME_LABEL_DISTANCE_M: f32 = 8.0;
 const MAX_STRANGER_NAME_LABEL_DISTANCE_M: f32 = 15.0;
@@ -215,6 +215,7 @@ pub(crate) fn reconcile_actor_views(
             // ground, so the lift is applied here — the authoritative
             // position, hearing ranges and every sim distance stay planar.
             let mut translation = clear_lanthorn(actor_id, actor.position_m.into());
+            translation.y += super::body::seated::floor_lift(actor_id, translation);
             if let Some(profile) = margin.as_ref() {
                 translation.y += profile.ground_lift(translation.x, translation.z);
             }
@@ -410,6 +411,8 @@ pub(crate) fn drive_npc_bodies(
                 }
                 if sample.swaddle_lift.is_some() {
                     translation.y += super::body::spare_shadow::runner_top(translation);
+                } else {
+                    translation.y += super::body::seated::floor_lift(actor_id, translation);
                 }
                 let rotation = Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
                 // An arrived walker keeps its stale sample forever (the sim
@@ -468,13 +471,15 @@ fn spawn_actor(
     target.half_extents.y -= head_drop * 0.5;
     target.half_extents.x *= stature;
     target.half_extents.z *= stature;
+    let mut at = clear_lanthorn(&actor_id, actor.position_m.into());
+    at.y += super::body::seated::floor_lift(&actor_id, at);
     let root = commands
         .spawn((
             Name::new(format!("Smart actor: {}", actor.name_for_player)),
             actor_id.clone(),
             ActorView,
             target,
-            Transform::from_translation(clear_lanthorn(&actor_id, actor.position_m.into()))
+            Transform::from_translation(at)
                 .with_rotation(Quat::from_rotation_y(actor.facing_yaw)),
             Visibility::default(),
         ))

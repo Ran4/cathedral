@@ -1037,6 +1037,7 @@ impl Plugin for SmartActorsPlugin {
         body::lanterns::install(app);
         body::one_shadow::install(app);
         body::pillory::install(app);
+        body::seated::install(app);
         body::spare_shadow::install(app);
         hands::procession::install(app);
         app.init_resource::<hands::OxDrinkers>();

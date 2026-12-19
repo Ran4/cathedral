@@ -4139,6 +4139,13 @@ impl Engine {
             .face_bread_line(&mut self.world, self.clock.at(now), &mut moved_ids);
         self.round.face_pillory(&mut self.world, &mut moved_ids);
         self.round.face_ox_lane(&mut self.world, &mut moved_ids);
+        if slices > 0 {
+            self.round.face_seated_work(
+                &mut self.world,
+                MOVEMENT_TICK_SECONDS * slices as f64,
+                &mut moved_ids,
+            );
+        }
         self.round.face_shadow(&mut self.world, &mut moved_ids);
         let swaddles = if slices > 0 {
             self.round.face_procession(

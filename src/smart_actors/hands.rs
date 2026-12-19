@@ -290,7 +290,7 @@ impl GripHolds {
 #[derive(Resource)]
 pub(crate) struct ItemPropAssets {
     models: HashMap<&'static str, Handle<Mesh>>,
-    painted: Handle<StandardMaterial>,
+    pub(super) painted: Handle<StandardMaterial>,
     fish_body_mesh: Handle<Mesh>,
     fish_tail_mesh: Handle<Mesh>,
     coin_mesh: Handle<Mesh>,
@@ -449,7 +449,7 @@ fn spawn_prop_root(
 
 /// Meshes are built once, in metres relative to the grip. Each part supplies
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
-mod models {
+pub(super) mod models {
     mod pillory;
     use super::body::{Caps, Ring, loft, merge_meshes};
     use bevy::{camera::primitives::MeshAabb, mesh::Indices, prelude::*};
@@ -469,7 +469,7 @@ mod models {
     const BLUE: Dye = [55, 96, 116];
     const BRASS: Dye = [202, 143, 63];
 
-    fn painted(parts: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
+    pub(in crate::smart_actors) fn painted(parts: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
         let mut colors = Vec::new();
         let mesh = merge_meshes(parts.into_iter().map(|([r, g, b], mesh)| {
             let rgba = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
@@ -493,7 +493,7 @@ mod models {
         mesh
     }
 
-    fn rod(a: Vec3, b: Vec3, radius: f32) -> Mesh {
+    pub(in crate::smart_actors) fn rod(a: Vec3, b: Vec3, radius: f32) -> Mesh {
         Cylinder::new(radius, a.distance(b))
             .mesh()
             .resolution(8)
@@ -502,11 +502,11 @@ mod models {
             .translated_by((a + b) * 0.5)
     }
 
-    fn block(size: Vec3, center: Vec3) -> Mesh {
+    pub(in crate::smart_actors) fn block(size: Vec3, center: Vec3) -> Mesh {
         Mesh::from(Cuboid::from_size(size)).translated_by(center)
     }
 
-    fn oval(radii: Vec3, center: Vec3) -> Mesh {
+    pub(in crate::smart_actors) fn oval(radii: Vec3, center: Vec3) -> Mesh {
         Sphere::new(1.0)
             .mesh()
             .uv(12, 6)
@@ -514,7 +514,7 @@ mod models {
             .translated_by(center)
     }
 
-    fn hoop(radius: f32, thickness: f32) -> Mesh {
+    pub(in crate::smart_actors) fn hoop(radius: f32, thickness: f32) -> Mesh {
         Torus::new(radius - thickness, radius + thickness)
             .mesh()
             .major_resolution(16)

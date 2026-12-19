@@ -1,0 +1,384 @@
+//! #5. Keep the whole town, its real occupations, market, wells and needs.
+//! A walk begins at the shipped spawn even when a camera will see its end.
+use super::*;
+use cathedral_sim::{
+    WALK_Y,
+    character::RoundEdit,
+    round::seated::{WORKERS, Work},
+};
+
+const STATION: Vec3 = Vec3::new(-171., WALK_Y, 27.);
+const OVEN: Vec3 = Vec3::new(-95.875, WALK_Y, 324.875);
+
+fn opening(case: bool) -> City {
+    let mut setup = if case {
+        config_with_case(Office::Dayspring)
+    } else {
+        config(Office::Dayspring)
+    };
+    setup.clock = WorldClock::new(3600., Office::Dayspring, OPENING_DAY, 0.05);
+    setup.weather.seed = 7553;
+    let mut city = City::build(setup, &assets().seed, Vec3::new(0., WALK_Y, 95.));
+    city.step(vec![EngineCommand::SetWeatherOverride {
+        kind: WeatherKind::Clear,
+        intensity: None,
+    }]);
+    city.step_seconds = WALK_STEP;
+    let round = city.engine.round();
+    assert_eq!(
+        (city.engine.world().characters.len(), round.enrolled()),
+        (520, 514)
+    );
+    assert_eq!(
+        round
+            .sources()
+            .iter()
+            .map(|s| s.keeper.as_ref().unwrap().as_str())
+            .collect::<Vec<_>>(),
+        [
+            "p002k", "p0085", "p008a", "p006n", "p002b", "p006f", "p002c", "p0035", "p0066"
+        ]
+    );
+    for (name, who) in [
+        ("The Hungry Ox pot", "g5brt"),
+        ("The Gradine badge stall", "p0014"),
+    ] {
+        let stall = round.stalls().iter().find(|s| s.name == name).unwrap();
+        assert_eq!(stall.vendor.as_ref().unwrap().as_str(), who);
+    }
+    city
+}
+
+fn seated(city: &City, job: Work) -> Option<Vec3> {
+    city.engine.round().seated_work(city.engine.world(), job)
+}
+
+#[test]
+fn the_actual_week_keeps_prayers_rehearsals_the_oven_and_the_case() {
+    use Office::*;
+    let city = opening(true);
+    let world = city.engine.world();
+    let round = city.engine.round();
+    let lead = |job: Work, day, office| {
+        let id = world.characters[job.who()].id();
+        round
+            .leads_of(id, WorldTime::at_office(day, office))
+            .remove(0)
+    };
+    let door = world
+        .places
+        .home_of(world.characters["danqn"].id())
+        .unwrap();
+    assert_eq!(door.point, OVEN);
+    assert_eq!(assets().nav.node_point(3497), OVEN);
+    assert!((1.2..1.6).contains(&Work::Oven.pitch().distance(OVEN)));
+    assert_eq!(lead(Work::Oven, 2, Office::Lamplight).at, OVEN);
+    assert_eq!(lead(Work::Oven, 2, Office::Watch).at, OVEN);
+    assert_eq!(lead(Work::Needlework, 2, Kindling).label, "The Lanthorn");
+    assert_ne!(
+        lead(Work::Needlework, 2, Kindling).at,
+        Work::Needlework.pitch()
+    );
+    for day in 0..7 {
+        for job in WORKERS {
+            if matches!(
+                job,
+                Work::Stone | Work::Badges | Work::Wax | Work::Needlework
+            ) {
+                let home = world
+                    .places
+                    .home_of(world.characters[job.who()].id())
+                    .unwrap();
+                assert_eq!(lead(job, day, Lamplight).at, home.point);
+            }
+            for office in [Dayspring, HighWick, Waning] {
+                let stop = lead(job, day, office);
+                if job == Work::Wax && office == Waning && matches!(day, 3 | 6) {
+                    assert_eq!(stop.label, "The Great Rose and eye");
+                } else if day == 0 && job == Work::Stone && office == HighWick {
+                    assert_eq!(stop.label, "their home");
+                } else if day == 0
+                    && matches!(
+                        job,
+                        Work::Stone | Work::Badges | Work::Letter | Work::Oakum | Work::Rushlights
+                    )
+                {
+                    assert_eq!(stop.label, "The Lanthorn");
+                    if job == Work::Badges {
+                        let dunstan = world.characters["amt4p"].id();
+                        assert_eq!(
+                            stop.at,
+                            round.leads_of(dunstan, WorldTime::at_office(day, office))[0].at
+                        );
+                    }
+                } else {
+                    let expected = match job {
+                        Work::Oven => OVEN,
+                        Work::Letter => STATION,
+                        _ => job.pitch(),
+                    };
+                    assert_eq!(stop.at, expected, "{job:?} day {day} {office:?}");
+                }
+            }
+        }
+    }
+    // A seat and the outstretched foot need walkable paving too.
+    for job in WORKERS {
+        let at = job.pitch();
+        let yaw = job.yaw(at);
+        let forward = Vec3::new(-yaw.sin(), 0., -yaw.cos());
+        assert!(
+            assets()
+                .nav
+                .segment_walkable_exact(at - forward * 0.38, at + forward * 0.65),
+            "{job:?} at {at:?}"
+        );
+    }
+    for job in [Work::Needlework, Work::Wax] {
+        let (door, route) = assets().nav.street_connector(job.pitch()).unwrap();
+        assert_eq!(
+            door,
+            assets().nav.place("The Great Rose and eye").unwrap().node
+        );
+        assert!(route.length_m > 50.);
+    }
+}
+
+// Only the integrated hidden drive requests a new directory. No test
+// reads the player's save path, and an existing directory is never reused.
+fn private_dir() -> Option<PathBuf> {
+    let parent = PathBuf::from(std::env::var_os("CATHEDRAL_5_EVIDENCE_DIR")?);
+    assert!(parent.starts_with("/tmp") && parent != PathBuf::from("/tmp"));
+    assert_eq!(parent.canonicalize().unwrap(), parent);
+    let dir = parent.join(format!("seated-5-{}", std::process::id()));
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(&dir).unwrap();
+    println!("SEATED_5_FIXTURES={}", dir.display());
+    Some(dir)
+}
+
+fn record(dir: &Option<PathBuf>, slot: &str, city: &City, first: Option<Box<Checkpoint>>) {
+    if let Some(dir) = dir {
+        let game = SaveGame {
+            checkpoint: first.map_or_else(|| city.engine.checkpoint(city.now), |cp| *cp),
+            host: HostSave::default(),
+        };
+        println!("#5 {slot} {:.2}s", game.checkpoint.now);
+        save::write_slot(dir, slot, &game).unwrap();
+    }
+}
+
+// Export the *beginning* of a continuous six-second pose. The camera
+// needs that time after loading. Don't write a slot for a brief pause.
+#[derive(Default)]
+struct Sitting {
+    polls: usize,
+    first: Option<Box<Checkpoint>>,
+}
+
+impl Sitting {
+    fn observe(&mut self, city: &City, dir: &Option<PathBuf>, slot: &str) -> bool {
+        self.polls += 1;
+        if self.polls == 1 && dir.is_some() {
+            self.first = Some(Box::new(city.engine.checkpoint(city.now)));
+        }
+        if self.polls < 16 {
+            return false;
+        }
+        record(dir, slot, city, self.first.take());
+        true
+    }
+}
+
+fn witness(city: &City) {
+    let mut visit = City::restored(&city.capture(), city.spatial_seq).unwrap();
+    assert_eq!(seated(&visit, Work::Letter), Some(STATION));
+    let world = visit.engine.world();
+    let lower = world.places.named("the lower beam").unwrap().point;
+    assert!(lower.distance(STATION) < 4.2 && world.hears_between(lower, STATION));
+    let [_, foil, _, _] = the_case_things(world);
+    let text = world.things.texts[&foil].body.clone();
+    assert!(holding(&visit, WRITER, &foil));
+    ask(&mut visit, WRITER, "alibi.cleared");
+    let learned = &visit.engine.world().knowledge.player_learned;
+    assert!(
+        learned[&FactId::from_raw("alibi.cry_board")]
+            .accounts
+            .iter()
+            .any(|a| a.speaker.as_str() == WRITER)
+    );
+    let mut papers = BTreeMap::new();
+    shown(&ask(&mut visit, WRITER, "alibi.recovered"), &mut papers);
+    assert_eq!(papers.get(&foil), Some(&text));
+    assert!(holding(&visit, PLAYER, &foil) && !holding(&visit, WRITER, &foil));
+    give_back(&mut visit, &foil, WRITER);
+    assert!(visit.position_of(WRITER).distance(STATION) <= 0.12);
+}
+
+#[test]
+fn eight_real_walks_both_writer_posts_and_getting_up() {
+    let dir = private_dir();
+    let mut city = opening(true);
+    let mut last = WORKERS.map(|job| city.position_of(job.who()));
+    let mut walked = [0.; 8];
+    let mut still = WORKERS.map(|_| Sitting::default());
+    let mut seen = [false; 8];
+    // Enough to cross town even after a drink. No position edits, fast
+    // travel, artificial feeding or suspension of the normal errands.
+    for _ in 0..3000 {
+        city.step(Vec::new());
+        for (i, job) in WORKERS.into_iter().enumerate() {
+            if seen[i] {
+                continue;
+            }
+            let who = job.who();
+            let at = city.position_of(who);
+            let step = at.distance(last[i]);
+            assert!(step < 1.8, "{who} jumped {step:.2} m at {:.2}", city.now);
+            walked[i] += step;
+            last[i] = at;
+            let Some(seat) = seated(&city, job) else {
+                still[i] = Sitting::default();
+                continue;
+            };
+            assert_eq!(
+                seat,
+                if job == Work::Letter {
+                    STATION
+                } else {
+                    job.pitch()
+                }
+            );
+            let actor = &city.engine.world().characters[who];
+            assert!(!actor.is_walking() && actor.is_settled() && at.distance(seat) <= 0.12);
+            assert!(
+                city.engine
+                    .round()
+                    .home_rest(city.engine.world(), actor.id())
+                    .is_none()
+            );
+            if still[i].observe(&city, &dir, who) {
+                assert!(walked[i] > 4., "{who} has to walk to work");
+                println!("#5 {who} at {at:?} after {:.1} m", walked[i]);
+                if job == Work::Letter {
+                    witness(&city);
+                }
+                seen[i] = true;
+            }
+        }
+        if seen.iter().all(|v| *v) {
+            break;
+        }
+    }
+    for (i, job) in WORKERS.into_iter().enumerate() {
+        let a = &city.engine.world().characters[job.who()];
+        assert!(
+            seen[i],
+            "{job:?} stopped at {:?}, walked {:.1}, {:?}, time {:?}",
+            a.position_m(),
+            walked[i],
+            city.engine.round().errand_debug(a.id()),
+            clock(&city)
+        );
+    }
+
+    // Only shorten the wait for the bell. Slow down before the last
+    // minute so the exported pair can be seen at the ordinary speed.
+    let remaining =
+        |city: &City| (ringing(OPENING_DAY, Office::Lamplight) - clock(city).game_days()) * 3600.;
+    faster(&mut city);
+    city.step_until(100, "before Lamplight", none, |c, _| remaining(c) <= 60.);
+    slower(&mut city);
+    city.step_until(130, "the last moments at work", none, |c, _| {
+        remaining(c) <= 6.
+    });
+    assert_eq!(clock(&city).office, Office::Waning);
+    let leaving = [
+        Work::Stone,
+        Work::Badges,
+        Work::Wax,
+        Work::Needlework,
+        Work::Oven,
+        Work::Letter,
+        Work::Oakum,
+        Work::Rushlights,
+    ]
+    .into_iter()
+    .find(|&job| seated(&city, job).is_some())
+    .expect("still at work before the bell");
+    record(&dir, "bell", &city, None);
+    if let Some(dir) = &dir {
+        std::fs::write(dir.join("worker"), leaving.who()).unwrap();
+    }
+    city.step_until(20, "Lamplight", none, |c, _| {
+        clock(c).office == Office::Lamplight
+    });
+    assert!(WORKERS.into_iter().all(|job| seated(&city, job).is_none()));
+
+    // A second full town. This is the writer's actual unposted round.
+    let mut town = opening(false);
+    let id = ActorId::from_raw(WRITER);
+    assert!(
+        !town
+            .engine
+            .world()
+            .things
+            .methods
+            .iter()
+            .any(|method| { method.fact == FactId::from_raw("alibi.packet_genuine") })
+    );
+    for office in [Office::Dayspring, Office::HighWick, Office::Waning] {
+        let lead = &town
+            .engine
+            .round()
+            .leads_of(&id, WorldTime::at_office(OPENING_DAY, office))[0];
+        assert_eq!(lead.label, "The Tally Bridge");
+        assert_eq!(lead.at, Work::Letter.pitch());
+    }
+    let from = town.position_of(WRITER);
+    let mut steady = Sitting::default();
+    town.step_until(2200, "the unposted writer at the bridge", none, |c, _| {
+        if seated(c, Work::Letter).is_some() {
+            steady.observe(c, &dir, "bridge")
+        } else {
+            steady = Sitting::default();
+            false
+        }
+    });
+    assert!(town.position_of(WRITER).distance(from) > 100.);
+    // A new assignment at the same hour outranks even a completely
+    // settled pose. Exercise the normal edit queue on the unposted copy.
+    let replacement = town
+        .engine
+        .world()
+        .places
+        .named("The Tallage")
+        .unwrap()
+        .clone();
+    let leg = if clock(&town).office == Office::Waning {
+        3
+    } else {
+        1
+    };
+    town.engine
+        .world_mut()
+        .characters
+        .get_mut(&id)
+        .unwrap()
+        .state
+        .round_edit = Some(RoundEdit {
+        leg,
+        place_id: replacement.id,
+        also: vec![],
+        leash_m: None,
+    });
+    town.step_until(20, "an edited work leg", none, |c, _| {
+        c.engine.round().leads_of(&id, clock(c))[0].at == replacement.point
+    });
+    assert!(seated(&town, Work::Letter).is_none());
+    town.step_until(60, "the writer leaves", none, |c, _| {
+        c.position_of(WRITER).distance(Work::Letter.pitch()) > 1.
+    });
+}

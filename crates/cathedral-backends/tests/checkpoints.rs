@@ -7771,6 +7771,9 @@ mod hungry_ox;
 #[path = "checkpoints/pillory.rs"]
 mod pillory;
 
+#[path = "checkpoints/seated.rs"]
+mod seated;
+
 #[path = "checkpoints/one_shadow.rs"]
 mod one_shadow;
 

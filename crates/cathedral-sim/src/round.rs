@@ -39,6 +39,7 @@ pub mod motion;
 pub mod one_shadow;
 pub mod procession;
 pub mod residents;
+pub mod seated;
 pub mod spare_shadow;
 
 use crate::{
@@ -298,6 +299,9 @@ struct RoundsDoc {
     archetypes: HashMap<String, TemplateSpec>,
     occupations: HashMap<String, String>,
     routes: HashMap<String, RouteSpec>,
+    /// Named day work within an occupation's round, before any posting or edit.
+    #[serde(default)]
+    day_pitches: HashMap<String, seated::DayPitch>,
     /// The lamplighters' beats (M7): 5-char actor id → the squares whose lamps
     /// that keeper lights at dusk. Beats, not one citywide round, because the
     /// street graph is a fortified maze — adjacent squares are 1.3–2 km apart
@@ -5975,6 +5979,7 @@ fn build_legs(
             is_home,
         });
     }
+    seated::bind(rounds, resolver, id, occupation, &mut legs);
     (legs, leash_m, curfew_exempt)
 }
 
@@ -7922,7 +7927,12 @@ fn service_sources(
             .map(|person| delivery_point(person, time.office, time.weekday));
         let position = world.characters.get(&drawer).map(Character::position_m);
         if let (Some(target), Some(position)) = (target, position) {
-            match route_path(nav, &drawer, position, target) {
+            let path = if seated::is_pitch(&drawer, target) {
+                route_path_to_point(nav, &drawer, position, target)
+            } else {
+                route_path(nav, &drawer, position, target)
+            };
+            match path {
                 Some(path) => set_route(world, &drawer, path),
                 None => {
                     world
@@ -8171,6 +8181,7 @@ fn run_ladder(
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
+                        && !seated::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
@@ -8902,6 +8913,13 @@ fn decide(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if let Some(at) = seated::place(id, leg, time) {
+            return if at_post(nav, position, at, seated::AT_SEAT) {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(at), None)
+            };
+        }
         if hungry_ox::visit(leg) {
             return if position.distance(leg.at) <= hungry_ox::AT_STAND {
                 (Decision::Stay, None)
@@ -9167,6 +9185,7 @@ fn apply_decision(
             } else if spare_shadow::is_mark(id, target) {
                 spare_shadow::processional_path(nav, id, position, target)
             } else if round.people[id].leash_m <= 0.0
+                || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
                 || hangman::local_walk(id, &round.people[id], target)
             {

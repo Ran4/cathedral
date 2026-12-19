@@ -51,6 +51,7 @@ pub(super) mod one_shadow;
 pub(crate) mod pillory;
 #[cfg(test)]
 mod portrait_tests;
+pub(super) mod seated;
 pub(super) mod spare_shadow;
 mod treadwheel;
 pub(crate) use treadwheel::Wheelman;
@@ -1154,6 +1155,15 @@ pub(super) fn spawn_body(
         left_palm,
         right_palm,
     };
+    if let Some(job) = cathedral_sim::round::seated::Work::of(&actor_id.0) {
+        commands.entity(root).insert(seated::Seat::new(
+            job,
+            [left_foot, right_foot],
+            skirt,
+            assets.skirt_mesh(appearance),
+            appearance.outfit,
+        ));
+    }
     if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
         spare_shadow::dress(
             commands,
@@ -2827,6 +2837,7 @@ pub(crate) fn animate_body_pose(
             &BodyRig,
             &mut BodyPoseState,
             Has<pillory::Kit>,
+            Option<&seated::Seat>,
         ),
         With<ActorView>,
     >,
@@ -2860,7 +2871,7 @@ pub(crate) fn animate_body_pose(
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
-    for (entity, actor_id, transform, _, state, _) in roots.iter() {
+    for (entity, actor_id, transform, _, state, _, seat) in roots.iter() {
         if doors.as_ref().is_some_and(|doors| doors.hidden(actor_id)) {
             continue;
         }
@@ -2875,7 +2886,8 @@ pub(crate) fn animate_body_pose(
         if gaze_ids.contains(actor_id) {
             gaze_points.insert(
                 actor_id.clone(),
-                eye_position(transform.translation, state.rest.pelvis.scale.y),
+                eye_position(transform.translation, state.rest.pelvis.scale.y)
+                    + transform.rotation * seat.map_or(Vec3::ZERO, seated::Seat::offset),
             );
         }
     }
@@ -2892,7 +2904,8 @@ pub(crate) fn animate_body_pose(
     let mut tier_a_count = 0usize;
     let mut tier_b_count = 0usize;
     let wheelman = wheelmen.single().ok();
-    for (entity, actor_id, transform, rig, mut state, at_stocks) in &mut roots {
+    for (entity, actor_id, transform, rig, mut state, at_stocks, seat) in &mut roots {
+        let seated = seat.filter(|s| s.active());
         #[cfg(debug_assertions)]
         if show_hands && state.tier == PoseTier::A {
             idle_arms::observe(actor_id, transform, &state, now);
@@ -2907,6 +2920,7 @@ pub(crate) fn animate_body_pose(
         } else {
             PoseTier::C
         };
+        let last_tier = state.tier;
         state.tier = tier;
         let tread = wheelman
             .filter(|&(operator, _)| operator == entity)
@@ -2922,7 +2936,9 @@ pub(crate) fn animate_body_pose(
         // ramps back in, per the "gestures/gaze ramp in and OUT" intent).
         // If a raised hand just left close view, reset its shoulder and
         // elbow on the same frame as the wrist, even on Tier B's off tick.
-        let lowering_hand = state.needle.raised() || state.idle_arms.active();
+        let lowering_hand = state.needle.raised()
+            || state.idle_arms.active()
+            || seat.is_some_and(seated::Seat::changing);
         if state.tier != PoseTier::A {
             state.idle_arms.release(rig, &mut parts);
             palms.leave(&mut state.needle, rig, &mut parts);
@@ -2935,7 +2951,7 @@ pub(crate) fn animate_body_pose(
             state.dance_blend = 0.0;
         }
         match tier {
-            PoseTier::C => {
+            PoseTier::C if seated.is_none() => {
                 // Leaving the animated tiers: settle to rest once, then stop
                 // writing entirely (the fade owns everything past 120 m).
                 if !state.at_rest {
@@ -2944,6 +2960,12 @@ pub(crate) fn animate_body_pose(
                 }
                 continue;
             }
+            // Hold the seated silhouette at distance. A change of load,
+            // stance or tier still gets its first and last frame.
+            PoseTier::C if last_tier == tier && !lowering_hand => continue,
+            PoseTier::C => {}
+            // The stroke drives both the working hand and the tool.
+            PoseTier::B if seated.is_some() => tier_b_count += 1,
             PoseTier::B => {
                 tier_b_count += 1;
                 // L0 only, every other frame; the parity is seeded so the
@@ -3053,10 +3075,10 @@ pub(crate) fn animate_body_pose(
         state.urgent_phase =
             advance_urgent_phase(state.urgent_phase, phase_rate, dt, state.carriage.urgency);
 
-        // The layer stack (§4). Idle life is Tier A only; at those weights a
-        // Tier B body simply holds rest between strides.
+        // The layer stack (§4). A seated worker also breathes under the
+        // stroke. Other Tier B bodies hold rest between strides.
         let locomotion_weight = state.walk_blend;
-        let idle_weight = if tier == PoseTier::A {
+        let idle_weight = if tier == PoseTier::A || seated.is_some() {
             1.0 - state.walk_blend
         } else {
             0.0
@@ -3096,6 +3118,9 @@ pub(crate) fn animate_body_pose(
                 locomotion_weight,
             );
         }
+        if let Some(seat) = seated {
+            seat.pose(&mut pose, &state.rest, rig, &mut parts);
+        }
         // L2 activity (M2) + L4 speech & gaze (M3) + L3 one-shot gestures,
         // Tier A only per §9 — at Tier B distances they fail the §1
         // readability test anyway. M4 extends the one-shot catalog.
@@ -3107,6 +3132,7 @@ pub(crate) fn animate_body_pose(
             let playing =
                 waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
             if at_stocks
+                || seated.is_some()
                 || cradling
                 || playing
                 || tread.is_some()
@@ -3137,7 +3163,10 @@ pub(crate) fn animate_body_pose(
             if let Some(at) = offer_at {
                 state.offer_aim = offer_aim(transform, at);
             }
-            if state.carry_blend > 1e-3 && state.carry_grip == CarryGrip::Palm {
+            if state.carry_blend > 1e-3
+                && state.carry_grip == CarryGrip::Palm
+                && !seated.is_some_and(seated::Seat::writing)
+            {
                 apply_carry(&mut pose, state.carry_blend, state.carry_grip);
             }
             if state.offer_blend > 1e-3 {
@@ -3183,7 +3212,10 @@ pub(crate) fn animate_body_pose(
                     }
                     state.player_glance(now, speed, occupied, transform, camera_position)
                 })
-                .and_then(|at| gaze_aim(transform, stature, at));
+                .and_then(|at| {
+                    let offset = transform.rotation * seated.map_or(Vec3::ZERO, seated::Seat::offset);
+                    gaze_aim(transform, stature, at - offset)
+                });
             state.gaze_blend = move_toward(
                 state.gaze_blend,
                 if aim.is_some() { 1.0 } else { 0.0 },
@@ -3204,11 +3236,13 @@ pub(crate) fn animate_body_pose(
                 );
             }
             if state.talk_blend > 1e-3 {
+                // Speak and look up without dropping the tool or paper.
+                let free = if seated.is_some() { 0.0 } else { 1.0 };
                 apply_talk(
                     &mut pose,
                     state.talk_blend,
-                    1.0 - state.carry_blend,
-                    1.0 - state.offer_blend,
+                    free * (1.0 - state.carry_blend),
+                    free * (1.0 - state.offer_blend),
                     now,
                     state.seed,
                 );
@@ -3256,7 +3290,7 @@ pub(crate) fn animate_body_pose(
             if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
                 apply_carry(&mut pose, state.carry_blend, state.carry_grip);
             }
-        } else if state.carry_target {
+        } else if state.carry_target && !seated.is_some_and(seated::Seat::writing) {
             apply_carry(&mut pose, 1.0, state.carry_grip);
         }
         if dark && tread.is_none() && lanterns::can_carry(state) {
