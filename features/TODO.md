@@ -17,6 +17,8 @@ features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩
+features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩
+features/vertikalitet/M9B_bellstand.md ⟨par 37⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
