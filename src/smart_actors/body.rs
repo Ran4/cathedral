@@ -43,6 +43,7 @@ use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod averted_gaze;
+pub(super) mod awning;
 pub(super) mod hammer_weather;
 mod idle_arms;
 pub(super) mod itch;
@@ -1983,13 +1984,14 @@ struct GazeQuery {
     seed: u32,
 }
 
-/// One entry per live speaker, at most [`MAX_RECENT_SOUNDS`] sounds and
-/// one passing cloud front for the nearby market.
+/// One entry per live speaker, at most [`MAX_RECENT_SOUNDS`] sounds,
+/// a passing cloud front and the current shower's invitation.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct ReflexState {
     talkers: HashMap<ActorId, TalkEntry>,
     sounds: Vec<SoundGlance>,
     sky: hammer_weather::Glances,
+    welcome: awning::Welcome,
 }
 
 impl ReflexState {
@@ -2649,6 +2651,11 @@ fn one_shot_weight(t: f32, duration: f32) -> f32 {
         * (1.0 - smoothstep(duration - GESTURE_RAMP_OUT_S, duration, t))
 }
 
+fn beckon_curl(u: f32) -> f32 {
+    BECKON_FOREARM_BASE_RAD
+        + BECKON_FOREARM_CURL_RAD * 0.5 * (1.0 - (u * TAU * BECKON_CYCLES).cos())
+}
+
 /// L3 one-shot pose (M2 nod/head-shake, M4's deliberate catalog). `u` is
 /// normalized time 0..1; `face_yaw` the clamped local yaw toward the optional
 /// target (the aiming kinds swing the shoulder by it). Upper-body only: legs
@@ -2702,8 +2709,7 @@ fn apply_one_shot(
                 ),
                 weight,
             );
-            let curl = BECKON_FOREARM_BASE_RAD
-                + BECKON_FOREARM_CURL_RAD * 0.5 * (1.0 - (u * TAU * BECKON_CYCLES).cos());
+            let curl = beckon_curl(u);
             pose.right_forearm
                 .blend_over(JointDelta::from_rotation(Quat::from_rotation_x(-curl)), weight);
         }
@@ -3263,7 +3269,9 @@ pub(crate) fn animate_body_pose(
                     && (!wall_rest::available(state, now)
                         || reflex.is_talking(actor_id, now)
                         || speed >= SETTLED_SPEED_MPS as f32));
+            let welcome = reflex.welcome.cue(entity, state.seed, now);
             let free = !reserved
+                && !welcome.is_some_and(awning::Cue::beckoning)
                 && wall.is_none()
                 && speed < SETTLED_SPEED_MPS as f32
                 && state.free_to_look(now)
@@ -3358,6 +3366,18 @@ pub(crate) fn animate_body_pose(
             // has already released both heads to the usual gaze priorities.
             let focus = encounters
                 .target(actor_id, transform, state)
+                .or_else(|| {
+                    // A specific invitation takes precedence over incidental
+                    // street noise. Speech and hand activity still own the body.
+                    welcome?.look(
+                        state,
+                        now,
+                        speed,
+                        reserved || gaze_ids.contains(actor_id),
+                        transform,
+                        camera_position,
+                    )
+                })
                 .or_else(|| reflex.gaze_point(actor_id, &gaze_query, now, &resolve));
             let occupied = focus.is_some() || gaze_ids.contains(actor_id);
             let sky = reflex.sky.target(entity, state, speed, now, occupied);
@@ -3450,6 +3470,13 @@ pub(crate) fn animate_body_pose(
                         face_yaw,
                     );
                 }
+            } else if let Some(cue) = welcome
+                && !reserved
+                && !gaze_ids.contains(actor_id)
+                && speed < SETTLED_SPEED_MPS as f32
+                && state.free_to_look(now)
+            {
+                cue.beckon(&mut pose, transform, camera_position);
             }
             palms.pass(
                 &mut pose, state, rig, &mut parts, actor_id, transform, speed, occupied || cradling,

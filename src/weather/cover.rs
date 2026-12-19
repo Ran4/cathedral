@@ -201,7 +201,6 @@ impl PrecipitationOcclusionMap {
         // Social market roofs. Only their small pitch is covered; the square
         // around each remains honestly exposed.
         for centre in [
-            Vec2::new(-15.05, 249.55),
             Vec2::new(-19.95, 247.45),
             Vec2::new(223.5, 108.57),
             Vec2::new(-213.43, 63.07),
@@ -277,8 +276,18 @@ impl PrecipitationOcclusionMap {
     }
 
     pub fn sample(&self, x: f32, z: f32) -> CoverSample {
-        self.index(x, z)
-            .map_or_else(CoverSample::default, |index| self.cells[index])
+        let Some(index) = self.index(x, z) else {
+            return CoverSample::default();
+        };
+        let mut sample = self.cells[index];
+        // Here the two-metre cells used to leave the last 1.2 m of the
+        // bread awning wet. Clip the rain and the listener to the same hem.
+        if let Some(y) = crate::city::bread_awning::height(x, z) {
+            sample.impact_y = y;
+            sample.material = CoverMaterial::Canvas;
+            sample.sheltered_listener = true;
+        }
+        sample
     }
 
     pub fn is_sheltered(&self, position: Vec3) -> bool {

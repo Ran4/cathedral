@@ -1,0 +1,232 @@
+use super::*;
+use sim::{WeatherKind, WeatherSample};
+
+mod highmarket;
+
+// These are isolated spatial and timing tests. The round and arm tests
+// below them use the unmodified cast and the natural Highmarket shower.
+fn person(index: u32, name: &'static str, z: f32) -> Guest<'static> {
+    Guest {
+        entity: Entity::from_raw_u32(index).unwrap(),
+        name,
+        forward: Vec2::Y,
+        eye: vec3(-14., 1.56, z),
+        attentive: true,
+        hands_free: true,
+    }
+}
+
+#[test]
+fn the_nearest_free_neighbour_in_sight_within_twelve_metres_needs_company() {
+    let edge = vec3(-14., 1.56, 262.);
+    let solids = CollisionWorld::default();
+    let baker = person(1, "a", 250.);
+    assert!(baker.can_invite(edge, &solids));
+    assert!(!baker.can_invite(edge + Vec3::Z * 0.001, &solids));
+    assert!(!baker.can_invite(baker.eye - Vec3::Z, &solids));
+    assert!(baker.can_invite(baker.eye + vec3(1., 0., 1.), &solids));
+    assert!(!baker.can_invite(baker.eye + vec3(2., 0., 1.), &solids));
+
+    let mut visit = Welcome::default();
+    let open = edge - Vec3::Z * 6.;
+    visit.visit(
+        1.,
+        Roof::Bread,
+        open,
+        Exposure::Open,
+        &solids,
+        [baker].into_iter(),
+    );
+    assert!(visit.invited.is_none());
+    let party = || {
+        [
+            person(2, "b", 250.),
+            Guest {
+                hands_free: false,
+                ..person(3, "c", 251.)
+            },
+            Guest {
+                forward: Vec2::NEG_Y,
+                ..person(4, "d", 251.5)
+            },
+            person(1, "a", 250.),
+            person(5, "e", 249.),
+        ]
+        .into_iter()
+    };
+    let mut wall = CollisionWorld::default();
+    wall.add_box(vec3(-16., 0., 253.), vec3(-12., 3., 254.));
+    visit.visit(1.1, Roof::Bread, open, Exposure::Open, &wall, party());
+    visit.visit(
+        1.2,
+        Roof::Bread,
+        open,
+        Exposure::OtherCover,
+        &solids,
+        party(),
+    );
+    assert!(visit.invited.is_none());
+    visit.visit(1.3, Roof::Bread, open, Exposure::Open, &solids, party());
+    assert_eq!(visit.hand, Some((person(1, "a", 250.).entity, 1.3)));
+    // A new task during the beat withdraws the hand. It cannot pass to B.
+    let busy = party().map(|g| Guest {
+        attentive: g.name != "a",
+        ..g
+    });
+    visit.visit(1.8, Roof::Bread, open, Exposure::Open, &solids, busy);
+    visit.visit(1.9, Roof::Bread, open, Exposure::Open, &solids, party());
+    assert!(visit.hand.is_none());
+}
+
+#[test]
+fn the_two_real_roofs_share_one_invitation_until_a_dry_spell() {
+    let rain = |amount, revision| WorldWeatherState {
+        present: true,
+        current: WeatherSample {
+            kind: WeatherKind::Rain,
+            precipitation: amount,
+            semantic_revision: revision,
+            ..WeatherSample::CLEAR
+        },
+        ..default()
+    };
+    let mut clock = WorldClockState {
+        present: true,
+        office: Office::Dayspring,
+        ..default()
+    };
+    let mut welcome = Welcome::default();
+    assert!(!welcome.weather(&clock, &rain(0.219, 1)));
+    assert!(welcome.weather(&clock, &rain(0.22, 1)));
+    let map = PrecipitationOcclusionMap::default();
+    let solids = CollisionWorld::default();
+    let bread = vec3(-14., 1.56, 255.);
+    let porch = vec3(36., 1.56, -167.);
+    let mouth = porch + Vec3::Z * 10.;
+    assert_eq!(Roof::nearby(bread), Some(Roof::Bread));
+    assert_eq!(Roof::nearby(mouth), Some(Roof::Bellfoot));
+    assert!(bread.distance(porch) > 420.);
+    assert!(Roof::Bellfoot.under(porch, &map));
+    assert!(!Roof::Bellfoot.under(porch + Vec3::Y * 3., &map));
+    assert!(Roof::nearby(porch + Vec3::Y * 3.).is_none());
+    // The social and rain maps reach past the lintel and outside the walls.
+    for offset in [Vec3::Z * 6., Vec3::NEG_X * 4.] {
+        assert!(map.is_sheltered(porch + offset));
+        assert!(!Roof::Bellfoot.under(porch + offset, &map));
+    }
+    let visit = |state: &mut Welcome, now, at: Vec3, standing: Vec3| {
+        let roof = Roof::nearby(at).unwrap();
+        let party = [0, 1].into_iter().map(|i| Guest {
+            eye: standing + Vec3::X * i as f32,
+            ..person(i, if i == 0 { "first" } else { "second" }, 0.)
+        });
+        state.visit(
+            now,
+            roof,
+            at,
+            roof.exposure(at, &map, false),
+            &solids,
+            party,
+        );
+    };
+    let under = vec3(-14., 1.56, 250.);
+    visit(&mut welcome, 1., under, under);
+    assert!(welcome.invited.is_none());
+    visit(&mut welcome, 2., bread, under);
+    assert_eq!(welcome.invited, Some(Roof::Bread));
+    welcome.suspend(); // left the square
+    clock.office = Office::HighWick;
+    assert!(!welcome.weather(&clock, &rain(0.1, 2)));
+    assert!(welcome.weather(&clock, &rain(0.9, 3)));
+    visit(&mut welcome, 77., mouth, porch);
+    visit(&mut welcome, 79., porch, porch);
+    assert!(welcome.hand.is_none() && welcome.joined.is_none());
+    visit(&mut welcome, 153., bread, under);
+    assert!(welcome.hand.is_none());
+    assert!(!welcome.weather(&clock, &rain(0., 4)));
+    clock.office = Office::Lamplight;
+    assert!(!welcome.weather(&clock, &rain(1., 5)));
+    clock.office = Office::Waning;
+    assert!(welcome.weather(&clock, &rain(0.7, 5)));
+    visit(&mut welcome, 240., mouth, porch);
+    assert_eq!(welcome.invited, Some(Roof::Bellfoot));
+    let host = welcome.hand.unwrap().0;
+    visit(&mut welcome, 241., porch + Vec3::Z * 6., porch);
+    assert!(welcome.joined.is_none());
+    visit(&mut welcome, 242., porch + Vec3::Z * 2., porch);
+    assert!(welcome.hand.is_none());
+    assert_eq!(welcome.heads.len(), 2);
+    assert!(welcome.cue(host, 2, 242.).is_none());
+    assert!(matches!(welcome.cue(host, 2, 242.6), Some(Cue::Glance)));
+    visit(&mut welcome, 243., mouth, porch);
+    visit(&mut welcome, 243.1, porch, porch);
+    assert!(welcome.heads.is_empty() && welcome.hand.is_none());
+}
+
+#[test]
+fn stepping_in_mid_curl_lowers_the_hand_while_the_neighbours_turn() {
+    let solids = CollisionWorld::default();
+    let mut welcome = Welcome::default();
+    let party = || [person(0, "a", 250.), person(1, "b", 249.)].into_iter();
+    let at = vec3(-14., 1.56, 252.3);
+    welcome.visit(
+        0.,
+        Roof::Bread,
+        at + Vec3::Z,
+        Exposure::Open,
+        &solids,
+        party(),
+    );
+    let host = welcome.hand.unwrap().0;
+    let raised = |welcome: &Welcome, now| {
+        let mut pose = PoseDeltas::default();
+        welcome
+            .cue(host, 1, now)
+            .unwrap()
+            .beckon(&mut pose, &Transform::IDENTITY, at);
+        pose.right_forearm.rotation.angle_between(Quat::IDENTITY)
+    };
+    let peak = UNFOLD + 0.3;
+    let start = raised(&welcome, peak);
+    welcome.visit(peak, Roof::Bread, at, Exposure::Inside, &solids, party());
+    assert!(start > 1.8 && (start - raised(&welcome, peak)).abs() < 0.001);
+    let half = raised(&welcome, peak + 0.1);
+    assert!((0.6..1.0).contains(&half));
+    welcome.visit(
+        peak + 0.22,
+        Roof::Bread,
+        at,
+        Exposure::Inside,
+        &solids,
+        party(),
+    );
+    assert!(welcome.hand.is_none());
+    assert_eq!(welcome.heads.len(), 2);
+}
+
+#[test]
+fn the_basket_linen_offers_custody_and_deliberate_gestures_keep_their_arms() {
+    let id = ActorId(sim::round::pie_basket::IDONEA.into());
+    let appearance = AppearanceSnapshot::default();
+    let rest = rest_pose(&build_scales(appearance.build), appearance.stature());
+    let mut state = BodyPoseState::new(&id, rest, &appearance);
+    state.tier = PoseTier::A;
+    let root = Transform::from_xyz(-14., 0.91, 250.);
+    let at = root.translation + vec3(0., 0.65, -4.);
+    let solids = CollisionWorld::default();
+    let ready = |s: &BodyPoseState| {
+        Guest::from_pose(Entity::PLACEHOLDER, &id, &root, s, 1.).can_invite(at, &solids)
+    };
+    assert!(!ready(&state)); // hand reconciliation hasn't run
+    state.set_hand_activity(Some(CarryGrip::PieBasket), None);
+    assert!(state.can_draw_linen() && !ready(&state));
+    state.set_hand_activity(None, Some(at));
+    assert!(!ready(&state));
+    state.set_hand_activity(None, None);
+    state.set_grip(Some(at));
+    assert!(!ready(&state));
+    state.set_grip(None);
+    assert!(ready(&state));
+    state.start_gesture(OneShotGesture::Point, Some(at), 1.);
+    assert!(!ready(&state));
+}

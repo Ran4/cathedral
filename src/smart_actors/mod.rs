@@ -1034,6 +1034,7 @@ impl Plugin for SmartActorsPlugin {
                 ),
             );
         body::hammer_weather::install(app);
+        body::awning::install(app);
         #[cfg(debug_assertions)]
         body::itch::capture::install(app);
         body::lanterns::install(app);

@@ -47,7 +47,10 @@ mod willow;
 mod window_candles;
 mod yard_capital;
 
+pub(crate) use market_stalls::bread_awning;
 pub(crate) use surfaces::CobbleRoadNetwork;
+#[cfg(test)]
+pub(crate) use tests::built_collision_world;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -457,6 +460,7 @@ fn build_city(
         city_materials.timber.clone(),
         city_materials.stall_goods.clone(),
     );
+    bread_awning::spawn(&mut commands, &mut meshes, &city_materials);
     pillory::spawn(
         &mut commands,
         &mut meshes,
@@ -9963,7 +9967,7 @@ mod tests {
     const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
     const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
 
-    pub(super) fn built_collision_world() -> CollisionWorld {
+    pub(crate) fn built_collision_world() -> CollisionWorld {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()

@@ -7,6 +7,8 @@ use bevy::{camera::visibility::VisibilityRange, prelude::*};
 
 use super::{CityMaterials, MeshData, add_oriented_box, spawn_mesh_named, stable_hash};
 
+pub(crate) mod bread_awning;
+
 // Local metres for a 5 × 2.8 m fixture. The two long sides are equally public.
 const BOARD: f32 = 1.02;
 const RAIL: f32 = 2.15;
@@ -208,6 +210,10 @@ fn frame() -> MeshData {
     wood
 }
 
+fn sheet_height(u: f32, v: f32) -> f32 {
+    EAVE - 0.27 * (1.0 - u * u) - 0.10 * (1.0 - v * v)
+}
+
 /// A single two-sided sheet. Quadratic fall between the four tied corners
 /// is carried through the skirt, including its little sawtooth points.
 fn canopy(dye: [f32; 3]) -> MeshData {
@@ -217,8 +223,7 @@ fn canopy(dye: [f32; 3]) -> MeshData {
     let point = |i: i32, j: i32| {
         let u = 2.0 * i as f32 / PANELS as f32 - 1.0;
         let v = 2.0 * j as f32 / ROWS as f32 - 1.0;
-        let y = EAVE - 0.27 * (1.0 - u * u) - 0.10 * (1.0 - v * v);
-        Vec3::new(CLOTH_HALF.x * u, y, CLOTH_HALF.y * v)
+        Vec3::new(CLOTH_HALF.x * u, sheet_height(u, v), CLOTH_HALF.y * v)
     };
     let mut panel = |corners: [Vec3; 4], tint: f32, uv: [Vec2; 4]| {
         let [a, b, _, d] = corners;
@@ -674,7 +679,8 @@ mod tests {
             })
             .collect();
         assert_eq!(parts.len(), 45 * 3);
-        let mut roofs = Vec::new();
+        // The bread counter has a sheet of its own outside the 45 plots.
+        let mut roofs = vec![("Averil's bread awning", bread_awning::cloth_pose())];
         let mut wick = BTreeSet::new();
         let mut maren = BTreeSet::new();
         let plots = fixtures
@@ -788,12 +794,13 @@ mod tests {
         // The colonnade is tiled, the rack beam rotated and its posts square
         // to the street. Read their actual mesh faces in world coordinates.
         let mut parts = world.query::<(&Name, &Transform, &Mesh3d)>();
-        let stands: Vec<_> = parts
+        let mut stands: Vec<_> = parts
             .iter(world)
             .filter(|(_, _, mesh)| mesh.0 == meshes.stalls.frame)
             .map(|(name, pose, _)| (name.as_str(), *pose))
             .collect();
         assert_eq!(stands.len(), 45);
+        stands.push(("Averil's bread awning", bread_awning::cloth_pose()));
 
         // Three old Tallage plots fall inside closed shells. No stand may
         // cut a facade or show through the rooms behind its windows.
