@@ -119,10 +119,42 @@ pub(super) fn intersects_clearance(xz: &[[f32; 2]], lo_y: f32, hi_y: f32) -> boo
                 || touches(Strip::rect(35.15, 39.95, -176., -163.5), 0., 2.20)))
 }
 
-/// Only the three opaque slabs. A view through the well or between the
-/// uprights must stay open even when the name anchor is below the eye.
+/// The three opaque slabs and the timber steps of the outside return.
+/// Keep the well, the rail openings and the air under each step clear.
 pub(super) fn bellfoot_deck_between(eye: Vec3, target: Vec3) -> bool {
-    eye.is_finite() && target.is_finite() && BELL.iter().any(|floor| floor.occludes(eye, target))
+    if !eye.is_finite() || !target.is_finite() {
+        return false;
+    }
+    let lo = eye.min(target);
+    let hi = eye.max(target);
+    if hi.y <= BELL[0].bottom || lo.y >= layout::WATCH {
+        return false;
+    }
+    if BELL.iter().any(|floor| floor.occludes(eye, target)) {
+        return true;
+    }
+
+    // Exclude the other flights and rays grazing the outside faces. A
+    // diagonal can overlap both axis ranges yet pass clear of the corner,
+    // so clip the segment to this flight before visiting individual steps.
+    let run = Run::Outside;
+    let plan = run.bounds();
+    if hi.x <= plan.x0 || lo.x >= plan.x1 || hi.z <= plan.z0 || lo.z >= plan.z1 {
+        return false;
+    }
+    let span = layout::Floor {
+        plan,
+        y: run.tread(run.count() - 1).y,
+        ..run.tread(0)
+    };
+    if !span.occludes(eye, target) {
+        return false;
+    }
+
+    // The soffits rise towards -Z. Only an actual tread can hide a name.
+    run.treads()
+        .take_while(|step| step.bottom < hi.y && step.plan.z1 >= lo.z)
+        .any(|step| step.plan.z0 <= hi.z && step.occludes(eye, target))
 }
 
 /// Roof and floor impacts, including the part of the old porch that the city

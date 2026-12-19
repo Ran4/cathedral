@@ -438,6 +438,70 @@ fn p13_and_the_two_side_steps_lose_the_name_only_behind_the_watch_walk() {
 }
 
 #[test]
+fn p21_loses_the_name_in_the_second_timber_step_and_p21_1_recovers_it() {
+    // Same adult anchor (p00b0) in both checkpoints, 0.90 m above body Y.
+    let name = vec3(24.125, 1.81, -171.125);
+    let eye = vec3(37.50, 5.752, -167.);
+    let moved = vec3(33.702_732, 5.752, -167.);
+    // Both rays descend to crosswalk height beyond its edge. The old
+    // three-slab predicate therefore gave the same answer for both views.
+    for from in [eye, moved] {
+        let crossing = from.lerp(name, (MID - from.y) / (name.y - from.y));
+        assert!(crossing.z < BELL[0].plan.z0 - 0.62);
+        assert!(!BELL.iter().any(|floor| floor.occludes(from, name)));
+    }
+    let at_z = |from: Vec3, z: f32| from.lerp(name, (z - from.z) / (name.z - from.z));
+    let step = Run::Outside.tread(1);
+    let entry = at_z(eye, step.plan.z1);
+    let exit = eye.lerp(name, (step.bottom - eye.y) / (name.y - eye.y));
+    assert!(entry.distance(vec3(33.220, 4.491, -168.320)) < 0.001);
+    assert!(exit.distance(vec3(32.607, 4.310, -168.509)) < 0.001);
+    assert!((entry.distance(exit) - 0.666).abs() < 0.001);
+    assert!(step.occludes(eye, name));
+    assert!(bellfoot_deck_between(eye, name));
+    assert!(bellfoot_deck_between(name, eye));
+    let cm = (name - eye).normalize() * 0.01;
+    let (world, _) = bell_geometry();
+    assert!(!world.contains_point(entry - cm));
+    assert!(world.contains_point(entry.lerp(exit, 0.5)));
+    assert!(!world.contains_point(exit + cm));
+    assert!(!bellfoot_deck_between(eye, entry - cm));
+    assert!(!bellfoot_deck_between(exit + cm, name));
+
+    let flight = Run::Outside.bounds();
+    assert!(at_z(moved, flight.z1).x < flight.x0 - 0.76);
+    assert!(!Run::Outside.treads().any(|s| s.occludes(moved, name)));
+    assert!(!bellfoot_deck_between(moved, name));
+    assert!(!bellfoot_deck_between(name, moved));
+}
+
+#[test]
+fn the_return_blocks_only_its_steps_leaving_air_and_the_open_rail_bay_visible() {
+    for step in Run::Outside.treads() {
+        let z = step.plan.centre().y;
+        let across = |y: f32| bellfoot_deck_between(vec3(32.65, y, z), vec3(34.10, y, z));
+        assert!(across((step.bottom + step.y) * 0.5));
+        assert!(!across(step.bottom - 0.01));
+        assert!(!across(step.y + 0.01));
+        let vertical = |x| bellfoot_deck_between(vec3(x, 9., z), vec3(x, 1.8, z));
+        assert!(!vertical(step.plan.x0));
+        assert!(vertical(step.plan.x0 + 0.01));
+        assert!(vertical(step.plan.x1 - 0.01));
+        assert!(!vertical(step.plan.x1));
+    }
+    let (world, _) = bell_geometry();
+    let eye = vec3(31.90, 5.61, -168.41);
+    let through = vec3(34.70, eye.y, eye.z);
+    assert!(world.nearest_ray_hit(eye, Vec3::X, 2.8).is_none());
+    assert!(!bellfoot_deck_between(eye, through));
+    // The stone flight opposite is outside this local correction.
+    let above = vec3(40.50, 5.61, -168.41);
+    let below = above.with_y(3.80);
+    assert!(Run::Tower.tread(1).occludes(above, below));
+    assert!(!bellfoot_deck_between(above, below));
+}
+
+#[test]
 fn a_deck_side_blocks_a_name_but_the_reveal_open_well_and_rail_gap_do_not() {
     let vertical = |x, z| bellfoot_deck_between(vec3(x, 10., z), vec3(x, 1.8, z));
     assert!(vertical(37.5, -167.));
