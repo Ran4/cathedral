@@ -1,30 +1,34 @@
 use super::*;
 use crate::smart_actors::{
     hands::{HeldProp, tests::prop_app},
-    model::{
-        ActorId, ItemId, MotionSample, MovementInbox, OfferSnapshot, WorldMirror, WorldSnapshot,
-    },
+    model::{ActorId, MotionSample, MovementInbox, WorldMirror, WorldSnapshot, item_id_from_sim},
 };
 use cathedral_sim::round::pie_basket::{ASHE, Corner, IDONEA};
 
+const OSANNE: &str = "p0048";
+
+fn hands(city: &cathedral_sim::World) -> WorldSnapshot {
+    let mut snapshot =
+        WorldSnapshot::from(&city.public_snapshot(&cathedral_sim::ActorId::from_raw("player")));
+    snapshot
+        .actors
+        .retain(|a| ["player", IDONEA, ASHE, OSANNE].contains(&a.id.0.as_str()));
+    snapshot
+        .items
+        .retain(|it| snapshot.actors.iter().any(|a| a.holds.contains(&it.id)));
+    snapshot
+}
+
 // Isolate the actual bodies and their opening hands for the pose system.
 // The full town and the decision to walk are in the checkpoint test.
-fn bodies() -> (App, Entity, WorldSnapshot) {
+fn bodies() -> (App, Entity, cathedral_sim::World) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let seed =
         cathedral_backends::world_data::load_world_seed(&path.join("assets"), &path.join("lore"))
             .unwrap();
     let city = cathedral_sim::build_world(&seed, default());
-    let mut snapshot =
-        WorldSnapshot::from(&city.public_snapshot(&cathedral_sim::ActorId::from_raw("player")));
-    snapshot
-        .actors
-        .retain(|a| ["player", IDONEA, ASHE].contains(&a.id.0.as_str()));
-    snapshot.items.retain(|it| {
-        it.id.0 == "fw016" || snapshot.actors.iter().any(|a| a.holds.contains(&it.id))
-    });
     let mut mirror = WorldMirror::default();
-    mirror.replace_snapshot(snapshot.clone()).unwrap();
+    mirror.replace_snapshot(hands(&city)).unwrap();
     let mut app = prop_app(mirror);
     app.add_systems(Update, draw_cloth.after(body::animate_body_pose));
     let world = app.world_mut();
@@ -45,7 +49,7 @@ fn bodies() -> (App, Entity, WorldSnapshot) {
     for _ in 0..10 {
         app.update();
     }
-    (app, root, snapshot)
+    (app, root, city)
 }
 
 fn inspect(world: &World, root: Entity) -> (Entity, f32, Vec3) {
@@ -163,20 +167,19 @@ fn six_pies_under_one_moving_hem_stay_in_the_hand_through_walk_and_turn() {
 
 #[test]
 fn a_real_load_displaces_the_basket_and_offers_and_custody_keep_the_right_arm() {
-    let (mut app, root, mut snapshot) = bodies();
+    let (mut app, root, mut city) = bodies();
     let old = inspect(app.world(), root).0;
     let id = ActorId(IDONEA.into());
-    let wood = ItemId("fw016".into());
-    snapshot
-        .actors
-        .iter_mut()
-        .find(|a| a.id == id)
-        .unwrap()
-        .holds
-        .insert(0, wood.clone());
+    // Transfer the real stick from Osanne. Every published state has
+    // exactly one owner, including before the load and after acceptance.
+    let [osanne, seller, player] = [OSANNE, IDONEA, "player"].map(cathedral_sim::ActorId::from_raw);
+    let stick = cathedral_sim::ItemId::from_raw("fw016");
+    let wood = item_id_from_sim(&stick);
+    city.transfer_item_quantity(&osanne, &seller, &stick, 1, "load")
+        .unwrap();
     app.world_mut()
         .resource_mut::<WorldMirror>()
-        .replace_snapshot(snapshot.clone())
+        .replace_snapshot(hands(&city))
         .unwrap();
     app.update();
     let world = app.world_mut();
@@ -188,15 +191,19 @@ fn a_real_load_displaces_the_basket_and_offers_and_custody_keep_the_right_arm() 
             .any(|p| p.actor == id && p.side == BodySide::Left && p.item_id == wood)
     );
 
-    snapshot.offers.push(OfferSnapshot {
-        giver_id: id.clone(),
-        target_id: Some(ActorId("player".into())),
-        item_id: wood.clone(),
-        created_seq: 1,
-    });
+    city.offers.insert(
+        stick.clone(),
+        cathedral_sim::Offer {
+            giver_id: seller.clone(),
+            target_id: Some(player.clone()),
+            item_id: stick.clone(),
+            quantity: 1,
+            created_seq: 1,
+        },
+    );
     world
         .resource_mut::<WorldMirror>()
-        .replace_snapshot(snapshot.clone())
+        .replace_snapshot(hands(&city))
         .unwrap();
     app.update();
     let world = app.world_mut();
@@ -208,17 +215,15 @@ fn a_real_load_displaces_the_basket_and_offers_and_custody_keep_the_right_arm() 
     );
     assert!(!world.get::<BodyPoseState>(root).unwrap().can_draw_linen());
 
-    snapshot.offers.clear();
-    snapshot
-        .actors
-        .iter_mut()
-        .find(|a| a.id == id)
-        .unwrap()
-        .holds
-        .remove(0);
+    let received = city
+        .transfer_offered_item(&seller, &player, &stick, 1, "accept")
+        .unwrap();
+    city.offers.remove(&stick);
+    assert!(city.characters[&player].holds().contains(&received));
+    assert!(!city.characters[&seller].holds().contains(&stick));
     world
         .resource_mut::<WorldMirror>()
-        .replace_snapshot(snapshot)
+        .replace_snapshot(hands(&city))
         .unwrap();
     for _ in 0..10 {
         app.update();
