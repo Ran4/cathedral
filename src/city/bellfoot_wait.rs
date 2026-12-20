@@ -158,18 +158,17 @@ fn lead(
         } else {
             // Under the return the row changes sides behind the bend.
             let lane = |z| if z <= -170.875 { BEND } else { RETURN };
-            add(
-                lane(at.z),
-                if at.x < 31.9 {
-                    -165.4
-                } else {
-                    at.z.min(-165.0)
-                },
-            );
+            // A street bend beyond the back of the stair already leads
+            // away from the mouth. Join on that side of the occupied row.
+            if at.x < 31.9 && at.z <= -169.875 {
+                add(aisles::OUTER, -169.60);
+            } else {
+                add(lane(at.z), at.z.min(-165.0));
+            }
             if at.z >= -169.875 && place.z <= -170.875 {
                 add(RETURN, -169.875);
                 add(BEND, -170.875);
-            } else if at.z <= -170.875 && place.z >= -169.875 {
+            } else if at.x >= 31.9 && at.z <= -170.875 && place.z >= -169.875 {
                 add(BEND, -170.875);
                 add(RETURN, -169.875);
             }
@@ -191,6 +190,9 @@ fn lead(
 
     branch.push(place);
     aisles::around_people(nav, &mut branch, feet, west);
+    if !west {
+        aisles::past_bays(&mut branch, feet);
+    }
     if leaving {
         branch.reverse();
     }
@@ -210,6 +212,9 @@ fn lead(
     }
     path.splice(start..end, branch);
     aisles::mouth(nav, from, path, feet);
+    if leaving {
+        aisles::past_return(nav, from, path, feet);
+    }
     true
 }
 

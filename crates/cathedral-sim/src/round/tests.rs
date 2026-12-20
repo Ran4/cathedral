@@ -12311,6 +12311,59 @@ mod waiting_ground {
     }
 
     #[test]
+    fn only_a_current_weather_walk_can_change_its_old_approach_while_releasing() {
+        static DOOR: WaitingGround = WaitingGround {
+            legacy: |_, path| path.len() == 2,
+            lead: Some(|nav, _, path, leg, _| {
+                assert!(matches!(leg, crate::weather::WaitingLeg::Resuming));
+                path[0] = nav.node_point(563);
+                true
+            }),
+            ..FLOOR
+        };
+        let (mut world, mut round, nav, index) = fixture();
+        std::sync::Arc::make_mut(&mut world.shelters)
+            .bind_waiting_ground("bellfoot_passage", &DOOR)
+            .unwrap();
+        let start = nav.node_point(566);
+        let old = nav.node_point(562);
+        let target = Vec3::new(38.625, WALK_Y, -175.625);
+        let mut claim = intent(index, target);
+        claim.below_since_days = Some(2.1);
+        let mut held = BTreeSet::new();
+        for key in ["shelter", "other", "talking"] {
+            let id = add(&mut world, &mut round, key, start);
+            round.weather_shelter_intents.insert(id.clone(), claim);
+            set_route(&mut world, &id, vec![old, target]);
+            let p = round.people.get_mut(&id).unwrap();
+            p.phase = Phase::Travelling;
+            p.travel_target = Some(target);
+            p.motion_cause = if key == "other" {
+                motion::MotionCause::Round
+            } else {
+                motion::MotionCause::Weather
+            };
+            if key == "talking" {
+                held.insert(id);
+            }
+        }
+        let before = round.weather_shelter_intents.clone();
+        world.current_weather = Some(WeatherSample::CLEAR);
+        waiting::review(&mut round, &mut world, &nav, 1., &held);
+        assert_eq!(round.weather_shelter_intents, before);
+        for (id, _) in before {
+            let expected = if id == ActorId::from_raw("shelter") {
+                nav.node_point(563)
+            } else {
+                old
+            };
+            let walk = world.characters[&id].state.movement.as_ref().unwrap();
+            assert_eq!(walk.path, [expected, target]);
+            assert_eq!(round.people[&id].travel_target, Some(target));
+        }
+    }
+
+    #[test]
     fn rain_replaces_only_bad_claims_and_a_saved_clear_interval_expires_on_time() {
         let (mut world, mut round, nav, index) = fixture();
         let open = Vec3::new(33.18, WALK_Y, -165.1);

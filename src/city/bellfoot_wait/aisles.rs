@@ -123,20 +123,25 @@ pub(super) fn around_people(nav: &NavData, branch: &mut Vec<Point>, feet: &[Poin
         return;
     }
     if inside(a, false) {
-        // A previous guest can start in a group beside the baskets.
-        // Leave through the near corner, keeping the goods on one side.
+        // In the old cluster there may already be somebody behind us,
+        // with another immediately beside the goods. Walk along the
+        // open face before crossing the corner, then return to the
+        // middle rather than cutting down the occupied row.
         let (x, z, _, _) = BASKETS[0];
         let (x, z) = (x as f64, z as f64);
-        if a.z >= z
-            && a.x < x + 0.75
-            && b.z <= z
-            && try_bends(&[
-                on_floor(x + 0.425, z + 0.79),
-                on_floor(x + 0.775, z + 0.30),
-                on_floor(b.x, b.z.max(z - 0.1)),
-            ])
-        {
-            return;
+        if (z..=z + 1.5).contains(&a.z) && a.x < x + 0.75 && b.z <= z {
+            let mut turns = vec![
+                on_floor(a.x, z + 0.79),
+                on_floor(a.x.max(x + 0.425), z + 0.79),
+                on_floor(x + 0.785, z + 0.19),
+            ];
+            if b.x < MIDDLE && try_bends(&turns) {
+                return;
+            }
+            turns.extend([on_floor(MIDDLE, z + 0.19), on_floor(MIDDLE, b.z)]);
+            if try_bends(&turns) {
+                return;
+            }
         }
         try_bends(&[on_floor(MIDDLE, a.z), on_floor(MIDDLE, b.z)]);
         return;
@@ -169,6 +174,72 @@ pub(super) fn around_people(nav: &NavData, branch: &mut Vec<Point>, feet: &[Poin
                 return;
             }
         }
+    }
+}
+
+// A long clear line can still collect several successive sideways
+// pushes during simultaneous arrivals. In an occupied row pass the
+// aisle turns in order, instead of aiming straight at the far end.
+pub(super) fn past_bays(branch: &mut Vec<Point>, feet: &[Point]) {
+    if !feet
+        .iter()
+        .any(|q| (q.x - MIDDLE).abs() <= 1.25 && q.z < -166.0)
+    {
+        return;
+    }
+    for i in (1..branch.len()).rev() {
+        let (a, b) = (branch[i - 1], branch[i]);
+        if a.x != MIDDLE || b.x != MIDDLE || (a.z - b.z).abs() <= 2.5 {
+            continue;
+        }
+        let mut turns: Vec<_> = GROUND
+            .aisle_xz
+            .iter()
+            .copied()
+            .filter(|&[_, z]| z > a.z.min(b.z) + 0.35 && z < a.z.max(b.z) - 0.35)
+            .map(|[x, z]| on_floor(x, z))
+            .collect();
+        if a.z < b.z {
+            turns.reverse();
+        }
+        branch.splice(i..i, turns);
+    }
+}
+
+// The southern street is outside the return. A diagonal from the
+// porch corner to that street can cut across the two outer waiting
+// places. Keep both street points, and only bend this crossing if used.
+pub(super) const OUTER: f64 = 31.80;
+pub(super) fn past_return(nav: &NavData, from: Point, path: &mut Vec<Point>, feet: &[Point]) {
+    if !feet.iter().any(|q| inside(*q, true)) {
+        return;
+    }
+    let mut a = from;
+    for i in 0..path.len() {
+        let b = path[i];
+        if (32.0..34.45).contains(&a.x)
+            && (-165.25..-162.0).contains(&a.z)
+            && (31.0..31.9).contains(&b.x)
+            && (-178.0..-171.0).contains(&b.z)
+            && (a.y - WALK_Y).abs() <= 0.2
+            && (b.y - WALK_Y).abs() <= 0.2
+        {
+            let width = 2. * nav.grid().agent_radius_m;
+            let bends = [on_floor(OUTER, -166.80), on_floor(OUTER, -170.625)];
+            let route = [a, bends[0], bends[1], b];
+            if clearance(&[a, b], feet) < width
+                && clearance(&route, feet) >= width
+                && clear(nav, &route)
+            {
+                path.splice(i..i, bends);
+            }
+            return;
+        }
+        // End at the first street beyond the two approaches.
+        if !(31.0..40.0).contains(&b.x) || !(-177.0..-161.0).contains(&b.z) {
+            break;
+        }
+        a = b;
     }
 }
 

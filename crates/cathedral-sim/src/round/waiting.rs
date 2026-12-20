@@ -308,7 +308,7 @@ pub(super) fn review(
         .current_weather
         .unwrap_or(WeatherSample::CLEAR)
         .precipitation;
-    if rain <= 0. || round.weather_shelter_intents.is_empty() {
+    if round.weather_shelter_intents.is_empty() {
         return;
     }
     let mut claims: Vec<_> = round
@@ -321,10 +321,26 @@ pub(super) fn review(
                 && person.travel_target == Some(w.target)
                 && !person.travel_for_intent
                 && person.motion_cause == motion::MotionCause::Weather;
-            let protected = rain + f64::EPSILON < w.release_threshold
-                || held.contains(id)
-                || world.custody.holds(id)
-                || world.custody.is_escorting(id)
+            let held_back =
+                held.contains(id) || world.custody.holds(id) || world.custody.is_escorting(id);
+            let releasing = rain <= 0. || rain + f64::EPSILON < w.release_threshold;
+            // A saved walk can reach the old wall node *after* the rain
+            // stops. Keep the reservation and its clock. Only reconnect
+            // the active shelter walk, never a new errand on the same feet.
+            if releasing && owns_walk && !held_back {
+                let c = &world.characters[id];
+                if c.state.movement.as_ref().is_some_and(|m| {
+                    m.path.last() == Some(&w.target) && (ground.legacy)(c.position_m(), &m.path)
+                }) && standing(ground, w.target, false)
+                {
+                    check_walk(ground, nav, world, round, id);
+                }
+            }
+            if rain <= 0. {
+                return None;
+            }
+            let protected = releasing
+                || held_back
                 || (!owns_walk
                     && (person.phase != Phase::Idle || world.characters[id].is_walking()));
             Some((

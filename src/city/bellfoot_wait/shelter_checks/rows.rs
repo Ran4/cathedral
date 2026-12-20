@@ -256,6 +256,203 @@ fn bellfoot_keeps_the_street_and_does_not_send_the_back_row_through_its_neighbou
 
 // Preserve the last metre and the visit after the walk. These exercise
 // real streets and the deployed nav grid, with an occupied middle aisle.
+
+#[test]
+fn bellfoot_street_beyond_the_return_never_sends_the_walker_back_to_the_mouth() {
+    let nav = nav();
+    let seat = point([33.93, -166.625]);
+    let bend = point([31.375, -176.625]);
+    let errand = point([31.625, -178.625]);
+    let others: Vec<_> = full_rows(&nav).into_iter().filter(|q| *q != seat).collect();
+    for feet in [&[][..], &others] {
+        let mut path = vec![bend, errand];
+        assert!(lead(&nav, seat, &mut path, WaitingLeg::Leaving, feet));
+        assert!(path.ends_with(&[bend, errand]));
+        let mut previous = seat;
+        let mut length = 0.;
+        for b in path {
+            assert!(b.z <= previous.z && nav.segment_walkable_exact(previous, b));
+            assert!(
+                feet.iter()
+                    .all(|q| distance_to_leg(previous, b, *q) >= 0.70)
+            );
+            length += previous.distance(b);
+            previous = b;
+        }
+        assert!(length < 13.);
+    }
+
+    // Same corner from the other aisle. Its street diagonal passes
+    // through an occupied bay even though the nav cells are clear.
+    let a = point([33.875, -163.625]);
+    let q = point([32.625, -171.625]);
+    assert!(distance_to_leg(a, bend, q) < 0.35);
+    let mut path = vec![bend, errand];
+    aisles::past_return(&nav, a, &mut path, &[]);
+    assert_eq!(path, [bend, errand]);
+    aisles::past_return(&nav, a, &mut path, &[q]);
+    assert!(path.ends_with(&[bend, errand]));
+    path.insert(0, a);
+    for pair in path.windows(2) {
+        assert!(nav.segment_walkable_exact(pair[0], pair[1]));
+        assert!(distance_to_leg(pair[0], pair[1], q) >= 0.85);
+    }
+}
+
+#[test]
+fn bellfoot_joins_the_free_side_of_the_first_basket_before_the_occupied_row() {
+    let nav = nav();
+    let visitor = point([36.795, -168.941]);
+    let neighbour = point([36.246, -168.31]);
+    let basket = point([BASKETS[0].0 as f64, BASKETS[0].1 as f64]);
+    let bays = [
+        [38.25, -170.3125],
+        [38.25, -171.625],
+        [36.625, -171.625],
+        [38.25, -173.625],
+    ]
+    .map(point);
+    for (a, b) in [
+        ([36.172, -169.030], [38.25, -171.625]),
+        ([35.552, -168.653], [36.625, -175.625]),
+        ([36.106, -167.256], [38.25, -173.625]),
+    ] {
+        let start = point(a);
+        let target = point(b);
+        let mut occupants = vec![neighbour, visitor];
+        occupants.extend(bays.into_iter().filter(|q| *q != target));
+        let mut path = vec![target];
+        assert!(lead(
+            &nav,
+            start,
+            &mut path,
+            WaitingLeg::Arriving,
+            &occupants
+        ));
+        assert_eq!(path.last(), Some(&target));
+        let mut a = start;
+        for b in path {
+            assert!(nav.segment_walkable_exact(a, b));
+            assert!(distance_to_leg(a, b, basket) > BASKETS[0].2 as f64 + 0.40);
+            for &q in &occupants {
+                assert!(
+                    distance_to_leg(a, b, q) + 1e-6 >= start.distance(q).min(0.7),
+                    "{a:?} to {b:?} by {q:?}"
+                );
+            }
+            if a.x == MIDDLE && b.x == MIDDLE {
+                assert!(a.distance(b) < 3.0);
+            }
+            a = b;
+        }
+    }
+}
+
+#[test]
+fn bellfoot_reconnects_the_old_wall_approach_once_even_without_more_rain() {
+    let nav = nav();
+    let seat = point([38.625, -175.625]);
+    let start = nav.node_point(563);
+    let mut path = vec![point([35.75, -165.125]), nav.node_point(562), seat];
+    let others = [
+        [36.05, -167.0],
+        [38.25, -173.625],
+        [37.50, -165.20],
+        [38.25, -166.75],
+    ]
+    .map(point);
+    assert!(aisles::legacy(start, &path));
+    assert!(lead(&nav, start, &mut path, WaitingLeg::Resuming, &others));
+    assert_eq!(path.last(), Some(&seat));
+    let mut a = start;
+    for (n, &b) in path.iter().enumerate() {
+        assert!(!aisles::legacy(a, &path[n..]));
+        assert!(nav.segment_walkable_exact(a, b));
+        for q in others {
+            assert!(distance_to_leg(a, b, q) >= 0.70, "{a:?} to {b:?} by {q:?}");
+        }
+        a = b;
+    }
+}
+
+#[test]
+fn bellfoot_opposing_walks_finish_and_the_street_outside_keeps_its_usual_step() {
+    use cathedral_sim::{ActorId, Character, Movement, ShelterMap, WALK_SPEED_MPS, World};
+    let nav = nav();
+    let mut map =
+        ShelterMap::from_json_str(include_str!("../../../../assets/world/shelters.json")).unwrap();
+    configure_waiting_ground(&mut map).unwrap();
+    let mut world = World::new();
+    world.shelters = std::sync::Arc::new(map);
+    let add = |world: &mut World, id: &str, from: Point, path: Vec<Point>| {
+        let mut c = Character::from_sheet(serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "control": "llm", "back_story": "", "location_description": "",
+            "position_m": { "x": from.x, "y": from.y, "z": from.z }
+        })).unwrap());
+        c.state.movement = Some(Movement {
+            exact_local: false,
+            path,
+            speed: WALK_SPEED_MPS,
+            gait_phase: 0.,
+            patrol: None,
+            choke_wait: 0.,
+        });
+        world.add_character(c);
+        ActorId::from_raw(id)
+    };
+    let gate = nav.node_point(563);
+    let left = point([36.625, -173.625]);
+    let right = point([38.25, -173.625]);
+    let mut arriving = vec![nav.node_point(562), left];
+    let mut leaving = vec![nav.node_point(562), gate];
+    assert!(lead(
+        &nav,
+        gate,
+        &mut arriving,
+        WaitingLeg::Arriving,
+        &[right]
+    ));
+    assert!(lead(
+        &nav,
+        right,
+        &mut leaving,
+        WaitingLeg::Leaving,
+        &[gate, left]
+    ));
+    let mut elsewhere = world.clone();
+    let a = add(&mut world, "in", gate, arriving);
+    let b = add(&mut world, "out", right, leaving);
+    let mut nearest = f64::INFINITY;
+    for _ in 0..180 {
+        world.step_movement(0.05, &nav, Some(gate));
+        let p = world.characters[&a].position_m();
+        let q = world.characters[&b].position_m();
+        nearest = nearest.min(p.distance(q));
+        assert!(clear_of_goods(p, p, 0.35) && clear_of_goods(q, q, 0.35));
+    }
+    eprintln!("Bellfoot opposing walks: {nearest:.4} m");
+    assert!(nearest > 0.35);
+    for (id, goal) in [(a, left), (b, gate)] {
+        assert!(!world.characters[&id].is_walking());
+        assert!(world.characters[&id].position_m().distance(goal) < 0.10);
+    }
+
+    // The same meeting in an ordinary street with and without the host
+    // geometry must give identical positions at every engine step.
+    let p = point([-215., -195.]);
+    let q = point([-215., -185.]);
+    add(&mut elsewhere, "north", p, vec![q]);
+    add(&mut elsewhere, "south", q, vec![p]);
+    let mut control = elsewhere.clone();
+    control.shelters = Default::default();
+    for _ in 0..130 {
+        elsewhere.step_movement(0.05, &nav, Some(p));
+        control.step_movement(0.05, &nav, Some(p));
+        assert_eq!(elsewhere.characters, control.characters);
+    }
+    assert!(elsewhere.characters.values().all(|c| !c.is_walking()));
+}
+
 #[test]
 fn bellfoot_detours_cover_both_directions_and_keep_the_public_route() {
     let nav = nav();
