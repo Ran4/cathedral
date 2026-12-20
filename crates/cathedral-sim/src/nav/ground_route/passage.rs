@@ -2,7 +2,7 @@
 //! another triangle at one vertex, or sharing XZ with it, grants no access.
 
 use super::geometry::{Face, Interval, ROUNDING_M, mix};
-use super::{Block, Crossing, DVec2, Edge, Kind, Leg, Mask, Pose, Report, Scene, body, xz};
+use super::{Block, Crossing, Edge, Kind, Leg, Mask, Pose, Report, Scene, body, xz};
 
 struct Visit<S, L> {
     face: Face<S, L>,
