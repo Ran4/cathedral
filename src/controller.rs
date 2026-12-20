@@ -39,6 +39,9 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
+#[cfg(test)]
+mod ground_support;
+
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
 ///
