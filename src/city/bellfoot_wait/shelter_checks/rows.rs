@@ -307,11 +307,11 @@ fn bellfoot_street_beyond_the_return_never_sends_the_walker_back_to_the_mouth() 
     let a = point([33.875, -163.625]);
     let q = point([32.625, -171.625]);
     assert!(distance_to_leg(a, bend, q) < 0.35);
-    let mut path = vec![bend, errand];
+    let mut path = tail.clone();
     aisles::past_return(&nav, a, &mut path, &[]);
-    assert_eq!(path, [bend, errand]);
+    assert_eq!(path, tail);
     aisles::past_return(&nav, a, &mut path, &[q]);
-    assert!(path.ends_with(&[bend, errand]));
+    assert!(path.len() > tail.len() && path.ends_with(&tail));
     path.insert(0, a);
     for pair in path.windows(2) {
         assert!(nav.segment_walkable_exact(pair[0], pair[1]));
