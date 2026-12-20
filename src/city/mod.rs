@@ -33,6 +33,8 @@ pub(crate) mod pillory;
 mod plan;
 mod post_mill;
 pub(crate) mod puppet_booth;
+#[cfg(test)]
+mod quay_ground;
 mod ravens;
 mod reed_poles;
 mod route_boards;
