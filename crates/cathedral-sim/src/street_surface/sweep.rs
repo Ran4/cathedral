@@ -126,7 +126,11 @@ impl Column {
                 continue;
             }
             let p = if axis == 0 { [self.x, v] } else { [v, self.x] };
-            if !plan.pads.iter().any(|pad| pad.bounds.near(p, reach)) {
+            if !plan
+                .approaches
+                .iter()
+                .any(|landing| landing.match_cut(p, reach))
+            {
                 continue;
             }
             if *points >= MAX_POINTS {
@@ -183,8 +187,8 @@ pub(super) fn generate(plan: &Plan<'_>, edges: &Edges<'_>) -> Result<Draft> {
             lines.push(Line::new(rotate(pair[0].xz), rotate(pair[1].xz), false));
         }
     }
-    for landing in &plan.pads {
-        for (a, b) in sides(landing.pad.xz) {
+    for pad in &plan.pads {
+        for (a, b) in sides(pad.xz) {
             lines.push(Line::new(rotate(a), rotate(b), false));
         }
     }
@@ -248,7 +252,7 @@ pub(super) fn generate(plan: &Plan<'_>, edges: &Edges<'_>) -> Result<Draft> {
     }
     // These are two bounded passes, before the union of boundary cuts.
     // An inserted point can therefore never leave a T-junction.
-    if !plan.pads.is_empty() {
+    if !plan.approaches.is_empty() {
         for i in 1..cols.len() {
             let (left, right) = cols.split_at_mut(i);
             right[0].match_cuts(&left[i - 1], plan, axis, &mut points)?;
