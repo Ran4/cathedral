@@ -1,0 +1,236 @@
+//! Host-side delivery for the in-memory River trial. No regional default,
+//! permanent support ids, save changes or street-graph edits.
+
+use super::{CityPlan, foundations as f, gates, plan, terrain_binding, wall_ground as w};
+use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
+use bevy::prelude::*;
+use cathedral_sim::{
+    NavData, Office, WorldClock,
+    street_surface::{StreetSurface, Xz},
+    terrain::{Profile, Terrain},
+};
+
+mod patches;
+mod seats;
+pub(crate) const STREET: cathedral_sim::street_surface::SupportId = terrain_binding::STREET;
+pub(crate) const BALCONY: u32 = 0x3000_0082;
+
+// A named solid with its original XZ footprint. The closure from the
+// foundation to the original shell may extend down, never out into the lane.
+pub(crate) struct Shell {
+    pub id: u32,
+    pub polygon: Vec<Vec2>,
+    pub lift: f32,
+    pub bottom: f32,
+}
+
+pub(crate) struct Site {
+    pub street: StreetSurface,
+    pub shells: Vec<Shell>,
+    pub gate: w::Barrier,
+    pub store: w::SolidFit,
+    pub balcony: [Vec3; 2],
+    pub balcony_lift: f32,
+    pub ground_box: [Vec3; 2],
+    pub profile: Profile,
+}
+
+fn portal(plan: &CityPlan, field: &Terrain, nav: &NavData) -> w::WallPlan {
+    use w::{Gate::River, Part};
+    let c = nav.node_xz(28)[1];
+    let request = w::GateRequest {
+        gate: River,
+        support: STREET,
+        pad_id: 28,
+        blend_m: 5.0,
+        lane: Some([c - 2., c + 2.]),
+    };
+    let p = w::plan(
+        &w::WallInput {
+            city: plan,
+            gates: &[request],
+            ring: false,
+            solid_id: &|part| {
+                Some(w::SolidId(match part {
+                    Part::Flank(River, n) => 0x4000_0000 + u64::from(n),
+                    Part::Store(River) => 0x4000_0010,
+                    Part::Barrier(River) => 0x4000_0011,
+                    _ => return None,
+                }))
+            },
+        },
+        |q| field.sample(q),
+    )
+    .expect("River lane between actual tower and wall solids");
+    assert_eq!(p.gates.len(), 1);
+    let ends = p.gates[0].approaches().unwrap();
+    assert_eq!(ends.outside, [[-366., -96.625], [-366., -92.625]]);
+    eprintln!(
+        "M2_PORTAL {:?} y={} lane_only=true",
+        ends, p.gates[0].seat.world_y
+    );
+    p
+}
+
+pub(crate) fn original_barrier(closed: bool) -> (DynamicBarrier, Transform) {
+    let field = Terrain::new(Profile::Flat).unwrap();
+    let wall = portal(&plan::load(), &field, &navigation());
+    barrier(closed, wall.gates[0].barrier.unwrap())
+}
+
+pub(crate) fn original_margin() -> super::CutMarginProfile {
+    super::cut_margin_profile(&plan::load())
+}
+
+pub(crate) fn navigation() -> NavData {
+    terrain_binding::streets()
+}
+
+pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
+    let city = plan::load();
+    let field = Terrain::new(profile).unwrap();
+    let wall = portal(&city, &field, nav);
+    let river = &wall.gates[0];
+    let gate = river.barrier.unwrap();
+    let store = river.store.unwrap();
+    assert_eq!(gate.bottom_y, river.seat.world_y as f32);
+    assert_eq!(
+        gate.bottom_y,
+        if profile == Profile::Flat { 0. } else { 0.8 }
+    );
+    let addresses = seats::prepare(&city, nav, profile, &field, with_1043);
+    let street = patches::assemble(&city, nav, profile, &addresses, river);
+    // This first delivery proves the straight approach, not the lateral
+    // extent of both moving leaves or the whole city-wall ring.
+    let section = river.approaches().unwrap();
+    assert_eq!(section.inside, [[-337., -96.625], [-337., -92.625]]);
+    for i in 0..=116 {
+        for j in 0..=16 {
+            let at = [
+                section.outside[0][0] + 0.25 * f64::from(i),
+                section.outside[0][1] + 0.25 * f64::from(j),
+            ];
+            let hit = street
+                .point_on(STREET, at)
+                .unwrap_or_else(|| panic!("River gap {at:?}"));
+            assert_eq!(
+                hit.world_y,
+                f64::from(gate.bottom_y),
+                "River grade at {at:?}"
+            );
+        }
+    }
+    let balcony = seats::balcony(&city);
+    let balcony_lift = addresses
+        .iter()
+        .find(|h| h.building == "omb_f0082")
+        .unwrap()
+        .datum_y as f32;
+    let mut shells = seats::fit(&city, nav, &field, &street, addresses, balcony);
+    for tower in &wall.masonry {
+        shells.push(Shell {
+            id: u32::try_from(tower.solid.0).unwrap(),
+            polygon: tower
+                .footprint
+                .iter()
+                .map(|[x, z]| Vec2::new(*x as f32, *z as f32))
+                .collect(),
+            lift: gate.bottom_y,
+            bottom: gate.bottom_y,
+        });
+    }
+    Site {
+        street,
+        shells,
+        gate,
+        store,
+        balcony,
+        balcony_lift,
+        profile,
+        ground_box: [
+            Vec3::new(super::GROUND_MIN_X, -1.2, super::GROUND_MIN_Z),
+            Vec3::new(super::GROUND_MAX_X, 0., super::GROUND_MAX_Z),
+        ],
+    }
+}
+
+// Use the same gate entities, clock and state transition as the game. With
+// no actors there is no clock drain to initialize them on the first frame.
+pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transform) {
+    let initial = if closed {
+        Office::Watch
+    } else {
+        Office::HighWick
+    };
+    let source = WorldClock::new(3600., initial, 1, 0.05);
+    let now = source.at(0.);
+    let clock = WorldClockState {
+        present: true,
+        day: now.day,
+        fraction: now.fraction,
+        brightness: source.brightness(0.),
+        weekday: now.weekday,
+        office: now.office,
+        ..default()
+    };
+    let mut app = App::new();
+    app.insert_resource(clock)
+        .init_resource::<Time<Real>>()
+        .init_resource::<gates::GateRuntime>()
+        .add_message::<SoundscapeCue>()
+        .add_systems(
+            Startup,
+            (
+                |mut commands: Commands| {
+                    gates::spawn_gate_mechanisms(
+                        &mut commands,
+                        &default(),
+                        &default(),
+                        &default(),
+                        &default(),
+                        &default(),
+                    );
+                },
+                gates::animate_gate_mechanisms,
+            )
+                .chain(),
+        );
+    app.update();
+    let world = app.world_mut();
+    let (b, tx) = world
+        .query::<(&DynamicBarrier, &Transform)>()
+        .iter(world)
+        .find(|(_, t)| t.translation.x == gate.x)
+        .unwrap();
+    let (barrier, mut pose) = (*b, *tx);
+    pose.translation.y += gate.bottom_y;
+    assert_eq!(barrier.active, closed);
+    assert_eq!(pose.translation.to_array(), gate.center());
+    assert_eq!(barrier.half_size.to_array(), gate.half_size());
+    let bar = gate.bar.unwrap();
+    let bar_y = world
+        .query_filtered::<&Transform, With<gates::RiverGateBar>>()
+        .single(world)
+        .unwrap()
+        .translation
+        .y
+        + gate.bottom_y;
+    assert_eq!(bar_y, if closed { bar.locked_y } else { bar.raised_y });
+    let leaves = world
+        .query_filtered::<&Transform, With<gates::GateLeaf>>()
+        .iter(world)
+        .filter(|t| t.translation.x == gate.x)
+        .map(|t| (t.rotation * Vec3::Z).x.abs())
+        .collect::<Vec<_>>();
+    assert_eq!(leaves.len(), 2);
+    assert!(
+        leaves
+            .iter()
+            .all(|s| if closed { *s == 0. } else { *s > 0.99999 })
+    );
+    eprintln!(
+        "M2_RIVER day={} fraction={} office={:?} closed={closed} xyz={:?} bar={bar_y} leaves={leaves:?}",
+        now.day, now.fraction, now.office, pose.translation
+    );
+    (barrier, pose)
+}

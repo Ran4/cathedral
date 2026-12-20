@@ -19,13 +19,13 @@ mod legacy;
 
 const PROFILES: [Profile; 3] = [Profile::Flat, Profile::A, Profile::B];
 // Pilot keys, independent of graph node and triangle numbering.
-const STREET: SupportId = SupportId(1);
+pub(super) const STREET: SupportId = SupportId(1);
 
 fn boundary(id: u32, xz: &[Xz], kind: EdgeKind) -> Boundary<'_> {
     Boundary { id, xz, kind }
 }
 
-fn streets() -> NavData {
+pub(super) fn streets() -> NavData {
     NavData::from_parts(
         include_str!("../../assets/world/navigation.json"),
         include_bytes!("../../assets/world/navigation.bin"),
@@ -37,7 +37,7 @@ fn terrain(profile: Profile) -> Terrain {
     Terrain::new(profile).expect("control net must cover the domain")
 }
 
-fn surface(label: &str, profile: Profile, input: &StreetInput<'_>) -> StreetSurface {
+pub(super) fn surface(label: &str, profile: Profile, input: &StreetInput<'_>) -> StreetSurface {
     sample_surface(label, profile, input, |_| {})
 }
 

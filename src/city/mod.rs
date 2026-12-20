@@ -48,6 +48,8 @@ pub(crate) mod tallage;
 mod terrain_binding;
 #[cfg(test)]
 mod terrain_mesh;
+#[cfg(test)]
+pub(crate) mod terrain_trial;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
