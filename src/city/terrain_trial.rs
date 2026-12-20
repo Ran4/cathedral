@@ -261,9 +261,91 @@ fn assemble_for(profile: Profile, nav: &NavData, scope: Scope, with_1043: bool) 
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct GateState {
+    pub river: Entity,
+    pub stone: Entity,
+    pub blocked: bool,
+    pub centre: [f32; 3],
+    pub bar_y: f32,
+    pub sine: [f32; 2],
+}
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub(crate) struct Settled(pub GateState);
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SettleGate;
+
+pub(crate) fn read_gate(world: &mut World) -> GateState {
+    gates::trial::read(world, true)
+}
+
+impl View {
+    pub(crate) fn install(self, app: &mut App) {
+        let now = clock_for(self.closed);
+        app.insert_resource(self).insert_resource(now).add_systems(
+            PostStartup,
+            (
+                gates::trial::place,
+                gates::animate_gate_mechanisms,
+                |world: &mut World| {
+                    let gate = gates::trial::read(world, false);
+                    eprintln!("M2_INITIAL_GATE {gate:?}");
+                    world.insert_resource(Settled(gate));
+                },
+            )
+                .chain()
+                .in_set(SettleGate)
+                .before(bevy::transform::TransformSystems::Propagate),
+        );
+    }
+}
+
 // Use the same gate entities, clock and state transition as the game. With
 // no actors there is no clock drain to initialize them on the first frame.
-pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transform) {
+#[test]
+fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
+    for profile in [Profile::Flat, Profile::A, Profile::B] {
+        for closed in [false, true] {
+            let mut app = App::new();
+            let view = View::new(profile, closed);
+            let lift = if matches!(profile, Profile::Flat) {
+                0.0
+            } else {
+                0.8
+            };
+            let expected = lift + if closed { 3.25_f32 } else { 7.82_f32 };
+            app.add_plugins(bevy::transform::TransformPlugin)
+                .init_resource::<Time<Real>>()
+                .init_resource::<gates::GateRuntime>()
+                .add_message::<SoundscapeCue>()
+                .add_systems(Startup, |mut commands: Commands| {
+                    gates::spawn_gate_mechanisms(
+                        &mut commands,
+                        &default(),
+                        &default(),
+                        &default(),
+                        &default(),
+                        &default(),
+                    );
+                })
+                .add_systems(Update, gates::animate_gate_mechanisms);
+            view.install(&mut app);
+            for _ in 0..2 {
+                app.update();
+                let first = app.world().resource::<Settled>().0;
+                let actual = read_gate(app.world_mut());
+                assert_eq!(first, actual);
+                assert_eq!(actual.blocked, closed);
+                assert_eq!(actual.bar_y, expected);
+                assert_ne!(actual.river, actual.stone);
+            }
+        }
+    }
+}
+
+fn clock_for(closed: bool) -> WorldClockState {
     let initial = if closed {
         Office::Watch
     } else {
@@ -271,7 +353,7 @@ pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transf
     };
     let source = WorldClock::new(3600., initial, 1, 0.05);
     let now = source.at(0.);
-    let clock = WorldClockState {
+    WorldClockState {
         present: true,
         day: now.day,
         fraction: now.fraction,
@@ -279,7 +361,10 @@ pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transf
         weekday: now.weekday,
         office: now.office,
         ..default()
-    };
+    }
+}
+pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transform) {
+    let clock = clock_for(closed);
     let mut app = App::new();
     app.insert_resource(clock)
         .init_resource::<Time<Real>>()
@@ -337,7 +422,7 @@ pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transf
     );
     eprintln!(
         "M2_RIVER day={} fraction={} office={:?} closed={closed} xyz={:?} bar={bar_y} leaves={leaves:?}",
-        now.day, now.fraction, now.office, pose.translation
+        clock.day, clock.fraction, clock.office, pose.translation
     );
     (barrier, pose)
 }

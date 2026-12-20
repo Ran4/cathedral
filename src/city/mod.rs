@@ -608,8 +608,17 @@ fn build_city(
         &city_materials,
         &plan,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
-    gate_fires::spawn(&mut commands, &mut meshes, &mut materials, &city_materials);
+    gate_fires::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &city_materials,
+        #[cfg(test)]
+        trial,
+    );
     route_boards::spawn_route_boards(
         &mut commands,
         &asset_server,
@@ -9284,6 +9293,7 @@ fn build_fortifications(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     for (start, end) in plan
         .wall_polygon_xz
@@ -9385,7 +9395,14 @@ fn build_fortifications(
         );
     }
 
-    build_gatehouses(commands, meshes, materials, collision_world);
+    build_gatehouses(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
     gates::spawn_gate_mechanisms(
         commands,
         &meshes.cube,
@@ -9508,6 +9525,7 @@ fn build_gatehouses(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let houses = [
         (
@@ -9532,12 +9550,26 @@ fn build_gatehouses(
         ),
     ];
     for (name, center, size) in houses {
-        spawn_box_named(commands, meshes, &materials.limestone, center, size, name);
+        #[cfg(test)]
+        let visual = if let Some(view) = trial
+            && name == "River Gate upper store"
+        {
+            assert_eq!(
+                view.site().store.bottom_y,
+                center.y - size.y * 0.5 + view.site().gate.bottom_y
+            );
+            center + Vec3::Y * view.site().gate.bottom_y
+        } else {
+            center
+        };
+        #[cfg(not(test))]
+        let visual = center;
+        spawn_box_named(commands, meshes, &materials.limestone, visual, size, name);
         spawn_mesh_named(
             commands,
             &meshes.pyramid,
             &materials.slate,
-            Transform::from_translation(center + Vec3::Y * 5.7).with_scale(Vec3::new(
+            Transform::from_translation(visual + Vec3::Y * 5.7).with_scale(Vec3::new(
                 size.x * 0.72,
                 3.2,
                 size.z * 0.72,

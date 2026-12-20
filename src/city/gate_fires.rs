@@ -65,6 +65,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
     materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
 ) {
     let iron = meshes.add(basket());
     let wood = meshes.add(billets());
@@ -75,6 +76,18 @@ pub(super) fn spawn(
     });
     for (i, (gate, at)) in BASKETS.into_iter().enumerate() {
         let base = Transform::from_xyz(at.x, GROUND, at.z);
+        #[cfg(test)]
+        let (base, at) = if let Some(view) = trial
+            && gate == "River Gate"
+        {
+            let lift = Vec3::Y * view.site().gate.bottom_y;
+            (
+                Transform::from_translation(base.translation + lift),
+                at + lift,
+            )
+        } else {
+            (base, at)
+        };
         commands.spawn((
             Name::new(format!("{gate} iron fire basket")),
             Mesh3d(iron.clone()),
