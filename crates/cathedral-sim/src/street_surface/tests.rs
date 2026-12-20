@@ -1,5 +1,7 @@
 use super::*;
 
+mod g2t;
+
 const STREET: SupportId = SupportId(3);
 const HIGH: SupportId = SupportId(11);
 const OUTER: [Xz; 5] = [[-8., -8.], [8., -8.], [8., 8.], [-8., 8.], [-8., -8.]];
@@ -558,6 +560,10 @@ fn sample_pilot([x, z]: Xz, h: [f64; 5]) -> Option<[f64; 3]> {
 }
 
 fn pilot(h: [f64; 5], spacing: f64) -> StreetSurface {
+    pilot_with(h, spacing, approach::Selection::Standard)
+}
+
+fn pilot_with(h: [f64; 5], spacing: f64, selection: approach::Selection) -> StreetSurface {
     // Measured XZ at the two frontages, 1.45 m across and 1.25 m out.
     let f82 = [
         [-316.82379881, -98.42160829],
@@ -669,7 +675,7 @@ fn pilot(h: [f64; 5], spacing: f64) -> StreetSurface {
         ground(445, &west_refs, spacing * 1.5),
         ground(31, &cut_refs, spacing),
     ];
-    StreetSurface::build(
+    build::build(
         &StreetInput {
             patches: &patches,
             edges: &edges,
@@ -677,6 +683,7 @@ fn pilot(h: [f64; 5], spacing: f64) -> StreetSurface {
             links: &[],
         },
         |q| sample_pilot(q, h),
+        selection,
     )
     .unwrap()
 }
@@ -955,7 +962,7 @@ mod g2 {
 
     fn flat_box(pads: &[Pad<'_>], grade: f64, spacing: f64) -> StreetSurface {
         let ring = [[-4., -1.], [4., -1.], [4., 1.], [-4., 1.], [-4., -1.]];
-        StreetSurface::build(
+        build::build(
             &StreetInput {
                 patches: &[ground(1, &ONE, spacing)],
                 edges: &[border(1, &ring, EdgeKind::Limit)],
@@ -963,6 +970,7 @@ mod g2 {
                 links: &[],
             },
             |[x, _]| Some([-3. + grade * x, grade, 0.]),
+            approach::Selection::OriginalG2,
         )
         .unwrap()
     }
@@ -1152,6 +1160,17 @@ mod g2 {
         pitch: f64,
         forced: Option<(f64, f64)>,
     ) -> (StreetSurface, f64) {
+        frontage_with(f, w, field, pitch, forced, approach::Selection::OriginalG2)
+    }
+
+    fn frontage_with(
+        f: Frontage,
+        w: usize,
+        field: Field,
+        pitch: f64,
+        forced: Option<(f64, f64)>,
+        selection: approach::Selection,
+    ) -> (StreetSurface, f64) {
         let [a, b] = f.wall;
         let delta = sub(b, a);
         let d = delta.map(|v| v / length(delta));
@@ -1243,7 +1262,7 @@ mod g2 {
         let inner = [EdgeRef::forward(1), EdgeRef::forward(2)];
         let outer = [EdgeRef::reversed(2), EdgeRef::forward(3)];
         let deck = [EdgeRef::forward(4)];
-        let mesh = StreetSurface::build(
+        let mesh = build::build(
             &StreetInput {
                 patches: &[
                     Patch {
@@ -1272,6 +1291,7 @@ mod g2 {
                 links: &[],
             },
             |q| Some(sample(q)),
+            selection,
         )
         .unwrap();
         (mesh, level)
@@ -1361,6 +1381,14 @@ mod g2 {
         );
     }
 
+    pub(super) fn forced_courtyard(selection: approach::Selection) -> f64 {
+        let f = PILOT[1];
+        let (mesh, y) = frontage_with(f, 1, Field::B, 0.25, Some((2.719188704, 1.)), selection);
+        close(point(&mesh, f.stop).world_y, y, 2e-7);
+        close(mesh.point_on(HIGH, f.stop).unwrap().world_y, y + 4.25, 1e-6);
+        maximum(&mesh, STREET)
+    }
+
     #[test]
     fn both_door_visits_and_the_return_to_the_cartway_are_continuous() {
         // The intermediate nodes of each of these eight runs are collinear
@@ -1382,7 +1410,7 @@ mod g2 {
             [0.8, 2.8, 5.3, 1.458844, 5.501367],
             [0.8, 4.05, 8.1, 2.769029, 8.280973],
         ] {
-            let mesh = pilot(h, 1.);
+            let mesh = pilot_with(h, 1., approach::Selection::OriginalG2);
             let mut last = [-353.375, -94.625];
             let mut edges = 0;
             let mut metres = 0.;
