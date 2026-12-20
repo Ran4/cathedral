@@ -232,3 +232,62 @@ fn zero_leg_wait_patrol_and_independent_intent_survive() {
     assert_eq!(*last_seen, Vec3::new(-8.625, WALK_Y + 3.0, -343.375));
     scene.reread(&mut world, WALKING, &marks);
 }
+
+#[test]
+fn bertran_same_waypoint_distinguishes_volume_and_passage_without_partial_lift() {
+    // The branch to 1046 crosses this saved leg 76 mm before target 9.
+    // The intersection alone says nothing about a change of support.
+    fn reject(side: Side, point: Point<'_>, error: Fault) -> Result<(), Fault> {
+        if side == Side::Target && point.waypoint == Some(9) {
+            assert_eq!(point.field, &body("p001b"));
+            let target = Vec3::new(-286.44866562790764, WALK_Y + 3.0, -92.62935618603129);
+            assert!(point.at.distance(target) < 1e-8);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    let mut old = street_world();
+    old.add_character(bertran());
+    let mut lifted = old.clone();
+    let mut scene = Survey {
+        passage: clear_street,
+        ..Default::default()
+    };
+    let (marks, report) = scene.upgrade(&mut lifted, WALKING).unwrap();
+    assert_eq!(report.legs, 135);
+    assert_eq!(marks.tracks[&body("p001b")].steps[9].via, Via::Street);
+    let verify = |scene: &Survey, expected: Fault| {
+        for (original, saved) in [(&old, None), (&lifted, Some(&marks))] {
+            let mut candidate = original.clone();
+            let mut round = Round::new();
+            fault(
+                scene.apply(&mut candidate, &mut round, WALKING, saved),
+                Side::Target,
+                body("p001b"),
+                Some(9),
+                expected.clone(),
+            );
+            assert_eq!(&candidate, original);
+            assert_eq!(round, Round::default());
+        }
+    };
+    scene.check = |s, p, _| reject(s, p, Fault::MissingVolume);
+    verify(&scene, Fault::MissingVolume);
+    scene.check = |s, p, _| reject(s, p, Fault::AmbiguousVolume);
+    verify(&scene, Fault::AmbiguousVolume);
+
+    scene.check = Survey::default().check;
+    scene.passage = |leg| {
+        let via = clear_street(leg)?;
+        reject(leg.side, leg.end, Fault::MissingPassage)?;
+        Ok(via)
+    };
+    verify(&scene, Fault::MissingPassage);
+    scene.passage = |leg| {
+        let via = clear_street(leg)?;
+        reject(leg.side, leg.end, Fault::AmbiguousPassage)?;
+        Ok(via)
+    };
+    verify(&scene, Fault::AmbiguousPassage);
+}

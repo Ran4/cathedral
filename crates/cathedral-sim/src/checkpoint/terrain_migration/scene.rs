@@ -154,9 +154,14 @@ pub enum Fault {
     InvalidSample,
     WrongHeight,
     BlockedInterval,
+    MissingVolume,
+    AmbiguousVolume,
     BlockedVolume { obstacle: String },
+    MissingPassage,
+    AmbiguousPassage,
     BlockedLeg { obstacle: String },
     MissingCartHistory { possible_obstacle: Option<String> },
+    AmbiguousCartHistory { possible_obstacle: Option<String> },
     WrongDirection,
     MissingIndex,
     AmbiguousIndex,
@@ -244,6 +249,9 @@ pub trait Scene<S, L> {
 
     /// Require a verified footprint for this trip and load from this world.
     /// Never extend the leader's heading backwards or reuse a live trail.
+    /// Use MissingCartHistory if no trail can be established and
+    /// AmbiguousCartHistory for competing trails. Keep possible obstacles
+    /// separate from proven hits.
     fn cart(&self, _cart: Cart<'_, S, L>) -> Result<(), Fault> {
         Err(Fault::MissingCartHistory {
             possible_obstacle: None,
@@ -258,10 +266,15 @@ pub trait Scene<S, L> {
     /// Check the exact proposed pose, including real body volume, active
     /// barriers and headroom. For Air also prove free continuation. For
     /// non-body anchors check the named attachment and local interval.
+    /// Return MissingVolume for absent coverage, AmbiguousVolume for competing
+    /// volumes and BlockedVolume for an actual obstruction. This also applies
+    /// to Flying, which has no support sample.
     fn check(&self, side: Side, point: Point<'_>, binding: Binding<S>) -> Result<(), Fault>;
 
     /// Check the full swept leg, including mask and permitted direction.
     /// The height of the endpoints never exempts a leg from this call.
+    /// Return MissingPassage or AmbiguousPassage for absent or competing
+    /// ordered crossings. Preserve WrongDirection and BlockedLeg separately.
     fn passage(&self, leg: Leg<'_, S, L>) -> Result<Passage<S, L>, Fault>;
 
     /// Resolve the saved slot in its own model, then look up its stable key

@@ -402,3 +402,58 @@ fn invalid_source_duplicate_or_omitted_fields_and_postflight_failure_never_succe
     ));
     assert_eq!(live, original);
 }
+
+#[test]
+fn stone_cart_missing_or_ambiguous_trail_never_replaces_the_loaded_world() {
+    let mut world = travellers();
+    let mut round = Round::new();
+    let clock = crate::WorldClock::new(3600.0, crate::Office::Dayspring, 1, 0.05);
+    round.seed(&mut world, &map().0, 0.0, &clock);
+    let home = ActorId::from_raw("player");
+    let door = map().0.node_point(31);
+    world.household_doors = Arc::new(BTreeMap::from([(home.clone(), door)]));
+    let before = (world.clone(), round.clone());
+    let key = Field::new(Role::Cart, "lantern_stone_gate", 0);
+    let mut scene = road_scene();
+    fault(
+        scene.apply(&mut world, &mut round, WALKING, None),
+        Side::Frozen,
+        key.clone(),
+        None,
+        Fault::MissingCartHistory {
+            possible_obstacle: None,
+        },
+    );
+    assert_eq!(world, before.0);
+    assert_eq!(round, before.1);
+
+    // Independent source evidence, but competing final trails for one load.
+    // The target check runs after the detached copy-on-write edits.
+    scene.cart = |cart| {
+        assert_eq!(cart.team.leader_id.as_str(), "rlant");
+        assert!(cart.team.load.contains(&crate::CartLoadKind::GrainSacks));
+        if cart.side == Side::Frozen {
+            return Ok(());
+        }
+        assert!(cart.leader.is_some());
+        assert_eq!(cart.world.characters["rlant"].position_m().y, WALK_Y + 3.0);
+        Err(Fault::AmbiguousCartHistory {
+            possible_obstacle: None,
+        })
+    };
+    let (mut candidate, mut jobs) = before.clone();
+    fault(
+        scene.apply(&mut candidate, &mut jobs, WALKING, None),
+        Side::Target,
+        key,
+        None,
+        Fault::AmbiguousCartHistory {
+            possible_obstacle: None,
+        },
+    );
+    assert_eq!(candidate.household_doors[&home], door + Vec3::Y * 3.0);
+    assert_eq!(world.household_doors[&home], door);
+    assert_eq!(world, before.0);
+    assert_eq!(round, before.1);
+    assert_eq!(jobs.road_carts(&candidate), round.road_carts(&world));
+}

@@ -447,3 +447,67 @@ fn cut_virtual_margin_is_replaced_once_by_final_contact() {
     );
     scene.reread(&mut world, WALKING, &marks);
 }
+
+#[test]
+fn identical_granne_poses_do_not_infer_flight_clearance_from_ground_contact() {
+    // 63_granne_mark and 63_granne_flyg share XYZ, yaw and pitch.
+    let at = Vec3::new(-16.610000610351562, 0.9019999504089355, 252.6580047607422);
+    let original = with_player(at, 3.5796353816986084);
+    let mut walking = original.clone();
+    let mut flying = original.clone();
+    let ground = HostPose {
+        pitch: 0.27106708,
+        flying: false,
+    };
+    let flight = HostPose {
+        flying: true,
+        ..ground
+    };
+    let mut scene = Survey {
+        lift: 0.0,
+        ..Default::default()
+    };
+    let (on, _) = scene.upgrade(&mut walking, ground).unwrap();
+    let (air, _) = scene.upgrade(&mut flying, flight).unwrap();
+    assert_eq!(on.tracks[&player()].start, Binding::On(STREET));
+    assert_eq!(air.tracks[&player()].start, Binding::Flying);
+    assert_eq!(walking, original);
+    assert_eq!(flying, original);
+    fault(
+        scene.apply(&mut flying, &mut Round::new(), flight, Some(&on)),
+        Side::Target,
+        player(),
+        None,
+        Fault::StaleBinding,
+    );
+
+    scene.check = |side, point, binding| {
+        if binding == Binding::Flying && side == Side::Frozen {
+            assert_eq!(point.field, &player());
+            return Err(Fault::MissingVolume);
+        }
+        Ok(())
+    };
+    scene.reread(&mut walking, ground, &on);
+    let mut legacy = original.clone();
+    fault(
+        scene.upgrade(&mut legacy, flight),
+        Side::Frozen,
+        player(),
+        None,
+        Fault::MissingVolume,
+    );
+    scene.check = |_, _, binding| match binding {
+        Binding::Flying => Err(Fault::AmbiguousVolume),
+        _ => Ok(()),
+    };
+    fault(
+        scene.apply(&mut flying, &mut Round::new(), flight, Some(&air)),
+        Side::Target,
+        player(),
+        None,
+        Fault::AmbiguousVolume,
+    );
+    assert_eq!(legacy, original);
+    assert_eq!(flying, original);
+}
