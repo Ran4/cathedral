@@ -1,4 +1,4 @@
-Status: 2026-12-19 · M0 bildbas och genomförandeplan. Par 29–31 köade, Bellfoot i prov. M5 godkänt för kartläggning. Integration, oberoende granskning och slutbeslut återstår.
+Status: 2026-12-20 · M0 bildbas och genomförandeplan. Bellfoot verifierad i M1B på `82d1af7`. Gradine återstår. M5–M10 har kartlagts inför senare beslut. Huvuduppgiften och slutgranskningen är öppna.
 
 # Vertikalitet i Ombreval
 
@@ -19,8 +19,11 @@ intill huset. Låt det finnas enstaka stora öppningar som förtjänar sin bredd
   `/home/ran/src/rust/cathedralbevy/features/vertikalitet/M2_samordning.md`. Läs det egna avsnittet.
 * **Bildpar och kostnad** beskrivs i `/home/ran/src/rust/cathedralbevy/features/vertikalitet/KORNING.md`.
   `/home/ran/src/rust/cathedralbevy/features/vertikalitet/kameror.tsv` innehåller vanliga utvecklingsvyer.
-  Arbetsmaterial finns privat i `/tmp/cathedral-vertical-20261219-smRFIY/dev`. Saknas katalogen kan samma register
-  användas på en godkänd bas med identisk spelkod.
+  Arbetskopiorna ligger under `/home/ran/tmp/cathedralbevy/vertikalitet`.
+  Börja med `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter/m0-aktiva-bilder.tsv`
+  för återfunna M0-bilder och `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter`
+  för de nya omproven. Efter avbrottet saknas en del bilder och sparningar.
+  Fyll bara de luckor som berör nästa ingrepp, på senast godkända bas.
 
 ## M0 · Vad som styr arbetet
 

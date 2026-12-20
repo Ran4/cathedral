@@ -1,4 +1,4 @@
-Status: 2026-12-19 · Anropsgränser avtalade för par 29–31. Bellfoot under prov. Övrig inkoppling, privata bakprov och eventuell ombakning kräver samordning.
+Status: 2026-12-20 · Bellfoot verifierad på `82d1af7` med oförändrad mark. Gradine, kommande inkopplingar och privata bakprov kräver separat samordning.
 
 # M2 · En stad i körbara steg
 
@@ -16,6 +16,7 @@ orkestratören innan någon ägares kod tas in. Samma startordning i
 | Tillfälle | Innehåll | Måste visas innan nästa steg |
 |---|---|---|
 | 1 | M1B Bellfoot inklusive reservationer, med M2:s lokala koppling. `14d18b6` ger trappan. `3be1ffd` korrigerar exportjämförelsen. M2 inkopplat i `534c330`. Typ i testet korrigerad i `ccd5ba0`, här `3cf9134`. | Båda huvudlinjerna och retur, väder bara här, B01/B02, skydd och äldre sparning. Hela markexporten oförändrad. |
+| Efter 1 | Efter separat klartecken tar M2 sex Original på samma godkända Bellfoot-binär. Sex separata starter, 075 torr från start. Håll de äldre sex med våt 075 åtskilda. | Bildägaren granskar före inkoppling av bildspråket. Efter dess egna prov tas nya föreunderlag i Original inför husbytet. |
 | 2 | M1A med M1B:s frågor före formvalet. | H11, H01, H05, H15, V01, X01, X02, C01 och E03. Jämför fästpunkter, ljus, tak och exakt samma avtryck. Upprepa tillfälle 1. |
 | 3 | M3B med egna väggsnitt och bevarad Saint Maren. | I04/I05, I07/I10/I11, R03, Edes rutt, dörrar, krita och oförändrad mark. Upprepa tillfälle 1–2. |
 | 4 | Frys gemensam bas inklusive M1A:s verkliga fasader. Prova Gradine ensam och Gaunt ensamt i var sin privat kopia av samma bas. | Ägarmärkt diff per kontur, cell, grafkant, sparning, sikt och öppning. Först samråd även om privat ombakning. |
@@ -63,7 +64,7 @@ den sneda bron. Vid intrång omprövas formen före inkoppling.
 stolpar till och med övre vaktdörrens beslag med `bellfoot`, inklusive
 bindbjälkar. Värden behåller väggar, takbrädor, bakdörr, lyktor, anslag och
 batchslut. Återställ penslar. Stolpe 329 sänks från Y 3,85 till 2,26,
-med samma XZ. P03 och P04 på X 40,50 står nu still vid Z −162,948 och
+med samma XZ. P03 och P04 på X 40,50 stannade i M0 vid Z −162,948 och
 −164,052. Gå efteråt rakt upp och ned även här, lika väl som på X 41,40
 i P06/P07. 42 stigningar till Y 8,71. Mellanplan 4,20. Gå båda hållen
 genom sidoreturen, förbi fönster X 42,25 med indrag för X > 41,55 och
@@ -405,3 +406,119 @@ fungera. Två rättningar är inlagda. Omprov återstår.
   (33 / −171) ligger utanför den sociala portiken. Prova inbjudan,
   nekad dubbel inbjudan och återställd gest efter uppehåll som tidigare.
   Behåll samma personer, regler och ordning i provet.
+
+### Bellfoot · verifierad deletapp 2026-12-20
+
+**Vald version**
+
+`82d1af7bced5f891aa9371a3fd97d05ceff5bee0` återtar
+enbart ljusförsöket `50ea2a6`. Hela trädet är identiskt med `e0c3cbf`.
+Det nya bygget −55r gav samma program byte för byte som −49r,
+SHA-256 `040128f25ea76dc96bde078a6ed8a9dd5197a4d3e8eb66c350abfbf4cb4a9748`.
+Ingen ombakning. Gradine och dess regnytor är fortsatt avstängda.
+
+**Samlad acceptans**
+
+På `82d1af7` gav `vertikalitet-20261220-56r-bellfoot-acceptans`
+2 613 godkända ordinarie prov och inga provfel. Cargo gav 0. Jobbet
+gav 1 när den privata loggläsaren missade 82 svar med mellanliggande
+simuleringsloggar. −56k knöt varje namn till ett enda utfall på rätt
+mål, stämde av alla målsummor och avvisade 14 skadade exempel. Först
+därefter körde −56s enbart `slow::`. Alla 36 godkändes. Totalt 2 649
+unika godkända prov. De nio manuella undantagen kördes aldrig.
+Fall per mål, tider, källor och undantag finns i
+`/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter/56r-acceptans.md`.
+−49r gav 46 godkända riktade prov. −50r till −52r visar den valda
+spelversionen i rörelse. −53r och −54r avser det separata ljusförsöket
+och jämförelsen med −49r. De äldre bildserierna före avbrottet är
+delvis återfunna. Bevara deras koppling till den då körda versionen.
+
+**Gång och bärning**
+
+Båda huvudlinjerna X 40,50 och X 41,40 fungerar
+uppåt och nedåt. I −51r gick BA och BB från mark via båda övre nivåerna
+tillbaka till mark utan flyg. Kroppens Y var 0,902 / 5,102 / 9,612.
+Återanvänd `city::walking_levels::tests::movement::` och
+`city::tests::the_cut_collides_exactly_the_riser_and_the_bollards`.
+Alla 1 848 markavtryck stämmer i ordning, även 326–339. Trappan med
+murarna håller gränsen med 248 solider och 10 746 trianglar. Lyktan
+tillför 68 trianglar i befintliga material. Hela staden i −49r hade
+2 310 entiteter med geometri, 2 114 189 trianglar i de unika modellerna
+samt 2 319 solider.
+
+**Regn och anspråk**
+
+De två öppna och två täckta lägena från första
+provet stämmer nu. Kontrollera `bellfoot_rain_distinguishes_the_porch_the_walk_and_the_light_slot`
+och `bellfoot_waiters_share_the_real_rain_surface_and_the_eighteen_slot_indices`.
+De 18 platserna behåller index, ägare och tidsvillkor över omläsning.
+Vid en fortsatt skur får olämpliga lägen ett lokalt omval. Kontrollera
+`rain_replaces_only_bad_claims_and_a_saved_clear_interval_expires_on_time`
+och `simultaneous_claims_stay_apart_and_the_full_roof_has_no_node_fallback`.
+
+* I −37 nådde alla 18 skyddet efter omläsning. I −52r hade Z206
+  17 anspråk och ingen framme. Det klarnade. I Z208 var anspråken
+  släppta men sju personer var kvar i gångarna. Z209 var tom. En ny
+  skur gav 18 anspråk och 11 anlända vid Z216. Minsta avstånd mellan
+  mål var 1,261 m. Minsta marginal till öppet vid lodrätt regn var
+  0,470 m vid de avlästa ankomsterna. Se `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter/52r-tak.tsv`.
+* Skilj de 13 återläsningarnas motorsteg från senare bilder. I T105 var
+  två gående 0,155 m från varandra vid steg 26. Första närliggande
+  sparpunkten i −37 är från steg 28 och mäter 0,297 m. I T109 stod två
+  personer 0,403 m isär. V29_1 visade två par fötter från sidan. Båda
+  fortsatte. Vid korgen i V44–45 i −38 kom Tobin ut med Corin bakom.
+* I −52r gick spelaren tre turer in och ut på X 37,50. I Z212 var
+  Gude Tarn 0,503 m från spelaren på samma höjd. Bara sparning finns
+  där. Orsaken till den första kortare returen är okänd. Nästa tur gick
+  hela vägen in. Vid olika höjd räcker ett avstånd i XZ inte för att
+  påvisa ett kroppsmöte.
+
+**Inbjudan och dagsljus**
+
+Marknadsprovet för #100 gav inträde vid
+Wickmarket och tio i skydd vid Bellfoot. För den positiva kontrollen
+i portiken används `the_two_real_roofs_share_one_invitation_until_a_dry_spell`
+och faktisk gång. I −37 In3–5 syns Segwins gest vid (38,56 / −159),
+inträdet och återblicken. I −45 gav T106 och T115 inbjudan vid Z −157,50
+respektive −159. T117 hade värden utanför bild. Jämför verkliga armlägen,
+till exempel F15 i −39, F14 i −42 och F13 i −45. Gestflaggan kan vara
+kvar medan handen sänks.
+
+Två oberoende läsare såg bättre kontakt i entrén med högst 410 000 lumen
+och inre halvvinkel 0,40 rad (`5e23680`). Armen och ansiktets riktning är
+lättare att följa. En masklik skugga, namn över handen och otydlig gest
+i vissa vinklar kvarstår. Vid klart väder och på natten är entréns
+dagsljus släckt. −47 hade fler långsamma rutor än föregående omgång.
+Sex hela regnfönster om 15 s i −47 och −52r vid samma ljusnivå gav
+629 respektive 622 rutor, median 116,40 respektive 116,10 ms och
+p95 284,53 respektive 214,62 ms under 40 %-taket. Spridningen tillåter
+ingen säker slutsats om den enskilda ljuskällans kostnad.
+
+**Natt och vägval**
+
+I −50r föredrog två läsare tänd lykta från båda
+håll. P87 uppför visar tre steg. I P88 nedför syns två kanter innan
+övergången försvinner. Räcket kan uppfattas som stängt. U16:s bild
+visar rörelse medan sparningen redan ligger vid räcket. U17 är ett
+avsiktligt stopp. I −54r gick spelaren ned och runt hörnet i P94–P97
+med båda ljuskäglorna. Två andra läsare fick ett något tydligare första
+fotfäste med 2,24 m, men ingen hittade ut på planet tidigare. Den runda
+ljuskanten blev skarpare. Behåll 2,20 m med halvvinklarna 0,34 och
+0,42 rad. Planet och den äldre entrétröskeln är ännu svåra att urskilja
+i nattregn. Från gatan såg vi inget bart glas eller spill under balken.
+Den blå ytan i P25 är absidens äldre mosaik. Se
+`/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter/54r-nattkant.md`.
+
+**Namn och handling**
+
+Namn döljs när de nya däcken eller träreturens
+steg verkligen skymmer. Äldre visning genom mur eller sten kan kvarstå.
+D79 (0°/+15°) visar ett namn vid bildens nederkant och D82
+(106,37°/−82,22°) ett namn över bröstningen utan erbjudande genom
+steget. Q89–90 visar järnbandet i räcket. Vaktdörren ligger bakom
+till höger. I BB0 i −51r syntes ett erbjudande till p0067 över gatsten.
+Personen var nära i båda intilliggande sparningar. I W24–25 gick det
+att sudda strecket medan handerbjudandet gällde någon bakom kameran.
+Vid V44–45 gjordes ingen överlämning. Behåll ordinarie fokus. Kontrollera
+`bellfoot_chalk_offer_and_action_agree_across_the_walk_and_leave_old_marks_alone`
+och `bellfoot_hands_cannot_trade_through_either_walk_and_can_meet_on_one_level`.

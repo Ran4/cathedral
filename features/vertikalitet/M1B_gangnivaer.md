@@ -121,7 +121,8 @@ Båda versionerna har 10 746 trianglar och 248 solider i trappan inklusive
 båda murarna. Lyktan i nedersta stolpens järnband tillför separat 68 trianglar
 i befintliga material och ingen ny solid. I −54r var medianen för bildtiden
 över nio mätfönster per version 96,04 ms vid 2,20 m och 96,50 ms vid 2,24 m.
-Den samlade acceptansen har ännu inget resultat. Gradines bro, mark, regnytor,
+Se samlad acceptans på `82d1af7` under Bellfoot i
+`/home/ran/src/rust/cathedralbevy/features/vertikalitet/M2_samordning.md`. Gradines bro, mark, regnytor,
 sparprov och gemensamma bakning återstår.
 
 ## 2 · Gradine, från stenfot till sned träbro

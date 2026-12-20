@@ -1,4 +1,4 @@
-Status: 2026-12-19 · Körbar bildbas före första speländringen. Efterbilder, kritik och slutbedömning återstår.
+Status: 2026-12-20 · M0 före speländringarna och delvis återfunna bilder. Aktiv arbetsrot och omprov för Bellfoot. Slutbedömning återstår.
 
 # Från verklig promenad till jämförbart bildpar
 
@@ -32,27 +32,68 @@ ett tak eller avsats visar utsikt. Bara sammanhängande gång visar åtkomst.
 | dusk01 | Lykttändning, regn 0,45, W08–W11 och flera återbesök. |
 | night01 | Sen kväll i regn, främst kontroll av hur mycket som försvinner. |
 
-Bilder och sidodata finns under `/tmp/cathedral-vertical-20261219-smRFIY/dev`, exempelvis
-`/tmp/cathedral-vertical-20261219-smRFIY/dev/narrow01/logs/latest_session/screenshots/H11.png`.
-Serien street01 finns i `/tmp/cathedral-vertical-20261219-smRFIY/dev/cathedral-vyer-street01-ZvBuyZHd`.
-Där finns också faktisk körplan, logg, privat konfiguration och privata
-sparpunkter. Spara alltid en ny körning vid omprov. Lämna andra körningar
-och vanliga spelfiler orörda. Inga privata data, loggar eller bilder i Git.
+## Aktiv provyta efter avbrottet
+
+Använd `/home/ran/tmp/cathedralbevy` som tillfällig rot. Arbetskopior
+finns i `/home/ran/tmp/cathedralbevy/vertikalitet`. M2 sparar nya låsta
+indata under `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/plan/aktiv` och
+körningar i egna underkataloger till `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/bevis`.
+Jobbkvitton och pinnade hjälpare ligger kvar på tjänstens vanliga platser.
+Håll alla privata bilder, loggar, inställningar och sparningar utanför Git.
+
+För äldre vyer börjar man i `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/rapporter/m0-aktiva-bilder.tsv`.
+Den pekar på de 180 återfunna filerna i den nya arbetsytan. Av 177 unika
+bildlägen var 151 användbara vid den första läsningen. Tabellen skiljer
+full tidigare kontrollsumma från prefix och namnkoppling. En ny hash
+bekräftar vilka byte vi har nu. Bevara den tidigare graderingen av beviset.
+
+Fullt urval med luckor finns i `/home/ran/tmp/cathedralbevy/underlag/evidence/m2/historik/m0/utdrag-2/oppna.tsv`.
+De 134 återfunna kroppsraderna av 238 beställda ligger i
+`/home/ran/tmp/cathedralbevy/underlag/evidence/m2/historik/m0/utdrag-2/kropp.tsv`.
+En utskrift kan visa var någon stod. För återläsning behövs en riktig
+sparning. Ta nödvändiga kompletteringar i Original på sista godkända
+version före respektive ändring och ange spelkod, binär och tid.
+Lämna historiken i `/home/ran/src/rust/cathedralbevy/logs/cathedral-recovery-20261220`
+orörd. De fyra undanhållna promenaderna ingår inte i det öppna urvalet.
+
+### Historiska sökvägar
+
+Före avbrottet låg utvecklingsbilderna i `/tmp/cathedral-vertical-20261219-smRFIY/dev`.
+Exempel var `/tmp/cathedral-vertical-20261219-smRFIY/dev/narrow01/logs/latest_session/screenshots/H11.png`
+och `/tmp/cathedral-vertical-20261219-smRFIY/dev/cathedral-vyer-street01-ZvBuyZHd`.
+De adresserna hör enbart till den första mätningen.
 
 ## Tjänstejobb för efterbilder
 
-Följande är innehåll **inne i** ett granskat och låst tjänstejobb efter
-bygge med `cargo build --offline --locked --bin cathedralbevy`. Sätt
-`revision` till godkänd full revision och `binary_sha` till kontrollsumman
-från det bygget. `private` är en egen befintlig privat katalog under
-`/tmp`. `before` är förekörningen. Vid ny bas utelämnas `--mot`.
+Nedanstående exempel hör hemma **inne i** ett granskat och låst
+tjänstejobb. Lås `revision` till aktuell full revision och `binary_sha`
+till kontrollsumman från det godkända tjänstebygget. Redovisa även
+byggrevisionen om anvisningar eller verktyg ändrats sedan dess.
+`name` är ett nytt jobbnamn. Kör först på en godkänd bas utan `before`.
+När en fullständig förekörning finns, ange dess absoluta körkatalog i
+`before` för efterbilder. En enstaka återfunnen PNG räcker inte för `--mot`.
 
 ```bash
+export TMPDIR=/home/ran/tmp/cathedralbevy
+export UV_CACHE_DIR=/home/ran/tmp/cathedralbevy/uv-cache
 v=/home/ran/src/rust/cathedralbevy/features/vertikalitet
-before=/tmp/cathedral-vertical-20261219-smRFIY/dev/narrow01
+umask 077
+private=/home/ran/tmp/cathedralbevy/underlag/evidence/m2/bevis/${name:?}
+mkdir "$private" || exit 1
+mot=()
+if [[ -n ${before:-} ]]; then
+    mot=(--mot "$before")
+fi
 CATHEDRAL_VIEW_ROOT="$private" bash "$v/privat.sh" "$revision" "$binary_sha" \
-    narrow01 --mot "$before" --id H11 G05 G06
+    narrow01 "${mot[@]}" --id H11 G05 G06
 ```
+
+Utan `CATHEDRAL_VIEW_ROOT` skapas en ny privat körkatalog direkt
+under `/home/ran/tmp/cathedralbevy`. En angiven förälder ska redan
+finnas, vara absolut och kanonisk och ligga i samma rot. Ange
+den nya katalogen som skrivs efter `VERTICAL_RUN=` när en körning
+ska läsas. Själva arbetsroten är ingen körning. En sessionslänk
+fungerar om den pekar inom just den körningen.
 
 `/home/ran/src/rust/cathedralbevy/features/vertikalitet/privat.sh` skickar inga jobb. Det kräver
 tjänstens cgroup och huvudrot, kontrollerar revision och binär före och
@@ -70,32 +111,53 @@ Frys även jämförelsens register och förebilder. Läs jobbets logg och
 resultat, inklusive kvot 40000/100000 och burst 0.
 
 ```bash
-uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
-  scripts/capped_verification/worker.py submit --run-name "$name" \
-  --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
+export TMPDIR=/home/ran/tmp/cathedralbevy
+export UV_CACHE_DIR=/home/ran/tmp/cathedralbevy/uv-cache
+root=/home/ran/src/rust/cathedralbevy
+cd "$root" || exit 1
+runner=/home/ran/src/rust/cathedralbevy/features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
+uv --cache-dir "$UV_CACHE_DIR" run --no-project --offline python -I -B \
+  "$root/scripts/capped_verification/worker.py" submit --run-name "$name" \
+  --runner "${runner#"$root"/}"
 ```
 
 ## Urval och kontroll
 
-I tjänstejobbet är `after` den nya privata katalogen från `VERTICAL_RUN`.
-Verktyget `/home/ran/src/rust/cathedralbevy/features/vertikalitet/vyer.py` använder systemets Pillow
-för bildkontroll. Utelämna `--id` för hela serien. Använd olika jobb för
-att skapa underlag och för att sedan kontrollera det manuella urvalet.
+I det granskade körjobbet är `after` den nya privata katalogen från
+`VERTICAL_RUN`. Skapa granskningsmallen där före körjobbets slut. Verktyget
+`/home/ran/src/rust/cathedralbevy/features/vertikalitet/vyer.py`
+använder systemets Pillow för bildkontroll. Utelämna `--id` för hela
+serien. Kör själva jämförelsen i ett separat verifieringsjobb efter
+manuell granskning. Använd samma `v`, `TMPDIR` och `UV_CACHE_DIR` som
+vid körningen.
 
 ```bash
 view_tool() {
-    uv --cache-dir "$private/uv" run --no-project --offline --no-python-downloads \
+    uv --cache-dir "$UV_CACHE_DIR" run --no-project --offline --no-python-downloads \
         --python /usr/bin/python3 python -I -B "$v/vyer.py" "$@"
 }
 view_tool plan narrow01 --id H11 G05 G06
 view_tool urval narrow01 "$after" --id H11 G05 G06 > "$after/granskning.tsv"
-# Efter visuell granskning och sparat urval i efterkatalogen
-view_tool kontroll narrow01 "$after" --mot "$before" --id H11 G05 G06
 ```
 
-Kopiera granskningsmallen till `urval.tsv` i den nya körningen. Behåll
+När körningen är fri, gör en ny privat kopia för bedömningen. Behåll
+filernas inbördes lägen och se till att sessionslänken stannar i kopian.
+Kopiera mallen till `urval.tsv` i varje granskningskopia. Behåll
 filhashen. Sätt `ok` endast efter egen bildläsning. Märk t.ex. `skymd`,
 `oladdad`, `felmotiv`, `mork`, `kontroll` eller `stopp` med orsak.
+
+Lås indata och bedömning i nästa jobb. Låt `after` och i förekommande
+fall `before` nu peka på de granskade kopiorna. Använd samma funktion
+`view_tool` som ovan.
+
+```bash
+mot=()
+if [[ -n ${before:-} ]]; then
+    mot=(--mot "$before")
+fi
+view_tool kontroll narrow01 "$after" "${mot[@]}" --id H11 G05 G06
+```
+
 Underkänn även ett upprepat utsnitt där endast namn eller trafik skiljer.
 En rörelse kan vara mätbar även om motivet är skymt.
 
@@ -152,15 +214,25 @@ bevisyta. Ta nya bilder efter korrigering.
 
 ## Kostnad och synliga byten
 
-M0 `vertikalitet-20261219-09-bildtid` i
-`/tmp/cathedral-vertical-20261219-smRFIY/dev/perf01` använder `CATHEDRAL_PERF=plain` i samma privata
-morgonspel efter två uppvärmningsbilder. Behåll 40 %-taket.
+Historiskt använde M0-jobbet `vertikalitet-20261219-09-bildtid` i
+`/tmp/cathedral-vertical-20261219-smRFIY/dev/perf01`
+inställningen `CATHEDRAL_PERF=plain` i samma privata morgonspel efter två
+uppvärmningsbilder. För nya mätningar används den aktiva roten och samma
+40 %-tak.
 Gör två varv i följd i nedanstående ordning med `tp` till kropps-Y 0,91,
 `key Quote` och `sleep-sim 3` före varje mätning, `sleep-sim 2` efter.
 Stå still i 15 s verklig tid eller håll W i angiven simtid, kör inga
 bildtagningar under mätningen. Vinklar i grader. Lämna första och sista
 sekunden utanför varje mätfönster. Använd tiderna i körloggen och
 `perf_frames.jsonl`. Redovisa start och första dyra bilden separat.
+
+För Bellfoots senare omprov anger `t` i varje grupp sluttiden för första
+bildrutan. Summera följande bildtider framåt. Ta med bara hela rutor i
+varje mätfönster. Jämför samma fönsterlängd, väder, ståplats och ordning.
+Ange urvalet om en sekund i vardera änden tas bort. I −54r anges p95 på
+plats 1 + avrundat 0,95 × (n − 1) i stigande ordning. Vid annan metod
+anges även rang så att läsarna kan jämföra. Behåll de ursprungliga
+M0-värdena nedan som historik.
 
 | X / Z, yaw / pitch | Prov | M0 p50 ms båda varv | M0 p95 ms båda varv |
 |---|---|---|---|
