@@ -3,7 +3,7 @@
 //! part of a circuit. The space in the middle stays open to the old lamps.
 
 use super::{
-    joinery::{Builder, beam, block},
+    joinery::{Builder, at, beam, block, face, wrap},
     layout::{BELL, Floor, MID, PORCH, Run, Strip, WATCH},
     rails::Rail,
 };
@@ -11,7 +11,7 @@ use crate::{
     city::{MeshData, add_mouth_arch},
     controller::CollisionWorld,
 };
-use bevy::math::{Vec2, vec2, vec3};
+use bevy::math::{Vec2, Vec3, vec2, vec3};
 
 pub(in crate::city) fn bellfoot(
     stone: &mut MeshData,
@@ -89,6 +89,89 @@ pub(super) fn nosings(stone: &mut MeshData, p: Strip, bed: f32, top: f32, i: usi
         let bevel = if middle { 0.018 + off * 0.06 } else { 0.009 };
         block(stone, piece, bed, top, bevel);
     }
+}
+
+/// The outside stair is visible from the street on both sides and underneath.
+/// Keep the full soffit, the little rebate under the plank and both end cuts.
+pub(super) fn return_tread(b: &mut Builder<'_>, tread: Floor, i: usize, grain: f32) {
+    let p = tread.plan;
+    let bed = tread.y - 0.085;
+    let layer = |y| p.corners().map(|q| at(q, y));
+    let inset = |cut: f32, y| {
+        p.slice(true, cut, p.length(true) - cut)
+            .slice(false, cut, p.length(false) - cut)
+            .corners()
+            .map(|q| at(q, y))
+    };
+    b.oak_tint(0.65 + grain);
+    let foot = layer(tread.bottom);
+    let shoulder = layer(bed - 0.005);
+    face(b.wood, foot, 0.63);
+    wrap(b.wood, foot, shoulder, 0.86);
+    // The full underside of the plank closes the inset top of the riser.
+    wrap(b.wood, shoulder, inset(0.005, bed), 1.14);
+
+    // The next riser (or the stone landing) starts only 10 mm below the
+    // bed. Omit just the buried upright face, never the bevel above it.
+    let next = if i + 1 == Run::Outside.count() {
+        BELL[1]
+    } else {
+        Run::Outside.tread(i + 1)
+    };
+    let rim_y = tread.y - 0.012;
+    let backed = p.skew == 0.
+        && next.plan.skew == 0.
+        && next.plan.z1 == p.z0
+        && next.plan.x0 <= p.x0
+        && next.plan.x1 >= p.x1
+        && next.bottom <= bed
+        && next.y - 0.10 >= rim_y;
+    b.oak_tint(1.33 - grain);
+    let sole = layer(bed);
+    let rim = layer(rim_y);
+    let top = inset(0.012, tread.y);
+    face(b.wood, sole, 0.63);
+    for j in 0..4 {
+        let k = (j + 1) % 4;
+        if j != 0 || !backed {
+            // The first board presents its broad cut face to the crosswalk.
+            let shade = if j == 2 && i == 0 { 1.12 } else { 0.86 };
+            face(b.wood, [sole[j], rim[j], rim[k], sole[k]], shade);
+        }
+        let shade = if j == 0 { 0.64 } else { 1.14 };
+        face(b.wood, [rim[j], top[j], top[k], rim[k]], shade);
+    }
+    worn_oak(b.wood, top, i, grain);
+}
+
+/// Looking down the flight, the front bevel faces away and the next step
+/// hides all but the last few centimetres of the flat. Set the polish back
+/// from the arris. Feet enter from +X and straighten out after the turn.
+fn worn_oak(mesh: &mut MeshData, [a, b, c, d]: [Vec3; 4], i: usize, grain: f32) {
+    let turn = (1. - i as f32 * 0.25).max(0.);
+    let bias = ((i * 3 + i / 3) % 7) as f32 / 6.;
+    let centre = (a.x + b.x) * 0.5 + 0.16 * turn + 0.10 * (bias - 0.5);
+    let half = 0.52 + grain;
+    let left = vec3(centre - half, a.y, d.z - 0.025 - grain * 0.11);
+    let right = vec3(centre + half, a.y, c.z - 0.039 + bias * 0.013);
+    let origin = vec2(d.x + d.z, d.y);
+    let [a, b, c, d, l, r] = [
+        (a, 0.78),
+        (b, 0.82),
+        (c, 0.91 + 0.09 * turn),
+        (d, 0.94 - 0.06 * bias),
+        (left, 1.36 + 0.12 * bias),
+        (right, 1.47 - 0.10 * bias + 0.10 * turn),
+    ]
+    .map(|(p, shade)| {
+        let uv = (origin + vec2(p.x - d.x, d.z - p.z)) / 3.2;
+        mesh.vertex_shaded(p, Vec3::Y, uv, shade)
+    });
+    // Two interior vertices share all six triangles. The four edges still
+    // match the bevels exactly, including where the guard meets the tread.
+    mesh.indices.extend_from_slice(&[
+        a, d, l, d, c, l, l, c, r, c, b, r, b, a, r, r, a, l,
+    ]);
 }
 
 /// Long oak boards run towards the side stair. Stagger the butt joints

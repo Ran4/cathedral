@@ -183,6 +183,8 @@ impl Builder<'_> {
                     tread.y,
                     0.013,
                 );
+            } else if run == Run::Outside {
+                super::bellfoot::return_tread(self, tread, i, grain);
             } else {
                 self.oak_tint(0.65 + grain);
                 block(self.wood, p, tread.bottom, cap, 0.005);
