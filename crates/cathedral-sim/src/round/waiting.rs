@@ -3,7 +3,10 @@
 //! choosing or issuing a walk, not while waiting for the rain to finish.
 
 use super::*;
-use crate::{AVOID_PERSONAL_RADIUS_M, weather::WaitingGround};
+use crate::{
+    AVOID_PERSONAL_RADIUS_M,
+    weather::{WaitingGround, WaitingLeg},
+};
 
 fn point([x, z]: [f64; 2]) -> Vec3 {
     Vec3::new(x, WALK_Y, z)
@@ -23,10 +26,16 @@ fn via(ground: &WaitingGround, nav: &NavData, a: Vec3, b: Vec3) -> Option<Vec3> 
         .min_by(|p, q| (p.distance(a) + p.distance(b)).total_cmp(&(q.distance(a) + q.distance(b))))
 }
 
+// Leave a little room for the last step. Check the centre and the
+// shoulders of the actual body too, including when restoring an old walk.
+pub(super) fn standing(ground: &WaitingGround, p: Vec3, settled: bool) -> bool {
+    (ground.covered)(p) && (ground.standing_room)(p, if settled { 0.35 } else { 0.45 })
+}
+
 /// Check the way back as well. A valid public door can be reached with at
 /// most one turn, even when the nearest street node lies across a wall.
 pub(super) fn usable(ground: &WaitingGround, nav: &NavData, target: Vec3) -> bool {
-    (ground.covered)(target)
+    standing(ground, target, false)
         && nav.is_walkable(target.x, target.z)
         && (ground.clear)(target, target, nav.grid().agent_radius_m)
         && ground.entry_nodes.iter().any(|&n| {
@@ -38,14 +47,20 @@ pub(super) fn usable(ground: &WaitingGround, nav: &NavData, target: Vec3) -> boo
         })
 }
 
-/// Leave every unaffected street segment in place. Insert an aisle point
-/// only when a local segment would cut through an unbaked prop.
+/// Refine the connector to the waiting row and keep the street route.
+/// Retain the prop sweep for all approaches, including older return legs.
 pub(super) fn guide(
     ground: &WaitingGround,
     nav: &NavData,
     from: Vec3,
     path: &mut Vec<Vec3>,
+    leg: WaitingLeg,
 ) -> bool {
+    if let Some(lead) = ground.lead
+        && !lead(nav, from, path, leg)
+    {
+        return false;
+    }
     let mut a = from;
     let mut i = 0;
     while i < path.len() {
@@ -142,12 +157,17 @@ pub(super) fn check_walk(
     let Some(walk) = walker.state.movement.as_mut() else {
         return true;
     };
+    if let Some(lead) = ground.lead
+        && !lead(nav, a, &mut walk.path, WaitingLeg::Resuming)
+    {
+        return false;
+    }
     let Some(&next) = walk.path.first() else {
         return true;
     };
     planar_close(a, next)
         || (ground.clear)(a, next, nav.grid().agent_radius_m)
-        || guide(ground, nav, a, &mut walk.path)
+        || guide(ground, nav, a, &mut walk.path, WaitingLeg::Arriving)
 }
 
 pub(super) fn candidate(
@@ -240,16 +260,16 @@ pub(super) fn review(
     for ((can_change, incoming), id, intent, ground, owns_walk) in claims {
         let p = intent.target;
         let at = world.characters[id].position_m();
-        let safe = |q| {
-            (ground.covered)(q)
+        let safe = |q, settled| {
+            standing(ground, q, settled)
                 && (ground.clear)(q, q, nav.grid().agent_radius_m)
                 && kept
                     .iter()
                     .all(|other| other.distance_squared(q) >= AVOID_PERSONAL_RADIUS_M.powi(2))
         };
         if !can_change
-            || (safe(p)
-                && (incoming || safe(at))
+            || (safe(p, false)
+                && (incoming || safe(at, true))
                 && (!owns_walk || check_walk(ground, nav, world.characters.get_mut(id).unwrap())))
         {
             kept.push(p);

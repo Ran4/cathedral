@@ -9343,12 +9343,18 @@ fn apply_decision(
             if let Some(ground) = world.shelters.waiting_ground(intent.shelter) {
                 let arrived = position.distance(intent.target)
                     <= crate::nav::residents::SPOT_ARRIVAL_M
-                    && (ground.covered)(position);
+                    && waiting::standing(ground, position, true);
                 if !arrived
                     && !path.as_mut().is_some_and(|p| {
                         p.last()
                             .is_some_and(|end| planar_close(*end, intent.target))
-                            && waiting::guide(ground, nav, position, p)
+                            && waiting::guide(
+                                ground,
+                                nav,
+                                position,
+                                p,
+                                crate::weather::WaitingLeg::Arriving,
+                            )
                     })
                 {
                     // A partial connector is not a reservation. The normal
@@ -9480,7 +9486,13 @@ fn apply_decision(
                 .state
                 .movement
                 .as_mut()
-            && !waiting::guide(ground, nav, start, &mut walk.path)
+            && !waiting::guide(
+                ground,
+                nav,
+                start,
+                &mut walk.path,
+                crate::weather::WaitingLeg::Leaving,
+            )
         {
             world.characters.get_mut(id).unwrap().state.movement = None;
             let person = round.people.get_mut(id).unwrap();

@@ -12100,6 +12100,8 @@ mod waiting_ground {
     use super::*;
     use crate::{AVOID_PERSONAL_RADIUS_M, weather::WaitingGround};
     static FLOOR: WaitingGround = WaitingGround {
+        standing_room: |p, margin| p.z >= -176. + margin && p.z <= -164. - margin,
+        lead: None,
         covered: |p| p.x > 35.5 && p.x < 39.4 && p.z < -164. && p.z > -176.,
         clear: |_, _, _| true,
         alternate_xz: &[[38.625, -167.625], [36.625, -164.625], [38.625, -164.625]],
@@ -12214,6 +12216,41 @@ mod waiting_ground {
         let before = round.weather_shelter_intents.clone();
         waiting::review(&mut round, &mut world, &nav, 0.25, &BTreeSet::new());
         assert_eq!(round.weather_shelter_intents, before);
+    }
+
+    #[test]
+    fn a_saved_shower_preserves_settling_room_but_will_not_assign_the_edge() {
+        let (mut world, mut round, nav, index) = fixture();
+        let target = Vec3::new(36.625, WALK_Y, -164.46);
+        let at = Vec3::new(36.625, WALK_Y, -164.36);
+        let edge = Vec3::new(38.625, WALK_Y, -164.03);
+        assert!(waiting::usable(&FLOOR, &nav, target));
+        assert!(waiting::standing(&FLOOR, at, true));
+        assert!(!waiting::usable(&FLOOR, &nav, at));
+        assert!((FLOOR.covered)(edge) && !waiting::standing(&FLOOR, edge, true));
+        let present = add(&mut world, &mut round, "present", at);
+        let legacy = add(&mut world, &mut round, "legacy", edge);
+        round
+            .weather_shelter_intents
+            .insert(present.clone(), intent(index, target));
+        round
+            .weather_shelter_intents
+            .insert(legacy.clone(), intent(index, edge));
+        let saved = serde_json::to_vec(&round).unwrap();
+        let mut loaded: Round = serde_json::from_slice(&saved).unwrap();
+        waiting::review(&mut loaded, &mut world, &nav, 0., &BTreeSet::new());
+        assert_eq!(
+            loaded.weather_shelter_intents[&present],
+            intent(index, target)
+        );
+        let picked = loaded.weather_shelter_intents[&legacy];
+        assert!(waiting::usable(&FLOOR, &nav, picked.target));
+        assert!(
+            picked.target.distance(at) >= AVOID_PERSONAL_RADIUS_M
+                && picked.target.distance(target) >= AVOID_PERSONAL_RADIUS_M
+        );
+        assert_eq!(picked, intent(index, picked.target));
+        assert_eq!(world.characters[&legacy].position_m(), edge);
     }
 
     #[test]

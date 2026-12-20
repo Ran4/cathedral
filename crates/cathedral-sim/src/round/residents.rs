@@ -528,7 +528,13 @@ fn start_move(
     };
     if round.people[id].motion_cause == motion::MotionCause::Weather
         && let Some(ground) = waiting::departure(world, c.position_m())
-        && !waiting::guide(ground, nav, c.position_m(), &mut route.points)
+        && !waiting::guide(
+            ground,
+            nav,
+            c.position_m(),
+            &mut route.points,
+            crate::weather::WaitingLeg::Leaving,
+        )
     {
         return false;
     }
@@ -623,13 +629,14 @@ fn weather_tick(
                 .shelters
                 .waiting_ground(weather.intent.shelter)
                 .is_some_and(|ground| {
-                    !(ground.covered)(weather.intent.target)
+                    !waiting::standing(ground, weather.intent.target, false)
                         || !(ground.clear)(
                             weather.intent.target,
                             weather.intent.target,
                             nav.grid().agent_radius_m,
                         )
-                        || (!world.characters[id].is_walking() && !(ground.covered)(position))
+                        || (!world.characters[id].is_walking()
+                            && !waiting::standing(ground, position, true))
                         || !waiting::check_walk(ground, nav, world.characters.get_mut(id).unwrap())
                 });
         if invalid {
@@ -729,7 +736,15 @@ fn weather_tick(
         else {
             continue;
         };
-        if ground.is_some_and(|g| !waiting::guide(g, nav, position, &mut route.points)) {
+        if ground.is_some_and(|g| {
+            !waiting::guide(
+                g,
+                nav,
+                position,
+                &mut route.points,
+                crate::weather::WaitingLeg::Arriving,
+            )
+        }) {
             continue;
         }
         stop_owned(round, world, residents, id, r);

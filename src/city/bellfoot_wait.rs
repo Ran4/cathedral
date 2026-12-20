@@ -9,34 +9,204 @@ pub(super) const BASKETS: [(f32, f32, f32, f32); 2] = [
     (35.15 + 0.5, -171.1, 0.30, 0.36),
 ];
 
-use cathedral_sim::{Vec3 as Point, weather::WaitingGround};
+use cathedral_sim::{
+    NavData, Vec3 as Point, WALK_Y,
+    weather::{WaitingGround, WaitingLeg},
+};
 
-/// These are continuations of the two standing rows, not new baked slots.
-/// Keep the middle of the passage and the approach along the west wall open.
+/// Keep all eighteen original reservation indices. These offsets fill gaps
+/// beside the goods and under the return when the other approaches are busy.
 pub(super) static GROUND: WaitingGround = WaitingGround {
-    covered: |p| {
-        super::walk_rain_surface(p.x as f32, p.z as f32).is_some_and(|(y, material)| {
-            material != crate::weather::CoverMaterial::Open && (p.y as f32) < y - 0.15
-        })
-    },
+    covered,
+    standing_room,
+    lead: Some(lead),
     clear: clear_of_goods,
     alternate_xz: &[
-        [32.625, -167.625],
-        [36.625, -167.875],
-        [38.625, -167.875],
-        [36.625, -165.875],
-        [38.625, -165.875],
-        [36.625, -164.125],
-        [38.625, -164.125],
+        [33.93, -166.625],
+        [33.93, -168.30],
+        [33.93, -169.875],
+        [38.25, -166.75],
+        [38.25, -169.00],
+        [38.25, -170.3125],
+        [38.25, -171.625],
+        [38.25, -173.625],
+        [36.125, -168.60],
+        [35.625, -167.125],
+        [35.875, -165.625],
+        [36.825, -164.25],
     ],
     entry_nodes: &[563, 566],
     aisle_xz: &[
-        [37.625, -167.125],
-        [37.625, -169.625],
-        [37.625, -171.625],
-        [37.625, -173.625],
+        [37.50, -167.125],
+        [37.50, -169.625],
+        [37.50, -171.625],
+        [37.50, -173.625],
     ],
 };
+
+fn covered(p: Point) -> bool {
+    super::walk_rain_surface(p.x as f32, p.z as f32).is_some_and(|(y, material)| {
+        material != crate::weather::CoverMaterial::Open && (p.y as f32) < y - 0.15
+    })
+}
+
+const MIDDLE: f64 = 37.50;
+const RETURN: f64 = 33.21;
+const BEND: f64 = 33.375;
+
+/// The two sides of the porch have different circulation. Reserve the
+/// mouth and its splayed turn under the stairs, and a way to the baskets.
+/// The outer row changes sides behind the last bend. Check *head* cover
+/// at the edges too: the strip of daylight between stair and roof is real.
+fn standing_room(p: Point, margin: f64) -> bool {
+    let (x, z) = (p.x, p.z);
+    // Reserve the settling allowance at the basket as well as at the eaves.
+    // Once the person has stopped, measure the actual body instead.
+    let slack = 0.45 - margin;
+    let in_row = if x < 35.15 {
+        (x >= RETURN + 0.64 - slack && x < 34.0)
+            || (x <= BEND - 0.70 + slack && z <= -171.25 + slack)
+    } else if x < MIDDLE {
+        x >= 35.50
+            && x <= MIDDLE - 0.64 + slack
+            && (x <= 36.325 + slack || z < -170.0 + slack || z > -165.25 - slack)
+    } else {
+        x >= MIDDLE + 0.70 - slack
+            && z <= -166.725 + slack
+            && x <= if z <= -175.20 { 38.70 } else { 38.27 + slack }
+    };
+    if !in_row || !(-176.0..=-163.32).contains(&z) || x < 32.15 || !clear_of_goods(p, p, margin) {
+        return false;
+    }
+    // Within these rows the eaves are straight. The east row stays on
+    // the porch side of the slit until it is under the broad top landing.
+    [-margin, margin].into_iter().all(|dx| {
+        [-margin, margin]
+            .into_iter()
+            .all(|dz| covered(Point::new(x + dx, p.y + 0.8, z + dz)))
+    })
+}
+
+/// Both directions share the same bends. Keep the public street route up
+/// to the entrance. Only replace its connector inside the waiting area.
+fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> bool {
+    let Some(&next) = path.first() else {
+        return true;
+    };
+    let leaving = leg == WaitingLeg::Leaving;
+    let place = if leaving { from } else { *path.last().unwrap() };
+    let west = place.x < 34.45;
+    let inside = |p: Point| {
+        (p.y - WALK_Y).abs() <= 0.2
+            && p.z >= -176.5
+            && if west {
+                (31.90..34.45).contains(&p.x) && p.z <= -165.25
+            } else {
+                (35.15..39.95).contains(&p.x) && p.z <= -163.4
+            }
+    };
+    if !inside(place) {
+        return true;
+    }
+    // A resumed trip can still have the former long diagonal as its last
+    // step. Normally this is just a check of the next point, no path search.
+    if leg == WaitingLeg::Resuming
+        && (!inside(next)
+            || [MIDDLE, RETURN, BEND].contains(&next.x)
+            || (next.x == 36.125 && next.z == -164.875)
+            || (next == place && ((from.z - place.z).abs() <= 0.75 || from.distance(place) < 1.5)))
+    {
+        return true;
+    }
+
+    // A prior save may start a few centimetres inside a basket clearance.
+    // Escape towards the mouth before turning across the basket's face.
+    let radius = nav.grid().agent_radius_m;
+    let (bx, bz, br, _) = BASKETS[0];
+    let recovery = if from.z >= bz as f64
+        && from.distance(Point::new(bx as f64, WALK_Y, bz as f64)) < br as f64 + radius
+    {
+        Point::new(from.x, WALK_Y, bz as f64 + br as f64 + radius + 0.1)
+    } else {
+        from
+    };
+
+    // Only splice the local part after all its segments have passed.
+    // Local resident routes include their starting point, street walks do not.
+    let (start, end, at) = if leaving {
+        let i = path
+            .iter()
+            .position(|&p| !inside(p))
+            .unwrap_or(path.len() - 1);
+        (0, i, path[i])
+    } else {
+        let i = path.iter().rposition(|&p| !inside(p)).map_or(0, |k| k + 1);
+        (i, path.len(), if i > 0 { path[i - 1] } else { recovery })
+    };
+    let place = if leaving { recovery } else { place };
+    let mut branch = vec![at];
+    let mut add = |x, z| {
+        let q = Point::new(x, WALK_Y, z);
+        if branch.last().unwrap().distance(q) > 0.01 {
+            branch.push(q);
+        }
+    };
+    // Let a local correction of a bad old stop take a short, free step.
+    let short = inside(at)
+        && at.distance(place) < 1.5
+        && clear_of_goods(at, place, nav.grid().agent_radius_m);
+    if !short && west {
+        if at.x < 31.9 {
+            // West street: approach the exposed row side-on.
+            add(31.80, place.z);
+        } else {
+            // Under the return the row changes sides behind the bend.
+            let lane = |z| if z <= -170.875 { BEND } else { RETURN };
+            add(lane(at.z), at.z.min(-165.0));
+            if at.z >= -169.875 && place.z <= -170.875 {
+                add(RETURN, -169.875);
+                add(BEND, -170.875);
+            } else if at.z <= -170.875 && place.z >= -169.875 {
+                add(BEND, -170.875);
+                add(RETURN, -169.875);
+            }
+            add(lane(place.z), place.z);
+        }
+    } else if !short {
+        if inside(at) {
+            add(MIDDLE, at.z);
+        } else if at.x < 36.25 && place.z <= -165.25 {
+            add(36.125, -164.875);
+            add(MIDDLE, -165.125);
+        } else {
+            add(MIDDLE, -163.125);
+        }
+        // Turn at this bay. An early diagonal brushes the person in the
+        // preceding bay, particularly at the back below the light slit.
+        add(MIDDLE, place.z);
+    }
+
+    branch.push(place);
+    if leaving {
+        branch.reverse();
+    }
+    if recovery != from && start == 0 {
+        branch.insert(0, from);
+    }
+    if !branch.windows(2).all(|pair| {
+        nav.segment_walkable_exact(pair[0], pair[1]) && clear_of_goods(pair[0], pair[1], radius)
+    }) {
+        return false;
+    }
+    if leaving {
+        branch.pop();
+    }
+    if next != from || start != 0 {
+        branch.remove(0);
+    }
+    path.splice(start..end, branch);
+    true
+}
 
 /// Sweep the visitor's radius against the two baskets and the square corners
 /// of the crate. The baked street already accounts for the porch and stairs.
@@ -154,6 +324,7 @@ mod tests {
 
 #[cfg(test)]
 mod shelter_checks {
+    mod rows;
     use super::*;
     use crate::weather::PrecipitationOcclusionMap;
     use cathedral_sim::{NavData, ShelterMap, WALK_Y};
@@ -214,7 +385,20 @@ mod shelter_checks {
             .iter()
             .filter_map(|&(_, p)| (GROUND.covered)(p).then_some(p))
             .collect();
-        points.extend(GROUND.alternate_xz.iter().copied().map(point));
+        // The old seven additional points remain valid checks on the geometry.
+        // Some do not give a whole person enough room to wait.
+        points.extend(
+            [
+                [32.625, -167.625],
+                [36.625, -167.875],
+                [38.625, -167.875],
+                [36.625, -165.875],
+                [38.625, -165.875],
+                [36.625, -164.125],
+                [38.625, -164.125],
+            ]
+            .map(point),
+        );
         assert_eq!(points.len(), 18);
         for (i, &p) in points.iter().enumerate() {
             assert!(before[index].contains(p) && (GROUND.covered)(p));

@@ -1571,11 +1571,23 @@ impl Shelter {
     }
 }
 
+/// Only the local, ground-level connector at a designated rain shelter.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WaitingLeg {
+    Arriving,
+    Resuming,
+    Leaving,
+}
+
+type Lead = fn(&crate::NavData, Vec3, &mut Vec<Vec3>, WaitingLeg) -> bool;
+
 /// Host geometry for public waiting on the ground. This is rebound with the
 /// city, never serialized as part of a shelter, a slot, or a saved journey.
 #[derive(Debug)]
 pub struct WaitingGround {
     pub covered: fn(Vec3) -> bool,
+    pub standing_room: fn(Vec3, f64) -> bool,
+    pub lead: Option<Lead>,
     pub clear: fn(Vec3, Vec3, f64) -> bool,
     pub alternate_xz: &'static [[f64; 2]],
     pub entry_nodes: &'static [usize],
