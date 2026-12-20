@@ -352,9 +352,11 @@ impl Walker {
         let eye = camera.translation();
         assert_eq!(eye, start + Vec3::Y * EYE_OFFSET);
         let facing = camera.affine().transform_vector3(Vec3::NEG_Z);
-        let reading = w.get_resource::<Trial>().map(|t| {
+        let reading = w.get_resource::<Trial>().and_then(|t| {
             assert_eq!(t.tick, self.tick);
-            t.last.unwrap()
+            // The first render interval may be shorter than one fixed step.
+            assert_eq!(t.last.is_some(), self.tick != 0);
+            t.last
         });
         Sample {
             requested: w.resource::<Requested>().0,

@@ -68,7 +68,10 @@ fn release(nav: &NavData, name: &str, start: Vec2, driven: usize, should_exit: b
             }
         }
         let s = walk.step(w, if i == driven { "release" } else { "-" });
-        if i == 36 {
+        if driven == 0 {
+            assert_eq!(s.at.xz(), start);
+            assert_eq!(s.velocity.xz(), Vec2::ZERO);
+        } else if i == 36 {
             assert!(s.velocity.z > 7.999)
         }
         assert!(s.reading.unwrap().hit.is_none());
