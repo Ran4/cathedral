@@ -6,6 +6,30 @@ fn distance_to_leg(a: Point, b: Point, q: Point) -> f64 {
     q.distance(a + v * t)
 }
 
+// The navigation sweep uses square crate corners. The extra room beside
+// the goods is a distance, measured radially even at those corners.
+fn check_goods(nav: &NavData, a: Point, b: Point) {
+    let radius = nav.grid().agent_radius_m;
+    assert!(nav.segment_walkable_exact(a, b) && clear_of_goods(a, b, radius));
+    for (x, z, r, _) in BASKETS {
+        assert!(distance_to_leg(a, b, point([x as f64, z as f64])) >= 0.80 + r as f64);
+    }
+    let low = CRATE_CENTER - CRATE_SIZE * 0.5;
+    let high = CRATE_CENTER + CRATE_SIZE * 0.5;
+    for x in [low.x, high.x] {
+        for z in [low.z, high.z] {
+            assert!(distance_to_leg(a, b, point([x as f64, z as f64])) >= 0.80);
+        }
+    }
+    for p in [a, b] {
+        let q = point([
+            p.x.clamp(low.x as f64, high.x as f64),
+            p.z.clamp(low.z as f64, high.z as f64),
+        ]);
+        assert!(p.distance(q) >= 0.80, "{a:?} to {b:?} by {q:?}");
+    }
+}
+
 fn full_rows(nav: &NavData) -> Vec<Point> {
     let mut points: Vec<_> = nav
         .resident_places()
@@ -40,7 +64,7 @@ fn bellfoot_rows_clear_both_turns_the_shaft_and_the_goods_at_full_capacity() {
             "{p:?}"
         );
         assert!(seats[..i].iter().all(|other| p.distance(*other) >= 1.20));
-        assert!(clear_of_goods(p, p, 0.8));
+        check_goods(&nav, p, p);
         // The very narrow light slit is visible even though there is
         // another, taller roof on its far side.
         for k in 0..=18 {
@@ -136,8 +160,8 @@ fn bellfoot_final_legs_pass_the_other_seventeen_in_both_directions() {
         assert!(back.iter().eq(local.iter().rev().skip(1)));
         for (j, pair) in local.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
-            assert!(nav.segment_walkable_exact(a, b) && clear_of_goods(a, b, 0.80));
-            assert!(nav.segment_walkable_exact(b, a) && clear_of_goods(b, a, 0.80));
+            check_goods(&nav, a, b);
+            check_goods(&nav, b, a);
             for &q in &seats {
                 if p != q {
                     assert!(
