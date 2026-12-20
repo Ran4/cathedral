@@ -534,6 +534,31 @@ fn a_concave_house_and_a_mortared_door_are_not_resolved_by_an_average() {
 
 #[test]
 fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link() {
+    // Two separate dead ends. The opposite door stop is not a wall station.
+    let graph = NAV.adjacency();
+    for (id, node, neighbour) in [("omb_i0495", 3816, 5331), ("omb_f0148", 1320, 1321)] {
+        let door = NAV.door(id).unwrap();
+        assert_eq!((door.node, door.edge), (node, 3), "{id}");
+        assert_eq!(graph[node].len(), 1, "{id}");
+        assert_eq!(graph[node][0].to, neighbour, "{id}");
+        assert!(graph[neighbour].iter().any(|e| e.to == node), "{id}");
+    }
+
+    // Project the high corner onto the actual closing edge of omb_f0148.
+    let corner = building("omb_i0495").polygon[2].map(f64::from);
+    let opposite = &building("omb_f0148").polygon;
+    assert_eq!(opposite.len(), 4);
+    let start = opposite[3].map(f64::from);
+    let end = opposite[0].map(f64::from);
+    let edge = geometry::sub(end, start);
+    let fraction = geometry::dot(geometry::sub(corner, start), edge) / geometry::dot(edge, edge);
+    assert!(fraction > 0. && fraction < 1.);
+    let foot = geometry::lerp(start, end, fraction);
+    let gap = geometry::sub(corner, foot);
+    close(geometry::dot(gap, edge), 0., 1e-10);
+    close(geometry::len(geometry::sub(foot, start)), 5.965848, 1e-6);
+    close(geometry::len(gap), 1.061827, 1e-6);
+
     // Measured point levels for the J79 comparison. These three samples are
     // not a continuous terrain model and are never given to the street builder.
     for (profile, raw_expected, grade, adjusted, node, end, revised_grade) in [
@@ -590,9 +615,7 @@ fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link(
         close(locked.door.unwrap().sill_y - locked.world_y, 0.095, 1e-7);
         close(-a.rise / a.run, revised_grade, 0.00002);
         assert!(!a.review);
-        // Keep the high corner beside the other actual doorway in view.
-        let corner = p.boundaries[2].xz[0];
-        assert!(geometry::len(geometry::sub(corner, stop(1320).xz)) < 2.1);
+        assert_eq!(p.boundaries[2].xz[0], corner);
         let s = street_around(&p, t);
         let result = finish(&p, &s, &[]);
         if profile == GroundProfile::B {
@@ -601,7 +624,12 @@ fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link(
             assert_eq!(e.xz, Some(corner));
             close(e.comparison.unwrap()[1] - p.datum_y, 1.004661, 0.00002);
         } else {
-            assert!(result.is_ok(), "{result:?}");
+            let fit = result.unwrap();
+            close(
+                f64::from(fit.seats[0].highest_y) - p.datum_y,
+                0.961369,
+                0.00002,
+            );
         }
     }
 }
