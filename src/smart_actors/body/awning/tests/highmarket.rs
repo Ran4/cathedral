@@ -25,6 +25,7 @@ use sim::round::pie_basket::{IDONEA, Stage};
 use std::{path::PathBuf, time::Duration};
 
 mod approach;
+mod passage;
 use approach::View;
 
 // The opt-in fixture for a private drive. Never resolve a player save path.
@@ -202,6 +203,7 @@ fn the_shipped_highmarket_walks_in_under_real_rain_and_trades_again() {
         assert_eq!(dir.join("bell100.save").is_file(), seen[1]);
         println!("AWNING_100_FIXTURES={}", dir.display());
     }
+    passage::record_if_requested(&config);
 }
 
 fn stage(
