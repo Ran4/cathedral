@@ -264,22 +264,42 @@ fn bellfoot_street_beyond_the_return_never_sends_the_walker_back_to_the_mouth() 
     let bend = point([31.375, -176.625]);
     let errand = point([31.625, -178.625]);
     let others: Vec<_> = full_rows(&nav).into_iter().filter(|q| *q != seat).collect();
+    // The last turn around the masonry belongs to the street walk.
+    // An invented shortcut from the bend crosses the eroded corner.
+    assert!(!nav.segment_walkable_exact(bend, errand));
+    let tail = nav
+        .local_route(
+            bend,
+            errand,
+            cathedral_sim::nav::LocalPathBudget::CHANGE_SPOT,
+        )
+        .expect("free last metres to the food stall")
+        .points;
+    assert_eq!(tail.first(), Some(&bend));
+    assert_eq!(tail.last(), Some(&errand));
     for feet in [&[][..], &others] {
-        let mut path = vec![bend, errand];
+        let mut path = tail.clone();
         assert!(lead(&nav, seat, &mut path, WaitingLeg::Leaving, feet));
-        assert!(path.ends_with(&[bend, errand]));
+        assert!(path.ends_with(&tail));
         let mut previous = seat;
         let mut length = 0.;
         for b in path {
-            assert!(b.z <= previous.z && nav.segment_walkable_exact(previous, b));
+            assert!(
+                b.z <= previous.z && nav.segment_walkable_exact(previous, b),
+                "{previous:?} to {b:?}"
+            );
             assert!(
                 feet.iter()
                     .all(|q| distance_to_leg(previous, b, *q) >= 0.70)
             );
             length += previous.distance(b);
+            if b == bend {
+                assert!(length < 11.20);
+            }
             previous = b;
         }
-        assert!(length < 13.);
+        assert_eq!(previous, errand);
+        assert!(length < seat.distance(errand) + 1.25, "detour {length}");
     }
 
     // Same corner from the other aisle. Its street diagonal passes

@@ -12327,11 +12327,17 @@ mod waiting_ground {
             .unwrap();
         let start = nav.node_point(566);
         let old = nav.node_point(562);
-        let target = Vec3::new(38.625, WALK_Y, -175.625);
-        let mut claim = intent(index, target);
-        claim.below_since_days = Some(2.1);
+        // This fixture ends at -176, unlike the longer real landing.
+        // An edge stop is not eligible for a new approach while clearing.
+        let safe = Vec3::new(38.625, WALK_Y, -173.625);
+        let edge = Vec3::new(38.625, WALK_Y, -175.625);
+        assert!(waiting::standing(&DOOR, safe, false));
+        assert!(!waiting::standing(&DOOR, edge, false));
         let mut held = BTreeSet::new();
-        for key in ["shelter", "other", "talking"] {
+        for key in ["shelter", "other", "talking", "edge"] {
+            let target = if key == "edge" { edge } else { safe };
+            let mut claim = intent(index, target);
+            claim.below_since_days = Some(2.1);
             let id = add(&mut world, &mut round, key, start);
             round.weather_shelter_intents.insert(id.clone(), claim);
             set_route(&mut world, &id, vec![old, target]);
@@ -12351,14 +12357,15 @@ mod waiting_ground {
         world.current_weather = Some(WeatherSample::CLEAR);
         waiting::review(&mut round, &mut world, &nav, 1., &held);
         assert_eq!(round.weather_shelter_intents, before);
-        for (id, _) in before {
+        for (id, intent) in before {
+            let target = intent.target;
             let expected = if id == ActorId::from_raw("shelter") {
                 nav.node_point(563)
             } else {
                 old
             };
             let walk = world.characters[&id].state.movement.as_ref().unwrap();
-            assert_eq!(walk.path, [expected, target]);
+            assert_eq!(walk.path, [expected, target], "{id:?}");
             assert_eq!(round.people[&id].travel_target, Some(target));
         }
     }
