@@ -139,6 +139,10 @@ impl Panel {
     }
 
     pub fn band(&self, id: u32, q: DVec2, d: DVec2) -> Option<Band> {
+        self.clip(Source::Surface(id), q, d)
+    }
+
+    pub fn clip(&self, source: Source, q: DVec2, d: DVec2) -> Option<Band> {
         let mut time = Interval::FULL;
         let r = f64::from(expansion().x);
         let Bounds { lo, hi } = self.bounds;
@@ -157,12 +161,14 @@ impl Panel {
         }
 
         let mut band = Band {
-            id,
+            source,
+            can_bear: true,
             time,
             grade: self.gradient.length(),
             top: [Line::default(); 8],
             bottom: [Line::default(); 8],
             count: 0,
+            bottom_count: 0,
         };
         let mut add_axis = |gradient: DVec2| {
             if band.top[..band.count]
@@ -202,21 +208,67 @@ impl Panel {
                 add_axis(DVec2::new(0., rise / edge.y));
             }
         }
+        band.bottom_count = band.count;
         Some(band)
     }
 }
 
 #[derive(Debug)]
 pub(super) struct Band {
-    pub id: u32,
+    pub source: Source,
+    // The part of a clipped wall outside its walk cannot acquire the
+    // walk's permission just because both volumes have the same solid id.
+    pub can_bear: bool,
     pub time: Interval,
     pub grade: f64,
     top: [Line; 8],
     bottom: [Line; 8],
     count: usize,
+    bottom_count: usize,
 }
 
 impl Band {
+    pub fn to_bedrock(&mut self) {
+        self.bottom_count = 0;
+    }
+
+    pub fn with_underside(mut self, bottom: Self) -> Self {
+        self.bottom = bottom.bottom;
+        self.bottom_count = bottom.bottom_count;
+        self
+    }
+
+    pub fn wall(source: Source, time: Interval, bottom: f32, top: &[Line]) -> Self {
+        let mut band = Self {
+            source,
+            can_bear: false,
+            time,
+            grade: 0.,
+            top: [Line::default(); 8],
+            bottom: [Line::default(); 8],
+            count: top.len(),
+            bottom_count: 1,
+        };
+        band.top[..top.len()].copy_from_slice(top);
+        band.bottom[0].y = f64::from(bottom);
+        band
+    }
+
+    pub fn footing(&self, scene: &Scene<'_>) -> Option<Footing> {
+        if !self.can_bear {
+            return None;
+        }
+        match self.source {
+            Source::Surface(id) => Some(Footing {
+                support: scene.street.triangles()[id as usize].support,
+                bearing: Face::Triangle(id),
+                via: None,
+            }),
+            Source::Solid(key, _) => scene.solid_footing(key),
+            Source::Edge(_) => None,
+        }
+    }
+
     pub fn upper(&self, t: f64) -> f64 {
         self.top[..self.count]
             .iter()
@@ -225,16 +277,21 @@ impl Band {
     }
 
     pub fn lower(&self, t: f64) -> f64 {
-        self.bottom[..self.count]
+        self.bottom[..self.bottom_count]
             .iter()
             .map(|l| l.at(t))
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
     pub fn emit(&self, support: SupportId, out: &mut Vec<Piece>) {
+        let bearing = match self.source {
+            Source::Surface(id) => Face::Triangle(id),
+            Source::Solid(_, Some(id)) if self.can_bear => Face::SolidTop(id),
+            _ => return,
+        };
         let owner = Footing {
             support,
-            bearing: Face::Triangle(self.id),
+            bearing,
             via: None,
         };
         let top = &self.top[..self.count];
@@ -269,7 +326,7 @@ impl Bounds {
         self.lo.cmple(b.hi).all() && self.hi.cmpge(b.lo).all()
     }
 
-    fn union(self, b: Self) -> Self {
+    pub fn union(self, b: Self) -> Self {
         Self {
             lo: self.lo.min(b.lo),
             hi: self.hi.max(b.hi),
@@ -468,6 +525,26 @@ impl Street {
 }
 
 impl Band {
+    /// At a fixed centre height, intersect an axis recovery ray with this
+    /// same band. A parallel tangent is not an interval of penetration.
+    pub fn occupied_until(&self, y: f32) -> Option<f64> {
+        let mut time = self.time;
+        for (sign, planes) in [
+            (1., &self.top[..self.count]),
+            (-1., &self.bottom[..self.bottom_count]),
+        ] {
+            for line in planes {
+                let margin = sign * (line.y - f64::from(y));
+                if (line.dy == 0. && line.y as f32 == y)
+                    || !time.clip(margin, sign * line.dy, DVec2::ZERO)
+                {
+                    return None;
+                }
+            }
+        }
+        Some(time.hi)
+    }
+
     /// Clip a linear piece of centre motion to the expanded face. Time on
     /// return is local to [a,b]. Resting or sliding on the boundary is free.
     pub fn hit(&self, a: f64, b: f64, start_y: f64, end_y: f64) -> Option<Contact> {
@@ -479,8 +556,11 @@ impl Band {
         let mut exit = (self.time.hi - a) / dt;
         let side = self.time.inward_hit;
         let mut normal = Vec3::new(side.x as f32, 0., side.y as f32);
-        for (sign, planes) in [(1., &self.top), (-1., &self.bottom)] {
-            for plane in &planes[..self.count] {
+        for (sign, planes) in [
+            (1., &self.top[..self.count]),
+            (-1., &self.bottom[..self.bottom_count]),
+        ] {
+            for plane in planes {
                 let mut m0 = sign * (plane.at(a) - start_y);
                 let mut m1 = sign * (plane.at(b) - end_y);
                 // Only cancel arithmetic noise on the f64 affine pieces. Air
@@ -520,7 +600,7 @@ impl Band {
         Some(Contact {
             time: enter as f32,
             normal,
-            source: Source::Surface(self.id),
+            source: self.source,
         })
     }
 }

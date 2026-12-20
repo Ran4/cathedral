@@ -14,10 +14,28 @@ impl Bindings {
         world: &CollisionWorld,
         is_ramp: impl Fn(u32) -> bool,
     ) -> Result<Self, Fault> {
+        let caps = volume::Caps::new();
+        Ok(Self {
+            stamp: Stamp::new(street, world),
+            street: Street::new(street, is_ramp)?,
+            index: Self::static_index(world, &caps),
+            owners: Default::default(),
+            below: Vec::new(),
+            caps,
+            passages: Vec::new(),
+            passage_index: Index::default(),
+        })
+    }
+
+    pub(super) fn static_index(world: &CollisionWorld, caps: &volume::Caps) -> Index {
         let half = expansion();
-        let boxes = world.boxes.iter().map(|s| Bounds {
-            lo: (s.min - half).xz().as_dvec2(),
-            hi: (s.max + half).xz().as_dvec2(),
+        let boxes = world.boxes.iter().enumerate().map(|(i, s)| {
+            let body = Bounds {
+                lo: (s.min - half).xz().as_dvec2(),
+                hi: (s.max + half).xz().as_dvec2(),
+            };
+            caps.get(&Collider::Box(i))
+                .map_or(body, |cap| body.union(cap.bounds()))
         });
         let prisms = world.convex_prisms.iter().map(|s| {
             let p = &s.planes;
@@ -26,14 +44,7 @@ impl Bindings {
                 hi: Vec2::new(p[0].offset + half.x, p[2].offset + half.z).as_dvec2(),
             }
         });
-        Ok(Self {
-            stamp: Stamp::new(street, world),
-            street: Street::new(street, is_ramp)?,
-            index: Index::build(boxes.chain(prisms)),
-            owners: Default::default(),
-            passages: Vec::new(),
-            passage_index: Index::default(),
-        })
+        Index::build(boxes.chain(prisms))
     }
 }
 
@@ -97,11 +108,24 @@ impl Scene<'_> {
         );
         let count = self.world.boxes.len();
         let split = scratch.slots.partition_point(|&i| (i as usize) < count);
-        out.extend(
-            scratch.slots[..split]
-                .iter()
-                .map(|&i| Collider::Box(i as usize)),
-        );
+        for &i in &scratch.slots[..split] {
+            let key = Collider::Box(i as usize);
+            if let Some(cap) = self.bindings.caps.get(&key) {
+                // This collider now exists only as the union of clipped
+                // volumes. Never also send its old lid to a box sweep.
+                let q = start.as_dvec2();
+                let d = end.as_dvec2() - q;
+                let owner = self.solid_footing(key);
+                cap.visit(&self.world.boxes[i as usize], q, d, |band| {
+                    if let Some(foot) = owner {
+                        band.emit(foot.support, &mut scratch.pieces);
+                    }
+                    scratch.bands.push(band);
+                });
+            } else {
+                out.push(key);
+            }
+        }
         for (i, solid) in self.active.iter().enumerate() {
             if (solid.min - half).xz().cmple(hi).all() && (solid.max + half).xz().cmpge(lo).all() {
                 out.push(Collider::Active(i));

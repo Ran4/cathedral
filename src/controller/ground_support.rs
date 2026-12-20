@@ -19,12 +19,16 @@ mod motion;
 mod probe;
 mod solids;
 mod trace;
+mod volume;
 use geometry::{Band, Interval, Panel, Piece};
 pub(super) use motion::solve;
-pub(super) use probe::{Standing, bearing, probe};
+pub(super) use probe::{Column, Location, Standing, bearing, clearance, column, locate, probe};
+pub(super) use volume::{Below, Cap};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod volume_tests;
 
 fn expansion() -> Vec3 {
     PLAYER_HALF_SIZE + Vec3::splat(COLLISION_SKIN)
@@ -33,6 +37,21 @@ fn expansion() -> Vec3 {
 /// Host keys survive reordering. Collider slots and triangle numbers do not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SolidId(pub u32);
+
+// Wall fitting carries the very same host key in a wider field.
+impl From<SolidId> for u64 {
+    fn from(id: SolidId) -> Self {
+        u64::from(id.0)
+    }
+}
+
+impl TryFrom<u64> for SolidId {
+    type Error = std::num::TryFromIntError;
+
+    fn try_from(id: u64) -> Result<Self, Self::Error> {
+        u32::try_from(id).map(Self)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Collider {
@@ -66,6 +85,8 @@ pub(super) struct Bindings {
     street: Street,
     index: geometry::Index,
     owners: std::collections::BTreeMap<Collider, Owner>,
+    below: Vec<Below>,
+    caps: volume::Caps,
     /// Additional joins to existing solid landings or flights.
     passages: Vec<Passage>,
     passage_index: geometry::Index,
@@ -210,6 +231,14 @@ pub(super) enum Fault {
     InvalidLink(LinkId),
     DuplicateBinding(Collider),
     UnknownCollider(Collider),
+    InvalidCap(Collider),
+    UnknownUnderside(u32),
+    MissingSupport,
+    WrongSupport {
+        expected: SupportId,
+        found: SupportId,
+    },
+    BlockedInterval(Source),
     StaleWorld,
     UnboundTop(Collider),
     UnknownFooting(Face),
@@ -221,6 +250,7 @@ pub(super) enum Fault {
 pub(super) struct Stats {
     pub candidate_triangles: usize,
     pub face_pieces: usize,
+    /// Narrow-phase calls, including each clipped part of a wall.
     pub solid_sweeps: usize,
     pub travel_intervals: usize,
     pub max_grade: f64,
@@ -236,6 +266,7 @@ pub(super) struct Scratch {
     slots: Vec<u32>,
     solids: Vec<Collider>,
     bands: Vec<Band>,
+    stationary: Vec<probe::Span>,
     pieces: Vec<Piece>,
     events: Vec<f64>,
     joins: Vec<trace::Join>,

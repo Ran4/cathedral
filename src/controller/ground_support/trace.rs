@@ -24,7 +24,8 @@ impl Stop {
 }
 
 pub(super) fn same_height(a: f64, b: f64) -> bool {
-    // At P88 the recorded centre is one rounding step above top + half.
+    // Arithmetic tolerance when continuing adjacent affine pieces. Saved
+    // poses have their own directed contact limits in probe.
     let scale = (a.abs().max(b.abs()) as f32).max(1.);
     (a - b).abs() <= 2. * f64::from(scale.next_up() - scale)
 }
@@ -94,8 +95,7 @@ impl Scratch {
         for i in 0..self.panels.len() {
             let id = self.panels[i];
             let face = &scene.street.triangles()[id as usize];
-            let panel = Panel::new(face.corners.map(|i| scene.street.vertices()[i as usize]));
-            if let Some(band) = panel.band(id, q, d) {
+            if let Some(band) = scene.street_band(id, q, d) {
                 band.emit(face.support, &mut self.pieces);
                 self.bands.push(band);
             }
@@ -129,6 +129,10 @@ impl Scratch {
         }
         self.stats.candidate_triangles += self.panels.len();
         self.stats.face_pieces += self.pieces.len();
+        self.stationary.clear();
+        if delta == Vec3::ZERO {
+            self.collect_spans(scene, at.xz());
+        }
     }
 
     pub fn partitions(&mut self) {
@@ -248,7 +252,7 @@ impl Scratch {
 
     pub fn measure(&mut self, scene: &Scene<'_>, owner: Footing) {
         if let Face::Triangle(id) = owner.bearing
-            && let Some(band) = self.bands.iter().find(|b| b.id == id)
+            && let Some(band) = self.bands.iter().find(|b| b.source == Source::Surface(id))
         {
             let grade = band.grade;
             let ramp = scene.bindings.street.ramp[id as usize];
@@ -278,10 +282,17 @@ impl Scratch {
         let source = match p.owner.bearing {
             Face::Triangle(i) => Source::Surface(i),
             Face::SolidTop(id) => {
-                let &key = self
+                let key = self
                     .solids
                     .iter()
-                    .find(|&&k| scene.owner(k).is_some_and(|o| o.id == id))?;
+                    .copied()
+                    .find(|&k| scene.owner(k).is_some_and(|o| o.id == id))
+                    .or_else(|| {
+                        self.bands.iter().find_map(|band| match band.source {
+                            Source::Solid(key, Some(solid)) if solid == id => Some(key),
+                            _ => None,
+                        })
+                    })?;
                 scene.source(key)
             }
         };
@@ -323,6 +334,9 @@ fn first_hit(
         first = None;
     }
     for band in &scratch.bands {
+        if matches!(band.source, Source::Solid(..)) {
+            scratch.stats.solid_sweeps += 1;
+        }
         if let Some(hit) = band.hit(a, b, y0, y1) {
             // Merely reaching the next upward facet at this partition is
             // resolved by the next bearing. It cannot consume a slide plane.
@@ -388,10 +402,12 @@ pub(super) fn walk(
     let mut y = scratch
         .pieces
         .iter()
-        .find(|p| {
+        .filter(|p| {
             p.time.lo == 0. && p.owner.support == start.support && p.owner.bearing == start.bearing
         })
-        .map_or(f64::from(at.y), |p| p.line.y);
+        .map(|p| p.line.y)
+        .max_by(f64::total_cmp)
+        .unwrap_or(f64::from(at.y));
     for k in 1..scratch.events.len() {
         let a = scratch.events[k - 1];
         let b = scratch.events[k];
