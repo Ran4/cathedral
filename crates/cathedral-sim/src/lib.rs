@@ -58,6 +58,7 @@ pub mod snapshot;
 pub mod sounds;
 pub mod speech_router;
 pub mod status;
+pub mod street_surface;
 pub mod terrain;
 pub mod things;
 pub mod traits;
