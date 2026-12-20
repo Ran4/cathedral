@@ -12103,6 +12103,7 @@ mod waiting_ground {
         standing_room: |p, margin| p.z >= -176. + margin && p.z <= -164. - margin,
         lead: None,
         legacy: |_, _| false,
+        entering: |_, _| false,
         covered: |p| p.x > 35.5 && p.x < 39.4 && p.z < -164. && p.z > -176.,
         clear: |_, _, _| true,
         alternate_xz: &[[38.625, -167.625], [36.625, -164.625], [38.625, -164.625]],
@@ -12308,6 +12309,40 @@ mod waiting_ground {
         );
         assert_eq!(picked, intent(index, picked.target));
         assert_eq!(world.characters[&legacy].position_m(), edge);
+    }
+
+    #[test]
+    fn only_a_current_approach_checks_a_push_and_its_following_stride() {
+        static POST: WaitingGround = WaitingGround {
+            clear: |a, b, _| (a.x - 36.) * (b.x - 36.) > 0.,
+            ..FLOOR
+        };
+        let (mut world, mut round, _, index) = fixture();
+        std::sync::Arc::make_mut(&mut world.shelters)
+            .bind_waiting_ground("bellfoot_passage", &POST)
+            .unwrap();
+        let start = Vec3::new(36.03, WALK_Y, -169.);
+        let place = Vec3::new(37., WALK_Y, -174.);
+        let id = add(&mut world, &mut round, "visitor", start);
+        round
+            .weather_shelter_intents
+            .insert(id.clone(), intent(index, place));
+        let p = round.people.get_mut(&id).unwrap();
+        p.travel_target = Some(place);
+        p.phase = Phase::Travelling;
+        p.motion_cause = motion::MotionCause::Weather;
+        let pushed = Vec3::new(35.99, WALK_Y, -169.);
+        let free = Vec3::new(36.07, WALK_Y, -169.);
+        let permits =
+            |r: &Round, a, b, c| r.shelter_push_clear(&world.shelters, &id, a, b, &[c], 0.35);
+        assert!(!permits(&round, start, pushed, place));
+        assert!(!permits(&round, start, free, pushed));
+        assert!(permits(&round, start, free, place));
+        assert!(permits(&round, start + Vec3::Y * 4.2, pushed, place));
+        round.people.get_mut(&id).unwrap().motion_cause = motion::MotionCause::Round;
+        assert!(permits(&round, start, pushed, place));
+        round.weather_shelter_intents.clear();
+        assert!(permits(&round, start, pushed, place));
     }
 
     #[test]

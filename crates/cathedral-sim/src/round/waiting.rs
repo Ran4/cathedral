@@ -295,6 +295,47 @@ fn priority(world: &World, id: &ActorId, intent: WeatherShelterIntent) -> bool {
     })
 }
 
+impl Round {
+    /// An ordinary separation push may not put an active shelter
+    /// visitor through the goods or cut off the next part of that turn.
+    /// Ignore an unrelated errand even when the walker holds a place.
+    pub(crate) fn shelter_push_clear(
+        &self,
+        shelters: &crate::ShelterMap,
+        id: &ActorId,
+        start: Vec3,
+        candidate: Vec3,
+        path: &[Vec3],
+        radius: f64,
+    ) -> bool {
+        let Some(w) = self.weather_shelter_intents.get(id) else {
+            return true;
+        };
+        let Some(ground) = shelters.waiting_ground(w.shelter) else {
+            return true;
+        };
+        if (start.y - WALK_Y).abs() > 0.2
+            || !self
+                .people
+                .get(id)
+                .is_some_and(|p| owns_approach(p, w.target))
+        {
+            return true;
+        }
+        (ground.clear)(start, candidate, radius)
+            && path
+                .first()
+                .is_none_or(|&b| (ground.clear)(candidate, b, radius))
+    }
+}
+
+fn owns_approach(person: &Townsperson, target: Vec3) -> bool {
+    person.phase == Phase::Travelling
+        && person.travel_target == Some(target)
+        && !person.travel_for_intent
+        && person.motion_cause == motion::MotionCause::Weather
+}
+
 /// Reconsider a stale claim during rain only. In particular a saved dry
 /// interval must finish its old release timer without dispatching anyone.
 pub(super) fn review(
@@ -317,10 +358,7 @@ pub(super) fn review(
         .filter_map(|(id, &w)| {
             let ground = world.shelters.waiting_ground(w.shelter)?;
             let person = round.people.get(id)?;
-            let owns_walk = person.phase == Phase::Travelling
-                && person.travel_target == Some(w.target)
-                && !person.travel_for_intent
-                && person.motion_cause == motion::MotionCause::Weather;
+            let owns_walk = owns_approach(person, w.target);
             let held_back =
                 held.contains(id) || world.custody.holds(id) || world.custody.is_escorting(id);
             let releasing = rain <= 0. || rain + f64::EPSILON < w.release_threshold;

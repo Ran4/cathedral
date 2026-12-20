@@ -369,6 +369,49 @@ fn bellfoot_joins_the_free_side_of_the_first_basket_before_the_occupied_row() {
 }
 
 #[test]
+fn bellfoot_resume_turns_towards_the_outer_row_before_the_wrong_door() {
+    let nav = nav();
+    let seat = point([33.945, -166.886]);
+    let corner = nav.node_point(4690);
+    let at = nav.node_point(4689);
+    let mut path = vec![
+        corner,
+        nav.node_point(566),
+        nav.node_point(565),
+        nav.node_point(563),
+        nav.node_point(562),
+        nav.node_point(563),
+        nav.node_point(565),
+        nav.node_point(566),
+        seat,
+    ];
+    assert!(aisles::legacy(at, &path));
+    assert!(lead(&nav, at, &mut path, WaitingLeg::Resuming, &[]));
+    assert_eq!(path.first(), Some(&corner));
+    assert_eq!(path.last(), Some(&seat));
+    assert!(!aisles::legacy(at, &path));
+    let mut a = at;
+    for b in path {
+        assert!(b.x < 34.45 && nav.segment_walkable_exact(a, b));
+        a = b;
+    }
+
+    // A real visit at the bend, a crossing already in use, and a
+    // different direction all keep their original street connection.
+    let far = point([32.625, -171.625]);
+    let block = (far + at) * 0.5;
+    for (mut path, feet) in [
+        (vec![corner], vec![]),
+        (vec![corner, at], vec![block]),
+        (vec![corner, nav.node_point(566)], vec![]),
+    ] {
+        let old = path.clone();
+        assert!(!aisles::forward_exit(&nav, far, &mut path, 0, &feet));
+        assert_eq!(path, old);
+    }
+}
+
+#[test]
 fn bellfoot_reconnects_the_old_wall_approach_once_even_without_more_rain() {
     let nav = nav();
     let seat = point([38.625, -175.625]);
@@ -457,6 +500,66 @@ fn bellfoot_opposing_walks_finish_and_the_street_outside_keeps_its_usual_step() 
         assert!(world.characters[&id].position_m().distance(goal) < 0.10);
     }
 
+    // Start the side walker on either edge. A through walker already
+    // on the crossing gets one short head start. With an empty crossing,
+    // a walker on the deck or a different goal, keep the first step.
+    for side in [-1., 1.] {
+        let start = point([MIDDLE + side * 0.75, -170.3125]);
+        let turn = point([MIDDLE, start.z]);
+        let along = point([MIDDLE, -167.125]);
+        for situation in ["busy", "free", "above", "same_street", "pinned"] {
+            let mut here = elsewhere.clone();
+            let path = if situation == "same_street" {
+                vec![turn, point([38.25, -169.])]
+            } else {
+                vec![turn, along]
+            };
+            let who = add(&mut here, "side", start, path);
+            let mut other = turn;
+            other.z -= 0.40;
+            if situation == "above" {
+                other.y += 4.192;
+            }
+            if situation == "free" {
+                other.z -= 1.75;
+            }
+            let through = add(
+                &mut here,
+                "along",
+                other,
+                vec![Point::new(MIDDLE, other.y, -165.125)],
+            );
+            let mut held = 0;
+            let mut first = 0;
+            for step in 1..=90 {
+                // In the worst case the other walk is continually replaced
+                // by one just behind it. The side walk must not deadlock.
+                if situation == "pinned" && step <= 19 {
+                    here.characters.get_mut(&through).unwrap().state.position_m = other;
+                }
+                here.step_movement(0.05, &nav, Some(gate));
+                let c = &here.characters[&who];
+                if c.position_m() != start && first == 0 {
+                    first = step;
+                }
+                if c.is_walking() && c.state.movement.as_ref().unwrap().speed == 0. {
+                    held += 1;
+                }
+                if step == 1 {
+                    assert_eq!(
+                        c.position_m() == start,
+                        matches!(situation, "busy" | "pinned"),
+                        "{side} {situation}"
+                    );
+                }
+            }
+            assert!((1..=16).contains(&first), "{side} {situation} {first}");
+            assert!(held <= 15, "{side} {situation} {held}");
+            assert!(!here.characters[&who].is_walking());
+            assert!(!here.characters[&through].is_walking());
+        }
+    }
+
     // The same meeting in an ordinary street with and without the host
     // geometry must give identical positions at every engine step.
     let p = point([-215., -195.]);
@@ -527,7 +630,12 @@ fn bellfoot_detours_cover_both_directions_and_keep_the_public_route() {
         ];
         let others: Vec<_> = along.iter().copied().filter(|p| *p != seat).collect();
         assert!(lead(&nav, seat, &mut out, WaitingLeg::Leaving, &others));
-        assert_eq!(&out[out.len() - 2..], &[join, street]);
+        if seat.z < -167.0 {
+            // The through route is already ahead of the back row.
+            assert_eq!(out.as_slice(), &[street]);
+        } else {
+            assert!(out.ends_with(&[join, street]));
+        }
         assert!(out.iter().all(|p| p.x < 34.45));
         let mut a = seat;
         for b in out {

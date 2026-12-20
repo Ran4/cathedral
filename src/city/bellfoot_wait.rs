@@ -22,6 +22,7 @@ pub(super) static GROUND: WaitingGround = WaitingGround {
     standing_room,
     lead: Some(lead),
     legacy: aisles::legacy,
+    entering: aisles::entering,
     clear: clear_of_goods,
     alternate_xz: &[
         [33.93, -166.625],
@@ -125,6 +126,12 @@ fn lead(
     // Only splice the local part after all its segments have passed.
     // Local resident routes include their starting point, street walks do not.
     let west_join = west.then(|| aisles::western_join(path, leaving)).flatten();
+    if leaving
+        && let Some(i) = west_join
+        && aisles::forward_exit(nav, from, path, i, feet)
+    {
+        return true;
+    }
     let (start, end, at) = if leaving {
         let i = west_join
             .or_else(|| path.iter().position(|&p| !inside(p)))

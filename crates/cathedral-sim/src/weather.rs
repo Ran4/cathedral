@@ -1590,6 +1590,8 @@ pub struct WaitingGround {
     pub lead: Option<Lead>,
     /// A legacy final leg which must be routed through the current aisles.
     pub legacy: fn(Vec3, &[Vec3]) -> bool,
+    /// A side turn onto the shared aisle, not a journey along the street.
+    pub entering: fn(Vec3, &[Vec3]) -> bool,
     pub clear: fn(Vec3, Vec3, f64) -> bool,
     pub alternate_xz: &'static [[f64; 2]],
     pub entry_nodes: &'static [usize],
@@ -1658,6 +1660,38 @@ impl ShelterMap {
             .iter()
             .find(|entry| entry.0 == index)
             .map(|entry| entry.1)
+    }
+
+    /// A step across an occupied aisle may yield to a walker already
+    /// travelling along it. Reuse the frozen on-stage sample. The host
+    /// recognizes the actual side turns of its own waiting routes.
+    pub(crate) fn merging_into_traffic(
+        &self,
+        start: Vec3,
+        step: Vec3,
+        path: &[Vec3],
+        neighbours: &[(usize, Vec3, bool)],
+    ) -> bool {
+        let [turn, along, ..] = path else {
+            return false;
+        };
+        if !self.grounds.iter().any(|g| (g.1.entering)(start, path)) {
+            return false;
+        }
+        let axis = (*along - *turn).normalize_or_zero();
+        neighbours.iter().any(|&(_, p, walking)| {
+            if !walking || (p.y - start.y).abs() > 1.0 {
+                return false;
+            }
+            let p = Vec3::new(p.x, start.y, p.z);
+            let d = p - *turn;
+            let forward = d.dot(axis);
+            // The through walker has priority. Never hold a step which
+            // increases clearance, even when starting shoulder to shoulder.
+            forward.abs() <= 0.70
+                && (d - axis * forward).length_squared() < 0.43 * 0.43
+                && p.distance_squared(step) < p.distance_squared(start)
+        })
     }
 
     pub(crate) fn waiting_cover(&self, position: Vec3) -> bool {

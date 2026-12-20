@@ -941,7 +941,7 @@ impl World {
         // after a hitch, which is exactly when nothing should be allocating.
         // The walk below is over the same unmodified `BTreeMap` in the same
         // order, so the rank identifies the same body the id did.
-        let neighbours: Vec<(usize, Vec3)> = match stage {
+        let neighbours: Vec<(usize, Vec3, bool)> = match stage {
             Some(centre) => self
                 .characters
                 .values()
@@ -954,7 +954,7 @@ impl World {
                             DEFAULT_STAGE_RADIUS_M + AVOID_PERSONAL_RADIUS_M,
                         )
                 })
-                .map(|(rank, character)| (rank, character.position_m()))
+                .map(|(rank, c)| (rank, c.position_m(), c.is_walking()))
                 .collect(),
             None => Vec::new(),
         };
@@ -1167,6 +1167,15 @@ impl World {
                         }
                     }
 
+                    let merging = !layer
+                        && !neighbours.is_empty()
+                        && stage.is_some_and(|p| planar_within(start, p, DEFAULT_STAGE_RADIUS_M))
+                        && self.shelters.merging_into_traffic(
+                            start,
+                            tentative,
+                            &movement.path,
+                            &neighbours,
+                        );
                     if blocked {
                         movement.speed = 0.0;
                         movement.choke_wait += dt;
@@ -1186,8 +1195,15 @@ impl World {
                                 movement.path = points;
                             }
                         }
+                    } else if merging && movement.choke_wait < 0.70 {
+                        // One short yield, never a claim or a reroute. The
+                        // existing clock stays spent through a busy turn.
+                        movement.speed = 0.0;
+                        movement.choke_wait += dt;
                     } else {
-                        movement.choke_wait = 0.0;
+                        if !merging || pops_waypoint {
+                            movement.choke_wait = 0.0;
+                        }
                         new_pos = tentative;
                         movement.speed = tentative_speed;
                         if pops_waypoint {
@@ -1222,7 +1238,7 @@ impl World {
             {
                 let mut push = Vec3::ZERO;
                 let mut counted = 0usize;
-                for (other_rank, other_pos) in &neighbours {
+                for (other_rank, other_pos, _) in &neighbours {
                     if *other_rank == rank || (new_pos.y - other_pos.y).abs() > 1.0 {
                         continue;
                     }
@@ -1253,6 +1269,16 @@ impl World {
                                 .path
                                 .first()
                                 .is_none_or(|&next| nav.segment_walkable_exact(candidate, next))
+                            && round.is_none_or(|r| {
+                                r.shelter_push_clear(
+                                    &self.shelters,
+                                    id,
+                                    start,
+                                    candidate,
+                                    &movement.path,
+                                    nav.grid().agent_radius_m,
+                                )
+                            })
                     } else {
                         nav.segment_walkable_exact(new_pos, candidate)
                     };

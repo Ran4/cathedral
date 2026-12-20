@@ -19,7 +19,16 @@ pub(super) fn legacy(from: Point, path: &[Point]) -> bool {
         return false;
     };
     let west = place.x < 34.45;
-    if !inside(place, west) || !inside(next, west) {
+    if !inside(place, west) {
+        return false;
+    }
+    // A saved walk to the outer row may still include a round trip
+    // through the other entrance. Catch it at the street turn, before
+    // reaching the gate, and only while that trip is still ahead.
+    if west && outer_turn(next) && path.iter().take(7).any(loop_end) {
+        return true;
+    }
+    if !inside(next, west) {
         return false;
     }
     if next == place {
@@ -46,7 +55,6 @@ pub(super) fn western_join(path: &[Point], leaving: bool) -> Option<usize> {
             && (29.0..=33.15).contains(&p.x)
             && (-169.50..=-164.80).contains(&p.z)
     };
-    let loop_end = |p: &Point| inside(*p, false) && p.z <= -166.8;
     if leaving {
         let turn = path.iter().position(loop_end)?;
         path.iter()
@@ -58,6 +66,68 @@ pub(super) fn western_join(path: &[Point], leaving: bool) -> Option<usize> {
         let turn = path.iter().rposition(loop_end)?;
         path[..turn].iter().rposition(at_street)
     }
+}
+
+fn loop_end(p: &Point) -> bool {
+    inside(*p, false) && p.z <= -166.8
+}
+
+// The opposite end of the same public street can already be ahead
+// of the waiting row. If walking back to its first intermediate point
+// would reverse the walk, join the next stretch from the side. Never
+// step past a destination, door or corner on the far side of the wall.
+pub(super) fn forward_exit(
+    nav: &NavData,
+    seat: Point,
+    path: &mut Vec<Point>,
+    turn: usize,
+    feet: &[Point],
+) -> bool {
+    let pick = path[turn];
+    let Some(&next) = path.get(turn + 1) else {
+        return false;
+    };
+    if !outer_turn(pick)
+        || (next.y - WALK_Y).abs() > 0.2
+        || !(28.5..31.0).contains(&next.x)
+        || !(-170.5..-167.5).contains(&next.z)
+        || (pick - seat).dot(next - pick) >= 0.
+    {
+        return false;
+    }
+
+    // Only the two intermediate points on the link from the shelter
+    // mouth. Allow the lateral offset already chosen by the street.
+    let route = [seat, next];
+    if clearance(&route, feet) < 2. * nav.grid().agent_radius_m || !clear(nav, &route) {
+        return false;
+    }
+    let keep = usize::from(path.first() == Some(&seat));
+    path.drain(keep..=turn);
+    true
+}
+
+fn outer_turn(p: Point) -> bool {
+    (p.y - WALK_Y).abs() <= 0.2 && (31.3..32.1).contains(&p.x) && (-166.9..-166.0).contains(&p.z)
+}
+
+// A side entrance is a pair of authored bends down the centre of
+// the porch. No normal street link or address follows this line.
+// Once in it, or leaving a loaded overlap, keep going.
+pub(super) fn entering(from: Point, path: &[Point]) -> bool {
+    let [turn, along, ..] = path else {
+        return false;
+    };
+    turn.x == MIDDLE
+        && along.x == MIDDLE
+        && turn.y == WALK_Y
+        && along.y == WALK_Y
+        && (from.y - WALK_Y).abs() <= 0.2
+        && (-175.70..=-166.).contains(&turn.z)
+        && (-175.70..=-163.).contains(&along.z)
+        && (turn.z - along.z).abs() > 0.25
+        && (from.z - turn.z).abs() < 0.40
+        && (0.46..=1.15).contains(&(from.x - MIDDLE).abs())
 }
 
 fn on_floor(x: f64, z: f64) -> Point {
