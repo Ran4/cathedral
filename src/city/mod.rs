@@ -568,8 +568,24 @@ fn build_city(
         #[cfg(test)]
         trial,
     );
-    let clutter = build_street_props(&mut commands, &mut meshes, &city_materials, &plan, &doors);
-    build_shopfront_awnings(&mut commands, &mut meshes, &city_materials, &plan, &doors);
+    let clutter = build_street_props_for(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &plan,
+        &doors,
+        #[cfg(test)]
+        trial,
+    );
+    build_shopfront_awnings(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &plan,
+        &doors,
+        #[cfg(test)]
+        trial,
+    );
     let washing = build_laundry_lines(
         &mut commands,
         &mut meshes,
@@ -6882,6 +6898,7 @@ fn build_square_arcades(
 /// at a quarter-metre, and a rick or sack pair seated at grade there is
 /// two-thirds buried in the paving. One sample per spot, not per piece — a
 /// cluster straddling a feather edge should lean as one thing, not tear.
+#[cfg(test)]
 fn build_street_props(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -6889,6 +6906,19 @@ fn build_street_props(
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
 ) -> Vec<Vec2> {
+    build_street_props_for(commands, meshes, materials, plan, door_edges, None)
+}
+
+fn build_street_props_for(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    plan: &CityPlan,
+    door_edges: &HashMap<String, usize>,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
+) -> Vec<Vec2> {
+    #[cfg(test)]
+    let mut anchors = terrain_trial::props::Props::default();
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
     commands.insert_resource(cats::build_perches(plan, door_edges, &mut timber, &mut iron));
@@ -6923,12 +6953,29 @@ fn build_street_props(
         }
         let door = a + direction * (length * 0.5);
 
+        #[cfg(test)]
+        let sign = [
+            timber.positions.len(),
+            iron.positions.len(),
+            dark_wood.positions.len(),
+            paint.positions.len(),
+        ];
         if let Some(picture) = shop_signs::picture_for(building) {
             picture.hang(door, normal, &mut iron, &mut dark_wood, &mut paint);
         } else {
             reed_poles::hang(&building.id, door, normal, &mut timber, &mut iron);
         }
 
+        #[cfg(test)]
+        if let Some(view) = trial {
+            terrain_trial::props::move_sign(
+                view,
+                &building.id,
+                edge_index,
+                sign,
+                [&mut timber, &mut iron, &mut dark_wood, &mut paint],
+            );
+        }
         // Ground clutter keeps its own spacing and draw, independent of signs.
         let hash = stable_hash(&building.id).rotate_left(9);
         if length < 4.5 || hash % 3 == 0 {
@@ -6948,6 +6995,10 @@ fn build_street_props(
             let position2 = door + direction * side * along_offset + normal * 0.55;
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
+            #[cfg(test)]
+            let lift = trial.map_or(lift, |view| {
+                anchors.resolve(view, &building.id, edge_index, spot_hash, position2, lift)
+            });
             let position = Vec3::new(position2.x, lift, position2.y);
             perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
             match spot_hash % 4 {
@@ -7016,6 +7067,10 @@ fn build_street_props(
             placed += 1;
         }
     }
+    #[cfg(test)]
+    if let Some(view) = trial {
+        anchors.check(view);
+    }
 
     spawn_batch(
         commands,
@@ -7077,6 +7132,7 @@ fn build_shopfront_awnings(
     materials: &CityMaterials,
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let squares: Vec<&Site> = plan
         .sites
@@ -7262,6 +7318,8 @@ fn build_shopfront_awnings(
         canvas.reset_brush();
 
         // One or two battens under the sloping side hems, wall to hem edge.
+        #[cfg(test)]
+        let batten_start = battens.positions.len();
         let single = (hash >> 27) % 3 == 0;
         for (spar, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
             if single && spar as u32 != (hash >> 29) % 2 {
@@ -7274,6 +7332,11 @@ fn build_shopfront_awnings(
                 door3 + flank + out3 * (0.16 + depth) + Vec3::Y * (outer_y - 0.045),
                 0.03,
             );
+        }
+        #[cfg(test)]
+        if let Some(lift) = trial.and_then(|v| v.lift(&building.id)) {
+            terrain_trial::parcels::shift(&mut canvas, first as usize, lift);
+            terrain_trial::parcels::shift(&mut battens, batten_start, lift);
         }
         stretched += 1;
     }

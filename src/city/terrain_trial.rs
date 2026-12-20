@@ -12,6 +12,7 @@ use cathedral_sim::{
 
 pub(super) mod parcels;
 mod patches;
+pub(super) mod props;
 mod render;
 mod row;
 mod seats;
