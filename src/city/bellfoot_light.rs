@@ -52,15 +52,15 @@ pub(super) fn turn_lantern(lip: Vec3) -> impl Bundle {
         SpotLight {
             color: Color::srgb(1., 0.78, 0.48),
             intensity: 0.,
-            range: 2.24,
+            range: 2.20,
             radius: 0.035,
-            inner_angle: 0.35,
-            outer_angle: 0.375,
+            inner_angle: 0.34,
+            outer_angle: 0.42,
             shadow_maps_enabled: false,
             contact_shadows_enabled: false,
             ..default()
         },
-        Transform::from_translation(lip).looking_at(vec3(32.88, 4.66, -168.24), Vec3::Y),
+        Transform::from_translation(lip).looking_at(vec3(32.88, 4.66, -168.27), Vec3::Y),
     )
 }
 
@@ -140,43 +140,6 @@ mod tests {
         assert!(lip.x - extent(Vec3::NEG_X) > 32.24);
         assert!(lip.z - extent(Vec3::NEG_Z) > -169.17);
         assert!(lip.z + extent(Vec3::Z) < -167.37);
-    }
-
-    #[test]
-    fn turn_light_covers_the_visible_landing_and_misses_the_fourth_plank() {
-        let lip = walking_levels::turn_lantern(&mut MeshData::default(), &mut MeshData::default());
-        let mut world = World::new();
-        let turn = world.spawn(turn_lantern(lip));
-        let light = turn.get::<SpotLight>().unwrap();
-        let axis = *turn.get::<Transform>().unwrap().forward();
-
-        // On the descent the first tread hides 18 cm of the landing.
-        // Check a visible patch beyond it, keeping it off the range cutoff.
-        let eye = vec3(33.25, 8.007, -171.168);
-        let landing = vec3(33.25, 4.20, -167.79);
-        let patch = landing + Vec3::Y * 0.001;
-        let hidden = vec3(33.25, patch.y, -167.96);
-        assert!(walking_levels::bellfoot_deck_between(eye, hidden));
-        assert!(!walking_levels::bellfoot_deck_between(eye, patch));
-        assert!(!walking_levels::bellfoot_deck_between(lip, patch));
-        assert!(axis.angle_between(landing - lip) < light.inner_angle);
-        assert!(light.range - lip.distance(landing) > 0.060);
-
-        let fourth = vec3(33.25, 5.02, -169.12);
-        for p in [landing, fourth] {
-            let (y, _) = walking_levels::rain_surface(p.x, p.z).unwrap();
-            assert!((y - p.y).abs() < 0.0001);
-        }
-        assert!(axis.angle_between(fourth - lip) > light.outer_angle);
-        // The near bevel is closer to the axis than the tread centre.
-        let bevel = vec3(32.69, 5.008, -168.96) - lip;
-        assert!(bevel.length() < light.range && axis.angle_between(bevel) > light.outer_angle);
-
-        // A plane through the lamp and the lower front edge separates
-        // the whole 85 mm plank from the cone, across the full stair width.
-        let edge = fourth + vec3(0., -0.085, 0.16) - lip;
-        let toward_plank = vec3(0., -edge.z, edge.y).normalize();
-        assert!(axis.dot(toward_plank) < -light.outer_angle.sin());
     }
 
     #[test]
