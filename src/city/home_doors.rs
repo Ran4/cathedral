@@ -93,6 +93,19 @@ pub(super) struct Builder {
 }
 
 impl Builder {
+    #[cfg(test)]
+    pub(super) fn trial_threshold(&mut self, world: Threshold) {
+        let mut matches = self
+            .ready
+            .iter_mut()
+            .filter(|(_, local)| local.node == world.node);
+        let (_, local) = matches.next().expect("trial house lost its working leaf");
+        assert!(matches.next().is_none());
+        assert_eq!(local.sill.xz(), world.sill.xz());
+        assert_eq!(local.out, world.out);
+        assert_eq!(local.height, world.height);
+        *local = world;
+    }
     pub(super) fn new(nav: Option<&NavData>) -> Self {
         let mut builder = Self::default();
         let Some(nav) = nav else { return builder };

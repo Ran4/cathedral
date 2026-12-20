@@ -455,6 +455,9 @@ fn build_city(
     if let Some(view) = trial {
         view.spawn_ground(&mut commands, &mut meshes, &city_materials);
     }
+    let city_nav = engine.as_ref().and_then(|engine| engine.navigation());
+    #[cfg(test)]
+    let city_nav = trial.map(|v| &v.nav).or(city_nav);
     let (rendered_plan_buildings, chimney_anchors, windows) = build_buildings(
         &mut commands,
         &mut meshes,
@@ -463,7 +466,9 @@ fn build_city(
         &plan,
         &doors,
         &mut collision_world,
-        engine.as_ref().and_then(|engine| engine.navigation()),
+        city_nav,
+        #[cfg(test)]
+        trial,
     );
     // Collision-only tests build the same geometry without a render device.
     if let Some(mut buffers) = batches.p0() {
@@ -560,10 +565,19 @@ fn build_city(
         &plan,
         &doors,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     let clutter = build_street_props(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_shopfront_awnings(&mut commands, &mut meshes, &city_materials, &plan, &doors);
-    let washing = build_laundry_lines(&mut commands, &mut meshes, &city_materials, &plan);
+    let washing = build_laundry_lines(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &plan,
+        #[cfg(test)]
+        trial,
+    );
     washing.hang(
         &mut commands,
         &mut meshes,
@@ -1062,6 +1076,7 @@ fn build_buildings(
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
     nav: Option<&cathedral_sim::NavData>,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) -> (usize, Vec<smoke::ChimneyAnchor>, window_candles::Layout) {
     let mut walls = BTreeMap::<WallKind, MeshData>::new();
     let mut roofs = BTreeMap::<RoofKind, MeshData>::new();
@@ -1089,6 +1104,19 @@ fn build_buildings(
             continue;
         }
 
+        #[cfg(test)]
+        let parcel = trial
+            .and_then(|view| view.lift(&building.id))
+            .map(|height| {
+                terrain_trial::parcels::Parcel::begin(
+                    height,
+                    &walls,
+                    &roofs,
+                    [&windows, &rooms, &doors, &frames, &timber_frames],
+                    chimney_anchors.len(),
+                    &shutters,
+                )
+            });
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
@@ -1208,6 +1236,24 @@ fn build_buildings(
             ),
         }
         candles.record(building, base_y, &windows);
+        // Keep local floor, opening, glazing and collider classification intact.
+        // Collision preparation owns the corresponding physical lift.
+        #[cfg(test)]
+        if let Some(parcel) = parcel {
+            parcel.finish(
+                &mut walls,
+                &mut roofs,
+                [
+                    &mut windows,
+                    &mut rooms,
+                    &mut doors,
+                    &mut frames,
+                    &mut timber_frames,
+                ],
+                &mut chimney_anchors,
+                &mut shutters,
+            );
+        }
         add_footprint_colliders(
             collision_world,
             &building.polygon,
@@ -1271,6 +1317,10 @@ fn build_buildings(
         doors,
         "Ombreval doors",
     );
+    #[cfg(test)]
+    if let Some(view) = trial {
+        view.fit_leaves(&mut homes);
+    }
     homes.spawn(commands, meshes, &materials.door_timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
@@ -7576,6 +7626,7 @@ fn build_open_balconies(
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let bounds: Vec<(Vec2, Vec2)> = plan
         .buildings
@@ -7827,6 +7878,8 @@ fn build_open_balconies(
                 if !deck_clear || occupied {
                     continue;
                 }
+                #[cfg(test)]
+                let timber_start = timber.positions.len();
                 add_open_balcony(
                     &mut timber,
                     collision_world,
@@ -7840,6 +7893,21 @@ fn build_open_balconies(
                     building_tint(building),
                     hash,
                 );
+                #[cfg(test)]
+                if let Some(view) = trial
+                    && let Some(lift) = view.lift(&building.id)
+                {
+                    terrain_trial::parcels::shift(&mut timber, timber_start, lift);
+                    if hash == 0xd70d_17e0 {
+                        assert_eq!((building.id.as_str(), edge_index), ("omb_f0082", 2));
+                        assert_eq!(view.site().balcony_lift, lift);
+                        eprintln!(
+                            "M2_BALCONY node=1032 key={hash:#x} floor={floor} datum={lift} top={} solid={:#x}",
+                            deck_top + lift,
+                            terrain_trial::BALCONY
+                        );
+                    }
+                }
                 placed.push((
                     floor,
                     deck_centre,
@@ -7989,6 +8057,7 @@ fn build_laundry_lines(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     plan: &CityPlan,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) -> laundry::Washing {
     let bounds: Vec<(Vec2, Vec2)> = plan
         .buildings
@@ -8205,6 +8274,10 @@ fn build_laundry_lines(
                 let cap = eave_cap(flank_a, flank_b);
                 let y_a = (3.6 + ((hash >> 4) % 17) as f32 * 0.1).min(cap);
                 let y_b = (y_a + ((hash >> 9) % 9) as f32 * 0.1 - 0.4).clamp(3.6, cap.min(5.2));
+                #[cfg(test)]
+                let [y_a, y_b] = trial.map_or([y_a, y_b], |v| {
+                    v.line_heights(&flank_a.id, &flank_b.id, hash, [y_a, y_b])
+                });
                 add_laundry_line(
                     &mut rope,
                     &mut cloth,
@@ -8284,6 +8357,10 @@ fn build_laundry_lines(
             let cap = eave_cap(building, other);
             let y_a = (3.6 + ((hash >> 4) % 17) as f32 * 0.1).min(cap);
             let y_b = (y_a + ((hash >> 9) % 9) as f32 * 0.1 - 0.4).clamp(3.6, cap.min(5.2));
+            #[cfg(test)]
+            let [y_a, y_b] = trial.map_or([y_a, y_b], |v| {
+                v.line_heights(&building.id, &other.id, hash, [y_a, y_b])
+            });
             add_laundry_line(
                 &mut rope,
                 &mut cloth,

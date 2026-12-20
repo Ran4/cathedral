@@ -10,6 +10,7 @@ use cathedral_sim::{
     terrain::{Profile, Terrain},
 };
 
+pub(super) mod parcels;
 mod patches;
 mod render;
 mod row;
@@ -77,6 +78,9 @@ impl View {
             Profile::B => &B,
         };
         let delivery = data.get_or_init(|| display(profile, &nav));
+        // Doors use the same validated household register as a live city;
+        // the street construction above uses the unextended 03 graph.
+        let nav = nav.with_rooms(cathedral_sim::rooms::ROOMS_JSON).unwrap();
         let mask = render::Mask::from_site(&delivery.site);
         assert_eq!(delivery.site.scope, Scope::Display);
         assert_eq!(delivery.houses().count(), 14);
