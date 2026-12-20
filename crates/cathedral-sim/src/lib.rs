@@ -12,6 +12,7 @@
 
 pub mod actions;
 pub mod agreements;
+pub mod animal_support;
 pub mod appearance;
 pub mod areas;
 pub mod attention;
