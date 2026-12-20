@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
@@ -152,6 +153,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
         cats::install(app);
@@ -4002,6 +4004,7 @@ fn build_bellfoot_passage(
         },
         Transform::from_xyz(wl_x + 0.53, wl_y + 0.06, wl_z),
     ));
+    commands.spawn(bellfoot_light::reflected_sky());
 
     // --- A little market clutter, inhabiting the shade -------------------
     for (bx, bz, r, hgt) in bellfoot_wait::BASKETS {
