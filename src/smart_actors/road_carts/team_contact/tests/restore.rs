@@ -1,5 +1,5 @@
+use super::super::diagnostic::{Candidate, Observation, Scene, Step, inspect};
 use super::*;
-use diagnostic::{Candidate, Observation, Scene, Step, inspect};
 
 fn frame<'a>(trail: &'a [Mark], time: f64, obstacles: &'a [Obstacle]) -> Step<'a, u8, u8> {
     Step {
