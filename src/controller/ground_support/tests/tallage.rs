@@ -98,7 +98,18 @@ fn court_full_footprint_and_the_legacy_parallel_boundary() {
                 recovered.movement.position,
                 legacy(&scene, ground, Vec3::ZERO, false).position
             );
-            assert_eq!(recovered.movement.position.z.to_bits(), 0x41ce3958);
+            // From both inside positions the shortest push reaches the
+            // tangent along -Z. The extra 1 µm exceeds half an f32 step
+            // (0.953674 µm) here, so the final addition rounds one step out.
+            let tangent = f32::from_bits(0x41ce3958);
+            let push = (tangent - q.y) - controller::SWEEP_EPSILON;
+            let expected = q.y + push;
+            assert_eq!(expected.to_bits(), 0x41ce3957, "{bits:x}");
+            assert_eq!(
+                recovered.movement.position.z.to_bits(),
+                expected.to_bits(),
+                "{bits:x}"
+            );
         }
     }
 }
