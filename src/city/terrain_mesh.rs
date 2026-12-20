@@ -1,6 +1,7 @@
 //! The city's ground finish, in two startup passes.
 //!
-//! First clip the proposed footprints into disjoint patches in the host.
+//! First clip the proposed footprints into disjoint patches in the host,
+//! optionally with partition for already separated local support domains.
 //! Include the unpaved remainder. Then supply one owner for every finished
 //! patch and exposed edge interval of the resulting street surface. The
 //! second pass only knows the final triangles, including their winding.
@@ -8,7 +9,10 @@
 
 mod contours;
 mod geometry;
+mod partition;
 mod sides;
+
+pub(super) use partition::*;
 
 #[cfg(test)]
 mod tests;
