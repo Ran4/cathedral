@@ -11,7 +11,14 @@ use cathedral_sim::{
 };
 
 mod patches;
+mod row;
 mod seats;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Scope {
+    Control,
+    Display,
+}
 pub(crate) const STREET: cathedral_sim::street_surface::SupportId = terrain_binding::STREET;
 pub(crate) const BALCONY: u32 = 0x3000_0082;
 
@@ -26,7 +33,7 @@ pub(crate) struct Shell {
 
 // The thresholds and wall strips here have already been placed in world
 // coordinates. A consumer of the display geometry must not add the lift again.
-pub(super) struct Entrance {
+pub(super) struct Frontage {
     pub building: String,
     pub solid: u32,
     pub datum_y: f64,
@@ -37,10 +44,17 @@ pub(super) struct Entrance {
 pub(super) struct Delivery {
     pub site: Site,
     pub top: super::terrain_mesh::TerrainMesh,
-    pub entrances: Vec<Entrance>,
+    pub entrances: Vec<Frontage>,
+    pub neighbours: Vec<Frontage>,
+}
+impl Delivery {
+    pub fn houses(&self) -> impl Iterator<Item = &Frontage> {
+        self.entrances.iter().chain(&self.neighbours)
+    }
 }
 
 pub(crate) struct Site {
+    pub scope: Scope,
     pub street: StreetSurface,
     pub shells: Vec<Shell>,
     pub gate: w::Barrier,
@@ -107,6 +121,12 @@ pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
 }
 
 pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Delivery {
+    assemble_for(profile, nav, Scope::Control, with_1043)
+}
+pub(super) fn display(profile: Profile, nav: &NavData) -> Delivery {
+    assemble_for(profile, nav, Scope::Display, false)
+}
+fn assemble_for(profile: Profile, nav: &NavData, scope: Scope, with_1043: bool) -> Delivery {
     let city = plan::load();
     let field = Terrain::new(profile).unwrap();
     let wall = portal(&city, &field, nav);
@@ -118,8 +138,11 @@ pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Deli
         gate.bottom_y,
         if profile == Profile::Flat { 0. } else { 0.8 }
     );
-    let addresses = seats::prepare(&city, nav, profile, &field, with_1043);
-    let (street, top) = patches::assemble(&city, nav, profile, &addresses.plans, river);
+    let mut addresses = seats::prepare(&city, nav, profile, &field, with_1043);
+    if scope == Scope::Display {
+        row::append_neighbours(&city, nav, &field, &mut addresses);
+    }
+    let (street, top) = patches::assemble(&city, nav, profile, &addresses.plans, scope, river);
     // This first delivery proves the straight approach, not the lateral
     // extent of both moving leaves or the whole city-wall ring.
     let section = river.approaches().unwrap();
@@ -147,7 +170,9 @@ pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Deli
         .find(|h| h.building == "omb_f0082")
         .unwrap()
         .datum_y as f32;
-    let (mut shells, entrances) = seats::fit(&city, nav, &field, &street, addresses, balcony);
+    let (mut shells, entrances, neighbours) = seats::fit(
+        &city, nav, &field, &street, addresses, balcony, scope, profile,
+    );
     assert_eq!(entrances.len(), if with_1043 { 3 } else { 2 });
     for tower in &wall.masonry {
         shells.push(Shell {
@@ -162,6 +187,7 @@ pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Deli
         });
     }
     let site = Site {
+        scope,
         street,
         shells,
         gate,
@@ -178,6 +204,7 @@ pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Deli
         site,
         top,
         entrances,
+        neighbours,
     }
 }
 
@@ -275,6 +302,7 @@ fn the_render_delivery_retains_the_measured_vertices_and_world_seats() {
             site,
             top,
             entrances,
+            ..
         } = assemble(profile, &nav, false);
         let mut physical = site
             .street

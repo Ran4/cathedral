@@ -322,11 +322,127 @@ fn shared_material_edges_from_actual_stone_earth_and_dry_cut() {
     );
 }
 
+// Preserve original ids at the perimeter and find the two edges by owner,
+// direction and endpoints. Each new line is one limit with five segments.
+const EXTENSIONS: [(u32, [Xz; 6]); 2] = [
+    (
+        82,
+        [
+            [-332., -114.],
+            [-276.625, -114.],
+            [-276.625, -124.25],
+            [-265., -124.25],
+            [-265., -114.],
+            [-248., -114.],
+        ],
+    ),
+    (
+        84,
+        [
+            [-248., -69.],
+            [-284., -69.],
+            [-284., -55.5],
+            [-304., -55.5],
+            [-304., -69.],
+            [-332., -69.],
+        ],
+    ),
+];
+
+fn extensions(rows: &[Region], outlines: &[Vec<EdgeRef>], lines: &[Segment]) -> [usize; 2] {
+    assert_eq!(rows.len(), outlines.len());
+    let slots = EXTENSIONS.map(|(owner, chain)| {
+        let mut found = None;
+        for (row, refs) in rows.iter().zip(outlines) {
+            if row.patch != owner {
+                continue;
+            }
+            assert_eq!(row.material, Mat::Ground);
+            for edge in refs {
+                let index = edge.id as usize - 1;
+                let line = &lines[index];
+                if line.ends == [chain[0], chain[5]] {
+                    assert!(!edge.reverse && line.kind == EdgeKind::Limit);
+                    assert!(found.replace(index).is_none());
+                }
+            }
+        }
+        found.expect("missing directed exterior")
+    });
+    assert_ne!(slots[0], slots[1]);
+    slots
+}
+
+#[test]
+fn the_display_exterior_replaces_two_whole_edges_and_preserves_material_pairs() {
+    let nav = navigation();
+    let result = super::display(Profile::Flat, &nav);
+    let s = &result.site.street;
+    for ((patch, path), old_id) in EXTENSIONS.into_iter().zip([39, 42]) {
+        let c = s.boundary(STREET, old_id).unwrap();
+        assert_eq!(c.kind, EdgeKind::Limit);
+        let mut seen = BTreeSet::new();
+        for (i, p) in c.parts.iter().enumerate() {
+            let slot = p.forward.xor(p.reverse).expect("one-sided limit");
+            assert_eq!(s.triangles()[slot.triangle as usize].patch, patch);
+            assert!(s.edge(slot).unwrap().link.is_none());
+            let j = p.segment as usize;
+            for k in 0..=1 {
+                let [x, _, z] = s.vertices()[c.corners[i + k] as usize];
+                let pos = [f64::from(x), f64::from(z)];
+                let (a, b) = (path[j], path[j + 1]);
+                for d in 0..2 {
+                    assert!((a[d].min(b[d])..=a[d].max(b[d])).contains(&pos[d]));
+                }
+                if k == 0 && seen.insert(j) {
+                    assert_eq!(pos, a);
+                }
+                if k == 1
+                    && c.parts
+                        .get(i + 1)
+                        .is_none_or(|next| next.segment != p.segment)
+                {
+                    assert_eq!(pos, b);
+                }
+            }
+        }
+        assert_eq!(seen, BTreeSet::from([0, 1, 2, 3, 4]));
+    }
+    let interior = s.boundary(STREET, 30).unwrap();
+    assert_eq!(interior.kind, EdgeKind::Seam);
+    for p in &interior.parts {
+        let ab = p.forward.unwrap();
+        let ba = p.reverse.unwrap();
+        assert_eq!(
+            BTreeSet::from([
+                s.triangles()[ab.triangle as usize].patch,
+                s.triangles()[ba.triangle as usize].patch
+            ]),
+            BTreeSet::from([28, 84])
+        );
+        assert_eq!(s.edge(ab).unwrap().other, Some(ba));
+        assert_eq!(s.edge(ba).unwrap().other, Some(ab));
+    }
+    let cut = s.boundary(STREET, 25).unwrap();
+    assert_eq!(cut.kind, EdgeKind::Seam);
+    assert_eq!(
+        cut.corners
+            .iter()
+            .filter(|&&id| {
+                let [x, _, z] = s.vertices()[id as usize];
+                [x.to_bits(), z.to_bits()] == bits([-218.35000610351562, -87.72045482288708])
+            })
+            .count(),
+        1
+    );
+}
+
 pub(super) fn assemble(
     plan: &CityPlan,
     nav: &NavData,
     profile: Profile,
     houses: &[f::FoundationPlan],
+    scope: Scope,
     gate: &w::GatePlan,
 ) -> (StreetSurface, tm::TerrainMesh) {
     let regions = regions(plan, nav, gate);
@@ -406,6 +522,8 @@ pub(super) fn assemble(
     let chain = [bank.ends[0], axis, bank.ends[1]];
     assert_eq!(bits(axis), bits([-218.35000610351562, -87.72045482288708]));
     assert!(points.insert(bits(axis), axis).is_none());
+    let [bottom, top] = extensions(&regions, &outlines, &lines);
+    let visual = scope == Scope::Display;
     let mut edges: Vec<_> = lines
         .iter()
         .enumerate()
@@ -413,6 +531,10 @@ pub(super) fn assemble(
             id: (i + 1) as u32,
             xz: if i == bank_slot {
                 &chain[..]
+            } else if visual && i == bottom {
+                &EXTENSIONS[0].1[..]
+            } else if visual && i == top {
+                &EXTENSIONS[1].1[..]
             } else {
                 &l.ends[..]
             },
@@ -434,11 +556,7 @@ pub(super) fn assemble(
             });
             ring.push(EdgeRef::forward(line.key.id));
         }
-        let patch = match h.building.as_str() {
-            "omb_f0082" | "omb_f0087" => 82,
-            "omb_f0085" => 84,
-            other => panic!("missing parcel for {other}"),
-        };
+        let patch = row::plot(&h.building).patch;
         openings.push((patch, ring));
         for p in &h.pads {
             pads.push(Pad {
@@ -448,6 +566,13 @@ pub(super) fn assemble(
                 world_y: p.world_y,
                 blend_m: p.blend_m,
             });
+        }
+    }
+    if visual {
+        assert_eq!(walls.len(), 4 * row::BLOCK.len());
+        assert_eq!(pads.len(), 3);
+        for id in [82, 84] {
+            assert_eq!(openings.iter().filter(|(k, _)| *k == id).count(), 7);
         }
     }
     let holes: Vec<Vec<_>> = regions
@@ -493,7 +618,11 @@ pub(super) fn assemble(
         pads: &pads,
         links: &[],
     };
-    let street = terrain_binding::surface("river-03", profile, &input);
+    let street = terrain_binding::surface(
+        if visual { "river-display" } else { "river-03" },
+        profile,
+        &input,
+    );
     let bank = street.boundary(STREET, (bank_slot + 1) as u32).unwrap();
     assert!(bank.parts.iter().any(|e| e.segment == 0));
     assert!(bank.parts.iter().any(|e| e.segment == 1));
@@ -508,9 +637,11 @@ pub(super) fn assemble(
         1
     );
     let mut sides = Vec::new();
+    let mut shared_parts = 0;
     for chain in street.boundaries() {
         for part in &chain.parts {
             if chain.kind == EdgeKind::Seam {
+                shared_parts += 1;
                 let (i, j) = (part.forward.unwrap(), part.reverse.unwrap());
                 assert_eq!(street.edge(i).unwrap().other, Some(j));
                 assert_eq!(street.edge(j).unwrap().other, Some(i));
@@ -525,6 +656,13 @@ pub(super) fn assemble(
                 sides.push(tm::EdgeFinish { slot, owner, solid });
             }
         }
+    }
+    if visual {
+        eprintln!(
+            "M2_DISPLAY_SURFACE {profile:?} corners={} triangles={} seam_parts={shared_parts}",
+            street.vertices().len(),
+            street.triangles().len()
+        );
     }
     let elapsed = std::time::Instant::now();
     let visible = tm::build(
