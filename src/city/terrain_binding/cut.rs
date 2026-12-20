@@ -50,7 +50,7 @@ impl Opening {
         }
     }
 
-    fn mesh(self, profile: Profile) -> StreetSurface {
+    fn mesh(self, profile: Profile) -> (StreetSurface, Vec<Xz>) {
         let Self {
             foot,
             head,
@@ -135,7 +135,8 @@ impl Opening {
             to_edge: EdgeRef::forward(b),
         });
         let label = format!("cut {:?} to {:?}", foot[0], head[0]);
-        surface(
+        let samples = std::cell::RefCell::new(Vec::new());
+        let mesh = sample_surface(
             &label,
             profile,
             &StreetInput {
@@ -144,7 +145,9 @@ impl Opening {
                 pads: &[],
                 links: &links,
             },
-        )
+            |xz| samples.borrow_mut().push(xz),
+        );
+        (mesh, samples.into_inner())
     }
 }
 
@@ -183,6 +186,111 @@ fn check_links(mesh: &StreetSurface) {
     }
 }
 
+// Bound both signed components, not just the largest slope on a ramp.
+// Each sample is taken before XZ and Y are rounded independently to f32.
+// With no level patches here, T1B samples once per vertex in emission order.
+fn check_gradients(
+    mesh: &StreetSurface,
+    samples: &[Xz],
+    field: &Terrain,
+    entry: Opening,
+) -> (f64, f64) {
+    assert_eq!(samples.len(), mesh.vertices().len());
+    let start = entry.foot[0][0];
+    let run = entry.head[0][0] - start;
+    let mut norm = 0.0_f64;
+    let mut axis = 0.0_f64;
+    let mut worst = [0.0_f64; 2];
+    let mut ceiling = [0.0_f64; 2];
+    let mut counts = [0_usize; 3];
+    for (i, face) in mesh.triangles().iter().enumerate() {
+        let v = face.corners.map(|c| mesh.vertices()[c as usize]);
+        let p = v.map(|a| a.map(f64::from));
+        let centroid = |k: usize| (p[0][k] + p[1][k] + p[2][k]) / 3.;
+        let hit = mesh.hit_on(i as u32, [centroid(0), centroid(2)]).unwrap();
+        assert_eq!((hit.triangle, hit.support), (i as u32, face.support));
+        let mut ground = [0.; 3];
+        let mut band = [[0.; 2]; 3];
+        for j in 0..3 {
+            let q = samples[face.corners[j] as usize];
+            let [x, _, z] = p[j];
+            assert_eq!(q.map(|s| s as f32), [v[j][0], v[j][2]]);
+            ground[j] = field.sample([x, z]).unwrap()[0];
+            // Reconstruct the unrounded design independently of the delivered
+            // heights. Projection onto this X-aligned axis reduces to one dot.
+            let offset = match face.support {
+                STREET => 0.,
+                RAMP => RISE * (((q[0] - start) * run) / (run * run)).clamp(0., 1.),
+                BANK => RISE,
+                _ => panic!("unexpected Cut layer"),
+            };
+            let y = field.sample(q).unwrap()[0] + offset;
+            let rounded = y as f32;
+            assert_eq!(v[j][1], rounded, "triangle {i} corner {j} at {q:?}");
+            // The interval is centred on the design value at q. Its half
+            // width is half the adjacent f32 spacing, different on the two
+            // sides of a power of two. Round the interval outwards in f64.
+            let r = f64::from(rounded);
+            band[j] = [
+                (y - (f64::from(rounded.next_up()) - r) / 2.).next_down(),
+                (y + (r - f64::from(rounded.next_down())) / 2.).next_up(),
+            ];
+        }
+        let [dx, dz] = [0, 2].map(|k| [p[1][k] - p[0][k], p[2][k] - p[0][k]]);
+        let det = dx[0] * dz[1] - dx[1] * dz[0];
+        assert!(det.is_finite() && det != 0.);
+        let gradient =
+            |a: f64, b: f64| [(a * dz[1] - b * dz[0]) / det, (b * dx[0] - a * dx[1]) / det];
+        let observed = gradient(p[1][1] - p[0][1], p[2][1] - p[0][1]);
+        assert_eq!(hit.gradient, observed, "triangle {i} on {face:?}");
+        // Reference on the *delivered* XZ: the secant of H plus the
+        // analytical offset plane. For Flat the ramp is exactly [rise/run,0].
+        let mut ideal = gradient(ground[1] - ground[0], ground[2] - ground[0]);
+        if face.support == RAMP {
+            ideal[0] += RISE / run;
+            norm = norm.max(observed[0].hypot(observed[1]));
+            axis = axis.max(observed[0].abs());
+        }
+        // Each component is affine in the two edge rises at fixed XZ.
+        // Project their four bounding pairs through this triangle's inverse.
+        // This includes the actual displacement q -> (x,z) in both H and
+        // the ramp, and accounts for the direction and width of each edge.
+        let [a, b] = [1, 2].map(|j| [band[j][0] - band[0][1], band[j][1] - band[0][0]]);
+        let mut limit = [0.0_f64; 2];
+        for u in a {
+            for w in b {
+                let g = gradient(u, w);
+                for k in 0..2 {
+                    limit[k] = limit[k].max((g[k] - ideal[k]).abs());
+                }
+            }
+        }
+        for k in 0..2 {
+            let error = (observed[k] - ideal[k]).abs();
+            assert!(
+                error <= limit[k],
+                "triangle {i} component {k}: {error} > {}",
+                limit[k]
+            );
+            worst[k] = worst[k].max(error);
+            ceiling[k] = ceiling[k].max(limit[k]);
+        }
+        counts[match face.support {
+            STREET => 0,
+            RAMP => 1,
+            BANK => 2,
+            _ => unreachable!(),
+        }] += 1;
+    }
+    assert!(counts.into_iter().all(|n| n > 0));
+    assert_eq!(counts.iter().sum::<usize>(), mesh.triangles().len());
+    eprintln!(
+        "M2_CUT_GRADIENT foot={:?} head={:?} triangles={counts:?} max_error={worst:?} max_bound={ceiling:?}",
+        entry.foot[0], entry.head[0],
+    );
+    (axis, norm)
+}
+
 fn east_or_west(
     nav: &NavData,
     old: &CutMarginProfile,
@@ -193,7 +301,7 @@ fn east_or_west(
     profile: Profile,
 ) -> f64 {
     let entry = Opening::new(bank, z0, z1, lanes);
-    let mesh = entry.mesh(profile);
+    let (mesh, samples) = entry.mesh(profile);
     check_links(&mesh);
     let z = (f64::from(z0) + f64::from(z1)) * 0.5;
     let [foot, head] = [entry.foot[0][0], entry.head[0][0]];
@@ -234,29 +342,10 @@ fn east_or_west(
             assert!((height - f64::from(old_y)).abs() < 5e-6);
         }
     });
-    let mut norm = 0.0_f64;
-    let mut axis = 0.0_f64;
-    for (i, t) in mesh
-        .triangles()
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.support == RAMP)
-    {
-        let p = t.corners.map(|c| mesh.vertices()[c as usize]);
-        let centroid = |k: usize| p.iter().map(|q| f64::from(q[k])).sum::<f64>() / 3.;
-        let [gx, gz] = mesh
-            .hit_on(i as u32, [centroid(0), centroid(2)])
-            .unwrap()
-            .gradient;
-        norm = norm.max(gx.hypot(gz));
-        axis = axis.max(gx.abs());
-    }
+    let (axis, norm) = check_gradients(&mesh, &samples, &h, entry);
     eprintln!(
         "M2_RAMP {profile:?} {bank:?} z={z:.4} lanes={lanes} head={head} grade={axis:.7} norm={norm:.7}"
     );
-    if profile == Profile::Flat {
-        assert!((norm - RISE / (head - foot).abs()).abs() < 2e-6);
-    }
     if bank == CutBank::West && (z - 152.9).abs() < 0.001 {
         check_old_exit(nav, &mesh, entry);
     }

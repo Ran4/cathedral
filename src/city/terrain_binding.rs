@@ -38,9 +38,21 @@ fn terrain(profile: Profile) -> Terrain {
 }
 
 fn surface(label: &str, profile: Profile, input: &StreetInput<'_>) -> StreetSurface {
+    sample_surface(label, profile, input, |_| {})
+}
+
+fn sample_surface(
+    label: &str,
+    profile: Profile,
+    input: &StreetInput<'_>,
+    observe: impl Fn(Xz),
+) -> StreetSurface {
     let terrain = terrain(profile);
     let start = Instant::now();
-    let result = StreetSurface::build(input, |xz| terrain.sample(xz));
+    let result = StreetSurface::build(input, |xz| {
+        observe(xz);
+        terrain.sample(xz)
+    });
     let elapsed = start.elapsed();
     let mesh = result.unwrap_or_else(|e| panic!("{label} {profile:?} {e:?}"));
     let stats = mesh.stats();
