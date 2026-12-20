@@ -15,11 +15,13 @@ use crate::math::Vec3;
 pub use crate::street_surface::{EdgeSlot, LinkId, SupportId};
 use glam::DVec2;
 
+mod advance;
 mod delivery;
 mod geometry;
 mod passage;
 mod volume;
 
+pub use advance::{Advance, StepBlock};
 pub use delivery::Delivery;
 pub use volume::Solid;
 

@@ -13,6 +13,7 @@ type Scene<'a> = super::Scene<'a, u32, u32>;
 type Triangle = super::Triangle<u32, u32>;
 type Edge = super::Edge<u32>;
 
+mod advance;
 mod clearance;
 mod crossings;
 mod cut;
