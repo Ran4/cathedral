@@ -26,9 +26,14 @@ case "$series" in
     night01) office=snuffing ;;
     *) exit 2 ;;
 esac
-parent=$(realpath -e "${CATHEDRAL_VIEW_ROOT:-/tmp}")
-[[ $parent == /tmp || $parent == /tmp/* ]]
+# Kräv en befintlig kanonisk förälder. Endast en ny privat katalog får användas.
+workroot=/home/ran/tmp/cathedralbevy
+parent=${CATHEDRAL_VIEW_ROOT:-$workroot}
+[[ $parent == "$workroot" || $parent == "$workroot"/* ]]
+[[ -d $parent && $(realpath -e -- "$parent") == "$parent" ]]
+export TMPDIR="$workroot" UV_CACHE_DIR="$workroot/uv-cache"
 run=$(mktemp -d "$parent/cathedral-vyer-$series-XXXXXXXX")
+[[ -O $run && $(realpath -e -- "$run") == "$run" ]]
 echo "VERTICAL_RUN=$run"
 mkdir "$run"/{saves,tmp,cache}
 printf '%s\n' "$revision" > "$run/revision.txt"

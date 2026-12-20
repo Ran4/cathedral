@@ -9,6 +9,8 @@ import sys
 from hashlib import sha256
 from pathlib import Path
 
+WORK_ROOT = Path("/home/ran/tmp/cathedralbevy")
+
 SERIES = {
     "day01": ("dayspring", "clear"),
     "noon01": ("highwick", "clear"),
@@ -67,10 +69,11 @@ def register(args):
 
 
 def local(run, file):
-    root = run.resolve(strict=True)
-    path = (root / file).resolve(strict=True)
-    require(root.is_relative_to("/tmp") and root != Path("/tmp")
-            and path.is_relative_to(root), f"Utanför privat körning {path}")
+    require(run.is_relative_to(WORK_ROOT) and run != WORK_ROOT
+            and run.resolve(strict=True) == run and run.is_dir(), f"Ogiltig körkatalog {run}")
+    # logs/latest_session får peka på en session i samma körning.
+    path = (run / file).resolve(strict=True)
+    require(path.is_relative_to(run) and path.is_file(), f"Utanför privat körning {path}")
     return path
 
 
