@@ -28,12 +28,40 @@ impl Bounds {
     pub fn meets(&self, other: &Self, margin: f64) -> bool {
         (0..2).all(|k| self.min[k] - margin <= other.max[k] && self.max[k] + margin >= other.min[k])
     }
+
+    pub fn near(&self, p: Xz, margin: f64) -> bool {
+        (0..2).all(|i| self.min[i] - margin <= p[i] && p[i] <= self.max[i] + margin)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Landing<'a> {
+    pub pad: Pad<'a>,
+    pub bounds: Bounds,
+    convex: bool,
+}
+
+impl<'a> Landing<'a> {
+    fn new(pad: Pad<'a>) -> Self {
+        let mut left = false;
+        let mut right = false;
+        for (i, (a, b)) in sides(pad.xz).enumerate() {
+            let turn = orient(a, b, pad.xz[(i + 2) % pad.xz.len()]);
+            left |= turn > 0.;
+            right |= turn < 0.;
+        }
+        Self {
+            pad,
+            bounds: Bounds::of(pad.xz),
+            convex: !(left && right),
+        }
+    }
 }
 
 pub(super) struct Plan<'a> {
     pub patch: Patch<'a>,
     pub rings: Vec<Vec<Xz>>,
-    pub pads: Vec<Pad<'a>>,
+    pub pads: Vec<Landing<'a>>,
     pub bounds: Bounds,
 }
 
@@ -60,11 +88,12 @@ impl Plan<'_> {
     }
 
     /// The caller reuses the terrain sample for all incident patches.
-    pub fn height(&self, p: Xz, base: Option<f64>) -> Result<f64> {
-        let height = match self.patch.profile {
-            Profile::Level { world_y } => world_y,
+    pub fn height(&self, p: Xz, base: Option<[f64; 3]>) -> Result<f64> {
+        let (height, gradient) = match self.patch.profile {
+            Profile::Level { world_y } => (world_y, [0., 0.]),
             profile => {
-                let ground = base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
+                let [ground, gx, gz] =
+                    base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
                 let mut rise = 0.0;
                 if let Profile::Offset { rise_m } = profile {
                     rise = rise_m;
@@ -89,27 +118,50 @@ impl Plan<'_> {
                         }
                     }
                 }
-                ground + rise
+                (ground + rise, [gx, gz])
             }
         };
-        let mut weight = 0.0_f64;
+        let mut weight = 1.0;
         let mut sum = 0.0;
-        for pad in &self.pads {
-            let distance = sides(pad.xz)
-                .map(|(a, b)| project(p, a, b).1)
-                .fold(f64::INFINITY, f64::min);
+        for landing in &self.pads {
+            let pad = landing.pad;
+            if !landing.bounds.near(p, pad.blend_m.max(1e-10)) {
+                continue;
+            }
+            let mut distance = f64::INFINITY;
+            let mut nearest = p;
+            for (a, b) in sides(pad.xz) {
+                let (t, r) = project(p, a, b);
+                if r < distance {
+                    nearest = lerp(a, b, t);
+                    distance = r;
+                }
+            }
             // Only compensate for roundoff in the constructed line intersection.
             // There is no contact tolerance in the runtime triangle query.
             if distance <= 1e-10 || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
             if distance < pad.blend_m {
-                let w = 1.0 - distance / pad.blend_m;
-                sum += w * (pad.world_y - height);
+                // Blending a constant directly into a slope nearly doubles
+                // its grade at the outer edge. Preserve the part of the
+                // regional rise already made along the shortest approach.
+                // A re-entrant corner has no unique nearest projection.
+                let gap = height - pad.world_y;
+                let advance = if landing.convex {
+                    dot(gradient, sub(p, nearest)).clamp(gap.min(0.), gap.max(0.))
+                } else {
+                    0.
+                };
+                // A single correction has weight 1 - t. Where approaches
+                // overlap, the nearest core must still win as t goes to 0.
+                let t = distance / pad.blend_m;
+                let w = (1.0 - t) / t.max(f64::EPSILON);
+                sum += w * (advance - gap);
                 weight += w;
             }
         }
-        Ok(height + sum / weight.max(1.0))
+        Ok(height + sum / weight)
     }
 }
 
@@ -413,6 +465,7 @@ pub(super) fn build(
         }
     }
 
+    let landings: Vec<_> = pads.iter().copied().map(Landing::new).collect();
     let mut plans = Vec::new();
     let mut owners = BTreeMap::new();
     let mut used_pads = BTreeSet::new();
@@ -434,10 +487,11 @@ pub(super) fn build(
             pads: Vec::new(),
             bounds,
         };
-        for &pad in &pads {
-            if pad.support == patch.support && bounds.meets(&Bounds::of(pad.xz), pad.blend_m) {
-                plan.pads.push(pad);
-                if bounds.meets(&Bounds::of(pad.xz), 0.0)
+        for &landing in &landings {
+            let pad = landing.pad;
+            if pad.support == patch.support && bounds.meets(&landing.bounds, pad.blend_m) {
+                plan.pads.push(landing);
+                if bounds.meets(&landing.bounds, 0.0)
                     && (pad.xz.iter().any(|&p| plan.interior(p))
                         || contains(plan.rings[0][0], pad.xz)
                         || plan.rings.iter().any(|r| rings_touch(pad.xz, r)))
