@@ -6,6 +6,9 @@ use super::{
 };
 use bevy::math::Vec2;
 
+mod turn_lantern;
+pub(in crate::city) use turn_lantern::turn_lantern;
+
 const WIDTH: f32 = 0.15;
 const TOP: f32 = 1.30;
 
