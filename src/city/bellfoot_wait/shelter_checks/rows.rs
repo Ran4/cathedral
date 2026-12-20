@@ -147,16 +147,16 @@ fn bellfoot_final_legs_pass_the_other_seventeen_in_both_directions() {
             nav.node_point(562)
         };
         let mut path = vec![via, p];
-        assert!(lead(&nav, entry, &mut path, WaitingLeg::Arriving));
+        assert!(lead(&nav, entry, &mut path, WaitingLeg::Arriving, &[]));
         assert_eq!(path.last(), Some(&p));
         let mut old = vec![via, p];
-        assert!(lead(&nav, entry, &mut old, WaitingLeg::Resuming));
+        assert!(lead(&nav, entry, &mut old, WaitingLeg::Resuming, &[]));
         assert_eq!(path, old);
         let mut local = vec![entry, via, p];
-        assert!(lead(&nav, entry, &mut local, WaitingLeg::Arriving));
+        assert!(lead(&nav, entry, &mut local, WaitingLeg::Arriving, &[]));
         assert_eq!(&local[1..], path);
         let mut back = vec![via, entry];
-        assert!(lead(&nav, p, &mut back, WaitingLeg::Leaving));
+        assert!(lead(&nav, p, &mut back, WaitingLeg::Leaving, &[]));
         assert!(back.iter().eq(local.iter().rev().skip(1)));
         for (j, pair) in local.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
@@ -171,7 +171,7 @@ fn bellfoot_final_legs_pass_the_other_seventeen_in_both_directions() {
                 }
             }
             let mut remaining = path[j..].to_vec();
-            assert!(lead(&nav, a, &mut remaining, WaitingLeg::Resuming));
+            assert!(lead(&nav, a, &mut remaining, WaitingLeg::Resuming, &[]));
             assert_eq!(remaining, path[j..]);
         }
     }
@@ -198,7 +198,7 @@ fn bellfoot_an_old_crowd_inside_the_basket_clearance_can_still_leave() {
             (WaitingLeg::Arriving, point([38.25, -169.])),
         ] {
             let mut path = vec![via, target];
-            assert!(lead(&nav, from, &mut path, leg));
+            assert!(lead(&nav, from, &mut path, leg, &[]));
             assert_eq!(path.last(), Some(&target));
             assert_eq!(path[0].x, from.x);
             assert!(path[0].z > from.z);
@@ -227,7 +227,7 @@ fn bellfoot_keeps_the_street_and_does_not_send_the_back_row_through_its_neighbou
             nav.node_point(562),
             seat,
         ];
-        assert!(lead(&nav, start, &mut path, WaitingLeg::Arriving));
+        assert!(lead(&nav, start, &mut path, WaitingLeg::Arriving, &[]));
         assert_eq!(&path[..2], &[street, gate]);
         for neighbour in [
             [35.549, -166.975],
@@ -250,6 +250,73 @@ fn bellfoot_keeps_the_street_and_does_not_send_the_back_row_through_its_neighbou
                     "{pair:?} near {neighbour:?}"
                 );
             }
+        }
+    }
+}
+
+// Preserve the last metre and the visit after the walk. These exercise
+// real streets and the deployed nav grid, with an occupied middle aisle.
+#[test]
+fn bellfoot_detours_cover_both_directions_and_keep_the_public_route() {
+    let nav = nav();
+    let gate = nav.node_point(563);
+    let pivot = nav.node_point(562);
+    let mut along = full_rows(&nav);
+    for visitor in [point([37.50, -165.20]), point([37.50, -172.0])] {
+        let seat = point([38.25, -171.625]);
+        along.retain(|p| *p != seat);
+        let mut neighbours = along.clone();
+        neighbours.push(visitor);
+        let mut path = vec![pivot, seat];
+        assert!(lead(
+            &nav,
+            gate,
+            &mut path,
+            WaitingLeg::Arriving,
+            &neighbours
+        ));
+        let mut way_out = vec![pivot, gate];
+        assert!(lead(
+            &nav,
+            seat,
+            &mut way_out,
+            WaitingLeg::Leaving,
+            &neighbours
+        ));
+        path.insert(0, gate);
+        assert!(way_out.iter().eq(path.iter().rev().skip(1)));
+        for stops in path.windows(2) {
+            assert!(nav.segment_walkable_exact(stops[0], stops[1]));
+            for &p in &neighbours {
+                assert!(
+                    distance_to_leg(stops[0], stops[1], p) >= 0.70,
+                    "{stops:?} at {p:?}"
+                );
+            }
+        }
+    }
+
+    let join = nav.node_point(4690);
+    let street = nav.node_point(4689);
+    for seat in along.iter().copied().filter(|p| p.x < 34.45) {
+        let mut out = vec![
+            nav.node_point(566),
+            gate,
+            pivot,
+            gate,
+            nav.node_point(566),
+            join,
+            street,
+        ];
+        let others: Vec<_> = along.iter().copied().filter(|p| *p != seat).collect();
+        assert!(lead(&nav, seat, &mut out, WaitingLeg::Leaving, &others));
+        assert_eq!(&out[out.len() - 2..], &[join, street]);
+        assert!(out.iter().all(|p| p.x < 34.45));
+        let mut a = seat;
+        for b in out {
+            assert!(nav.segment_walkable_exact(a, b), "{a:?} to {b:?}");
+            assert!(others.iter().all(|q| distance_to_leg(a, b, *q) >= 0.70));
+            a = b;
         }
     }
 }

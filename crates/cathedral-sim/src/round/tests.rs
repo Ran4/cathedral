@@ -12102,10 +12102,12 @@ mod waiting_ground {
     static FLOOR: WaitingGround = WaitingGround {
         standing_room: |p, margin| p.z >= -176. + margin && p.z <= -164. - margin,
         lead: None,
+        legacy: |_, _| false,
         covered: |p| p.x > 35.5 && p.x < 39.4 && p.z < -164. && p.z > -176.,
         clear: |_, _, _| true,
         alternate_xz: &[[38.625, -167.625], [36.625, -164.625], [38.625, -164.625]],
         entry_nodes: &[563],
+        entrance: |_| 563,
         aisle_xz: &[[37.625, -167.125]],
     };
     fn fixture() -> (World, Round, NavData, usize) {
@@ -12178,6 +12180,61 @@ mod waiting_ground {
             "waiting ground pressure: {} positions, {turned_away} declined",
             held.len()
         );
+    }
+
+    #[test]
+    fn a_visitor_does_not_evict_any_of_eighteen_holders_during_an_exchange() {
+        let (mut world, mut round, nav, index) = fixture();
+        let wanted = Vec3::new(38.625, WALK_Y, -164.625);
+        let edge = Vec3::new(38.625, WALK_Y, -164.09);
+        let mut old = BTreeMap::new();
+        for row in 0..6 {
+            for col in 0..3 {
+                let key = format!("guest-{row}-{col}");
+                let p = if row == 0 && col == 2 {
+                    edge
+                } else {
+                    Vec3::new(35.625 + 1.5 * col as f64, WALK_Y, -164.625 - 1.75 * row as f64)
+                };
+                assert!(p == edge || waiting::usable(&FLOOR, &nav, p));
+                let id = add(&mut world, &mut round, &key, p);
+                let mut claim = intent(index, p);
+                claim.release_after_days += 0.0001 * (row * 3 + col) as f64;
+                round.weather_shelter_intents.insert(id.clone(), claim);
+                old.insert(id, claim);
+            }
+        }
+        let visitor = Vec3::new(37.90, WALK_Y, -164.25);
+        let passing = add(&mut world, &mut round, "passing", visitor);
+        assert!(visitor.distance(wanted) < AVOID_PERSONAL_RADIUS_M);
+        assert!(waiting::candidate(&round, &world, &nav, &passing, index).is_none());
+        waiting::review(&mut round, &mut world, &nav, 1., &BTreeSet::new());
+        assert_eq!(round.weather_shelter_intents.len(), 18);
+        for (id, before) in old {
+            let after = round.weather_shelter_intents[&id];
+            assert_eq!(world.characters[&id].position_m(), before.target);
+            assert_eq!(after, WeatherShelterIntent {
+                target: if before.target == edge { wanted } else { before.target },
+                ..before
+            });
+        }
+        assert_eq!(world.characters[&passing].position_m(), visitor);
+        assert!(waiting::candidate(&round, &world, &nav, &passing, index).is_none());
+    }
+
+    #[test]
+    fn only_a_body_in_the_same_aisle_counts_as_a_passer_by() {
+        let (mut world, mut round, nav, _) = fixture();
+        let start = nav.node_point(563);
+        let id = add(&mut world, &mut round, "walker", start);
+        let at = Vec3::new(37.5, 0.902, -165.2);
+        let above = Vec3::new(37.5, 5.102, -167.);
+        add(&mut world, &mut round, "in-the-mouth", at);
+        add(&mut world, &mut round, "on-the-walk", above);
+        let traffic = waiting::traffic(&round, &world, &id, &FLOOR, &nav);
+        let similar = |p: Vec3| traffic.iter().any(|q| p.x == q.x && p.z == q.z);
+        assert!(similar(at));
+        assert!(!similar(above));
     }
 
     #[test]

@@ -534,6 +534,7 @@ fn start_move(
             c.position_m(),
             &mut route.points,
             crate::weather::WaitingLeg::Leaving,
+            &waiting::traffic(round, world, id, ground, nav),
         )
     {
         return false;
@@ -637,7 +638,7 @@ fn weather_tick(
                         )
                         || (!world.characters[id].is_walking()
                             && !waiting::standing(ground, position, true))
-                        || !waiting::check_walk(ground, nav, world.characters.get_mut(id).unwrap())
+                        || !waiting::check_walk(ground, nav, world, round, id)
                 });
         if invalid {
             previous = Some(weather.intent);
@@ -743,6 +744,7 @@ fn weather_tick(
                 position,
                 &mut route.points,
                 crate::weather::WaitingLeg::Arriving,
+                &waiting::traffic(round, world, id, g, nav),
             )
         }) {
             continue;

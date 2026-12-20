@@ -1,5 +1,6 @@
 //! Goods along the posted wall. The two baskets and the crate are dressing,
 //! not new street solids. Shelter walks must still respect their visible feet.
+mod aisles;
 use bevy::prelude::Vec3;
 
 pub(super) const CRATE_CENTER: Vec3 = Vec3::new(35.55, 0.32, -172.65);
@@ -20,6 +21,7 @@ pub(super) static GROUND: WaitingGround = WaitingGround {
     covered,
     standing_room,
     lead: Some(lead),
+    legacy: aisles::legacy,
     clear: clear_of_goods,
     alternate_xz: &[
         [33.93, -166.625],
@@ -36,6 +38,7 @@ pub(super) static GROUND: WaitingGround = WaitingGround {
         [36.825, -164.25],
     ],
     entry_nodes: &[563, 566],
+    entrance: |p| if p.x < 34.45 { 565 } else { 563 },
     aisle_xz: &[
         [37.50, -167.125],
         [37.50, -169.625],
@@ -89,33 +92,21 @@ fn standing_room(p: Point, margin: f64) -> bool {
 
 /// Both directions share the same bends. Keep the public street route up
 /// to the entrance. Only replace its connector inside the waiting area.
-fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> bool {
+fn lead(
+    nav: &NavData,
+    from: Point,
+    path: &mut Vec<Point>,
+    leg: WaitingLeg,
+    feet: &[Point],
+) -> bool {
     let Some(&next) = path.first() else {
         return true;
     };
     let leaving = leg == WaitingLeg::Leaving;
     let place = if leaving { from } else { *path.last().unwrap() };
     let west = place.x < 34.45;
-    let inside = |p: Point| {
-        (p.y - WALK_Y).abs() <= 0.2
-            && p.z >= -176.5
-            && if west {
-                (31.90..34.45).contains(&p.x) && p.z <= -165.25
-            } else {
-                (35.15..39.95).contains(&p.x) && p.z <= -163.4
-            }
-    };
-    if !inside(place) {
-        return true;
-    }
-    // A resumed trip can still have the former long diagonal as its last
-    // step. Normally this is just a check of the next point, no path search.
-    if leg == WaitingLeg::Resuming
-        && (!inside(next)
-            || [MIDDLE, RETURN, BEND].contains(&next.x)
-            || (next.x == 36.125 && next.z == -164.875)
-            || (next == place && ((from.z - place.z).abs() <= 0.75 || from.distance(place) < 1.5)))
-    {
+    let inside = |p| aisles::inside(p, west);
+    if !inside(place) || (leg == WaitingLeg::Resuming && !aisles::legacy(from, path)) {
         return true;
     }
 
@@ -133,14 +124,18 @@ fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> b
 
     // Only splice the local part after all its segments have passed.
     // Local resident routes include their starting point, street walks do not.
+    let west_join = west.then(|| aisles::western_join(path, leaving)).flatten();
     let (start, end, at) = if leaving {
-        let i = path
-            .iter()
-            .position(|&p| !inside(p))
+        let i = west_join
+            .or_else(|| path.iter().position(|&p| !inside(p)))
             .unwrap_or(path.len() - 1);
         (0, i, path[i])
+    } else if inside(from) {
+        (0, path.len(), recovery)
     } else {
-        let i = path.iter().rposition(|&p| !inside(p)).map_or(0, |k| k + 1);
+        let i = west_join
+            .or_else(|| path.iter().rposition(|&p| !inside(p)))
+            .map_or(0, |k| k + 1);
         (i, path.len(), if i > 0 { path[i - 1] } else { recovery })
     };
     let place = if leaving { recovery } else { place };
@@ -152,17 +147,25 @@ fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> b
         }
     };
     // Let a local correction of a bad old stop take a short, free step.
-    let short = inside(at)
-        && at.distance(place) < 1.5
-        && clear_of_goods(at, place, nav.grid().agent_radius_m);
+    let short = ((inside(at) && at.distance(place) < 1.5)
+        || (!west && !feet.is_empty() && place.z > -166.0 && at.distance(place) < 3.2))
+        && nav.segment_walkable_exact(at, place)
+        && clear_of_goods(at, place, radius);
     if !short && west {
-        if at.x < 31.9 {
+        if at.x < 31.9 && place.x < RETURN {
             // West street: approach the exposed row side-on.
-            add(31.80, place.z);
+            add(31.825, place.z);
         } else {
             // Under the return the row changes sides behind the bend.
             let lane = |z| if z <= -170.875 { BEND } else { RETURN };
-            add(lane(at.z), at.z.min(-165.0));
+            add(
+                lane(at.z),
+                if at.x < 31.9 {
+                    -165.4
+                } else {
+                    at.z.min(-165.0)
+                },
+            );
             if at.z >= -169.875 && place.z <= -170.875 {
                 add(RETURN, -169.875);
                 add(BEND, -170.875);
@@ -187,6 +190,7 @@ fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> b
     }
 
     branch.push(place);
+    aisles::around_people(nav, &mut branch, feet, west);
     if leaving {
         branch.reverse();
     }
@@ -201,10 +205,11 @@ fn lead(nav: &NavData, from: Point, path: &mut Vec<Point>, leg: WaitingLeg) -> b
     if leaving {
         branch.pop();
     }
-    if next != from || start != 0 {
+    if !branch.is_empty() && (next != from || start != 0) {
         branch.remove(0);
     }
     path.splice(start..end, branch);
+    aisles::mouth(nav, from, path, feet);
     true
 }
 

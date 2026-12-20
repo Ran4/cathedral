@@ -2,6 +2,8 @@
 //! polygon, route node, capacity or saved slot numbers. Path tests run when
 //! choosing or issuing a walk, not while waiting for the rain to finish.
 
+mod exchange;
+
 use super::*;
 use crate::{
     AVOID_PERSONAL_RADIUS_M,
@@ -47,6 +49,50 @@ pub(super) fn usable(ground: &WaitingGround, nav: &NavData, target: Vec3) -> boo
         })
 }
 
+/// Collect the other feet and reserved destinations only when issuing or
+/// repairing a local connector. Ignore people on the walk overhead, and
+/// keep even a standing former holder until they actually move.
+pub(super) fn traffic(
+    round: &Round,
+    world: &World,
+    id: &ActorId,
+    ground: &WaitingGround,
+    nav: &NavData,
+) -> Vec<Vec3> {
+    let Some(&node) = ground
+        .entry_nodes
+        .first()
+        .filter(|&&n| n < nav.node_count())
+    else {
+        return Vec::new();
+    };
+    let gate = nav.node_point(node);
+    let close = |q: Vec3| (q.y - WALK_Y).abs() <= 1.0 && gate.distance_squared(q) <= 20. * 20.;
+    let mut feet = Vec::new();
+    for (other, actor) in &world.characters {
+        if other == id || !close(actor.position_m()) || !world.is_present(other) {
+            continue;
+        }
+        let p = actor.position_m();
+        // A moving pedestrian is served by ordinary separation. A player
+        // controls their own next step and cannot be routed out of the way.
+        if !actor.is_walking() || actor.control() == crate::Control::Player {
+            feet.push(Vec3::new(p.x, WALK_Y, p.z));
+        }
+    }
+    for (other, intent) in round
+        .weather_shelter_intents
+        .iter()
+        .map(|(who, i)| (who, *i))
+        .chain(residents::weather_claims(&round.residents))
+    {
+        if other != id && close(intent.target) && world.is_present(other) {
+            feet.push(intent.target);
+        }
+    }
+    feet
+}
+
 /// Refine the connector to the waiting row and keep the street route.
 /// Retain the prop sweep for all approaches, including older return legs.
 pub(super) fn guide(
@@ -55,9 +101,10 @@ pub(super) fn guide(
     from: Vec3,
     path: &mut Vec<Vec3>,
     leg: WaitingLeg,
+    traffic: &[Vec3],
 ) -> bool {
     if let Some(lead) = ground.lead
-        && !lead(nav, from, path, leg)
+        && !lead(nav, from, path, leg, traffic)
     {
         return false;
     }
@@ -76,6 +123,29 @@ pub(super) fn guide(
         a = b;
     }
     true
+}
+
+pub(super) fn guide_departure(
+    ground: &WaitingGround,
+    nav: &NavData,
+    world: &mut World,
+    round: &Round,
+    id: &ActorId,
+) -> bool {
+    let others = traffic(round, world, id, ground, nav);
+    let walker = world.characters.get_mut(id).unwrap();
+    let from = walker.position_m();
+    let Some(walk) = walker.state.movement.as_mut() else {
+        return true;
+    };
+    guide(
+        ground,
+        nav,
+        from,
+        &mut walk.path,
+        WaitingLeg::Leaving,
+        &others,
+    )
 }
 
 pub(super) fn departure(world: &World, from: Vec3) -> Option<&'static WaitingGround> {
@@ -114,6 +184,9 @@ impl Space {
                 continue;
             }
             let at = c.position_m();
+            if (at.y - WALK_Y).abs() > 1.0 {
+                continue;
+            }
             if shelter.contains(at) && (ground.covered)(at) {
                 occupants.insert(who);
             }
@@ -151,23 +224,40 @@ impl Space {
 pub(super) fn check_walk(
     ground: &WaitingGround,
     nav: &NavData,
-    walker: &mut crate::Character,
+    world: &mut World,
+    round: &Round,
+    id: &ActorId,
 ) -> bool {
+    let walker = &world.characters[id];
     let a = walker.position_m();
-    let Some(walk) = walker.state.movement.as_mut() else {
+    let Some(walk) = walker.state.movement.as_ref() else {
         return true;
     };
-    if let Some(lead) = ground.lead
-        && !lead(nav, a, &mut walk.path, WaitingLeg::Resuming)
-    {
-        return false;
-    }
     let Some(&next) = walk.path.first() else {
         return true;
     };
-    planar_close(a, next)
-        || (ground.clear)(a, next, nav.grid().agent_radius_m)
-        || guide(ground, nav, a, &mut walk.path, WaitingLeg::Arriving)
+    if !(ground.legacy)(a, &walk.path)
+        && (planar_close(a, next) || (ground.clear)(a, next, nav.grid().agent_radius_m))
+    {
+        return true;
+    }
+    let others = traffic(round, world, id, ground, nav);
+    let walk = world
+        .characters
+        .get_mut(id)
+        .unwrap()
+        .state
+        .movement
+        .as_mut()
+        .unwrap();
+    guide(
+        ground,
+        nav,
+        a,
+        &mut walk.path,
+        WaitingLeg::Resuming,
+        &others,
+    )
 }
 
 pub(super) fn candidate(
@@ -270,31 +360,20 @@ pub(super) fn review(
         if !can_change
             || (safe(p, false)
                 && (incoming || safe(at, true))
-                && (!owns_walk || check_walk(ground, nav, world.characters.get_mut(id).unwrap())))
+                && (!owns_walk || check_walk(ground, nav, world, round, id)))
         {
             kept.push(p);
             if !incoming && !planar_close(at, p) {
                 kept.push(at);
             }
         } else {
-            retry.push((id.clone(), intent, owns_walk));
+            retry.push(exchange::Change {
+                id: id.clone(),
+                old: intent,
+                owns_walk,
+                settled: !incoming,
+            });
         }
     }
-    for (id, old, ours) in retry {
-        let replacement = candidate(round, world, nav, &id, old.shelter);
-        if let Some(target) = replacement {
-            round
-                .weather_shelter_intents
-                .insert(id.clone(), WeatherShelterIntent { target, ..old });
-        } else {
-            round.weather_shelter_intents.remove(&id);
-        }
-        let person = round.people.get_mut(&id).unwrap();
-        if ours {
-            world.characters.get_mut(&id).unwrap().state.movement = None;
-            person.phase = Phase::Idle;
-            person.travel_target = None;
-        }
-        person.next_decision = person.next_decision.min(now);
-    }
+    exchange::relocate(round, world, nav, now, &kept, retry);
 }

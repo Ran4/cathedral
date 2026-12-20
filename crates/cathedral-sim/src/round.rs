@@ -9341,6 +9341,13 @@ fn apply_decision(
             let position = world.characters[id].position_m();
             let mut path = route_path_to_point(nav, id, position, intent.target);
             if let Some(ground) = world.shelters.waiting_ground(intent.shelter) {
+                // Keep a previous holder's clock if the next opening is
+                // temporarily blocked. New arrivals need a complete route.
+                if intent.below_since_days.is_none()
+                    && !waiting::standing(ground, intent.target, false)
+                {
+                    return;
+                }
                 let arrived = position.distance(intent.target)
                     <= crate::nav::residents::SPOT_ARRIVAL_M
                     && waiting::standing(ground, position, true);
@@ -9354,12 +9361,12 @@ fn apply_decision(
                                 position,
                                 p,
                                 crate::weather::WaitingLeg::Arriving,
+                                &waiting::traffic(round, world, id, ground, nav),
                             )
                     })
                 {
-                    // A partial connector is not a reservation. The normal
-                    // decision cadence provides the next opportunity.
-                    round.weather_shelter_intents.remove(id);
+                    // Try again at the normal decision cadence. This does
+                    // not acquire a new claim or revoke an existing one.
                     return;
                 }
                 if arrived {
@@ -9479,20 +9486,8 @@ fn apply_decision(
     if leaving {
         let start = world.characters[id].position_m();
         if let Some(ground) = waiting::departure(world, start)
-            && let Some(walk) = world
-                .characters
-                .get_mut(id)
-                .unwrap()
-                .state
-                .movement
-                .as_mut()
-            && !waiting::guide(
-                ground,
-                nav,
-                start,
-                &mut walk.path,
-                crate::weather::WaitingLeg::Leaving,
-            )
+            && world.characters[id].is_walking()
+            && !waiting::guide_departure(ground, nav, world, round, id)
         {
             world.characters.get_mut(id).unwrap().state.movement = None;
             let person = round.people.get_mut(id).unwrap();

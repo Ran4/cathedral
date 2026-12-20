@@ -1579,7 +1579,7 @@ pub enum WaitingLeg {
     Leaving,
 }
 
-type Lead = fn(&crate::NavData, Vec3, &mut Vec<Vec3>, WaitingLeg) -> bool;
+type Lead = fn(&crate::NavData, Vec3, &mut Vec<Vec3>, WaitingLeg, &[Vec3]) -> bool;
 
 /// Host geometry for public waiting on the ground. This is rebound with the
 /// city, never serialized as part of a shelter, a slot, or a saved journey.
@@ -1588,9 +1588,13 @@ pub struct WaitingGround {
     pub covered: fn(Vec3) -> bool,
     pub standing_room: fn(Vec3, f64) -> bool,
     pub lead: Option<Lead>,
+    /// A legacy final leg which must be routed through the current aisles.
+    pub legacy: fn(Vec3, &[Vec3]) -> bool,
     pub clear: fn(Vec3, Vec3, f64) -> bool,
     pub alternate_xz: &'static [[f64; 2]],
     pub entry_nodes: &'static [usize],
+    /// Street mouth on the same side of the separating wall as the given place.
+    pub entrance: fn(Vec3) -> usize,
     pub aisle_xz: &'static [[f64; 2]],
 }
 
