@@ -7,6 +7,8 @@
 //!
 //! The host owns the actual solids, allocation of stable keys, partitioning
 //! where buildings overlap, and registration of the moving mechanisms.
+//! WallPlan::tower_chains supplies the local partition where the curtain
+//! enters a gate tower, before the host adds street and material seams.
 
 mod entrance;
 mod gear;
@@ -17,6 +19,7 @@ mod sides;
 mod surface;
 #[cfg(test)]
 mod tests;
+mod towers;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +33,7 @@ pub(crate) use passage::{Bar, Barrier, Crossing, Drive, Envelope, GateFit, Openi
 pub(crate) use ring::{Form, Masonry};
 pub(crate) use sides::{Contact, Face, Frontage, Inset, Panel, SolidFit, WalkCap};
 pub(crate) use surface::{Floor, handoff};
+pub(crate) use towers::{TowerChain, TowerChains, TowerFault, TowerSpan};
 
 /// Supplied by the host. A collision footprint's index in an export is never
 /// a persistent key. Optional pieces keep their original numbers when skipped.

@@ -5,6 +5,7 @@ mod crossings;
 mod joins;
 mod mechanisms;
 mod ring;
+mod towers;
 
 use super::*;
 use cathedral_sim::{
