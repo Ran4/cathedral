@@ -40,6 +40,8 @@ mod smoke;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
+#[cfg(test)]
+mod terrain_binding;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
