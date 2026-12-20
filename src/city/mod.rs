@@ -276,6 +276,7 @@ enum RoofKind {
     Thatch,
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct MeshData {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
@@ -397,7 +398,10 @@ fn build_city(
     )>,
     mut collision_world: ResMut<CollisionWorld>,
     engine: Option<NonSend<crate::smart_actors::local_engine::LocalEngine>>,
+    #[cfg(test)] trial: Option<Res<terrain_trial::View>>,
 ) {
+    #[cfg(test)]
+    let trial = trial.as_deref();
     let plan = plan::load();
     commands.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
     let doors = door_edges();
@@ -435,6 +439,8 @@ fn build_city(
         &city_meshes,
         &city_materials,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     build_sites_and_roads(
         &mut commands,
@@ -442,7 +448,13 @@ fn build_city(
         &city_materials,
         &plan.sites,
         &plan.roads,
+        #[cfg(test)]
+        trial,
     );
+    #[cfg(test)]
+    if let Some(view) = trial {
+        view.spawn_ground(&mut commands, &mut meshes, &city_materials);
+    }
     let (rendered_plan_buildings, chimney_anchors, windows) = build_buildings(
         &mut commands,
         &mut meshes,
@@ -872,6 +884,7 @@ fn build_ground_context(
     primitives: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let mut ground = MeshData::default();
     add_surface_quad(
@@ -883,6 +896,10 @@ fn build_ground_context(
         -0.035,
         9.0,
     );
+    #[cfg(test)]
+    if let Some(view) = trial {
+        view.trim_soil(&mut ground);
+    }
     spawn_batch(
         commands,
         meshes,
@@ -959,6 +976,7 @@ fn build_sites_and_roads(
     materials: &CityMaterials,
     sites: &[Site],
     roads: &[Road],
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let mut paved_sites = MeshData::default();
     let mut yard_sites = MeshData::default();
@@ -1011,6 +1029,10 @@ fn build_sites_and_roads(
             &mut cobbles
         };
         add_road_ribbon(target, road, 0.024);
+    }
+    #[cfg(test)]
+    if let Some(view) = trial {
+        view.trim_roads(&mut cobbles, &mut cut);
     }
     spawn_batch(
         commands,

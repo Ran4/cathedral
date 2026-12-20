@@ -11,6 +11,7 @@ use cathedral_sim::{
 };
 
 mod patches;
+mod render;
 mod row;
 mod seats;
 
@@ -50,6 +51,53 @@ pub(super) struct Delivery {
 impl Delivery {
     pub fn houses(&self) -> impl Iterator<Item = &Frontage> {
         self.entrances.iter().chain(&self.neighbours)
+    }
+}
+
+/// The trial process uses exactly one profile. Once built, both controller and
+/// renderer hold the same immutable surface, even during startup systems.
+#[derive(Resource)]
+pub(crate) struct View {
+    pub(crate) closed: bool,
+    pub(super) nav: NavData,
+    delivery: &'static Delivery,
+    mask: render::Mask,
+}
+
+impl View {
+    pub(crate) fn new(profile: Profile, closed: bool) -> Self {
+        use std::sync::OnceLock;
+        static N: OnceLock<Delivery> = OnceLock::new();
+        static A: OnceLock<Delivery> = OnceLock::new();
+        static B: OnceLock<Delivery> = OnceLock::new();
+        let nav = navigation();
+        let data = match profile {
+            Profile::Flat => &N,
+            Profile::A => &A,
+            Profile::B => &B,
+        };
+        let delivery = data.get_or_init(|| display(profile, &nav));
+        let mask = render::Mask::from_site(&delivery.site);
+        assert_eq!(delivery.site.scope, Scope::Display);
+        assert_eq!(delivery.houses().count(), 14);
+        Self {
+            closed,
+            nav,
+            delivery,
+            mask,
+        }
+    }
+    pub(crate) fn site(&self) -> &'static Site {
+        &self.delivery.site
+    }
+    pub(super) fn house(&self, id: &str) -> Option<&Frontage> {
+        self.delivery.houses().find(|h| h.building == id)
+    }
+    pub(super) fn lift(&self, id: &str) -> Option<f32> {
+        if matches!(id, "gate_river_1" | "gate_river_2") {
+            return Some(self.site().gate.bottom_y);
+        }
+        self.house(id).map(|h| h.datum_y as f32)
     }
 }
 
