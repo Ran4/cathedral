@@ -4005,6 +4005,8 @@ fn build_bellfoot_passage(
         Transform::from_xyz(wl_x + 0.53, wl_y + 0.06, wl_z),
     ));
     commands.spawn(bellfoot_light::reflected_sky());
+    let lip = walking_levels::turn_lantern(&mut iron, &mut glass);
+    commands.spawn(bellfoot_light::turn_lantern(lip));
 
     // --- A little market clutter, inhabiting the shade -------------------
     for (bx, bz, r, hgt) in bellfoot_wait::BASKETS {
@@ -11587,6 +11589,12 @@ mod tests {
             .iter(world)
             .count();
         assert!(count > 150, "expected authored details, got {count}");
+        let turns = world
+            .query::<(&bellfoot_light::BellfootLight, &SpotLight)>()
+            .iter(world)
+            .filter(|(kind, _)| matches!(kind, bellfoot_light::BellfootLight::Turn))
+            .count();
+        assert_eq!(turns, 1, "one hooded lamp at the timber stair");
         let triangles: usize = world
             .resource::<Assets<Mesh>>()
             .iter()

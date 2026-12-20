@@ -14,6 +14,7 @@ use crate::weather::CoverMaterial;
 pub(super) use bellfoot::bellfoot;
 use bevy::prelude::*;
 use layout::{BELL, GRADINE, PORCH, Run, Strip};
+pub(super) use rails::turn_lantern;
 
 const WORKSHOP: &str = "omb_i0499";
 const SHOP: &str = "omb_i0027";
