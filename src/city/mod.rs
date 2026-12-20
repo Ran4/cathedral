@@ -42,6 +42,8 @@ pub(crate) mod swallows;
 pub(crate) mod tallage;
 #[cfg(test)]
 mod terrain_binding;
+#[cfg(test)]
+mod terrain_mesh;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
