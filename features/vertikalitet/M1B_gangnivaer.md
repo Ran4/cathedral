@@ -97,6 +97,33 @@ Låt kalkstensvangens avslut, slitna hörn och en svängande trähandledare visa
   hänger lägre. Behåll den fria linjen X 37,50 från −174,40 till −154 och
   den befintliga växlingen från skugga till ljust torg i P01, P01_1 och P01_2.
 
+**Bellfoot · genomförd del 2026-12-20.** På `e0c3cbf` når spelaren vaktplanet
+på Y 8,71 längs både X 40,50 och X 41,40. Stolpen vid (40,30 / −163,50)
+slutar under steg 12 på Y 2,26. Stenribban och längsbalken bär överliggaren.
+Murarna, stolparna och de tio nedersta stegen behåller sina 14 markavtryck
+i samma ordning. Ett indrag lämnar tornfönstret fritt. Bommen markerar den
+stängda vaktpanelen. Tornets entré ligger kvar på motsatt sida. Från
+mellanplanet på Y 4,20 leder en tvärgång i ek till 21 yttre trästeg.
+Stenkonsoler, snedsträvor och vangstycken bär trappan över den fria markvägen.
+I −51r gick spelaren hela slingan åt båda håll utan flyg (BA och BB). I −52r
+gick spelaren tre gånger fram och tillbaka genom portiken på X 37,50 i skyfall.
+Efter omtaget syns avtaget tidigare vid de nötta räckeshörnen, särskilt på
+X 41,40. Slitaget på trästegen gör dem lättare att skilja åt uppifrån. Rakt
+framifrån kan tvärräcket ännu se ut som ett stopp.
+Däcket i P13 och andra trästeget i P21 skymmer namn bakom massivt material.
+P21_1 och öppna räckesfack behåller fri sikt. Vi behåller den avskärmade
+nattlyktan med 2,20 m räckvidd (−49r, `e0c3cbf`). Uppför syns tre steg i P87.
+Nedför i P88 är två tydliga, det tredje svagt och planet mörkt. I −54r gav
+2,24 m (−53r, `50ea2a6`) något tydligare första fotfäste i båda riktningarna
+men en skarpare rund ljuskant. Ingen av de två läsarna hittade ut på planet
+tidigare. Från marken syntes varken bart glas eller ljus genom balken.
+Båda versionerna har 10 746 trianglar och 248 solider i trappan inklusive
+båda murarna. Lyktan i nedersta stolpens järnband tillför separat 68 trianglar
+i befintliga material och ingen ny solid. I −54r var medianen för bildtiden
+över nio mätfönster per version 96,04 ms vid 2,20 m och 96,50 ms vid 2,24 m.
+Den samlade acceptansen har ännu inget resultat. Gradines bro, mark, regnytor,
+sparprov och gemensamma bakning återstår.
+
 ## 2 · Gradine, från stenfot till sned träbro
 
 G05 visar verkstadens ensamma fönsteraxel och G06 handelshusets två med luckor
