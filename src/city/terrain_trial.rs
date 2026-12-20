@@ -142,6 +142,7 @@ pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Deli
     }
     let balcony = seats::balcony(&city);
     let balcony_lift = addresses
+        .plans
         .iter()
         .find(|h| h.building == "omb_f0082")
         .unwrap()
