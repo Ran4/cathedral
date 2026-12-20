@@ -13,6 +13,8 @@ mod cats;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
+#[cfg(test)]
+mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod home_doors;
