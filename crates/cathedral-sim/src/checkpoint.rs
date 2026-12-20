@@ -8,6 +8,8 @@
 //! somebody decides whether it is saved. Immutable assets and services are
 //! `#[serde(skip)]` and rebound by the restore.
 
+pub mod terrain_migration;
+
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
