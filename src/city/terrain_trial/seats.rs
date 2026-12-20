@@ -2,10 +2,15 @@
 //! opening rules run first, on the same frames as the old city.
 use super::*;
 use crate::city::{self, OpeningKind, home_doors};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const HOUSE: u32 = 0x2000_0000;
 const ADDRESSES: [(usize, usize); 3] = [(82, 1032), (87, 1046), (85, 1043)];
+
+pub(super) struct Addresses {
+    pub(super) plans: Vec<f::FoundationPlan>,
+    doors: BTreeMap<u32, home_doors::Threshold>,
+}
 
 pub(super) fn prepare(
     city: &CityPlan,
@@ -13,7 +18,7 @@ pub(super) fn prepare(
     profile: Profile,
     field: &Terrain,
     with_1043: bool,
-) -> Vec<f::FoundationPlan> {
+) -> Addresses {
     let edge_table = city::door_edges();
     let mut homes = home_doors::Builder::new(Some(nav));
     let margin = city::cut_margin_profile(city);
@@ -22,6 +27,7 @@ pub(super) fn prepare(
         xz: nav.node_xz(node),
     };
     let mut selected = Vec::new();
+    let mut doors = BTreeMap::new();
     for (number, node) in ADDRESSES {
         if node == 1043 && !with_1043 {
             continue;
@@ -162,9 +168,14 @@ pub(super) fn prepare(
                 .count(),
             pad.approaches
         );
+        assert_eq!(threshold.node, node);
+        assert!(doors.insert(HOUSE + number as u32, threshold).is_none());
         selected.push(p);
     }
-    selected
+    Addresses {
+        plans: selected,
+        doors,
+    }
 }
 
 pub(super) fn balcony(city: &CityPlan) -> [Vec3; 2] {
@@ -186,9 +197,10 @@ pub(super) fn fit(
     nav: &NavData,
     field: &Terrain,
     street: &StreetSurface,
-    selected: Vec<f::FoundationPlan>,
+    mut selected: Addresses,
     balcony: [Vec3; 2],
-) -> Vec<Shell> {
+) -> (Vec<Shell>, Vec<Entrance>) {
+    let mut entrances = Vec::new();
     let mut used = BTreeSet::new();
     let mut shells = Vec::new();
     for i in 82..=92 {
@@ -201,7 +213,7 @@ pub(super) fn fit(
             .map(Vec2::from_array)
             .collect();
         let id = HOUSE + i;
-        let Some(p) = selected.iter().find(|p| p.building == key) else {
+        let Some(p) = selected.plans.iter().find(|p| p.building == key) else {
             // Keep the rest of the block physically present with its
             // original footprint. No approval of a foundation is implied.
             let position = nav.node_xz(nav.door(&key).expect("known neighbour").node);
@@ -276,6 +288,18 @@ pub(super) fn fit(
             lift,
             bottom: seat.lowest_y.min(lift),
         });
+        let threshold = selected.doors.remove(&id).expect("planned entrance");
+        assert_eq!(threshold.node, pad.stop.unwrap().node);
+        assert_eq!(threshold.sill.y, pad.door.unwrap().sill_y as f32);
+        assert!(base.faces.iter().all(|face| face.solid == id));
+        entrances.push(Entrance {
+            building: key,
+            solid: id,
+            datum_y: p.datum_y,
+            threshold,
+            fit: base,
+        });
     }
-    shells
+    assert!(selected.doors.is_empty());
+    (shells, entrances)
 }

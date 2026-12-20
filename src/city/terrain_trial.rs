@@ -1,4 +1,4 @@
-//! Host-side delivery for the in-memory River trial. No regional default,
+//! Host-side delivery for the River trial and its private renderer. No regional default,
 //! permanent support ids, save changes or street-graph edits.
 
 use super::{CityPlan, foundations as f, gates, plan, terrain_binding, wall_ground as w};
@@ -22,6 +22,22 @@ pub(crate) struct Shell {
     pub polygon: Vec<Vec2>,
     pub lift: f32,
     pub bottom: f32,
+}
+
+// The thresholds and wall strips here have already been placed in world
+// coordinates. A consumer of the display geometry must not add the lift again.
+pub(super) struct Entrance {
+    pub building: String,
+    pub solid: u32,
+    pub datum_y: f64,
+    pub threshold: super::home_doors::Threshold,
+    pub fit: f::FoundationFit,
+}
+
+pub(super) struct Delivery {
+    pub site: Site,
+    pub top: super::terrain_mesh::TerrainMesh,
+    pub entrances: Vec<Entrance>,
 }
 
 pub(crate) struct Site {
@@ -87,6 +103,10 @@ pub(crate) fn navigation() -> NavData {
 }
 
 pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
+    assemble(profile, nav, with_1043).site
+}
+
+pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Delivery {
     let city = plan::load();
     let field = Terrain::new(profile).unwrap();
     let wall = portal(&city, &field, nav);
@@ -99,7 +119,7 @@ pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
         if profile == Profile::Flat { 0. } else { 0.8 }
     );
     let addresses = seats::prepare(&city, nav, profile, &field, with_1043);
-    let street = patches::assemble(&city, nav, profile, &addresses, river);
+    let (street, top) = patches::assemble(&city, nav, profile, &addresses.plans, river);
     // This first delivery proves the straight approach, not the lateral
     // extent of both moving leaves or the whole city-wall ring.
     let section = river.approaches().unwrap();
@@ -126,7 +146,8 @@ pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
         .find(|h| h.building == "omb_f0082")
         .unwrap()
         .datum_y as f32;
-    let mut shells = seats::fit(&city, nav, &field, &street, addresses, balcony);
+    let (mut shells, entrances) = seats::fit(&city, nav, &field, &street, addresses, balcony);
+    assert_eq!(entrances.len(), if with_1043 { 3 } else { 2 });
     for tower in &wall.masonry {
         shells.push(Shell {
             id: u32::try_from(tower.solid.0).unwrap(),
@@ -139,7 +160,7 @@ pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
             bottom: gate.bottom_y,
         });
     }
-    Site {
+    let site = Site {
         street,
         shells,
         gate,
@@ -151,6 +172,11 @@ pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
             Vec3::new(super::GROUND_MIN_X, -1.2, super::GROUND_MIN_Z),
             Vec3::new(super::GROUND_MAX_X, 0., super::GROUND_MAX_Z),
         ],
+    };
+    Delivery {
+        site,
+        top,
+        entrances,
     }
 }
 
@@ -233,4 +259,68 @@ pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transf
         now.day, now.fraction, now.office, pose.translation
     );
     (barrier, pose)
+}
+
+#[test]
+fn the_render_delivery_retains_the_measured_vertices_and_world_seats() {
+    fn key(v: [[f32; 3]; 3]) -> [[u32; 3]; 3] {
+        let mut bits = v.map(|point| point.map(f32::to_bits));
+        bits.sort_unstable();
+        bits
+    }
+    let nav = navigation();
+    for profile in [Profile::Flat, Profile::A, Profile::B] {
+        let Delivery {
+            site,
+            top,
+            entrances,
+        } = assemble(profile, &nav, false);
+        let mut physical = site
+            .street
+            .triangles()
+            .iter()
+            .map(|t| key(t.corners.map(|i| site.street.vertices()[i as usize])))
+            .collect::<Vec<_>>();
+        let mut drawn = Vec::new();
+        for mesh in top.groups.values() {
+            assert_eq!(mesh.indices.len() % 3, 0);
+            for triangle in mesh.indices.chunks_exact(3) {
+                drawn.push(key(std::array::from_fn(|i| {
+                    mesh.positions[triangle[i] as usize]
+                })));
+            }
+        }
+        physical.sort_unstable();
+        drawn.sort_unstable();
+        assert_eq!(drawn.len(), physical.len());
+        assert!(drawn == physical, "different top vertices in {profile:?}");
+        for (node, house) in [(1032, "omb_f0082"), (1046, "omb_f0087")] {
+            let item = entrances.iter().find(|e| e.threshold.node == node).unwrap();
+            let shell = site.shells.iter().find(|s| s.id == item.solid).unwrap();
+            assert_eq!(item.building, house);
+            assert_eq!(item.fit.seats[0].solid, shell.id);
+            let old = super::home_doors::tests::threshold(node);
+            assert_eq!(item.threshold.sill.xz(), old.sill.xz());
+            assert_eq!(item.threshold.height, old.height);
+            // The plan adds the local stone height before its final f32 rounding.
+            assert_eq!(shell.lift, item.datum_y as f32);
+            let expected = (item.datum_y + f64::from(old.sill.y)) as f32;
+            assert_eq!(item.threshold.sill.y, expected);
+            if node == 1032 {
+                assert_eq!(shell.lift, site.balcony_lift);
+                assert_eq!(
+                    item.fit
+                        .faces
+                        .iter()
+                        .map(|f| f.triangles().count())
+                        .sum::<usize>(),
+                    match profile {
+                        Profile::Flat => 0,
+                        Profile::A => 90,
+                        Profile::B => 88,
+                    }
+                );
+            }
+        }
+    }
 }

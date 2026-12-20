@@ -328,7 +328,7 @@ pub(super) fn assemble(
     profile: Profile,
     houses: &[f::FoundationPlan],
     gate: &w::GatePlan,
-) -> StreetSurface {
+) -> (StreetSurface, tm::TerrainMesh) {
     let regions = regions(plan, nav, gate);
     let mut keys: BTreeMap<_, usize> = BTreeMap::new();
     let mut points = BTreeMap::new();
@@ -560,7 +560,7 @@ pub(super) fn assemble(
         assert_eq!(materials.iter().find(|p| p.patch == k).unwrap().material, m);
     }
     measure_route(nav, &street, &materials);
-    street
+    (street, visible)
 }
 
 // Intersect the actual paired triangle edges with each directed graph
