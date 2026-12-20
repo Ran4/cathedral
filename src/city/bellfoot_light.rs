@@ -4,7 +4,7 @@
 use crate::{smart_actors::WorldClockState, weather::SmoothedWeather};
 use bevy::{camera::visibility::VisibilitySystems, prelude::*};
 
-const PEAK_LUMENS: f32 = 120_000.;
+const PEAK_LUMENS: f32 = 410_000.;
 
 #[derive(Component)]
 struct ArchBounce;
@@ -29,7 +29,7 @@ pub(super) fn reflected_sky() -> impl Bundle {
             intensity: 0.,
             range: 3.60,
             radius: 0.30,
-            inner_angle: 0.35,
+            inner_angle: 0.40,
             outer_angle: 0.53,
             shadow_maps_enabled: false,
             contact_shadows_enabled: false,
@@ -95,6 +95,13 @@ mod tests {
         assert!(p.z - light.range * (angle + edge).sin() > -166.56);
         assert!(!light.shadow_maps_enabled && !light.contact_shadows_enabled);
 
+        // Fill the raised palm on the oblique approach, leaving a soft
+        // border before the existing cut-off at the entrance.
+        let palm = vec3(36.73, 1.49, -163.74);
+        let palm_angle = forward.angle_between(palm - p);
+        assert!(p.distance(palm) < light.range && palm_angle < light.inner_angle);
+        assert!(edge - light.inner_angle >= 0.12);
+
         // Raised hand, face, feet and the paving on the way through.
         for point in [
             vec3(36.55, 1.83, -164.00),
@@ -125,6 +132,9 @@ mod tests {
             (12., 0.96, 0.45, 1.),
             (12., 0.78, 0.45, 0.5),
             (12., 1., 0.225, 0.5),
+            // Drizzle at 0.20, then a dry overcast sky.
+            (12., 0.88, 0.20, 0.364383),
+            (12., 0.92, 0., 0.),
             (12., 1., 0., 0.),
             (12., 0.48, 0.90, 0.),
             (12., 0.06, 0., 0.),
@@ -146,7 +156,7 @@ mod tests {
             let world = app.world();
             let intensity = world.get::<SpotLight>(arch).unwrap().intensity;
             assert!((intensity / PEAK_LUMENS - fraction).abs() < 1e-5);
-            assert!(intensity <= PEAK_LUMENS);
+            assert!(intensity <= 410_000.);
             assert_eq!(
                 world.get::<Visibility>(arch) == Some(&Visibility::Hidden),
                 fraction == 0.
