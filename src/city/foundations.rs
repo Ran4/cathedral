@@ -12,7 +12,7 @@
 
 // The game takes no more from here than the street of the terraced city. What fits a house
 // to a finished street, and the parts of a plan that no house in it has, are for the tests.
-#![cfg_attr(not(test), allow(dead_code))]
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 mod city_street;
 #[cfg(test)]
