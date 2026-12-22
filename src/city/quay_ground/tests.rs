@@ -6,12 +6,13 @@ mod coverage;
 mod faults;
 mod fixtures;
 mod image;
+mod outland;
 mod river;
 mod shore;
 mod walk;
 mod water;
 
-use super::serle::{BED, LAND, border, keys, patch, solid};
+use super::serle::{BED, BED_KEYS, LAND, border, keys, patch, solid};
 use super::*;
 use crate::city::{CityPlan, terrain_mesh as dry, wall_ground as wall};
 use cathedral_sim::{

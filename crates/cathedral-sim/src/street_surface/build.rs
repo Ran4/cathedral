@@ -39,6 +39,8 @@ pub(super) struct Plan<'a> {
     pub bounds: Bounds,
     /// A corner this close to a pad has the level of the pad.
     pub snap: f64,
+    /// Blend from the difference at the nearest edge of a pad.
+    pub gentle: bool,
 }
 
 impl Plan<'_> {
@@ -63,40 +65,18 @@ impl Plan<'_> {
             && !self.rings[1..].iter().any(|ring| contains(q, ring))
     }
 
-    /// The caller reuses the terrain sample for all incident patches.
-    pub fn height(&self, p: Xz, base: Option<[f64; 3]>) -> Result<f64> {
-        let (height, gradient) = match self.patch.profile {
-            Profile::Level { world_y } => (world_y, [0., 0.]),
-            profile => {
-                let [ground, gx, gz] =
-                    base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
-                let mut rise = 0.0;
-                if let Profile::Offset { rise_m } = profile {
-                    rise = rise_m;
-                } else if let Profile::Ramp {
-                    from,
-                    to,
-                    from_m,
-                    to_m,
-                } = profile
-                {
-                    let (t, _) = project(p, from, to);
-                    rise = mix(from_m, to_m, t);
-                } else if let Profile::Street { centre } = profile {
-                    let mut best = f64::INFINITY;
-                    for pair in centre.windows(2) {
-                        let (a, b) = (pair[0], pair[1]);
-                        let (t, d) = project(p, a.xz, b.xz);
-                        if d < best {
-                            best = d;
-                            let width = mix(a.half_width_m, b.half_width_m, t);
-                            rise = mix(a.crown_m, b.crown_m, t) * (1.0 - d / width).max(0.0);
-                        }
-                    }
-                }
-                (ground + rise, [gx, gz])
-            }
-        };
+    /// The caller reuses the terrain sample at `p` for all incident patches.
+    /// Only a gentle blend asks for more, at the edges of the pads.
+    pub fn height(
+        &self,
+        p: Xz,
+        base: Option<[f64; 3]>,
+        sample: &impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<f64> {
+        let (height, gradient) = self.shape(p, base)?;
+        if self.gentle {
+            return self.gentle_height(p, height, sample);
+        }
         if !self.approaches.is_empty()
             && let Some(y) = approach::height(&self.approaches, p, height, gradient)
         {
@@ -121,6 +101,85 @@ impl Plan<'_> {
             }
         }
         Ok(height + sum / weight.max(1.0))
+    }
+
+    /// Move the ground by the step at the nearest edge of each pad, fading over
+    /// its blend. Between two pads the nearer one counts the more, and at
+    /// either edge it counts alone.
+    fn gentle_height(
+        &self,
+        p: Xz,
+        height: f64,
+        sample: &impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<f64> {
+        let mut weight = 0.0_f64;
+        let mut sum = 0.0;
+        for pad in &self.pads {
+            let mut distance = f64::INFINITY;
+            let mut edge = p;
+            for (a, b) in sides(pad.xz) {
+                let (t, away) = project(p, a, b);
+                if away < distance {
+                    (distance, edge) = (away, lerp(a, b, t));
+                }
+            }
+            if distance <= self.snap || contains(p, pad.xz) {
+                return Ok(pad.world_y);
+            }
+            if distance < pad.blend_m {
+                let share = 1.0 - distance / pad.blend_m;
+                let step = pad.world_y - self.shape(edge, sample(edge))?.0;
+                sum += share * share / distance * step;
+                weight += share / distance;
+            }
+        }
+        if weight > 0.0 {
+            Ok(height + sum / weight)
+        } else {
+            Ok(height)
+        }
+    }
+
+    /// Height and terrain gradient of the patch itself, before any pad.
+    fn shape(&self, p: Xz, base: Option<[f64; 3]>) -> Result<(f64, Xz)> {
+        Ok(match self.patch.profile {
+            Profile::Level { world_y } => (world_y, [0., 0.]),
+            profile => {
+                let [ground, gx, gz] =
+                    base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
+                let mut rise = 0.0;
+                if let Profile::Offset { rise_m } = profile {
+                    rise = rise_m;
+                } else if let Profile::Ramp {
+                    from,
+                    to,
+                    from_m,
+                    to_m,
+                } = profile
+                {
+                    let (t, _) = project(p, from, to);
+                    rise = mix(from_m, to_m, t);
+                } else if let Profile::Raised { margin } = profile {
+                    rise = margin.rise(p);
+                } else if let Profile::Climb { from, to, margin } = profile {
+                    let (t, _) = project(p, from, to);
+                    let head = [0, 1].map(|k| p[k] + (to[k] - from[k]) * (1.0 - t));
+                    rise = mix(0.0, margin.rise(head), t);
+                } else if let Profile::Street { centre } = profile {
+                    let mut best = f64::INFINITY;
+                    for pair in centre.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        let (t, d) = project(p, a.xz, b.xz);
+                        if d < best {
+                            best = d;
+                            let width = mix(a.half_width_m, b.half_width_m, t);
+                            rise = mix(a.crown_m, b.crown_m, t) * (1.0 - d / width).max(0.0);
+                        }
+                    }
+                }
+                (ground + rise, [gx, gz])
+            }
+        })
     }
 }
 
@@ -208,7 +267,14 @@ fn validate_profile(p: Patch<'_>) -> Result<()> {
         });
     }
     match p.profile {
-        Profile::Ground => (),
+        Profile::Ground | Profile::Raised { .. } => (),
+        Profile::Climb { from, to, .. } => {
+            valid_point(from, err)?;
+            valid_point(to, err)?;
+            if Key::of(from) == Key::of(to) {
+                return Err(err.at(from));
+            }
+        }
         Profile::Offset { rise_m } => {
             if !rounded(rise_m).is_finite() {
                 return Err(SurfaceError {
@@ -361,7 +427,8 @@ pub(super) fn build(
     height: impl Fn(Xz) -> Option<[f64; 3]>,
     selection: Selection,
 ) -> Result<StreetSurface> {
-    let even = matches!(selection, Selection::Even);
+    let even = matches!(selection, Selection::Even { .. });
+    let gentle = matches!(selection, Selection::Even { gentle: true });
     let mut edges = Edges::new();
     for &edge in input.edges {
         let err = SurfaceError::new(ErrorKind::InvalidBoundary).on(edge.id);
@@ -448,6 +515,7 @@ pub(super) fn build(
             approaches: Vec::new(),
             bounds,
             snap: if even { fill::NEAR } else { 1e-10 },
+            gentle,
         };
         for &pad in &pads {
             if pad.support == patch.support && bounds.meets(&Bounds::of(pad.xz), pad.blend_m) {

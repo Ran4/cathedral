@@ -12,23 +12,13 @@ use crate::controller::terrain_trial::{Walker, quay::Place};
 use bevy::math::Vec2;
 use cathedral_sim::street_surface::BoundaryChain;
 
-const EDGE: u32 = 3000;
-const LINK: u32 = 3000;
-const PATCH: u32 = 400;
+const LINK: u32 = BED_KEYS.link;
+const PATCH: u32 = BED_KEYS.patch;
 
 fn shore(model: Model) -> &'static Scene {
     static DATA: [OnceLock<Scene>; 3] = [const { OnceLock::new() }; 3];
     let i = MODELS.iter().position(|&m| m == model).unwrap();
-    DATA[i].get_or_init(|| {
-        let river = Bed::new(BedKeys {
-            support: BED,
-            land: LAND,
-            patch: PATCH,
-            edge: EDGE,
-            link: LINK,
-        });
-        Scene::build(model, &Reach::ALL, &[], Some(river))
-    })
+    DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, &[], Some(Bed::new(BED_KEYS))))
 }
 
 fn flat(p: [f32; 3]) -> Xz {

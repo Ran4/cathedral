@@ -6,8 +6,11 @@ use super::{Approach, Boundary, EdgeKind, ErrorKind, Pad, SupportId, SurfaceErro
 
 pub(super) enum Selection {
     Standard,
-    /// Ordinary heights on shared stations and a common raster.
-    Even,
+    /// Shared stations and a common raster. The heights are the ordinary ones
+    /// unless the ground around each pad follows its nearest edge.
+    Even {
+        gentle: bool,
+    },
     One(SupportId, u32, Approach),
     // Only the original comparison fixtures exercise simultaneous G2 blends.
     #[cfg(test)]
@@ -22,7 +25,7 @@ impl Selection {
         edges: &Edges<'_>,
     ) -> Result<()> {
         let (support, id, mode) = match self {
-            Self::Standard | Self::Even => return Ok(()),
+            Self::Standard | Self::Even { .. } => return Ok(()),
             Self::One(support, id, mode) => (support, id, mode),
             #[cfg(test)]
             Self::OriginalG2 => {

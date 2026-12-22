@@ -45,6 +45,8 @@ mod shop_signs;
 mod shutters;
 mod smoke;
 mod spans;
+#[cfg(test)]
+mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;

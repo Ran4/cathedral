@@ -14,7 +14,8 @@
 //! 3. `Bed` adds the river bed and the open shore on either side to the
 //!    same build. Without it a fall from the wharf has no end.
 //! 4. `Serle` does all of this on its own, for a city whose streets are not
-//!    yet one surface with the wharves.
+//!    yet one surface with the wharves. Its river goes on through the country
+//!    beyond the plan, which is drawn but not walked on.
 //!
 //! There is no update system. A wet column is neither a solid nor a rule
 //! for resolving a fall. The player solver owns movement and actual contact.
@@ -23,6 +24,7 @@ mod bed;
 mod fit;
 mod layout;
 mod mesh;
+mod outland;
 mod serle;
 mod structure;
 
@@ -42,6 +44,8 @@ pub(crate) use bed::{Bed, BedKeys};
 pub(crate) use fit::{Side, SurfaceView, fit};
 pub(crate) use layout::{Landing, QuayPlan, plan};
 pub(super) use mesh::Batches;
+#[allow(unused_imports)] // For the land beyond the city in the private host.
+pub(super) use outland::is_river_country;
 pub(crate) use serle::Serle;
 pub(crate) use structure::{Anchor, Fixture, Footprint, Lid, Solid};
 
