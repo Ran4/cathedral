@@ -386,6 +386,26 @@ fn a_bank_close_to_the_decks_is_the_hosts_own() {
     }
 }
 
+/// The terraced city has its bank at the height of the decks to the last bit, all the way
+/// along the river. So the quays lie on its own land, and no strip is drawn over it.
+#[test]
+fn the_terraced_city_has_a_bank_of_its_own() {
+    let field = Terrain::new(Model::City).unwrap();
+    let ground = |p: Vec2| field.sample([p.x, p.y].map(f64::from)).unwrap()[0] as f32;
+    for step in 0..=1780 {
+        let z = -500. + 0.5 * step as f32;
+        for x in [-402.5, -400.] {
+            assert_eq!(ground(Vec2::new(x, z)), 0.355, "{x} {z}");
+        }
+    }
+    let river = Serle::new(&ground);
+    let earth = &river.tops.groups[&dry::FinishMaterial::Ground].positions;
+    assert!(earth.iter().all(|p| p[0] <= -402.));
+    let solids = river.quay.solids.iter();
+    let sheds = solids.filter(|s| matches!(s.part, Part::Shed(_)));
+    assert_eq!(sheds.count(), 11);
+}
+
 /// The whole river on its own, as the city draws it, has the very parts of
 /// the wharves that share their surface with the street.
 #[test]

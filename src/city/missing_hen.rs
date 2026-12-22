@@ -76,6 +76,8 @@ struct Perch {
 pub(super) struct Perches {
     spots: Vec<Perch>,
     platform: Rect,
+    /// The top of its boards.
+    stage: f32,
     clutter: Vec<Vec2>,
     paving: Vec<Vec<[f32; 2]>>,
 }
@@ -115,6 +117,7 @@ impl Perches {
                 },
             ],
             platform,
+            stage: boards.y,
             clutter: vec![cask.xz()],
             paving: plan.sites.iter().map(|s| s.polygon.clone()).collect(),
         }
@@ -139,6 +142,7 @@ struct Street<'w> {
     collision: Res<'w, CollisionWorld>,
     roads: Res<'w, CobbleRoadNetwork>,
     margin: Res<'w, CutMarginProfile>,
+    trial: Option<Res<'w, super::terrain_trial::View>>,
 }
 
 impl Street<'_> {
@@ -166,8 +170,10 @@ impl Street<'_> {
     }
 
     fn ground(&self, at: Vec2) -> f32 {
-        let lift = self.margin.ground_lift(at.x, at.y);
-        if lift > 0.0 {
+        let trial = self.trial.as_deref();
+        let street = trial.map_or(0., |view| view.ground(at));
+        let lift = self.margin.ground_lift(at.x, at.y) + trial.map_or(0., |view| view.bank(at));
+        let paving = if lift > 0.0 {
             lift
         } else if self.roads.contains(at) {
             0.024
@@ -180,7 +186,8 @@ impl Street<'_> {
             0.012
         } else {
             -0.035
-        }
+        };
+        street + paving
     }
 
     fn landing(&self, from: Vec3, at: Vec2) -> Option<Vec3> {
@@ -190,7 +197,7 @@ impl Street<'_> {
             if !self.perches.platform.inflate(-0.38).contains(at) {
                 return None;
             }
-            Vec3::new(at.x, STAGE, at.y)
+            Vec3::new(at.x, self.perches.stage, at.y)
         } else {
             let to = Vec3::new(at.x, self.ground(at), at.y);
             if !self

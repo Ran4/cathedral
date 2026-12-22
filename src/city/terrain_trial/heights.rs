@@ -211,13 +211,23 @@ impl View {
         if let Some(stair) = stairs.find(|stair| stair.holds(p)) {
             return Some(stair.tread(p) as f32);
         }
-        if let Some(street) = self.land().street(at) {
-            return Some(street + self.bank(at));
+        self.stands()(at)
+    }
+
+    /// The same without the stairs, for whoever has no view at hand.
+    fn stands(&self) -> impl Fn(Vec2) -> Option<f32> + Send + Sync + use<> {
+        let (land, field, church) = (self.land(), self.heights.field, self.church());
+        let streets = streets(self.profile);
+        move |at| {
+            let p = at.to_array().map(f64::from);
+            if let Some(street) = land.street(at) {
+                return Some(street + streets.bank_y(p) as f32);
+            }
+            if let Some(stone) = streets.stone_y(p) {
+                return Some(sample(field, at)[0] + stone as f32);
+            }
+            in_the_church(at).then_some(church)
         }
-        if let Some(stone) = streets(self.profile).stone_y(p) {
-            return Some(self.terrain(at)[0] + stone as f32);
-        }
-        in_the_church(at).then(|| self.church())
     }
 
     /// The regional terrain alone, with its rise along X and along Z.
@@ -230,14 +240,16 @@ impl View {
         streets(self.profile).bank_y(at.to_array().map(f64::from)) as f32
     }
 
-    /// The height under a foot in the street, the bank of the Cut included, for
-    /// whoever has no view at hand.
+    /// The height under a foot everywhere, for whoever has no view at hand: that of
+    /// `height`, but without the stairs, which `Ground` makes a slope of. Where nobody
+    /// can stand it is the terrain's.
     pub(crate) fn feet(&self) -> impl Fn(Vec2) -> f32 + Send + Sync + use<> {
-        let (land, field) = (self.land(), self.heights.field);
+        let (stands, field) = (self.stands(), self.heights.field);
         let streets = streets(self.profile);
         move |at| {
-            let street = land.street(at).unwrap_or_else(|| sample(field, at)[0]);
-            street + streets.bank_y(at.to_array().map(f64::from)) as f32
+            stands(at).unwrap_or_else(|| {
+                sample(field, at)[0] + streets.bank_y(at.to_array().map(f64::from)) as f32
+            })
         }
     }
 

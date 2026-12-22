@@ -166,6 +166,26 @@ fn a_stair_through_a_wall_joins_the_two_terraces() {
 }
 
 #[test]
+fn nobody_falls_between_a_flight_and_its_landing() {
+    let pairs = stairs().windows(2).filter(|pair| pair[1].steps == 0);
+    let mut landings = 0;
+    for pair in pairs {
+        let (flight, landing) = (&pair[0], &pair[1]);
+        let from = flight.place(flight.length() - 0.2, 0.0);
+        let to = landing.place(0.2, 0.0);
+        let top = landing.heights[0][0];
+        for step in 0..=1000 {
+            let t = f64::from(step) / 1000.0;
+            let there = [0, 1].map(|k| from[k] + (to[k] - from[k]) * t);
+            let y = footing(there).unwrap();
+            assert!((y - top).abs() < STEP_M, "{there:?} {y} {top}");
+        }
+        landings += 1;
+    }
+    assert_eq!(landings, 4);
+}
+
+#[test]
 fn a_wall_is_as_long_as_its_line() {
     let wall = [[0.0, 0.0], [4.0, 0.0]];
     for (x, meets) in [(-0.1, false), (0.1, true), (3.9, true), (4.1, false)] {

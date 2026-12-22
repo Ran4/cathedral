@@ -1,7 +1,10 @@
 //! Exercise the real bell, ladder, lane and movement tick. Neither the street
 //! nor the peel points are supplied by the test.
 use super::*;
+use crate::ground::{City, Ground};
+use bevy::asset::AssetPlugin;
 use cathedral_sim::MOVEMENT_TICK_SECONDS as DT;
+use route::HOUSES;
 use std::{collections::HashSet, path::Path, sync::OnceLock};
 
 fn navigation() -> &'static NavData {
@@ -468,4 +471,142 @@ fn short_frames_halts_and_a_world_change_do_not_replay_the_drive() {
     evening.office = Office::Snuffing;
     assert!(!file.evening(&evening, false));
     assert!(file.drive.is_none());
+}
+
+/// Two pigs, one at the River Gate and one on the slope by the doctor's, with the others
+/// still behind the wall. In the level city they stand where they always have.
+#[test]
+fn the_file_is_drawn_on_the_street_of_its_city() {
+    for city in [City::Level, City::Terraces] {
+        let ground = Ground::of(city);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(ground.clone())
+            .add_systems(Startup, model::setup)
+            .add_systems(Update, show_pigs);
+        let mut drive = Drive::new(post("The River Gate"));
+        for (pig, place) in drive
+            .pigs
+            .iter_mut()
+            .zip(["The River Gate", "Doctor Ferrant's house"])
+        {
+            pig.at = post(place);
+            pig.way = Way::InFile;
+        }
+        let wanted: Vec<Vec3> = drive.pigs[..2].iter().map(|pig| pig.at.as_vec3()).collect();
+        app.insert_resource(Procession {
+            day: Some(2),
+            drive: Some(drive),
+        });
+        app.update();
+        app.update();
+        let world = app.world_mut();
+        let mut found: Vec<Transform> = world
+            .query_filtered::<&Transform, With<PigView>>()
+            .iter(world)
+            .copied()
+            .collect();
+        assert_eq!(found.len(), 2);
+        found.sort_by(|a, b| a.translation.x.total_cmp(&b.translation.x));
+        let mut slopes = Vec::new();
+        for (root, &at) in found.iter().zip(&wanted) {
+            let street = ground.y(at.xz());
+            assert_eq!(root.translation, Vec3::new(at.x, street - 0.035, at.z));
+            let nose = root.forward();
+            slopes.push(nose.y / nose.xz().length());
+            assert!(city == City::Level || street > 0.5, "{at}: {street}");
+        }
+        let doctor = ground.rise(wanted[1].xz(), Vec2::X, 0.4 * 0.89);
+        match city {
+            City::Level => assert_eq!(slopes, [0., 0.]),
+            City::Terraces => assert!(doctor.abs() > 0.05 && (slopes[1] - doctor).abs() < 1e-4),
+        }
+    }
+}
+
+/// Petronel has another way through the terraced city. Every pig gets home from it along
+/// the streets. If they looked for the alleys of the level city, most would follow her to
+/// the well.
+#[test]
+fn every_pig_finds_home_in_the_terraced_city() {
+    let nav = NavData::terraced()
+        .unwrap()
+        .with_rooms(sim::rooms::ROOMS_JSON)
+        .unwrap();
+    let [gate, well] =
+        ["The River Gate", "Chain Well"].map(|name| nav.node_point(nav.place(name).unwrap().node));
+    let way = nav.connected_route(gate, well, 0.3).unwrap().points;
+    let file = Drive::towards(&nav, gate, well).unwrap();
+    let homes: HashSet<&str> = (0..COUNT).map(|i| file.home(i)).collect();
+    assert_eq!(homes.len(), COUNT);
+
+    let mut settled = Vec::new();
+    for (own, mut drive) in [(true, file), (false, Drive::new(gate))] {
+        let mut at = gate;
+        let mut corners = way[1..].iter();
+        let mut next = corners.next();
+        let mut last = [gate; COUNT];
+        // She walks 2.1 m a second, and then stands by the well for two minutes.
+        let mut waited = 0.;
+        while waited < 120. {
+            match next {
+                Some(&corner) => {
+                    let to = corner - at;
+                    let step = (2.1 * DT).min(to.length());
+                    at += to.normalize_or(Point::ZERO) * step;
+                    if at.distance(corner) < 1e-6 {
+                        at = corner;
+                        next = corners.next();
+                    }
+                }
+                None => waited += DT,
+            }
+            drive
+                .advance(&nav, at, DT as f32)
+                .unwrap_or_else(|| panic!("the file broke up near {at:?}"));
+            for (i, pig) in drive.pigs.iter().enumerate() {
+                let home = drive.home(i);
+                assert!(
+                    pig.at.distance(last[i]) < 0.2,
+                    "{home} jumped to {:?}",
+                    pig.at
+                );
+                assert!(
+                    nav.segment_walkable_exact(last[i], pig.at),
+                    "{home}: {:?}",
+                    pig.at
+                );
+                last[i] = pig.at;
+                if !own || !matches!(pig.way, Way::Trotting(_)) {
+                    continue;
+                }
+                // Nobody runs through her, or through another pig.
+                assert!(pig.at.distance(at) > 0.9, "{home} meets her at {at:?}");
+                let others = drive.pigs.iter().enumerate().filter(|&(j, _)| j != i);
+                for (j, other) in others {
+                    let clear = matches!(other.way, Way::AtGate | Way::Home(_))
+                        || pig.at.distance(other.at) > 0.8;
+                    assert!(clear, "{home} meets {} at {at:?}", drive.home(j));
+                }
+            }
+        }
+        for (i, pig) in drive.pigs.iter().enumerate() {
+            if matches!(pig.way, Way::Home(_)) {
+                assert_eq!(
+                    pig.at,
+                    nav.node_point(nav.door(drive.home(i)).unwrap().node)
+                );
+            }
+        }
+        let home = |pig: &&route::Pig| matches!(pig.way, Way::Home(_));
+        settled.push(drive.pigs.iter().filter(home).count());
+    }
+    println!(
+        "KAJ_PIGS home={} by the old alleys={}",
+        settled[0], settled[1]
+    );
+    assert_eq!(settled[0], COUNT);
+    assert!(settled[1] < 5, "{settled:?}");
 }

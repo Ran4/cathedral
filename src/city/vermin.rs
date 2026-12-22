@@ -27,7 +27,9 @@ use cathedral_sim::NavData;
 use crate::{
     config::VerminSettings,
     controller::{CollisionWorld, PlayerController},
+    ground::{City, Ground, Land},
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
+    nav_overlay::streets,
     smart_actors::{
         WorldClockState,
         actors::ActorView,
@@ -279,9 +281,14 @@ fn unit(seed: u64, stream: u64) -> f32 {
     (mix(seed ^ stream.wrapping_mul(0x9e37_79b9_7f4a_7c15)) >> 40) as f32 / (1u64 << 24) as f32
 }
 
-fn walkable(nav: &NavData, collision: &CollisionWorld, point: Vec2) -> bool {
+fn walkable(land: &Ground, nav: &NavData, collision: &CollisionWorld, point: Vec2) -> bool {
     nav.is_walkable(f64::from(point.x), f64::from(point.y))
-        && !collision.contains_point(Vec3::new(point.x, RAT_PROBE_Y, point.y))
+        && !collision.contains_point(probe(land, point))
+}
+
+/// Where a waypoint meets the colliders.
+fn probe(land: &Ground, point: Vec2) -> Vec3 {
+    land.over(Vec3::new(point.x, RAT_PROBE_Y, point.y))
 }
 
 /// Whether the straight line `from → to` is clear along its whole length, not
@@ -294,8 +301,14 @@ fn walkable(nav: &NavData, collision: &CollisionWorld, point: Vec2) -> bool {
 /// — one pass over the `CollisionWorld` per segment instead of one per
 /// sample, which is what keeps the startup bake cheap. `from` is the caller's
 /// to vouch for: it is always a point already accepted.
-fn segment_clear(nav: &NavData, collision: &CollisionWorld, from: Vec2, to: Vec2) -> bool {
-    if !walkable(nav, collision, to) {
+fn segment_clear(
+    land: &Ground,
+    nav: &NavData,
+    collision: &CollisionWorld,
+    from: Vec2,
+    to: Vec2,
+) -> bool {
+    if !walkable(land, nav, collision, to) {
         return false;
     }
     let length = from.distance(to);
@@ -309,12 +322,9 @@ fn segment_clear(nav: &NavData, collision: &CollisionWorld, from: Vec2, to: Vec2
     }) {
         return false;
     }
+    let (from, to) = (probe(land, from), probe(land, to));
     collision
-        .nearest_ray_hit(
-            Vec3::new(from.x, RAT_PROBE_Y, from.y),
-            Vec3::new(to.x - from.x, 0.0, to.y - from.y),
-            length,
-        )
+        .nearest_ray_hit(from, to - from, from.distance(to))
         .is_none()
 }
 
@@ -323,6 +333,7 @@ fn segment_clear(nav: &NavData, collision: &CollisionWorld, from: Vec2, to: Vec2
 /// along its whole line ([`segment_clear`]), the closing leg home included.
 /// A rat whose colony offers no walkable ground at all is skipped, not forced.
 fn bake_rat(
+    land: &Ground,
     nav: &NavData,
     collision: &CollisionWorld,
     anchor: Vec2,
@@ -333,7 +344,7 @@ fn bake_rat(
         let angle = unit(seed, 100 + try_index) * std::f32::consts::TAU;
         let range = radius_m * unit(seed, 200 + try_index).sqrt();
         let candidate = anchor + Vec2::from_angle(angle) * range;
-        walkable(nav, collision, candidate).then_some(candidate)
+        walkable(land, nav, collision, candidate).then_some(candidate)
     })?;
 
     // 4–8 points; each step is drawn as a sprint (1.8–2.6 m/s for 0.4–1.2 s)
@@ -351,13 +362,13 @@ fn bake_rat(
             let sprint_s = 0.4 + 0.8 * unit(seed, stream + 6000);
             let candidate = previous + Vec2::from_angle(angle) * (speed * sprint_s);
             (candidate.distance(anchor) <= radius_m
-                && segment_clear(nav, collision, previous, candidate))
+                && segment_clear(land, nav, collision, previous, candidate))
             .then_some(candidate)
         });
         // A cornered rat darts home rather than through a wall — and when even
         // the line home is cut, it sits where it is instead of taking it.
         waypoints.push(step.unwrap_or_else(|| {
-            if segment_clear(nav, collision, previous, home) {
+            if segment_clear(land, nav, collision, previous, home) {
                 home
             } else {
                 previous
@@ -370,6 +381,7 @@ fn bake_rat(
     // degenerate leg, a rat that sits at home.)
     while waypoints.len() > 1
         && !segment_clear(
+            land,
             nav,
             collision,
             *waypoints.last().expect("the loop starts at home"),
@@ -555,17 +567,15 @@ pub(super) fn spawn_vermin(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     collision: Res<CollisionWorld>,
+    (city, land): (Option<Res<City>>, Land),
     settings: Option<Res<VerminSettings>>,
 ) {
     let settings = settings.as_deref().cloned().unwrap_or_default();
     if !settings.enabled {
         return;
     }
-    let nav = NavData::from_parts(
-        include_str!("../../assets/world/navigation.json"),
-        include_bytes!("../../assets/world/navigation.bin"),
-    )
-    .expect("the committed navigation bake already validates at startup");
+    let nav = streets(city.map_or_else(City::default, |city| *city))
+        .expect("the committed navigation bake already validates at startup");
 
     let mut total = 0_usize;
     let mut boil_total = 0_usize;
@@ -580,7 +590,7 @@ pub(super) fn spawn_vermin(
                         .seed
                         .wrapping_add((colony_index as u64) << 32)
                         .wrapping_add(rat_index as u64));
-                    bake_rat(&nav, &collision, spec.anchor, spec.radius_m, seed)
+                    bake_rat(&land, &nav, &collision, spec.anchor, spec.radius_m, seed)
                 })
                 .collect();
             // The boil is baked here, with the rest, rather than the night it
@@ -600,13 +610,14 @@ pub(super) fn spawn_vermin(
                     // proved there is some: the boil crowds what ground it
                     // has, rather than turning up short-handed.
                     bake_rat(
+                        &land,
                         &nav,
                         &collision,
                         spec.anchor,
                         spec.radius_m * BOIL_RADIUS_SCALE,
                         seed,
                     )
-                    .or_else(|| bake_rat(&nav, &collision, spec.anchor, spec.radius_m, seed))
+                    .or_else(|| bake_rat(&land, &nav, &collision, spec.anchor, spec.radius_m, seed))
                 })
                 .collect();
             if rats.is_empty() && count > 0 {
@@ -692,6 +703,7 @@ pub(super) fn spawn_vermin(
 pub(super) fn announce_vermin_boil(
     clock: Option<Res<WorldClockState>>,
     handle: Option<Res<BridgeHandle>>,
+    land: Land,
     mut vermin: Query<&mut Vermin>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Vermin);
@@ -734,7 +746,8 @@ pub(super) fn announce_vermin_boil(
             continue;
         }
         let anchor = vermin.colonies[index].anchor;
-        let Ok(position_m) = Position::try_from(Vec3::new(anchor.x, RAT_GROUND_Y, anchor.y)) else {
+        let feet = land.over(Vec3::new(anchor.x, RAT_GROUND_Y, anchor.y));
+        let Ok(position_m) = Position::try_from(feet) else {
             continue;
         };
         // Stamped whether or not the queue takes it: a full bridge is a busy
@@ -750,6 +763,14 @@ pub(super) fn announce_vermin_boil(
     }
 }
 
+/// Is this so near a colony, on the night that it boils, that a rat can be startled?
+/// Few are, and only of them is it worth asking how high over the street they stand.
+fn near_a_colony(at: Vec2) -> bool {
+    COLONIES.iter().any(|colony| {
+        at.distance(colony.anchor) <= colony.radius_m * BOIL_RADIUS_SCALE + SCATTER_REACH_M
+    })
+}
+
 /// Anyone's feet — the player's or a puppet's — on the ground and inside
 /// [`SCATTER_TRIGGER_M`] of a rat kicks that colony's scatter impulse. One
 /// impulse at a time per colony: while it plays out nothing re-arms, so a
@@ -760,6 +781,7 @@ pub(super) fn trigger_vermin_scatter(
     clock: Option<Res<WorldClockState>>,
     player: Query<&Transform, With<PlayerController>>,
     actors: Query<&GlobalTransform, With<ActorView>>,
+    land: Land,
     mut vermin: Query<&mut Vermin>,
     // Both settle on the cast's size after the first frame and are never
     // allocated again; a startle reflex runs every frame, so the two `Vec`s
@@ -779,7 +801,10 @@ pub(super) fn trigger_vermin_scatter(
             .iter()
             .map(|transform| transform.translation)
             .chain(actors.iter().map(|transform| transform.translation()))
-            .filter(|translation| translation.y <= SCATTER_MAX_FOOT_Y)
+            .filter(|at| {
+                at.y <= SCATTER_MAX_FOOT_Y
+                    || (near_a_colony(at.xz()) && land.level(*at).y <= SCATTER_MAX_FOOT_Y)
+            })
             .map(|translation| translation.xz()),
     );
     if movers.is_empty() {
@@ -841,6 +866,7 @@ fn scatter_envelope(age: f32) -> f32 {
 /// A dart is a position a rat occupies, so it answers to the whole of §2.1 —
 /// nav *and* collision — exactly as the baked waypoints do.
 fn scatter_offset(
+    land: &Ground,
     nav: &NavData,
     collision: &CollisionWorld,
     rat: &Rat,
@@ -873,7 +899,7 @@ fn scatter_offset(
     // envelope rises and falls, so the line must be clear, not just its peak.
     for fraction in [1.0, 0.5, 0.25] {
         let offset = direction * reach * fraction;
-        if segment_clear(nav, collision, position, position + offset) {
+        if segment_clear(land, nav, collision, position, position + offset) {
             return offset;
         }
     }
@@ -889,6 +915,7 @@ pub(super) fn animate_vermin(
     clock: Option<Res<WorldClockState>>,
     weather: Option<Res<WorldWeatherState>>,
     collision: Res<CollisionWorld>,
+    land: Land,
     camera: Query<&GlobalTransform, With<Camera3d>>,
     mut vermin: Query<(&mut Vermin, &Mesh3d)>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -933,6 +960,7 @@ pub(super) fn animate_vermin(
                 }
                 let (loop_position, loop_heading, _) = rat.sample(elapsed);
                 let offset = scatter_offset(
+                    &land,
                     &vermin.nav,
                     &collision,
                     rat,
@@ -956,6 +984,7 @@ pub(super) fn animate_vermin(
                     &mut batch.uvs,
                     &mut batch.colors,
                     &mut batch.indices,
+                    &land,
                     rat,
                     position,
                     &pose,
@@ -1562,6 +1591,7 @@ fn push_rat(
     uvs: &mut Vec<[f32; 2]>,
     colors: &mut Vec<[f32; 4]>,
     indices: &mut Vec<u32>,
+    land: &Ground,
     rat: &Rat,
     position: Vec2,
     pose: &RatPose,
@@ -1569,9 +1599,15 @@ fn push_rat(
     use std::f32::consts::{PI, TAU};
     let first_vertex = positions.len();
     let scale = rat.length_m / 0.28;
-    let center = Vec3::new(position.x, RAT_GROUND_Y, position.y);
+    let center = land.over(Vec3::new(position.x, RAT_GROUND_Y, position.y));
     let heading = pose.heading;
-    let ahead = Vec3::new(heading.x, 0.0, heading.y);
+    // On a slope the body is sheared rather than turned: every paw and the whole
+    // tail then stay as high over the street as they are on level ground.
+    let ahead = Vec3::new(
+        heading.x,
+        land.rise(position, heading, 0.5 * rat.length_m),
+        heading.y,
+    );
     let side = Vec3::new(-heading.y, 0.0, heading.x);
     let axes = [ahead, side, Vec3::Y];
     let gait = pose.phase * TAU;
@@ -1922,6 +1958,11 @@ mod tests {
         pose
     }
 
+    /// The street of the level city.
+    fn level() -> Ground {
+        Ground::default()
+    }
+
     fn built_app() -> App {
         built_app_with(None)
     }
@@ -1930,9 +1971,20 @@ mod tests {
     /// scatter included, so the sweep that arms an impulse is exercised by the
     /// same frames the batch is.
     fn built_app_with(settings: Option<VerminSettings>) -> App {
+        built_app_in(City::Level, settings)
+    }
+
+    fn built_app_in(city: City, settings: Option<VerminSettings>) -> App {
         let mut app = App::new();
         if let Some(settings) = settings {
             app.insert_resource(settings);
+        }
+        if city == City::Terraces {
+            let view = super::super::terrain_trial::View::terraces();
+            app.insert_resource(city)
+                .insert_resource(Ground::on(view.feet()))
+                .init_resource::<super::super::gates::GateRuntime>();
+            view.stand(&mut app);
         }
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
@@ -2033,7 +2085,7 @@ mod tests {
                     for index in 0..=samples {
                         let point = leg.from.lerp(leg.to, index as f32 / samples as f32);
                         assert!(
-                            walkable(&vermin.nav, collision, point),
+                            walkable(&level(), &vermin.nav, collision, point),
                             "{}: sprint point {point:?} is off the walkable surface",
                             colony.name
                         );
@@ -2064,8 +2116,10 @@ mod tests {
         let nav = committed_nav();
         let collision = CollisionWorld::default();
         let anchor = Vec2::new(-294.0, 220.0);
-        let first = bake_rat(&nav, &collision, anchor, 14.0, 41).expect("the Shambles is walkable");
-        let second = bake_rat(&nav, &collision, anchor, 14.0, 41).expect("same seed, same rat");
+        let first = bake_rat(&level(), &nav, &collision, anchor, 14.0, 41)
+            .expect("the Shambles is walkable");
+        let second =
+            bake_rat(&level(), &nav, &collision, anchor, 14.0, 41).expect("same seed, same rat");
         assert_eq!(first.legs.len(), second.legs.len());
         for t in [0.0_f32, 1.7, 13.4, 200.2] {
             assert_eq!(first.sample(t).0, second.sample(t).0);
@@ -2201,20 +2255,29 @@ mod tests {
         let nav = committed_nav();
         let collision = CollisionWorld::default();
         let anchor = Vec2::new(-294.0, 220.0);
-        let rat = bake_rat(&nav, &collision, anchor, 14.0, 7).expect("the Shambles is walkable");
+        let rat = bake_rat(&level(), &nav, &collision, anchor, 14.0, 7)
+            .expect("the Shambles is walkable");
         let (position, _, _) = rat.sample(0.0);
         let impulse = Some((position + Vec2::new(0.4, 0.0), 10.0));
 
         assert_eq!(
-            scatter_offset(&nav, &collision, &rat, position, None, 10.5),
+            scatter_offset(&level(), &nav, &collision, &rat, position, None, 10.5),
             Vec2::ZERO
         );
         assert_eq!(
-            scatter_offset(&nav, &collision, &rat, position, impulse, 9.9),
+            scatter_offset(&level(), &nav, &collision, &rat, position, impulse, 9.9),
             Vec2::ZERO,
             "an impulse cannot act before it happens"
         );
-        let mid = scatter_offset(&nav, &collision, &rat, position, impulse, 10.0 + 0.8);
+        let mid = scatter_offset(
+            &level(),
+            &nav,
+            &collision,
+            &rat,
+            position,
+            impulse,
+            10.0 + 0.8,
+        );
         assert!(
             mid.length() > 0.2,
             "mid-impulse the rat is well away: {mid:?}"
@@ -2222,6 +2285,7 @@ mod tests {
         let target = position + mid;
         assert!(nav.is_walkable(f64::from(target.x), f64::from(target.y)));
         let late = scatter_offset(
+            &level(),
             &nav,
             &collision,
             &rat,
@@ -2232,6 +2296,7 @@ mod tests {
         assert!(late.length() < 0.1, "the dart dies away: {late:?}");
         assert_eq!(
             scatter_offset(
+                &level(),
                 &nav,
                 &collision,
                 &rat,
@@ -2243,7 +2308,7 @@ mod tests {
         );
         let far = position + Vec2::new(SCATTER_REACH_M + 1.0, 0.0);
         assert_eq!(
-            scatter_offset(&nav, &collision, &rat, far, impulse, 10.8),
+            scatter_offset(&level(), &nav, &collision, &rat, far, impulse, 10.8),
             Vec2::ZERO,
             "a rat beyond the reach never notices"
         );
@@ -2262,11 +2327,12 @@ mod tests {
         let nav = committed_nav();
         let open = CollisionWorld::default();
         let anchor = Vec2::new(-294.0, 220.0);
-        let rat = bake_rat(&nav, &open, anchor, 14.0, 7).expect("the Shambles is walkable");
+        let rat =
+            bake_rat(&level(), &nav, &open, anchor, 14.0, 7).expect("the Shambles is walkable");
         let (position, _, _) = rat.sample(0.0);
         let impulse = Some((position + Vec2::new(0.4, 0.0), 10.0));
 
-        let open_dart = scatter_offset(&nav, &open, &rat, position, impulse, 10.8);
+        let open_dart = scatter_offset(&level(), &nav, &open, &rat, position, impulse, 10.8);
         assert!(
             open_dart.length() > 0.2,
             "open ground lets the rat run: {open_dart:?}"
@@ -2280,15 +2346,15 @@ mod tests {
             Vec3::new(position.x + 6.0, 2.0, position.y + 6.0),
         );
         assert!(
-            walkable(&nav, &open, position + open_dart),
+            walkable(&level(), &nav, &open, position + open_dart),
             "the ground itself is fine"
         );
         assert!(
-            !walkable(&nav, &crated, position + open_dart),
+            !walkable(&level(), &nav, &crated, position + open_dart),
             "the crate is the only thing that changed"
         );
         assert_eq!(
-            scatter_offset(&nav, &crated, &rat, position, impulse, 10.8),
+            scatter_offset(&level(), &nav, &crated, &rat, position, impulse, 10.8),
             Vec2::ZERO,
             "a dart into a collider is refused, not taken"
         );
@@ -2303,7 +2369,8 @@ mod tests {
         let nav = committed_nav();
         let open = CollisionWorld::default();
         let anchor = Vec2::new(-294.0, 220.0);
-        let rat = bake_rat(&nav, &open, anchor, 14.0, 41).expect("the Shambles is walkable");
+        let rat =
+            bake_rat(&level(), &nav, &open, anchor, 14.0, 41).expect("the Shambles is walkable");
         let pitch = nav.grid().cell_m * 0.5;
 
         // A 12 cm crate over the longest sprint's midpoint: both endpoints
@@ -2326,17 +2393,18 @@ mod tests {
             Vec3::new(mid.x + 0.06, 1.0, mid.y + 0.06),
         );
         assert!(
-            walkable(&nav, &crated, leg.from) && walkable(&nav, &crated, leg.to),
+            walkable(&level(), &nav, &crated, leg.from)
+                && walkable(&level(), &nav, &crated, leg.to),
             "the crate must cut only the line, never an endpoint"
         );
         assert!(
-            !segment_clear(&nav, &crated, leg.from, leg.to),
+            !segment_clear(&level(), &nav, &crated, leg.from, leg.to),
             "a sprint through the crate is refused"
         );
 
         // Re-baked against the crate, no accepted sprint crosses it: every
         // sub-cell sample of every leg stays outside.
-        let rebaked = bake_rat(&nav, &crated, anchor, 14.0, 41).expect("still walkable");
+        let rebaked = bake_rat(&level(), &nav, &crated, anchor, 14.0, 41).expect("still walkable");
         for leg in &rebaked.legs {
             let samples = (f64::from(leg.from.distance(leg.to)) / pitch)
                 .ceil()
@@ -2355,7 +2423,7 @@ mod tests {
         // it straight through — the taken dart must stop short of the crate.
         let (position, _, _) = rat.sample(0.0);
         let impulse = Some((position + Vec2::new(0.4, 0.0), 10.0));
-        let open_dart = scatter_offset(&nav, &open, &rat, position, impulse, 10.8);
+        let open_dart = scatter_offset(&level(), &nav, &open, &rat, position, impulse, 10.8);
         assert!(
             open_dart.length() > 0.2,
             "open ground lets the rat run: {open_dart:?}"
@@ -2367,10 +2435,10 @@ mod tests {
             Vec3::new(dart_mid.x + 0.06, 1.0, dart_mid.y + 0.06),
         );
         assert!(
-            walkable(&nav, &dart_crated, position + open_dart),
+            walkable(&level(), &nav, &dart_crated, position + open_dart),
             "the full dart's endpoint is clear — only the line is cut"
         );
-        let short = scatter_offset(&nav, &dart_crated, &rat, position, impulse, 10.8);
+        let short = scatter_offset(&level(), &nav, &dart_crated, &rat, position, impulse, 10.8);
         assert!(
             short.length() < open_dart.length() * 0.5,
             "the dart pulls up before the crate: {short:?} vs {open_dart:?}"
@@ -2666,7 +2734,7 @@ mod tests {
                 for leg in &rat.legs {
                     for point in [leg.from, leg.to] {
                         assert!(
-                            walkable(&vermin.nav, collision, point),
+                            walkable(&level(), &vermin.nav, collision, point),
                             "{}: boil waypoint {point:?} is off the walkable surface",
                             colony.name
                         );
@@ -2899,6 +2967,123 @@ mod tests {
         ));
     }
 
+    /// A crate is in the way of a rat that runs on the same street. On a hill the street
+    /// goes far over what lies beside the sea.
+    #[test]
+    fn a_rat_meets_what_stands_on_its_own_street() {
+        let nav = committed_nav();
+        let rat = bake_rat(
+            &level(),
+            &nav,
+            &CollisionWorld::default(),
+            Vec2::new(-294.0, 220.0),
+            14.0,
+            41,
+        )
+        .expect("the Shambles is walkable");
+        let leg = rat.legs.iter().find(|leg| leg.from.distance(leg.to) > 1.5);
+        let leg = leg.expect("a rat runs");
+        let (middle, half) = (leg.from.lerp(leg.to, 0.5), Vec3::new(0.3, 0.0, 0.3));
+        let hill = Ground::on(|_| 20.0);
+        for (land, street) in [(level(), 0.0), (hill.clone(), 20.0)] {
+            let mut crated = CollisionWorld::default();
+            let foot = Vec3::new(middle.x, street, middle.y);
+            crated.add_box(foot - half, foot + half + Vec3::Y * 2.0);
+            assert!(!walkable(&land, &nav, &crated, middle));
+            assert!(!segment_clear(&land, &nav, &crated, leg.from, leg.to));
+            let other = if street > 0.0 { level() } else { hill.clone() };
+            assert!(walkable(&other, &nav, &crated, middle));
+            assert!(segment_clear(&other, &nav, &crated, leg.from, leg.to));
+        }
+    }
+
+    /// The rats of the city that climbs: as many as in the level one, over the ground
+    /// and not in it, startled by the feet beside them and heard where they are.
+    #[test]
+    fn the_rats_of_the_terraced_city_live_on_its_streets() {
+        use crossbeam_channel::bounded;
+
+        let mut app = built_app_in(City::Terraces, None);
+        let (sender, commands) = bounded(8);
+        app.insert_resource(BridgeHandle::new(sender, std::path::PathBuf::from("/tmp")));
+        let ground = app.world().resource::<Ground>().clone();
+        let night = 4;
+        app.insert_resource(night_clock(night, 21.5));
+        let camera = app
+            .world_mut()
+            .spawn((Camera3d::default(), GlobalTransform::IDENTITY))
+            .id();
+        let mut total = 0;
+        for spec in &COLONIES {
+            let up = ground.y(spec.anchor);
+            assert!(up > 1.5, "{} lies at {up:.2}", spec.name);
+            let eye = spec.anchor.extend(up + 6.0).xzy();
+            app.world_mut()
+                .entity_mut(camera)
+                .insert(GlobalTransform::from_translation(eye));
+            app.update();
+            let world = app.world_mut();
+            let (vermin, mesh) = world.query::<(&Vermin, &Mesh3d)>().single(world).unwrap();
+            let colony = vermin
+                .colonies
+                .iter()
+                .find(|c| c.name == spec.name)
+                .unwrap();
+            total += colony.rats.len();
+            assert!(!colony.rats.is_empty(), "{} settled no rats", spec.name);
+            let mesh = world.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+            let points = points.as_float3().unwrap();
+            assert!(points.len() >= colony.rats.len() * RAT_VERTICES);
+            // By the middle of each rat: a kerb or a wall may run beside it.
+            for rat in points.chunks_exact(RAT_VERTICES) {
+                let mean = rat.iter().copied().map(Vec3::from).sum::<Vec3>() / rat.len() as f32;
+                let over = mean.y - ground.y(mean.xz());
+                assert!(
+                    (0.0..0.12).contains(&over),
+                    "{}: {mean} {over:.3}",
+                    spec.name
+                );
+            }
+        }
+        println!("KAJ_RATS terraces={total}");
+        assert!(
+            (40..=50).contains(&total),
+            "population out of range: {total}"
+        );
+
+        let swarm = COLONIES[boiling_colony(night, default_seed(), COLONIES.len()).unwrap()].anchor;
+        let sent: Vec<_> = commands.try_iter().collect();
+        let [BridgeCommand::WorldSound { position_m, .. }] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        let heard = Vec3::from(*position_m);
+        assert_eq!(
+            heard,
+            ground.over(Vec3::new(swarm.x, RAT_GROUND_Y, swarm.y))
+        );
+
+        // A body on the street startles a colony, however high the street lies, and one
+        // that flies over it does not.
+        for (over, startled) in [(0.91, true), (SCATTER_MAX_FOOT_Y + 1.0, false)] {
+            let elapsed = app.world().resource::<Time>().elapsed_secs();
+            let world = app.world_mut();
+            let mut query = world.query::<&mut Vermin>();
+            let mut vermin = query.single_mut(world).unwrap();
+            vermin.colonies[0].scatter = None;
+            let rat = vermin.colonies[0].rats[0].sample(elapsed).0;
+            let body = world
+                .spawn((
+                    PlayerController::default(),
+                    Transform::from_translation(ground.over(Vec3::new(rat.x, over, rat.y))),
+                ))
+                .id();
+            app.update();
+            assert_eq!(scatter_of(&mut app, 0).is_some(), startled, "{over} m up");
+            app.world_mut().despawn(body);
+        }
+    }
+
     /// Every face of a rat is wound so its computed normal agrees with the
     /// authored outward normals — the hull's off the body, the flanks off
     /// their own sides, the crown of the arch at the sky.
@@ -3070,6 +3255,7 @@ mod tests {
                     &mut u,
                     &mut c,
                     &mut i,
+                    &level(),
                     &sized,
                     Vec2::ZERO,
                     &pose,
@@ -3180,6 +3366,7 @@ mod tests {
                 &mut u,
                 &mut c,
                 &mut i,
+                &level(),
                 &rat,
                 Vec2::ZERO,
                 &pose,
@@ -3213,6 +3400,7 @@ mod tests {
             let stationary = case == 1 || interrupt_groom;
             let combined = case == 2;
             let mut rat = bake_rat(
+                &level(),
                 &nav,
                 &collision,
                 anchor,
@@ -3260,9 +3448,9 @@ mod tests {
                 let (base, hint, _) = rat.sample(t);
                 let impulse =
                     (stationary || combined).then_some((home + Vec2::new(0.4, 0.0), attack_start));
-                let offset = scatter_offset(&nav, &collision, &rat, base, impulse, t);
+                let offset = scatter_offset(&level(), &nav, &collision, &rat, base, impulse, t);
                 let position = base + offset;
-                assert!(walkable(&nav, &collision, position));
+                assert!(walkable(&level(), &nav, &collision, position));
                 let remaining = rat.pause_remaining(t);
                 let pose = motion.update(rat.seed, rat.length_m, position, hint, t, remaining);
                 p.clear();
@@ -3276,6 +3464,7 @@ mod tests {
                     &mut u,
                     &mut c,
                     &mut i,
+                    &level(),
                     &rat,
                     Vec2::ZERO,
                     &pose,
@@ -3406,6 +3595,7 @@ mod tests {
     fn a_rat_is_wound_with_its_normals_out() {
         let nav = committed_nav();
         let rat = bake_rat(
+            &level(),
             &nav,
             &CollisionWorld::default(),
             Vec2::new(-294.0, 220.0),
@@ -3423,6 +3613,7 @@ mod tests {
                 &mut uvs,
                 &mut colors,
                 &mut indices,
+                &level(),
                 &rat,
                 Vec2::ZERO,
                 &motion_pose(&rat, heading, false, 0.0),
@@ -3494,6 +3685,7 @@ mod tests {
     fn the_gait_bends_a_rat_but_never_its_topology() {
         let nav = committed_nav();
         let rat = bake_rat(
+            &level(),
             &nav,
             &CollisionWorld::default(),
             Vec2::new(-294.0, 220.0),
@@ -3511,6 +3703,7 @@ mod tests {
                 &mut uvs,
                 &mut colors,
                 &mut indices,
+                &level(),
                 &rat,
                 Vec2::ZERO,
                 &motion_pose(&rat, Vec2::X, moving, elapsed),
@@ -3603,6 +3796,7 @@ mod tests {
                         &mut u,
                         &mut c,
                         &mut i,
+                        &level(),
                         &rat,
                         Vec2::ZERO,
                         &motion_pose(&rat, Vec2::X, moving, frame as f32 / 24.0),

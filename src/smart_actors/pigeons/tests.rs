@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     controller::{CollisionWorld, ControllerPlugin, TeleportPlayer},
+    ground::{City, Ground},
     map::MapState,
     mesh_batch::IDLE_BATCH_VERTICES,
     smart_actors::{
@@ -561,4 +562,74 @@ fn toes_and_peck_clear_the_flags_and_both_barred_wings_open() {
             assert!(high.y - low.y > 0.5);
         }
     }
+}
+
+/// The Gradine lies at 30 m in the city that climbs. A host that has not said so takes
+/// the same runner for somebody in the air.
+#[test]
+fn a_flock_high_up_on_its_square_is_flushed_and_heard_there() {
+    let ground = Ground::of(City::Terraces);
+    let up = ground.y(GRADINE);
+    assert!(up > 25., "{up}");
+    for (told, flushes) in [(true, 1), (false, 0)] {
+        let mut app = pavement();
+        app.world_mut()
+            .resource_mut::<CollisionWorld>()
+            .add_box(vec3(-40., up - 1., 100.), vec3(40., up, 160.));
+        if told {
+            app.insert_resource(ground.clone());
+        }
+        app.world_mut().resource_mut::<WorldClockState>().office = Office::HighWick;
+        app.world_mut().write_message(TeleportPlayer {
+            position: at(GRADINE + vec2(0., 3.4), up + 0.91),
+            yaw_degrees: 0.,
+            pitch_degrees: -22.,
+            fly: false,
+        });
+        app.update();
+        let view = GlobalTransform::from(
+            Transform::from_translation(at(GRADINE + vec2(0., 4.), up + 1.56))
+                .looking_at(at(GRADINE, up + 0.2), Vec3::Y),
+        );
+        let frustum = PerspectiveProjection::default().compute_frustum(&view);
+        let world = app.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<PlayerCamera>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(camera).insert((view, frustum));
+        app.update();
+        if told {
+            assert_eq!(visible(&mut app), [GRADINE]);
+            let low = lowest(&mut app, GRADINE) - up;
+            assert!((-0.02..0.05).contains(&low), "toes at {low:.3}");
+        }
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::KeyW);
+        keys.press(KeyCode::ShiftLeft);
+        let mut heard = Vec::new();
+        for _ in 0..5 {
+            app.update();
+            let mut cues = app.world_mut().resource_mut::<Messages<SoundscapeCue>>();
+            heard.extend(cues.drain());
+        }
+        assert_eq!(heard.len(), flushes, "told: {told}");
+        for cue in heard {
+            let SoundscapeCue::PigeonFlush { position } = cue else {
+                panic!("{cue:?}")
+            };
+            assert!((position.y - up - 0.25).abs() < 0.05, "{position}");
+        }
+    }
+}
+
+/// The lowest vertex of a flock as it is drawn.
+fn lowest(app: &mut App, centre: Vec2) -> f32 {
+    let world = app.world_mut();
+    let mut query = world.query::<(&Flock, &Mesh3d)>();
+    let (_, handle) = query.iter(world).find(|(f, _)| f.centre == centre).unwrap();
+    let mesh = world.resource::<Assets<Mesh>>().get(&handle.0).unwrap();
+    let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let points = points.as_float3().unwrap();
+    points.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min)
 }

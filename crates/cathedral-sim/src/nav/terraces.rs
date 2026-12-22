@@ -22,6 +22,8 @@ pub(super) const TERRACES_BIN: &[u8] =
 const WALL_M: f64 = 1.0;
 /// The ground is read this close to both sides of a line.
 const SIDE_M: f64 = 0.1;
+/// A foot goes over a gap in the stone if it finds stone so far to both sides.
+const FOOT_M: f64 = 0.05;
 
 impl NavData {
     /// The streets of the terraced city, before the rooms layer. Every node of
@@ -66,11 +68,20 @@ impl NavData {
 
 /// The height that a foot finds in the streets of the terraced city.
 pub(crate) fn footing(at: [f64; 2]) -> Option<f64> {
-    let step = stairs().iter().find(|stair| stair.holds(at));
-    step.map(|stair| stair.tread(at)).or_else(|| {
-        let ground = Terrain::new(Profile::City).ok()?.sample(at)?;
-        Some(ground[0])
-    })
+    let step = |x: f64, z: f64| {
+        let at = [at[0] + x, at[1] + z];
+        let stair = stairs().iter().find(|stair| stair.holds(at));
+        stair.map(|stair| stair.tread(at))
+    };
+    // Between a flight and its landing the stone is open by three centimetres.
+    let across = |x: f64, z: f64| step(x, z).and(step(-x, -z));
+    step(0.0, 0.0)
+        .or_else(|| across(FOOT_M, 0.0))
+        .or_else(|| across(0.0, FOOT_M))
+        .or_else(|| {
+            let ground = Terrain::new(Profile::City).ok()?.sample(at)?;
+            Some(ground[0])
+        })
 }
 
 /// Where the way from `a` to `b` crosses another straight line, as a share of it. A

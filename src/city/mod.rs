@@ -65,7 +65,7 @@ pub(crate) use market_stalls::bread_awning;
 pub(crate) use street_ground::Stairs;
 pub(crate) use surfaces::CobbleRoadNetwork;
 #[cfg(test)]
-pub(crate) use tests::built_collision_world;
+pub(crate) use tests::{built_collision_world, built_terraces};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -8929,6 +8929,21 @@ mod tests {
             .add_systems(Startup, build_city);
         app.update();
         std::mem::take(app.world_mut().resource_mut::<CollisionWorld>().as_mut())
+    }
+
+    /// The terraced city as the game builds it, once this has its first update.
+    pub(crate) fn built_terraces() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<WindowGlassMaterial>()
+            .init_resource::<CollisionWorld>()
+            .init_resource::<gates::GateRuntime>()
+            .add_systems(Startup, build_city);
+        terrain_trial::View::terraces().stand(&mut app);
+        app
     }
 
     /// Closes the loop between the two obstacle sets: the sim bakes the walkable

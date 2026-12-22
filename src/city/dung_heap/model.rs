@@ -143,6 +143,9 @@ fn rod(mesh: &mut MeshData, a: Vec3, b: Vec3, radius: f32) {
     }
 }
 
+/// The streets by the three doors never rise so much in the span of one stroke.
+pub(super) const EDGE_M: f32 = 0.08;
+
 pub(super) fn smear(
     i: usize,
     roads: &CobbleRoadNetwork,
@@ -162,6 +165,7 @@ pub(super) fn smear(
         0.0, 0.24, 0.75, 0.34, 0.43, 0.82, 0.47, 0.31, 0.70, 0.17, 0.0,
     ];
     let stride = opacity.len() as u32;
+    let mut ground = Vec::new();
     for row in -5..=120 {
         let t = row as f32 / 120.0;
         let p = curve(t);
@@ -175,13 +179,19 @@ pub(super) fn smear(
             let at = p + across * (x * width + 0.024 * (t * 83.0 + x * 4.0).sin());
             let floor = if roads.contains(at) { 0.024 } else { YARD };
             // The drag is some twenty metres long and lies on the ground all the way.
-            let floor = floor + trial.map_or(0., |view| view.ground(at));
+            ground.push(trial.map_or(0., |view| view.ground(at)));
+            let floor = floor + ground[ground.len() - 1];
             let dirt = alpha + patch * (0.8 - alpha) * (1.0 - x * x);
             mesh.brush = [0.095, 0.038, 0.012, weight * dirt];
             let k = mesh.vertex(vec3(at.x, floor + 0.004, at.y), Vec3::Y, Vec2::ZERO);
             if row > -5 && col > 0 {
-                mesh.indices
-                    .extend([k - stride - 1, k - stride, k, k - stride - 1, k, k - 1]);
+                // Where a wall holds the street up, no dirt lies on its face.
+                let under = [k - stride - 1, k - stride, k, k - 1].map(|k| ground[k as usize]);
+                let low = under.into_iter().fold(f32::INFINITY, f32::min);
+                if under.iter().all(|y| y - low <= EDGE_M) {
+                    mesh.indices
+                        .extend([k - stride - 1, k - stride, k, k - stride - 1, k, k - 1]);
+                }
             }
         }
     }

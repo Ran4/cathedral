@@ -26,6 +26,7 @@ use super::{
 use crate::{
     city::CobbleRoadNetwork,
     controller::{PhysicalPosition, PlayerCamera, PlayerController},
+    ground::Land,
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
     soundscape::{SoundscapeCue, SoundscapeSet},
 };
@@ -33,6 +34,8 @@ use motion::{Bird, Feet, Flock};
 
 // The Harne Road side of the crier's platform, and the clear
 // approach between the Gradine stalls. Both have 5 m of open stone.
+// The birds know their height over it, and only what is drawn or heard
+// has the height of the street as well.
 const BELLSTAND: Vec2 = vec2(24.5, -177.);
 const GRADINE: Vec2 = vec2(0., 129.);
 const DRAW_M: f32 = 55.;
@@ -85,6 +88,7 @@ struct Hands<'w, 's> {
     transfers: MessageReader<'w, 's, HandoverFeedback>,
     flights: Query<'w, 's, Entity, With<HandoverFlight>>,
     incoming: Local<'s, Vec<(ItemId, Entity)>>,
+    land: Land<'w>,
 }
 
 impl Hands<'_, '_> {
@@ -133,6 +137,7 @@ impl Hands<'_, '_> {
             })
     }
 
+    /// `player` is a height over the street, like that of the bird.
     fn nearest(&mut self, bird: Vec2, player: Option<Vec3>) -> Option<Vec2> {
         // Keep tracking catches during jumps even though an airborne
         // player's hand is out of the walking bird's reach.
@@ -144,7 +149,7 @@ impl Hands<'_, '_> {
         self.props
             .iter()
             .filter(|(prop, _, visible)| visible.get() && prop.visual_key == "loaf")
-            .map(|(_, grip, _)| grip.translation())
+            .map(|(_, grip, _)| self.land.level(grip.translation()))
             .chain(own)
             .filter(|at| {
                 (0.05..=2.2).contains(&at.y) && at.xz().distance_squared(BELLSTAND) <= 5.2 * 5.2
@@ -178,7 +183,7 @@ fn advance(
             clock.office,
             Office::Dayspring | Office::HighWick | Office::Waning
         );
-    let at = position.current;
+    let at = hands.land.level(position.current);
     let on_ground = !controller.flying && controller.is_grounded() && (0.8..1.1).contains(&at.y);
     let feet = on_ground.then(|| Feet::new(*previous, at.xz(), controller.velocity().xz()));
     *previous = on_ground.then_some(at.xz());
@@ -203,6 +208,7 @@ fn advance(
         let parting = flock.parting();
         let now = time.elapsed_secs();
         if let Some(position) = flock.step(feet, loaf, time.delta_secs()) {
+            let position = hands.land.over(position);
             cues.write(SoundscapeCue::PigeonFlush { position });
             info!(
                 "[pigeons] {} flush {now:.3}s at {:.2} m/s from {position:?}",
@@ -224,6 +230,7 @@ fn advance(
 fn draw(
     camera: Single<(&GlobalTransform, &Frustum), With<PlayerCamera>>,
     roads: Option<Res<CobbleRoadNetwork>>,
+    land: Land,
     flocks: Query<(&Flock, &Mesh3d)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut scratch: Local<BatchScratch>,
@@ -233,7 +240,7 @@ fn draw(
     for (flock, mesh) in &flocks {
         if flock.day.is_some() && eye.xz().distance_squared(flock.centre) < (DRAW_M + 6.).powi(2) {
             for bird in &flock.birds {
-                let mut feet = vec3(bird.at.x, bird.height, bird.at.y);
+                let mut feet = land.over(vec3(bird.at.x, bird.height, bird.at.y));
                 let distance = eye.distance_squared(feet);
                 let bounds = ViewSphere {
                     center: feet.into(),

@@ -211,6 +211,37 @@ fn three_frontages_leave_the_well_streets_and_resident_paths_clear() {
     }
 }
 
+/// Walls hold up the streets that the drags cross. In the level city nothing is left out.
+#[test]
+fn no_dirt_lies_on_the_face_of_a_wall() {
+    let roads = CobbleRoadNetwork::from_roads(&plan::load().roads);
+    let view = crate::city::terrain_trial::View::terraces();
+    let mut left_out = 0;
+    for i in 0..COURTS.len() {
+        let [level, high] = [None, Some(&view)].map(|trial| model::smear(i, &roads, trial));
+        let corners = |mesh: &Mesh| mesh.indices().unwrap().len();
+        let fewer = corners(&level) - corners(&high);
+        println!("KAJ_DIRT drag={i} squares left out={}", fewer / 6);
+        // The street steps in the middle of a wall and at both edges of the hole for it,
+        // so a crossing can take five rows of ten squares.
+        assert!(fewer <= 80 * 6, "drag {i} lost {fewer} corners");
+        left_out += fewer;
+        let points: Vec<Vec3> = positions(&high).collect();
+        let ground: Vec<f32> = points.iter().map(|p| view.ground(p.xz())).collect();
+        let corners: Vec<usize> = high.indices().unwrap().iter().collect();
+        for triangle in corners.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| ground[triangle[k]]);
+            let fall = a.max(b).max(c) - a.min(b).min(c);
+            assert!(
+                fall <= model::EDGE_M,
+                "{:?} falls {fall:.2}",
+                points[triangle[0]]
+            );
+        }
+    }
+    assert!(left_out > 0);
+}
+
 // Private, opt-in evidence for one short drive. A normal test never writes
 // anything. A pre-existing output folder or a symlink out of /tmp is an error.
 fn fixtures() -> Option<PathBuf> {
