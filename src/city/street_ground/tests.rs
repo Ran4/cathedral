@@ -2,7 +2,7 @@
 //! profile. Everything is listed before anything is judged.
 use super::*;
 use crate::city::plan;
-use bevy::math::{Vec2, Vec3};
+use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use cathedral_sim::street_surface::{EdgeRef, SurfaceHit};
 use cathedral_sim::terrain::{Profile as Model, Terrain};
 use serde_json::Value;
@@ -591,9 +591,16 @@ fn the_stone_of_the_cut_follows_the_street() {
         let faces = stone.furniture.positions.chunks_exact(4);
         let normals = stone.furniture.normals.chunks_exact(4);
         let mut treads = 0;
+        let mut frames = Vec::new();
         for (face, normal) in faces.zip(normals) {
             let wide = (face[0][2] - face[2][2]).abs() > 1.7;
             if !wide || normal[0][1] < 0.9 {
+                continue;
+            }
+            // Two metres long. A landing is wider and a tread narrower.
+            let z = (face[0][2] + face[2][2]) * 0.5;
+            if furniture(CutProp::CellarHatch).any(|(_, at)| (at - z).abs() < 0.01) {
+                frames.push([0, 1, 2, 3].map(|i| Vec3::from_array(face[i])));
                 continue;
             }
             treads += 1;
@@ -604,5 +611,76 @@ fn the_stone_of_the_cut_follows_the_street() {
         }
         // A landing, six treads and two slabs on each of five stairs.
         assert!(treads >= 45, "{treads} treads");
+
+        // The frame of a cellar hatch is flat and no flag comes up through it.
+        // On the bank itself, as it was at first, every one of them would.
+        let flags: Vec<[Vec3; 3]> = stone
+            .margin
+            .positions
+            .chunks_exact(4)
+            .zip(stone.margin.normals.chunks_exact(4))
+            .filter(|(_, normal)| normal[0][1] > 0.9)
+            .flat_map(|(face, _)| {
+                let [a, b, c, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(face[i]));
+                [[a, b, c], [a, c, d]]
+            })
+            .collect();
+        // Height of a triangle at a place inside it.
+        let over = |[a, b, c]: [Vec3; 3], p: Vec2| {
+            let (u, v, w) = ((b - a).xz(), (c - a).xz(), p - a.xz());
+            let whole = u.perp_dot(v);
+            let (s, t) = (w.perp_dot(v) / whole, u.perp_dot(w) / whole);
+            (s >= -1e-4 && t >= -1e-4 && s + t <= 1.0001)
+                .then(|| a.y + (b.y - a.y) * s + (c.y - a.y) * t)
+        };
+        assert_eq!(frames.len(), 7);
+        let mut lips = [f32::MAX, f32::MIN];
+        for frame in frames {
+            let [a, b, c, d] = frame;
+            let normal = (b - a).cross(c - a).normalize();
+            assert!(normal.dot(d - a).abs() < 1e-4, "not flat at {a:?}");
+            let plane = |p: Vec2| a.y - normal.xz().dot(p - a.xz()) / normal.y;
+            // Both leaves lie 14 mm over their frame all the way.
+            let leaves = stone.hatch_leaves.positions.chunks_exact(4);
+            let normals = stone.hatch_leaves.normals.chunks_exact(4);
+            let mut count = 0;
+            for (leaf, _) in leaves.zip(normals).filter(|(_, n)| n[0][1] > 0.9) {
+                let leaf = [0, 1, 2, 3].map(|i| Vec3::from_array(leaf[i]));
+                if leaf.iter().any(|p| p.distance(a) > 3.0) {
+                    continue;
+                }
+                count += 1;
+                for p in leaf {
+                    let above = p.y - plane(p.xz());
+                    assert!((above - 0.014).abs() < 1e-4, "{above} at {p}");
+                }
+            }
+            assert_eq!(count, 2);
+            let near = |t: &&[Vec3; 3]| t.iter().any(|p| p.xz().distance(a.xz()) < 4.0);
+            let flags: Vec<_> = flags.iter().filter(near).collect();
+            let old = frame.map(|p| p.with_y(bank(p.to_array()) + 0.038));
+            let mut sunk = f32::MIN;
+            for i in 0..=38 {
+                for k in 0..=40 {
+                    let share = Vec2::new(i as f32 / 38.0, k as f32 / 40.0);
+                    let lo = frame.iter().map(|p| p.xz()).fold(Vec2::MAX, Vec2::min);
+                    let hi = frame.iter().map(|p| p.xz()).fold(Vec2::MIN, Vec2::max);
+                    let p = lo + (hi - lo) * (share * 0.998 + 0.001);
+                    let flag = flags.iter().filter_map(|t| over(**t, p));
+                    let flag = flag.fold(f32::MIN, f32::max);
+                    let lip = plane(p) - flag;
+                    lips = [lips[0].min(lip), lips[1].max(lip)];
+                    let halves = [[old[0], old[1], old[2]], [old[0], old[2], old[3]]];
+                    let old = halves.into_iter().find_map(|t| over(t, p)).unwrap();
+                    sunk = sunk.max(flag - old);
+                }
+            }
+            assert!(
+                sunk > 0.01,
+                "the old frame was {sunk} below a flag at {a:?}"
+            );
+        }
+        eprintln!("T1B_HATCHES {model:?} frame over the flags {lips:.4?}");
+        assert!(lips[0] > 0.0295 && lips[1] < 0.11, "{lips:?}");
     }
 }
