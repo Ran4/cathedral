@@ -11,9 +11,13 @@
 //!    volumes and the original local fixtures. Do not retain the old floor
 //!    under the river, draw a second deck or register an extra walking lid.
 //!
+//! 3. `Bed` adds the river bed and the open shore on either side to the
+//!    same build. Without it a fall from the wharf has no end.
+//!
 //! There is no update system. A wet column is neither a solid nor a rule
 //! for resolving a fall. The player solver owns movement and actual contact.
 
+mod bed;
 mod fit;
 mod layout;
 mod mesh;
@@ -31,6 +35,7 @@ use cathedral_sim::street_surface::{
 
 use super::MeshData;
 
+pub(crate) use bed::{Bed, BedKeys};
 pub(crate) use fit::{Side, SurfaceView, fit};
 pub(crate) use layout::{Landing, QuayPlan, plan};
 pub(super) use mesh::Batches;
@@ -144,8 +149,9 @@ pub(crate) struct WaterRef {
 impl WaterRef {
     pub const SERLE: Self = Self {
         bounds: Rect {
-            min: [-483., -514.5],
-            max: [BANK_X, 448.],
+            // To the ends of the old floor. The country beyond has its own.
+            min: [-483., -521.5],
+            max: [BANK_X, 455.],
         },
         world_y: 0.025,
     };

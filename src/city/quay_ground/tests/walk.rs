@@ -125,14 +125,14 @@ const TURNED_MARKS: [Mark; 9] = [
     (4067, "06", [-419.59729, -123.496704], [0.355, 0.355, 0.355]),
 ];
 
-struct Rig {
-    ground: quay::Ground,
+pub(super) struct Rig {
+    pub ground: quay::Ground,
     names: Vec<String>,
-    gate: wall::Barrier,
+    pub gate: wall::Barrier,
 }
 
 impl Rig {
-    fn new(s: &Scene, model: Model, surface: &'static StreetSurface) -> Self {
+    pub fn new(s: &Scene, model: Model, surface: &'static StreetSurface) -> Self {
         let mut names = Vec::new();
         let mut bodies = Vec::new();
         let mut add = |part: String, outline, square, y, lid| {
@@ -152,7 +152,9 @@ impl Rig {
                 matches!(m.footprint, Footprint::Box(_)),
                 [m.bottom_y, m.top_y],
                 match m.lid {
-                    Lid::Timber { support, .. } | Lid::Bank(support) => Some(support),
+                    Lid::Timber { support, .. } | Lid::Bank(support) | Lid::Pier(support) => {
+                        Some(support)
+                    }
                     Lid::Solid => None,
                 },
             );
@@ -169,7 +171,7 @@ impl Rig {
         }
         assert_eq!(old_prisms.len(), 2);
         // The flat floor of the old city, its store above the gate and the
-        // two sheds that the new ones replace.
+        // sheds that the new ones replace.
         let mut old_boxes = vec![
             [
                 Vec3::new(crate::city::GROUND_MIN_X, -1.2, crate::city::GROUND_MIN_Z),
@@ -177,7 +179,9 @@ impl Rig {
             ],
             [Vec3::new(-357., 8.5, -135.5), Vec3::new(-350., 19., -53.5)],
         ];
-        old_boxes.extend(PAIR.decks().iter().map(|&n| {
+        let landings = s.plan.landings();
+        let decks = landings.iter().flat_map(|l| l.keys.reach.decks());
+        old_boxes.extend(decks.map(|&n| {
             let z = deck_z(n) as f32;
             [
                 Vec3::new(-409.6, 0., z - 13.5),
@@ -196,6 +200,7 @@ impl Rig {
                     ashore: k.ashore,
                     aboard: k.aboard,
                 },
+                open: landings.iter().map(|l| l.keys.wood).collect(),
                 bodies,
                 gate,
                 old_boxes,

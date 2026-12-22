@@ -4,7 +4,7 @@
 use super::*;
 use cathedral_sim::Vec3 as DVec3;
 
-fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
+pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
     let material = dry::FinishMaterial::Ground;
     let mut patches: Vec<_> = s
         .plan
@@ -22,6 +22,14 @@ fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
         material,
         owner: dry::TopOwner::Terrain,
     }));
+    for (support, patch, material) in s.bed.iter().flat_map(Bed::finishes) {
+        patches.push(dry::PatchFinish {
+            support,
+            patch,
+            material,
+            owner: dry::TopOwner::Terrain,
+        });
+    }
     let mut grants = BTreeMap::new();
     for side in &s.sides {
         assert!(
@@ -55,7 +63,10 @@ fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
                     solid: Some(id),
                 }
             } else {
-                assert!(matches!(e.kind, EdgeKind::Ramp | EdgeKind::Limit));
+                // The foot of the quay is drawn with the bank and the piles.
+                assert!(
+                    matches!(e.kind, EdgeKind::Ramp | EdgeKind::Limit) || boundary.support == BED
+                );
                 dry::EdgeFinish {
                     slot,
                     owner: dry::EdgeOwner::Open,

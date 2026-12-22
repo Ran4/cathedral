@@ -7,6 +7,7 @@ mod faults;
 mod fixtures;
 mod image;
 mod river;
+mod shore;
 mod walk;
 mod water;
 
@@ -20,6 +21,7 @@ use cathedral_sim::{
 use std::sync::OnceLock;
 
 const LAND: SupportId = SupportId(42);
+const BED: SupportId = SupportId(41);
 const PAIR: Reach = Reach::FiveSix;
 const MODELS: [Model; 3] = [Model::A, Model::B, Model::Flat];
 const R: f64 = 0.352;
@@ -187,6 +189,7 @@ enum Edit {
     OldBoxHeight,
     ExtraFloor,
     TwoForecourts,
+    NoSlope,
 }
 
 fn street(
@@ -195,11 +198,25 @@ fn street(
     model: Model,
     edit: Edit,
 ) -> Result<StreetSurface, SurfaceError> {
+    ground(p, w, None, model, edit)
+}
+
+/// With the river bed the dry strip follows the whole shore.
+fn ground(
+    p: &QuayPlan,
+    w: &wall::WallPlan,
+    river: Option<&Bed>,
+    model: Model,
+    edit: Edit,
+) -> Result<StreetSurface, SurfaceError> {
     let t = Terrain::new(model).unwrap();
     let outside = w.gates[0].approaches().unwrap().outside;
     assert_eq!(outside, OUTSIDE);
-    let lo = p.landings().first().unwrap().ends[0];
-    let hi = p.landings().last().unwrap().ends[1];
+    let mut lo = p.landings().first().unwrap().ends[0];
+    let mut hi = p.landings().last().unwrap().ends[1];
+    if river.is_some() {
+        [lo[1], hi[1]] = bed::SHORE_Z;
+    }
     let [a, b] = outside;
     let left = [a[0], -140.];
     let right = [b[0], -49.];
@@ -223,6 +240,11 @@ fn street(
         .iter()
         .flat_map(|l| l.shore.iter().copied())
         .collect();
+    if let Some(river) = river {
+        let [low, high] = river.shore();
+        forecourt.splice(..0, low.iter().copied());
+        forecourt.extend(high);
+    }
     let f = EdgeRef::forward;
     let r = EdgeRef::reversed;
     forecourt.extend([f(4), r(3), r(2), r(1), f(5)]);
@@ -253,7 +275,16 @@ fn street(
         let mut patches = wood.patches.to_vec();
         let mut links = wood.links.to_vec();
         let mut pads: Vec<_> = w.pads().collect();
-        if model == Model::Flat && edit != Edit::NoSeat {
+        if let Some(river) = river {
+            patches.extend(river.patches());
+            edges.extend(river.edges());
+            // One way is left, so both sides still know their partner.
+            let kept = |l: &&Link| edit != Edit::NoSlope || l.from == LAND;
+            links.extend(river.links().iter().filter(kept));
+            if model == Model::Flat {
+                pads.extend(river.flat_pads([2, 3]));
+            }
+        } else if model == Model::Flat && edit != Edit::NoSeat {
             let mut bank = p.flat_pads(|_| 2);
             assert_eq!(bank.len(), 1);
             if edit == Edit::OldBoxHeight {
@@ -288,7 +319,7 @@ fn street(
             outer: &forecourt,
             holes: &[],
             profile: Profile::Ground,
-            spacing_m: 1.75,
+            spacing_m: if river.is_some() { 2. } else { 1.75 },
         });
         patches.push(Patch {
             id: 2,
@@ -331,18 +362,22 @@ fn street(
                 spacing_m: 1.,
             });
         }
-        StreetSurface::build(
-            &StreetInput {
-                patches: &patches,
-                edges: &edges,
-                pads: &pads,
-                links: &links,
-            },
-            |xz| {
-                assert!(xz[0] >= -402.5, "sample beyond the bank {xz:?}");
-                t.sample(xz)
-            },
-        )
+        let input = StreetInput {
+            patches: &patches,
+            edges: &edges,
+            pads: &pads,
+            links: &links,
+        };
+        let land = |xz: Xz| {
+            assert!(xz[0] >= -402.5, "sample beyond the bank {xz:?}");
+            t.sample(xz)
+        };
+        if river.is_some() {
+            // As for the whole city.
+            StreetSurface::build_even(&input, |xz| Bed::sample(xz, land))
+        } else {
+            StreetSurface::build(&input, land)
+        }
     })
 }
 
@@ -376,6 +411,7 @@ fn gate_fit(w: &wall::WallPlan, surface: &StreetSurface) -> wall::WallFit {
 
 struct Scene {
     plan: QuayPlan,
+    bed: Option<Bed>,
     surface: StreetSurface,
     sides: Vec<Side>,
     quay: QuayFit,
@@ -385,10 +421,14 @@ struct Scene {
 
 impl Scene {
     fn new(model: Model, reaches: &[Reach], openings: &[Opening]) -> Self {
+        Self::build(model, reaches, openings, None)
+    }
+
+    fn build(model: Model, reaches: &[Reach], openings: &[Opening], bed: Option<Bed>) -> Self {
         let w = river_plan(model);
         let outside = w.gates[0].approaches().unwrap().outside;
         let plan = make(reaches, openings);
-        let surface = street(&plan, &w, model, Edit::None).unwrap();
+        let surface = ground(&plan, &w, bed.as_ref(), model, Edit::None).unwrap();
         let wall = gate_fit(&w, &surface);
         let mut sides = plan.sides(&surface).unwrap();
         sides.reverse();
@@ -402,6 +442,7 @@ impl Scene {
         .unwrap();
         Self {
             plan,
+            bed,
             surface,
             sides,
             quay,
