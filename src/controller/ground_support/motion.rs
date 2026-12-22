@@ -173,6 +173,9 @@ fn travel(
                     slide = Vec3::new(h.x as f32, 0., h.y as f32);
                 }
                 constrain(scene, &mut position, contact, walking.is_some());
+                if n.y == 0. && matches!(contact.source, Source::Solid(Collider::Prism(_), _)) {
+                    scene.stand_off(&mut position, &scratch.solids);
+                }
                 if slide == Vec3::ZERO {
                     break;
                 }
@@ -185,6 +188,9 @@ fn travel(
         }
     }
 
+    if !flying {
+        scene.stand_off(&mut position, &scratch.solids);
+    }
     if let Some(foot) = footing {
         footing = settle(scene, &mut position, foot, successor, scratch)?;
         if let Some(foot) = footing {

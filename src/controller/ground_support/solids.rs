@@ -6,6 +6,10 @@
 use super::*;
 use geometry::{Bounds, Index};
 
+/// How deep f32 can round a body into an oblique side, with a wide margin.
+/// Anything deeper is a real overlap.
+const ROUNDED_M: f32 = 1.0e-4;
+
 impl Bindings {
     /// Rebuild together with the immutable world. Index the controller's
     /// expanded f32 bounds so that a broad-phase reject never erases one ULP.
@@ -154,7 +158,8 @@ impl Scene<'_> {
                 Solid::Prism(s) => sweep_point_prism(at, delta, e, s),
             }
             .filter(|h| h.normal.y == 0. || solid.interval(at.xz(), delta.xz()).is_some())
-            .or_else(|| solid.cap_hit(at, delta));
+            .or_else(|| solid.cap_hit(at, delta))
+            .or_else(|| solid.pressed(at, delta));
             if let Some(hit) = hit
                 && first.is_none_or(|old| hit.time < old.time - SWEEP_EPSILON)
             {
@@ -167,9 +172,64 @@ impl Scene<'_> {
         }
         first
     }
+
+    /// Take a body that touches an oblique side a few f32 steps clear of it.
+    /// Left on the side it can be rounded into the wall, and the end of the
+    /// next stone in line can catch it.
+    pub(super) fn stand_off(&self, at: &mut Vec3, solids: &[Collider]) {
+        let step = |v: f32| v.abs().next_up() - v.abs();
+        for _ in 0..MAX_DEPENETRATION_STEPS {
+            let mut clear = true;
+            for &key in solids {
+                let Some((n, inside)) = self.solid(key).oblique_side(*at) else {
+                    continue;
+                };
+                let room = SWEEP_EPSILON + n.x.abs() * step(at.x) + n.y.abs() * step(at.z);
+                if inside > -room && inside <= ROUNDED_M {
+                    *at += Vec3::new(n.x, 0., n.y) * (inside + 2. * room);
+                    clear = false;
+                }
+            }
+            if clear {
+                return;
+            }
+        }
+    }
 }
 
 impl Solid<'_> {
+    /// The side of a prism that a body beside it is nearest to, and how far
+    /// inside that side it is. Nothing for a side along an axis: f32 holds a
+    /// body exactly against that.
+    fn oblique_side(self, at: Vec3) -> Option<(Vec2, f32)> {
+        let Solid::Prism(s) = self else { return None };
+        let (lo, hi) = self.vertical();
+        if at.y <= lo || at.y >= hi {
+            return None;
+        }
+        let e = expansion();
+        s.planes
+            .iter()
+            .map(|p| {
+                let offset = p.offset + p.normal.x.abs() * e.x + p.normal.y.abs() * e.z;
+                (p.normal, offset - p.normal.dot(at.xz()))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|(n, _)| n.x != 0. && n.y != 0.)
+    }
+
+    /// A sweep that starts inside finds no side to enter. A body that was only
+    /// rounded in is still against the wall and may not go on through it.
+    fn pressed(self, at: Vec3, delta: Vec3) -> Option<super::super::SweepHit> {
+        let (n, inside) = self.oblique_side(at)?;
+        (inside > 0. && inside <= ROUNDED_M && n.dot(delta.xz()) < 0.).then_some(
+            super::super::SweepHit {
+                time: 0.,
+                normal: Vec3::new(n.x, 0., n.y),
+            },
+        )
+    }
+
     /// At Tallage Z=0x41ce3959 the legacy parallel test misses the first
     /// nosing. Keep that test unchanged. A real crossing of a horizontal
     /// cap still needs positive overlap at the actual f32 contact point.
