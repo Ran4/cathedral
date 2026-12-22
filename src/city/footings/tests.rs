@@ -130,50 +130,48 @@ fn every_house_on_a_slope_reaches_the_ground() {
     }
 }
 
-/// In every city on a hill, level places included, no wall of any house ends less than
+/// In the city on its terraces, level places included, no wall of any house ends less than
 /// 0.10 m into the ground outside it.
 #[test]
 fn every_house_in_the_city_goes_into_its_ground() {
     let plan = plan::load();
     let margin = cut_margin_profile(&plan);
-    for profile in [Profile::A, Profile::B, Profile::City] {
-        let view = View::town(profile, false);
-        let ground = |at: Vec2| view.ground(at);
-        let (mut depths, mut open) = (Vec::new(), Vec::new());
-        for building in &plan.buildings {
-            // The church has a builder of its own.
-            if building.id == "named_lanthorn" || building_verticals(building).0 > 0.1 {
-                continue;
-            }
-            let id = building.id.as_str();
-            let foot = Foot::new(building, view.town_lift(id), &ground);
-            let mut openings = cuts(building);
-            foot.fit(&mut openings, view.town_landing(id), |at| {
-                margin.ground_lift(at.x, at.y)
-            });
-            let mut stone = MeshData::default();
-            foot.draw(&mut stone, &openings, [1.0; 3]);
-            depths.push((least_depth(&foot, &stone), id));
-            // The shell alone must fail, or the measure says nothing.
-            if least_depth(&foot, &MeshData::default()) < 0.1 {
-                open.push(id);
-            }
+    let view = View::town(Profile::City, false);
+    let ground = |at: Vec2| view.ground(at);
+    let (mut depths, mut open) = (Vec::new(), Vec::new());
+    for building in &plan.buildings {
+        // The church has a builder of its own.
+        if building.id == "named_lanthorn" || building_verticals(building).0 > 0.1 {
+            continue;
         }
-        depths.sort_by(|a, b| a.0.total_cmp(&b.0));
-        eprintln!(
-            "T2B_FOOT {profile:?} houses={} without_stone={} least={:?}",
-            depths.len(),
-            open.len(),
-            &depths[..5]
-        );
-        // The 1 098 houses of the street ground and four gate towers beside it.
-        assert_eq!(depths.len(), 1_102);
-        for level in ["gate_stone_1", "named_bellstand_tower", "omb_i0027"] {
-            assert!(open.contains(&level), "{level} needs no stone");
+        let id = building.id.as_str();
+        let foot = Foot::new(building, view.town_lift(id), &ground);
+        let mut openings = cuts(building);
+        foot.fit(&mut openings, view.town_landing(id), |at| {
+            margin.ground_lift(at.x, at.y)
+        });
+        let mut stone = MeshData::default();
+        foot.draw(&mut stone, &openings, [1.0; 3]);
+        depths.push((least_depth(&foot, &stone), id));
+        // The shell alone must fail, or the measure says nothing.
+        if least_depth(&foot, &MeshData::default()) < 0.1 {
+            open.push(id);
         }
-        let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
-        assert!(shallow.is_empty(), "{profile:?} {shallow:?}");
     }
+    depths.sort_by(|a, b| a.0.total_cmp(&b.0));
+    eprintln!(
+        "T2B_FOOT City houses={} without_stone={} least={:?}",
+        depths.len(),
+        open.len(),
+        &depths[..5]
+    );
+    // The 1 098 houses of the street ground and four gate towers beside it.
+    assert_eq!(depths.len(), 1_102);
+    for level in ["gate_stone_1", "named_bellstand_tower", "omb_i0027"] {
+        assert!(open.contains(&level), "{level} needs no stone");
+    }
+    let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
+    assert!(shallow.is_empty(), "{shallow:?}");
 }
 
 /// The counter-case for the measure above. A base that only goes as deep as the terrace

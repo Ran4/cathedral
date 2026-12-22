@@ -6818,30 +6818,38 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
     world.assert_invariants();
 }
 
-/// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine.
-/// Such an errand ends as it begins, and he is told why. His team is owed at Seven Lofts.
+/// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine, nor
+/// come home from the Reed Postern without any, or from where he would stop for Tenterhook
+/// Lane. Such an errand ends as it begins, and he is told why. His team is owed at a stand.
 #[test]
-fn a_merchants_errand_up_the_steps_ends_at_once() {
+fn a_merchants_errand_by_way_of_steps_ends_at_once() {
     let nav = NavData::terraced().expect("the streets of the terraces");
-    let clock = clock_on(Office::Dayspring, 2);
+    let at = |name| nav.node_point(nav.place(name).expect("baked").node);
+    let by_the_drapers = Vec3::new(103.2, WALK_Y, 209.0);
+    errand_refused(&nav, ("rbrde", 2), at("The Wickmarket"), "The Gradine");
+    errand_refused(&nav, ("rbrde", 2), at("The Old Sluice"), "The Reed Postern");
+    errand_refused(&nav, ("rlant", 5), by_the_drapers, "Tenterhook Lane");
+}
+
+fn errand_refused(nav: &NavData, (merchant, day): (&str, i64), from: Vec3, to: &str) {
+    let clock = clock_on(Office::Dayspring, day);
     let mut world = road_party_world();
     world.nav = Some(std::sync::Arc::new(nav.clone()));
     let mut round = Round::new();
-    round.seed(&mut world, &nav, 0.0, &clock);
-    let merchant = ActorId::from_raw("rbrde");
-    let gradine = world.places.named("The Gradine").expect("baked").id.clone();
-    let wickmarket = nav.place("The Wickmarket").expect("baked").node;
+    round.seed(&mut world, nav, 0.0, &clock);
+    let merchant = ActorId::from_raw(merchant);
+    let place = world.places.named(to).expect("baked").id.clone();
     let state = &mut world.characters.get_mut(&merchant).unwrap().state;
-    state.position_m = nav.node_point(wickmarket);
-    state.places_known.insert(gradine.clone());
+    state.position_m = from;
+    state.places_known.insert(place.clone());
 
-    let there = json!({"place_id": gradine.as_str()});
+    let there = json!({"place_id": place.as_str()});
     apply_action(&mut world, &merchant, "go_to", &there).unwrap();
-    let nudges = tick_collect(&mut round, &mut world, &nav, &clock, 0.1);
+    let nudges = tick_collect(&mut round, &mut world, nav, &clock, 0.1);
     let actor = &world.characters[&merchant];
     assert!(actor.state.intent.is_none());
-    let lapsed = "Your errand to The Gradine lapsed before you arrived.";
-    for told in [WAGON_REFUSES, lapsed] {
+    let lapsed = format!("Your errand to {to} lapsed before you arrived.");
+    for told in [WAGON_REFUSES, &lapsed] {
         assert!(actor.inbox().iter().any(|line| line == told), "{told}");
     }
     assert!(nudges.contains(&merchant));

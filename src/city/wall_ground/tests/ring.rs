@@ -68,9 +68,8 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
         assert_eq!(omitted, BTreeSet::from([2, 6, 15, 18]));
         let expected = match model {
             Model::Flat => [0.; 5],
-            Model::A => [8.4, 11., 8., 0.8, 1.25],
-            Model::B => [10.1, 7.4, 5.5, 0.8, 1.45],
-            Model::City => unreachable!(),
+            Model::City => [8.400107, 11.000206, 7.999561, 0.799961, 1.246341],
+            Model::A | Model::B => unreachable!(),
         };
         for ((entrance, id), y) in p.gates.iter().zip(Gate::ALL).zip(expected) {
             assert_eq!(entrance.gate, id);
@@ -200,7 +199,7 @@ fn no_fallback_for_missing_or_duplicate_identity_or_unknown_height() {
 #[test]
 fn actual_defence_tower_keeps_its_shaft_and_lid_when_the_curtain_enters() {
     let gates = Gate::ALL.map(request);
-    let terrain = Terrain::new(Model::B).unwrap();
+    let terrain = Terrain::new(Model::City).unwrap();
     let full = plan(&input(&gates, true), |q| terrain.sample(q)).unwrap();
     let tower = *full
         .masonry

@@ -283,6 +283,7 @@ fn outline(building: &Building) -> Vec<Xz> {
 
 /// The division of the city and the shape of its raised ground. No height is
 /// part of it, so it holds for every profile without walls.
+#[derive(Clone)]
 pub(super) struct StreetGround {
     city: CityGround,
     margin: Margin,
