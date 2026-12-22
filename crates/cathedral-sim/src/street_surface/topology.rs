@@ -88,7 +88,7 @@ fn extra_points(draft: &Draft, runs: &Runs, plan: &Plan<'_>) -> Result<Splits> {
 struct Corner {
     raw: Xz,
     y: f64,
-    ground: Option<f64>,
+    ground: Option<[f64; 3]>,
     last_patch: u32,
 }
 
@@ -133,7 +133,7 @@ impl Mesh {
             if !response.iter().all(|v| v.is_finite()) {
                 return Err(plan.error(ErrorKind::NonFinite).at(pt));
             }
-            ground = Some(response[0]);
+            ground = Some(response);
         }
         let y = plan.height(pt, ground)?;
         if !rounded(y).is_finite() {

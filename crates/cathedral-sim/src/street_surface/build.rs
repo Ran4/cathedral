@@ -1,7 +1,8 @@
+use super::approach::{self, Landing, Selection};
 use super::geometry::*;
 use super::{
     Boundary, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput, StreetSurface,
-    SupportId, SurfaceError, Xz, sweep, topology,
+    SupportId, SurfaceError, Xz, fill, sweep, topology,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,7 +35,10 @@ pub(super) struct Plan<'a> {
     pub patch: Patch<'a>,
     pub rings: Vec<Vec<Xz>>,
     pub pads: Vec<Pad<'a>>,
+    pub approaches: Vec<Landing<'a>>,
     pub bounds: Bounds,
+    /// A corner this close to a pad has the level of the pad.
+    pub snap: f64,
 }
 
 impl Plan<'_> {
@@ -50,7 +54,7 @@ impl Plan<'_> {
             .copied()
     }
 
-    fn interior(&self, q: Xz) -> bool {
+    pub fn interior(&self, q: Xz) -> bool {
         !self
             .rings
             .iter()
@@ -60,11 +64,12 @@ impl Plan<'_> {
     }
 
     /// The caller reuses the terrain sample for all incident patches.
-    pub fn height(&self, p: Xz, base: Option<f64>) -> Result<f64> {
-        let height = match self.patch.profile {
-            Profile::Level { world_y } => world_y,
+    pub fn height(&self, p: Xz, base: Option<[f64; 3]>) -> Result<f64> {
+        let (height, gradient) = match self.patch.profile {
+            Profile::Level { world_y } => (world_y, [0., 0.]),
             profile => {
-                let ground = base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
+                let [ground, gx, gz] =
+                    base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
                 let mut rise = 0.0;
                 if let Profile::Offset { rise_m } = profile {
                     rise = rise_m;
@@ -89,9 +94,15 @@ impl Plan<'_> {
                         }
                     }
                 }
-                ground + rise
+                (ground + rise, [gx, gz])
             }
         };
+        if !self.approaches.is_empty()
+            && let Some(y) = approach::height(&self.approaches, p, height, gradient)
+        {
+            return Ok(y);
+        }
+        // Keep the ordinary order of evaluation, including overlapping blends.
         let mut weight = 0.0_f64;
         let mut sum = 0.0;
         for pad in &self.pads {
@@ -100,7 +111,7 @@ impl Plan<'_> {
                 .fold(f64::INFINITY, f64::min);
             // Only compensate for roundoff in the constructed line intersection.
             // There is no contact tolerance in the runtime triangle query.
-            if distance <= 1e-10 || contains(p, pad.xz) {
+            if distance <= self.snap || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
             if distance < pad.blend_m {
@@ -348,7 +359,9 @@ fn validate_links(
 pub(super) fn build(
     input: &StreetInput<'_>,
     height: impl Fn(Xz) -> Option<[f64; 3]>,
+    selection: Selection,
 ) -> Result<StreetSurface> {
+    let even = matches!(selection, Selection::Even);
     let mut edges = Edges::new();
     for &edge in input.edges {
         let err = SurfaceError::new(ErrorKind::InvalidBoundary).on(edge.id);
@@ -432,7 +445,9 @@ pub(super) fn build(
             patch,
             rings,
             pads: Vec::new(),
+            approaches: Vec::new(),
             bounds,
+            snap: if even { fill::NEAR } else { 1e-10 },
         };
         for &pad in &pads {
             if pad.support == patch.support && bounds.meets(&Bounds::of(pad.xz), pad.blend_m) {
@@ -484,9 +499,14 @@ pub(super) fn build(
     let mut links = input.links.to_vec();
     links.sort_by_key(|l| l.id);
     validate_links(&links, &edges, &owners)?;
-    let mut drafts = Vec::with_capacity(plans.len());
-    for plan in &plans {
-        drafts.push(sweep::generate(plan, &edges)?);
-    }
+    selection.assign(&mut plans, &pads, &edges)?;
+    let drafts = if even {
+        fill::generate(&plans, &edges)?
+    } else {
+        plans
+            .iter()
+            .map(|plan| sweep::generate(plan, &edges))
+            .collect::<Result<Vec<_>>>()?
+    };
     topology::assemble(&plans, drafts, &edges, links, height)
 }

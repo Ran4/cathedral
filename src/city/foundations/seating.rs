@@ -518,6 +518,20 @@ pub fn fit(
                 seat.lowest_y = seat.lowest_y.min(y);
                 seat.highest_y = seat.highest_y.max(y);
             }
+            // A lowered door continues through the base. The jambs are
+            // stations on the wall, so a part is either in or beside it.
+            let middle = (p.station[0] + p.station[1]) * 0.5;
+            if plan.pads.iter().any(|pad| {
+                pad.support == line.key.support
+                    && pad.door.is_some_and(|DoorSeat { opening, .. }| {
+                        opening.local_rise < 0.
+                            && Some(opening.edge) == line.edge
+                            && (middle - f64::from(opening.along)).abs()
+                                < f64::from(opening.width) * 0.5
+                    })
+            }) {
+                continue;
+            }
             fit.faces.push(Face {
                 key: line.key,
                 solid: line.solid,

@@ -10,7 +10,9 @@ use std::sync::LazyLock;
 mod addresses;
 mod contacts;
 mod landings;
+mod settling;
 mod tallage;
+mod whole_city;
 
 const ROAD: SupportId = SupportId(30);
 const COURT: SupportId = SupportId(52);

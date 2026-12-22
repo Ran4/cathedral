@@ -30,15 +30,15 @@ fn include(
 /// Survey the original boundary at most 10 cm apart. The selected trial
 /// limits are comparisons on these samples, not extrema of an unknown
 /// continuous function or limits on movement.
-fn survey(
-    input: &HouseInput<'_>,
+pub(super) fn survey(
+    building: &str,
     endpoints: impl Iterator<Item = (Xz, Xz)>,
     mut visit: impl FnMut(Xz) -> Result<(), FoundationError>,
 ) -> Result<(), FoundationError> {
     for (a, b) in endpoints {
         let n = (len(sub(b, a)) / 0.10).ceil();
         if n > u32::MAX as f64 {
-            return Err(FoundationError::new(input.building, Fault::InvalidBoundary).at(a));
+            return Err(FoundationError::new(building, Fault::InvalidBoundary).at(a));
         }
         let count = n as u32;
         for i in 0..=count {
@@ -69,7 +69,7 @@ pub(super) fn check(
         let base = f64::from(input.shell[0]);
         for line in &plan.boundaries {
             let Some(edge) = line.edge else { continue };
-            survey(input, line.xz.windows(2).map(|p| (p[0], p[1])), |q| {
+            survey(input.building, line.xz.windows(2).map(|p| (p[0], p[1])), |q| {
                 let raw = ground(q).map_err(|e| FoundationError {
                     boundary: Some(line.key),
                     support: Some(line.key.support),
@@ -133,7 +133,7 @@ pub(super) fn check(
             );
         }
         if let (Landing::Street(d), Some(change)) = (a.landing, rules.pad_change) {
-            survey(input, edges(&pad.outline), |point| {
+            survey(input.building, edges(&pad.outline), |point| {
                 let raw = ground(point).map_err(|e| FoundationError {
                     access: Some(a.id),
                     support: Some(a.support),

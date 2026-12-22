@@ -5,7 +5,11 @@
 //! f32. No height in this module identifies a layer or decides who may step up.
 //! A query uses exactly one named support and the delivered corners widened to f64.
 
+mod approach;
 mod build;
+mod cdt;
+pub mod city;
+mod fill;
 mod geometry;
 mod sweep;
 mod topology;
@@ -119,6 +123,16 @@ pub struct Pad<'a> {
     pub world_y: f64,
     /// Permitted distance outside the polygon for blending back to the profile.
     pub blend_m: f64,
+}
+
+/// Explicit, local alternatives to the ordinary pad blend. Both use the same
+/// matched cuts. Neither changes the input polygon, its level or its reach.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Approach {
+    /// Keep the bounded part of the terrain rise along the approach.
+    G2,
+    /// Fade that contribution to zero on arrival at the level core.
+    G2t,
 }
 
 /// A directed permission between two coincident XZ polylines. The two
@@ -275,7 +289,43 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height)
+        build::build(input, height, approach::Selection::Standard)
+    }
+
+    /// Build large ground from many patches. The heights are those of
+    /// `build`. Only the division into triangles differs: each named boundary
+    /// is divided once for both owners, and the interior follows one raster of
+    /// the world. Spacing is refined to half the blend around a pad.
+    /// A pad corner within 0.04 mm of a boundary is a corner of it.
+    pub fn build_even(
+        input: &StreetInput<'_>,
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<Self, SurfaceError> {
+        build::build(input, height, approach::Selection::Even)
+    }
+
+    /// Compare one isolated approach, identified by both keys. Set its
+    /// permitted reach on the input pad. A zero reach keeps the ordinary
+    /// surface. The blend can cross material seams and meet the straight
+    /// wall backing the pad. It must clear other pads and their blends,
+    /// exposed openings, wall returns and unrelated limits on that support.
+    /// A missing key or a non-isolated approach returns InvalidPad. Existing
+    /// input errors (including globally duplicate pad IDs) retain their kinds.
+    /// The reach limits changed corner heights. Interpolation on incident
+    /// triangles and contacts under a wide body can extend beyond that reach.
+    /// Triangle and corner indices are local to the resulting build.
+    pub fn build_with_approach(
+        input: &StreetInput<'_>,
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+        support: SupportId,
+        pad_id: u32,
+        approach: Approach,
+    ) -> Result<Self, SurfaceError> {
+        build::build(
+            input,
+            height,
+            approach::Selection::One(support, pad_id, approach),
+        )
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {
