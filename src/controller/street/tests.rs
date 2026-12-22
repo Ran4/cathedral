@@ -335,7 +335,7 @@ fn every_stair_lets_the_player_up_and_down() {
             };
             // From before the first step to the last half tread, which is level with the
             // street above.
-            let (from, to) = (-0.4, long + 0.2);
+            let (from, to) = (-0.4, long + 0.1);
             let legs = long.ceil() as usize;
             let places: Vec<Vec2> = (0..=legs)
                 .map(|leg| place(from + (to - from) * leg as f64 / legs as f64))
