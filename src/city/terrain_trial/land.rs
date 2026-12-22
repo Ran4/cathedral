@@ -425,6 +425,17 @@ impl View {
         zs.extend(ends);
         zs.sort_by(f32::total_cmp);
         zs.dedup();
+        // A house can reach into a square with no more than a corner, between
+        // the points that are asked below. The walls of a level city end at its
+        // ground, so without soil there the sky shines through at their foot.
+        let square = |x: f32, z: f32| {
+            [(&xs, x), (&zs, z)].map(|(lines, at)| lines.partition_point(|&line| line <= at))
+        };
+        let houses = city.buildings.iter().filter(|_| level);
+        let at_houses: HashSet<[usize; 2]> = houses
+            .flat_map(|house| &house.polygon)
+            .map(|&[x, z]| square(x, z))
+            .collect();
         for x in xs.windows(2) {
             for z in zs.windows(2) {
                 let corners = [[x[0], z[0]], [x[0], z[1]], [x[1], z[1]], [x[1], z[0]]];
@@ -433,8 +444,9 @@ impl View {
                 let beyond = z[1] <= ends[0] || z[0] >= ends[1];
                 // Under the seam where the two meet.
                 let rim = z[0] == ends[0] || z[1] == ends[1] || x[1] == GROUND_MAX_X;
-                if !beyond && !rim && land.covers(middle) && corners.iter().all(|&p| land.covers(p))
-                {
+                let house = at_houses.contains(&square(middle.x, middle.y));
+                let whole = || corners.iter().chain([&middle]).all(|&p| land.covers(p));
+                if !beyond && !rim && !house && whole() {
                     continue;
                 }
                 let drop = if beyond || level || city::point_in_polygon(middle, church) {
@@ -574,6 +586,54 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     }
     // The heights do not change the plan.
     assert!(plans.iter().all(|a| (a - plans[0]).abs() < 1.), "{plans:?}");
+}
+
+/// The walls of the level city end at its ground, so there must be soil below
+/// every corner of a house. On a hill they go deeper into the ground, and there
+/// the soil may still pass a corner by. This finds the places where it does.
+#[test]
+fn the_level_city_has_soil_below_every_corner_of_a_house() {
+    const INSIDE_M: f32 = 0.05;
+    let city = plan::load();
+    let [level, hill] = [Profile::Flat, Profile::A].map(|profile| {
+        let mut near: HashMap<[i32; 2], Vec<[Point; 3]>> = HashMap::new();
+        for triangle in triangles(&View::town(profile, false).soil(-0.035, 9.)) {
+            for cell in cells(&triangle) {
+                near.entry(cell).or_default().push(triangle);
+            }
+        }
+        let on_soil = |p: Point| {
+            let here = near.get(&p.map(|v| (v / CELL_M).floor() as i32));
+            here.into_iter().flatten().any(|&[a, b, c]| {
+                let area = turn([a, b, c]);
+                let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+                area != 0. && sides.iter().all(|side| side * area >= 0.)
+            })
+        };
+        let (mut asked, mut bare) = (0, Vec::new());
+        for house in &city.buildings {
+            let corners = &house.polygon;
+            for (i, &corner) in corners.iter().enumerate() {
+                let corner = Vec2::from_array(corner);
+                let [before, after] = [i + corners.len() - 1, i + 1]
+                    .map(|k| Vec2::from_array(corners[k % corners.len()]) - corner);
+                let inward = before.normalize_or_zero() + after.normalize_or_zero();
+                let at = corner + inward.normalize_or_zero() * INSIDE_M;
+                // The other way is out where the wall turns back.
+                if city::point_in_polygon(at, corners) {
+                    asked += 1;
+                    if !on_soil(at.to_array().map(f64::from)) {
+                        bare.push((house.id.as_str(), at));
+                    }
+                }
+            }
+        }
+        eprintln!("M2_CORNERS {profile:?} asked={asked} bare={}", bare.len());
+        assert!(asked > 4_000, "{asked}");
+        bare
+    });
+    assert!(level.is_empty(), "the sky shines in below {level:?}");
+    assert!(hill.len() > 200, "{}", hill.len());
 }
 
 /// Two stones at one height tear each other apart in the picture, and which of
