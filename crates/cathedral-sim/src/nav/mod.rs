@@ -34,7 +34,7 @@ mod local;
 #[cfg(test)]
 pub(crate) mod local_tests;
 pub mod residents;
-mod terraces;
+pub(crate) mod terraces;
 pub use local::{LocalPathBudget, LocalRoute};
 pub use residents::{ResidentPatch, ResidentPlaces, StandingSpot};
 

@@ -18,7 +18,7 @@ use bevy::{
 
 use crate::{
     controller::PlayerCamera,
-    ground::Land,
+    ground::{City, Land},
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
     smart_actors::WorldClockState,
@@ -40,6 +40,9 @@ const CLOUD_TILE_M: f32 = 190.0;
 /// this long after startup so their pipelines compile inside the load window
 /// instead of at the first mid-play fog onset.
 const VOLUMETRIC_WARMUP_SECONDS: f32 = 5.0;
+/// How far one sees in clear weather in the city that climbs. The cathedral stands 300 m
+/// from the squares below it and is not to fade there.
+const TERRACES_SIGHT_M: f32 = 700.0;
 
 #[derive(Component)]
 pub(super) struct RainBatch;
@@ -472,6 +475,7 @@ pub(super) fn compose_environment(
     time: Res<Time>,
     clock: Option<Res<WorldClockState>>,
     weather: Res<SmoothedWeather>,
+    city: Option<Res<City>>,
     cover: Res<PrecipitationOcclusionMap>,
     mut sun: Query<
         (
@@ -580,14 +584,11 @@ pub(super) fn compose_environment(
         );
     }
 
+    let sight = clear_sight(city.map_or_else(City::default, |city| *city), &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
-        let (local_fog, visibility) = fog_response(
-            weather.fog,
-            weather.visibility_m,
-            transform.translation().y,
-            sheltered,
-        );
+        let (local_fog, visibility) =
+            fog_response(weather.fog, sight, transform.translation().y, sheltered);
         fog.color = sky.tint(
             Color::srgb(
                 0.67 - cloud * 0.13,
@@ -704,6 +705,22 @@ fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {
 fn smoothstep(value: f32) -> f32 {
     let t = value.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// The sight before the mist is dealt out over the heights. The city that climbs has a
+/// longer one in clear weather. It shrinks as the sky closes, and nothing is left of it
+/// under a closed sky, in a grown fog or in rain: there the two cities are the same.
+fn clear_sight(city: City, weather: &SmoothedWeather) -> f32 {
+    let seen = weather.visibility_m;
+    if city == City::Level {
+        return seen;
+    }
+    // The sim calls a sky clear up to the first cover, and its overcast has the other.
+    // No fog of its own is thinner than 0.45 once it has grown, and no drizzle than 0.1.
+    let open = 1.0 - smoothstep((weather.cloud_cover - 0.34) / (0.92 - 0.34));
+    let dry = 1.0 - smoothstep(weather.precipitation / 0.1);
+    let bright = 1.0 - smoothstep(weather.fog / 0.45);
+    seen + (TERRACES_SIGHT_M - seen).max(0.0) * open * dry * bright
 }
 
 /// Morning mist is a low layer rather than a camera-centred white wall. Rain
@@ -1374,6 +1391,7 @@ fn signed_unit(hash: u64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cathedral_sim::{WeatherConfig, WeatherKind, WeatherMode, WeatherTimeline};
 
     #[test]
     fn rain_capacity_is_bounded_and_monotonic() {
@@ -1482,6 +1500,66 @@ mod tests {
         assert!(street_visibility < 100.0);
         assert_eq!(sky_density, 0.0);
         assert!(sky_visibility > 300.0);
+    }
+
+    /// Only a clear sky lets one see farther, and only in the city that climbs.
+    #[test]
+    fn a_clear_day_shows_the_cathedral_from_the_lower_squares() {
+        let under = |kind, city| {
+            let sky = WeatherTimeline::new(WeatherConfig {
+                mode: WeatherMode::Forced(kind),
+                ..WeatherConfig::default()
+            });
+            let weather = SmoothedWeather::from_sample(sky.sample(2.5), true);
+            (weather.visibility_m, clear_sight(city, &weather))
+        };
+        for (kind, farther) in [
+            (WeatherKind::Clear, true),
+            (WeatherKind::BrokenCloud, true),
+            (WeatherKind::Overcast, false),
+            (WeatherKind::Fog, false),
+            (WeatherKind::Drizzle, false),
+            (WeatherKind::Rain, false),
+            (WeatherKind::Downpour, false),
+            (WeatherKind::Thunderstorm, false),
+        ] {
+            let (seen, level) = under(kind, City::Level);
+            assert_eq!(level.to_bits(), seen.to_bits(), "{kind:?}");
+            let (_, terraces) = under(kind, City::Terraces);
+            assert_eq!(terraces > seen, farther, "{kind:?}: {terraces} m");
+            if !farther {
+                assert_eq!(terraces, seen, "{kind:?}");
+            }
+        }
+        assert_eq!(
+            under(WeatherKind::Clear, City::Terraces).1,
+            TERRACES_SIGHT_M
+        );
+        // Before the sim has said anything.
+        let silent = SmoothedWeather::default();
+        assert_eq!(clear_sight(City::Terraces, &silent), TERRACES_SIGHT_M);
+    }
+
+    /// A month of weather, minute by minute. A minute takes two and a half seconds, and
+    /// the picture is eased between them besides.
+    #[test]
+    fn the_long_sight_never_jumps() {
+        let sky = WeatherTimeline::new(WeatherConfig::default());
+        let at = |minute: u32| {
+            let sample = sky.sample(f64::from(minute) / 1_440.0);
+            clear_sight(City::Terraces, &SmoothedWeather::from_sample(sample, true))
+        };
+        let mut last = at(0);
+        let (mut most, mut longest, mut shortest) = (0.0_f32, last, last);
+        for minute in 1..30 * 1_440 {
+            let now = at(minute);
+            most = most.max((now - last).abs());
+            (longest, shortest) = (longest.max(now), shortest.min(now));
+            last = now;
+        }
+        println!("KAJ_SIGHT most={most:.1} m a minute, {shortest:.0}..{longest:.0} m");
+        assert!((longest - TERRACES_SIGHT_M).abs() < 0.01 && shortest < 200.0);
+        assert!(most < 200.0, "{most} m in a minute");
     }
 
     #[test]

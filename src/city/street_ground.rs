@@ -16,13 +16,14 @@
 mod cut;
 mod east_cut;
 mod stair;
+mod steps;
 mod terraces;
 #[cfg(test)]
 mod tests;
 
 use terraces::Opening;
 #[allow(unused_imports)] // The private city calls them from `build_city`.
-pub(super) use {cut::build_cut, stair::build_stair};
+pub(super) use {cut::build_cut, stair::build_stair, steps::build_steps};
 
 use std::ops::Range;
 
@@ -51,6 +52,7 @@ pub(super) const STAIR_ID: u32 = 0x0100_0200;
 const RAMP_CUT: u32 = 0x1000;
 const STAIR_CUT: u32 = 0x2000;
 const WALL_CUT: u32 = 0x3000;
+const STEP_CUT: u32 = 0x4000;
 /// One kerb break climbs the way the hill does. Its ramp goes four centimetres
 /// farther, in under the flags of the next lane. It then stays below the
 /// agreed slope of 0.16 with A.
@@ -293,6 +295,7 @@ pub(super) struct StreetGround {
     walls: Vec<Quad>,
     shut: Vec<Opening>,
     longer: &'static [LongerRamp],
+    kerbs: Vec<Quad>,
 }
 
 impl StreetGround {
@@ -374,11 +377,11 @@ impl StreetGround {
             .filter(|((building, _), _)| !PASSABLE.contains(&building.id.as_str()))
             .map(|((_, xz), id)| House { id, xz })
             .collect();
-        let (walls, levels, longer) = if walled {
-            let holes = terraces::holes(&houses);
-            (holes, terraces::levels(), terraces::LONGER_RAMPS)
+        let (walls, flights, levels, longer) = if walled {
+            let (walls, flights) = (terraces::holes(&houses), steps::holes());
+            (walls, flights, terraces::levels(), terraces::LONGER_RAMPS)
         } else {
-            (Vec::new(), LEVELS, LONGER_RAMPS)
+            (Vec::new(), Vec::new(), LEVELS, LONGER_RAMPS)
         };
         let lines: Vec<Quad> = walls.iter().map(|&(xz, _)| xz).collect();
         let shut = terraces::shut(&lines);
@@ -401,6 +404,7 @@ impl StreetGround {
         }));
         let holes = holes.iter().zip(STAIR_CUT..);
         let holes = holes.chain(walls.iter().zip(WALL_CUT..));
+        let holes = holes.chain(flights.iter().zip(STEP_CUT..));
         cuts.extend(holes.map(|((xz, kinds), id)| Cut { id, xz, kinds }));
         let input = CityInput {
             houses: &houses,
@@ -452,6 +456,7 @@ impl StreetGround {
             walls: lines,
             shut,
             longer,
+            kerbs: kerbs.into_iter().map(|(ring, _)| ring).collect(),
         })
     }
 
@@ -481,6 +486,20 @@ impl StreetGround {
             }
         }
         self.margin.rise(p)
+    }
+
+    /// How far a kerbstone or a ramp of the Cut stands above the street. Both are
+    /// holes in the ground, so nothing else has an answer there.
+    #[allow(dead_code)] // The private city asks what a foot stands on.
+    pub fn stone_y(&self, p: Xz) -> Option<f64> {
+        let within = |ring: &Quad| {
+            let [lo, hi] = bounds(ring);
+            (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k])
+        };
+        if self.kerbs.iter().any(within) {
+            return Some(f64::from(CUT_STEP_M));
+        }
+        self.breaks.iter().any(within).then(|| self.bank_y(p))
     }
 
     /// Patches and walls by number, for example for a foundation.

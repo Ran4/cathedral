@@ -3,14 +3,16 @@
 `make_city_ground.py` makes the ground of `Profile::City` from its design: heights in
 cells of one metre and the lines of the walls between the terraces. The design is too
 large for the repository and is kept with the other evidence of the terrain work. The
-script writes three files to `crates/cathedral-sim/src/terrain`:
+script writes four files to `crates/cathedral-sim/src/terrain`:
 
 * `city.bin` has four nets of heights over the whole city, one control to every 3 m, in
   millimetres from 15 m. After them come two bits for every square metre, the number of
   the net that is read there. Two terraces with a wall between them read different nets,
   so the ground steps at the wall and nowhere else.
-* `walls.tsv` has a line for every wall, with its corners. The lower ground is on the
-  left. A point reads the net of the nearest square whose middle it sees past the walls.
+* `edges.tsv` has a line for every place where the ground steps, with its corners. The
+  lower ground is on the left. A point reads the net of the nearest square whose middle
+  it sees past the edges.
+* `walls.tsv` has the walls that are built there: the edges less what stands in a stair.
 * `readings.tsv` has places with their height in the design and the height read from the
   nets, for the test in Rust.
 
@@ -19,14 +21,21 @@ uv run --script scripts/terrain/make_city_ground.py DESIGN
 uv run --script scripts/terrain/make_city_ground.py DESIGN --check
 ```
 
-It takes about four minutes. In the end it says how far the open ground is from the
-design and where most. Never edit the three files by hand.
+It takes about four minutes, or twenty when other work fills the machine; then set
+`OPENBLAS_NUM_THREADS=2`. In the end it says how far the open ground is from the design
+and where most. Never edit the four files by hand.
+
+`stairs.tsv` is a source beside them, a row for every flight or landing: a point on its
+foot and one on its head, the number of steps (none for a landing), how far each end
+goes to the left and to the right of the line between the two, and the heights of the
+four corners in the same order. A stair changes no height of the ground. After a change
+there, `--stairs` opens the walls anew in a moment.
 
 ## The streets on it
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
 `navigation.bin` from the graph of the level city, the ground, its walls and their
-buttresses. It takes about a minute. After any change to the ground, to
+buttresses. It is open where a stair goes through a wall. It takes about a minute. After any change to the ground, to
 `buttresses.tsv` or to the files in `assets/world`, run it with `--check`: that compares
 without writing.
 

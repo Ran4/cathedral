@@ -6,11 +6,11 @@
 use super::{NavData, NavError};
 use crate::{
     math::Vec3,
-    terrain::{Profile, Terrain},
+    terrain::{Profile, Terrain, stairs},
 };
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 // Both are made by `scripts/terrain/bake_terrace_navigation.py`.
 pub(super) const TERRACES_JSON: &str =
@@ -35,26 +35,42 @@ impl NavData {
         !self.walls.is_empty()
     }
 
-    /// Does a wall between two terraces stand between two points? This is asked
-    /// in plan, and a wall is as long as its line. Never in the level city.
+    /// Does a wall between two terraces stand between two points, or the side of a
+    /// stair as high as one? This is asked in plan, and a wall is as long as its line.
+    /// Where a stair goes through a wall there is none. Never in the level city.
     pub fn wall_between(&self, a: Vec3, b: Vec3) -> bool {
+        if !self.is_terraced() {
+            return false;
+        }
         let ends = [a, b].map(|p| [p.x, p.z]);
         let long = (b.x - a.x).hypot(b.z - a.z);
         let height = |along: f64| {
             let t = along.clamp(0.0, long) / long;
-            let at = [0, 1].map(|k| ends[0][k] + (ends[1][k] - ends[0][k]) * t);
-            let ground = Terrain::new(Profile::City).ok()?.sample(at)?;
-            Some(ground[0])
+            footing([0, 1].map(|k| ends[0][k] + (ends[1][k] - ends[0][k]) * t))
         };
-        let mut parts = self.walls.iter().flat_map(|wall| wall.windows(2));
-        parts.any(|part| {
-            crossing(ends, [part[0], part[1]]).is_some_and(|t| {
+        let walls = self.walls.iter().flat_map(|wall| wall.windows(2));
+        let walls = walls.map(|part| [part[0], part[1]]);
+        let sides = stairs().iter().flat_map(|stair| {
+            let [foot_left, head_left, head_right, foot_right] = stair.outline();
+            [[foot_left, head_left], [head_right, foot_right]]
+        });
+        walls.chain(sides).any(|part| {
+            crossing(ends, part).is_some_and(|t| {
                 let [near, far] = [-SIDE_M, SIDE_M].map(|side| height(t * long + side));
                 near.zip(far)
                     .is_some_and(|(near, far)| (near - far).abs() >= WALL_M)
             })
         })
     }
+}
+
+/// The height that a foot finds in the streets of the terraced city.
+pub(crate) fn footing(at: [f64; 2]) -> Option<f64> {
+    let step = stairs().iter().find(|stair| stair.holds(at));
+    step.map(|stair| stair.tread(at)).or_else(|| {
+        let ground = Terrain::new(Profile::City).ok()?.sample(at)?;
+        Some(ground[0])
+    })
 }
 
 /// Where the way from `a` to `b` crosses another straight line, as a share of it. A
