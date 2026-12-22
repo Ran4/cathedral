@@ -25,15 +25,6 @@ pub(crate) fn steps() -> Option<Stairs> {
     })
 }
 
-/// How far a steeper hill for pictures rises above proposal A, if it is asked
-/// for by the height of the church in metres. A process has one hill or none.
-pub(crate) fn hill() -> Option<String> {
-    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_HILL")?;
-    let church = wanted.to_str().unwrap();
-    assert!(["25", "30"].contains(&church), "no hill of {church} m");
-    Some(data(&format!("kulle-{church}.tsv")))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Lit {
     /// The house walls and their stone feet alone.

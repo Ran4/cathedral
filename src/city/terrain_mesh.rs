@@ -3,6 +3,9 @@
 //! including their winding.
 //! Keep these in world coordinates through culling/tile partitioning.
 
+// The Serle uses two of the materials and none of the counts. The tests use all.
+#![cfg_attr(not(test), allow(dead_code))]
+
 mod geometry;
 mod sides;
 

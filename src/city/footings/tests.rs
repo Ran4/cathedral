@@ -1,7 +1,7 @@
 use super::*;
 use crate::city::{
-    WallKind, add_window_room, cut_margin_profile, door_edges, home_doors, plan_facade_openings,
-    polygon_center, terrain_trial::View, wall_kind,
+    WallKind, add_building_walls, add_window_room, cut_margin_profile, door_edges, home_doors,
+    plan_facade_openings, polygon_center, terrain_trial::View, wall_kind,
 };
 use cathedral_sim::terrain::Profile;
 use std::{collections::HashMap, sync::LazyLock};
@@ -454,4 +454,46 @@ fn a_cellar_storey_has_a_barred_light_under_each_window() {
     assert!(-1.5 < low && high < -0.5, "{low} {high}");
     assert_eq!(lights("omb_f0137", -1.0).0, 0);
     assert_eq!(lights("omb_f0136", -3.0).0, 0);
+}
+
+/// Between the stone of a house and the lowest beam of its timber frame the level city
+/// shows 1.5 cm of pale plaster, which is a bright line on the dark stone. On a hill the
+/// beam goes down over the edge of the stone.
+#[test]
+fn the_lowest_beam_of_a_house_on_a_hill_covers_the_edge_of_its_stone() {
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|b| b.id == "omb_f0089").unwrap();
+    let gap = |lift: f32| {
+        let ground = |_: Vec2| lift;
+        let foot = Foot::new(building, lift, &ground);
+        let (base, eave) = building_verticals(building);
+        let (mut walls, mut timber) = (std::collections::BTreeMap::new(), MeshData::default());
+        add_building_walls(
+            &mut walls,
+            &mut timber,
+            building,
+            wall_kind(&building.material),
+            base,
+            eave,
+            foot.plinth(),
+            foot.bottom_rail(),
+            [1.0; 3],
+            &cuts(building),
+        );
+        let lowest = |points: &mut dyn Iterator<Item = &[f32; 3]>| {
+            points.map(|p| p[1]).fold(f32::INFINITY, f32::min)
+        };
+        let plaster = lowest(&mut walls[&WallKind::Plaster].positions.iter());
+        // The corner posts begin with the plaster. The front of a rail ends farther from
+        // the corner than they reach.
+        let rail = |p: &&[f32; 3]| {
+            let corners = building.polygon.iter();
+            let mut away = corners.map(|&[x, z]| Vec2::new(x, z).distance(Vec2::new(p[0], p[2])));
+            away.all(|away| away > 0.158)
+        };
+        lowest(&mut timber.positions.iter().filter(rail)) - plaster
+    };
+    // Control: the level city is left as it is.
+    assert!((0.01..0.02).contains(&gap(0.0)), "{}", gap(0.0));
+    assert!(gap(5.0) < 0.0, "{}", gap(5.0));
 }

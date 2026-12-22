@@ -34,7 +34,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
     plan: &CityPlan,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let gallery = plan
         .buildings
@@ -47,7 +47,6 @@ pub(super) fn spawn(
     let along = (corner - Vec2::from_array(gallery.polygon[1])).normalize();
     let joint = corner - along * 5.06;
     let sill = building_verticals(gallery).0 + 0.09;
-    #[cfg(test)]
     let sill = sill + trial.map_or(0., |view| view.town_lift(&gallery.id));
     let seat = Transform::from_xyz(joint.x, sill, joint.y)
         .with_rotation(Quat::from_rotation_y(along.x.atan2(along.y)));

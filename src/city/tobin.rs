@@ -113,10 +113,9 @@ fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let climb = Climb::new();
-    #[cfg(test)]
     let climb = {
         let lift = Vec3::Y * trial.map_or(0., |view| view.church());
         Climb(climb.0.into_iter().map(|(t, at)| (t, at + lift)).collect())

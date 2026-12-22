@@ -1,7 +1,10 @@
-//! Private test host. The scheduled gate systems retain control of the
-//! real hinges, bar and both barriers. Only their local anchor is changed.
+//! River Gate on the ground of its city. The scheduled gate systems retain
+//! control of the real hinges, bar and both barriers. Only their local anchor is
+//! changed.
 use super::*;
-use crate::city::terrain_trial::{GateState, View};
+#[cfg(test)]
+use crate::city::terrain_trial::GateState;
+use crate::city::terrain_trial::View;
 
 #[derive(Component)]
 pub(super) struct RiverSocket;
@@ -53,6 +56,7 @@ pub(in crate::city) fn place(world: &mut World) {
     x.translation.y = bar.raised_y;
 }
 
+#[cfg(test)]
 pub(in crate::city) fn read(world: &mut World, propagated: bool) -> GateState {
     let view = world.resource::<View>();
     let gate = view.river.gate;
