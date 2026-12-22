@@ -23,6 +23,8 @@ BESIDE_M = 0.8
 LEVEL_M = 0.35
 # One coping stone. Shorter parts are only kept where nothing else will do.
 STONE_M = 1.1
+# Two corners closer than this leave no inner side between them.
+SHORT_M = 0.65
 # An end that stops this far from a house goes on to it.
 GAP_M = 1.05
 # From here to a house the mason still can get by.
@@ -384,20 +386,19 @@ def bend(line):
 
 
 def blunt(line, steps):
-    """A line without parts of less than half a stone, where it stands for the same
-    steps without them. At an end the corner next to it goes, and elsewhere the two
-    corners become one, or either of them goes."""
+    """A line without parts that are too short. At an end the corner next to it goes,
+    and elsewhere the two corners become one, or either of them goes: what leaves the
+    line standing for the same steps if anything does, and else the first."""
     line = list(line)
     k = 0
     while len(line) > 2 and k < len(line) - 1:
         a, b = line[k], line[k + 1]
-        if math.dist(a, b) >= STONE_M / 2:
+        if math.dist(a, b) >= SHORT_M:
             k += 1
             continue
         between = [] if k == 0 or k == len(line) - 2 else [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)]
         tries = [line[:k] + between + line[k + 2:]] if between else []
-        tries += [line[:k + 1] + line[k + 2:]] if k < len(line) - 2 else []
-        tries += [line[:k] + line[k + 1:]] if k > 0 else []
+        tries += [line[:k + 1] + line[k + 2:], line[:k] + line[k + 1:]][:: 1 if k < len(line) - 2 else -1]
         near = np.flatnonzero(np.hypot(*(steps.middles - a).T) < 30)
         def held(way_on):
             done = np.zeros(len(near), bool)
@@ -405,13 +406,13 @@ def blunt(line, steps):
                 done |= steps.held_by(near, p, q)
             return done
         now = held(line)
-        for new in tries:
-            blocked = min(map(math.dist, new, new[1:])) < 0.05 or bend(new) < min(SQUARE, bend(line))
-            if not blocked and not (now & ~held(new)).any():
-                line, k = new, max(k - 1, 0)
-                break
-        else:
+        sharpest = min(SQUARE, bend(line))
+        tries = [new for new in tries if min(map(math.dist, new, new[1:])) > 0.05 and bend(new) >= sharpest]
+        if not tries:
             k += 1
+            continue
+        line = min(tries, key=lambda new: (now & ~held(new)).any())
+        k = max(k - 1, 0)
     return line
 
 
@@ -513,5 +514,6 @@ def tidy(walls, houses, height):
     lines = [straighten(line, steps, np.flatnonzero(owner == k), houses) for k, line in enumerate(lines)]
     lines = low_left(trim(meet(lines)), height)
     lines = fold(join(drop_spurs(lines, steps)))
-    lines = lengthen([blunt(line, steps) for line in reach_houses(lines, houses)], houses)
+    lines = [blunt(line, steps) for line in reach_houses(lines, houses)]
+    lines = lengthen(reach_houses(lines, houses), houses)
     return [[(round(float(x), 3), round(float(z), 3)) for x, z in line] for line in lines]
