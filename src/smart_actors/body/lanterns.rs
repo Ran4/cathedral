@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     controller::PlayerCamera,
-    ground::Land,
+    ground::{Ground, Land},
     smart_actors::{SmartActorSet, WorldClockState, hands::PROP_IN_HAND_Y},
 };
 use bevy::{
@@ -252,8 +252,15 @@ struct Pool;
 
 /// Project the wick through the current, unpropagated pose into root
 /// space. The root already includes the Cut's kerb lift and turns only in
-/// yaw. Its child stays horizontal even on the return swing.
-fn pool_pose(rig: &BodyRig, stature: f32, parts: &Query<&Transform, Without<Pool>>) -> Transform {
+/// yaw. Its child lies along the street, level where that is, even on the
+/// return swing.
+fn pool_pose(
+    rig: &BodyRig,
+    stature: f32,
+    root: &Transform,
+    land: &Ground,
+    parts: &Query<&Transform, Without<Pool>>,
+) -> Transform {
     let mut at = grip().transform_point(WICK);
     for joint in [
         rig.right_hand,
@@ -264,7 +271,16 @@ fn pool_pose(rig: &BodyRig, stature: f32, parts: &Query<&Transform, Without<Pool
     ] {
         at = parts.get(joint).unwrap().transform_point(at);
     }
-    Transform::from_translation(at.with_y(GROUND_Y + 0.044)).with_scale(Vec3::splat(stature))
+    // Half the way out to the edge of the light.
+    let [across, along] = [Vec3::X, Vec3::Z].map(|way| {
+        let ahead = (root.rotation * way).xz();
+        land.rise(root.translation.xz(), ahead, 0.65)
+    });
+    let y = GROUND_Y + 0.044 + across * at.x + along * at.z;
+    let up = Vec3::new(-across, 1.0, -along).normalize();
+    Transform::from_translation(at.with_y(y))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Y, up))
+        .with_scale(Vec3::splat(stature))
 }
 
 #[derive(Component)]
@@ -363,6 +379,7 @@ pub(crate) fn hang_for_pictures(app: &mut App, grips: Vec<Vec3>) {
         .add_systems(PostUpdate, ox_lamp);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync(
     mut commands: Commands,
     assets: Res<LanternAssets>,
@@ -381,6 +398,7 @@ fn sync(
     carried: Query<&Lantern>,
     parts: Query<&Transform, Without<Pool>>,
     mut pools: Query<&mut Transform, With<Pool>>,
+    land: Land,
 ) {
     let eye = camera.single().ok().filter(|_| after_dark(Some(&clock)));
     if eye.is_none() && carried.is_empty() {
@@ -411,13 +429,22 @@ fn sync(
             a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
         });
     }
-    for (index, (_, owner, rig, stature, old)) in walkers.into_iter().enumerate() {
+    for (index, (distance, owner, rig, stature, old)) in walkers.into_iter().enumerate() {
         let near = index < MAX_LIGHTS;
+        let pose = || {
+            let root = parts.get(owner).unwrap();
+            pool_pose(rig, stature, root, &land, &parts)
+        };
         if let Some(lantern) = old
             && lantern.near == near
         {
-            if !near && let Ok(mut pool) = pools.get_mut(lantern.spill) {
-                pool.set_if_neq(pool_pose(rig, stature, &parts));
+            // Farther off it has faded out.
+            let seen = distance <= TIER_B_DISTANCE_M * TIER_B_DISTANCE_M;
+            if !near
+                && seen
+                && let Ok(mut pool) = pools.get_mut(lantern.spill)
+            {
+                pool.set_if_neq(pose());
             }
             continue;
         }
@@ -444,7 +471,7 @@ fn sync(
                     MeshMaterial3d(assets.glow.clone()),
                     NotShadowCaster,
                     fade(),
-                    pool_pose(rig, stature, &parts),
+                    pose(),
                     ChildOf(owner),
                 ))
                 .id()

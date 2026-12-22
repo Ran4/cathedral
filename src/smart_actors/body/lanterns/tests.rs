@@ -333,6 +333,30 @@ fn the_six_nearest_light_the_stone_and_the_other_pools_follow_their_owners() {
     assert_eq!(count::<Pool>(&mut app), 0);
 }
 
+/// On a street that climbs, the light of the farther ones lies along it to its edges.
+#[test]
+fn a_pool_lies_along_the_street_that_climbs() {
+    let ids = [
+        "p002t", "p000q", "p004e", "p009f", "p0036", "p005s", "p008r", "p00ar",
+    ];
+    let mut app = puppets(&scene(&ids));
+    app.insert_resource(Ground::on(|at| 0.1 * at.x - 0.06 * at.y));
+    walk(&mut app, 8);
+    let world = app.world_mut();
+    let mut pools = world.query_filtered::<(&GlobalTransform, &ChildOf), With<Pool>>();
+    let mut seen = 0;
+    for (pool, owner) in pools.iter(world) {
+        seen += 1;
+        let feet = world.get::<GlobalTransform>(owner.0).unwrap().translation();
+        for edge in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            let way = pool.transform_point(edge * 1.3) - feet;
+            let over = way.y - 0.1 * way.x + 0.06 * way.z - GROUND_Y;
+            assert!((over - 0.044).abs() < 0.001, "{over} at {way}");
+        }
+    }
+    assert_eq!(seen, 2);
+}
+
 #[test]
 fn the_shoulder_load_stays_and_the_offer_grip_and_wave_take_the_right_hand() {
     let mut street = scene(&["p0036", "p002t"]);
