@@ -56,7 +56,7 @@ impl Frame {
             .all(f32::is_finite)
             || door.width <= 0.
             || length <= 0.
-            || door.local_rise < 0.
+            || door.local_rise < -DOOR_DROP
             || door.height <= door.local_rise + STEP
             || !door.minimum.into_iter().all(|v| finite(v) && v >= 0.)
             || door.bottom + door.height > input.shell[1]
