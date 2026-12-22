@@ -246,12 +246,12 @@ fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_tri
     let returning = back > 0.0;
     let t = if returning { duration - back } else { out };
     let line = yard.route(seat, rank);
-    // The seat is up already. The church stands on the highest ground, so its
-    // lift takes the waypoints clear of every roof.
+    // The seat is up already, and the drop from it. The way on is flown over the
+    // roofs, and they stand on the ground under it.
     let line = {
         let mut line = line;
         for (_, at) in &mut line[2..5] {
-            *at += church;
+            at.y += trial.map_or(0., |view| view.ground(at.xz()));
         }
         line[5].1 += ground;
         line
