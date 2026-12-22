@@ -553,6 +553,9 @@ fn yaw_delta(target: f64, current: f64) -> f64 {
     (target - current + PI).rem_euclid(TAU) - PI
 }
 
+/// No drift in the terraced city is longer than so many leashes.
+const LONGEST_DRIFT: f64 = 2.5;
+
 /// A drift: a hashed walkable point within the leash, routed over the street
 /// graph, the exact target appended as the final off-graph stride (the
 /// `route_path_to_point` idea without the lane offset — dogs hold no lane) —
@@ -578,6 +581,15 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
         nav.is_walkable(candidate.x, candidate.z)
             .then_some(candidate)
     })?;
+
+    // Between the terraces the nearest node can be on the other side of a wall, and
+    // what lies near can be a long way round. The level city keeps the walks that its
+    // dogs have always had.
+    if nav.is_terraced() {
+        let way = nav.connected_route(dog.position_m, target, 0.0)?;
+        let near = way.length_m <= LONGEST_DRIFT * dog.leash_m;
+        return near.then(|| way.points.into_iter().skip(1).collect());
+    }
 
     let mut path: Vec<Vec3> = nav
         .route_between(dog.position_m, target)
@@ -743,6 +755,42 @@ mod tests {
             }
         }
         assert!(drifts > 0, "the fixture never tempted a single drift");
+    }
+
+    /// The pack at home in the terraced city: every stride is over open ground and past
+    /// no wall, and nobody goes far for a near place.
+    #[test]
+    fn no_drift_goes_through_a_wall_between_the_terraces() {
+        let nav = NavData::terraced().expect("the committed graph of the terraced city");
+        let (mut drifts, mut longest) = (0, 0.0_f64);
+        for mut dog in seed_pack(&nav) {
+            let mut set_off = 0;
+            for epoch in 0..60 {
+                dog.epoch = epoch;
+                let Some(path) = drift_path(&nav, &dog) else {
+                    continue;
+                };
+                set_off += 1;
+                let (mut from, mut length) = (dog.position_m, 0.0);
+                for &to in &path {
+                    let who = &dog.name;
+                    assert!(
+                        nav.segment_walkable_exact(from, to),
+                        "{who}: {from:?} {to:?}"
+                    );
+                    assert!(!nav.wall_between(from, to), "{who}: {from:?} {to:?}");
+                    length += from.distance(to);
+                    from = to;
+                }
+                longest = longest.max(length / dog.leash_m);
+                assert!(from.distance(dog.base) <= dog.leash_m + 1e-9);
+                dog.position_m = from;
+            }
+            assert!(set_off >= 30, "{} sets off {set_off} times in 60", dog.name);
+            drifts += set_off;
+        }
+        println!("KAJ_DOGS drifts={drifts} longest={longest:.2} leashes");
+        assert!(longest <= LONGEST_DRIFT + 1e-9);
     }
 
     /// The tick after a dog consumed its last waypoint zeroes its speed, but
