@@ -18,6 +18,7 @@ use bevy::{
 
 use crate::{
     controller::PlayerCamera,
+    ground::Land,
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
     smart_actors::WorldClockState,
@@ -294,13 +295,14 @@ fn build_runoff_anchors(cover: &PrecipitationOcclusionMap) -> Vec<RunoffAnchor> 
                             ^ u64::from(offset.y.to_bits()).rotate_left(7),
                     );
                     if open.material == super::CoverMaterial::Open && hash.is_multiple_of(29) {
+                        let top = Vec3::new(
+                            x + offset.x * 0.48,
+                            roof.impact_y - 0.08,
+                            z + offset.y * 0.48,
+                        );
                         anchors.push(RunoffAnchor {
-                            top: Vec3::new(
-                                x + offset.x * 0.48,
-                                roof.impact_y - 0.08,
-                                z + offset.y * 0.48,
-                            ),
-                            ground_y: open.ground_y,
+                            top,
+                            ground_y: cover.sample(top.x, top.z).ground_y,
                         });
                         break;
                     }
@@ -809,6 +811,14 @@ fn cloud_drift(wind: Vec2, gust: f32, elapsed: f32, depth: f32) -> Vec2 {
     wind * amount
 }
 
+/// Where the rain ends in each column of drops. The columns stand still until the
+/// camera comes to another square, so only then is it asked for again.
+#[derive(Default)]
+pub(super) struct RainColumns {
+    anchor: Option<[f32; 2]>,
+    impacts: Vec<f32>,
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the bounded precipitation batch is one Bevy system with disjoint ECS inputs"
@@ -828,6 +838,7 @@ pub(super) fn animate_precipitation(
     // frames. `write_batch_mesh_reusing` hands them back empty.
     mut rain_scratch: Local<BatchScratch>,
     mut splash_scratch: Local<BatchScratch>,
+    mut columns: Local<RainColumns>,
 ) {
     let Some(state) = state else { return };
     let intensity = weather.precipitation.clamp(0.0, 1.0);
@@ -868,6 +879,10 @@ pub(super) fn animate_precipitation(
     let span = 38.0;
     let anchor_x = (camera_position.x / 4.0).floor() * 4.0;
     let anchor_z = (camera_position.z / 4.0).floor() * 4.0;
+    if columns.anchor != Some([anchor_x, anchor_z]) {
+        columns.anchor = Some([anchor_x, anchor_z]);
+        columns.impacts.clear();
+    }
 
     let rain = &mut *rain_scratch;
     let splash = &mut *splash_scratch;
@@ -878,7 +893,10 @@ pub(super) fn animate_precipitation(
         let z = anchor_z + signed_unit(mix64(seed ^ 0x91e1)) * radius;
         let phase = (elapsed * fall_speed / span + unit(mix64(seed ^ 0x3721)) as f32).fract();
         let top_y = camera_position.y + 21.0 - phase * span;
-        let impact = cover.sample(x, z).impact_y;
+        if index == columns.impacts.len() {
+            columns.impacts.push(cover.sample(x, z).impact_y);
+        }
+        let impact = columns.impacts[index];
         let long = 0.32 + intensity * 1.25;
         let Some((bottom_y, top_y)) = rain_vertical_segment(top_y, impact, long) else {
             continue;
@@ -1094,6 +1112,10 @@ fn push_quad(
     indices.extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
 }
 
+/// Water lies still, so a puddle needs ground that falls no more than this from one
+/// corner of it to another.
+const PUDDLE_FALL_M: f32 = 0.05;
+
 fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
     let nav = cathedral_sim::NavData::from_parts(
         include_str!("../../assets/world/navigation.json"),
@@ -1122,23 +1144,30 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
             if puddle_candidate(sample, hash) && puddle_location_is_clear(&nav, center) {
                 let half_x = 0.35 + unit(hash.rotate_left(9)) as f32 * 0.8;
                 let half_z = 0.22 + unit(hash.rotate_left(37)) as f32 * 0.55;
-                let y = sample.ground_y + 0.018;
-                centers.push(Vec3::new(center.x, y + 0.004, center.y));
-                push_quad(
-                    &mut positions,
-                    &mut normals,
-                    &mut uvs,
-                    &mut colors,
-                    &mut indices,
-                    [
-                        Vec3::new(center.x - half_x, y, center.y - half_z),
-                        Vec3::new(center.x + half_x, y, center.y - half_z),
-                        Vec3::new(center.x + half_x, y, center.y + half_z),
-                        Vec3::new(center.x - half_x, y, center.y + half_z),
-                    ],
-                    [1.0, 1.0, 1.0, 1.0],
-                    Vec3::Y,
-                );
+                let corners = [
+                    [center.x - half_x, center.y - half_z],
+                    [center.x + half_x, center.y - half_z],
+                    [center.x + half_x, center.y + half_z],
+                    [center.x - half_x, center.y + half_z],
+                ]
+                .map(|[x, z]| Vec3::new(x, cover.sample(x, z).ground_y + 0.018, z));
+                let heights = corners.map(|corner| corner.y);
+                let low = heights.into_iter().fold(f32::INFINITY, f32::min);
+                let high = heights.into_iter().fold(f32::NEG_INFINITY, f32::max);
+                if high - low <= PUDDLE_FALL_M {
+                    let y = sample.ground_y + 0.018;
+                    centers.push(Vec3::new(center.x, y + 0.004, center.y));
+                    push_quad(
+                        &mut positions,
+                        &mut normals,
+                        &mut uvs,
+                        &mut colors,
+                        &mut indices,
+                        corners,
+                        [1.0, 1.0, 1.0, 1.0],
+                        Vec3::Y,
+                    );
+                }
             }
             index += 1;
             x += 13.0;
@@ -1219,9 +1248,11 @@ pub(super) fn update_weather_materials(
 pub(super) fn present_lightning(
     mut commands: Commands,
     time: Res<Time>,
+    land: Land,
     mut strikes: MessageReader<WeatherLightning>,
 ) {
     let now = time.elapsed_secs_f64();
+    let nave = land.over(Vec3::new(0.0, 23.0, 68.0));
     for strike in strikes.read() {
         let origin = Vec3::new(
             strike.0.origin_m[0] as f32,
@@ -1266,7 +1297,7 @@ pub(super) fn present_lightning(
                 shadow_maps_enabled: false,
                 ..default()
             },
-            Transform::from_xyz(0.0, 23.0, 68.0),
+            Transform::from_translation(nave),
         ));
     }
 }
@@ -1402,6 +1433,38 @@ mod tests {
         let (_, puddles) = puddle_mesh(&cover);
         assert!(!puddles.is_empty());
         assert!(puddles.len() <= 720);
+    }
+
+    /// Water stands on the level streets and squares of the terraces, on their paving,
+    /// and nowhere that the level city has none.
+    #[test]
+    fn puddles_and_runoff_go_up_with_the_terraces() {
+        use crate::ground::{City, Ground};
+        let ground = Ground::of(City::Terraces);
+        let [level, terraces] = [City::Level, City::Terraces]
+            .map(|city| PrecipitationOcclusionMap::of(city, Ground::of(city)));
+        let [before, after] = [&level, &terraces].map(|cover| puddle_mesh(cover).1);
+        eprintln!(
+            "KAJ_PUDDLES level={} terraces={}",
+            before.len(),
+            after.len()
+        );
+        assert!(before.iter().all(|at| at.y == before[0].y));
+        assert!(after.len() > 8 && after.len() < before.len());
+        for at in &after {
+            assert!(before.iter().any(|old| old.xz() == at.xz()), "{at}");
+            let over = at.y - ground.y(at.xz());
+            assert!((over - 0.046).abs() < 0.001, "{over} m over the street");
+        }
+
+        let [before, after] = [&level, &terraces].map(build_runoff_anchors);
+        assert_eq!(before.len(), after.len());
+        for (old, new) in before.iter().zip(&after) {
+            assert_eq!(old.top.xz(), new.top.xz());
+            assert_eq!(old.ground_y, before[0].ground_y);
+            let fall = new.top.y - new.ground_y;
+            assert!(fall > 2.0, "{fall} m from {}", new.top);
+        }
     }
 
     #[test]
