@@ -1,0 +1,119 @@
+//! The days of the authored cast on the streets of the terraced city.
+
+use super::*;
+use crate::{
+    nav::off_plane,
+    terrain::{Profile, Terrain},
+};
+
+/// Everybody's home, or else where they start the day, and then every stop of
+/// their round.
+fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
+    let rounds: RoundsDoc = serde_json::from_str(ROUNDS_JSON).expect("rounds.json parses");
+    let homes: HomesDoc = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
+    let resolver = PlaceResolver::new(nav);
+    let mut sheets = Vec::new();
+    let mut folders =
+        vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lore/characters")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("the folder is readable") {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|kind| kind == "json") {
+                let text = std::fs::read_to_string(&path).expect("the sheet is readable");
+                let sheet: serde_json::Value = serde_json::from_str(&text).expect("a sheet");
+                sheets.push(sheet);
+            }
+        }
+    }
+    let day = |sheet: serde_json::Value| {
+        let id = ActorId::from_raw(sheet["id"].as_str().expect("an id"));
+        let home = homes.homes.get(id.as_str()).map(|home| home.point);
+        let home = home.map(|[x, z]| Vec3::new(x, WALK_Y, z));
+        let [x, z] = ["x", "z"].map(|axis| sheet["spawn_location"][axis].as_f64());
+        let start = Vec3::new(x?, WALK_Y, z?);
+        // As an imported body is set down before the first frame.
+        let start = nav.initial_surface_position(start, 40.0, &[]);
+        let start = start.expect("open ground near every start");
+        let (legs, ..) = build_legs(
+            &rounds,
+            &resolver,
+            &BTreeMap::new(),
+            &id,
+            sheet["occupation_id"].as_str(),
+            home,
+            home.unwrap_or(start),
+        );
+        let mut stops = vec![start];
+        stops.extend(home);
+        stops.extend(legs.iter().map(|leg| leg.at));
+        stops.push(home.unwrap_or(start));
+        stops.dedup_by(|b, a| a.distance(*b) < 1.0);
+        Some((id, stops))
+    };
+    let people: Vec<_> = sheets
+        .into_iter()
+        .filter(|sheet| sheet["id"] != "player")
+        .filter_map(day)
+        .collect();
+    assert!(people.len() > 450, "{}", people.len());
+    people
+}
+
+/// No walk may be longer than the same walk in the level city by more than this. With no
+/// stair through any wall yet, the graph alone makes one of them 195 m longer. The walk
+/// from a start to the graph comes on top.
+const LONGER_M: f64 = 230.0;
+
+#[test]
+fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
+    let rooms = |nav: NavData| nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
+    let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
+    let ground = Terrain::new(Profile::City).unwrap();
+    let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
+    for (id, stops) in days(&city) {
+        for pair in stops.windows(2) {
+            let [from, to] = [pair[0], pair[1]];
+            let path = route_path(&city, &id, from, to);
+            let path = path.unwrap_or_else(|| panic!("{id} has no way from {from:?} to {to:?}"));
+            let mut at = from;
+            let mut walked = 0.0;
+            for next in path {
+                walked += at.distance(next);
+                if !off_plane(at) && !off_plane(next) {
+                    assert!(
+                        city.segment_walkable_exact(at, next),
+                        "{id} {at:?} {next:?}"
+                    );
+                    assert!(!city.wall_between(at, next), "{id} {at:?} {next:?}");
+                    let pieces = (at.distance(next) / 0.25).ceil().max(1.0);
+                    let height = |piece: f64| {
+                        let there = at + (next - at) * (piece / pieces);
+                        ground.sample([there.x, there.z]).expect("inside the city")[0]
+                    };
+                    for piece in 0..pieces as usize {
+                        let rise = (height(piece as f64 + 1.0) - height(piece as f64)).abs();
+                        step = f64::max(step, rise);
+                    }
+                }
+                at = next;
+            }
+            let same = level
+                .route_between(from, to)
+                .expect("a way in the level city");
+            longest = f64::max(longest, walked - same.length_m);
+            metres += walked;
+            before += same.length_m;
+            walks += 1;
+        }
+    }
+    eprintln!(
+        "CITY_WALKS walks={walks} km={:.1} level_km={:.1} longest_detour={longest:.0} step={step:.3}",
+        metres / 1000.0,
+        before / 1000.0,
+    );
+    assert!(step <= 0.25, "{step}");
+    assert!(longest <= LONGER_M, "{longest}");
+    assert!(metres <= before, "{metres} {before}");
+}

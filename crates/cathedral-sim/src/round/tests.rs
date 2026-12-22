@@ -13,6 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "bread_line_tests.rs"]
 mod bread_line_tests;
 
+#[path = "city_tests.rs"]
+mod city_tests;
+
 #[path = "knowledge_tests.rs"]
 mod knowledge_tests;
 

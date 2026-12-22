@@ -148,20 +148,22 @@ fn navigation_distance_cache_matches_routes_and_reuses_destination_tables() {
     );
 }
 
-/// The committed bitset must still match the manifest the JSON carries, so the
+/// Both cities' bitsets must still match the manifest their JSON carries, so the
 /// two files cannot silently drift apart in a commit. A dependency-free FNV-1a
 /// stands in for the sha256 the crate cannot hash.
 #[test]
 fn navigation_bitset_matches_its_manifest() {
-    let manifest: Value = serde_json::from_str(NAV_JSON).unwrap();
-    let claimed = manifest["grid"]["bitset_fnv1a"]
-        .as_u64()
-        .expect("the manifest carries bitset_fnv1a");
-    let mut fnv: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in NAV_BIN {
-        fnv = (fnv ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    for (json, bitset) in [(NAV_JSON, NAV_BIN), (terraces::TERRACES_JSON, terraces::TERRACES_BIN)] {
+        let manifest: Value = serde_json::from_str(json).unwrap();
+        let claimed = manifest["grid"]["bitset_fnv1a"]
+            .as_u64()
+            .expect("the manifest carries bitset_fnv1a");
+        let mut fnv: u64 = 0xcbf2_9ce4_8422_2325;
+        for &byte in bitset {
+            fnv = (fnv ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        assert_eq!(fnv, claimed, "navigation.bin no longer matches navigation.json");
     }
-    assert_eq!(fnv, claimed, "navigation.bin no longer matches navigation.json");
 }
 
 /// Every named place routes from the cathedral forecourt. Since the 0.7x
