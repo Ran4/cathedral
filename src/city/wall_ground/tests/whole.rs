@@ -331,6 +331,13 @@ fn one_misplaced_stone_is_found_under_its_own_name() {
     for what in ["foot", "wall height", "gate seat", "vault", "threshold"] {
         assert!(wrong.found(what) > 0, "{what}");
     }
+    // A hollow of two centimetres in the yard of a gate, between its towers.
+    let [x, z] = Gate::Stone.center();
+    let middle = Vec2::new(x as f32, z as f32);
+    let hollow = |p: Vec2| ground(p) - if p.distance(middle) < 1. { 0.02 } else { 0. };
+    let fit = stand::raise(&plan, &ground);
+    assert_eq!(audit(&plan, &fit, &ground).found("gate seat"), 0);
+    assert!(audit(&plan, &fit, &hollow).found("gate seat") > 0);
     // The land itself, one step in front of a gate.
     let ledge = |p: Vec2| ground(p) + if p.x > 330. { 0. } else { 0.6 };
     let fit = stand::raise(&plan, &ledge);
