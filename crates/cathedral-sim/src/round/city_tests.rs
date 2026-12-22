@@ -1,10 +1,7 @@
 //! The days of the authored cast on the streets of the terraced city.
 
 use super::*;
-use crate::{
-    nav::off_plane,
-    terrain::{Profile, Terrain},
-};
+use crate::nav::{off_plane, terraces};
 
 /// Everybody's home, or else where they start the day, and then every stop of
 /// their round. The road parties start outside the gates and have a road of their own.
@@ -65,15 +62,14 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
     people
 }
 
-/// No walk may be longer than the same walk in the level city by more than this. With no
-/// stair through any wall yet, the longest detour is 201 m.
-const LONGER_M: f64 = 230.0;
+/// No walk may be longer than the same walk in the level city by more than this. The
+/// longest detour is 122 m.
+const LONGER_M: f64 = 150.0;
 
 #[test]
 fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let rooms = |nav: NavData| nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
     let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
-    let ground = Terrain::new(Profile::City).unwrap();
     let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
     let mut stuck = BTreeSet::new();
     for (id, stops) in days(&city) {
@@ -94,7 +90,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
                     let pieces = (at.distance(next) / 0.25).ceil().max(1.0);
                     let height = |piece: f64| {
                         let there = at + (next - at) * (piece / pieces);
-                        ground.sample([there.x, there.z]).expect("inside the city")[0]
+                        terraces::footing([there.x, there.z]).expect("inside the city")
                     };
                     for piece in 0..pieces as usize {
                         let rise = (height(piece as f64 + 1.0) - height(piece as f64)).abs();
@@ -125,7 +121,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
         metres / 1000.0,
         before / 1000.0,
     );
-    assert!(step <= 0.25, "{step}");
+    assert!(step <= terraces::tests::STEP_M, "{step}");
     assert!(longest <= LONGER_M, "{longest}");
     assert!(metres <= before, "{metres} {before}");
     assert!(stuck.len() <= 1, "{stuck:?}");

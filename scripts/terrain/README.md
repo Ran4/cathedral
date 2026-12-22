@@ -35,7 +35,7 @@ there, `--stairs` opens the walls anew in a moment.
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
 `navigation.bin` from the graph of the level city, the ground, its walls and their
-buttresses. It takes about a minute. After any change to the ground, to
+buttresses. It is open where a stair goes through a wall. It takes about a minute. After any change to the ground, to
 `buttresses.tsv` or to the files in `assets/world`, run it with `--check`: that compares
 without writing.
 
