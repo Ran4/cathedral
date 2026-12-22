@@ -191,6 +191,7 @@ fn game() -> App {
         .add_plugins(plugins)
         .insert_resource(persisted)
         .insert_resource(city)
+        .insert_resource(ground::Ground::of(city))
         .insert_resource(vermin);
     if muted {
         // `AudioPlugin` is what registers this asset type, and the sound-effect
