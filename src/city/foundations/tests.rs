@@ -38,7 +38,7 @@ const FRONT: [Wall; 4] = [GROUND, Wall::Open, Wall::Open, Wall::Open];
 const SQUARE: [Xz; 4] = [[0., 0.], [0., 2.], [2., 2.], [2., 0.]];
 
 static CITY: LazyLock<city::plan::CityPlan> = LazyLock::new(city::plan::load);
-const PROFILES: [GroundProfile; 3] = [GroundProfile::Flat, GroundProfile::A, GroundProfile::B];
+const PROFILES: [GroundProfile; 2] = [GroundProfile::Flat, GroundProfile::City];
 
 fn building(id: &str) -> &'static city::plan::Building {
     CITY.buildings.iter().find(|b| b.id == id).unwrap()
