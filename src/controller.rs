@@ -358,12 +358,10 @@ impl CollisionWorld {
     }
 
     /// Solids added after this count can be lifted together with their owner.
-    #[cfg(test)]
     pub(crate) fn trial_count(&self) -> [usize; 2] {
         [self.boxes.len(), self.convex_prisms.len()]
     }
 
-    #[cfg(test)]
     pub(crate) fn trial_lift(&mut self, from: [usize; 2], height: f32) {
         for solid in &mut self.boxes[from[0]..] {
             solid.min.y += height;
