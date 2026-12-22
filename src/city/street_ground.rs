@@ -1,7 +1,7 @@
 //! The street ground of the whole city, read from the cadastral plan.
 //!
 //! One support carries the streets, the raised banks of the Cut and the level
-//! ground under three monuments. Houses and kerbstones are holes in it. The
+//! ground under five monuments and wells. Houses and kerbstones are holes in it. The
 //! seven kerb breaks are ramps with a support and four links each. The owner
 //! of the river side supplies the edges along it.
 //!
@@ -64,17 +64,21 @@ const STAIR_FOOT_M: f32 = 1.5125;
 /// A straight side stays in one patch, so a longer kerb is cut up.
 const KERB_PIECE_M: f64 = 24.0;
 
-/// Level ground under a monument: centre and size, X and Z, and how far it is
-/// sunk below the ground at its centre.
-const LEVELS: [([f32; 2], [f64; 2], f64); 3] = [
+/// Level ground under a monument or a well: centre and size, X and Z, how far
+/// it is sunk below the ground at its centre, and how far around it the ground
+/// comes back to its own slope.
+const LEVELS: [([f32; 2], [f64; 2], f64, f64); 5] = [
     // The Three-Curb. A door stands three metres from its low side.
-    ([-91.7, 116.2], [9.0, 9.0], 0.04),
+    ([-91.7, 116.2], [9.0, 9.0], 0.04, 8.0),
     // The Chain Well
-    ([-123.8, 63.1], [7.0, 7.0], 0.0),
+    ([-123.8, 63.1], [7.0, 7.0], 0.0, 8.0),
     // The Dawn Bearer
-    ([-72.0, 190.0], [10.0, 8.4], 0.0),
+    ([-72.0, 190.0], [10.0, 8.4], 0.0, 8.0),
+    // The Shambles well: the apron with the trough and the drain west of it.
+    ([-240.1, 219.6], [10.0, 7.2], 0.0, 8.0),
+    // The Seven Lofts tanks. The ground at the loft door, 5.2 metres away, stays.
+    ([277.0, 288.3], [9.4, 4.2], 0.0, 5.0),
 ];
-const LEVEL_REACH_M: f64 = 8.0;
 
 type Quad = [Xz; 4];
 
@@ -215,7 +219,7 @@ pub(super) struct StreetGround {
     margin: Margin,
     ramps: Vec<CutRamp>,
     breaks: Vec<Quad>,
-    levels: [Platform; 3],
+    levels: [Platform; LEVELS.len()],
     stair: Option<CutRamp>,
 }
 
@@ -301,7 +305,7 @@ impl StreetGround {
         let stair = stair
             .map(|support| CutRamp::new(&city, STAIR_CUT + stair::FLIGHT, support, STAIR_ID))
             .transpose()?;
-        let levels = LEVELS.map(|(centre, size, drop_m)| {
+        let levels = LEVELS.map(|(centre, size, drop_m, reach_m)| {
             let edge = |side: f64| {
                 [0, 1].map(|k| f64::from((f64::from(centre[k]) + side * size[k]) as f32))
             };
@@ -309,7 +313,7 @@ impl StreetGround {
                 lo: edge(-0.5),
                 hi: edge(0.5),
                 drop_m,
-                reach_m: LEVEL_REACH_M,
+                reach_m,
             }
         });
         Ok(Self {
@@ -322,7 +326,7 @@ impl StreetGround {
         })
     }
 
-    /// The height of the street: the regional ground with the three levels
+    /// The height of the street: the regional ground with the five levels
     /// and the steps, if there are any, without the bank of the Cut and
     /// without any pad of the other owners.
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
@@ -370,9 +374,9 @@ impl StreetGround {
         self.stair.as_ref()
     }
 
-    /// Level ground under the monuments. `build` makes a pad of each, with its
+    /// Level ground under the monuments and wells. `build` makes a pad of each, with its
     /// `reach_m` as the blend, and weighs it together with the other pads.
-    pub fn levels(&self) -> &[Platform; 3] {
+    pub fn levels(&self) -> &[Platform; LEVELS.len()] {
         &self.levels
     }
 
