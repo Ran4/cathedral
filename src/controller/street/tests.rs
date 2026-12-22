@@ -357,8 +357,8 @@ fn a_crowd_walks_about(bodies: usize) {
     let mut game = Game::terraces();
     let nav = crate::city::terrain_trial::navigation();
     let mut dice = Dice(19);
-    // Where the middle of a body is over the next step of a stair, its feet are still on the
-    // last one.
+    // On a stair the sim has a slope from the street below to the one above, and the treads
+    // can lie a little under it.
     let deepest = -STEP_UP_M - 0.03;
     let (mut steps, mut lowest, mut lost) = (0, (0.0_f32, Vec3::ZERO), Vec::new());
     for _ in 0..bodies {
