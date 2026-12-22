@@ -368,6 +368,17 @@ fn hill([x, z]: Xz) -> Option<[f64; 3]> {
 /// The steepest triangle within a distance of an outline, and of those that
 /// touch one of its corners.
 fn steepest_near(mesh: &StreetSurface, outline: &[Xz], reach: f64) -> [f64; 2] {
+    steepest_where(mesh, &[outline], reach, |_| true)
+}
+
+/// The same around several outlines, for the triangles with their middle in
+/// one place.
+fn steepest_where(
+    mesh: &StreetSurface,
+    outlines: &[&[Xz]],
+    reach: f64,
+    place: impl Fn(Xz) -> bool,
+) -> [f64; 2] {
     let mut worst = [0_f64; 2];
     for (i, t) in mesh.triangles().iter().enumerate() {
         let p = t.corners.map(|k| {
@@ -375,11 +386,12 @@ fn steepest_near(mesh: &StreetSurface, outline: &[Xz], reach: f64) -> [f64; 2] {
             [x, z]
         });
         let at = [0, 1].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.);
-        let near =
-            contains(at, outline) || sides(outline).any(|(a, b)| project(at, a, b).1 < reach);
-        if near {
+        let near = outlines.iter().any(|outline| {
+            contains(at, outline) || sides(outline).any(|(a, b)| project(at, a, b).1 < reach)
+        });
+        if near && place(at) {
             let hit = mesh.hit_on(i as u32, at).unwrap();
-            let corner = p.iter().any(|q| outline.contains(q));
+            let corner = outlines.iter().any(|o| p.iter().any(|q| o.contains(q)));
             let worst = &mut worst[usize::from(corner)];
             *worst = worst.max(length(hit.gradient));
         }
@@ -487,9 +499,27 @@ fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
     // Two blends that reach over each other's plate leave both level.
     let both = gentle(&[pad(0), pad(1)]);
     certify(&both);
+    let outlines: [&[Xz]; 2] = [&plates[0], &plates[1]];
+    let between = |q: Xz| plates[0][2][0] < q[0] && q[0] < plates[1][0][0];
+    let [side, corner] = steepest_where(&both, &outlines, 3., |q| !between(q));
+    assert!(side < limit + 0.005, "{side} against {limit}");
+    assert!(corner < limit + 0.01, "{corner} against {limit}");
+    // The plates are one metre apart and as high as the hill at their own
+    // middles. The street between them has that metre to make up the whole
+    // difference, so it cannot be flatter than a straight line across. It is
+    // no steeper either.
+    let across = pad(1).world_y - pad(0).world_y;
+    let [side, corner] = steepest_where(&both, &outlines, 3., between);
+    let worst = side.max(corner);
+    assert!(worst > across - 1e-3, "{worst} against {across}");
+    assert!(worst < across + 0.005, "{worst} against {across}");
+    // The ordinary blends are too steep where there is room enough.
+    let ordinary = ground.with_input(SPACING, &[pad(0), pad(1)], &[], |all| {
+        StreetSurface::build_even(all, hill)
+    });
+    let [steep, _] = steepest_where(&ordinary.unwrap(), &outlines, 3., |q| !between(q));
+    assert!(steep > limit + 0.06, "{steep} against {limit}");
     for (i, plate) in plates.iter().enumerate() {
-        let [side, _] = steepest_near(&both, plate, 3.);
-        assert!(side < limit + 0.005, "{side} against {limit}");
         for q in plate {
             let [x, z] = q.map(|v| v as f32);
             let mut all = both.vertices().iter();
