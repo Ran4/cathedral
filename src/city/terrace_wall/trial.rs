@@ -1,5 +1,6 @@
 //! The first terrace wall to look at. It is only there when
-//! `CATHEDRAL_TERRAIN_WALL=yes` asks for it.
+//! `CATHEDRAL_TERRAIN_WALL=yes` asks for it. With `open` instead of `yes` it has
+//! an oak rail along the Cut, to look down from.
 //!
 //! It stands at the place chosen for it, on the low bank of the Cut, with a lane
 //! at its foot. The hill has the lane and the Cut on one level there, so the
@@ -71,13 +72,21 @@ const FLOOR: [Area; 3] = [
 /// back from their fronts.
 pub(super) const SLIT: Area = [[HOUSE_X - 0.4, -152.9], [HOUSE_X - 0.05, -152.05]];
 
-pub(super) fn walls() -> [TerraceWall; 2] {
+/// What the upper street has along the Cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Edge {
+    Stone,
+    Rail,
+}
+
+pub(super) fn walls(edge: Edge) -> [TerraceWall; 2] {
     let front = End::House([[HOUSE_X, -170.0], [HOUSE_X, -140.0]]);
     [
         TerraceWall {
             line: vec![[HOUSE_X, CORNER_Z], [LANE_X, CORNER_Z], [LANE_X, HEAD_Z]],
             ends: [front, End::Post],
             buttresses: vec![(1, 4.7), (1, 10.4), (1, 17.1)],
+            open: Vec::new(),
         },
         TerraceWall {
             line: vec![
@@ -89,6 +98,11 @@ pub(super) fn walls() -> [TerraceWall; 2] {
             ],
             ends: [End::Post, front],
             buttresses: (0..5).map(|i| (2, 3.4 + 6.5 * f64::from(i))).collect(),
+            open: if edge == Edge::Rail {
+                vec![2]
+            } else {
+                Vec::new()
+            },
         },
     ]
 }
@@ -165,11 +179,11 @@ fn solid(area: Area, y: [f32; 2]) -> Solid {
     (corners(area).map(|p| p.to_array()), y)
 }
 
-pub(super) fn raise(below: Ground) -> Trial {
+pub(super) fn raise(below: Ground, edge: Edge) -> Trial {
     let heights = Heights::new(below);
     let ground = |at: Vec2| heights.ground(at);
     let mut trial = Trial {
-        walls: walls().map(|wall| wall.raise(&ground)),
+        walls: walls(edge).map(|wall| wall.raise(&ground)),
         steps: MeshData::default(),
         paving: MeshData::default(),
         floors: Vec::new(),
@@ -232,15 +246,15 @@ pub(super) fn raise(below: Ground) -> Trial {
 }
 
 /// A process has the wall in every view of the town or in none.
-fn wanted() -> bool {
-    let Some(wanted) = std::env::var_os("CATHEDRAL_TERRAIN_WALL") else {
-        return false;
-    };
-    assert_eq!(
-        wanted, "yes",
-        "no such wall, leave it out for a town without"
-    );
-    true
+fn wanted() -> Option<Edge> {
+    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_WALL")?;
+    if wanted == "yes" {
+        Some(Edge::Stone)
+    } else if wanted == "open" {
+        Some(Edge::Rail)
+    } else {
+        panic!("no wall {wanted:?}, leave it out for a town without");
+    }
 }
 
 /// `below` is the ground of the city with the bank of the Cut on it.
@@ -251,10 +265,10 @@ pub(in crate::city) fn build(
     collision: &mut CollisionWorld,
     below: &dyn Fn(Vec2) -> f32,
 ) {
-    if !wanted() {
+    let Some(edge) = wanted() else {
         return;
-    }
-    let trial = raise(below);
+    };
+    let trial = raise(below, edge);
     let mut count = 0;
     for (solid, _) in trial.solids() {
         count += 1;
@@ -264,7 +278,8 @@ pub(in crate::city) fn build(
         }
     }
     // For whoever has to know from the log which town a picture shows.
-    eprintln!("TERRACE_WALL yes solids={count}");
+    let word = if edge == Edge::Rail { "open" } else { "yes" };
+    eprintln!("TERRACE_WALL {word} solids={count}");
     let mut spawn = |material: &Handle<StandardMaterial>, data: MeshData, part: &str| {
         spawn_batch(
             commands,
@@ -277,6 +292,7 @@ pub(in crate::city) fn build(
     for stone in trial.walls {
         spawn(&materials.fieldstone, stone.faces, "wall");
         spawn(&materials.paving, stone.copings, "coping");
+        spawn(&materials.timber, stone.oak, "rail");
     }
     spawn(&materials.paving, trial.steps, "stair");
     spawn(&materials.paving, trial.paving, "street");

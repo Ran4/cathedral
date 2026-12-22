@@ -1,6 +1,8 @@
 //! A bent wall of its own and the trial beside the Cut, first as stone and then
 //! as something that the body of the player runs into and jumps at.
-use super::trial::{self, CORNER_Z, FOOT_Z, HEAD_Z, HOUSE_X, Heights, LANDING_Z, LANE_X, STEPS};
+use super::trial::{
+    self, CORNER_Z, Edge, FOOT_Z, HEAD_Z, HOUSE_X, Heights, LANDING_Z, LANE_X, STEPS,
+};
 use super::*;
 use crate::city::terrain_trial::original_barrier;
 use crate::city::{CUT_FURNITURE, CutBank, CutProp, plan};
@@ -34,7 +36,22 @@ fn bent() -> TerraceWall {
             .to_vec(),
         ends: [End::House([at([0.5, -5.0]), at([-0.5, 5.0])]), End::Open],
         buttresses: vec![(0, 4.0), (1, 3.6)],
+        open: Vec::new(),
     }
+}
+
+/// The same with a rail on its oblique middle part.
+fn bent_open() -> TerraceWall {
+    TerraceWall {
+        buttresses: Vec::new(),
+        open: vec![1],
+        ..bent()
+    }
+}
+
+/// The rail of an open part, and not the stone under it.
+fn is_rail((_, [bottom, top]): &Solid) -> bool {
+    top - bottom < 0.5
 }
 
 /// Is a place on the upper side of that wall?
@@ -82,10 +99,10 @@ fn sides(mesh: &MeshData) -> impl Iterator<Item = ([Vec3; 4], Vec3)> {
     })
 }
 
-/// The lowest upward side over a place in the plan.
-fn top_at(mesh: &MeshData, p: Vec2) -> Option<f32> {
+/// The upward side over a place in the plan, the lowest or the highest of them.
+fn top_at(mesh: &MeshData, p: Vec2, pick: fn(f32, f32) -> f32) -> Option<f32> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
-    let mut lowest: Option<f32> = None;
+    let mut found: Option<f32> = None;
     for (q, _) in sides(mesh).filter(|(_, normal)| normal.y > 0.9) {
         for [a, b, c] in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
             let (u, v, w) = (flat(b - a), flat(c - a), p - flat(a));
@@ -93,11 +110,11 @@ fn top_at(mesh: &MeshData, p: Vec2) -> Option<f32> {
             let (s, t) = (w.perp_dot(v) / whole, u.perp_dot(w) / whole);
             if s >= -1e-4 && t >= -1e-4 && s + t <= 1.0001 {
                 let y = a.y + (b.y - a.y) * s + (c.y - a.y) * t;
-                lowest = Some(lowest.map_or(y, |old| old.min(y)));
+                found = Some(found.map_or(y, |old| pick(old, y)));
             }
         }
     }
-    lowest
+    found
 }
 
 /// From where to where the stone goes at a place on a face that looks out
@@ -120,7 +137,7 @@ fn face_at(mesh: &MeshData, p: DVec2, away: DVec2) -> Option<[f32; 2]> {
 }
 
 /// Every 5 cm along a wall and at its corners: is the parapet high enough, is the
-/// solid as high as the coping, and does the stone go down into the ground on
+/// solid as high as what is drawn, and does the stone go down into the ground on
 /// both sides?
 fn faults(wall: &TerraceWall, stone: &Stone, ground: Ground) -> Vec<String> {
     let mut list = Vec::new();
@@ -133,27 +150,52 @@ fn faults(wall: &TerraceWall, stone: &Stone, ground: Ground) -> Vec<String> {
         let mut shares: Vec<f64> = (0..=count)
             .map(|k| (0.35 + 0.05 * k as f64) / length)
             .collect();
-        if number > 0 {
+        // A post hides the corner between stone and rail.
+        let open = wall.open.contains(&number);
+        let alike = |other: usize| wall.open.contains(&other) == open;
+        if number > 0 && alike(number - 1) {
             shares.push(0.0);
         }
-        if number + 1 < legs.len() {
+        if number + 1 < legs.len() && alike(number + 1) {
             shares.push(1.0);
         }
         for share in shares {
             let middle = leg.at(share, 0.0);
             let mut fault = |what: String| list.push(format!("{number} at {share:.3}: {what}"));
-            let solids = stone.solids.iter().filter(|(o, _)| within(o, middle));
-            let solid = solids.map(|(_, y)| y[1]).fold(f32::MAX, f32::min);
+            let lowest = |p: DVec2, rail: bool| {
+                let there = |s: &&Solid| is_rail(s) == rail && within(&s.0, p);
+                let solids = stone.solids.iter().filter(there);
+                let tops = solids.map(|(_, y)| y[1]);
+                tops.fold(f32::MAX, f32::min)
+            };
+            let solid = lowest(middle, false);
             let highest = (0..=14).map(|i| {
                 let out = HALF_M + 0.01 + 0.049 * f64::from(i);
                 ground(leg.at(share, out).as_vec2())
             });
-            let parapet = solid - highest.fold(f32::MIN, f32::max);
+            let highest = highest.fold(f32::MIN, f32::max);
+            let mut parapet = solid - highest;
+            if open {
+                let plinth = parapet;
+                if !(PLINTH_M - 0.005..PLINTH_M + 0.2).contains(&plinth) {
+                    fault(format!("low stone of {plinth:.3}"));
+                }
+                let p = leg.at(share, (RAIL[0] + RAIL[1]) * 0.5);
+                if lowest(leg.at(share, HALF_M - BEHIND_M * 0.5), false) < f32::MAX {
+                    fault("stone to stand on beside the rail".into());
+                }
+                let rail = lowest(p, true);
+                parapet = rail - highest;
+                let oak = top_at(&stone.oak, p.as_vec2(), f32::max).unwrap_or(f32::MIN);
+                if !(-0.001..PLAY_M + 0.02).contains(&(rail - oak)) {
+                    fault(format!("a solid {:.3} over the rail", rail - oak));
+                }
+            }
             if !(PARAPET_M - 0.005..PARAPET_M + 0.2).contains(&parapet) {
                 fault(format!("a parapet of {parapet:.3}"));
             }
             // Nothing is drawn in the joints.
-            let Some(coping) = top_at(&stone.copings, middle.as_vec2()) else {
+            let Some(coping) = top_at(&stone.copings, middle.as_vec2(), f32::min) else {
                 continue;
             };
             seen += 1;
@@ -179,14 +221,18 @@ fn faults(wall: &TerraceWall, stone: &Stone, ground: Ground) -> Vec<String> {
     list
 }
 
-/// Both trial walls and the bent one, with the ground each stands on.
+/// Both trial walls and the bent one, with the ground each stands on. The bent one
+/// and the one along the Cut come once more with a rail.
 fn all(check: &mut dyn FnMut(&str, &TerraceWall, Ground)) {
     check("bent", &bent(), &uneven);
+    check("bent open", &bent_open(), &uneven);
     let heights = Heights::new(&beside_the_cut);
     let ground = |at: Vec2| heights.ground(at);
-    for (name, wall) in ["lane", "cut"].into_iter().zip(trial::walls()) {
+    for (name, wall) in ["lane", "cut"].into_iter().zip(trial::walls(Edge::Stone)) {
         check(name, &wall, &ground);
     }
+    let [_, cut] = trial::walls(Edge::Rail);
+    check("cut open", &cut, &ground);
 }
 
 #[test]
@@ -231,8 +277,51 @@ fn every_side_looks_out_of_the_stone() {
         let stone = wall.raise(ground);
         look(name, &stone.faces, &stone.solids);
         look(name, &stone.copings, &stone.solids);
+        // A rail, a post and two rods to a coping stone, each with six sides.
+        assert_eq!(
+            stone.oak.positions.is_empty(),
+            wall.open.is_empty(),
+            "{name}"
+        );
+        let oak: Vec<([Vec3; 4], Vec3)> = sides(&stone.oak).collect();
+        assert_eq!(oak.len() % 24, 0, "{name}");
+        for (number, beam) in oak.chunks(6).enumerate() {
+            let middle = |q: &[Vec3; 4]| (q[0] + q[1] + q[2] + q[3]) * 0.25;
+            let heart = beam.iter().map(|(q, _)| middle(q)).sum::<Vec3>() / 6.0;
+            for (q, normal) in beam {
+                let out = (middle(q) - heart).dot(*normal);
+                assert!(out > 0.02, "{name} {q:?} looks along {normal}");
+            }
+            if number % 4 == 0 {
+                continue;
+            }
+            // What stands under the rail goes into the stone and into the rail.
+            let at = Vec2::new(heart.x, heart.z);
+            let ys = beam.iter().flat_map(|(q, _)| q.map(|v| v.y));
+            let (low, high) = ys.fold((f32::MAX, f32::MIN), |(low, high), y| {
+                (low.min(y), high.max(y))
+            });
+            let bed = top_at(&stone.copings, at, f32::min).unwrap();
+            let rail = top_at(&stone.oak, at, f32::max).unwrap() - RAIL_THICK_M;
+            assert!(low < bed && high > rail, "{name} {low}..{high} at {at}");
+        }
+        // Between stone and rail stands a post, higher than both.
+        let legs = wall.legs();
+        for &number in &wall.open {
+            for (end, next) in [(0, number.checked_sub(1)), (1, Some(number + 1))] {
+                if next.is_none_or(|i| i >= legs.len() || wall.open.contains(&i)) {
+                    continue;
+                }
+                let leg = legs[number];
+                let inward = if end == 0 { leg.way() } else { -leg.way() };
+                let at = (leg.0[end].at + inward * 0.2).as_vec2();
+                let [low, high] = [f32::min, f32::max]
+                    .map(|pick: fn(f32, f32) -> f32| top_at(&stone.copings, at, pick).unwrap());
+                assert!(high - low > PARAPET_M - PLINTH_M, "{name} no post at {at}");
+            }
+        }
     });
-    let trial = trial::raise(&beside_the_cut);
+    let trial = trial::raise(&beside_the_cut, Edge::Stone);
     let stones = trial.walls.iter().flat_map(|stone| &stone.solids);
     let solids: Vec<Solid> = stones.chain(&trial.floors).copied().collect();
     for stone in &trial.walls {
@@ -242,6 +331,14 @@ fn every_side_looks_out_of_the_stone() {
     look("stair", &trial.steps, &solids);
     look("street", &trial.paving, &solids);
     assert!(sides(&trial.paving).all(|(_, normal)| normal.y > 0.99));
+}
+
+/// From a street 0.9 m down a jump would reach the low stone.
+#[test]
+#[should_panic(expected = "gets up on the open part")]
+fn a_rail_needs_a_street_well_below_it() {
+    let step = |at: Vec2| if above_bent(at) { 0.9_f32 } else { 0.0 };
+    bent_open().raise(&|at| plain(at) + step(at));
 }
 
 #[test]
@@ -287,7 +384,7 @@ fn the_trial_has_its_measures_and_keeps_clear_of_what_is_there() {
     assert!(range[0] > 2.5 && range[1] < 2.9, "{range:?}");
     assert!(slope.abs() < 0.04, "{slope}");
     // No buttress is a step on the way over the wall.
-    for wall in trial::walls() {
+    for wall in trial::walls(Edge::Rail) {
         let stone = wall.raise(&|at| heights.ground(at));
         let first = stone.solids.len() - wall.buttresses.len();
         for (outline, [_, top]) in &stone.solids[first..] {
@@ -354,7 +451,8 @@ const AS_BUILT: Change = &|solid| vec![solid];
 
 /// The bent wall with one street on both sides of it, the same with the upper
 /// one out of reach, or the trial. The upper street of the trial is nearly level
-/// here too.
+/// here too. With a rail the bent wall can only stand over a lower street, which
+/// is out of reach.
 fn scene(which: &str, change: Change) -> Scene {
     let built = |stone: Stone| stone.solids.into_iter().map(|solid| (solid, false));
     let (walls, solids): (_, Vec<(Solid, bool)>) = match which {
@@ -369,16 +467,26 @@ fn scene(which: &str, change: Change) -> Scene {
             let stone = bent().raise(&|at| plain(at) + step(at));
             (vec![bent()], built(stone).collect())
         }
-        "trial" => {
-            let trial = trial::raise(&plain);
-            (trial::walls().to_vec(), trial.solids().collect())
+        "bent open" => {
+            let step = |at: Vec2| if above_bent(at) { 0.0_f32 } else { 2.5 };
+            let stone = bent_open().raise(&|at| plain(at) - step(at));
+            (vec![bent_open()], built(stone).collect())
+        }
+        "trial" | "trial open" => {
+            let edge = if which == "trial" {
+                Edge::Stone
+            } else {
+                Edge::Rail
+            };
+            let trial = trial::raise(&plain, edge);
+            (trial::walls(edge).to_vec(), trial.solids().collect())
         }
         _ => panic!("no scene {which}"),
     };
-    let sides: &[f64] = if which == "bent from below" {
-        &[-1.0]
-    } else {
-        &[1.0, -1.0]
+    let sides: &[f64] = match which {
+        "bent from below" => &[-1.0],
+        "bent open" => &[1.0],
+        _ => &[1.0, -1.0],
     };
     let mut bodies: Vec<(Solid, Option<SupportId>)> = Vec::new();
     for (solid, floor) in solids {
@@ -388,7 +496,7 @@ fn scene(which: &str, change: Change) -> Scene {
             bodies.extend(change(solid).into_iter().map(|s| (s, Some(TOP))));
         }
     }
-    if which == "trial" {
+    if which.starts_with("trial") {
         let fronts = trial::corners([[-235.0, -173.5], [HOUSE_X, -139.1]]);
         bodies.push(((fronts.map(|p| p.to_array()), [50.0, 85.0]), None));
     }
@@ -416,7 +524,9 @@ fn scene(which: &str, change: Change) -> Scene {
             old_boxes: Vec::new(),
             old_prisms: Vec::new(),
         },
-        closed: legs.map(|leg| leg.outline([0.0, 1.0], HALF_M)).collect(),
+        closed: legs
+            .map(|leg| leg.outline([0.0, 1.0], [-HALF_M, HALF_M]))
+            .collect(),
         gate: original_barrier(false),
         sides,
         walls,
@@ -663,7 +773,13 @@ fn leap(scene: &Scene, stretch: Stretch) -> Result<usize, Fault> {
 #[test]
 fn a_body_neither_passes_nor_climbs_any_part_of_a_wall() {
     let mut list = Vec::new();
-    for which in ["bent", "bent from below", "trial"] {
+    for which in [
+        "bent",
+        "bent from below",
+        "bent open",
+        "trial",
+        "trial open",
+    ] {
         let scene = scene(which, AS_BUILT);
         let (mut metres, mut leaps) = (0.0, 0);
         for stretch in stretches(&scene) {
@@ -701,36 +817,39 @@ fn a_body_neither_passes_nor_climbs_any_part_of_a_wall() {
 /// Straight into every corner, at the ends of the walls and beside a buttress.
 #[test]
 fn no_corner_and_no_end_lets_a_body_in() {
-    let scene = scene("trial", AS_BUILT);
     let mut list = Vec::new();
-    for (name, from, to) in [
-        ("the corner in the lane", [-221.8, -155.9], [-220.3, -154.2]),
-        ("the house in the lane", [-223.6, -155.9], [-225.2, -154.2]),
-        ("the corner from above", [-218.4, -152.4], [-219.9, -153.8]),
-        ("beside a buttress", [-222.0, -160.6], [-220.3, -159.0]),
-        ("the head of the stair", [-219.2, -182.4], [-220.0, -180.4]),
-        ("the landing", [-221.2, -182.0], [-222.8, -183.5]),
-        ("its post", [-223.4, -178.4], [-223.1, -180.4]),
-        ("the street at the Cut", [-216.4, -152.7], [-214.8, -151.3]),
-        ("the corner at the Cut", [-212.6, -185.4], [-214.2, -184.1]),
-    ] {
-        let [from, to] = [from, to].map(DVec2::from_array);
-        let mut climber = Climber::new(&scene, from);
-        let mut press = || -> Result<[f64; 2], Fault> {
-            let mut left = f64::MAX;
-            for tick in 0..400 {
-                climber.step(to - from, tick % 130 == 60)?;
-                left = left.min(climber.at.distance(to));
+    for which in ["trial", "trial open"] {
+        let scene = scene(which, AS_BUILT);
+        for (name, from, to) in [
+            ("the corner in the lane", [-221.8, -155.9], [-220.3, -154.2]),
+            ("the house in the lane", [-223.6, -155.9], [-225.2, -154.2]),
+            ("the corner from above", [-218.4, -152.4], [-219.9, -153.8]),
+            ("beside a buttress", [-222.0, -160.6], [-220.3, -159.0]),
+            ("the head of the stair", [-219.2, -182.4], [-220.0, -180.4]),
+            ("the landing", [-221.2, -182.0], [-222.8, -183.5]),
+            ("its post", [-223.4, -178.4], [-223.1, -180.4]),
+            ("the street at the Cut", [-216.4, -152.7], [-214.8, -151.3]),
+            ("the landing at the Cut", [-216.4, -182.3], [-214.8, -183.5]),
+            ("the corner at the Cut", [-212.6, -185.4], [-214.2, -184.1]),
+        ] {
+            let [from, to] = [from, to].map(DVec2::from_array);
+            let mut climber = Climber::new(&scene, from);
+            let mut press = || -> Result<[f64; 2], Fault> {
+                let mut left = f64::MAX;
+                for tick in 0..400 {
+                    climber.step(to - from, tick % 130 == 60)?;
+                    left = left.min(climber.at.distance(to));
+                }
+                Ok([climber.nearest, left])
+            };
+            match press() {
+                // A post stands 6 cm out of its wall.
+                Ok([nearest, left]) if nearest < 0.08 && left < 1.0 => {}
+                Ok([nearest, left]) => list.push(format!(
+                    "{which}, {name}: {nearest:.3} from a wall, {left:.3} from the place"
+                )),
+                Err(fault) => list.push(format!("{which}, {name}: {fault:?}")),
             }
-            Ok([climber.nearest, left])
-        };
-        match press() {
-            // A post stands 6 cm out of its wall.
-            Ok([nearest, left]) if nearest < 0.08 && left < 1.0 => {}
-            Ok([nearest, left]) => list.push(format!(
-                "{name}: {nearest:.3} from a wall, {left:.3} from the place"
-            )),
-            Err(fault) => list.push(format!("{name}: {fault:?}")),
         }
     }
     assert!(list.is_empty(), "{list:#?}");
@@ -786,11 +905,13 @@ fn no_jump_down_the_stair_ends_on_a_wall() {
 
 /// Down a street that falls 5 % a jump comes higher over the ground than from a
 /// stand. That is what the parapet is measured for, so with solids 15 cm lower
-/// the same jumps have to get over. The body cannot run here, only walk.
+/// the same jumps have to get in over the wall. With a rail along the middle of
+/// the wall they end on the stone in front of it, and the next jump from there
+/// would go over. The body cannot run here, only walk.
 #[test]
 fn no_jump_along_a_falling_street_gets_over() {
-    let count = |change: Change| {
-        let scene = scene("bent", change);
+    let count = |which: &str, change: Change| {
+        let scene = scene(which, change);
         let leg = scene.walls[0].legs()[1];
         let way = -leg.way();
         let into = -leg.way().perp();
@@ -824,12 +945,27 @@ fn no_jump_along_a_falling_street_gets_over() {
         }
         (over, highest)
     };
-    let (over, highest) = count(AS_BUILT);
-    let (over_low, _) = count(&|(outline, [bottom, top])| vec![(outline, [bottom, top - 0.15])]);
-    eprintln!("TERRACE_FALL highest={highest:.3} over={over} over_low={over_low}");
-    assert!(highest > 1.12, "{highest}");
-    assert_eq!(over, 0);
-    assert!(over_low > 0);
+    let off = bent().legs()[1].way().perp() * (RAIL[0] + RAIL[1]) * 0.5;
+    let off = off.as_vec2();
+    let aside = |solid: Solid| {
+        let (outline, y) = solid;
+        if is_rail(&solid) {
+            let moved = outline.map(|p| (Vec2::from_array(p) - off).to_array());
+            vec![(moved, y)]
+        } else {
+            vec![solid]
+        }
+    };
+    let aside: Change = &aside;
+    let lower: Change = &|(outline, [bottom, top])| vec![(outline, [bottom, top - 0.15])];
+    for (which, worse) in [("bent", lower), ("bent open", aside)] {
+        let (over, highest) = count(which, AS_BUILT);
+        let (over_worse, _) = count(which, worse);
+        eprintln!("TERRACE_FALL {which} highest={highest:.3} over={over} worse={over_worse}");
+        assert!(highest > 1.12, "{which} {highest}");
+        assert_eq!(over, 0, "{which}");
+        assert!(over_worse > 0, "{which}");
+    }
 }
 
 /// Through an opening of 0.9 m or over a parapet a foot lower the same body does
