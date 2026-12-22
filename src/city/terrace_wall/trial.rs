@@ -14,7 +14,6 @@
 //! below.
 
 use super::*;
-use crate::city::CityMaterials;
 
 /// The fronts of the houses along the lane.
 pub(super) const HOUSE_X: f64 = -225.2;
@@ -78,13 +77,7 @@ const FLOOR: [Area; 3] = [
 /// back from their fronts.
 pub(super) const SLIT: Area = [[HOUSE_X - 0.4, -152.9], [HOUSE_X - 0.05, -152.05]];
 
-/// What the upper street has along the Cut.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Edge {
-    Stone,
-    Rail,
-}
-
+/// With what the upper street has along the Cut.
 pub(super) fn walls(edge: Edge) -> [TerraceWall; 2] {
     let front = End::House([[HOUSE_X, -170.0], [HOUSE_X, -140.0]]);
     [
@@ -320,28 +313,16 @@ pub(in crate::city) fn build(
     let mut count = 0;
     for (solid, _) in trial.solids() {
         count += 1;
-        match as_box(&solid) {
-            Some([lo, hi]) => collision.add_box(lo, hi),
-            None => collision.add_convex_prism(&solid.0, solid.1[0], solid.1[1]),
-        }
+        stop(collision, &solid);
     }
     // For whoever has to know from the log which town a picture shows.
     let word = if edge == Edge::Rail { "open" } else { "yes" };
     eprintln!("TERRACE_WALL {word} solids={count}");
-    let mut spawn = |material: &Handle<StandardMaterial>, data: MeshData, part: &str| {
-        spawn_batch(
-            commands,
-            assets,
-            material,
-            data,
-            format!("Trial terrace {part}"),
-        );
-    };
     for stone in trial.walls {
-        spawn(&materials.fieldstone, stone.faces, "wall");
-        spawn(&materials.paving, stone.copings, "coping");
-        spawn(&materials.timber, stone.oak, "rail");
+        stone.show(commands, assets, materials, "Trial terrace");
     }
-    spawn(&materials.paving, trial.steps, "stair");
-    spawn(&materials.paving, trial.paving, "street");
+    for (data, part) in [(trial.steps, "stair"), (trial.paving, "street")] {
+        let name = format!("Trial terrace {part}");
+        spawn_batch(commands, assets, &materials.paving, data, name);
+    }
 }

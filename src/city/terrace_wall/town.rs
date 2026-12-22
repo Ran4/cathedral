@@ -1,0 +1,467 @@
+//! All the terrace walls of the town, from the lines that its ground is divided by.
+//!
+//! What a wall is like comes from the ground that is there. A low edge gets a kerb.
+//! From a metre on it gets a parapet, and where one sees out over a street, a square
+//! or the water that is an oak rail. High walls have buttresses.
+
+use super::*;
+use cathedral_sim::street_surface::EdgeKind;
+
+#[cfg(test)]
+mod tests;
+
+/// From this fall on a wall has a parapet.
+const FALL_M: f32 = 1.0;
+/// So far out over the lower street the view has to go for a rail.
+const VIEW_M: usize = 6;
+/// Ground so much higher than the upper street shuts it.
+const SHUT_M: f32 = 0.6;
+
+/// A kerb between two parapets, a parapet and a rail are no shorter than this.
+const LEAST_KERB_M: f64 = 2.5;
+const LEAST_PARAPET_M: f64 = 2.2;
+const LEAST_RAIL_M: f64 = 3.3;
+
+/// On a street that falls more than 4 % along the wall a jump gets higher over it.
+const RUN_M: [f32; 2] = [1.12, 4.2];
+const HIGHEST_M: f32 = 1.6;
+/// The fall of a street is taken over so far to both sides.
+const ALONG_M: f64 = 1.0;
+
+/// A buttress to so much of a straight part that is no shorter than the second.
+const BAY_M: f64 = 6.5;
+const LEAST_BAY_M: f64 = 4.0;
+/// The walls that have buttresses, and those that have large ones and a course.
+const PROPPED_M: f32 = 2.0;
+const GREAT_M: f32 = 3.6;
+const GREAT_BUTTRESS_M: [f64; 2] = [1.0, 0.8];
+/// What a buttress leaves of the lower street, and between it and another wall.
+const PASS_M: usize = 4;
+const CLEAR_M: f64 = 1.5;
+/// The ground at its foot is no more uneven than this. A stair is.
+const EVEN_M: f32 = 0.25;
+
+/// No stone is cut shorter than this for the end of another wall.
+const LEAST_STONE_M: f64 = 0.5;
+
+/// An end this close to a house or to another line stands at it.
+const NEAR_M: f64 = 0.06;
+/// An end meets a face square enough to be cut along it.
+const SQUARE: f64 = 0.55;
+
+/// The houses that the walls stand between and the ground with its steps.
+pub(super) struct Town<'a> {
+    houses: Vec<(&'a [Xz], [DVec2; 2])>,
+    ground: Ground<'a>,
+}
+
+impl<'a> Town<'a> {
+    pub fn new(houses: &'a [Vec<Xz>], ground: Ground<'a>) -> Self {
+        let around = |ring: &'a Vec<Xz>| {
+            let pick = |pick: fn(DVec2, DVec2) -> DVec2| {
+                let corners = ring.iter().copied().map(DVec2::from_array);
+                corners.reduce(pick).unwrap()
+            };
+            (ring.as_slice(), [pick(DVec2::min), pick(DVec2::max)])
+        };
+        Self {
+            houses: houses.iter().map(around).collect(),
+            ground,
+        }
+    }
+
+    fn built(&self, p: DVec2) -> bool {
+        self.houses
+            .iter()
+            .any(|(ring, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all() && inside(ring, p))
+    }
+
+    /// How many metres one sees out from a wall, over ground no higher than `upper`.
+    fn view(&self, from: DVec2, out: DVec2, upper: f32, most: usize) -> usize {
+        let shut = (1..=most).find(|&metres| {
+            let p = from + out * metres as f64;
+            self.built(p) || (self.ground)(p.as_vec2()) > upper + SHUT_M
+        });
+        shut.map_or(most, |metres| metres - 1)
+    }
+}
+
+fn inside(ring: &[Xz], p: DVec2) -> bool {
+    let next = ring.iter().cycle().skip(1);
+    let crossed = ring.iter().zip(next).filter(|(a, b)| {
+        (a[1] > p.y) != (b[1] > p.y) && p.x < (b[0] - a[0]) * (p.y - a[1]) / (b[1] - a[1]) + a[0]
+    });
+    crossed.count() % 2 == 1
+}
+
+/// How far a place is from a straight part.
+fn away(p: DVec2, a: DVec2, b: DVec2) -> f64 {
+    let along = b - a;
+    let share = (p - a).dot(along) / along.length_squared();
+    p.distance(a + along * share.clamp(0.0, 1.0))
+}
+
+/// Each line as a wall that ends at the houses and at the other walls it runs up to.
+/// The lower ground is on the left of a line.
+pub(super) fn walls(lines: &[Vec<Xz>], houses: &[Vec<Xz>]) -> Vec<TerraceWall> {
+    let wall = |(number, line): (usize, &Vec<Xz>)| TerraceWall {
+        line: line.clone(),
+        ends: [true, false].map(|first| meets(lines, number, first, houses)),
+        buttresses: Vec::new(),
+        open: Vec::new(),
+    };
+    lines.iter().enumerate().map(wall).collect()
+}
+
+fn parts(ring: &[Xz]) -> impl Iterator<Item = [DVec2; 2]> {
+    ring.windows(2).map(|w| [w[0], w[1]].map(DVec2::from_array))
+}
+
+fn meets(lines: &[Vec<Xz>], number: usize, first: bool, houses: &[Vec<Xz>]) -> End {
+    let line = &lines[number];
+    let [at, before] = if first {
+        [line[0], line[1]]
+    } else {
+        [line[line.len() - 1], line[line.len() - 2]]
+    }
+    .map(DVec2::from_array);
+    let out = (at - before).normalize();
+    // The face it meets most squarely, and how square that is.
+    let squarest = |faces: &mut dyn Iterator<Item = [DVec2; 2]>| {
+        let near = faces.filter(|&[a, b]| a != b && away(at, a, b) < NEAR_M);
+        let square = near.map(|[a, b]| (out.perp_dot((b - a).normalize()).abs(), [a, b]));
+        square.max_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let cut = |(square, face): (f64, [DVec2; 2])| {
+        if square > SQUARE {
+            End::House(face.map(|p| p.to_array()))
+        } else {
+            // On until the whole width is at the face, or nearly so.
+            End::On((HALF_M * (1.0 - square * square).sqrt() / square).min(2.0 * HALF_M))
+        }
+    };
+
+    let mut faces = houses.iter().flat_map(|ring| {
+        let last = [ring[ring.len() - 1], ring[0]].map(DVec2::from_array);
+        parts(ring).chain([last])
+    });
+    if let Some(found) = squarest(&mut faces) {
+        return cut(found);
+    }
+    let others = || (0..).zip(lines).filter(move |&(other, _)| other != number);
+    let ends = |other: &[Xz]| {
+        [other[0], other[other.len() - 1]].map(|p| at.distance(DVec2::from_array(p)) < NEAR_M)
+    };
+    let passes = |other: &[Xz]| ends(other) == [false; 2];
+    let through = others().filter(|(_, other)| passes(other));
+    let found = squarest(&mut through.flat_map(|(_, other)| parts(other)));
+    // Where only ends meet, the first of them goes on round the corner.
+    let sharing = || others().filter(|(_, other)| !passes(other));
+    let found = found.or_else(|| {
+        let earlier = sharing().filter(|&(other, _)| other < number);
+        squarest(&mut earlier.flat_map(|(_, other)| parts(other)))
+    });
+    let Some((square, [a, b])) = found else {
+        return if sharing().next().is_some() {
+            End::On(HALF_M)
+        } else {
+            End::Post
+        };
+    };
+    // At the side of the other wall that this one comes from.
+    let across = (b - a).normalize().perp();
+    let side = across * HALF_M * across.dot(-out).signum();
+    cut((square, [a + side, b + side]))
+}
+
+/// The holes that the walls take out of the ground, each with what the ground meets
+/// along its sides. They are as wide as the walls and end where they do, a little
+/// inside a house. `houses` are the outlines that the ground ends at.
+pub(in crate::city) fn holes(
+    lines: &[Vec<Xz>],
+    houses: &[Vec<Xz>],
+) -> Vec<([Xz; 4], [EdgeKind; 4])> {
+    let hole = |leg: Leg| {
+        let corners = [(0.0, -HALF_M), (1.0, -HALF_M), (1.0, HALF_M), (0.0, HALF_M)];
+        let sides = [
+            EdgeKind::Wall,
+            EdgeKind::Wall,
+            EdgeKind::Drop,
+            EdgeKind::Wall,
+        ];
+        let corners = corners.map(|(share, out)| leg.at(share, out).to_array());
+        (corners, sides)
+    };
+    let walls = walls(lines, houses);
+    walls.iter().flat_map(TerraceWall::legs).map(hole).collect()
+}
+
+/// Where other walls end at a straight part, for the street beside it steps there. The
+/// cut is where the higher of the two parts has gone past the whole of that wall.
+fn stops(leg: &Leg, others: &[&[Xz]]) -> Vec<f64> {
+    let [a, b] = leg.0.map(|joint| joint.at);
+    let way = leg.way();
+    let mut found = Vec::new();
+    for line in others {
+        let last = line.len() - 1;
+        for (end, next) in [(0, 1), (last, last - 1)] {
+            let [at, next] = [line[end], line[next]].map(DVec2::from_array);
+            let from = (next - at).normalize();
+            // How its own upper side lies along this wall.
+            let up = if end == 0 { from } else { -from }.perp().dot(way);
+            if away(at, a, b) < NEAR_M && up.abs() > SQUARE {
+                let side = from.dot(way.perp()).signum();
+                found.push(((at - a).dot(way) - side * HALF_M / up) / leg.length());
+            }
+        }
+    }
+    found.sort_by(f64::total_cmp);
+    let mut before = 0.0;
+    found.retain(|&share| {
+        let room = (share - before).min(1.0 - share) * leg.length() >= LEAST_STONE_M;
+        if room {
+            before = share;
+        }
+        room
+    });
+    found
+}
+
+/// What decides how a piece is built.
+struct Place {
+    leg: usize,
+    span: [f64; 2],
+    length: f64,
+    /// The least and the greatest fall along it.
+    fall: [f32; 2],
+    /// Does a rail do, and has it a view?
+    open: bool,
+    height: f32,
+    edge: Edge,
+}
+
+impl Place {
+    fn new(number: usize, leg: &Leg, span: [f64; 2], town: &Town) -> Self {
+        let extent = |ys: [f32; 3]| {
+            [f32::min, f32::max]
+                .map(|pick: fn(f32, f32) -> f32| ys.into_iter().reduce(pick).unwrap())
+        };
+        // A jump comes from the highest ground below, and a body falls to the lowest.
+        let at = samples(leg.length(), span);
+        let falls = at.iter().map(|&share| {
+            let [low, up] = [-1.0, 1.0].map(|side| extent(leg.beside(share, side, town.ground)));
+            [up[1] - low[1], (up[1] - low[0]).max(low[1] - up[0])]
+        });
+        let [least, most] = falls
+            .reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
+            .unwrap();
+        let share = (span[0] + span[1]) * 0.5;
+        let upper = leg.highest(share, town.ground);
+        let view = town.view(leg.at(share, 0.0), -leg.way().perp(), upper, VIEW_M);
+        let highest = at.iter().map(|&share| leg.highest(share, town.ground));
+        let stepped = stepped(&highest.collect::<Vec<_>>());
+        // How the upper street falls along the wall, as far as this part goes. Up on
+        // the next terrace nobody comes running from.
+        let step = ALONG_M / leg.length();
+        let slopes = [(share - step).max(0.0), (share + step).min(1.0)].map(|other| {
+            let rise = (leg.highest(other, town.ground) - upper).abs();
+            if rise > JUMP_M {
+                0.0
+            } else {
+                rise / ((other - share).abs() * leg.length()) as f32
+            }
+        });
+        let slope = slopes[0].max(slopes[1]);
+        Self {
+            leg: number,
+            span,
+            length: leg.length() * (span[1] - span[0]),
+            fall: [least, most],
+            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped,
+            height: (RUN_M[0] + RUN_M[1] * slope).clamp(PARAPET_M, HIGHEST_M),
+            edge: if most < FALL_M {
+                Edge::Kerb
+            } else {
+                Edge::Stone
+            },
+        }
+    }
+}
+
+/// Runs of places that are alike, as the first one and the one after the last.
+fn runs(places: &[Place], alike: impl Fn(&Place) -> bool) -> Vec<([usize; 2], bool)> {
+    let mut from = 0;
+    let chunks = places.chunk_by(|a, b| alike(a) == alike(b));
+    let run = |run: &[Place]| {
+        from += run.len();
+        ([from - run.len(), from], alike(&run[0]))
+    };
+    chunks.map(run).collect()
+}
+
+fn length(places: &[Place]) -> f64 {
+    places.iter().map(|place| place.length).sum()
+}
+
+/// Leave no run too short to look like something that was meant. A short parapet
+/// grows, and only then are the kerbs measured that are left between them.
+fn choose(places: &mut [Place]) {
+    let low = |place: &Place| place.edge == Edge::Kerb;
+    let count = places.len();
+    for ([mut from, mut to], kerb) in runs(places, low) {
+        while !kerb && length(&places[from..to]) < LEAST_PARAPET_M && (from > 0 || to < count) {
+            from = from.saturating_sub(1);
+            to = (to + 1).min(count);
+        }
+        if !kerb {
+            places[from..to]
+                .iter_mut()
+                .for_each(|place| place.edge = Edge::Stone);
+        }
+    }
+    for ([from, to], kerb) in runs(places, low) {
+        let whole = from == 0 && to == count;
+        let least = if from == 0 || to == count {
+            POSTS_M
+        } else {
+            LEAST_KERB_M
+        };
+        if kerb && !whole && length(&places[from..to]) < least {
+            places[from..to]
+                .iter_mut()
+                .for_each(|place| place.edge = Edge::Stone);
+        }
+    }
+    let open = |place: &Place| place.edge != Edge::Kerb && place.open;
+    for ([from, to], open) in runs(places, open) {
+        if open && length(&places[from..to]) >= LEAST_RAIL_M {
+            places[from..to]
+                .iter_mut()
+                .for_each(|place| place.edge = Edge::Rail);
+        }
+    }
+}
+
+/// The buttresses of one straight part: how far along it, and how large.
+fn props(leg: &Leg, places: &[Place], town: &Town, others: &[[DVec2; 2]]) -> Vec<(f64, [f64; 2])> {
+    if leg.length() < LEAST_BAY_M {
+        return Vec::new();
+    }
+    let count = (leg.length() / BAY_M).round().max(1.0);
+    let fits = |k: usize| {
+        let share = (k as f64 + 0.5) / count;
+        let place = places.iter().find(|place| share <= place.span[1])?;
+        if place.fall[0] < PROPPED_M || place.edge == Edge::Kerb {
+            return None;
+        }
+        let size = if place.fall[0] < GREAT_M {
+            BUTTRESS_M
+        } else {
+            GREAT_BUTTRESS_M
+        };
+        let out = -leg.way().perp();
+        let middle = leg.at(share, 0.0);
+        let upper = leg.highest(share, town.ground);
+        let front = middle + out * (HALF_M + size[1]);
+        let clear = others.iter().all(|&[a, b]| away(front, a, b) > CLEAR_M);
+        // The ground round its foot, as far as a body beside it.
+        let foot = [-1.0, 0.0, 1.0].into_iter().flat_map(|along| {
+            [0.1, 0.7, 1.3].map(|far| middle + leg.way() * along + out * (HALF_M + far))
+        });
+        let [low, high] = foot
+            .map(|p| (town.ground)(p.as_vec2()))
+            .fold([f32::MAX, f32::MIN], |[low, high], y| {
+                [low.min(y), high.max(y)]
+            });
+        let stands =
+            clear && high - low < EVEN_M && town.view(middle, out, upper, PASS_M) == PASS_M;
+        stands.then_some((share * leg.length(), size))
+    };
+    (0..count as usize).filter_map(fits).collect()
+}
+
+/// Add one of the walls to `stone`, on the ground as it is with the walls in it.
+/// Returns where its buttresses are.
+fn raise(
+    stone: &mut Stone,
+    walls: &[TerraceWall],
+    number: usize,
+    town: &Town,
+) -> Vec<(usize, f64)> {
+    let wall = &walls[number];
+    let legs = wall.legs();
+    let all = walls.iter().enumerate();
+    let others = all.filter(|&(other, _)| other != number);
+    let others: Vec<&[Xz]> = others.map(|(_, other)| other.line.as_slice()).collect();
+    let mut places: Vec<Place> = Vec::new();
+    for (i, leg) in legs.iter().enumerate() {
+        let spans = divide(i, leg, &stops(leg, &others)).into_iter();
+        places.extend(spans.map(|span| Place::new(i, leg, span, town)));
+    }
+    choose(&mut places);
+    let piece = |place: &Place| {
+        let height = if place.edge == Edge::Kerb {
+            KERB_M
+        } else {
+            place.height
+        };
+        let leg = &legs[place.leg];
+        let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, town.ground);
+        piece.course = place.edge != Edge::Kerb && place.fall[0] >= GREAT_M;
+        piece
+    };
+    wall.build(stone, &legs, places.iter().map(piece).collect());
+
+    let others: Vec<[DVec2; 2]> = others.into_iter().flat_map(parts).collect();
+    let mut buttresses = Vec::new();
+    for places in places.chunk_by(|a, b| a.leg == b.leg) {
+        let number = places[0].leg;
+        let leg = &legs[number];
+        for (along, size) in props(leg, places, town, &others) {
+            stone.buttress(leg, along, size, town.ground);
+            buttresses.push((number, along));
+        }
+    }
+    buttresses
+}
+
+/// The stone of all the walls, which get their buttresses. The kerbs are its
+/// `floors`.
+pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
+    let mut stone = Stone::default();
+    for number in 0..walls.len() {
+        walls[number].buttresses = raise(&mut stone, walls, number, town);
+    }
+    stone
+}
+
+/// `ground` is the town with the steps between its terraces, and `houses` are the
+/// outlines that `holes` was given.
+#[allow(dead_code)] // Nobody has the lines of the town yet.
+pub(in crate::city) fn build(
+    commands: &mut Commands,
+    assets: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    collision: &mut CollisionWorld,
+    lines: &[Vec<Xz>],
+    houses: &[Vec<Xz>],
+    ground: &dyn Fn(Vec2) -> f32,
+) {
+    let mut walls = walls(lines, houses);
+    let stone = stone(&mut walls, &Town::new(houses, ground));
+    // A kerb is only stepped up on when it comes before the walls.
+    for solid in stone.floors.iter().chain(&stone.solids) {
+        stop(collision, solid);
+    }
+    eprintln!(
+        "TERRACE_TOWN walls={} buttresses={} kerbs={} solids={}",
+        walls.len(),
+        walls
+            .iter()
+            .map(|wall| wall.buttresses.len())
+            .sum::<usize>(),
+        stone.floors.len(),
+        stone.solids.len()
+    );
+    stone.show(commands, assets, materials, "Terrace");
+}
