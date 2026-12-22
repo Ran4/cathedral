@@ -1,5 +1,5 @@
-//! What the private picture host and the tests need around the city on one of
-//! the four terrains: its gate, a clock without an engine and the builders.
+//! What the private picture host and the tests need around the city on either
+//! terrain: its gate, a clock without an engine and the builders.
 use super::{Profile, Terrain, View, navigation, w};
 use crate::{
     city::{gates, plan},

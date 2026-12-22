@@ -300,7 +300,7 @@ fn river_blocker(y: f32) -> SolidBox {
 fn river_fixed_ticks_retain_changing_faces_and_release_the_active_gate_both_ways() {
     use crate::controller::{self, ControllerInput, PlayerController};
     use bevy::time::{Fixed, Time};
-    // Isolate N and the fitted River station shared by A and B. The host
+    // Isolate N and the fitted River station. The host
     // tests the complete corridor and the timing of the physical mechanism.
     for y in [0., 0.8] {
         let q = vec2(RIVER_X, -94.625);

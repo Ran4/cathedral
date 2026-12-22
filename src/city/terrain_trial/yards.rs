@@ -1,9 +1,7 @@
 //! Level ground below the gates and the wells of the terraced city.
 //!
-//! On the hills before it every gate stands on a level place of the terrain, and
-//! these six wells stand nearly level. The terraces are fitted to their streets,
-//! and there the ground slopes below all of them. The other wells have a level of
-//! their own in `street_ground`.
+//! The terraces are fitted to their streets, and the ground slopes below all of
+//! them. The other wells have a level of their own in `street_ground`.
 
 use super::{Profile, Terrain};
 use crate::city::{

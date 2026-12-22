@@ -99,8 +99,7 @@ fn sample(field: Terrain, at: Vec2) -> [f32; 3] {
 }
 
 /// The division of the streets with the raised banks of the Cut. No height is part
-/// of it, so every profile has the same one but the terraced city, whose streets end
-/// at its walls.
+/// of it. The streets of the terraced city end at its walls.
 pub(super) fn streets(profile: Profile) -> &'static StreetGround {
     static STREETS: OnceLock<StreetGround> = OnceLock::new();
     if profile == Profile::City {
@@ -142,7 +141,7 @@ impl View {
         }
     }
 
-    /// Any of the four cities.
+    /// Either of the two cities.
     #[cfg(test)]
     pub(crate) fn town(profile: Profile, closed: bool) -> Self {
         Self {

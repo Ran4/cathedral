@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 mod census;
 mod host;
-pub(crate) mod input;
+mod input;
 
 fn directory(key: &str) -> PathBuf {
     let dir = PathBuf::from(

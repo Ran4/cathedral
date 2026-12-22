@@ -3,7 +3,7 @@
 use super::directory;
 use bevy::math::Vec3;
 
-fn data(name: &str) -> String {
+pub(super) fn data(name: &str) -> String {
     let parent = directory("CATHEDRAL_TERRAIN_INPUT");
     let path = parent.join(name);
     assert_eq!(path.canonicalize().unwrap(), path);

@@ -1,5 +1,5 @@
 //! What is drawn and how high, by name and four-metre cell. The table from the
-//! flat city is compared with the one from the hills afterwards, so nothing can
+//! flat city is compared with the one from the terraces afterwards, so nothing can
 //! keep its old height unseen. A mesh whose data has left for the renderer is
 //! listed without heights.
 

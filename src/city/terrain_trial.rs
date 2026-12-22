@@ -1,6 +1,6 @@
 //! The city on the ground that it stands on. The terraced city is in the game.
-//! The level one is there without this view, as it always was. The two hills
-//! before the terraces are only for tests and pictures.
+//! The level one is there without this view, as it always was. Tests and pictures
+//! build it with one.
 
 use super::{gates, plan, wall_ground as w};
 use bevy::{prelude::*, transform::TransformSystems};

@@ -6,8 +6,8 @@ use crate::city;
 #[test]
 fn a_washing_line_between_two_terraces_is_not_too_steep() {
     let mut steep = Vec::new();
-    // The floors, the ends over them and the length: one line on B and the five
-    // of the terraced city.
+    // The floors, the ends over them and the length: one line that was on a hill
+    // before the terraces, and the five of the terraced city.
     for (id, lifts, local, length) in [
         ("omb_i0227", [3.3158, 1.5739], [5.0, 4.6], 5.75),
         ("omb_f0239", [12.557, 13.765], [4.5, 4.9], 4.95),
@@ -51,8 +51,8 @@ fn a_washing_line_goes_no_higher_than_the_eaves_of_the_lower_house() {
     const { assert!(UNDER_EAVES < 2.0 * city::BUILDING_FLOOR_HEIGHT) };
 }
 
-/// The steepest line on A, one right below the limit in the terraced city and
-/// one in the level city.
+/// One not far below the limit, one right below it in the terraced city and one in the
+/// level city.
 #[test]
 fn a_washing_line_that_is_not_too_steep_stays_where_it_was() {
     for (lifts, local, length) in [
