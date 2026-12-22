@@ -90,9 +90,16 @@ impl View {
 }
 
 /// The two ends of a washing line, from the floors of its two houses, the
-/// heights over them and the length on the map.
-fn fasten(lifts: [f32; 2], local: [f32; 2], _length: f32) -> [f32; 2] {
-    std::array::from_fn(|i| lifts[i] + local[i])
+/// heights over them and the length on the map. Where the line would hang too
+/// steep, its end on the lower house goes up the wall.
+fn fasten(lifts: [f32; 2], local: [f32; 2], length: f32) -> [f32; 2] {
+    let mut ends: [f32; 2] = std::array::from_fn(|i| lifts[i] + local[i]);
+    let low = usize::from(ends[1] < ends[0]);
+    let wanted = ends[1 - low] - STEEPEST * length;
+    if ends[low] < wanted {
+        ends[low] = wanted.min(lifts[low] + UNDER_EAVES);
+    }
+    ends
 }
 
 /// Two houses on a yard can stand on two terraces. As drawn, the line between
