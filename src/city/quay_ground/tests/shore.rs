@@ -402,6 +402,11 @@ fn the_river_alone_is_the_same_as_the_river_beside_the_street() {
         };
         assert_eq!(bed(&alone.surface), bed(&s.surface));
 
+        // The host draws the land, unless the bank had to be raised above it.
+        let earth = &alone.tops.groups[&dry::FinishMaterial::Ground].positions;
+        let inland = earth.iter().any(|p| p[0] > -402.);
+        assert_eq!(inland, model == Model::Flat);
+
         let mut world = CollisionWorld::default();
         alone.add_solids(&mut world);
         let count = world.solid_footprints_in_band(-10., 20.).len();

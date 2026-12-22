@@ -82,12 +82,13 @@ pub(super) fn solid(part: Part) -> Option<SolidId> {
 pub(crate) struct Serle {
     pub surface: StreetSurface,
     pub quay: QuayFit,
-    tops: dry::TerrainMesh,
+    pub(super) tops: dry::TerrainMesh,
 }
 
 impl Serle {
     /// Ask for the bare ground, on level terrain too. A bank which is not
-    /// yet at the height of the decks is raised here.
+    /// yet at the height of the decks is raised here, and only then is the
+    /// strip of land drawn, over the lower ground of the host.
     pub(in crate::city) fn new(ground: &dyn Fn(Vec2) -> f32) -> Self {
         let landings = Reach::ALL.map(keys);
         let quay = plan(&QuayInput {
@@ -108,7 +109,8 @@ impl Serle {
             edge: 3000,
             link: 3000,
         });
-        let surface = lay(&quay, &bed, ground);
+        let raised = ground(Vec2::new(BANK_X as f32, 0.)) == WaterRef::SERLE.deck_y() as f32;
+        let surface = lay(&quay, &bed, ground, raised);
         let sides = quay.sides(&surface).unwrap();
         let view = SurfaceView {
             surface: &surface,
@@ -116,18 +118,19 @@ impl Serle {
         };
         Self {
             quay: fit(&quay, &view).unwrap(),
-            tops: finish(&quay, &bed, &view),
+            tops: finish(&quay, &bed, &view, raised),
             surface,
         }
     }
 
+    /// What is left is the surface that the player's solver walks on.
     #[allow(dead_code)] // Called from `build_city` in the private picture host.
     pub(in crate::city) fn spawn(
         self,
         commands: &mut Commands,
         meshes: &mut Assets<Mesh>,
         materials: &CityMaterials,
-    ) {
+    ) -> StreetSurface {
         let parts = self.quay.batches;
         for (material, data) in [
             (&materials.timber, parts.timber),
@@ -148,6 +151,7 @@ impl Serle {
         let mut water = MeshData::default();
         add_surface_quad(&mut water, x0, x1, z0, z1, world_y as f32, 18.);
         spawn_batch(commands, meshes, &materials.water, water, "The Serle");
+        self.surface
     }
 
     /// The sheds, the timber and the cranes. The bed is no box: only the
@@ -170,7 +174,7 @@ impl Serle {
     }
 }
 
-fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32) -> StreetSurface {
+fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32, raised: bool) -> StreetSurface {
     let [lo, hi] = bed::SHORE_Z;
     let inland = [[BANK_X, hi], [BACK_X, hi], [BACK_X, lo], [BANK_X, lo]];
     let [low, high] = bed.shore();
@@ -179,7 +183,6 @@ fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32) -> StreetSurfac
     strip.extend(high);
     strip.push(EdgeRef::forward(1));
     let seats = bed.flat_pads([1, 2]);
-    let raised = ground(Vec2::new(BANK_X as f32, 0.)) == WaterRef::SERLE.deck_y() as f32;
     quay.with_input(|wood| {
         let mut patches = wood.patches.to_vec();
         patches.push(Patch {
@@ -215,20 +218,29 @@ fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32) -> StreetSurfac
     .unwrap()
 }
 
-/// Only the bed belongs to the terrain here. The timber draws itself.
-fn finish(quay: &QuayPlan, bed: &Bed, view: &SurfaceView<'_>) -> dry::TerrainMesh {
+/// The bed belongs to the terrain here, with a bank that had to be raised.
+/// The timber draws itself.
+fn finish(quay: &QuayPlan, bed: &Bed, view: &SurfaceView<'_>, raised: bool) -> dry::TerrainMesh {
     let surface = view.surface;
     let mut patches: Vec<_> = quay
         .platforms()
-        .map(|(_, support, patch)| (support, patch))
-        .chain([(LAND, 1)])
-        .map(|(support, patch)| dry::PatchFinish {
+        .map(|(_, support, patch)| dry::PatchFinish {
             support,
             patch,
             owner: dry::TopOwner::External,
             material: dry::FinishMaterial::Ground,
         })
         .collect();
+    patches.push(dry::PatchFinish {
+        support: LAND,
+        patch: 1,
+        owner: if raised {
+            dry::TopOwner::External
+        } else {
+            dry::TopOwner::Terrain
+        },
+        material: dry::FinishMaterial::Ground,
+    });
     patches.extend(
         bed.finishes()
             .map(|(support, patch, material)| dry::PatchFinish {
