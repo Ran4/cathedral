@@ -25,16 +25,6 @@ pub(crate) fn steps() -> Option<Stairs> {
     })
 }
 
-/// The same for the houses, until they ask for [`steps`] too. They then stand
-/// on the ground of the wrong street, so the others are refused.
-#[allow(dead_code)]
-pub(crate) fn stair() -> bool {
-    steps().is_some_and(|which| {
-        assert_eq!(which, Stairs::WestApproach, "the houses know no others");
-        true
-    })
-}
-
 /// How far a steeper hill for pictures rises above proposal A, if it is asked
 /// for by the height of the church in metres. A process has one hill or none.
 pub(crate) fn hill() -> Option<String> {

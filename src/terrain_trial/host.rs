@@ -92,7 +92,7 @@ impl Still {
 /// height is over the ground under the camera (`mark`) or in the world (`fast`).
 /// Today's city has no view, and its ground is at zero.
 fn stills(town: Option<&View>, closed: bool) -> VecDeque<Still> {
-    let text = data(town.map_or("kameror.tsv", |_| "kameror-stad.tsv"));
+    let text = data("kameror-stad.tsv");
     let mut lines = text.lines();
     let head = lines.next().unwrap();
     // A table may leave out the columns for the camera's own light and haze.
