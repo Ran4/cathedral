@@ -68,6 +68,8 @@ impl Delivery {
 #[derive(Resource)]
 pub(crate) struct View {
     pub(crate) closed: bool,
+    /// The gate and the level ground it stands on.
+    pub(crate) river: w::stand::River,
     pub(super) nav: NavData,
     delivery: &'static Delivery,
     mask: render::Mask,
@@ -94,8 +96,10 @@ impl View {
         let mask = render::Mask::from_site(&delivery.site);
         assert_eq!(delivery.site.scope, Scope::Display);
         assert_eq!(delivery.houses().count(), 14);
+        let field = Terrain::new(profile).unwrap();
         Self {
             closed,
+            river: w::stand::river(&plan::load(), &field),
             nav,
             delivery,
             mask,
@@ -110,7 +114,7 @@ impl View {
     }
     pub(super) fn lift(&self, id: &str) -> Option<f32> {
         if matches!(id, "gate_river_1" | "gate_river_2") {
-            return Some(self.site().gate.bottom_y);
+            return Some(self.river.gate.bottom_y);
         }
         if let Some(town) = &self.heights {
             return Some(town.lift(id));

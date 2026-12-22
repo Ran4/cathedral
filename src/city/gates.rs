@@ -359,7 +359,7 @@ pub(super) fn animate_gate_mechanisms(
             + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * runtime.river_bar.value;
         #[cfg(test)]
         let y = if let Some(view) = view.as_deref() {
-            let bar = view.site().gate.bar.unwrap();
+            let bar = view.river.gate.bar.unwrap();
             match runtime.river_bar.value {
                 0. => bar.locked_y,
                 1. => bar.raised_y,
