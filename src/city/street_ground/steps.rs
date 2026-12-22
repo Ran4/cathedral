@@ -297,9 +297,9 @@ pub(in crate::city) fn build_steps(
         collision_world.add_convex_prism(&outline, bottom, top);
     }
     for (material, data, name) in [
-        (&materials.limestone, stone.light, "Church stairs"),
-        (&materials.paving, stone.paving, "Street stairs"),
-        (&materials.fieldstone, stone.sides, "Stair sides"),
+        (&materials.limestone, stone.light, "Terrace stairs to the church"),
+        (&materials.paving, stone.paving, "Terrace stairs"),
+        (&materials.fieldstone, stone.sides, "Terrace stair sides"),
     ] {
         spawn_batch(commands, mesh_assets, material, data, name);
     }
