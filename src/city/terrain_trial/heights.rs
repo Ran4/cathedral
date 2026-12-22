@@ -113,6 +113,7 @@ impl Heights {
                 Profile::Flat => 0.,
                 Profile::A => a,
                 Profile::B => b,
+                Profile::City => panic!("the table has no lifts for the terraced city"),
             };
             assert!(lifts.insert(row[0].to_owned(), lift).is_none(), "{line}");
         }
@@ -182,6 +183,7 @@ fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
         Profile::Flat => return BTreeMap::new(),
         Profile::A => 1,
         Profile::B => 2,
+        Profile::City => panic!("the table has no landings for the terraced city"),
     };
     let mut lines = text.lines();
     assert_eq!(
@@ -331,6 +333,7 @@ fn every_building_has_one_lift_and_the_level_city_has_none() {
                 Profile::Flat => 0.,
                 Profile::A => 16.4,
                 Profile::B => 19.4,
+                Profile::City => unreachable!(),
             }
         );
         assert_eq!(town.town_lift("gate_river_1"), town.river.gate.bottom_y);

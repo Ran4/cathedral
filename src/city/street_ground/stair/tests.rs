@@ -40,7 +40,7 @@ fn city(model: Model) -> &'static City {
     let cell = match model {
         Model::A => &A,
         Model::B => &B,
-        Model::Flat => panic!("there is nothing to climb"),
+        Model::Flat | Model::City => panic!("there is nothing to climb"),
     };
     cell.get_or_init(|| {
         let field = Terrain::new(model).unwrap();

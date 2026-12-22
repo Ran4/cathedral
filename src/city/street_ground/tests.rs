@@ -128,7 +128,7 @@ fn known_bank(model: Model, [x, z]: Xz) -> bool {
 /// longer than in the game, which is enough with A.
 fn known_ramp(model: Model, i: usize) -> bool {
     match model {
-        Model::Flat | Model::A => false,
+        Model::Flat | Model::A | Model::City => false,
         Model::B => i == 0 || i == 5,
     }
 }
