@@ -11,6 +11,9 @@ use bevy::{math::vec3, prelude::*};
 use std::f32::consts::TAU;
 
 const REACH: f32 = 2_000.;
+/// In a city with a view the land goes on until it meets the horizon. An eye on the
+/// cathedral's terrace is 32 m up and would see past the edge of anything nearer.
+const FAR: f32 = 10_000.;
 const SOIL: f32 = -0.035;
 
 pub(in crate::city) fn extend_ground(
@@ -96,7 +99,7 @@ fn beyond(view: &View) -> MeshData {
     let (x0, x1) = (GROUND_MIN_X, GROUND_MAX_X);
     let (z0, z1) = (GROUND_MIN_Z, GROUND_MAX_Z);
     let mut xs = points(x0, x1);
-    xs.push(x1 + REACH);
+    xs.push(x1 + FAR);
 
     let mut sheet = MeshData::default();
     let mut lay = |xs: &[f32], zs: &[f32]| {
@@ -127,13 +130,13 @@ fn beyond(view: &View) -> MeshData {
             }
         }
     };
-    lay(&[x0 - REACH, x0], &[z0, z1]);
-    lay(&[x1, x1 + REACH], &points(z0, z1));
+    lay(&[x0 - FAR, x0], &[z0, z1]);
+    lay(&[x1, x1 + FAR], &points(z0, z1));
     // Past both ends of the plan the river has all beyond the bank.
     xs.retain(|&x| x > BANK_X);
     xs.insert(0, BANK_X);
-    lay(&xs, &[z0 - REACH, z0]);
-    lay(&xs, &[z1, z1 + REACH]);
+    lay(&xs, &[z0 - FAR, z0]);
+    lay(&xs, &[z1, z1 + FAR]);
     sheet
 }
 
@@ -156,8 +159,8 @@ fn the_land_beyond_leaves_the_river_its_own_country() {
         }
         // The two sides whole, and both ends from the bank eastwards.
         let plan = f64::from(GROUND_MAX_Z - GROUND_MIN_Z);
-        let ends = f64::from(GROUND_MAX_X + REACH - BANK_X);
-        let want = f64::from(REACH) * 2. * (plan + ends);
+        let ends = f64::from(GROUND_MAX_X + FAR - BANK_X);
+        let want = f64::from(FAR) * 2. * (plan + ends);
         assert!((area - want).abs() < 20., "{area} {want}");
     }
 }
