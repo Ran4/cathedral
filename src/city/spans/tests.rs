@@ -1,0 +1,296 @@
+use super::{
+    SUNK,
+    arcades::square_arcades,
+    bridges::{doorstep, piers},
+    footing,
+    galleries::{Part, plan_galleries},
+    hoists::plan_gantries,
+    ropewalk,
+    yard_stairs::{Flight, plan_yard_stairs},
+};
+use crate::city::{door_edges, plan, polygon_center, stable_hash};
+use bevy::prelude::*;
+use std::collections::HashMap;
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.001
+}
+
+/// A tilted city. Each house stands at the ground under its middle, up to
+/// 0.3 m off it, so neighbours never quite agree.
+struct Hill {
+    grade: Vec2,
+    lifts: HashMap<String, f32>,
+}
+
+impl Hill {
+    fn new(grade: Vec2) -> Self {
+        let lifts = plan::load()
+            .buildings
+            .iter()
+            .map(|building| {
+                let off = if grade == Vec2::ZERO {
+                    0.0
+                } else {
+                    (stable_hash(&building.id) % 61) as f32 / 100.0 - 0.3
+                };
+                let middle = polygon_center(&building.polygon);
+                (building.id.clone(), grade.dot(middle) + off)
+            })
+            .collect();
+        Self { grade, lifts }
+    }
+
+    fn ground(&self, at: Vec2) -> f32 {
+        self.grade.dot(at)
+    }
+
+    fn lift(&self, id: &str) -> f32 {
+        self.lifts[id]
+    }
+}
+
+const LEVEL: Vec2 = Vec2::ZERO;
+const HILLS: [Vec2; 3] = [
+    Vec2::new(0.03, -0.02),
+    Vec2::new(-0.02, 0.05),
+    Vec2::new(0.0, -0.06),
+];
+
+#[test]
+fn a_post_starts_below_the_lowest_ground_under_its_foot() {
+    let ground = |at: Vec2| at.x * 0.1 - at.y * 0.2;
+    let bottom = footing(&ground, Vec2::new(3.0, 4.0), Vec2::X, Vec2::new(0.5, 0.25));
+    assert!(close(bottom, 0.25 - 0.85 - SUNK), "{bottom}");
+}
+
+#[test]
+fn the_level_city_keeps_its_galleries_as_they_were() {
+    let plan = plan::load();
+    let galleries = plan_galleries(&plan);
+    assert_eq!(galleries.len(), 22);
+    for gallery in &galleries {
+        let pieces = gallery.deck(&|_| 0.0).pieces();
+        let [a, b] = [-gallery.span * 0.5, gallery.span * 0.5];
+        let shape: Vec<_> = pieces.iter().map(|p| p.part).collect();
+        use Part::*;
+        assert_eq!(shape, [Floor, Parapet, Parapet, Roof, Ridge]);
+        for (piece, [low, high]) in pieces.iter().zip([
+            [4.42, 4.68],
+            [4.675, 6.525],
+            [4.675, 6.525],
+            [6.82, 6.98],
+            [7.03, 7.17],
+        ]) {
+            let past = if matches!(piece.part, Roof | Ridge) {
+                0.3
+            } else {
+                0.0
+            };
+            assert!(
+                close(piece.y[0], low) && close(piece.y[1], high),
+                "{piece:?}"
+            );
+            assert!(
+                close(piece.along[0], a - past) && close(piece.along[1], b + past),
+                "{piece:?}"
+            );
+        }
+    }
+}
+
+/// The floor is walked from one house to the other: no gap, no step higher
+/// than a stair's, each end at the height of its own house, and headroom all
+/// the way.
+#[test]
+fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
+    let plan = plan::load();
+    let mut stepped = 0;
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        for gallery in plan_galleries(&plan) {
+            let id = gallery.homes;
+            let pieces = gallery.deck(&|id| hill.lift(id)).pieces();
+            let mut walk: Vec<_> = pieces
+                .iter()
+                .filter(|piece| matches!(piece.part, Part::Floor | Part::Step))
+                .collect();
+            walk.sort_by(|a, b| a.along[0].total_cmp(&b.along[0]));
+            let half = gallery.span * 0.5;
+            assert!(close(walk[0].along[0], -half), "{id:?}");
+            assert!(close(walk[walk.len() - 1].along[1], half), "{id:?}");
+            for pair in walk.windows(2) {
+                assert!(close(pair[0].along[1], pair[1].along[0]), "{id:?}");
+                let rise = (pair[1].y[1] - pair[0].y[1]).abs();
+                assert!((0.05..=0.181).contains(&rise), "{id:?} {rise}");
+            }
+            let [far, near] = id.map(|id| hill.lift(id) + 4.68);
+            let ends = [walk[walk.len() - 1], walk[0]].map(|piece| piece.y[1]);
+            let off = if walk.len() == 1 { 0.126 } else { 0.001 };
+            for (end, house) in ends.into_iter().zip([far, near]) {
+                assert!((end - house).abs() < off, "{id:?} {end} {house}");
+            }
+            stepped += usize::from(walk.len() > 1);
+
+            for step in 0..200 {
+                let at = -half + gallery.span * (step as f32 + 0.5) / 200.0;
+                let covers = |along: [f32; 2]| along[0] < at && at < along[1];
+                let top = walk
+                    .iter()
+                    .filter(|piece| covers(piece.along))
+                    .map(|piece| piece.y[1])
+                    .fold(f32::NEG_INFINITY, f32::max);
+                let under = pieces
+                    .iter()
+                    .filter(|piece| matches!(piece.part, Part::Roof | Part::Gable))
+                    .filter(|piece| covers(piece.along))
+                    .map(|piece| piece.y[0])
+                    .fold(f32::INFINITY, f32::min);
+                assert!((2.05..4.5).contains(&(under - top)), "{id:?} at {at}");
+            }
+        }
+    }
+    assert!(stepped > 12, "only {stepped} galleries needed steps");
+}
+
+#[test]
+fn every_yard_stair_climbs_from_its_own_ground() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let stairs = plan_yard_stairs(&plan, &doors);
+    assert_eq!(stairs.len(), 66);
+    let level = Flight {
+        treads: 11,
+        run: 0.36,
+        shift: 0.0,
+    };
+    for stair in &stairs {
+        assert_eq!(stair.flight(&|_| 0.0, 0.0), level, "{}", stair.building.id);
+    }
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        for stair in &stairs {
+            let id = &stair.building.id;
+            let lift = hill.lift(id);
+            let flight = stair.flight(&|at| hill.ground(at), lift);
+            let (along, y) = flight.tread(flight.treads - 1);
+            let first = lift + y - hill.ground(stair.at(along, 0.8));
+            assert!((-0.05..=0.2701).contains(&first), "{id} {first}");
+            assert!(flight.run > 0.25, "{id} {flight:?}");
+            assert!((0.0..=stair.room).contains(&flight.shift), "{id}");
+            assert!(along > 0.5, "{id} starts past the corner of its house");
+        }
+    }
+}
+
+/// A flight on a wall with no room to spare gets shorter treads, and one on
+/// high ground loses its lowest ones.
+#[test]
+fn a_flight_fits_the_fall_of_its_yard() {
+    let low = Flight::fit(|_| -1.0, 1.8);
+    assert_eq!((low.treads, low.run), (15, 0.36));
+    assert!(close(low.shift, 1.44));
+    let tight = Flight::fit(|_| -1.0, 0.0);
+    assert_eq!((tight.treads, tight.shift), (15, 0.0));
+    assert!(close(tight.run, 3.6 / 14.0));
+    let high = Flight::fit(|_| 0.8, 1.8);
+    assert_eq!((high.treads, high.run, high.shift), (8, 0.36, 0.0));
+}
+
+#[test]
+fn every_arcade_post_reaches_from_the_ground_to_a_level_beam() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let level = square_arcades(&plan, &doors, &|_| 0.0, &|_| 0.0).posts;
+    assert!(level.iter().all(|[foot, head]| {
+        close(foot.y, -SUNK) && close(head.y, 3.24) && foot.xz() == head.xz()
+    }));
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        let posts = square_arcades(&plan, &doors, &|at| hill.ground(at), &|id| hill.lift(id)).posts;
+        assert_eq!(posts.len(), level.len());
+        let heads: std::collections::BTreeSet<_> =
+            posts.iter().map(|[_, head]| head.y.to_bits()).collect();
+        assert!(heads.len() <= 7, "one height for each house on a square");
+        for [foot, head] in posts {
+            assert!(foot.y <= hill.ground(foot.xz()) - SUNK);
+            assert!(head.y > foot.y);
+        }
+    }
+}
+
+#[test]
+fn every_load_hangs_clear_of_the_street_under_it() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let level = plan_gantries(&plan, &doors, &|_| 0.0, &|_| 0.0);
+    assert!(level.iter().all(|gantry| gantry.bottom_y > 3.59));
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        let gantries = plan_gantries(&plan, &doors, &|at| hill.ground(at), &|id| hill.lift(id));
+        assert_eq!(gantries.len(), level.len());
+        for (gantry, was) in gantries.iter().zip(&level) {
+            assert_eq!(gantry.hang, was.hang);
+            let clear = gantry.bottom_y - hill.ground(gantry.hang);
+            let rope = gantry.beam_y - gantry.bottom_y;
+            assert!(rope > 1.699, "{rope}");
+            // As high over the street as before, unless the beam is too low
+            // for it. Then the rope is as short as a load allows.
+            assert!(close(clear, was.bottom_y) || close(rope, 1.7), "{clear}");
+        }
+    }
+}
+
+#[test]
+fn every_bridge_pier_stands_on_the_ground_and_carries_its_shell() {
+    let plan = plan::load();
+    for pier in piers(&plan, &|_| 0.0, &|_| 0.0) {
+        assert!(close(pier.center.y + pier.size.y * 0.5, 4.2));
+        assert!(close(pier.center.y - pier.size.y * 0.5, -SUNK));
+    }
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        let piers = piers(&plan, &|at| hill.ground(at), &|id| hill.lift(id));
+        assert_eq!(piers.len(), 8);
+        for pier in piers {
+            assert!(pier.center.y - pier.size.y * 0.5 < hill.ground(pier.center.xz()));
+        }
+    }
+}
+
+#[test]
+fn a_doorstep_follows_the_ground_across_its_mouth() {
+    let end = Vec2::new(5.0, 7.0);
+    let level = doorstep(end, Vec2::X, 6.0, &|_| 0.0);
+    assert_eq!(level, [(end, 0.09, 6.0)]);
+    let ground = |at: Vec2| at.x * 0.03;
+    let slabs = doorstep(end, Vec2::X, 12.9, &ground);
+    assert_eq!(slabs.len(), 20);
+    assert!(close(slabs[0].0.x - slabs[0].2, -7.9));
+    assert!(close(slabs[19].0.x + slabs[19].2, 17.9));
+    for (middle, top, half) in &slabs {
+        assert!(close(top - ground(*middle), 0.09) && *half <= 0.65);
+    }
+    for pair in slabs.windows(2) {
+        assert!(close(pair[0].0.x + pair[0].2, pair[1].0.x - pair[1].2));
+    }
+}
+
+#[test]
+fn the_ropewalk_lines_run_from_post_to_post() {
+    for grade in [LEVEL, HILLS[0], HILLS[2]] {
+        let ground = |at: Vec2| grade.dot(at);
+        let posts = ropewalk::posts(&ground);
+        assert_eq!(posts.len(), 6);
+        let line = ropewalk::line(-182.25, &posts);
+        for (pair, post) in line.windows(2).zip(&posts[1..]) {
+            assert!(pair[0][1].distance(pair[1][0]) < 0.001);
+            assert!(close(pair[0][1].y, post.y + 1.9));
+        }
+        let ends = [line[0][0], line[4][1]];
+        if grade == LEVEL {
+            assert!(close(ends[0].z, 161.7) && close(ends[1].z, 202.3));
+            assert!(ends.iter().all(|end| close(end.y, 1.9)));
+        }
+    }
+}
