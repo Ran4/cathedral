@@ -123,13 +123,12 @@ fn known_bank(model: Model, [x, z]: Xz) -> bool {
             .any(|[lo, hi]| lo[0] <= x && x <= hi[0] && lo[1] <= z && z <= hi[1])
 }
 
-/// The ramps keep the plan they have in the game. Two of them climb the way
-/// the hill does: the sixth, 0.162 with A and 0.173 with B, and the first,
-/// 0.161 with B.
+/// Two of the ramps climb the way the hill does. They are too steep with B:
+/// the first, 0.161, and the sixth, 0.171. The sixth is four centimetres
+/// longer than in the game, which is enough with A.
 fn known_ramp(model: Model, i: usize) -> bool {
     match model {
-        Model::Flat => false,
-        Model::A => i == 5,
+        Model::Flat | Model::A => false,
         Model::B => i == 0 || i == 5,
     }
 }
@@ -270,7 +269,7 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
             area[usize::from(t.support != LAND)] += twice.abs() * 0.5;
         }
         eprintln!("T1B_AREA {label} land={:.4} ramps={:.4}", area[0], area[1]);
-        for (value, wanted) in area.into_iter().zip([496_041.5103, 38.325]) {
+        for (value, wanted) in area.into_iter().zip([496_041.3903, 38.4450]) {
             if (value - wanted).abs() > 0.01 {
                 refused.add("area", 0, [0.; 2], value, wanted);
             }
