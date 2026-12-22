@@ -1,6 +1,7 @@
 //! In-memory host for the gated River trial. This module is test-only.
 //! One spawn and a continuous controller loop per itinerary. No save,
 //! actor engine, drive runtime, offscreen picture or window is needed.
+//! [`host`] takes the same itinerary through the whole game for pictures.
 
 use crate::{
     city::terrain_trial::navigation,
@@ -13,6 +14,8 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod census;
+mod host;
 pub(crate) mod input;
 mod measures;
 mod turning;
@@ -59,6 +62,54 @@ fn xyz(p: Vec3) -> String {
     format!("{}\t{}\t{}", p.x, p.y, p.z)
 }
 
+const TRACK: &str = "tick sim_ns wall_ns marker key yaw_rad pitch_rad prev_x prev_y prev_z wish_x wish_y wish_z x y z dx dy dz vx vy vz eye_x eye_y eye_z gaze_x gaze_y gaze_z skin_min_y skin_max_y support bearing patch floor middle ceiling id time nx ny nz candidates sweeps grade";
+
+fn track(log: &mut impl Write, s: &Sample, row: Wish, marker: &str, elapsed: u128) {
+    let eye = xyz(s.eye);
+    let gaze = xyz(s.facing);
+    let expanded = 0.9f32 + 0.002;
+    let delta = s.at - s.previous;
+    write!(
+        log,
+        "{}\t{}\t{elapsed}\t{marker}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{eye}\t{gaze}\t{}\t{}\t",
+        s.tick,
+        8_333_333u64 * s.tick as u64,
+        row.w,
+        row.yaw,
+        row.pitch,
+        xyz(s.previous),
+        xyz(s.requested),
+        xyz(s.at),
+        xyz(delta),
+        xyz(s.velocity),
+        s.at.y - expanded,
+        s.at.y + expanded
+    )
+    .unwrap();
+    if let Some(r) = s.reading {
+        let ceiling = r.ceiling.map_or_else(|| "-".into(), |h| h.to_string());
+        let hit = r.hit.map_or_else(
+            || "-\t-\t-\t-\t-".into(),
+            |(id, t, n)| format!("{id}\t{t}\t{}", xyz(n)),
+        );
+        writeln!(
+            log,
+            "{}\t{}\t{}\t{}\t{}\t{ceiling}\t{hit}\t{}\t{}\t{}",
+            crate::city::terrain_trial::STREET.0,
+            r.triangle,
+            r.patch,
+            r.floor,
+            r.middle,
+            r.triangles,
+            r.sweeps,
+            r.grade
+        )
+        .unwrap();
+    } else {
+        writeln!(log, "old\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-").unwrap();
+    }
+}
+
 struct Walk {
     log: BufWriter<std::fs::File>,
     samples: Vec<Sample>,
@@ -73,10 +124,7 @@ impl Walk {
         let name = format!("{}-{name}", label(profile));
         let player = Walker::new(profile.map(|p| site(p, nav)), xz, closed);
         let initial = player.position();
-        let log = output(
-            &name,
-            "tick sim_ns wall_ns marker key yaw_rad pitch_rad prev_x prev_y prev_z wish_x wish_y wish_z x y z dx dy dz vx vy vz eye_x eye_y eye_z gaze_x gaze_y gaze_z skin_min_y skin_max_y support bearing patch floor middle ceiling id time nx ny nz candidates sweeps grade",
-        );
+        let log = output(&name, TRACK);
         eprintln!("M2_START {name} closed={closed} xyz={initial:?}");
         Self {
             player,
@@ -95,50 +143,8 @@ impl Walk {
             self.samples.last().map_or(self.initial, |m| m.at)
         );
         let elapsed = self.started.elapsed().as_nanos();
-        let eye = xyz(s.eye);
-        let gaze = xyz(s.facing);
-        let expanded = 0.9f32 + 0.002;
-        let delta = s.at - s.previous;
         self.samples.push(s);
-        write!(
-            self.log,
-            "{}\t{}\t{elapsed}\t{marker}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{eye}\t{gaze}\t{}\t{}\t",
-            s.tick,
-            8_333_333u64 * s.tick as u64,
-            row.w,
-            row.yaw,
-            row.pitch,
-            xyz(s.previous),
-            xyz(s.requested),
-            xyz(s.at),
-            xyz(delta),
-            xyz(s.velocity),
-            s.at.y - expanded,
-            s.at.y + expanded
-        )
-        .unwrap();
-        if let Some(r) = s.reading {
-            let ceiling = r.ceiling.map_or_else(|| "-".into(), |h| h.to_string());
-            let hit = r.hit.map_or_else(
-                || "-\t-\t-\t-\t-".into(),
-                |(id, t, n)| format!("{id}\t{t}\t{}", xyz(n)),
-            );
-            writeln!(
-                self.log,
-                "{}\t{}\t{}\t{}\t{}\t{ceiling}\t{hit}\t{}\t{}\t{}",
-                crate::city::terrain_trial::STREET.0,
-                r.triangle,
-                r.patch,
-                r.floor,
-                r.middle,
-                r.triangles,
-                r.sweeps,
-                r.grade
-            )
-            .unwrap();
-        } else {
-            writeln!(self.log, "old\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-").unwrap();
-        }
+        track(&mut self.log, &s, row, marker, elapsed);
         if marker != "-" {
             eprintln!(
                 "M2_MARK {} {marker} tick={} body={:?} eye={:?} gaze={:?}",

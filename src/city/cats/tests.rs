@@ -103,6 +103,7 @@ impl Scene {
             &door_edges(),
             &mut MeshData::default(),
             &mut MeshData::default(),
+            None,
         );
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, TransformPlugin, CameraProjectionPlugin))

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-const PITCH: sim::Vec3 = sim::Vec3::new(-13.875, sim::WALK_Y, 249.875);
+pub(super) const PITCH: sim::Vec3 = sim::Vec3::new(-13.875, sim::WALK_Y, 249.875);
 
 fn nav() -> Arc<sim::NavData> {
     static NAV: OnceLock<Arc<sim::NavData>> = OnceLock::new();
@@ -398,6 +398,7 @@ fn each_visible_loaf_tracks_one_unit_even_across_a_new_stack() {
         &mut meshes,
         default(),
         default(),
+        None,
     );
     app.world_mut().flush();
 

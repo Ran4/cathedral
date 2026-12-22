@@ -193,8 +193,16 @@ fn forage(yard: Yard, rank: usize, elapsed: f32, duration: f32) -> Pose {
     }
 }
 
-fn pose(clock: &WorldClockState, index: usize) -> Pose {
+fn pose(
+    clock: &WorldClockState,
+    index: usize,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+) -> Pose {
     let seat = ROOST + Vec3::X * SEATS[index];
+    #[cfg(test)]
+    let church = Vec3::Y * trial.map_or(0., |view| view.church());
+    #[cfg(test)]
+    let seat = seat + church;
     // Use seconds at 1×. Cycling the debug speed cannot relocate a bird.
     // Compress the entire routine together for very short debug days.
     let day = clock.seconds_per_day.max(300.0);
@@ -223,6 +231,8 @@ fn pose(clock: &WorldClockState, index: usize) -> Pose {
     } else {
         index
     };
+    #[cfg(test)]
+    let ground = Vec3::Y * trial.map_or(0., |view| view.ground(yard.landing(rank).xz()));
     let lag = |i: usize| i as f32 * 0.53;
     let out = since_bell(Office::Dayspring)
         - office_bell_span_seconds(Office::Dayspring) as f32
@@ -233,11 +243,29 @@ fn pose(clock: &WorldClockState, index: usize) -> Pose {
         return home;
     }
     if out >= duration && back <= 0.0 {
-        return forage(yard, rank, out - duration, out - duration - back);
+        let bird = forage(yard, rank, out - duration, out - duration - back);
+        #[cfg(test)]
+        let bird = Pose {
+            feet: bird.feet + ground,
+            ..bird
+        };
+        return bird;
     }
     let returning = back > 0.0;
     let t = if returning { duration - back } else { out };
-    let (feet, tangent) = flight(&yard.route(seat, rank), t);
+    let line = yard.route(seat, rank);
+    // The seat is up already. The church stands on the highest ground, so its
+    // lift takes the waypoints clear of every roof.
+    #[cfg(test)]
+    let line = {
+        let mut line = line;
+        for (_, at) in &mut line[2..5] {
+            *at += church;
+        }
+        line[5].1 += ground;
+        line
+    };
+    let (feet, tangent) = flight(&line, t);
     let velocity = if returning { -tangent } else { tangent };
     let edge = t.min(duration - t);
     let spread = smooth(edge / 0.32);
@@ -297,11 +325,17 @@ fn animate(
     batch: Single<&Mesh3d, With<Ravens>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut scratch: Local<BatchScratch>,
+    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let (camera, view) = *camera;
     let clock = clock.as_deref().copied().unwrap_or_default();
     for i in 0..SEATS.len() {
-        let bird = pose(&clock, i);
+        let bird = pose(
+            &clock,
+            i,
+            #[cfg(test)]
+            trial.as_deref(),
+        );
         let distance = camera.translation().distance_squared(bird.feet);
         if distance <= DRAW_M * DRAW_M
             && view.intersects_sphere(

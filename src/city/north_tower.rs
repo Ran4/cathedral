@@ -25,19 +25,32 @@ const RAIL: f32 = LIFTS[LIFTS.len() - 1] + 1.1;
 // arrivals use its centre line, launching outwards over the Gradine.
 pub(super) const ROOST: Vec3 = vec3(CENTRE.x, RAIL + 0.11, CENTRE.z + POSTS + 0.2);
 
-pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials) {
+pub(super) fn spawn(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+) {
+    let batches = [masonry(), scaffold()];
+    #[cfg(test)]
+    let batches = batches.map(|mut batch| {
+        let lift = trial.map_or(0., |view| view.church());
+        super::terrain_trial::parcels::shift(&mut batch, 0, lift);
+        batch
+    });
+    let [stone, wood] = batches;
     spawn_batch(
         commands,
         meshes,
         &materials.limestone,
-        masonry(),
+        stone,
         "Lanthorn north tower",
     );
     spawn_batch(
         commands,
         meshes,
         &materials.timber,
-        scaffold(),
+        wood,
         "Lanthorn scaffold",
     );
 }

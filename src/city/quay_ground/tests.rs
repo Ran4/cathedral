@@ -6,10 +6,13 @@ mod coverage;
 mod faults;
 mod fixtures;
 mod image;
+mod outland;
 mod river;
+mod shore;
 mod walk;
 mod water;
 
+use super::serle::{BED, BED_KEYS, LAND, border, keys, patch, solid};
 use super::*;
 use crate::city::{CityPlan, terrain_mesh as dry, wall_ground as wall};
 use cathedral_sim::{
@@ -19,7 +22,6 @@ use cathedral_sim::{
 };
 use std::sync::OnceLock;
 
-const LAND: SupportId = SupportId(42);
 const PAIR: Reach = Reach::FiveSix;
 const MODELS: [Model; 3] = [Model::A, Model::B, Model::Flat];
 const R: f64 = 0.352;
@@ -65,67 +67,6 @@ fn footprints() -> &'static [Vec<Xz>] {
             .unwrap()
         })
         .footprints
-}
-
-fn keys(reach: Reach) -> LandingKeys {
-    let n = u32::from(reach.decks()[0]);
-    let wood_edge = 100 + 2 * n;
-    LandingKeys {
-        reach,
-        wood: SupportId(100 + n),
-        land: LAND,
-        wood_edge,
-        land_edge: wood_edge + 1,
-        ashore: LinkId(wood_edge),
-        aboard: LinkId(wood_edge + 1),
-    }
-}
-
-fn patch(p: Platform) -> u32 {
-    match p {
-        Platform::Deck(n) => 100 + u32::from(n),
-        Platform::Cross(r) => 200 + u32::from(r.decks()[0]),
-        Platform::Arm(r) => 300 + u32::from(r.decks()[0]),
-    }
-}
-
-fn border(b: Border) -> u32 {
-    match b {
-        Border::Neck(n) => 200 + u32::from(n),
-        Border::Elbow(r) => 300 + u32::from(r.decks()[0]),
-        Border::Bank(r, i) => 400 + u32::from(r.decks()[0]) * 5 + u32::from(i),
-        Border::Shed(n, i) => 500 + 3 * u32::from(n) + u32::from(i),
-        Border::Berth(n) => 600 + u32::from(n),
-        Border::Rim(p, i) => 1000 + 5 * patch(p) + u32::from(i),
-    }
-}
-
-fn solid(part: Part) -> Option<SolidId> {
-    // Distinct fixture keys even for the same part in a smaller selection.
-    // The test opening IDs are positive and fit in sixteen bits.
-    let key = match part {
-        Part::Slab(p, panel) => {
-            let start = panel
-                .start_x
-                .map_or(0, |(id, upper)| 2 * u64::from(id) + u64::from(upper));
-            let after = u64::from(panel.after_z.unwrap_or(0));
-            assert!(start < 65536 && after < 65536);
-            (u64::from(patch(p)) << 32) | (start << 16) | after
-        }
-        Part::Beam(p, i) => 1_000_000 + 100 * u64::from(patch(p)) + u64::from(i),
-        Part::Pile(p, i, j) => {
-            2_000_000 + 100 * u64::from(patch(p)) + 10 * u64::from(i) + u64::from(j)
-        }
-        Part::Abutment(r) => 100 + u64::from(r.decks()[0]),
-        Part::Bank(r, i) => 200 + 5 * u64::from(r.decks()[0]) + u64::from(i),
-        Part::Shed(n) => 300 + u64::from(n),
-        Part::Post(n, j) => 400 + 2 * u64::from(n) + u64::from(j),
-        Part::CraneBase(i) => 500 + u64::from(i),
-        Part::Mast(i) => 600 + u64::from(i),
-        Part::Arm(i) => 700 + u64::from(i),
-        Part::Chain(i) => 800 + u64::from(i),
-    };
-    Some(SolidId(key))
 }
 
 fn input<'a>(landings: &'a [LandingKeys], openings: &'a [Opening]) -> QuayInput<'a> {
@@ -187,6 +128,7 @@ enum Edit {
     OldBoxHeight,
     ExtraFloor,
     TwoForecourts,
+    NoSlope,
 }
 
 fn street(
@@ -195,11 +137,25 @@ fn street(
     model: Model,
     edit: Edit,
 ) -> Result<StreetSurface, SurfaceError> {
+    ground(p, w, None, model, edit)
+}
+
+/// With the river bed the dry strip follows the whole shore.
+fn ground(
+    p: &QuayPlan,
+    w: &wall::WallPlan,
+    river: Option<&Bed>,
+    model: Model,
+    edit: Edit,
+) -> Result<StreetSurface, SurfaceError> {
     let t = Terrain::new(model).unwrap();
     let outside = w.gates[0].approaches().unwrap().outside;
     assert_eq!(outside, OUTSIDE);
-    let lo = p.landings().first().unwrap().ends[0];
-    let hi = p.landings().last().unwrap().ends[1];
+    let mut lo = p.landings().first().unwrap().ends[0];
+    let mut hi = p.landings().last().unwrap().ends[1];
+    if river.is_some() {
+        [lo[1], hi[1]] = bed::SHORE_Z;
+    }
     let [a, b] = outside;
     let left = [a[0], -140.];
     let right = [b[0], -49.];
@@ -223,6 +179,11 @@ fn street(
         .iter()
         .flat_map(|l| l.shore.iter().copied())
         .collect();
+    if let Some(river) = river {
+        let [low, high] = river.shore();
+        forecourt.splice(..0, low.iter().copied());
+        forecourt.extend(high);
+    }
     let f = EdgeRef::forward;
     let r = EdgeRef::reversed;
     forecourt.extend([f(4), r(3), r(2), r(1), f(5)]);
@@ -253,7 +214,16 @@ fn street(
         let mut patches = wood.patches.to_vec();
         let mut links = wood.links.to_vec();
         let mut pads: Vec<_> = w.pads().collect();
-        if model == Model::Flat && edit != Edit::NoSeat {
+        if let Some(river) = river {
+            patches.extend(river.patches());
+            edges.extend(river.edges());
+            // One way is left, so both sides still know their partner.
+            let kept = |l: &&Link| edit != Edit::NoSlope || l.from == LAND;
+            links.extend(river.links().iter().filter(kept));
+            if model == Model::Flat {
+                pads.extend(river.flat_pads([2, 3]));
+            }
+        } else if model == Model::Flat && edit != Edit::NoSeat {
             let mut bank = p.flat_pads(|_| 2);
             assert_eq!(bank.len(), 1);
             if edit == Edit::OldBoxHeight {
@@ -288,7 +258,7 @@ fn street(
             outer: &forecourt,
             holes: &[],
             profile: Profile::Ground,
-            spacing_m: 1.75,
+            spacing_m: if river.is_some() { 2. } else { 1.75 },
         });
         patches.push(Patch {
             id: 2,
@@ -331,18 +301,22 @@ fn street(
                 spacing_m: 1.,
             });
         }
-        StreetSurface::build(
-            &StreetInput {
-                patches: &patches,
-                edges: &edges,
-                pads: &pads,
-                links: &links,
-            },
-            |xz| {
-                assert!(xz[0] >= -402.5, "sample beyond the bank {xz:?}");
-                t.sample(xz)
-            },
-        )
+        let input = StreetInput {
+            patches: &patches,
+            edges: &edges,
+            pads: &pads,
+            links: &links,
+        };
+        let land = |xz: Xz| {
+            assert!(xz[0] >= -402.5, "sample beyond the bank {xz:?}");
+            t.sample(xz)
+        };
+        if river.is_some() {
+            // As for the whole city.
+            StreetSurface::build_even(&input, |xz| Bed::sample(xz, land))
+        } else {
+            StreetSurface::build(&input, land)
+        }
     })
 }
 
@@ -376,6 +350,7 @@ fn gate_fit(w: &wall::WallPlan, surface: &StreetSurface) -> wall::WallFit {
 
 struct Scene {
     plan: QuayPlan,
+    bed: Option<Bed>,
     surface: StreetSurface,
     sides: Vec<Side>,
     quay: QuayFit,
@@ -385,10 +360,14 @@ struct Scene {
 
 impl Scene {
     fn new(model: Model, reaches: &[Reach], openings: &[Opening]) -> Self {
+        Self::build(model, reaches, openings, None)
+    }
+
+    fn build(model: Model, reaches: &[Reach], openings: &[Opening], bed: Option<Bed>) -> Self {
         let w = river_plan(model);
         let outside = w.gates[0].approaches().unwrap().outside;
         let plan = make(reaches, openings);
-        let surface = street(&plan, &w, model, Edit::None).unwrap();
+        let surface = ground(&plan, &w, bed.as_ref(), model, Edit::None).unwrap();
         let wall = gate_fit(&w, &surface);
         let mut sides = plan.sides(&surface).unwrap();
         sides.reverse();
@@ -402,6 +381,7 @@ impl Scene {
         .unwrap();
         Self {
             plan,
+            bed,
             surface,
             sides,
             quay,

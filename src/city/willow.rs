@@ -26,17 +26,26 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     plan: &CityPlan,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
 ) {
     let pose = wall(plan);
+    let (tree, iron) = (pose, pose);
+    #[cfg(test)]
+    let (tree, iron) = trial.map_or((tree, iron), |view| {
+        let raise = |lift: f32| pose.with_translation(pose.translation + Vec3::Y * lift);
+        let stem = pose.transform_point(Vec3::Z * 0.72).xz();
+        (raise(view.ground(stem)), raise(view.town_lift(WAREHOUSE)))
+    });
     // Stretch the pale, rough plaster grain down the bark. Its two-sided
     // material also lets the thin folded leaves catch light from either side.
-    for (name, data, material) in [
+    for (name, data, material, pose) in [
         (
             "Alder Moorings pollard willow",
             willow(),
             &materials.plaster,
+            tree,
         ),
-        ("Alder Moorings iron rings", rings(), &materials.iron),
+        ("Alder Moorings iron rings", rings(), &materials.iron, iron),
     ] {
         commands.spawn((
             Name::new(name),

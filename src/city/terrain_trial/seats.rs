@@ -2,10 +2,15 @@
 //! opening rules run first, on the same frames as the old city.
 use super::*;
 use crate::city::{self, OpeningKind, home_doors};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const HOUSE: u32 = 0x2000_0000;
 const ADDRESSES: [(usize, usize); 3] = [(82, 1032), (87, 1046), (85, 1043)];
+
+pub(super) struct Addresses {
+    pub(super) plans: Vec<f::FoundationPlan>,
+    pub(super) doors: BTreeMap<u32, home_doors::Threshold>,
+}
 
 pub(super) fn prepare(
     city: &CityPlan,
@@ -13,7 +18,7 @@ pub(super) fn prepare(
     profile: Profile,
     field: &Terrain,
     with_1043: bool,
-) -> Vec<f::FoundationPlan> {
+) -> Addresses {
     let edge_table = city::door_edges();
     let mut homes = home_doors::Builder::new(Some(nav));
     let margin = city::cut_margin_profile(city);
@@ -22,6 +27,7 @@ pub(super) fn prepare(
         xz: nav.node_xz(node),
     };
     let mut selected = Vec::new();
+    let mut doors = BTreeMap::new();
     for (number, node) in ADDRESSES {
         if node == 1043 && !with_1043 {
             continue;
@@ -162,9 +168,14 @@ pub(super) fn prepare(
                 .count(),
             pad.approaches
         );
+        assert_eq!(threshold.node, node);
+        assert!(doors.insert(HOUSE + number as u32, threshold).is_none());
         selected.push(p);
     }
-    selected
+    Addresses {
+        plans: selected,
+        doors,
+    }
 }
 
 pub(super) fn balcony(city: &CityPlan) -> [Vec3; 2] {
@@ -186,13 +197,21 @@ pub(super) fn fit(
     nav: &NavData,
     field: &Terrain,
     street: &StreetSurface,
-    selected: Vec<f::FoundationPlan>,
+    mut selected: Addresses,
     balcony: [Vec3; 2],
-) -> Vec<Shell> {
+    scope: Scope,
+    profile: Profile,
+) -> (Vec<Shell>, Vec<Frontage>, Vec<Frontage>) {
+    let mut neighbours = Vec::new();
+    let mut refused = 0;
+    let mut entrances = Vec::new();
     let mut used = BTreeSet::new();
     let mut shells = Vec::new();
-    for i in 82..=92 {
-        let key = format!("omb_f{i:04}");
+    for &plot in &row::BLOCK {
+        let key = plot.building.to_owned();
+        if scope == Scope::Control && !key.starts_with("omb_f") {
+            continue;
+        }
         let house = city.buildings.iter().find(|b| b.id == key).unwrap();
         let polygon: Vec<_> = house
             .polygon
@@ -200,8 +219,9 @@ pub(super) fn fit(
             .copied()
             .map(Vec2::from_array)
             .collect();
-        let id = HOUSE + i;
-        let Some(p) = selected.iter().find(|p| p.building == key) else {
+        let id = plot.solid;
+        let Some(p) = selected.plans.iter().find(|p| p.building == key) else {
+            assert_eq!(scope, Scope::Control);
             // Keep the rest of the block physically present with its
             // original footprint. No approval of a foundation is implied.
             let position = nav.node_xz(nav.door(&key).expect("known neighbour").node);
@@ -254,16 +274,33 @@ pub(super) fn fit(
             nearby: Some(&ids),
             boundaries: &street.boundaries().collect::<Vec<_>>(),
             assignments: &assignments,
-            obstacles: if i == 82 { &obstacles } else { &[] },
+            obstacles: if plot.node == 1032 { &obstacles } else { &[] },
         };
-        let base = f::fit(p, &view).unwrap_or_else(|e| panic!("foundation {key}: {e:?}"));
+        let base = if scope == Scope::Display {
+            let (f, conflict) = row::fit_display(p, &view, profile);
+            refused += usize::from(conflict);
+            f
+        } else {
+            f::fit(p, &view).unwrap_or_else(|e| panic!("foundation {key}: {e:?}"))
+        };
         assert_eq!(base.seats.len(), 1);
         let seat = &base.seats[0];
         assert_eq!(seat.solid, id);
         let triangles: usize = base.faces.iter().map(|face| face.triangles().count()).sum();
-        let pad = &p.pads[0];
-        let point = street.point_on(STREET, pad.stop.unwrap().xz).unwrap();
-        assert_eq!(point.world_y as f32, lift);
+        let threshold = selected.doors.remove(&id).expect("planned facade");
+        assert_eq!(threshold.node, plot.node);
+        let target = match p.pads.as_slice() {
+            [pad] => {
+                let stop = pad.stop.unwrap();
+                let point = street.point_on(STREET, stop.xz).unwrap();
+                assert_eq!(point.world_y as f32, lift);
+                assert_eq!(threshold.node, stop.node);
+                assert_eq!(threshold.sill.y, pad.door.unwrap().sill_y as f32);
+                &mut entrances
+            }
+            [] if scope == Scope::Display => &mut neighbours,
+            _ => panic!("invalid landing set {key}"),
+        };
         eprintln!(
             "M2_FIT {key} id={id} patches={} wall_parts={} faces={triangles} seat={seat:?} clearance={:?}",
             base.checked_triangles,
@@ -276,6 +313,31 @@ pub(super) fn fit(
             lift,
             bottom: seat.lowest_y.min(lift),
         });
+        assert!(base.faces.iter().all(|face| face.solid == id));
+        target.push(Frontage {
+            building: key,
+            solid: id,
+            datum_y: p.datum_y,
+            threshold,
+            fit: base,
+        });
     }
-    shells
+    assert!(selected.doors.is_empty());
+    if scope == Scope::Display {
+        assert_eq!(neighbours.len(), 12);
+        assert_eq!(
+            refused,
+            match profile {
+                Profile::Flat => 0,
+                Profile::A => 5,
+                Profile::B => 11,
+            }
+        );
+        eprintln!(
+            "M2_DISPLAY_REFUSALS {profile:?} rejected={refused} walls={} pads={}",
+            used.len(),
+            entrances.len()
+        );
+    }
+    (shells, entrances, neighbours)
 }

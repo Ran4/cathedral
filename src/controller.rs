@@ -352,6 +352,24 @@ impl CollisionWorld {
         });
     }
 
+    /// Solids added after this count can be lifted together with their owner.
+    #[cfg(test)]
+    pub(crate) fn trial_count(&self) -> [usize; 2] {
+        [self.boxes.len(), self.convex_prisms.len()]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn trial_lift(&mut self, from: [usize; 2], height: f32) {
+        for solid in &mut self.boxes[from[0]..] {
+            solid.min.y += height;
+            solid.max.y += height;
+        }
+        for solid in &mut self.convex_prisms[from[1]..] {
+            solid.min_y += height;
+            solid.max_y += height;
+        }
+    }
+
     /// Returns the distance to the first static collider hit by a ray.
     ///
     /// Smart-actor gaze targeting uses the same deliberately coarse geometry
@@ -793,6 +811,11 @@ fn fixed_player_movement(
     #[cfg(test)] recorder: Option<ResMut<terrain_trial::Requested>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
+    // The measured street and the old Cut margin are two answers to the same
+    // question. The whole game keeps the margin for its other readers, but a
+    // body on the trial street must never be seated by both.
+    #[cfg(test)]
+    let margin = margin.filter(|_| trial.is_none());
     let dt = fixed_time.delta_secs();
     let (mut controller, mut physical_position) = player.into_inner();
     physical_position.previous = physical_position.current;
@@ -848,7 +871,6 @@ fn fixed_player_movement(
     let movement = 'sweep: {
         #[cfg(test)]
         if let Some(mut trial) = trial {
-            assert!(margin.is_none(), "terrain and old Cut margin are exclusive");
             break 'sweep trial.advance(
                 &collision_world,
                 &dynamic_boxes,

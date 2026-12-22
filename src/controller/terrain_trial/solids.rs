@@ -190,7 +190,13 @@ pub(super) fn prepare(site: &city::Site) -> (CollisionWorld, g::Bindings) {
         }
         assert_eq!(counts, 1, "shell {:x} {:?}", h.id, h.polygon);
     }
-    assert_eq!(shell_ids.len(), 13);
+    assert_eq!(
+        shell_ids.len(),
+        match site.scope {
+            city::Scope::Control => 13,
+            city::Scope::Display => 16,
+        }
+    );
     let mut bindings = g::Bindings::new(&site.street, &world, |_| false).unwrap();
     bindings.classify(|_| g::Below::Solid);
     for (key, id) in assigned_boxes {

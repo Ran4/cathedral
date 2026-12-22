@@ -2,6 +2,7 @@ use super::*;
 use city::{
     OpeningKind,
     home_doors::{Builder, tests::threshold},
+    street_ground::SPACING_M,
 };
 use std::collections::BTreeMap;
 use street::{Boundary, EdgeKind, EdgeRef, Profile, StreetInput, StreetSurface};
@@ -232,12 +233,26 @@ fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_on_all_three_profi
 /// Small cut-out around a single real house. Preserve all corners, with an
 /// actual hole for the house and a sloping patch right up to each wall.
 fn street_around(p: &FoundationPlan, terrain: Terrain) -> StreetSurface {
-    try_street(p, terrain).unwrap_or_else(|e| panic!("{} {e}", p.building))
+    surround(p, 0.65, |input| {
+        StreetSurface::build(input, |q| terrain.sample(q))
+    })
+    .unwrap_or_else(|e| panic!("{} {e}", p.building))
 }
 
+/// The same cut-out by the builder and with the spacing of the whole city.
 pub(super) fn try_street(
     p: &FoundationPlan,
-    terrain: Terrain,
+    sample: impl Fn(Xz) -> Option<[f64; 3]>,
+) -> Result<StreetSurface, street::SurfaceError> {
+    surround(p, SPACING_M, |input| {
+        StreetSurface::build_gentle(input, sample)
+    })
+}
+
+fn surround(
+    p: &FoundationPlan,
+    spacing_m: f64,
+    build: impl FnOnce(&StreetInput<'_>) -> Result<StreetSurface, street::SurfaceError>,
 ) -> Result<StreetSurface, street::SurfaceError> {
     let (mut x0, mut x1, mut z0, mut z1) = (
         f64::INFINITY,
@@ -268,18 +283,16 @@ pub(super) fn try_street(
     }
     let pads: Vec<_> = p.pads.iter().map(locked).collect();
     let outer = [EdgeRef::forward(1)];
-    StreetSurface::build(
-        &StreetInput {
-            edges: &edges,
-            pads: &pads,
-            links: &[],
-            patches: &[street::Patch {
-                holes: &[hole.as_slice()],
-                ..patch(9, ROAD, &outer, Profile::Ground)
-            }],
-        },
-        |q| terrain.sample(q),
-    )
+    build(&StreetInput {
+        edges: &edges,
+        pads: &pads,
+        links: &[],
+        patches: &[street::Patch {
+            holes: &[hole.as_slice()],
+            spacing_m,
+            ..patch(9, ROAD, &outer, Profile::Ground)
+        }],
+    })
 }
 
 #[test]

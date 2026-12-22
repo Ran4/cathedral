@@ -37,8 +37,13 @@ impl Footprint {
 /// lose the identity of the surface at a landing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Lid {
-    Timber { support: SupportId, patch: u32 },
+    Timber {
+        support: SupportId,
+        patch: u32,
+    },
     Bank(SupportId),
+    /// Clear of the deck it belongs to. An ordinary jump can end there.
+    Pier(SupportId),
     Solid,
 }
 
@@ -277,7 +282,7 @@ fn centre(r: Rect) -> [f32; 2] {
 }
 
 /// One rigid shift per shed. The highest *delivered* dry contact seats a
-/// horizontal sill, and shorter or longer foundation faces meet the rest.
+/// horizontal sill, and the stone below it goes down to the footing.
 pub(super) fn place(
     plan: &QuayPlan,
     surface: &StreetSurface,
@@ -350,7 +355,11 @@ pub(super) fn place(
                 );
                 (base, base + 3., Lid::Solid)
             }
-            Part::CraneBase(_) => (bottom, top, Lid::Solid),
+            Part::CraneBase(i) => {
+                let (_, n, _) = CRANES.into_iter().find(|c| c.0 == i).unwrap();
+                let deck = plan.plate(Platform::Deck(n));
+                (bottom, top, Lid::Pier(deck.support))
+            }
             Part::Mast(i) => {
                 let [x, z] = centre_xz();
                 fixture(Anchor::Crane(i), top, [x, top, z], None);
