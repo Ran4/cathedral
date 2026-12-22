@@ -57,8 +57,9 @@ fn a_body_can_step_from_every_tread_to_the_next() {
         for step in 0..stair.steps {
             let riser = tread * (f64::from(step) + 0.5);
             let [left, right] = stair.reach(riser / stair.length());
-            for i in 0..=100 {
-                let side = left + (right - left) * (0.003 + 0.00994 * f64::from(i));
+            for i in 0..CUTS {
+                // In the middle between two cuts, so that both places are in one part.
+                let side = left + (right - left) * (i as f64 + 0.5) / CUTS as f64;
                 let [before, after] = [-HAIR_M, HAIR_M].map(|off| stair.place(riser + off, side));
                 let climb = top_of(&stone, after).unwrap() - top_of(&stone, before).unwrap();
                 if climb > highest.0 {
