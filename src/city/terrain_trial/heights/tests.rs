@@ -196,3 +196,32 @@ fn a_foot_has_an_answer_wherever_it_can_stand() {
     assert_eq!(town.height(middle), None, "a house at {middle}");
     assert_eq!(town.height(Vec2::new(-410., 0.)), None, "the river");
 }
+
+/// Whoever has no view stands as high as the view says, but on the stairs.
+#[test]
+fn the_feet_are_at_the_height_of_the_view() {
+    use cathedral_sim::terrain::stairs;
+    let town = View::town(Profile::City, false);
+    let (feet, church) = (town.feet(), town.church());
+    // The whole city, and along the stone of the kerb of the Cut, which is narrow.
+    let city = (-133..112).flat_map(|x| (-160..115).map(move |z| [x, z].map(|v| v as f32 * 3.)));
+    let kerb = (-440..320).map(|z| [-208.5, z as f32]);
+    let (mut nave, mut stones) = (0, 0);
+    for at in city.chain(kerb).map(Vec2::from_array) {
+        let p = at.to_array().map(f64::from);
+        if stairs().iter().any(|stair| stair.holds(p)) {
+            continue;
+        }
+        let Some(height) = town.height(at) else {
+            continue;
+        };
+        assert_eq!(feet(at), height, "{at}");
+        if town.land().street(at).is_none() {
+            let inside = in_the_church(at);
+            assert!(!inside || height == church, "{at} {height} {church}");
+            nave += usize::from(inside);
+            stones += usize::from(!inside);
+        }
+    }
+    assert!(nave > 500 && stones > 100, "{nave} {stones}");
+}
