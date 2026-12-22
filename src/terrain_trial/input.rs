@@ -12,6 +12,18 @@ pub(crate) fn data(name: &str) -> String {
     s
 }
 
+/// Whether the town has the trial steps up from the Wickmarket. Its ground is
+/// divided only once, so a process has them in every view or in none.
+pub(crate) fn stair() -> bool {
+    match std::env::var_os("CATHEDRAL_TERRAIN_STAIR") {
+        None => false,
+        Some(wanted) => {
+            assert_eq!(wanted, "yes", "leave it out for a town without steps");
+            true
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Wish {
     pub w: i8,

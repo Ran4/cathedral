@@ -14,11 +14,12 @@ use crate::city::{
         tests::{ROAD, delivered::picture_ground},
     },
     plan,
+    street_ground::{STAIR_ID, StreetGround},
 };
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
-    street_surface::{Pad, StreetSurface},
-    terrain::Profile,
+    street_surface::{Pad, StreetInput, StreetSurface, SupportId},
+    terrain::{Profile, Terrain},
 };
 use std::collections::HashMap;
 
@@ -37,6 +38,8 @@ const UNDER_STONE_M: f64 = 0.04;
 
 pub(super) struct Land {
     surface: StreetSurface,
+    /// The slope that stands for the trial steps, if the town has them.
+    steps: Option<SupportId>,
     pub(super) seats: Vec<TownSeat>,
     /// Each vertex of the surface without the raised bank of the Cut, whose
     /// flags are drawn by their own builder.
@@ -79,6 +82,18 @@ impl Land {
             blend_m: YARD_BLEND_M,
         };
         let (surface, seats) = picture_ground(site.profile, &[yard]);
+        let land = Self::of(surface, seats);
+        assert_eq!(
+            land.steps.is_some(),
+            streets().stair().is_some(),
+            "the ground and the stone disagree about the steps"
+        );
+        land
+    }
+
+    fn of(surface: StreetSurface, seats: Vec<TownSeat>) -> Self {
+        let steps = surface.triangles().iter().find(|t| t.patch == STAIR_ID);
+        let steps = steps.map(|t| t.support);
         let street = surface.vertices().iter().map(|v| {
             let [x, y, z] = v.map(f64::from);
             y - streets().bank_y([x, z])
@@ -86,6 +101,7 @@ impl Land {
         let street = street.collect();
         let mut land = Self {
             surface,
+            steps,
             seats,
             street,
             cells: HashMap::new(),
@@ -127,7 +143,8 @@ impl Land {
             .into_iter()
             .find_map(|[i, j]| {
                 let p = [x + i * BESIDE_M, z + j * BESIDE_M];
-                let id = self.surface.point_on(ROAD, p)?.triangle;
+                let on = |support| self.surface.point_on(support, p);
+                let id = on(ROAD).or_else(|| on(self.steps?))?.triangle;
                 Some(height(self.corners(id), self.street_corners(id), p) as f32)
             })
     }
@@ -217,7 +234,8 @@ impl View {
     }
 
     /// The soil of the whole plan, as far as the river's bank: the surface, the
-    /// land beyond its two ends and what lies below the houses.
+    /// land beyond its two ends and what lies below the houses. The trial steps
+    /// are stone, and have their own builder.
     pub(super) fn soil(&self, y: f32, uv_span: f32) -> MeshData {
         let land = self.land().expect("the whole town");
         let mut soil = MeshData::default();
@@ -233,6 +251,7 @@ impl View {
             .surface
             .triangles()
             .iter()
+            .filter(|face| face.patch != STAIR_ID)
             .flat_map(|face| face.corners)
             .collect();
 
@@ -390,4 +409,66 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     }
     // The heights do not change the plan.
     assert!(plans.iter().all(|a| (a - plans[0]).abs() < 1.), "{plans:?}");
+}
+
+/// The trial steps are drawn where the soil has been left out. What is filled
+/// in below houses and walls must not come through them or the level yard.
+#[test]
+fn the_soil_stays_below_the_trial_steps() {
+    const STEPS: SupportId = SupportId(28);
+    const SOIL_M: f32 = -0.035;
+    /// More than half a riser, which is how far the slope of the steps can lie
+    /// above their stone.
+    const TREAD_M: f32 = 0.08;
+    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+    let ground = StreetGround::with_stair(&plan::load(), ROAD, ramps, &[], STEPS).unwrap();
+    for profile in [Profile::A, Profile::B] {
+        let field = Terrain::new(profile).unwrap();
+        let surface = ground.build(|p| field.sample(p), &StreetInput::default());
+        let land: &'static Land = Box::leak(Box::new(Land::of(surface.unwrap(), Vec::new())));
+        assert_eq!(land.steps, Some(STEPS));
+        let town = View::town(profile, false).on(land);
+        let soil = town.soil(SOIL_M, 9.);
+
+        let (lo, hi) = (Vec2::new(-17., 206.), Vec2::new(-4., 225.));
+        let near: Vec<[Vec3; 3]> = soil
+            .indices
+            .chunks_exact(3)
+            .map(|t| [t[0], t[1], t[2]].map(|i| Vec3::from_array(soil.positions[i as usize])))
+            .filter(|t| {
+                let [a, b, c] = *t;
+                let (low, high) = (a.min(b).min(c).xz(), a.max(b).max(c).xz());
+                low.cmple(hi).all() && high.cmpge(lo).all()
+            })
+            .collect();
+        let highest = |at: Vec2| {
+            let p = at.to_array().map(f64::from);
+            let tops = near.iter().filter_map(|t| {
+                let plan = t.map(|p| [p.x, p.z].map(f64::from));
+                let [a, b, c] = plan;
+                let area = turn(plan);
+                let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+                let within = area != 0. && sides.iter().all(|side| side * area >= 0.);
+                within.then(|| height(plan, t.map(|p| f64::from(p.y)), p) as f32)
+            });
+            tops.fold(f32::MIN, f32::max)
+        };
+        let (mut stone, mut street) = (0, 0);
+        for i in 0..52 {
+            for j in 0..76 {
+                let at = lo + Vec2::new(i as f32 + 0.37, j as f32 + 0.41) * 0.25;
+                let Some(y) = land.street(at) else { continue };
+                let over = highest(at) - y;
+                if land.covers(at) {
+                    street += 1;
+                    assert!((over - SOIL_M).abs() < 0.001, "{profile:?} {over} at {at}");
+                } else {
+                    stone += 1;
+                    assert!(over < -TREAD_M, "{profile:?} {over} at {at}");
+                }
+            }
+        }
+        eprintln!("M2_STEPS {profile:?} stone={stone} street={street}");
+        assert!(stone > 200 && street > 1_000, "{stone} {street}");
+    }
 }

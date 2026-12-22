@@ -108,13 +108,19 @@ impl Heights {
     }
 }
 
-/// The division of the streets with the raised banks of the Cut. No height is
-/// part of it, so every profile has the same one.
+/// The division of the streets with the raised banks of the Cut, and with the
+/// trial steps if they are asked for. No height is part of it, so every profile
+/// has the same one.
 pub(super) fn streets() -> &'static StreetGround {
     static STREETS: OnceLock<StreetGround> = OnceLock::new();
     STREETS.get_or_init(|| {
+        let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-        StreetGround::new(&plan::load(), SupportId(3), ramps, &[]).unwrap()
+        if crate::terrain_trial::input::stair() {
+            StreetGround::with_stair(&city, land, ramps, &[], SupportId(28)).unwrap()
+        } else {
+            StreetGround::new(&city, land, ramps, &[]).unwrap()
+        }
     })
 }
 
@@ -148,6 +154,12 @@ impl View {
             heights: Some(Heights::load(view.site())),
             ..view
         }
+    }
+
+    /// The same town on another ground, to look at that ground alone.
+    pub(super) fn on(mut self, land: &'static Land) -> Self {
+        self.heights.as_mut().expect("the whole town").land = Some(land);
+        self
     }
 
     pub(crate) fn is_town(&self) -> bool {
@@ -192,8 +204,9 @@ impl View {
         }
     }
 
-    /// The Cut's stone on its sloping street. The heights here already have
-    /// the bank, so nothing may add the old profile to them again.
+    /// The Cut's stone on its sloping street, and that of the trial steps if
+    /// the town has them. The heights here already have the bank, so nothing
+    /// may add the old profile to them again.
     pub(in crate::city) fn build_cut(
         &self,
         commands: &mut Commands,
@@ -212,6 +225,9 @@ impl View {
             streets(),
             &|at| self.ground(at),
         );
+        street_ground::build_stair(commands, meshes, materials, solids, streets(), &|at| {
+            self.ground(at)
+        });
     }
 
     /// The lift of a building by its id in the plan. Unlike [`View::lift`] it
