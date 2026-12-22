@@ -52,6 +52,26 @@ pub(crate) fn lit() -> Option<Lit> {
     })
 }
 
+/// Where lanterns hang in the hands of people who are not there, if a picture
+/// of the night asks for them. The town is flat, so the heights are the world's.
+pub(super) fn lanterns() -> Option<Vec<Vec3>> {
+    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_LANTERNS")?;
+    assert_eq!(wanted, "yes", "leave it out for a night without lanterns");
+    let text = data("lyktor.tsv");
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("x\ty\tz\tmotiv"));
+    let grips = lines.map(|line| {
+        let r: Vec<_> = line.split('\t').collect();
+        assert_eq!(r.len(), 4, "{line}");
+        Vec3::new(
+            number(r[0]) as f32,
+            number(r[1]) as f32,
+            number(r[2]) as f32,
+        )
+    });
+    Some(grips.collect())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Wish {
     pub w: i8,
