@@ -235,19 +235,9 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
                 assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
             }
         }
-        // The walls and the stairs belong to the terraces alone.
-        let terraces = ["Terrace", "Church stairs", "Street stairs", "Stair sides"];
         for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
-            let terraced =
-                profile == Profile::City && terraces.iter().any(|own| name.starts_with(own));
-            assert!(
-                terraced || name.starts_with("House footings"),
-                "{name} is new"
-            );
-        }
-        for own in terraces {
-            let drawn = raised.keys().any(|name| name.starts_with(own));
-            assert_eq!(drawn, profile == Profile::City, "{own} in {profile:?}");
+            let walls = profile == Profile::City && name.starts_with("Terrace");
+            assert!(walls || name.starts_with("House footings"), "{name} is new");
         }
         let view = View::town(profile, false);
         let on_ground = |at: Vec3| view.ground(at.xz());
