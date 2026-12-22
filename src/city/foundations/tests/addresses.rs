@@ -232,12 +232,12 @@ fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_on_all_three_profi
 /// Small cut-out around a single real house. Preserve all corners, with an
 /// actual hole for the house and a sloping patch right up to each wall.
 fn street_around(p: &FoundationPlan, terrain: Terrain) -> StreetSurface {
-    try_street(p, terrain).unwrap_or_else(|e| panic!("{} {e}", p.building))
+    try_street(p, |q| terrain.sample(q)).unwrap_or_else(|e| panic!("{} {e}", p.building))
 }
 
 pub(super) fn try_street(
     p: &FoundationPlan,
-    terrain: Terrain,
+    sample: impl Fn(Xz) -> Option<[f64; 3]>,
 ) -> Result<StreetSurface, street::SurfaceError> {
     let (mut x0, mut x1, mut z0, mut z1) = (
         f64::INFINITY,
@@ -278,7 +278,7 @@ pub(super) fn try_street(
                 ..patch(9, ROAD, &outer, Profile::Ground)
             }],
         },
-        |q| terrain.sample(q),
+        sample,
     )
 }
 

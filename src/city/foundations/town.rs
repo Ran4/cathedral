@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{geometry::*, levels::*, limits::survey, *};
 
 #[derive(Clone, Copy, Debug)]
-pub struct TownRules {
+pub struct TownRules<'a> {
     /// Ground relative to the shell base that every wall should keep to.
     pub wall: [f64; 2],
     /// Largest regrading anywhere on the edge of a landing.
@@ -28,6 +28,8 @@ pub struct TownRules {
     pub door: f64,
     /// Tallest exposed base where the band in `wall` cannot be met.
     pub plinth: f64,
+    /// Houses with a taller base agreed by name. No other house gets it.
+    pub cellars: &'a [(&'a str, f64)],
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -127,7 +129,7 @@ fn paved(ground: f64, p: Xz, landings: &[(&Pad, f64)]) -> f64 {
 /// local heights, so any provisional datum will do.
 pub fn seat_town(
     plans: &[FoundationPlan],
-    rules: &TownRules,
+    rules: &TownRules<'_>,
     mut ground: impl FnMut(Xz) -> Option<f64>,
 ) -> Result<Vec<TownSeat>, FoundationError> {
     let mut sites = BTreeMap::new();
@@ -168,22 +170,34 @@ pub fn seat_town(
             .collect();
         let base = site.plan.shell_world[0] - site.plan.datum_y;
         let mut walls = Vec::new();
-        let mut clear = Vec::new();
+        // The lowest datum that keeps the ground below every opening.
+        let mut clear = f64::NEG_INFINITY;
         for line in &site.plan.boundaries {
             let (Some(edge), Role::Wall { highest, .. }) = (line.edge, line.role) else {
                 continue;
             };
             let mut span = [f64::INFINITY, f64::NEG_INFINITY];
+            let mut under = vec![f64::NEG_INFINITY; line.low.len()];
             let runs = line.xz.windows(2).map(|p| (p[0], p[1]));
             survey(&site.plan.building, runs, |p| {
                 let y = paved(height(&site.plan.building, p)?, p, &near);
                 span = [span[0].min(y), span[1].max(y)];
+                // One survey step beyond both ends, so neither is missed.
+                let along = len(sub(p, line.xz[0]));
+                for (top, low) in under.iter_mut().zip(&line.low) {
+                    if (low.along[0] - 0.1..=low.along[1] + 0.1).contains(&along) {
+                        *top = top.max(y);
+                    }
+                }
                 Ok(())
             })?;
             walls.push((edge, span));
-            clear.push(highest - site.plan.datum_y);
+            let limits = line.low.iter().map(|low| low.highest);
+            for (top, limit) in under.into_iter().zip(limits).chain([(span[1], highest)]) {
+                clear = clear.max(top - (limit - site.plan.datum_y));
+            }
         }
-        let (datum, verdict) = seat(site, rules, landings[i], base, &walls, &clear);
+        let (datum, verdict) = seat(site, rules, landings[i], base, &walls, clear);
         let datum_y = metres(datum);
         for (_, span) in &mut walls {
             *span = span.map(|y| y - datum_y - base);
@@ -214,7 +228,7 @@ type Notes = Vec<(usize, Option<TownClash>)>;
 
 fn settle_landings(
     sites: &[Site<'_>],
-    rules: &TownRules,
+    rules: &TownRules<'_>,
     height: &mut impl FnMut(&str, Xz) -> Result<f64, FoundationError>,
 ) -> Result<(Vec<i64>, Notes), FoundationError> {
     let stops: BTreeMap<usize, usize> = sites
@@ -298,11 +312,11 @@ fn settle_landings(
 /// The nearest level to the drawn facade that meets the first possible band.
 fn seat(
     site: &Site<'_>,
-    rules: &TownRules,
+    rules: &TownRules<'_>,
     landing: i64,
     base: f64,
     walls: &[(usize, [f64; 2])],
-    clear: &[f64],
+    clear: f64,
 ) -> (i64, Verdict) {
     let bottom = f64::from(site.door.opening.bottom);
     let wish = landing - closest(bottom + f64::from(site.door.opening.local_rise));
@@ -319,15 +333,9 @@ fn seat(
         at_least(highest - rules.wall[1] - base),
         at_most(lowest - rules.wall[0] - base),
     ];
-    let openings = [
-        walls
-            .iter()
-            .zip(clear)
-            .map(|(w, clear)| at_least(w.1[1] - clear))
-            .max()
-            .unwrap_or(wish),
-        at_most(lowest + rules.plinth - base),
-    ];
+    let cellar = rules.cellars.iter().find(|c| c.0 == site.plan.building);
+    let plinth = cellar.map_or(rules.plinth, |c| c.1);
+    let openings = [at_least(clear), at_most(lowest + plinth - base)];
     for (band, verdict) in [(compared, Verdict::Compared), (openings, Verdict::Openings)] {
         let (low, high) = (band[0].max(door[0]), band[1].min(door[1]));
         if low <= high {
