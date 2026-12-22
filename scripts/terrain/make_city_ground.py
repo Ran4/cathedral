@@ -7,9 +7,10 @@
     make_city_ground.py DESIGN            write city.bin, edges.tsv, walls.tsv and readings.tsv
     make_city_ground.py DESIGN --check    compare the four files with the design
     make_city_ground.py DESIGN --stairs   write walls.tsv alone, after a change in stairs.tsv
-    make_city_ground.py DESIGN --around X,Z ...
-                                          find the ground anew near these places alone, after
-                                          a small change there, and keep the rest as it is
+    make_city_ground.py DESIGN --around=X,Z
+                                          find the ground anew near this place alone, after a
+                                          small change there, and keep the rest as it is. It
+                                          can be given more than once
 
 DESIGN is a directory with terrass-v2d.json (heights in cells of one metre),
 murlinjer-v2d.json (the lines of the retaining walls) and utanfor-v2.json (heights
@@ -294,8 +295,11 @@ def settle(design, label, kept=None, around=()):
     x, z = (v.reshape(design.shape) for v in design.middles())
     near = np.hypot(x - GREAT_STAIR[0], z - GREAT_STAIR[1]) < AROUND_M
     church = near & (abs(design.y - CHURCH_M) < 1e-6) & ~design.house & ~design.stair
-    trust[church & ndimage.binary_dilation(design.stair, iterations=2)] = 12.0
-    trust[design.stair & ndimage.binary_dilation(church, iterations=3)] = 0.02
+    trust[church & ndimage.binary_dilation(design.stair, iterations=2)] = 25.0
+    # Beside the stones the ground is seen, in a strip along the walls.
+    under = ndimage.binary_erosion(design.stair, [[1], [1], [1]])
+    trust[under & ndimage.binary_dilation(church, iterations=3)] = 0.02
+    trust[near & ~church & ~design.house & ~design.stair] = 4.0
     system, wanted = equations(design, label, trust)
     size = COUNT[0] * COUNT[1]
     found, free = np.zeros(NETS * size), np.ones(NETS * size, bool)
@@ -483,7 +487,7 @@ def main():
     parser.add_argument("design", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--stairs", action="store_true")
-    parser.add_argument("--around", nargs="+", default=[], metavar="X,Z",
+    parser.add_argument("--around", action="append", default=[], metavar="X,Z",
                         type=lambda text: tuple(map(float, text.split(","))))
     options = parser.parse_args()
     design = Design(options.design)

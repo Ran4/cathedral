@@ -26,7 +26,7 @@ It takes about four minutes, or twenty when other work fills the machine; then s
 and where most. Never edit the four files by hand. That takes 6 GB of memory, so nothing
 else may run beside it.
 
-After a small change, say to the level of one place, `--around X,Z` finds the ground anew
+After a small change, say to the level of one place, `--around=X,Z` finds the ground anew
 within 12 m of it and keeps every other control to the millimetre. That takes 20 seconds
 and 1 GB.
 
