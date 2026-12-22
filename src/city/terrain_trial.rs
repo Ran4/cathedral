@@ -15,6 +15,7 @@ mod land;
 pub(super) mod parcels;
 pub(super) mod props;
 mod render;
+mod stalls;
 #[cfg(test)]
 mod trial;
 mod yards;

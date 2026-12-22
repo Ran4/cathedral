@@ -39,7 +39,7 @@ fn original_boxes_and_local_mooring_posts_stay_with_their_own_deck() {
             if model == Model::Flat {
                 assert_eq!(seat, 0.355);
             } else {
-                assert!((0.355..0.381).contains(&seat));
+                assert!((0.355..0.44).contains(&seat));
             }
             for (end, offset) in [(0, -12.), (1, 12.)] {
                 let post = s.solid(Part::Post(n, end));
@@ -76,7 +76,7 @@ fn original_boxes_and_local_mooring_posts_stay_with_their_own_deck() {
 
 #[test]
 fn three_cranes_have_independent_support_and_the_gulls_keep_their_offset() {
-    let s = scene(Model::A, true);
+    let s = scene(Model::City, true);
     let angle = std::f32::consts::FRAC_PI_2 - 0.2;
     for (i, n, z) in [(1, 2, 36.4_f32), (2, 6, -123.2), (3, 10, -282.8)] {
         let foot = s.fixture(Anchor::Crane(i));

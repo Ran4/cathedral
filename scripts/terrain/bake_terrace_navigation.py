@@ -34,7 +34,8 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from bake_navigation import AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable  # noqa: E402
+from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
+                             collision_footprints)
 from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
@@ -48,6 +49,10 @@ TERRAIN = ROOT / "crates/cathedral-sim/src/terrain"
 SOLIDS = [ROOT / "scripts/terrain" / name for name in ("buttresses.tsv", "stair_rails.tsv")]
 # The square metres of the ground, as in terrain/city.rs.
 SQUARES, CORNER = (726, 832), (-368, -484)
+
+# The stalls that stand elsewhere than in the level city: MOVED in
+# src/city/terrain_trial/stalls.rs, whose tests compare the two.
+MOVED = {"wick_fixture_07": (-4.5, 227.1)}
 
 WALL_HALF_M = 0.25
 # The stone of a wall goes on past its line by as much as this to meet a house or
@@ -74,6 +79,25 @@ TRIED, REACH_M = 16, 27.0
 
 def log(message):
     print(message, file=sys.stderr)
+
+
+# --------------------------------------------------------------------------- #
+# What stands on it
+# --------------------------------------------------------------------------- #
+def footprints(plan):
+    """What stops the player in the level city, with the stalls where they are in this one."""
+    made = collision_footprints()
+    for stall in plan["fixtures"]:
+        if stall["id"] in MOVED:
+            turn = math.radians(stall["angle_deg"])
+            c, s = abs(math.cos(turn)), abs(math.sin(turn))
+            (x, z), (long, wide) = stall["position"], stall["size"]
+            u, v = (long * c + wide * s) / 2, (long * s + wide * c) / 2
+            box = [(x - u, z - v), (x + u, z - v), (x + u, z + v), (x - u, z + v)]
+            k, = [k for k, old in enumerate(made) if len(old) == 4 and np.allclose(old, box, atol=0.01)]
+            dx, dz = MOVED[stall["id"]][0] - x, MOVED[stall["id"]][1] - z
+            made[k] = [(px + dx, pz + dz) for px, pz in made[k]]
+    return made
 
 
 # --------------------------------------------------------------------------- #
@@ -128,6 +152,28 @@ def stairs():
         yield np.array((ax, az)), np.array((bx, bz)), steps, sides, heights
 
 
+def shoulders():
+    """Every row of stones beside a stair as in Shoulder of terrain/city.rs."""
+    for line in (TERRAIN / "shoulders.tsv").read_text().splitlines()[1:]:
+        *corners, low, high, stones = map(float, line.split("\t"))
+        yield np.reshape(corners, (4, 2)), low, high, stones
+
+
+def lay_shoulders(grid, y):
+    """Put the stones beside the stairs on the ground, and say where they lie."""
+    ground, stone = y.copy(), np.zeros_like(y, bool)
+    for corners, low, high, stones in shoulders():
+        box, hit = near(grid, corners, 0.0)
+        z, x = np.mgrid[box]
+        (ax, az), (bx, bz), _, (dx, dz) = corners
+        along = lambda x, z: (x - ax) * (dz - az) - (z - az) * (dx - ax)
+        up = along(grid.x0 + (x + 0.5) * CELL, grid.z0 + (z + 0.5) * CELL) / along(bx, bz)
+        up = (np.clip(np.floor(up * stones), 0, stones - 1) + 0.5) / stones
+        ground[box] = np.where(hit, low + (high - low) * up, ground[box])
+        stone[box] |= hit
+    return ground, stone
+
+
 def lay_stairs(grid, y):
     """Put the stone of the stairs on the ground, and say which cells have some."""
     stone = np.zeros_like(y, bool)
@@ -136,10 +182,11 @@ def lay_stairs(grid, y):
         long = math.dist(foot, head)
         way = (head - foot) / long
         across = np.array((-way[1], way[0]))
-        corners = [foot + across * sides[0][0], head + across * sides[1][0],
-                   head + across * sides[1][1], foot + across * sides[0][1]]
         # A flight and its landing meet to the millimetre, so leave no cell between them.
-        box, hit = near(grid, corners, 0.02)
+        a, b = foot - way * 0.02, head + way * 0.02
+        corners = [a + across * sides[0][0], b + across * sides[1][0],
+                   b + across * sides[1][1], a + across * sides[0][1]]
+        box, hit = near(grid, corners, 0.0)
         z, x = np.mgrid[box]
         x, z = grid.x0 + (x + 0.5) * CELL - foot[0], grid.z0 + (z + 0.5) * CELL - foot[1]
         up, side = (x * way[0] + z * way[1]) / long, x * across[0] + z * across[1]
@@ -209,7 +256,7 @@ def beside_line(p, a, b):
     return math.hypot(p[0] - a[0] - t * run[0], p[1] - a[1] - t * run[1])
 
 
-def closed_ground(grid, walls, y, open_):
+def closed_ground(grid, walls, y, rows, open_):
     """Where a body cannot be, and where nobody should stand, of what is open in the
     level city."""
     closed, taken = np.zeros((2, grid.h, grid.w), bool)
@@ -225,11 +272,13 @@ def closed_ground(grid, walls, y, open_):
     bare = np.zeros_like(closed)
     for axis in 0, 1:
         a, b = beside(axis)
-        high = (abs(y[a] - y[b]) > STEP_M) & ~closed[a] & ~closed[b]
+        high = (abs(y[a] - y[b]) > STEP_M) & ~closed[a] & ~closed[b] & ~(rows[a] & rows[b])
         bare[a] |= high
         bare[b] |= high
     if bare.any():
         closed |= ndimage.distance_transform_edt(~bare) * CELL < AGENT_RADIUS
+    # Nobody walks on the stones beside a stair, also where they are no higher than it.
+    closed |= rows
     slope = np.hypot(*(ndimage.uniform_filter1d(np.gradient(y, CELL, axis=k), 5, axis=k) for k in (0, 1)))
     return closed, taken | closed | (slope > STANDING_GRADE), bare
 
@@ -563,9 +612,12 @@ def bake():
     doc = json.loads((WORLD / "navigation.json").read_text())
     grid = Grid(plan)
     ground = Ground(TERRAIN, SQUARES, CORNER)
-    y, steps = lay_stairs(grid, heights(ground, grid))
-    level = {nave: build_walkable(plan, grid, nave=nave) for nave in (False, True)}
-    closed, taken, bare = closed_ground(grid, ground.walls, y, level[False])
+    y, rows = lay_shoulders(grid, heights(ground, grid))
+    y, steps = lay_stairs(grid, y)
+    rows &= ~steps
+    solid = footprints(plan)
+    level = {nave: build_walkable(plan, grid, nave=nave, footprints=solid) for nave in (False, True)}
+    closed, taken, bare = closed_ground(grid, ground.walls, y, rows, level[False])
     # A pair of places meets on a stair if it does so within a stride of one.
     steps = ndimage.distance_transform_edt(~steps) * CELL < 1.0
     forecourt = grid.cell(*doc["nodes"][doc["reference"]["forecourt"]])

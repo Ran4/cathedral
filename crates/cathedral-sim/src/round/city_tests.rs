@@ -73,6 +73,10 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
     let mut stuck = BTreeSet::new();
     for (id, stops) in days(&city) {
+        // A stall of the level city can stand where somebody starts in this one.
+        let start = level.initial_surface_position(stops[0], 40.0, &[]);
+        let start = start.expect("open ground near every start");
+        let in_the_level_city = |stop: Vec3| if stop == stops[0] { start } else { stop };
         for pair in stops.windows(2) {
             let [from, to] = [pair[0], pair[1]];
             let path = route_path(&city, &id, from, to);
@@ -100,12 +104,11 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
                 at = next;
             }
             walks += 1;
-            // One of the cast starts in a yard that the level graph does not reach.
-            let Some(path) = route_path(&level, &id, from, to) else {
-                stuck.insert(id.clone());
+            let [mut there, to] = [from, to].map(in_the_level_city);
+            let Some(path) = route_path(&level, &id, there, to) else {
+                stuck.insert(id.as_str().to_owned());
                 continue;
             };
-            let mut there = from;
             let mut same = 0.0;
             for next in path {
                 same += there.distance(next);
@@ -124,5 +127,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(step <= terraces::tests::STEP_M, "{step}");
     assert!(longest <= LONGER_M, "{longest}");
     assert!(metres <= before, "{metres} {before}");
-    assert!(stuck.len() <= 1, "{stuck:?}");
+    // One of the cast starts in a yard that the level graph does not reach.
+    stuck.remove("p0011");
+    assert!(stuck.is_empty(), "{stuck:?}");
 }

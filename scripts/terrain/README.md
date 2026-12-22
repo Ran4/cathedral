@@ -42,9 +42,11 @@ or to a stair.
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
 `navigation.bin` from the graph of the level city, the ground, its walls and their
-buttresses. It is open where a stair goes through a wall. It takes about a minute. After
-any change to the ground, to `buttresses.tsv`, `stair_rails.tsv` or to the files in
-`assets/world`, run it with `--check`: that compares without writing.
+buttresses. It is open where a stair goes through a wall. It takes about a minute. The stones in
+`shoulders.tsv` are closed too. After any change to the ground, to `buttresses.tsv`, `stair_rails.tsv` or to the files in
+`assets/world`, run it with `--check`: that compares without writing. `MOVED` has the
+stalls that stand elsewhere than in the level city, as in
+`src/city/terrain_trial/stalls.rs`.
 
 ```sh
 uv run --script scripts/terrain/bake_terrace_navigation.py
