@@ -4,6 +4,7 @@ use super::*;
 use crate::ground::{City, Ground};
 use bevy::asset::AssetPlugin;
 use cathedral_sim::MOVEMENT_TICK_SECONDS as DT;
+use route::HOUSES;
 use std::{collections::HashSet, path::Path, sync::OnceLock};
 
 fn navigation() -> &'static NavData {
@@ -514,4 +515,78 @@ fn the_file_is_drawn_on_the_street_of_its_city() {
             }
         }
     }
+}
+
+/// Petronel has another way through the terraced city. Every pig gets home from it along
+/// the streets. If they looked for the alleys of the level city, most would follow her to
+/// the well.
+#[test]
+fn every_pig_finds_home_in_the_terraced_city() {
+    let nav = NavData::terraced()
+        .unwrap()
+        .with_rooms(sim::rooms::ROOMS_JSON)
+        .unwrap();
+    let [gate, well] =
+        ["The River Gate", "Chain Well"].map(|name| nav.node_point(nav.place(name).unwrap().node));
+    let way = nav.connected_route(gate, well, 0.3).unwrap().points;
+    let file = Drive::towards(&nav, gate, well).unwrap();
+    let homes: HashSet<&str> = (0..COUNT).map(|i| file.home(i)).collect();
+    assert_eq!(homes.len(), COUNT);
+
+    let mut settled = Vec::new();
+    for mut drive in [file, Drive::new(gate)] {
+        let mut at = gate;
+        let mut corners = way[1..].iter();
+        let mut next = corners.next();
+        let mut last = [gate; COUNT];
+        // She walks 2.1 m a second, and then stands by the well for two minutes.
+        let mut waited = 0.;
+        while waited < 120. {
+            match next {
+                Some(&corner) => {
+                    let to = corner - at;
+                    let step = (2.1 * DT).min(to.length());
+                    at += to.normalize_or(Point::ZERO) * step;
+                    if at.distance(corner) < 1e-6 {
+                        at = corner;
+                        next = corners.next();
+                    }
+                }
+                None => waited += DT,
+            }
+            drive
+                .advance(&nav, at, DT as f32)
+                .unwrap_or_else(|| panic!("the file broke up near {at:?}"));
+            for (i, pig) in drive.pigs.iter().enumerate() {
+                let home = drive.home(i);
+                assert!(
+                    pig.at.distance(last[i]) < 0.2,
+                    "{home} jumped to {:?}",
+                    pig.at
+                );
+                assert!(
+                    nav.segment_walkable_exact(last[i], pig.at),
+                    "{home}: {:?}",
+                    pig.at
+                );
+                last[i] = pig.at;
+            }
+        }
+        for (i, pig) in drive.pigs.iter().enumerate() {
+            if matches!(pig.way, Way::Home(_)) {
+                assert_eq!(
+                    pig.at,
+                    nav.node_point(nav.door(drive.home(i)).unwrap().node)
+                );
+            }
+        }
+        let home = |pig: &&route::Pig| matches!(pig.way, Way::Home(_));
+        settled.push(drive.pigs.iter().filter(home).count());
+    }
+    println!(
+        "KAJ_PIGS home={} by the old alleys={}",
+        settled[0], settled[1]
+    );
+    assert_eq!(settled[0], COUNT);
+    assert!(settled[1] < 5, "{settled:?}");
 }

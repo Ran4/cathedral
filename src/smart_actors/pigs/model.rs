@@ -3,7 +3,7 @@
 use super::super::dogs::geometry::{Section as S, Surface};
 use super::{
     PigView,
-    route::{COUNT, HOUSES, Pig, STRIDE, Way},
+    route::{COUNT, Pig, STRIDE, Way},
 };
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 use std::f32::consts::{PI, TAU};
@@ -381,10 +381,10 @@ pub(super) fn setup(
 }
 
 impl Forms {
-    pub fn spawn(&self, commands: &mut Commands, i: usize, pose: &Pose) {
+    pub fn spawn(&self, commands: &mut Commands, i: usize, home: &str, pose: &Pose) {
         let root = commands
             .spawn((
-                Name::new(format!("Petronel's pig for {}", HOUSES[i].building)),
+                Name::new(format!("Petronel's pig for {home}")),
                 PigView(i),
                 Part(i, Joint::Root),
                 pose.root,

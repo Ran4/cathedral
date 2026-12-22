@@ -62,11 +62,49 @@ fn street(&(x, z): &(f64, f64)) -> Point {
     Point::new(x, WALK_Y, z)
 }
 
+/// Whose a pig is, as a number in `HOUSES`, and the place that it turns off by.
+#[derive(Clone, Copy)]
+struct Turning {
+    home: usize,
+    mouth: Point,
+}
+
+/// The terraced city has another way to the well, and the alleys above are too far
+/// from it or behind a wall. There a pig turns off where the streets take it home the
+/// shortest way, and the pigs walk in that order. The one behind Petronel must have
+/// left before she stops.
+fn turnings(nav: &NavData, gate: Point, well: Point) -> Option<[Turning; COUNT]> {
+    let way = nav.route_between(gate, well)?;
+    let last = way.length_m - GAP * (COUNT + 1) as f64;
+    let mut stops = Vec::new();
+    let mut walked = 0.;
+    for (i, &node) in way.nodes.iter().enumerate() {
+        if i > 0 {
+            walked += way.points[i - 1].distance(way.points[i]);
+        }
+        if walked <= last {
+            stops.push((walked, node));
+        }
+    }
+    let mut file = Vec::with_capacity(COUNT);
+    for (home, house) in HOUSES.iter().enumerate() {
+        let far = nav.distances_from(nav.door(house.building)?.node);
+        let (_, walked, node) = stops
+            .iter()
+            .filter_map(|&(walked, node)| Some((far[node]?, walked, node)))
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))?;
+        let mouth = nav.node_point(node);
+        file.push((walked, Turning { home, mouth }));
+    }
+    file.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let file: Vec<Turning> = file.into_iter().map(|(_, turning)| turning).collect();
+    file.try_into().ok()
+}
+
 impl House {
     /// Leave at the closest pass of the actual file to the alley mouth.
     /// No elapsed-time cue, no straight-line fallback through a house.
-    fn turn(&self, nav: &NavData, from: Point, at: Point) -> Option<VecDeque<Point>> {
-        let mouth = street(self.approach.first()?);
+    fn turn(&self, nav: &NavData, mouth: Point, from: Point, at: Point) -> Option<VecDeque<Point>> {
         if at == from
             || at.distance_squared(mouth) < from.distance_squared(mouth)
             || at.distance_squared(mouth) > 30.0 * 30.0
@@ -74,6 +112,10 @@ impl House {
             return None;
         }
         let door = nav.node_point(nav.door(self.building)?.node);
+        if nav.is_terraced() {
+            let way = nav.connected_route(at, door, 0.)?;
+            return Some(way.points.into_iter().skip(1).collect());
+        }
         let mut path = VecDeque::new();
         let mut length = 0.;
         let mut p = at;
@@ -211,6 +253,7 @@ impl Pig {
 
 pub(super) struct Drive {
     pub pigs: [Pig; COUNT],
+    turnings: [Turning; COUNT],
     trail: Trail,
     pub next: usize,
 }
@@ -219,9 +262,27 @@ impl Drive {
     pub fn new(gate: Point) -> Self {
         Self {
             pigs: std::array::from_fn(|i| Pig::new(i, gate)),
+            turnings: std::array::from_fn(|home| Turning {
+                home,
+                mouth: street(&HOUSES[home].approach[0]),
+            }),
             trail: Trail(VecDeque::from([(0., gate)])),
             next: 0,
         }
+    }
+
+    /// This evening's file, from the gate to the well.
+    pub fn towards(nav: &NavData, gate: Point, well: Point) -> Option<Self> {
+        let mut drive = Self::new(gate);
+        if nav.is_terraced() {
+            drive.turnings = turnings(nav, gate, well)?;
+        }
+        Some(drive)
+    }
+
+    /// The building that a pig lives in.
+    pub fn home(&self, pig: usize) -> &'static str {
+        HOUSES[self.turnings[pig].home].building
     }
 
     /// Reject a discontinuity instead of sweeping the file across it.
@@ -257,8 +318,9 @@ impl Drive {
                     };
                     let heading = self.trail.at(s + 0.36) - self.trail.at(s - 0.36);
                     pig.forward = heading.normalize_or(pig.forward);
+                    let Turning { home, mouth } = self.turnings[i];
                     if i == self.next
-                        && let Some(path) = HOUSES[i].turn(nav, old, pig.at)
+                        && let Some(path) = HOUSES[home].turn(nav, mouth, old, pig.at)
                     {
                         pig.way = Way::Trotting(path);
                         self.next += 1;
