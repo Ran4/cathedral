@@ -2154,11 +2154,12 @@ fn add_chimneys(
 /// builds. Reversing the ring keeps U horizontal and V vertical on every face.
 ///
 /// This was latent, not visible, and it is worth being exact about that: fixing
-/// it changed the rendered city by under 1/255 mean luminance. Nothing looked
-/// wrong because every city material carries `double_sided: true,
-/// cull_mode: None`, and the *vertex* normal written by `MeshData::quad` was
-/// always the correct outward one — so both faces rasterize and both shade off a
-/// good normal. The winding was simply never consulted.
+/// it changed the rendered city by under 1/255 mean luminance. Every city
+/// material carries `double_sided: true, cull_mode: None`, so a box that is
+/// inside out still draws. It is lit wrong all the same: the renderer turns the
+/// stored normal round on a back face, so each side takes its light from behind.
+/// `add_extruded_walls` had the same fault, and there it kept the sun off nearly
+/// every house wall in the city.
 ///
 /// Nor is the consequence dramatic if culling is ever switched on, which was
 /// measured rather than guessed: forcing `cull_mode: Some(Back)` on the textured
@@ -6109,13 +6110,12 @@ fn add_kerb_marking(mesh: &mut MeshData, run: CutKerbRun) {
 /// An axis-aligned block of masonry, wound so that every face's triangle order
 /// agrees with the normal it carries, and textured from world position.
 ///
-/// The general-purpose `add_oriented_box` does neither, and both matter here.
-/// Its faces are wound inside-out and only draw at all because every city
-/// material is `double_sided` with `cull_mode: None` — and *that* is what makes
-/// them dark: double-sided shading flips the normal it lights a back face with,
-/// which nobody notices on a wall seen against the sky but turns a horizontal
-/// top face lit by a low sun black. A kerbstone is nearly all top face. Its
-/// per-face UVs also start at zero, so every one of the nine hundred stones
+/// Both matter here. A face that is wound inside-out still draws, because every
+/// city material is `double_sided` with `cull_mode: None` — and *that* is what
+/// makes it dark: double-sided shading flips the normal it lights a back face
+/// with, which turns a horizontal top face lit by a low sun black. A kerbstone
+/// is nearly all top face. The general-purpose `add_oriented_box` has per-face
+/// UVs that start at zero, so every one of the nine hundred stones
 /// would sample the same corner of the limestone and the line would strobe;
 /// running the UV off world position instead lets the courses carry along the
 /// street.
@@ -10783,12 +10783,11 @@ mod tests {
     /// vertex normal claims: `cross(b - a, c - a)` has to point along the stored
     /// normal, not against it.
     ///
-    /// This contract has to be a test precisely because it is invisible on
+    /// This contract has to be a test precisely because it is easy to miss on
     /// screen. `add_oriented_box` shipped inverted on all six faces for as long
     /// as it has existed, across 43 call sites, and nobody noticed — every city
-    /// material is `double_sided: true, cull_mode: None`, and the vertex normal
-    /// was always the correct outward one, so the geometry both drew and shaded
-    /// correctly off a mesh that was inside out. Correcting it moved the
+    /// material is `double_sided: true, cull_mode: None`, so a mesh that is
+    /// inside out still draws, only lit from behind. Correcting it moved the
     /// rendered image by under 1/255 mean luminance.
     ///
     /// So what is guarded here is not how the city looks — correcting it moved
@@ -11937,6 +11936,93 @@ mod tests {
                     building.id
                 );
             }
+        }
+    }
+
+    /// The materials are two-sided, so a face that is wound against its normal
+    /// is lit from the far side: a wall from inside the house, a roof from
+    /// below. A wall that ends above the soil has a black line under it.
+    #[test]
+    fn walls_and_roofs_face_the_day_and_the_walls_meet_the_soil() {
+        // As `build_ground_context` lays it.
+        const SOIL_Y: f32 = -0.035;
+        let faces = |mesh: &MeshData| {
+            let triangles = mesh.indices.chunks_exact(3);
+            triangles
+                .map(|t| {
+                    let [a, b, c] =
+                        [t[0], t[1], t[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+                    let facing = (b - a).cross(c - a).normalize();
+                    let normal = Vec3::from_array(mesh.normals[t[0] as usize]);
+                    ((a + b + c) / 3.0, facing, facing.dot(normal))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut jettied = 0;
+        for house in &plan::load().buildings {
+            let (id, polygon) = (&house.id, &house.polygon);
+            // A door in every side that has room for one: the wall goes down
+            // below the doors too.
+            let sides = polygon.iter().zip(polygon.iter().cycle().skip(1));
+            let doors: Vec<Vec<_>> = sides
+                .map(|(a, b)| {
+                    let side = Vec2::from_array(*a).distance(Vec2::from_array(*b));
+                    let door = FacadeOpening {
+                        along: side * 0.5,
+                        center_y: 1.05,
+                        width: 1.0,
+                        height: 2.1,
+                        hash: 0,
+                        kind: OpeningKind::Door,
+                    };
+                    Vec::from_iter((side > 1.5).then_some(door))
+                })
+                .collect();
+            let [mut walls, mut roof, mut gables] = [(); 3].map(|_| MeshData::default());
+            add_extruded_walls(&mut walls, polygon, 0.0, 6.0, 0.0, &doors);
+            add_building_roof(&mut roof, &mut gables, polygon, 6.0);
+            for (middle, facing, along) in faces(&walls) {
+                let street = (middle + facing * 0.01).xz();
+                assert!(along > 0.9, "{id}: a wall is wound against its normal");
+                assert!(!point_in_polygon(street, polygon), "{id}: a wall faces in");
+            }
+            for (_, facing, along) in faces(&roof) {
+                assert!(along > 0.9 && facing.y > 0.0, "{id}: a roof faces down");
+            }
+            let foot = walls.positions.iter().map(|p| p[1]).fold(6.0, f32::min);
+            assert!(foot < SOIL_Y, "{id}: the wall ends at {foot}");
+
+            // The storeys that step out over the street, and their undersides.
+            let (base_y, eave_y) = building_verticals(house);
+            let Some(bands) = jetty_bands(house, base_y, eave_y) else {
+                continue;
+            };
+            jettied += 1;
+            let mut storeys = BTreeMap::new();
+            let [mut frames, mut timber] = [(); 2].map(|_| MeshData::default());
+            add_jettied_walls(
+                &mut storeys,
+                &mut frames,
+                &mut timber,
+                0,
+                &bands,
+                [1.0; 3],
+                base_y,
+                &doors,
+            );
+            for (_, _, along) in storeys.values().flat_map(faces) {
+                assert!(along > 0.9, "{id}: a storey is wound against its normal");
+            }
+        }
+        assert!(jettied > 0);
+        // A storey goes on from the one below it, and a shell over a street
+        // has no soil to meet.
+        let square = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
+        for (bottom, shell) in [(3.0, 0.0), (4.25, 4.25)] {
+            let mut walls = MeshData::default();
+            add_extruded_walls(&mut walls, &square, bottom, 9.0, shell, &[]);
+            let low = walls.positions.iter().map(|p| p[1]).fold(9.0, f32::min);
+            assert_eq!(low, bottom);
         }
     }
 
