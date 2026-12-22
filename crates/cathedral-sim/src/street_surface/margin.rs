@@ -197,9 +197,20 @@ impl Platform {
 
     /// What to add to the ground at a point. Zero from `reach_m` outwards.
     pub fn shift(&self, p: Xz, ground: impl Fn(Xz) -> Option<f64>) -> Option<f64> {
+        self.shift_between(&[], p, ground)
+    }
+
+    /// The same between walls, each a convex ring in positive order: nothing
+    /// where one of them stands in the way.
+    pub fn shift_between(
+        &self,
+        walls: &[[Xz; 4]],
+        p: Xz,
+        ground: impl Fn(Xz) -> Option<f64>,
+    ) -> Option<f64> {
         let q = [0, 1].map(|k| p[k].clamp(self.lo[k], self.hi[k]));
         let far = length(sub(p, q));
-        if far > 0.0 && far >= self.reach_m {
+        if far > 0.0 && (far >= self.reach_m || walls.iter().any(|wall| goes_through(wall, p, q))) {
             return Some(0.0);
         }
         let share = if far == 0.0 {

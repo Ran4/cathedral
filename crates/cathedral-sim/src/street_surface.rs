@@ -18,6 +18,7 @@ mod topology;
 #[cfg(test)]
 mod tests;
 
+pub use geometry::goes_through;
 pub use margin::{Margin, Platform};
 pub use ramp::CutRamp;
 
@@ -296,7 +297,7 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Swept)
+        build::build(input, height, build::Division::Swept, &[])
     }
 
     /// Build large ground from many patches. The heights are those of
@@ -308,7 +309,7 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Even { gentle: false })
+        build::build(input, height, build::Division::Even { gentle: false }, &[])
     }
 
     /// As `build_even`, but the blend of a pad takes the step at the nearest
@@ -323,7 +324,18 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Even { gentle: true })
+        Self::build_between(input, &[], height)
+    }
+
+    /// As `build_gentle` between walls, each a convex ring in positive order.
+    /// The blend of a pad does not go through a wall. In every other direction
+    /// it reaches as far as it would without one.
+    pub fn build_between(
+        input: &StreetInput<'_>,
+        walls: &[[Xz; 4]],
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<Self, SurfaceError> {
+        build::build(input, height, build::Division::Even { gentle: true }, walls)
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {
