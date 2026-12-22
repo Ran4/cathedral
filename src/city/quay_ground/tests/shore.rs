@@ -16,7 +16,7 @@ const LINK: u32 = BED_KEYS.link;
 const PATCH: u32 = BED_KEYS.patch;
 
 fn shore(model: Model) -> &'static Scene {
-    static DATA: [OnceLock<Scene>; 3] = [const { OnceLock::new() }; 3];
+    static DATA: [OnceLock<Scene>; 2] = [const { OnceLock::new() }; 2];
     let i = MODELS.iter().position(|&m| m == model).unwrap();
     DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, &[], Some(Bed::new(BED_KEYS))))
 }
@@ -229,7 +229,7 @@ impl<'a> Trip<'a> {
 
 #[test]
 fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
-    for model in [Model::A, Model::Flat] {
+    for model in MODELS {
         let s = shore(model);
         let rig = Rig::new(s, model, &s.surface);
         for (n, along, goal) in [(1, 180., 92.), (11, 0., -342.)] {
@@ -257,8 +257,8 @@ fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
 /// way along the water. Each of them can be climbed from the bench.
 #[test]
 fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
-    let s = shore(Model::A);
-    let rig = Rig::new(s, Model::A, &s.surface);
+    let s = shore(Model::City);
+    let rig = Rig::new(s, Model::City, &s.surface);
     let mut banks = 0;
     for solid in &s.quay.solids {
         let (Part::Bank(..), Footprint::Box(r)) = (solid.part, &solid.footprint) else {
@@ -283,8 +283,8 @@ fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
 /// the mast. A jump from the deck can end there.
 #[test]
 fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
-    let s = shore(Model::A);
-    let rig = Rig::new(s, Model::A, &s.surface);
+    let s = shore(Model::City);
+    let rig = Rig::new(s, Model::City, &s.surface);
     let wood = s.landing(2).keys.wood;
     let mut trip = Trip::new(s, &rig, wood, [DECK_X, 36.4]);
     trip.go(90., 300, |t| t.now.at.x <= -426.5);
@@ -313,16 +313,16 @@ fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
 /// the slope ends at a closed edge.
 #[test]
 fn the_bed_and_its_links_are_what_leads_ashore() {
-    let old = scene(Model::A, true);
-    let rig = Rig::new(old, Model::A, &old.surface);
+    let old = scene(Model::City, true);
+    let rig = Rig::new(old, Model::City, &old.surface);
     let mut trip = Trip::new(old, &rig, old.landing(1).keys.wood, [DECK_X, deck_z(1)]);
     trip.go(90., 600, |t| t.feet() < -20.);
     assert_eq!(trip.on(), None);
 
-    let s = shore(Model::A);
-    let gate = river_plan(Model::A);
-    let bare = ground(&s.plan, &gate, s.bed.as_ref(), Model::A, Edit::NoSlope).unwrap();
-    let rig = Rig::new(s, Model::A, Box::leak(Box::new(bare)));
+    let s = shore(Model::City);
+    let gate = river_plan(Model::City);
+    let bare = ground(&s.plan, &gate, s.bed.as_ref(), Model::City, Edit::NoSlope).unwrap();
+    let rig = Rig::new(s, Model::City, Box::leak(Box::new(bare)));
     let mut trip = Trip::new(s, &rig, BED, [-406., 95.]);
     for _ in 0..240 {
         trip.step(-90., false);
@@ -334,7 +334,7 @@ fn the_bed_and_its_links_are_what_leads_ashore() {
 
 #[test]
 fn the_slope_is_drawn_as_stone_and_the_bed_as_earth() {
-    for model in [Model::A, Model::Flat] {
+    for model in MODELS {
         let s = shore(model);
         let mesh = dry_mesh(s);
         let mut stone = Vec::new();
@@ -359,7 +359,7 @@ fn the_slope_is_drawn_as_stone_and_the_bed_as_earth() {
 /// the land a second time. With a dent in the bank, or without one, it is drawn.
 #[test]
 fn a_bank_close_to_the_decks_is_the_hosts_own() {
-    let field = Terrain::new(Model::A).unwrap();
+    let field = Terrain::new(Model::City).unwrap();
     let hill = |p: Vec2| field.sample([p.x, p.y].map(f64::from)).unwrap()[0] as f32;
     let near = |p: Vec2| hill(p) - 0.0001;
     let dented = |p: Vec2| hill(p) - if p.y < -484. { 0.3 } else { 0. };

@@ -102,7 +102,7 @@ fn unseated_river_leaf_is_cut_by_the_rise_after_the_tower() {
     let rough = p.gates[0].place().floor(&street, leaves).unwrap();
     assert!(rough.max_y > level + 0.01, "{rough:?}");
     assert_eq!(locked.point_on(STREET, far).unwrap().world_y, level);
-    let beyond = out.gates[0].floor(&locked, square([-336., -88.], 0.4));
+    let beyond = out.gates[0].floor(&locked, square([-336., -92.], 0.4));
     assert!(beyond.unwrap().max_y > level);
 }
 

@@ -23,7 +23,7 @@ use cathedral_sim::{
 use std::sync::OnceLock;
 
 const PAIR: Reach = Reach::FiveSix;
-const MODELS: [Model; 3] = [Model::A, Model::B, Model::Flat];
+const MODELS: [Model; 2] = [Model::City, Model::Flat];
 const R: f64 = 0.352;
 const HEIGHT: f64 = 1.804;
 const OUTSIDE: [Xz; 2] = [[-366., -96.625], [-366., -92.625]];
@@ -419,13 +419,8 @@ impl Scene {
 
 // Reuse the read-only delivery within this test binary.
 fn scene(model: Model, all: bool) -> &'static Scene {
-    static DATA: [OnceLock<Scene>; 6] = [const { OnceLock::new() }; 6];
-    let i = match model {
-        Model::A => 0,
-        Model::B => 1,
-        Model::Flat => 2,
-        Model::City => panic!("the quays are not laid on it"),
-    };
+    static DATA: [[OnceLock<Scene>; 2]; 2] = [const { [const { OnceLock::new() }; 2] }; 2];
+    let i = MODELS.iter().position(|&m| m == model).unwrap();
     let reaches: &[Reach] = if all { &Reach::ALL } else { &[PAIR] };
-    DATA[i + 3 * usize::from(all)].get_or_init(|| Scene::new(model, reaches, &[]))
+    DATA[i][usize::from(all)].get_or_init(|| Scene::new(model, reaches, &[]))
 }

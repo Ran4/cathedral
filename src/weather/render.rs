@@ -551,8 +551,6 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 pub(super) struct Sky {
     night: f32,
     moon: Option<moon::Moon>,
-    /// How far the fog round the eye hides the sky, like a cover of cloud.
-    shroud: f32,
 }
 
 impl Sky {
@@ -607,8 +605,7 @@ pub(super) fn compose_environment(
     let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
-    let mut sky = Sky {
-        shroud: 0.0,
+    let sky = Sky {
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
     };
@@ -687,11 +684,6 @@ pub(super) fn compose_environment(
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
             fog_response(weather.fog, sight, transform.translation().y, sheltered);
-        if fogs_the_sky(city) {
-            // A roof over the eye does not clear the sky beside it.
-            let (above, _) = fog_response(weather.fog, sight, transform.translation().y, false);
-            sky.shroud = sky.shroud.max(above);
-        }
         fog.color = sky.tint(
             Color::srgb(
                 0.67 - cloud * 0.13,
@@ -782,21 +774,11 @@ pub(super) fn compose_environment(
 /// is left, and the banks only darken what is behind them. In the city that climbs they
 /// are so thin that they shine, and the grey haze is what closes the streets.
 fn bank_density(city: City) -> f32 {
-    const TERRACES: f32 = 0.005;
-    static TRIAL: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    if city == City::Level {
-        return 0.075;
+    match city {
+        City::Level => 0.075,
+        // Half as much again already darkens the far end of a street.
+        City::Terraces => 0.005,
     }
-    // Two densities are to be seen side by side. This goes when one is chosen.
-    let trial = TRIAL.get_or_init(|| std::env::var("CATHEDRAL_FOG_BANKS").ok()?.parse().ok());
-    trial.unwrap_or(TERRACES)
-}
-
-/// In the city that climbs the banks no longer darken the sky over the streets, so the
-/// clouds may have to close it. This too is a trial, and goes when it is decided.
-fn fogs_the_sky(city: City) -> bool {
-    static TRIAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    city != City::Level && *TRIAL.get_or_init(|| std::env::var_os("CATHEDRAL_FOG_SKY").is_some())
 }
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
@@ -895,7 +877,7 @@ pub(super) fn animate_sky(
         );
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
-        let cover = weather.cloud_cover.max(sky.shroud);
+        let cover = weather.cloud_cover;
         let next_visibility = if cover > 0.015 {
             Visibility::Inherited
         } else {

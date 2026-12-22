@@ -203,15 +203,11 @@ impl View {
     /// of the church. `None` in every other house, in a wall and beyond the plan.
     #[allow(dead_code)] // The game asks when it stands on the terraces.
     pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
-        let p = at.to_array().map(f64::from);
-        let mut stairs = match self.profile {
-            Profile::City => cathedral_sim::terrain::stairs().iter(),
-            _ => [].iter(),
+        let stone = match self.profile {
+            Profile::City => cathedral_sim::terrain::stone(at.to_array().map(f64::from)),
+            _ => None,
         };
-        if let Some(stair) = stairs.find(|stair| stair.holds(p)) {
-            return Some(stair.tread(p) as f32);
-        }
-        self.stands()(at)
+        stone.map(|y| y as f32).or_else(|| self.stands()(at))
     }
 
     /// The same without the stairs, for whoever has no view at hand.
