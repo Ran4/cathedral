@@ -777,11 +777,10 @@ fn no_soil_comes_out_in_front_of_a_terrace_wall() {
             }
             for away in [0.3, 0.6, 1., 1.5, 2., 2.7] {
                 let at = foot + out * away;
-                if !land.covers(at) {
-                    continue;
-                }
+                let street = land.surface.point_on(ROAD, at.to_array().map(f64::from));
+                let Some(street) = street else { continue };
                 asked += 1;
-                let over = highest(at) - town.ground(at) - town.bank(at);
+                let over = highest(at) - street.world_y as f32;
                 if over > SOIL_M + 0.001 {
                     proud.push((at, over));
                 }
