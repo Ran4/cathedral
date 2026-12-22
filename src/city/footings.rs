@@ -284,7 +284,7 @@ impl<'a> Foot<'a> {
                 });
                 for window in windows {
                     if self.land(edge, window.along) <= -CELLAR_WALL {
-                        self.light(stone, start + direction * window.along, direction);
+                        self.light(stone, start + direction * window.along, direction, tint);
                         stone.set_brush(tint);
                     }
                 }
@@ -293,11 +293,11 @@ impl<'a> Foot<'a> {
         stone.reset_brush();
     }
 
-    /// A stone frame on the base with a dark mouth and four iron bars.
-    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2) {
-        const FRAME: [f32; 3] = [0.63; 3];
+    /// A frame of the same stone as the base, with a dark mouth and four iron bars.
+    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2, tint: [f32; 3]) {
         const MOUTH: [f32; 3] = [0.05; 3];
         const IRON: [f32; 3] = [0.2; 3];
+        let frame = tint.map(|channel| channel * 0.7);
         let outward = self.outward(direction);
         // Its middle along the wall and up, half its size, and how far it stands out.
         let mut piece = |color, [along, up]: [f32; 2], [wide, high]: [f32; 2], proud: f32| {
@@ -310,10 +310,10 @@ impl<'a> Foot<'a> {
                 direction,
             );
         };
-        piece(FRAME, [0.0, 0.30], [0.48, 0.07], 0.06);
-        piece(FRAME, [0.0, -0.30], [0.48, 0.07], 0.08);
+        piece(frame, [0.0, 0.30], [0.48, 0.07], 0.06);
+        piece(frame, [0.0, -0.30], [0.48, 0.07], 0.08);
         for side in [-0.41, 0.41] {
-            piece(FRAME, [side, 0.0], [0.07, 0.23], 0.05);
+            piece(frame, [side, 0.0], [0.07, 0.23], 0.05);
         }
         piece(MOUTH, [0.0, 0.0], [0.34, 0.23], 0.012);
         for bar in [-0.204, -0.068, 0.068, 0.204] {

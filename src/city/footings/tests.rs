@@ -98,12 +98,13 @@ fn every_house_on_a_slope_reaches_the_ground() {
                 continue;
             }
             deepest = deepest.min(foot.depth());
-            // Wound the other way round it would take its light from inside the house.
+            // Wound the other way round it would take its light from inside the house. Where the
+            // stone narrows to nothing a triangle has no area.
             for t in stone.indices.chunks_exact(3) {
                 let [a, b, c] =
                     [t[0], t[1], t[2]].map(|i| Vec3::from_array(stone.positions[i as usize]));
                 let normal = Vec3::from_array(stone.normals[t[0] as usize]);
-                assert!((b - a).cross(c - a).dot(normal) > 0.0, "{}", building.id);
+                assert!((b - a).cross(c - a).dot(normal) >= 0.0, "{}", building.id);
             }
             for (edge, row) in openings.iter().enumerate() {
                 let (start, direction, length) = foot.wall(edge);
