@@ -10,7 +10,10 @@ use super::{
     WorldClockState, actors::ActorView, local_engine::LocalEngine, model::ActorId,
     saving::WorldLoaded,
 };
-use crate::city::{CobbleRoadNetwork, CutMarginProfile};
+use crate::{
+    city::{CobbleRoadNetwork, CutMarginProfile, terrain_trial::View},
+    ground::Land,
+};
 use bevy::prelude::*;
 use cathedral_sim::{self as sim, NavData, Office, Vec3 as Point, WALK_Y};
 use route::{COUNT, Drive, HOUSES, Way};
@@ -152,6 +155,7 @@ fn show_pigs(
     forms: Res<model::Forms>,
     margin: Option<Res<CutMarginProfile>>,
     roads: Option<Res<CobbleRoadNetwork>>,
+    (land, trial): (Land, Option<Res<View>>),
     roots: Query<(Entity, &PigView, Has<AtDoor>)>,
     mut parts: Query<(&model::Part, &mut Transform)>,
 ) {
@@ -166,15 +170,20 @@ fn show_pigs(
     let poses: [_; COUNT] = std::array::from_fn(|i| {
         let pig = &drive.pigs[i];
         let p = pig.at.as_vec3();
+        let bank = trial.as_ref().map_or(0., |view| view.bank(p.xz()));
         let lift = margin.as_ref().map_or(0., |m| m.ground_lift(p.x, p.z));
-        let ground = if lift > 0. {
+        let paving = if lift > 0. {
             lift
+        } else if bank > 0. {
+            0. // The land has it already.
         } else if roads.as_ref().is_some_and(|r| r.contains(p.xz())) {
             0.024
         } else {
             -0.035
         };
-        model::Pose::new(pig, ground, now + i as f32 * 0.81)
+        let ahead = pig.forward.as_vec3().xz();
+        let climb = land.rise(p.xz(), ahead, 0.4 * pig.size);
+        model::Pose::new(pig, land.y(p.xz()) + paving, climb, now + i as f32 * 0.81)
     });
 
     let mut visible = [false; COUNT];

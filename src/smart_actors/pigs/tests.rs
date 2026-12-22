@@ -1,6 +1,8 @@
 //! Exercise the real bell, ladder, lane and movement tick. Neither the street
 //! nor the peel points are supplied by the test.
 use super::*;
+use crate::ground::{City, Ground};
+use bevy::asset::AssetPlugin;
 use cathedral_sim::MOVEMENT_TICK_SECONDS as DT;
 use std::{collections::HashSet, path::Path, sync::OnceLock};
 
@@ -468,4 +470,48 @@ fn short_frames_halts_and_a_world_change_do_not_replay_the_drive() {
     evening.office = Office::Snuffing;
     assert!(!file.evening(&evening, false));
     assert!(file.drive.is_none());
+}
+
+/// Two pigs at the River Gate and at the top of the Tallage, and one still behind the
+/// wall. In the level city they stand where they always have.
+#[test]
+fn the_file_is_drawn_on_the_street_of_its_city() {
+    for city in [City::Level, City::Terraces] {
+        let ground = Ground::of(city);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(ground.clone())
+            .add_systems(Startup, model::setup)
+            .add_systems(Update, show_pigs);
+        let mut drive = Drive::new(post("The River Gate"));
+        for (pig, place) in drive.pigs.iter_mut().zip(["The River Gate", "The Tallage"]) {
+            pig.at = post(place);
+            pig.way = Way::InFile;
+        }
+        let wanted: Vec<Vec3> = drive.pigs[..2].iter().map(|pig| pig.at.as_vec3()).collect();
+        app.insert_resource(Procession {
+            day: Some(2),
+            drive: Some(drive),
+        });
+        app.update();
+        app.update();
+        let world = app.world_mut();
+        let mut found: Vec<Transform> = world
+            .query_filtered::<&Transform, With<PigView>>()
+            .iter(world)
+            .copied()
+            .collect();
+        assert_eq!(found.len(), 2);
+        found.sort_by(|a, b| a.translation.x.total_cmp(&b.translation.x));
+        for (root, at) in found.iter().zip(wanted) {
+            let street = ground.y(at.xz());
+            assert_eq!(root.translation, Vec3::new(at.x, street - 0.035, at.z));
+            match city {
+                City::Level => assert_eq!(root.forward().y, 0.),
+                City::Terraces => assert!(street > 0.5, "{at}: {street}"),
+            }
+        }
+    }
 }

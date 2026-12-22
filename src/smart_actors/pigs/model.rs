@@ -278,7 +278,8 @@ pub(super) struct Pose {
 }
 
 impl Pose {
-    pub fn new(pig: &Pig, ground: f32, now: f32) -> Self {
+    /// `climb` is how much the ground rises for every metre ahead.
+    pub fn new(pig: &Pig, ground: f32, climb: f32, now: f32) -> Self {
         let beat = pig.phase * TAU;
         let walk = pig.walk;
         let idle = 1. - walk;
@@ -301,7 +302,7 @@ impl Pose {
         point.y = ground;
         Self {
             root: Transform::from_translation(point)
-                .looking_to(pig.forward.as_vec3(), Vec3::Y)
+                .looking_to(pig.forward.as_vec3().with_y(climb), Vec3::Y)
                 .with_scale(Vec3::splat(pig.size)),
             body: Transform::from_xyz(0., rise, 0.)
                 .with_rotation(Quat::from_rotation_z(0.029 * walk * beat.sin())),
@@ -443,11 +444,26 @@ mod tests {
         }
         let mut drive = Drive::new(Point::ZERO);
         let pig = &mut drive.pigs[0];
-        let quiet = Pose::new(pig, 0., 0.);
+        let quiet = Pose::new(pig, 0., 0., 0.);
         pig.way = Way::Home(0.25 / pig.pitch());
-        let greeting = Pose::new(pig, 0., 0.);
+        let greeting = Pose::new(pig, 0., 0., 0.);
         let nose = Vec3::new(0., -0.053, -0.34);
         assert!(greeting.head.transform_point(nose).y > quiet.head.transform_point(nose).y + 0.08);
+        // Uphill the whole pig leans about the ground that it stands on.
+        let climbing = Pose::new(pig, 0., 0.2, 0.).root;
+        let flat = quiet.root;
+        assert_eq!(climbing.translation, flat.translation);
+        let ahead = climbing.transform_point(Vec3::NEG_Z) - climbing.translation;
+        assert!(
+            (ahead.y / ahead.xz().length() - 0.2).abs() < 1e-5,
+            "{ahead}"
+        );
+        assert_eq!(
+            flat.rotation,
+            Transform::default()
+                .looking_to(pig.forward.as_vec3(), Vec3::Y)
+                .rotation
+        );
         assert_eq!(quiet.legs, greeting.legs);
         assert_ne!(barrel(0).colors, barrel(2).colors);
         for mesh in [barrel(1), face(), curl(), leg(true), leg(false), hoof()] {
