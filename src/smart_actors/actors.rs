@@ -12,9 +12,9 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 use cathedral_sim::MOVEMENT_TICK_SECONDS;
 
-use crate::{controller::PlayerCamera, fonts::CathedralFonts};
+use crate::{controller::PlayerCamera, fonts::CathedralFonts, ground::Land};
 
-use super::body::averted_gaze::{Visitors, clear_lanthorn};
+use super::body::averted_gaze::{LANTHORN, Visitors, clear_lanthorn_at};
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::targeting::ActorTarget;
@@ -166,6 +166,7 @@ pub(crate) fn reconcile_actor_views(
     body_assets: Res<super::body::BodyAssets>,
     fonts: Option<Res<CathedralFonts>>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
+    land: Land,
     mut roots: Query<(Entity, &ActorId, &mut Transform, Has<Idler>), With<ActorView>>,
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
     indicators: Query<(Entity, &ThinkingIndicator)>,
@@ -206,6 +207,7 @@ pub(crate) fn reconcile_actor_views(
         .as_deref()
         .map(CathedralFonts::display)
         .unwrap_or_default();
+    let pavement = land.y(LANTHORN);
     let mut existing_ids = HashSet::new();
     for (entity, actor_id, mut transform, resident) in &mut roots {
         if let Some(actor) = desired_by_id.get(actor_id) {
@@ -219,7 +221,7 @@ pub(crate) fn reconcile_actor_views(
             // ground-height function. The projection is where feet meet drawn
             // ground, so the lift is applied here — the authoritative
             // position, hearing ranges and every sim distance stay planar.
-            let mut translation = clear_lanthorn(actor_id, actor.position_m.into());
+            let mut translation = clear_lanthorn_at(pavement, actor_id, actor.position_m.into());
             translation.y += super::body::seated::floor_lift(actor_id, translation);
             if let Some(profile) = margin.as_ref() {
                 translation.y += profile.ground_lift(translation.x, translation.z);
@@ -270,6 +272,7 @@ pub(crate) fn reconcile_actor_views(
             actor,
             names,
             indicators,
+            pavement,
         );
     }
 
@@ -342,6 +345,7 @@ pub(crate) fn drive_npc_bodies(
     time: Res<Time>,
     inbox: Res<MovementInbox>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
+    land: Land,
     mut loads: MessageReader<super::saving::WorldLoaded>,
     mut movers: Query<(Entity, &ActorId, &mut Transform, Option<&mut NpcMotion>), With<ActorView>>,
     mirror: Option<Res<WorldMirror>>,
@@ -353,6 +357,7 @@ pub(crate) fn drive_npc_bodies(
     // replaced world last had a walker would cross the city through walls.
     let snap = loads.read().count() > 0;
     visitors.begin(now, snap);
+    visitors.pavement = land.y(LANTHORN);
     for (entity, actor_id, mut transform, motion) in &mut movers {
         let Some(sample) = inbox.0.get(actor_id) else {
             // Either a non-mover, who never had a sample, or somebody whose
@@ -459,6 +464,7 @@ fn spawn_actor(
     actor: &super::model::ActorSnapshot,
     name_layer: Entity,
     indicator_layer: Entity,
+    pavement: f32,
 ) {
     let actor_id = actor.id.clone();
     let nameplate_text = actor_nameplate_text(actor);
@@ -476,7 +482,7 @@ fn spawn_actor(
     target.half_extents.y -= head_drop * 0.5;
     target.half_extents.x *= stature;
     target.half_extents.z *= stature;
-    let mut at = clear_lanthorn(&actor_id, actor.position_m.into());
+    let mut at = clear_lanthorn_at(pavement, &actor_id, actor.position_m.into());
     at.y += super::body::seated::floor_lift(&actor_id, at);
     let root = commands
         .spawn((
@@ -585,6 +591,7 @@ fn spawn_actor(
 pub(crate) fn position_actor_name_labels(
     mirror: Res<WorldMirror>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
+    land: Land,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
     mut labels: Query<(
@@ -608,6 +615,8 @@ pub(crate) fn position_actor_name_labels(
     // radius (a couple dozen in a crowd) are collected and sorted. Same
     // policy as `nearest_name_anchor_ids`, which the tests pin.
     let camera_position = camera_transform.translation();
+    // The decks are asked about at the heights of the Bellfoot's own street.
+    let bellfoot = Vec3::Y * land.y(vec2(37.5, -167.0));
     let mut nearest: Vec<(&ActorId, Vec3, bool, f32)> = Vec::new();
     for (anchor, transform) in &anchors {
         let position = transform.translation();
@@ -633,7 +642,7 @@ pub(crate) fn position_actor_name_labels(
         }
         // Test a handful of nearby anchors before the label cap. A name
         // behind the walk should not take a slot from someone in plain view.
-        if crate::city::walk_hides_name(camera_position, position) {
+        if crate::city::walk_hides_name(camera_position - bellfoot, position - bellfoot) {
             continue;
         }
         nearest.push((&anchor.0, position, stranger, distance_squared));

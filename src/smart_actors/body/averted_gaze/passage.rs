@@ -2,7 +2,7 @@
 //! rows have an aisle, but two visitors can reach the same part of it in
 //! the same tick. This is local to the eight roots in the presentation.
 
-use super::{ActorId, LANTHORN, LAST_STEPS, PAIRS, Passage, TURN, clear_lanthorn, member};
+use super::{ActorId, LANTHORN, LAST_STEPS, PAIRS, Passage, TURN, clear_lanthorn_at, member};
 use crate::smart_actors::model::WorldMirror;
 use bevy::prelude::*;
 
@@ -24,6 +24,8 @@ pub(crate) struct Visitors {
     last: Frame,
     here: Frame,
     trace: Option<f64>,
+    /// The height of the pavement at the corner.
+    pub(in crate::smart_actors) pavement: f32,
 }
 
 impl Visitors {
@@ -98,7 +100,8 @@ impl Visitors {
         let Some(i) = self.slot(id, raw) else {
             return raw;
         };
-        let path = clear_lanthorn(id, from).lerp(clear_lanthorn(id, to), t);
+        let clear = |raw| clear_lanthorn_at(self.pavement, id, raw);
+        let path = clear(from).lerp(clear(to), t);
         self.here[i] = Some(Step {
             entity,
             raw,

@@ -111,7 +111,6 @@ impl Strip {
 }
 
 /// Every vertex keeps its own height over the terrain under it.
-#[cfg(test)]
 fn follow(view: &super::terrain_trial::View, mesh: &mut MeshData) {
     for p in &mut mesh.positions {
         p[1] += view.ground(Vec2::new(p[0], p[2]));

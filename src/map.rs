@@ -40,6 +40,7 @@ use cathedral_sim::WALK_Y;
 
 use crate::controller::{PlayerController, TeleportPlayer};
 use crate::fonts::CathedralFonts;
+use crate::ground::Land;
 use crate::nav_overlay::Navigation;
 use crate::smart_actors::{
     AreaDebugState, ChatInputState, ConfigMenuState, InventoryUiState, JournalUiState,
@@ -550,6 +551,7 @@ fn handle_map_teleport_click(
     navigation: Option<Res<Navigation>>,
     click_area: Query<&RelativeCursorPosition, With<MapClickArea>>,
     player: Option<Single<&PlayerController>>,
+    land: Land,
     mut map_state: ResMut<MapState>,
     mut teleports: MessageWriter<TeleportPlayer>,
 ) {
@@ -580,7 +582,7 @@ fn handle_map_teleport_click(
     };
 
     teleports.write(TeleportPlayer {
-        position: Vec3::new(target.x as f32, target.y as f32, target.z as f32),
+        position: land.raise(target).as_vec3(),
         yaw_degrees: player.yaw().to_degrees(),
         pitch_degrees: 0.0,
         // Land walking on the ground — travelling the map is not flying.

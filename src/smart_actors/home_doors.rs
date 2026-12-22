@@ -22,6 +22,7 @@ use crate::{
         home_doors::{HomeLeaf, Threshold, Thresholds},
     },
     controller::PlayerCamera,
+    ground::Land,
 };
 use bevy::{
     ecs::system::SystemParam,
@@ -166,6 +167,7 @@ pub(crate) struct DoorwayView<'w, 's> {
     leaves: Query<'w, 's, &'static mut Transform, (With<HomeLeaf>, Without<ActorView>)>,
     contacts: MessageWriter<'w, Contact>,
     loads: MessageReader<'w, 's, WorldLoaded>,
+    land: Land<'w>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -322,7 +324,7 @@ impl DoorwayView<'_, '_> {
                     return false;
                 }
                 visit.original = Some(*root);
-                root.set_if_neq(walk.body(margin));
+                root.set_if_neq(walk.body(margin, &self.land));
                 if let Some(step) = walk.footfall(before, visit.stature, &root) {
                     self.contacts.write(step);
                 }

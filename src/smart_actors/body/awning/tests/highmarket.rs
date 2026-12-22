@@ -135,7 +135,8 @@ fn the_shipped_highmarket_walks_in_under_real_rain_and_trades_again() {
                     .values()
                     .filter(|a| {
                         let p = a.position_m().as_vec3() + Vec3::Y * EYE_OFFSET;
-                        roof.under(p, &map) && roof.waiting(town, round, a.id().as_str())
+                        roof.under(p, &map, &Ground::default())
+                            && roof.waiting(town, round, a.id().as_str())
                     })
                     .count();
                 peak[i] = peak[i].max(waiting);
@@ -421,7 +422,11 @@ fn inspect(app: &mut App, roof: Roof, view: View) {
     advance(app, 32);
     let dry = eyes(app);
     assert!(
-        roof.under(dry, app.world().resource::<PrecipitationOcclusionMap>()),
+        roof.under(
+            dry,
+            app.world().resource::<PrecipitationOcclusionMap>(),
+            &Ground::default()
+        ),
         "{open:?} -> {dry:?}"
     );
     let joined = welcome(app).joined.unwrap();

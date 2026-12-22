@@ -178,7 +178,7 @@ fn build_cathedral(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut collision_world: ResMut<CollisionWorld>,
     weather_rose: Option<ResMut<WeatherRoseWindow>>,
-    #[cfg(test)] trial: Option<Res<crate::city::terrain_trial::View>>,
+    trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
     // Modest flat fill: the atmosphere environment map carries most sky light,
     // and SSAO needs crevices it can actually darken — a strong constant term
@@ -198,7 +198,6 @@ fn build_cathedral(
             .map_or(LinearRgba::BLACK, |rose| rose.emissive);
     }
 
-    #[cfg(test)]
     let solids = collision_world.trial_count();
     build_floor(&mut commands, &mesh, &material, &mut collision_world);
     build_outer_shell(&mut commands, &mesh, &material, &mut collision_world);
@@ -208,7 +207,6 @@ fn build_cathedral(
     build_apse_and_altar(&mut commands, &mesh, &material, &mut collision_world);
     build_west_end(&mut commands, &mesh, &material, &mut collision_world);
     build_lighting(&mut commands, &mesh, &material);
-    #[cfg(test)]
     if let Some(view) = trial {
         let lift = view.church();
         collision_world.trial_lift(solids, lift);

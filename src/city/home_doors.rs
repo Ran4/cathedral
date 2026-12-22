@@ -94,13 +94,11 @@ pub(super) struct Builder {
 
 impl Builder {
     /// Leaves marked after `from` belong to a house that is lifted as one.
-    #[cfg(test)]
     pub(super) fn trial_lift(&mut self, from: usize, height: f32) {
         for (_, leaf) in &mut self.ready[from..] {
             leaf.sill.y += height;
         }
     }
-    #[cfg(test)]
     pub(super) fn trial_count(&self) -> usize {
         self.ready.len()
     }

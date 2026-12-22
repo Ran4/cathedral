@@ -53,7 +53,6 @@ pub(super) struct RoadSupplyRouteMapFace;
 struct BoardPlacement {
     location: &'static str,
     /// The building it hangs on.
-    #[cfg(test)]
     building: &'static str,
     /// World-space centre of the timber backing.
     position: [f32; 3],
@@ -85,7 +84,6 @@ struct BoardPlacement {
 const PLACEMENTS: [BoardPlacement; 4] = [
     BoardPlacement {
         location: "The Wool Gate",
-        #[cfg(test)]
         building: "gate_wool_1",
         // gate_wool_1 spans x -17.5..4.5, z 344.5..369.5; edge 3 is x = -17.5.
         position: [-17.60, BOARD_CENTER_Y_M, 357.00],
@@ -93,7 +91,6 @@ const PLACEMENTS: [BoardPlacement; 4] = [
     },
     BoardPlacement {
         location: "The Stone Gate",
-        #[cfg(test)]
         building: "gate_stone_1",
         // gate_stone_1 spans x 334.5..358.5, z 60.5..82.5; edge 3 is x = 334.5.
         position: [334.40, BOARD_CENTER_Y_M, 71.50],
@@ -101,7 +98,6 @@ const PLACEMENTS: [BoardPlacement; 4] = [
     },
     BoardPlacement {
         location: "Seven Lofts",
-        #[cfg(test)]
         building: "named_seven_lofts_4",
         // Bay 4's east end runs (232.136, 226.704) -> (233.704, 244.635); the
         // bays sit on a 5-degree skew, so the board does too.
@@ -110,7 +106,6 @@ const PLACEMENTS: [BoardPlacement; 4] = [
     },
     BoardPlacement {
         location: "The Draper's Reach",
-        #[cfg(test)]
         building: "named_cloth_hall_4",
         // Cloth hall 4's street front runs (109.871, 223.757) -> (131.423,
         // 204.352): the Reach's 42-degree diagonal through the Cloth Ward.
@@ -126,7 +121,7 @@ pub(super) fn spawn_route_boards(
     materials: &mut Assets<StandardMaterial>,
     cube: &Handle<Mesh>,
     dark_wood: &Handle<StandardMaterial>,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let map_mesh = meshes.add(Rectangle::new(1.0, 1.0));
     let map_texture = load_map_texture(asset_server);
@@ -136,7 +131,6 @@ pub(super) fn spawn_route_boards(
         let front = Vec2::from_array(placement.front_xz).normalize();
         let yaw = front.x.atan2(front.y);
         let position = Vec3::from_array(placement.position);
-        #[cfg(test)]
         let position =
             position + Vec3::Y * trial.map_or(0., |view| view.town_lift(placement.building));
         commands

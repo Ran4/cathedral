@@ -17,6 +17,12 @@ pub(super) const LAND: SupportId = SupportId(42);
 pub(super) const BED: SupportId = SupportId(41);
 /// Behind the sheds, where the strip of land may end.
 const BACK_X: f64 = -380.;
+/// A host has the bank if all of it is this close to the height of the decks. One
+/// that is fitted to other ground too can miss the height by a fraction of a
+/// millimetre.
+const OWN_BANK_M: f32 = 0.01;
+/// The bank is asked for at points this far apart.
+const BANK_STEP_M: f64 = 0.5;
 /// The city's own division of its ground takes the numbers below this for
 /// patches, edges, links and pads.
 const FREE_ID: u32 = 0x4000_0000;
@@ -102,8 +108,8 @@ pub(crate) struct Serle {
 
 impl Serle {
     /// Ask for the bare ground, on level terrain too. A bank which is not
-    /// yet at the height of the decks is raised here, and only then is the
-    /// strip of land drawn, over the lower ground of the host.
+    /// exactly at the height of the decks gets it here. The strip of land is
+    /// only drawn if the bank of the host is too low somewhere, over its ground.
     pub(in crate::city) fn new(ground: &dyn Fn(Vec2) -> f32) -> Self {
         let landings = Reach::ALL.map(keys);
         let quay = plan(&QuayInput {
@@ -118,8 +124,15 @@ impl Serle {
         })
         .unwrap();
         let bed = Bed::new(BED_KEYS);
-        let raised = ground(Vec2::new(BANK_X as f32, 0.)) == WaterRef::SERLE.deck_y() as f32;
-        let surface = lay(&quay, &bed, ground, raised);
+        let deck = WaterRef::SERLE.deck_y() as f32;
+        let [lo, hi] = bed::SHORE_Z;
+        let stops = ((hi - lo) / BANK_STEP_M) as u32;
+        let off = (0..=stops)
+            .map(|i| (lo + BANK_STEP_M * f64::from(i)) as f32)
+            .map(|z| (ground(Vec2::new(BANK_X as f32, z)) - deck).abs())
+            .fold(0., f32::max);
+        let raised = off < OWN_BANK_M;
+        let surface = lay(&quay, &bed, ground, off == 0.);
         let sides = quay.sides(&surface).unwrap();
         let view = SurfaceView {
             surface: &surface,
@@ -184,7 +197,7 @@ impl Serle {
     }
 }
 
-fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32, raised: bool) -> StreetSurface {
+fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32, exact: bool) -> StreetSurface {
     let [lo, hi] = bed::SHORE_Z;
     let inland = [[BANK_X, hi], [BACK_X, hi], [BACK_X, lo], [BANK_X, lo]];
     let [low, high] = bed.shore();
@@ -220,7 +233,7 @@ fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32, raised: bool) -
                 patches: &patches,
                 edges: &edges,
                 links: &[wood.links, bed.links()].concat(),
-                pads: if raised { &[] } else { &seats },
+                pads: if exact { &[] } else { &seats },
             },
             |xz| Bed::sample(xz, land),
         )

@@ -21,7 +21,6 @@ const CAPACITY: usize = 20;
 #[derive(Component)]
 struct Trestle {
     /// The ground where it stands, which the pitch doesn't tell.
-    #[cfg(test)]
     lift: f32,
 }
 
@@ -138,7 +137,7 @@ fn lay_out(
     board: Res<BreadBoard>,
     mut trestles: Query<(&mut Transform, &mut Visibility), With<Trestle>>,
     mut loaves: Query<(&Loaf, &mut Visibility), Without<Trestle>>,
-    #[cfg(test)] seats: Query<&Trestle>,
+    seats: Query<&Trestle>,
 ) {
     if !board.is_changed() {
         return;
@@ -147,7 +146,6 @@ fn lay_out(
         return;
     };
     if let Some(at) = board.pitch {
-        #[cfg(test)]
         let at = at + Vec3::Y * seats.single().unwrap().lift;
         pose.set_if_neq(trestle_pose(at));
         visible.set_if_neq(Visibility::Inherited);
@@ -173,9 +171,8 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     timber: Handle<StandardMaterial>,
     goods: Handle<StandardMaterial>,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
-    #[cfg(test)]
     let lift = trial.map_or(0., |view| {
         let pitch = vec3_from_sim(tests::PITCH).with_y(0.0);
         view.ground(trestle_pose(pitch).translation.xz())
@@ -183,10 +180,7 @@ pub(super) fn spawn(
     let loaf = meshes.add(loaf_mesh());
     commands
         .spawn((
-            Trestle {
-                #[cfg(test)]
-                lift,
-            },
+            Trestle { lift },
             Name::new("Averil Quern's bread board"),
             Mesh3d(meshes.add(wood_and_bread::trestle().into_mesh())),
             MeshMaterial3d(timber),

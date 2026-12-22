@@ -26,11 +26,10 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     plan: &CityPlan,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let pose = wall(plan);
     let (tree, iron) = (pose, pose);
-    #[cfg(test)]
     let (tree, iron) = trial.map_or((tree, iron), |view| {
         let raise = |lift: f32| pose.with_translation(pose.translation + Vec3::Y * lift);
         let stem = pose.transform_point(Vec3::Z * 0.72).xz();

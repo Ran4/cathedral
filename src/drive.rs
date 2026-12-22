@@ -28,6 +28,7 @@ use bevy::window::PrimaryWindow;
 use cathedral_sim::{StatusKind, WeatherKind};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
+use crate::ground::Land;
 use crate::session_log;
 use crate::smart_actors::SmartActorRuntime;
 use crate::smart_actors::WorldClockState;
@@ -1172,7 +1173,11 @@ fn run_drive_script(
     ),
     mut keyboard_events: MessageWriter<KeyboardInput>,
     windows: Query<Entity, With<PrimaryWindow>>,
-    runtime: (Option<Res<SmartActorRuntime>>, Option<Res<WorldClockState>>),
+    runtime: (
+        Option<Res<SmartActorRuntime>>,
+        Option<Res<WorldClockState>>,
+        Land,
+    ),
     engine: Option<NonSend<LocalEngine>>,
     bridge: Option<Res<BridgeHandle>>,
     players: Query<&GlobalTransform, With<PlayerController>>,
@@ -1193,6 +1198,7 @@ fn run_drive_script(
         mouse.release(button);
     }
 
+    let land = &runtime.2;
     let now = time.elapsed_secs_f64();
     let sim_now = sim_time.elapsed_secs_f64();
     if !state.held_keys.is_empty() {
@@ -1493,7 +1499,8 @@ fn run_drive_script(
             pitch_degrees,
         }) => {
             teleports.write(TeleportPlayer {
-                position,
+                // A script tells how high over the street, so it fits both cities.
+                position: land.raise(position.as_dvec3()).as_vec3(),
                 yaw_degrees,
                 pitch_degrees,
                 // The drive `tp` holds an elevated vantage for screenshots.
@@ -1522,23 +1529,15 @@ fn run_drive_script(
                     })
                     .min_by(|a, b| {
                         let distance = |dog: &cathedral_sim::Dog| {
-                            Vec3::new(
-                                dog.position_m.x as f32,
-                                dog.position_m.y as f32,
-                                dog.position_m.z as f32,
-                            )
-                            .distance_squared(from)
+                            let at = land.raise(dog.position_m).as_vec3();
+                            at.distance_squared(from)
                         };
                         distance(a)
                             .total_cmp(&distance(b))
                             .then_with(|| a.id.cmp(&b.id))
                     });
                 if let Some(dog) = found {
-                    let root = Vec3::new(
-                        dog.position_m.x as f32,
-                        dog.position_m.y as f32,
-                        dog.position_m.z as f32,
-                    );
+                    let root = land.raise(dog.position_m).as_vec3();
                     let away =
                         Quat::from_rotation_y(dog.facing_yaw as f32 + bearing_degrees.to_radians())
                             * Vec3::NEG_Z;

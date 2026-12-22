@@ -1,6 +1,6 @@
 //! The table of the terraced city against the ground that it was made for.
 
-use super::{whole_city::*, *};
+use super::{city_street::Lot, whole_city::*, *};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn terraced() -> BTreeMap<String, Place> {
