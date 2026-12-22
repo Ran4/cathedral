@@ -23,9 +23,8 @@ pub(super) fn plant(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    #[cfg(test)] trial: Option<Res<crate::city::terrain_trial::View>>,
+    trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
-    #[cfg(test)]
     let trial = trial.as_deref();
     let straw = materials.add(StandardMaterial {
         base_color_texture: Some(load_repeating_texture(
@@ -45,37 +44,22 @@ pub(super) fn plant(
         ..default()
     });
     for road in Road::ALL {
-        ricks(
-            &mut commands,
-            &mut meshes,
-            &straw,
-            road,
-            #[cfg(test)]
-            trial,
-        );
+        ricks(&mut commands, &mut meshes, &straw, road, trial);
         for strip in Strip::along(road) {
             let mid = strip.at((strip.start + strip.end) * 0.5, 0.5);
-            #[cfg(test)]
             let mid = mid + Vec3::Y * trial.map_or(0., |view| view.ground(mid.xz()));
             for cut in [false, true] {
                 let rank = strip.rank;
                 let mut body = MeshData::default();
                 bed(&mut body, strip, cut);
-                #[cfg(test)]
                 if let Some(view) = trial {
                     super::follow(view, &mut body);
                 }
                 if cut {
-                    stooks(
-                        &mut body,
-                        strip,
-                        #[cfg(test)]
-                        trial,
-                    );
+                    stooks(&mut body, strip, trial);
                 }
                 let mut detail = MeshData::default();
                 sprays(&mut detail, strip, cut);
-                #[cfg(test)]
                 if let Some(view) = trial {
                     super::follow(view, &mut detail);
                 }

@@ -7,10 +7,14 @@
 //!
 //! The private pictures of the whole city stand on this same ground.
 
-use super::{whole_city::*, *};
-use city::street_ground::{Stairs, StreetGround};
+use super::{
+    city_street::{Delivery, Lot, deliver, terraced},
+    whole_city::*,
+    *,
+};
+use city::street_ground::Stairs;
 use std::collections::BTreeMap;
-use street::{StreetInput, StreetSurface};
+use street::StreetSurface;
 
 /// The landing of this tower is part of the level yard of its gate. The owner of the city
 /// wall builds the yard, and here it is missing. In A and B only River Gate has one.
@@ -61,102 +65,6 @@ const HIDDEN: [(&str, usize, usize); 4] = [
     ("named_ilvane_chapel", 1, 2),
 ];
 
-/// Name every wall after its boundary in the divided ground. That ground has no
-/// boundary where a flight of steps meets a wall. The wall follows the side of
-/// the flight there, between the same two points.
-fn attach(lots: &[Lot], ground: &StreetGround) -> Vec<Lot> {
-    let city = ground.city();
-    let flights: Vec<_> = ground
-        .flights()
-        .iter()
-        .flat_map(|flight| {
-            let [_, right, _, left] = flight.lines();
-            [right, left].map(|line| {
-                let support = flight.support();
-                let key = BoundaryKey {
-                    support,
-                    id: line.id,
-                };
-                (key, [line.xz[0], line.xz[1]])
-            })
-        })
-        .collect();
-    let houses: BTreeMap<_, _> = solid()
-        .map(|(id, b, ring)| (b.id.as_str(), (id, ring)))
-        .collect();
-    let mut walls: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for wall in city.walls() {
-        walls
-            .entry((wall.house, wall.wall as usize))
-            .or_default()
-            .push(wall.boundary);
-    }
-    let mut lots = lots.to_vec();
-    for lot in &mut lots {
-        let (house, ring) = houses[lot.building.id.as_str()];
-        for edge in 0..ring.len() {
-            let ids = walls.remove(&(house, edge)).unwrap_or_default();
-            let mut stretches: Vec<(BoundaryKey, [Xz; 2])> = Vec::new();
-            for id in ids {
-                let xz = &city.line(id).unwrap().xz;
-                let [from, to] = [xz[0], xz[xz.len() - 1]];
-                if let Some(&(_, [_, last])) = stretches.last() {
-                    let side = flights
-                        .iter()
-                        .find(|(_, ends)| *ends == [last, from] || *ends == [from, last]);
-                    stretches.extend(side.map(|&(key, _)| (key, [last, from])));
-                }
-                stretches.push((BoundaryKey { support: ROAD, id }, [from, to]));
-            }
-            match stretches[..] {
-                [(key, ends)] if ends == [ring[edge], ring[(edge + 1) % ring.len()]] => {
-                    lot.ids[edge] = key.id;
-                }
-                _ => lot.shown.push((edge, stretches)),
-            }
-        }
-    }
-    lots
-}
-
-/// The street of the whole city with the stations and landings of its houses,
-/// and the pads of the other owners.
-fn deliver(
-    ground: &mut StreetGround,
-    plans: &[FoundationPlan],
-    terrain: Terrain,
-    drains: &[Drain],
-    yards: &[street::Pad<'_>],
-) -> StreetSurface {
-    // The side of a flight is one straight edge and needs no station.
-    let lines = plans.iter().flat_map(|p| &p.boundaries);
-    for line in lines.filter(|line| line.key.support == ROAD) {
-        ground
-            .refine_wall(line.key.id, &line.xz)
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
-    let landings = plans.iter().zip(1..).flat_map(|(p, id)| {
-        p.pads
-            .iter()
-            .map(move |pad| street::Pad { id, ..locked(pad) })
-    });
-    let pads: Vec<_> = landings.chain(yards.iter().copied()).collect();
-    let others = StreetInput {
-        pads: &pads,
-        ..Default::default()
-    };
-    ground
-        .build(|q| drained(terrain, drains, q), &others)
-        .unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// Every ordinary house outside the yard, in one order, and their street.
-struct Delivery {
-    lots: Vec<Lot>,
-    plans: Vec<FoundationPlan>,
-    street: StreetSurface,
-}
-
 /// Put the houses at their places and build their one street. `yards` are the pads of
 /// the other owners, on [ROAD]. Their ids start above those of the houses, which count
 /// from one.
@@ -165,30 +73,23 @@ fn delivery(
     places: &BTreeMap<String, Place>,
     steps: Option<Stairs>,
     yards: &[street::Pad<'_>],
-) -> Delivery {
+) -> Delivery<'static> {
     let terrain = Terrain::new(profile).unwrap();
-    // The changes are agreed for proposal A.
-    let (lots, drains) = if profile == GroundProfile::A {
-        let lots: Vec<_> = LOTS.iter().map(Lot::rebuilt).collect();
-        let drains = drains(&lots);
-        (lots, drains)
-    } else {
-        (LOTS.to_vec(), Vec::new())
+    // The level city has no landings of its own. The changes are agreed for proposal A.
+    let mut lots = match profile {
+        GroundProfile::City => return terraced(&CITY, &LOTS, places, yards),
+        GroundProfile::Flat => Vec::new(),
+        GroundProfile::A => LOTS.iter().map(Lot::rebuilt).collect(),
+        GroundProfile::B => LOTS.to_vec(),
     };
-    let mut ground = street_ground(profile, steps);
-    let mut lots = attach(&lots, &ground);
+    let drains = match profile {
+        GroundProfile::A => drains(&lots),
+        _ => Vec::new(),
+    };
     lots.retain(|lot| !in_a_yard(profile, &lot.building.id));
-    let seated = |lot: &Lot| {
-        let place = places[&lot.building.id];
-        lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"))
-    };
-    let plans: Vec<_> = lots.iter().map(seated).collect();
-    let street = deliver(&mut ground, &plans, terrain, &drains, yards);
-    Delivery {
-        lots,
-        plans,
-        street,
-    }
+    let ground = street_ground(profile, steps);
+    let height = |q: Xz| drained(terrain, &drains, q);
+    deliver(&CITY, &lots, places, ground, terrain, height, yards)
 }
 
 /// The ground of the whole city with every house at its place. A level city has no
@@ -199,13 +100,10 @@ pub(in crate::city) fn picture_ground(
     places: &BTreeMap<String, Place>,
     yards: &[street::Pad<'_>],
 ) -> StreetSurface {
-    let steps = crate::terrain_trial::input::steps();
-    if profile == GroundProfile::Flat {
-        let terrain = Terrain::new(profile).unwrap();
-        let mut ground = street_ground(profile, steps);
-        return deliver(&mut ground, &[], terrain, &[], yards);
+    if profile == GroundProfile::City {
+        return terraced_street(places, yards);
     }
-    delivery(profile, places, steps, yards).street
+    delivery(profile, places, crate::terrain_trial::input::steps(), yards).street
 }
 
 fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
@@ -362,7 +260,7 @@ fn the_pictures_get_every_landing_and_the_yard_of_another_owner() {
     for lot in LOTS.iter() {
         let id = lot.building.id.as_str();
         if !in_a_yard(GroundProfile::City, id) {
-            let y = height(&hill, NAV.node_xz(lot.node));
+            let y = height(&hill, lot.stop.xz);
             assert!((y - places[id].landing_y()).abs() < 1e-5, "{id} {y}");
         }
     }

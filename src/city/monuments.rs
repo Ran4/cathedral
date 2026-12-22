@@ -20,10 +20,9 @@ pub(super) fn build_approach_monuments(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     collision_world: &mut CollisionWorld,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let [dawn, seraph] = [DAWN_BEARER_POSITION, SERAPH_POSITION];
-    #[cfg(test)]
     let [dawn, seraph] =
         [dawn, seraph].map(|at| at + Vec3::Y * trial.map_or(0., |view| view.ground(at.xz())));
     let weathered_bronze = materials.add(StandardMaterial {

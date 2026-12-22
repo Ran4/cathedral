@@ -21,18 +21,14 @@ pub(super) fn install(app: &mut App) {
 }
 
 /// The passage is lifted with the tower that it leans on.
-#[cfg(test)]
 fn lifted(pose: Transform, trial: Option<&super::terrain_trial::View>) -> Transform {
     let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
     pose.with_translation(pose.translation + Vec3::Y * lift)
 }
 
-pub(super) fn reflected_sky(
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
-) -> impl Bundle {
+pub(super) fn reflected_sky(trial: Option<&super::terrain_trial::View>) -> impl Bundle {
     let pose =
         Transform::from_xyz(37.05, 2.81, -163.34).looking_at(vec3(37.05, 0.85, -164.60), Vec3::Y);
-    #[cfg(test)]
     let pose = lifted(pose, trial);
     // Just below the crown, looking down and inward. Even the outer rays
     // miss the west wall, the open slot by the stairs and the square.
@@ -56,12 +52,8 @@ pub(super) fn reflected_sky(
 }
 
 /// `lip` is where the lantern mesh puts it, before any lift.
-pub(super) fn turn_lantern(
-    lip: Vec3,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
-) -> impl Bundle {
+pub(super) fn turn_lantern(lip: Vec3, trial: Option<&super::terrain_trial::View>) -> impl Bundle {
     let pose = Transform::from_translation(lip).looking_at(vec3(32.88, 4.66, -168.27), Vec3::Y);
-    #[cfg(test)]
     let pose = lifted(pose, trial);
     // The iron cheeks hide the pane. Cut the beam off above the girder
     // underneath the landing without allocating a shadow map.

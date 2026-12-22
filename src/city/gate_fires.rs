@@ -65,7 +65,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
     materials: &CityMaterials,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let iron = meshes.add(basket());
     let wood = meshes.add(billets());
@@ -76,7 +76,6 @@ pub(super) fn spawn(
     });
     for (i, (gate, at)) in BASKETS.into_iter().enumerate() {
         let base = Transform::from_xyz(at.x, GROUND, at.z);
-        #[cfg(test)]
         let (base, at) = if let Some(view) = trial {
             // Only the River basket stands on a gate's measured level.
             let lift = if gate == "River Gate" {

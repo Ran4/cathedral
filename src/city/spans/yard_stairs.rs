@@ -15,13 +15,20 @@ use std::collections::HashMap;
 const LANDING_Y: f32 = 3.15;
 /// The steepest a flight climbs, and the length of its treads where the wall
 /// has room for them.
-const RISE: f32 = 0.27;
+pub(super) const RISE: f32 = 0.27;
 const TREAD: f32 = 0.36;
 /// The middle of the top tread, on a wall that needs no more room than the
 /// level city's eleven treads take.
 const TOP: f32 = 4.26;
 const LEVEL_TREADS: usize = 11;
 const RUN_ALONG: f32 = 6.4;
+/// Half a tread along the wall, and half its thickness.
+const BOARD: Vec2 = Vec2::new(0.19, 0.032);
+/// Half the height of a stringer, across its slope.
+pub(super) const STRINGER: f32 = 0.10;
+/// The posts of the landing, along the wall and out from it.
+pub(super) const POSTS: [f32; 2] = [4.72, 6.27];
+pub(super) const POSTS_OUT: f32 = 1.46;
 
 /// One straight flight up along a wall, laid down from the landing until it
 /// meets the ground. Heights are over the house's own zero.
@@ -66,6 +73,35 @@ impl Flight {
             TOP + self.shift - self.run * down as f32,
             LANDING_Y - RISE * (down + 1) as f32,
         )
+    }
+
+    /// The ends of the middle line of both stringers, and how far the treads lie over it.
+    /// It follows the treads, just low enough to hide each of them from below. In the level
+    /// city it climbs less steeply than they do, and the lowest ones come out.
+    pub fn stringers(&self, level: bool) -> ([Vec2; 2], f32) {
+        let (low, y) = self.tread(self.treads - 1);
+        let ends = [low - 0.26, 4.6 + self.shift];
+        if level {
+            let [y0, y1] = [y - 0.06, LANDING_Y - 0.04];
+            return ([Vec2::new(ends[0], y0), Vec2::new(ends[1], y1)], 0.0);
+        }
+        let slope = RISE / self.run;
+        let under = BOARD.x * slope + BOARD.y - STRINGER * slope.hypot(1.0) + 0.01;
+        let line = |along: f32| Vec2::new(along, y + (along - low) * slope - under);
+        (ends.map(line), under)
+    }
+
+    /// How far a tread comes out below the stringers at the most.
+    #[cfg(test)]
+    pub fn sticks_out(&self, level: bool) -> f32 {
+        let ([low, high], _) = self.stringers(level);
+        let slope = (high.y - low.y) / (high.x - low.x);
+        let below = |down: usize| {
+            let (along, y) = self.tread(down);
+            let middle = low.y + (along + BOARD.x - low.x) * slope;
+            middle - STRINGER * slope.hypot(1.0) - (y - BOARD.y)
+        };
+        (0..self.treads).map(below).fold(f32::MIN, f32::max)
     }
 }
 
@@ -214,6 +250,26 @@ impl YardStair<'_> {
     pub fn flight(&self, ground: Ground, lift: f32) -> Flight {
         Flight::fit(|along| ground(self.at(along, 0.8)) - lift, self.room)
     }
+
+    /// Where the two posts stand that carry the landing. A terrace wall can run under its
+    /// edge. They then stand farther in, where the street is whole around both.
+    pub fn posts(&self, ground: Ground, shift: f32) -> [Vec2; 2] {
+        /// Half a wall and half a post, with room for a hand.
+        const CLEAR_M: f32 = 0.40;
+        const STEP_M: f32 = 0.4;
+        let feet = |out: f32| POSTS.map(|along| self.at(along + shift, out));
+        let ways = [self.direction, -self.direction, self.normal, -self.normal];
+        let whole = |foot: Vec2| {
+            let here = ground(foot);
+            let step = |way: Vec2| (ground(foot + way * CLEAR_M) - here).abs();
+            ways.into_iter().all(|way| step(way) < STEP_M)
+        };
+        let farther_in = [POSTS_OUT, 1.26, 1.06].map(feet);
+        let free = farther_in
+            .into_iter()
+            .find(|feet| feet.iter().all(|&foot| whole(foot)));
+        free.unwrap_or(feet(POSTS_OUT))
+    }
 }
 
 /// Raise every yard stair. The flight itself is scenery (the baked navigation
@@ -275,9 +331,8 @@ fn add_yard_stair(
     timber.set_brush(tint);
 
     // Stringers on both flanks of the flight.
-    let (low_along, low_y) = flight.tread(flight.treads - 1);
-    let low = Vec2::new(low_along - 0.26, lift + low_y - 0.06);
-    let high = Vec2::new(4.6 + shift, landing_y - 0.04);
+    let (ends, under) = flight.stringers(lift == 0.0);
+    let [low, high] = ends.map(|end| Vec2::new(end.x, lift + end.y));
     for out in [0.38, 1.22] {
         add_face_member(
             timber,
@@ -286,7 +341,7 @@ fn add_yard_stair(
             normal2,
             low,
             high,
-            0.10,
+            STRINGER,
             0.10,
             true,
         );
@@ -311,7 +366,7 @@ fn add_yard_stair(
         add_oriented_box(
             timber,
             Vec3::new(center.x, lift + rise, center.y),
-            Vec3::new(0.19, 0.032, 0.44),
+            Vec3::new(BOARD.x, BOARD.y, 0.44),
             direction,
         );
     }
@@ -321,15 +376,15 @@ fn add_yard_stair(
         a2 + normal2 * 1.26,
         direction,
         normal2,
-        low + Vec2::Y * 0.95,
-        high + Vec2::Y * 0.95,
+        low + Vec2::Y * (0.95 + under),
+        high + Vec2::Y * (0.95 + under),
         0.045,
         0.05,
         true,
     );
     let mut along = high.x - 0.8;
     while along > low.x + 0.5 {
-        let height = low.y + (along - low.x) / (high.x - low.x) * (high.y - low.y);
+        let height = under + low.y + (along - low.x) / (high.x - low.x) * (high.y - low.y);
         let foot = at(along, 1.24);
         add_oriented_box(
             timber,
@@ -349,8 +404,7 @@ fn add_yard_stair(
         Vec3::new(0.92, 0.055, 0.72),
         direction,
     );
-    for along in [4.72_f32, 6.27] {
-        let foot = at(along + shift, 1.46);
+    for foot in stair.posts(ground, shift) {
         let bottom = footing(ground, foot, direction, Vec2::splat(0.07));
         let half = (lift + 4.1 - bottom) * 0.5;
         add_oriented_box(

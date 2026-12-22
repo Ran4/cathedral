@@ -146,7 +146,7 @@ fn rod(mesh: &mut MeshData, a: Vec3, b: Vec3, radius: f32) {
 pub(super) fn smear(
     i: usize,
     roads: &CobbleRoadNetwork,
-    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&crate::city::terrain_trial::View>,
 ) -> Mesh {
     let mut mesh = MeshData::default();
     let a = COURTS[(i + COURTS.len() - 1) % COURTS.len()].at;
@@ -175,7 +175,6 @@ pub(super) fn smear(
             let at = p + across * (x * width + 0.024 * (t * 83.0 + x * 4.0).sin());
             let floor = if roads.contains(at) { 0.024 } else { YARD };
             // The drag is some twenty metres long and lies on the ground all the way.
-            #[cfg(test)]
             let floor = floor + trial.map_or(0., |view| view.ground(at));
             let dirt = alpha + patch * (0.8 - alpha) * (1.0 - x * x);
             mesh.brush = [0.095, 0.038, 0.012, weight * dirt];
@@ -197,7 +196,6 @@ pub(super) fn smear(
     ] {
         let at = curve(t) + (curve(t + 0.001) - curve(t)).normalize().perp() * side;
         let floor = YARD;
-        #[cfg(test)]
         let floor = floor + trial.map_or(0., |view| view.ground(at));
         clod(&mut mesh, vec3(at.x, floor, at.y), r);
     }

@@ -31,10 +31,9 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     m: &CityMaterials,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let site = SITE;
-    #[cfg(test)]
     let site = site + Vec3::Y * trial.map_or(0., |view| view.ground(site.xz()));
     let (piers, trestle) = woodwork::trestle();
     let (house, roof) = woodwork::house();

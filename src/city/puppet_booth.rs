@@ -233,10 +233,9 @@ fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let sill = SILL;
-    #[cfg(test)]
     let sill = sill + Vec3::Y * trial.map_or(0., |view| view.ground(sill.xz()));
     let paint = materials.add(StandardMaterial {
         perceptual_roughness: 0.86,

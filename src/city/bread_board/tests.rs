@@ -7,8 +7,6 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-pub(super) const PITCH: sim::Vec3 = sim::Vec3::new(-13.875, sim::WALK_Y, 249.875);
-
 fn nav() -> Arc<sim::NavData> {
     static NAV: OnceLock<Arc<sim::NavData>> = OnceLock::new();
     NAV.get_or_init(|| {

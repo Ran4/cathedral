@@ -86,27 +86,12 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     palette: &mut Assets<StandardMaterial>,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
-    #[cfg(test)]
     let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
-    frame(
-        commands,
-        meshes,
-        materials,
-        #[cfg(test)]
-        lift,
-    );
-    lantern(
-        commands,
-        shapes,
-        meshes,
-        materials,
-        #[cfg(test)]
-        lift,
-    );
+    frame(commands, meshes, materials, lift);
+    lantern(commands, shapes, meshes, materials, lift);
     let axle = AXLE;
-    #[cfg(test)]
     let axle = axle + Vec3::Y * lift;
 
     // Broad reflections keep the worn bronze and the paler striking ball
@@ -228,15 +213,9 @@ fn casting() -> MeshData {
     shell
 }
 
-fn frame(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    #[cfg(test)] lift: f32,
-) {
+fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials, lift: f32) {
     // The arch's vertices are already in the city's coordinates.
     let (arch, timbers) = (Transform::IDENTITY, Transform::from_translation(AXLE));
-    #[cfg(test)]
     let [arch, timbers] =
         [arch, timbers].map(|pose| pose.with_translation(pose.translation + Vec3::Y * lift));
     let mut stone = MeshData::default();
@@ -286,10 +265,9 @@ fn lantern(
     shapes: &CityMeshes,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
-    #[cfg(test)] lift: f32,
+    lift: f32,
 ) {
     let wick = LANTERN;
-    #[cfg(test)]
     let wick = wick + Vec3::Y * lift;
     let mut iron = MeshData::default();
     let mut bar = |at, half| add_oriented_box(&mut iron, at, half, Vec2::X);
