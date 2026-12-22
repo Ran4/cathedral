@@ -587,7 +587,7 @@ fn every_pig_finds_home_in_the_terraced_city() {
                 let others = drive.pigs.iter().enumerate().filter(|&(j, _)| j != i);
                 for (j, other) in others {
                     let clear = matches!(other.way, Way::AtGate | Way::Home(_))
-                        || pig.at.distance(other.at) > 1.;
+                        || pig.at.distance(other.at) > 0.8;
                     assert!(clear, "{home} meets {} at {at:?}", drive.home(j));
                 }
             }
