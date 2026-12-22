@@ -97,6 +97,10 @@ fn unseated_river_leaf_is_cut_by_the_rise_after_the_tower() {
     ));
     let (out, locked) = approach(Gate::River, Model::City);
     let level = f64::from(out.gates[0].datum_y);
+    // The street through the gate is already a few millimetres off. The leaves meet more.
+    let leaves = p.gates[0].barrier.unwrap().floor();
+    let rough = p.gates[0].place().floor(&street, leaves).unwrap();
+    assert!(rough.max_y > level + 0.01, "{rough:?}");
     assert_eq!(locked.point_on(STREET, far).unwrap().world_y, level);
     let beyond = out.gates[0].floor(&locked, square([-336., -88.], 0.4));
     assert!(beyond.unwrap().max_y > level);

@@ -21,20 +21,21 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     assert!(places.keys().map(String::as_str).eq(ids));
 
     let street = street_ground(GroundProfile::City, None);
-    let off = |profile| {
-        let terrain = Terrain::new(profile).unwrap();
+    let terrain = Terrain::new(GroundProfile::City).unwrap();
+    let off = |aside: f64| {
         let far = |lot: &&Lot| {
             let place = places[&lot.building.id];
             let p = lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"));
-            let probe = p.pads[0].door.unwrap().probe;
-            let y = terrain.sample(probe).unwrap()[0] + street.bank_y(probe);
+            let [x, z] = p.pads[0].door.unwrap().probe;
+            let at = [x + aside, z];
+            let y = terrain.sample(at).unwrap()[0] + street.bank_y(at);
             (place.landing_y() - y).abs() > REGRADED_M
         };
         LOTS.iter().filter(far).count()
     };
-    assert_eq!(off(GroundProfile::City), 0);
-    // Control: on another ground hardly any of them does.
-    assert!(off(GroundProfile::Flat) > 900);
+    assert_eq!(off(0.), 0);
+    // Control: on the ground five metres to the side most of them do not.
+    assert!(off(5.) > 750);
     for (id, place) in &places {
         assert!(place.landing.abs() <= TRAVEL_M + 1e-6, "{id} {place:?}");
     }

@@ -360,7 +360,7 @@ fn the_1046_control_also_has_a_baseline_corner_collision_on_1053_to_1054() {
 }
 
 #[test]
-fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link() {
+fn the_dead_ends_3816_and_1320_face_each_other_across_a_metre() {
     // Two separate dead ends. The opposite door stop is not a wall station.
     let graph = NAV.adjacency();
     for (id, node, neighbour) in [("omb_i0495", 3816, 5331), ("omb_f0148", 1320, 1321)] {
