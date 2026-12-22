@@ -140,29 +140,34 @@ impl Land {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter().map(move |id| {
+        ids.into_iter().flat_map(move |id| {
             let ground = self.corners(id);
             let mut piece = ground.to_vec();
             for k in 0..3 {
                 let (a, b) = (paving[k], paving[(k + 1) % 3]);
                 piece = split(piece, |p| -side * turn([a, b, p])).0;
             }
-            // The slope in front of a water stair lies in the cartway itself.
-            let cartway = |p: &Point| {
-                let away = (p[0] - f64::from(CUT_CENTRE_X)).abs();
-                away <= f64::from(CUT_KERB_OFFSET_M) + 0.001
+            // The slope in front of a water stair lies in the cartway itself,
+            // as far as the line of the kerb.
+            let past = |side: f64| {
+                move |p: Point| {
+                    side * (p[0] - f64::from(CUT_CENTRE_X)) - f64::from(CUT_KERB_OFFSET_M)
+                }
             };
-            let heights = if ground.iter().all(cartway) {
-                let face = &self.surface.triangles()[id as usize];
-                let vertices = self.surface.vertices();
-                face.corners.map(|i| f64::from(vertices[i as usize][1]))
-            } else {
-                self.street_corners(id)
-            };
-            piece
+            let (piece, west) = split(piece, past(-1.));
+            let (cartway, east) = split(piece, past(1.));
+            let vertices = self.surface.vertices();
+            let corners = self.surface.triangles()[id as usize].corners;
+            let whole = corners.map(|i| f64::from(vertices[i as usize][1]));
+            let street = self.street_corners(id);
+            [(west, street), (cartway, whole), (east, street)]
                 .into_iter()
-                .map(|p| DVec3::new(p[0], height(ground, heights, p), p[1]))
-                .collect()
+                .map(move |(piece, heights)| {
+                    piece
+                        .into_iter()
+                        .map(|p| DVec3::new(p[0], height(ground, heights, p), p[1]))
+                        .collect::<Vec<_>>()
+                })
         })
     }
 }
@@ -321,6 +326,23 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
                 rising += turn(corners.map(|p| [p.x, p.z].map(f64::from))).abs() * 0.5;
             } else {
                 worst = worst.max(over.abs());
+            }
+        }
+
+        // Without its bank a level city is level, beside the ramps too.
+        if profile == Profile::Flat {
+            let level = |p: Point| {
+                let at = Vec2::new(p[0] as f32, p[1] as f32);
+                Some(f64::from(town.terrain(at)[0]))
+            };
+            for (id, face) in (0..).zip(land.surface.triangles()) {
+                if face.support != ROAD {
+                    continue;
+                }
+                for (p, y) in land.corners(id).into_iter().zip(land.street_corners(id)) {
+                    let wanted = streets().street_y(level, p).unwrap();
+                    assert!((y - wanted).abs() < 0.001, "{y} not {wanted} at {p:?}");
+                }
             }
         }
 
