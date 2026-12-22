@@ -237,10 +237,8 @@ fn frame(
     // The arch's vertices are already in the city's coordinates.
     let (arch, timbers) = (Transform::IDENTITY, Transform::from_translation(AXLE));
     #[cfg(test)]
-    let (arch, timbers) = (
-        Transform::from_translation(Vec3::Y * lift),
-        Transform::from_translation(AXLE + Vec3::Y * lift),
-    );
+    let [arch, timbers] =
+        [arch, timbers].map(|pose| pose.with_translation(pose.translation + Vec3::Y * lift));
     let mut stone = MeshData::default();
     add_mouth_arch(
         &mut stone,

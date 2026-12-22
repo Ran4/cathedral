@@ -460,7 +460,10 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
             let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
             assert_eq!(before.len(), after.len(), "{name}");
             for (a, b) in before.iter().zip(after) {
-                assert_eq!(a.xz(), b.xz(), "{name}");
+                // The ropewalk's lines reach past their end posts along the
+                // slope. That moves the middle of the end pieces 0.06 mm in B.
+                let moved = a.xz().distance(b.xz());
+                assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
             }
         }
         for name in raised.keys().filter(|name| !flat.contains_key(*name)) {

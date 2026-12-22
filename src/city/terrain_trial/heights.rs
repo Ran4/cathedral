@@ -65,7 +65,7 @@ impl Heights {
         }
     }
 
-    fn lift(&self, id: &str) -> f32 {
+    pub(super) fn lift(&self, id: &str) -> f32 {
         *self
             .lifts
             .get(id)
