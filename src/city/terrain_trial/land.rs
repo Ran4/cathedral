@@ -2,7 +2,7 @@
 //! surface is the soil, and today's paving is cut along its triangles.
 
 use super::{
-    BANK_X, Site, View,
+    BANK_X, View,
     heights::{Z, streets},
     hill::Hill,
     render::{Point, emit, split},
@@ -16,6 +16,7 @@ use crate::city::{
     },
     plan,
     street_ground::{STAIR_ID, Stairs, StreetGround},
+    wall_ground::stand::River,
 };
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
@@ -83,16 +84,16 @@ fn height([a, b, c]: [Point; 3], heights: [f64; 3], p: Point) -> f64 {
 }
 
 impl Land {
-    pub(super) fn new(site: &Site) -> Self {
-        let [lo, hi] = site.plate.map(|p| p.to_array().map(f64::from));
+    pub(super) fn new(profile: Profile, river: &River) -> Self {
+        let [lo, hi] = river.plate.map(|p| p.to_array().map(f64::from));
         let yard = Pad {
             id: YARD_ID,
             support: ROAD,
             xz: &[lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]],
-            world_y: site.gate.bottom_y.into(),
+            world_y: river.gate.bottom_y.into(),
             blend_m: YARD_BLEND_M,
         };
-        let (surface, seats) = picture_ground(site.profile, &[yard]);
+        let (surface, seats) = picture_ground(profile, &[yard]);
         let land = Self::of(surface, seats);
         let faces = land.surface.triangles().iter();
         let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();
@@ -279,9 +280,9 @@ fn trim(under: &mut MeshData, over: &MeshData, uv_span: f32) -> f64 {
 }
 
 /// The streets that cross the Cut run on their cobbles as far as its kerbs, and
-/// the dry bed goes on between them, as in the outlines of the terrain mesh. It
-/// ends with the Cut itself, and a street round its end is whole. Today's city
-/// draws both ribbons through each other at one height.
+/// the dry bed goes on between them. It ends with the Cut itself, and a street
+/// round its end is whole. Today's city draws both ribbons through each other at
+/// one height.
 pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f32) {
     let half = f64::from(CUT_KERB_OFFSET_M - city::CUT_KERB_WIDTH_M * 0.5);
     let centre = f64::from(CUT_CENTRE_X);
@@ -334,12 +335,8 @@ fn triangles(data: &MeshData) -> Vec<[Point; 3]> {
 impl View {
     /// Squares and yards, which today's city draws at the same height. Which of
     /// them is seen where they overlap is then left to the rounding of each
-    /// triangle. Here the yard keeps the ground they share. Nothing happens on
-    /// the River street.
+    /// triangle. Here the yard keeps the ground they share.
     pub(in crate::city) fn lay_sites(&self, squares: &mut MeshData, yards: &mut MeshData) {
-        if !self.is_town() {
-            return;
-        }
         let span = city::FLOOR_TEXTURE_SPAN_METERS;
         let removed = trim(squares, yards, span);
         eprintln!("M2_LAYERS squares={removed:.1} m2");
@@ -356,11 +353,8 @@ impl View {
     }
 
     /// Level triangles follow the ground and keep their own height above it.
-    /// Nothing happens on the River street.
     pub(in crate::city) fn drape(&self, data: &mut MeshData, uv_span: f32) {
-        let Some(land) = self.land() else {
-            return;
-        };
+        let land = self.land();
         assert!(data.uvs_b.is_empty() && data.colors.iter().all(|color| *color == [1.; 4]));
         let mut out = MeshData::default();
         for triangle in data.indices.chunks_exact(3) {
@@ -393,7 +387,7 @@ impl View {
     /// land beyond its two ends and what lies below the houses. The trial steps
     /// are stone, and have their own builder.
     pub(super) fn soil(&self, y: f32, uv_span: f32) -> MeshData {
-        let land = self.land().expect("the whole town");
+        let land = self.land();
         let mut soil = MeshData::default();
         let mut put = |x: f32, height: f32, z: f32| {
             let at = Vec3::new(x, height, z);
@@ -415,7 +409,7 @@ impl View {
         let city = plan::load();
         let church = city.buildings.iter().find(|b| b.id == "named_lanthorn");
         let church = &church.expect("the Lanthorn").polygon;
-        let level = self.site().profile == Profile::Flat;
+        let level = self.profile == Profile::Flat;
         // The land outside the plan has its points on the same lines.
         let mut xs = lines(GROUND_MIN_X, GROUND_MAX_X);
         xs.retain(|&x| x > BANK_X);
@@ -483,17 +477,10 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     for road in &city.roads {
         city::add_road_ribbon(&mut roads, road, 0.024);
     }
-    let street = View::new(Profile::A, false);
-    let mut kept = roads.clone();
-    street.drape(&mut kept, 4.);
-    assert_eq!(
-        kept.positions, roads.positions,
-        "the River street is no town"
-    );
     let mut plans = Vec::new();
     for profile in [Profile::Flat, Profile::A, Profile::B] {
         let town = View::town(profile, false);
-        let land = town.land().unwrap();
+        let land = town.land();
         let mut laid = roads.clone();
         town.drape(&mut laid, 4.);
 

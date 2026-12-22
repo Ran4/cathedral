@@ -3,13 +3,13 @@
 //!
 //! A lift is added to the local heights a builder already has. Ask once for
 //! each object, and use the same number for its mesh, its solids and its loose
-//! parts. On the River street every answer here is zero, so that delivery keeps
-//! its own measured seats.
+//! parts.
 
-use super::{Profile, Site, Terrain, View, hill::Hill, land::Land};
+use super::{Profile, Terrain, View, hill::Hill, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials, plan,
     street_ground::{self, StreetGround},
+    wall_ground::stand::{River, river},
 };
 use crate::controller::CollisionWorld;
 use bevy::prelude::*;
@@ -17,6 +17,9 @@ use cathedral_sim::street_surface::SupportId;
 use std::{collections::BTreeMap, sync::OnceLock};
 
 const LANTHORN: &str = "named_lanthorn";
+/// No house stands higher. The agreed levels are whole steps of 2^-19 m, and
+/// f32 has every one of them up to here.
+const HIGHEST_M: f32 = 32.;
 /// The closed domain of the regional terrain.
 const X: [f64; 2] = [-402.5, 385.];
 pub(super) const Z: [f64; 2] = [-500., 390.];
@@ -37,9 +40,8 @@ pub(super) struct Heights {
 impl Heights {
     /// The table is input, so a house can move without a new build. Every
     /// building in the plan has a row, and no row is left over.
-    fn load(site: &Site) -> Self {
+    fn load(profile: Profile, river: &River) -> Self {
         static LANDS: [OnceLock<Land>; 3] = [const { OnceLock::new() }; 3];
-        let profile = site.profile;
         let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
         heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
         let city = super::plan::load();
@@ -56,7 +58,7 @@ impl Heights {
         }
         let hill = heights.hill.as_ref();
         let land = LANDS[profile as usize].get_or_init(|| {
-            let land = Land::new(site);
+            let land = Land::new(profile, river);
             match hill {
                 Some(hill) => land.raised(hill),
                 None => land,
@@ -107,13 +109,14 @@ impl Heights {
             assert_eq!(row.len(), 4, "{line}");
             let [a, b] = [1, 2].map(|i| {
                 let lift = row[i].parse::<f32>().unwrap();
-                assert!((0. ..=20.).contains(&lift), "{line}");
+                assert!((0. ..=HIGHEST_M).contains(&lift), "{line}");
                 lift
             });
             let lift = match profile {
                 Profile::Flat => 0.,
                 Profile::A => a,
                 Profile::B => b,
+                Profile::City => panic!("the table has no lifts for the terraced city"),
             };
             assert!(lifts.insert(row[0].to_owned(), lift).is_none(), "{line}");
         }
@@ -183,6 +186,7 @@ fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
         Profile::Flat => return BTreeMap::new(),
         Profile::A => 1,
         Profile::B => 2,
+        Profile::City => panic!("the table has no landings for the terraced city"),
     };
     let mut lines = text.lines();
     assert_eq!(
@@ -200,62 +204,51 @@ fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
 }
 
 impl View {
-    /// The whole city on one profile, for pictures. The River delivery inside
-    /// it still owns the gate.
     pub(crate) fn town(profile: Profile, closed: bool) -> Self {
-        let view = Self::new(profile, closed);
+        let river = river(&plan::load(), &Terrain::new(profile).unwrap());
         Self {
-            heights: Some(Heights::load(view.site())),
-            ..view
+            closed,
+            profile,
+            river,
+            nav: super::navigation()
+                .with_rooms(cathedral_sim::rooms::ROOMS_JSON)
+                .unwrap(),
+            heights: Heights::load(profile, &river),
         }
     }
 
     /// The same town on another ground, to look at that ground alone.
     pub(super) fn on(mut self, land: &'static Land) -> Self {
-        self.heights.as_mut().expect("the whole town").land = Some(land);
+        self.heights.land = Some(land);
         self
     }
 
-    pub(crate) fn is_town(&self) -> bool {
-        self.heights.is_some()
-    }
-
-    pub(super) fn land(&self) -> Option<&'static Land> {
-        self.heights.as_ref()?.land
+    pub(super) fn land(&self) -> &'static Land {
+        self.heights.land.expect("the ground of the town")
     }
 
     /// The street's height at a point, landings and level places included, but
     /// without paving, kerbs and the bank of the Cut. Below the houses and
     /// beyond the plan it is the terrain's.
     pub(crate) fn ground(&self, at: Vec2) -> f32 {
-        let street = self.land().and_then(|land| land.street(at));
+        let street = self.land().street(at);
         street.unwrap_or_else(|| self.terrain(at)[0])
     }
 
     /// The regional terrain alone, with its rise along X and along Z.
     pub(in crate::city) fn terrain(&self, at: Vec2) -> [f32; 3] {
-        self.heights
-            .as_ref()
-            .map_or([0.; 3], |town| town.sample(at))
+        self.heights.sample(at)
     }
 
     /// How far the bank of the Cut stands above the street at a point.
     pub(crate) fn bank(&self, at: Vec2) -> f32 {
-        if self.is_town() {
-            streets().bank_y(at.to_array().map(f64::from)) as f32
-        } else {
-            0.
-        }
+        streets().bank_y(at.to_array().map(f64::from)) as f32
     }
 
     /// The lift of what is made for the level flags, a full step above the
     /// street. The bank slopes down towards every opening in it.
     pub(crate) fn flags(&self, at: Vec2) -> f32 {
-        if self.is_town() {
-            self.ground(at) + self.bank(at) - CUT_STEP_M
-        } else {
-            0.
-        }
+        self.ground(at) + self.bank(at) - CUT_STEP_M
     }
 
     /// The Cut's stone on its sloping street, and that of the trial steps if
@@ -284,20 +277,19 @@ impl View {
         });
     }
 
-    /// The lift of a building by its id in the plan. Unlike [`View::lift`] it
-    /// is zero for the River houses, whose solids move when the walk begins.
+    /// The lift of a building by its id in the plan. The towers of River Gate
+    /// stand on its own level ground.
     pub(crate) fn town_lift(&self, id: &str) -> f32 {
-        if self.is_town() {
-            self.lift(id).unwrap()
-        } else {
-            0.
+        match id {
+            "gate_river_1" | "gate_river_2" => self.river.gate.bottom_y,
+            _ => self.heights.lift(id),
         }
     }
 
-    /// The landing outside a street door, above the shell of its house. There
-    /// is no answer on the River street or on the flat control.
+    /// The landing outside a street door, above the shell of its house. The
+    /// flat control has none.
     pub(crate) fn town_landing(&self, id: &str) -> Option<f32> {
-        self.heights.as_ref()?.landings.get(id).copied()
+        self.heights.landings.get(id).copied()
     }
 
     /// The Lanthorn stands on one level, floor and towers alike.
@@ -333,8 +325,24 @@ fn a_house_without_a_lift_is_never_left_behind_in_silence() {
     Heights::read(Profile::A, "hus\tA\tB\tkalla\n").lift("named_missing");
 }
 
+/// The terraces go up to the church at 30 m, and floors near it a little over.
 #[test]
-fn every_building_has_one_lift_and_the_street_answers_zero() {
+fn a_house_can_stand_on_the_highest_terrace() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t30.0\t31.25\tprov\n";
+    for (profile, wanted) in [(Profile::A, 30.), (Profile::B, 31.25)] {
+        assert_eq!(Heights::read(profile, head).lift(LANTHORN), wanted);
+    }
+}
+
+#[test]
+#[should_panic(expected = "named_lanthorn\t32.5")]
+fn a_lift_above_the_whole_city_is_refused() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t32.5\t30.0\tprov\n";
+    Heights::read(Profile::A, head);
+}
+
+#[test]
+fn every_building_has_one_lift_and_the_level_city_has_none() {
     for profile in [Profile::Flat, Profile::A, Profile::B] {
         let town = View::town(profile, false);
         let church = town.church();
@@ -344,21 +352,29 @@ fn every_building_has_one_lift_and_the_street_answers_zero() {
                 Profile::Flat => 0.,
                 Profile::A => 16.4,
                 Profile::B => 19.4,
+                Profile::City => unreachable!(),
             }
         );
-        assert_eq!(town.town_lift("gate_river_1"), town.site().gate.bottom_y);
+        assert_eq!(town.town_lift("gate_river_1"), town.river.gate.bottom_y);
         assert!((town.ground(Vec2::ZERO) - church).abs() < 0.001);
-        let street = View::new(profile, false);
-        assert!(!street.is_town());
-        assert_eq!([street.church(), street.ground(Vec2::ZERO)], [0.; 2]);
-        assert_eq!(street.town_lift("omb_f0082"), 0.);
+        let lifts = plan::load()
+            .buildings
+            .into_iter()
+            .map(|b| town.town_lift(&b.id));
+        let [low, high] = lifts.fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], y| {
+            [low.min(y), high.max(y)]
+        });
+        if profile == Profile::Flat {
+            assert_eq!([low, high], [0., 0.]);
+        } else {
+            assert!(low >= 0. && high > 0., "{low} {high}");
+        }
     }
 }
 
 #[test]
 fn the_flags_of_the_cut_rise_from_the_street_and_slope_to_its_openings() {
     let town = View::town(Profile::A, false);
-    let street = View::new(Profile::A, false);
     let mut heights = [0; 3];
     for z in -420..325 {
         let at = Vec2::new(-221., z as f32);
@@ -371,7 +387,6 @@ fn the_flags_of_the_cut_rise_from_the_street_and_slope_to_its_openings() {
         assert!((0. ..=CUT_STEP_M).contains(&bank), "{bank} at {at}");
         assert!((town.flags(at) - town.ground(at) - bank + CUT_STEP_M).abs() < 0.00001);
         assert_eq!(town.bank(Vec2::new(-213.5, at.y)), 0.);
-        assert_eq!([street.bank(at), street.flags(at)], [0.; 2]);
     }
     // Squares, slopes and full height.
     assert!(heights.iter().all(|count| *count > 20), "{heights:?}");
@@ -385,7 +400,7 @@ fn the_tables_and_the_one_ground_agree_at_every_street_door() {
     let edges = city::door_edges();
     for profile in [Profile::A, Profile::B] {
         let town = View::town(profile, false);
-        let seats = &town.land().unwrap().seats;
+        let seats = &town.land().seats;
         let (mut doors, mut wrong) = (0, Vec::new());
         for seat in seats {
             let id = seat.building.as_str();

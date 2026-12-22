@@ -1,7 +1,7 @@
 //! The whole city with the Cut, the level ground and the river side, in every
 //! profile. Everything is listed before anything is judged.
 use super::*;
-use crate::city::plan;
+use crate::city::{CUT_CENTRE_X, cut_margin_strips, plan};
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use cathedral_sim::street_surface::{EdgeRef, SurfaceHit};
 use cathedral_sim::terrain::{Profile as Model, Terrain};
@@ -128,7 +128,7 @@ fn known_bank(model: Model, [x, z]: Xz) -> bool {
 /// longer than in the game, which is enough with A.
 fn known_ramp(model: Model, i: usize) -> bool {
     match model {
-        Model::Flat | Model::A => false,
+        Model::Flat | Model::A | Model::City => false,
         Model::B => i == 0 || i == 5,
     }
 }
@@ -398,6 +398,39 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
                 }
             }
         }
+        // A body on a cellar hatch stands on the bank under it. Its feet are a
+        // little below the leaves, as they are in the flags, and not over them.
+        let street = |p: Vec2| {
+            let level = |p: Xz| Some(field.sample(p)?[0]);
+            let p = p.to_array().map(f64::from);
+            ground.street_y(level, p).unwrap() as f32
+        };
+        let stone = cut::cut_stone(&plan, &ground, &street);
+        let leaves = stone.hatch_leaves.positions.chunks_exact(4);
+        let normals = stone.hatch_leaves.normals.chunks_exact(4);
+        let mut count = 0;
+        let mut feet = [f64::MAX, f64::MIN];
+        for (leaf, _) in leaves.zip(normals).filter(|(_, n)| n[0][1] > 0.9) {
+            count += 1;
+            let [a, b, _, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(leaf[i]).as_dvec3());
+            for i in 0..=20 {
+                for k in 0..=20 {
+                    let [u, v] = [i, k].map(|n| f64::from(n) / 20.);
+                    let p = a + (b - a) * u + (d - a) * v;
+                    let at = [p.x, p.z];
+                    let foot = mesh.point_on(LAND, at).map_or(f64::NAN, |hit| hit.world_y);
+                    let under = p.y - foot;
+                    feet = [feet[0].min(under), feet[1].max(under)];
+                    if !(-0.005..0.075).contains(&under) {
+                        refused.add("foot_in_hatch", count, at, under, 0.075);
+                    }
+                }
+            }
+        }
+        eprintln!("T1B_HATCH_FEET {label} leaves={count} under={feet:.4?}");
+        if count != 14 {
+            refused.add("hatch_leaves", 0, [0.; 2], f64::from(count), 14.);
+        }
         eprintln!("T1B_REFUSED_TOTAL {label} {}", refused.count);
         first.get_or_insert(mesh);
     }
@@ -612,8 +645,10 @@ fn the_stone_of_the_cut_follows_the_street() {
         // A landing, six treads and two slabs on each of five stairs.
         assert!(treads >= 45, "{treads} treads");
 
-        // The frame of a cellar hatch is flat and no flag comes up through it.
-        // On the bank itself, as it was at first, every one of them would.
+        // The frame of a cellar hatch is flat and lies among the flags, with
+        // none of them in it. Every one of the seven has a place where the
+        // flags would come up through it. No flag is steep. One that is rounded
+        // into an opening in the kerb would be, and then one is missing here.
         let flags: Vec<[Vec3; 3]> = stone
             .margin
             .positions
@@ -625,6 +660,8 @@ fn the_stone_of_the_cut_follows_the_street() {
                 [[a, b, c], [a, c, d]]
             })
             .collect();
+        // Two triangles for every five faces of four corners.
+        assert_eq!(flags.len() * 10, stone.margin.positions.len());
         // Height of a triangle at a place inside it.
         let over = |[a, b, c]: [Vec3; 3], p: Vec2| {
             let (u, v, w) = ((b - a).xz(), (c - a).xz(), p - a.xz());
@@ -634,13 +671,16 @@ fn the_stone_of_the_cut_follows_the_street() {
                 .then(|| a.y + (b.y - a.y) * s + (c.y - a.y) * t)
         };
         assert_eq!(frames.len(), 7);
-        let mut lips = [f32::MAX, f32::MIN];
+        let mut rims = [f32::MAX, f32::MIN];
+        let mut hidden = f32::MAX;
+        let mut left_out = 0.0;
+        let mut crack = 0.0_f32;
         for frame in frames {
             let [a, b, c, d] = frame;
             let normal = (b - a).cross(c - a).normalize();
             assert!(normal.dot(d - a).abs() < 1e-4, "not flat at {a:?}");
             let plane = |p: Vec2| a.y - normal.xz().dot(p - a.xz()) / normal.y;
-            // Both leaves lie 14 mm over their frame all the way.
+            // Both leaves lie 5 mm over their frame all the way.
             let leaves = stone.hatch_leaves.positions.chunks_exact(4);
             let normals = stone.hatch_leaves.normals.chunks_exact(4);
             let mut count = 0;
@@ -652,35 +692,109 @@ fn the_stone_of_the_cut_follows_the_street() {
                 count += 1;
                 for p in leaf {
                     let above = p.y - plane(p.xz());
-                    assert!((above - 0.014).abs() < 1e-4, "{above} at {p}");
+                    assert!((above - 0.005).abs() < 1e-4, "{above} at {p}");
                 }
             }
             assert_eq!(count, 2);
             let near = |t: &&[Vec3; 3]| t.iter().any(|p| p.xz().distance(a.xz()) < 4.0);
             let flags: Vec<_> = flags.iter().filter(near).collect();
-            let old = frame.map(|p| p.with_y(bank(p.to_array()) + 0.038));
-            let mut sunk = f32::MIN;
-            for i in 0..=38 {
-                for k in 0..=40 {
-                    let share = Vec2::new(i as f32 / 38.0, k as f32 / 40.0);
-                    let lo = frame.iter().map(|p| p.xz()).fold(Vec2::MAX, Vec2::min);
-                    let hi = frame.iter().map(|p| p.xz()).fold(Vec2::MIN, Vec2::max);
+            let flag = |p: Vec2| flags.iter().filter_map(|t| over(**t, p)).reduce(f32::max);
+            let lo = frame.iter().map(|p| p.xz()).fold(Vec2::MAX, Vec2::min);
+            let hi = frame.iter().map(|p| p.xz()).fold(Vec2::MIN, Vec2::max);
+            let mut up = f32::MIN;
+            for i in 0..=20 {
+                for k in 0..=20 {
+                    let share = Vec2::new(i as f32, k as f32) / 20.0;
                     let p = lo + (hi - lo) * (share * 0.998 + 0.001);
-                    let flag = flags.iter().filter_map(|t| over(**t, p));
-                    let flag = flag.fold(f32::MIN, f32::max);
-                    let lip = plane(p) - flag;
-                    lips = [lips[0].min(lip), lips[1].max(lip)];
-                    let halves = [[old[0], old[1], old[2]], [old[0], old[2], old[3]]];
-                    let old = halves.into_iter().find_map(|t| over(t, p)).unwrap();
-                    sunk = sunk.max(flag - old);
+                    assert_eq!(flag(p), None, "a flag in the frame at {p}");
+                    up = up.max(bank([p.x, 0.0, p.y]) + 0.03 - plane(p));
                 }
             }
-            assert!(
-                sunk > 0.01,
-                "the old frame was {sunk} below a flag at {a:?}"
-            );
+            hidden = hidden.min(up);
+            // There are flags right up to the three sides without a house.
+            let out = if lo.x < CUT_CENTRE_X {
+                hi.x + 0.005
+            } else {
+                lo.x - 0.005
+            };
+            for i in 0..=40 {
+                let p = lo.lerp(hi, i as f32 / 40.0);
+                for p in [
+                    Vec2::new(p.x, lo.y - 0.005),
+                    Vec2::new(p.x, hi.y + 0.005),
+                    Vec2::new(out, p.y),
+                ] {
+                    let beside = flag(p).unwrap_or_else(|| panic!("no flag at {p}"));
+                    let rim = beside - plane(p);
+                    rims = [rims[0].min(rim), rims[1].max(rim)];
+                }
+            }
+            // Where a corner lies on the edge of another flag at the frame, the
+            // two have the same height, or there is a crack between them.
+            let beside = |p: &&Vec3| p.xz().cmpgt(lo - 0.01).all() && p.xz().cmplt(hi + 0.01).all();
+            for p in flags.iter().copied().flatten().filter(beside) {
+                for y in flags.iter().filter_map(|t| over(**t, p.xz())) {
+                    crack = crack.max((y - p.y).abs());
+                }
+            }
+            for [x0, z0, x1, z1] in cut_margin_strips(&plan) {
+                let both = Vec2::new(x1, z1).min(hi) - Vec2::new(x0, z0).max(lo);
+                let both = both.max(Vec2::ZERO).as_dvec2();
+                left_out += both.x * both.y;
+            }
         }
-        eprintln!("T1B_HATCHES {model:?} frame over the flags {lips:.4?}");
-        assert!(lips[0] > 0.0295 && lips[1] < 0.11, "{lips:?}");
+        eprintln!(
+            "T1B_HATCHES {model:?} flags over the rim {rims:.4?}, in the frame {hidden:.4}, \
+             cracks {crack:.5}"
+        );
+        assert!(rims[0] > -0.04 && rims[1] < 0.04, "{rims:?}");
+        assert!(hidden > 0.01, "{hidden}");
+        assert!(crack < 5e-4, "{crack}");
+        // Nowhere else is a flag missing, and none lies on another. The least of
+        // them is 0.016 m2, a hundred times what is lost by rounding.
+        let strips = cut_margin_strips(&plan).into_iter();
+        let strips = strips.map(|strip| {
+            let [x0, z0, x1, z1] = strip.map(f64::from);
+            (x1 - x0) * (z1 - z0)
+        });
+        let wanted = strips.sum::<f64>() - left_out;
+        let paved = flags.iter().map(|[a, b, c]| {
+            let (u, v) = ((*b - *a).xz().as_dvec2(), (*c - *a).xz().as_dvec2());
+            u.perp_dot(v).abs() * 0.5
+        });
+        let paved = paved.sum::<f64>();
+        assert!((paved - wanted).abs() < 0.01, "{paved} of {wanted} m2");
+
+        // The pattern on an upright edge is as tall as the edge. The frames are
+        // drawn twice as tall as they are made.
+        let mut framed = 0;
+        for mesh in [
+            &stone.margin,
+            &stone.kerbstones,
+            &stone.markings,
+            &stone.furniture,
+            &stone.hatch_leaves,
+            &stone.ironwork,
+        ] {
+            let uvs = mesh.uvs.chunks_exact(4);
+            for (face, uvs) in mesh.positions.chunks_exact(4).zip(uvs) {
+                for i in 0..4 {
+                    let k = (i + 1) % 4;
+                    let [a, b] = [i, k].map(|i| Vec3::from_array(face[i]));
+                    if a.xz() != b.xz() {
+                        continue;
+                    }
+                    let tall = (a.y - b.y).abs();
+                    let pattern = (uvs[i][0] - uvs[k][0]).hypot(uvs[i][1] - uvs[k][1]) * 2.4;
+                    assert!((pattern - tall).abs() < 1e-3, "{pattern} on {tall} at {a}");
+                    let corner = |z: f32| ((a.z - z).abs() - 1.0).abs() < 1e-3;
+                    if tall > 0.07 && furniture(CutProp::CellarHatch).any(|(_, z)| corner(z)) {
+                        framed += usize::from(std::ptr::eq(mesh, &stone.furniture));
+                    }
+                }
+            }
+        }
+        // Each of the four corners of a frame belongs to two sides.
+        assert_eq!(framed, 7 * 4 * 2);
     }
 }

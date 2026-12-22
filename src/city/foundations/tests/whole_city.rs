@@ -10,7 +10,10 @@ use super::{
     addresses::{CUTS, try_street},
     *,
 };
-use city::{OpeningKind, street_ground::StreetGround};
+use city::{
+    OpeningKind,
+    street_ground::{Stairs, StreetGround},
+};
 use std::collections::BTreeSet;
 
 /// The band, the landing change and the grades are the agreed comparisons.
@@ -365,24 +368,34 @@ pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64;
 }
 
 /// The one ground of the city, without any height. The river side is straight.
-/// It has the trial steps if the process asks for them, like the pictures.
-pub(super) fn street_ground() -> StreetGround {
+pub(super) fn street_ground(steps: Option<Stairs>) -> StreetGround {
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    if crate::terrain_trial::input::stair() {
-        StreetGround::with_stair(&CITY, ROAD, ramps, &[], STEPS)
-    } else {
-        StreetGround::new(&CITY, ROAD, ramps, &[])
+    match steps {
+        Some(which) => StreetGround::with_steps(&CITY, ROAD, ramps, &[], which, STEPS),
+        None => StreetGround::new(&CITY, ROAD, ramps, &[]),
     }
     .unwrap_or_else(|e| panic!("{e}"))
 }
 
-pub(super) static STREET: LazyLock<StreetGround> = LazyLock::new(street_ground);
+/// The city without trial steps.
+pub(super) static STREET: LazyLock<StreetGround> = LazyLock::new(|| street_ground(None));
 
 pub(super) fn town(
     plans: &[FoundationPlan],
     rules: &TownRules<'_>,
     terrain: Terrain,
     drains: &[Drain],
+) -> Vec<TownSeat> {
+    town_beside(plans, rules, terrain, drains, |_| Some(0.))
+}
+
+/// The same with what trial steps add to the height of their street.
+pub(super) fn town_beside(
+    plans: &[FoundationPlan],
+    rules: &TownRules<'_>,
+    terrain: Terrain,
+    drains: &[Drain],
+    steps: impl Fn(Xz) -> Option<f64>,
 ) -> Vec<TownSeat> {
     let ground = |q: Xz| Some(drained(terrain, drains, q)?[0]);
     let places = STREET.levels();
@@ -399,14 +412,19 @@ pub(super) fn town(
         })
         .collect();
     seat_town(plans, rules, &levels, |q| {
-        Some(ground(q)? + STREET.bank_y(q))
+        Some(ground(q)? + STREET.bank_y(q) + steps(q)?)
     })
     .unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// How much too high or low a landing is for its steepest street link, in
 /// metres. A link to another landing is left to the pairs of the town.
-fn past_its_links(plan: &FoundationPlan, seat: &TownSeat, terrain: Terrain) -> f64 {
+pub(super) fn past_its_links(
+    plan: &FoundationPlan,
+    seat: &TownSeat,
+    terrain: Terrain,
+    street: &StreetGround,
+) -> f64 {
     static STOPS: LazyLock<BTreeSet<usize>> =
         LazyLock::new(|| LOTS.iter().map(|lot| lot.node).collect());
     let ground = |q: Xz| Some(terrain.sample(q)?[0]);
@@ -414,7 +432,7 @@ fn past_its_links(plan: &FoundationPlan, seat: &TownSeat, terrain: Terrain) -> f
     legs.filter(|leg| leg.run > 0. && !STOPS.contains(&leg.target.node))
         .map(|leg| {
             let q = leg.target.xz;
-            let y = STREET.street_y(ground, q).unwrap() + STREET.bank_y(q);
+            let y = street.street_y(ground, q).unwrap() + street.bank_y(q);
             (y - seat.landing_y).abs() - leg.run * RULES.street_grade
         })
         .fold(f64::MIN, f64::max)
@@ -505,7 +523,7 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
                 regraded.insert(id);
                 println!("T2B_REGRADED\t{profile:?}\t{id}\t{:.3}", seat.regraded);
             }
-            let past = past_its_links(plan, seat, terrain);
+            let past = past_its_links(plan, seat, terrain, &STREET);
             if past > 1e-5 {
                 steep.insert(id);
                 println!("T2B_STEEP_LINK\t{profile:?}\t{id}\t{past:.3}");

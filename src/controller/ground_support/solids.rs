@@ -10,6 +10,10 @@ use geometry::{Bounds, Index};
 /// Anything deeper is a real overlap.
 pub(super) const ROUNDED_M: f32 = 1.0e-4;
 
+/// The same for a body at a joint of an oblique wall, where the next stone is
+/// rounded too.
+const JOINT_M: f32 = 2. * ROUNDED_M;
+
 /// f32 holds a body exactly against a side along an axis.
 pub(super) fn along_axis(n: Vec2) -> bool {
     n.x == 0. || n.y == 0.
@@ -207,20 +211,35 @@ impl Scene<'_> {
                 continue;
             };
             let room = SWEEP_EPSILON + n.x.abs() * step(at.x) + n.y.abs() * step(at.z);
-            if inside > -room && inside <= ROUNDED_M && deepest.is_none_or(|(old, _)| inside > old)
-            {
+            if inside > -room && inside <= JOINT_M && deepest.is_none_or(|(old, _)| inside > old) {
                 let way = Vec3::new(n.x, 0., n.y) * (inside + 2. * room);
                 deepest = Some((inside, way));
             }
         }
         deepest.map(|(_, way)| way)
     }
+
+    /// The stones of an oblique wall do not meet exactly in f32. The corner of
+    /// one can stand out from the side of the stone before it. A body that
+    /// follows the wall then meets the end of that stone, which faces along an
+    /// axis and would turn it away from the wall. It meets the oblique side.
+    pub(super) fn past_joint(&self, at: Vec3, mut contact: Contact) -> Contact {
+        let n = contact.normal;
+        if n.y == 0.
+            && along_axis(n.xz())
+            && let Source::Solid(key @ Collider::Prism(_), _) = contact.source
+            && let Some(side) = self.solid(key).joint_side(at.xz(), n.xz())
+        {
+            contact.normal = Vec3::new(side.x, 0., side.y);
+        }
+        contact
+    }
 }
 
 impl Solid<'_> {
     /// The oblique side of a prism that a body beside it is nearest to, and
     /// how far inside that side it is. Nothing for a body that is clear of the
-    /// prism by a side along an axis.
+    /// prism by a side along an axis, by more than f32 can have rounded it.
     fn oblique_side(self, at: Vec3) -> Option<(Vec2, f32)> {
         let Solid::Prism(s) = self else { return None };
         let (lo, hi) = self.vertical();
@@ -231,7 +250,7 @@ impl Solid<'_> {
         for p in &s.planes {
             let inside = depth(p, at.xz());
             if along_axis(p.normal) {
-                if inside <= 0. {
+                if inside <= -ROUNDED_M {
                     return None;
                 }
             } else if nearest.is_none_or(|(_, old)| inside < old) {
@@ -239,6 +258,19 @@ impl Solid<'_> {
             }
         }
         nearest
+    }
+
+    /// The oblique side of a prism that a body is on, if it is one that turns
+    /// towards `end`.
+    fn joint_side(self, at: Vec2, end: Vec2) -> Option<Vec2> {
+        let Solid::Prism(s) = self else { return None };
+        s.planes
+            .iter()
+            .filter(|p| !along_axis(p.normal) && p.normal.dot(end) > 0.)
+            .map(|p| (p.normal, depth(p, at).abs()))
+            .filter(|(_, off)| *off <= JOINT_M)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(n, _)| n)
     }
 
     /// An overlap no deeper than f32 can have rounded the body into an oblique
@@ -268,9 +300,10 @@ impl Solid<'_> {
         }
     }
 
-    /// A sweep that starts inside finds no side to enter. A body that was only
-    /// rounded into a side, by a slide or between two triangles of the street,
-    /// meets that side at once.
+    /// A sweep finds no side to enter when it starts inside, nor when it starts
+    /// on a side and the piece of the leg is so short that f32 drops its way
+    /// in. A body that rests on a side, or was only rounded into it by a slide
+    /// or between two triangles of the street, meets that side at once.
     fn pressed(self, at: Vec3, way: Vec2) -> Option<super::super::SweepHit> {
         let (lo, hi) = self.vertical();
         // A body on the top can be stored a little too low.
@@ -280,8 +313,9 @@ impl Solid<'_> {
         let mut within = true;
         let mut nearest: Option<(Vec2, f32)> = None;
         self.sides(at.xz(), |n, inside| {
-            within &= inside > 0.;
-            let met = inside <= ROUNDED_M && n.dot(way) < 0.;
+            let into = n.dot(way) < 0.;
+            within &= inside > 0. || inside == 0. && into;
+            let met = inside <= ROUNDED_M && into;
             if met && nearest.is_none_or(|(_, old)| inside < old) {
                 nearest = Some((n, inside));
             }

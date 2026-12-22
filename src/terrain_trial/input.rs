@@ -1,8 +1,8 @@
-//! Locked steering rows are wishes, the remaining tables are observations.
-//! Files are mounted read-only in the private job by the service runner.
-use super::*;
+//! What a private job can ask for, and the tables it brings. They are mounted
+//! read-only by the service runner.
+use super::directory;
 use crate::city::Stairs;
-use std::collections::BTreeMap;
+use bevy::math::Vec3;
 
 pub(crate) fn data(name: &str) -> String {
     let parent = directory("CATHEDRAL_TERRAIN_INPUT");
@@ -22,16 +22,6 @@ pub(crate) fn steps() -> Option<Stairs> {
         Some("yes") => Stairs::WestApproach,
         Some("cut") => Stairs::EastCut,
         _ => panic!("no steps {wanted:?}, leave it out for a town without them"),
-    })
-}
-
-/// The same for the houses, until they ask for [`steps`] too. They then stand
-/// on the ground of the wrong street, so the others are refused.
-#[allow(dead_code)]
-pub(crate) fn stair() -> bool {
-    steps().is_some_and(|which| {
-        assert_eq!(which, Stairs::WestApproach, "the houses know no others");
-        true
     })
 }
 
@@ -91,170 +81,8 @@ pub(super) fn lanterns() -> Option<Vec<Vec3>> {
     Some(grips.collect())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Wish {
-    pub w: i8,
-    pub yaw: f32,
-    pub pitch: f32,
-}
-
-impl Wish {
-    pub fn new(w: i8, yaw: f64, pitch: f64) -> Self {
-        assert!(yaw.is_finite() && pitch.abs() <= 90.);
-        let yaw = yaw.to_radians() as f32;
-        assert!(yaw.is_finite());
-        Self {
-            w,
-            yaw,
-            pitch: pitch.to_radians() as f32,
-        }
-    }
-}
-
-pub(super) struct Leg {
-    pub n: usize,
-    pub end: usize,
-    pub first_w: usize,
-    pub last_w: usize,
-    pub nodes: Vec<usize>,
-}
-
-pub(super) struct Route {
-    pub start: usize,
-    pub name: &'static str,
-    pub rows: Vec<Wish>,
-    pub ids: BTreeMap<usize, String>,
-    pub legs: Vec<Leg>,
-}
-
-fn index(s: &str) -> usize {
-    s.parse().unwrap()
-}
 fn number(s: &str) -> f64 {
     let v: f64 = s.parse().unwrap();
     assert!(v.is_finite());
     v
-}
-
-pub(super) fn route(nav: &NavData, closed: bool) -> Route {
-    let (name, office, port, start, count) = if closed {
-        ("stangd", "watch", "closed", 4523, 853)
-    } else {
-        ("hel", "highwick", "open", 28, 11539)
-    };
-    let start_text = data("start.tsv");
-    let matches: Vec<_> = start_text
-        .lines()
-        .skip(1)
-        .map(|l| l.split('\t').collect::<Vec<_>>())
-        .filter(|r| r[0] == name)
-        .collect();
-    assert_eq!(matches.len(), 1);
-    let info = &matches[0];
-    assert_eq!(
-        (
-            info[1],
-            info[2],
-            index(info[3]),
-            index(info[8]),
-            index(info[9])
-        ),
-        (office, port, start, 120, count)
-    );
-    assert_eq!([number(info[4]), number(info[5])], nav.node_xz(start));
-    let (mut yaw, mut pitch) = (number(info[6]), number(info[7]));
-    let text = data(&format!("{name}.tsv"));
-    let mut lines = text.lines();
-    assert_eq!(lines.next(), Some("tick\tw\tyaw_deg\tpitch_deg"));
-    let mut rows = Vec::with_capacity(count);
-    for line in lines {
-        let r: Vec<_> = line.split('\t').collect();
-        assert_eq!(r.len(), 4);
-        assert_eq!(index(r[0]), rows.len() + 1);
-        let w = match r[1] {
-            "1" => 1,
-            "0" => 0,
-            _ => panic!("only W and release: {line}"),
-        };
-        let (y, p) = (number(r[2]), number(r[3]));
-        assert!(
-            (y - yaw).abs() <= 1.2000001 && (p - pitch).abs() <= 1.2000001,
-            "{line}"
-        );
-        rows.push(Wish::new(w, y, p));
-        (yaw, pitch) = (y, p);
-    }
-    assert_eq!(rows.len(), count);
-    let mut ids = BTreeMap::new();
-    for line in data("bilder.tsv").lines().skip(1) {
-        let r: Vec<_> = line.split('\t').collect();
-        if r[0] == name {
-            let k = index(r[2]);
-            assert!((1..=count).contains(&k));
-            assert!(ids.insert(k, r[1].to_owned()).is_none());
-        }
-    }
-    assert_eq!(ids.len(), if closed { 3 } else { 33 });
-    let mut legs = Vec::new();
-    if closed {
-        for (i, u) in rows.iter().enumerate() {
-            assert_eq!(
-                u.w,
-                ((181..=235).contains(&(i + 1)) || (641..=673).contains(&(i + 1))) as i8
-            );
-        }
-    } else {
-        let mut ordered = vec![start];
-        let mut last = 0;
-        for line in data("ben.tsv").lines().skip(1) {
-            let v: Vec<_> = line.split('\t').collect();
-            let from = index(v[2]);
-            let to = index(v[3]);
-            let n = index(v[0]);
-            assert_eq!(n, legs.len() + 1);
-            assert_eq!(ordered.last(), Some(&from));
-            let nodes = nav.route_nodes(from, to).unwrap().nodes;
-            assert_eq!(nodes.len(), index(v[4]) + 1);
-            assert_eq!((nodes[0], nodes[nodes.len() - 1]), (from, to));
-            ordered.extend_from_slice(&nodes[1..]);
-            let (first_w, last_w, end) = (index(v[10]), index(v[11]), index(v[13]));
-            assert!(last < first_w && first_w <= last_w && last_w < end);
-            assert_eq!(last_w - first_w + 1, index(v[12]));
-            for i in last + 1..=end {
-                assert_eq!(rows[i - 1].w, (first_w..=last_w).contains(&i) as i8);
-            }
-            legs.push(Leg {
-                n,
-                end,
-                first_w,
-                last_w,
-                nodes,
-            });
-            last = end;
-        }
-        assert_eq!((legs.len(), last, ordered.len()), (16, count, 125));
-        assert_eq!(rows.iter().filter(|v| v.w == 1).count(), 6702);
-        let stations = data("snitt.tsv");
-        assert_eq!(stations.lines().count(), 126);
-        let mut length = 0.;
-        for (i, line) in stations.lines().skip(1).enumerate() {
-            let v: Vec<_> = line.split('\t').collect();
-            assert_eq!((index(v[0]), index(v[1])), (i, ordered[i]));
-            assert_eq!(ordered[i], ordered[124 - i]);
-            let q = point(nav, ordered[i]);
-            assert!(q.distance(DVec2::new(number(v[6]), number(v[7]))) < 0.000001);
-            if i > 0 {
-                length += q.distance(point(nav, ordered[i - 1]));
-            }
-            assert!((number(v[5]) - length).abs() < 0.000002);
-        }
-        assert!((length - 455.350244).abs() < 0.000001);
-    }
-    Route {
-        start,
-        name,
-        rows,
-        ids,
-        legs,
-    }
 }

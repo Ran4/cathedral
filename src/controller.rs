@@ -808,14 +808,8 @@ fn fixed_player_movement(
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
     #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
-    #[cfg(test)] recorder: Option<ResMut<terrain_trial::Requested>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
-    // The measured street and the old Cut margin are two answers to the same
-    // question. The whole game keeps the margin for its other readers, but a
-    // body on the trial street must never be seated by both.
-    #[cfg(test)]
-    let margin = margin.filter(|_| trial.is_none());
     let dt = fixed_time.delta_secs();
     let (mut controller, mut physical_position) = player.into_inner();
     physical_position.previous = physical_position.current;
@@ -864,10 +858,6 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    #[cfg(test)]
-    if let Some(mut log) = recorder {
-        log.0 = delta;
-    }
     let movement = 'sweep: {
         #[cfg(test)]
         if let Some(mut trial) = trial {

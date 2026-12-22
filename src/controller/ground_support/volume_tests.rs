@@ -6,6 +6,7 @@ use cathedral_sim::street_surface::{Boundary, EdgeRef, Patch, Profile, StreetInp
 
 mod caps;
 mod corner;
+mod lean;
 mod pose;
 mod ring;
 mod slide;

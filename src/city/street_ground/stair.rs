@@ -88,6 +88,9 @@ const PIECE_M: f64 = 0.72;
 const BELOW_M: f32 = 0.25;
 /// The fieldstone has this scale on the houses.
 const FIELDSTONE_M: f32 = 3.5;
+/// The fieldstone of the houses gives back 3 % of the light and is black in
+/// the shade. These walls are as light as the terrace walls.
+const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
 
 fn along() -> Xz {
     STREET.along()
@@ -180,7 +183,7 @@ impl Heights<'_> {
 
 /// One stone along the street: its reach there and to the side. `y` gives the
 /// height of a corner, from its place and whether it is at the top. The box
-/// is `tall` before it is moved, which only the texture shows.
+/// is `tall` before it is moved.
 fn stone(
     mesh: &mut MeshData,
     axis: &Axis,
@@ -284,6 +287,7 @@ pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
             let shade = 0.74 + 0.10 * grain("shade", row, i) as f32;
             mesh.set_brush([shade; 3]);
             let front = reach[0] + 0.006 * grain("front", row, i);
+            let first = mesh.uvs.len();
             stone(
                 mesh,
                 axis,
@@ -299,6 +303,12 @@ pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
                     }
                 },
             );
+            // Every stone shows a part of its own of the pattern. With the same
+            // part on every step there would be bands down the flight.
+            let part = ["pattern across", "pattern up"].map(|name| grain(name, row, i) as f32);
+            for uv in &mut mesh.uvs[first..] {
+                *uv = [uv[0] + part[0], uv[1] + part[1]];
+            }
         }
     }
     mesh.reset_brush();
@@ -392,6 +402,7 @@ pub(super) fn stair_stone(street: &dyn Fn(Vec2) -> f32) -> StairStone {
         height: &|step, side| heights.tread(step, side),
     };
     draw_treads(&mut stone.steps, &treads);
+    stone.walls.set_brush(FIELDSTONE);
     for (row, side) in [-1.0, 1.0].into_iter().enumerate() {
         wall(&mut stone, &heights, side, row);
     }
@@ -412,15 +423,17 @@ pub(in crate::city) fn build_stair(
     let Some(stairs) = ground.stairs else {
         return;
     };
-    let (name, stone) = match stairs {
-        Stairs::WestApproach => ("West Approach", stair_stone(street)),
-        Stairs::EastCut => ("East Cut", east_cut::stair_stone(street)),
+    // The limestone suits the steps below the church. In the street up from the
+    // Cut it is far lighter than the cobbles and stays light in the rain.
+    let (name, tread, stone) = match stairs {
+        Stairs::WestApproach => ("West Approach", &materials.limestone, stair_stone(street)),
+        Stairs::EastCut => ("East Cut", &materials.paving, east_cut::stair_stone(street)),
     };
     for (outline, [bottom, top]) in stone.solids {
         collision_world.add_convex_prism(&outline, bottom, top);
     }
     for (material, data, part) in [
-        (&materials.limestone, stone.steps, "steps"),
+        (tread, stone.steps, "steps"),
         (&materials.limestone, stone.copings, "copings"),
         (&materials.fieldstone, stone.walls, "walls"),
     ] {
