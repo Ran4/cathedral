@@ -1,19 +1,17 @@
-//! Every ordinary house on the ground of the whole city: the divided street
-//! patches with all walls, landings and neighbours at once. A lot built alone,
-//! as in whole_city.rs, has no neighbour's landing, facing wall or hidden wall.
+//! Every ordinary house on the one street ground of the city, with the bank of
+//! the Cut, the level places and all walls, landings and neighbours at once. A
+//! lot built alone, as in whole_city.rs, has no bank, no neighbour's landing,
+//! no facing wall and no hidden wall.
 //!
 //! One line per house and case goes to stdout, then the deviations together.
 
 use super::{whole_city::*, *};
 use std::collections::{BTreeMap, BTreeSet};
-use street::{
-    StreetSurface,
-    city::{CityGround, House, divide},
-};
+use street::{StreetInput, StreetSurface, city::CityGround};
 
-/// The open ground, the same rectangle as in the test of the division.
-const LIMITS: [Xz; 2] = [[-402.5, -500.], [385., 390.]];
-const SPACING: f64 = 2.;
+/// Their landings are part of the level yard of the city wall. Its owner builds
+/// it, and here it is missing.
+const IN_THE_YARD: [&str; 2] = ["gate_river_1", "gate_river_2"];
 
 /// The landings that end at the house across the lane.
 const SHORT: [&str; 26] = [
@@ -90,13 +88,8 @@ fn attach(lots: &[Lot], ground: &CityGround) -> Vec<Lot> {
 }
 
 /// The street of the whole city with the stations and landings of its houses.
-fn deliver(
-    ground: &CityGround,
-    plans: &[FoundationPlan],
-    terrain: Terrain,
-    drains: &[Drain],
-) -> StreetSurface {
-    let mut ground = ground.clone();
+fn deliver(plans: &[FoundationPlan], terrain: Terrain, drains: &[Drain]) -> StreetSurface {
+    let mut ground = street_ground();
     for line in plans.iter().flat_map(|p| &p.boundaries) {
         ground
             .refine_wall(line.key.id, &line.xz)
@@ -111,10 +104,12 @@ fn deliver(
                 .map(move |pad| street::Pad { id, ..locked(pad) })
         })
         .collect();
+    let others = StreetInput {
+        pads: &pads,
+        ..Default::default()
+    };
     ground
-        .with_input(SPACING, &pads, &[], |input| {
-            StreetSurface::build_even(input, |q| paved(terrain, drains, q))
-        })
+        .build(|q| drained(terrain, drains, q), &others)
         .unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -141,8 +136,6 @@ fn steepest(lot: &Lot, s: &StreetSurface) -> f64 {
 
 #[test]
 fn every_house_stands_on_the_ground_of_the_whole_city() {
-    let houses: Vec<_> = solid().map(|(id, _, xz)| House { id, xz }).collect();
-    let ground = divide(ROAD, LIMITS, &houses).unwrap_or_else(|e| panic!("{e}"));
     let mut wrong = Vec::new();
 
     println!("T2B_STREET\tcase\thouse\tverdict\tground\tbase\tsurvey\tsteepest\tfit");
@@ -193,15 +186,17 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
             cellars: &cellars,
             ..RULES
         };
-        let seats = town(&drafts(&lots, terrain), &rules, terrain, &drains);
+        let mut seats = town(&drafts(&lots, terrain), &rules, terrain, &drains);
 
-        let lots = attach(&lots, &ground);
+        let mut lots = attach(&lots, STREET.city());
+        lots.retain(|lot| !IN_THE_YARD.contains(&lot.building.id.as_str()));
+        seats.retain(|seat| !IN_THE_YARD.contains(&seat.building.as_str()));
         let plans: Vec<_> = lots
             .iter()
             .zip(&seats)
             .map(|(lot, seat)| lot.seated(seat, terrain).unwrap_or_else(|e| panic!("{e}")))
             .collect();
-        let s = deliver(&ground, &plans, terrain, &drains);
+        let s = deliver(&plans, terrain, &drains);
 
         let mut hidden = Vec::new();
         let (mut short, mut refused, mut high) = (vec![], BTreeSet::new(), BTreeSet::new());

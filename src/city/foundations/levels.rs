@@ -13,6 +13,8 @@
 use std::collections::BTreeMap;
 
 const STEPS_PER_M: f64 = 524_288.;
+/// Stands for no bound at all. Small enough to add a distance to.
+const FREE: f64 = (i64::MAX / 8) as f64;
 
 pub(super) fn metres(level: i64) -> f64 {
     level as f64 / STEPS_PER_M
@@ -24,12 +26,12 @@ pub(super) fn closest(y: f64) -> i64 {
 
 /// The lowest whole step that is not below y.
 pub(super) fn at_least(y: f64) -> i64 {
-    (y * STEPS_PER_M).ceil() as i64
+    (y * STEPS_PER_M).ceil().clamp(-FREE, FREE) as i64
 }
 
 /// The highest whole step that is not above y.
 pub(super) fn at_most(y: f64) -> i64 {
-    (y * STEPS_PER_M).floor() as i64
+    (y * STEPS_PER_M).floor().clamp(-FREE, FREE) as i64
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

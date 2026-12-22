@@ -1,16 +1,16 @@
 //! Every ordinary house on A and B in one run. One line per house and profile
 //! goes to stdout, then all deviations together. Nothing stops at the first.
 //!
-//! The ground is the regional terrain, the Cut's raised margin and the
-//! landings with the street builder's blend. The delivered street replaces it.
-//! The contact check builds each lot alone, so a neighbour's landing is
-//! missing there.
+//! The ground is the regional terrain, the Cut's raised bank, the three level
+//! places and the landings with the street builder's blend. The contact check
+//! builds each lot alone on the terrain, so the bank and a neighbour's landing
+//! are missing there. delivered.rs has the whole street.
 
 use super::{
     addresses::{CUTS, try_street},
     *,
 };
-use city::OpeningKind;
+use city::{OpeningKind, street_ground::StreetGround};
 use std::collections::BTreeSet;
 
 /// The band, the landing change and the grades are the agreed comparisons.
@@ -24,6 +24,9 @@ pub(super) const RULES: TownRules = TownRules {
     plinth: 1.80,
     cellars: &[],
 };
+/// The street comes down or up to a landing over this distance. Agreed with
+/// the owner of the street, who builds the same.
+const BLEND_M: f64 = 3.;
 /// Wall left between the ground and a window, measured below that window.
 const BELOW_WINDOW: f32 = 0.60;
 /// Without a window: 2.10 m left under a jetty or gallery at 3.15 m.
@@ -75,9 +78,12 @@ pub(super) const REBUILD: [&[&str]; 2] = [
     ],
 ];
 
-/// The core and the street links leave no common level for these landings.
+/// The core and the street links leave no common level for these landings. The
+/// street links go first.
 const NO_LEVEL: [&[&str]; 2] = [
     &[
+        "omb_f0173",
+        "omb_f0191",
         "omb_f0446",
         "omb_f0456",
         "omb_i0081",
@@ -85,21 +91,24 @@ const NO_LEVEL: [&[&str]; 2] = [
         "omb_i0128",
         "omb_i0202",
         "omb_i0214",
-        "omb_i0326",
         "omb_i0372",
         "omb_i0383",
         "omb_i0402",
         "omb_i0416",
         "omb_i0460",
         "omb_i0480",
+        "omb_i0556",
     ],
     &[
         "named_shambles_1",
+        "omb_f0049",
         "omb_f0065",
         "omb_f0082",
         "omb_f0083",
         "omb_f0085",
+        "omb_f0173",
         "omb_f0186",
+        "omb_f0191",
         "omb_f0446",
         "omb_f0456",
         "omb_i0020",
@@ -116,7 +125,6 @@ const NO_LEVEL: [&[&str]; 2] = [
         "omb_i0230",
         "omb_i0288",
         "omb_i0299",
-        "omb_i0326",
         "omb_i0369",
         "omb_i0372",
         "omb_i0374",
@@ -128,6 +136,22 @@ const NO_LEVEL: [&[&str]; 2] = [
         "omb_i0495",
         "omb_i0530",
     ],
+];
+
+/// These of NO_LEVEL need no more than the agreed change over the core after
+/// all. A neighbour in the same row does, or the natural height is kept.
+const NOT_REGRADED: [&[&str]; 2] = [
+    &["omb_f0191", "omb_f0456", "omb_i0214", "omb_i0556"],
+    &["omb_f0085", "omb_i0137"],
+];
+/// Largest step between any landing and the ground on its edge.
+const MOST_REGRADED: [f64; 2] = [0.1534, 0.1565];
+
+/// Even the street links alone leave no level here. These keep the natural
+/// height of the door, and one link is steeper than the agreed grade.
+const STEEP_LINK: [&[&str]; 2] = [
+    &["omb_f0456", "omb_i0214", "omb_i0402"],
+    &["omb_f0085", "omb_f0456", "omb_i0137", "omb_i0402"],
 ];
 
 /// In REBUILD, yet accepted by the contact check. The base is too tall at
@@ -281,6 +305,7 @@ impl Lot {
             })
             .collect();
         let access = Access {
+            blend_m: BLEND_M,
             stop: Some(stop(self.node)),
             approaches: &approaches,
             ..entrance(StreetDoor {
@@ -333,18 +358,19 @@ impl Lot {
     }
 }
 
-fn sunk(drains: &[Drain], q: Xz) -> f64 {
-    drains.iter().map(|d| d.at(q)).sum()
+/// The regional ground less the agreed drains. The gradient is the terrain's.
+pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64; 3]> {
+    let [h, x, z] = terrain.sample(q)?;
+    Some([h - drains.iter().map(|d| d.at(q)).sum::<f64>(), x, z])
 }
 
-/// The street before any landing. The gradient is the terrain's own.
-pub(super) fn paved(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64; 3]> {
-    static PAVING: LazyLock<city::CutMarginProfile> =
-        LazyLock::new(|| city::cut_margin_profile(&CITY));
-    let [h, x, z] = terrain.sample(q)?;
-    let lift = f64::from(PAVING.ground_lift(q[0] as f32, q[1] as f32));
-    Some([h + lift - sunk(drains, q), x, z])
+/// The one ground of the city, without any height. The river side is straight.
+pub(super) fn street_ground() -> StreetGround {
+    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+    StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
 }
+
+pub(super) static STREET: LazyLock<StreetGround> = LazyLock::new(street_ground);
 
 pub(super) fn town(
     plans: &[FoundationPlan],
@@ -352,8 +378,40 @@ pub(super) fn town(
     terrain: Terrain,
     drains: &[Drain],
 ) -> Vec<TownSeat> {
-    seat_town(plans, rules, |q| Some(paved(terrain, drains, q)?[0]))
-        .unwrap_or_else(|e| panic!("{e}"))
+    let ground = |q: Xz| Some(drained(terrain, drains, q)?[0]);
+    let places = STREET.levels();
+    let outlines = places.each_ref().map(street::Platform::outline);
+    let levels: Vec<_> = places
+        .iter()
+        .zip(&outlines)
+        .map(|(place, xz)| street::Pad {
+            id: 0,
+            support: ROAD,
+            xz,
+            world_y: place.world_y(&ground).unwrap(),
+            blend_m: place.reach_m,
+        })
+        .collect();
+    seat_town(plans, rules, &levels, |q| {
+        Some(ground(q)? + STREET.bank_y(q))
+    })
+    .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// How much too high or low a landing is for its steepest street link, in
+/// metres. A link to another landing is left to the pairs of the town.
+fn past_its_links(plan: &FoundationPlan, seat: &TownSeat, terrain: Terrain) -> f64 {
+    static STOPS: LazyLock<BTreeSet<usize>> =
+        LazyLock::new(|| LOTS.iter().map(|lot| lot.node).collect());
+    let ground = |q: Xz| Some(terrain.sample(q)?[0]);
+    let legs = plan.pads[0].approaches.iter();
+    legs.filter(|leg| leg.run > 0. && !STOPS.contains(&leg.target.node))
+        .map(|leg| {
+            let q = leg.target.xz;
+            let y = STREET.street_y(ground, q).unwrap() + STREET.bank_y(q);
+            (y - seat.landing_y).abs() - leg.run * RULES.street_grade
+        })
+        .fold(f64::MIN, f64::max)
 }
 
 /// The drains and the taller bases that belong to the agreed rebuilds.
@@ -408,8 +466,8 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
         "profile\thouse\tuse\tverdict\tdatum\tlanding\tdoor_rise\tstep\tground\tbase\trow\tclash\tjoint\tfit"
     );
     for (i, (profile, tally, unmoved, moved)) in [
-        (GroundProfile::A, [910, 181, 9], 26, 289),
-        (GroundProfile::B, [766, 306, 28], 65, 342),
+        (GroundProfile::A, [909, 182, 9], 26, 283),
+        (GroundProfile::B, [766, 306, 28], 66, 337),
     ]
     .into_iter()
     .enumerate()
@@ -425,15 +483,26 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
 
         let mut names: [BTreeSet<&str>; 3] = Default::default();
         let mut clashes = BTreeSet::new();
+        let (mut regraded, mut steep) = (BTreeSet::new(), BTreeSet::new());
         let mut refused = BTreeSet::new();
         let mut other = Vec::new();
-        let (mut shifted, mut widest) = (0, 0_f64);
-        for (lot, seat) in LOTS.iter().zip(&seats) {
+        let (mut shifted, mut widest, mut most) = (0, 0_f64, 0_f64);
+        for ((lot, plan), seat) in LOTS.iter().zip(&plans).zip(&seats) {
             let id = lot.building.id.as_str();
             assert_eq!(id, seat.building);
             names[seat.verdict as usize].insert(id);
             if seat.clash.is_some() {
                 clashes.insert(id);
+            }
+            most = most.max(seat.regraded);
+            if seat.regraded > RULES.pad_change + 1e-6 {
+                regraded.insert(id);
+                println!("T2B_REGRADED\t{profile:?}\t{id}\t{:.3}", seat.regraded);
+            }
+            let past = past_its_links(plan, seat, terrain);
+            if past > 1e-5 {
+                steep.insert(id);
+                println!("T2B_STEEP_LINK\t{profile:?}\t{id}\t{past:.3}");
             }
             shifted += usize::from(seat.local_rise != lot.door.local_rise);
             let low = seat.walls.iter().map(|w| w.1[0]).fold(f64::MAX, f64::min);
@@ -487,6 +556,15 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
         check("verdicts", format!("{count:?}"), format!("{tally:?}"));
         check("rebuild", format!("{:?}", names[2]), set(REBUILD[i]));
         check("no level", format!("{clashes:?}"), set(NO_LEVEL[i]));
+        let mut deeper: BTreeSet<&str> = NO_LEVEL[i].iter().copied().collect();
+        deeper.retain(|id| !NOT_REGRADED[i].contains(id));
+        check("regraded", format!("{regraded:?}"), format!("{deeper:?}"));
+        check(
+            "most regraded",
+            format!("{most:.4}"),
+            format!("{:.4}", MOST_REGRADED[i]),
+        );
+        check("steep links", format!("{steep:?}"), set(STEEP_LINK[i]));
         check("doors moved", shifted.to_string(), moved.to_string());
         check("other faults", format!("{other:?}"), "[]".to_owned());
         check(
@@ -544,8 +622,8 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
 
 /// A lowered door reaches the street through the base of its wall. The base
 /// must be open between the jambs and closed right beside them, for the five
-/// centimetres that the stone is wider. The street builder may divide the wall
-/// there at any corner of the plot, so measure the wall and count no parts.
+/// centimetres that the stone is wider. A street builder may divide the wall
+/// anywhere, so measure the wall and count no parts.
 pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) -> Result<(), String> {
     if p.pads[0].world_y >= p.shell_world[0] - 1e-6 {
         return Ok(());
@@ -577,7 +655,6 @@ pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) -> Result<(), 
     ))
 }
 
-/// At this door the street builder divides one of the two strips in three.
 #[test]
 fn a_base_across_a_lowered_door_or_missing_beside_it_is_found() {
     let terrain = Terrain::new(GroundProfile::A).unwrap();
@@ -604,7 +681,7 @@ fn a_base_across_a_lowered_door_or_missing_beside_it_is_found() {
             face.key == front.key && (0.675..0.725).contains(&((a + b) * 0.5).abs())
         })
         .collect();
-    assert_eq!(beside.len(), 4);
+    assert!(beside.len() >= 2, "{}", beside.len());
     for &i in &beside {
         let mut open = good.clone();
         open.faces.remove(i);
@@ -639,10 +716,10 @@ fn the_known_addresses_keep_the_street_and_move_only_the_door_in_its_wall() {
         (
             GroundProfile::B,
             [
-                ("omb_f0082", 2.080296, 2.080296),
+                ("omb_f0082", 2.042604, 2.042604),
                 ("omb_f0085", 2.453371, 2.453371),
                 ("omb_f0089", 5.355522, 5.242216),
-                ("omb_f0002", 11.481508, 11.632208),
+                ("omb_f0002", 11.416756, 11.632208),
             ],
         ),
     ] {
@@ -686,8 +763,9 @@ fn a_house_pushed_past_its_window_or_its_door_travel_is_refused() {
     );
 }
 
-/// Six named houses are changed. No other house gets another level, and only
-/// the three that no single level suits are left to split.
+/// Six named houses are changed, and only the three that no single level suits
+/// are left to split. Two landings beside the drains follow their street links
+/// down. No other house gets another level.
 #[test]
 fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
     let terrain = Terrain::new(GroundProfile::A).unwrap();
@@ -701,6 +779,7 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
     let after = town(&drafts(&lots, terrain), &rules, terrain, &drains);
 
     let mut left = Vec::new();
+    let mut followed = Vec::new();
     let mut done = Vec::new();
     for ((lot, old), new) in lots.iter().zip(&before).zip(&after) {
         let id = lot.building.id.as_str();
@@ -708,11 +787,11 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
             left.push(id);
         }
         if changes(id).is_empty() {
-            assert_eq!(
-                (old.datum_y, old.landing_y, old.verdict),
-                (new.datum_y, new.landing_y, new.verdict),
-                "{id}"
-            );
+            assert_eq!(old.verdict, new.verdict, "{id}");
+            let moved = [new.datum_y - old.datum_y, new.landing_y - old.landing_y];
+            if moved != [0., 0.] {
+                followed.push((id, moved));
+            }
             continue;
         }
         assert_eq!(old.verdict, Verdict::Rebuild, "{id} needs no change");
@@ -726,11 +805,7 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
             -low
         );
         let p = lot.seated(new, terrain).unwrap();
-        let s = try_street(&p, |q| {
-            let [h, x, z] = terrain.sample(q)?;
-            Some([h - sunk(&drains, q), x, z])
-        })
-        .unwrap();
+        let s = try_street(&p, |q| drained(terrain, &drains, q)).unwrap();
         let f = finish(&p, &s, &[]).unwrap_or_else(|e| panic!("{e}"));
         open_doorway(&p, &f).unwrap_or_else(|e| panic!("{id} {e}"));
         done.push((id, new.landing_y - new.datum_y, high, -low));
@@ -743,6 +818,15 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
             "named_saint_marens"
         ]
     );
+    followed.sort_by_key(|f| f.0);
+    let expected = [("omb_i0081", -0.0049), ("omb_i0460", -0.0741)];
+    assert_eq!(followed.len(), expected.len(), "{followed:?}");
+    for ((id, moved), (wanted, by)) in followed.into_iter().zip(expected) {
+        assert_eq!(id, wanted);
+        for actual in moved {
+            close(actual, by, 1e-4);
+        }
+    }
     done.sort_by_key(|d| d.0);
     // Door in its wall, highest ground and tallest base.
     let expected = [
