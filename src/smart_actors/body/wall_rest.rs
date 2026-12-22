@@ -6,6 +6,7 @@ use super::*;
 use crate::{
     city::wall_rest::{Frontages, Wall},
     controller::CollisionWorld,
+    ground::Land,
     smart_actors::{
         SmartActorSet, WorldClockState,
         actors::{NAME_ANCHOR_Y, NameAnchor, SPEECH_ANCHOR_Y, SpeechAnchor},
@@ -152,6 +153,7 @@ fn prepare(
     engine: Option<NonSend<LocalEngine>>,
     doors: Option<Res<HomeDoors>>,
     collision: Option<Res<CollisionWorld>>,
+    land: Land,
     inbox: Res<MovementInbox>,
     reflex: Res<ReflexState>,
     mut loads: MessageReader<WorldLoaded>,
@@ -228,7 +230,7 @@ fn prepare(
         let next = place.filter(|place| {
             !reset
                 && free
-                && (here.y + GROUND_Y).abs() < 0.05
+                && (land.level(here).y + GROUND_Y).abs() < 0.05
                 && here.xz().distance(place.at) <= SPOT_ARRIVAL_M as f32 + 0.0001
                 && engine.as_ref().is_none_or(|engine| {
                     mirror
