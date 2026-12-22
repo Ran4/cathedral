@@ -466,6 +466,85 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
     assert!(steep > limit + 0.04, "{steep} against {limit}");
 }
 
+/// The plate is on the street below a wall. Its blend goes on along that street,
+/// but the street above the wall keeps its height, also at the very face of it.
+#[test]
+fn a_blend_ends_at_a_wall_in_its_way() {
+    let wall = rect([16., -12., 16.5, 12.]);
+    let plate = rect([10., -2., 14., 2.]);
+    let cuts = [Cut {
+        id: 1,
+        xz: &wall,
+        kinds: &[EdgeKind::Wall; 4],
+    }];
+    let input = CityInput {
+        cuts: &cuts,
+        ..Default::default()
+    };
+    let ground = city::divide_city(STREET, LIMITS, &input).unwrap();
+    let height = |p| hill(p).map(|h| h[0]);
+    let platform = Platform {
+        lo: plate[0],
+        hi: plate[2],
+        drop_m: 0.5,
+        reach_m: 8.,
+    };
+    let pad = Pad {
+        id: 1,
+        support: STREET,
+        xz: &plate,
+        world_y: platform.world_y(height).unwrap(),
+        blend_m: 8.,
+    };
+    // How far the ground has moved: above the wall, and below it.
+    let moved = |walls: &[[Xz; 4]]| {
+        let mesh = ground.with_input(SPACING, &[pad], &[], |all| {
+            StreetSurface::build_between(all, walls, hill)
+        });
+        let mesh = mesh.unwrap();
+        certify(&mesh);
+        let mut most = [0_f64; 2];
+        for v in mesh.vertices() {
+            let p = [f64::from(v[0]), f64::from(v[2])];
+            let by = f64::from(v[1]) - height(p).unwrap();
+            // The plain formula says the same everywhere.
+            let shift = platform.shift_between(walls, p, height).unwrap();
+            close(by, shift, 1e-5);
+            if (-2.0..=2.0).contains(&p[1]) {
+                let side = usize::from(p[0] < 16.25);
+                most[side] = most[side].max(by.abs());
+            }
+        }
+        most
+    };
+    let [above, below] = moved(&[wall]);
+    assert!(above < 1e-5 && below > 0.4, "{above} {below}");
+    // Control: without the wall it goes on through.
+    let [above, _] = moved(&[]);
+    assert!(above > 0.2, "{above}");
+}
+
+#[test]
+fn a_way_along_a_wall_or_out_from_it_does_not_go_through_it() {
+    let wall = rect([0., 0., 10., 0.5]);
+    for (from, to, through) in [
+        ([5., -1.], [5., 2.], true),
+        ([5., 0.], [5., 2.], true),
+        ([5., 2.], [5., 0.5], false),
+        ([5., 0.], [5., -2.], false),
+        ([1., 0.5], [9., 0.5], false),
+        ([1., 0.], [9., 0.], false),
+        ([1., -1.], [9., -1.], false),
+        ([9., 1.], [10.5, -0.5], true),
+        ([10., 1.], [11.5, -0.5], false),
+        // The rounding of a corner to f32 is not a way in.
+        ([1., 0.500_01], [9., 0.499_99], false),
+    ] {
+        assert_eq!(goes_through(&wall, from, to), through, "{from:?} {to:?}");
+        assert_eq!(goes_through(&wall, to, from), through, "{to:?} {from:?}");
+    }
+}
+
 #[test]
 fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
     let ground = city::divide(STREET, LIMITS, &[]).unwrap();

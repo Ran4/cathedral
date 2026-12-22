@@ -459,7 +459,8 @@ impl StreetGround {
     /// and the steps, if there are any, without the bank of the Cut and
     /// without any pad of the other owners.
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
-        let shifts = self.levels.iter().map(|level| level.shift(p, &terrain));
+        let levels = self.levels.iter();
+        let shifts = levels.map(|level| level.shift_between(&self.walls, p, &terrain));
         let y = match self.stairs {
             Some(stairs) => stairs.ground_y(&terrain, p),
             None => terrain(p),
@@ -485,6 +486,13 @@ impl StreetGround {
     /// Patches and walls by number, for example for a foundation.
     pub fn city(&self) -> &CityGround {
         &self.city
+    }
+
+    /// The holes of the terrace walls. No blend goes through one of them, see
+    /// `street_surface::goes_through`.
+    #[allow(dead_code)] // The foundations of the terraced city ask for them.
+    pub fn walls(&self) -> &[Quad] {
+        &self.walls
     }
 
     pub fn margin(&self) -> &Margin {
@@ -617,7 +625,7 @@ impl StreetGround {
             margin: &self.margin,
         };
         self.city.with_parts(SPACING_M, bank, &parts, |all| {
-            StreetSurface::build_gentle(all, &ground)
+            StreetSurface::build_between(all, &self.walls, &ground)
         })
     }
 }
