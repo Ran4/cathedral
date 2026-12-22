@@ -352,22 +352,25 @@ def lines(walls):
 
 def stairs():
     """Every stair as its foot, its head, its steps, and how far it goes to the left and to
-    the right of the line between the two."""
+    the right of the line between the two, at the foot and at the head."""
     rows = [line.split("\t") for line in (OUT / "stairs.tsv").read_text().splitlines()[1:]]
     for row in rows:
-        ax, az, bx, bz, steps, left, right, up_left, up_right = map(float, row[:9])
-        yield (ax, az), (bx, bz), steps, min(left, up_left), max(right, up_right)
+        ax, az, bx, bz, steps, *sides = map(float, row[:9])
+        yield (ax, az), (bx, bz), steps, sides
 
 
-def within(reach, p, q):
-    """From where to where on the way from p to q it is within a rectangle, as shares."""
+def within(limits, p, q):
+    """From where to where on the way from p to q it is within all the limits, as shares.
+    A limit is how much of either coordinate may add up to how much."""
     enters, leaves = 0.0, 1.0
-    for (low, high), s, t in zip(reach, p, q):
-        if s == t:
-            leaves = leaves if low < s < high else 0.0
-        else:
-            ends = sorted(((low - s) / (t - s), (high - s) / (t - s)))
-            enters, leaves = max(enters, ends[0]), min(leaves, ends[1])
+    for x, z, most in limits:
+        s, t = (most - x * a - z * b for a, b in (p, q))
+        if s < 0 and t < 0:
+            return 1.0, 0.0
+        if s < 0:
+            enters = max(enters, s / (s - t))
+        elif t < 0:
+            leaves = min(leaves, s / (s - t))
     return enters, leaves
 
 
@@ -375,12 +378,14 @@ def opened(walls):
     """The walls without what stands in a stair or on its landing. A stair opens only
     a wall that it goes through, not one that it follows or that ends at its side. A
     landing has no steps."""
-    for foot, head, steps, left, right in stairs():
+    for foot, head, steps, (left, right, up_left, up_right) in stairs():
         long = math.dist(foot, head)
         way = [(head[k] - foot[k]) / long for k in (0, 1)]
         ax, az = foot
         room, edge = (POST_M, 0.1) if steps == 0 else (0.0, 0.4)
-        around = lambda along, side: ((-along, long + along), (left - side, right + side))
+        widens = (up_left - left) / long, (up_right - right) / long
+        around = lambda along, side: ((-1, 0, along), (1, 0, long + along),
+                                      (widens[0], -1, side - left), (-widens[1], 1, side + right))
         parts = []
         for wall in walls:
             part = [wall[0]]
@@ -400,7 +405,9 @@ def opened(walls):
             while len(part) > 1 and min(math.dist(*part[:2]), math.dist(*part[-2:])) < LEAST_M:
                 part = part[1:] if math.dist(*part[:2]) < LEAST_M else part[:-1]
             walls += [part] * (len(part) > 1)
-    return walls
+    # Two edges are part of another one. There is one wall there.
+    ways = [{frozenset(map(tuple, way)) for way in zip(wall, wall[1:])} for wall in walls]
+    return [wall for wall, own in zip(walls, ways) if not any(own < other for other in ways)]
 
 
 def write(design):

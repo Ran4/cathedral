@@ -73,10 +73,10 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
         }
         for (along, share) in [(-BEFORE_M, 0.0), (long + BEFORE_M, 1.0)] {
             for side in across(stair, share, [0.1, 0.5, 0.9]) {
-                // A house, a wall or a landing can be there instead.
+                // A house, a wall, a landing or the side of another stair can be there
+                // instead.
                 let beyond = axis.at(along + 5.0 * (along - long * share), side);
-                let landing = |other: &Stair| other.steps == 0 && other.holds(beyond);
-                if stairs().iter().any(landing) {
+                if stairs().iter().any(|other| other.holds(beyond)) {
                     continue;
                 }
                 if let Some(hit) = mesh.point_on(LAND, axis.at(along, side)) {
@@ -93,6 +93,6 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     );
     assert!(faults.is_empty(), "{faults:#?}");
     assert!(met > 4 * stairs().len(), "{met}");
-    // A body steps up 0.22 m. Only a corner may be a hair more.
-    assert!(worst < 0.24, "{worst}");
+    // A body steps up 0.22 m.
+    assert!(worst < 0.22, "{worst}");
 }
