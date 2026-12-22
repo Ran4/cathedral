@@ -134,8 +134,8 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
             assert_eq!(info.solid_count, if all { 553 } else { 100 });
             assert_eq!(q.fixtures.len(), if all { 51 } else { 10 });
             assert_eq!(info.groups, 5);
-            close(info.wood_m2, if all { 5364.40014648 } else { 968.4000244 });
-            close(info.rim_m, if all { 1188.200073 } else { 212.200012 });
+            close(info.wood_m2, if all { 5958.40014648 } else { 1076.4000244 });
+            close(info.rim_m, if all { 935.200073 } else { 166.200012 });
             assert!(s.plan.buffer_bytes() > 0 && info.buffer_bytes > info.mesh_bytes);
             let mut count = 0;
             let mut vertices = 0;

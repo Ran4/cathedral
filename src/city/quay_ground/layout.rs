@@ -242,6 +242,7 @@ impl Builder<'_> {
         let (kind, owner) = match name {
             Border::Neck(_) | Border::Elbow(_) => (EdgeKind::Seam, None),
             Border::Rim(p, _) => (EdgeKind::Water, Some(Owner::Timber(p))),
+            Border::Berth(n) => (EdgeKind::Wall, Some(Owner::Timber(Platform::Deck(n)))),
             Border::Bank(r, i) => (EdgeKind::Water, Some(Owner::Fixed(Part::Bank(r, i)))),
             Border::Shed(n, _) => (EdgeKind::Wall, Some(Owner::Fixed(Part::Shed(n)))),
         };
@@ -311,20 +312,28 @@ impl Builder<'_> {
         let z = deck_z(n);
         let bounds = Rect {
             min: [DECK_X - 8., z - 13.5],
-            max: [DECK_X + 8., z + 13.5],
+            // As far as the shed. The old boxes stop 2 m short of it, which
+            // was harmless only as long as there was a floor under the river.
+            max: [SHED_X - 12., z + 13.5],
         };
         let [a, b, c, d] = bounds.corners();
         let [l, r] = [DECK_X - HALF, DECK_X + HALF];
-        let (neck, points) = if n % 2 == 1 && n != 11 {
-            (joint, vec![[r, a[1]], b, c, d, a, [l, a[1]]])
+        let (neck, before, after) = if n % 2 == 1 && n != 11 {
+            (joint, vec![[r, a[1]], b], vec![c, d, a, [l, a[1]]])
         } else {
             (
                 EdgeRef::reversed(joint.id),
-                vec![[l, c[1]], d, a, b, c, [r, c[1]]],
+                vec![[l, c[1]], d, a, b],
+                vec![c, [r, c[1]]],
             )
         };
-        let rim = self.edge(Border::Rim(p, 0), wood, points)?;
-        self.plate(p, wood, bounds, vec![neck, rim])
+        let ring = vec![
+            neck,
+            self.edge(Border::Rim(p, 0), wood, before)?,
+            self.edge(Border::Berth(n), wood, vec![b, c])?,
+            self.edge(Border::Rim(p, 1), wood, after)?,
+        ];
+        self.plate(p, wood, bounds, ring)
     }
 
     fn timber(&mut self, keys: LandingKeys) -> Result<(), QuayFault> {

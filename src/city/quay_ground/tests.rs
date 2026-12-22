@@ -95,6 +95,7 @@ fn border(b: Border) -> u32 {
         Border::Elbow(r) => 300 + u32::from(r.decks()[0]),
         Border::Bank(r, i) => 400 + u32::from(r.decks()[0]) * 5 + u32::from(i),
         Border::Shed(n, i) => 500 + 3 * u32::from(n) + u32::from(i),
+        Border::Berth(n) => 600 + u32::from(n),
         Border::Rim(p, i) => 1000 + 5 * patch(p) + u32::from(i),
     }
 }

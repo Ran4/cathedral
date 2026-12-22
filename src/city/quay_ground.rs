@@ -175,6 +175,8 @@ pub(crate) enum Border {
     Neck(u8),
     Elbow(Reach),
     Rim(Platform, u8),
+    /// The side of a deck that meets the riverward wall of its shed.
+    Berth(u8),
     Bank(Reach, u8),
     /// Three straight faces on dry land: the end at low Z, the back and
     /// the end at high Z. The host may give each to another dry patch.
