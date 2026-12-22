@@ -25,9 +25,10 @@ design and where most. Never edit the three files by hand.
 ## The streets on it
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
-`navigation.bin` from the graph of the level city, the walls and their buttresses. Run it
-again when `walls.tsv`, `buttresses.tsv` or the graph of the level city has changed. It
-takes less than a minute, and `--check` compares without writing.
+`navigation.bin` from the graph of the level city, the ground, its walls and their
+buttresses. It takes about a minute. After any change to the ground, to
+`buttresses.tsv` or to the files in `assets/world`, run it with `--check`: that compares
+without writing.
 
 ```sh
 uv run --script scripts/terrain/bake_terrace_navigation.py

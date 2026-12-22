@@ -18,8 +18,10 @@ pub(super) const TERRACES_JSON: &str =
 pub(super) const TERRACES_BIN: &[u8] =
     include_bytes!("../../../../assets/world/terraces/navigation.bin");
 
-/// Where the ground differs less there is only a kerb, and a hand reaches over it.
+/// Where the ground falls less there is only a kerb, and a hand reaches over it.
 const WALL_M: f64 = 1.0;
+/// The ground is read this close to both sides of a line.
+const SIDE_M: f64 = 0.1;
 
 impl NavData {
     /// The streets of the terraced city, before the rooms layer. Every node of
@@ -37,20 +39,32 @@ impl NavData {
     /// in plan, and a wall is as long as its line. Never in the level city.
     pub fn wall_between(&self, a: Vec3, b: Vec3) -> bool {
         let ends = [a, b].map(|p| [p.x, p.z]);
+        let long = (b.x - a.x).hypot(b.z - a.z);
+        let height = |along: f64| {
+            let t = along.clamp(0.0, long) / long;
+            let at = [0, 1].map(|k| ends[0][k] + (ends[1][k] - ends[0][k]) * t);
+            let ground = Terrain::new(Profile::City).ok()?.sample(at)?;
+            Some(ground[0])
+        };
         let mut parts = self.walls.iter().flat_map(|wall| wall.windows(2));
-        parts.any(|part| crosses(ends, [part[0], part[1]])) && {
-            let ground = Terrain::new(Profile::City).ok();
-            let [a, b] = ends.map(|p| ground.and_then(|ground| ground.sample(p)));
-            a.zip(b).is_some_and(|(a, b)| (a[0] - b[0]).abs() >= WALL_M)
-        }
+        parts.any(|part| {
+            crossing(ends, [part[0], part[1]]).is_some_and(|t| {
+                let [near, far] = [-SIDE_M, SIDE_M].map(|side| height(t * long + side));
+                near.zip(far)
+                    .is_some_and(|(near, far)| (near - far).abs() >= WALL_M)
+            })
+        })
     }
 }
 
-/// Do two straight lines cross? One that ends right on the other counts as ending
-/// on its right, so that a walk through a corner meets one of the two parts there.
-fn crosses([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
-    let left = |from: [f64; 2], to: [f64; 2], p: [f64; 2]| {
-        (to[0] - from[0]) * (p[1] - from[1]) - (to[1] - from[1]) * (p[0] - from[0]) < 0.0
+/// Where the way from `a` to `b` crosses another straight line, as a share of it. A
+/// line that ends right on the other counts as ending on its right, so that a walk
+/// through a corner meets one of the two parts there.
+fn crossing([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> Option<f64> {
+    let turn = |from: [f64; 2], to: [f64; 2], p: [f64; 2]| {
+        (to[0] - from[0]) * (p[1] - from[1]) - (to[1] - from[1]) * (p[0] - from[0])
     };
-    left(a, b, c) != left(a, b, d) && left(c, d, a) != left(c, d, b)
+    let parted = |one: f64, other: f64| (one < 0.0) != (other < 0.0);
+    let [start, end] = [turn(c, d, a), turn(c, d, b)];
+    (parted(start, end) && parted(turn(a, b, c), turn(a, b, d))).then(|| start / (start - end))
 }

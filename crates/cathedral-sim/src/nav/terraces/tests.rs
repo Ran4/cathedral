@@ -63,7 +63,7 @@ fn faults(nav: &NavData) -> [usize; 2] {
     for (from, edges) in nav.adjacency().iter().enumerate() {
         for &Edge { to, cost, .. } in edges.iter().filter(|edge| edge.to > from) {
             let ends = [from, to].map(|node| nav.node_xz(node));
-            faults[0] += usize::from(parts().any(|part| crosses(ends, part)));
+            faults[0] += usize::from(parts().any(|part| crossing(ends, part).is_some()));
 
             let steps = (cost / 0.25).ceil().max(1.0) as usize;
             let height = |step: usize| {
@@ -101,6 +101,25 @@ fn the_open_ground_ends_before_the_walls() {
     }
 }
 
+/// A walk that begins off the graph tries the nodes nearest as the crow flies. Beside a
+/// wall all of those could lie past it.
+#[test]
+fn whoever_stands_in_the_street_finds_the_graph() {
+    let nav = city();
+    let grid = nav.grid();
+    let mut asked = 0;
+    for row in (0..grid.h).step_by(32) {
+        for col in (0..grid.w).step_by(32) {
+            let (x, z) = grid.centre(row, col);
+            if nav.is_walkable(x, z) {
+                asked += 1;
+                assert!(nav.street_connector(at([x, z])).is_some(), "{x} {z}");
+            }
+        }
+    }
+    assert!(asked > 4000, "{asked}");
+}
+
 #[test]
 fn a_wall_stands_between_two_people_only_where_it_is() {
     let [city, level] = [city(), level()];
@@ -110,23 +129,34 @@ fn a_wall_stands_between_two_people_only_where_it_is() {
     assert!(!city.wall_between(below, beside));
     assert!(!level.wall_between(above, below));
 
-    // Over a kerb of a quarter of a metre a hand reaches.
-    let [low, high] = [[-12.7, 298.5], [-14.4, 297.7]];
-    assert!(parts().any(|part| crosses([low, high], part)));
-    assert!(!city.wall_between(at(low), at(high)));
+    // On either side of a terrace two metres and a half high, on much the same ground.
+    let [near, far] = [[-102.56, -4.203], [-99.159, -2.196]].map(at);
+    assert!(city.wall_between(near, far));
+
+    // A hand reaches over a kerb of a quarter of a metre, and down a slope past the end
+    // of a wall, where the ground does not step.
+    for way in [
+        [[-12.7, 298.5], [-14.4, 297.7]],
+        [[-11.662, 210.346], [-15.498, 210.949]],
+    ] {
+        assert!(parts().any(|part| crossing(way, part).is_some()));
+        assert!(!city.wall_between(at(way[0]), at(way[1])), "{way:?}");
+    }
 }
 
 #[test]
 fn a_wall_is_as_long_as_its_line() {
     let wall = [[0.0, 0.0], [4.0, 0.0]];
     for (x, meets) in [(-0.1, false), (0.1, true), (3.9, true), (4.1, false)] {
-        assert_eq!(crosses([[x, -1.0], [x, 1.0]], wall), meets, "{x}");
-        assert_eq!(crosses([[x, 1.0], [x, -1.0]], wall), meets, "{x}");
+        let there = crossing([[x, -1.0], [x, 3.0]], wall);
+        let back = crossing([[x, 3.0], [x, -1.0]], wall);
+        assert_eq!(there, meets.then_some(0.25), "{x}");
+        assert_eq!(back, meets.then_some(0.75), "{x}");
     }
     // Two people on one side of it, and a walk right through a corner.
-    assert!(!crosses([[1.0, 1.0], [3.0, 1.0]], wall));
+    assert_eq!(crossing([[1.0, 1.0], [3.0, 1.0]], wall), None);
     let corner = [[-3.0, 2.0], [0.0, 0.0], [4.0, 1.0]];
     let through = [[0.0, -1.0], [0.0, 1.0]];
-    let met = [0, 1].map(|k| crosses(through, [corner[k], corner[k + 1]]));
+    let met = [0, 1].map(|k| crossing(through, [corner[k], corner[k + 1]]).is_some());
     assert_ne!(met[0], met[1]);
 }

@@ -116,6 +116,7 @@ fn one_heap_and_one_drag_move_at_three_even_across_loads() {
 #[test]
 fn three_frontages_leave_the_well_streets_and_resident_paths_clear() {
     let nav = navigation();
+    let terraced = sim::NavData::terraced().unwrap();
     let city = plan::load();
     let well = city.fixtures.iter().find(|f| f.id == "three_curb").unwrap();
     let apron =
@@ -168,29 +169,31 @@ fn three_frontages_leave_the_well_streets_and_resident_paths_clear() {
                 );
             }
         }
-        for (from, edges) in nav.adjacency().iter().enumerate() {
-            for edge in edges {
-                assert!(
-                    gap(point(nav.node_xz(from)), point(nav.node_xz(edge.to)))
-                        > edge.half_width_m as f32 + clearance,
-                    "{building} near node {from}"
-                );
+        for nav in [nav.as_ref(), &terraced] {
+            for (from, edges) in nav.adjacency().iter().enumerate() {
+                for edge in edges {
+                    assert!(
+                        gap(point(nav.node_xz(from)), point(nav.node_xz(edge.to)))
+                            > edge.half_width_m as f32 + clearance,
+                        "{building} near node {from}"
+                    );
+                }
             }
-        }
-        for patch in &nav.resident_places().patches {
-            for spot in &patch.spots {
-                assert!(at.distance(point(spot.xz)) > clearance, "{}", spot.id);
-            }
-            for pair in patch
-                .graph_path
-                .windows(2)
-                .chain(patch.home_path.windows(2))
-            {
-                assert!(
-                    gap(point(pair[0]), point(pair[1])) > clearance,
-                    "{}",
-                    patch.id
-                );
+            for patch in &nav.resident_places().patches {
+                for spot in &patch.spots {
+                    assert!(at.distance(point(spot.xz)) > clearance, "{}", spot.id);
+                }
+                for pair in patch
+                    .graph_path
+                    .windows(2)
+                    .chain(patch.home_path.windows(2))
+                {
+                    assert!(
+                        gap(point(pair[0]), point(pair[1])) > clearance,
+                        "{}",
+                        patch.id
+                    );
+                }
             }
         }
 

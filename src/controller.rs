@@ -31,6 +31,7 @@ use bevy::{
     post_process::bloom::Bloom,
     prelude::*,
     render::view::Msaa,
+    transform::TransformSystems,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
@@ -39,9 +40,11 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
-#[cfg(test)]
+// Its tests ask it more than the game does.
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod ground_support;
 mod solid_list;
+mod street;
 #[cfg(test)]
 pub(crate) mod terrain_trial;
 
@@ -145,6 +148,10 @@ impl Plugin for ControllerPlugin {
             // feeds it; see [`MAX_FRAME_CATCHUP`].
             .insert_resource(Time::<Virtual>::from_max_delta(MAX_FRAME_CATCHUP))
             .add_systems(Startup, (spawn_player, initially_capture_cursor))
+            .add_systems(
+                PostStartup,
+                street::lay_streets.before(TransformSystems::Propagate),
+            )
             .add_systems(Update, attach_sky_probe_once_rendering)
             .add_systems(FixedUpdate, fixed_player_movement)
             .add_systems(
@@ -573,17 +580,18 @@ pub struct ControllerInput {
     fly_vertical: f32,
 }
 
-fn spawn_player(mut commands: Commands) {
+fn spawn_player(mut commands: Commands, ground: Option<Res<crate::ground::Ground>>) {
+    let place = ground.map_or(PLAYER_SPAWN, |ground| ground.over(PLAYER_SPAWN));
     commands
         .spawn((
             Name::new("Player"),
             ActorId("player".into()),
             PlayerController::default(),
             PhysicalPosition {
-                previous: PLAYER_SPAWN,
-                current: PLAYER_SPAWN,
+                previous: place,
+                current: place,
             },
-            Transform::from_translation(PLAYER_SPAWN)
+            Transform::from_translation(place)
                 .with_rotation(Quat::from_rotation_y(PLAYER_START_YAW)),
             Visibility::default(),
         ))
@@ -815,6 +823,7 @@ fn fixed_player_movement(
     dynamic_barriers: Query<(&DynamicBarrier, &Transform)>,
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
+    streets: Option<ResMut<street::Streets>>,
     #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
@@ -877,29 +886,22 @@ fn fixed_player_movement(
                 &controller,
             );
         }
-        let mut movement = move_aabb(
-            physical_position.current,
-            PLAYER_HALF_SIZE,
-            delta,
-            &collision_world.boxes,
-            &dynamic_boxes,
-            &collision_world.convex_prisms,
-        );
-        if !controller.flying
-            && controller.grounded
-            && (movement.contacts.blocked_x || movement.contacts.blocked_z)
-            && let Some(stepped) = step_up(
+        if let Some(mut streets) = streets {
+            break 'sweep streets.step(
+                &collision_world,
+                &dynamic_boxes,
                 physical_position.current,
                 delta,
-                &movement,
-                &collision_world.boxes,
-                &dynamic_boxes,
-                &collision_world.convex_prisms,
-            )
-        {
-            movement = stepped;
+                &controller,
+            );
         }
-        break 'sweep movement;
+        level_step(
+            &collision_world,
+            &dynamic_boxes,
+            physical_position.current,
+            delta,
+            &controller,
+        )
     };
     physical_position.current = movement.position;
 
@@ -1204,6 +1206,39 @@ fn move_aabb(
     // If the maximum number of slide planes was reached, discarding the tiny
     // remainder is safer than allowing it to cross unchecked geometry.
     MovementResult { position, contacts }
+}
+
+/// The step of a body that only solids stop. All ground of the level city is one.
+fn level_step(
+    world: &CollisionWorld,
+    dynamic_boxes: &[SolidBox],
+    at: Vec3,
+    delta: Vec3,
+    controller: &PlayerController,
+) -> MovementResult {
+    let movement = move_aabb(
+        at,
+        PLAYER_HALF_SIZE,
+        delta,
+        &world.boxes,
+        dynamic_boxes,
+        &world.convex_prisms,
+    );
+    if !controller.flying
+        && controller.grounded
+        && (movement.contacts.blocked_x || movement.contacts.blocked_z)
+        && let Some(stepped) = step_up(
+            at,
+            delta,
+            &movement,
+            &world.boxes,
+            dynamic_boxes,
+            &world.convex_prisms,
+        )
+    {
+        return stepped;
+    }
+    movement
 }
 
 /// A walking step that something stopped, tried again from [`STEP_UP_M`]

@@ -3,16 +3,12 @@ use crate::{
     city::{
         CityMaterials, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, add_surface_quad,
         spawn_batch,
+        terrain_trial::{BANK_X, View},
     },
     controller::CollisionWorld,
 };
 use bevy::{math::vec3, prelude::*};
 use std::f32::consts::TAU;
-
-use crate::city::{
-    quay_ground::is_river_country,
-    terrain_trial::{BANK_X, View},
-};
 
 const REACH: f32 = 2_000.;
 const SOIL: f32 = -0.035;
@@ -22,7 +18,7 @@ pub(in crate::city) fn extend_ground(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
-    trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&View>,
 ) {
     // Continue the existing plane's height, UVs and support. Nothing
     // under the plan (in particular the Serle) gets a second surface.
@@ -142,8 +138,9 @@ fn beyond(view: &View) -> MeshData {
 
 #[test]
 fn the_land_beyond_leaves_the_river_its_own_country() {
+    use crate::city::quay_ground::is_river_country;
     use cathedral_sim::terrain::Profile;
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
+    for profile in [Profile::Flat, Profile::A, Profile::B, Profile::City] {
         let sheet = beyond(&View::town(profile, false));
         let mut area = 0.;
         for t in sheet.indices.chunks_exact(3) {
