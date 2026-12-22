@@ -236,9 +236,11 @@ pub(super) fn members(plan: &QuayPlan) -> Result<Vec<Member>, QuayFault> {
             let a = line.points[0];
             let b = *line.points.last().unwrap();
             let footprint = match part {
+                // The back spans the whole box. The two ends add nothing.
+                Part::Shed(_) if a[1] == b[1] => continue,
                 Part::Shed(_) => Rect {
                     min: [SHED_X - 12., a[1]],
-                    max: line.points[2],
+                    max: b,
                 },
                 Part::Bank(..) => Rect {
                     min: a,

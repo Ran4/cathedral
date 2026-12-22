@@ -176,7 +176,9 @@ pub(crate) enum Border {
     Elbow(Reach),
     Rim(Platform, u8),
     Bank(Reach, u8),
-    Shed(u8),
+    /// Three straight faces on dry land: the end at low Z, the back and
+    /// the end at high Z. The host may give each to another dry patch.
+    Shed(u8, u8),
 }
 
 /// A small rectangular opening may divide a slab into several disjoint

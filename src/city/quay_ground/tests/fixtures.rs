@@ -23,10 +23,9 @@ fn original_boxes_and_local_mooring_posts_stay_with_their_own_deck() {
             assert!(base.support.is_none());
             let hull: Vec<_> = shed.footprint.outline().map(|p| p.map(f64::from)).collect();
             assert_eq!(hull, footprints()[usize::from(n - 1)]);
-            let chain = s.surface.boundary(LAND, border(Border::Shed(n))).unwrap();
-            let seat = chain
-                .corners
-                .iter()
+            let seat = (0..3)
+                .map(|i| border(Border::Shed(n, i)))
+                .flat_map(|id| &s.surface.boundary(LAND, id).unwrap().corners)
                 .map(|&i| s.surface.vertices()[i as usize][1])
                 .fold(0.355_f32, f32::max);
             assert_eq!(base.at, [-397.6, seat, z]);
