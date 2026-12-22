@@ -31,6 +31,9 @@ const LEVEL_M: f64 = 0.002;
 const FOLLOW_M: f32 = 0.05;
 /// Nobody is so far below the ground beside them but by a hole in it.
 const LOST_M: f32 = 2.5;
+/// Whoever had to go up this far to get out of a solid is on top of it. A tread can be a
+/// little less over the slope that the sim has for a stair.
+const ON_TOP_M: f32 = 0.35;
 /// How far around a place without room to look for some.
 const AROUND_M: [f32; 5] = [0.5, 1.0, 2.0, 3.5, 6.0];
 /// After so many refused steps in a row the player goes back to where they last stood.
@@ -392,7 +395,7 @@ impl Streets {
         let mut on_top = None;
         for off in std::iter::once(Vec3::ZERO).chain(around) {
             match self.room(world, active, at + off) {
-                Some((place, up)) if up < STEP_UP_M => return place,
+                Some((place, up)) if up < ON_TOP_M => return place,
                 Some((place, _)) => on_top = on_top.or(Some(place)),
                 None => {}
             }
