@@ -7,6 +7,7 @@ use super::image::dry_mesh;
 use super::walk::Rig;
 use super::*;
 use crate::city::terrain_trial::barrier;
+use crate::controller::CollisionWorld;
 use crate::controller::terrain_trial::{Walker, quay::Place};
 use bevy::math::Vec2;
 use cathedral_sim::street_surface::BoundaryChain;
@@ -360,5 +361,50 @@ fn the_slope_is_drawn_as_stone_and_the_bed_as_earth() {
             .collect();
         assert_eq!(corners, stone);
         assert_eq!(mesh.groups.len(), 2);
+    }
+}
+
+/// The whole river on its own, as the city draws it, has the very parts of
+/// the wharves that share their surface with the street.
+#[test]
+fn the_river_alone_is_the_same_as_the_river_beside_the_street() {
+    for model in MODELS {
+        let terrain = Terrain::new(model).unwrap();
+        let ground = |p: Vec2| terrain.sample([p.x, p.y].map(f64::from)).unwrap()[0] as f32;
+        let alone = Serle::new(&ground);
+        let s = shore(model);
+        assert_eq!(alone.quay.solids.len(), s.quay.solids.len());
+        for (a, b) in alone.quay.solids.iter().zip(&s.quay.solids) {
+            assert_eq!((a.part, a.id, a.lid), (b.part, b.id, b.lid));
+            assert_eq!((&a.footprint, a.bottom_y), (&b.footprint, b.bottom_y));
+            // The question is asked in f32, one bit from the street's own.
+            assert!((a.top_y - b.top_y).abs() < 1e-5, "{a:?} {b:?}");
+        }
+        let [a, b] = [&alone.quay.batches, &s.quay.batches];
+        for (a, b) in [
+            (&a.timber, &b.timber),
+            (&a.dark_wood, &b.dark_wood),
+            (&a.fieldstone, &b.fieldstone),
+            (&a.terracotta, &b.terracotta),
+            (&a.iron, &b.iron),
+        ] {
+            assert!(!a.is_empty());
+            assert_eq!(a.indices, b.indices);
+            assert_eq!(a.positions.len(), b.positions.len());
+            for (p, q) in a.positions.iter().zip(&b.positions) {
+                assert!((0..3).all(|k| (p[k] - q[k]).abs() < 1e-5), "{p:?} {q:?}");
+            }
+        }
+        let bed = |t: &StreetSurface| {
+            let own = t.triangles().iter().filter(|t| t.support == BED);
+            own.map(|f| f.corners.map(|i| t.vertices()[i as usize]))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(bed(&alone.surface), bed(&s.surface));
+
+        let mut world = CollisionWorld::default();
+        alone.add_solids(&mut world);
+        let count = world.solid_footprints_in_band(-10., 20.).len();
+        assert_eq!(count, alone.quay.solids.len());
     }
 }
