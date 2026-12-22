@@ -32,7 +32,8 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     let height = |p: Xz| Some(field.sample(p)?[0]);
 
     let (mut asked, mut met) = (0, 0);
-    let (mut worst, mut faults) = (0.0_f64, Vec::new());
+    // The street against the stone, and against the table alone.
+    let (mut worst, mut table, mut faults) = (0.0_f64, 0.0_f64, Vec::new());
     for (number, stair) in stairs().iter().enumerate() {
         let mut stone = StepStone::default();
         let street = |at: Vec2| {
@@ -40,6 +41,7 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
             ground.street_y(height, p).unwrap() as f32
         };
         raise(&mut stone, number, stair, &street);
+        let flight = Flight::new(stair, &street);
         assert_eq!(stone.light.is_empty(), stair.at(1.0, 0.0) <= CHURCH_Y);
         assert_eq!(stone.paving.is_empty(), !stone.light.is_empty());
 
@@ -61,7 +63,9 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
                 }
                 let tops = stone.solids.iter().filter(|(ring, _)| inside(ring, p));
                 let top = tops.map(|(_, [_, top])| *top).fold(f32::MIN, f32::max);
-                let off = (f64::from(top) - stair.tread(p)).abs();
+                let step = treads(stair).into_iter();
+                let step = step.rfind(|([from, to], _)| (*from..=*to).contains(&along));
+                let off = (f64::from(top) - flight.top(step.unwrap().1, side)).abs();
                 // A tread that falls to one side has level pieces.
                 if off > 0.08 {
                     faults.push(format!("{number} is {off} off its stone at {p:?}"));
@@ -81,20 +85,23 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
                 }
                 if let Some(hit) = mesh.point_on(LAND, axis.at(along, side)) {
                     met += 1;
-                    worst = worst.max((hit.world_y - stair.at(share, side)).abs());
+                    let step = if share == 0.0 { 0 } else { stair.steps };
+                    worst = worst.max((hit.world_y - flight.top(step, side)).abs());
+                    table = table.max((hit.world_y - stair.at(share, side)).abs());
                 }
             }
         }
     }
     eprintln!(
-        "T1B_STAIRS stairs={} asked={asked} met={met} worst={worst:.3} faults={}",
+        "T1B_STAIRS stairs={} asked={asked} met={met} worst={worst:.3} table={table:.3} faults={}",
         stairs().len(),
         faults.len()
     );
     assert!(faults.is_empty(), "{faults:#?}");
     assert!(met > 4 * stairs().len(), "{met}");
-    // A body steps up 0.22 m.
-    assert!(worst < 0.22, "{worst}");
+    assert!(worst < 0.03, "{worst}");
+    // Control: the table has straight ends, and the street has not.
+    assert!((0.1..0.22).contains(&table), "{table}");
 
     // The rows beside them lie on the street, and it comes up through none of the stones.
     let mut stone = StepStone::default();
