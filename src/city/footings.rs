@@ -7,8 +7,8 @@
 //! has no lifts, and nothing changes there.
 
 use super::{
-    Building, FacadeOpening, MeshData, OpeningKind, building_verticals, gate_fires, grime_shade,
-    plan,
+    Building, FacadeOpening, MeshData, OpeningKind, add_oriented_box, building_verticals,
+    gate_fires, grime_shade, plan,
 };
 use bevy::prelude::*;
 
@@ -33,6 +33,15 @@ const BEND: f32 = BURIED - 0.10;
 /// edge of a terrace, and on the line itself either level could answer.
 const OUTSIDE: f32 = 0.05;
 const LEVEL: f32 = 0.001;
+/// The lane beside this house is a terrace lower than its street, so the wall there shows
+/// a whole cellar storey. It has a barred light under each window of the ground floor.
+const CELLAR: &str = "omb_f0137";
+/// Where that wall shows this much stone.
+const CELLAR_WALL: f32 = 2.4;
+/// The middle of a light, from the floor.
+const LIGHT: f32 = -0.95;
+/// No window of the ground floor starts higher.
+const GROUND_FLOOR: f32 = 2.0;
 /// Vertices of one room behind a window: the back wall, the floor, the ceiling
 /// and two cheeks.
 const ROOM: usize = 20;
@@ -255,7 +264,46 @@ impl<'a> Foot<'a> {
                     .indices
                     .extend(faces.as_flattened().iter().map(|i| first + i));
             }
+            if self.building.id == CELLAR {
+                let windows = openings[edge].iter().filter(|o| {
+                    matches!(o.kind, OpeningKind::Window { .. }) && o.min_y() < GROUND_FLOOR
+                });
+                for window in windows {
+                    if self.land(edge, window.along) <= -CELLAR_WALL {
+                        self.light(stone, start + direction * window.along, direction);
+                        stone.set_brush(tint);
+                    }
+                }
+            }
         }
         stone.reset_brush();
+    }
+
+    /// A stone frame on the base with a dark mouth and four iron bars.
+    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2) {
+        const FRAME: [f32; 3] = [0.63; 3];
+        const MOUTH: [f32; 3] = [0.05; 3];
+        const IRON: [f32; 3] = [0.2; 3];
+        let outward = self.outward(direction);
+        // Its middle along the wall and up, half its size, and how far it stands out.
+        let mut piece = |color, [along, up]: [f32; 2], [wide, high]: [f32; 2], proud: f32| {
+            let middle = at + direction * along + outward * (proud * 0.5);
+            stone.set_brush(color);
+            add_oriented_box(
+                stone,
+                Vec3::new(middle.x, self.lift + LIGHT + up, middle.y),
+                Vec3::new(wide, high, proud * 0.5),
+                direction,
+            );
+        };
+        piece(FRAME, [0.0, 0.30], [0.48, 0.07], 0.06);
+        piece(FRAME, [0.0, -0.30], [0.48, 0.07], 0.08);
+        for side in [-0.41, 0.41] {
+            piece(FRAME, [side, 0.0], [0.07, 0.23], 0.05);
+        }
+        piece(MOUTH, [0.0, 0.0], [0.34, 0.23], 0.012);
+        for bar in [-0.204, -0.068, 0.068, 0.204] {
+            piece(IRON, [bar, 0.0], [0.016, 0.23], 0.035);
+        }
     }
 }
