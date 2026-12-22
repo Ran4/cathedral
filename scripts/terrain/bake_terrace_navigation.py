@@ -8,8 +8,8 @@
     bake_terrace_navigation.py --check    compare the two files with what it would write
 
 The simulation walks on a plane in both cities. What differs is where the plane is
-closed: at the walls between the terraces, at their buttresses, and wherever the
-ground steps without a wall. It is open where a stair goes through a wall. The links that pass there are laid again close by or
+closed: at the walls between the terraces, at their buttresses and rails, and wherever
+the ground steps without a wall. It is open where a stair goes through a wall. The links that pass there are laid again close by or
 taken out, and short links are added where that would send people a long way round.
 
 Every node keeps the number that it has in assets/world/navigation.json, so homes,
@@ -43,7 +43,9 @@ from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Groun
 WORLD = ROOT / "assets/world"
 OUT = WORLD / "terraces"
 TERRAIN = ROOT / "crates/cathedral-sim/src/terrain"
-BUTTRESSES = ROOT / "scripts/terrain/buttresses.tsv"
+# What stands beside the walls and on the stairs, as the corners of each in plan. Both
+# come from the builder of the walls, src/city/terrace_wall.
+SOLIDS = [ROOT / "scripts/terrain" / name for name in ("buttresses.tsv", "stair_rails.tsv")]
 # The square metres of the ground, as in terrain/city.rs.
 SQUARES, CORNER = (726, 832), (-368, -484)
 
@@ -178,8 +180,9 @@ def near(grid, outline, reach, closed=True):
     return box, (away < reach) | inside
 
 
-def buttresses():
-    rows = [list(map(float, line.split("\t"))) for line in BUTTRESSES.read_text().splitlines()[1:]]
+def beside_the_walls():
+    lines = [line for path in SOLIDS for line in path.read_text().splitlines()[1:]]
+    rows = [list(map(float, line.split("\t"))) for line in lines]
     return [list(zip(row[::2], row[1::2])) for row in rows]
 
 
@@ -212,7 +215,7 @@ def closed_ground(grid, walls, y, open_):
     closed, taken = np.zeros((2, grid.h, grid.w), bool)
     margin = STANDING_COLLISION_CLEARANCE - AGENT_RADIUS
     solids = [(wall, WALL_HALF_M, False) for wall in stone(grid, walls, open_)]
-    solids += [(b, 0.0, True) for b in buttresses()]
+    solids += [(b, 0.0, True) for b in beside_the_walls()]
     solids += [([(x, z), (x + 0.01, z)], HEAP_M, False) for x, z in HEAPS]
     for outline, half, outlined in solids:
         for mask, more in (closed, 0.0), (taken, margin):
