@@ -1,7 +1,7 @@
 //! Fit each parcel exactly once, between local classification and tile upload.
 //! Dynamic meshes must use the same height when regenerated on later frames.
 use super::View;
-use crate::city::{MeshData, RoofKind, WallKind, home_doors, shutters, smoke};
+use crate::city::{MeshData, RoofKind, WallKind, shutters, smoke};
 use std::collections::BTreeMap;
 
 pub(in crate::city) struct Parcel {
@@ -63,19 +63,6 @@ impl Parcel {
     }
 }
 impl View {
-    pub(in crate::city) fn fit_leaves(&self, builder: &mut home_doors::Builder) {
-        // In the whole city each leaf was lifted along with its house.
-        if self.is_town() {
-            return;
-        }
-        for h in self.delivery.houses() {
-            builder.trial_threshold(h.threshold);
-            eprintln!(
-                "M2_DISPLAY_LEAF {} node={} y={} solid={:#x}",
-                h.building, h.threshold.node, h.threshold.sill.y, h.solid
-            );
-        }
-    }
     pub(in crate::city) fn line_heights(
         &self,
         a: &str,
@@ -84,7 +71,7 @@ impl View {
         local: [f32; 2],
     ) -> [f32; 2] {
         let homes = [a, b];
-        let world = std::array::from_fn(|i| local[i] + self.lift(homes[i]).unwrap_or(0.));
+        let world = std::array::from_fn(|i| local[i] + self.town_lift(homes[i]));
         if hash == 0xa16e_a89c {
             assert_eq!(homes, ["omb_i0177", "omb_f0087"]);
             assert!((local[0] - 4.8).abs() < 0.000001 && (local[1] - 5.2).abs() < 0.000001);

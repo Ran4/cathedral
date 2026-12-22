@@ -4,20 +4,17 @@
 //! refuses to run beside anybody's saves or logs.
 //!
 //! Time only moves in whole fixed steps that the host has asked for. It stands
-//! still while a picture is prepared, taken and written, so a slow machine
-//! changes neither the walk nor the pictures.
+//! still while a picture is prepared, taken and written, so a slow machine does
+//! not change the pictures.
 
 use super::{
-    TRACK, census,
-    input::{self, Route, data},
-    output, track, xyz,
+    census,
+    input::{self, data},
+    output, xyz,
 };
 use crate::{
     city::terrain_trial::{self as city, View},
-    controller::{
-        EYE_OFFSET, PlayerCamera, TeleportPlayer,
-        terrain_trial::{self as walk, Sample, Steering, at_node},
-    },
+    controller::{EYE_OFFSET, PlayerCamera, TeleportPlayer},
     materials::WindowGlassMaterial,
 };
 use bevy::{
@@ -93,9 +90,8 @@ impl Still {
 
 /// The camera table is input, so a camera can move without a new build. A
 /// height is over the ground under the camera (`mark`) or in the world (`fast`).
-/// Off the River street the old flat ground is still there, at zero.
-fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
-    let town = view.filter(|view| view.is_town());
+/// Today's city has no view, and its ground is at zero.
+fn stills(town: Option<&View>, closed: bool) -> VecDeque<Still> {
     let text = data(town.map_or("kameror.tsv", |_| "kameror-stad.tsv"));
     let mut lines = text.lines();
     let head = lines.next().unwrap();
@@ -129,14 +125,8 @@ fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
         };
         let floor = match row[2] {
             "mark" => {
-                let at = [number(3), number(5)];
-                let under = if let Some(town) = town {
-                    let ground = town.ground(Vec2::new(at[0] as f32, at[1] as f32));
-                    Some(f64::from(ground))
-                } else {
-                    view.and_then(|view| view.site().street.point_on(city::STREET, at))
-                        .map(|point| point.world_y)
-                };
+                let at = Vec2::new(number(3) as f32, number(5) as f32);
+                let under = town.map(|town| f64::from(town.ground(at)));
                 eprintln!("M2_CAMERA {} street={under:?}", row[0]);
                 under.unwrap_or(0.)
             }
@@ -162,7 +152,6 @@ fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
 
 struct Photo {
     name: String,
-    tick: usize,
     eye: Vec3,
     facing: Vec3,
     frames: usize,
@@ -172,10 +161,9 @@ struct Photo {
 }
 
 impl Photo {
-    fn new(name: String, tick: usize, eye: Vec3, facing: Vec3) -> Self {
+    fn new(name: String, eye: Vec3, facing: Vec3) -> Self {
         Self {
             name,
-            tick,
             eye,
             facing,
             frames: 0,
@@ -231,7 +219,6 @@ impl Photo {
 enum Stage {
     Opening,
     Stills,
-    Walk,
     Done,
 }
 
@@ -240,9 +227,6 @@ struct Host {
     label: String,
     folder: PathBuf,
     closed: bool,
-    site: Option<&'static city::Site>,
-    start: Vec2,
-    route: Option<Route>,
     stills: VecDeque<Still>,
     stage: Stage,
     photo: Option<Photo>,
@@ -253,13 +237,7 @@ struct Host {
     /// Pipelines already waited out in full, so that one which never gets
     /// built costs the long wait once and not for every picture.
     known: usize,
-    /// Steps recorded, steps asked for, and the last marker photographed.
-    done: usize,
-    due: usize,
-    marked: usize,
-    last: Option<Sample>,
     pictures: BufWriter<File>,
-    steps: Option<BufWriter<File>>,
     began: Instant,
     moved: Instant,
 }
@@ -268,12 +246,10 @@ impl Host {
     fn next(&mut self, world: &mut World) {
         assert!(
             self.moved.elapsed() < PATIENCE,
-            "{:?} has not moved since step {} with {} stills left",
+            "{:?} has not moved with {} stills left",
             self.stage,
-            self.done,
             self.stills.len()
         );
-        self.record(world);
         if let Some(photo) = &mut self.photo {
             let path = self.folder.join(format!("{}.png", photo.name));
             if !photo.finished(world, &path, &mut self.known) {
@@ -286,7 +262,6 @@ impl Host {
         let steps = match self.stage {
             Stage::Opening => self.open(world),
             Stage::Stills => self.still(world),
-            Stage::Walk => self.walk(world),
             Stage::Done => 0,
         };
         pace(world, steps);
@@ -318,7 +293,6 @@ impl Host {
             self.sight_m = still.sight_m;
             self.photo = Some(Photo::new(
                 format!("{}-{}", self.label, still.id),
-                0,
                 still.eye,
                 still.facing(),
             ));
@@ -329,66 +303,8 @@ impl Host {
             exposure(world).ev100 = own;
         }
         self.sight_m = None;
-        if self.route.is_none() {
-            census::write(world, &self.label);
-            return self.finish(world);
-        }
-        let at = walk::enter(world, self.site, self.start);
-        eprintln!("M2_HOST {} enters at {at:?}", self.label);
-        self.stage = Stage::Walk;
-        self.walk(world)
-    }
-
-    fn walk(&mut self, world: &mut World) -> usize {
-        let route = self.route.as_ref().unwrap();
-        if self.marked != self.done
-            && let Some(id) = route.ids.get(&self.done)
-        {
-            let s = self.last.unwrap();
-            self.marked = self.done;
-            self.photo = Some(Photo::new(
-                format!("{}-{id}", self.label),
-                s.tick,
-                s.eye,
-                s.facing,
-            ));
-            return 0;
-        }
-        if self.done == route.rows.len() {
-            return self.finish(world);
-        }
-        let stop = route
-            .ids
-            .range(self.done + 1..)
-            .next()
-            .map_or(route.rows.len(), |(tick, _)| *tick);
-        self.due = stop.min(self.done + STRIDE);
-        world.resource_mut::<Steering>().rows.extend(
-            route.rows[self.done..self.due]
-                .iter()
-                .map(|r| (r.w, r.yaw, r.pitch)),
-        );
-        self.due - self.done
-    }
-
-    fn record(&mut self, world: &mut World) {
-        let Some(mut steering) = world.get_resource_mut::<Steering>() else {
-            return;
-        };
-        let route = self.route.as_ref().unwrap();
-        for s in std::mem::take(&mut steering.samples) {
-            self.done += 1;
-            assert_eq!(s.tick, self.done);
-            assert!(self.last.is_none_or(|last| last.at == s.previous));
-            let marker = route.ids.get(&s.tick).map_or("-", String::as_str);
-            let elapsed = self.began.elapsed().as_nanos();
-            let row = route.rows[s.tick - 1];
-            track(self.steps.as_mut().unwrap(), &s, row, marker, elapsed);
-            self.last = Some(s);
-            self.moved = Instant::now();
-        }
-        assert!(steering.rows.is_empty());
-        assert_eq!(self.done, self.due);
+        census::write(world, &self.label);
+        self.finish(world)
     }
 
     fn keep(&mut self, world: &mut World, photo: &Photo, path: &Path) {
@@ -400,20 +316,18 @@ impl Host {
         assert_eq!(&head[..8], b"\x89PNG\r\n\x1a\n");
         let size = |i: usize| u32::from_be_bytes(head[i..i + 4].try_into().unwrap());
         let clock = city::clock_of(world);
-        let gate = self.site.map_or_else(
-            || "-\t-\t-".into(),
-            |_| {
-                let gate = city::read_gate(world);
-                assert_eq!(gate.blocked, self.closed);
-                format!("{}\t{}\t{}", gate.blocked, gate.centre[1], gate.bar_y)
-            },
-        );
+        let gate = if world.contains_resource::<View>() {
+            let gate = city::read_gate(world);
+            assert_eq!(gate.blocked, self.closed);
+            format!("{}\t{}\t{}", gate.blocked, gate.centre[1], gate.bar_y)
+        } else {
+            "-\t-\t-".into()
+        };
         let ev100 = exposure(world).ev100;
         writeln!(
             self.pictures,
-            "{}\t{}\t{clock}\t{}\t{}\t{gate}\t{}\t{}\t{}\t{}\t{ev100}",
+            "{}\t0\t{clock}\t{}\t{}\t{gate}\t{}\t{}\t{}\t{}\t{ev100}",
             photo.name,
-            photo.tick,
             xyz(photo.eye),
             xyz(photo.facing),
             photo.waiting,
@@ -425,9 +339,8 @@ impl Host {
         self.pictures.flush().unwrap();
         self.moved = Instant::now();
         eprintln!(
-            "M2_PICTURE {} step={} waiting={} frames={} after {:?}",
+            "M2_PICTURE {} waiting={} frames={} after {:?}",
             photo.name,
-            photo.tick,
             photo.waiting,
             photo.frames,
             self.began.elapsed()
@@ -436,16 +349,11 @@ impl Host {
 
     /// Everything asked for is on disk before the game is told to stop.
     fn finish(&mut self, world: &mut World) -> usize {
-        if let Some(steps) = &mut self.steps {
-            steps.flush().unwrap();
-        }
         self.pictures.flush().unwrap();
         self.stage = Stage::Done;
         eprintln!(
-            "M2_HOST {} finished step={} body={:?} after {:?}",
+            "M2_HOST {} finished after {:?}",
             self.label,
-            self.done,
-            self.last.map(|s| s.at),
             self.began.elapsed()
         );
         FINISHED.store(true, Ordering::Release);
@@ -554,18 +462,13 @@ fn private_street_host() {
             "{folder} here is somebody's, not a private empty one"
         );
     }
-    // The whole city is for stills. Only the River street has a measured walk.
     let wanted = text("CATHEDRAL_TERRAIN_HOST");
-    let (letter, town) = match wanted.strip_suffix("-stad") {
-        Some(letter) => (letter, true),
-        None => (wanted.as_str(), false),
-    };
-    let profile = match letter {
-        "N0" if !town => None,
-        "N" => Some(Profile::Flat),
-        "A" => Some(Profile::A),
-        "B" => Some(Profile::B),
-        _ => panic!("no profile {wanted}"),
+    let profile = match wanted.as_str() {
+        "N0" => None,
+        "N-stad" => Some(Profile::Flat),
+        "A-stad" => Some(Profile::A),
+        "B-stad" => Some(Profile::B),
+        _ => panic!("no city {wanted}"),
     };
     let gate = text("CATHEDRAL_TERRAIN_GATE");
     let closed = match gate.as_str() {
@@ -573,20 +476,19 @@ fn private_street_host() {
         "closed" => true,
         other => panic!("no gate position {other}"),
     };
-    let walking = match text("CATHEDRAL_TERRAIN_WALK").as_str() {
-        "yes" => true,
-        "no" => false,
-        other => panic!("walk {other}?"),
-    };
-    assert!(!(town && walking), "the whole city has no measured walk");
+    // Older jobs still say that nobody walks.
+    assert!(
+        std::env::var_os("CATHEDRAL_TERRAIN_WALK").is_none_or(|walk| walk == "no"),
+        "the measured walk is gone, this host only takes stills"
+    );
     let steps = input::steps();
     assert!(
-        steps.is_none() || (town && letter != "N"),
+        steps.is_none() || matches!(profile, Some(Profile::A | Profile::B)),
         "the steps belong to a town with a hill"
     );
     let hill = std::env::var("CATHEDRAL_TERRAIN_HILL").ok();
     assert!(
-        hill.is_none() || (town && letter == "A"),
+        hill.is_none() || profile == Some(Profile::A),
         "a steeper hill is made from the town on A"
     );
     assert!(
@@ -594,41 +496,32 @@ fn private_street_host() {
         "the steps are counted for the climb in A and B"
     );
     let lit = input::lit();
-    assert!(lit.is_none() || town, "the light is for a whole city");
     assert!(
-        lit != Some(input::Lit::Grounded) || wanted == "N-stad",
+        lit.is_none() || profile.is_some(),
+        "today's city keeps its own light"
+    );
+    assert!(
+        lit != Some(input::Lit::Grounded) || profile == Some(Profile::Flat),
         "on a hill the houses have stone of their own below the walls"
     );
     let lanterns = input::lanterns();
     assert!(
-        lanterns.is_none() || wanted == "N-stad",
+        lanterns.is_none() || profile == Some(Profile::Flat),
         "the lanterns hang over the flat town"
     );
     eprintln!("M2_HOST {wanted} steps={steps:?} hill={hill:?} lit={lit:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
-    let nav = city::navigation();
-    let route = input::route(&nav, closed);
-    let start = at_node(&nav, route.start);
 
     let mut app = crate::game();
     app.world_mut().run_system_once(let_go).unwrap();
-    let view = profile.map(|profile| {
-        walk::warm();
-        if town {
-            View::town(profile, closed)
-        } else {
-            View::new(profile, closed)
-        }
-    });
-    let site = view.as_ref().map(View::site);
+    let view = profile.map(|profile| View::town(profile, closed));
     let stills = stills(view.as_ref(), closed);
     if let Some(view) = view {
         view.install(&mut app);
     } else {
         app.insert_resource(city::clock_at(closed, None));
     }
-    walk::install(&mut app);
     if let Some(grips) = lanterns {
         eprintln!("M2_LANTERNS {} carried, one at the Ox", grips.len());
         crate::smart_actors::hang_for_pictures(&mut app, grips);
@@ -640,24 +533,16 @@ fn private_street_host() {
     let host = Host {
         folder,
         closed,
-        site,
-        start,
         stills,
         stage: Stage::Opening,
         photo: None,
         known: 0,
         ev100: None,
         sight_m: None,
-        done: 0,
-        due: 0,
-        marked: 0,
-        last: None,
         pictures: output(
             &format!("{label}-bilder"),
             "bild tick timme eye_x eye_y eye_z gaze_x gaze_y gaze_z stangd sparr_y bom_y vantande bildrutor bredd hojd ev100",
         ),
-        steps: walking.then(|| output(&format!("{label}-gang"), TRACK)),
-        route: walking.then_some(route),
         label,
         began: Instant::now(),
         moved: Instant::now(),
