@@ -1,7 +1,15 @@
-//! Which city a run plays in.
+//! Which city a run plays in, and the height of its ground.
+//!
+//! The sim is level in both cities: its Y is the height over the street. This is the
+//! one place that turns such a place into one of the drawn city, and back.
+
+use std::sync::Arc;
 
 use bevy::prelude::*;
-use cathedral_sim::terrain::Profile;
+use cathedral_sim::{
+    EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane,
+    terrain::{Profile, Terrain},
+};
 
 /// The two cities have the same houses and streets on the same plan. A run plays in
 /// one of them from its first frame to its last, so ask this resource and keep no
@@ -40,7 +48,6 @@ impl City {
     }
 
     /// The ground that this city stands on.
-    #[allow(dead_code)] // Until the streets of the game are built on it.
     pub fn profile(self) -> Profile {
         match self {
             Self::Level => Profile::Flat,
@@ -49,10 +56,194 @@ impl City {
     }
 }
 
+/// The height of the street at `[x, z]`, with its kerbs and steps.
+type Street = dyn Fn(Vec2) -> f32 + Send + Sync;
+
+/// The ground of the city that this run plays in, as `City` chose it. Every place in
+/// the game is one of the drawn city, and every place in the sim a level one. What
+/// passes between them passes here.
+#[derive(Resource, Clone, Default)]
+pub(crate) struct Ground(Option<Arc<Hill>>);
+
+struct Hill {
+    street: Box<Street>,
+    floors: [Floor; HOUSES.len()],
+}
+
+/// The level floor of a house, whatever the ground does under it.
+struct Floor {
+    plan: Rect,
+    y: f32,
+    /// The room is as low as the street outside. Otherwise only who is up in the
+    /// house stands on its floor.
+    low: bool,
+}
+
+/// The houses that people walk about in: the plan from corner to corner, the point of
+/// the street outside that the floor is level with, and `Floor::low`.
+const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
+    // The Stone House, by its door to the court.
+    ([39.0, -211.2, 50.0, -203.2], [39.0, -206.8], true),
+    // The pawnshop with its stair down to the court, by the street door.
+    ([-196.3, 25.9, -179.5, 46.6], [-198.2, 35.0], false),
+    // The dev building with its stair and gallery, by the foot of the stair.
+    ([171.5, -462.0, 184.5, -452.5], [171.0, -453.3], false),
+];
+
+impl Ground {
+    pub fn of(city: City) -> Self {
+        match city {
+            City::Level => Self::default(),
+            City::Terraces => {
+                let land = Terrain::new(city.profile()).expect("the ground of the city");
+                Self::on(move |at| {
+                    // Beyond its edge the land goes on level.
+                    let [x, z] = at.to_array().map(f64::from);
+                    let edge = [x.clamp(-402.5, 385.0), z.clamp(-500.0, 390.0)];
+                    land.sample(edge).unwrap_or_default()[0] as f32
+                })
+            }
+        }
+    }
+
+    /// A city on these streets.
+    pub fn on(street: impl Fn(Vec2) -> f32 + Send + Sync + 'static) -> Self {
+        let floors = HOUSES.map(|([x0, z0, x1, z1], door, low)| Floor {
+            plan: Rect::new(x0, z0, x1, z1),
+            y: street(door.into()),
+            low,
+        });
+        Self(Some(Arc::new(Hill {
+            street: Box::new(street),
+            floors,
+        })))
+    }
+
+    /// The height of the street at a point of the plan. In a room as low as the street
+    /// it is that of the floor. The level city has none anywhere: there the kerb of the
+    /// Cut is still `CutMarginProfile`'s to add.
+    #[allow(dead_code)] // Until the first of the things below stands on it.
+    pub fn y(&self, plan: Vec2) -> f32 {
+        self.0.as_ref().map_or(0.0, |hill| match hill.floor(plan) {
+            Some(floor) if floor.low => floor.y,
+            _ => (hill.street)(plan),
+        })
+    }
+
+    /// A place in the game that is written down by its height over the street.
+    #[allow(dead_code)]
+    pub fn over(&self, place: Vec3) -> Vec3 {
+        place.with_y(place.y + self.y(place.xz()))
+    }
+
+    /// A place of the sim, in the drawn city.
+    pub fn raise(&self, at: SimVec3) -> SimVec3 {
+        let Some(hill) = &self.0 else { return at };
+        let plan = at.as_vec3().xz();
+        let street = || f64::from((hill.street)(plan));
+        let y = match hill.floor(plan) {
+            Some(floor) if floor.low => at.y + f64::from(floor.y),
+            // The lowest treads of a stair can lie under the street that they meet.
+            Some(floor) if off_plane(at) => (at.y + f64::from(floor.y)).max(street() + WALK_Y),
+            _ => at.y + street(),
+        };
+        SimVec3 { y, ..at }
+    }
+
+    /// A place of the drawn city, for the sim.
+    pub fn lower(&self, at: SimVec3) -> SimVec3 {
+        let Some(hill) = &self.0 else { return at };
+        let plan = at.as_vec3().xz();
+        let over = |y: f32| SimVec3 {
+            y: at.y - f64::from(y),
+            ..at
+        };
+        match hill.floor(plan) {
+            Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
+            _ => over((hill.street)(plan)),
+        }
+    }
+
+    /// Raise every place in a message from the sim.
+    pub fn raise_all(&self, message: &mut EngineMessage) {
+        if self.0.is_none() {
+            return;
+        }
+        let raise = |at: &mut SimVec3| *at = self.raise(*at);
+        match message {
+            EngineMessage::Snapshot(city) => {
+                for actor in &mut city.actors {
+                    raise(&mut actor.position_m);
+                }
+                for mark in &mut city.marks {
+                    mark.point = self.raise(mark.point.into()).into();
+                }
+            }
+            EngineMessage::Movement { moved } => {
+                for actor in moved {
+                    raise(&mut actor.position_m);
+                }
+            }
+            EngineMessage::Lamps { lamps } => {
+                for lamp in lamps {
+                    raise(&mut lamp.position_m);
+                }
+            }
+            EngineMessage::Dogs { dogs } => {
+                for dog in dogs {
+                    raise(&mut dog.position_m);
+                }
+            }
+            EngineMessage::Speech {
+                speaker_position_m, ..
+            } => raise(speaker_position_m),
+            EngineMessage::Sound { position_m, .. } => raise(position_m),
+            EngineMessage::LawStanding { custody, .. } => {
+                if let Some(custody) = custody {
+                    raise(&mut custody.anchor_m);
+                }
+            }
+            // The map reads a ward's place in the plan, and lightning has one in the
+            // sky. The others have none.
+            EngineMessage::WardHeat { .. }
+            | EngineMessage::Lightning(_)
+            | EngineMessage::Ready { .. }
+            | EngineMessage::Clock { .. }
+            | EngineMessage::Weather(_)
+            | EngineMessage::ResidentStates { .. }
+            | EngineMessage::WorldEvent { .. }
+            | EngineMessage::Gesture { .. }
+            | EngineMessage::CommandResult { .. }
+            | EngineMessage::TranscriptionResult { .. }
+            | EngineMessage::Status(_)
+            | EngineMessage::TtsReady { .. }
+            | EngineMessage::TtsChunk { .. }
+            | EngineMessage::TtsStreamEnd { .. }
+            | EngineMessage::TtsFailed { .. }
+            | EngineMessage::PromptExchange { .. }
+            | EngineMessage::Journal { .. }
+            | EngineMessage::ChalkStanding { .. }
+            | EngineMessage::Case { .. }
+            | EngineMessage::Things { .. }
+            | EngineMessage::Diagnostic(_) => {}
+        }
+    }
+}
+
+impl Hill {
+    fn floor(&self, plan: Vec2) -> Option<&Floor> {
+        self.floors.iter().find(|floor| floor.plan.contains(plan))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::AppConfig;
+    use cathedral_sim::{
+        NavData,
+        rooms::{ROOMS_JSON, Rooms},
+    };
 
     #[test]
     fn nobody_leaves_the_level_city_without_asking() {
@@ -88,5 +279,131 @@ mod tests {
         let config: AppConfig = ron::from_str("(width: 1280, city: \"hills\")").unwrap();
         assert_eq!(config.width, 1280);
         assert_eq!(City::for_this_run(&config.city, None), City::Level);
+    }
+
+    fn streets() -> NavData {
+        crate::city::terrain_trial::navigation()
+    }
+
+    fn at(x: f64, y: f64, z: f64) -> SimVec3 {
+        SimVec3::new(x, y, z)
+    }
+
+    /// The level city hands every place on, to the last bit.
+    #[test]
+    fn the_level_city_changes_no_place() {
+        let ground = Ground::of(City::Level);
+        for place in [
+            at(0.1, 0.902, 95.3),
+            at(44.5, WALK_Y, -207.2),
+            at(-1e9, -0.0, 7.7),
+        ] {
+            let bits = |p: SimVec3| p.to_array().map(f64::to_bits);
+            assert_eq!(bits(ground.raise(place)), bits(place));
+            assert_eq!(bits(ground.lower(place)), bits(place));
+            assert_eq!(ground.over(place.as_vec3()), place.as_vec3());
+        }
+    }
+
+    /// Squares of the design, each at its height, and the way back from there.
+    #[test]
+    fn a_body_stands_on_the_street_and_comes_back_level() {
+        let (ground, nav) = (Ground::of(City::Terraces), streets());
+        for (name, wanted) in [
+            ("The River Gate", 0.8),
+            ("Maren's Green", 9.0),
+            ("The Tallage", 13.0),
+            ("The Wickmarket", 14.0),
+            ("The Bellstand", 21.0),
+            ("The Gradine", 30.0),
+        ] {
+            let level = nav.node_point(nav.place(name).unwrap().node);
+            let y = ground.raise(level).y - WALK_Y;
+            assert!((y - wanted).abs() < 0.05, "{name}: {y:.3}, not {wanted}");
+        }
+        let mut worst = (0.0, 0);
+        for node in 0..nav.node_count() {
+            for lift in [0.0, 1.2, 9.0] {
+                let level = nav.node_point(node) + SimVec3::Y * lift;
+                // Through the f32 of the game, as a player goes.
+                let drawn = ground.raise(level).as_vec3().as_dvec3();
+                let off = (ground.lower(drawn).y - level.y).abs();
+                if off > worst.0 {
+                    worst = (off, node);
+                }
+            }
+        }
+        println!("LIV_GROUND nodes={} worst={worst:?}", nav.node_count());
+        assert!(worst.0 < 1e-4, "{worst:?}");
+    }
+
+    /// Everybody up in a house is on its own floor, and on the stairs down from it
+    /// nobody sinks into the street.
+    #[test]
+    fn the_rooms_keep_their_level_floors() {
+        let ground = Ground::of(City::Terraces);
+        let rooms = Rooms::parse(ROOMS_JSON).unwrap();
+        let mut faults = Vec::new();
+        for node in &rooms.nodes {
+            let drawn = ground.raise(node.at);
+            let street = ground.raise(node.at.with_y(0.0)).y;
+            let door = |x, z| ground.raise(at(x, 0.0, z)).y;
+            let floor = match node.at.x {
+                x if x < -170.0 => door(-198.2, 35.0),
+                x if x < 200.0 => door(171.0, -453.3),
+                _ => street,
+            };
+            let wanted = if off_plane(node.at) {
+                (floor + node.at.y).max(street + WALK_Y)
+            } else {
+                street + node.at.y
+            };
+            if (drawn.y - wanted).abs() > 1e-6 {
+                faults.push(format!("{:?}: {:.3}, not {wanted:.3}", node.at, drawn.y));
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+
+        // The cells of the Stone House, over ground that falls by 1.6 m.
+        let door = ground.y(vec2(38.9, -206.8));
+        for plan in [vec2(39.8, -206.8), vec2(44.5, -207.2), vec2(49.2, -210.4)] {
+            let y = ground.y(plan);
+            assert!((y - door).abs() < 0.03, "{plan}: {y:.3} by {door:.3}");
+            let level = at(plan.x.into(), WALK_Y, plan.y.into());
+            assert!((ground.raise(level).y - WALK_Y - f64::from(y)).abs() < 1e-5);
+        }
+    }
+
+    /// The land has an edge, and the mill stands beyond it.
+    #[test]
+    fn beyond_the_plan_the_land_goes_on_level() {
+        let ground = Ground::of(City::Terraces);
+        let edge = ground.raise(at(-33.0, 0.0, 390.0)).y;
+        assert!(edge > 5.0);
+        assert_eq!(ground.raise(at(-33.0, 0.0, 432.0)).y, edge);
+    }
+
+    /// What a message says about a place is raised, and on the level city it is not.
+    #[test]
+    fn a_line_is_heard_from_where_its_speaker_stands() {
+        let line = || EngineMessage::Sound {
+            event_id: "sound-1".into(),
+            sound_id: "fart".into(),
+            sound_class: "body".into(),
+            actor_id: None,
+            position_m: at(0.0, WALK_Y, 100.0),
+            audible_distance: 10.0,
+            recipient_ids: Vec::new(),
+            witness_ids: Vec::new(),
+            text_for_player: None,
+        };
+        for (city, wanted) in [(City::Level, 0.0), (City::Terraces, 30.0)] {
+            let mut message = line();
+            Ground::of(city).raise_all(&mut message);
+            let EngineMessage::Sound { position_m, .. } = message else {
+                unreachable!()
+            };
+            assert!((position_m.y - WALK_Y - wanted).abs() < 0.05, "{city:?}");
+        }
     }
 }
