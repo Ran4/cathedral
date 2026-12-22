@@ -1,7 +1,7 @@
 //! Timber galleries across the narrower streets, with steps where the two
 //! houses stand at different heights.
 
-use super::Lift;
+use super::{Ground, Lift};
 use crate::city::{
     CityMaterials, CityMeshes,
     plan::{Building, CityPlan},
@@ -26,6 +26,10 @@ const RIDGE_Y: f32 = 2.55;
 const LEVEL: f32 = 0.25;
 const RISER: f32 = 0.18;
 const TREAD: f32 = 0.30;
+/// Least height from the ground to the underside of a gallery. One with less
+/// lies inside the house it hangs on, where a road in the plan runs through
+/// the house, and a corner of it could stick out through the wall.
+pub(super) const HEADROOM: f32 = 2.1;
 
 /// One gallery the plan calls for. Distances along it run from `shifted` in
 /// the direction of `across`.
@@ -139,6 +143,11 @@ pub(super) struct Deck {
 }
 
 impl GallerySpan<'_> {
+    /// From the ground under its middle to its underside.
+    pub fn headroom(&self, ground: Ground, lift: Lift) -> f32 {
+        self.deck(lift).low - FLOOR_THICK * 0.5 - ground(self.shifted)
+    }
+
     pub fn deck(&self, lift: Lift) -> Deck {
         let [far, near] = self.homes.map(|id| lift(id) + FLOOR_Y);
         let toward = if far < near { -1.0 } else { 1.0 };
@@ -288,9 +297,11 @@ pub(in crate::city) fn build_street_galleries(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
+    ground: Ground,
     lift: Lift,
 ) {
-    let galleries = plan_galleries(plan);
+    let mut galleries = plan_galleries(plan);
+    galleries.retain(|gallery| gallery.headroom(ground, lift) >= HEADROOM);
     for gallery in &galleries {
         let yaw = (-gallery.across.y).atan2(gallery.across.x);
         for piece in gallery.deck(lift).pieces() {

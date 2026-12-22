@@ -1,7 +1,7 @@
 use super::*;
 use crate::city::{
-    WallKind, cut_margin_profile, door_edges, home_doors, plan_facade_openings, polygon_center,
-    wall_kind,
+    WallKind, add_window_room, cut_margin_profile, door_edges, home_doors, plan_facade_openings,
+    polygon_center, wall_kind,
 };
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -149,6 +149,64 @@ fn a_window_closes_when_the_ground_leaves_too_little_wall() {
             .flatten()
             .all(|o| o.min_y() > 3.0 || o.kind == OpeningKind::Door)
     );
+}
+
+/// The ground inside a shell never shows in the room behind a window, and the
+/// room keeps its floor well below the sill.
+#[test]
+fn no_ground_comes_up_through_the_floor_of_a_room() {
+    let plan = plan::load();
+    let mut raised = 0;
+    for grade in [Vec2::ZERO, Vec2::new(0.03, -0.02), Vec2::new(0.0, -0.06)] {
+        let ground = |at: Vec2| grade.dot(at);
+        for building in &plan.buildings {
+            let lift = ground(polygon_center(&building.polygon));
+            let foot = Foot::new(building, lift, &ground);
+            let mut openings = cuts(building);
+            foot.fit(&mut openings, None, |_| 0.0);
+            let mut rooms = MeshData::default();
+            let mut sills = Vec::new();
+            for (edge, row) in openings.iter().enumerate() {
+                let (start, direction, _) = foot.wall(edge);
+                for window in row
+                    .iter()
+                    .filter(|o| matches!(o.kind, OpeningKind::Window { .. }))
+                {
+                    add_window_room(
+                        &mut rooms,
+                        start + direction * window.along,
+                        window.center_y,
+                        direction,
+                        foot.outward(direction),
+                        window.width,
+                        window.height,
+                        window.hash,
+                        1.0,
+                    );
+                    sills.push(window.min_y());
+                }
+            }
+            assert_eq!(rooms.positions.len(), sills.len() * ROOM);
+            let drawn = rooms.positions.clone();
+            foot.settle_rooms(&mut rooms, 0);
+            if grade == Vec2::ZERO {
+                assert_eq!(rooms.positions, drawn, "{}", building.id);
+                continue;
+            }
+            for (index, sill) in sills.into_iter().enumerate() {
+                let room = index * ROOM..(index + 1) * ROOM;
+                let moved = &rooms.positions[room.clone()];
+                raised += usize::from(moved != &drawn[room]);
+                let floor = moved.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+                assert!(floor < sill - 0.3, "{} {floor} {sill}", building.id);
+                for [x, _, z] in moved {
+                    let land = ground(Vec2::new(*x, *z)) - lift;
+                    assert!(floor > land + 0.07, "{} {floor} {land}", building.id);
+                }
+            }
+        }
+    }
+    assert!(raised > 10, "{raised}");
 }
 
 #[test]
