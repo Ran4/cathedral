@@ -11,7 +11,9 @@ use crate::city::{CityMaterials, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, spawn
 use bevy::prelude::{Assets, Commands, Mesh, Vec2, Vec3};
 
 /// As far as the land goes beyond the plan. Where it ends the sky has a brown ground of
-/// its own, which shows as a line below the horizon from the cathedral's terrace.
+/// its own, and from the cathedral's terrace this edge lies on the horizon of that. Any
+/// farther out the land would be brown itself: the air takes light from it all the way,
+/// but gives none back beyond the 2.5 km of the camera's `AtmosphereSettings`.
 const REACH: f64 = 10_000.;
 const WEST: f64 = GROUND_MIN_X as f64 - REACH;
 /// The host's soil lies a few centimetres lower, or more on a level city.
