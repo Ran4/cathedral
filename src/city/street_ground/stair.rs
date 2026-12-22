@@ -16,16 +16,55 @@ use super::*;
 use crate::city::{CityMaterials, MeshData, add_dressed_stone, spawn_batch, stable_hash};
 use crate::controller::CollisionWorld;
 
+/// A straight line up a street. Places along it are given as metres from its
+/// first point towards the second, and to the right of it.
+pub(super) struct Axis {
+    pub from: Xz,
+    pub to: Xz,
+}
+
+impl Axis {
+    fn along(&self) -> Xz {
+        let d = [self.to[0] - self.from[0], self.to[1] - self.from[1]];
+        d.map(|v| v / d[0].hypot(d[1]))
+    }
+
+    pub fn local(&self, [x, z]: Xz) -> Xz {
+        let [ux, uz] = self.along();
+        let [x, z] = [x - self.from[0], z - self.from[1]];
+        [x * ux + z * uz, z * ux - x * uz]
+    }
+
+    pub fn at(&self, s: f64, side: f64) -> Xz {
+        let [ux, uz] = self.along();
+        [
+            self.from[0] + ux * s - uz * side,
+            self.from[1] + uz * s + ux * side,
+        ]
+    }
+
+    pub fn ring(&self, [s0, s1]: Xz, [a, b]: Xz) -> Quad {
+        let corners = [
+            self.at(s0, a),
+            self.at(s0, b),
+            self.at(s1, b),
+            self.at(s1, a),
+        ];
+        corners.map(|p| p.map(|v| f64::from(v as f32)))
+    }
+}
+
 /// Two corners of the street called West Approach. All places here are given
 /// as metres from the first towards the second, and metres to the right.
 const FROM: Xz = [-17.5, 248.5];
 const TO: Xz = [-7.0, 199.5];
+const STREET: Axis = Axis { from: FROM, to: TO };
 /// The ground leaves the slope here, beyond the last stall, and is level
 /// `LEVEL_M` farther on. The walls begin here too.
 const YARD_M: f64 = 26.0;
 const LEVEL_M: f64 = 2.5;
 const STEPS: usize = 8;
-const TREAD_M: f64 = 0.36;
+pub(super) const TREAD_M: f64 = 0.36;
 const FIRST_RISER_M: f64 = 37.4;
 /// The support reaches half a tread beyond the first and the last riser.
 const FOOT_M: f64 = FIRST_RISER_M - TREAD_M * 0.5;
@@ -39,7 +78,7 @@ const WALL_M: f64 = 0.35;
 pub(super) const FLIGHT: u32 = 2;
 
 /// How far the paving is drawn above the ground.
-const PAVING_M: f32 = 0.024;
+pub(super) const PAVING_M: f32 = 0.024;
 /// The crown of a wall above the ground outside. A body steps up 0.22 m.
 const PARAPET_M: f32 = 0.40;
 const COPING_M: f32 = 0.12;
@@ -51,25 +90,20 @@ const BELOW_M: f32 = 0.25;
 const FIELDSTONE_M: f32 = 3.5;
 
 fn along() -> Xz {
-    let d = [TO[0] - FROM[0], TO[1] - FROM[1]];
-    d.map(|v| v / d[0].hypot(d[1]))
+    STREET.along()
 }
 
 /// Metres along the street and to the right of its middle.
-fn local([x, z]: Xz) -> Xz {
-    let [ux, uz] = along();
-    let [x, z] = [x - FROM[0], z - FROM[1]];
-    [x * ux + z * uz, z * ux - x * uz]
+fn local(p: Xz) -> Xz {
+    STREET.local(p)
 }
 
 fn at(s: f64, side: f64) -> Xz {
-    let [ux, uz] = along();
-    [FROM[0] + ux * s - uz * side, FROM[1] + uz * s + ux * side]
+    STREET.at(s, side)
 }
 
-fn ring([s0, s1]: Xz, [a, b]: Xz) -> Quad {
-    let corners = [at(s0, a), at(s0, b), at(s1, b), at(s1, a)];
-    corners.map(|p| p.map(|v| f64::from(v as f32)))
+fn ring(reach: Xz, sides: Xz) -> Quad {
+    STREET.ring(reach, sides)
 }
 
 /// The two walls and the flight, with what the ground meets along each side.
@@ -149,6 +183,7 @@ impl Heights<'_> {
 /// is `tall` before it is moved, which only the texture shows.
 fn stone(
     mesh: &mut MeshData,
+    axis: &Axis,
     [s0, s1]: Xz,
     [a, b]: Xz,
     tall: f32,
@@ -162,7 +197,7 @@ fn stone(
         |[mesh]| add_dressed_stone(mesh, Vec3::new(side, 0.0, -s), half),
         |p| {
             let (s, side) = (-f64::from(p.z), f64::from(p.x));
-            let [x, z] = at(s, side).map(|v| v as f32);
+            let [x, z] = axis.at(s, side).map(|v| v as f32);
             Vec3::new(x, y(s, side, p.y > 0.0), z)
         },
     );
@@ -184,52 +219,80 @@ fn joints([lo, hi]: Xz, n: usize, part: &str, row: usize) -> Vec<f64> {
     (0..=n).map(at).collect()
 }
 
-fn steps(stone_of: &mut StairStone, heights: &Heights) {
+/// The stones of one flight.
+pub(super) struct Treads<'a> {
+    pub axis: &'a Axis,
+    /// Gives the stones of each flight a grain of their own.
+    pub first_row: usize,
+    pub first_riser_m: f64,
+    pub steps: usize,
+    /// The two walls that the steps go in under.
+    pub walls: Xz,
+    /// The top of the drawn stone after so many steps, at a place to the side.
+    pub height: &'a dyn Fn(usize, f64) -> f32,
+}
+
+pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
     const JOINT_M: f64 = 0.004;
     const SUNK_M: f32 = 0.012;
-    let across = [-HALF_M - 0.02, HALF_M + 0.02];
-    let mesh = &mut stone_of.steps;
-    // The first is a slab in the yard, the last goes in under the paving.
-    for step in 0..=STEPS {
-        let riser = FIRST_RISER_M + TREAD_M * (step as f64 - 1.0);
+    const LONG_M: f64 = 1.26;
+    let &Treads {
+        axis,
+        first_row,
+        first_riser_m,
+        steps,
+        walls: [left, right],
+        height,
+    } = flight;
+    let foot = first_riser_m - TREAD_M * 0.5;
+    let head = first_riser_m + TREAD_M * (steps as f64 - 0.5);
+    let across = [left - 0.02, right + 0.02];
+    let [middle, half] = [(left + right) * 0.5, (right - left) * 0.5];
+    let stones = ((right - left) / LONG_M).round() as usize;
+    // The first is a slab in the street, the last goes in under the paving.
+    for step in 0..=steps {
+        let row = first_row + step;
+        let riser = first_riser_m + TREAD_M * (step as f64 - 1.0);
         let reach = if step == 0 {
-            [FOOT_M - 0.08, FIRST_RISER_M + 0.06]
-        } else if step == STEPS {
-            [riser, HEAD_M + 0.10]
+            [foot - 0.08, first_riser_m + 0.06]
+        } else if step == steps {
+            [riser, head + 0.10]
         } else {
             [riser, riser + TREAD_M + 0.06]
         };
         // The slab at either end lies just above the paving, over its whole
         // width. The others are worn where people walk.
-        let (proud, worn_m) = if step % STEPS == 0 {
+        let (proud, worn_m) = if step % steps == 0 {
             (0.004, 0.0)
         } else {
             (0.0, 0.008)
         };
-        let below = heights.tread(step.saturating_sub(1), 0.0) - 0.10;
-        let tall = heights.tread(step, 0.0) - below;
-        let top = |side: f64| heights.tread(step, side) + proud;
+        let below = height(step.saturating_sub(1), 0.0) - 0.10;
+        let tall = height(step, 0.0) - below;
+        let top = |side: f64| height(step, side) + proud;
         // Dark stone behind the joints.
         mesh.set_brush([0.45; 3]);
         stone(
             mesh,
+            axis,
             [reach[0] + f64::from(SUNK_M), reach[1]],
             across,
             tall,
             |_, side, up| if up { top(side) - SUNK_M } else { below },
         );
-        for (i, w) in joints(across, 5, "step", step).windows(2).enumerate() {
-            let shade = 0.74 + 0.10 * grain("shade", step, i) as f32;
+        for (i, w) in joints(across, stones, "step", row).windows(2).enumerate() {
+            let shade = 0.74 + 0.10 * grain("shade", row, i) as f32;
             mesh.set_brush([shade; 3]);
-            let front = reach[0] + 0.006 * grain("front", step, i);
+            let front = reach[0] + 0.006 * grain("front", row, i);
             stone(
                 mesh,
+                axis,
                 [front, reach[1]],
                 [w[0] + JOINT_M, w[1] - JOINT_M],
                 tall,
                 |_, side, up| {
                     if up {
-                        let worn = 1.0 - (side / HALF_M).powi(2).min(1.0);
+                        let worn = 1.0 - ((side - middle) / half).powi(2).min(1.0);
                         top(side) - worn_m * worn as f32
                     } else {
                         below
@@ -291,9 +354,14 @@ fn wall(stone_of: &mut StairStone, heights: &Heights, side: f64, row: usize) {
     ] {
         let top = crown((reach[0] + reach[1]) * 0.5) + 0.10;
         mesh.set_brush([0.80; 3]);
-        stone(mesh, reach, to_side(wide), top - foot, |_, _, up| {
-            if up { top } else { foot }
-        });
+        stone(
+            mesh,
+            &STREET,
+            reach,
+            to_side(wide),
+            top - foot,
+            |_, _, up| if up { top } else { foot },
+        );
     }
     let between = [YARD_M - LIP_M + POST_M, END_M + LIP_M - POST_M];
     for (i, w) in joints(between, 14, "coping", row).windows(2).enumerate() {
@@ -301,6 +369,7 @@ fn wall(stone_of: &mut StairStone, heights: &Heights, side: f64, row: usize) {
         mesh.set_brush([shade; 3]);
         stone(
             mesh,
+            &STREET,
             [w[0] + 0.003, w[1] - 0.003],
             to_side(wide),
             COPING_M,
@@ -314,15 +383,23 @@ fn wall(stone_of: &mut StairStone, heights: &Heights, side: f64, row: usize) {
 pub(super) fn stair_stone(street: &dyn Fn(Vec2) -> f32) -> StairStone {
     let heights = Heights(street);
     let mut stone = StairStone::default();
-    steps(&mut stone, &heights);
+    let treads = Treads {
+        axis: &STREET,
+        first_row: 0,
+        first_riser_m: FIRST_RISER_M,
+        steps: STEPS,
+        walls: [-HALF_M, HALF_M],
+        height: &|step, side| heights.tread(step, side),
+    };
+    draw_treads(&mut stone.steps, &treads);
     for (row, side) in [-1.0, 1.0].into_iter().enumerate() {
         wall(&mut stone, &heights, side, row);
     }
     stone
 }
 
-/// Draws the steps with their walls and stops bodies at the walls. Does
-/// nothing in the city without steps.
+/// Draws the steps, with their walls if they have any, and stops bodies at
+/// those walls. Does nothing in the city without steps.
 #[allow(dead_code)] // The private city calls it from `build_city`.
 pub(in crate::city) fn build_stair(
     commands: &mut Commands,
@@ -332,19 +409,28 @@ pub(in crate::city) fn build_stair(
     ground: &StreetGround,
     street: &dyn Fn(Vec2) -> f32,
 ) {
-    if ground.stair().is_none() {
+    let Some(stairs) = ground.stairs else {
         return;
-    }
-    let stone = stair_stone(street);
+    };
+    let (name, stone) = match stairs {
+        Stairs::WestApproach => ("West Approach", stair_stone(street)),
+        Stairs::EastCut => ("East Cut", east_cut::stair_stone(street)),
+    };
     for (outline, [bottom, top]) in stone.solids {
         collision_world.add_convex_prism(&outline, bottom, top);
     }
-    for (material, data, name) in [
-        (&materials.limestone, stone.steps, "West Approach steps"),
-        (&materials.limestone, stone.copings, "West Approach copings"),
-        (&materials.fieldstone, stone.walls, "West Approach walls"),
+    for (material, data, part) in [
+        (&materials.limestone, stone.steps, "steps"),
+        (&materials.limestone, stone.copings, "copings"),
+        (&materials.fieldstone, stone.walls, "walls"),
     ] {
-        spawn_batch(commands, mesh_assets, material, data, name);
+        spawn_batch(
+            commands,
+            mesh_assets,
+            material,
+            data,
+            format!("{name} {part}"),
+        );
     }
 }
 
