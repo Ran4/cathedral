@@ -1,4 +1,3 @@
-use super::approach::{self, Landing, Selection};
 use super::geometry::*;
 use super::{
     Boundary, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput, StreetSurface,
@@ -7,6 +6,15 @@ use super::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Edges<'a> = BTreeMap<u32, Boundary<'a>>;
+
+/// How the patches are divided into triangles.
+#[derive(Clone, Copy)]
+pub(super) enum Division {
+    /// Each patch by itself, in slabs along its longer axis.
+    Swept,
+    /// All of them on one raster of the world.
+    Even { gentle: bool },
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Bounds {
@@ -35,7 +43,6 @@ pub(super) struct Plan<'a> {
     pub patch: Patch<'a>,
     pub rings: Vec<Vec<Xz>>,
     pub pads: Vec<Pad<'a>>,
-    pub approaches: Vec<Landing<'a>>,
     pub bounds: Bounds,
     /// A corner this close to a pad has the level of the pad.
     pub snap: f64,
@@ -73,16 +80,10 @@ impl Plan<'_> {
         base: Option<[f64; 3]>,
         sample: &impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<f64> {
-        let (height, gradient) = self.shape(p, base)?;
+        let height = self.shape(p, base)?;
         if self.gentle {
             return self.gentle_height(p, height, sample);
         }
-        if !self.approaches.is_empty()
-            && let Some(y) = approach::height(&self.approaches, p, height, gradient)
-        {
-            return Ok(y);
-        }
-        // Keep the ordinary order of evaluation, including overlapping blends.
         let mut weight = 0.0_f64;
         let mut sum = 0.0;
         for pad in &self.pads {
@@ -128,7 +129,7 @@ impl Plan<'_> {
             }
             if distance < pad.blend_m {
                 let share = 1.0 - distance / pad.blend_m;
-                let step = pad.world_y - self.shape(edge, sample(edge))?.0;
+                let step = pad.world_y - self.shape(edge, sample(edge))?;
                 sum += share * share / distance * step;
                 weight += share / distance;
             }
@@ -140,12 +141,12 @@ impl Plan<'_> {
         }
     }
 
-    /// Height and terrain gradient of the patch itself, before any pad.
-    fn shape(&self, p: Xz, base: Option<[f64; 3]>) -> Result<(f64, Xz)> {
+    /// Height of the patch itself, before any pad.
+    fn shape(&self, p: Xz, base: Option<[f64; 3]>) -> Result<f64> {
         Ok(match self.patch.profile {
-            Profile::Level { world_y } => (world_y, [0., 0.]),
+            Profile::Level { world_y } => world_y,
             profile => {
-                let [ground, gx, gz] =
+                let [ground, ..] =
                     base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
                 let mut rise = 0.0;
                 if let Profile::Offset { rise_m } = profile {
@@ -177,7 +178,7 @@ impl Plan<'_> {
                         }
                     }
                 }
-                (ground + rise, [gx, gz])
+                ground + rise
             }
         })
     }
@@ -425,10 +426,10 @@ fn validate_links(
 pub(super) fn build(
     input: &StreetInput<'_>,
     height: impl Fn(Xz) -> Option<[f64; 3]>,
-    selection: Selection,
+    division: Division,
 ) -> Result<StreetSurface> {
-    let even = matches!(selection, Selection::Even { .. });
-    let gentle = matches!(selection, Selection::Even { gentle: true });
+    let even = matches!(division, Division::Even { .. });
+    let gentle = matches!(division, Division::Even { gentle: true });
     let mut edges = Edges::new();
     for &edge in input.edges {
         let err = SurfaceError::new(ErrorKind::InvalidBoundary).on(edge.id);
@@ -512,7 +513,6 @@ pub(super) fn build(
             patch,
             rings,
             pads: Vec::new(),
-            approaches: Vec::new(),
             bounds,
             snap: if even { fill::NEAR } else { 1e-10 },
             gentle,
@@ -567,7 +567,6 @@ pub(super) fn build(
     let mut links = input.links.to_vec();
     links.sort_by_key(|l| l.id);
     validate_links(&links, &edges, &owners)?;
-    selection.assign(&mut plans, &pads, &edges)?;
     let drafts = if even {
         fill::generate(&plans, &edges)?
     } else {
