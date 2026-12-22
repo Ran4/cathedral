@@ -14,6 +14,8 @@ mod screenshot;
 mod session_log;
 mod smart_actors;
 mod soundscape;
+#[cfg(test)]
+mod terrain_trial;
 mod ui;
 mod weather;
 

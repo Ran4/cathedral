@@ -5,6 +5,9 @@
 mod horse;
 #[path = "road_carts/team.rs"]
 mod team;
+#[cfg(test)]
+#[path = "road_carts/team_contact.rs"]
+pub(crate) mod team_contact;
 
 use bevy::prelude::*;
 

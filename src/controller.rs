@@ -39,6 +39,11 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
+#[cfg(test)]
+mod ground_support;
+#[cfg(test)]
+pub(crate) mod terrain_trial;
+
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
 ///
@@ -784,6 +789,8 @@ fn fixed_player_movement(
     dynamic_barriers: Query<(&DynamicBarrier, &Transform)>,
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
+    #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
+    #[cfg(test)] recorder: Option<ResMut<terrain_trial::Requested>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
     let dt = fixed_time.delta_secs();
@@ -834,28 +841,46 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    let mut movement = move_aabb(
-        physical_position.current,
-        PLAYER_HALF_SIZE,
-        delta,
-        &collision_world.boxes,
-        &dynamic_boxes,
-        &collision_world.convex_prisms,
-    );
-    if !controller.flying
-        && controller.grounded
-        && (movement.contacts.blocked_x || movement.contacts.blocked_z)
-        && let Some(stepped) = step_up(
+    #[cfg(test)]
+    if let Some(mut log) = recorder {
+        log.0 = delta;
+    }
+    let movement = 'sweep: {
+        #[cfg(test)]
+        if let Some(mut trial) = trial {
+            assert!(margin.is_none(), "terrain and old Cut margin are exclusive");
+            break 'sweep trial.advance(
+                &collision_world,
+                &dynamic_boxes,
+                physical_position.current,
+                delta,
+                &controller,
+            );
+        }
+        let mut movement = move_aabb(
             physical_position.current,
+            PLAYER_HALF_SIZE,
             delta,
-            &movement,
             &collision_world.boxes,
             &dynamic_boxes,
             &collision_world.convex_prisms,
-        )
-    {
-        movement = stepped;
-    }
+        );
+        if !controller.flying
+            && controller.grounded
+            && (movement.contacts.blocked_x || movement.contacts.blocked_z)
+            && let Some(stepped) = step_up(
+                physical_position.current,
+                delta,
+                &movement,
+                &collision_world.boxes,
+                &dynamic_boxes,
+                &collision_world.convex_prisms,
+            )
+        {
+            movement = stepped;
+        }
+        break 'sweep movement;
+    };
     physical_position.current = movement.position;
 
     movement.contacts.clip_velocity(&mut controller.velocity);

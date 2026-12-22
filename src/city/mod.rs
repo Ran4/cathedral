@@ -13,6 +13,10 @@ mod cats;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
+#[cfg(test)]
+mod fixture_support;
+#[cfg(test)]
+mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod home_doors;
@@ -29,6 +33,8 @@ pub(crate) mod pillory;
 mod plan;
 mod post_mill;
 pub(crate) mod puppet_booth;
+#[cfg(test)]
+mod quay_ground;
 mod ravens;
 mod reed_poles;
 mod route_boards;
@@ -40,11 +46,19 @@ mod smoke;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
+#[cfg(test)]
+mod terrain_binding;
+#[cfg(test)]
+mod terrain_mesh;
+#[cfg(test)]
+pub(crate) mod terrain_trial;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
 mod walking_levels;
+#[cfg(test)]
+mod wall_ground;
 pub(crate) mod wall_rest;
 pub mod water;
 mod willow;
