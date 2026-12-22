@@ -12,6 +12,7 @@
 
 mod coverage;
 mod geometry;
+mod houses;
 mod levels;
 mod limits;
 mod planning;
@@ -20,6 +21,7 @@ mod seating;
 mod town;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
+pub use houses::{FLOORS, LANDINGS, Place, TERRACED, column, places};
 pub use planning::plan;
 pub use rebuild::{Change, Drain, changes};
 pub use seating::fit;

@@ -12,6 +12,7 @@ mod contacts;
 pub(in crate::city) mod delivered;
 mod landings;
 mod settling;
+mod table;
 mod tallage;
 mod whole_city;
 
