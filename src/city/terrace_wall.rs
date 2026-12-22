@@ -5,8 +5,8 @@
 //! in the middle of the wall, so the answer at either face is the street on
 //! that side.
 //!
-//! The upper side is always a terrace and never a stair, and its parapet
-//! follows that terrace. A stair lies along the lower side. Beside falling steps
+//! The parapet follows the upper side, be it a terrace or a stair that lies along
+//! the wall there. A stair can lie along the lower side too. Beside falling steps
 //! a parapet of this height stops whoever walks and whoever jumps at it, but not
 //! a jump down the stair: from its head that is about 3 m over the treads at a
 //! walk and up to 4 m at a run.
@@ -215,9 +215,10 @@ impl Leg {
         BESIDE_M.map(|out| ground(self.at(share, side * (HALF_M + out)).as_vec2()))
     }
 
-    /// The highest ground beside it. Where the two sides meet it may be the lower one.
-    fn highest(&self, share: f64, ground: Ground) -> f32 {
-        let both = [-1.0, 1.0].map(|side| self.beside(share, side, ground));
+    /// The highest ground beside it, as the lower and the upper side have it. Where the two
+    /// sides meet it may be the lower one.
+    fn highest(&self, share: f64, [low, up]: [Ground; 2]) -> f32 {
+        let both = [(-1.0, low), (1.0, up)].map(|(side, ground)| self.beside(share, side, ground));
         both.into_iter().flatten().fold(f32::MIN, f32::max)
     }
 }
@@ -256,12 +257,12 @@ impl Piece {
         span: [f64; 2],
         edge: Edge,
         height: f32,
-        ground: Ground,
+        grounds: [Ground; 2],
     ) -> Self {
         let at = samples(leg.length(), span);
         let mut wanted: Vec<f32> = at
             .iter()
-            .map(|&share| leg.highest(share, ground) + height)
+            .map(|&share| leg.highest(share, grounds) + height)
             .collect();
         if stepped(&wanted) {
             let high = wanted.iter().copied().fold(f32::MIN, f32::max);
@@ -272,7 +273,8 @@ impl Piece {
         let line = |k: usize| first + (last - first) * k as f32 / (wanted.len() - 1) as f32;
         let over = wanted.iter().enumerate().map(|(k, y)| y - line(k));
         let over = over.fold(0.0, f32::max);
-        let foot = [-1.0, 1.0].map(|side| {
+        let [low, up] = grounds;
+        let foot = [(-1.0, low), (1.0, up)].map(|(side, ground)| {
             let ground = at.iter().flat_map(|&share| leg.beside(share, side, ground));
             ground.fold(f32::MAX, f32::min) - FOOT_M
         });
@@ -382,7 +384,7 @@ impl TerraceWall {
             let open = self.open.contains(&i);
             let edge = if open { Edge::Rail } else { Edge::Stone };
             let spans = divide(i, leg, &[]).into_iter();
-            pieces.extend(spans.map(|span| Piece::new(i, leg, span, edge, PARAPET_M, ground)));
+            pieces.extend(spans.map(|span| Piece::new(i, leg, span, edge, PARAPET_M, [ground; 2])));
             if open {
                 let step = if self.buttresses.iter().any(|&(at, _)| at == i) {
                     BUTTRESS_CAP_M * 0.5 - BUTTRESS_HEAD_M

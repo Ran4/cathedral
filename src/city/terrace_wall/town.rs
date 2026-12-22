@@ -22,7 +22,7 @@ const VIEW_M: usize = 6;
 const SHUT_M: f32 = 0.6;
 
 /// A kerb between two parapets, a parapet and a rail are no shorter than this.
-const LEAST_KERB_M: f64 = 2.5;
+const LEAST_KERB_M: f64 = 1.8;
 const LEAST_PARAPET_M: f64 = 2.2;
 const LEAST_RAIL_M: f64 = 3.3;
 
@@ -77,7 +77,8 @@ type Shared<'a> = &'a (dyn Fn(Vec2) -> f32 + Sync);
 pub(super) struct Town<'a> {
     houses: Vec<(&'a [Xz], [DVec2; 2])>,
     ground: Shared<'a>,
-    stairs: &'a [Stair],
+    /// Each with the low and the high corner around it.
+    stairs: Vec<(&'a Stair, [DVec2; 2])>,
     rows: &'a [Shoulder],
 }
 
@@ -93,30 +94,54 @@ impl<'a> Town<'a> {
         Self {
             houses: houses.iter().map(around).collect(),
             ground,
-            stairs: &[],
+            stairs: Vec::new(),
             rows: &[],
         }
     }
 
     /// With the stairs and the rows of stone beside them.
     pub fn with(self, stairs: &'a [Stair], rows: &'a [Shoulder]) -> Self {
+        // A stair goes on a little past its ends.
+        let around = |stair: &'a Stair| {
+            let corners = stair.outline().map(DVec2::from_array);
+            let [lo, hi] = [DVec2::min, DVec2::max]
+                .map(|pick: fn(DVec2, DVec2) -> DVec2| corners.into_iter().reduce(pick).unwrap());
+            (stair, [lo - 0.1, hi + 0.1])
+        };
         Self {
-            stairs,
+            stairs: stairs.iter().map(around).collect(),
             rows,
             ..self
         }
     }
 
+    fn stairs_at(&self, p: DVec2) -> impl Iterator<Item = &'a Stair> {
+        let near = self.stairs.iter();
+        let near = near.filter(move |(_, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all());
+        near.map(|&(stair, _)| stair)
+            .filter(move |stair| stair.holds(p.to_array()))
+    }
+
     fn climbed(&self, p: DVec2) -> bool {
-        self.stairs.iter().any(|stair| stair.holds(p.to_array()))
+        self.stairs_at(p).next().is_some()
+    }
+
+    /// The ground with the slopes of the stairs on it. Below a stair the ground can be a
+    /// metre lower than the steps.
+    fn street(&self, at: Vec2) -> f32 {
+        let slope = |stair: &Stair| {
+            let [along, side] = stair.local(at.as_dvec2().to_array());
+            stair.at((along / stair.length()).clamp(0.0, 1.0), side) as f32
+        };
+        let slopes = self.stairs_at(at.as_dvec2()).map(slope);
+        slopes.fold((self.ground)(at), f32::max)
     }
 
     /// The top of the highest tread or stone beside a stair at a place.
     fn stone(&self, p: DVec2) -> Option<f32> {
+        let tops = self.stairs_at(p).map(|stair| stair.tread(p.to_array()));
         let p = p.to_array();
-        let stairs = self.stairs.iter().filter(|stair| stair.holds(p));
         let rows = self.rows.iter().filter(|row| row.holds(p));
-        let tops = stairs.map(|stair| stair.tread(p));
         tops.chain(rows.map(|row| row.height(p)))
             .map(|top| top as f32)
             .reduce(f32::max)
@@ -320,19 +345,26 @@ impl Place {
             [f32::min, f32::max]
                 .map(|pick: fn(f32, f32) -> f32| ys.into_iter().reduce(pick).unwrap())
         };
+        // On the upper side whoever comes to the wall can stand on a stair.
+        let street = |at: Vec2| town.street(at);
+        let grounds: [Ground; 2] = [town.ground, &street];
+        let sides = |share: f64| {
+            let low = extent(leg.beside(share, -1.0, grounds[0]));
+            [low, extent(leg.beside(share, 1.0, grounds[1]))]
+        };
         // A jump comes from the highest ground below, and a body falls to the lowest.
         let at = samples(leg.length(), span);
         let falls = at.iter().map(|&share| {
-            let [low, up] = [-1.0, 1.0].map(|side| extent(leg.beside(share, side, town.ground)));
+            let [low, up] = sides(share);
             [up[1] - low[1], (up[1] - low[0]).max(low[1] - up[0])]
         });
         let [least, most] = falls
             .reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
             .unwrap();
         let share = (span[0] + span[1]) * 0.5;
-        let upper = leg.highest(share, town.ground);
+        let upper = leg.highest(share, grounds);
         let view = town.view(leg.at(share, 0.0), -leg.way().perp(), upper, VIEW_M);
-        let highest = at.iter().map(|&share| leg.highest(share, town.ground));
+        let highest = at.iter().map(|&share| leg.highest(share, grounds));
         let highest: Vec<f32> = highest.collect();
         // How the upper street falls along the wall, as far as this part goes. Up on
         // the next terrace nobody comes running from.
@@ -340,7 +372,7 @@ impl Place {
         let slopes = [(share - step).max(0.0), (share + step).min(1.0)].map(|other| {
             let span = [share.min(other), share.max(other)];
             let between = samples(leg.length(), span).into_iter();
-            let between = between.map(|share| leg.highest(share, town.ground));
+            let between = between.map(|share| leg.highest(share, grounds));
             let between: Vec<f32> = between.collect();
             if stepped(&between) {
                 return 0.0;
@@ -350,14 +382,14 @@ impl Place {
         });
         let slope = slopes[0].max(slopes[1]);
         let steps = at.iter().map(|&share| {
-            let [low, up] = [-1.0, 1.0].map(|side| extent(leg.beside(share, side, town.ground)));
+            let [low, up] = sides(share);
             (up[1] - low[1]).abs()
         });
         let step_up = steps.fold(0.0, f32::max);
         // From high steps beside it a jump from a stand gets up on the low stone of a rail.
         // One down the stair still can, and that only leads to where the stair goes.
         let climbed = at.iter().any(|&share| {
-            let low = extent(leg.beside(share, 1.0, town.ground))[1] + PLINTH_M;
+            let low = sides(share)[1][1] + PLINTH_M;
             let treads = CLIMB_M.map(|out| town.stone(leg.at(share, -HALF_M - out)));
             let highest = treads.into_iter().flatten().reduce(f32::max);
             highest.is_some_and(|tread| low - tread < PARAPET_M)
@@ -495,7 +527,7 @@ fn props(leg: &Leg, places: &[Place], town: &Town, others: &[[DVec2; 2]]) -> Vec
         };
         let out = -leg.way().perp();
         let middle = leg.at(share, 0.0);
-        let upper = leg.highest(share, town.ground);
+        let upper = leg.highest(share, [town.ground; 2]);
         let front = middle + out * (HALF_M + size[1]);
         let clear = others.iter().all(|&[a, b]| away(front, a, b) > CLEAR_M);
         // The ground round its foot, as far as a body beside it.
@@ -563,7 +595,9 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
             let kerb = place.edge == Edge::Kerb;
             let height = if kerb { KERB_M } else { place.height };
             let leg = &legs[place.leg];
-            let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, town.ground);
+            let street = |at: Vec2| town.street(at);
+            let grounds: [Ground; 2] = [town.ground, &street];
+            let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, grounds);
             let lifted = place.over > piece.top[0].min(piece.top[1]);
             piece.top = piece.top.map(|y| y.max(place.over));
             piece.course = !kerb && !lifted && place.fall[0] >= GREAT_M;
