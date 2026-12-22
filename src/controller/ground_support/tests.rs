@@ -5,6 +5,7 @@ use super::*;
 use crate::controller::{self, EYE_OFFSET, FIXED_HZ, GRAVITY};
 use bevy::math::{vec2, vec3};
 use cathedral_sim::street_surface::{Boundary, EdgeRef, Link, Patch, Profile, StreetInput, Xz};
+use cathedral_sim::terrain::{Profile as Model, Terrain};
 
 mod bellfoot;
 mod cut;
@@ -97,8 +98,20 @@ fn plane(y: f64) -> StreetSurface {
     tile(&rectangle([-8., -8.], [8., 8.]), 2., |_| [y, 0., 0.])
 }
 
+/// The height of a ground and how it falls.
+type Land = fn(Xz) -> [f64; 3];
+
+fn level(_: Xz) -> [f64; 3] {
+    [0.; 3]
+}
+
 fn slope([x, z]: Xz) -> [f64; 3] {
     [3. + 0.04 * x - 0.02 * z, 0.04, -0.02]
+}
+
+/// The ground of the terraced city, without its streets and stairs.
+fn terraces(q: Xz) -> [f64; 3] {
+    Terrain::new(Model::City).unwrap().sample(q).unwrap()
 }
 
 fn centre(q: Vec2, body_y: f32) -> Vec3 {

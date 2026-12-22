@@ -512,12 +512,14 @@ fn field(at: Vec2) -> f32 {
     city.sample(at.as_dvec2().to_array()).unwrap()[0] as f32
 }
 
-/// All the walls of that city beside these stairs, built for a field so much lower.
+/// All the walls of that city beside these stairs and the stone beside them, built for a
+/// field so much lower.
 fn city(lower: f32, stairs: &[Stair]) -> (Vec<TerraceWall>, Stone) {
     let houses = town::houses(&plan::load());
     let mut walls = town::walls(terrain::walls(), &houses);
     let ground = |at: Vec2| field(at) - lower;
-    let stone = town::stone(&mut walls, &Town::new(&houses, &ground).with(stairs));
+    let town = Town::new(&houses, &ground).with(stairs, terrain::shoulders());
+    let stone = town::stone(&mut walls, &town);
     (walls, stone)
 }
 
@@ -611,6 +613,20 @@ fn the_walls_leave_the_stairs_free() {
     assert!(list.is_empty(), "{list:.2?}");
     let list = met(&city(0.0, &[]).1);
     assert!(list.len() > 4, "{list:.2?}");
+}
+
+/// The rail before the cathedral, where one sees the river, goes on beside the lower steps
+/// of the stair there. By the upper ones it is stone.
+#[test]
+fn a_rail_goes_on_where_the_steps_beside_it_are_low() {
+    let (_, stone) = city(0.0, terrain::stairs());
+    let oak = |x: f32, z: f32| {
+        let there = stone.oak.positions.iter();
+        let mut away = there.map(|p| Vec2::new(p[0], p[2]).distance(Vec2::new(x, z)));
+        away.any(|away| away < 0.4)
+    };
+    assert!(oak(-72.9, -50.6) && oak(-72.7, -51.6) && oak(-72.3, -53.7));
+    assert!(!oak(-72.3, -48.5));
 }
 
 /// How little there is over the field along the walls, where the fall is a metre or more

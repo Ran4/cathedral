@@ -8,7 +8,7 @@ use super::*;
 use crate::city::plan::CityPlan;
 use cathedral_sim::{
     street_surface::EdgeKind,
-    terrain::{self, Stair},
+    terrain::{self, Shoulder, Stair},
 };
 
 #[cfg(test)]
@@ -38,10 +38,6 @@ const ALONG_M: f64 = 1.0;
 /// walls reach in over the ground around it, so there only its own counts.
 const STUB_M: f64 = 4.0;
 
-/// A line shorter than this is left out if it ends so far in on the treads of a stair.
-const TRIPS_M: f64 = 1.5;
-const TREADS_M: f64 = 0.2;
-
 /// No stone is cut shorter than this for the end of another wall.
 const LEAST_STONE_M: f64 = 0.5;
 
@@ -65,8 +61,8 @@ const CLEAR_M: f64 = 1.5;
 const EVEN_M: f32 = 0.25;
 /// What a buttress leaves beside a stair, and before one that it faces.
 const STAIR_M: [f64; 2] = [0.3, 0.9];
-/// The middle of a stair that climbs along a wall is about this far from its face.
-const CLIMB_M: f64 = 0.6;
+/// Where a body is that climbs a stair along a wall, from the face of the wall.
+const CLIMB_M: [f64; 2] = [0.35, 0.7];
 
 /// An end this close to a house or to another line stands at it.
 const NEAR_M: f64 = 0.06;
@@ -79,6 +75,7 @@ pub(super) struct Town<'a> {
     houses: Vec<(&'a [Xz], [DVec2; 2])>,
     ground: Ground<'a>,
     stairs: &'a [Stair],
+    rows: &'a [Shoulder],
 }
 
 impl<'a> Town<'a> {
@@ -94,15 +91,32 @@ impl<'a> Town<'a> {
             houses: houses.iter().map(around).collect(),
             ground,
             stairs: &[],
+            rows: &[],
         }
     }
 
-    pub fn with(self, stairs: &'a [Stair]) -> Self {
-        Self { stairs, ..self }
+    /// With the stairs and the rows of stone beside them.
+    pub fn with(self, stairs: &'a [Stair], rows: &'a [Shoulder]) -> Self {
+        Self {
+            stairs,
+            rows,
+            ..self
+        }
     }
 
     fn climbed(&self, p: DVec2) -> bool {
         self.stairs.iter().any(|stair| stair.holds(p.to_array()))
+    }
+
+    /// The top of the highest tread or stone beside a stair at a place.
+    fn stone(&self, p: DVec2) -> Option<f32> {
+        let p = p.to_array();
+        let stairs = self.stairs.iter().filter(|stair| stair.holds(p));
+        let rows = self.rows.iter().filter(|row| row.holds(p));
+        let tops = stairs.map(|stair| stair.tread(p));
+        tops.chain(rows.map(|row| row.height(p)))
+            .map(|top| top as f32)
+            .reduce(f32::max)
     }
 
     fn built(&self, p: DVec2) -> bool {
@@ -143,45 +157,12 @@ fn away(p: DVec2, a: DVec2, b: DVec2) -> f64 {
     p.distance(a + along * share.clamp(0.0, 1.0))
 }
 
-/// Is a line of one straight part there twice, as a part of a longer line?
-fn again(lines: &[Vec<Xz>], number: usize) -> bool {
-    let [a, b] = lines[number][..] else {
-        return false;
-    };
-    let on = |p: Xz, [c, d]: [DVec2; 2]| away(DVec2::from_array(p), c, d) < NEAR_M;
-    let others = lines.iter().enumerate();
-    others
-        .filter(|&(other, _)| other != number)
-        .any(|(other, line)| {
-            // Of two that are alike the first one stays.
-            (line.len() > 2 || other < number) && parts(line).any(|part| on(a, part) && on(b, part))
-        })
-}
-
-/// Does a line that is no longer than a stub end on the treads of a stair?
-fn trips(line: &[Xz]) -> bool {
-    let [a, b] = *line else {
-        return false;
-    };
-    let on = |p: Xz| {
-        terrain::stairs().iter().any(|stair| {
-            let [along, side] = stair.local(p);
-            let [left, right] = stair.reach((along / stair.length()).clamp(0.0, 1.0));
-            stair.holds(p) && (left + TREADS_M..right - TREADS_M).contains(&side)
-        })
-    };
-    let [from, to] = [a, b].map(DVec2::from_array);
-    from.distance(to) < TRIPS_M && (on(a) || on(b))
-}
-
 /// Each line as a wall that ends at the houses and at the other walls it runs up to.
 /// The lower ground is on the left of a line.
 pub(super) fn walls(lines: &[Vec<Xz>], houses: &[Vec<Xz>]) -> Vec<TerraceWall> {
-    let once = (0..lines.len()).filter(|&number| !again(lines, number) && !trips(&lines[number]));
-    let lines: Vec<Vec<Xz>> = once.map(|number| lines[number].clone()).collect();
     let wall = |(number, line): (usize, &Vec<Xz>)| TerraceWall {
         line: line.clone(),
-        ends: [true, false].map(|first| meets(&lines, number, first, houses)),
+        ends: [true, false].map(|first| meets(lines, number, first, houses)),
         buttresses: Vec::new(),
         open: Vec::new(),
     };
@@ -370,10 +351,14 @@ impl Place {
             (up[1] - low[1]).abs()
         });
         let step_up = steps.fold(0.0, f32::max);
-        // From a stair along it one gets up on the low stone under a rail.
-        let climbed = at
-            .iter()
-            .any(|&share| town.climbed(leg.at(share, -HALF_M - CLIMB_M)));
+        // From high steps beside it a jump from a stand gets up on the low stone of a rail.
+        // One down the stair still can, and that only leads to where the stair goes.
+        let climbed = at.iter().any(|&share| {
+            let low = extent(leg.beside(share, 1.0, town.ground))[1] + PLINTH_M;
+            let treads = CLIMB_M.map(|out| town.stone(leg.at(share, -HALF_M - out)));
+            let highest = treads.into_iter().flatten().reduce(f32::max);
+            highest.is_some_and(|tread| low - tread < PARAPET_M)
+        });
         Self {
             leg: number,
             span,
@@ -616,7 +601,10 @@ pub(in crate::city) fn build(
     let houses = houses(plan);
     let mut walls = walls(terrain::walls(), &houses);
     let stairs = terrain::stairs();
-    let mut stone = stone(&mut walls, &Town::new(&houses, ground).with(stairs));
+    let mut stone = stone(
+        &mut walls,
+        &Town::new(&houses, ground).with(stairs, terrain::shoulders()),
+    );
     let rails = flights::rails(&mut stone, stairs, ground);
     // A kerb is only stepped up on when it comes before the walls.
     for solid in stone.floors.iter().chain(&stone.solids) {
