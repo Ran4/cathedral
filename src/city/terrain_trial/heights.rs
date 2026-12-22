@@ -169,10 +169,11 @@ pub(super) fn streets() -> &'static StreetGround {
     STREETS.get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-        if crate::terrain_trial::input::stair() {
-            StreetGround::with_stair(&city, land, ramps, &[], SupportId(28)).unwrap()
-        } else {
-            StreetGround::new(&city, land, ramps, &[]).unwrap()
+        match crate::terrain_trial::input::steps() {
+            Some(which) => {
+                StreetGround::with_steps(&city, land, ramps, &[], which, SupportId(28)).unwrap()
+            }
+            None => StreetGround::new(&city, land, ramps, &[]).unwrap(),
         }
     })
 }

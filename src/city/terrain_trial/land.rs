@@ -15,7 +15,7 @@ use crate::city::{
         tests::{ROAD, delivered::picture_ground},
     },
     plan,
-    street_ground::{STAIR_ID, StreetGround},
+    street_ground::{STAIR_ID, Stairs, StreetGround},
 };
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
@@ -94,9 +94,11 @@ impl Land {
         };
         let (surface, seats) = picture_ground(site.profile, &[yard]);
         let land = Self::of(surface, seats);
+        let faces = land.surface.triangles().iter();
+        let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();
         assert_eq!(
-            land.steps.is_some(),
-            streets().stair().is_some(),
+            flights.len(),
+            streets().flights().len(),
             "the ground and the stone disagree about the steps"
         );
         land
@@ -661,13 +663,25 @@ fn two_pavings_never_share_their_ground() {
 /// in below houses and walls must not come through them or the level yard.
 #[test]
 fn the_soil_stays_below_the_trial_steps() {
+    // The street, a rectangle round its steps, and more than half a riser. So
+    // far can the slope that stands for the steps lie above their stone.
+    soil_below_steps(Stairs::WestApproach, [[-17., 206.], [-4., 225.]], 0.08);
+}
+
+/// The same for three flights in one street, each with a number of its own.
+#[test]
+fn the_soil_stays_below_every_flight_up_to_the_bell() {
+    soil_below_steps(Stairs::EastCut, [[-138., -154.], [-110., -138.]], 0.09);
+}
+
+fn soil_below_steps(which: Stairs, reach: [[f32; 2]; 2], tread_m: f32) {
     const STEPS: SupportId = SupportId(28);
     const SOIL_M: f32 = -0.035;
-    /// More than half a riser, which is how far the slope of the steps can lie
-    /// above their stone.
-    const TREAD_M: f32 = 0.08;
+    const GRID_M: f32 = 0.25;
+    let [lo, hi] = reach.map(Vec2::from_array);
+    let counts = ((hi - lo) / GRID_M).as_uvec2();
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    let ground = StreetGround::with_stair(&plan::load(), ROAD, ramps, &[], STEPS).unwrap();
+    let ground = StreetGround::with_steps(&plan::load(), ROAD, ramps, &[], which, STEPS).unwrap();
     for profile in [Profile::A, Profile::B] {
         let field = Terrain::new(profile).unwrap();
         let surface = ground.build(|p| field.sample(p), &StreetInput::default());
@@ -676,7 +690,6 @@ fn the_soil_stays_below_the_trial_steps() {
         let town = View::town(profile, false).on(land);
         let soil = town.soil(SOIL_M, 9.);
 
-        let (lo, hi) = (Vec2::new(-17., 206.), Vec2::new(-4., 225.));
         let near: Vec<[Vec3; 3]> = soil
             .indices
             .chunks_exact(3)
@@ -700,9 +713,10 @@ fn the_soil_stays_below_the_trial_steps() {
             tops.fold(f32::MIN, f32::max)
         };
         let (mut stone, mut street) = (0, 0);
-        for i in 0..52 {
-            for j in 0..76 {
-                let at = lo + Vec2::new(i as f32 + 0.37, j as f32 + 0.41) * 0.25;
+        let mut flights = HashSet::new();
+        for i in 0..counts.x {
+            for j in 0..counts.y {
+                let at = lo + Vec2::new(i as f32 + 0.37, j as f32 + 0.41) * GRID_M;
                 let Some(y) = land.street(at) else { continue };
                 let over = highest(at) - y;
                 if land.covers(at) {
@@ -710,11 +724,15 @@ fn the_soil_stays_below_the_trial_steps() {
                     assert!((over - SOIL_M).abs() < 0.001, "{profile:?} {over} at {at}");
                 } else {
                     stone += 1;
-                    assert!(over < -TREAD_M, "{profile:?} {over} at {at}");
+                    assert!(over < -tread_m, "{which:?} {profile:?} {over} at {at}");
+                    let hit = land.surface.point_on(STEPS, at.to_array().map(f64::from));
+                    let face = hit.map(|hit| hit.triangle as usize);
+                    flights.extend(face.map(|id| land.surface.triangles()[id].patch));
                 }
             }
         }
-        eprintln!("M2_STEPS {profile:?} stone={stone} street={street}");
+        eprintln!("M2_STEPS {which:?} {profile:?} stone={stone} street={street}");
         assert!(stone > 200 && street > 1_000, "{stone} {street}");
+        assert_eq!(flights.len(), ground.flights().len());
     }
 }

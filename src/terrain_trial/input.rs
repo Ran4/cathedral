@@ -1,6 +1,7 @@
 //! Locked steering rows are wishes, the remaining tables are observations.
 //! Files are mounted read-only in the private job by the service runner.
 use super::*;
+use crate::city::Stairs;
 use std::collections::BTreeMap;
 
 pub(crate) fn data(name: &str) -> String {
@@ -12,16 +13,26 @@ pub(crate) fn data(name: &str) -> String {
     s
 }
 
-/// Whether the town has the trial steps up from the Wickmarket. Its ground is
-/// divided only once, so a process has them in every view or in none.
+/// The street that has trial steps, if the town has any: "yes" for the one up
+/// from the Wickmarket and "cut" for the one up from the Cut to the Bell. Its
+/// ground is divided only once, so a process has them in every view or in none.
+pub(crate) fn steps() -> Option<Stairs> {
+    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_STAIR")?;
+    Some(match wanted.to_str() {
+        Some("yes") => Stairs::WestApproach,
+        Some("cut") => Stairs::EastCut,
+        _ => panic!("no steps {wanted:?}, leave it out for a town without them"),
+    })
+}
+
+/// The same for the houses, until they ask for [`steps`] too. They then stand
+/// on the ground of the wrong street, so the others are refused.
+#[allow(dead_code)]
 pub(crate) fn stair() -> bool {
-    match std::env::var_os("CATHEDRAL_TERRAIN_STAIR") {
-        None => false,
-        Some(wanted) => {
-            assert_eq!(wanted, "yes", "leave it out for a town without steps");
-            true
-        }
-    }
+    steps().is_some_and(|which| {
+        assert_eq!(which, Stairs::WestApproach, "the houses know no others");
+        true
+    })
 }
 
 /// How far a steeper hill for pictures rises above proposal A, if it is asked

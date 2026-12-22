@@ -579,15 +579,19 @@ fn private_street_host() {
         other => panic!("walk {other}?"),
     };
     assert!(!(town && walking), "the whole city has no measured walk");
-    let steps = input::stair();
+    let steps = input::steps();
     assert!(
-        !steps || (town && letter != "N"),
+        steps.is_none() || (town && letter != "N"),
         "the steps belong to a town with a hill"
     );
     let hill = std::env::var("CATHEDRAL_TERRAIN_HILL").ok();
     assert!(
         hill.is_none() || (town && letter == "A"),
         "a steeper hill is made from the town on A"
+    );
+    assert!(
+        hill.is_none() || steps.is_none(),
+        "the steps are counted for the climb in A and B"
     );
     let lit = input::lit();
     assert!(lit.is_none() || town, "the light is for a whole city");
@@ -596,7 +600,7 @@ fn private_street_host() {
         lanterns.is_none() || wanted == "N-stad",
         "the lanterns hang over the flat town"
     );
-    eprintln!("M2_HOST {wanted} steps={steps} hill={hill:?} lit={lit:?}");
+    eprintln!("M2_HOST {wanted} steps={steps:?} hill={hill:?} lit={lit:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
     let nav = city::navigation();
