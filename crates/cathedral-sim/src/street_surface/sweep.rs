@@ -88,65 +88,6 @@ impl Column {
         }
         Ok(&self.z[i..=j])
     }
-
-    // Near a nearly vertical pad side the columns can be centimetres
-    // apart. An unmatched cut half a metre up the next column then
-    // makes an obtuse triangle and amplifies tiny height differences.
-    // Merge projected ordinates in order, preserving every existing cut.
-    fn match_cuts(
-        &mut self,
-        other: &Self,
-        plan: &Plan<'_>,
-        axis: usize,
-        points: &mut usize,
-    ) -> Result<()> {
-        let dx = (self.x - other.x).abs();
-        let reach = 0.5 * plan.patch.spacing_m;
-        if dx >= reach || self.z.len() < 2 {
-            return Ok(());
-        }
-        let mut merged = Vec::new();
-        let (mut next, mut copied) = (0, 0);
-        for &v in &other.z {
-            while next < self.z.len() && self.z[next] <= v {
-                next += 1;
-            }
-            if next == self.z.len() {
-                break;
-            }
-            if next == 0 {
-                continue;
-            }
-            let lo = self.z[next - 1].max(merged.last().copied().unwrap_or(f64::NEG_INFINITY));
-            let hi = self.z[next];
-            if (v - lo).min(hi - v) <= dx.max(COINCIDENT)
-                || rounded(lo) >= rounded(v)
-                || rounded(v) >= rounded(hi)
-            {
-                continue;
-            }
-            let p = if axis == 0 { [self.x, v] } else { [v, self.x] };
-            if !plan
-                .approaches
-                .iter()
-                .any(|landing| landing.match_cut(p, reach))
-            {
-                continue;
-            }
-            if *points >= MAX_POINTS {
-                return Err(plan.error(ErrorKind::Capacity).at(p));
-            }
-            *points += 1;
-            merged.extend_from_slice(&self.z[copied..next]);
-            merged.push(v);
-            copied = next;
-        }
-        if !merged.is_empty() {
-            merged.extend_from_slice(&self.z[copied..]);
-            self.z = merged;
-        }
-        Ok(())
-    }
 }
 
 /// A tie takes the diagonal from the low left corner to the high right one.
@@ -249,18 +190,6 @@ pub(super) fn generate(plan: &Plan<'_>, edges: &Edges<'_>) -> Result<Draft> {
             return Err(plan.error(ErrorKind::Capacity));
         }
         cols.push(Column { x, z });
-    }
-    // These are two bounded passes, before the union of boundary cuts.
-    // An inserted point can therefore never leave a T-junction.
-    if !plan.approaches.is_empty() {
-        for i in 1..cols.len() {
-            let (left, right) = cols.split_at_mut(i);
-            right[0].match_cuts(&left[i - 1], plan, axis, &mut points)?;
-        }
-        for i in (1..cols.len()).rev() {
-            let (left, right) = cols.split_at_mut(i);
-            left[i - 1].match_cuts(&right[0], plan, axis, &mut points)?;
-        }
     }
     let mut faces = Vec::new();
     let mut active = Vec::new();
