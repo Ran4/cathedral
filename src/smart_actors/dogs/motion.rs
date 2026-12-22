@@ -969,7 +969,7 @@ mod tests {
                     (sync_dogs, drive_dog_bodies, animate_dog_gait).chain(),
                 );
             if hill {
-                app.insert_resource(crate::ground::Ground::on(climb));
+                app.insert_resource(Ground::on(climb));
             }
             let stand = Vec3::new(0.0, -FRAME_Y, 0.0);
             app.world_mut().resource_mut::<DogInbox>().0.insert(
@@ -1006,6 +1006,19 @@ mod tests {
                 let nose = root.rotation * Vec3::NEG_Z;
                 assert!((nose.y / -nose.z - 0.2).abs() < 1e-5, "{nose}");
                 assert!((0.025..0.035).contains(&deep), "{gaps:?}");
+                // The street falls instead: the dog nods, and does not step round.
+                app.insert_resource(Ground::on(move |at| -climb(at)));
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+                app.update();
+                let (root, gait) = app
+                    .world_mut()
+                    .query::<(&Transform, &DogGait)>()
+                    .single(app.world())
+                    .unwrap();
+                assert!((root.rotation * Vec3::NEG_Z).y < -0.1);
+                assert_eq!((gait.animation.turn_phase, gait.blend), (0.0, 0.0));
             } else {
                 assert_eq!(*root, Transform::from_translation(stand));
                 assert!(deep < 0.0, "{gaps:?}");

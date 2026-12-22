@@ -472,8 +472,8 @@ fn short_frames_halts_and_a_world_change_do_not_replay_the_drive() {
     assert!(file.drive.is_none());
 }
 
-/// Two pigs at the River Gate and at the top of the Tallage, and one still behind the
-/// wall. In the level city they stand where they always have.
+/// Two pigs, one at the River Gate and one on the slope by the doctor's, with the others
+/// still behind the wall. In the level city they stand where they always have.
 #[test]
 fn the_file_is_drawn_on_the_street_of_its_city() {
     for city in [City::Level, City::Terraces] {
@@ -486,7 +486,11 @@ fn the_file_is_drawn_on_the_street_of_its_city() {
             .add_systems(Startup, model::setup)
             .add_systems(Update, show_pigs);
         let mut drive = Drive::new(post("The River Gate"));
-        for (pig, place) in drive.pigs.iter_mut().zip(["The River Gate", "The Tallage"]) {
+        for (pig, place) in drive
+            .pigs
+            .iter_mut()
+            .zip(["The River Gate", "Doctor Ferrant's house"])
+        {
             pig.at = post(place);
             pig.way = Way::InFile;
         }
@@ -505,13 +509,18 @@ fn the_file_is_drawn_on_the_street_of_its_city() {
             .collect();
         assert_eq!(found.len(), 2);
         found.sort_by(|a, b| a.translation.x.total_cmp(&b.translation.x));
-        for (root, at) in found.iter().zip(wanted) {
+        let mut slopes = Vec::new();
+        for (root, &at) in found.iter().zip(&wanted) {
             let street = ground.y(at.xz());
             assert_eq!(root.translation, Vec3::new(at.x, street - 0.035, at.z));
-            match city {
-                City::Level => assert_eq!(root.forward().y, 0.),
-                City::Terraces => assert!(street > 0.5, "{at}: {street}"),
-            }
+            let nose = root.forward();
+            slopes.push(nose.y / nose.xz().length());
+            assert!(city == City::Level || street > 0.5, "{at}: {street}");
+        }
+        let doctor = ground.rise(wanted[1].xz(), Vec2::X, 0.4 * 0.89);
+        match city {
+            City::Level => assert_eq!(slopes, [0., 0.]),
+            City::Terraces => assert!(doctor.abs() > 0.05 && (slopes[1] - doctor).abs() < 1e-4),
         }
     }
 }
