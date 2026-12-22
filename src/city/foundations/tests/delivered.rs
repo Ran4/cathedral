@@ -52,8 +52,8 @@ const SHORT: [&str; 26] = [
     "omb_i0086",
 ];
 
-/// House, edge and number of stretches that meet the ground. Every other wall
-/// is one whole stretch. The anchorhold stands in the side of the chapel.
+/// House, edge and number of stretches that meet the ground. The anchorhold
+/// stands in the side of the chapel. Only a terrace wall parts any other.
 const HIDDEN: [(&str, usize, usize); 4] = [
     ("named_anchorhold", 0, 1),
     ("named_anchorhold", 2, 1),
@@ -175,7 +175,7 @@ fn delivery(
     } else {
         (LOTS.to_vec(), Vec::new())
     };
-    let mut ground = street_ground(steps);
+    let mut ground = street_ground(profile, steps);
     let mut lots = attach(&lots, &ground);
     lots.retain(|lot| !in_a_yard(profile, &lot.building.id));
     let seated = |lot: &Lot| {
@@ -202,7 +202,8 @@ pub(in crate::city) fn picture_ground(
     let steps = crate::terrain_trial::input::steps();
     if profile == GroundProfile::Flat {
         let terrain = Terrain::new(profile).unwrap();
-        return deliver(&mut street_ground(steps), &[], terrain, &[], yards);
+        let mut ground = street_ground(profile, steps);
+        return deliver(&mut ground, &[], terrain, &[], yards);
     }
     delivery(profile, places, steps, yards).street
 }
@@ -212,6 +213,32 @@ fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain
     lines
         .map(|key| s.boundary(key.support, key.id).unwrap())
         .collect()
+}
+
+/// The middle of each part of a wall that no ground meets.
+fn gaps(ring: &[Xz], edge: usize, parts: &[(BoundaryKey, [Xz; 2])]) -> Vec<Xz> {
+    let [mut at, end] = [edge, (edge + 1) % ring.len()].map(|i| ring[i]);
+    let mut gaps = Vec::new();
+    for [from, to] in parts.iter().map(|part| part.1).chain([[end; 2]]) {
+        if geometry::len(geometry::sub(from, at)) > 1e-4 {
+            gaps.push(geometry::lerp(at, from, 0.5));
+        }
+        at = to;
+    }
+    gaps
+}
+
+/// The ground ends at both faces of a terrace wall, half a metre apart, and so does the
+/// base of a house where such a wall runs into it.
+fn in_a_terrace_wall(p: Xz) -> bool {
+    let near = |way: &[Xz]| {
+        let along = geometry::sub(way[1], way[0]);
+        let share = geometry::dot(along, geometry::sub(p, way[0])) / geometry::dot(along, along);
+        let at = geometry::lerp(way[0], way[1], share.clamp(0., 1.));
+        geometry::len(geometry::sub(p, at)) < 1.
+    };
+    let walls = cathedral_sim::terrain::walls().iter();
+    walls.flat_map(|line| line.windows(2)).any(near)
 }
 
 /// The tallest base that a house may show.
@@ -233,11 +260,22 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
 
     println!("T2B_STREET\thouse\tfloor\tlanding\tground\tbase\tfit");
     let (mut hidden, mut short, mut tall, mut faults) = (vec![], vec![], vec![], vec![]);
-    let (mut widest, mut tallest) = (0_f64, 0_f64);
+    let (mut widest, mut tallest, mut parted) = (0_f64, 0_f64, 0);
     for (lot, p) in lots.iter().zip(plans) {
         let id = lot.building.id.as_str();
-        let parts = lot.shown.iter();
-        hidden.extend(parts.map(|(edge, parts)| (id, *edge, parts.len())));
+        let ring: Vec<Xz> = lot
+            .building
+            .polygon
+            .iter()
+            .map(|p| p.map(f64::from))
+            .collect();
+        for (edge, parts) in &lot.shown {
+            if gaps(&ring, *edge, parts).into_iter().all(in_a_terrace_wall) {
+                parted += 1;
+            } else {
+                hidden.push((id, *edge, parts.len()));
+            }
+        }
         let alone = Lot {
             facing: Vec::new(),
             ..lot.clone()
@@ -279,13 +317,14 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         );
     }
     println!(
-        "T2B_TOTAL\thouses {}\tfaults {}\ttallest base {tallest:.3}\twidest joint {widest:.7}",
+        "T2B_TOTAL\thouses {}\tfaults {}\tparted walls {parted}\ttallest base {tallest:.3}\twidest joint {widest:.7}",
         plans.len(),
         faults.len()
     );
     hidden.sort_unstable();
     short.sort_unstable();
     tall.sort_unstable();
+    assert!(parted > 0, "no house meets a terrace wall");
     assert!(faults.is_empty(), "{faults:#?}");
     assert_eq!(hidden, HIDDEN);
     assert_eq!(short, SHORT);

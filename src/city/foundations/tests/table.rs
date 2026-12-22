@@ -20,7 +20,7 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     let ids: BTreeSet<&str> = CITY.buildings.iter().map(|b| b.id.as_str()).collect();
     assert!(places.keys().map(String::as_str).eq(ids));
 
-    let street = street_ground(None);
+    let street = street_ground(GroundProfile::City, None);
     let off = |profile| {
         let terrain = Terrain::new(profile).unwrap();
         let far = |lot: &&Lot| {
