@@ -1,5 +1,4 @@
 use super::*;
-use cathedral_sim::terrain::{Profile as Model, Terrain};
 
 // Authored openings: hand, centre Z. Links are local even where the saved
 // travel graph has no route along a ramp.
@@ -13,8 +12,17 @@ const OPENINGS: [(bool, f64); 7] = [
     (false, -198.3),
 ];
 
-fn ramp(west: bool, z: f64, model: Model, extra_east_strip: bool) -> Fixture {
-    let terrain = Terrain::new(model).unwrap();
+/// What a ramp stands on. The terraced city has a wall where those on the west side are,
+/// so only the others stand on its ground.
+fn lands(west: bool) -> Vec<(&'static str, Land)> {
+    let mut lands = vec![("level", level as Land), ("slope", slope as Land)];
+    if !west {
+        lands.push(("terraces", terraces as Land));
+    }
+    lands
+}
+
+fn ramp(west: bool, z: f64, land: Land, extra_east_strip: bool) -> Fixture {
     let (a, b, side) = if west {
         (-218.35, -220.175, -1.)
     } else if extra_east_strip {
@@ -84,17 +92,17 @@ fn ramp(west: bool, z: f64, model: Model, extra_east_strip: bool) -> Fixture {
             links: &links,
             pads: &[],
         },
-        |q| terrain.sample(q),
+        |q| Some(land(q)),
     )
     .unwrap();
     Fixture::new(mesh, CollisionWorld::default())
 }
 
 #[test]
-fn all_seven_local_ramps_have_real_two_way_footing_on_a_b_and_flat() {
-    for model in [Model::A, Model::B, Model::Flat] {
-        for (west, z) in OPENINGS {
-            let f = ramp(west, z, model, false);
+fn all_seven_local_ramps_have_real_two_way_footing() {
+    for (west, z) in OPENINGS {
+        for (name, land) in lands(west) {
+            let f = ramp(west, z, land, false);
             let scene = f.scene();
             let (source, top) = if west {
                 (-217.5, -220.8)
@@ -115,9 +123,9 @@ fn all_seven_local_ramps_have_real_two_way_footing_on_a_b_and_flat() {
             assert_eq!(back.foot.support, ROAD);
             assert_eq!(back.at, start.at);
             let (up, air) = walk_leg(&scene, start, goal, controller::RUN_SPEED);
-            assert_eq!(air, 0, "{model:?} {z}");
+            assert_eq!(air, 0, "{name} {z}");
             let (returning, air) = walk_leg(&scene, up, start.at.xz(), controller::WALK_SPEED);
-            assert_eq!(air, 0, "{model:?} {z}");
+            assert_eq!(air, 0, "{name} {z}");
             assert_eq!(returning.at, start.at);
         }
     }
@@ -128,14 +136,14 @@ fn cut_edge_4538_leaves_the_ramp_side_but_the_upper_turn_is_clear() {
     let [p, q, r] = [461, 462, 463].map(pilot::node);
     let a = vec2(-220.575, 153.975);
     let b = vec2(-220.575, 154.8125);
-    for model in [Model::A, Model::B, Model::Flat] {
-        let f = ramp(true, 152.9, model, false);
+    for (name, land) in lands(true) {
+        let f = ramp(true, 152.9, land, false);
         let scene = f.scene();
         let start = Pose::on(&scene, p, INCLINE);
         let next = start.to(&scene, q);
         assert_eq!(next.foot.support, INCLINE);
         let direct = next.walk(&scene, r - q, &mut Scratch::default());
-        assert!(direct.movement.contacts.blocked_z, "{model:?} {direct:?}");
+        assert!(direct.movement.contacts.blocked_z, "{name} {direct:?}");
         assert_eq!(direct.footing.unwrap().support, INCLINE);
         near(direct.movement.position.z, 154.4 - expansion().z, 0.00002);
         let upper = next.to(&scene, a);
@@ -241,11 +249,11 @@ fn cut_stone_blocks_automatic_steps_but_keeps_clear_jump_flight_and_fall() {
 /// the box. A flag must not consume speed, remove ground or block the trip.
 #[test]
 fn east_grade_flags_do_not_block_either_the_old_or_the_longer_proposed_ramp() {
-    for z in [-198.3, 215.1] {
-        for model in [Model::A, Model::B, Model::Flat] {
+    for z in [-198.3, 137.8, 215.1] {
+        for (name, land) in lands(false) {
             let mut max = [0.; 2];
             for extra in [false, true] {
-                let f = ramp(false, z, model, extra);
+                let f = ramp(false, z, land, extra);
                 let scene = f.scene();
                 let mut scratch = Scratch::default();
                 let mut flagged = false;
@@ -266,15 +274,15 @@ fn east_grade_flags_do_not_block_either_the_old_or_the_longer_proposed_ramp() {
                     assert_eq!(up.to(&scene, before.at.xz()).at, before.at);
                 }
                 assert_eq!(flagged, max[usize::from(extra)] > 0.16);
-                if extra || model == Model::Flat {
+                if extra || name == "level" {
                     assert!(!flagged);
                 }
-                if !extra && model == Model::B && z < 0. {
+                if !extra && name == "slope" {
                     assert!(flagged);
                 }
             }
-            assert!(max[1] < max[0], "{z} {model:?} {max:?}");
-            eprintln!("Cut east z={z} {model:?} gradient norm, baseline and third strip {max:?}");
+            assert!(max[1] < max[0], "{z} {name} {max:?}");
+            eprintln!("Cut east z={z} {name} gradient norm, baseline and third strip {max:?}");
         }
     }
 }

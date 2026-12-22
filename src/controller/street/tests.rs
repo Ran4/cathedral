@@ -239,7 +239,8 @@ fn nobody_falls_from_a_stair_along_a_wall() {
             let y = game.streets().land.y(foot);
             game.put(Vec3::new(foot.x, y + 1.0, foot.y));
             game.rest();
-            game.go(place(0.3, 0.3), false, |_, _| {});
+            // Past the post, which stands on the first treads at the open side.
+            game.go(place(0.3, -0.25), false, |_, _| {});
             // First up the flight, then into the corner of the landing and along its end.
             let end = flight.heights[1][0] as f32;
             for (way, steps) in [
@@ -288,7 +289,8 @@ fn whoever_is_put_where_nobody_can_be_ends_up_on_the_street() {
             let (at, stands) = game.rest();
             let over = game.over(at);
             eprintln!("WALK_PUT {plan} y={y:.2} -> {at} over={over:.3}");
-            assert!(stands && over > -0.1, "{plan} at {y}: {at}");
+            // On the street, and not on a stall or a wall beside the house.
+            assert!(stands && (-0.1..0.3).contains(&over), "{plan} at {y}: {at}");
             // A body that is refused every step hangs there too.
             assert_eq!(game.streets().refused[0], 0, "{plan} at {y}: {at}");
             let solids = game.0.world().resource::<CollisionWorld>();
@@ -355,8 +357,8 @@ fn a_crowd_walks_about(bodies: usize) {
     let mut game = Game::terraces();
     let nav = crate::city::terrain_trial::navigation();
     let mut dice = Dice(19);
-    // Where the middle of a body is over the next step of a stair, its feet are still on the
-    // last one.
+    // On a stair the sim has a slope from the street below to the one above, and the treads
+    // can lie a little under it.
     let deepest = -STEP_UP_M - 0.03;
     let (mut steps, mut lowest, mut lost) = (0, (0.0_f32, Vec3::ZERO), Vec::new());
     for _ in 0..bodies {

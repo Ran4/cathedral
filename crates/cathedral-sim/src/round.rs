@@ -8383,7 +8383,7 @@ const ROAD_RETURN_PRESSURE: &str =
     "system: the road party is leaving — you must go to the gate; excuse yourself.";
 /// Why an errand of a road party's merchant ends as soon as it is begun: his wagon goes
 /// where he does ([`cart_road::path`]).
-const WAGON_REFUSES: &str = "Your wagon cannot take the steps on the way there.";
+const WAGON_REFUSES: &str = "Your wagon cannot go there and home again without steps.";
 /// A round leg or a lamp beat that came due while its owner was held in talk:
 /// the bell of a new office rang mid-conversation ([`run_ladder`]). It names no
 /// destination, because the leg that came due may be the walk home to dinner.

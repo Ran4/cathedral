@@ -1,5 +1,10 @@
 use super::*;
-use crate::{WALK_Y, nav::Edge, rooms::ROOMS_JSON, terrain::walls};
+use crate::{
+    WALK_Y,
+    nav::Edge,
+    rooms::ROOMS_JSON,
+    terrain::{shoulders, walls},
+};
 
 /// From one foot to the next: a riser, on a slope as steep as a stair.
 pub(crate) const STEP_M: f64 = 0.27;
@@ -101,6 +106,36 @@ fn the_open_ground_ends_before_the_walls() {
             assert!(!nav.is_walkable(x, z), "{x} {z}");
         }
     }
+}
+
+/// The stones beside a stair are up to a metre and a half high. No open cell has its middle
+/// on one, unless a stair is there too.
+#[test]
+fn nobody_walks_on_the_stones_beside_a_stair() {
+    let (mut asked, mut open) = (0, [0; 2]);
+    let (city, level) = (city(), level());
+    let grid = city.grid();
+    for row in shoulders() {
+        let [xs, zs] = [0, 1].map(|k| row.outline.map(|corner| corner[k]));
+        let span = |of: [f64; 4], from: f64| {
+            let cell = |at: f64| ((at - from) / grid.cell_m) as usize;
+            let ends = of.iter().copied();
+            cell(ends.clone().fold(f64::MAX, f64::min))..=cell(ends.fold(f64::MIN, f64::max))
+        };
+        for r in span(zs, grid.z0) {
+            for c in span(xs, grid.x0) {
+                let (x, z) = grid.centre(r, c);
+                if row.holds([x, z]) && !stairs().iter().any(|stair| stair.holds([x, z])) {
+                    asked += 1;
+                    open[0] += usize::from(city.is_walkable(x, z));
+                    open[1] += usize::from(level.is_walkable(x, z));
+                }
+            }
+        }
+    }
+    assert_eq!(open[0], 0, "of {asked}");
+    // The same places are street in the level city.
+    assert!(open[1] >= 1000, "{open:?} of {asked}");
 }
 
 /// A walk that begins off the graph tries the nodes nearest as the crow flies. Beside a

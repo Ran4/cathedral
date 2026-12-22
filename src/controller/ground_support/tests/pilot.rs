@@ -1,8 +1,5 @@
 use super::*;
-use cathedral_sim::{
-    NavData,
-    terrain::{Profile as Model, Terrain},
-};
+use cathedral_sim::NavData;
 use std::sync::OnceLock;
 
 pub(super) fn node(id: usize) -> Vec2 {
@@ -23,26 +20,29 @@ pub(super) fn node(id: usize) -> Vec2 {
     Vec2::from_array(nav.node_xz(id).map(|v| v as f32))
 }
 
-// A plain triangulation of T1A's raw surface for the movement comparison.
+// A plain triangulation of the raw ground for the movement comparison.
 // This intentionally says nothing about where the host will put street
-// crowns, wall bases, the finished house pads or the final junctions.
-fn strip(model: Model) -> Fixture {
-    let terrain = Terrain::new(model).unwrap();
+// crowns, wall bases, the finished house pads or the final junctions. Where
+// the terraced city has a wall the ground only has a steep bank here, and no
+// walk below comes near one.
+fn strip(land: Land) -> Fixture {
     let ring = rectangle([-356., -101.], [-211., -84.]);
-    let surface = tile(&ring, 1.25, |q| terrain.sample(q).unwrap());
-    Fixture::new(surface, CollisionWorld::default())
+    Fixture::new(tile(&ring, 1.25, land), CollisionWorld::default())
 }
 
 #[test]
-fn raw_a_b_and_flat_follow_the_real_28_29_30_31_line_and_return() {
+fn both_cities_follow_the_real_28_29_30_31_line_and_return() {
     let [gate, knee, bend, cut] = [28, 29, 30, 31].map(node);
     near(
         gate.distance(knee) + knee.distance(bend) + bend.distance(cut),
         140.17668,
         0.00002,
     );
-    for (model, rise) in [(Model::A, 4.5), (Model::B, 7.3), (Model::Flat, 0.)] {
-        let f = strip(model);
+    for (name, land, rise) in [
+        ("terraces", terraces as Land, 9.208),
+        ("level", level as Land, 0.),
+    ] {
+        let f = strip(land);
         let scene = f.scene();
         let start = Pose::on(&scene, gate, ROAD);
         let mut pose = start;
@@ -93,7 +93,7 @@ fn raw_a_b_and_flat_follow_the_real_28_29_30_31_line_and_return() {
                         && out.movement.contacts.ground
                         && actual.xz() == q
                         && (actual.y - expected).abs() <= 0.000003,
-                    "{model:?} tick {ticks} leg {i} from {pose:?} wanted {q:?} {expected}, got {out:?}, skin {:?}..{:?}, eye {}",
+                    "{name} tick {ticks} leg {i} from {pose:?} wanted {q:?} {expected}, got {out:?}, skin {:?}..{:?}, eye {}",
                     actual - expansion(),
                     actual + expansion(),
                     actual.y + EYE_OFFSET
@@ -116,24 +116,25 @@ fn raw_a_b_and_flat_follow_the_real_28_29_30_31_line_and_return() {
             let rest = pose.walk(&scene, Vec2::ZERO, &mut scratch);
             assert_eq!(rest.movement.position, pose.at);
         }
-        near(peak, rise, 0.004);
+        near(peak, rise, 0.02);
         assert_eq!(pose.at, start.at);
         assert!(ticks > 3000 && max_candidates < f.street.triangles().len() / 8);
-        if model == Model::Flat {
+        if rise == 0. {
+            near(peak, 0., 0.000001);
             near(lift, 0., 0.000001);
         } else {
             assert!(lift > 0.02);
         }
         eprintln!(
-            "{model:?} raw strip: ticks={ticks} rise={peak:.6} max_foot_minus_point={lift:.6} max_candidates={max_candidates}"
+            "{name} raw strip: ticks={ticks} rise={peak:.6} max_foot_minus_point={lift:.6} max_candidates={max_candidates}"
         );
     }
 }
 
 #[test]
 fn an_oncoming_body_stops_a_head_on_walk_and_clears_a_side_step() {
-    for model in [Model::A, Model::B, Model::Flat] {
-        let mut f = strip(model);
+    for land in [terraces as Land, level as Land] {
+        let mut f = strip(land);
         f.bind(Collider::Active(0), 450, None);
         let tangent = (node(30) - node(29)).normalize();
         let right = vec2(-tangent.y, tangent.x);

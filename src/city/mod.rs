@@ -405,7 +405,10 @@ fn build_city(
     let ground = |at: Vec2| trial.map_or(0.0, |view| view.ground(at));
     let lift = |id: &str| trial.map_or(0.0, |view| view.town_lift(id));
     let landing = |id: &str| trial.and_then(|view| view.town_landing(id));
-    let plan = plan::load();
+    let mut plan = plan::load();
+    if let Some(view) = trial {
+        view.arrange(&mut plan.fixtures);
+    }
     commands.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
     let doors = door_edges();
     // A tower or shop may support the walk, but its working street door
@@ -637,14 +640,6 @@ fn build_city(
             &mut collision_world,
             &ground,
             &lift,
-        );
-        #[cfg(test)]
-        terrace_wall::trial::build(
-            &mut commands,
-            &mut meshes,
-            &city_materials,
-            &mut collision_world,
-            &|at| ground(at) + view.bank(at),
         );
         if view.profile == cathedral_sim::terrain::Profile::City {
             terrace_wall::town::build(

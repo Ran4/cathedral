@@ -208,6 +208,16 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     };
     let flat = shared(places(Profile::Flat));
     let raised = shared(places(Profile::City));
+    let view = View::town(Profile::City, false);
+    // A stall can have another place there, with its goods and its awning.
+    let level = plan::load().fixtures;
+    let mut terraced = level.clone();
+    view.arrange(&mut terraced);
+    let place = |at: Vec2| {
+        let mut both = level.iter().zip(&terraced);
+        let found = both.find(|(stall, _)| Vec2::from_array(stall.position) == at);
+        found.map_or(at, |(_, stall)| Vec2::from_array(stall.position))
+    };
     for (name, before) in &flat {
         // A terrace wall shuts the only kerb break in this part of the Cut.
         if name == "The Cut kerb marking [-2,-1]" {
@@ -219,7 +229,7 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         for (a, b) in before.iter().zip(after) {
             // The ropewalk's lines reach past their end posts along the
             // slope. That moves the middle of the end pieces a hair.
-            let moved = a.xz().distance(b.xz());
+            let moved = place(a.xz()).distance(b.xz());
             assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
         }
     }
@@ -227,7 +237,6 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         let walls = name.starts_with("Terrace");
         assert!(walls || name.starts_with("House footings"), "{name} is new");
     }
-    let view = View::town(Profile::City, false);
     let on_ground = |at: Vec3| view.ground(at.xz());
     let on_house = |id: &'static str| {
         let lift = view.town_lift(id);
