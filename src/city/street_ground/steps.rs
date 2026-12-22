@@ -39,6 +39,8 @@ const BESIDE_M: f64 = 0.03;
 /// than the second a house, a wall or a landing is there instead.
 const PLACES: usize = 17;
 const MEETS_M: f64 = 0.25;
+/// Along the sides of a stair the street is asked about this often.
+const EDGE_M: f64 = 0.25;
 /// A stair in a street has the street at its sides, no farther below than this.
 const OPEN_M: f32 = 0.35;
 /// The stones along its sides: how wide, how far in over the treads, how far over the
@@ -245,6 +247,29 @@ fn raise(out: &mut StepStone, number: usize, stair: &Stair, street: &dyn Fn(Vec2
             let top = flight.top(step, stair.reach(up)[k]) as f32 + PAVING_M - SLAB_M;
             let foot = [a, b].map(|(along, reach)| corner(along, reach[k]));
             panel(&mut out.sides, foot, [top; 2]);
+        }
+    }
+    // The street beside it can be the higher one. Its edge has nothing under it, so it
+    // gets a side of its own.
+    let count = (long / EDGE_M).ceil() as u32;
+    for (k, out_m) in [-BESIDE_M, BESIDE_M].into_iter().enumerate() {
+        let beside = |i: u32| {
+            let along = long * f64::from(i) / f64::from(count);
+            let side = stair.reach(along / long)[k];
+            let at = along.clamp(BESIDE_M, long - BESIDE_M);
+            let at = axis.at(at, side + out_m).map(|v| v as f32);
+            let edge = street(Vec2::from_array(at));
+            let higher = edge > stair.at(along / long, side) as f32;
+            (corner(along, side), edge, higher)
+        };
+        for i in 0..count {
+            // The foot goes to the right for whoever is on the stair.
+            let places = if k == 0 { [i, i + 1] } else { [i + 1, i] };
+            let ends = places.map(&beside);
+            if ends.iter().any(|&(_, _, higher)| higher) {
+                let feet = ends.map(|(foot, _, _)| foot);
+                panel(&mut out.sides, feet, ends.map(|(_, edge, _)| edge));
+            }
         }
     }
     // And below the first slab and the last, where the street falls away at a corner.
