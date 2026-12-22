@@ -314,6 +314,18 @@ impl StreetGround {
         &self.ramps
     }
 
+    /// Level ground under the monuments. `build` makes a pad of each, with its
+    /// `reach_m` as the blend, and weighs it together with the other pads.
+    pub fn levels(&self) -> &[Platform; 3] {
+        &self.levels
+    }
+
+    /// Put the stations of a foundation on a wall, as in
+    /// `CityGround::refine_wall`. The bank and the ramps stay as they are.
+    pub fn refine_wall(&mut self, id: u32, stations: &[Xz]) -> Result<(), SurfaceError> {
+        self.city.refine_wall(id, stations)
+    }
+
     /// The one surface of the city. `terrain` gives the regional ground as
     /// height and slopes. `others` has the rest: the edges of the river side
     /// with its own patches and links, and the pads of the houses and gates.
