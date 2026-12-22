@@ -5,24 +5,33 @@ Usage: perf_stages.py [--program BINARY] [--place TEXT] [--rows N] SESSION [SESS
 
 SESSION is a session directory with perf_stages.jsonl. A second one is set beside the
 first, with the difference. Windows from before the first `tp` of a drive are left out.
---place keeps only the windows from the first `tp` with this text to the next one.
+--place "5 3 -176" keeps only the windows from that `tp` to the next one.
 
-BINARY is the program that made the sessions. Its symbols name the systems, so it must be
-the very same build. Without it they are only numbers. Needs nm and readelf.
+BINARY is the program that made the sessions, the very same build. Its symbols name most of
+the systems. Of some it only shows which function of the game they call, or what they may
+be, and "place 7" is the eighth system that was added to its schedule. Needs nm and
+readelf.
 """
 
 import argparse
 import json
 import re
+import struct
 import subprocess
 from pathlib import Path
 
 KNOWN = "4perf7systems9time_each17h"
+# The place of `System::run_unsafe` among the methods of a system, after three words about
+# its type.
+RUN = 10 * 8
 
 
 def read(session: Path, place: str | None) -> tuple[dict | None, list[dict]]:
     """The list of systems, if there is one, and the windows that count."""
-    lines = [json.loads(line) for line in (session / "perf_stages.jsonl").open()]
+    path = session / "perf_stages.jsonl"
+    if not path.exists():
+        raise SystemExit(f"{session.name} has no {path.name}")
+    lines = [json.loads(line) for line in path.open()]
     table = next((line for line in lines if "time_each" in line), None)
     windows = [line for line in lines if "stages" in line]
     log = [json.loads(line) for line in (session / "logs.jsonl").open()]
@@ -32,9 +41,9 @@ def read(session: Path, place: str | None) -> tuple[dict | None, list[dict]]:
         return table, windows
     first = 0
     if place:
-        there = [i for i, row in enumerate(moves) if place in row["message"]]
+        there = [i for i, row in enumerate(moves) if f"tp {place} " in row["message"] + " "]
         if not there:
-            raise SystemExit(f"{session.name}: no tp with {place!r}")
+            raise SystemExit(f"{session.name}: no tp {place}")
         first = there[0]
     start, end = moves[first]["ts_ms"], float("inf")
     if place and first + 1 < len(moves):
@@ -75,35 +84,94 @@ def named(symbol: str) -> str:
     kinds = r"(?:FunctionSystem|ExclusiveFunctionSystem)<"
     lists = [arguments(symbol[found.end() :]) for found in re.finditer(kinds, symbol)]
     functions = [found[-1] for found in lists if found]
-    return " | ".join(functions)[:120] or symbol[-80:]
+    return " | ".join(functions)[:160] or symbol[-80:]
 
 
-def names(program: Path, table: dict) -> list[str]:
-    """The first method of every system drops it, and that symbol has the name of its type."""
-    symbols, base = {}, None
-    listing = subprocess.run(["nm", program], capture_output=True, text=True, check=True)
-    for line in listing.stdout.splitlines():
-        address, _, symbol = line.rpartition(" ")
-        if KNOWN in symbol:
-            base = table["time_each"] - int(address.split()[0], 16)
-        elif "drop_in_place" in symbol:
-            symbols[int(address.split()[0], 16)] = symbol
-    if base is None:
-        raise SystemExit(f"{program} has no perf::systems::time_each")
-    wanted = {row["methods"] - base for row in table["systems"]}
-    drops = {}
-    command = ["readelf", "-rW", program]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as relocations:
-        for line in relocations.stdout:
+class Program:
+    """The functions of a program, and the words in it that point somewhere."""
+
+    def __init__(self, path: Path):
+        self.symbols: dict[int, list[str]] = {}
+        self.sizes: dict[int, int] = {}
+        self.words: dict[int, int] = {}
+        for line in tool("nm", "-S", path):
+            parts = line.split()
+            if len(parts) == 4:
+                address = int(parts[0], 16)
+                self.symbols.setdefault(address, []).append(parts[3])
+                self.sizes[address] = int(parts[1], 16)
+        for line in tool("readelf", "-rW", path):
             parts = line.split()
             if len(parts) == 4 and parts[2] == "R_X86_64_RELATIVE":
-                place = int(parts[0], 16)
-                if place in wanted:
-                    drops[place] = int(parts[3], 16)
-    found = [symbols.get(drops.get(row["methods"] - base)) for row in table["systems"]]
-    if not any(found):
-        raise SystemExit(f"{program} is not the build that made the session")
-    return [named(symbol) if symbol else "?" for symbol in found]
+                self.words[int(parts[0], 16)] = int(parts[3], 16)
+        text = next(line for line in tool("readelf", "-SW", path) if " .text " in line)
+        address, offset = text.split(" .text ")[1].split()[1:3]
+        self.shift = int(offset, 16) - int(address, 16)
+        self.file = path.open("rb")
+        # All systems by what drops them. The compiler makes one function of two alike, and
+        # then its name is that of only one of them.
+        self.dropped: dict[int, set[int]] = {}
+        for place, target in self.words.items():
+            if any("10run_unsafe17h" in symbol for symbol in self.symbols.get(target, [])):
+                drop = self.words.get(place - RUN)
+                if drop is not None:
+                    self.dropped.setdefault(drop, set()).add(target)
+
+    def calls(self, function: int) -> list[int]:
+        """The functions that it calls, near ones and those by way of a table."""
+        self.file.seek(function + self.shift)
+        code = self.file.read(self.sizes.get(function, 0))
+        found = []
+        for i in range(len(code) - 5):
+            if code[i] in (0xE8, 0xE9):
+                [step] = struct.unpack_from("<i", code, i + 1)
+                found.append(function + i + 5 + step)
+            elif code[i] == 0xFF and code[i + 1] in (0x15, 0x25):
+                [step] = struct.unpack_from("<i", code, i + 2)
+                found.append(self.words.get(function + i + 6 + step))
+        return [target for target in found if target in self.symbols]
+
+    def own(self, function: int, deeper: int = 1) -> set[str]:
+        """The functions of the game that it calls, past the shells of the engine."""
+        found = set()
+        for target in self.calls(function):
+            for symbol in self.symbols[target]:
+                if game := re.match(r"_ZN13cathedralbevy((?:\d+[A-Za-z]\w*)+?)17h", symbol):
+                    found.add("::".join(re.split(r"\d+", game[1])[1:]))
+                elif deeper and re.search(r"call_(mut|once|inner)|SystemParamFunction", symbol):
+                    found |= self.own(target, deeper - 1)
+        return found
+
+    def name(self, methods: int) -> str:
+        """Of the system with these methods: sure, or at least where to look."""
+        drop, run = self.words.get(methods), self.words.get(methods + RUN)
+        symbols = [symbol for symbol in self.symbols.get(drop, []) if "drop_in_place" in symbol]
+        if len(symbols) == 1 and len(self.dropped.get(drop, ())) == 1:
+            return named(symbols[0])
+        calls = self.own(run) if run in self.symbols else set()
+        if calls:
+            return "calls " + " and ".join(sorted(calls)[:3])
+        return "perhaps " + " or ".join(named(symbol) for symbol in symbols[:3]) if symbols else "?"
+
+
+def tool(*command) -> list[str]:
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()
+
+
+def names(path: Path, table: dict) -> list[str]:
+    program = Program(path)
+    known = [a for a, symbols in program.symbols.items() if any(KNOWN in s for s in symbols)]
+    if not known:
+        raise SystemExit(f"{path} has no perf::systems::time_each")
+    base = table["time_each"] - known[0]
+    methods = [row["methods"] - base for row in table["systems"]]
+    runs = [program.symbols.get(program.words.get(place + RUN), [""])[0] for place in methods]
+    if base % 4096 or not all("run_unsafe" in run for run in runs):
+        raise SystemExit(f"{path} is not the build that made the session")
+    found = [program.name(place) for place in methods]
+    unsure = sum(name.startswith(("calls ", "perhaps ", "?")) for name in found)
+    print(f"{len(found)} systems, {unsure} without a sure name")
+    return found
 
 
 def labels(table: dict, program: Path | None) -> list[str]:
@@ -111,13 +179,12 @@ def labels(table: dict, program: Path | None) -> list[str]:
     seen: dict = {}
     out = []
     for number, row in enumerate(table["systems"]):
-        name = who[number] if who else "?"
-        if name == "?":
-            name = f"number {row['place']}"
-        name = f"{row['schedule']}: {name}"
+        name = f"{row['schedule']}: {who[number] if who else '?'}"
+        if name.split(": ", 1)[1].startswith(("calls ", "perhaps ", "?")):
+            name += f" (place {row['place']})"
         # The same system can be there twice.
         seen[name] = seen.get(name, 0) + 1
-        out.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
+        out.append(name if seen[name] == 1 else f"{name} (again, {seen[name]})")
     return out
 
 
@@ -164,7 +231,7 @@ def main() -> None:
     for session in options.sessions:
         table, windows = read(session, options.place)
         if not windows:
-            raise SystemExit(f"{session.name}: no whole window of five seconds there")
+            raise SystemExit(f"{session.name}: no whole window there")
         frames = sum(window["frames"] for window in windows)
         seconds = sum(window["to"] - window["from"] for window in windows)
         cpu = sum(window["cpu"] * window["frames"] for window in windows) / frames
@@ -180,6 +247,8 @@ def main() -> None:
             systems.append(
                 mean([(w["frames"], {who[n]: rest for n, *rest in w["systems"]}) for w in windows])
             )
+    if systems and len(systems) < len(options.sessions):
+        print("Only one of them timed its systems, which costs a little: do not compare.")
     show("ms a frame by schedule", stages, 0, options.rows)
     if len(systems) == len(options.sessions):
         columns = "wall, its own processor, runs"

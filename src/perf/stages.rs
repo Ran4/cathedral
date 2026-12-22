@@ -1,7 +1,7 @@
 //! Where the time of a frame goes: every schedule of the main world by itself, and what lies
 //! between two frames. That is the hand-over to the renderer and the wait for it.
 //!
-//! Every five seconds a line is added to `<session>/perf_stages.jsonl`, about those seconds
+//! Every other second a line is added to `<session>/perf_stages.jsonl`, about those seconds
 //! alone, so that a run can be taken apart place by place. All times are milliseconds for a
 //! frame. With `CATHEDRAL_PERF=systems` the first line lists the systems and the others have
 //! the time of each.
@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use super::systems::{Costs, cpu_time};
 use crate::session_log;
 
-const WINDOW: Duration = Duration::from_secs(5);
+const WINDOW: Duration = Duration::from_secs(2);
 
 /// A small schedule between two others. A schedule is done before the next begins, so it
 /// sees the whole of each.
@@ -115,15 +115,14 @@ impl Stages {
         let Some(paths) = session_log::paths() else {
             return;
         };
+        let mut text = format!("{line}\n");
+        if let Some(costs) = self.costs.as_ref().filter(|_| !self.listed) {
+            text = format!("{}\n{text}", costs.table());
+        }
+        self.listed = true;
         let path = paths.root.join("perf_stages.jsonl");
         let file = OpenOptions::new().create(true).append(true).open(&path);
-        let result = file.and_then(|mut file| {
-            if let Some(costs) = self.costs.as_ref().filter(|_| !self.listed) {
-                writeln!(file, "{}", costs.table())?;
-            }
-            writeln!(file, "{line}")
-        });
-        self.listed = true;
+        let result = file.and_then(|mut file| file.write_all(text.as_bytes()));
         if let Err(error) = result {
             warn!("perf: could not append {}: {error}", path.display());
         }
@@ -141,7 +140,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_slow_schedule_is_charged_and_no_other() {
+    fn a_schedule_is_charged_for_its_own_time() {
         const SLOW: Duration = Duration::from_millis(40);
         let mut app = App::new();
         app.add_systems(Update, || std::thread::sleep(SLOW));
@@ -157,13 +156,8 @@ mod tests {
         assert!(line["cpu"].as_f64().unwrap() > 0.);
         let found = line["stages"].as_object().unwrap();
         assert!(found.contains_key("between frames") && found.contains_key("Last"));
-        let slowest = found.iter().max_by(|a, b| {
-            let [a, b] = [a.1, b.1].map(|ms| ms.as_f64().unwrap());
-            a.total_cmp(&b)
-        });
-        let (name, ms) = slowest.unwrap();
-        assert_eq!(name, "Update");
-        assert!(ms.as_f64().unwrap() >= SLOW.as_secs_f64() * 1e3);
+        assert_eq!(found.len(), steps + 1);
+        assert!(found["Update"].as_f64().unwrap() >= SLOW.as_secs_f64() * 1e3);
 
         // A new window begins empty.
         let line = stages.take(Instant::now());

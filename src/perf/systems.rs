@@ -4,8 +4,12 @@
 //! engine. Here every system of the main world is put in a shell with a clock, once all
 //! plugins have added theirs. Nothing is asked of the systems themselves.
 //!
-//! Bevy leaves out their names too, without its `debug` feature. They are still among the
-//! symbols of the program, where `scripts/perf_stages.py` finds them.
+//! The systems of a schedule do not add up to it. Their conditions, the commands that they
+//! leave behind and the scheduler itself are in no shell. Some of them run whole schedules,
+//! so what is in those counts twice.
+//!
+//! Bevy leaves out their names too, without its `debug` feature. Most are still among the
+//! symbols of the program, where `scripts/perf_stages.py` looks for them.
 
 use std::any::TypeId;
 use std::sync::Arc;
@@ -32,6 +36,8 @@ struct Cost {
 
 /// The clock of one system. The wall clock also counts what other threads do for it, and the
 /// time that it is kept waiting for a processor. The other clock counts its own thread alone.
+/// A system that shares out its work helps with any task while it waits for the rest, another
+/// system too, and both clocks go on then.
 struct Timed(Arc<Cost>);
 
 impl Adapt<SystemWithAccess> for Timed {
@@ -66,8 +72,8 @@ pub(super) fn cpu_time(clock: libc::clockid_t) -> Duration {
     Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
 }
 
-/// The address of the methods of a system's type. The first of them carries the name of the
-/// type in the symbols of the program.
+/// The address of the methods of a system's type, by which it is known again among the symbols
+/// of the program.
 fn methods(system: &ScheduleSystem) -> usize {
     let system: &dyn System<In = (), Out = ()> = &**system;
     // SAFETY: a reference to a trait object is two words, the value and its methods. Here
