@@ -5,6 +5,9 @@ use super::{geometry::*, *};
 const STEP: f32 = 0.095;
 const STONE_AHEAD: f64 = 0.38;
 const RECESS_DEPTH: f64 = 1.80;
+/// Every home door ends here, however far down its opening starts. The city
+/// makes a working leaf for the same width and head, see `home_doors`.
+const HOME_HEAD: f32 = 2.5;
 
 /// The f32 probe matches the facade builder. The cut and pad edges are then
 /// located on the original straight segment, in f64, for the street builder.
@@ -41,6 +44,7 @@ impl Frame {
         let b = input.polygon[(door.edge + 1) % input.polygon.len()];
         let delta = [b[0] - a[0], b[1] - a[1]];
         let length = (delta[0] * delta[0] + delta[1] * delta[1]).sqrt();
+        let head = door.bottom + door.height;
         // Keep these decisions in the local frame even at a very high address.
         if input.shell[0] > 0.1
             || door.bottom > 0.1
@@ -59,8 +63,8 @@ impl Frame {
             || door.local_rise < -DOOR_DROP
             || door.height <= door.local_rise + STEP
             || !door.minimum.into_iter().all(|v| finite(v) && v >= 0.)
-            || door.bottom + door.height > input.shell[1]
-            || (door.home && (door.width != 1.35 || door.height != 2.5))
+            || head > input.shell[1]
+            || (door.home && (door.width != 1.35 || (head - HOME_HEAD).abs() > 0.001))
         {
             return Err(invalid());
         }
