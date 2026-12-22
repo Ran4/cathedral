@@ -454,8 +454,7 @@ fn a_body_walks_up_and_down_the_steps() {
 /// the walls the body gets farther, so it is the walls that hold.
 ///
 /// The body stands still first and then walks straight at the wall. Sliding
-/// along it is not tried here: `ground_support` can round a sliding body into
-/// a wall that is not parallel to an axis, and then refuses its own answer.
+/// along a wall is tried beside the steps of `east_cut`.
 #[test]
 fn the_walls_stop_a_body_on_both_sides() {
     let faces = [HALF_M - BODY_M, HALF_M + WALL_M + BODY_M];

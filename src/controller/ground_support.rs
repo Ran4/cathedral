@@ -7,9 +7,9 @@
 //! and never apply the old Cut height correction on top of a solved street.
 
 use super::{
-    COLLISION_SKIN, CollisionContacts, CollisionWorld, MAX_SLIDE_PLANES, MovementResult,
-    PLAYER_HALF_SIZE, STEP_UP_M, SWEEP_EPSILON, SolidBox, SolidConvexPrism, depenetrate,
-    sweep_point_box, sweep_point_prism,
+    COLLISION_SKIN, CollisionContacts, CollisionWorld, MAX_DEPENETRATION_STEPS, MAX_SLIDE_PLANES,
+    MovementResult, PLAYER_HALF_SIZE, STEP_UP_M, SWEEP_EPSILON, SolidBox, SolidConvexPrism,
+    depenetrate, sweep_point_box, sweep_point_prism,
 };
 use bevy::math::{DVec2, Vec2, Vec3, Vec3Swizzles};
 use cathedral_sim::street_surface::{EdgeKind, EdgeSlot, LinkId, StreetSurface, SupportId};

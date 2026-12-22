@@ -179,6 +179,8 @@ pub(super) fn standing(
 #[derive(Clone, Copy)]
 pub(super) struct Span {
     pub source: Source,
+    /// Rounded into an oblique side. It can bear a body but not enclose one.
+    only_rounded: bool,
     unknown_below: bool,
     foot: Option<Footing>,
     lo: f32,
@@ -189,6 +191,10 @@ pub(super) struct Span {
 
 impl Span {
     pub fn contains(self, y: f32) -> bool {
+        !self.only_rounded && self.covers(y)
+    }
+
+    fn covers(self, y: f32) -> bool {
         self.lo < y && y < self.hi
     }
 
@@ -214,6 +220,7 @@ impl Scratch {
                 let (underside, ground) = solid.caps();
                 Some(Span {
                     source: scene.source(key),
+                    only_rounded: solid.only_rounded(xz),
                     unknown_below: false,
                     foot: scene.solid_footing(key),
                     lo,
@@ -228,6 +235,7 @@ impl Scratch {
             let hi = band.upper(0.);
             Span {
                 source: band.source,
+                only_rounded: false,
                 unknown_below: matches!(band.source, Source::Surface(id) if scene.bindings.below.get(id as usize).is_none()),
                 foot: band.footing(scene),
                 lo: lo as f32,
@@ -319,7 +327,7 @@ impl Footprint<'_> {
         };
         // Lower treads hidden by higher treads cannot fit the body. Two
         // independently usable levels at this XZ require distinct host ids.
-        if candidates().any(|s| s.hi < y && !self.spans().any(|other| other.contains(s.hi))) {
+        if candidates().any(|s| s.hi < y && !self.spans().any(|other| other.covers(s.hi))) {
             return Err(Fault::Ambiguous(support, support));
         }
         self.select(y, Some(support), None).map(Some)

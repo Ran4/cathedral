@@ -241,7 +241,7 @@ pub(super) fn recover(
         return;
     }
     let e = expansion();
-    for _ in 0..super::super::MAX_DEPENETRATION_STEPS {
+    for _ in 0..MAX_DEPENETRATION_STEPS {
         let mut best: Option<Vec3> = None;
         let mut offer = |push: Vec3| {
             if best.is_none_or(|old| push.length_squared() < old.length_squared()) {
