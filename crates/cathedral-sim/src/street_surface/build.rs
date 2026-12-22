@@ -2,7 +2,7 @@ use super::approach::{self, Landing, Selection};
 use super::geometry::*;
 use super::{
     Boundary, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput, StreetSurface,
-    SupportId, SurfaceError, Xz, sweep, topology,
+    SupportId, SurfaceError, Xz, fill, sweep, topology,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,6 +37,8 @@ pub(super) struct Plan<'a> {
     pub pads: Vec<Pad<'a>>,
     pub approaches: Vec<Landing<'a>>,
     pub bounds: Bounds,
+    /// A corner this close to a pad has the level of the pad.
+    pub snap: f64,
 }
 
 impl Plan<'_> {
@@ -52,7 +54,7 @@ impl Plan<'_> {
             .copied()
     }
 
-    fn interior(&self, q: Xz) -> bool {
+    pub fn interior(&self, q: Xz) -> bool {
         !self
             .rings
             .iter()
@@ -109,7 +111,7 @@ impl Plan<'_> {
                 .fold(f64::INFINITY, f64::min);
             // Only compensate for roundoff in the constructed line intersection.
             // There is no contact tolerance in the runtime triangle query.
-            if distance <= 1e-10 || contains(p, pad.xz) {
+            if distance <= self.snap || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
             if distance < pad.blend_m {
@@ -359,6 +361,7 @@ pub(super) fn build(
     height: impl Fn(Xz) -> Option<[f64; 3]>,
     selection: Selection,
 ) -> Result<StreetSurface> {
+    let even = matches!(selection, Selection::Even);
     let mut edges = Edges::new();
     for &edge in input.edges {
         let err = SurfaceError::new(ErrorKind::InvalidBoundary).on(edge.id);
@@ -444,6 +447,7 @@ pub(super) fn build(
             pads: Vec::new(),
             approaches: Vec::new(),
             bounds,
+            snap: if even { fill::NEAR } else { 1e-10 },
         };
         for &pad in &pads {
             if pad.support == patch.support && bounds.meets(&Bounds::of(pad.xz), pad.blend_m) {
@@ -496,9 +500,13 @@ pub(super) fn build(
     links.sort_by_key(|l| l.id);
     validate_links(&links, &edges, &owners)?;
     selection.assign(&mut plans, &pads, &edges)?;
-    let mut drafts = Vec::with_capacity(plans.len());
-    for plan in &plans {
-        drafts.push(sweep::generate(plan, &edges)?);
-    }
+    let drafts = if even {
+        fill::generate(&plans, &edges)?
+    } else {
+        plans
+            .iter()
+            .map(|plan| sweep::generate(plan, &edges))
+            .collect::<Result<Vec<_>>>()?
+    };
     topology::assemble(&plans, drafts, &edges, links, height)
 }

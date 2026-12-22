@@ -7,6 +7,8 @@
 
 mod approach;
 mod build;
+mod cdt;
+mod fill;
 mod geometry;
 mod sweep;
 mod topology;
@@ -287,6 +289,18 @@ impl StreetSurface {
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
         build::build(input, height, approach::Selection::Standard)
+    }
+
+    /// Build large ground from many patches. The heights are those of
+    /// `build`. Only the division into triangles differs: each named boundary
+    /// is divided once for both owners, and the interior follows one raster of
+    /// the world. Spacing is refined to half the blend around a pad.
+    /// A pad corner within 0.04 mm of a boundary is a corner of it.
+    pub fn build_even(
+        input: &StreetInput<'_>,
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<Self, SurfaceError> {
+        build::build(input, height, approach::Selection::Even)
     }
 
     /// Compare one isolated approach, identified by both keys. Set its
