@@ -652,6 +652,14 @@ impl World {
             .collect()
     }
 
+    /// Does a wall between two terraces stand between two places? No hand gets past
+    /// one, and every voice does. There are none in the level city.
+    pub fn wall_between(&self, a: Vec3, b: Vec3) -> bool {
+        self.nav
+            .as_deref()
+            .is_some_and(|nav| nav.wall_between(a, b))
+    }
+
     /// [`characters_within`] without the clones: the same set, the same order,
     /// borrowed from the world.
     ///

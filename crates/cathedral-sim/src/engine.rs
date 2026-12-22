@@ -4952,6 +4952,16 @@ impl Engine {
             {
                 ungripped.push(prisoner.clone());
             }
+            // 1b. The wall of a terrace has come between the arm and the hand. A
+            //     tether held over it would haul the prisoner up the stone.
+            else if record.holders.iter().any(|holder| {
+                self.world.characters.get(holder).is_some_and(|holder| {
+                    let (hand, arm) = (holder.position_m(), prisoner_character.position_m());
+                    self.world.wall_between(hand, arm)
+                })
+            }) {
+                ungripped.push(prisoner.clone());
+            }
             // 2. The station cap: four real minutes at a gate arch, six in the
             //    Stone House, regardless of what the models do. A gate has
             //    nobody to talk to but the keeper; a cell has eight people.
@@ -5480,6 +5490,14 @@ impl Engine {
             return;
         }
         if record.holders.contains(holder_id) {
+            return;
+        }
+        // The host measures three metres, and over a terrace wall they are fewer.
+        let at = |id: &ActorId| self.world.characters.get(id).map(|who| who.position_m());
+        if at(holder_id)
+            .zip(at(&player_id))
+            .is_some_and(|(hand, arm)| self.world.wall_between(hand, arm))
+        {
             return;
         }
         self.world.custody.grab(&player_id, holder_id.clone());
