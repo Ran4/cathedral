@@ -1,8 +1,8 @@
 //! Every ordinary house on A and B in one run. One line per house and profile
 //! goes to stdout, then all deviations together. Nothing stops at the first.
 //!
-//! The ground is the regional terrain, the Cut's raised bank, the three level
-//! places and the landings with the street builder's blend. The contact check
+//! The ground is the regional terrain, the Cut's raised bank, the level places
+//! and the landings with the street builder's blend. The contact check
 //! builds each lot alone on the terrain, so the bank and a neighbour's landing
 //! are missing there. delivered.rs has the whole street.
 
@@ -365,9 +365,15 @@ pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64;
 }
 
 /// The one ground of the city, without any height. The river side is straight.
+/// It has the trial steps if the process asks for them, like the pictures.
 pub(super) fn street_ground() -> StreetGround {
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
+    if crate::terrain_trial::input::stair() {
+        StreetGround::with_stair(&CITY, ROAD, ramps, &[], STEPS)
+    } else {
+        StreetGround::new(&CITY, ROAD, ramps, &[])
+    }
+    .unwrap_or_else(|e| panic!("{e}"))
 }
 
 pub(super) static STREET: LazyLock<StreetGround> = LazyLock::new(street_ground);

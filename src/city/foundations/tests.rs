@@ -17,6 +17,8 @@ mod whole_city;
 
 /// The street of the city, in the tests and in the private pictures.
 pub(in crate::city) const ROAD: SupportId = SupportId(30);
+/// The trial steps up from the Wickmarket, if the street has them.
+const STEPS: SupportId = SupportId(907);
 const COURT: SupportId = SupportId(52);
 const A: BoundaryKey = BoundaryKey {
     support: ROAD,
