@@ -65,8 +65,8 @@ const CLEAR_M: f64 = 1.5;
 const EVEN_M: f32 = 0.25;
 /// What a buttress leaves beside a stair, and before one that it faces.
 const STAIR_M: [f64; 2] = [0.3, 0.9];
-/// The middle of a stair that climbs along a wall is about this far from its face.
-const CLIMB_M: f64 = 0.6;
+/// Where a body is that climbs a stair along a wall, from the face of the wall.
+const CLIMB_M: [f64; 2] = [0.35, 0.7];
 
 /// An end this close to a house or to another line stands at it.
 const NEAR_M: f64 = 0.06;
@@ -102,7 +102,14 @@ impl<'a> Town<'a> {
     }
 
     fn climbed(&self, p: DVec2) -> bool {
-        self.stairs.iter().any(|stair| stair.holds(p.to_array()))
+        self.tread(p).is_some()
+    }
+
+    /// The highest tread at a place.
+    fn tread(&self, p: DVec2) -> Option<f32> {
+        let p = p.to_array();
+        let there = self.stairs.iter().filter(|stair| stair.holds(p));
+        there.map(|stair| stair.tread(p) as f32).reduce(f32::max)
     }
 
     fn built(&self, p: DVec2) -> bool {
@@ -370,10 +377,13 @@ impl Place {
             (up[1] - low[1]).abs()
         });
         let step_up = steps.fold(0.0, f32::max);
-        // From a stair along it one gets up on the low stone under a rail.
-        let climbed = at
-            .iter()
-            .any(|&share| town.climbed(leg.at(share, -HALF_M - CLIMB_M)));
+        // From the upper steps of a stair along it one gets up on the low stone of a rail.
+        let climbed = at.iter().any(|&share| {
+            let stone = extent(leg.beside(share, 1.0, town.ground))[1] + PLINTH_M;
+            let treads = CLIMB_M.map(|out| town.tread(leg.at(share, -HALF_M - out)));
+            let highest = treads.into_iter().flatten().reduce(f32::max);
+            highest.is_some_and(|tread| stone - tread < PARAPET_M)
+        });
         Self {
             leg: number,
             span,

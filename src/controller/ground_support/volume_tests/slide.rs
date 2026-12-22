@@ -1,6 +1,6 @@
 //! A body that slides along a wall which is not parallel to an axis. f32 can
 //! round it into such a side. The wall stands in short stones on the ground of the
-//! terraced city, where that falls from 4 to 17 % and has no wall of its own.
+//! terraced city, where that falls from 4 to 13 % and has no wall of its own.
 use super::*;
 use cathedral_sim::terrain::{Profile as Model, Terrain};
 use std::collections::BTreeSet;

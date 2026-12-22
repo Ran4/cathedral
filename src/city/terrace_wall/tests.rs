@@ -613,6 +613,20 @@ fn the_walls_leave_the_stairs_free() {
     assert!(list.len() > 4, "{list:.2?}");
 }
 
+/// The rail before the cathedral, where one sees the river, goes on beside the lower steps
+/// of the stair there. By the upper ones it is stone.
+#[test]
+fn a_rail_goes_on_where_the_steps_beside_it_are_low() {
+    let (_, stone) = city(0.0, terrain::stairs());
+    let oak = |x: f32, z: f32| {
+        let there = stone.oak.positions.iter();
+        let mut away = there.map(|p| Vec2::new(p[0], p[2]).distance(Vec2::new(x, z)));
+        away.any(|away| away < 0.4)
+    };
+    assert!(oak(-72.9, -50.6) && oak(-72.7, -51.6) && oak(-72.3, -53.7));
+    assert!(!oak(-72.3, -48.5));
+}
+
 /// How little there is over the field along the walls, where the fall is a metre or more
 /// and where it is less. A place inside another wall counts for that one only.
 fn least(walls: &[TerraceWall], stone: &Stone) -> [f32; 2] {
