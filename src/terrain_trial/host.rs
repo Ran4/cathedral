@@ -591,6 +591,11 @@ fn private_street_host() {
     );
     let lit = input::lit();
     assert!(lit.is_none() || town, "the light is for a whole city");
+    let lanterns = input::lanterns();
+    assert!(
+        lanterns.is_none() || wanted == "N-stad",
+        "the lanterns hang over the flat town"
+    );
     eprintln!("M2_HOST {wanted} steps={steps} hill={hill:?} lit={lit:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
@@ -616,6 +621,10 @@ fn private_street_host() {
         app.insert_resource(city::clock_at(closed, None));
     }
     walk::install(&mut app);
+    if let Some(grips) = lanterns {
+        eprintln!("M2_LANTERNS {} carried, one at the Ox", grips.len());
+        crate::smart_actors::hang_for_pictures(&mut app, grips);
+    }
     let waiting = Waiting(Arc::new(AtomicUsize::new(usize::MAX)));
     app.sub_app_mut(RenderApp)
         .insert_resource(waiting.clone())
