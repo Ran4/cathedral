@@ -1028,10 +1028,19 @@ fn build_ground_context(
         -0.035,
         9.0,
     );
+    let west = GROUND_MIN_X;
     #[cfg(test)]
     if let Some(view) = trial {
         view.trim_soil(&mut ground);
     }
+    // In the whole-town view the land ends at the bank, and the wharf owner's
+    // bed, wharves and water take the place of everything beyond it.
+    #[cfg(test)]
+    let serle = trial
+        .filter(|view| view.is_town())
+        .map(|view| quay_ground::Serle::new(&|at| view.ground(at)));
+    #[cfg(test)]
+    let west = serle.as_ref().map_or(west, |_| terrain_trial::BANK_X);
     spawn_batch(
         commands,
         meshes,
@@ -1040,7 +1049,7 @@ fn build_ground_context(
         "Ombreval ground",
     );
     collision_world.add_box(
-        Vec3::new(GROUND_MIN_X, -1.2, GROUND_MIN_Z),
+        Vec3::new(west, -1.2, GROUND_MIN_Z),
         Vec3::new(GROUND_MAX_X, 0.0, GROUND_MAX_Z),
     );
     rye::extend_ground(
@@ -1058,6 +1067,13 @@ fn build_ground_context(
         #[cfg(test)]
         trial,
     );
+
+    #[cfg(test)]
+    if let Some(serle) = serle {
+        serle.add_solids(collision_world);
+        serle.spawn(commands, meshes, materials);
+        return;
+    }
 
     // The Serle remains wholly beyond the south wall, exactly as on the map.
     let mut river = MeshData::default();
@@ -3487,7 +3503,12 @@ fn build_named_details(
         #[cfg(test)]
         trial,
     );
-    build_wharf_cranes(commands, meshes, materials);
+    let wharves = true;
+    #[cfg(test)]
+    let wharves = wharves && !trial.is_some_and(|view| view.is_town());
+    if wharves {
+        build_wharf_cranes(commands, meshes, materials);
+    }
     willow::spawn(
         commands,
         mesh_assets,

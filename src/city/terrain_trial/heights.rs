@@ -14,6 +14,8 @@ const LANTHORN: &str = "named_lanthorn";
 /// The closed domain of the regional terrain.
 const X: [f64; 2] = [-402.5, 385.];
 const Z: [f64; 2] = [-500., 390.];
+/// Where the land ends and the bed of the Serle begins.
+pub(in crate::city) const BANK_X: f32 = X[0] as f32;
 
 pub(super) struct Heights {
     field: Terrain,

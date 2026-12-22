@@ -3,7 +3,7 @@
 //! of this is measured for walking.
 
 use super::{
-    View,
+    BANK_X, View,
     render::{Point, emit, split},
 };
 use crate::city::{self, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, MeshData, plan};
@@ -63,19 +63,20 @@ impl View {
         *data = out;
     }
 
-    /// One sheet for the single soil quad.
+    /// One sheet for the single soil quad, as far as the river's bank.
     pub(super) fn soil(&self, y: f32, uv_span: f32) -> MeshData {
         let mut sheet = MeshData::default();
         let [rows, columns] = [GROUND_MAX_X - GROUND_MIN_X, GROUND_MAX_Z - GROUND_MIN_Z]
             .map(|length| (length / SOIL_M).ceil() as u32);
-        for row in 0..=rows {
+        let bank = ((BANK_X - GROUND_MIN_X) / SOIL_M).floor() as u32;
+        for row in bank..=rows {
             for column in 0..=columns {
-                let x = (GROUND_MIN_X + row as f32 * SOIL_M).min(GROUND_MAX_X);
+                let x = (GROUND_MIN_X + row as f32 * SOIL_M).clamp(BANK_X, GROUND_MAX_X);
                 let z = (GROUND_MIN_Z + column as f32 * SOIL_M).min(GROUND_MAX_Z);
                 sheet.vertex(Vec3::new(x, y, z), Vec3::Y, Vec2::new(x, z) / uv_span);
             }
         }
-        for row in 0..rows {
+        for row in 0..rows - bank {
             for column in 0..columns {
                 let a = row * (columns + 1) + column;
                 let d = a + columns + 1;

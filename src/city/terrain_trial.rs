@@ -19,6 +19,8 @@ mod render;
 mod row;
 mod seats;
 
+pub(super) use heights::BANK_X;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Scope {
     Control,
@@ -447,10 +449,13 @@ fn places(profile: Profile) -> std::collections::BTreeMap<String, Vec<Vec3>> {
 // from each group of them. The picture host lists every mesh that stays behind.
 #[test]
 fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
-    // A gallery between two heights has other pieces than a level one. They are
+    // A gallery between two heights has other pieces than a level one, and on
+    // the level city the wharves bring their own strip of raised land. Both are
     // counted and measured where they are made.
     let shared = |mut places: std::collections::BTreeMap<String, Vec<Vec3>>| {
-        places.retain(|name, _| !name.starts_with("Street gallery"));
+        places.retain(|name, _| {
+            !name.starts_with("Street gallery") && !name.starts_with("Bed of the Serle")
+        });
         places
     };
     let flat = shared(places(Profile::Flat));
