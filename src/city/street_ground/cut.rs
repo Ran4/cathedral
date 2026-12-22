@@ -218,12 +218,18 @@ impl Place<'_> {
                     [&mut stone.markings, &mut stone.ironwork],
                     |[stone, iron]| add_kerb_break(stone, iron, bank, z),
                     |p| {
-                        // Beside a water stair the head is lower than the rest.
+                        // The old ramp climbs the full step in two lanes. The
+                        // head of this one may be lower, beside a water stair,
+                        // or farther in.
                         let half = CUT_KERB_WIDTH_M * 0.5;
-                        let climbed = ((p.x - line) * out + half) / (CUT_BREAK_RAMP_RUN_M + half);
-                        let head = [line + out * CUT_BREAK_RAMP_RUN_M, p.z].map(f64::from);
-                        let missing = CUT_STEP_M - self.ground.margin.rise(head) as f32;
-                        p.y - missing * climbed.clamp(0.0, 1.0) + self.street(p.x, p.z)
+                        let share =
+                            |run: f32| (((p.x - line) * out + half) / (run + half)).clamp(0.0, 1.0);
+                        let run = CUT_BREAK_RAMP_RUN_M + longer(bank, z);
+                        let head = [line + out * run, p.z].map(f64::from);
+                        let rise = self.ground.margin.rise(head) as f32;
+                        p.y - CUT_STEP_M * share(CUT_BREAK_RAMP_RUN_M)
+                            + rise * share(run)
+                            + self.street(p.x, p.z)
                     },
                 );
             }

@@ -37,6 +37,10 @@ pub(super) const RAMP_ID: u32 = 0x0100_0000;
 /// Pads under the monuments.
 pub(super) const LEVEL_ID: u32 = 0x0100_0100;
 const RAMP_CUT: u32 = 0x1000;
+/// One kerb break climbs the way the hill does. Its ramp goes four centimetres
+/// farther, in under the flags of the next lane. It then stays below the
+/// agreed slope of 0.16 with A.
+const LONGER_RAMP: (CutBank, f32, f32) = (CutBank::East, -198.3, 0.04);
 
 /// The street continues below these four.
 const PASSABLE: [&str; 4] = [
@@ -141,6 +145,12 @@ fn furniture(wanted: CutProp) -> impl Iterator<Item = (CutBank, f32)> {
         .map(|(_, bank, z)| (bank, z))
 }
 
+/// What the ramp of a kerb break runs beyond the two lanes of the others.
+fn longer(bank: CutBank, z: f32) -> f32 {
+    let (at, along, extra) = LONGER_RAMP;
+    if (bank, z) == (at, along) { extra } else { 0.0 }
+}
+
 /// The kerb breaks, each from its foot at the street to its head two lanes in.
 fn ramps() -> Vec<Quad> {
     furniture(CutProp::KerbBreak)
@@ -150,6 +160,7 @@ fn ramps() -> Vec<Quad> {
                 CutBank::West => edges[edges.len() - 3],
                 CutBank::East => edges[2],
             };
+            let head = head + bank.outward() * longer(bank, z);
             let foot = bank.kerb_x() - bank.outward() * CUT_KERB_WIDTH_M * 0.5;
             let half = CUT_KERB_BREAK_M * 0.5;
             let [x0, x1, z0, z1] = [foot, head, z - half, z + half].map(f64::from);
