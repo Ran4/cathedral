@@ -7,6 +7,7 @@ use cathedral_sim::street_surface::{Boundary, EdgeRef, Patch, Profile, StreetInp
 mod caps;
 mod pose;
 mod ring;
+mod slide;
 mod terrain;
 
 const ROAD: SupportId = SupportId(10);
