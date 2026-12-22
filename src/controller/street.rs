@@ -331,20 +331,27 @@ impl Streets {
 
     /// Room for a body right here: up out of the ground, and out of a wall the shortest
     /// way, as the level city does it. The shortest way out of a house can be down, but
-    /// there is nothing below it.
-    fn room(&mut self, world: &CollisionWorld, active: &[SolidBox], mut at: Vec3) -> Option<Vec3> {
+    /// there is nothing below it. Also tells how far up the body had to go to get out of
+    /// what stands there.
+    fn room(
+        &mut self,
+        world: &CollisionWorld,
+        active: &[SolidBox],
+        mut at: Vec3,
+    ) -> Option<(Vec3, f32)> {
+        let mut up = 0.0;
         if let Some(least) = self.land_at(at).filter(|least| at.y < least - LOST_M) {
             at.y = least;
         }
         for _ in 0..8 {
             let Some(number) = self.floor_at(at) else {
                 let least = self.land_at(at).unwrap_or(at.y);
-                return Some(at.with_y(at.y.max(least)));
+                return Some((at.with_y(at.y.max(least)), up));
             };
             let floor = &mut self.floors[number];
             floor.bar(active.len()).ok()?;
             at.y = floor.above(at);
-            let least = at.y - DROP_M;
+            let before = at.y;
             depenetrate(
                 &mut at,
                 PLAYER_HALF_SIZE,
@@ -353,9 +360,10 @@ impl Streets {
                 &world.convex_prisms,
                 &mut CollisionContacts::default(),
             );
-            if at.y < least {
+            if at.y < before - DROP_M {
                 return None;
             }
+            up += at.y - before;
             let scene = g::Scene {
                 street: floor.street,
                 world,
@@ -363,7 +371,7 @@ impl Streets {
                 bindings: &floor.bindings,
             };
             match g::clearance(&scene, at, &mut self.scratch) {
-                Ok(()) => return Some(at),
+                Ok(()) => return Some((at, up)),
                 // A ridge between the points that were asked.
                 Err(g::Fault::Occupied(g::Source::Surface(_))) => at.y += DROP_M,
                 Err(_) => {}
@@ -372,7 +380,8 @@ impl Streets {
         None
     }
 
-    /// The nearest place that has room, or else where the player last stood.
+    /// The nearest place that has room, or else where the player last stood. The way out of
+    /// a house can end on a stall beside it, so a place on the street comes before that.
     fn seat(&mut self, world: &CollisionWorld, active: &[SolidBox], at: Vec3) -> Vec3 {
         let around = AROUND_M.into_iter().flat_map(|far| {
             (0..8).map(move |eighth| {
@@ -380,10 +389,15 @@ impl Streets {
                 Vec3::new(way.x, 0.0, way.y)
             })
         });
-        std::iter::once(Vec3::ZERO)
-            .chain(around)
-            .find_map(|off| self.room(world, active, at + off))
-            .unwrap_or(if self.safe.is_finite() { self.safe } else { at })
+        let mut on_top = None;
+        for off in std::iter::once(Vec3::ZERO).chain(around) {
+            match self.room(world, active, at + off) {
+                Some((place, up)) if up < STEP_UP_M => return place,
+                Some((place, _)) => on_top = on_top.or(Some(place)),
+                None => {}
+            }
+        }
+        on_top.unwrap_or(if self.safe.is_finite() { self.safe } else { at })
     }
 
     /// Nothing is built once the game runs. If something is after all, the streets have
