@@ -174,7 +174,7 @@ fn travel(
                 }
                 constrain(scene, &mut position, contact, walking.is_some());
                 if n.y == 0. && matches!(contact.source, Source::Solid(Collider::Prism(_), _)) {
-                    scene.stand_off(&mut position, &scratch.solids);
+                    footing = step_clear(scene, &mut position, footing, scratch);
                 }
                 if slide == Vec3::ZERO {
                     break;
@@ -183,13 +183,16 @@ fn travel(
                 if into < 0. {
                     remaining -= slide * into;
                 }
+                if n.y == 0. && !solids::along_axis(n.xz()) {
+                    remaining = glide(position, remaining, n);
+                }
                 contacts.add(slide);
             }
         }
     }
 
     if !flying {
-        scene.stand_off(&mut position, &scratch.solids);
+        footing = step_clear(scene, &mut position, footing, scratch);
     }
     if let Some(foot) = footing {
         footing = settle(scene, &mut position, foot, successor, scratch)?;
@@ -205,6 +208,50 @@ fn travel(
         hit: first_hit,
     };
     Ok(Run { outcome, step })
+}
+
+/// The end of a leg along an oblique side is rounded too. It must not point
+/// back into the side, which would stop the body again before it has moved.
+fn glide(at: Vec3, remaining: Vec3, n: Vec3) -> Vec3 {
+    let end = at + remaining;
+    if (end - at).dot(n) >= 0. {
+        return remaining;
+    }
+    let x = trace::adjacent(end.x, f64::from(n.x));
+    let z = trace::adjacent(end.z, f64::from(n.z));
+    Vec3::new(x - at.x, remaining.y, z - at.z)
+}
+
+/// Leave an oblique side by a move of its own, swept like any other. It stops
+/// at a neighbouring wall, and the height and the footing follow the street.
+fn step_clear(
+    scene: &Scene<'_>,
+    at: &mut Vec3,
+    footing: Option<Footing>,
+    scratch: &mut Scratch,
+) -> Option<Footing> {
+    let Some(way) = scene.clearance_move(*at, &scratch.solids) else {
+        return footing;
+    };
+    scratch.prepare(scene, *at, way);
+    let leg = if let Some(foot) = footing {
+        trace::walk(scene, *at, way, foot, scratch)
+    } else {
+        trace::air(scene, *at, way, scratch)
+    };
+    match leg.end {
+        End::Complete(end) => {
+            *at = leg.position;
+            end
+        }
+        // Better against the wall than off the street.
+        End::Release(_) => footing,
+        End::Block(contact, walking) => {
+            *at = leg.position;
+            constrain(scene, at, contact, walking.is_some());
+            walking.map(|(foot, _)| foot)
+        }
+    }
 }
 
 fn step_height_ok(scene: &Scene<'_>, scratch: &Scratch, at: Vec3, contact: Contact) -> bool {
@@ -323,7 +370,10 @@ fn constrain(scene: &Scene<'_>, at: &mut Vec3, contact: Contact, walking: bool) 
                     }
                 }
             } else if let solids::Solid::Prism(s) = solid
+                // An oblique side is left by a swept move, see step_clear.
+                && solids::along_axis(n.xz())
                 && let Some(push) = super::super::prism_penetration_push(*at, expansion(), s)
+                && solids::along_axis(push.xz())
                 && push.dot(n) > 0.
             {
                 *at += push;
@@ -357,13 +407,18 @@ fn settle(
     scratch: &mut Scratch,
 ) -> Result<Option<Footing>, Fault> {
     scratch.prepare(scene, *at, Vec3::ZERO);
-    if let Some(p) = scratch
-        .pieces
-        .iter()
-        .filter(|p| p.owner.bearing == old.bearing && p.owner.support == old.support)
-        .max_by(|a, b| a.line.y.total_cmp(&b.line.y))
+    let own = |p: &&geometry::Piece| p.owner.support == old.support;
+    let pieces = scratch.pieces.iter().filter(own);
+    if let Some(bearing) = pieces
+        .clone()
+        .filter(|p| p.owner.bearing == old.bearing)
+        .map(|p| p.line.y)
+        .max_by(f64::total_cmp)
     {
-        at.y = p.line.y as f32;
+        // Where two triangles meet, the other one can be rounded higher.
+        let near = bearing + f64::from(solids::ROUNDED_M);
+        let heights = pieces.map(|p| p.line.y).filter(|y| *y <= near);
+        at.y = heights.fold(bearing, f64::max) as f32;
     }
     let mut standing = probe::standing(scratch, Some(at.y), Some(old.support), Some(old.bearing))?;
     if standing.is_none()
