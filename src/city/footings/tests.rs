@@ -419,3 +419,39 @@ fn plaster_stays_above_the_highest_ground() {
     }
     assert!(raised > 10, "{raised}");
 }
+
+/// The lane beside omb_f0137 is a terrace lower than its street, so the wall there shows a
+/// whole cellar storey. No other wall does, and no other house has the lights.
+#[test]
+fn a_cellar_storey_has_a_barred_light_under_each_window() {
+    let plan = plan::load();
+    // The dark mouths of the lights, each a box of six sides, by their lowest and highest
+    // points under the floor.
+    let lights = |id: &str, low: f32| {
+        let building = plan.buildings.iter().find(|b| b.id == id).unwrap();
+        let level = |_: Vec2| 0.0;
+        let (start, direction, _) = Foot::new(building, 0.0, &level).wall(0);
+        let out = Foot::new(building, 0.0, &level).outward(direction);
+        let ground = |at: Vec2| {
+            if (at - start).dot(out) > 0.01 {
+                low
+            } else {
+                0.0
+            }
+        };
+        let mut stone = MeshData::default();
+        Foot::new(building, 0.0, &ground).draw(&mut stone, &cuts(building), [1.0; 3]);
+        let points = stone.positions.iter().zip(&stone.colors);
+        let mouths = points.filter(|(_, color)| color[0] < 0.1);
+        let heights: Vec<f32> = mouths.map(|(at, _)| at[1]).collect();
+        let range = heights
+            .iter()
+            .fold([f32::MAX, f32::MIN], |[a, b], &y| [a.min(y), b.max(y)]);
+        (heights.len() / 24, range)
+    };
+    let (count, [low, high]) = lights("omb_f0137", -3.0);
+    assert_eq!(count, 2);
+    assert!(-1.5 < low && high < -0.5, "{low} {high}");
+    assert_eq!(lights("omb_f0137", -1.0).0, 0);
+    assert_eq!(lights("omb_f0136", -3.0).0, 0);
+}
