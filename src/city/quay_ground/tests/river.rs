@@ -333,6 +333,33 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
 }
 
 #[test]
+fn two_dry_patches_can_meet_at_a_corner_behind_a_shed() {
+    for model in MODELS {
+        let p = make(&[PAIR], &[]);
+        let surface = street(&p, &river_plan(model), model, Edit::TwoForecourts).unwrap();
+        let sides = p.sides(&surface).unwrap();
+        let view = SurfaceView {
+            surface: &surface,
+            sides: &sides,
+        };
+        let q = fit(&p, &view).unwrap();
+        assert_eq!(q.stats.solid_count, scene(model, false).quay.solids.len());
+        for (n, patches) in [(5, [1, 4, 4]), (6, [1, 1, 1])] {
+            for (i, patch) in (0..).zip(patches) {
+                let id = border(Border::Shed(n, i));
+                let own: Vec<_> = sides.iter().filter(|s| s.boundary == id).collect();
+                assert!(!own.is_empty());
+                for side in own {
+                    let face = &surface.triangles()[side.slot.triangle as usize];
+                    assert_eq!((face.support, face.patch), (LAND, patch), "{n} {i}");
+                    assert_eq!(Some(side.solid), solid(Part::Shed(n)));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn all_six_cuts_use_the_same_finished_endpoints_in_both_directions() {
     for model in MODELS {
         let s = scene(model, true);

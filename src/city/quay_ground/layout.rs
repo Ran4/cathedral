@@ -7,8 +7,10 @@ use std::collections::BTreeSet;
 pub(crate) struct Landing {
     pub keys: LandingKeys,
     /// Shore in increasing Z, turning around each of the actual shed boxes.
+    /// Each edge is one straight line, so a dry patch can end at any corner.
     /// These edge IDs are already in with_input. Reference them once in
     /// the host's adjacent dry patches, including the reversed land ramp.
+    /// A ring that runs towards lower Z reverses the order and each edge.
     pub shore: Vec<EdgeRef>,
     pub ends: [Xz; 2],
     pub cut: [Xz; 2],
@@ -241,7 +243,7 @@ impl Builder<'_> {
             Border::Neck(_) | Border::Elbow(_) => (EdgeKind::Seam, None),
             Border::Rim(p, _) => (EdgeKind::Water, Some(Owner::Timber(p))),
             Border::Bank(r, i) => (EdgeKind::Water, Some(Owner::Fixed(Part::Bank(r, i)))),
-            Border::Shed(n) => (EdgeKind::Wall, Some(Owner::Fixed(Part::Shed(n)))),
+            Border::Shed(n, _) => (EdgeKind::Wall, Some(Owner::Fixed(Part::Shed(n)))),
         };
         self.line(id, support, kind, points, owner)
     }
@@ -404,10 +406,12 @@ impl Builder<'_> {
             let back = SHED_X + 12.;
             let s = deck_z(n) - 13.5;
             let t = deck_z(n) + 13.5;
-            let a = [BANK_X, s];
-            let b = [BANK_X, t];
-            let edge = self.edge(Border::Shed(n), land, vec![a, [back, s], [back, t], b])?;
-            spans.push((a, b, edge));
+            let corners = [[BANK_X, s], [back, s], [back, t], [BANK_X, t]];
+            let mut faces = Vec::new();
+            for (i, face) in (0..).zip(corners.windows(2)) {
+                faces.push(self.edge(Border::Shed(n, i), land, face.to_vec())?);
+            }
+            spans.push((corners[0], corners[3], faces));
         }
         self.line(
             keys.land_edge,
@@ -418,13 +422,13 @@ impl Builder<'_> {
         )?;
         let from = EdgeRef::forward(keys.wood_edge);
         let to = EdgeRef::reversed(keys.land_edge);
-        spans.push((cut[0], cut[1], to));
+        spans.push((cut[0], cut[1], vec![to]));
         spans.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
         let mut here = ends[0];
         let mut shore = Vec::new();
-        for (i, (a, b, edge)) in spans.into_iter().enumerate() {
+        for (i, (a, b, edges)) in spans.into_iter().enumerate() {
             shore.push(self.edge(Border::Bank(reach, i as u8), land, vec![here, a])?);
-            shore.push(edge);
+            shore.extend(edges);
             here = b;
         }
         let last = reach.decks().len() as u8 + 1;
