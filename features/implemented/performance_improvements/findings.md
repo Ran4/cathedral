@@ -24,6 +24,11 @@ the batched meshes).
   per run).
 - Rolling cost attribution in `logs.jsonl`: `[engine pump]`, `[bridge drain]`
   and `[body pose]` avg/max lines every 5 s.
+- `perf_stages.jsonl` in the session directory: every frame split by schedule,
+  a line for every 5 s. `CATHEDRAL_PERF=systems` adds the time of every single
+  system, by the wall clock and by its own processor. `scripts/perf_stages.py`
+  sets two runs beside each other and names the systems from the symbols of the
+  program.
 
 ## Baseline (before any fix)
 
