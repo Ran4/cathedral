@@ -6,6 +6,7 @@ use super::PoseTier;
 use super::{ActorId, ActorView, BodyPoseState, ReflexState, eye_position, gaze_aim, hash01};
 use crate::{
     controller::{CollisionWorld, PlayerCamera},
+    ground::Land,
     smart_actors::{
         SmartActorSet, WorldClockState, local_engine::LocalEngine, saving::WorldLoaded,
     },
@@ -225,6 +226,7 @@ struct Observer {
 struct Market<'w, 's> {
     solids: Res<'w, CollisionWorld>,
     awnings: Res<'w, Awnings>,
+    land: Land<'w>,
     camera: Query<'w, 's, &'static GlobalTransform, With<PlayerCamera>>,
     actors: Query<
         'w,
@@ -252,7 +254,7 @@ impl Market<'_, '_> {
                 || state.gaze_blend > 0.01
                 || !world
                     .area_map
-                    .containing_area(root.translation.as_dvec3())
+                    .containing_area(self.land.level(root.translation).as_dvec3())
                     .is_some_and(|a| a.id == "wickmarket")
             {
                 continue;

@@ -57,7 +57,7 @@ fn member(id: &ActorId) -> Option<(usize, usize)> {
 // comes from the west. The wall and the occupied row beside it share
 // one narrow approach. This gives the path before allowing for other
 // people walking through the same gap (see passage).
-const LANTHORN: Vec2 = Vec2::new(-44.375, -6.625);
+pub(in crate::smart_actors) const LANTHORN: Vec2 = Vec2::new(-44.375, -6.625);
 const LAST_STEPS: f32 = 4.4;
 const TURN: f32 = 3.0;
 
@@ -126,6 +126,11 @@ pub(in crate::smart_actors) fn clear_lanthorn(id: &ActorId, raw: Vec3) -> Vec3 {
     }
     let p = raw.xz().lerp(at, weight);
     Vec3::new(p.x, raw.y, p.y)
+}
+
+/// The same on the pavement of the drawn city, which can lie up on a hill.
+pub(in crate::smart_actors) fn clear_lanthorn_at(pavement: f32, id: &ActorId, raw: Vec3) -> Vec3 {
+    clear_lanthorn(id, raw.with_y(raw.y - pavement)).with_y(raw.y)
 }
 
 #[derive(Default)]
