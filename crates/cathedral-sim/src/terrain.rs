@@ -13,7 +13,7 @@ mod controls;
 #[cfg(test)]
 mod tests;
 
-pub use city::{Stair, stairs, walls};
+pub use city::{Shoulder, Stair, shoulders, stairs, stone, walls};
 
 const X: [f64; 2] = [-402.5, 385.0];
 const Z: [f64; 2] = [-500.0, 390.0];
