@@ -41,7 +41,7 @@ impl Heights {
     /// The table is input, so a house can move without a new build. Every
     /// building in the plan has a row, and no row is left over.
     fn load(profile: Profile, river: &River) -> Self {
-        static LANDS: [OnceLock<Land>; 3] = [const { OnceLock::new() }; 3];
+        static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
         let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
         heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
         let city = super::plan::load();

@@ -468,6 +468,7 @@ fn private_street_host() {
         "N-stad" => Some(Profile::Flat),
         "A-stad" => Some(Profile::A),
         "B-stad" => Some(Profile::B),
+        "C-stad" => Some(Profile::City),
         _ => panic!("no city {wanted}"),
     };
     let gate = text("CATHEDRAL_TERRAIN_GATE");

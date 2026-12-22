@@ -21,7 +21,7 @@ use crate::city::{
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
     street_surface::{Pad, StreetInput, StreetSurface, SupportId},
-    terrain::{Profile, Terrain},
+    terrain::{Profile, Terrain, walls},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -383,6 +383,16 @@ impl View {
         *data = out;
     }
 
+    /// The lowest ground in a square of the soil. The points are no farther from
+    /// each other than a terrace wall is thick.
+    fn lowest(&self, from: Vec2, to: Vec2) -> f32 {
+        let share = |i: u8| f32::from(i) / 4.;
+        let points = (0..=4).flat_map(|i| (0..=4).map(move |j| Vec2::new(share(i), share(j))));
+        points
+            .map(|p| self.terrain(from + (to - from) * p)[0])
+            .fold(f32::INFINITY, f32::min)
+    }
+
     /// The soil of the whole plan, as far as the river's bank: the surface, the
     /// land beyond its two ends and what lies below the houses. The trial steps
     /// are stone, and have their own builder.
@@ -410,6 +420,7 @@ impl View {
         let church = city.buildings.iter().find(|b| b.id == "named_lanthorn");
         let church = &church.expect("the Lanthorn").polygon;
         let level = self.profile == Profile::Flat;
+        let terraced = self.profile == Profile::City;
         // The land outside the plan has its points on the same lines.
         let mut xs = lines(GROUND_MIN_X, GROUND_MAX_X);
         xs.retain(|&x| x > BANK_X);
@@ -443,13 +454,24 @@ impl View {
                 if !beyond && !rim && !house && whole() {
                     continue;
                 }
-                let drop = if beyond || level || city::point_in_polygon(middle, church) {
+                let below_church = city::point_in_polygon(middle, church);
+                let drop = if beyond || level || below_church {
                     y
                 } else {
                     y - UNDER_HOUSES_M
                 };
+                // Where a terrace wall goes through the square, soil that sloped
+                // from the upper ground to the lower would come out in front of
+                // the wall. So the square is level, below all the ground in it.
+                let bottom = if beyond || !terraced {
+                    None
+                } else if below_church {
+                    Some(self.church())
+                } else {
+                    Some(self.lowest(corners[0], corners[2]))
+                };
                 let [a, b, c, d] = corners.map(|p| {
-                    let height = self.terrain(p)[0];
+                    let height = bottom.unwrap_or_else(|| self.terrain(p)[0]);
                     let shore = beyond && p.x == BANK_X;
                     put(p.x, if shore { height } else { height + drop }, p.y)
                 });
@@ -706,6 +728,102 @@ fn two_pavings_never_share_their_ground() {
     assert!(paved(&yards, [-186., -243.5]) && !paved(&squares, [-186., -243.5]));
 }
 
+/// The height of the soil at a point of the plan, where it can lie in layers.
+fn highest(soil: &MeshData) -> impl Fn(Vec2) -> f32 {
+    let mut near: HashMap<[i32; 2], Vec<[Vec3; 3]>> = HashMap::new();
+    for t in soil.indices.chunks_exact(3) {
+        let corners = [t[0], t[1], t[2]].map(|i| Vec3::from_array(soil.positions[i as usize]));
+        for cell in cells(&corners.map(|p| [p.x, p.z].map(f64::from))) {
+            near.entry(cell).or_default().push(corners);
+        }
+    }
+    move |at| {
+        let p = at.to_array().map(f64::from);
+        let here = near.get(&p.map(|v| (v / CELL_M).floor() as i32));
+        let tops = here.into_iter().flatten().filter_map(|t| {
+            let plan = t.map(|p| [p.x, p.z].map(f64::from));
+            let [a, b, c] = plan;
+            let area = turn(plan);
+            let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+            let within = area != 0. && sides.iter().all(|side| side * area >= 0.);
+            within.then(|| height(plan, t.map(|p| f64::from(p.y)), p) as f32)
+        });
+        tops.fold(f32::MIN, f32::max)
+    }
+}
+
+/// Two metres of soil can reach from the upper street of a terrace wall to the
+/// lower. If it slopes between them, a bank of earth lies in front of the wall.
+#[test]
+fn no_soil_comes_out_in_front_of_a_terrace_wall() {
+    const SOIL_M: f32 = -0.035;
+    let town = View::town(Profile::City, false);
+    let land = town.land();
+    let soil = town.soil(SOIL_M, 9.);
+    let highest = highest(&soil);
+    let (mut asked, mut whole, mut proud) = (0, Vec::new(), Vec::new());
+    for way in walls().iter().flat_map(|wall| wall.windows(2)) {
+        let [from, to] = [way[0], way[1]].map(|p| Vec2::from_array(p.map(|v| v as f32)));
+        let along = (to - from).normalize();
+        // The lower ground is on the left.
+        let out = Vec2::new(along.y, -along.x);
+        let steps = ((to - from).length() * 2.) as usize;
+        for step in 1..steps {
+            let foot = from + along * step as f32 * 0.5;
+            if land.covers(foot) {
+                whole.push(foot);
+            }
+            for away in [0.3, 0.6, 1., 1.5, 2., 2.7] {
+                let at = foot + out * away;
+                if !land.covers(at) {
+                    continue;
+                }
+                asked += 1;
+                let over = highest(at) - town.ground(at) - town.bank(at);
+                if over > SOIL_M + 0.001 {
+                    proud.push((at, over));
+                }
+            }
+        }
+    }
+    proud.sort_by(|a, b| b.1.total_cmp(&a.1));
+    eprintln!(
+        "M2_FRONTS asked={asked} whole={} proud={}",
+        whole.len(),
+        proud.len()
+    );
+    assert!(asked > 30_000, "{asked}");
+    assert!(
+        whole.is_empty(),
+        "the ground goes on through a wall: {whole:?}"
+    );
+    proud.truncate(20);
+    assert!(
+        proud.is_empty(),
+        "the highest soil before a wall: {proud:?}"
+    );
+
+    // The church has one floor, and the ground below it is not as level.
+    let (church, mut inside) = (town.church(), 0);
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|b| b.id == "named_lanthorn");
+    let ring = &house.expect("the Lanthorn").polygon;
+    for x in -140..140 {
+        for z in -220..170 {
+            let at = Vec2::new(x as f32, z as f32) * 0.5 + 0.1;
+            if city::point_in_polygon(at, ring) && !land.covers(at) {
+                inside += 1;
+                let top = highest(at);
+                assert!(
+                    top < church,
+                    "soil at {top} on the floor of the church, {at}"
+                );
+            }
+        }
+    }
+    assert!(inside > 10_000, "{inside}");
+}
+
 /// The trial steps are drawn where the soil has been left out. What is filled
 /// in below houses and walls must not come through them or the level yard.
 #[test]
@@ -736,29 +854,7 @@ fn soil_below_steps(which: Stairs, reach: [[f32; 2]; 2], tread_m: f32) {
         assert_eq!(land.steps, Some(STEPS));
         let town = View::town(profile, false).on(land);
         let soil = town.soil(SOIL_M, 9.);
-
-        let near: Vec<[Vec3; 3]> = soil
-            .indices
-            .chunks_exact(3)
-            .map(|t| [t[0], t[1], t[2]].map(|i| Vec3::from_array(soil.positions[i as usize])))
-            .filter(|t| {
-                let [a, b, c] = *t;
-                let (low, high) = (a.min(b).min(c).xz(), a.max(b).max(c).xz());
-                low.cmple(hi).all() && high.cmpge(lo).all()
-            })
-            .collect();
-        let highest = |at: Vec2| {
-            let p = at.to_array().map(f64::from);
-            let tops = near.iter().filter_map(|t| {
-                let plan = t.map(|p| [p.x, p.z].map(f64::from));
-                let [a, b, c] = plan;
-                let area = turn(plan);
-                let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
-                let within = area != 0. && sides.iter().all(|side| side * area >= 0.);
-                within.then(|| height(plan, t.map(|p| f64::from(p.y)), p) as f32)
-            });
-            tops.fold(f32::MIN, f32::max)
-        };
+        let highest = highest(&soil);
         let (mut stone, mut street) = (0, 0);
         let mut flights = HashSet::new();
         for i in 0..counts.x {
