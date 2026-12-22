@@ -281,13 +281,14 @@ fn no_wall_stands_in_a_stair() {
 #[test]
 fn the_slopes_are_those_of_the_heights() {
     let step = 0.0001;
+    // Each in the middle of its square metre, which reads one net.
     for at in [
-        [-391.0, -105.0],
-        [-160.0, 96.0],
-        [200.0, -300.0],
-        [295.0, -255.0],
-        [-52.0, 248.0],
-        [-250.0, 150.0],
+        [-390.5, -104.5],
+        [-159.5, 96.5],
+        [200.5, -299.5],
+        [295.5, -254.5],
+        [-51.5, 248.5],
+        [-249.5, 150.5],
     ] {
         let slopes = sample(at);
         for axis in 0..2 {
@@ -300,4 +301,10 @@ fn the_slopes_are_those_of_the_heights() {
             assert!((measured - slope).abs() < 1e-7, "{at:?} {measured} {slope}");
         }
     }
+    // Control: two nets can meet between two squares. The ground is as good as whole
+    // there, but a slope measured across the joint would be another one.
+    let [before, after] = [-step, step].map(|off| sample([-52.0, 248.0 + off])[0]);
+    let slope = sample([-52.0, 248.0])[2];
+    assert!((after - before).abs() < 0.001, "{before} {after}");
+    assert!(((after - before) / (2.0 * step) - slope).abs() > 0.1);
 }
