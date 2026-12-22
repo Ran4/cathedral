@@ -163,7 +163,7 @@ impl<'a> Town<'a> {
     }
 }
 
-fn inside(ring: &[Xz], p: DVec2) -> bool {
+pub(super) fn inside(ring: &[Xz], p: DVec2) -> bool {
     let next = ring.iter().cycle().skip(1);
     let crossed = ring.iter().zip(next).filter(|(a, b)| {
         (a[1] > p.y) != (b[1] > p.y) && p.x < (b[0] - a[0]) * (p.y - a[1]) / (b[1] - a[1]) + a[0]
@@ -650,12 +650,13 @@ pub(in crate::city) fn build(
         &Town::new(&houses, ground).with(stairs, terrain::shoulders()),
     );
     let rails = flights::rails(&mut stone, stairs, ground);
+    let sides = sides::rails(&mut stone, stairs, ground);
     // A kerb is only stepped up on when it comes before the walls.
     for solid in stone.floors.iter().chain(&stone.solids) {
         stop(collision, solid);
     }
     eprintln!(
-        "TERRACE_TOWN walls={} rails={rails} buttresses={} kerbs={} solids={}",
+        "TERRACE_TOWN walls={} rails={rails} sides={sides} buttresses={} kerbs={} solids={}",
         walls.len(),
         walls
             .iter()

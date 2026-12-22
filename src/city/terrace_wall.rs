@@ -31,6 +31,7 @@ use super::{CityMaterials, MeshData, spawn_batch, stable_hash};
 use crate::controller::CollisionWorld;
 
 mod flights;
+mod sides;
 #[cfg(test)]
 mod tests;
 pub(super) mod town;
