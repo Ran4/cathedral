@@ -1,6 +1,8 @@
 use super::*;
 
 const BOTH: [Profile; 2] = [Profile::Flat, Profile::City];
+/// Between the controls of the small nets in these tests.
+const SPACING: f64 = 5.0;
 
 #[test]
 fn flat_reference() {

@@ -7,6 +7,10 @@
     make_city_ground.py DESIGN            write city.bin, edges.tsv, walls.tsv and readings.tsv
     make_city_ground.py DESIGN --check    compare the four files with the design
     make_city_ground.py DESIGN --stairs   write walls.tsv alone, after a change in stairs.tsv
+    make_city_ground.py DESIGN --around=X,Z
+                                          find the ground anew near this place alone, after a
+                                          small change there, and keep the rest as it is. It
+                                          can be given more than once
 
 DESIGN is a directory with terrass-v2d.json (heights in cells of one metre),
 murlinjer-v2d.json (the lines of the retaining walls) and utanfor-v2.json (heights
@@ -37,6 +41,10 @@ SIGHT_M = 3.6
 # How far a wall hides what is past its ends.
 PAST_M = 0.75
 ROUNDS = 3
+# Farther than this from a small change the ground stays the same.
+AROUND_M = 12.0
+# The head of the great stair before the church, and the level there.
+GREAT_STAIR, CHURCH_M = (0.0, 155.6), 30.0
 # Terraces this close must not pull at the same controls.
 REACH = 6
 BLOCKS, SEAM = (6, 3, 1), 1.0
@@ -278,15 +286,34 @@ def equations(design, label, trust):
     return sparse.vstack(rows).tocsr(), np.concatenate(wanted)
 
 
-def settle(design, label):
-    """Fit, then ask again with what is still missing at the foot of the houses."""
+def settle(design, label, kept=None, around=()):
+    """Fit, then ask again with what is still missing at the foot of the houses. With the
+    nets that there are kept, only the controls around some places are found anew."""
     trust = np.where(design.foot & ~design.stair, 3.0, np.where(design.covered, 0.05, 1.0))
+    # No net bends from the level of the church into its great stair within a metre. The
+    # level is seen, and what lies under the uppermost steps is not.
+    x, z = (v.reshape(design.shape) for v in design.middles())
+    near = np.hypot(x - GREAT_STAIR[0], z - GREAT_STAIR[1]) < AROUND_M
+    church = near & (abs(design.y - CHURCH_M) < 1e-6) & ~design.house & ~design.stair
+    trust[church & ndimage.binary_dilation(design.stair, iterations=2)] = 25.0
+    # Beside the stones the ground is seen, in a strip along the walls.
+    under = ndimage.binary_erosion(design.stair, [[1], [1], [1]])
+    trust[under & ndimage.binary_dilation(church, iterations=3)] = 0.02
+    trust[near & ~church & ~design.house & ~design.stair] = 4.0
     system, wanted = equations(design, label, trust)
-    solver = splu((system.T @ system).tocsc(), "MMD_AT_PLUS_A", 0.0, options={"SymmetricMode": True})
+    size = COUNT[0] * COUNT[1]
+    found, free = np.zeros(NETS * size), np.ones(NETS * size, bool)
+    if kept is not None:
+        found = kept / 1000 + DATUM_M
+        at = [o + STEP * k for o, k in zip(ORIGIN, np.divmod(np.arange(size), COUNT[1]))]
+        free = np.tile(np.any([np.hypot(at[0] - a, at[1] - b) < AROUND_M for a, b in around], 0), NETS)
+    held = system @ np.where(free, 0, found)
+    part = system.tocsc()[:, np.flatnonzero(free)].tocsr()
+    solver = splu((part.T @ part).tocsc(), "MMD_AT_PLUS_A", 0.0, options={"SymmetricMode": True})
     cells, asked = system[:label.size], design.y.copy()
     for _ in range(ROUNDS):
         wanted[:label.size] = (trust * asked).ravel()
-        found = solver.solve(system.T @ wanted)
+        found[free] = solver.solve(part.T @ (wanted - held))
         off = (cells @ found).reshape(design.shape) / trust - design.y
         asked = np.where(design.foot, np.clip(asked - off, design.y - 0.2, design.y + 0.2), asked)
     nets = np.round((found - DATUM_M) * 1000).astype(int)
@@ -412,9 +439,14 @@ def opened(walls):
     return [wall for wall, own in zip(walls, ways) if not any(own < other for other in ways)]
 
 
-def write(design):
-    label = share_out(design)
-    nets = settle(design, label)
+def write(design, around):
+    if around:
+        there = Ground(OUT, design.shape, design.lo)
+        label = there.label.astype(int)
+        nets = settle(design, label, there.nets.ravel(), around)
+    else:
+        label = share_out(design)
+        nets = settle(design, label)
     if abs(nets).max() > 32767:
         sys.exit(f"a control does not fit in sixteen bits: {abs(nets).max()} mm")
     packed = sum(label[:, k::4].astype(np.uint8) << (2 * k) for k in range(4))
@@ -455,10 +487,12 @@ def main():
     parser.add_argument("design", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--stairs", action="store_true")
+    parser.add_argument("--around", action="append", default=[], metavar="X,Z",
+                        type=lambda text: tuple(map(float, text.split(","))))
     options = parser.parse_args()
     design = Design(options.design)
     if not options.check and not options.stairs:
-        write(design)
+        write(design, options.around)
     if not options.check:
         (OUT / "walls.tsv").write_text(lines(opened(design.walls)))
     if options.stairs:

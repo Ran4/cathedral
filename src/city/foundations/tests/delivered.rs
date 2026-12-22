@@ -8,22 +8,12 @@
 //! The private pictures of the whole city stand on this same ground.
 
 use super::{
-    city_street::{Delivery, Lot, deliver, terraced},
+    city_street::{Delivery, Lot, terraced},
     whole_city::*,
     *,
 };
-use std::collections::BTreeMap;
+use city::street_ground::StreetGround;
 use street::StreetSurface;
-
-/// The landing of this tower is part of the level yard of its gate. The owner of the city
-/// wall builds the yard, and here it is missing. In A and B only River Gate has one.
-fn in_a_yard(profile: GroundProfile, id: &str) -> bool {
-    let gates = match profile {
-        GroundProfile::City => "gate_",
-        _ => "gate_river_",
-    };
-    id.starts_with(gates)
-}
 
 /// The landings that end at the house across the lane.
 const SHORT: [&str; 26] = [
@@ -64,43 +54,16 @@ const HIDDEN: [(&str, usize, usize); 4] = [
     ("named_ilvane_chapel", 1, 2),
 ];
 
-/// Put the houses at their places and build their one street. `yards` are the pads of
-/// the other owners, on [ROAD]. Their ids start above those of the houses, which count
-/// from one.
-fn delivery(
-    profile: GroundProfile,
-    places: &BTreeMap<String, Place>,
-    yards: &[street::Pad<'_>],
-) -> Delivery<'static> {
-    let terrain = Terrain::new(profile).unwrap();
-    // The level city has no landings of its own. The changes are agreed for proposal A.
-    let mut lots = match profile {
-        GroundProfile::City => return terraced(&CITY, &LOTS, places, yards),
-        GroundProfile::Flat => Vec::new(),
-        GroundProfile::A => LOTS.iter().map(Lot::rebuilt).collect(),
-        GroundProfile::B => LOTS.to_vec(),
+/// The street of the level city. It has no landings of its own.
+pub(in crate::city) fn level_street(yards: &[street::Pad<'_>]) -> StreetSurface {
+    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+    let ground = StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap();
+    let terrain = Terrain::new(GroundProfile::Flat).unwrap();
+    let others = street::StreetInput {
+        pads: yards,
+        ..Default::default()
     };
-    let drains = match profile {
-        GroundProfile::A => drains(&lots),
-        _ => Vec::new(),
-    };
-    lots.retain(|lot| !in_a_yard(profile, &lot.building.id));
-    let ground = street_ground(profile);
-    let height = |q: Xz| drained(terrain, &drains, q);
-    deliver(&CITY, &lots, places, ground, terrain, height, yards)
-}
-
-/// The ground of the whole city with every house at its place. A level city has no
-/// landings of its own, and so no places.
-pub(in crate::city) fn picture_ground(
-    profile: GroundProfile,
-    places: &BTreeMap<String, Place>,
-    yards: &[street::Pad<'_>],
-) -> StreetSurface {
-    if profile == GroundProfile::City {
-        return terraced_street(places, yards);
-    }
-    delivery(profile, places, yards).street
+    ground.build(|q| terrain.sample(q), &others).unwrap()
 }
 
 fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
@@ -150,7 +113,7 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         lots,
         plans,
         street: s,
-    } = &delivery(GroundProfile::City, &table::terraced(), &[]);
+    } = &terraced(&CITY, &LOTS, &table::terraced(), &[]);
     let terrain = Terrain::new(GroundProfile::City).unwrap();
 
     println!("T2B_STREET\thouse\tfloor\tlanding\tground\tbase\tfit");
@@ -247,16 +210,16 @@ fn the_pictures_get_every_landing_and_the_yard_of_another_owner() {
     };
     let height = |s: &StreetSurface, q: Xz| s.point_on(ROAD, q).unwrap().world_y;
 
-    let level = picture_ground(GroundProfile::Flat, &BTreeMap::new(), &[yard]);
+    let level = level_street(&[yard]);
     close(height(&level, [-350., -95.]), 0.8, 1e-6);
     close(height(&level, [-330., -95.]), 0., 1e-6);
 
     let places = table::terraced();
-    let hill = picture_ground(GroundProfile::City, &places, &[yard]);
+    let hill = terraced_street(&places, &[yard]);
     close(height(&hill, [-350., -95.]), 0.8, 1e-6);
     for lot in LOTS.iter() {
         let id = lot.building.id.as_str();
-        if !in_a_yard(GroundProfile::City, id) {
+        if !id.starts_with("gate_") {
             let y = height(&hill, lot.stop.xz);
             assert!((y - places[id].landing_y()).abs() < 1e-5, "{id} {y}");
         }

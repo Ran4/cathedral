@@ -45,9 +45,8 @@ pub(super) const LEVEL_ID: u32 = 0x0100_0100;
 const RAMP_CUT: u32 = 0x1000;
 const WALL_CUT: u32 = 0x3000;
 const STEP_CUT: u32 = 0x4000;
-/// One kerb break climbs the way the hill does. Its ramp goes four centimetres
-/// farther, in under the flags of the next lane. It then stays below the
-/// agreed slope of 0.16 with A.
+/// The ramp of one kerb break goes four centimetres farther, in under the flags of the
+/// next lane. The terraced city has a list of its own, see `terraces`.
 type LongerRamp = (CutBank, f32, f32);
 const LONGER_RAMPS: &[LongerRamp] = &[(CutBank::East, -198.3, 0.04)];
 

@@ -51,7 +51,7 @@ fn a_body_can_step_from_every_tread_to_the_next() {
     let (mut risers, mut solids, mut highest) = (0, 0, (0.0, [0.0; 2]));
     for (number, stair) in stairs().iter().enumerate() {
         let mut stone = StepStone::default();
-        raise(&mut stone, number, stair, &street);
+        raise(&mut stone, number, stair, &street, ground.walls());
         solids += stone.solids.len();
         let tread = stair.length() / f64::from(stair.steps.max(1));
         for step in 0..stair.steps {
@@ -102,7 +102,7 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
             let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
             hit.unwrap_or_else(|| height(p).unwrap()) as f32
         };
-        raise(&mut stone, number, stair, &street);
+        raise(&mut stone, number, stair, &street, ground.walls());
         let flight = Flight::new(stair, &street);
         assert_eq!(stone.light.is_empty(), stair.at(1.0, 0.0) <= CHURCH_Y);
         assert_eq!(stone.paving.is_empty(), !stone.light.is_empty());

@@ -69,7 +69,6 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
         let expected = match model {
             Model::Flat => [0.; 5],
             Model::City => [8.400107, 11.000206, 7.999561, 0.799961, 1.246341],
-            Model::A | Model::B => unreachable!(),
         };
         for ((entrance, id), y) in p.gates.iter().zip(Gate::ALL).zip(expected) {
             assert_eq!(entrance.gate, id);

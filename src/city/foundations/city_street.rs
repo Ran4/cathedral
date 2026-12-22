@@ -1,6 +1,5 @@
 //! The one street of a whole city, with the landing of every house at its place in the
-//! table. The terraced city is built here. The tests put A and B on their streets with
-//! the same parts.
+//! table.
 
 use super::*;
 use crate::city::{
@@ -269,19 +268,32 @@ pub(super) struct Delivery<'a> {
     pub street: StreetSurface,
 }
 
-/// Put the houses at their places and build their one street. `height` is the terrain
-/// with what is dug in it. `yards` are the pads of the other owners, on [ROAD]. Their ids
-/// start above those of the houses, which count from one.
-pub(super) fn deliver<'a>(
+/// The ground between the terrace walls, without any height. The river side is straight.
+/// It is divided once, for the street here and for the stone that is laid on it.
+pub(in crate::city) fn terraced_ground() -> &'static StreetGround {
+    static GROUND: LazyLock<StreetGround> = LazyLock::new(|| {
+        let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+        StreetGround::terraced(&city::plan::load(), ROAD, ramps, &[])
+            .unwrap_or_else(|e| panic!("{e}"))
+    });
+    &GROUND
+}
+
+/// Put the houses at their places and build their one street. `yards` are the pads of the
+/// other owners, on [ROAD]. Their ids start above those of the houses, which count from
+/// one. The landings of the gate towers are part of the level yards of their gates.
+pub(super) fn terraced<'a>(
     plan: &CityPlan,
     lots: &[Lot<'a>],
     places: &BTreeMap<String, Place>,
-    mut ground: StreetGround,
-    terrain: Terrain,
-    height: impl Fn(Xz) -> Option<[f64; 3]>,
     yards: &[StreetPad<'_>],
 ) -> Delivery<'a> {
-    let lots = attach(lots, plan, &ground);
+    let terrain = Terrain::new(Profile::City).expect("the terraced city");
+    let mut lots = lots.to_vec();
+    lots.retain(|lot| !lot.building.id.starts_with("gate_"));
+    // The houses put their stations on the walls of a copy.
+    let mut ground = terraced_ground().clone();
+    let lots = attach(&lots, plan, &ground);
     let seated = |lot: &Lot| {
         let place = places[&lot.building.id];
         lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"))
@@ -307,41 +319,13 @@ pub(super) fn deliver<'a>(
         ..Default::default()
     };
     let street = ground
-        .build(height, &others)
+        .build(|q| terrain.sample(q), &others)
         .unwrap_or_else(|e| panic!("{e}"));
     Delivery {
         lots,
         plans,
         street,
     }
-}
-
-/// The ground between the terrace walls, without any height. The river side is straight.
-/// It is divided once, for the street here and for the stone that is laid on it.
-pub(in crate::city) fn terraced_ground() -> &'static StreetGround {
-    static GROUND: LazyLock<StreetGround> = LazyLock::new(|| {
-        let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-        StreetGround::terraced(&city::plan::load(), ROAD, ramps, &[])
-            .unwrap_or_else(|e| panic!("{e}"))
-    });
-    &GROUND
-}
-
-/// The terraced city. The landings of the gate towers are part of the level yards of their
-/// gates, which the owner of the city wall gives as `yards`.
-pub(super) fn terraced<'a>(
-    plan: &CityPlan,
-    lots: &[Lot<'a>],
-    places: &BTreeMap<String, Place>,
-    yards: &[StreetPad<'_>],
-) -> Delivery<'a> {
-    let terrain = Terrain::new(Profile::City).expect("the terraced city");
-    let mut lots = lots.to_vec();
-    lots.retain(|lot| !lot.building.id.starts_with("gate_"));
-    let height = |q: Xz| terrain.sample(q);
-    // The houses put their stations on the walls of a copy.
-    let ground = terraced_ground().clone();
-    deliver(plan, &lots, places, ground, terrain, height, yards)
 }
 
 /// The street of the terraced city with every house at its place, for the game and for its
