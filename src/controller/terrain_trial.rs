@@ -44,6 +44,8 @@ pub(super) struct Trial {
     foot: g::Footing,
     /// Two supports and their links. Its owner checks the covered ground.
     quay: Option<quay::Keys>,
+    /// The body can also jump and fall. Its caller judges every step.
+    free: bool,
     tick: usize,
     last: Option<Reading>,
 }
@@ -131,6 +133,7 @@ fn start(
         proof,
         foot,
         quay: None,
+        free: false,
         tick: 0,
         last: None,
         scratch: g::Scratch::default(),
@@ -156,13 +159,17 @@ impl Trial {
         if let Some(b) = self.active {
             assert_eq!((near[0].min, near[0].max), (b.min, b.max))
         }
-        assert!(!controller.flying && controller.grounded && controller.velocity.y <= 0.);
         let scene = g::Scene {
             street: self.street,
             world,
             active: &near,
             bindings: &self.bindings,
         };
+        if self.free {
+            let foot = &mut self.foot;
+            return quay::roam(&scene, at, delta, controller, foot, &mut self.scratch);
+        }
+        assert!(!controller.flying && controller.grounded && controller.velocity.y <= 0.);
         let motion = g::Motion {
             at,
             delta,
@@ -403,6 +410,12 @@ impl Walker {
     }
 
     pub(crate) fn fixed(&mut self, forward: i8, yaw: f32, pitch: f32) {
+        self.advance(forward, yaw, pitch);
+        let c = self.app.world().get::<PlayerController>(self.entity);
+        assert!(c.unwrap().grounded);
+    }
+
+    fn advance(&mut self, forward: i8, yaw: f32, pitch: f32) {
         assert!((-1..=1).contains(&forward) && yaw.is_finite() && pitch.is_finite());
         let start = self.position();
         let w = self.app.world_mut();
@@ -423,7 +436,7 @@ impl Walker {
         let pos = w.get::<PhysicalPosition>(self.entity).unwrap();
         assert_eq!(pos.previous, start);
         let c = w.get::<PlayerController>(self.entity).unwrap();
-        assert!(c.grounded && !c.flying && c.velocity.is_finite() && pos.current.is_finite());
+        assert!(!c.flying && c.velocity.is_finite() && pos.current.is_finite());
     }
 
     pub(crate) fn step(&mut self, forward: i8, yaw: f32, pitch: f32) -> Sample {
