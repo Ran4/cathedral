@@ -412,15 +412,17 @@ pub(in crate::city) fn build_stair(
     let Some(stairs) = ground.stairs else {
         return;
     };
-    let (name, stone) = match stairs {
-        Stairs::WestApproach => ("West Approach", stair_stone(street)),
-        Stairs::EastCut => ("East Cut", east_cut::stair_stone(street)),
+    // The limestone suits the steps below the church. In the street up from the
+    // Cut it is far lighter than the cobbles and stays light in the rain.
+    let (name, tread, stone) = match stairs {
+        Stairs::WestApproach => ("West Approach", &materials.limestone, stair_stone(street)),
+        Stairs::EastCut => ("East Cut", &materials.paving, east_cut::stair_stone(street)),
     };
     for (outline, [bottom, top]) in stone.solids {
         collision_world.add_convex_prism(&outline, bottom, top);
     }
     for (material, data, part) in [
-        (&materials.limestone, stone.steps, "steps"),
+        (tread, stone.steps, "steps"),
         (&materials.limestone, stone.copings, "copings"),
         (&materials.fieldstone, stone.walls, "walls"),
     ] {
