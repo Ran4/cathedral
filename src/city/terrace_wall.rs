@@ -69,8 +69,6 @@ const LIP_M: f64 = 0.05;
 const JOINT_M: f64 = 0.006;
 /// One coping stone, more or less.
 const STONE_M: f64 = 1.1;
-/// No stone is cut shorter than this, not even where another wall ends.
-const LEAST_STONE_M: f64 = 0.5;
 /// The most that the top of a solid may stand over the coping.
 const PLAY_M: f32 = 0.1;
 
@@ -286,21 +284,30 @@ impl Piece {
         }
     }
 
-    /// As many parts as it takes for none to rise more than `play`. At the ends of its
-    /// leg a part has to be longer than the slanting cut there goes along the wall.
-    fn split(&self, leg: &Leg, play: f32) -> impl Iterator<Item = Piece> {
+    /// As many parts as it takes for none to rise more than `play`. Only the first and
+    /// the last of a leg have to be longer than the slanting cut there goes along the
+    /// wall, or they would be inside out.
+    fn split(&self, leg: &Leg, play: f32) -> Vec<Piece> {
         let [[s, t], [a, b]] = [self.span, self.top.map(f64::from)];
-        let mut count = ((b - a).abs() / f64::from(play)).ceil().max(1.0) as usize;
-        if s <= 0.0 || t >= 1.0 {
-            let most = leg.length() * (t - s) / LEAST_STONE_M;
-            count = count.min(most.max(1.0) as usize);
-        }
-        let part = move |k: usize| k as f64 / count as f64;
-        (0..count).map(move |k| Piece {
-            span: [k, k + 1].map(|k| s + (t - s) * part(k)),
-            top: [k, k + 1].map(|k| (a + (b - a) * part(k)) as f32),
+        let count = ((b - a).abs() / f64::from(play)).ceil().max(1.0) as usize;
+        let slant = |end: usize| {
+            let along = leg.0[end].across.dot(leg.way()).abs() * HALF_M;
+            if along < 0.001 {
+                0.0
+            } else {
+                (along + 0.1) / leg.length()
+            }
+        };
+        let [first, last] = [slant(0), 1.0 - slant(1)];
+        let marks = (1..count).map(|k| k as f64 / count as f64);
+        let marks = marks.filter(|part| (first..=last).contains(&(s + (t - s) * part)));
+        let marks: Vec<f64> = [0.0].into_iter().chain(marks).chain([1.0]).collect();
+        let part = |ends: &[f64]| Piece {
+            span: [ends[0], ends[1]].map(|part| s + (t - s) * part),
+            top: [ends[0], ends[1]].map(|part| (a + (b - a) * part) as f32),
             ..self.clone()
-        })
+        };
+        marks.windows(2).map(part).collect()
     }
 
     fn deepest(&self) -> f32 {
