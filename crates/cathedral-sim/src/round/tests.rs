@@ -6818,10 +6818,16 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
     world.assert_invariants();
 }
 
-/// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine.
-/// Such an errand ends as it begins, and he is told why. His team is owed at Seven Lofts.
+/// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine, nor
+/// come home from the Reed Postern without any. Such an errand ends as it begins, and he is
+/// told why. His team is owed at Seven Lofts.
 #[test]
-fn a_merchants_errand_up_the_steps_ends_at_once() {
+fn a_merchants_errand_by_way_of_steps_ends_at_once() {
+    errand_refused("The Wickmarket", "The Gradine");
+    errand_refused("The Old Sluice", "The Reed Postern");
+}
+
+fn errand_refused(from: &str, to: &str) {
     let nav = NavData::terraced().expect("the streets of the terraces");
     let clock = clock_on(Office::Dayspring, 2);
     let mut world = road_party_world();
@@ -6829,19 +6835,19 @@ fn a_merchants_errand_up_the_steps_ends_at_once() {
     let mut round = Round::new();
     round.seed(&mut world, &nav, 0.0, &clock);
     let merchant = ActorId::from_raw("rbrde");
-    let gradine = world.places.named("The Gradine").expect("baked").id.clone();
-    let wickmarket = nav.place("The Wickmarket").expect("baked").node;
+    let place = world.places.named(to).expect("baked").id.clone();
+    let start = nav.place(from).expect("baked").node;
     let state = &mut world.characters.get_mut(&merchant).unwrap().state;
-    state.position_m = nav.node_point(wickmarket);
-    state.places_known.insert(gradine.clone());
+    state.position_m = nav.node_point(start);
+    state.places_known.insert(place.clone());
 
-    let there = json!({"place_id": gradine.as_str()});
+    let there = json!({"place_id": place.as_str()});
     apply_action(&mut world, &merchant, "go_to", &there).unwrap();
     let nudges = tick_collect(&mut round, &mut world, &nav, &clock, 0.1);
     let actor = &world.characters[&merchant];
     assert!(actor.state.intent.is_none());
-    let lapsed = "Your errand to The Gradine lapsed before you arrived.";
-    for told in [WAGON_REFUSES, lapsed] {
+    let lapsed = format!("Your errand to {to} lapsed before you arrived.");
+    for told in [WAGON_REFUSES, &lapsed] {
         assert!(actor.inbox().iter().any(|line| line == told), "{told}");
     }
     assert!(nudges.contains(&merchant));

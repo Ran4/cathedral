@@ -310,15 +310,22 @@ pub(super) fn path(
     // connector. Never draw a straight chord across untested ground.
     let path = route_path_to_point(nav, actor.id(), from, target)?;
     // The wagon goes wherever its merchant does, and it cannot take steps.
-    let wagon = nav.is_terraced() && *actor.id() == party.leader;
-    if !wagon || !takes_steps(from, &path) {
+    if !nav.is_terraced() || *actor.id() != party.leader {
         return Some(path);
     }
-    // An errand of his own lapses where the team stands. To the next stand he goes round
-    // by the runs.
+    let steps = takes_steps(from, &path);
     if errand {
-        return None;
+        // One of his own that leads up some lapses where the team stands, and so does one
+        // that the wagon could not come home from.
+        let back = route_path_to_point(nav, actor.id(), target, gate);
+        let back = back.is_none_or(|back| !takes_steps(target, &back));
+        let home = || back || detour(nav, run_to, gate, actor.id(), target, gate).is_some();
+        return (!steps && home()).then_some(path);
     }
+    if !steps {
+        return Some(path);
+    }
+    // To the next stand he goes round by the runs.
     detour(nav, run_to, gate, actor.id(), from, target).or(Some(path))
 }
 
