@@ -112,10 +112,10 @@ const TERRACED_STONE_TALLAGE: &[Bend] = &[
     (230.25, 93.25),
     (220.25, 93.25),
     (177.25, 80.5),
-    (169.75, 74.75),
-    (123.5, 72.25),
-    (83.5, 68.75),
-    (81.25, 69.25),
+    (166., 76.5),
+    (124., 71.5),
+    (90.75, 67.5),
+    (80.25, 69.),
     (79.75, 71.25),
     (80., 80.),
     (74.25, 98.),
@@ -133,10 +133,10 @@ const TERRACED_STONE_TALLAGE: &[Bend] = &[
     (-70.5, 105.),
     (-77.25, 99.5),
     (-87.5, 97.5),
-    (-100.25, 101.75),
-    (-126.25, 92.5),
-    (-135.75, 95.25),
-    (-154., 95.5),
+    (-97.75, 101.25),
+    (-121.75, 95.5),
+    (-139.5, 96.25),
+    (-153.5, 98.),
     (-183., 97.),
     (-199., 95.5),
     (-212., 83.),
@@ -301,48 +301,75 @@ pub(super) fn path(
     let runs = if nav.is_terraced() { &TERRACED } else { &LEVEL };
     let gate = party.gate_point;
     let name = party.id.as_str();
-    if !errand && let Some(path) = wagon_lane(nav, runs, name, gate, actor.id(), from, target, day)
-    {
+    let run = || wagon_run(nav, runs, name, gate, actor.id(), target, day);
+    if !errand && let Some(path) = run().and_then(|lane| rejoin(nav, lane, from)) {
         return Some(path);
     }
     // A personal errand, a traveller returning from one, a different
     // map or an interrupted trip off the road still has the ordinary
     // connector. Never draw a straight chord across untested ground.
     let path = route_path_to_point(nav, actor.id(), from, target)?;
-    // The wagon goes wherever its merchant does, and it cannot take steps. Such an
-    // errand lapses where the team stands.
-    let stays = errand && *actor.id() == party.leader && nav.is_terraced();
-    (!stays || !takes_steps(from, &path)).then_some(path)
+    // The wagon goes wherever its merchant does, and it cannot take steps.
+    let wagon = nav.is_terraced() && *actor.id() == party.leader;
+    if !wagon || !takes_steps(from, &path) {
+        return Some(path);
+    }
+    // An errand of his own lapses where the team stands. To the next stand he goes round
+    // by the run.
+    if errand {
+        return None;
+    }
+    let way = run().and_then(|lane| round_by(nav, &lane, actor.id(), from));
+    way.or(Some(path))
 }
 
-/// Does a way through the city that climbs go up or down a flight of steps? The
-/// ground under one rises by a third or more, and that of a street by less.
+/// Does a way through the city that climbs go up or down a flight of steps?
 fn takes_steps(from: Vec3, path: &[Vec3]) -> bool {
-    use crate::terrain::{Profile, Terrain};
-    let Ok(ground) = Terrain::new(Profile::City) else {
-        return false;
+    let steps = |p: Vec3| {
+        let mut stairs = crate::terrain::stairs().iter();
+        stairs.any(|stair| stair.steps > 0 && stair.holds([p.x, p.z]))
     };
-    let height = |p: Vec3| ground.sample([p.x, p.z]).map(|[y, ..]| y);
     let mut last = from;
     path.iter().any(|&next| {
         let (a, way) = (last, next - last);
         last = next;
-        let metres = way.length();
-        (0..metres as usize).any(|m| {
-            let ends = [0.0, 1.0].map(|more| height(a + way * ((m as f64 + more) / metres)));
-            matches!(ends, [Some(a), Some(b)] if (b - a).abs() > 0.32)
-        })
+        // The shortest flight is more than a metre long, and the narrowest a metre wide.
+        let dots = (way.length() * 2.0).ceil().max(1.0);
+        (0..=dots as usize).any(|dot| steps(a + way * (dot as f64 / dots)))
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn wagon_lane(
+/// The way to a run and on along it, without steps: to the nearest point of it, or else
+/// to its beginning.
+fn round_by(nav: &NavData, run: &[Vec3], leader: &ActorId, from: Vec3) -> Option<Vec<Vec3>> {
+    let joins = [nearest(run, from)?, (0, run[0])];
+    joins.into_iter().find_map(|(i, at)| {
+        let mut way = route_path_to_point(nav, leader, from, at)?;
+        if !planar_close(*way.last()?, at) {
+            return None;
+        }
+        way.extend(&run[i + 1..]);
+        (!takes_steps(from, &way)).then_some(way)
+    })
+}
+
+/// The point of a run that is nearest, and the bend before it.
+fn nearest(run: &[Vec3], from: Vec3) -> Option<(usize, Vec3)> {
+    let points = run.windows(2).enumerate().map(|(i, segment)| {
+        let delta = segment[1] - segment[0];
+        let t = (from - segment[0]).dot(delta) / delta.length_squared();
+        (i, segment[0] + delta * t.clamp(0., 1.))
+    });
+    points.min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)))
+}
+
+/// The whole run to a stand or a gate, as one member of the team walks it.
+fn wagon_run(
     nav: &NavData,
     runs: &Runs,
     party: &str,
     gate: Vec3,
     member: &ActorId,
-    from: Vec3,
     to: Vec3,
     day: Weekday,
 ) -> Option<Vec<Vec3>> {
@@ -387,20 +414,15 @@ fn wagon_lane(
             previous = at;
         }
     }
+    Some(lane)
+}
 
-    // Rejoin a leg after a pause at the closest point on the polyline,
-    // including pauses midway down a long straight. A prior stop may be
-    // anywhere in the old post's arrival circle.
-    let (i, gap) = lane
-        .windows(2)
-        .enumerate()
-        .map(|(i, segment)| {
-            let delta = segment[1] - segment[0];
-            let t = (from - segment[0]).dot(delta) / delta.length_squared();
-            (i, (segment[0] + delta * t.clamp(0., 1.)).distance(from))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))?;
-    if gap > ROUND_ARRIVE_RADIUS_M + 2.0 {
+/// Rejoin a leg after a pause at the closest point on the polyline,
+/// including pauses midway down a long straight. A prior stop may be
+/// anywhere in the old post's arrival circle.
+fn rejoin(nav: &NavData, mut lane: Vec<Vec3>, from: Vec3) -> Option<Vec<Vec3>> {
+    let (i, point) = nearest(&lane, from)?;
+    if point.distance(from) > ROUND_ARRIVE_RADIUS_M + 2.0 {
         return None;
     }
     lane.drain(..=i);

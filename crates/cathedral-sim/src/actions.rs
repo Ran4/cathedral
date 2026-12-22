@@ -4877,7 +4877,7 @@ mod tests {
             let [a, b] = [part[0], part[1]].map(|[x, z]| Vec3::new(x, crate::WALK_Y, z));
             let out = (b - a).normalize().cross(Vec3::Y);
             let middle = (a + b) / 2.0;
-            let sides = [middle + out * 1.2, middle - out * 1.2];
+            let sides = [middle + out * 0.9, middle - out * 0.9];
             // The wall itself is meant, and not the slope of the streets beside it.
             let [one, other] = [0.3, -0.3].map(|by| {
                 let foot = middle + out * by;
@@ -4887,10 +4887,12 @@ mod tests {
                 continue;
             }
             high += 1;
-            if within_hands_reach(&climbs, sides[0], sides[1])
-                || !climbs.hears_between(sides[0], sides[1])
-                || !within_hands_reach(&level, sides[0], sides[1])
-            {
+            // Whoever goes after somebody is not beside them yet, and goes on round it.
+            let reaches = [&climbs, &level].map(|world| {
+                let caught = crate::round::caught_up(world, sides[0], sides[1]);
+                [within_hands_reach(world, sides[0], sides[1]), caught]
+            });
+            if reaches != [[false; 2], [true; 2]] || !climbs.hears_between(sides[0], sides[1]) {
                 faults.push(format!("{middle}"));
             }
         }

@@ -4931,6 +4931,7 @@ impl Engine {
         }
         let mut freed: Vec<(ActorId, &'static str)> = Vec::new();
         let mut ungripped: Vec<ActorId> = Vec::new();
+        let mut walled_off: Vec<(ActorId, ActorId)> = Vec::new();
         let mut closing: Vec<(ActorId, ActorId, Vec3)> = Vec::new();
         let mut walked_out: Vec<ActorId> = Vec::new();
         let mut relay: Vec<(ActorId, custody::Station)> = Vec::new();
@@ -4952,16 +4953,16 @@ impl Engine {
             {
                 ungripped.push(prisoner.clone());
             }
-            // 1b. The wall of a terrace has come between the arm and the hand. A
-            //     tether held over it would haul the prisoner up the stone.
-            else if record.holders.iter().any(|holder| {
-                self.world.characters.get(holder).is_some_and(|holder| {
-                    let (hand, arm) = (holder.position_m(), prisoner_character.position_m());
-                    self.world.wall_between(hand, arm)
-                })
-            }) {
-                ungripped.push(prisoner.clone());
-            }
+            // 1b. The wall of a terrace has come between the arm and a hand. A
+            //     tether held over it would haul the prisoner up the stone. A
+            //     hand on the arm's own side keeps its hold.
+            let arm = prisoner_character.position_m();
+            let over_a_wall = |holder: &&ActorId| {
+                let holder = self.world.characters.get(*holder);
+                holder.is_some_and(|holder| self.world.wall_between(holder.position_m(), arm))
+            };
+            let holders = record.holders.iter().filter(over_a_wall);
+            walled_off.extend(holders.map(|holder| (prisoner.clone(), holder.clone())));
             // 2. The station cap: four real minutes at a gate arch, six in the
             //    Stone House, regardless of what the models do. A gate has
             //    nobody to talk to but the keeper; a cell has eight people.
@@ -5160,6 +5161,13 @@ impl Engine {
                 .unwrap_or_default();
             self.world.custody.release_grip(&prisoner);
             for holder in holders {
+                actions::announce_grip(&mut self.world, &holder, &prisoner, false);
+            }
+        }
+        for (prisoner, holder) in walled_off {
+            let record = self.world.custody.get(&prisoner);
+            if record.is_some_and(|record| record.holders.contains(&holder)) {
+                self.world.custody.let_go(&prisoner, &holder);
                 actions::announce_grip(&mut self.world, &holder, &prisoner, false);
             }
         }

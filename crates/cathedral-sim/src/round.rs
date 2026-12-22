@@ -2102,29 +2102,36 @@ impl Round {
                             // follower six metres short of the person they set
                             // out to catch is a "caught up with" [`tick_intents`]
                             // can never say, so the errand would only ever lapse.
-                            let (target, arrive_radius) = actor.state.intent.as_ref().map_or(
-                                (target, ROUND_ARRIVE_RADIUS_M),
-                                |intent| match &intent.target {
-                                    IntentTarget::Place { point, .. } => {
-                                        (*point, PLACE_ARRIVE_RADIUS_M)
-                                    }
-                                    IntentTarget::Person { last_seen, .. } => {
-                                        (*last_seen, PERSON_ARRIVE_RADIUS_M)
-                                    }
-                                },
-                            );
-                            if actor.position_m().distance(target) <= arrive_radius {
+                            let position = actor.position_m();
+                            let (target, there) = match &actor.state.intent {
+                                Some(intent) => aim(world, position, &intent.target),
+                                None => {
+                                    let gap = position.distance(target);
+                                    (target, gap <= ROUND_ARRIVE_RADIUS_M)
+                                }
+                            };
+                            if there {
                                 world
                                     .characters
                                     .get_mut(member)
                                     .expect("member exists")
                                     .state
                                     .movement = None;
-                            } else if !actor.is_walking()
-                                && let Some(path) =
-                                    cart_road::path(nav, &party, actor, target, time.weekday)
-                            {
-                                set_route(world, member, path);
+                            } else if !actor.is_walking() {
+                                let path =
+                                    cart_road::path(nav, &party, actor, target, time.weekday);
+                                if let Some(path) = path {
+                                    set_route(world, member, path);
+                                } else if nav.is_terraced() && *member == party.leader {
+                                    // No use waiting for the errand to run out: his team
+                                    // is owed at the next stand.
+                                    let leader =
+                                        world.characters.get_mut(member).expect("member exists");
+                                    if let Some(errand) = &mut leader.state.intent {
+                                        errand.deadline = Some(now);
+                                        leader.notify_percept(WAGON_REFUSES.to_string());
+                                    }
+                                }
                             }
                         }
                     }
@@ -6487,7 +6494,7 @@ fn tick_intents(
                     {
                         *last_seen = target_position;
                         *visible = true;
-                        if position.distance(target_position) <= PERSON_ARRIVE_RADIUS_M {
+                        if caught_up(world, position, target_position) {
                             ending = Some(format!(
                                 "You have caught up with {}.",
                                 identify_ids(world, &id, target_id)
@@ -6567,10 +6574,7 @@ fn tick_intents(
         // this very target — it honours the intent above the trading leg — and
         // there is no `people` entry to keep a phase in. Everything above (the
         // deadline, the arrival, the follow's last-seen) is still owed to them.
-        let (target, arrive_radius) = match &intent.target {
-            IntentTarget::Place { point, .. } => (*point, PLACE_ARRIVE_RADIUS_M),
-            IntentTarget::Person { last_seen, .. } => (*last_seen, PERSON_ARRIVE_RADIUS_M),
-        };
+        let (target, there) = aim(world, position, &intent.target);
         let tracking = matches!(&intent.target, IntentTarget::Person { visible: true, .. });
         if residents::is_resident(&world.characters[&id])
             && !fresh
@@ -6607,7 +6611,7 @@ fn tick_intents(
             _ => false,
         };
         if lay
-            && position.distance(target) > arrive_radius
+            && !there
             && let Some(path) = route_path_to_point(nav, &id, position, target)
         {
             set_route(world, &id, path);
@@ -6617,6 +6621,22 @@ fn tick_intents(
             person.travel_for_intent = true;
         }
     }
+}
+
+/// Where an errand goes, and whether somebody at `from` is there already.
+fn aim(world: &World, from: Vec3, target: &IntentTarget) -> (Vec3, bool) {
+    match target {
+        IntentTarget::Place { point, .. } => {
+            (*point, from.distance(*point) <= PLACE_ARRIVE_RADIUS_M)
+        }
+        IntentTarget::Person { last_seen, .. } => (*last_seen, caught_up(world, from, *last_seen)),
+    }
+}
+
+/// Is somebody who goes after a person beside them? Not while the wall of a terrace stands
+/// between the two: no hand reaches over it, so the way goes on round it.
+pub(crate) fn caught_up(world: &World, from: Vec3, person: Vec3) -> bool {
+    from.distance(person) <= PERSON_ARRIVE_RADIUS_M && !world.wall_between(from, person)
 }
 
 /// End a `go_to` intent: the percept that says why, the halt of the intent's
@@ -8361,6 +8381,9 @@ const FAMISHED_PRESSURE: &str =
 /// ([`Round::tick_road_parties`]), never after.
 const ROAD_RETURN_PRESSURE: &str =
     "system: the road party is leaving — you must go to the gate; excuse yourself.";
+/// Why an errand of a road party's merchant ends as soon as it is begun: his wagon goes
+/// where he does ([`cart_road::path`]).
+const WAGON_REFUSES: &str = "Your wagon cannot take the steps on the way there.";
 /// A round leg or a lamp beat that came due while its owner was held in talk:
 /// the bell of a new office rang mid-conversation ([`run_ladder`]). It names no
 /// destination, because the leg that came due may be the walk home to dinner.
@@ -8807,11 +8830,8 @@ fn decide_with_clock(
     // rung only aims the feet. Deferrable: a conversation holds it, and the
     // clock on the intent keeps running while it does.
     if let Some(intent) = &character.state.intent {
-        let (target, radius) = match &intent.target {
-            IntentTarget::Place { point, .. } => (*point, PLACE_ARRIVE_RADIUS_M),
-            IntentTarget::Person { last_seen, .. } => (*last_seen, PERSON_ARRIVE_RADIUS_M),
-        };
-        if position.distance(target) > radius {
+        let (target, there) = aim(world, position, &intent.target);
+        if !there {
             return (Decision::TravelIntent(target), None);
         }
         return (Decision::Stay, None);

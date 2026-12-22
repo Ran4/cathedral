@@ -37,7 +37,8 @@ fn way(nav: &NavData, runs: &Runs, trip: usize, member: &str) -> Option<Vec<Vec3
         place(from)
     };
     let member = ActorId::from_raw(member);
-    let mut way = wagon_lane(nav, runs, party, gate, &member, from, place(to), day)?;
+    let run = wagon_run(nav, runs, party, gate, &member, place(to), day)?;
+    let mut way = rejoin(nav, run, from)?;
     way.insert(0, from);
     Some(way)
 }
@@ -130,4 +131,22 @@ fn a_flight_of_steps_is_told_from_a_street() {
     // West Approach climbs 8 m in 22 between the Wickmarket and the Gradine.
     let [foot, top] = [180.0, 156.0].map(|z| Vec3::new(0.0, WALK_Y, z));
     assert!(takes_steps(foot, &[top]) && takes_steps(top, &[foot]));
+}
+
+/// After an errand the merchant stops within the post of the Tallage, but it can be behind
+/// the stall. The footways from there to the gate go up steps, so he goes round by the run.
+#[test]
+fn the_wagon_comes_home_from_behind_the_stall_without_steps() {
+    let nav = NavData::terraced().unwrap();
+    let gate = nav.node_point(nav.place("The Stone Gate").unwrap().node);
+    let leader = ActorId::from_raw(crew(7)[0]);
+    let behind = Vec3::new(-214.6, WALK_Y, 57.7);
+    let footway = route_path_to_point(&nav, &leader, behind, gate).unwrap();
+    assert!(takes_steps(behind, &footway));
+
+    let run = wagon_run(&nav, &TERRACED, LANTERN, gate, &leader, gate, TRIPS[7].3).unwrap();
+    assert!(rejoin(&nav, run.clone(), behind).is_none());
+    let way = round_by(&nav, &run, &leader, behind).expect("a way to the run");
+    assert!(!takes_steps(behind, &way));
+    assert_eq!(way.last(), Some(&gate));
 }
