@@ -1,0 +1,490 @@
+//! The whole city with the Cut, the level ground and the river side, in every
+//! profile. Everything is listed before anything is judged.
+use super::*;
+use crate::city::plan;
+use bevy::math::Vec2;
+use cathedral_sim::street_surface::{EdgeRef, SurfaceHit};
+use cathedral_sim::terrain::{Profile as Model, Terrain};
+use serde_json::Value;
+
+const NAV: &str = include_str!("../../../assets/world/navigation.json");
+const CELLS: &[u8] = include_bytes!("../../../assets/world/navigation.bin");
+const LAND: SupportId = SupportId(3);
+const RAMPS: [SupportId; 7] = [
+    SupportId(21),
+    SupportId(22),
+    SupportId(23),
+    SupportId(24),
+    SupportId(25),
+    SupportId(26),
+    SupportId(27),
+];
+const RIVER_ID: u32 = city::FREE_ID;
+/// The height of every wet edge and every landing in A and B, as delivered.
+const SHORE_Y: u32 = 0x3eb5_c28f;
+/// Level ground in River Gate, with the measures of its owner. The height is
+/// the one for A and B.
+const RIVER_GATE: Quad = [[-366., -136.], [-337., -136.], [-337., -53.], [-366., -53.]];
+const RIVER_GATE_Y: f64 = 0.80;
+/// Agreed limit for the slope of ground that can be walked.
+const SLOPE: f64 = 0.16;
+
+/// The river side as its owner has specified it: the strand to both sides
+/// and the wharf between them, with six landings and eleven sheds.
+fn river_side() -> Vec<(EdgeKind, [Xz; 2])> {
+    const WATER: f64 = LIMITS[0][0];
+    const BACK: f64 = -385.6_f32 as f64;
+    let sheds: Vec<_> = (0..11)
+        .map(|n| 66.5 - 38. * f64::from(n))
+        .map(|z| [z - 13.5, z + 13.5])
+        .collect();
+    let landings = [-296.5, -258.5, -182.5, -106.5, -30.5, 45.5].map(|z| [z, z + 4.]);
+    let mut stops = vec![
+        -500., -472., -444., -416., -388.5, -360.5, -332.5, -290.75, -218.5, -142.5, -66.5, 9.5,
+        85.5, 116., 146.5, 177., 207.5, 238., 268., 298.5, 329., 359.5, 390.,
+    ];
+    stops.extend(sheds.iter().chain(&landings).flatten());
+    stops.sort_by(f64::total_cmp);
+    let mut edges = Vec::new();
+    for w in stops.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if sheds.contains(&[a, b]) {
+            let ring = [[WATER, a], [BACK, a], [BACK, b], [WATER, b]];
+            edges.extend(ring.windows(2).map(|w| (EdgeKind::Wall, [w[0], w[1]])));
+        } else {
+            let strand = b <= -332.5 || a >= 85.5;
+            let kind = if strand || landings.contains(&[a, b]) {
+                EdgeKind::Ramp
+            } else {
+                EdgeKind::Water
+            };
+            edges.push((kind, [[WATER, a], [WATER, b]]));
+        }
+    }
+    edges
+}
+
+/// The cells of the walking raster, with the high bit first.
+struct Cells {
+    origin: Xz,
+    step: f64,
+    size: [usize; 2],
+}
+
+impl Cells {
+    fn load() -> Self {
+        let nav: Value = serde_json::from_str(NAV).unwrap();
+        let grid = &nav["grid"];
+        let number = |k: &str| grid[k].as_f64().unwrap();
+        let count = |k: &str| grid[k].as_u64().unwrap() as usize;
+        Self {
+            origin: [number("x0"), number("z0")],
+            step: number("cell_m"),
+            size: [count("w"), count("h")],
+        }
+    }
+
+    /// The centre of every open cell within a rectangle.
+    fn open(&self, [lo, hi]: [Xz; 2]) -> Vec<Xz> {
+        let span = |k: usize| {
+            let at = |v: f64| (v - self.origin[k]) / self.step - 0.5;
+            let end = (at(hi[k]).floor() + 1.).max(0.) as usize;
+            at(lo[k]).ceil().max(0.) as usize..end.min(self.size[k])
+        };
+        let mut list = Vec::new();
+        for row in span(1) {
+            for column in span(0) {
+                let i = row * self.size[0] + column;
+                if (CELLS[i >> 3] >> (7 - (i & 7))) & 1 == 1 {
+                    let at = |k: usize, n: usize| self.origin[k] + (n as f64 + 0.5) * self.step;
+                    list.push([at(0, column), at(1, row)]);
+                }
+            }
+        }
+        list
+    }
+}
+
+fn steep(hit: &SurfaceHit) -> f64 {
+    hit.gradient[0].hypot(hit.gradient[1])
+}
+
+/// Places that were known and accepted before this ran: with B the regional
+/// ground adds to the slope of the bank. The bank alone stays below 0.10.
+fn known_bank(model: Model, [x, z]: Xz) -> bool {
+    let places = [
+        [[-204.0, -212.5], [-201.8, -200.5]],
+        [[-225.2, -208.0], [-219.0, -187.0]],
+        [[-225.2, -40.5], [-223.5, -38.5]],
+    ];
+    model == Model::B
+        && places
+            .iter()
+            .any(|[lo, hi]| lo[0] <= x && x <= hi[0] && lo[1] <= z && z <= hi[1])
+}
+
+/// The ramps keep the plan they have in the game. Two of them climb the way
+/// the hill does: the sixth, 0.162 with A and 0.173 with B, and the first,
+/// 0.161 with B.
+fn known_ramp(model: Model, i: usize) -> bool {
+    match model {
+        Model::Flat => false,
+        Model::A => i == 5,
+        Model::B => i == 0 || i == 5,
+    }
+}
+
+struct Refusals {
+    label: String,
+    count: usize,
+}
+
+impl Refusals {
+    fn add(&mut self, what: &str, id: u32, at: Xz, value: f64, limit: f64) {
+        self.count += 1;
+        eprintln!(
+            "T1B_REFUSED {} {what} id={id} x={:.3} z={:.3} value={value} limit={limit}",
+            self.label, at[0], at[1]
+        );
+    }
+}
+
+#[test]
+fn the_cut_the_squares_and_the_river_side_are_one_ground() {
+    let plan = plan::load();
+    let river = river_side();
+    assert_eq!(river.len(), 78);
+    let number = |i: usize| RIVER_ID + i as u32;
+    // Its owner stores the edge of a landing the other way round.
+    let landing = |xz: &[Xz; 2]| xz[1][1] - xz[0][1] == 4.;
+    let stored: Vec<_> = river
+        .iter()
+        .map(|(_, xz)| if landing(xz) { [xz[1], xz[0]] } else { *xz })
+        .collect();
+    let shore: Vec<_> = river
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, xz))| Shore {
+            edge: EdgeRef {
+                id: number(i),
+                reverse: landing(&xz),
+            },
+            xz,
+        })
+        .collect();
+    let edges: Vec<_> = river
+        .iter()
+        .zip(&stored)
+        .enumerate()
+        .map(|(i, (&(kind, _), xz))| Boundary {
+            id: number(i),
+            xz,
+            kind,
+        })
+        .collect();
+    let ground = StreetGround::new(&plan, LAND, RAMPS, &shore).unwrap();
+
+    let mut refused = Refusals {
+        label: "plan".into(),
+        count: 0,
+    };
+    let lines = |kind| {
+        let all = ground.city().lines().iter();
+        all.filter(|line| line.kind == kind).count()
+    };
+    let feet = ground.margin().feet();
+    let long = |[a, b]: &[Xz; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    eprintln!(
+        "T1B_BANK feet={} length={:.3} ends={}",
+        feet.len(),
+        feet.iter().map(long).sum::<f64>(),
+        ground.margin().ends().len(),
+    );
+    for (what, value, wanted) in [
+        ("patches", ground.city().areas().len(), 190),
+        ("seams", lines(EdgeKind::Seam), 945),
+        ("outer_limits", lines(EdgeKind::Limit), 36),
+        ("house_walls", ground.city().walls().len(), 4_436),
+        ("kerb_and_ramp_sides", ground.city().cuts().len(), 182),
+        ("ramps", ground.ramps().len(), 7),
+    ] {
+        eprintln!("T1B_COUNT {what}={value}");
+        if value != wanted {
+            refused.add(what, 0, [0.; 2], value as f64, wanted as f64);
+        }
+    }
+
+    let cells = Cells::load();
+    let around = |level: &Platform| {
+        [
+            level.lo.map(|v| v - level.reach_m),
+            level.hi.map(|v| v + level.reach_m),
+        ]
+    };
+    let mut open = cells.open([[-225.2, -422.], [-201.8, 325.5]]);
+    for level in &ground.levels {
+        open.extend(cells.open(around(level)));
+    }
+    open.extend(cells.open([[-371., -141.], [-300., -48.]]));
+
+    let mut first: Option<StreetSurface> = None;
+    for model in [Model::Flat, Model::A, Model::B] {
+        refused.label = format!("{model:?}");
+        let label = refused.label.clone();
+        let field = Terrain::new(model).unwrap();
+        let gate = Pad {
+            id: RIVER_ID,
+            support: LAND,
+            xz: &RIVER_GATE,
+            world_y: if model == Model::Flat {
+                0.
+            } else {
+                RIVER_GATE_Y
+            },
+            blend_m: 5.,
+        };
+        let others = StreetInput {
+            edges: &edges,
+            pads: &[gate],
+            ..Default::default()
+        };
+        let mesh = match ground.build(|p| field.sample(p), &others) {
+            Ok(mesh) => mesh,
+            Err(err) => {
+                eprintln!("T1B_REFUSED {label} build {err}");
+                refused.count += 1;
+                continue;
+            }
+        };
+        eprintln!("T1B_CITY {label} {:?}", mesh.stats());
+
+        // The builder has shown that every seam has two sides and every
+        // other edge one. An equal area then leaves no gap and no overlap.
+        let mut area = [0.; 2];
+        for t in mesh.triangles() {
+            let [a, b, c] = t.corners.map(|i| {
+                let [x, _, z] = mesh.vertices()[i as usize].map(f64::from);
+                [x, z]
+            });
+            let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            area[usize::from(t.support != LAND)] += twice.abs() * 0.5;
+        }
+        eprintln!("T1B_AREA {label} land={:.4} ramps={:.4}", area[0], area[1]);
+        for (value, wanted) in area.into_iter().zip([496_041.5103, 38.325]) {
+            if (value - wanted).abs() > 0.01 {
+                refused.add("area", 0, [0.; 2], value, wanted);
+            }
+        }
+        if let Some(first) = &first {
+            let same = first.triangles() == mesh.triangles();
+            if !same {
+                refused.add("other_plan", 0, [0.; 2], 0., 0.);
+            }
+        }
+
+        for (i, (kind, xz)) in river.iter().enumerate() {
+            let chain = mesh.boundary(LAND, number(i));
+            let Some(chain) = chain.filter(|chain| chain.parts.last().unwrap().segment == 0) else {
+                refused.add("river_edge", number(i), xz[0], 0., 1.);
+                continue;
+            };
+            for &corner in &chain.corners {
+                let [x, y, z] = mesh.vertices()[corner as usize];
+                let wet = *kind != EdgeKind::Wall && model != Model::Flat;
+                if wet && y.to_bits() != SHORE_Y {
+                    let at = [x, z].map(f64::from);
+                    refused.add("shore_height", number(i), at, y.into(), 0.355);
+                }
+            }
+        }
+
+        let mut worst = [(0., [0.; 2]); 2];
+        let mut known = 0;
+        for &p in &open {
+            let land = mesh.point_on(LAND, p).map(|hit| (None, hit));
+            let ramp = || {
+                let mut all = RAMPS.iter().enumerate();
+                all.find_map(|(i, &s)| Some((Some(i), mesh.point_on(s, p)?)))
+            };
+            let Some((on, hit)) = land.or_else(ramp) else {
+                refused.add("no_ground", 0, p, 0., 1.);
+                continue;
+            };
+            let slope = steep(&hit);
+            let worst = &mut worst[usize::from(on.is_some())];
+            if slope > worst.0 {
+                *worst = (slope, p);
+            }
+            if slope > SLOPE {
+                let accepted = on.map_or_else(|| known_bank(model, p), |i| known_ramp(model, i));
+                if accepted {
+                    known += 1;
+                } else {
+                    refused.add("slope", hit.triangle, p, slope, SLOPE);
+                }
+            }
+        }
+        eprintln!(
+            "T1B_SLOPE {label} cells={} land={worst:.4?} known_over={known}",
+            open.len()
+        );
+
+        for (bank, z) in furniture(CutProp::WaterStair) {
+            let z = f64::from(z) + 0.013;
+            let mut last: Option<f64> = None;
+            let mut crown = f64::NAN;
+            for i in -50..=68 {
+                let u = 0.05 * f64::from(i);
+                let p = [f64::from(bank.kerb_x()) + f64::from(bank.outward()) * u, z];
+                let Some(hit) = mesh.point_on(LAND, p) else {
+                    refused.add("stair_without_ground", 0, p, 0., 1.);
+                    continue;
+                };
+                // No step anywhere from the street to well behind the crown.
+                let step = last.map_or(0., |y| (hit.world_y - y).abs());
+                if step > SLOPE * 0.05 {
+                    refused.add("stair_step", hit.triangle, p, step, SLOPE * 0.05);
+                }
+                last = Some(hit.world_y);
+                if i == 23 {
+                    crown = hit.world_y - field.sample(p).unwrap()[0];
+                }
+            }
+            eprintln!("T1B_STAIR {label} z={z:.3} crown={crown:.4}");
+            // A flat triangle cuts the top of the slope by up to 25 mm.
+            if !(0.225..=0.2501).contains(&crown) {
+                refused.add("stair_crown", 0, [0., z], crown, 0.25);
+            }
+        }
+
+        for level in &ground.levels {
+            let y = level.world_y(|p| Some(field.sample(p)?[0])).unwrap();
+            for i in 0..=20 {
+                for j in 0..=20 {
+                    let p = [(0, i), (1, j)].map(|(k, n)| {
+                        let t = f64::from(n) / 20.;
+                        level.lo[k] + (level.hi[k] - level.lo[k]) * t
+                    });
+                    let hit = mesh.point_on(LAND, p).map_or(f64::NAN, |hit| hit.world_y);
+                    let even = (hit - y).abs() < 1e-6;
+                    if !even {
+                        refused.add("uneven_level", 0, p, hit, y);
+                    }
+                }
+            }
+        }
+        eprintln!("T1B_REFUSED_TOTAL {label} {}", refused.count);
+        first.get_or_insert(mesh);
+    }
+    assert_eq!(refused.count, 0, "refusals are listed above");
+}
+
+/// The bank is part of the ground. Its height is there once.
+#[test]
+fn the_bank_and_the_drawn_margin_have_the_same_place() {
+    let plan = plan::load();
+    let ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
+    let margin = ground.margin();
+    let mut full = 0;
+    for [x0, z0, x1, z1] in crate::city::cut_margin_strips(&plan) {
+        let [x0, z0, x1, z1] = [x0, z0, x1, z1].map(f64::from);
+        let n = (z1 - z0).ceil();
+        for i in 0..=n as usize {
+            let p = [(x0 + x1) * 0.5, z0 + (z1 - z0) * i as f64 / n];
+            let rise = margin.rise(p);
+            assert!((0. ..=0.25).contains(&rise));
+            full += usize::from(rise == 0.25);
+        }
+    }
+    assert!(full > 1_000, "{full} points at full height");
+    // The cartway and the marked squares have none.
+    for z in -420..325 {
+        assert_eq!(margin.rise([-213.5, f64::from(z)]), 0.);
+    }
+    for (lo, hi) in crate::city::CUT_MARKED_REACHES {
+        let z = f64::from(lo + hi) * 0.5;
+        assert_eq!(margin.rise([-221., z]), 0.);
+        assert_eq!(margin.rise([-205., z]), 0.);
+    }
+}
+
+/// The stone against the street and the bank, in every profile.
+#[test]
+fn the_stone_of_the_cut_follows_the_street() {
+    let plan = plan::load();
+    let ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
+    let lines = kerb_lines(&plan);
+    assert_eq!(lines.len(), 30);
+    let kerb = lines.iter().map(|run| run.z1 - run.z0).sum::<f32>();
+    for (model, boxes) in [(Model::Flat, 30), (Model::A, 791), (Model::B, 1_303)] {
+        let field = Terrain::new(model).unwrap();
+        let level = |p: Xz| Some(field.sample(p)?[0]);
+        let street = |p: Vec2| {
+            let p = p.to_array().map(f64::from);
+            ground.street_y(level, p).unwrap() as f32
+        };
+        let bank = |p: [f32; 3]| {
+            let flat = [p[0], p[2]];
+            street(Vec2::from_array(flat)) + ground.bank_y(flat.map(f64::from)) as f32
+        };
+        let stone = cut::cut_stone(&plan, &ground, &street);
+
+        // The kerb keeps its height and its seat, whatever the bank does.
+        for &[x, y, z] in &stone.kerbstones.positions {
+            let line = if x < -213.5 { -218.5 } else { -208.5 };
+            let above = y - street(Vec2::new(line, z));
+            assert!((-0.421..0.38).contains(&above), "{above} at {x} {z}");
+        }
+        // Flags lie three centimetres over the bank, everywhere.
+        let mut tops = 0;
+        for &p in &stone.margin.positions {
+            let above = p[1] - bank(p);
+            if (above - 0.03).abs() < 1e-4 {
+                tops += 1;
+            } else {
+                let below = p[1] - street(Vec2::new(p[0], p[2]));
+                assert!((below + 0.06).abs() < 1e-4, "{above} at {p:?}");
+            }
+        }
+        assert!(tops * 3 >= stone.margin.positions.len());
+
+        // A box under the bank that nobody can step up from the street. The
+        // controller steps up 0.22 m.
+        let (posts, risers): (Vec<_>, Vec<_>) = stone
+            .solids
+            .iter()
+            .partition(|[min, max]| max.y - min.y > 0.5);
+        assert_eq!(posts.len(), 16);
+        let count = risers.len() as i32;
+        eprintln!("T1B_RISERS {model:?} boxes={count}");
+        assert!((count - boxes).abs() <= boxes / 50, "{count} boxes");
+        let long = risers.iter().map(|[min, max]| max.z - min.z).sum::<f32>();
+        assert!((long - kerb).abs() < 0.05, "{long} of {kerb} m");
+        for [min, max] in risers {
+            for t in 0..=4 {
+                let z = min.z + (max.z - min.z) * t as f32 / 4.;
+                let above = max.y - street(Vec2::new((min.x + max.x) * 0.5, z));
+                assert!((0.2245..0.2405).contains(&above), "{above} at {z}");
+            }
+        }
+
+        // No tread is below the ground. In front the bank also falls to both
+        // sides of the stair, so a corner of the landing stands the highest.
+        let faces = stone.furniture.positions.chunks_exact(4);
+        let normals = stone.furniture.normals.chunks_exact(4);
+        let mut treads = 0;
+        for (face, normal) in faces.zip(normals) {
+            let wide = (face[0][2] - face[2][2]).abs() > 1.7;
+            if !wide || normal[0][1] < 0.9 {
+                continue;
+            }
+            treads += 1;
+            for &p in face {
+                let above = p[1] - bank(p);
+                assert!((-0.001..0.12).contains(&above), "{above} at {p:?}");
+            }
+        }
+        // A landing, six treads and two slabs on each of five stairs.
+        assert!(treads >= 45, "{treads} treads");
+    }
+}

@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 const REACH: f64 = 0.01;
 /// Shorter openings are only rounding between two outlines.
 const LEAST: f64 = 0.02;
+/// Two feet this close carry on as one.
+const JOIN: f64 = 0.03;
 const CELL: f64 = 8.0;
 
 /// Ground at a fixed rise above the street, which comes down to it at every
@@ -24,6 +26,7 @@ pub struct Margin {
     run_m: f64,
     rects: Vec<[Xz; 2]>,
     feet: Vec<[Xz; 2]>,
+    ends: Vec<Xz>,
     /// Rectangles and feet by raster cell.
     cells: BTreeMap<[i32; 2], [Vec<u32>; 2]>,
 }
@@ -97,6 +100,13 @@ impl Margin {
                 }
             }
         }
+        let near = |p: Xz, foot: &[Xz; 2]| foot.iter().any(|&q| length(sub(p, q)) < JOIN);
+        let ends = feet
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|&p| feet.iter().filter(|foot| near(p, foot)).count() == 1)
+            .collect();
         let mut cells: BTreeMap<_, [Vec<u32>; 2]> = BTreeMap::new();
         for (kind, list, reach) in [(0, rects, REACH), (1, &feet[..], run_m + REACH)] {
             for (i, &[a, b]) in list.iter().enumerate() {
@@ -114,6 +124,7 @@ impl Margin {
             run_m,
             rects: rects.to_vec(),
             feet,
+            ends,
             cells,
         })
     }
@@ -121,6 +132,11 @@ impl Margin {
     /// The open edges, where the raised ground is level with the street.
     pub fn feet(&self) -> &[[Xz; 2]] {
         &self.feet
+    }
+
+    /// Where a foot stops at something solid. The rise fans out from there.
+    pub fn ends(&self) -> &[Xz] {
+        &self.ends
     }
 
     /// Height above the ground below. Zero outside the raised ground.
