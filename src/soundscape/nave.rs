@@ -50,6 +50,7 @@ pub(super) fn play(
     mut clip: Local<Option<Handle<AudioSource>>>,
     mut loads: MessageReader<WorldLoaded>,
     playing: Query<Entity, With<Snuffer>>,
+    land: Land,
 ) {
     if loads.read().count() > 0 {
         for entity in &playing {
@@ -63,7 +64,7 @@ pub(super) fn play(
     let Ok(player) = listener.single() else {
         return;
     };
-    if !inside_lanthorn_interior(player.translation) {
+    if !inside_lanthorn_interior(land.level(player.translation)) {
         return;
     }
     let handle = clip.get_or_insert_with(|| {
@@ -93,6 +94,6 @@ pub(super) fn play(
             .with_volume(Volume::Linear(current_gain))
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(200.0)),
-        Transform::from_translation(at),
+        Transform::from_translation(land.over(at)),
     ));
 }

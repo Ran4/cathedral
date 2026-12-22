@@ -53,6 +53,7 @@ use cathedral_sim::{BELL_STROKE_INTERVAL_SECONDS, CartLoadKind, Office, WeatherK
 use crate::{
     city::{CobbleRoadNetwork, gate_fires, swallows::Swallows},
     controller::PlayerController,
+    ground::{Ground, Land},
     smart_actors::{
         AudioActivity, WorldClockState,
         actors::ActorView,
@@ -100,6 +101,9 @@ const DUSK_GRACE_SECONDS: f64 = 8.0;
 const SPEED_OF_SOUND_MPS: f32 = 343.0;
 const WEATHER_AUDIO_SAMPLE_RATE: u32 = 22_050;
 
+// These places, and those of the small modules, are heights over the street. The
+// city can stand on a hill, so ask `Land::over` where one of them is. What follows
+// a body has its height already.
 const WICKMARKET: Vec3 = Vec3::new(-17.5, 1.3, 248.5);
 const TALLAGE_WEIGHBEAM: Vec3 = Vec3::new(-214.2, 1.5, 45.5);
 const TALLAGE_SQUARE: Vec2 = Vec2::new(-213.5, 63.0);
@@ -194,6 +198,7 @@ pub(crate) enum SoundscapeCue {
     MarketCry {
         position: Vec3,
     },
+    /// At [`tallage_measurement_anchor`], a height over the street.
     MarketMeasurement {
         position: Vec3,
     },
@@ -228,6 +233,7 @@ pub(crate) enum SoundscapeCue {
     /// the one door in this city that is a door. Cued only for the gaol — a gate
     /// arch has no leaf to shut, and confinement there is a keeper standing at a
     /// threshold. The catalogue reserved this clip for exactly this moment.
+    /// At [`STONE_HOUSE_DOOR`], a height over the street.
     GaolDoor {
         position: Vec3,
     },
@@ -301,6 +307,15 @@ impl BellPattern {
             },
         }
     }
+
+    /// The same with its bell where it hangs in this city.
+    fn hung(self, ground: &Ground) -> BellPlan {
+        let plan = self.plan();
+        BellPlan {
+            position: ground.over(plan.position),
+            ..plan
+        }
+    }
 }
 
 /// Queue one assembled peal.
@@ -310,12 +325,11 @@ impl BellPattern {
 /// (`design/06` §1). The jitter never touches playback *speed*: retuning a bell
 /// the player is expected to count would be a worse lie than a metronome.
 fn schedule_bell_pattern(
-    pattern: BellPattern,
+    plan: BellPlan,
     first_stroke_at: f64,
     seed_prefix: &str,
     scheduled: &mut ScheduledSounds,
 ) -> BellPlan {
-    let plan = pattern.plan();
     for stroke in 0..plan.strokes {
         let seed = stable_hash(&format!("{seed_prefix}:{}:{stroke}", plan.label));
         let magnitude = 0.020 + unit(seed) * 0.020;
@@ -354,8 +368,7 @@ fn bell_occupancy(plan: &BellPlan) -> (u64, f64) {
 /// the count, in `logs/latest_session/logs.jsonl` under source `drive`.
 /// One interpretation for all accepted ring sites. Carry comes from the sound
 /// descriptor; the sim decides which kind of word that rope reminds people of.
-fn bell_bridge_command(pattern: BellPattern) -> Option<BridgeCommand> {
-    let plan = pattern.plan();
+fn bell_bridge_command(pattern: BellPattern, plan: &BellPlan) -> Option<BridgeCommand> {
     let at = Position::try_from_vec3(plan.position).ok()?;
     let radius_m = f64::from(plan.sound.descriptor().radius_m);
     Some(match pattern {
@@ -376,8 +389,8 @@ fn bell_bridge_command(pattern: BellPattern) -> Option<BridgeCommand> {
     })
 }
 
-fn send_bell_to_sim(pattern: BellPattern, bridge: Option<&BridgeHandle>) {
-    let Some(command) = bell_bridge_command(pattern) else {
+fn send_bell_to_sim(pattern: BellPattern, plan: &BellPlan, bridge: Option<&BridgeHandle>) {
+    let Some(command) = bell_bridge_command(pattern, plan) else {
         return;
     };
     match bridge {
@@ -502,6 +515,7 @@ pub(crate) enum SoundscapeSet {
 
 impl Plugin for SoundscapePlugin {
     fn build(&self, app: &mut App) {
+        PrecipitationOcclusionMap::install(app);
         // These exist in headless apps as well: bridge and policy tests should
         // not need an output device merely to send a typed cue.
         app.add_message::<SoundscapeCue>()
@@ -518,7 +532,6 @@ impl Plugin for SoundscapePlugin {
             .init_resource::<UrbanNatureState>()
             .init_resource::<WeatherAudioState>()
             .init_resource::<WorldWeatherState>()
-            .init_resource::<PrecipitationOcclusionMap>()
             .add_message::<WeatherLightning>()
             .add_message::<WorldLoaded>();
 
@@ -1636,6 +1649,7 @@ fn ingest_soundscape_cues(
     mut wells: ResMut<WellSoundState>,
     mut work: ResMut<WorkSoundState>,
     bridge: Option<Res<BridgeHandle>>,
+    land: Land,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
     let now = time.elapsed_secs_f64();
@@ -1652,6 +1666,7 @@ fn ingest_soundscape_cues(
                 }
             }
             SoundscapeCue::MarketMeasurement { position } => {
+                let position = land.over(position);
                 let key = positional_cooldown_key(SoundscapeSound::BalancePans, position, 4.0);
                 if cooldowns.allow(key, now, 0.75) {
                     scheduled.push(now, SoundscapeSound::BalancePans, position);
@@ -1666,7 +1681,11 @@ fn ingest_soundscape_cues(
                 }
             }
             SoundscapeCue::WellDraw { source } => {
+                let queued = scheduled.0.len();
                 begin_well_draw(source, now, clock.as_deref(), &mut wells, &mut scheduled);
+                for sound in &mut scheduled.0[queued..] {
+                    sound.position = land.over(sound.position);
+                }
             }
             SoundscapeCue::WorkActivity {
                 kind,
@@ -1682,14 +1701,15 @@ fn ingest_soundscape_cues(
             SoundscapeCue::StoneGateClosing => {
                 let key = stable_hash("stone_gate_closing");
                 if cooldowns.allow(key, now, 30.0) {
-                    scheduled.push(now, SoundscapeSound::StoneGateClosing, STONE_GATE);
+                    let gate = land.over(STONE_GATE);
+                    scheduled.push(now, SoundscapeSound::StoneGateClosing, gate);
                     // A delayed, quieter copy carries the stone-throat boom
                     // into the inhabited wall rooms without making it sound
                     // like a second exterior gate.
                     scheduled.push_shaped(
                         now + 0.16,
                         SoundscapeSound::StoneGateClosing,
-                        STONE_GATE_HOUSING,
+                        land.over(STONE_GATE_HOUSING),
                         0.34,
                         0.985,
                     );
@@ -1706,6 +1726,7 @@ fn ingest_soundscape_cues(
                 }
             }
             SoundscapeCue::GaolDoor { position } => {
+                let position = land.over(position);
                 // Positional, on the same idiom as the keys: two people
                 // committed within a few seconds of each other is one door.
                 let key =
@@ -1717,23 +1738,24 @@ fn ingest_soundscape_cues(
             SoundscapeCue::RiverGateBarLift => {
                 let key = stable_hash("river_gate_bar_lift");
                 if cooldowns.allow(key, now, 30.0) {
-                    scheduled.push(now, SoundscapeSound::RiverGateBarLift, RIVER_GATE);
+                    let gate = land.over(RIVER_GATE);
+                    scheduled.push(now, SoundscapeSound::RiverGateBarLift, gate);
                 }
             }
             SoundscapeCue::CivicBell(pattern) => {
-                let plan = pattern.plan();
+                let plan = pattern.hung(&land);
                 // The rope is taken for the length of the peal, so nothing
                 // rings between these strokes.
                 let (key, occupies) = bell_occupancy(&plan);
                 if cooldowns.allow(key, now, occupies) {
                     let plan = schedule_bell_pattern(
-                        pattern,
+                        plan,
                         now,
                         &format!("cue:{:.0}", now * 10.0),
                         &mut scheduled,
                     );
                     log_bell_peal(&plan, "");
-                    send_bell_to_sim(pattern, bridge.as_deref());
+                    send_bell_to_sim(pattern, &plan, bridge.as_deref());
                 }
             }
         }
@@ -1751,6 +1773,7 @@ fn schedule_curfew_bell(
     mut scheduled: ResMut<ScheduledSounds>,
     mut cooldowns: ResMut<CueCooldowns>,
     bridge: Option<Res<BridgeHandle>>,
+    land: Land,
 ) {
     let now = time.elapsed_secs_f64();
     let Some(clock) = clock.filter(|clock| clock.present) else {
@@ -1772,7 +1795,7 @@ fn schedule_curfew_bell(
     let first_stroke_at = now + office_bell_span_seconds(Office::Snuffing) + DUSK_GRACE_SECONDS;
     let start = scheduled.0.len();
     let plan = schedule_bell_pattern(
-        BellPattern::ScoldCurfew,
+        BellPattern::ScoldCurfew.hung(&land),
         first_stroke_at,
         &format!("curfew:{}", clock.day),
         &mut scheduled,
@@ -1793,7 +1816,7 @@ fn schedule_curfew_bell(
             clock.day, state.curfew_strokes
         ),
     );
-    send_bell_to_sim(BellPattern::ScoldCurfew, bridge.as_deref());
+    send_bell_to_sim(BellPattern::ScoldCurfew, &plan, bridge.as_deref());
 }
 
 /// A loaded world (D06) is another timeline. What the replaced one queued —
@@ -1918,6 +1941,7 @@ fn schedule_clock_sounds(
     work: Res<WorkSoundState>,
     mut state: ResMut<ClockSoundState>,
     mut scheduled: ResMut<ScheduledSounds>,
+    land: Land,
 ) {
     let Some(clock) = clock.filter(|clock| clock.present) else {
         return;
@@ -1932,7 +1956,7 @@ fn schedule_clock_sounds(
         scheduled.push(
             time.elapsed_secs_f64(),
             SoundscapeSound::FlourSack,
-            COMMON_OVEN,
+            land.over(COMMON_OVEN),
         );
     }
 }
@@ -1961,6 +1985,7 @@ fn schedule_player_footsteps(
     player: Query<(&Transform, &PlayerController)>,
     mut tracker: ResMut<FootstepTracker>,
     mut scheduled: ResMut<ScheduledSounds>,
+    land: Land,
 ) {
     let Ok((transform, controller)) = player.single() else {
         tracker.previous_position = None;
@@ -2000,7 +2025,7 @@ fn schedule_player_footsteps(
         let jitter = signed_unit(stable_hash(&format!("step:{}", tracker.sequence))) * 0.018;
         let gain_jitter =
             0.96 + unit(stable_hash(&format!("step-gain:{}", tracker.sequence))) as f32 * 0.08;
-        let source = Vec3::new(position.x, 0.08, position.z);
+        let source = land.over(Vec3::new(position.x, 0.08, position.z));
         let exposed = cover
             .as_deref()
             .is_none_or(|cover| !cover.is_sheltered(position));
@@ -2417,6 +2442,7 @@ fn weather_mix(
     WeatherMix { gains, sheltered }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_weather_audio(
     time: Res<Time>,
     weather: Res<WorldWeatherState>,
@@ -2425,6 +2451,7 @@ fn update_weather_audio(
     player: Query<&Transform, With<PlayerController>>,
     mut state: ResMut<WeatherAudioState>,
     mut loops: Query<(&mut PlayingWeatherLoop, Option<&mut AudioSink>)>,
+    land: Land,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
     let mix = player
@@ -2439,7 +2466,7 @@ fn update_weather_audio(
                 weather.current,
                 cover_sample.material,
                 sheltered,
-                inside_lanthorn_interior(position),
+                inside_lanthorn_interior(land.level(position)),
             )
         });
     state.mix = mix;
@@ -2571,6 +2598,7 @@ fn schedule_urban_nature_sounds(
     weather: Option<Res<WorldWeatherState>>,
     mut state: ResMut<UrbanNatureState>,
     mut scheduled: ResMut<ScheduledSounds>,
+    land: Land,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
     let now = time.elapsed_secs_f64();
@@ -2579,6 +2607,7 @@ fn schedule_urban_nature_sounds(
     let listener = player.translation;
 
     for (index, source) in MARKET_DOG_ANCHORS.into_iter().enumerate() {
+        let source = land.over(source);
         let entered = proximity_entered(
             &mut state.approaches,
             10_000 + index as u64,
@@ -2598,20 +2627,22 @@ fn schedule_urban_nature_sounds(
         }
     }
 
+    let sparr_yard = land.over(SPARR_FURNACE_YARD);
     let entered_sparr_yard = proximity_entered(
         &mut state.approaches,
         11_000,
         listener,
-        SPARR_FURNACE_YARD,
+        sparr_yard,
         36.0,
         52.0,
     );
     if entered_sparr_yard && dusk_or_night(clock.as_deref()) && now >= state.next_sparr_dogs_at {
-        scheduled.push(now, SoundscapeSound::SparrYardDogs, SPARR_FURNACE_YARD);
+        scheduled.push(now, SoundscapeSound::SparrYardDogs, sparr_yard);
         state.next_sparr_dogs_at = now + SPARR_DOG_COOLDOWN_SECONDS;
     }
 
     for (index, source) in GATE_GEESE_ANCHORS.into_iter().enumerate() {
+        let source = land.over(source);
         let entered = proximity_entered(
             &mut state.approaches,
             12_000 + index as u64,
@@ -2652,6 +2683,7 @@ fn schedule_urban_nature_sounds(
     }
     let nearest_roof = CAT_ROOF_ANCHORS
         .into_iter()
+        .map(|roof| land.over(roof))
         .filter(|source| listener.distance_squared(*source) <= 40.0_f32.powi(2))
         .min_by(|a, b| {
             listener
@@ -2701,6 +2733,7 @@ fn update_cart_sounds(
     mut state: ResMut<CartSoundState>,
     mut scheduled: ResMut<ScheduledSounds>,
     mut cues: MessageWriter<SoundscapeCue>,
+    land: Land,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
     let now = time.elapsed_secs_f64();
@@ -2775,7 +2808,8 @@ fn update_cart_sounds(
                     && segment_crosses_rut(previous.xz(), position.xz(), *rut, 2.4)
                 {
                     track.rut_last_at[index] = now;
-                    scheduled.push(now, SoundscapeSound::CartRut, Vec3::new(rut.x, 0.35, rut.y));
+                    let at = land.over(Vec3::new(rut.x, 0.35, rut.y));
+                    scheduled.push(now, SoundscapeSound::CartRut, at);
                 }
             }
         }
@@ -3748,7 +3782,7 @@ fn update_virtualized_loops(
     wells: Res<WellSoundState>,
     work: Res<WorkSoundState>,
     nature: Res<UrbanNatureState>,
-    sky: (Option<Res<WorldWeatherState>>, Option<Res<Swallows>>),
+    sky: (Option<Res<WorldWeatherState>>, Option<Res<Swallows>>, Land),
     mut playing: Query<
         (
             Entity,
@@ -3760,7 +3794,7 @@ fn update_virtualized_loops(
     >,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Soundscape);
-    let (weather, flocks) = sky;
+    let (weather, flocks, land) = sky;
     let now = time.elapsed_secs_f64();
     let dt = time.delta_secs();
     let busy = activity.as_deref().is_some_and(|activity| activity.busy);
@@ -3787,7 +3821,7 @@ fn update_virtualized_loops(
         ) = actors
             .iter()
             .fold((0_usize, 0_usize), |(lanthorn, maren), transform| {
-                let position = transform.translation();
+                let position = land.level(transform.translation());
                 (
                     lanthorn + usize::from(inside_lanthorn_interior(position)),
                     maren + usize::from(inside_saint_maren_congregation_area(position)),
@@ -3801,21 +3835,22 @@ fn update_virtualized_loops(
     let mut muffled_by_bed: HashSet<SoundscapeSound> = HashSet::new();
     let (beds, hush) = room;
     if let (Some(beds), Some(listener)) = (beds.as_deref(), player_position) {
+        let level = land.level(listener);
         for bed in AREA_BEDS {
             // Count the company across the whole room as before. Only
             // sound reaching the street passes through the signed door.
-            let (anchor, distance_m, level) = if bed.sound == SoundscapeSound::HungryOxDoorway {
-                let door = hungry_ox::source();
+            let (anchor, distance_m, share) = if bed.sound == SoundscapeSound::HungryOxDoorway {
+                let door = land.over(hungry_ox::source());
                 (
                     door,
                     door.distance(listener),
                     hush.as_ref().map_or(1.0, |h| h.gain(now)),
                 )
             } else {
-                let Some((at, distance)) = beds.anchor(bed.area_id, listener) else {
+                let Some((at, distance)) = beds.anchor(bed.area_id, level) else {
                     continue;
                 };
-                (at, distance, 1.0)
+                (land.over(at), distance, 1.0)
             };
             let reach = bed.spill_m
                 * if existing_keys.contains(&bed.key) {
@@ -3830,7 +3865,8 @@ fn update_virtualized_loops(
                 *occupancy.bed_occupants.entry(bed.key).or_insert_with(|| {
                     actors
                         .iter()
-                        .filter(|transform| beds.occupied_by(bed.area_id, transform.translation()))
+                        .map(|transform| land.level(transform.translation()))
+                        .filter(|at| beds.occupied_by(bed.area_id, *at))
                         .take(8)
                         .count()
                 })
@@ -3845,7 +3881,7 @@ fn update_virtualized_loops(
             ) {
                 continue;
             }
-            if beds.contains(bed.area_id, listener) {
+            if beds.contains(bed.area_id, level) {
                 muffled_by_bed.extend(bed.muffles.iter().copied());
             }
             let descriptor = bed.sound.descriptor();
@@ -3854,7 +3890,7 @@ fn update_virtualized_loops(
                 sound: bed.sound,
                 position: anchor,
                 gain: descriptor.gain
-                    * level
+                    * share
                     * area_bed_gain_scale(bed, clock.as_deref(), weather.as_deref(), occupants),
                 radius_m: descriptor.radius_m,
                 speed: 1.0,
@@ -3882,6 +3918,8 @@ fn update_virtualized_loops(
                 continue;
             }
             emitter.position = flock.centre();
+        } else {
+            emitter.position = land.over(emitter.position);
         }
         let overridden =
             work_kind_for_sound(emitter.sound).is_some_and(|kind| work.0.contains_key(&kind));
@@ -3936,7 +3974,7 @@ fn update_virtualized_loops(
             demands.push(LoopDemand {
                 key: 6_000 + i as u64,
                 sound,
-                position,
+                position: land.over(position),
                 gain: descriptor.gain * heat,
                 radius_m: descriptor.radius_m,
                 speed: 1.0,
@@ -3964,7 +4002,7 @@ fn update_virtualized_loops(
         demands.push(LoopDemand {
             key: 2_001,
             sound: SoundscapeSound::FordWindlass,
-            position: FORD_WELL,
+            position: land.over(FORD_WELL),
             gain: descriptor.gain,
             radius_m: descriptor.radius_m,
             speed: 1.0,
@@ -3976,7 +4014,7 @@ fn update_virtualized_loops(
         demands.push(LoopDemand {
             key: 2_002,
             sound: SoundscapeSound::ThreeCurbRopes,
-            position: THREE_CURB,
+            position: land.over(THREE_CURB),
             gain: descriptor.gain,
             radius_m: descriptor.radius_m,
             speed: 1.0,
@@ -3989,7 +4027,7 @@ fn update_virtualized_loops(
         occupancy.saint_maren_occupants,
     );
     if let Some(listener) = player_position {
-        if inside_lanthorn_interior(listener) {
+        if inside_lanthorn_interior(land.level(listener)) {
             let descriptor = SoundscapeSound::LanthornNaveAir.descriptor();
             demands.push(LoopDemand {
                 key: 4_000,
@@ -4018,7 +4056,7 @@ fn update_virtualized_loops(
             demands.push(LoopDemand {
                 key: 4_002,
                 sound: SoundscapeSound::CongregationPrayer,
-                position: SAINT_MARENS_CHURCH,
+                position: land.over(SAINT_MARENS_CHURCH),
                 gain: descriptor.gain * 0.82,
                 radius_m: descriptor.radius_m,
                 speed: 0.992,
@@ -4243,6 +4281,7 @@ mod tests {
 
     mod dung_heap;
     mod gate_fire_audio;
+    mod terraces;
 
     #[test]
     fn pigeon_flush_decodes_once_at_takeoff_and_ducks_under_speech() {
@@ -5001,7 +5040,7 @@ mod tests {
     fn an_assembled_peal_is_jittered_by_hand_but_never_retuned() {
         let mut scheduled = ScheduledSounds::default();
         let plan = schedule_bell_pattern(
-            BellPattern::NameKnell { years: 17 },
+            BellPattern::NameKnell { years: 17 }.plan(),
             100.0,
             "test",
             &mut scheduled,
@@ -5036,7 +5075,7 @@ mod tests {
         // The same peal is the same peal: `fake_backend` runs must not drift.
         let mut again = ScheduledSounds::default();
         schedule_bell_pattern(
-            BellPattern::NameKnell { years: 17 },
+            BellPattern::NameKnell { years: 17 }.plan(),
             100.0,
             "test",
             &mut again,
@@ -5374,7 +5413,7 @@ mod tests {
             BellPattern::ScoldSummons,
         ] {
             let plan = pattern.plan();
-            match (pattern, bell_bridge_command(pattern).unwrap()) {
+            match (pattern, bell_bridge_command(pattern, &plan).unwrap()) {
                 (BellPattern::NameKnell { .. }, BridgeCommand::Knell { years, at }) => {
                     assert_eq!(years, u32::from(plan.strokes));
                     assert_eq!(at, Position::try_from_vec3(plan.position).unwrap());

@@ -55,6 +55,7 @@ pub(super) fn flyby(
     mut sources: ResMut<Assets<AudioSource>>,
     mut clip: Local<Option<Handle<AudioSource>>>,
     mut next: Local<f64>,
+    land: Land,
 ) {
     let flock = swallows.as_ref().and_then(|s| s.0.as_ref());
     for (entity, pass, mut source) in &mut passes {
@@ -75,7 +76,9 @@ pub(super) fn flyby(
     let Some(bird) = flock.birds.iter().position(|bird| {
         let to_ear = eye - bird.at;
         let ahead = to_ear.dot(bird.rotation * Vec3::X);
-        bird.at.y < 2.7 && to_ear.length_squared() < 2.45 * 2.45 && (0.55..1.85).contains(&ahead)
+        land.level(bird.at).y < 2.7
+            && to_ear.length_squared() < 2.45 * 2.45
+            && (0.55..1.85).contains(&ahead)
     }) else {
         return;
     };

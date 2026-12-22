@@ -100,6 +100,7 @@ pub(super) fn schedule(
     activity: Option<Res<AudioActivity>>,
     mut sources: ResMut<Assets<AudioSource>>,
     mut state: Local<Cockcrow>,
+    land: Land,
 ) {
     if loads.read().count() > 0 {
         state.watch = None;
@@ -123,7 +124,7 @@ pub(super) fn schedule(
     let Ok(listener) = player.single() else {
         return;
     };
-    let at = HEN_YARD_ANCHORS[yard];
+    let at = land.over(HEN_YARD_ANCHORS[yard]);
     let (radius, base_gain) = match clip {
         Clip::Low | Clip::High => (250.0, 0.58),
         Clip::Reply => (160.0, 0.72),
