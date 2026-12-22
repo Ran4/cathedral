@@ -159,7 +159,8 @@ fn judge(path: &Path, degrees: f64) -> Option<String> {
     }
     let gone = (after[after.len() - 1][0] - after[0][0]).abs();
     let wanted = degrees.to_radians().cos() * STRIDE_M * (after.len() - 1) as f64;
-    if gone < 0.98 * wanted {
+    // A millimetre for the walk straight at the wall, which wants nothing.
+    if gone < 0.98 * wanted - 0.001 {
         return Some(format!("{gone} m along the wall of {wanted}"));
     }
     // Straight at the wall the body stays at one or two stones.
