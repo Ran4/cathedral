@@ -125,7 +125,7 @@ impl Masonry {
     /// The scalar shift is always local. Gatehouse facades already have
     /// their own wall above the seat, whereas the curtain and freestanding
     /// towers receive the complete vertical surface here.
-    fn local_top(&self) -> f32 {
+    pub(super) fn local_top(&self) -> f32 {
         match self.form {
             Form::Flank { .. } => 0.0,
             Form::Tower { shaft } => shaft,
@@ -166,7 +166,7 @@ impl Masonry {
         Ok(())
     }
 
-    fn finish(&self, bottom_y: f32, fit: &mut WallFit) {
+    pub(super) fn finish(&self, bottom_y: f32, fit: &mut WallFit) {
         let datum_y = self.datum[0] as f32;
         let top_y = match self.form {
             Form::Tower { shaft } => datum_y + (shaft + 5.7),
@@ -256,7 +256,6 @@ pub(super) fn fit(
     if let Some((&face, _)) = groups.first_key_value() {
         return Err(WallFault::InvalidFace(face));
     }
-    fit.stats.contacts = fit.panels.len();
     Ok(())
 }
 

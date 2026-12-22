@@ -6,6 +6,7 @@ mod joins;
 mod mechanisms;
 mod ring;
 mod towers;
+mod whole;
 
 use super::*;
 use cathedral_sim::{
