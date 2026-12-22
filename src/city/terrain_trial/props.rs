@@ -25,12 +25,22 @@ pub(in crate::city) fn move_sign(
 /// How the street falls under a group by a door, along the wall and out from it. A terrace
 /// wall can stand in the place of the group, and there it has no answer.
 pub(in crate::city) fn slope(
-    _ground: &dyn Fn(Vec2) -> f32,
-    _at: Vec2,
-    _along: Vec2,
-    _out: Vec2,
+    ground: &dyn Fn(Vec2) -> f32,
+    at: Vec2,
+    along: Vec2,
+    out: Vec2,
 ) -> Option<Vec2> {
-    Some(Vec2::ZERO)
+    /// Half a group along the wall, and as far out as it goes without meeting the house.
+    const REACH_M: [f32; 2] = [0.5, 0.4];
+    /// No street is so steep that it falls this much on the way.
+    const STEP_M: f32 = 0.25;
+    let here = ground(at);
+    let fall = |way: Vec2, reach: f32| {
+        let [back, on] = [-reach, reach].map(|far| ground(at + way * far));
+        let whole = (on - here).abs().max((here - back).abs()) < STEP_M;
+        whole.then_some(way * ((on - back) / (2.0 * reach)))
+    };
+    Some(fall(along, REACH_M[0])? + fall(out, REACH_M[1])?)
 }
 
 /// A group is drawn level, at the height of its middle. Lean all of it with the street.

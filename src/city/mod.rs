@@ -6710,6 +6710,19 @@ fn build_street_props_for(
             let spot_hash = hash.rotate_left(5 + spot as u32 * 7) ^ 0xA5A5_5A5A;
             let along_offset = 1.6 + (spot_hash % 90) as f32 / 100.0;
             let position2 = door + direction * side * along_offset + normal * 0.55;
+            let hill = false;
+            #[cfg(test)]
+            let hill = trial.map_or(hill, |view| view.town_lift(&building.id) != 0.0);
+            #[cfg(test)]
+            let leaning = trial.map(|view| {
+                terrain_trial::props::slope(&|at| view.ground(at), position2, direction, normal)
+            });
+            #[cfg(test)]
+            if leaning == Some(None) {
+                continue;
+            }
+            #[cfg(test)]
+            let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             #[cfg(test)]
@@ -6754,10 +6767,23 @@ fn build_street_props_for(
                     } else {
                         &mut russet
                     };
-                    add_sack_pair(cloth, position, direction, normal, false);
+                    add_sack_pair(cloth, position, direction, normal, hill);
                 }
                 // A firewood rick: split logs against the plinth.
-                _ => add_firewood(&mut dark_wood, position, direction, normal, false),
+                _ => add_firewood(&mut dark_wood, position, direction, normal, hill),
+            }
+            #[cfg(test)]
+            if let Some(slope) = leaning.flatten() {
+                let batches = [
+                    &mut timber,
+                    &mut iron,
+                    &mut dark_wood,
+                    &mut ochre,
+                    &mut russet,
+                ];
+                for (batch, start) in batches.into_iter().zip(starts) {
+                    terrain_trial::props::lean(batch, start, position2, slope);
+                }
             }
             placed += 1;
         }
@@ -8264,23 +8290,30 @@ fn firewood_log_center(base: Vec2, normal: Vec2, row: usize, column: usize) -> V
     Vec3::new(stacked.x, 0.14 + row as f32 * 0.24, stacked.y)
 }
 
+/// How deep sacks and firewood sit in a street on a hill, which is not quite even.
+const SETTLED_M: f32 = 0.03;
+
 /// The whole rick on the ground at `base`, with its logs along `direction`.
-fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, _hill: bool) {
+fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, hill: bool) {
+    let lift = if hill { base.y - SETTLED_M } else { base.y };
     for row in 0..3 {
         for column in 0..2 {
             let center = firewood_log_center(base.xz(), normal, row, column);
-            add_log(mesh, center + Vec3::Y * base.y, 0.115, 1.05, direction);
+            add_log(mesh, center + Vec3::Y * lift, 0.115, 1.05, direction);
         }
     }
 }
 
-/// Two sacks beside each other against the wall.
-fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, _hill: bool) {
+/// Two sacks beside each other against the wall. Each is the upper half of an
+/// egg. The level city draws it as if it were a whole one, so there its flat
+/// side hangs up to 19 cm over the street.
+fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, hill: bool) {
     for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
         let sack2 = base.xz() + direction * offset.x + normal * offset.y;
+        let over = if hill { -SETTLED_M } else { squash * 0.8 };
         add_sack(
             cloth,
-            Vec3::new(sack2.x, base.y + squash * 0.8, sack2.y),
+            Vec3::new(sack2.x, base.y + over, sack2.y),
             Vec3::new(0.30, squash, 0.27),
         );
     }
