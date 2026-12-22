@@ -108,17 +108,26 @@ fn solid(plan: &CityPlan) -> Vec<(u32, &Building, Vec<Xz>)> {
         .collect()
 }
 
-/// Could a landing at one house reach the other?
-fn within_reach(a: &[Xz], b: &[Xz]) -> bool {
-    let low = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
-    let high = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
-    (0..2).all(|k| low(a, k) <= high(b, k) + 3. && low(b, k) <= high(a, k) + 3.)
+/// The least and the most of an outline along X and along Z.
+fn bounds(ring: &[Xz]) -> [Xz; 2] {
+    let along = |k: usize| ring.iter().map(move |p| p[k]);
+    [
+        [0, 1].map(|k| along(k).fold(f64::INFINITY, f64::min)),
+        [0, 1].map(|k| along(k).fold(f64::NEG_INFINITY, f64::max)),
+    ]
+}
+
+/// Could a landing at a house within the one bounds reach a house within the other?
+fn within_reach([low, high]: [Xz; 2], [from, to]: [Xz; 2]) -> bool {
+    (0..2).all(|k| low[k] <= to[k] + 3. && from[k] <= high[k] + 3.)
 }
 
 /// Every ordinary house with a street door, in the order of the plan.
 pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
     let doors = doors(plan, nav);
     let solid = solid(plan);
+    // Every house is held against every other.
+    let sizes: Vec<_> = solid.iter().map(|(.., ring)| bounds(ring)).collect();
     let lot = |building: &'a Building| {
         // The cathedral has its own builder and floor.
         if building.id == "named_lanthorn" {
@@ -139,9 +148,9 @@ pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
                 }
             }
         }
-        let (.., own) = solid.iter().find(|(_, b, _)| b.id == building.id)?;
-        let others = solid.iter().filter(|(_, b, _)| b.id != building.id);
-        let facing = others.filter(|(.., ring)| within_reach(own, ring));
+        let own = solid.iter().position(|(_, b, _)| b.id == building.id)?;
+        let near = |&i: &usize| i != own && within_reach(sizes[own], sizes[i]);
+        let facing = (0..solid.len()).filter(near).map(|i| solid[i].2.clone());
         Some(Lot {
             building,
             door,
@@ -153,7 +162,7 @@ pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
             windows,
             ids: (10..).take(facade.len()).collect(),
             shown: Vec::new(),
-            facing: facing.map(|(.., ring)| ring.clone()).collect(),
+            facing: facing.collect(),
         })
     };
     plan.buildings.iter().filter_map(lot).collect()
