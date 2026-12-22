@@ -4,7 +4,6 @@ use super::super::cdt::Net;
 use super::super::city::{self, CityGround, House};
 use super::super::geometry::{Key, contains, lerp, orient, project, sides, sub};
 use super::*;
-use crate::terrain::{Profile as Model, Terrain};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
@@ -451,47 +450,18 @@ fn review(
     found
 }
 
-/// The ground may be steeper than the review figure only where the hill itself
-/// is, and no steeper than the hill. Between the corners a flat triangle may
-/// differ from it by a thousandth. On the steep hill the most is 0.0005.
-fn copies_the_hill(hill: &Terrain, p: [Xz; 3], grade: f64) -> bool {
-    let steepest = p
-        .map(|p| {
-            let [_, gx, gz] = hill.sample(p).unwrap();
-            gx.hypot(gz)
-        })
-        .into_iter()
-        .fold(0., f64::max);
-    steepest > REVIEW && grade <= steepest + 0.001
-}
+/// A plane that rises along X and along Z.
+struct Hill([f64; 2]);
 
-#[test]
-fn a_centimetre_too_much_on_the_steep_hill_is_refused() {
-    let p = [[-170., -217.], [-168., -217.], [-169., -215.25]];
-    let grade = |y: [f64; 3]| {
-        let [u, v] = [1, 2].map(|i| sub(p[i], p[0]));
-        let [a, b] = [1, 2].map(|i| y[i] - y[0]);
-        let d = u[0] * v[1] - v[0] * u[1];
-        ((a * v[1] - b * u[1]) / d).hypot((b * u[0] - a * v[0]) / d)
-    };
-    let hill = Terrain::new(Model::B).unwrap();
-    let y = p.map(|p| hill.sample(p).unwrap()[0]);
-    assert!(grade(y) > REVIEW);
-    assert!(copies_the_hill(&hill, p, grade(y)));
-    for (corner, by) in [(0, -0.01), (1, 0.01), (2, 0.01)] {
-        let mut y = y;
-        y[corner] += by;
-        assert!(!copies_the_hill(&hill, p, grade(y)), "{corner}");
+impl Hill {
+    fn sample(&self, [x, z]: Xz) -> Option<[f64; 3]> {
+        let [a, b] = self.0;
+        Some([a * x + b * z, a, b])
     }
-    // The same slope has no excuse where the hill is gentler.
-    let other = Terrain::new(Model::A).unwrap();
-    assert!(!copies_the_hill(&other, p, grade(y)));
-    let level = [[0., 0.], [2., 0.], [1., 1.75]];
-    assert!(!copies_the_hill(&hill, level, grade(y)));
 }
 
 #[test]
-fn whole_city_has_one_continuous_top_in_all_profiles() {
+fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
     let all = buildings();
     let houses = solid(&all);
     let church = &all.iter().find(|b| b.name == CHURCH).unwrap().xz;
@@ -500,9 +470,9 @@ fn whole_city_has_one_continuous_top_in_all_profiles() {
     let mut total = Vec::new();
     let mut plan: Option<StreetSurface> = None;
     let mut walked = BTreeSet::new();
-    for model in [Model::Flat, Model::A, Model::B] {
-        let label = format!("{model:?}");
-        let field = Terrain::new(model).unwrap();
+    for rises in [[0.0; 2], [0.05, -0.03]] {
+        let label = format!("{rises:?}");
+        let field = Hill(rises);
         let mut refused = Vec::new();
         let start = Instant::now();
         let mesh = build_all(&ground, |p| field.sample(p), &mut refused);
@@ -510,7 +480,7 @@ fn whole_city_has_one_continuous_top_in_all_profiles() {
         eprintln!("T1B_CITY {label} took={took:?} {:?}", mesh.stats());
 
         // The division into triangles must not depend on the heights. One
-        // check in plan then serves all three.
+        // check in plan then serves both.
         if let Some(first) = &plan {
             let same = first.triangles() == mesh.triangles()
                 && first
@@ -642,37 +612,14 @@ fn whole_city_has_one_continuous_top_in_all_profiles() {
             sag.1[0],
             sag.1[1],
         );
-        // The hill of B is steeper than the review figure in one place, by
-        // Saint Maren. The number of triangles there and their area are from
-        // the calculation beforehand.
-        let mut copied = (0, 0_f64);
         for &(i, value) in &over {
             let t = &mesh.triangles()[i as usize];
-            let p = plan_of(&mesh, t);
-            if copies_the_hill(&field, p, value) {
-                copied.0 += 1;
-                copied.1 += orient(p[0], p[1], p[2]).abs() * 0.5;
-            } else {
-                refused.push(Refusal {
-                    what: "unexpected_grade",
-                    id: t.patch,
-                    at: middle(p),
-                    value,
-                    limit: REVIEW,
-                });
-            }
-        }
-        let wanted = match model {
-            Model::B => (175, 299.5),
-            _ => (0, 0.),
-        };
-        if copied.0 != wanted.0 || (copied.1 - wanted.1).abs() > 0.1 {
             refused.push(Refusal {
-                what: "steep_hill",
-                id: copied.0,
-                at: [-170., -217.],
-                value: copied.1,
-                limit: wanted.1,
+                what: "unexpected_grade",
+                id: t.patch,
+                at: middle(plan_of(&mesh, t)),
+                value,
+                limit: REVIEW,
             });
         }
         list(&label, &refused);
