@@ -8,9 +8,12 @@
 
 use std::fmt;
 
+mod city;
 mod controls;
 #[cfg(test)]
 mod tests;
+
+pub use city::walls;
 
 const X: [f64; 2] = [-402.5, 385.0];
 const Z: [f64; 2] = [-500.0, 390.0];
@@ -20,7 +23,7 @@ const NX: usize = 168;
 const NZ: usize = 187;
 type Grid = [[i16; NZ]; NX];
 
-/// Explicit choice of the city's regional ground. All three profiles
+/// Explicit choice of the city's regional ground. All profiles
 /// share the same closed domain. No choice is implicit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
@@ -30,6 +33,8 @@ pub enum Profile {
     A,
     /// Två ryggar. Higher cathedral and a second north-east crest.
     B,
+    /// The terraced city: the cathedral at 30 m, with walls between the terraces.
+    City,
 }
 
 /// The embedded net must extend far enough to evaluate the full stencil.
@@ -63,10 +68,16 @@ impl Terrain {
     /// Construct a profile. Its outermost samples also need the controls
     /// on the far side of the domain boundary.
     pub fn new(profile: Profile) -> Result<Self, TerrainError> {
-        if profile != Profile::Flat && (!covers(X, ORIGIN[0], NX) || !covers(Z, ORIGIN[1], NZ)) {
-            return Err(TerrainError::InsufficientCoverage(profile));
+        let (origin, spacing, [nx, nz]) = match profile {
+            Profile::Flat => return Ok(Self { profile }),
+            Profile::A | Profile::B => (ORIGIN, SPACING, [NX, NZ]),
+            Profile::City => (city::ORIGIN, city::SPACING, [city::NX, city::NZ]),
+        };
+        if covers(X, origin[0], spacing, nx) && covers(Z, origin[1], spacing, nz) {
+            Ok(Self { profile })
+        } else {
+            Err(TerrainError::InsufficientCoverage(profile))
         }
-        Ok(Self { profile })
     }
 
     /// Return `[y, dy_dx, dy_dz]` at `[x, z]`. Coordinates are world metres,
@@ -84,20 +95,21 @@ impl Terrain {
             Profile::Flat => return Some([0.0; 3]),
             Profile::A => &controls::A,
             Profile::B => &controls::B,
+            Profile::City => return Some(city::sample([x, z])),
         };
-        Some(evaluate(grid, ORIGIN, [x, z]))
+        Some(evaluate(grid, ORIGIN, SPACING, [x, z]))
     }
 }
 
 // The stencil at u uses indices floor(u) - 1 through floor(u) + 2.
 // Monotonicity of the affine map lets the two endpoints certify all queries.
-fn covers([lo, hi]: [f64; 2], origin: f64, count: usize) -> bool {
-    (lo - origin) / SPACING >= 1.0 && (hi - origin) / SPACING < count as f64 - 2.0
+fn covers([lo, hi]: [f64; 2], origin: f64, spacing: f64, count: usize) -> bool {
+    (lo - origin) / spacing >= 1.0 && (hi - origin) / spacing < count as f64 - 2.0
 }
 
 // First index, four basis weights and their derivatives in grid units.
-fn stencil(coord: f64, origin: f64) -> (usize, [f64; 4], [f64; 4]) {
-    let u = (coord - origin) / SPACING;
+fn stencil(coord: f64, origin: f64, spacing: f64) -> (usize, [f64; 4], [f64; 4]) {
+    let u = (coord - origin) / spacing;
     let knot = u.floor();
     let t = u - knot;
     let r = 1.0 - t;
@@ -118,9 +130,14 @@ fn stencil(coord: f64, origin: f64) -> (usize, [f64; 4], [f64; 4]) {
     (knot as usize - 1, weights, derivatives)
 }
 
-fn evaluate<const C: usize>(mm: &[[i16; C]], origin: [f64; 2], [x, z]: [f64; 2]) -> [f64; 3] {
-    let (i, wx, dx) = stencil(x, origin[0]);
-    let (j, wz, dz) = stencil(z, origin[1]);
+fn evaluate<const C: usize>(
+    mm: &[[i16; C]],
+    origin: [f64; 2],
+    spacing: f64,
+    [x, z]: [f64; 2],
+) -> [f64; 3] {
+    let (i, wx, dx) = stencil(x, origin[0], spacing);
+    let (j, wz, dz) = stencil(z, origin[1], spacing);
 
     // The basis sums to one and its derivative to zero. Subtract the
     // central control first so a level pad gives exactly zero gradient
@@ -141,7 +158,7 @@ fn evaluate<const C: usize>(mm: &[[i16; C]], origin: [f64; 2], [x, z]: [f64; 2])
     }
     [
         (base + h) / 1000.0,
-        gx / (1000.0 * SPACING),
-        gz / (1000.0 * SPACING),
+        gx / (1000.0 * spacing),
+        gz / (1000.0 * spacing),
     ]
 }

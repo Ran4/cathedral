@@ -88,6 +88,9 @@ const PIECE_M: f64 = 0.72;
 const BELOW_M: f32 = 0.25;
 /// The fieldstone has this scale on the houses.
 const FIELDSTONE_M: f32 = 3.5;
+/// The fieldstone of the houses gives back 3 % of the light and is black in
+/// the shade. These walls are as light as the terrace walls.
+const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
 
 fn along() -> Xz {
     STREET.along()
@@ -399,6 +402,7 @@ pub(super) fn stair_stone(street: &dyn Fn(Vec2) -> f32) -> StairStone {
         height: &|step, side| heights.tread(step, side),
     };
     draw_treads(&mut stone.steps, &treads);
+    stone.walls.set_brush(FIELDSTONE);
     for (row, side) in [-1.0, 1.0].into_iter().enumerate() {
         wall(&mut stone, &heights, side, row);
     }

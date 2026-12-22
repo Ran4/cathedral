@@ -424,6 +424,7 @@ fn scene(model: Model, all: bool) -> &'static Scene {
         Model::A => 0,
         Model::B => 1,
         Model::Flat => 2,
+        Model::City => panic!("the quays are not laid on it"),
     };
     let reaches: &[Reach] = if all { &Reach::ALL } else { &[PAIR] };
     DATA[i + 3 * usize::from(all)].get_or_init(|| Scene::new(model, reaches, &[]))

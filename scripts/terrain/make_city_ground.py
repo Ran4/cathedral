@@ -1,0 +1,391 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy>=1.21", "scipy>=1.8"]
+# ///
+"""Make the ground of the terraced city from its design, or check what is there.
+
+    make_city_ground.py DESIGN            write city.bin, walls.tsv and readings.tsv
+    make_city_ground.py DESIGN --check    compare the three files with the design
+
+DESIGN is a directory with terrass-v2d.json (heights in cells of one metre),
+murlinjer-v2d.json (the lines of the retaining walls) and utanfor-v2.json (heights
+beyond the cells). README.md tells what the three made files are.
+"""
+import argparse
+import base64
+import itertools
+import json
+import math
+import sys
+import zlib
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage, sparse
+from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import splu
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "crates/cathedral-sim/src/terrain"
+FIELD, WALLS, BEYOND = "terrass-v2d.json", "murlinjer-v2d.json", "utanfor-v2.json"
+
+# The nets, as in terrain.rs.
+NETS, STEP, ORIGIN, COUNT, DATUM_M = 4, 3.0, (-406.0, -504.0), (266, 301), 15.0
+# A point takes the net of the nearest cell in sight, at most this far off.
+SIGHT_M = 3.6
+# How far a wall hides what is past its ends.
+PAST_M = 0.75
+ROUNDS = 3
+# Terraces this close must not pull at the same controls.
+REACH = 6
+BLOCKS, SEAM = (6, 3, 1), 1.0
+# A net can follow this slope between two blocks without giving way.
+GRADE = 0.3
+# A higher step between two cells is a wall.
+WALL_M = 0.45
+STAIR, HOUSE = 2, 255
+# Every cell with the next one along X, and along Z.
+PAIRS = (((slice(None, -1), slice(None)), (slice(1, None), slice(None))),
+         ((slice(None), slice(None, -1)), (slice(None), slice(1, None))))
+
+
+class Design:
+    def __init__(self, directory):
+        raw = json.loads((directory / FIELD).read_bytes())
+        self.lo = (raw["x0"], raw["z0"])
+        self.shape = (raw["nx"], raw["nz"])
+        unpack = lambda key, kind: np.frombuffer(zlib.decompress(base64.b85decode(raw[key])), kind)
+        self.y = unpack("hojd", "<i2").reshape(self.shape) / 1000.0
+        kind = unpack("art", "u1").reshape(self.shape)
+        self.house, self.stair = kind == HOUSE, kind == STAIR
+        # Two cells out from a house is where its walls and its door meet the ground.
+        self.foot = ndimage.binary_dilation(self.house, iterations=2) & ~self.house
+        self.beyond = np.array(json.loads((directory / BEYOND).read_bytes()))
+        height = lambda x, z: self.y[self.cell(x, z)]
+        walls = json.loads((directory / WALLS).read_bytes())
+        # A cell with its middle right on a line is on the higher side of it.
+        self.walls = [low_side_left([p[:2] for p in wall["p"]], height) for wall in walls]
+
+    def cell(self, x, z):
+        """The nearest cell. Beyond the cells that is one at their edge."""
+        i = np.clip(np.floor(np.asarray(x) - self.lo[0]).astype(int), 0, self.shape[0] - 1)
+        j = np.clip(np.floor(np.asarray(z) - self.lo[1]).astype(int), 0, self.shape[1] - 1)
+        return i, j
+
+    def middles(self):
+        i, j = np.indices(self.shape)
+        return i.ravel() + self.lo[0] + 0.5, j.ravel() + self.lo[1] + 0.5
+
+
+def low_side_left(points, height):
+    """Turn a wall so that the lower ground is on the left of the way. On a way
+    along [ux, uz] that is towards [uz, -ux], as terrain.rs has it."""
+    drop = 0.0
+    for a, b in zip(points, points[1:]):
+        run = math.dist(a, b)
+        side = ((b[1] - a[1]) / run, (a[0] - b[0]) / run)
+        t = (np.arange(int(run * 2) + 1) + 0.5) / (int(run * 2) + 1)
+        x, z = (a[k] + (b[k] - a[k]) * t for k in (0, 1))
+        left, right = (height(x + s * side[0], z + s * side[1]) for s in (0.8, -0.8))
+        drop += float((right - left).mean()) * run
+    return points if drop > 0 else points[::-1]
+
+
+def ends_of(walls):
+    """Every stretch of the walls as ax, az, bx, bz. Here a wall goes on past its two
+    ends. It often ends at a house, and there the cells behind the front count too."""
+    ends = []
+    for wall in walls:
+        ways = [np.array([*a, *b]) for a, b in zip(wall, wall[1:])]
+        for way, at, away in (ways[0], 0, 1), (ways[-1], 2, -1):
+            run = way[2:] - way[:2]
+            way[at:at + 2] -= away * PAST_M * run / math.sqrt((run**2).sum())
+        ends += ways
+    return np.array(ends)
+
+
+def between(ends, px, pz, qx, qz):
+    """Whether a stretch of wall stands between p and q. All may be arrays."""
+    ax, az, bx, bz = ends
+    turn = lambda ox, oz, x, z, tx, tz: (x - ox) * (tz - oz) - (z - oz) * (tx - ox)
+    # A point that is right on a line is on its right, so that nothing slips through.
+    return (((turn(ax, az, bx, bz, px, pz) < 0) != (turn(ax, az, bx, bz, qx, qz) < 0))
+            & ((turn(px, pz, qx, qz, ax, az) < 0) != (turn(px, pz, qx, qz, bx, bz) < 0)))
+
+
+def divided(design):
+    """For each of PAIRS, the cells that have a wall between them."""
+    x, z = (v.reshape(design.shape) for v in design.middles())
+    found = [np.zeros(design.y[a].shape, bool) for a, b in PAIRS]
+    for way in ends_of(design.walls):
+        lo, hi = design.cell(*np.minimum(way[:2], way[2:]) - 1.5), design.cell(*np.maximum(way[:2], way[2:]) + 1.5)
+        box = tuple(slice(p, q + 1) for p, q in zip(lo, hi))
+        for hit, (a, b) in zip(found, PAIRS):
+            part = hit[box]
+            here = tuple(slice(None, n) for n in part.shape)
+            part |= between(way, x[a][box][here], z[a][box][here], x[b][box][here], z[b][box][here])
+    return found
+
+
+def blocks(design):
+    """Number the cells by block. No wall divides a block, and none goes round
+    the end of a wall: such a block is cut smaller until it does not."""
+    y, size = design.y, np.full(design.shape, BLOCKS[0])
+    number = np.arange(y.size).reshape(y.shape)
+    i, j = np.indices(y.shape)
+    walls = divided(design)
+    for smaller in (*BLOCKS[1:], None):
+        square = (size * 1000 + i // size) * 1000 + j // size
+        ends = [[], []]
+        for (a, b), wall in zip(PAIRS, walls):
+            joined = (square[a] == square[b]) & ~wall & (abs(y[b] - y[a]) <= WALL_M)
+            ends[0].append(number[a][joined])
+            ends[1].append(number[b][joined])
+        ends = [np.concatenate(e) for e in ends]
+        graph = sparse.coo_matrix((np.ones(len(ends[0])), ends), (y.size, y.size))
+        count, block = connected_components(graph, directed=False)
+        block = block.reshape(y.shape)
+        round_an_end = [block[a][(block[a] == block[b]) & wall] for (a, b), wall in zip(PAIRS, walls)]
+        size[np.isin(block, np.concatenate(round_an_end))] = smaller or 1
+    return count, block
+
+
+def share_out(design):
+    """Give every place one of the nets. A control reaches six metres, so two
+    places that are close and far apart in height should not share one. The
+    blocks change nets until it is good."""
+    y = design.y
+    count, block = blocks(design)
+
+    # What is under a house does not count. The ground at its foot does, most of all.
+    trust = np.where(design.stair, 0.5, 1.0) * np.where(design.foot, 3, 1) * ~design.house
+    clash = sparse.csr_matrix((count, count))
+    for i in range(0, REACH + 1):
+        for j in range(-REACH, REACH + 1):
+            away = math.hypot(i, j)
+            if away > REACH or i == 0 and j <= 0:
+                continue
+            a = (slice(None, -i or None), slice(max(0, -j), min(0, -j) or None))
+            b = (slice(i, None), slice(max(0, j), min(0, j) or None))
+            part = block[a] != block[b]
+            gap = abs(y[a] - y[b])[part] - GRADE * away
+            cost = np.maximum(gap, 0) ** 2 * (1 - away / (REACH + 1)) * np.minimum(trust[a], trust[b])[part]
+            if away == 1:  # neighbours that agree are better in one net, and those that do not never
+                cost = np.where(trust[a][part] * trust[b][part] == 0, 0, np.where(gap < 0, -SEAM, 10 * gap))
+            some = cost != 0
+            clash = clash + sparse.csr_matrix((cost[some], (block[a][part][some], block[b][part][some])), clash.shape)
+    clash = (clash + clash.T).tocsr()
+
+    random = np.random.default_rng(1)
+    net = random.integers(0, NETS, count)
+    near = [(clash.indices[p:q], clash.data[p:q]) for p, q in zip(clash.indptr, clash.indptr[1:])]
+    for heat in [*np.geomspace(20, 0.02, 250), 0, 0, 0]:
+        for k, luck in zip(random.permutation(count), random.random((count, NETS))):
+            beside, cost = near[k]
+            cost = np.bincount(net[beside], cost, NETS)
+            # Gumbel's trick draws a net with the chance that its cost gives it.
+            net[k] = (cost - heat * -np.log(-np.log(luck))).argmin()
+    drawn = sparse.csr_matrix(net[:, None] == np.arange(NETS))
+    left = clash.multiply(drawn @ drawn.T)
+    print(f"{count} blocks, clash {left.data[left.data > 0].sum() / 2:.0f}")
+    # A front cuts through a cell, so that cell goes with the open ground outside.
+    net = net[block]
+    outside = ndimage.distance_transform_edt(design.house, return_distances=False, return_indices=True)
+    net = net[tuple(outside)]
+    seen = Seen(design.walls, design.lo, design.shape)
+    for i, j in np.argwhere(design.house & ndimage.binary_dilation(~design.house, iterations=2)):
+        at = seen.cell(i + design.lo[0] + 0.5, j + design.lo[1] + 0.5, ~design.house)
+        net[i, j] = net[at] if at else net[i, j]
+    return net
+
+
+def basis(v, axis):
+    u = (np.asarray(v, float) - ORIGIN[axis]) / STEP
+    knot = np.floor(u).astype(int)
+    t = u - knot
+    r = 1 - t
+    weights = [r**3 / 6, (3 * t**3 - 6 * t**2 + 4) / 6, (-3 * t**3 + 3 * t**2 + 3 * t + 1) / 6, t**3 / 6]
+    return knot[:, None] + np.arange(-1, 3), np.stack(weights, 1)
+
+
+def stencil(x, z):
+    """The sixteen controls of each point in one net, and their weights."""
+    (i, a), (j, b) = basis(x, 0), basis(z, 1)
+    at = (i[:, :, None] * COUNT[1] + j[:, None, :]).reshape(-1, 16)
+    return at, (a[:, :, None] * b[:, None, :]).reshape(-1, 16)
+
+
+def equations(design, label, trust):
+    """What the controls of all nets should fulfil, as a system for least squares.
+    Its first rows are the cells. The two nets at a seam must agree along it."""
+    size = COUNT[0] * COUNT[1]
+    rows, wanted = [], []
+
+    def add(parts, weight, y):
+        count = len(y)
+        data, column = [], []
+        for net, sign, (at, share) in parts:
+            data.append((share * (sign * weight)[:, None]).ravel())
+            column.append((at + np.asarray(net)[:, None] * size).ravel())
+        row = np.tile(np.repeat(np.arange(count), 16), len(parts))
+        shape = (count, NETS * size)
+        rows.append(sparse.csr_matrix((np.concatenate(data), (row, np.concatenate(column))), shape))
+        wanted.append(y * weight)
+
+    x, z = design.middles()
+    add([(label.ravel(), 1, stencil(x, z))], trust.ravel(), design.y.ravel())
+
+    bx, bz, by = design.beyond.T
+    inside = (bx >= -402.5) & (bx <= 385) & (bz >= -500) & (bz <= 390)
+    bx, bz, by = bx[inside], bz[inside], by[inside]
+    add([(label[design.cell(bx, bz)], 1, stencil(np.minimum(bx, 384.99), np.minimum(bz, 389.99)))],
+        np.full(len(by), 2.0), by)
+
+    number = np.arange(label.size).reshape(label.shape)
+    for (a, b), wall in zip(PAIRS, divided(design)):
+        seam = (label[a] != label[b]) & ~wall & ~design.house[a] & ~design.house[b]
+        one, other = number[a][seam], number[b][seam]
+        middle = [(v[one] + v[other]) / 2 for v in (x, z)]
+        along = [(v[other] - v[one]) / 2 for v in (z, x)]
+        for t in (-0.7, 0.0, 0.7):
+            here = stencil(*(m + t * s for m, s in zip(middle, along)))
+            add([(label[a][seam], 1, here), (label[b][seam], -1, here)], np.full(len(one), 60.0), np.zeros(len(one)))
+
+    bend = lambda n: sparse.diags([1, -2, 1], [0, 1, 2], shape=(n - 2, n))
+    stiff = sparse.vstack([sparse.kron(bend(COUNT[0]), sparse.eye(COUNT[1])),
+                           sparse.kron(sparse.eye(COUNT[0]), bend(COUNT[1]))])
+    rows.append(sparse.block_diag([stiff] * NETS) * 0.05)
+    # A net with nothing of its own nearby follows the others.
+    pair = sparse.eye(size) * 0.02
+    for k in range(NETS):
+        other = (k + 1) % NETS
+        rows.append(sparse.hstack([pair if n == k else -pair if n == other else pair * 0 for n in range(NETS)]))
+    wanted += [np.zeros(r.shape[0]) for r in rows[len(wanted):]]
+    return sparse.vstack(rows).tocsr(), np.concatenate(wanted)
+
+
+def settle(design, label):
+    """Fit, then ask again with what is still missing at the foot of the houses."""
+    trust = np.where(design.foot & ~design.stair, 3.0, np.where(design.house, 0.05, 1.0))
+    system, wanted = equations(design, label, trust)
+    solver = splu((system.T @ system).tocsc(), "MMD_AT_PLUS_A", 0.0, options={"SymmetricMode": True})
+    cells, asked = system[:label.size], design.y.copy()
+    for _ in range(ROUNDS):
+        wanted[:label.size] = (trust * asked).ravel()
+        found = solver.solve(system.T @ wanted)
+        off = (cells @ found).reshape(design.shape) / trust - design.y
+        asked = np.where(design.foot, np.clip(asked - off, design.y - 0.2, design.y + 0.2), asked)
+    return np.round((found - DATUM_M) * 1000).astype(int)
+
+
+class Seen:
+    """Finds the nearest cell whose middle is in sight, past every wall."""
+
+    def __init__(self, walls, lo, shape):
+        self.lo, self.shape, self.bins = lo, shape, {}
+        for way in ends_of(walls).tolist():
+            spans = [range(math.floor((min(p, q) - SIGHT_M) / 8), math.floor((max(p, q) + SIGHT_M) / 8) + 1)
+                     for p, q in zip(way[:2], way[2:])]
+            for square in itertools.product(*spans):
+                self.bins.setdefault(square, []).append(way)
+
+    def cell(self, x, z, allowed=None):
+        at = [min(n - 1, max(0, math.floor(v - o))) for v, o, n in zip((x, z), self.lo, self.shape)]
+        ways = self.bins.get((math.floor(x / 8), math.floor(z / 8)), ())
+        if not ways and allowed is None:
+            return tuple(at)
+        near = []
+        for i, j in itertools.product(*(range(max(0, k - 2), min(n, k + 3)) for k, n in zip(at, self.shape))):
+            mx, mz = i + self.lo[0] + 0.5, j + self.lo[1] + 0.5
+            near.append(((mx - x)**2 + (mz - z)**2, i, j, mx, mz))
+        for _, i, j, mx, mz in sorted(near):
+            if (allowed is None or allowed[i, j]) and not any(between(way, x, z, mx, mz) for way in ways):
+                return i, j
+        return tuple(at) if allowed is None else None
+
+
+class Ground:
+    """The made files, read as terrain.rs reads them."""
+
+    def __init__(self, directory, shape, lo):
+        raw = (directory / "city.bin").read_bytes()
+        size = NETS * COUNT[0] * COUNT[1] * 2
+        self.nets = np.frombuffer(raw[:size], "<i2").reshape(NETS, -1)
+        packed = np.frombuffer(raw[size:], "u1").reshape(shape[0], -1)
+        self.label = np.stack([packed >> (2 * k) & 3 for k in range(4)], 2).reshape(shape)
+        lines = (directory / "walls.tsv").read_text().splitlines()[1:]
+        self.walls = [[tuple(map(float, p.split(","))) for p in line.split("\t")] for line in lines]
+        self.seen = Seen(self.walls, lo, shape)
+
+    def net(self, x, z):
+        return self.label[self.seen.cell(x, z)]
+
+    def heights(self, points):
+        points = np.asarray(points, float)
+        nets = np.array([self.net(x, z) for x, z in points.tolist()])
+        at, share = stencil(points[:, 0], points[:, 1])
+        return (self.nets[nets[:, None], at] * share).sum(1) / 1000 + DATUM_M
+
+
+def lines(design):
+    rows = ["\t".join(f"{x:g},{z:g}" for x, z in wall) for wall in design.walls]
+    return "\n".join(["x,z of every corner, with the lower ground on the left", *rows]) + "\n"
+
+
+def write(design):
+    label = share_out(design)
+    nets = settle(design, label)
+    if abs(nets).max() > 32767:
+        sys.exit(f"a control does not fit in sixteen bits: {abs(nets).max()} mm")
+    packed = sum(label[:, k::4].astype(np.uint8) << (2 * k) for k in range(4))
+    (OUT / "city.bin").write_bytes(nets.astype("<i2").tobytes() + packed.tobytes())
+    (OUT / "walls.tsv").write_text(lines(design))
+
+
+def readings(design, ground):
+    """Places for the test in Rust, with the height in the design and the one read
+    from the nets: every so many open cells, then below and above every wall."""
+    x, z = design.middles()
+    points = np.stack([x, z], 1)[np.flatnonzero(~(design.house | design.stair))[::397]].tolist()
+    for wall in ground.walls:
+        a, b = max(zip(wall, wall[1:]), key=lambda way: math.dist(*way))
+        off = 0.3 / math.dist(a, b)
+        points += [((a[0] + b[0]) / 2 + s * (b[1] - a[1]), (a[1] + b[1]) / 2 - s * (b[0] - a[0])) for s in (off, -off)]
+    points = np.round(points, 3)
+    rows = [f"{x:g}\t{z:g}\t{design.y[ground.seen.cell(x, z)]:.3f}\t{y:.4f}"
+            for (x, z), y in zip(points.tolist(), ground.heights(points))]
+    return "\n".join(["x\tz\tdesign\tread", *rows]) + "\n"
+
+
+def report(design, ground):
+    x, z = design.middles()
+    chosen = np.flatnonzero(~(design.house | design.stair))
+    off = ground.heights(np.stack([x, z], 1)[chosen]) - design.y.ravel()[chosen]
+    size = np.sort(abs(off))
+    at = lambda share: size[int(share * (len(size) - 1))]
+    past = [100 * (size > limit).mean() for limit in (.05, .15)]
+    print(f"open cells {len(size)}: median {at(.5):.3f}, 90 % {at(.9):.3f}, 99 % {at(.99):.3f}, "
+          f"largest {size[-1]:.2f} m; above 5 cm {past[0]:.1f} %, above 15 cm {past[1]:.2f} %")
+    worst = chosen[np.argsort(-abs(off))[:12]]
+    print("largest at", [(float(x[k]), float(z[k])) for k in worst])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("design", type=Path)
+    parser.add_argument("--check", action="store_true")
+    options = parser.parse_args()
+    design = Design(options.design)
+    if not options.check:
+        write(design)
+    ground = Ground(OUT, design.shape, design.lo)
+    table, wanted = OUT / "readings.tsv", readings(design, ground)
+    if not options.check:
+        table.write_text(wanted)
+    elif table.read_text() != wanted or (OUT / "walls.tsv").read_text() != lines(design):
+        sys.exit("the files are not from this design")
+    report(design, ground)
+
+
+if __name__ == "__main__":
+    main()
