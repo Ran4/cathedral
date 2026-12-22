@@ -831,8 +831,6 @@ struct Climber<'a> {
     at: DVec2,
     y: f32,
     stands: bool,
-    /// Has it come down on a wall, a post or a rail?
-    topped: bool,
     /// The closest it has been to any wall.
     nearest: f64,
 }
@@ -847,7 +845,6 @@ impl<'a> Climber<'a> {
             at,
             y,
             stands: true,
-            topped: false,
             nearest: f64::MAX,
         }
     }
@@ -867,7 +864,6 @@ impl<'a> Climber<'a> {
         self.at = DVec2::new(f64::from(now.at.x), f64::from(now.at.z));
         self.y = now.at.y;
         self.stands = now.on.is_some();
-        self.topped |= now.on.is_some_and(|(support, _)| support == TOP);
         let gaps = self.scene.closed.iter().map(|o| apart(self.at, o));
         let gap = gaps.fold(f64::MAX, f64::min);
         self.nearest = self.nearest.min(gap);
@@ -995,20 +991,14 @@ fn slide(scene: &Scene, stretch: Stretch) -> Result<(), Fault> {
 }
 
 /// Straight at a face with a jump, again and again along it. The places are
-/// closer to each other than the body is wide. None is at the edge of a step, for a
-/// body that stops there goes over it and back. Returns how many there were.
+/// closer to each other than the body is wide. Returns how many there were.
 fn leap(scene: &Scene, stretch: Stretch) -> Result<usize, Fault> {
     let mut run = Run::new(scene, stretch);
     let far = (stretch.span[1] - stretch.span[0]).abs();
     let count = (far / 0.5) as usize + 1;
-    let (first, way) = (run.climber.at + run.into * 0.3, run.way);
-    let floor = |along: f64| scene.floor(first + way * along);
     let (mut highest, mut last) = (0.0_f32, 0.0);
     for i in 0..count {
-        let mut place = 0.5 * i as f64;
-        while floor(place - 0.1) != floor(place + 0.05) {
-            place += 0.01;
-        }
+        let place = 0.5 * i as f64;
         let mut patience = 480;
         while run.along(stretch) < place {
             run.climber.step(run.way + run.into, false)?;
@@ -1134,8 +1124,7 @@ fn no_corner_and_no_end_lets_a_body_in() {
                 Ok([climber.nearest, left])
             };
             match press() {
-                // A post stands 6 cm out of its wall.
-                Ok([nearest, left]) if nearest < 0.08 && left < 1.0 => {}
+                Ok([nearest, left]) if nearest < 0.02 && left < 1.0 => {}
                 Ok([nearest, left]) => list.push(format!(
                     "{which}, {name} {side}: {nearest:.3} from a wall, {left:.3} from the place"
                 )),
@@ -1290,10 +1279,8 @@ fn a_gap_and_a_low_parapet_do_let_a_body_in() {
         let fault = slide(&gap, stretch).unwrap_err();
         let near = fault.at.distance(middle) < 1.2;
         assert!(fault.inside && near, "{stretch:?} {fault:?}");
-        if stretch.side > 0.0 {
-            let fault = leap(&low, stretch).unwrap_err();
-            assert!(fault.inside, "{stretch:?} {fault:?}");
-        }
+        let fault = leap(&low, stretch).unwrap_err();
+        assert!(fault.inside, "{stretch:?} {fault:?}");
     }
     assert_eq!(tried, [1.0, -1.0]);
 }

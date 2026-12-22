@@ -8,8 +8,8 @@
 //! The upper side is always a terrace and never a stair, and its parapet
 //! follows that terrace. A stair lies along the lower side. Beside falling steps
 //! a parapet of this height stops whoever walks and whoever jumps at it, but not
-//! a jump down the stair: from its head that is about 2.5 m over the treads at a
-//! walk and 3.4 m at a run.
+//! a jump down the stair: from its head that is about 3 m over the treads at a
+//! walk and up to 4 m at a run.
 //!
 //! What stops a body is the stone that is seen. A solid has a level top, so a
 //! coping that slopes gets as many of them as it takes to follow it.
