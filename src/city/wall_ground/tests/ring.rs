@@ -70,6 +70,7 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
             Model::Flat => [0.; 5],
             Model::A => [8.4, 11., 8., 0.8, 1.25],
             Model::B => [10.1, 7.4, 5.5, 0.8, 1.45],
+            Model::City => unreachable!(),
         };
         for ((entrance, id), y) in p.gates.iter().zip(Gate::ALL).zip(expected) {
             assert_eq!(entrance.gate, id);

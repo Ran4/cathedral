@@ -1,4 +1,30 @@
+# The ground of the terraced city
+
+`make_city_ground.py` makes the ground of `Profile::City` from its design: heights in
+cells of one metre and the lines of the walls between the terraces. The design is too
+large for the repository and is kept with the other evidence of the terrain work. The
+script writes three files to `crates/cathedral-sim/src/terrain`:
+
+* `city.bin` has four nets of heights over the whole city, one control to every 3 m, in
+  millimetres from 15 m. After them come two bits for every square metre, the number of
+  the net that is read there. Two terraces with a wall between them read different nets,
+  so the ground steps at the wall and nowhere else.
+* `walls.tsv` has a line for every wall, with its corners. The lower ground is on the
+  left. A point reads the net of the nearest square whose middle it sees past the walls.
+* `readings.tsv` has places with their height in the design and the height read from the
+  nets, for the test in Rust.
+
+```sh
+uv run --script scripts/terrain/make_city_ground.py DESIGN
+uv run --script scripts/terrain/make_city_ground.py DESIGN --check
+```
+
+It takes about four minutes. In the end it says how far the open ground is from the
+design and where most. Never edit the three files by hand.
+
 # Ombreval terrain controls
+
+These are the grounds before the terraces, `Profile::A` and `Profile::B`.
 
 Edit the **profiles.json** recipe here. The ordinary city plan supplies the
 street polylines. Only the generated Rust coefficients go into the sim.
