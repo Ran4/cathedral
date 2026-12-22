@@ -9,7 +9,7 @@ mod tests;
 /// The stall that stood right before the great stair up from the Wickmarket is six metres
 /// along the wall, off the cobbles. `scripts/terrain/bake_terrace_navigation.py` shuts the
 /// same place to feet.
-const MOVED: [(&str, [f32; 2]); 0] = [];
+const MOVED: [(&str, [f32; 2]); 1] = [("wick_fixture_07", [-4.5, 227.1])];
 
 /// Put them there. A stall is one thing with its goods and its awning, and nobody in the
 /// simulation has a pitch at one.
