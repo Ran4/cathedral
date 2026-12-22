@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
     WALK_Y,
-    nav::Edge,
+    nav::{Edge, LocalPathBudget},
     rooms::ROOMS_JSON,
-    terrain::{shoulders, walls},
+    terrain::{Stair, shoulders, walls},
 };
 
 /// From one foot to the next: a riser, on a slope as steep as a stair.
@@ -136,6 +136,28 @@ fn nobody_walks_on_the_stones_beside_a_stair() {
     assert_eq!(open[0], 0, "of {asked}");
     // The same places are street in the level city.
     assert!(open[1] >= 1000, "{open:?} of {asked}");
+}
+
+/// The bake shuts a place where it takes two low steps for a high one.
+#[test]
+fn every_stair_is_open_from_its_foot_to_its_head() {
+    let nav = city();
+    let open = |stair: &Stair| {
+        let long = stair.length();
+        let [from, to] = [(0.0, -0.6), (1.0, long + 0.6)].map(|(share, along)| {
+            let [left, right] = stair.reach(share);
+            let side = |k: u32| left + (right - left) * f64::from(k) / 20.0;
+            let places = (0..=20).map(|k| at(stair.place(along, side(k))));
+            let places = places.filter(|p| nav.is_walkable(p.x, p.z));
+            places.collect::<Vec<_>>()
+        });
+        let ways = from.iter().flat_map(|&a| to.iter().map(move |&b| (a, b)));
+        ways.filter_map(|(a, b)| nav.local_route(a, b, LocalPathBudget::VISIT))
+            .any(|way| way.length_m <= long + 3.0)
+    };
+    let flights = stairs().iter().filter(|stair| stair.steps > 0);
+    let shut: Vec<_> = flights.filter(|stair| !open(stair)).collect();
+    assert!(shut.is_empty(), "{shut:?}");
 }
 
 /// A walk that begins off the graph tries the nodes nearest as the crow flies. Beside a
