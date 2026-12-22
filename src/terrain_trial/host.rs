@@ -579,6 +579,12 @@ fn private_street_host() {
         other => panic!("walk {other}?"),
     };
     assert!(!(town && walking), "the whole city has no measured walk");
+    let steps = input::stair();
+    assert!(
+        !steps || (town && letter != "N"),
+        "the steps belong to a town with a hill"
+    );
+    eprintln!("M2_HOST {wanted} steps={steps}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
     let nav = city::navigation();
