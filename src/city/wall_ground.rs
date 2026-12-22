@@ -28,13 +28,13 @@ use cathedral_sim::street_surface::{EdgeSlot, Pad, StreetSurface, SupportId, Xz}
 
 use super::plan::CityPlan;
 
-pub(crate) use entrance::{Approaches, Gate, GatePlan, GateRequest, Seat};
-pub(crate) use gear::{MovingPart, Volume};
-pub(crate) use passage::{Bar, Barrier, Crossing, Drive, Envelope, GateFit, Opening, Rect, Travel};
+pub(crate) use entrance::{Gate, GatePlan, GateRequest};
+pub(crate) use gear::MovingPart;
+pub(crate) use passage::{Bar, Barrier, Drive, Envelope, GateFit, Opening, Rect, Travel};
 pub(crate) use ring::{Form, Masonry};
 pub(crate) use sides::{Contact, Face, Frontage, Inset, Panel, SolidFit, WalkCap};
 pub(crate) use stand::Skirt;
-pub(crate) use surface::{Floor, handoff};
+pub(crate) use surface::handoff;
 pub(crate) use towers::{TowerChain, TowerChains, TowerFault, TowerSpan};
 
 /// Supplied by the host. A collision footprint's index in an export is never
@@ -155,15 +155,6 @@ impl WallFit {
                 .filter(|s| matches!(s.part, Part::Tower(_)))
                 .count();
         self.stats.contacts = self.panels.len();
-    }
-
-    pub fn buffer_bytes(&self) -> usize {
-        self.gates.capacity() * size_of::<GateFit>()
-            + self.panels.capacity() * size_of::<Panel>()
-            + self.insets.capacity() * size_of::<Inset>()
-            + self.skirts.capacity() * size_of::<Skirt>()
-            + self.solids.capacity() * size_of::<SolidFit>()
-            + self.caps.capacity() * size_of::<WalkCap>()
     }
 
     /// Append to the host's existing material batches before tiling. The host

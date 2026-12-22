@@ -17,6 +17,9 @@ use cathedral_sim::street_surface::SupportId;
 use std::{collections::BTreeMap, sync::OnceLock};
 
 const LANTHORN: &str = "named_lanthorn";
+/// No house stands higher. The agreed levels are whole steps of 2^-19 m, and
+/// f32 has every one of them up to here.
+const HIGHEST_M: f32 = 32.;
 /// The closed domain of the regional terrain.
 const X: [f64; 2] = [-402.5, 385.];
 pub(super) const Z: [f64; 2] = [-500., 390.];
@@ -106,7 +109,7 @@ impl Heights {
             assert_eq!(row.len(), 4, "{line}");
             let [a, b] = [1, 2].map(|i| {
                 let lift = row[i].parse::<f32>().unwrap();
-                assert!((0. ..=20.).contains(&lift), "{line}");
+                assert!((0. ..=HIGHEST_M).contains(&lift), "{line}");
                 lift
             });
             let lift = match profile {
@@ -320,6 +323,22 @@ fn the_land_keeps_its_edge_and_the_river_its_level() {
 #[should_panic(expected = "named_missing has no lift")]
 fn a_house_without_a_lift_is_never_left_behind_in_silence() {
     Heights::read(Profile::A, "hus\tA\tB\tkalla\n").lift("named_missing");
+}
+
+/// The terraces go up to the church at 30 m, and floors near it a little over.
+#[test]
+fn a_house_can_stand_on_the_highest_terrace() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t30.0\t31.25\tprov\n";
+    for (profile, wanted) in [(Profile::A, 30.), (Profile::B, 31.25)] {
+        assert_eq!(Heights::read(profile, head).lift(LANTHORN), wanted);
+    }
+}
+
+#[test]
+#[should_panic(expected = "named_lanthorn\t32.5")]
+fn a_lift_above_the_whole_city_is_refused() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t32.5\t30.0\tprov\n";
+    Heights::read(Profile::A, head);
 }
 
 #[test]
