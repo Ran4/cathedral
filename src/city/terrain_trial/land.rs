@@ -500,8 +500,12 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
 
         // Without its bank a level city is level, beside the ramps too.
         if profile == Profile::Flat {
-            let lowest = town.soil(-0.035, 9.);
-            let lowest = lowest.positions.iter().map(|p| p[1]).fold(0., f32::min);
+            // What is not on the surface itself lies below the houses or
+            // outside the walls. The ground of a monument may be sunk.
+            let soil = town.soil(-0.035, 9.).positions;
+            let hidden = &soil[land.surface.vertices().len()..];
+            let lowest = hidden.iter().map(|p| p[1]).fold(0., f32::min);
+            assert!(!hidden.is_empty());
             assert!(lowest > -0.036, "light comes in below the walls: {lowest}");
             let level = |p: Point| {
                 let at = Vec2::new(p[0] as f32, p[1] as f32);
