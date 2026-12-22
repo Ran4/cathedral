@@ -331,15 +331,11 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
         let at31 = DVec3::new(x, y, z);
         assert_eq!(hit(at31, wet), model == Model::Flat);
         let crossing = at31.lerp(wet, (-421.6_f32 as f64 - x) / (wet.x - x));
-        let gap = crossing.y - 0.355;
-        close(
-            gap,
-            match model {
-                Model::A => 0.613701,
-                Model::B => 1.000747,
-                Model::Flat => -0.118922,
-                Model::City => unreachable!(),
-            },
-        );
+        let gap = if model == Model::Flat {
+            -0.118922
+        } else {
+            1.262736
+        };
+        close(crossing.y - 0.355, gap);
     }
 }

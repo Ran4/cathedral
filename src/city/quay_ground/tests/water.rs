@@ -14,7 +14,7 @@ pub(super) fn hatch() -> Opening {
 
 #[test]
 fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
-    let s = scene(Model::A, true);
+    let s = scene(Model::City, true);
     let water = s.quay.water;
     assert_eq!(
         water.bounds,
@@ -68,7 +68,7 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
 #[test]
 fn an_actual_hole_is_open_in_both_surfaces_and_in_the_side_volumes() {
     let hole = hatch();
-    let s = Scene::new(Model::A, &[PAIR], &[hole]);
+    let s = Scene::new(Model::City, &[PAIR], &[hole]);
     let at = [-410.60, -104.5];
     let wet = [-410.45, -104.5];
     let wood = keys(PAIR).wood;
@@ -117,7 +117,7 @@ fn an_actual_hole_is_open_in_both_surfaces_and_in_the_side_volumes() {
             .collect();
         assert!(contact(wet, wet, 0., &hull).is_none(), "{:?}", solid.part);
     }
-    let old = scene(Model::A, false).quay.stats;
+    let old = scene(Model::City, false).quay.stats;
     close(old.wood_m2 - s.quay.stats.wood_m2, missing);
     close(s.quay.stats.rim_m - old.rim_m, 0.4);
     assert_eq!(s.quay.stats.solid_count, old.solid_count + 3);
@@ -125,7 +125,7 @@ fn an_actual_hole_is_open_in_both_surfaces_and_in_the_side_volumes() {
 
 #[test]
 fn the_f32_foot_can_touch_land_and_wood_or_overhang_by_one_bit() {
-    let s = scene(Model::A, false);
+    let s = scene(Model::City, false);
     let k = keys(PAIR);
     let half = 0.35_f32 + 0.002;
     let x = -402.5_f32;
@@ -159,7 +159,7 @@ fn first_slab(s: &Scene, platform: Platform) -> &Solid {
 
 #[test]
 fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
-    let s = scene(Model::A, true);
+    let s = scene(Model::City, true);
     let ten = keys(Reach::NineTen).wood;
     let eleven = keys(Reach::Eleven).wood;
     let slab10 = first_slab(s, Platform::Deck(10));
@@ -226,7 +226,7 @@ fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
 
 #[test]
 fn a_missed_step_meets_the_slab_beams_and_piles_from_below() {
-    let s = scene(Model::A, false);
+    let s = scene(Model::City, false);
     let slab = first_slab(s, Platform::Deck(5));
     let water = f64::from(s.quay.water.at([-415.6, -85.5]).unwrap());
     close(f64::from(slab.bottom_y), 0.005);
@@ -258,7 +258,7 @@ fn a_missed_step_meets_the_slab_beams_and_piles_from_below() {
 /// so the 2 m slot in front of each shed could not be fallen into.
 #[test]
 fn every_deck_carries_the_body_to_the_wall_of_its_shed() {
-    let s = scene(Model::A, true);
+    let s = scene(Model::City, true);
     for reach in Reach::ALL {
         let supports = [keys(reach).wood, LAND];
         for &n in reach.decks() {

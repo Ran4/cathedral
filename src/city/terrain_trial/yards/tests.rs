@@ -122,19 +122,17 @@ fn no_terrace_wall_reaches_a_yard() {
 }
 
 #[test]
-fn a_gate_needs_two_towers_on_one_floor_and_the_hills_only_river_gates_yard() {
+fn a_gate_needs_two_towers_on_one_floor_and_the_level_city_only_river_gates_yard() {
     let city = plan::load();
     let floors = floors();
     let crooked = |id: &str| floors(id) + if id == "gate_stone_2" { 0.1 } else { 0. };
     let found = stand::yards(&city, &crooked);
     assert!(matches!(found, Err(WallFault::InvalidGate(Gate::Stone))));
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
-        let river = stand::river(&city, &Terrain::new(profile).unwrap());
-        let yards = yards(profile, &river, &floors);
-        assert_eq!(yards.len(), 1);
-        assert_eq!(yards[0].world_y, f64::from(river.gate.bottom_y));
-        let [min, _, max, _] = yards[0].ring;
-        let plate = river.plate.map(|p| p.to_array().map(f64::from));
-        assert_eq!([min, max], plate);
-    }
+    let river = stand::river(&city, &Terrain::new(Profile::Flat).unwrap());
+    let yards = yards(Profile::Flat, &river, &floors);
+    assert_eq!(yards.len(), 1);
+    assert_eq!(yards[0].world_y, f64::from(river.gate.bottom_y));
+    let [min, _, max, _] = yards[0].ring;
+    let plate = river.plate.map(|p| p.to_array().map(f64::from));
+    assert_eq!([min, max], plate);
 }

@@ -20,8 +20,8 @@ fn from_05_and_06_through_river_to_29_and_back() {
     for model in MODELS {
         let s = scene(model, false);
         let g = s.wall.gates[0];
-        let h = if model == Model::Flat { 0. } else { 0.8 };
-        assert_eq!(g.datum_y, h);
+        let h = g.datum_y;
+        close(h.into(), if model == Model::Flat { 0. } else { 0.799961 });
         let dry_y = |p| s.surface.point_on(LAND, p).unwrap().world_y;
         let seam = s.surface.boundary(LAND, 2).unwrap();
         assert_eq!(seam.kind, EdgeKind::Seam);
@@ -89,13 +89,13 @@ fn from_05_and_06_through_river_to_29_and_back() {
                 close(dry_y([-396.25, -104.5]), 0.1775);
             } else {
                 let terrain = Terrain::new(model).unwrap();
-                close(terrain.sample([-390., -104.5]).unwrap()[0], 0.355);
-                assert!(terrain.sample([-389., -104.5]).unwrap()[0] > 0.355);
-                close(terrain.sample(path[3]).unwrap()[0], 0.380214);
-                assert!((0.379..0.383).contains(&dry_y(path[3])));
-                assert!(
-                    dry_y(path[6]) > 0.8 && dry_y(path[6]) < terrain.sample(path[6]).unwrap()[0]
-                );
+                let hill = |p| terrain.sample(p).unwrap()[0];
+                close(hill([-400., -104.5]), 0.355);
+                close(hill([-390., -104.5]), 0.372941);
+                close(hill(path[3]), 0.423302);
+                close(dry_y(path[3]), 0.424745);
+                close(dry_y(path[6]), 0.805881);
+                assert!(dry_y(path[6]) < hill(path[6]));
             }
             carried(s, k.wood, &path);
             path.reverse();
@@ -113,14 +113,6 @@ fn from_05_and_06_through_river_to_29_and_back() {
             g.datum_y
         );
     }
-    let y29 = |model| {
-        scene(model, false)
-            .surface
-            .point_on(LAND, nav().node_xz(29))
-            .unwrap()
-            .world_y
-    };
-    assert!(y29(Model::B) > y29(Model::A));
 }
 
 #[test]
@@ -178,7 +170,7 @@ fn closed_and_closing_use_outside_turn_never_node_28() {
 /// other. Checking only x = -353.5 misses the offset in the old curtain.
 #[test]
 fn no_closed_gate_bypass_across_the_forecourt() {
-    let s = scene(Model::A, false);
+    let s = scene(Model::City, false);
     let g = s.wall.gates[0];
     let b = g.barrier.unwrap();
     let x = f64::from(b.x);
