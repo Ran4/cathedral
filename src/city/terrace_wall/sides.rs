@@ -106,8 +106,9 @@ impl Side<'_> {
             stone.grip(&leg, [0.0, 1.0], tops, seed);
         }
         // A post at either end, for the rail can end beside the steps with nothing to hold it.
+        // It stands a little in from the ends of the beams.
         let [rod, post, _] = UPRIGHTS.map(|(_, thick)| thick);
-        let (first, last) = (from + post * 0.5, to - post * 0.5);
+        let (first, last) = (from + post * 0.5 + 0.01, to - post * 0.5 - 0.01);
         let count = ((last - first) / ROD_M).round().max(1.0) as usize;
         let steep = (self.slope(to) - self.slope(from)).abs() / (to - from) as f32;
         for i in 0..=count {
