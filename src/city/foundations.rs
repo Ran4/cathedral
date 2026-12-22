@@ -26,7 +26,7 @@ pub use seating::fit;
 pub use town::{TownClash, TownRules, TownSeat, Verdict, seat_town};
 
 #[cfg(test)]
-mod tests;
+pub(in crate::city) mod tests;
 
 pub type Vertex = [f32; 3];
 pub type SolidId = u32;
