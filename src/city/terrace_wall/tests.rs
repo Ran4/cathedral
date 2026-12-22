@@ -499,6 +499,21 @@ struct Scene {
     gate: (DynamicBarrier, Transform),
 }
 
+impl Scene {
+    /// The highest floor under any part of a body, and nothing where it only has the
+    /// street under it.
+    fn floor(&self, at: DVec2) -> Option<f32> {
+        let floors = self.ground.bodies.iter();
+        let under = floors.filter(|body| {
+            let corners = [0, 1, 2, 3].map(|i| Vec2::from_array(body.outline[i]));
+            let [lo, hi] = bounds(corners).map(|p| p.as_dvec2());
+            let over = (at + BODY_M).cmpgt(lo).all() && (at - BODY_M).cmplt(hi).all();
+            body.lid == Some(LAND) && over
+        });
+        under.map(|body| body.y[1]).reduce(f32::max)
+    }
+}
+
 /// What becomes of each solid of a wall.
 type Change<'a> = &'a dyn Fn(Solid) -> Vec<Solid>;
 const AS_BUILT: Change = &|solid| vec![solid];
@@ -785,14 +800,20 @@ fn slide(scene: &Scene, stretch: Stretch) -> Result<(), Fault> {
 }
 
 /// Straight at a face with a jump, again and again along it. The places are
-/// closer to each other than the body is wide. Returns how many there were.
+/// closer to each other than the body is wide. None is at the edge of a step, for a
+/// body that stops there goes over it and back. Returns how many there were.
 fn leap(scene: &Scene, stretch: Stretch) -> Result<usize, Fault> {
     let mut run = Run::new(scene, stretch);
     let far = (stretch.span[1] - stretch.span[0]).abs();
-    let count = (far / 0.6) as usize + 1;
-    let mut highest = 0.0_f32;
+    let count = (far / 0.5) as usize + 1;
+    let (first, way) = (run.climber.at + run.into * 0.3, run.way);
+    let floor = |along: f64| scene.floor(first + way * along);
+    let (mut highest, mut last) = (0.0_f32, 0.0);
     for i in 0..count {
-        let place = 0.6 * i as f64;
+        let mut place = 0.5 * i as f64;
+        while floor(place - 0.1) != floor(place + 0.05) {
+            place += 0.01;
+        }
         let mut patience = 480;
         while run.along(stretch) < place {
             run.climber.step(run.way + run.into, false)?;
@@ -801,15 +822,29 @@ fn leap(scene: &Scene, stretch: Stretch) -> Result<usize, Fault> {
                 return Err(run.climber.fault(false, "held".into()));
             }
         }
-        // It rolls on a little and has to come back.
-        for _ in 0..60 {
-            let back = (4.0 * (place - run.along(stretch))).clamp(-1.0, 1.0);
+        // It rolls on a little and has to come back. Unless it stands still there,
+        // the jump takes it on along the wall.
+        let mut patience = 480;
+        loop {
+            let was = run.along(stretch);
+            let back = (4.0 * (place - was)).clamp(-1.0, 1.0);
             run.climber.step(run.into + run.way * back, false)?;
+            let now = run.along(stretch);
+            let still = run.climber.stands && (now - was).abs() < 0.0005;
+            if still && (now - place).abs() < 0.02 {
+                break;
+            }
+            patience -= 1;
+            if patience == 0 {
+                let off = now - place;
+                return Err(run.climber.fault(false, format!("{off:.2} off its place")));
+            }
         }
-        let off = run.along(stretch) - place;
-        if off.abs() > 0.1 {
-            return Err(run.climber.fault(false, format!("{off:.2} off its place")));
+        let gap = run.along(stretch) - last;
+        if gap >= 2.0 * BODY_M {
+            return Err(run.climber.fault(false, format!("{gap:.2} without a jump")));
         }
+        last += gap;
         let from = run.climber.y;
         run.climber.step(run.into, true)?;
         for _ in 0..90 {

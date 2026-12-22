@@ -173,10 +173,7 @@ pub(super) struct Trial {
 }
 
 impl Trial {
-    /// All that stops a body, and whether that is a floor. The floors come
-    /// first. The controller for sloping ground goes up a step only when it is
-    /// the first of the things met at once, so a body that leans on a wall would
-    /// be held at every step that came after the wall.
+    /// All that stops a body, and whether that is a floor.
     pub fn solids(&self) -> impl Iterator<Item = (Solid, bool)> {
         let floors = self.floors.iter().map(|&solid| (solid, true));
         let walls = self.walls.iter().flat_map(|stone| &stone.solids);
