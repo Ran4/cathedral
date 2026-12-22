@@ -317,9 +317,14 @@ pub(super) fn path(
     if errand {
         // One of his own that leads up some lapses where the team stands, and so does one
         // that the wagon could not come home from.
-        let back = route_path_to_point(nav, actor.id(), target, gate);
-        let back = back.is_none_or(|back| !takes_steps(target, &back));
-        let home = || back || detour(nav, run_to, gate, actor.id(), target, gate).is_some();
+        let near = match actor.state.intent.as_ref().map(|errand| &errand.target) {
+            Some(IntentTarget::Person { .. }) => PERSON_ARRIVE_RADIUS_M,
+            _ => PLACE_ARRIVE_RADIUS_M,
+        };
+        let stop = stop_by(from, &path, target, near);
+        let back = route_path_to_point(nav, actor.id(), stop, gate);
+        let back = back.is_none_or(|back| !takes_steps(stop, &back));
+        let home = || back || detour(nav, run_to, gate, actor.id(), stop, gate).is_some();
         return (!steps && home()).then_some(path);
     }
     if !steps {
@@ -327,6 +332,19 @@ pub(super) fn path(
     }
     // To the next stand he goes round by the runs.
     detour(nav, run_to, gate, actor.id(), from, target).or(Some(path))
+}
+
+/// Where somebody on a way stops, who is there as soon as they are so near.
+fn stop_by(from: Vec3, path: &[Vec3], target: Vec3, near: f64) -> Vec3 {
+    let mut last = from;
+    let mut dots = path.iter().flat_map(|&next| {
+        let (a, way) = (last, next - last);
+        last = next;
+        let count = (way.length() * 10.0).ceil().max(1.0);
+        (1..=count as usize).map(move |dot| a + way * (dot as f64 / count))
+    });
+    let there = dots.find(|at| at.distance(target) <= near);
+    there.unwrap_or(target)
 }
 
 /// Does a way through the city that climbs go up or down a flight of steps?
