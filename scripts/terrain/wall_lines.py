@@ -516,4 +516,6 @@ def tidy(walls, houses, height):
     lines = fold(join(drop_spurs(lines, steps)))
     lines = [blunt(line, steps) for line in reach_houses(lines, houses)]
     lines = lengthen(reach_houses(lines, houses), houses)
+    # What is left of a stub goes, and the line that it stood at takes its place.
+    lines = reach_houses([line for line in lines if length(line) >= SHORT_M], houses)
     return [[(round(float(x), 3), round(float(z), 3)) for x, z in line] for line in lines]
