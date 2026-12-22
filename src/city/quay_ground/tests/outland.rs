@@ -43,8 +43,8 @@ fn the_river_goes_on_from_its_bed_and_fills_its_country_once() {
         }
     }
     eprintln!("T7A outland area={area} steepest={steepest}");
-    // Two ends, 2,000 m along the river and 2,094.5 m from the bank.
-    assert!((area - 2. * 2_000. * 2_094.5).abs() < 5., "{area}");
+    // Two ends, 10,000 m along the river and 10,094.5 m from the bank.
+    assert!((area - 2. * 10_000. * 10_094.5).abs() < 5., "{area}");
     assert!(steepest < 0.16, "{steepest}");
 }
 
@@ -83,14 +83,14 @@ fn the_land_leaves_out_only_the_country_of_the_river() {
     for (x, z, river) in [
         (-450., 460., true),
         (-450., -530., true),
-        (-2_400., 2_400., true),
+        (-10_400., 10_400., true),
         (-450., 450., false), // The bed inside the plan.
         (-450., -520., false),
         (-402.5, 460., false),
         (-390., 460., false),
         (-600., 100., false),
-        (-450., 2_500., false),
-        (-2_500., 460., false),
+        (-450., 10_500., false),
+        (-10_500., 460., false),
     ] {
         assert_eq!(is_river_country(Vec2::new(x, z)), river, "{x} {z}");
     }
