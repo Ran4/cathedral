@@ -33,7 +33,7 @@ pub(super) const FOOT_Z: f64 = HEAD_Z + TREAD_M * STEPS as f64;
 /// The upper ground over the lane, at the stair and at the corner.
 const RISE_M: [f32; 2] = [2.8, 2.6];
 
-/// The floor stops a body in level strips this long. On a street that falls 4 %
+/// The floor stops a body in level strips this long. On a street that falls 5 %
 /// they would have to be shorter: half the fall of a strip is lost to the
 /// parapet. This one falls 0.4 %.
 const STRIP_M: f64 = 2.0;
