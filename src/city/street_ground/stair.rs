@@ -284,6 +284,7 @@ pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
             let shade = 0.74 + 0.10 * grain("shade", row, i) as f32;
             mesh.set_brush([shade; 3]);
             let front = reach[0] + 0.006 * grain("front", row, i);
+            let first = mesh.uvs.len();
             stone(
                 mesh,
                 axis,
@@ -299,6 +300,12 @@ pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
                     }
                 },
             );
+            // Every stone shows a part of its own of the pattern. With the same
+            // part on every step there would be bands down the flight.
+            let part = ["pattern across", "pattern up"].map(|name| grain(name, row, i) as f32);
+            for uv in &mut mesh.uvs[first..] {
+                *uv = [uv[0] + part[0], uv[1] + part[1]];
+            }
         }
     }
     mesh.reset_brush();
