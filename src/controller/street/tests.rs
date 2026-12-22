@@ -239,7 +239,8 @@ fn nobody_falls_from_a_stair_along_a_wall() {
             let y = game.streets().land.y(foot);
             game.put(Vec3::new(foot.x, y + 1.0, foot.y));
             game.rest();
-            game.go(place(0.3, 0.3), false, |_, _| {});
+            // Past the post, which stands on the first treads at the open side.
+            game.go(place(0.3, -0.25), false, |_, _| {});
             // First up the flight, then into the corner of the landing and along its end.
             let end = flight.heights[1][0] as f32;
             for (way, steps) in [
