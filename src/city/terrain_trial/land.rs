@@ -11,7 +11,7 @@ use crate::city::{
     self, CUT_CENTRE_X, CUT_KERB_OFFSET_M, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z,
     MeshData,
     foundations::{
-        TownSeat,
+        Place,
         tests::{ROAD, delivered::picture_ground},
     },
     plan,
@@ -23,7 +23,7 @@ use cathedral_sim::{
     street_surface::{Pad, StreetInput, StreetSurface, SupportId},
     terrain::{Profile, Terrain},
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const YARD_ID: u32 = 0x4000_0000;
 const YARD_BLEND_M: f64 = 5.;
@@ -43,7 +43,6 @@ pub(super) struct Land {
     surface: StreetSurface,
     /// The slope that stands for the trial steps, if the town has them.
     steps: Option<SupportId>,
-    pub(super) seats: Vec<TownSeat>,
     /// The height of each vertex. It is the surface's own, unless the town has
     /// been raised for a picture.
     top: Vec<f64>,
@@ -84,7 +83,7 @@ fn height([a, b, c]: [Point; 3], heights: [f64; 3], p: Point) -> f64 {
 }
 
 impl Land {
-    pub(super) fn new(profile: Profile, river: &River) -> Self {
+    pub(super) fn new(profile: Profile, places: &BTreeMap<String, Place>, river: &River) -> Self {
         let [lo, hi] = river.plate.map(|p| p.to_array().map(f64::from));
         let yard = Pad {
             id: YARD_ID,
@@ -93,8 +92,8 @@ impl Land {
             world_y: river.gate.bottom_y.into(),
             blend_m: YARD_BLEND_M,
         };
-        let (surface, seats) = picture_ground(profile, &[yard]);
-        let land = Self::of(surface, seats, streets(profile));
+        let ground = picture_ground(profile, places, &[yard]);
+        let land = Self::of(ground, streets(profile));
         let faces = land.surface.triangles().iter();
         let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();
         assert_eq!(
@@ -105,7 +104,7 @@ impl Land {
         land
     }
 
-    fn of(surface: StreetSurface, seats: Vec<TownSeat>, ground: &StreetGround) -> Self {
+    fn of(surface: StreetSurface, ground: &StreetGround) -> Self {
         let steps = surface.triangles().iter().find(|t| on_steps(t.patch));
         let steps = steps.map(|t| t.support);
         let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
@@ -117,7 +116,6 @@ impl Land {
         let mut land = Self {
             surface,
             steps,
-            seats,
             top,
             street,
             cells: HashMap::new(),
@@ -732,7 +730,7 @@ fn soil_below_steps(which: Stairs, reach: [[f32; 2]; 2], tread_m: f32) {
     for profile in [Profile::A, Profile::B] {
         let field = Terrain::new(profile).unwrap();
         let surface = ground.build(|p| field.sample(p), &StreetInput::default());
-        let land = Land::of(surface.unwrap(), Vec::new(), &ground);
+        let land = Land::of(surface.unwrap(), &ground);
         let land: &'static Land = Box::leak(Box::new(land));
         assert_eq!(land.steps, Some(STEPS));
         let town = View::town(profile, false).on(land);
