@@ -9,13 +9,14 @@ use std::sync::LazyLock;
 
 mod addresses;
 mod contacts;
-mod delivered;
+pub(in crate::city) mod delivered;
 mod landings;
 mod settling;
 mod tallage;
 mod whole_city;
 
-const ROAD: SupportId = SupportId(30);
+/// The street of the city, in the tests and in the private pictures.
+pub(in crate::city) const ROAD: SupportId = SupportId(30);
 const COURT: SupportId = SupportId(52);
 const A: BoundaryKey = BoundaryKey {
     support: ROAD,
