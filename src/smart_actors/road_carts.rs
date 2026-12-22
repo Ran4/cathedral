@@ -152,7 +152,7 @@ impl<'a> Pose<'a> {
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn reconcile_road_carts(
     mut commands: Commands,
     mirror: Res<WorldMirror>,

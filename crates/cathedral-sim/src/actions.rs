@@ -4860,8 +4860,8 @@ mod tests {
         world
     }
 
-    /// Two people a pace from a terrace wall, one below it and one above, talk over it
-    /// and hand each other nothing. On the plain nothing stands there.
+    /// Two people a pace from a wall of a metre and a half, one below it and one above,
+    /// talk over it and hand each other nothing. On the plain nothing stands there.
     #[test]
     fn a_terrace_wall_stops_every_hand_and_no_voice() {
         use crate::{
@@ -4875,11 +4875,15 @@ mod tests {
         let (mut high, mut faults) = (0, Vec::new());
         for part in terrain::walls().iter().flat_map(|wall| wall.windows(2)) {
             let [a, b] = [part[0], part[1]].map(|[x, z]| Vec3::new(x, crate::WALK_Y, z));
-            let out = (b - a).normalize().cross(Vec3::Y) * 1.2;
+            let out = (b - a).normalize().cross(Vec3::Y);
             let middle = (a + b) / 2.0;
-            let sides = [middle + out, middle - out];
-            let height = |p: Vec3| ground.sample([p.x, p.z]).unwrap()[0];
-            if (height(sides[0]) - height(sides[1])).abs() < 1.5 {
+            let sides = [middle + out * 1.2, middle - out * 1.2];
+            // The wall itself is meant, and not the slope of the streets beside it.
+            let [one, other] = [0.3, -0.3].map(|by| {
+                let foot = middle + out * by;
+                ground.sample([foot.x, foot.z]).unwrap()[0]
+            });
+            if (one - other).abs() < 1.5 {
                 continue;
             }
             high += 1;
