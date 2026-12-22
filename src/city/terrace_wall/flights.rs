@@ -28,6 +28,8 @@ const FLAGS_M: f32 = 0.024;
 /// the one and into the other, and ends so far below what is seen of them.
 const UNDER_M: f64 = 0.07;
 const BELOW_M: f32 = 0.01;
+/// The front of a tread stands a little behind its line, and this stone behind that.
+const BEHIND_M: f64 = 0.02;
 /// The slab of a landing.
 const SLAB_M: f32 = 0.12;
 /// A side of the landing that goes on straight from that of the flight is the open one.
@@ -278,12 +280,19 @@ impl Climb<'_> {
                 .floors
                 .push((plan.map(|p| p.to_array()), [foot, level]));
         };
+        // Each piece lies a little behind the front of its tread, whose end by the wall is
+        // where it takes its height from. The last goes in under the landing.
+        let under = self.landing[0] + UNDER_M;
         for step in 0..=self.flight.steps {
-            let middle = f64::from(step) * tread;
-            let along = [-0.5, 0.5].map(|half| (middle + tread * half).clamp(0.0, long));
-            fill([along, beside], self.slope(middle), BELOW_M - FLAGS_M);
+            let front = |step: u32| (f64::from(step) - 0.5) * tread + BEHIND_M;
+            let from = if step == 0 { 0.0 } else { front(step) };
+            let last = step == self.flight.steps;
+            let to = if last { under } else { front(step + 1) };
+            let share = f64::from(step) / f64::from(self.flight.steps);
+            let level = self.flight.at(share, self.treads * self.open) as f32;
+            fill([[from, to], beside], level, BELOW_M - FLAGS_M);
         }
-        let along = [long - UNDER_M, self.landing[0] + UNDER_M];
+        let along = [long - UNDER_M, under];
         let across = [self.treads + UNDER_M, self.edge - 0.02];
         fill([along, across], self.slope(long), SLAB_M);
     }

@@ -134,7 +134,8 @@ fn an_oblique_front_rejects_the_wrong_bearing_a_return_and_a_stack_of_goods() {
 }
 
 /// The streets off the yard climb, and there is still a wall behind every back and a
-/// street under every shoe. The old heights find next to nothing there.
+/// street under every shoe. Asked at the heights of the level city, the same places would
+/// put every shoe at the height of the river.
 #[test]
 fn the_walls_of_the_terraced_city_are_there_to_lean_on() {
     let mut app = crate::city::built_terraces();
