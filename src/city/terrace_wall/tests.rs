@@ -512,12 +512,14 @@ fn field(at: Vec2) -> f32 {
     city.sample(at.as_dvec2().to_array()).unwrap()[0] as f32
 }
 
-/// All the walls of that city beside these stairs, built for a field so much lower.
+/// All the walls of that city beside these stairs and the stone beside them, built for a
+/// field so much lower.
 fn city(lower: f32, stairs: &[Stair]) -> (Vec<TerraceWall>, Stone) {
     let houses = town::houses(&plan::load());
     let mut walls = town::walls(terrain::walls(), &houses);
     let ground = |at: Vec2| field(at) - lower;
-    let stone = town::stone(&mut walls, &Town::new(&houses, &ground).with(stairs));
+    let town = Town::new(&houses, &ground).with(stairs, terrain::shoulders());
+    let stone = town::stone(&mut walls, &town);
     (walls, stone)
 }
 
