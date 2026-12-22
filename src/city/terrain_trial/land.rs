@@ -84,6 +84,10 @@ impl View {
             }
         }
         self.raise(&mut sheet);
+        // The stone slope of the shore begins at the bare height of the bank.
+        for point in &mut sheet.positions[..=columns as usize] {
+            point[1] -= y;
+        }
         sheet
     }
 }
