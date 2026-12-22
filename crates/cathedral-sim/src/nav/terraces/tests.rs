@@ -1,6 +1,9 @@
 use super::*;
 use crate::{WALK_Y, nav::Edge, rooms::ROOMS_JSON, terrain::walls};
 
+/// From one foot to the next: a riser, on a slope as steep as a stair.
+pub(crate) const STEP_M: f64 = 0.27;
+
 type Xz = [f64; 2];
 
 fn level() -> NavData {
@@ -58,7 +61,6 @@ fn the_terraced_city_keeps_every_number_of_the_level_one() {
 /// The links that a body could not walk on the terraces: how many go over the line of
 /// a wall, and on how many the ground rises or falls too much from one foot to the next.
 fn faults(nav: &NavData) -> [usize; 2] {
-    let ground = Terrain::new(Profile::City).unwrap();
     let mut faults = [0; 2];
     for (from, edges) in nav.adjacency().iter().enumerate() {
         for &Edge { to, cost, .. } in edges.iter().filter(|edge| edge.to > from) {
@@ -69,9 +71,9 @@ fn faults(nav: &NavData) -> [usize; 2] {
             let height = |step: usize| {
                 let t = step as f64 / steps as f64;
                 let there = [0, 1].map(|k| ends[0][k] + (ends[1][k] - ends[0][k]) * t);
-                ground.sample(there).expect("a link inside the city")[0]
+                footing(there).expect("a link inside the city")
             };
-            let high = |step: usize| (height(step + 1) - height(step)).abs() > 0.25;
+            let high = |step: usize| (height(step + 1) - height(step)).abs() > STEP_M;
             faults[1] += usize::from((0..steps).any(high));
         }
     }
@@ -83,7 +85,7 @@ fn no_link_goes_over_a_wall_or_a_step() {
     assert_eq!(faults(&city()), [0, 0]);
     // The same count tells the links of the level city that the terraces cut.
     let [walls, steps] = faults(&level());
-    assert!(walls >= 90 && steps >= 60, "{walls} {steps}");
+    assert!(walls >= 80 && steps >= 80, "{walls} {steps}");
 }
 
 /// The middle of the open cells keeps clear of every wall, so whoever stands on one is
@@ -142,6 +144,25 @@ fn a_wall_stands_between_two_people_only_where_it_is() {
         assert!(parts().any(|part| crossing(way, part).is_some()));
         assert!(!city.wall_between(at(way[0]), at(way[1])), "{way:?}");
     }
+}
+
+#[test]
+fn a_stair_through_a_wall_joins_the_two_terraces() {
+    let nav = city();
+    let mut through = 0;
+    for stair in stairs() {
+        let ends = [-0.4, stair.length() + 0.4].map(|along| stair.place(along, 0.0));
+        let [below, above] = ends.map(|p| footing(p).expect("a stair inside the city"));
+        assert!(!nav.wall_between(at(ends[0]), at(ends[1])), "{stair:?}");
+        // The short ones, that were cut for the sake of a way through.
+        through += usize::from(above - below > 0.5 && stair.length() < 3.0);
+    }
+    assert!(through >= 12, "{through}");
+
+    // Beside a flight along a wall it is as far down as from the terrace.
+    let [flight, street, terrace] = [[90.37, -81.97], [92.2, -82.6], [87.9, -81.1]].map(at);
+    assert!(nav.wall_between(flight, street) && nav.wall_between(street, flight));
+    assert!(nav.wall_between(street, terrace));
 }
 
 #[test]
