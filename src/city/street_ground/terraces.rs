@@ -22,7 +22,7 @@ const LEAST_M2: f64 = 1e-6;
 /// Three-Curb and along the north side of the Dawn Bearer.
 const BESIDE_WALLS: [(usize, [f32; 2], [f64; 2]); 2] = [
     (0, [-91.7, 116.2], [8.0, 8.0]),
-    (2, [-72.0, 190.925], [10.0, 6.55]),
+    (2, [-72.0, 190.25], [10.0, 7.9]),
 ];
 
 /// The street rises towards all three ramps of the east bank. They are then

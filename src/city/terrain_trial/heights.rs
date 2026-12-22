@@ -124,6 +124,16 @@ pub(super) fn streets(profile: Profile) -> &'static StreetGround {
     })
 }
 
+fn in_the_church(at: Vec2) -> bool {
+    static RING: OnceLock<Vec<[f32; 2]>> = OnceLock::new();
+    let ring = RING.get_or_init(|| {
+        let mut houses = plan::load().buildings.into_iter();
+        let church = houses.find(|house| house.id == LANTHORN);
+        church.expect("the Lanthorn").polygon
+    });
+    city::point_in_polygon(at, ring)
+}
+
 /// The columns with the floors and the landings of a city. The level one has neither,
 /// but every house of it is in the table.
 fn names(profile: Profile) -> [&'static str; 2] {
@@ -188,6 +198,28 @@ impl View {
         street.unwrap_or_else(|| self.terrain(at)[0])
     }
 
+    /// What a foot stands on: the street with its landings and level places, the bank
+    /// of the Cut with its kerb and its ramps, the treads of the stairs, and the floor
+    /// of the church. `None` in every other house, in a wall and beyond the plan.
+    #[allow(dead_code)] // The game asks when it stands on the terraces.
+    pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
+        let p = at.to_array().map(f64::from);
+        let mut stairs = match self.profile {
+            Profile::City => cathedral_sim::terrain::stairs().iter(),
+            _ => [].iter(),
+        };
+        if let Some(stair) = stairs.find(|stair| stair.holds(p)) {
+            return Some(stair.tread(p) as f32);
+        }
+        if let Some(street) = self.land().street(at) {
+            return Some(street + self.bank(at));
+        }
+        if let Some(stone) = streets(self.profile).stone_y(p) {
+            return Some(self.terrain(at)[0] + stone as f32);
+        }
+        in_the_church(at).then(|| self.church())
+    }
+
     /// The regional terrain alone, with its rise along X and along Z.
     pub(in crate::city) fn terrain(&self, at: Vec2) -> [f32; 3] {
         sample(self.heights.field, at)
@@ -238,6 +270,9 @@ impl View {
         );
         let ground = streets(self.profile);
         street_ground::build_stair(commands, meshes, materials, solids, ground, &|at| {
+            self.ground(at)
+        });
+        street_ground::build_steps(commands, meshes, materials, solids, ground, &|at| {
             self.ground(at)
         });
     }
