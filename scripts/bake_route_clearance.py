@@ -13,13 +13,9 @@ from scipy import ndimage
 from bake_resident_places import segment_exact, local_path
 
 
-def refine_routes(surface, doc):
-    nodes = doc['nodes']
-    original_count = len(nodes)
-    doc.setdefault('endpoint_nodes', original_count)
-    old_edges = doc['edges']
+def corridor(surface):
+    """How wide a lane the ground leaves along a straight walk, body included."""
     distance = ndimage.distance_transform_edt(surface.main) * .25
-    edges, repaired = [], []
 
     def width(a, b):
         count = max(1, math.ceil(math.dist(a, b) / .25))
@@ -36,6 +32,17 @@ def refine_routes(surface, doc):
         # Width includes the body radius. Values below the former .6 minimum
         # are meaningful at real corners/doors; no artificial minimum uplift.
         return math.floor((.35 + max(0., min(3.65, clear))) * 1000) / 1000
+
+    return width
+
+
+def refine_routes(surface, doc):
+    nodes = doc['nodes']
+    original_count = len(nodes)
+    doc.setdefault('endpoint_nodes', original_count)
+    old_edges = doc['edges']
+    width = corridor(surface)
+    edges, repaired = [], []
 
     for a, b, old_width in old_edges:
         pa, pb = nodes[a], nodes[b]

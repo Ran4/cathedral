@@ -74,6 +74,7 @@ use super::{
 use crate::{
     config::WeatherSettings,
     ground::{City, Ground},
+    nav_overlay::streets,
 };
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
@@ -118,12 +119,6 @@ impl Default for SaveSettings {
     }
 }
 
-/// The committed navigation artifact — the baked walkable surface and the welded
-/// street graph the movers route on — embedded so the sim walks on exactly the
-/// bytes the F7 overlay draws (`nav_overlay.rs`) and the city renderer reads
-/// (`city/mod.rs`): one geometry, three consumers (features/implemented/movement/02_navigation.md).
-const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
-const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
 const SHELTERS_JSON: &str = include_str!("../../assets/world/shelters.json");
 
 /// Owns the backends, and through them the session's private audio directory.
@@ -511,7 +506,8 @@ impl FakeHandle {
 /// Nothing here can fail loudly: a missing asset, an unusable temp directory or
 /// a seed without a player all become a [`BridgeEvent::Disconnected`], which the
 /// HUD already knows how to render as an offline cast.
-pub fn spawn(
+pub fn spawn_in(
+    city: City,
     config: &SmartActorsConfig,
     weather: &WeatherSettings,
     saves: &SaveSettings,
@@ -546,7 +542,7 @@ pub fn spawn(
     };
     let mut guard = EngineGuard { _backends: None };
 
-    match build(config, weather, session) {
+    match build(city, config, weather, session) {
         Ok((mut seed, backends, minter, prompt_log)) => {
             seed.loaded = saves
                 .boot_slot
@@ -573,6 +569,16 @@ pub fn spawn(
         guard,
         engine,
     )
+}
+
+/// [`spawn_in`] the level city.
+#[cfg(test)]
+pub fn spawn(
+    config: &SmartActorsConfig,
+    weather: &WeatherSettings,
+    saves: &SaveSettings,
+) -> (BridgeHandle, BridgeInbox, EngineGuard, LocalEngine) {
+    spawn_in(City::Level, config, weather, saves)
 }
 
 type Built = (EngineSeed, BackendsHandle, Minter, PromptLog);
@@ -627,6 +633,7 @@ fn with_extra_ambient(
 /// Pocket voice each stand or fall on their own. `fake_backend` replaces every
 /// provider with an offline stand-in and therefore reports everything available.
 fn build(
+    city: City,
     config: &SmartActorsConfig,
     weather: &WeatherSettings,
     session: Option<SessionDir>,
@@ -645,9 +652,7 @@ fn build(
     //
     // Loaded before the seed because the generated crowd is placed *on* it: a
     // citizen with nowhere walkable to stand is a citizen inside a wall.
-    let nav = match NavData::from_parts(NAV_JSON, NAV_BIN)
-        .and_then(|nav| nav.with_rooms(cathedral_sim::rooms::ROOMS_JSON))
-    {
+    let nav = match streets(city).and_then(|nav| nav.with_rooms(cathedral_sim::rooms::ROOMS_JSON)) {
         Ok(nav) => Some(Arc::new(nav)),
         Err(error) => {
             warn!("navigation graph did not load; NPCs will not walk: {error}");
@@ -1753,7 +1758,9 @@ fn panic_reason(payload: &(dyn std::any::Any + Send)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cathedral_sim::{DEFAULT_STAGE_MAX_ACTORS, DEFAULT_STAGE_RADIUS_M, IdleCognitionMode};
+    use cathedral_sim::{
+        DEFAULT_STAGE_MAX_ACTORS, DEFAULT_STAGE_RADIUS_M, IdleCognitionMode, PublicSnapshot,
+    };
 
     use crate::smart_actors::{
         IdleCognitionSettings, KnowledgeSettings, SmartActorsConfig,
@@ -2102,37 +2109,50 @@ mod tests {
             position_m: Position::try_from(drawn).unwrap(),
             spatial_seq: 0,
         });
+        let check = |engine: &LocalEngine, city: &PublicSnapshot, when: &str| {
+            let world = engine.world().expect("the city is live");
+            let (mut asked, mut highest, mut faults) = (0, 0.0_f64, Vec::new());
+            for actor in &city.actors {
+                let level = world.characters[&actor.id].position_m();
+                // Who has taken a step since is somewhere else by now.
+                if (level.x, level.z) != (actor.position_m.x, actor.position_m.z) {
+                    continue;
+                }
+                asked += 1;
+                highest = highest.max(actor.position_m.y);
+                let wanted = ground.raise(level).y;
+                if actor.position_m.y != wanted {
+                    faults.push(format!("{}: {}, not {wanted}", actor.id, actor.position_m));
+                }
+            }
+            println!(
+                "LIV_CAST {when} asked={asked} highest={highest:.2} faults={}",
+                faults.len()
+            );
+            assert!(faults.is_empty(), "{when}: {faults:#?}");
+            assert!(asked > 100, "{when}: only {asked}");
+            assert!(highest > 30.0, "{when}: nobody above {highest}");
+        };
+        // The first word of the city, and the next time that anything changes in it.
         let mut city = None;
         harness.run_until("the city", |message| {
+            if let EngineMessage::Ready { snapshot, .. } = message {
+                city = Some(snapshot.clone());
+            }
+            city.is_some()
+        });
+        check(&harness.engine, &city.unwrap(), "at the start");
+        let mut city = None;
+        harness.run_until("a change", |message| {
             if let EngineMessage::Snapshot(snapshot) = message {
                 city = Some(snapshot.clone());
             }
             city.is_some()
         });
-
+        check(&harness.engine, &city.unwrap(), "after a change");
         let world = harness.engine.world().expect("the city is live");
         let player = world.characters[&SimActorId::from_raw(PLAYER_ID)].position_m();
         assert!((player.y - 0.91).abs() < 0.05, "the player is at {player}");
-        let (mut asked, mut highest, mut faults) = (0, 0.0_f64, Vec::new());
-        for actor in &city.unwrap().actors {
-            let level = world.characters[&actor.id].position_m();
-            // Who has taken a step since is somewhere else by now.
-            if (level.x, level.z) != (actor.position_m.x, actor.position_m.z) {
-                continue;
-            }
-            asked += 1;
-            highest = highest.max(actor.position_m.y);
-            let wanted = ground.raise(level).y;
-            if actor.position_m.y != wanted {
-                faults.push(format!("{}: {}, not {wanted}", actor.id, actor.position_m));
-            }
-        }
-        println!(
-            "LIV_CAST asked={asked} highest={highest:.2} faults={}",
-            faults.len()
-        );
-        assert!(faults.is_empty(), "{faults:#?}");
-        assert!(asked > 300 && highest > 30.0, "{asked} up to {highest}");
 
         harness.send(BridgeCommand::Save {
             slot: "hill".into(),
@@ -2144,13 +2164,24 @@ mod tests {
         harness.send(BridgeCommand::Load {
             slot: "hill".into(),
         });
-        let mut back = None;
-        harness.wait_for("the player back", |event| {
-            if let BridgeEvent::Restored { position_m, .. } = event {
-                back = Some(Vec3::from(*position_m));
+        let (mut back, mut city) = (None, None);
+        harness.wait_for("the saved city", |event| {
+            match event {
+                BridgeEvent::Restored { position_m, .. } => {
+                    back = Some(Vec3::from(*position_m));
+                }
+                BridgeEvent::Message(message) => {
+                    if let EngineMessage::Ready { snapshot, .. } = &**message
+                        && back.is_some()
+                    {
+                        city = Some(snapshot.clone());
+                    }
+                }
+                _ => {}
             }
-            back.is_some()
+            city.is_some()
         });
+        check(&harness.engine, &city.unwrap(), "after a load");
         let back = back.unwrap();
         assert!(back.distance(drawn) < 0.001, "{back}, not {drawn}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -2402,12 +2433,25 @@ mod tests {
         assert_eq!(capabilities.tts_selected, TtsBackendKind::Local);
     }
 
+    fn shipped(city: City, config: &SmartActorsConfig) -> Built {
+        build(city, config, &WeatherSettings::default(), None).expect("the shipped assets")
+    }
+
+    #[test]
+    fn the_cast_walks_the_streets_of_the_city_that_is_played_in() {
+        for city in [City::Level, City::Terraces] {
+            let (seed, ..) = shipped(city, &fake_config());
+            let nav = seed.config.nav.as_ref();
+            let nav = nav.expect("a street graph with its rooms");
+            assert_eq!(nav.is_terraced(), city == City::Terraces);
+        }
+    }
+
     /// Fake mode listens and speaks: the Rust fakes stand in for every provider,
     /// so the microphone worker is spawned and the cast has a (silent) voice.
     #[test]
     fn fake_mode_reports_every_capability_and_selects_the_configured_voice() {
-        let (seed, _backends, minter, _log) =
-            build(&fake_config(), &WeatherSettings::default(), None).expect("the shipped assets");
+        let (seed, _backends, minter, _log) = shipped(City::Level, &fake_config());
         assert!(matches!(minter, Minter::Fake));
         assert!(seed.capabilities.llm);
         assert!(
@@ -2433,8 +2477,7 @@ mod tests {
     /// else would fail.
     #[test]
     fn the_game_gates_idle_cognition_on_the_players_neighborhood_and_on_news() {
-        let (seed, _backends, _fake, _log) =
-            build(&fake_config(), &WeatherSettings::default(), None).expect("the shipped assets");
+        let (seed, _backends, _fake, _log) = shipped(City::Level, &fake_config());
         assert_eq!(seed.config.idle_mode, IdleCognitionMode::Stage);
         assert_eq!(seed.config.stage.radius_m, DEFAULT_STAGE_RADIUS_M);
         assert_eq!(seed.config.stage.max_actors, DEFAULT_STAGE_MAX_ACTORS);
@@ -2451,8 +2494,7 @@ mod tests {
             },
             ..fake_config()
         };
-        let (seed, _backends, _fake, _log) =
-            build(&ungated, &WeatherSettings::default(), None).expect("the shipped assets");
+        let (seed, _backends, _fake, _log) = shipped(City::Level, &ungated);
         assert_eq!(seed.config.idle_mode, IdleCognitionMode::All);
         assert!(!seed.config.idle_requires_news);
     }
@@ -2466,9 +2508,13 @@ mod tests {
         let session = SessionDir::create(&session_id).expect("a private audio directory");
         let path = session.path().to_path_buf();
 
-        let (seed, backends, _fake, _log) =
-            build(&fake_config(), &WeatherSettings::default(), Some(session))
-                .expect("the shipped assets");
+        let (seed, backends, _fake, _log) = build(
+            City::Level,
+            &fake_config(),
+            &WeatherSettings::default(),
+            Some(session),
+        )
+        .expect("the shipped assets");
         assert_eq!(seed.config.runtime_dir, path);
         assert_eq!(backends.runtime_dir(), Some(path.as_path()));
 

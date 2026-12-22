@@ -41,13 +41,117 @@ const BOXES: [usize; 2] = [100, 112];
 
 static CITY: LazyLock<City> = LazyLock::new(|| {
     let raw = include_bytes!("city.bin");
-    City::read(raw, include_str!("walls.tsv"))
+    City::read(raw, include_str!("edges.tsv"))
 });
 
 /// The lines of the walls between the terraces, as `[x, z]` from corner to corner.
 /// The lower ground is on the left: along `[ux, uz]` it is towards `[uz, -ux]`.
+/// Where a stair goes through a wall there is none.
 pub fn walls() -> &'static [Vec<Xz>] {
-    &CITY.walls
+    static WALLS: LazyLock<Vec<Vec<Xz>>> = LazyLock::new(|| lines(include_str!("walls.tsv")));
+    &WALLS
+}
+
+/// The stairs of the streets, and those that go through a wall.
+pub fn stairs() -> &'static [Stair] {
+    static STAIRS: LazyLock<Vec<Stair>> = LazyLock::new(|| {
+        let rows = include_str!("stairs.tsv").lines().skip(1);
+        rows.map(Stair::read).collect()
+    });
+    &STAIRS
+}
+
+/// One straight flight, or a landing beside one. A landing has no steps.
+///
+/// The street meets the slope that goes through the middle of every tread. So half
+/// a tread at the foot is level with the street there, and half a tread at the
+/// head with the street above.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stair {
+    /// A point on the lower edge and one on the upper, with the way up between them.
+    /// Both edges go straight across it.
+    pub foot: Xz,
+    pub head: Xz,
+    pub steps: u32,
+    /// How far the foot and then the head go to the side, each to the left first. To
+    /// the right counts from zero upwards. The sides follow the walls of the street,
+    /// so a stair can be wider at one end.
+    pub sides: [[f64; 2]; 2],
+    /// The heights of the same four corners.
+    pub heights: [[f64; 2]; 2],
+}
+
+impl Stair {
+    fn read(line: &str) -> Self {
+        let mut row = line
+            .split('\t')
+            .map(|v| v.parse::<f64>().expect("a number"));
+        let mut next = || row.next().expect("thirteen columns");
+        Self {
+            foot: [next(), next()],
+            head: [next(), next()],
+            steps: next() as u32,
+            sides: [[next(), next()], [next(), next()]],
+            heights: [[next(), next()], [next(), next()]],
+        }
+    }
+
+    pub fn length(&self) -> f64 {
+        (self.head[0] - self.foot[0]).hypot(self.head[1] - self.foot[1])
+    }
+
+    /// Metres up the stair, and metres to the right of the way.
+    pub fn local(&self, p: Xz) -> Xz {
+        let long = self.length();
+        let [ux, uz] = [0, 1].map(|k| (self.head[k] - self.foot[k]) / long);
+        let [x, z] = [p[0] - self.foot[0], p[1] - self.foot[1]];
+        [x * ux + z * uz, z * ux - x * uz]
+    }
+
+    /// The other way round.
+    pub fn place(&self, along: f64, side: f64) -> Xz {
+        let long = self.length();
+        let [ux, uz] = [0, 1].map(|k| (self.head[k] - self.foot[k]) / long);
+        [
+            self.foot[0] + ux * along - uz * side,
+            self.foot[1] + uz * along + ux * side,
+        ]
+    }
+
+    /// Its corners in positive order: the foot to the left first, then the head.
+    pub fn outline(&self) -> [Xz; 4] {
+        let long = self.length();
+        let [[a, b], [c, d]] = self.sides;
+        [(0.0, a), (long, c), (long, d), (0.0, b)].map(|(along, side)| self.place(along, side))
+    }
+
+    /// How far it goes to the left and to the right, after a share of the way up.
+    pub fn reach(&self, share: f64) -> [f64; 2] {
+        [0, 1].map(|k| self.sides[0][k] + (self.sides[1][k] - self.sides[0][k]) * share)
+    }
+
+    pub fn holds(&self, p: Xz) -> bool {
+        let [along, side] = self.local(p);
+        let share = along / self.length();
+        let [left, right] = self.reach(share);
+        (0.0..=1.0).contains(&share) && left <= side && side <= right
+    }
+
+    /// The height after a share of the way up, for a place to the side.
+    pub fn at(&self, share: f64, side: f64) -> f64 {
+        let [left, right] = self.reach(share);
+        let across = (side - left) / (right - left);
+        let [foot, head] = self.heights.map(|[a, b]| a + (b - a) * across);
+        foot + (head - foot) * share
+    }
+
+    /// The top of the stone under a place on the stair.
+    pub fn tread(&self, p: Xz) -> f64 {
+        let [along, side] = self.local(p);
+        let steps = f64::from(self.steps.max(1));
+        let step = (along / self.length() * steps + 0.5).floor();
+        self.at(step.clamp(0.0, steps) / steps, side)
+    }
 }
 
 pub(super) fn sample(at: Xz) -> [f64; 3] {
@@ -58,30 +162,35 @@ struct City {
     nets: Vec<[i16; NZ]>,
     /// Two bits to a square.
     numbers: &'static [u8],
-    walls: Vec<Vec<Xz>>,
+    /// Every line where the ground steps, a stair there or not.
+    edges: Vec<Vec<Xz>>,
     boxes: Vec<Vec<Way>>,
 }
 
+/// One line to a row, with its corners.
+fn lines(table: &str) -> Vec<Vec<Xz>> {
+    let corner = |text: &str| -> Xz {
+        let (x, z) = text.split_once(',').expect("two coordinates");
+        [x, z].map(|v| v.parse().expect("a coordinate in metres"))
+    };
+    let rows = table.lines().skip(1);
+    rows.map(|row| row.split('\t').map(corner).collect())
+        .collect()
+}
+
 impl City {
-    fn read(raw: &'static [u8], walls: &str) -> Self {
+    fn read(raw: &'static [u8], edges: &str) -> Self {
         let (nets, numbers) = raw.split_at(NETS * NX * NZ * 2);
         assert_eq!(numbers.len(), CELLS[0] * CELLS[1] / 4);
         let row = |row: &[u8]| -> [i16; NZ] {
             std::array::from_fn(|j| i16::from_le_bytes([row[2 * j], row[2 * j + 1]]))
         };
-        let corner = |text: &str| -> Xz {
-            let (x, z) = text.split_once(',').expect("two coordinates");
-            [x, z].map(|v| v.parse().expect("a coordinate in metres"))
-        };
-        let lines = walls.lines().skip(1);
-        let walls: Vec<Vec<Xz>> = lines
-            .map(|line| line.split('\t').map(corner).collect())
-            .collect();
+        let edges = lines(edges);
         Self {
             nets: nets.chunks_exact(NZ * 2).map(row).collect(),
             numbers,
-            boxes: boxes(&walls),
-            walls,
+            boxes: boxes(&edges),
+            edges,
         }
     }
 

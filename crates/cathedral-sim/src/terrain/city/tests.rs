@@ -23,13 +23,13 @@ fn readings() -> [Vec<Reading>; 2] {
         }
     };
     let mut open: Vec<Reading> = lines.map(row).collect();
-    let walls = open.split_off(open.len() - 2 * walls().len());
+    let walls = open.split_off(open.len() - 2 * CITY.edges.len());
     assert!(open.len() > 1000 && walls.len() > 400);
     [open, walls]
 }
 
 fn city(raw: &'static [u8]) -> City {
-    City::read(raw, include_str!("../walls.tsv"))
+    City::read(raw, include_str!("../edges.tsv"))
 }
 
 /// How many of the places are farther than this from what the script read.
@@ -99,7 +99,7 @@ fn the_readings_tell_a_wrong_net() {
 fn the_ground_steps_at_the_walls_with_the_lower_side_on_the_left() {
     let [_, places] = readings();
     let mut steps = [0; 2];
-    for (wall, pair) in walls().iter().zip(places.chunks_exact(2)) {
+    for (wall, pair) in CITY.edges.iter().zip(places.chunks_exact(2)) {
         // The two places are at the middle of the longest part.
         let long = |[a, b]: Way| (b[0] - a[0]).hypot(b[1] - a[1]);
         let parts = wall.windows(2).map(|part| [part[0], part[1]]);
@@ -112,16 +112,20 @@ fn the_ground_steps_at_the_walls_with_the_lower_side_on_the_left() {
         steps[1] += usize::from(rise > 0.45);
     }
     // Two short walls turn so sharply that there is no step at their middle.
-    assert!(steps[0] + 2 >= walls().len(), "{steps:?}");
-    assert!(steps[1] * 10 >= walls().len() * 8, "{steps:?}");
+    assert!(steps[0] + 2 >= CITY.edges.len(), "{steps:?}");
+    assert!(steps[1] * 10 >= CITY.edges.len() * 8, "{steps:?}");
 }
 
 /// Heights that the rest of the city is built on.
 #[test]
 fn the_places_that_other_things_stand_on() {
     for (at, y) in [
-        ([0.0, 0.0], 30.0),       // the floor of the cathedral
-        ([0.0, 125.0], 30.0),     // before its west door
+        ([0.0, 0.0], 30.0),        // the floor of the cathedral
+        ([22.0, -99.0], 30.0),     // near the wall of its choir
+        ([40.5, 21.5], 30.0),      // and in its north arm
+        ([0.0, 125.0], 30.0),      // before its west door
+        ([-402.5, -499.0], 0.355), // the bank of the river, from end to end
+        ([-400.0, 390.0], 0.355),
         ([-354.0, -94.625], 0.8), // River Gate
         ([10.6, -465.6], 8.0),    // Harne Gate
         ([346.6, 94.6], 11.0),    // Stone Gate
@@ -131,6 +135,119 @@ fn the_places_that_other_things_stand_on() {
         let there = sample(at)[0];
         assert!((there - y).abs() <= 0.02, "{at:?} {there} {y}");
     }
+}
+
+/// Some boats and the strand compare it bit for bit.
+#[test]
+fn the_bank_of_the_river_has_one_height() {
+    for x in [-402.5, -401.3, -400.0] {
+        for z in -500..=390 {
+            let y = sample([x, f64::from(z)])[0];
+            assert_eq!((y as f32).to_bits(), 0.355_f32.to_bits(), "{x} {z} {y}");
+        }
+    }
+}
+
+#[test]
+fn a_stair_tells_its_corners_and_its_treads() {
+    let row = "10\t5\t10\t8\t3\t-1\t1\t-1\t1\t1\t1.2\t1.6\t1.8";
+    let stair = Stair::read(row);
+    // Up along +Z, so -X is to the right.
+    assert_eq!(
+        stair.outline(),
+        [[11.0, 5.0], [11.0, 8.0], [9.0, 8.0], [9.0, 5.0]]
+    );
+    assert_eq!(stair.local([9.5, 6.0]), [1.0, 0.5]);
+    assert!(stair.holds([10.9, 7.9]) && !stair.holds([11.1, 7.9]));
+    assert!(!stair.holds([10.0, 4.9]) && !stair.holds([10.0, 8.1]));
+    // Half a tread at the foot, two whole ones and half a tread at the head.
+    for (z, y) in [
+        (5.0, 1.1),
+        (5.4, 1.1),
+        (5.6, 1.3),
+        (7.4, 1.5),
+        (7.6, 1.7),
+        (8.0, 1.7),
+    ] {
+        let tread = stair.tread([10.0, z]);
+        assert!((tread - y).abs() < 1e-9, "{z} {tread} {y}");
+    }
+    assert!((stair.tread([11.0, 5.0]) - 1.0).abs() < 1e-9);
+    assert!((stair.tread([9.0, 8.0]) - 1.8).abs() < 1e-9);
+    // One that is a metre wider to the right at the head.
+    let wide = Stair {
+        sides: [[-1.0, 1.0], [-1.0, 2.0]],
+        ..stair
+    };
+    assert_eq!(wide.outline()[2..], [[8.0, 8.0], [9.0, 5.0]]);
+    assert_eq!(wide.reach(0.5), [-1.0, 1.5]);
+    assert!(wide.holds([8.6, 6.5]) && !wide.holds([8.4, 6.5]));
+    assert!((wide.at(0.5, 1.5) - 1.5).abs() < 1e-9);
+}
+
+/// Every step is one that people walk up, and both ends of a flight meet the street,
+/// or a landing that does.
+#[test]
+fn the_stairs_go_from_street_to_street() {
+    let (mut climbs, mut worst) = (0.0, [0.0_f64; 2]);
+    let landings: Vec<&Stair> = stairs().iter().filter(|stair| stair.steps == 0).collect();
+    for stair in stairs() {
+        let [foot, head] = [0.0, 1.0].map(|share| stair.at(share, 0.0));
+        if stair.steps == 0 {
+            assert_eq!(foot, head);
+            continue;
+        }
+        let steps = f64::from(stair.steps);
+        let (rise, deep) = ((head - foot) / steps, stair.length() / steps);
+        assert!((0.08..=0.175).contains(&rise), "{stair:?} rises {rise}");
+        assert!((0.27..=0.50).contains(&deep), "{stair:?} is {deep} deep");
+        climbs += head - foot;
+        for (along, y) in [(-0.05, foot), (stair.length() + 0.05, head)] {
+            let p = stair.place(along, 0.0);
+            let landing = landings.iter().find(|landing| landing.holds(p));
+            let there = landing.map_or_else(|| sample(p)[0], |landing| landing.at(0.0, 0.0));
+            let off = (there - y).abs();
+            // The level place under the Three-Curb, which the city adds, moves the
+            // street at the foot of one of them.
+            assert!(off <= 0.25, "{stair:?} ends {off} from the street at {p:?}");
+            worst[usize::from(landing.is_some())] = worst[usize::from(landing.is_some())].max(off);
+        }
+    }
+    eprintln!(
+        "CITY_STAIRS flights={} landings={} climb={climbs:.1} ends={worst:.3?}",
+        stairs().len() - landings.len(),
+        landings.len()
+    );
+}
+
+/// How often a line goes through a stair or a landing from side to side.
+fn through(lines: &[Vec<Xz>]) -> usize {
+    let crossed = |stair: &Stair| {
+        let parts = lines.iter().flat_map(|line| line.windows(2));
+        let hit = parts.filter(|part| {
+            let points = (0..=400).map(|i| {
+                let share = f64::from(i) / 400.0;
+                [0, 1].map(|k| part[0][k] + (part[1][k] - part[0][k]) * share)
+            });
+            // Well inside. The wall beside a stair can touch its edge.
+            let within = |p: Xz| {
+                let [along, side] = stair.local(p);
+                let [left, right] = stair.reach(along / stair.length());
+                let middle = (0.2..stair.length() - 0.2).contains(&along);
+                middle && left + 0.4 < side && side < right - 0.4
+            };
+            points.filter(|&p| within(p)).count() > 0
+        });
+        hit.count()
+    };
+    stairs().iter().map(crossed).sum()
+}
+
+#[test]
+fn no_wall_stands_in_a_stair() {
+    assert_eq!(through(walls()), 0);
+    // Control: with the openings filled in again some do.
+    assert!(through(&CITY.edges) > 5);
 }
 
 #[test]
