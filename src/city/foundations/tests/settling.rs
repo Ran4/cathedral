@@ -90,6 +90,14 @@ fn without_intervals_the_largest_move_is_the_smallest_possible() {
 }
 
 #[test]
+fn a_landing_without_a_bound_of_its_own_follows_its_neighbour() {
+    let free = want(at_least(f64::NEG_INFINITY), at_most(f64::INFINITY), 5);
+    let groups = settle(&[free, want(100, 200, 150)], &[tie(0, 1, 10)]);
+    assert_eq!(groups[0].levels, Ok(vec![115, 125]));
+    assert_eq!(settle(&[free], &[])[0].levels, Ok(vec![5]));
+}
+
+#[test]
 fn an_impossible_loop_names_both_ends_and_leaves_other_groups_alone() {
     let wants = [
         want(1000, 2000, 1500),
