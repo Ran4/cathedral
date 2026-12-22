@@ -532,7 +532,8 @@ fn no_side_of_a_stair_is_open_over_a_deep_fall() {
         "TERRACE_SIDES sides={sides} solids={}",
         stone.solids.len() - count
     );
-    assert!(sides > 0);
+    // One today. Look at any new one, for the rule knows nothing of houses and doors.
+    assert_eq!(sides, 1);
     beams("sides", &stone.oak);
     for (plan, _) in &stone.solids[count..] {
         let middle = plan.map(Vec2::from_array).iter().sum::<Vec2>() * 0.25;
