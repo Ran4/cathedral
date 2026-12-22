@@ -20,6 +20,9 @@ const WALLS: [&str; 5] = [
     "House footings",
 ];
 
+/// The slopes above them, by what they are laid with.
+const ROOFS: [&str; 3] = ["Clay-tiled roofs", "Slate roofs", "Thatch roofs"];
+
 /// Winds every triangle the way its own normals point. Nothing is moved.
 /// Returns the area that was turned and the whole area, in square metres.
 fn turn(mesh: &mut MeshData) -> [f64; 2] {
@@ -43,6 +46,7 @@ pub(in crate::city) fn light(mut data: MeshData, name: &str) -> MeshData {
     let wanted = match input::lit() {
         None => false,
         Some(Lit::Walls) => WALLS.contains(&name),
+        Some(Lit::Houses) => WALLS.contains(&name) || ROOFS.contains(&name),
         Some(Lit::All) => true,
     };
     if wanted {
