@@ -400,7 +400,6 @@ pub fn plan(
     let mut house = FoundationPlan {
         building: input.building.to_owned(),
         datum_y,
-        range: None,
         shell_world,
         pads: Vec::new(),
         boundaries: Vec::new(),
@@ -653,7 +652,6 @@ pub fn plan(
             solid: Some(span.solid),
         });
     }
-    house.range = limits::check(input, &house, &mut ground)?;
     house.samples = samples;
     Ok(house)
 }

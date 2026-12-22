@@ -23,6 +23,8 @@ pub struct AppConfig {
     pub width: u32,
     pub height: u32,
     pub resizable: bool,
+    /// The city to play in, `level` or `terraces` (`ground::City`).
+    pub city: String,
     /// Weather is top-level because its host-side presentation controls sit
     /// beside the authoritative simulation settings.
     pub weather: WeatherSettings,
@@ -123,6 +125,7 @@ impl Default for AppConfig {
             width: 1600,
             height: 900,
             resizable: true,
+            city: "level".into(),
             weather: WeatherSettings::default(),
             vermin: VerminSettings::default(),
             smart_actors: SmartActorsConfig::default(),

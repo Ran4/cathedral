@@ -43,6 +43,8 @@ pub(super) struct Plan<'a> {
     pub patch: Patch<'a>,
     pub rings: Vec<Vec<Xz>>,
     pub pads: Vec<Pad<'a>>,
+    /// The walls that a blend here could meet.
+    pub walls: Vec<[Xz; 4]>,
     pub bounds: Bounds,
     /// A corner this close to a pad has the level of the pad.
     pub snap: f64,
@@ -127,7 +129,8 @@ impl Plan<'_> {
             if distance <= self.snap || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
-            if distance < pad.blend_m {
+            let shut = || self.walls.iter().any(|wall| goes_through(wall, p, edge));
+            if distance < pad.blend_m && !shut() {
                 let share = 1.0 - distance / pad.blend_m;
                 let step = pad.world_y - self.shape(edge, sample(edge))?;
                 sum += share * share / distance * step;
@@ -427,6 +430,7 @@ pub(super) fn build(
     input: &StreetInput<'_>,
     height: impl Fn(Xz) -> Option<[f64; 3]>,
     division: Division,
+    walls: &[[Xz; 4]],
 ) -> Result<StreetSurface> {
     let even = matches!(division, Division::Even { .. });
     let gentle = matches!(division, Division::Even { gentle: true });
@@ -513,6 +517,7 @@ pub(super) fn build(
             patch,
             rings,
             pads: Vec::new(),
+            walls: Vec::new(),
             bounds,
             snap: if even { fill::NEAR } else { 1e-10 },
             gentle,
@@ -529,6 +534,11 @@ pub(super) fn build(
                 }
             }
         }
+        let near = |wall: &&[Xz; 4]| {
+            let (wall, mut pads) = (Bounds::of(*wall), plan.pads.iter());
+            pads.any(|pad| Bounds::of(pad.xz).meets(&wall, pad.blend_m))
+        };
+        plan.walls = walls.iter().filter(near).copied().collect();
         let mut seen = BTreeSet::new();
         for r in plan.references() {
             let owner = owners
