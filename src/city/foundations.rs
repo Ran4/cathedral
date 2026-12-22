@@ -15,11 +15,13 @@ mod geometry;
 mod levels;
 mod limits;
 mod planning;
+mod rebuild;
 mod seating;
 mod town;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
 pub use planning::plan;
+pub use rebuild::{Change, Drain, changes};
 pub use seating::fit;
 pub use town::{TownClash, TownRules, TownSeat, Verdict, seat_town};
 
@@ -310,6 +312,16 @@ pub struct BoundaryPlan {
     /// A pair of independently supported terrace edges has no shared profile.
     pub raw_y: Option<Vec<f64>>,
     pub role: Role,
+    /// Stretches of the wall with a lower limit than its role gives.
+    pub low: Vec<Low>,
+}
+
+/// The ground stays below this world height along part of a wall. Stations
+/// are in metres from the first corner of the original edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Low {
+    pub along: [f64; 2],
+    pub highest: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -333,6 +345,32 @@ pub struct FoundationPlan {
 }
 
 impl FoundationPlan {
+    /// Keep the ground lower along part of one wall, e.g. below a window. The
+    /// height is local to the shell, like the limit of the whole wall.
+    pub fn keep_below(
+        &mut self,
+        edge: usize,
+        along: [f64; 2],
+        max_local_y: f64,
+    ) -> Result<(), FoundationError> {
+        let highest = self.datum_y + max_local_y;
+        let line = self.boundaries.iter_mut().find(|b| b.edge == Some(edge));
+        match line {
+            Some(line)
+                if along.into_iter().all(geometry::finite)
+                    && along[0] < along[1]
+                    && geometry::finite(highest) =>
+            {
+                line.low.push(Low { along, highest });
+                Ok(())
+            }
+            _ => Err(FoundationError {
+                edge: Some(edge),
+                ..FoundationError::new(&self.building, Fault::InvalidBoundary)
+            }),
+        }
+    }
+
     /// Resolve a local attachment only after the facade or fixture owner
     /// selected its floor, edge and station. A missing pad has no fallback.
     pub fn anchor(&self, level: LevelRef) -> Option<f64> {

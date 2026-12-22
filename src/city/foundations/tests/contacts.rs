@@ -207,6 +207,33 @@ fn seams_holes_water_and_links_cannot_be_filled_with_a_house_skirt() {
 }
 
 #[test]
+fn the_ground_may_pass_a_window_limit_beside_the_window_but_not_below_it() {
+    // From -0.4 at station 2 the ground rises evenly to 0.2 at station 4.
+    let s = Section::front();
+    let below = |along| {
+        let mut p = front();
+        p.keep_below(0, along, 0.).unwrap();
+        s.fit(&p)
+    };
+    assert_eq!(below([2.5, 3.]).unwrap(), s.fit(&front()).unwrap());
+    let e = below([2.5, 3.5]).unwrap_err();
+    assert_eq!(
+        (e.fault, e.edge, e.station),
+        (Fault::GroundTooHigh, Some(0), Some(3.5))
+    );
+    let [limit, y] = e.comparison.unwrap();
+    assert_eq!(limit, 0.);
+    close(y, 0.05, 1e-6);
+    close(e.xz.unwrap()[0], 1.5, 1e-12);
+    // No ground touches the second wall, and a stretch has a length.
+    let mut p = front();
+    for (edge, along) in [(1, [1., 2.]), (0, [2., 2.]), (0, [0., f64::NAN])] {
+        let e = p.keep_below(edge, along, 0.).unwrap_err();
+        assert_eq!((e.fault, e.edge), (Fault::InvalidBoundary, Some(edge)));
+    }
+}
+
+#[test]
 fn a_moved_corner_missing_station_or_high_interior_vertex_reports_its_source() {
     let p = front();
     let s = Section::front();

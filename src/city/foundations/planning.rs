@@ -434,6 +434,7 @@ pub fn plan(
                 highest,
                 outward: outward(a, b, sign),
             },
+            low: Vec::new(),
         });
     }
     for &Retaining {
@@ -469,6 +470,7 @@ pub fn plan(
                 xz: line.to_vec(),
                 raw_y: None,
                 role,
+                low: Vec::new(),
             });
         }
     }

@@ -69,23 +69,27 @@ pub(super) fn check(
         let base = f64::from(input.shell[0]);
         for line in &plan.boundaries {
             let Some(edge) = line.edge else { continue };
-            survey(input.building, line.xz.windows(2).map(|p| (p[0], p[1])), |q| {
-                let raw = ground(q).map_err(|e| FoundationError {
-                    boundary: Some(line.key),
-                    support: Some(line.key.support),
-                    edge: Some(edge),
-                    solid: Some(line.solid),
-                    ..e
-                })?;
-                include(
-                    &mut range,
-                    LimitSource::Wall(edge),
-                    line.key.support,
-                    q,
-                    [raw - high - base, raw - low - base],
-                );
-                Ok(())
-            })?;
+            survey(
+                input.building,
+                line.xz.windows(2).map(|p| (p[0], p[1])),
+                |q| {
+                    let raw = ground(q).map_err(|e| FoundationError {
+                        boundary: Some(line.key),
+                        support: Some(line.key.support),
+                        edge: Some(edge),
+                        solid: Some(line.solid),
+                        ..e
+                    })?;
+                    include(
+                        &mut range,
+                        LimitSource::Wall(edge),
+                        line.key.support,
+                        q,
+                        [raw - high - base, raw - low - base],
+                    );
+                    Ok(())
+                },
+            )?;
         }
     }
     for (a, pad) in input.accesses.iter().zip(&plan.pads) {
