@@ -221,7 +221,7 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
         ]
     };
     let mut open = cells.open([[-225.2, -422.], [-201.8, 325.5]]);
-    for level in &ground.levels {
+    for level in ground.levels() {
         open.extend(cells.open(around(level)));
     }
     open.extend(cells.open([[-371., -141.], [-300., -48.]]));
@@ -356,7 +356,7 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
             }
         }
 
-        for level in &ground.levels {
+        for level in ground.levels() {
             let y = level.world_y(|p| Some(field.sample(p)?[0])).unwrap();
             for i in 0..=20 {
                 for j in 0..=20 {
@@ -405,6 +405,43 @@ fn the_bank_and_the_drawn_margin_have_the_same_place() {
         assert_eq!(margin.rise([-221., z]), 0.);
         assert_eq!(margin.rise([-205., z]), 0.);
     }
+}
+
+/// The foundations by the Cut put their door posts on the walls. The posts
+/// stand at the full height of the bank, also when rounded to the mesh.
+#[test]
+fn a_house_by_the_cut_takes_its_door_posts() {
+    let plan = plan::load();
+    let mut ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
+    let mut doors: Vec<(u32, [Xz; 4])> = Vec::new();
+    for wall in ground.city().walls() {
+        let line = ground.city().line(wall.boundary).unwrap();
+        let [a, b] = line.xz[..] else {
+            panic!("wall {} has stations already", line.id);
+        };
+        let at = |t: f64| [0, 1].map(|k| a[k] + (b[k] - a[k]) * t);
+        let posts = [at(0.4), at(0.6)];
+        let long = (b[0] - a[0]).hypot(b[1] - a[1]) > 4.;
+        if long && posts.iter().all(|&p| ground.margin().rise(p) == 0.25) {
+            let [c, d] = posts.map(|p| p.map(|v| f64::from(v as f32)));
+            doors.push((line.id, [a, c, d, b]));
+        }
+    }
+    assert!(doors.len() > 50, "{} walls", doors.len());
+    for (id, stations) in &doors {
+        ground.refine_wall(*id, stations).unwrap();
+        assert_eq!(ground.city().line(*id).unwrap().xz, stations);
+        for &p in &stations[1..3] {
+            assert!((ground.bank_y(p) - 0.25).abs() < 1e-5, "{p:?}");
+        }
+    }
+    // Only a wall has a foundation, and its posts stand in order.
+    let (id, [a, c, d, b]) = doors[0];
+    assert!(ground.refine_wall(id, &[a, d, c, b]).is_err());
+    let lines = ground.city().lines();
+    let seam = lines.iter().find(|line| line.kind == EdgeKind::Seam);
+    let seam = seam.unwrap().id;
+    assert!(ground.refine_wall(seam, &[a, b]).is_err());
 }
 
 /// The stone against the street and the bank, in every profile.
