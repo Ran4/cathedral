@@ -5,7 +5,8 @@
 //! or the water that is an oak rail. High walls have buttresses.
 
 use super::*;
-use cathedral_sim::street_surface::EdgeKind;
+use crate::city::plan::CityPlan;
+use cathedral_sim::{street_surface::EdgeKind, terrain};
 
 #[cfg(test)]
 mod tests;
@@ -189,9 +190,18 @@ fn meets(lines: &[Vec<Xz>], number: usize, first: bool, houses: &[Vec<Xz>]) -> E
     cut((square, [a + side, b + side]))
 }
 
+/// The outlines of all houses. No line of the town ends at one of those that a street
+/// goes on below, so they make no difference.
+pub(in crate::city) fn houses(plan: &CityPlan) -> Vec<Vec<Xz>> {
+    let outline =
+        |ring: &[[f32; 2]]| -> Vec<Xz> { ring.iter().map(|p| p.map(f64::from)).collect() };
+    let buildings = plan.buildings.iter();
+    buildings.map(|house| outline(&house.polygon)).collect()
+}
+
 /// The holes that the walls take out of the ground, each with what the ground meets
 /// along its sides. They are as wide as the walls and end where they do, a little
-/// inside a house. `houses` are the outlines that the ground ends at.
+/// inside a house.
 pub(in crate::city) fn holes(
     lines: &[Vec<Xz>],
     houses: &[Vec<Xz>],
@@ -508,20 +518,19 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
     stone
 }
 
-/// `ground` is the town with the steps between its terraces, and `houses` are the
-/// outlines that `holes` was given.
-#[allow(dead_code)] // Nobody has the lines of the town yet.
+/// The walls of the terraced city. `ground` is its streets and squares, with the steps
+/// between the terraces.
 pub(in crate::city) fn build(
     commands: &mut Commands,
     assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
-    lines: &[Vec<Xz>],
-    houses: &[Vec<Xz>],
-    ground: &dyn Fn(Vec2) -> f32,
+    plan: &CityPlan,
+    ground: Ground,
 ) {
-    let mut walls = walls(lines, houses);
-    let stone = stone(&mut walls, &Town::new(houses, ground));
+    let houses = houses(plan);
+    let mut walls = walls(terrain::walls(), &houses);
+    let stone = stone(&mut walls, &Town::new(&houses, ground));
     // A kerb is only stepped up on when it comes before the walls.
     for solid in stone.floors.iter().chain(&stone.solids) {
         stop(collision, solid);
