@@ -23,10 +23,17 @@ const LEAST_PARAPET_M: f64 = 2.2;
 const LEAST_RAIL_M: f64 = 3.3;
 
 /// On a street that falls more than 4 % along the wall a jump gets higher over it.
+/// The highest parapet is enough for 15 %. What is steeper is a ramp or a stair, and
+/// there a wall as high as the jump would be higher than whoever walks beside it.
 const RUN_M: [f32; 2] = [1.12, 4.2];
 const HIGHEST_M: f32 = 1.6;
 /// The fall of a street is taken over so far to both sides.
 const ALONG_M: f64 = 1.0;
+
+/// Whoever stands on a kerb as near as this to a parapet has its height over the kerb
+/// too, if that is so much higher than the street of the parapet.
+const BY_KERB_M: f64 = 1.4;
+const OVER_KERB_M: [f32; 2] = [0.15, 1.2];
 
 /// A buttress to so much of a straight part that is no shorter than the second.
 const BAY_M: f64 = 6.5;
@@ -40,9 +47,6 @@ const PASS_M: usize = 4;
 const CLEAR_M: f64 = 1.5;
 /// The ground at its foot is no more uneven than this. A stair is.
 const EVEN_M: f32 = 0.25;
-
-/// No stone is cut shorter than this for the end of another wall.
-const LEAST_STONE_M: f64 = 0.5;
 
 /// An end this close to a house or to another line stands at it.
 const NEAR_M: f64 = 0.06;
@@ -92,6 +96,13 @@ fn inside(ring: &[Xz], p: DVec2) -> bool {
         (a[1] > p.y) != (b[1] > p.y) && p.x < (b[0] - a[0]) * (p.y - a[1]) / (b[1] - a[1]) + a[0]
     });
     crossed.count() % 2 == 1
+}
+
+/// Do two straight parts cross?
+fn cross([a, b]: [DVec2; 2], [c, d]: [DVec2; 2]) -> bool {
+    let whole = (b - a).perp_dot(d - c);
+    let shares = [(c - a).perp_dot(d - c), (c - a).perp_dot(b - a)].map(|part| part / whole);
+    whole != 0.0 && shares.into_iter().all(|share| (0.0..=1.0).contains(&share))
 }
 
 /// How far a place is from a straight part.
@@ -234,9 +245,13 @@ struct Place {
     length: f64,
     /// The least and the greatest fall along it.
     fall: [f32; 2],
+    /// The highest ground beside it, at both ends.
+    ground: [f32; 2],
     /// Does a rail do, and has it a view?
     open: bool,
     height: f32,
+    /// Its top is no lower than this, for whoever stands on the kerb of another wall.
+    over: f32,
     edge: Edge,
 }
 
@@ -259,17 +274,19 @@ impl Place {
         let upper = leg.highest(share, town.ground);
         let view = town.view(leg.at(share, 0.0), -leg.way().perp(), upper, VIEW_M);
         let highest = at.iter().map(|&share| leg.highest(share, town.ground));
-        let stepped = stepped(&highest.collect::<Vec<_>>());
+        let highest: Vec<f32> = highest.collect();
         // How the upper street falls along the wall, as far as this part goes. Up on
         // the next terrace nobody comes running from.
         let step = ALONG_M / leg.length();
         let slopes = [(share - step).max(0.0), (share + step).min(1.0)].map(|other| {
-            let rise = (leg.highest(other, town.ground) - upper).abs();
-            if rise > JUMP_M {
-                0.0
-            } else {
-                rise / ((other - share).abs() * leg.length()) as f32
+            let between = samples(leg.length(), [share, other]).into_iter();
+            let between = between.map(|share| leg.highest(share, town.ground));
+            let between: Vec<f32> = between.collect();
+            if stepped(&between) {
+                return 0.0;
             }
+            let rise = (between[between.len() - 1] - between[0]).abs();
+            rise / ((other - share).abs() * leg.length()) as f32
         });
         let slope = slopes[0].max(slopes[1]);
         Self {
@@ -277,8 +294,10 @@ impl Place {
             span,
             length: leg.length() * (span[1] - span[0]),
             fall: [least, most],
-            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped,
+            ground: [highest[0], highest[highest.len() - 1]],
+            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped(&highest),
             height: (RUN_M[0] + RUN_M[1] * slope).clamp(PARAPET_M, HIGHEST_M),
+            over: f32::MIN,
             edge: if most < FALL_M {
                 Edge::Kerb
             } else {
@@ -303,8 +322,9 @@ fn length(places: &[Place]) -> f64 {
     places.iter().map(|place| place.length).sum()
 }
 
-/// Leave no run too short to look like something that was meant. A short parapet
-/// grows, and only then are the kerbs measured that are left between them.
+/// Kerb or parapet, with no run too short to look like something that was meant. A
+/// short parapet grows, and only then are the kerbs measured that are left between
+/// them.
 fn choose(places: &mut [Place]) {
     let low = |place: &Place| place.edge == Edge::Kerb;
     let count = places.len();
@@ -332,12 +352,52 @@ fn choose(places: &mut [Place]) {
                 .for_each(|place| place.edge = Edge::Stone);
         }
     }
+}
+
+/// A rail where it is long enough.
+fn rails(places: &mut [Place]) {
     let open = |place: &Place| place.edge != Edge::Kerb && place.open;
     for ([from, to], open) in runs(places, open) {
         if open && length(&places[from..to]) >= LEAST_RAIL_M {
             places[from..to]
                 .iter_mut()
                 .for_each(|place| place.edge = Edge::Rail);
+        }
+    }
+}
+
+/// Where a wall with a kerb and one with a parapet meet, the kerb may be up to a metre
+/// higher than the street that the parapet stands over. There it is stone, and as high
+/// over the kerb.
+fn over_kerbs(plans: &mut [Vec<Place>], legs: &[Vec<Leg>]) {
+    let ends = |wall: usize, place: &Place| {
+        let leg = &legs[wall][place.leg];
+        place.span.map(|share| leg.at(share, 0.0))
+    };
+    let mut kerbs = Vec::new();
+    for (wall, places) in plans.iter().enumerate() {
+        let low = places.iter().filter(|place| place.edge == Edge::Kerb);
+        kerbs.extend(low.map(|place| (wall, ends(wall, place), place.ground.map(|y| y + KERB_M))));
+    }
+    for (wall, places) in plans.iter_mut().enumerate() {
+        for place in places.iter_mut().filter(|place| place.edge != Edge::Kerb) {
+            let [a, b] = ends(wall, place);
+            for &(other, [c, d], tops) in &kerbs {
+                if other == wall || a.distance_squared(c) > 16.0 {
+                    continue;
+                }
+                let here = [away(a, c, d), away(b, c, d)];
+                let there = [away(c, a, b), away(d, a, b)];
+                let near = here.into_iter().chain(there).fold(f64::MAX, f64::min);
+                // The street and the kerb where they are next to each other.
+                let street = place.ground[usize::from(here[1] < here[0])];
+                let kerb = tops[usize::from(there[1] < there[0])];
+                let [least, most] = OVER_KERB_M;
+                if near < BY_KERB_M && (least..most).contains(&(kerb - street)) {
+                    place.over = place.over.max(tops[0].max(tops[1]) + PARAPET_M);
+                    place.open = false;
+                }
+            }
         }
     }
 }
@@ -373,25 +433,22 @@ fn props(leg: &Leg, places: &[Place], town: &Town, others: &[[DVec2; 2]]) -> Vec
             .fold([f32::MAX, f32::MIN], |[low, high], y| {
                 [low.min(y), high.max(y)]
             });
-        let stands =
-            clear && high - low < EVEN_M && town.view(middle, out, upper, PASS_M) == PASS_M;
-        stands.then_some((share * leg.length(), size))
+        // Nothing opposite it, neither a house nor a wall that may have its own.
+        let free = [-0.5, 0.0, 0.5].into_iter().all(|part| {
+            let from = middle + leg.way() * (size[0] * part);
+            let sight = [from, from + out * PASS_M as f64];
+            town.view(from, out, upper, PASS_M) == PASS_M
+                && !others.iter().any(|&other| cross(sight, other))
+        });
+        (clear && free && high - low < EVEN_M).then_some((share * leg.length(), size))
     };
     (0..count as usize).filter_map(fits).collect()
 }
 
-/// Add one of the walls to `stone`, on the ground as it is with the walls in it.
-/// Returns where its buttresses are.
-fn raise(
-    stone: &mut Stone,
-    walls: &[TerraceWall],
-    number: usize,
-    town: &Town,
-) -> Vec<(usize, f64)> {
-    let wall = &walls[number];
-    let legs = wall.legs();
-    let all = walls.iter().enumerate();
-    let others = all.filter(|&(other, _)| other != number);
+/// The stones along one of the walls, each with a kerb or a parapet.
+fn plan(walls: &[TerraceWall], number: usize, legs: &[Leg], town: &Town) -> Vec<Place> {
+    let others = walls.iter().enumerate();
+    let others = others.filter(|&(other, _)| other != number);
     let others: Vec<&[Xz]> = others.map(|(_, other)| other.line.as_slice()).collect();
     let mut places: Vec<Place> = Vec::new();
     for (i, leg) in legs.iter().enumerate() {
@@ -399,38 +456,49 @@ fn raise(
         places.extend(spans.map(|span| Place::new(i, leg, span, town)));
     }
     choose(&mut places);
-    let piece = |place: &Place| {
-        let height = if place.edge == Edge::Kerb {
-            KERB_M
-        } else {
-            place.height
-        };
-        let leg = &legs[place.leg];
-        let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, town.ground);
-        piece.course = place.edge != Edge::Kerb && place.fall[0] >= GREAT_M;
-        piece
-    };
-    wall.build(stone, &legs, places.iter().map(piece).collect());
-
-    let others: Vec<[DVec2; 2]> = others.into_iter().flat_map(parts).collect();
-    let mut buttresses = Vec::new();
-    for places in places.chunk_by(|a, b| a.leg == b.leg) {
-        let number = places[0].leg;
-        let leg = &legs[number];
-        for (along, size) in props(leg, places, town, &others) {
-            stone.buttress(leg, along, size, town.ground);
-            buttresses.push((number, along));
-        }
-    }
-    buttresses
+    places
 }
 
-/// The stone of all the walls, which get their buttresses. The kerbs are its
-/// `floors`.
+/// The stone of all the walls on the ground as it is with them in it. They get their
+/// buttresses, and the kerbs are its `floors`.
 pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
+    let legs: Vec<Vec<Leg>> = walls.iter().map(TerraceWall::legs).collect();
+    let numbers = 0..walls.len();
+    let plans = numbers.map(|number| plan(walls, number, &legs[number], town));
+    let mut plans: Vec<Vec<Place>> = plans.collect();
+    over_kerbs(&mut plans, &legs);
+    let lines: Vec<Vec<Xz>> = walls.iter().map(|wall| wall.line.clone()).collect();
+
     let mut stone = Stone::default();
-    for number in 0..walls.len() {
-        walls[number].buttresses = raise(&mut stone, walls, number, town);
+    for (number, (mut places, legs)) in plans.into_iter().zip(&legs).enumerate() {
+        rails(&mut places);
+        let piece = |place: &Place| {
+            let kerb = place.edge == Edge::Kerb;
+            let height = if kerb { KERB_M } else { place.height };
+            let leg = &legs[place.leg];
+            let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, town.ground);
+            let lifted = place.over > piece.top[0].min(piece.top[1]);
+            piece.top = piece.top.map(|y| y.max(place.over));
+            piece.course = !kerb && !lifted && place.fall[0] >= GREAT_M;
+            piece
+        };
+        walls[number].build(&mut stone, legs, places.iter().map(piece).collect());
+
+        let mut buttresses = Vec::new();
+        for places in places.chunk_by(|a, b| a.leg == b.leg) {
+            let part = places[0].leg;
+            // Every other straight part, of this wall too.
+            let others = lines.iter().enumerate().flat_map(|(wall, line)| {
+                let all = parts(line).enumerate();
+                all.filter(move |&(i, _)| (wall, i) != (number, part))
+            });
+            let others: Vec<[DVec2; 2]> = others.map(|(_, ends)| ends).collect();
+            for (along, size) in props(&legs[part], places, town, &others) {
+                stone.buttress(&legs[part], along, size, town.ground);
+                buttresses.push((part, along));
+            }
+        }
+        walls[number].buttresses = buttresses;
     }
     stone
 }

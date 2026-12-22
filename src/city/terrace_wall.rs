@@ -69,6 +69,8 @@ const LIP_M: f64 = 0.05;
 const JOINT_M: f64 = 0.006;
 /// One coping stone, more or less.
 const STONE_M: f64 = 1.1;
+/// No stone is cut shorter than this, not even where another wall ends.
+const LEAST_STONE_M: f64 = 0.5;
 /// The most that the top of a solid may stand over the coping.
 const PLAY_M: f32 = 0.1;
 
@@ -284,10 +286,15 @@ impl Piece {
         }
     }
 
-    /// As many parts as it takes for none to rise more than `play`.
-    fn split(&self, play: f32) -> impl Iterator<Item = Piece> {
+    /// As many parts as it takes for none to rise more than `play`. At the ends of its
+    /// leg a part has to be longer than the slanting cut there goes along the wall.
+    fn split(&self, leg: &Leg, play: f32) -> impl Iterator<Item = Piece> {
         let [[s, t], [a, b]] = [self.span, self.top.map(f64::from)];
-        let count = ((b - a).abs() / f64::from(play)).ceil().max(1.0) as usize;
+        let mut count = ((b - a).abs() / f64::from(play)).ceil().max(1.0) as usize;
+        if s <= 0.0 || t >= 1.0 {
+            let most = leg.length() * (t - s) / LEAST_STONE_M;
+            count = count.min(most.max(1.0) as usize);
+        }
         let part = move |k: usize| k as f64 / count as f64;
         (0..count).map(move |k| Piece {
             span: [k, k + 1].map(|k| s + (t - s) * part(k)),
@@ -334,7 +341,8 @@ impl TerraceWall {
             }
             let [a, b] = [ways[i - 1], ways[i]].map(DVec2::perp);
             let share = 1.0 + a.dot(b);
-            assert!(share > 0.999, "a sharp corner at {:?}", at[i]);
+            // The lines of the town turn 91 degrees at most.
+            assert!(share > 0.98, "a sharp corner at {:?}", at[i]);
             Joint {
                 at: at[i],
                 across: (a + b) / share,
@@ -409,7 +417,7 @@ impl TerraceWall {
         }
         // Beside stone a rail ends in a post, and so does a parapet where it is higher
         // than what comes after it.
-        let mut first = 0;
+        let mut first = 0_usize;
         for run in pieces.chunk_by(|a, b| !apart(a, b)) {
             let whole: f64 = run.iter().map(|piece| piece.length(legs)).sum();
             let beyond = [first.checked_sub(1), Some(first + run.len())];
@@ -738,7 +746,10 @@ impl Stone {
         } else {
             PLAY_M
         };
-        let parts: Vec<Piece> = run.iter().flat_map(|piece| piece.split(play)).collect();
+        let parts: Vec<Piece> = run
+            .iter()
+            .flat_map(|piece| piece.split(leg, play))
+            .collect();
         let mut rest = parts.as_slice();
         while !rest.is_empty() {
             let [mut low, mut high] = [f32::MAX, f32::MIN];
