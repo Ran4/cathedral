@@ -26,8 +26,7 @@ use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 use super::{
     CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, add_hoist_beam,
     add_oriented_box, add_rope_ribbons, add_sack, add_timber_framing, building_tint, grime_shade,
-    plan::CityPlan,
-    spawn_batch, spawn_mesh_named, stable_hash,
+    house_stone, plan::CityPlan, spawn_batch, spawn_mesh_named, stable_hash,
 };
 use crate::{controller::CollisionWorld, smart_actors::WorldClockState};
 
@@ -519,6 +518,7 @@ pub(super) fn build_tallage(
         mesh.set_brush(match block.0 {
             // Scrubbed oak, where the plan's houses show weathered.
             Timber => tint.map(|channel| channel * 1.5),
+            Fieldstone => house_stone(tint),
             _ => tint,
         });
         add_oriented_box(mesh, (min + max) * 0.5, (max - min) * 0.5, Vec2::X);

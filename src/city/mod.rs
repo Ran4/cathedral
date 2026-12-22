@@ -1264,6 +1264,15 @@ fn building_tint(building: &Building) -> [f32; 3] {
     [value * warmth, value, value / warmth]
 }
 
+/// Fieldstone gives back 3 % of the light, about as much as coal, and the ground
+/// floors of the city were black in the shade. The stone under plaster or timber
+/// is so much lighter. That makes it as light as the paving, and the joints show.
+const HOUSE_STONE: f32 = 3.5;
+
+fn house_stone(tint: [f32; 3]) -> [f32; 3] {
+    tint.map(|channel| channel * HOUSE_STONE)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum OpeningKind {
     Window { shutters: bool },
@@ -1511,7 +1520,9 @@ fn add_building_walls(
                   top: f32,
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(tint);
+        // A house that is stone all the way up keeps its own.
+        let below = kind == WallKind::Fieldstone && dominant != kind;
+        mesh.set_brush(if below { house_stone(tint) } else { tint });
         add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
         mesh.reset_brush();
     };
@@ -1611,14 +1622,14 @@ fn add_jettied_walls(
     openings: &[Vec<FacadeOpening>],
 ) {
     for (index, band) in bands.iter().enumerate() {
-        let kind = if index == 0 {
-            WallKind::Fieldstone
+        let (kind, brush) = if index == 0 {
+            (WallKind::Fieldstone, house_stone(tint))
         } else {
-            WallKind::Plaster
+            (WallKind::Plaster, tint)
         };
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(tint);
+        mesh.set_brush(brush);
         add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
         mesh.reset_brush();
 
@@ -12024,6 +12035,62 @@ mod tests {
             let low = walls.positions.iter().map(|p| p[1]).fold(9.0, f32::min);
             assert_eq!(low, bottom);
         }
+    }
+
+    /// The grime is laid on top of the brush, so a wall without it is the brush.
+    #[test]
+    fn only_the_stone_under_plaster_and_timber_is_lighter() {
+        let mut under = 0;
+        for house in &plan::load().buildings {
+            let (base_y, eave_y) = building_verticals(house);
+            let dominant = wall_kind(&house.material);
+            let blind = vec![Vec::new(); house.polygon.len()];
+            let mut walls = BTreeMap::new();
+            let [mut frames, mut timber] = [(); 2].map(|_| MeshData::default());
+            match jetty_bands(house, base_y, eave_y) {
+                Some(bands) => add_jettied_walls(
+                    &mut walls,
+                    &mut frames,
+                    &mut timber,
+                    0,
+                    &bands,
+                    [1.0; 3],
+                    base_y,
+                    &blind,
+                ),
+                None => add_building_walls(
+                    &mut walls,
+                    &mut timber,
+                    house,
+                    dominant,
+                    base_y,
+                    eave_y,
+                    [1.0; 3],
+                    &blind,
+                ),
+            }
+            for (kind, mesh) in &walls {
+                let lighter = *kind == WallKind::Fieldstone && dominant != *kind;
+                under += usize::from(lighter);
+                let brush = if lighter { 3.5 } else { 1.0 };
+                let vertices = mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors);
+                for ((position, normal), color) in vertices {
+                    // The underside of a jetty has a shade of its own.
+                    if normal[1] != 0.0 {
+                        continue;
+                    }
+                    let wanted = brush * grime_shade(position[1], base_y);
+                    assert!(
+                        color[..3].iter().all(|c| (c - wanted).abs() < 0.001),
+                        "{}: {kind:?} is {color:?} and not {wanted}",
+                        house.id
+                    );
+                }
+            }
+        }
+        // All of plaster or timber but two bridges, the malt-house and the
+        // pawnshop, which stand on other stone or on none.
+        assert_eq!(under, 913);
     }
 
     /// A firewood rick is three courses high by two deep, so its six logs stand
