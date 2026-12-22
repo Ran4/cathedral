@@ -2,7 +2,7 @@
 //! profile. Everything is listed before anything is judged.
 use super::*;
 use crate::city::plan;
-use bevy::math::Vec2;
+use bevy::math::{Vec2, Vec3};
 use cathedral_sim::street_surface::{EdgeRef, SurfaceHit};
 use cathedral_sim::terrain::{Profile as Model, Terrain};
 use serde_json::Value;
@@ -486,7 +486,7 @@ fn the_stone_of_the_cut_follows_the_street() {
 
         // A box under the bank that nobody can step up from the street. The
         // controller steps up 0.22 m.
-        let (posts, risers): (Vec<_>, Vec<_>) = stone
+        let (posts, risers): (Vec<&[Vec3; 2]>, Vec<&[Vec3; 2]>) = stone
             .solids
             .iter()
             .partition(|[min, max]| max.y - min.y > 0.5);
