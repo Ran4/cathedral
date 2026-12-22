@@ -41,6 +41,7 @@ impl Game {
                 let floor = Vec3::Y * view.church();
                 for [lo, hi] in [
                     [Vec3::new(-45.0, -1.0, -105.0), Vec3::new(45.0, 0.0, 80.0)],
+                    [Vec3::new(-68.0, -1.0, -39.0), Vec3::new(68.0, 0.0, -7.0)],
                     [Vec3::new(-45.0, 0.0, 79.0), Vec3::new(-5.5, 30.0, 81.0)],
                     [Vec3::new(5.5, 0.0, 79.0), Vec3::new(45.0, 30.0, 81.0)],
                 ] {
@@ -79,6 +80,15 @@ impl Game {
         controller.velocity = Vec3::ZERO;
         controller.flying = false;
         (physical.previous, physical.current) = (at, at);
+    }
+
+    /// Off the ground, and looking so far up.
+    fn take_off(&mut self, pitch: f32) {
+        let world = self.0.world_mut();
+        let mut body = world.query::<&mut PlayerController>();
+        let mut controller = body.single_mut(world).unwrap();
+        controller.flying = true;
+        controller.pitch = pitch;
     }
 
     fn step(&mut self, ahead: f32, yaw: f32, running: bool, jump: bool) -> Vec3 {
@@ -219,8 +229,64 @@ fn whoever_is_put_where_nobody_can_be_ends_up_on_the_street() {
             let over = game.over(at);
             eprintln!("WALK_PUT {plan} y={y:.2} -> {at} over={over:.3}");
             assert!(stands && over > -0.1, "{plan} at {y}: {at}");
+            // A body that is refused every step hangs there too.
+            assert_eq!(game.streets().refused[0], 0, "{plan} at {y}: {at}");
+            let solids = game.0.world().resource::<CollisionWorld>();
+            assert!(!solids.contains_point(at), "{plan} at {y}: {at}");
         }
     }
+}
+
+/// A place up in a house is as good as one on the street, and the flags of the Stone
+/// House bear although they are only drawn.
+#[test]
+fn the_floors_of_the_houses_bear_the_player() {
+    let mut game = Game::terraces();
+    for (plan, over_street) in [
+        // The loft of the pawnshop, and its shop floor behind the counter.
+        ([-189.95, 33.2], 3.325),
+        ([-193.5, 44.3], 0.175),
+        ([44.5, -207.2], 0.0),
+        ([41.5, -206.8], 0.0),
+    ] {
+        let plan = Vec2::from_array(plan);
+        // The floor of the pawnshop is level with the street by its door.
+        let door = Vec2::new(-198.2, 35.0);
+        let street = if plan.x < 0.0 { door } else { plan };
+        let street = game.streets().land.y(street);
+        let wanted = street + over_street;
+        game.put(Vec3::new(plan.x, wanted + 0.95, plan.y));
+        let (at, stands) = game.rest();
+        let feet = at.y - standing();
+        assert!(stands, "in the air at {at}");
+        assert!(
+            (feet - wanted).abs() < 0.05,
+            "{feet}, not {wanted}, at {at}"
+        );
+        assert!(at.xz().distance(plan) < 0.1, "{at}, not {plan}");
+    }
+    assert_eq!(game.streets().refused, [0; 2]);
+}
+
+/// Whoever hangs in the air keeps the place to the bit, for a picture, even one in the
+/// ground. In motion nobody gets into it.
+#[test]
+fn a_flight_hangs_still_and_stays_over_the_ground() {
+    let mut game = Game::terraces();
+    for y in [29.0, 30.4, 47.123] {
+        let place = Vec3::new(0.0, y, 100.0);
+        game.put(place);
+        game.take_off(-1.0);
+        for _ in 0..10 {
+            assert_eq!(game.step(0.0, 0.0, false, false), place);
+        }
+    }
+    let mut lowest = f32::MAX;
+    for _ in 0..600 {
+        let at = game.step(1.0, 0.0, false, false);
+        lowest = lowest.min(game.over(at));
+    }
+    assert!((-0.05..0.1).contains(&lowest), "{lowest}");
 }
 
 /// People who walk, run and jump about from everywhere on the plan. None of them gets
@@ -327,6 +393,11 @@ fn the_level_city_walks_as_it_did() {
             let plan = nav.node_point(node).as_vec3().xz();
             game.put(Vec3::new(plan.x, 0.91 + dice.roll(), plan.y));
         }
+        // Every third one flies, and most of those come down on something.
+        let flies = body % 3 == 2;
+        if flies {
+            game.take_off(dice.roll() - 0.8);
+        }
         let mut yaw = if body == 0 {
             PI
         } else {
@@ -350,7 +421,21 @@ fn the_level_city_walks_as_it_did() {
                 ..default()
             };
             let dt = Duration::from_nanos(8_333_333).as_secs_f32();
-            update_walking_velocity(&mut before, &input, dt);
+            if flies {
+                before.grounded = false;
+                apply_friction(&mut before.velocity, FLY_FRICTION, dt);
+                let wish = flight_wish(input.movement, 0.0, yaw, before.pitch);
+                accelerate(
+                    &mut before.velocity,
+                    wish.normalize_or_zero(),
+                    FLY_SPEED * wish.length().min(1.0),
+                    FLY_ACCELERATION,
+                    dt,
+                );
+                before.velocity = before.velocity.clamp_length_max(MAX_FLY_SPEED);
+            } else {
+                update_walking_velocity(&mut before, &input, dt);
+            }
             let world = game.0.world().resource::<CollisionWorld>();
             let delta = before.velocity * dt;
             let wanted = as_it_was(world, &[shut], current, delta, &before);
@@ -367,7 +452,7 @@ fn the_level_city_walks_as_it_did() {
                 "{at} at step {step} of {body}"
             );
             assert_eq!(bits(after.velocity), bits(before.velocity), "{at}");
-            assert_eq!(after.grounded, wanted.contacts.ground, "{at}");
+            assert_eq!(after.grounded, wanted.contacts.ground && !flies, "{at}");
         }
     }
     eprintln!("WALK_LEVEL blocked={blocked} in_the_air={air}");

@@ -38,9 +38,11 @@ const PATIENCE: u32 = 60;
 /// So many refused steps are worth a line in the log.
 const TOLD: u32 = 40;
 
-/// The floor of the cathedral ends a metre before the street does, in its west door.
-/// The height is over that floor.
+/// Two floors that the old ground was, from corner to corner and up to the height of
+/// theirs. That of the cathedral ends a metre before the street does, in its west door,
+/// and the flags of the Stone House are only drawn.
 const CHURCH_DOOR: [Vec3; 2] = [Vec3::new(-5.5, -1.0, 79.9), Vec3::new(5.5, 0.0, 81.0)];
+const STONE_HOUSE: [Vec3; 2] = [Vec3::new(39.0, -2.2, -211.2), Vec3::new(50.0, 0.0, -203.2)];
 
 /// From the feet of a standing body to its middle.
 fn standing() -> f32 {
@@ -128,6 +130,10 @@ impl Floor {
     /// support to another, and a solid has none. So this is the surface that goes on
     /// level with the top, or else the one that the solid stands on.
     fn lid(&self, bounds: [Vec2; 2], top: f32) -> SupportId {
+        // Without decks it is all one street but for a few ramps in it.
+        if self.decks.is_empty() {
+            return self.main;
+        }
         let ([lo, hi], [first, last]) = (bounds, self.reach);
         if lo.cmpgt(last).any() || hi.cmplt(first).any() {
             return self.main;
@@ -281,6 +287,11 @@ impl Streets {
     }
 
     fn floor_at(&self, at: Vec3) -> Option<usize> {
+        // North and south of the plan only the river goes on, not the land beside it.
+        let [lo, hi] = self.floors.last()?.reach;
+        if at.x >= lo.x && !(lo.y..=hi.y).contains(&at.z) {
+            return None;
+        }
         self.floors
             .iter()
             .position(|floor| floor.answers_for(at.xz()))
@@ -414,14 +425,18 @@ impl Streets {
         if controller.flying || self.floor_at(at).is_none() {
             (self.floor, self.foot) = (None, None);
         }
-        // Down a hole that nobody knew of.
+        // Down a hole that nobody knew of. It is still there right above.
         let end = movement.position;
         if !controller.flying
             && let Some(least) = self.land_at(end)
             && end.y < least - LOST_M
         {
             self.refuse(g::Fault::MissingSupport, end);
-            movement.position = self.seat(world, active, end.with_y(least + DROP_M));
+            movement.position = if self.safe.is_finite() {
+                self.safe
+            } else {
+                self.seat(world, active, end.with_y(least + DROP_M))
+            };
             movement.contacts.add(Vec3::Y);
             (self.floor, self.foot) = (None, None);
         }
@@ -451,18 +466,24 @@ impl Streets {
             Some(foot) if controller.grounded => g::Mode::Walk(foot),
             _ => fall,
         };
-        let motion = |at: Vec3, mode: g::Mode| g::Motion { at, delta, mode };
-        let mut found = self.solve(number, world, active, motion(start, mode));
+        let motion = |at: Vec3, delta: Vec3, mode: g::Mode| g::Motion { at, delta, mode };
+        let mut found = self.solve(number, world, active, motion(start, delta, mode));
+        // Where the street climbs below a low ceiling the way is shut, but not the place.
+        let still = Vec3::Y * delta.y;
+        if found.is_err() {
+            found = self.solve(number, world, active, motion(start, still, mode));
+        }
+        // What bore the body can be gone, as when a stall closes below it.
         if found.is_err() && matches!(mode, g::Mode::Walk(_)) {
-            // What bore the body can be gone, as when a stall closes below it.
-            found = self.solve(number, world, active, motion(start, fall));
+            found = self.solve(number, world, active, motion(start, delta, fall));
         }
         if let Err(fault) = found {
             self.refuse(fault, start);
             let room = self.seat(world, active, start);
             if let Some(other) = self.floor_at(room) {
                 number = other;
-                found = self.solve(number, world, active, motion(room, g::Mode::Fall(None)));
+                let fall = g::Mode::Fall(None);
+                found = self.solve(number, world, active, motion(room, still, fall));
             }
         }
         self.floor = Some(number);
@@ -552,10 +573,18 @@ pub(super) fn lay_streets(world: &mut World) {
     let mut players =
         world.query_filtered::<(&mut PhysicalPosition, &mut Transform), With<PlayerController>>();
     world.resource_scope(|world, mut solids: Mut<CollisionWorld>| {
-        let [lo, hi] = CHURCH_DOOR.map(|corner| corner + Vec3::Y * church);
-        solids.add_box(lo, hi);
-        let mut streets = Streets::new(city, shore, &solids, land)
-            .unwrap_or_else(|fault| panic!("nobody can walk in this city: {fault:?}"));
+        let cells = land.y((STONE_HOUSE[0].xz() + STONE_HOUSE[1].xz()) * 0.5);
+        for (floor, y) in [(CHURCH_DOOR, church), (STONE_HOUSE, cells)] {
+            let [lo, hi] = floor.map(|corner| corner + Vec3::Y * y);
+            solids.add_box(lo, hi);
+        }
+        let mut streets = match Streets::new(city, shore, &solids, land) {
+            Ok(streets) => streets,
+            Err(fault) => {
+                bevy::log::error!("[walk] nobody can walk in this city: {fault:?}");
+                return;
+            }
+        };
         for (mut physical, mut transform) in players.iter_mut(world) {
             let at = streets.seat(&solids, &[], physical.current);
             streets.safe = at;
