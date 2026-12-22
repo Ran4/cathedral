@@ -43,8 +43,8 @@ const MEETS_M: f64 = 0.25;
 const EDGE_M: f64 = 0.25;
 /// A stair in a street has the street at its sides, no farther below than this, or a wall
 /// no farther away than the second.
-const OPEN_M: f32 = 0.35;
-const WALL_M: f64 = 0.10;
+const OPEN_M: f32 = 0.36;
+const WALL_M: f64 = 0.22;
 /// The stones along its sides: how wide, how far in over the treads, how far over the
 /// slope, how tall and about how long.
 const STRING_M: f64 = 0.30;
@@ -506,7 +506,11 @@ fn string(
     let along = joints([0.0, long], count, "string", row);
     let lies: Vec<bool> = along
         .windows(2)
-        .map(|reach| beside((reach[0] + reach[1]) * 0.5 / long))
+        .map(|reach| {
+            // Near both its ends, so that none hangs out past a wall.
+            let into = 0.35_f64.min((reach[1] - reach[0]) * 0.5);
+            beside((reach[0] + into) / long) && beside((reach[1] - into) / long)
+        })
         .collect();
     let edge = |s: f64| stair.reach((s / long).clamp(0.0, 1.0))[k];
     let sides = |s: f64| match k {
