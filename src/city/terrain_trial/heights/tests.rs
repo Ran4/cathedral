@@ -138,7 +138,7 @@ fn the_tables_and_the_one_ground_agree_at_every_street_door() {
 /// nothing where nobody can stand.
 #[test]
 fn a_foot_has_an_answer_wherever_it_can_stand() {
-    use cathedral_sim::terrain::{stairs, walls};
+    use cathedral_sim::terrain::{shoulders, stairs, walls};
     let town = View::town(Profile::City, false);
     let at = |p: [f64; 2]| Vec2::from_array(p.map(|v| v as f32));
     let near = |found: Option<f32>, wanted: f32, what: &str| {
@@ -163,6 +163,17 @@ fn a_foot_has_an_answer_wherever_it_can_stand() {
         }
     }
     assert!(steps > 3 * stairs().len(), "{steps}");
+    for (number, row) in shoulders().iter().enumerate() {
+        let middle = row.outline.iter().map(|&p| at(p)).sum::<Vec2>() * 0.25;
+        let top = row.height(middle.to_array().map(f64::from)) as f32;
+        near(town.height(middle), top, &format!("row {number}"));
+    }
+    // The street in the narrow joint between a high flight and its landing is 3 m lower.
+    for flight in stairs().windows(2).filter(|pair| pair[1].steps == 0) {
+        let joint = at(flight[0].head).midpoint(at(flight[1].foot));
+        let top = flight[1].at(0.0, 0.0) as f32;
+        near(town.height(joint), top, &format!("a joint at {joint}"));
+    }
 
     let street = Vec2::new(-212., 200.);
     near(town.height(street), town.ground(street), "the cartway");
@@ -197,10 +208,11 @@ fn a_foot_has_an_answer_wherever_it_can_stand() {
     assert_eq!(town.height(Vec2::new(-410., 0.)), None, "the river");
 }
 
-/// Whoever has no view stands as high as the view says, but on the stairs.
+/// Whoever has no view stands as high as the view says, but on the stairs and the stones
+/// beside them.
 #[test]
 fn the_feet_are_at_the_height_of_the_view() {
-    use cathedral_sim::terrain::stairs;
+    use cathedral_sim::terrain::stone;
     let town = View::town(Profile::City, false);
     let (feet, church) = (town.feet(), town.church());
     // The whole city, and along the stone of the kerb of the Cut, which is narrow.
@@ -209,7 +221,7 @@ fn the_feet_are_at_the_height_of_the_view() {
     let (mut nave, mut stones) = (0, 0);
     for at in city.chain(kerb).map(Vec2::from_array) {
         let p = at.to_array().map(f64::from);
-        if stairs().iter().any(|stair| stair.holds(p)) {
+        if stone(p).is_some() {
             continue;
         }
         let Some(height) = town.height(at) else {

@@ -2,10 +2,11 @@
 //!
 //! The table in `terrain::stairs` says where each of them goes and how high its
 //! corners are. Its treads are drawn like those of the trial steps, and what is seen
-//! below them at the sides is fieldstone. A body stands on the stone itself.
+//! below them at the sides is fieldstone. `terrain::shoulders` has the rows of stone
+//! that lie on the street beside them. A body stands on the stone itself.
 
 use bevy::prelude::*;
-use cathedral_sim::terrain::{Stair, stairs};
+use cathedral_sim::terrain::{Shoulder, Stair, shoulders, stairs};
 
 use super::stair::{
     Axis, FIELDSTONE, FIELDSTONE_M, PAVING_M, Treads, draw_treads, grain, joints, stone,
@@ -38,6 +39,8 @@ const STRING_TALL_M: f32 = 0.55;
 const STRING_LONG_M: f64 = 1.2;
 /// A dressed stone has six faces, each with corners of its own.
 const STONE_CORNERS: usize = 24;
+/// About how wide one stone is in a row beside a stair.
+const SHOULDER_M: f64 = 1.1;
 /// A tread that falls to one side has level solids no wider than this.
 const PIECE_M: f64 = 1.5;
 /// About one slab of a landing.
@@ -191,30 +194,98 @@ fn string(mesh: &mut MeshData, row: usize, stair: &Stair, axis: &Axis, k: usize)
     for (i, reach) in along.windows(2).enumerate() {
         let shade = 0.70 + 0.10 * grain("string shade", row, i) as f32;
         mesh.set_brush([shade; 3]);
-        stone(
-            mesh,
-            axis,
-            [reach[0] + 0.003, reach[1] - 0.003],
-            [0.0, STRING_M],
-            STRING_TALL_M,
-            |s, _, up| {
-                let share = (s / long).clamp(0.0, 1.0);
-                let y = stair.at(share, stair.reach(share)[k]) as f32 + STRING_OVER_M;
-                if up { y } else { y - STRING_TALL_M }
-            },
-        );
-        // Made beside the way, and moved out to the side of the stair.
-        let first = mesh.positions.len() - STONE_CORNERS;
-        for p in &mut mesh.positions[first..] {
-            let [s, side] = axis.local([p[0], p[2]].map(f64::from));
-            let edge = stair.reach((s / long).clamp(0.0, 1.0))[k];
-            let side = if k == 0 {
-                edge + INTO_M - STRING_M + side
-            } else {
-                edge - INTO_M + side
-            };
-            let [x, z] = axis.at(s, side).map(|v| v as f32);
-            (p[0], p[2]) = (x, z);
+        let edge = |s: f64| stair.reach((s / long).clamp(0.0, 1.0))[k];
+        let sides = |s: f64| match k {
+            0 => [edge(s) + INTO_M - STRING_M, edge(s) + INTO_M],
+            _ => [edge(s) - INTO_M, edge(s) - INTO_M + STRING_M],
+        };
+        let y = |s: f64, up: bool| {
+            let y = stair.at((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
+            if up { y } else { y - STRING_TALL_M }
+        };
+        let reach = [reach[0], reach[1]];
+        fitted(mesh, axis, reach, [0.0, 1.0], STRING_TALL_M, sides, y);
+    }
+    mesh.reset_brush();
+}
+
+/// A stone between two lines along the axis that need not go straight along it. `part` is
+/// how much of the width between them it takes. It leaves room for the joints.
+fn fitted(
+    mesh: &mut MeshData,
+    axis: &Axis,
+    reach: Xz,
+    part: Xz,
+    tall: f32,
+    sides: impl Fn(f64) -> Xz,
+    y: impl Fn(f64, bool) -> f32,
+) {
+    const JOINT_M: f64 = 0.003;
+    let [left, right] = sides((reach[0] + reach[1]) * 0.5);
+    let wide = right - left;
+    stone(
+        mesh,
+        axis,
+        [reach[0] + JOINT_M, reach[1] - JOINT_M],
+        [part[0] * wide + JOINT_M, part[1] * wide - JOINT_M],
+        tall,
+        |s, _, up| y(s, up),
+    );
+    // Made as a straight box beside the axis, and moved out between the lines.
+    let first = mesh.positions.len() - STONE_CORNERS;
+    for p in &mut mesh.positions[first..] {
+        let [s, side] = axis.local([p[0], p[2]].map(f64::from));
+        let [left, right] = sides(s);
+        let side = left + (right - left) * side / wide;
+        let [x, z] = axis.at(s, side).map(|v| v as f32);
+        (p[0], p[2]) = (x, z);
+    }
+}
+
+/// The stones of one row beside a stair, each from below the street to its own level.
+fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(Vec2) -> f32) {
+    let [a, b, c, d] = row.outline;
+    // Up along the left side, straight across the beginning.
+    let axis = Axis {
+        from: a,
+        to: [a[0] + d[1] - a[1], a[1] - d[0] + a[0]],
+    };
+    let ([long, to_left], [_, to_right], [_, wide]) = (axis.local(b), axis.local(c), axis.local(d));
+    let sides = |s: f64| [to_left * s / long, wide + (to_right - wide) * s / long];
+    // It goes a little way in over the treads of its stair.
+    let middle = |p: Xz, q: Xz| [0, 1].map(|k| (p[k] + q[k]) * 0.5);
+    let inner = [middle(a, b), middle(c, d)];
+    let mut churches = stairs()
+        .iter()
+        .filter(|stair| stair.at(1.0, 0.0) > CHURCH_Y);
+    let mesh = if churches.any(|stair| inner.iter().any(|&p| stair.holds(p))) {
+        &mut out.light
+    } else {
+        &mut out.paving
+    };
+    for i in 0..row.stones {
+        let reach = [i, i + 1].map(|i| long * f64::from(i) / f64::from(row.stones));
+        let ([l0, r0], [l1, r1]) = (sides(reach[0]), sides(reach[1]));
+        let corners = [
+            (reach[0], l0),
+            (reach[1], l1),
+            (reach[1], r1),
+            (reach[0], r0),
+        ];
+        let outline = corners.map(|(s, side)| axis.at(s, side).map(|v| v as f32));
+        let beside = outline.map(|p| street(Vec2::from_array(p)));
+        let top = row.top(i) as f32;
+        let bottom = beside.into_iter().fold(top, f32::min) - BELOW_M;
+        out.solids.push((outline, [bottom, top]));
+        let place = number * 16 + i as usize;
+        let count = (((r0 - l0 + r1 - l1) * 0.5) / SHOULDER_M).round().max(1.0) as usize;
+        let parts = joints([0.0, 1.0], count, "shoulder", place);
+        for (k, part) in parts.windows(2).enumerate() {
+            let shade = 0.70 + 0.10 * grain("shoulder shade", place, k) as f32;
+            mesh.set_brush([shade; 3]);
+            let (part, tall) = ([part[0], part[1]], top + PAVING_M - bottom);
+            let y = |_: f64, up: bool| if up { bottom + tall } else { bottom };
+            fitted(mesh, &axis, reach, part, tall, sides, y);
         }
     }
     mesh.reset_brush();
@@ -270,6 +341,9 @@ pub(super) fn step_stone(street: &dyn Fn(Vec2) -> f32) -> StepStone {
     for (number, stair) in stairs().iter().enumerate() {
         raise(&mut stone, number, stair, street);
     }
+    for (number, row) in shoulders().iter().enumerate() {
+        shoulder(&mut stone, number, row, street);
+    }
     stone
 }
 
@@ -289,8 +363,9 @@ pub(in crate::city) fn build_steps(
     }
     let stone = step_stone(street);
     eprintln!(
-        "T1B_STEPS stairs={} solids={}",
+        "T1B_STEPS stairs={} shoulders={} solids={}",
         stairs().len(),
+        shoulders().len(),
         stone.solids.len()
     );
     for (outline, [bottom, top]) in stone.solids {

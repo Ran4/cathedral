@@ -95,4 +95,45 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     assert!(met > 4 * stairs().len(), "{met}");
     // A body steps up 0.22 m.
     assert!(worst < 0.22, "{worst}");
+
+    // The rows beside them lie on the street, and it comes up through none of the stones.
+    let mut stone = StepStone::default();
+    for (number, row) in shoulders().iter().enumerate() {
+        shoulder(&mut stone, number, row, &|at| {
+            let p = at.to_array().map(f64::from);
+            ground.street_y(height, p).unwrap() as f32
+        });
+    }
+    let (mut asked, mut through) = (0, [0; 2]);
+    let mut covers = [f64::INFINITY, f64::NEG_INFINITY];
+    for (ring, [bottom, top]) in &stone.solids {
+        let [a, b, c, d] = ring.map(|p| p.map(f64::from));
+        for (s, w) in (0..36).map(|i| (f64::from(i % 6), f64::from(i / 6))) {
+            let [s, w] = [s, w].map(|v| 0.02 + 0.96 * v / 5.0);
+            let p = [0, 1].map(|k| {
+                let (left, right) = (a[k] + (b[k] - a[k]) * s, d[k] + (c[k] - d[k]) * s);
+                left + (right - left) * w
+            });
+            let Some(hit) = mesh.point_on(LAND, p) else {
+                continue;
+            };
+            asked += 1;
+            let over = f64::from(*top) - hit.world_y;
+            covers = [covers[0].min(over), covers[1].max(over)];
+            assert!(
+                f64::from(*bottom) < hit.world_y,
+                "nothing under it at {p:?}"
+            );
+            // Control: with the stones a third of a metre lower it does.
+            through[0] += usize::from(over < 0.0);
+            through[1] += usize::from(over < 0.33);
+        }
+    }
+    eprintln!(
+        "T1B_SHOULDERS rows={} stones={} asked={asked} through={through:?} over={covers:.2?}",
+        shoulders().len(),
+        stone.solids.len()
+    );
+    assert_eq!(through[0], 0);
+    assert!(through[1] > 100, "{through:?}");
 }
