@@ -297,6 +297,63 @@ fn the_stones_lie_where_the_body_and_the_eye_expect_them() {
     }
 }
 
+/// Two stones beside each other, or at most two steps apart, must not have the
+/// same part of the pattern at the same place on their fronts. The street is
+/// level here, so only the parts that were chosen for the stones count.
+#[test]
+fn stones_near_each_other_show_different_parts_of_the_pattern() {
+    // The width of the pattern, and what a tenth of a metre is of it.
+    const WIDE_M: f32 = 2.4;
+    const APART: f32 = 0.1 / WIDE_M;
+    let level = |_: Vec2| 0.0_f32;
+    let flights = [
+        (stair_stone(&level), 45),
+        (east_cut::stair_stone(&level), 112),
+    ];
+    for (stone, count) in flights {
+        let mesh = &stone.steps;
+        // Of every front its sides, its place along the street, and the pattern
+        // at its upper edge without what comes from the place across the street.
+        let mut fronts: Vec<([f32; 2], f32, Vec2)> = Vec::new();
+        let faces = mesh
+            .positions
+            .chunks_exact(24)
+            .zip(mesh.uvs.chunks_exact(24));
+        for (stone, uvs) in faces {
+            // The fifth face of a stone is its front.
+            let [a, b, upper] = [16, 17, 18].map(|i| Vec3::from_array(stone[i]));
+            let across = (b - a).normalize();
+            let sides = [a, b].map(|p| p.dot(across));
+            // The dark stone behind the joints is as wide as the whole flight.
+            if sides[1] - sides[0] > 2.0 {
+                continue;
+            }
+            let part = Vec2::from_array(uvs[18]) - Vec2::X * upper.dot(across) / WIDE_M;
+            fronts.push((sides, a.dot(across.cross(Vec3::Y)), part));
+        }
+        assert_eq!(fronts.len(), count);
+        let mut least = [f32::MAX; 2];
+        for (i, (one, s, part)) in fronts.iter().enumerate() {
+            for (other, t, of_other) in &fronts[i + 1..] {
+                let steps = ((s - t).abs() / TREAD_M as f32).round() as usize;
+                let shared = one[1].min(other[1]) - one[0].max(other[0]);
+                if steps > 2 || shared < -0.02 {
+                    continue;
+                }
+                let off = *part - *of_other;
+                let off = (off - off.round()).length();
+                let kind = usize::from(steps > 0);
+                least[kind] = least[kind].min(off);
+            }
+        }
+        eprintln!(
+            "T1B_PATTERN stones={count} beside={:.3} above={:.3}",
+            least[0], least[1]
+        );
+        assert!(least.iter().all(|&off| off > APART), "{least:?}");
+    }
+}
+
 /// The walls as the city would have them, or none.
 fn world(c: &'static City, walls: bool) -> quay::Ground {
     let mut bodies = Vec::new();

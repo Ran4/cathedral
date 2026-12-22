@@ -2069,6 +2069,8 @@ fn add_extruded_walls(
     if top <= bottom + 0.01 {
         return;
     }
+    #[cfg(test)]
+    let bottom = terrain_trial::wall_bottom(bottom, ground);
     let orientation = plan::signed_area(polygon).signum();
     for (edge_index, (a, b)) in polygon
         .iter()
