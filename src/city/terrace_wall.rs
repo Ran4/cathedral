@@ -7,8 +7,9 @@
 //!
 //! The upper side is always a terrace and never a stair, and its parapet
 //! follows that terrace. A stair lies along the lower side. Beside falling steps
-//! no parapet of this height would do: a jump from the head of a stair is about
-//! 2.5 m over the treads at a walk and 3.4 m at a run.
+//! a parapet of this height stops whoever walks and whoever jumps at it, but not
+//! a jump down the stair: from its head that is about 2.5 m over the treads at a
+//! walk and 3.4 m at a run.
 //!
 //! What stops a body is the stone that is seen. A solid has a level top, so a
 //! coping that slopes gets as many of them as it takes to follow it.
@@ -69,7 +70,11 @@ const STONE_M: f64 = 1.1;
 const PLAY_M: f32 = 0.1;
 
 const POST_M: f64 = 0.62;
-const POST_TOP_M: f32 = 0.10;
+/// The stone on a post lies on the same bed as the copings. Over their top it goes
+/// so far up to its eaves and to its flat middle, which is so wide.
+const POST_EAVES_M: f32 = 0.06;
+const POST_TOP_M: f32 = 0.12;
+const POST_HEAD_M: f64 = 0.24;
 
 /// Along the wall and out from it.
 const BUTTRESS_M: [f64; 2] = [0.7, 0.4];
@@ -79,6 +84,9 @@ const BUTTRESS_HEAD_M: f32 = 0.4;
 const BUTTRESS_FALL_M: f32 = 0.2;
 const BUTTRESS_CAP_M: f32 = 0.12;
 
+/// The fieldstone of the houses gives back 3 % of the light and is black in the
+/// shade. So much lighter it is like the paving.
+const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
 /// Metres to one repeat of the picture, for the walls of the houses and for
 /// dressed stone.
 const FIELDSTONE_M: f32 = 3.5;
@@ -261,6 +269,7 @@ impl TerraceWall {
             pieces[i].top[0] = y;
         }
         let mut stone = Stone::default();
+        stone.faces.set_brush(FIELDSTONE);
         for (number, piece) in (0..).zip(&pieces) {
             stone.lay(&legs[piece.leg], piece, number);
         }
@@ -274,14 +283,13 @@ impl TerraceWall {
             for piece in run {
                 stone.rail(leg, piece);
             }
-            // Beside stone the rail ends in a post. A body is stopped there by
-            // that stone.
+            // Beside stone the rail ends in a post.
             let stands = |i: usize| i < legs.len() && !self.open.contains(&i);
             if number > 0 && stands(number - 1) {
-                stone.post(leg, 0, &run[0], 0.0);
+                stone.post(leg, 0, &run[0], true);
             }
             if stands(number + 1) {
-                stone.post(leg, 1, &run[run.len() - 1], 0.0);
+                stone.post(leg, 1, &run[run.len() - 1], true);
             }
         }
         for (i, piece) in [&pieces[0], &pieces[pieces.len() - 1]]
@@ -290,8 +298,7 @@ impl TerraceWall {
         {
             stone.close(&legs[piece.leg], i, piece);
             if let End::Post = self.ends[i] {
-                let solid = stone.post(&legs[piece.leg], i, piece, HALF_M);
-                stone.solids.push(solid);
+                stone.post(&legs[piece.leg], i, piece, false);
             }
         }
         for &(leg, along) in &self.buttresses {
@@ -429,6 +436,42 @@ fn block(mesh: &mut MeshData, plan: [Vec2; 4], y: [[f32; 2]; 4], span: f32, seed
     flat(mesh, [0, 1, 2, 3].map(|i| at(i, 0)), span, shift);
 }
 
+/// A rectangle in the plan, half as long and half as wide as `half` says.
+fn square(middle: DVec2, way: DVec2, [long, wide]: [f64; 2]) -> [Vec2; 4] {
+    [(-long, -wide), (long, -wide), (long, wide), (-long, wide)]
+        .map(|(s, out)| (middle + way * s + way.perp() * out).as_vec2())
+}
+
+/// A square post for a parapet of that height, proud of the wall and with a stone
+/// on it. The solid for it is flush with both faces of the wall, or a body along
+/// it would stop at every post.
+fn post(
+    mesh: &mut MeshData,
+    middle: DVec2,
+    way: DVec2,
+    [foot, parapet]: [f32; 2],
+    seed: usize,
+) -> Solid {
+    let half = POST_M * 0.5;
+    let plan = |half: f64| square(middle, way, [half, half]);
+    block(mesh, plan(half), [[foot, parapet]; 4], DRESSED_M, seed);
+    let [bed, eaves] = [parapet - COPING_M, parapet + POST_EAVES_M];
+    let top = parapet + POST_TOP_M;
+    let wide = half + LIP_M;
+    block(mesh, plan(wide), [[bed, eaves]; 4], DRESSED_M, seed + 500);
+    let ring = |half: f64, y: f32| plan(half).map(|p| Vec3::new(p.x, y, p.y));
+    let (low, high) = (ring(wide, eaves), ring(POST_HEAD_M * 0.5, top));
+    for i in 0..4 {
+        let k = (i + 1) % 4;
+        let slope = [low[k], low[i], high[i], high[k]];
+        flat(mesh, slope, DRESSED_M, Vec2::splat(i as f32));
+    }
+    let head = [3, 2, 1, 0].map(|i| high[i]);
+    flat(mesh, head, DRESSED_M, Vec2::ZERO);
+    let solid = square(middle, way, [half, HALF_M]);
+    (solid.map(|p| p.to_array()), [foot, top])
+}
+
 impl Stone {
     /// Both faces and the coping stone on them.
     fn lay(&mut self, leg: &Leg, piece: &Piece, number: usize) {
@@ -483,11 +526,21 @@ impl Stone {
     /// The rail over one coping stone and what it stands on.
     fn rail(&mut self, leg: &Leg, piece: &Piece) {
         let [a, b] = piece.top;
+        self.grip(leg, piece.span, piece.top, 5000 + piece.leg);
+        for (part, thick) in UPRIGHTS {
+            let share = piece.span[0] + (piece.span[1] - piece.span[0]) * part;
+            let top = a + (b - a) * part as f32;
+            let y = [top - piece.sunk(), top - RAIL_THICK_M];
+            self.upright(leg, share, thick, y);
+        }
+    }
+
+    /// A beam along the upper side with its top at those two heights.
+    fn grip(&mut self, leg: &Leg, span: [f64; 2], [a, b]: [f32; 2], seed: usize) {
         let [c, d] = [a - RAIL_THICK_M, b - RAIL_THICK_M];
-        let seed = 5000 + piece.leg;
         let first = self.oak.positions.len();
         self.oak.set_brush(OAK);
-        let plan = leg.outline(piece.span, RAIL);
+        let plan = leg.outline(span, RAIL);
         let y = [[c, a], [d, b], [d, b], [c, a]];
         block(&mut self.oak, plan, y, TIMBER_M, seed);
         // The grain follows the rail and runs on from piece to piece.
@@ -498,17 +551,18 @@ impl Stone {
             let along = (Vec2::new(p[0], p[2]) - start).dot(way.as_vec2());
             *uv = [uv[1], along / TIMBER_M];
         }
-        for (i, (part, thick)) in UPRIGHTS.into_iter().enumerate() {
-            let share = piece.span[0] + (piece.span[1] - piece.span[0]) * part;
-            let middle = leg.at(share, (RAIL[0] + RAIL[1]) * 0.5);
-            let half = thick * 0.5;
-            let plan = [(-half, -half), (half, -half), (half, half), (-half, half)]
-                .map(|(s, out)| (middle + way * s + way.perp() * out).as_vec2());
-            let top = a + (b - a) * part as f32;
-            // Let into the stone and into the rail.
-            let y = [top - piece.sunk() - 0.02, top - RAIL_THICK_M + 0.02];
-            block(&mut self.oak, plan, [y; 4], TIMBER_M, seed + 10 * (i + 1));
-        }
+    }
+
+    /// What a rail stands on, from the stone up to its lower side. It is let into
+    /// both, so far that it still is on a slope of 45 %.
+    fn upright(&mut self, leg: &Leg, share: f64, thick: f64, [low, high]: [f32; 2]) {
+        let middle = leg.at(share, (RAIL[0] + RAIL[1]) * 0.5);
+        let half = thick * 0.5;
+        let y = [low - 0.04, high + 0.04];
+        let seed = 5100 + self.oak.positions.len();
+        self.oak.set_brush(OAK);
+        let plan = square(middle, leg.way(), [half, half]);
+        block(&mut self.oak, plan, [y; 4], TIMBER_M, seed);
     }
 
     /// One solid for as many pieces of a leg as a level top can follow, and one
@@ -540,23 +594,25 @@ impl Stone {
         }
     }
 
-    /// A square post with its middle so far in from one end of a leg, proud of the
-    /// wall. The solid for it is flush with both faces, or a body along the wall
-    /// would stop at every post.
-    fn post(&mut self, leg: &Leg, end: usize, piece: &Piece, inset: f64) -> Solid {
-        let half = POST_M * 0.5;
+    /// The post where a wall ends, or at the corner between a rail and stone. Beyond
+    /// a corner the next part is solid.
+    fn post(&mut self, leg: &Leg, end: usize, piece: &Piece, corner: bool) {
         let way = leg.way();
         let inward = if end == 0 { way } else { -way };
+        let inset = if corner { 0.0 } else { HALF_M };
         let middle = leg.0[end].at + inward * inset;
-        let plan = |out: f64| {
-            [(-half, -out), (half, -out), (half, out), (-half, out)]
-                .map(|(s, side)| (middle + way * s + way.perp() * side).as_vec2())
-        };
-        let top = piece.top[0].max(piece.top[1]) + POST_TOP_M;
-        let y = [piece.deepest(), top];
+        // Halfway through it, so that a rising coping stays under the eaves.
+        let part = inset / ((piece.span[1] - piece.span[0]) * leg.length());
+        let [near, far] = [piece.top[end], piece.top[1 - end]];
+        let y = [piece.deepest(), near + (far - near) * part as f32];
         let seed = 1000 + 2 * piece.leg + end;
-        block(&mut self.copings, plan(half), [y; 4], DRESSED_M, seed);
-        (plan(HALF_M).map(|p| p.to_array()), y)
+        let mut solid = post(&mut self.copings, middle, way, y, seed);
+        if corner {
+            let part = POST_M * 0.5 / leg.length();
+            let span = [[0.0, part], [1.0 - part, 1.0]][end];
+            solid.0 = leg.solid(span, [-HALF_M, HALF_M]);
+        }
+        self.solids.push(solid);
     }
 
     fn buttress(&mut self, leg: &Leg, along: f64, ground: Ground) {
