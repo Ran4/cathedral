@@ -14,6 +14,7 @@ use cathedral_sim::{self as sim, ActorId, Office, RoundPhase};
 use crate::{
     city::{CityPlan, CobbleRoadNetwork, CutMarginProfile},
     controller::PlayerCamera,
+    ground::Land,
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
     smart_actors::{local_engine::LocalEngine, model::vec3_from_sim, saving::WorldLoaded},
 };
@@ -144,6 +145,8 @@ impl Walk {
 #[derive(Clone, Copy)]
 struct Drop {
     at: Vec3,
+    /// The rise of the street along X and along Z.
+    lean: Vec2,
     along: Vec2,
     radius: f32,
     born: f64,
@@ -198,7 +201,13 @@ impl Trails {
         self.drops.clear();
     }
 
-    fn observe(&mut self, world: &sim::World, round: &sim::Round, height: impl Fn(Vec2) -> f32) {
+    /// `under` tells the height and the lean of the stone at a point.
+    fn observe(
+        &mut self,
+        world: &sim::World,
+        round: &sim::Round,
+        under: impl Fn(Vec2) -> (f32, Vec2),
+    ) {
         let Some(time) = world.current_time else {
             self.clear();
             return;
@@ -273,8 +282,10 @@ impl Trails {
             // the two ends of a wet stretch or restart the close spacing.
             walk.step(at, carrying, |xz, along, radius| {
                 if leave_drops && !sim::off_plane(c.position_m()) {
+                    let (height, lean) = under(xz);
                     self.drops.push(Drop {
-                        at: Vec3::new(xz.x, height(xz) + 0.004, xz.y),
+                        at: Vec3::new(xz.x, height + 0.004, xz.y),
+                        lean,
                         along,
                         radius,
                         born: now,
@@ -318,6 +329,7 @@ impl Drips {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn follow(
     engine: NonSend<LocalEngine>,
     mut loaded: MessageReader<WorldLoaded>,
@@ -325,6 +337,7 @@ pub(crate) fn follow(
     mut pails: ResMut<Pails>,
     roads: Res<CobbleRoadNetwork>,
     margin: Res<CutMarginProfile>,
+    land: Land,
     camera: Single<&GlobalTransform, With<PlayerCamera>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
@@ -333,9 +346,9 @@ pub(crate) fn follow(
         drips.trails.clear();
     }
     if let Some((world, round)) = engine.world().zip(engine.round()) {
-        drips
-            .trails
-            .observe(world, round, |at| drips.paving.height(at, &roads, &margin));
+        drips.trails.observe(world, round, |at| {
+            drips.paving.under(at, &roads, &margin, &land)
+        });
     } else {
         drips.trails.clear();
     }

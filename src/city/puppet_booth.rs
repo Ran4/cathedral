@@ -6,6 +6,7 @@ mod tests;
 
 use crate::{
     controller::DynamicBarrier,
+    ground::Land,
     smart_actors::{WorldClockState, actors::ActorView, model::ActorId, saving::WorldLoaded},
 };
 use bevy::{camera::visibility::VisibilityRange, math::vec3, prelude::*};
@@ -282,6 +283,7 @@ pub(crate) fn conduct(
     actors: Query<(&ActorId, &Transform), With<ActorView>>,
     mut loads: MessageReader<WorldLoaded>,
     mut show: ResMut<Show>,
+    land: Land,
     #[cfg(debug_assertions)] shots: Query<(), Added<bevy::render::view::screenshot::Screenshot>>,
 ) {
     let loaded = loads.read().count() > 0;
@@ -292,7 +294,7 @@ pub(crate) fn conduct(
     let nearest = actors
         .iter()
         .filter(|(id, at)| {
-            CLERKS.contains(&id.0.as_str()) && (at.translation.y - SILL.y).abs() < 1.5
+            CLERKS.contains(&id.0.as_str()) && (land.level(at.translation).y - SILL.y).abs() < 1.5
         })
         .map(|(id, at)| (at.translation.xz().distance(SILL.xz()), id, at))
         .min_by(|a, b| a.0.total_cmp(&b.0));

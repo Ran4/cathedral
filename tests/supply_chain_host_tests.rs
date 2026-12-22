@@ -12,6 +12,32 @@ use road_carts::{CartPart, Joint, RoadCartView};
 // These are the production host modules. The game is currently a binary crate,
 // so the integration target supplies only the small parent modules their
 // `super`/`crate` imports require.
+/// What a wagon asks of the ground, which the game keeps in `src/ground.rs`.
+mod ground {
+    use bevy::{ecs::system::SystemParam, prelude::*};
+    use cathedral_sim::terrain::Terrain;
+
+    /// None for the level city.
+    #[derive(Resource, Clone, Copy, Default)]
+    pub struct Ground(pub Option<Terrain>);
+
+    impl Ground {
+        pub fn y(&self, plan: Vec2) -> f32 {
+            let height = |land: Terrain| land.sample(plan.to_array().map(f64::from)).unwrap()[0];
+            self.0.map_or(0., |land| height(land) as f32)
+        }
+    }
+
+    #[derive(SystemParam)]
+    pub struct Land<'w>(Res<'w, Ground>);
+
+    impl Land<'_> {
+        pub fn y(&self, plan: Vec2) -> f32 {
+            self.0.y(plan)
+        }
+    }
+}
+
 mod actors {
     use bevy::prelude::*;
 
@@ -164,6 +190,14 @@ fn cargo_counts(world: &mut World) -> (usize, usize, usize) {
 }
 
 fn cart_app(snapshot: &model::WorldSnapshot, pose: Transform) -> (App, Entity) {
+    cart_app_on(ground::Ground::default(), snapshot, pose)
+}
+
+fn cart_app_on(
+    land: ground::Ground,
+    snapshot: &model::WorldSnapshot,
+    pose: Transform,
+) -> (App, Entity) {
     let mut mirror = model::WorldMirror::default();
     mirror.replace_snapshot(snapshot.clone()).unwrap();
     let mut app = App::new();
@@ -172,6 +206,7 @@ fn cart_app(snapshot: &model::WorldSnapshot, pose: Transform) -> (App, Entity) {
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()
         .insert_resource(mirror)
+        .insert_resource(land)
         .add_systems(Startup, road_carts::setup_road_cart_assets)
         .add_systems(Update, road_carts::reconcile_road_carts);
     let leader = app
@@ -393,7 +428,23 @@ fn check_loft_lane(nav: &NavData, post: cathedral_sim::Vec3, bed: Transform) -> 
 /// Four slices per host frame also exercises sampling at low frame rates.
 #[test]
 fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
+    follow_the_market_runs(None);
+}
+
+/// The same days in the city that climbs, on its own runs. The sim is as level there;
+/// the merchant is drawn on the ground, and the team has to stand on it.
+#[test]
+fn road_cart_market_runs_climb_the_terraces_with_wheels_on_the_road() {
+    use cathedral_sim::terrain::{Profile, Terrain};
+    follow_the_market_runs(Some(Terrain::new(Profile::City).unwrap()));
+}
+
+fn follow_the_market_runs(city: Option<cathedral_sim::terrain::Terrain>) {
     use cathedral_sim::{MOVEMENT_TICK_SECONDS as DT, WALK_Y};
+    let land = ground::Ground(city);
+    let street = |at: Vec3| Vec3::Y * land.y(at.xz());
+    // A stiff wagon has four wheels on a street that is not quite a plane.
+    let (wheel_m, hoof_m) = city.map_or((0.001, 0.001), |_| (0.06, 0.08));
     let root = repo_root();
     let mut seed =
         cathedral_backends::world_data::load_world_seed(&root.join("assets"), &root.join("lore"))
@@ -406,13 +457,20 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
     });
     seed.items
         .retain(|item| seed.characters.iter().any(|c| c.holds.contains(&item.id)));
-    let nav = NavData::from_parts(
-        include_str!("../assets/world/navigation.json"),
-        include_bytes!("../assets/world/navigation.bin"),
-    )
-    .unwrap()
-    .with_rooms(include_str!("../assets/world/rooms.json"))
-    .unwrap();
+    let nav = if city.is_some() {
+        NavData::terraced()
+    } else {
+        NavData::from_parts(
+            include_str!("../assets/world/navigation.json"),
+            include_bytes!("../assets/world/navigation.bin"),
+        )
+    };
+    let nav = nav
+        .unwrap()
+        .with_rooms(include_str!("../assets/world/rooms.json"))
+        .unwrap();
+    // The way over the forecourt is 70 m longer than the one through the plain.
+    let longer = if city.is_some() { 25. } else { 0. };
     let player = SimActorId::from_raw("player");
     // Keep the first example of each fault per leg and finish the route.
     // A bad turn on day 1 must not hide the rest of the return or day 5.
@@ -434,7 +492,7 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
             "rlant",
             "clant",
             "The Tallage",
-            320.,
+            320. + longer,
         ),
     ] {
         let clock = WorldClock::new(3600., Office::Dayspring, day, 0.05);
@@ -454,11 +512,12 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
         let party_id = PartyId::from_raw(party);
         let at = |sim: &cathedral_sim::World| {
             let actor = &sim.characters[&id];
-            Transform::from_translation(actor.position_m().as_vec3())
+            let level = actor.position_m().as_vec3();
+            Transform::from_translation(level + street(level))
                 .with_rotation(Quat::from_rotation_y(actor.facing_yaw() as f32))
         };
         let gate = at(&sim);
-        let (mut app, leader) = cart_app(&model::WorldSnapshot::from(&snapshot), gate);
+        let (mut app, leader) = cart_app_on(land, &model::WorldSnapshot::from(&snapshot), gate);
         let bed_id = cart(app.world_mut()).0;
         let shafts = part(app.world_mut(), Joint::Shafts).0;
         let wheels: [Entity; 4] =
@@ -474,7 +533,8 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
         if day != 5 {
             legs.push((Office::Waning, "The Draper's Reach", 155.));
         }
-        legs.push((Office::Lamplight, exit, if day == 5 { 320. } else { 190. }));
+        let home = if day == 5 { 320. + longer } else { 190. };
+        legs.push((Office::Lamplight, exit, home));
 
         // Skip the hours of standing between bells. Keep the same world,
         // people and hitch all the way back to the gate.
@@ -490,6 +550,7 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
             let mut min_hitch = f32::INFINITY;
             let mut max_hitch = 0_f32;
             let mut lifted = [false; 4];
+            let (mut lowest, mut highest) = (0_f32, 0_f32);
             let mut last = cart(app.world_mut()).1;
             let mut rejoined = false;
             loop {
@@ -544,12 +605,8 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                 }
                 last = bed;
                 let cheek = horse.transform_point(Vec3::new(0., WALK_Y as f32, -1.15));
-                if sim.characters[&driver]
-                    .position_m()
-                    .as_vec3()
-                    .distance(cheek)
-                    < 2.0
-                {
+                let beside_it = sim.characters[&driver].position_m().as_vec3();
+                if (beside_it + street(beside_it)).distance(cheek) < 2.0 {
                     beside += 1;
                     rejoined |= (4.0..=8.0).contains(&elapsed);
                 }
@@ -567,16 +624,31 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                                 format!("hub off road at {hub:?} after {elapsed:.1}s")
                             });
                         }
-                        if (hub.y - 0.52).abs() >= 0.001 {
-                            faults
-                                .entry("axle")
-                                .or_insert_with(|| format!("hub at {hub:?} after {elapsed:.1}s"));
+                        let off = (hub - street(hub)).y - 0.52;
+                        lowest = lowest.min(off);
+                        highest = highest.max(off);
+                        if off.abs() >= wheel_m {
+                            faults.entry("axle").or_insert_with(|| {
+                                format!("hub {off:.3} off at {hub:?} after {elapsed:.1}s")
+                            });
                         }
                     }
                 }
                 let mut planted = 0;
                 for (leg, seen) in lifted.iter_mut().enumerate() {
-                    let height = world_point(&app, hooves[leg]).y;
+                    let hoof = world_point(&app, hooves[leg]);
+                    // Over the plane that the horse stands on, and that over the street.
+                    let height = if city.is_some() {
+                        horse.affine().inverse().transform_point3(hoof).y
+                    } else {
+                        hoof.y
+                    };
+                    let sole = (hoof - street(hoof)).y - height;
+                    if sole.abs() >= hoof_m {
+                        faults.entry("sole").or_insert_with(|| {
+                            format!("leg {leg} stands {sole:.3} off after {elapsed:.1}s")
+                        });
+                    }
                     if !(-0.001..0.16).contains(&height) {
                         faults.entry("hoof").or_insert_with(|| {
                             format!("leg {leg} at {height} after {elapsed:.1}s")
@@ -605,9 +677,10 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
             if cart(app.world_mut()).1 != last
                 || wheels.map(|wheel| *app.world().get::<Transform>(wheel).unwrap()) != rest
                 || part(app.world_mut(), Joint::Jaw) == jaw
-                || hooves
-                    .iter()
-                    .any(|&hoof| world_point(&app, hoof).y.abs() >= 0.001)
+                || hooves.iter().any(|&hoof| {
+                    let hoof = world_point(&app, hoof);
+                    (hoof - street(hoof)).y.abs() >= hoof_m
+                })
             {
                 faults.insert(
                     "halt",
@@ -615,7 +688,11 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
                 );
             }
             if dest == "Seven Lofts"
-                && let Err(problem) = check_loft_lane(&nav, post, last)
+                && let Err(problem) = check_loft_lane(
+                    &nav,
+                    post,
+                    last.with_translation(last.translation - street(last.translation)),
+                )
             {
                 faults.insert("lane", problem);
             }
@@ -629,7 +706,7 @@ fn road_cart_market_runs_reach_their_stands_with_wheels_on_the_road() {
             sim.assert_invariants();
             let (hour, minute) = clock.at(time).hour_minute();
             println!(
-                "Day {day} {hour:02}:{minute:02} {party} to {dest} in {:.1}s, bed {:?}, hitch {min_hitch:.3}..{max_hitch:.3} m, driver beside {beside}/{underway}, rejoined {rejoined}",
+                "Day {day} {hour:02}:{minute:02} {party} to {dest} in {:.1}s, bed {:?}, hitch {min_hitch:.3}..{max_hitch:.3} m, hubs {lowest:.3}..{highest:.3} m off, driver beside {beside}/{underway}, rejoined {rejoined}",
                 time - start,
                 last.translation
             );

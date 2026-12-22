@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     city::{MeshData, plan, point_in_polygon, segment_distance_squared},
     controller::EYE_OFFSET,
+    ground::{City, Ground},
 };
 use bevy::picking::mesh_picking::ray_cast::{Backfaces, ray_mesh_intersection};
 use cathedral_sim::{NavData, WALK_Y, WorldClock, WorldTime};
@@ -157,6 +158,30 @@ fn four_real_contacts_per_exchange_even_across_waning_and_a_speed_change() {
             .next()
             .is_none()
     );
+}
+
+/// The Wickmarket lies fourteen metres up in the terraced city, and so does a coat there.
+#[test]
+fn a_grey_coat_stops_the_play_on_the_terraces_too() {
+    let land = Ground::of(City::Terraces);
+    let near = land.over(vec3(-17., WALK_Y as f32, SILL.z));
+    assert!(near.y > 10., "{near}");
+    let mut app = street();
+    app.insert_resource(land);
+    app.insert_resource(clock(WorldTime::at_office(2, Office::Waning)));
+    for _ in 0..14 {
+        tick(&mut app, 0.1);
+    }
+    assert!(app.world().resource::<Show>().playing());
+    app.world_mut().spawn((
+        ActorId("ar5tl".to_owned()),
+        ActorView,
+        Transform::from_translation(near),
+    ));
+    for _ in 0..4 {
+        tick(&mut app, 0.1);
+    }
+    assert_eq!(app.world().resource::<Show>().lift, 0.);
 }
 
 #[test]

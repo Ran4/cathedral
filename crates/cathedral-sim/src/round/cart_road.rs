@@ -4,6 +4,9 @@
 //! open side of those streets. Keep the existing stops and arrival radii.
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 // Bends on the baked walk surface in metres, in travel order. The Wool
 // Gate turn opens onto the wall road. Keep north of the houses at x=72,
 // then come into the loft yard round the end of bay four. The foot
@@ -97,6 +100,123 @@ const TALLAGE_TURN: &[Bend] = &[
     (-209., 74.625),
 ];
 
+// Walls cross three of these runs in the city that climbs, and a fourth leans to
+// the side by a quarter. These keep a wheel's breadth and more from every wall,
+// and no axle on them climbs more than one in seven. The Tallage is reached over
+// the forecourt of the cathedral, past the foot of the crane.
+const TERRACED_STONE_TALLAGE: &[Bend] = &[
+    (284.75, 95.75),
+    (279.75, 97.25),
+    (264.25, 96.75),
+    (243.25, 92.25),
+    (230.25, 93.25),
+    (220.25, 93.25),
+    (177.25, 80.5),
+    (166., 76.5),
+    (124., 71.5),
+    (90.75, 67.5),
+    (80.25, 69.),
+    (79.75, 71.25),
+    (80., 80.),
+    (74.25, 98.),
+    (66.75, 103.5),
+    (65., 103.75),
+    (50.25, 102.),
+    (40., 103.5),
+    (-2., 125.),
+    (-41., 149.5),
+    (-47., 152.25),
+    (-49.5, 151.75),
+    (-55., 146.),
+    (-58., 133.5),
+    (-65.5, 127.75),
+    (-70.5, 105.),
+    (-77.25, 99.5),
+    (-87.5, 97.5),
+    (-97.75, 101.25),
+    (-121.75, 95.5),
+    (-139.5, 96.25),
+    (-153.5, 98.),
+    (-183., 97.),
+    (-199., 95.5),
+    (-212., 83.),
+];
+const TERRACED_STONE_LOFTS: &[Bend] = &[
+    (332.75, 105.25),
+    (332.25, 107.25),
+    (330.75, 117.5),
+    (303., 160.25),
+    (285., 178.75),
+    (273.5, 184.),
+    (271.75, 185.75),
+    (270.25, 193.5),
+    (268.5, 221.5),
+    (268.5, 230.5),
+    (265.375, 234.625),
+];
+const TERRACED_DRAPERS_WOOL: &[Bend] = &[
+    (62., 232.),
+    (32.5, 243.25),
+    (30.25, 247.),
+    (18., 256.75),
+    (11.5, 261.75),
+    (-12.25, 272.5),
+    (-16.5, 277.75),
+    (-17.5, 298.75),
+    (-24.25, 307.),
+    (-24.375, 330.),
+];
+// The team turns to the north here: a low wall runs where it turns on the plain.
+const TERRACED_DRAPERS_STONE: &[Bend] = &[
+    (103.5, 213.25),
+    (103., 215.),
+    (103.75, 217.),
+    (105.5, 218.25),
+    (107.75, 218.25),
+    (109.5, 217.),
+    (111., 215.),
+    (115., 211.25),
+    (141.5, 191.5),
+    (179., 166.5),
+    (182.75, 158.),
+    (189., 143.),
+    (190.5, 141.75),
+    (230.75, 121.25),
+    (239.75, 112.25),
+    (245.75, 109.75),
+    (271.25, 97.75),
+    (301.75, 95.25),
+];
+
+/// The runs of both parties through one of the two cities.
+struct Runs {
+    wool_lofts: &'static [Bend],
+    stone_lofts: &'static [Bend],
+    stone_tallage: &'static [Bend],
+    tallage_turn: &'static [Bend],
+    lofts_drapers: &'static [Bend],
+    drapers_wool: &'static [Bend],
+    drapers_stone: &'static [Bend],
+}
+
+const LEVEL: Runs = Runs {
+    wool_lofts: WOOL_LOFTS,
+    stone_lofts: STONE_LOFTS,
+    stone_tallage: STONE_TALLAGE,
+    tallage_turn: TALLAGE_TURN,
+    lofts_drapers: LOFTS_DRAPERS,
+    drapers_wool: DRAPERS_WOOL,
+    drapers_stone: DRAPERS_STONE,
+};
+
+const TERRACED: Runs = Runs {
+    stone_lofts: TERRACED_STONE_LOFTS,
+    stone_tallage: TERRACED_STONE_TALLAGE,
+    drapers_wool: TERRACED_DRAPERS_WOOL,
+    drapers_stone: TERRACED_DRAPERS_STONE,
+    ..LEVEL
+};
+
 /// Colin and Clement walk to the right of the head, Douce on the far
 /// side. Their paths are offset from the same bends, so no change of
 /// formation needs to move a body by fiat or override a conversation.
@@ -177,22 +297,79 @@ pub(super) fn path(
     day: Weekday,
 ) -> Option<Vec<Vec3>> {
     let from = actor.position_m();
-    if actor.state.intent.is_none()
-        && let Some(path) = wagon_lane(nav, party, actor.id(), from, target, day)
-    {
+    let errand = actor.state.intent.is_some();
+    let runs = if nav.is_terraced() { &TERRACED } else { &LEVEL };
+    let gate = party.gate_point;
+    let name = party.id.as_str();
+    let run = || wagon_run(nav, runs, name, gate, actor.id(), target, day);
+    if !errand && let Some(path) = run().and_then(|lane| rejoin(nav, lane, from)) {
         return Some(path);
     }
     // A personal errand, a traveller returning from one, a different
     // map or an interrupted trip off the road still has the ordinary
     // connector. Never draw a straight chord across untested ground.
-    route_path_to_point(nav, actor.id(), from, target)
+    let path = route_path_to_point(nav, actor.id(), from, target)?;
+    // The wagon goes wherever its merchant does, and it cannot take steps.
+    let wagon = nav.is_terraced() && *actor.id() == party.leader;
+    if !wagon || !takes_steps(from, &path) {
+        return Some(path);
+    }
+    // An errand of his own lapses where the team stands. To the next stand he goes round
+    // by the run.
+    if errand {
+        return None;
+    }
+    let way = run().and_then(|lane| round_by(nav, &lane, actor.id(), from));
+    way.or(Some(path))
 }
 
-fn wagon_lane(
+/// Does a way through the city that climbs go up or down a flight of steps?
+fn takes_steps(from: Vec3, path: &[Vec3]) -> bool {
+    let steps = |p: Vec3| {
+        let mut stairs = crate::terrain::stairs().iter();
+        stairs.any(|stair| stair.steps > 0 && stair.holds([p.x, p.z]))
+    };
+    let mut last = from;
+    path.iter().any(|&next| {
+        let (a, way) = (last, next - last);
+        last = next;
+        // The shortest flight is more than a metre long, and the narrowest a metre wide.
+        let dots = (way.length() * 2.0).ceil().max(1.0);
+        (0..=dots as usize).any(|dot| steps(a + way * (dot as f64 / dots)))
+    })
+}
+
+/// The way to a run and on along it, without steps: to the nearest point of it, or else
+/// to its beginning.
+fn round_by(nav: &NavData, run: &[Vec3], leader: &ActorId, from: Vec3) -> Option<Vec<Vec3>> {
+    let joins = [nearest(run, from)?, (0, run[0])];
+    joins.into_iter().find_map(|(i, at)| {
+        let mut way = route_path_to_point(nav, leader, from, at)?;
+        if !planar_close(*way.last()?, at) {
+            return None;
+        }
+        way.extend(&run[i + 1..]);
+        (!takes_steps(from, &way)).then_some(way)
+    })
+}
+
+/// The point of a run that is nearest, and the bend before it.
+fn nearest(run: &[Vec3], from: Vec3) -> Option<(usize, Vec3)> {
+    let points = run.windows(2).enumerate().map(|(i, segment)| {
+        let delta = segment[1] - segment[0];
+        let t = (from - segment[0]).dot(delta) / delta.length_squared();
+        (i, segment[0] + delta * t.clamp(0., 1.))
+    });
+    points.min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)))
+}
+
+/// The whole run to a stand or a gate, as one member of the team walks it.
+fn wagon_run(
     nav: &NavData,
-    party: &RoadParty,
+    runs: &Runs,
+    party: &str,
+    gate: Vec3,
     member: &ActorId,
-    from: Vec3,
     to: Vec3,
     day: Weekday,
 ) -> Option<Vec<Vec3>> {
@@ -200,22 +377,21 @@ fn wagon_lane(
     let lofts = place("Seven Lofts")?;
     let drapers = place("The Draper's Reach")?;
     let tallage = place("The Tallage")?;
-    let gate = party.gate_point;
     // The Tallage node itself abuts a stall. This last point is well
     // within the existing six-metre post, on the near side of the stall.
     let stand = Vec3::new(-214., WALK_Y, 68.);
-    let (start, bends, end) = match party.id.as_str() {
-        "brede_wool_gate" if to == lofts => (gate, WOOL_LOFTS, lofts),
-        "lantern_stone_gate" if to == lofts => (gate, STONE_LOFTS, lofts),
-        "lantern_stone_gate" if to == tallage => (gate, STONE_TALLAGE, stand),
+    let (start, bends, end) = match party {
+        "brede_wool_gate" if to == lofts => (gate, runs.wool_lofts, lofts),
+        "lantern_stone_gate" if to == lofts => (gate, runs.stone_lofts, lofts),
+        "lantern_stone_gate" if to == tallage => (gate, runs.stone_tallage, stand),
         "brede_wool_gate" | "lantern_stone_gate" if to == drapers => {
-            (lofts, LOFTS_DRAPERS, drapers)
+            (lofts, runs.lofts_drapers, drapers)
         }
-        "brede_wool_gate" if to == gate => (drapers, DRAPERS_WOOL, gate),
+        "brede_wool_gate" if to == gate => (drapers, runs.drapers_wool, gate),
         "lantern_stone_gate" if to == gate && day == Weekday::Lowmarket => {
-            (gate, STONE_TALLAGE, stand)
+            (gate, runs.stone_tallage, stand)
         }
-        "lantern_stone_gate" if to == gate => (drapers, DRAPERS_STONE, gate),
+        "lantern_stone_gate" if to == gate => (drapers, runs.drapers_stone, gate),
         _ => return None,
     };
     let points = |bends: &'static [Bend]| bends.iter().map(|&(x, z)| Vec3::new(x, WALK_Y, z));
@@ -224,7 +400,7 @@ fn wagon_lane(
     lane.push(end);
     if end == stand && to == gate {
         lane.reverse();
-        lane.splice(1..1, points(TALLAGE_TURN));
+        lane.splice(1..1, points(runs.tallage_turn));
     }
 
     let offset = side(member);
@@ -238,20 +414,15 @@ fn wagon_lane(
             previous = at;
         }
     }
+    Some(lane)
+}
 
-    // Rejoin a leg after a pause at the closest point on the polyline,
-    // including pauses midway down a long straight. A prior stop may be
-    // anywhere in the old post's arrival circle.
-    let (i, gap) = lane
-        .windows(2)
-        .enumerate()
-        .map(|(i, segment)| {
-            let delta = segment[1] - segment[0];
-            let t = (from - segment[0]).dot(delta) / delta.length_squared();
-            (i, (segment[0] + delta * t.clamp(0., 1.)).distance(from))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))?;
-    if gap > ROUND_ARRIVE_RADIUS_M + 2.0 {
+/// Rejoin a leg after a pause at the closest point on the polyline,
+/// including pauses midway down a long straight. A prior stop may be
+/// anywhere in the old post's arrival circle.
+fn rejoin(nav: &NavData, mut lane: Vec<Vec3>, from: Vec3) -> Option<Vec<Vec3>> {
+    let (i, point) = nearest(&lane, from)?;
+    if point.distance(from) > ROUND_ARRIVE_RADIUS_M + 2.0 {
         return None;
     }
     lane.drain(..=i);

@@ -192,10 +192,12 @@ fn game() -> App {
         .add_plugins(plugins)
         .insert_resource(persisted)
         .insert_resource(city)
-        .insert_resource(ground::Ground::of(city))
+        .insert_resource(ground::Ground::default())
         .insert_resource(vermin);
     if city == ground::City::Terraces {
-        city::terrain_trial::View::terraces().stand(&mut app);
+        let view = city::terrain_trial::View::terraces();
+        app.insert_resource(ground::Ground::on(view.feet()));
+        view.stand(&mut app);
     }
     if muted {
         // `AudioPlugin` is what registers this asset type, and the sound-effect

@@ -12,7 +12,9 @@ use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{areas::AreaMap, clock::Office, engine::EngineState, nav::NavData, weather::ShelterMap};
+use crate::{
+    areas::AreaMap, clock::Office, engine::EngineState, nav::NavData, terrain, weather::ShelterMap,
+};
 
 /// The save format's version. Bumped whenever a saved type changes shape;
 /// there are no migrations, so a save of any other version is refused.
@@ -27,6 +29,10 @@ pub struct Checkpoint {
     /// (nav nodes, resident spots, shelters, areas). A save made against other
     /// geometry is refused rather than replayed onto the wrong streets.
     pub geometry: u64,
+    /// Made in the terraced city. A save from the level one leaves the word out, as
+    /// all of them did while it was the only one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terraced: bool,
     /// The simulation `now` of the capture. The host continues its clock from
     /// here; time with the game closed does not pass (D06).
     pub now: f64,
@@ -57,7 +63,13 @@ impl fmt::Display for CheckpointLabel {
 /// already had.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RestoreError {
-    Version { found: u32 },
+    Version {
+        found: u32,
+    },
+    /// The save is from the other of the two cities.
+    City {
+        terraced: bool,
+    },
     Geometry,
     Invalid(String),
 }
@@ -69,6 +81,14 @@ impl fmt::Display for RestoreError {
                 f,
                 "the save is from another build of the game (save format {found}; this one reads \
                  {CHECKPOINT_VERSION})"
+            ),
+            Self::City { terraced: true } => write!(
+                f,
+                "it was saved in the city that climbs to the cathedral, and this is the level one"
+            ),
+            Self::City { terraced: false } => write!(
+                f,
+                "it was saved in the level city, and this is the one that climbs to the cathedral"
             ),
             Self::Geometry => write!(f, "the city has been rebuilt since this save was made"),
             Self::Invalid(reason) => write!(f, "the saved world is not valid: {reason}"),
@@ -117,6 +137,19 @@ pub fn geometry_fingerprint(nav: Option<&NavData>, areas: &AreaMap, shelters: &S
         // What lies in furniture is saved under the piece's id.
         for piece in &nav.rooms().furniture {
             hash.write_str(&piece.id);
+        }
+        // The terraced city is still changing. No saved walk may lead through a wall
+        // that has come since, or along a street that is gone.
+        if nav.is_terraced() {
+            for value in terrain::walls().iter().flatten().flatten() {
+                hash.write(&value.to_bits().to_le_bytes());
+            }
+            for (node, edges) in nav.adjacency().iter().enumerate() {
+                for edge in edges {
+                    hash.write(&(node as u64).to_le_bytes());
+                    hash.write(&(edge.to as u64).to_le_bytes());
+                }
+            }
         }
     }
     hash.write(&serde_json::to_vec(areas).unwrap_or_default());
