@@ -271,6 +271,31 @@ fn through(lines: &[Vec<Xz>]) -> usize {
     stairs().iter().map(crossed).sum()
 }
 
+/// Places a step before either end of a stair that lie under one of these rows.
+fn shut(rows: &[Shoulder]) -> usize {
+    let ends = stairs()
+        .iter()
+        .filter(|stair| stair.steps > 0)
+        .flat_map(|stair| {
+            [(-0.2, 0.0), (stair.length() + 0.2, 1.0)]
+                .into_iter()
+                .flat_map(move |(along, end)| {
+                    let [left, right] = stair.reach(end);
+                    [0.25, 0.5, 0.75].map(|share| stair.place(along, left + (right - left) * share))
+                })
+        });
+    ends.filter(|&p| rows.iter().any(|row| row.holds(p)))
+        .count()
+}
+
+#[test]
+fn no_row_of_stones_shuts_a_stair() {
+    assert_eq!(shut(shoulders()), 0);
+    // Control: a slab that once lay across the foot of the stair at (-125, 133).
+    let slab = "-125.24\t132.45\t-125.24\t133.9\t-125.5\t133.9\t-125.62\t132.45\t18.699\t18.699\t1";
+    assert!(shut(&[Shoulder::read(slab)]) > 0);
+}
+
 #[test]
 fn no_wall_stands_in_a_stair() {
     assert_eq!(through(walls()), 0);
