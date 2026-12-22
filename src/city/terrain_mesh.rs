@@ -24,7 +24,6 @@ pub(super) enum FinishMaterial {
     Yard,
     Cobbles,
     Paving,
-    Limestone,
     Fieldstone,
 }
 
@@ -35,7 +34,6 @@ impl FinishMaterial {
             Self::Yard => &materials.yard,
             Self::Cobbles => &materials.cobbles,
             Self::Paving => &materials.paving,
-            Self::Limestone => &materials.limestone,
             Self::Fieldstone => &materials.fieldstone,
         }
     }

@@ -111,7 +111,7 @@ pub(crate) struct River {
 }
 
 /// The gate stands as high as the terrain at its middle.
-pub(crate) fn river(city: &CityPlan, field: &Terrain) -> River {
+pub(in crate::city) fn river(city: &CityPlan, field: &Terrain) -> River {
     let requests = [request(Gate::River)];
     let input = WallInput {
         city,

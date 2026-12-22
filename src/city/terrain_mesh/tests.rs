@@ -4,6 +4,7 @@ use cathedral_sim::street_surface::{
 };
 
 use super::*;
+use crate::city::{BATCH_TILE_M, split_batch_into_tiles};
 use FinishMaterial as Mat;
 
 mod intervals;
@@ -307,4 +308,60 @@ fn reversed_seam_merges_resolution_shares_normals_and_keeps_distinct_uvs() {
         }
         check_hit(&surface, LAND, left, [0., 0.25]);
     }
+}
+
+// Here one vertex serves several triangles, also across the edge of a tile. The
+// colours are told apart as well, since every top is plain.
+#[test]
+fn existing_128m_tiles_keep_every_world_triangle_normal_and_uv() {
+    let outline = [
+        [-150., -150.],
+        [150., -150.],
+        [150., 150.],
+        [-150., 150.],
+        [-150., -150.],
+    ];
+    let surface = StreetSurface::build(
+        &StreetInput {
+            patches: &[patch(12, &[EdgeRef::forward(1)], 10.)],
+            edges: &[boundary(1, EdgeKind::Limit, &outline)],
+            ..Default::default()
+        },
+        |[x, z]| Some([3. + 0.04 * x - 0.02 * z, 0.04, -0.02]),
+    )
+    .unwrap();
+    let mut result = draw(&surface, &[finish(12, Mat::Cobbles)]);
+    let mut mesh = result.groups.remove(&Mat::Cobbles).unwrap();
+    for (i, colour) in mesh.colors.iter_mut().enumerate() {
+        colour[0] = i as f32;
+    }
+    let triangles = |mesh: &MeshData| {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|indices| {
+                [0, 1, 2].map(|i| {
+                    let v = indices[i] as usize;
+                    (
+                        mesh.positions[v].map(f32::to_bits),
+                        mesh.normals[v].map(f32::to_bits),
+                        mesh.uvs[v].map(f32::to_bits),
+                        mesh.colors[v].map(f32::to_bits),
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut before = triangles(&mesh);
+    let vertices = mesh.positions.len();
+    let tiles = split_batch_into_tiles(mesh, BATCH_TILE_M);
+    assert_eq!(tiles.len(), 16);
+    let after_vertices: usize = tiles.iter().map(|(_, _, m)| m.positions.len()).sum();
+    assert!(after_vertices > vertices);
+    let mut after: Vec<_> = tiles
+        .iter()
+        .flat_map(|(_, _, tile)| triangles(tile))
+        .collect();
+    before.sort_unstable();
+    after.sort_unstable();
+    assert_eq!(before, after);
 }

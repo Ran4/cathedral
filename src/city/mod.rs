@@ -1261,18 +1261,16 @@ fn build_buildings(
         }
 
         #[cfg(test)]
-        let parcel = trial
-            .and_then(|view| view.lift(&building.id))
-            .map(|height| {
-                terrain_trial::parcels::Parcel::begin(
-                    height,
-                    &walls,
-                    &roofs,
-                    [&windows, &rooms, &doors, &frames, &timber_frames],
-                    chimney_anchors.len(),
-                    &shutters,
-                )
-            });
+        let parcel = trial.map(|view| {
+            terrain_trial::parcels::Parcel::begin(
+                view.town_lift(&building.id),
+                &walls,
+                &roofs,
+                [&windows, &rooms, &doors, &frames, &timber_frames],
+                chimney_anchors.len(),
+                &shutters,
+            )
+        });
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
@@ -1409,7 +1407,7 @@ fn build_buildings(
         foot.settle_rooms(&mut rooms, first_room);
         candles.record(building, base_y, &windows);
         // Keep local floor, opening, glazing and collider classification intact.
-        // Collision preparation owns the corresponding physical lift.
+        // The solids are lifted by themselves below.
         #[cfg(test)]
         if let Some(parcel) = parcel {
             parcel.finish(

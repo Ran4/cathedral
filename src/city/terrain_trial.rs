@@ -181,6 +181,9 @@ fn whole_city(profile: Profile, closed: bool) {
         stone.y - view.ground(stone.xz()),
     ];
     assert!((over[0] - over[1]).abs() < 0.0001, "{over:?}");
+    if profile == Profile::Flat {
+        assert_eq!(river.y, stone.y);
+    }
     eprintln!("M2_CITY {profile:?} closed={closed} gate={now:?} fires={fires:?}");
 }
 

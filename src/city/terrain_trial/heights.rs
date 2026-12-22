@@ -335,9 +335,18 @@ fn every_building_has_one_lift_and_the_level_city_has_none() {
         );
         assert_eq!(town.town_lift("gate_river_1"), town.river.gate.bottom_y);
         assert!((town.ground(Vec2::ZERO) - church).abs() < 0.001);
-        let lifts = plan::load().buildings.into_iter();
-        let highest = lifts.map(|b| town.town_lift(&b.id)).fold(0., f32::max);
-        assert_eq!(highest > 0., profile != Profile::Flat, "{highest}");
+        let lifts = plan::load()
+            .buildings
+            .into_iter()
+            .map(|b| town.town_lift(&b.id));
+        let [low, high] = lifts.fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], y| {
+            [low.min(y), high.max(y)]
+        });
+        if profile == Profile::Flat {
+            assert_eq!([low, high], [0., 0.]);
+        } else {
+            assert!(low >= 0. && high > 0., "{low} {high}");
+        }
     }
 }
 

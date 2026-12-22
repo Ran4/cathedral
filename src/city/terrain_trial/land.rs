@@ -280,8 +280,9 @@ fn trim(under: &mut MeshData, over: &MeshData, uv_span: f32) -> f64 {
 }
 
 /// The streets that cross the Cut run on their cobbles as far as its kerbs, and
-/// the dry bed goes on between them. It ends with the Cut itself, and a street round its end is whole. Today's city
-/// draws both ribbons through each other at one height.
+/// the dry bed goes on between them. It ends with the Cut itself, and a street
+/// round its end is whole. Today's city draws both ribbons through each other at
+/// one height.
 pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f32) {
     let half = f64::from(CUT_KERB_OFFSET_M - city::CUT_KERB_WIDTH_M * 0.5);
     let centre = f64::from(CUT_CENTRE_X);

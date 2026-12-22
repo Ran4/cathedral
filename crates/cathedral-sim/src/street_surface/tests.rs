@@ -429,6 +429,58 @@ fn partner_is_reciprocal_permission_is_directed_and_step_is_measurable() {
     );
 }
 
+/// Four square metres of level ground at zero, with two metres to blend over.
+const PAD: Pad<'static> = Pad {
+    id: 1032,
+    support: STREET,
+    xz: &[[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]],
+    world_y: 0.,
+    blend_m: 2.,
+};
+
+fn with_pads(
+    pads: &[Pad<'_>],
+    spacing: f64,
+    sample: impl Fn(Xz) -> Option<[f64; 3]>,
+) -> Result<StreetSurface, SurfaceError> {
+    StreetSurface::build(
+        &StreetInput {
+            patches: &[ground(1, &ONE, spacing)],
+            edges: &[border(1, &OUTER, EdgeKind::Limit)],
+            pads,
+            links: &[],
+        },
+        sample,
+    )
+}
+
+#[test]
+fn ordinary_blends_fade_evenly_and_overlap_by_their_weights() {
+    // Half of the difference is left halfway out, and nothing at the end.
+    let s = with_pads(&[PAD], 0.5, |[x, _]| Some([0.5 * x - 0.875, 0.5, 0.])).unwrap();
+    for (x, y) in [(1., 0.), (2., 0.0625), (3., 0.625)] {
+        assert_eq!(point(&s, [x, 0.]).world_y, y);
+    }
+    let other = Pad {
+        id: 1046,
+        world_y: 1.5,
+        xz: &[[2., -1.], [3., -1.], [3., 1.], [2., 1.]],
+        ..PAD
+    };
+    for pads in [[PAD, other], [other, PAD]] {
+        let s = with_pads(&pads, 0.25, |_| Some([0.; 3])).unwrap();
+        // Weights 7/8 and 5/8, normalized by 12/8.
+        assert_eq!(point(&s, [1.25, 0.]).world_y, 0.625);
+    }
+}
+
+#[test]
+fn two_pads_with_one_key_fail_before_sampling() {
+    let twice = with_pads(&[PAD, PAD], 1., |_| panic!("sampled a rejected key")).unwrap_err();
+    assert_eq!(twice.kind, ErrorKind::DuplicateId);
+    assert_eq!((twice.support, twice.pad), (Some(STREET), Some(PAD.id)));
+}
+
 #[test]
 fn malformed_domain_precision_and_nonfinite_data_fail_at_source() {
     let missing = single(&OUTER, 1., |q| if q == [0., 0.] { None } else { slope(q) }).unwrap_err();
