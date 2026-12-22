@@ -11,6 +11,9 @@ use crate::{
 };
 use bevy::{math::vec2, prelude::*};
 
+/// How far the paving of a street or a stair lies over its ground.
+const COBBLES: f32 = 0.024;
+
 pub(super) struct Paving {
     aprons: [Rect; 2],
     sites: Vec<Vec<[f32; 2]>>,
@@ -52,7 +55,7 @@ impl Paving {
     }
 
     /// The height of the stone at a point, with its street, and the lean of the street
-    /// there. A kerb or a wall beside a spill is no lean.
+    /// there. A kerb or a wall beside a spill is no lean, and a tread has none.
     pub(super) fn under(
         &self,
         at: Vec2,
@@ -60,6 +63,9 @@ impl Paving {
         margin: &CutMarginProfile,
         land: &Ground,
     ) -> (f32, Vec2) {
+        if let Some(tread) = land.tread(at) {
+            return (tread + COBBLES, Vec2::ZERO);
+        }
         let rise = |half: Vec2| (land.y(at + half) - land.y(at - half)) / 0.2;
         let lean = vec2(rise(vec2(0.1, 0.0)), rise(vec2(0.0, 0.1)));
         let height = self.height(at, roads, margin) + land.y(at);
@@ -78,7 +84,7 @@ impl Paving {
                 .iter()
                 .any(|&(a, b, r)| segment_distance_squared(at, a, b) <= r * r)
         {
-            0.024
+            COBBLES
         } else if self
             .sites
             .iter()

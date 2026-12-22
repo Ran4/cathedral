@@ -301,8 +301,8 @@ pub(super) fn path(
     let runs = if nav.is_terraced() { &TERRACED } else { &LEVEL };
     let gate = party.gate_point;
     let name = party.id.as_str();
-    let run = || wagon_run(nav, runs, name, gate, actor.id(), target, day);
-    if !errand && let Some(path) = run().and_then(|lane| rejoin(nav, lane, from)) {
+    let run_to = |to| wagon_run(nav, runs, name, gate, actor.id(), to, day);
+    if !errand && let Some(path) = run_to(target).and_then(|run| rejoin(nav, run, from)) {
         return Some(path);
     }
     // A personal errand, a traveller returning from one, a different
@@ -315,12 +315,11 @@ pub(super) fn path(
         return Some(path);
     }
     // An errand of his own lapses where the team stands. To the next stand he goes round
-    // by the run.
+    // by the runs.
     if errand {
         return None;
     }
-    let way = run().and_then(|lane| round_by(nav, &lane, actor.id(), from));
-    way.or(Some(path))
+    detour(nav, run_to, gate, actor.id(), from, target).or(Some(path))
 }
 
 /// Does a way through the city that climbs go up or down a flight of steps?
@@ -336,6 +335,28 @@ fn takes_steps(from: Vec3, path: &[Vec3]) -> bool {
         // The shortest flight is more than a metre long, and the narrowest a metre wide.
         let dots = (way.length() * 2.0).ceil().max(1.0);
         (0..=dots as usize).any(|dot| steps(a + way * (dot as f64 / dots)))
+    })
+}
+
+/// The way round by the runs, without steps. From the far side of the city even the run to
+/// a stand can begin up a flight, and then the run before it leads there.
+fn detour(
+    nav: &NavData,
+    run_to: impl Fn(Vec3) -> Option<Vec<Vec3>>,
+    gate: Vec3,
+    leader: &ActorId,
+    from: Vec3,
+    target: Vec3,
+) -> Option<Vec<Vec3>> {
+    let run = run_to(target)?;
+    round_by(nav, &run, leader, from).or_else(|| {
+        // The day begins at the gate.
+        if run[0] == gate {
+            return None;
+        }
+        let mut longer = run_to(run[0])?;
+        longer.extend(&run[1..]);
+        round_by(nav, &longer, leader, from)
     })
 }
 
