@@ -278,6 +278,7 @@ fn a_way_without_an_end_takes_the_whole_list() {
     assert_eq!(found(Vec3::ZERO, Vec3::X * 1e6), all);
     assert_eq!(found(Vec3::ZERO, Vec3::X * f32::INFINITY), all);
     assert_eq!(found(Vec3::X * f32::NAN, Vec3::ZERO), all);
+    assert_eq!(found(Vec3::ZERO, Vec3::new(1.0, f32::INFINITY, 0.0)), all);
     assert_eq!(
         SolidList::<SolidBox>::default()
             .near(Vec3::ZERO, Vec3::X, Vec3::ONE)
