@@ -250,6 +250,9 @@ impl View {
         street_ground::build_stair(commands, meshes, materials, solids, ground, &|at| {
             self.ground(at)
         });
+        street_ground::build_steps(commands, meshes, materials, solids, ground, &|at| {
+            self.ground(at)
+        });
     }
 
     /// The lift of a building by its id in the plan. The towers of River Gate
