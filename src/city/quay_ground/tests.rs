@@ -11,6 +11,7 @@ mod shore;
 mod walk;
 mod water;
 
+use super::serle::{BED, LAND, border, keys, patch, solid};
 use super::*;
 use crate::city::{CityPlan, terrain_mesh as dry, wall_ground as wall};
 use cathedral_sim::{
@@ -20,8 +21,6 @@ use cathedral_sim::{
 };
 use std::sync::OnceLock;
 
-const LAND: SupportId = SupportId(42);
-const BED: SupportId = SupportId(41);
 const PAIR: Reach = Reach::FiveSix;
 const MODELS: [Model; 3] = [Model::A, Model::B, Model::Flat];
 const R: f64 = 0.352;
@@ -67,67 +66,6 @@ fn footprints() -> &'static [Vec<Xz>] {
             .unwrap()
         })
         .footprints
-}
-
-fn keys(reach: Reach) -> LandingKeys {
-    let n = u32::from(reach.decks()[0]);
-    let wood_edge = 100 + 2 * n;
-    LandingKeys {
-        reach,
-        wood: SupportId(100 + n),
-        land: LAND,
-        wood_edge,
-        land_edge: wood_edge + 1,
-        ashore: LinkId(wood_edge),
-        aboard: LinkId(wood_edge + 1),
-    }
-}
-
-fn patch(p: Platform) -> u32 {
-    match p {
-        Platform::Deck(n) => 100 + u32::from(n),
-        Platform::Cross(r) => 200 + u32::from(r.decks()[0]),
-        Platform::Arm(r) => 300 + u32::from(r.decks()[0]),
-    }
-}
-
-fn border(b: Border) -> u32 {
-    match b {
-        Border::Neck(n) => 200 + u32::from(n),
-        Border::Elbow(r) => 300 + u32::from(r.decks()[0]),
-        Border::Bank(r, i) => 400 + u32::from(r.decks()[0]) * 5 + u32::from(i),
-        Border::Shed(n, i) => 500 + 3 * u32::from(n) + u32::from(i),
-        Border::Berth(n) => 600 + u32::from(n),
-        Border::Rim(p, i) => 1000 + 5 * patch(p) + u32::from(i),
-    }
-}
-
-fn solid(part: Part) -> Option<SolidId> {
-    // Distinct fixture keys even for the same part in a smaller selection.
-    // The test opening IDs are positive and fit in sixteen bits.
-    let key = match part {
-        Part::Slab(p, panel) => {
-            let start = panel
-                .start_x
-                .map_or(0, |(id, upper)| 2 * u64::from(id) + u64::from(upper));
-            let after = u64::from(panel.after_z.unwrap_or(0));
-            assert!(start < 65536 && after < 65536);
-            (u64::from(patch(p)) << 32) | (start << 16) | after
-        }
-        Part::Beam(p, i) => 1_000_000 + 100 * u64::from(patch(p)) + u64::from(i),
-        Part::Pile(p, i, j) => {
-            2_000_000 + 100 * u64::from(patch(p)) + 10 * u64::from(i) + u64::from(j)
-        }
-        Part::Abutment(r) => 100 + u64::from(r.decks()[0]),
-        Part::Bank(r, i) => 200 + 5 * u64::from(r.decks()[0]) + u64::from(i),
-        Part::Shed(n) => 300 + u64::from(n),
-        Part::Post(n, j) => 400 + 2 * u64::from(n) + u64::from(j),
-        Part::CraneBase(i) => 500 + u64::from(i),
-        Part::Mast(i) => 600 + u64::from(i),
-        Part::Arm(i) => 700 + u64::from(i),
-        Part::Chain(i) => 800 + u64::from(i),
-    };
-    Some(SolidId(key))
 }
 
 fn input<'a>(landings: &'a [LandingKeys], openings: &'a [Opening]) -> QuayInput<'a> {
