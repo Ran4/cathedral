@@ -26,7 +26,7 @@ pub(super) use light::{light, wall_bottom};
 #[derive(Resource)]
 pub(crate) struct View {
     pub(crate) closed: bool,
-    profile: Profile,
+    pub(super) profile: Profile,
     /// The gate and the level ground it stands on.
     pub(crate) river: w::stand::River,
     /// The household register of a live city, which has no engine here.
