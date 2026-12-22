@@ -110,17 +110,30 @@ impl Game {
     }
 
     /// Straight to a place, and what is seen on the way. The way has to be free.
-    fn go(&mut self, to: Vec2, running: bool, mut see: impl FnMut(Vec3, bool)) {
-        for _ in 0..3_000 {
+    fn go(&mut self, to: Vec2, running: bool, see: impl FnMut(Vec3, bool)) {
+        if !self.gets_to(to, running, 3_000, see) {
+            panic!("stopped at {} on the way to {to}", self.at());
+        }
+    }
+
+    /// The same in no more steps than that. Tells whether the body got there.
+    fn gets_to(
+        &mut self,
+        to: Vec2,
+        running: bool,
+        most: usize,
+        mut see: impl FnMut(Vec3, bool),
+    ) -> bool {
+        for _ in 0..most {
             let way = to - self.at().xz();
             if way.length() < 0.3 {
-                return;
+                return true;
             }
             let at = self.step(1.0, (-way.x).atan2(-way.y), running, false);
             let grounded = self.body().0.grounded;
             see(at, grounded);
         }
-        panic!("stopped at {} on the way to {to}", self.at());
+        false
     }
 
     fn rest(&mut self) -> (Vec3, bool) {
@@ -271,6 +284,90 @@ fn nobody_falls_from_a_stair_along_a_wall() {
     }
     assert_eq!(climbed, 4);
     assert_eq!(game.streets().refused, [0; 2]);
+}
+
+/// Up and down every stair, in lanes over its whole width. A body that is held up at a
+/// step is not refused, so the crowd does not tell. It goes from metre to metre, for on
+/// the way to a place far off it could slip along the step to where it gets up.
+#[test]
+fn every_stair_lets_the_player_up_and_down() {
+    // What a body needs that is turned to the stair, and what the stones beside a stair
+    // take of its treads.
+    const SIDE_M: f64 = 0.6;
+    const LANE_M: f64 = 0.4;
+    // The post at the foot of a stair along a wall.
+    const POST_M: f64 = 0.55;
+    // Four times what a metre and a half takes.
+    const MOST: usize = 90;
+    let mut game = Game::terraces();
+    let stairs = cathedral_sim::terrain::stairs();
+    let (mut flights, mut lanes, mut held) = (0, 0, Vec::new());
+    for (i, stair) in stairs.iter().enumerate() {
+        if stair.steps == 0 {
+            continue;
+        }
+        flights += 1;
+        let mut free = [SIDE_M; 2];
+        if let Some(landing) = stairs.get(i + 1).filter(|next| next.steps == 0) {
+            // It reaches into the wall, and the post is on the other side.
+            let [_, aside] = stair.local(landing.place(landing.length() * 0.5, 0.0));
+            free[usize::from(aside < 0.0)] += POST_M;
+        }
+        let long = stair.length();
+        let ends = [0.0, 1.0].map(|share| {
+            let [left, right] = stair.reach(share);
+            [left + free[0], right - free[1]]
+        });
+        let wide = ends.map(|[left, right]| right - left);
+        let count = (wide[0].min(wide[1]) / LANE_M).ceil().max(0.0) as usize;
+        for lane in 0..=count {
+            lanes += 1;
+            let part = if count == 0 {
+                0.5
+            } else {
+                lane as f64 / count as f64
+            };
+            let place = |along: f64| {
+                let [foot, head] = ends.map(|[left, right]| left + (right - left) * part);
+                let side = foot + (head - foot) * along / long;
+                let [x, z] = stair.place(along, side).map(|v| v as f32);
+                Vec2::new(x, z)
+            };
+            // From before the first step to the last half tread, which is level with the
+            // street above.
+            let (from, to) = (-0.4, long + 0.1);
+            let legs = long.ceil() as usize;
+            let places: Vec<Vec2> = (0..=legs)
+                .map(|leg| place(from + (to - from) * leg as f64 / legs as f64))
+                .collect();
+            let y = game.streets().land.y(places[0]);
+            game.put(Vec3::new(places[0].x, y + 1.0, places[0].y));
+            for _ in 0..20 {
+                game.step(0.0, 0.0, false, false);
+            }
+            let up = places.iter().skip(1).map(|to| ("up", *to));
+            let down = places.iter().rev().skip(1).map(|to| ("down", *to));
+            for (way, to) in up.chain(down) {
+                if !game.gets_to(to, false, MOST, |_, _| {}) {
+                    let at = game.at();
+                    held.push(format!(
+                        "{way} row {i} from {:?}, lane {lane} of {count}: {at:.2}",
+                        stair.foot
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+    let refused = game.streets().refused;
+    eprintln!(
+        "WALK_STAIRS stairs={flights} lanes={lanes} held={} refused={}",
+        held.len(),
+        refused[1]
+    );
+    assert!(held.is_empty(), "{held:#?}");
+    assert_eq!(flights, 79);
+    assert_eq!(refused, [0; 2]);
 }
 
 /// A place from the level city lies in the rock, and others in a house or a wall.

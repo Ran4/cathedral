@@ -12,7 +12,10 @@
 //! - Bevy's frame/entity diagnostics and the render-pass GPU timings are
 //!   captured into the summary;
 //! - the [`Probe`] spans below attribute each *spiking* frame to the systems
-//!   that spent the time, so stutter is measured rather than guessed at.
+//!   that spent the time, so stutter is measured rather than guessed at;
+//! - `stages` splits every frame by schedule. `CATHEDRAL_PERF=systems` also
+//!   times every system by itself, which costs a little of the frame. Compare
+//!   frame times between runs with `=1`. `scripts/perf_stages.py` reads both.
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -27,6 +30,9 @@ use bevy::window::PresentMode;
 use serde_json::{Map, Value, json};
 
 use crate::session_log;
+
+mod stages;
+mod systems;
 
 // ---------------------------------------------------------------------------
 // Spike attribution
@@ -169,6 +175,15 @@ impl Plugin for PerfPlugin {
             // asking about it.
             .add_systems(First, stamp_frame_start)
             .add_systems(Last, record_frame);
+    }
+
+    /// Every plugin has added its systems by now, and none of them has run.
+    fn cleanup(&self, app: &mut App) {
+        let Ok(mode) = std::env::var("CATHEDRAL_PERF") else {
+            return;
+        };
+        let costs = (mode == "systems").then(|| systems::time_each(app));
+        stages::split(app, costs);
     }
 }
 
