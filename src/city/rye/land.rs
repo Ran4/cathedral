@@ -75,7 +75,7 @@ pub(in crate::city) fn extend_ground(
         }
     }
     #[cfg(test)]
-    if let Some(view) = town {
+    if let Some(view) = trial {
         super::follow(view, &mut lanes);
         super::follow(view, &mut banks);
     }

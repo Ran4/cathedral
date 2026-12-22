@@ -3,10 +3,6 @@ use std::{collections::BTreeMap, mem::size_of};
 use bevy::prelude::{Vec2, Vec3};
 use cathedral_sim::street_surface::{EdgeKind, EdgeSlot, StreetSurface};
 
-use super::super::{
-    CUT_KERB_STONE_M, CUT_KERB_WIDTH_M, CUT_LAID_REACHES, CutBank, cut_kerbstone_shade,
-    cut_sounding_sag,
-};
 use super::{
     FinishMaterial as Mat, FinishPlan, GroupStats, MeshData, MeshFault, MeshStats, PatchFinish,
     TerrainMesh, TopOwner, sides,
@@ -189,30 +185,9 @@ fn top_uv(key: Mat, p: Vec3) -> Vec2 {
     let xz = Vec2::new(p.x, p.z);
     match key {
         Mat::Ground => xz / 9.,
-        Mat::Limestone | Mat::Fieldstone => Vec2::new(p.z, p.x) / 2.4,
+        Mat::Fieldstone => Vec2::new(p.z, p.x) / 2.4,
         _ => xz / FLOOR_TEXTURE_SPAN_METERS,
     }
-}
-
-/// Keep the four local soundings legible on a continuous limestone strip.
-/// The brush follows world Z and the original quarried-stone pitch. It
-/// changes colour only. Tide, sag and heave cannot move a delivered vertex.
-fn shade(p: Vec3) -> f32 {
-    for bank in [CutBank::West, CutBank::East] {
-        let x = bank.kerb_x();
-        if p.x < x - CUT_KERB_WIDTH_M * 0.5 || p.x > x + CUT_KERB_WIDTH_M * 0.5 {
-            continue;
-        }
-        if CUT_LAID_REACHES
-            .iter()
-            .any(|&(lo, hi)| (lo..=hi).contains(&p.z))
-        {
-            let course = (p.z / CUT_KERB_STONE_M).floor() as i32;
-            let seed = (course as u32).wrapping_mul(16_777_619) ^ x.to_bits();
-            return cut_kerbstone_shade(cut_sounding_sag(bank, p.z), seed);
-        }
-    }
-    1.
 }
 
 pub(super) fn vertex(
@@ -225,8 +200,7 @@ pub(super) fn vertex(
     if mesh.positions.len() >= u32::MAX as usize {
         return Err(MeshFault::IndexOverflow(key));
     }
-    let tint = if key == Mat::Limestone { shade(p) } else { 1. };
-    Ok(mesh.vertex_shaded(p, n, uv, tint))
+    Ok(mesh.vertex(p, n, uv))
 }
 
 fn measure(mesh: &MeshData) -> GroupStats {
