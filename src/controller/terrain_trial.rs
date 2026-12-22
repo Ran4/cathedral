@@ -4,14 +4,21 @@
 use super::ground_support as g;
 use super::*;
 use crate::city::terrain_trial::{self as city, STREET};
-use cathedral_sim::{NavData, street_surface::StreetSurface, terrain::Profile};
+use cathedral_sim::{
+    NavData,
+    street_surface::{LinkId, StreetSurface, SupportId},
+    terrain::Profile,
+};
 
 mod checks;
 mod coverage;
+pub(crate) mod quay;
 mod solids;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reading {
+    pub support: SupportId,
+    pub via: Option<LinkId>,
     pub triangle: u32,
     pub patch: u32,
     pub floor: f32,
@@ -34,12 +41,23 @@ pub(super) struct Trial {
     proof: g::Scratch,
     active: Option<SolidBox>,
     foot: g::Footing,
+    /// Two supports and their links. Its owner checks the covered ground.
+    quay: Option<quay::Keys>,
     tick: usize,
     last: Option<Reading>,
 }
 
 fn contact(scene: &g::Scene<'_>, at: Vec3, scratch: &mut g::Scratch) -> g::Standing {
-    match g::locate(scene, at, Some(STREET), scratch) {
+    contact_on(scene, at, STREET, scratch)
+}
+
+fn contact_on(
+    scene: &g::Scene<'_>,
+    at: Vec3,
+    support: SupportId,
+    scratch: &mut g::Scratch,
+) -> g::Standing {
+    match g::locate(scene, at, Some(support), scratch) {
         Ok(g::Location::Contact(c)) => {
             assert!(at.y >= c.contact_min && at.y <= c.contact_max);
             c.standing
@@ -93,11 +111,15 @@ impl Trial {
         let out = g::solve(&scene, motion, &mut self.scratch)
             .unwrap_or_else(|e| panic!("tick {tick}: {motion:?} -> {e:?}"));
         let next = out.movement.position;
-        coverage::require(self.street, at.xz(), next.xz(), tick);
+        if self.quay.is_none() {
+            coverage::require(self.street, at.xz(), next.xz(), tick);
+        }
         // Inspect both sides of the reported first contact, including the
         // possible slide. Reconstruct the XZ fraction on the same rounded
         // target as trace::walk. This is diagnostic only, never a new wish.
-        if let Some(hit) = out.hit {
+        if let Some(hit) = out.hit
+            && self.quay.is_none()
+        {
             assert!((0.0..=1.0).contains(&hit.time));
             let q = at.xz().as_dvec2();
             let d = (at + delta).xz().as_dvec2() - q;
@@ -108,25 +130,36 @@ impl Trial {
         let foot = out
             .footing
             .unwrap_or_else(|| panic!("tick {tick}: lost support at {next:?}"));
-        assert_eq!(foot.support, STREET);
-        assert!(foot.via.is_none());
-        let g::Face::Triangle(id) = foot.bearing else {
-            panic!("tick {tick}: unexpected top {foot:?}")
+        let centre = next.xz().as_dvec2().to_array();
+        let middle = if let Some(keys) = self.quay {
+            keys.permit(foot, tick);
+            keys.middle(self.street, foot.support, centre)
+        } else {
+            assert_eq!(foot.support, STREET);
+            assert!(foot.via.is_none());
+            self.street.point_on(STREET, centre)
+        }
+        .unwrap();
+        let id = match foot.bearing {
+            g::Face::Triangle(id) => id,
+            // The lid of a timber slab carries as the same wood.
+            g::Face::SolidTop(_) if self.quay.is_some() => middle.triangle,
+            _ => panic!("tick {tick}: unexpected top {foot:?}"),
         };
-        let stand = contact(&scene, next, &mut self.proof);
+        let stand = contact_on(&scene, next, foot.support, &mut self.proof);
         assert_eq!(stand.footing.support, foot.support);
-        let middle = self
-            .street
-            .point_on(STREET, next.xz().as_dvec2().to_array())
-            .unwrap();
         let stats = self.scratch.stats;
         let hit = out.hit.map(|h| {
-            let g::Source::Solid(_, Some(solid)) = h.source else {
-                panic!("tick {tick}: unassigned obstruction {h:?} at {next:?}");
+            let id = match h.source {
+                g::Source::Solid(_, Some(solid)) => solid.0,
+                g::Source::Edge(_) if self.quay.is_some() => quay::SHUT,
+                _ => panic!("tick {tick}: unassigned obstruction {h:?} at {next:?}"),
             };
-            (solid.0, h.time, h.normal)
+            (id, h.time, h.normal)
         });
         self.last = Some(Reading {
+            support: foot.support,
+            via: foot.via,
             triangle: id,
             patch: self.street.triangles()[middle.triangle as usize].patch,
             floor: stand.ground_y,
@@ -180,28 +213,39 @@ pub(crate) fn site(profile: Profile, nav: &NavData) -> &'static city::Site {
     cell.get_or_init(|| city::build(profile, nav, false))
 }
 
+type Gate = (DynamicBarrier, Transform);
+
+fn active_box((barrier, transform): &Gate) -> Option<SolidBox> {
+    barrier.active.then_some(SolidBox {
+        min: transform.translation - barrier.half_size,
+        max: transform.translation + barrier.half_size,
+    })
+}
+
+fn fixed_app() -> App {
+    let mut app = App::new();
+    app.add_plugins(TransformPlugin)
+        .insert_resource(Time::<Fixed>::from_hz(FIXED_HZ))
+        .init_resource::<crate::smart_actors::custody::PlayerCustodyState>()
+        .init_resource::<ControllerInput>()
+        .init_resource::<Requested>()
+        .add_systems(Startup, spawn_player)
+        .add_systems(FixedUpdate, fixed_player_movement)
+        .add_systems(
+            PostUpdate,
+            interpolate_player.before(bevy::transform::TransformSystems::Propagate),
+        );
+    app
+}
+
 impl Walker {
     pub(crate) fn new(site: Option<&'static city::Site>, xz: Vec2, closed: bool) -> Self {
-        let (barrier, transform) = match site {
+        let gate = match site {
             Some(s) => city::barrier(closed, s.gate),
             None => city::original_barrier(closed),
         };
-        let active = barrier.active.then_some(SolidBox {
-            min: transform.translation - barrier.half_size,
-            max: transform.translation + barrier.half_size,
-        });
-        let mut app = App::new();
-        app.add_plugins(TransformPlugin)
-            .insert_resource(Time::<Fixed>::from_hz(FIXED_HZ))
-            .init_resource::<crate::smart_actors::custody::PlayerCustodyState>()
-            .init_resource::<ControllerInput>()
-            .init_resource::<Requested>()
-            .add_systems(Startup, spawn_player)
-            .add_systems(FixedUpdate, fixed_player_movement)
-            .add_systems(
-                PostUpdate,
-                interpolate_player.before(bevy::transform::TransformSystems::Propagate),
-            );
+        let active = active_box(&gate);
+        let mut app = fixed_app();
         let (world, at) = if site.is_none() {
             // Compare against a separately spawned old world with both
             // original ground and virtual Cut margin, no trial hook active.
@@ -237,15 +281,20 @@ impl Walker {
                 active,
                 proof,
                 foot,
+                quay: None,
                 tick: 0,
                 last: None,
                 scratch: g::Scratch::default(),
             });
             (world, at)
         };
+        Self::start(app, gate, world, at)
+    }
+
+    fn start(mut app: App, gate: Gate, world: CollisionWorld, at: Vec3) -> Self {
         app.insert_resource(world);
         let w = app.world_mut();
-        w.spawn((barrier, transform));
+        w.spawn(gate);
         w.run_schedule(Startup);
         let entity = w
             .query_filtered::<Entity, With<PlayerController>>()
