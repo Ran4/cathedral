@@ -9,8 +9,8 @@ fn failure(p: &QuayPlan, surface: &StreetSurface, sides: &[Side]) -> QuayFault {
 #[test]
 fn the_geometric_partner_alone_does_not_authorise_a_return() {
     let p = make(&[PAIR], &[]);
-    let w = river_plan(Model::A);
-    let s = street(&p, &w, Model::A, Edit::NoReturn).unwrap();
+    let w = river_plan(Model::City);
+    let s = street(&p, &w, Model::City, Edit::NoReturn).unwrap();
     let sides = p.sides(&s).unwrap();
     let k = keys(PAIR);
     let first = s.boundary(k.wood, k.wood_edge).unwrap().parts[0]
@@ -45,8 +45,8 @@ fn neither_missing_flat_seat_nor_one_ulp_higher_box_centre_is_flush() {
 #[test]
 fn the_old_floor_must_not_live_on_under_the_water_or_deck() {
     let p = make(&[PAIR], &[]);
-    let w = river_plan(Model::A);
-    let s = street(&p, &w, Model::A, Edit::ExtraFloor).unwrap();
+    let w = river_plan(Model::City);
+    let s = street(&p, &w, Model::City, Edit::ExtraFloor).unwrap();
     let at = [-415., -85.5];
     assert_eq!(s.point_on(LAND, at).unwrap().world_y, 0.);
     assert_eq!(
@@ -66,7 +66,7 @@ fn the_old_floor_must_not_live_on_under_the_water_or_deck() {
 
 #[test]
 fn each_grant_keeps_its_physical_identity_and_original_interval() {
-    let s = scene(Model::A, false);
+    let s = scene(Model::City, false);
     let reject = |rows: &[Side]| failure(&s.plan, &s.surface, rows);
     let mut list = s.sides.clone();
     let last = list.pop().unwrap();
@@ -209,10 +209,10 @@ fn reject_collapsed_openings_cuts_into_an_edge_and_a_beam_across_a_hole() {
 fn names_and_mesh_do_not_depend_on_the_order_of_input_or_grants() {
     let mut reaches = Reach::ALL;
     reaches.reverse();
-    let w = river_plan(Model::A);
+    let w = river_plan(Model::City);
     let p = make(&reaches, &[]);
-    let surface = street(&p, &w, Model::A, Edit::None).unwrap();
-    let a = scene(Model::A, true);
+    let surface = street(&p, &w, Model::City, Edit::None).unwrap();
+    let a = scene(Model::City, true);
     assert_eq!(surface.vertices(), a.surface.vertices());
     assert_eq!(surface.triangles(), a.surface.triangles());
     let sides = p.sides(&surface).unwrap();
@@ -229,7 +229,7 @@ fn names_and_mesh_do_not_depend_on_the_order_of_input_or_grants() {
     assert_eq!(q.stats, a.quay.stats);
     assert_eq!(q.batches.timber.positions, a.quay.batches.timber.positions);
     assert_eq!(q.batches.timber.indices, a.quay.batches.timber.indices);
-    let small = scene(Model::A, false);
+    let small = scene(Model::City, false);
     for v in &small.quay.solids {
         assert_eq!(v.id, a.solid(v.part).id);
     }
@@ -239,7 +239,7 @@ fn names_and_mesh_do_not_depend_on_the_order_of_input_or_grants() {
 
 #[test]
 fn the_inside_gate_and_a_hole_under_the_real_gull_mount_are_not_substitutes() {
-    let w = river_plan(Model::A);
+    let w = river_plan(Model::City);
     let inside = w.gates[0].approaches().unwrap().inside;
     let hole = Opening {
         platform: Platform::Deck(10),
@@ -255,7 +255,7 @@ fn the_inside_gate_and_a_hole_under_the_real_gull_mount_are_not_substitutes() {
         landing.approach(5, inside),
         Err(QuayFault::InvalidLanding(PAIR))
     );
-    let s = street(&p, &w, Model::A, Edit::None).unwrap();
+    let s = street(&p, &w, Model::City, Edit::None).unwrap();
     let sides = p.sides(&s).unwrap();
     assert_eq!(
         failure(&p, &s, &sides),
