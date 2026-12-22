@@ -9,7 +9,7 @@ use crate::{
 use bevy::{math::Vec3Swizzles, prelude::*};
 use std::time::Duration;
 
-/// Partly up the slope, on to the flags, and along them past the bollards.
+/// Partly up the slope, on to the flags, and along them past the end of the kerb.
 const BREAK: [Vec2; 4] = [
     Vec2::new(-218.875, 153.875),
     Vec2::new(-220.575, 153.975),
