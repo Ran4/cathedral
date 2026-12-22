@@ -660,9 +660,10 @@ impl Plugin for SmartActorsPlugin {
         }
 
         let city = app.world().get_resource::<City>().copied();
-        let saves = self.saves.clone().in_city(city.unwrap_or_default());
+        let city = city.unwrap_or_default();
+        let saves = self.saves.clone().in_city(city);
         let (handle, inbox, worker, mut engine) =
-            local_engine::spawn(&self.config, &self.weather, &saves);
+            local_engine::spawn_in(city, &self.config, &self.weather, &saves);
         if let Some(ground) = app.world().get_resource::<Ground>() {
             engine.stand_on(ground.clone());
         }

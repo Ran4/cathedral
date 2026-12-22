@@ -78,6 +78,7 @@ cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6    # off
 cargo run -p cathedral-backends --bin cathedral-headless -- -t 10 -v       # live provider, full prompts
 cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6 --stage  # gate idle turns on proximity
 cargo run -p cathedral-backends --bin cathedral-headless -- --one-shot FILE  # send one file, print the reply
+cargo run -p cathedral-backends --bin cathedral-headless -- --fake --city terraces -t 6  # the city that climbs
 # a whole game night in a few seconds: every major, 8 wards, the ambient roll
 cargo run -p cathedral-backends --bin cathedral-headless -- \
     --fake --night-office --start-office waning --seconds-per-day 300 --watch-clock 0.6
