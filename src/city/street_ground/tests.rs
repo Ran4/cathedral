@@ -647,18 +647,21 @@ fn the_stone_of_the_cut_follows_the_street() {
 
         // The frame of a cellar hatch is flat and lies among the flags, with
         // none of them in it. Every one of the seven has a place where the
-        // flags would come up through it.
+        // flags would come up through it. The steepest flag, beside an opening
+        // in the kerb, has a normal of 0.64 upwards. The four edges have none.
         let flags: Vec<[Vec3; 3]> = stone
             .margin
             .positions
             .chunks_exact(4)
             .zip(stone.margin.normals.chunks_exact(4))
-            .filter(|(_, normal)| normal[0][1] > 0.9)
+            .filter(|(_, normal)| normal[0][1] > 0.5)
             .flat_map(|(face, _)| {
                 let [a, b, c, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(face[i]));
                 [[a, b, c], [a, c, d]]
             })
             .collect();
+        // Two triangles for every five faces of four corners.
+        assert_eq!(flags.len() * 10, stone.margin.positions.len());
         // Height of a triangle at a place inside it.
         let over = |[a, b, c]: [Vec3; 3], p: Vec2| {
             let (u, v, w) = ((b - a).xz(), (c - a).xz(), p - a.xz());
