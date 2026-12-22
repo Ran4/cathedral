@@ -183,7 +183,7 @@ pub fn seat_town(
                 let y = paved(height(&site.plan.building, p)?, p, &near);
                 span = [span[0].min(y), span[1].max(y)];
                 // One survey step beyond both ends, so neither is missed.
-                let along = len(sub(p, line.xz[0]));
+                let along = line.start + len(sub(p, line.xz[0]));
                 for (top, low) in under.iter_mut().zip(&line.low) {
                     if (low.along[0] - 0.1..=low.along[1] + 0.1).contains(&along) {
                         *top = top.max(y);

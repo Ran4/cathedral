@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 /// The band, the landing change and the grades are the agreed comparisons.
 /// The door's travel and the plinth are working limits until seen in the game.
-const RULES: TownRules = TownRules {
+pub(super) const RULES: TownRules = TownRules {
     wall: [-0.9, 0.3],
     pad_change: 0.10,
     street_grade: 0.12,
@@ -29,9 +29,9 @@ const BELOW_WINDOW: f32 = 0.60;
 /// Without a window: 2.10 m left under a jetty or gallery at 3.15 m.
 const BLIND_WALL: f32 = 1.05;
 /// The final triangles have other stations than the survey. Aim lower.
-const AIM: f64 = 0.01;
+pub(super) const AIM: f64 = 0.01;
 
-const REBUILD: [&[&str]; 2] = [
+pub(super) const REBUILD: [&[&str]; 2] = [
     &[
         "named_bonded_warehouse",
         "named_gaunt_house",
@@ -144,18 +144,61 @@ const NOT_A_CONTACT_FAULT: [&[&str]; 2] = [
     ],
 ];
 
+/// Ground and street continue below these four.
+const PASSABLE: [&str; 4] = [
+    "named_malt_house",
+    "named_chain_bridge",
+    "named_tally_bridge",
+    "named_eel_bridge",
+];
+
+/// The door landings that reach each other, in lanes with two facing doors.
+/// The street builder needs one level for each pair.
+const TOUCHING: [(&str, &str); 4] = [
+    ("omb_f0015", "omb_f0016"),
+    ("omb_f0276", "omb_f0277"),
+    ("omb_f0305", "omb_f0306"),
+    ("omb_i0310", "omb_i0446"),
+];
+
 #[derive(Clone)]
-struct Lot {
-    building: &'static city::plan::Building,
-    door: StreetDoor,
-    node: usize,
+pub(super) struct Lot {
+    pub building: &'static city::plan::Building,
+    pub door: StreetDoor,
+    pub node: usize,
     /// Highest ground against each original edge, above the shell base.
-    clear: Vec<f64>,
+    pub clear: Vec<f64>,
     /// Edge, stretch and highest ground below each ground-floor window.
-    windows: Vec<(usize, [f64; 2], f64)>,
+    pub windows: Vec<(usize, [f64; 2], f64)>,
+    /// Boundary of the ground at each original edge.
+    pub ids: Vec<u32>,
+    /// Edges that stand partly or wholly in another house, and what shows.
+    pub shown: Vec<(usize, Vec<(BoundaryKey, [Xz; 2])>)>,
+    /// Outlines of the houses that a landing might reach.
+    pub facing: Vec<&'static [Xz]>,
 }
 
-static LOTS: LazyLock<Vec<Lot>> = LazyLock::new(|| {
+/// Every house that fills its plot down to the ground. The number is its
+/// place in the plan, from one.
+pub(super) fn solid() -> impl Iterator<Item = (u32, &'static city::plan::Building, &'static [Xz])> {
+    static RINGS: LazyLock<Vec<Vec<Xz>>> = LazyLock::new(|| {
+        let ring = |b: &city::plan::Building| b.polygon.iter().map(|p| p.map(f64::from)).collect();
+        CITY.buildings.iter().map(ring).collect()
+    });
+    (1..)
+        .zip(CITY.buildings.iter().zip(RINGS.iter()))
+        .map(|(id, (b, ring))| (id, b, ring.as_slice()))
+        .filter(|(_, b, _)| !PASSABLE.contains(&b.id.as_str()))
+}
+
+/// Could a landing at one house reach the other?
+fn within_reach(a: &[Xz], b: &[Xz]) -> bool {
+    let low = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+    let high = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
+    (0..2).all(|k| low(a, k) <= high(b, k) + 3. && low(b, k) <= high(a, k) + 3.)
+}
+
+pub(super) static LOTS: LazyLock<Vec<Lot>> = LazyLock::new(|| {
     let edges = city::door_edges();
     let lots = CITY.buildings.iter().filter_map(|building| {
         // The cathedral has its own builder and floor.
@@ -177,12 +220,19 @@ static LOTS: LazyLock<Vec<Lot>> = LazyLock::new(|| {
                 }
             }
         }
+        let (.., own) = solid().find(|(_, b, _)| b.id == building.id)?;
         Some(Lot {
             building,
             door,
             node,
             clear: vec![f64::from(BLIND_WALL); facade.len()],
             windows,
+            ids: (10..).take(facade.len()).collect(),
+            shown: Vec::new(),
+            facing: solid()
+                .filter(|(_, b, ring)| b.id != building.id && within_reach(own, ring))
+                .map(|(.., ring)| ring)
+                .collect(),
         })
     });
     lots.collect()
@@ -190,7 +240,7 @@ static LOTS: LazyLock<Vec<Lot>> = LazyLock::new(|| {
 
 impl Lot {
     /// The same lot after the changes agreed for proposal A.
-    fn rebuilt(&self) -> Self {
+    pub fn rebuilt(&self) -> Self {
         let mut lot = self.clone();
         for &change in changes(&self.building.id) {
             match change {
@@ -214,7 +264,7 @@ impl Lot {
         lot
     }
 
-    fn plan(
+    pub fn plan(
         &self,
         datum: Datum,
         local_rise: f32,
@@ -241,8 +291,8 @@ impl Lot {
         let walls: Vec<_> = self
             .clear
             .iter()
-            .zip(10..)
-            .map(|(clear, id)| Wall::Ground {
+            .zip(&self.ids)
+            .map(|(clear, &id)| Wall::Ground {
                 boundary: BoundaryKey { support: ROAD, id },
                 solid: HOUSE,
                 max_local_y: clear - aim,
@@ -263,10 +313,20 @@ impl Lot {
         for &(edge, along, most) in &self.windows {
             house.keep_below(edge, along, most - aim)?;
         }
+        for ring in &self.facing {
+            house.end_landings_at(ring)?;
+        }
+        for (edge, stretches) in &self.shown {
+            house.show_wall(*edge, stretches)?;
+        }
         Ok(house)
     }
 
-    fn seated(&self, seat: &TownSeat, terrain: Terrain) -> Result<FoundationPlan, FoundationError> {
+    pub fn seated(
+        &self,
+        seat: &TownSeat,
+        terrain: Terrain,
+    ) -> Result<FoundationPlan, FoundationError> {
         self.plan(Datum::Fixed(seat.datum_y), seat.local_rise, 0., |q| {
             terrain.sample(q)
         })
@@ -277,22 +337,40 @@ fn sunk(drains: &[Drain], q: Xz) -> f64 {
     drains.iter().map(|d| d.at(q)).sum()
 }
 
-fn town(
+/// The street before any landing. The gradient is the terrain's own.
+pub(super) fn paved(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64; 3]> {
+    static PAVING: LazyLock<city::CutMarginProfile> =
+        LazyLock::new(|| city::cut_margin_profile(&CITY));
+    let [h, x, z] = terrain.sample(q)?;
+    let lift = f64::from(PAVING.ground_lift(q[0] as f32, q[1] as f32));
+    Some([h + lift - sunk(drains, q), x, z])
+}
+
+pub(super) fn town(
     plans: &[FoundationPlan],
     rules: &TownRules<'_>,
     terrain: Terrain,
     drains: &[Drain],
 ) -> Vec<TownSeat> {
-    static PAVING: LazyLock<city::CutMarginProfile> =
-        LazyLock::new(|| city::cut_margin_profile(&CITY));
-    seat_town(plans, rules, |q| {
-        let [h, ..] = terrain.sample(q)?;
-        Some(h + f64::from(PAVING.ground_lift(q[0] as f32, q[1] as f32)) - sunk(drains, q))
-    })
-    .unwrap_or_else(|e| panic!("{e}"))
+    seat_town(plans, rules, |q| Some(paved(terrain, drains, q)?[0]))
+        .unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn drafts(lots: &[Lot], terrain: Terrain) -> Vec<FoundationPlan> {
+/// The drains and the taller bases that belong to the agreed rebuilds.
+pub(super) fn agreed(lots: &[Lot]) -> (Vec<Drain>, Vec<(&'static str, f64)>) {
+    let (mut drains, mut cellars) = (Vec::new(), Vec::new());
+    for lot in lots {
+        for &change in changes(&lot.building.id) {
+            drains.extend(Drain::new(&lot.building.polygon, change));
+            if let Change::Cellar(tallest) = change {
+                cellars.push((lot.building.id.as_str(), tallest));
+            }
+        }
+    }
+    (drains, cellars)
+}
+
+pub(super) fn drafts(lots: &[Lot], terrain: Terrain) -> Vec<FoundationPlan> {
     let (plans, refused): (Vec<_>, Vec<_>) = lots
         .iter()
         .map(|lot| {
@@ -307,7 +385,7 @@ fn drafts(lots: &[Lot], terrain: Terrain) -> Vec<FoundationPlan> {
 }
 
 /// Largest gap between the flat landing and the street under the stone.
-fn under_the_stone(pad: &Pad, s: &street::StreetSurface) -> f64 {
+pub(super) fn under_the_stone(pad: &Pad, s: &street::StreetSurface) -> f64 {
     let door = pad.door.unwrap();
     let mut gap = 0_f64;
     for across in [-0.72, 0., 0.72] {
@@ -416,6 +494,22 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
             (widest > 1e-6).to_string(),
             "false".to_owned(),
         );
+        let mut touching = BTreeSet::new();
+        for (i, a) in plans.iter().enumerate() {
+            for (j, b) in plans.iter().enumerate().skip(i + 1) {
+                let [p, q] = [a, b].map(|plan| &plan.pads[0].outline);
+                let near = geometry::len(geometry::sub(p[0], q[0])) < 8.;
+                if near && geometry::touches(p, q) {
+                    let level = seats[i].landing_y == seats[j].landing_y;
+                    touching.insert((a.building.as_str(), b.building.as_str(), level));
+                }
+            }
+        }
+        check(
+            "touching landings",
+            format!("{touching:?}"),
+            format!("{:?}", BTreeSet::from(TOUCHING.map(|(a, b)| (a, b, true)))),
+        );
         // The list above holds the only differences from the town.
         let mut contact: BTreeSet<&str> = REBUILD[i].iter().copied().collect();
         contact.retain(|id| !NOT_A_CONTACT_FAULT[i].contains(id));
@@ -450,14 +544,15 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
 
 /// A lowered door reaches the street through the base of its wall. The base
 /// must be open between the jambs and closed right beside them.
-fn open_doorway(p: &FoundationPlan, f: &FoundationFit) {
+pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) {
     if p.pads[0].world_y >= p.shell_world[0] - 1e-6 {
         return;
     }
     let door = p.pads[0].door.unwrap();
     let mut beside = 0;
     for face in &f.faces {
-        if face.key.id != door.opening.edge as u32 + 10 {
+        let line = p.boundaries.iter().find(|b| b.key == face.key).unwrap();
+        if line.edge != Some(door.opening.edge) {
             continue;
         }
         let [a, b] = face.foot.map(geometry::xz);
@@ -539,15 +634,7 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
     let terrain = Terrain::new(GroundProfile::A).unwrap();
     let before = town(&drafts(&LOTS, terrain), &RULES, terrain, &[]);
     let lots: Vec<_> = LOTS.iter().map(Lot::rebuilt).collect();
-    let (mut drains, mut cellars) = (Vec::new(), Vec::new());
-    for lot in &lots {
-        for &change in changes(&lot.building.id) {
-            drains.extend(Drain::new(&lot.building.polygon, change));
-            if let Change::Cellar(tallest) = change {
-                cellars.push((lot.building.id.as_str(), tallest));
-            }
-        }
-    }
+    let (drains, cellars) = agreed(&lots);
     let rules = TownRules {
         cellars: &cellars,
         ..RULES

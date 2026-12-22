@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 mod addresses;
 mod contacts;
+mod delivered;
 mod landings;
 mod settling;
 mod tallage;
@@ -441,6 +442,16 @@ fn finish(
     s: &street::StreetSurface,
     blocks: &[Obstacle<'_>],
 ) -> Result<FoundationFit, FoundationError> {
+    finish_on(p, s, &s.boundaries().collect::<Vec<_>>(), blocks)
+}
+
+/// The same with only the listed boundaries of a large surface.
+fn finish_on(
+    p: &FoundationPlan,
+    s: &street::StreetSurface,
+    boundaries: &[&BoundaryChain],
+    blocks: &[Obstacle<'_>],
+) -> Result<FoundationFit, FoundationError> {
     let ids = p.nearby(s);
     assert!(ids.windows(2).all(|w| w[0] < w[1]));
     let mut assignments = Vec::new();
@@ -459,7 +470,7 @@ fn finish(
             vertices: s.vertices(),
             triangles: s.triangles(),
             nearby: Some(&ids),
-            boundaries: &s.boundaries().collect::<Vec<_>>(),
+            boundaries,
             assignments: &assignments,
             obstacles: blocks,
         },
