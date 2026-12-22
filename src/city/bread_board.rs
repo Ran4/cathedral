@@ -6,7 +6,7 @@ mod tests;
 mod wood_and_bread;
 
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
-use cathedral_sim::{Office, Round, round::FoodStall};
+use cathedral_sim::{Office, Round, Vec3 as SimVec3, WALK_Y, round::FoodStall};
 
 use crate::smart_actors::{
     WorldClockState,
@@ -17,6 +17,9 @@ use crate::smart_actors::{
 const AVERIL: &str = "davqn";
 const STALL: &str = "The Wickmarket bread stall";
 const CAPACITY: usize = 20;
+/// Where the bread line trades. The simulation says so too, but only once somebody
+/// sells there, and the ground under the board is asked for before that.
+const PITCH: SimVec3 = SimVec3::new(-13.875, WALK_Y, 249.875);
 
 #[derive(Component)]
 struct Trestle {
@@ -174,7 +177,7 @@ pub(super) fn spawn(
     trial: Option<&super::terrain_trial::View>,
 ) {
     let lift = trial.map_or(0., |view| {
-        let pitch = vec3_from_sim(tests::PITCH).with_y(0.0);
+        let pitch = vec3_from_sim(PITCH).with_y(0.0);
         view.ground(trestle_pose(pitch).translation.xz())
     });
     let loaf = meshes.add(loaf_mesh());

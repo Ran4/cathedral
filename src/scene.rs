@@ -129,7 +129,6 @@ fn build_daylight_atmosphere(
 
 /// Every mesh and light of the church. The private terrain trial lifts them as
 /// one, along with the solids.
-#[cfg(test)]
 #[derive(Component)]
 struct Fabric;
 
@@ -1330,7 +1329,6 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             enable_within_m: 210.0,
         },
         Transform::from_xyz(-2.0, 60.0, -21.0).looking_at(Vec3::new(2.0, 0.0, -25.0), Vec3::Z),
-        #[cfg(test)]
         Fabric,
     ));
     commands.spawn((
@@ -1349,7 +1347,6 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             enable_within_m: 185.0,
         },
         Transform::from_xyz(0.0, 18.0, -70.0).looking_at(Vec3::new(0.0, 2.0, -82.0), Vec3::Y),
-        #[cfg(test)]
         Fabric,
     ));
 
@@ -1377,7 +1374,6 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
                 ..default()
             },
             Transform::from_xyz(0.0, 17.2, z),
-            #[cfg(test)]
             Fabric,
         ));
         if index % 2 == 0 {
@@ -1407,7 +1403,6 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
                     ..default()
                 },
                 Transform::from_xyz(side * 39.0, 7.0, z),
-                #[cfg(test)]
                 Fabric,
             ));
         }
@@ -1569,7 +1564,6 @@ fn spawn_mesh(
         Mesh3d(mesh.clone()),
         MeshMaterial3d(material.clone()),
         transform,
-        #[cfg(test)]
         Fabric,
     ));
 }
