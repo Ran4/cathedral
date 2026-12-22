@@ -274,6 +274,32 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
                 refused.add("area", 0, [0.; 2], value, wanted);
             }
         }
+
+        // Without the bank, each corner of the ground is on the street. The
+        // sides of the ramps are the only lines with ground at two heights.
+        let mut beside = 0;
+        for t in mesh.triangles().iter().filter(|t| t.support == LAND) {
+            for corner in t.corners {
+                let [x, y, z] = mesh.vertices()[corner as usize].map(f64::from);
+                if !(-225.2..=-201.8).contains(&x) {
+                    continue;
+                }
+                beside += usize::from(ground.breaks.iter().any(|ring| {
+                    let [lo, hi] = bounds(ring);
+                    lo[0] < x && x < hi[0] && (z == lo[1] || z == hi[1])
+                }));
+                let street = ground.street_y(|p| Some(field.sample(p)?[0]), [x, z]);
+                let above = y - street.unwrap() - ground.bank_y([x, z]);
+                if above.abs() > 1e-4 {
+                    refused.add("bank", corner, [x, z], above, 1e-4);
+                }
+            }
+        }
+        eprintln!("T1B_BESIDE {label} corners={beside}");
+        if beside < 14 {
+            refused.add("beside_ramps", 0, [0.; 2], beside as f64, 14.);
+        }
+
         if let Some(first) = &first {
             let same = first.triangles() == mesh.triangles();
             if !same {
@@ -405,6 +431,28 @@ fn the_bank_and_the_drawn_margin_have_the_same_place() {
         assert_eq!(margin.rise([-221., z]), 0.);
         assert_eq!(margin.rise([-205., z]), 0.);
     }
+}
+
+/// The bank goes right up to a ramp, also half a metre behind the kerb. One
+/// centimetre in, the ramp is lower.
+#[test]
+fn the_bank_keeps_its_height_beside_a_ramp() {
+    let plan = plan::load();
+    let ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
+    let mut sides = 0;
+    for (bank, z) in furniture(CutProp::KerbBreak) {
+        let x = f64::from(bank.kerb_x() + bank.outward() * 0.5);
+        for side in [-1., 1.] {
+            let at = |half: f32| [x, f64::from(z + side * half)];
+            let (line, inside) = (at(CUT_KERB_BREAK_M * 0.5), at(1.49));
+            let full = ground.margin().rise(line);
+            assert_eq!(ground.bank_y(line), full, "{line:?}");
+            let ramp = ground.bank_y(inside);
+            assert!(ramp < full - 0.02, "{ramp} beside {full} at {inside:?}");
+            sides += 1;
+        }
+    }
+    assert_eq!(sides, 14);
 }
 
 /// The foundations by the Cut put their door posts on the walls. The posts
