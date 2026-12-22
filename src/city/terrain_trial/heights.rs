@@ -200,7 +200,6 @@ impl View {
 
     /// The height under a foot in the street, the bank of the Cut included, for
     /// whoever has no view at hand.
-    #[allow(dead_code)] // `Ground` still asks the terrain alone.
     pub(crate) fn feet(&self) -> impl Fn(Vec2) -> f32 + Send + Sync + use<> {
         let (land, field) = (self.land(), self.heights.field);
         let streets = streets(self.profile);

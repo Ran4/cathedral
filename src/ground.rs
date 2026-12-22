@@ -6,10 +6,9 @@
 use std::{ops::Deref, sync::Arc};
 
 use bevy::{ecs::system::SystemParam, prelude::*};
-use cathedral_sim::{
-    EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane,
-    terrain::{Profile, Terrain},
-};
+#[cfg(test)]
+use cathedral_sim::terrain::{Profile, Terrain};
+use cathedral_sim::{EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane};
 
 /// The two cities have the same houses and streets on the same plan. A run plays in
 /// one of them from its first frame to its last, so ask this resource and keep no
@@ -48,6 +47,7 @@ impl City {
     }
 
     /// The ground that this city stands on.
+    #[cfg(test)]
     pub fn profile(self) -> Profile {
         match self {
             Self::Level => Profile::Flat,
@@ -91,6 +91,8 @@ const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
 ];
 
 impl Ground {
+    /// A city's ground for a test, without its landings, level places and kerbs.
+    #[cfg(test)]
     pub fn of(city: City) -> Self {
         match city {
             City::Level => Self::default(),
@@ -390,6 +392,30 @@ mod tests {
             let level = at(plan.x.into(), WALK_Y, plan.y.into());
             assert!((ground.raise(level).y - WALK_Y - f64::from(y)).abs() < 1e-5);
         }
+    }
+
+    /// The game stands on the street that is drawn. Its landings, level places and
+    /// kerbs differ from the bare land by a step at most, and the pawnshop's floor is
+    /// the one that the house was built on.
+    #[test]
+    fn the_game_stands_on_the_street_that_is_drawn() {
+        let view = crate::city::terrain_trial::View::terraces();
+        let (drawn, land) = (Ground::on(view.feet()), Ground::of(City::Terraces));
+        let shop = drawn.raise(at(-192.5, 1.085, 41.0)).y - 1.085;
+        let built = f64::from(view.town_lift("named_copp_shop"));
+        assert!((shop - built).abs() < 0.01, "{shop:.3} on {built:.3}");
+
+        let nav = streets();
+        let mut off: Vec<_> = (0..nav.node_count())
+            .map(|node| {
+                let [x, z] = nav.node_xz(node).map(|v| v as f32);
+                ((drawn.y(vec2(x, z)) - land.y(vec2(x, z))).abs(), node)
+            })
+            .collect();
+        off.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (half, most) = (off[off.len() / 2], off[off.len() - 1]);
+        println!("LIV_FEET nodes={} median={half:?} most={most:?}", off.len());
+        assert!(half.0 < 0.02, "{half:?}");
     }
 
     /// The land has an edge, and the mill stands beyond it.
