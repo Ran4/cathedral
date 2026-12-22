@@ -13,19 +13,15 @@
 mod coverage;
 mod geometry;
 mod houses;
-mod levels;
-mod limits;
 mod planning;
 mod rebuild;
 mod seating;
-mod town;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
 pub use houses::{FLOORS, LANDINGS, Place, TERRACED, column, places};
 pub use planning::plan;
 pub use rebuild::{Change, Drain, changes};
 pub use seating::fit;
-pub use town::{TownClash, TownRules, TownSeat, Verdict, seat_town};
 
 #[cfg(test)]
 pub(in crate::city) mod tests;
@@ -168,9 +164,6 @@ pub struct Access<'a> {
     pub approaches: &'a [Approach],
     pub crossings: &'a [Crossing],
     pub sweeps: &'a [Sweep<'a>],
-    /// Optional agreed limits for the locked world level of this core.
-    /// A conflict must go back to the owner, never shift the building silently.
-    pub allowed_y: Option<[f64; 2]>,
 }
 
 /// Required free height under a known beam, deck, pan or overhang. Supply
@@ -191,51 +184,12 @@ pub enum LevelRef {
     Pad(AccessId, f64),
 }
 
-/// Optional *planning* constraints for a named trial. No implicit slope cap
-/// and no movement permission. A conflict calls for a new plan from the host.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct TrialLimits {
-    /// Allowed regional ground interval relative to the local shell base
-    /// along closed walls, e.g. [-0.90, 0.30] in one pilot comparison.
-    pub wall: Option<[f64; 2]>,
-    /// Maximum absolute regrading over a street door's core, before the
-    /// same local paving is added on both sides.
-    pub pad_change: Option<f64>,
-    /// Apply only to the owner's listed targets of datum-bound landings.
-    pub street_grade: Option<f64>,
-    pub ramp_grade: Option<f64>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LimitSource {
-    Wall(usize),
-    Pad(AccessId),
-    Approach { access: AccessId, node: usize },
-    Agreed(AccessId),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DatumBound {
-    pub y: f64,
-    pub source: LimitSource,
-    pub support: SupportId,
-    pub xz: Xz,
-}
-
-/// A reversed interval on an error identifies the two incompatible sites.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DatumRange {
-    pub lower: DatumBound,
-    pub upper: DatumBound,
-}
-
 pub struct HouseInput<'a> {
     pub building: &'a str,
     pub polygon: &'a [[f32; 2]],
     /// Existing shell base and eaves, in local metres.
     pub shell: [f32; 2],
     pub datum: Datum,
-    pub limits: TrialLimits,
     /// Exactly one entry per original edge, even for an open undercroft.
     pub walls: &'a [Wall],
     pub accesses: &'a [Access<'a>],
@@ -341,8 +295,6 @@ pub enum Role {
 pub struct FoundationPlan {
     pub building: String,
     pub datum_y: f64,
-    /// None when the host specified no constraints on the common datum.
-    pub range: Option<DatumRange>,
     pub shell_world: [f64; 2],
     pub pads: Vec<Pad>,
     pub boundaries: Vec<BoundaryPlan>,
@@ -547,7 +499,6 @@ pub struct FoundationError {
     pub xz: Option<Xz>,
     /// Expected and actual metres, or square metres for missing coverage.
     pub comparison: Option<[f64; 2]>,
-    pub range: Option<Box<DatumRange>>,
 }
 
 impl FoundationError {
@@ -565,7 +516,6 @@ impl FoundationError {
             solid: None,
             xz: None,
             comparison: None,
-            range: None,
         }
     }
 

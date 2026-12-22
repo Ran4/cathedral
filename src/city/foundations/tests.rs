@@ -11,7 +11,6 @@ mod addresses;
 mod contacts;
 pub(in crate::city) mod delivered;
 mod landings;
-mod settling;
 mod table;
 mod tallage;
 mod whole_city;
@@ -75,7 +74,6 @@ fn house<'a>() -> HouseInput<'a> {
         polygon: &LOT,
         shell: [0., 7.],
         datum: Datum::Fixed(0.),
-        limits: TrialLimits::default(),
         walls: &OPEN,
         accesses: &[],
         retaining: &[],
@@ -93,7 +91,6 @@ fn site(id: u32, support: SupportId, outline: &[Xz], level: Level) -> Access<'_>
         approaches: &[],
         crossings: &[],
         sweeps: &[],
-        allowed_y: None,
     }
 }
 
@@ -204,25 +201,6 @@ fn datum_is_anchored_once_even_with_a_second_front_and_a_separate_platform() {
             assert_eq!(y, plane(q).unwrap()[0]);
         }
     }
-    let incompatible = [
-        accesses[0],
-        Access {
-            allowed_y: Some([2.9, 3.2]),
-            ..accesses[1]
-        },
-    ];
-    let e = plan(
-        &HouseInput {
-            accesses: &incompatible,
-            ..input
-        },
-        plane,
-    )
-    .unwrap_err();
-    assert_eq!(
-        (e.fault, e.access, e.support),
-        (Fault::ConflictingLevel, Some(2), Some(COURT))
-    );
 }
 
 #[test]

@@ -124,7 +124,7 @@ impl Lot {
                     lot.door.bottom -= drop;
                     lot.door.height += drop;
                 }
-                Change::Cellar(_) | Change::Drain { .. } => {}
+                Change::Drain { .. } => {}
             }
         }
         lot

@@ -15,8 +15,6 @@ pub enum Change {
     StoneWall { edge: usize, ground: f64 },
     /// The street door starts this much further down. Its head stays.
     TallDoor(f32),
-    /// An exposed cellar storey, no taller than this.
-    Cellar(f64),
     /// Sunk paving around one corner of the house.
     Drain {
         corner: usize,
@@ -30,7 +28,6 @@ pub enum Change {
 /// limit for ground on a wall, so the seating still lists them as refused.
 const FOR_A: &[(&str, &[Change])] = &[
     ("named_bonded_warehouse", &[Change::TallDoor(0.55)]),
-    ("named_gaunt_salt_1", &[Change::Cellar(2.16)]),
     (
         "omb_f0190",
         &[
