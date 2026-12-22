@@ -249,6 +249,58 @@ fn offset_profile_and_an_actual_wall_chain_seat_a_door_without_two_lifts() {
 }
 
 #[test]
+fn a_landing_ends_at_the_house_across_the_lane_but_keeps_its_stone_and_stop() {
+    let original = plan(&wall_house(&[entrance(door())]), flat(0.)).unwrap();
+    let full = original.pads[0].outline.clone();
+    assert_eq!(geometry::len(geometry::sub(full[2], full[1])), 1.2);
+    let front = |z: f64| [[-3., z], [3., z], [3., z - 3.], [-3., z - 3.]];
+    let trimmed = |ring: &[Xz]| {
+        let mut p = original.clone();
+        p.end_landings_at(ring).map(|cut| (cut, p))
+    };
+
+    let across = front(-1.);
+    let mut turned = across;
+    turned.reverse();
+    let (cut, p) = trimmed(&across).unwrap();
+    assert!(cut);
+    assert_eq!(trimmed(&turned).unwrap().1, p);
+    let pad = &p.pads[0];
+    assert_eq!(pad.outline[..2], full[..2]);
+    assert_eq!(pad.outline.len(), 4);
+    for q in &pad.outline[2..] {
+        close(q[1], -1., 1e-12);
+    }
+    assert_eq!(pad.world_y, original.pads[0].world_y);
+    // Everything else stays, and a second look finds nothing more to cut.
+    let mut again = p.clone();
+    assert!(!again.end_landings_at(&across).unwrap());
+    again.pads[0].outline.clone_from(&full);
+    assert_eq!(again, original);
+
+    // A slanting wall takes only a corner, 0.3 m along both sides.
+    let slanting = [[1.2, -0.5], [0.2, -1.5], [2.2, -3.5], [3.2, -2.5]];
+    let (_, p) = trimmed(&slanting).unwrap();
+    let rest = &p.pads[0].outline;
+    assert_eq!((rest.len(), &rest[..2]), (5, &full[..2]));
+    let lost = geometry::area(&full).abs() - geometry::area(rest).abs();
+    close(lost, 0.045, 1e-9);
+
+    // Touching or standing further away changes nothing.
+    for z in [-1.2, -1.5] {
+        let (cut, p) = trimmed(&front(z)).unwrap();
+        assert!(!cut);
+        assert_eq!(p, original);
+    }
+    // Control: a house over the stop leaves no landing to stand on.
+    let e = trimmed(&front(-0.7)).unwrap_err();
+    assert_eq!(
+        (e.fault, e.access, e.edge),
+        (Fault::Obstructed, Some(1), Some(0))
+    );
+}
+
+#[test]
 fn an_empty_delivery_does_not_cover_even_a_microscopic_patch() {
     let tiny = [[0., 0.], [0., 0.000001], [0.000001, 0.]];
     let a = site(1, ROAD, &tiny, Level::Local(0.));

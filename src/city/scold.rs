@@ -86,9 +86,28 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     palette: &mut Assets<StandardMaterial>,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
 ) {
-    frame(commands, meshes, materials);
-    lantern(commands, shapes, meshes, materials);
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
+    frame(
+        commands,
+        meshes,
+        materials,
+        #[cfg(test)]
+        lift,
+    );
+    lantern(
+        commands,
+        shapes,
+        meshes,
+        materials,
+        #[cfg(test)]
+        lift,
+    );
+    let axle = AXLE;
+    #[cfg(test)]
+    let axle = axle + Vec3::Y * lift;
 
     // Broad reflections keep the worn bronze and the paler striking ball
     // distinct at street distance. Both take their light from the scene.
@@ -109,7 +128,7 @@ pub(super) fn spawn(
         .spawn((
             Name::new("The Scold headstock"),
             Swing::Headstock,
-            Transform::from_translation(AXLE),
+            Transform::from_translation(axle),
             Visibility::Inherited,
         ))
         .with_children(|stock| {
@@ -209,7 +228,17 @@ fn casting() -> MeshData {
     shell
 }
 
-fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials) {
+fn frame(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    #[cfg(test)] lift: f32,
+) {
+    // The arch's vertices are already in the city's coordinates.
+    let (arch, timbers) = (Transform::IDENTITY, Transform::from_translation(AXLE));
+    #[cfg(test)]
+    let [arch, timbers] =
+        [arch, timbers].map(|pose| pose.with_translation(pose.translation + Vec3::Y * lift));
     let mut stone = MeshData::default();
     add_mouth_arch(
         &mut stone,
@@ -227,7 +256,7 @@ fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMat
         commands,
         &meshes.add(stone.into_mesh()),
         &materials.limestone,
-        Transform::IDENTITY,
+        arch,
         "Bellstand curfew arch",
     );
 
@@ -247,7 +276,7 @@ fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMat
         commands,
         &meshes.add(beams),
         &materials.timber,
-        Transform::from_translation(AXLE),
+        timbers,
         "The Scold bearing timbers",
     );
 }
@@ -257,7 +286,11 @@ fn lantern(
     shapes: &CityMeshes,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
+    #[cfg(test)] lift: f32,
 ) {
+    let wick = LANTERN;
+    #[cfg(test)]
+    let wick = wick + Vec3::Y * lift;
     let mut iron = MeshData::default();
     let mut bar = |at, half| add_oriented_box(&mut iron, at, half, Vec2::X);
     // Fit the hook between the left bearing timber and the hood.
@@ -283,14 +316,14 @@ fn lantern(
         commands,
         &meshes.add(iron.into_mesh()),
         &materials.iron,
-        Transform::from_translation(LANTERN),
+        Transform::from_translation(wick),
         "The Scold lantern cage",
     );
     spawn_mesh_named(
         commands,
         &shapes.pyramid,
         &materials.iron,
-        Transform::from_translation(LANTERN + Vec3::Y * 0.54)
+        Transform::from_translation(wick + Vec3::Y * 0.54)
             .with_rotation(Quat::from_rotation_y(FRAC_PI_4))
             .with_scale(Vec3::new(0.46, 0.30, 0.46)),
         "The Scold lantern hood",
@@ -309,6 +342,6 @@ fn lantern(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_translation(LANTERN).with_scale(Vec3::new(0.48, 0.70, 0.48)),
+        Transform::from_translation(wick).with_scale(Vec3::new(0.48, 0.70, 0.48)),
     ));
 }

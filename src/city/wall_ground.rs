@@ -16,6 +16,7 @@ mod mesh;
 mod passage;
 mod ring;
 mod sides;
+pub(crate) mod stand;
 mod surface;
 #[cfg(test)]
 mod tests;
@@ -27,12 +28,13 @@ use cathedral_sim::street_surface::{EdgeSlot, Pad, StreetSurface, SupportId, Xz}
 
 use super::plan::CityPlan;
 
-pub(crate) use entrance::{Approaches, Gate, GatePlan, GateRequest, Seat};
-pub(crate) use gear::{MovingPart, Volume};
-pub(crate) use passage::{Bar, Barrier, Crossing, Drive, Envelope, GateFit, Opening, Rect, Travel};
+pub(crate) use entrance::{Gate, GatePlan, GateRequest};
+pub(crate) use gear::MovingPart;
+pub(crate) use passage::{Bar, Barrier, Drive, Envelope, GateFit, Opening, Rect, Travel};
 pub(crate) use ring::{Form, Masonry};
 pub(crate) use sides::{Contact, Face, Frontage, Inset, Panel, SolidFit, WalkCap};
-pub(crate) use surface::{Floor, handoff};
+pub(crate) use stand::Skirt;
+pub(crate) use surface::handoff;
 pub(crate) use towers::{TowerChain, TowerChains, TowerFault, TowerSpan};
 
 /// Supplied by the host. A collision footprint's index in an export is never
@@ -101,18 +103,58 @@ pub(crate) struct WallFit {
     pub gates: Vec<GateFit>,
     pub panels: Vec<Panel>,
     pub insets: Vec<Inset>,
+    /// Only where the ground runs on beneath the stone. See [`stand`].
+    pub skirts: Vec<Skirt>,
     pub caps: Vec<WalkCap>,
     pub solids: Vec<SolidFit>,
     pub stats: FitStats,
 }
 
 impl WallFit {
-    pub fn buffer_bytes(&self) -> usize {
-        self.gates.capacity() * size_of::<GateFit>()
-            + self.panels.capacity() * size_of::<Panel>()
-            + self.insets.capacity() * size_of::<Inset>()
-            + self.solids.capacity() * size_of::<SolidFit>()
-            + self.caps.capacity() * size_of::<WalkCap>()
+    fn new(plan: &WallPlan) -> Self {
+        Self {
+            gates: Vec::new(),
+            panels: Vec::new(),
+            insets: Vec::new(),
+            skirts: Vec::new(),
+            caps: Vec::new(),
+            solids: Vec::new(),
+            stats: FitStats {
+                height_samples: plan.height_samples,
+                ..Default::default()
+            },
+        }
+    }
+
+    fn place(&mut self, gate: &GatePlan) {
+        let placed = gate.place();
+        if let Some(store) = placed.store {
+            self.solids.push(store);
+        }
+        if placed.barrier.is_some() {
+            self.stats.leaves += 2;
+            self.stats.barriers += 1;
+        }
+        self.stats.passages += usize::from(gate.opening.is_some());
+        self.gates.push(placed);
+    }
+
+    fn tally(&mut self) {
+        self.stats.static_solids = self.solids.len();
+        self.stats.panel_triangles = self.panels.iter().map(Panel::triangle_count).sum();
+        self.stats.inset_triangles = 2 * self.insets.len();
+        self.stats.skirt_triangles = 2 * self.skirts.len();
+        self.stats.cap_triangles = self
+            .caps
+            .iter()
+            .map(|cap| 8 + 2 * cap.ends.iter().filter(|&&end| end).count())
+            .sum::<usize>()
+            + 2 * self
+                .solids
+                .iter()
+                .filter(|s| matches!(s.part, Part::Tower(_)))
+                .count();
+        self.stats.contacts = self.panels.len();
     }
 
     /// Append to the host's existing material batches before tiling. The host
@@ -139,6 +181,7 @@ pub(crate) struct FitStats {
     pub covered_intervals: usize,
     pub panel_triangles: usize,
     pub inset_triangles: usize,
+    pub skirt_triangles: usize,
     /// Additional walk and tower lid triangles in append_mesh.
     pub cap_triangles: usize,
 }
@@ -271,43 +314,12 @@ pub(super) fn plan(
 }
 
 pub(crate) fn fit(plan: &WallPlan, view: &SurfaceView<'_>) -> Result<WallFit, WallFault> {
-    let mut fit = WallFit {
-        gates: Vec::new(),
-        panels: Vec::new(),
-        insets: Vec::new(),
-        caps: Vec::new(),
-        solids: Vec::new(),
-        stats: FitStats {
-            height_samples: plan.height_samples,
-            ..Default::default()
-        },
-    };
+    let mut fit = WallFit::new(plan);
     for gate in &plan.gates {
         surface::check_gate(gate, view.surface, &mut fit.stats)?;
-        let placed = gate.place();
-        if let Some(store) = placed.store {
-            fit.solids.push(store);
-        }
-        if placed.barrier.is_some() {
-            fit.stats.leaves += 2;
-            fit.stats.barriers += 1;
-        }
-        fit.stats.passages += usize::from(gate.opening.is_some());
-        fit.gates.push(placed);
+        fit.place(gate);
     }
     sides::fit(plan, view, &mut fit)?;
-    fit.stats.static_solids = fit.solids.len();
-    fit.stats.panel_triangles = fit.panels.iter().map(Panel::triangle_count).sum();
-    fit.stats.inset_triangles = 2 * fit.insets.len();
-    fit.stats.cap_triangles = fit
-        .caps
-        .iter()
-        .map(|cap| 8 + 2 * cap.ends.iter().filter(|&&end| end).count())
-        .sum::<usize>()
-        + 2 * fit
-            .solids
-            .iter()
-            .filter(|s| matches!(s.part, Part::Tower(_)))
-            .count();
+    fit.tally();
     Ok(fit)
 }

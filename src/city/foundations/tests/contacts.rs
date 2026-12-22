@@ -207,6 +207,85 @@ fn seams_holes_water_and_links_cannot_be_filled_with_a_house_skirt() {
 }
 
 #[test]
+fn the_ground_may_pass_a_window_limit_beside_the_window_but_not_below_it() {
+    // From -0.4 at station 2 the ground rises evenly to 0.2 at station 4.
+    let s = Section::front();
+    let below = |along| {
+        let mut p = front();
+        p.keep_below(0, along, 0.).unwrap();
+        s.fit(&p)
+    };
+    assert_eq!(below([2.5, 3.]).unwrap(), s.fit(&front()).unwrap());
+    let e = below([2.5, 3.5]).unwrap_err();
+    assert_eq!(
+        (e.fault, e.edge, e.station),
+        (Fault::GroundTooHigh, Some(0), Some(3.5))
+    );
+    let [limit, y] = e.comparison.unwrap();
+    assert_eq!(limit, 0.);
+    close(y, 0.05, 1e-6);
+    close(e.xz.unwrap()[0], 1.5, 1e-12);
+    // No ground touches the second wall, and a stretch has a length.
+    let mut p = front();
+    for (edge, along) in [(1, [1., 2.]), (0, [2., 2.]), (0, [0., f64::NAN])] {
+        let e = p.keep_below(edge, along, 0.).unwrap_err();
+        assert_eq!((e.fault, e.edge), (Fault::InvalidBoundary, Some(edge)));
+    }
+}
+
+#[test]
+fn a_partly_hidden_wall_keeps_its_stations_and_never_hides_its_door() {
+    // Another house covers the middle two metres of the edge.
+    let other = BoundaryKey { id: 24, ..A };
+    let shown = [(A, [[-2., 0.], [-1., 0.]]), (other, [[1., 0.], [2., 0.]])];
+    let mut s = Section::default();
+    s.strip(A, &[[-2., -0.1, 0.], [-1., -0.3, 0.]], false, HOUSE);
+    s.strip(other, &[[1., -0.2, 0.], [2., 0.2, 0.]], false, HOUSE);
+    for chain in &mut s.chains {
+        (chain.parts[0].t0, chain.parts[0].t1) = (0., 1.);
+    }
+    assert!(s.fit(&front()).is_err());
+    let mut p = front();
+    p.show_wall(0, &shown).unwrap();
+    let starts: Vec<_> = p.boundaries.iter().map(|b| (b.key, b.start)).collect();
+    assert_eq!(starts, [(A, 0.), (other, 3.)]);
+    assert_eq!(s.fit(&p).unwrap().faces.len(), 2);
+
+    // A window is measured from the corner of the edge, before or after.
+    p.keep_below(0, [3.2, 3.75], 0.).unwrap();
+    let mut q = front();
+    q.keep_below(0, [3.2, 3.75], 0.).unwrap();
+    q.show_wall(0, &shown).unwrap();
+    assert_eq!(p, q);
+    let e = s.fit(&p).unwrap_err();
+    assert_eq!(
+        (e.fault, e.edge, e.boundary, e.station),
+        (Fault::GroundTooHigh, Some(0), Some(other), Some(3.75))
+    );
+
+    let mut hidden = front();
+    hidden.show_wall(0, &[]).unwrap();
+    assert!(hidden.boundaries.is_empty());
+    let [(_, first), (_, last)] = shown;
+    for wrong in [
+        vec![(A, last), (other, first)],
+        vec![(A, first), (A, last)],
+        vec![(A, [first[1], first[0]])],
+        vec![(A, [[-2., 0.001], first[1]])],
+        vec![(A, [first[0], [2.001, 0.]])],
+    ] {
+        let mut p = front();
+        let e = p.show_wall(0, &wrong).unwrap_err();
+        assert_eq!((e.fault, e.edge), (Fault::InvalidBoundary, Some(0)));
+        assert_eq!(p, front());
+    }
+    assert!(front().show_wall(1, &shown).is_err());
+    let mut entered = plan(&wall_house(&[entrance(door())]), flat(0.)).unwrap();
+    assert!(entered.show_wall(0, &shown).is_err());
+    assert!(entered.show_wall(0, &[(A, [first[0], last[1]])]).is_ok());
+}
+
+#[test]
 fn a_moved_corner_missing_station_or_high_interior_vertex_reports_its_source() {
     let p = front();
     let s = Section::front();

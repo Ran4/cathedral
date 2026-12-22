@@ -20,7 +20,20 @@ pub(super) fn install(app: &mut App) {
     );
 }
 
-pub(super) fn reflected_sky() -> impl Bundle {
+/// The passage is lifted with the tower that it leans on.
+#[cfg(test)]
+fn lifted(pose: Transform, trial: Option<&super::terrain_trial::View>) -> Transform {
+    let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
+    pose.with_translation(pose.translation + Vec3::Y * lift)
+}
+
+pub(super) fn reflected_sky(
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+) -> impl Bundle {
+    let pose =
+        Transform::from_xyz(37.05, 2.81, -163.34).looking_at(vec3(37.05, 0.85, -164.60), Vec3::Y);
+    #[cfg(test)]
+    let pose = lifted(pose, trial);
     // Just below the crown, looking down and inward. Even the outer rays
     // miss the west wall, the open slot by the stairs and the square.
     (
@@ -38,11 +51,18 @@ pub(super) fn reflected_sky() -> impl Bundle {
             contact_shadows_enabled: false,
             ..default()
         },
-        Transform::from_xyz(37.05, 2.81, -163.34).looking_at(vec3(37.05, 0.85, -164.60), Vec3::Y),
+        pose,
     )
 }
 
-pub(super) fn turn_lantern(lip: Vec3) -> impl Bundle {
+/// `lip` is where the lantern mesh puts it, before any lift.
+pub(super) fn turn_lantern(
+    lip: Vec3,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+) -> impl Bundle {
+    let pose = Transform::from_translation(lip).looking_at(vec3(32.88, 4.66, -168.27), Vec3::Y);
+    #[cfg(test)]
+    let pose = lifted(pose, trial);
     // The iron cheeks hide the pane. Cut the beam off above the girder
     // underneath the landing without allocating a shadow map.
     (
@@ -60,7 +80,7 @@ pub(super) fn turn_lantern(lip: Vec3) -> impl Bundle {
             contact_shadows_enabled: false,
             ..default()
         },
-        Transform::from_translation(lip).looking_at(vec3(32.88, 4.66, -168.27), Vec3::Y),
+        pose,
     )
 }
 
@@ -115,7 +135,7 @@ mod tests {
     fn turn_light_reaches_the_first_three_treads_and_stays_above_the_girder() {
         let lip = walking_levels::turn_lantern(&mut MeshData::default(), &mut MeshData::default());
         let mut world = World::new();
-        let turn = world.spawn(turn_lantern(lip));
+        let turn = world.spawn(turn_lantern(lip, None));
         let light = turn.get::<SpotLight>().unwrap();
         let source = turn.get::<Transform>().unwrap();
         assert_eq!(source.translation, lip);
@@ -146,8 +166,8 @@ mod tests {
     fn the_turn_fades_at_dark_and_goes_out_on_a_daytime_load() {
         let mut app = App::new();
         install(&mut app);
-        let turn = app.world_mut().spawn(turn_lantern(Vec3::ZERO)).id();
-        let arch = app.world_mut().spawn(reflected_sky()).id();
+        let turn = app.world_mut().spawn(turn_lantern(Vec3::ZERO, None)).id();
+        let arch = app.world_mut().spawn(reflected_sky(None)).id();
         let other = app.world_mut().spawn(SpotLight::default()).id();
         let original = app.world().get::<SpotLight>(other).unwrap().intensity;
         let mut sky = SmoothedWeather::default();
@@ -192,7 +212,7 @@ mod tests {
     #[test]
     fn the_whole_cone_stays_inside_the_mouth_and_below_the_deck() {
         let mut world = World::new();
-        let arch = world.spawn(reflected_sky());
+        let arch = world.spawn(reflected_sky(None));
         let light = arch.get::<SpotLight>().unwrap();
         let source = arch.get::<Transform>().unwrap();
         let p = source.translation;
@@ -230,7 +250,7 @@ mod tests {
     fn only_the_arch_fades_with_daylight_cloud_and_rain() {
         let mut app = App::new();
         install(&mut app);
-        let arch = app.world_mut().spawn(reflected_sky()).id();
+        let arch = app.world_mut().spawn(reflected_sky(None)).id();
         let other = app.world_mut().spawn(SpotLight::default()).id();
         let original = app.world().get::<SpotLight>(other).unwrap().intensity;
         app.update();

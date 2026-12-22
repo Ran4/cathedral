@@ -233,7 +233,11 @@ fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
 ) {
+    let sill = SILL;
+    #[cfg(test)]
+    let sill = sill + Vec3::Y * trial.map_or(0., |view| view.ground(sill.xz()));
     let paint = materials.add(StandardMaterial {
         perceptual_roughness: 0.86,
         reflectance: 0.22,
@@ -256,7 +260,7 @@ fn spawn(
     commands.spawn((
         Booth,
         batch("The thin ox · Wickmarket", model::stage()),
-        Transform::from_translation(SILL).with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+        Transform::from_translation(sill).with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
         DynamicBarrier {
             half_size: HALF,
             active: false,

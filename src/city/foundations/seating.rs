@@ -188,7 +188,7 @@ impl<'a> Bindings<'a> {
             .ok_or_else(|| err(Fault::InvalidTriangle))?;
         let reversed = xz(*first) != delivered(source[0]);
         let mut pieces = Vec::with_capacity(chain.parts.len());
-        let (mut segment, mut next, mut station) = (0usize, 0., 0.);
+        let (mut segment, mut next, mut station) = (0usize, 0., line.start);
         for k in 0..chain.parts.len() {
             let i = if reversed {
                 chain.parts.len() - 1 - k
@@ -499,6 +499,28 @@ pub fn fit(
                             return Err(at(Fault::GroundTooHigh, j).values(highest, v[1] as f64));
                         }
                     }
+                    // The ground is straight along a part, so its highest
+                    // point below a window is at an end of the shared stretch.
+                    let [from, to] = p.station;
+                    for low in &line.low {
+                        let ends = [low.along[0].max(from), low.along[1].min(to)];
+                        if ends[0] > ends[1] {
+                            continue;
+                        }
+                        for station in ends {
+                            let t = (station - from) / (to - from);
+                            let [a, b] = foot.map(|v| f64::from(v[1]));
+                            let y = a + (b - a) * t;
+                            if y > low.highest {
+                                return Err(FoundationError {
+                                    station: Some(station),
+                                    ..at(Fault::GroundTooHigh, 0)
+                                        .at(lerp(xz(foot[0]), xz(foot[1]), t))
+                                        .values(low.highest, y)
+                                });
+                            }
+                        }
+                    }
                 }
                 let base = plan.shell_world[0] as f32;
                 (foot.map(|[x, y, z]| [x, y.max(base), z]), None, outward)
@@ -518,13 +540,13 @@ pub fn fit(
                 seat.lowest_y = seat.lowest_y.min(y);
                 seat.highest_y = seat.highest_y.max(y);
             }
-            // A lowered door continues through the base. The jambs are
-            // stations on the wall, so a part is either in or beside it.
+            // A door that starts below the shell continues through the base.
+            // The jambs are stations, so a part is either in or beside it.
             let middle = (p.station[0] + p.station[1]) * 0.5;
             if plan.pads.iter().any(|pad| {
                 pad.support == line.key.support
                     && pad.door.is_some_and(|DoorSeat { opening, .. }| {
-                        opening.local_rise < 0.
+                        pad.world_y < plan.shell_world[0] - 1e-6
                             && Some(opening.edge) == line.edge
                             && (middle - f64::from(opening.along)).abs()
                                 < f64::from(opening.width) * 0.5

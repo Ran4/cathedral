@@ -423,7 +423,7 @@ fn review(
     mesh: &StreetSurface,
     walked: &BTreeSet<u32>,
     worst: &mut f64,
-) -> Vec<(u32, Xz, f64)> {
+) -> Vec<(u32, f64)> {
     let mut places: BTreeMap<u32, (usize, f64, f64, Xz)> = BTreeMap::new();
     let mut found = Vec::new();
     for &i in walked {
@@ -434,7 +434,7 @@ fn review(
         let grade = gx.hypot(gz);
         *worst = worst.max(grade);
         if grade > REVIEW {
-            found.push((t.patch, at, grade));
+            found.push((i, grade));
             let place = places.entry(t.patch).or_insert((0, 0., 0., at));
             place.0 += 1;
             place.1 += orient(p[0], p[1], p[2]).abs() * 0.5;
@@ -449,6 +449,45 @@ fn review(
         );
     }
     found
+}
+
+/// The ground may be steeper than the review figure only where the hill itself
+/// is, and no steeper than the hill. Between the corners a flat triangle may
+/// differ from it by a thousandth. On the steep hill the most is 0.0005.
+fn copies_the_hill(hill: &Terrain, p: [Xz; 3], grade: f64) -> bool {
+    let steepest = p
+        .map(|p| {
+            let [_, gx, gz] = hill.sample(p).unwrap();
+            gx.hypot(gz)
+        })
+        .into_iter()
+        .fold(0., f64::max);
+    steepest > REVIEW && grade <= steepest + 0.001
+}
+
+#[test]
+fn a_centimetre_too_much_on_the_steep_hill_is_refused() {
+    let p = [[-170., -217.], [-168., -217.], [-169., -215.25]];
+    let grade = |y: [f64; 3]| {
+        let [u, v] = [1, 2].map(|i| sub(p[i], p[0]));
+        let [a, b] = [1, 2].map(|i| y[i] - y[0]);
+        let d = u[0] * v[1] - v[0] * u[1];
+        ((a * v[1] - b * u[1]) / d).hypot((b * u[0] - a * v[0]) / d)
+    };
+    let hill = Terrain::new(Model::B).unwrap();
+    let y = p.map(|p| hill.sample(p).unwrap()[0]);
+    assert!(grade(y) > REVIEW);
+    assert!(copies_the_hill(&hill, p, grade(y)));
+    for (corner, by) in [(0, -0.01), (1, 0.01), (2, 0.01)] {
+        let mut y = y;
+        y[corner] += by;
+        assert!(!copies_the_hill(&hill, p, grade(y)), "{corner}");
+    }
+    // The same slope has no excuse where the hill is gentler.
+    let other = Terrain::new(Model::A).unwrap();
+    assert!(!copies_the_hill(&other, p, grade(y)));
+    let level = [[0., 0.], [2., 0.], [1., 1.75]];
+    assert!(!copies_the_hill(&hill, level, grade(y)));
 }
 
 #[test]
@@ -603,21 +642,38 @@ fn whole_city_has_one_continuous_top_in_all_profiles() {
             sag.1[0],
             sag.1[1],
         );
-        // B is steeper than the review figure in one place, by Saint Maren.
-        // The calculation beforehand found none elsewhere.
-        for &(id, at, value) in &over {
-            let known = model == Model::B
-                && (-180.0..-160.0).contains(&at[0])
-                && (-226.0..-208.0).contains(&at[1]);
-            if !known {
+        // The hill of B is steeper than the review figure in one place, by
+        // Saint Maren. The number of triangles there and their area are from
+        // the calculation beforehand.
+        let mut copied = (0, 0_f64);
+        for &(i, value) in &over {
+            let t = &mesh.triangles()[i as usize];
+            let p = plan_of(&mesh, t);
+            if copies_the_hill(&field, p, value) {
+                copied.0 += 1;
+                copied.1 += orient(p[0], p[1], p[2]).abs() * 0.5;
+            } else {
                 refused.push(Refusal {
                     what: "unexpected_grade",
-                    id,
-                    at,
+                    id: t.patch,
+                    at: middle(p),
                     value,
                     limit: REVIEW,
                 });
             }
+        }
+        let wanted = match model {
+            Model::B => (175, 299.5),
+            _ => (0, 0.),
+        };
+        if copied.0 != wanted.0 || (copied.1 - wanted.1).abs() > 0.1 {
+            refused.push(Refusal {
+                what: "steep_hill",
+                id: copied.0,
+                at: [-170., -217.],
+                value: copied.1,
+                limit: wanted.1,
+            });
         }
         list(&label, &refused);
         total.append(&mut refused);

@@ -325,11 +325,13 @@ fn first_hit(
     from: Vec3,
     to: Vec3,
     heights: (f64, f64),
-    walking: bool,
+    walking: Option<DVec2>,
 ) -> Option<Contact> {
     let (a, b) = interval;
     let (y0, y1) = heights;
-    let mut first = scene.sweep_solids(from, to - from, scratch);
+    let way = walking.map_or((to - from).xz(), |d| d.as_vec2());
+    let walking = walking.is_some();
+    let mut first = scene.sweep_solids(from, to - from, way, scratch);
     if walking && first.is_some_and(|c| c.normal.y > 0. && c.time >= 1.) {
         first = None;
     }
@@ -367,7 +369,7 @@ pub(super) struct Leg {
 pub(super) fn air(scene: &Scene<'_>, at: Vec3, delta: Vec3, scratch: &mut Scratch) -> Leg {
     let to = at + delta;
     let heights = (f64::from(at.y), f64::from(to.y));
-    if let Some(hit) = first_hit(scene, scratch, (0., 1.), at, to, heights, false) {
+    if let Some(hit) = first_hit(scene, scratch, (0., 1.), at, to, heights, None) {
         Leg {
             position: at + (to - at) * hit.time,
             time: hit.time,
@@ -462,7 +464,7 @@ pub(super) fn walk(
         let y1 = p.line.at(b);
         let from = position(a, y0);
         let to = position(b, y1);
-        if let Some(mut contact) = first_hit(scene, scratch, (a, b), from, to, (y0, y1), true) {
+        if let Some(mut contact) = first_hit(scene, scratch, (a, b), from, to, (y0, y1), Some(d)) {
             let t = a + (b - a) * f64::from(contact.time);
             let stop = position(t, p.line.at(t));
             contact.time = t as f32;

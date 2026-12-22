@@ -1,7 +1,7 @@
 use super::*;
 
 mod city;
-mod g2t;
+mod margin;
 
 const STREET: SupportId = SupportId(3);
 const HIGH: SupportId = SupportId(11);
@@ -429,6 +429,58 @@ fn partner_is_reciprocal_permission_is_directed_and_step_is_measurable() {
     );
 }
 
+/// Four square metres of level ground at zero, with two metres to blend over.
+const PAD: Pad<'static> = Pad {
+    id: 1032,
+    support: STREET,
+    xz: &[[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]],
+    world_y: 0.,
+    blend_m: 2.,
+};
+
+fn with_pads(
+    pads: &[Pad<'_>],
+    spacing: f64,
+    sample: impl Fn(Xz) -> Option<[f64; 3]>,
+) -> Result<StreetSurface, SurfaceError> {
+    StreetSurface::build(
+        &StreetInput {
+            patches: &[ground(1, &ONE, spacing)],
+            edges: &[border(1, &OUTER, EdgeKind::Limit)],
+            pads,
+            links: &[],
+        },
+        sample,
+    )
+}
+
+#[test]
+fn ordinary_blends_fade_evenly_and_overlap_by_their_weights() {
+    // Half of the difference is left halfway out, and nothing at the end.
+    let s = with_pads(&[PAD], 0.5, |[x, _]| Some([0.5 * x - 0.875, 0.5, 0.])).unwrap();
+    for (x, y) in [(1., 0.), (2., 0.0625), (3., 0.625)] {
+        assert_eq!(point(&s, [x, 0.]).world_y, y);
+    }
+    let other = Pad {
+        id: 1046,
+        world_y: 1.5,
+        xz: &[[2., -1.], [3., -1.], [3., 1.], [2., 1.]],
+        ..PAD
+    };
+    for pads in [[PAD, other], [other, PAD]] {
+        let s = with_pads(&pads, 0.25, |_| Some([0.; 3])).unwrap();
+        // Weights 7/8 and 5/8, normalized by 12/8.
+        assert_eq!(point(&s, [1.25, 0.]).world_y, 0.625);
+    }
+}
+
+#[test]
+fn two_pads_with_one_key_fail_before_sampling() {
+    let twice = with_pads(&[PAD, PAD], 1., |_| panic!("sampled a rejected key")).unwrap_err();
+    assert_eq!(twice.kind, ErrorKind::DuplicateId);
+    assert_eq!((twice.support, twice.pad), (Some(STREET), Some(PAD.id)));
+}
+
 #[test]
 fn malformed_domain_precision_and_nonfinite_data_fail_at_source() {
     let missing = single(&OUTER, 1., |q| if q == [0., 0.] { None } else { slope(q) }).unwrap_err();
@@ -561,10 +613,6 @@ fn sample_pilot([x, z]: Xz, h: [f64; 5]) -> Option<[f64; 3]> {
 }
 
 fn pilot(h: [f64; 5], spacing: f64) -> StreetSurface {
-    pilot_with(h, spacing, approach::Selection::Standard)
-}
-
-fn pilot_with(h: [f64; 5], spacing: f64, selection: approach::Selection) -> StreetSurface {
     // Measured XZ at the two frontages, 1.45 m across and 1.25 m out.
     let f82 = [
         [-316.82379881, -98.42160829],
@@ -676,7 +724,7 @@ fn pilot_with(h: [f64; 5], spacing: f64, selection: approach::Selection) -> Stre
         ground(445, &west_refs, spacing * 1.5),
         ground(31, &cut_refs, spacing),
     ];
-    build::build(
+    StreetSurface::build(
         &StreetInput {
             patches: &patches,
             edges: &edges,
@@ -684,7 +732,6 @@ fn pilot_with(h: [f64; 5], spacing: f64, selection: approach::Selection) -> Stre
             links: &[],
         },
         |q| sample_pilot(q, h),
-        selection,
     )
     .unwrap()
 }
@@ -938,502 +985,4 @@ fn adjacent_arms_at_555_are_one_surface_even_without_a_graph_shortcut() {
         );
     }
     assert!(grade.abs() < 0.06);
-}
-
-// Keep the original suite intact so that the host can select this comparison
-// separately. All fixtures are local analytic fields at measured frontage XZ.
-mod g2 {
-    use super::*;
-    use geometry::{dot, length, lerp, sub};
-
-    fn maximum(mesh: &StreetSurface, support: SupportId) -> f64 {
-        mesh.triangles()
-            .iter()
-            .enumerate()
-            .filter(|(_, tri)| tri.support == support)
-            .map(|(i, tri)| {
-                let [a, b, c] = tri
-                    .corners
-                    .map(|k| geometry::plan(mesh.vertices()[k as usize]));
-                let centre = lerp(lerp(a, b, 0.5), c, 1. / 3.);
-                length(mesh.hit_on(i as u32, centre).unwrap().gradient)
-            })
-            .fold(0., f64::max)
-    }
-
-    fn flat_box(pads: &[Pad<'_>], grade: f64, spacing: f64) -> StreetSurface {
-        let ring = [[-4., -1.], [4., -1.], [4., 1.], [-4., 1.], [-4., -1.]];
-        build::build(
-            &StreetInput {
-                patches: &[ground(1, &ONE, spacing)],
-                edges: &[border(1, &ring, EdgeKind::Limit)],
-                pads,
-                links: &[],
-            },
-            |[x, _]| Some([-3. + grade * x, grade, 0.]),
-            approach::Selection::OriginalG2,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn signed_approach_preserves_the_existing_rise_without_overshoot() {
-        let mut pad = Pad {
-            id: 1,
-            support: STREET,
-            xz: &[[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]],
-            world_y: -3.,
-            blend_m: 2.,
-        };
-        for grade in [-0.06, 0.06] {
-            let mesh = flat_box(&[pad], grade, 0.25);
-            // 18 cm over the two free metres. A direct blend into the
-            // rising ground instead reaches 14.25% on the last 25 cm.
-            close(maximum(&mesh, STREET), 0.09, 2e-6);
-            for s in [-1., 1.] {
-                for (x, rise) in [
-                    (0.8, 0.),
-                    (1., 0.),
-                    (1.5, 0.75),
-                    (2., 1.5),
-                    (3., 3.),
-                    (3.9, 3.9),
-                ] {
-                    close(
-                        point(&mesh, [s * x, 0.37]).world_y,
-                        -3. + s * grade * rise,
-                        3e-7,
-                    );
-                }
-            }
-            certify(&mesh);
-        }
-        // Opposing gradients and gradients steeper than the remaining gap
-        // must never push a sample beyond either of the two supplied levels.
-        pad.world_y = -2.9;
-        let mesh = flat_box(&[pad], 0.04, 0.25);
-        close(point(&mesh, [2., 0.]).world_y, -2.91, 3e-7);
-        close(point(&mesh, [2.75, 0.]).world_y, -2.89, 3e-7);
-        let same = flat_box(&[pad], 0., 0.25);
-        close(point(&same, [2., 0.]).world_y, -2.95, 3e-7);
-    }
-
-    #[test]
-    fn neighbouring_aprons_do_not_pull_a_locked_corner_off_its_level() {
-        let a = Pad {
-            id: 1,
-            support: STREET,
-            xz: &[[-2., -1.], [0., -1.], [0., 1.], [-2., 1.]],
-            world_y: -3.,
-            blend_m: 2.,
-        };
-        let b = Pad {
-            id: 2,
-            xz: &[[1., -1.], [2., -1.], [2., 1.], [1., 1.]],
-            world_y: -2.90,
-            ..a
-        };
-        let mesh = flat_box(&[a, b], 0., 0.0625);
-        let rev = flat_box(&[b, a], 0., 0.0625);
-        assert_eq!(mesh.vertices(), rev.vertices());
-        assert_eq!(mesh.triangles(), rev.triangles());
-        close(point(&mesh, [0., 0.]).world_y, -3., 1e-7);
-        close(point(&mesh, [1., 0.]).world_y, -2.90, 1e-7);
-        let x = 0.0625;
-        let left = (2. - x) / x;
-        let right = (1. + x) / (1. - x);
-        close(
-            point(&mesh, [x, 0.]).world_y,
-            -3. + 0.10 * right / (1. + left + right),
-            3e-7,
-        );
-        assert!(point(&mesh, [1. - x, 0.]).world_y > -2.91);
-    }
-
-    #[test]
-    fn concave_apron_has_no_arbitrary_gradient_at_the_bisector() {
-        let mut polygon = [
-            [-1., -1.],
-            [1., -1.],
-            [1., 0.],
-            [0., 0.],
-            [0., 1.],
-            [-1., 1.],
-        ];
-        let build = |xz: &[Xz]| {
-            flat_box(
-                &[Pad {
-                    id: 1,
-                    support: STREET,
-                    xz,
-                    world_y: -3.,
-                    blend_m: 2.,
-                }],
-                0.06,
-                0.25,
-            )
-        };
-        let mesh = build(&polygon);
-        polygon.reverse();
-        let reversed = build(&polygon);
-        // The inner corner has two equally close projections here.
-        // A 3 cm gap at one quarter of the transition gives 7.5 mm.
-        for surface in [&mesh, &reversed] {
-            close(point(surface, [0.5, 0.5]).world_y, -2.9925, 3e-7);
-            close(point(surface, [0.5, -0.5]).world_y, -3., 1e-7);
-        }
-    }
-
-    #[derive(Clone, Copy)]
-    struct Frontage {
-        id: u32,
-        stop: Xz,
-        wall: [Xz; 2],
-        depth: [f64; 2],
-        // Regional tangent planes at the 30 cm sample. No terrain import.
-        probe: Xz,
-        a: [f64; 3],
-        b: [f64; 3],
-        trial: [f64; 2],
-    }
-
-    const PILOT: [Frontage; 3] = [
-        Frontage {
-            id: 1032,
-            stop: [-317.625, -97.625],
-            wall: [
-                [-312.29327392578125, -98.16991424560547],
-                [-322.8020935058594, -98.75373840332031],
-            ],
-            depth: [1.210840681; 2],
-            probe: [-317.5643005371094, -98.16228485107422],
-            a: [1.591646681, 0.063962987, 0.003865412],
-            b: [2.080295874, 0.103879493, 0.006060224],
-            trial: [1.64; 2],
-        },
-        Frontage {
-            id: 1043,
-            stop: [-313.625, -74.125],
-            wall: [
-                [-309.603515625, -74.59212493896484],
-                [-317.4491271972656, -75.02798461914062],
-            ],
-            depth: [1.060487368, 1.20],
-            probe: [-313.5429382324219, -74.5105209350586],
-            a: [1.807511846, 0.063722567, -0.008831001],
-            b: [2.453370267, 0.104407668, -0.010881616],
-            // Surface limits only. Neither meets the foundation minimum.
-            trial: [1.852548652, 1.846144398],
-        },
-        Frontage {
-            id: 1046,
-            stop: [-278.375, -95.625],
-            wall: [
-                [-272.7771911621094, -96.15055847167969],
-                [-283.9698181152344, -96.65931701660156],
-            ],
-            depth: [1.146852186, 1.20],
-            probe: [-278.3871154785156, -96.1052474975586],
-            a: [2.8, 0., 0.],
-            b: [4.05, 0., 0.],
-            trial: [2.8; 2],
-        },
-    ];
-
-    #[derive(Clone, Copy, Debug)]
-    enum Field {
-        N,
-        A,
-        B,
-        Crossfall,
-        Saddle,
-    }
-    fn moved(q: Xz, d: Xz, step: f64) -> Xz {
-        [q[0] + step * d[0], q[1] + step * d[1]]
-    }
-
-    // Two patches meet at the edge of the road (or yard at 1043).
-    // The upper support overlaps both the door and the foot in plan.
-    fn frontage(
-        f: Frontage,
-        w: usize,
-        field: Field,
-        pitch: f64,
-        forced: Option<(f64, f64)>,
-    ) -> (StreetSurface, f64) {
-        frontage_with(f, w, field, pitch, forced, approach::Selection::OriginalG2)
-    }
-
-    fn frontage_with(
-        f: Frontage,
-        w: usize,
-        field: Field,
-        pitch: f64,
-        forced: Option<(f64, f64)>,
-        selection: approach::Selection,
-    ) -> (StreetSurface, f64) {
-        let [a, b] = f.wall;
-        let delta = sub(b, a);
-        let d = delta.map(|v| v / length(delta));
-        let out = [d[1], -d[0]];
-        let mid = lerp(a, b, 0.5);
-        let half = [1.450000048, 1.6][w] * 0.5;
-        let p = moved(mid, d, -half);
-        let q = moved(mid, d, half);
-        let pad = [p, q, moved(q, out, f.depth[w]), moved(p, out, f.depth[w])];
-
-        let sample = |xz: Xz| -> [f64; 3] {
-            match field {
-                Field::N => [0.; 3],
-                Field::A | Field::B => {
-                    let [y, gx, gz] = if matches!(field, Field::A) { f.a } else { f.b };
-                    [y + dot([gx, gz], sub(xz, f.probe)), gx, gz]
-                }
-                Field::Crossfall | Field::Saddle => {
-                    let s = dot(d, sub(xz, mid));
-                    let t = dot(out, sub(xz, mid));
-                    let (y, g, h) = if matches!(field, Field::Crossfall) {
-                        (2. + 0.01 * s + 0.055 * t, 0.01, 0.055)
-                    } else {
-                        (2. + 0.015 * s * (t - 1.6), 0.015 * (t - 1.6), 0.015 * s)
-                    };
-                    let [gx, gz] = moved(d.map(|v| v * g), out, h);
-                    [y, gx, gz]
-                }
-            }
-        };
-        let reference = if matches!(field, Field::A) {
-            f.trial[w]
-        } else {
-            sample(f.probe)[0]
-        };
-        let (level, blend_m) = forced.unwrap_or((reference, 2.));
-        let apron = Pad {
-            id: f.id,
-            support: STREET,
-            xz: &pad,
-            world_y: level,
-            blend_m,
-        };
-        let (den, start, knot) = if f.id == 1032 {
-            (18., -331., -322.)
-        } else {
-            (22., -286., -279.)
-        };
-        let axis = |x: f64| -91. + (x + 290.5) / den;
-        let yard = f.id == 1043;
-        let seam = [b, a].map(|[x, z]| {
-            [
-                x,
-                if yard {
-                    z + 1.7 / out[1]
-                } else {
-                    axis(x) - 4.25 * 1_f64.hypot(1. / den)
-                },
-            ]
-        });
-        let front = [seam[1], a, p, q, b, seam[0]];
-        let mut back = vec![seam[0]];
-        if yard {
-            back.extend([b, a].map(|[x, z]| [x, z + 5.95 / out[1]]));
-        } else {
-            back.extend([b[0], knot, a[0]].map(|x| [x, axis(x)]));
-        }
-        back.push(seam[1]);
-        // Use the same crown function on both sides, including at H=0.
-        // On the wall side the width clips the rise to zero.
-        let centre = [start, knot, a[0] + 1.].map(|x| Station {
-            xz: [x, axis(x)],
-            half_width_m: 4.25,
-            crown_m: if x == start { 0. } else { 0.051 },
-        });
-        let profile = if !yard && matches!(field, Field::N | Field::A | Field::B) {
-            Profile::Street { centre: &centre }
-        } else {
-            Profile::Ground
-        };
-        let [x, z] = f.stop;
-        let upper = [
-            [x - 0.75, z - 0.75],
-            [x + 0.75, z - 0.75],
-            [x + 0.75, z + 0.75],
-            [x - 0.75, z + 0.75],
-            [x - 0.75, z - 0.75],
-        ];
-        let inner = [EdgeRef::forward(1), EdgeRef::forward(2)];
-        let outer = [EdgeRef::reversed(2), EdgeRef::forward(3)];
-        let deck = [EdgeRef::forward(4)];
-        let mesh = build::build(
-            &StreetInput {
-                patches: &[
-                    Patch {
-                        profile,
-                        ..ground(1, &inner, pitch)
-                    },
-                    Patch {
-                        profile,
-                        ..ground(2, &outer, pitch * 1.5)
-                    },
-                    Patch {
-                        profile: Profile::Level {
-                            world_y: level + 4.25,
-                        },
-                        support: HIGH,
-                        ..ground(3, &deck, 2.)
-                    },
-                ],
-                edges: &[
-                    border(1, &front, EdgeKind::Wall),
-                    border(2, &seam, EdgeKind::Seam),
-                    border(3, &back, EdgeKind::Limit),
-                    border(4, &upper, EdgeKind::Drop),
-                ],
-                pads: &[apron],
-                links: &[],
-            },
-            |q| Some(sample(q)),
-            selection,
-        )
-        .unwrap();
-        (mesh, level)
-    }
-
-    #[test]
-    fn measured_frontages_and_an_independent_upper_floor() {
-        for f in PILOT {
-            for w in 0..2 {
-                for (field, limit) in [(Field::N, 0.03), (Field::A, 0.13), (Field::B, 0.17)] {
-                    let (mesh, y) = frontage(f, w, field, 0.5, None);
-                    certify(&mesh);
-                    assert!(mesh.links().is_empty());
-                    assert_eq!(mesh.stats().height_samples + 4, mesh.vertices().len());
-                    let join = mesh.boundary(STREET, 2).unwrap();
-                    assert!(join.parts.len() > 30);
-                    assert!(
-                        join.parts
-                            .iter()
-                            .all(|p| p.forward.is_some() && p.reverse.is_some())
-                    );
-                    for dx in [-0.352, 0., 0.352] {
-                        for dz in [-0.352, 0., 0.352] {
-                            let q = [f.stop[0] + dx, f.stop[1] + dz];
-                            close(point(&mesh, q).world_y, y, 2e-6);
-                            close(mesh.point_on(HIGH, q).unwrap().world_y, y + 4.25, 1e-6);
-                        }
-                    }
-                    let grade = maximum(&mesh, STREET);
-                    eprintln!(
-                        "G2 door {} width {} {field:?} |grad|={grade:.6} {:?}",
-                        f.id,
-                        [1.45, 1.60][w],
-                        mesh.stats()
-                    );
-                    assert!(grade < limit);
-                    if f.id == 1032 && matches!(field, Field::A) {
-                        assert!(grade > 0.11);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn crossfall_and_saddle_keep_short_seam_intervals() {
-        for f in PILOT {
-            for w in 0..2 {
-                for pitch in [1., 0.5, 0.25] {
-                    let (crossfall, _) = frontage(f, w, Field::Crossfall, pitch, None);
-                    let (saddle, _) = frontage(f, w, Field::Saddle, pitch, None);
-                    assert_eq!(crossfall.triangles(), saddle.triangles());
-                    let join = saddle.boundary(STREET, 2).unwrap();
-                    let mut shortest = f64::INFINITY;
-                    for (ids, part) in join.corners.windows(2).zip(&join.parts) {
-                        let corner = |i: u32| geometry::plan(saddle.vertices()[i as usize]);
-                        let a = corner(ids[0]);
-                        let b = corner(ids[1]);
-                        shortest = shortest.min(length(sub(a, b)));
-                        let q = lerp(a, b, 0.5);
-                        let hit = |s: EdgeSlot| saddle.hit_on(s.triangle, q).unwrap().world_y;
-                        close(hit(part.forward.unwrap()), hit(part.reverse.unwrap()), 1e-9);
-                    }
-                    assert!(shortest > 0.);
-                    if f.id == 1043 && w == 0 && pitch == 0.25 {
-                        assert!((0.001..0.0013).contains(&shortest));
-                    }
-                    assert!(maximum(&crossfall, STREET) < 0.10);
-                    assert!(maximum(&saddle, STREET) < 0.115);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn short_approach_to_the_forced_foundation_at_1043_remains_steep() {
-        // On the B tangent plane this adverse case grows from about 54%
-        // with a direct blend to about 60%. Report, do not move the core.
-        let f = PILOT[1];
-        let (mesh, y) = frontage(f, 1, Field::B, 0.25, Some((2.719188704, 1.)));
-        close(point(&mesh, f.stop).world_y, y, 2e-7);
-        let peak = maximum(&mesh, STREET);
-        assert!((0.59..0.61).contains(&peak));
-        eprintln!(
-            "G2 door 1043 short approach |grad|={peak:.6} {:?}",
-            mesh.stats()
-        );
-    }
-
-    pub(super) fn forced_courtyard(selection: approach::Selection) -> f64 {
-        let f = PILOT[1];
-        let (mesh, y) = frontage_with(f, 1, Field::B, 0.25, Some((2.719188704, 1.)), selection);
-        close(point(&mesh, f.stop).world_y, y, 2e-7);
-        close(mesh.point_on(HIGH, f.stop).unwrap().world_y, y + 4.25, 1e-6);
-        maximum(&mesh, STREET)
-    }
-
-    #[test]
-    fn both_door_visits_and_the_return_to_the_cartway_are_continuous() {
-        // The intermediate nodes of each of these eight runs are collinear
-        // and equally spaced. This is a player walk, distinct from Tam Rud.
-        let p29 = [-335.875, -93.625];
-        let p30 = [-290.375, -91.125];
-        let runs = [
-            (p29, 5),
-            (PILOT[0].stop, 5),
-            (p29, 5),
-            (p30, 12),
-            (PILOT[2].stop, 4),
-            (p30, 4),
-            ([-213.375, -87.625], 20),
-            ([-213.375, -63.125], 7),
-        ];
-        for h in [
-            [0.; 5],
-            [0.8, 2.8, 5.3, 1.458844, 5.501367],
-            [0.8, 4.05, 8.1, 2.769029, 8.280973],
-        ] {
-            let mesh = pilot_with(h, 1., approach::Selection::OriginalG2);
-            let mut last = [-353.375, -94.625];
-            let mut edges = 0;
-            let mut metres = 0.;
-            for (end, count) in runs {
-                let v = sub(end, last);
-                let d = length(v);
-                let tangent = v.map(|q| q / d);
-                let right = [-tangent[1], tangent[0]];
-                for i in 0..=count * 32 {
-                    let t = i as f64 / (count * 32) as f64;
-                    let hit = point(&mesh, lerp(last, end, t));
-                    let back = point(&mesh, lerp(end, last, 1. - t));
-                    close(hit.world_y, back.world_y, 1e-8);
-                    assert!(dot(hit.gradient, tangent).abs() < 0.25);
-                    assert!(dot(hit.gradient, right).abs() < 0.25);
-                }
-                last = end;
-                edges += count;
-                metres += d;
-            }
-            assert_eq!(edges, 62);
-            close(metres, 227.675122132, 1e-8);
-        }
-    }
 }

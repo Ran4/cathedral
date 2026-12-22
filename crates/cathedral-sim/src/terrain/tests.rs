@@ -1,6 +1,6 @@
 use super::*;
 
-const ALL: [Profile; 3] = [Profile::Flat, Profile::A, Profile::B];
+const ALL: [Profile; 4] = [Profile::Flat, Profile::A, Profile::B, Profile::City];
 
 fn check(terrain: &Terrain, xz: [f64; 2], expected: [f64; 3]) {
     let actual = terrain.sample(xz).unwrap();
@@ -73,10 +73,10 @@ fn closed_domain_and_missing_ground() {
 fn planes_signed_offsets_and_stencil_limits() {
     let origin = [-15.0; 2];
     let domain = [-8.0, 8.0];
-    assert!(covers(domain, origin[0], 7));
-    assert!(!covers(domain, origin[0], 6));
-    assert!(!covers([-10.01, 8.0], origin[0], 7));
-    assert!(!covers([-8.0, 10.0], origin[0], 7));
+    assert!(covers(domain, origin[0], SPACING, 7));
+    assert!(!covers(domain, origin[0], SPACING, 6));
+    assert!(!covers([-10.01, 8.0], origin[0], SPACING, 7));
+    assert!(!covers([-8.0, 10.0], origin[0], SPACING, 7));
 
     // H = 3 + 0.04 X - 0.02 Z. Linear precision of the production
     // evaluator means control values on this plane reproduce the plane.
@@ -92,8 +92,8 @@ fn planes_signed_offsets_and_stencil_limits() {
         [-5.0, 2.0],
         [0.125, -7.75],
     ] {
-        assert_eq!(evaluate(&flat, origin, xz), [3.0, 0.0, 0.0]);
-        let [h, dx, dz] = evaluate(&plane, origin, xz);
+        assert_eq!(evaluate(&flat, origin, SPACING, xz), [3.0, 0.0, 0.0]);
+        let [h, dx, dz] = evaluate(&plane, origin, SPACING, xz);
         assert!((h - (3.0 + 0.04 * xz[0] - 0.02 * xz[1])).abs() < 1e-13);
         assert!((dx - 0.04).abs() < 1e-13);
         assert!((dz + 0.02).abs() < 1e-13);
@@ -103,12 +103,12 @@ fn planes_signed_offsets_and_stencil_limits() {
             assert!((-tz * dx + tx * dz + sign * 0.044).abs() < 1e-13);
         }
     }
-    assert!((evaluate(&plane, origin, [5.0, -2.0])[0] - 3.24).abs() < 1e-13);
+    assert!((evaluate(&plane, origin, SPACING, [5.0, -2.0])[0] - 3.24).abs() < 1e-13);
     // Height alone cannot flag a different walk layer or door policy.
     for mm in [-110_i16, 0, 79, 81, 110, 990, 991] {
         let pad = [[mm; 7]; 7];
         assert_eq!(
-            evaluate(&pad, origin, [4.1, -3.2]),
+            evaluate(&pad, origin, SPACING, [4.1, -3.2]),
             [f64::from(mm) / 1000.0, 0.0, 0.0]
         );
     }
@@ -140,7 +140,7 @@ fn route_readings(profile: Profile) {
         let value = match profile {
             Profile::A => a,
             Profile::B => b,
-            Profile::Flat => unreachable!(),
+            Profile::Flat | Profile::City => unreachable!(),
         };
         check(&terrain, xz, value);
     };

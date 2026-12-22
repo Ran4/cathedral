@@ -1,6 +1,6 @@
-//! The wharf walk. The same player, clock and sweep as the street trial, on
-//! the two supports the quay owner delivers and the links between them. The
-//! owner keeps the parts, the steering and every expected value.
+//! The wharf walk. The game's own player and clock with the sweep of the new
+//! ground, on the two supports the quay owner delivers and the links between
+//! them. The owner keeps the parts, the steering and every expected value.
 use super::*;
 use cathedral_sim::street_surface::{SurfaceHit, Xz};
 
@@ -202,12 +202,13 @@ impl Walker {
         let mut app = fixed_app();
         app.insert_resource(Trial {
             street: ground.street,
+            reach: reach(ground.street),
             bindings,
             scratch: g::Scratch::default(),
             proof,
             active,
             foot,
-            quay: Some(ground.keys),
+            quay: ground.keys,
             free: false,
             tick: 0,
             last: None,

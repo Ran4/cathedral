@@ -5,17 +5,21 @@
 //! f32. No height in this module identifies a layer or decides who may step up.
 //! A query uses exactly one named support and the delivered corners widened to f64.
 
-mod approach;
 mod build;
 mod cdt;
 pub mod city;
 mod fill;
 mod geometry;
+mod margin;
+mod ramp;
 mod sweep;
 mod topology;
 
 #[cfg(test)]
 mod tests;
+
+pub use margin::{Margin, Platform};
+pub use ramp::CutRamp;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -96,6 +100,19 @@ pub enum Profile<'a> {
     Street {
         centre: &'a [Station],
     },
+    /// Ground raised by a margin, which comes down to the street at its feet.
+    Raised {
+        margin: &'a Margin,
+    },
+    /// A ramp cut into a margin, straight up from the street at `from` to
+    /// whatever height the margin has at `to`. Use the same margin on both
+    /// sides of the open end, so that they agree also where another opening
+    /// lowers it. Bound the patch like a Ramp.
+    Climb {
+        from: Xz,
+        to: Xz,
+        margin: &'a Margin,
+    },
     /// An independent absolute surface, e.g. a deck outside the ground domain.
     Level {
         world_y: f64,
@@ -123,16 +140,6 @@ pub struct Pad<'a> {
     pub world_y: f64,
     /// Permitted distance outside the polygon for blending back to the profile.
     pub blend_m: f64,
-}
-
-/// Explicit, local alternatives to the ordinary pad blend. Both use the same
-/// matched cuts. Neither changes the input polygon, its level or its reach.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Approach {
-    /// Keep the bounded part of the terrain rise along the approach.
-    G2,
-    /// Fade that contribution to zero on arrival at the level core.
-    G2t,
 }
 
 /// A directed permission between two coincident XZ polylines. The two
@@ -289,7 +296,7 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, approach::Selection::Standard)
+        build::build(input, height, build::Division::Swept)
     }
 
     /// Build large ground from many patches. The heights are those of
@@ -301,31 +308,22 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, approach::Selection::Even)
+        build::build(input, height, build::Division::Even { gentle: false })
     }
 
-    /// Compare one isolated approach, identified by both keys. Set its
-    /// permitted reach on the input pad. A zero reach keeps the ordinary
-    /// surface. The blend can cross material seams and meet the straight
-    /// wall backing the pad. It must clear other pads and their blends,
-    /// exposed openings, wall returns and unrelated limits on that support.
-    /// A missing key or a non-isolated approach returns InvalidPad. Existing
-    /// input errors (including globally duplicate pad IDs) retain their kinds.
-    /// The reach limits changed corner heights. Interpolation on incident
-    /// triangles and contacts under a wide body can extend beyond that reach.
-    /// Triangle and corner indices are local to the resulting build.
-    pub fn build_with_approach(
+    /// As `build_even`, but the blend of a pad takes the step at the nearest
+    /// point of its edge, not the difference at the point itself. On an even
+    /// slope s with a step h at the edge the ground beside the pad is then no
+    /// steeper than s + h / blend, against 2 s + h / blend. Two blends may
+    /// overlap. The surface still meets each pad at its own height. Spacing is
+    /// refined to a third of the blend.
+    ///
+    /// `height` is also asked at the edges of the pads.
+    pub fn build_gentle(
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
-        support: SupportId,
-        pad_id: u32,
-        approach: Approach,
     ) -> Result<Self, SurfaceError> {
-        build::build(
-            input,
-            height,
-            approach::Selection::One(support, pad_id, approach),
-        )
+        build::build(input, height, build::Division::Even { gentle: true })
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {

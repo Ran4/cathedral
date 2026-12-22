@@ -338,6 +338,7 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
                 Model::A => 0.613701,
                 Model::B => 1.000747,
                 Model::Flat => -0.118922,
+                Model::City => unreachable!(),
             },
         );
     }
