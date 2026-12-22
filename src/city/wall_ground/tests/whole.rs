@@ -169,13 +169,22 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
         let datum = f64::from(gate.datum_y);
         out.check("gate order", id, (id == seat.gate).into(), [1.; 2]);
         let area = Rect::bounds(&seat.seat.ring_xz);
+        // The street has a hole for each of its towers, and in there no ground is level.
+        let own = |body: &&Masonry| matches!(body.part, Part::Flank(gate, _) if gate == id);
+        let towers: Vec<_> = plan.masonry.iter().filter(own).collect();
+        let in_a_tower = |x: f64, z: f64| {
+            let point = square([x, z], 0.01);
+            towers.iter().any(|body| body.margin(point).unwrap() <= 0.)
+        };
         let level = |out: &mut Audit, what, area: Rect, limits| {
             let [nx, nz] = [0, 1].map(|k| ((area.max[k] - area.min[k]) * 2.).ceil() as usize);
             for i in 0..=nx {
                 for j in 0..=nz {
                     let x = area.min[0] + (area.max[0] - area.min[0]) * i as f64 / nx as f64;
                     let z = area.min[1] + (area.max[1] - area.min[1]) * j as f64 / nz as f64;
-                    out.check(what, (id, x, z), land(x, z) - datum, limits);
+                    if !in_a_tower(x, z) {
+                        out.check(what, (id, x, z), land(x, z) - datum, limits);
+                    }
                 }
             }
         };
