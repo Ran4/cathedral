@@ -1040,7 +1040,7 @@ fn build_ground_context(
     #[cfg(test)]
     let serle = trial
         .filter(|view| view.is_town())
-        .map(|view| quay_ground::Serle::new(&|at| view.ground(at)));
+        .map(|view| quay_ground::Serle::new(&|at| view.terrain(at)[0]));
     #[cfg(test)]
     let west = serle.as_ref().map_or(west, |_| terrain_trial::BANK_X);
     spawn_batch(
