@@ -41,8 +41,11 @@ use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
 #[cfg(test)]
 mod ground_support;
+mod solid_list;
 #[cfg(test)]
 pub(crate) mod terrain_trial;
+
+use solid_list::{Footprint, Near, SolidList};
 
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
@@ -249,8 +252,8 @@ pub(crate) struct DynamicBarrier {
 /// floors, walls, and stairs, or convex vertical prisms for rotated footprints.
 #[derive(Resource, Debug, Default)]
 pub struct CollisionWorld {
-    boxes: Vec<SolidBox>,
-    convex_prisms: Vec<SolidConvexPrism>,
+    boxes: SolidList<SolidBox>,
+    convex_prisms: SolidList<SolidConvexPrism>,
 }
 
 impl CollisionWorld {
@@ -390,17 +393,8 @@ impl CollisionWorld {
         }
 
         let displacement = direction * max_distance;
-        self.boxes
-            .iter()
-            .filter_map(|solid| {
-                sweep_point_box(origin, displacement, solid.min, solid.max)
-                    .map(|hit| hit.time * max_distance)
-            })
-            .chain(self.convex_prisms.iter().filter_map(|solid| {
-                sweep_point_prism(origin, displacement, Vec3::ZERO, solid)
-                    .map(|hit| hit.time * max_distance)
-            }))
-            .min_by(f32::total_cmp)
+        ray_time(origin, displacement, &self.boxes, &self.convex_prisms)
+            .map(|time| time * max_distance)
     }
 
     /// Whether a world point lies inside any static solid. The same coarse
@@ -409,7 +403,7 @@ impl CollisionWorld {
     #[allow(dead_code)] // exercised by tests; movement will read it in M2
     pub fn contains_point(&self, point: Vec3) -> bool {
         let xz = Vec2::new(point.x, point.z);
-        let in_box = self.boxes.iter().any(|solid| {
+        let in_box = self.boxes.near(point, Vec3::ZERO, Vec3::ZERO).any(|solid| {
             point.x >= solid.min.x
                 && point.x <= solid.max.x
                 && point.y >= solid.min.y
@@ -420,7 +414,8 @@ impl CollisionWorld {
         if in_box {
             return true;
         }
-        self.convex_prisms.iter().any(|solid| {
+        let mut prisms = self.convex_prisms.near(point, Vec3::ZERO, Vec3::ZERO);
+        prisms.any(|solid| {
             point.y >= solid.min_y
                 && point.y <= solid.max_y
                 && solid
@@ -441,7 +436,7 @@ impl CollisionWorld {
     #[allow(dead_code)] // used by the collision-export and walkable-surface tests
     pub fn solid_footprints_in_band(&self, lo: f32, hi: f32) -> Vec<Vec<Vec2>> {
         let mut out = Vec::new();
-        for solid in &self.boxes {
+        for solid in self.boxes.iter() {
             if solid.max.y >= lo && solid.min.y <= hi {
                 out.push(vec![
                     Vec2::new(solid.min.x, solid.min.z),
@@ -451,7 +446,7 @@ impl CollisionWorld {
                 ]);
             }
         }
-        for solid in &self.convex_prisms {
+        for solid in self.convex_prisms.iter() {
             if solid.max_y >= lo && solid.min_y <= hi {
                 out.push(solid.footprint.to_vec());
             }
@@ -529,6 +524,12 @@ struct SolidBox {
     max: Vec3,
 }
 
+impl Footprint for SolidBox {
+    fn bounds(&self) -> [Vec2; 2] {
+        [self.min.xz(), self.max.xz()]
+    }
+}
+
 #[derive(Debug)]
 struct SolidConvexPrism {
     min_y: f32,
@@ -536,8 +537,15 @@ struct SolidConvexPrism {
     planes: Box<[PrismPlane]>,
     /// The XZ footprint the prism was built from — kept so the navigation bake
     /// can subtract the exact solid, not its axis-aligned bound.
-    #[allow(dead_code)] // read via solid_footprints_in_band in tests
     footprint: Box<[Vec2]>,
+}
+
+impl Footprint for SolidConvexPrism {
+    fn bounds(&self) -> [Vec2; 2] {
+        let start = [Vec2::INFINITY, Vec2::NEG_INFINITY];
+        let corners = self.footprint.iter();
+        corners.fold(start, |[lo, hi], &p| [lo.min(p), hi.max(p)])
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1147,9 +1155,9 @@ fn move_aabb(
     start: Vec3,
     half_size: Vec3,
     displacement: Vec3,
-    boxes: &[SolidBox],
+    boxes: &(impl Near<SolidBox> + ?Sized),
     dynamic_boxes: &[SolidBox],
-    prisms: &[SolidConvexPrism],
+    prisms: &(impl Near<SolidConvexPrism> + ?Sized),
 ) -> MovementResult {
     let mut position = start;
     let mut contacts = CollisionContacts::default();
@@ -1207,9 +1215,9 @@ fn step_up(
     start: Vec3,
     delta: Vec3,
     plain: &MovementResult,
-    boxes: &[SolidBox],
+    boxes: &(impl Near<SolidBox> + ?Sized),
     dynamic_boxes: &[SolidBox],
-    prisms: &[SolidConvexPrism],
+    prisms: &(impl Near<SolidConvexPrism> + ?Sized),
 ) -> Option<MovementResult> {
     let sweep =
         |from: Vec3, by: Vec3| move_aabb(from, PLAYER_HALF_SIZE, by, boxes, dynamic_boxes, prisms);
@@ -1236,13 +1244,14 @@ fn nearest_hit(
     origin: Vec3,
     half_size: Vec3,
     displacement: Vec3,
-    boxes: &[SolidBox],
+    boxes: &(impl Near<SolidBox> + ?Sized),
     dynamic_boxes: &[SolidBox],
 ) -> Option<SweepHit> {
     let expansion = half_size + Vec3::splat(COLLISION_SKIN);
     let mut nearest: Option<SweepHit> = None;
 
-    for solid in boxes.iter().chain(dynamic_boxes) {
+    let boxes = boxes.near(origin, displacement, expansion);
+    for solid in boxes.chain(dynamic_boxes) {
         let expanded_min = solid.min - expansion;
         let expanded_max = solid.max + expansion;
         let Some(hit) = sweep_point_box(origin, displacement, expanded_min, expanded_max) else {
@@ -1261,12 +1270,12 @@ fn nearest_prism_hit(
     origin: Vec3,
     half_size: Vec3,
     displacement: Vec3,
-    prisms: &[SolidConvexPrism],
+    prisms: &(impl Near<SolidConvexPrism> + ?Sized),
 ) -> Option<SweepHit> {
     let expansion = half_size + Vec3::splat(COLLISION_SKIN);
     let mut nearest: Option<SweepHit> = None;
 
-    for solid in prisms {
+    for solid in prisms.near(origin, displacement, expansion) {
         let Some(hit) = sweep_point_prism(origin, displacement, expansion, solid) else {
             continue;
         };
@@ -1277,6 +1286,25 @@ fn nearest_prism_hit(
     }
 
     nearest
+}
+
+/// The least share of the way at which a ray enters a solid.
+fn ray_time(
+    origin: Vec3,
+    displacement: Vec3,
+    boxes: &(impl Near<SolidBox> + ?Sized),
+    prisms: &(impl Near<SolidConvexPrism> + ?Sized),
+) -> Option<f32> {
+    let boxes = boxes
+        .near(origin, displacement, Vec3::ZERO)
+        .filter_map(|solid| sweep_point_box(origin, displacement, solid.min, solid.max));
+    let prisms = prisms
+        .near(origin, displacement, Vec3::ZERO)
+        .filter_map(|solid| sweep_point_prism(origin, displacement, Vec3::ZERO, solid));
+    boxes
+        .chain(prisms)
+        .map(|hit| hit.time)
+        .min_by(f32::total_cmp)
 }
 
 /// Ray-versus-AABB slab test over the normalized interval `[0, 1]`.
@@ -1430,9 +1458,9 @@ fn clip_sweep_half_space(
 fn depenetrate(
     position: &mut Vec3,
     half_size: Vec3,
-    boxes: &[SolidBox],
+    boxes: &(impl Near<SolidBox> + ?Sized),
     dynamic_boxes: &[SolidBox],
-    prisms: &[SolidConvexPrism],
+    prisms: &(impl Near<SolidConvexPrism> + ?Sized),
     contacts: &mut CollisionContacts,
 ) {
     let expansion = half_size + Vec3::splat(COLLISION_SKIN);
@@ -1440,7 +1468,8 @@ fn depenetrate(
     for _ in 0..MAX_DEPENETRATION_STEPS {
         let mut shortest_push: Option<Vec3> = None;
 
-        for solid in boxes.iter().chain(dynamic_boxes) {
+        let near = boxes.near(*position, Vec3::ZERO, expansion);
+        for solid in near.chain(dynamic_boxes) {
             let min = solid.min - expansion;
             let max = solid.max + expansion;
             if position.x <= min.x
@@ -1472,7 +1501,7 @@ fn depenetrate(
             }
         }
 
-        for solid in prisms {
+        for solid in prisms.near(*position, Vec3::ZERO, expansion) {
             let Some(push) = prism_penetration_push(*position, expansion, solid) else {
                 continue;
             };
@@ -1558,7 +1587,7 @@ mod tests {
         displacement: Vec3,
         boxes: &[SolidBox],
     ) -> MovementResult {
-        move_aabb(start, half_size, displacement, boxes, &[], &[])
+        move_aabb(start, half_size, displacement, boxes, &[], &[][..])
     }
 
     fn close(actual: f32, expected: f32) {
@@ -1663,9 +1692,9 @@ mod tests {
             Vec3::new(-5.0, 0.0, 0.0),
             TEST_HALF_SIZE,
             Vec3::new(20.0, 0.0, 0.0),
-            &[],
+            &[][..],
             &[gate],
-            &[],
+            &[][..],
         );
 
         close(result.position.x, -0.5 - COLLISION_SKIN);
