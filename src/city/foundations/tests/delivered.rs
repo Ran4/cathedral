@@ -4,6 +4,8 @@
 //! no facing wall and no hidden wall.
 //!
 //! One line per house and case goes to stdout, then the deviations together.
+//!
+//! The private pictures of the whole city stand on this same ground.
 
 use super::{whole_city::*, *};
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,23 +89,26 @@ fn attach(lots: &[Lot], ground: &CityGround) -> Vec<Lot> {
     lots
 }
 
-/// The street of the whole city with the stations and landings of its houses.
-fn deliver(plans: &[FoundationPlan], terrain: Terrain, drains: &[Drain]) -> StreetSurface {
+/// The street of the whole city with the stations and landings of its houses,
+/// and the pads of the other owners.
+fn deliver(
+    plans: &[FoundationPlan],
+    terrain: Terrain,
+    drains: &[Drain],
+    yards: &[street::Pad<'_>],
+) -> StreetSurface {
     let mut ground = street_ground();
     for line in plans.iter().flat_map(|p| &p.boundaries) {
         ground
             .refine_wall(line.key.id, &line.xz)
             .unwrap_or_else(|e| panic!("{e}"));
     }
-    let pads: Vec<_> = plans
-        .iter()
-        .zip(1..)
-        .flat_map(|(p, id)| {
-            p.pads
-                .iter()
-                .map(move |pad| street::Pad { id, ..locked(pad) })
-        })
-        .collect();
+    let landings = plans.iter().zip(1..).flat_map(|(p, id)| {
+        p.pads
+            .iter()
+            .map(move |pad| street::Pad { id, ..locked(pad) })
+    });
+    let pads: Vec<_> = landings.chain(yards.iter().copied()).collect();
     let others = StreetInput {
         pads: &pads,
         ..Default::default()
@@ -111,6 +116,66 @@ fn deliver(plans: &[FoundationPlan], terrain: Terrain, drains: &[Drain]) -> Stre
     ground
         .build(|q| drained(terrain, drains, q), &others)
         .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Every ordinary house outside the yard, in one order, and their ground.
+struct Delivery {
+    lots: Vec<Lot>,
+    seats: Vec<TownSeat>,
+    plans: Vec<FoundationPlan>,
+    street: StreetSurface,
+}
+
+/// Seat the houses together and build their one street. `rebuilt` makes the
+/// changes agreed for proposal A.
+fn delivery(terrain: Terrain, rebuilt: bool, yards: &[street::Pad<'_>]) -> Delivery {
+    let lots: Vec<_> = if rebuilt {
+        LOTS.iter().map(Lot::rebuilt).collect()
+    } else {
+        LOTS.to_vec()
+    };
+    let (drains, cellars) = if rebuilt {
+        agreed(&lots)
+    } else {
+        Default::default()
+    };
+    let rules = TownRules {
+        cellars: &cellars,
+        ..RULES
+    };
+    let mut seats = town(&drafts(&lots, terrain), &rules, terrain, &drains);
+
+    let mut lots = attach(&lots, STREET.city());
+    lots.retain(|lot| !IN_THE_YARD.contains(&lot.building.id.as_str()));
+    seats.retain(|seat| !IN_THE_YARD.contains(&seat.building.as_str()));
+    let plans: Vec<_> = lots
+        .iter()
+        .zip(&seats)
+        .map(|(lot, seat)| lot.seated(seat, terrain).unwrap_or_else(|e| panic!("{e}")))
+        .collect();
+    let street = deliver(&plans, terrain, &drains, yards);
+    Delivery {
+        lots,
+        seats,
+        plans,
+        street,
+    }
+}
+
+/// The ground of the whole city as the delivered tables have it: A with the
+/// agreed rebuilds, B without them. A level city has no landings of its own.
+/// `yards` are the pads of the other owners, on [ROAD]. Their ids start above
+/// those of the houses, which count from one.
+pub(in crate::city) fn picture_ground(
+    profile: GroundProfile,
+    yards: &[street::Pad<'_>],
+) -> (StreetSurface, Vec<TownSeat>) {
+    let terrain = Terrain::new(profile).unwrap();
+    if profile == GroundProfile::Flat {
+        return (deliver(&[], terrain, &[], yards), Vec::new());
+    }
+    let city = delivery(terrain, profile == GroundProfile::A, yards);
+    (city.street, city.seats)
 }
 
 /// Steepest quarter metre from a door to the next node of each street link.
@@ -172,31 +237,12 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         ),
     ] {
         let terrain = Terrain::new(profile).unwrap();
-        let lots: Vec<_> = if rebuilt {
-            LOTS.iter().map(Lot::rebuilt).collect()
-        } else {
-            LOTS.to_vec()
-        };
-        let (drains, cellars) = if rebuilt {
-            agreed(&lots)
-        } else {
-            Default::default()
-        };
-        let rules = TownRules {
-            cellars: &cellars,
-            ..RULES
-        };
-        let mut seats = town(&drafts(&lots, terrain), &rules, terrain, &drains);
-
-        let mut lots = attach(&lots, STREET.city());
-        lots.retain(|lot| !IN_THE_YARD.contains(&lot.building.id.as_str()));
-        seats.retain(|seat| !IN_THE_YARD.contains(&seat.building.as_str()));
-        let plans: Vec<_> = lots
-            .iter()
-            .zip(&seats)
-            .map(|(lot, seat)| lot.seated(seat, terrain).unwrap_or_else(|e| panic!("{e}")))
-            .collect();
-        let s = deliver(&plans, terrain, &drains);
+        let Delivery {
+            lots,
+            seats,
+            plans,
+            street: s,
+        } = delivery(terrain, rebuilt, &[]);
 
         let mut hidden = Vec::new();
         let (mut short, mut refused, mut high) = (vec![], BTreeSet::new(), BTreeSet::new());
@@ -339,4 +385,33 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_pictures_get_every_landing_and_the_yard_of_another_owner() {
+    // The size of the yard in the River Gate, between its towers.
+    let yard = street::Pad {
+        id: 0x4000_0000,
+        support: ROAD,
+        xz: &[[-366., -111.], [-366., -78.], [-336., -78.], [-336., -111.]],
+        world_y: 0.8,
+        blend_m: 5.,
+    };
+    let height = |s: &StreetSurface, q: Xz| s.point_on(ROAD, q).unwrap().world_y;
+
+    let (level, none) = picture_ground(GroundProfile::Flat, &[yard]);
+    assert!(none.is_empty());
+    close(height(&level, [-350., -95.]), 0.8, 1e-6);
+    close(height(&level, [-330., -95.]), 0., 1e-6);
+
+    let (hill, seats) = picture_ground(GroundProfile::A, &[yard]);
+    close(height(&hill, [-350., -95.]), 0.8, 1e-6);
+    assert_eq!(seats.len(), LOTS.len() - IN_THE_YARD.len());
+    for seat in &seats {
+        let id = &seat.building;
+        assert!(!IN_THE_YARD.contains(&id.as_str()), "{id}");
+        let lot = LOTS.iter().find(|lot| lot.building.id == *id).unwrap();
+        let y = height(&hill, NAV.node_xz(lot.node));
+        assert!((y - seat.landing_y).abs() < 1e-5, "{id} {y}");
+    }
 }
