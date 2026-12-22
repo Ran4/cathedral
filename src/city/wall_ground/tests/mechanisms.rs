@@ -157,6 +157,39 @@ fn the_clock_requests_opening_even_when_nobody_is_within_six_metres() {
 }
 
 #[test]
+fn stone_leaves_and_barrier_work_at_the_height_of_their_own_gate() {
+    let stone = prepare(Gate::Stone, Model::A).gates[0].place();
+    let gear = stone.barrier.unwrap();
+    assert_eq!(gear.bottom_y, 11.);
+    let mut app = rig();
+    app.add_systems(PostStartup, move |mut commands: Commands| {
+        commands.queue(move |world: &mut World| stand::hang(world, gear));
+    });
+    // Every pose below compares hinges and barrier with the raised seat, and
+    // River with the level it had.
+    let river = gate_at(Gate::River);
+    let wagon = |drive| {
+        let crossing = stone.crossing(load(94.625), Travel::IntoCity, drive);
+        crossing.unwrap().fits_pose()
+    };
+    advance(&mut app, Office::Kindling, 0);
+    let shut = pose(&mut app, stone);
+    assert!(shut.active && !wagon(shut));
+    assert!(pose(&mut app, river).active);
+    advance(&mut app, Office::Dayspring, 2000);
+    let moving = pose(&mut app, stone);
+    assert!(!moving.active && moving.openness > 0. && moving.openness < 1.);
+    advance(&mut app, Office::Dayspring, 10_000);
+    let open = pose(&mut app, stone);
+    close(open.openness, 1.);
+    assert!(!open.active && wagon(open));
+    advance(&mut app, Office::Snuffing, 5600);
+    let again = pose(&mut app, stone);
+    close(again.openness, 0.);
+    assert!(again.active && !wagon(again));
+}
+
+#[test]
 fn measured_physical_windows_are_not_full_open_timers() {
     let river = gate_at(Gate::River);
     let stone = gate_at(Gate::Stone);

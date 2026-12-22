@@ -12,13 +12,18 @@
 
 mod coverage;
 mod geometry;
+mod levels;
 mod limits;
 mod planning;
+mod rebuild;
 mod seating;
+mod town;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
 pub use planning::plan;
+pub use rebuild::{Change, Drain, changes};
 pub use seating::fit;
+pub use town::{TownClash, TownRules, TownSeat, Verdict, seat_town};
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +34,8 @@ pub type AccessId = u32;
 
 const HALF: f64 = 0.352;
 const STANDING: f64 = 1.804;
+/// The leaf grows by this much at most, from 2.405 to 2.655 m.
+pub const DOOR_DROP: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct BoundaryKey {
@@ -78,6 +85,8 @@ pub struct Retaining<'a> {
 
 /// A standard street opening already cut by the facade builder. The old
 /// Cut margin is a *local* rise. Neither it nor the step belongs in sample().
+/// A negative rise, at most [DOOR_DROP], lowers the foot of the opening into
+/// the base of the wall. The head stays, and [fit] leaves the doorway open.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StreetDoor {
     pub edge: usize,
@@ -297,12 +306,25 @@ pub struct BoundaryPlan {
     pub key: BoundaryKey,
     pub solid: SolidId,
     pub edge: Option<usize>,
+    /// Metres from the first corner of that edge to the first point here.
+    pub start: f64,
     /// Source segments in order. Never connect the last point to the first.
     pub xz: Vec<Xz>,
     /// Original profile at wall stations, before any local street work.
-    /// A pair of independently supported terrace edges has no shared profile.
+    /// None for a terrace, whose edges have no shared profile, and for a
+    /// wall that is partly hidden.
     pub raw_y: Option<Vec<f64>>,
     pub role: Role,
+    /// Stretches of the wall with a lower limit than its role gives.
+    pub low: Vec<Low>,
+}
+
+/// The ground stays below this world height along part of a wall. Stations
+/// are in metres from the first corner of the original edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Low {
+    pub along: [f64; 2],
+    pub highest: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -326,6 +348,36 @@ pub struct FoundationPlan {
 }
 
 impl FoundationPlan {
+    /// Keep the ground lower along part of one wall, e.g. below a window. The
+    /// height is local to the shell, like the limit of the whole wall.
+    pub fn keep_below(
+        &mut self,
+        edge: usize,
+        along: [f64; 2],
+        max_local_y: f64,
+    ) -> Result<(), FoundationError> {
+        let highest = self.datum_y + max_local_y;
+        let mut found = false;
+        if along.into_iter().all(geometry::finite)
+            && along[0] < along[1]
+            && geometry::finite(highest)
+        {
+            for line in &mut self.boundaries {
+                if line.edge == Some(edge) {
+                    line.low.push(Low { along, highest });
+                    found = true;
+                }
+            }
+        }
+        if found {
+            return Ok(());
+        }
+        Err(FoundationError {
+            edge: Some(edge),
+            ..FoundationError::new(&self.building, Fault::InvalidBoundary)
+        })
+    }
+
     /// Resolve a local attachment only after the facade or fixture owner
     /// selected its floor, edge and station. A missing pad has no fallback.
     pub fn anchor(&self, level: LevelRef) -> Option<f64> {

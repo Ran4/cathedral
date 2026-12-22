@@ -58,7 +58,7 @@ pub(crate) mod treadwheel;
 mod vermin;
 mod walking_levels;
 #[cfg(test)]
-mod wall_ground;
+pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 pub mod water;
 mod willow;

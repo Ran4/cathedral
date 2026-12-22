@@ -34,7 +34,7 @@ impl Gate {
         usize::from(matches!(self, Self::Wool | Self::Harne))
     }
 
-    fn tower_ids(self) -> &'static [&'static str] {
+    pub(super) fn tower_ids(self) -> &'static [&'static str] {
         match self {
             Self::Wool => &["gate_wool_1", "gate_wool_2"],
             Self::Stone => &["gate_stone_1", "gate_stone_2"],

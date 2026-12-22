@@ -7,6 +7,7 @@ mod faults;
 mod fixtures;
 mod image;
 mod river;
+mod walk;
 mod water;
 
 use super::*;
@@ -93,7 +94,8 @@ fn border(b: Border) -> u32 {
         Border::Neck(n) => 200 + u32::from(n),
         Border::Elbow(r) => 300 + u32::from(r.decks()[0]),
         Border::Bank(r, i) => 400 + u32::from(r.decks()[0]) * 5 + u32::from(i),
-        Border::Shed(n) => 500 + u32::from(n),
+        Border::Shed(n, i) => 500 + 3 * u32::from(n) + u32::from(i),
+        Border::Berth(n) => 600 + u32::from(n),
         Border::Rim(p, i) => 1000 + 5 * patch(p) + u32::from(i),
     }
 }
@@ -184,6 +186,7 @@ enum Edit {
     NoSeat,
     OldBoxHeight,
     ExtraFloor,
+    TwoForecourts,
 }
 
 fn street(
@@ -223,6 +226,18 @@ fn street(
     let f = EdgeRef::forward;
     let r = EdgeRef::reversed;
     forecourt.extend([f(4), r(3), r(2), r(1), f(5)]);
+    // A division of the whole city can end a seam at a corner behind a shed.
+    let across = [[SHED_X + 12., deck_z(5) - 13.5], a];
+    let mut second = Vec::new();
+    if edit == Edit::TwoForecourts {
+        let behind = border(Border::Shed(5, 1));
+        let k = forecourt.iter().position(|e| e.id == behind).unwrap();
+        let end = forecourt.split_off(forecourt.len() - 2);
+        second = forecourt.split_off(k);
+        second.push(r(10));
+        forecourt.push(f(10));
+        forecourt.extend(end);
+    }
     let gate = [f(1), f(2), f(3), f(6)];
     let obsolete = [
         [-416., -86.],
@@ -283,6 +298,21 @@ fn street(
             profile: Profile::Ground,
             spacing_m: 2.,
         });
+        if edit == Edit::TwoForecourts {
+            edges.push(Boundary {
+                id: 10,
+                xz: &across,
+                kind: EdgeKind::Seam,
+            });
+            patches.push(Patch {
+                id: 4,
+                support: LAND,
+                outer: &second,
+                holes: &[],
+                profile: Profile::Ground,
+                spacing_m: 1.75,
+            });
+        }
         if edit == Edit::NoReturn {
             links.retain(|l| l.id != keys(PAIR).aboard);
         }

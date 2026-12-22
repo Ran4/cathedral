@@ -26,9 +26,9 @@ pub(super) fn append(fit: &WallFit, limestone: &mut MeshData, paving: &mut MeshD
             vertical(limestone, triangle);
         }
     }
-    for wall in &fit.insets {
-        let [a, b] = wall.bottom;
-        let [c, d] = wall.top;
+    let insets = fit.insets.iter().map(|wall| (wall.bottom, wall.top));
+    let skirts = fit.skirts.iter().map(|wall| (wall.bottom, wall.top));
+    for ([a, b], [c, d]) in insets.chain(skirts) {
         vertical(limestone, [a, c, d]);
         vertical(limestone, [a, d, b]);
     }

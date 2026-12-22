@@ -35,10 +35,9 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
     ] {
         assert!(water.at(p).is_none());
     }
-    // Several distinct pieces of open water, including the two metre
-    // slot between the deck and shed and both sides of the elbow.
+    // Several distinct pieces of open water, including both sides of the
+    // elbow.
     for p in [
-        [-410.6, -85.5],
         [-410.6, -101.5],
         [-410.6, -107.5],
         [-419.6, -290.75],
@@ -54,12 +53,14 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
             );
         }
     }
-    let deck = [-419.6, -85.5];
-    assert_eq!(water.at(deck), Some(0.025));
-    let y = s.surface.point_on(keys(PAIR).wood, deck).unwrap().world_y;
-    close(y - water.world_y, 0.330);
-    assert_eq!(y as f32, 0.355);
-    assert!(s.surface.point_on(LAND, deck).is_none());
+    // The middle of the deck and the last 2 m in front of the shed.
+    for deck in [[-419.6, -85.5], [-410.6, -85.5]] {
+        assert_eq!(water.at(deck), Some(0.025));
+        let y = s.surface.point_on(keys(PAIR).wood, deck).unwrap().world_y;
+        close(y - water.world_y, 0.330);
+        assert_eq!(y as f32, 0.355);
+        assert!(s.surface.point_on(LAND, deck).is_none());
+    }
     let back = [-383., -85.5];
     assert!(water.at(back).is_none() && s.surface.point_on(LAND, back).is_some());
 }
@@ -224,9 +225,8 @@ fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
 }
 
 #[test]
-fn missed_step_under_the_deck_and_shed_contact_before_water() {
+fn a_missed_step_meets_the_slab_beams_and_piles_from_below() {
     let s = scene(Model::A, false);
-    let wood = keys(PAIR).wood;
     let slab = first_slab(s, Platform::Deck(5));
     let water = f64::from(s.quay.water.at([-415.6, -85.5]).unwrap());
     close(f64::from(slab.bottom_y), 0.005);
@@ -252,16 +252,36 @@ fn missed_step_under_the_deck_and_shed_contact_before_water() {
     assert_eq!(touches(p, -0.894), [slab.part]);
     assert!(touches([-415.6, -82.92], -0.900).contains(&Part::Beam(Platform::Deck(5), 3)));
     assert!(touches([-427.15, -82.92], -1.3).contains(&Part::Pile(Platform::Deck(5), 3, 0)));
-    let body = [-411.24, -85.5];
-    let wet_time = (2. * (f64::from(slab.top_y) - water) / 22.).sqrt();
-    let shed = &s.solid(Part::Shed(5)).footprint;
-    let hull: Vec<_> = shed.outline().map(|p| p.map(f64::from)).collect();
-    let dt = contact(body, [-403.24, -85.5], R, &hull).unwrap();
-    close(dt, 0.161);
-    assert!(dt < wet_time);
-    close(f64::from(slab.top_y) - 11. * dt * dt, 0.06987);
-    assert_eq!(cover(&s.surface, &[wood, LAND], body, body, R).area, 0.);
-    let end = [-411.24, -83.3];
-    assert_eq!(cover(&s.surface, &[wood, LAND], body, end, R).area, 0.);
-    assert_eq!(s.quay.water.at(end), Some(0.025));
+}
+
+/// Before the wharves were ground, a level floor lay under the whole river,
+/// so the 2 m slot in front of each shed could not be fallen into.
+#[test]
+fn every_deck_carries_the_body_to_the_wall_of_its_shed() {
+    let s = scene(Model::A, true);
+    for reach in Reach::ALL {
+        let supports = [keys(reach).wood, LAND];
+        for &n in reach.decks() {
+            let Footprint::Box(shed) = &s.solid(Part::Shed(n)).footprint else {
+                panic!()
+            };
+            let hull = shed.corners();
+            for side in [-13., 0., 13.] {
+                let from = [DECK_X, deck_z(n) + side];
+                let to = [DECK_X + 12., from[1]];
+                let d = 12. * contact(from, to, R, &hull).unwrap();
+                close(d, 9.648);
+                let wall = [DECK_X + d, from[1]];
+                let c = cover(&s.surface, &supports, from, wall, R);
+                assert!((c.area - expected(from, wall, R)).abs() < 1e-8, "{n} {c:?}");
+                assert_eq!((c.lo as f32, c.hi as f32), (0.355, 0.355));
+            }
+            // Past the end of the deck the river is still open.
+            let from = [-411.24, deck_z(n) + 13.9];
+            let to = [-410.6, from[1]];
+            assert!(contact(from, to, R, &hull).is_none());
+            assert_eq!(cover(&s.surface, &supports, from, to, R).area, 0.);
+            assert_eq!(s.quay.water.at(to), Some(0.025));
+        }
+    }
 }

@@ -8,7 +8,7 @@ use street::{Boundary, EdgeKind, EdgeRef, Profile, StreetInput, StreetSurface};
 
 /// Use the actual door choice and hash from the unlifted building, before
 /// the public API receives its copy of the opening. No substitute nav graph.
-static CUTS: LazyLock<BTreeMap<usize, StreetDoor>> = LazyLock::new(|| {
+pub(super) static CUTS: LazyLock<BTreeMap<usize, StreetDoor>> = LazyLock::new(|| {
     let profile = city::cut_margin_profile(&CITY);
     let edges = city::door_edges();
     let mut homes = Builder::new(Some(&NAV));
@@ -232,6 +232,13 @@ fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_on_all_three_profi
 /// Small cut-out around a single real house. Preserve all corners, with an
 /// actual hole for the house and a sloping patch right up to each wall.
 fn street_around(p: &FoundationPlan, terrain: Terrain) -> StreetSurface {
+    try_street(p, |q| terrain.sample(q)).unwrap_or_else(|e| panic!("{} {e}", p.building))
+}
+
+pub(super) fn try_street(
+    p: &FoundationPlan,
+    sample: impl Fn(Xz) -> Option<[f64; 3]>,
+) -> Result<StreetSurface, street::SurfaceError> {
     let (mut x0, mut x1, mut z0, mut z1) = (
         f64::INFINITY,
         f64::NEG_INFINITY,
@@ -271,9 +278,8 @@ fn street_around(p: &FoundationPlan, terrain: Terrain) -> StreetSurface {
                 ..patch(9, ROAD, &outer, Profile::Ground)
             }],
         },
-        |q| terrain.sample(q),
+        sample,
     )
-    .unwrap_or_else(|e| panic!("{} {e}", p.building))
 }
 
 #[test]
