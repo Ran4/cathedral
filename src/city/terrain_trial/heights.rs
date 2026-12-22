@@ -55,13 +55,26 @@ impl Heights {
             heights.climb(&city, Hill::read(&text));
         }
         let hill = heights.hill.as_ref();
-        heights.land = Some(LANDS[profile as usize].get_or_init(|| {
+        let land = LANDS[profile as usize].get_or_init(|| {
             let land = Land::new(site);
             match hill {
                 Some(hill) => land.raised(hill),
                 None => land,
             }
-        }));
+        });
+        // A town with trial steps can have a house or two at another height, and
+        // so a table of its own. The wrong one would show in no picture.
+        if hill.is_none() && profile != Profile::Flat {
+            for seat in &land.seats {
+                let (id, wanted) = (&seat.building, seat.datum_y);
+                let lift = heights.lifts[id];
+                assert!(
+                    (f64::from(lift) - wanted).abs() < 0.001,
+                    "{id} is at {lift} in the table and at {wanted} on the ground"
+                );
+            }
+        }
+        heights.land = Some(land);
         heights
     }
 
