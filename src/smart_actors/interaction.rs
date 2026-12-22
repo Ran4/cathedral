@@ -13,7 +13,10 @@ use cathedral_sim::{
     things::FurnitureOp,
 };
 
-use crate::controller::PlayerController;
+use crate::{
+    controller::PlayerController,
+    ground::{Ground, Land},
+};
 
 use super::{
     ActorFocus, ITEM_INTERACTION_RADIUS_M, POSITION_UPDATE_HZ, SmartActorRuntime,
@@ -525,6 +528,7 @@ pub fn reconcile_interaction_state(
     mark_focus: Option<Res<crate::city::MarkFocus>>,
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
     things: Option<Res<PlayerThings>>,
+    land: Land,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
@@ -562,6 +566,7 @@ pub fn reconcile_interaction_state(
             player_position,
             &player_id,
             &state.dismissed_broadcasts,
+            &land,
         )
     } else {
         Vec::new()
@@ -605,7 +610,7 @@ pub fn reconcile_interaction_state(
                 things.here.is_none() && things.door_leave.as_deref() == Some(door.id.as_str())
             })
         };
-        let door = door_in_reach(player_position)
+        let door = door_in_reach(land.level(player_position))
             .filter(|_| hint.is_empty())
             .map(|door| door_hint(door, mirror.door(&door.id), ask_leave(door)));
         let hint = merge_mark_hint(hint, mark_focus.as_deref(), chalk_prompt.as_deref());
@@ -885,7 +890,8 @@ pub fn collect_sound_input(
 static ROOMS: LazyLock<Rooms> =
     LazyLock::new(|| Rooms::parse(ROOMS_JSON).expect("the shipped rooms.json parses"));
 
-/// The door a hand at `at` works: the nearest one in reach on that floor.
+/// The door a hand at `at` works: the nearest one in reach on that floor. The rooms
+/// are level, so `at` is the `Ground::level` of where the player is.
 fn door_in_reach(at: Vec3) -> Option<&'static Threshold> {
     let at = at.as_dvec3();
     let across = |door: &Threshold| {
@@ -930,6 +936,7 @@ pub fn collect_door_input(
     runtime: Res<SmartActorRuntime>,
     mirror: Res<WorldMirror>,
     players: Query<&GlobalTransform, With<PlayerController>>,
+    land: Land,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
     mut intents: MessageWriter<PlayerIntent>,
@@ -945,7 +952,7 @@ pub fn collect_door_input(
     }
     let Ok(player) = players.single() else { return };
     let position = player.translation();
-    let Some(door) = door_in_reach(position) else {
+    let Some(door) = door_in_reach(land.level(position)) else {
         return;
     };
     let op = match (open_key, mirror.door(&door.id)) {
@@ -992,6 +999,7 @@ pub fn collect_furniture_input(
     runtime: Res<SmartActorRuntime>,
     things: Res<PlayerThings>,
     players: Query<&GlobalTransform, With<PlayerController>>,
+    land: Land,
     mut inventory: ResMut<InventoryUiState>,
     mut spatial: ResMut<PlayerSpatialState>,
     mut state: ResMut<InteractionState>,
@@ -1029,7 +1037,7 @@ pub fn collect_furniture_input(
         }
         return;
     }
-    let scope = match (&things.here, door_in_reach(position)) {
+    let scope = match (&things.here, door_in_reach(land.level(position))) {
         (Some(here), _) => here.id.clone(),
         (None, Some(door)) => door.id.clone(),
         (None, None) => return,
@@ -1514,7 +1522,9 @@ fn actionable_offer_cards(
     player_position: Vec3,
     player_id: &ActorId,
     dismissed: &HashMap<ItemId, u64>,
+    ground: &Ground,
 ) -> Vec<ActiveOfferCard> {
+    let player_position = ground.level(player_position);
     let mut cards = mirror
         .offers()
         .filter_map(|offer| {
@@ -1531,7 +1541,7 @@ fn actionable_offer_cards(
                 return None;
             }
             let giver = mirror.actor(&offer.giver_id)?;
-            let giver_position: Vec3 = giver.position_m.into();
+            let giver_position = ground.level(giver.position_m.into());
             // The engine's own reach: no card for an offer it would refuse to
             // let the player take through a shut door or across a floor.
             if player_position.distance_squared(giver_position)
@@ -2182,6 +2192,7 @@ mod tests {
             Vec3::ZERO,
             &ActorId("player".into()),
             &HashMap::new(),
+            &Ground::default(),
         );
 
         assert_eq!(cards.len(), 2);
@@ -2197,12 +2208,15 @@ mod tests {
         let player = ActorId("player".into());
         let mut dismissed = HashMap::new();
         dismissed.insert(ItemId("fish".into()), 1);
-        let cards = actionable_offer_cards(&mirror, Vec3::ZERO, &player, &dismissed);
+        let level = Ground::default();
+        let cards = actionable_offer_cards(&mirror, Vec3::ZERO, &player, &dismissed, &level);
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].item_id, ItemId("coin".into()));
 
         let outside = offer_mirror(ITEM_INTERACTION_RADIUS_M + 0.001);
-        assert!(actionable_offer_cards(&outside, Vec3::ZERO, &player, &HashMap::new()).is_empty());
+        dismissed.clear();
+        let cards = actionable_offer_cards(&outside, Vec3::ZERO, &player, &dismissed, &level);
+        assert!(cards.is_empty());
     }
 
     /// A card only for an offer the hand can take, as the engine decides it:
@@ -2217,7 +2231,8 @@ mod tests {
         };
         let player = ActorId("player".into());
         let cards = |mirror: &WorldMirror| {
-            actionable_offer_cards(mirror, node("gallery_a"), &player, &HashMap::new()).len()
+            let (dismissed, level) = (HashMap::new(), Ground::default());
+            actionable_offer_cards(mirror, node("gallery_a"), &player, &dismissed, &level).len()
         };
 
         let mut hall = offer_mirror_at(node("hall_a"));

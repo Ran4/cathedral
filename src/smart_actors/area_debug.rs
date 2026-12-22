@@ -10,7 +10,11 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use cathedral_sim::{Area, AreaBox, AreaMap, Vec3 as SimVec3};
 
-use crate::{controller::PlayerCamera, fonts::CathedralFonts};
+use crate::{
+    controller::PlayerCamera,
+    fonts::CathedralFonts,
+    ground::{Ground, Land},
+};
 
 use super::{hud::SmartActorStatusPanel, local_engine::LocalEngine};
 
@@ -71,6 +75,7 @@ type PlayerLabelQuery<'w, 's> = Query<
 pub(super) fn spawn_area_debug_ui(
     mut commands: Commands,
     engine: NonSend<LocalEngine>,
+    land: Land,
     fonts: Option<Res<CathedralFonts>>,
 ) {
     let body_font = fonts
@@ -116,7 +121,7 @@ pub(super) fn spawn_area_debug_ui(
                 Name::new(format!("Area debug: {} box {box_index}", area.id)),
                 AreaBoxLabel {
                     area_id: area.id.clone(),
-                    anchor_m: box_label_anchor(bounds),
+                    anchor_m: land.over(box_label_anchor(bounds)),
                 },
                 Text::new(box_label_text(area, box_index)),
                 TextFont {
@@ -148,6 +153,7 @@ pub(super) fn update_area_debug_ui(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<AreaDebugState>,
     engine: NonSend<LocalEngine>,
+    land: Land,
     players: Query<&GlobalTransform, With<crate::controller::PlayerController>>,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     mut box_labels: BoxLabelQuery,
@@ -185,7 +191,7 @@ pub(super) fn update_area_debug_ui(
         hide_box_labels(&mut box_labels);
         return;
     };
-    let position = player.translation();
+    let position = land.level(player.translation());
     let sim_position = SimVec3::new(
         f64::from(position.x),
         f64::from(position.y),
@@ -264,6 +270,7 @@ pub(super) fn update_actor_status_visibility(
 pub(super) fn draw_area_boxes(
     state: Res<AreaDebugState>,
     engine: NonSend<LocalEngine>,
+    land: Land,
     mut gizmos: Gizmos,
 ) {
     if !state.enabled {
@@ -272,17 +279,25 @@ pub(super) fn draw_area_boxes(
     let Some(map) = engine.area_map() else {
         return;
     };
-    draw_map_boxes(map, &state.visible_area_ids, &mut gizmos);
+    draw_map_boxes(map, &state.visible_area_ids, &land, &mut gizmos);
 }
 
-fn draw_map_boxes(map: &AreaMap, visible_area_ids: &BTreeSet<String>, gizmos: &mut Gizmos) {
+/// Each box on the street at its middle. Its own heights are the sim's.
+fn draw_map_boxes(
+    map: &AreaMap,
+    visible_area_ids: &BTreeSet<String>,
+    ground: &Ground,
+    gizmos: &mut Gizmos,
+) {
     for (area_index, area) in map.areas.iter().enumerate() {
         if !visible_area_ids.contains(&area.id) {
             continue;
         }
         let color = area_color(area_index);
         for bounds in &area.boxes {
-            gizmos.cube(box_transform(bounds), color);
+            let mut cube = box_transform(bounds);
+            cube.translation = ground.over(cube.translation);
+            gizmos.cube(cube, color);
         }
     }
 }

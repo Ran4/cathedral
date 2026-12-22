@@ -52,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     city::water::drips,
     config::WeatherSettings,
+    ground::{City, Ground},
     weather::{WeatherLightning, WorldWeatherState},
 };
 
@@ -658,13 +659,16 @@ impl Plugin for SmartActorsPlugin {
             return;
         }
 
-        let (handle, inbox, worker, engine) =
-            local_engine::spawn(&self.config, &self.weather, &self.saves);
+        let city = app.world().get_resource::<City>().copied();
+        let saves = self.saves.clone().in_city(city.unwrap_or_default());
+        let (handle, inbox, worker, mut engine) =
+            local_engine::spawn(&self.config, &self.weather, &saves);
+        if let Some(ground) = app.world().get_resource::<Ground>() {
+            engine.stand_on(ground.clone());
+        }
         app.insert_non_send(engine);
         home_doors::install(app);
-        app.insert_resource(saving::SaveSlots {
-            dir: self.saves.dir.clone(),
-        });
+        app.insert_resource(saving::SaveSlots { dir: saves.dir });
 
         app.insert_resource(handle)
             .insert_resource(inbox)

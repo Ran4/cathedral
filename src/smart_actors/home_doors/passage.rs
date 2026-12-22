@@ -2,7 +2,7 @@
 //! checked navigation. Only the short, aligned walk through the cut leaves it.
 
 use super::{Contact, Threshold};
-use crate::city::CutMarginProfile;
+use crate::{city::CutMarginProfile, ground::Ground};
 use bevy::prelude::*;
 use cathedral_sim::{
     NavData, Vec3 as Point, WALK_Y, nav::LocalPathBudget, round::home_doors::HomeRest,
@@ -283,9 +283,10 @@ impl Passage {
         }
     }
 
-    pub fn body(&self, margin: Option<&CutMarginProfile>) -> Transform {
+    pub fn body(&self, margin: Option<&CutMarginProfile>, ground: &Ground) -> Transform {
         let p = self.position;
-        let lift = margin.map_or(0., |profile| profile.ground_lift(p.x, p.y));
+        let kerb = margin.map_or(0., |profile| profile.ground_lift(p.x, p.y));
+        let lift = ground.y(p) + kerb;
         let offset = p - self.door.sill.xz();
         let front = offset.dot(self.door.out.xz());
         let side = offset.perp_dot(self.door.out.xz()).abs();
