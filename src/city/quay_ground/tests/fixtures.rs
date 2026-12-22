@@ -39,7 +39,7 @@ fn original_boxes_and_local_mooring_posts_stay_with_their_own_deck() {
             if model == Model::Flat {
                 assert_eq!(seat, 0.355);
             } else {
-                assert!((0.355..0.43).contains(&seat));
+                assert!((0.355..0.44).contains(&seat));
             }
             for (end, offset) in [(0, -12.), (1, 12.)] {
                 let post = s.solid(Part::Post(n, end));

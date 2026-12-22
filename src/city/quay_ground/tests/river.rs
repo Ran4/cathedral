@@ -20,7 +20,11 @@ fn from_05_and_06_through_river_to_29_and_back() {
     for model in MODELS {
         let s = scene(model, false);
         let g = s.wall.gates[0];
+        let terrain = Terrain::new(model).unwrap();
+        let hill = |p| terrain.sample(p).unwrap()[0];
         let h = g.datum_y;
+        // An even 0.8 is so near that only the terrain itself can tell.
+        assert_eq!(h, hill(wall::Gate::River.center()) as f32);
         close(h.into(), if model == Model::Flat { 0. } else { 0.799961 });
         let dry_y = |p| s.surface.point_on(LAND, p).unwrap().world_y;
         let seam = s.surface.boundary(LAND, 2).unwrap();
@@ -88,8 +92,6 @@ fn from_05_and_06_through_river_to_29_and_back() {
                 close(dry_y([-402.25, -104.5]), 0.355);
                 close(dry_y([-396.25, -104.5]), 0.1775);
             } else {
-                let terrain = Terrain::new(model).unwrap();
-                let hill = |p| terrain.sample(p).unwrap()[0];
                 close(hill([-400., -104.5]), 0.355);
                 close(hill([-390., -104.5]), 0.372941);
                 close(hill(path[3]), 0.423302);
