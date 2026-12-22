@@ -187,7 +187,8 @@ Actions (each fires ~0.5 s after the previous):
   (npc_bodies M5).
 - `tp <x> <y> <z> [yaw_deg [pitch_deg]]` — teleport the player and aim the view
   (yaw 0 looks toward -Z, positive pitch looks up); switches to flying so an
-  elevated vantage holds for a `shot`.
+  elevated vantage holds for a `shot`. `y` is the height over the street at that
+  point, so a script fits both cities (`CATHEDRAL_CITY` below).
 - `frame <name-or-id> [distance [bearing_deg]]` — photograph a named actor:
   stand off their *front* by `distance` metres (default 2.6) at eye height and
   look back at them. The handle is a case-insensitive substring of the display
@@ -577,6 +578,8 @@ Other perf/dev env levers: `CATHEDRAL_HEADLESS=1` (never map the window; see
 the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
 vsync off; see `features/performance_improvements/findings.md`),
+`CATHEDRAL_CITY=terraces` (the city that climbs to the cathedral, in place of the
+level one; `config.ron: city` for one run, with its saves in `saves/terraces`),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions

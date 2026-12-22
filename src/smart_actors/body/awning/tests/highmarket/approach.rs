@@ -35,8 +35,9 @@ impl View {
         let party: Vec<_> = roots
             .iter(w)
             .filter_map(|(e, id, root, pose)| {
-                (roof.under(root.translation, map) && roof.waiting(town, round, &id.0))
-                    .then(|| Guest::from_pose(e, id, root, pose, now))
+                (roof.under(root.translation, map, &Ground::default())
+                    && roof.waiting(town, round, &id.0))
+                .then(|| Guest::from_pose(e, id, root, pose, now))
             })
             .collect();
         let mut best = None;
@@ -51,7 +52,7 @@ impl View {
             let eyes = start + Vec3::Y * EYE_OFFSET;
             if map.is_sheltered(eyes)
                 || town.is_sheltered(start.as_dvec3())
-                || !roof.under(stop + Vec3::Y * EYE_OFFSET, map)
+                || !roof.under(stop + Vec3::Y * EYE_OFFSET, map, &Ground::default())
                 || !nav.segment_walkable_exact(start.as_dvec3(), (stop + dir * 0.35).as_dvec3())
             {
                 return;

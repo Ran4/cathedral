@@ -106,20 +106,20 @@ fn the_two_real_roofs_share_one_invitation_until_a_dry_spell() {
     assert_eq!(Roof::nearby(bread), Some(Roof::Bread));
     assert_eq!(Roof::nearby(mouth), Some(Roof::Bellfoot));
     assert!(bread.distance(porch) > 420.);
-    assert!(Roof::Bellfoot.under(porch, &map));
-    assert!(!Roof::Bellfoot.under(porch + Vec3::Y * 3., &map));
+    assert!(Roof::Bellfoot.under(porch, &map, &Ground::default()));
+    assert!(!Roof::Bellfoot.under(porch + Vec3::Y * 3., &map, &Ground::default()));
     assert!(Roof::nearby(porch + Vec3::Y * 3.).is_none());
     // The old coarse roof rectangle covered the paving in front of the
     // lintel and 0.15 m beyond the new landing. Both are open to rain.
     for outside in [vec3(36., 1.56, -161.), vec3(32., 1.56, -167.)] {
         assert!(!map.is_sheltered(outside));
-        assert!(!Roof::Bellfoot.under(outside, &map));
+        assert!(!Roof::Bellfoot.under(outside, &map, &Ground::default()));
     }
     // Under the landing and the return stair there is real cover, but
     // neither belongs to the group between the walls of the porch.
     for below in [vec3(33., 1.56, -167.), vec3(33., 1.56, -171.)] {
         assert!(map.is_sheltered(below));
-        assert!(!Roof::Bellfoot.under(below, &map));
+        assert!(!Roof::Bellfoot.under(below, &map, &Ground::default()));
         let above = vec3(below.x, map.sample(below.x, below.z).impact_y + 1.56, below.z);
         assert!(!map.is_sheltered(above));
         assert!(Roof::nearby(above).is_none());
@@ -134,7 +134,7 @@ fn the_two_real_roofs_share_one_invitation_until_a_dry_spell() {
             now,
             roof,
             at,
-            roof.exposure(at, &map, false),
+            roof.exposure(at, &map, &Ground::default(), false),
             &solids,
             party,
         );
@@ -248,7 +248,8 @@ fn the_bellfoot_approach_is_open_until_a_real_roof_and_other_cover_still_counts(
     let data = include_str!("../../../../assets/world/shelters.json");
     world.shelters = std::sync::Arc::new(sim::ShelterMap::from_json_str(data).unwrap());
     let roof = Roof::Bellfoot;
-    let exposure = |p, w: &sim::World| roof.exposure(p, &map, roof.other_cover(p, w));
+    let exposure =
+        |p, w: &sim::World| roof.exposure(p, &map, &Ground::default(), roof.other_cover(p, w));
     for (p, expected) in [
         (vec3(38.2, 1.56, -159.), Exposure::Open),
         (vec3(38.2, 1.56, -163.31), Exposure::Open),

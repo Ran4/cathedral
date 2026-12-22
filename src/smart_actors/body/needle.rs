@@ -2,6 +2,7 @@
 //! gesture slot, changes the gait or borrows either prop anchor.
 
 use super::*;
+use crate::ground::Land;
 use bevy::ecs::system::SystemParam;
 
 #[cfg(debug_assertions)]
@@ -102,6 +103,7 @@ impl Passage {
 pub(crate) struct Palms<'w, 's> {
     pub(super) assets: Res<'w, BodyAssets>,
     pub(super) meshes: Query<'w, 's, &'static mut Mesh3d>,
+    land: Land<'w>,
     #[cfg(debug_assertions)]
     shots: capture::Shots<'w, 's>,
 }
@@ -152,7 +154,12 @@ impl Palms<'_, '_> {
             && state.carry_blend <= 0.001
             && state.right_arm_target(state.last_eval).is_none()
             && state.offer_blend <= 0.001;
-        let weight = state.needle.step(root, free, state.last_eval);
+        // Nobody else in the city needs to know how high they stand.
+        let mut level = *root;
+        if root.translation.xz().distance(PINCH) < APPROACH_M + OUTER_LANE_M {
+            level.translation = self.land.level(root.translation);
+        }
+        let weight = state.needle.step(&level, free, state.last_eval);
         if !state.needle.raised() {
             if raised {
                 self.restore(rig.left_palm, parts);
