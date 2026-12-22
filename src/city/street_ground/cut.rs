@@ -281,10 +281,10 @@ impl Place<'_> {
             stops.dedup();
             stops
         };
-        // Neighbouring lanes are cut at the same places. A lane beside a frame
-        // is cut along the side of it from end to end. A flag that is whole
-        // there would not meet the two halves of the next one, since the bank
-        // bends under them.
+        // Neighbouring lanes are cut at the same places, but each has ends of
+        // its own at an opening. A lane beside a frame is cut along the side of
+        // it from end to end. A flag that is whole there would not meet the two
+        // halves of the next one, since the bank bends under them.
         let first = (z0 / FLAG_M).floor() as i32 + 1;
         let mut along: Vec<f32> = (first..)
             .map(|i| i as f32 * FLAG_M)
@@ -302,7 +302,8 @@ impl Place<'_> {
                     continue;
                 }
                 // A slab is made from its middle and half its size, which in f32
-                // can leave a hair between two of them. Here they share corners.
+                // can leave a hair between two of them, or put a corner beside an
+                // opening in the kerb down on its ramp. Here they share corners.
                 let end = |ends: &[f32], v: f32| {
                     let [a, b] = [ends[0], ends[1]];
                     if v - a < b - v { a } else { b }

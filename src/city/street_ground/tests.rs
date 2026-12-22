@@ -647,14 +647,14 @@ fn the_stone_of_the_cut_follows_the_street() {
 
         // The frame of a cellar hatch is flat and lies among the flags, with
         // none of them in it. Every one of the seven has a place where the
-        // flags would come up through it. The steepest flag, beside an opening
-        // in the kerb, has a normal of 0.64 upwards. The four edges have none.
+        // flags would come up through it. No flag is steep. One that is rounded
+        // into an opening in the kerb would be, and then one is missing here.
         let flags: Vec<[Vec3; 3]> = stone
             .margin
             .positions
             .chunks_exact(4)
             .zip(stone.margin.normals.chunks_exact(4))
-            .filter(|(_, normal)| normal[0][1] > 0.5)
+            .filter(|(_, normal)| normal[0][1] > 0.9)
             .flat_map(|(face, _)| {
                 let [a, b, c, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(face[i]));
                 [[a, b, c], [a, c, d]]

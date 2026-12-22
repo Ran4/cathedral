@@ -298,7 +298,8 @@ fn the_stones_lie_where_the_body_and_the_eye_expect_them() {
 }
 
 /// Two stones beside each other, or at most two steps apart, must not have the
-/// same part of the pattern at the same place on their fronts.
+/// same part of the pattern at the same place on their fronts. The street is
+/// level here, so only the parts that were chosen for the stones count.
 #[test]
 fn stones_near_each_other_show_different_parts_of_the_pattern() {
     // The width of the pattern, and what a tenth of a metre is of it.
