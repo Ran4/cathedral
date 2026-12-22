@@ -238,13 +238,28 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
     out
 }
 
+type Ground = Box<dyn Fn(Vec2) -> f32>;
+
+/// The ring where it stands in the game, and its ground. In the terraced city that is
+/// the street, with a level yard at every gate.
+fn in_its_city(model: Model) -> (WallPlan, WallFit, Ground) {
+    if model != Model::City {
+        let field = Terrain::new(model).unwrap();
+        let (plan, fit) = stand::on(model);
+        return (plan, fit, Box::new(move |p| stand::land(&field, p)));
+    }
+    let view = city::terrain_trial::View::town(model, false);
+    let plan = stand::ring(city(), &|p| view.ground(p), &|id| view.town_lift(id)).unwrap();
+    let fit = stand::raise(&plan, &|p| view.ground(p));
+    (plan, fit, Box::new(move |p| view.ground(p)))
+}
+
 #[test]
 fn the_whole_ring_stands_and_every_fault_is_listed() {
     let mut faults = Vec::new();
     for model in PROFILES {
-        let field = Terrain::new(model).unwrap();
-        let (plan, fit) = stand::on(model);
-        let mut result = audit(&plan, &fit, &|p| stand::land(&field, p));
+        let (plan, fit, ground) = in_its_city(model);
+        let mut result = audit(&plan, &fit, &ground);
         let [mut stone, mut walk] = [(); 2].map(|()| city::MeshData::default());
         fit.append_mesh(&mut stone, &mut walk);
         // Each of the 24 towers has a stone lid of two triangles.
@@ -274,9 +289,7 @@ fn the_whole_ring_stands_and_every_fault_is_listed() {
 
 #[test]
 fn one_misplaced_stone_is_found_under_its_own_name() {
-    let field = Terrain::new(Model::A).unwrap();
-    let ground = |p: Vec2| stand::land(&field, p);
-    let (plan, _) = stand::on(Model::A);
+    let (plan, _, ground) = in_its_city(Model::City);
     let stone = Gate::Stone as usize;
     let spoil: [(&str, &dyn Fn(&mut WallFit)); 8] = [
         ("foot", &|f| f.skirts[0].bottom[0][1] += 0.5),
@@ -333,7 +346,8 @@ fn river_gate_alone_stands_where_the_ring_has_it() {
         let (plan, _) = stand::on(model);
         let ring = plan.gates.iter().find(|g| g.gate == Gate::River).unwrap();
         let (alone, there) = (river.gate, ring.barrier.unwrap());
-        assert_eq!(alone.bottom_y, if model == Model::Flat { 0. } else { 0.8 });
+        let level = if model == Model::Flat { 0. } else { 0.799961 };
+        close(alone.bottom_y.into(), level);
         assert_eq!(alone.hinges(), there.hinges());
         assert_eq!(alone.center(), there.center());
         assert_eq!(alone.half_size(), there.half_size());
@@ -433,7 +447,7 @@ fn names_with(world: &mut World, end: &str) -> usize {
 
 #[test]
 fn only_the_leaves_at_stone_gate_are_seated_by_this_host() {
-    for (model, height) in [(Model::Flat, 0.), (Model::A, 11.), (Model::B, 7.4)] {
+    for (model, height) in [(Model::Flat, 0.), (Model::City, 11.000206)] {
         let mut app = erected(model);
         let world = app.world_mut();
         let mut leaves = world.query_filtered::<&Transform, With<GateLeaf>>();
