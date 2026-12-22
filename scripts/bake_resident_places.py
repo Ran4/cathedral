@@ -187,9 +187,12 @@ def exclusion_mask(plan, surface, doc, root):
     return np.array(image)>0
 
 
-def bake_resident_places(plan, surface, doc, root):
+def bake_resident_places(plan, surface, doc, root, also=None):
+    """`also` is a mask of more cells where nobody may stand."""
     g = surface.grid
     forbidden = exclusion_mask(plan,surface,doc,root)
+    if also is not None:
+        forbidden |= also
     # Extra margin for resting bodies and arrival tolerance beyond the mover's
     # already-eroded main component. A point on a walkable bit alone is not a spot.
     safe = surface.main & ~forbidden & (ndimage.distance_transform_edt(surface.main)*.25 >= .5)

@@ -1226,7 +1226,12 @@ fn build_buildings(
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
         });
-        foot.draw(&mut bases, &openings, tint);
+        // The base is one with the stone above it.
+        let stone = match dominant_wall {
+            WallKind::Plaster | WallKind::HalfTimber => house_stone(tint),
+            WallKind::Limestone | WallKind::Fieldstone => tint,
+        };
+        foot.draw(&mut bases, &openings, stone);
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1464,6 +1469,15 @@ fn building_tint(building: &Building) -> [f32; 3] {
     let value = 0.86 + (hash % 61) as f32 / 60.0 * 0.20;
     let warmth = 0.965 + ((hash >> 8) % 41) as f32 / 40.0 * 0.07;
     [value * warmth, value, value / warmth]
+}
+
+/// Fieldstone gives back 3 % of the light, about as much as coal, and the ground
+/// floors of the city were black in the shade. The stone under plaster or timber
+/// is so much lighter. That makes it as light as the paving, and the joints show.
+const HOUSE_STONE: f32 = 3.5;
+
+fn house_stone(tint: [f32; 3]) -> [f32; 3] {
+    tint.map(|channel| channel * HOUSE_STONE)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1719,16 +1733,10 @@ fn add_building_walls(
                   top: f32,
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(tint);
-        add_extruded_walls(
-            mesh,
-            polygon,
-            bottom,
-            top,
-            base_y,
-            edge_openings,
-            gate_fires::lit_edge(&building.id),
-        );
+        // A house that is stone all the way up keeps its own.
+        let below = kind == WallKind::Fieldstone && dominant != kind;
+        mesh.set_brush(if below { house_stone(tint) } else { tint });
+        add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
         mesh.reset_brush();
     };
     match dominant {
@@ -1827,23 +1835,15 @@ fn add_jettied_walls(
     openings: &[Vec<FacadeOpening>],
 ) {
     for (index, band) in bands.iter().enumerate() {
-        let kind = if index == 0 {
-            WallKind::Fieldstone
+        let (kind, brush) = if index == 0 {
+            (WallKind::Fieldstone, house_stone(tint))
         } else {
-            WallKind::Plaster
+            (WallKind::Plaster, tint)
         };
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(tint);
-        add_extruded_walls(
-            mesh,
-            &band.polygon,
-            band.bottom,
-            band.top,
-            base_y,
-            &scoped,
-            None,
-        );
+        mesh.set_brush(brush);
+        add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
         mesh.reset_brush();
 
         if index == 0 {
@@ -1988,6 +1988,10 @@ fn grime_shade(y: f32, ground: f32) -> f32 {
     0.74 + 0.26 * ((y - ground) / 2.8).clamp(0.0, 1.0)
 }
 
+/// How far a wall goes on below the foot of its house. The soil lies 3.5 cm
+/// below the foot, and under a wall in the sun that gap is a black line.
+const WALL_BELOW_FOOT_M: f32 = 0.05;
+
 /// Extrude the footprint into walls, leaving genuine holes where the façade
 /// plan put openings (an empty slice keeps every face blind).
 fn add_extruded_walls(
@@ -1997,13 +2001,17 @@ fn add_extruded_walls(
     top: f32,
     ground: f32,
     openings: &[Vec<FacadeOpening>],
-    lit_edge: Option<usize>,
 ) {
     if top <= bottom + 0.01 {
         return;
     }
-    #[cfg(test)]
-    let bottom = terrain_trial::wall_bottom(bottom, ground);
+    // A storey goes on from the one below it, and a shell over a street has
+    // no soil to meet.
+    let bottom = if bottom == ground && ground < 0.1 {
+        bottom - WALL_BELOW_FOOT_M
+    } else {
+        bottom
+    };
     let orientation = plan::signed_area(polygon).signum();
     for (edge_index, (a, b)) in polygon
         .iter()
@@ -2036,9 +2044,9 @@ fn add_extruded_walls(
         );
         // On positive XZ rings, walking the edge then up winds the
         // triangles inward. Bevy flips a double-sided material's normal
-        // on back faces, putting the basket behind its own wall. Turn
-        // only that face, preserving its UVs, shading and openings.
-        if lit_edge == Some(edge_index) && orientation > 0.0 {
+        // on back faces, which lights the street side from inside the
+        // house. Turn the face, preserving its UVs, shading and openings.
+        if orientation > 0.0 {
             for triangle in mesh.indices[first..].chunks_exact_mut(3) {
                 triangle.swap(1, 2);
             }
@@ -2211,7 +2219,7 @@ fn add_building_roof(
         let e_far = far + out * EAVES_OVERHANG + ridge_dir * VERGE_OVERHANG;
         let r_near = ridge_a - ridge_dir * VERGE_OVERHANG;
         let r_far = ridge_b + ridge_dir * VERGE_OVERHANG;
-        let points = [
+        let mut points = [
             Vec3::new(e_near.x, eave_low, e_near.y),
             Vec3::new(e_far.x, eave_low, e_far.y),
             Vec3::new(r_far.x, y_ridge, r_far.y),
@@ -2220,7 +2228,8 @@ fn add_building_roof(
         let mut normal = (points[1] - points[0])
             .cross(points[3] - points[0])
             .normalize_or(Vec3::Y);
-        if normal.y < 0.0 {
+        let turned = normal.y < 0.0;
+        if turned {
             normal = -normal;
         }
         // Tile courses run with the pitch: u along the eave, v up the slope —
@@ -2229,16 +2238,19 @@ fn add_building_roof(
         let slope_len =
             ((half_span + EAVES_OVERHANG).powi(2) + (roof_height + drop).powi(2)).sqrt();
         let u = |point: Vec2| (point - e_near).dot(eave_dir) / 7.0;
-        roof.quad(
-            points,
-            normal,
-            [
-                Vec2::new(u(e_near), 0.0),
-                Vec2::new(u(e_far), 0.0),
-                Vec2::new(u(r_far), slope_len / 7.0),
-                Vec2::new(u(r_near), slope_len / 7.0),
-            ],
-        );
+        let mut uvs = [
+            Vec2::new(u(e_near), 0.0),
+            Vec2::new(u(e_far), 0.0),
+            Vec2::new(u(r_far), slope_len / 7.0),
+            Vec2::new(u(r_near), slope_len / 7.0),
+        ];
+        // The two planes are listed in opposite turns. A two-sided material
+        // lights the one that is wound against its normal from below.
+        if turned {
+            points.swap(1, 3);
+            uvs.swap(1, 3);
+        }
+        roof.quad(points, normal, uvs);
     }
 
     // A half-round ridge cap: two pitched strips meeting a touch above the
@@ -2248,7 +2260,7 @@ fn add_building_roof(
     let cap_side = Vec2::new(ridge_dir.y, -ridge_dir.x);
     for side in [-1.0, 1.0] {
         let skirt = cap_side * side * 0.20;
-        let points = [
+        let mut points = [
             Vec3::new(cap_a.x, y_ridge + 0.09, cap_a.y),
             Vec3::new(cap_b.x, y_ridge + 0.09, cap_b.y),
             Vec3::new(cap_b.x + skirt.x, y_ridge - 0.05, cap_b.y + skirt.y),
@@ -2257,19 +2269,21 @@ fn add_building_roof(
         let mut normal = (points[1] - points[0])
             .cross(points[3] - points[0])
             .normalize_or(Vec3::Y);
-        if normal.y < 0.0 {
+        let turned = normal.y < 0.0;
+        if turned {
             normal = -normal;
         }
-        roof.quad(
-            points,
-            normal,
-            [
-                Vec2::ZERO,
-                Vec2::new(cap_a.distance(cap_b) / 7.0, 0.0),
-                Vec2::new(cap_a.distance(cap_b) / 7.0, 0.05),
-                Vec2::new(0.0, 0.05),
-            ],
-        );
+        let mut uvs = [
+            Vec2::ZERO,
+            Vec2::new(cap_a.distance(cap_b) / 7.0, 0.0),
+            Vec2::new(cap_a.distance(cap_b) / 7.0, 0.05),
+            Vec2::new(0.0, 0.05),
+        ];
+        if turned {
+            points.swap(1, 3);
+            uvs.swap(1, 3);
+        }
+        roof.quad(points, normal, uvs);
     }
 
     for (a, b, ridge) in gables {
@@ -2364,11 +2378,12 @@ fn add_chimneys(
 /// builds. Reversing the ring keeps U horizontal and V vertical on every face.
 ///
 /// This was latent, not visible, and it is worth being exact about that: fixing
-/// it changed the rendered city by under 1/255 mean luminance. Nothing looked
-/// wrong because every city material carries `double_sided: true,
-/// cull_mode: None`, and the *vertex* normal written by `MeshData::quad` was
-/// always the correct outward one — so both faces rasterize and both shade off a
-/// good normal. The winding was simply never consulted.
+/// it changed the rendered city by under 1/255 mean luminance. Every city
+/// material carries `double_sided: true, cull_mode: None`, so a box that is
+/// inside out still draws. It is lit wrong all the same: the renderer turns the
+/// stored normal round on a back face, so each side takes its light from behind.
+/// `add_extruded_walls` had the same fault, and there it kept the sun off nearly
+/// every house wall in the city.
 ///
 /// Nor is the consequence dramatic if culling is ever switched on, which was
 /// measured rather than guessed: forcing `cull_mode: Some(Back)` on the textured
@@ -5989,13 +6004,12 @@ fn add_kerb_marking(mesh: &mut MeshData, run: CutKerbRun) {
 /// An axis-aligned block of masonry, wound so that every face's triangle order
 /// agrees with the normal it carries, and textured from world position.
 ///
-/// The general-purpose `add_oriented_box` does neither, and both matter here.
-/// Its faces are wound inside-out and only draw at all because every city
-/// material is `double_sided` with `cull_mode: None` — and *that* is what makes
-/// them dark: double-sided shading flips the normal it lights a back face with,
-/// which nobody notices on a wall seen against the sky but turns a horizontal
-/// top face lit by a low sun black. A kerbstone is nearly all top face. Its
-/// per-face UVs also start at zero, so every one of the nine hundred stones
+/// Both matter here. A face that is wound inside-out still draws, because every
+/// city material is `double_sided` with `cull_mode: None` — and *that* is what
+/// makes it dark: double-sided shading flips the normal it lights a back face
+/// with, which turns a horizontal top face lit by a low sun black. A kerbstone
+/// is nearly all top face. The general-purpose `add_oriented_box` has per-face
+/// UVs that start at zero, so every one of the nine hundred stones
 /// would sample the same corner of the limestone and the line would strobe;
 /// running the UV off world position instead lets the courses carry along the
 /// street.
@@ -8720,8 +8734,6 @@ fn spawn_batch<M: Material>(
         return;
     }
     let name = name.into();
-    #[cfg(test)]
-    let data = terrain_trial::light(data, &name);
     let fade = detail_fade_range(&name);
     // The room shells sit inside the building shells: no shadow view can see
     // them, so keep their vertices out of every shadow cascade.
@@ -9875,12 +9887,11 @@ mod tests {
     /// vertex normal claims: `cross(b - a, c - a)` has to point along the stored
     /// normal, not against it.
     ///
-    /// This contract has to be a test precisely because it is invisible on
+    /// This contract has to be a test precisely because it is easy to miss on
     /// screen. `add_oriented_box` shipped inverted on all six faces for as long
     /// as it has existed, across 43 call sites, and nobody noticed — every city
-    /// material is `double_sided: true, cull_mode: None`, and the vertex normal
-    /// was always the correct outward one, so the geometry both drew and shaded
-    /// correctly off a mesh that was inside out. Correcting it moved the
+    /// material is `double_sided: true, cull_mode: None`, so a mesh that is
+    /// inside out still draws, only lit from behind. Correcting it moved the
     /// rendered image by under 1/255 mean luminance.
     ///
     /// So what is guarded here is not how the city looks — correcting it moved
@@ -11030,6 +11041,151 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The materials are two-sided, so a face that is wound against its normal
+    /// is lit from the far side: a wall from inside the house, a roof from
+    /// below. A wall that ends above the soil has a black line under it.
+    #[test]
+    fn walls_and_roofs_face_the_day_and_the_walls_meet_the_soil() {
+        // As `build_ground_context` lays it.
+        const SOIL_Y: f32 = -0.035;
+        let faces = |mesh: &MeshData| {
+            let triangles = mesh.indices.chunks_exact(3);
+            triangles
+                .map(|t| {
+                    let [a, b, c] =
+                        [t[0], t[1], t[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+                    let facing = (b - a).cross(c - a).normalize();
+                    let normal = Vec3::from_array(mesh.normals[t[0] as usize]);
+                    ((a + b + c) / 3.0, facing, facing.dot(normal))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut jettied = 0;
+        for house in &plan::load().buildings {
+            let (id, polygon) = (&house.id, &house.polygon);
+            // A door in every side that has room for one: the wall goes down
+            // below the doors too.
+            let sides = polygon.iter().zip(polygon.iter().cycle().skip(1));
+            let doors: Vec<Vec<_>> = sides
+                .map(|(a, b)| {
+                    let side = Vec2::from_array(*a).distance(Vec2::from_array(*b));
+                    let door = FacadeOpening {
+                        along: side * 0.5,
+                        center_y: 1.05,
+                        width: 1.0,
+                        height: 2.1,
+                        hash: 0,
+                        kind: OpeningKind::Door,
+                    };
+                    Vec::from_iter((side > 1.5).then_some(door))
+                })
+                .collect();
+            let [mut walls, mut roof, mut gables] = [(); 3].map(|_| MeshData::default());
+            add_extruded_walls(&mut walls, polygon, 0.0, 6.0, 0.0, &doors);
+            add_building_roof(&mut roof, &mut gables, polygon, 6.0);
+            for (middle, facing, along) in faces(&walls) {
+                let street = (middle + facing * 0.01).xz();
+                assert!(along > 0.9, "{id}: a wall is wound against its normal");
+                assert!(!point_in_polygon(street, polygon), "{id}: a wall faces in");
+            }
+            for (_, facing, along) in faces(&roof) {
+                assert!(along > 0.9 && facing.y > 0.0, "{id}: a roof faces down");
+            }
+            let foot = walls.positions.iter().map(|p| p[1]).fold(6.0, f32::min);
+            assert!(foot < SOIL_Y, "{id}: the wall ends at {foot}");
+
+            // The storeys that step out over the street, and their undersides.
+            let (base_y, eave_y) = building_verticals(house);
+            let Some(bands) = jetty_bands(house, base_y, eave_y) else {
+                continue;
+            };
+            jettied += 1;
+            let mut storeys = BTreeMap::new();
+            let [mut frames, mut timber] = [(); 2].map(|_| MeshData::default());
+            add_jettied_walls(
+                &mut storeys,
+                &mut frames,
+                &mut timber,
+                0,
+                &bands,
+                [1.0; 3],
+                base_y,
+                &doors,
+            );
+            for (_, _, along) in storeys.values().flat_map(faces) {
+                assert!(along > 0.9, "{id}: a storey is wound against its normal");
+            }
+        }
+        assert!(jettied > 0);
+        // A storey goes on from the one below it, and a shell over a street
+        // has no soil to meet.
+        let square = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
+        for (bottom, shell) in [(3.0, 0.0), (4.25, 4.25)] {
+            let mut walls = MeshData::default();
+            add_extruded_walls(&mut walls, &square, bottom, 9.0, shell, &[]);
+            let low = walls.positions.iter().map(|p| p[1]).fold(9.0, f32::min);
+            assert_eq!(low, bottom);
+        }
+    }
+
+    /// The grime is laid on top of the brush, so a wall without it is the brush.
+    #[test]
+    fn only_the_stone_under_plaster_and_timber_is_lighter() {
+        let mut under = 0;
+        for house in &plan::load().buildings {
+            let (base_y, eave_y) = building_verticals(house);
+            let dominant = wall_kind(&house.material);
+            let blind = vec![Vec::new(); house.polygon.len()];
+            let mut walls = BTreeMap::new();
+            let [mut frames, mut timber] = [(); 2].map(|_| MeshData::default());
+            match jetty_bands(house, base_y, eave_y) {
+                Some(bands) => add_jettied_walls(
+                    &mut walls,
+                    &mut frames,
+                    &mut timber,
+                    0,
+                    &bands,
+                    [1.0; 3],
+                    base_y,
+                    &blind,
+                ),
+                None => add_building_walls(
+                    &mut walls,
+                    &mut timber,
+                    house,
+                    dominant,
+                    base_y,
+                    eave_y,
+                    0.65,
+                    BOTTOM_RAIL,
+                    [1.0; 3],
+                    &blind,
+                ),
+            }
+            for (kind, mesh) in &walls {
+                let lighter = *kind == WallKind::Fieldstone && dominant != *kind;
+                under += usize::from(lighter);
+                let brush = if lighter { 3.5 } else { 1.0 };
+                let vertices = mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors);
+                for ((position, normal), color) in vertices {
+                    // The underside of a jetty has a shade of its own.
+                    if normal[1] != 0.0 {
+                        continue;
+                    }
+                    let wanted = brush * grime_shade(position[1], base_y);
+                    assert!(
+                        color[..3].iter().all(|c| (c - wanted).abs() < 0.001),
+                        "{}: {kind:?} is {color:?} and not {wanted}",
+                        house.id
+                    );
+                }
+            }
+        }
+        // All of plaster or timber but two bridges, the malt-house and the
+        // pawnshop, which stand on other stone or on none.
+        assert_eq!(under, 913);
     }
 
     /// A firewood rick is three courses high by two deep, so its six logs stand

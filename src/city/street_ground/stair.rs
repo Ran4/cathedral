@@ -87,10 +87,10 @@ const LIP_M: f64 = 0.05;
 const PIECE_M: f64 = 0.72;
 const BELOW_M: f32 = 0.25;
 /// The fieldstone has this scale on the houses.
-const FIELDSTONE_M: f32 = 3.5;
+pub(super) const FIELDSTONE_M: f32 = 3.5;
 /// The fieldstone of the houses gives back 3 % of the light and is black in
 /// the shade. These walls are as light as the terrace walls.
-const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
+pub(super) const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
 
 fn along() -> Xz {
     STREET.along()
@@ -184,7 +184,7 @@ impl Heights<'_> {
 /// One stone along the street: its reach there and to the side. `y` gives the
 /// height of a corner, from its place and whether it is at the top. The box
 /// is `tall` before it is moved.
-fn stone(
+pub(super) fn stone(
     mesh: &mut MeshData,
     axis: &Axis,
     [s0, s1]: Xz,
@@ -207,12 +207,12 @@ fn stone(
 }
 
 /// A number from zero to one that belongs to one stone.
-fn grain(part: &str, i: usize, j: usize) -> f64 {
+pub(super) fn grain(part: &str, i: usize, j: usize) -> f64 {
     f64::from(stable_hash(&format!("{part} {i} {j}")) % 1024) / 1023.0
 }
 
 /// Cuts a length into about equal parts whose joints are not in line.
-fn joints([lo, hi]: Xz, n: usize, part: &str, row: usize) -> Vec<f64> {
+pub(super) fn joints([lo, hi]: Xz, n: usize, part: &str, row: usize) -> Vec<f64> {
     let long = (hi - lo) / n as f64;
     let at = |i: usize| match i {
         0 => lo,
@@ -228,9 +228,10 @@ pub(super) struct Treads<'a> {
     /// Gives the stones of each flight a grain of their own.
     pub first_row: usize,
     pub first_riser_m: f64,
+    pub tread_m: f64,
     pub steps: usize,
-    /// The two walls that the steps go in under.
-    pub walls: Xz,
+    /// The two walls that the steps go in under, at the foot and at the head.
+    pub walls: [Xz; 2],
     /// The top of the drawn stone after so many steps, at a place to the side.
     pub height: &'a dyn Fn(usize, f64) -> f32,
 }
@@ -243,25 +244,28 @@ pub(super) fn draw_treads(mesh: &mut MeshData, flight: &Treads) {
         axis,
         first_row,
         first_riser_m,
+        tread_m,
         steps,
-        walls: [left, right],
+        walls,
         height,
     } = flight;
-    let foot = first_riser_m - TREAD_M * 0.5;
-    let head = first_riser_m + TREAD_M * (steps as f64 - 0.5);
-    let across = [left - 0.02, right + 0.02];
-    let [middle, half] = [(left + right) * 0.5, (right - left) * 0.5];
-    let stones = ((right - left) / LONG_M).round() as usize;
+    let foot = first_riser_m - tread_m * 0.5;
+    let head = first_riser_m + tread_m * (steps as f64 - 0.5);
     // The first is a slab in the street, the last goes in under the paving.
     for step in 0..=steps {
         let row = first_row + step;
-        let riser = first_riser_m + TREAD_M * (step as f64 - 1.0);
+        let share = step as f64 / steps as f64;
+        let [left, right] = [0, 1].map(|k| walls[0][k] + (walls[1][k] - walls[0][k]) * share);
+        let across = [left - 0.02, right + 0.02];
+        let [middle, half] = [(left + right) * 0.5, (right - left) * 0.5];
+        let stones = ((right - left) / LONG_M).round().max(1.0) as usize;
+        let riser = first_riser_m + tread_m * (step as f64 - 1.0);
         let reach = if step == 0 {
             [foot - 0.08, first_riser_m + 0.06]
         } else if step == steps {
             [riser, head + 0.10]
         } else {
-            [riser, riser + TREAD_M + 0.06]
+            [riser, riser + tread_m + 0.06]
         };
         // The slab at either end lies just above the paving, over its whole
         // width. The others are worn where people walk.
@@ -397,8 +401,9 @@ pub(super) fn stair_stone(street: &dyn Fn(Vec2) -> f32) -> StairStone {
         axis: &STREET,
         first_row: 0,
         first_riser_m: FIRST_RISER_M,
+        tread_m: TREAD_M,
         steps: STEPS,
-        walls: [-HALF_M, HALF_M],
+        walls: [[-HALF_M, HALF_M]; 2],
         height: &|step, side| heights.tread(step, side),
     };
     draw_treads(&mut stone.steps, &treads);

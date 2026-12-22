@@ -98,6 +98,14 @@ fn every_house_on_a_slope_reaches_the_ground() {
                 continue;
             }
             deepest = deepest.min(foot.depth());
+            // Wound the other way round it would take its light from inside the house. Where the
+            // stone narrows to nothing a triangle has no area.
+            for t in stone.indices.chunks_exact(3) {
+                let [a, b, c] =
+                    [t[0], t[1], t[2]].map(|i| Vec3::from_array(stone.positions[i as usize]));
+                let normal = Vec3::from_array(stone.normals[t[0] as usize]);
+                assert!((b - a).cross(c - a).dot(normal) >= 0.0, "{}", building.id);
+            }
             for (edge, row) in openings.iter().enumerate() {
                 let (start, direction, length) = foot.wall(edge);
                 let door = row.iter().find(|o| o.kind == OpeningKind::Door);
@@ -106,7 +114,7 @@ fn every_house_on_a_slope_reaches_the_ground() {
                     let at = start + direction * along;
                     let land = ground(at);
                     let in_door = door.is_some_and(|d| (d.along - along).abs() < d.width * 0.5);
-                    let shell = lift - if in_door { 0.2 } else { 0.0 };
+                    let shell = lift - if in_door { 0.2 } else { 0.05 };
                     let Some([top, low]) = stone_at(&stone, at) else {
                         assert!(land > shell + 0.3, "{} {edge} {along}", building.id);
                         continue;

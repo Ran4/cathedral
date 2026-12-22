@@ -1,7 +1,7 @@
 //! Fit each parcel exactly once, between local classification and tile upload.
 //! Dynamic meshes must use the same height when regenerated on later frames.
 use super::View;
-use crate::city::{self, MeshData, RoofKind, WallKind, shutters, smoke};
+use crate::city::{MeshData, RoofKind, WallKind, shutters, smoke};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
