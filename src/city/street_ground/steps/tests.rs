@@ -36,9 +36,11 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     let (mut worst, mut table, mut faults) = (0.0_f64, 0.0_f64, Vec::new());
     for (number, stair) in stairs().iter().enumerate() {
         let mut stone = StepStone::default();
+        // As in the game: the drawn street, and the terrain where there is none.
         let street = |at: Vec2| {
             let p = at.to_array().map(f64::from);
-            ground.street_y(height, p).unwrap() as f32
+            let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
+            hit.unwrap_or_else(|| height(p).unwrap()) as f32
         };
         raise(&mut stone, number, stair, &street);
         let flight = Flight::new(stair, &street);
@@ -63,8 +65,9 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
                 }
                 let tops = stone.solids.iter().filter(|(ring, _)| inside(ring, p));
                 let top = tops.map(|(_, [_, top])| *top).fold(f32::MIN, f32::max);
-                let step = treads(stair).into_iter();
-                let step = step.rfind(|([from, to], _)| (*from..=*to).contains(&along));
+                let step = treads(stair)
+                    .into_iter()
+                    .rfind(|([from, to], _)| (*from..=*to).contains(&along));
                 let off = (f64::from(top) - flight.top(step.unwrap().1, side)).abs();
                 // A tread that falls to one side has level pieces.
                 if off > 0.08 {
