@@ -1,5 +1,6 @@
 //! Corners narrower than a right angle, where a move off one wall leads into
-//! the other. At least one of the two walls is not parallel to an axis.
+//! the other. At least one of the two walls is not parallel to an axis. Last
+//! come stones with a side that is almost, but not quite, parallel to one.
 use super::*;
 
 /// One tick at walking speed.
@@ -206,8 +207,9 @@ impl Corner {
     }
 
     /// A quarter of a second straight in, then as long out along one side
-    /// while leaning on it. Returns how much of that way it got.
-    fn leave(&self, host: &Host, side: usize, lean: f64, airborne: bool) -> f64 {
+    /// while leaning on it. Returns how much of that way it got, and how far
+    /// from that side it is in the end.
+    fn leave(&self, host: &Host, side: usize, lean: f64, airborne: bool) -> [f64; 2] {
         const TICKS: u32 = 30;
         let scene = host.scene();
         let mut scratch = Scratch::default();
@@ -236,7 +238,8 @@ impl Corner {
                 }
             }
         }
-        along.dot((at - turn).xz().as_dvec2()) / (f64::from(TICKS) * STRIDE_M * cos)
+        let share = along.dot((at - turn).xz().as_dvec2()) / (f64::from(TICKS) * STRIDE_M * cos);
+        [share, self.gaps(at)[side]]
     }
 }
 
@@ -283,7 +286,8 @@ fn a_body_stays_out_of_a_narrow_corner_where_the_street_ends_at_the_walls() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// A side that is touched must not hold a body that only leans on it.
+/// A side that is touched must not hold a body that only leans on it. The body
+/// is still at that side when it stops.
 #[test]
 fn a_body_pressed_into_a_corner_walks_out_along_either_side() {
     let mut faults = Vec::new();
@@ -292,15 +296,15 @@ fn a_body_pressed_into_a_corner_walks_out_along_either_side() {
         for side in [0, 1] {
             for lean in [5., 20., 40.] {
                 for airborne in [false, true] {
-                    let share = corner.leave(&host, side, lean, airborne);
-                    if (share - 1.).abs() > 0.01 {
+                    let [share, off] = corner.leave(&host, side, lean, airborne);
+                    if (share - 1.).abs() > 0.01 || !(-DEEP_M..0.001).contains(&off) {
                         let Corner {
                             place,
                             out,
                             degrees,
                         } = &corner;
                         faults.push(format!(
-                            "{degrees} degrees at {place}, sides {out:?}, along {side} leaning {lean}, airborne {airborne}: {share} of the way"
+                            "{degrees} degrees at {place}, sides {out:?}, along {side} leaning {lean}, airborne {airborne}: {share} of the way, {off} from the side"
                         ));
                     }
                 }
@@ -310,8 +314,9 @@ fn a_body_pressed_into_a_corner_walks_out_along_either_side() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Without the walls the same walks go far past both their sides, so the ones
-/// above were stopped by the walls and by nothing else.
+/// Without the walls every walk into a corner goes far past one side of it or
+/// both, and every walk out goes past the side it leans on. So it is the walls
+/// that keep the bodies above where they are.
 #[test]
 fn the_same_walks_leave_the_corner_without_the_walls() {
     for corner in Corner::all() {
@@ -324,6 +329,18 @@ fn the_same_walks_leave_the_corner_without_the_walls() {
                     "{} {heading} {airborne}: {near}",
                     corner.degrees
                 );
+            }
+        }
+        for side in [0, 1] {
+            for lean in [5., 20., 40.] {
+                for airborne in [false, true] {
+                    let [_, off] = corner.leave(&open, side, lean, airborne);
+                    assert!(
+                        off < -0.3,
+                        "{} along {side} {lean} {airborne}: {off}",
+                        corner.degrees
+                    );
+                }
             }
         }
     }
@@ -436,4 +453,106 @@ fn no_wall_and_no_ground_is_overlooked_in_the_step_off_a_side() {
         let foot = Mode::Walk(out.footing.unwrap());
         go(&scene, at, delta, foot);
     }
+}
+
+/// Two stones with eight sides that stand in the city. One side of each is a
+/// few steps of f32 from parallel to an axis.
+const STONES: [[[f32; 2]; 8]; 2] = [
+    [
+        [89.489296, 35.616886],
+        [88.61688, 36.489292],
+        [87.38312, 36.489292],
+        [86.510704, 35.616886],
+        [86.510704, 34.383114],
+        [87.38312, 33.510704],
+        [88.61688, 33.510708],
+        [89.489296, 34.383114],
+    ],
+    [
+        [173.29712, 120.537285],
+        [172.5373, 121.29713],
+        [171.4627, 121.29713],
+        [170.70288, 120.537285],
+        [170.70288, 119.462715],
+        [171.4627, 118.70287],
+        [172.5373, 118.70287],
+        [173.29713, 119.462715],
+    ],
+];
+
+/// Walks along a side, from near one end until the body is past the other, and
+/// leans on it all the way. Returns how deep in the side it came. From when it
+/// touched the side, also how far off it was and the least part of its way
+/// along that it got in one tick.
+fn pass(host: &Host, [from, to]: [DVec2; 2], n: DVec2, lean: f64) -> [f64; 3] {
+    let scene = host.scene();
+    let (long, way) = (from.distance(to), (to - from).normalize());
+    let (sin, cos) = lean.to_radians().sin_cos();
+    let start = (from.lerp(to, 0.1) + n * (reach(n) + 0.03)).as_vec2();
+    let first = column(&scene, start, ROAD, &mut Scratch::default()).unwrap();
+    let mut at = centre(start, first.standing.body_y);
+    let mut foot = first.standing.footing;
+    let delta = centre(((way * cos - n * sin) * STRIDE_M).as_vec2(), FALL_M);
+    let (mut deep, mut off, mut least) = (0_f64, None::<f64>, f64::MAX);
+    for _ in 0..200 {
+        let out = go(&scene, at, delta, Mode::Walk(foot));
+        let step = way.dot((out.movement.position - at).xz().as_dvec2());
+        at = out.movement.position;
+        foot = out.footing.unwrap();
+        let place = at.xz().as_dvec2() - from;
+        if way.dot(place) >= long {
+            return [deep, off.unwrap_or(f64::MAX), least];
+        }
+        let gap = n.dot(place) - reach(n);
+        deep = deep.max(-gap);
+        if let Some(old) = off {
+            off = Some(old.max(gap));
+            least = least.min(step / (STRIDE_M * cos));
+        } else if gap < 1e-4 {
+            off = Some(gap);
+        }
+    }
+    [deep, off.unwrap_or(f64::MAX), 0.]
+}
+
+/// A side like that is neither straight nor oblique. A body goes along every
+/// side of the stones without being held, thrown off or let in.
+#[test]
+fn a_body_slides_along_a_side_that_is_a_hair_off_an_axis() {
+    let mut hairs = 0;
+    let mut trips = 0;
+    let mut faults = Vec::new();
+    for ring in STONES {
+        let points = ring.map(|p| Vec2::from_array(p).as_dvec2());
+        let middle = points.iter().sum::<DVec2>() / 8.;
+        let mut world = CollisionWorld::default();
+        world.add_convex_prism(&ring, -4., 5.);
+        assert_eq!(world.convex_prisms.len(), 1);
+        let host = stand(street(middle, 0., GRADE), world);
+        let open = stand(street(middle, 0., GRADE), CollisionWorld::default());
+        for i in 0..8 {
+            let (a, b) = (points[i], points[(i + 1) % 8]);
+            let n = (b - a).perp().normalize();
+            let n = if n.dot(middle - a) > 0. { -n } else { n };
+            let hair = n.x.abs().min(n.y.abs());
+            hairs += usize::from(hair > 0. && hair < 1e-3);
+            for ends in [[a, b], [b, a]] {
+                for lean in [10., 30., 60., 80.] {
+                    trips += 1;
+                    let [deep, off, least] = pass(&host, ends, n, lean);
+                    if deep > DEEP_M || off > 0.001 || least < 0.98 {
+                        faults.push(format!(
+                            "{ends:?} leaning {lean}: {deep} deep, {off} off, {least} of the way"
+                        ));
+                    }
+                    // Without the stone the same walk goes into its place.
+                    let [deep, ..] = pass(&open, ends, n, lean);
+                    assert!(deep > 0.1, "{ends:?} leaning {lean}: {deep}");
+                }
+            }
+        }
+    }
+    eprintln!("HAIR_SIDES trips={trips} faults={}", faults.len());
+    assert_eq!(hairs, 2);
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
