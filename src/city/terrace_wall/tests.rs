@@ -481,7 +481,7 @@ fn the_town_has_stone_along_all_its_lines() {
     );
     assert!(list.is_empty(), "{list:#?}");
     // Ten metres beyond the third line and three behind the bastion.
-    assert!((0.15..0.3).contains(&low), "{low}");
+    assert!((0.2..0.26).contains(&low), "{low}");
     assert!(!stone.oak.positions.is_empty());
     assert_eq!(buttresses, [1, 5, 2]);
 
@@ -1270,6 +1270,30 @@ fn a_body_walks_over_a_kerb() {
         body.lid = Some(TOP);
     }
     walk(&scene).unwrap_err();
+}
+
+/// The kerb behind the bastion is higher than the street of the bastion, and its wall
+/// is as high over the one as over the other where they meet.
+#[test]
+fn nobody_jumps_from_a_kerb_over_the_next_parapet() {
+    let low: Change = &|(outline, [bottom, top])| vec![(outline, [bottom, top - 0.7])];
+    for (change, stops) in [(AS_BUILT, true), (low, false)] {
+        let mut scene = scene("town", change);
+        // The street there has no terraces, so the stone goes down to it.
+        for body in &mut scene.ground.bodies {
+            body.y[0] = 50.0;
+        }
+        for side in [-0.2, -1.0] {
+            let wish = DVec2::new(-1.0, side);
+            let mut climber = Climber::new(&scene, DVec2::new(-231.0, -170.0));
+            let mut jump = || -> Result<(), Fault> {
+                climber.step(wish, true)?;
+                (0..60).try_for_each(|_| climber.step(wish, false))
+            };
+            let fault = jump().err();
+            assert_eq!(fault.is_none(), stops, "{side} {fault:?}");
+        }
+    }
 }
 
 /// Through an opening of 0.9 m or over a parapet a foot lower the same body does

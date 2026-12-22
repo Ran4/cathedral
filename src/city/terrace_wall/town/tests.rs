@@ -9,8 +9,10 @@ fn chosen(stones: &str) -> String {
         span: [0.0, 1.0],
         length: 1.0,
         fall: [0.0; 2],
+        ground: [0.0; 2],
         open: stone == 'r',
         height: PARAPET_M,
+        over: f32::MIN,
         edge: if stone == 'k' {
             Edge::Kerb
         } else {
@@ -19,6 +21,7 @@ fn chosen(stones: &str) -> String {
     };
     let mut places: Vec<Place> = stones.chars().map(place).collect();
     choose(&mut places);
+    rails(&mut places);
     let letter = |place: &Place| match place.edge {
         Edge::Kerb => 'k',
         Edge::Stone => 's',
@@ -101,17 +104,19 @@ fn a_wall_ends_at_what_it_meets() {
 }
 
 /// The ground ends where the stone stands. Along the lower side and at the ends it
-/// meets a wall, and from the upper side it would fall.
+/// meets a wall, and from the upper side it would fall. The last line turns a little
+/// more than a right angle, as a few of the town do.
 #[test]
 fn the_holes_are_the_walls() {
     let lines = [
         vec![[0.0, 0.0], [10.0, 0.0], [16.0, 5.0]],
         vec![[5.0, 0.0], [5.0, 8.0]],
+        vec![[-112.0, 19.0], [-114.0, 17.0], [-106.0, 9.25]],
     ];
     let holes = holes(&lines, &[]);
     let walls = walls(&lines, &[]);
     let legs: Vec<Leg> = walls.iter().flat_map(TerraceWall::legs).collect();
-    assert_eq!([holes.len(), legs.len()], [3, 3]);
+    assert_eq!([holes.len(), legs.len()], [5, 5]);
     for ((corners, kinds), leg) in holes.into_iter().zip(legs) {
         let corners = corners.map(DVec2::from_array);
         let area = (0..4).map(|i| corners[i].perp_dot(corners[(i + 1) % 4]));
@@ -123,6 +128,86 @@ fn the_holes_are_the_walls() {
             let drop = matches!(kind, EdgeKind::Drop);
             assert_eq!(drop, up > HALF_M * 0.9, "side {i} is {up} up");
             assert!(drop || matches!(kind, EdgeKind::Wall));
+        }
+    }
+}
+
+/// The places along the first part of a line of its own.
+fn along(line: Vec<Xz>, town: &Town) -> Vec<(f64, Place)> {
+    let leg = walls(&[line], &[])[0].legs()[0];
+    let place = |span: [f64; 2]| {
+        let middle = leg.at((span[0] + span[1]) * 0.5, 0.0);
+        (middle.x, Place::new(0, &leg, span, town))
+    };
+    divide(0, &leg, &[]).into_iter().map(place).collect()
+}
+
+/// The next terrace begins halfway along, and that is no fall.
+#[test]
+fn a_parapet_is_higher_on_a_falling_street() {
+    for (fall, height) in [(0.0, 1.3), (0.04, 1.3), (0.1, 1.54), (0.4, 1.6)] {
+        let ground = |at: Vec2| {
+            let upper = if at.x > 9.0 { 5.0 } else { 3.0 };
+            at.x * fall + if at.y > 0.0 { upper } else { 0.0 }
+        };
+        for (x, place) in along(vec![[0.0, 0.0], [20.0, 0.0]], &Town::new(&[], &ground)) {
+            let found = place.height;
+            assert!(
+                (found - height).abs() < 0.01,
+                "{found} for {height} at {x:.2}"
+            );
+        }
+    }
+}
+
+/// Opposite a house there is no view, and neither there nor opposite another wall is
+/// there room for a buttress.
+#[test]
+fn what_stands_across_the_street_counts() {
+    let ground = |at: Vec2| if at.y > 0.0 { 3.0 } else { 0.0 };
+    let house = [vec![[8.0, -3.0], [20.0, -3.0], [20.0, -9.0], [8.0, -9.0]]];
+    let town = Town::new(&house, &ground);
+    let line = vec![[0.0, 0.0], [26.0, 0.0]];
+    for (x, place) in along(line.clone(), &town) {
+        assert_eq!(place.open, !(8.0..20.0).contains(&x), "at {x:.2}");
+    }
+    let mut wall = walls(&[line], &house);
+    stone(&mut wall, &town);
+    assert_eq!(wall[0].buttresses, [(0, 3.25), (0, 22.75)]);
+
+    for (width, count) in [(2.6, 0), (8.0, 2)] {
+        let ground = |at: Vec2| {
+            let lane = (-width as f32..0.0).contains(&at.y);
+            if lane { 0.0 } else { 4.0 }
+        };
+        let lines = [[0.0, 10.0], [10.0, 0.0]].into_iter().zip([0.0, -width]);
+        let lines: Vec<Vec<Xz>> = lines
+            .map(|([from, to], z)| vec![[from, z], [to, z]])
+            .collect();
+        let mut walls = walls(&lines, &[]);
+        stone(&mut walls, &Town::new(&[], &ground));
+        for wall in &walls {
+            assert_eq!(wall.buttresses.len(), count, "{width} m apart");
+        }
+    }
+}
+
+/// On a street as steep as a stair the solids are short, and next to a corner or a
+/// house the slanting cut must not turn one inside out. Such a prism stops nobody.
+#[test]
+fn every_solid_of_a_steep_wall_is_convex() {
+    let house = [vec![[-3.0, -9.0], [3.0, 9.0], [-9.0, 9.0], [-9.0, -9.0]]];
+    let line = vec![[0.0, 0.0], [6.0, 4.0], [2.0, 10.0], [8.0, 14.0]];
+    let ground = |at: Vec2| 0.45 * (at.x + at.y);
+    let mut walls = walls(&[line], &house);
+    let stone = stone(&mut walls, &Town::new(&house, &ground));
+    assert!(stone.floors.len() > 40, "{}", stone.floors.len());
+    for (outline, _) in stone.floors.iter().chain(&stone.solids) {
+        let corner = |i: usize| Vec2::from_array(outline[i % 4]);
+        for i in 0..4 {
+            let [a, b, c] = [i, i + 1, i + 2].map(corner);
+            assert!(a.distance(b) > 0.02, "{outline:?}");
+            assert!((b - a).perp_dot(c - b) > 0.0, "{outline:?}");
         }
     }
 }
