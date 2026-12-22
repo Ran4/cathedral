@@ -546,6 +546,48 @@ fn the_walls_leave_the_stairs_free() {
     assert!(list.len() > 4, "{list:.2?}");
 }
 
+/// Whoever comes down a stair with a wall beside it, and a street a metre below that, has
+/// a parapet there as high over the steps. The ground under the stair would not do.
+#[test]
+fn a_wall_beside_a_stair_is_as_high_over_its_steps() {
+    let least = |stairs: &[Stair]| {
+        let (walls, stone) = city(0.0, stairs);
+        let solids = solid_parts(&stone);
+        let (mut asked, mut least) = (0, f32::MAX);
+        for leg in walls.iter().flat_map(TerraceWall::legs) {
+            for share in samples(leg.length(), [0.0, 1.0]) {
+                let beside = leg.at(share, HALF_M + 0.35).to_array();
+                let there = terrain::stairs().iter().filter(|stair| stair.holds(beside));
+                let steps = there.map(|stair| {
+                    let [along, side] = stair.local(beside);
+                    stair.at((along / stair.length()).clamp(0.0, 1.0), side) as f32
+                });
+                let Some(step) = steps.reduce(f32::max) else {
+                    continue;
+                };
+                let street = leg.beside(share, -1.0, &field);
+                if step - street.into_iter().fold(f32::MIN, f32::max) < 1.0 {
+                    continue;
+                }
+                asked += 1;
+                // In the middle of the stone, and of a rail.
+                let across = [0.0, (RAIL[0] + RAIL[1]) * 0.5].map(|out| leg.at(share, out));
+                let there = solids
+                    .iter()
+                    .filter(|solid| across.iter().any(|&p| within(&solid.0, p)));
+                let top = there.map(|(_, y)| y[1]).fold(f32::MIN, f32::max);
+                least = least.min(top - step);
+            }
+        }
+        (asked, least)
+    };
+    let (asked, over) = least(terrain::stairs());
+    eprintln!("TERRACE_BESIDE asked={asked} least={over:.3}");
+    assert!(asked > 100, "{asked}");
+    assert!(over > PARAPET_M - 0.03, "{over}");
+    assert!(least(&[]).1 < 1.0);
+}
+
 /// The rail before the cathedral, where one sees the river, goes on beside the lower steps
 /// of the stair there. By the upper ones it is stone.
 #[test]
