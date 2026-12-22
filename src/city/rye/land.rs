@@ -103,8 +103,9 @@ fn beyond(view: &View) -> MeshData {
         let first = sheet.positions.len() as u32;
         let width = zs.len() as u32;
         for &x in xs {
-            // The river's own bank begins at the bare height of the land.
-            let soil = if x == BANK_X { 0. } else { SOIL };
+            // The river's own bank begins at the bare height of the land, and so
+            // does all beyond its far side.
+            let soil = if x == BANK_X || x <= x0 { 0. } else { SOIL };
             for &z in zs {
                 let at = Vec2::new(x, z);
                 let rise = |d: Vec2| {
