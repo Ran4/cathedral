@@ -40,9 +40,7 @@ pub(in crate::city) fn extend_ground(
         collision.add_box(vec3(a, -1.2, c), vec3(b, 0., d));
     }
     #[cfg(test)]
-    let town = trial.filter(|view| view.is_town());
-    #[cfg(test)]
-    if let Some(view) = town {
+    if let Some(view) = trial {
         skirt = beyond(view);
     }
     spawn_batch(
@@ -63,7 +61,7 @@ pub(in crate::city) fn extend_ground(
                 road,
                 side,
                 #[cfg(test)]
-                town.is_some(),
+                trial.is_some(),
             );
             // Leave a break facing the reserved mill site, all the
             // way down to the trestle as seen from West Approach.

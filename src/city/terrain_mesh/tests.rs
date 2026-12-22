@@ -1,16 +1,12 @@
-use bevy::prelude::{Mesh, Vec3};
+use bevy::prelude::Vec3;
 use cathedral_sim::street_surface::{
-    Boundary, EdgeKind, EdgeRef, Link, LinkId, Pad, Patch, Profile, StreetInput,
+    Boundary, EdgeKind, EdgeRef, Link, LinkId, Pad, Patch, Profile, StreetInput, Xz,
 };
-use cathedral_sim::terrain::{Profile as Region, Terrain};
 
 use super::*;
 use FinishMaterial as Mat;
 
-mod city;
 mod intervals;
-mod inventory;
-mod route;
 
 const LAND: SupportId = SupportId(10);
 const UPPER: SupportId = SupportId(21);

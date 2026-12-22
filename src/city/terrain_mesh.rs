@@ -1,28 +1,20 @@
-//! The city's ground finish, in two startup passes.
-//!
-//! First clip the proposed footprints into disjoint patches in the host,
-//! optionally with partition for already separated local support domains.
-//! Include the unpaved remainder. Then supply one owner for every finished
-//! patch and exposed edge interval of the resulting street surface. The
-//! second pass only knows the final triangles, including their winding.
+//! The visible finish of a street surface. The host supplies one owner for every
+//! patch and every exposed edge interval. This only knows the final triangles,
+//! including their winding.
 //! Keep these in world coordinates through culling/tile partitioning.
 
-mod contours;
 mod geometry;
-mod partition;
 mod sides;
-
-pub(super) use partition::*;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::{Color, Handle, StandardMaterial};
-use cathedral_sim::street_surface::{EdgeSlot, StreetSurface, SupportId, Xz};
+use bevy::prelude::{Handle, StandardMaterial};
+use cathedral_sim::street_surface::{EdgeSlot, StreetSurface, SupportId};
 
-use super::{CityMaterials, CityPlan, MeshData};
+use super::{CityMaterials, MeshData};
 
 /// Each distinct key uses one existing handle and one indexed buffer before
 /// the city's normal tile split. Ground includes all ordinary exposed earth.
@@ -32,8 +24,6 @@ pub(super) enum FinishMaterial {
     Yard,
     Cobbles,
     Paving,
-    DryCut,
-    CutMargin,
     Limestone,
     Fieldstone,
 }
@@ -45,54 +35,10 @@ impl FinishMaterial {
             Self::Yard => &materials.yard,
             Self::Cobbles => &materials.cobbles,
             Self::Paving => &materials.paving,
-            Self::DryCut => &materials.dry_cut,
-            Self::CutMargin => &materials.cut_margin,
             Self::Limestone => &materials.limestone,
             Self::Fieldstone => &materials.fieldstone,
         }
     }
-}
-
-/// For the 29 → 30 control view under the same game lighting and shadows.
-/// Leave back-face culling on so reversed triangles stay conspicuous.
-pub(super) fn reference_material() -> StandardMaterial {
-    StandardMaterial {
-        base_color: Color::srgb(0.54, 0.50, 0.44),
-        perceptual_roughness: 0.92,
-        ..Default::default()
-    }
-}
-
-/// Source indices are local to the indicated road or Cut plan. Stair part
-/// zero is the landing, followed by six treads and two partly buried slabs.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum FinishSource<'a> {
-    Wagon,
-    Forecourt,
-    Site(&'a str),
-    Strip { road: &'a str, segment: usize },
-    Cap { road: &'a str, point: usize },
-    DryCentre,
-    Margin { strip: usize },
-    Kerb { run: usize },
-    Mark { run: usize, stone: usize },
-    Ramp { fixture: usize },
-    Stair { fixture: usize, part: usize },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct FinishOutline<'a> {
-    pub source: FinishSource<'a>,
-    pub material: FinishMaterial,
-    /// World XZ, implicit closing edge. No interior diagonals or Y offsets.
-    pub xz: Vec<Xz>,
-}
-
-/// Lowest to highest proposed priority. A higher claim clips a lower one.
-/// The host resolves supports, obstacles, water, openings and the final cut
-/// lines before the single StreetSurface build.
-pub(super) fn outlines(plan: &CityPlan) -> Result<Vec<FinishOutline<'_>>, MeshFault> {
-    contours::collect(plan)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -175,10 +121,6 @@ pub(super) struct TerrainMesh {
 
 #[derive(Debug, PartialEq)]
 pub(super) enum MeshFault {
-    InvalidOutline {
-        source: String,
-        point: usize,
-    },
     DuplicatePatch(SupportId, u32),
     MissingPatch(SupportId, u32),
     UnknownPatch(SupportId, u32),
