@@ -11,11 +11,16 @@ mod cdt;
 pub mod city;
 mod fill;
 mod geometry;
+mod margin;
+mod ramp;
 mod sweep;
 mod topology;
 
 #[cfg(test)]
 mod tests;
+
+pub use margin::{Margin, Platform};
+pub use ramp::CutRamp;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -95,6 +100,19 @@ pub enum Profile<'a> {
     },
     Street {
         centre: &'a [Station],
+    },
+    /// Ground raised by a margin, which comes down to the street at its feet.
+    Raised {
+        margin: &'a Margin,
+    },
+    /// A ramp cut into a margin, straight up from the street at `from` to
+    /// whatever height the margin has at `to`. Use the same margin on both
+    /// sides of the open end, so that they agree also where another opening
+    /// lowers it. Bound the patch like a Ramp.
+    Climb {
+        from: Xz,
+        to: Xz,
+        margin: &'a Margin,
     },
     /// An independent absolute surface, e.g. a deck outside the ground domain.
     Level {

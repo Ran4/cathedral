@@ -82,6 +82,12 @@ impl Plan<'_> {
                 {
                     let (t, _) = project(p, from, to);
                     rise = mix(from_m, to_m, t);
+                } else if let Profile::Raised { margin } = profile {
+                    rise = margin.rise(p);
+                } else if let Profile::Climb { from, to, margin } = profile {
+                    let (t, _) = project(p, from, to);
+                    let head = [0, 1].map(|k| p[k] + (to[k] - from[k]) * (1.0 - t));
+                    rise = mix(0.0, margin.rise(head), t);
                 } else if let Profile::Street { centre } = profile {
                     let mut best = f64::INFINITY;
                     for pair in centre.windows(2) {
@@ -208,7 +214,14 @@ fn validate_profile(p: Patch<'_>) -> Result<()> {
         });
     }
     match p.profile {
-        Profile::Ground => (),
+        Profile::Ground | Profile::Raised { .. } => (),
+        Profile::Climb { from, to, .. } => {
+            valid_point(from, err)?;
+            valid_point(to, err)?;
+            if Key::of(from) == Key::of(to) {
+                return Err(err.at(from));
+            }
+        }
         Profile::Offset { rise_m } => {
             if !rounded(rise_m).is_finite() {
                 return Err(SurfaceError {

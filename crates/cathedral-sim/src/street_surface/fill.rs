@@ -9,7 +9,7 @@ use super::build::{Bounds, Edges, Plan};
 use super::cdt::{FRAME, Fault, Net};
 use super::geometry::*;
 use super::sweep::{Draft, Runs};
-use super::{ErrorKind, Pad, Profile, SupportId, SurfaceError, Xz};
+use super::{ErrorKind, Margin, Pad, Profile, SupportId, SurfaceError, Xz};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A corner this close to a line belongs to it: just over one f32 step at 512 m.
@@ -20,6 +20,10 @@ const ROW: f64 = 0.875;
 const KEEP: f64 = 0.45;
 /// Halve a pad's blend at least once, but do not go below this spacing.
 const FINEST: f64 = 0.25;
+/// Finer ground on either side of the foot of a margin. The rise forms a cone
+/// around each end of a foot, and a triangle at its tip is up to 1.4 times as
+/// steep as the cone. This keeps such triangles smaller than a body.
+const FOOT_M: f64 = 1.0;
 const CELL: f64 = 8.0;
 const MAX_POINTS: usize = 4_000_000;
 
@@ -38,46 +42,71 @@ fn away(p: Xz, ring: &[Xz]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+/// A pad or a foot, which asks for `fine` spacing out to `blend`.
+struct Fine<'a> {
+    xz: &'a [Xz],
+    blend: f64,
+    fine: f64,
+    /// Everything it can refine lies within these.
+    reach: Bounds,
+}
+
 /// Wanted length of an edge on one support: finer within and around a pad.
 struct Size<'a> {
-    pads: Vec<(Pad<'a>, f64)>,
+    list: Vec<Fine<'a>>,
     cells: BTreeMap<[i32; 2], Vec<usize>>,
-    finest: f64,
 }
 
 impl<'a> Size<'a> {
-    fn new(widest: f64, pads: impl IntoIterator<Item = Pad<'a>>) -> Self {
+    /// From outlines and the width of their blends.
+    fn new(widest: f64, outlines: impl IntoIterator<Item = (&'a [Xz], f64)>) -> Self {
         let mut size = Self {
-            pads: Vec::new(),
+            list: Vec::new(),
             cells: BTreeMap::new(),
-            finest: f64::INFINITY,
         };
-        for pad in pads {
-            let fine = (pad.blend_m * 0.5).max(FINEST);
-            if pad.blend_m == 0.0 || fine >= widest {
+        for (xz, blend) in outlines {
+            let fine = (blend * 0.5).max(FINEST);
+            if blend == 0.0 || fine >= widest {
                 continue;
             }
-            size.finest = size.finest.min(fine);
-            let reach = pad.blend_m + 2.0 * (widest - fine);
-            let bounds = Bounds::of(pad.xz);
-            let [x0, z0] = cell(bounds.min.map(|v| v - reach));
-            let [x1, z1] = cell(bounds.max.map(|v| v + reach));
+            let far = blend + 2.0 * (widest - fine);
+            let Bounds { min, max } = Bounds::of(xz);
+            let reach = Bounds {
+                min: min.map(|v| v - far),
+                max: max.map(|v| v + far),
+            };
+            let [x0, z0] = cell(reach.min);
+            let [x1, z1] = cell(reach.max);
             for x in x0..=x1 {
                 for z in z0..=z1 {
                     let list = size.cells.entry([x, z]).or_default();
-                    list.push(size.pads.len());
+                    list.push(size.list.len());
                 }
             }
-            size.pads.push((pad, fine));
+            size.list.push(Fine {
+                xz,
+                blend,
+                fine,
+                reach,
+            });
         }
         size
+    }
+
+    /// The finest spacing that anything asks for within these bounds.
+    fn finest(&self, bounds: &Bounds) -> f64 {
+        self.list
+            .iter()
+            .filter(|part| part.reach.meets(bounds, 0.0))
+            .map(|part| part.fine)
+            .fold(f64::INFINITY, f64::min)
     }
 
     fn at(&self, p: Xz, step: f64) -> f64 {
         let near = self.cells.get(&cell(p)).map(Vec::as_slice);
         near.unwrap_or_default().iter().fold(step, |size, &i| {
-            let (pad, fine) = self.pads[i];
-            size.min(fine + 0.5 * (away(p, pad.xz) - pad.blend_m).max(0.0))
+            let part = &self.list[i];
+            size.min(part.fine + 0.5 * (away(p, part.xz) - part.blend).max(0.0))
         })
     }
 
@@ -125,12 +154,19 @@ fn meeting([a, b]: Line, [c, d]: Line) -> Option<Xz> {
 /// Divide one segment of a named boundary, for all its owners at once.
 fn stations([a, b]: Line, size: &Size<'_>, step: f64, lines: &[Line]) -> Option<Vec<Xz>> {
     let mut fixed = BTreeMap::new();
+    let mut beside = Vec::new();
     for &[c, d] in lines {
         for q in [c, d] {
-            if project(q, a, b).1 <= NEAR {
+            let (t, off) = project(q, a, b);
+            if off <= NEAR {
                 let t = fraction(q, a, b);
                 if t > 0.0 && t < 1.0 {
                     fixed.insert(Key::of(q), (t, q));
+                }
+            } else if t > 0.0 && t < 1.0 {
+                let foot = lerp(a, b, t);
+                if off < KEEP * size.at(foot, step) {
+                    beside.push((t, foot));
                 }
             }
         }
@@ -143,6 +179,16 @@ fn stations([a, b]: Line, size: &Size<'_>, step: f64, lines: &[Line]) -> Option<
     }
     fixed.remove(&Key::of(a));
     fixed.remove(&Key::of(b));
+    // A corner just beside the line needs a station opposite. Without it a
+    // long, thin triangle passes the corner and bridges the edges of the pad.
+    beside.sort_by(|p: &(f64, Xz), q| p.0.total_cmp(&q.0));
+    for (t, foot) in beside {
+        let clear = KEEP * size.at(foot, step);
+        let known = fixed.values().map(|&(_, q): &(f64, Xz)| q);
+        if known.chain([a, b]).all(|q| length(sub(q, foot)) >= clear) {
+            fixed.insert(Key::of(foot), (t, foot));
+        }
+    }
     let mut stops: Vec<_> = fixed.into_values().collect();
     stops.sort_by(|p, q| p.0.total_cmp(&q.0));
     let mut run = vec![a];
@@ -362,16 +408,36 @@ impl Fill<'_, '_> {
     }
 }
 
+/// What refines the ground of one support.
+#[derive(Default)]
+struct Found<'a> {
+    widest: f64,
+    pads: BTreeMap<u32, Pad<'a>>,
+    margins: Vec<&'a Margin>,
+}
+
 pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draft>> {
-    let mut found: BTreeMap<SupportId, (f64, BTreeMap<u32, Pad<'_>>)> = BTreeMap::new();
+    let mut found: BTreeMap<SupportId, Found<'_>> = BTreeMap::new();
     for plan in plans {
-        let (widest, pads) = found.entry(plan.patch.support).or_default();
-        *widest = widest.max(plan.patch.spacing_m);
-        pads.extend(plan.pads.iter().map(|&pad| (pad.id, pad)));
+        let found = found.entry(plan.patch.support).or_default();
+        found.widest = found.widest.max(plan.patch.spacing_m);
+        found
+            .pads
+            .extend(plan.pads.iter().map(|&pad| (pad.id, pad)));
+        if let Profile::Raised { margin } | Profile::Climb { margin, .. } = plan.patch.profile
+            && !found.margins.iter().any(|&m| std::ptr::eq(m, margin))
+        {
+            found.margins.push(margin);
+        }
     }
     let sizes: BTreeMap<_, _> = found
         .into_iter()
-        .map(|(support, (widest, pads))| (support, Size::new(widest, pads.into_values())))
+        .map(|(support, found)| {
+            let pads = found.pads.into_values().map(|pad| (pad.xz, pad.blend_m));
+            let feet = found.margins.into_iter().flat_map(Margin::feet);
+            let feet = feet.map(|foot| (&foot[..], FOOT_M));
+            (support, Size::new(found.widest, pads.chain(feet)))
+        })
         .collect();
     let guides: Vec<_> = plans.iter().map(guides).collect();
     let mut owners: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
@@ -392,7 +458,7 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
             let near: Vec<_> = list
                 .iter()
                 .flat_map(|&i| &guides[i])
-                .filter(|line| bounds.meets(&Bounds::of(&line[..]), NEAR))
+                .filter(|line| bounds.meets(&Bounds::of(&line[..]), KEEP * step))
                 .copied()
                 .collect();
             let run = stations([w[0], w[1]], &sizes[&plan.patch.support], step, &near)
@@ -423,8 +489,9 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
             fill.follow(guides, i)?;
         }
         let mut s = plan.patch.spacing_m;
+        let finest = size.finest(&plan.bounds);
         fill.raster(s, true)?;
-        while s > size.finest * 1.0001 {
+        while s > finest * 1.0001 {
             s *= 0.5;
             fill.raster(s, false)?;
         }

@@ -2,6 +2,7 @@ use super::*;
 
 mod city;
 mod g2t;
+mod margin;
 
 const STREET: SupportId = SupportId(3);
 const HIGH: SupportId = SupportId(11);

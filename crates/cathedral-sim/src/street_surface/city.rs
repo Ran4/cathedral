@@ -7,6 +7,9 @@
 //!
 //! The same records in another order give the same patches, corners and
 //! numbers. Numbers are local to one division. Never persist them.
+//!
+//! Kerbs and ramps are taken out of the ground in the same way as houses. The
+//! low side of the plan can be another owner's row of edges, such as a wharf.
 use super::build::Bounds;
 use super::cdt::{Fault, Net};
 use super::fill::NEAR;
@@ -17,10 +20,12 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Boundary numbers: outer limits, seams and walls count from these.
+/// Boundary numbers: outer limits, seams and walls count from these. The
+/// numbers from LIMIT_ID and below FREE_ID are taken.
 pub const LIMIT_ID: u32 = 0x1000_0000;
 pub const SEAM_ID: u32 = 0x2000_0000;
 pub const WALL_ID: u32 = 0x3000_0000;
+pub const FREE_ID: u32 = 0x4000_0000;
 
 /// Target size of a patch. World aligned, like the raster of the open ground.
 const PATCH_M: f64 = 64.0;
@@ -35,6 +40,33 @@ pub struct House<'a> {
     pub id: u32,
     /// Closed implicitly, in either direction.
     pub xz: &'a [Xz],
+}
+
+/// A piece taken out of the ground: a kerb, or a ramp with its own support.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut<'a> {
+    pub id: u32,
+    /// Closed implicitly, in either direction. Cuts may touch or overlap.
+    pub xz: &'a [Xz],
+    /// What the ground meets along each side, from xz[i] to the next corner.
+    pub kinds: &'a [EdgeKind],
+}
+
+/// One straight edge of the row that replaces the low X side of the rectangle,
+/// or a part of it. The row runs towards high Z. It begins and ends on that
+/// side, and may turn inland in between. The caller keeps the boundary itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shore {
+    /// The caller's boundary, in the direction of xz.
+    pub edge: EdgeRef,
+    pub xz: [Xz; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CityInput<'a> {
+    pub houses: &'a [House<'a>],
+    pub cuts: &'a [Cut<'a>],
+    pub shore: &'a [Shore],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,9 +100,14 @@ pub struct CityGround {
     areas: Vec<Area>,
     lines: Vec<Line>,
     walls: Vec<HouseWall>,
+    cuts: Vec<HouseWall>,
 }
 
 impl CityGround {
+    pub fn support(&self) -> SupportId {
+        self.support
+    }
+
     pub fn areas(&self) -> &[Area] {
         &self.areas
     }
@@ -117,6 +154,11 @@ impl CityGround {
         &self.walls
     }
 
+    /// The same for the cuts, with the number of the cut as `house`.
+    pub fn cuts(&self) -> &[HouseWall] {
+        &self.cuts
+    }
+
     /// The builder's input, with ordinary ground on every patch. Build it with
     /// `StreetSurface::build_even`: the sweep needs coarser patches and leaves
     /// unequal stations on some seams.
@@ -127,12 +169,29 @@ impl CityGround {
         links: &[Link],
         consume: impl FnOnce(&StreetInput<'_>) -> T,
     ) -> T {
+        let parts = StreetInput {
+            pads,
+            links,
+            ..Default::default()
+        };
+        self.with_parts(spacing_m, Profile::Ground, &parts, consume)
+    }
+
+    /// The same with another profile, for ground with a margin, and together
+    /// with the patches and edges of others: the ramps, or a wharf.
+    pub fn with_parts<T>(
+        &self,
+        spacing_m: f64,
+        profile: Profile<'_>,
+        parts: &StreetInput<'_>,
+        consume: impl FnOnce(&StreetInput<'_>) -> T,
+    ) -> T {
         let holes: Vec<Vec<&[EdgeRef]>> = self
             .areas
             .iter()
             .map(|area| area.holes.iter().map(Vec::as_slice).collect())
             .collect();
-        let patches: Vec<_> = self
+        let mut patches: Vec<_> = self
             .areas
             .iter()
             .zip(&holes)
@@ -141,11 +200,12 @@ impl CityGround {
                 support: self.support,
                 outer: &area.outer,
                 holes,
-                profile: Profile::Ground,
+                profile,
                 spacing_m,
             })
             .collect();
-        let edges: Vec<_> = self
+        patches.extend_from_slice(parts.patches);
+        let mut edges: Vec<_> = self
             .lines
             .iter()
             .map(|line| Boundary {
@@ -154,11 +214,11 @@ impl CityGround {
                 kind: line.kind,
             })
             .collect();
+        edges.extend_from_slice(parts.edges);
         consume(&StreetInput {
             patches: &patches,
             edges: &edges,
-            pads,
-            links,
+            ..*parts
         })
     }
 }
@@ -169,6 +229,55 @@ enum Side {
     Limit,
     Wall(usize, usize),
     Seam(u32),
+    Shore(usize),
+}
+
+/// Everything that bounds the ground, in delivered coordinates.
+struct Outlines<'a> {
+    /// Each corner of the outer limit in positive order, and its next edge.
+    border: Vec<(Xz, Side)>,
+    /// The houses by number, and then the cuts by number.
+    rings: Vec<Vec<Xz>>,
+    /// Of the sides of each ring. The sides of a house have none.
+    kinds: Vec<&'a [EdgeKind]>,
+    shore: Vec<Shore>,
+}
+
+impl Outlines<'_> {
+    fn kind(&self, ring: usize, side: usize) -> EdgeKind {
+        *self.kinds[ring].get(side).unwrap_or(&EdgeKind::Wall)
+    }
+}
+
+/// The rectangle in positive order, with the shore in place of its low X side.
+fn border(lo: Xz, hi: Xz, shore: &[Shore]) -> Vec<(Xz, Side)> {
+    // Each run leaves its last corner to the next one.
+    let limit = |run: Vec<Xz>| {
+        let n = run.len() - 1;
+        run.into_iter().take(n).map(|p| (p, Side::Limit))
+    };
+    let [xs, zs] = [0, 1].map(|k| pieces(lo[k], hi[k]));
+    let down = |from: f64, to: f64| -> Vec<Xz> {
+        let steps = if from == to {
+            vec![to]
+        } else {
+            pieces(to, from)
+        };
+        steps.into_iter().rev().map(|z| [lo[0], z]).collect()
+    };
+    let mut list = Vec::new();
+    list.extend(limit(xs.iter().map(|&x| [x, lo[1]]).collect()));
+    list.extend(limit(zs.iter().map(|&z| [hi[0], z]).collect()));
+    list.extend(limit(xs.iter().rev().map(|&x| [x, hi[1]]).collect()));
+    if let (Some(first), Some(last)) = (shore.first(), shore.last()) {
+        list.extend(limit(down(hi[1], last.xz[1][1])));
+        let edges = shore.iter().enumerate().rev();
+        list.extend(edges.map(|(i, edge)| (edge.xz[1], Side::Shore(i))));
+        list.extend(limit(down(first.xz[0][1], lo[1])));
+    } else {
+        list.extend(limit(down(hi[1], lo[1])));
+    }
+    list
 }
 
 /// Rings by the raster cells within reach of their bounds.
@@ -254,7 +363,9 @@ fn pieces(lo: f64, hi: f64) -> Vec<f64> {
 }
 
 impl Coarse {
-    fn new(lo: Xz, hi: Xz, rings: &[Vec<Xz>]) -> Result<Self> {
+    fn new(lo: Xz, hi: Xz, plan: &Outlines<'_>) -> Result<Self> {
+        let rings = &plan.rings;
+        let limit: Vec<Xz> = plan.border.iter().map(|&(p, _)| p).collect();
         let near = Near::new(rings, CLEAR_M);
         // Only overlapping houses cross. A corner on a wall needs no point.
         let mut cuts: BTreeMap<(usize, usize), Vec<Xz>> = BTreeMap::new();
@@ -273,13 +384,7 @@ impl Coarse {
             }
         }
 
-        let [xs, zs] = [0, 1].map(|k| pieces(lo[k], hi[k]));
-        let mut border = Vec::new();
-        border.extend(xs.iter().map(|&x| [x, lo[1]]));
-        border.extend(zs.iter().skip(1).map(|&z| [hi[0], z]));
-        border.extend(xs.iter().rev().skip(1).map(|&x| [x, hi[1]]));
-        border.extend(zs.iter().rev().skip(1).map(|&z| [lo[0], z]));
-        let mut points: BTreeSet<Key> = border.iter().map(|&p| Key::of(p)).collect();
+        let mut points: BTreeSet<Key> = limit.iter().map(|&p| Key::of(p)).collect();
         points.extend(rings.iter().flatten().map(|&p| Key::of(p)));
         points.extend(cuts.values().flatten().map(|&p| Key::of(p)));
         let [i0, j0] = lo.map(|v| (v / OPEN_M).floor() as i32);
@@ -288,7 +393,8 @@ impl Coarse {
             for j in j0..=j1 {
                 let shift = if j.rem_euclid(2) == 1 { 0.5 } else { 0.0 };
                 let p = [(f64::from(i) + shift) * OPEN_M, f64::from(j) * OPEN_M];
-                let open = (0..2).all(|k| lo[k] + CLEAR_M < p[k] && p[k] < hi[k] - CLEAR_M)
+                let open = contains(p, &limit)
+                    && sides(&limit).all(|(a, b)| project(p, a, b).1 > CLEAR_M)
                     && !near.at(p).iter().any(|&r| {
                         contains(p, &rings[r])
                             || sides(&rings[r]).any(|(a, b)| project(p, a, b).1 < CLEAR_M)
@@ -320,14 +426,22 @@ impl Coarse {
         let mut fixed = BTreeMap::new();
         let mut fix = |a: Xz, b: Xz, side: Side| -> Result<()> {
             let (u, v) = (ids[&Key::of(a)], ids[&Key::of(b)]);
-            for w in net.constrain(u, v).map_err(wrong)?.windows(2) {
+            let path = net.constrain(u, v).map_err(wrong)?;
+            if let Side::Shore(i) = side
+                && path.len() != 2
+            {
+                // Its owner has no corner there.
+                let err = SurfaceError::new(ErrorKind::UnsharedEdge).at(a);
+                return Err(err.on(plan.shore[i].edge.id));
+            }
+            for w in path.windows(2) {
                 fixed.insert([w[0], w[1]], side);
                 fixed.insert([w[1], w[0]], side);
             }
             Ok(())
         };
-        for w in border.windows(2) {
-            fix(w[0], w[1], Side::Limit)?;
+        for ((a, b), &(_, side)) in sides(&limit).zip(&plan.border) {
+            fix(a, b, side)?;
         }
         for (h, ring) in rings.iter().enumerate() {
             for (w, (a, b)) in sides(ring).enumerate() {
@@ -354,8 +468,8 @@ impl Coarse {
         let label = centre
             .iter()
             .map(|&p| {
-                let ground = (0..2).all(|k| lo[k] < p[k] && p[k] < hi[k])
-                    && !near.at(p).iter().any(|&r| contains(p, &rings[r]));
+                let ground =
+                    contains(p, &limit) && !near.at(p).iter().any(|&r| contains(p, &rings[r]));
                 if ground { FREE } else { SHUT }
             })
             .collect();
@@ -529,10 +643,18 @@ struct Lines {
 
 impl Lines {
     /// Name a chain of corners seen from one patch.
-    fn name(&mut self, side: Side, mut chain: Vec<u32>, net: &Net, rings: &[Vec<Xz>]) -> EdgeRef {
+    fn name(&mut self, side: Side, mut chain: Vec<u32>, net: &Net, plan: &Outlines<'_>) -> EdgeRef {
         let at = |i: usize, chain: &[u32]| net.plan[chain[i] as usize];
         let last = chain.len() - 1;
         let (first, end) = (at(0, &chain), at(last, &chain));
+        if let Side::Shore(i) = side {
+            let Shore { edge, xz } = plan.shore[i];
+            return EdgeRef {
+                id: edge.id,
+                reverse: edge.reverse != (first == xz[1]),
+            };
+        }
+        let rings = &plan.rings;
         let reverse = match side {
             Side::Wall(h, w) => {
                 let ring = &rings[h];
@@ -561,9 +683,9 @@ impl Lines {
                 let ring = &rings[h];
                 let t = fraction(xz[0], ring[w], ring[(w + 1) % ring.len()]);
                 self.walls.push((h, w, t, id));
-                (EdgeKind::Wall, id)
+                (plan.kind(h, w), id)
             }
-            Side::Limit => {
+            Side::Limit | Side::Shore(_) => {
                 self.limits += 1;
                 (EdgeKind::Limit, LIMIT_ID + self.limits - 1)
             }
@@ -580,8 +702,24 @@ impl Lines {
 /// after rounding. That gives PrecisionLoss at the place.
 pub fn divide(
     support: SupportId,
-    [lo, hi]: [Xz; 2],
+    bounds: [Xz; 2],
     houses: &[House<'_>],
+) -> std::result::Result<CityGround, SurfaceError> {
+    let input = CityInput {
+        houses,
+        ..Default::default()
+    };
+    divide_city(support, bounds, &input)
+}
+
+/// The same with kerbs, ramps and a shore.
+///
+/// A shore edge keeps its two corners, and one patch has the whole of it. No
+/// seam can end partway along, and no house or cut may touch it there.
+pub fn divide_city(
+    support: SupportId,
+    [lo, hi]: [Xz; 2],
+    input: &CityInput<'_>,
 ) -> std::result::Result<CityGround, SurfaceError> {
     let [lo, hi] = [lo, hi].map(|p| Key::of(p).xz());
     let mut bad = SurfaceError::new(ErrorKind::InvalidRing);
@@ -589,28 +727,83 @@ pub fn divide(
     if !finite(lo) || !finite(hi) || lo[0] >= hi[0] || lo[1] >= hi[1] {
         return Err(bad.at(lo));
     }
-    let mut houses = houses.to_vec();
-    houses.sort_by_key(|house| house.id);
-    let mut rings: Vec<Vec<Xz>> = Vec::with_capacity(houses.len());
-    for (i, house) in houses.iter().enumerate() {
+    let mut shore = input.shore.to_vec();
+    let mut numbers = BTreeSet::new();
+    for i in 0..shore.len() {
         let err = SurfaceError {
-            kind: if i > 0 && houses[i - 1].id == house.id {
+            kind: ErrorKind::InvalidBoundary,
+            xz: Some(shore[i].xz[0]),
+            ..bad
+        }
+        .on(shore[i].edge.id);
+        if (LIMIT_ID..FREE_ID).contains(&shore[i].edge.id) || !numbers.insert(shore[i].edge.id) {
+            return Err(SurfaceError {
+                kind: ErrorKind::DuplicateId,
+                ..err
+            });
+        }
+        shore[i].xz = shore[i].xz.map(|p| Key::of(p).xz());
+        let [a, b] = shore[i].xz;
+        let within = |p: Xz| (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k]);
+        let joined = if i == 0 {
+            a[0] == lo[0]
+        } else {
+            a == shore[i - 1].xz[1]
+        };
+        let ended = i + 1 < shore.len() || b[0] == lo[0];
+        if !within(a) || !within(b) || !joined || !ended {
+            return Err(err);
+        }
+    }
+    let border = border(lo, hi, &shore);
+    let limit: Vec<Xz> = border.iter().map(|&(p, _)| p).collect();
+    let turn: f64 = sides(&limit).map(|(a, b)| orient(limit[0], a, b)).sum();
+    if turn <= 0.0 || !simple(&limit) {
+        return Err(bad.at(shore.first().map_or(lo, |edge| edge.xz[0])));
+    }
+
+    let mut houses = input.houses.to_vec();
+    houses.sort_by_key(|house| house.id);
+    let mut cuts = input.cuts.to_vec();
+    cuts.sort_by_key(|cut| cut.id);
+    let all: Vec<(u32, &[Xz], &[EdgeKind])> = houses
+        .iter()
+        .map(|house| (house.id, house.xz, &[] as &[EdgeKind]))
+        .chain(cuts.iter().map(|cut| (cut.id, cut.xz, cut.kinds)))
+        .collect();
+    let mut rings: Vec<Vec<Xz>> = Vec::with_capacity(all.len());
+    for (i, &(id, xz, kinds)) in all.iter().enumerate() {
+        let err = SurfaceError {
+            kind: if i > 0 && i != houses.len() && all[i - 1].0 == id {
                 ErrorKind::DuplicateId
             } else {
                 ErrorKind::InvalidHole
             },
-            xz: house.xz.first().copied(),
+            xz: xz.first().copied(),
             ..bad
         };
-        let ring: Vec<_> = house.xz.iter().map(|&p| Key::of(p).xz()).collect();
-        let within = |p: &Xz| (0..2).all(|k| lo[k] < p[k] && p[k] < hi[k]);
-        if err.kind == ErrorKind::DuplicateId || !ring.iter().all(within) || !simple(&ring) {
+        let ring: Vec<_> = xz.iter().map(|&p| Key::of(p).xz()).collect();
+        let within = |&p: &Xz| {
+            (0..2).all(|k| lo[k] < p[k] && p[k] < hi[k])
+                && (shore.is_empty() || contains(p, &limit))
+        };
+        // Only the builder can make these two kinds.
+        let named = |kind: &EdgeKind| !matches!(kind, EdgeKind::Interior | EdgeKind::Seam);
+        let sound = i < houses.len() || kinds.len() == ring.len() && kinds.iter().all(named);
+        let twice = err.kind == ErrorKind::DuplicateId;
+        if twice || !sound || !ring.iter().all(within) || !simple(&ring) {
             return Err(err);
         }
         rings.push(ring);
     }
+    let plan = Outlines {
+        border,
+        rings,
+        kinds: all.iter().map(|part| part.2).collect(),
+        shore,
+    };
 
-    let mut coarse = Coarse::new(lo, hi, &rings)?;
+    let mut coarse = Coarse::new(lo, hi, &plan)?;
     coarse.grow();
     coarse.join();
     let Coarse {
@@ -676,7 +869,7 @@ pub fn divide(
                     i += 1;
                     chain.push(ring[i % n].0);
                 }
-                refs.push(lines.name(side, chain, &net, &rings));
+                refs.push(lines.name(side, chain, &net, &plan));
             }
             let points: Vec<_> = ring.iter().map(|&(v, _)| net.plan[v as usize]).collect();
             let area: f64 = sides(&points).map(|(a, b)| orient(points[0], a, b)).sum();
@@ -700,17 +893,21 @@ pub fn divide(
     } = lines;
     lines.sort_by_key(|line| line.id);
     walls.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
+    let split = walls.partition_point(|wall| wall.0 < houses.len());
+    let mut walls: Vec<_> = walls
+        .into_iter()
+        .map(|(ring, wall, _, boundary)| HouseWall {
+            house: all[ring].0,
+            wall: wall as u32,
+            boundary,
+        })
+        .collect();
+    let cuts = walls.split_off(split);
     Ok(CityGround {
         support,
         areas,
         lines,
-        walls: walls
-            .into_iter()
-            .map(|(house, wall, _, boundary)| HouseWall {
-                house: houses[house].id,
-                wall: wall as u32,
-                boundary,
-            })
-            .collect(),
+        walls,
+        cuts,
     })
 }
