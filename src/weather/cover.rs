@@ -556,11 +556,14 @@ mod tests {
                 assert_eq!(high.material, low.material, "{x}, {z}");
                 assert_eq!(high.sheltered_listener, low.sheltered_listener);
                 assert_eq!(high.puddle_surface, low.puddle_surface);
-                if low.material != CoverMaterial::Open {
+                // The treads of the walk by the Bellstand are no roofs.
+                if crate::city::walk_rain_surface(x, z).is_some() {
+                    assert_eq!(high.impact_y, street + low.impact_y);
+                } else if low.material != CoverMaterial::Open {
                     roofs += 1;
                     sunk += usize::from(low.impact_y < street);
                     lowest = lowest.min(high.impact_y - street);
-                } else if crate::city::walk_rain_surface(x, z).is_none() {
+                } else {
                     open += 1;
                     assert_eq!(low.impact_y, GROUND_Y);
                     assert_eq!(high.impact_y, high.ground_y);
