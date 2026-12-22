@@ -7,8 +7,8 @@
 //! has no lifts, and nothing changes there.
 
 use super::{
-    BOTTOM_RAIL, Building, FacadeOpening, MeshData, OpeningKind, RAIL_HALF, add_oriented_box,
-    building_verticals, gate_fires, grime_shade, plan,
+    BOTTOM_RAIL, Building, FacadeOpening, MeshData, OpeningKind, RAIL_HALF, WALL_BELOW_FOOT_M,
+    add_oriented_box, building_verticals, grime_shade, plan,
 };
 use bevy::prelude::*;
 
@@ -237,15 +237,19 @@ impl<'a> Foot<'a> {
             stations.sort_by(f32::total_cmp);
 
             // Wound like the wall above, so that both take the same light.
-            let turned = gate_fires::lit_edge(&self.building.id) == Some(edge);
+            let turned = plan::signed_area(&self.building.polygon) > 0.0;
             let outward = self.outward(direction);
             let normal = Vec3::new(outward.x, 0.0, outward.y);
             for pair in stations.windows(2) {
                 let [from, to] = [pair[0], pair[1]];
                 let middle = (from + to) * 0.5;
+                // The wall itself goes on this far below the shell.
+                let under = -WALL_BELOW_FOOT_M;
                 let top = match doorway {
-                    Some(([left, right], sill)) if left < middle && middle < right => sill,
-                    _ => 0.0,
+                    Some(([left, right], sill)) if left < middle && middle < right => {
+                        sill.min(under)
+                    }
+                    _ => under,
                 };
                 let lands = [from, to].map(|along| self.land(edge, along));
                 let lowest = lands[0].min(lands[1]);

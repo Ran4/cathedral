@@ -28,18 +28,6 @@ pub(crate) const BASKETS: [(&str, Vec3); 5] = [
     ("Reed Postern", Vec3::new(-308.11, HEARTH, -378.80)),
 ];
 
-/// Only these five faces of the cadastral towers receive a basket.
-/// Edge numbering follows the same polygons as the doors and boards.
-pub(super) fn lit_edge(tower: &str) -> Option<usize> {
-    match tower {
-        "gate_stone_2" => Some(0),
-        "gate_wool_2" | "gate_reed_1" => Some(1),
-        "gate_river_1" => Some(2),
-        "gate_harne_1" => Some(3),
-        _ => None,
-    }
-}
-
 /// None for cold iron, zero for live coals, one for open flame.
 pub(crate) fn flame(clock: Option<&WorldClockState>) -> Option<f32> {
     let c = clock.filter(|c| c.present && (0.0..1.0).contains(&c.fraction))?;

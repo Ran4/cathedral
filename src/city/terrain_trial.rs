@@ -12,8 +12,6 @@ use cathedral_sim::{
 
 mod heights;
 mod land;
-#[cfg(test)]
-mod light;
 pub(super) mod parcels;
 pub(super) mod props;
 mod render;
@@ -22,8 +20,6 @@ mod trial;
 mod yards;
 
 pub(super) use heights::BANK_X;
-#[cfg(test)]
-pub(super) use light::{light, wall_bottom};
 #[cfg(test)]
 pub(crate) use trial::*;
 

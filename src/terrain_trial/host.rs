@@ -511,21 +511,12 @@ fn private_street_host() {
         steps.is_none() || matches!(profile, Some(Profile::A | Profile::B)),
         "the steps belong to a town with a hill"
     );
-    let lit = input::lit();
-    assert!(
-        lit.is_none() || profile.is_some(),
-        "today's city keeps its own light"
-    );
-    assert!(
-        lit != Some(input::Lit::Grounded) || profile == Some(Profile::Flat),
-        "on a hill the houses have stone of their own below the walls"
-    );
     let lanterns = input::lanterns();
     assert!(
         lanterns.is_none() || profile == Some(Profile::Flat),
         "the lanterns hang over the flat town"
     );
-    eprintln!("M2_HOST {wanted} steps={steps:?} lit={lit:?}");
+    eprintln!("M2_HOST {wanted} steps={steps:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
 
