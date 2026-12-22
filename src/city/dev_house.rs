@@ -381,6 +381,8 @@ pub(super) fn build_dev_house(
     };
     for (part, min, max) in parts() {
         #[cfg(test)]
+        let min = super::tallage::trial_foot(trial, min);
+        #[cfg(test)]
         let [min, max] = [min, max].map(|p| p + lift(min));
         let (material, name) = match part {
             Part::Storey => (&materials.fieldstone, "Dev house ground storey"),
@@ -401,6 +403,8 @@ pub(super) fn build_dev_house(
         );
     }
     for (min, max) in dev_house_solids() {
+        #[cfg(test)]
+        let min = super::tallage::trial_foot(trial, min);
         #[cfg(test)]
         let [min, max] = [min, max].map(|p| p + lift(min));
         collision_world.add_box(min, max);
