@@ -56,7 +56,10 @@ fn boards(
     }
     let mut rim = BTreeSet::new();
     for s in sides {
-        if wood.contains(&s.support) {
+        let worn = surface
+            .edge(s.slot)
+            .is_some_and(|e| e.kind != EdgeKind::Wall);
+        if worn && wood.contains(&s.support) {
             let face = &surface.triangles()[s.slot.triangle as usize];
             let j = s.slot.edge as usize;
             rim.insert(face.corners[j]);
@@ -180,7 +183,10 @@ fn fascia(
             .lines
             .binary_search_by_key(&side.boundary, |l| l.id)
             .unwrap();
-        match plan.lines[i].owner.unwrap() {
+        let line = &plan.lines[i];
+        match line.owner.unwrap() {
+            // The shed covers this side of the deck.
+            layout::Owner::Timber(_) if line.kind == EdgeKind::Wall => {}
             layout::Owner::Timber(_) => {
                 // A dark water-stained face under the exposed end grain.
                 // Keep the outside exactly on the delivered vertical plane.

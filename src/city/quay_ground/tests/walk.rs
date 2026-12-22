@@ -431,3 +431,39 @@ fn a_straight_line_from_28_ends_at_the_shed() {
         );
     }
 }
+
+/// Straight from the middle of a deck towards node 28. The boards carry the
+/// body all the way to the shed and along its wall while the key stays down.
+#[test]
+fn a_straight_line_from_05_or_06_ends_dry_at_the_shed() {
+    let to = nav().node_xz(28);
+    for model in 0..MODELS.len() {
+        let s = scene(MODELS[model], false);
+        let rig = Rig::new(s, MODELS[model], &s.surface);
+        let wood = keys(PAIR).wood;
+        for (n, first, z) in [(5, 213, -86.837593), (6, 224, -119.291611)] {
+            let start = [DECK_X, deck_z(n)];
+            let yaw = (start[0] - to[0]).atan2(start[1] - to[1]).to_degrees();
+            let mut met = None;
+            let rows = [(60, 0, yaw), (first + 30 - 60, 1, yaw)];
+            rig.walk((wood, start), false, &rows, |sample, r| {
+                assert_eq!(r.support, wood, "{sample:?}");
+                assert!((r.floor - 0.355).abs() < 5e-5, "{sample:?}");
+                if let Some((id, ..)) = r.hit {
+                    assert_eq!(rig.name(id), format!("Shed({n})"), "{sample:?}");
+                    let at = plan_xz(sample.at);
+                    assert!((at[0] + 409.951996).abs() < 1e-4, "{at:?}");
+                    met.get_or_insert((sample.tick, at[1]));
+                } else {
+                    assert!(met.is_none(), "{sample:?}");
+                    borne(&s.surface, sample, r);
+                }
+                true
+            });
+            let (tick, at) = met.unwrap();
+            assert_eq!(tick, first);
+            // The remainder of that step slides along the wall.
+            assert!((at - z).abs() < 0.067, "{at}");
+        }
+    }
+}
