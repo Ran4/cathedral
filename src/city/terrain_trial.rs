@@ -1,4 +1,4 @@
-//! The whole city on one of the three terrains, for the private picture host and
+//! The whole city on one of the four terrains, for the private picture host and
 //! its tests. None of it is compiled into the game a player starts.
 
 use super::{gates, plan, wall_ground as w};
@@ -16,6 +16,7 @@ mod light;
 pub(super) mod parcels;
 pub(super) mod props;
 mod render;
+mod yards;
 
 pub(super) use heights::BANK_X;
 pub(super) use light::{light, wall_bottom};
@@ -25,7 +26,7 @@ pub(super) use light::{light, wall_bottom};
 #[derive(Resource)]
 pub(crate) struct View {
     pub(crate) closed: bool,
-    profile: Profile,
+    pub(super) profile: Profile,
     /// The gate and the level ground it stands on.
     pub(crate) river: w::stand::River,
     /// The household register of a live city, which has no engine here.
@@ -97,14 +98,19 @@ impl View {
 // no actors there is no clock drain to initialize them on the first frame.
 #[test]
 fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
+    for profile in [Profile::Flat, Profile::A, Profile::B, Profile::City] {
         for closed in [false, true] {
             let mut app = App::new();
             let view = View::town(profile, closed);
-            let lift = if matches!(profile, Profile::Flat) {
-                0.0
-            } else {
-                0.8
+            let lift = match profile {
+                Profile::Flat => 0.0,
+                Profile::A | Profile::B => 0.8,
+                // Its ground is fitted to the millimetre, and no closer.
+                Profile::City => {
+                    let bottom = view.river.gate.bottom_y;
+                    assert!((bottom - 0.8).abs() < 0.001, "{bottom}");
+                    bottom
+                }
             };
             let expected = lift + if closed { 3.25_f32 } else { 7.82_f32 };
             app.add_plugins(bevy::transform::TransformPlugin)
@@ -202,6 +208,11 @@ fn the_whole_city_builds_on_the_steep_comparison() {
     whole_city(Profile::B, true);
 }
 
+#[test]
+fn the_whole_city_builds_on_its_terraces() {
+    whole_city(Profile::City, false);
+}
+
 /// Everything with a name and a place of its own, in the order it was built.
 fn places(profile: Profile) -> std::collections::BTreeMap<String, Vec<Vec3>> {
     let mut app = built(View::town(profile, false));
@@ -231,9 +242,14 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         places
     };
     let flat = shared(places(Profile::Flat));
-    for profile in [Profile::A, Profile::B] {
+    for profile in [Profile::A, Profile::B, Profile::City] {
         let raised = shared(places(profile));
         for (name, before) in &flat {
+            // A terrace wall shuts the only kerb break in this part of the Cut.
+            if profile == Profile::City && name == "The Cut kerb marking [-2,-1]" {
+                assert!(!raised.contains_key(name), "{name}");
+                continue;
+            }
             let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
             assert_eq!(before.len(), after.len(), "{name}");
             for (a, b) in before.iter().zip(after) {
@@ -244,7 +260,8 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
             }
         }
         for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
-            assert!(name.starts_with("House footings"), "{name} is new");
+            let walls = profile == Profile::City && name.starts_with("Terrace");
+            assert!(walls || name.starts_with("House footings"), "{name} is new");
         }
         let view = View::town(profile, false);
         let on_ground = |at: Vec3| view.ground(at.xz());

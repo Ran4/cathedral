@@ -7,12 +7,12 @@ use super::trial::{
 use super::*;
 use crate::city::terrain_trial::original_barrier;
 use crate::city::{CUT_FURNITURE, CutBank, CutProp, plan};
-use crate::controller::DynamicBarrier;
 use crate::controller::terrain_trial::{Walker, quay};
+use crate::controller::{DynamicBarrier, compare_and_time};
 use cathedral_sim::street_surface::{
     Boundary, EdgeKind, EdgeRef, LinkId, Patch, Profile, StreetInput, StreetSurface, SupportId,
 };
-use cathedral_sim::terrain::{Profile as Model, Terrain};
+use cathedral_sim::terrain::{self, Profile as Model, Terrain};
 use std::sync::OnceLock;
 
 const LAND: SupportId = SupportId(3);
@@ -502,6 +502,108 @@ fn the_town_has_stone_along_all_its_lines() {
     let (list, _) = gaps(&walls, &stone, &terraced);
     assert!(list.iter().any(|fault| fault.contains("for 1.3")));
     assert!(list.iter().any(|fault| fault.contains("for 0.08")));
+}
+
+/// The bare field of the terraced city.
+fn field(at: Vec2) -> f32 {
+    let city = Terrain::new(Model::City).unwrap();
+    city.sample(at.as_dvec2().to_array()).unwrap()[0] as f32
+}
+
+/// All the walls of that city, built for a field so much lower.
+fn city(lower: f32) -> (Vec<TerraceWall>, Stone) {
+    let houses = town::houses(&plan::load());
+    let mut walls = town::walls(terrain::walls(), &houses);
+    let ground = |at: Vec2| field(at) - lower;
+    let stone = town::stone(&mut walls, &Town::new(&houses, &ground));
+    (walls, stone)
+}
+
+/// How little there is over the field along the walls, where the fall is a metre or more
+/// and where it is less. A place inside another wall counts for that one only.
+fn least(walls: &[TerraceWall], stone: &Stone) -> [f32; 2] {
+    let whole = |leg: &Leg| leg.outline([0.0, 1.0], [-HALF_M, HALF_M]);
+    let mut legs: Vec<(usize, Leg)> = Vec::new();
+    for (number, wall) in walls.iter().enumerate() {
+        legs.extend(wall.legs().into_iter().map(|leg| (number, leg)));
+    }
+    let mut least = [f32::MAX; 2];
+    for (number, leg) in &legs {
+        let [lo, hi] = bounds(whole(leg));
+        let near = |plan: &[Vec2; 4]| {
+            let [from, to] = bounds(*plan);
+            from.cmple(hi).all() && to.cmpge(lo).all()
+        };
+        let others: Vec<[[f32; 2]; 4]> = legs
+            .iter()
+            .filter(|(other, _)| other != number)
+            .map(|(_, leg)| whole(leg))
+            .filter(near)
+            .map(|plan| plan.map(|p| p.to_array()))
+            .collect();
+        let there: Vec<&Solid> = stone
+            .floors
+            .iter()
+            .chain(&stone.solids)
+            .filter(|solid| near(&solid.0.map(Vec2::from_array)))
+            .collect();
+        let own = whole(leg).map(|p| p.to_array());
+        let count = (leg.length() / 0.05) as usize;
+        for i in 1..count {
+            let share = i as f64 / count as f64;
+            let p = leg.at(share, (RAIL[0] + RAIL[1]) * 0.5);
+            if !within(&own, p) || others.iter().any(|plan| within(plan, p)) {
+                continue;
+            }
+            let [lower, upper] = [-1.0, 1.0].map(|side| {
+                let beside = leg.beside(share, side, &field);
+                beside.into_iter().fold(f32::MIN, f32::max)
+            });
+            let tops = there.iter().filter(|solid| within(&solid.0, p));
+            let top = tops.map(|solid| solid.1[1]).fold(f32::MIN, f32::max);
+            let low = &mut least[usize::from(upper - lower < 1.0)];
+            *low = low.min(top - upper.max(lower));
+        }
+    }
+    least
+}
+
+/// The highest jump on a street that is nearly level comes 1.28 m up.
+#[test]
+fn no_wall_of_the_city_is_too_low() {
+    let (walls, stone) = city(0.0);
+    let [parapet, kerb] = least(&walls, &stone);
+    eprintln!(
+        "TERRACE_CITY walls={} buttresses={} kerbs={} solids={} least={parapet:.3}/{kerb:.3}",
+        walls.len(),
+        walls
+            .iter()
+            .map(|wall| wall.buttresses.len())
+            .sum::<usize>(),
+        stone.floors.len(),
+        stone.solids.len(),
+    );
+    assert!(parapet > 1.28 && kerb > 0.0, "{parapet} {kerb}");
+    // Those for lower ground are.
+    let (walls, stone) = city(0.3);
+    let [parapet, kerb] = least(&walls, &stone);
+    assert!(parapet < 1.28 && kerb < 0.0, "{parapet} {kerb}");
+}
+
+/// The solids of today's city and those of all the walls, searched through the grid and
+/// one by one.
+fn the_grid_finds_the_walls(bodies: usize) {
+    let mut world = crate::city::built_collision_world();
+    let (_, stone) = city(0.0);
+    for solid in stone.floors.iter().chain(&stone.solids) {
+        stop(&mut world, solid);
+    }
+    compare_and_time("walls", &world, bodies);
+}
+
+#[test]
+fn a_body_among_all_the_walls_meets_the_same_solids() {
+    the_grid_finds_the_walls(500);
 }
 
 /// From a street 0.9 m down a jump would reach the low stone.
@@ -1373,4 +1475,12 @@ fn a_body_walks_from_the_lane_up_to_the_houses_and_back() {
     }
     let climbed = heights.upper(LANDING_Z) - plain(way[0].as_vec2());
     assert!(climbed > 2.6, "{climbed}");
+}
+
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn a_body_among_all_the_walls_meets_the_same_solids() {
+        super::the_grid_finds_the_walls(5000);
+    }
 }

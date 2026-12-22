@@ -1,8 +1,12 @@
-//! What hangs on a house goes up with it, and what stands by its door leans with the
-//! street.
-use super::View;
+//! What hangs on a house goes up with it. What stands by its door leans with the street
+//! and keeps clear of the terrace walls.
+use super::{Profile, View};
 use crate::city::MeshData;
-use bevy::math::Vec2;
+use bevy::prelude::*;
+use cathedral_sim::terrain::walls;
+
+/// Half a wall and half a heap of goods.
+const CLEAR_M: f32 = 0.9;
 
 pub(in crate::city) fn move_sign(
     view: &View,
@@ -22,14 +26,14 @@ pub(in crate::city) fn move_sign(
     }
 }
 
-/// How the street falls under a group by a door, along the wall and out from it. A terrace
-/// wall can stand in the place of the group, and there it has no answer.
+/// How the street falls under a group by a door, along the wall and out from it. It is
+/// taken as level the way that it steps.
 pub(in crate::city) fn slope(
     ground: &dyn Fn(Vec2) -> f32,
     at: Vec2,
     along: Vec2,
     out: Vec2,
-) -> Option<Vec2> {
+) -> Vec2 {
     /// Half a group along the wall, and as far out as it goes without meeting the house.
     const REACH_M: [f32; 2] = [0.5, 0.4];
     /// No street is so steep that it falls this much on the way.
@@ -37,10 +41,13 @@ pub(in crate::city) fn slope(
     let here = ground(at);
     let fall = |way: Vec2, reach: f32| {
         let [back, on] = [-reach, reach].map(|far| ground(at + way * far));
-        let whole = (on - here).abs().max((here - back).abs()) < STEP_M;
-        whole.then_some(way * ((on - back) / (2.0 * reach)))
+        if (on - here).abs().max((here - back).abs()) < STEP_M {
+            way * ((on - back) / (2.0 * reach))
+        } else {
+            Vec2::ZERO
+        }
     };
-    Some(fall(along, REACH_M[0])? + fall(out, REACH_M[1])?)
+    fall(along, REACH_M[0]) + fall(out, REACH_M[1])
 }
 
 /// A group is drawn level, at the height of its middle. Lean all of it with the street.
@@ -48,6 +55,30 @@ pub(in crate::city) fn lean(batch: &mut MeshData, start: usize, at: Vec2, slope:
     for p in &mut batch.positions[start..] {
         p[1] += slope.dot(Vec2::new(p[0], p[2]) - at);
     }
+}
+
+/// Does a terrace wall of this city leave no room for goods here?
+pub(in crate::city) fn in_a_wall(view: &View, at: Vec2) -> bool {
+    view.profile == Profile::City && near_a_wall(at)
+}
+
+fn near_a_wall(at: Vec2) -> bool {
+    let mut ways = walls().iter().flat_map(|wall| wall.windows(2));
+    ways.any(|way| {
+        let [a, b] = [way[0], way[1]].map(|p| Vec2::from_array(p.map(|v| v as f32)));
+        let share = (at - a).dot(b - a) / (b - a).length_squared();
+        at.distance(a.lerp(b, share.clamp(0., 1.))) < CLEAR_M
+    })
+}
+
+#[test]
+fn goods_beside_a_door_keep_clear_of_every_terrace_wall() {
+    for wall in walls() {
+        let [a, b] = [wall[0], wall[1]].map(|p| Vec2::from_array(p.map(|v| v as f32)));
+        assert!(near_a_wall(a) && near_a_wall(a.midpoint(b)));
+    }
+    // On the floor of the church, and far out in the fields.
+    assert!(!near_a_wall(Vec2::ZERO) && !near_a_wall(Vec2::new(0., 380.)));
 }
 
 #[cfg(test)]
@@ -64,7 +95,7 @@ mod tests {
     /// is over the ground.
     fn over(grade: Vec2, hill: bool) -> [f32; 2] {
         let ground = |p: Vec2| 14.0 + grade.dot(p - AT);
-        let slope = slope(&ground, AT, ALONG, OUT).unwrap();
+        let slope = slope(&ground, AT, ALONG, OUT);
         let base = Vec3::new(AT.x, ground(AT), AT.y);
         let [mut sacks, mut logs] = [MeshData::default(), MeshData::default()];
         add_sack_pair(&mut sacks, base, ALONG, OUT, hill);
@@ -101,12 +132,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_put_where_a_terrace_wall_stands() {
-        let wall = |way: Vec2| move |p: Vec2| if way.dot(p - AT) > 0.2 { 2.0 } else { 0.0 };
-        assert!(slope(&wall(ALONG), AT, ALONG, OUT).is_none());
-        assert!(slope(&wall(-OUT), AT, ALONG, OUT).is_none());
-        let steep = |p: Vec2| 0.3 * ALONG.dot(p);
-        let found = slope(&steep, AT, ALONG, OUT).unwrap();
-        assert!(found.distance(ALONG * 0.3) < 0.001, "{found}");
+    fn a_group_beside_a_step_leans_with_its_own_side_alone() {
+        let wall = |p: Vec2| if ALONG.dot(p - AT) > 0.2 { 2.0 } else { 0.0 };
+        let steep = |p: Vec2| wall(p) + 0.1 * OUT.dot(p);
+        let found = slope(&steep, AT, ALONG, OUT);
+        assert!(found.distance(OUT * 0.1) < 0.001, "{found}");
     }
 }

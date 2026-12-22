@@ -690,6 +690,16 @@ fn build_city(
                 &mut collision_world,
                 &|at| ground(at) + view.bank(at),
             );
+            if view.profile == cathedral_sim::terrain::Profile::City {
+                terrace_wall::town::build(
+                    &mut commands,
+                    &mut meshes,
+                    &city_materials,
+                    &mut collision_world,
+                    &plan,
+                    &|at| ground(at) + view.bank(at),
+                );
+            }
             true
         });
     if !walled {
@@ -6710,17 +6720,13 @@ fn build_street_props_for(
             let spot_hash = hash.rotate_left(5 + spot as u32 * 7) ^ 0xA5A5_5A5A;
             let along_offset = 1.6 + (spot_hash % 90) as f32 / 100.0;
             let position2 = door + direction * side * along_offset + normal * 0.55;
+            #[cfg(test)]
+            if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
+                continue;
+            }
             let hill = false;
             #[cfg(test)]
             let hill = trial.map_or(hill, |view| view.town_lift(&building.id) != 0.0);
-            #[cfg(test)]
-            let leaning = trial.map(|view| {
-                terrain_trial::props::slope(&|at| view.ground(at), position2, direction, normal)
-            });
-            #[cfg(test)]
-            if leaning == Some(None) {
-                continue;
-            }
             #[cfg(test)]
             let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
             clutter.push(position2);
@@ -6773,7 +6779,9 @@ fn build_street_props_for(
                 _ => add_firewood(&mut dark_wood, position, direction, normal, hill),
             }
             #[cfg(test)]
-            if let Some(slope) = leaning.flatten() {
+            if let Some(view) = trial {
+                let ground = |at: Vec2| view.ground(at);
+                let slope = terrain_trial::props::slope(&ground, position2, direction, normal);
                 let batches = [
                     &mut timber,
                     &mut iron,

@@ -354,6 +354,38 @@ fn the_slope_is_drawn_as_stone_and_the_bed_as_earth() {
     }
 }
 
+/// Ground that is fitted can miss the height of the decks by a hair. The host has
+/// a bank all the same: the decks meet it at their own height, and nobody draws
+/// the land a second time. With a dent in the bank, or without one, it is drawn.
+#[test]
+fn a_bank_close_to_the_decks_is_the_hosts_own() {
+    let field = Terrain::new(Model::A).unwrap();
+    let hill = |p: Vec2| field.sample([p.x, p.y].map(f64::from)).unwrap()[0] as f32;
+    let near = |p: Vec2| hill(p) - 0.0001;
+    let dented = |p: Vec2| hill(p) - if p.y < -484. { 0.3 } else { 0. };
+    let bare = |p: Vec2| hill(p) - 0.355;
+    let banks: [(&dyn Fn(Vec2) -> f32, bool); 3] = [(&near, false), (&dented, true), (&bare, true)];
+    for (ground, drawn) in banks {
+        let river = Serle::new(ground);
+        let earth = &river.tops.groups[&dry::FinishMaterial::Ground].positions;
+        assert_eq!(earth.iter().any(|p| p[0] > -402.), drawn);
+        let mut met = 0;
+        let faces = river.surface.triangles().iter();
+        for face in faces.filter(|t| t.support == LAND) {
+            for p in face.corners.map(|i| river.surface.vertices()[i as usize]) {
+                if p[0] == -402.5 {
+                    met += 1;
+                    assert_eq!(p[1], 0.355, "{p:?}");
+                }
+            }
+        }
+        assert!(met > 50, "{met}");
+        let solids = river.quay.solids.iter();
+        let sheds = solids.filter(|s| matches!(s.part, Part::Shed(_)));
+        assert_eq!(sheds.count(), 11);
+    }
+}
+
 /// The whole river on its own, as the city draws it, has the very parts of
 /// the wharves that share their surface with the street.
 #[test]
