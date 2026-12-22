@@ -38,6 +38,9 @@ impl Frontages {
         doors: &HashMap<String, usize>,
         collision: &CollisionWorld,
         clutter: &[Vec2],
+        // The height of the street at a place, and of the floor of a house.
+        street: &dyn Fn(Vec2) -> f32,
+        lift: &dyn Fn(&str) -> f32,
     ) -> Self {
         let mut places = Self::default();
         let Some(yard) = plan.sites.iter().find(|s| s.id == "bellfounders") else {
@@ -56,8 +59,8 @@ impl Frontages {
                 (lo.min(v), hi.max(v))
             });
         let margin = Vec2::splat(LANES + 3.);
-        let mut solids = collision.solid_footprints_in_band(0.03, 1.95);
-        solids.retain(|v| {
+        let mut solids = collision.solids();
+        solids.retain(|(v, ..)| {
             (0..2).all(|i| {
                 v.iter().any(|p| p[i] >= lo[i] - margin[i])
                     && v.iter().any(|p| p[i] <= hi[i] + margin[i])
@@ -81,7 +84,15 @@ impl Frontages {
                 let cuts = openings.entry(&house.id).or_insert_with(|| {
                     plan_facade_openings(house, doors.get(&house.id).copied(), base, eaves)
                 });
-                let wall = support(house, spot, cuts, &solids, &clutter).map(|(point, out)| {
+                // What stands beside a body here, and how high up the house is.
+                let level = street(at);
+                let beside = solids
+                    .iter()
+                    .filter(|(_, bottom, top)| *top >= level + 0.03 && *bottom <= level + 1.95);
+                let beside: Vec<&[Vec2]> = beside.map(|(v, ..)| v.as_slice()).collect();
+                let rise = lift(&house.id) - level;
+                let wall = support(house, spot, cuts, rise, &beside, &clutter);
+                let wall = wall.map(|(point, out)| {
                     // Same surfaces as build_sites_and_roads. Sample under
                     // the planted shoe, not at the door or the nav node.
                     let foot = point + out * 0.41;
@@ -101,7 +112,7 @@ impl Frontages {
                     Wall {
                         point,
                         out,
-                        ground,
+                        ground: ground + street(foot),
                         plaster: wall_kind(&house.material) == WallKind::Plaster,
                     }
                 });
@@ -140,7 +151,8 @@ fn support(
     house: &Building,
     spot: &StandingSpot,
     openings: &[Vec<FacadeOpening>],
-    solids: &[Vec<Vec2>],
+    rise: f32,
+    solids: &[&[Vec2]],
     clutter: &[Vec2],
 ) -> Option<(Vec2, Vec2)> {
     if building_verticals(house).0 > 0.1 || house.id == "named_lanthorn" {
@@ -171,7 +183,7 @@ fn support(
         let s = centre + offset;
         if s.min(length - s) < 0.65
             || openings[edge].iter().any(|cut| {
-                if cut.min_y() > 1.95 {
+                if cut.min_y() + rise > 1.95 {
                     return false;
                 }
                 let clearance = match cut.kind {
