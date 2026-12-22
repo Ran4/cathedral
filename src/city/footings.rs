@@ -29,6 +29,9 @@ const PACE: f32 = 2.0;
 const CLOSE: f32 = 0.25;
 /// How far it may leave that line. The base still goes 0.10 m into it.
 const BEND: f32 = BURIED - 0.10;
+/// The ground of a wall is asked for this far outside it. A house can be the
+/// edge of a terrace, and on the line itself either level could answer.
+const OUTSIDE: f32 = 0.05;
 const LEVEL: f32 = 0.001;
 /// Vertices of one room behind a window: the back wall, the floor, the ceiling
 /// and two cheeks.
@@ -114,7 +117,8 @@ impl<'a> Foot<'a> {
 
     fn land(&self, edge: usize, along: f32) -> f32 {
         let (start, direction, _) = self.wall(edge);
-        (self.ground)(start + direction * along) - self.lift
+        let at = start + direction * along + self.outward(direction) * OUTSIDE;
+        (self.ground)(at) - self.lift
     }
 
     /// Fit the drawn openings to the ground before anything is built from them.
