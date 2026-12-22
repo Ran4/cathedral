@@ -7,6 +7,7 @@ mod faults;
 mod fixtures;
 mod image;
 mod river;
+mod walk;
 mod water;
 
 use super::*;
