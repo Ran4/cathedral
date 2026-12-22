@@ -143,6 +143,9 @@ fn a_margin_comes_down_at_every_opening_and_nowhere_else() {
     for foot in feet {
         close(margin.rise(lerp(foot[0], foot[1], 0.4)), 0., 1e-12);
     }
+    // The two lanes carry on as one, so nothing ends between them.
+    assert_eq!(margin.ends().len(), 8);
+    assert!(margin.ends().iter().all(|p| p[0] != 8.5));
     close(margin.rise([6., 15.]), RISE / RUN, 1e-12);
     close(margin.rise([5. + RUN, 15.]), RISE, 1e-12);
     // Full height by the kerb, by the ramp and by a wall 5 mm outside.

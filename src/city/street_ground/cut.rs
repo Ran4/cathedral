@@ -1,0 +1,326 @@
+//! The stone of the Cut on sloping ground. Replaces `build_kerb`.
+//!
+//! Every piece is first built as on level ground, with the same dimensions and
+//! seeds, and then moved to the height of its place. What lies along the
+//! street follows it. A post, a vent or a mooring stone stands upright, at the
+//! lowest point under it.
+//!
+//! The height of the bank comes from `StreetGround::bank_y` alone. This does
+//! not insert `CutMarginProfile`, which would lift feet on the bank again.
+
+use bevy::prelude::*;
+
+use crate::city::{
+    CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_KERB_SEAT_M, CUT_MARGIN_Y,
+    CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M, CUT_STAIR_TREAD_M,
+    CUT_STAIR_TREADS, CityMaterials, MeshData, add_bollard, add_cellar_hatch, add_cellar_vent,
+    add_dressed_stone, add_kerb_break, add_kerb_marking, add_kerbstone_run, add_margin_slab,
+    add_water_stair, cut_margin_strips, cut_stair_half_head, cut_stair_seed, spawn_batch,
+};
+use crate::controller::CollisionWorld;
+
+use super::*;
+
+/// The flags are cut to pieces this long, so that they follow the ground.
+const FLAG_M: f32 = 1.0;
+/// The box that stops a body at the kerb has a level top, a centimetre below
+/// the bank. Its height above the street must stay over the 0.22 m that a
+/// body steps up, so the street may only fall this much along one box.
+const RISER_FALL_M: f32 = 0.015;
+const RISER_STEP_M: f32 = 0.05;
+const BOLLARD_HALF_M: f32 = 0.21;
+
+/// The batches by material, and the boxes that stop a body.
+#[derive(Default)]
+pub(super) struct CutStone {
+    pub margin: MeshData,
+    pub kerbstones: MeshData,
+    pub markings: MeshData,
+    pub furniture: MeshData,
+    pub hatch_leaves: MeshData,
+    pub ironwork: MeshData,
+    pub solids: Vec<[Vec3; 2]>,
+}
+
+/// Move what `draw` adds to the meshes, and turn its faces to match. The
+/// pieces are all made of faces with four corners of their own.
+fn moved<const N: usize>(
+    mut meshes: [&mut MeshData; N],
+    draw: impl FnOnce(&mut [&mut MeshData; N]),
+    height: impl Fn(Vec3) -> f32,
+) {
+    let first = meshes.each_ref().map(|mesh| mesh.positions.len());
+    draw(&mut meshes);
+    for (mesh, first) in meshes.into_iter().zip(first) {
+        let corners = mesh.positions[first..].chunks_exact_mut(4);
+        let normals = mesh.normals[first..].chunks_exact_mut(4);
+        for (corners, normals) in corners.zip(normals) {
+            for p in corners.iter_mut() {
+                p[1] = height(Vec3::from_array(*p));
+            }
+            let at = |i: usize| Vec3::from_array(corners[i]);
+            let normal = (at(1) - at(0)).cross(at(2) - at(0));
+            let normal = normal.normalize_or(Vec3::from_array(normals[0]));
+            normals.fill(normal.to_array());
+        }
+    }
+}
+
+struct Place<'a> {
+    ground: &'a StreetGround,
+    street: &'a dyn Fn(Vec2) -> f32,
+}
+
+impl Place<'_> {
+    fn street(&self, x: f32, z: f32) -> f32 {
+        (self.street)(Vec2::new(x, z))
+    }
+
+    fn bank(&self, x: f32, z: f32) -> f32 {
+        self.street(x, z) + self.ground.bank_y([x, z].map(f64::from)) as f32
+    }
+
+    /// Lowest under a footprint with this centre and these half sizes.
+    fn lowest(&self, height: impl Fn(f32, f32) -> f32, at: Vec2, half: Vec2) -> f32 {
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, z)| height(at.x + x * half.x, at.y + z * half.y))
+            .into_iter()
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    fn risers(&self, run: CutKerbRun, solids: &mut Vec<[Vec3; 2]>) {
+        let half = CUT_KERB_WIDTH_M * 0.5;
+        let mut add = |z0: f32, z1: f32, y: f32| {
+            solids.push([
+                Vec3::new(run.x - half, y, z0),
+                Vec3::new(run.x + half, y + CUT_RISER_TOP_M, z1),
+            ]);
+        };
+        let n = ((run.z1 - run.z0) / RISER_STEP_M).ceil().max(1.0) as usize;
+        let mut from = run.z0;
+        let mut last = (run.z0, self.street(run.x, run.z0));
+        let (mut lo, mut hi) = (last.1, last.1);
+        for i in 1..=n {
+            let z = if i == n {
+                run.z1
+            } else {
+                run.z0 + RISER_STEP_M * i as f32
+            };
+            let y = self.street(run.x, z);
+            if hi.max(y) - lo.min(y) > RISER_FALL_M {
+                add(from, last.0, lo);
+                from = last.0;
+                (lo, hi) = (last.1, last.1);
+            }
+            (lo, hi) = (lo.min(y), hi.max(y));
+            last = (z, y);
+        }
+        add(from, run.z1, lo);
+    }
+
+    /// The old flight comes down from a bank of 0.40 m. This one comes down
+    /// the slope of the bank in front of it. Each tread is level with the
+    /// slope at its upper edge, and the two last slabs keep their height.
+    fn stair(&self, stone: &mut CutStone, bank: CutBank, z: f32) {
+        let half_head = cut_stair_half_head(cut_stair_seed(bank, z));
+        let old = CUT_BANK_TOP_Y / (CUT_STAIR_TREADS + 1) as f32;
+        let new = CUT_STEP_M * CUT_STAIR_TREAD_M / BANK_RUN_M as f32;
+        let mooring = half_head + CUT_MOORING_STANDOFF_M;
+        moved(
+            [&mut stone.furniture, &mut stone.ironwork],
+            |[stone, iron]| add_water_stair(stone, iron, bank, z),
+            |p| {
+                let side = p.z - z;
+                if side.abs() > mooring - CUT_MOORING_STONE_HALF_Z - 0.005 {
+                    let at = Vec2::new(bank.kerb_x(), z + mooring.copysign(side));
+                    let half = Vec2::new(0.19, CUT_MOORING_STONE_HALF_Z);
+                    return p.y + self.lowest(|x, z| self.street(x, z), at, half);
+                }
+                let y = if p.y > CUT_MARGIN_Y + 0.001 {
+                    CUT_STEP_M + (p.y - CUT_BANK_TOP_Y + old) * new / old
+                } else {
+                    p.y
+                };
+                y + self.street(p.x, p.z)
+            },
+        );
+    }
+
+    fn bollard(&self, stone: &mut CutStone, bank: CutBank, z: f32) {
+        let at = Vec2::new(bank.kerb_x(), z);
+        let half = Vec2::splat(BOLLARD_HALF_M);
+        let y = self.lowest(|x, z| self.street(x, z), at, half);
+        moved(
+            [&mut stone.furniture],
+            // Its own box would stay on level ground.
+            |[stone]| add_bollard(stone, &mut CollisionWorld::default(), bank, z),
+            |p| p.y + y,
+        );
+        stone.solids.push([
+            Vec3::new(at.x - half.x, y, at.y - half.y),
+            Vec3::new(at.x + half.x, y + CUT_BOLLARD_Y, at.y + half.y),
+        ]);
+    }
+
+    /// A stone between the kerb on each side of a bollard, level with the
+    /// flags. The ground has no opening there.
+    fn sill(&self, stone: &mut CutStone, run: CutKerbRun, z: f32) {
+        let Some((a, b)) = CutProp::Bollard.kerb_gap() else {
+            return;
+        };
+        let (top, bottom) = (CUT_STEP_M + CUT_MARGIN_Y, -CUT_KERB_SEAT_M);
+        moved(
+            [&mut stone.kerbstones],
+            |[stone]| {
+                stone.set_brush([0.80; 3]);
+                let half = Vec3::new(CUT_KERB_WIDTH_M, top - bottom, b - a) * 0.5;
+                add_dressed_stone(stone, Vec3::new(run.x, (top + bottom) * 0.5, z), half);
+                stone.reset_brush();
+            },
+            |p| p.y + self.street(run.x, p.z),
+        );
+    }
+
+    fn flags(&self, stone: &mut CutStone, [x0, z0, x1, z1]: [f32; 4]) {
+        // Neighbouring lanes are cut at the same places.
+        let mut stops = vec![z0];
+        let first = (z0 / FLAG_M).floor() as i32 + 1;
+        stops.extend(
+            (first..)
+                .map(|i| i as f32 * FLAG_M)
+                .take_while(|z| *z < z1 - 0.01)
+                .filter(|z| *z > z0 + 0.01),
+        );
+        stops.push(z1);
+        for z in stops.windows(2) {
+            moved(
+                [&mut stone.margin],
+                |[stone]| add_margin_slab(stone, [x0, z[0], x1, z[1]]),
+                |p| {
+                    if p.y > 0.0 {
+                        p.y - CUT_STEP_M + self.bank(p.x, p.z)
+                    } else {
+                        p.y + self.street(p.x, p.z)
+                    }
+                },
+            );
+        }
+    }
+
+    fn piece(&self, stone: &mut CutStone, prop: CutProp, bank: CutBank, z: f32) {
+        let out = bank.outward();
+        match prop {
+            CutProp::WaterStair => self.stair(stone, bank, z),
+            CutProp::Bollard => self.bollard(stone, bank, z),
+            CutProp::KerbBreak => {
+                let line = bank.kerb_x();
+                moved(
+                    [&mut stone.markings, &mut stone.ironwork],
+                    |[stone, iron]| add_kerb_break(stone, iron, bank, z),
+                    |p| {
+                        // Beside a water stair the head is lower than the rest.
+                        let half = CUT_KERB_WIDTH_M * 0.5;
+                        let climbed = ((p.x - line) * out + half) / (CUT_BREAK_RAMP_RUN_M + half);
+                        let head = [line + out * CUT_BREAK_RAMP_RUN_M, p.z].map(f64::from);
+                        let missing = CUT_STEP_M - self.ground.margin.rise(head) as f32;
+                        p.y - missing * climbed.clamp(0.0, 1.0) + self.street(p.x, p.z)
+                    },
+                );
+            }
+            CutProp::CellarHatch => moved(
+                [
+                    &mut stone.furniture,
+                    &mut stone.hatch_leaves,
+                    &mut stone.ironwork,
+                ],
+                |[stone, leaves, iron]| add_cellar_hatch(stone, leaves, iron, bank, z),
+                |p| p.y - CUT_STEP_M + self.bank(p.x, p.z),
+            ),
+            CutProp::CellarVent => {
+                let at = Vec2::new(bank.facade_x() - out * 0.30, z);
+                let y = self.lowest(|x, z| self.bank(x, z), at, Vec2::new(0.28, 0.55));
+                moved(
+                    [&mut stone.furniture, &mut stone.ironwork],
+                    |[stone, iron]| add_cellar_vent(stone, iron, bank, z),
+                    |p| p.y - CUT_STEP_M + y,
+                );
+            }
+        }
+    }
+}
+
+/// All the stone. `street` is the height of the street without the bank.
+pub(super) fn cut_stone(
+    plan: &CityPlan,
+    ground: &StreetGround,
+    street: &dyn Fn(Vec2) -> f32,
+) -> CutStone {
+    let place = Place { ground, street };
+    let mut stone = CutStone::default();
+    for run in cut_kerb_plan(plan) {
+        let along = |p: Vec3| p.y + place.street(run.x, p.z);
+        if run.laid {
+            moved(
+                [&mut stone.kerbstones],
+                |[stone]| add_kerbstone_run(stone, run),
+                along,
+            );
+        } else {
+            moved(
+                [&mut stone.markings],
+                |[stone]| add_kerb_marking(stone, run),
+                along,
+            );
+        }
+    }
+    for run in kerb_lines(plan) {
+        place.risers(run, &mut stone.solids);
+        for (bank, z) in furniture(CutProp::Bollard) {
+            if bank == run.bank && run.z0 < z && z < run.z1 {
+                place.sill(&mut stone, run, z);
+            }
+        }
+    }
+    for strip in cut_margin_strips(plan) {
+        place.flags(&mut stone, strip);
+    }
+    for (prop, bank, z) in CUT_FURNITURE {
+        place.piece(&mut stone, prop, bank, z);
+    }
+    stone
+}
+
+/// Draws the Cut and stops bodies at its kerb and bollards.
+#[allow(dead_code)] // The private city calls it from `build_city`.
+pub(in crate::city) fn build_cut(
+    commands: &mut Commands,
+    mesh_assets: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    plan: &CityPlan,
+    collision_world: &mut CollisionWorld,
+    ground: &StreetGround,
+    street: &dyn Fn(Vec2) -> f32,
+) {
+    let stone = cut_stone(plan, ground, street);
+    for [min, max] in stone.solids {
+        collision_world.add_box(min, max);
+    }
+    for (material, data, name) in [
+        (&materials.cut_margin, stone.margin, "The Cut margin"),
+        (&materials.limestone, stone.kerbstones, "The Cut kerbstone"),
+        (&materials.limestone, stone.markings, "The Cut kerb marking"),
+        (
+            &materials.limestone,
+            stone.furniture,
+            "The Cut margin furniture",
+        ),
+        (
+            &materials.dark_wood,
+            stone.hatch_leaves,
+            "The Cut cellar hatches",
+        ),
+        (&materials.iron, stone.ironwork, "The Cut margin ironwork"),
+    ] {
+        spawn_batch(commands, mesh_assets, material, data, name);
+    }
+}

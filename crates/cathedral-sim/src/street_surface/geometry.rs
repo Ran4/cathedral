@@ -72,7 +72,11 @@ pub(super) fn lerp(a: Xz, b: Xz, t: f64) -> Xz {
 
 pub(super) fn project(p: Xz, a: Xz, b: Xz) -> (f64, f64) {
     let v = sub(b, a);
-    let t = (dot(sub(p, a), v) / dot(v, v)).clamp(0.0, 1.0);
+    let t = if a == b {
+        0.0
+    } else {
+        (dot(sub(p, a), v) / dot(v, v)).clamp(0.0, 1.0)
+    };
     (t, length(sub(p, lerp(a, b, t))))
 }
 

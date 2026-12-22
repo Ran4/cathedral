@@ -24,6 +24,8 @@ const FINEST: f64 = 0.25;
 /// around each end of a foot, and a triangle at its tip is up to 1.4 times as
 /// steep as the cone. This keeps such triangles smaller than a body.
 const FOOT_M: f64 = 1.0;
+/// The same around the end of a foot, where the slope turns on one point.
+const END_M: f64 = 0.5;
 const CELL: f64 = 8.0;
 const MAX_POINTS: usize = 4_000_000;
 
@@ -434,9 +436,12 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
         .into_iter()
         .map(|(support, found)| {
             let pads = found.pads.into_values().map(|pad| (pad.xz, pad.blend_m));
-            let feet = found.margins.into_iter().flat_map(Margin::feet);
+            let feet = found.margins.iter().flat_map(|margin| margin.feet());
             let feet = feet.map(|foot| (&foot[..], FOOT_M));
-            (support, Size::new(found.widest, pads.chain(feet)))
+            let ends = found.margins.iter().flat_map(|margin| margin.ends());
+            let ends = ends.map(|end| (std::slice::from_ref(end), END_M));
+            let all = pads.chain(feet).chain(ends);
+            (support, Size::new(found.widest, all))
         })
         .collect();
     let guides: Vec<_> = plans.iter().map(guides).collect();
