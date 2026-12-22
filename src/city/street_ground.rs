@@ -9,16 +9,19 @@
 //! owners and makes the one surface of them all. The raised bank is part of
 //! that surface. Whoever draws on it, or stands on it, adds no height again.
 //!
-//! `StreetGround::with_stair` is the same city with a flight of steps in the
-//! street up from the Wickmarket, to look at the two side by side.
+//! `StreetGround::with_steps` is the same city with steps in one street, to
+//! look at the two side by side.
 
 mod cut;
+mod east_cut;
 mod stair;
 #[cfg(test)]
 mod tests;
 
 #[allow(unused_imports)] // The private city calls them from `build_city`.
 pub(super) use {cut::build_cut, stair::build_stair};
+
+use std::ops::Range;
 
 use cathedral_sim::street_surface::{
     Boundary, CutRamp, EdgeKind, Margin, Pad, Platform, Profile, StreetInput, StreetSurface,
@@ -40,7 +43,7 @@ pub(super) const SPACING_M: f64 = 2.0;
 pub(super) const RAMP_ID: u32 = 0x0100_0000;
 /// Pads under the monuments.
 pub(super) const LEVEL_ID: u32 = 0x0100_0100;
-/// Eight numbers for the flight of steps, like those of a ramp.
+/// Eight numbers for each flight of steps, like those of a ramp.
 pub(super) const STAIR_ID: u32 = 0x0100_0200;
 const RAMP_CUT: u32 = 0x1000;
 const STAIR_CUT: u32 = 0x2000;
@@ -63,6 +66,8 @@ const BANK_RUN_M: f64 = 2.6625;
 const STAIR_FOOT_M: f32 = 1.5125;
 /// A straight side stays in one patch, so a longer kerb is cut up.
 const KERB_PIECE_M: f64 = 24.0;
+/// A pad is done with its blend this far before a flight of steps.
+const PAD_CLEAR_M: f64 = 0.05;
 
 /// Level ground under a monument or a well: centre and size, X and Z, how far
 /// it is sunk below the ground at its centre, and how far around it the ground
@@ -207,6 +212,53 @@ fn raised(plan: &CityPlan) -> Vec<[Xz; 2]> {
     list
 }
 
+/// The streets that can have steps for a trial. A city has steps in one of them
+/// or in none, and for a profile with a hill. A level city has no climb.
+#[allow(dead_code)] // The private city chooses between them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Stairs {
+    /// One flight between two walls, up from the Wickmarket.
+    WestApproach,
+    /// Three short flights from house to house, up from the Cut to the Bell.
+    EastCut,
+}
+
+impl Stairs {
+    /// What is taken out of the ground, with what the ground meets along each
+    /// side of it.
+    fn holes(self) -> Vec<(Quad, [EdgeKind; 4])> {
+        match self {
+            Self::WestApproach => stair::holes().to_vec(),
+            Self::EastCut => east_cut::holes().to_vec(),
+        }
+    }
+
+    /// The places of the flights among the holes.
+    fn flights(self) -> Range<u32> {
+        match self {
+            Self::WestApproach => stair::FLIGHT..stair::FLIGHT + 1,
+            Self::EastCut => 0..east_cut::FLIGHTS.len() as u32,
+        }
+    }
+
+    /// The regional ground with the slope of the steps in it.
+    fn ground_y(self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
+        match self {
+            Self::WestApproach => stair::ground_y(terrain, p),
+            Self::EastCut => east_cut::ground_y(terrain, p),
+        }
+    }
+}
+
+/// From a point to a line between two others.
+fn apart(p: Xz, [a, b]: [Xz; 2]) -> f64 {
+    let v = [b[0] - a[0], b[1] - a[1]];
+    let w = [p[0] - a[0], p[1] - a[1]];
+    let t = (w[0] * v[0] + w[1] * v[1]) / (v[0] * v[0] + v[1] * v[1]);
+    let t = t.clamp(0.0, 1.0);
+    (w[0] - v[0] * t).hypot(w[1] - v[1] * t)
+}
+
 fn outline(building: &Building) -> Vec<Xz> {
     let point = |p: &[f32; 2]| p.map(f64::from);
     building.polygon.iter().map(point).collect()
@@ -220,7 +272,8 @@ pub(super) struct StreetGround {
     ramps: Vec<CutRamp>,
     breaks: Vec<Quad>,
     levels: [Platform; LEVELS.len()],
-    stair: Option<CutRamp>,
+    stairs: Option<Stairs>,
+    flights: Vec<CutRamp>,
 }
 
 impl StreetGround {
@@ -237,10 +290,22 @@ impl StreetGround {
         Self::divide(plan, land, ramp_supports, shore, None)
     }
 
-    /// The same with steps in the street up from the Wickmarket. They have a
-    /// support of their own. Only the ground between their two walls differs.
-    /// It is made for the profiles with a hill, a level city has no climb.
-    #[allow(dead_code)] // The private city chooses between the two.
+    /// The same with steps in one street. All its flights share one support.
+    /// Only the ground of that street differs.
+    #[allow(dead_code)] // The private city chooses between them.
+    pub fn with_steps(
+        plan: &CityPlan,
+        land: SupportId,
+        ramp_supports: [SupportId; 7],
+        shore: &[Shore],
+        which: Stairs,
+        support: SupportId,
+    ) -> Result<Self, SurfaceError> {
+        Self::divide(plan, land, ramp_supports, shore, Some((which, support)))
+    }
+
+    /// `with_steps` for the street up from the Wickmarket.
+    #[allow(dead_code)] // Until the private city asks for `with_steps`.
     pub fn with_stair(
         plan: &CityPlan,
         land: SupportId,
@@ -248,7 +313,14 @@ impl StreetGround {
         shore: &[Shore],
         stair: SupportId,
     ) -> Result<Self, SurfaceError> {
-        Self::divide(plan, land, ramp_supports, shore, Some(stair))
+        Self::with_steps(
+            plan,
+            land,
+            ramp_supports,
+            shore,
+            Stairs::WestApproach,
+            stair,
+        )
     }
 
     fn divide(
@@ -256,7 +328,7 @@ impl StreetGround {
         land: SupportId,
         ramp_supports: [SupportId; 7],
         shore: &[Shore],
-        stair: Option<SupportId>,
+        steps: Option<(Stairs, SupportId)>,
     ) -> Result<Self, SurfaceError> {
         let outlines: Vec<_> = plan.buildings.iter().map(outline).collect();
         let houses: Vec<_> = plan
@@ -274,7 +346,7 @@ impl StreetGround {
             EdgeKind::Ramp,
             EdgeKind::Drop,
         ];
-        let holes = stair::holes();
+        let holes = steps.map_or_else(Vec::new, |(stairs, _)| stairs.holes());
         let stones = kerbs.iter().zip(1..);
         let mut cuts: Vec<_> = stones
             .map(|((xz, kinds), id)| Cut { id, xz, kinds })
@@ -284,10 +356,8 @@ impl StreetGround {
             xz,
             kinds: &open,
         }));
-        if stair.is_some() {
-            let holes = holes.iter().zip(STAIR_CUT..);
-            cuts.extend(holes.map(|((xz, kinds), id)| Cut { id, xz, kinds }));
-        }
+        let holes = holes.iter().zip(STAIR_CUT..);
+        cuts.extend(holes.map(|((xz, kinds), id)| Cut { id, xz, kinds }));
         let input = CityInput {
             houses: &houses,
             cuts: &cuts,
@@ -302,9 +372,12 @@ impl StreetGround {
             .zip(ramp_supports)
             .map(|(i, support)| CutRamp::new(&city, RAMP_CUT + i, support, RAMP_ID + 8 * i))
             .collect::<Result<Vec<_>, _>>()?;
-        let stair = stair
-            .map(|support| CutRamp::new(&city, STAIR_CUT + stair::FLIGHT, support, STAIR_ID))
-            .transpose()?;
+        let mut flights = Vec::new();
+        if let Some((stairs, support)) = steps {
+            for (place, first) in stairs.flights().zip((STAIR_ID..).step_by(8)) {
+                flights.push(CutRamp::new(&city, STAIR_CUT + place, support, first)?);
+            }
+        }
         let levels = LEVELS.map(|(centre, size, drop_m, reach_m)| {
             let edge = |side: f64| {
                 [0, 1].map(|k| f64::from((f64::from(centre[k]) + side * size[k]) as f32))
@@ -322,7 +395,8 @@ impl StreetGround {
             ramps,
             breaks,
             levels,
-            stair,
+            stairs: steps.map(|(stairs, _)| stairs),
+            flights,
         })
     }
 
@@ -331,8 +405,8 @@ impl StreetGround {
     /// without any pad of the other owners.
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
         let shifts = self.levels.iter().map(|level| level.shift(p, &terrain));
-        let y = match self.stair {
-            Some(_) => stair::ground_y(&terrain, p),
+        let y = match self.stairs {
+            Some(stairs) => stairs.ground_y(&terrain, p),
             None => terrain(p),
         };
         Some(y? + shifts.sum::<Option<f64>>()?)
@@ -366,12 +440,42 @@ impl StreetGround {
         &self.ramps
     }
 
-    /// The slope that carries bodies up the steps, through the middle of each
-    /// tread. None in the city without them. `build_stair` draws stone in its
-    /// place, so draw no ground on its support.
-    #[allow(dead_code)] // The private city asks for it.
+    /// The slopes that carry bodies up the steps, through the middle of each
+    /// tread, from the lowest flight. None in the city without them.
+    /// `build_stair` draws stone in their place, so draw no ground on their
+    /// support. The ground of the street has no wall along a flight: the wall
+    /// of a house beside it follows `lines()[1]` to the right of the way up
+    /// and `lines()[3]` to the left.
+    #[allow(dead_code)] // The private city asks for them.
+    pub fn flights(&self) -> &[CutRamp] {
+        &self.flights
+    }
+
+    /// The first of `flights`.
+    #[allow(dead_code)] // Until the private city asks for `flights`.
     pub fn stair(&self) -> Option<&CutRamp> {
-        self.stair.as_ref()
+        self.flights.first()
+    }
+
+    /// How far a pad with this outline can blend into the street, at most as
+    /// far as wanted. The street and a flight have the same heights where they
+    /// meet, so a pad beside one has to be done before it. `build` holds the
+    /// pads of others to this.
+    pub fn blend_m(&self, outline: &[Xz], wanted: f64) -> f64 {
+        let mut free = wanted;
+        for end in self.flights.iter().flat_map(|flight| {
+            let lines = flight.lines();
+            [&lines[0].xz, &lines[2].xz]
+        }) {
+            let end = [end[0], end[1]];
+            for (i, &corner) in outline.iter().enumerate() {
+                let side = [corner, outline[(i + 1) % outline.len()]];
+                let nearest = end.map(|p| apart(p, side));
+                let nearest = nearest.into_iter().fold(apart(corner, end), f64::min);
+                free = free.min(nearest - PAD_CLEAR_M);
+            }
+        }
+        free
     }
 
     /// Level ground under the monuments and wells. `build` makes a pad of each, with its
@@ -407,13 +511,16 @@ impl StreetGround {
                 blend_m: level.reach_m,
             })
             .collect();
-        pads.extend_from_slice(others.pads);
+        pads.extend(others.pads.iter().map(|pad| Pad {
+            blend_m: self.blend_m(pad.xz, pad.blend_m),
+            ..*pad
+        }));
 
         let ground = |p: Xz| {
             let mut ground = terrain(p)?;
-            if self.stair.is_some() {
+            if let Some(stairs) = self.stairs {
                 // The gentle blend reads the height alone, never the slopes.
-                ground[0] = stair::ground_y(height, p)?;
+                ground[0] = stairs.ground_y(height, p)?;
             }
             Some(ground)
         };
@@ -422,9 +529,10 @@ impl StreetGround {
             .iter()
             .map(|ramp| ramp.patch(&self.margin, SPACING_M))
             .collect();
-        patches.extend(self.stair.iter().map(|stair| stair.ground_patch(SPACING_M)));
+        let flights = self.flights.iter();
+        patches.extend(flights.map(|flight| flight.ground_patch(SPACING_M)));
         patches.extend_from_slice(others.patches);
-        let ramps: Vec<&CutRamp> = self.ramps.iter().chain(&self.stair).collect();
+        let ramps: Vec<&CutRamp> = self.ramps.iter().chain(&self.flights).collect();
         let mut edges: Vec<_> = ramps
             .iter()
             .copied()
