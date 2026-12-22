@@ -191,7 +191,9 @@ fn a_base_that_follows_its_own_terrace_hangs_over_the_street_below() {
         stone
     };
     assert!(least_depth(&foot, &drawn(&foot)) >= 0.1);
-    let [on_the_line, short] = [&own, &foot].map(|foot| least_depth(foot, &drawn(&own)));
+    let stone = drawn(&own);
+    let on_the_line = street(start + direction) - foot_at(&foot, &stone, EDGE, 1.0);
+    let short = least_depth(&foot, &stone);
     assert!(on_the_line >= 0.1, "{on_the_line}");
     assert!(short < -2.0, "{short}");
 }
