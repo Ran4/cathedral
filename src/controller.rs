@@ -493,8 +493,7 @@ impl CollisionWorld {
     }
 
     /// Every static solid as its XZ footprint (a box as its four corners), its
-    /// bottom and its top: all the route measurement knows of the city.
-    #[cfg(test)]
+    /// bottom and its top, for whoever asks at another height at each place.
     pub fn solids(&self) -> Vec<(Vec<Vec2>, f32, f32)> {
         let boxes = self.boxes.iter().map(|solid| {
             let corners = vec![

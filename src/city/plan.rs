@@ -4,13 +4,13 @@
 //! the JSON means the 3D city cannot silently drift away from the bird's-eye
 //! map when a parcel is adjusted.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::LazyLock};
 
 use serde::Deserialize;
 
 pub(super) const SOURCE: &str = include_str!("../../lore/places/ombreval_buildings.json");
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct CityPlan {
     pub schema_version: u32,
     pub coordinate_system: CoordinateSystem,
@@ -23,7 +23,7 @@ pub(super) struct CityPlan {
     pub statistics: Statistics,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct CoordinateSystem {
     pub units: String,
     pub north: String,
@@ -31,7 +31,7 @@ pub(super) struct CoordinateSystem {
     pub up: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct Building {
     pub id: String,
     pub name: Option<String>,
@@ -44,7 +44,7 @@ pub(super) struct Building {
     pub district: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct Site {
     pub id: String,
     pub name: String,
@@ -52,7 +52,7 @@ pub(super) struct Site {
     pub kind: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct Road {
     pub id: String,
     pub name: String,
@@ -62,7 +62,7 @@ pub(super) struct Road {
     pub label: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct Fixture {
     pub id: String,
     pub kind: String,
@@ -72,7 +72,7 @@ pub(super) struct Fixture {
     pub label: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct NamedPlace {
     pub number: u8,
     pub name: String,
@@ -80,7 +80,7 @@ pub(super) struct NamedPlace {
     pub kind: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub(super) struct Statistics {
     pub total_buildings: usize,
     pub named_or_reserved_buildings: usize,
@@ -90,7 +90,13 @@ pub(super) struct Statistics {
     pub fixtures: usize,
 }
 
+/// A copy of the plan. The file is read and checked once, for whoever asks first.
 pub(super) fn load() -> CityPlan {
+    static PLAN: LazyLock<CityPlan> = LazyLock::new(read);
+    PLAN.clone()
+}
+
+fn read() -> CityPlan {
     let plan: CityPlan = serde_json::from_str(SOURCE)
         .expect("lore/places/ombreval_buildings.json must be valid cadastral data");
     validate(&plan).expect("the authoritative Ombreval plan must remain internally consistent");

@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 
 const STREET: SupportId = SupportId(42);
 const DECK: SupportId = SupportId(5);
-const PROFILES: [Model; 3] = [Model::Flat, Model::A, Model::B];
+const PROFILES: [Model; 2] = [Model::Flat, Model::City];
 const OPEN: Drive = Drive {
     openness: 1.0,
     bar_lift: 1.0,

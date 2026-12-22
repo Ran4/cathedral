@@ -25,7 +25,8 @@ pub(crate) static STREET: LazyLock<(Frontages, CollisionWorld)> = LazyLock::new(
         &doors,
     );
     world.flush();
-    let map = Frontages::new(&plan, &NAV, &doors, &collision, &props);
+    let level = (|_: Vec2| 0.0_f32, |_: &str| 0.0_f32);
+    let map = Frontages::new(&plan, &NAV, &doors, &collision, &props, &level.0, &level.1);
     (map, collision)
 });
 
@@ -121,12 +122,56 @@ fn an_oblique_front_rejects_the_wrong_bearing_a_return_and_a_stack_of_goods() {
     let (base, top) = building_verticals(house);
     let cuts = plan_facade_openings(house, door_edges().get(&house.id).copied(), base, top);
     let original = NAV.resident_places().spot(id).unwrap();
-    assert!(support(house, original, &cuts, &[], &[]).is_some());
+    assert!(support(house, original, &cuts, 0.0, &[], &[]).is_some());
     let mut wrong = original.clone();
     wrong.facing_yaw += 0.2;
-    assert!(support(house, &wrong, &cuts, &[], &[]).is_none());
+    assert!(support(house, &wrong, &cuts, 0.0, &[], &[]).is_none());
     let mid = spot.at.midpoint(wall.point);
-    assert!(support(house, original, &cuts, &[], &[mid]).is_none());
+    assert!(support(house, original, &cuts, 0.0, &[], &[mid]).is_none());
     let obstacle = vec![mid, mid + wall.out * 0.25, mid + wall.out.perp() * 0.25];
-    assert!(support(house, original, &cuts, &[obstacle], &[]).is_none());
+    let solids = [obstacle.as_slice()];
+    assert!(support(house, original, &cuts, 0.0, &solids, &[]).is_none());
+}
+
+/// The streets off the yard climb, and there is still a wall behind every back and a
+/// street under every shoe. Asked at the heights of the level city, the same places would
+/// put every shoe at the height of the river.
+#[test]
+fn the_walls_of_the_terraced_city_are_there_to_lean_on() {
+    let mut app = crate::city::built_terraces();
+    app.update();
+    let world = app.world();
+    let (view, solids) = (
+        world.resource::<crate::city::terrain_trial::View>(),
+        world.resource::<CollisionWorld>(),
+    );
+    let (plan, doors) = (plan::load(), door_edges());
+    let street = |at: Vec2| view.ground(at) + view.bank(at);
+    let lift = |id: &str| view.town_lift(id);
+    let map = Frontages::new(&plan, &NAV, &doors, solids, &[], &street, &lift);
+    let (mut found, mut faults) = (0, Vec::new());
+    for (id, spot) in &map.0 {
+        let Some(wall) = spot.wall else { continue };
+        found += 1;
+        let foot = street(wall.point + wall.out * 0.41);
+        if (wall.ground - foot).abs() > 0.04 {
+            faults.push(format!("{id} shoe {} by {foot}", wall.ground));
+        }
+        let outward = vec3(wall.out.x, 0., wall.out.y);
+        for y in [0.35, 1.32] {
+            let contact = vec3(wall.point.x, wall.ground + y, wall.point.y);
+            let hit = solids.nearest_ray_hit(contact + outward * 0.8, -outward, 1.);
+            if hit.is_none_or(|hit| (hit - 0.8).abs() > 0.001) {
+                faults.push(format!("{id} at {y}: {hit:?}"));
+            }
+        }
+    }
+    let level = STREET.0.0.values().filter(|spot| spot.wall.is_some());
+    let level = level.count();
+    eprintln!(
+        "WALL_REST terraces={found} level={level} faults={}",
+        faults.len()
+    );
+    assert!(faults.is_empty(), "{faults:#?}");
+    assert!(found * 4 > level, "{found} of {level}");
 }

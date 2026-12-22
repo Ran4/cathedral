@@ -16,7 +16,7 @@ use cathedral_sim::{
     street_surface::{Pad as StreetPad, StreetInput, StreetSurface},
     terrain::{Profile, Terrain},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 /// The support of the street.
 pub const ROAD: SupportId = SupportId(30);
@@ -42,23 +42,21 @@ const PASSABLE: [&str; 4] = [
 /// unlifted houses.
 pub(super) fn doors(plan: &CityPlan, nav: &NavData) -> BTreeMap<usize, StreetDoor> {
     let profile = city::cut_margin_profile(plan);
-    let edges = city::door_edges();
     let mut homes = Builder::new(Some(nav));
     let mut by_node = BTreeMap::new();
     for b in &plan.buildings {
         let (base, eave) = city::building_verticals(b);
-        let edge = edges.get(&b.id).copied().filter(|_| base <= 0.1);
-        let mut cuts = city::plan_facade_openings(b, edge, base, eave);
+        let address = nav.door(&b.id).filter(|_| base <= 0.1);
+        let mut cuts = city::plan_facade_openings(b, address.map(|door| door.edge), base, eave);
         homes.mark(b, &mut cuts, &profile);
-        let Some(edge) = edge else { continue };
+        let Some(address) = address else { continue };
+        let edge = address.edge;
         let Some(cut) = cuts[edge]
             .iter()
             .find(|c| matches!(c.kind, OpeningKind::Door | OpeningKind::HomeDoor))
         else {
             continue;
         };
-        let address = nav.door(&b.id).unwrap();
-        assert_eq!(edge, address.edge);
         assert_eq!(cut.hash, city::stable_hash(&b.id));
         let home = cut.kind == OpeningKind::HomeDoor;
         let a = Vec2::from_array(b.polygon[edge]);
@@ -110,28 +108,36 @@ fn solid(plan: &CityPlan) -> Vec<(u32, &Building, Vec<Xz>)> {
         .collect()
 }
 
-/// Could a landing at one house reach the other?
-fn within_reach(a: &[Xz], b: &[Xz]) -> bool {
-    let low = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
-    let high = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
-    (0..2).all(|k| low(a, k) <= high(b, k) + 3. && low(b, k) <= high(a, k) + 3.)
+/// The least and the most of an outline along X and along Z.
+fn bounds(ring: &[Xz]) -> [Xz; 2] {
+    let along = |k: usize| ring.iter().map(move |p| p[k]);
+    [
+        [0, 1].map(|k| along(k).fold(f64::INFINITY, f64::min)),
+        [0, 1].map(|k| along(k).fold(f64::NEG_INFINITY, f64::max)),
+    ]
+}
+
+/// Could a landing at a house within the one bounds reach a house within the other?
+fn within_reach([low, high]: [Xz; 2], [from, to]: [Xz; 2]) -> bool {
+    (0..2).all(|k| low[k] <= to[k] + 3. && from[k] <= high[k] + 3.)
 }
 
 /// Every ordinary house with a street door, in the order of the plan.
 pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
-    let edges = city::door_edges();
     let doors = doors(plan, nav);
     let solid = solid(plan);
+    // Every house is held against every other.
+    let sizes: Vec<_> = solid.iter().map(|(.., ring)| bounds(ring)).collect();
     let lot = |building: &'a Building| {
         // The cathedral has its own builder and floor.
         if building.id == "named_lanthorn" {
             return None;
         }
-        let node = nav.door(&building.id)?.node;
+        let address = nav.door(&building.id)?;
+        let node = address.node;
         let door = *doors.get(&node)?;
         let (base, eave) = city::building_verticals(building);
-        let edge = edges.get(&building.id).copied();
-        let facade = city::plan_facade_openings(building, edge, base, eave);
+        let facade = city::plan_facade_openings(building, Some(address.edge), base, eave);
         let mut windows = Vec::new();
         for (edge, wall) in facade.iter().enumerate() {
             for o in wall {
@@ -142,9 +148,9 @@ pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
                 }
             }
         }
-        let (.., own) = solid.iter().find(|(_, b, _)| b.id == building.id)?;
-        let others = solid.iter().filter(|(_, b, _)| b.id != building.id);
-        let facing = others.filter(|(.., ring)| within_reach(own, ring));
+        let own = solid.iter().position(|(_, b, _)| b.id == building.id)?;
+        let near = |&i: &usize| i != own && within_reach(sizes[own], sizes[i]);
+        let facing = (0..solid.len()).filter(near).map(|i| solid[i].2.clone());
         Some(Lot {
             building,
             door,
@@ -156,7 +162,7 @@ pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
             windows,
             ids: (10..).take(facade.len()).collect(),
             shown: Vec::new(),
-            facing: facing.map(|(.., ring)| ring.clone()).collect(),
+            facing: facing.collect(),
         })
     };
     plan.buildings.iter().filter_map(lot).collect()
@@ -336,9 +342,14 @@ pub(super) fn deliver<'a>(
 }
 
 /// The ground between the terrace walls, without any height. The river side is straight.
-pub(super) fn terraced_ground(plan: &CityPlan) -> StreetGround {
-    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    StreetGround::terraced(plan, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
+/// It is divided once, for the street here and for the stone that is laid on it.
+pub(in crate::city) fn terraced_ground() -> &'static StreetGround {
+    static GROUND: LazyLock<StreetGround> = LazyLock::new(|| {
+        let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+        StreetGround::terraced(&city::plan::load(), ROAD, ramps, &[])
+            .unwrap_or_else(|e| panic!("{e}"))
+    });
+    &GROUND
 }
 
 /// The terraced city. The landings of the gate towers are part of the level yards of their
@@ -353,7 +364,8 @@ pub(super) fn terraced<'a>(
     let mut lots = lots.to_vec();
     lots.retain(|lot| !lot.building.id.starts_with("gate_"));
     let height = |q: Xz| terrain.sample(q);
-    let ground = terraced_ground(plan);
+    // The houses put their stations on the walls of a copy.
+    let ground = terraced_ground().clone();
     deliver(plan, &lots, places, ground, terrain, height, yards)
 }
 

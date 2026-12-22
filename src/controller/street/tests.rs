@@ -355,7 +355,10 @@ fn a_crowd_walks_about(bodies: usize) {
     let mut game = Game::terraces();
     let nav = crate::city::terrain_trial::navigation();
     let mut dice = Dice(19);
-    let (mut steps, mut lowest, mut lost) = (0, 0.0_f32, Vec::new());
+    // Where the middle of a body is over the next step of a stair, its feet are still on the
+    // last one.
+    let deepest = -STEP_UP_M - 0.03;
+    let (mut steps, mut lowest, mut lost) = (0, (0.0_f32, Vec3::ZERO), Vec::new());
     for _ in 0..bodies {
         let node = (dice.roll() * nav.node_count() as f32) as usize;
         let plan = nav.node_point(node).as_vec3().xz();
@@ -369,15 +372,19 @@ fn a_crowd_walks_about(bodies: usize) {
             let at = game.step(1.0, yaw, step % 240 > 120, dice.roll() < 0.01);
             steps += 1;
             let over = game.over(at);
-            lowest = lowest.min(over);
-            if over < -0.6 {
+            if over < lowest.0 {
+                lowest = (over, at);
+            }
+            if over < deepest {
                 lost.push(at);
             }
         }
     }
     let [_, refused] = game.streets().refused;
     eprintln!(
-        "WALK_CITY bodies={bodies} steps={steps} refused={refused} lowest={lowest:.3} lost={}",
+        "WALK_CITY bodies={bodies} steps={steps} refused={refused} lowest={:.3} at {:.2} lost={}",
+        lowest.0,
+        lowest.1,
         lost.len()
     );
     assert!(lost.is_empty(), "{lost:?}");

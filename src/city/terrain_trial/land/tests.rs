@@ -22,7 +22,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
         city::add_road_ribbon(&mut roads, road, 0.024);
     }
     let mut plans = Vec::new();
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
+    for profile in [Profile::Flat, Profile::City] {
         let town = View::town(profile, false);
         let land = town.land();
         let mut laid = roads.clone();
@@ -112,11 +112,15 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
         assert!(worst < 0.001, "{worst}");
         assert!(proud < 0., "{proud} m too close to the stone of the Cut");
         assert!(rising > 1. && rising < 150., "{rising} m2");
-        assert!(soil.normals.iter().all(|n| n[1] > 0.98));
+        // Only short banks beside the walls and the stairs are steeper than that.
+        let upright = soil.normals.iter().filter(|n| n[1] > 0.98).count();
+        assert!(upright * 10 > soil.normals.len() * 9, "{upright}");
+        assert!(soil.normals.iter().all(|n| n[1] > 0.));
         plans.push(area(&laid));
     }
-    // The heights do not change the plan.
-    assert!(plans.iter().all(|a| (a - plans[0]).abs() < 1.), "{plans:?}");
+    // The heights do not change the plan. What is gone is under the walls and the stairs.
+    let left = plans[1] / plans[0];
+    assert!((0.95..0.99).contains(&left), "{plans:?}");
 }
 
 /// The walls of the level city end at its ground, so there must be soil below
@@ -126,7 +130,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
 fn the_level_city_has_soil_below_every_corner_of_a_house() {
     const INSIDE_M: f32 = 0.05;
     let city = plan::load();
-    let [level, hill] = [Profile::Flat, Profile::A].map(|profile| {
+    let [level, hill] = [Profile::Flat, Profile::City].map(|profile| {
         let mut near: HashMap<[i32; 2], Vec<[Point; 3]>> = HashMap::new();
         for triangle in triangles(&View::town(profile, false).soil(-0.035, 9.)) {
             for cell in cells(&triangle) {
