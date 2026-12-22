@@ -27,6 +27,11 @@ fn street(place: DVec2, y: f64, grade: DVec2) -> StreetSurface {
         [lo.x, hi.y],
         [lo.x, lo.y],
     ];
+    paved(&ring, place, y, grade)
+}
+
+/// Even ground inside a ring, with the height `y` at a place.
+fn paved(ring: &[[f64; 2]], place: DVec2, y: f64, grade: DVec2) -> StreetSurface {
     StreetSurface::build(
         &StreetInput {
             patches: &[Patch {
@@ -39,7 +44,7 @@ fn street(place: DVec2, y: f64, grade: DVec2) -> StreetSurface {
             }],
             edges: &[Boundary {
                 id: 1,
-                xz: &ring,
+                xz: ring,
                 kind: EdgeKind::Limit,
             }],
             ..Default::default()
@@ -114,6 +119,20 @@ impl Corner {
         world
     }
 
+    /// The ground between the walls alone, eight metres out along each.
+    fn street(&self, grade: DVec2) -> StreetSurface {
+        let middle = self.out[0] + self.out[1];
+        let [mut a, mut b] = self.out.map(|n| {
+            let along = n.perp();
+            self.place + along * along.dot(middle).signum() * 8.
+        });
+        if (a - self.place).perp_dot(b - self.place) < 0. {
+            (a, b) = (b, a);
+        }
+        let ring = [self.place, a, b, self.place].map(|p| p.to_array());
+        paved(&ring, self.place, 0., grade)
+    }
+
     /// How far a centre is from the two expanded sides.
     fn gaps(&self, at: Vec3) -> [f64; 2] {
         self.out
@@ -131,7 +150,7 @@ impl Corner {
 
     /// Half a second with one heading. Returns the nearest the body came to
     /// a side, or what went wrong.
-    fn walk(&self, host: &Host, heading: f64, airborne: bool) -> Result<f64, String> {
+    fn walk(&self, host: &Host, grade: DVec2, heading: f64, airborne: bool) -> Result<f64, String> {
         let scene = host.scene();
         let mut scratch = Scratch::default();
         let (from, inward) = self.start();
@@ -155,7 +174,7 @@ impl Corner {
                     .footing
                     .ok_or_else(|| format!("tick {tick} at {at:?}: off the street"))?;
                 let ground =
-                    f64::from(first.body_y) + GRADE.dot(at.xz().as_dvec2() - from.as_dvec2());
+                    f64::from(first.body_y) + grade.dot(at.xz().as_dvec2() - from.as_dvec2());
                 if (f64::from(at.y) - ground).abs() > 1e-4 {
                     return Err(format!("tick {tick} at {at:?}: not at {ground}"));
                 }
@@ -166,6 +185,24 @@ impl Corner {
             nearest = self.gaps(at).into_iter().fold(nearest, f64::min);
         }
         Ok(nearest)
+    }
+
+    /// What went wrong on a walk that should meet a side and stay out of both.
+    fn fault(&self, host: &Host, grade: DVec2, heading: f64, airborne: bool) -> Option<String> {
+        let fault = match self.walk(host, grade, heading, airborne) {
+            Ok(near) if near < -DEEP_M => format!("{near} from a side"),
+            Ok(near) if near > 0.001 => format!("never nearer than {near}"),
+            Ok(_) => return None,
+            Err(fault) => fault,
+        };
+        let Self {
+            place,
+            out,
+            degrees,
+        } = self;
+        Some(format!(
+            "{degrees} degrees at {place}, sides {out:?}, grade {grade}, heading {heading}, airborne {airborne}: {fault}"
+        ))
     }
 
     /// A quarter of a second straight in, then as long out along one side
@@ -217,24 +254,32 @@ fn a_body_stays_out_of_both_walls_of_a_narrow_corner() {
         for heading in HEADINGS {
             for airborne in [false, true] {
                 trips += 1;
-                let fault = match corner.walk(&host, heading, airborne) {
-                    Ok(near) if near < -DEEP_M => format!("{near} from a side"),
-                    Ok(near) if near > 0.001 => format!("never nearer than {near}"),
-                    Ok(_) => continue,
-                    Err(fault) => fault,
-                };
-                let Corner {
-                    place,
-                    out,
-                    degrees,
-                } = &corner;
-                faults.push(format!(
-                    "{degrees} degrees at {place}, sides {out:?}, heading {heading}, airborne {airborne}: {fault}"
-                ));
+                faults.extend(corner.fault(&host, GRADE, heading, airborne));
             }
         }
     }
     eprintln!("NARROW_CORNER trips={trips} faults={}", faults.len());
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The ground of the city is cut out along its walls. On a slope the bearing
+/// changes where a body comes up against such an edge, which is where it meets
+/// the wall. A step can then begin with a piece so short that f32 drops all of
+/// its way into one wall, but not its way into the other.
+#[test]
+fn a_body_stays_out_of_a_narrow_corner_where_the_street_ends_at_the_walls() {
+    let mut faults = Vec::new();
+    let mut trips = 0;
+    for grade in [GRADE, DVec2::new(-0.1, 0.05)] {
+        for corner in Corner::all() {
+            let host = stand(corner.street(grade), corner.walls());
+            for heading in HEADINGS {
+                trips += 1;
+                faults.extend(corner.fault(&host, grade, heading, false));
+            }
+        }
+    }
+    eprintln!("CORNER_STREET trips={trips} faults={}", faults.len());
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
@@ -273,7 +318,7 @@ fn the_same_walks_leave_the_corner_without_the_walls() {
         let open = stand(street(corner.place, 0., GRADE), CollisionWorld::default());
         for heading in HEADINGS {
             for airborne in [false, true] {
-                let near = corner.walk(&open, heading, airborne).unwrap();
+                let near = corner.walk(&open, GRADE, heading, airborne).unwrap();
                 assert!(
                     near < -1.,
                     "{} {heading} {airborne}: {near}",
