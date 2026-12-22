@@ -9,6 +9,12 @@ use crate::{
 use bevy::{math::vec3, prelude::*};
 use std::f32::consts::TAU;
 
+#[cfg(test)]
+use crate::city::{
+    quay_ground::is_river_country,
+    terrain_trial::{BANK_X, View},
+};
+
 const REACH: f32 = 2_000.;
 const SOIL: f32 = -0.035;
 
@@ -95,7 +101,7 @@ pub(in crate::city) fn extend_ground(
 /// the edge, so a sheet needs points only along the city, and takes those of
 /// the city's own soil.
 #[cfg(test)]
-fn beyond(view: &crate::city::terrain_trial::View) -> MeshData {
+fn beyond(view: &View) -> MeshData {
     const STEP: f32 = 2.;
     let points = |from: f32, to: f32| -> Vec<f32> {
         let last = ((to - from) / STEP).ceil() as u32;
@@ -106,7 +112,6 @@ fn beyond(view: &crate::city::terrain_trial::View) -> MeshData {
     let (x0, x1) = (GROUND_MIN_X, GROUND_MAX_X);
     let (z0, z1) = (GROUND_MIN_Z, GROUND_MAX_Z);
     let mut xs = points(x0, x1);
-    xs.insert(0, x0 - REACH);
     xs.push(x1 + REACH);
 
     let mut sheet = MeshData::default();
@@ -116,7 +121,13 @@ fn beyond(view: &crate::city::terrain_trial::View) -> MeshData {
         for &x in xs {
             for &z in zs {
                 let at = Vec2::new(x, z);
-                let rise = |d: Vec2| (view.ground(at + d) - view.ground(at - d)) * 2.;
+                let rise = |d: Vec2| {
+                    let mut back = at - d;
+                    if x == BANK_X {
+                        back.x = x; // Never across the drop to the river.
+                    }
+                    (view.ground(at + d) - view.ground(back)) * 2.
+                };
                 let normal = vec3(-rise(Vec2::X * 0.25), 1., -rise(Vec2::Y * 0.25));
                 sheet.vertex(vec3(x, SOIL + view.ground(at), z), normal, at / 9.);
             }
@@ -131,9 +142,36 @@ fn beyond(view: &crate::city::terrain_trial::View) -> MeshData {
     };
     lay(&[x0 - REACH, x0], &[z0, z1]);
     lay(&[x1, x1 + REACH], &points(z0, z1));
+    // Past both ends of the plan the river has all beyond the bank.
+    xs.retain(|&x| x > BANK_X);
+    xs.insert(0, BANK_X);
     lay(&xs, &[z0 - REACH, z0]);
     lay(&xs, &[z1, z1 + REACH]);
     sheet
+}
+
+#[test]
+fn the_land_beyond_leaves_the_river_its_own_country() {
+    use cathedral_sim::terrain::Profile;
+    for profile in [Profile::Flat, Profile::A, Profile::B] {
+        let sheet = beyond(&View::town(profile, false));
+        let mut area = 0.;
+        for t in sheet.indices.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                Vec3::from_array(sheet.positions[i as usize])
+                    .xz()
+                    .as_dvec2()
+            });
+            let centre = ((a + b + c) / 3.).as_vec2();
+            assert!(!is_river_country(centre), "{centre}");
+            area += (b - a).perp_dot(c - a).abs() * 0.5;
+        }
+        // The two sides whole, and both ends from the bank eastwards.
+        let plan = f64::from(GROUND_MAX_Z - GROUND_MIN_Z);
+        let ends = f64::from(GROUND_MAX_X + REACH - BANK_X);
+        let want = f64::from(REACH) * 2. * (plan + ends);
+        assert!((area - want).abs() < 20., "{area} {want}");
+    }
 }
 
 /// A broad quad in narrow ones side by side, or its middle would pass through
