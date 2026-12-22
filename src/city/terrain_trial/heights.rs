@@ -162,6 +162,16 @@ pub(super) fn streets(profile: Profile) -> &'static StreetGround {
 
 /// The columns with the floors and the landings of a city. The level one has neither,
 /// but every house of it is in the table.
+fn in_the_church(at: Vec2) -> bool {
+    static RING: OnceLock<Vec<[f32; 2]>> = OnceLock::new();
+    let ring = RING.get_or_init(|| {
+        let mut houses = plan::load().buildings.into_iter();
+        let church = houses.find(|house| house.id == LANTHORN);
+        church.expect("the Lanthorn").polygon
+    });
+    city::point_in_polygon(at, ring)
+}
+
 fn names(profile: Profile) -> [&'static str; 2] {
     match profile {
         Profile::Flat | Profile::A => ["A"; 2],
@@ -207,6 +217,28 @@ impl View {
     pub(crate) fn ground(&self, at: Vec2) -> f32 {
         let street = self.land().street(at);
         street.unwrap_or_else(|| self.terrain(at)[0])
+    }
+
+    /// What a foot stands on: the street with its landings and level places, the bank
+    /// of the Cut with its kerb and its ramps, the treads of the stairs, and the floor
+    /// of the church. `None` in every other house, in a wall and beyond the plan.
+    #[allow(dead_code)] // The game asks when it stands on the terraces.
+    pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
+        let p = at.to_array().map(f64::from);
+        let mut stairs = match self.profile {
+            Profile::City => cathedral_sim::terrain::stairs().iter(),
+            _ => [].iter(),
+        };
+        if let Some(stair) = stairs.find(|stair| stair.holds(p)) {
+            return Some(stair.tread(p) as f32);
+        }
+        if let Some(street) = self.land().street(at) {
+            return Some(street + self.bank(at));
+        }
+        if let Some(stone) = streets(self.profile).stone_y(p) {
+            return Some(self.terrain(at)[0] + stone as f32);
+        }
+        in_the_church(at).then(|| self.church())
     }
 
     /// The regional terrain alone, with its rise along X and along Z.
@@ -408,4 +440,67 @@ fn the_tables_and_the_one_ground_agree_at_every_street_door() {
         assert!(doors > 1_000, "{doors}");
         assert!(wrong.is_empty(), "{profile:?} {wrong:#?}");
     }
+}
+
+/// Beside the Cut the street, the kerb and the bank, on the stairs their treads, and
+/// nothing where nobody can stand.
+#[test]
+fn a_foot_has_an_answer_wherever_it_can_stand() {
+    use cathedral_sim::terrain::{stairs, walls};
+    let town = View::town(Profile::City, false);
+    let at = |p: [f64; 2]| Vec2::from_array(p.map(|v| v as f32));
+    let near = |found: Option<f32>, wanted: f32, what: &str| {
+        let found = found.unwrap_or_else(|| panic!("nothing to stand on: {what}"));
+        assert!((found - wanted).abs() < 0.01, "{what}: {found} {wanted}");
+    };
+
+    let mut steps = 0;
+    for (number, stair) in stairs().iter().enumerate() {
+        for share in [0.03, 0.41, 0.77, 0.96] {
+            let [left, right] = stair.reach(share);
+            let p = stair.place(stair.length() * share, (left + right) * 0.5);
+            // A foot this near a riser can be a hair to the other side of it in f32.
+            if (stair.tread(p) - stair.tread([p[0] + 1e-4, p[1] + 1e-4])).abs() < 0.01 {
+                near(
+                    town.height(at(p)),
+                    stair.tread(p) as f32,
+                    &format!("stair {number}"),
+                );
+                steps += 1;
+            }
+        }
+    }
+    assert!(steps > 3 * stairs().len(), "{steps}");
+
+    let street = Vec2::new(-212., 200.);
+    near(town.height(street), town.ground(street), "the cartway");
+    let kerb = Vec2::new(-208.5, 200.);
+    near(
+        town.height(kerb),
+        town.terrain(kerb)[0] + CUT_STEP_M,
+        "a kerbstone",
+    );
+    let bank = Vec2::new(-204.5, 200.);
+    near(
+        town.height(bank),
+        town.ground(bank) + CUT_STEP_M,
+        "the bank",
+    );
+    near(town.height(Vec2::new(3., -20.)), 30., "the church");
+
+    // In the middle of the longest walls, in a house and in the river.
+    let mut parts: Vec<_> = walls().iter().flat_map(|wall| wall.windows(2)).collect();
+    let long = |part: &[[f64; 2]]| at(part[0]).distance(at(part[1]));
+    parts.sort_by(|a, b| long(b).total_cmp(&long(a)));
+    for part in &parts[..40] {
+        let middle = at(part[0]).midpoint(at(part[1]));
+        assert_eq!(town.height(middle), None, "a wall at {middle}");
+    }
+    let house = plan::load()
+        .buildings
+        .into_iter()
+        .find(|b| b.id == "omb_f0137");
+    let middle = city::polygon_center(&house.unwrap().polygon);
+    assert_eq!(town.height(middle), None, "a house at {middle}");
+    assert_eq!(town.height(Vec2::new(-410., 0.)), None, "the river");
 }

@@ -295,6 +295,7 @@ pub(super) struct StreetGround {
     walls: Vec<Quad>,
     shut: Vec<Opening>,
     longer: &'static [LongerRamp],
+    kerbs: Vec<Quad>,
 }
 
 impl StreetGround {
@@ -455,6 +456,7 @@ impl StreetGround {
             walls: lines,
             shut,
             longer,
+            kerbs: kerbs.into_iter().map(|(ring, _)| ring).collect(),
         })
     }
 
@@ -484,6 +486,20 @@ impl StreetGround {
             }
         }
         self.margin.rise(p)
+    }
+
+    /// How far a kerbstone or a ramp of the Cut stands above the street. Both are
+    /// holes in the ground, so nothing else has an answer there.
+    #[allow(dead_code)] // The private city asks what a foot stands on.
+    pub fn stone_y(&self, p: Xz) -> Option<f64> {
+        let within = |ring: &Quad| {
+            let [lo, hi] = bounds(ring);
+            (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k])
+        };
+        if self.kerbs.iter().any(within) {
+            return Some(f64::from(CUT_STEP_M));
+        }
+        self.breaks.iter().any(within).then(|| self.bank_y(p))
     }
 
     /// Patches and walls by number, for example for a foundation.
