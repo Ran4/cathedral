@@ -21,8 +21,6 @@ mod geometry;
 mod houses;
 mod planning;
 #[cfg(test)]
-mod rebuild;
-#[cfg(test)]
 mod seating;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
@@ -30,8 +28,6 @@ pub(super) use city_street::terraced_ground;
 pub use city_street::{ROAD, terraced_street};
 pub use houses::{FLOORS, LANDINGS, Place, TERRACED, column, places};
 pub use planning::plan;
-#[cfg(test)]
-pub use rebuild::{Change, Drain, changes};
 #[cfg(test)]
 pub use seating::fit;
 
@@ -45,7 +41,7 @@ pub type AccessId = u32;
 const HALF: f64 = 0.352;
 const STANDING: f64 = 1.804;
 /// The leaf grows by this much at most, from 2.405 to 2.655 m. An opening that
-/// itself starts lower, by an agreed rebuild, gets a leaf longer by that too.
+/// itself starts lower gets a leaf longer by that too.
 pub const DOOR_DROP: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

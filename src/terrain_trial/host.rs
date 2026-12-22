@@ -490,8 +490,6 @@ fn private_street_host() {
     let profile = match wanted.as_str() {
         "N0" => None,
         "N-stad" => Some(Profile::Flat),
-        "A-stad" => Some(Profile::A),
-        "B-stad" => Some(Profile::B),
         "C-stad" => Some(Profile::City),
         _ => panic!("no city {wanted}"),
     };

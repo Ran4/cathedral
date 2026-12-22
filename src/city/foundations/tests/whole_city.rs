@@ -3,66 +3,12 @@
 
 use super::{
     addresses::try_street,
-    city_street::{Lot, lots, terraced_ground},
+    city_street::{Lot, lots},
     table::terraced,
     *,
 };
-use city::street_ground::StreetGround;
 
 pub(super) static LOTS: LazyLock<Vec<Lot<'static>>> = LazyLock::new(|| lots(&CITY, &NAV));
-
-impl Lot<'_> {
-    /// The same lot after the changes agreed for proposal A.
-    pub fn rebuilt(&self) -> Self {
-        let mut lot = self.clone();
-        for &change in changes(&self.building.id) {
-            match change {
-                Change::NoWindow { edge, along } => {
-                    let count = lot.windows.len();
-                    lot.windows
-                        .retain(|w| w.0 != edge || along < w.1[0] || along > w.1[1]);
-                    assert_eq!(lot.windows.len() + 1, count, "{}", self.building.id);
-                }
-                Change::StoneWall { edge, ground } => {
-                    lot.windows.retain(|w| w.0 != edge);
-                    lot.clear[edge] = ground;
-                }
-                Change::TallDoor(drop) => {
-                    lot.door.bottom -= drop;
-                    lot.door.height += drop;
-                }
-                Change::Drain { .. } => {}
-            }
-        }
-        lot
-    }
-}
-
-/// The regional ground less the agreed drains. The gradient is the terrain's.
-pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64; 3]> {
-    let [h, x, z] = terrain.sample(q)?;
-    Some([h - drains.iter().map(|d| d.at(q)).sum::<f64>(), x, z])
-}
-
-/// The one ground of a city, without any height. The river side is straight.
-pub(super) fn street_ground(profile: GroundProfile) -> StreetGround {
-    if profile == GroundProfile::City {
-        return terraced_ground().clone();
-    }
-    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// The drains that belong to the agreed rebuilds.
-pub(super) fn drains(lots: &[Lot]) -> Vec<Drain> {
-    let mut drains = Vec::new();
-    for lot in lots {
-        for &change in changes(&lot.building.id) {
-            drains.extend(Drain::new(&lot.building.polygon, change));
-        }
-    }
-    drains
-}
 
 /// Largest gap between the flat landing and the street under the stone.
 pub(super) fn under_the_stone(pad: &Pad, s: &street::StreetSurface) -> f64 {

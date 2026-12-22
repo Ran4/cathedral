@@ -89,7 +89,7 @@ impl Land {
         let ground = match profile {
             Profile::City => terraced_street(places, &pads),
             #[cfg(test)]
-            _ => city::foundations::tests::delivered::picture_ground(profile, places, &pads),
+            Profile::Flat => city::foundations::tests::delivered::level_street(&pads),
             #[cfg(not(test))]
             _ => panic!("{profile:?} is not in the game"),
         };

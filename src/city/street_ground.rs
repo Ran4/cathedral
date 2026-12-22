@@ -47,7 +47,7 @@ const WALL_CUT: u32 = 0x3000;
 const STEP_CUT: u32 = 0x4000;
 /// One kerb break climbs the way the hill does. Its ramp goes four centimetres
 /// farther, in under the flags of the next lane. It then stays below the
-/// agreed slope of 0.16 with A.
+/// agreed slope of 0.16 where that street rises.
 type LongerRamp = (CutBank, f32, f32);
 const LONGER_RAMPS: &[LongerRamp] = &[(CutBank::East, -198.3, 0.04)];
 

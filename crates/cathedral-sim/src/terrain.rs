@@ -1,7 +1,7 @@
-//! Regional terrain of Ombreval on the existing XZ plan (T1A-445c05e41450).
+//! Regional terrain of Ombreval on the existing XZ plan.
 //!
-//! A single C² tensor-product cubic B-spline spans the districts. Its
-//! derivatives come from the same 16 controls as its height. The field is
+//! The ground of the terraced city is made of C² tensor-product cubic B-splines.
+//! The derivatives come from the same 16 controls as the height. The field is
 //! the input to street construction. Decks, water, floors, stairs and
 //! local paving have their own geometry. A sample conveys no permission
 //! to walk or switch supports.
@@ -9,7 +9,6 @@
 use std::fmt;
 
 mod city;
-mod controls;
 #[cfg(test)]
 mod tests;
 
@@ -17,22 +16,13 @@ pub use city::{Shoulder, Stair, shoulders, stairs, stone, walls};
 
 const X: [f64; 2] = [-402.5, 385.0];
 const Z: [f64; 2] = [-500.0, 390.0];
-const ORIGIN: [f64; 2] = [-425.0, -520.0];
-const SPACING: f64 = 5.0;
-const NX: usize = 168;
-const NZ: usize = 187;
-type Grid = [[i16; NZ]; NX];
 
-/// Explicit choice of the city's regional ground. All profiles
+/// Explicit choice of the city's regional ground. Both profiles
 /// share the same closed domain. No choice is implicit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
     /// Level reference at Y = 0.
     Flat,
-    /// Kyrkåsen. Broad cathedral ridge.
-    A,
-    /// Två ryggar. Higher cathedral and a second north-east crest.
-    B,
     /// The terraced city: the cathedral at 30 m, with walls between the terraces.
     City,
 }
@@ -68,12 +58,14 @@ impl Terrain {
     /// Construct a profile. Its outermost samples also need the controls
     /// on the far side of the domain boundary.
     pub fn new(profile: Profile) -> Result<Self, TerrainError> {
-        let (origin, spacing, [nx, nz]) = match profile {
-            Profile::Flat => return Ok(Self { profile }),
-            Profile::A | Profile::B => (ORIGIN, SPACING, [NX, NZ]),
-            Profile::City => (city::ORIGIN, city::SPACING, [city::NX, city::NZ]),
+        let covered = match profile {
+            Profile::Flat => true,
+            Profile::City => {
+                covers(X, city::ORIGIN[0], city::SPACING, city::NX)
+                    && covers(Z, city::ORIGIN[1], city::SPACING, city::NZ)
+            }
         };
-        if covers(X, origin[0], spacing, nx) && covers(Z, origin[1], spacing, nz) {
+        if covered {
             Ok(Self { profile })
         } else {
             Err(TerrainError::InsufficientCoverage(profile))
@@ -91,13 +83,10 @@ impl Terrain {
         if !(X[0]..=X[1]).contains(&x) || !(Z[0]..=Z[1]).contains(&z) {
             return None;
         }
-        let grid = match self.profile {
-            Profile::Flat => return Some([0.0; 3]),
-            Profile::A => &controls::A,
-            Profile::B => &controls::B,
-            Profile::City => return Some(city::sample([x, z])),
-        };
-        Some(evaluate(grid, ORIGIN, SPACING, [x, z]))
+        Some(match self.profile {
+            Profile::Flat => [0.0; 3],
+            Profile::City => city::sample([x, z]),
+        })
     }
 }
 

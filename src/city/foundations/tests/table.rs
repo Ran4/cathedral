@@ -1,6 +1,10 @@
 //! The table of the terraced city against the ground that it was made for.
 
-use super::{city_street::Lot, whole_city::*, *};
+use super::{
+    city_street::{Lot, terraced_ground},
+    whole_city::LOTS,
+    *,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn terraced() -> BTreeMap<String, Place> {
@@ -20,7 +24,7 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     let ids: BTreeSet<&str> = CITY.buildings.iter().map(|b| b.id.as_str()).collect();
     assert!(places.keys().map(String::as_str).eq(ids));
 
-    let street = street_ground(GroundProfile::City);
+    let street = terraced_ground();
     let terrain = Terrain::new(GroundProfile::City).unwrap();
     let off = |aside: f64| {
         let far = |lot: &&Lot| {
@@ -57,13 +61,14 @@ fn a_table_with_a_house_twice_or_without_a_floor_is_refused() {
     }
 }
 
-/// These two landings of proposal A share a level, though the houses do not. Read in f32
-/// they were one step apart, and the street builder refuses that.
+/// Two landings can share a level though their houses do not. Read in f32 these two were
+/// one step apart, and the street builder refuses that.
 #[test]
 fn two_landings_that_touch_get_the_very_same_level() {
-    let table = "hus\tA\nomb_i0310\t13.328465\nomb_i0446\t13.388752\n";
-    let steps = "hus\tA\nomb_i0310\t0.000000\nomb_i0446\t-0.060287\n";
-    let places = places(&column(table, "A", FLOORS), &column(steps, "A", LANDINGS));
+    let floors = "house\tfloor\nomb_i0310\t13.328465\nomb_i0446\t13.388752\n";
+    let landings = "house\tlanding\nomb_i0310\t0.000000\nomb_i0446\t-0.060287\n";
+    let floors = column(floors, "floor", FLOORS);
+    let places = places(&floors, &column(landings, "landing", LANDINGS));
     let [a, b] = ["omb_i0310", "omb_i0446"].map(|id| places[id].landing_y());
     assert_eq!(a, b);
 }

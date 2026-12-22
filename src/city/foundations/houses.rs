@@ -1,6 +1,4 @@
-//! Where the houses of a city stand. The table of the terraced city is made for its
-//! ground and is kept here. A and B get theirs from outside, so that a house there can
-//! move without a new build.
+//! Where the houses of the terraced city stand. The table is made for its ground.
 
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
@@ -8,10 +6,9 @@ use std::{collections::BTreeMap, ops::RangeInclusive};
 /// street door above that. One without a street door says zero for the landing.
 pub const TERRACED: &str = include_str!("houses.tsv");
 
-/// No house stands higher, and no door is farther from its place in the wall. The lowest
-/// is the tall door that A has.
+/// No house stands higher, and no door is farther from its place in the wall.
 pub const FLOORS: RangeInclusive<f64> = 0. ..=32.;
-pub const LANDINGS: RangeInclusive<f64> = -0.56..=0.26;
+pub const LANDINGS: RangeInclusive<f64> = -0.26..=0.26;
 /// Whole steps of 2^-19 m. Up to 32 m each of them is the same number in f32, so a house
 /// and its landing meet without a gap.
 const STEPS_PER_M: f64 = 524_288.;

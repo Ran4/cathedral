@@ -39,19 +39,13 @@ pub(super) struct Heights {
 
 impl Heights {
     /// Every building in the plan has a row, and no row is left over. The level city takes
-    /// the houses from the table of the terraced one, but none of its heights. The tables
-    /// of A and B are input, so a house there can move without a new build.
+    /// the houses from the table of the terraced one, but none of its heights.
     fn load(profile: Profile, river: &River) -> Self {
-        static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
-        let tables = ["lyft.tsv", "dorrar.tsv"].map(|name| match profile {
-            Profile::Flat | Profile::City => TERRACED.to_owned(),
-            #[cfg(test)]
-            _ => crate::terrain_trial::input::data(name),
-            #[cfg(not(test))]
-            _ => panic!("{name} of {profile:?} is not in the game"),
-        });
-        let mut heights = Self::read(profile, &tables[0]);
-        heights.landings = landings(profile, &tables[1]);
+        static LANDS: [OnceLock<Land>; 2] = [const { OnceLock::new() }; 2];
+        let mut heights = Self::read(profile, TERRACED);
+        if profile == Profile::City {
+            heights.landings = column(TERRACED, "landing", LANDINGS);
+        }
         let city = super::plan::load();
         for building in &city.buildings {
             heights.lift(&building.id);
@@ -67,7 +61,7 @@ impl Heights {
     }
 
     fn read(profile: Profile, text: &str) -> Self {
-        let mut lifts = column(text, names(profile)[0], FLOORS);
+        let mut lifts = column(text, "floor", FLOORS);
         if profile == Profile::Flat {
             lifts.values_mut().for_each(|lift| *lift = 0.);
         }
@@ -127,23 +121,6 @@ fn in_the_church(at: Vec2) -> bool {
         church.expect("the Lanthorn").polygon
     });
     city::point_in_polygon(at, ring)
-}
-
-/// The columns with the floors and the landings of a city. The level one has neither,
-/// but every house of it is in the table.
-fn names(profile: Profile) -> [&'static str; 2] {
-    match profile {
-        Profile::A => ["A"; 2],
-        Profile::B => ["B"; 2],
-        Profile::Flat | Profile::City => ["floor", "landing"],
-    }
-}
-
-fn landings(profile: Profile, text: &str) -> BTreeMap<String, f64> {
-    match profile {
-        Profile::Flat => BTreeMap::new(),
-        _ => column(text, names(profile)[1], LANDINGS),
-    }
 }
 
 impl View {
