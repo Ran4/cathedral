@@ -12,7 +12,6 @@ use super::{
     whole_city::*,
     *,
 };
-use city::street_ground::Stairs;
 use std::collections::BTreeMap;
 use street::StreetSurface;
 
@@ -71,7 +70,6 @@ const HIDDEN: [(&str, usize, usize); 4] = [
 fn delivery(
     profile: GroundProfile,
     places: &BTreeMap<String, Place>,
-    steps: Option<Stairs>,
     yards: &[street::Pad<'_>],
 ) -> Delivery<'static> {
     let terrain = Terrain::new(profile).unwrap();
@@ -87,14 +85,13 @@ fn delivery(
         _ => Vec::new(),
     };
     lots.retain(|lot| !in_a_yard(profile, &lot.building.id));
-    let ground = street_ground(profile, steps);
+    let ground = street_ground(profile);
     let height = |q: Xz| drained(terrain, &drains, q);
     deliver(&CITY, &lots, places, ground, terrain, height, yards)
 }
 
 /// The ground of the whole city with every house at its place. A level city has no
-/// landings of its own, and so no places. The process says whether one of its streets
-/// has trial steps.
+/// landings of its own, and so no places.
 pub(in crate::city) fn picture_ground(
     profile: GroundProfile,
     places: &BTreeMap<String, Place>,
@@ -103,7 +100,7 @@ pub(in crate::city) fn picture_ground(
     if profile == GroundProfile::City {
         return terraced_street(places, yards);
     }
-    delivery(profile, places, crate::terrain_trial::input::steps(), yards).street
+    delivery(profile, places, yards).street
 }
 
 fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
@@ -153,7 +150,7 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         lots,
         plans,
         street: s,
-    } = &delivery(GroundProfile::City, &table::terraced(), None, &[]);
+    } = &delivery(GroundProfile::City, &table::terraced(), &[]);
     let terrain = Terrain::new(GroundProfile::City).unwrap();
 
     println!("T2B_STREET\thouse\tfloor\tlanding\tground\tbase\tfit");

@@ -506,17 +506,12 @@ fn private_street_host() {
         std::env::var_os("CATHEDRAL_TERRAIN_WALK").is_none_or(|walk| walk == "no"),
         "the measured walk is gone, this host only takes stills"
     );
-    let steps = input::steps();
-    assert!(
-        steps.is_none() || matches!(profile, Some(Profile::A | Profile::B)),
-        "the steps belong to a town with a hill"
-    );
     let lanterns = input::lanterns();
     assert!(
         lanterns.is_none() || profile == Some(Profile::Flat),
         "the lanterns hang over the flat town"
     );
-    eprintln!("M2_HOST {wanted} steps={steps:?}");
+    eprintln!("M2_HOST {wanted}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
 

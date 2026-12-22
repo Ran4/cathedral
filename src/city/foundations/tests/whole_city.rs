@@ -7,7 +7,7 @@ use super::{
     table::terraced,
     *,
 };
-use city::street_ground::{Stairs, StreetGround};
+use city::street_ground::StreetGround;
 
 pub(super) static LOTS: LazyLock<Vec<Lot<'static>>> = LazyLock::new(|| lots(&CITY, &NAV));
 
@@ -44,16 +44,13 @@ pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64;
     Some([h - drains.iter().map(|d| d.at(q)).sum::<f64>(), x, z])
 }
 
-/// The one ground of a city, without any height. The river side is straight. Between the
-/// walls of the terraced city it has no trial steps.
-pub(super) fn street_ground(profile: GroundProfile, steps: Option<Stairs>) -> StreetGround {
-    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    match steps {
-        _ if profile == GroundProfile::City => return terraced_ground().clone(),
-        Some(which) => StreetGround::with_steps(&CITY, ROAD, ramps, &[], which, STEPS),
-        None => StreetGround::new(&CITY, ROAD, ramps, &[]),
+/// The one ground of a city, without any height. The river side is straight.
+pub(super) fn street_ground(profile: GroundProfile) -> StreetGround {
+    if profile == GroundProfile::City {
+        return terraced_ground().clone();
     }
-    .unwrap_or_else(|e| panic!("{e}"))
+    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+    StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The drains that belong to the agreed rebuilds.

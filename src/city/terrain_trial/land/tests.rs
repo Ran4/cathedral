@@ -1,9 +1,5 @@
 use super::*;
-use crate::city::street_ground::Stairs;
-use cathedral_sim::{
-    street_surface::StreetInput,
-    terrain::{Terrain, walls},
-};
+use cathedral_sim::terrain::walls;
 
 #[test]
 fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
@@ -347,61 +343,4 @@ fn no_soil_comes_out_in_front_of_a_terrace_wall() {
         }
     }
     assert!(inside > 10_000, "{inside}");
-}
-
-/// The trial steps are drawn where the soil has been left out. What is filled
-/// in below houses and walls must not come through them or the level yard.
-#[test]
-fn the_soil_stays_below_the_trial_steps() {
-    // The street, a rectangle round its steps, and more than half a riser. So
-    // far can the slope that stands for the steps lie above their stone.
-    soil_below_steps(Stairs::WestApproach, [[-17., 206.], [-4., 225.]], 0.08);
-}
-
-/// The same for three flights in one street, each with a number of its own.
-#[test]
-fn the_soil_stays_below_every_flight_up_to_the_bell() {
-    soil_below_steps(Stairs::EastCut, [[-138., -154.], [-110., -138.]], 0.09);
-}
-
-fn soil_below_steps(which: Stairs, reach: [[f32; 2]; 2], tread_m: f32) {
-    const STEPS: SupportId = SupportId(28);
-    const SOIL_M: f32 = -0.035;
-    const GRID_M: f32 = 0.25;
-    let [lo, hi] = reach.map(Vec2::from_array);
-    let counts = ((hi - lo) / GRID_M).as_uvec2();
-    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    let ground = StreetGround::with_steps(&plan::load(), ROAD, ramps, &[], which, STEPS).unwrap();
-    for profile in [Profile::A, Profile::B] {
-        let field = Terrain::new(profile).unwrap();
-        let surface = ground.build(|p| field.sample(p), &StreetInput::default());
-        let land = Land::of(surface.unwrap(), &ground);
-        let land: &'static Land = Box::leak(Box::new(land));
-        assert_eq!(land.steps, Some(STEPS));
-        let town = View::town(profile, false).on(land);
-        let soil = town.soil(SOIL_M, 9.);
-        let highest = highest(&soil);
-        let (mut stone, mut street) = (0, 0);
-        let mut flights = HashSet::new();
-        for i in 0..counts.x {
-            for j in 0..counts.y {
-                let at = lo + Vec2::new(i as f32 + 0.37, j as f32 + 0.41) * GRID_M;
-                let Some(y) = land.street(at) else { continue };
-                let over = highest(at) - y;
-                if land.covers(at) {
-                    street += 1;
-                    assert!((over - SOIL_M).abs() < 0.001, "{profile:?} {over} at {at}");
-                } else {
-                    stone += 1;
-                    assert!(over < -tread_m, "{which:?} {profile:?} {over} at {at}");
-                    let hit = land.surface.point_on(STEPS, at.to_array().map(f64::from));
-                    let face = hit.map(|hit| hit.triangle as usize);
-                    flights.extend(face.map(|id| land.surface.triangles()[id].patch));
-                }
-            }
-        }
-        eprintln!("M2_STEPS {which:?} {profile:?} stone={stone} street={street}");
-        assert!(stone > 200 && street > 1_000, "{stone} {street}");
-        assert_eq!(flights.len(), ground.flights().len());
-    }
 }

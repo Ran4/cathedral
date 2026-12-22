@@ -1,7 +1,6 @@
 //! What a private job can ask for, and the tables it brings. They are mounted
 //! read-only by the service runner.
 use super::directory;
-use crate::city::Stairs;
 use bevy::math::Vec3;
 
 pub(crate) fn data(name: &str) -> String {
@@ -11,18 +10,6 @@ pub(crate) fn data(name: &str) -> String {
     let s = std::fs::read_to_string(path).unwrap();
     assert!(s.ends_with('\n') && !s.contains('\r'));
     s
-}
-
-/// The street that has trial steps, if the town has any: "yes" for the one up
-/// from the Wickmarket and "cut" for the one up from the Cut to the Bell. Its
-/// ground is divided only once, so a process has them in every view or in none.
-pub(crate) fn steps() -> Option<Stairs> {
-    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_STAIR")?;
-    Some(match wanted.to_str() {
-        Some("yes") => Stairs::WestApproach,
-        Some("cut") => Stairs::EastCut,
-        _ => panic!("no steps {wanted:?}, leave it out for a town without them"),
-    })
 }
 
 /// Where lanterns hang in the hands of people who are not there, if a picture
