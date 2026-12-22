@@ -674,6 +674,7 @@ fn the_stone_of_the_cut_follows_the_street() {
         let mut rims = [f32::MAX, f32::MIN];
         let mut hidden = f32::MAX;
         let mut left_out = 0.0;
+        let mut crack = 0.0_f32;
         for frame in frames {
             let [a, b, c, d] = frame;
             let normal = (b - a).cross(c - a).normalize();
@@ -728,15 +729,27 @@ fn the_stone_of_the_cut_follows_the_street() {
                     rims = [rims[0].min(rim), rims[1].max(rim)];
                 }
             }
+            // Where a corner lies on the edge of another flag at the frame, the
+            // two have the same height, or there is a crack between them.
+            let beside = |p: &&Vec3| p.xz().cmpgt(lo - 0.01).all() && p.xz().cmplt(hi + 0.01).all();
+            for p in flags.iter().copied().flatten().filter(beside) {
+                for y in flags.iter().filter_map(|t| over(**t, p.xz())) {
+                    crack = crack.max((y - p.y).abs());
+                }
+            }
             for [x0, z0, x1, z1] in cut_margin_strips(&plan) {
                 let both = Vec2::new(x1, z1).min(hi) - Vec2::new(x0, z0).max(lo);
                 let both = both.max(Vec2::ZERO).as_dvec2();
                 left_out += both.x * both.y;
             }
         }
-        eprintln!("T1B_HATCHES {model:?} flags over the rim {rims:.4?}, in the frame {hidden:.4}");
+        eprintln!(
+            "T1B_HATCHES {model:?} flags over the rim {rims:.4?}, in the frame {hidden:.4}, \
+             cracks {crack:.5}"
+        );
         assert!(rims[0] > -0.04 && rims[1] < 0.04, "{rims:?}");
         assert!(hidden > 0.01, "{hidden}");
+        assert!(crack < 5e-4, "{crack}");
         // Nowhere else is a flag missing, and none lies on another. The least of
         // them is 0.016 m2, a hundred times what is lost by rounding.
         let strips = cut_margin_strips(&plan).into_iter();
