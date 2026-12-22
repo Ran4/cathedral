@@ -131,8 +131,9 @@ pub(super) fn stair_stone(street: &dyn Fn(Vec2) -> f32) -> StairStone {
             axis: &STREET,
             first_row: 20 * (i + 1),
             first_riser_m: flight.first_riser_m,
+            tread_m: TREAD_M,
             steps: flight.steps,
-            walls: WALLS,
+            walls: [WALLS; 2],
             height: &|step, side| tread(street, flight, step, side),
         };
         draw_treads(&mut stone.steps, &treads);
