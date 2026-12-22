@@ -584,7 +584,12 @@ fn private_street_host() {
         !steps || (town && letter != "N"),
         "the steps belong to a town with a hill"
     );
-    eprintln!("M2_HOST {wanted} steps={steps}");
+    let hill = std::env::var("CATHEDRAL_TERRAIN_HILL").ok();
+    assert!(
+        hill.is_none() || (town && letter == "A"),
+        "a steeper hill is made from the town on A"
+    );
+    eprintln!("M2_HOST {wanted} steps={steps} hill={hill:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
     let nav = city::navigation();

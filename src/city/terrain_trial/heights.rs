@@ -6,7 +6,7 @@
 //! parts. On the River street every answer here is zero, so that delivery keeps
 //! its own measured seats.
 
-use super::{Profile, Site, Terrain, View, land::Land};
+use super::{Profile, Site, Terrain, View, hill::Hill, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials, plan,
     street_ground::{self, StreetGround},
@@ -25,6 +25,8 @@ pub(in crate::city) const BANK_X: f32 = X[0] as f32;
 
 pub(super) struct Heights {
     field: Terrain,
+    /// Only for pictures of a steeper town. The lifts have it already.
+    hill: Option<Hill>,
     lifts: BTreeMap<String, f32>,
     /// The landing outside each street door, above its shell. Empty when flat.
     landings: BTreeMap<String, f32>,
@@ -48,8 +50,39 @@ impl Heights {
         if profile != Profile::Flat {
             assert!(heights.landings.keys().eq(heights.lifts.keys()));
         }
-        heights.land = Some(LANDS[profile as usize].get_or_init(|| Land::new(site)));
+        if let Some(text) = crate::terrain_trial::input::hill() {
+            assert_eq!(profile, Profile::A, "the hill is measured from A");
+            heights.climb(&city, Hill::read(&text));
+        }
+        let hill = heights.hill.as_ref();
+        heights.land = Some(LANDS[profile as usize].get_or_init(|| {
+            let land = Land::new(site);
+            match hill {
+                Some(hill) => land.raised(hill),
+                None => land,
+            }
+        }));
         heights
+    }
+
+    /// Each house goes up as far as the ground at its street door, or at its
+    /// middle if it has none. Its landing is then as good as before.
+    fn climb(&mut self, city: &plan::CityPlan, hill: Hill) {
+        let doors = city::door_edges();
+        for building in &city.buildings {
+            let ring = &building.polygon;
+            let at = match doors.get(&building.id) {
+                Some(&edge) => {
+                    let ends = [ring[edge], ring[(edge + 1) % ring.len()]];
+                    let [a, b] = ends.map(Vec2::from_array);
+                    a.midpoint(b)
+                }
+                None => city::polygon_center(ring),
+            };
+            let rise = hill.at(at.to_array().map(f64::from))[0];
+            *self.lifts.get_mut(&building.id).unwrap() += rise;
+        }
+        self.hill = Some(hill);
     }
 
     fn read(profile: Profile, text: &str) -> Self {
@@ -73,6 +106,7 @@ impl Heights {
         }
         Self {
             field: Terrain::new(profile).unwrap(),
+            hill: None,
             lifts,
             landings: BTreeMap::new(),
             land: None,
@@ -95,11 +129,17 @@ impl Heights {
             return [0.; 3];
         }
         let nearest = [x.min(X[1]), z.clamp(Z[0], Z[1])];
-        let [y, dx, dz] = self
+        let mut ground = self
             .field
             .sample(nearest)
             .unwrap_or_else(|| panic!("no ground at {at:?}"))
             .map(|v| v as f32);
+        if let Some(hill) = &self.hill {
+            for (value, rise) in ground.iter_mut().zip(hill.at(nearest)) {
+                *value += rise;
+            }
+        }
+        let [y, dx, dz] = ground;
         [
             y,
             if nearest[0] == x { dx } else { 0. },
