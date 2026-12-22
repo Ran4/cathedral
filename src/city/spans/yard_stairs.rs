@@ -76,13 +76,19 @@ impl Flight {
     }
 
     /// The ends of the middle line of both stringers, and how far the treads lie over it.
-    pub fn stringers(&self, _level: bool) -> ([Vec2; 2], f32) {
+    /// It follows the treads, just low enough to hide each of them from below. In the level
+    /// city it climbs less steeply than they do, and the lowest ones come out.
+    pub fn stringers(&self, level: bool) -> ([Vec2; 2], f32) {
         let (low, y) = self.tread(self.treads - 1);
-        let ends = [
-            Vec2::new(low - 0.26, y - 0.06),
-            Vec2::new(4.6 + self.shift, LANDING_Y - 0.04),
-        ];
-        (ends, 0.0)
+        let ends = [low - 0.26, 4.6 + self.shift];
+        if level {
+            let [y0, y1] = [y - 0.06, LANDING_Y - 0.04];
+            return ([Vec2::new(ends[0], y0), Vec2::new(ends[1], y1)], 0.0);
+        }
+        let slope = RISE / self.run;
+        let under = BOARD.x * slope + BOARD.y - STRINGER * slope.hypot(1.0) + 0.01;
+        let line = |along: f32| Vec2::new(along, y + (along - low) * slope - under);
+        (ends.map(line), under)
     }
 
     /// How far a tread comes out below the stringers at the most.
@@ -245,9 +251,24 @@ impl YardStair<'_> {
         Flight::fit(|along| ground(self.at(along, 0.8)) - lift, self.room)
     }
 
-    /// Where the two posts stand that carry the landing.
-    pub fn posts(&self, _ground: Ground, shift: f32) -> [Vec2; 2] {
-        POSTS.map(|along| self.at(along + shift, POSTS_OUT))
+    /// Where the two posts stand that carry the landing. A terrace wall can run under its
+    /// edge. They then stand farther in, where the street is whole around both.
+    pub fn posts(&self, ground: Ground, shift: f32) -> [Vec2; 2] {
+        /// Half a wall and half a post, with a little room.
+        const CLEAR_M: f32 = 0.35;
+        const STEP_M: f32 = 0.4;
+        let feet = |out: f32| POSTS.map(|along| self.at(along + shift, out));
+        let ways = [self.direction, -self.direction, self.normal, -self.normal];
+        let whole = |foot: Vec2| {
+            let here = ground(foot);
+            let step = |way: Vec2| (ground(foot + way * CLEAR_M) - here).abs();
+            ways.into_iter().all(|way| step(way) < STEP_M)
+        };
+        let farther_in = [POSTS_OUT, 1.26, 1.06].map(feet);
+        let free = farther_in
+            .into_iter()
+            .find(|feet| feet.iter().all(|&foot| whole(foot)));
+        free.unwrap_or(feet(POSTS_OUT))
     }
 }
 

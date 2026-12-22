@@ -227,8 +227,8 @@ fn a_flight_fits_the_fall_of_its_yard() {
     assert_eq!((high.treads, high.run, high.shift), (8, 0.36, 0.0));
 }
 
-/// The stringers of the level city are steeper than their treads, so the lowest treads come
-/// out below them. That is left as it is. On a hill they hide every tread from below, and
+/// The stringers of the level city climb less steeply than their treads, so the lowest
+/// treads come out below them. That is left as it is. On a hill they hide every tread from below, and
 /// they end in the ground even where the first step is high.
 #[test]
 fn the_stringers_on_a_hill_hide_every_tread_from_below() {
