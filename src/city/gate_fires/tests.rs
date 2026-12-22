@@ -60,13 +60,6 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let meshes = world.resource::<Assets<Mesh>>();
     let collision = world.resource::<CollisionWorld>();
     let plan = plan::load();
-    assert_eq!(
-        plan.buildings
-            .iter()
-            .filter(|b| lit_edge(&b.id).is_some())
-            .count(),
-        BASKETS.len()
-    );
     let mut checked_leaves = 0;
     for (gate, wall, tower) in [
         ("Wool Gate", Vec3::NEG_X, "gate_wool_2"),

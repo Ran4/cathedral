@@ -1512,15 +1512,7 @@ fn add_building_walls(
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
         mesh.set_brush(tint);
-        add_extruded_walls(
-            mesh,
-            polygon,
-            bottom,
-            top,
-            base_y,
-            edge_openings,
-            gate_fires::lit_edge(&building.id),
-        );
+        add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
         mesh.reset_brush();
     };
     match dominant {
@@ -1627,15 +1619,7 @@ fn add_jettied_walls(
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
         mesh.set_brush(tint);
-        add_extruded_walls(
-            mesh,
-            &band.polygon,
-            band.bottom,
-            band.top,
-            base_y,
-            &scoped,
-            None,
-        );
+        add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
         mesh.reset_brush();
 
         if index == 0 {
@@ -1780,6 +1764,10 @@ fn grime_shade(y: f32, ground: f32) -> f32 {
     0.74 + 0.26 * ((y - ground) / 2.8).clamp(0.0, 1.0)
 }
 
+/// How far a wall goes on below the foot of its house. The soil lies 3.5 cm
+/// below the foot, and under a wall in the sun that gap is a black line.
+const WALL_BELOW_FOOT_M: f32 = 0.05;
+
 /// Extrude the footprint into walls, leaving genuine holes where the façade
 /// plan put openings (an empty slice keeps every face blind).
 fn add_extruded_walls(
@@ -1789,11 +1777,17 @@ fn add_extruded_walls(
     top: f32,
     ground: f32,
     openings: &[Vec<FacadeOpening>],
-    lit_edge: Option<usize>,
 ) {
     if top <= bottom + 0.01 {
         return;
     }
+    // A storey goes on from the one below it, and a shell over a street has
+    // no soil to meet.
+    let bottom = if bottom == ground && ground < 0.1 {
+        bottom - WALL_BELOW_FOOT_M
+    } else {
+        bottom
+    };
     let orientation = plan::signed_area(polygon).signum();
     for (edge_index, (a, b)) in polygon
         .iter()
@@ -1826,9 +1820,9 @@ fn add_extruded_walls(
         );
         // On positive XZ rings, walking the edge then up winds the
         // triangles inward. Bevy flips a double-sided material's normal
-        // on back faces, putting the basket behind its own wall. Turn
-        // only that face, preserving its UVs, shading and openings.
-        if lit_edge == Some(edge_index) && orientation > 0.0 {
+        // on back faces, which lights the street side from inside the
+        // house. Turn the face, preserving its UVs, shading and openings.
+        if orientation > 0.0 {
             for triangle in mesh.indices[first..].chunks_exact_mut(3) {
                 triangle.swap(1, 2);
             }
@@ -2001,7 +1995,7 @@ fn add_building_roof(
         let e_far = far + out * EAVES_OVERHANG + ridge_dir * VERGE_OVERHANG;
         let r_near = ridge_a - ridge_dir * VERGE_OVERHANG;
         let r_far = ridge_b + ridge_dir * VERGE_OVERHANG;
-        let points = [
+        let mut points = [
             Vec3::new(e_near.x, eave_low, e_near.y),
             Vec3::new(e_far.x, eave_low, e_far.y),
             Vec3::new(r_far.x, y_ridge, r_far.y),
@@ -2010,7 +2004,8 @@ fn add_building_roof(
         let mut normal = (points[1] - points[0])
             .cross(points[3] - points[0])
             .normalize_or(Vec3::Y);
-        if normal.y < 0.0 {
+        let turned = normal.y < 0.0;
+        if turned {
             normal = -normal;
         }
         // Tile courses run with the pitch: u along the eave, v up the slope —
@@ -2019,16 +2014,19 @@ fn add_building_roof(
         let slope_len =
             ((half_span + EAVES_OVERHANG).powi(2) + (roof_height + drop).powi(2)).sqrt();
         let u = |point: Vec2| (point - e_near).dot(eave_dir) / 7.0;
-        roof.quad(
-            points,
-            normal,
-            [
-                Vec2::new(u(e_near), 0.0),
-                Vec2::new(u(e_far), 0.0),
-                Vec2::new(u(r_far), slope_len / 7.0),
-                Vec2::new(u(r_near), slope_len / 7.0),
-            ],
-        );
+        let mut uvs = [
+            Vec2::new(u(e_near), 0.0),
+            Vec2::new(u(e_far), 0.0),
+            Vec2::new(u(r_far), slope_len / 7.0),
+            Vec2::new(u(r_near), slope_len / 7.0),
+        ];
+        // The two planes are listed in opposite turns. A two-sided material
+        // lights the one that is wound against its normal from below.
+        if turned {
+            points.swap(1, 3);
+            uvs.swap(1, 3);
+        }
+        roof.quad(points, normal, uvs);
     }
 
     // A half-round ridge cap: two pitched strips meeting a touch above the
@@ -2038,7 +2036,7 @@ fn add_building_roof(
     let cap_side = Vec2::new(ridge_dir.y, -ridge_dir.x);
     for side in [-1.0, 1.0] {
         let skirt = cap_side * side * 0.20;
-        let points = [
+        let mut points = [
             Vec3::new(cap_a.x, y_ridge + 0.09, cap_a.y),
             Vec3::new(cap_b.x, y_ridge + 0.09, cap_b.y),
             Vec3::new(cap_b.x + skirt.x, y_ridge - 0.05, cap_b.y + skirt.y),
@@ -2047,19 +2045,21 @@ fn add_building_roof(
         let mut normal = (points[1] - points[0])
             .cross(points[3] - points[0])
             .normalize_or(Vec3::Y);
-        if normal.y < 0.0 {
+        let turned = normal.y < 0.0;
+        if turned {
             normal = -normal;
         }
-        roof.quad(
-            points,
-            normal,
-            [
-                Vec2::ZERO,
-                Vec2::new(cap_a.distance(cap_b) / 7.0, 0.0),
-                Vec2::new(cap_a.distance(cap_b) / 7.0, 0.05),
-                Vec2::new(0.0, 0.05),
-            ],
-        );
+        let mut uvs = [
+            Vec2::ZERO,
+            Vec2::new(cap_a.distance(cap_b) / 7.0, 0.0),
+            Vec2::new(cap_a.distance(cap_b) / 7.0, 0.05),
+            Vec2::new(0.0, 0.05),
+        ];
+        if turned {
+            points.swap(1, 3);
+            uvs.swap(1, 3);
+        }
+        roof.quad(points, normal, uvs);
     }
 
     for (a, b, ridge) in gables {
