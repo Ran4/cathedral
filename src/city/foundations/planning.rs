@@ -183,6 +183,155 @@ impl Frame {
     }
 }
 
+/// The route from the edge of a landing to one of its targets.
+fn transition(target: Stop, way: Way, target_y: f64, outline: &[Xz], world_y: f64) -> Transition {
+    let nearest = nearest(outline, target.xz);
+    let run = len(sub(target.xz, nearest));
+    let rise = target_y - world_y;
+    let flag = match way {
+        Way::Street => 0.12,
+        Way::Ramp => 0.16,
+    };
+    Transition {
+        target,
+        way,
+        nearest,
+        target_y,
+        run,
+        rise,
+        review: rise.abs() > flag * run,
+    }
+}
+
+impl FoundationPlan {
+    /// End the door landings at the wall of a house across a narrow lane.
+    /// There is no street to level inside that house. The stone, the middle of
+    /// the stop and the edge at the own wall stay on the landing. A body may
+    /// reach past it only where the other house already stands in its way.
+    /// Leave out the own house. True if a landing became shorter.
+    pub fn end_landings_at(&mut self, facing: &[Xz]) -> Result<bool, FoundationError> {
+        // Rounding along a shared line leaves far less, in square metres.
+        const CONTACT: f64 = 1e-9;
+        let meets = |ring: &[Xz]| area(&clip(facing, ring)).abs() > CONTACT;
+        let mut shorter = false;
+        for pad in &mut self.pads {
+            let Some(door) = pad.door else { continue };
+            if !meets(&pad.outline) {
+                continue;
+            }
+            let [a, b] = [pad.outline[0], pad.outline[1]];
+            let half = (f64::from(door.opening.width) * 0.5 + 0.05) / len(sub(b, a));
+            let mut keep = vec![a, b];
+            keep.extend(pad.stop.map(|s| s.xz));
+            for t in [0.5 - half, 0.5 + half] {
+                keep.push(offset(lerp(a, b, t), door.out, STONE_AHEAD));
+            }
+            let sign = -area(facing).signum();
+            let rest = edges(facing)
+                .filter(|&(p, q)| keep.iter().all(|&k| sign * side(p, q, k) >= 0.))
+                .map(|(p, q)| {
+                    let mut rest = Vec::new();
+                    cut(&pad.outline, p, q, sign, &mut rest);
+                    rest
+                })
+                .filter(|rest| valid(rest, true) && !meets(rest))
+                .max_by(|a, b| area(a).abs().total_cmp(&area(b).abs()));
+            pad.outline = rest.ok_or_else(|| FoundationError {
+                access: Some(pad.id),
+                edge: Some(door.opening.edge),
+                support: Some(pad.support),
+                xz: Some(door.center),
+                ..FoundationError::new(&self.building, Fault::Obstructed)
+            })?;
+            for t in &mut pad.approaches {
+                *t = transition(t.target, t.way, t.target_y, &pad.outline, pad.world_y);
+            }
+            shorter = true;
+        }
+        Ok(shorter)
+    }
+
+    /// Follow only the stretches of a wall that meet the ground, where two
+    /// houses stand in one another. Each stretch has its own boundary and runs
+    /// between its two points, in the direction of the edge. An empty list
+    /// hides the wall. A door must lie within one stretch.
+    pub fn show_wall(
+        &mut self,
+        edge: usize,
+        stretches: &[(BoundaryKey, [Xz; 2])],
+    ) -> Result<(), FoundationError> {
+        // As far as a rounded crossing may lie from the wall.
+        const NEAR: f64 = 1e-4;
+        let fail = |boundary| FoundationError {
+            edge: Some(edge),
+            boundary,
+            ..FoundationError::new(&self.building, Fault::InvalidBoundary)
+        };
+        let Some(at) = self.boundaries.iter().position(|b| b.edge == Some(edge)) else {
+            return Err(fail(None));
+        };
+        let whole = &self.boundaries[at];
+        let (a, b) = (whole.xz[0], whole.xz[whole.xz.len() - 1]);
+        let dir = sub(b, a);
+        let station = |p: Xz| dot(sub(p, a), dir) / len(dir);
+        let mut shown = Vec::with_capacity(stretches.len());
+        let mut end = -NEAR;
+        for &(key, [from, to]) in stretches {
+            let [s, t] = [from, to].map(station);
+            let on_wall =
+                |p: Xz| finite(p[0]) && finite(p[1]) && (side(a, b, p) / len(dir)).abs() <= NEAR;
+            let used = |k: BoundaryKey| k.id == key.id;
+            if !on_wall(from)
+                || !on_wall(to)
+                || s < end
+                || t <= s
+                || t > len(dir) + NEAR
+                || shown.iter().any(|line: &BoundaryPlan| used(line.key))
+                || self
+                    .boundaries
+                    .iter()
+                    .any(|line| line.edge != Some(edge) && used(line.key))
+            {
+                return Err(fail(Some(key)).at(from));
+            }
+            end = t;
+            let mut xz = vec![from];
+            xz.extend(
+                whole
+                    .xz
+                    .iter()
+                    .copied()
+                    .filter(|&p| s < station(p) && station(p) < t),
+            );
+            xz.push(to);
+            if let Some(w) = xz.windows(2).find(|w| delivered(w[0]) == delivered(w[1])) {
+                return Err(fail(Some(key)).at(w[0]));
+            }
+            shown.push(BoundaryPlan {
+                key,
+                start: s,
+                xz,
+                raw_y: None,
+                ..whole.clone()
+            });
+        }
+        for pad in &self.pads {
+            if pad.door.is_some_and(|d| d.opening.edge == edge) {
+                let [s, t] = [pad.outline[0], pad.outline[1]].map(station);
+                let holds = |line: &BoundaryPlan| {
+                    line.start <= s && t <= station(line.xz[line.xz.len() - 1])
+                };
+                if !shown.iter().any(holds) {
+                    return Err(fail(None).at(pad.outline[0]));
+                }
+            }
+        }
+        self.boundaries.retain(|line| line.edge != Some(edge));
+        self.boundaries.splice(at..at, shown);
+        Ok(())
+    }
+}
+
 /// Produce the constraints for one building. The sample is regional terrain
 /// (including any agreed street-profile revision) before local steps and pads.
 /// Only an explicit site binding may choose a different reference.
@@ -358,22 +507,13 @@ pub fn plan(
             if !finite(target_y) {
                 return Err(invalid(Fault::InvalidAccess).at(target.xz));
             }
-            let nearest = nearest(&outline, target.xz);
-            let run = len(sub(target.xz, nearest));
-            let rise = target_y - world_y;
-            let flag = match approach.way {
-                Way::Street => 0.12,
-                Way::Ramp => 0.16,
-            };
-            approaches.push(Transition {
+            approaches.push(transition(
                 target,
-                way: approach.way,
-                nearest,
+                approach.way,
                 target_y,
-                run,
-                rise,
-                review: rise.abs() > flag * run,
-            });
+                &outline,
+                world_y,
+            ));
         }
         house.pads.push(Pad {
             id: access.id,
@@ -428,6 +568,7 @@ pub fn plan(
             key: boundary,
             solid,
             edge: Some(edge),
+            start: 0.,
             xz: points,
             raw_y: Some(raw),
             role: Role::Wall {
@@ -467,6 +608,7 @@ pub fn plan(
                 key,
                 solid,
                 edge: None,
+                start: 0.,
                 xz: line.to_vec(),
                 raw_y: None,
                 role,

@@ -306,10 +306,13 @@ pub struct BoundaryPlan {
     pub key: BoundaryKey,
     pub solid: SolidId,
     pub edge: Option<usize>,
+    /// Metres from the first corner of that edge to the first point here.
+    pub start: f64,
     /// Source segments in order. Never connect the last point to the first.
     pub xz: Vec<Xz>,
     /// Original profile at wall stations, before any local street work.
-    /// A pair of independently supported terrace edges has no shared profile.
+    /// None for a terrace, whose edges have no shared profile, and for a
+    /// wall that is partly hidden.
     pub raw_y: Option<Vec<f64>>,
     pub role: Role,
     /// Stretches of the wall with a lower limit than its role gives.
@@ -354,21 +357,25 @@ impl FoundationPlan {
         max_local_y: f64,
     ) -> Result<(), FoundationError> {
         let highest = self.datum_y + max_local_y;
-        let line = self.boundaries.iter_mut().find(|b| b.edge == Some(edge));
-        match line {
-            Some(line)
-                if along.into_iter().all(geometry::finite)
-                    && along[0] < along[1]
-                    && geometry::finite(highest) =>
-            {
-                line.low.push(Low { along, highest });
-                Ok(())
+        let mut found = false;
+        if along.into_iter().all(geometry::finite)
+            && along[0] < along[1]
+            && geometry::finite(highest)
+        {
+            for line in &mut self.boundaries {
+                if line.edge == Some(edge) {
+                    line.low.push(Low { along, highest });
+                    found = true;
+                }
             }
-            _ => Err(FoundationError {
-                edge: Some(edge),
-                ..FoundationError::new(&self.building, Fault::InvalidBoundary)
-            }),
         }
+        if found {
+            return Ok(());
+        }
+        Err(FoundationError {
+            edge: Some(edge),
+            ..FoundationError::new(&self.building, Fault::InvalidBoundary)
+        })
     }
 
     /// Resolve a local attachment only after the facade or fixture owner

@@ -188,7 +188,7 @@ impl<'a> Bindings<'a> {
             .ok_or_else(|| err(Fault::InvalidTriangle))?;
         let reversed = xz(*first) != delivered(source[0]);
         let mut pieces = Vec::with_capacity(chain.parts.len());
-        let (mut segment, mut next, mut station) = (0usize, 0., 0.);
+        let (mut segment, mut next, mut station) = (0usize, 0., line.start);
         for k in 0..chain.parts.len() {
             let i = if reversed {
                 chain.parts.len() - 1 - k

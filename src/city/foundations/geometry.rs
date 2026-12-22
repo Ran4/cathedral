@@ -74,7 +74,7 @@ pub(super) fn area(ring: &[Xz]) -> f64 {
         * 0.5
 }
 
-fn side(a: Xz, b: Xz, p: Xz) -> f64 {
+pub(super) fn side(a: Xz, b: Xz, p: Xz) -> f64 {
     cross(sub(b, a), sub(p, a))
 }
 
@@ -162,6 +162,22 @@ pub(super) fn on_edge(p: Xz, a: Xz, b: Xz) -> bool {
     t0 <= t1 + 8. * f64::EPSILON
 }
 
+/// The part of a convex ring on one side of a line. The first corners stay
+/// first if they are on that side.
+pub(super) fn cut(ring: &[Xz], a: Xz, b: Xz, sign: f64, out: &mut Vec<Xz>) {
+    out.clear();
+    for (p, q) in edges(ring) {
+        let dp = sign * side(a, b, p);
+        let dq = sign * side(a, b, q);
+        if dp >= 0. {
+            out.push(p);
+        }
+        if (dp < 0. && dq > 0.) || (dp > 0. && dq < 0.) {
+            out.push(lerp(p, q, dp / (dp - dq)));
+        }
+    }
+}
+
 /// Convex clipping. Every extremum of a linear height on the clipped region
 /// is at a returned vertex, including crossings where neither polygon has a vertex.
 pub(super) fn clip(subject: &[Xz], window: &[Xz]) -> Vec<Xz> {
@@ -172,17 +188,7 @@ pub(super) fn clip(subject: &[Xz], window: &[Xz]) -> Vec<Xz> {
         if out.len() < 3 {
             return Vec::new();
         }
-        tmp.clear();
-        for (p, q) in edges(&out) {
-            let dp = sign * side(a, b, p);
-            let dq = sign * side(a, b, q);
-            if dp >= 0. {
-                tmp.push(p);
-            }
-            if (dp < 0. && dq > 0.) || (dp > 0. && dq < 0.) {
-                tmp.push(lerp(p, q, dp / (dp - dq)));
-            }
-        }
+        cut(&out, a, b, sign, &mut tmp);
         std::mem::swap(&mut tmp, &mut out);
     }
     out
