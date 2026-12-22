@@ -152,9 +152,10 @@ impl Ground {
     pub fn tread(&self, plan: Vec2) -> Option<f32> {
         let hill = self.0.as_ref()?;
         let (stair, p) = (hill.stair(plan)?, plan.as_dvec2().to_array());
-        // The treads follow the street at both ends, as the slope does.
+        // The treads follow the street at both ends, but never another stair.
         let [along, side] = stair.local(p);
-        let over = f64::from(hill.walk(plan)) - stair.at(along / stair.length(), side);
+        let slope = f64::from(hill.slope(stair, plan, false));
+        let over = slope - stair.at(along / stair.length(), side);
         Some((stair.tread(p) + over) as f32)
     }
 
