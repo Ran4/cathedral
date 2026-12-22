@@ -1,0 +1,383 @@
+//! The real fixed step in the whole terraced city, and in the level one as it was.
+
+use super::*;
+use crate::ground::City;
+use crate::smart_actors::custody::PlayerCustodyState;
+
+/// Numbers that come out the same every time, from 0 up to 1.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self) -> f32 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let x = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((x ^ (x >> 31)) >> 40) as f32 / (1_u64 << 24) as f32
+    }
+}
+
+/// A city that somebody plays in, one fixed step at a time.
+struct Game(App);
+
+impl Game {
+    fn start(mut app: App) -> Self {
+        app.insert_resource(Time::<Fixed>::from_hz(FIXED_HZ))
+            .init_resource::<PlayerCustodyState>()
+            .init_resource::<ControllerInput>()
+            .add_systems(Startup, spawn_player)
+            .add_systems(PostStartup, lay_streets);
+        app.update();
+        app.add_systems(FixedUpdate, fixed_player_movement);
+        Self(app)
+    }
+
+    /// The terraced city with the floor of its church and the walls beside the west door.
+    fn terraces() -> Self {
+        let mut app = crate::city::built_terraces();
+        app.insert_resource(Ground::of(City::Terraces));
+        app.add_systems(
+            Startup,
+            |view: Res<View>, mut solids: ResMut<CollisionWorld>| {
+                let floor = Vec3::Y * view.church();
+                for [lo, hi] in [
+                    [Vec3::new(-45.0, -1.0, -105.0), Vec3::new(45.0, 0.0, 80.0)],
+                    [Vec3::new(-45.0, 0.0, 79.0), Vec3::new(-5.5, 30.0, 81.0)],
+                    [Vec3::new(5.5, 0.0, 79.0), Vec3::new(45.0, 30.0, 81.0)],
+                ] {
+                    solids.add_box(floor + lo, floor + hi);
+                }
+            },
+        );
+        Self::start(app)
+    }
+
+    fn body(&mut self) -> (PlayerController, Vec3) {
+        let world = self.0.world_mut();
+        let mut body = world.query::<(&PlayerController, &PhysicalPosition)>();
+        let (controller, physical) = body.single(world).unwrap();
+        let controller = PlayerController {
+            flying: controller.flying,
+            velocity: controller.velocity,
+            yaw: controller.yaw,
+            pitch: controller.pitch,
+            grounded: controller.grounded,
+            coyote_remaining: controller.coyote_remaining,
+            jump_buffer_remaining: controller.jump_buffer_remaining,
+        };
+        (controller, physical.current)
+    }
+
+    fn at(&mut self) -> Vec3 {
+        self.body().1
+    }
+
+    /// As a jump on the map does it.
+    fn put(&mut self, at: Vec3) {
+        let world = self.0.world_mut();
+        let mut body = world.query::<(&mut PlayerController, &mut PhysicalPosition)>();
+        let (mut controller, mut physical) = body.single_mut(world).unwrap();
+        controller.velocity = Vec3::ZERO;
+        controller.flying = false;
+        (physical.previous, physical.current) = (at, at);
+    }
+
+    fn step(&mut self, ahead: f32, yaw: f32, running: bool, jump: bool) -> Vec3 {
+        let world = self.0.world_mut();
+        let mut input = world.resource_mut::<ControllerInput>();
+        input.movement = Vec2::new(0.0, ahead);
+        input.running = running;
+        let mut body = world.query::<&mut PlayerController>();
+        let mut controller = body.single_mut(world).unwrap();
+        controller.yaw = yaw;
+        if jump {
+            controller.jump_buffer_remaining = JUMP_BUFFER_SECONDS;
+        }
+        let mut time = world.resource_mut::<Time<Fixed>>();
+        let step = time.timestep();
+        time.advance_by(step);
+        world.run_schedule(FixedUpdate);
+        self.at()
+    }
+
+    /// Straight to a place, and what is seen on the way. The way has to be free.
+    fn go(&mut self, to: Vec2, running: bool, mut see: impl FnMut(Vec3, bool)) {
+        for _ in 0..3_000 {
+            let way = to - self.at().xz();
+            if way.length() < 0.3 {
+                return;
+            }
+            let at = self.step(1.0, (-way.x).atan2(-way.y), running, false);
+            let grounded = self.body().0.grounded;
+            see(at, grounded);
+        }
+        panic!("stopped at {} on the way to {to}", self.at());
+    }
+
+    fn rest(&mut self) -> (Vec3, bool) {
+        for _ in 0..180 {
+            self.step(0.0, 0.0, false, false);
+        }
+        (self.at(), self.body().0.grounded)
+    }
+
+    fn streets(&self) -> &Streets {
+        self.0.world().resource::<Streets>()
+    }
+
+    /// How high the feet are over the street or the land.
+    fn over(&self, at: Vec3) -> f32 {
+        at.y - standing() - self.streets().land.y(at.xz())
+    }
+}
+
+#[test]
+fn the_player_starts_on_the_street_and_walks_through_the_church_door() {
+    let mut game = Game::terraces();
+    let start = game.at();
+    assert_eq!(start.xz(), PLAYER_SPAWN.xz());
+    assert!((start.y - PLAYER_SPAWN.y - 30.0).abs() < 0.1, "{start}");
+    let (at, stands) = game.rest();
+    assert!(stands && game.over(at).abs() < 0.05, "{at}");
+    // Without its sill the door is a hole down to the old floor of the level city.
+    for running in [false, true] {
+        for to in [60.0, 95.0] {
+            game.go(Vec2::new(0.0, to), running, |at, _| {
+                let feet = at.y - standing();
+                assert!((feet - 30.0).abs() < 0.1, "{feet} at {at}");
+            });
+        }
+    }
+    assert_eq!(game.streets().refused, [0; 2]);
+}
+
+/// Out on the road from Stone Gate, past the end of the streets, and back.
+#[test]
+fn the_land_goes_on_beyond_the_streets() {
+    let mut game = Game::terraces();
+    let road = |x: f32| Vec2::new(x, 94.6);
+    let from = road(375.0);
+    let y = game.streets().land.y(from);
+    game.put(Vec3::new(from.x, y + 1.0, from.y));
+    game.rest();
+    let mut seen = Vec::new();
+    for to in [road(400.0), from] {
+        game.go(to, true, |at, stands| seen.push((at, stands)));
+    }
+    let worst = seen
+        .iter()
+        .map(|&(at, _)| game.over(at).abs())
+        .fold(0.0, f32::max);
+    let flights = seen.iter().filter(|(_, stands)| !stands).count();
+    eprintln!(
+        "WALK_LAND steps={} worst={worst:.3} in_the_air={flights}",
+        seen.len()
+    );
+    assert!(worst < 0.12, "{worst}");
+    assert!(flights < 20, "{flights} of {}", seen.len());
+    assert_eq!(game.streets().refused, [0; 2]);
+}
+
+/// Where the two surfaces lie over one another the change is not felt. Beyond the bank
+/// the river has a bed.
+#[test]
+fn the_wharves_and_the_river_bear_the_player() {
+    let mut game = Game::terraces();
+    assert_eq!(game.streets().floors.len(), 2);
+    // Between two sheds.
+    let lane = |x: f32| Vec2::new(x, 47.5);
+    let y = game.streets().land.y(lane(-383.0));
+    game.put(Vec3::new(-383.0, y + 1.0, 47.5));
+    game.rest();
+    for to in [lane(-400.0), lane(-383.0)] {
+        let mut last = game.at().y;
+        game.go(to, false, |at, _| {
+            assert!((at.y - last).abs() < 0.03, "from {last} at {at}");
+            last = at.y;
+        });
+    }
+    game.put(Vec3::new(-460.0, 4.0, 0.0));
+    let (at, stands) = game.rest();
+    eprintln!("WALK_RIVER bed={:.3}", at.y - standing());
+    assert!(stands && at.y < 0.9 && at.y > -3.0, "{at}");
+    assert_eq!(game.streets().refused, [0; 2]);
+}
+
+/// A place from the level city lies in the rock, and others in a house or a wall.
+#[test]
+fn whoever_is_put_where_nobody_can_be_ends_up_on_the_street() {
+    let mut game = Game::terraces();
+    let houses = [Vec2::new(-247.5, -271.5), Vec2::new(-275.5, -255.0)];
+    let level = [
+        PLAYER_SPAWN.xz(),
+        Vec2::new(-91.7, 122.0),
+        Vec2::new(60.0, 200.0),
+    ];
+    for plan in houses.into_iter().chain(level) {
+        for y in [0.91, game.streets().land.y(plan) + 0.91] {
+            game.put(Vec3::new(plan.x, y, plan.y));
+            let (at, stands) = game.rest();
+            let over = game.over(at);
+            eprintln!("WALK_PUT {plan} y={y:.2} -> {at} over={over:.3}");
+            assert!(stands && over > -0.1, "{plan} at {y}: {at}");
+        }
+    }
+}
+
+/// People who walk, run and jump about from everywhere on the plan. None of them gets
+/// where the solver has no answer, and none below the street.
+fn a_crowd_walks_about(bodies: usize) {
+    let mut game = Game::terraces();
+    let nav = crate::city::terrain_trial::navigation();
+    let mut dice = Dice(19);
+    let (mut steps, mut lowest, mut lost) = (0, 0.0_f32, Vec::new());
+    for _ in 0..bodies {
+        let node = (dice.roll() * nav.node_count() as f32) as usize;
+        let plan = nav.node_point(node).as_vec3().xz();
+        let y = game.streets().land.y(plan);
+        game.put(Vec3::new(plan.x, y + 1.2, plan.y));
+        let mut yaw = dice.roll() * 2.0 * PI;
+        for step in 0..480 {
+            if step % 60 == 0 {
+                yaw += (dice.roll() - 0.5) * PI;
+            }
+            let at = game.step(1.0, yaw, step % 240 > 120, dice.roll() < 0.01);
+            steps += 1;
+            let over = game.over(at);
+            lowest = lowest.min(over);
+            if over < -0.6 {
+                lost.push(at);
+            }
+        }
+    }
+    let [_, refused] = game.streets().refused;
+    eprintln!(
+        "WALK_CITY bodies={bodies} steps={steps} refused={refused} lowest={lowest:.3} lost={}",
+        lost.len()
+    );
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(refused, 0);
+}
+
+#[test]
+fn a_few_people_walk_about_in_the_whole_city() {
+    a_crowd_walks_about(100);
+}
+
+/// The step of the level city as it was before there was another one, word for word.
+fn as_it_was(
+    collision_world: &CollisionWorld,
+    dynamic_boxes: &[SolidBox],
+    current: Vec3,
+    delta: Vec3,
+    controller: &PlayerController,
+) -> MovementResult {
+    let mut movement = move_aabb(
+        current,
+        PLAYER_HALF_SIZE,
+        delta,
+        &collision_world.boxes,
+        dynamic_boxes,
+        &collision_world.convex_prisms,
+    );
+    if !controller.flying
+        && controller.grounded
+        && (movement.contacts.blocked_x || movement.contacts.blocked_z)
+        && let Some(stepped) = step_up(
+            current,
+            delta,
+            &movement,
+            &collision_world.boxes,
+            dynamic_boxes,
+            &collision_world.convex_prisms,
+        )
+    {
+        movement = stepped;
+    }
+    movement
+}
+
+/// In the level city the streets are not there, and every step is what it was, to the
+/// bit: on foot, at a run, in the air and in flight, against walls and shut doors.
+#[test]
+fn the_level_city_walks_as_it_did() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(Ground::of(City::Level))
+        .insert_resource(crate::city::built_collision_world());
+    let mut game = Game::start(app);
+    assert!(game.0.world().get_resource::<Streets>().is_none());
+    assert_eq!(game.at(), PLAYER_SPAWN);
+    let shut = SolidBox {
+        min: Vec3::new(-6.0, 0.0, 99.0),
+        max: Vec3::new(6.0, 2.5, 99.5),
+    };
+    game.0.world_mut().spawn((
+        DynamicBarrier {
+            half_size: (shut.max - shut.min) * 0.5,
+            active: true,
+        },
+        Transform::from_translation((shut.max + shut.min) * 0.5),
+    ));
+    let nav = crate::city::terrain_trial::navigation();
+    let mut dice = Dice(23);
+    let (mut blocked, mut air) = (0, 0);
+    for body in 0..60 {
+        if body > 0 {
+            let node = (dice.roll() * nav.node_count() as f32) as usize;
+            let plan = nav.node_point(node).as_vec3().xz();
+            game.put(Vec3::new(plan.x, 0.91 + dice.roll(), plan.y));
+        }
+        let mut yaw = if body == 0 {
+            PI
+        } else {
+            dice.roll() * 2.0 * PI
+        };
+        for step in 0..240 {
+            if step % 60 == 59 {
+                yaw += (dice.roll() - 0.5) * PI;
+            }
+            // What the system hands on is what it made of the same body itself.
+            let (mut before, current) = game.body();
+            before.yaw = yaw;
+            let jump = dice.roll() < 0.02;
+            if jump {
+                before.jump_buffer_remaining = JUMP_BUFFER_SECONDS;
+            }
+            let running = step > 120;
+            let input = ControllerInput {
+                movement: Vec2::new(0.0, 1.0),
+                running,
+                ..default()
+            };
+            let dt = Duration::from_nanos(8_333_333).as_secs_f32();
+            update_walking_velocity(&mut before, &input, dt);
+            let world = game.0.world().resource::<CollisionWorld>();
+            let delta = before.velocity * dt;
+            let wanted = as_it_was(world, &[shut], current, delta, &before);
+            wanted.contacts.clip_velocity(&mut before.velocity);
+            blocked += usize::from(wanted.contacts.blocked_x || wanted.contacts.blocked_z);
+            air += usize::from(!wanted.contacts.ground);
+
+            let at = game.step(1.0, yaw, running, jump);
+            let after = game.body().0;
+            let bits = |v: Vec3| v.to_array().map(f32::to_bits);
+            assert_eq!(
+                bits(at),
+                bits(wanted.position),
+                "{at} at step {step} of {body}"
+            );
+            assert_eq!(bits(after.velocity), bits(before.velocity), "{at}");
+            assert_eq!(after.grounded, wanted.contacts.ground, "{at}");
+        }
+    }
+    eprintln!("WALK_LEVEL blocked={blocked} in_the_air={air}");
+    assert!(blocked > 500 && air > 500, "{blocked} {air}");
+}
+
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn many_people_walk_about_in_the_whole_city() {
+        super::a_crowd_walks_about(1_500);
+    }
+}
