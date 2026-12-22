@@ -300,9 +300,10 @@ impl Solid<'_> {
         }
     }
 
-    /// A sweep that starts inside finds no side to enter. A body that was only
-    /// rounded into a side, by a slide or between two triangles of the street,
-    /// meets that side at once.
+    /// A sweep finds no side to enter when it starts inside, nor when it starts
+    /// on a side and the piece of the leg is so short that f32 drops its way
+    /// in. A body that rests on a side, or was only rounded into it by a slide
+    /// or between two triangles of the street, meets that side at once.
     fn pressed(self, at: Vec3, way: Vec2) -> Option<super::super::SweepHit> {
         let (lo, hi) = self.vertical();
         // A body on the top can be stored a little too low.
@@ -312,8 +313,9 @@ impl Solid<'_> {
         let mut within = true;
         let mut nearest: Option<(Vec2, f32)> = None;
         self.sides(at.xz(), |n, inside| {
-            within &= inside > 0.;
-            let met = inside <= ROUNDED_M && n.dot(way) < 0.;
+            let into = n.dot(way) < 0.;
+            within &= inside > 0. || inside == 0. && into;
+            let met = inside <= ROUNDED_M && into;
             if met && nearest.is_none_or(|(_, old)| inside < old) {
                 nearest = Some((n, inside));
             }
