@@ -38,12 +38,13 @@ pub(super) struct Heights {
 }
 
 impl Heights {
-    /// Every building in the plan has a row, and no row is left over. The tables of A
-    /// and B are input, so a house there can move without a new build.
+    /// Every building in the plan has a row, and no row is left over. The level city takes
+    /// the houses from the table of the terraced one, but none of its heights. The tables
+    /// of A and B are input, so a house there can move without a new build.
     fn load(profile: Profile, river: &River) -> Self {
         static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
         let tables = ["lyft.tsv", "dorrar.tsv"].map(|name| match profile {
-            Profile::City => TERRACED.to_owned(),
+            Profile::Flat | Profile::City => TERRACED.to_owned(),
             #[cfg(test)]
             _ => crate::terrain_trial::input::data(name),
             #[cfg(not(test))]
@@ -137,9 +138,9 @@ fn in_the_church(at: Vec2) -> bool {
 /// but every house of it is in the table.
 fn names(profile: Profile) -> [&'static str; 2] {
     match profile {
-        Profile::Flat | Profile::A => ["A"; 2],
+        Profile::A => ["A"; 2],
         Profile::B => ["B"; 2],
-        Profile::City => ["floor", "landing"],
+        Profile::Flat | Profile::City => ["floor", "landing"],
     }
 }
 

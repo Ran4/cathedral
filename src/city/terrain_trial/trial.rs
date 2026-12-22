@@ -74,20 +74,14 @@ pub(crate) fn settle(app: &mut App, closed: bool) {
 // no actors there is no clock drain to initialize them on the first frame.
 #[test]
 fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
-    for profile in [Profile::Flat, Profile::A, Profile::B, Profile::City] {
+    for profile in [Profile::Flat, Profile::City] {
         for closed in [false, true] {
             let mut app = App::new();
             let view = View::town(profile, closed);
-            let lift = match profile {
-                Profile::Flat => 0.0,
-                Profile::A | Profile::B => 0.8,
-                // Its ground is fitted to the millimetre, and no closer.
-                Profile::City => {
-                    let bottom = view.river.gate.bottom_y;
-                    assert!((bottom - 0.8).abs() < 0.001, "{bottom}");
-                    bottom
-                }
-            };
+            // The ground of the terraces is fitted to the millimetre, and no closer.
+            let lift = view.river.gate.bottom_y;
+            let wanted = if profile == Profile::Flat { 0. } else { 0.8 };
+            assert!((lift - wanted).abs() < 0.001, "{lift}");
             let expected = lift + if closed { 3.25_f32 } else { 7.82_f32 };
             app.add_plugins(bevy::transform::TransformPlugin)
                 .init_resource::<Time<Real>>()
@@ -175,18 +169,13 @@ fn the_whole_city_builds_on_the_flat_control() {
 }
 
 #[test]
-fn the_whole_city_builds_on_the_main_proposal() {
-    whole_city(Profile::A, false);
-}
-
-#[test]
-fn the_whole_city_builds_on_the_steep_comparison() {
-    whole_city(Profile::B, true);
-}
-
-#[test]
 fn the_whole_city_builds_on_its_terraces() {
     whole_city(Profile::City, false);
+}
+
+#[test]
+fn the_whole_city_builds_on_its_terraces_behind_shut_gates() {
+    whole_city(Profile::City, true);
 }
 
 /// Everything with a name and a place of its own, in the order it was built.
@@ -218,57 +207,55 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         places
     };
     let flat = shared(places(Profile::Flat));
-    for profile in [Profile::A, Profile::B, Profile::City] {
-        let raised = shared(places(profile));
-        for (name, before) in &flat {
-            // A terrace wall shuts the only kerb break in this part of the Cut.
-            if profile == Profile::City && name == "The Cut kerb marking [-2,-1]" {
-                assert!(!raised.contains_key(name), "{name}");
-                continue;
-            }
-            let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
-            assert_eq!(before.len(), after.len(), "{name}");
-            for (a, b) in before.iter().zip(after) {
-                // The ropewalk's lines reach past their end posts along the
-                // slope. That moves the middle of the end pieces 0.06 mm in B.
-                let moved = a.xz().distance(b.xz());
-                assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
-            }
+    let raised = shared(places(Profile::City));
+    for (name, before) in &flat {
+        // A terrace wall shuts the only kerb break in this part of the Cut.
+        if name == "The Cut kerb marking [-2,-1]" {
+            assert!(!raised.contains_key(name), "{name}");
+            continue;
         }
-        for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
-            let walls = profile == Profile::City && name.starts_with("Terrace");
-            assert!(walls || name.starts_with("House footings"), "{name} is new");
+        let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(before.len(), after.len(), "{name}");
+        for (a, b) in before.iter().zip(after) {
+            // The ropewalk's lines reach past their end posts along the
+            // slope. That moves the middle of the end pieces a hair.
+            let moved = a.xz().distance(b.xz());
+            assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
         }
-        let view = View::town(profile, false);
-        let on_ground = |at: Vec3| view.ground(at.xz());
-        let on_house = |id: &'static str| {
-            let lift = view.town_lift(id);
-            move |_: Vec3| lift
-        };
-        let follow = |name: &str, lift: &dyn Fn(Vec3) -> f32| {
-            for (a, b) in flat[name].iter().zip(&raised[name]) {
-                let wanted = a.y + lift(*a);
-                assert!(wanted > a.y + 0.5, "{name} says nothing here");
-                assert!((b.y - wanted).abs() < 0.001, "{name}: {} not {wanted}", b.y);
-            }
-        };
-        follow("Stone Gate fire", &on_ground);
-        follow("River Gate fire", &|_| view.river.gate.bottom_y);
-        follow("The Bellstand pillory", &on_ground);
-        follow("Mill trestle", &on_ground);
-        follow("The Scold headstock", &on_house("named_bellstand_tower"));
-        follow("Pawnshop hoist load", &on_house("named_copp_shop"));
-        follow("Eel Bridge fishing rod", &on_house("named_eel_bridge"));
-        follow(
-            "Blocked dry arch of the Old Sluice",
-            &on_house("named_old_sluice"),
-        );
-        follow(
-            "Mortared Ilvane Chapel door",
-            &on_house("named_ilvane_chapel"),
-        );
-        eprintln!("M2_TOWN {profile:?} names={}", raised.len());
     }
+    for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
+        let walls = name.starts_with("Terrace");
+        assert!(walls || name.starts_with("House footings"), "{name} is new");
+    }
+    let view = View::town(Profile::City, false);
+    let on_ground = |at: Vec3| view.ground(at.xz());
+    let on_house = |id: &'static str| {
+        let lift = view.town_lift(id);
+        move |_: Vec3| lift
+    };
+    let follow = |name: &str, lift: &dyn Fn(Vec3) -> f32| {
+        for (a, b) in flat[name].iter().zip(&raised[name]) {
+            let wanted = a.y + lift(*a);
+            assert!(wanted > a.y + 0.5, "{name} says nothing here");
+            assert!((b.y - wanted).abs() < 0.001, "{name}: {} not {wanted}", b.y);
+        }
+    };
+    follow("Stone Gate fire", &on_ground);
+    follow("River Gate fire", &|_| view.river.gate.bottom_y);
+    follow("The Bellstand pillory", &on_ground);
+    follow("Mill trestle", &on_ground);
+    follow("The Scold headstock", &on_house("named_bellstand_tower"));
+    follow("Pawnshop hoist load", &on_house("named_copp_shop"));
+    follow("Eel Bridge fishing rod", &on_house("named_eel_bridge"));
+    follow(
+        "Blocked dry arch of the Old Sluice",
+        &on_house("named_old_sluice"),
+    );
+    follow(
+        "Mortared Ilvane Chapel door",
+        &on_house("named_ilvane_chapel"),
+    );
+    eprintln!("M2_TOWN City names={}", raised.len());
 }
 
 fn clock_for(closed: bool) -> WorldClockState {
