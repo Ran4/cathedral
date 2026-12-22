@@ -13,6 +13,7 @@ mod perf;
 mod scene;
 mod screenshot;
 mod session_log;
+mod slope;
 mod smart_actors;
 mod soundscape;
 #[cfg(test)]

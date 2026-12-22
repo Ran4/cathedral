@@ -3,7 +3,7 @@
 use super::super::dogs::geometry::{Section as S, Surface};
 use super::{
     PigView,
-    route::{COUNT, HOUSES, Pig, STRIDE, Way},
+    route::{COUNT, Pig, STRIDE, Way},
 };
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 use std::f32::consts::{PI, TAU};
@@ -278,7 +278,8 @@ pub(super) struct Pose {
 }
 
 impl Pose {
-    pub fn new(pig: &Pig, ground: f32, now: f32) -> Self {
+    /// `climb` is how much the ground rises for every metre ahead.
+    pub fn new(pig: &Pig, ground: f32, climb: f32, now: f32) -> Self {
         let beat = pig.phase * TAU;
         let walk = pig.walk;
         let idle = 1. - walk;
@@ -299,9 +300,13 @@ impl Pose {
             + idle * (0.053 * (2.5 * now).sin() + 0.295 * snort);
         let mut point = pig.at.as_vec3();
         point.y = ground;
+        let mut ahead = pig.forward.as_vec3();
+        if climb != 0. {
+            ahead.y = climb;
+        }
         Self {
             root: Transform::from_translation(point)
-                .looking_to(pig.forward.as_vec3(), Vec3::Y)
+                .looking_to(ahead, Vec3::Y)
                 .with_scale(Vec3::splat(pig.size)),
             body: Transform::from_xyz(0., rise, 0.)
                 .with_rotation(Quat::from_rotation_z(0.029 * walk * beat.sin())),
@@ -380,10 +385,10 @@ pub(super) fn setup(
 }
 
 impl Forms {
-    pub fn spawn(&self, commands: &mut Commands, i: usize, pose: &Pose) {
+    pub fn spawn(&self, commands: &mut Commands, i: usize, home: &str, pose: &Pose) {
         let root = commands
             .spawn((
-                Name::new(format!("Petronel's pig for {}", HOUSES[i].building)),
+                Name::new(format!("Petronel's pig for {home}")),
                 PigView(i),
                 Part(i, Joint::Root),
                 pose.root,
@@ -443,11 +448,28 @@ mod tests {
         }
         let mut drive = Drive::new(Point::ZERO);
         let pig = &mut drive.pigs[0];
-        let quiet = Pose::new(pig, 0., 0.);
+        let quiet = Pose::new(pig, 0., 0., 0.);
         pig.way = Way::Home(0.25 / pig.pitch());
-        let greeting = Pose::new(pig, 0., 0.);
+        let greeting = Pose::new(pig, 0., 0., 0.);
         let nose = Vec3::new(0., -0.053, -0.34);
         assert!(greeting.head.transform_point(nose).y > quiet.head.transform_point(nose).y + 0.08);
+        // Uphill the whole pig leans about the ground that it stands on.
+        let climbing = Pose::new(pig, 0., 0.2, 0.).root;
+        let flat = quiet.root;
+        assert_eq!(climbing.translation, flat.translation);
+        let ahead = climbing.transform_point(Vec3::NEG_Z) - climbing.translation;
+        assert!(
+            (ahead.y / ahead.xz().length() - 0.2).abs() < 1e-5,
+            "{ahead}"
+        );
+        // On level ground nothing is rounded off, not even what the trail leaves in Y.
+        pig.forward = Point::new(0.99505, -1.542e-16, -0.09935);
+        let turned = Transform::default().looking_to(pig.forward.as_vec3(), Vec3::Y);
+        let flat = Pose::new(pig, 0., 0., 0.).root.rotation;
+        assert_eq!(
+            flat.to_array().map(f32::to_bits),
+            turned.rotation.to_array().map(f32::to_bits)
+        );
         assert_eq!(quiet.legs, greeting.legs);
         assert_ne!(barrel(0).colors, barrel(2).colors);
         for mesh in [barrel(1), face(), curl(), leg(true), leg(false), hoof()] {
