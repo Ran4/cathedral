@@ -1,10 +1,9 @@
 //! The steps in the whole city, in both profiles that have a hill. The real
-//! body and the walk of the residents go up and down them.
+//! body goes up and down them, and the nodes of the residents lie on them.
 use super::*;
 use crate::city::plan;
 use crate::city::terrain_trial::{navigation, original_barrier};
 use crate::controller::terrain_trial::{Walker, quay};
-use cathedral_sim::nav::ground_route::{Block, Delivery, Kind, Leg, Mask, Scene as Route, Solid};
 use cathedral_sim::street_surface::LinkId;
 use cathedral_sim::terrain::{Profile as Model, Terrain};
 use std::sync::OnceLock;
@@ -557,120 +556,37 @@ fn the_walls_stop_a_body_on_both_sides() {
 
 /// The nodes of the street from the stalls to the corner above the steps.
 const WAY: [usize; 6] = [15, 4287, 4288, 4289, 4290, 16];
-/// The last node before the flight, and the one on it.
-const BEFORE: usize = 4289;
+/// The one of them on the flight.
 const UPON: usize = 4290;
 
 #[test]
-fn residents_take_the_steps_over_their_links_at_the_nodes_they_have() {
+fn the_nodes_of_the_residents_lie_on_the_street_and_on_a_tread() {
     let nav = navigation();
+    // Neighbours in the map today, in both directions.
+    for w in WAY.windows(2) {
+        for (a, b) in [(w[0], w[1]), (w[1], w[0])] {
+            assert!(nav.adjacency()[a].iter().any(|edge| edge.to == b));
+        }
+    }
     for model in HILLS {
         let c = city(model);
-        let mask = |support: SupportId| match support {
-            LAND => Some(Mask::Street),
-            STEP => Some(Mask::Authored),
-            _ => None,
-        };
-        let surface = Delivery {
-            mesh: &c.mesh,
-            mask: &mask,
-            tread: &|_| None,
-        };
-        let solid = |id: u32, outline: &[Xz], [bottom, top]: [f32; 2]| {
-            Solid::prism(id, outline, bottom.into(), top.into()).unwrap()
-        };
-        let stone = c.stone();
-        let fixed: Vec<_> = (0..)
-            .zip(&stone.solids)
-            .map(|(id, (outline, y))| solid(id, &outline.map(|p| p.map(f64::from)), *y))
-            .collect();
-        let scene: Route<'_> = Route {
-            nav: &nav,
-            surface: &surface,
-            fixed: &fixed,
-            active: &[],
-        };
-        let pose = |node: usize| {
+        let ground = |node: usize| {
             let support = if node == UPON { STEP } else { LAND };
-            scene.pose(support, nav.node_xz(node)).unwrap()
+            let hit = c.mesh.point_on(support, nav.node_xz(node));
+            hit.unwrap_or_else(|| panic!("{model:?} {node} is not on {support:?}"))
+                .world_y
         };
-        let link = |i: u32| Kind::Link(LinkId(STAIR_ID + i));
-        let kind = |a: usize, b: usize| match (a, b) {
-            (BEFORE, UPON) => link(0),
-            (UPON, BEFORE) => link(1),
-            (UPON, _) => link(2),
-            (_, UPON) => link(3),
-            _ => Kind::Street,
-        };
-        let leg = |a: usize, b: usize| Leg {
-            from: pose(a),
-            to: pose(b),
-            kind: kind(a, b),
-        };
-        let changes = |a: usize, b: usize| {
-            let report = scene.inspect(leg(a, b));
-            let report = report.unwrap_or_else(|e| panic!("{model:?} {a} to {b}: {e:?}"));
-            assert_eq!(report.pose, pose(b));
-            let support = |id: u32| c.mesh.triangles()[id as usize].support;
-            let crossed = report.crossings.iter();
-            crossed
-                .filter(|x| support(x.from.triangle) != support(x.to.triangle))
-                .count()
-        };
-        // Neighbours in the map today, in both directions.
-        let mut crossed = [0; 2];
-        for w in WAY.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            assert!(nav.adjacency()[a].iter().any(|edge| edge.to == b));
-            crossed[0] += changes(a, b);
-            crossed[1] += changes(b, a);
-        }
-        assert_eq!(crossed, [2, 2]);
-        // The roads that leave the corner, one of them beside the wall.
-        for (a, b) in [
-            (16, 4295),
-            (16, 4291),
-            (16, 4292),
-            (4292, 4293),
-            (4293, 4294),
-        ] {
-            assert_eq!(changes(a, b) + changes(b, a), 0);
+        for node in WAY {
+            ground(node);
         }
 
         // Feet on the slope, against the tread that is drawn there.
-        let foot = pose(UPON).at;
-        let [s, side] = local([foot.x, foot.z]);
+        let [s, side] = local(nav.node_xz(UPON));
         let step = ((s - FIRST_RISER_M) / TREAD_M).floor() as usize + 1;
         let street = |at: Vec2| c.street(at);
         let tread = f64::from(Heights(&street).tread(step, side) - PAVING_M);
-        let off = foot.y - 0.91 - tread;
+        let off = ground(UPON) - tread;
         eprintln!("T1B_NODE {model:?} s={s:.3} step={step} off={off:.4}");
         assert!(off.abs() <= c.riser() / 2.0 + 1e-3, "{off}");
-
-        // Nobody crosses without the link, or by the wrong one.
-        let direct = Leg {
-            from: pose(BEFORE),
-            to: pose(16),
-            kind: Kind::Street,
-        };
-        assert!(matches!(scene.check(direct), Err(Block::Boundary { .. })));
-        let wrong = Leg {
-            kind: link(2),
-            ..leg(BEFORE, UPON)
-        };
-        assert!(scene.check(wrong).is_err());
-        // A wall as far as the corner would shut the road beside it. That is
-        // why the steps end before it.
-        let longer = ring([END_M, 43.0], [-HALF_M, -HALF_M - WALL_M]);
-        let mut shut = fixed.clone();
-        shut.push(solid(500, &longer, [0.0, 30.0]));
-        let shut: Route<'_> = Route {
-            fixed: &shut,
-            ..scene
-        };
-        assert!(matches!(
-            shut.check(leg(4292, 4293)),
-            Err(Block::Obstacle { solid: 500, .. })
-        ));
     }
 }

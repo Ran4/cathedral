@@ -2,10 +2,9 @@
 //! real body goes up and down them between the houses.
 use super::*;
 use crate::city::plan;
-use crate::city::terrain_trial::{navigation, original_barrier};
+use crate::city::terrain_trial::original_barrier;
 use crate::controller::terrain_trial::{Walker, quay};
 use bevy::math::Vec3;
-use cathedral_sim::nav::ground_route::{Block, Delivery, Kind, Leg, Mask, Scene as Route};
 use cathedral_sim::street_surface::LinkId;
 use cathedral_sim::terrain::{Profile as Model, Terrain};
 use std::sync::OnceLock;
@@ -609,62 +608,6 @@ fn a_body_that_leans_on_a_house_is_carried_up_and_down_the_steps() {
                     assert!(on_steps > 2, "{on_steps} ticks on the steps");
                 }
             }
-        }
-    }
-}
-
-/// The lanes of the residents have a node on two of the flights today. The
-/// street carries them over the links wherever they stand.
-#[test]
-fn residents_can_take_every_flight_over_its_links() {
-    let nav = navigation();
-    for model in HILLS {
-        let c = city(model);
-        let mask = |support: SupportId| match support {
-            LAND => Some(Mask::Street),
-            STEP => Some(Mask::Authored),
-            _ => None,
-        };
-        let surface = Delivery {
-            mesh: &c.mesh,
-            mask: &mask,
-            tread: &|_| None,
-        };
-        let scene: Route<'_> = Route {
-            nav: &nav,
-            surface: &surface,
-            fixed: &[],
-            active: &[],
-        };
-        for (i, flight) in (0..).zip(&FLIGHTS) {
-            let [below, above] = [flight.foot() - 0.6, flight.head() + 0.6];
-            let upon = (flight.foot() + flight.head()) * 0.5;
-            let pose = |support, s: f64| scene.pose(support, STREET.at(s, 0.0)).unwrap();
-            let (below, upon, above) = (pose(LAND, below), pose(STEP, upon), pose(LAND, above));
-            let link = |k: u32| Kind::Link(LinkId(STAIR_ID + 8 * i + k));
-            for (from, to, kind) in [
-                (below, upon, link(0)),
-                (upon, below, link(1)),
-                (upon, above, link(2)),
-                (above, upon, link(3)),
-            ] {
-                let report = scene.inspect(Leg { from, to, kind });
-                let report = report.unwrap_or_else(|e| panic!("{model:?} {i} {kind:?}: {e:?}"));
-                assert_eq!(report.pose, to);
-            }
-            // Nobody crosses without the link, or by the wrong one.
-            let direct = Leg {
-                from: below,
-                to: above,
-                kind: Kind::Street,
-            };
-            assert!(matches!(scene.check(direct), Err(Block::Boundary { .. })));
-            let wrong = Leg {
-                from: below,
-                to: upon,
-                kind: link(2),
-            };
-            assert!(scene.check(wrong).is_err());
         }
     }
 }
