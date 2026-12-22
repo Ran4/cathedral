@@ -13,6 +13,7 @@ use cathedral_sim::{
 mod heights;
 mod hill;
 mod land;
+mod light;
 pub(super) mod parcels;
 mod patches;
 pub(super) mod props;
@@ -21,6 +22,7 @@ mod row;
 mod seats;
 
 pub(super) use heights::BANK_X;
+pub(super) use light::light;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Scope {

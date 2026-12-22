@@ -34,6 +34,25 @@ pub(crate) fn hill() -> Option<String> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Lit {
+    /// The house walls and their stone feet alone.
+    Walls,
+    /// Every batch of the city: roofs, doors and windows too.
+    All,
+}
+
+/// What is wound to face the day, to show what the light would do to it. The
+/// game has much of its houses the other way round.
+pub(crate) fn lit() -> Option<Lit> {
+    let wanted = std::env::var_os("CATHEDRAL_TERRAIN_LIGHT")?;
+    Some(match wanted.to_str() {
+        Some("walls") => Lit::Walls,
+        Some("all") => Lit::All,
+        _ => panic!("no light {wanted:?}"),
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Wish {
     pub w: i8,
     pub yaw: f32,

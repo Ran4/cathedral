@@ -8923,6 +8923,8 @@ fn spawn_batch<M: Material>(
         return;
     }
     let name = name.into();
+    #[cfg(test)]
+    let data = terrain_trial::light(data, &name);
     let fade = detail_fade_range(&name);
     // The room shells sit inside the building shells: no shadow view can see
     // them, so keep their vertices out of every shadow cascade.

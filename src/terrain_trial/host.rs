@@ -589,7 +589,9 @@ fn private_street_host() {
         hill.is_none() || (town && letter == "A"),
         "a steeper hill is made from the town on A"
     );
-    eprintln!("M2_HOST {wanted} steps={steps} hill={hill:?}");
+    let lit = input::lit();
+    assert!(lit.is_none() || town, "the light is for a whole city");
+    eprintln!("M2_HOST {wanted} steps={steps} hill={hill:?} lit={lit:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
     let nav = city::navigation();
