@@ -11,11 +11,12 @@
 use bevy::prelude::*;
 
 use crate::city::{
-    CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_KERB_SEAT_M, CUT_MARGIN_Y,
-    CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M, CUT_STAIR_TREAD_M,
-    CUT_STAIR_TREADS, CityMaterials, MeshData, add_bollard, add_cellar_hatch, add_cellar_vent,
-    add_dressed_stone, add_kerb_break, add_kerb_marking, add_kerbstone_run, add_margin_slab,
-    add_water_stair, cut_margin_strips, cut_stair_half_head, cut_stair_seed, spawn_batch,
+    CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_CENTRE_X, CUT_KERB_SEAT_M,
+    CUT_MARGIN_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M,
+    CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, MeshData, add_bollard, add_cellar_hatch,
+    add_cellar_vent, add_dressed_stone, add_kerb_break, add_kerb_marking, add_kerbstone_run,
+    add_margin_slab, add_water_stair, cut_margin_strips, cut_stair_half_head, cut_stair_seed,
+    spawn_batch,
 };
 use crate::controller::CollisionWorld;
 
@@ -29,12 +30,13 @@ const FLAG_M: f32 = 1.0;
 const RISER_FALL_M: f32 = 0.015;
 const RISER_STEP_M: f32 = 0.05;
 const BOLLARD_HALF_M: f32 = 0.21;
-/// Half the frame of a cellar hatch across the bank and along it, and how high
-/// it is drawn over the bank.
+/// Half the frame of a cellar hatch across the bank and along it.
 const HATCH_HALF_M: Vec2 = Vec2::new(0.95, 1.0);
-const HATCH_TOP_M: f32 = 0.038;
-/// The frame stands this far over the highest flag in it.
-const HATCH_PROUD_M: f32 = 0.03;
+/// How high the tops of the frame and of the leaves are made over the bank.
+const HATCH_FRAME_M: f32 = 0.038;
+const HATCH_LEAF_M: f32 = 0.052;
+/// How far the leaves stand out of the frame when it lies in the paving.
+const HATCH_PROUD_M: f32 = 0.005;
 
 /// The batches by material, and the boxes that stop a body.
 #[derive(Default)]
@@ -104,31 +106,10 @@ fn moved<const N: usize>(
     placed(meshes, draw, |p| Vec3::new(p.x, height(p), p.z));
 }
 
-/// The part of a face that lies over a rectangle in the plan.
-fn clipped(face: &[Vec3], lo: Vec2, hi: Vec2) -> Vec<Vec3> {
-    let sides = [
-        (Vec2::X, hi.x),
-        (Vec2::NEG_X, -lo.x),
-        (Vec2::Y, hi.y),
-        (Vec2::NEG_Y, -lo.y),
-    ];
-    let mut points = face.to_vec();
-    for (n, far) in sides {
-        let beyond = |p: Vec3| n.dot(p.xz()) - far;
-        let mut kept = Vec::new();
-        for (i, &p) in points.iter().enumerate() {
-            let q = points[(i + 1) % points.len()];
-            let (a, b) = (beyond(p), beyond(q));
-            if a <= 0.0 {
-                kept.push(p);
-            }
-            if (a < 0.0) != (b < 0.0) {
-                kept.push(p.lerp(q, a / (a - b)));
-            }
-        }
-        points = kept;
-    }
-    points
+/// The place of a cellar hatch in the plan, from its low corner to its high one.
+fn frame(bank: CutBank, z: f32) -> [Vec2; 2] {
+    let at = Vec2::new(bank.facade_x() - bank.outward() * HATCH_HALF_M.x, z);
+    [at - HATCH_HALF_M, at + HATCH_HALF_M]
 }
 
 struct Place<'a> {
@@ -228,29 +209,23 @@ impl Place<'_> {
     }
 
     /// The bank bends beside an opening, but a frame with two leaves in it is
-    /// flat. It gets the slope between its corners, stands clear of the
-    /// highest flag in it and goes down below the lowest.
+    /// flat. It lies in the paving like the flags it takes the place of, on the
+    /// slope between its corners, as far below the highest of them as above the
+    /// lowest.
     fn hatch(&self, stone: &mut CutStone, bank: CutBank, z: f32) {
-        let half = HATCH_HALF_M;
-        let at = Vec2::new(bank.facade_x() - bank.outward() * half.x, z);
-        let corner = |x: f32, z: f32| self.bank(at.x + x * half.x, at.y + z * half.y);
-        let (a, b) = (corner(-1.0, -1.0), corner(-1.0, 1.0));
-        let (c, d) = (corner(1.0, 1.0), corner(1.0, -1.0));
-        let slope = Vec2::new(c + d - a - b, b + c - a - d) / (4.0 * half);
-        let plane = |p: Vec3| (a + b + c + d) * 0.25 + slope.dot(p.xz() - at);
-        let highest = stone
-            .margin
-            .positions
-            .chunks_exact(4)
-            // A flag is only half as long as the frame.
-            .filter(|face| face.iter().any(|p| (p[2] - z).abs() <= half.y))
-            .flat_map(|face| {
-                let [a, b, c, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(face[i]));
-                [[a, b, c], [a, c, d]]
-            })
-            .flat_map(|face| clipped(&face, at - half, at + half))
-            .map(|p| p.y - plane(p))
-            .fold(0.0, f32::max);
+        let [lo, hi] = frame(bank, z);
+        let (a, b) = (self.bank(lo.x, lo.y), self.bank(lo.x, hi.y));
+        let (c, d) = (self.bank(hi.x, hi.y), self.bank(hi.x, lo.y));
+        let slope = Vec2::new(c + d - a - b, b + c - a - d) / (2.0 * (hi - lo));
+        let climb = |p: Vec2| slope.dot(p - (lo + hi) * 0.5);
+        let (mut least, mut most) = (f32::MAX, f32::MIN);
+        for i in 0..=20 {
+            for k in 0..=20 {
+                let p = lo + (hi - lo) * Vec2::new(i as f32, k as f32) / 20.0;
+                let over = self.bank(p.x, p.y) - climb(p);
+                (least, most) = (least.min(over), most.max(over));
+            }
+        }
         moved(
             [
                 &mut stone.furniture,
@@ -259,12 +234,16 @@ impl Place<'_> {
             ],
             |[stone, leaves, iron]| add_cellar_hatch(stone, leaves, iron, bank, z),
             |p| {
-                let over = p.y - CUT_STEP_M;
-                if over < 0.01 {
-                    plane(p) - 0.05
+                let made = p.y - CUT_STEP_M;
+                let over = if made < 0.01 {
+                    // Below the lowest flag beside it.
+                    -0.05
+                } else if made < HATCH_FRAME_M + 0.001 {
+                    CUT_MARGIN_Y
                 } else {
-                    plane(p) + highest + HATCH_PROUD_M - HATCH_TOP_M + over
-                }
+                    CUT_MARGIN_Y + HATCH_PROUD_M + made - HATCH_LEAF_M
+                };
+                (least + most) * 0.5 + climb(p.xz()) + over
             },
         );
     }
@@ -288,29 +267,46 @@ impl Place<'_> {
         );
     }
 
+    /// The flags of a lane. There are none in the frame of a cellar hatch.
     fn flags(&self, stone: &mut CutStone, [x0, z0, x1, z1]: [f32; 4]) {
+        let west = |x: f32| x < CUT_CENTRE_X;
+        let frames: Vec<[Vec2; 2]> = furniture(CutProp::CellarHatch)
+            .map(|(bank, z)| frame(bank, z))
+            .filter(|[lo, _]| west(lo.x) == west(x0))
+            .collect();
         // Neighbouring lanes are cut at the same places.
-        let mut stops = vec![z0];
         let first = (z0 / FLAG_M).floor() as i32 + 1;
-        stops.extend(
-            (first..)
-                .map(|i| i as f32 * FLAG_M)
-                .take_while(|z| *z < z1 - 0.01)
-                .filter(|z| *z > z0 + 0.01),
-        );
-        stops.push(z1);
+        let mut stops: Vec<f32> = (first..)
+            .map(|i| i as f32 * FLAG_M)
+            .take_while(|z| *z < z1)
+            .collect();
+        stops.extend(frames.iter().flat_map(|[lo, hi]| [lo.y, hi.y]));
+        stops.retain(|z| z0 + 0.01 < *z && *z < z1 - 0.01);
+        stops.extend([z0, z1]);
+        stops.sort_by(f32::total_cmp);
+        stops.dedup();
         for z in stops.windows(2) {
-            moved(
-                [&mut stone.margin],
-                |[stone]| add_margin_slab(stone, [x0, z[0], x1, z[1]]),
-                |p| {
-                    if p.y > 0.0 {
-                        p.y - CUT_STEP_M + self.bank(p.x, p.z)
-                    } else {
-                        p.y + self.street(p.x, p.z)
-                    }
-                },
-            );
+            let middle = (z[0] + z[1]) * 0.5;
+            let hatch = frames
+                .iter()
+                .find(|[lo, hi]| lo.y < middle && middle < hi.y);
+            let parts = match hatch {
+                Some([lo, hi]) => vec![[x0, x1.min(lo.x)], [x0.max(hi.x), x1]],
+                None => vec![[x0, x1]],
+            };
+            for [x0, x1] in parts.into_iter().filter(|[x0, x1]| x1 - x0 > 0.01) {
+                moved(
+                    [&mut stone.margin],
+                    |[stone]| add_margin_slab(stone, [x0, z[0], x1, z[1]]),
+                    |p| {
+                        if p.y > 0.0 {
+                            p.y - CUT_STEP_M + self.bank(p.x, p.z)
+                        } else {
+                            p.y + self.street(p.x, p.z)
+                        }
+                    },
+                );
+            }
         }
     }
 
