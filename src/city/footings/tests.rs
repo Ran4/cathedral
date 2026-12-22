@@ -53,6 +53,26 @@ fn least_depth(foot: &Foot, stone: &MeshData) -> f32 {
     least
 }
 
+/// The same for one house as the city draws it on this ground, with its landing
+/// this much above its shell. It is taken every quarter metre, so where the
+/// ground bends the least depth can be a centimetre or two smaller.
+pub(in crate::city) fn drawn_depth(
+    building: &Building,
+    lift: f32,
+    landing: f32,
+    ground: &dyn Fn(Vec2) -> f32,
+) -> f32 {
+    let margin = cut_margin_profile(&plan::load());
+    let foot = Foot::new(building, lift, ground);
+    let mut openings = cuts(building);
+    foot.fit(&mut openings, Some(landing), |at| {
+        margin.ground_lift(at.x, at.y)
+    });
+    let mut stone = MeshData::default();
+    foot.draw(&mut stone, &openings, [1.0; 3]);
+    least_depth(&foot, &stone)
+}
+
 #[test]
 fn the_level_city_changes_no_house() {
     let level = |_: Vec2| 0.0;

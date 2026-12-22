@@ -13,7 +13,7 @@ use super::{
 use bevy::prelude::*;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// Least wall between the ground and a window.
 const UNDER_WINDOW: f32 = 0.60;
