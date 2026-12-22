@@ -93,6 +93,30 @@ pub(super) struct Builder {
 }
 
 impl Builder {
+    #[cfg(test)]
+    pub(super) fn trial_threshold(&mut self, world: Threshold) {
+        let mut matches = self
+            .ready
+            .iter_mut()
+            .filter(|(_, local)| local.node == world.node);
+        let (_, local) = matches.next().expect("trial house lost its working leaf");
+        assert!(matches.next().is_none());
+        assert_eq!(local.sill.xz(), world.sill.xz());
+        assert_eq!(local.out, world.out);
+        assert_eq!(local.height, world.height);
+        *local = world;
+    }
+    /// Leaves marked after `from` belong to a house that is lifted as one.
+    #[cfg(test)]
+    pub(super) fn trial_lift(&mut self, from: usize, height: f32) {
+        for (_, leaf) in &mut self.ready[from..] {
+            leaf.sill.y += height;
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn trial_count(&self) -> usize {
+        self.ready.len()
+    }
     pub(super) fn new(nav: Option<&NavData>) -> Self {
         let mut builder = Self::default();
         let Some(nav) = nav else { return builder };
@@ -166,7 +190,9 @@ impl Builder {
         else {
             return;
         };
-        if door.min_y() > 0.1 || door.width != WIDTH || door.height != 2.5 {
+        // On a slope the foot of the door goes to the landing outside. Its head
+        // stays, unlike on a half door.
+        if (door.max_y() - 2.5).abs() > 0.001 || door.width != WIDTH {
             return;
         }
         let poly = &building.polygon;
@@ -186,7 +212,7 @@ impl Builder {
             node: address.door_node,
             sill: Vec3::new(wall.x, door.min_y() + lift + STEP, wall.y),
             out: Vec3::new(out.x, 0., out.y),
-            height: HEIGHT - lift,
+            height: door.height - STEP - lift,
         };
         door.kind = OpeningKind::HomeDoor;
         self.ready

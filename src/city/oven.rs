@@ -48,11 +48,15 @@ pub(super) fn build(
     building: &Building,
     edge: usize,
     openings: &mut [FacadeOpening],
+    #[cfg(test)] lift: f32,
 ) {
     let Some(door) = openings.iter_mut().find(|o| o.kind == OpeningKind::Door) else {
         return;
     };
     let pose = doorway(building, edge, door);
+    #[cfg(test)]
+    let pose =
+        Transform::from_translation(pose.translation + Vec3::Y * lift).with_rotation(pose.rotation);
     let (width, height) = (door.width, door.height);
     // Let add_door_module keep the stone threshold and the dark backing
     // between planks. Its low lintel becomes the shelf over the lower leaf.

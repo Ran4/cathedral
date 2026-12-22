@@ -26,6 +26,12 @@ const BURIED: f32 = 0.35;
 /// Distance between the heights taken along a wall.
 const PACE: f32 = 2.0;
 const LEVEL: f32 = 0.001;
+/// Vertices of one room behind a window: the back wall, the floor, the ceiling
+/// and two cheeks.
+const ROOM: usize = 20;
+/// How far the floor of such a room keeps above the ground inside the shell,
+/// with the paving that lies on it.
+const OVER_LAND: f32 = 0.08;
 
 pub(super) struct Foot<'a> {
     building: &'a Building,
@@ -115,6 +121,33 @@ impl<'a> Foot<'a> {
                     let head = door.max_y();
                     door.height = head - foot;
                     door.center_y = (head + foot) * 0.5;
+                }
+            }
+        }
+    }
+
+    /// Keep the ground out of the rooms behind the windows. The land may go on
+    /// inside the shell, and where it stands high it would come up through a
+    /// room's floor. `from` is the first vertex of this house's rooms.
+    pub fn settle_rooms(&self, rooms: &mut MeshData, from: usize) {
+        if self.walls.is_empty() {
+            return;
+        }
+        for first in (from..rooms.positions.len()).step_by(ROOM) {
+            let corners = &rooms.positions[first + 4..first + 8];
+            let floor = corners[0][1];
+            let land = corners
+                .iter()
+                .map(|[x, _, z]| (self.ground)(Vec2::new(*x, *z)) - self.lift)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let rise = land + OVER_LAND - floor;
+            if rise <= 0.0 {
+                continue;
+            }
+            for index in first..first + ROOM {
+                if rooms.positions[index][1] == floor {
+                    rooms.positions[index][1] += rise;
+                    rooms.uvs[index][1] += rise;
                 }
             }
         }

@@ -14,6 +14,9 @@ use cathedral_sim::Office;
 
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 
+#[cfg(test)]
+pub(super) mod trial;
+
 const STONE_MIN_Z: f32 = 82.5;
 const STONE_MAX_Z: f32 = 106.5;
 const RIVER_MIN_Z: f32 = -111.0;
@@ -316,6 +319,7 @@ pub(super) fn animate_gate_mechanisms(
     mut leaves: Query<(&GateLeaf, &mut Transform), Without<RiverGateBar>>,
     mut bars: Query<&mut Transform, (With<RiverGateBar>, Without<GateLeaf>)>,
     mut barriers: Query<(&GateBarrier, &mut DynamicBarrier)>,
+    #[cfg(test)] view: Option<Res<super::terrain_trial::View>>,
 ) {
     let sample = clock.as_deref().and_then(|clock| {
         clock.present.then_some(ClockSample {
@@ -353,6 +357,17 @@ pub(super) fn animate_gate_mechanisms(
     for mut transform in &mut bars {
         let y = RIVER_BAR_LOCKED_Y
             + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * runtime.river_bar.value;
+        #[cfg(test)]
+        let y = if let Some(view) = view.as_deref() {
+            let bar = view.site().gate.bar.unwrap();
+            match runtime.river_bar.value {
+                0. => bar.locked_y,
+                1. => bar.raised_y,
+                amount => bar.locked_y + (bar.raised_y - bar.locked_y) * amount,
+            }
+        } else {
+            y
+        };
         if transform.translation.y != y {
             transform.translation.y = y;
         }
@@ -593,6 +608,8 @@ fn spawn_box(
 ) {
     commands.spawn((
         Name::new(name),
+        #[cfg(test)]
+        trial::RiverSocket,
         Mesh3d(cube.clone()),
         MeshMaterial3d(material.clone()),
         Transform::from_translation(center).with_scale(size),

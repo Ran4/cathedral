@@ -57,12 +57,14 @@ pub(in crate::city) fn install(app: &mut App) {
     );
 }
 
-fn bounce() -> impl Bundle {
+fn bounce(#[cfg(test)] lift: f32) -> impl Bundle {
     // Keep the canvas's hard sun shadow. Approximate the diffuse return
     // from its pale underside at the open, eastern edge. Even the highest
     // ray points down. The far edge falls short of the provisions pitch.
     let x = CENTRE.x + 1.8;
     let y = height(x, CENTRE.y).unwrap() - 0.02;
+    #[cfg(test)]
+    let y = y + lift;
     (
         Name::new("Daylight reflected by the bread awning"),
         ReflectedSky,
@@ -114,24 +116,36 @@ pub(in crate::city) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
 ) {
+    let (cloth, foot) = (cloth_pose(), Vec3::new(CENTRE.x, 0., CENTRE.y));
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| view.ground(CENTRE));
+    #[cfg(test)]
+    let (cloth, foot) = (
+        cloth.with_translation(cloth.translation + Vec3::Y * lift),
+        foot + Vec3::Y * lift,
+    );
     // Same two-sided patched hemp and hem as the market. The name puts
     // it in the existing sky and shadow sight tests. No solid stall box.
     spawn_mesh_named(
         commands,
         &meshes.add(canopy([1.16, 1.03, 0.78]).into_mesh()),
         &materials.canvas,
-        cloth_pose(),
+        cloth,
         "Stall awning",
     );
     spawn_mesh_named(
         commands,
         &meshes.add(poles().into_mesh()),
         &materials.timber,
-        Transform::from_xyz(CENTRE.x, 0., CENTRE.y),
+        Transform::from_translation(foot),
         "Bread awning poles",
     );
-    commands.spawn(bounce());
+    commands.spawn(bounce(
+        #[cfg(test)]
+        lift,
+    ));
 }
 
 #[cfg(test)]
@@ -144,7 +158,7 @@ mod tests {
     fn reflected_sky_reaches_the_waiting_faces_and_fades_without_lighting_the_square_at_night() {
         let mut app = App::new();
         install(&mut app);
-        let id = app.world_mut().spawn(bounce()).id();
+        let id = app.world_mut().spawn(bounce(0.)).id();
         let other = app.world_mut().spawn(SpotLight::default()).id();
         let untouched = app.world().get::<SpotLight>(other).unwrap().intensity;
         app.insert_resource(WorldClockState {

@@ -35,7 +35,7 @@ fn rig_only() -> App {
     app.add_systems(
         Startup,
         |mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>| {
-            spawn(&mut commands, &mut meshes, &default(), &plan::load());
+            spawn(&mut commands, &mut meshes, &default(), &plan::load(), None);
         },
     );
     app

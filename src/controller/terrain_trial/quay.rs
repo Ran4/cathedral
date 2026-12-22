@@ -202,6 +202,7 @@ impl Walker {
         let mut app = fixed_app();
         app.insert_resource(Trial {
             street: ground.street,
+            reach: reach(ground.street),
             bindings,
             scratch: g::Scratch::default(),
             proof,

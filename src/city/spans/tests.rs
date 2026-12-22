@@ -3,7 +3,7 @@ use super::{
     arcades::square_arcades,
     bridges::{doorstep, piers},
     footing,
-    galleries::{Part, plan_galleries},
+    galleries::{HEADROOM, Part, plan_galleries},
     hoists::plan_gantries,
     ropewalk,
     yard_stairs::{Flight, plan_yard_stairs},
@@ -96,6 +96,33 @@ fn the_level_city_keeps_its_galleries_as_they_were() {
                 "{piece:?}"
             );
         }
+    }
+}
+
+/// Every gallery over a street is kept. One inside a house that the hill has
+/// risen round is left out, with the corner that would stick out of the wall.
+#[test]
+fn only_a_gallery_inside_its_own_house_is_left_out() {
+    let plan = plan::load();
+    let galleries = plan_galleries(&plan);
+    for gallery in &galleries {
+        assert!(gallery.headroom(&|_| 0.0, &|_| 0.0) > 4.4);
+    }
+    for grade in HILLS {
+        let hill = Hill::new(grade);
+        for gallery in galleries.iter().filter(|g| g.homes[0] != g.homes[1]) {
+            let room = gallery.headroom(&|at| hill.ground(at), &|id| hill.lift(id));
+            assert!(room >= HEADROOM, "{:?} {room}", gallery.homes);
+        }
+    }
+    // The ground stands 3 m up the wall of Saint Maren's where they are.
+    let inside: Vec<_> = galleries
+        .iter()
+        .filter(|gallery| gallery.homes == ["named_saint_marens"; 2])
+        .collect();
+    assert_eq!(inside.len(), 2);
+    for gallery in inside {
+        assert!(gallery.headroom(&|_| 3.0, &|_| 0.0) < HEADROOM);
     }
 }
 
