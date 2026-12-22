@@ -164,7 +164,7 @@ impl Photo {
 
     /// True once the file is written. The observer that sets the flag runs in
     /// the same trigger as the one that saves.
-    fn finished(&mut self, world: &mut World, path: &Path) -> bool {
+    fn finished(&mut self, world: &mut World, path: &Path, known: &mut usize) -> bool {
         self.frames += 1;
         if let Some(saved) = &self.saved {
             return saved.load(Ordering::Acquire);
@@ -176,10 +176,11 @@ impl Photo {
             0
         };
         self.waiting = waiting;
-        let quiet = if waiting == 0 { QUIET } else { STUCK };
-        if self.same < quiet {
+        let settled = waiting == 0 || waiting == *known;
+        if self.same < if settled { QUIET } else { STUCK } {
             return false;
         }
+        *known = waiting;
         let camera = *world
             .query_filtered::<&GlobalTransform, With<PlayerCamera>>()
             .single(world)
@@ -222,6 +223,9 @@ struct Host {
     stills: VecDeque<Still>,
     stage: Stage,
     photo: Option<Photo>,
+    /// Pipelines already waited out in full, so that one which never gets
+    /// built costs the long wait once and not for every picture.
+    known: usize,
     /// Steps recorded, steps asked for, and the last marker photographed.
     done: usize,
     due: usize,
@@ -245,7 +249,7 @@ impl Host {
         self.record(world);
         if let Some(photo) = &mut self.photo {
             let path = self.folder.join(format!("{}.png", photo.name));
-            if !photo.finished(world, &path) {
+            if !photo.finished(world, &path, &mut self.known) {
                 pace(world, 0);
                 return;
             }
@@ -546,6 +550,7 @@ fn private_street_host() {
         stills: stills(site, closed),
         stage: Stage::Opening,
         photo: None,
+        known: 0,
         done: 0,
         due: 0,
         marked: 0,
