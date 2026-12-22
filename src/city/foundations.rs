@@ -26,6 +26,7 @@ mod rebuild;
 mod seating;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
+pub(super) use city_street::terraced_ground;
 pub use city_street::{ROAD, terraced_street};
 pub use houses::{FLOORS, LANDINGS, Place, TERRACED, column, places};
 pub use planning::plan;

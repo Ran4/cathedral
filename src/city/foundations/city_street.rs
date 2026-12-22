@@ -16,7 +16,7 @@ use cathedral_sim::{
     street_surface::{Pad as StreetPad, StreetInput, StreetSurface},
     terrain::{Profile, Terrain},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 /// The support of the street.
 pub const ROAD: SupportId = SupportId(30);
@@ -333,9 +333,14 @@ pub(super) fn deliver<'a>(
 }
 
 /// The ground between the terrace walls, without any height. The river side is straight.
-pub(super) fn terraced_ground(plan: &CityPlan) -> StreetGround {
-    let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
-    StreetGround::terraced(plan, ROAD, ramps, &[]).unwrap_or_else(|e| panic!("{e}"))
+/// It is divided once, for the street here and for the stone that is laid on it.
+pub(in crate::city) fn terraced_ground() -> &'static StreetGround {
+    static GROUND: LazyLock<StreetGround> = LazyLock::new(|| {
+        let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
+        StreetGround::terraced(&city::plan::load(), ROAD, ramps, &[])
+            .unwrap_or_else(|e| panic!("{e}"))
+    });
+    &GROUND
 }
 
 /// The terraced city. The landings of the gate towers are part of the level yards of their
@@ -350,7 +355,8 @@ pub(super) fn terraced<'a>(
     let mut lots = lots.to_vec();
     lots.retain(|lot| !lot.building.id.starts_with("gate_"));
     let height = |q: Xz| terrain.sample(q);
-    let ground = terraced_ground(plan);
+    // The houses put their stations on the walls of a copy.
+    let ground = terraced_ground().clone();
     deliver(plan, &lots, places, ground, terrain, height, yards)
 }
 

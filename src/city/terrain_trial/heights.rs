@@ -8,7 +8,7 @@
 use super::{Profile, Terrain, View, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials,
-    foundations::{FLOORS, LANDINGS, TERRACED, column, places},
+    foundations::{FLOORS, LANDINGS, TERRACED, column, places, terraced_ground},
     plan,
     street_ground::{self, StreetGround},
     wall_ground::stand::{River, river},
@@ -107,14 +107,13 @@ fn sample(field: Terrain, at: Vec2) -> [f32; 3] {
 /// trial steps if they are asked for. No height is part of it, so every profile
 /// has the same one but the terraced city, whose streets end at its walls.
 pub(super) fn streets(profile: Profile) -> &'static StreetGround {
-    static STREETS: [OnceLock<StreetGround>; 2] = [const { OnceLock::new() }; 2];
-    let terraced = profile == Profile::City;
-    STREETS[usize::from(terraced)].get_or_init(|| {
+    static STREETS: OnceLock<StreetGround> = OnceLock::new();
+    if profile == Profile::City {
+        return terraced_ground();
+    }
+    STREETS.get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-        if terraced {
-            return StreetGround::terraced(&city, land, ramps, &[]).unwrap();
-        }
         #[cfg(test)]
         if let Some(which) = crate::terrain_trial::input::steps() {
             let steps = SupportId(28);
