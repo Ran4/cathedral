@@ -5,6 +5,7 @@ use bevy::math::{vec2, vec3};
 use cathedral_sim::street_surface::{Boundary, EdgeRef, Patch, Profile, StreetInput};
 
 mod caps;
+mod corner;
 mod pose;
 mod ring;
 mod slide;
