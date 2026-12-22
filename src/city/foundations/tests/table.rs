@@ -34,7 +34,7 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     };
     assert_eq!(off(GroundProfile::City), 0);
     // Control: on another ground hardly any of them does.
-    assert!(off(GroundProfile::A) > 900);
+    assert!(off(GroundProfile::Flat) > 900);
     for (id, place) in &places {
         assert!(place.landing.abs() <= TRAVEL_M + 1e-6, "{id} {place:?}");
     }

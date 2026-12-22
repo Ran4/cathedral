@@ -104,7 +104,7 @@ fn verify_ledger(full: &WallPlan, cut: &TowerChains) {
 }
 
 #[test]
-fn river_keeps_one_buried_end_and_one_projecting_end_on_all_profiles() {
+fn river_keeps_one_buried_end_and_one_projecting_end_in_both_cities() {
     for profile in PROFILES {
         let full = ring_plan(profile);
         let cut = full.tower_chains(Gate::River).unwrap();
@@ -160,7 +160,7 @@ fn river_keeps_one_buried_end_and_one_projecting_end_on_all_profiles() {
 
 #[test]
 fn reordered_host_keys_reach_both_sides_of_every_river_contact() {
-    let mut full = ring_plan(Model::A);
+    let mut full = ring_plan(Model::City);
     let original = full.tower_chains(Gate::River).unwrap();
     full.masonry.reverse();
     for (i, m) in full.masonry.iter_mut().enumerate() {
@@ -181,7 +181,7 @@ fn reordered_host_keys_reach_both_sides_of_every_river_contact() {
 
 #[test]
 fn stone_includes_the_clear_first_bay_and_keeps_the_sloping_shoulder() {
-    let full = ring_plan(Model::A);
+    let full = ring_plan(Model::City);
     let cut = full.tower_chains(Gate::Stone).unwrap();
     let [a, b] = &cut.chains;
     let end = bay(1, 0, 0);
@@ -198,7 +198,7 @@ fn stone_includes_the_clear_first_bay_and_keeps_the_sloping_shoulder() {
 
 #[test]
 fn harne_changes_axis_and_orders_by_tower_suffix_even_with_shuffled_stones() {
-    let mut full = ring_plan(Model::B);
+    let mut full = ring_plan(Model::City);
     let original = full.tower_chains(Gate::Harne).unwrap();
     full.masonry.reverse();
     full.gates.reverse();
@@ -289,8 +289,8 @@ fn river_patch(model: Model, flip: [bool; 2]) -> (TowerChains, StreetSurface) {
 #[test]
 fn actual_river_patch_owns_every_refined_wall_slot_once_both_ways() {
     for (model, flip) in [
-        (Model::A, [false, false]),
-        (Model::B, [false, true]),
+        (Model::City, [false, false]),
+        (Model::City, [false, true]),
         (Model::Flat, [true, true]),
     ] {
         let (cut, surface) = river_patch(model, flip);
@@ -444,7 +444,7 @@ fn even_a_gap_hidden_inside_the_second_tower_breaks_the_run() {
 
 #[test]
 fn wrong_throat_pair_and_reused_solid_are_not_valid_provenance() {
-    let full = ring_plan(Model::A);
+    let full = ring_plan(Model::City);
     let tower = Part::Flank(Gate::River, 2);
     for other in [Part::Flank(Gate::Stone, 1), bay(5, 0, 1)] {
         let mut wrong = full.clone();
@@ -470,7 +470,7 @@ fn wrong_throat_pair_and_reused_solid_are_not_valid_provenance() {
 
 #[test]
 fn a_rigid_tower_or_one_unlocked_joint_at_a_different_height_is_rejected() {
-    let full = ring_plan(Model::B);
+    let full = ring_plan(Model::City);
     let part = Part::Flank(Gate::River, 1);
     let mut wrong = full.clone();
     let expected = body(&wrong, part).datum[0];

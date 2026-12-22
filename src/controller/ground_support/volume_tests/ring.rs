@@ -163,7 +163,7 @@ fn walk(host: &Host, path: &[(Vec2, f32)], faults: &mut Vec<String>) -> f32 {
 #[test]
 fn the_whole_wall_walk_is_walked_both_ways() {
     let mut faults = Vec::new();
-    for profile in [Land::Flat, Land::A, Land::B] {
+    for profile in [Land::Flat, Land::City] {
         let (plan, fit) = stand::on(profile);
         let host = host(&plan, &fit);
         let parts = stretches(&plan, &fit);
@@ -201,7 +201,7 @@ fn the_whole_wall_walk_is_walked_both_ways() {
 /// body there. If the walk above could pass here as well, it would prove nothing.
 #[test]
 fn one_bay_out_of_line_stops_the_same_walk_from_both_sides() {
-    let (plan, mut fit) = stand::on(Land::A);
+    let (plan, mut fit) = stand::on(Land::City);
     let steepest = Part::Curtain {
         edge: 3,
         run: 1,

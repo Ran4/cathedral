@@ -76,39 +76,30 @@ fn one_rigid_gate_seat_and_one_owner_per_final_interval() {
 
 #[test]
 fn unseated_river_leaf_is_cut_by_the_rise_after_the_tower() {
-    for (model, mm) in [(Model::A, 4.06626), (Model::B, 6.61028)] {
-        let p = prepare(Gate::River, model);
-        let terrain = Terrain::new(model).unwrap();
-        let far = [-337.08, -78.];
-        close((terrain.sample(far).unwrap()[0] - 0.8) * 1000., mm);
-        let bounds = district(Gate::River);
-        let (street, rows) = around(&p, bounds, 1.5, false, |xz| terrain.sample(xz));
-        assert!(matches!(
-            fit(
-                &p,
-                &SurfaceView {
-                    surface: &street,
-                    frontages: &rows
-                }
-            ),
-            Err(WallFault::UnevenFloor {
-                gate: Gate::River,
-                ..
-            })
-        ));
-        let (out, locked) = approach(Gate::River, model);
-        assert_eq!(
-            locked.point_on(STREET, far).unwrap().world_y,
-            out.gates[0].datum_y as f64
-        );
-        assert!(
-            out.gates[0]
-                .floor(&locked, square([-336., -88.], 0.4))
-                .unwrap()
-                .max_y
-                > 0.8
-        );
-    }
+    let p = prepare(Gate::River, Model::City);
+    let terrain = Terrain::new(Model::City).unwrap();
+    let far = [-337.08, -78.];
+    close((terrain.sample(far).unwrap()[0] - 0.8) * 1000., 2.74354);
+    let bounds = district(Gate::River);
+    let (street, rows) = around(&p, bounds, 1.5, false, |xz| terrain.sample(xz));
+    assert!(matches!(
+        fit(
+            &p,
+            &SurfaceView {
+                surface: &street,
+                frontages: &rows
+            }
+        ),
+        Err(WallFault::UnevenFloor {
+            gate: Gate::River,
+            ..
+        })
+    ));
+    let (out, locked) = approach(Gate::River, Model::City);
+    let level = f64::from(out.gates[0].datum_y);
+    assert_eq!(locked.point_on(STREET, far).unwrap().world_y, level);
+    let beyond = out.gates[0].floor(&locked, square([-336., -88.], 0.4));
+    assert!(beyond.unwrap().max_y > level);
 }
 
 fn one_box() -> WallPlan {
@@ -584,7 +575,7 @@ fn the_shed_gap_connects_the_landward_strip_to_river_28_and_29() {
 
 #[test]
 fn the_dry_apron_is_one_support_at_minus_366_in_both_directions() {
-    let terrain = Terrain::new(Model::A).unwrap();
+    let terrain = Terrain::new(Model::City).unwrap();
     let r = GateRequest {
         lane: Some([-96.625, -92.625]),
         ..request(Gate::River)
@@ -621,7 +612,7 @@ fn the_dry_apron_is_one_support_at_minus_366_in_both_directions() {
     assert!(section.parts.len() > 2);
     for &id in &section.corners {
         let [x, y, z] = street.vertices()[id as usize];
-        assert_eq!([x, y], [-366., 0.8]);
+        assert_eq!([x, y], [-366., gate.seat.world_y as f32]);
         assert!((-96.625..=-92.625).contains(&z));
     }
     for part in &section.parts {
