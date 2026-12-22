@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 from numba import njit
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -47,6 +48,13 @@ BUTTRESSES = ROOT / "scripts/terrain/buttresses.tsv"
 SQUARES, CORNER = (726, 832), (-368, -484)
 
 WALL_HALF_M = 0.25
+# The stone of a wall goes on past its line by as much as this to meet a house or
+# another wall.
+MEETS_M = 0.5
+# The heap at Three-Curb stands in one of these places at a time and stops nobody:
+# COURTS in src/city/dung_heap.rs. Its tests keep every lane, as wide as it is, 1.65 m
+# from the middle.
+HEAPS, HEAP_M = [(-98.83, 119.72), (-103.77, 129.87), (-84.75, 128.60)], 1.7
 # A higher step between two cells beside each other is not for feet.
 STEP_M = 0.22
 # Nobody chooses to stand where it is steeper than this.
@@ -57,6 +65,9 @@ AGAIN_M = 12.0
 # thirty metres on top.
 TIMES, SLACK_M = 1.5, 30.0
 LANE_M = 4.0
+# How many of the nodes nearest as the crow flies NavData::street_connector tries, and
+# how far away one may be over the ground. The connector itself may walk 30 m.
+TRIED, REACH_M = 16, 27.0
 
 
 def log(message):
@@ -139,11 +150,37 @@ def buttresses():
     return [list(zip(row[::2], row[1::2])) for row in rows]
 
 
-def closed_ground(grid, ground, y):
-    """Where a body cannot be, and where nobody should stand."""
+def stone(grid, walls, open_):
+    """The lines of the walls, each as far as its stone goes."""
+    longer = []
+    for k, wall in enumerate(walls):
+        line = [tuple(p) for p in wall]
+        for end, before in (0, 1), (-1, -2):
+            run = math.dist(line[end], line[before])
+            past = tuple(p + (p - q) * MEETS_M / run for p, q in zip(line[end], line[before]))
+            others = [part for n, other in enumerate(walls) if n != k for part in zip(other, other[1:])]
+            if any(not open_[grid.cell(*p)] or min(beside_line(p, *part) for part in others) < MEETS_M
+                   for p in (line[end], past)):
+                line[end] = past
+        longer.append(line)
+    return longer
+
+
+def beside_line(p, a, b):
+    run = [b[0] - a[0], b[1] - a[1]]
+    t = ((p[0] - a[0]) * run[0] + (p[1] - a[1]) * run[1]) / (run[0]**2 + run[1]**2)
+    t = min(1.0, max(0.0, t))
+    return math.hypot(p[0] - a[0] - t * run[0], p[1] - a[1] - t * run[1])
+
+
+def closed_ground(grid, ground, y, open_):
+    """Where a body cannot be, and where nobody should stand, of what is open in the
+    level city."""
     closed, taken = np.zeros((2, grid.h, grid.w), bool)
     margin = STANDING_COLLISION_CLEARANCE - AGENT_RADIUS
-    solids = [(wall, WALL_HALF_M, False) for wall in ground.walls] + [(b, 0.0, True) for b in buttresses()]
+    solids = [(wall, WALL_HALF_M, False) for wall in stone(grid, ground.walls, open_)]
+    solids += [(b, 0.0, True) for b in buttresses()]
+    solids += [([(x, z), (x + 0.01, z)], HEAP_M, False) for x, z in HEAPS]
     for outline, half, outlined in solids:
         for mask, more in (closed, 0.0), (taken, margin):
             box, hit = near(grid, outline, half + AGENT_RADIUS + more, outlined)
@@ -346,7 +383,8 @@ class Graph:
         r, c = self.surface.grid.cell(x, z)
         r0, c0 = max(0, r - 12), max(0, c - 12)
         cells = np.argwhere(self.surface.main[r0:r + 13, c0:c + 13]) + (r0, c0)
-        places = sorted((math.dist((x, z), p), p) for p in (self.surface.grid.world(*cell) for cell in cells))
+        places = {self.surface.grid.world(*cell) for cell in cells} - set(self.nodes)
+        places = sorted((math.dist((x, z), p), p) for p in places)
         ways = self.surface.ways
         place = next((p for _, p in places if not any(between(way, x, z, *p) for way in ways)), None)
         if place:
@@ -359,6 +397,7 @@ def lay_again(doc, graph):
     roofs = json.loads((WORLD / "shelters.json").read_text())["shelters"]
     pinned = {d["node"] for d in doc["places"] + doc["sites"] + doc["doors"]} | {graph.start}
     pinned |= {roof["route_node"] for roof in roofs}
+    pinned |= {ward["node"] for ward in json.loads((WORLD / "places.json").read_text())["wards"]}
     is_open = lambda n: segment_exact(graph.surface, graph.nodes[n], graph.nodes[n])
     kept, broken, moved = [], [], {}
     for n in range(doc["endpoint_nodes"]):
@@ -440,6 +479,33 @@ def see_rooms(graph):
         log(f"a node at {way[-1]} for {room['id']}")
 
 
+def reach_everywhere(graph):
+    """Whoever stands off the graph walks to one of the nodes nearest as the crow flies.
+    Beside a wall all of those can lie past it, so give such a place a node of its own."""
+    grid, main = graph.surface.grid, graph.surface.main
+    r, c = (v.ravel() for v in np.mgrid[0:grid.h:2, 0:grid.w:2])
+    r, c = r[main[r, c]], c[main[r, c]]
+    places = np.stack([grid.x0 + (c + 0.5) * CELL, grid.z0 + (r + 0.5) * CELL], 1)
+    added = 0
+    while True:
+        far, whose = _spread(main, np.array([grid.cell(*p) for p in graph.nodes]))
+        _, tried = cKDTree(np.array(graph.nodes)).query(places, TRIED)
+        lost = np.zeros((grid.h // 2 + 1, grid.w // 2 + 1), bool)
+        lost[r // 2, c // 2] = ~((tried == whose[r, c][:, None]).any(1) & (far[r, c] <= REACH_M))
+        parts, count = ndimage.label(lost, np.ones((3, 3)))
+        if not count:
+            log(f"nodes added where all the nearest lie past a wall: {added}")
+            return
+        for k in range(1, count + 1):
+            cells = np.argwhere(parts == k) * 2
+            middle = cells[((cells - cells.mean(0))**2).sum(1).argmin()]
+            place, n = grid.world(*middle), int(whose[tuple(middle)])
+            way = shortest(graph.surface, graph.nodes[n], place, far[tuple(middle)] * 1.1 + 1)
+            graph.nodes.append(place)
+            graph.lay(n, len(graph.nodes) - 1, way)
+            added += 1
+
+
 def use_up(graph, lost):
     """Put every node that is left over in the middle of a long link, so that no
     walk can begin at a node that leads nowhere."""
@@ -450,7 +516,7 @@ def use_up(graph, lost):
         graph.nodes[n] = tuple(round((u + v) / 2, 8) for u, v in zip(graph.nodes[a], graph.nodes[b]))
         for end in a, b:
             heapq.heappush(longest, (run / 2, *sorted((end, n))))
-    graph.edges = [(a, b) for _, a, b in longest]
+    graph.edges, graph.spare = [(a, b) for _, a, b in longest], []
     if lost:
         log(f"nodes left over, now in the middle of a link: {len(lost)}")
 
@@ -461,11 +527,12 @@ def bake():
     grid = Grid(plan)
     ground = Ground(TERRAIN, SQUARES, CORNER)
     y = heights(ground, grid)
-    closed, taken, bare = closed_ground(grid, ground, y)
+    level = {nave: build_walkable(plan, grid, nave=nave) for nave in (False, True)}
+    closed, taken, bare = closed_ground(grid, ground, y, level[False])
     forecourt = grid.cell(*doc["nodes"][doc["reference"]["forecourt"]])
 
     def surface(nave):
-        free = build_walkable(plan, grid, nave=nave) & ~closed
+        free = level[nave] & ~closed
         parts, _ = ndimage.label(free)
         main = parts == parts[forecourt]
         log(f"open to a body: {main.sum() * CELL**2 / 1e4:.1f} ha, cut off {(free & ~main).sum() * CELL**2:.0f} m2")
@@ -479,6 +546,7 @@ def bake():
     pinned = lay_again(doc, graph)
     use_up(graph, mend(doc, graph, pinned))
     see_rooms(graph)
+    reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]
     assert not astray, astray
 
