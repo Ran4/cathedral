@@ -324,6 +324,36 @@ fn a_gate_with_two_different_towers_is_refused() {
     );
 }
 
+/// The town asks for River Gate before it has a ring. In another place there its
+/// leaves would hang beside their own towers.
+#[test]
+fn river_gate_alone_stands_where_the_ring_has_it() {
+    for model in PROFILES {
+        let river = stand::river(city(), &Terrain::new(model).unwrap());
+        let (plan, _) = stand::on(model);
+        let ring = plan.gates.iter().find(|g| g.gate == Gate::River).unwrap();
+        let (alone, there) = (river.gate, ring.barrier.unwrap());
+        assert_eq!(alone.bottom_y, if model == Model::Flat { 0. } else { 0.8 });
+        assert_eq!(alone.hinges(), there.hinges());
+        assert_eq!(alone.center(), there.center());
+        assert_eq!(alone.half_size(), there.half_size());
+        let heights = |b: Barrier| b.bar.map(|bar| [bar.x, bar.locked_y, bar.raised_y]);
+        assert_eq!(heights(alone), heights(there));
+
+        // Both towers and all of the swing are on the level ground.
+        let [lo, hi] = river.plate;
+        let level = |[x, z]: Xz| {
+            let at = Vec2::new(x as f32, z as f32);
+            at.cmpge(lo).all() && at.cmple(hi).all()
+        };
+        let river_tower = |m: &&Masonry| matches!(m.part, Part::Flank(Gate::River, _));
+        let towers: Vec<_> = plan.masonry.iter().filter(river_tower).collect();
+        assert_eq!(towers.len(), 2);
+        assert!(towers.iter().all(|m| m.outline.into_iter().all(level)));
+        assert!(alone.floor().corners().into_iter().all(level));
+    }
+}
+
 #[derive(Resource)]
 struct Land(Model);
 

@@ -34,9 +34,10 @@ mod microphone;
 mod pigeons;
 mod sound;
 mod speech;
-#[cfg(test)]
-pub(crate) mod support_pose;
 pub(crate) mod targeting;
+
+#[cfg(test)]
+pub(crate) use body::lanterns::hang_for_pictures;
 
 use bevy::audio::AddAudioSource;
 use bevy::ecs::system::SystemParam;

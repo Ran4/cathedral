@@ -137,6 +137,18 @@ pub(super) fn trial_lift(trial: Option<&super::terrain_trial::View>) -> f32 {
     trial.map_or(0., |view| view.town_lift("named_copp_shop"))
 }
 
+/// What begins at the ground goes down into it in a lifted town, where the soil
+/// slopes and is drawn a little lower than the heights.
+#[cfg(test)]
+pub(super) fn trial_foot(trial: Option<&super::terrain_trial::View>, min: Vec3) -> Vec3 {
+    const DEEP_M: f32 = 0.6;
+    if min.y == 0. && trial_lift(trial) > 0. {
+        min.with_y(-DEEP_M)
+    } else {
+        min
+    }
+}
+
 /// What stands on ground of its own, as ranges of x and z: the four walls that
 /// close the court, the loading stone, the lower beam and the writer's desk.
 #[cfg(test)]
@@ -547,6 +559,8 @@ pub(super) fn build_tallage(
     let lift = trial_lift(trial);
     for (min, max) in tallage_solids() {
         #[cfg(test)]
+        let min = trial_foot(trial, min);
+        #[cfg(test)]
         let [min, max] =
             [min, max].map(|p| p + Vec3::Y * own_ground(trial, (min, max)).unwrap_or(lift));
         collision_world.add_box(min, max);
@@ -558,6 +572,8 @@ pub(super) fn build_tallage(
     let mut batches = BTreeMap::<Stuff, MeshData>::new();
     for block in solid_blocks().into_iter().chain(DRESSING.iter().copied()) {
         let (min, max) = corners(block);
+        #[cfg(test)]
+        let min = trial_foot(trial, min);
         let mesh = batches.entry(block.0).or_default();
         #[cfg(test)]
         let first = mesh.positions.len();

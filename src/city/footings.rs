@@ -3,8 +3,8 @@
 //! base of fieldstone goes down to it, the foot of the street door follows the
 //! landing outside, and a window the ground comes too near is walled up.
 //!
-//! All heights here count from the base of the shell. On level ground nothing
-//! changes.
+//! All heights here count from the base of the shell. The level city of today
+//! has no lifts, and nothing changes there.
 
 use super::{
     Building, FacadeOpening, MeshData, OpeningKind, building_verticals, gate_fires, grime_shade,
@@ -13,7 +13,7 @@ use super::{
 use bevy::prelude::*;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// Least wall between the ground and a window.
 const UNDER_WINDOW: f32 = 0.60;
@@ -37,8 +37,8 @@ pub(super) struct Foot<'a> {
     building: &'a Building,
     lift: f32,
     ground: &'a dyn Fn(Vec2) -> f32,
-    /// For each wall, distances along it with the ground there. Empty for a
-    /// house on level ground and for a shell raised on piers or other rooms.
+    /// For each wall, distances along it with the ground there. Empty in the
+    /// level city and for a shell raised on piers or other rooms.
     walls: Vec<Vec<[f32; 2]>>,
 }
 
@@ -68,7 +68,10 @@ impl<'a> Foot<'a> {
                     .collect()
             })
             .collect();
-        if walls.iter().flatten().any(|[_, land]| land.abs() > LEVEL) {
+        // A lifted house goes into the ground where that is level too. The land
+        // is drawn a little lower than the heights here and has a hole under
+        // the house, so a wall that ends at the ground lets the sky in.
+        if lift != 0.0 || walls.iter().flatten().any(|[_, land]| land.abs() > LEVEL) {
             foot.walls = walls;
         }
         foot

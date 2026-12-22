@@ -11,11 +11,10 @@ use std::f32::consts::PI;
 
 use super::super::{
     CityMaterials, CityMeshes, MeshData, gates, spawn_batch, spawn_box_named, spawn_mesh_named,
-    terrain_binding::STREET,
 };
 use super::{
-    Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, WallFault,
-    WallFit, WallInput, WallPlan, Xz,
+    Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, SupportId,
+    WallFault, WallFit, WallInput, WallPlan, Xz,
 };
 use crate::controller::CollisionWorld;
 
@@ -23,6 +22,8 @@ use crate::controller::CollisionWorld;
 /// kerbs of the finished ground keep within 0.25 m of the terrain.
 pub(crate) const FOOT_M: f32 = 0.4;
 const STEP_M: f64 = 0.5;
+/// The street through every gate.
+const STREET: SupportId = SupportId(1);
 
 /// A stone face from its foot in the ground to the walk or the eaves.
 #[derive(Clone, Copy, Debug)]
@@ -32,7 +33,7 @@ pub(crate) struct Skirt {
     pub top: [[f32; 3]; 2],
 }
 
-/// Keys on the base the River host already uses, which keeps its own four.
+/// Every solid of the ring has a key of its own from here on.
 fn key(part: Part) -> Option<SolidId> {
     let place = |gate| {
         0x20 * match gate {
@@ -97,6 +98,34 @@ pub(in crate::city) fn ring(
         let y = seat.map_or_else(|| ground(flat(at)), |&(_, y)| y);
         Some([f64::from(y), 0., 0.])
     })
+}
+
+/// River Gate alone. The town asks for it before there is any street, which has
+/// to be level where the leaves swing.
+#[derive(Clone, Copy)]
+pub(crate) struct River {
+    pub gate: Barrier,
+    /// The level ground below the towers and the leaves, as two opposite
+    /// corners.
+    pub plate: [Vec2; 2],
+}
+
+/// The gate stands as high as the terrain at its middle.
+pub(in crate::city) fn river(city: &CityPlan, field: &Terrain) -> River {
+    let requests = [request(Gate::River)];
+    let input = WallInput {
+        city,
+        gates: &requests,
+        ring: false,
+        solid_id: &key,
+    };
+    let plan = super::plan(&input, |at| field.sample(at)).unwrap_or_else(|e| panic!("{e}"));
+    let gate = &plan.gates[0];
+    let plate = Rect::bounds(&gate.seat.ring_xz);
+    River {
+        gate: gate.barrier.expect("the leaves of River Gate"),
+        plate: [plate.min, plate.max].map(flat),
+    }
 }
 
 /// Take every stone from the crown to below the lowest ground around it. The

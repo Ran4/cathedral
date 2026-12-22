@@ -40,9 +40,7 @@ pub(in crate::city) fn extend_ground(
         collision.add_box(vec3(a, -1.2, c), vec3(b, 0., d));
     }
     #[cfg(test)]
-    let town = trial.filter(|view| view.is_town());
-    #[cfg(test)]
-    if let Some(view) = town {
+    if let Some(view) = trial {
         skirt = beyond(view);
     }
     spawn_batch(
@@ -63,7 +61,7 @@ pub(in crate::city) fn extend_ground(
                 road,
                 side,
                 #[cfg(test)]
-                town.is_some(),
+                trial.is_some(),
             );
             // Leave a break facing the reserved mill site, all the
             // way down to the trestle as seen from West Approach.
@@ -77,7 +75,7 @@ pub(in crate::city) fn extend_ground(
         }
     }
     #[cfg(test)]
-    if let Some(view) = town {
+    if let Some(view) = trial {
         super::follow(view, &mut lanes);
         super::follow(view, &mut banks);
     }
@@ -119,6 +117,8 @@ fn beyond(view: &View) -> MeshData {
         let first = sheet.positions.len() as u32;
         let width = zs.len() as u32;
         for &x in xs {
+            // The river's own bank begins at the bare height of the land.
+            let soil = if x == BANK_X { 0. } else { SOIL };
             for &z in zs {
                 let at = Vec2::new(x, z);
                 let rise = |d: Vec2| {
@@ -129,7 +129,7 @@ fn beyond(view: &View) -> MeshData {
                     (view.ground(at + d) - view.ground(back)) * 2.
                 };
                 let normal = vec3(-rise(Vec2::X * 0.25), 1., -rise(Vec2::Y * 0.25));
-                sheet.vertex(vec3(x, SOIL + view.ground(at), z), normal, at / 9.);
+                sheet.vertex(vec3(x, soil + view.ground(at), z), normal, at / 9.);
             }
         }
         for i in 1..xs.len() as u32 {
@@ -174,15 +174,27 @@ fn the_land_beyond_leaves_the_river_its_own_country() {
     }
 }
 
-/// A broad quad in narrow ones side by side, or its middle would pass through
-/// the hills.
+/// A broad quad in small ones, or the hills would pass through its middle. It
+/// lies 17 mm above the soil. Beyond the plan the land is level outwards, so
+/// there it only has to be narrow.
 #[cfg(test)]
-fn narrow(mesh: &mut MeshData, [a, b, c, d]: [Vec3; 4]) {
-    let pieces = (a.distance(b) / 4.).ceil() as u32;
-    for i in 0..pieces {
-        let [s, t] = [i, i + 1].map(|i| i as f32 / pieces as f32);
-        let p = [a.lerp(b, s), a.lerp(b, t), d.lerp(c, t), d.lerp(c, s)];
-        mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
+fn divide(mesh: &mut MeshData, [a, b, c, d]: [Vec3; 4]) {
+    const PIECE: f32 = 2.;
+    let hilly = [a, b, c, d]
+        .iter()
+        .any(|p| p.x < GROUND_MAX_X && (GROUND_MIN_Z..GROUND_MAX_Z).contains(&p.z));
+    let count = |length: f32| (length / PIECE).ceil() as u32;
+    let across = count(a.distance(b));
+    let along = if hilly { count(a.distance(d)) } else { 1 };
+    let at = |i: u32, j: u32| {
+        let (s, t) = (i as f32 / across as f32, j as f32 / along as f32);
+        a.lerp(b, s).lerp(d.lerp(c, s), t)
+    };
+    for i in 0..across {
+        for j in 0..along {
+            let p = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
+        }
     }
 }
 
@@ -274,7 +286,7 @@ fn outfields(mesh: &mut MeshData, road: Road, side: f32, #[cfg(test)] town: bool
             mesh.set_brush((tint * (0.94 + 0.06 * (j as f32 * 0.5).sin())).to_array());
             #[cfg(test)]
             if town {
-                narrow(mesh, p);
+                divide(mesh, p);
                 a = b;
                 continue;
             }

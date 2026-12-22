@@ -282,7 +282,7 @@ fn centre(r: Rect) -> [f32; 2] {
 }
 
 /// One rigid shift per shed. The highest *delivered* dry contact seats a
-/// horizontal sill, and shorter or longer foundation faces meet the rest.
+/// horizontal sill, and the stone below it goes down to the footing.
 pub(super) fn place(
     plan: &QuayPlan,
     surface: &StreetSurface,

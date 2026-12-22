@@ -149,23 +149,15 @@ fn boards(
     Ok(())
 }
 
-// In increasing XZ winding, the wall's exterior is Y cross (b-a).
-// A foundation taper may have exactly one exposed triangle.
+// In increasing XZ winding, the wall's exterior is Y cross (b-a). Every wall
+// ends above its foot.
 fn wall(mesh: &mut MeshData, a: Vec3, b: Vec3, top_a: f32, top_b: f32) {
     let c = a.with_y(top_a);
     let d = b.with_y(top_b);
     let direction = Vec3::new(b.x - a.x, 0., b.z - a.z).normalize();
     let uv = |q: Vec3| Vec2::new(q.dot(direction), q.y) / 2.4;
-    if top_a > a.y && top_b > b.y {
-        let v = [a, c, d, b];
-        mesh.quad(v, Vec3::Y.cross(direction), v.map(uv));
-    } else if top_a > a.y {
-        let v = [a, c, b];
-        mesh.triangle(v, v.map(uv), false);
-    } else if top_b > b.y {
-        let v = [a, d, b];
-        mesh.triangle(v, v.map(uv), false);
-    }
+    let v = [a, c, d, b];
+    mesh.quad(v, Vec3::Y.cross(direction), v.map(uv));
 }
 
 fn fascia(
@@ -217,8 +209,11 @@ fn fascia(
                 );
             }
             layout::Owner::Fixed(Part::Shed(n)) => {
+                // The foot goes on below the ground, like the bank's. A host
+                // may draw its soil a little lower than the surface.
                 let base = bases[&n];
-                wall(stone, a, b, base, base);
+                let foot = plan.footing_y;
+                wall(stone, a.with_y(foot), b.with_y(foot), base, base);
             }
             _ => unreachable!("no other assigned shorelines"),
         }

@@ -335,6 +335,31 @@ fn ox_lamp(
     }
 }
 
+/// The private picture host has no cast. Hang the same lanterns where a hand
+/// would hold them, and light the one that the regulars at the Ox drink under.
+#[cfg(test)]
+pub(crate) fn hang_for_pictures(app: &mut App, grips: Vec<Vec3>) {
+    app.insert_resource(super::super::hands::OxDrinkers([true; 2]))
+        .add_systems(
+            Startup,
+            (
+                setup,
+                move |mut commands: Commands, assets: Res<LanternAssets>| {
+                    for &grip in &grips {
+                        let frame = hang(&mut commands, &assets, Transform::from_translation(grip));
+                        commands.spawn((
+                            point(1.0),
+                            Transform::from_translation(WICK),
+                            ChildOf(frame),
+                        ));
+                    }
+                },
+            )
+                .chain(),
+        )
+        .add_systems(PostUpdate, ox_lamp);
+}
+
 fn sync(
     mut commands: Commands,
     assets: Res<LanternAssets>,

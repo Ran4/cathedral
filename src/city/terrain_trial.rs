@@ -1,285 +1,50 @@
-//! Host-side delivery for the River trial and its private renderer. No regional default,
-//! permanent support ids, save changes or street-graph edits.
+//! The whole city on one of the three terrains, for the private picture host and
+//! its tests. None of it is compiled into the game a player starts.
 
-use super::{CityPlan, foundations as f, gates, plan, terrain_binding, wall_ground as w};
+use super::{gates, plan, wall_ground as w};
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 use bevy::prelude::*;
 use cathedral_sim::{
     NavData, Office, WorldClock,
-    street_surface::{StreetSurface, Xz},
     terrain::{Profile, Terrain},
 };
 
 mod heights;
+mod hill;
 mod land;
+mod light;
 pub(super) mod parcels;
-mod patches;
 pub(super) mod props;
 mod render;
-mod row;
-mod seats;
 
 pub(super) use heights::BANK_X;
+pub(super) use light::{light, wall_bottom};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Scope {
-    Control,
-    Display,
-}
-pub(crate) const STREET: cathedral_sim::street_surface::SupportId = terrain_binding::STREET;
-pub(crate) const BALCONY: u32 = 0x3000_0082;
-
-// A named solid with its original XZ footprint. The closure from the
-// foundation to the original shell may extend down, never out into the lane.
-pub(crate) struct Shell {
-    pub id: u32,
-    pub polygon: Vec<Vec2>,
-    pub lift: f32,
-    pub bottom: f32,
-}
-
-// The thresholds and wall strips here have already been placed in world
-// coordinates. A consumer of the display geometry must not add the lift again.
-pub(super) struct Frontage {
-    pub building: String,
-    pub solid: u32,
-    pub datum_y: f64,
-    pub threshold: super::home_doors::Threshold,
-    pub fit: f::FoundationFit,
-}
-
-pub(super) struct Delivery {
-    pub site: Site,
-    pub top: super::terrain_mesh::TerrainMesh,
-    pub entrances: Vec<Frontage>,
-    pub neighbours: Vec<Frontage>,
-}
-impl Delivery {
-    pub fn houses(&self) -> impl Iterator<Item = &Frontage> {
-        self.entrances.iter().chain(&self.neighbours)
-    }
-}
-
-/// The trial process uses exactly one profile. Once built, both controller and
-/// renderer hold the same immutable surface, even during startup systems.
+/// A process has one terrain and one position of the gate. Every builder and
+/// every later system asks the same one.
 #[derive(Resource)]
 pub(crate) struct View {
     pub(crate) closed: bool,
+    profile: Profile,
+    /// The gate and the level ground it stands on.
+    pub(crate) river: w::stand::River,
+    /// The household register of a live city, which has no engine here.
     pub(super) nav: NavData,
-    delivery: &'static Delivery,
-    mask: render::Mask,
-    /// Only the whole city has these. See [`View::town`].
-    heights: Option<heights::Heights>,
-}
-
-impl View {
-    pub(crate) fn new(profile: Profile, closed: bool) -> Self {
-        use std::sync::OnceLock;
-        static N: OnceLock<Delivery> = OnceLock::new();
-        static A: OnceLock<Delivery> = OnceLock::new();
-        static B: OnceLock<Delivery> = OnceLock::new();
-        let nav = navigation();
-        let data = match profile {
-            Profile::Flat => &N,
-            Profile::A => &A,
-            Profile::B => &B,
-        };
-        let delivery = data.get_or_init(|| display(profile, &nav));
-        // Doors use the same validated household register as a live city;
-        // the street construction above uses the unextended 03 graph.
-        let nav = nav.with_rooms(cathedral_sim::rooms::ROOMS_JSON).unwrap();
-        let mask = render::Mask::from_site(&delivery.site);
-        assert_eq!(delivery.site.scope, Scope::Display);
-        assert_eq!(delivery.houses().count(), 14);
-        Self {
-            closed,
-            nav,
-            delivery,
-            mask,
-            heights: None,
-        }
-    }
-    pub(crate) fn site(&self) -> &'static Site {
-        &self.delivery.site
-    }
-    pub(super) fn house(&self, id: &str) -> Option<&Frontage> {
-        self.delivery.houses().find(|h| h.building == id)
-    }
-    pub(super) fn lift(&self, id: &str) -> Option<f32> {
-        if matches!(id, "gate_river_1" | "gate_river_2") {
-            return Some(self.site().gate.bottom_y);
-        }
-        if let Some(town) = &self.heights {
-            return Some(town.lift(id));
-        }
-        self.house(id).map(|h| h.datum_y as f32)
-    }
-}
-
-pub(crate) struct Site {
-    pub scope: Scope,
-    pub street: StreetSurface,
-    pub shells: Vec<Shell>,
-    pub gate: w::Barrier,
-    /// The gate's level plate, towers included, as its two extreme corners.
-    pub plate: [Vec2; 2],
-    pub store: w::SolidFit,
-    pub balcony: [Vec3; 2],
-    pub balcony_lift: f32,
-    pub ground_box: [Vec3; 2],
-    pub profile: Profile,
-}
-
-fn portal(plan: &CityPlan, field: &Terrain, nav: &NavData) -> w::WallPlan {
-    use w::{Gate::River, Part};
-    let c = nav.node_xz(28)[1];
-    let request = w::GateRequest {
-        gate: River,
-        support: STREET,
-        pad_id: 28,
-        blend_m: 5.0,
-        lane: Some([c - 2., c + 2.]),
-    };
-    let p = w::plan(
-        &w::WallInput {
-            city: plan,
-            gates: &[request],
-            ring: false,
-            solid_id: &|part| {
-                Some(w::SolidId(match part {
-                    Part::Flank(River, n) => 0x4000_0000 + u64::from(n),
-                    Part::Store(River) => 0x4000_0010,
-                    Part::Barrier(River) => 0x4000_0011,
-                    _ => return None,
-                }))
-            },
-        },
-        |q| field.sample(q),
-    )
-    .expect("River lane between actual tower and wall solids");
-    assert_eq!(p.gates.len(), 1);
-    let ends = p.gates[0].approaches().unwrap();
-    assert_eq!(ends.outside, [[-366., -96.625], [-366., -92.625]]);
-    eprintln!(
-        "M2_PORTAL {:?} y={} lane_only=true",
-        ends, p.gates[0].seat.world_y
-    );
-    p
-}
-
-pub(crate) fn original_barrier(closed: bool) -> (DynamicBarrier, Transform) {
-    let field = Terrain::new(Profile::Flat).unwrap();
-    let wall = portal(&plan::load(), &field, &navigation());
-    barrier(closed, wall.gates[0].barrier.unwrap())
-}
-
-pub(crate) fn original_margin() -> super::CutMarginProfile {
-    super::cut_margin_profile(&plan::load())
+    heights: heights::Heights,
 }
 
 pub(crate) fn navigation() -> NavData {
-    terrain_binding::streets()
+    NavData::from_parts(
+        include_str!("../../assets/world/navigation.json"),
+        include_bytes!("../../assets/world/navigation.bin"),
+    )
+    .expect("committed city navigation")
 }
 
-pub(crate) fn build(profile: Profile, nav: &NavData, with_1043: bool) -> Site {
-    assemble(profile, nav, with_1043).site
-}
-
-pub(super) fn assemble(profile: Profile, nav: &NavData, with_1043: bool) -> Delivery {
-    assemble_for(profile, nav, Scope::Control, with_1043)
-}
-pub(super) fn display(profile: Profile, nav: &NavData) -> Delivery {
-    assemble_for(profile, nav, Scope::Display, false)
-}
-fn assemble_for(profile: Profile, nav: &NavData, scope: Scope, with_1043: bool) -> Delivery {
-    let city = plan::load();
-    let field = Terrain::new(profile).unwrap();
-    let wall = portal(&city, &field, nav);
-    let river = &wall.gates[0];
-    let gate = river.barrier.unwrap();
-    let store = river.store.unwrap();
-    assert_eq!(gate.bottom_y, river.seat.world_y as f32);
-    assert_eq!(
-        gate.bottom_y,
-        if profile == Profile::Flat { 0. } else { 0.8 }
-    );
-    let mut addresses = seats::prepare(&city, nav, profile, &field, with_1043);
-    if scope == Scope::Display {
-        row::append_neighbours(&city, nav, &field, &mut addresses);
-    }
-    let (street, top) = patches::assemble(&city, nav, profile, &addresses.plans, scope, river);
-    // This first delivery proves the straight approach, not the lateral
-    // extent of both moving leaves or the whole city-wall ring.
-    let section = river.approaches().unwrap();
-    assert_eq!(section.inside, [[-337., -96.625], [-337., -92.625]]);
-    for i in 0..=116 {
-        for j in 0..=16 {
-            let at = [
-                section.outside[0][0] + 0.25 * f64::from(i),
-                section.outside[0][1] + 0.25 * f64::from(j),
-            ];
-            let hit = street
-                .point_on(STREET, at)
-                .unwrap_or_else(|| panic!("River gap {at:?}"));
-            assert_eq!(
-                hit.world_y,
-                f64::from(gate.bottom_y),
-                "River grade at {at:?}"
-            );
-        }
-    }
-    let balcony = seats::balcony(&city);
-    let balcony_lift = addresses
-        .plans
-        .iter()
-        .find(|h| h.building == "omb_f0082")
-        .unwrap()
-        .datum_y as f32;
-    let (mut shells, entrances, neighbours) = seats::fit(
-        &city, nav, &field, &street, addresses, balcony, scope, profile,
-    );
-    assert_eq!(entrances.len(), if with_1043 { 3 } else { 2 });
-    for tower in &wall.masonry {
-        shells.push(Shell {
-            id: u32::try_from(tower.solid.0).unwrap(),
-            polygon: tower
-                .footprint
-                .iter()
-                .map(|[x, z]| Vec2::new(*x as f32, *z as f32))
-                .collect(),
-            lift: gate.bottom_y,
-            bottom: gate.bottom_y,
-        });
-    }
-    let ring = river
-        .seat
-        .ring_xz
-        .map(|[x, z]| Vec2::new(x as f32, z as f32));
-    let plate = [
-        ring.into_iter().fold(Vec2::INFINITY, Vec2::min),
-        ring.into_iter().fold(Vec2::NEG_INFINITY, Vec2::max),
-    ];
-    let site = Site {
-        scope,
-        street,
-        shells,
-        gate,
-        plate,
-        store,
-        balcony,
-        balcony_lift,
-        profile,
-        ground_box: [
-            Vec3::new(super::GROUND_MIN_X, -1.2, super::GROUND_MIN_Z),
-            Vec3::new(super::GROUND_MAX_X, 0., super::GROUND_MAX_Z),
-        ],
-    };
-    Delivery {
-        site,
-        top,
-        entrances,
-        neighbours,
-    }
+/// The barrier of River Gate on the level city.
+pub(crate) fn original_barrier(closed: bool) -> (DynamicBarrier, Transform) {
+    let field = Terrain::new(Profile::Flat).unwrap();
+    barrier(closed, w::stand::river(&plan::load(), &field).gate)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -335,7 +100,7 @@ fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
     for profile in [Profile::Flat, Profile::A, Profile::B] {
         for closed in [false, true] {
             let mut app = App::new();
-            let view = View::new(profile, closed);
+            let view = View::town(profile, closed);
             let lift = if matches!(profile, Profile::Flat) {
                 0.0
             } else {
@@ -395,23 +160,30 @@ fn built(view: View) -> App {
 }
 
 fn whole_city(profile: Profile, closed: bool) {
-    let view = View::new(profile, closed);
-    let lift = view.site().gate.bottom_y;
-    let mut app = built(view);
+    let mut app = built(View::town(profile, closed));
     let first = app.world().resource::<Settled>().0;
     app.update();
     let now = read_gate(app.world_mut());
     assert_eq!(first, now);
     assert_eq!(now.blocked, closed);
-    // The fire stands on the same paving as the gate, and only this one moved.
+    // Both fires stand equally high over the paving at their own gate.
     let world = app.world_mut();
     let fires = world
         .query::<(&Name, &Transform)>()
         .iter(world)
         .filter(|(name, _)| name.as_str().ends_with("Gate fire"))
-        .map(|(name, at)| (name.to_string(), at.translation.y))
+        .map(|(name, at)| (name.to_string(), at.translation))
         .collect::<std::collections::BTreeMap<_, _>>();
-    assert_eq!(fires["River Gate fire"], fires["Stone Gate fire"] + lift);
+    let view = world.resource::<View>();
+    let [river, stone] = ["River Gate fire", "Stone Gate fire"].map(|name| fires[name]);
+    let over = [
+        river.y - view.river.gate.bottom_y,
+        stone.y - view.ground(stone.xz()),
+    ];
+    assert!((over[0] - over[1]).abs() < 0.0001, "{over:?}");
+    if profile == Profile::Flat {
+        assert_eq!(river.y, stone.y);
+    }
     eprintln!("M2_CITY {profile:?} closed={closed} gate={now:?} fires={fires:?}");
 }
 
@@ -488,6 +260,7 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
             }
         };
         follow("Stone Gate fire", &on_ground);
+        follow("River Gate fire", &|_| view.river.gate.bottom_y);
         follow("The Bellstand pillory", &on_ground);
         follow("Mill trestle", &on_ground);
         follow("The Scold headstock", &on_house("named_bellstand_tower"));
@@ -540,6 +313,7 @@ pub(crate) fn clock_at(closed: bool, hour: Option<f64>) -> WorldClockState {
         ..default()
     }
 }
+
 pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transform) {
     let clock = clock_for(closed);
     let mut app = App::new();
@@ -602,69 +376,4 @@ pub(crate) fn barrier(closed: bool, gate: w::Barrier) -> (DynamicBarrier, Transf
         clock.day, clock.fraction, clock.office, pose.translation
     );
     (barrier, pose)
-}
-
-#[test]
-fn the_render_delivery_retains_the_measured_vertices_and_world_seats() {
-    fn key(v: [[f32; 3]; 3]) -> [[u32; 3]; 3] {
-        let mut bits = v.map(|point| point.map(f32::to_bits));
-        bits.sort_unstable();
-        bits
-    }
-    let nav = navigation();
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
-        let Delivery {
-            site,
-            top,
-            entrances,
-            ..
-        } = assemble(profile, &nav, false);
-        let mut physical = site
-            .street
-            .triangles()
-            .iter()
-            .map(|t| key(t.corners.map(|i| site.street.vertices()[i as usize])))
-            .collect::<Vec<_>>();
-        let mut drawn = Vec::new();
-        for mesh in top.groups.values() {
-            assert_eq!(mesh.indices.len() % 3, 0);
-            for triangle in mesh.indices.chunks_exact(3) {
-                drawn.push(key(std::array::from_fn(|i| {
-                    mesh.positions[triangle[i] as usize]
-                })));
-            }
-        }
-        physical.sort_unstable();
-        drawn.sort_unstable();
-        assert_eq!(drawn.len(), physical.len());
-        assert!(drawn == physical, "different top vertices in {profile:?}");
-        for (node, house) in [(1032, "omb_f0082"), (1046, "omb_f0087")] {
-            let item = entrances.iter().find(|e| e.threshold.node == node).unwrap();
-            let shell = site.shells.iter().find(|s| s.id == item.solid).unwrap();
-            assert_eq!(item.building, house);
-            assert_eq!(item.fit.seats[0].solid, shell.id);
-            let old = super::home_doors::tests::threshold(node);
-            assert_eq!(item.threshold.sill.xz(), old.sill.xz());
-            assert_eq!(item.threshold.height, old.height);
-            // The plan adds the local stone height before its final f32 rounding.
-            assert_eq!(shell.lift, item.datum_y as f32);
-            let expected = (item.datum_y + f64::from(old.sill.y)) as f32;
-            assert_eq!(item.threshold.sill.y, expected);
-            if node == 1032 {
-                assert_eq!(shell.lift, site.balcony_lift);
-                assert_eq!(
-                    item.fit
-                        .faces
-                        .iter()
-                        .map(|f| f.triangles().count())
-                        .sum::<usize>(),
-                    match profile {
-                        Profile::Flat => 0,
-                        Profile::A => 90,
-                        Profile::B => 88,
-                    }
-                );
-            }
-        }
-    }
 }

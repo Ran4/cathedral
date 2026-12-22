@@ -17,6 +17,8 @@ mod whole_city;
 
 /// The street of the city, in the tests and in the private pictures.
 pub(in crate::city) const ROAD: SupportId = SupportId(30);
+/// The trial steps in one of the streets, if the city has any.
+const STEPS: SupportId = SupportId(907);
 const COURT: SupportId = SupportId(52);
 const A: BoundaryKey = BoundaryKey {
     support: ROAD,
@@ -247,7 +249,11 @@ fn absolute_height_never_classifies_an_opening_or_shortens_a_leaf() {
         }
     }
     for bottom in [0.1_f32, 0.1_f32.next_up(), 0.11] {
-        let d = StreetDoor { bottom, ..door() };
+        let d = StreetDoor {
+            bottom,
+            height: 2.5 - bottom,
+            ..door()
+        };
         let res = plan(&wall_house(&[entrance(d)]), flat(-3.));
         assert_eq!(res.is_ok(), bottom <= 0.1);
     }
@@ -260,6 +266,45 @@ fn absolute_height_never_classifies_an_opening_or_shortens_a_leaf() {
         plan(&raised, flat(-13.)).unwrap_err().fault,
         Fault::InvalidOpening
     );
+}
+
+#[test]
+fn a_home_door_may_start_lower_only_if_its_head_stays() {
+    let low = StreetDoor {
+        bottom: -0.55,
+        height: 2.5 + 0.55,
+        ..door()
+    };
+    for rise in [-DOOR_DROP, 0., 0.25] {
+        let d = StreetDoor {
+            local_rise: rise,
+            ..low
+        };
+        let p = plan(&wall_house(&[entrance(d)]), flat(4.)).unwrap();
+        let seat = p.pads[0].door.unwrap();
+        close(p.pads[0].world_y, 3.45 + f64::from(rise), 5e-7);
+        close(seat.sill_y, p.pads[0].world_y + 0.095, 5e-7);
+        close(seat.lintel_y, 6.5, 5e-7);
+        close(seat.clear_height, seat.lintel_y - seat.sill_y, 5e-7);
+    }
+    for bad in [
+        // The ordinary leaf from the lower foot takes the head down with it.
+        StreetDoor { height: 2.5, ..low },
+        // The longer leaf from the ordinary foot goes above the head.
+        StreetDoor { bottom: 0., ..low },
+        // A lower foot gives the landing no more play.
+        StreetDoor {
+            local_rise: (-DOOR_DROP).next_down(),
+            ..low
+        },
+        StreetDoor { width: 1.36, ..low },
+    ] {
+        let e = plan(&wall_house(&[entrance(bad)]), flat(4.)).unwrap_err();
+        assert_eq!(
+            (e.fault, e.access, e.edge),
+            (Fault::InvalidOpening, Some(1), Some(0))
+        );
+    }
 }
 
 #[test]

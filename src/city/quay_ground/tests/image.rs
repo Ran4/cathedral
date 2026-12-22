@@ -3,6 +3,7 @@
 
 use super::*;
 use cathedral_sim::Vec3 as DVec3;
+use std::collections::BTreeSet;
 
 pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
     let material = dry::FinishMaterial::Ground;
@@ -216,6 +217,44 @@ fn strikes(mesh: &MeshData, origin: DVec3, end: DVec3) -> bool {
         let t = z.dot(q) / det;
         u >= -1e-10 && w >= -1e-10 && u + w <= 1. + 1e-10 && t > 0. && t < 1.
     })
+}
+
+/// A host may draw its soil a little below the delivered ground. No slit may
+/// open under a shed there.
+#[test]
+fn the_foot_of_every_shed_goes_on_below_the_ground_it_meets() {
+    for model in MODELS {
+        for all in [false, true] {
+            let s = scene(model, all);
+            let stone = &s.quay.batches.fieldstone;
+            let foot = f64::from(s.plan.footing_y);
+            let mut sheds = BTreeSet::new();
+            for side in &s.sides {
+                let solid = s.quay.solids.iter().find(|v| v.id == side.solid);
+                let Part::Shed(n) = solid.unwrap().part else {
+                    continue;
+                };
+                sheds.insert(n);
+                let [a, b] = fit::ends(&s.surface, side.slot).map(vector);
+                let at = a.lerp(b, 0.4);
+                let reach = 0.02 / (b.x - a.x).hypot(b.z - a.z);
+                let [x, z] = [b.x - a.x, b.z - a.z].map(|v| v * reach);
+                // A short level line through the face, at right angles to it.
+                let hit = |y| {
+                    let from = DVec3::new(at.x - z, y, at.z + x);
+                    strikes(stone, from, DVec3::new(at.x + z, y, at.z - x))
+                };
+                for below in [0.001, 0.035, 0.3] {
+                    assert!(hit(at.y - below), "{model:?} {n} {below} m below {at:?}");
+                }
+                assert!(
+                    hit(foot + 0.01) && !hit(foot - 0.01),
+                    "{model:?} {n} {at:?}"
+                );
+            }
+            assert_eq!(sheds.len(), if all { 11 } else { 2 });
+        }
+    }
 }
 
 fn blocked(a: DVec3, b: DVec3, hull: &[Xz], lo: f64, hi: f64) -> bool {
