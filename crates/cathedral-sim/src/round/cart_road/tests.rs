@@ -133,20 +133,26 @@ fn a_flight_of_steps_is_told_from_a_street() {
     assert!(takes_steps(foot, &[top]) && takes_steps(top, &[foot]));
 }
 
-/// After an errand the merchant stops within the post of the Tallage, but it can be behind
-/// the stall. The footways from there to the gate go up steps, so he goes round by the run.
+/// Home from where the footways to the gate go up steps: from behind the stall at the
+/// Tallage, where the merchant can stop after an errand, and from the Bellstand, where even
+/// the run home begins up a flight.
 #[test]
-fn the_wagon_comes_home_from_behind_the_stall_without_steps() {
+fn the_wagon_comes_home_without_steps() {
     let nav = NavData::terraced().unwrap();
-    let gate = nav.node_point(nav.place("The Stone Gate").unwrap().node);
-    let leader = ActorId::from_raw(crew(7)[0]);
+    let place = |name| nav.node_point(nav.place(name).unwrap().node);
     let behind = Vec3::new(-214.6, WALK_Y, 57.7);
-    let footway = route_path_to_point(&nav, &leader, behind, gate).unwrap();
-    assert!(takes_steps(behind, &footway));
+    for (trip, from, by_its_run) in [(7, behind, true), (2, place("The Bellstand"), false)] {
+        let (party, _, gate, day) = TRIPS[trip];
+        let (gate, leader) = (place(gate), ActorId::from_raw(crew(trip)[0]));
+        let run_to = |to| wagon_run(&nav, &TERRACED, party, gate, &leader, to, day);
+        let footway = route_path_to_point(&nav, &leader, from, gate).unwrap();
+        assert!(takes_steps(from, &footway));
+        let run = run_to(gate).unwrap();
+        assert!(rejoin(&nav, run.clone(), from).is_none());
+        assert_eq!(round_by(&nav, &run, &leader, from).is_some(), by_its_run);
 
-    let run = wagon_run(&nav, &TERRACED, LANTERN, gate, &leader, gate, TRIPS[7].3).unwrap();
-    assert!(rejoin(&nav, run.clone(), behind).is_none());
-    let way = round_by(&nav, &run, &leader, behind).expect("a way to the run");
-    assert!(!takes_steps(behind, &way));
-    assert_eq!(way.last(), Some(&gate));
+        let way = detour(&nav, run_to, gate, &leader, from, gate).expect("a way round");
+        assert!(!takes_steps(from, &way));
+        assert_eq!(way.last(), Some(&gate));
+    }
 }

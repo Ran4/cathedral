@@ -551,6 +551,8 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 pub(super) struct Sky {
     night: f32,
     moon: Option<moon::Moon>,
+    /// How far the fog round the eye hides the sky, like a cover of cloud.
+    shroud: f32,
 }
 
 impl Sky {
@@ -605,7 +607,8 @@ pub(super) fn compose_environment(
     let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
-    let sky = Sky {
+    let mut sky = Sky {
+        shroud: 0.0,
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
     };
@@ -678,11 +681,17 @@ pub(super) fn compose_environment(
         );
     }
 
-    let sight = clear_sight(city.map_or_else(City::default, |city| *city), &weather);
+    let city = city.map_or_else(City::default, |city| *city);
+    let sight = clear_sight(city, &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
             fog_response(weather.fog, sight, transform.translation().y, sheltered);
+        if fogs_the_sky(city) {
+            // A roof over the eye does not clear the sky beside it.
+            let (above, _) = fog_response(weather.fog, sight, transform.translation().y, false);
+            sky.shroud = sky.shroud.max(above);
+        }
         fog.color = sky.tint(
             Color::srgb(
                 0.67 - cloud * 0.13,
@@ -725,7 +734,9 @@ pub(super) fn compose_environment(
             if wants_volumetric {
                 commands.entity(entity).insert(VolumetricFog {
                     ambient_color: Color::srgb(0.60, 0.67, 0.70),
-                    ambient_intensity: 0.11,
+                    // Light of its own is seen only where the sight goes a few metres
+                    // through a bank, as a bright line round every roof at its top.
+                    ambient_intensity: if city == City::Level { 0.11 } else { 0.0 },
                     jitter: 0.1,
                     step_count: match WeatherQuality::from_name(&settings.quality) {
                         WeatherQuality::Medium => 32,
@@ -754,7 +765,7 @@ pub(super) fn compose_environment(
             if next_visibility == Visibility::Hidden {
                 continue;
             }
-            volume.density_factor = local_fog * layer.strength * 0.075;
+            volume.density_factor = local_fog * layer.strength * bank_density(city);
             let drift = weather.wind * time.elapsed_secs() * 0.000_45;
             volume.density_texture_offset = Vec3::new(
                 drift.x.rem_euclid(1.0),
@@ -764,6 +775,28 @@ pub(super) fn compose_environment(
         }
     }
     sky
+}
+
+/// How dense the two fog banks are in full fog. The sun loses its light over the whole
+/// breadth of a bank before it lights any of it. In the level city next to nothing of it
+/// is left, and the banks only darken what is behind them. In the city that climbs they
+/// are so thin that they shine, and the grey haze is what closes the streets.
+fn bank_density(city: City) -> f32 {
+    const TERRACES: f32 = 0.005;
+    static TRIAL: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    if city == City::Level {
+        return 0.075;
+    }
+    // Two densities are to be seen side by side. This goes when one is chosen.
+    let trial = TRIAL.get_or_init(|| std::env::var("CATHEDRAL_FOG_BANKS").ok()?.parse().ok());
+    trial.unwrap_or(TERRACES)
+}
+
+/// In the city that climbs the banks no longer darken the sky over the streets, so the
+/// clouds may have to close it. This too is a trial, and goes when it is decided.
+fn fogs_the_sky(city: City) -> bool {
+    static TRIAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    city != City::Level && *TRIAL.get_or_init(|| std::env::var_os("CATHEDRAL_FOG_SKY").is_some())
 }
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
@@ -862,7 +895,7 @@ pub(super) fn animate_sky(
         );
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
-        let cover = weather.cloud_cover;
+        let cover = weather.cloud_cover.max(sky.shroud);
         let next_visibility = if cover > 0.015 {
             Visibility::Inherited
         } else {
@@ -1594,6 +1627,24 @@ mod tests {
         assert!(street_visibility < 100.0);
         assert_eq!(sky_density, 0.0);
         assert!(sky_visibility > 300.0);
+    }
+
+    /// What is seen through a hundred and fifty metres of both banks in full fog, and how
+    /// much of the sun gets into them.
+    #[test]
+    fn the_banks_of_the_terraces_shine_and_do_not_blacken_the_street() {
+        let through = |city, metres: f32| {
+            // The mean of the noise, for the bank of the city and for that of the Cut.
+            let density = 0.82 * 0.66 * bank_density(city);
+            (-density * (0.55 + 1.0) * metres).exp()
+        };
+        let sun = |city| {
+            let breadth = Vec3::new(805.0, 21.0, 826.0).length() * 0.5;
+            (-0.82 * 0.66 * 0.55 * bank_density(city) * breadth).exp()
+        };
+        assert!(through(City::Level, 150.0) < 0.001 && sun(City::Level) < 0.001);
+        assert!(through(City::Terraces, 150.0) > 0.35 && sun(City::Terraces) > 0.2);
+        assert_eq!(bank_density(City::Level), 0.075);
     }
 
     /// From the cathedral's terrace the clouds go down behind the land. The sheets of the

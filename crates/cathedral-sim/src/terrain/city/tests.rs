@@ -160,6 +160,9 @@ fn a_stair_tells_its_corners_and_its_treads() {
     assert_eq!(stair.local([9.5, 6.0]), [1.0, 0.5]);
     assert!(stair.holds([10.9, 7.9]) && !stair.holds([11.1, 7.9]));
     assert!(!stair.holds([10.0, 4.9]) && !stair.holds([10.0, 8.1]));
+    // Two centimetres past either end, but not to a side.
+    assert!(stair.holds([10.0, 4.985]) && stair.holds([10.0, 8.015]));
+    assert!(!stair.holds([10.0, 4.975]) && !stair.holds([11.015, 6.0]));
     // Half a tread at the foot, two whole ones and half a tread at the head.
     for (z, y) in [
         (5.0, 1.1),
@@ -218,6 +221,30 @@ fn the_stairs_go_from_street_to_street() {
         stairs().len() - landings.len(),
         landings.len()
     );
+}
+
+/// The street in the joint between a high flight and its landing is three metres lower.
+#[test]
+fn nobody_finds_the_street_between_a_flight_and_its_landing() {
+    let pairs = stairs().windows(2).filter(|pair| pair[1].steps == 0);
+    let mut joints = 0;
+    for pair in pairs {
+        let (flight, landing) = (&pair[0], &pair[1]);
+        let top = landing.at(0.0, 0.0);
+        assert!(top - sample(landing.foot)[0] > 2.0, "{landing:?}");
+        let [left, right] = flight.sides[1];
+        for i in 0..=20 {
+            let side = left + (right - left) * (0.01 + 0.049 * f64::from(i));
+            for k in -10..=60 {
+                let p = flight.place(flight.length() + f64::from(k) * 0.001, side);
+                let on = stairs().iter().find(|stair| stair.holds(p));
+                let stone = on.unwrap_or_else(|| panic!("open at {p:?}"));
+                assert!((stone.tread(p) - top).abs() < 0.01, "{p:?} {top}");
+            }
+        }
+        joints += 1;
+    }
+    assert_eq!(joints, 4);
 }
 
 /// How often a line goes through a stair or a landing from side to side.

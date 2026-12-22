@@ -39,6 +39,10 @@ const BOX_M: f64 = 8.0;
 const FIRST_BOX: Xz = [-51.0, -63.0];
 const BOXES: [usize; 2] = [100, 112];
 
+/// A flight and its landing have a hole each in the street, 3 cm from each other. With so
+/// much more at its ends the one begins where the other ends.
+const ENDS_M: f64 = 0.02;
+
 static CITY: LazyLock<City> = LazyLock::new(|| {
     let raw = include_bytes!("city.bin");
     City::read(raw, include_str!("edges.tsv"))
@@ -130,11 +134,13 @@ impl Stair {
         [0, 1].map(|k| self.sides[0][k] + (self.sides[1][k] - self.sides[0][k]) * share)
     }
 
+    /// Is a foot at this place on the stone? It is a little past either end too: the stone
+    /// goes on over the joint between a flight and its landing.
     pub fn holds(&self, p: Xz) -> bool {
         let [along, side] = self.local(p);
-        let share = along / self.length();
-        let [left, right] = self.reach(share);
-        (0.0..=1.0).contains(&share) && left <= side && side <= right
+        let long = self.length();
+        let [left, right] = self.reach((along / long).clamp(0.0, 1.0));
+        (-ENDS_M..=long + ENDS_M).contains(&along) && left <= side && side <= right
     }
 
     /// The height after a share of the way up, for a place to the side.

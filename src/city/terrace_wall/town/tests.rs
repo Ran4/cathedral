@@ -9,6 +9,7 @@ fn chosen(stones: &str) -> String {
         span: [0.0, 1.0],
         length: 1.0,
         fall: [0.0; 2],
+        step: 0.0,
         ground: [0.0; 2],
         open: stone == 'r',
         height: PARAPET_M,

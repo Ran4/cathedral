@@ -144,6 +144,12 @@ impl Ground {
         })
     }
 
+    /// The top of the tread at a point, for what lies on a stair. A body walks at `y`.
+    pub fn tread(&self, plan: Vec2) -> Option<f32> {
+        let stair = self.0.as_ref()?.stair(plan)?;
+        Some(stair.tread(plan.as_dvec2().to_array()) as f32)
+    }
+
     /// A place in the game that is written down by its height over the street.
     pub fn over(&self, place: Vec3) -> Vec3 {
         place.with_y(place.y + self.y(place.xz()))
