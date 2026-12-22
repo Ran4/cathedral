@@ -6713,6 +6713,10 @@ fn build_street_props_for(
             let spot_hash = hash.rotate_left(5 + spot as u32 * 7) ^ 0xA5A5_5A5A;
             let along_offset = 1.6 + (spot_hash % 90) as f32 / 100.0;
             let position2 = door + direction * side * along_offset + normal * 0.55;
+            #[cfg(test)]
+            if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
+                continue;
+            }
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             #[cfg(test)]
