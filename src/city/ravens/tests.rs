@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    city::{CobbleRoadNetwork, CutMarginProfile, build_city},
+    city::{CobbleRoadNetwork, CutMarginProfile, build_city, terrain_trial::View},
     controller::CollisionWorld,
     materials::WindowGlassMaterial,
     mesh_batch::IDLE_BATCH_VERTICES,
@@ -365,4 +365,55 @@ fn one_batch_follows_the_camera_and_clock_without_replaying_a_missed_flight() {
         frame(WorldClockState { scale: 60., ..noon }, eye, ROOST),
         home
     );
+}
+
+/// The roofs stand on the ground, and so does what the birds are to clear. They come
+/// down to a yard as steeply as in the level city and not from the height of the church.
+#[test]
+fn over_the_terraced_city_the_flight_follows_the_ground() {
+    let plan = crate::city::plan::load();
+    let view = View::terraces();
+    let roofs: Vec<_> = plan
+        .buildings
+        .iter()
+        .filter(|house| !house.id.starts_with("named_lanthorn"))
+        .map(|house| {
+            let (_, eave) = crate::city::building_verticals(house);
+            // No ridge is higher over its eave than this.
+            (&house.polygon, view.town_lift(&house.id) + eave + 4.2)
+        })
+        .collect();
+    let bell = office_bell_span_seconds(Office::Dayspring);
+    for (day, yard) in [(1, Yard::Shambles), (2, Yard::Coswald), (5, Yard::Maren)] {
+        let mut clear = f32::INFINITY;
+        for i in 0..8 {
+            let rank = if yard == Yard::Coswald { 7 - i } else { i };
+            let at = |seconds: f32| {
+                let elapsed = bell + f64::from(seconds + 0.53 * rank as f32);
+                super::pose(&clock(day, Office::Dayspring, elapsed), i, Some(&view))
+            };
+            for sample in 0..=250 {
+                let feet = at(yard.flight_seconds() * sample as f32 / 250.).feet;
+                for (polygon, top) in &roofs {
+                    if crate::city::point_in_polygon(feet.xz(), polygon) {
+                        clear = clear.min(feet.y - top);
+                    }
+                }
+            }
+            let late = at(yard.flight_seconds() - 2.).feet;
+            let over = late.y - view.ground(late.xz());
+            assert!(
+                (6. ..12.).contains(&over),
+                "{yard:?} #{i} comes in at {over:.1} m"
+            );
+            let down = at(yard.flight_seconds() + 0.05).feet;
+            let over = down.y - view.ground(down.xz());
+            assert!(
+                (0. ..0.2).contains(&over),
+                "{yard:?} #{i} stands at {over:.2} m"
+            );
+        }
+        println!("KAJ_RAVENS {yard:?} clear={clear:.1}");
+        assert!(clear > 5., "{yard:?} passes a roof at {clear:.1} m");
+    }
 }

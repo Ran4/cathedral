@@ -1,5 +1,9 @@
 use super::*;
-use crate::{city::build_city, controller::EYE_OFFSET, mesh_batch::IDLE_BATCH_VERTICES};
+use crate::{
+    city::{build_city, terrain_trial::View},
+    controller::EYE_OFFSET,
+    mesh_batch::IDLE_BATCH_VERTICES,
+};
 use bevy::{
     asset::AssetPlugin, camera::CameraProjection, ecs::system::SystemState,
     mesh::VertexAttributeValues, time::TimeUpdateStrategy,
@@ -369,4 +373,52 @@ fn beak_reaches_the_lid_and_both_wings_open_and_beat() {
         assert!(up.iter().any(|p| p[2] * side > 0.25 && p[1] > 0.4));
         assert!(down.iter().any(|p| p[2] * side > 0.25 && p[1] < 0.1));
     }
+}
+
+/// Off her lid in Gaunt Passage and off the crier's boards. A street that knows of no
+/// heights lets her drop through the ground.
+#[test]
+fn she_lands_on_the_street_of_the_terraced_city() {
+    let plan = crate::city::plan::load();
+    let view = View::terraces();
+    let mut world = World::new();
+    world.insert_resource(Perches::new(
+        &plan,
+        &mut MeshData::default(),
+        &mut MeshData::default(),
+        Some(&view),
+    ));
+    world.insert_resource(CutMarginProfile::default());
+    world.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
+    world.insert_resource(navigation());
+    world.insert_resource(CollisionWorld::default());
+    world.insert_resource(view);
+    let mut params = SystemState::<Street>::new(&mut world);
+    {
+        let street = params.get(&world).unwrap();
+        let view = world.resource::<View>();
+        let [lid, boards] = [0, 1].map(|i| {
+            let Perch { feet, facing } = street.perches.spots[i];
+            (feet, street.escape(feet, -facing).expect("a way down"))
+        });
+        let over = lid.1.y - view.ground(lid.1.xz());
+        assert!((-0.036..0.025).contains(&over), "{lid:?}: {over:.3}");
+        assert!(
+            lid.1.y > 10. && (lid.0.y - lid.1.y - LID).abs() < 0.5,
+            "{lid:?}"
+        );
+        assert!(boards.0.y > 15. && boards.1.y == boards.0.y, "{boards:?}");
+
+        // The bank of the Cut is stone all the way up, with no paving on top.
+        let bank = (-460..-200)
+            .flat_map(|z| (-226..-200).map(move |x| Vec2::new(x as f32, z as f32)))
+            .find(|&at| view.bank(at) > 0.2)
+            .expect("the Cut has a bank");
+        assert_eq!(street.ground(bank), view.ground(bank) + view.bank(bank));
+    }
+    world.remove_resource::<View>();
+    let street = params.get(&world).unwrap();
+    let Perch { feet, facing } = street.perches.spots[0];
+    let to = street.escape(feet, -facing).expect("a way down");
+    assert!(feet.y - to.y > 10., "{feet} {to}");
 }
