@@ -30,17 +30,45 @@ fn ground(leader: &Transform) -> Vec3 {
     leader.translation - Vec3::Y * cathedral_sim::WALK_Y as f32
 }
 
+/// Settle a pose on the four feet of it, this far out from its middle and at both its
+/// ends. The trail has it on the street along the middle already. A level street
+/// leaves it as it was.
+fn settle(mut pose: Transform, out: f32, half: f32, street: &impl Fn(Vec2) -> f32) -> Transform {
+    let ends = |x| {
+        let height = |z| street(pose.transform_point(Vec3::new(x, 0., z)).xz());
+        height(-half) + height(half)
+    };
+    let [left, middle, right] = [-out, 0., out].map(ends);
+    if left != middle || middle != right {
+        pose.translation.y += (left + right) / 4. - middle / 2.;
+        pose.rotation *= Quat::from_rotation_z(((right - left) / (4. * out)).atan());
+    }
+    pose
+}
+
 impl Team {
-    pub fn new(leader: &Transform) -> Self {
+    /// A team that stands straight behind its merchant. `street` is how high the
+    /// ground of the city lies.
+    pub fn new(leader: &Transform, street: &impl Fn(Vec2) -> f32) -> Self {
         let start = ground(leader);
         let back = leader.rotation * Vec3::Z;
+        let foot = street(start.xz());
+        let on_street = |behind: f32| {
+            let at = start + back * behind;
+            at.with_y(at.y + (street(at.xz()) - foot))
+        };
         let mut trail = VecDeque::with_capacity(128);
         trail.push_back(start);
-        trail.push_back(start + back * 8.0);
+        // A slope bends more than one straight can follow.
+        let slopes = (1..=8).any(|m| street((start + back * m as f32).xz()) != foot);
+        if slopes {
+            trail.extend((1..8).map(|m| on_street(m as f32)));
+        }
+        trail.push_back(on_street(8.0));
         let pose = |behind: f32| {
             Transform::from_translation(start + back * behind).with_rotation(leader.rotation)
         };
-        Self {
+        let mut team = Self {
             trail,
             bed: pose(WAGON),
             horse: pose(HORSE),
@@ -48,7 +76,19 @@ impl Team {
             phase: 0.,
             walk: 0.,
             still: 1.,
+        };
+        if slopes {
+            (team.horse, team.bed) = team.on_trail(street);
         }
+        team
+    }
+
+    /// The horse and the wagon where the trail has them now.
+    fn on_trail(&self, street: &impl Fn(Vec2) -> f32) -> (Transform, Transform) {
+        (
+            settle(self.along(HORSE, 1.2, self.horse), 0.21, 0.6, street),
+            settle(self.along(WAGON, 1.0, self.bed), TRACK, 1.0, street),
+        )
     }
 
     fn behind(&self, mut metres: f32) -> Vec3 {
@@ -71,11 +111,11 @@ impl Team {
         Transform::from_translation(fore.midpoint(aft)).looking_to(forward, Vec3::Y)
     }
 
-    pub fn follow(&mut self, leader: &Transform, dt: f32) {
+    pub fn follow(&mut self, leader: &Transform, dt: f32, street: &impl Fn(Vec2) -> f32) {
         let point = ground(leader);
         let step = point.distance(self.trail[0]);
         if step > JUMP {
-            *self = Self::new(leader);
+            *self = Self::new(leader, street);
             return;
         }
         if step == 0. {
@@ -94,13 +134,12 @@ impl Team {
         } else {
             self.trail[0] = point;
         }
-        let horse = self.along(HORSE, 1.2, self.horse);
+        let (horse, bed) = self.on_trail(street);
         let travel = horse.translation.distance(self.horse.translation);
         self.phase = (self.phase + travel / STRIDE).fract();
         self.walk = (self.walk + travel * 3.5).min(1.0);
         self.horse = horse;
 
-        let bed = self.along(WAGON, 1.0, self.bed);
         // Roll about +X. Forward is -Z, so a forward turn is negative.
         // Project each hub's displacement onto its rolling direction.
         // This leaves the inside wheel slower on a bend.

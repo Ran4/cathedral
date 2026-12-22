@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    HEARING_RADIUS_M, PERSON_ARRIVE_RADIUS_M,
+    HEARING_RADIUS_M,
     character::{Character, IntentTarget, Presence, TravelIntent},
     clock::{Office, WorldTime},
     custody::{Confinement, CustodyRecord},
@@ -39,7 +39,7 @@ use crate::{
     math::Vec3,
     notices::{WardNotice, is_law},
     perception::{cap_first, identify, identify_ids},
-    round::{ROUND_ARRIVE_RADIUS_M, Round, at_post},
+    round::{ROUND_ARRIVE_RADIUS_M, Round, at_post, caught_up},
     world::World,
 };
 
@@ -1217,7 +1217,7 @@ impl Chase<'_> {
         }
         // The chase: after them on foot, as an escort closes on a strayed
         // prisoner.
-        if !follows(world, officer, subject) && officer_at.distance(at) > PERSON_ARRIVE_RADIUS_M {
+        if !follows(world, officer, subject) && !caught_up(world, officer_at, at) {
             let budget_seconds = crate::actions::route_budget_for(world, officer, at);
             if let Some(character) = world.characters.get_mut(officer) {
                 character.state.intent = Some(TravelIntent {
