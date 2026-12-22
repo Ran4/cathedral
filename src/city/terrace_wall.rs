@@ -26,7 +26,7 @@ pub(super) mod trial;
 
 const HALF_M: f64 = 0.25;
 /// The coping above the highest ground beside it. A jump lifts the feet 1.085 m,
-/// and 1.24 m over a smooth street that falls 4 % when it comes out of a run. A
+/// and 1.28 m over a smooth street that falls 5 % when it comes out of a run. A
 /// fall of 5.5 % would need more than this.
 const PARAPET_M: f32 = 1.3;
 /// How far the stone goes on below the lowest ground at its side.

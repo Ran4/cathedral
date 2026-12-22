@@ -299,9 +299,9 @@ fn the_trial_has_its_measures_and_keeps_clear_of_what_is_there() {
     }
 }
 
-/// The steepest that a terrace may be, 4 %, and nothing else in the world but
+/// The steepest that a terrace may be, 5 %, and nothing else in the world but
 /// what a test puts on it.
-const FALL: [f64; 2] = [0.03, 0.026];
+const FALL: [f64; 2] = [0.0375, 0.0325];
 
 fn slope([x, z]: Xz) -> f64 {
     BASE_M + FALL[0] * (x + 220.0) + FALL[1] * (z + 170.0)
@@ -784,7 +784,7 @@ fn no_jump_down_the_stair_ends_on_a_wall() {
     assert!(list.is_empty(), "{list:#?}");
 }
 
-/// Down a street that falls 4 % a jump comes higher over the ground than from a
+/// Down a street that falls 5 % a jump comes higher over the ground than from a
 /// stand. That is what the parapet is measured for, so with solids 15 cm lower
 /// the same jumps have to get over. The body cannot run here, only walk.
 #[test]
