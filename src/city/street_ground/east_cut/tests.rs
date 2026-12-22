@@ -439,20 +439,18 @@ fn the_stones_lie_where_the_body_and_the_eye_expect_them() {
     }
 }
 
-/// The houses along the street, or nothing at all beside it.
-fn world(c: &'static City, houses: bool) -> quay::Ground {
+/// The houses along the street, with nothing else beside it.
+fn world(c: &'static City) -> quay::Ground {
     let mut bodies = Vec::new();
-    if houses {
-        for (id, house) in (0..).zip(HOUSES.concat()) {
-            let outline = wall_of(house);
-            bodies.push(quay::Body {
-                id,
-                outline: outline.iter().map(|p| p.map(|v| v as f32)).collect(),
-                square: false,
-                y: [5.0, 30.0],
-                lid: None,
-            });
-        }
+    for (id, house) in (0..).zip(HOUSES.concat()) {
+        let outline = wall_of(house);
+        bodies.push(quay::Body {
+            id,
+            outline: outline.iter().map(|p| p.map(|v| v as f32)).collect(),
+            square: false,
+            y: [5.0, 30.0],
+            lid: None,
+        });
     }
     quay::Ground {
         street: &c.mesh,
@@ -480,7 +478,7 @@ struct Trip {
 impl Trip {
     fn new(city: &'static City, [s, side]: Xz) -> Self {
         let xz = Vec2::from_array(STREET.at(s, side).map(|v| v as f32));
-        let ground = world(city, true);
+        let ground = world(city);
         let mut body = Walker::free(&ground, LAND, xz, original_barrier(false));
         let now = body.roam(0, 0.0, false);
         Self { city, body, now }
