@@ -1,4 +1,4 @@
-use super::coverage::{carried, contact, distance, length};
+use super::coverage::{carried, contact, cover, distance, length, obstacle, obstruction};
 use super::*;
 use wall::Travel::{IntoCity, OutOfCity};
 
@@ -256,6 +256,79 @@ fn both_end_wharves_then_every_deck_edge_have_a_return_without_a_jump() {
             reverse.reverse();
             carried(s, wood, &reverse);
         }
+    }
+}
+
+/// The level model falls from the wharf to 0 within the leg behind each
+/// landing. The buried abutment lies under the high end of that leg. The same
+/// box must block again once it comes up through the ground beneath the foot,
+/// or stands 5 mm proud of the ground at the low end.
+#[test]
+fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
+    for model in MODELS {
+        let s = scene(model, true);
+        for landing in s.plan.landings() {
+            let LandingKeys { reach, wood, .. } = landing.keys;
+            let supports = [wood, LAND];
+            let path = landing.approach(reach.decks()[0], s.outside).unwrap();
+            let real = s.solid(Part::Abutment(reach));
+            let Footprint::Box(own) = &real.footprint else {
+                panic!()
+            };
+            let hull = own.corners();
+            close(f64::from(real.top_y), 0.005);
+            let [ashore, inland] = [[path[1], path[2]], [path[2], path[3]]];
+            let lowest = cover(&s.surface, &supports, inland[0], inland[1], R).lo;
+            assert_eq!(lowest < f64::from(real.top_y), model == Model::Flat);
+            for [a, b] in [ashore, inland] {
+                for leg in [[a, b], [b, a]] {
+                    assert!(contact(leg[0], leg[1], R, &hull).is_some());
+                    // The ground under the foot is 0.3416 to 0.355 on that
+                    // slope, elsewhere at least 0.352. The head is at 2.159.
+                    let slope = model == Model::Flat && a == path[2];
+                    for (y, wanted) in [
+                        ([real.bottom_y, real.top_y], false),
+                        ([real.bottom_y, 0.34], false),
+                        ([real.bottom_y, 0.345], slope),
+                        ([real.bottom_y, 0.356], true),
+                        ([2.158, 3.], true),
+                        ([2.16, 3.], false),
+                    ] {
+                        let hit = obstruction(&s.surface, &supports, leg, &hull, y);
+                        assert_eq!(hit.is_some(), wanted, "{reach:?} {y:?}: {leg:?} {hit:?}");
+                    }
+                }
+            }
+            let foot = Rect {
+                min: [-388.3, own.min[1]],
+                max: [-388., own.max[1]],
+            }
+            .corners();
+            let y = [real.bottom_y, real.top_y];
+            for leg in [inland, [inland[1], inland[0]]] {
+                let hit = obstruction(&s.surface, &supports, leg, &foot, y);
+                assert_eq!(hit.is_some(), model == Model::Flat, "{reach:?} {hit:?}");
+            }
+        }
+    }
+
+    // The walk itself must notice too, not just the measurement above.
+    let mut s = Scene::new(Model::Flat, &[PAIR], &[]);
+    let supports = [keys(PAIR).wood, LAND];
+    let path = s.route(5);
+    let legs = [[path[1], path[2]], [path[2], path[3]], [path[3], path[2]]];
+    for leg in legs {
+        assert_eq!(obstacle(&s, &supports, leg), None);
+    }
+    let raised = Part::Abutment(PAIR);
+    for item in &mut s.quay.solids {
+        if item.part == raised {
+            item.top_y = 0.356;
+        }
+    }
+    for leg in legs {
+        let found = obstacle(&s, &supports, leg).unwrap();
+        assert!(found.starts_with("Abutment(FiveSix)"), "{found}");
     }
 }
 

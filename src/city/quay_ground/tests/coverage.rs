@@ -21,8 +21,13 @@ pub(super) fn length(path: &[Xz]) -> f64 {
 }
 
 /// First contact of a translating axis-aligned square with a convex hull.
-/// Each facet of the sum is parallel to an original edge of either polygon.
 pub(super) fn contact(a: Xz, b: Xz, r: f64, hull: &[Xz]) -> Option<f64> {
+    meeting(a, b, r, hull).map(|[enter, _]| enter)
+}
+
+/// Fractions of the leg at which the square first and last touches the hull.
+/// Each facet of the sum is parallel to an original edge of either polygon.
+fn meeting(a: Xz, b: Xz, r: f64, hull: &[Xz]) -> Option<[f64; 2]> {
     let mut enter = 0_f64;
     let mut leave = 1_f64;
     let edges = hull
@@ -57,7 +62,7 @@ pub(super) fn contact(a: Xz, b: Xz, r: f64, hull: &[Xz]) -> Option<f64> {
             }
         }
     }
-    Some(enter)
+    Some([enter, leave])
 }
 
 #[derive(Default, Debug)]
@@ -145,10 +150,53 @@ pub(super) fn cover(
     out
 }
 
+/// The floor under the body while it overlaps the hull in plan, if the solid
+/// is in the way there. A leg can run down a slope, so its lowest point says
+/// nothing about the ground beside an obstacle at the other end.
+pub(super) fn obstruction(
+    surface: &StreetSurface,
+    supports: &[SupportId],
+    [a, b]: [Xz; 2],
+    hull: &[Xz],
+    [bottom_y, top_y]: [f32; 2],
+) -> Option<Cover> {
+    let [from, to] = meeting(a, b, R, hull)?.map(|t| [0, 1].map(|i| a[i] + (b[i] - a[i]) * t));
+    let c = cover(surface, supports, from, to, R);
+    let want = expected(from, to, R);
+    assert!(
+        (c.area - want).abs() < 1e-8,
+        "{from:?} -> {to:?}: {c:?}, expected {want}"
+    );
+    (f64::from(top_y) > c.lo && f64::from(bottom_y) < c.hi + HEIGHT).then_some(c)
+}
+
+/// The first fixed solid in the way of the leg. The timber and the bank are
+/// walked on, their tops are the floor itself.
+pub(super) fn obstacle(s: &Scene, supports: &[SupportId], leg: [Xz; 2]) -> Option<String> {
+    for item in &s.quay.solids {
+        if matches!(item.lid, Lid::Timber { .. } | Lid::Bank(_)) {
+            continue;
+        }
+        let hull: Vec<_> = item.footprint.outline().map(|p| p.map(f64::from)).collect();
+        let y = [item.bottom_y, item.top_y];
+        if let Some(floor) = obstruction(&s.surface, supports, leg, &hull, y) {
+            return Some(format!("{:?} {y:?} over {floor:?}", item.part));
+        }
+    }
+    for wall in &s.wall.solids {
+        let y = [wall.bottom_y, wall.top_y];
+        if let Some(floor) = obstruction(&s.surface, supports, leg, &wall.footprint, y) {
+            return Some(format!("{:?} {y:?} over {floor:?}", wall.part));
+        }
+    }
+    None
+}
+
 pub(super) fn carried(s: &Scene, wood: SupportId, path: &[Xz]) {
+    let supports = [wood, LAND];
     for pair in path.windows(2) {
         let [a, b] = [pair[0], pair[1]];
-        let c = cover(&s.surface, &[wood, LAND], a, b, R);
+        let c = cover(&s.surface, &supports, a, b, R);
         let want = expected(a, b, R);
         assert!(
             (c.area - want).abs() < 1e-8,
@@ -164,28 +212,8 @@ pub(super) fn carried(s: &Scene, wood: SupportId, path: &[Xz]) {
                 "old footprint {i}: {a:?} -> {b:?}"
             );
         }
-        for item in &s.quay.solids {
-            if f64::from(item.top_y) <= c.lo
-                || f64::from(item.bottom_y) >= c.hi + HEIGHT
-                || matches!(item.lid, Lid::Timber { .. } | Lid::Bank(_))
-            {
-                continue;
-            }
-            let hull: Vec<_> = item.footprint.outline().map(|p| p.map(f64::from)).collect();
-            assert!(
-                contact(a, b, R, &hull).is_none(),
-                "{:?}: {a:?} -> {b:?}",
-                item.part
-            );
-        }
-        for wall in &s.wall.solids {
-            if f64::from(wall.top_y) > c.lo && f64::from(wall.bottom_y) < c.hi + HEIGHT {
-                assert!(
-                    contact(a, b, R, &wall.footprint).is_none(),
-                    "{:?}: {a:?} -> {b:?}",
-                    wall.part
-                );
-            }
+        if let Some(solid) = obstacle(s, &supports, [a, b]) {
+            panic!("{solid}: {a:?} -> {b:?}");
         }
     }
 }
