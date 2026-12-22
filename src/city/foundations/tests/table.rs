@@ -1,0 +1,57 @@
+//! The table of the terraced city against the ground that it was made for.
+
+use super::{whole_city::*, *};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn terraced() -> BTreeMap<String, Place> {
+    let floors = column(TERRACED, "floor", FLOORS);
+    places(&floors, &column(TERRACED, "landing", LANDINGS))
+}
+
+/// The most that a door stands above or below its place in the wall.
+const TRAVEL_M: f64 = 0.25;
+/// Level places, neighbours and the slope across it move a landing by less than this.
+const REGRADED_M: f64 = 0.10;
+
+/// If the ground changes the houses have to follow, and the doors tell it here.
+#[test]
+fn every_landing_of_the_terraced_city_lies_on_its_ground() {
+    let places = terraced();
+    let ids: BTreeSet<&str> = CITY.buildings.iter().map(|b| b.id.as_str()).collect();
+    assert!(places.keys().map(String::as_str).eq(ids));
+
+    let street = street_ground(GroundProfile::City, None);
+    let off = |profile| {
+        let terrain = Terrain::new(profile).unwrap();
+        let far = |lot: &&Lot| {
+            let place = places[&lot.building.id];
+            let p = lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"));
+            let probe = p.pads[0].door.unwrap().probe;
+            let y = terrain.sample(probe).unwrap()[0] + street.bank_y(probe);
+            (place.landing_y() - y).abs() > REGRADED_M
+        };
+        LOTS.iter().filter(far).count()
+    };
+    assert_eq!(off(GroundProfile::City), 0);
+    // Control: on another ground hardly any of them does.
+    assert!(off(GroundProfile::A) > 900);
+    for (id, place) in &places {
+        assert!(place.landing.abs() <= TRAVEL_M + 1e-6, "{id} {place:?}");
+    }
+}
+
+#[test]
+fn a_table_with_a_house_twice_or_without_a_floor_is_refused() {
+    let refused =
+        |text: &'static str| std::panic::catch_unwind(|| column(text, "floor", FLOORS)).is_err();
+    assert!(!refused("house\tfloor\na\t1.5\nb\t32.0\n"));
+    for wrong in [
+        "house\tfloor\na\t1.5\na\t1.5\n",
+        "house\tfloor\na\t\n",
+        "house\tfloor\na\t32.5\n",
+        "house\tfloor\na\n",
+        "house\tA\na\t1.5\n",
+    ] {
+        assert!(refused(wrong), "{wrong}");
+    }
+}

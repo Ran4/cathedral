@@ -7,6 +7,7 @@
 
 use super::{Profile, Terrain};
 use crate::city::{
+    foundations::{FLOORS, TERRACED, column},
     plan,
     street_ground::StreetGround,
     wall_ground::{
@@ -72,16 +73,10 @@ pub(super) fn yards(profile: Profile, river: &River, lift: &dyn Fn(&str) -> f32)
     gates.chain(wells).collect()
 }
 
-/// The floors of the towers in the design of the terraced city.
-fn floor(id: &str) -> f32 {
-    let gates = [
-        ("gate_wool", 8.4),
-        ("gate_stone", 11.),
-        ("gate_harne", 8.),
-        ("gate_reed", 1.25),
-    ];
-    let gate = gates.into_iter().find(|(gate, _)| id.starts_with(gate));
-    gate.unwrap_or_else(|| panic!("{id} has no floor here")).1
+/// The floors of the houses of the terraced city.
+fn floors() -> impl Fn(&str) -> f32 {
+    let floors = column(TERRACED, "floor", FLOORS);
+    move |id: &str| floors[id]
 }
 
 /// They stand level, and the street behind a terrace wall beside them stays as it
@@ -93,7 +88,7 @@ fn every_gate_and_well_of_the_terraced_city_stands_level() {
     const BLEND_M: f64 = 5.;
     let city = plan::load();
     let field = Terrain::new(Profile::City).unwrap();
-    let yards = yards(Profile::City, &stand::river(&city, &field), &floor);
+    let yards = yards(Profile::City, &stand::river(&city, &field), &floors());
     let pads: Vec<_> = (1..)
         .zip(&yards)
         .map(|(id, yard)| Pad {
@@ -166,7 +161,7 @@ fn no_terrace_wall_reaches_a_yard() {
     const HALF_M: f64 = 0.25;
     let city = plan::load();
     let field = Terrain::new(Profile::City).unwrap();
-    let yards = yards(Profile::City, &stand::river(&city, &field), &floor);
+    let yards = yards(Profile::City, &stand::river(&city, &field), &floors());
     let reached = |[min, _, max, _]: [Xz; 4]| {
         walls().iter().flat_map(|wall| wall.windows(2)).any(|way| {
             (0..=200).any(|i| {
@@ -193,15 +188,13 @@ fn no_terrace_wall_reaches_a_yard() {
 #[test]
 fn a_gate_needs_two_towers_on_one_floor_and_the_hills_only_river_gates_yard() {
     let city = plan::load();
-    let crooked = |id: &str| floor(id) + if id == "gate_stone_2" { 0.1 } else { 0. };
-    let found = stand::yards(&city, &|id| match id {
-        "gate_river_1" | "gate_river_2" => 0.8,
-        _ => crooked(id),
-    });
+    let floors = floors();
+    let crooked = |id: &str| floors(id) + if id == "gate_stone_2" { 0.1 } else { 0. };
+    let found = stand::yards(&city, &crooked);
     assert!(matches!(found, Err(WallFault::InvalidGate(Gate::Stone))));
     for profile in [Profile::Flat, Profile::A, Profile::B] {
         let river = stand::river(&city, &Terrain::new(profile).unwrap());
-        let yards = yards(profile, &river, &floor);
+        let yards = yards(profile, &river, &floors);
         assert_eq!(yards.len(), 1);
         assert_eq!(yards[0].world_y, f64::from(river.gate.bottom_y));
         let [min, _, max, _] = yards[0].ring;

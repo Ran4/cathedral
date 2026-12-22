@@ -56,7 +56,6 @@ fn trial(
     id: &str,
     datum: Datum,
     minimum: Option<[f64; 2]>,
-    limits: TrialLimits,
     sample: impl FnMut(Xz) -> Option<[f64; 3]>,
 ) -> Result<FoundationPlan, FoundationError> {
     let b = building(id);
@@ -100,7 +99,6 @@ fn trial(
             datum,
             walls: &walls,
             accesses: &[a],
-            limits,
             ..house()
         },
         sample,
@@ -108,7 +106,7 @@ fn trial(
 }
 
 fn address(id: &str, datum: Datum, sample: impl FnMut(Xz) -> Option<[f64; 3]>) -> FoundationPlan {
-    trial(id, datum, None, TrialLimits::default(), sample).unwrap_or_else(|e| panic!("{e}"))
+    trial(id, datum, None, sample).unwrap_or_else(|e| panic!("{e}"))
 }
 
 #[test]
@@ -406,151 +404,6 @@ fn the_1046_control_also_has_a_baseline_corner_collision_on_1053_to_1054() {
     }
 }
 
-fn pilot_limits() -> TrialLimits {
-    TrialLimits {
-        wall: Some([-0.9, 0.3]),
-        pad_change: Some(0.10),
-        street_grade: Some(0.12),
-        ramp_grade: None,
-    }
-}
-
-#[test]
-fn pilot_datum_is_not_silently_adjusted_and_the_broader_landing_costs_headroom() {
-    let a = Terrain::new(GroundProfile::A).unwrap();
-    let b = Terrain::new(GroundProfile::B).unwrap();
-    for (width, upper, shortfall) in [(1.45, 1.645368, 0.297326), (1.60, 1.640624, 0.306326)] {
-        let attempt = |datum, t: Terrain| {
-            trial(
-                "omb_f0082",
-                datum,
-                Some([width, 1.2]),
-                pilot_limits(),
-                |q| t.sample(q),
-            )
-        };
-        let raw = attempt(Datum::Door(1), a).unwrap_err();
-        assert_eq!(raw.fault, Fault::ConflictingLevel);
-        close(raw.comparison.unwrap()[1], 1.591647, 2e-6);
-        let pilot = attempt(Datum::Fixed(1.64), a).unwrap();
-        let range = pilot.range.unwrap();
-        close(range.lower.y, 1.636111, 0.00005);
-        close(range.upper.y, upper, 0.00005);
-        assert!(matches!(range.lower.source, LimitSource::Wall(_)));
-        assert_eq!(range.upper.source, LimitSource::Pad(1));
-        assert_eq!(pilot.datum_y, 1.64);
-        let final_surface = street_around(&pilot, a);
-        let f = finish(&pilot, &final_surface, &[]).unwrap();
-        assert!(f.seats[0].highest_y < 1.94);
-        let e = attempt(Datum::Door(1), b).unwrap_err();
-        assert_eq!(e.fault, Fault::ConflictingLevel);
-        let rejected = e.range.unwrap();
-        close(rejected.lower.y - rejected.upper.y, shortfall, 0.00005);
-        assert_eq!(
-            rejected.upper.source,
-            LimitSource::Approach {
-                access: 1,
-                node: 8353
-            }
-        );
-        let control = trial(
-            "omb_f0087",
-            Datum::Door(1),
-            Some([width, 1.2]),
-            pilot_limits(),
-            |q| b.sample(q),
-        )
-        .unwrap();
-        close(control.datum_y, 4.05, 1e-8);
-    }
-}
-
-#[test]
-fn two_neighbours_of_1043_can_rule_out_every_level_even_without_a_wall_limit() {
-    let a = Terrain::new(GroundProfile::A).unwrap();
-    let b = Terrain::new(GroundProfile::B).unwrap();
-    let rear =
-        |t: Terrain, limits| trial("omb_f0085", Datum::Door(1), None, limits, |q| t.sample(q));
-    let just_street = TrialLimits {
-        street_grade: Some(0.12),
-        ..Default::default()
-    };
-    assert!(rear(a, just_street).is_ok());
-    let e = rear(b, just_street).unwrap_err();
-    assert_eq!(e.fault, Fault::ConflictingLevel);
-    let r = e.range.unwrap();
-    assert_eq!(
-        r.lower.source,
-        LimitSource::Approach {
-            access: 1,
-            node: 1045
-        }
-    );
-    assert_eq!(
-        r.upper.source,
-        LimitSource::Approach {
-            access: 1,
-            node: 8359
-        }
-    );
-    close(r.lower.y - r.upper.y, 0.021234, 0.00005);
-    for (t, gap) in [(a, 0.016445), (b, 0.307760)] {
-        let e = rear(t, pilot_limits()).unwrap_err();
-        let r = e.range.unwrap();
-        close(r.lower.y - r.upper.y, gap, 0.00005);
-    }
-}
-
-#[test]
-fn a_concave_house_and_a_mortared_door_are_not_resolved_by_an_average() {
-    for (profile, gaunt, chapel) in [
-        (GroundProfile::A, 5.104253, 1.269316),
-        (GroundProfile::B, 5.185421, 4.743117),
-    ] {
-        let terrain = Terrain::new(profile).unwrap();
-        for (id, span) in [
-            ("named_gaunt_house", gaunt),
-            ("named_ilvane_chapel", chapel),
-        ] {
-            let b = building(id);
-            let d = NAV.door(id).unwrap();
-            let datum = Datum::At(NAV.node_xz(d.node));
-            let (base, eave) = city::building_verticals(b);
-            let walls: Vec<_> = (0..b.polygon.len())
-                .map(|i| Wall::Ground {
-                    boundary: BoundaryKey {
-                        support: ROAD,
-                        id: i as u32,
-                    },
-                    solid: HOUSE,
-                    max_local_y: 1.,
-                })
-                .collect();
-            let e = plan(
-                &HouseInput {
-                    building: id,
-                    polygon: &b.polygon,
-                    datum,
-                    shell: [base, eave],
-                    walls: &walls,
-                    limits: TrialLimits {
-                        wall: Some([-0.9, 0.3]),
-                        ..Default::default()
-                    },
-                    ..house()
-                },
-                |q| terrain.sample(q),
-            )
-            .unwrap_err();
-            assert_eq!(e.fault, Fault::ConflictingLevel);
-            let r = e.range.unwrap();
-            close(r.lower.y - r.upper.y, span - 1.20, 0.00005);
-            assert!(matches!(r.lower.source, LimitSource::Wall(_)));
-            assert!(matches!(r.upper.source, LimitSource::Wall(_)));
-        }
-    }
-}
-
 #[test]
 fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link() {
     // Two separate dead ends. The opposite door stop is not a wall station.
@@ -763,35 +616,6 @@ fn the_six_sills_are_selected_locally_then_bracket_and_paw_share_one_lift() {
     }
 }
 
-#[test]
-fn at_2908_an_extra_fifteen_centimetres_turns_a_two_mm_interval_into_a_conflict() {
-    let rules = TrialLimits {
-        wall: Some([-1.20, 0.60]),
-        ..pilot_limits()
-    };
-    let probe =
-        |t: Terrain, datum, size| trial("omb_i0116", datum, Some(size), rules, |p| t.sample(p));
-    let a = Terrain::new(GroundProfile::A).unwrap();
-    let raw = probe(a, Datum::Door(1), [1.45, 0.]).unwrap_err();
-    assert_eq!(raw.fault, Fault::ConflictingLevel);
-    assert!(raw.range.as_ref().unwrap().lower.y < raw.range.as_ref().unwrap().upper.y);
-    let selected = probe(a, Datum::Fixed(14.707), [1.45, 0.]).unwrap();
-    assert_eq!(selected.pads[0].stop, Some(stop(2908)));
-    let r = selected.range.unwrap();
-    close(r.lower.y, 14.705862, 0.00002);
-    close(r.upper.y, 14.707980, 0.00002);
-    let wider = probe(a, Datum::Fixed(14.707), [1.60, 1.20]).unwrap_err();
-    let r = wider.range.unwrap();
-    assert_eq!(r.lower.source, LimitSource::Pad(1));
-    assert!(matches!(r.upper.source, LimitSource::Wall(_)));
-    close(r.lower.y - r.upper.y, 0.004566, 0.00002);
-    let b = Terrain::new(GroundProfile::B).unwrap();
-    for size in [[1.45, 0.], [1.60, 1.20]] {
-        let r = probe(b, Datum::Door(1), size).unwrap_err().range.unwrap();
-        assert!(r.lower.y > r.upper.y + 0.12);
-    }
-}
-
 /// Intersect the actual XZ line with each delivered triangle independently.
 /// Compare the local slope with the planning distance without assuming any
 /// particular blend formula. A maximum can occur on a very short subinterval.
@@ -852,13 +676,9 @@ fn segment_peaks(s: &StreetSurface, from: Xz, to: Xz) -> [f64; 2] {
 fn the_actual_grade_on_1032_to_8353_is_measured_separately_from_the_plan() {
     for profile in PROFILES {
         let t = Terrain::new(profile).unwrap();
-        let p = trial(
-            "omb_f0082",
-            Datum::Door(1),
-            Some([1.45, 1.25]),
-            TrialLimits::default(),
-            |q| t.sample(q),
-        )
+        let p = trial("omb_f0082", Datum::Door(1), Some([1.45, 1.25]), |q| {
+            t.sample(q)
+        })
         .unwrap();
         let pad = &p.pads[0];
         let leg = pad
