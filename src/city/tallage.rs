@@ -669,7 +669,7 @@ pub(super) fn build_tallage(
         &framed,
         stable_hash(&house.id),
         tint,
-        false,
+        None,
         true,
     );
 

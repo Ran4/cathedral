@@ -1315,6 +1315,7 @@ fn build_buildings(
                     base_y,
                     eave_y,
                     foot.plinth(),
+                    foot.bottom_rail(),
                     tint,
                     &openings,
                 );
@@ -1665,6 +1666,10 @@ struct StoreyBand {
 /// Cantilever per jetty step. Two steps on a three-storey house add up to
 /// two-thirds of a metre of street closing in overhead.
 const JETTY_STEP: f32 = 0.34;
+/// Half the height of a rail in a timber frame.
+const RAIL_HALF: f32 = 0.075;
+/// The middle of the lowest rail of a storey over its foot.
+const BOTTOM_RAIL: f32 = 0.09;
 
 /// Offset a convex polygon outward by `distance`, mitring the corners. Returns
 /// the new ring and, per edge, how far its start vertex slid backward along
@@ -1764,6 +1769,7 @@ fn add_building_walls(
     base_y: f32,
     eave_y: f32,
     plinth: f32,
+    bottom_rail: f32,
     tint: [f32; 3],
     openings: &[Vec<FacadeOpening>],
 ) {
@@ -1817,7 +1823,7 @@ fn add_building_walls(
                     openings,
                     hash,
                     tint,
-                    true,
+                    Some(bottom_rail),
                     true,
                 );
             }
@@ -1860,7 +1866,7 @@ fn add_building_walls(
                     openings,
                     hash,
                     tint,
-                    true,
+                    Some(BOTTOM_RAIL),
                     true,
                 );
             }
@@ -1918,7 +1924,7 @@ fn add_jettied_walls(
             &scoped,
             hash.wrapping_add(index as u32),
             tint,
-            !stepped,
+            (!stepped).then_some(BOTTOM_RAIL),
             index + 1 == bands.len(),
         );
         if !stepped {
@@ -2556,7 +2562,8 @@ fn add_face_member(
 /// The structural skeleton of a half-timber storey band, drawn as real
 /// geometry instead of a painted grid: corner posts, rails on the storey
 /// lines, hash-jittered studs that step around the openings, and a diagonal
-/// brace where a corner leaves room for one.
+/// brace where a corner leaves room for one. `bottom_rail` is the middle of the
+/// lowest rail over the foot of the band, if it has one.
 #[allow(clippy::too_many_arguments)]
 fn add_timber_framing(
     timber: &mut MeshData,
@@ -2567,7 +2574,7 @@ fn add_timber_framing(
     openings: &[Vec<FacadeOpening>],
     hash: u32,
     tint: [f32; 3],
-    bottom_rail: bool,
+    bottom_rail: Option<f32>,
     top_rail: bool,
 ) {
     let height = top - bottom;
@@ -2617,8 +2624,8 @@ fn add_timber_framing(
         // thread between the window rows by construction, so rails never cross
         // glass.
         let mut rail_ys = Vec::new();
-        if bottom_rail {
-            rail_ys.push(bottom + 0.09);
+        if let Some(middle) = bottom_rail {
+            rail_ys.push(bottom + middle);
         }
         let mut line = (((bottom - ground) / BUILDING_FLOOR_HEIGHT).floor() + 1.0)
             * BUILDING_FLOOR_HEIGHT
@@ -2640,7 +2647,7 @@ fn add_timber_framing(
                 normal2,
                 Vec2::new(0.10, y),
                 Vec2::new(length - 0.10, y),
-                0.075,
+                RAIL_HALF,
                 0.13,
                 false,
             );
@@ -6747,30 +6754,10 @@ fn build_street_props_for(
                     } else {
                         &mut russet
                     };
-                    for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
-                        let sack2 = position2 + direction * offset.x + normal * offset.y;
-                        add_sack(
-                            cloth,
-                            Vec3::new(sack2.x, lift + squash * 0.8, sack2.y),
-                            Vec3::new(0.30, squash, 0.27),
-                        );
-                    }
+                    add_sack_pair(cloth, position, direction, normal, false);
                 }
                 // A firewood rick: split logs against the plinth.
-                _ => {
-                    for row in 0..3 {
-                        for column in 0..2 {
-                            add_log(
-                                &mut dark_wood,
-                                firewood_log_center(position2, normal, row, column)
-                                    + Vec3::Y * lift,
-                                0.115,
-                                1.05,
-                                direction,
-                            );
-                        }
-                    }
-                }
+                _ => add_firewood(&mut dark_wood, position, direction, normal, false),
             }
             placed += 1;
         }
@@ -8275,6 +8262,28 @@ fn add_log(mesh: &mut MeshData, center: Vec3, radius: f32, length: f32, along: V
 fn firewood_log_center(base: Vec2, normal: Vec2, row: usize, column: usize) -> Vec3 {
     let stacked = base + normal * (0.05 + column as f32 * 0.3 - 0.15);
     Vec3::new(stacked.x, 0.14 + row as f32 * 0.24, stacked.y)
+}
+
+/// The whole rick on the ground at `base`, with its logs along `direction`.
+fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, _hill: bool) {
+    for row in 0..3 {
+        for column in 0..2 {
+            let center = firewood_log_center(base.xz(), normal, row, column);
+            add_log(mesh, center + Vec3::Y * base.y, 0.115, 1.05, direction);
+        }
+    }
+}
+
+/// Two sacks beside each other against the wall.
+fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, _hill: bool) {
+    for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
+        let sack2 = base.xz() + direction * offset.x + normal * offset.y;
+        add_sack(
+            cloth,
+            Vec3::new(sack2.x, base.y + squash * 0.8, sack2.y),
+            Vec3::new(0.30, squash, 0.27),
+        );
+    }
 }
 
 /// A slumped sack: a low-resolution squashed dome, batched.

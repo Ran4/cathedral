@@ -6,10 +6,13 @@ use super::{
     galleries::{HEADROOM, Part, plan_galleries},
     hoists::plan_gantries,
     ropewalk,
-    yard_stairs::{Flight, plan_yard_stairs},
+    yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
-use crate::city::{door_edges, plan, polygon_center, stable_hash};
+use crate::city::{
+    door_edges, plan, polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
+};
 use bevy::prelude::*;
+use cathedral_sim::terrain::{Profile, walls};
 use std::collections::HashMap;
 
 fn close(a: f32, b: f32) -> bool {
@@ -222,6 +225,58 @@ fn a_flight_fits_the_fall_of_its_yard() {
     assert!(close(tight.run, 3.6 / 14.0));
     let high = Flight::fit(|_| 0.8, 1.8);
     assert_eq!((high.treads, high.run, high.shift), (8, 0.36, 0.0));
+}
+
+/// The stringers of the level city are steeper than their treads, so the lowest treads come
+/// out below them. That is left as it is. On a hill they hide every tread from below, and
+/// they end in the ground even where the first step is high.
+#[test]
+fn the_stringers_on_a_hill_hide_every_tread_from_below() {
+    for fall in -20..=12 {
+        for room in [0.0, 0.9, 1.8] {
+            let flight = Flight::fit(|_| fall as f32 * 0.1, room);
+            let out = flight.sticks_out(false);
+            assert!(out <= 0.0, "{flight:?} {out}");
+            let ([foot, _], _) = flight.stringers(false);
+            let (_, first) = flight.tread(flight.treads - 1);
+            assert!(foot.y - STRINGER < first - RISE, "{flight:?} {foot}");
+        }
+    }
+    let level = Flight::fit(|_| 0.0, 1.8);
+    assert!(level.sticks_out(true) > 0.1);
+}
+
+/// A terrace wall can run under the edge of a landing. Its posts then stand on this side.
+#[test]
+fn no_post_of_a_landing_stands_in_a_terrace_wall() {
+    /// Half a wall and half a post.
+    const CLEAR_M: f32 = 0.25 + 0.07;
+    let town = View::town(Profile::City, false);
+    let ground = |at: Vec2| town.ground(at);
+    let ways = walls().iter().flat_map(|line| line.windows(2));
+    let ways: Vec<[Vec2; 2]> = ways
+        .map(|way| [way[0], way[1]].map(|[x, z]| Vec2::new(x as f32, z as f32)))
+        .collect();
+    let in_a_wall = |foot: Vec2| {
+        let mut ways = ways.iter();
+        ways.any(|&[a, b]| segment_distance_squared(foot, a, b) < CLEAR_M * CLEAR_M)
+    };
+    let (mut before, mut wrong) = (0, Vec::new());
+    for stair in plan_yard_stairs(&plan::load(), &door_edges()) {
+        let id = stair.building.id.clone();
+        let shift = stair.flight(&ground, town.town_lift(&id)).shift;
+        let usual = POSTS.map(|along| stair.at(along + shift, POSTS_OUT));
+        before += usual.into_iter().filter(|&foot| in_a_wall(foot)).count();
+        let posts = stair.posts(&ground, shift).into_iter();
+        wrong.extend(
+            posts
+                .filter(|&foot| in_a_wall(foot))
+                .map(|foot| (id.clone(), foot)),
+        );
+    }
+    eprintln!("T2B_POSTS before={before} wrong={}", wrong.len());
+    assert!(before > 0, "no post meets a wall");
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
