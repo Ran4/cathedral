@@ -300,9 +300,13 @@ impl Pose {
             + idle * (0.053 * (2.5 * now).sin() + 0.295 * snort);
         let mut point = pig.at.as_vec3();
         point.y = ground;
+        let mut ahead = pig.forward.as_vec3();
+        if climb != 0. {
+            ahead.y = climb;
+        }
         Self {
             root: Transform::from_translation(point)
-                .looking_to(pig.forward.as_vec3().with_y(climb), Vec3::Y)
+                .looking_to(ahead, Vec3::Y)
                 .with_scale(Vec3::splat(pig.size)),
             body: Transform::from_xyz(0., rise, 0.)
                 .with_rotation(Quat::from_rotation_z(0.029 * walk * beat.sin())),
@@ -458,11 +462,13 @@ mod tests {
             (ahead.y / ahead.xz().length() - 0.2).abs() < 1e-5,
             "{ahead}"
         );
+        // On level ground nothing is rounded off, not even what the trail leaves in Y.
+        pig.forward = Point::new(0.99505, -1.542e-16, -0.09935);
+        let turned = Transform::default().looking_to(pig.forward.as_vec3(), Vec3::Y);
+        let flat = Pose::new(pig, 0., 0., 0.).root.rotation;
         assert_eq!(
-            flat.rotation,
-            Transform::default()
-                .looking_to(pig.forward.as_vec3(), Vec3::Y)
-                .rotation
+            flat.to_array().map(f32::to_bits),
+            turned.rotation.to_array().map(f32::to_bits)
         );
         assert_eq!(quiet.legs, greeting.legs);
         assert_ne!(barrel(0).colors, barrel(2).colors);

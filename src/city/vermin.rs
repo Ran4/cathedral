@@ -1982,7 +1982,8 @@ mod tests {
         if city == City::Terraces {
             let view = super::super::terrain_trial::View::terraces();
             app.insert_resource(city)
-                .insert_resource(Ground::on(view.feet()));
+                .insert_resource(Ground::on(view.feet()))
+                .init_resource::<super::super::gates::GateRuntime>();
             view.stand(&mut app);
         }
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
@@ -2964,6 +2965,36 @@ mod tests {
             &sent[0],
             BridgeCommand::WorldSound { sound_id, .. } if sound_id == SWARM_SOUND_ID
         ));
+    }
+
+    /// A crate is in the way of a rat that runs on the same street. On a hill the street
+    /// goes far over what lies beside the sea.
+    #[test]
+    fn a_rat_meets_what_stands_on_its_own_street() {
+        let nav = committed_nav();
+        let rat = bake_rat(
+            &level(),
+            &nav,
+            &CollisionWorld::default(),
+            Vec2::new(-294.0, 220.0),
+            14.0,
+            41,
+        )
+        .expect("the Shambles is walkable");
+        let leg = rat.legs.iter().find(|leg| leg.from.distance(leg.to) > 1.5);
+        let leg = leg.expect("a rat runs");
+        let (middle, half) = (leg.from.lerp(leg.to, 0.5), Vec3::new(0.3, 0.0, 0.3));
+        let hill = Ground::on(|_| 20.0);
+        for (land, street) in [(level(), 0.0), (hill.clone(), 20.0)] {
+            let mut crated = CollisionWorld::default();
+            let foot = Vec3::new(middle.x, street, middle.y);
+            crated.add_box(foot - half, foot + half + Vec3::Y * 2.0);
+            assert!(!walkable(&land, &nav, &crated, middle));
+            assert!(!segment_clear(&land, &nav, &crated, leg.from, leg.to));
+            let other = if street > 0.0 { level() } else { hill.clone() };
+            assert!(walkable(&other, &nav, &crated, middle));
+            assert!(segment_clear(&other, &nav, &crated, leg.from, leg.to));
+        }
     }
 
     /// The rats of the city that climbs: as many as in the level one, over the ground
