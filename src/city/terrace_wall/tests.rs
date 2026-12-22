@@ -1,8 +1,8 @@
 //! A bent wall of its own and the trial beside the Cut, first as stone and then
 //! as something that the body of the player runs into and jumps at.
+use super::town::{self, Town};
 use super::trial::{
-    self, CORNER_Z, Edge, FOOT_Z, HEAD_Z, HOUSE_X, Heights, LANDING_Z, LANE_X, STAIR_X, STEPS,
-    TREAD_M,
+    self, CORNER_Z, FOOT_Z, HEAD_Z, HOUSE_X, Heights, LANDING_Z, LANE_X, STAIR_X, STEPS, TREAD_M,
 };
 use super::*;
 use crate::city::terrain_trial::original_barrier;
@@ -281,20 +281,20 @@ fn the_stone_follows_the_ground_on_both_sides() {
 }
 
 /// A side that looked inwards would not be drawn, and the wall would be open.
+fn look(name: &str, mesh: &MeshData, solids: &[Solid]) {
+    for (q, normal) in sides(mesh) {
+        // Less than the thinnest stone, and more than a solid stands over a coping.
+        let inner = (q[0] + q[1] + q[2] + q[3]) * 0.25 - normal * 0.12;
+        let p = DVec2::new(f64::from(inner.x), f64::from(inner.z));
+        let covered = solids.iter().any(|(outline, [bottom, top])| {
+            within(outline, p) && bottom - 0.01 < inner.y && inner.y < top + 0.01
+        });
+        assert!(covered, "{name} {q:?} looks along {normal}");
+    }
+}
+
 #[test]
 fn every_side_looks_out_of_the_stone() {
-    let look = |name: &str, mesh: &MeshData, solids: &[Solid]| {
-        for (q, normal) in sides(mesh) {
-            // Less than the thinnest stone, and more than a solid stands over
-            // a coping.
-            let inner = (q[0] + q[1] + q[2] + q[3]) * 0.25 - normal * 0.12;
-            let p = DVec2::new(f64::from(inner.x), f64::from(inner.z));
-            let covered = solids.iter().any(|(outline, [bottom, top])| {
-                within(outline, p) && bottom - 0.01 < inner.y && inner.y < top + 0.01
-            });
-            assert!(covered, "{name} {q:?} looks along {normal}");
-        }
-    };
     all(&mut |name, wall, ground| {
         let stone = wall.raise(ground);
         look(name, &stone.faces, &stone.solids);
@@ -385,6 +385,117 @@ fn the_stair_has_a_rail_along_its_open_side() {
         let post = top_at(&stone.copings, at, f32::max).unwrap();
         assert!((0.05..0.2).contains(&(post - rail)), "{post} for {rail}");
     }
+}
+
+/// Three lines as the town has them: a long one, a bastion before it and one behind
+/// it. The long one holds a terrace as far as the third, and beyond that it only
+/// has a kerb. The bastion is nearly as high as the terrace.
+fn lines() -> Vec<Vec<Xz>> {
+    vec![
+        vec![[-240.0, -170.0], [-214.0, -170.0]],
+        vec![
+            [-232.0, -170.0],
+            [-232.0, -180.0],
+            [-228.0, -180.0],
+            [-228.0, -170.0],
+        ],
+        vec![[-224.5, -170.0], [-224.5, -160.0]],
+    ]
+}
+
+/// What the terraces add to the street there.
+fn terraces(at: Vec2) -> f32 {
+    let terrace = at.y > -170.0 && at.x < -224.5;
+    let bastion = (-180.0..-170.0).contains(&at.y) && (-232.0..-228.0).contains(&at.x);
+    if terrace {
+        4.0
+    } else if bastion {
+        3.3
+    } else {
+        0.0
+    }
+}
+
+fn terraced(at: Vec2) -> f32 {
+    plain(at) + terraces(at)
+}
+
+/// Along the whole of every line there is stone, drawn and solid and as high as the
+/// fall there asks for. Returns what is wrong, and how much of it is kerb.
+fn gaps(walls: &[TerraceWall], stone: &Stone, ground: Ground) -> (Vec<String>, f64) {
+    let (mut list, mut seen, mut low) = (Vec::new(), 0, 0);
+    for leg in walls.iter().flat_map(TerraceWall::legs) {
+        let count = (leg.length() / 0.05) as usize;
+        let plan = leg.outline([0.0, 1.0], [-HALF_M, HALF_M]);
+        let plan = plan.map(|p| p.to_array());
+        for i in 1..count {
+            let share = i as f64 / count as f64;
+            let highest = |side: f64| leg.beside(share, side, ground).into_iter();
+            let [lower, upper] = [-1.0, 1.0].map(|side| highest(side).fold(f32::MIN, f32::max));
+            let least = if upper - lower >= 1.0 {
+                PARAPET_M
+            } else {
+                KERB_M
+            };
+            // Where a rail is, and all stone too. At a corner that is beyond the end.
+            let p = leg.at(share, (RAIL[0] + RAIL[1]) * 0.5);
+            if !within(&plan, p) {
+                continue;
+            }
+            let there = stone.floors.iter().chain(&stone.solids);
+            let tops = there.filter(|solid| within(&solid.0, p)).map(|(_, y)| y[1]);
+            let top = tops.fold(f32::MIN, f32::max);
+            let over = top - upper.max(lower);
+            if over < least - 0.005 {
+                list.push(format!("{over:.3} for {least} at {p:.2}"));
+            }
+            low += usize::from(over < 0.5);
+            seen += 1;
+            // The lip of a post hangs over the kerb beside it. Nothing is drawn in the
+            // joints.
+            let drawn = [&stone.copings, &stone.oak].map(|mesh| {
+                [f32::min, f32::max]
+                    .map(|pick: fn(f32, f32) -> f32| top_at(mesh, p.as_vec2(), pick))
+            });
+            let mut drawn = drawn.into_iter().flatten().flatten().peekable();
+            let near = |y: f32| (-POST_TOP_M..PLAY_M + 0.02).contains(&(top - y));
+            if drawn.peek().is_some() && !drawn.any(near) {
+                list.push(format!("a solid up to {top:.3} is not drawn at {p:.2}"));
+            }
+        }
+    }
+    (list, low as f64 / seen as f64)
+}
+
+#[test]
+fn the_town_has_stone_along_all_its_lines() {
+    let mut walls = town::walls(&lines(), &[]);
+    let stone = town::stone(&mut walls, &Town::new(&[], &terraced));
+    let (list, low) = gaps(&walls, &stone, &terraced);
+    let buttresses: Vec<usize> = walls.iter().map(|wall| wall.buttresses.len()).collect();
+    eprintln!(
+        "TERRACE_LINES solids={} kerbs={} low={low:.2} buttresses={buttresses:?} faults={}",
+        stone.solids.len(),
+        stone.floors.len(),
+        list.len()
+    );
+    assert!(list.is_empty(), "{list:#?}");
+    // Ten metres beyond the third line and three behind the bastion.
+    assert!((0.15..0.3).contains(&low), "{low}");
+    assert!(!stone.oak.positions.is_empty());
+    assert_eq!(buttresses, [1, 5, 2]);
+
+    let solids: Vec<Solid> = stone.floors.iter().chain(&stone.solids).copied().collect();
+    look("town", &stone.faces, &solids);
+    look("town", &stone.copings, &solids);
+    beams("town", &stone.oak);
+
+    // For lower ground the same walls are not high enough.
+    let sunk = |at: Vec2| terraced(at) - 0.3;
+    let stone = town::stone(&mut walls, &Town::new(&[], &sunk));
+    let (list, _) = gaps(&walls, &stone, &terraced);
+    assert!(list.iter().any(|fault| fault.contains("for 1.3")));
+    assert!(list.iter().any(|fault| fault.contains("for 0.08")));
 }
 
 /// From a street 0.9 m down a jump would reach the low stone.
@@ -519,7 +630,7 @@ type Change<'a> = &'a dyn Fn(Solid) -> Vec<Solid>;
 const AS_BUILT: Change = &|solid| vec![solid];
 
 /// The bent wall with one street on both sides of it, the same with the upper
-/// one out of reach, or the trial. The upper street of the trial is nearly level
+/// one out of reach, some walls of the town over a street, or the trial. The upper street of the trial is nearly level
 /// here too. With a rail the bent wall can only stand over a lower street, which
 /// is out of reach.
 fn scene(which: &str, change: Change) -> Scene {
@@ -550,10 +661,30 @@ fn scene(which: &str, change: Change) -> Scene {
             let trial = trial::raise(&plain, edge);
             (trial::walls(edge).to_vec(), trial.solids().collect())
         }
+        "town" => {
+            let mut walls = town::walls(&lines(), &[]);
+            let stone = town::stone(&mut walls, &Town::new(&[], &terraced));
+            let floors = stone.floors.iter().map(|&solid| (solid, true));
+            let solids = floors.collect::<Vec<_>>().into_iter().chain(built(stone));
+            let solids = solids.collect();
+            // The long one is there on both sides of the bastion.
+            let part = |from: f64, to: f64, end: End| TerraceWall {
+                line: vec![[from, -170.0], [to, -170.0]],
+                ends: [end, End::Open],
+                buttresses: Vec::new(),
+                open: Vec::new(),
+            };
+            let mut long = part(-240.0, -232.5, End::Post);
+            long.buttresses = walls[0].buttresses.clone();
+            let short = part(-227.5, -224.5, End::Open);
+            walls[0] = long;
+            walls.insert(1, short);
+            (walls, solids)
+        }
         _ => panic!("no scene {which}"),
     };
     let sides: &[f64] = match which {
-        "bent from below" => &[-1.0],
+        "bent from below" | "town" => &[-1.0],
         "bent open" => &[1.0],
         _ => &[1.0, -1.0],
     };
@@ -715,7 +846,7 @@ fn stretches(scene: &Scene) -> Vec<Stretch> {
                 // corner it would slip round it.
                 let end = |end: End| match end {
                     End::House(_) => INTO_M + 0.6,
-                    End::Post | End::Open => 0.4,
+                    End::Post | End::On(_) | End::Open => 0.4,
                 };
                 let turn = |a: &Leg, b: &Leg| {
                     let inner = a.way().perp_dot(b.way()) * side > 0.0;
@@ -870,6 +1001,7 @@ fn a_body_neither_passes_nor_climbs_any_part_of_a_wall() {
         "bent",
         "bent from below",
         "bent open",
+        "town",
         "trial",
         "trial open",
     ] {
@@ -1117,6 +1249,27 @@ fn no_jump_along_a_falling_street_gets_over() {
         assert_eq!(over, 0, "{which}");
         assert!(over_worse > 0, "{which}");
     }
+}
+
+/// Where the fall is low one walks over the kerb. Were it a wall like the others, it
+/// would stop whoever comes.
+#[test]
+fn a_body_walks_over_a_kerb() {
+    let mut scene = scene("town", AS_BUILT);
+    let walk = |scene: &Scene| {
+        let [below, above] = [-172.0, -168.0].map(|z| DVec2::new(-218.0, z));
+        let mut climber = Climber::new(scene, below);
+        climber.go(above)?;
+        climber.go(below)
+    };
+    let middle = DVec2::new(-218.0, -170.0);
+    let kerb = scene.floor(middle).unwrap() - plain(middle.as_vec2());
+    assert!((KERB_M..0.2).contains(&kerb), "{kerb}");
+    walk(&scene).unwrap();
+    for body in &mut scene.ground.bodies {
+        body.lid = Some(TOP);
+    }
+    walk(&scene).unwrap_err();
 }
 
 /// Through an opening of 0.9 m or over a parapet a foot lower the same body does
