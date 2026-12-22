@@ -15,7 +15,7 @@ use crate::city::{
     },
 };
 use cathedral_sim::{
-    street_surface::{Pad, StreetInput, SupportId, Xz},
+    street_surface::{Pad, StreetInput, SupportId, Xz, goes_through},
     terrain::walls,
 };
 
@@ -84,10 +84,13 @@ fn floor(id: &str) -> f32 {
     gate.unwrap_or_else(|| panic!("{id} has no floor here")).1
 }
 
+/// They stand level, and the street behind a terrace wall beside them stays as it
+/// was. Two divisions of one slope differ by some centimetres here and there.
 #[test]
 fn every_gate_and_well_of_the_terraced_city_stands_level() {
     const LAND: SupportId = SupportId(3);
     const STEPS: usize = 40;
+    const BLEND_M: f64 = 5.;
     let city = plan::load();
     let field = Terrain::new(Profile::City).unwrap();
     let yards = yards(Profile::City, &stand::river(&city, &field), &floor);
@@ -98,7 +101,7 @@ fn every_gate_and_well_of_the_terraced_city_stands_level() {
             support: LAND,
             xz: &yard.ring,
             world_y: yard.world_y,
-            blend_m: 5.,
+            blend_m: BLEND_M,
         })
         .collect();
     let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
@@ -112,8 +115,26 @@ fn every_gate_and_well_of_the_terraced_city_stands_level() {
     };
     let grounds = [build(&[]), build(&pads)];
     let mut sloping = Vec::new();
+    let (mut behind, mut moved) = (0, 0);
     for yard in &yards {
         let [min, _, max, _] = yard.ring;
+        let count = [0, 1].map(|k| ((max[k] - min[k] + 2. * BLEND_M) * 2.) as u32);
+        for i in 0..=count[0] {
+            for j in 0..=count[1] {
+                let p = [(min[0], i), (min[1], j)]
+                    .map(|(low, step)| low - BLEND_M + f64::from(step) * 0.5);
+                let edge = [0, 1].map(|k| p[k].clamp(min[k], max[k]));
+                let through = |wall: &[Xz; 4]| goes_through(wall, p, edge);
+                if !streets.walls().iter().any(through) {
+                    continue;
+                }
+                let hits = grounds.each_ref().map(|ground| ground.point_on(LAND, p));
+                if let [Some(before), Some(after)] = hits {
+                    behind += 1;
+                    moved += usize::from((before.world_y - after.world_y).abs() > 0.1);
+                }
+            }
+        }
         let (mut off, mut asked) = ([0_f64; 2], 0);
         for i in 0..=STEPS {
             for j in 0..=STEPS {
@@ -132,7 +153,8 @@ fn every_gate_and_well_of_the_terraced_city_stands_level() {
         assert!(off[1] < 1e-5, "{off:?} at {min:?}");
         sloping.push(off[0]);
     }
-    eprintln!("T7A_YARDS without them {sloping:.3?}");
+    eprintln!("T7A_YARDS behind={behind} moved={moved} without them {sloping:.3?}");
+    assert!(behind > 250 && moved * 20 < behind, "{moved} of {behind}");
     assert_eq!(sloping.len(), 11);
     assert!(sloping.iter().filter(|off| **off > 0.15).count() > 4);
 }
