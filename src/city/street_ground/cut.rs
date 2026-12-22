@@ -60,14 +60,37 @@ pub(super) fn placed<const N: usize>(
     for (mesh, first) in meshes.into_iter().zip(first) {
         let corners = mesh.positions[first..].chunks_exact_mut(4);
         let normals = mesh.normals[first..].chunks_exact_mut(4);
-        for (corners, normals) in corners.zip(normals) {
+        let uvs = mesh.uvs[first..].chunks_exact_mut(4);
+        for ((corners, normals), uvs) in corners.zip(normals).zip(uvs) {
+            let made = [0, 1, 2, 3].map(|i| Vec3::from_array(corners[i]));
             for p in corners.iter_mut() {
                 *p = place(Vec3::from_array(*p)).to_array();
             }
+            keep_scale(made, corners, uvs);
             let at = |i: usize| Vec3::from_array(corners[i]);
             let normal = (at(1) - at(0)).cross(at(2) - at(0));
             let normal = normal.normalize_or(Vec3::from_array(normals[0]));
             normals.fill(normal.to_array());
+        }
+    }
+}
+
+/// A side that is drawn taller than it was made shows more of its pattern, not
+/// a longer one. An upright edge has a corner of its own at each end.
+fn keep_scale(made: [Vec3; 4], drawn: &[[f32; 3]], uvs: &mut [[f32; 2]]) {
+    for i in 0..4 {
+        let k = (i + 1) % 4;
+        let (foot, head) = if made[i].y < made[k].y {
+            (i, k)
+        } else {
+            (k, i)
+        };
+        let tall = made[head].y - made[foot].y;
+        if tall > 0.0 && made[head].xz() == made[foot].xz() {
+            let share = (drawn[head][1] - drawn[foot][1]) / tall;
+            for n in 0..2 {
+                uvs[head][n] = uvs[foot][n] + (uvs[head][n] - uvs[foot][n]) * share;
+            }
         }
     }
 }
