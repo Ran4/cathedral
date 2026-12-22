@@ -64,6 +64,12 @@ fn cells(points: &[Point]) -> Vec<[i32; 2]> {
         .collect()
 }
 
+/// The trial steps can be several flights on one support. Each of them has eight
+/// numbers of its own, and there is room for eight flights.
+fn on_steps(patch: u32) -> bool {
+    (STAIR_ID..STAIR_ID + 64).contains(&patch)
+}
+
 /// Twice the area of a triangle, with the sign of its turn.
 fn turn([a, b, c]: [Point; 3]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
@@ -97,7 +103,7 @@ impl Land {
     }
 
     fn of(surface: StreetSurface, seats: Vec<TownSeat>) -> Self {
-        let steps = surface.triangles().iter().find(|t| t.patch == STAIR_ID);
+        let steps = surface.triangles().iter().find(|t| on_steps(t.patch));
         let steps = steps.map(|t| t.support);
         let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
         let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
@@ -400,7 +406,7 @@ impl View {
             .surface
             .triangles()
             .iter()
-            .filter(|face| face.patch != STAIR_ID)
+            .filter(|face| !on_steps(face.patch))
             .flat_map(|face| face.corners)
             .collect();
 
