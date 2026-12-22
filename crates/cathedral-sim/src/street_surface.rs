@@ -8,6 +8,7 @@
 mod approach;
 mod build;
 mod cdt;
+pub mod city;
 mod fill;
 mod geometry;
 mod sweep;
