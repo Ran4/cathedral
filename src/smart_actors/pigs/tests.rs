@@ -543,7 +543,7 @@ fn every_pig_finds_home_in_the_terraced_city() {
     assert_eq!(homes.len(), COUNT);
 
     let mut settled = Vec::new();
-    for mut drive in [file, Drive::new(gate)] {
+    for (own, mut drive) in [(true, file), (false, Drive::new(gate))] {
         let mut at = gate;
         let mut corners = way[1..].iter();
         let mut next = corners.next();
@@ -579,6 +579,17 @@ fn every_pig_finds_home_in_the_terraced_city() {
                     pig.at
                 );
                 last[i] = pig.at;
+                if !own || !matches!(pig.way, Way::Trotting(_)) {
+                    continue;
+                }
+                // Nobody runs through her, or through another pig.
+                assert!(pig.at.distance(at) > 0.9, "{home} meets her at {at:?}");
+                let others = drive.pigs.iter().enumerate().filter(|&(j, _)| j != i);
+                for (j, other) in others {
+                    let clear = matches!(other.way, Way::AtGate | Way::Home(_))
+                        || pig.at.distance(other.at) > 1.;
+                    assert!(clear, "{home} meets {} at {at:?}", drive.home(j));
+                }
             }
         }
         for (i, pig) in drive.pigs.iter().enumerate() {
