@@ -27,6 +27,7 @@ use cathedral_sim::street_surface::{
     city::{self, CityGround, CityInput, Cut, House, Shore},
 };
 
+use super::crew::Threads;
 use super::plan::{Building, CityPlan};
 use super::{
     CUT_FURNITURE, CUT_KERB_BREAK_M, CUT_KERB_WIDTH_M, CUT_LAID_REACHES, CUT_MARGIN_LANE_M,
@@ -483,7 +484,7 @@ impl StreetGround {
             margin: &self.margin,
         };
         self.city.with_parts(SPACING_M, bank, &parts, |all| {
-            StreetSurface::build_between(all, &self.walls, &terrain)
+            StreetSurface::build_with(&Threads, all, &self.walls, &terrain)
         })
     }
 }

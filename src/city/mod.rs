@@ -10,6 +10,7 @@ mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
 mod cats;
+mod crew;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;

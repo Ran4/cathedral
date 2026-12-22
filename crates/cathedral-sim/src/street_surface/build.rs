@@ -1,7 +1,7 @@
 use super::geometry::*;
 use super::{
-    Boundary, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput, StreetSurface,
-    SupportId, SurfaceError, Xz, fill, sweep, topology,
+    Boundary, Crew, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput,
+    StreetSurface, SupportId, SurfaceError, Xz, fill, sweep, topology,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -431,6 +431,7 @@ pub(super) fn build(
     height: impl Fn(Xz) -> Option<[f64; 3]>,
     division: Division,
     walls: &[[Xz; 4]],
+    crew: &impl Crew,
 ) -> Result<StreetSurface> {
     let even = matches!(division, Division::Even { .. });
     let gentle = matches!(division, Division::Even { gentle: true });
@@ -555,11 +556,14 @@ pub(super) fn build(
             }
             owner.2 += 1;
         }
-        for other in &plans {
-            check_pair(&plan, other, &edges)?;
-        }
         plans.push(plan);
     }
+    // Each patch against those before it. The first fault in that order counts.
+    let pairs = crew.each(plans.len(), |i| {
+        let mut before = plans[..i].iter();
+        before.try_for_each(|other| check_pair(&plans[i], other, &edges))
+    });
+    pairs.into_iter().collect::<Result<()>>()?;
     for pad in &pads {
         if !used_pads.contains(&pad.id) {
             let mut err = SurfaceError::new(ErrorKind::InvalidPad).at(pad.xz[0]);
@@ -578,7 +582,7 @@ pub(super) fn build(
     links.sort_by_key(|l| l.id);
     validate_links(&links, &edges, &owners)?;
     let drafts = if even {
-        fill::generate(&plans, &edges)?
+        fill::generate(&plans, &edges, crew)?
     } else {
         plans
             .iter()

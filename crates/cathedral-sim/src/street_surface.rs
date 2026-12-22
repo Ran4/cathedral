@@ -27,6 +27,22 @@ use std::fmt;
 
 pub type Xz = [f64; 2];
 
+/// Does the parts of a job that do not need each other. A host can share them out
+/// between threads, and this crate has none.
+pub trait Crew {
+    /// What `part` gives for every number below `count`, in that order.
+    fn each<T: Send>(&self, count: usize, part: impl Fn(usize) -> T + Sync) -> Vec<T>;
+}
+
+/// One part after the other.
+struct Alone;
+
+impl Crew for Alone {
+    fn each<T: Send>(&self, count: usize, part: impl Fn(usize) -> T + Sync) -> Vec<T> {
+        (0..count).map(part).collect()
+    }
+}
+
 /// Stable host-assigned key. Never persist a triangle number in its place.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SupportId(pub u32);
@@ -297,7 +313,7 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Swept, &[])
+        build::build(input, height, build::Division::Swept, &[], &Alone)
     }
 
     /// Build large ground from many patches. The heights are those of
@@ -309,7 +325,8 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Even { gentle: false }, &[])
+        let division = build::Division::Even { gentle: false };
+        build::build(input, height, division, &[], &Alone)
     }
 
     /// As `build_even`, but the blend of a pad takes the step at the nearest
@@ -335,7 +352,18 @@ impl StreetSurface {
         walls: &[[Xz; 4]],
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Even { gentle: true }, walls)
+        Self::build_with(&Alone, input, walls, height)
+    }
+
+    /// The same ground as `build_between`. The crew checks and divides the patches.
+    pub fn build_with(
+        crew: &impl Crew,
+        input: &StreetInput<'_>,
+        walls: &[[Xz; 4]],
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<Self, SurfaceError> {
+        let division = build::Division::Even { gentle: true };
+        build::build(input, height, division, walls, crew)
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {
