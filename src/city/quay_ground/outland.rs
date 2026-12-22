@@ -10,8 +10,11 @@ use super::*;
 use crate::city::{CityMaterials, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, spawn_batch};
 use bevy::prelude::{Assets, Commands, Mesh, Vec2, Vec3};
 
-/// As far as the level land goes beyond the plan.
-const REACH: f64 = 2_000.;
+/// As far as the land goes beyond the plan. Where it ends the sky has a brown ground of
+/// its own, and from the cathedral's terrace this edge lies on the horizon of that. Any
+/// farther out the land would be brown itself: the air takes light from it all the way,
+/// but gives none back beyond the 2.5 km of the camera's `AtmosphereSettings`.
+const REACH: f64 = 10_000.;
 const WEST: f64 = GROUND_MIN_X as f64 - REACH;
 /// The host's soil lies a few centimetres lower, or more on a level city.
 const LIP: f32 = 0.5;
@@ -75,10 +78,12 @@ impl Course {
     }
 }
 
-/// Close together as far as anything shows through the haze.
+/// Close together as far as anything shows through the haze. From there on the
+/// river is straight.
 fn stops() -> impl Iterator<Item = f64> {
     let near = (0..=80).map(|i| 8. * f64::from(i));
-    near.chain((1..=17).map(|i| 640. + 80. * f64::from(i)))
+    let far = (1..=17).map(|i| 640. + 80. * f64::from(i));
+    near.chain(far).chain([REACH])
 }
 
 /// The country that the river has for itself, open at its edges.
