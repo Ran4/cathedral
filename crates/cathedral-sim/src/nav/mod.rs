@@ -28,12 +28,13 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::{math::Vec3, rooms::Rooms};
+use crate::{math::Vec3, rooms::Rooms, terrain};
 
 mod local;
 #[cfg(test)]
 pub(crate) mod local_tests;
 pub mod residents;
+mod terraces;
 pub use local::{LocalPathBudget, LocalRoute};
 pub use residents::{ResidentPatch, ResidentPlaces, StandingSpot};
 
@@ -84,9 +85,20 @@ impl std::error::Error for NavError {}
 // --------------------------------------------------------------------------- //
 // The baked document, straight off the JSON
 // --------------------------------------------------------------------------- //
+/// The ground that a graph was made for. The level city does not say.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Ground {
+    #[default]
+    Level,
+    Terraces,
+}
+
 #[derive(Debug, Deserialize)]
 struct NavDoc {
     schema_version: u32,
+    #[serde(default)]
+    ground: Ground,
     grid: GridDoc,
     nodes: Vec<[f64; 2]>,
     #[serde(default)]
@@ -255,6 +267,8 @@ pub struct NavData {
     baked: usize,
     /// The real height of each layered node, indexed from `baked`.
     layer_y: Vec<f64>,
+    /// The lines of the walls between the terraces; none in the level city.
+    walls: &'static [Vec<[f64; 2]>],
 }
 
 /// One lazily built distance table per destination node. The undirected graph
@@ -419,6 +433,10 @@ impl NavData {
             rooms: Rooms::default(),
             baked: n,
             layer_y: Vec::new(),
+            walls: match doc.ground {
+                Ground::Level => &[],
+                Ground::Terraces => terrain::walls(),
+            },
         };
         nav.resident_places.validate(&nav)?;
         Ok(nav)

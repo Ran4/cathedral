@@ -58,7 +58,7 @@ use cathedral_sim::{
     orders::OrderState,
     rooms::ROOMS_JSON,
 };
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 
 /// The player id every seed world must carry.
 const PLAYER_ID: &str = "player";
@@ -77,6 +77,25 @@ const MAX_SIM_SECONDS_PER_PHASE: f64 = 600.0;
 /// Wall-clock guard on a real provider call (the per-attempt timeout is 45 s and
 /// there is one retry, so this only fires if the backend never answers at all).
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// The two cities have the same houses and streets on the same plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum City {
+    /// the city on level ground
+    Level,
+    /// the city that climbs from the river to the cathedral
+    Terraces,
+}
+
+impl City {
+    /// Where the game keeps this city's own files, below `world/` and below `saves/`.
+    fn below(self, directory: &Path) -> PathBuf {
+        match self {
+            Self::Level => directory.to_path_buf(),
+            Self::Terraces => directory.join("terraces"),
+        }
+    }
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -193,6 +212,10 @@ struct Args {
     /// directory holding prompts/, sounds/ and world/
     #[arg(long, default_value = "assets", value_name = "DIR")]
     assets: PathBuf,
+
+    /// which city's streets the cast walks, as `config.ron: city` chooses in the game
+    #[arg(long, value_enum, default_value_t = City::Level, value_name = "CITY")]
+    city: City,
 
     /// directory holding characters/ and core_lore/; defaults beside assets/
     #[arg(long, value_name = "DIR")]
@@ -515,7 +538,13 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
             .unwrap_or_else(|| Path::new("."))
             .join("lore")
     });
-    let assets = Assets::load(&args.assets, &lore, args.know_everybody, args.extra_ambient)?;
+    let assets = Assets::load(
+        args.city,
+        &args.assets,
+        &lore,
+        args.know_everybody,
+        args.extra_ambient,
+    )?;
 
     // Fake cognition needs no provider and no key; a real run needs both, and a
     // scheduler with nothing to call would simply never take a turn.
@@ -569,7 +598,8 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
     // A slot goes on from the time it was saved at; a fresh world starts at 0.
     let (engine, now) = match &args.load {
         Some(slot) => {
-            let game = cathedral_backends::save::read_slot(Path::new("saves"), slot)?;
+            let saves = args.city.below(Path::new("saves"));
+            let game = cathedral_backends::save::read_slot(&saves, slot)?;
             let (now, label) = (game.checkpoint.now, game.checkpoint.label.clone());
             let engine = Engine::restore(
                 game.checkpoint,
@@ -1720,6 +1750,7 @@ struct Assets {
 
 impl Assets {
     fn load(
+        city: City,
         directory: &Path,
         lore_directory: &Path,
         know_everybody: bool,
@@ -1746,7 +1777,7 @@ impl Assets {
             &read("prompts/strings.toml")?,
         )
         .map_err(|error| format!("invalid prompt assets: {error}"))?;
-        let nav = load_nav(directory);
+        let nav = load_nav(&city.below(&directory.join("world")));
         // The generated crowd (`--extra-ambient`), placed on the same walkable
         // ground the game places it on. No graph, nowhere to stand: refused
         // out loud rather than heaped on the origin.
@@ -1833,11 +1864,11 @@ impl Assets {
 }
 
 /// Load the baked street graph the same way the host does — `navigation.json`
-/// plus its `navigation.bin` companion, relative to `--assets`. Missing files
+/// plus its `navigation.bin` companion, from the city's own directory. Missing files
 /// warn and disable movement rather than failing the run.
 fn load_nav(directory: &Path) -> Option<Arc<NavData>> {
-    let json_path = directory.join("world/navigation.json");
-    let bin_path = directory.join("world/navigation.bin");
+    let json_path = directory.join("navigation.json");
+    let bin_path = directory.join("navigation.bin");
     let (json, bin) = match (fs::read_to_string(&json_path), fs::read(&bin_path)) {
         (Ok(json), Ok(bin)) => (json, bin),
         _ => {
@@ -2011,8 +2042,14 @@ mod tests {
 
     #[test]
     fn the_shipped_assets_load() {
-        let assets = Assets::load(Path::new("../../assets"), Path::new("../../lore"), false, 0)
-            .expect("the shipped assets load");
+        let assets = Assets::load(
+            City::Level,
+            Path::new("../../assets"),
+            Path::new("../../lore"),
+            false,
+            0,
+        )
+        .expect("the shipped assets load");
         assert_eq!(assets.player_spawn().0, Vec3::new(0.0, 0.91, 95.0));
 
         // The cast is seed.json's own characters plus every file below
@@ -2042,6 +2079,7 @@ mod tests {
     #[test]
     fn corrected_authored_starts_are_clear_of_residents_and_keep_outward_lanthorn_work() {
         let assets = Assets::load(
+            City::Level,
             Path::new("../../assets"),
             Path::new("../../lore"),
             false,
@@ -2163,8 +2201,14 @@ mod tests {
             content_parts: true,
         });
 
-        let assets = Assets::load(Path::new("../../assets"), Path::new("../../lore"), false, 0)
-            .expect("the shipped assets");
+        let assets = Assets::load(
+            City::Level,
+            Path::new("../../assets"),
+            Path::new("../../lore"),
+            false,
+            0,
+        )
+        .expect("the shipped assets");
         let (player_spawn, player_yaw) = assets.player_spawn();
         let handle = BackendsHandle::start(config, None).expect("the backends start");
         let http = Shared::new(handle.cognition());
@@ -2254,7 +2298,7 @@ mod tests {
             "--start-day",
             "2",
         ]);
-        let assets = Assets::load(&args.assets, Path::new("../../lore"), false, 0)
+        let assets = Assets::load(args.city, &args.assets, Path::new("../../lore"), false, 0)
             .expect("the shipped assets");
         let (player_spawn, player_yaw) = assets.player_spawn();
         let clock = WorldClock::new(
