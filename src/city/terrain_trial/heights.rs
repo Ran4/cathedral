@@ -17,6 +17,9 @@ use cathedral_sim::street_surface::SupportId;
 use std::{collections::BTreeMap, sync::OnceLock};
 
 const LANTHORN: &str = "named_lanthorn";
+/// No house stands higher. The agreed levels are whole steps of 2^-19 m, and
+/// f32 has every one of them up to here.
+const HIGHEST_M: f32 = 32.;
 /// The closed domain of the regional terrain.
 const X: [f64; 2] = [-402.5, 385.];
 pub(super) const Z: [f64; 2] = [-500., 390.];
@@ -106,7 +109,7 @@ impl Heights {
             assert_eq!(row.len(), 4, "{line}");
             let [a, b] = [1, 2].map(|i| {
                 let lift = row[i].parse::<f32>().unwrap();
-                assert!((0. ..=20.).contains(&lift), "{line}");
+                assert!((0. ..=HIGHEST_M).contains(&lift), "{line}");
                 lift
             });
             let lift = match profile {
