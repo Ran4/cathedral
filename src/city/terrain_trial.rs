@@ -10,6 +10,8 @@ use cathedral_sim::{
     terrain::{Profile, Terrain},
 };
 
+mod heights;
+mod land;
 pub(super) mod parcels;
 mod patches;
 pub(super) mod props;
@@ -64,6 +66,8 @@ pub(crate) struct View {
     pub(super) nav: NavData,
     delivery: &'static Delivery,
     mask: render::Mask,
+    /// Only the whole city has these. See [`View::town`].
+    heights: Option<heights::Heights>,
 }
 
 impl View {
@@ -90,6 +94,7 @@ impl View {
             nav,
             delivery,
             mask,
+            heights: None,
         }
     }
     pub(crate) fn site(&self) -> &'static Site {
@@ -101,6 +106,9 @@ impl View {
     pub(super) fn lift(&self, id: &str) -> Option<f32> {
         if matches!(id, "gate_river_1" | "gate_river_2") {
             return Some(self.site().gate.bottom_y);
+        }
+        if let Some(town) = &self.heights {
+            return Some(town.lift(id));
         }
         self.house(id).map(|h| h.datum_y as f32)
     }
@@ -363,7 +371,7 @@ fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
 
 // The whole of build_city around each profile, with the real houses, props,
 // lines, doors and gate. Every seat it cannot find is a panic in there.
-fn whole_city(profile: Profile, closed: bool) {
+fn built(view: View) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -379,10 +387,15 @@ fn whole_city(profile: Profile, closed: bool) {
     .add_message::<SoundscapeCue>()
     .add_systems(Startup, super::build_city)
     .add_systems(Update, gates::animate_gate_mechanisms);
-    let view = View::new(profile, closed);
-    let lift = view.site().gate.bottom_y;
     view.install(&mut app);
     app.update();
+    app
+}
+
+fn whole_city(profile: Profile, closed: bool) {
+    let view = View::new(profile, closed);
+    let lift = view.site().gate.bottom_y;
+    let mut app = built(view);
     let first = app.world().resource::<Settled>().0;
     app.update();
     let now = read_gate(app.world_mut());
@@ -413,6 +426,69 @@ fn the_whole_city_builds_on_the_main_proposal() {
 #[test]
 fn the_whole_city_builds_on_the_steep_comparison() {
     whole_city(Profile::B, true);
+}
+
+/// Everything with a name and a place of its own, in the order it was built.
+fn places(profile: Profile) -> std::collections::BTreeMap<String, Vec<Vec3>> {
+    let mut app = built(View::town(profile, false));
+    let world = app.world_mut();
+    let mut places = std::collections::BTreeMap::<_, Vec<_>>::new();
+    let mut named = world.query_filtered::<(&Name, &Transform), Without<ChildOf>>();
+    for (name, at) in named.iter(world) {
+        places
+            .entry(name.to_string())
+            .or_default()
+            .push(at.translation);
+    }
+    places
+}
+
+// The same builders with the whole town on the terrain. One thing is followed
+// from each group of them. The picture host lists every mesh that stays behind.
+#[test]
+fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
+    let flat = places(Profile::Flat);
+    for profile in [Profile::A, Profile::B] {
+        let raised = places(profile);
+        for (name, before) in &flat {
+            let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
+            assert_eq!(before.len(), after.len(), "{name}");
+            for (a, b) in before.iter().zip(after) {
+                assert_eq!(a.xz(), b.xz(), "{name}");
+            }
+        }
+        for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
+            assert!(name.starts_with("House footings"), "{name} is new");
+        }
+        let view = View::town(profile, false);
+        let on_ground = |at: Vec3| view.ground(at.xz());
+        let on_house = |id: &'static str| {
+            let lift = view.town_lift(id);
+            move |_: Vec3| lift
+        };
+        let follow = |name: &str, lift: &dyn Fn(Vec3) -> f32| {
+            for (a, b) in flat[name].iter().zip(&raised[name]) {
+                let wanted = a.y + lift(*a);
+                assert!(wanted > a.y + 0.5, "{name} says nothing here");
+                assert!((b.y - wanted).abs() < 0.001, "{name}: {} not {wanted}", b.y);
+            }
+        };
+        follow("Stone Gate fire", &on_ground);
+        follow("The Bellstand pillory", &on_ground);
+        follow("Mill trestle", &on_ground);
+        follow("The Scold headstock", &on_house("named_bellstand_tower"));
+        follow("Pawnshop hoist load", &on_house("named_copp_shop"));
+        follow("Eel Bridge fishing rod", &on_house("named_eel_bridge"));
+        follow(
+            "Blocked dry arch of the Old Sluice",
+            &on_house("named_old_sluice"),
+        );
+        follow(
+            "Mortared Ilvane Chapel door",
+            &on_house("named_ilvane_chapel"),
+        );
+        eprintln!("M2_TOWN {profile:?} names={}", raised.len());
+    }
 }
 
 fn clock_for(closed: bool) -> WorldClockState {

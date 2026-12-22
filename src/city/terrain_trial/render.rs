@@ -7,7 +7,7 @@ use crate::city::{self, CityMaterials, MeshData};
 use bevy::prelude::*;
 use cathedral_sim::street_surface::EdgeKind;
 
-type Point = [f64; 2];
+pub(super) type Point = [f64; 2];
 type Line = [Point; 2];
 
 fn at_x([[x, z], [u, v]]: Line, s: f64) -> f64 {
@@ -163,7 +163,7 @@ impl Mask {
 
 // Split once and give both halves the identical intersection, including
 // vertices exactly on the cut. Point and line remnants have no area.
-fn split(poly: Vec<Point>, distance: impl Fn(Point) -> f64) -> (Vec<Point>, Vec<Point>) {
+pub(super) fn split(poly: Vec<Point>, distance: impl Fn(Point) -> f64) -> (Vec<Point>, Vec<Point>) {
     let Some(mut a) = poly.last().copied() else {
         return (vec![], vec![]);
     };
@@ -194,7 +194,7 @@ fn area([a, b, c]: [Point; 3]) -> f64 {
     ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() * 0.5
 }
 
-fn emit(out: &mut MeshData, p: &[Point], y: f32, uv_span: f32) {
+pub(super) fn emit(out: &mut MeshData, p: &[Point], y: f32, uv_span: f32) {
     for i in 2..p.len() {
         let tri = [p[0], p[i - 1], p[i]].map(|[x, z]| Vec3::new(x as f32, y, z as f32));
         if (tri[1] - tri[0]).cross(tri[2] - tri[0]).y != 0. {
@@ -290,10 +290,20 @@ impl View {
         soil
     }
     pub(in crate::city) fn trim_soil(&self, soil: &mut MeshData) {
+        if self.is_town() {
+            *soil = self.soil(soil.positions[0][1], 9.);
+            return;
+        }
         let cut = self.mask.trim(soil, 9.);
         eprintln!("M2_MASK ground={} old_removed={} m2", self.mask.area, cut);
     }
     pub(in crate::city) fn trim_roads(&self, cobbles: &mut MeshData, cut: &mut MeshData) {
+        if self.is_town() {
+            for paving in [cobbles, cut] {
+                self.drape(paving, city::FLOOR_TEXTURE_SPAN_METERS);
+            }
+            return;
+        }
         let stone = self.mask.trim(cobbles, city::FLOOR_TEXTURE_SPAN_METERS);
         let dry = self.mask.trim(cut, city::FLOOR_TEXTURE_SPAN_METERS);
         eprintln!("M2_MASK cobbles={stone} dry={dry} m2");
@@ -304,6 +314,10 @@ impl View {
         meshes: &mut Assets<Mesh>,
         materials: &CityMaterials,
     ) {
+        if self.is_town() {
+            self.spawn_footings(commands, meshes, materials);
+            return;
+        }
         let data = self.delivery;
         let mut drawn = 0;
         for (&kind, batch) in &data.top.groups {

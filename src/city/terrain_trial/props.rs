@@ -51,6 +51,9 @@ impl Props {
         at: Vec2,
         local: f32,
     ) -> f32 {
+        if view.is_town() {
+            return view.ground(at) + local;
+        }
         let xz = at.to_array().map(f64::from);
         let (node, mount) = if view.house(id).is_some() {
             let address = view.nav.door(id).unwrap();
@@ -113,6 +116,9 @@ impl Props {
         y
     }
     pub(in crate::city) fn check(&self, view: &View) {
+        if view.is_town() {
+            return;
+        }
         let keys = [
             (1032, 2, 0xd181c057),
             (1042, 2, 0xd46d42d7),

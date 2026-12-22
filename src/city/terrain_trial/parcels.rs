@@ -64,6 +64,10 @@ impl Parcel {
 }
 impl View {
     pub(in crate::city) fn fit_leaves(&self, builder: &mut home_doors::Builder) {
+        // In the whole city each leaf was lifted along with its house.
+        if self.is_town() {
+            return;
+        }
         for h in self.delivery.houses() {
             builder.trial_threshold(h.threshold);
             eprintln!(
