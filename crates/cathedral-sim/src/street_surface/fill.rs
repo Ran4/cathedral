@@ -60,14 +60,14 @@ struct Size<'a> {
 }
 
 impl<'a> Size<'a> {
-    /// From outlines and the width of their blends.
-    fn new(widest: f64, outlines: impl IntoIterator<Item = (&'a [Xz], f64)>) -> Self {
+    /// From outlines, the width of their blends and the spacing within.
+    fn new(widest: f64, outlines: impl IntoIterator<Item = (&'a [Xz], f64, f64)>) -> Self {
         let mut size = Self {
             list: Vec::new(),
             cells: BTreeMap::new(),
         };
-        for (xz, blend) in outlines {
-            let fine = (blend * 0.5).max(FINEST);
+        for (xz, blend, fine) in outlines {
+            let fine = fine.max(FINEST);
             if blend == 0.0 || fine >= widest {
                 continue;
             }
@@ -432,14 +432,18 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
             found.margins.push(margin);
         }
     }
+    // A gentle blend is meant to be longer, and needs its triangles as small.
+    let gentle = plans.iter().any(|plan| plan.gentle);
+    let share = if gentle { 1.0 / 3.0 } else { 0.5 };
     let sizes: BTreeMap<_, _> = found
         .into_iter()
         .map(|(support, found)| {
-            let pads = found.pads.into_values().map(|pad| (pad.xz, pad.blend_m));
+            let pads = found.pads.into_values();
+            let pads = pads.map(|pad| (pad.xz, pad.blend_m, pad.blend_m * share));
             let feet = found.margins.iter().flat_map(|margin| margin.feet());
-            let feet = feet.map(|foot| (&foot[..], FOOT_M));
+            let feet = feet.map(|foot| (&foot[..], FOOT_M, FOOT_M * 0.5));
             let ends = found.margins.iter().flat_map(|margin| margin.ends());
-            let ends = ends.map(|end| (std::slice::from_ref(end), END_M));
+            let ends = ends.map(|end| (std::slice::from_ref(end), END_M, END_M * 0.5));
             let all = pads.chain(feet).chain(ends);
             (support, Size::new(found.widest, all))
         })

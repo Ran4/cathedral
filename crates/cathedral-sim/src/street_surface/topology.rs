@@ -135,7 +135,7 @@ impl Mesh {
             }
             ground = Some(response);
         }
-        let y = plan.height(pt, ground)?;
+        let y = plan.height(pt, ground, sample)?;
         if !rounded(y).is_finite() {
             return Err(plan.error(ErrorKind::NonFinite).at(pt));
         }
