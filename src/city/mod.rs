@@ -640,14 +640,6 @@ fn build_city(
             &ground,
             &lift,
         );
-        #[cfg(test)]
-        terrace_wall::trial::build(
-            &mut commands,
-            &mut meshes,
-            &city_materials,
-            &mut collision_world,
-            &|at| ground(at) + view.bank(at),
-        );
         if view.profile == cathedral_sim::terrain::Profile::City {
             terrace_wall::town::build(
                 &mut commands,
