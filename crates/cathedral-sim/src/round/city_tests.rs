@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Everybody's home, or else where they start the day, and then every stop of
-/// their round.
+/// their round. The road parties start outside the gates and have a road of their own.
 fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
     let rounds: RoundsDoc = serde_json::from_str(ROUNDS_JSON).expect("rounds.json parses");
     let homes: HomesDoc = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
@@ -52,9 +52,13 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
         stops.dedup_by(|b, a| a.distance(*b) < 1.0);
         Some((id, stops))
     };
+    let on_the_road = |sheet: &serde_json::Value| {
+        let members = rounds.road_parties.iter().flat_map(|party| &party.members);
+        members.into_iter().any(|id| sheet["id"] == id.as_str())
+    };
     let people: Vec<_> = sheets
         .into_iter()
-        .filter(|sheet| sheet["id"] != "player")
+        .filter(|sheet| sheet["id"] != "player" && !on_the_road(sheet))
         .filter_map(day)
         .collect();
     assert!(people.len() > 450, "{}", people.len());
@@ -62,8 +66,7 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
 }
 
 /// No walk may be longer than the same walk in the level city by more than this. With no
-/// stair through any wall yet, the graph alone makes one of them 195 m longer. The walk
-/// from a start to the graph comes on top.
+/// stair through any wall yet, the longest detour is 201 m.
 const LONGER_M: f64 = 230.0;
 
 #[test]
@@ -72,6 +75,7 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
     let ground = Terrain::new(Profile::City).unwrap();
     let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
+    let mut stuck = BTreeSet::new();
     for (id, stops) in days(&city) {
         for pair in stops.windows(2) {
             let [from, to] = [pair[0], pair[1]];
@@ -99,13 +103,21 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
                 }
                 at = next;
             }
-            let same = level
-                .route_between(from, to)
-                .expect("a way in the level city");
-            longest = f64::max(longest, walked - same.length_m);
-            metres += walked;
-            before += same.length_m;
             walks += 1;
+            // One of the cast starts in a yard that the level graph does not reach.
+            let Some(path) = route_path(&level, &id, from, to) else {
+                stuck.insert(id.clone());
+                continue;
+            };
+            let mut there = from;
+            let mut same = 0.0;
+            for next in path {
+                same += there.distance(next);
+                there = next;
+            }
+            longest = f64::max(longest, walked - same);
+            metres += walked;
+            before += same;
         }
     }
     eprintln!(
@@ -116,4 +128,5 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(step <= 0.25, "{step}");
     assert!(longest <= LONGER_M, "{longest}");
     assert!(metres <= before, "{metres} {before}");
+    assert!(stuck.len() <= 1, "{stuck:?}");
 }
