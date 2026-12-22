@@ -71,7 +71,10 @@ fn walls_and_roofs_can_be_wound_to_face_the_day() {
         for (mesh, sum) in [&mut walls, &mut roof].into_iter().zip(&mut sums) {
             let today = (mesh.positions.clone(), mesh.normals.clone());
             let area = turn(mesh);
-            *sum = [sum[0] + area[0], sum[1] + area[1]];
+            // The Lanthorn and two others have a level cover and no slopes.
+            if polygon.len() == 4 {
+                *sum = [sum[0] + area[0], sum[1] + area[1]];
+            }
             assert_eq!(turn(mesh)[0], 0., "{}", house.id);
             assert!(today == (mesh.positions.clone(), mesh.normals.clone()));
         }
@@ -93,5 +96,5 @@ fn walls_and_roofs_can_be_wound_to_face_the_day() {
     eprintln!("M2_LIGHT today walls and roofs {sums:.0?} m2");
     let [walls, roofs] = sums.map(|[turned, all]| turned / all);
     assert!(walls > 0.95 && walls < 1.);
-    assert!(roofs > 0.45 && roofs < 0.55);
+    assert!((roofs - 0.5).abs() < 0.01);
 }
