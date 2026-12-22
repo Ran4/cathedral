@@ -141,7 +141,16 @@ class Grid:
         return 0 <= row < self.h and 0 <= col < self.w
 
 
-def build_walkable(plan, grid, *, nave=False):
+def collision_footprints():
+    if not COLLISION_PATH.exists():
+        raise SystemExit(
+            f"{COLLISION_PATH.relative_to(ROOT)} is missing; regenerate it with\n"
+            "  cargo test export_collision_footprints -- --ignored --nocapture"
+        )
+    return json.loads(COLLISION_PATH.read_text())["footprints"]
+
+
+def build_walkable(plan, grid, *, nave=False, footprints=None):
     """inside_wall minus every collider that stops the player at walking height,
     eroded by the agent radius, reduced to the single main component.
 
@@ -152,12 +161,8 @@ def build_walkable(plan, grid, *, nave=False):
     towers, gatehouses, bridge piers and all — and it makes "roads win" automatic:
     an overhead structure's collider starts above head height, so it is absent
     from the export and the covered way beneath it stays open."""
-    if not COLLISION_PATH.exists():
-        raise SystemExit(
-            f"{COLLISION_PATH.relative_to(ROOT)} is missing; regenerate it with\n"
-            "  cargo test export_collision_footprints -- --ignored --nocapture"
-        )
-    footprints = json.loads(COLLISION_PATH.read_text())["footprints"]
+    if footprints is None:
+        footprints = collision_footprints()
 
     img = Image.new("L", (grid.w, grid.h), 0)
     draw = ImageDraw.Draw(img)

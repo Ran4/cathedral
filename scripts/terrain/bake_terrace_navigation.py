@@ -34,7 +34,8 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from bake_navigation import AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable  # noqa: E402
+from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
+                             collision_footprints)
 from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
@@ -48,6 +49,10 @@ TERRAIN = ROOT / "crates/cathedral-sim/src/terrain"
 SOLIDS = [ROOT / "scripts/terrain" / name for name in ("buttresses.tsv", "stair_rails.tsv")]
 # The square metres of the ground, as in terrain/city.rs.
 SQUARES, CORNER = (726, 832), (-368, -484)
+
+# The stalls that stand elsewhere than in the level city: MOVED in
+# src/city/terrain_trial/stalls.rs, whose tests compare the two.
+MOVED = {"wick_fixture_07": (-4.5, 227.1)}
 
 WALL_HALF_M = 0.25
 # The stone of a wall goes on past its line by as much as this to meet a house or
@@ -74,6 +79,25 @@ TRIED, REACH_M = 16, 27.0
 
 def log(message):
     print(message, file=sys.stderr)
+
+
+# --------------------------------------------------------------------------- #
+# What stands on it
+# --------------------------------------------------------------------------- #
+def footprints(plan):
+    """What stops the player in the level city, with the stalls where they are in this one."""
+    made = collision_footprints()
+    for stall in plan["fixtures"]:
+        if stall["id"] in MOVED:
+            turn = math.radians(stall["angle_deg"])
+            c, s = abs(math.cos(turn)), abs(math.sin(turn))
+            (x, z), (long, wide) = stall["position"], stall["size"]
+            u, v = (long * c + wide * s) / 2, (long * s + wide * c) / 2
+            box = [(x - u, z - v), (x + u, z - v), (x + u, z + v), (x - u, z + v)]
+            k, = [k for k, old in enumerate(made) if len(old) == 4 and np.allclose(old, box, atol=0.01)]
+            dx, dz = MOVED[stall["id"]][0] - x, MOVED[stall["id"]][1] - z
+            made[k] = [(px + dx, pz + dz) for px, pz in made[k]]
+    return made
 
 
 # --------------------------------------------------------------------------- #
@@ -564,7 +588,8 @@ def bake():
     grid = Grid(plan)
     ground = Ground(TERRAIN, SQUARES, CORNER)
     y, steps = lay_stairs(grid, heights(ground, grid))
-    level = {nave: build_walkable(plan, grid, nave=nave) for nave in (False, True)}
+    solid = footprints(plan)
+    level = {nave: build_walkable(plan, grid, nave=nave, footprints=solid) for nave in (False, True)}
     closed, taken, bare = closed_ground(grid, ground.walls, y, level[False])
     # A pair of places meets on a stair if it does so within a stride of one.
     steps = ndimage.distance_transform_edt(~steps) * CELL < 1.0
