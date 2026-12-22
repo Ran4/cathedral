@@ -134,6 +134,7 @@ fn travel(
                 footing = None;
             }
             End::Block(contact, walking) => {
+                let contact = scene.past_joint(position, contact);
                 if first_hit.is_none()
                     && let Some((foot, _)) = walking
                     && contact.normal.y == 0.

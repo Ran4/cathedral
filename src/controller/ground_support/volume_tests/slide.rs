@@ -11,7 +11,11 @@ const FALL_M: f32 = -22. / (120. * 120.);
 const STONE_M: f64 = 0.7;
 const WALL_M: f64 = 12. * STONE_M;
 const HALF_M: f64 = 0.175;
-const ANGLES: [f64; 5] = [10., 35., 60., 80., 90.];
+const ANGLES: [f64; 7] = [10., 20., 35., 45., 60., 80., 90.];
+/// A body that the end of a stone turns away from the wall gets two to six
+/// millimetres from it in one tick here. One that follows it stays within a
+/// twentieth of a millimetre.
+const ASIDE_M: f64 = 0.001;
 
 /// The first end of the wall, the way along it and the way across.
 fn frame() -> [DVec2; 3] {
@@ -154,7 +158,7 @@ fn judge(path: &Path, degrees: f64) -> Option<String> {
     };
     let after = &path.steps[met..];
     let farthest = after.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
-    if farthest > 0.005 {
+    if farthest > ASIDE_M {
         return Some(format!("{farthest} from the side after touching it"));
     }
     let gone = (after[after.len() - 1][0] - after[0][0]).abs();
