@@ -6,6 +6,7 @@ use super::{
     heights::{Z, streets},
     hill::Hill,
     render::{Point, emit, split},
+    yards::yards,
 };
 use crate::city::{
     self, CUT_CENTRE_X, CUT_KERB_OFFSET_M, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z,
@@ -84,16 +85,20 @@ fn height([a, b, c]: [Point; 3], heights: [f64; 3], p: Point) -> f64 {
 }
 
 impl Land {
-    pub(super) fn new(profile: Profile, river: &River) -> Self {
-        let [lo, hi] = river.plate.map(|p| p.to_array().map(f64::from));
-        let yard = Pad {
-            id: YARD_ID,
-            support: ROAD,
-            xz: &[lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]],
-            world_y: river.gate.bottom_y.into(),
-            blend_m: YARD_BLEND_M,
-        };
-        let (surface, seats) = picture_ground(profile, &[yard]);
+    /// `lift` gives the floor of a building.
+    pub(super) fn new(profile: Profile, river: &River, lift: &dyn Fn(&str) -> f32) -> Self {
+        let yards = yards(profile, river, lift);
+        let numbered = (YARD_ID..).zip(&yards);
+        let pads: Vec<_> = numbered
+            .map(|(id, yard)| Pad {
+                id,
+                support: ROAD,
+                xz: &yard.ring,
+                world_y: yard.world_y,
+                blend_m: YARD_BLEND_M,
+            })
+            .collect();
+        let (surface, seats) = picture_ground(profile, &pads);
         let land = Self::of(surface, seats);
         let faces = land.surface.triangles().iter();
         let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();

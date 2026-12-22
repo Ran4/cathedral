@@ -58,7 +58,7 @@ impl Heights {
         }
         let hill = heights.hill.as_ref();
         let land = LANDS[profile as usize].get_or_init(|| {
-            let land = Land::new(profile, river);
+            let land = Land::new(profile, river, &|id| heights.lifts[id]);
             match hill {
                 Some(hill) => land.raised(hill),
                 None => land,

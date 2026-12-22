@@ -16,6 +16,7 @@ mod light;
 pub(super) mod parcels;
 pub(super) mod props;
 mod render;
+mod yards;
 
 pub(super) use heights::BANK_X;
 pub(super) use light::{light, wall_bottom};
