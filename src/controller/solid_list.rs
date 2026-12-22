@@ -101,7 +101,7 @@ impl<T: Footprint> Near<T> for SolidList<T> {
         T: 'a,
     {
         let grid = self.grid.get_or_init(|| Grid::new(&self.solids));
-        let found = grid.along(from.xz(), delta.xz(), reach.xz());
+        let found = grid.along(from, delta, reach);
         let found = found.unwrap_or_else(|| (0..self.solids.len() as u32).collect());
         found.into_iter().map(|i| &self.solids[i as usize])
     }
@@ -155,9 +155,14 @@ impl Grid {
 
     /// The numbers of the solids within `reach` of a way, in order, each of them once.
     /// `None` for a way that has no end or is very long.
-    fn along(&self, from: Vec2, delta: Vec2, reach: Vec2) -> Option<Vec<u32>> {
+    fn along(&self, from: Vec3, delta: Vec3, reach: Vec3) -> Option<Vec<u32>> {
+        // A way without an end upwards meets all prisms, wherever they are.
+        if !(from + delta).is_finite() {
+            return None;
+        }
+        let [from, delta, reach] = [from, delta, reach].map(|v| v.xz());
         let parts = (delta.length() / self.cell_m).ceil().max(1.0);
-        if !(from + delta).is_finite() || parts > LONGEST_WAY {
+        if parts > LONGEST_WAY {
             return None;
         }
         let largest = from.abs().max_element() + delta.abs().max_element();
