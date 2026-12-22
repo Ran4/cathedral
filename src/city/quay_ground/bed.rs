@@ -24,7 +24,7 @@ pub(super) const BED_Y: f64 = -1.1;
 pub(super) const BENCH_Y: f64 = -0.5;
 /// Both shores slope over 9.25 m, less than 0.16.
 pub(super) const TOE_X: f64 = -411.75;
-const FAR_TOE_X: f64 = -473.75;
+pub(super) const FAR_TOE_X: f64 = -473.75;
 /// The foot of the quay, clear of the bank by 16 mm. A sample at the bank
 /// itself is always one of the land.
 pub(super) const WALL_X: f64 = BANK_X - 1. / 64.;
@@ -61,7 +61,7 @@ pub(crate) struct Bed {
 }
 
 /// The outer ends of the quay, with the nearest corner of a shed between.
-fn quay_z() -> [f64; 4] {
+pub(super) fn quay_z() -> [f64; 4] {
     let [lo, hi] = [deck_z(11), deck_z(1)];
     [lo - 19., lo - 13.5, hi + 13.5, hi + 19.]
 }

@@ -160,6 +160,7 @@ impl Serle {
         let mut water = MeshData::default();
         add_surface_quad(&mut water, x0, x1, z0, z1, world_y as f32, 18.);
         spawn_batch(commands, meshes, &materials.water, water, "The Serle");
+        outland::spawn(commands, meshes, materials);
         self.surface
     }
 
