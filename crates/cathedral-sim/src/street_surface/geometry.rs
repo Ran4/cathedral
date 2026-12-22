@@ -86,6 +86,27 @@ pub(super) fn sides(ring: &[Xz]) -> impl Iterator<Item = (Xz, Xz)> + '_ {
         .zip(ring.iter().copied().cycle().skip(1))
 }
 
+/// Whether the straight way between two points goes through a wall, given as a
+/// convex ring in positive order. A way along its face, or from one point of it
+/// out into the street, does not.
+pub fn goes_through(wall: &[Xz; 4], from: Xz, to: Xz) -> bool {
+    /// More than the rounding of a corner to f32 this far out.
+    const SKIN_M: f64 = 1e-4;
+    let (mut enters, mut leaves) = (0.0_f64, 1.0_f64);
+    for (a, b) in sides(wall) {
+        let [s, t] = [from, to].map(|p| orient(a, b, p) / length(sub(b, a)) - SKIN_M);
+        if s <= 0.0 && t <= 0.0 {
+            return false;
+        }
+        if s < 0.0 {
+            enters = enters.max(s / (s - t));
+        } else if t < 0.0 {
+            leaves = leaves.min(s / (s - t));
+        }
+    }
+    (leaves - enters) * length(sub(to, from)) > SKIN_M
+}
+
 pub(super) fn contains(p: Xz, ring: &[Xz]) -> bool {
     let [x, z] = p;
     let mut inside = false;

@@ -690,6 +690,16 @@ fn build_city(
                 &mut collision_world,
                 &|at| ground(at) + view.bank(at),
             );
+            if view.profile == cathedral_sim::terrain::Profile::City {
+                terrace_wall::town::build(
+                    &mut commands,
+                    &mut meshes,
+                    &city_materials,
+                    &mut collision_world,
+                    &plan,
+                    &|at| ground(at) + view.bank(at),
+                );
+            }
             true
         });
     if !walled {
@@ -7773,7 +7783,8 @@ fn build_laundry_lines(
                 let y_b = (y_a + ((hash >> 9) % 9) as f32 * 0.1 - 0.4).clamp(3.6, cap.min(5.2));
                 #[cfg(test)]
                 let [y_a, y_b] = trial.map_or([y_a, y_b], |v| {
-                    v.line_heights(&flank_a.id, far, hash, [y_a, y_b])
+                    let length = anchor_a.distance(anchor_b);
+                    v.line_heights(&flank_a.id, far, hash, [y_a, y_b], length)
                 });
                 add_laundry_line(
                     &mut rope,
@@ -7858,7 +7869,8 @@ fn build_laundry_lines(
             let y_b = (y_a + ((hash >> 9) % 9) as f32 * 0.1 - 0.4).clamp(3.6, cap.min(5.2));
             #[cfg(test)]
             let [y_a, y_b] = trial.map_or([y_a, y_b], |v| {
-                v.line_heights(&building.id, &other.id, hash, [y_a, y_b])
+                let length = anchor_a.distance(anchor_b);
+                v.line_heights(&building.id, &other.id, hash, [y_a, y_b], length)
             });
             add_laundry_line(
                 &mut rope,

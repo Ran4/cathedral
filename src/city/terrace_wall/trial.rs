@@ -9,11 +9,11 @@
 //! Cut. Here it has a second wall instead, which is what the steps on the other
 //! side of the Cut look down on.
 //!
-//! The stair is open towards the lane. The ground of the city and all that
-//! stands on it goes on unchanged below.
+//! The stair has an oak rail towards the lane, in line with the wall of the
+//! landing. The ground of the city and all that stands on it goes on unchanged
+//! below.
 
 use super::*;
-use crate::city::CityMaterials;
 
 /// The fronts of the houses along the lane.
 pub(super) const HOUSE_X: f64 = -225.2;
@@ -28,7 +28,7 @@ pub(super) const END_Z: f64 = -151.0;
 pub(super) const LANDING_Z: f64 = -183.8;
 
 pub(super) const STEPS: usize = 19;
-const TREAD_M: f64 = 0.36;
+pub(super) const TREAD_M: f64 = 0.36;
 pub(super) const HEAD_Z: f64 = -180.3;
 pub(super) const FOOT_Z: f64 = HEAD_Z + TREAD_M * STEPS as f64;
 /// The upper ground over the lane, at the stair and at the corner.
@@ -41,6 +41,11 @@ const STRIP_M: f64 = 2.0;
 const PAVING_M: f32 = 4.0;
 /// More than a riser, so that nothing shows between two steps.
 const STEP_THICK_M: f32 = 0.3;
+/// The treads go on under the rail as far as its outer side.
+pub(super) const STAIR_X: f64 = SIDE_X + RAIL[0];
+/// The post at the foot is so much higher than the rail there, which comes down
+/// to it.
+const FOOT_POST_M: f32 = 0.05;
 
 /// From the low corner to the high one.
 type Area = [Xz; 2];
@@ -50,7 +55,7 @@ const UPPER: [Area; 3] = [
     [[HOUSE_X - 1.0, CORNER_Z], [LANE_X, END_Z]],
     [[SIDE_X, LANDING_Z], [LANE_X, HEAD_Z]],
 ];
-const STAIR: Area = [[SIDE_X + HALF_M, HEAD_Z], [LANE_X, FOOT_Z]];
+const STAIR: Area = [[STAIR_X, HEAD_Z], [LANE_X, FOOT_Z]];
 /// What is seen of the upper ground between the walls.
 const FLOOR: [Area; 3] = [
     [
@@ -72,13 +77,7 @@ const FLOOR: [Area; 3] = [
 /// back from their fronts.
 pub(super) const SLIT: Area = [[HOUSE_X - 0.4, -152.9], [HOUSE_X - 0.05, -152.05]];
 
-/// What the upper street has along the Cut.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Edge {
-    Stone,
-    Rail,
-}
-
+/// With what the upper street has along the Cut.
 pub(super) fn walls(edge: Edge) -> [TerraceWall; 2] {
     let front = End::House([[HOUSE_X, -170.0], [HOUSE_X, -140.0]]);
     [
@@ -137,6 +136,13 @@ impl<'a> Heights<'a> {
         self.foot + RISE_M[0] * step as f32 / STEPS as f32
     }
 
+    /// The top of the rail along the stair at so many steps up. It goes from
+    /// parapet height over the lane to the same over the landing, and is nowhere
+    /// less than 1.15 m over a tread.
+    pub fn rail(&self, steps: f64) -> f32 {
+        self.foot + RISE_M[0] * (steps / STEPS as f64) as f32 + PARAPET_M
+    }
+
     /// The ground with the trial in it.
     pub fn ground(&self, at: Vec2) -> f32 {
         let [x, z] = at.as_dvec2().to_array();
@@ -160,10 +166,7 @@ pub(super) struct Trial {
 }
 
 impl Trial {
-    /// All that stops a body, and whether that is a floor. The floors come
-    /// first. The controller for sloping ground goes up a step only when it is
-    /// the first of the things met at once, so a body that leans on a wall would
-    /// be held at every step that came after the wall.
+    /// All that stops a body, and whether that is a floor.
     pub fn solids(&self) -> impl Iterator<Item = (Solid, bool)> {
         let floors = self.floors.iter().map(|&solid| (solid, true));
         let walls = self.walls.iter().flat_map(|stone| &stone.solids);
@@ -173,6 +176,43 @@ impl Trial {
 
 pub(super) fn corners([[x0, z0], [x1, z1]]: Area) -> [Vec2; 4] {
     [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(|p| DVec2::from_array(p).as_vec2())
+}
+
+/// The open side of the stair from its foot to the wall of the landing, as one part
+/// of a wall that has the treads on its upper side.
+fn stair_side() -> Leg {
+    let ends = [FOOT_Z, HEAD_Z].map(|z| Joint {
+        at: DVec2::new(SIDE_X, z),
+        across: DVec2::X,
+    });
+    Leg(ends)
+}
+
+/// An oak rail along the stair, with a post or a rod on every tread but the lowest.
+/// That one has the stone post at its side.
+fn stair_rail(stone: &mut Stone, heights: &Heights, deep: f32) {
+    let side = stair_side();
+    let last = STEPS as f64;
+    let ends = [heights.rail(0.0), heights.rail(last)];
+    stone.grip(&side, [0.0, 1.0], ends, 5900);
+    for i in 0..STEPS {
+        let middle = i as f64 + 0.5;
+        let top = heights.rail(middle);
+        if i > 0 {
+            let [rod, post, _] = UPRIGHTS.map(|(_, thick)| thick);
+            let thick = if i % 3 == 2 { post } else { rod };
+            let y = [heights.tread(i + 1), top - RAIL_THICK_M];
+            stone.upright(&side, middle / last, thick, y);
+        }
+        // A level piece to each tread, half a riser off the rail at most.
+        let span = [i as f64 / last, (i + 1) as f64 / last];
+        let bottom = heights.rail(i as f64) - RAIL_THICK_M;
+        stone.solids.push((side.solid(span, RAIL), [bottom, top]));
+    }
+    let middle = side.0[0].at - side.way() * HALF_M;
+    let y = [deep, heights.rail(0.0) + FOOT_POST_M];
+    let solid = post(&mut stone.copings, middle, side.way(), y, 1900);
+    stone.solids.push(solid);
 }
 
 fn solid(area: Area, y: [f32; 2]) -> Solid {
@@ -207,7 +247,8 @@ pub(super) fn raise(below: Ground, edge: Edge) -> Trial {
     }
 
     let lane = &mut trial.walls[0];
-    let [left, right] = [SIDE_X + HALF_M, LANE_X - HALF_M];
+    stair_rail(lane, &heights, deep);
+    let [left, right] = [STAIR_X, LANE_X - HALF_M];
     for i in 0..STEPS {
         let z = [i + 1, i].map(|k| FOOT_Z - TREAD_M * k as f64);
         let top = heights.tread(i + 1);
@@ -272,28 +313,16 @@ pub(in crate::city) fn build(
     let mut count = 0;
     for (solid, _) in trial.solids() {
         count += 1;
-        match as_box(&solid) {
-            Some([lo, hi]) => collision.add_box(lo, hi),
-            None => collision.add_convex_prism(&solid.0, solid.1[0], solid.1[1]),
-        }
+        stop(collision, &solid);
     }
     // For whoever has to know from the log which town a picture shows.
     let word = if edge == Edge::Rail { "open" } else { "yes" };
     eprintln!("TERRACE_WALL {word} solids={count}");
-    let mut spawn = |material: &Handle<StandardMaterial>, data: MeshData, part: &str| {
-        spawn_batch(
-            commands,
-            assets,
-            material,
-            data,
-            format!("Trial terrace {part}"),
-        );
-    };
     for stone in trial.walls {
-        spawn(&materials.fieldstone, stone.faces, "wall");
-        spawn(&materials.paving, stone.copings, "coping");
-        spawn(&materials.timber, stone.oak, "rail");
+        stone.show(commands, assets, materials, "Trial terrace");
     }
-    spawn(&materials.paving, trial.steps, "stair");
-    spawn(&materials.paving, trial.paving, "street");
+    for (data, part) in [(trial.steps, "stair"), (trial.paving, "street")] {
+        let name = format!("Trial terrace {part}");
+        spawn_batch(commands, assets, &materials.paving, data, name);
+    }
 }

@@ -7,7 +7,9 @@
 
 use super::{Profile, Terrain, View, hill::Hill, land::Land};
 use crate::city::{
-    self, CUT_STEP_M, CityMaterials, plan,
+    self, CUT_STEP_M, CityMaterials,
+    foundations::{FLOORS, LANDINGS, TERRACED, column, places},
+    plan,
     street_ground::{self, StreetGround},
     wall_ground::stand::{River, river},
 };
@@ -27,53 +29,46 @@ pub(super) struct Heights {
     field: Terrain,
     /// Only for pictures of a steeper town. The lifts have it already.
     hill: Option<Hill>,
-    lifts: BTreeMap<String, f32>,
+    lifts: BTreeMap<String, f64>,
     /// The landing outside each street door, above its shell. Empty when flat.
-    landings: BTreeMap<String, f32>,
+    landings: BTreeMap<String, f64>,
     /// The street ground with all its landings. Only a whole town has it.
     land: Option<&'static Land>,
 }
 
 impl Heights {
-    /// The table is input, so a house can move without a new build. Every
-    /// building in the plan has a row, and no row is left over.
+    /// Every building in the plan has a row, and no row is left over. The tables of A
+    /// and B are input, so a house there can move without a new build.
     fn load(profile: Profile, river: &River) -> Self {
-        static LANDS: [OnceLock<Land>; 3] = [const { OnceLock::new() }; 3];
-        let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
-        heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
+        static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
+        let tables = ["lyft.tsv", "dorrar.tsv"].map(|name| match profile {
+            Profile::City => TERRACED.to_owned(),
+            _ => crate::terrain_trial::input::data(name),
+        });
+        let mut heights = Self::read(profile, &tables[0]);
+        heights.landings = landings(profile, &tables[1]);
         let city = super::plan::load();
         for building in &city.buildings {
             heights.lift(&building.id);
         }
         assert_eq!(heights.lifts.len(), city.buildings.len());
-        if profile != Profile::Flat {
-            assert!(heights.landings.keys().eq(heights.lifts.keys()));
-        }
+        let places = match profile {
+            Profile::Flat => BTreeMap::new(),
+            _ => places(&heights.lifts, &heights.landings),
+        };
         if let Some(text) = crate::terrain_trial::input::hill() {
             assert_eq!(profile, Profile::A, "the hill is measured from A");
             heights.climb(&city, Hill::read(&text));
         }
+        // The ground of a steeper hill is raised as a whole, with its landings.
         let hill = heights.hill.as_ref();
-        let land = LANDS[profile as usize].get_or_init(|| {
-            let land = Land::new(profile, river);
+        heights.land = Some(LANDS[profile as usize].get_or_init(|| {
+            let land = Land::new(profile, &places, river);
             match hill {
                 Some(hill) => land.raised(hill),
                 None => land,
             }
-        });
-        // A town with trial steps can have a house or two at another height, and
-        // so a table of its own. The wrong one would show in no picture.
-        if hill.is_none() && profile != Profile::Flat {
-            for seat in &land.seats {
-                let (id, wanted) = (&seat.building, seat.datum_y);
-                let lift = heights.lifts[id];
-                assert!(
-                    (f64::from(lift) - wanted).abs() < 0.001,
-                    "{id} is at {lift} in the table and at {wanted} on the ground"
-                );
-            }
-        }
-        heights.land = Some(land);
+        }));
         heights
     }
 
@@ -92,30 +87,15 @@ impl Heights {
                 None => city::polygon_center(ring),
             };
             let rise = hill.at(at.to_array().map(f64::from))[0];
-            *self.lifts.get_mut(&building.id).unwrap() += rise;
+            *self.lifts.get_mut(&building.id).unwrap() += f64::from(rise);
         }
         self.hill = Some(hill);
     }
 
     fn read(profile: Profile, text: &str) -> Self {
-        let mut lines = text.lines();
-        assert_eq!(lines.next(), Some("hus\tA\tB\tkalla"));
-        let mut lifts = BTreeMap::new();
-        for line in lines {
-            let row = line.split('\t').collect::<Vec<_>>();
-            assert_eq!(row.len(), 4, "{line}");
-            let [a, b] = [1, 2].map(|i| {
-                let lift = row[i].parse::<f32>().unwrap();
-                assert!((0. ..=20.).contains(&lift), "{line}");
-                lift
-            });
-            let lift = match profile {
-                Profile::Flat => 0.,
-                Profile::A => a,
-                Profile::B => b,
-                Profile::City => panic!("the table has no lifts for the terraced city"),
-            };
-            assert!(lifts.insert(row[0].to_owned(), lift).is_none(), "{line}");
+        let mut lifts = column(text, names(profile)[0], FLOORS);
+        if profile == Profile::Flat {
+            lifts.values_mut().for_each(|lift| *lift = 0.);
         }
         Self {
             field: Terrain::new(profile).unwrap(),
@@ -127,10 +107,8 @@ impl Heights {
     }
 
     pub(super) fn lift(&self, id: &str) -> f32 {
-        *self
-            .lifts
-            .get(id)
-            .unwrap_or_else(|| panic!("{id} has no lift"))
+        let lift = self.lifts.get(id);
+        *lift.unwrap_or_else(|| panic!("{id} has no lift")) as f32
     }
 
     /// Height and slope. Beyond the terrain the land keeps the height of the
@@ -163,12 +141,16 @@ impl Heights {
 
 /// The division of the streets with the raised banks of the Cut, and with the
 /// trial steps if they are asked for. No height is part of it, so every profile
-/// has the same one.
-pub(super) fn streets() -> &'static StreetGround {
-    static STREETS: OnceLock<StreetGround> = OnceLock::new();
-    STREETS.get_or_init(|| {
+/// has the same one but the terraced city, whose streets end at its walls.
+pub(super) fn streets(profile: Profile) -> &'static StreetGround {
+    static STREETS: [OnceLock<StreetGround>; 2] = [const { OnceLock::new() }; 2];
+    let terraced = profile == Profile::City;
+    STREETS[usize::from(terraced)].get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
+        if terraced {
+            return StreetGround::terraced(&city, land, ramps, &[]).unwrap();
+        }
         match crate::terrain_trial::input::steps() {
             Some(which) => {
                 StreetGround::with_steps(&city, land, ramps, &[], which, SupportId(28)).unwrap()
@@ -178,26 +160,21 @@ pub(super) fn streets() -> &'static StreetGround {
     })
 }
 
-fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
-    let column = match profile {
-        Profile::Flat => return BTreeMap::new(),
-        Profile::A => 1,
-        Profile::B => 2,
-        Profile::City => panic!("the table has no landings for the terraced city"),
-    };
-    let mut lines = text.lines();
-    assert_eq!(
-        lines.next(),
-        Some("hus\tA\tB\tsockel_A_m\tmark_mot_vagg_A_m")
-    );
-    lines
-        .map(|line| {
-            let row = line.split('\t').collect::<Vec<_>>();
-            let landing = row[column].parse::<f32>().unwrap();
-            assert!((-0.56..=0.26).contains(&landing), "{line}");
-            (row[0].to_owned(), landing)
-        })
-        .collect()
+/// The columns with the floors and the landings of a city. The level one has neither,
+/// but every house of it is in the table.
+fn names(profile: Profile) -> [&'static str; 2] {
+    match profile {
+        Profile::Flat | Profile::A => ["A"; 2],
+        Profile::B => ["B"; 2],
+        Profile::City => ["floor", "landing"],
+    }
+}
+
+fn landings(profile: Profile, text: &str) -> BTreeMap<String, f64> {
+    match profile {
+        Profile::Flat => BTreeMap::new(),
+        _ => column(text, names(profile)[1], LANDINGS),
+    }
 }
 
 impl View {
@@ -239,7 +216,7 @@ impl View {
 
     /// How far the bank of the Cut stands above the street at a point.
     pub(crate) fn bank(&self, at: Vec2) -> f32 {
-        streets().bank_y(at.to_array().map(f64::from)) as f32
+        streets(self.profile).bank_y(at.to_array().map(f64::from)) as f32
     }
 
     /// The lift of what is made for the level flags, a full step above the
@@ -266,10 +243,11 @@ impl View {
             materials,
             plan,
             solids,
-            streets(),
+            streets(self.profile),
             &|at| self.ground(at),
         );
-        street_ground::build_stair(commands, meshes, materials, solids, streets(), &|at| {
+        let ground = streets(self.profile);
+        street_ground::build_stair(commands, meshes, materials, solids, ground, &|at| {
             self.ground(at)
         });
     }
@@ -286,7 +264,7 @@ impl View {
     /// The landing outside a street door, above the shell of its house. The
     /// flat control has none.
     pub(crate) fn town_landing(&self, id: &str) -> Option<f32> {
-        self.heights.landings.get(id).copied()
+        self.heights.landings.get(id).map(|&y| y as f32)
     }
 
     /// The Lanthorn stands on one level, floor and towers alike.
@@ -322,9 +300,25 @@ fn a_house_without_a_lift_is_never_left_behind_in_silence() {
     Heights::read(Profile::A, "hus\tA\tB\tkalla\n").lift("named_missing");
 }
 
+/// The terraces go up to the church at 30 m, and floors near it a little over.
+#[test]
+fn a_house_can_stand_on_the_highest_terrace() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t30.0\t31.25\tprov\n";
+    for (profile, wanted) in [(Profile::A, 30.), (Profile::B, 31.25)] {
+        assert_eq!(Heights::read(profile, head).lift(LANTHORN), wanted);
+    }
+}
+
+#[test]
+#[should_panic(expected = "named_lanthorn\t32.5")]
+fn a_lift_above_the_whole_city_is_refused() {
+    let head = "hus\tA\tB\tkalla\nnamed_lanthorn\t32.5\t30.0\tprov\n";
+    Heights::read(Profile::A, head);
+}
+
 #[test]
 fn every_building_has_one_lift_and_the_level_city_has_none() {
-    for profile in [Profile::Flat, Profile::A, Profile::B] {
+    for profile in [Profile::Flat, Profile::A, Profile::B, Profile::City] {
         let town = View::town(profile, false);
         let church = town.church();
         assert_eq!(
@@ -333,7 +327,7 @@ fn every_building_has_one_lift_and_the_level_city_has_none() {
                 Profile::Flat => 0.,
                 Profile::A => 16.4,
                 Profile::B => 19.4,
-                Profile::City => unreachable!(),
+                Profile::City => 30.,
             }
         );
         assert_eq!(town.town_lift("gate_river_1"), town.river.gate.bottom_y);
@@ -373,32 +367,25 @@ fn the_flags_of_the_cut_rise_from_the_street_and_slope_to_its_openings() {
     assert!(heights.iter().all(|count| *count > 20), "{heights:?}");
 }
 
-/// The tables place the houses, and the surface is made from the same seats.
-/// Both would still look right alone if one of them were an older copy.
+/// The tables place the houses, and the surface has the landings of the same tables.
+/// The yards of the gates belong to the city wall, and the shop at the Tallage to its
+/// square.
 #[test]
 fn the_tables_and_the_one_ground_agree_at_every_street_door() {
     let city = plan::load();
     let edges = city::door_edges();
-    for profile in [Profile::A, Profile::B] {
+    for profile in [Profile::A, Profile::B, Profile::City] {
         let town = View::town(profile, false);
-        let seats = &town.land().seats;
         let (mut doors, mut wrong) = (0, Vec::new());
-        for seat in seats {
-            let id = seat.building.as_str();
-            let mut check = |what: &str, found: f32, wanted: f64| {
-                if (f64::from(found) - wanted).abs() > 0.001 {
-                    wrong.push(format!("{id} {what} {found} not {wanted}"));
-                }
-            };
-            check("lift", town.town_lift(id), seat.datum_y);
-            let landing = town.town_landing(id).unwrap();
-            check("landing", landing, seat.landing_y - seat.datum_y);
-
-            let building = city.buildings.iter().find(|b| b.id == id).unwrap();
+        for building in &city.buildings {
+            let id = building.id.as_str();
+            let Some(&edge) = edges.get(id) else { continue };
+            if id.starts_with("gate_") || id == "named_copp_shop" {
+                continue;
+            }
+            let wanted = town.town_lift(id) + town.town_landing(id).unwrap();
             let (base, eave) = city::building_verticals(building);
-            let edge = edges.get(id).copied();
-            let openings = city::plan_facade_openings(building, edge, base, eave);
-            let Some(edge) = edge else { continue };
+            let openings = city::plan_facade_openings(building, Some(edge), base, eave);
             let ring = &building.polygon;
             let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]].map(Vec2::from_array);
             let along = (b - a).normalize();
@@ -407,16 +394,14 @@ fn the_tables_and_the_one_ground_agree_at_every_street_door() {
                 if door.kind == city::OpeningKind::Door {
                     let step = a + along * door.along + outward * 0.3;
                     let y = town.ground(step) + town.bank(step);
-                    check("step", y, seat.landing_y);
+                    if (y - wanted).abs() > 0.001 {
+                        wrong.push(format!("{id} step {y} not {wanted}"));
+                    }
                     doors += 1;
                 }
             }
         }
-        eprintln!(
-            "M2_DOORS {profile:?} seats={} doors={doors} wrong={}",
-            seats.len(),
-            wrong.len()
-        );
+        eprintln!("M2_DOORS {profile:?} doors={doors} wrong={}", wrong.len());
         assert!(doors > 1_000, "{doors}");
         assert!(wrong.is_empty(), "{profile:?} {wrong:#?}");
     }

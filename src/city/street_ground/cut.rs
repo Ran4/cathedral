@@ -13,10 +13,10 @@ use bevy::prelude::*;
 use crate::city::{
     CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_CENTRE_X, CUT_KERB_SEAT_M,
     CUT_MARGIN_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M,
-    CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, MeshData, add_bollard, add_cellar_hatch,
-    add_cellar_vent, add_dressed_stone, add_kerb_break, add_kerb_marking, add_kerbstone_run,
-    add_margin_slab, add_water_stair, cut_margin_strips, cut_stair_half_head, cut_stair_seed,
-    spawn_batch,
+    CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, FLOOR_TEXTURE_SPAN_METERS, MeshData,
+    add_bollard, add_cellar_hatch, add_cellar_vent, add_dressed_stone, add_kerb_break,
+    add_kerb_marking, add_kerbstone_run, add_margin_slab, add_water_stair, cut_margin_strips,
+    cut_stair_half_head, cut_stair_seed, spawn_batch,
 };
 use crate::controller::CollisionWorld;
 
@@ -267,7 +267,8 @@ impl Place<'_> {
         );
     }
 
-    /// The flags of a lane. There are none in the frame of a cellar hatch.
+    /// The flags of a lane. There are none in the frame of a cellar hatch, and
+    /// they end at a terrace wall.
     fn flags(&self, stone: &mut CutStone, [x0, z0, x1, z1]: [f32; 4]) {
         let west = |x: f32| x < CUT_CENTRE_X;
         let frames: Vec<[Vec2; 2]> = furniture(CutProp::CellarHatch)
@@ -301,6 +302,11 @@ impl Place<'_> {
                 if frames.iter().any(within) {
                     continue;
                 }
+                let flag = quad([x[0], x[1]], [z[0], z[1]]);
+                if let Some(parts) = terraces::beside(&self.ground.walls, flag) {
+                    parts.iter().for_each(|part| self.sheet(stone, part));
+                    continue;
+                }
                 // A slab is made from its middle and half its size, which in f32
                 // can leave a hair between two of them, or put a corner beside an
                 // opening in the kerb down on its ramp. Here they share corners.
@@ -325,6 +331,19 @@ impl Place<'_> {
         }
     }
 
+    /// The top of a part of a flag. The wall and the next flags hide its sides.
+    fn sheet(&self, stone: &mut CutStone, part: &[Xz]) {
+        let top = |p: Xz| {
+            let [x, z] = p.map(|v| v as f32);
+            Vec3::new(x, CUT_MARGIN_Y + self.bank(x, z), z)
+        };
+        for i in 2..part.len() {
+            let points = [part[0], part[i - 1], part[i]].map(top);
+            let uvs = points.map(|p| p.xz() / FLOOR_TEXTURE_SPAN_METERS);
+            stone.margin.triangle(points, uvs, true);
+        }
+    }
+
     fn piece(&self, stone: &mut CutStone, prop: CutProp, bank: CutBank, z: f32) {
         let out = bank.outward();
         match prop {
@@ -342,7 +361,7 @@ impl Place<'_> {
                         let half = CUT_KERB_WIDTH_M * 0.5;
                         let share =
                             |run: f32| (((p.x - line) * out + half) / (run + half)).clamp(0.0, 1.0);
-                        let run = CUT_BREAK_RAMP_RUN_M + longer(bank, z);
+                        let run = CUT_BREAK_RAMP_RUN_M + longer(self.ground.longer, bank, z);
                         let head = [line + out * run, p.z].map(f64::from);
                         let rise = self.ground.margin.rise(head) as f32;
                         p.y - CUT_STEP_M * share(CUT_BREAK_RAMP_RUN_M)
@@ -373,7 +392,8 @@ pub(super) fn cut_stone(
 ) -> CutStone {
     let place = Place { ground, street };
     let mut stone = CutStone::default();
-    for run in cut_kerb_plan(plan) {
+    let closed = terraces::kerb(&ground.shut);
+    for run in cut_kerb_plan(plan).into_iter().chain(closed) {
         let along = |p: Vec3| p.y + place.street(run.x, p.z);
         if run.laid {
             moved(
@@ -389,7 +409,7 @@ pub(super) fn cut_stone(
             );
         }
     }
-    for run in kerb_lines(plan) {
+    for run in kerb_lines(plan, &ground.shut) {
         place.risers(run, &mut stone.solids);
         for (bank, z) in furniture(CutProp::Bollard) {
             if bank == run.bank && run.z0 < z && z < run.z1 {
@@ -397,11 +417,14 @@ pub(super) fn cut_stone(
             }
         }
     }
-    for strip in cut_margin_strips(plan) {
+    let closed = terraces::strips(plan, &ground.shut);
+    for strip in cut_margin_strips(plan).into_iter().chain(closed) {
         place.flags(&mut stone, strip);
     }
     for (prop, bank, z) in CUT_FURNITURE {
-        place.piece(&mut stone, prop, bank, z);
+        if !ground.shut.contains(&(prop, bank, z)) {
+            place.piece(&mut stone, prop, bank, z);
+        }
     }
     stone
 }

@@ -7,8 +7,8 @@
 //! has no lifts, and nothing changes there.
 
 use super::{
-    Building, FacadeOpening, MeshData, OpeningKind, building_verticals, gate_fires, grime_shade,
-    plan,
+    Building, FacadeOpening, MeshData, OpeningKind, add_oriented_box, building_verticals,
+    gate_fires, grime_shade, plan,
 };
 use bevy::prelude::*;
 
@@ -25,7 +25,23 @@ const UNDER_PLASTER: f32 = 0.30;
 const BURIED: f32 = 0.35;
 /// Distance between the heights taken along a wall.
 const PACE: f32 = 2.0;
+/// The same where the ground does not go straight from one of those to the next.
+const CLOSE: f32 = 0.25;
+/// How far it may leave that line. The base still goes 0.10 m into it.
+const BEND: f32 = BURIED - 0.10;
+/// The ground of a wall is asked for this far outside it. A house can be the
+/// edge of a terrace, and on the line itself either level could answer.
+const OUTSIDE: f32 = 0.05;
 const LEVEL: f32 = 0.001;
+/// The lane beside this house is a terrace lower than its street, so the wall there shows
+/// a whole cellar storey. It has a barred light under each window of the ground floor.
+const CELLAR: &str = "omb_f0137";
+/// Where that wall shows this much stone.
+const CELLAR_WALL: f32 = 2.4;
+/// The middle of a light, from the floor.
+const LIGHT: f32 = -0.95;
+/// No window of the ground floor starts higher.
+const GROUND_FLOOR: f32 = 2.0;
 /// Vertices of one room behind a window: the back wall, the floor, the ceiling
 /// and two cheeks.
 const ROOM: usize = 20;
@@ -58,16 +74,8 @@ impl<'a> Foot<'a> {
         if building_verticals(building).0 > 0.1 {
             return foot;
         }
-        let walls: Vec<Vec<_>> = (0..building.polygon.len())
-            .map(|edge| {
-                let (_, _, length) = foot.wall(edge);
-                let steps = (length / PACE).ceil().max(1.0) as usize;
-                (0..=steps)
-                    .map(|step| length * step as f32 / steps as f32)
-                    .map(|along| [along, foot.land(edge, along)])
-                    .collect()
-            })
-            .collect();
+        let edges = 0..building.polygon.len();
+        let walls: Vec<_> = edges.map(|edge| foot.stations(edge)).collect();
         // A lifted house goes into the ground where that is level too. The land
         // is drawn a little lower than the heights here and has a hole under
         // the house, so a wall that ends at the ground lets the sky in.
@@ -88,9 +96,38 @@ impl<'a> Foot<'a> {
         -along.perp() * plan::signed_area(&self.building.polygon).signum()
     }
 
+    /// Distances along a wall with the ground there. They stand closer beside a
+    /// terrace wall or a flight of steps, where the ground changes at once.
+    fn stations(&self, edge: usize) -> Vec<[f32; 2]> {
+        let part = |from: f32, to: f32, pace: f32| -> Vec<[f32; 2]> {
+            let steps = ((to - from) / pace).ceil().max(1.0) as usize;
+            (0..=steps)
+                .map(|step| from + (to - from) * step as f32 / steps as f32)
+                .map(|along| [along, self.land(edge, along)])
+                .collect()
+        };
+        let far = part(0.0, self.wall(edge).2, PACE);
+        let mut all = vec![far[0]];
+        for pair in far.windows(2) {
+            let [[from, first], [to, last]] = [pair[0], pair[1]];
+            let near = part(from, to, CLOSE);
+            let straight = near.iter().all(|[along, land]| {
+                let share = (along - from) / (to - from).max(LEVEL);
+                (land - first - (last - first) * share).abs() <= BEND
+            });
+            if straight {
+                all.push(pair[1]);
+            } else {
+                all.extend(&near[1..]);
+            }
+        }
+        all
+    }
+
     fn land(&self, edge: usize, along: f32) -> f32 {
         let (start, direction, _) = self.wall(edge);
-        (self.ground)(start + direction * along) - self.lift
+        let at = start + direction * along + self.outward(direction) * OUTSIDE;
+        (self.ground)(at) - self.lift
     }
 
     /// Fit the drawn openings to the ground before anything is built from them.
@@ -200,7 +237,11 @@ impl<'a> Foot<'a> {
                     Some(([left, right], sill)) if left < middle && middle < right => sill,
                     _ => 0.0,
                 };
-                let feet = [from, to].map(|along| bottom(self.land(edge, along)).min(top));
+                let lands = [from, to].map(|along| self.land(edge, along));
+                let lowest = lands[0].min(lands[1]);
+                // The edge of a terrace can be anywhere between the two.
+                let falls = lands[0].max(lands[1]) - lowest > BEND;
+                let feet = lands.map(|land| bottom(if falls { lowest } else { land }).min(top));
                 if to - from < 0.005 || feet.into_iter().all(|foot| top - foot < 0.005) {
                     continue;
                 }
@@ -223,7 +264,46 @@ impl<'a> Foot<'a> {
                     .indices
                     .extend(faces.as_flattened().iter().map(|i| first + i));
             }
+            if self.building.id == CELLAR {
+                let windows = openings[edge].iter().filter(|o| {
+                    matches!(o.kind, OpeningKind::Window { .. }) && o.min_y() < GROUND_FLOOR
+                });
+                for window in windows {
+                    if self.land(edge, window.along) <= -CELLAR_WALL {
+                        self.light(stone, start + direction * window.along, direction);
+                        stone.set_brush(tint);
+                    }
+                }
+            }
         }
         stone.reset_brush();
+    }
+
+    /// A stone frame on the base with a dark mouth and four iron bars.
+    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2) {
+        const FRAME: [f32; 3] = [0.63; 3];
+        const MOUTH: [f32; 3] = [0.05; 3];
+        const IRON: [f32; 3] = [0.2; 3];
+        let outward = self.outward(direction);
+        // Its middle along the wall and up, half its size, and how far it stands out.
+        let mut piece = |color, [along, up]: [f32; 2], [wide, high]: [f32; 2], proud: f32| {
+            let middle = at + direction * along + outward * (proud * 0.5);
+            stone.set_brush(color);
+            add_oriented_box(
+                stone,
+                Vec3::new(middle.x, self.lift + LIGHT + up, middle.y),
+                Vec3::new(wide, high, proud * 0.5),
+                direction,
+            );
+        };
+        piece(FRAME, [0.0, 0.30], [0.48, 0.07], 0.06);
+        piece(FRAME, [0.0, -0.30], [0.48, 0.07], 0.08);
+        for side in [-0.41, 0.41] {
+            piece(FRAME, [side, 0.0], [0.07, 0.23], 0.05);
+        }
+        piece(MOUTH, [0.0, 0.0], [0.34, 0.23], 0.012);
+        for bar in [-0.204, -0.068, 0.068, 0.204] {
+            piece(IRON, [bar, 0.0], [0.016, 0.23], 0.035);
+        }
     }
 }

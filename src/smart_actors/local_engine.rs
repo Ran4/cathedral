@@ -71,7 +71,7 @@ use super::{
     },
     model::Position,
 };
-use crate::config::WeatherSettings;
+use crate::{config::WeatherSettings, ground::Ground};
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
 /// repository, not the player's save, so both resolve against the crate root
@@ -386,9 +386,18 @@ pub struct LocalEngine {
     /// The one thread saves are written and read on; `None` if it could not
     /// start.
     saves: Option<SaveWriter>,
+    /// The ground under the drawn city. The sim is level, so every place it tells
+    /// of is raised on the way out, and every place it is told lowered on the way
+    /// in. Nothing else in the game does either.
+    ground: Ground,
 }
 
 impl LocalEngine {
+    /// Play in the city on this ground. Until somebody says so, it is the level one.
+    pub(super) fn stand_on(&mut self, ground: Ground) {
+        self.ground = ground;
+    }
+
     /// Street geometry is built before the handshake. Borrow the very
     /// same door nodes and resident paths that the round will use.
     pub(crate) fn navigation(&self) -> Option<&NavData> {
@@ -519,6 +528,7 @@ pub fn spawn(
         saves: SaveWriter::spawn(saves.dir.clone())
             .inspect_err(|error| warn!("[save] {error}; saving is off"))
             .ok(),
+        ground: Ground::default(),
     };
     let mut guard = EngineGuard { _backends: None };
 
@@ -923,7 +933,9 @@ impl LocalEngine {
                 BridgeCommand::Save { slot, host } => saves.push((slot, host)),
                 BridgeCommand::Load { slot } => self.request_load(slot),
                 // The voice choice is the session's, not the world's.
-                command @ BridgeCommand::SetTtsBackend { .. } => commands.extend(translate(command)),
+                command @ BridgeCommand::SetTtsBackend { .. } => {
+                    commands.extend(translate(command, &self.ground));
+                }
                 // Everything else in the queue was written against the world
                 // just replaced — above all the player's last position there,
                 // which would stand the restored player where they had walked
@@ -931,7 +943,7 @@ impl LocalEngine {
                 // speaks to the new world from then on.
                 _ if replaced => {}
                 command => {
-                    if let Some(command) = translate(command) {
+                    if let Some(command) = translate(command, &self.ground) {
                         commands.push(command);
                     }
                 }
@@ -1141,7 +1153,7 @@ impl LocalEngine {
     /// loses to the save.
     fn send_restored(&self, engine: &Engine, host: HostSave) {
         let player = &engine.world().characters[&engine.config().player_id];
-        let at = player.position_m();
+        let at = self.ground.raise(player.position_m());
         match Position::new(at.x as f32, at.y as f32, at.z as f32) {
             Ok(position_m) => self.send(BridgeEvent::Restored {
                 position_m,
@@ -1252,7 +1264,7 @@ impl LocalEngine {
         let facing_yaw = world
             .character(&config.player_id)
             .map_or(0.0, |sheet| sheet.facing_yaw);
-        let spawn = to_sim(position_m);
+        let spawn = self.ground.lower(to_sim(position_m));
 
         match Engine::new(
             config,
@@ -1284,7 +1296,8 @@ impl LocalEngine {
     /// prompt archive, which is a filesystem contract rather than something the
     /// ECS consumes (D24) — is still handled here, and everything else simply
     /// travels.
-    fn emit(&mut self, message: EngineMessage) {
+    fn emit(&mut self, mut message: EngineMessage) {
+        self.ground.raise_all(&mut message);
         match message {
             EngineMessage::PromptExchange {
                 actor_id,
@@ -1335,8 +1348,10 @@ impl LocalEngine {
 // --------------------------------------------------------------- translation
 
 /// `BridgeCommand` → `EngineCommand`. `Hello` is the pump's own business (it
-/// builds the engine) and is the only command that translates to nothing.
-fn translate(command: BridgeCommand) -> Option<EngineCommand> {
+/// builds the engine) and is the only command that translates to nothing. The game
+/// sends every place as it is drawn, and here it is lowered to the sim's.
+fn translate(command: BridgeCommand, ground: &Ground) -> Option<EngineCommand> {
+    let to_sim = |place| ground.lower(to_sim(place));
     Some(match command {
         BridgeCommand::SpatialUpdate {
             position_m,
@@ -2019,6 +2034,74 @@ mod tests {
         );
     }
 
+    /// The sim stays level under the city that climbs: the player comes in from the
+    /// height of the street, everybody goes out at the height of theirs, and a load
+    /// puts the player back up where they stood.
+    #[test]
+    fn the_sim_is_level_under_the_city_that_climbs() {
+        let dir = std::env::temp_dir().join(format!("cathedral-test-hill-{}", std::process::id()));
+        let ground = Ground::of(crate::ground::City::Terraces);
+        let mut harness = Harness::saving_to(dir.clone());
+        harness.engine.stand_on(ground.clone());
+        let drawn = Vec3::from(player_position()) + Vec3::Y * 30.0;
+        harness.send(BridgeCommand::Hello {
+            position_m: Position::try_from(drawn).unwrap(),
+            spatial_seq: 0,
+        });
+        let mut city = None;
+        harness.run_until("the city", |message| {
+            if let EngineMessage::Snapshot(snapshot) = message {
+                city = Some(snapshot.clone());
+            }
+            city.is_some()
+        });
+
+        let world = harness.engine.world().expect("the city is live");
+        let player = world.characters[&SimActorId::from_raw(PLAYER_ID)].position_m();
+        assert!((player.y - 0.91).abs() < 0.05, "the player is at {player}");
+        let (mut asked, mut highest, mut faults) = (0, 0.0_f64, Vec::new());
+        for actor in &city.unwrap().actors {
+            let level = world.characters[&actor.id].position_m();
+            // Who has taken a step since is somewhere else by now.
+            if (level.x, level.z) != (actor.position_m.x, actor.position_m.z) {
+                continue;
+            }
+            asked += 1;
+            highest = highest.max(actor.position_m.y);
+            let wanted = ground.raise(level).y;
+            if actor.position_m.y != wanted {
+                faults.push(format!("{}: {}, not {wanted}", actor.id, actor.position_m));
+            }
+        }
+        println!(
+            "LIV_CAST asked={asked} highest={highest:.2} faults={}",
+            faults.len()
+        );
+        assert!(faults.is_empty(), "{faults:#?}");
+        assert!(asked > 300 && highest > 30.0, "{asked} up to {highest}");
+
+        harness.send(BridgeCommand::Save {
+            slot: "hill".into(),
+            host: HostSave::default(),
+        });
+        harness.wait_for("the save", |event| {
+            matches!(event, BridgeEvent::Saved(Ok(_)))
+        });
+        harness.send(BridgeCommand::Load {
+            slot: "hill".into(),
+        });
+        let mut back = None;
+        harness.wait_for("the player back", |event| {
+            if let BridgeEvent::Restored { position_m, .. } = event {
+                back = Some(Vec3::from(*position_m));
+            }
+            back.is_some()
+        });
+        let back = back.unwrap();
+        assert!(back.distance(drawn) < 0.001, "{back}, not {drawn}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A voice still being made for the replaced world never speaks in the
     /// loaded one — not even under the speech id the loaded world goes on to
     /// use, since its ids carry on from the save (D06, Alibi R3). The speech
@@ -2105,18 +2188,24 @@ mod tests {
         // `Hello` is the pump's own business: it builds the engine rather than
         // being fed to it.
         assert!(
-            translate(BridgeCommand::Hello {
-                position_m: player_position(),
-                spatial_seq: 0,
-            })
+            translate(
+                BridgeCommand::Hello {
+                    position_m: player_position(),
+                    spatial_seq: 0,
+                },
+                &Ground::default(),
+            )
             .is_none()
         );
 
-        let translated = translate(BridgeCommand::SpatialUpdate {
-            position_m: Position::new(1.0, 2.0, 3.0).unwrap(),
-            spatial_seq: 7,
-            facing_yaw: 0.5,
-        })
+        let translated = translate(
+            BridgeCommand::SpatialUpdate {
+                position_m: Position::new(1.0, 2.0, 3.0).unwrap(),
+                spatial_seq: 7,
+                facing_yaw: 0.5,
+            },
+            &Ground::default(),
+        )
         .expect("a spatial update");
         let EngineCommand::SpatialUpdate {
             spatial_seq,
@@ -2131,9 +2220,12 @@ mod tests {
         assert_eq!(updates[0].position_m, SimVec3::new(1.0, 2.0, 3.0));
         assert_eq!(updates[0].facing_yaw, Some(0.5));
 
-        let translated = translate(BridgeCommand::PlayerAudioBegin {
-            wav_basename: "player-recording-1.wav".into(),
-        })
+        let translated = translate(
+            BridgeCommand::PlayerAudioBegin {
+                wav_basename: "player-recording-1.wav".into(),
+            },
+            &Ground::default(),
+        )
         .expect("an audio begin");
         assert!(matches!(
             translated,
