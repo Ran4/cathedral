@@ -110,15 +110,23 @@ impl CutRamp {
     /// Straight up from the street to the margin the ramp is cut into.
     pub fn patch<'a>(&'a self, margin: &'a Margin, spacing_m: f64) -> Patch<'a> {
         Patch {
-            id: self.patch,
-            support: self.support,
-            outer: &self.outer,
-            holes: &[],
             profile: Profile::Climb {
                 from: self.lines[3].xz[1],
                 to: self.lines[3].xz[0],
                 margin,
             },
+            ..self.ground_patch(spacing_m)
+        }
+    }
+
+    /// The same patch when the ground that is given has the slope already.
+    pub fn ground_patch(&self, spacing_m: f64) -> Patch<'_> {
+        Patch {
+            id: self.patch,
+            support: self.support,
+            outer: &self.outer,
+            holes: &[],
+            profile: Profile::Ground,
             spacing_m,
         }
     }

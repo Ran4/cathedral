@@ -44,10 +44,10 @@ pub(super) struct CutStone {
 
 /// Move what `draw` adds to the meshes, and turn its faces to match. The
 /// pieces are all made of faces with four corners of their own.
-fn moved<const N: usize>(
+pub(super) fn placed<const N: usize>(
     mut meshes: [&mut MeshData; N],
     draw: impl FnOnce(&mut [&mut MeshData; N]),
-    height: impl Fn(Vec3) -> f32,
+    place: impl Fn(Vec3) -> Vec3,
 ) {
     let first = meshes.each_ref().map(|mesh| mesh.positions.len());
     draw(&mut meshes);
@@ -56,7 +56,7 @@ fn moved<const N: usize>(
         let normals = mesh.normals[first..].chunks_exact_mut(4);
         for (corners, normals) in corners.zip(normals) {
             for p in corners.iter_mut() {
-                p[1] = height(Vec3::from_array(*p));
+                *p = place(Vec3::from_array(*p)).to_array();
             }
             let at = |i: usize| Vec3::from_array(corners[i]);
             let normal = (at(1) - at(0)).cross(at(2) - at(0));
@@ -64,6 +64,15 @@ fn moved<const N: usize>(
             normals.fill(normal.to_array());
         }
     }
+}
+
+/// The same for pieces that keep their place in the plan.
+fn moved<const N: usize>(
+    meshes: [&mut MeshData; N],
+    draw: impl FnOnce(&mut [&mut MeshData; N]),
+    height: impl Fn(Vec3) -> f32,
+) {
+    placed(meshes, draw, |p| Vec3::new(p.x, height(p), p.z));
 }
 
 struct Place<'a> {

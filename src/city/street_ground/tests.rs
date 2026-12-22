@@ -404,6 +404,40 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
     assert_eq!(refused.count, 0, "refusals are listed above");
 }
 
+/// Everything drawn at these two is on level ground, and the ground at the
+/// nearest door stays as it was.
+#[test]
+fn the_shambles_well_and_the_loft_tanks_stand_level() {
+    let plan = plan::load();
+    let ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
+    // The apron, the trough and the drain. The tanks with lids and the casks.
+    for (id, lo, hi) in [
+        ("shambles_well", [-5.85, -3.5], [4.0, 3.5]),
+        ("seven_lofts_tanks", [-4.6, -1.15], [4.6, 2.73]),
+    ] {
+        let fixture = plan.fixtures.iter().find(|f| f.id == id).unwrap();
+        let at = fixture.position.map(f64::from);
+        let holds = |level: &&Platform| {
+            (0..2).all(|k| level.lo[k] <= at[k] + lo[k] && at[k] + hi[k] <= level.hi[k])
+        };
+        assert_eq!(ground.levels().iter().filter(holds).count(), 1, "{id}");
+    }
+    // The landing at the first loft.
+    let landing = [
+        [285.37, 281.47],
+        [286.81, 281.35],
+        [286.91, 282.44],
+        [285.47, 282.57],
+    ];
+    for model in [Model::A, Model::B] {
+        let field = Terrain::new(model).unwrap();
+        let level = |p: Xz| Some(field.sample(p)?[0]);
+        for p in landing {
+            assert_eq!(ground.street_y(level, p), level(p), "{model:?} {p:?}");
+        }
+    }
+}
+
 /// The bank is part of the ground. Its height is there once.
 #[test]
 fn the_bank_and_the_drawn_margin_have_the_same_place() {
