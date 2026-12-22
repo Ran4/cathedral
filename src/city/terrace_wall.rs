@@ -30,6 +30,7 @@ use cathedral_sim::street_surface::Xz;
 use super::{CityMaterials, MeshData, spawn_batch, stable_hash};
 use crate::controller::CollisionWorld;
 
+mod flights;
 #[cfg(test)]
 mod tests;
 pub(super) mod town;

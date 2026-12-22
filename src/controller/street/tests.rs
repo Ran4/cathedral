@@ -212,6 +212,67 @@ fn the_wharves_and_the_river_bear_the_player() {
     assert_eq!(game.streets().refused, [0; 2]);
 }
 
+/// Up each of the stairs that climb along a wall, leaning on the rail and jumping at it,
+/// round the landing, and out on the terrace through the opening in the wall.
+#[test]
+fn nobody_falls_from_a_stair_along_a_wall() {
+    let mut game = Game::terraces();
+    let stairs = cathedral_sim::terrain::stairs();
+    let mut climbed = 0;
+    for (i, landing) in stairs.iter().enumerate() {
+        if landing.steps > 0 {
+            continue;
+        }
+        climbed += 1;
+        let flight = &stairs[i - 1];
+        let long = flight.length();
+        // The landing reaches into the wall, and the other side is open.
+        let [middle, aside] = flight.local(landing.place(landing.length() * 0.5, 0.0));
+        let open = -aside.signum();
+        let place = |along: f64, out: f64| {
+            let [x, z] = flight.place(along, out * open).map(|v| v as f32);
+            Vec2::new(x, z)
+        };
+        let up = (place(1.0, 0.0) - place(0.0, 0.0)).normalize();
+        let out = (place(0.0, 1.0) - place(0.0, 0.0)).normalize();
+        let foot = place(-0.8, 0.0);
+        for jumps in [false, true] {
+            let y = game.streets().land.y(foot);
+            game.put(Vec3::new(foot.x, y + 1.0, foot.y));
+            game.rest();
+            game.go(place(0.3, 0.3), false, |_, _| {});
+            // First up the flight, then into the corner of the landing and along its end.
+            let end = flight.heights[1][0] as f32;
+            for (way, steps) in [
+                (up + out, 240),
+                (out, 80),
+                (up + out * 0.2, 80),
+                (up - out, 40),
+            ] {
+                for step in 0..steps {
+                    let yaw = (-way.x).atan2(-way.y);
+                    let at = game.step(1.0, yaw, false, jumps && step % 60 == 20);
+                    let feet = at.y - standing();
+                    let plan = at.xz().as_dvec2().to_array();
+                    let tread = flight.tread(plan) as f32;
+                    assert!(feet > tread - 0.25, "{feet} by {tread} at {at}");
+                }
+            }
+            let (at, stands) = game.rest();
+            assert!(
+                stands && (at.y - standing() - end).abs() < 0.05,
+                "{at} by {end}"
+            );
+            game.go(place(middle, 0.0), false, |_, _| {});
+            game.go(place(middle, aside * open - 2.6), false, |_, _| {});
+            let (at, stands) = game.rest();
+            assert!(stands && game.over(at).abs() < 0.1, "{at}");
+        }
+    }
+    assert_eq!(climbed, 4);
+    assert_eq!(game.streets().refused, [0; 2]);
+}
+
 /// A place from the level city lies in the rock, and others in a house or a wall.
 #[test]
 fn whoever_is_put_where_nobody_can_be_ends_up_on_the_street() {

@@ -6,7 +6,10 @@
 
 use super::*;
 use crate::city::plan::CityPlan;
-use cathedral_sim::{street_surface::EdgeKind, terrain};
+use cathedral_sim::{
+    street_surface::EdgeKind,
+    terrain::{self, Stair},
+};
 
 #[cfg(test)]
 mod tests;
@@ -31,6 +34,10 @@ const HIGHEST_M: f32 = 1.6;
 /// The fall of a street is taken over so far to both sides.
 const ALONG_M: f64 = 1.0;
 
+/// What is left of a wall beside a stair can be shorter than this. The falls of other
+/// walls reach in over the ground around it, so there only its own counts.
+const STUB_M: f64 = 4.0;
+
 /// No stone is cut shorter than this for the end of another wall.
 const LEAST_STONE_M: f64 = 0.5;
 
@@ -50,18 +57,24 @@ const GREAT_BUTTRESS_M: [f64; 2] = [1.0, 0.8];
 /// What a buttress leaves of the lower street, and between it and another wall.
 const PASS_M: usize = 4;
 const CLEAR_M: f64 = 1.5;
-/// The ground at its foot is no more uneven than this. A stair is.
+/// The ground at its foot is no more uneven than this.
 const EVEN_M: f32 = 0.25;
+/// What a buttress leaves beside a stair, and before one that it faces.
+const STAIR_M: [f64; 2] = [0.3, 0.9];
+/// The middle of a stair that climbs along a wall is about this far from its face.
+const CLIMB_M: f64 = 0.6;
 
 /// An end this close to a house or to another line stands at it.
 const NEAR_M: f64 = 0.06;
 /// An end meets a face square enough to be cut along it.
 const SQUARE: f64 = 0.55;
 
-/// The houses that the walls stand between and the ground with its steps.
+/// The houses that the walls stand between, the ground with its steps and the stairs on
+/// it, which are not in its height.
 pub(super) struct Town<'a> {
     houses: Vec<(&'a [Xz], [DVec2; 2])>,
     ground: Ground<'a>,
+    stairs: &'a [Stair],
 }
 
 impl<'a> Town<'a> {
@@ -76,7 +89,16 @@ impl<'a> Town<'a> {
         Self {
             houses: houses.iter().map(around).collect(),
             ground,
+            stairs: &[],
         }
+    }
+
+    pub fn with(self, stairs: &'a [Stair]) -> Self {
+        Self { stairs, ..self }
+    }
+
+    fn climbed(&self, p: DVec2) -> bool {
+        self.stairs.iter().any(|stair| stair.holds(p.to_array()))
     }
 
     fn built(&self, p: DVec2) -> bool {
@@ -117,12 +139,29 @@ fn away(p: DVec2, a: DVec2, b: DVec2) -> f64 {
     p.distance(a + along * share.clamp(0.0, 1.0))
 }
 
+/// Is a line of one straight part there twice, as a part of a longer line?
+fn again(lines: &[Vec<Xz>], number: usize) -> bool {
+    let [a, b] = lines[number][..] else {
+        return false;
+    };
+    let on = |p: Xz, [c, d]: [DVec2; 2]| away(DVec2::from_array(p), c, d) < NEAR_M;
+    let others = lines.iter().enumerate();
+    others
+        .filter(|&(other, _)| other != number)
+        .any(|(other, line)| {
+            // Of two that are alike the first one stays.
+            (line.len() > 2 || other < number) && parts(line).any(|part| on(a, part) && on(b, part))
+        })
+}
+
 /// Each line as a wall that ends at the houses and at the other walls it runs up to.
 /// The lower ground is on the left of a line.
 pub(super) fn walls(lines: &[Vec<Xz>], houses: &[Vec<Xz>]) -> Vec<TerraceWall> {
+    let once = (0..lines.len()).filter(|&number| !again(lines, number));
+    let lines: Vec<Vec<Xz>> = once.map(|number| lines[number].clone()).collect();
     let wall = |(number, line): (usize, &Vec<Xz>)| TerraceWall {
         line: line.clone(),
-        ends: [true, false].map(|first| meets(lines, number, first, houses)),
+        ends: [true, false].map(|first| meets(&lines, number, first, houses)),
         buttresses: Vec::new(),
         open: Vec::new(),
     };
@@ -259,6 +298,8 @@ struct Place {
     length: f64,
     /// The least and the greatest fall along it.
     fall: [f32; 2],
+    /// The most that the highest ground at one side stands over that at the other.
+    step: f32,
     /// The highest ground beside it, at both ends.
     ground: [f32; 2],
     /// Does a rail do, and has it a view?
@@ -304,13 +345,23 @@ impl Place {
             rise / ((other - share).abs() * leg.length()) as f32
         });
         let slope = slopes[0].max(slopes[1]);
+        let steps = at.iter().map(|&share| {
+            let [low, up] = [-1.0, 1.0].map(|side| extent(leg.beside(share, side, town.ground)));
+            (up[1] - low[1]).abs()
+        });
+        let step_up = steps.fold(0.0, f32::max);
+        // From a stair along it one gets up on the low stone under a rail.
+        let climbed = at
+            .iter()
+            .any(|&share| town.climbed(leg.at(share, -HALF_M - CLIMB_M)));
         Self {
             leg: number,
             span,
             length: leg.length() * (span[1] - span[0]),
             fall: [least, most],
+            step: step_up,
             ground: [highest[0], highest[highest.len() - 1]],
-            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped(&highest),
+            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped(&highest) && !climbed,
             height: (RUN_M[0] + RUN_M[1] * slope).clamp(PARAPET_M, HIGHEST_M),
             over: f32::MIN,
             edge: if most < FALL_M {
@@ -455,7 +506,16 @@ fn props(leg: &Leg, places: &[Place], town: &Town, others: &[[DVec2; 2]]) -> Vec
             town.view(from, out, upper, PASS_M) == PASS_M
                 && !others.iter().any(|&other| cross(sight, other))
         });
-        (clear && free && high - low < EVEN_M).then_some((share * leg.length(), size))
+        // The ground does not tell of a stair.
+        let [beside, before] = [size[0] * 0.5 + STAIR_M[0], size[1] + STAIR_M[1]];
+        let climbed = [-beside, 0.0, beside].into_iter().any(|along| {
+            [0.2, before * 0.5, before].into_iter().any(|far| {
+                let at = middle + leg.way() * along + out * (HALF_M + far);
+                town.climbed(at)
+            })
+        });
+        let good = clear && free && !climbed && high - low < EVEN_M;
+        good.then_some((share * leg.length(), size))
     };
     (0..count as usize).filter_map(fits).collect()
 }
@@ -469,6 +529,11 @@ fn plan(walls: &[TerraceWall], number: usize, legs: &[Leg], town: &Town) -> Vec<
     for (i, leg) in legs.iter().enumerate() {
         let spans = divide(i, leg, &stops(leg, &others)).into_iter();
         places.extend(spans.map(|span| Place::new(i, leg, span, town)));
+    }
+    if length(&places) < STUB_M && places.iter().all(|place| place.step < FALL_M) {
+        for place in &mut places {
+            place.edge = Edge::Kerb;
+        }
     }
     choose(&mut places);
     places
@@ -530,13 +595,15 @@ pub(in crate::city) fn build(
 ) {
     let houses = houses(plan);
     let mut walls = walls(terrain::walls(), &houses);
-    let stone = stone(&mut walls, &Town::new(&houses, ground));
+    let stairs = terrain::stairs();
+    let mut stone = stone(&mut walls, &Town::new(&houses, ground).with(stairs));
+    let rails = flights::rails(&mut stone, stairs, ground);
     // A kerb is only stepped up on when it comes before the walls.
     for solid in stone.floors.iter().chain(&stone.solids) {
         stop(collision, solid);
     }
     eprintln!(
-        "TERRACE_TOWN walls={} buttresses={} kerbs={} solids={}",
+        "TERRACE_TOWN walls={} rails={rails} buttresses={} kerbs={} solids={}",
         walls.len(),
         walls
             .iter()
