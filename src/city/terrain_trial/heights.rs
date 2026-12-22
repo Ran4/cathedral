@@ -41,7 +41,7 @@ impl Heights {
     /// The table is input, so a house can move without a new build. Every
     /// building in the plan has a row, and no row is left over.
     fn load(profile: Profile, river: &River) -> Self {
-        static LANDS: [OnceLock<Land>; 3] = [const { OnceLock::new() }; 3];
+        static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
         let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
         heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
         let city = super::plan::load();
@@ -166,12 +166,16 @@ impl Heights {
 
 /// The division of the streets with the raised banks of the Cut, and with the
 /// trial steps if they are asked for. No height is part of it, so every profile
-/// has the same one.
-pub(super) fn streets() -> &'static StreetGround {
-    static STREETS: OnceLock<StreetGround> = OnceLock::new();
-    STREETS.get_or_init(|| {
+/// has the same one but the terraced city, whose streets end at its walls.
+pub(super) fn streets(profile: Profile) -> &'static StreetGround {
+    static STREETS: [OnceLock<StreetGround>; 2] = [const { OnceLock::new() }; 2];
+    let terraced = profile == Profile::City;
+    STREETS[usize::from(terraced)].get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
+        if terraced {
+            return StreetGround::terraced(&city, land, ramps, &[]).unwrap();
+        }
         match crate::terrain_trial::input::steps() {
             Some(which) => {
                 StreetGround::with_steps(&city, land, ramps, &[], which, SupportId(28)).unwrap()
@@ -242,7 +246,7 @@ impl View {
 
     /// How far the bank of the Cut stands above the street at a point.
     pub(crate) fn bank(&self, at: Vec2) -> f32 {
-        streets().bank_y(at.to_array().map(f64::from)) as f32
+        streets(self.profile).bank_y(at.to_array().map(f64::from)) as f32
     }
 
     /// The lift of what is made for the level flags, a full step above the
@@ -269,10 +273,11 @@ impl View {
             materials,
             plan,
             solids,
-            streets(),
+            streets(self.profile),
             &|at| self.ground(at),
         );
-        street_ground::build_stair(commands, meshes, materials, solids, streets(), &|at| {
+        let ground = streets(self.profile);
+        street_ground::build_stair(commands, meshes, materials, solids, ground, &|at| {
             self.ground(at)
         });
     }

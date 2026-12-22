@@ -99,24 +99,24 @@ impl Land {
             })
             .collect();
         let (surface, seats) = picture_ground(profile, &pads);
-        let land = Self::of(surface, seats);
+        let land = Self::of(surface, seats, streets(profile));
         let faces = land.surface.triangles().iter();
         let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();
         assert_eq!(
             flights.len(),
-            streets().flights().len(),
+            streets(profile).flights().len(),
             "the ground and the stone disagree about the steps"
         );
         land
     }
 
-    fn of(surface: StreetSurface, seats: Vec<TownSeat>) -> Self {
+    fn of(surface: StreetSurface, seats: Vec<TownSeat>, ground: &StreetGround) -> Self {
         let steps = surface.triangles().iter().find(|t| on_steps(t.patch));
         let steps = steps.map(|t| t.support);
         let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
         let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
             let [x, _, z] = v.map(f64::from);
-            y - streets().bank_y([x, z])
+            y - ground.bank_y([x, z])
         });
         let street = street.collect();
         let mut land = Self {
@@ -528,7 +528,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
                     continue;
                 }
                 for (p, y) in land.corners(id).into_iter().zip(land.street_corners(id)) {
-                    let wanted = streets().street_y(level, p).unwrap();
+                    let wanted = streets(profile).street_y(level, p).unwrap();
                     assert!((y - wanted).abs() < 0.001, "{y} not {wanted} at {p:?}");
                 }
             }
@@ -737,7 +737,8 @@ fn soil_below_steps(which: Stairs, reach: [[f32; 2]; 2], tread_m: f32) {
     for profile in [Profile::A, Profile::B] {
         let field = Terrain::new(profile).unwrap();
         let surface = ground.build(|p| field.sample(p), &StreetInput::default());
-        let land: &'static Land = Box::leak(Box::new(Land::of(surface.unwrap(), Vec::new())));
+        let land = Land::of(surface.unwrap(), Vec::new(), &ground);
+        let land: &'static Land = Box::leak(Box::new(land));
         assert_eq!(land.steps, Some(STEPS));
         let town = View::town(profile, false).on(land);
         let soil = town.soil(SOIL_M, 9.);

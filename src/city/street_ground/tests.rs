@@ -564,7 +564,7 @@ fn a_house_by_the_cut_takes_its_door_posts() {
 fn the_stone_of_the_cut_follows_the_street() {
     let plan = plan::load();
     let ground = StreetGround::new(&plan, LAND, RAMPS, &[]).unwrap();
-    let lines = kerb_lines(&plan);
+    let lines = kerb_lines(&plan, &[]);
     assert_eq!(lines.len(), 30);
     let kerb = lines.iter().map(|run| run.z1 - run.z0).sum::<f32>();
     for (model, boxes) in [(Model::Flat, 30), (Model::A, 791), (Model::B, 1_303)] {

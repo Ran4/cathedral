@@ -102,7 +102,7 @@ fn every_gate_and_well_of_the_terraced_city_stands_level() {
         })
         .collect();
     let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-    let streets = StreetGround::new(&city, LAND, ramps, &[]).unwrap();
+    let streets = StreetGround::terraced(&city, LAND, ramps, &[]).unwrap();
     let build = |pads: &[Pad]| {
         let others = StreetInput {
             pads,
