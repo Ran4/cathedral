@@ -447,9 +447,15 @@ fn places(profile: Profile) -> std::collections::BTreeMap<String, Vec<Vec3>> {
 // from each group of them. The picture host lists every mesh that stays behind.
 #[test]
 fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
-    let flat = places(Profile::Flat);
+    // A gallery between two heights has other pieces than a level one. They are
+    // counted and measured where they are made.
+    let shared = |mut places: std::collections::BTreeMap<String, Vec<Vec3>>| {
+        places.retain(|name, _| !name.starts_with("Street gallery"));
+        places
+    };
+    let flat = shared(places(Profile::Flat));
     for profile in [Profile::A, Profile::B] {
-        let raised = places(profile);
+        let raised = shared(places(profile));
         for (name, before) in &flat {
             let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
             assert_eq!(before.len(), after.len(), "{name}");

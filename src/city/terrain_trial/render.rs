@@ -315,7 +315,6 @@ impl View {
         materials: &CityMaterials,
     ) {
         if self.is_town() {
-            self.spawn_footings(commands, meshes, materials);
             return;
         }
         let data = self.delivery;

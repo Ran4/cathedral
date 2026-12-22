@@ -18,18 +18,24 @@ const Z: [f64; 2] = [-500., 390.];
 pub(super) struct Heights {
     field: Terrain,
     lifts: BTreeMap<String, f32>,
+    /// The landing outside each street door, above its shell. Empty when flat.
+    landings: BTreeMap<String, f32>,
 }
 
 impl Heights {
     /// The table is input, so a house can move without a new build. Every
     /// building in the plan has a row, and no row is left over.
     fn load(profile: Profile) -> Self {
-        let heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
+        let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
+        heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
         let city = super::plan::load();
         for building in &city.buildings {
             heights.lift(&building.id);
         }
         assert_eq!(heights.lifts.len(), city.buildings.len());
+        if profile != Profile::Flat {
+            assert!(heights.landings.keys().eq(heights.lifts.keys()));
+        }
         heights
     }
 
@@ -55,6 +61,7 @@ impl Heights {
         Self {
             field: Terrain::new(profile).unwrap(),
             lifts,
+            landings: BTreeMap::new(),
         }
     }
 
@@ -85,6 +92,27 @@ impl Heights {
             if nearest[1] == z { dz } else { 0. },
         ]
     }
+}
+
+fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
+    let column = match profile {
+        Profile::Flat => return BTreeMap::new(),
+        Profile::A => 1,
+        Profile::B => 2,
+    };
+    let mut lines = text.lines();
+    assert_eq!(
+        lines.next(),
+        Some("hus\tA\tB\tsockel_A_m\tmark_mot_vagg_A_m")
+    );
+    lines
+        .map(|line| {
+            let row = line.split('\t').collect::<Vec<_>>();
+            let landing = row[column].parse::<f32>().unwrap();
+            assert!((-0.56..=0.26).contains(&landing), "{line}");
+            (row[0].to_owned(), landing)
+        })
+        .collect()
 }
 
 impl View {
@@ -121,6 +149,12 @@ impl View {
         } else {
             0.
         }
+    }
+
+    /// The landing outside a street door, above the shell of its house. There
+    /// is no answer on the River street or on the flat control.
+    pub(crate) fn town_landing(&self, id: &str) -> Option<f32> {
+        self.heights.as_ref()?.landings.get(id).copied()
     }
 
     /// The Lanthorn stands on one level, floor and towers alike.

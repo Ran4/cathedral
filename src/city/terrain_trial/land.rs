@@ -6,17 +6,13 @@ use super::{
     View,
     render::{Point, emit, split},
 };
-use crate::city::{
-    self, CityMaterials, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, MeshData, plan,
-};
+use crate::city::{self, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z, MeshData, plan};
 use bevy::prelude::*;
 
 /// Paving is cut along world lines this far apart, so that pieces side by side
 /// meet on the same points and the thin layers never pass through each other.
 const PAVING_M: f64 = 1.;
 const SOIL_M: f32 = 2.;
-/// How far a footing goes into the ground.
-const BURIED_M: f32 = 0.1;
 
 fn strips(mut piece: Vec<Point>, axis: usize) -> Vec<Vec<Point>> {
     let across = |p: &Point| p[axis];
@@ -89,68 +85,6 @@ impl View {
         self.raise(&mut sheet);
         sheet
     }
-
-    /// A plain base from each shell down to the ground, until the measured
-    /// foundations are here. Shells that stand on piers have none.
-    fn footings(&self, plan: &plan::CityPlan) -> MeshData {
-        let mut stone = MeshData::default();
-        for building in &plan.buildings {
-            if building.id == "named_lanthorn" || city::building_verticals(building).0 > 0.1 {
-                continue;
-            }
-            let top = self.town_lift(&building.id);
-            let ring = &building.polygon;
-            let outward = plan::signed_area(ring) > 0.;
-            for i in 0..ring.len() {
-                let ends = [ring[i], ring[(i + 1) % ring.len()]].map(Vec2::from_array);
-                let [a, b] = if outward { ends } else { [ends[1], ends[0]] };
-                let along = (b - a).normalize();
-                let steps = a.distance(b).ceil().max(1.) as usize;
-                let foot = |k: usize| {
-                    let at = a.lerp(b, k as f32 / steps as f32);
-                    (at, (self.ground(at) - BURIED_M).min(top))
-                };
-                for k in 0..steps {
-                    let [(p, low_p), (q, low_q)] = [foot(k), foot(k + 1)];
-                    if low_p >= top && low_q >= top {
-                        continue;
-                    }
-                    let [p, q, r, s] = [
-                        Vec3::new(p.x, top, p.y),
-                        Vec3::new(q.x, top, q.y),
-                        Vec3::new(q.x, low_q, q.y),
-                        Vec3::new(p.x, low_p, p.y),
-                    ];
-                    for corners in [[p, q, r], [p, r, s]] {
-                        let uvs = corners.map(|v| Vec2::new(along.dot(v.xz()), v.y) / 2.);
-                        stone.triangle(corners, uvs, false);
-                    }
-                }
-            }
-        }
-        stone
-    }
-
-    pub(super) fn spawn_footings(
-        &self,
-        commands: &mut Commands,
-        meshes: &mut Assets<Mesh>,
-        materials: &CityMaterials,
-    ) {
-        let stone = self.footings(&plan::load());
-        eprintln!(
-            "M2_TOWN {:?} drawn_only footings={}",
-            self.site().profile,
-            stone.indices.len() / 3
-        );
-        city::spawn_batch(
-            commands,
-            meshes,
-            &materials.fieldstone,
-            stone,
-            "House footings",
-        );
-    }
 }
 
 #[test]
@@ -196,17 +130,13 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_terrain() {
         }
         let soil = town.soil(-0.035, 9.);
         let highest = soil.positions.iter().map(|p| p[1]).fold(0., f32::max);
-        let feet = town.footings(&city);
         eprintln!(
-            "M2_DRAPE {profile:?} triangles={} lost={lost} worst={worst} soil={} top={highest} footings={}",
+            "M2_DRAPE {profile:?} triangles={} lost={lost} worst={worst} soil={} top={highest}",
             laid.indices.len() / 3,
-            soil.indices.len() / 3,
-            feet.indices.len() / 3
+            soil.indices.len() / 3
         );
         // Half the 12 mm between a square and the road across it.
         assert!(worst < 0.006, "{worst}");
         assert!(soil.normals.iter().all(|n| n[1] > 0.98));
-        // Every footing starts at the shell and faces out of the house.
-        assert_eq!(feet.indices.is_empty(), profile == Profile::Flat);
     }
 }

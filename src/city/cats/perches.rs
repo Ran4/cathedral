@@ -168,8 +168,12 @@ pub(in crate::city) fn build_perches(
     let mut place = |spot| match spot {
         Step(id) => {
             let wall = door(id);
+            // The step goes with the foot of the door.
             #[cfg(test)]
-            let wall = raised(wall, lift(id));
+            let wall = raised(
+                wall,
+                lift(id) + trial.and_then(|view| view.town_landing(id)).unwrap_or(0.),
+            );
             wall * Transform::from_xyz(0.32, 0.095, 0.205)
         }
         Lid(id, right, height) => {

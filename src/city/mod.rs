@@ -15,6 +15,7 @@ pub(crate) mod dung_heap;
 mod fishing_rod;
 #[cfg(test)]
 mod fixture_support;
+mod footings;
 #[cfg(test)]
 mod foundations;
 pub(crate) mod gate_fires;
@@ -43,6 +44,7 @@ mod scold;
 mod shop_signs;
 mod shutters;
 mod smoke;
+mod spans;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
@@ -96,6 +98,12 @@ use crate::{
 
 use monuments::build_approach_monuments;
 use plan::{Building, CityPlan, Fixture, Road, Site};
+#[cfg(test)]
+use spans::BRIDGE_PIER_DEPTH;
+use spans::{
+    build_bridge_arches, build_bridge_supports, build_covered_passages, build_hoist_gantries,
+    build_ropewalk, build_square_arcades, build_street_galleries, build_yard_stairs,
+};
 
 const GROUND_MIN_X: f32 = -497.0;
 const GROUND_MAX_X: f32 = 385.0;
@@ -402,6 +410,15 @@ fn build_city(
 ) {
     #[cfg(test)]
     let trial = trial.as_deref();
+    let ground = |_at: Vec2| 0.0;
+    let lift = |_id: &str| 0.0;
+    let landing = |_id: &str| None;
+    #[cfg(test)]
+    let ground = |at: Vec2| trial.map_or(ground(at), |view| view.ground(at));
+    #[cfg(test)]
+    let lift = |id: &str| trial.map_or(lift(id), |view| view.town_lift(id));
+    #[cfg(test)]
+    let landing = |id: &str| trial.map_or(landing(id), |view| view.town_landing(id));
     let plan = plan::load();
     commands.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));
     let doors = door_edges();
@@ -467,6 +484,9 @@ fn build_city(
         &doors,
         &mut collision_world,
         city_nav,
+        &ground,
+        &lift,
+        &landing,
         #[cfg(test)]
         trial,
     );
@@ -531,6 +551,8 @@ fn build_city(
         &city_materials,
         &plan,
         &mut collision_world,
+        &ground,
+        &lift,
         #[cfg(test)]
         trial,
     );
@@ -543,22 +565,22 @@ fn build_city(
         #[cfg(test)]
         trial,
     );
-    // Each gallery joins two houses that the terrain moves apart. The town
-    // goes without them until they have their own heights.
-    #[cfg(test)]
-    let joined = !trial.is_some_and(|view| view.is_town());
-    #[cfg(not(test))]
-    let joined = true;
-    if joined {
-        build_street_galleries(
-            &mut commands,
-            &city_meshes,
-            &city_materials,
-            &plan,
-            &mut collision_world,
-        );
-    }
-    build_covered_passages(&mut commands, &mut meshes, &city_materials, &plan);
+    build_street_galleries(
+        &mut commands,
+        &city_meshes,
+        &city_materials,
+        &plan,
+        &mut collision_world,
+        &lift,
+    );
+    build_covered_passages(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &plan,
+        &ground,
+        &lift,
+    );
     build_bellfoot_passage(
         &mut commands,
         &mut meshes,
@@ -568,7 +590,7 @@ fn build_city(
         #[cfg(test)]
         trial,
     );
-    build_bridge_arches(&mut commands, &mut meshes, &city_materials, &plan);
+    build_bridge_arches(&mut commands, &mut meshes, &city_materials, &plan, &lift);
     fishing_rod::spawn(
         &mut commands,
         &mut meshes,
@@ -577,7 +599,15 @@ fn build_city(
         #[cfg(test)]
         trial,
     );
-    build_square_arcades(&mut commands, &mut meshes, &city_materials, &plan, &doors);
+    build_square_arcades(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &plan,
+        &doors,
+        &ground,
+        &lift,
+    );
     build_yard_stairs(
         &mut commands,
         &mut meshes,
@@ -585,6 +615,8 @@ fn build_city(
         &plan,
         &doors,
         &mut collision_world,
+        &ground,
+        &lift,
     );
     build_open_balconies(
         &mut commands,
@@ -629,16 +661,44 @@ fn build_city(
         &materials,
         batches.p1(),
     );
-    build_hoist_gantries(&mut commands, &mut meshes, &city_materials, &plan, &doors);
-    build_fortifications(
+    build_hoist_gantries(
         &mut commands,
-        &city_meshes,
+        &mut meshes,
         &city_materials,
         &plan,
-        &mut collision_world,
-        #[cfg(test)]
-        trial,
+        &doors,
+        &ground,
+        &lift,
     );
+    let walled = false;
+    #[cfg(test)]
+    let walled = walled
+        || trial.is_some_and(|view| {
+            if view.is_town() {
+                wall_ground::stand::build(
+                    &mut commands,
+                    &mut meshes,
+                    &city_meshes,
+                    &city_materials,
+                    &plan,
+                    &mut collision_world,
+                    &ground,
+                    &lift,
+                );
+            }
+            view.is_town()
+        });
+    if !walled {
+        build_fortifications(
+            &mut commands,
+            &city_meshes,
+            &city_materials,
+            &plan,
+            &mut collision_world,
+            #[cfg(test)]
+            trial,
+        );
+    }
     gate_fires::spawn(
         &mut commands,
         &mut meshes,
@@ -1152,8 +1212,12 @@ fn build_buildings(
     door_edges: &HashMap<String, usize>,
     collision_world: &mut CollisionWorld,
     nav: Option<&cathedral_sim::NavData>,
+    ground: &dyn Fn(Vec2) -> f32,
+    lift: &dyn Fn(&str) -> f32,
+    landing: &dyn Fn(&str) -> Option<f32>,
     #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) -> (usize, Vec<smoke::ChimneyAnchor>, window_candles::Layout) {
+    let mut bases = MeshData::default();
     let mut walls = BTreeMap::<WallKind, MeshData>::new();
     let mut roofs = BTreeMap::<RoofKind, MeshData>::new();
     let mut windows = MeshData::default();
@@ -1202,6 +1266,11 @@ fn build_buildings(
             .copied()
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        let foot = footings::Foot::new(building, lift(&building.id), ground);
+        foot.fit(&mut openings, landing(&building.id), |at| {
+            cut_profile.ground_lift(at.x, at.y)
+        });
+        foot.draw(&mut bases, &openings, tint);
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1233,6 +1302,7 @@ fn build_buildings(
                     dominant_wall,
                     base_y,
                     eave_y,
+                    foot.plinth(),
                     tint,
                     &openings,
                 );
@@ -1343,7 +1413,7 @@ fn build_buildings(
         add_footprint_colliders(
             collision_world,
             &building.polygon,
-            base_y,
+            base_y + foot.depth(),
             eave_y + roof_height,
         );
         #[cfg(test)]
@@ -1386,6 +1456,13 @@ fn build_buildings(
         };
         spawn_batch(commands, meshes, material, mesh, name);
     }
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.fieldstone,
+        bases,
+        "House footings",
+    );
     spawn_batch(
         commands,
         meshes,
@@ -1676,6 +1753,7 @@ fn add_building_walls(
     dominant: WallKind,
     base_y: f32,
     eave_y: f32,
+    plinth: f32,
     tint: [f32; 3],
     openings: &[Vec<FacadeOpening>],
 ) {
@@ -1735,7 +1813,7 @@ fn add_building_walls(
             }
         }
         WallKind::Plaster if base_y < 0.1 => {
-            let plinth_top = (base_y + 0.65).min(eave_y);
+            let plinth_top = (base_y + plinth).min(eave_y);
             tinted(
                 walls,
                 WallKind::Fieldstone,
@@ -3321,6 +3399,7 @@ fn spawn_yard_crane(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_named_details(
     commands: &mut Commands,
     meshes: &CityMeshes,
@@ -3328,6 +3407,8 @@ fn build_named_details(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
+    ground: &dyn Fn(Vec2) -> f32,
+    lift: &dyn Fn(&str) -> f32,
     #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     north_tower::spawn(
@@ -3384,8 +3465,16 @@ fn build_named_details(
         #[cfg(test)]
         trial,
     );
-    build_bridge_supports(commands, meshes, materials, plan, collision_world);
-    build_ropewalk(commands, meshes, materials);
+    build_bridge_supports(
+        commands,
+        meshes,
+        materials,
+        plan,
+        collision_world,
+        ground,
+        lift,
+    );
+    build_ropewalk(commands, meshes, materials, ground);
     build_kerb(commands, mesh_assets, materials, plan, collision_world);
     build_osanne_stall(
         commands,
@@ -4641,406 +4730,6 @@ fn build_charnel_and_ilvane_details(
     );
 }
 
-/// The spine pier standing in every bridge mouth, in plan: `WIDTH` across the
-/// mouth (the flanks the two half-mouth arches spring off) and `DEPTH` back
-/// into the passage. The depth is the shell's to give — a mouth 27 m wide is
-/// still only a mouth, and a pier sized from it would be a wall laid across the
-/// road it is meant to leave open.
-const BRIDGE_PIER_WIDTH: f32 = 1.25;
-const BRIDGE_PIER_DEPTH: f32 = 1.25;
-
-fn build_bridge_supports(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-    collision_world: &mut CollisionWorld,
-) {
-    for building in plan
-        .buildings
-        .iter()
-        .filter(|building| building.use_name == "bridge" || building.id == "named_malt_house")
-    {
-        if building.polygon.len() != 4 {
-            continue;
-        }
-        let p = building
-            .polygon
-            .iter()
-            .map(|point| Vec2::from_array(*point))
-            .collect::<Vec<_>>();
-        let edge_01 = p[0].distance(p[1]);
-        let edge_12 = p[1].distance(p[2]);
-        // The mouths are the two short edges — the same reading the passage
-        // dressing and the mouth arches stand on.
-        let ends = if edge_01 >= edge_12 {
-            [(p[0] + p[3]) * 0.5, (p[1] + p[2]) * 0.5]
-        } else {
-            [(p[0] + p[1]) * 0.5, (p[2] + p[3]) * 0.5]
-        };
-        let long = (ends[1] - ends[0]).normalize_or_zero();
-        let angle = long.x.atan2(long.y);
-        let size = Vec3::new(BRIDGE_PIER_WIDTH, 4.2, BRIDGE_PIER_DEPTH);
-        for (end_index, end) in ends.into_iter().enumerate() {
-            // Set the pier back half its depth, so its outer face is flush with
-            // the mouth rather than half of it standing out in the street: this
-            // stone runs from the ground to the shell, straight through the
-            // walk band, and everything outside the footprint is road.
-            let inward = if end_index == 0 { long } else { -long };
-            let footing = end + inward * (BRIDGE_PIER_DEPTH * 0.5);
-            let center = Vec3::new(footing.x, 2.1, footing.y);
-            spawn_rotated_box_named(
-                commands,
-                meshes,
-                if building.material == "limestone" {
-                    &materials.limestone
-                } else {
-                    &materials.timber
-                },
-                center,
-                size,
-                angle,
-                format!(
-                    "{} support",
-                    building.name.as_deref().unwrap_or(&building.id)
-                ),
-            );
-            add_rotated_box_collider_at(collision_world, center, size, angle);
-        }
-    }
-}
-
-/// Dress the underside of every space a road-goer crosses beneath a building —
-/// the three bridge upper storeys and the malt-house over Malt Passage — after
-/// `bellfoot_passage_001.png`: a boarded ceiling with joists, a fascia over
-/// each mouth, hanging lanterns that burn day and night, posted notices on the
-/// spine piers, and a worn stone doorstep strip at each end.
-fn build_covered_passages(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-) {
-    let mut boards = MeshData::default();
-    let mut ironwork = MeshData::default();
-    let mut glass = MeshData::default();
-    let mut notices = MeshData::default();
-    let mut steps = MeshData::default();
-
-    for building in plan
-        .buildings
-        .iter()
-        .filter(|building| building.use_name == "bridge" || building.id == "named_malt_house")
-    {
-        if building.polygon.len() != 4 {
-            continue;
-        }
-        let (base_y, _) = building_verticals(building);
-        let p: Vec<Vec2> = building
-            .polygon
-            .iter()
-            .map(|point| Vec2::from_array(*point))
-            .collect();
-        let edge_01 = p[0].distance(p[1]);
-        let edge_12 = p[1].distance(p[2]);
-        // The passage runs the long way; the mouths are the two short edges —
-        // the same reading `build_bridge_supports` stands its piers on.
-        let (ends, width) = if edge_01 >= edge_12 {
-            ([(p[0] + p[3]) * 0.5, (p[1] + p[2]) * 0.5], edge_12)
-        } else {
-            ([(p[0] + p[1]) * 0.5, (p[2] + p[3]) * 0.5], edge_01)
-        };
-        let long_dir = (ends[1] - ends[0]).normalize_or_zero();
-        let across = Vec2::new(-long_dir.y, long_dir.x);
-        let run = ends[0].distance(ends[1]);
-        let hash = stable_hash(&building.id);
-
-        // Boarded ceiling, dark as the soffits, joists slung across it.
-        let ceiling_y = base_y - 0.03;
-        let first = boards.positions.len() as u32;
-        for corner in &p {
-            boards.vertex_shaded(
-                Vec3::new(corner.x, ceiling_y, corner.y),
-                Vec3::NEG_Y,
-                Vec2::new(corner.x / 3.5, corner.y / 3.5),
-                0.45,
-            );
-        }
-        boards.indices.extend_from_slice(&[
-            first,
-            first + 1,
-            first + 2,
-            first,
-            first + 2,
-            first + 3,
-        ]);
-        let joists = ((run - 1.6) / 1.7).floor().max(1.0) as usize;
-        for index in 0..joists {
-            let t = (index as f32 + 1.0) / (joists as f32 + 1.0);
-            let center = ends[0].lerp(ends[1], t);
-            add_oriented_box(
-                &mut boards,
-                Vec3::new(center.x, ceiling_y - 0.07, center.y),
-                Vec3::new(width * 0.5 - 0.15, 0.075, 0.09),
-                across,
-            );
-        }
-
-        for (end_index, end) in ends.iter().enumerate() {
-            let inward = if end_index == 0 { long_dir } else { -long_dir };
-            // Fascia board across the head of the mouth.
-            let fascia = *end + inward * 0.12;
-            add_oriented_box(
-                &mut boards,
-                Vec3::new(fascia.x, base_y - 0.19, fascia.y),
-                Vec3::new(width * 0.5, 0.20, 0.055),
-                across,
-            );
-            // A worn stone doorstep strip where the covered dark begins.
-            add_oriented_box(
-                &mut steps,
-                Vec3::new(end.x, 0.045, end.y),
-                Vec3::new(width * 0.5 - 0.35, 0.045, 0.42),
-                across,
-            );
-
-            // Posted notices on both faces of the spine pier at this mouth —
-            // set back with the pier, and sharing out its depth, since that
-            // narrow flank is all the board there is to nail them to.
-            let pier_center = *end + inward * (BRIDGE_PIER_DEPTH * 0.5);
-            for side in [-1.0, 1.0] {
-                let face_normal = across * side;
-                let count = 1 + (hash >> (end_index as u32 * 4 + (side as i32 + 1) as u32)) % 3;
-                let slot = BRIDGE_PIER_DEPTH / count as f32;
-                for notice in 0..count {
-                    let notice_hash = hash
-                        ^ (end_index as u32 * 41)
-                        ^ ((side as i32 + 2) as u32 * 97)
-                        ^ notice.wrapping_mul(0x9E37_79B9);
-                    let notice_width = (0.28 + (notice_hash % 18) as f32 / 100.0).min(slot - 0.06);
-                    let margin = (BRIDGE_PIER_DEPTH - notice_width) * 0.5;
-                    let along = ((notice as f32 - (count as f32 - 1.0) * 0.5) * slot
-                        + ((notice_hash >> 5) % 9) as f32 / 100.0
-                        - 0.04)
-                        .clamp(-margin, margin);
-                    let spot = pier_center
-                        + long_dir * along
-                        + face_normal * (BRIDGE_PIER_WIDTH * 0.5 + 0.04);
-                    add_facade_panel(
-                        &mut notices,
-                        spot,
-                        1.45 + ((notice_hash >> 7) % 50) as f32 / 100.0,
-                        long_dir,
-                        Vec3::new(face_normal.x, 0.0, face_normal.y),
-                        notice_width,
-                        0.36 + ((notice_hash >> 3) % 22) as f32 / 100.0,
-                    );
-                }
-            }
-        }
-
-        // Lanterns down the centreline, chained to the boards.
-        let lantern_count = if run > 26.0 { 3 } else { 2 };
-        for index in 0..lantern_count {
-            let t = (index as f32 + 1.0) / (lantern_count as f32 + 1.0);
-            let drift = (((hash >> (index * 5)) % 3) as f32 - 1.0) * 0.35;
-            let spot = ends[0].lerp(ends[1], t) + across * drift;
-            let head_y = base_y - 0.78;
-            add_oriented_box(
-                &mut ironwork,
-                Vec3::new(spot.x, (ceiling_y + head_y + 0.14) * 0.5, spot.y),
-                Vec3::new(0.02, (ceiling_y - head_y - 0.14) * 0.5, 0.02),
-                long_dir,
-            );
-            add_oriented_box(
-                &mut ironwork,
-                Vec3::new(spot.x, head_y + 0.13, spot.y),
-                Vec3::new(0.10, 0.025, 0.10),
-                long_dir,
-            );
-            add_oriented_box(
-                &mut ironwork,
-                Vec3::new(spot.x, head_y - 0.13, spot.y),
-                Vec3::new(0.085, 0.025, 0.085),
-                long_dir,
-            );
-            add_oriented_box(
-                &mut glass,
-                Vec3::new(spot.x, head_y, spot.y),
-                Vec3::new(0.065, 0.105, 0.065),
-                long_dir,
-            );
-            commands.spawn((
-                Name::new(format!(
-                    "Passage lantern: {}",
-                    building.name.as_deref().unwrap_or(&building.id)
-                )),
-                PointLight {
-                    color: Color::srgb(1.0, 0.62, 0.28),
-                    intensity: 20_000.0,
-                    range: 11.0,
-                    radius: 0.1,
-                    shadow_maps_enabled: false,
-                    ..default()
-                },
-                Transform::from_xyz(spot.x, head_y - 0.25, spot.y),
-            ));
-        }
-    }
-
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        boards,
-        "Passage ceilings and boards",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.iron,
-        ironwork,
-        "Passage lantern ironwork",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.lantern_glass,
-        glass,
-        "Passage lantern panes",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_ochre,
-        notices,
-        "Passage posted notices",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.limestone,
-        steps,
-        "Passage doorsteps",
-    );
-}
-
-/// The masonry face of every visible bridge-mouth, after reference image A:
-/// each open half of a mouth gets a segmental voussoir ring whose crown tucks
-/// just under the shell base and whose springings land on the spine pier and
-/// the abutment corner, spandrel infill up to the shell base line, and an
-/// impost band where the ring meets the pier. Face dressing only: no
-/// colliders, and nothing below the 3.2 m road clearance except the impost
-/// hugging the existing pier head.
-fn build_bridge_arches(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-) {
-    let mut limestone = MeshData::default();
-    let mut fieldstone = MeshData::default();
-
-    for (building_index, building) in plan.buildings.iter().enumerate() {
-        if !(building.use_name == "bridge" || building.id == "named_malt_house")
-            || building.polygon.len() != 4
-        {
-            continue;
-        }
-        let (base_y, _) = building_verticals(building);
-        let p: Vec<Vec2> = building
-            .polygon
-            .iter()
-            .map(|point| Vec2::from_array(*point))
-            .collect();
-        let edge_01 = p[0].distance(p[1]);
-        let edge_12 = p[1].distance(p[2]);
-        // The mouths are the two short edges — the same reading the passage
-        // dressing and the bridge piers stand on.
-        let (ends, width) = if edge_01 >= edge_12 {
-            ([(p[0] + p[3]) * 0.5, (p[1] + p[2]) * 0.5], edge_12)
-        } else {
-            ([(p[0] + p[1]) * 0.5, (p[2] + p[3]) * 0.5], edge_01)
-        };
-        let long_dir = (ends[1] - ends[0]).normalize_or_zero();
-        let across = Vec2::new(-long_dir.y, long_dir.x);
-
-        // The spine pier `build_bridge_supports` stands in every mouth: each
-        // half-mouth arch springs off its flank and the mouth corner.
-        let pier_half = BRIDGE_PIER_WIDTH * 0.5;
-        let spring_y = 3.2;
-        let ring = 0.3;
-        // Intrados crown; the ring riding 0.01 + `ring` outside it tucks its
-        // extrados 0.09 under the shell base. The crown must stay below the
-        // passage fascia's underside (base_y - 0.39) so the board never pokes
-        // through the stone soffit.
-        let crown_y = base_y - 0.40;
-        let inner = pier_half - 0.01;
-        let outer = width * 0.5 - 0.05;
-        // A segmental circle needs more half-span than rise.
-        if outer - inner < 2.0 * (crown_y - spring_y) + 0.2 {
-            continue;
-        }
-
-        let mesh = if building.material == "limestone" {
-            &mut limestone
-        } else {
-            &mut fieldstone
-        };
-        mesh.set_brush(building_tint(building));
-
-        for (end_index, end) in ends.iter().enumerate() {
-            let outward = if end_index == 0 { -long_dir } else { long_dir };
-            let mut dressed = false;
-            for side in [-1.0_f32, 1.0] {
-                let u_dir = across * side;
-                // A half-mouth buried in a neighbour stays undressed: both
-                // Tally mouths, the Chain Bridge's north-west half and the
-                // Eel Bridge's south end vanish into adjoining buildings.
-                let buried = [0.05_f32, 0.25, 0.5, 0.75, 0.95].into_iter().any(|t| {
-                    let probe = *end + u_dir * (inner + (outer - inner) * t) + outward * 0.35;
-                    plan.buildings.iter().enumerate().any(|(index, other)| {
-                        index != building_index && point_in_polygon(probe, &other.polygon)
-                    })
-                });
-                if buried {
-                    continue;
-                }
-                add_mouth_arch(
-                    mesh, *end, u_dir, outward, inner, outer, spring_y, crown_y, ring, base_y,
-                );
-                dressed = true;
-            }
-            // A modest impost band wrapping the pier head at springing
-            // height; it alone may dip under 3.2 m, merged into the pier.
-            if dressed {
-                add_oriented_box(
-                    mesh,
-                    Vec3::new(end.x, spring_y - 0.09, end.y),
-                    Vec3::new(pier_half + 0.08, 0.09, 0.40),
-                    across,
-                );
-            }
-        }
-        mesh.reset_brush();
-    }
-
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.limestone,
-        limestone,
-        "Bridge mouth arches (limestone)",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.fieldstone,
-        fieldstone,
-        "Bridge mouth arches (fieldstone)",
-    );
-}
-
 /// One segmental arch dressing half a bridge-mouth, in mouth-local
 /// coordinates: `u_dir` runs from the mouth centre toward this half's outer
 /// corner, `out` faces the street. A spandrel panel hangs from the shell base
@@ -5182,29 +4871,6 @@ fn add_mouth_arch(
         u_axis,
         1.0,
     );
-}
-
-fn build_ropewalk(commands: &mut Commands, meshes: &CityMeshes, materials: &CityMaterials) {
-    for z in (162..=202).step_by(8) {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.timber,
-            Vec3::new(-182.0, 1.35, z as f32),
-            Vec3::new(0.18, 2.7, 0.18),
-            "The Cut ropewalk post",
-        );
-    }
-    for x in [-182.8, -182.25, -181.7] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.dark_wood,
-            Vec3::new(x, 1.9, 182.0),
-            Vec3::new(0.035, 0.035, 40.6),
-            "The Cut ropewalk line",
-        );
-    }
 }
 
 /// The Cut's centreline in world X. The street is one straight segment from
@@ -6894,253 +6560,6 @@ fn build_wharf_cranes(commands: &mut Commands, meshes: &CityMeshes, materials: &
     }
 }
 
-/// Timber galleries spanning the narrower streets at first-floor height — the
-/// bridges full of onlookers in `the_bellstand_001.png`. A gallery only spawns
-/// where a 2+-storey building actually stands on each side, so every one is
-/// seated in masonry rather than floating.
-fn build_street_galleries(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-    collision_world: &mut CollisionWorld,
-) {
-    let tall_building_at = |point: Vec2| {
-        plan.buildings.iter().any(|building| {
-            building.levels >= 2
-                && building.use_name != "bridge"
-                && point_in_polygon(point, &building.polygon)
-        })
-    };
-
-    let mut built = 0;
-    for road in &plan.roads {
-        if !(2.0..=5.5).contains(&road.width_m) {
-            continue;
-        }
-        for (segment_index, pair) in road.points.windows(2).enumerate() {
-            let a = Vec2::from_array(pair[0]);
-            let b = Vec2::from_array(pair[1]);
-            let length = a.distance(b);
-            if length < 12.0 {
-                continue;
-            }
-            let hash = stable_hash(&format!("gallery-{}-{segment_index}", road.id));
-            if hash % 2 != 0 {
-                continue;
-            }
-            let t = 0.3 + (hash % 41) as f32 / 100.0;
-            let center = a.lerp(b, t);
-            let street_dir = (b - a) / length;
-            let across = Vec2::new(-street_dir.y, street_dir.x);
-            // Both flanks must carry a tall building right at the street edge;
-            // façades sit at varying setbacks, so probe outward until one is
-            // found and seat the gallery that deep into it.
-            let seat_depth = |side: f32| {
-                [0.7_f32, 1.6, 2.6].into_iter().find(|extra| {
-                    tall_building_at(center + across * side * (road.width_m * 0.5 + extra))
-                })
-            };
-            let (Some(seat_a), Some(seat_b)) = (seat_depth(1.0), seat_depth(-1.0)) else {
-                continue;
-            };
-
-            let span = road.width_m + seat_a + seat_b + 1.6;
-            let yaw = (-across.y).atan2(across.x);
-            let floor_y = 4.55;
-            let shifted = center + across * (seat_a - seat_b) * 0.5;
-            let base = Vec3::new(shifted.x, floor_y, shifted.y);
-            spawn_rotated_box_named(
-                commands,
-                meshes,
-                &materials.timber,
-                base,
-                Vec3::new(span, 0.26, 2.5),
-                yaw,
-                format!("Street gallery over {}", road.name),
-            );
-            // Half-timbered parapet walls and a slate hood.
-            for side in [-1.0, 1.0] {
-                spawn_rotated_box_named(
-                    commands,
-                    meshes,
-                    &materials.half_timber,
-                    base + Vec3::new(street_dir.x, 0.0, street_dir.y) * side * 1.13
-                        + Vec3::Y * 1.05,
-                    Vec3::new(span, 1.85, 0.24),
-                    yaw,
-                    "Street gallery parapet",
-                );
-            }
-            spawn_rotated_box_named(
-                commands,
-                meshes,
-                &materials.slate,
-                base + Vec3::Y * 2.35,
-                Vec3::new(span + 0.6, 0.16, 3.1),
-                yaw,
-                "Street gallery roof",
-            );
-            spawn_rotated_box_named(
-                commands,
-                meshes,
-                &materials.slate,
-                base + Vec3::Y * 2.55,
-                Vec3::new(span + 0.6, 0.14, 1.1),
-                yaw,
-                "Street gallery roof ridge",
-            );
-            add_rotated_box_collider_at(collision_world, base, Vec3::new(span, 0.26, 2.5), yaw);
-            built += 1;
-        }
-    }
-    info!("spanned {built} street galleries");
-}
-
-/// Ground-floor arcade strips on the buildings that front the town squares:
-/// timber posts at ~2.4 m spacing carrying a beam and a slate pentice roof,
-/// with the walkable colonnade between the posts and the façade. The posts are
-/// scenery like the street props — the baked navigation predates them, so they
-/// must not collide — and the roof rides above head height, so nothing at
-/// street level changes.
-fn build_square_arcades(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-    door_edges: &HashMap<String, usize>,
-) {
-    let squares: Vec<&Site> = plan
-        .sites
-        .iter()
-        .filter(|site| site.kind == "square")
-        .collect();
-    let mut woodwork = MeshData::default();
-    let mut hoods = MeshData::default();
-    let mut arcaded = 0;
-
-    for building in &plan.buildings {
-        let (base_y, eave_y) = building_verticals(building);
-        // Towers, gates, churches and the overhead shells keep their bare
-        // faces; the arcade belongs to the ordinary fabric around a square.
-        if base_y > 0.1
-            || eave_y < 6.0
-            || building.use_name == "bridge"
-            || building.id == "named_bellstand_tower"
-            || building.id == "named_saint_marens"
-            || building.id == "named_old_sluice"
-            || building.id.starts_with("gate_")
-            || building.id.starts_with("reserve_church_")
-        {
-            continue;
-        }
-        let tint = building_tint(building);
-        let door_edge = door_edges.get(&building.id).copied();
-        let orientation = plan::signed_area(&building.polygon).signum();
-        for (edge_index, (a, b)) in building
-            .polygon
-            .iter()
-            .zip(building.polygon.iter().cycle().skip(1))
-            .enumerate()
-        {
-            let a2 = Vec2::from_array(*a);
-            let b2 = Vec2::from_array(*b);
-            let edge = b2 - a2;
-            let length = edge.length();
-            if length < 4.5 {
-                continue;
-            }
-            let direction = edge / length;
-            let mut normal2 = Vec2::new(edge.y, -edge.x).normalize();
-            if orientation < 0.0 {
-                normal2 = -normal2;
-            }
-            // The colonnade must stand on the square itself.
-            let probe = a2 + direction * (length * 0.5) + normal2 * 1.6;
-            if !squares
-                .iter()
-                .any(|square| point_in_polygon(probe, &square.polygon))
-            {
-                continue;
-            }
-
-            woodwork.set_brush(tint);
-            hoods.set_brush(tint);
-            let door_here = door_edge == Some(edge_index);
-            let count = ((length - 1.6) / 2.4).floor().max(1.0) as usize;
-            for index in 0..count {
-                let along = length * (index as f32 + 1.0) / (count as f32 + 1.0);
-                // Never plant a post in front of the doorway.
-                if door_here && (along - length * 0.5).abs() < 1.6 {
-                    continue;
-                }
-                let foot = a2 + direction * along + normal2 * 1.35;
-                add_oriented_box(
-                    &mut woodwork,
-                    Vec3::new(foot.x, 1.62, foot.y),
-                    Vec3::new(0.09, 1.62, 0.09),
-                    direction,
-                );
-            }
-            // The beam the posts carry.
-            let beam_center = a2 + direction * (length * 0.5) + normal2 * 1.35;
-            add_oriented_box(
-                &mut woodwork,
-                Vec3::new(beam_center.x, 3.33, beam_center.y),
-                Vec3::new(length * 0.5 - 0.55, 0.09, 0.11),
-                direction,
-            );
-            woodwork.reset_brush();
-
-            // The pentice: a slate strip pitched off the façade over the walk.
-            let inner_a = a2 + direction * 0.25;
-            let inner_b = a2 + direction * (length - 0.25);
-            let outer_a = inner_a + normal2 * 1.62;
-            let outer_b = inner_b + normal2 * 1.62;
-            let slope = Vec3::new(normal2.x * 1.62, -0.45, normal2.y * 1.62);
-            let mut roof_normal = slope
-                .cross(Vec3::new(direction.x, 0.0, direction.y))
-                .normalize_or(Vec3::Y);
-            if roof_normal.y < 0.0 {
-                roof_normal = -roof_normal;
-            }
-            hoods.quad(
-                [
-                    Vec3::new(inner_a.x, 3.78, inner_a.y),
-                    Vec3::new(inner_b.x, 3.78, inner_b.y),
-                    Vec3::new(outer_b.x, 3.33, outer_b.y),
-                    Vec3::new(outer_a.x, 3.33, outer_a.y),
-                ],
-                roof_normal,
-                [
-                    Vec2::ZERO,
-                    Vec2::new(length / 7.0, 0.0),
-                    Vec2::new(length / 7.0, 0.25),
-                    Vec2::new(0.0, 0.25),
-                ],
-            );
-            hoods.reset_brush();
-            arcaded += 1;
-        }
-    }
-
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        woodwork,
-        "Square arcade posts",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.slate,
-        hoods,
-        "Square arcade hoods",
-    );
-    info!("raised {arcaded} arcade strips on the squares");
-}
-
 /// The street-life kit: barrels, crates, sacks, firewood and hanging signs
 /// hugging the façades beside doors. Everything is batched by material.
 /// None of it collides, so the baked navigation stays valid.
@@ -7668,275 +7087,6 @@ fn add_awning_batten(mesh: &mut MeshData, from: Vec3, to: Vec3, half: f32) {
             );
         }
     }
-}
-
-/// External timber stairs up to first-floor balconies — the left edge of
-/// `the_bellstand_001.png` — on a hash-picked tenth of the taller ordinary
-/// houses, and only where the flight provably stands in a yard: clear of every
-/// other footprint, every road, every fixture, the squares and the curtain
-/// wall. The flight itself is scenery (the baked navigation predates it, like
-/// the props); only the landing high above the walk band gets a collider, so
-/// a flying player can put down on it.
-fn build_yard_stairs(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-    door_edges: &HashMap<String, usize>,
-    collision_world: &mut CollisionWorld,
-) {
-    const RUN_ALONG: f32 = 6.4;
-    let bounds: Vec<(Vec2, Vec2)> = plan
-        .buildings
-        .iter()
-        .map(|building| {
-            let mut min = Vec2::splat(f32::INFINITY);
-            let mut max = Vec2::splat(f32::NEG_INFINITY);
-            for point in &building.polygon {
-                min = min.min(Vec2::from_array(*point));
-                max = max.max(Vec2::from_array(*point));
-            }
-            (min, max)
-        })
-        .collect();
-    let squares: Vec<&Site> = plan
-        .sites
-        .iter()
-        .filter(|site| site.kind == "square")
-        .collect();
-
-    let clear = |probe: Vec2, skip: usize| {
-        plan.buildings.iter().enumerate().all(|(index, building)| {
-            index == skip
-                || probe.x < bounds[index].0.x
-                || probe.y < bounds[index].0.y
-                || probe.x > bounds[index].1.x
-                || probe.y > bounds[index].1.y
-                || !point_in_polygon(probe, &building.polygon)
-        }) && plan.roads.iter().all(|road| {
-            let margin = road.width_m * 0.5 + 0.8;
-            road.points.windows(2).all(|pair| {
-                segment_distance_squared(
-                    probe,
-                    Vec2::from_array(pair[0]),
-                    Vec2::from_array(pair[1]),
-                ) > margin * margin
-            })
-        }) && plan.fixtures.iter().all(|fixture| {
-            let angle = fixture.angle_deg.to_radians();
-            let delta = probe - Vec2::from_array(fixture.position);
-            let local_x = delta.x * angle.cos() - delta.y * angle.sin();
-            let local_z = delta.x * angle.sin() + delta.y * angle.cos();
-            local_x.abs() > fixture.size[0] * 0.5 + 0.8
-                || local_z.abs() > fixture.size[1] * 0.5 + 0.8
-        }) && !squares
-            .iter()
-            .any(|square| point_in_polygon(probe, &square.polygon))
-            && point_in_polygon(probe, &plan.wall_polygon_xz)
-            && plan
-                .wall_polygon_xz
-                .windows(2)
-                .chain(std::iter::once(
-                    &[
-                        *plan.wall_polygon_xz.last().unwrap(),
-                        plan.wall_polygon_xz[0],
-                    ][..],
-                ))
-                .all(|pair| {
-                    segment_distance_squared(
-                        probe,
-                        Vec2::from_array(pair[0]),
-                        Vec2::from_array(pair[1]),
-                    ) > 3.2 * 3.2
-                })
-    };
-
-    let mut timber = MeshData::default();
-    let mut raised = 0;
-    for (building_index, building) in plan.buildings.iter().enumerate() {
-        let hash = stable_hash(&building.id).rotate_left(3);
-        if building.named || building.levels < 2 || !hash.is_multiple_of(10) {
-            continue;
-        }
-        let door_edge = door_edges.get(&building.id).copied();
-        let orientation = plan::signed_area(&building.polygon).signum();
-        let edge_count = building.polygon.len();
-        let mut placed_here = false;
-        for edge_offset in 0..edge_count {
-            if placed_here {
-                break;
-            }
-            let edge_index = (edge_offset + hash as usize) % edge_count;
-            if door_edge == Some(edge_index) {
-                continue;
-            }
-            let a2 = Vec2::from_array(building.polygon[edge_index]);
-            let b2 = Vec2::from_array(building.polygon[(edge_index + 1) % edge_count]);
-            let edge = b2 - a2;
-            let length = edge.length();
-            if length < RUN_ALONG + 0.6 {
-                continue;
-            }
-            let direction = edge / length;
-            let mut normal2 = Vec2::new(edge.y, -edge.x).normalize();
-            if orientation < 0.0 {
-                normal2 = -normal2;
-            }
-            let probes_clear = [0.6_f32, 2.4, 4.2, 6.2]
-                .into_iter()
-                .flat_map(|along| [0.6_f32, 1.7].map(|out| (along, out)))
-                .all(|(along, out)| clear(a2 + direction * along + normal2 * out, building_index));
-            if !probes_clear {
-                continue;
-            }
-
-            add_yard_stair(
-                &mut timber,
-                collision_world,
-                a2,
-                direction,
-                normal2,
-                building_tint(building),
-            );
-            raised += 1;
-            placed_here = true;
-        }
-    }
-
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.timber,
-        timber,
-        "Yard stairs and balconies",
-    );
-    info!("raised {raised} yard stairs");
-}
-
-/// One straight flight against a wall — stringers, treads, handrail — up to a
-/// railed landing at first-floor height, with a dark upper door behind it.
-fn add_yard_stair(
-    timber: &mut MeshData,
-    collision_world: &mut CollisionWorld,
-    a2: Vec2,
-    direction: Vec2,
-    normal2: Vec2,
-    tint: [f32; 3],
-) {
-    const LANDING_Y: f32 = 3.15;
-    let at = |along: f32, out: f32| a2 + direction * along + normal2 * out;
-    timber.set_brush(tint);
-
-    // Stringers on both flanks of the flight.
-    for out in [0.38, 1.22] {
-        add_face_member(
-            timber,
-            a2 + normal2 * out,
-            direction,
-            normal2,
-            Vec2::new(0.4, 0.12),
-            Vec2::new(4.6, LANDING_Y - 0.04),
-            0.10,
-            0.10,
-            true,
-        );
-    }
-    // Treads.
-    for step in 0..11 {
-        let along = 0.66 + step as f32 * 0.36;
-        let rise = 0.18 + step as f32 * 0.27;
-        let center = at(along, 0.8);
-        add_oriented_box(
-            timber,
-            Vec3::new(center.x, rise, center.y),
-            Vec3::new(0.19, 0.032, 0.44),
-            direction,
-        );
-    }
-    // Handrail and balusters on the open side.
-    add_face_member(
-        timber,
-        a2 + normal2 * 1.26,
-        direction,
-        normal2,
-        Vec2::new(0.4, 1.07),
-        Vec2::new(4.6, LANDING_Y + 0.91),
-        0.045,
-        0.05,
-        true,
-    );
-    for along in [1.4_f32, 2.6, 3.8] {
-        let height = 0.12 + (along - 0.4) / 4.2 * (LANDING_Y - 0.16);
-        let foot = at(along, 1.24);
-        add_oriented_box(
-            timber,
-            Vec3::new(foot.x, height + 0.48, foot.y),
-            Vec3::new(0.038, 0.48, 0.038),
-            direction,
-        );
-    }
-
-    // The landing: platform, two full-height posts, rails, and the door it
-    // serves.
-    let platform = at(5.5, 0.85);
-    add_oriented_box(
-        timber,
-        Vec3::new(platform.x, LANDING_Y, platform.y),
-        Vec3::new(0.92, 0.055, 0.72),
-        direction,
-    );
-    for along in [4.72_f32, 6.27] {
-        let foot = at(along, 1.46);
-        add_oriented_box(
-            timber,
-            Vec3::new(foot.x, 2.05, foot.y),
-            Vec3::new(0.07, 2.05, 0.07),
-            direction,
-        );
-    }
-    // Outer rail along the balcony edge, and the closed far end.
-    add_face_member(
-        timber,
-        a2 + normal2 * 1.5,
-        direction,
-        normal2,
-        Vec2::new(4.72, LANDING_Y + 0.92),
-        Vec2::new(6.27, LANDING_Y + 0.92),
-        0.045,
-        0.05,
-        true,
-    );
-    let end_origin = at(6.34, 0.0);
-    add_face_member(
-        timber,
-        end_origin,
-        normal2,
-        direction,
-        Vec2::new(0.15, LANDING_Y + 0.92),
-        Vec2::new(1.45, LANDING_Y + 0.92),
-        0.045,
-        0.05,
-        true,
-    );
-    // The dark upper door the stair exists for.
-    let door = at(5.5, 0.05);
-    timber.set_brush([tint[0] * 0.30, tint[1] * 0.28, tint[2] * 0.26]);
-    add_oriented_box(
-        timber,
-        Vec3::new(door.x, LANDING_Y + 1.08, door.y),
-        Vec3::new(0.52, 1.02, 0.05),
-        direction,
-    );
-    timber.reset_brush();
-
-    // Only the landing carries collision — it floats far above the walk band,
-    // so the baked navigation below stays honest.
-    add_rotated_box_collider_at(
-        collision_world,
-        Vec3::new(platform.x, LANDING_Y, platform.y),
-        Vec3::new(1.84, 0.11, 1.44),
-        (-direction.y).atan2(direction.x),
-    );
 }
 
 /// Open railed balconies — the loggia storeys of the reference courtyard — on
@@ -8837,19 +7987,6 @@ fn add_rope_ribbons(rope: &mut MeshData, from: Vec3, to: Vec3, radius: f32) {
     }
 }
 
-/// One computed street-gallery placement — the mirror of what
-/// `build_street_galleries` builds (same hash, same seat probes), so the side
-/// gantries land on real galleries and the facade beams keep out of all of
-/// them.
-struct GallerySpan {
-    shifted: Vec2,
-    street_dir: Vec2,
-    across: Vec2,
-    span: f32,
-    road_width: f32,
-    hash: u32,
-}
-
 /// Mirror of the `jetty_bands` gate: how far a ground building's wall face at
 /// height `y` stands out from its cadastral line. Bands are one floor tall
 /// from the ground, stepping out one jetty per storey, capped after two.
@@ -8864,380 +8001,6 @@ fn jetty_face_offset(building: &Building, y: f32) -> f32 {
         return 0.0;
     }
     JETTY_STEP * ((y / BUILDING_FLOOR_HEIGHT).floor() as i32).clamp(0, 2) as f32
-}
-
-/// Hoist gantries — the signature overhead-life prop of the references: a
-/// squared beam projecting high from a wall, a pulley block at the tip, and a
-/// rope with a load swinging over the street. Rigged on a hash-picked eighth
-/// of the taller trade and storage houses, on a mouth gable of each bridge
-/// shell and the malt house, and on a few street galleries. Everything is
-/// batched and nothing collides; every load bottoms out at 3.5 m or more over
-/// a road, far above the walk band.
-fn build_hoist_gantries(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    plan: &CityPlan,
-    door_edges: &HashMap<String, usize>,
-) {
-    let tall_building_at = |point: Vec2| {
-        plan.buildings.iter().any(|building| {
-            building.levels >= 2
-                && building.use_name != "bridge"
-                && point_in_polygon(point, &building.polygon)
-        })
-    };
-    let mut galleries = Vec::new();
-    for road in &plan.roads {
-        if !(2.0..=5.5).contains(&road.width_m) {
-            continue;
-        }
-        for (segment_index, pair) in road.points.windows(2).enumerate() {
-            let a = Vec2::from_array(pair[0]);
-            let b = Vec2::from_array(pair[1]);
-            let length = a.distance(b);
-            if length < 12.0 {
-                continue;
-            }
-            let hash = stable_hash(&format!("gallery-{}-{segment_index}", road.id));
-            if hash % 2 != 0 {
-                continue;
-            }
-            let t = 0.3 + (hash % 41) as f32 / 100.0;
-            let center = a.lerp(b, t);
-            let street_dir = (b - a) / length;
-            let across = Vec2::new(-street_dir.y, street_dir.x);
-            let seat_depth = |side: f32| {
-                [0.7_f32, 1.6, 2.6].into_iter().find(|extra| {
-                    tall_building_at(center + across * side * (road.width_m * 0.5 + extra))
-                })
-            };
-            let (Some(seat_a), Some(seat_b)) = (seat_depth(1.0), seat_depth(-1.0)) else {
-                continue;
-            };
-            galleries.push(GallerySpan {
-                shifted: center + across * (seat_a - seat_b) * 0.5,
-                street_dir,
-                across,
-                span: road.width_m + seat_a + seat_b + 1.6,
-                road_width: road.width_m,
-                hash,
-            });
-        }
-    }
-    let gallery_blocked = |point: Vec2| {
-        galleries.iter().any(|gallery| {
-            gallery.shifted.distance_squared(point) < (gallery.span * 0.5 + 1.0).powi(2)
-        })
-    };
-    // The overhead shells (bridges, malt house) with room for the load to
-    // swing clear of their walls.
-    let shell_boxes: Vec<(Vec2, Vec2)> = plan
-        .buildings
-        .iter()
-        .filter(|building| building_verticals(building).0 > 0.1)
-        .map(|building| {
-            let mut min = Vec2::splat(f32::INFINITY);
-            let mut max = Vec2::splat(f32::NEG_INFINITY);
-            for point in &building.polygon {
-                min = min.min(Vec2::from_array(*point));
-                max = max.max(Vec2::from_array(*point));
-            }
-            (min - Vec2::splat(1.2), max + Vec2::splat(1.2))
-        })
-        .collect();
-    let overhead_blocked = |point: Vec2| {
-        gallery_blocked(point)
-            || shell_boxes.iter().any(|(min, max)| {
-                point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y
-            })
-    };
-    let squares: Vec<&Site> = plan
-        .sites
-        .iter()
-        .filter(|site| site.kind == "square")
-        .collect();
-    let bounds: Vec<(Vec2, Vec2)> = plan
-        .buildings
-        .iter()
-        .map(|building| {
-            let mut min = Vec2::splat(f32::INFINITY);
-            let mut max = Vec2::splat(f32::NEG_INFINITY);
-            for point in &building.polygon {
-                min = min.min(Vec2::from_array(*point));
-                max = max.max(Vec2::from_array(*point));
-            }
-            (min, max)
-        })
-        .collect();
-    let building_at = |point: Vec2, skip: usize| {
-        plan.buildings.iter().enumerate().any(|(index, other)| {
-            index != skip
-                && point.x >= bounds[index].0.x
-                && point.y >= bounds[index].0.y
-                && point.x <= bounds[index].1.x
-                && point.y <= bounds[index].1.y
-                && point_in_polygon(point, &other.polygon)
-        })
-    };
-
-    let mut dark_wood = MeshData::default();
-    let mut timber = MeshData::default();
-    let mut iron = MeshData::default();
-    let mut ochre = MeshData::default();
-    let mut russet = MeshData::default();
-    let mut rigged = 0;
-
-    // (a) Street facades of the working trade and storage houses: the beam
-    // rides just under the eave — or up in the gable where the door edge is a
-    // clear short face — over the same street the door serves.
-    for (building_index, building) in plan.buildings.iter().enumerate() {
-        if !matches!(building.use_name.as_str(), "trade" | "storage") || building.levels < 2 {
-            continue;
-        }
-        let (base_y, eave_y) = building_verticals(building);
-        if base_y > 0.1 {
-            continue;
-        }
-        let hash = stable_hash(&format!("gantry-{}", building.id));
-        if hash % 8 != 0 {
-            continue;
-        }
-        let Some(&edge_index) = door_edges.get(&building.id) else {
-            continue;
-        };
-        let polygon = &building.polygon;
-        let a = Vec2::from_array(polygon[edge_index]);
-        let b = Vec2::from_array(polygon[(edge_index + 1) % polygon.len()]);
-        let edge = b - a;
-        let length = edge.length();
-        if length < 5.0 {
-            continue;
-        }
-        let direction = edge / length;
-        let orientation = plan::signed_area(polygon).signum();
-        let mut normal = Vec2::new(edge.y, -edge.x).normalize() * orientation;
-        // `plan` polygons wind either way; the beam must project outward.
-        if point_in_polygon(a + direction * (length * 0.5) + normal * 0.5, polygon) {
-            normal = -normal;
-        }
-        let along = (length * 0.5 + (((hash >> 5) % 31) as f32 / 30.0 - 0.5) * 0.3 * length)
-            .clamp(1.5, length - 1.5);
-        let anchor2 = a + direction * along;
-        // Square-fronting facades carry arcade pentices at exactly the height
-        // the load would swing through.
-        if squares
-            .iter()
-            .any(|square| point_in_polygon(anchor2 + normal * 1.6, &square.polygon))
-        {
-            continue;
-        }
-        // Window heads stop at eave−0.875 and the drooping eave overhang
-        // bottoms out near eave−0.6: the beam threads between them. A clearly
-        // short quad edge is a gable, where the beam climbs to the peak;
-        // near-square footprints stay on the safe eave line because the roof
-        // may read their long axis either way.
-        let beam_y = if polygon.len() == 4 {
-            let edge_01 = Vec2::from_array(polygon[0]).distance(Vec2::from_array(polygon[1]));
-            let edge_12 = Vec2::from_array(polygon[1]).distance(Vec2::from_array(polygon[2]));
-            let gable = (edge_01 + 1.5 < edge_12 && edge_index % 2 == 0)
-                || (edge_12 + 1.5 < edge_01 && edge_index % 2 == 1);
-            if gable { eave_y + 0.45 } else { eave_y - 0.75 }
-        } else {
-            eave_y - 0.45
-        };
-        let face_offset = jetty_face_offset(building, beam_y);
-        // The beam wants open air in front: step outward until a neighbouring
-        // footprint answers, then let that neighbour's possible jetty and a
-        // swing margin eat into what the probes proved clear.
-        let clear_out = [0.6_f32, 1.05, 1.5, 1.95, 2.4, 2.85, 3.3]
-            .into_iter()
-            .take_while(|out| !building_at(anchor2 + normal * *out, building_index))
-            .last();
-        let Some(clear_out) = clear_out else {
-            continue;
-        };
-        let max_reach = clear_out - JETTY_STEP * 2.0 - 0.2 - face_offset;
-        if max_reach < 1.0 {
-            continue;
-        }
-        let reach = (1.05 + ((hash >> 9) % 56) as f32 / 100.0).min(max_reach.min(1.6));
-        let hang2 = anchor2 + normal * (face_offset + reach - 0.1);
-        if overhead_blocked(hang2) {
-            continue;
-        }
-
-        add_hoist_beam(
-            &mut dark_wood,
-            anchor2,
-            normal,
-            direction,
-            face_offset,
-            reach,
-            beam_y,
-        );
-        let bottom_y = (3.65 + ((hash >> 13) % 15) as f32 * 0.1).min(beam_y - 1.7);
-        let variant = if hash % 7 == 0 { 4 } else { (hash >> 3) % 4 };
-        add_hoist_load(
-            &mut dark_wood,
-            &mut timber,
-            &mut iron,
-            &mut ochre,
-            &mut russet,
-            hang2,
-            beam_y - 0.31,
-            bottom_y,
-            normal,
-            variant,
-            hash,
-        );
-        rigged += 1;
-    }
-
-    // (b) The bridge shells and the malt house: one beam high on a mouth
-    // gable, its load swinging over the road that runs beneath — the
-    // bridge-house hoist of reference image A.
-    for (building_index, building) in plan.buildings.iter().enumerate() {
-        if !(building.use_name == "bridge" || building.id == "named_malt_house")
-            || building.polygon.len() != 4
-        {
-            continue;
-        }
-        let (_, eave_y) = building_verticals(building);
-        let p: Vec<Vec2> = building
-            .polygon
-            .iter()
-            .map(|point| Vec2::from_array(*point))
-            .collect();
-        let edge_01 = p[0].distance(p[1]);
-        let edge_12 = p[1].distance(p[2]);
-        // The mouths are the two short edges — the same reading the passage
-        // dressing and the bridge piers stand on.
-        let (ends, width) = if edge_01 >= edge_12 {
-            ([(p[0] + p[3]) * 0.5, (p[1] + p[2]) * 0.5], edge_12)
-        } else {
-            ([(p[0] + p[1]) * 0.5, (p[2] + p[3]) * 0.5], edge_01)
-        };
-        let long_dir = (ends[1] - ends[0]).normalize_or_zero();
-        let across = Vec2::new(-long_dir.y, long_dir.x);
-        let hash = stable_hash(&format!("gantry-{}", building.id));
-        let jitter = across * ((((hash >> 4) % 21) as f32 / 20.0 - 0.5) * width * 0.24);
-        let reach = 1.25 + ((hash >> 11) % 26) as f32 / 100.0;
-        let beam_y = eave_y + 0.5;
-        for mouth in 0..2 {
-            let end_index = (hash as usize + mouth) % 2;
-            let outward = if end_index == 0 { -long_dir } else { long_dir };
-            let anchor2 = ends[end_index] + jitter;
-            let hang2 = anchor2 + outward * (reach - 0.1);
-            // A bridge mouth can butt straight into its neighbour (the Tally
-            // Bridge serves the toll house door to door): the beam needs open
-            // air, not a facade.
-            if gallery_blocked(hang2)
-                || [0.4_f32, 0.9, reach + 0.5]
-                    .into_iter()
-                    .any(|out| building_at(anchor2 + outward * out, building_index))
-            {
-                continue;
-            }
-            add_hoist_beam(&mut dark_wood, anchor2, outward, across, 0.0, reach, beam_y);
-            let bottom_y = 3.7 + ((hash >> 13) % 8) as f32 * 0.1;
-            add_hoist_load(
-                &mut dark_wood,
-                &mut timber,
-                &mut iron,
-                &mut ochre,
-                &mut russet,
-                hang2,
-                beam_y - 0.31,
-                bottom_y,
-                outward,
-                (hash >> 3) % 4,
-                hash,
-            );
-            rigged += 1;
-            break;
-        }
-    }
-
-    // (c) A few of the street galleries carry a small side gantry with a pail
-    // on the rope — the footbridge hoist of reference image B.
-    let mut side_gantries = 0;
-    for gallery in &galleries {
-        if side_gantries >= 4 || gallery.hash.rotate_left(13) % 5 != 0 {
-            continue;
-        }
-        let side = if (gallery.hash >> 3) % 2 == 0 {
-            1.0
-        } else {
-            -1.0
-        };
-        let window = (gallery.road_width * 0.5 - 0.7).max(0.0);
-        let lateral =
-            ((((gallery.hash >> 16) % 33) as f32 / 32.0 - 0.5) * 1.6).clamp(-window, window);
-        let base2 = gallery.shifted + gallery.across * lateral;
-        let out_dir = gallery.street_dir * side;
-        // Anchored in the parapet (faces 1.01–1.25 m out, top 6.53 m), the
-        // beam ducks under the slate hood (underside 6.82 m, edge 1.55 m out)
-        // and drops its rope past it.
-        let beam_y = 6.08;
-        let anchor2 = base2 + out_dir * 1.13;
-        add_hoist_beam(
-            &mut dark_wood,
-            anchor2,
-            out_dir,
-            gallery.across,
-            0.0,
-            0.95,
-            beam_y,
-        );
-        let bottom_y = 3.6 + ((gallery.hash >> 19) % 6) as f32 * 0.1;
-        add_hoist_load(
-            &mut dark_wood,
-            &mut timber,
-            &mut iron,
-            &mut ochre,
-            &mut russet,
-            anchor2 + out_dir * 0.85,
-            beam_y - 0.31,
-            bottom_y,
-            out_dir,
-            3,
-            gallery.hash,
-        );
-        side_gantries += 1;
-        rigged += 1;
-    }
-
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        dark_wood,
-        "Hoist gantries and ropes",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.timber,
-        timber,
-        "Hoist loads: crates and pails",
-    );
-    spawn_batch(commands, meshes, &materials.iron, iron, "Hoist ironwork");
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_ochre,
-        ochre,
-        "Hoist loads: sacks and bales",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_russet,
-        russet,
-        "Hoist loads: more sacks",
-    );
-    info!("rigged {rigged} hoist gantries");
 }
 
 /// The projecting arm itself: squared timber out of the wall face at

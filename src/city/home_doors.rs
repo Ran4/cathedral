@@ -190,7 +190,9 @@ impl Builder {
         else {
             return;
         };
-        if door.min_y() > 0.1 || door.width != WIDTH || door.height != 2.5 {
+        // On a slope the foot of the door goes to the landing outside. Its head
+        // stays, unlike on a half door.
+        if (door.max_y() - 2.5).abs() > 0.001 || door.width != WIDTH {
             return;
         }
         let poly = &building.polygon;
@@ -210,7 +212,7 @@ impl Builder {
             node: address.door_node,
             sill: Vec3::new(wall.x, door.min_y() + lift + STEP, wall.y),
             out: Vec3::new(out.x, 0., out.y),
-            height: HEIGHT - lift,
+            height: door.height - STEP - lift,
         };
         door.kind = OpeningKind::HomeDoor;
         self.ready
