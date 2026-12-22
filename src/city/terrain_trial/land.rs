@@ -4,6 +4,7 @@
 use super::{
     BANK_X, Site, View,
     heights::{Z, streets},
+    hill::Hill,
     render::{Point, emit, split},
 };
 use crate::city::{
@@ -42,8 +43,11 @@ pub(super) struct Land {
     /// The slope that stands for the trial steps, if the town has them.
     steps: Option<SupportId>,
     pub(super) seats: Vec<TownSeat>,
-    /// Each vertex of the surface without the raised bank of the Cut, whose
-    /// flags are drawn by their own builder.
+    /// The height of each vertex. It is the surface's own, unless the town has
+    /// been raised for a picture.
+    top: Vec<f64>,
+    /// The same without the raised bank of the Cut, whose flags are drawn by
+    /// their own builder.
     street: Vec<f64>,
     /// The triangles of the ground by the square they reach into.
     cells: HashMap<[i32; 2], Vec<u32>>,
@@ -95,8 +99,9 @@ impl Land {
     fn of(surface: StreetSurface, seats: Vec<TownSeat>) -> Self {
         let steps = surface.triangles().iter().find(|t| t.patch == STAIR_ID);
         let steps = steps.map(|t| t.support);
-        let street = surface.vertices().iter().map(|v| {
-            let [x, y, z] = v.map(f64::from);
+        let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
+        let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
+            let [x, _, z] = v.map(f64::from);
             y - streets().bank_y([x, z])
         });
         let street = street.collect();
@@ -104,6 +109,7 @@ impl Land {
             surface,
             steps,
             seats,
+            top,
             street,
             cells: HashMap::new(),
         };
@@ -115,6 +121,17 @@ impl Land {
             }
         }
         land
+    }
+
+    /// The same ground on a steeper hill.
+    pub(super) fn raised(mut self, hill: &Hill) -> Self {
+        let heights = self.top.iter_mut().zip(&mut self.street);
+        for (v, (top, street)) in self.surface.vertices().iter().zip(heights) {
+            let rise = f64::from(hill.at([v[0], v[2]].map(f64::from))[0]);
+            *top += rise;
+            *street += rise;
+        }
+        self
     }
 
     fn corners(&self, id: u32) -> [Point; 3] {
@@ -172,7 +189,7 @@ impl Land {
             }
             let face = &self.surface.triangles()[id as usize];
             let heights = face.corners.map(|i| {
-                let y = f64::from(self.surface.vertices()[i as usize][1]);
+                let y = self.top[i as usize];
                 let bank = y - self.street[i as usize];
                 y - bank.clamp(0., UNDER_STONE_M)
             });
@@ -375,7 +392,8 @@ impl View {
             soil.vertex(at, self.normal(x, z), at.xz() / uv_span)
         };
         // The stone slope of the shore begins at the bare height of the bank.
-        for &[x, height, z] in land.surface.vertices() {
+        for (&[x, _, z], &height) in land.surface.vertices().iter().zip(&land.top) {
+            let height = height as f32;
             put(x, if x == BANK_X { height } else { height + y }, z);
         }
         let mut faces: Vec<u32> = land
