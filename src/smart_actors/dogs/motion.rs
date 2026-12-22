@@ -451,11 +451,13 @@ pub fn animate_dog_gait(
             }
             None => (0.0, 0.0),
         };
+        // Leaning with the street is no turn, and moves no paw.
+        let (yaw, frame_origin) = stance(root);
         let angle = gait
             .animation
             .previous_rotation
-            .map_or(0.0, |previous| rotation_delta(previous, root.rotation));
-        gait.animation.previous_rotation = Some(root.rotation);
+            .map_or(0.0, |previous| rotation_delta(previous, yaw));
+        gait.animation.previous_rotation = Some(yaw);
         // Angular motion has its own local foot clock. Navigation's distance
         // phase remains unchanged when a dog turns before starting its route.
         gait.animation.turn_phase +=
@@ -549,7 +551,6 @@ pub fn animate_dog_gait(
         );
         let duty = 0.68 - trot * 0.16;
         let stride = 1.0 / (cathedral_sim::dogs::DOG_GAIT_CADENCE as f32 * STRIDE_PHASE_SCALE);
-        let frame_origin = root.translation + Vec3::Y * FRAME_Y;
         // Paws are attached to explicit ground positions. During a loaded
         // stance, retain the world contact through 20 Hz root interpolation
         // and turning. Swing placements are calculated in the root's frame.
@@ -946,6 +947,89 @@ mod tests {
         assert!(free.sit_release.is_none() && free.action == Action::Quiet);
         assert_eq!(free.sit_pose().pelvis, 0.0);
         assert!(app.world().get::<Transform>(body).unwrap().translation.y > BODY_Y - 0.01);
+    }
+
+    /// A street that climbs by a fifth straight ahead. The dog leans with it, and that
+    /// is no turn. A dog that knows of no slope has its fore paws in the ground.
+    #[test]
+    fn a_dog_leans_with_its_street_and_keeps_its_paws_on_it() {
+        let climb = |at: Vec2| -0.2 * at.y;
+        for hill in [false, true] {
+            let mut app = App::new();
+            app.add_plugins(TransformPlugin)
+                .init_resource::<Time>()
+                .init_resource::<Assets<Mesh>>()
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<StandardMaterial>>()
+                .init_resource::<Assets<SkinnedMeshInverseBindposes>>()
+                .init_resource::<DogInbox>()
+                .add_message::<crate::smart_actors::saving::WorldLoaded>()
+                .add_systems(
+                    Update,
+                    (sync_dogs, drive_dog_bodies, animate_dog_gait).chain(),
+                );
+            if hill {
+                app.insert_resource(crate::ground::Ground::on(climb));
+            }
+            let stand = Vec3::new(0.0, -FRAME_Y, 0.0);
+            app.world_mut().resource_mut::<DogInbox>().0.insert(
+                "dog_wick".into(),
+                DogSample {
+                    name: "Bracken".into(),
+                    coat: DogCoat::Brindle,
+                    build: 1.0,
+                    position: stand,
+                    facing_yaw: 0.0,
+                    speed: 0.0,
+                    gait_phase: 0.0,
+                    food: None,
+                    seq: 1,
+                },
+            );
+            for _ in 0..12 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+                app.update();
+            }
+            let (root, gait) = app
+                .world_mut()
+                .query::<(&Transform, &DogGait)>()
+                .single(app.world())
+                .unwrap();
+            let state = &gait.animation;
+            assert_eq!((state.turn_phase, gait.blend), (0.0, 0.0));
+            assert!(state.stance.iter().filter(|loaded| **loaded).count() >= 3);
+            let gaps = state.contacts.map(|paw| paw.y - climb(paw.xz()));
+            let deep = gaps.into_iter().fold(f32::INFINITY, f32::min);
+            if hill {
+                let nose = root.rotation * Vec3::NEG_Z;
+                assert!((nose.y / -nose.z - 0.2).abs() < 1e-5, "{nose}");
+                assert!((0.025..0.035).contains(&deep), "{gaps:?}");
+            } else {
+                assert_eq!(*root, Transform::from_translation(stand));
+                assert!(deep < 0.0, "{gaps:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn leaning_keeps_the_turn_and_the_ground_under_a_dog() {
+        let root = Vec3::new(3.0, 21.91, -7.0);
+        for yaw in [-3.0_f32, -0.4, 0.0, 1.1, 2.9] {
+            let turn = Quat::from_rotation_y(yaw);
+            assert_eq!(lean(root, turn, 0.0), (root, turn));
+            let ground = root + Vec3::Y * FRAME_Y;
+            for climb in [-0.4, -0.05, 0.0, 0.2] {
+                let (translation, rotation) = lean(root, turn, climb);
+                let leaning = Transform::from_translation(translation).with_rotation(rotation);
+                let (found, under) = stance(&leaning);
+                assert!(rotation_delta(found, turn) < 1e-3, "{yaw} {climb}");
+                assert!(under.distance(ground) < 1e-5, "{under} {ground}");
+                let nose = rotation * Vec3::NEG_Z;
+                assert!((nose.y / nose.xz().length() - climb).abs() < 1e-5);
+            }
+        }
     }
 
     #[test]
