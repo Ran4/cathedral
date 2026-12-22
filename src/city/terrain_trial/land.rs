@@ -10,10 +10,7 @@ use super::{
 use crate::city::{
     self, CUT_CENTRE_X, CUT_KERB_OFFSET_M, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z,
     MeshData,
-    foundations::{
-        Place,
-        tests::{ROAD, delivered::picture_ground},
-    },
+    foundations::{Place, ROAD, tests::delivered::picture_ground},
     plan,
     street_ground::{STAIR_ID, Stairs, StreetGround},
     wall_ground::stand::River,

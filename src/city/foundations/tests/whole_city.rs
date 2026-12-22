@@ -2,109 +2,16 @@
 //! that show. delivered.rs has the street that they all stand on.
 
 use super::{
-    addresses::{CUTS, try_street},
+    addresses::try_street,
+    city_street::{Lot, lots, terraced_ground},
     table::terraced,
     *,
 };
-use city::{
-    OpeningKind,
-    street_ground::{Stairs, StreetGround},
-};
+use city::street_ground::{Stairs, StreetGround};
 
-/// The street comes down or up to a landing over this distance. Agreed with
-/// the owner of the street, who builds the same.
-const BLEND_M: f64 = 3.;
-/// Wall left between the ground and a window, measured below that window.
-const BELOW_WINDOW: f32 = 0.60;
-/// Without a window: 2.10 m left under a jetty or gallery at 3.15 m.
-const BLIND_WALL: f32 = 1.05;
+pub(super) static LOTS: LazyLock<Vec<Lot<'static>>> = LazyLock::new(|| lots(&CITY, &NAV));
 
-/// Ground and street continue below these four.
-const PASSABLE: [&str; 4] = [
-    "named_malt_house",
-    "named_chain_bridge",
-    "named_tally_bridge",
-    "named_eel_bridge",
-];
-
-#[derive(Clone)]
-pub(super) struct Lot {
-    pub building: &'static city::plan::Building,
-    pub door: StreetDoor,
-    pub node: usize,
-    /// Highest ground against each original edge, above the shell base.
-    pub clear: Vec<f64>,
-    /// Edge, stretch and highest ground below each ground-floor window.
-    pub windows: Vec<(usize, [f64; 2], f64)>,
-    /// Boundary of the ground at each original edge.
-    pub ids: Vec<u32>,
-    /// Edges that stand partly or wholly in another house, and what shows.
-    pub shown: Vec<(usize, Vec<(BoundaryKey, [Xz; 2])>)>,
-    /// Outlines of the houses that a landing might reach.
-    pub facing: Vec<&'static [Xz]>,
-}
-
-/// Every house that fills its plot down to the ground. The number is its
-/// place in the plan, from one.
-pub(super) fn solid() -> impl Iterator<Item = (u32, &'static city::plan::Building, &'static [Xz])> {
-    static RINGS: LazyLock<Vec<Vec<Xz>>> = LazyLock::new(|| {
-        let ring = |b: &city::plan::Building| b.polygon.iter().map(|p| p.map(f64::from)).collect();
-        CITY.buildings.iter().map(ring).collect()
-    });
-    (1..)
-        .zip(CITY.buildings.iter().zip(RINGS.iter()))
-        .map(|(id, (b, ring))| (id, b, ring.as_slice()))
-        .filter(|(_, b, _)| !PASSABLE.contains(&b.id.as_str()))
-}
-
-/// Could a landing at one house reach the other?
-fn within_reach(a: &[Xz], b: &[Xz]) -> bool {
-    let low = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
-    let high = |ring: &[Xz], k: usize| ring.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
-    (0..2).all(|k| low(a, k) <= high(b, k) + 3. && low(b, k) <= high(a, k) + 3.)
-}
-
-pub(super) static LOTS: LazyLock<Vec<Lot>> = LazyLock::new(|| {
-    let edges = city::door_edges();
-    let lots = CITY.buildings.iter().filter_map(|building| {
-        // The cathedral has its own builder and floor.
-        if building.id == "named_lanthorn" {
-            return None;
-        }
-        let node = NAV.door(&building.id)?.node;
-        let door = *CUTS.get(&node)?;
-        let (base, eave) = city::building_verticals(building);
-        let edge = edges.get(&building.id).copied();
-        let facade = city::plan_facade_openings(building, edge, base, eave);
-        let mut windows = Vec::new();
-        for (edge, wall) in facade.iter().enumerate() {
-            for o in wall {
-                let most = o.min_y() - base - BELOW_WINDOW;
-                if matches!(o.kind, OpeningKind::Window { .. }) && most < BLIND_WALL {
-                    let stretch = [-0.5, 0.5].map(|side| f64::from(o.along + o.width * side));
-                    windows.push((edge, stretch, f64::from(most)));
-                }
-            }
-        }
-        let (.., own) = solid().find(|(_, b, _)| b.id == building.id)?;
-        Some(Lot {
-            building,
-            door,
-            node,
-            clear: vec![f64::from(BLIND_WALL); facade.len()],
-            windows,
-            ids: (10..).take(facade.len()).collect(),
-            shown: Vec::new(),
-            facing: solid()
-                .filter(|(_, b, ring)| b.id != building.id && within_reach(own, ring))
-                .map(|(.., ring)| ring)
-                .collect(),
-        })
-    });
-    lots.collect()
-});
-
-impl Lot {
+impl Lot<'_> {
     /// The same lot after the changes agreed for proposal A.
     pub fn rebuilt(&self) -> Self {
         let mut lot = self.clone();
@@ -129,64 +36,6 @@ impl Lot {
         }
         lot
     }
-
-    /// The house at its place in the table.
-    pub fn seated(
-        &self,
-        place: Place,
-        terrain: Terrain,
-    ) -> Result<FoundationPlan, FoundationError> {
-        let (base, eave) = city::building_verticals(self.building);
-        let approaches: Vec<_> = NAV.adjacency()[self.node]
-            .iter()
-            .map(|edge| Approach {
-                target: stop(edge.to),
-                way: Way::Street,
-                local_rise: 0.,
-            })
-            .collect();
-        let access = Access {
-            blend_m: BLEND_M,
-            stop: Some(stop(self.node)),
-            approaches: &approaches,
-            ..entrance(StreetDoor {
-                local_rise: (place.landing - f64::from(self.door.bottom)) as f32,
-                ..self.door
-            })
-        };
-        let walls: Vec<_> = self
-            .clear
-            .iter()
-            .zip(&self.ids)
-            .map(|(&max_local_y, &id)| Wall::Ground {
-                boundary: BoundaryKey { support: ROAD, id },
-                solid: HOUSE,
-                max_local_y,
-            })
-            .collect();
-        let mut house = plan(
-            &HouseInput {
-                building: &self.building.id,
-                polygon: &self.building.polygon,
-                shell: [base, eave],
-                datum: Datum::Fixed(place.floor),
-                walls: &walls,
-                accesses: &[access],
-                ..house()
-            },
-            |q| terrain.sample(q),
-        )?;
-        for &(edge, along, most) in &self.windows {
-            house.keep_below(edge, along, most)?;
-        }
-        for ring in &self.facing {
-            house.end_landings_at(ring)?;
-        }
-        for (edge, stretches) in &self.shown {
-            house.show_wall(*edge, stretches)?;
-        }
-        Ok(house)
-    }
 }
 
 /// The regional ground less the agreed drains. The gradient is the terrain's.
@@ -200,7 +49,7 @@ pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64;
 pub(super) fn street_ground(profile: GroundProfile, steps: Option<Stairs>) -> StreetGround {
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
     match steps {
-        _ if profile == GroundProfile::City => StreetGround::terraced(&CITY, ROAD, ramps, &[]),
+        _ if profile == GroundProfile::City => return terraced_ground(&CITY),
         Some(which) => StreetGround::with_steps(&CITY, ROAD, ramps, &[], which, STEPS),
         None => StreetGround::new(&CITY, ROAD, ramps, &[]),
     }
@@ -270,7 +119,7 @@ pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) -> Result<(), 
     ))
 }
 
-fn lot(id: &str) -> &'static Lot {
+fn lot(id: &str) -> &'static Lot<'static> {
     LOTS.iter().find(|lot| lot.building.id == id).unwrap()
 }
 
