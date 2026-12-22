@@ -22,6 +22,65 @@ fn across<const N: usize>(stair: &Stair, up: f64, shares: [f64; N]) -> [f64; N] 
     shares.map(|share| left + (right - left) * share)
 }
 
+/// The top of the highest of these solids at a place.
+fn top_of(stone: &StepStone, p: Xz) -> Option<f64> {
+    let tops = stone.solids.iter().filter(|(ring, _)| inside(ring, p));
+    tops.map(|(_, [_, top])| f64::from(*top)).reduce(f64::max)
+}
+
+/// The player steps up 0.22 m. Whatever part of a body meets a riser, it stands on what is
+/// right before it, so no place may climb farther than that from one tread to the next.
+#[test]
+fn a_body_can_step_from_every_tread_to_the_next() {
+    const HAIR_M: f64 = 0.002;
+    let field = Terrain::new(Model::City).unwrap();
+    let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
+    let ground = StreetGround::terraced(&plan::load(), LAND, ramps, &[]).unwrap();
+    let mesh = ground.build(|p| field.sample(p), &StreetInput::default());
+    let mesh = mesh.unwrap();
+    let street = |at: Vec2| {
+        let p = at.to_array().map(f64::from);
+        let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
+        hit.unwrap_or_else(|| field.sample(p).unwrap()[0]) as f32
+    };
+    let mut rows = StepStone::default();
+    for (number, row) in shoulders().iter().enumerate() {
+        shoulder(&mut rows, number, row, &street);
+    }
+
+    let (mut risers, mut solids, mut highest) = (0, 0, (0.0, [0.0; 2]));
+    for (number, stair) in stairs().iter().enumerate() {
+        let mut stone = StepStone::default();
+        raise(&mut stone, number, stair, &street);
+        solids += stone.solids.len();
+        let tread = stair.length() / f64::from(stair.steps.max(1));
+        for step in 0..stair.steps {
+            let riser = tread * (f64::from(step) + 0.5);
+            let [left, right] = stair.reach(riser / stair.length());
+            for i in 0..=100 {
+                let side = left + (right - left) * (0.003 + 0.00994 * f64::from(i));
+                let [before, after] = [-HAIR_M, HAIR_M].map(|off| stair.place(riser + off, side));
+                let climb = top_of(&stone, after).unwrap() - top_of(&stone, before).unwrap();
+                if climb > highest.0 {
+                    highest = (climb, after);
+                }
+                // A row beside a stair is a wall to whoever walks on it, and leaves room.
+                if (left + 0.1..right - 0.1).contains(&side) {
+                    assert_eq!(
+                        top_of(&rows, after),
+                        None,
+                        "a row on the stair at {after:?}"
+                    );
+                }
+            }
+            risers += 1;
+        }
+    }
+    eprintln!("T1B_CLIMB risers={risers} solids={solids} highest={highest:.3?}");
+    assert!(risers > 900, "{risers}");
+    assert!(highest.0 < 0.20, "{highest:?}");
+}
+
 #[test]
 fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     let field = Terrain::new(Model::City).unwrap();

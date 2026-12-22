@@ -53,9 +53,11 @@ const STRING_LONG_M: f64 = 1.2;
 /// About how wide one stone is in a row beside a stair.
 const SHOULDER_M: f64 = 1.1;
 /// A tread that falls to one side has level solids no wider than this. No solid has the
-/// tread fall farther than the second from one side of it to the other.
+/// tread fall farther than the second from one side of it to the other. They are parted
+/// at some of so many places across.
 const PIECE_M: f64 = 1.5;
-const PIECE_FALL_M: f64 = 0.10;
+const PIECE_FALL_M: f64 = 0.06;
+const CUTS: usize = 64;
 /// About one slab of a landing.
 const FLAG_M: f64 = 0.8;
 
@@ -171,6 +173,35 @@ impl<'a> Flight<'a> {
         self.slope(share(self.stair, step), side)
     }
 
+    /// Where the solids of a tread are parted, as shares of its width. It is the same for
+    /// every tread, so that a body meets the same part of the next one, a step higher.
+    /// Parts that change on the way up can lie more than the 0.22 m apart that it steps.
+    fn parts(&self) -> Vec<f64> {
+        let [foot, head] = self.stair.sides.map(|[left, right]| right - left);
+        let part = |cut: usize| cut as f64 / CUTS as f64;
+        // Between its two ends no tread falls farther than the worse of them.
+        let level = |step: u32, from: usize, to: usize| {
+            let [left, right] = self.stair.reach(share(self.stair, step));
+            let tops = (from..=to).map(|cut| self.top(step, left + (right - left) * part(cut)));
+            let [low, high] = tops.fold([f64::MAX, f64::MIN], |[low, high], y| {
+                [low.min(y), high.max(y)]
+            });
+            high - low <= PIECE_FALL_M
+        };
+        let one = |from: usize, to: usize| {
+            part(to - from) * foot.max(head) <= PIECE_M
+                && level(0, from, to)
+                && level(self.stair.steps, from, to)
+        };
+        let (mut parts, mut from) = (vec![0.0], 0);
+        while from < CUTS {
+            let to = (from + 1..=CUTS).take_while(|&to| one(from, to)).last();
+            from = to.unwrap_or(from + 1);
+            parts.push(part(from));
+        }
+        parts
+    }
+
     /// The slope through the middle of the treads, after a share of the way up.
     fn slope(&self, up: f64, side: f64) -> f64 {
         let [left, right] = self.stair.reach(up);
@@ -229,17 +260,11 @@ fn raise(out: &mut StepStone, number: usize, stair: &Stair, street: &dyn Fn(Vec2
         Vec3::new(x, bottom, z)
     };
     let narrow = |[left, right]: Xz, part: f64| left + (right - left) * part;
+    let pieces = flight.parts();
     for ([from, to], step) in treads(stair) {
         let up = share(stair, step);
-        let across = stair.reach(up);
-        let top = |i: usize| flight.top(step, narrow(across, i as f64 / (PLACES - 1) as f64));
-        let falls = (1..PLACES).map(|i| (top(i) - top(i - 1)).abs());
-        let fall = falls.fold(0.0, f64::max) * (PLACES - 1) as f64;
-        let pieces = ((across[1] - across[0]) / PIECE_M).max(fall / PIECE_FALL_M);
-        let pieces = pieces.ceil().max(1.0);
         let ends = [from, to].map(|along| (along, stair.reach(along / long)));
-        for i in 0..pieces as u32 {
-            let parts = [i, i + 1].map(|i| f64::from(i) / pieces);
+        for parts in pieces.windows(2) {
             let [(from, foot), (to, head)] = ends;
             let outline = [
                 (from, narrow(foot, parts[0])),
