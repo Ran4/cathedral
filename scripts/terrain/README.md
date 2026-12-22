@@ -31,6 +31,13 @@ goes to the left and to the right of the line between the two, and the heights o
 four corners in the same order. A stair changes no height of the ground. After a change
 there, `--stairs` opens the walls anew in a moment.
 
+`shoulders.tsv` is another, a row for every row of stones beside a stair: its corners on
+the left where it begins and where it ends, those on the right where it ends and where it
+begins, the height of the slope through its stones at both ends, and their number. They
+lie on the street where it would be too steep between a stair and a wall. Nobody walks
+there. No stone may let the ground through, so look at them after a change to the ground
+or to a stair.
+
 ## The streets on it
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and

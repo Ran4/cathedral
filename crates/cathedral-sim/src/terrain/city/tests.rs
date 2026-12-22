@@ -189,7 +189,7 @@ fn a_stair_tells_its_corners_and_its_treads() {
 }
 
 /// Every step is one that people walk up, and both ends of a flight meet the street,
-/// or a landing that does.
+/// or a landing that does. One goes up to the side of another.
 #[test]
 fn the_stairs_go_from_street_to_street() {
     let (mut climbs, mut worst) = (0.0, [0.0_f64; 2]);
@@ -205,10 +205,11 @@ fn the_stairs_go_from_street_to_street() {
         assert!((0.08..=0.175).contains(&rise), "{stair:?} rises {rise}");
         assert!((0.27..=0.50).contains(&deep), "{stair:?} is {deep} deep");
         climbs += head - foot;
-        for (along, y) in [(-0.05, foot), (stair.length() + 0.05, head)] {
-            let p = stair.place(along, 0.0);
-            let landing = landings.iter().find(|landing| landing.holds(p));
-            let there = landing.map_or_else(|| sample(p)[0], |landing| landing.at(0.0, 0.0));
+        for (along, out, y) in [(0.0, -0.05, foot), (stair.length(), 0.05, head)] {
+            let p = stair.place(along + out, 0.0);
+            let beyond = stair.place(along + 3.0 * out, 0.0);
+            let landing = stairs().iter().find(|other| other.holds(beyond));
+            let there = landing.map_or_else(|| sample(p)[0], |landing| landing.tread(beyond));
             let off = (there - y).abs();
             // The level place under the Three-Curb, which the city adds, moves the
             // street at the foot of one of them.

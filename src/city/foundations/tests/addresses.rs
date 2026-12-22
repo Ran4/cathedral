@@ -123,7 +123,7 @@ fn the_real_988_moving_leaves_keep_local_height_and_hinge_at_plus_eleven_centime
 }
 
 #[test]
-fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_on_all_three_profiles() {
+fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_in_both_cities() {
     let mut row: Vec<_> = (82..=92).map(|i| format!("omb_f{i:04}")).collect();
     row.extend(
         [
@@ -156,9 +156,9 @@ fn cartway_fronts_rear_row_and_street_corners_keep_plan_order_on_all_three_profi
             }
             let node = pad.stop.unwrap().node;
             assert_eq!(node, NAV.door(id).unwrap().node);
-            let (expected, approaches): ([f64; 3], &[usize]) = match node {
-                1032 => ([0., 1.591646681, 2.080295874], &[4580, 8353]),
-                1046 => ([0., 2.8, 4.05], &[4602, 8362, 8363]),
+            let (expected, approaches): ([f64; 2], &[usize]) = match node {
+                1032 => ([0., 2.511477472], &[4580, 8353]),
+                1046 => ([0., 5.274791512], &[4602, 8362, 8363]),
                 _ => continue,
             };
             close(p.datum_y, expected[index], 2e-6);
@@ -285,8 +285,8 @@ fn actual_1032_and_1046_share_every_wall_corner_and_leave_no_plinth_in_the_stree
             if profile == GroundProfile::Flat {
                 assert_eq!(f.faces.iter().flat_map(Face::triangles).count(), 0);
             } else if id == "omb_f0082" {
-                assert!(f.seats[0].lowest_y < pad.world_y as f32 - 0.30);
-                assert!(f.seats[0].highest_y > pad.world_y as f32 + 0.30);
+                assert!(f.seats[0].lowest_y < pad.world_y as f32 - 0.25);
+                assert!(f.seats[0].highest_y > pad.world_y as f32 + 0.60);
             }
         }
     }
@@ -360,7 +360,7 @@ fn the_1046_control_also_has_a_baseline_corner_collision_on_1053_to_1054() {
 }
 
 #[test]
-fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link() {
+fn the_dead_ends_3816_and_1320_face_each_other_across_a_metre() {
     // Two separate dead ends. The opposite door stop is not a wall station.
     let graph = NAV.adjacency();
     for (id, node, neighbour) in [("omb_i0495", 3816, 5331), ("omb_f0148", 1320, 1321)] {
@@ -385,114 +385,26 @@ fn at_3816_a_single_shifted_node_cannot_replace_the_stone_pad_and_the_5331_link(
     close(geometry::dot(gap, edge), 0., 1e-10);
     close(geometry::len(geometry::sub(foot, start)), 5.965848, 1e-6);
     close(geometry::len(gap), 1.061827, 1e-6);
-
-    // Measured point levels for the J79 comparison. These three samples are
-    // not a continuous terrain model and are never given to the street builder.
-    for (profile, raw_expected, grade, adjusted, node, end, revised_grade) in [
-        (
-            GroundProfile::A,
-            13.974921,
-            0.124988,
-            13.731562942,
-            13.707175454,
-            13.406678609,
-            0.115937,
-        ),
-        (
-            GroundProfile::B,
-            16.776726,
-            0.128585,
-            16.562029221,
-            16.538363094,
-            16.239256189,
-            0.115184,
-        ),
-    ] {
-        let t = Terrain::new(profile).unwrap();
-        let p = address("omb_i0495", Datum::Door(1), |q| t.sample(q));
-        let pad = &p.pads[0];
-        let door = pad.door.unwrap();
-        close(p.datum_y, raw_expected, 2e-6);
-        assert!(door.opening.home);
-        assert_eq!((door.opening.edge, pad.stop.unwrap().node), (3, 3816));
-        let depth = geometry::len(geometry::sub(pad.outline[3], pad.outline[0]));
-        close(depth, 1.239361, 0.00005);
-        let [leg] = &pad.approaches[..] else { panic!() };
-        assert_eq!(leg.target, stop(5331));
-        close(leg.run, 2.802248, 0.00005);
-        close(-leg.rise / leg.run, grade, 0.00001);
-        assert!(leg.review);
-        if profile == GroundProfile::A {
-            close(door.sill_y - node, 0.362746, 2e-6);
-        }
-        let j = address("omb_i0495", Datum::Fixed(adjusted), |q| {
-            let [raw, dx, dz] = t.sample(q)?;
-            let h = if q == NAV.node_xz(5331) {
-                end
-            } else if q == NAV.node_xz(3816) {
-                node
-            } else {
-                raw
-            };
-            Some([h, dx, dz])
-        });
-        let locked = &j.pads[0];
-        assert_eq!(locked.outline, pad.outline);
-        let a = &locked.approaches[0];
-        close(locked.door.unwrap().sill_y - locked.world_y, 0.095, 1e-7);
-        close(-a.rise / a.run, revised_grade, 0.00002);
-        assert!(!a.review);
-        assert_eq!(p.boundaries[2].xz[0], corner);
-        let s = street_around(&p, t);
-        let result = finish(&p, &s, &[]);
-        if profile == GroundProfile::B {
-            let e = result.unwrap_err();
-            assert_eq!(e.fault, Fault::GroundTooHigh);
-            assert_eq!(e.xz, Some(corner));
-            close(e.comparison.unwrap()[1] - p.datum_y, 1.004661, 0.00002);
-        } else {
-            let fit = result.unwrap();
-            close(
-                f64::from(fit.seats[0].highest_y) - p.datum_y,
-                0.961369,
-                0.00002,
-            );
-        }
-    }
 }
 
 #[test]
 fn the_toll_house_branch_to_7813_is_measured_independently_of_the_bridge() {
-    for (profile, expected) in [(GroundProfile::A, 0.110211), (GroundProfile::B, 0.110979)] {
-        let t = Terrain::new(profile).unwrap();
-        let p = address("named_toll_house", Datum::Door(1), |q| t.sample(q));
-        let pad = &p.pads[0];
-        assert_eq!(pad.stop, Some(stop(767)));
-        let [leg] = &pad.approaches[..] else { panic!() };
-        assert_eq!(leg.target, stop(7813));
-        close(leg.rise / leg.run, expected, 0.00001);
-        assert!(leg.rise > 0.08 * leg.run);
-        assert_eq!(p.boundaries[2].xz[0], [-160., 94.]);
-    }
+    let t = Terrain::new(GroundProfile::City).unwrap();
+    let p = address("named_toll_house", Datum::Door(1), |q| t.sample(q));
+    let pad = &p.pads[0];
+    assert_eq!(pad.stop, Some(stop(767)));
+    let [leg] = &pad.approaches[..] else { panic!() };
+    assert_eq!(leg.target, stop(7813));
+    close(leg.rise / leg.run, 0.087581, 0.00001);
+    assert!(leg.rise > 0.08 * leg.run);
+    assert_eq!(p.boundaries[2].xz[0], [-160., 94.]);
 }
 
 #[test]
 fn changing_the_1806_reference_does_not_move_the_two_places_or_the_five_at_the_gap() {
     for (id, node, graph, n, levels) in [
-        (
-            "omb_f0290",
-            1806,
-            6032,
-            2,
-            [[9.382026, 9.423894], [16.288021, 16.255786]],
-        ),
-        (
-            "omb_f0388",
-            2201,
-            9045,
-            5,
-            [[13.621979, 13.716430], [11.330574, 11.370597]],
-        ),
+        ("omb_f0290", 1806, 6032, 2, [10.404226, 10.481664]),
+        ("omb_f0388", 2201, 9045, 5, [16.568961, 16.553624]),
     ] {
         let patch = NAV
             .resident_places()
@@ -507,32 +419,30 @@ fn changing_the_1806_reference_does_not_move_the_two_places_or_the_five_at_the_g
         if node == 1806 {
             assert_eq!(patch.home_path.last(), Some(&NAV.node_xz(node)));
         }
-        for (i, profile) in [GroundProfile::A, GroundProfile::B].into_iter().enumerate() {
-            let terrain = Terrain::new(profile).unwrap();
-            let raw = address(id, Datum::Door(1), |q| terrain.sample(q));
-            let locked = address(id, Datum::At(stop(node).xz), |q| terrain.sample(q));
-            let primary = &locked.pads[0];
-            assert_eq!(primary.door.unwrap().opening.home, node == 1806);
-            assert_eq!(primary.outline, raw.pads[0].outline);
-            let surface = street_around(&locked, terrain);
-            finish(&locked, &surface, &[]).unwrap();
-            let hit = surface.point_on(ROAD, stop(node).xz).unwrap();
-            close(hit.world_y, terrain.sample(stop(node).xz).unwrap()[0], 1e-6);
-            if node == 1806 {
-                close(hit.world_y, [9.682044, 15.936535][i], 2e-6);
-                close(locked.datum_y - raw.datum_y, [0.008068, -0.008291][i], 2e-6);
+        let terrain = Terrain::new(GroundProfile::City).unwrap();
+        let raw = address(id, Datum::Door(1), |q| terrain.sample(q));
+        let locked = address(id, Datum::At(stop(node).xz), |q| terrain.sample(q));
+        let primary = &locked.pads[0];
+        assert_eq!(primary.door.unwrap().opening.home, node == 1806);
+        assert_eq!(primary.outline, raw.pads[0].outline);
+        let surface = street_around(&locked, terrain);
+        finish(&locked, &surface, &[]).unwrap();
+        let hit = surface.point_on(ROAD, stop(node).xz).unwrap();
+        close(hit.world_y, terrain.sample(stop(node).xz).unwrap()[0], 1e-6);
+        if node == 1806 {
+            close(hit.world_y, 11.003800, 2e-6);
+            close(locked.datum_y - raw.datum_y, 0.014713, 2e-6);
+        }
+        for (k, spot) in patch.spots.iter().enumerate() {
+            let h = terrain.sample(spot.xz).unwrap()[0];
+            if k == 0 || k == n - 1 {
+                close(h, levels[usize::from(k != 0)], 2e-6);
             }
-            for (k, spot) in patch.spots.iter().enumerate() {
-                let h = terrain.sample(spot.xz).unwrap()[0];
-                if k == 0 || k == n - 1 {
-                    close(h, levels[i][usize::from(k != 0)], 2e-6);
-                }
-                assert!((h - locked.datum_y).abs() > 0.03);
-                // The resident gets the street under their own feet.
-                let at = surface.point_on(ROAD, spot.xz).unwrap();
-                assert!((at.world_y - locked.datum_y).abs() > 0.03);
-                close(at.world_y, h, 0.015);
-            }
+            assert!((h - locked.datum_y).abs() > 0.03);
+            // The resident gets the street under their own feet.
+            let at = surface.point_on(ROAD, spot.xz).unwrap();
+            assert!((at.world_y - locked.datum_y).abs() > 0.03);
+            close(at.world_y, h, 0.015);
         }
     }
 }

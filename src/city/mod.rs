@@ -699,6 +699,8 @@ fn build_city(
             &doors,
             &collision_world,
             &clutter,
+            &|at| trial.map_or(0.0, |view| view.ground(at) + view.bank(at)),
+            &lift,
         ));
     }
 

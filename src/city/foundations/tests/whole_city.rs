@@ -49,7 +49,7 @@ pub(super) fn drained(terrain: Terrain, drains: &[Drain], q: Xz) -> Option<[f64;
 pub(super) fn street_ground(profile: GroundProfile, steps: Option<Stairs>) -> StreetGround {
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
     match steps {
-        _ if profile == GroundProfile::City => return terraced_ground(&CITY),
+        _ if profile == GroundProfile::City => return terraced_ground().clone(),
         Some(which) => StreetGround::with_steps(&CITY, ROAD, ramps, &[], which, STEPS),
         None => StreetGround::new(&CITY, ROAD, ramps, &[]),
     }
