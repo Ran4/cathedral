@@ -20,6 +20,9 @@
 //! There is no update system. A wet column is neither a solid nor a rule
 //! for resolving a fall. The player solver owns movement and actual contact.
 
+// The tests measure much more than the city draws: every fixture, owner and count.
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
 mod bed;
 mod fit;
 mod layout;
