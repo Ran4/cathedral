@@ -8,7 +8,7 @@
 //! changes neither the walk nor the pictures.
 
 use super::{
-    TRACK,
+    TRACK, census,
     input::{self, Route, data},
     output, track, xyz,
 };
@@ -22,6 +22,7 @@ use crate::{
 };
 use bevy::{
     asset::LoadState,
+    camera::Exposure,
     ecs::system::RunSystemOnce,
     prelude::*,
     render::{
@@ -74,6 +75,9 @@ struct Still {
     yaw: f32,
     pitch: f32,
     hour: Option<f64>,
+    /// The camera's own exposure for this picture, where the game's leaves a
+    /// shaded wall unreadable. The picture table says which one was used.
+    ev100: Option<f32>,
 }
 
 impl Still {
@@ -85,18 +89,19 @@ impl Still {
 }
 
 /// The camera table is input, so a camera can move without a new build. A
-/// height is over the street under the camera (`mark`) or in the world (`fast`).
-fn stills(site: Option<&city::Site>, closed: bool) -> VecDeque<Still> {
-    let text = data("kameror.tsv");
+/// height is over the ground under the camera (`mark`) or in the world (`fast`).
+/// Off the River street the old flat ground is still there, at zero.
+fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
+    let town = view.filter(|view| view.is_town());
+    let text = data(town.map_or("kameror.tsv", |_| "kameror-stad.tsv"));
     let mut lines = text.lines();
-    assert_eq!(
-        lines.next(),
-        Some("id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\tmotiv")
-    );
+    let head = lines.next().unwrap();
+    let exposed = head == "id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\tev100\tmotiv";
+    assert!(exposed || head == "id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\tmotiv");
     let mut stills = VecDeque::new();
     for line in lines {
         let row = line.split('\t').collect::<Vec<_>>();
-        assert_eq!(row.len(), 10, "{line}");
+        assert_eq!(row.len(), 10 + usize::from(exposed), "{line}");
         let wanted = match row[1] {
             "open" => !closed,
             "closed" => closed,
@@ -113,9 +118,14 @@ fn stills(site: Option<&city::Site>, closed: bool) -> VecDeque<Still> {
         };
         let floor = match row[2] {
             "mark" => {
-                let under = site
-                    .and_then(|site| site.street.point_on(city::STREET, [number(3), number(5)]))
-                    .map(|point| point.world_y);
+                let at = [number(3), number(5)];
+                let under = if let Some(town) = town {
+                    let ground = town.ground(Vec2::new(at[0] as f32, at[1] as f32));
+                    Some(f64::from(ground))
+                } else {
+                    view.and_then(|view| view.site().street.point_on(city::STREET, at))
+                        .map(|point| point.world_y)
+                };
                 eprintln!("M2_CAMERA {} street={under:?}", row[0]);
                 under.unwrap_or(0.)
             }
@@ -132,6 +142,7 @@ fn stills(site: Option<&city::Site>, closed: bool) -> VecDeque<Still> {
             yaw: number(6) as f32,
             pitch: number(7) as f32,
             hour: (row[8] != "-").then(|| number(8)),
+            ev100: (exposed && row[9] != "-").then(|| number(9) as f32),
         });
     }
     stills
@@ -223,6 +234,8 @@ struct Host {
     stills: VecDeque<Still>,
     stage: Stage,
     photo: Option<Photo>,
+    /// The game's own exposure, read before the first picture.
+    ev100: Option<f32>,
     /// Pipelines already waited out in full, so that one which never gets
     /// built costs the long wait once and not for every picture.
     known: usize,
@@ -286,6 +299,8 @@ impl Host {
         if let Some(still) = self.stills.pop_front() {
             world.insert_resource(city::clock_at(self.closed, still.hour));
             pose(world, &still);
+            let own = *self.ev100.get_or_insert(exposure(world).ev100);
+            exposure(world).ev100 = still.ev100.unwrap_or(own);
             self.photo = Some(Photo::new(
                 format!("{}-{}", self.label, still.id),
                 0,
@@ -295,7 +310,11 @@ impl Host {
             return 0;
         }
         world.insert_resource(city::clock_at(self.closed, None));
+        if let Some(own) = self.ev100 {
+            exposure(world).ev100 = own;
+        }
         if self.route.is_none() {
+            census::write(world, &self.label);
             return self.finish(world);
         }
         let at = walk::enter(world, self.site, self.start);
@@ -373,9 +392,10 @@ impl Host {
                 format!("{}\t{}\t{}", gate.blocked, gate.centre[1], gate.bar_y)
             },
         );
+        let ev100 = exposure(world).ev100;
         writeln!(
             self.pictures,
-            "{}\t{}\t{clock}\t{}\t{}\t{gate}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{clock}\t{}\t{}\t{gate}\t{}\t{}\t{}\t{}\t{ev100}",
             photo.name,
             photo.tick,
             xyz(photo.eye),
@@ -422,6 +442,13 @@ fn pace(world: &mut World, steps: usize) {
     world.insert_resource(TimeUpdateStrategy::FixedTimesteps(
         u32::try_from(steps).unwrap(),
     ));
+}
+
+fn exposure(world: &mut World) -> Mut<'_, Exposure> {
+    world
+        .query_filtered::<&mut Exposure, With<PlayerCamera>>()
+        .single_mut(world)
+        .unwrap()
 }
 
 fn pose(world: &mut World, still: &Still) {
@@ -502,12 +529,18 @@ fn private_street_host() {
             "{folder} here is somebody's, not a private empty one"
         );
     }
-    let profile = match text("CATHEDRAL_TERRAIN_HOST").as_str() {
-        "N0" => None,
+    // The whole city is for stills. Only the River street has a measured walk.
+    let wanted = text("CATHEDRAL_TERRAIN_HOST");
+    let (letter, town) = match wanted.strip_suffix("-stad") {
+        Some(letter) => (letter, true),
+        None => (wanted.as_str(), false),
+    };
+    let profile = match letter {
+        "N0" if !town => None,
         "N" => Some(Profile::Flat),
         "A" => Some(Profile::A),
         "B" => Some(Profile::B),
-        other => panic!("no profile {other}"),
+        _ => panic!("no profile {wanted}"),
     };
     let gate = text("CATHEDRAL_TERRAIN_GATE");
     let closed = match gate.as_str() {
@@ -520,7 +553,8 @@ fn private_street_host() {
         "no" => false,
         other => panic!("walk {other}?"),
     };
-    let label = format!("{}-{gate}", text("CATHEDRAL_TERRAIN_HOST"));
+    assert!(!(town && walking), "the whole city has no measured walk");
+    let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
     let nav = city::navigation();
     let route = input::route(&nav, closed);
@@ -528,11 +562,17 @@ fn private_street_host() {
 
     let mut app = crate::game();
     app.world_mut().run_system_once(let_go).unwrap();
-    let mut site = None;
-    if let Some(profile) = profile {
+    let view = profile.map(|profile| {
         walk::warm();
-        let view = View::new(profile, closed);
-        site = Some(view.site());
+        if town {
+            View::town(profile, closed)
+        } else {
+            View::new(profile, closed)
+        }
+    });
+    let site = view.as_ref().map(View::site);
+    let stills = stills(view.as_ref(), closed);
+    if let Some(view) = view {
         view.install(&mut app);
     } else {
         app.insert_resource(city::clock_at(closed, None));
@@ -547,17 +587,18 @@ fn private_street_host() {
         closed,
         site,
         start,
-        stills: stills(site, closed),
+        stills,
         stage: Stage::Opening,
         photo: None,
         known: 0,
+        ev100: None,
         done: 0,
         due: 0,
         marked: 0,
         last: None,
         pictures: output(
             &format!("{label}-bilder"),
-            "bild tick timme eye_x eye_y eye_z gaze_x gaze_y gaze_z stangd sparr_y bom_y vantande bildrutor bredd hojd",
+            "bild tick timme eye_x eye_y eye_z gaze_x gaze_y gaze_z stangd sparr_y bom_y vantande bildrutor bredd hojd ev100",
         ),
         steps: walking.then(|| output(&format!("{label}-gang"), TRACK)),
         route: walking.then_some(route),

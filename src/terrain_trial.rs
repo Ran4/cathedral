@@ -14,6 +14,7 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod census;
 mod host;
 pub(crate) mod input;
 mod measures;
