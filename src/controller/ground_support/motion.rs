@@ -7,11 +7,13 @@ use trace::End;
 struct Step {
     at: Vec3,
     foot: Footing,
+    source: Source,
 }
 
 struct Run {
     outcome: Outcome,
-    /// Only a blocked, still grounded first leg can propose a step.
+    /// The first low side met by a walk that has not left the ground. A body
+    /// that leans on a wall meets the wall before it.
     step: Option<Step>,
 }
 
@@ -106,6 +108,7 @@ fn travel(
     };
     let flying = matches!(mode, Mode::Fly);
     let mut first_hit = None;
+    let mut grounded = footing.is_some();
     let mut step = None;
     let mut successor = None;
     let mut elapsed = 0.;
@@ -132,16 +135,22 @@ fn travel(
             End::Release(old) => {
                 last_support = Some(old.support);
                 footing = None;
+                grounded = false;
             }
             End::Block(contact, walking) => {
                 let contact = scene.past_joint(position, contact);
-                if first_hit.is_none()
+                if grounded
+                    && step.is_none()
                     && let Some((foot, _)) = walking
                     && contact.normal.y == 0.
                     && !matches!(contact.source, Source::Edge(_))
                     && step_height_ok(scene, scratch, position, contact)
                 {
-                    step = Some(Step { at: position, foot });
+                    step = Some(Step {
+                        at: position,
+                        foot,
+                        source: contact.source,
+                    });
                 }
                 first_hit.get_or_insert(Contact {
                     time: elapsed,
@@ -509,13 +518,14 @@ fn step_up(
         if link.time.hi == 1. {
             end.via = Some(link.passage.id);
         }
-    } else if let Some(Contact {
-        source: Source::Surface(i),
-        ..
-    }) = plain.hit
-        && scene.street.triangles()[i as usize].support != start
-    {
-        return Ok(None);
+    } else {
+        let met = [Some(step.source), plain.hit.map(|hit| hit.source)];
+        if met.into_iter().flatten().any(|source| {
+            matches!(source, Source::Surface(i)
+                if scene.street.triangles()[i as usize].support != start)
+        }) {
+            return Ok(None);
+        }
     }
     let mut contacts = across.movement.contacts;
     merge(&mut contacts, &down.movement.contacts);
