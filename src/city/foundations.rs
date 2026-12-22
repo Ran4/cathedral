@@ -12,13 +12,16 @@
 
 mod coverage;
 mod geometry;
+mod levels;
 mod limits;
 mod planning;
 mod seating;
+mod town;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
 pub use planning::plan;
 pub use seating::fit;
+pub use town::{TownClash, TownRules, TownSeat, Verdict, seat_town};
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +32,8 @@ pub type AccessId = u32;
 
 const HALF: f64 = 0.352;
 const STANDING: f64 = 1.804;
+/// The leaf grows by this much at most, from 2.405 to 2.655 m.
+pub const DOOR_DROP: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct BoundaryKey {
@@ -78,6 +83,8 @@ pub struct Retaining<'a> {
 
 /// A standard street opening already cut by the facade builder. The old
 /// Cut margin is a *local* rise. Neither it nor the step belongs in sample().
+/// A negative rise, at most [DOOR_DROP], lowers the foot of the opening into
+/// the base of the wall. The head stays, and [fit] leaves the doorway open.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StreetDoor {
     pub edge: usize,
