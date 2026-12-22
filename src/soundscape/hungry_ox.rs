@@ -18,6 +18,7 @@ pub(super) fn install(app: &mut App) {
     }
 }
 
+/// Over the street, as the door is.
 pub(super) fn source() -> Vec3 {
     DOOR.as_vec3().with_y(1.35)
 }
@@ -70,11 +71,12 @@ fn notice(
     mut loads: MessageReader<WorldLoaded>,
     mut visit: Local<Visit>,
     mut hush: ResMut<OxHush>,
+    land: Land,
 ) {
     let arrival = player
         .single()
         .ok()
-        .filter(|(body, controller)| !controller.flying && at_door(body.translation));
+        .filter(|(body, controller)| !controller.flying && at_door(land.level(body.translation)));
     if loads.read().count() > 0 {
         *visit = Visit {
             inside: arrival.is_some(),
@@ -100,7 +102,7 @@ fn notice(
     if visit.evening == Some(evening)
         || !actors
             .iter()
-            .any(|a| beds.occupied_by("hungry_ox", a.translation()))
+            .any(|a| beds.occupied_by("hungry_ox", land.level(a.translation())))
     {
         return;
     }
@@ -162,6 +164,7 @@ fn play(
     stool: Res<Stool>,
     activity: Option<Res<AudioActivity>>,
     mut scheduled: ResMut<ScheduledSounds>,
+    land: Land,
 ) {
     if !hush.is_changed() {
         return;
@@ -188,12 +191,12 @@ fn play(
             .with_volume(Volume::Linear(current_gain))
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(24.0)),
-        Transform::from_translation(source()),
+        Transform::from_translation(land.over(source())),
     ));
     scheduled.push_shaped(
         spawned_at + 1.25,
         SoundscapeSound::WorkshopCough,
-        source(),
+        land.over(source()),
         0.72,
         1.0,
     );

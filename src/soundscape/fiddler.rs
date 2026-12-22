@@ -93,6 +93,7 @@ fn practise(
     mut nature: ResMut<UrbanNatureState>,
     mut sources: ResMut<Assets<AudioSource>>,
     mut practice: Local<Practice>,
+    land: Land,
 ) {
     let slot = clock.as_deref().and_then(opportunity);
     if loads.read().count() > 0 {
@@ -117,7 +118,7 @@ fn practise(
     };
     if !playing.is_empty()
         || !listener.translation.is_finite()
-        || listener.translation.distance_squared(WINDOW) > EARSHOT * EARSHOT
+        || listener.translation.distance_squared(land.over(WINDOW)) > EARSHOT * EARSHOT
     {
         return;
     }
@@ -158,7 +159,7 @@ fn practise(
                 .with_spatial(true)
                 .with_spatial_scale(spatial_scale(radius))
                 .with_volume(Volume::Linear(current_gain)),
-            Transform::from_translation(origin),
+            Transform::from_translation(land.over(origin)),
         ));
     }
 }
