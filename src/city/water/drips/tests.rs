@@ -237,4 +237,10 @@ fn a_spill_lies_along_the_street_under_it() {
             assert!((0.002..0.006).contains(&over), "{over} at {x} {z}");
         }
     }
+    // On the stair by Chain Well it lies level on a tread, and not on the slope of a body.
+    let at = Vec2::new(-125.8, 38.71);
+    let (height, lean) = paving.under(at, &roads, &margin, &climbs);
+    let tread = climbs.tread(at).expect("a stair");
+    assert_eq!((height, lean), (tread + 0.024, Vec2::ZERO));
+    assert!((tread - climbs.y(at)).abs() > 0.03);
 }
