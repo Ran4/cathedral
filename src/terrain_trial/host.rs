@@ -78,6 +78,9 @@ struct Still {
     /// The camera's own exposure for this picture, where the game's leaves a
     /// shaded wall unreadable. The picture table says which one was used.
     ev100: Option<f32>,
+    /// How far this picture sees through the haze. The game's 340 m hide the
+    /// far side of the city from any place that shows all of it.
+    sight_m: Option<f32>,
 }
 
 impl Still {
@@ -96,12 +99,20 @@ fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
     let text = data(town.map_or("kameror.tsv", |_| "kameror-stad.tsv"));
     let mut lines = text.lines();
     let head = lines.next().unwrap();
-    let exposed = head == "id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\tev100\tmotiv";
-    assert!(exposed || head == "id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\tmotiv");
+    // A table may leave out the columns for the camera's own light and haze.
+    let own = match head
+        .strip_prefix("id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\t")
+        .and_then(|rest| rest.strip_suffix("motiv"))
+    {
+        Some("") => 0,
+        Some("ev100\t") => 1,
+        Some("ev100\tsikt_m\t") => 2,
+        _ => panic!("{head}"),
+    };
     let mut stills = VecDeque::new();
     for line in lines {
         let row = line.split('\t').collect::<Vec<_>>();
-        assert_eq!(row.len(), 10 + usize::from(exposed), "{line}");
+        assert_eq!(row.len(), 10 + own, "{line}");
         let wanted = match row[1] {
             "open" => !closed,
             "closed" => closed,
@@ -142,7 +153,8 @@ fn stills(view: Option<&View>, closed: bool) -> VecDeque<Still> {
             yaw: number(6) as f32,
             pitch: number(7) as f32,
             hour: (row[8] != "-").then(|| number(8)),
-            ev100: (exposed && row[9] != "-").then(|| number(9) as f32),
+            ev100: (own > 0 && row[9] != "-").then(|| number(9) as f32),
+            sight_m: (own > 1 && row[10] != "-").then(|| number(10) as f32),
         });
     }
     stills
@@ -236,6 +248,8 @@ struct Host {
     photo: Option<Photo>,
     /// The game's own exposure, read before the first picture.
     ev100: Option<f32>,
+    /// The haze asked for by the picture on hand.
+    sight_m: Option<f32>,
     /// Pipelines already waited out in full, so that one which never gets
     /// built costs the long wait once and not for every picture.
     known: usize,
@@ -301,6 +315,7 @@ impl Host {
             pose(world, &still);
             let own = *self.ev100.get_or_insert(exposure(world).ev100);
             exposure(world).ev100 = still.ev100.unwrap_or(own);
+            self.sight_m = still.sight_m;
             self.photo = Some(Photo::new(
                 format!("{}-{}", self.label, still.id),
                 0,
@@ -313,6 +328,7 @@ impl Host {
         if let Some(own) = self.ev100 {
             exposure(world).ev100 = own;
         }
+        self.sight_m = None;
         if self.route.is_none() {
             census::write(world, &self.label);
             return self.finish(world);
@@ -449,6 +465,15 @@ fn exposure(world: &mut World) -> Mut<'_, Exposure> {
         .query_filtered::<&mut Exposure, With<PlayerCamera>>()
         .single_mut(world)
         .unwrap()
+}
+
+/// The weather sets the haze again every frame, so this runs after it.
+fn see_far(world: &mut World, metres: f32) {
+    world
+        .query_filtered::<&mut DistanceFog, With<PlayerCamera>>()
+        .single_mut(world)
+        .unwrap()
+        .falloff = FogFalloff::from_visibility_squared(metres);
 }
 
 fn pose(world: &mut World, still: &Still) {
@@ -592,6 +617,7 @@ fn private_street_host() {
         photo: None,
         known: 0,
         ev100: None,
+        sight_m: None,
         done: 0,
         due: 0,
         marked: 0,
@@ -612,7 +638,12 @@ fn private_street_host() {
         .add_systems(PostStartup, let_go)
         .add_systems(PostUpdate, clear_interface.before(UiSystems::Prepare))
         .add_systems(Last, |world: &mut World| {
-            world.resource_scope(|world, mut host: Mut<Host>| host.next(world));
+            world.resource_scope(|world, mut host: Mut<Host>| {
+                host.next(world);
+                if let Some(metres) = host.sight_m {
+                    see_far(world, metres);
+                }
+            });
         });
     let exit = app.run();
     assert!(exit.is_success(), "{exit:?}");
