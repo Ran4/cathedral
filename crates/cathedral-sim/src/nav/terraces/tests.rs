@@ -108,11 +108,11 @@ fn the_open_ground_ends_before_the_walls() {
     }
 }
 
-/// The stones beside a stair are up to a metre and a half high. A stair goes before them
-/// where the two meet.
+/// The stones beside a stair are up to a metre and a half high. No open cell has its middle
+/// on one, unless a stair is there too.
 #[test]
 fn nobody_walks_on_the_stones_beside_a_stair() {
-    let [mut asked, mut open] = [0, [0; 2]];
+    let (mut asked, mut open) = (0, [0; 2]);
     let (city, level) = (city(), level());
     let grid = city.grid();
     for row in shoulders() {
