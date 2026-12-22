@@ -351,7 +351,8 @@ impl Place {
             (up[1] - low[1]).abs()
         });
         let step_up = steps.fold(0.0, f32::max);
-        // From the upper steps of a stair along it one gets up on the low stone of a rail.
+        // From high steps beside it a jump from a stand gets up on the low stone of a rail.
+        // One down the stair still can, and that only leads to where the stair goes.
         let climbed = at.iter().any(|&share| {
             let low = extent(leg.beside(share, 1.0, town.ground))[1] + PLINTH_M;
             let treads = CLIMB_M.map(|out| town.stone(leg.at(share, -HALF_M - out)));
