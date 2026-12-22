@@ -20,7 +20,12 @@ pub(super) fn build_approach_monuments(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
 ) {
+    let [dawn, seraph] = [DAWN_BEARER_POSITION, SERAPH_POSITION];
+    #[cfg(test)]
+    let [dawn, seraph] =
+        [dawn, seraph].map(|at| at + Vec3::Y * trial.map_or(0., |view| view.ground(at.xz())));
     let weathered_bronze = materials.add(StandardMaterial {
         base_color: Color::srgb(0.12, 0.20, 0.17),
         metallic: 0.88,
@@ -64,24 +69,14 @@ pub(super) fn build_approach_monuments(
     let seraph_bronze = meshes.add(seraph_bronze_geometry().into_mesh());
     let seraph_gold = meshes.add(seraph_gold_geometry().into_mesh());
 
-    spawn_sculpture_part(commands, &plinth, &pedestal_stone, DAWN_BEARER_POSITION);
-    spawn_sculpture_part(
-        commands,
-        &dawn_bronze,
-        &weathered_bronze,
-        DAWN_BEARER_POSITION,
-    );
-    spawn_sculpture_part(commands, &dawn_gold, &monument_gold, DAWN_BEARER_POSITION);
-    spawn_sculpture_part(
-        commands,
-        &dawn_light,
-        &impossible_light,
-        DAWN_BEARER_POSITION,
-    );
+    spawn_sculpture_part(commands, &plinth, &pedestal_stone, dawn);
+    spawn_sculpture_part(commands, &dawn_bronze, &weathered_bronze, dawn);
+    spawn_sculpture_part(commands, &dawn_gold, &monument_gold, dawn);
+    spawn_sculpture_part(commands, &dawn_light, &impossible_light, dawn);
 
-    spawn_sculpture_part(commands, &plinth, &pedestal_stone, SERAPH_POSITION);
-    spawn_sculpture_part(commands, &seraph_bronze, &dark_bronze, SERAPH_POSITION);
-    spawn_sculpture_part(commands, &seraph_gold, &monument_gold, SERAPH_POSITION);
+    spawn_sculpture_part(commands, &plinth, &pedestal_stone, seraph);
+    spawn_sculpture_part(commands, &seraph_bronze, &dark_bronze, seraph);
+    spawn_sculpture_part(commands, &seraph_gold, &monument_gold, seraph);
 
     commands.spawn((
         PointLight {
@@ -92,10 +87,10 @@ pub(super) fn build_approach_monuments(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_translation(DAWN_BEARER_POSITION + Vec3::new(1.65, 28.45, -0.2)),
+        Transform::from_translation(dawn + Vec3::new(1.65, 28.45, -0.2)),
     ));
 
-    for position in [DAWN_BEARER_POSITION, SERAPH_POSITION] {
+    for position in [dawn, seraph] {
         collision_world.add_box(
             position + Vec3::new(-MONUMENT_WIDTH * 0.5, 0.0, -4.2),
             position + Vec3::new(MONUMENT_WIDTH * 0.5, MONUMENT_HEIGHT, 4.2),

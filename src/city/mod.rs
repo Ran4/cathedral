@@ -497,20 +497,32 @@ fn build_city(
         &city_materials,
         &plan.fixtures,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     bread_board::spawn(
         &mut commands,
         &mut meshes,
         city_materials.timber.clone(),
         city_materials.stall_goods.clone(),
+        #[cfg(test)]
+        trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        #[cfg(test)]
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
         &mut materials,
         &city_meshes,
         &city_materials,
+        #[cfg(test)]
+        trial,
     );
     build_named_details(
         &mut commands,
@@ -519,6 +531,8 @@ fn build_city(
         &city_materials,
         &plan,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     scold::spawn(
         &mut commands,
@@ -526,14 +540,24 @@ fn build_city(
         &mut meshes,
         &city_materials,
         &mut materials,
+        #[cfg(test)]
+        trial,
     );
-    build_street_galleries(
-        &mut commands,
-        &city_meshes,
-        &city_materials,
-        &plan,
-        &mut collision_world,
-    );
+    // Each gallery joins two houses that the terrain moves apart. The town
+    // goes without them until they have their own heights.
+    #[cfg(test)]
+    let joined = !trial.is_some_and(|view| view.is_town());
+    #[cfg(not(test))]
+    let joined = true;
+    if joined {
+        build_street_galleries(
+            &mut commands,
+            &city_meshes,
+            &city_materials,
+            &plan,
+            &mut collision_world,
+        );
+    }
     build_covered_passages(&mut commands, &mut meshes, &city_materials, &plan);
     build_bellfoot_passage(
         &mut commands,
@@ -541,6 +565,8 @@ fn build_city(
         &city_meshes,
         &city_materials,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     build_bridge_arches(&mut commands, &mut meshes, &city_materials, &plan);
     fishing_rod::spawn(
@@ -548,6 +574,8 @@ fn build_city(
         &mut meshes,
         &city_materials.stall_goods,
         &plan,
+        #[cfg(test)]
+        trial,
     );
     build_square_arcades(&mut commands, &mut meshes, &city_materials, &plan, &doors);
     build_yard_stairs(
@@ -626,12 +654,16 @@ fn build_city(
         &mut materials,
         &city_meshes.cube,
         &city_materials.dark_wood,
+        #[cfg(test)]
+        trial,
     );
     build_approach_monuments(
         &mut commands,
         &mut meshes,
         &mut materials,
         &mut collision_world,
+        #[cfg(test)]
+        trial,
     );
     spawn_place_markers(&mut commands, &plan);
 
@@ -950,8 +982,21 @@ fn build_ground_context(
         Vec3::new(GROUND_MIN_X, -1.2, GROUND_MIN_Z),
         Vec3::new(GROUND_MAX_X, 0.0, GROUND_MAX_Z),
     );
-    rye::extend_ground(commands, meshes, materials, collision_world);
-    post_mill::spawn(commands, meshes, materials);
+    rye::extend_ground(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    post_mill::spawn(
+        commands,
+        meshes,
+        materials,
+        #[cfg(test)]
+        trial,
+    );
 
     // The Serle remains wholly beyond the south wall, exactly as on the map.
     let mut river = MeshData::default();
@@ -1036,6 +1081,12 @@ fn build_sites_and_roads(
             _ => &mut yard_sites,
         };
         add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
+    }
+    #[cfg(test)]
+    if let Some(view) = trial {
+        for paving in [&mut paved_sites, &mut yard_sites] {
+            view.drape(paving, FLOOR_TEXTURE_SPAN_METERS);
+        }
     }
     spawn_batch(
         commands,
@@ -1230,9 +1281,17 @@ fn build_buildings(
                 building,
                 edge,
                 &mut openings[edge],
+                #[cfg(test)]
+                trial.map_or(0., |view| view.town_lift(&building.id)),
             );
         }
+        #[cfg(test)]
+        let leaves = homes.trial_count();
         homes.mark(building, &mut openings, &cut_profile);
+        #[cfg(test)]
+        if let Some(view) = trial {
+            homes.trial_lift(leaves, view.town_lift(&building.id));
+        }
         match &bands {
             Some(bands) => {
                 for band in bands {
@@ -1279,12 +1338,18 @@ fn build_buildings(
                 &mut shutters,
             );
         }
+        #[cfg(test)]
+        let solids = collision_world.trial_count();
         add_footprint_colliders(
             collision_world,
             &building.polygon,
             base_y,
             eave_y + roof_height,
         );
+        #[cfg(test)]
+        if let Some(view) = trial {
+            collision_world.trial_lift(solids, view.town_lift(&building.id));
+        }
         rendered += 1;
 
         if building.named {
@@ -3020,12 +3085,15 @@ fn build_fixtures(
     materials: &CityMaterials,
     fixtures: &[Fixture],
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
         if fixture.kind == "statue" {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);
+        #[cfg(test)]
+        let position = position + Vec3::Y * trial.map_or(0., |view| view.ground(position.xz()));
         let angle = fixture.angle_deg.to_radians();
         let name = fixture
             .label
@@ -3129,7 +3197,14 @@ fn build_fixtures(
             other => warn!("unrendered Ombreval fixture kind: {other}"),
         }
     }
-    yard_capital::spawn(commands, mesh_assets, &materials.limestone, fixtures);
+    yard_capital::spawn(
+        commands,
+        mesh_assets,
+        &materials.limestone,
+        fixtures,
+        #[cfg(test)]
+        trial,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3253,22 +3328,100 @@ fn build_named_details(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
-    north_tower::spawn(commands, mesh_assets, materials);
-    build_bellstand_belfry(commands, meshes, materials, collision_world);
-    build_stone_house(commands, meshes, materials, collision_world);
-    build_saint_maren_tower(commands, meshes, materials, collision_world);
-    build_parish_towers(commands, meshes, materials, plan, collision_world);
-    build_old_sluice_face(commands, meshes, materials);
-    build_charnel_and_ilvane_details(commands, meshes, materials);
+    north_tower::spawn(
+        commands,
+        mesh_assets,
+        materials,
+        #[cfg(test)]
+        trial,
+    );
+    build_bellstand_belfry(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    build_stone_house(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    build_saint_maren_tower(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    build_parish_towers(
+        commands,
+        meshes,
+        materials,
+        plan,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    build_old_sluice_face(
+        commands,
+        meshes,
+        materials,
+        #[cfg(test)]
+        trial,
+    );
+    build_charnel_and_ilvane_details(
+        commands,
+        meshes,
+        materials,
+        #[cfg(test)]
+        trial,
+    );
     build_bridge_supports(commands, meshes, materials, plan, collision_world);
     build_ropewalk(commands, meshes, materials);
     build_kerb(commands, mesh_assets, materials, plan, collision_world);
-    build_osanne_stall(commands, meshes, materials, collision_world);
+    build_osanne_stall(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
     build_wharf_cranes(commands, meshes, materials);
-    willow::spawn(commands, mesh_assets, materials, plan);
-    dev_house::build_dev_house(commands, meshes, materials, collision_world);
-    tallage::build_tallage(commands, meshes, mesh_assets, materials, plan, collision_world);
+    willow::spawn(
+        commands,
+        mesh_assets,
+        materials,
+        plan,
+        #[cfg(test)]
+        trial,
+    );
+    dev_house::build_dev_house(
+        commands,
+        meshes,
+        materials,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
+    tallage::build_tallage(
+        commands,
+        meshes,
+        mesh_assets,
+        materials,
+        plan,
+        collision_world,
+        #[cfg(test)]
+        trial,
+    );
 }
 
 /// The Stone House (`features/implemented/law_and_order.md` M5a) — the civic
@@ -3306,6 +3459,7 @@ fn build_stone_house(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     // The court behind the tower is open ground from x 30 to about x 60 between
     // z -211 and z -203, and this rectangle fills the middle of it: 3.5 m clear
@@ -3333,9 +3487,20 @@ fn build_stone_house(
     let (door_z0, door_z1) = (-207.6_f32, -206.0_f32);
     let door_top = 2.3_f32;
 
+    // The room is level, at the height of the court before its door.
+    let at = Vec3::new;
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| {
+        view.ground(Vec2::new(x0, (door_z0 + door_z1) * 0.5))
+    });
+    #[cfg(test)]
+    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
+
     let mut wall = |a: Vec3, b: Vec3, name: &str| {
         let center = (a + b) * 0.5;
         let size = (b - a).abs();
+        #[cfg(test)]
+        let [a, b, center] = [a, b, center].map(|p| p + Vec3::Y * lift);
         spawn_box_named(commands, meshes, &materials.fieldstone, center, size, name);
         collision_world.add_box(a.min(b), a.max(b));
     };
@@ -3381,11 +3546,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.paving,
-        Vec3::new(
-            (x0 + x1) * 0.5,
-            0.02,
-            (z0 + z1) * 0.5,
-        ),
+        at((x0 + x1) * 0.5, 0.02, (z0 + z1) * 0.5),
         Vec3::new(x1 - x0 - thickness * 2.0, 0.08, z1 - z0 - thickness * 2.0),
         "Stone House floor",
     );
@@ -3396,13 +3557,13 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.limestone,
-        Vec3::new((x0 + x1) * 0.5, wall_top + 0.2, (z0 + z1) * 0.5),
+        at((x0 + x1) * 0.5, wall_top + 0.2, (z0 + z1) * 0.5),
         Vec3::new(x1 - x0 + 0.5, 0.4, z1 - z0 + 0.5),
         "Stone House eaves",
     );
     collision_world.add_box(
-        Vec3::new(x0 - 0.25, wall_top, z0 - 0.25),
-        Vec3::new(x1 + 0.25, wall_top + 0.4, z1 + 0.25),
+        at(x0 - 0.25, wall_top, z0 - 0.25),
+        at(x1 + 0.25, wall_top + 0.4, z1 + 0.25),
     );
     let ridge = wall_top + 1.9;
     for sz in [-1.0_f32, 1.0] {
@@ -3411,7 +3572,7 @@ fn build_stone_house(
             commands,
             &meshes.cube,
             &materials.slate,
-            Transform::from_translation(Vec3::new(
+            Transform::from_translation(at(
                 (x0 + x1) * 0.5,
                 (wall_top + 0.4 + ridge) * 0.5,
                 (z0 + z1) * 0.5 + sz * (z1 - z0) * 0.25,
@@ -3433,7 +3594,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.window_room,
-        Vec3::new(x0 - 0.02, 1.7, grate_z),
+        at(x0 - 0.02, 1.7, grate_z),
         Vec3::new(0.1, 1.0, 1.1),
         "Stone House grate recess",
     );
@@ -3442,7 +3603,7 @@ fn build_stone_house(
             commands,
             meshes,
             &materials.iron,
-            Vec3::new(x0 - 0.1, 1.7, grate_z + offset),
+            at(x0 - 0.1, 1.7, grate_z + offset),
             Vec3::new(0.1, 1.05, 0.07),
             "Stone House grate bar",
         );
@@ -3457,7 +3618,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.dark_wood,
-        Vec3::new(x0 - 0.09, door_top * 0.5, door_z0 - 0.82),
+        at(x0 - 0.09, door_top * 0.5, door_z0 - 0.82),
         Vec3::new(0.16, door_top - 0.1, 1.5),
         "Stone House door",
     );
@@ -3465,7 +3626,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.iron,
-        Vec3::new(x0 - 0.12, 1.15, door_z1 + 0.06),
+        at(x0 - 0.12, 1.15, door_z1 + 0.06),
         Vec3::new(0.12, 0.16, 0.34),
         "Stone House broken hasp",
     );
@@ -3474,7 +3635,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.iron,
-        Vec3::new(x0 - 0.18, 2.75, door_z1 + 0.4),
+        at(x0 - 0.18, 2.75, door_z1 + 0.4),
         Vec3::new(0.5, 0.08, 0.08),
         "Stone House lantern bracket",
     );
@@ -3482,7 +3643,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.lantern_glass,
-        Vec3::new(x0 - 0.42, 2.55, door_z1 + 0.4),
+        at(x0 - 0.42, 2.55, door_z1 + 0.4),
         Vec3::new(0.26, 0.34, 0.26),
         "Stone House lantern",
     );
@@ -3498,7 +3659,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.iron,
-        Vec3::new(x0 + thickness + 0.24, 2.5, door_z1 + 0.5),
+        at(x0 + thickness + 0.24, 2.5, door_z1 + 0.5),
         Vec3::new(0.5, 0.07, 0.07),
         "Stone House keeper's lamp bracket",
     );
@@ -3506,7 +3667,7 @@ fn build_stone_house(
         commands,
         meshes,
         &materials.lantern_glass,
-        Vec3::new(x0 + thickness + 0.46, 2.32, door_z1 + 0.5),
+        at(x0 + thickness + 0.46, 2.32, door_z1 + 0.5),
         Vec3::new(0.24, 0.3, 0.24),
         "Stone House keeper's lamp",
     );
@@ -3520,7 +3681,7 @@ fn build_stone_house(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(x0 + thickness + 0.5, 2.3, door_z1 + 0.5),
+        Transform::from_translation(at(x0 + thickness + 0.5, 2.3, door_z1 + 0.5)),
     ));
 }
 
@@ -3614,11 +3775,17 @@ fn build_bellstand_belfry(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let center = Vec2::new(44.8, -189.0);
     let (half_x, half_z) = (11.0, 12.5);
     let floor_y = 23.5;
     let stage_top = 31.2;
+    #[cfg(test)]
+    let [floor_y, stage_top] = {
+        let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
+        [floor_y + lift, stage_top + lift]
+    };
 
     // Stage floor caps the shaft; you can land and stand on it.
     spawn_box_named(
@@ -3815,7 +3982,18 @@ fn build_bellfoot_passage(
     city_meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
+    // The porch goes up with its tower. The batches and the solids are built at
+    // their own heights and lifted together at the end.
+    let at = Vec3::new;
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
+    #[cfg(test)]
+    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
+    #[cfg(test)]
+    let solids = collision_world.trial_count();
+
     // --- Frame ------------------------------------------------------------
     // The tower's north face; the porch projects from it into the square.
     let face_z = -176.5_f32;
@@ -4067,7 +4245,7 @@ fn build_bellfoot_passage(
                 shadow_maps_enabled: false,
                 ..default()
             },
-            Transform::from_xyz(porch_mid_x, head_y - 0.2, z),
+            Transform::from_translation(at(porch_mid_x, head_y - 0.2, z)),
         ));
     }
     // Iron wall bracket + lantern by the mouth (the reference's hanging lamp).
@@ -4113,11 +4291,18 @@ fn build_bellfoot_passage(
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(wl_x + 0.53, wl_y + 0.06, wl_z),
+        Transform::from_translation(at(wl_x + 0.53, wl_y + 0.06, wl_z)),
     ));
-    commands.spawn(bellfoot_light::reflected_sky());
+    commands.spawn(bellfoot_light::reflected_sky(
+        #[cfg(test)]
+        trial,
+    ));
     let lip = walking_levels::turn_lantern(&mut iron, &mut glass);
-    commands.spawn(bellfoot_light::turn_lantern(lip));
+    commands.spawn(bellfoot_light::turn_lantern(
+        lip,
+        #[cfg(test)]
+        trial,
+    ));
 
     // --- A little market clutter, inhabiting the shade -------------------
     for (bx, bz, r, hgt) in bellfoot_wait::BASKETS {
@@ -4125,16 +4310,17 @@ fn build_bellfoot_passage(
             commands,
             city_meshes,
             &materials.canvas,
-            Vec3::new(bx, hgt * 0.5, bz),
+            at(bx, hgt * 0.5, bz),
             r,
             hgt,
         );
     }
+    let [crate_x, crate_y, crate_z] = bellfoot_wait::CRATE_CENTER.to_array();
     spawn_box_named(
         commands,
         city_meshes,
         &materials.timber,
-        bellfoot_wait::CRATE_CENTER,
+        at(crate_x, crate_y, crate_z),
         bellfoot_wait::CRATE_SIZE,
         "Bellfoot crate",
     );
@@ -4143,6 +4329,14 @@ fn build_bellfoot_passage(
     stone.set_brush([0.80, 0.78, 0.73]);
     ab(&mut stone, 33.4, 56.2, 0.0, 1.2, face_z, face_z + 0.5);
     stone.reset_brush();
+
+    #[cfg(test)]
+    {
+        for batch in [&mut stone, &mut boards, &mut iron, &mut glass, &mut notices] {
+            terrain_trial::parcels::shift(batch, 0, lift);
+        }
+        collision_world.trial_lift(solids, lift);
+    }
 
     // --- Commit the batches ----------------------------------------------
     spawn_batch(
@@ -4181,8 +4375,16 @@ fn build_saint_maren_tower(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let center = Vec3::new(-158.5, 8.5, -285.6);
+    let [foot_y, stage_y, solid_top] = [0.0, 17.0, 24.5];
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| view.town_lift("named_saint_marens"));
+    #[cfg(test)]
+    let center = center + Vec3::Y * lift;
+    #[cfg(test)]
+    let [foot_y, stage_y, solid_top] = [foot_y, stage_y, solid_top].map(|y| y + lift);
     spawn_box_named(
         commands,
         meshes,
@@ -4196,14 +4398,14 @@ fn build_saint_maren_tower(
         meshes,
         materials,
         Vec2::new(center.x, center.z),
-        17.0,
+        stage_y,
         4.25,
         0.62,
         "Saint Maren's",
     );
     collision_world.add_box(
-        Vec3::new(center.x - 4.25, 0.0, center.z - 4.25),
-        Vec3::new(center.x + 4.25, 24.5, center.z + 4.25),
+        Vec3::new(center.x - 4.25, foot_y, center.z - 4.25),
+        Vec3::new(center.x + 4.25, solid_top, center.z + 4.25),
     );
 }
 
@@ -4286,6 +4488,7 @@ fn build_parish_towers(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     for building in plan
         .buildings
@@ -4294,6 +4497,12 @@ fn build_parish_towers(
     {
         let center2 = polygon_center(&building.polygon);
         let center = Vec3::new(center2.x, 6.7, center2.y);
+        let stage_y = 13.4;
+        #[cfg(test)]
+        let (center, stage_y) = {
+            let lift = trial.map_or(0., |view| view.town_lift(&building.id));
+            (center + Vec3::Y * lift, stage_y + lift)
+        };
         let name = building.name.as_deref().unwrap_or(&building.id);
         spawn_box_named(
             commands,
@@ -4308,7 +4517,7 @@ fn build_parish_towers(
             meshes,
             materials,
             Vec2::new(center.x, center.z),
-            13.4,
+            stage_y,
             3.25,
             0.5,
             name,
@@ -4320,14 +4529,24 @@ fn build_parish_towers(
     }
 }
 
-fn build_old_sluice_face(commands: &mut Commands, meshes: &CityMeshes, materials: &CityMaterials) {
+fn build_old_sluice_face(
+    commands: &mut Commands,
+    meshes: &CityMeshes,
+    materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
+) {
+    let at = Vec3::new;
+    #[cfg(test)]
+    let lift = trial.map_or(0., |view| view.town_lift("named_old_sluice"));
+    #[cfg(test)]
+    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
     let face_z = -405.86;
     for x in [-226.5, -200.5] {
         spawn_box_named(
             commands,
             meshes,
             &materials.iron,
-            Vec3::new(x, 3.4, face_z),
+            at(x, 3.4, face_z),
             Vec3::new(16.0, 6.2, 0.18),
             "Blocked dry arch of the Old Sluice",
         );
@@ -4335,7 +4554,7 @@ fn build_old_sluice_face(commands: &mut Commands, meshes: &CityMeshes, materials
             commands,
             meshes,
             &materials.limestone,
-            Vec3::new(x, 7.0, face_z + 0.1),
+            at(x, 7.0, face_z + 0.1),
             Vec3::new(18.0, 1.0, 0.75),
             "Old Sluice arch lintel",
         );
@@ -4345,7 +4564,7 @@ fn build_old_sluice_face(commands: &mut Commands, meshes: &CityMeshes, materials
             commands,
             meshes,
             &materials.limestone,
-            Vec3::new(x, 3.5, face_z + 0.1),
+            at(x, 3.5, face_z + 0.1),
             Vec3::new(2.0, 7.0, 0.8),
             "Old Sluice arch pier",
         );
@@ -4356,12 +4575,32 @@ fn build_charnel_and_ilvane_details(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
+    let door = Vec3::new(-189.58, 1.35, -248.6);
+    let lintel = Vec3::new(-189.7, 2.95, -248.6);
+    let chapel_door = Vec3::new(122.0, 1.7, -38.85);
+    let squint = Vec3::new(145.86, 2.0, -64.4);
+    let shelf = Vec3::new(146.05, 1.05, -64.4);
+    #[cfg(test)]
+    let [door, lintel, chapel_door, squint, shelf] = {
+        let lift = |id: &str| Vec3::Y * trial.map_or(0., |view| view.town_lift(id));
+        let charnel = lift("named_charnel_house");
+        let chapel = lift("named_ilvane_chapel");
+        let cell = lift("named_anchorhold");
+        [
+            door + charnel,
+            lintel + charnel,
+            chapel_door + chapel,
+            squint + cell,
+            shelf + cell,
+        ]
+    };
     spawn_box_named(
         commands,
         meshes,
         &materials.dark_wood,
-        Vec3::new(-189.58, 1.35, -248.6),
+        door,
         Vec3::new(0.16, 2.7, 1.65),
         "Saint Maren's charnel door",
     );
@@ -4369,7 +4608,7 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.limestone,
-        Vec3::new(-189.7, 2.95, -248.6),
+        lintel,
         Vec3::new(0.5, 0.45, 2.4),
         "Saint Maren's worn charnel lintel",
     );
@@ -4380,7 +4619,7 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.fieldstone,
-        Vec3::new(122.0, 1.7, -38.85),
+        chapel_door,
         Vec3::new(2.6, 3.4, 0.22),
         "Mortared Ilvane Chapel door",
     );
@@ -4388,7 +4627,7 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.window,
-        Vec3::new(145.86, 2.0, -64.4),
+        squint,
         Vec3::new(0.12, 0.65, 0.45),
         "Ilvane anchorhold north squint",
     );
@@ -4396,7 +4635,7 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.timber,
-        Vec3::new(146.05, 1.05, -64.4),
+        shelf,
         Vec3::new(0.55, 0.15, 1.2),
         "Ilvane anchorhold alms shelf",
     );
@@ -6624,13 +6863,17 @@ fn build_osanne_stall(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
+    let position = Vec3::new(12.6, 0.0, 245.0);
+    #[cfg(test)]
+    let position = position + Vec3::Y * trial.map_or(0., |view| view.ground(position.xz()));
     spawn_market_stall(
         commands,
         meshes,
         materials,
         collision_world,
-        Vec3::new(12.6, 0.0, 245.0),
+        position,
         Vec2::new(5.2, 3.0),
         -8.0_f32.to_radians(),
         "osanne_vells_stall",
@@ -6930,8 +7173,21 @@ fn build_street_props_for(
     let mut anchors = terrain_trial::props::Props::default();
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
-    commands.insert_resource(cats::build_perches(plan, door_edges, &mut timber, &mut iron));
-    let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron);
+    commands.insert_resource(cats::build_perches(
+        plan,
+        door_edges,
+        &mut timber,
+        &mut iron,
+        #[cfg(test)]
+        trial,
+    ));
+    let mut perches = missing_hen::Perches::new(
+        plan,
+        &mut timber,
+        &mut iron,
+        #[cfg(test)]
+        trial,
+    );
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
     let mut ochre = MeshData::default();
@@ -7951,7 +8207,8 @@ fn build_open_balconies(
                     continue;
                 }
                 #[cfg(test)]
-                let timber_start = timber.positions.len();
+                let (timber_start, solids) =
+                    (timber.positions.len(), collision_world.trial_count());
                 add_open_balcony(
                     &mut timber,
                     collision_world,
@@ -7970,7 +8227,8 @@ fn build_open_balconies(
                     && let Some(lift) = view.lift(&building.id)
                 {
                     terrain_trial::parcels::shift(&mut timber, timber_start, lift);
-                    if hash == 0xd70d_17e0 {
+                    collision_world.trial_lift(solids, view.town_lift(&building.id));
+                    if hash == 0xd70d_17e0 && !view.is_town() {
                         assert_eq!((building.id.as_str(), edge_index), ("omb_f0082", 2));
                         assert_eq!(view.site().balcony_lift, lift);
                         eprintln!(
@@ -8325,6 +8583,8 @@ fn build_laundry_lines(
                     seat_a + jetty_reach(flank_a) + 0.12,
                     half_a + half_b - seat_b - jetty_reach(flank_b) - 0.12,
                 );
+                #[cfg(test)]
+                let mut far = flank_b.id.as_str();
                 if road.id == "tanners_slip"
                     && segment_index == 2
                     && flank_a.id == "named_moorings_1"
@@ -8335,6 +8595,10 @@ fn build_laundry_lines(
                     let extra = (a.distance(b) - half_a - half_b) * 0.5;
                     clear = (clear.0 + extra, clear.1 + extra);
                     (anchor_a, anchor_b) = (a, b);
+                    #[cfg(test)]
+                    {
+                        far = "named_moorings_4";
+                    }
                 }
                 if [0.15_f32, 0.3, 0.5, 0.7, 0.85]
                     .into_iter()
@@ -8348,7 +8612,7 @@ fn build_laundry_lines(
                 let y_b = (y_a + ((hash >> 9) % 9) as f32 * 0.1 - 0.4).clamp(3.6, cap.min(5.2));
                 #[cfg(test)]
                 let [y_a, y_b] = trial.map_or([y_a, y_b], |v| {
-                    v.line_heights(&flank_a.id, &flank_b.id, hash, [y_a, y_b])
+                    v.line_heights(&flank_a.id, far, hash, [y_a, y_b])
                 });
                 add_laundry_line(
                     &mut rope,
@@ -8357,6 +8621,8 @@ fn build_laundry_lines(
                     Vec3::new(anchor_b.x, y_b, anchor_b.y),
                     clear,
                     hash,
+                    #[cfg(test)]
+                    trial.map_or(0., |view| view.ground(center)),
                 );
                 strung += 1;
             }
@@ -8443,6 +8709,8 @@ fn build_laundry_lines(
                     0.45 + facade - jetty_reach(other) - 0.12,
                 ),
                 hash,
+                #[cfg(test)]
+                trial.map_or(0., |view| view.ground(origin + normal2 * facade * 0.5)),
             );
             strung += 1;
             break;
@@ -8471,6 +8739,7 @@ fn add_laundry_line(
     end: Vec3,
     clear: (f32, f32),
     hash: u32,
+    #[cfg(test)] street: f32,
 ) {
     let flat = Vec2::new(end.x - start.x, end.z - start.z);
     let span = flat.length();
@@ -8515,7 +8784,10 @@ fn add_laundry_line(
             drape(at / span),
             drape((at + half_width) / span),
         ];
-        let drop = (0.7 + ((piece_hash >> 13) % 61) as f32 / 100.0).min(top[1].y - 1.95);
+        let height = top[1].y;
+        #[cfg(test)]
+        let height = height - street;
+        let drop = (0.7 + ((piece_hash >> 13) % 61) as f32 / 100.0).min(height - 1.95);
         let lean = Vec3::new(-along.y, 0.0, along.x)
             * (0.05 + ((piece_hash >> 6) % 11) as f32 / 150.0)
             * if piece_hash & 1 == 0 { 1.0 } else { -1.0 };

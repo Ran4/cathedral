@@ -23,6 +23,7 @@ fn bench() -> App {
         &mut meshes,
         &default(),
         &plan::load().fixtures,
+        None,
     );
     world.flush();
     app.insert_resource(meshes);

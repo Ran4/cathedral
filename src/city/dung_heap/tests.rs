@@ -194,7 +194,7 @@ fn three_frontages_leave_the_well_streets_and_resident_paths_clear() {
             }
         }
 
-        let smear = model::smear(i, &roads);
+        let smear = model::smear(i, &roads, None);
         let near = |p: Vec2| positions(&smear).any(|v| v.xz().distance(p) < 0.08);
         assert!(near(COURTS[(i + 2) % 3].at) && near(at));
         assert!(!near(COURTS[(i + 1) % 3].at));

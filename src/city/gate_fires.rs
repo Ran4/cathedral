@@ -77,10 +77,14 @@ pub(super) fn spawn(
     for (i, (gate, at)) in BASKETS.into_iter().enumerate() {
         let base = Transform::from_xyz(at.x, GROUND, at.z);
         #[cfg(test)]
-        let (base, at) = if let Some(view) = trial
-            && gate == "River Gate"
-        {
-            let lift = Vec3::Y * view.site().gate.bottom_y;
+        let (base, at) = if let Some(view) = trial {
+            // Only the River basket stands on a gate's measured level.
+            let lift = if gate == "River Gate" {
+                view.site().gate.bottom_y
+            } else {
+                view.ground(at.xz())
+            };
+            let lift = Vec3::Y * lift;
             (
                 Transform::from_translation(base.translation + lift),
                 at + lift,

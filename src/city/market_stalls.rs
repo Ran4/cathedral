@@ -640,8 +640,15 @@ mod tests {
             &materials,
             &fixtures,
             &mut solids,
+            None,
         );
-        build_osanne_stall(&mut world.commands(), &meshes, &materials, &mut solids);
+        build_osanne_stall(
+            &mut world.commands(),
+            &meshes,
+            &materials,
+            &mut solids,
+            None,
+        );
         world.flush();
 
         #[derive(serde::Deserialize)]
@@ -780,8 +787,15 @@ mod tests {
             &materials,
             &plan.fixtures,
             &mut solids,
+            None,
         );
-        build_osanne_stall(&mut world.commands(), &meshes, &materials, &mut solids);
+        build_osanne_stall(
+            &mut world.commands(),
+            &meshes,
+            &materials,
+            &mut solids,
+            None,
+        );
         build_square_arcades(
             &mut world.commands(),
             &mut assets,
