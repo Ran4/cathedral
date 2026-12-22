@@ -34,20 +34,25 @@ fn stone_at(stone: &MeshData, at: Vec2) -> Option<[f32; 2]> {
     })
 }
 
-/// How far the walls go into the ground where they go least. Without stone the
-/// shell itself is the foot.
+/// The foot of a wall at a point of it. Without stone that is the shell itself.
+fn foot_at(foot: &Foot, stone: &MeshData, edge: usize, along: f32) -> f32 {
+    let (start, direction, _) = foot.wall(edge);
+    // A point on a joint can be rounded out of both pieces of stone.
+    [0.0, 0.003, -0.003]
+        .into_iter()
+        .find_map(|aside| stone_at(stone, start + direction * (along + aside)))
+        .map_or(foot.lift, |[_, low]| low)
+}
+
+/// How far the walls go into the ground where they go least.
 fn least_depth(foot: &Foot, stone: &MeshData) -> f32 {
     let mut least = f32::INFINITY;
     for edge in 0..foot.building.polygon.len() {
         let (start, direction, length) = foot.wall(edge);
         for step in 0..(length / 0.25) as usize {
-            let at = start + direction * (0.125 + step as f32 * 0.25);
-            // A point on a joint can be rounded out of both pieces of stone.
-            let low = [0.0, 0.003, -0.003]
-                .into_iter()
-                .find_map(|aside| stone_at(stone, at + direction * aside))
-                .map_or(foot.lift, |[_, low]| low);
-            least = least.min((foot.ground)(at) - low);
+            let along = 0.125 + step as f32 * 0.25;
+            let land = (foot.ground)(start + direction * along);
+            least = least.min(land - foot_at(foot, stone, edge, along));
         }
     }
     least
@@ -179,6 +184,126 @@ fn every_house_in_the_city_goes_into_its_ground() {
         let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
         assert!(shallow.is_empty(), "{profile:?} {shallow:?}");
     }
+}
+
+/// Every house that stands on the ground, with its longest wall.
+fn standing(plan: &plan::CityPlan) -> impl Iterator<Item = (&Building, usize)> {
+    let houses = plan.buildings.iter();
+    houses
+        .filter(|building| building_verticals(building).0 <= 0.1)
+        .map(|building| {
+            let level = |_: Vec2| 0.0;
+            let foot = Foot::new(building, 0.0, &level);
+            let edges = 0..building.polygon.len();
+            let longest = edges.max_by(|&a, &b| foot.wall(a).2.total_cmp(&foot.wall(b).2));
+            (building, longest.unwrap())
+        })
+}
+
+/// The ground falls three metres at once where a terrace wall meets a house,
+/// and between two of them only a narrow yard can be low. The base goes down to
+/// the low ground all the way to the edge, and so does the solid.
+#[test]
+fn a_base_goes_down_right_beside_a_terrace_wall() {
+    const LOW: f32 = -3.0;
+    let plan = plan::load();
+    let (mut asked, mut open) = (0, Vec::new());
+    for (building, edge) in standing(&plan) {
+        let level = |_: Vec2| 0.0;
+        let (start, direction, length) = Foot::new(building, 0.0, &level).wall(edge);
+        if length < 4.0 {
+            continue;
+        }
+        let cut = length * 0.37;
+        for low in [cut..f32::MAX, f32::MIN..cut, cut..cut + 1.0] {
+            let ground = |at: Vec2| {
+                let below = low.contains(&(at - start).dot(direction));
+                if below { LOW } else { 0.0 }
+            };
+            let foot = Foot::new(building, 0.0, &ground);
+            let mut stone = MeshData::default();
+            foot.draw(&mut stone, &cuts(building), [1.0; 3]);
+            let least = |stone: &MeshData| {
+                (1..(length / 0.1) as usize)
+                    .map(|step| step as f32 * 0.1)
+                    .chain([cut - 0.02, cut + 0.02])
+                    .filter(|along| {
+                        [low.start, low.end]
+                            .iter()
+                            .all(|e| (e - along).abs() > 0.01)
+                    })
+                    .map(|along| {
+                        let land = ground(start + direction * along);
+                        land - foot_at(&foot, stone, edge, along)
+                    })
+                    .fold(f32::INFINITY, f32::min)
+            };
+            // Control: with the base of the upper terrace alone it is all open.
+            assert_eq!(least(&MeshData::default()), LOW);
+            asked += 1;
+            let depths = [least(&stone), foot.depth()];
+            if depths[0] < 0.1 || !close(depths[1], LOW - BURIED) {
+                open.push((building.id.as_str(), low.start, depths));
+            }
+        }
+    }
+    let worst = open.iter().map(|o| o.2[0]).fold(f32::INFINITY, f32::min);
+    eprintln!(
+        "T2B_TERRACE asked={asked} open={} worst={worst}",
+        open.len()
+    );
+    assert!(asked > 3_000, "{asked}");
+    assert!(open.is_empty(), "{worst} {:?}", &open[..open.len().min(8)]);
+}
+
+/// A house can be the edge of a terrace itself, with the ground below it on one
+/// level and the street along its wall on another. The street decides about the
+/// base, the plaster and the windows.
+#[test]
+fn a_wall_on_a_terrace_edge_follows_the_ground_outside_it() {
+    let plan = plan::load();
+    let (mut asked, mut closed, mut wrong) = (0, 0, Vec::new());
+    for (building, edge) in standing(&plan) {
+        for outside in [-3.0, 1.0] {
+            let level = |_: Vec2| 0.0;
+            let (start, direction, length) = Foot::new(building, 0.0, &level).wall(edge);
+            let out = Foot::new(building, 0.0, &level).outward(direction);
+            let ground = |at: Vec2| {
+                let street = (at - start).dot(out) > 0.01;
+                if street { outside } else { 0.0 }
+            };
+            let foot = Foot::new(building, 0.0, &ground);
+            let mut openings = cuts(building);
+            let all = openings[edge].len();
+            foot.fit(&mut openings, None, |_| 0.0);
+            let mut stone = MeshData::default();
+            foot.draw(&mut stone, &openings, [1.0; 3]);
+
+            asked += 1;
+            closed += all - openings[edge].len();
+            let buried = (1..(length / 0.5) as usize)
+                .all(|step| foot_at(&foot, &stone, edge, step as f32 * 0.5) < outside - 0.3);
+            let clear = openings[edge]
+                .iter()
+                .filter(|o| matches!(o.kind, OpeningKind::Window { .. }))
+                .all(|window| window.min_y() - outside >= UNDER_WINDOW);
+            let right = if outside < 0.0 {
+                buried && close(foot.depth(), outside - BURIED)
+            } else {
+                clear && foot.plinth() >= outside + UNDER_PLASTER
+            };
+            if !right {
+                wrong.push((building.id.as_str(), outside));
+            }
+        }
+    }
+    eprintln!(
+        "T2B_EDGE asked={asked} closed={closed} wrong={}",
+        wrong.len()
+    );
+    assert!(asked > 2_000, "{asked}");
+    assert!(wrong.is_empty(), "{:?}", &wrong[..wrong.len().min(8)]);
+    assert!(closed > 1_000, "{closed}");
 }
 
 /// The head of a street door stays where it is drawn. The foot takes the
