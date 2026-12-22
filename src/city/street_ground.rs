@@ -288,11 +288,13 @@ impl StreetGround {
         Some(terrain(p)? + shifts.sum::<Option<f64>>()?)
     }
 
-    /// What the bank and the ramps through its kerb add to the street.
+    /// What the bank and the ramps through its kerb add to the street. The two
+    /// sides of a ramp are drops, and the line itself belongs to the bank.
     pub fn bank_y(&self, p: Xz) -> f64 {
         for ring in &self.breaks {
             let [lo, hi] = bounds(ring);
-            if (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k]) {
+            let along = lo[0] <= p[0] && p[0] <= hi[0];
+            if along && lo[1] < p[1] && p[1] < hi[1] {
                 let (foot, head) = (ring[0][0], ring[2][0]);
                 let climbed = (p[0] - foot) / (head - foot);
                 return self.margin.rise([head, p[1]]) * climbed;
