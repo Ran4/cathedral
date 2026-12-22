@@ -19,8 +19,8 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
     assert_eq!(
         water.bounds,
         Rect {
-            min: [-483., -514.5],
-            max: [-402.5, 448.]
+            min: [-483., -521.5],
+            max: [-402.5, 455.]
         }
     );
     for p in water.bounds.corners() {
@@ -29,8 +29,8 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
     for p in [
         [-483.01, -100.],
         [-402.499, -100.],
-        [-420., 448.01],
-        [-420., -514.51],
+        [-420., 455.01],
+        [-420., -521.51],
         [f64::NAN, 0.],
     ] {
         assert!(water.at(p).is_none());

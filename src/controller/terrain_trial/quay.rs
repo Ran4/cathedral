@@ -42,6 +42,14 @@ impl Keys {
     }
 }
 
+/// Where a free body is after a step, and what carries it unless it is in
+/// the air. The link is kept while the body is still over that edge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    pub at: Vec3,
+    pub on: Option<(SupportId, Option<LinkId>)>,
+}
+
 /// A finished solid. The lid names the support whose surface closes it.
 pub(crate) struct Body {
     pub id: u32,
@@ -55,6 +63,8 @@ pub(crate) struct Body {
 pub(crate) struct Ground {
     pub street: &'static StreetSurface,
     pub keys: Keys,
+    /// The supports with open water below, all others lie on solid earth.
+    pub open: Vec<SupportId>,
     pub bodies: Vec<Body>,
     /// The key of the River barrier while it is shut.
     pub gate: u32,
@@ -103,7 +113,8 @@ fn prepare(ground: &Ground) -> (CollisionWorld, g::Bindings) {
     let mut bindings = g::Bindings::new(ground.street, &world, |_| false).unwrap();
     // Open water and a real slab lie below the planks, solid earth elsewhere.
     bindings.classify(|id| {
-        if ground.street.triangles()[id as usize].support == ground.keys.wood {
+        let support = ground.street.triangles()[id as usize].support;
+        if ground.open.contains(&support) {
             g::Below::Open
         } else {
             g::Below::Solid
@@ -120,7 +131,56 @@ fn prepare(ground: &Ground) -> (CollisionWorld, g::Bindings) {
     (world, bindings)
 }
 
+/// One step of a body that may also jump, fall and land. The caller judges
+/// where it ends up. Nothing here holds it on the walk.
+pub(super) fn roam(
+    scene: &g::Scene<'_>,
+    at: Vec3,
+    delta: Vec3,
+    controller: &PlayerController,
+    foot: &mut g::Footing,
+    scratch: &mut g::Scratch,
+) -> MovementResult {
+    assert!(!controller.flying);
+    let mode = if controller.grounded {
+        g::Mode::Walk(*foot)
+    } else if controller.velocity.y > 0. {
+        g::Mode::Jump(foot.support)
+    } else {
+        g::Mode::Fall(Some(foot.support))
+    };
+    let motion = g::Motion { at, delta, mode };
+    let out = g::solve(scene, motion, scratch).unwrap_or_else(|e| panic!("{motion:?} -> {e:?}"));
+    if let Some(next) = out.footing {
+        *foot = next;
+    }
+    out.movement
+}
+
 impl Walker {
+    /// The same placement for a body that may leave the ground.
+    pub(crate) fn free(ground: &Ground, support: SupportId, xz: Vec2, gate: Gate) -> Self {
+        let mut walker = Self::on_quay(ground, support, xz, gate);
+        walker.app.world_mut().resource_mut::<Trial>().free = true;
+        walker
+    }
+
+    pub(crate) fn roam(&mut self, forward: i8, yaw: f32, jump: bool) -> Place {
+        if jump {
+            let w = self.app.world_mut();
+            let mut c = w.get_mut::<PlayerController>(self.entity).unwrap();
+            c.jump_buffer_remaining = JUMP_BUFFER_SECONDS;
+        }
+        self.advance(forward, yaw, 0.);
+        let w = self.app.world();
+        let foot = w.resource::<Trial>().foot;
+        let c = w.get::<PlayerController>(self.entity).unwrap();
+        Place {
+            at: self.position(),
+            on: c.grounded.then_some((foot.support, foot.via)),
+        }
+    }
+
     /// One placement at rest on a named support, then only wishes.
     pub(crate) fn on_quay(ground: &Ground, support: SupportId, xz: Vec2, gate: Gate) -> Self {
         let active = active_box(&gate);
@@ -148,6 +208,7 @@ impl Walker {
             active,
             foot,
             quay: Some(ground.keys),
+            free: false,
             tick: 0,
             last: None,
         });
