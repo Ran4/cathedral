@@ -44,14 +44,16 @@ fn foot_at(foot: &Foot, stone: &MeshData, edge: usize, along: f32) -> f32 {
         .map_or(foot.lift, |[_, low]| low)
 }
 
-/// How far the walls go into the ground where they go least.
+/// How far the walls go into the ground where they go least. The ground is asked for where
+/// the base does, right outside the wall. On its line, where a terrace wall ends at a
+/// house, the answer can be the other terrace.
 fn least_depth(foot: &Foot, stone: &MeshData) -> f32 {
     let mut least = f32::INFINITY;
     for edge in 0..foot.building.polygon.len() {
-        let (start, direction, length) = foot.wall(edge);
+        let (.., length) = foot.wall(edge);
         for step in 0..(length / 0.25) as usize {
             let along = 0.125 + step as f32 * 0.25;
-            let land = (foot.ground)(start + direction * along);
+            let land = foot.lift + foot.land(edge, along);
             least = least.min(land - foot_at(foot, stone, edge, along));
         }
     }
@@ -164,6 +166,36 @@ fn every_house_in_the_city_goes_into_its_ground() {
         let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
         assert!(shallow.is_empty(), "{profile:?} {shallow:?}");
     }
+}
+
+/// The counter-case for the measure above. A base that only goes as deep as the terrace
+/// under its house hangs over a street that is lower. On the line of the wall it looks
+/// deep enough.
+#[test]
+fn a_base_that_follows_its_own_terrace_hangs_over_the_street_below() {
+    const EDGE: usize = 2;
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|b| b.id == "omb_f0186").unwrap();
+    let terrace = |_: Vec2| 5.0;
+    let own = Foot::new(building, 5.0, &terrace);
+    let (start, direction, _) = own.wall(EDGE);
+    let out = own.outward(direction);
+    let street = |at: Vec2| {
+        let below = (at - start).dot(out) > 0.01;
+        if below { 2.0 } else { 5.0 }
+    };
+    let foot = Foot::new(building, 5.0, &street);
+    let drawn = |foot: &Foot| {
+        let mut stone = MeshData::default();
+        foot.draw(&mut stone, &cuts(building), [1.0; 3]);
+        stone
+    };
+    assert!(least_depth(&foot, &drawn(&foot)) >= 0.1);
+    let stone = drawn(&own);
+    let on_the_line = street(start + direction) - foot_at(&foot, &stone, EDGE, 1.0);
+    let short = least_depth(&foot, &stone);
+    assert!(on_the_line >= 0.1, "{on_the_line}");
+    assert!(short < -2.0, "{short}");
 }
 
 /// Every house that stands on the ground, with its longest wall.
