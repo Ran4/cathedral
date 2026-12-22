@@ -17,10 +17,20 @@ pub(super) const LAND: SupportId = SupportId(42);
 pub(super) const BED: SupportId = SupportId(41);
 /// Behind the sheds, where the strip of land may end.
 const BACK_X: f64 = -380.;
+/// The city's own division of its ground takes the numbers below this for
+/// patches, edges, links and pads.
+const FREE_ID: u32 = 0x4000_0000;
+pub(super) const BED_KEYS: BedKeys = BedKeys {
+    support: BED,
+    land: LAND,
+    patch: FREE_ID + 400,
+    edge: FREE_ID + 3000,
+    link: FREE_ID + 3000,
+};
 
 pub(super) fn keys(reach: Reach) -> LandingKeys {
     let n = u32::from(reach.decks()[0]);
-    let wood_edge = 100 + 2 * n;
+    let wood_edge = FREE_ID + 100 + 2 * n;
     LandingKeys {
         reach,
         wood: SupportId(100 + n),
@@ -33,6 +43,10 @@ pub(super) fn keys(reach: Reach) -> LandingKeys {
 }
 
 pub(super) fn patch(p: Platform) -> u32 {
+    FREE_ID + place(p)
+}
+
+fn place(p: Platform) -> u32 {
     match p {
         Platform::Deck(n) => 100 + u32::from(n),
         Platform::Cross(r) => 200 + u32::from(r.decks()[0]),
@@ -41,14 +55,15 @@ pub(super) fn patch(p: Platform) -> u32 {
 }
 
 pub(super) fn border(b: Border) -> u32 {
-    match b {
+    let n = match b {
         Border::Neck(n) => 200 + u32::from(n),
         Border::Elbow(r) => 300 + u32::from(r.decks()[0]),
         Border::Bank(r, i) => 400 + u32::from(r.decks()[0]) * 5 + u32::from(i),
         Border::Shed(n, i) => 500 + 3 * u32::from(n) + u32::from(i),
         Border::Berth(n) => 600 + u32::from(n),
-        Border::Rim(p, i) => 1000 + 5 * patch(p) + u32::from(i),
-    }
+        Border::Rim(p, i) => 1000 + 5 * place(p) + u32::from(i),
+    };
+    FREE_ID + n
 }
 
 pub(super) fn solid(part: Part) -> Option<SolidId> {
@@ -61,11 +76,11 @@ pub(super) fn solid(part: Part) -> Option<SolidId> {
                 .map_or(0, |(id, upper)| 2 * u64::from(id) + u64::from(upper));
             let after = u64::from(panel.after_z.unwrap_or(0));
             assert!(start < 65536 && after < 65536);
-            (u64::from(patch(p)) << 32) | (start << 16) | after
+            (u64::from(place(p)) << 32) | (start << 16) | after
         }
-        Part::Beam(p, i) => 1_000_000 + 100 * u64::from(patch(p)) + u64::from(i),
+        Part::Beam(p, i) => 1_000_000 + 100 * u64::from(place(p)) + u64::from(i),
         Part::Pile(p, i, j) => {
-            2_000_000 + 100 * u64::from(patch(p)) + 10 * u64::from(i) + u64::from(j)
+            2_000_000 + 100 * u64::from(place(p)) + 10 * u64::from(i) + u64::from(j)
         }
         Part::Abutment(r) => 100 + u64::from(r.decks()[0]),
         Part::Bank(r, i) => 200 + 5 * u64::from(r.decks()[0]) + u64::from(i),
@@ -102,13 +117,7 @@ impl Serle {
             solid_id: &solid,
         })
         .unwrap();
-        let bed = Bed::new(BedKeys {
-            support: BED,
-            land: LAND,
-            patch: 400,
-            edge: 3000,
-            link: 3000,
-        });
+        let bed = Bed::new(BED_KEYS);
         let raised = ground(Vec2::new(BANK_X as f32, 0.)) == WaterRef::SERLE.deck_y() as f32;
         let surface = lay(&quay, &bed, ground, raised);
         let sides = quay.sides(&surface).unwrap();
