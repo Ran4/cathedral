@@ -299,8 +299,10 @@ impl View {
     }
     pub(in crate::city) fn trim_roads(&self, cobbles: &mut MeshData, cut: &mut MeshData) {
         if self.is_town() {
+            let span = city::FLOOR_TEXTURE_SPAN_METERS;
+            super::land::part_roads(cobbles, cut, span);
             for paving in [cobbles, cut] {
-                self.drape(paving, city::FLOOR_TEXTURE_SPAN_METERS);
+                self.drape(paving, span);
             }
             return;
         }

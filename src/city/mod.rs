@@ -1163,9 +1163,7 @@ fn build_sites_and_roads(
     }
     #[cfg(test)]
     if let Some(view) = trial {
-        for paving in [&mut paved_sites, &mut yard_sites] {
-            view.drape(paving, FLOOR_TEXTURE_SPAN_METERS);
-        }
+        view.lay_sites(&mut paved_sites, &mut yard_sites);
     }
     spawn_batch(
         commands,

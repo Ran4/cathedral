@@ -4,7 +4,7 @@
 use super::{
     BANK_X, Site, View,
     heights::{Z, streets},
-    render::{Point, split},
+    render::{Point, emit, split},
 };
 use crate::city::{
     self, CUT_CENTRE_X, CUT_KERB_OFFSET_M, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z,
@@ -21,14 +21,15 @@ use cathedral_sim::{
     street_surface::{Pad, StreetInput, StreetSurface, SupportId},
     terrain::{Profile, Terrain},
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const YARD_ID: u32 = 0x4000_0000;
 const YARD_BLEND_M: f64 = 5.;
 const CELL_M: f64 = 4.;
 const FILL_M: f32 = 2.;
 /// The surface has a hole for every house. The soil in there lies this much
-/// lower, clear of the landings outside.
+/// lower, clear of the landings outside. A level city has no landings, and its
+/// walls end at zero, so there the soil goes on below them as it does today.
 const UNDER_HOUSES_M: f32 = 1.;
 /// Where the bank of the Cut rises, the paving gives up this much of its
 /// height. It is then below the flags and below the treads of the water
@@ -191,7 +192,137 @@ fn lines(from: f32, to: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Take away from one level layer all that another covers. The two then share
+/// their edges and never a surface, however the ground below them slopes.
+/// Returns the removed area.
+fn trim(under: &mut MeshData, over: &MeshData, uv_span: f32) -> f64 {
+    let covers = triangles(over);
+    let mut near: HashMap<[i32; 2], Vec<usize>> = HashMap::new();
+    for (i, cover) in covers.iter().enumerate() {
+        for cell in cells(cover) {
+            near.entry(cell).or_default().push(i);
+        }
+    }
+    let mut out = MeshData::default();
+    let mut removed = 0.;
+    for (triangle, ids) in triangles(under)
+        .into_iter()
+        .zip(under.indices.chunks_exact(3))
+    {
+        let squares = cells(&triangle);
+        let mut found: Vec<usize> = squares
+            .iter()
+            .filter_map(|cell| near.get(cell))
+            .flatten()
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        let mut left = vec![triangle.to_vec()];
+        for cover in found.into_iter().map(|i| covers[i]) {
+            let side = turn(cover).signum();
+            let mut next = Vec::new();
+            for whole in left {
+                let mut hidden = whole.clone();
+                let mut beside = Vec::new();
+                for k in 0..3 {
+                    let (a, b) = (cover[k], cover[(k + 1) % 3]);
+                    let (inside, outside) = split(hidden, |p| -side * turn([a, b, p]));
+                    hidden = inside;
+                    beside.push(outside);
+                }
+                let area: f64 = (2..hidden.len())
+                    .map(|i| turn([hidden[0], hidden[i - 1], hidden[i]]).abs() * 0.5)
+                    .sum();
+                // A cover that only touches it must not divide it.
+                if area < 1e-6 {
+                    next.push(whole);
+                } else {
+                    removed += area;
+                    next.extend(beside.into_iter().filter(|piece| piece.len() > 2));
+                }
+            }
+            left = next;
+        }
+        let y = under.positions[ids[0] as usize][1];
+        for piece in left {
+            emit(&mut out, &piece, y, uv_span);
+        }
+    }
+    *under = out;
+    removed
+}
+
+/// The streets that cross the Cut run on their cobbles as far as its kerbs, and
+/// the dry bed goes on between them, as in the outlines of the terrain mesh. It
+/// ends with the Cut itself, and a street round its end is whole. Today's city
+/// draws both ribbons through each other at one height.
+pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f32) {
+    let half = f64::from(CUT_KERB_OFFSET_M - city::CUT_KERB_WIDTH_M * 0.5);
+    let centre = f64::from(CUT_CENTRE_X);
+    let city = plan::load();
+    let road = city.roads.iter().find(|road| road.tier == "cut");
+    let ends = road
+        .expect("the Cut")
+        .points
+        .iter()
+        .map(|p| f64::from(p[1]));
+    let bounds = [
+        [centre - half, centre + half],
+        [
+            ends.clone().fold(f64::INFINITY, f64::min),
+            ends.fold(f64::NEG_INFINITY, f64::max),
+        ],
+    ];
+    let mut bed = MeshData::default();
+    for (triangle, ids) in triangles(cut).into_iter().zip(cut.indices.chunks_exact(3)) {
+        let mut inside = triangle.to_vec();
+        for (k, [low, high]) in bounds.into_iter().enumerate() {
+            inside = split(inside, |p| low - p[k]).0;
+            inside = split(inside, |p| p[k] - high).0;
+        }
+        emit(
+            &mut bed,
+            &inside,
+            cut.positions[ids[0] as usize][1],
+            uv_span,
+        );
+    }
+    let street = trim(cobbles, &bed, uv_span);
+    let dry = trim(cut, cobbles, uv_span);
+    eprintln!("M2_LAYERS cobbles={street:.1} cut={dry:.1} m2");
+}
+
+/// The triangles of a level layer.
+fn triangles(data: &MeshData) -> Vec<[Point; 3]> {
+    data.indices
+        .chunks_exact(3)
+        .map(|t| {
+            [t[0], t[1], t[2]].map(|i| {
+                let [x, _, z] = data.positions[i as usize].map(f64::from);
+                [x, z]
+            })
+        })
+        .collect()
+}
+
 impl View {
+    /// Squares and yards, which today's city draws at the same height. Which of
+    /// them is seen where they overlap is then left to the rounding of each
+    /// triangle. Here the yard keeps the ground they share. Nothing happens on
+    /// the River street.
+    pub(in crate::city) fn lay_sites(&self, squares: &mut MeshData, yards: &mut MeshData) {
+        if !self.is_town() {
+            return;
+        }
+        let span = city::FLOOR_TEXTURE_SPAN_METERS;
+        let removed = trim(squares, yards, span);
+        eprintln!("M2_LAYERS squares={removed:.1} m2");
+        for paving in [squares, yards] {
+            self.drape(paving, span);
+        }
+    }
+
     /// Upright on the regional ground. The small levels at the doors would
     /// only make its shading uneven.
     fn normal(&self, x: f32, z: f32) -> Vec3 {
@@ -258,6 +389,7 @@ impl View {
         let city = plan::load();
         let church = city.buildings.iter().find(|b| b.id == "named_lanthorn");
         let church = &church.expect("the Lanthorn").polygon;
+        let level = self.site().profile == Profile::Flat;
         // The land outside the plan has its points on the same lines.
         let mut xs = lines(GROUND_MIN_X, GROUND_MAX_X);
         xs.retain(|&x| x > BANK_X);
@@ -279,7 +411,7 @@ impl View {
                 {
                     continue;
                 }
-                let drop = if beyond || city::point_in_polygon(middle, church) {
+                let drop = if beyond || level || city::point_in_polygon(middle, church) {
                     y
                 } else {
                     y - UNDER_HOUSES_M
@@ -350,6 +482,9 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
 
         // Without its bank a level city is level, beside the ramps too.
         if profile == Profile::Flat {
+            let lowest = town.soil(-0.035, 9.);
+            let lowest = lowest.positions.iter().map(|p| p[1]).fold(0., f32::min);
+            assert!(lowest > -0.036, "light comes in below the walls: {lowest}");
             let level = |p: Point| {
                 let at = Vec2::new(p[0] as f32, p[1] as f32);
                 Some(f64::from(town.terrain(at)[0]))
@@ -409,6 +544,89 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     }
     // The heights do not change the plan.
     assert!(plans.iter().all(|a| (a - plans[0]).abs() < 1.), "{plans:?}");
+}
+
+/// Two stones at one height tear each other apart in the picture, and which of
+/// them wins can change with every build.
+#[test]
+fn two_pavings_never_share_their_ground() {
+    const STEP_M: f64 = 0.5;
+    /// The points of a grid that lie in a layer, this far inside its triangles.
+    fn within(layer: &MeshData, margin: f64) -> HashSet<[i32; 2]> {
+        let mut found = HashSet::new();
+        for triangle in triangles(layer) {
+            let area = turn(triangle);
+            if area == 0. {
+                continue;
+            }
+            let ends = |k: usize| {
+                let all = triangle.map(|p| p[k] / STEP_M);
+                let low = all.into_iter().fold(f64::INFINITY, f64::min);
+                let high = all.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                low.floor() as i32..=high.ceil() as i32
+            };
+            for i in ends(0) {
+                for j in ends(1) {
+                    let p = [i, j].map(|n| (f64::from(n) + 0.137) * STEP_M);
+                    let inside = (0..3).all(|k| {
+                        let (a, b) = (triangle[k], triangle[(k + 1) % 3]);
+                        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+                        turn([a, b, p]) * area.signum() > margin * length
+                    });
+                    if inside {
+                        found.insert([i, j]);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    let city = plan::load();
+    let span = city::FLOOR_TEXTURE_SPAN_METERS;
+    let (mut squares, mut yards) = (MeshData::default(), MeshData::default());
+    let (mut cobbles, mut cut) = (MeshData::default(), MeshData::default());
+    for site in city.sites.iter().filter(|s| s.id != "lanthorn_precinct") {
+        let layer = match site.kind.as_str() {
+            "square" | "monument" | "precinct" => &mut squares,
+            _ => &mut yards,
+        };
+        city::add_polygon_surface(layer, &site.polygon, 0.012, span);
+    }
+    for road in &city.roads {
+        let layer = if road.tier == "cut" {
+            &mut cut
+        } else {
+            &mut cobbles
+        };
+        city::add_road_ribbon(layer, road, 0.024);
+    }
+    let shared =
+        |a: &MeshData, b: &MeshData| within(a, 0.001).intersection(&within(b, 0.001)).count();
+    // The same question finds the fault in the layers as they are today.
+    let before = [shared(&squares, &yards), shared(&cobbles, &cut)];
+    assert!(before[0] > 4_000 && before[1] > 2_500, "{before:?}");
+    let sites = &within(&squares, 0.001) | &within(&yards, 0.001);
+    let roads = &within(&cobbles, 0.001) | &within(&cut, 0.001);
+
+    trim(&mut squares, &yards, span);
+    part_roads(&mut cobbles, &mut cut, span);
+    let after = [shared(&squares, &yards), shared(&cobbles, &cut)];
+    eprintln!("M2_LAYERS points before={before:?} after={after:?}");
+    assert_eq!(after, [0; 2]);
+    // Every paved place is still paved.
+    let left = |a: &MeshData, b: &MeshData| &within(a, -0.001) | &within(b, -0.001);
+    assert_eq!(sites.difference(&left(&squares, &yards)).count(), 0);
+    assert_eq!(roads.difference(&left(&cobbles, &cut)).count(), 0);
+
+    // Below the River Cartway, round the end of the Cut and on Maren's Green.
+    let paved = |layer: &MeshData, at: Point| {
+        within(layer, 0.).contains(&at.map(|v| (v / STEP_M).round() as i32))
+    };
+    assert!(paved(&cobbles, [-221., -87.5]) && !paved(&cut, [-221., -87.5]));
+    assert!(paved(&cut, [-213.5, -87.5]) && !paved(&cobbles, [-213.5, -87.5]));
+    assert!(paved(&cobbles, [-213.5, 327.]) && !paved(&cut, [-213.5, 327.]));
+    assert!(paved(&yards, [-186., -243.5]) && !paved(&squares, [-186., -243.5]));
 }
 
 /// The trial steps are drawn where the soil has been left out. What is filled
