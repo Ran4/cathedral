@@ -46,10 +46,13 @@ const OPEN_M: f32 = 0.35;
 /// The stones along its sides: how wide, how far in over the treads, how far over the
 /// slope, how tall and about how long.
 const STRING_M: f64 = 0.30;
-const INTO_M: f64 = 0.06;
+const INTO_M: f64 = 0.05;
 const STRING_OVER_M: f32 = 0.13;
 const STRING_TALL_M: f32 = 0.55;
 const STRING_LONG_M: f64 = 1.2;
+/// Behind every joint is dark stone, so much lower and farther in.
+const SUNK_M: f64 = 0.012;
+const DARK: [f32; 3] = [0.45; 3];
 /// About how wide one stone is in a row beside a stair.
 const SHOULDER_M: f64 = 1.1;
 /// A tread that falls to one side has level solids no wider than this. No solid has the
@@ -385,7 +388,6 @@ fn joints([lo, hi]: Xz, n: usize, part: &str, row: usize) -> Vec<f64> {
 /// The stones of one flight.
 fn draw_treads(mesh: &mut MeshData, number: usize, flight: &Flight, axis: &Axis) {
     const JOINT_M: f64 = 0.004;
-    const SUNK_M: f32 = 0.012;
     const LONG_M: f64 = 1.26;
     let stair = flight.stair;
     let (long, steps) = (stair.length(), stair.steps);
@@ -418,17 +420,17 @@ fn draw_treads(mesh: &mut MeshData, number: usize, flight: &Flight, axis: &Axis)
         let before = places().map(|side| height(step.saturating_sub(1), side));
         let below = before.fold(f32::INFINITY, f32::min) - 0.10;
         let tall = top(middle) - below;
-        // Dark stone behind the joints, below the lowest dip in the top.
+        // The dark stone lies below the lowest dip in the top.
         let dip = |side: f64| {
             let part = ((side - left) / (right - left)) as f32;
             top(left) + (top(right) - top(left)) * part - top(side)
         };
-        let sunk = SUNK_M + places().map(dip).fold(0.0, f32::max);
-        mesh.set_brush([0.45; 3]);
+        let sunk = SUNK_M as f32 + places().map(dip).fold(0.0, f32::max);
+        mesh.set_brush(DARK);
         stone(
             mesh,
             axis,
-            [reach[0] + f64::from(SUNK_M), reach[1]],
+            [reach[0] + SUNK_M, reach[1]],
             across,
             tall,
             |_, side, up| if up { top(side) - sunk } else { below },
@@ -471,22 +473,37 @@ fn string(mesh: &mut MeshData, row: usize, flight: &Flight, axis: &Axis, k: usiz
     let long = stair.length();
     let count = (long / STRING_LONG_M).round().max(1.0) as usize;
     let along = joints([0.0, long], count, "string", row);
+    let edge = |s: f64| stair.reach((s / long).clamp(0.0, 1.0))[k];
+    let sides = |s: f64| match k {
+        0 => [edge(s) + INTO_M - STRING_M, edge(s) + INTO_M],
+        _ => [edge(s) - INTO_M, edge(s) - INTO_M + STRING_M],
+    };
+    let y = |s: f64, _: f64, up: bool| {
+        let y = flight.slope((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
+        if up { y } else { y - STRING_TALL_M }
+    };
+    mesh.set_brush(DARK);
+    let whole = [SUNK_M, long - SUNK_M];
+    fitted(
+        mesh,
+        axis,
+        whole,
+        STRING_TALL_M,
+        |s| farther_in(sides(s)),
+        |s, part, up| y(s, part, up) - SUNK_M as f32,
+    );
     for (i, reach) in along.windows(2).enumerate() {
         let shade = 0.70 + 0.10 * grain("string shade", row, i) as f32;
         mesh.set_brush([shade; 3]);
-        let edge = |s: f64| stair.reach((s / long).clamp(0.0, 1.0))[k];
-        let sides = |s: f64| match k {
-            0 => [edge(s) + INTO_M - STRING_M, edge(s) + INTO_M],
-            _ => [edge(s) - INTO_M, edge(s) - INTO_M + STRING_M],
-        };
-        let y = |s: f64, _: f64, up: bool| {
-            let y = flight.slope((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
-            if up { y } else { y - STRING_TALL_M }
-        };
         let reach = [reach[0] + 0.003, reach[1] - 0.003];
         fitted(mesh, axis, reach, STRING_TALL_M, sides, y);
     }
     mesh.reset_brush();
+}
+
+/// Between two lines, but behind the stone that goes from one to the other.
+fn farther_in([left, right]: Xz) -> Xz {
+    [left + SUNK_M, right - SUNK_M]
 }
 
 /// The stones of one row beside a stair, each from below the street to its own level.
@@ -524,6 +541,19 @@ fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(
         let top = row.top(i) as f32;
         let bottom = beside.into_iter().fold(top, f32::min) - BELOW_M;
         out.solids.push((outline, [bottom, top]));
+        let tall = top + PAVING_M - bottom;
+        let y = |_: f64, _: f64, up: bool| if up { bottom + tall } else { bottom };
+        // On to the next one, so that nobody sees through between the two.
+        let dark = [reach[0] + SUNK_M, (reach[1] + SUNK_M).min(long - SUNK_M)];
+        mesh.set_brush(DARK);
+        fitted(
+            mesh,
+            &axis,
+            dark,
+            tall,
+            |s| farther_in(sides(s)),
+            |s, part, up| y(s, part, up) - SUNK_M as f32,
+        );
         let place = number * 16 + i as usize;
         let count = (((r0 - l0 + r1 - l1) * 0.5) / SHOULDER_M).round().max(1.0) as usize;
         let parts = joints([0.0, 1.0], count, "shoulder", place);
@@ -531,13 +561,11 @@ fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(
             let shade = 0.70 + 0.10 * grain("shoulder shade", place, k) as f32;
             mesh.set_brush([shade; 3]);
             let reach = [reach[0] + 0.003, reach[1] - 0.003];
-            let tall = top + PAVING_M - bottom;
             let between = |s: f64| {
                 let ([left, right], [a, b]) = (sides(s), [part[0], part[1]]);
                 let wide = right - left;
                 [left + wide * a + 0.003, left + wide * b - 0.003]
             };
-            let y = |_: f64, _: f64, up: bool| if up { bottom + tall } else { bottom };
             fitted(mesh, &axis, reach, tall, between, y);
         }
     }
