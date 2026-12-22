@@ -254,8 +254,8 @@ impl YardStair<'_> {
     /// Where the two posts stand that carry the landing. A terrace wall can run under its
     /// edge. They then stand farther in, where the street is whole around both.
     pub fn posts(&self, ground: Ground, shift: f32) -> [Vec2; 2] {
-        /// Half a wall and half a post, with a little room.
-        const CLEAR_M: f32 = 0.35;
+        /// Half a wall and half a post, with room for a hand.
+        const CLEAR_M: f32 = 0.40;
         const STEP_M: f32 = 0.4;
         let feet = |out: f32| POSTS.map(|along| self.at(along + shift, out));
         let ways = [self.direction, -self.direction, self.normal, -self.normal];
