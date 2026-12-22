@@ -29,10 +29,9 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let batches = [masonry(), scaffold()];
-    #[cfg(test)]
     let batches = batches.map(|mut batch| {
         let lift = trial.map_or(0., |view| view.church());
         super::terrain_trial::parcels::shift(&mut batch, 0, lift);

@@ -69,7 +69,7 @@ fn spawn(
     roads: Res<CobbleRoadNetwork>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     commands.spawn((
         Name::new("Three-Curb dung heap and shovel"),
@@ -90,12 +90,7 @@ fn spawn(
         commands.spawn((
             Name::new("Three-Curb shovel marks"),
             Smear(i),
-            Mesh3d(meshes.add(model::smear(
-                i,
-                &roads,
-                #[cfg(test)]
-                trial.as_deref(),
-            ))),
+            Mesh3d(meshes.add(model::smear(i, &roads, trial.as_deref()))),
             MeshMaterial3d(dirt.clone()),
             NotShadowCaster,
             Visibility::Hidden,
@@ -108,7 +103,7 @@ fn place(
     mut pile: Query<(&mut Transform, &mut Visibility), With<Heap>>,
     mut marks: Query<(&Smear, &mut Visibility), Without<Heap>>,
     mut last: Local<Option<usize>>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let now = court(clock.as_deref());
     if now == *last {
@@ -119,7 +114,6 @@ fn place(
         if let Some(i) = now {
             let Court { at, yaw, .. } = COURTS[i];
             let floor = YARD;
-            #[cfg(test)]
             let floor = floor + trial.as_ref().map_or(0., |view| view.ground(at));
             *transform =
                 Transform::from_xyz(at.x, floor, at.y).with_rotation(Quat::from_rotation_y(yaw));

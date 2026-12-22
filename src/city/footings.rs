@@ -7,8 +7,8 @@
 //! has no lifts, and nothing changes there.
 
 use super::{
-    Building, FacadeOpening, MeshData, OpeningKind, add_oriented_box, building_verticals,
-    gate_fires, grime_shade, plan,
+    BOTTOM_RAIL, Building, FacadeOpening, MeshData, OpeningKind, RAIL_HALF, add_oriented_box,
+    building_verticals, gate_fires, grime_shade, plan,
 };
 use bevy::prelude::*;
 
@@ -197,6 +197,16 @@ impl<'a> Foot<'a> {
     pub fn plinth(&self) -> f32 {
         let lands = self.walls.iter().flatten().map(|[_, land]| *land);
         lands.fold(PLINTH, |top, land| top.max(land + UNDER_PLASTER))
+    }
+
+    /// The middle of the lowest beam of a timber frame, over the edge of the stone. In the
+    /// level city a line of plaster shows between the two. On a hill the beam covers it.
+    pub fn bottom_rail(&self) -> f32 {
+        if self.lift == 0.0 {
+            BOTTOM_RAIL
+        } else {
+            RAIL_HALF - 0.01
+        }
     }
 
     /// The bottom of the whole base, for the solid.

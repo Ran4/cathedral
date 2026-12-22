@@ -85,12 +85,11 @@ impl Perches {
         plan: &CityPlan,
         timber: &mut MeshData,
         iron: &mut MeshData,
-        #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+        trial: Option<&super::terrain_trial::View>,
     ) -> Self {
         // Gaunt House's door is outside the passage. Give the recess its
         // own barrel in the existing static batches, tight to the long wall.
         let cask = GAUNT_BASE;
-        #[cfg(test)]
         let cask = cask + Vec3::Y * trial.map_or(0., |view| view.ground(cask.xz()));
         add_barrel(timber, iron, cask);
         let stage = plan
@@ -103,7 +102,6 @@ impl Perches {
             Vec2::from_array(stage.size),
         );
         let boards = Vec3::new(platform.min.x + 0.6, STAGE, platform.max.y - 0.6);
-        #[cfg(test)]
         let boards = boards + Vec3::Y * trial.map_or(0., |view| view.ground(stage.position.into()));
         Self {
             spots: vec![

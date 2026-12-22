@@ -14,7 +14,7 @@ use super::super::{
 };
 use super::{
     Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, SupportId,
-    WallFault, WallFit, WallInput, WallPlan, Xz,
+    WallFault, WallFit, WallInput, WallPlan, Xz, entrance::Seat,
 };
 use crate::controller::CollisionWorld;
 
@@ -70,6 +70,39 @@ fn request(gate: Gate) -> GateRequest {
     }
 }
 
+/// The middle of every gate and the lift of its two towers, which is one.
+fn levels(lift: &dyn Fn(&str) -> f32) -> Result<Vec<(Xz, f32)>, WallFault> {
+    let level = |gate: Gate| {
+        let lifts: Vec<f32> = gate.tower_ids().iter().map(|&id| lift(id)).collect();
+        if lifts.iter().any(|&y| y != lifts[0]) {
+            return Err(WallFault::InvalidGate(gate));
+        }
+        Ok((gate.center(), lifts[0]))
+    };
+    Gate::ALL.into_iter().map(level).collect()
+}
+
+/// The level ground that each gate needs below its towers and leaves, for a city
+/// where the terrain slopes there. It is as high as the floor of the towers.
+pub(in crate::city) fn yards(
+    city: &CityPlan,
+    lift: &dyn Fn(&str) -> f32,
+) -> Result<Vec<Seat>, WallFault> {
+    let levels = levels(lift)?;
+    let requests = Gate::ALL.map(request);
+    let input = WallInput {
+        city,
+        gates: &requests,
+        ring: false,
+        solid_id: &key,
+    };
+    let plan = super::plan(&input, |at| {
+        let (_, y) = levels.iter().find(|(center, _)| *center == at)?;
+        Some([f64::from(*y), 0., 0.])
+    })?;
+    Ok(plan.gates.into_iter().map(|gate| gate.seat).collect())
+}
+
 /// Seat the ring by the two questions of the private city: the ground at a
 /// point and the lift of a building. A gate takes the lift of its own towers,
 /// so its store and leaves keep their places between them.
@@ -78,14 +111,7 @@ pub(in crate::city) fn ring(
     ground: &dyn Fn(Vec2) -> f32,
     lift: &dyn Fn(&str) -> f32,
 ) -> Result<WallPlan, WallFault> {
-    let mut seats = Vec::new();
-    for gate in Gate::ALL {
-        let lifts: Vec<f32> = gate.tower_ids().iter().map(|&id| lift(id)).collect();
-        if lifts.iter().any(|&y| y != lifts[0]) {
-            return Err(WallFault::InvalidGate(gate));
-        }
-        seats.push((gate.center(), lifts[0]));
-    }
+    let seats = levels(lift)?;
     let requests = Gate::ALL.map(request);
     let input = WallInput {
         city,

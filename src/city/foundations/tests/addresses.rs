@@ -1,56 +1,11 @@
 use super::*;
-use city::{
-    OpeningKind,
-    home_doors::{Builder, tests::threshold},
-    street_ground::SPACING_M,
-};
+use city::{OpeningKind, home_doors::tests::threshold, street_ground::SPACING_M};
 use std::collections::BTreeMap;
 use street::{Boundary, EdgeKind, EdgeRef, Profile, StreetInput, StreetSurface};
 
-/// Use the actual door choice and hash from the unlifted building, before
-/// the public API receives its copy of the opening. No substitute nav graph.
-pub(super) static CUTS: LazyLock<BTreeMap<usize, StreetDoor>> = LazyLock::new(|| {
-    let profile = city::cut_margin_profile(&CITY);
-    let edges = city::door_edges();
-    let mut homes = Builder::new(Some(&NAV));
-    let mut by_node = BTreeMap::new();
-    for b in &CITY.buildings {
-        let (base, eave) = city::building_verticals(b);
-        let edge = edges.get(&b.id).copied().filter(|_| base <= 0.1);
-        let mut cuts = city::plan_facade_openings(b, edge, base, eave);
-        homes.mark(b, &mut cuts, &profile);
-        let Some(edge) = edge else { continue };
-        let Some(cut) = cuts[edge]
-            .iter()
-            .find(|c| matches!(c.kind, OpeningKind::Door | OpeningKind::HomeDoor))
-        else {
-            continue;
-        };
-        let address = NAV.door(&b.id).unwrap();
-        assert_eq!(edge, address.edge);
-        assert_eq!(cut.hash, city::stable_hash(&b.id));
-        let home = cut.kind == OpeningKind::HomeDoor;
-        use bevy::prelude::Vec2;
-        let a = Vec2::from_array(b.polygon[edge]);
-        let next = Vec2::from_array(b.polygon[(edge + 1) % b.polygon.len()]);
-        let dir = (next - a).normalize();
-        let out = Vec2::new(dir.y, -dir.x) * city::plan::signed_area(&b.polygon).signum();
-        let sample = a + dir * cut.along + out * 0.3;
-        let local_rise = profile.ground_lift(sample.x, sample.y);
-        let d = StreetDoor {
-            edge,
-            along: cut.along,
-            bottom: cut.min_y(),
-            width: cut.width,
-            height: cut.height,
-            local_rise,
-            home,
-            minimum: [1.45, 0.],
-        };
-        assert!(by_node.insert(address.node, d).is_none());
-    }
-    by_node
-});
+/// The actual doors of the unlifted houses. No substitute nav graph.
+pub(super) static CUTS: LazyLock<BTreeMap<usize, StreetDoor>> =
+    LazyLock::new(|| city_street::doors(&CITY, &NAV));
 
 fn trial(
     id: &str,

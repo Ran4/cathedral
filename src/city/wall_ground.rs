@@ -10,6 +10,10 @@
 //! WallPlan::tower_chains supplies the local partition where the curtain
 //! enters a gate tower, before the host adds street and material seams.
 
+// The game stands the ring on ground that runs on beneath it. Welding it to the cut edge
+// of a street is only tested.
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
 mod entrance;
 mod gear;
 mod mesh;

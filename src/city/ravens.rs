@@ -193,15 +193,9 @@ fn forage(yard: Yard, rank: usize, elapsed: f32, duration: f32) -> Pose {
     }
 }
 
-fn pose(
-    clock: &WorldClockState,
-    index: usize,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
-) -> Pose {
+fn pose(clock: &WorldClockState, index: usize, trial: Option<&super::terrain_trial::View>) -> Pose {
     let seat = ROOST + Vec3::X * SEATS[index];
-    #[cfg(test)]
     let church = Vec3::Y * trial.map_or(0., |view| view.church());
-    #[cfg(test)]
     let seat = seat + church;
     // Use seconds at 1×. Cycling the debug speed cannot relocate a bird.
     // Compress the entire routine together for very short debug days.
@@ -231,7 +225,6 @@ fn pose(
     } else {
         index
     };
-    #[cfg(test)]
     let ground = Vec3::Y * trial.map_or(0., |view| view.ground(yard.landing(rank).xz()));
     let lag = |i: usize| i as f32 * 0.53;
     let out = since_bell(Office::Dayspring)
@@ -244,7 +237,6 @@ fn pose(
     }
     if out >= duration && back <= 0.0 {
         let bird = forage(yard, rank, out - duration, out - duration - back);
-        #[cfg(test)]
         let bird = Pose {
             feet: bird.feet + ground,
             ..bird
@@ -256,7 +248,6 @@ fn pose(
     let line = yard.route(seat, rank);
     // The seat is up already. The church stands on the highest ground, so its
     // lift takes the waypoints clear of every roof.
-    #[cfg(test)]
     let line = {
         let mut line = line;
         for (_, at) in &mut line[2..5] {
@@ -325,17 +316,12 @@ fn animate(
     batch: Single<&Mesh3d, With<Ravens>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut scratch: Local<BatchScratch>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let (camera, view) = *camera;
     let clock = clock.as_deref().copied().unwrap_or_default();
     for i in 0..SEATS.len() {
-        let bird = pose(
-            &clock,
-            i,
-            #[cfg(test)]
-            trial.as_deref(),
-        );
+        let bird = pose(&clock, i, trial.as_deref());
         let distance = camera.translation().distance_squared(bird.feet);
         if distance <= DRAW_M * DRAW_M
             && view.intersects_sphere(
