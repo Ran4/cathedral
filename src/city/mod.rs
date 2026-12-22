@@ -13,8 +13,6 @@ mod cats;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
-#[cfg(test)]
-mod fixture_support;
 mod footings;
 #[cfg(test)]
 mod foundations;
@@ -51,7 +49,7 @@ mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 #[cfg(test)]
-mod terrain_binding;
+mod terrace_wall;
 #[cfg(test)]
 mod terrain_mesh;
 #[cfg(test)]
@@ -472,10 +470,6 @@ fn build_city(
         #[cfg(test)]
         trial,
     );
-    #[cfg(test)]
-    if let Some(view) = trial {
-        view.spawn_ground(&mut commands, &mut meshes, &city_materials);
-    }
     let city_nav = engine.as_ref().and_then(|engine| engine.navigation());
     #[cfg(test)]
     let city_nav = trial.map(|v| &v.nav).or(city_nav);
@@ -679,19 +673,24 @@ fn build_city(
     #[cfg(test)]
     let walled = walled
         || trial.is_some_and(|view| {
-            if view.is_town() {
-                wall_ground::stand::build(
-                    &mut commands,
-                    &mut meshes,
-                    &city_meshes,
-                    &city_materials,
-                    &plan,
-                    &mut collision_world,
-                    &ground,
-                    &lift,
-                );
-            }
-            view.is_town()
+            wall_ground::stand::build(
+                &mut commands,
+                &mut meshes,
+                &city_meshes,
+                &city_materials,
+                &plan,
+                &mut collision_world,
+                &ground,
+                &lift,
+            );
+            terrace_wall::trial::build(
+                &mut commands,
+                &mut meshes,
+                &city_materials,
+                &mut collision_world,
+                &|at| ground(at) + view.bank(at),
+            );
+            true
         });
     if !walled {
         build_fortifications(
@@ -700,8 +699,6 @@ fn build_city(
             &city_materials,
             &plan,
             &mut collision_world,
-            #[cfg(test)]
-            trial,
         );
     }
     gate_fires::spawn(
@@ -1040,9 +1037,7 @@ fn build_ground_context(
     // In the whole-town view the land ends at the bank, and the wharf owner's
     // bed, wharves and water take the place of everything beyond it.
     #[cfg(test)]
-    let serle = trial
-        .filter(|view| view.is_town())
-        .map(|view| quay_ground::Serle::new(&|at| view.terrain(at)[0]));
+    let serle = trial.map(|view| quay_ground::Serle::new(&|at| view.terrain(at)[0]));
     #[cfg(test)]
     let west = serle.as_ref().map_or(west, |_| terrain_trial::BANK_X);
     spawn_batch(
@@ -1264,18 +1259,16 @@ fn build_buildings(
         }
 
         #[cfg(test)]
-        let parcel = trial
-            .and_then(|view| view.lift(&building.id))
-            .map(|height| {
-                terrain_trial::parcels::Parcel::begin(
-                    height,
-                    &walls,
-                    &roofs,
-                    [&windows, &rooms, &doors, &frames, &timber_frames],
-                    chimney_anchors.len(),
-                    &shutters,
-                )
-            });
+        let parcel = trial.map(|view| {
+            terrain_trial::parcels::Parcel::begin(
+                view.town_lift(&building.id),
+                &walls,
+                &roofs,
+                [&windows, &rooms, &doors, &frames, &timber_frames],
+                chimney_anchors.len(),
+                &shutters,
+            )
+        });
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
@@ -1412,7 +1405,7 @@ fn build_buildings(
         foot.settle_rooms(&mut rooms, first_room);
         candles.record(building, base_y, &windows);
         // Keep local floor, opening, glazing and collider classification intact.
-        // Collision preparation owns the corresponding physical lift.
+        // The solids are lifted by themselves below.
         #[cfg(test)]
         if let Some(parcel) = parcel {
             parcel.finish(
@@ -1505,10 +1498,6 @@ fn build_buildings(
         doors,
         "Ombreval doors",
     );
-    #[cfg(test)]
-    if let Some(view) = trial {
-        view.fit_leaves(&mut homes);
-    }
     homes.spawn(commands, meshes, &materials.door_timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
@@ -3500,7 +3489,7 @@ fn build_named_details(
     build_ropewalk(commands, meshes, materials, ground);
     let level_kerb = true;
     #[cfg(test)]
-    let level_kerb = match trial.filter(|view| view.is_town()) {
+    let level_kerb = match trial {
         Some(view) => {
             view.build_cut(commands, mesh_assets, materials, plan, collision_world);
             false
@@ -3520,7 +3509,7 @@ fn build_named_details(
     );
     let wharves = true;
     #[cfg(test)]
-    let wharves = wharves && !trial.is_some_and(|view| view.is_town());
+    let wharves = wharves && trial.is_none();
     if wharves {
         build_wharf_cranes(commands, meshes, materials);
     }
@@ -6627,8 +6616,6 @@ fn build_street_props_for(
     door_edges: &HashMap<String, usize>,
     #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) -> Vec<Vec2> {
-    #[cfg(test)]
-    let mut anchors = terrain_trial::props::Props::default();
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
     commands.insert_resource(cats::build_perches(
@@ -6719,9 +6706,7 @@ fn build_street_props_for(
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             #[cfg(test)]
-            let lift = trial.map_or(lift, |view| {
-                anchors.resolve(view, &building.id, edge_index, spot_hash, position2, lift)
-            });
+            let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
             let position = Vec3::new(position2.x, lift, position2.y);
             perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
             match spot_hash % 4 {
@@ -6789,10 +6774,6 @@ fn build_street_props_for(
             }
             placed += 1;
         }
-    }
-    #[cfg(test)]
-    if let Some(view) = trial {
-        anchors.check(view);
     }
 
     spawn_batch(
@@ -7057,7 +7038,8 @@ fn build_shopfront_awnings(
             );
         }
         #[cfg(test)]
-        if let Some(lift) = trial.and_then(|v| v.lift(&building.id)) {
+        if let Some(view) = trial {
+            let lift = view.town_lift(&building.id);
             terrain_trial::parcels::shift(&mut canvas, first as usize, lift);
             terrain_trial::parcels::shift(&mut battens, batten_start, lift);
         }
@@ -7412,20 +7394,10 @@ fn build_open_balconies(
                     hash,
                 );
                 #[cfg(test)]
-                if let Some(view) = trial
-                    && let Some(lift) = view.lift(&building.id)
-                {
+                if let Some(view) = trial {
+                    let lift = view.town_lift(&building.id);
                     terrain_trial::parcels::shift(&mut timber, timber_start, lift);
-                    collision_world.trial_lift(solids, view.town_lift(&building.id));
-                    if hash == 0xd70d_17e0 && !view.is_town() {
-                        assert_eq!((building.id.as_str(), edge_index), ("omb_f0082", 2));
-                        assert_eq!(view.site().balcony_lift, lift);
-                        eprintln!(
-                            "M2_BALCONY node=1032 key={hash:#x} floor={floor} datum={lift} top={} solid={:#x}",
-                            deck_top + lift,
-                            terrain_trial::BALCONY
-                        );
-                    }
+                    collision_world.trial_lift(solids, lift);
                 }
                 placed.push((
                     floor,
@@ -8367,7 +8339,6 @@ fn build_fortifications(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
-    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     for (start, end) in plan
         .wall_polygon_xz
@@ -8469,14 +8440,7 @@ fn build_fortifications(
         );
     }
 
-    build_gatehouses(
-        commands,
-        meshes,
-        materials,
-        collision_world,
-        #[cfg(test)]
-        trial,
-    );
+    build_gatehouses(commands, meshes, materials, collision_world);
     gates::spawn_gate_mechanisms(
         commands,
         &meshes.cube,
@@ -8599,7 +8563,6 @@ fn build_gatehouses(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
-    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
     let houses = [
         (
@@ -8624,26 +8587,12 @@ fn build_gatehouses(
         ),
     ];
     for (name, center, size) in houses {
-        #[cfg(test)]
-        let visual = if let Some(view) = trial
-            && name == "River Gate upper store"
-        {
-            assert_eq!(
-                view.site().store.bottom_y,
-                center.y - size.y * 0.5 + view.site().gate.bottom_y
-            );
-            center + Vec3::Y * view.site().gate.bottom_y
-        } else {
-            center
-        };
-        #[cfg(not(test))]
-        let visual = center;
-        spawn_box_named(commands, meshes, &materials.limestone, visual, size, name);
+        spawn_box_named(commands, meshes, &materials.limestone, center, size, name);
         spawn_mesh_named(
             commands,
             &meshes.pyramid,
             &materials.slate,
-            Transform::from_translation(visual + Vec3::Y * 5.7).with_scale(Vec3::new(
+            Transform::from_translation(center + Vec3::Y * 5.7).with_scale(Vec3::new(
                 size.x * 0.72,
                 3.2,
                 size.z * 0.72,

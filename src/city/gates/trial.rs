@@ -7,7 +7,7 @@ use crate::city::terrain_trial::{GateState, View};
 pub(super) struct RiverSocket;
 
 pub(in crate::city) fn place(world: &mut World) {
-    let gate = world.resource::<View>().site().gate;
+    let gate = world.resource::<View>().river.gate;
     assert!(!world.resource::<GateRuntime>().initialized);
     let mut matched = [false; 2];
     for (leaf, mut tx) in world.query::<(&GateLeaf, &mut Transform)>().iter_mut(world) {
@@ -55,7 +55,7 @@ pub(in crate::city) fn place(world: &mut World) {
 
 pub(in crate::city) fn read(world: &mut World, propagated: bool) -> GateState {
     let view = world.resource::<View>();
-    let gate = view.site().gate;
+    let gate = view.river.gate;
     let closed = view.closed;
     let clock = *world.resource::<WorldClockState>();
     assert!(clock.present);
