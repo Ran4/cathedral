@@ -188,6 +188,25 @@ fn a_stair_tells_its_corners_and_its_treads() {
     assert!((wide.at(0.5, 1.5) - 1.5).abs() < 1e-9);
 }
 
+/// The street at the head of the great stair, right before the church. The nets once let it
+/// rise and fall by 0.30 m there.
+#[test]
+fn the_great_stair_ends_on_level_ground() {
+    let across = |z: f64| {
+        let tops = (-35..=35).map(|x| sample([f64::from(x) * 0.1, z])[0]);
+        tops.fold([f64::MAX, f64::MIN], |[low, high], y| {
+            [low.min(y), high.max(y)]
+        })
+    };
+    let head = stairs().iter().find(|stair| stair.head[0].abs() < 0.1);
+    let [_, z] = head.unwrap().head;
+    let [low, high] = across(z - 0.3);
+    assert!(29.95 < low && high < 30.05, "{low} {high}");
+    // Control: a line across the street at its foot is not level.
+    let [low, high] = across(180.0);
+    assert!(high - low > 0.1, "{low} {high}");
+}
+
 /// Every step is one that people walk up, and both ends of a flight meet the street,
 /// or a landing that does. One goes up to the side of another.
 #[test]

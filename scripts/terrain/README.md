@@ -23,7 +23,12 @@ uv run --script scripts/terrain/make_city_ground.py DESIGN --check
 
 It takes about four minutes, or twenty when other work fills the machine; then set
 `OPENBLAS_NUM_THREADS=2`. In the end it says how far the open ground is from the design
-and where most. Never edit the four files by hand.
+and where most. Never edit the four files by hand. That takes 6 GB of memory, so nothing
+else may run beside it.
+
+After a small change, say to the level of one place, `--around X,Z` finds the ground anew
+within 12 m of it and keeps every other control to the millimetre. That takes 20 seconds
+and 1 GB.
 
 `stairs.tsv` is a source beside them, a row for every flight or landing: a point on its
 foot and one on its head, the number of steps (none for a landing), how far each end
