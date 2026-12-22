@@ -10,7 +10,7 @@ use bevy::{ecs::system::SystemParam, math::DVec2, prelude::*};
 use cathedral_sim::terrain::{Profile, Terrain};
 use cathedral_sim::{
     EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane,
-    terrain::{Stair, stairs},
+    terrain::{Shoulder, Stair, shoulders, stairs},
 };
 
 /// The two cities have the same houses and streets on the same plan. A run plays in
@@ -72,6 +72,8 @@ struct Hill {
     street: Box<Street>,
     /// The stairs, each in the box around it.
     stairs: Vec<(Rect, &'static Stair)>,
+    /// The rows of stone beside them, in the same way.
+    shoulders: Vec<(Rect, &'static Shoulder)>,
     floors: [Floor; HOUSES.len()],
 }
 
@@ -120,15 +122,17 @@ impl Ground {
             y: street(door.into()),
             low,
         });
-        let around = |stair: &'static Stair| {
-            let corners = stair.outline().map(|p| DVec2::from(p).as_vec2());
-            let [a, b, c, d] = corners;
+        let around = |outline: [[f64; 2]; 4]| {
+            let [a, b, c, d] = outline.map(|p| DVec2::from(p).as_vec2());
             let plan = Rect::from_corners(a, b).union(Rect::from_corners(c, d));
-            (plan.inflate(0.1), stair)
+            plan.inflate(0.1)
         };
+        let stairs = stairs().iter().map(|s| (around(s.outline()), s));
+        let shoulders = shoulders().iter().map(|row| (around(row.outline), row));
         Self(Some(Arc::new(Hill {
             street: Box::new(street),
-            stairs: stairs().iter().map(around).collect(),
+            stairs: stairs.collect(),
+            shoulders: shoulders.collect(),
             floors,
         })))
     }
@@ -146,8 +150,12 @@ impl Ground {
 
     /// The top of the tread at a point, for what lies on a stair. A body walks at `y`.
     pub fn tread(&self, plan: Vec2) -> Option<f32> {
-        let stair = self.0.as_ref()?.stair(plan)?;
-        Some(stair.tread(plan.as_dvec2().to_array()) as f32)
+        let hill = self.0.as_ref()?;
+        let (stair, p) = (hill.stair(plan)?, plan.as_dvec2().to_array());
+        // The treads follow the street at both ends, as the slope does.
+        let [along, side] = stair.local(p);
+        let over = f64::from(hill.walk(plan)) - stair.at(along / stair.length(), side);
+        Some((stair.tread(p) + over) as f32)
     }
 
     /// A place in the game that is written down by its height over the street.
@@ -169,6 +177,16 @@ impl Ground {
         SimVec3 { y, ..at }
     }
 
+    /// The same for the player, who can have got up on the stones beside a stair.
+    pub fn raise_player(&self, at: SimVec3) -> SimVec3 {
+        let up = self.raise(at);
+        let hill = self.0.as_ref();
+        match hill.and_then(|hill| hill.stone(at.as_vec3().xz())) {
+            Some(stone) => up.with_y(up.y.max(stone + WALK_Y)),
+            None => up,
+        }
+    }
+
     /// A place of the drawn city, for the sim.
     pub fn lower(&self, at: SimVec3) -> SimVec3 {
         let Some(hill) = &self.0 else { return at };
@@ -179,13 +197,12 @@ impl Ground {
         };
         match hill.floor(plan) {
             Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
-            _ => {
-                let at = over(hill.walk(plan));
-                // Who climbs the stone itself is up to a step and a half off that slope, and
-                // is in the street all the same.
-                let climbs = (at.y - WALK_Y).abs() < 0.35 && hill.stair(plan).is_some();
-                if climbs { at.with_y(WALK_Y) } else { at }
-            }
+            // Who climbs a stair is up to a step and a half off its slope, and is in the
+            // street all the same. So is who stands on the stones beside it.
+            _ => match hill.stone(plan) {
+                Some(stone) if (at.y - stone - WALK_Y).abs() < 0.35 => at.with_y(WALK_Y),
+                _ => over(hill.walk(plan)),
+            },
         }
     }
 
@@ -298,12 +315,31 @@ impl Hill {
         })
     }
 
-    /// The height that a body walks at. A stair is a slope to it, from the street below
-    /// to the street above, so that nobody jerks from tread to tread or at the ends.
+    /// The stone that somebody can stand on at a point: the slope of a stair, or the top of
+    /// a row beside one. Only the player gets up on those, so `walk` leaves them out.
+    fn stone(&self, plan: Vec2) -> Option<f64> {
+        if let Some(stair) = self.stair(plan) {
+            return Some(f64::from(self.slope(stair, plan, true)));
+        }
+        let p = plan.as_dvec2().to_array();
+        let mut rows = self.shoulders.iter();
+        let row = rows.find(|(around, row)| around.contains(plan) && row.holds(p));
+        row.map(|(_, row)| row.height(p))
+    }
+
+    /// The height that a body walks at.
     fn walk(&self, plan: Vec2) -> f32 {
-        let Some(stair) = self.stair(plan) else {
-            return (self.street)(plan);
-        };
+        match self.stair(plan) {
+            Some(stair) => self.slope(stair, plan, true),
+            None => (self.street)(plan),
+        }
+    }
+
+    /// A stair is a slope to a body, from the street below to the street above, so that
+    /// nobody jerks from tread to tread or at the ends. One can end at the side of another,
+    /// and then it `joins` the slope of that one. Two can meet so at their corners, so the
+    /// other one asks for the street alone.
+    fn slope(&self, stair: &Stair, plan: Vec2, joins: bool) -> f32 {
         let [along, side] = stair.local(plan.as_dvec2().to_array());
         let share = along / stair.length();
         if stair.steps == 0 {
@@ -319,6 +355,9 @@ impl Hill {
             let next = DVec2::from(stair.place(stair.length() * share + past, side)).as_vec2();
             let street = match self.stair(next) {
                 Some(landing) if landing.steps == 0 => landing.heights[0][0],
+                Some(other) if joins && !std::ptr::eq(other, stair) => {
+                    f64::from(self.slope(other, next, false))
+                }
                 _ => f64::from((self.street)(next)),
             };
             if (street - own).abs() < 0.4 {
@@ -476,6 +515,32 @@ mod tests {
         println!("LIV_STAIRS jerk={jerk:.3?} off the stone={off:.3?}");
         assert!(jerk.0 < 0.03, "{jerk:?}");
         assert!(off.0 < 0.35, "{off:?}");
+    }
+
+    /// Who stands on a stone beside a stair is in the street, and a load puts them back on
+    /// top of it.
+    #[test]
+    fn the_stones_beside_a_stair_are_street_too() {
+        let ground = Ground::of(City::Terraces);
+        let mut asked = 0;
+        for row in shoulders() {
+            let [a, b, c, d] = row.outline.map(DVec2::from);
+            for stone in 0..row.stones {
+                let share = (f64::from(stone) + 0.5) / f64::from(row.stones);
+                let middle = a.lerp(b, share).midpoint(d.lerp(c, share));
+                if ground.tread(middle.as_vec2()).is_some() {
+                    continue;
+                }
+                let body = at(middle.x, row.top(stone) + WALK_Y, middle.y);
+                let level = ground.lower(body);
+                assert_eq!(level.y, WALK_Y, "{body:?}");
+                let back = ground.raise_player(level);
+                assert!((back.y - body.y).abs() < 1e-4, "{body:?}");
+                asked += 1;
+            }
+        }
+        println!("LIV_SHOULDERS rows={} stones={asked}", shoulders().len());
+        assert!(asked > 200, "{asked}");
     }
 
     /// Everybody up in a house is on its own floor, and on the stairs down from it

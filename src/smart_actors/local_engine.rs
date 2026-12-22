@@ -1172,7 +1172,7 @@ impl LocalEngine {
     /// loses to the save.
     fn send_restored(&self, engine: &Engine, host: HostSave) {
         let player = &engine.world().characters[&engine.config().player_id];
-        let at = self.ground.raise(player.position_m());
+        let at = self.ground.raise_player(player.position_m());
         match Position::new(at.x as f32, at.y as f32, at.z as f32) {
             Ok(position_m) => self.send(BridgeEvent::Restored {
                 position_m,
