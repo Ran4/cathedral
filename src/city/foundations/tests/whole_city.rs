@@ -450,10 +450,10 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
                         widest = widest.max(joint);
                         assert_eq!(pad.world_y, seat.landing_y, "{id}");
                         match finish(&p, &s, &[]) {
-                            Ok(f) => {
-                                open_doorway(&p, &f);
-                                "ok".to_owned()
-                            }
+                            Ok(f) => match open_doorway(&p, &f) {
+                                Ok(()) => "ok".to_owned(),
+                                Err(e) => e,
+                            },
                             Err(e) if e.fault == Fault::GroundTooHigh => {
                                 refused.insert(id);
                                 let [limit, y] = e.comparison.unwrap();
@@ -543,25 +543,84 @@ fn every_house_on_a_and_b_gets_a_level_or_a_named_refusal() {
 }
 
 /// A lowered door reaches the street through the base of its wall. The base
-/// must be open between the jambs and closed right beside them.
-pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) {
+/// must be open between the jambs and closed right beside them, for the five
+/// centimetres that the stone is wider. The street builder may divide the wall
+/// there at any corner of the plot, so measure the wall and count no parts.
+pub(super) fn open_doorway(p: &FoundationPlan, f: &FoundationFit) -> Result<(), String> {
     if p.pads[0].world_y >= p.shell_world[0] - 1e-6 {
-        return;
+        return Ok(());
     }
     let door = p.pads[0].door.unwrap();
-    let mut beside = 0;
+    let jamb = f64::from(door.opening.width) * 0.5;
+    let stone = jamb + 0.05;
+    let strips = [[-jamb, jamb], [-stone, -jamb], [jamb, stone]];
+    let mut base = [0.; 3];
     for face in &f.faces {
         let line = p.boundaries.iter().find(|b| b.key == face.key).unwrap();
         if line.edge != Some(door.opening.edge) {
             continue;
         }
-        let [a, b] = face.foot.map(geometry::xz);
-        let middle = geometry::sub(geometry::lerp(a, b, 0.5), door.center);
-        let across = geometry::len(middle);
-        assert!(across > 0.67, "{} {across}", p.building);
-        beside += usize::from(across < 0.725);
+        let [a, b] = face
+            .foot
+            .map(|v| geometry::cross(door.out, geometry::sub(geometry::xz(v), door.center)));
+        for (metres, [from, to]) in base.iter_mut().zip(strips) {
+            *metres += (a.max(b).min(to) - a.min(b).max(from)).max(0.);
+        }
     }
-    assert_eq!(beside, 2, "{}", p.building);
+    let wanted = [0., 0.05, 0.05];
+    if base.iter().zip(wanted).all(|(m, w)| (m - w).abs() < 1e-3) {
+        return Ok(());
+    }
+    let [across, left, right] = base;
+    Err(format!(
+        "doorway: {across:.4} m of base across it, {left:.4} and {right:.4} beside it"
+    ))
+}
+
+/// At this door the street builder divides one of the two strips in three.
+#[test]
+fn a_base_across_a_lowered_door_or_missing_beside_it_is_found() {
+    let terrain = Terrain::new(GroundProfile::A).unwrap();
+    let seats = town(&drafts(&LOTS, terrain), &RULES, terrain, &[]);
+    let at = LOTS
+        .iter()
+        .position(|l| l.building.id == "named_moorings_4")
+        .unwrap();
+    let p = LOTS[at].seated(&seats[at], terrain).unwrap();
+    let good = finish(&p, &try_street(&p, |q| terrain.sample(q)).unwrap(), &[]).unwrap();
+    assert_eq!(open_doorway(&p, &good), Ok(()));
+
+    let door = p.pads[0].door.unwrap();
+    let front = p
+        .boundaries
+        .iter()
+        .find(|b| b.edge == Some(door.opening.edge))
+        .unwrap();
+    let across = |v| geometry::cross(door.out, geometry::sub(geometry::xz(v), door.center));
+    let beside: Vec<_> = (0..good.faces.len())
+        .filter(|&i| {
+            let face = &good.faces[i];
+            let [a, b] = face.foot.map(across);
+            face.key == front.key && (0.675..0.725).contains(&((a + b) * 0.5).abs())
+        })
+        .collect();
+    assert_eq!(beside.len(), 4);
+    for &i in &beside {
+        let mut open = good.clone();
+        open.faces.remove(i);
+        assert!(open_doorway(&p, &open).is_err());
+    }
+    // One of the same parts, moved in front of the door.
+    let mut face = good.faces[beside[0]].clone();
+    let [a, b] = face.foot.map(across);
+    let shift = (a + b) * 0.5;
+    for v in &mut face.foot {
+        v[0] += (door.out[1] * shift) as f32;
+        v[2] -= (door.out[0] * shift) as f32;
+    }
+    let mut shut = good;
+    shut.faces.push(face);
+    assert!(open_doorway(&p, &shut).is_err());
 }
 
 #[test]
@@ -673,7 +732,7 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
         })
         .unwrap();
         let f = finish(&p, &s, &[]).unwrap_or_else(|e| panic!("{e}"));
-        open_doorway(&p, &f);
+        open_doorway(&p, &f).unwrap_or_else(|e| panic!("{id} {e}"));
         done.push((id, new.landing_y - new.datum_y, high, -low));
     }
     assert_eq!(

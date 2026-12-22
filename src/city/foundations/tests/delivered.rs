@@ -251,10 +251,13 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
             widest = widest.max(under_the_stone(&p.pads[0], &s));
 
             let outcome = match finish_on(p, &s, &chains, &[]) {
-                Ok(f) => {
-                    open_doorway(p, &f);
-                    "ok".to_owned()
-                }
+                Ok(f) => match open_doorway(p, &f) {
+                    Ok(()) => "ok".to_owned(),
+                    Err(e) => {
+                        other.push(format!("{id} {e}"));
+                        e
+                    }
+                },
                 Err(e) if e.fault == Fault::GroundTooHigh => {
                     refused.insert(id);
                     let [limit, y] = e.comparison.unwrap();
