@@ -3496,7 +3496,18 @@ fn build_named_details(
         lift,
     );
     build_ropewalk(commands, meshes, materials, ground);
-    build_kerb(commands, mesh_assets, materials, plan, collision_world);
+    let level_kerb = true;
+    #[cfg(test)]
+    let level_kerb = match trial.filter(|view| view.is_town()) {
+        Some(view) => {
+            view.build_cut(commands, mesh_assets, materials, plan, collision_world);
+            false
+        }
+        None => level_kerb,
+    };
+    if level_kerb {
+        build_kerb(commands, mesh_assets, materials, plan, collision_world);
+    }
     build_osanne_stall(
         commands,
         meshes,

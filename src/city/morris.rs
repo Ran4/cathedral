@@ -76,7 +76,7 @@ fn spawn(
 ) {
     let flag = centre();
     #[cfg(test)]
-    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.ground(flag.xz()));
+    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
     let matte = materials.add(StandardMaterial {
         perceptual_roughness: 0.91,
         reflectance: 0.18,
@@ -143,7 +143,7 @@ fn play(
     let position = due.map_or([None; 18], |p| games::position(p.game, p.stage));
     let flag = centre();
     #[cfg(test)]
-    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.ground(flag.xz()));
+    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
     for (man, mut transform, mut visibility) in &mut men {
         if let Some(point) = position[man.0] {
             transform.translation = flag + point.offset();

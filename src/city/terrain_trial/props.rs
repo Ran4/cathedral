@@ -52,7 +52,7 @@ impl Props {
         local: f32,
     ) -> f32 {
         if view.is_town() {
-            return view.ground(at) + local;
+            return view.ground(at) + view.bank(at);
         }
         let xz = at.to_array().map(f64::from);
         let (node, mount) = if view.house(id).is_some() {
