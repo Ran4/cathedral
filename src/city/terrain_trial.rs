@@ -22,7 +22,7 @@ mod row;
 mod seats;
 
 pub(super) use heights::BANK_X;
-pub(super) use light::light;
+pub(super) use light::{light, wall_bottom};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Scope {

@@ -595,6 +595,10 @@ fn private_street_host() {
     );
     let lit = input::lit();
     assert!(lit.is_none() || town, "the light is for a whole city");
+    assert!(
+        lit != Some(input::Lit::Grounded) || wanted == "N-stad",
+        "on a hill the houses have stone of their own below the walls"
+    );
     let lanterns = input::lanterns();
     assert!(
         lanterns.is_none() || wanted == "N-stad",

@@ -23,6 +23,11 @@ const WALLS: [&str; 5] = [
 /// The slopes above them, by what they are laid with.
 const ROOFS: [&str; 3] = ["Clay-tiled roofs", "Slate roofs", "Thatch roofs"];
 
+/// How far the walls go down below the base of a house if they are to meet the
+/// soil. Today they end at the base, and the soil lies 3.5 cm lower. Against a
+/// dark wall nobody sees that. Below a wall in the sun it is a black line.
+const REACH_M: f32 = 0.05;
+
 /// Winds every triangle the way its own normals point. Nothing is moved.
 /// Returns the area that was turned and the whole area, in square metres.
 fn turn(mesh: &mut MeshData) -> [f64; 2] {
@@ -46,7 +51,7 @@ pub(in crate::city) fn light(mut data: MeshData, name: &str) -> MeshData {
     let wanted = match input::lit() {
         None => false,
         Some(Lit::Walls) => WALLS.contains(&name),
-        Some(Lit::Houses) => WALLS.contains(&name) || ROOFS.contains(&name),
+        Some(Lit::Houses | Lit::Grounded) => WALLS.contains(&name) || ROOFS.contains(&name),
         Some(Lit::All) => true,
     };
     if wanted {
@@ -54,6 +59,66 @@ pub(in crate::city) fn light(mut data: MeshData, name: &str) -> MeshData {
         eprintln!("M2_LIGHT {name} turned={turned:.0} of {all:.0} m2");
     }
     data
+}
+
+/// Where the wall of a house or of one storey begins, from its base and from
+/// the base of the whole shell.
+pub(in crate::city) fn wall_bottom(bottom: f32, shell: f32) -> f32 {
+    begins(input::lit(), bottom, shell)
+}
+
+/// A storey goes on from the one below it, and a shell over a street has no
+/// soil to meet.
+fn begins(lit: Option<Lit>, bottom: f32, shell: f32) -> f32 {
+    if lit == Some(Lit::Grounded) && bottom == shell && shell < 0.1 {
+        bottom - REACH_M
+    } else {
+        bottom
+    }
+}
+
+/// The walls close the gap all the way round, below the doors too, and are
+/// otherwise as large as they were.
+#[test]
+fn walls_can_go_down_into_the_soil() {
+    use crate::city::{FacadeOpening, OpeningKind, add_extruded_walls, plan};
+    // As `build_ground_context` lays it.
+    const SOIL_Y: f32 = -0.035;
+    for house in &plan::load().buildings {
+        let ring = house.polygon.iter().map(|&p| Vec2::from_array(p));
+        let sides = ring.clone().zip(ring.cycle().skip(1));
+        let sides: Vec<f32> = sides.map(|(a, b)| a.distance(b)).collect();
+        let doors: Vec<Vec<_>> = sides
+            .iter()
+            .map(|&side| {
+                let door = FacadeOpening {
+                    along: side * 0.5,
+                    center_y: 1.05,
+                    width: 1.,
+                    height: 2.1,
+                    hash: 0,
+                    kind: OpeningKind::Door,
+                };
+                Vec::from_iter((side > 1.5).then_some(door))
+            })
+            .collect();
+        let shell = |bottom: f32| {
+            let mut walls = MeshData::default();
+            add_extruded_walls(&mut walls, &house.polygon, bottom, 6., 0., &doors, None);
+            let low = walls.positions.iter().map(|p| p[1]).fold(6., f32::min);
+            (low, turn(&mut walls)[1])
+        };
+        // Walls that are only wound right are the counter-case.
+        let (gap, today) = shell(begins(Some(Lit::Houses), 0., 0.));
+        let (foot, deep) = shell(begins(Some(Lit::Grounded), 0., 0.));
+        assert!(foot < SOIL_Y && SOIL_Y < gap, "{} {foot} {gap}", house.id);
+        let round = f64::from(sides.iter().sum::<f32>());
+        let more = deep - today - round * f64::from(REACH_M);
+        assert!(more.abs() < 0.02, "{} {more} m2", house.id);
+    }
+    let grounded = |bottom: f32, shell: f32| begins(Some(Lit::Grounded), bottom, shell);
+    assert_eq!([grounded(3., 0.), grounded(4.25, 4.25)], [3., 4.25]);
+    assert_eq!(begins(None, 0., 0.), 0.);
 }
 
 #[test]
