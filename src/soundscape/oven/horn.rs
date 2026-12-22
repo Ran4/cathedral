@@ -80,6 +80,7 @@ fn play(
     activity: Option<Res<AudioActivity>>,
     mut sources: ResMut<Assets<AudioSource>>,
     mut horn: Local<Horn>,
+    land: Land,
 ) {
     if loads.read().count() > 0 {
         for entity in &playing {
@@ -91,10 +92,11 @@ fn play(
     let Some(call) = horn.crossing(clock.as_deref()) else {
         return;
     };
+    let oven = land.over(COMMON_OVEN);
     if *fire == OvenFire::Cold
         || !player
             .single()
-            .is_ok_and(|p| p.translation.distance_squared(COMMON_OVEN) <= CARRY_M * CARRY_M)
+            .is_ok_and(|p| p.translation.distance_squared(oven) <= CARRY_M * CARRY_M)
     {
         return;
     }
@@ -125,7 +127,7 @@ fn play(
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(CARRY_M))
             .with_volume(Volume::Linear(current_gain)),
-        Transform::from_translation(COMMON_OVEN),
+        Transform::from_translation(oven),
     ));
 }
 

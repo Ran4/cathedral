@@ -11,6 +11,8 @@
 
 use bevy::prelude::*;
 
+use crate::ground::Land;
+
 /// Lamp glow reaches this far; well under the chandelier's 23 m so the light
 /// budget stays sane with four posts to a square.
 const LAMP_LIGHT_RANGE_M: f32 = 18.0;
@@ -53,6 +55,7 @@ pub struct LampAssets {
 #[allow(clippy::too_many_arguments)]
 pub fn sync_lamp_props(
     mut commands: Commands,
+    land: Land,
     lamps: Res<CityLamps>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -95,7 +98,7 @@ pub fn sync_lamp_props(
         let head_mesh = meshes.add(Cuboid::new(0.30, 0.36, 0.30));
         let cap_mesh = meshes.add(Cuboid::new(0.38, 0.06, 0.38));
         for (index, lamp) in lamps.lamps.iter().enumerate() {
-            let base = Vec3::new(lamp.position.x, 0.0, lamp.position.z);
+            let base = land.over(lamp.position.with_y(0.0));
             commands
                 .spawn((
                     Name::new(format!("Street lamp: {}", lamp.square)),

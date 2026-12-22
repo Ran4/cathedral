@@ -48,11 +48,9 @@ fn escort_positions(world: &cathedral_sim::World) -> impl Iterator<Item = Vec2> 
 pub(super) struct Shutters(BTreeMap<(i32, i32), Vec<Pair>>);
 
 impl Shutters {
-    #[cfg(test)]
     pub(super) fn trial_starts(&self) -> BTreeMap<(i32, i32), usize> {
         self.0.iter().map(|(&k, v)| (k, v.len())).collect()
     }
-    #[cfg(test)]
     pub(super) fn trial_lift(&mut self, before: &BTreeMap<(i32, i32), usize>, lift: f32) {
         for (k, v) in &mut self.0 {
             let first = before.get(k).copied().unwrap_or_default();

@@ -14,7 +14,6 @@ use cathedral_sim::Office;
 
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 
-#[cfg(test)]
 pub(super) mod trial;
 
 const STONE_MIN_Z: f32 = 82.5;
@@ -319,7 +318,7 @@ pub(super) fn animate_gate_mechanisms(
     mut leaves: Query<(&GateLeaf, &mut Transform), Without<RiverGateBar>>,
     mut bars: Query<&mut Transform, (With<RiverGateBar>, Without<GateLeaf>)>,
     mut barriers: Query<(&GateBarrier, &mut DynamicBarrier)>,
-    #[cfg(test)] view: Option<Res<super::terrain_trial::View>>,
+    view: Option<Res<super::terrain_trial::View>>,
 ) {
     let sample = clock.as_deref().and_then(|clock| {
         clock.present.then_some(ClockSample {
@@ -357,7 +356,6 @@ pub(super) fn animate_gate_mechanisms(
     for mut transform in &mut bars {
         let y = RIVER_BAR_LOCKED_Y
             + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * runtime.river_bar.value;
-        #[cfg(test)]
         let y = if let Some(view) = view.as_deref() {
             let bar = view.river.gate.bar.unwrap();
             match runtime.river_bar.value {
@@ -608,7 +606,6 @@ fn spawn_box(
 ) {
     commands.spawn((
         Name::new(name),
-        #[cfg(test)]
         trial::RiverSocket,
         Mesh3d(cube.clone()),
         MeshMaterial3d(material.clone()),

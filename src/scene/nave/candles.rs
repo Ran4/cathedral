@@ -2,7 +2,6 @@
 //! the ivory wax visible against the next crown when the fire goes out.
 
 use super::Group;
-#[cfg(test)]
 use crate::scene::Fabric;
 use crate::scene::{CathedralMaterials, CathedralMeshes, spawn_cylinder};
 use bevy::{light::NotShadowCaster, mesh::VertexAttributeValues, prelude::*};
@@ -100,7 +99,6 @@ impl CrownMeshes {
                 MeshMaterial3d(surface.clone()),
                 at,
                 NotShadowCaster,
-                #[cfg(test)]
                 Fabric,
             ));
         }
@@ -110,7 +108,6 @@ impl CrownMeshes {
             MeshMaterial3d(material.candle.clone()),
             at,
             NotShadowCaster,
-            #[cfg(test)]
             Fabric,
         ));
     }
@@ -139,7 +136,6 @@ pub(in crate::scene) fn altar_candle(
         MeshMaterial3d(material.candle.clone()),
         Transform::from_translation(at).with_scale(Vec3::new(0.115, 0.19, 0.115)),
         NotShadowCaster,
-        #[cfg(test)]
         Fabric,
     ));
     commands.spawn((
@@ -153,7 +149,6 @@ pub(in crate::scene) fn altar_candle(
             ..default()
         },
         Transform::from_translation(at),
-        #[cfg(test)]
         Fabric,
     ));
 }

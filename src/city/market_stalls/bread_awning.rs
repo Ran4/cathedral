@@ -57,13 +57,12 @@ pub(in crate::city) fn install(app: &mut App) {
     );
 }
 
-fn bounce(#[cfg(test)] lift: f32) -> impl Bundle {
+fn bounce(lift: f32) -> impl Bundle {
     // Keep the canvas's hard sun shadow. Approximate the diffuse return
     // from its pale underside at the open, eastern edge. Even the highest
     // ray points down. The far edge falls short of the provisions pitch.
     let x = CENTRE.x + 1.8;
     let y = height(x, CENTRE.y).unwrap() - 0.02;
-    #[cfg(test)]
     let y = y + lift;
     (
         Name::new("Daylight reflected by the bread awning"),
@@ -116,12 +115,10 @@ pub(in crate::city) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
-    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&crate::city::terrain_trial::View>,
 ) {
     let (cloth, foot) = (cloth_pose(), Vec3::new(CENTRE.x, 0., CENTRE.y));
-    #[cfg(test)]
     let lift = trial.map_or(0., |view| view.ground(CENTRE));
-    #[cfg(test)]
     let (cloth, foot) = (
         cloth.with_translation(cloth.translation + Vec3::Y * lift),
         foot + Vec3::Y * lift,
@@ -142,10 +139,7 @@ pub(in crate::city) fn spawn(
         Transform::from_translation(foot),
         "Bread awning poles",
     );
-    commands.spawn(bounce(
-        #[cfg(test)]
-        lift,
-    ));
+    commands.spawn(bounce(lift));
 }
 
 #[cfg(test)]

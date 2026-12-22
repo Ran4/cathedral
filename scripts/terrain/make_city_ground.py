@@ -329,8 +329,10 @@ class Ground:
         self.nets = np.frombuffer(raw[:size], "<i2").reshape(NETS, -1)
         packed = np.frombuffer(raw[size:], "u1").reshape(shape[0], -1)
         self.label = np.stack([packed >> (2 * k) & 3 for k in range(4)], 2).reshape(shape)
-        lines = (directory / "edges.tsv").read_text().splitlines()[1:]
-        self.edges = [[tuple(map(float, p.split(","))) for p in line.split("\t")] for line in lines]
+        read = lambda name: [[tuple(map(float, p.split(","))) for p in line.split("\t")]
+                             for line in (directory / name).read_text().splitlines()[1:]]
+        # Where the ground steps, and what is built there: a stair opens a wall.
+        self.edges, self.walls = read("edges.tsv"), read("walls.tsv")
         self.seen = Seen(self.edges, lo, shape)
 
     def net(self, x, z):

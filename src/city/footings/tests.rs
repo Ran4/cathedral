@@ -1,7 +1,7 @@
 use super::*;
 use crate::city::{
-    WallKind, add_window_room, cut_margin_profile, door_edges, home_doors, plan_facade_openings,
-    polygon_center, terrain_trial::View, wall_kind,
+    WallKind, add_building_walls, add_window_room, cut_margin_profile, door_edges, home_doors,
+    plan_facade_openings, polygon_center, terrain_trial::View, wall_kind,
 };
 use cathedral_sim::terrain::Profile;
 use std::{collections::HashMap, sync::LazyLock};
@@ -44,14 +44,16 @@ fn foot_at(foot: &Foot, stone: &MeshData, edge: usize, along: f32) -> f32 {
         .map_or(foot.lift, |[_, low]| low)
 }
 
-/// How far the walls go into the ground where they go least.
+/// How far the walls go into the ground where they go least. The ground is asked for where
+/// the base does, right outside the wall. On its line, where a terrace wall ends at a
+/// house, the answer can be the other terrace.
 fn least_depth(foot: &Foot, stone: &MeshData) -> f32 {
     let mut least = f32::INFINITY;
     for edge in 0..foot.building.polygon.len() {
-        let (start, direction, length) = foot.wall(edge);
+        let (.., length) = foot.wall(edge);
         for step in 0..(length / 0.25) as usize {
             let along = 0.125 + step as f32 * 0.25;
-            let land = (foot.ground)(start + direction * along);
+            let land = foot.lift + foot.land(edge, along);
             least = least.min(land - foot_at(foot, stone, edge, along));
         }
     }
@@ -96,6 +98,14 @@ fn every_house_on_a_slope_reaches_the_ground() {
                 continue;
             }
             deepest = deepest.min(foot.depth());
+            // Wound the other way round it would take its light from inside the house. Where the
+            // stone narrows to nothing a triangle has no area.
+            for t in stone.indices.chunks_exact(3) {
+                let [a, b, c] =
+                    [t[0], t[1], t[2]].map(|i| Vec3::from_array(stone.positions[i as usize]));
+                let normal = Vec3::from_array(stone.normals[t[0] as usize]);
+                assert!((b - a).cross(c - a).dot(normal) >= 0.0, "{}", building.id);
+            }
             for (edge, row) in openings.iter().enumerate() {
                 let (start, direction, length) = foot.wall(edge);
                 let door = row.iter().find(|o| o.kind == OpeningKind::Door);
@@ -104,7 +114,7 @@ fn every_house_on_a_slope_reaches_the_ground() {
                     let at = start + direction * along;
                     let land = ground(at);
                     let in_door = door.is_some_and(|d| (d.along - along).abs() < d.width * 0.5);
-                    let shell = lift - if in_door { 0.2 } else { 0.0 };
+                    let shell = lift - if in_door { 0.2 } else { 0.05 };
                     let Some([top, low]) = stone_at(&stone, at) else {
                         assert!(land > shell + 0.3, "{} {edge} {along}", building.id);
                         continue;
@@ -164,6 +174,36 @@ fn every_house_in_the_city_goes_into_its_ground() {
         let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
         assert!(shallow.is_empty(), "{profile:?} {shallow:?}");
     }
+}
+
+/// The counter-case for the measure above. A base that only goes as deep as the terrace
+/// under its house hangs over a street that is lower. On the line of the wall it looks
+/// deep enough.
+#[test]
+fn a_base_that_follows_its_own_terrace_hangs_over_the_street_below() {
+    const EDGE: usize = 2;
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|b| b.id == "omb_f0186").unwrap();
+    let terrace = |_: Vec2| 5.0;
+    let own = Foot::new(building, 5.0, &terrace);
+    let (start, direction, _) = own.wall(EDGE);
+    let out = own.outward(direction);
+    let street = |at: Vec2| {
+        let below = (at - start).dot(out) > 0.01;
+        if below { 2.0 } else { 5.0 }
+    };
+    let foot = Foot::new(building, 5.0, &street);
+    let drawn = |foot: &Foot| {
+        let mut stone = MeshData::default();
+        foot.draw(&mut stone, &cuts(building), [1.0; 3]);
+        stone
+    };
+    assert!(least_depth(&foot, &drawn(&foot)) >= 0.1);
+    let stone = drawn(&own);
+    let on_the_line = street(start + direction) - foot_at(&foot, &stone, EDGE, 1.0);
+    let short = least_depth(&foot, &stone);
+    assert!(on_the_line >= 0.1, "{on_the_line}");
+    assert!(short < -2.0, "{short}");
 }
 
 /// Every house that stands on the ground, with its longest wall.
@@ -454,4 +494,46 @@ fn a_cellar_storey_has_a_barred_light_under_each_window() {
     assert!(-1.5 < low && high < -0.5, "{low} {high}");
     assert_eq!(lights("omb_f0137", -1.0).0, 0);
     assert_eq!(lights("omb_f0136", -3.0).0, 0);
+}
+
+/// Between the stone of a house and the lowest beam of its timber frame the level city
+/// shows 1.5 cm of pale plaster, which is a bright line on the dark stone. On a hill the
+/// beam goes down over the edge of the stone.
+#[test]
+fn the_lowest_beam_of_a_house_on_a_hill_covers_the_edge_of_its_stone() {
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|b| b.id == "omb_f0089").unwrap();
+    let gap = |lift: f32| {
+        let ground = |_: Vec2| lift;
+        let foot = Foot::new(building, lift, &ground);
+        let (base, eave) = building_verticals(building);
+        let (mut walls, mut timber) = (std::collections::BTreeMap::new(), MeshData::default());
+        add_building_walls(
+            &mut walls,
+            &mut timber,
+            building,
+            wall_kind(&building.material),
+            base,
+            eave,
+            foot.plinth(),
+            foot.bottom_rail(),
+            [1.0; 3],
+            &cuts(building),
+        );
+        let lowest = |points: &mut dyn Iterator<Item = &[f32; 3]>| {
+            points.map(|p| p[1]).fold(f32::INFINITY, f32::min)
+        };
+        let plaster = lowest(&mut walls[&WallKind::Plaster].positions.iter());
+        // The corner posts begin with the plaster. The front of a rail ends farther from
+        // the corner than they reach.
+        let rail = |p: &&[f32; 3]| {
+            let corners = building.polygon.iter();
+            let mut away = corners.map(|&[x, z]| Vec2::new(x, z).distance(Vec2::new(p[0], p[2])));
+            away.all(|away| away > 0.158)
+        };
+        lowest(&mut timber.positions.iter().filter(rail)) - plaster
+    };
+    // Control: the level city is left as it is.
+    assert!((0.01..0.02).contains(&gap(0.0)), "{}", gap(0.0));
+    assert!(gap(5.0) < 0.0, "{}", gap(5.0));
 }

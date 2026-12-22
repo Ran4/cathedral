@@ -28,18 +28,6 @@ pub(crate) const BASKETS: [(&str, Vec3); 5] = [
     ("Reed Postern", Vec3::new(-308.11, HEARTH, -378.80)),
 ];
 
-/// Only these five faces of the cadastral towers receive a basket.
-/// Edge numbering follows the same polygons as the doors and boards.
-pub(super) fn lit_edge(tower: &str) -> Option<usize> {
-    match tower {
-        "gate_stone_2" => Some(0),
-        "gate_wool_2" | "gate_reed_1" => Some(1),
-        "gate_river_1" => Some(2),
-        "gate_harne_1" => Some(3),
-        _ => None,
-    }
-}
-
 /// None for cold iron, zero for live coals, one for open flame.
 pub(crate) fn flame(clock: Option<&WorldClockState>) -> Option<f32> {
     let c = clock.filter(|c| c.present && (0.0..1.0).contains(&c.fraction))?;
@@ -65,7 +53,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
     materials: &CityMaterials,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let iron = meshes.add(basket());
     let wood = meshes.add(billets());
@@ -76,7 +64,6 @@ pub(super) fn spawn(
     });
     for (i, (gate, at)) in BASKETS.into_iter().enumerate() {
         let base = Transform::from_xyz(at.x, GROUND, at.z);
-        #[cfg(test)]
         let (base, at) = if let Some(view) = trial {
             // Only the River basket stands on a gate's measured level.
             let lift = if gate == "River Gate" {

@@ -7,8 +7,8 @@
 //! has no lifts, and nothing changes there.
 
 use super::{
-    Building, FacadeOpening, MeshData, OpeningKind, add_oriented_box, building_verticals,
-    gate_fires, grime_shade, plan,
+    BOTTOM_RAIL, Building, FacadeOpening, MeshData, OpeningKind, RAIL_HALF, WALL_BELOW_FOOT_M,
+    add_oriented_box, building_verticals, grime_shade, plan,
 };
 use bevy::prelude::*;
 
@@ -199,6 +199,16 @@ impl<'a> Foot<'a> {
         lands.fold(PLINTH, |top, land| top.max(land + UNDER_PLASTER))
     }
 
+    /// The middle of the lowest beam of a timber frame, over the edge of the stone. In the
+    /// level city a line of plaster shows between the two. On a hill the beam covers it.
+    pub fn bottom_rail(&self) -> f32 {
+        if self.lift == 0.0 {
+            BOTTOM_RAIL
+        } else {
+            RAIL_HALF - 0.01
+        }
+    }
+
     /// The bottom of the whole base, for the solid.
     pub fn depth(&self) -> f32 {
         let lands = self.walls.iter().flatten().map(|[_, land]| *land);
@@ -227,15 +237,19 @@ impl<'a> Foot<'a> {
             stations.sort_by(f32::total_cmp);
 
             // Wound like the wall above, so that both take the same light.
-            let turned = gate_fires::lit_edge(&self.building.id) == Some(edge);
+            let turned = plan::signed_area(&self.building.polygon) > 0.0;
             let outward = self.outward(direction);
             let normal = Vec3::new(outward.x, 0.0, outward.y);
             for pair in stations.windows(2) {
                 let [from, to] = [pair[0], pair[1]];
                 let middle = (from + to) * 0.5;
+                // The wall itself goes on this far below the shell.
+                let under = -WALL_BELOW_FOOT_M;
                 let top = match doorway {
-                    Some(([left, right], sill)) if left < middle && middle < right => sill,
-                    _ => 0.0,
+                    Some(([left, right], sill)) if left < middle && middle < right => {
+                        sill.min(under)
+                    }
+                    _ => under,
                 };
                 let lands = [from, to].map(|along| self.land(edge, along));
                 let lowest = lands[0].min(lands[1]);
@@ -270,7 +284,7 @@ impl<'a> Foot<'a> {
                 });
                 for window in windows {
                     if self.land(edge, window.along) <= -CELLAR_WALL {
-                        self.light(stone, start + direction * window.along, direction);
+                        self.light(stone, start + direction * window.along, direction, tint);
                         stone.set_brush(tint);
                     }
                 }
@@ -279,11 +293,11 @@ impl<'a> Foot<'a> {
         stone.reset_brush();
     }
 
-    /// A stone frame on the base with a dark mouth and four iron bars.
-    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2) {
-        const FRAME: [f32; 3] = [0.63; 3];
+    /// A frame of the same stone as the base, with a dark mouth and four iron bars.
+    fn light(&self, stone: &mut MeshData, at: Vec2, direction: Vec2, tint: [f32; 3]) {
         const MOUTH: [f32; 3] = [0.05; 3];
         const IRON: [f32; 3] = [0.2; 3];
+        let frame = tint.map(|channel| channel * 0.7);
         let outward = self.outward(direction);
         // Its middle along the wall and up, half its size, and how far it stands out.
         let mut piece = |color, [along, up]: [f32; 2], [wide, high]: [f32; 2], proud: f32| {
@@ -296,10 +310,10 @@ impl<'a> Foot<'a> {
                 direction,
             );
         };
-        piece(FRAME, [0.0, 0.30], [0.48, 0.07], 0.06);
-        piece(FRAME, [0.0, -0.30], [0.48, 0.07], 0.08);
+        piece(frame, [0.0, 0.30], [0.48, 0.07], 0.06);
+        piece(frame, [0.0, -0.30], [0.48, 0.07], 0.08);
         for side in [-0.41, 0.41] {
-            piece(FRAME, [side, 0.0], [0.07, 0.23], 0.05);
+            piece(frame, [side, 0.0], [0.07, 0.23], 0.05);
         }
         piece(MOUTH, [0.0, 0.0], [0.34, 0.23], 0.012);
         for bar in [-0.204, -0.068, 0.068, 0.204] {

@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     controller::PlayerCamera,
+    ground::Land,
     smart_actors::{SmartActorSet, WorldClockState, hands::PROP_IN_HAND_Y},
 };
 use bevy::{
@@ -302,6 +303,7 @@ fn ox_lamp(
     mut commands: Commands,
     assets: Res<LanternAssets>,
     guests: Option<Res<super::super::hands::OxDrinkers>>,
+    land: Land,
     mut lamp: Local<Option<Entity>>,
 ) {
     use cathedral_sim::round::hungry_ox::{DOOR, OUTWARD_YAW};
@@ -314,7 +316,8 @@ fn ox_lamp(
         }
     } else if lamp.is_none() {
         let rotation = Quat::from_rotation_y(OUTWARD_YAW as f32);
-        let hook = DOOR.as_vec3().with_y(2.42) + rotation * Vec3::NEG_Z * 1.32;
+        let door = land.over(DOOR.as_vec3().with_y(2.42));
+        let hook = door + rotation * Vec3::NEG_Z * 1.32;
         let frame = hang(
             &mut commands,
             &assets,

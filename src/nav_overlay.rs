@@ -2,9 +2,9 @@
 //!
 //! Draws the street graph the sim walks on — every welded road edge, the leaf
 //! nodes for the 69 named places and ~2,560 building doors — straight from the
-//! committed `navigation.json` / `navigation.bin`. Like the area overlay it is a
-//! view of authoritative data, not a second coordinate set: the same [`NavData`]
-//! the movement layer will route on.
+//! committed `navigation.json` / `navigation.bin` of the city that is played in.
+//! Like the area overlay it is a view of authoritative data, not a second
+//! coordinate set: the same [`NavData`] the movement layer routes on.
 //!
 //! Verify it with the drive harness:
 //! ```sh
@@ -12,10 +12,21 @@
 //! ```
 
 use bevy::prelude::*;
-use cathedral_sim::{NavData, WALK_Y};
+use cathedral_sim::{NavData, NavError, WALK_Y};
+
+use crate::ground::{City, Ground};
 
 const NAV_JSON: &str = include_str!("../assets/world/navigation.json");
 const NAV_BIN: &[u8] = include_bytes!("../assets/world/navigation.bin");
+
+/// The baked walkable surface and street graph of a city, before the rooms layer. The
+/// engine walks the cast on the very graph that F7 draws.
+pub(crate) fn streets(city: City) -> Result<NavData, NavError> {
+    match city {
+        City::Level => NavData::from_parts(NAV_JSON, NAV_BIN),
+        City::Terraces => NavData::terraced(),
+    }
+}
 
 /// The loaded navigation graph, available to the whole game (the overlay now,
 /// the mover in M2). Absent if the committed artifact failed to parse.
@@ -32,7 +43,8 @@ pub struct NavDebugPlugin;
 
 impl Plugin for NavDebugPlugin {
     fn build(&self, app: &mut App) {
-        match NavData::from_parts(NAV_JSON, NAV_BIN) {
+        let city = app.world().get_resource::<City>().copied();
+        match streets(city.unwrap_or_default()) {
             Ok(nav) => {
                 app.insert_resource(Navigation(nav));
             }
@@ -56,6 +68,7 @@ fn toggle_overlay(keyboard: Res<ButtonInput<KeyCode>>, mut overlay: ResMut<NavOv
 fn draw_navigation_graph(
     overlay: Res<NavOverlay>,
     navigation: Option<Res<Navigation>>,
+    ground: Res<Ground>,
     mut gizmos: Gizmos,
 ) {
     if !overlay.enabled {
@@ -71,7 +84,8 @@ fn draw_navigation_graph(
     let place_color = Color::srgb(1.0, 0.85, 0.25);
     let door_color = Color::srgb(1.0, 0.45, 0.30);
 
-    let world = |xz: [f64; 2], height: f32| Vec3::new(xz[0] as f32, height, xz[1] as f32);
+    let world =
+        |xz: [f64; 2], height: f32| ground.over(Vec3::new(xz[0] as f32, height, xz[1] as f32));
 
     for (a, edges) in nav.adjacency().iter().enumerate() {
         let pa = nav.node_xz(a);

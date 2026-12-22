@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     city::bread_awning,
     controller::{CollisionWorld, EYE_OFFSET, PlayerController},
+    ground::{Ground, Land},
     smart_actors::{
         SmartActorSet, WorldClockState, local_engine::LocalEngine, saving::WorldLoaded,
     },
@@ -77,13 +78,15 @@ impl Roof {
         }
     }
 
-    fn under(self, p: Vec3, cover: &PrecipitationOcclusionMap) -> bool {
+    fn under(self, p: Vec3, cover: &PrecipitationOcclusionMap, ground: &Ground) -> bool {
         // Bellfoot's social polygon includes paving outside both walls
         // and beyond the lintel. Use the actual boarded bay and stair.
         let inside = match self {
             Self::Bread => bread_awning::height(p.x, p.z).is_some(),
             Self::Bellfoot => {
-                (35.15..39.95).contains(&p.x) && (-176.0..-163.5).contains(&p.z) && p.y < 3.15
+                (35.15..39.95).contains(&p.x)
+                    && (-176.0..-163.5).contains(&p.z)
+                    && ground.level(p).y < 3.15
             }
         };
         inside && cover.is_sheltered(p)
@@ -107,8 +110,14 @@ impl Roof {
                 .is_some_and(|nav| nav.rooms().space_of(body).is_some())
     }
 
-    fn exposure(self, eyes: Vec3, map: &PrecipitationOcclusionMap, covered: bool) -> Exposure {
-        if self.under(eyes, map) {
+    fn exposure(
+        self,
+        eyes: Vec3,
+        map: &PrecipitationOcclusionMap,
+        ground: &Ground,
+        covered: bool,
+    ) -> Exposure {
+        if self.under(eyes, map, ground) {
             Exposure::Inside
         } else if covered || map.is_sheltered(eyes) {
             Exposure::OtherCover
@@ -396,6 +405,7 @@ fn notice(
     engine: NonSend<LocalEngine>,
     player: Query<&PlayerController>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    land: Land,
     actors: Query<
         (
             Entity,
@@ -430,7 +440,8 @@ fn notice(
         return;
     };
     let eyes = camera.translation();
-    let Some(roof) = Roof::nearby(eyes) else {
+    let level = land.level(eyes);
+    let Some(roof) = Roof::nearby(level) else {
         welcome.suspend();
         return;
     };
@@ -440,13 +451,13 @@ fn notice(
         welcome.suspend();
         return;
     };
-    let exposure = roof.exposure(eyes, &cover, roof.other_cover(eyes, world));
+    let exposure = roof.exposure(eyes, &cover, &land, roof.other_cover(level, world));
     // Scan only when an invitation or a look is possible. Keep the
     // authoritative claims and the visible bodies in agreement.
     let company = actors
         .iter()
         .filter_map(|(entity, id, root, state, seat, wall)| {
-            if !roof.under(root.translation, &cover) || !roof.waiting(world, round, &id.0) {
+            if !roof.under(root.translation, &cover, &land) || !roof.waiting(world, round, &id.0) {
                 return None;
             }
             let mut guest = Guest::from_pose(entity, id, root, state, now);
@@ -473,6 +484,7 @@ fn capture(
     engine: NonSend<LocalEngine>,
     reflex: Res<ReflexState>,
     cover: Res<PrecipitationOcclusionMap>,
+    land: Land,
     actors: Query<(Entity, &ActorId, &BodyRig, &BodyPoseState)>,
     parts: Query<&GlobalTransform>,
     camera: Single<(&Camera, &GlobalTransform), With<PlayerCamera>>,
@@ -482,9 +494,11 @@ fn capture(
         return;
     }
     let eyes = camera.1.translation();
-    let (Some(roof), Some(world), Some(round)) =
-        (Roof::nearby(eyes), engine.world(), engine.round())
-    else {
+    let (Some(roof), Some(world), Some(round)) = (
+        Roof::nearby(land.level(eyes)),
+        engine.world(),
+        engine.round(),
+    ) else {
         return;
     };
     for (entity, id, rig, state) in &actors {
@@ -506,7 +520,7 @@ fn capture(
         let facing = head.forward().xz().normalize_or_zero();
         debug!(target:"awning", seconds = time.elapsed_secs_f64(), roof = roof.id(), actor = id.0.as_str(),
             walk = !player.flying, grounded = player.is_grounded(), px = eyes.x, pz = eyes.z,
-            covered = cover.is_sheltered(eyes), inside = roof.under(eyes, &cover),
+            covered = cover.is_sheltered(eyes), inside = roof.under(eyes, &cover, &land),
             x = at.x, y = at.y, hx = hand.x, hy = hand.y, wrist = palm.y - head.translation().y,
             beckon = matches!(cue, Some(Cue::Beckon { t, .. }) if t >= 0.),
             glance = matches!(cue, Some(Cue::Glance)), blend = state.gaze_blend,

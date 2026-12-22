@@ -10,17 +10,28 @@
 //! The host maps stable ids to the street and collision tables. A triangle id
 //! or slot only addresses the current delivery. No scene mutation or IO here.
 
+// The game takes no more from here than the street of the terraced city. What fits a house
+// to a finished street, and the parts of a plan that no house in it has, are for the tests.
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
+mod city_street;
+#[cfg(test)]
 mod coverage;
 mod geometry;
 mod houses;
 mod planning;
+#[cfg(test)]
 mod rebuild;
+#[cfg(test)]
 mod seating;
 
 pub use cathedral_sim::street_surface::{BoundaryChain, EdgeSlot, LinkId, SupportId, Triangle, Xz};
+pub use city_street::{ROAD, terraced_street};
 pub use houses::{FLOORS, LANDINGS, Place, TERRACED, column, places};
 pub use planning::plan;
+#[cfg(test)]
 pub use rebuild::{Change, Drain, changes};
+#[cfg(test)]
 pub use seating::fit;
 
 #[cfg(test)]

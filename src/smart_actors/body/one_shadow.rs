@@ -3,6 +3,7 @@
 use super::*;
 use crate::{
     fonts::CathedralFonts,
+    ground::Land,
     smart_actors::{
         AudioActivity, SmartActorSet, local_engine::LocalEngine, saving::WorldLoaded, speech,
     },
@@ -181,6 +182,7 @@ const ONE: &[u8] = include_bytes!("../../../assets/sounds/one_shadow.wav");
 fn play(
     mut commands: Commands,
     beat: Res<Beat>,
+    land: Land,
     activity: Res<AudioActivity>,
     mut clips: ResMut<Assets<AudioSource>>,
     mut cached: Local<Option<Handle<AudioSource>>>,
@@ -196,6 +198,6 @@ fn play(
             .with_volume(Volume::Linear(if activity.busy { 0.24 } else { 0.86 }))
             .with_spatial(true)
             .with_spatial_scale(SpatialScale::new(0.25)),
-        Transform::from_translation(at),
+        Transform::from_translation(land.over(at)),
     ));
 }

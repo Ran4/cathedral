@@ -31,6 +31,21 @@ goes to the left and to the right of the line between the two, and the heights o
 four corners in the same order. A stair changes no height of the ground. After a change
 there, `--stairs` opens the walls anew in a moment.
 
+## The streets on it
+
+`bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
+`navigation.bin` from the graph of the level city, the ground, its walls and their
+buttresses. It takes about a minute. After any change to the ground, to
+`buttresses.tsv` or to the files in `assets/world`, run it with `--check`: that compares
+without writing.
+
+```sh
+uv run --script scripts/terrain/bake_terrace_navigation.py
+```
+
+Every node of the level city keeps its number. So `homes.json`, `places.json` and
+`shelters.json` are the same for both cities and need no bake of their own.
+
 # Ombreval terrain controls
 
 These are the grounds before the terraces, `Profile::A` and `Profile::B`.

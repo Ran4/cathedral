@@ -37,6 +37,7 @@ fn strike(
     player: Query<&Transform, With<PlayerController>>,
     mut turn: Local<Turn>,
     mut hit: ResMut<WetStrike>,
+    land: Land,
 ) {
     let now = time.elapsed_secs_f64();
     let day = duty.and_then(|d| d.day);
@@ -45,9 +46,10 @@ fn strike(
         hit.set_if_neq(WetStrike(None));
     }
     let Some(day) = day else { return };
+    let stock = land.over(impact_point());
     let close = player
         .single()
-        .is_ok_and(|p| p.translation.distance_squared(impact_point()) <= REACH_M * REACH_M);
+        .is_ok_and(|p| p.translation.distance_squared(stock) <= REACH_M * REACH_M);
     // Start the first wait on approach. Walking back and forth across
     // the boundary never buys another throw or resets the cooldown.
     if close && turn.next == 0.0 {
@@ -70,6 +72,7 @@ fn play(
     activity: Option<Res<AudioActivity>>,
     mut clips: ResMut<Assets<AudioSource>>,
     mut cached: Local<Option<Handle<AudioSource>>>,
+    land: Land,
 ) {
     if !hit.is_changed() || !duty.is_some_and(|d| d.sounds) {
         return;
@@ -101,7 +104,7 @@ fn play(
             .with_volume(Volume::Linear(current_gain))
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(REACH_M)),
-        Transform::from_translation(impact_point()),
+        Transform::from_translation(land.over(impact_point())),
     ));
 }
 

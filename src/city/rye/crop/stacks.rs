@@ -29,7 +29,7 @@ pub(super) fn ricks(
     meshes: &mut Assets<Mesh>,
     straw: &Handle<StandardMaterial>,
     road: Road,
-    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&crate::city::terrain_trial::View>,
 ) {
     let side = if road == Road::Harne { 1. } else { -1. };
     // Both caps must clear the jambs from inside each gate. The Wool
@@ -41,7 +41,6 @@ pub(super) fn ricks(
     };
     for (out, offset, scale) in [(6., near, 1.), (9., far, 0.86)] {
         let p = road.at(road.hedge() + out, side * offset);
-        #[cfg(test)]
         let p = p + Vec3::Y * trial.map_or(0., |view| view.ground(p.xz()));
         let mut mesh = MeshData::default();
         stack(&mut mesh, Vec3::ZERO, scale, offset, 20, RICK);
@@ -67,14 +66,13 @@ pub(super) fn ricks(
 pub(super) fn stooks(
     mesh: &mut MeshData,
     strip: Strip,
-    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&crate::city::terrain_trial::View>,
 ) {
     let count = ((strip.end - strip.start) / 5.8).round() as u32;
     for i in 0..count {
         let phase = i as f32 * 4.3 + strip.rank as f32;
         let out = strip.start + (strip.end - strip.start) * (i as f32 + 0.5) / count as f32;
         let base = strip.at(out, 0.42 + 0.05 * phase.cos());
-        #[cfg(test)]
         let base = base + Vec3::Y * trial.map_or(0., |view| view.ground(base.xz()));
         stack(mesh, base, 1. + 0.08 * phase.sin(), phase, 10, STOOK);
     }

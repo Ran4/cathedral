@@ -511,42 +511,30 @@ fn private_street_host() {
         steps.is_none() || matches!(profile, Some(Profile::A | Profile::B)),
         "the steps belong to a town with a hill"
     );
-    let hill = std::env::var("CATHEDRAL_TERRAIN_HILL").ok();
-    assert!(
-        hill.is_none() || profile == Some(Profile::A),
-        "a steeper hill is made from the town on A"
-    );
-    assert!(
-        hill.is_none() || steps.is_none(),
-        "the steps are counted for the climb in A and B"
-    );
-    let lit = input::lit();
-    assert!(
-        lit.is_none() || profile.is_some(),
-        "today's city keeps its own light"
-    );
-    assert!(
-        lit != Some(input::Lit::Grounded) || profile == Some(Profile::Flat),
-        "on a hill the houses have stone of their own below the walls"
-    );
     let lanterns = input::lanterns();
     assert!(
         lanterns.is_none() || profile == Some(Profile::Flat),
         "the lanterns hang over the flat town"
     );
-    eprintln!("M2_HOST {wanted} steps={steps:?} hill={hill:?} lit={lit:?}");
+    eprintln!("M2_HOST {wanted} steps={steps:?}");
     let label = format!("{wanted}-{gate}");
     let folder = super::directory("CATHEDRAL_TERRAIN_TRACE");
 
     let mut app = crate::game();
     app.world_mut().run_system_once(let_go).unwrap();
-    let view = profile.map(|profile| View::town(profile, closed));
-    let stills = stills(view.as_ref(), closed);
-    if let Some(view) = view {
-        view.install(&mut app);
-    } else {
-        app.insert_resource(city::clock_at(closed, None));
+    // The terraced city comes out of the game, as a player gets it. The others
+    // take the place of the level one.
+    assert_eq!(
+        app.world().contains_resource::<View>(),
+        profile == Some(Profile::City),
+        "CATHEDRAL_CITY=terraces belongs to C-stad and to no other"
+    );
+    match profile {
+        None => _ = app.insert_resource(city::clock_at(closed, None)),
+        Some(Profile::City) => city::settle(&mut app, closed),
+        Some(profile) => View::town(profile, closed).install(&mut app),
     }
+    let stills = stills(app.world().get_resource::<View>(), closed);
     if let Some(grips) = lanterns {
         eprintln!("M2_LANTERNS {} carried, one at the Ox", grips.len());
         crate::smart_actors::hang_for_pictures(&mut app, grips);

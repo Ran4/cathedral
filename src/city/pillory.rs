@@ -289,10 +289,9 @@ pub(super) fn spawn(
     palette: &mut Assets<StandardMaterial>,
     shapes: &CityMeshes,
     materials: &CityMaterials,
-    #[cfg(test)] trial: Option<&terrain_trial::View>,
+    trial: Option<&terrain_trial::View>,
 ) {
     let pose = frame();
-    #[cfg(test)]
     let pose = pose.with_translation(
         pose.translation + Vec3::Y * trial.map_or(0., |view| view.ground(pose.translation.xz())),
     );

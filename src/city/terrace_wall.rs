@@ -20,6 +20,9 @@
 //!
 //! `town` takes the lines of all the terraces and picks what each stone needs.
 
+// A wall that is raised by itself is only there to look at and to test.
+#![cfg_attr(not(test), allow(dead_code))]
+
 use bevy::math::DVec2;
 use bevy::prelude::*;
 use cathedral_sim::street_surface::Xz;
@@ -30,6 +33,7 @@ use crate::controller::CollisionWorld;
 #[cfg(test)]
 mod tests;
 pub(super) mod town;
+#[cfg(test)]
 pub(super) mod trial;
 
 const HALF_M: f64 = 0.25;

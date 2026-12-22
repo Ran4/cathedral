@@ -147,10 +147,10 @@ impl WeatherPlugin {
 
 impl Plugin for WeatherPlugin {
     fn build(&self, app: &mut App) {
+        PrecipitationOcclusionMap::install(app);
         app.insert_resource(self.settings.clone())
             .init_resource::<WorldWeatherState>()
             .init_resource::<SmoothedWeather>()
-            .init_resource::<PrecipitationOcclusionMap>()
             .init_resource::<WeatherReactiveMaterials>()
             .init_resource::<WeatherRoseWindow>()
             .add_message::<WeatherLightning>()
