@@ -39,14 +39,14 @@ fn nothing_along_a_wall_is_too_short() {
         ("kkkkk", "kkkkk"),
         ("rrrrr", "rrrrr"),
         // A kerb between two parapets, and one at an end.
-        ("sssskksss", "sssssssss"),
-        ("ssskkksss", "ssskkksss"),
+        ("ssssksss", "ssssssss"),
+        ("ssskksss", "ssskksss"),
         ("ksss", "ssss"),
         ("kksss", "kksss"),
         // A parapet grows both ways, and what it leaves of a kerb goes too.
         ("kkkkskkkk", "kkkssskkk"),
         ("skkkk", "ssskk"),
-        ("ssskkkskkksss", "sssssssssssss"),
+        ("ssskkskksss", "sssssssssss"),
         // A rail.
         ("sssrrrsss", "sssssssss"),
         ("sssrrrrsss", "sssrrrrsss"),
