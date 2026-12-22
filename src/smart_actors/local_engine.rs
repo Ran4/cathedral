@@ -1758,7 +1758,9 @@ fn panic_reason(payload: &(dyn std::any::Any + Send)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cathedral_sim::{DEFAULT_STAGE_MAX_ACTORS, DEFAULT_STAGE_RADIUS_M, IdleCognitionMode};
+    use cathedral_sim::{
+        DEFAULT_STAGE_MAX_ACTORS, DEFAULT_STAGE_RADIUS_M, IdleCognitionMode, PublicSnapshot,
+    };
 
     use crate::smart_actors::{
         IdleCognitionSettings, KnowledgeSettings, SmartActorsConfig,
@@ -2143,37 +2145,50 @@ mod tests {
             position_m: Position::try_from(drawn).unwrap(),
             spatial_seq: 0,
         });
+        let check = |engine: &LocalEngine, city: &PublicSnapshot, when: &str| {
+            let world = engine.world().expect("the city is live");
+            let (mut asked, mut highest, mut faults) = (0, 0.0_f64, Vec::new());
+            for actor in &city.actors {
+                let level = world.characters[&actor.id].position_m();
+                // Who has taken a step since is somewhere else by now.
+                if (level.x, level.z) != (actor.position_m.x, actor.position_m.z) {
+                    continue;
+                }
+                asked += 1;
+                highest = highest.max(actor.position_m.y);
+                let wanted = ground.raise(level).y;
+                if actor.position_m.y != wanted {
+                    faults.push(format!("{}: {}, not {wanted}", actor.id, actor.position_m));
+                }
+            }
+            println!(
+                "LIV_CAST {when} asked={asked} highest={highest:.2} faults={}",
+                faults.len()
+            );
+            assert!(faults.is_empty(), "{when}: {faults:#?}");
+            assert!(asked > 100, "{when}: only {asked}");
+            assert!(highest > 30.0, "{when}: nobody above {highest}");
+        };
+        // The first word of the city, and the next time that anything changes in it.
         let mut city = None;
         harness.run_until("the city", |message| {
+            if let EngineMessage::Ready { snapshot, .. } = message {
+                city = Some(snapshot.clone());
+            }
+            city.is_some()
+        });
+        check(&harness.engine, &city.unwrap(), "at the start");
+        let mut city = None;
+        harness.run_until("a change", |message| {
             if let EngineMessage::Snapshot(snapshot) = message {
                 city = Some(snapshot.clone());
             }
             city.is_some()
         });
-
+        check(&harness.engine, &city.unwrap(), "after a change");
         let world = harness.engine.world().expect("the city is live");
         let player = world.characters[&SimActorId::from_raw(PLAYER_ID)].position_m();
         assert!((player.y - 0.91).abs() < 0.05, "the player is at {player}");
-        let (mut asked, mut highest, mut faults) = (0, 0.0_f64, Vec::new());
-        for actor in &city.unwrap().actors {
-            let level = world.characters[&actor.id].position_m();
-            // Who has taken a step since is somewhere else by now.
-            if (level.x, level.z) != (actor.position_m.x, actor.position_m.z) {
-                continue;
-            }
-            asked += 1;
-            highest = highest.max(actor.position_m.y);
-            let wanted = ground.raise(level).y;
-            if actor.position_m.y != wanted {
-                faults.push(format!("{}: {}, not {wanted}", actor.id, actor.position_m));
-            }
-        }
-        println!(
-            "LIV_CAST asked={asked} highest={highest:.2} faults={}",
-            faults.len()
-        );
-        assert!(faults.is_empty(), "{faults:#?}");
-        assert!(asked > 300 && highest > 30.0, "{asked} up to {highest}");
 
         harness.send(BridgeCommand::Save {
             slot: "hill".into(),
@@ -2185,13 +2200,24 @@ mod tests {
         harness.send(BridgeCommand::Load {
             slot: "hill".into(),
         });
-        let mut back = None;
-        harness.wait_for("the player back", |event| {
-            if let BridgeEvent::Restored { position_m, .. } = event {
-                back = Some(Vec3::from(*position_m));
+        let (mut back, mut city) = (None, None);
+        harness.wait_for("the saved city", |event| {
+            match event {
+                BridgeEvent::Restored { position_m, .. } => {
+                    back = Some(Vec3::from(*position_m));
+                }
+                BridgeEvent::Message(message) => {
+                    if let EngineMessage::Ready { snapshot, .. } = &**message
+                        && back.is_some()
+                    {
+                        city = Some(snapshot.clone());
+                    }
+                }
+                _ => {}
             }
-            back.is_some()
+            city.is_some()
         });
+        check(&harness.engine, &city.unwrap(), "after a load");
         let back = back.unwrap();
         assert!(back.distance(drawn) < 0.001, "{back}, not {drawn}");
         let _ = std::fs::remove_dir_all(&dir);

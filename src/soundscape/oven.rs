@@ -140,6 +140,7 @@ fn scrape(
     clip: Res<IronScrape>,
     player: Query<&Transform, With<PlayerController>>,
     activity: Option<Res<AudioActivity>>,
+    land: Land,
 ) {
     if !fire.is_changed() {
         return;
@@ -150,7 +151,8 @@ fn scrape(
     let Ok(listener) = player.single() else {
         return;
     };
-    if listener.translation.distance_squared(COMMON_OVEN) > REACH_M * REACH_M {
+    let oven = land.over(COMMON_OVEN);
+    if listener.translation.distance_squared(oven) > REACH_M * REACH_M {
         return;
     }
     let base_gain = 0.82;
@@ -170,7 +172,7 @@ fn scrape(
             .with_volume(Volume::Linear(current_gain))
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(REACH_M)),
-        Transform::from_translation(COMMON_OVEN),
+        Transform::from_translation(oven),
     ));
 }
 

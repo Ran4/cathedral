@@ -53,13 +53,15 @@ fn play(
     settings: Option<Res<PersistedConfig>>,
     mut loads: MessageReader<WorldLoaded>,
     playing: Query<Entity, With<BoothSound>>,
+    land: Land,
 ) {
+    let voice = land.over(VOICE);
     if loads.read().count() > 0
         || !show.playing()
         || settings.is_some_and(|s| !s.0.smart_actors.sounds.enabled)
         || !player
             .single()
-            .is_ok_and(|at| at.translation.distance_squared(VOICE) <= REACH * REACH)
+            .is_ok_and(|at| at.translation.distance_squared(voice) <= REACH * REACH)
     {
         for entity in &playing {
             commands.entity(entity).try_despawn();
@@ -95,7 +97,7 @@ fn play(
             .with_volume(Volume::Linear(current_gain))
             .with_spatial(true)
             .with_spatial_scale(spatial_scale(REACH)),
-        Transform::from_translation(VOICE),
+        Transform::from_translation(voice),
     ));
 }
 
