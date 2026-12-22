@@ -12,12 +12,12 @@ use crate::city::{
     MeshData,
     foundations::{Place, ROAD, terraced_street},
     plan,
-    street_ground::{STAIR_ID, StreetGround},
+    street_ground::StreetGround,
     wall_ground::stand::River,
 };
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
-    street_surface::{Pad, StreetSurface, SupportId},
+    street_surface::{Pad, StreetSurface},
     terrain::Profile,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -41,8 +41,6 @@ const UNDER_STONE_M: f64 = 0.04;
 
 pub(super) struct Land {
     surface: StreetSurface,
-    /// The slope that stands for the trial steps, if the town has them.
-    steps: Option<SupportId>,
     /// The height of each vertex.
     top: Vec<f64>,
     /// The same without the raised bank of the Cut, whose flags are drawn by
@@ -61,12 +59,6 @@ fn cells(points: &[Point]) -> Vec<[i32; 2]> {
     range(0)
         .flat_map(|x| zs.clone().map(move |z| [x, z]))
         .collect()
-}
-
-/// The trial steps can be several flights on one support. Each of them has eight
-/// numbers of its own, and there is room for eight flights.
-fn on_steps(patch: u32) -> bool {
-    (STAIR_ID..STAIR_ID + 64).contains(&patch)
 }
 
 /// Twice the area of a triangle, with the sign of its turn.
@@ -101,20 +93,10 @@ impl Land {
             #[cfg(not(test))]
             _ => panic!("{profile:?} is not in the game"),
         };
-        let land = Self::of(ground, streets(profile));
-        let faces = land.surface.triangles().iter();
-        let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();
-        assert_eq!(
-            flights.len(),
-            streets(profile).flights().len(),
-            "the ground and the stone disagree about the steps"
-        );
-        land
+        Self::of(ground, streets(profile))
     }
 
     fn of(surface: StreetSurface, ground: &StreetGround) -> Self {
-        let steps = surface.triangles().iter().find(|t| on_steps(t.patch));
-        let steps = steps.map(|t| t.support);
         let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
         let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
             let [x, _, z] = v.map(f64::from);
@@ -123,7 +105,6 @@ impl Land {
         let street = street.collect();
         let mut land = Self {
             surface,
-            steps,
             top,
             street,
             cells: HashMap::new(),
@@ -165,8 +146,7 @@ impl Land {
             .into_iter()
             .find_map(|[i, j]| {
                 let p = [x + i * BESIDE_M, z + j * BESIDE_M];
-                let on = |support| self.surface.point_on(support, p);
-                let id = on(ROAD).or_else(|| on(self.steps?))?.triangle;
+                let id = self.surface.point_on(ROAD, p)?.triangle;
                 Some(height(self.corners(id), self.street_corners(id), p) as f32)
             })
     }
@@ -399,8 +379,7 @@ impl View {
     }
 
     /// The soil of the whole plan, as far as the river's bank: the surface, the
-    /// land beyond its two ends and what lies below the houses. The trial steps
-    /// are stone, and have their own builder.
+    /// land beyond its two ends and what lies below the houses.
     pub(super) fn soil(&self, y: f32, uv_span: f32) -> MeshData {
         let land = self.land();
         let mut soil = MeshData::default();
@@ -417,7 +396,6 @@ impl View {
             .surface
             .triangles()
             .iter()
-            .filter(|face| !on_steps(face.patch))
             .flat_map(|face| face.corners)
             .collect();
 

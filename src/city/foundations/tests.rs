@@ -15,8 +15,6 @@ mod table;
 mod tallage;
 mod whole_city;
 
-/// The trial steps in one of the streets, if the city has any.
-const STEPS: SupportId = SupportId(907);
 const COURT: SupportId = SupportId(52);
 const A: BoundaryKey = BoundaryKey {
     support: ROAD,

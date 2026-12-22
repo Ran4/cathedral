@@ -104,9 +104,9 @@ fn sample(field: Terrain, at: Vec2) -> [f32; 3] {
     ]
 }
 
-/// The division of the streets with the raised banks of the Cut, and with the
-/// trial steps if they are asked for. No height is part of it, so every profile
-/// has the same one but the terraced city, whose streets end at its walls.
+/// The division of the streets with the raised banks of the Cut. No height is part
+/// of it, so every profile has the same one but the terraced city, whose streets end
+/// at its walls.
 pub(super) fn streets(profile: Profile) -> &'static StreetGround {
     static STREETS: OnceLock<StreetGround> = OnceLock::new();
     if profile == Profile::City {
@@ -115,11 +115,6 @@ pub(super) fn streets(profile: Profile) -> &'static StreetGround {
     STREETS.get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-        #[cfg(test)]
-        if let Some(which) = crate::terrain_trial::input::steps() {
-            let steps = SupportId(28);
-            return StreetGround::with_steps(&city, land, ramps, &[], which, steps).unwrap();
-        }
         StreetGround::new(&city, land, ramps, &[]).unwrap()
     })
 }
@@ -177,13 +172,6 @@ impl View {
             closed,
             ..Self::on_ground(profile)
         }
-    }
-
-    /// The same town on another ground, to look at that ground alone.
-    #[cfg(test)]
-    pub(super) fn on(mut self, land: &'static Land) -> Self {
-        self.heights.land = Some(land);
-        self
     }
 
     pub(super) fn land(&self) -> &'static Land {
@@ -255,9 +243,9 @@ impl View {
         self.ground(at) + self.bank(at) - CUT_STEP_M
     }
 
-    /// The Cut's stone on its sloping street, and that of the trial steps if
-    /// the town has them. The heights here already have the bank, so nothing
-    /// may add the old profile to them again.
+    /// The Cut's stone on its sloping street, and the stairs of the terraces. The
+    /// heights here already have the bank, so nothing may add the old profile to
+    /// them again.
     pub(in crate::city) fn build_cut(
         &self,
         commands: &mut Commands,
@@ -277,9 +265,6 @@ impl View {
             &|at| self.ground(at),
         );
         let ground = streets(self.profile);
-        street_ground::build_stair(commands, meshes, materials, solids, ground, &|at| {
-            self.ground(at)
-        });
         street_ground::build_steps(commands, meshes, materials, solids, ground, &|at| {
             self.ground(at)
         });

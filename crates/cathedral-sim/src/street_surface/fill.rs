@@ -9,7 +9,7 @@ use super::build::{Bounds, Edges, Plan};
 use super::cdt::{FRAME, Fault, Net};
 use super::geometry::*;
 use super::sweep::{Draft, Runs};
-use super::{ErrorKind, Margin, Pad, Profile, SupportId, SurfaceError, Xz};
+use super::{Crew, ErrorKind, Margin, Pad, Profile, SupportId, SurfaceError, Xz};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A corner this close to a line belongs to it: just over one f32 step at 512 m.
@@ -418,7 +418,11 @@ struct Found<'a> {
     margins: Vec<&'a Margin>,
 }
 
-pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draft>> {
+pub(super) fn generate(
+    plans: &[Plan<'_>],
+    edges: &Edges<'_>,
+    crew: &impl Crew,
+) -> Result<Vec<Draft>> {
     let mut found: BTreeMap<SupportId, Found<'_>> = BTreeMap::new();
     for plan in plans {
         let found = found.entry(plan.patch.support).or_default();
@@ -475,8 +479,8 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
             runs.insert((id, k), run);
         }
     }
-    let mut drafts = Vec::with_capacity(plans.len());
-    for (plan, guides) in plans.iter().zip(&guides) {
+    let draft = |i: usize| -> Result<Draft> {
+        let (plan, guides) = (&plans[i], &guides[i]);
         let size = &sizes[&plan.patch.support];
         let mut fill = Fill {
             plan,
@@ -508,11 +512,11 @@ pub(super) fn generate(plans: &[Plan<'_>], edges: &Edges<'_>) -> Result<Vec<Draf
         if faces.is_empty() {
             return Err(plan.error(ErrorKind::PrecisionLoss));
         }
-        drafts.push(Draft {
+        Ok(Draft {
             faces,
             runs: own,
             columns: 0,
-        });
-    }
-    Ok(drafts)
+        })
+    };
+    crew.each(plans.len(), draft).into_iter().collect()
 }

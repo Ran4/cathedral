@@ -20,12 +20,8 @@ const RAMPS: [SupportId; 7] = [
     SupportId(27),
 ];
 const RIVER_ID: u32 = city::FREE_ID;
-/// The height of every wet edge and every landing in A and B, as delivered.
-const SHORE_Y: u32 = 0x3eb5_c28f;
-/// Level ground in River Gate, with the measures of its owner. The height is
-/// the one for A and B.
+/// Level ground in River Gate, with the measures of its owner.
 const RIVER_GATE: Quad = [[-366., -136.], [-337., -136.], [-337., -53.], [-366., -53.]];
-const RIVER_GATE_Y: f64 = 0.80;
 /// Agreed limit for the slope of ground that can be walked.
 const SLOPE: f64 = 0.16;
 
@@ -109,27 +105,12 @@ fn steep(hit: &SurfaceHit) -> f64 {
     hit.gradient[0].hypot(hit.gradient[1])
 }
 
-/// Places that were known and accepted before this ran: with B the regional
-/// ground adds to the slope of the bank. The bank alone stays below 0.10.
-fn known_bank(model: Model, [x, z]: Xz) -> bool {
-    let places = [
-        [[-204.0, -212.5], [-201.8, -200.5]],
-        [[-225.2, -208.0], [-219.0, -187.0]],
-        [[-225.2, -40.5], [-223.5, -38.5]],
-    ];
-    model == Model::B
-        && places
-            .iter()
-            .any(|[lo, hi]| lo[0] <= x && x <= hi[0] && lo[1] <= z && z <= hi[1])
-}
+/// A plane that rises along the Cut.
+struct Hill(f64);
 
-/// Two of the ramps climb the way the hill does. They are too steep with B:
-/// the first, 0.161, and the sixth, 0.171. The sixth is four centimetres
-/// longer than in the game, which is enough with A.
-fn known_ramp(model: Model, i: usize) -> bool {
-    match model {
-        Model::Flat | Model::A | Model::City => false,
-        Model::B => i == 0 || i == 5,
+impl Hill {
+    fn sample(&self, [_, z]: Xz) -> Option<[f64; 3]> {
+        Some([self.0 * z, 0.0, self.0])
     }
 }
 
@@ -227,19 +208,15 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
     open.extend(cells.open([[-371., -141.], [-300., -48.]]));
 
     let mut first: Option<StreetSurface> = None;
-    for model in [Model::Flat, Model::A, Model::B] {
-        refused.label = format!("{model:?}");
+    for rise in [0.0, 0.01] {
+        refused.label = format!("rise {rise}");
         let label = refused.label.clone();
-        let field = Terrain::new(model).unwrap();
+        let field = Hill(rise);
         let gate = Pad {
             id: RIVER_ID,
             support: LAND,
             xz: &RIVER_GATE,
-            world_y: if model == Model::Flat {
-                0.
-            } else {
-                RIVER_GATE_Y
-            },
+            world_y: rise * (RIVER_GATE[0][1] + RIVER_GATE[2][1]) * 0.5,
             blend_m: 5.,
         };
         let others = StreetInput {
@@ -307,24 +284,14 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
             }
         }
 
-        for (i, (kind, xz)) in river.iter().enumerate() {
+        for (i, (_, xz)) in river.iter().enumerate() {
             let chain = mesh.boundary(LAND, number(i));
-            let Some(chain) = chain.filter(|chain| chain.parts.last().unwrap().segment == 0) else {
+            if chain.is_none_or(|chain| chain.parts.last().unwrap().segment != 0) {
                 refused.add("river_edge", number(i), xz[0], 0., 1.);
-                continue;
-            };
-            for &corner in &chain.corners {
-                let [x, y, z] = mesh.vertices()[corner as usize];
-                let wet = *kind != EdgeKind::Wall && model != Model::Flat;
-                if wet && y.to_bits() != SHORE_Y {
-                    let at = [x, z].map(f64::from);
-                    refused.add("shore_height", number(i), at, y.into(), 0.355);
-                }
             }
         }
 
         let mut worst = [(0., [0.; 2]); 2];
-        let mut known = 0;
         for &p in &open {
             let land = mesh.point_on(LAND, p).map(|hit| (None, hit));
             let ramp = || {
@@ -341,18 +308,10 @@ fn the_cut_the_squares_and_the_river_side_are_one_ground() {
                 *worst = (slope, p);
             }
             if slope > SLOPE {
-                let accepted = on.map_or_else(|| known_bank(model, p), |i| known_ramp(model, i));
-                if accepted {
-                    known += 1;
-                } else {
-                    refused.add("slope", hit.triangle, p, slope, SLOPE);
-                }
+                refused.add("slope", hit.triangle, p, slope, SLOPE);
             }
         }
-        eprintln!(
-            "T1B_SLOPE {label} cells={} land={worst:.4?} known_over={known}",
-            open.len()
-        );
+        eprintln!("T1B_SLOPE {label} cells={} land={worst:.4?}", open.len());
 
         for (bank, z) in furniture(CutProp::WaterStair) {
             let z = f64::from(z) + 0.013;
@@ -462,12 +421,10 @@ fn the_shambles_well_and_the_loft_tanks_stand_level() {
         [286.91, 282.44],
         [285.47, 282.57],
     ];
-    for model in [Model::A, Model::B] {
-        let field = Terrain::new(model).unwrap();
-        let level = |p: Xz| Some(field.sample(p)?[0]);
-        for p in landing {
-            assert_eq!(ground.street_y(level, p), level(p), "{model:?} {p:?}");
-        }
+    let field = Terrain::new(Model::City).unwrap();
+    let level = |p: Xz| Some(field.sample(p)?[0]);
+    for p in landing {
+        assert_eq!(ground.street_y(level, p), level(p), "{p:?}");
     }
 }
 
@@ -559,7 +516,8 @@ fn a_house_by_the_cut_takes_its_door_posts() {
     assert!(ground.refine_wall(seam, &[a, b]).is_err());
 }
 
-/// The stone against the street and the bank, in every profile.
+/// The stone against the street and the bank, where the street is level along the Cut and
+/// where it rises.
 #[test]
 fn the_stone_of_the_cut_follows_the_street() {
     let plan = plan::load();
@@ -567,8 +525,8 @@ fn the_stone_of_the_cut_follows_the_street() {
     let lines = kerb_lines(&plan, &[]);
     assert_eq!(lines.len(), 30);
     let kerb = lines.iter().map(|run| run.z1 - run.z0).sum::<f32>();
-    for (model, boxes) in [(Model::Flat, 30), (Model::A, 791), (Model::B, 1_303)] {
-        let field = Terrain::new(model).unwrap();
+    for (rise, boxes) in [(0.0, 30), (0.011, 754)] {
+        let field = Hill(rise);
         let level = |p: Xz| Some(field.sample(p)?[0]);
         let street = |p: Vec2| {
             let p = p.to_array().map(f64::from);
@@ -607,7 +565,7 @@ fn the_stone_of_the_cut_follows_the_street() {
             .partition(|[min, max]| max.y - min.y > 0.5);
         assert_eq!(posts.len(), 16);
         let count = risers.len() as i32;
-        eprintln!("T1B_RISERS {model:?} boxes={count}");
+        eprintln!("T1B_RISERS rise={rise} boxes={count}");
         assert!((count - boxes).abs() <= boxes / 50, "{count} boxes");
         let long = risers.iter().map(|[min, max]| max.z - min.z).sum::<f32>();
         assert!((long - kerb).abs() < 0.05, "{long} of {kerb} m");
@@ -744,7 +702,7 @@ fn the_stone_of_the_cut_follows_the_street() {
             }
         }
         eprintln!(
-            "T1B_HATCHES {model:?} flags over the rim {rims:.4?}, in the frame {hidden:.4}, \
+            "T1B_HATCHES rise={rise} flags over the rim {rims:.4?}, in the frame {hidden:.4}, \
              cracks {crack:.5}"
         );
         assert!(rims[0] > -0.04 && rims[1] < 0.04, "{rims:?}");

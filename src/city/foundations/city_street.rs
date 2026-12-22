@@ -226,26 +226,9 @@ impl Lot<'_> {
     }
 }
 
-/// Name every wall after its boundary in the divided ground. That ground has no
-/// boundary where a flight of steps meets a wall. The wall follows the side of
-/// the flight there, between the same two points.
+/// Name every wall after its boundary in the divided ground.
 fn attach<'a>(lots: &[Lot<'a>], plan: &CityPlan, ground: &StreetGround) -> Vec<Lot<'a>> {
     let city = ground.city();
-    let flights: Vec<_> = ground
-        .flights()
-        .iter()
-        .flat_map(|flight| {
-            let [_, right, _, left] = flight.lines();
-            [right, left].map(|line| {
-                let support = flight.support();
-                let key = BoundaryKey {
-                    support,
-                    id: line.id,
-                };
-                (key, [line.xz[0], line.xz[1]])
-            })
-        })
-        .collect();
     let houses: BTreeMap<_, _> = solid(plan)
         .into_iter()
         .map(|(id, b, ring)| (b.id.as_str(), (id, ring)))
@@ -266,12 +249,6 @@ fn attach<'a>(lots: &[Lot<'a>], plan: &CityPlan, ground: &StreetGround) -> Vec<L
             for id in ids {
                 let xz = &city.line(id).unwrap().xz;
                 let [from, to] = [xz[0], xz[xz.len() - 1]];
-                if let Some(&(_, [_, last])) = stretches.last() {
-                    let side = flights
-                        .iter()
-                        .find(|(_, ends)| *ends == [last, from] || *ends == [from, last]);
-                    stretches.extend(side.map(|&(key, _)| (key, [last, from])));
-                }
                 stretches.push((BoundaryKey { support: ROAD, id }, [from, to]));
             }
             match stretches[..] {
@@ -310,9 +287,7 @@ pub(super) fn deliver<'a>(
         lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"))
     };
     let plans: Vec<_> = lots.iter().map(seated).collect();
-    // The side of a flight is one straight edge and needs no station.
-    let lines = plans.iter().flat_map(|p| &p.boundaries);
-    for line in lines.filter(|line| line.key.support == ROAD) {
+    for line in plans.iter().flat_map(|p| &p.boundaries) {
         ground
             .refine_wall(line.key.id, &line.xz)
             .unwrap_or_else(|e| panic!("{e}"));

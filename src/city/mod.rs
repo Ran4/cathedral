@@ -10,6 +10,7 @@ mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
 mod cats;
+mod crew;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
@@ -61,8 +62,6 @@ mod window_candles;
 mod yard_capital;
 
 pub(crate) use market_stalls::bread_awning;
-#[cfg(test)]
-pub(crate) use street_ground::Stairs;
 pub(crate) use surfaces::CobbleRoadNetwork;
 #[cfg(test)]
 pub(crate) use tests::{built_collision_world, built_terraces};

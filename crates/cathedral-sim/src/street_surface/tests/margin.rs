@@ -524,6 +524,44 @@ fn a_blend_ends_at_a_wall_in_its_way() {
     assert!(above > 0.2, "{above}");
 }
 
+/// The last part first, as threads may well do it.
+struct Backwards;
+
+impl Crew for Backwards {
+    fn each<T: Send>(&self, count: usize, part: impl Fn(usize) -> T + Sync) -> Vec<T> {
+        let mut found: Vec<T> = (0..count).rev().map(part).collect();
+        found.reverse();
+        found
+    }
+}
+
+#[test]
+fn a_crew_gives_the_same_ground_in_any_order() {
+    let (ring, plate) = (rect([-20., -10., 20., 12.]), rect([24., -2., 28., 2.]));
+    let ground = city::divide(STREET, LIMITS, &[House { id: 1, xz: &ring }]).unwrap();
+    let pad = Pad {
+        id: 1,
+        support: STREET,
+        xz: &plate,
+        world_y: hill([26., 0.]).unwrap()[0] + 0.3,
+        blend_m: 3.,
+    };
+    let [alone, shared] = [false, true].map(|shared| {
+        let mesh = ground.with_input(SPACING, &[pad], &[], |all| {
+            assert!(all.patches.len() > 1, "one patch has no order");
+            if shared {
+                StreetSurface::build_with(&Backwards, all, &[], hill)
+            } else {
+                StreetSurface::build_gentle(all, hill)
+            }
+        });
+        mesh.unwrap()
+    });
+    assert_eq!(alone.vertices(), shared.vertices());
+    assert_eq!(alone.triangles(), shared.triangles());
+    assert_eq!(alone.stats(), shared.stats());
+}
+
 #[test]
 fn a_way_along_a_wall_or_out_from_it_does_not_go_through_it() {
     let wall = rect([0., 0., 10., 0.5]);
