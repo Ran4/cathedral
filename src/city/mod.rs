@@ -571,6 +571,7 @@ fn build_city(
         &city_materials,
         &plan,
         &mut collision_world,
+        &ground,
         &lift,
     );
     build_covered_passages(
@@ -1362,6 +1363,7 @@ fn build_buildings(
         if let Some(view) = trial {
             homes.trial_lift(leaves, view.town_lift(&building.id));
         }
+        let first_room = rooms.positions.len();
         match &bands {
             Some(bands) => {
                 for band in bands {
@@ -1389,6 +1391,7 @@ fn build_buildings(
                 &cut_profile,
             ),
         }
+        foot.settle_rooms(&mut rooms, first_room);
         candles.record(building, base_y, &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // Collision preparation owns the corresponding physical lift.

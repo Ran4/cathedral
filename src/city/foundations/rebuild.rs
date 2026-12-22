@@ -25,8 +25,9 @@ pub enum Change {
     },
 }
 
-/// Still missing: named_gaunt_house, named_glaziers_guild and
-/// named_saint_marens. No single level suits them, so they must be split.
+/// named_gaunt_house, named_glaziers_guild and named_saint_marens have no change
+/// here. They stand whole with the hill against their back walls, over the
+/// limit for ground on a wall, so the seating still lists them as refused.
 const FOR_A: &[(&str, &[Change])] = &[
     ("named_bonded_warehouse", &[Change::TallDoor(0.55)]),
     ("named_gaunt_salt_1", &[Change::Cellar(2.16)]),
