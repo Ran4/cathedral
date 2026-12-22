@@ -482,8 +482,14 @@ fn the_town_has_stone_along_all_its_lines() {
     assert!(list.is_empty(), "{list:#?}");
     // Ten metres beyond the third line and three behind the bastion.
     assert!((0.2..0.26).contains(&low), "{low}");
-    assert!(!stone.oak.positions.is_empty());
     assert_eq!(buttresses, [1, 5, 2]);
+    // Beside the kerb the bastion has stone, and only then a rail.
+    let leg = walls[1].legs()[0];
+    let [near, far] = [0.9, 5.0].map(|along| {
+        let p = leg.at(along / leg.length(), (RAIL[0] + RAIL[1]) * 0.5);
+        top_at(&stone.oak, p.as_vec2(), f32::max)
+    });
+    assert!(near.is_none() && far.is_some(), "{near:?} {far:?}");
 
     let solids: Vec<Solid> = stone.floors.iter().chain(&stone.solids).copied().collect();
     look("town", &stone.faces, &solids);
@@ -1273,9 +1279,10 @@ fn a_body_walks_over_a_kerb() {
 }
 
 /// The kerb behind the bastion is higher than the street of the bastion, and its wall
-/// is as high over the one as over the other where they meet.
+/// is as high over the one as over the other where they meet. This is for whoever
+/// stands there, not for a run over the terrace and a jump off the kerb.
 #[test]
-fn nobody_jumps_from_a_kerb_over_the_next_parapet() {
+fn nobody_jumps_from_a_kerb_over_the_parapet_beside_it() {
     let low: Change = &|(outline, [bottom, top])| vec![(outline, [bottom, top - 0.7])];
     for (change, stops) in [(AS_BUILT, true), (low, false)] {
         let mut scene = scene("town", change);

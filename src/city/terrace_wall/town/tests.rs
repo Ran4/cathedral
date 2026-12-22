@@ -165,15 +165,19 @@ fn a_parapet_is_higher_on_a_falling_street() {
 #[test]
 fn what_stands_across_the_street_counts() {
     let ground = |at: Vec2| if at.y > 0.0 { 3.0 } else { 0.0 };
-    let house = [vec![[8.0, -3.0], [20.0, -3.0], [20.0, -9.0], [8.0, -9.0]]];
-    let town = Town::new(&house, &ground);
     let line = vec![[0.0, 0.0], [26.0, 0.0]];
-    for (x, place) in along(line.clone(), &town) {
-        assert_eq!(place.open, !(8.0..20.0).contains(&x), "at {x:.2}");
+    // The second house begins opposite one half of the first buttress.
+    let both: &[(usize, f64)] = &[(0, 3.25), (0, 22.75)];
+    for (from, stand) in [(8.0, both), (3.5, &both[1..])] {
+        let house = [vec![[from, -3.0], [20.0, -3.0], [20.0, -9.0], [from, -9.0]]];
+        let town = Town::new(&house, &ground);
+        for (x, place) in along(line.clone(), &town) {
+            assert_eq!(place.open, !(from..20.0).contains(&x), "at {x:.2}");
+        }
+        let mut wall = walls(&[line.clone()], &house);
+        stone(&mut wall, &town);
+        assert_eq!(wall[0].buttresses, stand);
     }
-    let mut wall = walls(&[line], &house);
-    stone(&mut wall, &town);
-    assert_eq!(wall[0].buttresses, [(0, 3.25), (0, 22.75)]);
 
     for (width, count) in [(2.6, 0), (8.0, 2)] {
         let ground = |at: Vec2| {
@@ -209,5 +213,20 @@ fn every_solid_of_a_steep_wall_is_convex() {
             assert!(a.distance(b) > 0.02, "{outline:?}");
             assert!((b - a).perp_dot(c - b) > 0.0, "{outline:?}");
         }
+    }
+}
+
+/// Where a kerb ends square its solids are as short as anywhere else. A long one would
+/// stand out of a steep street like a step that nobody sees.
+#[test]
+fn no_solid_of_a_steep_kerb_is_a_step() {
+    let ground = |at: Vec2| 0.4 * at.x;
+    let mut walls = walls(&[vec![[0.0, 0.0], [10.0, 0.0]]], &[]);
+    let stone = stone(&mut walls, &Town::new(&[], &ground));
+    assert!(stone.solids.is_empty() && stone.floors.len() > 40);
+    for (outline, [_, top]) in &stone.floors {
+        let low = outline.iter().map(|&[x, _]| x).fold(f32::MAX, f32::min);
+        let over = top - ground(Vec2::new(low, 0.0));
+        assert!(over < KERB_M + 2.0 * KERB_PLAY_M, "{over} at {low}");
     }
 }

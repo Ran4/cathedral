@@ -23,15 +23,19 @@ const LEAST_PARAPET_M: f64 = 2.2;
 const LEAST_RAIL_M: f64 = 3.3;
 
 /// On a street that falls more than 4 % along the wall a jump gets higher over it.
-/// The highest parapet is enough for 15 %. What is steeper is a ramp or a stair, and
-/// there a wall as high as the jump would be higher than whoever walks beside it.
+/// The highest parapet is enough for 15 % at a walk and for 11 % at a run. One as high
+/// as every jump would hide the view from whoever walks beside it.
 const RUN_M: [f32; 2] = [1.12, 4.2];
 const HIGHEST_M: f32 = 1.6;
 /// The fall of a street is taken over so far to both sides.
 const ALONG_M: f64 = 1.0;
 
+/// No stone is cut shorter than this for the end of another wall.
+const LEAST_STONE_M: f64 = 0.5;
+
 /// Whoever stands on a kerb as near as this to a parapet has its height over the kerb
-/// too, if that is so much higher than the street of the parapet.
+/// too, if that is so much higher than the street of the parapet. A run and a jump off
+/// the kerb carry further along the wall, and over it.
 const BY_KERB_M: f64 = 1.4;
 const OVER_KERB_M: [f32; 2] = [0.15, 1.2];
 
@@ -279,7 +283,8 @@ impl Place {
         // the next terrace nobody comes running from.
         let step = ALONG_M / leg.length();
         let slopes = [(share - step).max(0.0), (share + step).min(1.0)].map(|other| {
-            let between = samples(leg.length(), [share, other]).into_iter();
+            let span = [share.min(other), share.max(other)];
+            let between = samples(leg.length(), span).into_iter();
             let between = between.map(|share| leg.highest(share, town.ground));
             let between: Vec<f32> = between.collect();
             if stepped(&between) {
