@@ -22,7 +22,7 @@ const VIEW_M: usize = 6;
 const SHUT_M: f32 = 0.6;
 
 /// A kerb between two parapets, a parapet and a rail are no shorter than this.
-const LEAST_KERB_M: f64 = 2.5;
+const LEAST_KERB_M: f64 = 1.8;
 const LEAST_PARAPET_M: f64 = 2.2;
 const LEAST_RAIL_M: f64 = 3.3;
 
@@ -347,9 +347,10 @@ impl Place {
         };
         // On the upper side whoever comes to the wall can stand on a stair.
         let street = |at: Vec2| town.street(at);
+        let grounds: [Ground; 2] = [town.ground, &street];
         let sides = |share: f64| {
-            let low = extent(leg.beside(share, -1.0, town.ground));
-            [low, extent(leg.beside(share, 1.0, &street))]
+            let low = extent(leg.beside(share, -1.0, grounds[0]));
+            [low, extent(leg.beside(share, 1.0, grounds[1]))]
         };
         // A jump comes from the highest ground below, and a body falls to the lowest.
         let at = samples(leg.length(), span);
@@ -361,9 +362,9 @@ impl Place {
             .reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])])
             .unwrap();
         let share = (span[0] + span[1]) * 0.5;
-        let upper = leg.highest(share, &street);
+        let upper = leg.highest(share, grounds);
         let view = town.view(leg.at(share, 0.0), -leg.way().perp(), upper, VIEW_M);
-        let highest = at.iter().map(|&share| leg.highest(share, &street));
+        let highest = at.iter().map(|&share| leg.highest(share, grounds));
         let highest: Vec<f32> = highest.collect();
         // How the upper street falls along the wall, as far as this part goes. Up on
         // the next terrace nobody comes running from.
@@ -371,7 +372,7 @@ impl Place {
         let slopes = [(share - step).max(0.0), (share + step).min(1.0)].map(|other| {
             let span = [share.min(other), share.max(other)];
             let between = samples(leg.length(), span).into_iter();
-            let between = between.map(|share| leg.highest(share, &street));
+            let between = between.map(|share| leg.highest(share, grounds));
             let between: Vec<f32> = between.collect();
             if stepped(&between) {
                 return 0.0;
@@ -526,7 +527,7 @@ fn props(leg: &Leg, places: &[Place], town: &Town, others: &[[DVec2; 2]]) -> Vec
         };
         let out = -leg.way().perp();
         let middle = leg.at(share, 0.0);
-        let upper = leg.highest(share, town.ground);
+        let upper = leg.highest(share, [town.ground; 2]);
         let front = middle + out * (HALF_M + size[1]);
         let clear = others.iter().all(|&[a, b]| away(front, a, b) > CLEAR_M);
         // The ground round its foot, as far as a body beside it.
@@ -595,7 +596,8 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
             let height = if kerb { KERB_M } else { place.height };
             let leg = &legs[place.leg];
             let street = |at: Vec2| town.street(at);
-            let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, &street);
+            let grounds: [Ground; 2] = [town.ground, &street];
+            let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, grounds);
             let lifted = place.over > piece.top[0].min(piece.top[1]);
             piece.top = piece.top.map(|y| y.max(place.over));
             piece.course = !kerb && !lifted && place.fall[0] >= GREAT_M;
