@@ -71,7 +71,10 @@ use super::{
     },
     model::Position,
 };
-use crate::{config::WeatherSettings, ground::Ground};
+use crate::{
+    config::WeatherSettings,
+    ground::{City, Ground},
+};
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
 /// repository, not the player's save, so both resolve against the crate root
@@ -93,6 +96,17 @@ fn saves_dir() -> PathBuf {
 pub struct SaveSettings {
     pub dir: PathBuf,
     pub boot_slot: Option<String>,
+}
+
+impl SaveSettings {
+    /// F6 names the same slot in both cities. The one that climbs has a directory of
+    /// its own, so nothing saved there is ever written over a save of the level one.
+    pub fn in_city(mut self, city: City) -> Self {
+        if city == City::Terraces {
+            self.dir.push("terraces");
+        }
+        self
+    }
 }
 
 impl Default for SaveSettings {
@@ -2034,13 +2048,53 @@ mod tests {
         );
     }
 
+    /// A quicksave in the city that climbs leaves the level city's alone, both the
+    /// slot and the save before it, and neither city lists the other's.
+    #[test]
+    fn neither_city_writes_over_the_saves_of_the_other() {
+        let dir =
+            std::env::temp_dir().join(format!("cathedral-test-cities-{}", std::process::id()));
+        let level = SaveSettings {
+            dir: dir.clone(),
+            boot_slot: None,
+        };
+        let hill = level.clone().in_city(City::Terraces);
+        let level = level.in_city(City::Level);
+        assert_eq!(level.dir, dir);
+
+        let mut harness = Harness::saving_to(level.dir.clone());
+        harness.start();
+        let quicksave = |harness: &mut Harness| {
+            harness.send(BridgeCommand::Save {
+                slot: "quick".into(),
+                host: HostSave::default(),
+            });
+            harness.wait_for("the save", |event| {
+                matches!(event, BridgeEvent::Saved(Ok(_)))
+            });
+        };
+        quicksave(&mut harness);
+        let mine = std::fs::read(level.dir.join("quick.save")).unwrap();
+
+        let mut harness = Harness::saving_to(hill.dir.clone());
+        harness.start();
+        quicksave(&mut harness);
+        quicksave(&mut harness);
+        assert_eq!(std::fs::read(level.dir.join("quick.save")).unwrap(), mine);
+        assert!(!level.dir.join("quick.bak").exists());
+        for settings in [&level, &hill] {
+            assert_eq!(save::list_slots(&settings.dir).len(), 1, "{settings:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The sim stays level under the city that climbs: the player comes in from the
     /// height of the street, everybody goes out at the height of theirs, and a load
     /// puts the player back up where they stood.
     #[test]
     fn the_sim_is_level_under_the_city_that_climbs() {
         let dir = std::env::temp_dir().join(format!("cathedral-test-hill-{}", std::process::id()));
-        let ground = Ground::of(crate::ground::City::Terraces);
+        let ground = Ground::of(City::Terraces);
         let mut harness = Harness::saving_to(dir.clone());
         harness.engine.stand_on(ground.clone());
         let drawn = Vec3::from(player_position()) + Vec3::Y * 30.0;
