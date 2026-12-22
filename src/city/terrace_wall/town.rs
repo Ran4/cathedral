@@ -5,9 +5,9 @@
 //! or the water that is an oak rail. High walls have buttresses.
 
 use super::*;
-use crate::city::plan::CityPlan;
+use crate::city::{crew::Threads, plan::CityPlan};
 use cathedral_sim::{
-    street_surface::EdgeKind,
+    street_surface::{Crew, EdgeKind},
     terrain::{self, Shoulder, Stair},
 };
 
@@ -69,17 +69,20 @@ const NEAR_M: f64 = 0.06;
 /// An end meets a face square enough to be cut along it.
 const SQUARE: f64 = 0.55;
 
+/// The ground, for several threads to ask at once.
+type Shared<'a> = &'a (dyn Fn(Vec2) -> f32 + Sync);
+
 /// The houses that the walls stand between, the ground with its steps and the stairs on
 /// it, which are not in its height.
 pub(super) struct Town<'a> {
     houses: Vec<(&'a [Xz], [DVec2; 2])>,
-    ground: Ground<'a>,
+    ground: Shared<'a>,
     stairs: &'a [Stair],
     rows: &'a [Shoulder],
 }
 
 impl<'a> Town<'a> {
-    pub fn new(houses: &'a [Vec<Xz>], ground: Ground<'a>) -> Self {
+    pub fn new(houses: &'a [Vec<Xz>], ground: Shared<'a>) -> Self {
         let around = |ring: &'a Vec<Xz>| {
             let pick = |pick: fn(DVec2, DVec2) -> DVec2| {
                 let corners = ring.iter().copied().map(DVec2::from_array);
@@ -548,15 +551,14 @@ fn plan(walls: &[TerraceWall], number: usize, legs: &[Leg], town: &Town) -> Vec<
 /// buttresses, and the kerbs are its `floors`.
 pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
     let legs: Vec<Vec<Leg>> = walls.iter().map(TerraceWall::legs).collect();
-    let numbers = 0..walls.len();
-    let plans = numbers.map(|number| plan(walls, number, &legs[number], town));
-    let mut plans: Vec<Vec<Place>> = plans.collect();
+    let all: &[TerraceWall] = walls;
+    let mut plans = Threads.each(all.len(), |number| plan(all, number, &legs[number], town));
     over_kerbs(&mut plans, &legs);
+    plans.iter_mut().for_each(|places| rails(places));
     let lines: Vec<Vec<Xz>> = walls.iter().map(|wall| wall.line.clone()).collect();
 
-    let mut stone = Stone::default();
-    for (number, (mut places, legs)) in plans.into_iter().zip(&legs).enumerate() {
-        rails(&mut places);
+    let measured = Threads.each(plans.len(), |number| {
+        let (places, legs) = (&plans[number], &legs[number]);
         let piece = |place: &Place| {
             let kerb = place.edge == Edge::Kerb;
             let height = if kerb { KERB_M } else { place.height };
@@ -567,7 +569,7 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
             piece.course = !kerb && !lifted && place.fall[0] >= GREAT_M;
             piece
         };
-        walls[number].build(&mut stone, legs, places.iter().map(piece).collect());
+        let pieces: Vec<Piece> = places.iter().map(piece).collect();
 
         let mut buttresses = Vec::new();
         for places in places.chunk_by(|a, b| a.leg == b.leg) {
@@ -578,12 +580,20 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
                 all.filter(move |&(i, _)| (wall, i) != (number, part))
             });
             let others: Vec<[DVec2; 2]> = others.map(|(_, ends)| ends).collect();
-            for (along, size) in props(&legs[part], places, town, &others) {
-                stone.buttress(&legs[part], along, size, town.ground);
-                buttresses.push((part, along));
-            }
+            let props = props(&legs[part], places, town, &others).into_iter();
+            buttresses.extend(props.map(|(along, size)| (part, along, size)));
         }
-        walls[number].buttresses = buttresses;
+        (pieces, buttresses)
+    });
+
+    let mut stone = Stone::default();
+    for ((wall, legs), (pieces, buttresses)) in walls.iter_mut().zip(&legs).zip(measured) {
+        wall.build(&mut stone, legs, pieces);
+        for &(part, along, size) in &buttresses {
+            stone.buttress(&legs[part], along, size, town.ground);
+        }
+        let places = buttresses.into_iter().map(|(part, along, _)| (part, along));
+        wall.buttresses = places.collect();
     }
     stone
 }
@@ -596,7 +606,7 @@ pub(in crate::city) fn build(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     plan: &CityPlan,
-    ground: Ground,
+    ground: Shared,
 ) {
     let houses = houses(plan);
     let mut walls = walls(terrain::walls(), &houses);
