@@ -4,6 +4,7 @@ mod config;
 mod controller;
 mod drive;
 mod fonts;
+mod ground;
 mod map;
 mod materials;
 mod mesh_batch;
@@ -93,6 +94,10 @@ fn game() -> App {
     let (smart_actors, persisted) = for_this_run(
         &config,
         std::env::var("CATHEDRAL_CASE_PACKS").ok().as_deref(),
+    );
+    let city = ground::City::for_this_run(
+        &config.city,
+        std::env::var("CATHEDRAL_CITY").ok().as_deref(),
     );
     let weather = config.weather.clone();
     let vermin = config.vermin.clone();
@@ -185,6 +190,7 @@ fn game() -> App {
         .insert_resource(ClearColor(Color::srgb(0.52, 0.67, 0.76)))
         .add_plugins(plugins)
         .insert_resource(persisted)
+        .insert_resource(city)
         .insert_resource(vermin);
     if muted {
         // `AudioPlugin` is what registers this asset type, and the sound-effect
