@@ -4,12 +4,13 @@
 # ///
 """Make the ground of the terraced city from its design, or check what is there.
 
-    make_city_ground.py DESIGN            write city.bin, walls.tsv and readings.tsv
-    make_city_ground.py DESIGN --check    compare the three files with the design
+    make_city_ground.py DESIGN            write city.bin, edges.tsv, walls.tsv and readings.tsv
+    make_city_ground.py DESIGN --check    compare the four files with the design
+    make_city_ground.py DESIGN --stairs   write walls.tsv alone, after a change in stairs.tsv
 
 DESIGN is a directory with terrass-v2d.json (heights in cells of one metre),
 murlinjer-v2d.json (the lines of the retaining walls) and utanfor-v2.json (heights
-beyond the cells). README.md tells what the three made files are.
+beyond the cells). README.md tells what the made files are.
 """
 import argparse
 import base64
@@ -44,6 +45,15 @@ GRADE = 0.3
 # A higher step between two cells is a wall.
 WALL_M = 0.45
 STAIR, HOUSE = 2, 255
+# The start of the draw that shares out the nets. Of the first six it leaves the least
+# clash with this design.
+SEED = 4
+# The bank of the river is exactly this high for x up to -400, whatever the net.
+# A point there reads these first controls along x and no other.
+BANK_M, BANK_KNOTS = 0.355, 4
+# A wall leaves this much room beside a stair that goes through it, for the post at
+# its end, and no part of a wall is shorter than the second.
+POST_M, LEAST_M = 0.31, 0.65
 # Every cell with the next one along X, and along Z.
 PAIRS = (((slice(None, -1), slice(None)), (slice(1, None), slice(None))),
          ((slice(None), slice(None, -1)), (slice(None), slice(1, None))))
@@ -58,6 +68,10 @@ class Design:
         self.y = unpack("hojd", "<i2").reshape(self.shape) / 1000.0
         kind = unpack("art", "u1").reshape(self.shape)
         self.house, self.stair = kind == HOUSE, kind == STAIR
+        # The cathedral has a floor that people walk on. Under every other house the
+        # ground is of no use to anyone.
+        number, _ = ndimage.label(self.house)
+        self.covered = self.house & (number != number[self.cell(0, 0)])
         # Two cells out from a house is where its walls and its door meet the ground.
         self.foot = ndimage.binary_dilation(self.house, iterations=2) & ~self.house
         self.beyond = np.array(json.loads((directory / BEYOND).read_bytes()))
@@ -176,10 +190,10 @@ def share_out(design):
             clash = clash + sparse.csr_matrix((cost[some], (block[a][part][some], block[b][part][some])), clash.shape)
     clash = (clash + clash.T).tocsr()
 
-    random = np.random.default_rng(1)
+    random = np.random.default_rng(SEED)
     net = random.integers(0, NETS, count)
     near = [(clash.indices[p:q], clash.data[p:q]) for p, q in zip(clash.indptr, clash.indptr[1:])]
-    for heat in [*np.geomspace(20, 0.02, 250), 0, 0, 0]:
+    for heat in [*np.geomspace(20, 0.02, 1000), 0, 0, 0]:
         for k, luck in zip(random.permutation(count), random.random((count, NETS))):
             beside, cost = near[k]
             cost = np.bincount(net[beside], cost, NETS)
@@ -243,7 +257,7 @@ def equations(design, label, trust):
 
     number = np.arange(label.size).reshape(label.shape)
     for (a, b), wall in zip(PAIRS, divided(design)):
-        seam = (label[a] != label[b]) & ~wall & ~design.house[a] & ~design.house[b]
+        seam = (label[a] != label[b]) & ~wall & ~design.covered[a] & ~design.covered[b]
         one, other = number[a][seam], number[b][seam]
         middle = [(v[one] + v[other]) / 2 for v in (x, z)]
         along = [(v[other] - v[one]) / 2 for v in (z, x)]
@@ -266,7 +280,7 @@ def equations(design, label, trust):
 
 def settle(design, label):
     """Fit, then ask again with what is still missing at the foot of the houses."""
-    trust = np.where(design.foot & ~design.stair, 3.0, np.where(design.house, 0.05, 1.0))
+    trust = np.where(design.foot & ~design.stair, 3.0, np.where(design.covered, 0.05, 1.0))
     system, wanted = equations(design, label, trust)
     solver = splu((system.T @ system).tocsc(), "MMD_AT_PLUS_A", 0.0, options={"SymmetricMode": True})
     cells, asked = system[:label.size], design.y.copy()
@@ -275,7 +289,9 @@ def settle(design, label):
         found = solver.solve(system.T @ wanted)
         off = (cells @ found).reshape(design.shape) / trust - design.y
         asked = np.where(design.foot, np.clip(asked - off, design.y - 0.2, design.y + 0.2), asked)
-    return np.round((found - DATUM_M) * 1000).astype(int)
+    nets = np.round((found - DATUM_M) * 1000).astype(int)
+    nets.reshape(NETS, *COUNT)[:, :BANK_KNOTS] = round((BANK_M - DATUM_M) * 1000)
+    return nets
 
 
 class Seen:
@@ -313,9 +329,9 @@ class Ground:
         self.nets = np.frombuffer(raw[:size], "<i2").reshape(NETS, -1)
         packed = np.frombuffer(raw[size:], "u1").reshape(shape[0], -1)
         self.label = np.stack([packed >> (2 * k) & 3 for k in range(4)], 2).reshape(shape)
-        lines = (directory / "walls.tsv").read_text().splitlines()[1:]
-        self.walls = [[tuple(map(float, p.split(","))) for p in line.split("\t")] for line in lines]
-        self.seen = Seen(self.walls, lo, shape)
+        lines = (directory / "edges.tsv").read_text().splitlines()[1:]
+        self.edges = [[tuple(map(float, p.split(","))) for p in line.split("\t")] for line in lines]
+        self.seen = Seen(self.edges, lo, shape)
 
     def net(self, x, z):
         return self.label[self.seen.cell(x, z)]
@@ -327,9 +343,62 @@ class Ground:
         return (self.nets[nets[:, None], at] * share).sum(1) / 1000 + DATUM_M
 
 
-def lines(design):
-    rows = ["\t".join(f"{x:g},{z:g}" for x, z in wall) for wall in design.walls]
+def lines(walls):
+    rows = ["\t".join(f"{x:g},{z:g}" for x, z in wall) for wall in walls]
     return "\n".join(["x,z of every corner, with the lower ground on the left", *rows]) + "\n"
+
+
+def stairs():
+    """Every stair as its foot, its head, its steps, and how far it goes to the left and to
+    the right of the line between the two."""
+    rows = [line.split("\t") for line in (OUT / "stairs.tsv").read_text().splitlines()[1:]]
+    for row in rows:
+        ax, az, bx, bz, steps, left, right, up_left, up_right = map(float, row[:9])
+        yield (ax, az), (bx, bz), steps, min(left, up_left), max(right, up_right)
+
+
+def within(reach, p, q):
+    """From where to where on the way from p to q it is within a rectangle, as shares."""
+    enters, leaves = 0.0, 1.0
+    for (low, high), s, t in zip(reach, p, q):
+        if s == t:
+            leaves = leaves if low < s < high else 0.0
+        else:
+            ends = sorted(((low - s) / (t - s), (high - s) / (t - s)))
+            enters, leaves = max(enters, ends[0]), min(leaves, ends[1])
+    return enters, leaves
+
+
+def opened(walls):
+    """The walls without what stands in a stair or on its landing. A stair opens only
+    a wall that it goes through, not one that it follows or that ends at its side. A
+    landing has no steps."""
+    for foot, head, steps, left, right in stairs():
+        long = math.dist(foot, head)
+        way = [(head[k] - foot[k]) / long for k in (0, 1)]
+        ax, az = foot
+        room, edge = (POST_M, 0.1) if steps == 0 else (0.0, 0.4)
+        around = lambda along, side: ((-along, long + along), (left - side, right + side))
+        parts = []
+        for wall in walls:
+            part = [wall[0]]
+            for a, b in zip(wall, wall[1:]):
+                p, q = ([(x - ax) * way[0] + (z - az) * way[1], (z - az) * way[0] - (x - ax) * way[1]] for x, z in (a, b))
+                middle = within(around(-0.1, -edge), p, q)
+                follows = steps > 0 and abs(q[0] - p[0]) > 0.7 * math.dist(a, b)
+                enters, leaves = within(around(room, POST_M), p, q)
+                if middle[1] > middle[0] and not follows:
+                    at = [tuple(round(a[k] + (b[k] - a[k]) * share, 3) for k in (0, 1)) for share in (enters, leaves)]
+                    parts.append(part + [at[0]] * (enters > 0))
+                    part = [at[1]] * (leaves < 1)
+                part.append(b)
+            parts.append(part)
+        walls = []
+        for part in parts:
+            while len(part) > 1 and min(math.dist(*part[:2]), math.dist(*part[-2:])) < LEAST_M:
+                part = part[1:] if math.dist(*part[:2]) < LEAST_M else part[:-1]
+            walls += [part] * (len(part) > 1)
+    return walls
 
 
 def write(design):
@@ -339,7 +408,7 @@ def write(design):
         sys.exit(f"a control does not fit in sixteen bits: {abs(nets).max()} mm")
     packed = sum(label[:, k::4].astype(np.uint8) << (2 * k) for k in range(4))
     (OUT / "city.bin").write_bytes(nets.astype("<i2").tobytes() + packed.tobytes())
-    (OUT / "walls.tsv").write_text(lines(design))
+    (OUT / "edges.tsv").write_text(lines(design.walls))
 
 
 def readings(design, ground):
@@ -347,7 +416,7 @@ def readings(design, ground):
     from the nets: every so many open cells, then below and above every wall."""
     x, z = design.middles()
     points = np.stack([x, z], 1)[np.flatnonzero(~(design.house | design.stair))[::397]].tolist()
-    for wall in ground.walls:
+    for wall in ground.edges:
         a, b = max(zip(wall, wall[1:]), key=lambda way: math.dist(*way))
         off = 0.3 / math.dist(a, b)
         points += [((a[0] + b[0]) / 2 + s * (b[1] - a[1]), (a[1] + b[1]) / 2 - s * (b[0] - a[0])) for s in (off, -off)]
@@ -374,15 +443,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("design", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--stairs", action="store_true")
     options = parser.parse_args()
     design = Design(options.design)
-    if not options.check:
+    if not options.check and not options.stairs:
         write(design)
+    if not options.check:
+        (OUT / "walls.tsv").write_text(lines(opened(design.walls)))
+    if options.stairs:
+        return
     ground = Ground(OUT, design.shape, design.lo)
     table, wanted = OUT / "readings.tsv", readings(design, ground)
     if not options.check:
         table.write_text(wanted)
-    elif table.read_text() != wanted or (OUT / "walls.tsv").read_text() != lines(design):
+    elif (table.read_text() != wanted or (OUT / "edges.tsv").read_text() != lines(design.walls)
+          or (OUT / "walls.tsv").read_text() != lines(opened(design.walls))):
         sys.exit("the files are not from this design")
     report(design, ground)
 
