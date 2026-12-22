@@ -244,6 +244,11 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     for profile in [Profile::A, Profile::B, Profile::City] {
         let raised = shared(places(profile));
         for (name, before) in &flat {
+            // A terrace wall shuts the only kerb break in this part of the Cut.
+            if profile == Profile::City && name == "The Cut kerb marking [-2,-1]" {
+                assert!(!raised.contains_key(name), "{name}");
+                continue;
+            }
             let after = raised.get(name).unwrap_or_else(|| panic!("no {name}"));
             assert_eq!(before.len(), after.len(), "{name}");
             for (a, b) in before.iter().zip(after) {
