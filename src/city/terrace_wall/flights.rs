@@ -24,6 +24,12 @@ const FOOT_OUT_M: f64 = 0.1;
 const ROD_M: f64 = 0.37;
 /// The flags of a landing over its stone.
 const FLAGS_M: f32 = 0.024;
+/// Stone in the slits beside the treads and before the landing. It goes so far in under
+/// the one and into the other, and ends so far below what is seen of them.
+const UNDER_M: f64 = 0.07;
+const BELOW_M: f32 = 0.01;
+/// The slab of a landing.
+const SLAB_M: f32 = 0.12;
 /// A side of the landing that goes on straight from that of the flight is the open one.
 const FLUSH_M: f64 = 0.1;
 
@@ -33,8 +39,10 @@ pub(super) struct Climb<'a> {
     pub flight: &'a Stair,
     /// 1 if the open side is on the right of the way up, and -1 on the left.
     pub open: f64,
-    /// The end of the treads at the open side, and of the landing in the wall.
+    /// The end of the treads at the open side and at the wall, and of the landing in the
+    /// wall.
     pub edge: f64,
+    pub treads: f64,
     pub inner: f64,
     /// From where to where the landing goes.
     pub landing: [f64; 2],
@@ -56,10 +64,10 @@ pub(super) fn climbs(stairs: &[Stair]) -> Vec<Climb<'_>> {
         let ([from, to], [left, right]) = (ends(0), ends(1));
         let (left, right) = (left?, right?);
         let [first, second] = flight.sides[1];
-        let (open, edge, inner) = if (right - second).abs() < FLUSH_M {
-            (1.0, second, left)
+        let (open, edge, treads, inner) = if (right - second).abs() < FLUSH_M {
+            (1.0, second, first, left)
         } else if (left - first).abs() < FLUSH_M {
-            (-1.0, -first, -right)
+            (-1.0, -first, -second, -right)
         } else {
             return None;
         };
@@ -67,6 +75,7 @@ pub(super) fn climbs(stairs: &[Stair]) -> Vec<Climb<'_>> {
             flight,
             open,
             edge,
+            treads,
             inner,
             landing: [from?, to?],
         })
@@ -210,11 +219,14 @@ impl Climb<'_> {
         ];
         self.over_landing(stone, end, seed + 4);
 
-        // The wall goes on from its post as far as the rail.
+        // The wall goes on from its post as far as the rail, and a little over it.
         let post_at = last + ROOM_M - PROUD_M;
-        let along = [last - (RAIL[1] - RAIL[0]), post_at + INTO_POST_M];
+        let along = [last - (RAIL[1] - RAIL[0]) - 0.01, post_at + INTO_POST_M];
         let (plan, half, foot) = self.plan([along, [self.inner, face]], ground);
-        let top = floor + PARAPET_M;
+        let terrace = along.into_iter().flat_map(|along| {
+            BESIDE_M.map(|out| ground(self.at(along, self.inner - out).as_vec2()))
+        });
+        let top = terrace.fold(floor + OVER_RAIL_M, f32::max) + PARAPET_M;
         let bed = top - COPING_M;
         stone.faces.set_brush(FIELDSTONE);
         block(
@@ -237,7 +249,7 @@ impl Climb<'_> {
 
         // A sill closes the slit to the post on the other side of the opening.
         let post_at = first - ROOM_M + PROUD_M;
-        let along = [post_at - INTO_POST_M, first + 0.01];
+        let along = [post_at - INTO_POST_M, first];
         let (plan, _, foot) = self.plan([along, [self.inner, face]], ground);
         block(
             &mut stone.copings,
@@ -249,6 +261,31 @@ impl Climb<'_> {
         stone
             .floors
             .push((plan.map(|p| p.to_array()), [foot, floor]));
+        self.close(stone, ground, face, seed + 7);
+    }
+
+    /// Stone in the slit between the treads and the wall, and in the one before the
+    /// landing.
+    fn close(&self, stone: &mut Stone, ground: Ground, face: f64, seed: usize) {
+        let long = self.flight.length();
+        let tread = long / f64::from(self.flight.steps);
+        let beside = [face - 0.02, self.treads + UNDER_M];
+        let mut fill = |reach: [[f64; 2]; 2], level: f32, below: f32| {
+            let (plan, _, foot) = self.plan(reach, ground);
+            let y = [[foot, level - below]; 4];
+            block(&mut stone.faces, plan, y, FIELDSTONE_M, seed);
+            stone
+                .floors
+                .push((plan.map(|p| p.to_array()), [foot, level]));
+        };
+        for step in 0..=self.flight.steps {
+            let middle = f64::from(step) * tread;
+            let along = [-0.5, 0.5].map(|half| (middle + tread * half).clamp(0.0, long));
+            fill([along, beside], self.slope(middle), BELOW_M - FLAGS_M);
+        }
+        let along = [long - UNDER_M, self.landing[0] + UNDER_M];
+        let across = [self.treads + UNDER_M, self.edge - 0.02];
+        fill([along, across], self.slope(long), SLAB_M);
     }
 }
 
