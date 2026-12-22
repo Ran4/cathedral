@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     city::wall_rest::tests::STREET,
     controller::PlayerController,
+    ground::Ground,
     smart_actors::{
         actors,
         bridge::{BridgeCommand, BridgeEvent, BridgeHandle, BridgeInbox},
@@ -330,6 +331,35 @@ fn contact(w: &World, e: Entity) {
             wrist.x * sign > 0.045 && wrist.z < -0.15 && wrist.y > 0.06,
             "{wrist:?}"
         );
+    }
+}
+
+/// The yard as it is, and all of it fourteen metres up: people use the walls in both.
+#[test]
+fn a_yard_high_up_has_its_idlers_too() {
+    for up in [0., 14.] {
+        let land = Ground::on(move |_| up);
+        let mut view = OPENING.clone();
+        for actor in &mut view.actors {
+            let at = Vec3::from(actor.position_m) + Vec3::Y * up;
+            actor.position_m = Position::try_from_vec3(at).unwrap();
+        }
+        let mirror = yard(view);
+        let in_the_street = |(_, place): &(ActorId, Place)| land.tread(place.at).is_none();
+        let (id, place) = selected(&mirror).into_iter().find(in_the_street).unwrap();
+        let mut app = stage(mirror);
+        app.insert_resource(land.clone());
+        let mut map = app.world_mut().resource_mut::<Frontages>();
+        for wall in map.0.values_mut().filter_map(|spot| spot.wall.as_mut()) {
+            wall.ground += up;
+        }
+        camera(&mut app, place, 2.8, 0.);
+        let w = app.world_mut();
+        let mut eye = w.query_filtered::<&mut Transform, With<PlayerCamera>>();
+        eye.single_mut(w).unwrap().translation.y += up;
+        advance(&mut app, 34);
+        let e = root(&mut app, &id);
+        assert_eq!(phase(&app, e), 1., "{id:?} {up} m up");
     }
 }
 
