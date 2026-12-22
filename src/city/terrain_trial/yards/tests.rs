@@ -138,6 +138,6 @@ fn a_gate_needs_two_towers_on_one_floor_and_river_gate_the_height_of_its_leaves(
             .iter()
             .find(|yard| [yard.ring[0], yard.ring[2]] == plate);
         let height = below.map(|yard| yard.world_y);
-        assert_eq!(height, Some(river.gate.bottom_y.into()));
+        assert_eq!(height, Some(f64::from(river.gate.bottom_y)));
     }
 }
