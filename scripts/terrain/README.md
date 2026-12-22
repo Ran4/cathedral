@@ -22,6 +22,21 @@ uv run --script scripts/terrain/make_city_ground.py DESIGN --check
 It takes about four minutes. In the end it says how far the open ground is from the
 design and where most. Never edit the three files by hand.
 
+## The streets on it
+
+`bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
+`navigation.bin` from the graph of the level city, the ground, its walls and their
+buttresses. It takes about a minute. After any change to the ground, to
+`buttresses.tsv` or to the files in `assets/world`, run it with `--check`: that compares
+without writing.
+
+```sh
+uv run --script scripts/terrain/bake_terrace_navigation.py
+```
+
+Every node of the level city keeps its number. So `homes.json`, `places.json` and
+`shelters.json` are the same for both cities and need no bake of their own.
+
 # Ombreval terrain controls
 
 These are the grounds before the terraces, `Profile::A` and `Profile::B`.
