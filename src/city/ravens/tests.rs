@@ -16,6 +16,10 @@ use bevy::{
 };
 use cathedral_sim::{AreaMap, NavData, WorldClock, dogs};
 
+fn pose(clock: &WorldClockState, index: usize) -> Pose {
+    super::pose(clock, index, None)
+}
+
 fn clock(day: i64, office: Office, elapsed: f64) -> WorldClockState {
     let sim = WorldClock::new(3600.0, office, day, 0.05);
     let t = sim.at(elapsed);

@@ -9,6 +9,12 @@ use crate::{
 use bevy::{math::vec3, prelude::*};
 use std::f32::consts::TAU;
 
+#[cfg(test)]
+use crate::city::{
+    quay_ground::is_river_country,
+    terrain_trial::{BANK_X, View},
+};
+
 const REACH: f32 = 2_000.;
 const SOIL: f32 = -0.035;
 
@@ -17,6 +23,7 @@ pub(in crate::city) fn extend_ground(
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
+    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
 ) {
     // Continue the existing plane's height, UVs and support. Nothing
     // under the plan (in particular the Serle) gets a second surface.
@@ -32,6 +39,12 @@ pub(in crate::city) fn extend_ground(
         add_surface_quad(&mut skirt, a, b, c, d, SOIL, 9.);
         collision.add_box(vec3(a, -1.2, c), vec3(b, 0., d));
     }
+    #[cfg(test)]
+    let town = trial.filter(|view| view.is_town());
+    #[cfg(test)]
+    if let Some(view) = town {
+        skirt = beyond(view);
+    }
     spawn_batch(
         commands,
         meshes,
@@ -45,7 +58,13 @@ pub(in crate::city) fn extend_ground(
     for road in Road::ALL {
         lane(&mut lanes, road);
         for side in [-1., 1.] {
-            outfields(&mut banks, road, side);
+            outfields(
+                &mut banks,
+                road,
+                side,
+                #[cfg(test)]
+                town.is_some(),
+            );
             // Leave a break facing the reserved mill site, all the
             // way down to the trestle as seen from West Approach.
             let start = if road == Road::Brede && side > 0. {
@@ -56,6 +75,11 @@ pub(in crate::city) fn extend_ground(
             hedge(&mut banks, road, side, road.hedge(), start, 69.);
             hedge(&mut banks, road, side, 132., 7., 42.);
         }
+    }
+    #[cfg(test)]
+    if let Some(view) = town {
+        super::follow(view, &mut lanes);
+        super::follow(view, &mut banks);
     }
     spawn_batch(
         commands,
@@ -71,6 +95,109 @@ pub(in crate::city) fn extend_ground(
         banks,
         "Hedgerows and outfields",
     );
+}
+
+/// The same soil on the terrain. Out here the land keeps the height it has at
+/// the edge, so a sheet needs points only along the city, and takes those of
+/// the city's own soil.
+#[cfg(test)]
+fn beyond(view: &View) -> MeshData {
+    const STEP: f32 = 2.;
+    let points = |from: f32, to: f32| -> Vec<f32> {
+        let last = ((to - from) / STEP).ceil() as u32;
+        (0..=last)
+            .map(|i| (from + i as f32 * STEP).min(to))
+            .collect()
+    };
+    let (x0, x1) = (GROUND_MIN_X, GROUND_MAX_X);
+    let (z0, z1) = (GROUND_MIN_Z, GROUND_MAX_Z);
+    let mut xs = points(x0, x1);
+    xs.push(x1 + REACH);
+
+    let mut sheet = MeshData::default();
+    let mut lay = |xs: &[f32], zs: &[f32]| {
+        let first = sheet.positions.len() as u32;
+        let width = zs.len() as u32;
+        for &x in xs {
+            // The river's own bank begins at the bare height of the land.
+            let soil = if x == BANK_X { 0. } else { SOIL };
+            for &z in zs {
+                let at = Vec2::new(x, z);
+                let rise = |d: Vec2| {
+                    let mut back = at - d;
+                    if x == BANK_X {
+                        back.x = x; // Never across the drop to the river.
+                    }
+                    (view.ground(at + d) - view.ground(back)) * 2.
+                };
+                let normal = vec3(-rise(Vec2::X * 0.25), 1., -rise(Vec2::Y * 0.25));
+                sheet.vertex(vec3(x, soil + view.ground(at), z), normal, at / 9.);
+            }
+        }
+        for i in 1..xs.len() as u32 {
+            for j in 1..width {
+                let d = first + i * width + j - 1;
+                let a = d - width;
+                sheet.indices.extend([a, a + 1, d + 1, a, d + 1, d]);
+            }
+        }
+    };
+    lay(&[x0 - REACH, x0], &[z0, z1]);
+    lay(&[x1, x1 + REACH], &points(z0, z1));
+    // Past both ends of the plan the river has all beyond the bank.
+    xs.retain(|&x| x > BANK_X);
+    xs.insert(0, BANK_X);
+    lay(&xs, &[z0 - REACH, z0]);
+    lay(&xs, &[z1, z1 + REACH]);
+    sheet
+}
+
+#[test]
+fn the_land_beyond_leaves_the_river_its_own_country() {
+    use cathedral_sim::terrain::Profile;
+    for profile in [Profile::Flat, Profile::A, Profile::B] {
+        let sheet = beyond(&View::town(profile, false));
+        let mut area = 0.;
+        for t in sheet.indices.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                Vec3::from_array(sheet.positions[i as usize])
+                    .xz()
+                    .as_dvec2()
+            });
+            let centre = ((a + b + c) / 3.).as_vec2();
+            assert!(!is_river_country(centre), "{centre}");
+            area += (b - a).perp_dot(c - a).abs() * 0.5;
+        }
+        // The two sides whole, and both ends from the bank eastwards.
+        let plan = f64::from(GROUND_MAX_Z - GROUND_MIN_Z);
+        let ends = f64::from(GROUND_MAX_X + REACH - BANK_X);
+        let want = f64::from(REACH) * 2. * (plan + ends);
+        assert!((area - want).abs() < 20., "{area} {want}");
+    }
+}
+
+/// A broad quad in small ones, or the hills would pass through its middle. It
+/// lies 17 mm above the soil. Beyond the plan the land is level outwards, so
+/// there it only has to be narrow.
+#[cfg(test)]
+fn divide(mesh: &mut MeshData, [a, b, c, d]: [Vec3; 4]) {
+    const PIECE: f32 = 2.;
+    let hilly = [a, b, c, d]
+        .iter()
+        .any(|p| p.x < GROUND_MAX_X && (GROUND_MIN_Z..GROUND_MAX_Z).contains(&p.z));
+    let count = |length: f32| (length / PIECE).ceil() as u32;
+    let across = count(a.distance(b));
+    let along = if hilly { count(a.distance(d)) } else { 1 };
+    let at = |i: u32, j: u32| {
+        let (s, t) = (i as f32 / across as f32, j as f32 / along as f32);
+        a.lerp(b, s).lerp(d.lerp(c, s), t)
+    };
+    for i in 0..across {
+        for j in 0..along {
+            let p = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
+        }
+    }
 }
 
 // Linear tints on the city's pale, weather-reactive beaten earth.
@@ -130,7 +257,7 @@ fn lane(mesh: &mut MeshData, road: Road) {
 
 // Broad alternating furlongs beyond the detailed crop. Run well past
 // clear-weather visibility, including the longer view from under a vault.
-fn outfields(mesh: &mut MeshData, road: Road, side: f32) {
+fn outfields(mesh: &mut MeshData, road: Road, side: f32, #[cfg(test)] town: bool) {
     let edges = [
         4.25, 11., 20., 33., 51., 74., 93., 119., 158., 193., 235., 292.,
     ];
@@ -159,6 +286,12 @@ fn outfields(mesh: &mut MeshData, road: Road, side: f32) {
                 p.reverse();
             }
             mesh.set_brush((tint * (0.94 + 0.06 * (j as f32 * 0.5).sin())).to_array());
+            #[cfg(test)]
+            if town {
+                divide(mesh, p);
+                a = b;
+                continue;
+            }
             mesh.quad(p, Vec3::Y, p.map(|v| v.xz() / 8.));
             a = b;
         }

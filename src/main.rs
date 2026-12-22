@@ -14,6 +14,8 @@ mod screenshot;
 mod session_log;
 mod smart_actors;
 mod soundscape;
+#[cfg(test)]
+mod terrain_trial;
 mod ui;
 mod weather;
 
@@ -36,6 +38,13 @@ use ui::HudPlugin;
 use weather::WeatherPlugin;
 
 fn main() {
+    game().run();
+}
+
+/// The whole game, ready to run. The private picture host in
+/// [`terrain_trial`] starts this same app from the test binary, so what it
+/// photographs is what a player would get.
+fn game() -> App {
     // The session directory must exist before anything logs, screenshots, or
     // starts the actor engine; all three consume this process-wide state.
     session_log::init();
@@ -151,6 +160,14 @@ fn main() {
             }),
             ..default()
         });
+    // The test harness need not call from the process's main thread, which is
+    // where winit otherwise insists on living.
+    #[cfg(test)]
+    {
+        plugins = plugins.set(bevy::winit::WinitPlugin {
+            run_on_any_thread: true,
+        });
+    }
     // A run you cannot see is one you almost certainly do not want to hear
     // either: the city keeps its own ambience going for as long as it lives.
     // The codebase already supports running without the audio output (that is
@@ -209,7 +226,7 @@ fn main() {
     if let Some(drive) = drive {
         app.add_plugins(drive);
     }
-    app.run();
+    app
 }
 
 /// The actors plugin's settings for this run, beside the configuration a

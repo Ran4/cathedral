@@ -47,6 +47,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     limestone: &Handle<StandardMaterial>,
     fixtures: &[Fixture],
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
 ) {
     let Some(stack) = fixtures
         .iter()
@@ -58,8 +59,11 @@ pub(super) fn spawn(
         return;
     };
     let [x, z] = stack.position;
+    let top = TOP;
+    #[cfg(test)]
+    let top = top + trial.map_or(0., |view| view.ground(Vec2::new(x, z)));
     let site = Site {
-        stand: Transform::from_xyz(x, TOP, z)
+        stand: Transform::from_xyz(x, top, z)
             .with_rotation(Quat::from_rotation_y(stack.angle_deg.to_radians())),
         half: Vec2::from_array(stack.size) * 0.5,
         tracing: Rect::from_center_size(

@@ -3,7 +3,7 @@
 //! Every piece is first built as on level ground, with the same dimensions and
 //! seeds, and then moved to the height of its place. What lies along the
 //! street follows it. A post, a vent or a mooring stone stands upright, at the
-//! lowest point under it.
+//! lowest point under it, and a cellar hatch is flat.
 //!
 //! The height of the bank comes from `StreetGround::bank_y` alone. This does
 //! not insert `CutMarginProfile`, which would lift feet on the bank again.
@@ -29,6 +29,12 @@ const FLAG_M: f32 = 1.0;
 const RISER_FALL_M: f32 = 0.015;
 const RISER_STEP_M: f32 = 0.05;
 const BOLLARD_HALF_M: f32 = 0.21;
+/// Half the frame of a cellar hatch across the bank and along it, and how high
+/// it is drawn over the bank.
+const HATCH_HALF_M: Vec2 = Vec2::new(0.95, 1.0);
+const HATCH_TOP_M: f32 = 0.038;
+/// The frame stands this far over the highest flag in it.
+const HATCH_PROUD_M: f32 = 0.03;
 
 /// The batches by material, and the boxes that stop a body.
 #[derive(Default)]
@@ -44,10 +50,10 @@ pub(super) struct CutStone {
 
 /// Move what `draw` adds to the meshes, and turn its faces to match. The
 /// pieces are all made of faces with four corners of their own.
-fn moved<const N: usize>(
+pub(super) fn placed<const N: usize>(
     mut meshes: [&mut MeshData; N],
     draw: impl FnOnce(&mut [&mut MeshData; N]),
-    height: impl Fn(Vec3) -> f32,
+    place: impl Fn(Vec3) -> Vec3,
 ) {
     let first = meshes.each_ref().map(|mesh| mesh.positions.len());
     draw(&mut meshes);
@@ -56,7 +62,7 @@ fn moved<const N: usize>(
         let normals = mesh.normals[first..].chunks_exact_mut(4);
         for (corners, normals) in corners.zip(normals) {
             for p in corners.iter_mut() {
-                p[1] = height(Vec3::from_array(*p));
+                *p = place(Vec3::from_array(*p)).to_array();
             }
             let at = |i: usize| Vec3::from_array(corners[i]);
             let normal = (at(1) - at(0)).cross(at(2) - at(0));
@@ -64,6 +70,42 @@ fn moved<const N: usize>(
             normals.fill(normal.to_array());
         }
     }
+}
+
+/// The same for pieces that keep their place in the plan.
+fn moved<const N: usize>(
+    meshes: [&mut MeshData; N],
+    draw: impl FnOnce(&mut [&mut MeshData; N]),
+    height: impl Fn(Vec3) -> f32,
+) {
+    placed(meshes, draw, |p| Vec3::new(p.x, height(p), p.z));
+}
+
+/// The part of a face that lies over a rectangle in the plan.
+fn clipped(face: &[Vec3], lo: Vec2, hi: Vec2) -> Vec<Vec3> {
+    let sides = [
+        (Vec2::X, hi.x),
+        (Vec2::NEG_X, -lo.x),
+        (Vec2::Y, hi.y),
+        (Vec2::NEG_Y, -lo.y),
+    ];
+    let mut points = face.to_vec();
+    for (n, far) in sides {
+        let beyond = |p: Vec3| n.dot(p.xz()) - far;
+        let mut kept = Vec::new();
+        for (i, &p) in points.iter().enumerate() {
+            let q = points[(i + 1) % points.len()];
+            let (a, b) = (beyond(p), beyond(q));
+            if a <= 0.0 {
+                kept.push(p);
+            }
+            if (a < 0.0) != (b < 0.0) {
+                kept.push(p.lerp(q, a / (a - b)));
+            }
+        }
+        points = kept;
+    }
+    points
 }
 
 struct Place<'a> {
@@ -162,6 +204,48 @@ impl Place<'_> {
         ]);
     }
 
+    /// The bank bends beside an opening, but a frame with two leaves in it is
+    /// flat. It gets the slope between its corners, stands clear of the
+    /// highest flag in it and goes down below the lowest.
+    fn hatch(&self, stone: &mut CutStone, bank: CutBank, z: f32) {
+        let half = HATCH_HALF_M;
+        let at = Vec2::new(bank.facade_x() - bank.outward() * half.x, z);
+        let corner = |x: f32, z: f32| self.bank(at.x + x * half.x, at.y + z * half.y);
+        let (a, b) = (corner(-1.0, -1.0), corner(-1.0, 1.0));
+        let (c, d) = (corner(1.0, 1.0), corner(1.0, -1.0));
+        let slope = Vec2::new(c + d - a - b, b + c - a - d) / (4.0 * half);
+        let plane = |p: Vec3| (a + b + c + d) * 0.25 + slope.dot(p.xz() - at);
+        let highest = stone
+            .margin
+            .positions
+            .chunks_exact(4)
+            // A flag is only half as long as the frame.
+            .filter(|face| face.iter().any(|p| (p[2] - z).abs() <= half.y))
+            .flat_map(|face| {
+                let [a, b, c, d] = [0, 1, 2, 3].map(|i| Vec3::from_array(face[i]));
+                [[a, b, c], [a, c, d]]
+            })
+            .flat_map(|face| clipped(&face, at - half, at + half))
+            .map(|p| p.y - plane(p))
+            .fold(0.0, f32::max);
+        moved(
+            [
+                &mut stone.furniture,
+                &mut stone.hatch_leaves,
+                &mut stone.ironwork,
+            ],
+            |[stone, leaves, iron]| add_cellar_hatch(stone, leaves, iron, bank, z),
+            |p| {
+                let over = p.y - CUT_STEP_M;
+                if over < 0.01 {
+                    plane(p) - 0.05
+                } else {
+                    plane(p) + highest + HATCH_PROUD_M - HATCH_TOP_M + over
+                }
+            },
+        );
+    }
+
     /// A stone between the kerb on each side of a bollard, level with the
     /// flags. The ground has no opening there.
     fn sill(&self, stone: &mut CutStone, run: CutKerbRun, z: f32) {
@@ -233,15 +317,7 @@ impl Place<'_> {
                     },
                 );
             }
-            CutProp::CellarHatch => moved(
-                [
-                    &mut stone.furniture,
-                    &mut stone.hatch_leaves,
-                    &mut stone.ironwork,
-                ],
-                |[stone, leaves, iron]| add_cellar_hatch(stone, leaves, iron, bank, z),
-                |p| p.y - CUT_STEP_M + self.bank(p.x, p.z),
-            ),
+            CutProp::CellarHatch => self.hatch(stone, bank, z),
             CutProp::CellarVent => {
                 let at = Vec2::new(bank.facade_x() - out * 0.30, z);
                 let y = self.lowest(|x, z| self.bank(x, z), at, Vec2::new(0.28, 0.55));

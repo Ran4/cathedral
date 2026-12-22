@@ -39,6 +39,11 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
+#[cfg(test)]
+mod ground_support;
+#[cfg(test)]
+pub(crate) mod terrain_trial;
+
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
 ///
@@ -345,6 +350,24 @@ impl CollisionWorld {
             planes: planes.into_boxed_slice(),
             footprint: vertices.into_boxed_slice(),
         });
+    }
+
+    /// Solids added after this count can be lifted together with their owner.
+    #[cfg(test)]
+    pub(crate) fn trial_count(&self) -> [usize; 2] {
+        [self.boxes.len(), self.convex_prisms.len()]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn trial_lift(&mut self, from: [usize; 2], height: f32) {
+        for solid in &mut self.boxes[from[0]..] {
+            solid.min.y += height;
+            solid.max.y += height;
+        }
+        for solid in &mut self.convex_prisms[from[1]..] {
+            solid.min_y += height;
+            solid.max_y += height;
+        }
     }
 
     /// Returns the distance to the first static collider hit by a ray.
@@ -784,8 +807,15 @@ fn fixed_player_movement(
     dynamic_barriers: Query<(&DynamicBarrier, &Transform)>,
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
+    #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
+    #[cfg(test)] recorder: Option<ResMut<terrain_trial::Requested>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
+    // The measured street and the old Cut margin are two answers to the same
+    // question. The whole game keeps the margin for its other readers, but a
+    // body on the trial street must never be seated by both.
+    #[cfg(test)]
+    let margin = margin.filter(|_| trial.is_none());
     let dt = fixed_time.delta_secs();
     let (mut controller, mut physical_position) = player.into_inner();
     physical_position.previous = physical_position.current;
@@ -834,28 +864,45 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    let mut movement = move_aabb(
-        physical_position.current,
-        PLAYER_HALF_SIZE,
-        delta,
-        &collision_world.boxes,
-        &dynamic_boxes,
-        &collision_world.convex_prisms,
-    );
-    if !controller.flying
-        && controller.grounded
-        && (movement.contacts.blocked_x || movement.contacts.blocked_z)
-        && let Some(stepped) = step_up(
+    #[cfg(test)]
+    if let Some(mut log) = recorder {
+        log.0 = delta;
+    }
+    let movement = 'sweep: {
+        #[cfg(test)]
+        if let Some(mut trial) = trial {
+            break 'sweep trial.advance(
+                &collision_world,
+                &dynamic_boxes,
+                physical_position.current,
+                delta,
+                &controller,
+            );
+        }
+        let mut movement = move_aabb(
             physical_position.current,
+            PLAYER_HALF_SIZE,
             delta,
-            &movement,
             &collision_world.boxes,
             &dynamic_boxes,
             &collision_world.convex_prisms,
-        )
-    {
-        movement = stepped;
-    }
+        );
+        if !controller.flying
+            && controller.grounded
+            && (movement.contacts.blocked_x || movement.contacts.blocked_z)
+            && let Some(stepped) = step_up(
+                physical_position.current,
+                delta,
+                &movement,
+                &collision_world.boxes,
+                &dynamic_boxes,
+                &collision_world.convex_prisms,
+            )
+        {
+            movement = stepped;
+        }
+        break 'sweep movement;
+    };
     physical_position.current = movement.position;
 
     movement.contacts.clip_velocity(&mut controller.velocity);

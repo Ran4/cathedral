@@ -30,6 +30,7 @@ use serde::Deserialize;
 
 use crate::{math::Vec3, rooms::Rooms};
 
+pub mod ground_route;
 mod local;
 #[cfg(test)]
 pub(crate) mod local_tests;
