@@ -27,6 +27,7 @@ use cathedral_sim::{
 use super::{CityMaterials, CityMeshes, spawn_box_named, spawn_mesh_named};
 use crate::{
     controller::{CollisionWorld, DynamicBarrier, PlayerController},
+    ground::Land,
     smart_actors::{actors::ActorView, custody::PlayerCustodyState, model::WorldMirror},
 };
 
@@ -320,6 +321,7 @@ pub(crate) fn add_door_sync(app: &mut App) {
 pub(crate) fn sync_door_leaves(
     mirror: Option<Res<WorldMirror>>,
     custody: Res<PlayerCustodyState>,
+    land: Land,
     player: Query<(&PlayerController, &Transform)>,
     puppets: Query<&Transform, With<ActorView>>,
     mut leaves: Query<(&DoorLeaf, &mut Transform), (Without<ActorView>, Without<PlayerController>)>,
@@ -328,15 +330,19 @@ pub(crate) fn sync_door_leaves(
     let held_at = player.single().ok().and_then(|(controller, transform)| {
         custody
             .tether(controller.flying)
-            .map(|_| transform.translation.as_dvec3())
+            .map(|_| land.level(transform.translation).as_dvec3())
     });
     for (leaf, mut transform) in &mut leaves {
         let state = mirror
             .as_ref()
             .map_or(DoorState::Closed, |mirror| mirror.door(&leaf.door.id));
-        let in_doorway = puppets
-            .iter()
-            .any(|puppet| leaf.door.in_doorway(puppet.translation.as_dvec3()));
+        let in_doorway = puppets.iter().any(|puppet| {
+            let at = puppet.translation;
+            let [x, z] = leaf.door.midpoint();
+            // Most are nowhere near, whatever the height.
+            at.xz().distance(vec2(x as f32, z as f32)) < 2.0
+                && leaf.door.in_doorway(land.level(at).as_dvec3())
+        });
         let passable = state == DoorState::Open
             || (state == DoorState::Closed
                 && (in_doorway
