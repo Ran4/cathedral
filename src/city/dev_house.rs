@@ -367,11 +367,10 @@ pub(super) fn build_dev_house(
     meshes: &CityMeshes,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     // This building is not in the plan and takes the ground at its stair foot.
     // The other doors and furniture are the pawnshop's.
-    #[cfg(test)]
     let lift = {
         let (lo, hi) = block(&dev_rooms());
         let yard = Rect::from_corners(lo.xz(), hi.xz()).inflate(2.);
@@ -380,9 +379,7 @@ pub(super) fn build_dev_house(
         move |at: Vec3| Vec3::Y * if yard.contains(at.xz()) { here } else { shop }
     };
     for (part, min, max) in parts() {
-        #[cfg(test)]
         let min = super::tallage::trial_foot(trial, min);
-        #[cfg(test)]
         let [min, max] = [min, max].map(|p| p + lift(min));
         let (material, name) = match part {
             Part::Storey => (&materials.fieldstone, "Dev house ground storey"),
@@ -403,15 +400,12 @@ pub(super) fn build_dev_house(
         );
     }
     for (min, max) in dev_house_solids() {
-        #[cfg(test)]
         let min = super::tallage::trial_foot(trial, min);
-        #[cfg(test)]
         let [min, max] = [min, max].map(|p| p + lift(min));
         collision_world.add_box(min, max);
     }
     for ((leaf, transform), doorway) in door_leaves() {
         // The leaf keeps both its poses, for `sync_door_leaves` to hang it in.
-        #[cfg(test)]
         let ((leaf, transform), doorway) = {
             let up = lift(transform.translation);
             let raise = |pose: Transform| pose.with_translation(pose.translation + up);
@@ -438,7 +432,6 @@ pub(super) fn build_dev_house(
     // Two slate pitches over the eaves slab, ridge running north-south, the
     // way the Stone House is roofed. Drawn only: nothing walks up here.
     let (lo, hi) = block(&dev_rooms());
-    #[cfg(test)]
     let [lo, hi] = [lo, hi].map(|p| p + lift(lo));
     let half_depth = (hi.z - lo.z + WALL_M) * 0.5 + 0.1;
     let ridge_rise = 1.5_f32;

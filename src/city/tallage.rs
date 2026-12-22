@@ -115,31 +115,27 @@ impl HoistPart {
 pub(super) fn pose_hoist(
     clock: Option<Res<WorldClockState>>,
     mut parts: Query<(&HoistPart, &mut Transform)>,
-    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
+    trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let Some(clock) = clock.filter(|clock| clock.present) else {
         return;
     };
     let height = cathedral_sim::hoist::height(clock.fraction);
-    #[cfg(test)]
     let lift = trial_lift(trial.as_deref());
     for (part, mut transform) in &mut parts {
         let pose = part.pose(height);
-        #[cfg(test)]
         let pose = pose.with_translation(pose.translation + Vec3::Y * lift);
         transform.set_if_neq(pose);
     }
 }
 
 /// The pawnshop, its rooms and the hoist go up as one, with the plan's shell.
-#[cfg(test)]
 pub(super) fn trial_lift(trial: Option<&super::terrain_trial::View>) -> f32 {
     trial.map_or(0., |view| view.town_lift("named_copp_shop"))
 }
 
 /// What begins at the ground goes down into it in a lifted town, where the soil
 /// slopes and is drawn a little lower than the heights.
-#[cfg(test)]
 pub(super) fn trial_foot(trial: Option<&super::terrain_trial::View>, min: Vec3) -> Vec3 {
     const DEEP_M: f32 = 0.6;
     if min.y == 0. && trial_lift(trial) > 0. {
@@ -151,7 +147,6 @@ pub(super) fn trial_foot(trial: Option<&super::terrain_trial::View>, min: Vec3) 
 
 /// What stands on ground of its own, as ranges of x and z: the four walls that
 /// close the court, the loading stone, the lower beam and the writer's desk.
-#[cfg(test)]
 const STANDS_FREE: [[[f32; 2]; 2]; 7] = [
     [[-182.42, -181.38], [46.28, 53.2]],
     [[-182.0, -176.5], [21.38, 22.62]],
@@ -163,7 +158,6 @@ const STANDS_FREE: [[[f32; 2]; 2]; 7] = [
 ];
 
 /// The ground under a box that stands free of the house.
-#[cfg(test)]
 fn own_ground(trial: Option<&super::terrain_trial::View>, (min, max): (Vec3, Vec3)) -> Option<f32> {
     let [x, z] = STANDS_FREE
         .into_iter()
@@ -546,7 +540,7 @@ pub(super) fn build_tallage(
     materials: &CityMaterials,
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
-    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    trial: Option<&super::terrain_trial::View>,
 ) {
     let house = plan
         .buildings
@@ -555,27 +549,21 @@ pub(super) fn build_tallage(
         .expect("the plan has the pawnshop");
     let tint = building_tint(house);
 
-    #[cfg(test)]
     let lift = trial_lift(trial);
     for (min, max) in tallage_solids() {
-        #[cfg(test)]
         let min = trial_foot(trial, min);
-        #[cfg(test)]
         let [min, max] =
             [min, max].map(|p| p + Vec3::Y * own_ground(trial, (min, max)).unwrap_or(lift));
         collision_world.add_box(min, max);
     }
 
     // The batches are built at their own heights, and lifted once they are whole.
-    #[cfg(test)]
     let mut free = Vec::new();
     let mut batches = BTreeMap::<Stuff, MeshData>::new();
     for block in solid_blocks().into_iter().chain(DRESSING.iter().copied()) {
         let (min, max) = corners(block);
-        #[cfg(test)]
         let min = trial_foot(trial, min);
         let mesh = batches.entry(block.0).or_default();
-        #[cfg(test)]
         let first = mesh.positions.len();
         mesh.set_brush(match block.0 {
             // Scrubbed oak, where the plan's houses show weathered.
@@ -583,7 +571,6 @@ pub(super) fn build_tallage(
             _ => tint,
         });
         add_oriented_box(mesh, (min + max) * 0.5, (max - min) * 0.5, Vec2::X);
-        #[cfg(test)]
         if let Some(ground) = own_ground(trial, (min, max)) {
             free.push((block.0, first..mesh.positions.len(), ground));
         }
@@ -699,7 +686,6 @@ pub(super) fn build_tallage(
         (HoistPart::Load, load, &materials.cloth_ochre, "Pawnshop hoist load"),
     ] {
         let pose = part.pose(0.0);
-        #[cfg(test)]
         let pose = pose.with_translation(pose.translation + Vec3::Y * lift);
         commands.spawn((
             Name::new(name),
@@ -719,7 +705,6 @@ pub(super) fn build_tallage(
             Vec3::new(0.11, 0.09, length),
         );
     }
-    #[cfg(test)]
     super::terrain_trial::parcels::shift(&mut sacks, 0, lift);
     spawn_batch(commands, mesh_assets, &materials.cloth_ochre, sacks, "Pawnshop goods");
 
@@ -733,7 +718,6 @@ pub(super) fn build_tallage(
             mesh.reset_brush();
             add_oriented_box(mesh, lamp + Vec3::Y * up, half, Vec2::X);
         }
-        #[cfg(test)]
         let lamp = lamp + Vec3::Y * lift;
         commands.spawn((
             Name::new("Pawnshop lamp"),
@@ -750,7 +734,6 @@ pub(super) fn build_tallage(
     }
     // The three balls over the street door.
     for (z, y) in [(-0.16, 2.72), (0.16, 2.72), (0.0, 2.46)] {
-        #[cfg(test)]
         let y = y + lift;
         spawn_mesh_named(
             commands,
@@ -761,7 +744,6 @@ pub(super) fn build_tallage(
         );
     }
 
-    #[cfg(test)]
     for (stuff, mesh) in &mut batches {
         for (i, position) in mesh.positions.iter_mut().enumerate() {
             let own = free

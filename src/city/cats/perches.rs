@@ -104,7 +104,6 @@ fn frame(at: Vec3, out: Vec2) -> Transform {
 }
 
 /// The same frame on lifted ground.
-#[cfg(test)]
 fn raised(frame: Transform, lift: f32) -> Transform {
     frame.with_translation(frame.translation + Vec3::Y * lift)
 }
@@ -155,21 +154,18 @@ pub(in crate::city) fn build_perches(
     doors: &HashMap<String, usize>,
     timber: &mut MeshData,
     iron: &mut MeshData,
-    #[cfg(test)] trial: Option<&crate::city::terrain_trial::View>,
+    trial: Option<&crate::city::terrain_trial::View>,
 ) -> Perches {
     let house = |id: &str| plan.buildings.iter().find(|b| b.id == id).expect(id);
     let door = |id: &str| facade(house(id), doors[id], None);
     // Steps, sills and roofs go up with their house, lids and casks with the
     // ground they stand on.
-    #[cfg(test)]
     let lift = |id: &str| trial.map_or(0., |view| view.town_lift(id));
-    #[cfg(test)]
     let ground = |at: Vec3| trial.map_or(0., |view| view.ground(at.xz()));
     let mut place = |spot| match spot {
         Step(id) => {
             let wall = door(id);
             // The step goes with the foot of the door.
-            #[cfg(test)]
             let wall = raised(
                 wall,
                 lift(id) + trial.and_then(|view| view.town_landing(id)).unwrap_or(0.),
@@ -178,14 +174,12 @@ pub(in crate::city) fn build_perches(
         }
         Lid(id, right, height) => {
             let wall = door(id);
-            #[cfg(test)]
             let wall = raised(wall, ground(wall * vec3(right, 0.0, 0.55)));
             wall * Transform::from_xyz(right, height, 0.55)
         }
         Cask(id, edge, distance) => {
             let wall = facade(house(id), edge, Some(distance));
             let base = wall * vec3(0.0, -0.035, 0.55);
-            #[cfg(test)]
             let base = base + Vec3::Y * ground(base);
             add_barrel(timber, iron, base);
             wall.with_translation(base + Vec3::Y * 0.84)
@@ -200,7 +194,6 @@ pub(in crate::city) fn build_perches(
                 .nth(index)
                 .expect("an unshuttered ground-floor window");
             let wall = facade(b, edge, Some(window.along));
-            #[cfg(test)]
             let wall = raised(wall, lift(id));
             // The ordinary lip projects only 14 cm. Continue it with a
             // bracketed board in the same timber batch as the barrels.
@@ -226,7 +219,6 @@ pub(in crate::city) fn build_perches(
         let round = &ROUNDS[i];
         let [morning, noon, evening] = round.day.map(&mut place);
         let roof = roof(house(round.roof), CAT_ROOF_ANCHORS[i]);
-        #[cfg(test)]
         let roof = raised(roof, lift(round.roof));
         [morning, noon, evening, place(Step(round.awning)), roof]
     }))

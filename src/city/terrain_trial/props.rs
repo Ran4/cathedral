@@ -21,7 +21,7 @@ pub(in crate::city) fn move_sign(
         count += batch.positions.len() - first;
         super::parcels::shift(batch, first, y);
     }
-    if count > 0 {
+    if cfg!(test) && count > 0 {
         eprintln!("M2_SIGN id={id} edge={edge} vertices={count} y={y}");
     }
 }
@@ -69,16 +69,6 @@ fn near_a_wall(at: Vec2) -> bool {
         let share = (at - a).dot(b - a) / (b - a).length_squared();
         at.distance(a.lerp(b, share.clamp(0., 1.))) < CLEAR_M
     })
-}
-
-#[test]
-fn goods_beside_a_door_keep_clear_of_every_terrace_wall() {
-    for wall in walls() {
-        let [a, b] = [wall[0], wall[1]].map(|p| Vec2::from_array(p.map(|v| v as f32)));
-        assert!(near_a_wall(a) && near_a_wall(a.midpoint(b)));
-    }
-    // On the floor of the church, and far out in the fields.
-    assert!(!near_a_wall(Vec2::ZERO) && !near_a_wall(Vec2::new(0., 380.)));
 }
 
 #[cfg(test)]
@@ -137,5 +127,15 @@ mod tests {
         let steep = |p: Vec2| wall(p) + 0.1 * OUT.dot(p);
         let found = slope(&steep, AT, ALONG, OUT);
         assert!(found.distance(OUT * 0.1) < 0.001, "{found}");
+    }
+
+    #[test]
+    fn goods_beside_a_door_keep_clear_of_every_terrace_wall() {
+        for wall in walls() {
+            let [a, b] = [wall[0], wall[1]].map(|p| Vec2::from_array(p.map(|v| v as f32)));
+            assert!(near_a_wall(a) && near_a_wall(a.midpoint(b)));
+        }
+        // On the floor of the church, and far out in the fields.
+        assert!(!near_a_wall(Vec2::ZERO) && !near_a_wall(Vec2::new(0., 380.)));
     }
 }

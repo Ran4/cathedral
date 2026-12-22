@@ -193,6 +193,9 @@ fn game() -> App {
         .insert_resource(city)
         .insert_resource(ground::Ground::of(city))
         .insert_resource(vermin);
+    if city == ground::City::Terraces {
+        city::terrain_trial::View::terraces().stand(&mut app);
+    }
     if muted {
         // `AudioPlugin` is what registers this asset type, and the sound-effect
         // path asks the asset server for one whether or not anything can play
