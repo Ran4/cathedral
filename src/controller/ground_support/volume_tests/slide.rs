@@ -1,8 +1,8 @@
 //! A body that slides along a wall which is not parallel to an axis. f32 can
-//! round it into such a side. The wall stands in short stones, in the direction
-//! and nearly in the place of the one at the West Approach, on the real ground.
+//! round it into such a side. The wall stands in short stones on the ground of the
+//! terraced city, where that falls from 4 to 17 % and has no wall of its own.
 use super::*;
-use cathedral_sim::terrain::{Profile as Land, Terrain};
+use cathedral_sim::terrain::{Profile as Model, Terrain};
 use std::collections::BTreeSet;
 
 /// One tick at walking speed.
@@ -20,7 +20,7 @@ const ASIDE_M: f64 = 0.001;
 /// The first end of the wall, the way along it and the way across.
 fn frame() -> [DVec2; 3] {
     let along = DVec2::new(0.2095, -0.9778).normalize();
-    [DVec2::new(-14.1, 220.6), along, along.perp()]
+    [DVec2::new(-14.1, -214.4), along, along.perp()]
 }
 
 fn place(s: f64, q: f64) -> Vec2 {
@@ -28,14 +28,14 @@ fn place(s: f64, q: f64) -> Vec2 {
     (origin + along * s + across * q).as_vec2()
 }
 
-fn street(model: Land) -> StreetSurface {
-    let field = Terrain::new(model).unwrap();
+fn street() -> StreetSurface {
+    let field = Terrain::new(Model::City).unwrap();
     let ring = [
-        [-18., 209.],
-        [-8., 209.],
-        [-8., 224.],
-        [-18., 224.],
-        [-18., 209.],
+        [-18., -226.],
+        [-8., -226.],
+        [-8., -211.],
+        [-18., -211.],
+        [-18., -226.],
     ];
     StreetSurface::build(
         &StreetInput {
@@ -69,7 +69,7 @@ fn stand(street: StreetSurface, world: CollisionWorld) -> Host {
 }
 
 /// Each stone rises `height` over the highest ground beside it.
-fn walled(open: &Host, model: Land, height: f32) -> Host {
+fn walled(open: &Host, height: f32) -> Host {
     let mut world = CollisionWorld::default();
     let mut scratch = Scratch::default();
     let count = (WALL_M / STONE_M).round() as usize;
@@ -87,7 +87,7 @@ fn walled(open: &Host, model: Land, height: f32) -> Host {
         world.add_convex_prism(&corners, ground - 1., ground + height);
     }
     assert_eq!(world.convex_prisms.len(), count);
-    stand(street(model), world)
+    stand(street(), world)
 }
 
 /// How far along the wall the body is and how far from its side, tick by tick.
@@ -178,24 +178,22 @@ fn judge(path: &Path, degrees: f64) -> Option<String> {
 fn a_body_slides_past_the_joints_of_an_oblique_wall() {
     let mut faults = Vec::new();
     let mut trips = 0;
-    for model in [Land::A, Land::B] {
-        let open = stand(street(model), CollisionWorld::default());
-        // The lower one is far too high to step on, and as low as the real one.
-        for height in [1.2, 0.43] {
-            let host = walled(&open, model, height);
-            for side in [-1., 1.] {
-                for way in [-1., 1.] {
-                    for degrees in ANGLES {
-                        trips += 1;
-                        let fault = match walk(&host, &open, side, way, degrees) {
-                            Ok(path) => judge(&path, degrees),
-                            Err(fault) => Some(fault),
-                        };
-                        if let Some(fault) = fault {
-                            faults.push(format!(
-                                "{model:?} height {height} side {side} way {way} at {degrees}: {fault}"
-                            ));
-                        }
+    let open = stand(street(), CollisionWorld::default());
+    // The lower one is far too high to step on.
+    for height in [1.2, 0.43] {
+        let host = walled(&open, height);
+        for side in [-1., 1.] {
+            for way in [-1., 1.] {
+                for degrees in ANGLES {
+                    trips += 1;
+                    let fault = match walk(&host, &open, side, way, degrees) {
+                        Ok(path) => judge(&path, degrees),
+                        Err(fault) => Some(fault),
+                    };
+                    if let Some(fault) = fault {
+                        faults.push(format!(
+                            "height {height} side {side} way {way} at {degrees}: {fault}"
+                        ));
                     }
                 }
             }
@@ -209,16 +207,14 @@ fn a_body_slides_past_the_joints_of_an_oblique_wall() {
 /// nothing.
 #[test]
 fn the_same_walks_cross_the_line_without_the_wall() {
-    for model in [Land::A, Land::B] {
-        let open = stand(street(model), CollisionWorld::default());
-        for side in [-1., 1.] {
-            for way in [-1., 1.] {
-                for degrees in ANGLES {
-                    let path = walk(&open, &open, side, way, degrees).unwrap();
-                    let gap = path.steps[path.steps.len() - 1][1];
-                    assert!(gap < -0.7, "{model:?} {side} {way} {degrees}: {gap}");
-                    assert!(judge(&path, degrees).is_some());
-                }
+    let open = stand(street(), CollisionWorld::default());
+    for side in [-1., 1.] {
+        for way in [-1., 1.] {
+            for degrees in ANGLES {
+                let path = walk(&open, &open, side, way, degrees).unwrap();
+                let gap = path.steps[path.steps.len() - 1][1];
+                assert!(gap < -0.7, "{side} {way} {degrees}: {gap}");
+                assert!(judge(&path, degrees).is_some());
             }
         }
     }
