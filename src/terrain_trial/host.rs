@@ -78,6 +78,9 @@ struct Still {
     /// How far this picture sees through the haze. The game's 340 m hide the
     /// far side of the city from any place that shows all of it.
     sight_m: Option<f32>,
+    /// How many degrees the picture is high. In the game's own 70 a city seen
+    /// from across the river is only a strip.
+    lens: Option<f32>,
 }
 
 impl Still {
@@ -95,7 +98,7 @@ fn stills(town: Option<&View>, closed: bool) -> VecDeque<Still> {
     let text = data("kameror-stad.tsv");
     let mut lines = text.lines();
     let head = lines.next().unwrap();
-    // A table may leave out the columns for the camera's own light and haze.
+    // A table may leave out the columns for the camera's own light, haze and lens.
     let own = match head
         .strip_prefix("id\tport\thojd\tx\ty\tz\tyaw_deg\tpitch_deg\ttimme\t")
         .and_then(|rest| rest.strip_suffix("motiv"))
@@ -103,6 +106,7 @@ fn stills(town: Option<&View>, closed: bool) -> VecDeque<Still> {
         Some("") => 0,
         Some("ev100\t") => 1,
         Some("ev100\tsikt_m\t") => 2,
+        Some("ev100\tsikt_m\tbildvinkel\t") => 3,
         _ => panic!("{head}"),
     };
     let mut stills = VecDeque::new();
@@ -145,6 +149,11 @@ fn stills(town: Option<&View>, closed: bool) -> VecDeque<Still> {
             hour: (row[8] != "-").then(|| number(8)),
             ev100: (own > 0 && row[9] != "-").then(|| number(9) as f32),
             sight_m: (own > 1 && row[10] != "-").then(|| number(10) as f32),
+            lens: (own > 2 && row[11] != "-").then(|| {
+                let degrees = number(11) as f32;
+                assert!((5. ..=90.).contains(&degrees), "{line}");
+                degrees
+            }),
         });
     }
     stills
@@ -234,6 +243,8 @@ struct Host {
     ev100: Option<f32>,
     /// The haze asked for by the picture on hand.
     sight_m: Option<f32>,
+    /// The game's own lens, in radians.
+    lens: Option<f32>,
     /// Pipelines already waited out in full, so that one which never gets
     /// built costs the long wait once and not for every picture.
     known: usize,
@@ -291,6 +302,8 @@ impl Host {
             let own = *self.ev100.get_or_insert(exposure(world).ev100);
             exposure(world).ev100 = still.ev100.unwrap_or(own);
             self.sight_m = still.sight_m;
+            let own = *self.lens.get_or_insert(lens(world).fov);
+            lens(world).fov = still.lens.map_or(own, f32::to_radians);
             self.photo = Some(Photo::new(
                 format!("{}-{}", self.label, still.id),
                 still.eye,
@@ -373,6 +386,17 @@ fn exposure(world: &mut World) -> Mut<'_, Exposure> {
         .query_filtered::<&mut Exposure, With<PlayerCamera>>()
         .single_mut(world)
         .unwrap()
+}
+
+fn lens(world: &mut World) -> Mut<'_, PerspectiveProjection> {
+    let projection = world
+        .query_filtered::<&mut Projection, With<PlayerCamera>>()
+        .single_mut(world)
+        .unwrap();
+    projection.map_unchanged(|projection| match projection {
+        Projection::Perspective(lens) => lens,
+        _ => panic!("the player's camera has another projection"),
+    })
 }
 
 /// The weather sets the haze again every frame, so this runs after it.
@@ -540,6 +564,7 @@ fn private_street_host() {
         known: 0,
         ev100: None,
         sight_m: None,
+        lens: None,
         pictures: output(
             &format!("{label}-bilder"),
             "bild tick timme eye_x eye_y eye_z gaze_x gaze_y gaze_z stangd sparr_y bom_y vantande bildrutor bredd hojd ev100",
