@@ -51,6 +51,9 @@ pub(crate) enum Lit {
     /// The walls and the roofs. The windows, which go dark when they are wound
     /// right, stay as they are, and so do the doors and all that stands about.
     Houses,
+    /// The same houses, with walls that go down into the soil. This is all that
+    /// the game would get if the proposal is taken, and nothing else.
+    Grounded,
     /// Every batch of the city: roofs, doors and windows too.
     All,
 }
@@ -62,6 +65,7 @@ pub(crate) fn lit() -> Option<Lit> {
     Some(match wanted.to_str() {
         Some("walls") => Lit::Walls,
         Some("houses") => Lit::Houses,
+        Some("grounded") => Lit::Grounded,
         Some("all") => Lit::All,
         _ => panic!("no light {wanted:?}"),
     })
