@@ -376,8 +376,8 @@ def within(limits, p, q):
 
 def opened(walls):
     """The walls without what stands in a stair or on its landing. A stair opens only
-    a wall that it goes through, not one that it follows or that ends at its side. A
-    landing has no steps."""
+    a wall that it goes through or that ends inside it, not one that it follows or that
+    ends at its side. A landing has no steps."""
     for foot, head, steps, (left, right, up_left, up_right) in stairs():
         long = math.dist(foot, head)
         way = [(head[k] - foot[k]) / long for k in (0, 1)]
@@ -393,8 +393,10 @@ def opened(walls):
                 p, q = ([(x - ax) * way[0] + (z - az) * way[1], (z - az) * way[0] - (x - ax) * way[1]] for x, z in (a, b))
                 middle = within(around(-0.1, -edge), p, q)
                 follows = steps > 0 and abs(q[0] - p[0]) > 0.7 * math.dist(a, b)
+                ends = [end for end, corner in ((p, a), (q, b)) if corner in (wall[0], wall[-1])]
+                ends = any(within(around(-0.1, -0.1), end, end)[1] for end in ends)
                 enters, leaves = within(around(room, POST_M), p, q)
-                if middle[1] > middle[0] and not follows:
+                if (middle[1] > middle[0] or ends) and not follows:
                     at = [tuple(round(a[k] + (b[k] - a[k]) * share, 3) for k in (0, 1)) for share in (enters, leaves)]
                     parts.append(part + [at[0]] * (enters > 0))
                     part = [at[1]] * (leaves < 1)
