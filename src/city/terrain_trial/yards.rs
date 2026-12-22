@@ -76,7 +76,7 @@ pub(super) fn yards(profile: Profile, river: &River, lift: &dyn Fn(&str) -> f32)
 /// The floors of the houses of the terraced city.
 fn floors() -> impl Fn(&str) -> f32 {
     let floors = column(TERRACED, "floor", FLOORS);
-    move |id: &str| floors[id]
+    move |id: &str| floors[id] as f32
 }
 
 /// They stand level, and the street behind a terrace wall beside them stays as it
