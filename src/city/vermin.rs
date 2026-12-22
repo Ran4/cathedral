@@ -27,8 +27,9 @@ use cathedral_sim::NavData;
 use crate::{
     config::VerminSettings,
     controller::{CollisionWorld, PlayerController},
-    ground::{Ground, Land},
+    ground::{City, Ground, Land},
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
+    nav_overlay::streets,
     smart_actors::{
         WorldClockState,
         actors::ActorView,
@@ -566,18 +567,15 @@ pub(super) fn spawn_vermin(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     collision: Res<CollisionWorld>,
-    land: Land,
+    (city, land): (Option<Res<City>>, Land),
     settings: Option<Res<VerminSettings>>,
 ) {
     let settings = settings.as_deref().cloned().unwrap_or_default();
     if !settings.enabled {
         return;
     }
-    let nav = NavData::from_parts(
-        include_str!("../../assets/world/navigation.json"),
-        include_bytes!("../../assets/world/navigation.bin"),
-    )
-    .expect("the committed navigation bake already validates at startup");
+    let nav = streets(city.map_or_else(City::default, |city| *city))
+        .expect("the committed navigation bake already validates at startup");
 
     let mut total = 0_usize;
     let mut boil_total = 0_usize;
@@ -1932,7 +1930,7 @@ mod tests {
     use cathedral_sim::WeatherKind;
 
     use super::*;
-    use crate::{ground::City, mesh_batch::IDLE_BATCH_VERTICES};
+    use crate::mesh_batch::IDLE_BATCH_VERTICES;
 
     fn motion_pose(rat: &Rat, heading: Vec2, moving: bool, elapsed: f32) -> RatPose {
         let mut motion = RatMotion::default();
@@ -1983,7 +1981,8 @@ mod tests {
         }
         if city == City::Terraces {
             let view = super::super::terrain_trial::View::terraces();
-            app.insert_resource(Ground::on(view.feet()));
+            app.insert_resource(city)
+                .insert_resource(Ground::on(view.feet()));
             view.stand(&mut app);
         }
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
