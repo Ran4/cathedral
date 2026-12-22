@@ -25,6 +25,13 @@ const UNDER_PLASTER: f32 = 0.30;
 const BURIED: f32 = 0.35;
 /// Distance between the heights taken along a wall.
 const PACE: f32 = 2.0;
+/// The same where the ground does not go straight from one of those to the next.
+const CLOSE: f32 = 0.25;
+/// How far it may leave that line. The base still goes 0.10 m into it.
+const BEND: f32 = BURIED - 0.10;
+/// The ground of a wall is asked for this far outside it. A house can be the
+/// edge of a terrace, and on the line itself either level could answer.
+const OUTSIDE: f32 = 0.05;
 const LEVEL: f32 = 0.001;
 /// Vertices of one room behind a window: the back wall, the floor, the ceiling
 /// and two cheeks.
@@ -58,16 +65,8 @@ impl<'a> Foot<'a> {
         if building_verticals(building).0 > 0.1 {
             return foot;
         }
-        let walls: Vec<Vec<_>> = (0..building.polygon.len())
-            .map(|edge| {
-                let (_, _, length) = foot.wall(edge);
-                let steps = (length / PACE).ceil().max(1.0) as usize;
-                (0..=steps)
-                    .map(|step| length * step as f32 / steps as f32)
-                    .map(|along| [along, foot.land(edge, along)])
-                    .collect()
-            })
-            .collect();
+        let edges = 0..building.polygon.len();
+        let walls: Vec<_> = edges.map(|edge| foot.stations(edge)).collect();
         // A lifted house goes into the ground where that is level too. The land
         // is drawn a little lower than the heights here and has a hole under
         // the house, so a wall that ends at the ground lets the sky in.
@@ -88,9 +87,38 @@ impl<'a> Foot<'a> {
         -along.perp() * plan::signed_area(&self.building.polygon).signum()
     }
 
+    /// Distances along a wall with the ground there. They stand closer beside a
+    /// terrace wall or a flight of steps, where the ground changes at once.
+    fn stations(&self, edge: usize) -> Vec<[f32; 2]> {
+        let part = |from: f32, to: f32, pace: f32| -> Vec<[f32; 2]> {
+            let steps = ((to - from) / pace).ceil().max(1.0) as usize;
+            (0..=steps)
+                .map(|step| from + (to - from) * step as f32 / steps as f32)
+                .map(|along| [along, self.land(edge, along)])
+                .collect()
+        };
+        let far = part(0.0, self.wall(edge).2, PACE);
+        let mut all = vec![far[0]];
+        for pair in far.windows(2) {
+            let [[from, first], [to, last]] = [pair[0], pair[1]];
+            let near = part(from, to, CLOSE);
+            let straight = near.iter().all(|[along, land]| {
+                let share = (along - from) / (to - from).max(LEVEL);
+                (land - first - (last - first) * share).abs() <= BEND
+            });
+            if straight {
+                all.push(pair[1]);
+            } else {
+                all.extend(&near[1..]);
+            }
+        }
+        all
+    }
+
     fn land(&self, edge: usize, along: f32) -> f32 {
         let (start, direction, _) = self.wall(edge);
-        (self.ground)(start + direction * along) - self.lift
+        let at = start + direction * along + self.outward(direction) * OUTSIDE;
+        (self.ground)(at) - self.lift
     }
 
     /// Fit the drawn openings to the ground before anything is built from them.
@@ -200,7 +228,11 @@ impl<'a> Foot<'a> {
                     Some(([left, right], sill)) if left < middle && middle < right => sill,
                     _ => 0.0,
                 };
-                let feet = [from, to].map(|along| bottom(self.land(edge, along)).min(top));
+                let lands = [from, to].map(|along| self.land(edge, along));
+                let lowest = lands[0].min(lands[1]);
+                // The edge of a terrace can be anywhere between the two.
+                let falls = lands[0].max(lands[1]) - lowest > BEND;
+                let feet = lands.map(|land| bottom(if falls { lowest } else { land }).min(top));
                 if to - from < 0.005 || feet.into_iter().all(|foot| top - foot < 0.005) {
                     continue;
                 }
