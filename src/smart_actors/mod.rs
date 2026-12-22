@@ -34,6 +34,8 @@ mod microphone;
 mod pigeons;
 mod sound;
 mod speech;
+#[cfg(test)]
+pub(crate) mod support_pose;
 pub(crate) mod targeting;
 
 use bevy::audio::AddAudioSource;

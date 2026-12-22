@@ -27,7 +27,15 @@ struct Buck;
 #[derive(Component)]
 struct Sails;
 
-pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, m: &CityMaterials) {
+pub(super) fn spawn(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    m: &CityMaterials,
+    #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+) {
+    let site = SITE;
+    #[cfg(test)]
+    let site = site + Vec3::Y * trial.map_or(0., |view| view.ground(site.xz()));
     let (piers, trestle) = woodwork::trestle();
     let (house, roof) = woodwork::house();
     let (stocks, cloth) = woodwork::sails();
@@ -40,7 +48,7 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, m: &City
     };
     commands.spawn((
         part("Mill trestle", trestle, &m.timber),
-        Transform::from_translation(SITE),
+        Transform::from_translation(site),
         children![
             part("Mill piers", piers, &m.limestone),
             (
@@ -67,7 +75,7 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, m: &City
             active: true,
             half_size: vec3(2.52, 4.9, 2.52),
         },
-        Transform::from_translation(SITE + Vec3::Y * 4.9),
+        Transform::from_translation(site + Vec3::Y * 4.9),
     ));
 }
 

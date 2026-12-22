@@ -81,10 +81,18 @@ pub(super) struct Perches {
 }
 
 impl Perches {
-    pub(super) fn new(plan: &CityPlan, timber: &mut MeshData, iron: &mut MeshData) -> Self {
+    pub(super) fn new(
+        plan: &CityPlan,
+        timber: &mut MeshData,
+        iron: &mut MeshData,
+        #[cfg(test)] trial: Option<&super::terrain_trial::View>,
+    ) -> Self {
         // Gaunt House's door is outside the passage. Give the recess its
         // own barrel in the existing static batches, tight to the long wall.
-        add_barrel(timber, iron, GAUNT_BASE);
+        let cask = GAUNT_BASE;
+        #[cfg(test)]
+        let cask = cask + Vec3::Y * trial.map_or(0., |view| view.ground(cask.xz()));
+        add_barrel(timber, iron, cask);
         let stage = plan
             .fixtures
             .iter()
@@ -94,19 +102,22 @@ impl Perches {
             Vec2::from_array(stage.position),
             Vec2::from_array(stage.size),
         );
+        let boards = Vec3::new(platform.min.x + 0.6, STAGE, platform.max.y - 0.6);
+        #[cfg(test)]
+        let boards = boards + Vec3::Y * trial.map_or(0., |view| view.ground(stage.position.into()));
         Self {
             spots: vec![
                 Perch {
-                    feet: GAUNT_BASE + Vec3::Y * LID,
+                    feet: cask + Vec3::Y * LID,
                     facing: Vec2::new(-0.8, 0.6),
                 },
                 Perch {
-                    feet: Vec3::new(platform.min.x + 0.6, STAGE, platform.max.y - 0.6),
+                    feet: boards,
                     facing: Vec2::new(-0.8, 0.6),
                 },
             ],
             platform,
-            clutter: vec![GAUNT_BASE.xz()],
+            clutter: vec![cask.xz()],
             paving: plan.sites.iter().map(|s| s.polygon.clone()).collect(),
         }
     }

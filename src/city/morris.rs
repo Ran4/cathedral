@@ -72,7 +72,11 @@ fn spawn(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
 ) {
+    let flag = centre();
+    #[cfg(test)]
+    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
     let matte = materials.add(StandardMaterial {
         perceptual_roughness: 0.91,
         reflectance: 0.18,
@@ -87,7 +91,7 @@ fn spawn(
         Name::new("The Cut · nine men's morris"),
         Mesh3d(meshes.add(model::scratches())),
         MeshMaterial3d(matte.clone()),
-        Transform::from_translation(centre()),
+        Transform::from_translation(flag),
         NotShadowCaster,
         range.clone(),
     ));
@@ -117,6 +121,7 @@ fn play(
     mut loads: MessageReader<WorldLoaded>,
     mut shown: Local<Option<Picture>>,
     mut men: Query<(&Man, &mut Transform, &mut Visibility)>,
+    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
 ) {
     let loaded = loads.read().count() > 0;
     let due = Picture::due(clock.as_deref());
@@ -136,9 +141,12 @@ fn play(
     }
     *shown = due;
     let position = due.map_or([None; 18], |p| games::position(p.game, p.stage));
+    let flag = centre();
+    #[cfg(test)]
+    let flag = flag + Vec3::Y * trial.map_or(0., |view| view.flags(flag.xz()));
     for (man, mut transform, mut visibility) in &mut men {
         if let Some(point) = position[man.0] {
-            transform.translation = centre() + point.offset();
+            transform.translation = flag + point.offset();
             *visibility = Visibility::Inherited;
         } else {
             *visibility = Visibility::Hidden;

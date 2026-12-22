@@ -127,6 +127,12 @@ fn build_daylight_atmosphere(
     ));
 }
 
+/// Every mesh and light of the church. The private terrain trial lifts them as
+/// one, along with the solids.
+#[cfg(test)]
+#[derive(Component)]
+struct Fabric;
+
 #[derive(Clone)]
 struct CathedralMeshes {
     cube: Handle<Mesh>,
@@ -172,6 +178,7 @@ fn build_cathedral(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut collision_world: ResMut<CollisionWorld>,
     weather_rose: Option<ResMut<WeatherRoseWindow>>,
+    #[cfg(test)] trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
     // Modest flat fill: the atmosphere environment map carries most sky light,
     // and SSAO needs crevices it can actually darken — a strong constant term
@@ -191,6 +198,8 @@ fn build_cathedral(
             .map_or(LinearRgba::BLACK, |rose| rose.emissive);
     }
 
+    #[cfg(test)]
+    let solids = collision_world.trial_count();
     build_floor(&mut commands, &mesh, &material, &mut collision_world);
     build_outer_shell(&mut commands, &mesh, &material, &mut collision_world);
     build_nave(&mut commands, &mesh, &material, &mut collision_world);
@@ -199,6 +208,19 @@ fn build_cathedral(
     build_apse_and_altar(&mut commands, &mesh, &material, &mut collision_world);
     build_west_end(&mut commands, &mesh, &material, &mut collision_world);
     build_lighting(&mut commands, &mesh, &material);
+    #[cfg(test)]
+    if let Some(view) = trial {
+        let lift = view.church();
+        collision_world.trial_lift(solids, lift);
+        // Queued behind the spawns above. A light keeps the direction it was
+        // aimed in, so its target rises with it.
+        commands.queue(move |world: &mut World| {
+            let mut fabric = world.query_filtered::<&mut Transform, With<Fabric>>();
+            for mut pose in fabric.iter_mut(world) {
+                pose.translation.y += lift;
+            }
+        });
+    }
 }
 
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
@@ -1310,6 +1332,8 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             enable_within_m: 210.0,
         },
         Transform::from_xyz(-2.0, 60.0, -21.0).looking_at(Vec3::new(2.0, 0.0, -25.0), Vec3::Z),
+        #[cfg(test)]
+        Fabric,
     ));
     commands.spawn((
         nave::SPOTS,
@@ -1327,6 +1351,8 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             enable_within_m: 185.0,
         },
         Transform::from_xyz(0.0, 18.0, -70.0).looking_at(Vec3::new(0.0, 2.0, -82.0), Vec3::Y),
+        #[cfg(test)]
+        Fabric,
     ));
 
     // Sparse chandeliers; only alternating lights cast shadows to keep the large
@@ -1353,6 +1379,8 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
                 ..default()
             },
             Transform::from_xyz(0.0, 17.2, z),
+            #[cfg(test)]
+            Fabric,
         ));
         if index % 2 == 0 {
             // The nave's own sightline is ~152 m (west door to apse), so the
@@ -1381,6 +1409,8 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
                     ..default()
                 },
                 Transform::from_xyz(side * 39.0, 7.0, z),
+                #[cfg(test)]
+                Fabric,
             ));
         }
     }
@@ -1541,6 +1571,8 @@ fn spawn_mesh(
         Mesh3d(mesh.clone()),
         MeshMaterial3d(material.clone()),
         transform,
+        #[cfg(test)]
+        Fabric,
     ));
 }
 

@@ -289,7 +289,13 @@ pub(super) fn spawn(
     palette: &mut Assets<StandardMaterial>,
     shapes: &CityMeshes,
     materials: &CityMaterials,
+    #[cfg(test)] trial: Option<&terrain_trial::View>,
 ) {
+    let pose = frame();
+    #[cfg(test)]
+    let pose = pose.with_translation(
+        pose.translation + Vec3::Y * trial.map_or(0., |view| view.ground(pose.translation.xz())),
+    );
     let yolk = palette.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.65, 0.044),
         perceptual_roughness: 0.19,
@@ -301,7 +307,7 @@ pub(super) fn spawn(
             Name::new("The Bellstand pillory"),
             Mesh3d(meshes.add(stock().into_mesh())),
             MeshMaterial3d(materials.stall_goods.clone()),
-            frame(),
+            pose,
         ))
         .with_children(|stock| {
             for splash in [

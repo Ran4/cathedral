@@ -1,0 +1,392 @@
+//! The one street ground of the city, for pictures of all of it. The delivered
+//! surface is the soil, and today's paving is cut along its triangles.
+
+use super::{
+    BANK_X, Site, View,
+    heights::{Z, streets},
+    render::{Point, split},
+};
+use crate::city::{
+    self, CUT_CENTRE_X, CUT_KERB_OFFSET_M, GROUND_MAX_X, GROUND_MAX_Z, GROUND_MIN_X, GROUND_MIN_Z,
+    MeshData,
+    foundations::{
+        TownSeat,
+        tests::{ROAD, delivered::picture_ground},
+    },
+    plan,
+};
+use bevy::{math::DVec3, prelude::*};
+use cathedral_sim::{
+    street_surface::{Pad, StreetSurface},
+    terrain::Profile,
+};
+use std::collections::HashMap;
+
+const YARD_ID: u32 = 0x4000_0000;
+const YARD_BLEND_M: f64 = 5.;
+const CELL_M: f64 = 4.;
+const FILL_M: f32 = 2.;
+/// The surface has a hole for every house. The soil in there lies this much
+/// lower, clear of the landings outside.
+const UNDER_HOUSES_M: f32 = 1.;
+
+pub(super) struct Land {
+    surface: StreetSurface,
+    pub(super) seats: Vec<TownSeat>,
+    /// Each vertex of the surface without the raised bank of the Cut, whose
+    /// flags are drawn by their own builder.
+    street: Vec<f64>,
+    /// The triangles of the ground by the square they reach into.
+    cells: HashMap<[i32; 2], Vec<u32>>,
+}
+
+fn cells(points: &[Point]) -> Vec<[i32; 2]> {
+    let range = |k: usize| {
+        let all = points.iter().map(|p| (p[k] / CELL_M).floor() as i32);
+        all.clone().min().unwrap()..=all.max().unwrap()
+    };
+    let zs = range(1);
+    range(0)
+        .flat_map(|x| zs.clone().map(move |z| [x, z]))
+        .collect()
+}
+
+/// Twice the area of a triangle, with the sign of its turn.
+fn turn([a, b, c]: [Point; 3]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+}
+
+/// The height at a point of a triangle with these heights at its corners.
+fn height([a, b, c]: [Point; 3], heights: [f64; 3], p: Point) -> f64 {
+    let shares = [turn([p, b, c]), turn([a, p, c]), turn([a, b, p])];
+    let sum: f64 = shares.iter().zip(heights).map(|(s, y)| s * y).sum();
+    sum / turn([a, b, c])
+}
+
+impl Land {
+    pub(super) fn new(site: &Site) -> Self {
+        let [lo, hi] = site.plate.map(|p| p.to_array().map(f64::from));
+        let yard = Pad {
+            id: YARD_ID,
+            support: ROAD,
+            xz: &[lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]],
+            world_y: site.gate.bottom_y.into(),
+            blend_m: YARD_BLEND_M,
+        };
+        let (surface, seats) = picture_ground(site.profile, &[yard]);
+        let street = surface.vertices().iter().map(|v| {
+            let [x, y, z] = v.map(f64::from);
+            y - streets().bank_y([x, z])
+        });
+        let street = street.collect();
+        let mut land = Self {
+            surface,
+            seats,
+            street,
+            cells: HashMap::new(),
+        };
+        for (id, face) in (0..).zip(land.surface.triangles()) {
+            if face.support == ROAD {
+                for cell in cells(&land.corners(id)) {
+                    land.cells.entry(cell).or_default().push(id);
+                }
+            }
+        }
+        land
+    }
+
+    fn corners(&self, id: u32) -> [Point; 3] {
+        self.surface.triangles()[id as usize].corners.map(|i| {
+            let [x, _, z] = self.surface.vertices()[i as usize];
+            [x, z].map(f64::from)
+        })
+    }
+
+    fn street_corners(&self, id: u32) -> [f64; 3] {
+        let face = &self.surface.triangles()[id as usize];
+        face.corners.map(|i| self.street[i as usize])
+    }
+
+    fn covers(&self, at: Vec2) -> bool {
+        let at = at.to_array().map(f64::from);
+        self.surface.point_on(ROAD, at).is_some()
+    }
+
+    /// The street's height without the bank of the Cut. A point on a wall can
+    /// be rounded into its house, so look right beside it too. There is no
+    /// answer farther in.
+    pub(super) fn street(&self, at: Vec2) -> Option<f32> {
+        const BESIDE_M: f64 = 0.002;
+        let [x, z] = at.to_array().map(f64::from);
+        [[0., 0.], [1., 0.], [-1., 0.], [0., 1.], [0., -1.]]
+            .into_iter()
+            .find_map(|[i, j]| {
+                let p = [x + i * BESIDE_M, z + j * BESIDE_M];
+                let id = self.surface.point_on(ROAD, p)?.triangle;
+                Some(height(self.corners(id), self.street_corners(id), p) as f32)
+            })
+    }
+
+    /// Cut a level triangle by those of the ground, and give each piece the
+    /// height of the ground. A piece can be empty or without area.
+    fn cut(&self, paving: [Point; 3]) -> impl Iterator<Item = Vec<DVec3>> + '_ {
+        let side = turn(paving).signum();
+        let squares = cells(&paving);
+        let mut ids: Vec<u32> = squares
+            .iter()
+            .filter_map(|cell| self.cells.get(cell))
+            .flatten()
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().flat_map(move |id| {
+            let ground = self.corners(id);
+            let mut piece = ground.to_vec();
+            for k in 0..3 {
+                let (a, b) = (paving[k], paving[(k + 1) % 3]);
+                piece = split(piece, |p| -side * turn([a, b, p])).0;
+            }
+            // The slope in front of a water stair lies in the cartway itself,
+            // as far as the line of the kerb.
+            let past = |side: f64| {
+                move |p: Point| {
+                    side * (p[0] - f64::from(CUT_CENTRE_X)) - f64::from(CUT_KERB_OFFSET_M)
+                }
+            };
+            let (piece, west) = split(piece, past(-1.));
+            let (cartway, east) = split(piece, past(1.));
+            let vertices = self.surface.vertices();
+            let corners = self.surface.triangles()[id as usize].corners;
+            let whole = corners.map(|i| f64::from(vertices[i as usize][1]));
+            let street = self.street_corners(id);
+            [(west, street), (cartway, whole), (east, street)]
+                .into_iter()
+                .map(move |(piece, heights)| {
+                    piece
+                        .into_iter()
+                        .map(|p| DVec3::new(p[0], height(ground, heights, p), p[1]))
+                        .collect::<Vec<_>>()
+                })
+        })
+    }
+}
+
+/// Lines across the soil that is not part of the surface.
+fn lines(from: f32, to: f32) -> Vec<f32> {
+    let last = ((to - from) / FILL_M).ceil() as u32;
+    (0..=last)
+        .map(|i| (from + i as f32 * FILL_M).min(to))
+        .collect()
+}
+
+impl View {
+    /// Upright on the regional ground. The small levels at the doors would
+    /// only make its shading uneven.
+    fn normal(&self, x: f32, z: f32) -> Vec3 {
+        let [_, dx, dz] = self.terrain(Vec2::new(x, z));
+        Vec3::new(-dx, 1., -dz).normalize()
+    }
+
+    /// Level triangles follow the ground and keep their own height above it.
+    /// Nothing happens on the River street.
+    pub(in crate::city) fn drape(&self, data: &mut MeshData, uv_span: f32) {
+        let Some(land) = self.land() else {
+            return;
+        };
+        assert!(data.uvs_b.is_empty() && data.colors.iter().all(|color| *color == [1.; 4]));
+        let mut out = MeshData::default();
+        for triangle in data.indices.chunks_exact(3) {
+            let corners = [triangle[0], triangle[1], triangle[2]]
+                .map(|i| Vec3::from_array(data.positions[i as usize]));
+            let y = corners[0].y;
+            assert!(corners.iter().all(|corner| corner.y == y));
+            let flat = corners.map(|corner| [f64::from(corner.x), f64::from(corner.z)]);
+            if turn(flat) == 0. {
+                continue;
+            }
+            for piece in land.cut(flat) {
+                for i in 2..piece.len() {
+                    let points = [piece[0], piece[i - 1], piece[i]]
+                        .map(|p| Vec3::new(p.x as f32, p.y as f32 + y, p.z as f32));
+                    let normal = (points[1] - points[0]).cross(points[2] - points[0]);
+                    if normal.y != 0. {
+                        out.triangle(points, points.map(|p| p.xz() / uv_span), true);
+                    }
+                }
+            }
+        }
+        for (point, normal) in out.positions.iter().zip(&mut out.normals) {
+            *normal = self.normal(point[0], point[2]).to_array();
+        }
+        *data = out;
+    }
+
+    /// The soil of the whole plan, as far as the river's bank: the surface, the
+    /// land beyond its two ends and what lies below the houses.
+    pub(super) fn soil(&self, y: f32, uv_span: f32) -> MeshData {
+        let land = self.land().expect("the whole town");
+        let mut soil = MeshData::default();
+        let mut put = |x: f32, height: f32, z: f32| {
+            let at = Vec3::new(x, height, z);
+            soil.vertex(at, self.normal(x, z), at.xz() / uv_span)
+        };
+        // The stone slope of the shore begins at the bare height of the bank.
+        for &[x, height, z] in land.surface.vertices() {
+            put(x, if x == BANK_X { height } else { height + y }, z);
+        }
+        let mut faces: Vec<u32> = land
+            .surface
+            .triangles()
+            .iter()
+            .flat_map(|face| face.corners)
+            .collect();
+
+        let city = plan::load();
+        let church = city.buildings.iter().find(|b| b.id == "named_lanthorn");
+        let church = &church.expect("the Lanthorn").polygon;
+        // The land outside the plan has its points on the same lines.
+        let mut xs = lines(GROUND_MIN_X, GROUND_MAX_X);
+        xs.retain(|&x| x > BANK_X);
+        xs.insert(0, BANK_X);
+        let ends = Z.map(|z| z as f32);
+        let mut zs = lines(GROUND_MIN_Z, GROUND_MAX_Z);
+        zs.extend(ends);
+        zs.sort_by(f32::total_cmp);
+        zs.dedup();
+        for x in xs.windows(2) {
+            for z in zs.windows(2) {
+                let corners = [[x[0], z[0]], [x[0], z[1]], [x[1], z[1]], [x[1], z[0]]];
+                let corners = corners.map(Vec2::from_array);
+                let middle = (corners[0] + corners[2]) * 0.5;
+                let beyond = z[1] <= ends[0] || z[0] >= ends[1];
+                // Under the seam where the two meet.
+                let rim = z[0] == ends[0] || z[1] == ends[1] || x[1] == GROUND_MAX_X;
+                if !beyond && !rim && land.covers(middle) && corners.iter().all(|&p| land.covers(p))
+                {
+                    continue;
+                }
+                let drop = if beyond || city::point_in_polygon(middle, church) {
+                    y
+                } else {
+                    y - UNDER_HOUSES_M
+                };
+                let [a, b, c, d] = corners.map(|p| {
+                    let height = self.terrain(p)[0];
+                    let shore = beyond && p.x == BANK_X;
+                    put(p.x, if shore { height } else { height + drop }, p.y)
+                });
+                faces.extend([a, b, c, a, c, d]);
+            }
+        }
+        soil.indices = faces;
+        soil
+    }
+}
+
+#[test]
+fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
+    let area = |data: &MeshData| {
+        let corner = |i: u32| {
+            let [x, _, z] = data.positions[i as usize].map(f64::from);
+            [x, z]
+        };
+        let all = data.indices.chunks_exact(3);
+        all.map(|t| turn([corner(t[0]), corner(t[1]), corner(t[2])]).abs() * 0.5)
+            .sum::<f64>()
+    };
+    let city = plan::load();
+    let mut roads = MeshData::default();
+    for road in &city.roads {
+        city::add_road_ribbon(&mut roads, road, 0.024);
+    }
+    let street = View::new(Profile::A, false);
+    let mut kept = roads.clone();
+    street.drape(&mut kept, 4.);
+    assert_eq!(
+        kept.positions, roads.positions,
+        "the River street is no town"
+    );
+    let mut plans = Vec::new();
+    for profile in [Profile::Flat, Profile::A, Profile::B] {
+        let town = View::town(profile, false);
+        let land = town.land().unwrap();
+        let mut laid = roads.clone();
+        town.drape(&mut laid, 4.);
+
+        // In front of a water stair the cartway rises with the bank.
+        let (mut worst, mut rising) = (0_f32, 0.);
+        for triangle in laid.indices.chunks_exact(3) {
+            let corners = [triangle[0], triangle[1], triangle[2]]
+                .map(|i| Vec3::from_array(laid.positions[i as usize]));
+            let middle = (corners[0] + corners[1] + corners[2]) / 3.;
+            let over = middle.y - 0.024 - town.ground(middle.xz());
+            let cartway = (middle.x - CUT_CENTRE_X).abs() < CUT_KERB_OFFSET_M;
+            if cartway && (0.001..=city::CUT_STEP_M).contains(&over) {
+                rising += turn(corners.map(|p| [p.x, p.z].map(f64::from))).abs() * 0.5;
+            } else {
+                worst = worst.max(over.abs());
+            }
+        }
+
+        // Without its bank a level city is level, beside the ramps too.
+        if profile == Profile::Flat {
+            let level = |p: Point| {
+                let at = Vec2::new(p[0] as f32, p[1] as f32);
+                Some(f64::from(town.terrain(at)[0]))
+            };
+            for (id, face) in (0..).zip(land.surface.triangles()) {
+                if face.support != ROAD {
+                    continue;
+                }
+                for (p, y) in land.corners(id).into_iter().zip(land.street_corners(id)) {
+                    let wanted = streets().street_y(level, p).unwrap();
+                    assert!((y - wanted).abs() < 0.001, "{y} not {wanted} at {p:?}");
+                }
+            }
+        }
+
+        // Everything that is paved today and not below a house or a kerbstone.
+        let (mut paved, mut missing) = (0, Vec::new());
+        for road in &city.roads {
+            for pair in road.points.windows(2) {
+                let [a, b] = [pair[0], pair[1]].map(Vec2::from_array);
+                let at = a.lerp(b, 0.37);
+                if !land.covers(at) {
+                    continue;
+                }
+                paved += 1;
+                let covered = laid.indices.chunks_exact(3).any(|t| {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                        let [x, _, z] = laid.positions[i as usize].map(f64::from);
+                        [x, z]
+                    });
+                    let p = at.to_array().map(f64::from);
+                    let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+                    let edge = 0.0001;
+                    sides.iter().all(|s| *s > -edge) || sides.iter().all(|s| *s < edge)
+                });
+                if !covered {
+                    missing.push(at);
+                }
+            }
+        }
+
+        let soil = town.soil(-0.035, 9.);
+        let highest = soil.positions.iter().map(|p| p[1]).fold(0., f32::max);
+        eprintln!(
+            "M2_DRAPE {profile:?} triangles={} area={:.3} of {:.3} worst={worst} rising={rising:.2} points={paved} soil={} top={highest}",
+            laid.indices.len() / 3,
+            area(&laid),
+            area(&roads),
+            soil.indices.len() / 3
+        );
+        assert!(missing.is_empty() && paved > 100, "{paved} {missing:?}");
+        assert!(worst < 0.001, "{worst}");
+        assert!(rising > 1. && rising < 150., "{rising} m2");
+        assert!(soil.normals.iter().all(|n| n[1] > 0.98));
+        plans.push(area(&laid));
+    }
+    // The heights do not change the plan.
+    assert!(plans.iter().all(|a| (a - plans[0]).abs() < 1.), "{plans:?}");
+}

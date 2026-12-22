@@ -278,6 +278,7 @@ fn a_screen_blocks_the_approach_and_a_low_beam_blocks_the_arc() {
         &plan,
         &mut MeshData::default(),
         &mut MeshData::default(),
+        None,
     ));
     world.insert_resource(crate::city::cut_margin_profile(&plan));
     world.insert_resource(CobbleRoadNetwork::from_roads(&plan.roads));

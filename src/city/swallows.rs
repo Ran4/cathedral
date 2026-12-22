@@ -117,6 +117,12 @@ pub(crate) struct Bird {
 }
 
 impl Court {
+    /// What lifts the whole flight: the ground halfway down the low circuits.
+    #[cfg(test)]
+    fn ground(&self, trial: Option<&super::terrain_trial::View>) -> f32 {
+        trial.map_or(0., |view| view.ground(self.lane))
+    }
+
     fn pose(&self, i: usize, seconds: f32, low: f32, heads: &[Vec3]) -> Bird {
         // Four loose strings of five. Opposite turns on neighbouring
         // circuits give two-way traffic through the same narrow street.
@@ -194,6 +200,14 @@ impl Flock {
         }
     }
 
+    #[cfg(test)]
+    fn raised(mut self, lift: f32) -> Self {
+        for bird in &mut self.birds {
+            bird.at.y += lift;
+        }
+        self
+    }
+
     pub(crate) fn centre(&self) -> Vec3 {
         self.birds.iter().map(|bird| bird.at).sum::<Vec3>() / COUNT as f32
     }
@@ -243,13 +257,16 @@ fn project(
     actors: Query<(&GlobalTransform, &ActorTarget, &InheritedVisibility), With<ActorView>>,
     mut heads: Local<Vec<Vec3>>,
     mut forecast: Local<Option<Forecast>>,
+    #[cfg(test)] trial: Option<Res<super::terrain_trial::View>>,
 ) {
     swallows.0 = None;
     let eye = eye.translation();
-    let Some(court) = COURTS
-        .iter()
-        .position(|site| eye.distance_squared(site.sky) < NEAR * NEAR)
-    else {
+    let Some(court) = COURTS.iter().position(|site| {
+        let sky = site.sky;
+        #[cfg(test)]
+        let sky = sky + Vec3::Y * site.ground(trial.as_deref());
+        eye.distance_squared(sky) < NEAR * NEAR
+    }) else {
         return;
     };
     let Some((seconds, low)) = flight(
@@ -262,6 +279,11 @@ fn project(
         return;
     };
     let site = &COURTS[court];
+    // The flight is worked out over level ground at zero.
+    #[cfg(test)]
+    let lift = site.ground(trial.as_deref());
+    #[cfg(test)]
+    let eye = eye - Vec3::Y * lift;
     heads.clear();
     if low > 0.9 {
         if eye.y < 3. {
@@ -269,11 +291,16 @@ fn project(
         }
         heads.extend(actors.iter().filter_map(|(root, target, visible)| {
             let at = root.translation();
+            #[cfg(test)]
+            let at = at - Vec3::Y * lift;
             (visible.get() && at.y < 2. && at.xz().distance_squared(site.lane) < 13. * 13.)
                 .then(|| at + target.center + Vec3::Y * target.half_extents.y)
         }));
     }
-    swallows.0 = Some(Flock::new(court, seconds, low, &heads));
+    let flock = Flock::new(court, seconds, low, &heads);
+    #[cfg(test)]
+    let flock = flock.raised(lift);
+    swallows.0 = Some(flock);
 }
 
 fn flight(
