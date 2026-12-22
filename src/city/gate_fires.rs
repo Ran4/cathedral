@@ -80,7 +80,7 @@ pub(super) fn spawn(
         let (base, at) = if let Some(view) = trial {
             // Only the River basket stands on a gate's measured level.
             let lift = if gate == "River Gate" {
-                view.site().gate.bottom_y
+                view.river.gate.bottom_y
             } else {
                 view.ground(at.xz())
             };

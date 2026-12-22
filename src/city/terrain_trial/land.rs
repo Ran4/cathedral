@@ -2,7 +2,7 @@
 //! surface is the soil, and today's paving is cut along its triangles.
 
 use super::{
-    BANK_X, Site, View,
+    BANK_X, View,
     heights::{Z, streets},
     hill::Hill,
     render::{Point, emit, split},
@@ -16,6 +16,7 @@ use crate::city::{
     },
     plan,
     street_ground::{STAIR_ID, Stairs, StreetGround},
+    wall_ground::stand::River,
 };
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
@@ -83,16 +84,16 @@ fn height([a, b, c]: [Point; 3], heights: [f64; 3], p: Point) -> f64 {
 }
 
 impl Land {
-    pub(super) fn new(site: &Site) -> Self {
-        let [lo, hi] = site.plate.map(|p| p.to_array().map(f64::from));
+    pub(super) fn new(profile: Profile, river: &River) -> Self {
+        let [lo, hi] = river.plate.map(|p| p.to_array().map(f64::from));
         let yard = Pad {
             id: YARD_ID,
             support: ROAD,
             xz: &[lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]],
-            world_y: site.gate.bottom_y.into(),
+            world_y: river.gate.bottom_y.into(),
             blend_m: YARD_BLEND_M,
         };
-        let (surface, seats) = picture_ground(site.profile, &[yard]);
+        let (surface, seats) = picture_ground(profile, &[yard]);
         let land = Self::of(surface, seats);
         let faces = land.surface.triangles().iter();
         let flights: HashSet<u32> = faces.map(|t| t.patch).filter(|&id| on_steps(id)).collect();

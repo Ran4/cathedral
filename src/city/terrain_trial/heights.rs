@@ -6,10 +6,11 @@
 //! parts. On the River street every answer here is zero, so that delivery keeps
 //! its own measured seats.
 
-use super::{Profile, Site, Terrain, View, hill::Hill, land::Land};
+use super::{Profile, Terrain, View, hill::Hill, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials, plan,
     street_ground::{self, StreetGround},
+    wall_ground::stand::River,
 };
 use crate::controller::CollisionWorld;
 use bevy::prelude::*;
@@ -37,9 +38,8 @@ pub(super) struct Heights {
 impl Heights {
     /// The table is input, so a house can move without a new build. Every
     /// building in the plan has a row, and no row is left over.
-    fn load(site: &Site) -> Self {
+    fn load(profile: Profile, river: &River) -> Self {
         static LANDS: [OnceLock<Land>; 3] = [const { OnceLock::new() }; 3];
-        let profile = site.profile;
         let mut heights = Self::read(profile, &crate::terrain_trial::input::data("lyft.tsv"));
         heights.landings = landings(profile, &crate::terrain_trial::input::data("dorrar.tsv"));
         let city = super::plan::load();
@@ -56,7 +56,7 @@ impl Heights {
         }
         let hill = heights.hill.as_ref();
         let land = LANDS[profile as usize].get_or_init(|| {
-            let land = Land::new(site);
+            let land = Land::new(profile, river);
             match hill {
                 Some(hill) => land.raised(hill),
                 None => land,
@@ -205,7 +205,7 @@ impl View {
     pub(crate) fn town(profile: Profile, closed: bool) -> Self {
         let view = Self::new(profile, closed);
         Self {
-            heights: Some(Heights::load(view.site())),
+            heights: Some(Heights::load(profile, &view.river)),
             ..view
         }
     }
@@ -346,7 +346,7 @@ fn every_building_has_one_lift_and_the_street_answers_zero() {
                 Profile::B => 19.4,
             }
         );
-        assert_eq!(town.town_lift("gate_river_1"), town.site().gate.bottom_y);
+        assert_eq!(town.town_lift("gate_river_1"), town.river.gate.bottom_y);
         assert!((town.ground(Vec2::ZERO) - church).abs() < 0.001);
         let street = View::new(profile, false);
         assert!(!street.is_town());
