@@ -1,7 +1,8 @@
 //! Houses whose drawn facade or plot cannot take the slope of proposal A, and
 //! the change agreed for each. These are exceptions by name. They never widen
 //! a common limit, and a house that is not listed gets none of them. The
-//! facade builder, the street builder and the town must read this same list.
+//! street builder and the town must read this same list. The facade builder
+//! needs none: `footings` follows the ground and gives the same windows.
 
 use super::{Xz, geometry::*};
 
@@ -9,8 +10,8 @@ use super::{Xz, geometry::*};
 pub enum Change {
     /// No ground-floor window at this station on the original edge.
     NoWindow { edge: usize, along: f64 },
-    /// Plain stone, with no ground-floor window and no jetty above it. The
-    /// ground may stand this high against it.
+    /// Plain stone that the ground may stand this high against. The windows it
+    /// comes too near are walled up, and nobody walks under the jetty here.
     StoneWall { edge: usize, ground: f64 },
     /// The street door starts this much further down. Its head stays.
     TallDoor(f32),
