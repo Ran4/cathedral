@@ -7,6 +7,10 @@
     width: 1920,
     height: 1080,
     resizable: true,
+    // The city to play in: "level", or "terraces" for the one that climbs from the
+    // river to the cathedral. That one is not finished. `CATHEDRAL_CITY` names it
+    // for one run.
+    city: "level",
     // One sim-owned summer weather schedule. Presentation quality never changes
     // the schedule, actor decisions, thunder timing, or authoritative wetness.
     weather: (
