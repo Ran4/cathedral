@@ -1,5 +1,9 @@
 use super::*;
-use crate::{city, mesh_batch::IDLE_BATCH_VERTICES};
+use crate::{
+    city,
+    ground::{City, Ground},
+    mesh_batch::IDLE_BATCH_VERTICES,
+};
 
 mod host;
 
@@ -66,6 +70,7 @@ fn an_interruption_stops_the_line_but_an_arrival_includes_the_last_step() {
 fn splash(born: f64) -> Drop {
     Drop {
         at: Vec3::ZERO,
+        lean: Vec2::ZERO,
         along: Vec2::X,
         radius: 0.145,
         born,
@@ -204,4 +209,38 @@ fn blot_is_visible_from_above_and_soaks_away_at_the_edges() {
         let a = v(face[0]);
         assert!((v(face[1]) - a).cross(v(face[2]) - a).y > 0.0);
     }
+}
+
+/// Four millimetres over the stone, all the way round, on streets that climb.
+#[test]
+fn a_spill_lies_along_the_street_under_it() {
+    let plan = city::plan::load();
+    let (paving, margin) = (Paving::new(&plan), CutMarginProfile::default());
+    let roads = CobbleRoadNetwork::from_roads(&plan.roads);
+    let [level, climbs] = [City::Level, City::Terraces].map(Ground::of);
+    for (x, z) in [(-22.0, 319.0), (-18.0, 300.0), (-56.0, 140.0)] {
+        let at = Vec2::new(x, z);
+        let (flat, still) = paving.under(at, &roads, &margin, &level);
+        assert_eq!(still, Vec2::ZERO);
+        let (height, lean) = paving.under(at, &roads, &margin, &climbs);
+        assert_eq!(height, flat + climbs.y(at));
+        assert!(lean.length() > 0.1, "{at} {lean}");
+        let mark = Drop {
+            at: Vec3::new(at.x, height + 0.004, at.y),
+            lean,
+            ..splash(0.0)
+        };
+        let mut batch = BatchScratch::default();
+        paving::blot(&mut batch, &mark, 1.0);
+        for [x, y, z] in batch.positions {
+            let over = y - flat - climbs.y(Vec2::new(x, z));
+            assert!((0.002..0.006).contains(&over), "{over} at {x} {z}");
+        }
+    }
+    // On the stair by Chain Well it lies level on a tread, and not on the slope of a body.
+    let at = Vec2::new(-125.8, 38.71);
+    let (height, lean) = paving.under(at, &roads, &margin, &climbs);
+    let tread = climbs.tread(at).expect("a stair");
+    assert_eq!((height, lean), (tread + 0.024, Vec2::ZERO));
+    assert!((tread - climbs.y(at)).abs() > 0.03);
 }

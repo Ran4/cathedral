@@ -2,11 +2,17 @@
 //! below that plane. Sample the one under a spill only when it lands.
 
 use super::{BatchScratch, CityPlan, CobbleRoadNetwork, CutMarginProfile, Drop};
-use crate::city::{
-    CUT_MARGIN_Y, point_in_polygon, segment_distance_squared,
-    water::{APRON_TOP, CHAIN_APRON, FORD_APRON},
+use crate::{
+    city::{
+        CUT_MARGIN_Y, point_in_polygon, segment_distance_squared,
+        water::{APRON_TOP, CHAIN_APRON, FORD_APRON},
+    },
+    ground::Ground,
 };
 use bevy::{math::vec2, prelude::*};
+
+/// How far the paving of a street or a stair lies over its ground.
+const COBBLES: f32 = 0.024;
 
 pub(super) struct Paving {
     aprons: [Rect; 2],
@@ -48,12 +54,25 @@ impl Paving {
         Self { aprons, sites, cut }
     }
 
-    pub(super) fn height(
+    /// The height of the stone at a point, with its street, and the lean of the street
+    /// there. A kerb or a wall beside a spill is no lean, and a tread has none.
+    pub(super) fn under(
         &self,
         at: Vec2,
         roads: &CobbleRoadNetwork,
         margin: &CutMarginProfile,
-    ) -> f32 {
+        land: &Ground,
+    ) -> (f32, Vec2) {
+        if let Some(tread) = land.tread(at) {
+            return (tread + COBBLES, Vec2::ZERO);
+        }
+        let rise = |half: Vec2| (land.y(at + half) - land.y(at - half)) / 0.2;
+        let lean = vec2(rise(vec2(0.1, 0.0)), rise(vec2(0.0, 0.1)));
+        let height = self.height(at, roads, margin) + land.y(at);
+        (height, lean.clamp_length_max(0.3))
+    }
+
+    fn height(&self, at: Vec2, roads: &CobbleRoadNetwork, margin: &CutMarginProfile) -> f32 {
         let lift = margin.ground_lift(at.x, at.y);
         if self.aprons.iter().any(|a| a.contains(at)) {
             APRON_TOP
@@ -65,7 +84,7 @@ impl Paving {
                 .iter()
                 .any(|&(a, b, r)| segment_distance_squared(at, a, b) <= r * r)
         {
-            0.024
+            COBBLES
         } else if self
             .sites
             .iter()
@@ -96,7 +115,8 @@ pub(super) fn blot(batch: &mut BatchScratch, drop: &Drop, strength: f32) {
     let radius = drop.radius * (0.76 + 0.24 * strength);
     let mut vertex = |offset: Vec2, opacity| {
         let p = drop.at.xz() + drop.along.rotate(offset) * radius;
-        batch.positions.push([p.x, drop.at.y, p.y]);
+        let y = drop.at.y + drop.lean.dot(p - drop.at.xz());
+        batch.positions.push([p.x, y, p.y]);
         batch.normals.push(Vec3::Y.to_array());
         batch.colors.push([0.60, 0.44, 0.51, opacity * strength]);
         batch.uvs.push([0.0; 2]);

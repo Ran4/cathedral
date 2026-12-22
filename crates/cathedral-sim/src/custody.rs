@@ -678,6 +678,9 @@ pub fn follow_escorts(world: &mut World, now: f64) -> EscortStep {
                         nav.rooms().space_of(officer_position),
                     )
                 }
+                // The officer has turned a corner of a terrace, and the pace behind
+                // them is past the wall.
+                Some(nav) if nav.wall_between(officer_position, pace) => None,
                 _ => Some(pace),
             };
             if let Some(character) = world.characters.get_mut(&prisoner) {

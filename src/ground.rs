@@ -5,10 +5,12 @@
 
 use std::{ops::Deref, sync::Arc};
 
-use bevy::{ecs::system::SystemParam, prelude::*};
+use bevy::{ecs::system::SystemParam, math::DVec2, prelude::*};
+#[cfg(test)]
+use cathedral_sim::terrain::{Profile, Terrain};
 use cathedral_sim::{
     EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane,
-    terrain::{Profile, Terrain},
+    terrain::{Stair, stairs},
 };
 
 /// The two cities have the same houses and streets on the same plan. A run plays in
@@ -48,6 +50,7 @@ impl City {
     }
 
     /// The ground that this city stands on.
+    #[cfg(test)]
     pub fn profile(self) -> Profile {
         match self {
             Self::Level => Profile::Flat,
@@ -67,6 +70,8 @@ pub(crate) struct Ground(Option<Arc<Hill>>);
 
 struct Hill {
     street: Box<Street>,
+    /// The stairs, each in the box around it.
+    stairs: Vec<(Rect, &'static Stair)>,
     floors: [Floor; HOUSES.len()],
 }
 
@@ -91,6 +96,8 @@ const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
 ];
 
 impl Ground {
+    /// A city's ground for a test, without its landings, level places and kerbs.
+    #[cfg(test)]
     pub fn of(city: City) -> Self {
         match city {
             City::Level => Self::default(),
@@ -106,27 +113,41 @@ impl Ground {
         }
     }
 
-    /// A city on these streets.
+    /// The city of the terraces, with its stairs, on these streets.
     pub fn on(street: impl Fn(Vec2) -> f32 + Send + Sync + 'static) -> Self {
         let floors = HOUSES.map(|([x0, z0, x1, z1], door, low)| Floor {
             plan: Rect::new(x0, z0, x1, z1),
             y: street(door.into()),
             low,
         });
+        let around = |stair: &'static Stair| {
+            let corners = stair.outline().map(|p| DVec2::from(p).as_vec2());
+            let [a, b, c, d] = corners;
+            let plan = Rect::from_corners(a, b).union(Rect::from_corners(c, d));
+            (plan.inflate(0.1), stair)
+        };
         Self(Some(Arc::new(Hill {
             street: Box::new(street),
+            stairs: stairs().iter().map(around).collect(),
             floors,
         })))
     }
 
     /// The height of the street at a point of the plan. In a room as low as the street
-    /// it is that of the floor. The level city has none anywhere: there the kerb of the
-    /// Cut is still `CutMarginProfile`'s to add.
+    /// it is that of the floor, and on a stair that of the slope through its treads. The
+    /// level city has none anywhere: there the kerb of the Cut is still
+    /// `CutMarginProfile`'s to add.
     pub fn y(&self, plan: Vec2) -> f32 {
         self.0.as_ref().map_or(0.0, |hill| match hill.floor(plan) {
             Some(floor) if floor.low => floor.y,
-            _ => (hill.street)(plan),
+            _ => hill.walk(plan),
         })
+    }
+
+    /// The top of the tread at a point, for what lies on a stair. A body walks at `y`.
+    pub fn tread(&self, plan: Vec2) -> Option<f32> {
+        let stair = self.0.as_ref()?.stair(plan)?;
+        Some(stair.tread(plan.as_dvec2().to_array()) as f32)
     }
 
     /// A place in the game that is written down by its height over the street.
@@ -138,7 +159,7 @@ impl Ground {
     pub fn raise(&self, at: SimVec3) -> SimVec3 {
         let Some(hill) = &self.0 else { return at };
         let plan = at.as_vec3().xz();
-        let street = || f64::from((hill.street)(plan));
+        let street = || f64::from(hill.walk(plan));
         let y = match hill.floor(plan) {
             Some(floor) if floor.low => at.y + f64::from(floor.y),
             // The lowest treads of a stair can lie under the street that they meet.
@@ -158,7 +179,13 @@ impl Ground {
         };
         match hill.floor(plan) {
             Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
-            _ => over((hill.street)(plan)),
+            _ => {
+                let at = over(hill.walk(plan));
+                // Who climbs the stone itself is up to a step and a half off that slope, and
+                // is in the street all the same.
+                let climbs = (at.y - WALK_Y).abs() < 0.35 && hill.stair(plan).is_some();
+                if climbs { at.with_y(WALK_Y) } else { at }
+            }
         }
     }
 
@@ -250,6 +277,58 @@ impl Deref for Land<'_> {
 impl Hill {
     fn floor(&self, plan: Vec2) -> Option<&Floor> {
         self.floors.iter().find(|floor| floor.plan.contains(plan))
+    }
+
+    /// The stair at a point. A landing reaches a little farther than its own edge, over
+    /// the crack between it and its flight.
+    fn stair(&self, plan: Vec2) -> Option<&'static Stair> {
+        const CRACK_M: f64 = 0.05;
+        let p = plan.as_dvec2().to_array();
+        let near = self
+            .stairs
+            .iter()
+            .filter(|(around, _)| around.contains(plan));
+        near.map(|&(_, stair)| stair).find(|stair| {
+            if stair.steps > 0 {
+                return stair.holds(p);
+            }
+            let ([along, side], [left, right]) = (stair.local(p), stair.sides[0]);
+            (-CRACK_M..stair.length() + CRACK_M).contains(&along)
+                && (left - CRACK_M..right + CRACK_M).contains(&side)
+        })
+    }
+
+    /// The height that a body walks at. A stair is a slope to it, from the street below
+    /// to the street above, so that nobody jerks from tread to tread or at the ends.
+    fn walk(&self, plan: Vec2) -> f32 {
+        let Some(stair) = self.stair(plan) else {
+            return (self.street)(plan);
+        };
+        let [along, side] = stair.local(plan.as_dvec2().to_array());
+        let share = along / stair.length();
+        if stair.steps == 0 {
+            return stair.at(share, side) as f32;
+        }
+        let [left, right] = stair.reach(share);
+        let across = (side - left) / (right - left);
+        // The street can meet a stair askew. Where it is farther off there is a wall.
+        let end = |share: f64, past: f64| {
+            let [left, right] = stair.reach(share);
+            let side = left + (right - left) * across;
+            let own = stair.at(share, side);
+            let next = DVec2::from(stair.place(stair.length() * share + past, side)).as_vec2();
+            let street = match self.stair(next) {
+                Some(landing) if landing.steps == 0 => landing.heights[0][0],
+                _ => f64::from((self.street)(next)),
+            };
+            if (street - own).abs() < 0.4 {
+                street
+            } else {
+                own
+            }
+        };
+        let (foot, head) = (end(0.0, -0.02), end(1.0, 0.02));
+        (foot + (head - foot) * share) as f32
     }
 }
 
@@ -355,6 +434,50 @@ mod tests {
         assert!(worst.0 < 1e-4, "{worst:?}");
     }
 
+    /// From the street before a stair to the street or the landing after it a body rises
+    /// evenly. It keeps near the stone, and who stands on the stone itself is in the street.
+    #[test]
+    fn nobody_jerks_on_the_stairs() {
+        let ground = Ground::of(City::Terraces);
+        let (mut jerks, mut off) = (Vec::new(), Vec::new());
+        for stair in stairs().iter().filter(|stair| stair.steps > 0) {
+            let long = stair.length();
+            let step = (stair.heights[1][0] - stair.heights[0][0]) / f64::from(stair.steps);
+            let middle = |along: f64| {
+                let [left, right] = stair.reach((along / long).clamp(0.0, 1.0));
+                stair.place(along, (left + right) / 2.0)
+            };
+            let height = |along: f64| {
+                let [x, z] = middle(along);
+                ground.raise(at(x, 0.0, z)).y
+            };
+            // Two centimetres at a time, as somebody walks in a hundredth of a second.
+            let dots = ((long + 0.4) / 0.02) as usize;
+            let heights = (0..=dots).map(|i| height(i as f64 * 0.02 - 0.2));
+            let heights: Vec<f64> = heights.collect();
+            let jerk = heights.windows(2).map(|y| (y[1] - y[0]).abs());
+            jerks.push((jerk.fold(0.0, f64::max), stair.foot));
+
+            for share in [0.02, 0.3, 0.55, 0.98] {
+                let [x, z] = middle(long * share);
+                let stone = stair.tread([x, z]);
+                off.push(((height(long * share) - stone).abs(), stair.foot));
+                for lift in [0.0, step] {
+                    let body = at(x, stone + lift + WALK_Y, z);
+                    assert_eq!(ground.lower(body).y, WALK_Y, "{:?} at {share}", stair.foot);
+                }
+            }
+        }
+        let worst = |mut of: Vec<(f64, [f64; 2])>| {
+            of.sort_by(|a, b| b.0.total_cmp(&a.0));
+            of[0]
+        };
+        let (jerk, off) = (worst(jerks), worst(off));
+        println!("LIV_STAIRS jerk={jerk:.3?} off the stone={off:.3?}");
+        assert!(jerk.0 < 0.03, "{jerk:?}");
+        assert!(off.0 < 0.35, "{off:?}");
+    }
+
     /// Everybody up in a house is on its own floor, and on the stairs down from it
     /// nobody sinks into the street.
     #[test]
@@ -390,6 +513,30 @@ mod tests {
             let level = at(plan.x.into(), WALK_Y, plan.y.into());
             assert!((ground.raise(level).y - WALK_Y - f64::from(y)).abs() < 1e-5);
         }
+    }
+
+    /// The game stands on the street that is drawn. Its landings, level places and
+    /// kerbs differ from the bare land by a step at most, and the pawnshop's floor is
+    /// the one that the house was built on.
+    #[test]
+    fn the_game_stands_on_the_street_that_is_drawn() {
+        let view = crate::city::terrain_trial::View::terraces();
+        let (drawn, land) = (Ground::on(view.feet()), Ground::of(City::Terraces));
+        let shop = drawn.raise(at(-192.5, 1.085, 41.0)).y - 1.085;
+        let built = f64::from(view.town_lift("named_copp_shop"));
+        assert!((shop - built).abs() < 0.01, "{shop:.3} on {built:.3}");
+
+        let nav = streets();
+        let mut off: Vec<_> = (0..nav.node_count())
+            .map(|node| {
+                let [x, z] = nav.node_xz(node).map(|v| v as f32);
+                ((drawn.y(vec2(x, z)) - land.y(vec2(x, z))).abs(), node)
+            })
+            .collect();
+        off.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (half, most) = (off[off.len() / 2], off[off.len() - 1]);
+        println!("LIV_FEET nodes={} median={half:?} most={most:?}", off.len());
+        assert!(half.0 < 0.02, "{half:?}");
     }
 
     /// The land has an edge, and the mill stands beyond it.

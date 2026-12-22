@@ -3697,6 +3697,48 @@ fn a_landing_hand_restarts_the_dead_man_clock_which_still_runs_out() {
     );
 }
 
+/// Two hold somebody by the wall of a terrace, one of them from its other side. Only that
+/// hand comes off, and it is said once.
+#[test]
+fn a_wall_takes_off_the_hand_beyond_it_and_no_other() {
+    let mut harness = Builder::default().build();
+    harness.ready();
+    let [prisoner, beside, beyond] = ["cb947", "k0fb1", "sv3n1"].map(ActorId::from_raw);
+    let at = |x, z| Vec3::new(x, WALK_Y, z);
+    let world = harness.engine.world_mut();
+    world.nav = Some(Arc::new(
+        NavData::terraced().expect("the terraces' streets load"),
+    ));
+    for (who, place) in [
+        (&prisoner, at(-12.27, -120.14)),
+        (&beside, at(-11.3, -119.9)),
+        (&beyond, at(-12.74, -121.87)),
+    ] {
+        world.characters.get_mut(who).unwrap().state.position_m = place;
+    }
+    let station = cathedral_sim::custody::Station {
+        place_id: cathedral_sim::PlaceId::from_raw("pl_ston"),
+        name: cathedral_sim::custody::STONE_HOUSE_PLACE_NAME.into(),
+        point: at(0.0, 300.0),
+        stone_house: true,
+    };
+    let custody = &mut world.custody;
+    custody.seize(prisoner.clone(), beside.clone(), None, station, 1.0);
+    for holder in [&beside, &beyond] {
+        custody.grab(&prisoner, holder.clone());
+    }
+
+    for now in [1.1, 1.2] {
+        harness.now = now;
+        harness.poll();
+    }
+    let world = harness.engine.world();
+    assert_eq!(world.custody.get(&prisoner).unwrap().holders, [beside]);
+    let inbox = world.characters[&prisoner].inbox().iter();
+    let told = inbox.filter(|line| line.contains("lets go of your arm"));
+    assert_eq!(told.count(), 1);
+}
+
 /// Arriving is where the *most* hands come off — `Custody::commit` drops every
 /// one of them at once — and it was the one ending nobody was ever told about:
 /// the commit cleared `holders` and `announce_commitment` then read them, so the

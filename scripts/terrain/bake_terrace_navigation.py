@@ -8,8 +8,8 @@
     bake_terrace_navigation.py --check    compare the two files with what it would write
 
 The simulation walks on a plane in both cities. What differs is where the plane is
-closed: at the walls between the terraces, at their buttresses, and wherever the
-ground steps without a wall. The links that pass there are laid again close by or
+closed: at the walls between the terraces, at their buttresses and rails, and wherever
+the ground steps without a wall. It is open where a stair goes through a wall. The links that pass there are laid again close by or
 taken out, and short links are added where that would send people a long way round.
 
 Every node keeps the number that it has in assets/world/navigation.json, so homes,
@@ -43,7 +43,9 @@ from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Groun
 WORLD = ROOT / "assets/world"
 OUT = WORLD / "terraces"
 TERRAIN = ROOT / "crates/cathedral-sim/src/terrain"
-BUTTRESSES = ROOT / "scripts/terrain/buttresses.tsv"
+# What stands beside the walls and on the stairs, as the corners of each in plan. Both
+# come from the builder of the walls, src/city/terrace_wall.
+SOLIDS = [ROOT / "scripts/terrain" / name for name in ("buttresses.tsv", "stair_rails.tsv")]
 # The square metres of the ground, as in terrain/city.rs.
 SQUARES, CORNER = (726, 832), (-368, -484)
 
@@ -62,8 +64,8 @@ STANDING_GRADE = 0.15
 # A link may be laid again if it gets at most this much longer.
 AGAIN_M = 12.0
 # A new link is worth it where the way without it is more than half as long again, and
-# thirty metres on top.
-TIMES, SLACK_M = 1.5, 30.0
+# thirty metres on top. Over a stair it is worth it for five metres.
+TIMES, SLACK_M, STAIR_SLACK_M = 1.5, 30.0, 5.0
 LANE_M = 4.0
 # How many of the nodes nearest as the crow flies NavData::street_connector tries, and
 # how far away one may be over the ground. The connector itself may walk 30 m.
@@ -118,6 +120,39 @@ def heights(ground, grid):
     return y
 
 
+def stairs():
+    """Every flight and landing as in Stair of terrain/city.rs."""
+    rows = [list(map(float, line.split("\t"))) for line in (TERRAIN / "stairs.tsv").read_text().splitlines()[1:]]
+    for ax, az, bx, bz, steps, *sides_and_heights in rows:
+        sides, heights = np.reshape(sides_and_heights, (2, 2, 2))
+        yield np.array((ax, az)), np.array((bx, bz)), steps, sides, heights
+
+
+def lay_stairs(grid, y):
+    """Put the stone of the stairs on the ground, and say which cells have some."""
+    stone = np.zeros_like(y, bool)
+    ground = y.copy()
+    for foot, head, steps, sides, high in stairs():
+        long = math.dist(foot, head)
+        way = (head - foot) / long
+        across = np.array((-way[1], way[0]))
+        corners = [foot + across * sides[0][0], head + across * sides[1][0],
+                   head + across * sides[1][1], foot + across * sides[0][1]]
+        # A flight and its landing meet to the millimetre, so leave no cell between them.
+        box, hit = near(grid, corners, 0.02)
+        z, x = np.mgrid[box]
+        x, z = grid.x0 + (x + 0.5) * CELL - foot[0], grid.z0 + (z + 0.5) * CELL - foot[1]
+        up, side = (x * way[0] + z * way[1]) / long, x * across[0] + z * across[1]
+        steps = max(steps, 1)
+        up = np.clip(np.floor(up * steps + 0.5), 0, steps) / steps
+        left, right = (sides[0][k] + (sides[1][k] - sides[0][k]) * up for k in (0, 1))
+        share = (side - left) / (right - left)
+        low, top = (h[0] + (h[1] - h[0]) * share for h in high)
+        ground[box] = np.where(hit, low + (top - low) * up, ground[box])
+        stone[box] |= hit
+    return ground, stone
+
+
 def beside(axis):
     """Every cell with the next one down the rows, or along the columns."""
     one = [slice(None), slice(None)]
@@ -145,8 +180,9 @@ def near(grid, outline, reach, closed=True):
     return box, (away < reach) | inside
 
 
-def buttresses():
-    rows = [list(map(float, line.split("\t"))) for line in BUTTRESSES.read_text().splitlines()[1:]]
+def beside_the_walls():
+    lines = [line for path in SOLIDS for line in path.read_text().splitlines()[1:]]
+    rows = [list(map(float, line.split("\t"))) for line in lines]
     return [list(zip(row[::2], row[1::2])) for row in rows]
 
 
@@ -173,13 +209,13 @@ def beside_line(p, a, b):
     return math.hypot(p[0] - a[0] - t * run[0], p[1] - a[1] - t * run[1])
 
 
-def closed_ground(grid, ground, y, open_):
+def closed_ground(grid, walls, y, open_):
     """Where a body cannot be, and where nobody should stand, of what is open in the
     level city."""
     closed, taken = np.zeros((2, grid.h, grid.w), bool)
     margin = STANDING_COLLISION_CLEARANCE - AGENT_RADIUS
-    solids = [(wall, WALL_HALF_M, False) for wall in stone(grid, ground.walls, open_)]
-    solids += [(b, 0.0, True) for b in buttresses()]
+    solids = [(wall, WALL_HALF_M, False) for wall in stone(grid, walls, open_)]
+    solids += [(b, 0.0, True) for b in beside_the_walls()]
     solids += [([(x, z), (x + 0.01, z)], HEAP_M, False) for x, z in HEAPS]
     for outline, half, outlined in solids:
         for mask, more in (closed, 0.0), (taken, margin):
@@ -425,7 +461,7 @@ def lay_again(doc, graph):
     return pinned
 
 
-def mend(doc, graph, pinned):
+def mend(doc, graph, pinned, steps):
     """Add links where the graph sends people a long way round: where a wall took a link
     out, and where the graph of the level city has a gap of its own."""
     now = Links(graph.nodes, graph.edges)
@@ -437,12 +473,13 @@ def mend(doc, graph, pinned):
     for axis in 0, 1:
         a, b = beside(axis)
         meet = (whose[a] >= 0) & (whose[b] >= 0) & (whose[a] != whose[b])
-        for p, q, run in zip(whose[a][meet].tolist(), whose[b][meet].tolist(), (far[a] + far[b])[meet].tolist()):
-            key = (min(p, q), max(p, q))
+        some = (whose[a][meet], whose[b][meet], (far[a] + far[b])[meet], steps[a][meet])
+        for p, q, run, stair in zip(*(v.tolist() for v in some)):
+            key = (min(p, q), max(p, q), stair)
             pairs[key] = min(run + CELL, pairs.get(key, math.inf))
     count = runs = 0
-    for run, p, q in sorted((run, linked[p], linked[q]) for (p, q), run in pairs.items()):
-        limit = TIMES * run + SLACK_M
+    for run, p, q, stair in sorted((run, linked[p], linked[q], stair) for (p, q, stair), run in pairs.items()):
+        limit = run + STAIR_SLACK_M if stair else TIMES * run + SLACK_M
         if now.between(p, q, limit) <= limit:
             continue
         way = shortest(graph.surface, graph.nodes[p], graph.nodes[q], run * 1.1 + 1)
@@ -526,9 +563,11 @@ def bake():
     doc = json.loads((WORLD / "navigation.json").read_text())
     grid = Grid(plan)
     ground = Ground(TERRAIN, SQUARES, CORNER)
-    y = heights(ground, grid)
+    y, steps = lay_stairs(grid, heights(ground, grid))
     level = {nave: build_walkable(plan, grid, nave=nave) for nave in (False, True)}
-    closed, taken, bare = closed_ground(grid, ground, y, level[False])
+    closed, taken, bare = closed_ground(grid, ground.walls, y, level[False])
+    # A pair of places meets on a stair if it does so within a stride of one.
+    steps = ndimage.distance_transform_edt(~steps) * CELL < 1.0
     forecourt = grid.cell(*doc["nodes"][doc["reference"]["forecourt"]])
 
     def surface(nave):
@@ -539,12 +578,12 @@ def bake():
         return Surface(grid, main)
 
     streets = surface(False)
-    streets.ways = [way for ways in ground.seen.bins.values() for way in ways]
+    streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
     graph = Graph(doc, streets)
     pinned = lay_again(doc, graph)
-    use_up(graph, mend(doc, graph, pinned))
+    use_up(graph, mend(doc, graph, pinned, steps))
     see_rooms(graph)
     reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]

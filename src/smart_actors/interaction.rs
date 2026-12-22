@@ -529,6 +529,7 @@ pub fn reconcile_interaction_state(
     chalk_prompt: Option<Res<crate::city::ChalkPrompt>>,
     things: Option<Res<PlayerThings>>,
     land: Land,
+    streets: Option<Res<crate::nav_overlay::Navigation>>,
     mut state: ResMut<InteractionState>,
     mut hud: ResMut<SmartActorHudState>,
 ) {
@@ -574,6 +575,15 @@ pub fn reconcile_interaction_state(
     if let Some(doors) = doors {
         cards.retain(|card| {
             doors.within_reach(&card.giver_id, player_position, ITEM_INTERACTION_RADIUS_M)
+        });
+    }
+    // The engine lets no hand past the wall of a terrace either.
+    if let Some(streets) = streets.filter(|streets| streets.0.is_terraced()) {
+        let me = player_position.as_dvec3();
+        cards.retain(|card| {
+            let giver = mirror.actor(&card.giver_id);
+            let giver = giver.map(|giver| Vec3::from(giver.position_m).as_dvec3());
+            giver.is_none_or(|giver| !streets.0.wall_between(me, giver))
         });
     }
     state.active_offer = cards.first().cloned().map(|mut card| {

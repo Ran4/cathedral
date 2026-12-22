@@ -474,12 +474,13 @@ pub(crate) fn within_hands_reach(world: &World, a: Vec3, b: Vec3) -> bool {
 }
 
 /// A floor or a shut door between `a` and `b`, for a hand
-/// ([`crate::rooms::Rooms::hands_meet`]).
+/// ([`crate::rooms::Rooms::hands_meet`]), or the wall of a terrace.
 fn walled_off(world: &World, a: Vec3, b: Vec3) -> bool {
     world
         .nav
         .as_deref()
         .is_some_and(|nav| !nav.rooms().hands_meet(a, b, &world.door_states))
+        || world.wall_between(a, b)
 }
 
 /// Hands keep the senses' walls: nobody hands anything to, spits at or lays
@@ -4857,6 +4858,47 @@ mod tests {
         world.add_character(character("receiver", "Receiver", 3.0));
         world.add_item(Item::new(ItemId::from_raw("apple"), "apple"));
         world
+    }
+
+    /// Two people a pace from a wall of a metre and a half, one below it and one above,
+    /// talk over it and hand each other nothing. On the plain nothing stands there.
+    #[test]
+    fn a_terrace_wall_stops_every_hand_and_no_voice() {
+        use crate::{
+            nav::NavData,
+            terrain::{self, Profile, Terrain},
+        };
+        let ground = Terrain::new(Profile::City).unwrap();
+        let mut climbs = offer_world();
+        climbs.nav = Some(std::sync::Arc::new(NavData::terraced().unwrap()));
+        let level = offer_world();
+        let (mut high, mut faults) = (0, Vec::new());
+        for part in terrain::walls().iter().flat_map(|wall| wall.windows(2)) {
+            let [a, b] = [part[0], part[1]].map(|[x, z]| Vec3::new(x, crate::WALK_Y, z));
+            let out = (b - a).normalize().cross(Vec3::Y);
+            let middle = (a + b) / 2.0;
+            let sides = [middle + out * 0.9, middle - out * 0.9];
+            // The wall itself is meant, and not the slope of the streets beside it.
+            let [one, other] = [0.3, -0.3].map(|by| {
+                let foot = middle + out * by;
+                ground.sample([foot.x, foot.z]).unwrap()[0]
+            });
+            if (one - other).abs() < 1.5 {
+                continue;
+            }
+            high += 1;
+            // Whoever goes after somebody is not beside them yet, and goes on round it.
+            let reaches = [&climbs, &level].map(|world| {
+                let caught = crate::round::caught_up(world, sides[0], sides[1]);
+                [within_hands_reach(world, sides[0], sides[1]), caught]
+            });
+            if reaches != [[false; 2], [true; 2]] || !climbs.hears_between(sides[0], sides[1]) {
+                faults.push(format!("{middle}"));
+            }
+        }
+        println!("LIV_HANDS walls={high} faults={}", faults.len());
+        assert!(high > 200, "{high}");
+        assert!(faults.is_empty(), "{faults:#?}");
     }
 
     #[test]

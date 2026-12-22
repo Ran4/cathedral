@@ -207,6 +207,7 @@ fn build_cathedral(
     build_west_end(&mut commands, &mesh, &material, &mut collision_world);
     build_lighting(&mut commands, &mesh, &material);
     if let Some(view) = trial {
+        build_threshold(&mut commands, &mesh, &material);
         let lift = view.church();
         collision_world.trial_lift(solids, lift);
         // Queued behind the spawns above. A light keeps the direction it was
@@ -1618,6 +1619,20 @@ fn hemisphere_mesh(radius: f32, height: f32, sectors: u32, stacks: u32) -> Mesh 
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
+/// The floor ends in the middle of the west front, and from there to the street the
+/// open doors stand on bare soil. In a city with a view one slab closes that metre.
+/// The level city keeps its soil.
+fn build_threshold(commands: &mut Commands, mesh: &CathedralMeshes, material: &CathedralMaterials) {
+    spawn_box(
+        commands,
+        mesh,
+        &material.marble_light,
+        Vec3::new(0.0, -0.15, 80.5),
+        Vec3::new(10.0, 0.3, 1.0),
+        Quat::IDENTITY,
+    );
+}
+
 /// A non-overlapping union of the nave and transept floor. UVs derive from
 /// world X/Z coordinates, keeping every slab the same size across all wings.
 fn cathedral_floor_mesh() -> Mesh {
@@ -1665,7 +1680,14 @@ mod tests {
     /// The whole interior, built once headlessly: meshes as entities, masonry in
     /// the `CollisionWorld`.
     fn built_cathedral() -> App {
+        built_cathedral_in(None)
+    }
+
+    fn built_cathedral_in(view: Option<crate::city::terrain_trial::View>) -> App {
         let mut app = App::new();
+        if let Some(view) = view {
+            app.insert_resource(view);
+        }
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
             .init_asset::<Image>()
@@ -1697,6 +1719,31 @@ mod tests {
             "expected a navigable structural shell, got {} colliders",
             collision_world.len()
         );
+    }
+
+    /// Boxes of the church that lie flush with its floor in the west door, outside the
+    /// floor itself.
+    fn thresholds(view: Option<crate::city::terrain_trial::View>) -> usize {
+        let lift = view.as_ref().map_or(0.0, |view| view.church());
+        let mut app = built_cathedral_in(view);
+        let world = app.world_mut();
+        let mut fabric = world.query_filtered::<&Transform, With<Fabric>>();
+        fabric
+            .iter(world)
+            .filter(|pose| {
+                let [low, high] = [-0.5, 0.5].map(|half| pose.translation + pose.scale * half);
+                let flush = (high.y - lift).abs() < 0.001;
+                let door = low.x <= -4.99 && high.x >= 4.99;
+                flush && door && (low.z - 80.0).abs() < 0.001 && (high.z - 81.0).abs() < 0.001
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_threshold_closes_the_west_door_of_the_terraced_city_alone() {
+        let view = crate::city::terrain_trial::View::terraces();
+        assert!(view.church() > 29.0);
+        assert_eq!([thresholds(Some(view)), thresholds(None)], [1, 0]);
     }
 
     #[test]

@@ -23,6 +23,8 @@ use bevy::prelude::*;
 use cathedral_sim::dogs::FoodFocus;
 use cathedral_sim::{DogCoat, MOVEMENT_TICK_SECONDS};
 
+use crate::ground::{Ground, Land};
+
 #[path = "dogs/motion.rs"]
 mod animation;
 #[path = "dogs/appearance.rs"]
@@ -269,6 +271,7 @@ pub fn sync_dogs(
     mut commands: Commands,
     inbox: Res<DogInbox>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
+    land: Land,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -290,7 +293,7 @@ pub fn sync_dogs(
         if existing.iter().any(|dog| dog.id == *id) {
             continue;
         }
-        spawn_dog(&mut commands, assets, margin.as_deref(), id, sample);
+        spawn_dog(&mut commands, assets, margin.as_deref(), &land, id, sample);
     }
 }
 
@@ -298,6 +301,7 @@ fn spawn_dog(
     commands: &mut Commands,
     assets: &DogAssets,
     margin: Option<&crate::city::CutMarginProfile>,
+    land: &Ground,
     id: &str,
     sample: &DogSample,
 ) {
@@ -311,6 +315,8 @@ fn spawn_dog(
     if let Some(profile) = margin {
         translation.y += profile.ground_lift(translation.x, translation.z);
     }
+    let yaw = Quat::from_rotation_y(sample.facing_yaw);
+    let (translation, rotation) = on_street(land, translation, yaw, sample.build);
     let mut rig = DogRig {
         frame: Entity::PLACEHOLDER,
         body: Entity::PLACEHOLDER,
@@ -339,8 +345,7 @@ fn spawn_dog(
                     .bytes()
                     .fold(0.0_f32, |seed, byte| (seed + f32::from(byte) * 0.37) % TAU),
             },
-            Transform::from_translation(translation)
-                .with_rotation(Quat::from_rotation_y(sample.facing_yaw)),
+            Transform::from_translation(translation).with_rotation(rotation),
             Visibility::default(),
         ))
         .id();
@@ -561,6 +566,7 @@ pub fn drive_dog_bodies(
     time: Res<Time>,
     inbox: Res<DogInbox>,
     margin: Option<Res<crate::city::CutMarginProfile>>,
+    land: Land,
     mut loads: MessageReader<super::saving::WorldLoaded>,
     mut dogs: Query<(
         Entity,
@@ -587,15 +593,12 @@ pub fn drive_dog_bodies(
         }
         match motion {
             None => {
+                let (_, under) = stance(&transform);
                 commands.entity(entity).insert(DogMotion {
                     previous: if snap {
                         sample.position
                     } else {
-                        Vec3::new(
-                            transform.translation.x,
-                            sample.position.y,
-                            transform.translation.z,
-                        )
+                        Vec3::new(under.x, sample.position.y, under.z)
                     },
                     current: sample.position,
                     prev_yaw: sample.facing_yaw,
@@ -631,8 +634,8 @@ pub fn drive_dog_bodies(
                 if let Some(profile) = margin.as_ref() {
                     translation.y += profile.ground_lift(translation.x, translation.z);
                 }
-                let rotation =
-                    Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
+                let yaw = Quat::from_rotation_y(lerp_angle(motion.prev_yaw, motion.cur_yaw, t));
+                let (translation, rotation) = on_street(&land, translation, yaw, sample.build);
                 if transform.translation != translation || transform.rotation != rotation {
                     transform.translation = translation;
                     transform.rotation = rotation;
@@ -640,6 +643,34 @@ pub fn drive_dog_bodies(
             }
         }
     }
+}
+
+/// The root of a dog that stands level, leaning with the street between its paws.
+fn on_street(land: &Ground, root: Vec3, yaw: Quat, build: f32) -> (Vec3, Quat) {
+    let ahead = (yaw * Vec3::NEG_Z).xz();
+    lean(root, yaw, land.rise(root.xz(), ahead, 0.35 * build))
+}
+
+/// Lean a standing root with the street, nose up for a climb. The root hangs as high
+/// over the ground as a walker's, and the paws are what must stay where they are.
+fn lean(root: Vec3, yaw: Quat, climb: f32) -> (Vec3, Quat) {
+    if climb == 0.0 {
+        return (root, yaw);
+    }
+    let rotation = yaw * Quat::from_rotation_x(climb.atan());
+    let ground = root + Vec3::Y * FRAME_Y;
+    (ground - rotation * Vec3::Y * FRAME_Y, rotation)
+}
+
+/// The turn of a root about the plumb line, without its lean, and the point of the
+/// ground that it stands over.
+fn stance(root: &Transform) -> (Quat, Vec3) {
+    let q = root.rotation;
+    if q.x == 0.0 && q.z == 0.0 {
+        return (q, root.translation + Vec3::Y * FRAME_Y);
+    }
+    let yaw = Quat::from_xyzw(0.0, q.y, 0.0, q.w).normalize();
+    (yaw, root.translation + q * Vec3::Y * FRAME_Y)
 }
 
 pub use animation::animate_dog_gait;

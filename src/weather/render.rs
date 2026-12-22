@@ -18,7 +18,7 @@ use bevy::{
 
 use crate::{
     controller::PlayerCamera,
-    ground::Land,
+    ground::{City, Land},
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
     smart_actors::WorldClockState,
@@ -36,10 +36,19 @@ const SUN_LATITUDE_DEG: f32 = 48.0;
 const SUN_DECLINATION_DEG: f32 = 23.44;
 const LIGHTNING_FLASH_SECONDS: f64 = 0.24;
 const CLOUD_TILE_M: f32 = 190.0;
+/// The breadth of the cloud sheets. From the terraces one sees out over the roofs. There
+/// the sheets are broader, though every corner is still drawn, and hang down behind the
+/// land at their edges.
+const CLOUD_SHEET_M: f32 = 1_900.0;
+const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
+const CLOUD_CURTAIN_M: f32 = 240.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
 /// this long after startup so their pipelines compile inside the load window
 /// instead of at the first mid-play fog onset.
 const VOLUMETRIC_WARMUP_SECONDS: f32 = 5.0;
+/// How far one sees in clear weather in the city that climbs. The cathedral stands 300 m
+/// from the squares below it and is not to fade there.
+const TERRACES_SIGHT_M: f32 = 700.0;
 
 #[derive(Component)]
 pub(super) struct RainBatch;
@@ -91,6 +100,7 @@ struct RunoffAnchor {
 pub(super) fn setup_weather_rendering(
     mut commands: Commands,
     settings: Res<WeatherSettings>,
+    city: Option<Res<City>>,
     cover: Res<PrecipitationOcclusionMap>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -99,6 +109,7 @@ pub(super) fn setup_weather_rendering(
     let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
         return;
     };
+    let wide = city.is_some_and(|city| *city == City::Terraces);
     let quality = WeatherQuality::from_name(&settings.quality);
     let (capacity, splash_stride) = match quality {
         WeatherQuality::Low => (800, 18),
@@ -138,11 +149,14 @@ pub(super) fn setup_weather_rendering(
     let (cloud_textures, fog_texture): ([Option<Handle<Image>>; 2], Option<Handle<Image>>) =
         if let Some(mut images) = images {
             moon::spawn_disc(&mut commands, &mut meshes, &mut materials);
+            let clouds = [0x41c6, 0xa92d].map(cloud_noise_image);
+            let clouds = if wide {
+                clouds.map(with_smaller_copies)
+            } else {
+                clouds
+            };
             (
-                [
-                    Some(images.add(cloud_noise_image(0x41c6))),
-                    Some(images.add(cloud_noise_image(0xa92d))),
-                ],
+                clouds.map(|image| Some(images.add(image))),
                 Some(images.add(fog_noise_image(0x7f03))),
             )
         } else {
@@ -207,7 +221,11 @@ pub(super) fn setup_weather_rendering(
             CloudLayer {
                 depth: index as f32,
             },
-            Mesh3d(meshes.add(cloud_plane_mesh(1_900.0, 10.0))),
+            Mesh3d(meshes.add(if wide {
+                cloud_tent_mesh(TERRACES_CLOUD_SHEET_M, CLOUD_CURTAIN_M)
+            } else {
+                cloud_plane_mesh(CLOUD_SHEET_M, 10.0)
+            })),
             MeshMaterial3d(cloud_materials[index].clone()),
             Transform::from_xyz(0.0, height, 0.0),
             Visibility::Hidden,
@@ -354,6 +372,40 @@ fn cloud_noise_image(seed: u64) -> Image {
     image
 }
 
+/// Halve the clouds again and again, down to one pixel of their mean. A wide sheet is
+/// seen so flat towards its edge that a pixel there takes in whole clouds, and without
+/// the smaller copies it would flicker. The noise has one colour, so only its alpha counts.
+fn with_smaller_copies(mut image: Image) -> Image {
+    let mut side = image.width() as usize;
+    let mut last = image.data.take().unwrap_or_default();
+    let mut all = last.clone();
+    let mut levels = 1;
+    while side > 1 {
+        let next = side / 2;
+        let step = side / next;
+        let alpha = |x: usize, y: usize| {
+            let inside = (0..step * step).map(|i| {
+                let at = (y * step + i / step) * side + x * step + i % step;
+                f32::from(last[4 * at + 3])
+            });
+            (inside.sum::<f32>() / (step * step) as f32).round() as u8
+        };
+        let smaller = (0..next * next)
+            .flat_map(|i| [last[0], last[1], last[2], alpha(i % next, i / next)])
+            .collect();
+        last = smaller;
+        all.extend(&last);
+        side = next;
+        levels += 1;
+    }
+    image.data = Some(all);
+    image.texture_descriptor.mip_level_count = levels;
+    if let ImageSampler::Descriptor(sampler) = &mut image.sampler {
+        sampler.mipmap_filter = ImageFilterMode::Linear;
+    }
+    image
+}
+
 /// Small repeating 3D density field for the broad fog banks. Keeping the
 /// texture coarse is intentional: trilinear sampling and two octaves make it
 /// read as slow variation rather than voxel detail, at only 32 KiB.
@@ -428,6 +480,51 @@ fn cloud_plane_mesh(size: f32, tiles: f32) -> Mesh {
     mesh
 }
 
+/// A cloud sheet with a curtain hanging from its edges. On the curtain the clouds are
+/// pressed together until only their mean is seen, as it is at the far edge of the sheet.
+fn cloud_tent_mesh(size: f32, drop: f32) -> Mesh {
+    const PRESSED_TILES: f32 = 25.0;
+    let half = size * 0.5;
+    let corners = [
+        Vec2::new(-half, -half),
+        Vec2::new(half, -half),
+        Vec2::new(half, half),
+        Vec2::new(-half, half),
+    ];
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut uvs: Vec<[f32; 2]> = Vec::new();
+    let mut quad = |corners: [(Vec2, f32, Vec2); 4]| {
+        for (at, y, tile) in corners {
+            positions.push([at.x, y, at.y]);
+            uvs.push(tile.to_array());
+        }
+    };
+    quad(corners.map(|at| (at, 0.0, at / CLOUD_TILE_M)));
+    for i in 0..4 {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let out = (a + b).normalize() * PRESSED_TILES;
+        let [top_a, top_b] = [a, b].map(|at| at / CLOUD_TILE_M);
+        quad([
+            (a, 0.0, top_a),
+            (b, 0.0, top_b),
+            (b, -drop, top_b + out),
+            (a, -drop, top_a + out),
+        ]);
+    }
+    let indices = (0..5).flat_map(|quad| [0, 2, 1, 0, 3, 2].map(|corner| 4 * quad + corner));
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_indices(Indices::U32(indices.collect()))
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        vec![[0.0, -1.0, 0.0]; positions.len()],
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+}
+
 fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
     let fx = x * cells as f32;
     let fy = y * cells as f32;
@@ -454,6 +551,8 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 pub(super) struct Sky {
     night: f32,
     moon: Option<moon::Moon>,
+    /// How far the fog round the eye hides the sky, like a cover of cloud.
+    shroud: f32,
 }
 
 impl Sky {
@@ -472,6 +571,7 @@ pub(super) fn compose_environment(
     time: Res<Time>,
     clock: Option<Res<WorldClockState>>,
     weather: Res<SmoothedWeather>,
+    city: Option<Res<City>>,
     cover: Res<PrecipitationOcclusionMap>,
     mut sun: Query<
         (
@@ -507,7 +607,8 @@ pub(super) fn compose_environment(
     let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
-    let sky = Sky {
+    let mut sky = Sky {
+        shroud: 0.0,
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
     };
@@ -580,14 +681,17 @@ pub(super) fn compose_environment(
         );
     }
 
+    let city = city.map_or_else(City::default, |city| *city);
+    let sight = clear_sight(city, &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
-        let (local_fog, visibility) = fog_response(
-            weather.fog,
-            weather.visibility_m,
-            transform.translation().y,
-            sheltered,
-        );
+        let (local_fog, visibility) =
+            fog_response(weather.fog, sight, transform.translation().y, sheltered);
+        if fogs_the_sky(city) {
+            // A roof over the eye does not clear the sky beside it.
+            let (above, _) = fog_response(weather.fog, sight, transform.translation().y, false);
+            sky.shroud = sky.shroud.max(above);
+        }
         fog.color = sky.tint(
             Color::srgb(
                 0.67 - cloud * 0.13,
@@ -630,7 +734,9 @@ pub(super) fn compose_environment(
             if wants_volumetric {
                 commands.entity(entity).insert(VolumetricFog {
                     ambient_color: Color::srgb(0.60, 0.67, 0.70),
-                    ambient_intensity: 0.11,
+                    // Light of its own is seen only where the sight goes a few metres
+                    // through a bank, as a bright line round every roof at its top.
+                    ambient_intensity: if city == City::Level { 0.11 } else { 0.0 },
                     jitter: 0.1,
                     step_count: match WeatherQuality::from_name(&settings.quality) {
                         WeatherQuality::Medium => 32,
@@ -659,7 +765,7 @@ pub(super) fn compose_environment(
             if next_visibility == Visibility::Hidden {
                 continue;
             }
-            volume.density_factor = local_fog * layer.strength * 0.075;
+            volume.density_factor = local_fog * layer.strength * bank_density(city);
             let drift = weather.wind * time.elapsed_secs() * 0.000_45;
             volume.density_texture_offset = Vec3::new(
                 drift.x.rem_euclid(1.0),
@@ -669,6 +775,28 @@ pub(super) fn compose_environment(
         }
     }
     sky
+}
+
+/// How dense the two fog banks are in full fog. The sun loses its light over the whole
+/// breadth of a bank before it lights any of it. In the level city next to nothing of it
+/// is left, and the banks only darken what is behind them. In the city that climbs they
+/// are so thin that they shine, and the grey haze is what closes the streets.
+fn bank_density(city: City) -> f32 {
+    const TERRACES: f32 = 0.005;
+    static TRIAL: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    if city == City::Level {
+        return 0.075;
+    }
+    // Two densities are to be seen side by side. This goes when one is chosen.
+    let trial = TRIAL.get_or_init(|| std::env::var("CATHEDRAL_FOG_BANKS").ok()?.parse().ok());
+    trial.unwrap_or(TERRACES)
+}
+
+/// In the city that climbs the banks no longer darken the sky over the streets, so the
+/// clouds may have to close it. This too is a trial, and goes when it is decided.
+fn fogs_the_sky(city: City) -> bool {
+    static TRIAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    city != City::Level && *TRIAL.get_or_init(|| std::env::var_os("CATHEDRAL_FOG_SKY").is_some())
 }
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
@@ -704,6 +832,22 @@ fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {
 fn smoothstep(value: f32) -> f32 {
     let t = value.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// The sight before the mist is dealt out over the heights. The city that climbs has a
+/// longer one in clear weather. It shrinks as the sky closes, and nothing is left of it
+/// under a closed sky, in a grown fog or in rain: there the two cities are the same.
+fn clear_sight(city: City, weather: &SmoothedWeather) -> f32 {
+    let seen = weather.visibility_m;
+    if city == City::Level {
+        return seen;
+    }
+    // The sim calls a sky clear up to the first cover, and its overcast has the other.
+    // No fog of its own is thinner than 0.45 once it has grown, and no drizzle than 0.1.
+    let open = 1.0 - smoothstep((weather.cloud_cover - 0.34) / (0.92 - 0.34));
+    let dry = 1.0 - smoothstep(weather.precipitation / 0.1);
+    let bright = 1.0 - smoothstep(weather.fog / 0.45);
+    seen + (TERRACES_SIGHT_M - seen).max(0.0) * open * dry * bright
 }
 
 /// Morning mist is a low layer rather than a camera-centred white wall. Rain
@@ -751,7 +895,7 @@ pub(super) fn animate_sky(
         );
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
-        let cover = weather.cloud_cover;
+        let cover = weather.cloud_cover.max(sky.shroud);
         let next_visibility = if cover > 0.015 {
             Visibility::Inherited
         } else {
@@ -1374,6 +1518,7 @@ fn signed_unit(hash: u64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cathedral_sim::{WeatherConfig, WeatherKind, WeatherMode, WeatherTimeline};
 
     #[test]
     fn rain_capacity_is_bounded_and_monotonic() {
@@ -1482,6 +1627,156 @@ mod tests {
         assert!(street_visibility < 100.0);
         assert_eq!(sky_density, 0.0);
         assert!(sky_visibility > 300.0);
+    }
+
+    /// What is seen through a hundred and fifty metres of both banks in full fog, and how
+    /// much of the sun gets into them.
+    #[test]
+    fn the_banks_of_the_terraces_shine_and_do_not_blacken_the_street() {
+        let through = |city, metres: f32| {
+            // The mean of the noise, for the bank of the city and for that of the Cut.
+            let density = 0.82 * 0.66 * bank_density(city);
+            (-density * (0.55 + 1.0) * metres).exp()
+        };
+        let sun = |city| {
+            let breadth = Vec3::new(805.0, 21.0, 826.0).length() * 0.5;
+            (-0.82 * 0.66 * 0.55 * bank_density(city) * breadth).exp()
+        };
+        assert!(through(City::Level, 150.0) < 0.001 && sun(City::Level) < 0.001);
+        assert!(through(City::Terraces, 150.0) > 0.35 && sun(City::Terraces) > 0.2);
+        assert_eq!(bank_density(City::Level), 0.075);
+    }
+
+    /// From the cathedral's terrace the clouds go down behind the land. The sheets of the
+    /// level city are what they were, flat and with one image without smaller copies.
+    #[test]
+    fn the_clouds_reach_the_horizon_of_the_terraces() {
+        for (city, breadth, copies) in [(City::Level, 1_900.0, 1), (City::Terraces, 3_200.0, 8)] {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .init_resource::<Assets<Mesh>>()
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<StandardMaterial>>()
+                .insert_resource(city)
+                .init_resource::<PrecipitationOcclusionMap>()
+                .insert_resource(WeatherSettings {
+                    quality: "low".into(),
+                    ..default()
+                })
+                .add_systems(Startup, setup_weather_rendering);
+            app.update();
+            let world = app.world_mut();
+            let mut sheets = world.query::<(
+                &CloudLayer,
+                &Transform,
+                &Mesh3d,
+                &MeshMaterial3d<StandardMaterial>,
+            )>();
+            assert_eq!(sheets.iter(world).count(), 2);
+            for (_, frame, mesh, material) in sheets.iter(world) {
+                let mesh = world.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+                let corners = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+                let corners = corners.as_float3().unwrap();
+                let side = |k: usize| corners.iter().map(move |corner| corner[k]);
+                assert_eq!(2.0 * side(0).fold(0.0, f32::max), breadth);
+                let far = corners
+                    .iter()
+                    .map(|&[x, _, z]| x.hypot(z))
+                    .fold(0.0, f32::max);
+                assert!(
+                    far + CLOUD_TILE_M < 2_500.0,
+                    "a corner {far} m away is cut off"
+                );
+                let lowest = frame.translation.y + side(1).fold(0.0, f32::min);
+                if city == City::Terraces {
+                    assert!((-100.0..-10.0).contains(&lowest), "{lowest}");
+                } else {
+                    assert_eq!(lowest, frame.translation.y);
+                }
+
+                let materials = world.resource::<Assets<StandardMaterial>>();
+                let texture = materials
+                    .get(&material.0)
+                    .unwrap()
+                    .base_color_texture
+                    .clone();
+                let images = world.resource::<Assets<Image>>();
+                let image = images.get(&texture.unwrap()).unwrap();
+                assert_eq!(image.texture_descriptor.mip_level_count, copies);
+                let data = image.data.as_ref().unwrap();
+                let alpha: Vec<f32> = data.iter().skip(3).step_by(4).map(|&a| a.into()).collect();
+                let sides = [192_usize, 96, 48, 24, 12, 6, 3, 1];
+                let pixels: usize = sides[..copies as usize]
+                    .iter()
+                    .map(|side| side * side)
+                    .sum();
+                assert_eq!(alpha.len(), pixels);
+                let mean = alpha[..192 * 192].iter().sum::<f32>() / (192.0 * 192.0);
+                if copies > 1 {
+                    assert!((alpha[pixels - 1] - mean).abs() < 2.0, "{mean}");
+                }
+            }
+        }
+    }
+
+    /// Only a clear sky lets one see farther, and only in the city that climbs.
+    #[test]
+    fn a_clear_day_shows_the_cathedral_from_the_lower_squares() {
+        let under = |kind, city| {
+            let sky = WeatherTimeline::new(WeatherConfig {
+                mode: WeatherMode::Forced(kind),
+                ..WeatherConfig::default()
+            });
+            let weather = SmoothedWeather::from_sample(sky.sample(2.5), true);
+            (weather.visibility_m, clear_sight(city, &weather))
+        };
+        for (kind, farther) in [
+            (WeatherKind::Clear, true),
+            (WeatherKind::BrokenCloud, true),
+            (WeatherKind::Overcast, false),
+            (WeatherKind::Fog, false),
+            (WeatherKind::Drizzle, false),
+            (WeatherKind::Rain, false),
+            (WeatherKind::Downpour, false),
+            (WeatherKind::Thunderstorm, false),
+        ] {
+            let (seen, level) = under(kind, City::Level);
+            assert_eq!(level.to_bits(), seen.to_bits(), "{kind:?}");
+            let (_, terraces) = under(kind, City::Terraces);
+            assert_eq!(terraces > seen, farther, "{kind:?}: {terraces} m");
+            if !farther {
+                assert_eq!(terraces, seen, "{kind:?}");
+            }
+        }
+        assert_eq!(
+            under(WeatherKind::Clear, City::Terraces).1,
+            TERRACES_SIGHT_M
+        );
+        // Before the sim has said anything.
+        let silent = SmoothedWeather::default();
+        assert_eq!(clear_sight(City::Terraces, &silent), TERRACES_SIGHT_M);
+    }
+
+    /// A month of weather, minute by minute. A minute takes two and a half seconds, and
+    /// the picture is eased between them besides.
+    #[test]
+    fn the_long_sight_never_jumps() {
+        let sky = WeatherTimeline::new(WeatherConfig::default());
+        let at = |minute: u32| {
+            let sample = sky.sample(f64::from(minute) / 1_440.0);
+            clear_sight(City::Terraces, &SmoothedWeather::from_sample(sample, true))
+        };
+        let mut last = at(0);
+        let (mut most, mut longest, mut shortest) = (0.0_f32, last, last);
+        for minute in 1..30 * 1_440 {
+            let now = at(minute);
+            most = most.max((now - last).abs());
+            (longest, shortest) = (longest.max(now), shortest.min(now));
+            last = now;
+        }
+        println!("KAJ_SIGHT most={most:.1} m a minute, {shortest:.0}..{longest:.0} m");
+        assert!((longest - TERRACES_SIGHT_M).abs() < 0.01 && shortest < 200.0);
+        assert!(most < 200.0, "{most} m in a minute");
     }
 
     #[test]

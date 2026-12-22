@@ -6818,6 +6818,36 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
     world.assert_invariants();
 }
 
+/// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine.
+/// Such an errand ends as it begins, and he is told why. His team is owed at Seven Lofts.
+#[test]
+fn a_merchants_errand_up_the_steps_ends_at_once() {
+    let nav = NavData::terraced().expect("the streets of the terraces");
+    let clock = clock_on(Office::Dayspring, 2);
+    let mut world = road_party_world();
+    world.nav = Some(std::sync::Arc::new(nav.clone()));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock);
+    let merchant = ActorId::from_raw("rbrde");
+    let gradine = world.places.named("The Gradine").expect("baked").id.clone();
+    let wickmarket = nav.place("The Wickmarket").expect("baked").node;
+    let state = &mut world.characters.get_mut(&merchant).unwrap().state;
+    state.position_m = nav.node_point(wickmarket);
+    state.places_known.insert(gradine.clone());
+
+    let there = json!({"place_id": gradine.as_str()});
+    apply_action(&mut world, &merchant, "go_to", &there).unwrap();
+    let nudges = tick_collect(&mut round, &mut world, &nav, &clock, 0.1);
+    let actor = &world.characters[&merchant];
+    assert!(actor.state.intent.is_none());
+    let lapsed = "Your errand to The Gradine lapsed before you arrived.";
+    for told in [WAGON_REFUSES, lapsed] {
+        assert!(actor.inbox().iter().any(|line| line == told), "{told}");
+    }
+    assert!(nudges.contains(&merchant));
+    world.assert_invariants();
+}
+
 /// The other half of the same errand: a road member's `go_to {person}` is
 /// walked by the party, so the party has to stop at the *errand's* distance and
 /// not at its own six-metre leg radius — otherwise the follower is parked
