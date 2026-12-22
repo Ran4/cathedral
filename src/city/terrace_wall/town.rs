@@ -38,6 +38,10 @@ const ALONG_M: f64 = 1.0;
 /// walls reach in over the ground around it, so there only its own counts.
 const STUB_M: f64 = 4.0;
 
+/// A line shorter than this is left out if it ends so far in on the treads of a stair.
+const TRIPS_M: f64 = 1.5;
+const TREADS_M: f64 = 0.2;
+
 /// No stone is cut shorter than this for the end of another wall.
 const LEAST_STONE_M: f64 = 0.5;
 
@@ -154,10 +158,26 @@ fn again(lines: &[Vec<Xz>], number: usize) -> bool {
         })
 }
 
+/// Does a line that is no longer than a stub end on the treads of a stair?
+fn trips(line: &[Xz]) -> bool {
+    let [a, b] = *line else {
+        return false;
+    };
+    let on = |p: Xz| {
+        terrain::stairs().iter().any(|stair| {
+            let [along, side] = stair.local(p);
+            let [left, right] = stair.reach((along / stair.length()).clamp(0.0, 1.0));
+            stair.holds(p) && (left + TREADS_M..right - TREADS_M).contains(&side)
+        })
+    };
+    let [from, to] = [a, b].map(DVec2::from_array);
+    from.distance(to) < TRIPS_M && (on(a) || on(b))
+}
+
 /// Each line as a wall that ends at the houses and at the other walls it runs up to.
 /// The lower ground is on the left of a line.
 pub(super) fn walls(lines: &[Vec<Xz>], houses: &[Vec<Xz>]) -> Vec<TerraceWall> {
-    let once = (0..lines.len()).filter(|&number| !again(lines, number));
+    let once = (0..lines.len()).filter(|&number| !again(lines, number) && !trips(&lines[number]));
     let lines: Vec<Vec<Xz>> = once.map(|number| lines[number].clone()).collect();
     let wall = |(number, line): (usize, &Vec<Xz>)| TerraceWall {
         line: line.clone(),

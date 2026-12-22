@@ -17,6 +17,9 @@ const PROUD_M: f64 = POST_M * 0.5 - HALF_M;
 const INTO_POST_M: f64 = 0.08;
 /// A stone post is this much higher than the rail that comes to it.
 const OVER_RAIL_M: f32 = 0.05;
+/// The post at the foot stands on the first treads, for the street beside it can be
+/// narrow. It goes so far out over their ends.
+const FOOT_OUT_M: f64 = 0.1;
 /// From rod to rod under a level rail, more or less. Every third is a post.
 const ROD_M: f64 = 0.37;
 /// The flags of a landing over its stone.
@@ -110,31 +113,36 @@ impl Climb<'_> {
         [a.min(b), a.max(b)]
     }
 
-    /// The rail over the treads, with a rod or a post on each but the lowest. What stops
-    /// a body is level over every tread, as the tread is.
-    fn over_treads(&self, stone: &mut Stone, line: f64, seed: usize) {
+    /// The rail over the treads from the post on, with a rod or a post of oak on each. What
+    /// stops a body is level over every tread, as the tread is.
+    fn over_treads(&self, stone: &mut Stone, line: f64, start: f64, seed: usize) {
         let long = self.flight.length();
-        let steps = self.flight.steps;
-        let leg = self.leg([self.at(0.0, line), self.at(long, line)]);
-        let ends = [0.0, long].map(|along| self.top(along));
+        let tread = long / f64::from(self.flight.steps);
+        let leg = self.leg([self.at(start, line), self.at(long, line)]);
+        let share = |along: f64| (along - start) / (long - start);
+        let [low, high] = [start, long].map(|along| self.top(along));
         let ends = if self.open > 0.0 {
-            [ends[1], ends[0]]
+            [high, low]
         } else {
-            ends
+            [low, high]
         };
         stone.grip(&leg, [0.0, 1.0], ends, seed);
-        for step in 0..=steps {
-            let part = |half: f64| ((f64::from(step) + half) / f64::from(steps)).clamp(0.0, 1.0);
-            let [from, to] = [part(-0.5), part(0.5)];
-            let tread = self.slope(part(0.0) * long);
-            let low = self.top(from * long) - RAIL_THICK_M;
-            let solid = leg.solid(self.span([from, to]), RAIL);
-            stone.solids.push((solid, [low, tread + PARAPET_M]));
-            if step > 0 {
+        for step in 0..=self.flight.steps {
+            let middle = f64::from(step) * tread;
+            let reach = [-0.5, 0.5].map(|half| (middle + tread * half).clamp(start, long));
+            let [from, to] = reach;
+            if to <= from {
+                continue;
+            }
+            let floor = self.slope(middle);
+            let low = self.top(from) - RAIL_THICK_M;
+            let solid = leg.solid(self.span(reach.map(share)), RAIL);
+            stone.solids.push((solid, [low, floor + PARAPET_M]));
+            if from > start {
                 let middle = (from + to) * 0.5;
-                let y = [tread, self.top(middle * long) - RAIL_THICK_M];
+                let y = [floor, self.top(middle) - RAIL_THICK_M];
                 let thick = thick(step as usize);
-                stone.upright(&leg, self.share(middle), thick, y);
+                stone.upright(&leg, self.share(share(middle)), thick, y);
             }
         }
     }
@@ -177,14 +185,15 @@ impl Climb<'_> {
         let line = self.edge + RAIL[0];
         let corner = last + RAIL[0];
         let half = POST_M * 0.5;
-        for (i, (along, top)) in [(-HALF_M, self.top(0.0)), (corner, floor + PARAPET_M)]
-            .into_iter()
-            .enumerate()
-        {
-            let reach = [along, line].map(|middle| [middle - half, middle + half]);
+        let posts = [
+            (half, self.edge + FOOT_OUT_M - half, self.top(POST_M)),
+            (corner, line, floor + PARAPET_M),
+        ];
+        for (i, (along, out, top)) in posts.into_iter().enumerate() {
+            let reach = [along, out].map(|middle| [middle - half, middle + half]);
             let (_, _, foot) = self.plan(reach, ground);
             let y = [foot, top + OVER_RAIL_M];
-            let middle = self.at(along, line);
+            let middle = self.at(along, out);
             let solid = post(&mut stone.copings, middle, self.way(), y, seed + i);
             stone.solids.push(solid);
         }
@@ -192,7 +201,7 @@ impl Climb<'_> {
         let into = half - INTO_POST_M;
         // The face of the wall towards the lower street.
         let face = self.inner + 2.0 * HALF_M;
-        self.over_treads(stone, line, seed + 2);
+        self.over_treads(stone, line, POST_M - INTO_POST_M, seed + 2);
         let side = [self.at(long, line), self.at(corner - into, line)];
         self.over_landing(stone, side, seed + 3);
         let end = [

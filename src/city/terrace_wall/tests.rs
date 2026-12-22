@@ -105,7 +105,8 @@ fn sides(mesh: &MeshData) -> impl Iterator<Item = ([Vec3; 4], Vec3)> {
 fn top_at(mesh: &MeshData, p: Vec2, pick: fn(f32, f32) -> f32) -> Option<f32> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
     let mut found: Option<f32> = None;
-    for (q, _) in sides(mesh).filter(|(_, normal)| normal.y > 0.9) {
+    // A rail over a steep flight still lies flatter than this.
+    for (q, _) in sides(mesh).filter(|(_, normal)| normal.y > 0.8) {
         for [a, b, c] in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
             let (u, v, w) = (flat(b - a), flat(c - a), p - flat(a));
             let whole = u.perp_dot(v);
@@ -558,7 +559,9 @@ fn a_stair_along_a_wall_has_a_rail_round_its_open_side() {
                         .filter_map(|mesh| top_at(mesh, p.as_vec2(), f32::max))
                         .fold(f32::MIN, f32::max);
                     let over = top - floor;
-                    if !(PARAPET_M - 0.01..1.5).contains(&over) || (seen - top).abs() > 0.11 {
+                    // The stone post at the foot is as high as the rail behind it, and the
+                    // caps of the posts reach out over the rails.
+                    if !(PARAPET_M - 0.01..1.9).contains(&over) || (seen - top).abs() > 0.14 {
                         list.push(format!(
                             "{over:.3} over {floor:.2}, seen {seen:.2} at {p:.2}"
                         ));

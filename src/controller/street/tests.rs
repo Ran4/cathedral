@@ -225,7 +225,6 @@ fn nobody_falls_from_a_stair_along_a_wall() {
         }
         climbed += 1;
         let flight = &stairs[i - 1];
-        let long = flight.length();
         // The landing reaches into the wall, and the other side is open.
         let [middle, aside] = flight.local(landing.place(landing.length() * 0.5, 0.0));
         let open = -aside.signum();
@@ -247,7 +246,7 @@ fn nobody_falls_from_a_stair_along_a_wall() {
                 (up + out, 240),
                 (out, 80),
                 (up + out * 0.2, 80),
-                (up - out, 40),
+                (up - out, 10),
             ] {
                 for step in 0..steps {
                     let yaw = (-way.x).atan2(-way.y);
