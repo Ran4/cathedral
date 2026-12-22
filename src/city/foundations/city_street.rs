@@ -42,23 +42,21 @@ const PASSABLE: [&str; 4] = [
 /// unlifted houses.
 pub(super) fn doors(plan: &CityPlan, nav: &NavData) -> BTreeMap<usize, StreetDoor> {
     let profile = city::cut_margin_profile(plan);
-    let edges = city::door_edges();
     let mut homes = Builder::new(Some(nav));
     let mut by_node = BTreeMap::new();
     for b in &plan.buildings {
         let (base, eave) = city::building_verticals(b);
-        let edge = edges.get(&b.id).copied().filter(|_| base <= 0.1);
-        let mut cuts = city::plan_facade_openings(b, edge, base, eave);
+        let address = nav.door(&b.id).filter(|_| base <= 0.1);
+        let mut cuts = city::plan_facade_openings(b, address.map(|door| door.edge), base, eave);
         homes.mark(b, &mut cuts, &profile);
-        let Some(edge) = edge else { continue };
+        let Some(address) = address else { continue };
+        let edge = address.edge;
         let Some(cut) = cuts[edge]
             .iter()
             .find(|c| matches!(c.kind, OpeningKind::Door | OpeningKind::HomeDoor))
         else {
             continue;
         };
-        let address = nav.door(&b.id).unwrap();
-        assert_eq!(edge, address.edge);
         assert_eq!(cut.hash, city::stable_hash(&b.id));
         let home = cut.kind == OpeningKind::HomeDoor;
         let a = Vec2::from_array(b.polygon[edge]);
@@ -119,7 +117,6 @@ fn within_reach(a: &[Xz], b: &[Xz]) -> bool {
 
 /// Every ordinary house with a street door, in the order of the plan.
 pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
-    let edges = city::door_edges();
     let doors = doors(plan, nav);
     let solid = solid(plan);
     let lot = |building: &'a Building| {
@@ -127,11 +124,11 @@ pub(super) fn lots<'a>(plan: &'a CityPlan, nav: &NavData) -> Vec<Lot<'a>> {
         if building.id == "named_lanthorn" {
             return None;
         }
-        let node = nav.door(&building.id)?.node;
+        let address = nav.door(&building.id)?;
+        let node = address.node;
         let door = *doors.get(&node)?;
         let (base, eave) = city::building_verticals(building);
-        let edge = edges.get(&building.id).copied();
-        let facade = city::plan_facade_openings(building, edge, base, eave);
+        let facade = city::plan_facade_openings(building, Some(address.edge), base, eave);
         let mut windows = Vec::new();
         for (edge, wall) in facade.iter().enumerate() {
             for o in wall {
