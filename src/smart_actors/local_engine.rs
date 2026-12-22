@@ -1800,7 +1800,12 @@ mod tests {
         }
 
         fn saving_to(dir: PathBuf) -> Self {
-            let (handle, inbox, guard, engine) = spawn(
+            Self::in_city(City::Level, dir)
+        }
+
+        fn in_city(city: City, dir: PathBuf) -> Self {
+            let (handle, inbox, guard, engine) = spawn_in(
+                city,
                 &fake_config(),
                 &WeatherSettings::default(),
                 &SaveSettings {
@@ -2053,22 +2058,16 @@ mod tests {
         );
     }
 
-    /// A quicksave in the city that climbs leaves the level city's alone, both the
-    /// slot and the save before it, and neither city lists the other's.
+    /// F6 in one city leaves the slots of the other alone. A slot that is carried over
+    /// by hand is refused by the name of its city, and the city that is played goes on.
     #[test]
-    fn neither_city_writes_over_the_saves_of_the_other() {
+    fn neither_city_writes_over_or_loads_the_saves_of_the_other() {
         let dir =
             std::env::temp_dir().join(format!("cathedral-test-cities-{}", std::process::id()));
-        let level = SaveSettings {
+        let settings = SaveSettings {
             dir: dir.clone(),
             boot_slot: None,
         };
-        let hill = level.clone().in_city(City::Terraces);
-        let level = level.in_city(City::Level);
-        assert_eq!(level.dir, dir);
-
-        let mut harness = Harness::saving_to(level.dir.clone());
-        harness.start();
         let quicksave = |harness: &mut Harness| {
             harness.send(BridgeCommand::Save {
                 slot: "quick".into(),
@@ -2078,19 +2077,56 @@ mod tests {
                 matches!(event, BridgeEvent::Saved(Ok(_)))
             });
         };
-        quicksave(&mut harness);
-        let mine = std::fs::read(level.dir.join("quick.save")).unwrap();
+        let mut played = [City::Level, City::Terraces].map(|city| {
+            let dir = settings.clone().in_city(city).dir;
+            let mut harness = Harness::in_city(city, dir.clone());
+            harness.start();
+            quicksave(&mut harness);
+            (harness, dir)
+        });
+        assert_eq!(played[0].1, dir);
+        let slot = |dir: &Path, name: &str| std::fs::read(dir.join(name)).unwrap();
+        let saved = [0, 1].map(|i| slot(&played[i].1, "quick.save"));
+        quicksave(&mut played[1].0);
+        assert_eq!(slot(&dir, "quick.save"), saved[0]);
+        assert!(!dir.join("quick.bak").exists());
 
-        let mut harness = Harness::saving_to(hill.dir.clone());
-        harness.start();
-        quicksave(&mut harness);
-        quicksave(&mut harness);
-        assert_eq!(std::fs::read(level.dir.join("quick.save")).unwrap(), mine);
-        assert!(!level.dir.join("quick.bak").exists());
-        for settings in [&level, &hill] {
-            assert_eq!(save::list_slots(&settings.dir).len(), 1, "{settings:?}");
+        for (i, (harness, dir)) in played.iter_mut().enumerate() {
+            assert_eq!(save::list_slots(dir).len(), 1);
+            std::fs::write(dir.join("carried.save"), &saved[1 - i]).unwrap();
+            harness.send(BridgeCommand::Load {
+                slot: "carried".into(),
+            });
+            let mut reason = None;
+            harness.wait_for("the refusal", |event| {
+                if let BridgeEvent::Loaded(result) = event {
+                    reason = Some(result.clone().expect_err("another city"));
+                }
+                reason.is_some()
+            });
+            let theirs = ["in the city that climbs", "in the level city"][i];
+            let reason = reason.unwrap();
+            assert!(reason.contains(&format!("saved {theirs}")), "{reason}");
+            assert_eq!(slot(dir, "carried.save"), saved[1 - i]);
+            assert!(harness.engine.world().is_some());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The saves that a player of the level city has were made with this number, and
+    /// they say nothing about a city. A change of its streets, rooms, areas or shelters
+    /// costs those saves, so it has to be meant.
+    #[test]
+    fn a_save_from_before_there_were_two_cities_still_fits() {
+        let mut harness = Harness::new();
+        harness.start();
+        let engine = harness.engine.engine.as_ref().unwrap();
+        let checkpoint = engine.checkpoint(harness.now);
+        println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
+        assert_eq!(checkpoint.geometry, 0x1af1_b262_2a2d_f7d7);
+        let written = serde_json::to_value(&checkpoint).unwrap();
+        assert!(written.get("terraced").is_none());
+        assert_eq!(written["version"], 8);
     }
 
     /// The sim stays level under the city that climbs: the player comes in from the
@@ -2100,7 +2136,7 @@ mod tests {
     fn the_sim_is_level_under_the_city_that_climbs() {
         let dir = std::env::temp_dir().join(format!("cathedral-test-hill-{}", std::process::id()));
         let ground = Ground::of(City::Terraces);
-        let mut harness = Harness::saving_to(dir.clone());
+        let mut harness = Harness::in_city(City::Terraces, dir.clone());
         harness.engine.stand_on(ground.clone());
         let drawn = Vec3::from(player_position()) + Vec3::Y * 30.0;
         harness.send(BridgeCommand::Hello {

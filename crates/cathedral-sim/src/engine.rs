@@ -1559,6 +1559,7 @@ impl Engine {
         Checkpoint {
             version: CHECKPOINT_VERSION,
             geometry: geometry_fingerprint(config.nav.as_deref(), &world.area_map, &config.shelters),
+            terraced: config.nav.as_deref().is_some_and(NavData::is_terraced),
             now,
             label: CheckpointLabel {
                 day: time.day,
@@ -1812,6 +1813,11 @@ impl Checkpoint {
         if self.version != CHECKPOINT_VERSION {
             return Err(RestoreError::Version {
                 found: self.version,
+            });
+        }
+        if self.terraced != config.nav.as_deref().is_some_and(NavData::is_terraced) {
+            return Err(RestoreError::City {
+                terraced: self.terraced,
             });
         }
         let current = geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters);
