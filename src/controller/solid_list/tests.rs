@@ -114,8 +114,9 @@ fn differences(
     others
 }
 
-/// Microseconds for the median frame of some runs through the streets, and for the
-/// slowest of a hundred: two ticks, and the two rays of what the player looks at.
+/// Microseconds for the median frame of some runs beside the solids, and for the slowest
+/// of a hundred: two ticks, and the two rays of what the player looks at. Every other run
+/// is on the level street of today, the rest as high up as their solid.
 fn frame_times(
     world: &CollisionWorld,
     boxes: &(impl Near<SolidBox> + ?Sized),
@@ -124,8 +125,11 @@ fn frame_times(
     let solids = world.solids();
     let mut dice = Dice(11);
     let mut times = Vec::new();
-    for _ in 0..40 {
-        let mut at = dice.place(world, &solids).with_y(PLAYER_HALF_SIZE.y + 0.01);
+    for run in 0..40 {
+        let mut at = dice.place(world, &solids);
+        if run % 2 == 0 {
+            at.y = PLAYER_HALF_SIZE.y + 0.01;
+        }
         let ahead = Vec2::from_angle(dice.roll() * TAU).extend(0.0).xzy();
         let delta = (ahead * RUN_SPEED - Vec3::Y * GRAVITY * TICK) * TICK;
         for _ in 0..40 {

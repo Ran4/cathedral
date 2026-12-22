@@ -45,6 +45,8 @@ mod solid_list;
 #[cfg(test)]
 pub(crate) mod terrain_trial;
 
+#[cfg(test)]
+pub(crate) use solid_list::tests::compare_and_time;
 use solid_list::{Footprint, Near, SolidList};
 
 const FIXED_HZ: f64 = 120.0;

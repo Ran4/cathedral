@@ -690,6 +690,16 @@ fn build_city(
                 &mut collision_world,
                 &|at| ground(at) + view.bank(at),
             );
+            if view.profile == cathedral_sim::terrain::Profile::City {
+                terrace_wall::town::build(
+                    &mut commands,
+                    &mut meshes,
+                    &city_materials,
+                    &mut collision_world,
+                    &plan,
+                    &|at| ground(at) + view.bank(at),
+                );
+            }
             true
         });
     if !walled {
