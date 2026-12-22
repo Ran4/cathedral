@@ -175,7 +175,8 @@ impl Ground {
         }
         let raise = |at: &mut SimVec3| *at = self.raise(*at);
         match message {
-            EngineMessage::Snapshot(city) => {
+            // The first word of a city, after a start or a load, has everybody in it.
+            EngineMessage::Ready { snapshot: city, .. } | EngineMessage::Snapshot(city) => {
                 for actor in &mut city.actors {
                     raise(&mut actor.position_m);
                 }
@@ -211,7 +212,6 @@ impl Ground {
             // sky. The others have none.
             EngineMessage::WardHeat { .. }
             | EngineMessage::Lightning(_)
-            | EngineMessage::Ready { .. }
             | EngineMessage::Clock { .. }
             | EngineMessage::Weather(_)
             | EngineMessage::ResidentStates { .. }
