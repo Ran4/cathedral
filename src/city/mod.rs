@@ -51,6 +51,8 @@ mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 #[cfg(test)]
+mod terrace_wall;
+#[cfg(test)]
 mod terrain_binding;
 #[cfg(test)]
 mod terrain_mesh;
@@ -689,6 +691,13 @@ fn build_city(
                     &mut collision_world,
                     &ground,
                     &lift,
+                );
+                terrace_wall::trial::build(
+                    &mut commands,
+                    &mut meshes,
+                    &city_materials,
+                    &mut collision_world,
+                    &|at| ground(at) + view.bank(at),
                 );
             }
             view.is_town()
