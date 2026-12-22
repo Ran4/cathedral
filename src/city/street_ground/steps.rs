@@ -52,8 +52,10 @@ const STRING_TALL_M: f32 = 0.55;
 const STRING_LONG_M: f64 = 1.2;
 /// About how wide one stone is in a row beside a stair.
 const SHOULDER_M: f64 = 1.1;
-/// A tread that falls to one side has level solids no wider than this.
+/// A tread that falls to one side has level solids no wider than this. No solid has the
+/// tread fall farther than the second from one side of it to the other.
 const PIECE_M: f64 = 1.5;
+const PIECE_FALL_M: f64 = 0.10;
 /// About one slab of a landing.
 const FLAG_M: f64 = 0.8;
 
@@ -166,7 +168,11 @@ impl<'a> Flight<'a> {
 
     /// The top of the solid stone after so many steps, at a place to the side.
     fn top(&self, step: u32, side: f64) -> f64 {
-        let up = share(self.stair, step);
+        self.slope(share(self.stair, step), side)
+    }
+
+    /// The slope through the middle of the treads, after a share of the way up.
+    fn slope(&self, up: f64, side: f64) -> f64 {
         let [left, right] = self.stair.reach(up);
         let side = side.clamp(left, right);
         let across = (side - left) / (right - left) * (PLACES - 1) as f64;
@@ -213,7 +219,7 @@ fn raise(out: &mut StepStone, number: usize, stair: &Stair, street: &dyn Fn(Vec2
         for (k, falls) in falls.iter().enumerate() {
             // A stair that comes out from a wall has nothing beside it.
             if falls[2..].iter().all(|[_, fall]| *fall < OPEN_M) {
-                string(mesh, number * 2 + k, stair, &axis, k);
+                string(mesh, number * 2 + k, &flight, &axis, k);
             }
         }
     }
@@ -223,10 +229,14 @@ fn raise(out: &mut StepStone, number: usize, stair: &Stair, street: &dyn Fn(Vec2
         Vec3::new(x, bottom, z)
     };
     let narrow = |[left, right]: Xz, part: f64| left + (right - left) * part;
-    let wide = stair.sides.map(|[left, right]| right - left);
-    let pieces = (wide[0].max(wide[1]) / PIECE_M).ceil().max(1.0);
     for ([from, to], step) in treads(stair) {
         let up = share(stair, step);
+        let across = stair.reach(up);
+        let top = |i: usize| flight.top(step, narrow(across, i as f64 / (PLACES - 1) as f64));
+        let falls = (1..PLACES).map(|i| (top(i) - top(i - 1)).abs());
+        let fall = falls.fold(0.0, f64::max) * (PLACES - 1) as f64;
+        let pieces = ((across[1] - across[0]) / PIECE_M).max(fall / PIECE_FALL_M);
+        let pieces = pieces.ceil().max(1.0);
         let ends = [from, to].map(|along| (along, stair.reach(along / long)));
         for i in 0..pieces as u32 {
             let parts = [i, i + 1].map(|i| f64::from(i) / pieces);
@@ -318,12 +328,12 @@ fn fitted(
     let wide = b - a;
     let half = Vec3::new(wide as f32, tall, (s1 - s0) as f32) * 0.5;
     // Seen along -Z the stair climbs, and X is to the right of it.
-    let middle = Vec3::new(half.x, 0.0, -((s0 + s1) * 0.5) as f32);
+    let middle = Vec3::new(a as f32 + half.x, 0.0, -((s0 + s1) * 0.5) as f32);
     placed(
         [mesh],
         |[mesh]| add_dressed_stone(mesh, middle, half),
         |p| {
-            let (s, part) = (-f64::from(p.z), f64::from(p.x) / wide);
+            let (s, part) = (-f64::from(p.z), (f64::from(p.x) - a) / wide);
             let [left, right] = sides(s);
             let [x, z] = axis.at(s, left + (right - left) * part).map(|v| v as f32);
             Vec3::new(x, y(s, part, p.y > 0.0), z)
@@ -379,7 +389,7 @@ fn draw_treads(mesh: &mut MeshData, number: usize, flight: &Flight, axis: &Axis)
         };
         let stones = ((right - left) / about_m).round().max(1.0) as usize;
         let top = |side: f64| height(step, side) + proud;
-        let places = || (0..=8).map(|k| (right - left) * f64::from(k) / 8.0 + left);
+        let places = || (0..=16).map(|k| (right - left) * f64::from(k) / 16.0 + left);
         let before = places().map(|side| height(step.saturating_sub(1), side));
         let below = before.fold(f32::INFINITY, f32::min) - 0.10;
         let tall = top(middle) - below;
@@ -431,7 +441,8 @@ fn draw_treads(mesh: &mut MeshData, number: usize, flight: &Flight, axis: &Axis)
 
 /// A row of stones along one side of a stair in a street. It goes from the ends of the
 /// treads over the gap to the wall or the house, and into that.
-fn string(mesh: &mut MeshData, row: usize, stair: &Stair, axis: &Axis, k: usize) {
+fn string(mesh: &mut MeshData, row: usize, flight: &Flight, axis: &Axis, k: usize) {
+    let stair = flight.stair;
     let long = stair.length();
     let count = (long / STRING_LONG_M).round().max(1.0) as usize;
     let along = joints([0.0, long], count, "string", row);
@@ -444,7 +455,7 @@ fn string(mesh: &mut MeshData, row: usize, stair: &Stair, axis: &Axis, k: usize)
             _ => [edge(s) - INTO_M, edge(s) - INTO_M + STRING_M],
         };
         let y = |s: f64, _: f64, up: bool| {
-            let y = stair.at((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
+            let y = flight.slope((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
             if up { y } else { y - STRING_TALL_M }
         };
         let reach = [reach[0] + 0.003, reach[1] - 0.003];
