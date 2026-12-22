@@ -166,7 +166,7 @@ impl Margin {
     }
 }
 
-/// A level platform on sloping ground, at the height of its centre.
+/// A level platform on sloping ground, at the height of its centre or lower.
 ///
 /// The ground around it is moved by the difference at the nearest point of
 /// its edge, fading to nothing over `reach_m`. On an even slope s, half as
@@ -174,12 +174,14 @@ impl Margin {
 /// blend of a Pad takes the difference at the point itself, which gives up to
 /// s (2 + c / reach).
 ///
-/// Give the builder a Pad with the same outline, the same height and no blend
-/// as well. Its corners and sides then become corners and sides of the mesh.
+/// `StreetSurface::build_gentle` makes the same ground around a Pad with the
+/// same outline and height and `reach_m` as its blend.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Platform {
     pub lo: Xz,
     pub hi: Xz,
+    /// How far the level is below the ground at the centre.
+    pub drop_m: f64,
     pub reach_m: f64,
 }
 
@@ -190,7 +192,7 @@ impl Platform {
     }
 
     pub fn world_y(&self, ground: impl Fn(Xz) -> Option<f64>) -> Option<f64> {
-        ground(lerp(self.lo, self.hi, 0.5))
+        Some(ground(lerp(self.lo, self.hi, 0.5))? - self.drop_m)
     }
 
     /// What to add to the ground at a point. Zero from `reach_m` outwards.

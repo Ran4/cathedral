@@ -53,14 +53,15 @@ const STAIR_FOOT_M: f32 = 1.5125;
 /// A straight side stays in one patch, so a longer kerb is cut up.
 const KERB_PIECE_M: f64 = 24.0;
 
-/// Level ground under a monument: centre and size, X and Z.
-const LEVELS: [([f32; 2], [f64; 2]); 3] = [
-    // The Three-Curb
-    ([-91.7, 116.2], [9.0, 9.0]),
+/// Level ground under a monument: centre and size, X and Z, and how far it is
+/// sunk below the ground at its centre.
+const LEVELS: [([f32; 2], [f64; 2], f64); 3] = [
+    // The Three-Curb. A door stands three metres from its low side.
+    ([-91.7, 116.2], [9.0, 9.0], 0.04),
     // The Chain Well
-    ([-123.8, 63.1], [7.0, 7.0]),
+    ([-123.8, 63.1], [7.0, 7.0], 0.0),
     // The Dawn Bearer
-    ([-72.0, 190.0], [10.0, 8.4]),
+    ([-72.0, 190.0], [10.0, 8.4], 0.0),
 ];
 const LEVEL_REACH_M: f64 = 8.0;
 
@@ -249,13 +250,14 @@ impl StreetGround {
             .zip(ramp_supports)
             .map(|(i, support)| CutRamp::new(&city, RAMP_CUT + i, support, RAMP_ID + 8 * i))
             .collect::<Result<Vec<_>, _>>()?;
-        let levels = LEVELS.map(|(centre, size)| {
+        let levels = LEVELS.map(|(centre, size, drop_m)| {
             let edge = |side: f64| {
                 [0, 1].map(|k| f64::from((f64::from(centre[k]) + side * size[k]) as f32))
             };
             Platform {
                 lo: edge(-0.5),
                 hi: edge(0.5),
+                drop_m,
                 reach_m: LEVEL_REACH_M,
             }
         });
@@ -269,7 +271,7 @@ impl StreetGround {
     }
 
     /// The height of the street: the regional ground with the three levels,
-    /// without the bank of the Cut.
+    /// without the bank of the Cut and without any pad of the other owners.
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
         let shifts = self.levels.iter().map(|level| level.shift(p, &terrain));
         Some(terrain(p)? + shifts.sum::<Option<f64>>()?)
@@ -319,7 +321,7 @@ impl StreetGround {
                 xz,
                 // The builder refuses a pad without a height.
                 world_y: level.world_y(height).unwrap_or(f64::NAN),
-                blend_m: 0.0,
+                blend_m: level.reach_m,
             })
             .collect();
         pads.extend_from_slice(others.pads);
@@ -349,11 +351,6 @@ impl StreetGround {
             .collect();
         links.extend_from_slice(others.links);
 
-        // The ground comes to each level edge at the height of the level.
-        let ground = |p: Xz| {
-            let [_, x, z] = terrain(p)?;
-            Some([self.street_y(height, p)?, x, z])
-        };
         let parts = StreetInput {
             patches: &patches,
             edges: &edges,
@@ -364,7 +361,7 @@ impl StreetGround {
             margin: &self.margin,
         };
         self.city.with_parts(SPACING_M, bank, &parts, |all| {
-            StreetSurface::build_even(all, ground)
+            StreetSurface::build_gentle(all, &terrain)
         })
     }
 }

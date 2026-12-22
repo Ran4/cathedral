@@ -392,6 +392,7 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
     let platform = Platform {
         lo: [5.5, -1.5],
         hi: [14.5, 7.5],
+        drop_m: 0.,
         reach_m: 8.,
     };
     let outline = platform.outline();
@@ -427,6 +428,16 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
             close(f64::from(v[1]), height(p).unwrap(), 2e-6);
         }
     }
+    // A gentle blend of the pad alone gives the same ground.
+    let same = ground
+        .with_input(SPACING, &[pad(8.)], &[], |all| {
+            StreetSurface::build_gentle(all, hill)
+        })
+        .unwrap();
+    assert_eq!(same.triangles(), mesh.triangles());
+    for (a, b) in same.vertices().iter().zip(mesh.vertices()) {
+        close(f64::from(a[1]), f64::from(b[1]), 2e-6);
+    }
     // The difference at a corner over the reach, on top of the hill itself.
     let limit = length(HILL) + (0.45 + 0.045) / 8.;
     let [gentle, corner] = steepest_near(&mesh, &outline, 8.);
@@ -441,6 +452,51 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
         .unwrap();
     let [steep, _] = steepest_near(&blended, &outline, 8.);
     assert!(steep > limit + 0.04, "{steep} against {limit}");
+}
+
+#[test]
+fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
+    let ground = city::divide(STREET, LIMITS, &[]).unwrap();
+    let plates = [rect([20., 0., 21.25, 1.5]), rect([22.25, 0., 23.5, 1.5])];
+    let pad = |i: usize| Pad {
+        id: i as u32 + 1,
+        support: STREET,
+        xz: &plates[i],
+        world_y: hill(lerp(plates[i][0], plates[i][2], 0.5)).unwrap()[0],
+        blend_m: 3.,
+    };
+    let gentle = |pads: &[Pad<'_>]| {
+        let mesh = ground.with_input(SPACING, pads, &[], |all| {
+            StreetSurface::build_gentle(all, hill)
+        });
+        mesh.unwrap()
+    };
+    // The step at a corner over the blend, on top of the hill itself.
+    let limit = length(HILL) + (0.0625 + 0.0075) / 3.;
+    let one = gentle(&[pad(0)]);
+    certify(&one);
+    let [side, corner] = steepest_near(&one, &plates[0], 3.);
+    let worst = side.max(corner);
+    assert!(worst < limit + 0.005, "{worst} against {limit}");
+    let ordinary = ground.with_input(SPACING, &[pad(0)], &[], |all| {
+        StreetSurface::build_even(all, hill)
+    });
+    let [steep, _] = steepest_near(&ordinary.unwrap(), &plates[0], 3.);
+    assert!(steep > limit + 0.06, "{steep} against {limit}");
+
+    // Two blends that reach over each other's plate leave both level.
+    let both = gentle(&[pad(0), pad(1)]);
+    certify(&both);
+    for (i, plate) in plates.iter().enumerate() {
+        let [side, _] = steepest_near(&both, plate, 3.);
+        assert!(side < limit + 0.005, "{side} against {limit}");
+        for q in plate {
+            let [x, z] = q.map(|v| v as f32);
+            let mut all = both.vertices().iter();
+            let corner = all.find(|v| (v[0], v[2]) == (x, z)).unwrap();
+            assert_eq!(corner[1], pad(i).world_y as f32);
+        }
+    }
 }
 
 #[test]

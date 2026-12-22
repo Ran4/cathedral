@@ -319,7 +319,22 @@ impl StreetSurface {
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, approach::Selection::Even)
+        build::build(input, height, approach::Selection::Even { gentle: false })
+    }
+
+    /// As `build_even`, but the blend of a pad takes the step at the nearest
+    /// point of its edge, not the difference at the point itself. On an even
+    /// slope s with a step h at the edge the ground beside the pad is then no
+    /// steeper than s + h / blend, against 2 s + h / blend. Two blends may
+    /// overlap. The surface still meets each pad at its own height. Spacing is
+    /// refined to a third of the blend.
+    ///
+    /// `height` is also asked at the edges of the pads.
+    pub fn build_gentle(
+        input: &StreetInput<'_>,
+        height: impl Fn(Xz) -> Option<[f64; 3]>,
+    ) -> Result<Self, SurfaceError> {
+        build::build(input, height, approach::Selection::Even { gentle: true })
     }
 
     /// Compare one isolated approach, identified by both keys. Set its
