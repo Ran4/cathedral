@@ -6,6 +6,7 @@ mod coverage;
 mod faults;
 mod fixtures;
 mod image;
+mod outland;
 mod river;
 mod shore;
 mod walk;
