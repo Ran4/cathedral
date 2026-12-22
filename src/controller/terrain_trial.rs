@@ -29,6 +29,7 @@ pub(super) struct Requested(pub Vec3);
 #[derive(Resource)]
 pub(super) struct Trial {
     street: &'static StreetSurface,
+    reach: [Vec2; 2],
     bindings: g::Bindings,
     scratch: g::Scratch,
     proof: g::Scratch,
@@ -61,6 +62,63 @@ fn placement(scene: &g::Scene<'_>, xz: Vec2, scratch: &mut g::Scratch) -> (Vec3,
     (pos, live.footing)
 }
 
+// Every moving solid the trial street could meet. In the whole game the Stone
+// Gate, the mill and doors across town are active as well, but a body that
+// cannot leave the street never sweeps them.
+fn reach(street: &StreetSurface) -> [Vec2; 2] {
+    let half = PLAYER_HALF_SIZE.xz() + Vec2::splat(1.);
+    let (lo, hi) =
+        street
+            .vertices()
+            .iter()
+            .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(lo, hi), p| {
+                let xz = Vec2::new(p[0], p[2]);
+                (lo.min(xz), hi.max(xz))
+            });
+    [lo - half, hi + half]
+}
+
+fn within(reach: [Vec2; 2], active: &[SolidBox]) -> Vec<SolidBox> {
+    let [lo, hi] = reach;
+    active
+        .iter()
+        .copied()
+        .filter(|b| b.min.x <= hi.x && b.max.x >= lo.x && b.min.z <= hi.y && b.max.z >= lo.y)
+        .collect()
+}
+
+// The one start used by the bare walker and by the whole game.
+fn start(
+    site: &'static city::Site,
+    xz: Vec2,
+    active: &[SolidBox],
+) -> (CollisionWorld, Trial, Vec3) {
+    let (world, bindings) = solids::prepare(site);
+    let reach = reach(&site.street);
+    let near = within(reach, active);
+    assert!(near.len() <= 1, "unmeasured moving solids {near:?}");
+    let mut proof = g::Scratch::default();
+    let scene = g::Scene {
+        street: &site.street,
+        world: &world,
+        active: &near,
+        bindings: &bindings,
+    };
+    let (at, foot) = placement(&scene, xz, &mut proof);
+    let trial = Trial {
+        street: &site.street,
+        reach,
+        bindings,
+        active: near.first().copied(),
+        proof,
+        foot,
+        tick: 0,
+        last: None,
+        scratch: g::Scratch::default(),
+    };
+    (world, trial, at)
+}
+
 impl Trial {
     pub(super) fn advance(
         &mut self,
@@ -74,15 +132,16 @@ impl Trial {
         let tick = self.tick;
         // Fixed mechanisms at verified phases. A change to this list or to a
         // physical extent must be bound before another step can be attempted.
-        assert_eq!(active.len(), usize::from(self.active.is_some()));
+        let near = within(self.reach, active);
+        assert_eq!(near.len(), usize::from(self.active.is_some()));
         if let Some(b) = self.active {
-            assert_eq!((active[0].min, active[0].max), (b.min, b.max))
+            assert_eq!((near[0].min, near[0].max), (b.min, b.max))
         }
         assert!(!controller.flying && controller.grounded && controller.velocity.y <= 0.);
         let scene = g::Scene {
             street: self.street,
             world,
-            active,
+            active: &near,
             bindings: &self.bindings,
         };
         let motion = g::Motion {
@@ -221,26 +280,9 @@ impl Walker {
             app.insert_resource(margin);
             (world, at)
         } else {
-            let site = site.unwrap();
-            let (world, bindings) = solids::prepare(site);
-            let mut proof = g::Scratch::default();
-            let scene = g::Scene {
-                street: &site.street,
-                world: &world,
-                active: active.as_slice(),
-                bindings: &bindings,
-            };
-            let (at, foot) = placement(&scene, xz, &mut proof);
-            app.insert_resource(Trial {
-                street: &site.street,
-                bindings,
-                active,
-                proof,
-                foot,
-                tick: 0,
-                last: None,
-                scratch: g::Scratch::default(),
-            });
+            let (world, trial, at) = start(site.unwrap(), xz, active.as_slice());
+            assert_eq!(trial.active.is_some(), active.is_some());
+            app.insert_resource(trial);
             (world, at)
         };
         app.insert_resource(world);
@@ -369,4 +411,121 @@ impl Walker {
             reading,
         }
     }
+}
+
+/// Steering rows for the whole game's own fixed step, and what each did. The
+/// host holds the clock still when it has no row, so none can run unsteered.
+#[derive(Resource, Default)]
+pub(crate) struct Steering {
+    pub rows: std::collections::VecDeque<(i8, f32, f32)>,
+    pub samples: Vec<Sample>,
+    tick: usize,
+}
+
+fn steer(
+    mut steering: ResMut<Steering>,
+    mut input: ResMut<ControllerInput>,
+    player: Single<(&mut PlayerController, &mut Transform), Without<PlayerCamera>>,
+    mut camera: Single<&mut Transform, (With<PlayerCamera>, Without<PlayerController>)>,
+) {
+    let (forward, yaw, pitch) = steering
+        .rows
+        .pop_front()
+        .expect("a fixed step without a steering row");
+    *input = ControllerInput {
+        movement: Vec2::new(0., f32::from(forward)),
+        ..default()
+    };
+    let (mut controller, mut body) = player.into_inner();
+    controller.yaw = yaw;
+    controller.pitch = pitch;
+    body.rotation = Quat::from_rotation_y(yaw);
+    camera.rotation = Quat::from_rotation_x(pitch);
+}
+
+fn record(
+    mut steering: ResMut<Steering>,
+    requested: Res<Requested>,
+    trial: Option<Res<Trial>>,
+    player: Single<(&PlayerController, &PhysicalPosition)>,
+) {
+    let (controller, place) = player.into_inner();
+    assert!(controller.grounded && !controller.flying);
+    assert!(controller.velocity.is_finite() && place.current.is_finite());
+    steering.tick += 1;
+    let tick = steering.tick;
+    let reading = trial.and_then(|t| {
+        assert_eq!(t.tick, tick);
+        t.last
+    });
+    let gaze = Quat::from_rotation_y(controller.yaw) * Quat::from_rotation_x(controller.pitch);
+    steering.samples.push(Sample {
+        requested: requested.0,
+        tick,
+        previous: place.previous,
+        at: place.current,
+        velocity: controller.velocity,
+        eye: place.previous + Vec3::Y * EYE_OFFSET,
+        facing: gaze * Vec3::NEG_Z,
+        reading,
+    });
+}
+
+/// Register the steering beside the game's own movement. Nothing runs until
+/// [`enter`] has put the player on the street.
+pub(crate) fn install(app: &mut App) {
+    app.add_systems(
+        FixedUpdate,
+        (
+            steer.before(fixed_player_movement),
+            record.after(fixed_player_movement),
+        )
+            .run_if(resource_exists::<Steering>),
+    );
+}
+
+/// Build the shared original obstacles ahead of the game's own city, so that
+/// the two are never in memory at once.
+pub(crate) fn warm() {
+    drop(solids::original());
+}
+
+/// Seat the game's own player on its first node, once. Without a site this is
+/// the unchanged city with its ordinary sweep and Cut margin.
+pub(crate) fn enter(world: &mut World, site: Option<&'static city::Site>, xz: Vec2) -> Vec3 {
+    let at = if let Some(site) = site {
+        let active = world
+            .query::<(&DynamicBarrier, &Transform)>()
+            .iter(world)
+            .filter(|(barrier, _)| barrier.active)
+            .map(|(barrier, transform)| SolidBox {
+                min: transform.translation - barrier.half_size,
+                max: transform.translation + barrier.half_size,
+            })
+            .collect::<Vec<_>>();
+        let (solids, trial, at) = start(site, xz, &active);
+        world.insert_resource(solids);
+        world.insert_resource(trial);
+        at
+    } else {
+        Vec3::new(xz.x, PLAYER_HALF_SIZE.y + COLLISION_SKIN, xz.y)
+    };
+    let player = world
+        .query_filtered::<Entity, With<PlayerController>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(player).insert((
+        PlayerController {
+            grounded: true,
+            ..default()
+        },
+        PhysicalPosition {
+            previous: at,
+            current: at,
+        },
+        Transform::from_translation(at),
+    ));
+    world.init_resource::<Requested>();
+    world.init_resource::<Steering>();
+    at
 }
