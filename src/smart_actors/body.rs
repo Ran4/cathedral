@@ -1263,7 +1263,11 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
 
 /// Spawns the lineup when its env var is set; a no-op otherwise (and always in
 /// a normal run, so there is zero cost or behavior change without the flag).
-pub(crate) fn spawn_body_lineup(mut commands: Commands, assets: Option<Res<BodyAssets>>) {
+pub(crate) fn spawn_body_lineup(
+    mut commands: Commands,
+    assets: Option<Res<BodyAssets>>,
+    land: crate::ground::Land,
+) {
     let Some(assets) = assets else {
         return;
     };
@@ -1279,7 +1283,7 @@ pub(crate) fn spawn_body_lineup(mut commands: Commands, assets: Option<Res<BodyA
         let root = commands
             .spawn((
                 Name::new(format!("Body lineup {index:02}: {:?}", appearance.outfit)),
-                Transform::from_xyz(x, LINEUP_CENTER.y, LINEUP_CENTER.z),
+                Transform::from_translation(land.over(LINEUP_CENTER.with_x(x))),
                 Visibility::default(),
             ))
             .id();

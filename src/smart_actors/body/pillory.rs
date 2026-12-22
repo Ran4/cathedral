@@ -3,6 +3,7 @@
 use super::*;
 use crate::{
     city::pillory::{DEPTH, SEAM, WRIST},
+    ground::Land,
     smart_actors::{SmartActorSet, hands::PROP_IN_HAND_Y},
 };
 use cathedral_sim::custody::pillory::{AUBIN, FEET};
@@ -60,6 +61,7 @@ fn bent(mut rest: RestPose) -> RestPose {
 }
 
 pub(in crate::smart_actors) fn pose(
+    land: Land,
     mut people: Query<(&ActorId, &Transform, &BodyRig, &mut BodyPoseState, &Kit), With<ActorView>>,
     mut parts: Query<&mut Transform, Without<ActorView>>,
 ) {
@@ -69,8 +71,7 @@ pub(in crate::smart_actors) fn pose(
         if id.0 == AUBIN {
             // Absorb a final separation nudge on the puppet, never on
             // the authoritative actor or on a walker still en route.
-            let offset = root.rotation.inverse()
-                * (crate::smart_actors::model::vec3_from_sim(FEET) - root.translation);
+            let offset = root.rotation.inverse() * (land.raise(FEET).as_vec3() - root.translation);
             let shift = offset.clamp_length_max(0.05);
             let mut rest = bent(state.rest);
             rest.pelvis.translation += shift;

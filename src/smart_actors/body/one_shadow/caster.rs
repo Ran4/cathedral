@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     city::CobbleRoadNetwork,
     controller::{CollisionWorld, PlayerController},
+    ground::Land,
     scene::Sun,
     smart_actors::{
         WorldClockState,
@@ -231,6 +232,7 @@ fn observe(
     cloth: Option<Res<Awnings>>,
     players: Query<(&PlayerController, &GlobalTransform)>,
     casters: Query<(&Caster, &Visibility)>,
+    land: Land,
     suns: Query<(&DirectionalLight, &GlobalTransform), With<Sun>>,
     transforms: Query<&GlobalTransform>,
     mut last: Local<Last>,
@@ -252,6 +254,7 @@ fn observe(
         let (light, sun) = suns.single().ok()?;
         let w = weather.as_deref()?;
         let feet = root.translation();
+        let level = land.level(feet);
         if *visibility == Visibility::Hidden
             || player.flying
             || !player.is_grounded()
@@ -259,13 +262,14 @@ fn observe(
             || w.cloud_cover >= 0.4
             || w.precipitation > 0.001
             || w.fog >= 0.1
-            || (feet.y - WALK_Y as f32).abs() > 0.04
-            || engine.area_map()?.containing_area(feet.as_dvec3())?.id != "wickmarket"
+            || (level.y - WALK_Y as f32).abs() > 0.04
+            || engine.area_map()?.containing_area(level.as_dvec3())?.id != "wickmarket"
         {
             return None;
         }
         let hood = transforms.get(caster.rig.headgear?).ok()?.translation();
-        let head = projected_head(hood, sun.forward(), roads.as_deref()?)?;
+        let head = projected_head(land.level(hood), sun.forward(), roads.as_deref()?)?;
+        let head = land.over(head);
         let sky = sun.back();
         let (solids, cloth) = (solids.as_deref()?, cloth.as_deref()?);
         if !sunlit(head, sky, solids, cloth)
@@ -299,6 +303,7 @@ fn capture(
     roads: Res<CobbleRoadNetwork>,
     suns: Single<&GlobalTransform, With<Sun>>,
     casters: Single<(&Caster, &Visibility)>,
+    land: Land,
     players: Single<&GlobalTransform, With<PlayerController>>,
     camera: Single<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     actors: Query<(&ActorId, &BodyRig, &GlobalTransform), With<ActorView>>,
@@ -310,9 +315,11 @@ fn capture(
     let Ok(hood) = parts.get(casters.0.rig.headgear.unwrap()) else {
         return;
     };
-    let Some(head) = projected_head(hood.translation(), suns.forward(), &roads) else {
+    let hood = land.level(hood.translation());
+    let Some(head) = projected_head(hood, suns.forward(), &roads) else {
         return;
     };
+    let head = land.over(head);
     let feet = players.translation().with_y(head.y);
     let pixel = |p| {
         camera

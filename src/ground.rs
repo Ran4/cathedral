@@ -3,9 +3,9 @@
 //! The sim is level in both cities: its Y is the height over the street. This is the
 //! one place that turns such a place into one of the drawn city, and back.
 
-use std::sync::Arc;
+use std::{ops::Deref, sync::Arc};
 
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 use cathedral_sim::{
     EngineMessage, Vec3 as SimVec3, WALK_Y, off_plane,
     terrain::{Profile, Terrain},
@@ -122,7 +122,6 @@ impl Ground {
     /// The height of the street at a point of the plan. In a room as low as the street
     /// it is that of the floor. The level city has none anywhere: there the kerb of the
     /// Cut is still `CutMarginProfile`'s to add.
-    #[allow(dead_code)] // Until the first of the things below stands on it.
     pub fn y(&self, plan: Vec2) -> f32 {
         self.0.as_ref().map_or(0.0, |hill| match hill.floor(plan) {
             Some(floor) if floor.low => floor.y,
@@ -131,7 +130,6 @@ impl Ground {
     }
 
     /// A place in the game that is written down by its height over the street.
-    #[allow(dead_code)]
     pub fn over(&self, place: Vec3) -> Vec3 {
         place.with_y(place.y + self.y(place.xz()))
     }
@@ -162,6 +160,12 @@ impl Ground {
             Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
             _ => over((hill.street)(plan)),
         }
+    }
+
+    /// How a place of the drawn city lies over its street or its floor. What asks for
+    /// somebody "on the ground", or asks the rooms or the areas, asks with this.
+    pub fn level(&self, place: Vec3) -> Vec3 {
+        self.lower(place.as_dvec3()).as_vec3()
     }
 
     /// Raise every place in a message from the sim.
@@ -227,6 +231,19 @@ impl Ground {
             | EngineMessage::Things { .. }
             | EngineMessage::Diagnostic(_) => {}
         }
+    }
+}
+
+/// The ground, for a system. It is level where nobody has laid any.
+#[derive(SystemParam)]
+pub(crate) struct Land<'w>(Option<Res<'w, Ground>>);
+
+impl Deref for Land<'_> {
+    type Target = Ground;
+
+    fn deref(&self) -> &Ground {
+        static LEVEL: Ground = Ground(None);
+        self.0.as_deref().unwrap_or(&LEVEL)
     }
 }
 
@@ -302,6 +319,7 @@ mod tests {
             assert_eq!(bits(ground.raise(place)), bits(place));
             assert_eq!(bits(ground.lower(place)), bits(place));
             assert_eq!(ground.over(place.as_vec3()), place.as_vec3());
+            assert_eq!(ground.level(place.as_vec3()), place.as_vec3());
         }
     }
 
