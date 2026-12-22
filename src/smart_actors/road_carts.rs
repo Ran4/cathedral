@@ -12,6 +12,7 @@ use super::{
     actors::ActorView,
     model::{ActorId, RoadCartSnapshot, WorldMirror},
 };
+use crate::ground::Land;
 use team::{RADIUS, TRACK, Team};
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -157,6 +158,7 @@ pub(crate) fn reconcile_road_carts(
     mirror: Res<WorldMirror>,
     assets: Res<RoadCartAssets>,
     time: Res<Time>,
+    land: Land,
     leaders: Query<(&ActorId, &Transform), With<ActorView>>,
     mut carts: Query<(Entity, &mut RoadCartView, &mut CartRig, &mut Transform), Without<ActorView>>,
     mut parts: Query<(&CartPart, &mut Transform), (Without<ActorView>, Without<RoadCartView>)>,
@@ -173,6 +175,7 @@ pub(crate) fn reconcile_road_carts(
             .map(|(_, t)| *t)
     };
     let now = time.elapsed_secs();
+    let street = |plan| land.y(plan);
     for (entity, mut view, mut rig, mut transform) in &mut carts {
         let Some(index) = desired
             .iter()
@@ -191,7 +194,7 @@ pub(crate) fn reconcile_road_carts(
             rig.cargo = spawn_load(&mut commands, entity, &assets, cart);
             view.load.clone_from(&cart.load);
         }
-        rig.team.follow(&leader, time.delta_secs());
+        rig.team.follow(&leader, time.delta_secs(), &street);
         let pose = Pose::new(&rig.team, now);
         transform.set_if_neq(rig.team.bed);
         for (part, mut local) in &mut parts {
@@ -202,7 +205,7 @@ pub(crate) fn reconcile_road_carts(
     }
     for cart in desired {
         if let Some(leader) = find(cart) {
-            spawn_cart(&mut commands, &assets, cart, &leader, now);
+            spawn_cart(&mut commands, &assets, cart, &leader, now, &street);
         }
     }
 }
@@ -213,8 +216,9 @@ fn spawn_cart(
     cart: &RoadCartSnapshot,
     leader: &Transform,
     now: f32,
+    street: &impl Fn(Vec2) -> f32,
 ) {
-    let team = Team::new(leader);
+    let team = Team::new(leader, street);
     let root = commands
         .spawn((
             Name::new(format!("Road cart: {}", cart.party_id)),
