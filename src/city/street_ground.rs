@@ -10,14 +10,17 @@
 //! that surface. Whoever draws on it, or stands on it, adds no height again.
 //!
 //! `StreetGround::with_steps` is the same city with steps in one street, to
-//! look at the two side by side.
+//! look at the two side by side. `StreetGround::terraced` is the city between
+//! its terrace walls.
 
 mod cut;
 mod east_cut;
 mod stair;
+mod terraces;
 #[cfg(test)]
 mod tests;
 
+use terraces::Opening;
 #[allow(unused_imports)] // The private city calls them from `build_city`.
 pub(super) use {cut::build_cut, stair::build_stair};
 
@@ -47,10 +50,12 @@ pub(super) const LEVEL_ID: u32 = 0x0100_0100;
 pub(super) const STAIR_ID: u32 = 0x0100_0200;
 const RAMP_CUT: u32 = 0x1000;
 const STAIR_CUT: u32 = 0x2000;
+const WALL_CUT: u32 = 0x3000;
 /// One kerb break climbs the way the hill does. Its ramp goes four centimetres
 /// farther, in under the flags of the next lane. It then stays below the
 /// agreed slope of 0.16 with A.
-const LONGER_RAMP: (CutBank, f32, f32) = (CutBank::East, -198.3, 0.04);
+type LongerRamp = (CutBank, f32, f32);
+const LONGER_RAMPS: &[LongerRamp] = &[(CutBank::East, -198.3, 0.04)];
 
 /// The street continues below these four.
 const PASSABLE: [&str; 4] = [
@@ -72,7 +77,8 @@ const PAD_CLEAR_M: f64 = 0.05;
 /// Level ground under a monument or a well: centre and size, X and Z, how far
 /// it is sunk below the ground at its centre, and how far around it the ground
 /// comes back to its own slope.
-const LEVELS: [([f32; 2], [f64; 2], f64, f64); 5] = [
+type Level = ([f32; 2], [f64; 2], f64, f64);
+const LEVELS: [Level; 5] = [
     // The Three-Curb. A door stands three metres from its low side.
     ([-91.7, 116.2], [9.0, 9.0], 0.04, 8.0),
     // The Chain Well
@@ -110,19 +116,24 @@ fn lanes(bank: CutBank) -> Vec<f32> {
     edges
 }
 
-/// The laid kerb. A bollard stands in the line, so it is no opening.
-fn kerb_lines(plan: &CityPlan) -> Vec<CutKerbRun> {
+/// The laid kerb. A bollard stands in the line, so it is no opening, and the
+/// kerb goes on where one is shut.
+fn kerb_lines(plan: &CityPlan, shut: &[Opening]) -> Vec<CutKerbRun> {
+    let posts = furniture(CutProp::Bollard).map(|(bank, z)| (CutProp::Bollard, bank, z));
+    let whole: Vec<Opening> = posts.chain(shut.iter().copied()).collect();
     let mut lines: Vec<CutKerbRun> = Vec::new();
     for run in cut_kerb_plan(plan).into_iter().filter(|run| run.laid) {
-        let post = |last: &CutKerbRun| {
-            let mut posts = furniture(CutProp::Bollard);
-            let slot = CutProp::Bollard.kerb_gap().map_or(0.0, |(a, b)| b - a);
-            last.bank == run.bank
-                && run.z0 - last.z1 < slot + 0.01
-                && posts.any(|(bank, z)| bank == run.bank && last.z1 < z && z < run.z0)
+        let goes_on = |last: &CutKerbRun| {
+            whole.iter().any(|&(prop, bank, z)| {
+                let slot = prop.kerb_gap().map_or(0.0, |(a, b)| b - a);
+                [last.bank, run.bank] == [bank; 2]
+                    && run.z0 - last.z1 < slot + 0.01
+                    && last.z1 < z
+                    && z < run.z0
+            })
         };
         match lines.last_mut() {
-            Some(last) if post(last) => last.z1 = run.z1,
+            Some(last) if goes_on(last) => last.z1 = run.z1,
             _ => lines.push(run),
         }
     }
@@ -131,9 +142,9 @@ fn kerb_lines(plan: &CityPlan) -> Vec<CutKerbRun> {
 
 /// Kerbstones with what the ground meets along each side. The stones stand
 /// between a street and a bank a quarter of a metre higher.
-fn kerbs(plan: &CityPlan) -> Vec<(Quad, [EdgeKind; 4])> {
+fn kerbs(plan: &CityPlan, shut: &[Opening]) -> Vec<(Quad, [EdgeKind; 4])> {
     let mut list = Vec::new();
-    for run in kerb_lines(plan) {
+    for run in kerb_lines(plan, shut) {
         let x = [-0.5, 0.5].map(|side| run.x + CUT_KERB_WIDTH_M * side);
         let [z0, z1] = [run.z0, run.z1].map(f64::from);
         let n = ((z1 - z0) / KERB_PIECE_M).ceil().max(1.0) as usize;
@@ -162,32 +173,35 @@ fn furniture(wanted: CutProp) -> impl Iterator<Item = (CutBank, f32)> {
 }
 
 /// What the ramp of a kerb break runs beyond the two lanes of the others.
-fn longer(bank: CutBank, z: f32) -> f32 {
-    let (at, along, extra) = LONGER_RAMP;
-    if (bank, z) == (at, along) { extra } else { 0.0 }
+fn longer(ramps: &[LongerRamp], bank: CutBank, z: f32) -> f32 {
+    let found = ramps.iter().find(|ramp| (ramp.0, ramp.1) == (bank, z));
+    found.map_or(0.0, |ramp| ramp.2)
 }
 
-/// The kerb breaks, each from its foot at the street to its head two lanes in.
-fn ramps() -> Vec<Quad> {
-    furniture(CutProp::KerbBreak)
-        .map(|(bank, z)| {
+/// The kerb breaks that are open, each with its place among all of them. A
+/// ramp goes from its foot at the street to its head two lanes in.
+fn ramps(shut: &[Opening], long: &[LongerRamp]) -> Vec<(u32, Quad)> {
+    (0..)
+        .zip(furniture(CutProp::KerbBreak))
+        .filter(|&(_, (bank, z))| !shut.contains(&(CutProp::KerbBreak, bank, z)))
+        .map(|(place, (bank, z))| {
             let edges = lanes(bank);
             let head = match bank {
                 CutBank::West => edges[edges.len() - 3],
                 CutBank::East => edges[2],
             };
-            let head = head + bank.outward() * longer(bank, z);
+            let head = head + bank.outward() * longer(long, bank, z);
             let foot = bank.kerb_x() - bank.outward() * CUT_KERB_WIDTH_M * 0.5;
             let half = CUT_KERB_BREAK_M * 0.5;
             let [x0, x1, z0, z1] = [foot, head, z - half, z + half].map(f64::from);
-            [[x0, z1], [x0, z0], [x1, z0], [x1, z1]]
+            (place, [[x0, z1], [x0, z0], [x1, z0], [x1, z1]])
         })
         .collect()
 }
 
 /// The raised ground: every lane of the banks, open where a street comes in,
 /// and the slope in front of each water stair.
-fn raised(plan: &CityPlan) -> Vec<[Xz; 2]> {
+fn raised(plan: &CityPlan, shut: &[Opening]) -> Vec<[Xz; 2]> {
     let mut list = Vec::new();
     for bank in [CutBank::West, CutBank::East] {
         for x in lanes(bank).windows(2) {
@@ -199,7 +213,8 @@ fn raised(plan: &CityPlan) -> Vec<[Xz; 2]> {
             }
         }
     }
-    for (bank, z) in furniture(CutProp::WaterStair) {
+    let stairs = furniture(CutProp::WaterStair);
+    for (bank, z) in stairs.filter(|&(bank, z)| !shut.contains(&(CutProp::WaterStair, bank, z))) {
         let line = bank.kerb_x();
         let front = line - bank.outward() * STAIR_FOOT_M;
         if let Some((a, b)) = CutProp::WaterStair.kerb_gap() {
@@ -264,8 +279,8 @@ fn outline(building: &Building) -> Vec<Xz> {
     building.polygon.iter().map(point).collect()
 }
 
-/// The division of the city and the shape of its raised ground. It holds for
-/// every profile, because no height is part of it.
+/// The division of the city and the shape of its raised ground. No height is
+/// part of it, so it holds for every profile without walls.
 pub(super) struct StreetGround {
     city: CityGround,
     margin: Margin,
@@ -274,6 +289,10 @@ pub(super) struct StreetGround {
     levels: [Platform; LEVELS.len()],
     stairs: Option<Stairs>,
     flights: Vec<CutRamp>,
+    /// The terrace walls, and the openings in the kerb they leave no room for.
+    walls: Vec<Quad>,
+    shut: Vec<Opening>,
+    longer: &'static [LongerRamp],
 }
 
 impl StreetGround {
@@ -287,7 +306,21 @@ impl StreetGround {
         ramp_supports: [SupportId; 7],
         shore: &[Shore],
     ) -> Result<Self, SurfaceError> {
-        Self::divide(plan, land, ramp_supports, shore, None)
+        Self::divide(plan, land, ramp_supports, shore, None, false)
+    }
+
+    /// The same between the walls of the terraced city, for its ground alone.
+    /// The street ends at both faces of each wall. Whoever builds the walls
+    /// uses the lines of `terrain::walls` and the same houses. A ramp without
+    /// room has no part in it, so `ramps` can be fewer than the supports.
+    #[allow(dead_code)] // The private city asks for it.
+    pub fn terraced(
+        plan: &CityPlan,
+        land: SupportId,
+        ramp_supports: [SupportId; 7],
+        shore: &[Shore],
+    ) -> Result<Self, SurfaceError> {
+        Self::divide(plan, land, ramp_supports, shore, None, true)
     }
 
     /// The same with steps in one street. All its flights share one support.
@@ -301,7 +334,8 @@ impl StreetGround {
         which: Stairs,
         support: SupportId,
     ) -> Result<Self, SurfaceError> {
-        Self::divide(plan, land, ramp_supports, shore, Some((which, support)))
+        let steps = Some((which, support));
+        Self::divide(plan, land, ramp_supports, shore, steps, false)
     }
 
     /// `with_steps` for the street up from the Wickmarket.
@@ -329,6 +363,7 @@ impl StreetGround {
         ramp_supports: [SupportId; 7],
         shore: &[Shore],
         steps: Option<(Stairs, SupportId)>,
+        walled: bool,
     ) -> Result<Self, SurfaceError> {
         let outlines: Vec<_> = plan.buildings.iter().map(outline).collect();
         let houses: Vec<_> = plan
@@ -339,7 +374,15 @@ impl StreetGround {
             .filter(|((building, _), _)| !PASSABLE.contains(&building.id.as_str()))
             .map(|((_, xz), id)| House { id, xz })
             .collect();
-        let (kerbs, breaks) = (kerbs(plan), ramps());
+        let (walls, levels, longer) = if walled {
+            let holes = terraces::holes(&houses);
+            (holes, terraces::levels(), terraces::LONGER_RAMPS)
+        } else {
+            (Vec::new(), LEVELS, LONGER_RAMPS)
+        };
+        let lines: Vec<Quad> = walls.iter().map(|&(xz, _)| xz).collect();
+        let shut = terraces::shut(&lines);
+        let (kerbs, breaks) = (kerbs(plan, &shut), ramps(&shut, longer));
         let open = [
             EdgeKind::Ramp,
             EdgeKind::Drop,
@@ -351,12 +394,13 @@ impl StreetGround {
         let mut cuts: Vec<_> = stones
             .map(|((xz, kinds), id)| Cut { id, xz, kinds })
             .collect();
-        cuts.extend(breaks.iter().zip(RAMP_CUT..).map(|(xz, id)| Cut {
-            id,
+        cuts.extend(breaks.iter().map(|(place, xz)| Cut {
+            id: RAMP_CUT + place,
             xz,
             kinds: &open,
         }));
         let holes = holes.iter().zip(STAIR_CUT..);
+        let holes = holes.chain(walls.iter().zip(WALL_CUT..));
         cuts.extend(holes.map(|((xz, kinds), id)| Cut { id, xz, kinds }));
         let input = CityInput {
             houses: &houses,
@@ -367,10 +411,18 @@ impl StreetGround {
 
         let mut solids: Vec<&[Xz]> = houses.iter().map(|house| house.xz).collect();
         solids.extend(cuts.iter().map(|cut| cut.xz));
-        let margin = Margin::new(f64::from(CUT_STEP_M), BANK_RUN_M, &raised(plan), &solids)?;
-        let ramps = (0..)
-            .zip(ramp_supports)
-            .map(|(i, support)| CutRamp::new(&city, RAMP_CUT + i, support, RAMP_ID + 8 * i))
+        let margin = Margin::new(
+            f64::from(CUT_STEP_M),
+            BANK_RUN_M,
+            &raised(plan, &shut),
+            &solids,
+        )?;
+        let ramps = breaks
+            .iter()
+            .map(|&(place, _)| {
+                let support = ramp_supports[place as usize];
+                CutRamp::new(&city, RAMP_CUT + place, support, RAMP_ID + 8 * place)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let mut flights = Vec::new();
         if let Some((stairs, support)) = steps {
@@ -378,7 +430,7 @@ impl StreetGround {
                 flights.push(CutRamp::new(&city, STAIR_CUT + place, support, first)?);
             }
         }
-        let levels = LEVELS.map(|(centre, size, drop_m, reach_m)| {
+        let levels = levels.map(|(centre, size, drop_m, reach_m)| {
             let edge = |side: f64| {
                 [0, 1].map(|k| f64::from((f64::from(centre[k]) + side * size[k]) as f32))
             };
@@ -393,10 +445,13 @@ impl StreetGround {
             city,
             margin,
             ramps,
-            breaks,
+            breaks: breaks.into_iter().map(|(_, ring)| ring).collect(),
             levels,
             stairs: steps.map(|(stairs, _)| stairs),
             flights,
+            walls: lines,
+            shut,
+            longer,
         })
     }
 
@@ -404,7 +459,8 @@ impl StreetGround {
     /// and the steps, if there are any, without the bank of the Cut and
     /// without any pad of the other owners.
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
-        let shifts = self.levels.iter().map(|level| level.shift(p, &terrain));
+        let levels = self.levels.iter();
+        let shifts = levels.map(|level| level.shift_between(&self.walls, p, &terrain));
         let y = match self.stairs {
             Some(stairs) => stairs.ground_y(&terrain, p),
             None => terrain(p),
@@ -430,6 +486,13 @@ impl StreetGround {
     /// Patches and walls by number, for example for a foundation.
     pub fn city(&self) -> &CityGround {
         &self.city
+    }
+
+    /// The holes of the terrace walls. No blend goes through one of them, see
+    /// `street_surface::goes_through`.
+    #[allow(dead_code)] // The foundations of the terraced city ask for them.
+    pub fn walls(&self) -> &[Quad] {
+        &self.walls
     }
 
     pub fn margin(&self) -> &Margin {
@@ -562,7 +625,7 @@ impl StreetGround {
             margin: &self.margin,
         };
         self.city.with_parts(SPACING_M, bank, &parts, |all| {
-            StreetSurface::build_gentle(all, &ground)
+            StreetSurface::build_between(all, &self.walls, &ground)
         })
     }
 }
