@@ -1,5 +1,6 @@
 //! A bent wall of its own and the trial beside the Cut, first as stone and then
 //! as something that the body of the player runs into and jumps at.
+use super::flights;
 use super::town::{self, Town};
 use super::trial::{
     self, CORNER_Z, FOOT_Z, HEAD_Z, HOUSE_X, Heights, LANDING_Z, LANE_X, STAIR_X, STEPS, TREAD_M,
@@ -12,7 +13,7 @@ use crate::controller::{DynamicBarrier, compare_and_time};
 use cathedral_sim::street_surface::{
     Boundary, EdgeKind, EdgeRef, LinkId, Patch, Profile, StreetInput, StreetSurface, SupportId,
 };
-use cathedral_sim::terrain::{self, Profile as Model, Terrain};
+use cathedral_sim::terrain::{self, Profile as Model, Stair, Terrain};
 use std::sync::OnceLock;
 
 const LAND: SupportId = SupportId(3);
@@ -104,7 +105,8 @@ fn sides(mesh: &MeshData) -> impl Iterator<Item = ([Vec3; 4], Vec3)> {
 fn top_at(mesh: &MeshData, p: Vec2, pick: fn(f32, f32) -> f32) -> Option<f32> {
     let flat = |v: Vec3| Vec2::new(v.x, v.z);
     let mut found: Option<f32> = None;
-    for (q, _) in sides(mesh).filter(|(_, normal)| normal.y > 0.9) {
+    // A rail over a steep flight still lies flatter than this.
+    for (q, _) in sides(mesh).filter(|(_, normal)| normal.y > 0.8) {
         for [a, b, c] in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
             let (u, v, w) = (flat(b - a), flat(c - a), p - flat(a));
             let whole = u.perp_dot(v);
@@ -510,13 +512,105 @@ fn field(at: Vec2) -> f32 {
     city.sample(at.as_dvec2().to_array()).unwrap()[0] as f32
 }
 
-/// All the walls of that city, built for a field so much lower.
-fn city(lower: f32) -> (Vec<TerraceWall>, Stone) {
+/// All the walls of that city beside these stairs, built for a field so much lower.
+fn city(lower: f32, stairs: &[Stair]) -> (Vec<TerraceWall>, Stone) {
     let houses = town::houses(&plan::load());
     let mut walls = town::walls(terrain::walls(), &houses);
     let ground = |at: Vec2| field(at) - lower;
-    let stone = town::stone(&mut walls, &Town::new(&houses, &ground));
+    let stone = town::stone(&mut walls, &Town::new(&houses, &ground).with(stairs));
     (walls, stone)
+}
+
+/// All that stops or carries a body.
+fn solid_parts(stone: &Stone) -> Vec<Solid> {
+    let all = stone.floors.iter().chain(&stone.solids);
+    all.copied().collect()
+}
+
+/// From the foot of a flight along a wall to the wall at the end of its landing there is
+/// a rail or stone, drawn and solid, and as high over the treads as a parapet.
+#[test]
+fn a_stair_along_a_wall_has_a_rail_round_its_open_side() {
+    let mut stone = Stone::default();
+    assert_eq!(flights::rails(&mut stone, terrain::stairs(), &field), 4);
+    let solids = solid_parts(&stone);
+    look("flights", &stone.faces, &solids);
+    look("flights", &stone.copings, &solids);
+    let oak = beams("flights", &stone.oak);
+
+    let faults = |solids: &[Solid]| {
+        let mut list = Vec::new();
+        for climb in flights::climbs(terrain::stairs()) {
+            let middle = (RAIL[1] - RAIL[0]) * 0.5;
+            let [rail, last] = [climb.edge - middle, climb.landing[1] - middle];
+            let turns = [
+                climb.at(0.0, rail),
+                climb.at(last, rail),
+                climb.at(last, climb.inner + HALF_M),
+            ];
+            for way in turns.windows(2) {
+                for i in 0..=200 {
+                    let p = way[0].lerp(way[1], f64::from(i) / 200.0);
+                    let floor = climb.flight.tread(p.to_array()) as f32;
+                    let there = solids.iter().filter(|solid| within(&solid.0, p));
+                    let top = there.map(|(_, y)| y[1]).fold(f32::MIN, f32::max);
+                    let seen = [&stone.oak, &stone.copings]
+                        .into_iter()
+                        .filter_map(|mesh| top_at(mesh, p.as_vec2(), f32::max))
+                        .fold(f32::MIN, f32::max);
+                    let over = top - floor;
+                    // The stone post at the foot is as high as the rail behind it, and the
+                    // caps of the posts reach out over the rails.
+                    if !(PARAPET_M - 0.01..1.9).contains(&over) || (seen - top).abs() > 0.14 {
+                        list.push(format!(
+                            "{over:.3} over {floor:.2}, seen {seen:.2} at {p:.2}"
+                        ));
+                    }
+                }
+            }
+        }
+        list
+    };
+    let list = faults(&solids);
+    eprintln!(
+        "TERRACE_FLIGHTS beams={} solids={} faults={}",
+        oak.len(),
+        solids.len(),
+        list.len()
+    );
+    assert!(list.is_empty(), "{list:#?}");
+    let open: Vec<Solid> = solids.into_iter().filter(|solid| !is_rail(solid)).collect();
+    assert!(faults(&open).len() > 800);
+}
+
+/// No stone of a wall stands on a stair, and that takes asking where the stairs are.
+#[test]
+fn the_walls_leave_the_stairs_free() {
+    let met = |stone: &Stone| {
+        let solids = solid_parts(stone);
+        let mut list = Vec::new();
+        for stair in terrain::stairs() {
+            for i in 0..400 {
+                let share = (f64::from(i / 10) + 0.5) / 40.0;
+                let [left, right] = stair.reach(share);
+                let part = (f64::from(i % 10) + 0.5) / 10.0;
+                let p = stair.place(share * stair.length(), left + (right - left) * part);
+                let over = stair.tread(p) as f32 + 0.25;
+                let p = DVec2::from_array(p);
+                if solids
+                    .iter()
+                    .any(|(plan, y)| y[1] > over && within(plan, p))
+                {
+                    list.push(p);
+                }
+            }
+        }
+        list
+    };
+    let list = met(&city(0.0, terrain::stairs()).1);
+    assert!(list.is_empty(), "{list:.2?}");
+    let list = met(&city(0.0, &[]).1);
+    assert!(list.len() > 4, "{list:.2?}");
 }
 
 /// How little there is over the field along the walls, where the fall is a metre or more
@@ -571,7 +665,7 @@ fn least(walls: &[TerraceWall], stone: &Stone) -> [f32; 2] {
 /// The highest jump on a street that is nearly level comes 1.28 m up.
 #[test]
 fn no_wall_of_the_city_is_too_low() {
-    let (walls, stone) = city(0.0);
+    let (walls, stone) = city(0.0, terrain::stairs());
     let [parapet, kerb] = least(&walls, &stone);
     eprintln!(
         "TERRACE_CITY walls={} buttresses={} kerbs={} solids={} least={parapet:.3}/{kerb:.3}",
@@ -585,7 +679,7 @@ fn no_wall_of_the_city_is_too_low() {
     );
     assert!(parapet > 1.28 && kerb > 0.0, "{parapet} {kerb}");
     // Those for lower ground are.
-    let (walls, stone) = city(0.3);
+    let (walls, stone) = city(0.3, terrain::stairs());
     let [parapet, kerb] = least(&walls, &stone);
     assert!(parapet < 1.28 && kerb < 0.0, "{parapet} {kerb}");
 }
@@ -594,7 +688,7 @@ fn no_wall_of_the_city_is_too_low() {
 /// one by one.
 fn the_grid_finds_the_walls(bodies: usize) {
     let mut world = crate::city::built_collision_world();
-    let (_, stone) = city(0.0);
+    let (_, stone) = city(0.0, terrain::stairs());
     for solid in stone.floors.iter().chain(&stone.solids) {
         stop(&mut world, solid);
     }

@@ -160,6 +160,9 @@ fn a_stair_tells_its_corners_and_its_treads() {
     assert_eq!(stair.local([9.5, 6.0]), [1.0, 0.5]);
     assert!(stair.holds([10.9, 7.9]) && !stair.holds([11.1, 7.9]));
     assert!(!stair.holds([10.0, 4.9]) && !stair.holds([10.0, 8.1]));
+    // Two centimetres past either end, but not to a side.
+    assert!(stair.holds([10.0, 4.985]) && stair.holds([10.0, 8.015]));
+    assert!(!stair.holds([10.0, 4.975]) && !stair.holds([11.015, 6.0]));
     // Half a tread at the foot, two whole ones and half a tread at the head.
     for (z, y) in [
         (5.0, 1.1),
@@ -220,6 +223,30 @@ fn the_stairs_go_from_street_to_street() {
     );
 }
 
+/// The street in the joint between a high flight and its landing is three metres lower.
+#[test]
+fn nobody_finds_the_street_between_a_flight_and_its_landing() {
+    let pairs = stairs().windows(2).filter(|pair| pair[1].steps == 0);
+    let mut joints = 0;
+    for pair in pairs {
+        let (flight, landing) = (&pair[0], &pair[1]);
+        let top = landing.at(0.0, 0.0);
+        assert!(top - sample(landing.foot)[0] > 2.0, "{landing:?}");
+        let [left, right] = flight.sides[1];
+        for i in 0..=20 {
+            let side = left + (right - left) * (0.01 + 0.049 * f64::from(i));
+            for k in -10..=60 {
+                let p = flight.place(flight.length() + f64::from(k) * 0.001, side);
+                let on = stairs().iter().find(|stair| stair.holds(p));
+                let stone = on.unwrap_or_else(|| panic!("open at {p:?}"));
+                assert!((stone.tread(p) - top).abs() < 0.01, "{p:?} {top}");
+            }
+        }
+        joints += 1;
+    }
+    assert_eq!(joints, 4);
+}
+
 /// How often a line goes through a stair or a landing from side to side.
 fn through(lines: &[Vec<Xz>]) -> usize {
     let crossed = |stair: &Stair| {
@@ -253,13 +280,14 @@ fn no_wall_stands_in_a_stair() {
 #[test]
 fn the_slopes_are_those_of_the_heights() {
     let step = 0.0001;
+    // Each in the middle of its square metre, which reads one net.
     for at in [
-        [-391.0, -105.0],
-        [-160.0, 96.0],
-        [200.0, -300.0],
-        [295.0, -255.0],
-        [-52.0, 248.0],
-        [-250.0, 150.0],
+        [-390.5, -104.5],
+        [-159.5, 96.5],
+        [200.5, -299.5],
+        [295.5, -254.5],
+        [-51.5, 248.5],
+        [-249.5, 150.5],
     ] {
         let slopes = sample(at);
         for axis in 0..2 {
@@ -272,4 +300,10 @@ fn the_slopes_are_those_of_the_heights() {
             assert!((measured - slope).abs() < 1e-7, "{at:?} {measured} {slope}");
         }
     }
+    // Control: two nets can meet between two squares. The ground is as good as whole
+    // there, but a slope measured across the joint would be another one.
+    let [before, after] = [-step, step].map(|off| sample([-52.0, 248.0 + off])[0]);
+    let slope = sample([-52.0, 248.0])[2];
+    assert!((after - before).abs() < 0.001, "{before} {after}");
+    assert!(((after - before) / (2.0 * step) - slope).abs() > 0.1);
 }
