@@ -816,6 +816,7 @@ fn the_agreed_rebuilds_on_a_leave_three_houses_to_split() {
         open_doorway(&p, &f).unwrap_or_else(|e| panic!("{id} {e}"));
         done.push((id, new.landing_y - new.datum_y, high, -low));
     }
+    left.sort_unstable();
     assert_eq!(
         left,
         [
