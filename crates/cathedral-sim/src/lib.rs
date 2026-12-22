@@ -12,7 +12,6 @@
 
 pub mod actions;
 pub mod agreements;
-pub mod animal_support;
 pub mod appearance;
 pub mod areas;
 pub mod attention;
@@ -64,7 +63,6 @@ pub mod terrain;
 pub mod things;
 pub mod traits;
 pub mod weather;
-pub mod weather_support;
 pub mod world;
 
 pub use actions::{apply_action, apply_action_at};
