@@ -274,36 +274,50 @@ impl Place<'_> {
             .map(|(bank, z)| frame(bank, z))
             .filter(|[lo, _]| west(lo.x) == west(x0))
             .collect();
-        // Neighbouring lanes are cut at the same places.
+        let cut = |from: f32, to: f32, mut stops: Vec<f32>| {
+            stops.retain(|at| from + 0.01 < *at && *at < to - 0.01);
+            stops.extend([from, to]);
+            stops.sort_by(f32::total_cmp);
+            stops.dedup();
+            stops
+        };
+        // Neighbouring lanes are cut at the same places. A lane beside a frame
+        // is cut along the side of it from end to end. A flag that is whole
+        // there would not meet the two halves of the next one, since the bank
+        // bends under them.
         let first = (z0 / FLAG_M).floor() as i32 + 1;
-        let mut stops: Vec<f32> = (first..)
+        let mut along: Vec<f32> = (first..)
             .map(|i| i as f32 * FLAG_M)
             .take_while(|z| *z < z1)
             .collect();
-        stops.extend(frames.iter().flat_map(|[lo, hi]| [lo.y, hi.y]));
-        stops.retain(|z| z0 + 0.01 < *z && *z < z1 - 0.01);
-        stops.extend([z0, z1]);
-        stops.sort_by(f32::total_cmp);
-        stops.dedup();
-        for z in stops.windows(2) {
-            let middle = (z[0] + z[1]) * 0.5;
-            let hatch = frames
-                .iter()
-                .find(|[lo, hi]| lo.y < middle && middle < hi.y);
-            let parts = match hatch {
-                Some([lo, hi]) => vec![[x0, x1.min(lo.x)], [x0.max(hi.x), x1]],
-                None => vec![[x0, x1]],
-            };
-            for [x0, x1] in parts.into_iter().filter(|[x0, x1]| x1 - x0 > 0.01) {
-                moved(
+        along.extend(frames.iter().flat_map(|[lo, hi]| [lo.y, hi.y]));
+        let across = frames.iter().flat_map(|[lo, hi]| [lo.x, hi.x]).collect();
+        let (along, across) = (cut(z0, z1, along), cut(x0, x1, across));
+        for z in along.windows(2) {
+            for x in across.windows(2) {
+                let middle = Vec2::new(x[0] + x[1], z[0] + z[1]) * 0.5;
+                let within =
+                    |[lo, hi]: &[Vec2; 2]| lo.cmplt(middle).all() && middle.cmplt(*hi).all();
+                if frames.iter().any(within) {
+                    continue;
+                }
+                // A slab is made from its middle and half its size, which in f32
+                // can leave a hair between two of them. Here they share corners.
+                let end = |ends: &[f32], v: f32| {
+                    let [a, b] = [ends[0], ends[1]];
+                    if v - a < b - v { a } else { b }
+                };
+                placed(
                     [&mut stone.margin],
-                    |[stone]| add_margin_slab(stone, [x0, z[0], x1, z[1]]),
+                    |[stone]| add_margin_slab(stone, [x[0], z[0], x[1], z[1]]),
                     |p| {
-                        if p.y > 0.0 {
-                            p.y - CUT_STEP_M + self.bank(p.x, p.z)
+                        let [x, z] = [end(x, p.x), end(z, p.z)];
+                        let y = if p.y > 0.0 {
+                            p.y - CUT_STEP_M + self.bank(x, z)
                         } else {
-                            p.y + self.street(p.x, p.z)
-                        }
+                            p.y + self.street(x, z)
+                        };
+                        Vec3::new(x, y, z)
                     },
                 );
             }
