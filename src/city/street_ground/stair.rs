@@ -180,7 +180,7 @@ impl Heights<'_> {
 
 /// One stone along the street: its reach there and to the side. `y` gives the
 /// height of a corner, from its place and whether it is at the top. The box
-/// is `tall` before it is moved, which only the texture shows.
+/// is `tall` before it is moved.
 fn stone(
     mesh: &mut MeshData,
     axis: &Axis,

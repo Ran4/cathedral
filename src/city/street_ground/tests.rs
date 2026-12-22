@@ -680,6 +680,37 @@ fn the_stone_of_the_cut_follows_the_street() {
                 "the old frame was {sunk} below a flag at {a:?}"
             );
         }
+        // The pattern on an upright edge is as tall as the edge. The frames are
+        // drawn about four times as tall as they are made.
+        let mut framed = 0;
+        for mesh in [
+            &stone.margin,
+            &stone.kerbstones,
+            &stone.markings,
+            &stone.furniture,
+            &stone.hatch_leaves,
+            &stone.ironwork,
+        ] {
+            let uvs = mesh.uvs.chunks_exact(4);
+            for (face, uvs) in mesh.positions.chunks_exact(4).zip(uvs) {
+                for i in 0..4 {
+                    let k = (i + 1) % 4;
+                    let [a, b] = [i, k].map(|i| Vec3::from_array(face[i]));
+                    if a.xz() != b.xz() {
+                        continue;
+                    }
+                    let tall = (a.y - b.y).abs();
+                    let pattern = (uvs[i][0] - uvs[k][0]).hypot(uvs[i][1] - uvs[k][1]) * 2.4;
+                    assert!((pattern - tall).abs() < 1e-3, "{pattern} on {tall} at {a}");
+                    let corner = |z: f32| ((a.z - z).abs() - 1.0).abs() < 1e-3;
+                    if tall > 0.1 && furniture(CutProp::CellarHatch).any(|(_, z)| corner(z)) {
+                        framed += usize::from(std::ptr::eq(mesh, &stone.furniture));
+                    }
+                }
+            }
+        }
+        // Each of the four corners of a frame belongs to two sides.
+        assert_eq!(framed, 7 * 4 * 2);
         eprintln!("T1B_HATCHES {model:?} frame over the flags {lips:.4?}");
         assert!(lips[0] > 0.0295 && lips[1] < 0.11, "{lips:?}");
     }
