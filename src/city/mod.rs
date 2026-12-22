@@ -13,8 +13,6 @@ mod cats;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
-#[cfg(test)]
-mod fixture_support;
 mod footings;
 #[cfg(test)]
 mod foundations;
