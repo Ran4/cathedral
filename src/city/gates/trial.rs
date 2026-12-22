@@ -59,13 +59,10 @@ pub(in crate::city) fn read(world: &mut World, propagated: bool) -> GateState {
     let closed = view.closed;
     let clock = *world.resource::<WorldClockState>();
     assert!(clock.present);
+    // The picture host may choose another hour, never another position.
     assert_eq!(
-        clock.office,
-        if closed {
-            Office::Watch
-        } else {
-            Office::HighWick
-        }
+        GatePosition::at_office(clock.office) == GatePosition::Closed,
+        closed
     );
     let runtime = world.resource::<GateRuntime>();
     assert!(runtime.initialized);

@@ -52,7 +52,7 @@ impl Props {
         local: f32,
     ) -> f32 {
         let xz = at.to_array().map(f64::from);
-        let (node, mount) = if let Some(row) = view.house(id) {
+        let (node, mount) = if view.house(id).is_some() {
             let address = view.nav.door(id).unwrap();
             assert_eq!(edge, address.edge);
             (

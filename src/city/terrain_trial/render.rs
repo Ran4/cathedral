@@ -222,7 +222,73 @@ fn masonry(delivery: &Delivery) -> MeshData {
     stone
 }
 
+/// Just under the old soil.
+const FOOT: f32 = -0.06;
+
+/// Raised paving shows what the flat paving never had to: its open edges.
+/// Close them down to the old ground, so the end of the trial reads as an end
+/// and not as a floating sheet. Drawn only, and nothing on the flat control.
+fn edges(site: &Site) -> MeshData {
+    let mut stone = MeshData::default();
+    if site.profile == cathedral_sim::terrain::Profile::Flat {
+        return stone;
+    }
+    let mut close = |a: Vec3, b: Vec3| {
+        if a.y.max(b.y) <= FOOT || a.xz() == b.xz() {
+            return;
+        }
+        let along = (b.xz() - a.xz()).normalize();
+        let [low_a, low_b] = [a, b].map(|v| Vec3::new(v.x, FOOT, v.z));
+        for triangle in [[a, b, low_b], [a, low_b, low_a]] {
+            stone.triangle(
+                triangle,
+                triangle.map(|v| Vec2::new(along.dot(v.xz()), v.y) / 2.),
+                false,
+            );
+        }
+    };
+    for chain in site.street.boundaries() {
+        if !matches!(chain.kind, EdgeKind::Limit | EdgeKind::Hole) {
+            continue;
+        }
+        for pair in chain.corners.windows(2) {
+            let [a, b] =
+                [pair[0], pair[1]].map(|i| Vec3::from_array(site.street.vertices()[i as usize]));
+            close(a, b);
+        }
+    }
+    let [lo, hi] = site.plate;
+    let y = plate_y(site);
+    let ring = [
+        Vec3::new(lo.x, y, lo.y),
+        Vec3::new(hi.x, y, lo.y),
+        Vec3::new(hi.x, y, hi.y),
+        Vec3::new(lo.x, y, hi.y),
+    ];
+    for i in 0..4 {
+        close(ring[i], ring[(i + 1) % 4]);
+    }
+    stone
+}
+
+/// The old soil's depth below the paving, under the raised gate as well.
+fn plate_y(site: &Site) -> f32 {
+    site.gate.bottom_y - 0.035
+}
+
 impl View {
+    /// The gate, its towers and its fixtures share one raised plate, but only
+    /// the lane through it is measured for walking. Draw the rest as soil.
+    fn plate(&self) -> MeshData {
+        let mut soil = MeshData::default();
+        let site = self.site();
+        if site.profile != cathedral_sim::terrain::Profile::Flat {
+            let [lo, hi] = site.plate;
+            city::add_surface_quad(&mut soil, lo.x, hi.x, lo.y, hi.y, plate_y(site), 9.);
+            self.mask.trim(&mut soil, 9.);
+        }
+        soil
+    }
     pub(in crate::city) fn trim_soil(&self, soil: &mut MeshData) {
         let cut = self.mask.trim(soil, 9.);
         eprintln!("M2_MASK ground={} old_removed={} m2", self.mask.area, cut);
@@ -253,7 +319,7 @@ impl View {
         assert_eq!(drawn, data.site.street.triangles().len());
         let stone = masonry(data);
         eprintln!(
-            "M2_VIEW_TOP {:?} triangles={drawn} stone={} houses={} limits=open",
+            "M2_VIEW_TOP {:?} triangles={drawn} stone={} houses={}",
             data.site.profile,
             stone.indices.len() / 3,
             data.houses().count()
@@ -265,6 +331,22 @@ impl View {
             stone,
             "River house foundations",
         );
+        let (edges, plate) = (edges(&data.site), self.plate());
+        eprintln!(
+            "M2_VIEW_EDGE {:?} drawn_only edges={} plate={}",
+            data.site.profile,
+            edges.indices.len() / 3,
+            plate.indices.len() / 3
+        );
+        // An empty batch is nothing to spawn on the flat control.
+        if !plate.indices.is_empty() {
+            for (material, batch, name) in [
+                (&materials.fieldstone, edges, "River raised edges"),
+                (&materials.ground, plate, "River Gate display plate"),
+            ] {
+                city::spawn_batch(commands, meshes, material, batch, name);
+            }
+        }
     }
 }
 
@@ -332,6 +414,27 @@ fn old_ground_is_removed_only_inside_the_display_perimeter() {
         assert!((dry_removed - 495.330173).abs() < roundoff);
         assert!((stone_removed + dry_removed - 2438.349276).abs() < roundoff);
         assert_eq!(walls.indices.is_empty(), profile == Profile::Flat);
+        // Every open edge is closed down to one foot, and the gate's plate
+        // never lies over the measured paving.
+        let (skirt, plate) = (edges(&data.site), view.plate());
+        assert_eq!(skirt.indices.is_empty(), profile == Profile::Flat);
+        assert_eq!(plate.indices.is_empty(), profile == Profile::Flat);
+        let feet = skirt.positions.iter().filter(|v| v[1] == FOOT).count();
+        assert_eq!(feet * 2, skirt.positions.len());
+        let covering: f64 = plate
+            .indices
+            .chunks_exact(3)
+            .map(|t| {
+                let p = [t[0], t[1], t[2]].map(|i| {
+                    let [x, _, z] = plate.positions[i as usize];
+                    [f64::from(x), f64::from(z)]
+                });
+                let middle = [0, 1].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.);
+                let hit = data.site.street.point_on(super::STREET, middle);
+                hit.map_or(0., |_| area(p))
+            })
+            .sum();
+        assert!(covering < roundoff, "plate over paving: {covering} m2");
         for mesh in [&soil, &stone, &dry] {
             assert_eq!(mesh.positions.len(), mesh.uvs.len());
             assert!(mesh.positions.iter().flatten().all(|v| v.is_finite()));

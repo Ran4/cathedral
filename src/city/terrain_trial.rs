@@ -111,6 +111,8 @@ pub(crate) struct Site {
     pub street: StreetSurface,
     pub shells: Vec<Shell>,
     pub gate: w::Barrier,
+    /// The gate's level plate, towers included, as its two extreme corners.
+    pub plate: [Vec2; 2],
     pub store: w::SolidFit,
     pub balcony: [Vec3; 2],
     pub balcony_lift: f32,
@@ -239,11 +241,20 @@ fn assemble_for(profile: Profile, nav: &NavData, scope: Scope, with_1043: bool) 
             bottom: gate.bottom_y,
         });
     }
+    let ring = river
+        .seat
+        .ring_xz
+        .map(|[x, z]| Vec2::new(x as f32, z as f32));
+    let plate = [
+        ring.into_iter().fold(Vec2::INFINITY, Vec2::min),
+        ring.into_iter().fold(Vec2::NEG_INFINITY, Vec2::max),
+    ];
     let site = Site {
         scope,
         street,
         shells,
         gate,
+        plate,
         store,
         balcony,
         balcony_lift,
@@ -276,6 +287,11 @@ pub(crate) struct Settled(pub GateState);
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SettleGate;
+
+/// The hour now in the sky, for the picture table.
+pub(crate) fn clock_of(world: &World) -> f64 {
+    world.resource::<WorldClockState>().fraction * 24.
+}
 
 pub(crate) fn read_gate(world: &mut World) -> GateState {
     gates::trial::read(world, true)
@@ -345,19 +361,90 @@ fn the_real_gate_and_bar_have_settled_before_movement_and_survive_update() {
     }
 }
 
+// The whole of build_city around each profile, with the real houses, props,
+// lines, doors and gate. Every seat it cannot find is a panic in there.
+fn whole_city(profile: Profile, closed: bool) {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        bevy::transform::TransformPlugin,
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<Image>()
+    .init_asset::<StandardMaterial>()
+    .init_asset::<crate::materials::WindowGlassMaterial>()
+    .init_resource::<crate::controller::CollisionWorld>()
+    .init_resource::<gates::GateRuntime>()
+    .add_message::<SoundscapeCue>()
+    .add_systems(Startup, super::build_city)
+    .add_systems(Update, gates::animate_gate_mechanisms);
+    let view = View::new(profile, closed);
+    let lift = view.site().gate.bottom_y;
+    view.install(&mut app);
+    app.update();
+    let first = app.world().resource::<Settled>().0;
+    app.update();
+    let now = read_gate(app.world_mut());
+    assert_eq!(first, now);
+    assert_eq!(now.blocked, closed);
+    // The fire stands on the same paving as the gate, and only this one moved.
+    let world = app.world_mut();
+    let fires = world
+        .query::<(&Name, &Transform)>()
+        .iter(world)
+        .filter(|(name, _)| name.as_str().ends_with("Gate fire"))
+        .map(|(name, at)| (name.to_string(), at.translation.y))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(fires["River Gate fire"], fires["Stone Gate fire"] + lift);
+    eprintln!("M2_CITY {profile:?} closed={closed} gate={now:?} fires={fires:?}");
+}
+
+#[test]
+fn the_whole_city_builds_on_the_flat_control() {
+    whole_city(Profile::Flat, false);
+}
+
+#[test]
+fn the_whole_city_builds_on_the_main_proposal() {
+    whole_city(Profile::A, false);
+}
+
+#[test]
+fn the_whole_city_builds_on_the_steep_comparison() {
+    whole_city(Profile::B, true);
+}
+
 fn clock_for(closed: bool) -> WorldClockState {
+    clock_at(closed, None)
+}
+
+/// The trial's fixed clock, or another hour of the same day with the gate in
+/// the same position. Only the light may differ.
+pub(crate) fn clock_at(closed: bool, hour: Option<f64>) -> WorldClockState {
     let initial = if closed {
         Office::Watch
     } else {
         Office::HighWick
     };
     let source = WorldClock::new(3600., initial, 1, 0.05);
-    let now = source.at(0.);
+    let seconds = hour.map_or(0., |hour| {
+        (hour / 24. - initial.start_fraction()) * source.seconds_per_day()
+    });
+    let now = source.at(seconds);
+    assert_eq!(
+        closed,
+        matches!(
+            now.office,
+            Office::Snuffing | Office::Watch | Office::Kindling
+        ),
+        "{hour:?} moves the gate"
+    );
     WorldClockState {
         present: true,
         day: now.day,
         fraction: now.fraction,
-        brightness: source.brightness(0.),
+        brightness: source.brightness(seconds),
         weekday: now.weekday,
         office: now.office,
         ..default()
