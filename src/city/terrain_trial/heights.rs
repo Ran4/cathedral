@@ -29,9 +29,9 @@ pub(super) struct Heights {
     field: Terrain,
     /// Only for pictures of a steeper town. The lifts have it already.
     hill: Option<Hill>,
-    lifts: BTreeMap<String, f32>,
+    lifts: BTreeMap<String, f64>,
     /// The landing outside each street door, above its shell. Empty when flat.
-    landings: BTreeMap<String, f32>,
+    landings: BTreeMap<String, f64>,
     /// The street ground with all its landings. Only a whole town has it.
     land: Option<&'static Land>,
 }
@@ -87,7 +87,7 @@ impl Heights {
                 None => city::polygon_center(ring),
             };
             let rise = hill.at(at.to_array().map(f64::from))[0];
-            *self.lifts.get_mut(&building.id).unwrap() += rise;
+            *self.lifts.get_mut(&building.id).unwrap() += f64::from(rise);
         }
         self.hill = Some(hill);
     }
@@ -107,10 +107,8 @@ impl Heights {
     }
 
     pub(super) fn lift(&self, id: &str) -> f32 {
-        *self
-            .lifts
-            .get(id)
-            .unwrap_or_else(|| panic!("{id} has no lift"))
+        let lift = self.lifts.get(id);
+        *lift.unwrap_or_else(|| panic!("{id} has no lift")) as f32
     }
 
     /// Height and slope. Beyond the terrain the land keeps the height of the
@@ -172,7 +170,7 @@ fn names(profile: Profile) -> [&'static str; 2] {
     }
 }
 
-fn landings(profile: Profile, text: &str) -> BTreeMap<String, f32> {
+fn landings(profile: Profile, text: &str) -> BTreeMap<String, f64> {
     match profile {
         Profile::Flat => BTreeMap::new(),
         _ => column(text, names(profile)[1], LANDINGS),
@@ -266,7 +264,7 @@ impl View {
     /// The landing outside a street door, above the shell of its house. The
     /// flat control has none.
     pub(crate) fn town_landing(&self, id: &str) -> Option<f32> {
-        self.heights.landings.get(id).copied()
+        self.heights.landings.get(id).map(|&y| y as f32)
     }
 
     /// The Lanthorn stands on one level, floor and towers alike.

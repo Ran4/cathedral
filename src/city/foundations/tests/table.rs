@@ -55,3 +55,14 @@ fn a_table_with_a_house_twice_or_without_a_floor_is_refused() {
         assert!(refused(wrong), "{wrong}");
     }
 }
+
+/// These two landings of proposal A share a level, though the houses do not. Read in f32
+/// they were one step apart, and the street builder refuses that.
+#[test]
+fn two_landings_that_touch_get_the_very_same_level() {
+    let table = "hus\tA\nomb_i0310\t13.328465\nomb_i0446\t13.388752\n";
+    let steps = "hus\tA\nomb_i0310\t0.000000\nomb_i0446\t-0.060287\n";
+    let places = places(&column(table, "A", FLOORS), &column(steps, "A", LANDINGS));
+    let [a, b] = ["omb_i0310", "omb_i0446"].map(|id| places[id].landing_y());
+    assert_eq!(a, b);
+}
