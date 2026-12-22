@@ -189,7 +189,7 @@ fn a_stair_tells_its_corners_and_its_treads() {
 }
 
 /// Every step is one that people walk up, and both ends of a flight meet the street,
-/// or a landing that does.
+/// or a landing that does. One goes up to the side of another.
 #[test]
 fn the_stairs_go_from_street_to_street() {
     let (mut climbs, mut worst) = (0.0, [0.0_f64; 2]);
@@ -205,10 +205,11 @@ fn the_stairs_go_from_street_to_street() {
         assert!((0.08..=0.175).contains(&rise), "{stair:?} rises {rise}");
         assert!((0.27..=0.50).contains(&deep), "{stair:?} is {deep} deep");
         climbs += head - foot;
-        for (along, y) in [(-0.05, foot), (stair.length() + 0.05, head)] {
-            let p = stair.place(along, 0.0);
-            let landing = landings.iter().find(|landing| landing.holds(p));
-            let there = landing.map_or_else(|| sample(p)[0], |landing| landing.at(0.0, 0.0));
+        for (along, out, y) in [(0.0, -0.05, foot), (stair.length(), 0.05, head)] {
+            let p = stair.place(along + out, 0.0);
+            let beyond = stair.place(along + 3.0 * out, 0.0);
+            let landing = stairs().iter().find(|other| other.holds(beyond));
+            let there = landing.map_or_else(|| sample(p)[0], |landing| landing.tread(beyond));
             let off = (there - y).abs();
             // The level place under the Three-Curb, which the city adds, moves the
             // street at the foot of one of them.
@@ -280,13 +281,14 @@ fn no_wall_stands_in_a_stair() {
 #[test]
 fn the_slopes_are_those_of_the_heights() {
     let step = 0.0001;
+    // Each in the middle of its square metre, which reads one net.
     for at in [
-        [-391.0, -105.0],
-        [-160.0, 96.0],
-        [200.0, -300.0],
-        [295.0, -255.0],
-        [-52.0, 248.0],
-        [-250.0, 150.0],
+        [-390.5, -104.5],
+        [-159.5, 96.5],
+        [200.5, -299.5],
+        [295.5, -254.5],
+        [-51.5, 248.5],
+        [-249.5, 150.5],
     ] {
         let slopes = sample(at);
         for axis in 0..2 {
@@ -299,4 +301,10 @@ fn the_slopes_are_those_of_the_heights() {
             assert!((measured - slope).abs() < 1e-7, "{at:?} {measured} {slope}");
         }
     }
+    // Control: two nets can meet between two squares. The ground is as good as whole
+    // there, but a slope measured across the joint would be another one.
+    let [before, after] = [-step, step].map(|off| sample([-52.0, 248.0 + off])[0]);
+    let slope = sample([-52.0, 248.0])[2];
+    assert!((after - before).abs() < 0.001, "{before} {after}");
+    assert!(((after - before) / (2.0 * step) - slope).abs() > 0.1);
 }

@@ -158,9 +158,9 @@ fn the_clock_requests_opening_even_when_nobody_is_within_six_metres() {
 
 #[test]
 fn stone_leaves_and_barrier_work_at_the_height_of_their_own_gate() {
-    let stone = prepare(Gate::Stone, Model::A).gates[0].place();
+    let stone = prepare(Gate::Stone, Model::City).gates[0].place();
     let gear = stone.barrier.unwrap();
-    assert_eq!(gear.bottom_y, 11.);
+    close(gear.bottom_y.into(), 11.000206);
     let mut app = rig();
     app.add_systems(PostStartup, move |mut commands: Commands| {
         commands.queue(move |world: &mut World| stand::hang(world, gear));

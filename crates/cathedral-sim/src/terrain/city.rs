@@ -65,6 +65,31 @@ pub fn stairs() -> &'static [Stair] {
     &STAIRS
 }
 
+/// The rows of stone beside the stairs.
+pub fn shoulders() -> &'static [Shoulder] {
+    static SHOULDERS: LazyLock<Vec<Shoulder>> = LazyLock::new(|| {
+        let rows = include_str!("shoulders.tsv").lines().skip(1);
+        rows.map(Shoulder::read).collect()
+    });
+    &SHOULDERS
+}
+
+/// The top of the stone at a place, if a stair or a row beside one is there.
+pub fn stone(at: Xz) -> Option<f64> {
+    let stair = stairs().iter().find(|stair| stair.holds(at));
+    let row = || shoulders().iter().find(|row| row.holds(at));
+    stair
+        .map(|stair| stair.tread(at))
+        .or_else(|| row().map(|row| row.height(at)))
+}
+
+fn numbers(line: &str) -> impl FnMut() -> f64 {
+    let mut row = line
+        .split('\t')
+        .map(|v| v.parse::<f64>().expect("a number"));
+    move || row.next().expect("a number in every column")
+}
+
 /// One straight flight, or a landing beside one. A landing has no steps.
 ///
 /// The street meets the slope that goes through the middle of every tread. So half
@@ -87,10 +112,7 @@ pub struct Stair {
 
 impl Stair {
     fn read(line: &str) -> Self {
-        let mut row = line
-            .split('\t')
-            .map(|v| v.parse::<f64>().expect("a number"));
-        let mut next = || row.next().expect("thirteen columns");
+        let mut next = numbers(line);
         Self {
             foot: [next(), next()],
             head: [next(), next()],
@@ -157,6 +179,52 @@ impl Stair {
         let steps = f64::from(self.steps.max(1));
         let step = (along / self.length() * steps + 0.5).floor();
         self.at(step.clamp(0.0, steps) / steps, side)
+    }
+}
+
+/// A row of stones from the side of a stair to the wall or the house beside it, or in a
+/// corner where the street would be as steep. They lie on the street, and every one of
+/// them is level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shoulder {
+    /// Its corners in the order of `Stair::outline`: on the left where it begins and where
+    /// it ends, then on the right the end and the beginning. It begins and ends straight
+    /// across.
+    pub outline: [Xz; 4],
+    /// The slope through the middle of the stones, where the row begins and where it ends.
+    pub tops: [f64; 2],
+    pub stones: u32,
+}
+
+impl Shoulder {
+    fn read(line: &str) -> Self {
+        let mut next = numbers(line);
+        Self {
+            outline: std::array::from_fn(|_| [next(), next()]),
+            tops: [next(), next()],
+            stones: next() as u32,
+        }
+    }
+
+    pub fn holds(&self, p: Xz) -> bool {
+        (0..4).all(|i| {
+            let (a, b) = (self.outline[i], self.outline[(i + 1) % 4]);
+            (b[0] - a[0]) * (p[1] - a[1]) >= (b[1] - a[1]) * (p[0] - a[0])
+        })
+    }
+
+    /// The top of one of the stones, counted from the beginning.
+    pub fn top(&self, stone: u32) -> f64 {
+        let share = (f64::from(stone) + 0.5) / f64::from(self.stones);
+        self.tops[0] + (self.tops[1] - self.tops[0]) * share
+    }
+
+    /// The top of the stone under a place in the row.
+    pub fn height(&self, p: Xz) -> f64 {
+        let [a, b, _, d] = self.outline;
+        let along = |p: Xz| (p[0] - a[0]) * (d[1] - a[1]) - (p[1] - a[1]) * (d[0] - a[0]);
+        let stone = (along(p) / along(b) * f64::from(self.stones)).max(0.0) as u32;
+        self.top(stone.min(self.stones - 1))
     }
 }
 

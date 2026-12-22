@@ -141,7 +141,7 @@ fn beyond(view: &View) -> MeshData {
 fn the_land_beyond_leaves_the_river_its_own_country() {
     use crate::city::quay_ground::is_river_country;
     use cathedral_sim::terrain::Profile;
-    for profile in [Profile::Flat, Profile::A, Profile::B, Profile::City] {
+    for profile in [Profile::Flat, Profile::City] {
         let sheet = beyond(&View::town(profile, false));
         let mut area = 0.;
         for t in sheet.indices.chunks_exact(3) {

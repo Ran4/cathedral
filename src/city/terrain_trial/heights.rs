@@ -8,7 +8,7 @@
 use super::{Profile, Terrain, View, land::Land};
 use crate::city::{
     self, CUT_STEP_M, CityMaterials,
-    foundations::{FLOORS, LANDINGS, TERRACED, column, places},
+    foundations::{FLOORS, LANDINGS, TERRACED, column, places, terraced_ground},
     plan,
     street_ground::{self, StreetGround},
     wall_ground::stand::{River, river},
@@ -38,12 +38,13 @@ pub(super) struct Heights {
 }
 
 impl Heights {
-    /// Every building in the plan has a row, and no row is left over. The tables of A
-    /// and B are input, so a house there can move without a new build.
+    /// Every building in the plan has a row, and no row is left over. The level city takes
+    /// the houses from the table of the terraced one, but none of its heights. The tables
+    /// of A and B are input, so a house there can move without a new build.
     fn load(profile: Profile, river: &River) -> Self {
         static LANDS: [OnceLock<Land>; 4] = [const { OnceLock::new() }; 4];
         let tables = ["lyft.tsv", "dorrar.tsv"].map(|name| match profile {
-            Profile::City => TERRACED.to_owned(),
+            Profile::Flat | Profile::City => TERRACED.to_owned(),
             #[cfg(test)]
             _ => crate::terrain_trial::input::data(name),
             #[cfg(not(test))]
@@ -107,14 +108,13 @@ fn sample(field: Terrain, at: Vec2) -> [f32; 3] {
 /// trial steps if they are asked for. No height is part of it, so every profile
 /// has the same one but the terraced city, whose streets end at its walls.
 pub(super) fn streets(profile: Profile) -> &'static StreetGround {
-    static STREETS: [OnceLock<StreetGround>; 2] = [const { OnceLock::new() }; 2];
-    let terraced = profile == Profile::City;
-    STREETS[usize::from(terraced)].get_or_init(|| {
+    static STREETS: OnceLock<StreetGround> = OnceLock::new();
+    if profile == Profile::City {
+        return terraced_ground();
+    }
+    STREETS.get_or_init(|| {
         let (city, land) = (plan::load(), SupportId(3));
         let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-        if terraced {
-            return StreetGround::terraced(&city, land, ramps, &[]).unwrap();
-        }
         #[cfg(test)]
         if let Some(which) = crate::terrain_trial::input::steps() {
             let steps = SupportId(28);
@@ -138,9 +138,9 @@ fn in_the_church(at: Vec2) -> bool {
 /// but every house of it is in the table.
 fn names(profile: Profile) -> [&'static str; 2] {
     match profile {
-        Profile::Flat | Profile::A => ["A"; 2],
+        Profile::A => ["A"; 2],
         Profile::B => ["B"; 2],
-        Profile::City => ["floor", "landing"],
+        Profile::Flat | Profile::City => ["floor", "landing"],
     }
 }
 
@@ -203,15 +203,11 @@ impl View {
     /// of the church. `None` in every other house, in a wall and beyond the plan.
     #[allow(dead_code)] // The game asks when it stands on the terraces.
     pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
-        let p = at.to_array().map(f64::from);
-        let mut stairs = match self.profile {
-            Profile::City => cathedral_sim::terrain::stairs().iter(),
-            _ => [].iter(),
+        let stone = match self.profile {
+            Profile::City => cathedral_sim::terrain::stone(at.to_array().map(f64::from)),
+            _ => None,
         };
-        if let Some(stair) = stairs.find(|stair| stair.holds(p)) {
-            return Some(stair.tread(p) as f32);
-        }
-        self.stands()(at)
+        stone.map(|y| y as f32).or_else(|| self.stands()(at))
     }
 
     /// The same without the stairs, for whoever has no view at hand.
