@@ -29,6 +29,11 @@ const FILL_M: f32 = 2.;
 /// The surface has a hole for every house. The soil in there lies this much
 /// lower, clear of the landings outside.
 const UNDER_HOUSES_M: f32 = 1.;
+/// Where the bank of the Cut rises, the paving gives up this much of its
+/// height. It is then below the flags and below the treads of the water
+/// stairs, which are level with the ground at their upper edge. The soil is
+/// still lower.
+const UNDER_STONE_M: f64 = 0.04;
 
 pub(super) struct Land {
     surface: StreetSurface,
@@ -140,34 +145,23 @@ impl Land {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter().flat_map(move |id| {
+        ids.into_iter().map(move |id| {
             let ground = self.corners(id);
             let mut piece = ground.to_vec();
             for k in 0..3 {
                 let (a, b) = (paving[k], paving[(k + 1) % 3]);
                 piece = split(piece, |p| -side * turn([a, b, p])).0;
             }
-            // The slope in front of a water stair lies in the cartway itself,
-            // as far as the line of the kerb.
-            let past = |side: f64| {
-                move |p: Point| {
-                    side * (p[0] - f64::from(CUT_CENTRE_X)) - f64::from(CUT_KERB_OFFSET_M)
-                }
-            };
-            let (piece, west) = split(piece, past(-1.));
-            let (cartway, east) = split(piece, past(1.));
-            let vertices = self.surface.vertices();
-            let corners = self.surface.triangles()[id as usize].corners;
-            let whole = corners.map(|i| f64::from(vertices[i as usize][1]));
-            let street = self.street_corners(id);
-            [(west, street), (cartway, whole), (east, street)]
+            let face = &self.surface.triangles()[id as usize];
+            let heights = face.corners.map(|i| {
+                let y = f64::from(self.surface.vertices()[i as usize][1]);
+                let bank = y - self.street[i as usize];
+                y - bank.clamp(0., UNDER_STONE_M)
+            });
+            piece
                 .into_iter()
-                .map(move |(piece, heights)| {
-                    piece
-                        .into_iter()
-                        .map(|p| DVec3::new(p[0], height(ground, heights, p), p[1]))
-                        .collect::<Vec<_>>()
-                })
+                .map(|p| DVec3::new(p[0], height(ground, heights, p), p[1]))
+                .collect()
         })
     }
 }
@@ -314,16 +308,22 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
         let mut laid = roads.clone();
         town.drape(&mut laid, 4.);
 
-        // In front of a water stair the cartway rises with the bank.
-        let (mut worst, mut rising) = (0_f32, 0.);
+        // The paving rises with the bank of the Cut, below its stone. In front
+        // of a water stair that is in the cartway itself.
+        let (mut worst, mut proud, mut rising) = (0_f32, f32::MIN, 0.);
         for triangle in laid.indices.chunks_exact(3) {
             let corners = [triangle[0], triangle[1], triangle[2]]
                 .map(|i| Vec3::from_array(laid.positions[i as usize]));
             let middle = (corners[0] + corners[1] + corners[2]) / 3.;
             let over = middle.y - 0.024 - town.ground(middle.xz());
-            let cartway = (middle.x - CUT_CENTRE_X).abs() < CUT_KERB_OFFSET_M;
-            if cartway && (0.001..=city::CUT_STEP_M).contains(&over) {
-                rising += turn(corners.map(|p| [p.x, p.z].map(f64::from))).abs() * 0.5;
+            let away = (middle.x - CUT_CENTRE_X).abs();
+            if away < 12. && (0.001..=city::CUT_STEP_M).contains(&over) {
+                let bank = town.bank(middle.xz());
+                let clear = if bank < 0.06 { 0. } else { 0.03 };
+                proud = proud.max(over - bank + clear);
+                if away < CUT_KERB_OFFSET_M {
+                    rising += turn(corners.map(|p| [p.x, p.z].map(f64::from))).abs() * 0.5;
+                }
             } else {
                 worst = worst.max(over.abs());
             }
@@ -375,7 +375,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
         let soil = town.soil(-0.035, 9.);
         let highest = soil.positions.iter().map(|p| p[1]).fold(0., f32::max);
         eprintln!(
-            "M2_DRAPE {profile:?} triangles={} area={:.3} of {:.3} worst={worst} rising={rising:.2} points={paved} soil={} top={highest}",
+            "M2_DRAPE {profile:?} triangles={} area={:.3} of {:.3} worst={worst} proud={proud} rising={rising:.2} points={paved} soil={} top={highest}",
             laid.indices.len() / 3,
             area(&laid),
             area(&roads),
@@ -383,6 +383,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
         );
         assert!(missing.is_empty() && paved > 100, "{paved} {missing:?}");
         assert!(worst < 0.001, "{worst}");
+        assert!(proud < 0., "{proud} m too close to the stone of the Cut");
         assert!(rising > 1. && rising < 150., "{rising} m2");
         assert!(soil.normals.iter().all(|n| n[1] > 0.98));
         plans.push(area(&laid));
