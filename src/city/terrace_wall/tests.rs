@@ -516,6 +516,33 @@ fn a_stair_along_a_wall_has_a_rail_round_its_open_side() {
     assert!(faults(&open).len() > 800);
 }
 
+/// Where a stair has nothing beside it and the street a metre below, it gets a rail. That
+/// stands outside its steps, and then no such side is left.
+#[test]
+fn no_side_of_a_stair_is_open_over_a_deep_fall() {
+    let (_, walls) = city(0.0, terrain::stairs());
+    let mut stone = Stone {
+        solids: walls.solids,
+        floors: walls.floors,
+        ..Stone::default()
+    };
+    let count = stone.solids.len();
+    let sides = sides::rails(&mut stone, terrain::stairs(), &field);
+    eprintln!(
+        "TERRACE_SIDES sides={sides} solids={}",
+        stone.solids.len() - count
+    );
+    // One today. Look at any new one, for the rule knows nothing of houses and doors.
+    assert_eq!(sides, 1);
+    beams("sides", &stone.oak);
+    for (plan, _) in &stone.solids[count..] {
+        let middle = plan.map(Vec2::from_array).iter().sum::<Vec2>() * 0.25;
+        let middle = middle.as_dvec2().to_array();
+        assert!(!terrain::stairs().iter().any(|stair| stair.holds(middle)));
+    }
+    assert_eq!(sides::rails(&mut stone, terrain::stairs(), &field), 0);
+}
+
 /// No stone of a wall stands on a stair, and that takes asking where the stairs are.
 #[test]
 fn the_walls_leave_the_stairs_free() {
