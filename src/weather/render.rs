@@ -42,6 +42,8 @@ const CLOUD_TILE_M: f32 = 190.0;
 const CLOUD_SHEET_M: f32 = 1_900.0;
 const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
 const CLOUD_CURTAIN_M: f32 = 240.0;
+/// From about this height one looks out over the terraced city.
+const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
 /// this long after startup so their pipelines compile inside the load window
 /// instead of at the first mid-play fog onset.
@@ -222,7 +224,11 @@ pub(super) fn setup_weather_rendering(
                 depth: index as f32,
             },
             Mesh3d(meshes.add(if wide {
-                cloud_tent_mesh(TERRACES_CLOUD_SHEET_M, CLOUD_CURTAIN_M)
+                cloud_tent_mesh(
+                    TERRACES_CLOUD_SHEET_M,
+                    CLOUD_CURTAIN_M,
+                    height - TERRACES_EYE_M,
+                )
             } else {
                 cloud_plane_mesh(CLOUD_SHEET_M, 10.0)
             })),
@@ -480,10 +486,14 @@ fn cloud_plane_mesh(size: f32, tiles: f32) -> Mesh {
     mesh
 }
 
-/// A cloud sheet with a curtain hanging from its edges. On the curtain the clouds are
-/// pressed together until only their mean is seen, as it is at the far edge of the sheet.
-fn cloud_tent_mesh(size: f32, drop: f32) -> Mesh {
-    const PRESSED_TILES: f32 = 25.0;
+/// A cloud sheet with a curtain hanging from its edges. To an eye `over` metres below the
+/// sheet, the curtain shows what the sheet would if it went on. Towards the horizon the
+/// clouds are pressed together, until only their mean is seen.
+fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
+    /// How many times farther off than the curtain the clouds are that its rows show. The
+    /// last row is below the horizon, where there is nothing left to show but the mean.
+    const FARTHER: [f32; 11] = [1.0, 1.2, 1.45, 1.8, 2.3, 3.0, 4.0, 6.0, 10.0, 20.0, 60.0];
+    const COLUMNS: u8 = 16;
     let half = size * 0.5;
     let corners = [
         Vec2::new(-half, -half),
@@ -493,25 +503,38 @@ fn cloud_tent_mesh(size: f32, drop: f32) -> Mesh {
     ];
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut uvs: Vec<[f32; 2]> = Vec::new();
-    let mut quad = |corners: [(Vec2, f32, Vec2); 4]| {
-        for (at, y, tile) in corners {
+    let mut quad = |corners: [(Vec2, f32, f32); 4]| {
+        for (at, y, farther) in corners {
             positions.push([at.x, y, at.y]);
-            uvs.push(tile.to_array());
+            uvs.push((at * farther / CLOUD_TILE_M).to_array());
         }
     };
-    quad(corners.map(|at| (at, 0.0, at / CLOUD_TILE_M)));
+    quad(corners.map(|at| (at, 0.0, 1.0)));
+    // The line of sight to a cloud so many times farther off goes through the curtain here.
+    let rows = FARTHER.map(|farther| (over / farther - over, farther));
+    let last = rows.len() - 1;
     for i in 0..4 {
-        let (a, b) = (corners[i], corners[(i + 1) % 4]);
-        let out = (a + b).normalize() * PRESSED_TILES;
-        let [top_a, top_b] = [a, b].map(|at| at / CLOUD_TILE_M);
-        quad([
-            (a, 0.0, top_a),
-            (b, 0.0, top_b),
-            (b, -drop, top_b + out),
-            (a, -drop, top_a + out),
-        ]);
+        let (from, to) = (corners[i], corners[(i + 1) % 4]);
+        for column in 0..COLUMNS {
+            let [a, b] = [column, column + 1]
+                .map(|column| from.lerp(to, f32::from(column) / f32::from(COLUMNS)));
+            for row in 0..last {
+                let (top, near) = rows[row];
+                let (mut bottom, far) = rows[row + 1];
+                if row + 1 == last {
+                    bottom = -drop;
+                }
+                quad([
+                    (a, top, near),
+                    (b, top, near),
+                    (b, bottom, far),
+                    (a, bottom, far),
+                ]);
+            }
+        }
     }
-    let indices = (0..5).flat_map(|quad| [0, 2, 1, 0, 3, 2].map(|corner| 4 * quad + corner));
+    let quads = positions.len() as u32 / 4;
+    let indices = (0..quads).flat_map(|quad| [0, 2, 1, 0, 3, 2].map(|corner| 4 * quad + corner));
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -1699,6 +1722,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Through the curtain one sees the clouds that lie behind it on a sheet without an end,
+    /// and at its foot whole clouds in much less than a pixel.
+    #[test]
+    fn the_curtain_shows_the_clouds_that_lie_behind_it() {
+        let (over, half) = (155.0, 1_600.0);
+        let mesh = cloud_tent_mesh(2.0 * half, 240.0, over);
+        let corners = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let corners = corners.as_float3().unwrap();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(tiles)) =
+            mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!("the clouds have no image")
+        };
+        let (mut behind, mut below) = (0, 0);
+        for (&[x, y, z], &tile) in corners.iter().zip(tiles) {
+            assert_eq!(x.abs().max(z.abs()), half);
+            let tile = Vec2::from(tile) * CLOUD_TILE_M;
+            if y > -over {
+                let seen = Vec2::new(x, z) * over / (over + y);
+                assert!(tile.distance(seen) < 0.001 * seen.length(), "{x} {y} {z}");
+                behind += usize::from(y < 0.0);
+            } else {
+                // The row above shows what is 20 times farther off. From there to the foot
+                // the whole image has less than half a metre, and a pixel is two metres.
+                assert_eq!(y, -240.0);
+                let images = tile.distance(Vec2::new(x, z) * 20.0) / CLOUD_TILE_M;
+                assert!((240.0 - 0.95 * over) / images < 0.5, "{images}");
+                below += 1;
+            }
+        }
+        assert!(behind > 1_000 && below == 4 * 16 * 2, "{behind} {below}");
     }
 
     /// Only a clear sky lets one see farther, and only in the city that climbs.
