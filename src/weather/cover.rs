@@ -216,6 +216,21 @@ impl PrecipitationOcclusionMap {
             );
         }
 
+        // Two houses that are built by hand and are not in the plan: the eaves of the
+        // Stone House, and the upper rooms of the dev building. Its gallery is open.
+        for ([x0, z0, x1, z1], height) in [
+            ([38.75, -211.45, 50.25, -202.95], 4.8),
+            ([171.85, -462.15, 184.15, -453.85], 6.25),
+        ] {
+            map.rasterize_rect(
+                Vec2::new(x0, z0),
+                Vec2::new(x1, z1),
+                height,
+                CoverMaterial::Slate,
+                true,
+            );
+        }
+
         // Social market roofs. Only their small pitch is covered; the square
         // around each remains honestly exposed.
         for centre in [
@@ -514,9 +529,10 @@ fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 7] = [
+    const COVERED: [(&str, Vec3); 9] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -524,6 +540,8 @@ mod tests {
         ("Ford Well roof", Vec3::new(88.0, 1.5, 35.0)),
         ("Tallage court stair", Vec3::new(-180.55, 2.9, 27.9)),
         ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
+        ("Stone House", Vec3::new(44.5, 1.5, -207.2)),
+        ("dev hall", Vec3::new(178.0, 4.65, -456.0)),
     ];
 
     #[test]
@@ -583,6 +601,42 @@ mod tests {
         }
         assert!(wet > 3, "the old roofs cover all but {wet} of them up there too");
         assert!(!terraces.is_sheltered(ground.over(Vec3::new(-17.5, 1.5, 241.5))));
+    }
+
+    /// The Stone House from wall to wall, and the rooms of the dev building. Outside the
+    /// door of the one and on the gallery of the other it rains.
+    #[test]
+    fn no_rain_falls_in_the_houses_that_are_built_by_hand() {
+        let rooms = Rooms::parse(ROOMS_JSON).unwrap();
+        let rooms = rooms
+            .spaces
+            .iter()
+            .filter(|room| room.id.starts_with("dev_"));
+        let mut rooms: Vec<[Vec3; 2]> = rooms
+            .map(|room| [room.min.as_vec3(), room.max.as_vec3()])
+            .collect();
+        assert_eq!(rooms.len(), 2);
+        rooms.push([Vec3::new(39.0, 0.0, -210.5), Vec3::new(49.3, 4.4, -203.9)]);
+        for city in [City::Level, City::Terraces] {
+            let ground = Ground::of(city);
+            let map = PrecipitationOcclusionMap::of(city, ground.clone());
+            let dry = |at: Vec3| map.is_sheltered(ground.raise(at.as_dvec3()).as_vec3());
+            for [min, max] in &rooms {
+                for i in 0..=24 {
+                    for j in 0..=24 {
+                        let share = Vec3::new(i as f32, 0.0, j as f32) / 24.0;
+                        let mut at = min + (max - min) * share;
+                        // Not on the line itself, where the next square begins.
+                        at.x = at.x.clamp(min.x + 0.01, max.x - 0.01);
+                        at.z = at.z.clamp(min.z + 0.01, max.z - 0.01);
+                        assert!(dry(at + Vec3::Y * 1.5), "{at}");
+                    }
+                }
+            }
+            for wet in [Vec3::new(37.5, 1.5, -206.8), Vec3::new(180.0, 4.65, -453.2)] {
+                assert!(!dry(wet), "{wet}");
+            }
+        }
     }
 
     #[test]
