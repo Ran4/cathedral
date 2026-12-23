@@ -15,6 +15,9 @@ uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
   --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
 ```
 
+The worker runs one build or test job at a time. A run name that starts with `game-`
+(a game run) goes beside it, and `measure-` (a timing) runs alone when no build waits.
+
 Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
 `result.json` appears there when the job ends. A game run from the worker needs
 `DISPLAY=:0 WINIT_UNIX_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 BEVY_ASSET_ROOT=$PWD`

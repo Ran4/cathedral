@@ -284,8 +284,11 @@ def record_abort(job_id, authorization_path, authorization_sha256):
                 raise ValueError('Claimed-history inspection bound exceeded; review required')
             if receipts.terminal_receipt(ROOT, prior) is None:
                 unresolved.append(prior.name)
-        if unresolved != [job_id]:
-            raise ValueError('Abort requires exactly the specified unresolved claimed job')
+        # A crash can leave one job of each lane; each needs its own authorization.
+        lanes = [receipts.lane_of(name) for name in unresolved]
+        if (job_id not in unresolved or len(set(lanes)) != len(lanes)
+                or ('measure' in lanes and len(lanes) > 1)):
+            raise ValueError('Abort requires the specified unresolved claimed job, at most one per lane')
         pin = {'path': authorization_path, 'sha256': authorization_sha256}
         authorization = receipts.evidence_json(ROOT, pin)
         receipts.validate_interruption(ROOT, job_id, authorization, receipt=False)

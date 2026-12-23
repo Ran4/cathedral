@@ -173,22 +173,42 @@ fn the_edge_of_the_paving_goes_down_into_the_soil() {
     }
     let court = city.sites.iter().find(|site| site.id == "seraph_court");
     city::add_polygon_surface(&mut flags, &court.unwrap().polygon, 0.012, 4.);
+    // Right on the joint of two triangles there is stone too, but not beyond their corners.
     let paved = |layer: &MeshData, p: Point| {
+        const EDGE: f64 = 0.0001;
         triangles(layer).into_iter().any(|[a, b, c]| {
+            let near = (0..2).all(|k| {
+                let [low, high] = [a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k])];
+                low - EDGE < p[k] && p[k] < high + EDGE
+            });
             let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
-            sides.iter().all(|s| *s > 0.) || sides.iter().all(|s| *s < 0.)
+            near && (sides.iter().all(|s| *s > -EDGE) || sides.iter().all(|s| *s < EDGE))
         })
     };
     // Where Cinder Row, Needle, West Approach and the court of the Seraph go on, and where
     // they did.
-    let kept = [[-83.8, 171.4], [-96.6, 182.], [-3.9, 190.]];
-    let gone = [[-55., 197.6], [-70., 204.3], [0.7, 155.2]];
-    let [stays, goes] = [[70.5, 191.5], [70., 200.]];
-    assert!(gone.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, goes));
+    let streets = [
+        ("Cinder Row", [-83.8, 171.4], [-55., 197.6]),
+        ("Needle", [-96.87, 181.66], [-70., 204.3]),
+        ("West Approach", [-3.9, 190.], [0.7, 155.2]),
+    ];
+    let court = ("the court of the Seraph", [70.5, 191.5], [70., 200.]);
+    let places = |cobbles: &MeshData, flags: &MeshData| {
+        let streets = streets.map(|place| (place, cobbles)).into_iter();
+        let all = streets.chain([(court, flags)]);
+        all.map(|((name, stays, goes), layer)| (name, paved(layer, stays), paved(layer, goes)))
+            .collect::<Vec<_>>()
+    };
+    let before = places(&cobbles, &flags);
+    assert!(before.iter().all(|(_, _, goes)| *goes), "{before:?}");
     town.trim_roads(&mut cobbles, &mut cut);
     town.lay_sites(&mut flags, &mut yards);
-    assert!(kept.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, stays));
-    assert!(!gone.iter().any(|&p| paved(&cobbles, p)) && !paved(&flags, goes));
+    let after = places(&cobbles, &flags);
+    eprintln!("M2_PAVED (place, still there, still where it led nowhere): {after:?}");
+    assert!(
+        after.iter().all(|(_, stays, goes)| *stays && !goes),
+        "{after:?}"
+    );
 
     let soil = town.soil(-0.035, 9.);
     let soil = highest(&soil);
