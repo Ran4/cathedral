@@ -1316,15 +1316,16 @@ fn hangman_redraws_wanders_and_rechecks_snapped_endpoints() {
     }
     assert!(redrawn > 0);
 
-    // A perfectly clear destination can still end a pre-existing, ordinary
-    // street walk inside three metres. A delivery to that node must continue.
+    // A perfectly clear destination can still end the ordinary street walk of one of
+    // the watch, on the node nearest it, inside three metres. A delivery to that node
+    // must continue.
     let mut world = base_world();
     let mut round = Round::new();
     round.people.insert(id.clone(), weather_person(square));
     world.add_character(person(
         id.as_str(),
         square,
-        Some("crier"),
+        Some("watchman_and_keeper"),
         Significance::Major,
     ));
     let target = at - Vec3::X * 3.4;
