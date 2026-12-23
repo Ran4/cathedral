@@ -464,6 +464,14 @@ fn hem(
         ends.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[2].total_cmp(&b[2])));
         ends.map(|p| p.map(f32::to_bits))
     };
+    let mut add = |points: [Vec3; 3]| {
+        let face = (points[1] - points[0]).cross(points[2] - points[0]);
+        if face.y != 0. {
+            laid.triangle(points, points.map(|p| p.xz() / span), true);
+        }
+    };
+    // What meets at each corner of the layer: the corner and the foot of an edge there.
+    let mut corners: BTreeMap<[u32; 3], Vec<[Vec3; 2]>> = BTreeMap::new();
     // Where two triangles share a side the layer goes on.
     let mut uses = HashMap::new();
     for t in level.indices.chunks_exact(3) {
@@ -488,20 +496,28 @@ fn hem(
             for piece in &pieces {
                 let next = piece.iter().cycle().skip(1);
                 for (&p, &q) in piece.iter().zip(next).filter(|(p, q)| on(**p) && on(**q)) {
-                    let [p, q, r, s] = [p, q, q + out, p + out].map(|p| p.as_vec3());
-                    let foot = over - HEM_DEEP_M;
-                    let points = [p + Vec3::Y * over, q + Vec3::Y * over];
-                    let feet = [r + Vec3::Y * foot, s + Vec3::Y * foot];
-                    for points in [
-                        [points[0], points[1], feet[0]],
-                        [points[0], feet[0], feet[1]],
-                    ] {
-                        let face = (points[1] - points[0]).cross(points[2] - points[0]);
-                        if face.y != 0. {
-                            laid.triangle(points, points.map(|p| p.xz() / span), true);
+                    let [head, foot] = [over, over - HEM_DEEP_M].map(|y| Vec3::Y * y);
+                    let heads = [p, q].map(|p| p.as_vec3() + head);
+                    let feet = [p, q].map(|p| (p + out).as_vec3() + foot);
+                    add([heads[0], heads[1], feet[1]]);
+                    add([heads[0], feet[1], feet[0]]);
+                    for (at, end) in [(k, a), ((k + 1) % 3, b)] {
+                        let corner = level.positions[t[at] as usize].map(f32::to_bits);
+                        for (p, met) in [p, q].into_iter().zip(heads.into_iter().zip(feet)) {
+                            if (p.x - end[0]).hypot(p.z - end[1]) < 1e-6 {
+                                corners.entry(corner).or_default().push(met.into());
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+    // The edges of two sides leave a wedge open between them.
+    for met in corners.values() {
+        for (i, &[head, foot]) in met.iter().enumerate() {
+            for &[_, other] in &met[i + 1..] {
+                add([head, foot, other]);
             }
         }
     }
