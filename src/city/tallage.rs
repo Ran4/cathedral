@@ -826,7 +826,11 @@ mod tests {
         segment_distance_squared,
     };
     use super::*;
-    use crate::controller::EYE_OFFSET;
+    use crate::{
+        city::terrain_trial::View,
+        controller::EYE_OFFSET,
+        ground::{City, Ground as Land},
+    };
 
     const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
     const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
@@ -914,7 +918,8 @@ mod tests {
     }
 
     impl Ground {
-        fn read(collision: &CollisionWorld) -> Self {
+        /// In the terraced city no collider holds the streets up, but `land` does.
+        fn read(collision: &CollisionWorld, land: Option<&Land>) -> Self {
             let covered = |low: f32, high: f32, origin: f32, across: usize| {
                 let first = ((low - origin) / CELL_M - 0.5).ceil().max(0.0) as usize;
                 let end = ((high - origin) / CELL_M - 0.5).floor() + 1.0;
@@ -940,7 +945,13 @@ mod tests {
             let mut first = vec![0];
             for (column, spans) in spans.iter_mut().enumerate() {
                 let at = centre(column);
-                let lift = margin.ground_lift(at.x, at.y);
+                let shop = (-196.3..=-181.3).contains(&at.x) && (19.6..=46.6).contains(&at.y);
+                let lift = match land {
+                    // The rooms have floors of their own.
+                    Some(_) if shop => 0.0,
+                    Some(land) => land.y(at),
+                    None => margin.ground_lift(at.x, at.y),
+                };
                 if lift > 0.0 {
                     spans.push((-1.0, lift));
                 }
@@ -1076,6 +1087,17 @@ mod tests {
     /// heard in the court.
     #[test]
     fn the_public_way_is_longer_than_the_hoist() {
+        measure_the_public_way(City::Level);
+    }
+
+    /// The same up on the terraces, where one can jump down off the walls between
+    /// them and off a higher street on to a roof.
+    #[test]
+    fn the_public_way_is_longer_than_the_hoist_in_the_terraces() {
+        measure_the_public_way(City::Terraces);
+    }
+
+    fn measure_the_public_way(city: City) {
         // Chosen before anything was measured.
         const MARGIN_S: f32 = 4.0;
         let walk_mps = WALK_SPEED_MPS as f32;
@@ -1085,7 +1107,11 @@ mod tests {
         let clock_minute_s = WorldClockState::default().seconds_per_day / (24.0 * 60.0);
         let lift_s = (hoist::LIFT_MINUTES * clock_minute_s) as f32;
 
-        let nav = NavData::from_parts(NAV_JSON, NAV_BIN)
+        let nav = match city {
+            City::Level => NavData::from_parts(NAV_JSON, NAV_BIN),
+            City::Terraces => NavData::terraced(),
+        };
+        let nav = nav
             .and_then(|nav| nav.with_rooms(ROOMS_JSON))
             .expect("the street graph and the rooms layer load");
         let walked = |from: Vec3, to: Vec3| {
@@ -1099,13 +1125,25 @@ mod tests {
         let unseen_s = lift_s + watch_m / walk_mps;
 
         // The public way, with the service door shut and the others open.
-        let mut collision = crate::city::tests::built_collision_world();
+        let (land, mut collision) = match city {
+            City::Level => (Land::default(), crate::city::tests::built_collision_world()),
+            City::Terraces => {
+                let mut app = crate::city::tests::built_terraces();
+                app.update();
+                let mut solids = app.world_mut().resource_mut::<CollisionWorld>();
+                let land = Land::on(View::terraces().feet());
+                (land, std::mem::take(&mut *solids))
+            }
+        };
+        // A node of the rooms, where the city has it.
+        let there = |at: Vec3| land.raise(at.as_dvec3()).as_vec3();
+        let lift = there(counter).y - counter.y;
         collision.add_box(
-            Vec3::new(-189.05, UPPER_FLOOR_Y, 32.65),
-            Vec3::new(-188.75, 5.525, 33.75),
+            Vec3::new(-189.05, UPPER_FLOOR_Y + lift, 32.65),
+            Vec3::new(-188.75, 5.525 + lift, 33.75),
         );
-        let ground = Ground::read(&collision);
-        let (start, goal) = (ground.stand_at(counter), ground.stand_at(table));
+        let ground = Ground::read(&collision, (city == City::Terraces).then_some(&land));
+        let [start, goal] = [counter, table].map(|at| ground.stand_at(there(at)));
         let (out_m, out) = ground.fastest(start, goal).expect("a public way to the table");
         let (back_m, back) = ground.fastest(goal, start).expect("a public way back");
         let detour_s = (out_m + back_m) / RUN_MPS;
@@ -1113,11 +1151,11 @@ mod tests {
         let (back, back_top) = ground.describe(&back);
 
         let yard = node(&rooms, "the hoist yard");
-        let keeper = [counter + Vec3::Y * EYE_OFFSET, counter + Vec3::Y * 0.3];
+        let keeper = [EYE_OFFSET, 0.3].map(|over| there(counter) + Vec3::Y * over);
         let mut sightlines = Vec::new();
         for dx in [-0.5, 0.0, 0.5] {
             for dz in [-0.5, 0.0, 0.5] {
-                let eye = yard + Vec3::new(dx, EYE_OFFSET, dz);
+                let eye = there(yard) + Vec3::new(dx, EYE_OFFSET, dz);
                 sightlines.extend(keeper.map(|to| (eye, to - eye)));
             }
         }
@@ -1146,8 +1184,11 @@ mod tests {
         let shop_open_m = cry_m(counter, &street_door_open);
 
         let short = detour_s < unseen_s + MARGIN_S;
-        let top = out_top.max(back_top);
-        println!("\nfrom the pawn counter to the comparison table and back, while the hoist lifts");
+        let top = out_top.max(back_top) - lift;
+        println!(
+            "\nLIV_PUBLIC_WAY {city:?}: from the pawn counter to the comparison table and back, \
+             while the hoist lifts"
+        );
         println!("  lift       {lift_s:.1} s ({} clock minutes)", hoist::LIFT_MINUTES);
         println!(
             "  unseen     {unseen_s:.1} s: the lift, and {watch_m:.1} m to the hoist yard and back"
