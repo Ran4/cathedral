@@ -64,6 +64,8 @@ pub(super) struct PuddleBatch;
 #[derive(Component)]
 pub(super) struct CloudLayer {
     depth: f32,
+    /// Is this a tent, whose curtain shows an endless sheet to an eye in its middle?
+    tent: bool,
 }
 
 #[derive(Component)]
@@ -222,6 +224,7 @@ pub(super) fn setup_weather_rendering(
             Name::new(format!("Weather cloud sheet {}", index + 1)),
             CloudLayer {
                 depth: index as f32,
+                tent: wide,
             },
             Mesh3d(meshes.add(if wide {
                 cloud_tent_mesh(
@@ -509,7 +512,15 @@ fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
             uvs.push((at * farther / CLOUD_TILE_M).to_array());
         }
     };
-    quad(corners.map(|at| (at, 0.0, 1.0)));
+    // The sheet has a corner wherever the curtain has one, or light comes in between them.
+    let along = |step: u8| size * (f32::from(step) / f32::from(COLUMNS)) - half;
+    for i in 0..COLUMNS {
+        for j in 0..COLUMNS {
+            let square = [[0, 0], [1, 0], [1, 1], [0, 1]]
+                .map(|[x, z]| Vec2::new(along(i + x), along(j + z)));
+            quad(square.map(|at| (at, 0.0, 1.0)));
+        }
+    }
     // The line of sight to a cloud so many times farther off goes through the curtain here.
     let rows = FARTHER.map(|farther| (over / farther - over, farther));
     let last = rows.len() - 1;
@@ -917,10 +928,16 @@ pub(super) fn animate_sky(
         // Both layers travel downwind; their unequal speeds shear the field
         // without making one cloud deck visibly contradict rain and smoke.
         let drift = cloud_drift(weather.wind, weather.gust, time.elapsed_secs(), layer.depth);
-        transform.translation.x =
-            camera.translation().x + drift.x.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
-        transform.translation.z =
-            camera.translation().z + drift.y.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+        if layer.tent {
+            transform.translation.x = camera.translation().x;
+            transform.translation.z = camera.translation().z;
+            move_image_if_changed(&mut materials, &material_handle.0, image_shift(drift));
+        } else {
+            transform.translation.x =
+                camera.translation().x + drift.x.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+            transform.translation.z =
+                camera.translation().z + drift.y.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+        }
         let darkness = weather.thunder.max(weather.precipitation * 0.65);
         let shade = 0.68 - darkness * 0.34 + layer.depth * 0.08;
         let alpha = (cover * (0.24 + cover * 0.48) * (1.0 - layer.depth * 0.18)).clamp(0.0, 0.78);
@@ -947,6 +964,30 @@ fn set_base_color_if_changed(
         && let Some(mut material) = materials.get_mut(handle)
     {
         material.base_color = color;
+    }
+}
+
+/// How far the image of a tent is moved for its clouds to have drifted so far. The tent
+/// itself stays around the camera: the near clouds and the far ones go equally far, and only
+/// the image of an endless sheet can do that. Whole images make no difference.
+fn image_shift(drift: Vec2) -> Vec2 {
+    0.5 - drift.map(|along| along.rem_euclid(CLOUD_TILE_M)) / CLOUD_TILE_M
+}
+
+/// As for the colour, but the clouds go slowly, and a tenth of a metre up there is not seen.
+fn move_image_if_changed(
+    materials: &mut Assets<StandardMaterial>,
+    handle: &Handle<StandardMaterial>,
+    to: Vec2,
+) {
+    let far = |material: &StandardMaterial| {
+        let step = material.uv_transform.translation - to;
+        step.abs().max_element() * CLOUD_TILE_M > 0.1
+    };
+    if materials.get(handle).is_some_and(far)
+        && let Some(mut material) = materials.get_mut(handle)
+    {
+        material.uv_transform.translation = to;
     }
 }
 
@@ -1739,7 +1780,7 @@ mod tests {
         };
         let (mut behind, mut below) = (0, 0);
         for (&[x, y, z], &tile) in corners.iter().zip(tiles) {
-            assert_eq!(x.abs().max(z.abs()), half);
+            assert!(y == 0.0 || x.abs().max(z.abs()) == half);
             let tile = Vec2::from(tile) * CLOUD_TILE_M;
             if y > -over {
                 let seen = Vec2::new(x, z) * over / (over + y);
@@ -1755,6 +1796,26 @@ mod tests {
             }
         }
         assert!(behind > 1_000 && below == 4 * 16 * 2, "{behind} {below}");
+
+        // Every corner of the curtain's upper edge is one of the sheet too.
+        let bits = |[x, _, z]: [f32; 3]| [x, z].map(f32::to_bits);
+        let (sheet, curtain) = corners.split_at(16 * 16 * 4);
+        let sheet: std::collections::HashSet<_> = sheet.iter().map(|&at| bits(at)).collect();
+        assert_eq!(sheet.len(), 17 * 17);
+        let mut upper = curtain.iter().filter(|at| at[1] == 0.0);
+        assert!(upper.all(|&at| sheet.contains(&bits(at))));
+    }
+
+    /// The clouds of a tent go on at the same pace when their image begins again.
+    #[test]
+    fn the_clouds_of_a_tent_drift_without_a_jump() {
+        for along in [0.0, 60.0, 189.95, 379.98, -0.05] {
+            let [was, now] = [along, along + 0.1].map(|along| image_shift(Vec2::new(along, 20.0)));
+            let gone = (was - now) * CLOUD_TILE_M;
+            assert_eq!(gone.y, 0.0);
+            let over = (gone.x + 95.0).rem_euclid(CLOUD_TILE_M) - 95.0;
+            assert!((over - 0.1).abs() < 1e-3, "{along}: {over}");
+        }
     }
 
     /// Only a clear sky lets one see farther, and only in the city that climbs.
