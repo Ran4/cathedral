@@ -15,7 +15,7 @@
 //! stonework, not the footprint: the curb, posts, troughs and vault stop you,
 //! while the queue space, apron and roof shelter stay walkable.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -782,11 +782,11 @@ fn three_curb(
     // The three mouths sit around the shared head. Their masonry does not match,
     // and neither do their roofs.
     let mouths = [
-        (0.0_f32, Curbstone::Old, 2.72_f32, 3.0_f32),
-        (TAU / 3.0, Curbstone::Dressed, 2.95, 3.2),
-        (2.0 * TAU / 3.0, Curbstone::Repair, 2.60, 2.85),
+        (0.0_f32, Curbstone::Old, 2.72_f32),
+        (TAU / 3.0, Curbstone::Dressed, 2.95),
+        (2.0 * TAU / 3.0, Curbstone::Repair, 2.60),
     ];
-    for (index, (bearing, stone, ridge, post_height)) in mouths.into_iter().enumerate() {
+    for (index, (bearing, stone, head_y)) in mouths.into_iter().enumerate() {
         let offset = Vec3::new(bearing.cos() * 1.85, 0.0, bearing.sin() * 1.85);
         let head = base + offset;
         let court = index + 1;
@@ -815,11 +815,11 @@ fn three_curb(
             Some(AnimatedWell::ThreeCurb(index as u8)),
         );
         // A little roof of its own, pitched to its own court and fitting none of
-        // its neighbours.
+        // its neighbours. It comes down 0.10 m over the heads of its two posts.
         for side in [-1.0, 1.0] {
             let post = Vec3::new(
                 (bearing + FRAC_PI_2).cos() * side * 1.35,
-                post_height * 0.5,
+                head_y * 0.5,
                 (bearing + FRAC_PI_2).sin() * side * 1.35,
             );
             spawn_box_named(
@@ -827,7 +827,7 @@ fn three_curb(
                 meshes,
                 &materials.timber,
                 head + post,
-                Vec3::new(0.15, post_height, 0.15),
+                Vec3::new(0.15, head_y, 0.15),
                 "Three-Curb roof post",
             );
         }
@@ -839,8 +839,8 @@ fn three_curb(
             } else {
                 &materials.terracotta
             },
-            Transform::from_translation(head + Vec3::Y * (ridge + 0.35))
-                .with_rotation(Quat::from_rotation_y(bearing + PI / 4.0))
+            Transform::from_translation(head + Vec3::Y * (head_y + 0.35))
+                .with_rotation(Quat::from_rotation_y(-bearing))
                 .with_scale(Vec3::new(2.5, 0.9, 2.5)),
             "Three-Curb roof",
         );

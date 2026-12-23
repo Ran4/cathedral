@@ -549,12 +549,13 @@ fn the_shed_gap_connects_the_landward_strip_to_river_28_and_29() {
             max: [edge, mid + 2.],
         };
         assert!(g.floor(&street, land).unwrap().triangles > 0);
-        // The two visible roof projections overlap near the middle of
-        // the passage. Even the bottom of the cone is above the timber.
-        let overlap = 18.5 * (1. - 19. / 20.5);
-        close(overlap, 1.353659);
-        let under_roofs = g.floor(&street, square([-397.6, mid], overlap)).unwrap();
-        assert!(5.8 - under_roofs.max_y - 3.8 > 1.64);
+        // The roofs of the two sheds end 4.5 m from the middle of the passage,
+        // so the wagon goes under the open sky. Even at the eaves there is
+        // room for a man under them. The old cones met over the middle.
+        let clear = 19. - f64::from(crate::city::SHED_EAVES.y);
+        close(clear, 4.5);
+        let under_eaves = g.floor(&street, square([-397.6, mid], clear)).unwrap();
+        assert!(5.8 - under_eaves.max_y > 1.804);
         // Cover the slant by overlapping swept boxes. These audit the
         // reserved band, not the dynamics of turning a 10 m load.
         let bend = [-366., gate[1]];

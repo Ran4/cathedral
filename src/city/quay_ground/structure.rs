@@ -331,7 +331,7 @@ pub(super) fn place(
                 fixture(Anchor::Shed(n), base, [x, base, z], None);
                 fixture(Anchor::Roof(n), base, [x, base + 7.3, z], None);
                 // Keep the original coarse 8.5 m collision cap. The actual
-                // roof is the four-sided cone, not the top of this box.
+                // roof falls to all four sides, not the top of this box.
                 (bottom, base + 8.5, Lid::Solid)
             }
             Part::Post(n, end) => {

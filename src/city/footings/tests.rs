@@ -494,11 +494,10 @@ fn a_cellar_storey_has_a_barred_light_under_each_window() {
     assert_eq!(lights("omb_f0136", -3.0).0, 0);
 }
 
-/// Between the stone of a house and the lowest beam of its timber frame the level city
-/// shows 1.5 cm of pale plaster, which is a bright line on the dark stone. On a hill the
-/// beam goes down over the edge of the stone.
+/// The lowest beam of a timber frame goes 1 cm down over the edge of the stone. The level city
+/// used to show 1.5 cm of pale plaster between the two, a bright line on the dark stone.
 #[test]
-fn the_lowest_beam_of_a_house_on_a_hill_covers_the_edge_of_its_stone() {
+fn the_lowest_beam_of_a_house_covers_the_edge_of_its_stone() {
     let plan = plan::load();
     let building = plan.buildings.iter().find(|b| b.id == "omb_f0089").unwrap();
     let gap = |lift: f32| {
@@ -514,7 +513,6 @@ fn the_lowest_beam_of_a_house_on_a_hill_covers_the_edge_of_its_stone() {
             base,
             eave,
             foot.plinth(),
-            foot.bottom_rail(),
             [1.0; 3],
             &cuts(building),
         );
@@ -531,7 +529,7 @@ fn the_lowest_beam_of_a_house_on_a_hill_covers_the_edge_of_its_stone() {
         };
         lowest(&mut timber.positions.iter().filter(rail)) - plaster
     };
-    // Control: the level city is left as it is.
-    assert!((0.01..0.02).contains(&gap(0.0)), "{}", gap(0.0));
-    assert!(gap(5.0) < 0.0, "{}", gap(5.0));
+    for lift in [0.0, 5.0] {
+        assert!((-0.02..0.0).contains(&gap(lift)), "{}", gap(lift));
+    }
 }
