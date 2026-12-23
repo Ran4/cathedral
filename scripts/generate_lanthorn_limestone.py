@@ -92,8 +92,8 @@ def make(seed=39011):
 
 
 def ktx2(rgb):
-    """RGBA8 with the whole mip chain, averaged in linear light."""
-    data = np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
+    """RGBA8 with the whole mip chain, averaged in linear light. Takes three channels or four."""
+    data = rgb if rgb.shape[2] == 4 else np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
     light = data.astype(np.float32) / 255
     light[..., :3] **= 2.2
     levels = []
