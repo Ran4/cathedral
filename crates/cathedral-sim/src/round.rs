@@ -157,7 +157,7 @@ const WANDER_ATTEMPTS: u64 = 4;
 const CROWD_WANDER_ATTEMPTS: u64 = 8;
 /// In the terraced city everybody has a place of their own this near a post, well inside
 /// [`ROUND_ARRIVE_RADIUS_M`], and nobody sets out for one nearer than the second to
-/// somebody else.
+/// somebody else, or among the buyers at a stall.
 const OWN_PLACE_M: f64 = 5.0;
 const ELBOW_ROOM_M: f64 = 0.6;
 /// Census: how close counts as "at your post" / "at home".
@@ -9171,8 +9171,9 @@ fn decide_with_clock(
     let apart = round.stands_apart(world, nav, id);
     let allowed = |target| {
         let near = || world.characters_within_refs(target, ELBOW_ROOM_M, Some(id));
+        let free = || near().is_empty() && round.stalls.iter().all(|s| s.leaves_room(target));
         let open = |s: hangman::Space| s.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || near().is_empty())
+        local(target).is_none_or(open) && (!apart || free())
     };
     let wander = |target| {
         if local(target).is_some() {
@@ -9712,7 +9713,11 @@ impl Round {
             return None;
         }
         let near = person.leash_m.min(OWN_PLACE_M);
-        let clear = |place| hangman::leaves_room(place) && nav.segment_walkable_exact(at, place);
+        let clear = |place| {
+            hangman::leaves_room(place)
+                && self.stalls.iter().all(|stall| stall.leaves_room(place))
+                && nav.segment_walkable_exact(at, place)
+        };
         wander_target(nav, id, 0, at, near, CROWD_WANDER_ATTEMPTS, clear)
     }
 }
