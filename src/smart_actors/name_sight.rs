@@ -1,0 +1,146 @@
+//! Who the player sees, for the names over their heads.
+//!
+//! A name is drawn on the screen, and so over every wall between. Here it is asked whether
+//! the player sees anything of the one it belongs to, past the same solids that stop the
+//! crosshair. Who has just talked with the player keeps the name behind a wall, for their
+//! words come over it too.
+
+use std::collections::HashMap;
+
+use bevy::{ecs::system::SystemParam, prelude::*};
+
+use super::{
+    model::ActorId,
+    targeting::{SIGHT_SLACK_M, ray_aabb_distance},
+};
+use crate::controller::{CollisionWorld, DynamicBarrier};
+
+#[cfg(test)]
+mod tests;
+
+/// So many people are looked for in one frame, first those who have waited longest. With
+/// more of them near, each is looked for every few frames.
+const LOOKS_A_FRAME: usize = 8;
+/// A name takes so long to come or to go.
+const FADE_S: f32 = 0.2;
+/// So long after the last word between the two somebody still talks with the player.
+const TALK_S: f32 = 10.0;
+
+/// The eyes and the chest, so far below the name.
+const EYES_M: f32 = 0.3;
+const CHEST_M: f32 = 0.6;
+/// Either side of the chest from its middle.
+const SIDE_M: f32 = 0.2;
+
+/// What can stand between the player and somebody else: all that is solid, and the doors
+/// and gates that are shut.
+#[derive(SystemParam)]
+pub(crate) struct Between<'w, 's> {
+    solids: Option<Res<'w, CollisionWorld>>,
+    barriers: Query<'w, 's, (&'static DynamicBarrier, &'static Transform)>,
+}
+
+impl Between<'_, '_> {
+    /// Does it hide from `eye` all of the one whose name is at `name`? Who looks over a
+    /// parapet or out from behind a post is not hidden.
+    pub(super) fn hides(&self, eye: Vec3, name: Vec3) -> bool {
+        let chest = name - Vec3::Y * CHEST_M;
+        let side = (chest - eye).cross(Vec3::Y).normalize_or_zero() * SIDE_M;
+        let body = [name - Vec3::Y * EYES_M, chest - side, chest + side];
+        body.into_iter().all(|part| self.stops(eye, part))
+    }
+
+    /// Not counting what they lean on or stand in.
+    fn stops(&self, eye: Vec3, part: Vec3) -> bool {
+        let way = part - eye;
+        let distance = way.length() - SIGHT_SLACK_M;
+        let Some(along) = way.try_normalize().filter(|_| distance > 0.0) else {
+            return false;
+        };
+        let wall = self.solids.as_ref();
+        wall.is_some_and(|solids| solids.nearest_ray_hit(eye, along, distance).is_some())
+            || self.barriers.iter().any(|(barrier, at)| {
+                barrier.active
+                    && ray_aabb_distance(eye, along, at.translation, barrier.half_size)
+                        .is_some_and(|hit| hit < distance)
+            })
+    }
+}
+
+/// What the player last saw of everybody who is near enough to have a name.
+#[derive(Default)]
+pub(crate) struct NameSight {
+    frame: u64,
+    people: HashMap<ActorId, Person>,
+}
+
+#[derive(Default)]
+struct Person {
+    /// The last frame in which they were near, and the last in which they were looked for.
+    near: u64,
+    looked: u64,
+    seen: bool,
+    /// How long they still count as talking with the player.
+    talk_s: f32,
+    /// From 0 to 1.
+    shown: f32,
+}
+
+impl NameSight {
+    /// How much there is to show of the names of these people, from 0 to 1. The nearest
+    /// come first, with the place of the name of each. `seconds` have passed since the
+    /// last frame. `talks` tells whether somebody talks with the player now, and is told
+    /// whether they already did.
+    pub(super) fn look(
+        &mut self,
+        people: &[(&ActorId, Vec3)],
+        seconds: f32,
+        hides: impl Fn(Vec3) -> bool,
+        talks: impl Fn(&ActorId, bool) -> bool,
+    ) -> Vec<f32> {
+        self.frame += 1;
+        let frame = self.frame;
+        for &(id, _) in people {
+            if let Some(person) = self.people.get_mut(id) {
+                person.near = frame;
+            } else {
+                let near = Person {
+                    near: frame,
+                    ..default()
+                };
+                self.people.insert(id.clone(), near);
+            }
+        }
+        self.people.retain(|_, person| person.near == frame);
+
+        let mut waiting: Vec<_> = people.iter().collect();
+        waiting.sort_by_key(|(id, _)| self.people[*id].looked);
+        for &&(id, name) in waiting.iter().take(LOOKS_A_FRAME) {
+            let Some(person) = self.people.get_mut(id) else {
+                continue;
+            };
+            person.seen = !hides(name);
+            // Whoever comes near in plain sight has their name at once.
+            if person.looked == 0 && person.seen {
+                person.shown = 1.0;
+            }
+            person.looked = frame;
+        }
+
+        let step = seconds / FADE_S;
+        let shown = people.iter().map(|&(id, _)| {
+            let Some(person) = self.people.get_mut(id) else {
+                return 0.0;
+            };
+            person.talk_s = if talks(id, person.talk_s > 0.0) {
+                TALK_S
+            } else {
+                (person.talk_s - seconds).max(0.0)
+            };
+            let whole = f32::from(person.seen || person.talk_s > 0.0);
+            person.shown += (whole - person.shown).clamp(-step, step);
+            person.shown
+        });
+        shown.collect()
+    }
+}
