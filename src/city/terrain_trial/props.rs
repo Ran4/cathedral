@@ -82,14 +82,14 @@ mod tests {
     const OUT: Vec2 = Vec2::new(0.6, -0.8);
 
     /// The highest and the lowest place where the underside of a sack or of a lowest log
-    /// is over the ground.
-    fn over(grade: Vec2, hill: bool) -> [f32; 2] {
+    /// is over the ground, for goods set down this much too high.
+    fn over(grade: Vec2, high: f32) -> [f32; 2] {
         let ground = |p: Vec2| 14.0 + grade.dot(p - AT);
         let slope = slope(&ground, AT, ALONG, OUT);
-        let base = Vec3::new(AT.x, ground(AT), AT.y);
+        let base = Vec3::new(AT.x, ground(AT) + high, AT.y);
         let [mut sacks, mut logs] = [MeshData::default(), MeshData::default()];
-        add_sack_pair(&mut sacks, base, ALONG, OUT, hill);
-        add_firewood(&mut logs, base, ALONG, OUT, hill);
+        add_sack_pair(&mut sacks, base, ALONG, OUT);
+        add_firewood(&mut logs, base, ALONG, OUT);
         let mut range = [f32::MIN, f32::MAX];
         // Two sacks, and six logs of which two lie on the ground.
         for (batch, pieces) in [(&mut sacks, 2), (&mut logs, 6)] {
@@ -114,11 +114,11 @@ mod tests {
     #[test]
     fn sacks_and_firewood_by_a_door_rest_on_a_sloping_street() {
         for grade in [[0.0, 0.0], [0.2, 0.0], [-0.12, 0.16], [0.0, -0.2]] {
-            let [high, low] = over(grade.into(), true);
+            let [high, low] = over(grade.into(), 0.0);
             assert!(high <= 0.0 && low > -0.04, "{grade:?} {high} {low}");
         }
-        // Control: the sacks of the level city hang 19 cm over it.
-        assert!(over(Vec2::ZERO, false)[0] > 0.15);
+        // Control: the sacks of the level city used to hang 19 cm over it.
+        assert!(over(Vec2::ZERO, 0.19)[0] > 0.15);
     }
 
     #[test]
