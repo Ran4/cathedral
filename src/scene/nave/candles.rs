@@ -113,6 +113,92 @@ impl CrownMeshes {
     }
 }
 
+/// A bowl of oil with its flame, on a chain from the vault.
+pub(in crate::scene) struct Lamp {
+    pub(super) at: Vec3,
+    /// Where the chain ends in the vault.
+    pub(super) vault: f32,
+    pub(super) lumens: f32,
+    range: f32,
+}
+
+impl Lamp {
+    const fn sanctuary(x: f32, y: f32, z: f32) -> Self {
+        Self {
+            at: Vec3::new(x, y, z),
+            vault: 39.2,
+            lumens: 8_000_000.0,
+            range: 56.0,
+        }
+    }
+
+    /// Along the way from the west door, one pair to every other bay: a pool of light, and
+    /// then the dark before the next.
+    const fn way(x: f32, z: f32) -> Self {
+        Self {
+            at: Vec3::new(x, 4.9, z),
+            vault: 36.7,
+            lumens: 2_400_000.0,
+            range: 26.0,
+        }
+    }
+}
+
+/// Three before the high altar, for two alone would be a scandal here, and eight along the
+/// nave and before the choir. Nobody puts these out: after the last stroke they and the
+/// altar candle are all the light in the church, enough to find the way by.
+pub(in crate::scene) const LAMPS: [Lamp; 11] = [
+    Lamp::sanctuary(-6.2, 7.4, -74.0),
+    Lamp::sanctuary(0.0, 8.8, -70.4),
+    Lamp::sanctuary(6.2, 7.4, -74.0),
+    Lamp::way(-9.5, 68.0),
+    Lamp::way(9.5, 68.0),
+    Lamp::way(-9.5, 40.0),
+    Lamp::way(9.5, 40.0),
+    Lamp::way(-9.5, 12.0),
+    Lamp::way(9.5, 12.0),
+    Lamp::way(-9.5, -46.0),
+    Lamp::way(9.5, -46.0),
+];
+
+pub(in crate::scene) fn hang_lamp(
+    commands: &mut Commands,
+    mesh: &CathedralMeshes,
+    material: &CathedralMaterials,
+    lamp: &Lamp,
+) {
+    let at = lamp.at;
+    let chain = lamp.vault - at.y - 0.35;
+    for (surface, y, radius, height) in [
+        (&material.gold, -0.30, 0.42, 0.10),
+        (&material.gold, -0.42, 0.26, 0.16),
+        (&material.bronze, 0.35 + chain * 0.5, 0.03, chain),
+    ] {
+        spawn_cylinder(commands, mesh, surface, at + Vec3::Y * y, radius, height);
+    }
+    commands.spawn((
+        Name::new("Lamp flame"),
+        Mesh3d(mesh.crown.single_flame.clone()),
+        MeshMaterial3d(material.candle.clone()),
+        Transform::from_translation(at).with_scale(Vec3::new(0.13, 0.24, 0.13)),
+        NotShadowCaster,
+        Fabric,
+    ));
+    commands.spawn((
+        Name::new("Lamp"),
+        PointLight {
+            color: Color::srgb(1.0, 0.70, 0.40),
+            intensity: lamp.lumens,
+            range: lamp.range,
+            radius: 0.2,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+        Fabric,
+    ));
+}
+
 pub(in crate::scene) fn altar_candle(
     commands: &mut Commands,
     mesh: &CathedralMeshes,
@@ -120,7 +206,8 @@ pub(in crate::scene) fn altar_candle(
     base: Vec3,
 ) {
     // The socket stands directly on the tabernacle. This candle has no
-    // stroke number. It burns all day and alone after the seventh stroke.
+    // stroke number. It burns all day, and after the seventh stroke with nothing
+    // but the lamps on their chains.
     for (surface, y, radius, height) in [
         (&material.bronze, 0.045, 0.31, 0.09),
         (&material.gold, 0.10, 0.24, 0.08),

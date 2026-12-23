@@ -4,7 +4,7 @@
 use super::{
     Works,
     carve::*,
-    west_front::{B2, B4, LEDGE, Lancet, framed, front, parapet},
+    west_front::{B2, B4, GROUND, LEDGE, Lancet, framed, front, parapet},
 };
 use bevy::{
     math::{vec2, vec3},
@@ -30,11 +30,11 @@ pub(super) fn build(b: &mut Works) {
     for side in [-1., 1.] {
         west_block(b, side);
         long_wall(b, side, &[65.1, 56., 48., 40., 32., 24., 16., 8., 0.]);
-        long_wall(b, side, &[-46., -55., -64., -73., -82.]);
+        long_wall(b, side, &[-46., -54., -62., -70., -76., -82.]);
         flyers(
             b,
             side,
-            &[56., 48., 40., 32., 24., 16., 8., -55., -64., -73.],
+            &[56., 48., 40., 32., 24., 16., 8., -54., -62., -70., -76.],
         );
         roofs(b, side);
         aisle_wall(b, side);
@@ -306,17 +306,17 @@ fn aisle_wall(b: &mut Works, side: f32) {
                         deep: 0.5,
                         louvres: false,
                     };
-                    window.cut(b, w, [u, [0., TOP]], 0.);
+                    window.cut(b, w, [u, [GROUND, TOP]], 0.);
                     let hood = Arch::new(window.c, 1.7, 10.4, 3.).curve(0.75, 7);
-                    sweep(&mut b.fine, w, &hood, &roll(0., 0.18, -0.02, 0.18));
+                    sweep(&mut b.thin, w, &hood, &roll(0., 0.18, -0.02, 0.18));
                 }
             } else {
-                panel(&mut b.stone, w, bay, [0., TOP], 0., 1.5);
+                panel(&mut b.stone, w, bay, [GROUND, TOP], 0., 1.5);
             }
             for x in piers {
                 let m = &mut b.stone;
                 let pier = [x - 0.65, x + 0.65];
-                footed(m, w, pier, [0., 14.4], [0., 0.34]);
+                footed(m, w, pier, [GROUND, 14.4], [0., 0.34]);
                 slope(m, w, pier, [14.4, 15.6], [0., 0.34], 0.);
                 gablet(&mut b.fine, w, x, 0.64, [14.2, 16.2], 0.2, 0.22);
             }
