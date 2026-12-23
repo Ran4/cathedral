@@ -13,7 +13,7 @@ const OWN_PLACE_M: f64 = 5.0;
 /// Close to four hundred pray at the Lanthorn on a Bellday. Not farther out than the census
 /// looks for them.
 const CONGREGATION_M: f64 = CENSUS_POST_RADIUS_M;
-const OWN_PLACE_ATTEMPTS: u64 = 24;
+const OWN_PLACE_ATTEMPTS: u64 = 96;
 /// Nobody sets out for a point nearer than this to somebody else.
 const ELBOW_ROOM_M: f64 = 0.6;
 /// Nobody has a place nearer than this to a post or a mark where somebody else stands.
@@ -21,10 +21,16 @@ const POST_ROOM_M: f64 = 1.0;
 /// Whoever stays on their place is there. A push on stage moves them a few centimetres.
 pub(super) const AT_PLACE_M: f64 = 0.1;
 
-/// Drawn without a collider, so the streets are open there: the middle, and how far off to
-/// stand. Averil's trestle (`trestle_pose` in `src/city/bread_board.rs`) and the barrel in
-/// Gaunt Passage (`GAUNT_BASE` in `src/city/missing_hen.rs`).
-const THINGS: [([f64; 2], f64); 2] = [([-14.475, 251.575], 1.05), ([-158.375, 13.625], 0.65)];
+/// The streets are open here, but it is no place to stand: the middle, and how far off.
+const THINGS: [([f64; 2], f64); 3] = [
+    // Averil's trestle, drawn without a collider: `trestle_pose` in
+    // `src/city/bread_board.rs`.
+    ([-14.475, 251.575], 1.05),
+    // The barrel in Gaunt Passage: `GAUNT_BASE` in `src/city/missing_hen.rs`.
+    ([-158.375, 13.625], 0.65),
+    // Where the Lantern Road cart stands at the Tallage on a Lowmarket: `cart_road`.
+    ([-214.0, 68.0], 1.5),
+];
 
 const LANTHORN: &str = "The Lanthorn";
 /// Its street node lies inside the corner of two outer walls. This is the face of both, with
@@ -32,7 +38,9 @@ const LANTHORN: &str = "The Lanthorn";
 const LANTHORN_CORNER: [f64; 2] = [-45.35, -5.65];
 /// Four pairs of visitors there will not look at each other. The game draws each of them on
 /// a spot reckoned from the street node (`src/smart_actors/body/averted_gaze.rs`), so that is
-/// where they still go.
+/// where they still go. Their two rows and the aisle between lie in the corner, this far out
+/// from it.
+const VISITORS_CORNER: [f64; 2] = [-48.5, -2.5];
 pub const LANTHORN_VISITORS: [&str; 8] = [
     "e4bln", "e2rhs", "amt4p", "a2gpk", "c5tbo", "c7kbd", "bd7hb", "b0nll",
 ];
@@ -77,10 +85,11 @@ impl Round {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
         let walled = p.x > LANTHORN_CORNER[0] || p.z < LANTHORN_CORNER[1];
+        let taken = walled || p.x > VISITORS_CORNER[0] && p.z < VISITORS_CORNER[1];
         self.stalls.iter().all(|stall| stall.leaves_room(p))
             && !THINGS.iter().any(thing)
             && !awnings.any(|roof| roof.cover == ShelterCover::Canvas && roof.contains(p))
-            && !(walled && lanthorn(nav).is_some_and(|at| at.distance(p) <= CONGREGATION_M))
+            && !(taken && lanthorn(nav).is_some_and(|at| at.distance(p) <= CONGREGATION_M))
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -148,7 +157,9 @@ impl Round {
             actor.is_some_and(crate::notices::is_law)
                 && self.people[who].legs.iter().any(|leg| leg.at == at)
         };
-        if !guards(id) || !STATION_PLACE_NAMES.iter().any(station) {
+        // Whoever is pinned stands where their post is.
+        if self.people[id].leash_m <= 0.0 || !guards(id) || !STATION_PLACE_NAMES.iter().any(station)
+        {
             return None;
         }
         let before = self.people.keys().take_while(|who| *who != id);
