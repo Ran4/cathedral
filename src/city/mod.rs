@@ -5741,6 +5741,11 @@ fn cut_stair_ground(u: f32) -> f32 {
     }
 }
 
+/// The margin of the level city, for the rain. That is made before the city is built.
+pub(crate) fn cut_margin() -> CutMarginProfile {
+    cut_margin_profile(&plan::load())
+}
+
 /// Build the profile the same way the renderer builds the street, so the two
 /// can never disagree: the strips are `cut_margin_strips`' own output and the
 /// stair spans reuse the seeded head width `add_water_stair` draws.
