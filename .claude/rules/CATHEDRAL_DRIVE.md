@@ -26,7 +26,11 @@ What headless changes, and why:
   exactly as they do windowed. That lasts until an overlay has been open: the
   journal releases the cursor, the recapture on closing it is refused, and
   bevy_winit then leaves `grab_mode` released, so `Enter` no longer opens the
-  chat box. A headless script does its typing before it opens the journal.
+  chat box, and `KeyU`, `KeyH`, `KeyO`, `KeyL` and `mouse Right` do nothing for
+  the rest of the run, without a word. The pockets that `KeyU` opens on a piece
+  of furniture are such an overlay; its refusal, a toast, is not. A headless
+  script does its typing, its doors and its asking of leave before it opens the
+  journal, and looks in one piece of furniture a run.
 - Winit's X11 backend reports *raw* mouse motion to unfocused clients too, so
   `mouse_look` ignores motion while the window is hidden. Without that, the
   camera would be swung around by whatever the real mouse is doing in another
@@ -581,7 +585,8 @@ the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
 vsync off; see `features/performance_improvements/findings.md`),
 `CATHEDRAL_CITY=terraces` (the city that climbs to the cathedral, in place of the
-level one; `config.ron: city` for one run, with its saves in `saves/terraces`),
+level one; `config.ron: city` for one run, with its saves in `saves/terraces`;
+`scripts/provspel/prova.sh` takes a built game up and down its great stair on foot),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
