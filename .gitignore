@@ -30,3 +30,6 @@ features/more_sounds/generated
 /target
 **/*.rs.bk
 *.pdb
+
+# Python
+__pycache__/

@@ -66,7 +66,7 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
 /// longest detour is 122 m.
 const LONGER_M: f64 = 150.0;
 
-#[test]
+// Slow: its #[test] is in `mod slow` at the end of this file.
 fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let rooms = |nav: NavData| nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
     let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
@@ -130,4 +130,14 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     // One of the cast starts in a yard that the level graph does not reach.
     stuck.remove("p0011");
     assert!(stuck.is_empty(), "{stuck:?}");
+}
+
+/// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
+/// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
+mod slow {
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
+        super::everybody_walks_to_every_stop_of_the_day_in_the_terraced_city()
+    }
 }
