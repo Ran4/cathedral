@@ -608,9 +608,13 @@ impl<'a> Side<'a> {
         let count = (long / KERB_STEP_M).round().max(4.0) as usize;
         let along = |i: usize| long * i as f64 / count as f64;
         let ground = |p: Xz| street(Vec2::from_array(p.map(|v| v as f32)));
+        let walled = |s: f64| {
+            let mut outs = (1..=9).map(|k| REACH_M / 9.0 * f64::from(k));
+            outs.any(|out| self.in_a_wall(self.place(s, out)))
+        };
         let deep = |i: &usize| {
-            let p = self.place(along(*i), KERB_M);
-            !self.in_a_wall(p) && self.slope(along(*i)) - ground(p) > DEEP_M
+            let s = along(*i);
+            !walled(s) && self.slope(s) - ground(self.place(s, KERB_M)) > DEEP_M
         };
         // A high side with nothing beside it stays as it is, up to its rail.
         if (0..=count).filter(deep).count() as f64 * KERB_STEP_M > 1.0 {
