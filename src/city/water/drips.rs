@@ -38,17 +38,29 @@ pub(crate) struct Drips {
     last_draw: Option<(Vec3, f64)>,
 }
 
+/// What water spilt on a street looks like when it has sunk in: the same earth or stone,
+/// darker and a little smoother. Water that stands in a trough is blue with the sky.
+pub(in crate::city) fn wet_ground() -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::srgba(0.10, 0.08, 0.06, 0.58),
+        perceptual_roughness: 0.5,
+        reflectance: 0.3,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    }
+}
+
 pub(in crate::city) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     plan: &CityPlan,
-    water: &Handle<StandardMaterial>,
+    wet: &Handle<StandardMaterial>,
 ) {
     let mesh = meshes.add(idle_batch_mesh());
     commands.spawn((
         Name::new("Water from Ford and Chain"),
         Mesh3d(mesh.clone()),
-        MeshMaterial3d(water.clone()),
+        MeshMaterial3d(wet.clone()),
         NoFrustumCulling,
         NotShadowCaster,
     ));

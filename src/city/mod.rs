@@ -421,7 +421,8 @@ fn build_city(
     );
     let city_meshes = create_meshes(&mut meshes);
     let city_materials = create_materials(&asset_server, &mut materials, &mut glass_materials);
-    water::drips::spawn(&mut commands, &mut meshes, &plan, &city_materials.water);
+    let wet = materials.add(water::drips::wet_ground());
+    water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     commands.insert_resource(WeatherReactiveMaterials::capture(
         &materials,
         [

@@ -192,6 +192,22 @@ fn the_batch_is_finite_reused_and_parks_when_out_of_sight_or_washed_clean() {
     assert_eq!(meshes.len(), 1);
 }
 
+/// Wet earth and not blue paint: it darkens what it lies on without hiding it, it is never
+/// bluer than it is red, and it gives back much less of the sky than the water in a trough.
+#[test]
+fn spilt_water_darkens_the_ground_and_has_no_colour_of_its_own() {
+    let wet = wet_ground();
+    let film = wet.base_color.to_linear();
+    assert!(film.red.max(film.green).max(film.blue) < 0.02, "{film:?}");
+    assert!(film.blue <= film.red, "{film:?}");
+    assert!((0.4..0.75).contains(&film.alpha), "{film:?}");
+    assert!(wet.perceptual_roughness > 0.4 && wet.reflectance < 0.4);
+    let mut batch = BatchScratch::default();
+    paving::blot(&mut batch, &splash(0.0), 1.0);
+    let white = |color: &[f32; 4]| color[..3] == [1.0; 3];
+    assert!(batch.colors.iter().all(white));
+}
+
 #[test]
 fn blot_is_visible_from_above_and_soaks_away_at_the_edges() {
     let mut batch = BatchScratch::default();
