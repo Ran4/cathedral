@@ -245,6 +245,40 @@ fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
     assert_eq!(feet(&cobbles).len(), added / 2 * 3);
 }
 
+/// Whoever comes from the Gradine walks on stone up to the west doors, in both cities.
+#[test]
+fn the_paving_goes_on_to_the_front_of_the_church() {
+    let city = plan::load();
+    let square = city.sites.iter().find(|site| site.id == "gradine").unwrap();
+    let covers = |[x0, x1, z0, z1]: [f32; 4], [x, z]: [f32; 2]| {
+        (x0..x1).contains(&x) && (z0..z1).contains(&z)
+    };
+    // The doorstep of the church lies there. Its stone is part of the west front.
+    const STEP: [f32; 4] = [-43.0, 43.0, 81.0, 84.6];
+    let mut bare = 0;
+    for i in 0..200 {
+        for k in 0..60 {
+            let at = [-49.75 + 0.5 * i as f32, 81.1 + 0.5 * k as f32];
+            let stones = city::FORECOURT.into_iter().filter(|&rect| covers(rect, at));
+            let stones =
+                stones.count() + usize::from(city::point_in_polygon(at.into(), &square.polygon));
+            // Two at one height would tear each other apart in the picture.
+            assert!(stones < 2, "{stones} at {at:?}");
+            bare += usize::from(stones == 0 && !covers(STEP, at) && at[1] < 105.0);
+            let built = city
+                .buildings
+                .iter()
+                .find(|house| stones == 1 && city::point_in_polygon(at.into(), &house.polygon));
+            assert!(
+                built.is_none(),
+                "{:?} at {at:?}",
+                built.map(|house| &house.id)
+            );
+        }
+    }
+    assert_eq!(bare, 0);
+}
+
 /// The walls of the level city end at its ground, so there must be soil below
 /// every corner of a house. On a hill they go deeper into the ground, and there
 /// the soil may still pass a corner by. This finds the places where it does.
