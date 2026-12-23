@@ -51,9 +51,11 @@ class WorkerTests(unittest.TestCase):
     def test_exact_cap_and_lower_cap(self):
         self.assertEqual(worker.parse_cap("40000 100000\n", "0")['quota_usec'], 40000)
         worker.parse_cap("1 100000", "0")
+        for quota in (800000, 1600000):  # day and night
+            self.assertEqual(worker.parse_cap(f"{quota} 100000\n", "0")['quota_usec'], quota)
 
     def test_invalid_caps(self):
-        for quota in ("max 100000", "40001 100000", "0 100000", "4 0", "-1 10", "4", "4 10 0"):
+        for quota in ("max 100000", "1600001 100000", "0 100000", "4 0", "-1 10", "4", "4 10 0"):
             with self.subTest(quota=quota), self.assertRaises(ValueError):
                 worker.parse_cap(quota, "0")
         for burst in ("1", "", "-1", "max"):
