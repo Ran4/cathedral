@@ -359,7 +359,7 @@ pub(super) fn curb_ring_mesh() -> Mesh {
 /// (`lore/places/ombreval_buildings.json`); the flourishes that distinguish two
 /// wells of the same kind — Ford's heavy roof and Vhairé relief, Bitter's bare
 /// curb, the Shambles' raised apron — are chosen from the stable fixture id.
-/// `sunk` is for the drains, see [`drain`].
+/// In the city that `climbs` the soil shows beside the paving and a street can slope.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_water_fixture(
     commands: &mut Commands,
@@ -371,8 +371,12 @@ pub(super) fn spawn_water_fixture(
     position: Vec3,
     size: Vec2,
     angle: f32,
-    sunk: f32,
+    climbs: bool,
 ) {
+    // The soil is drawn 3.5 cm lower than the street, and the drains go down into it. The
+    // apron of the Reed Cistern has a street 30 cm higher on one side of it than on the
+    // other. The level city keeps both as they are.
+    let (sunk, raised) = if climbs { (0.1, 0.25) } else { (0.0, 0.0) };
     match kind {
         "well" => match id {
             "ford_well" => ford_well(commands, meshes, materials, collision_world, position, sunk),
@@ -392,7 +396,14 @@ pub(super) fn spawn_water_fixture(
             "tenter_cistern" => {
                 tenter_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
-            "reed_cistern" => reed_cistern(commands, meshes, materials, collision_world, position),
+            "reed_cistern" => reed_cistern(
+                commands,
+                meshes,
+                materials,
+                collision_world,
+                position,
+                raised,
+            ),
             other => warn!("unrendered cistern '{other}'"),
         },
         "step_cistern" => {
@@ -1088,8 +1099,9 @@ fn reed_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    raised: f32,
 ) {
-    let plinth = 0.55;
+    let plinth = 0.55 + raised;
     spawn_box_named(
         commands,
         meshes,
