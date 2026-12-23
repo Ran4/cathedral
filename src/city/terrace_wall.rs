@@ -888,25 +888,33 @@ impl Stone {
     fn post(&mut self, leg: &Leg, end: usize, piece: &Piece, stand: Stand) {
         let way = leg.way();
         let inward = if end == 0 { way } else { -way };
-        let (inset, foot) = match stand {
-            Stand::End => (HALF_M, piece.deepest()),
-            Stand::Corner(foot) => (0.0, foot.min(piece.deepest())),
-            Stand::Joint => (0.0, piece.deepest()),
-        };
         let share = piece.span[end];
-        let middle = leg.at(share, 0.0) + inward * inset;
         // Halfway through it, so that a rising coping stays under the eaves.
-        let part = inset / ((piece.span[1] - piece.span[0]) * leg.length());
-        let [near, far] = [piece.top[end], piece.top[1 - end]];
-        let y = [foot, near + (far - near) * part as f32];
+        let long = (piece.span[1] - piece.span[0]) * leg.length();
+        let rise = |along: f64| (piece.top[1 - end] - piece.top[end]) * (along / long) as f32;
+        let (inset, rise, foot) = match stand {
+            Stand::End => (HALF_M, rise(HALF_M), piece.deepest()),
+            Stand::Corner(foot) => (0.0, rise(POST_M * 0.25).max(0.0), foot.min(piece.deepest())),
+            Stand::Joint => (0.0, 0.0, piece.deepest()),
+        };
+        let middle = leg.at(share, 0.0) + inward * inset;
+        let y = [foot, piece.top[end] + rise];
         let seed = 1000 + 2 * piece.leg + end;
         self.posts.push(middle);
         let mut solid = post(&mut self.copings, middle, way, y, seed);
-        if matches!(stand, Stand::Joint) {
-            let part = POST_M * 0.5 / leg.length();
-            let span = [[share, share + part], [share - part, share]][end];
-            solid.0 = leg.solid(span, [-HALF_M, HALF_M]);
-        }
+        let plan = match stand {
+            Stand::End => None,
+            // Flush with the faces of both parts, or nearly so.
+            Stand::Corner(_) => {
+                Some(square(middle, way, [HALF_M, HALF_M]).map(|corner| corner.to_array()))
+            }
+            Stand::Joint => {
+                let part = POST_M * 0.5 / leg.length();
+                let span = [[share, share + part], [share - part, share]][end];
+                Some(leg.solid(span, [-HALF_M, HALF_M]))
+            }
+        };
+        solid.0 = plan.unwrap_or(solid.0);
         self.solids.push(solid);
     }
 

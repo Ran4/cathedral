@@ -477,16 +477,18 @@ fn rails(places: &mut [Place]) {
     }
 }
 
-/// Let the height of a parapet change little by little.
+/// Let the height of a parapet change little by little. A stone over a step of the ground
+/// is level and high over the lower side of it already.
 fn ease(places: &mut [Place]) {
+    let last = places.len() - 1;
     let mut follow = |i: usize, before: usize| {
         let parapet = |place: &Place| place.edge != Edge::Kerb;
-        if parapet(&places[i]) && parapet(&places[before]) {
+        let [a, b] = places[i].ground;
+        if parapet(&places[i]) && parapet(&places[before]) && (b - a).abs() <= JUMP_M {
             let least = places[before].height - CHANGE_M;
             places[i].height = places[i].height.max(least);
         }
     };
-    let last = places.len() - 1;
     (1..=last).for_each(|i| follow(i, i - 1));
     (0..last).rev().for_each(|i| follow(i, i + 1));
 }
@@ -645,6 +647,7 @@ fn notches(pieces: &mut [Vec<Piece>], legs: &[Vec<Leg>]) {
         }
         for (run, level) in found {
             for piece in &mut pieces[number][run] {
+                piece.edge = Edge::Stone;
                 piece.top = [level; 2];
                 piece.course = false;
             }
@@ -670,9 +673,10 @@ fn free(
             let leg = &legs[number][piece.leg];
             let at = leg.at(piece.span[end], 0.0);
             let out = if end == 0 { -leg.way() } else { leg.way() };
-            let near = HALF_M + BESIDE_M[0];
+            // This end goes on past the middle of the other wall, and that one may only
+            // begin at the side of this.
             !town.built(at + out * INTO_M)
-                && beside(pieces, legs, number, at, near) < piece.top[end] - JUMP_M
+                && beside(pieces, legs, number, at, 2.0 * HALF_M) < piece.top[end] - JUMP_M
         }
     }
 }

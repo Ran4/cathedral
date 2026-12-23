@@ -620,7 +620,7 @@ fn a_wall_beside_a_stair_is_as_high_over_its_steps() {
 #[test]
 fn posts_stand_alone_and_where_a_rail_ends() {
     let (walls, stone) = city(0.0, terrain::stairs());
-    let mut close = Vec::new();
+    let mut close: Vec<DVec2> = Vec::new();
     for (i, a) in stone.posts.iter().enumerate() {
         close.extend(stone.posts[..i].iter().filter(|b| a.distance(**b) < 1.0));
     }
