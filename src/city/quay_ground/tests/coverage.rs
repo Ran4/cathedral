@@ -183,10 +183,10 @@ pub(super) fn obstacle(s: &Scene, supports: &[SupportId], leg: [Xz; 2]) -> Optio
             return Some(format!("{:?} {y:?} over {floor:?}", item.part));
         }
     }
-    for wall in &s.wall.solids {
-        let y = [wall.bottom_y, wall.top_y];
-        if let Some(floor) = obstruction(&s.surface, supports, leg, &wall.footprint, y) {
-            return Some(format!("{:?} {y:?} over {floor:?}", wall.part));
+    for stone in &s.stones {
+        let y = stone.y;
+        if let Some(floor) = obstruction(&s.surface, supports, leg, &stone.outline, y) {
+            return Some(format!("{} {y:?} over {floor:?}", stone.name));
         }
     }
     None
