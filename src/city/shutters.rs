@@ -76,8 +76,9 @@ impl Shutters {
                 out,
                 Vec2::new(offset, opening.min_y()),
                 Vec2::new(offset, opening.max_y()),
-                // Leave 5 mm to the reveal so the buried sides never overlap it.
-                HINGE_FROM_EDGE - 0.005,
+                // A millimetre over the edge of the opening. Short of it the plaster was a
+                // line of bright dots, and flush with it the two sides would flicker.
+                HINGE_FROM_EDGE + 0.001,
                 JAMB_DEPTH,
                 false,
             );

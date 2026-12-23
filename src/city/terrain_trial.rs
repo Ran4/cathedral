@@ -20,9 +20,9 @@ mod stalls;
 mod trial;
 mod yards;
 
-pub(super) use heights::BANK_X;
 #[cfg(test)]
 pub(crate) use trial::*;
+pub(super) use {heights::BANK_X, land::hem_level};
 
 /// A process has one terrain. Every builder and every later system asks the
 /// same one, and builds the level city when there is none.

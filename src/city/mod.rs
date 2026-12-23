@@ -1104,6 +1104,14 @@ fn build_ground_context(
     }
 }
 
+/// The paving before the west doors, from the Gradine to the doorstep of the church, and
+/// beside that on to the corners of its front: X from and to, then Z.
+const FORECOURT: [[f32; 4]; 3] = [
+    [-50.0, 50.0, 84.4, 105.0],
+    [-50.0, -42.9, 81.0, 84.4],
+    [42.9, 50.0, 81.0, 84.4],
+];
+
 fn build_sites_and_roads(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -1132,8 +1140,15 @@ fn build_sites_and_roads(
         };
         add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
     }
-    if let Some(view) = trial {
-        view.lay_sites(&mut paved_sites, &mut yard_sites);
+    for [x0, x1, z0, z1] in FORECOURT {
+        let ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        add_polygon_surface(&mut paved_sites, &ring, 0.012, FLOOR_TEXTURE_SPAN_METERS);
+    }
+    match trial {
+        Some(view) => view.lay_sites(&mut paved_sites, &mut yard_sites),
+        None => [&mut paved_sites, &mut yard_sites]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1167,8 +1182,11 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    if let Some(view) = trial {
-        view.trim_roads(&mut cobbles, &mut cut);
+    match trial {
+        Some(view) => view.trim_roads(&mut cobbles, &mut cut),
+        None => [&mut cobbles, &mut cut]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1661,8 +1679,10 @@ const RAIL_HALF: f32 = 0.075;
 /// stone, so that no line of pale plaster shows between the two.
 const BOTTOM_RAIL: f32 = RAIL_HALF - 0.01;
 /// How far the timber of the top storey ends below the eaves. The steepest roof of a timber house
-/// falls 0.83 m for each metre outwards, and its rails stand 0.13 m out.
+/// falls 0.83 m for each metre outwards.
 const UNDER_ROOF: f32 = 0.13;
+/// How far the rails of a frame stand out from the plaster.
+const PLATE_OUT: f32 = 0.13;
 
 /// Offset a convex polygon outward by `distance`, mitring the corners. Returns
 /// the new ring and, per edge, how far its start vertex slid backward along
@@ -2563,6 +2583,50 @@ fn add_face_member(
     }
 }
 
+/// A sloping piece of timber on the wall plate, from its front edge at `head` to the wall right
+/// under the tiles at `top`. It falls more steeply than any roof, so it stays below the tiles, and
+/// it leaves none of the plaster that would be a line of bright dots from the street.
+fn add_eaves_fillet(
+    timber: &mut MeshData,
+    origin: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    length: f32,
+    head: f32,
+    top: f32,
+) {
+    let at = |along: f32, out: f32, y: f32| {
+        let flat = origin + direction * along + normal2 * out;
+        Vec3::new(flat.x, y, flat.y)
+    };
+    let [near, far] = [0.0, length].map(|along| {
+        [
+            at(along, PLATE_OUT, head),
+            // A hair below the edge of the tiles. A millimetre of plaster would still be
+            // a line of dots.
+            at(along, 0.0, top - 0.0001),
+            at(along, 0.0, head),
+        ]
+    });
+    let outward = Vec3::new(normal2.x, 0.0, normal2.y) + Vec3::Y;
+    let along = Vec3::new(direction.x, 0.0, direction.y);
+    for (mut face, facing) in [
+        ([near[0], far[0], far[1]], outward),
+        ([near[0], far[1], near[1]], outward),
+        (near, -along),
+        (far, along),
+        // The plate and the posts do not cover its underside at the corners.
+        ([near[0], far[0], far[2]], Vec3::NEG_Y),
+        ([near[0], far[2], near[2]], Vec3::NEG_Y),
+    ] {
+        if (face[1] - face[0]).cross(face[2] - face[0]).dot(facing) < 0.0 {
+            face.swap(1, 2);
+        }
+        let uvs = face.map(|p| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5);
+        timber.triangle(face, uvs, false);
+    }
+}
+
 /// The structural skeleton of a half-timber storey band, drawn as real
 /// geometry instead of a painted grid: corner posts, rails on the storey
 /// lines, hash-jittered studs that step around the openings, and a diagonal
@@ -2657,25 +2721,12 @@ fn add_timber_framing(
                 Vec2::new(0.10, y),
                 Vec2::new(length - 0.10, y),
                 RAIL_HALF,
-                0.13,
+                PLATE_OUT,
                 false,
             );
         }
         if top_rail == Some(UNDER_ROOF) {
-            // A thin board behind the plate goes on up to the tiles. The
-            // plaster there would be a pale line from under the eaves.
-            let y = top - 0.018 - RAIL_HALF;
-            add_face_member(
-                timber,
-                a2,
-                direction,
-                normal2,
-                Vec2::new(0.0, y),
-                Vec2::new(length, y),
-                RAIL_HALF,
-                0.02,
-                true,
-            );
+            add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
         if height < 1.1 {
@@ -11548,29 +11599,44 @@ mod tests {
                 let [a, b] = [polygon[edge], polygon[(edge + 1) % 4]].map(Vec2::from_array);
                 let way = (b - a).normalize();
                 let outward = -way.perp() * plan::signed_area(&polygon).signum();
-                // Every beam is drawn in quads. Take the fronts of those that run along the wall.
-                let mut beams = Vec::new();
+                // The fronts of the beams that run along the wall, and what lies on the plate.
+                let (mut beams, mut covered) = (Vec::new(), false);
                 for mesh in [&timber, &frames] {
-                    for (quad, normals) in mesh.positions.chunks(4).zip(mesh.normals.chunks(4)) {
+                    for t in mesh.indices.chunks_exact(3) {
+                        let points = [t[0], t[1], t[2]]
+                            .map(|i| Vec3::from_array(mesh.positions[i as usize]));
+                        let normal = Vec3::from_array(mesh.normals[t[0] as usize]);
                         let range = |of: &dyn Fn(Vec3) -> f32| {
-                            quad.iter()
-                                .map(|p| of(Vec3::from_array(*p)))
+                            points
+                                .map(of)
+                                .into_iter()
                                 .fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], v| {
                                     [low.min(v), high.max(v)]
                                 })
                         };
                         let along = range(&|p| (p.xz() - a).dot(way));
                         let out = range(&|p| (p.xz() - a).dot(outward));
-                        if Vec3::from_array(normals[0]).xz().dot(outward) > 0.99
-                            && along[1] - along[0] > a.distance(b) * 0.5
-                            && (0.0..0.2).contains(&out[0])
+                        let y = range(&|p| p.y);
+                        if along[1] - along[0] < a.distance(b) * 0.5
+                            || !(-0.01..0.2).contains(&out[0])
                         {
-                            beams.push(range(&|p| p.y));
+                            continue;
                         }
+                        let facing = normal.xz().dot(outward);
+                        if facing > 0.99 {
+                            beams.push(y);
+                        }
+                        // From the front of the plate to the wall, up to the edge of the tiles.
+                        covered |= (0.5..0.9).contains(&facing)
+                            && normal.y > 0.5
+                            && out[0].abs() < 0.001
+                            && (0.0..0.0002).contains(&(eave_y - y[1]))
+                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001);
                     }
                 }
-                assert!(beams.len() > 1, "{}", house.id);
+                assert!(!beams.is_empty(), "{}", house.id);
                 assert_eq!(slit(beams), None, "{}", house.id);
+                assert!(covered, "{}: plaster shows over the plate", house.id);
                 // Control: the front of the wall plate where it used to end, 2.5 cm below the
                 // eaves.
                 let front = (a + b) * 0.5 + outward * 0.13;
