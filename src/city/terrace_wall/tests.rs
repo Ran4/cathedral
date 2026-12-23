@@ -415,7 +415,8 @@ fn the_town_has_stone_along_all_its_lines() {
     assert!(list.is_empty(), "{list:#?}");
     // Ten metres beyond the third line and three behind the bastion.
     assert!((0.2..0.26).contains(&low), "{low}");
-    assert_eq!(buttresses, [1, 5, 2]);
+    // Two more of the bastion would stand right beside a post.
+    assert_eq!(buttresses, [1, 3, 2]);
     // Beside the kerb the bastion has stone, and only then a rail.
     let leg = walls[1].legs()[0];
     let [near, far] = [0.9, 5.0].map(|along| {
@@ -613,6 +614,58 @@ fn a_wall_beside_a_stair_is_as_high_over_its_steps() {
     assert!(asked > 100, "{asked}");
     assert!(over > PARAPET_M - 0.03, "{over}");
     assert!(least(&[]).1 < 1.0);
+}
+
+/// Two posts side by side look like a mistake, and so does a rail that ends in the air.
+#[test]
+fn posts_stand_alone_and_where_a_rail_ends() {
+    let (walls, stone) = city(0.0, terrain::stairs());
+    let mut close = Vec::new();
+    for (i, a) in stone.posts.iter().enumerate() {
+        close.extend(stone.posts[..i].iter().filter(|b| a.distance(**b) < 1.0));
+    }
+    let houses = town::houses(&plan::load());
+    let bare = |solids: &[Solid]| {
+        let top = |p: DVec2, rail: bool| {
+            let there = solids
+                .iter()
+                .filter(|solid| (!rail || is_rail(solid)) && within(&solid.0, p));
+            there.map(|(_, y)| y[1]).fold(f32::MIN, f32::max)
+        };
+        let mut list = Vec::new();
+        for wall in &walls {
+            let legs = wall.legs();
+            let ends = [(&legs[0], 0.0, -1.0), (&legs[legs.len() - 1], 1.0, 1.0)];
+            for (leg, share, out) in ends {
+                let at = |across: f64, out: f64| leg.at(share, across) + leg.way() * out;
+                let rail = top(at((RAIL[0] + RAIL[1]) * 0.5, -0.8 * out), true);
+                let holds = |across: f64| {
+                    let p = at(across, 0.05 * out);
+                    top(p, false) > rail - JUMP_M
+                        || houses.iter().any(|house| town::inside(house, p))
+                };
+                if rail > f32::MIN && ![-0.15, 0.0, 0.17].into_iter().any(holds) {
+                    list.push(at(0.0, 0.0));
+                }
+            }
+        }
+        list
+    };
+    let solids = solid_parts(&stone);
+    let list = bare(&solids);
+    eprintln!(
+        "TERRACE_POSTS posts={} close={close:.1?} bare={list:.1?}",
+        stone.posts.len()
+    );
+    assert!(close.len() < 3, "{close:.1?}");
+    assert!(list.is_empty(), "{list:.1?}");
+    // Without the posts some rails would.
+    let post = |(plan, _): &Solid| {
+        let middle = plan.map(Vec2::from_array).iter().sum::<Vec2>().as_dvec2() * 0.25;
+        stone.posts.iter().any(|post| post.distance(middle) < 0.01)
+    };
+    let rest: Vec<Solid> = solids.into_iter().filter(|solid| !post(solid)).collect();
+    assert!(bare(&rest).len() > 2);
 }
 
 /// The rail before the cathedral, where one sees the river, goes on beside the lower steps
