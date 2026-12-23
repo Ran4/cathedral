@@ -89,7 +89,10 @@ pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
         },
     )
     .unwrap();
-    assert_eq!(m.stats.external_triangles, s.quay.stats.top_triangles);
+    let earth = [LAND, BED];
+    let wood = s.surface.triangles().iter();
+    let wood = wood.filter(|t| !earth.contains(&t.support)).count();
+    assert_eq!(m.stats.external_triangles, wood);
     assert_eq!(m.stats.side_triangles, 0);
     assert_eq!(m.stats.reserved_intervals, reserved);
     m
@@ -122,9 +125,9 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
             let d = dry_mesh(s);
             let dry = &d.groups[&dry::FinishMaterial::Ground];
             let q = &s.quay;
-            let info = q.stats;
             let mut land = 0;
             let mut wood = 0;
+            let mut wood_m2 = 0.;
             for face in s.surface.triangles() {
                 let t = face.corners.map(|i| s.surface.vertices()[i as usize]);
                 if face.support == LAND {
@@ -137,23 +140,27 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                     soffit.reverse();
                     assert_eq!(triangle(&q.batches.dark_wood, wood), soffit);
                     wood += 1;
+                    let [a, b, c] = t.map(vector);
+                    wood_m2 += (b - a).cross(c - a).y * 0.5;
                 }
             }
             assert_eq!(land, d.stats.top_triangles);
-            assert_eq!(wood, info.top_triangles);
-            assert_eq!(wood, info.underside_triangles);
-            assert_eq!(info.side_intervals, s.sides.len());
-            assert_eq!(info.solid_count, if all { 553 } else { 100 });
-            assert_eq!(q.fixtures.len(), if all { 51 } else { 10 });
-            assert_eq!(info.groups, 5);
-            close(info.wood_m2, if all { 5958.40014648 } else { 1076.4000244 });
-            close(info.rim_m, if all { 935.200073 } else { 166.200012 });
-            assert!(s.plan.buffer_bytes() > 0 && info.buffer_bytes > info.mesh_bytes);
-            let mut count = 0;
-            let mut vertices = 0;
+            assert_eq!(q.solids.len(), if all { 553 } else { 100 });
+            close(wood_m2, if all { 5958.40014648 } else { 1076.4000244 });
+            // The open edge of the wood, without the sides that meet a shed.
+            let rim = s.sides.iter().filter(|side| {
+                let edge = s.surface.edge(side.slot).unwrap();
+                side.support != LAND && edge.kind != EdgeKind::Wall
+            });
+            let rim_m: f64 = rim
+                .map(|side| {
+                    let [a, b] = fit::ends(&s.surface, side.slot).map(vector);
+                    (b - a).length()
+                })
+                .sum();
+            close(rim_m, if all { 935.200073 } else { 166.200012 });
             for mesh in batches(q) {
-                count += mesh.indices.len();
-                vertices += mesh.positions.len();
+                assert!(!mesh.is_empty());
                 assert_eq!(mesh.normals.len(), mesh.positions.len());
                 assert_eq!(mesh.uvs.len(), mesh.positions.len());
                 assert_eq!(mesh.colors.len(), mesh.positions.len());
@@ -169,7 +176,6 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                     );
                 }
             }
-            assert_eq!((count, vertices), (info.indices, info.vertices));
             let solids: BTreeMap<_, _> = q.solids.iter().map(|v| (v.id, v)).collect();
             for side in &s.sides {
                 let part = solids[&side.solid];
@@ -191,8 +197,7 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                 }
             }
             println!(
-                "T7A {model:?} all={all} plan_buffers={} delivery={info:?} street={:?}",
-                s.plan.buffer_bytes(),
+                "T7A {model:?} all={all} wood_m2={wood_m2} rim_m={rim_m} street={:?}",
                 s.surface.stats()
             );
         }

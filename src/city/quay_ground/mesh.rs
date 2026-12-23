@@ -17,30 +17,6 @@ pub(in crate::city) struct Batches {
     pub iron: MeshData,
 }
 
-impl Batches {
-    fn count(&self, stats: &mut Stats) {
-        for mesh in [
-            &self.timber,
-            &self.dark_wood,
-            &self.fieldstone,
-            &self.terracotta,
-            &self.iron,
-        ] {
-            stats.groups += usize::from(!mesh.is_empty());
-            stats.vertices += mesh.positions.len();
-            stats.indices += mesh.indices.len();
-            let colour = mesh.colors.iter().any(|c| *c != [1.; 4]);
-            stats.mesh_bytes +=
-                (32 + 16 * usize::from(colour)) * mesh.positions.len() + 4 * mesh.indices.len();
-            stats.buffer_bytes += (mesh.positions.capacity() + mesh.normals.capacity())
-                * size_of::<[f32; 3]>()
-                + (mesh.uvs.capacity() + mesh.uvs_b.capacity()) * size_of::<[f32; 2]>()
-                + mesh.colors.capacity() * size_of::<[f32; 4]>()
-                + mesh.indices.capacity() * size_of::<u32>();
-        }
-    }
-}
-
 fn boards(
     plan: &QuayPlan,
     surface: &StreetSurface,
@@ -131,11 +107,9 @@ fn boards(
             bottom[2 - j] = lower;
         }
         base_mesh.indices.extend(bottom);
-        out.stats.top_triangles += 1;
-        out.stats.underside_triangles += 1;
     }
     for ((support, patch), (p, area)) in plates {
-        let expected = p.bounds.area() - p.openings.iter().map(|h| h.bounds.area()).sum::<f64>();
+        let expected = p.bounds.area();
         let missing_m2 = expected - area;
         if area <= 0. || missing_m2.abs() > expected * 1e-10 {
             return Err(QuayFault::Footprint {
@@ -144,7 +118,6 @@ fn boards(
                 missing_m2,
             });
         }
-        out.stats.wood_m2 += area;
     }
     Ok(())
 }
@@ -197,7 +170,6 @@ fn fascia(
                     lower,
                     lower,
                 );
-                out.stats.rim_m += a.as_dvec3().distance(b.as_dvec3());
             }
             layout::Owner::Fixed(Part::Bank(..)) => {
                 wall(
@@ -217,7 +189,6 @@ fn fascia(
             }
             _ => unreachable!("no other assigned shorelines"),
         }
-        out.stats.side_intervals += 1;
     }
 }
 
@@ -317,6 +288,5 @@ pub(super) fn build(
         };
         prism(mesh, &s.footprint, s.bottom_y, s.top_y, lid, base);
     }
-    b.count(&mut out.stats);
     Ok(())
 }

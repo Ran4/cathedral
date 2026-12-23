@@ -149,7 +149,10 @@ impl Leaves {
     /// Whether any of it is in the way of a body with this plan and these heights.
     pub fn meets(&self, area: Rect, [low, high]: [f64; 2]) -> bool {
         self.boxes.iter().any(|&[min, max]| {
-            f64::from(min.y) < high && low < f64::from(max.y) && area.intersects(flat([min, max]))
+            let own = flat([min, max]);
+            f64::from(min.y) < high
+                && low < f64::from(max.y)
+                && (0..2).all(|k| own.min[k] < area.max[k] && area.min[k] < own.max[k])
         })
     }
 }
