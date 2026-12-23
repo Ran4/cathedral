@@ -113,10 +113,10 @@ fn no_terrace_wall_reaches_a_yard() {
     for yard in &yards {
         assert!(!reached(yard.ring), "{:?}", yard.ring);
     }
-    // The whole apron of the Reed Cistern would reach the wall beside it.
+    // The whole apron of the Ford Well would reach the wall beside it.
     let apron = Rect {
-        min: [-201., -232.1],
-        max: [-192., -223.5],
+        min: [82.5, 30.5],
+        max: [93.5, 39.5],
     };
     assert!(reached(apron.corners()));
 }

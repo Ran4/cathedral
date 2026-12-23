@@ -10607,7 +10607,8 @@ mod tests {
     ///
     /// Run when scene collision changes:
     ///   cargo test export_collision_footprints -- --ignored --nocapture
-    /// then re-run `scripts/bake_navigation.py`.
+    /// then re-run `scripts/bake_navigation.py` and what follows on it, down to the
+    /// streets of the city that climbs: "After a change" in `scripts/terrain/README.md`.
     #[test]
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
