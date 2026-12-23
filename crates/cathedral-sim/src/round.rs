@@ -42,6 +42,7 @@ pub mod procession;
 pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
+pub mod standing;
 mod waiting;
 
 use crate::{
@@ -155,11 +156,6 @@ const CROWD_LEG_LAG_MAX_SHARE: f64 = 0.25;
 /// that matters to the pump.
 const WANDER_ATTEMPTS: u64 = 4;
 const CROWD_WANDER_ATTEMPTS: u64 = 8;
-/// Everybody has a place of their own this near a post, well inside
-/// [`ROUND_ARRIVE_RADIUS_M`], and nobody sets out for one nearer than the second to
-/// somebody else, or among the buyers at a stall.
-const OWN_PLACE_M: f64 = 5.0;
-const ELBOW_ROOM_M: f64 = 0.6;
 /// Census: how close counts as "at your post" / "at home".
 ///
 /// For a generated citizen this is a *floor*, not the reach — see
@@ -980,8 +976,8 @@ struct Townsperson {
     phase: Phase,
     /// The destination of the current [`Phase::Travelling`] walk, so a mid-walk
     /// re-decision can tell a genuinely new destination from the journey already
-    /// under way (the routed path ends at a snapped nav node, not the target,
-    /// so the path itself cannot be compared).
+    /// under way (the routed path ends at a snapped nav node or on a place of
+    /// their own, not at the target, so the path itself cannot be compared).
     travel_target: Option<Vec3>,
     /// Whether the current walk serves the character's `go_to` intent (M5), so
     /// a `stop {}` — or the intent ending any other way — halts exactly this
@@ -9077,6 +9073,14 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(post), None)
             };
         }
+        // The watch of a station and the congregation stay on a place of their own.
+        if let Some(place) = round.fixed_place(world, nav, id, leg.at) {
+            return if position.distance(place) <= standing::AT_PLACE_M {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(leg.at), None)
+            };
+        }
         let radius = if leg.is_home {
             HOME_ARRIVE_RADIUS_M
         } else if person.leash_m <= 0.0
@@ -9134,8 +9138,8 @@ fn decide_with_clock(
     // M3 **bounds** the leak rather than leaving it: one distance check per
     // poll, and anybody who has drifted off their patch walks back onto it.
     //
-    // A wander now goes to its own target and not to the node nearest it
-    // ([`Round::stands_apart`]), but round a corner that can still be a long way.
+    // A wander about a post goes to its own target since then
+    // ([`Round::stands_apart`]). For a citizen with no legs it still snaps.
     //
     // Deliberately narrowed to citizens with **no legs at all** — the cohort the
     // leak was measured on. A generated tradesman is already recalled by rung 9
@@ -9162,12 +9166,15 @@ fn decide_with_clock(
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
     let local = |target| space.filter(|s| s.near(position) || s.near(target));
-    let apart = round.stands_apart(world, id);
+    let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
     let allowed = |target| {
-        let near = || world.characters_within_refs(target, ELBOW_ROOM_M, Some(id));
-        let free = || near().is_empty() && round.stalls.iter().all(|s| s.leaves_room(target));
-        let open = |s: hangman::Space| s.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || free())
+        let open = |space: hangman::Space| space.allows(nav, position, target);
+        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
+    };
+    // Whoever goes to the very point stays near enough not to be called back at once.
+    let reach = match apart {
+        true => person.leash_m.min(ROUND_ARRIVE_RADIUS_M - 0.1),
+        false => person.leash_m,
     };
     let wander = |target| {
         if local(target).is_some() {
@@ -9179,7 +9186,7 @@ fn decide_with_clock(
 
     // Rung 11 — the social pull: drift toward a known, settled neighbour.
     if let Some(friend) = nearest_known_settled(world, id, position) {
-        let toward = drift_target(anchor, position, friend, person.leash_m);
+        let toward = drift_target(anchor, position, friend, reach);
         if nav.is_walkable(toward.x, toward.z) && allowed(toward) {
             return (wander(toward), None);
         }
@@ -9192,8 +9199,7 @@ fn decide_with_clock(
         WANDER_ATTEMPTS
     };
     if hash01("round_wander_gate", id, epoch) < 0.35
-        && let Some(target) =
-            wander_target(nav, id, epoch, anchor, person.leash_m, attempts, allowed)
+        && let Some(target) = wander_target(nav, id, epoch, anchor, reach, attempts, allowed)
     {
         return (wander(target), None);
     }
@@ -9427,7 +9433,7 @@ fn apply_decision(
             let local = matches!(decision, Decision::LocalWander(_));
             let path = if local {
                 (!planar_close(position, target)).then(|| vec![target])
-            } else if round.stands_apart(world, id) {
+            } else if round.wanders_apart(nav, id, target) {
                 let there = planar_close(position, target);
                 (!there)
                     .then(|| route_path_to_point(nav, id, position, target))
@@ -9681,38 +9687,6 @@ fn drift_target(base: Vec3, position: Vec3, friend: Vec3, leash_m: f64) -> Vec3 
         position
     };
     clamp_to_leash(base, target, leash_m)
-}
-
-impl Round {
-    /// Whether a walk to a post or about it goes on to the place itself. It used to end on
-    /// the street node nearest that for all, and at Coswald's Yard there are two of those
-    /// for fifty people. It still does for whoever keeps a stall, who has to stay near it,
-    /// and for the watch, who keep a cell from no farther away than
-    /// [`crate::custody::STATION_ARRIVE_RADIUS_M`].
-    fn stands_apart(&self, world: &World, id: &ActorId) -> bool {
-        let keeps = |stall: &FoodStall| stall.vendor.as_ref() == Some(id);
-        !self.stalls.iter().any(keeps) && !crate::notices::is_law(&world.characters[id])
-    }
-
-    /// Where `id` stands when their round takes them to `at`, the same every day. `None`
-    /// if `at` is not one of the named places of the city, or if no open ground was found
-    /// there.
-    fn own_place(&self, world: &World, nav: &NavData, id: &ActorId, at: Vec3) -> Option<Vec3> {
-        let person = &self.people[id];
-        let post = person.legs.iter().any(|leg| leg.at == at && !leg.is_home);
-        let mut places = nav.places().iter();
-        let named = post && places.any(|place| nav.node_point(place.node) == at);
-        if !named || !self.stands_apart(world, id) {
-            return None;
-        }
-        let near = person.leash_m.min(OWN_PLACE_M);
-        let clear = |place| {
-            hangman::leaves_room(place)
-                && self.stalls.iter().all(|stall| stall.leaves_room(place))
-                && nav.segment_walkable_exact(at, place)
-        };
-        wander_target(nav, id, 0, at, near, CROWD_WANDER_ATTEMPTS, clear)
-    }
 }
 
 /// A deterministic walkable point within `leash_m` of base, or `None` if a few

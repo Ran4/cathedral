@@ -3,12 +3,10 @@
 use super::*;
 use crate::nav::{off_plane, terraces};
 
-/// Everybody's home, or else where they start the day, and then every stop of
-/// their round. The road parties start outside the gates and have a road of their own.
-fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
+/// The sheets of the authored cast. The road parties start outside the gates and have a
+/// road of their own.
+fn sheets() -> Vec<serde_json::Value> {
     let rounds: RoundsDoc = serde_json::from_str(ROUNDS_JSON).expect("rounds.json parses");
-    let homes: HomesDoc = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
-    let resolver = PlaceResolver::new(nav);
     let mut sheets = Vec::new();
     let mut folders =
         vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lore/characters")];
@@ -24,6 +22,20 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
             }
         }
     }
+    let on_the_road = |sheet: &serde_json::Value| {
+        let members = rounds.road_parties.iter().flat_map(|party| &party.members);
+        members.into_iter().any(|id| sheet["id"] == id.as_str())
+    };
+    sheets.retain(|sheet| sheet["id"] != "player" && !on_the_road(sheet));
+    sheets
+}
+
+/// Everybody's home, or else where they start the day, and then every stop of
+/// their round.
+fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
+    let rounds: RoundsDoc = serde_json::from_str(ROUNDS_JSON).expect("rounds.json parses");
+    let homes: HomesDoc = serde_json::from_str(HOMES_JSON).expect("homes.json parses");
+    let resolver = PlaceResolver::new(nav);
     let day = |sheet: serde_json::Value| {
         let id = ActorId::from_raw(sheet["id"].as_str().expect("an id"));
         let home = homes.homes.get(id.as_str()).map(|home| home.point);
@@ -49,15 +61,7 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
         stops.dedup_by(|b, a| a.distance(*b) < 1.0);
         Some((id, stops))
     };
-    let on_the_road = |sheet: &serde_json::Value| {
-        let members = rounds.road_parties.iter().flat_map(|party| &party.members);
-        members.into_iter().any(|id| sheet["id"] == id.as_str())
-    };
-    let people: Vec<_> = sheets
-        .into_iter()
-        .filter(|sheet| sheet["id"] != "player" && !on_the_road(sheet))
-        .filter_map(day)
-        .collect();
+    let people: Vec<_> = sheets().into_iter().filter_map(day).collect();
     assert!(people.len() > 450, "{}", people.len());
     people
 }
@@ -132,21 +136,22 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(stuck.is_empty(), "{stuck:?}");
 }
 
-/// Six who know one another work at the same square. All of them used to come to the street
-/// node in its middle, and nobody left it while a friend was there. The watch still do.
+/// Six masons who know one another work at the same square. All used to come to the street
+/// node in its middle, and nobody left it while a friend was there. Those who are pinned
+/// to their post still stand on it.
 #[test]
 fn nobody_stands_in_anybody_on_a_square() {
     let clock = clock_on(Office::Dayspring, 1);
     let ids: Vec<_> = (0..6)
         .map(|n| ActorId::from_raw(format!("mson{n}")))
         .collect();
-    let half_seconds_together = |nav: &NavData, trade: &str| {
+    let half_seconds_together = |nav: &NavData, leash_m: f64| {
         let square = nav.node_point(nav.place("Coswald's Yard").unwrap().node);
         let nodes = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
         let starts = nodes.filter(|at| (20.0..60.0).contains(&at.distance(square)));
         let mut world = base_world();
         for (id, at) in ids.iter().zip(starts) {
-            let worker = person(id.as_str(), at, Some(trade), Significance::Ambient);
+            let worker = person(id.as_str(), at, Some("mason"), Significance::Ambient);
             world.add_character(worker);
         }
         let mut round = Round::new();
@@ -155,7 +160,7 @@ fn nobody_stands_in_anybody_on_a_square() {
             let worker = round.people.get_mut(id).unwrap();
             let work = leg(Office::Kindling, "Coswald's Yard", None);
             worker.legs = vec![RoundLeg { at: square, ..work }];
-            worker.leash_m = DEFAULT_ROUND_LEASH_M;
+            worker.leash_m = leash_m;
             worker.source = None;
             let known = ids.iter().cloned().collect();
             world.characters.get_mut(id).unwrap().state.knows = known;
@@ -179,10 +184,135 @@ fn nobody_stands_in_anybody_on_a_square() {
         together
     };
     for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
-        let trades = ["mason", "militia_and_soldier"];
-        let [masons, watch] = trades.map(|trade| half_seconds_together(&nav, trade));
-        eprintln!("CITY_TOGETHER {city} masons={masons} watch={watch}");
-        assert!(masons <= 60 && watch >= 1500, "{city} {masons} {watch}");
+        let leashes = [DEFAULT_ROUND_LEASH_M, 0.0];
+        let [free, pinned] = leashes.map(|leash_m| half_seconds_together(&nav, leash_m));
+        eprintln!("CITY_TOGETHER {city} free={free} pinned={pinned}");
+        assert!(free <= 60 && pinned >= 1500, "{city} {free} {pinned}");
+    }
+}
+
+/// Where the whole cast would stand on the morning of a market day: at their posts, as they
+/// used to, and on the places of their own.
+#[test]
+fn the_cast_stand_apart_at_their_posts() {
+    let clock = clock_on(Office::Dayspring, 2);
+    let shelters = include_str!("../../../../assets/world/shelters.json");
+    let shelters = crate::ShelterMap::from_json_str(shelters).expect("shelters.json parses");
+    let shelters = std::sync::Arc::new(shelters);
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let mut world = base_world();
+        world.shelters = shelters.clone();
+        for sheet in sheets() {
+            let [x, z] = ["x", "z"].map(|axis| sheet["spawn_location"][axis].as_f64());
+            let (Some(id), Some(x), Some(z)) = (sheet["id"].as_str(), x, z) else {
+                continue;
+            };
+            let trade = sheet["occupation_id"].as_str();
+            let at = Vec3::new(x, WALK_Y, z);
+            world.add_character(person(id, at, trade, Significance::Ambient));
+        }
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock);
+
+        let mut stand = [Vec::new(), Vec::new()];
+        let mut without = 0;
+        for (id, person) in &round.people {
+            let leg = active_leg(&person.legs, Office::Dayspring, Weekday::of_day(2));
+            let Some(leg) = leg.filter(|leg| !leg.is_home && person.leash_m > 0.0) else {
+                continue;
+            };
+            let place = round.own_place(&world, &nav, id, leg.at);
+            without += usize::from(place.is_none());
+            stand[0].push(leg.at);
+            stand[1].push(place.unwrap_or(leg.at));
+        }
+        let together = |stand: &Vec<Vec3>| {
+            let pairs = stand.iter().enumerate();
+            let near = |(k, a): (usize, &Vec3)| {
+                stand[..k].iter().filter(|b| a.distance(**b) < 0.4).count()
+            };
+            pairs.map(near).sum::<usize>()
+        };
+        let [before, now] = stand.each_ref().map(together);
+        eprintln!(
+            "CITY_PLACES {city} people={} without={without} before={before} now={now}",
+            stand[0].len()
+        );
+        assert!(before >= 5000 && now <= 500 && without <= 40, "{city}");
+
+        // The game draws these eight on places reckoned from the street node.
+        let lanthorn = nav.node_point(nav.place("The Lanthorn").unwrap().node);
+        for id in standing::LANTHORN_VISITORS.map(ActorId::from_raw) {
+            let legs = &round.people[&id].legs;
+            assert!(legs.iter().any(|leg| leg.at == lanthorn), "{id}");
+            assert_eq!(round.own_place(&world, &nav, &id, lanthorn), None, "{id}");
+        }
+    }
+}
+
+/// The keeper of the Stone House and its two guards, at the hour when all three are there.
+/// Each has a side of the room, near enough to keep who is held, and none stands where a
+/// prisoner does.
+#[test]
+fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
+    use crate::custody::{STATION_ARRIVE_RADIUS_M, STATION_PLACE_NAMES, cell_standings};
+    let clock = clock_on(Office::HighWick, 1);
+    let ids = ["p009w", "p009y", "p00a2"].map(ActorId::from_raw);
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        let mut world = base_world();
+        world.nav = Some(std::sync::Arc::new(nav.clone()));
+        let middle = |name: &str| nav.node_point(nav.place(name).expect(name).node);
+        let clear = |guard: Vec3, name: &str| {
+            let middle = middle(name);
+            assert!(guard.distance(middle) <= STATION_ARRIVE_RADIUS_M, "{name}");
+            for kept in cell_standings(&world, middle, 12) {
+                assert!(guard.distance(kept) >= 0.7, "{name}: {guard:?} {kept:?}");
+            }
+        };
+        for name in STATION_PLACE_NAMES {
+            let guards = crate::custody::guard_standings(&nav, middle(name));
+            let guards: Vec<_> = guards.take(3).collect();
+            assert_eq!(guards.len(), 3, "{name}");
+            for (k, guard) in guards.iter().enumerate() {
+                clear(*guard, name);
+                assert!(
+                    guards[..k]
+                        .iter()
+                        .all(|other| guard.distance(*other) >= 1.0)
+                );
+            }
+        }
+
+        let start = middle("Bellstand watch-bell tower");
+        for id in &ids {
+            let guard = person(
+                id.as_str(),
+                start,
+                Some("bailiff_and_gaoler"),
+                Significance::Minor,
+            );
+            world.add_character(guard);
+        }
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock);
+        for step in 1..=400 {
+            for id in &ids {
+                world.characters.get_mut(id).unwrap().state.needs = Default::default();
+            }
+            let now = f64::from(step) * 0.5;
+            beat(&mut round, &mut world, &nav, &clock, now, 0.5);
+        }
+        let at = ids.each_ref().map(|id| world.characters[id].position_m());
+        let clear = |guard: Vec3| {
+            let middle = middle("The Stone House");
+            let kept = cell_standings(&world, middle, 12);
+            guard.distance(middle) <= STATION_ARRIVE_RADIUS_M
+                && kept.iter().all(|kept| guard.distance(*kept) >= 0.7)
+        };
+        assert!(at.into_iter().all(clear), "{at:?}");
+        for [a, b] in [[at[0], at[1]], [at[1], at[2]], [at[0], at[2]]] {
+            assert!(a.distance(b) >= 1.0, "{at:?}");
+        }
     }
 }
 
