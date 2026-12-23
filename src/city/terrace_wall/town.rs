@@ -503,7 +503,7 @@ fn rails(places: &mut [Place]) {
     }
 }
 
-/// Behind the parapet of another wall, as high as its own, a rail has no view.
+/// Behind the stone parapet of another wall, as high as its own, a rail has no view.
 fn hide(plans: &mut [Vec<Place>], legs: &[Vec<Leg>]) {
     let ends = |wall: usize, place: &Place| {
         let leg = &legs[wall][place.leg];
@@ -511,11 +511,19 @@ fn hide(plans: &mut [Vec<Place>], legs: &[Vec<Leg>]) {
     };
     let mut stones = Vec::new();
     for (wall, places) in plans.iter().enumerate() {
-        let high = places.iter().filter(|place| place.edge != Edge::Kerb);
-        stones.extend(high.map(|place| {
-            let top = place.ground[0].max(place.ground[1]) + PARAPET_M;
-            (wall, ends(wall, place), top)
-        }));
+        let open = |place: &Place| place.edge != Edge::Kerb && place.open;
+        for ([from, to], open) in runs(places, open) {
+            let part = &places[from..to];
+            // One sees through a rail.
+            if open && length(part) >= LEAST_RAIL_M {
+                continue;
+            }
+            let high = part.iter().filter(|place| place.edge != Edge::Kerb);
+            stones.extend(high.map(|place| {
+                let top = place.ground[0].max(place.ground[1]) + PARAPET_M;
+                (wall, ends(wall, place), top)
+            }));
+        }
     }
     for (wall, places) in plans.iter_mut().enumerate() {
         for place in places.iter_mut().filter(|place| place.open) {

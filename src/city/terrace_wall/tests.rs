@@ -718,7 +718,7 @@ fn a_rail_goes_on_where_the_steps_beside_it_are_low() {
     };
     assert!(oak(-72.9, -50.6) && oak(-72.7, -51.6) && oak(-72.3, -53.7));
     assert!(!oak(-72.0, -48.0));
-    assert!(oak(-3.6, 207.9));
+    assert!(oak(-3.6, 207.9) && oak(-143.6, -228.0) && oak(16.3, -122.9));
     assert!(!oak(-122.0, 38.0));
 }
 
