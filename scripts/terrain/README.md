@@ -15,6 +15,31 @@ cells of one metre and the lines of the walls between the terraces. The design i
 * `readings.tsv` has places with their height in the design and the height read from the
   nets, for the test in Rust.
 
+The design of the ground of today is three files:
+
+* `terrass-v2d.json` has the cells, `nx` along X and `nz` along Z from the corner at `x0`,
+  `z0`. `hojd` is how high each is, in millimetres in 16 bits, and `art` a byte for what is
+  there: 255 a house, 2 a stair, and any other number open ground.
+* `murlinjer-v2d.json` has the lines of the walls. `p` is the corners of one, from either
+  end.
+* `utanfor-v2.json` has places beyond the cells as X, Z and height.
+
+This changes one cell. Do the same with a few round it, for without a wall between them a
+net follows no steeper slope than three in ten:
+
+```python
+import base64, json, zlib
+import numpy as np
+
+path = "scripts/terrain/design/terrass-v2d.json"
+raw = json.load(open(path))
+cells = np.frombuffer(zlib.decompress(base64.b85decode(raw["hojd"])), "<i2")
+cells = cells.reshape(raw["nx"], raw["nz"]).copy()
+cells[int(-58 - raw["x0"]), int(-228 - raw["z0"])] = 15_480
+raw["hojd"] = base64.b85encode(zlib.compress(cells.tobytes(), 9)).decode()
+json.dump(raw, open(path, "w"))
+```
+
 ```sh
 uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design
 uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design --check
