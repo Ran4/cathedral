@@ -886,12 +886,6 @@ pub(in crate::city) fn build_steps(
         return;
     }
     let stone = step_stone(street, &ground.walls);
-    eprintln!(
-        "T1B_STEPS stairs={} shoulders={} solids={}",
-        stairs().len(),
-        shoulders().len(),
-        stone.solids.len()
-    );
     for (outline, [bottom, top]) in stone.solids {
         collision_world.add_convex_prism(&outline, bottom, top);
     }
