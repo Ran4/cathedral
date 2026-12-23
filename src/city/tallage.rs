@@ -876,6 +876,30 @@ mod tests {
             .as_vec3()
     }
 
+    /// The ground of a city, and everything solid that stands on it.
+    fn built(city: City) -> (Land, CollisionWorld) {
+        match city {
+            City::Level => (Land::default(), crate::city::tests::built_collision_world()),
+            City::Terraces => {
+                let mut app = crate::city::tests::built_terraces();
+                app.update();
+                let mut solids = app.world_mut().resource_mut::<CollisionWorld>();
+                let land = Land::on(View::terraces().feet());
+                (land, std::mem::take(&mut *solids))
+            }
+        }
+    }
+
+    /// Its street graph, with the rooms.
+    fn streets(city: City) -> NavData {
+        let nav = match city {
+            City::Level => NavData::from_parts(NAV_JSON, NAV_BIN),
+            City::Terraces => NavData::terraced(),
+        };
+        nav.and_then(|nav| nav.with_rooms(ROOMS_JSON))
+            .expect("the street graph and the rooms layer load")
+    }
+
     fn centre(column: usize) -> Vec2 {
         let (i, j) = (column % ACROSS_X, column / ACROSS_X);
         Vec2::new(
@@ -1107,13 +1131,7 @@ mod tests {
         let clock_minute_s = WorldClockState::default().seconds_per_day / (24.0 * 60.0);
         let lift_s = (hoist::LIFT_MINUTES * clock_minute_s) as f32;
 
-        let nav = match city {
-            City::Level => NavData::from_parts(NAV_JSON, NAV_BIN),
-            City::Terraces => NavData::terraced(),
-        };
-        let nav = nav
-            .and_then(|nav| nav.with_rooms(ROOMS_JSON))
-            .expect("the street graph and the rooms layer load");
+        let nav = streets(city);
         let walked = |from: Vec3, to: Vec3| {
             let route = nav.route_between(from.as_dvec3(), to.as_dvec3());
             route.expect("a private way").length_m as f32
@@ -1125,16 +1143,7 @@ mod tests {
         let unseen_s = lift_s + watch_m / walk_mps;
 
         // The public way, with the service door shut and the others open.
-        let (land, mut collision) = match city {
-            City::Level => (Land::default(), crate::city::tests::built_collision_world()),
-            City::Terraces => {
-                let mut app = crate::city::tests::built_terraces();
-                app.update();
-                let mut solids = app.world_mut().resource_mut::<CollisionWorld>();
-                let land = Land::on(View::terraces().feet());
-                (land, std::mem::take(&mut *solids))
-            }
-        };
+        let (land, mut collision) = built(city);
         // A node of the rooms, where the city has it.
         let there = |at: Vec3| land.raise(at.as_dvec3()).as_vec3();
         let lift = there(counter).y - counter.y;
@@ -1369,27 +1378,31 @@ mod tests {
         use crate::smart_actors::targeting::sighting;
         use cathedral_sim::things::Sighting;
 
-        let collision = crate::city::tests::built_collision_world();
-        let nav = NavData::from_parts(NAV_JSON, NAV_BIN)
-            .and_then(|nav| nav.with_rooms(ROOMS_JSON))
-            .expect("the street graph and the rooms layer load");
         let rooms = Rooms::parse(ROOMS_JSON).expect("rooms.json parses");
-        let carry = the_carry(&nav, &rooms);
-        let seen_from = |(x, z, yaw, pitch): (f32, f32, f32, f32)| {
-            let eye = Vec3::new(x, UPPER_FLOOR_Y + WALK_Y as f32 + EYE_OFFSET, z);
-            let forward = Quat::from_rotation_y(yaw.to_radians())
-                * Quat::from_rotation_x(pitch.to_radians())
-                * Vec3::NEG_Z;
-            carry
-                .iter()
-                .map(|body| sighting(eye, forward, *body, &collision, &[], false))
-                .collect::<Vec<_>>()
-        };
-        let a = seen_from(EYE_A);
-        assert!(a.iter().all(|seen| *seen == Sighting::Seen), "eye A: {a:?}");
-        let b = seen_from(EYE_B);
-        assert_eq!(b[0], Sighting::Seen, "eye B at the rack: {b:?}");
-        let lost = b.iter().find(|seen| **seen != Sighting::Seen);
-        assert_eq!(lost, Some(&Sighting::Walled), "eye B: {b:?}");
+        for city in [City::Level, City::Terraces] {
+            let (land, collision) = built(city);
+            // Where the sim has him, and where the city draws him.
+            let there = |at: Vec3| land.raise(at.as_dvec3()).as_vec3();
+            let carry = the_carry(&streets(city), &rooms).into_iter().map(there);
+            let carry: Vec<Vec3> = carry.collect();
+            let seen_from = |(x, z, yaw, pitch): (f32, f32, f32, f32)| {
+                let stand = Vec3::new(x, UPPER_FLOOR_Y + WALK_Y as f32, z);
+                let eye = there(stand) + Vec3::Y * EYE_OFFSET;
+                let forward = Quat::from_rotation_y(yaw.to_radians())
+                    * Quat::from_rotation_x(pitch.to_radians())
+                    * Vec3::NEG_Z;
+                carry
+                    .iter()
+                    .map(|body| sighting(eye, forward, *body, &collision, &[], false))
+                    .collect::<Vec<_>>()
+            };
+            let a = seen_from(EYE_A);
+            let b = seen_from(EYE_B);
+            println!("LIV_EYES {city:?} up={:.3} A={a:?} B={b:?}", carry[0].y);
+            assert!(a.iter().all(|seen| *seen == Sighting::Seen), "eye A: {a:?}");
+            assert_eq!(b[0], Sighting::Seen, "eye B at the rack: {b:?}");
+            let lost = b.iter().find(|seen| **seen != Sighting::Seen);
+            assert_eq!(lost, Some(&Sighting::Walled), "eye B: {b:?}");
+        }
     }
 }
