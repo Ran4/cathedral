@@ -61,6 +61,8 @@ const PASSABLE: [&str; 4] = [
 /// How far the bank slopes down to an opening. The crown of a water stair is
 /// 1.15 m behind the kerb line, so its slope starts 1.5125 m in front of it.
 const BANK_RUN_M: f64 = 2.6625;
+/// From anywhere on a kerbstone this reaches the bank behind it, half a stone in.
+const KERB_REACH_M: f64 = 0.16;
 const STAIR_FOOT_M: f32 = 1.5125;
 /// A straight side stays in one patch, so a longer kerb is cut up.
 const KERB_PIECE_M: f64 = 24.0;
@@ -389,7 +391,14 @@ impl StreetGround {
             (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k])
         };
         if self.kerbs.iter().any(within) {
-            return Some(f64::from(CUT_STEP_M));
+            // As high as the bank right beside it, on one side or the other.
+            let beside = [-1.0, 1.0].map(|side| p[0] + side * KERB_REACH_M);
+            return Some(
+                beside
+                    .map(|x| self.margin.rise([x, p[1]]))
+                    .into_iter()
+                    .fold(0.0, f64::max),
+            );
         }
         self.breaks.iter().any(within).then(|| self.bank_y(p))
     }

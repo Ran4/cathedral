@@ -36,7 +36,7 @@ const SIGHT_CONE_DEGREES: f32 = 35.0;
 
 /// How much nearer than the watched body something solid must be to hide it,
 /// so the wall they brush past or the doorway they stand in does not.
-const SIGHT_SLACK_M: f32 = 0.3;
+pub(super) const SIGHT_SLACK_M: f32 = 0.3;
 
 /// A local-space, axis-aligned interaction volume attached to an actor root.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -410,7 +410,7 @@ fn nearest_visible_target(
 }
 
 /// Returns the entry distance for a ray and axis-aligned box.
-fn ray_aabb_distance(
+pub(super) fn ray_aabb_distance(
     origin: Vec3,
     direction: Vec3,
     center: Vec3,

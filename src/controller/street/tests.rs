@@ -366,7 +366,7 @@ fn every_stair_lets_the_player_up_and_down() {
         refused[1]
     );
     assert!(held.is_empty(), "{held:#?}");
-    assert_eq!(flights, 79);
+    assert_eq!(flights, 76);
     assert_eq!(refused, [0; 2]);
 }
 

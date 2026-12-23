@@ -214,6 +214,9 @@ struct PerfRecorder {
     total_ecs_ms: f32,
     peak_ecs_ms: f32,
     spike_ecs_ms: f32,
+    /// What the frame before this one spent, by probe and in all. See [`record_frame`].
+    last_probes: [(f32, u64); Probe::COUNT],
+    last_ecs_ms: f32,
 }
 
 impl PerfRecorder {
@@ -232,6 +235,8 @@ impl PerfRecorder {
             total_ecs_ms: 0.0,
             peak_ecs_ms: 0.0,
             spike_ecs_ms: 0.0,
+            last_probes: [(0.0, 0); Probe::COUNT],
+            last_ecs_ms: 0.0,
         }
     }
 }
@@ -259,10 +264,13 @@ fn attribution(per_probe: &[(f32, u64)], floor_ms: f32) -> String {
 
 /// When this frame's `First` ran. `None` only before the first one.
 #[derive(Resource, Default)]
-struct FrameStart(Option<Instant>);
+struct FrameStart(Option<Instant>, Duration);
 
+/// The second is the length of the frame before, from its start to this one's.
 fn stamp_frame_start(mut start: ResMut<FrameStart>) {
-    start.0 = Some(Instant::now());
+    let now = Instant::now();
+    let last = start.0.replace(now);
+    start.1 = last.map_or(Duration::ZERO, |last| now - last);
 }
 
 fn apply_present_mode(recorder: Res<PerfRecorder>, mut windows: Query<&mut Window>) {
@@ -280,14 +288,6 @@ fn record_frame(
     diagnostics: Res<DiagnosticsStore>,
     frame_start: Res<FrameStart>,
 ) {
-    let delta = time.delta();
-    if delta == Duration::ZERO {
-        return; // first frame
-    }
-    let elapsed = time.elapsed_secs();
-    let frame_ms = delta.as_secs_f32() * 1000.0;
-    recorder.samples.push((elapsed, frame_ms));
-
     // What the ECS spent, against what the frame cost. The remainder is the
     // render half of the frame — extract, the render graph, and the present
     // wait — which no probe in Update can see.
@@ -306,6 +306,21 @@ fn record_frame(
         recorder.total_ms[slot] += ms;
         recorder.peak_ms[slot] = recorder.peak_ms[slot].max(ms);
     }
+    // How long a frame was is known when the next one starts, so what it spent is
+    // kept until then.
+    let per_probe = std::mem::replace(&mut recorder.last_probes, per_probe);
+    let ecs_ms = std::mem::replace(&mut recorder.last_ecs_ms, ecs_ms);
+
+    let delta = time.delta();
+    if delta == Duration::ZERO {
+        return; // first frame
+    }
+    let elapsed = time.elapsed_secs();
+    recorder.samples.push((elapsed, delta.as_secs_f32() * 1000.0));
+
+    // Not the delta: Bevy takes that from the renderer, which works on the frame
+    // before while this one is under way.
+    let frame_ms = frame_start.1.as_secs_f32() * 1000.0;
     if frame_ms > SPIKE_MS {
         recorder.spike_frames += 1;
         recorder.spike_ecs_ms += ecs_ms;

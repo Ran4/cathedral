@@ -10,7 +10,10 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::{
-    city::tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
+    city::{
+        CutMarginProfile, cut_margin,
+        tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
+    },
     ground::{City, Ground},
 };
 
@@ -19,9 +22,7 @@ const MIN_X: f32 = -620.0;
 const MIN_Z: f32 = -700.0;
 const MAX_X: f32 = 550.0;
 const MAX_Z: f32 = 520.0;
-/// Where the rain ends in the level city.
-const GROUND_Y: f32 = 0.72;
-/// The paving of the terraced city over its ground. The rain ends on it.
+/// The paving over the ground. The rain ends on it.
 const PAVING_M: f32 = 0.024;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -55,8 +56,8 @@ pub struct CoverSample {
 impl Default for CoverSample {
     fn default() -> Self {
         Self {
-            impact_y: GROUND_Y,
-            ground_y: GROUND_Y,
+            impact_y: PAVING_M,
+            ground_y: PAVING_M,
             material: CoverMaterial::Open,
             sheltered_listener: false,
             puddle_surface: false,
@@ -72,8 +73,9 @@ pub struct PrecipitationOcclusionMap {
     /// drop, since two metres can hold both streets of a terrace wall.
     cells: Vec<CoverSample>,
     ground: Ground,
-    /// How far over the ground the rain ends.
-    paving_m: f32,
+    /// The raised margin of the Cut in the level city. The streets of the terraces have
+    /// theirs in `ground`.
+    margin: CutMarginProfile,
 }
 
 /// The rain of the level city.
@@ -134,9 +136,9 @@ impl PrecipitationOcclusionMap {
             height,
             cells: vec![CoverSample::default(); width * height],
             ground,
-            paving_m: match city {
-                City::Level => GROUND_Y,
-                City::Terraces => PAVING_M,
+            margin: match city {
+                City::Level => cut_margin(),
+                City::Terraces => CutMarginProfile::default(),
             },
         };
         let plan: Plan =
@@ -212,6 +214,21 @@ impl PrecipitationOcclusionMap {
                 centre + half,
                 height,
                 CoverMaterial::Stone,
+                true,
+            );
+        }
+
+        // Two houses that are built by hand and are not in the plan: the eaves of the
+        // Stone House, and the upper rooms of the dev building. Its gallery is open.
+        for ([x0, z0, x1, z1], height) in [
+            ([38.75, -211.45, 50.25, -202.95], 4.8),
+            ([171.85, -462.15, 184.15, -453.85], 6.25),
+        ] {
+            map.rasterize_rect(
+                Vec2::new(x0, z0),
+                Vec2::new(x1, z1),
+                height,
+                CoverMaterial::Slate,
                 true,
             );
         }
@@ -298,8 +315,8 @@ impl PrecipitationOcclusionMap {
             return CoverSample::default();
         };
         let mut sample = self.cells[index];
-        let street = self.ground.y(Vec2::new(x, z));
-        sample.ground_y = street + self.paving_m;
+        let street = self.ground.y(Vec2::new(x, z)) + self.margin.ground_lift(x, z);
+        sample.ground_y = street + PAVING_M;
         if sample.material == CoverMaterial::Open {
             sample.impact_y = sample.ground_y;
         }
@@ -514,9 +531,10 @@ fn point_in_polygon(point: [f32; 2], polygon: &[[f32; 2]]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 7] = [
+    const COVERED: [(&str, Vec3); 9] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -524,6 +542,8 @@ mod tests {
         ("Ford Well roof", Vec3::new(88.0, 1.5, 35.0)),
         ("Tallage court stair", Vec3::new(-180.55, 2.9, 27.9)),
         ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
+        ("Stone House", Vec3::new(44.5, 1.5, -207.2)),
+        ("dev hall", Vec3::new(178.0, 4.65, -456.0)),
     ];
 
     #[test]
@@ -536,14 +556,15 @@ mod tests {
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
     }
 
-    /// The same roofs, squares and open streets at both heights. In the level city
-    /// the rain ends where it always did.
+    /// The same roofs, squares and open streets at both heights. In both the rain ends on
+    /// the paving, and in the level city on the raised flags of the Cut as well.
     #[test]
-    fn the_rain_goes_up_with_the_terraces_and_stays_in_the_level_city() {
+    fn the_rain_ends_on_the_streets_of_both_cities() {
         let ground = Ground::of(City::Terraces);
+        let margin = cut_margin();
         let level = PrecipitationOcclusionMap::of(City::Level, Ground::of(City::Level));
         let terraces = PrecipitationOcclusionMap::of(City::Terraces, ground.clone());
-        let (mut roofs, mut sunk, mut open) = (0, 0, 0);
+        let (mut roofs, mut sunk, mut open, mut flags) = (0, 0, 0, 0);
         let mut lowest = f32::INFINITY;
         for row in (0..level.height).step_by(3) {
             for col in (0..level.width).step_by(3) {
@@ -551,7 +572,9 @@ mod tests {
                 let z = MIN_Z + (row as f32 + 0.6) * CELL_M;
                 let street = ground.y(Vec2::new(x, z));
                 let [low, high] = [&level, &terraces].map(|map| map.sample(x, z));
-                assert_eq!(low.ground_y, GROUND_Y);
+                let kerb = margin.ground_lift(x, z);
+                flags += usize::from(kerb > 0.2);
+                assert_eq!(low.ground_y, kerb + PAVING_M);
                 assert_eq!(high.ground_y, street + PAVING_M);
                 assert_eq!(high.material, low.material, "{x}, {z}");
                 assert_eq!(high.sheltered_listener, low.sheltered_listener);
@@ -565,13 +588,16 @@ mod tests {
                     lowest = lowest.min(high.impact_y - street);
                 } else {
                     open += 1;
-                    assert_eq!(low.impact_y, GROUND_Y);
+                    assert_eq!(low.impact_y, low.ground_y);
                     assert_eq!(high.impact_y, high.ground_y);
                 }
             }
         }
-        eprintln!("KAJ_RAIN roofs={roofs} sunk={sunk} open={open} lowest={lowest:.2}");
+        eprintln!(
+            "KAJ_RAIN roofs={roofs} sunk={sunk} open={open} flags={flags} lowest={lowest:.2}"
+        );
         assert!(lowest > 2.5, "a roof {lowest} m over the street");
+        assert!(flags > 20, "only {flags} places on the margin of the Cut");
         // The roofs of the level city are below half of these streets.
         assert!(open > 10_000 && roofs > 4_000 && sunk * 5 > roofs * 2);
 
@@ -583,6 +609,42 @@ mod tests {
         }
         assert!(wet > 3, "the old roofs cover all but {wet} of them up there too");
         assert!(!terraces.is_sheltered(ground.over(Vec3::new(-17.5, 1.5, 241.5))));
+    }
+
+    /// The Stone House from wall to wall, and the rooms of the dev building. Outside the
+    /// door of the one and on the gallery of the other it rains.
+    #[test]
+    fn no_rain_falls_in_the_houses_that_are_built_by_hand() {
+        let rooms = Rooms::parse(ROOMS_JSON).unwrap();
+        let rooms = rooms
+            .spaces
+            .iter()
+            .filter(|room| room.id.starts_with("dev_"));
+        let mut rooms: Vec<[Vec3; 2]> = rooms
+            .map(|room| [room.min.as_vec3(), room.max.as_vec3()])
+            .collect();
+        assert_eq!(rooms.len(), 2);
+        rooms.push([Vec3::new(39.0, 0.0, -210.5), Vec3::new(49.3, 4.4, -203.9)]);
+        for city in [City::Level, City::Terraces] {
+            let ground = Ground::of(city);
+            let map = PrecipitationOcclusionMap::of(city, ground.clone());
+            let dry = |at: Vec3| map.is_sheltered(ground.raise(at.as_dvec3()).as_vec3());
+            for [min, max] in &rooms {
+                for i in 0..=24 {
+                    for j in 0..=24 {
+                        let share = Vec3::new(i as f32, 0.0, j as f32) / 24.0;
+                        let mut at = min + (max - min) * share;
+                        // Not on the line itself, where the next square begins.
+                        at.x = at.x.clamp(min.x + 0.01, max.x - 0.01);
+                        at.z = at.z.clamp(min.z + 0.01, max.z - 0.01);
+                        assert!(dry(at + Vec3::Y * 1.5), "{at}");
+                    }
+                }
+            }
+            for wet in [Vec3::new(37.5, 1.5, -206.8), Vec3::new(180.0, 4.65, -453.2)] {
+                assert!(!dry(wet), "{wet}");
+            }
+        }
     }
 
     #[test]

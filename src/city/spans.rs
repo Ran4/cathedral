@@ -21,7 +21,7 @@ pub(super) use arcades::build_square_arcades;
 #[cfg(test)]
 pub(super) use bridges::BRIDGE_PIER_DEPTH;
 pub(super) use bridges::{build_bridge_arches, build_bridge_supports, build_covered_passages};
-pub(super) use galleries::build_street_galleries;
+pub(super) use galleries::{build_street_galleries, junctions};
 pub(super) use hoists::build_hoist_gantries;
 pub(super) use ropewalk::build_ropewalk;
 pub(super) use yard_stairs::build_yard_stairs;

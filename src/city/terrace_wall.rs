@@ -41,6 +41,12 @@ const HALF_M: f64 = 0.25;
 /// and 1.28 m over a smooth street that falls 5 % when it comes out of a run. A
 /// fall of 5.5 % would need more than this.
 const PARAPET_M: f32 = 1.3;
+/// None is higher than this, or it would hide the view from whoever walks beside it.
+const HIGHEST_M: f32 = 1.6;
+/// Between two joints that are higher one is lifted so much towards the line from the one
+/// to the other. With every unevenness of the street a rail would go up and down.
+const FILL_M: f32 = 0.1;
+const FILL_ROUNDS: usize = 4;
 /// How far the stone goes on below the lowest ground at its side.
 const FOOT_M: f32 = 0.4;
 /// How far the wall goes into a house.
@@ -91,6 +97,10 @@ const KERB_PLAY_M: f32 = 0.06;
 const JUMP_M: f32 = 0.35;
 /// Two posts need a parapet this long between them.
 const POSTS_M: f64 = 1.3;
+/// Stone shorter than this between a rail and its own end is like a post itself.
+const PIER_M: f64 = 1.65;
+/// The sine of a turn from which on a post stands in the corner.
+const TURN: f64 = 0.5;
 /// The course in the face of a high wall at the level of the upper street, how far
 /// it stands out and how far it goes in.
 const COURSE_M: f32 = 0.16;
@@ -142,6 +152,18 @@ struct TerraceWall {
     open: Vec<usize>,
 }
 
+/// Where a post stands at the end of a piece.
+#[derive(Clone, Copy)]
+enum Stand {
+    /// Within that end.
+    End,
+    /// In the corner with a part that is not as high, whose foot is there. So it hides
+    /// the slanting cut of both.
+    Corner(f32),
+    /// Between a rail and stone, which is solid beyond it.
+    Joint,
+}
+
 /// What is drawn and what stops a body.
 #[derive(Default)]
 struct Stone {
@@ -151,6 +173,8 @@ struct Stone {
     solids: Vec<Solid>,
     /// The kerbs, that a body may walk on.
     floors: Vec<Solid>,
+    /// The middle of every post along the walls.
+    posts: Vec<DVec2>,
 }
 
 /// A place where a straight part ends. `across` leads along the cut there, one
@@ -241,9 +265,9 @@ struct Piece {
     leg: usize,
     span: [f64; 2],
     edge: Edge,
-    /// The top over the highest ground beside it, and that top at both ends, be it
-    /// stone or rail.
-    height: f32,
+    /// The line along the highest ground beside it, and the top of stone or rail, at
+    /// both ends.
+    street: [f32; 2],
     top: [f32; 2],
     /// Has the lower face a course at the level of the upper street?
     course: bool,
@@ -279,12 +303,13 @@ impl Piece {
             let ground = at.iter().flat_map(|&share| leg.beside(share, side, ground));
             ground.fold(f32::MAX, f32::min) - FOOT_M
         });
+        let top = [first + over, last + over];
         Self {
             leg: number,
             span,
             edge,
-            height,
-            top: [first + over, last + over],
+            street: top.map(|y| y - height),
+            top,
             course: false,
             foot,
         }
@@ -294,8 +319,9 @@ impl Piece {
     /// the last of a leg have to be longer than the slanting cut there goes along the
     /// wall, or they would be inside out.
     fn split(&self, leg: &Leg, play: f32) -> Vec<Piece> {
-        let [[s, t], [a, b]] = [self.span, self.top.map(f64::from)];
-        let count = ((b - a).abs() / f64::from(play)).ceil().max(1.0) as usize;
+        let [s, t] = self.span;
+        let rises = [self.top, self.coping()].map(|[a, b]| (b - a).abs());
+        let count = (rises[0].max(rises[1]) / play).ceil().max(1.0) as usize;
         let slant = |end: usize| {
             let along = leg.0[end].across.dot(leg.way()).abs() * HALF_M;
             if along < 0.001 {
@@ -308,9 +334,11 @@ impl Piece {
         let marks = (1..count).map(|k| k as f64 / count as f64);
         let marks = marks.filter(|part| (first..=last).contains(&(s + (t - s) * part)));
         let marks: Vec<f64> = [0.0].into_iter().chain(marks).chain([1.0]).collect();
+        let between = |[a, b]: [f32; 2], part: f64| a + (b - a) * part as f32;
         let part = |ends: &[f64]| Piece {
             span: [ends[0], ends[1]].map(|part| s + (t - s) * part),
-            top: [ends[0], ends[1]].map(|part| (a + (b - a) * part) as f32),
+            street: [ends[0], ends[1]].map(|part| between(self.street, part)),
+            top: [ends[0], ends[1]].map(|part| between(self.top, part)),
             ..self.clone()
         };
         marks.windows(2).map(part).collect()
@@ -324,18 +352,68 @@ impl Piece {
         legs[self.leg].length() * (self.span[1] - self.span[0])
     }
 
-    /// The coping below the top of the parapet.
-    fn sunk(&self) -> f32 {
+    /// The top of the coping at both ends.
+    fn coping(&self) -> [f32; 2] {
         if self.edge == Edge::Rail {
-            self.height - PLINTH_M
+            self.street.map(|y| y + PLINTH_M)
         } else {
-            0.0
+            self.top
         }
     }
 
-    /// The top of the coping at both ends.
-    fn coping(&self) -> [f32; 2] {
-        self.top.map(|y| y - self.sunk())
+    /// Does the coping step where the next piece begins?
+    fn apart(&self, next: &Piece) -> bool {
+        let [here, there] = [self, next].map(|piece| piece.edge == Edge::Kerb);
+        here != there || (self.top[1] - next.top[0]).abs() > JUMP_M
+    }
+}
+
+/// Where the pieces of a wall meet, both take the higher top, and so does the line that
+/// their copings follow.
+fn even(pieces: &mut [Piece], legs: &[Leg]) {
+    let lengths = pieces.iter().map(|piece| piece.length(legs) as f32);
+    let lengths: Vec<f32> = lengths.collect();
+    // How high each joint may be lifted, if it is one. A body walks over a kerb.
+    let joint = |pair: &[Piece]| {
+        let [a, b] = [&pair[0], &pair[1]];
+        let most = if a.edge == Edge::Kerb {
+            f32::MIN
+        } else {
+            a.street[1].min(b.street[0]) + HIGHEST_M
+        };
+        (!a.apart(b)).then_some(most)
+    };
+    let joints: Vec<Option<f32>> = pieces.windows(2).map(joint).collect();
+    let mut streets: Vec<[f32; 2]> = pieces.iter().map(|piece| piece.street).collect();
+    let mut tops: Vec<[f32; 2]> = pieces.iter().map(|piece| piece.top).collect();
+    for ends in [&mut streets, &mut tops] {
+        meet(ends, &lengths, &joints);
+    }
+    for ((piece, street), top) in pieces.iter_mut().zip(streets).zip(tops) {
+        piece.street = street;
+        piece.top = top;
+    }
+}
+
+/// Make one line of parts that follow one another, from the heights at both ends of each.
+/// A joint that is lifted goes no higher than `joints` has it.
+fn meet(ends: &mut [[f32; 2]], lengths: &[f32], joints: &[Option<f32>]) {
+    let joints = joints.iter().enumerate();
+    let joints: Vec<(usize, f32)> = joints.filter_map(|(i, most)| Some((i, (*most)?))).collect();
+    for &(i, _) in &joints {
+        let y = ends[i][1].max(ends[i + 1][0]);
+        (ends[i][1], ends[i + 1][0]) = (y, y);
+    }
+    let first: Vec<f32> = ends.iter().map(|ends| ends[1]).collect();
+    for _ in 0..FILL_ROUNDS {
+        let before = ends.to_vec();
+        for &(i, most) in &joints {
+            let [a, b] = [lengths[i], lengths[i + 1]];
+            let straight = (before[i][0] * b + before[i + 1][1] * a) / (a + b);
+            let most = most.min(first[i] + FILL_M);
+            let y = straight.min(most).max(before[i][1]);
+            (ends[i][1], ends[i + 1][0]) = (y, y);
+        }
     }
 }
 
@@ -396,27 +474,21 @@ impl TerraceWall {
             }
         }
         let mut stone = Stone::default();
-        self.build(&mut stone, &legs, pieces);
+        even(&mut pieces, &legs);
+        let free = self.ends.map(|end| matches!(end, End::Post));
+        self.build(&mut stone, &legs, &pieces, free);
         for &(leg, along) in &self.buttresses {
             stone.buttress(&legs[leg], along, BUTTRESS_M, ground);
         }
         stone
     }
 
-    /// Add those pieces of the whole length to `stone`.
-    fn build(&self, stone: &mut Stone, legs: &[Leg], mut pieces: Vec<Piece>) {
+    /// Add those pieces of the whole length to `stone`. They meet as `even` has them. An
+    /// end that is free has nothing beside it as high as the wall.
+    fn build(&self, stone: &mut Stone, legs: &[Leg], pieces: &[Piece], free: [bool; 2]) {
         let low = |piece: &Piece| piece.edge == Edge::Kerb;
-        let apart = |a: &Piece, b: &Piece| low(a) != low(b) || (a.top[1] - b.top[0]).abs() > JUMP_M;
-        // Where two copings meet, both take the higher.
-        for i in 1..pieces.len() {
-            if !apart(&pieces[i - 1], &pieces[i]) {
-                let y = pieces[i - 1].top[1].max(pieces[i].top[0]);
-                pieces[i - 1].top[1] = y;
-                pieces[i].top[0] = y;
-            }
-        }
         stone.faces.set_brush(FIELDSTONE);
-        for (number, piece) in (0..).zip(&pieces) {
+        for (number, piece) in (0..).zip(pieces) {
             stone.lay(&legs[piece.leg], piece, number);
         }
         for run in pieces.chunk_by(|a, b| a.leg == b.leg && a.edge == b.edge) {
@@ -430,31 +502,47 @@ impl TerraceWall {
         }
         // Beside stone a rail ends in a post, and so does a parapet where it is higher
         // than what comes after it.
+        let length = |run: &[Piece]| run.iter().map(|piece| piece.length(legs)).sum::<f64>();
         let mut first = 0_usize;
-        for run in pieces.chunk_by(|a, b| !apart(a, b)) {
-            let whole: f64 = run.iter().map(|piece| piece.length(legs)).sum();
+        for run in pieces.chunk_by(|a, b| !a.apart(b)) {
             let beyond = [first.checked_sub(1), Some(first + run.len())];
             let beyond = beyond.map(|i| pieces.get(i?));
+            first += run.len();
             for (end, piece) in [&run[0], &run[run.len() - 1]].into_iter().enumerate() {
-                if beyond[end].is_some_and(|next| next.top[1 - end] > piece.top[end]) {
+                let next = beyond[end];
+                if next.is_some_and(|next| next.top[1 - end] > piece.top[end]) {
                     continue;
                 }
                 let leg = &legs[piece.leg];
                 stone.close(leg, end, piece);
-                let post = beyond[end].is_some() || matches!(self.ends[end], End::Post);
-                if post && !low(piece) && whole > POSTS_M {
-                    stone.post(leg, end, piece, false);
+                if low(piece) || length(run) <= POSTS_M || next.is_none() && !free[end] {
+                    continue;
+                }
+                let turns = |next: &Piece| legs[next.leg].way().perp_dot(leg.way()).abs() > TURN;
+                match next.filter(|&next| turns(next)) {
+                    Some(next) => stone.post(leg, end, piece, Stand::Corner(next.deepest())),
+                    None => stone.post(leg, end, piece, Stand::End),
                 }
             }
-            first += run.len();
             if low(&run[0]) {
                 continue;
             }
-            for pair in run.windows(2) {
-                match [pair[0].edge, pair[1].edge] {
-                    [Edge::Rail, Edge::Stone] => stone.post(&legs[pair[0].leg], 1, &pair[0], true),
-                    [Edge::Stone, Edge::Rail] => stone.post(&legs[pair[1].leg], 0, &pair[1], true),
-                    _ => {}
+            let mut after = 0;
+            for part in run.chunk_by(|a, b| a.edge == b.edge) {
+                let from = after;
+                after += part.len();
+                if part[0].edge != Edge::Stone {
+                    continue;
+                }
+                let short = length(part) < PIER_M;
+                let rails = [from.checked_sub(1), Some(after)].map(|i| run.get(i?));
+                for (end, piece) in [&part[0], &part[part.len() - 1]].into_iter().enumerate() {
+                    let Some(rail) = rails[end] else { continue };
+                    if short {
+                        stone.close(&legs[piece.leg], end, piece);
+                    } else {
+                        stone.post(&legs[rail.leg], 1 - end, rail, Stand::Joint);
+                    }
                 }
             }
         }
@@ -677,7 +765,7 @@ impl Stone {
         if piece.course {
             let [lip, deep] = COURSE_OUT_M;
             let out = [-HALF_M - lip, deep - HALF_M];
-            let [e, f] = piece.top.map(|y| y - piece.height);
+            let [e, f] = piece.street;
             let y = [
                 [e - COURSE_M, e],
                 [f - COURSE_M, f],
@@ -710,12 +798,11 @@ impl Stone {
 
     /// The rail over one coping stone and what it stands on.
     fn rail(&mut self, leg: &Leg, piece: &Piece) {
-        let [a, b] = piece.top;
         self.grip(leg, piece.span, piece.top, 5000 + piece.leg);
         for (part, thick) in UPRIGHTS {
             let share = piece.span[0] + (piece.span[1] - piece.span[0]) * part;
-            let top = a + (b - a) * part as f32;
-            let y = [top - piece.sunk(), top - RAIL_THICK_M];
+            let there = |[a, b]: [f32; 2]| a + (b - a) * part as f32;
+            let y = [there(piece.coping()), there(piece.top) - RAIL_THICK_M];
             self.upright(leg, share, thick, y);
         }
     }
@@ -763,17 +850,19 @@ impl Stone {
             .iter()
             .flat_map(|piece| piece.split(leg, play))
             .collect();
+        let wider =
+            |[low, high]: [f32; 2], [a, b]: [f32; 2]| [low.min(a).min(b), high.max(a).max(b)];
         let mut rest = parts.as_slice();
         while !rest.is_empty() {
-            let [mut low, mut high] = [f32::MAX, f32::MIN];
+            // From where to where the tops go, and the copings under a rail.
+            let [mut tops, mut beds] = [[f32::MAX, f32::MIN]; 2];
             let mut count = 0;
             for piece in rest {
-                let [a, b] = piece.top;
-                let next = [low.min(a).min(b), high.max(a).max(b)];
-                if count > 0 && next[1] - next[0] > play {
+                let next = [wider(tops, piece.top), wider(beds, piece.coping())];
+                if count > 0 && next.iter().any(|[low, high]| high - low > play) {
                     break;
                 }
-                [low, high] = next;
+                [tops, beds] = next;
                 count += 1;
             }
             let (these, after) = rest.split_at(count);
@@ -781,44 +870,51 @@ impl Stone {
             let span = [these[0].span[0], these[count - 1].span[1]];
             let behind = if edge == Edge::Rail { BEHIND_M } else { 0.0 };
             let stone = leg.solid(span, [-HALF_M, HALF_M - behind]);
-            // Rails of unlike heights stand on stone of one height over the ground.
-            let bed = these
-                .iter()
-                .flat_map(Piece::coping)
-                .fold(f32::MIN, f32::max);
             let solids = if edge == Edge::Kerb {
                 &mut self.floors
             } else {
                 &mut self.solids
             };
-            solids.push((stone, [foot, bed]));
+            solids.push((stone, [foot, beds[1]]));
             if edge == Edge::Rail {
                 let rail = leg.solid(span, RAIL);
-                self.solids.push((rail, [low - RAIL_THICK_M, high]));
+                self.solids.push((rail, [tops[0] - RAIL_THICK_M, tops[1]]));
             }
             rest = after;
         }
     }
 
-    /// The post where a parapet ends, or between a rail and stone. Beyond that
-    /// `corner` the next part is solid.
-    fn post(&mut self, leg: &Leg, end: usize, piece: &Piece, corner: bool) {
+    /// The post where a parapet ends, or between a rail and stone.
+    fn post(&mut self, leg: &Leg, end: usize, piece: &Piece, stand: Stand) {
         let way = leg.way();
         let inward = if end == 0 { way } else { -way };
-        let inset = if corner { 0.0 } else { HALF_M };
         let share = piece.span[end];
-        let middle = leg.at(share, 0.0) + inward * inset;
         // Halfway through it, so that a rising coping stays under the eaves.
-        let part = inset / ((piece.span[1] - piece.span[0]) * leg.length());
-        let [near, far] = [piece.top[end], piece.top[1 - end]];
-        let y = [piece.deepest(), near + (far - near) * part as f32];
+        let long = (piece.span[1] - piece.span[0]) * leg.length();
+        let rise = |along: f64| (piece.top[1 - end] - piece.top[end]) * (along / long) as f32;
+        let (inset, rise, foot) = match stand {
+            Stand::End => (HALF_M, rise(HALF_M), piece.deepest()),
+            Stand::Corner(foot) => (0.0, rise(POST_M * 0.25).max(0.0), foot.min(piece.deepest())),
+            Stand::Joint => (0.0, 0.0, piece.deepest()),
+        };
+        let middle = leg.at(share, 0.0) + inward * inset;
+        let y = [foot, piece.top[end] + rise];
         let seed = 1000 + 2 * piece.leg + end;
+        self.posts.push(middle);
         let mut solid = post(&mut self.copings, middle, way, y, seed);
-        if corner {
-            let part = POST_M * 0.5 / leg.length();
-            let span = [[share, share + part], [share - part, share]][end];
-            solid.0 = leg.solid(span, [-HALF_M, HALF_M]);
-        }
+        let plan = match stand {
+            Stand::End => None,
+            // Flush with the faces of both parts, or nearly so.
+            Stand::Corner(_) => {
+                Some(square(middle, way, [HALF_M, HALF_M]).map(|corner| corner.to_array()))
+            }
+            Stand::Joint => {
+                let part = POST_M * 0.5 / leg.length();
+                let span = [[share, share + part], [share - part, share]][end];
+                Some(leg.solid(span, [-HALF_M, HALF_M]))
+            }
+        };
+        solid.0 = plan.unwrap_or(solid.0);
         self.solids.push(solid);
     }
 

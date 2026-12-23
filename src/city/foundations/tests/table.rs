@@ -13,9 +13,9 @@ pub(super) fn terraced() -> BTreeMap<String, Place> {
 }
 
 /// The most that a door stands above or below its place in the wall.
-const TRAVEL_M: f64 = 0.25;
+pub(super) const TRAVEL_M: f64 = 0.25;
 /// Level places, neighbours and the slope across it move a landing by less than this.
-const REGRADED_M: f64 = 0.10;
+pub(super) const REGRADED_M: f64 = 0.10;
 
 /// If the ground changes the houses have to follow, and the doors tell it here.
 #[test]

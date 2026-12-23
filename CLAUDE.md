@@ -15,16 +15,19 @@ uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
   --runner features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/run_capped.py
 ```
 
+The worker runs one build or test job at a time. A run name that starts with `game-`
+(a game run) goes beside it, and `measure-` (a timing) runs alone when no build waits.
+
 Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
 `result.json` appears there when the job ends. A game run from the worker needs
 `DISPLAY=:0 WINIT_UNIX_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 BEVY_ASSET_ROOT=$PWD`
 plus `CATHEDRAL_HEADLESS=1`. The times here were measured at the old cap, 40% of one core:
 a debug rebuild took tens of minutes and the game ~60 s to show a city frame.
 
-The everyday `cargo test --workspace` skips the 35 slowest tests (most of
-`pollen_cadence`, the longest `checkpoints` scenarios, five sim and one game unit
-test, each in its file's `mod slow`) and took about 9 minutes. An
-acceptance gate runs both, about 40 minutes together:
+The everyday `cargo test --workspace` skips the forty or so slowest tests (most of
+`pollen_cadence`, the longest `checkpoints` scenarios and a few unit tests, each in
+its file's `mod slow`). An acceptance gate runs both. With 8 threads the build takes
+about 3 minutes, the everyday tests 3 and the slow ones 2:
 
 ```sh
 cargo test --workspace
@@ -32,8 +35,8 @@ cargo test --workspace -- --ignored slow::
 ```
 
 Never use `--include-ignored`, or `--ignored` without the `slow::` filter: the
-other nine ignored tests rewrite assets, need a committed tree or call the paid
-LLM provider. Prefer `--workspace` to `-p <crate>` in jobs, since a different
+other ignored tests rewrite assets, need a committed tree or a private display, or
+call the paid LLM provider. Prefer `--workspace` to `-p <crate>` in jobs, since a different
 feature set rebuilds the crate.
 
 ## An Alibi in Stone
@@ -61,6 +64,11 @@ projecting upper floors, covered passages, small courts, and frequent overhead b
 open selectively into five town squares, markets, a canal and bridges, secondary churches and towers, and the
 cathedral's ceremonial forecourt. For developer playtesting, "flying" support makes the full skyline
 explorable.
+
+There are two cities on that one plan: the level one, which is the default, and one that climbs 30 m from the
+river to the cathedral on terraces, with retaining walls and stairs (`config.ron: city`, or
+`CATHEDRAL_CITY=terraces` for one run). A change to the plan, the houses or the colliders must hold in both.
+See `features/vertikalitet.md`.
 
 ## Smart actors
 
