@@ -8,6 +8,8 @@ const BOARD_REACH_M: f64 = 0.75;
 const STEP_M: f64 = 0.90;
 const PEEK_M: f64 = 0.38;
 const EXIT_M: f64 = 1.5;
+/// Whoever has no business at a stall stands farther than this from its buyers.
+const ROOM_M: f64 = 1.0;
 /// The last 50 ms step can still get a 4.5 cm separation nudge on stage.
 pub(super) const AT_PLACE_M: f64 = 0.08;
 
@@ -115,6 +117,20 @@ impl BreadLine {
 }
 
 impl FoodStall {
+    /// Whether somebody who stands at `p` is out of the way of the buyers here.
+    pub(super) fn leaves_room(&self, p: Vec3) -> bool {
+        let [from, to] = match self.bread_line {
+            Some(line) => {
+                let long = line.capacity as f64 * STEP_M;
+                [line.keeper, line.front + line.along * long]
+            }
+            None => [self.pitch; 2],
+        };
+        let along = to - from;
+        let share = (p - from).dot(along) / along.length_squared().max(1e-9);
+        p.distance(from + along * share.clamp(0.0, 1.0)) > ROOM_M
+    }
+
     pub(super) fn staffed(&self, world: &World) -> bool {
         self.vendor.as_ref().is_some_and(|id| {
             if !world.is_present(id) {
