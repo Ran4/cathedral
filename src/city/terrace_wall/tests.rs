@@ -3,22 +3,19 @@
 use super::flights;
 use super::town::{self, Town};
 use super::*;
-use crate::city::{plan, terrain_trial::original_barrier};
-use crate::controller::terrain_trial::{Walker, quay};
-use crate::controller::{DynamicBarrier, compare_and_time};
+use crate::city::plan;
+use crate::controller::{Game, compare_and_time};
 use cathedral_sim::street_surface::{
-    Boundary, EdgeKind, EdgeRef, LinkId, Patch, Profile, StreetInput, StreetSurface, SupportId,
+    Boundary, EdgeKind, EdgeRef, Patch, Profile, StreetInput, StreetSurface, SupportId,
 };
 use cathedral_sim::terrain::{self, Profile as Model, Stair, Terrain};
 use std::sync::OnceLock;
 
 const LAND: SupportId = SupportId(3);
-/// The tops of the walls. No body is ever to stand there.
-const TOP: SupportId = SupportId(40);
 /// Half the body, and its feet below its middle.
 const BODY_M: f64 = 0.35;
 const FEET_M: f32 = 0.902;
-/// Upwards from the houses that the collision of the whole city has.
+/// Higher than any street of the city, so that f32 is no finer here than there.
 const BASE_M: f64 = 60.0;
 
 /// Where the bent wall starts.
@@ -856,28 +853,25 @@ fn street() -> &'static StreetSurface {
 }
 
 struct Scene {
-    ground: quay::Ground,
+    /// Every stone, and whether it is a floor that one walks over.
+    solids: Vec<(Solid, bool)>,
     walls: Vec<TerraceWall>,
     /// The sides that a body can stand on, 1 for the upper.
     sides: &'static [f64],
     /// The plan of every straight part. A body is never over any of them.
     closed: Vec<[Vec2; 4]>,
-    /// The River Gate of the city that every body brings with it.
-    gate: (DynamicBarrier, Transform),
 }
 
 impl Scene {
     /// The highest floor under any part of a body, and nothing where it only has the
     /// street under it.
     fn floor(&self, at: DVec2) -> Option<f32> {
-        let floors = self.ground.bodies.iter();
-        let under = floors.filter(|body| {
-            let corners = [0, 1, 2, 3].map(|i| Vec2::from_array(body.outline[i]));
-            let [lo, hi] = bounds(corners).map(|p| p.as_dvec2());
+        let under = self.solids.iter().filter(|((outline, _), floor)| {
+            let [lo, hi] = bounds(outline.map(Vec2::from_array)).map(|p| p.as_dvec2());
             let over = (at + BODY_M).cmpgt(lo).all() && (at - BODY_M).cmplt(hi).all();
-            body.lid == Some(LAND) && over
+            *floor && over
         });
-        under.map(|body| body.y[1]).reduce(f32::max)
+        under.map(|((_, [_, top]), _)| *top).reduce(f32::max)
     }
 }
 
@@ -934,42 +928,16 @@ fn scene(which: &str, change: Change) -> Scene {
         "bent open" => &[1.0],
         _ => &[1.0, -1.0],
     };
-    let mut bodies: Vec<(Solid, SupportId)> = Vec::new();
-    for (solid, floor) in solids {
-        if floor {
-            bodies.push((solid, LAND));
-        } else {
-            bodies.extend(change(solid).into_iter().map(|s| (s, TOP)));
-        }
-    }
-    let bodies = (2000..).zip(bodies).map(|(id, (solid, lid))| quay::Body {
-        id,
-        outline: solid.0.to_vec(),
-        square: as_box(&solid).is_some(),
-        y: solid.1,
-        lid: Some(lid),
+    let solids = solids.into_iter().flat_map(|(solid, floor)| {
+        let stones = if floor { vec![solid] } else { change(solid) };
+        stones.into_iter().map(move |solid| (solid, floor))
     });
     let legs = walls.iter().flat_map(TerraceWall::legs);
     Scene {
-        ground: quay::Ground {
-            street: street(),
-            // Only a body that must stay on the ground is held to these.
-            keys: quay::Keys {
-                wood: TOP,
-                land: LAND,
-                ashore: LinkId(1),
-                aboard: LinkId(2),
-            },
-            open: Vec::new(),
-            bodies: bodies.collect(),
-            gate: 1_000,
-            old_boxes: Vec::new(),
-            old_prisms: Vec::new(),
-        },
+        solids: solids.collect(),
         closed: legs
             .map(|leg| leg.outline([0.0, 1.0], [-HALF_M, HALF_M]))
             .collect(),
-        gate: original_barrier(false),
         sides,
         walls,
     }
@@ -1005,7 +973,7 @@ impl std::fmt::Debug for Fault {
 
 struct Climber<'a> {
     scene: &'a Scene,
-    body: Walker,
+    game: Game,
     at: DVec2,
     y: f32,
     stands: bool,
@@ -1015,11 +983,18 @@ struct Climber<'a> {
 
 impl<'a> Climber<'a> {
     fn new(scene: &'a Scene, at: DVec2) -> Self {
-        let body = Walker::free(&scene.ground, LAND, at.as_vec2(), scene.gate);
-        let y = body.position().y;
+        let mut stones = CollisionWorld::default();
+        for (solid, _) in &scene.solids {
+            stop(&mut stones, solid);
+        }
+        let land = crate::ground::Ground::on(plain);
+        let mut game = Game::on(street(), land, stones, None);
+        let place = at.as_vec2();
+        let feet = scene.floor(at).unwrap_or_else(|| plain(place));
+        let y = game.stand(Vec3::new(place.x, feet, place.y)).at.y;
         Self {
             scene,
-            body,
+            game,
             at,
             y,
             stands: true,
@@ -1038,7 +1013,7 @@ impl<'a> Climber<'a> {
     /// One step that way. Yaw 0 faces -Z, and turns left.
     fn step(&mut self, wish: DVec2, jump: bool) -> Result<(), Fault> {
         let yaw = (-wish.x).atan2(-wish.y) as f32;
-        let now = self.body.roam(1, yaw, jump);
+        let now = self.game.walk(1.0, yaw, jump);
         self.at = DVec2::new(f64::from(now.at.x), f64::from(now.at.z));
         self.y = now.at.y;
         self.stands = now.on.is_some();
@@ -1252,7 +1227,7 @@ fn a_body_neither_passes_nor_climbs_any_part_of_a_wall() {
                 Err(fault) => note("leap", fault),
             }
         }
-        let solids = scene.ground.bodies.len();
+        let solids = scene.solids.len();
         eprintln!("TERRACE_BODY {which} solids={solids} metres={metres:.1} leaps={leaps}");
         assert!(leaps as f64 > metres, "{leaps} leaps on {metres:.1} m");
     }
@@ -1272,13 +1247,8 @@ fn no_corner_and_no_end_lets_a_body_in() {
     for which in ["bent", "bent from below", "bent open"] {
         let mut scene = scene(which, AS_BUILT);
         let house = [[0.5, -5.0], [-0.5, 5.0], [-6.0, 5.0], [-5.0, -5.0]];
-        scene.ground.bodies.push(quay::Body {
-            id: 1999,
-            outline: house.map(|p| at_bent(p).as_vec2().to_array()).to_vec(),
-            square: false,
-            y: [50.0, 85.0],
-            lid: None,
-        });
+        let house = house.map(|p| at_bent(p).as_vec2().to_array());
+        scene.solids.push(((house, [50.0, 85.0]), false));
         for (name, side, from, to) in [
             ("the first corner", 1.0, [7.9, 2.1], [8.9, 0.3]),
             ("the first corner", -1.0, [10.1, -2.1], [9.1, -0.3]),
@@ -1378,8 +1348,7 @@ fn no_jump_along_a_falling_street_gets_over() {
     }
 }
 
-/// Where the fall is low one walks over the kerb. Were it a wall like the others, it
-/// would stop whoever comes.
+/// Where the fall is low one walks over the kerb. A step of 0.3 m would stop whoever comes.
 #[test]
 fn a_body_walks_over_a_kerb() {
     let mut scene = scene("town", AS_BUILT);
@@ -1393,8 +1362,10 @@ fn a_body_walks_over_a_kerb() {
     let kerb = scene.floor(middle).unwrap() - plain(middle.as_vec2());
     assert!((KERB_M..0.2).contains(&kerb), "{kerb}");
     walk(&scene).unwrap();
-    for body in &mut scene.ground.bodies {
-        body.lid = Some(TOP);
+    for ((_, [_, top]), floor) in &mut scene.solids {
+        if *floor {
+            *top += 0.3 - kerb;
+        }
     }
     walk(&scene).unwrap_err();
 }
@@ -1408,8 +1379,8 @@ fn nobody_jumps_from_a_kerb_over_the_parapet_beside_it() {
     for (change, stops) in [(AS_BUILT, true), (low, false)] {
         let mut scene = scene("town", change);
         // The street there has no terraces, so the stone goes down to it.
-        for body in &mut scene.ground.bodies {
-            body.y[0] = 50.0;
+        for ((_, [bottom, _]), _) in &mut scene.solids {
+            *bottom = 50.0;
         }
         for side in [-0.2, -1.0] {
             let wish = DVec2::new(-1.0, side);

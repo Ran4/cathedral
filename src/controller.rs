@@ -45,12 +45,12 @@ use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 mod ground_support;
 mod solid_list;
 mod street;
-#[cfg(test)]
-pub(crate) mod terrain_trial;
 
 #[cfg(test)]
 pub(crate) use solid_list::tests::compare_and_time;
 use solid_list::{Footprint, Near, SolidList};
+#[cfg(test)]
+pub(crate) use street::game::{Game, Met, Step};
 
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
@@ -823,7 +823,6 @@ fn fixed_player_movement(
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
     streets: Option<ResMut<street::Streets>>,
-    #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
     let dt = fixed_time.delta_secs();
@@ -874,33 +873,12 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    let movement = 'sweep: {
-        #[cfg(test)]
-        if let Some(mut trial) = trial {
-            break 'sweep trial.advance(
-                &collision_world,
-                &dynamic_boxes,
-                physical_position.current,
-                delta,
-                &controller,
-            );
+    let current = physical_position.current;
+    let movement = match streets {
+        Some(mut streets) => {
+            streets.step(&collision_world, &dynamic_boxes, current, delta, &controller)
         }
-        if let Some(mut streets) = streets {
-            break 'sweep streets.step(
-                &collision_world,
-                &dynamic_boxes,
-                physical_position.current,
-                delta,
-                &controller,
-            );
-        }
-        level_step(
-            &collision_world,
-            &dynamic_boxes,
-            physical_position.current,
-            delta,
-            &controller,
-        )
+        None => level_step(&collision_world, &dynamic_boxes, current, delta, &controller),
     };
     physical_position.current = movement.position;
 
