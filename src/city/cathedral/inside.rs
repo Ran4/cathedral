@@ -884,14 +884,16 @@ fn apse(b: &mut Works) {
     for i in 0..WALLS {
         let out = way((i as f32 + 0.5) * step);
         let w = &Wall::new(centre + out * reach, -out);
+        // Behind these two the aisle of the choir ends.
+        let blind = i == 2 || i == 9;
         let light = Light {
             c: 0.,
             half: 1.3,
             sill: 5.,
             spring: 11.,
             rise: 2.4,
-            deep: 1.37,
-            open: true,
+            deep: if blind { 0.5 } else { 1.37 },
+            open: !blind,
         };
         light.cut(b, w, [[-half, half], [0., TOP]]);
         moulding(&mut b.fine, w, [-half, half], [4.1, 4.45], 0., 0.2, STRING);

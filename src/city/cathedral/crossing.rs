@@ -217,16 +217,21 @@ fn apse(b: &mut Works) {
     let half = LOW * (PI / 24.).tan();
     for i in 0..12 {
         let w = &Wall::new(centre, way((i as f32 + 0.5) * PI / 12.));
-        Lancet {
-            c: 0.,
-            half: 1.3,
-            sill: 5.,
-            spring: 11.,
-            rise: 2.4,
-            deep: 0.02,
-            louvres: false,
+        if i == 2 || i == 9 {
+            // Half of these two stands behind the end wall of the aisle.
+            panel(&mut b.stone, w, [-half, half], [GROUND, 18.2], LOW, 1.5);
+        } else {
+            Lancet {
+                c: 0.,
+                half: 1.3,
+                sill: 5.,
+                spring: 11.,
+                rise: 2.4,
+                deep: 0.02,
+                louvres: false,
+            }
+            .cut(b, w, [[-half, half], [GROUND, 18.2]], LOW);
         }
-        .cut(b, w, [[-half, half], [GROUND, 18.2]], LOW);
         let g = &mut b.fine;
         moulding(g, w, [-half, half], [16.9, 18.2], LOW, 0.5, CORNICE);
         moulding(g, w, [-half, half], [1.2, 1.6], LOW, 0.2, STRING);
@@ -299,14 +304,15 @@ fn apse(b: &mut Works) {
         let deep = [-0.42, 0.42];
         for (u, foot, top) in [
             ([corner - 0.4, corner + 0.8], 17.5, 37.4),
-            ([22.6, 24.7], 14., 25.),
+            // It stands on the wall of the ring, up through the leaning roof.
+            ([21.6, 23.6], 16., 25.),
         ] {
             let m = &mut b.stone;
             footed(m, w, u, [foot, top], deep);
             let rear = Wall::new(centre, -w.out);
             panel(m, &rear, [-u[1], -u[0]], [foot, top], 0.42, 1.6);
         }
-        flyer(b, w, 1., [vec2(22.8, 24.4), vec2(corner + 0.7, 35.)], 0.4);
+        flyer(b, w, 1., [vec2(21.8, 24.4), vec2(corner + 0.7, 35.)], 0.4);
         Pinnacle {
             half: 0.5,
             foot: 25.,
@@ -315,7 +321,7 @@ fn apse(b: &mut Works) {
             buds: 4,
             size: 0.24,
         }
-        .raise(&mut b.fine, w.at(23.7, 0., 0.));
+        .raise(&mut b.fine, w.at(22.6, 0., 0.));
         Pinnacle {
             half: 0.5,
             foot: 39.4,
