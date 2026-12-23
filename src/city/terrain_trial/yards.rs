@@ -17,9 +17,9 @@ use cathedral_sim::street_surface::Xz;
 mod tests;
 
 /// A well, with the corners of its level ground from the middle of it. Its
-/// aprons, troughs and drains stand inside, but for the sides of two aprons with
-/// a terrace wall beside them: the low X of the Ford Well by a hand, and the high
-/// X of the Reed Cistern, whose apron is half a metre high and hides the slope.
+/// aprons, troughs and drains stand inside, but for the sides of two aprons: the low
+/// X of the Ford Well by a hand, with a terrace wall beside it, and the high X of the
+/// Reed Cistern, where the terrain itself is level.
 const WELLS: [(&str, [Xz; 2]); 6] = [
     ("ford_well", [[-5.2, -4.5], [5.5, 4.9]]),
     ("step_cistern", [[-4.4, -3.0], [3.5, 4.8]]),
