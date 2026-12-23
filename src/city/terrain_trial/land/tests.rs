@@ -209,6 +209,42 @@ fn the_edge_of_the_paving_goes_down_into_the_soil() {
     assert!(feet > 5_000 && proud * 50 < feet, "{proud} of {feet}");
 }
 
+/// The same in the level city, which has no view.
+#[test]
+fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
+    const SOIL_M: f32 = -0.035;
+    let feet = |data: &MeshData| {
+        let feet = data.positions.iter().filter(|p| p[1] < SOIL_M);
+        feet.copied().collect::<Vec<_>>()
+    };
+    let mut court = MeshData::default();
+    let ring = [[0., 0.], [4., 0.], [4., 3.], [0., 3.]];
+    city::add_polygon_surface(&mut court, &ring, 0.012, 4.);
+    hem_level(&mut court);
+    // Two triangles, and two more along each of the four sides, a hand out from it.
+    assert_eq!(court.indices.len(), 3 * (2 + 4 * 2));
+    let out = |x: f32, z: f32| (x - x.clamp(0., 4.)).abs().max((z - z.clamp(0., 3.)).abs());
+    let around = feet(&court);
+    assert_eq!(around.len(), 4 * 3);
+    assert!(
+        around
+            .iter()
+            .all(|&[x, _, z]| (out(x, z) - 0.1).abs() < 1e-5)
+    );
+
+    let mut cobbles = MeshData::default();
+    for road in plan::load().roads.iter().filter(|road| road.tier != "cut") {
+        city::add_road_ribbon(&mut cobbles, road, 0.024);
+    }
+    let level = cobbles.indices.len();
+    assert!(feet(&cobbles).is_empty());
+    hem_level(&mut cobbles);
+    let added = (cobbles.indices.len() - level) / 3;
+    eprintln!("M2_LEVEL_HEM triangles={} added={added}", level / 3);
+    assert!(added > 2_000, "{added}");
+    assert_eq!(feet(&cobbles).len(), added / 2 * 3);
+}
+
 /// The walls of the level city end at its ground, so there must be soil below
 /// every corner of a house. On a hill they go deeper into the ground, and there
 /// the soil may still pass a corner by. This finds the places where it does.

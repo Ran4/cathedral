@@ -1101,8 +1101,11 @@ fn build_sites_and_roads(
         };
         add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
     }
-    if let Some(view) = trial {
-        view.lay_sites(&mut paved_sites, &mut yard_sites);
+    match trial {
+        Some(view) => view.lay_sites(&mut paved_sites, &mut yard_sites),
+        None => [&mut paved_sites, &mut yard_sites]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1136,8 +1139,11 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    if let Some(view) = trial {
-        view.trim_roads(&mut cobbles, &mut cut);
+    match trial {
+        Some(view) => view.trim_roads(&mut cobbles, &mut cut),
+        None => [&mut cobbles, &mut cut]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
