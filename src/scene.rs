@@ -502,8 +502,9 @@ fn build_outer_shell(
                 commands,
                 mesh,
                 &material.stone,
-                Vec3::new(side * 44.0, 9.0, center_z),
-                Vec3::new(2.0, 18.0, length),
+                // The outer half metre is cut in city/cathedral/body.rs.
+                Vec3::new(side * 43.7, 9.0, center_z),
+                Vec3::new(1.4, 18.0, length),
                 Quat::IDENTITY,
             );
             collision_world.add_box(
@@ -635,16 +636,18 @@ fn build_nave(
     for (start, end) in [(80.0, -16.0), (-30.0, -88.0)] {
         let mut z = start - 8.0;
         while z > end {
+            // The first length stops at the inner face of the west wall.
+            let (middle, length) = if z == 72.0 { (70.8, 13.2) } else { (z, 15.7) };
             for segment in 0..10 {
                 let theta = (segment as f32 + 0.5) * PI / 10.0;
                 let radius = 12.8;
-                let p = Vec3::new(radius * theta.cos(), 16.0 + radius * theta.sin(), z);
+                let p = Vec3::new(radius * theta.cos(), 16.0 + radius * theta.sin(), middle);
                 spawn_box(
                     commands,
                     mesh,
                     &material.stone,
                     p,
-                    Vec3::new(4.15, 0.34, 15.7),
+                    Vec3::new(4.15, 0.34, length),
                     Quat::from_rotation_z(theta - FRAC_PI_2),
                 );
             }
@@ -1167,69 +1170,61 @@ fn build_west_end(
     material: &CathedralMaterials,
     collision_world: &mut CollisionWorld,
 ) {
-    // Interior west facade. The central doors stand open so the nave connects
-    // directly to the forecourt and the surrounding city.
-    spawn_box(
-        commands,
-        mesh,
-        &material.stone,
-        Vec3::new(-25.0, 15.0, 80.0),
-        Vec3::new(40.0, 30.0, 2.0),
-        Quat::IDENTITY,
-    );
-    spawn_box(
-        commands,
-        mesh,
-        &material.stone,
-        Vec3::new(25.0, 15.0, 80.0),
-        Vec3::new(40.0, 30.0, 2.0),
-        Quat::IDENTITY,
-    );
-    spawn_box(
-        commands,
-        mesh,
-        &material.stone,
-        Vec3::new(0.0, 26.0, 80.0),
-        Vec3::new(12.0, 8.0, 2.0),
-        Quat::IDENTITY,
-    );
-    collision_world.add_box(Vec3::new(-45.0, 0.0, 79.0), Vec3::new(-5.5, 30.0, 81.0));
-    collision_world.add_box(Vec3::new(5.5, 0.0, 79.0), Vec3::new(45.0, 30.0, 81.0));
-    collision_world.add_box(Vec3::new(-5.5, 22.0, 79.0), Vec3::new(5.5, 30.0, 81.0));
+    // The inner face of the west wall. The central doors stand open so the nave connects
+    // directly to the forecourt and the surrounding city. The front itself, and all that
+    // is solid in it, is cut in city/cathedral.
+    for (x, y) in [([-45.0, -5.5], 0.0), ([5.5, 45.0], 0.0), ([-5.5, 5.5], 5.7)] {
+        spawn_box(
+            commands,
+            mesh,
+            &material.stone,
+            Vec3::new((x[0] + x[1]) * 0.5, (y + 30.0) * 0.5, 77.65),
+            Vec3::new(x[1] - x[0], 30.0 - y, 0.5),
+            Quat::IDENTITY,
+        );
+    }
+    for [low, high] in crate::city::cathedral::west_solids() {
+        collision_world.add_box(low, high);
+    }
 
     for side in [-1.0, 1.0] {
         spawn_box(
             commands,
             mesh,
             &material.wood,
-            Vec3::new(side * 5.3, 5.0, 76.1),
-            Vec3::new(0.45, 10.0, 5.8),
+            Vec3::new(side * 5.3, 2.5, 74.4),
+            Vec3::new(0.45, 5.0, 5.8),
             Quat::IDENTITY,
         );
-        for y in [2.0, 5.0, 8.0] {
+        for y in [1.0, 2.5, 4.0] {
             spawn_box(
                 commands,
                 mesh,
                 &material.bronze,
-                Vec3::new(side * 5.05, y, 76.1),
+                Vec3::new(side * 5.05, y, 74.4),
                 Vec3::new(0.12, 0.16, 4.9),
                 Quat::IDENTITY,
             );
         }
     }
 
-    // The supplied rose window is the west-end color landmark.
+    // The supplied rose window is the west-end color landmark. The front has the same
+    // glass in the same colours, higher up than here under the vault, and once more in its
+    // gable.
     spawn_mesh(
         commands,
         &mesh.rose_disc,
         &material.rose,
-        Transform::from_xyz(0.0, 21.5, 78.83).with_scale(Vec3::splat(7.0)),
+        Transform::from_xyz(0.0, 21.5, 77.2).with_scale(Vec3::splat(7.0)),
     );
+    for pane in crate::city::cathedral::panes() {
+        spawn_mesh(commands, &mesh.rose_disc, &material.rose, pane);
+    }
     spawn_mesh(
         commands,
         &mesh.rose_ring,
         &material.pale_stone,
-        Transform::from_xyz(0.0, 21.5, 78.72).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
+        Transform::from_xyz(0.0, 21.5, 77.1).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)),
     );
 
     // Organ loft, pipes, and balustrade below the rose.
@@ -1247,7 +1242,7 @@ fn build_west_end(
             commands,
             mesh,
             &material.bronze,
-            Vec3::new(i as f32 * 0.66, 13.0 + height * 0.5, 77.8),
+            Vec3::new(i as f32 * 0.66, 13.0 + height * 0.5, 76.3),
             0.18,
             height,
         );

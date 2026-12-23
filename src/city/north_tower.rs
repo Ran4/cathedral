@@ -5,7 +5,8 @@
 mod tests;
 
 use super::{
-    CityMaterials, MeshData, add_dressed_stone, add_face_member, add_oriented_box, spawn_batch,
+    CityMaterials, MeshData, add_dressed_stone, add_face_member, add_oriented_box, cathedral,
+    spawn_batch,
 };
 use crate::soundscape::NORTH_TOWER_NESTS;
 use bevy::{
@@ -31,7 +32,13 @@ pub(super) fn spawn(
     materials: &CityMaterials,
     trial: Option<&super::terrain_trial::View>,
 ) {
-    let batches = [masonry(), scaffold()];
+    let mut stone = masonry();
+    // The picture of the church's own stone covers 9.6 m, that of the city's 2.4.
+    for uv in &mut stone.uvs {
+        *uv = uv.map(|c| c / 4.);
+    }
+    cathedral::weather(&mut stone, &[30.8, 42.6]);
+    let batches = [stone, scaffold()];
     let batches = batches.map(|mut batch| {
         let lift = trial.map_or(0., |view| view.church());
         super::terrain_trial::parcels::shift(&mut batch, 0, lift);
@@ -41,7 +48,7 @@ pub(super) fn spawn(
     spawn_batch(
         commands,
         meshes,
-        &materials.limestone,
+        &materials.lanthorn_stone,
         stone,
         "Lanthorn north tower",
     );
@@ -58,12 +65,17 @@ fn masonry() -> MeshData {
     let mut stone = MeshData::default();
     // The west end of the roof stops just short of the west wall. Bridge
     // that seam with a broad foot, well above the chapel vaults.
-    for (low, high, half) in [(ROOF, 18.55, 7.6), (18.55, 30.8, WALL), (30.8, 31.5, 7.5)] {
-        stone.set_brush([1.13, 1., 0.80]);
+    // It stops short of the glass in the west front, which hangs just before the shaft.
+    for (low, high, half, short) in [
+        (ROOF, 18.55, 7.6, 0.25),
+        (18.55, 30.8, WALL, 0.),
+        (30.8, 31.5, 7.5, 0.),
+    ] {
+        stone.set_brush([1., 0.985, 0.955]);
         add_dressed_stone(
             &mut stone,
-            CENTRE.with_y((high + low) / 2.),
-            vec3(half, (high - low) / 2., half),
+            CENTRE.with_y((high + low) / 2.) - Vec3::Z * short,
+            vec3(half, (high - low) / 2., half - short),
         );
     }
 
@@ -83,12 +95,12 @@ fn masonry() -> MeshData {
                 add_dressed_stone(mesh, mid.with_y((lo + hi) / 2.), size.with_y(hi - lo) / 2.);
             };
         // Each run takes one corner and butts against the next.
-        stone.set_brush([1.12, 0.99, 0.81]);
+        stone.set_brush([0.98, 0.965, 0.935]);
         for span in [[-WALL, -2.05], [2.05, INSIDE]] {
             block(&mut stone, span, [31.5, 42.6], [INSIDE, WALL]);
         }
         lancet(&mut stone, out);
-        stone.set_brush([1.3, 1.21, 1.02]);
+        stone.set_brush([1.1, 1.09, 1.06]);
         block(&mut stone, [-2.57, 2.57], [31.34, 31.72], [INSIDE, 7.55]);
         block(&mut stone, [-0.11, 0.11], [31.72, 41.1], [6.43, 6.85]);
         block(&mut stone, [-2.05, 2.05], [35., 35.22], [6.45, 6.83]);
@@ -104,7 +116,7 @@ fn masonry() -> MeshData {
             for row in 0..count {
                 let y = 43. + row as f32 * 0.82;
                 let wear = ((i + row * 3) % 5) as f32;
-                stone.set_brush([1.03 + 0.05 * wear, 0.93 + 0.04 * wear, 0.76 + 0.03 * wear]);
+                stone.set_brush([0.92, 0.905, 0.875].map(|c| c + 0.05 * wear));
                 block(
                     &mut stone,
                     [a, a + width - 0.012],
@@ -137,7 +149,7 @@ fn lancet(stone: &mut MeshData, out: Vec3) {
                 (pair[1], pair[0])
             };
             if i > 0 {
-                stone.set_brush([1.12, 0.99, 0.81]);
+                stone.set_brush([0.98, 0.965, 0.935]);
                 let front = [a, b, vec2(b.x, 42.6), vec2(a.x, 42.6)];
                 let back = [b, a, front[3], front[2]];
                 stone.quad(front.map(|p| at(p, WALL)), out, front.map(|p| p / 2.4));
@@ -149,7 +161,7 @@ fn lancet(stone: &mut MeshData, out: Vec3) {
                     [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y],
                 );
             }
-            stone.set_brush([1.34, 1.24, 1.08]);
+            stone.set_brush([1.12, 1.11, 1.08]);
             let lap = (b - a).normalize() * 0.065;
             add_face_member(
                 stone,

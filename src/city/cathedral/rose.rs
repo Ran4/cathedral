@@ -1,0 +1,75 @@
+//! The wheel of the Great Rose. Its stone is cut along the broad dark bands of its own glass
+//! by `scripts/trace_rose_tracery.py`, a little narrower, so that every light keeps a dark
+//! edge of lead.
+
+use super::carve::*;
+use bevy::{math::vec2, prelude::*};
+use serde::Deserialize;
+
+/// Where the wheel of the front stands: middle, radius of the glass, depth of the glass.
+pub(super) const GREAT_ROSE: (Vec2, f32, f32) = (vec2(0., 32.5), 6.97, 77.98);
+/// The small one in the gable is the same drawing.
+pub(super) const GABLE_ROSE: (Vec2, f32, f32) = (vec2(0., 48.2), 2.5, 79.63);
+
+/// The drawing, in units of the radius of the glass.
+#[derive(Deserialize)]
+struct Drawing {
+    /// Half the width of the picture, and where its middle lies.
+    picture_radius: f32,
+    picture_centre: [f32; 2],
+    points: Vec<[f32; 2]>,
+    /// Where each outline ends among the points. The stone lies to the left of them all.
+    outlines: Vec<usize>,
+    faces: Vec<usize>,
+}
+
+fn drawing() -> Drawing {
+    serde_json::from_str(include_str!("rose_tracery.json")).expect("the drawing of the rose")
+}
+
+/// How the unit disc with the picture of the glass has to lie behind the stone.
+pub(crate) fn panes() -> [Transform; 2] {
+    let drawing = drawing();
+    [GREAT_ROSE, GABLE_ROSE].map(|(at, radius, d)| {
+        let middle = at + Vec2::from_array(drawing.picture_centre) * radius;
+        Transform::from_translation(middle.extend(d))
+            .with_scale(Vec3::splat(drawing.picture_radius * radius))
+    })
+}
+
+/// The stone, from `d[0]` at the glass to its flat face at `d[1]`.
+pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
+    let drawing = drawing();
+    let points: Vec<Vec2> = drawing
+        .points
+        .iter()
+        .map(|p| at + Vec2::from_array(*p) * radius)
+        .collect();
+    for face in drawing.faces.chunks_exact(3) {
+        m.flat(w, [points[face[0]], points[face[1]], points[face[2]]], d[1]);
+    }
+    let mut start = 0;
+    for end in drawing.outlines {
+        let outline = &points[start..end];
+        for (i, &a) in outline.iter().enumerate() {
+            let b = outline[(i + 1) % outline.len()];
+            let out = -(b - a).perp();
+            m.face(
+                [
+                    w.at(a.x, a.y, d[0]),
+                    w.at(b.x, b.y, d[0]),
+                    w.at(b.x, b.y, d[1]),
+                    w.at(a.x, a.y, d[1]),
+                ],
+                w.along * out.x + Vec3::Y * out.y,
+                [
+                    vec2(a.x, 0.),
+                    vec2(b.x, 0.),
+                    vec2(b.x, d[0] - d[1]),
+                    vec2(a.x, d[0] - d[1]),
+                ],
+            );
+        }
+        start = end;
+    }
+}

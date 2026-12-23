@@ -9,6 +9,7 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+pub(crate) mod cathedral;
 mod cats;
 mod crew;
 pub(crate) mod dev_house;
@@ -172,6 +173,7 @@ impl Plugin for CityPlugin {
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
+        cathedral::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
         dung_heap::install(app);
@@ -231,6 +233,8 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    lanthorn_stone: Handle<StandardMaterial>,
+    lanthorn_glass: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     plaster: Handle<StandardMaterial>,
     half_timber: Handle<StandardMaterial>,
@@ -796,6 +800,8 @@ fn create_materials(
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
         ),
+        lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
+        lanthorn_glass: materials.add(cathedral::painted_glass(asset_server)),
         fieldstone: textured(
             materials,
             "textures/ombreval_fieldstone.png",
@@ -3371,6 +3377,7 @@ fn build_named_details(
     lift: &dyn Fn(&str) -> f32,
     trial: Option<&terrain_trial::View>,
 ) {
+    cathedral::spawn(commands, mesh_assets, materials, trial);
     north_tower::spawn(commands, mesh_assets, materials, trial);
     build_bellstand_belfry(commands, meshes, materials, collision_world, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
