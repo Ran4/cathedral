@@ -22,6 +22,9 @@ const PARAPET: [f32; 2] = [0.125, 1.975];
 const ROOF_Y: f32 = 2.35;
 const ROOF_THICK: f32 = 0.16;
 const RIDGE_Y: f32 = 2.49;
+const RIDGE_THICK: f32 = 0.14;
+/// The size of the hood along the street.
+const HOOD_DEPTH: f32 = 3.1;
 /// Two houses this close in height share one level floor. Both ends are buried
 /// in masonry, so nobody sees the half of it that each house is off by.
 const LEVEL: f32 = 0.25;
@@ -226,8 +229,10 @@ impl Deck {
             );
         }
         // A slate hood.
-        add(Part::Roof, 0.3, over, slab(ROOF_Y, ROOF_THICK), 0.0, 3.1);
-        add(Part::Ridge, 0.3, over, slab(RIDGE_Y, 0.14), 0.0, 1.1);
+        let roof = slab(ROOF_Y, ROOF_THICK);
+        add(Part::Roof, 0.3, over, roof, 0.0, HOOD_DEPTH);
+        let ridge = slab(RIDGE_Y, RIDGE_THICK);
+        add(Part::Ridge, 0.3, over, ridge, 0.0, 1.1);
 
         let risers = self.risers();
         if climbs {
@@ -258,6 +263,8 @@ pub(in crate::city) struct Junction<'a> {
     edge: usize,
     along: [f32; 2],
     y: [f32; 2],
+    /// The top of the hood over the house's own zero, at the higher side.
+    hood: f32,
 }
 
 /// Where the galleries run into the walls of their houses. Most of those that hang on
@@ -305,11 +312,13 @@ pub(in crate::city) fn junctions<'a>(
                     continue;
                 }
                 let sides = meets.map(|(reach, _)| deck.side(reach).map(|y| y - lift(house)));
+                let [one, other] = meets.map(|(reach, _)| deck.floor_at(reach) - lift(house));
                 found.push(Junction {
                     house,
                     edge,
                     along,
                     y: [sides[0][0].min(sides[1][0]), sides[0][1].max(sides[1][1])],
+                    hood: one.max(other) + RIDGE_Y + RIDGE_THICK * 0.5,
                 });
             }
         }
@@ -318,21 +327,31 @@ pub(in crate::city) fn junctions<'a>(
 }
 
 impl Junction<'_> {
-    /// Wall up a window behind the gallery, and take the shutters from one so
+    /// Wall up a window behind the gallery, and one so close above it that the
+    /// hood hides half of it from the street. Take the shutters from one so
     /// close beside it that they would open into its wall.
     pub fn clear(&self, openings: &mut [Vec<FacadeOpening>]) {
         /// Sills and lintels, with a little to spare.
         const FRAME: f32 = 0.12;
+        /// Least wall between the hood and a window. A level gallery leaves 0.56 m.
+        const OVER_HOOD: f32 = 0.30;
         let meets = |window: &FacadeOpening, half: f32| {
             window.along + half > self.along[0]
                 && window.along - half < self.along[1]
                 && window.max_y() + FRAME > self.y[0]
                 && window.min_y() - FRAME < self.y[1]
         };
+        let wider = (HOOD_DEPTH - DEPTH) * 0.5;
+        let hidden = |window: &FacadeOpening| {
+            let half = window.width * 0.5 + FRAME + wider;
+            window.along + half > self.along[0]
+                && window.along - half < self.along[1]
+                && (self.y[1]..self.hood + OVER_HOOD).contains(&window.min_y())
+        };
         let row = &mut openings[self.edge];
         row.retain(|opening| {
             !matches!(opening.kind, OpeningKind::Window { .. })
-                || !meets(opening, opening.width * 0.5 + FRAME)
+                || !meets(opening, opening.width * 0.5 + FRAME) && !hidden(opening)
         });
         for window in row {
             if window.kind == (OpeningKind::Window { shutters: true })

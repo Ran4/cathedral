@@ -790,6 +790,13 @@ fn add_casement(
         Vec3::new(xz.x, opening.center_y + up, xz.y)
     };
     let leaves = batches.entry(DarkWood).or_default();
+    // Dark behind the cracks round the leaves, where the bare wall was a line of bright dots.
+    add_oriented_box(
+        leaves,
+        at(0.0, 0.0, 0.0),
+        Vec3::new(half_w, half_h, 0.01),
+        along,
+    );
     for side in [-0.5, 0.5] {
         add_oriented_box(
             leaves,
