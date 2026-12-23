@@ -49,6 +49,10 @@ pub(super) struct Carving {
     tile: f32,
     /// Cut from a single block: no joint runs across it.
     single: bool,
+    /// How far the sides of a moulding are lit as the wall it lies on. A roll of a hand's
+    /// breadth is thinner than a pixel from the square, and a dark side would break up
+    /// into dashes.
+    pub(super) soft: f32,
 }
 
 impl Carving {
@@ -58,6 +62,7 @@ impl Carving {
             shift: Vec2::ZERO,
             tile,
             single: false,
+            soft: 0.,
         }
     }
 
@@ -105,7 +110,12 @@ impl Carving {
     }
 
     /// Four corners of something round, each with its own normal.
-    fn smooth(&mut self, mut points: [Vec3; 4], mut normals: [Vec3; 4], mut uv: [Vec2; 4]) {
+    pub(super) fn smooth(
+        &mut self,
+        mut points: [Vec3; 4],
+        mut normals: [Vec3; 4],
+        mut uv: [Vec2; 4],
+    ) {
         let mut turn = (points[1] - points[0]).cross(points[2] - points[0]);
         if turn.length_squared() < 1e-12 {
             turn = (points[2] - points[0]).cross(points[3] - points[0]);
@@ -466,14 +476,16 @@ fn draw(m: &mut Carving, w: &Wall, path: &[Vec2], profile: &[Vec2], closed: bool
         };
         let normal = |k: usize| {
             let away = away[k].normalize();
-            (w.along * away.x + w.up * away.y) * -lean.y + w.out * lean.x
+            let side = (w.along * away.x + w.up * away.y) * -lean.y + w.out * lean.x;
+            side.lerp(w.out, m.soft)
         };
+        let normals: Vec<Vec3> = (0..n).map(normal).collect();
         let (v, t) = (p.x + p.y, q.x + q.y);
         for i in 0..if closed { n } else { n - 1 } {
             let j = (i + 1) % n;
             m.smooth(
                 [at(i, p), at(j, p), at(j, q), at(i, q)],
-                [normal(i), normal(j), normal(j), normal(i)],
+                [normals[i], normals[j], normals[j], normals[i]],
                 [
                     vec2(length[i], v),
                     vec2(length[i + 1], v),
@@ -1045,5 +1057,29 @@ pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
         colour[0] *= light;
         colour[1] *= light * (1. + moss * 0.6 - 0.035 * foot);
         colour[2] *= light * (1. - moss + soot * 0.10 - 0.11 * foot);
+    }
+}
+
+/// Under a roof no rain falls. The stone is brown where hands and shoulders reach it, dark
+/// with the smoke of candles under the vaults, and never quite even.
+pub(super) fn wear(mesh: &mut MeshData) {
+    for ((p, n), colour) in mesh
+        .positions
+        .iter()
+        .zip(&mesh.normals)
+        .zip(&mut mesh.colors)
+    {
+        let (p, up) = (Vec3::from_array(*p), n[1]);
+        let mut light = 1. + 0.12 * noise(p * 0.09) + 0.08 * noise(p * 0.43);
+        let foot = if up < 0.5 {
+            (1. - p.y / 3.5).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let smoke = ((p.y - 24.) / 18.).clamp(0., 1.);
+        light -= 0.18 * foot + 0.14 * smoke;
+        colour[0] *= light;
+        colour[1] *= light * (1. - 0.03 * foot - 0.02 * smoke);
+        colour[2] *= light * (1. - 0.09 * foot - 0.06 * smoke);
     }
 }

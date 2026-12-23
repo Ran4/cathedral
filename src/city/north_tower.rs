@@ -15,7 +15,7 @@ use bevy::{
 };
 
 const CENTRE: Vec3 = vec3(NORTH_TOWER_NESTS.x, 0., 72.);
-const ROOF: f32 = 17.775; // build_side_aisles_and_chapels
+const ROOF: f32 = 17.775; // build_piers in scene.rs
 const FRONT: f32 = 30.; // build_west_end
 const WALL: f32 = 7.1;
 const INSIDE: f32 = 6.;

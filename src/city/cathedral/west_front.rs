@@ -27,6 +27,8 @@ const FIELD: f32 = 79.6;
 /// The outer wall over the tall blind arches.
 const BAND: f32 = 80.5;
 const BASE: f32 = 1.5;
+/// Walls go on down into the soil, so that no slit shows where it lies a little low.
+pub(super) const GROUND: f32 = -0.4;
 /// The gallery of kings, and the sills over it.
 const WALK: Span = [17.4, 20.5];
 const SILL: f32 = 21.;
@@ -66,6 +68,8 @@ pub(super) const DOOR_TOP: f32 = HEAD.spring + HEAD.rise;
 pub(super) const ORDERS: usize = 5;
 pub(super) const ORDER: Vec2 = vec2(0.46, 0.5);
 pub(super) const PORCH: f32 = OUT - 0.1;
+/// The floor of the church ends here, in the shade behind the doors.
+pub(super) const FLOOR_END: f32 = 77.9;
 
 pub(super) fn front() -> Wall {
     Wall::new(Vec3::ZERO, Vec3::Z)
@@ -119,7 +123,7 @@ fn walls(b: &mut Works) {
         stain(&mut b.soot, w, u, [10.4, WALK[0] - 0.35], NAVE);
         for x in [AISLE[0] + 0.35, AISLE[1] - 0.35] {
             let foot = w.at(side * x, 0., NAVE + 0.1);
-            colonnette(&mut b.fine, foot, 0.16, [0., WALK[0] - 0.4], 5);
+            colonnette(&mut b.thin, foot, 0.16, [0., WALK[0] - 0.4], 5);
         }
         tall_bay(b, u, NAVE, [SILL, 39.]);
 
@@ -145,9 +149,11 @@ fn walls(b: &mut Works) {
         let mullion = [middle - 0.45, middle + 0.45];
         let depth = [BAND - 0.1, BAND + 0.35];
         footed(&mut b.stone, w, mullion, [BASE, 28.7], depth);
+        let seat = [middle - 0.75, middle + 0.75];
+        footed(&mut b.stone, w, seat, [GROUND, BASE], [TOWER, OUT - 0.1]);
         for (x, d) in [(-0.33, 0.33), (0., 0.42), (0.33, 0.33)] {
             let foot = w.at(middle + x, 0., BAND + d);
-            colonnette(&mut b.fine, foot, 0.15, [BASE, 28.7], 5);
+            colonnette(&mut b.thin, foot, 0.15, [BASE, 28.7], 5);
         }
 
         // The corner is the end of the aisle wall, below the shoulder of the tower.
@@ -177,7 +183,7 @@ fn walls(b: &mut Works) {
 }
 
 fn plinth(m: &mut Carving, w: &Wall, u: Span, back: f32, d: f32) {
-    footed(m, w, u, [0., BASE - 0.35], [back, d]);
+    footed(m, w, u, [GROUND, BASE - 0.35], [back, d]);
     slope(m, w, u, [BASE - 0.35, BASE], [d - 0.3, d], back);
     shelf(m, w, u, BASE, [back, d - 0.3], 1.);
 }
@@ -185,7 +191,7 @@ fn plinth(m: &mut Carving, w: &Wall, u: Span, back: f32, d: f32) {
 /// A blind field: a pointed arch in slender rolls laid on the wall. A wide one can hold
 /// two smaller arches and a ring.
 pub(super) fn framed(b: &mut Works, w: &Wall, u: Span, y: Span, d: f32, cusped: bool) {
-    let g = &mut b.fine;
+    let g = &mut b.thin;
     let (c, s) = ((u[0] + u[1]) / 2., (u[1] - u[0]) / 2.);
     let spring = y[1] - s * 1.7;
     let arch = Arch::new(c, s - 0.1, spring, s * 1.55).curve(0., 5);
@@ -261,9 +267,9 @@ impl Niches {
             );
             for side in [-1., 1.] {
                 let outer = w.at(c + side * (s + 0.02), 0., front + 0.02);
-                colonnette(g, outer, 0.12, [y[0], spring], 6);
+                colonnette(&mut b.thin, outer, 0.12, [y[0], spring], 6);
                 let inner = w.at(c + side * (s - 0.24), 0., front - 0.42);
-                colonnette(g, inner, 0.1, [y[0], spring], 5);
+                colonnette(&mut b.thin, inner, 0.1, [y[0], spring], 5);
             }
             Gable {
                 c,
@@ -371,15 +377,28 @@ impl Lancet {
             [sill - 0.22, sill],
             [d, d + 0.16],
         );
-        sweep(g, w, &whole, &roll(0., 0.2, d - 0.02, 0.17));
-        sweep(g, w, &arch.curve(0.28, 7), &roll(0., 0.14, d - 0.02, 0.1));
+        sweep(&mut b.thin, w, &whole, &roll(0., 0.2, d - 0.02, 0.17));
+        let hood = arch.curve(0.28, 7);
+        sweep(&mut b.thin, w, &hood, &roll(0., 0.14, d - 0.02, 0.1));
         if louvres {
             self.boards(&mut b.wood, w, &path, d);
         } else {
             glaze(&mut b.glass, w, &path, sill, d - deep);
         }
-        // Tracery: a mullion, two small arches and a ring.
-        let e = d - deep + if louvres { 0.3 } else { 0. };
+        self.tracery(g, w, d - deep + if louvres { 0.3 } else { 0. });
+    }
+
+    /// A mullion, two small arches and a ring, a finger before `e`, and iron bars.
+    pub(super) fn tracery(&self, g: &mut Carving, w: &Wall, e: f32) {
+        let &Self {
+            c,
+            half: s,
+            sill,
+            spring,
+            rise,
+            louvres,
+            ..
+        } = self;
         let foot = vec2(c, sill);
         bar(g, w, foot, vec2(c, spring - 0.05), 0.09, [e, e + 0.22]);
         for side in [-1., 1.] {
@@ -450,9 +469,11 @@ fn tall_bay(b: &mut Works, u: Span, d: f32, y: Span) {
     }
     let half = s * 0.5;
     for side in [-1., 1.] {
-        foil(g, w, vec2(c + side * (s - 0.62), y[1] - 0.8), 0.42, BAND, 3);
+        let at = vec2(c + side * (s - 0.62), y[1] - 0.8);
+        foil(&mut b.thin, w, at, 0.42, BAND, 3);
         let x = c + side * (half + (s - 0.85 - half) * 0.5);
-        colonnette(g, w.at(x, 0., d + 0.06), 0.09, [y[0], spring + 0.3], 5);
+        let foot = w.at(x, 0., d + 0.06);
+        colonnette(&mut b.thin, foot, 0.09, [y[0], spring + 0.3], 5);
     }
     Lancet {
         c,
@@ -489,7 +510,7 @@ impl Buttress<'_> {
         let mut low = self.foot.max(BASE);
         if self.foot == 0. {
             let m = &mut b.stone;
-            footed(m, w, u, [0., BASE - 0.3], [back, OUT]);
+            footed(m, w, u, [GROUND, BASE - 0.3], [back, OUT]);
             slope(m, w, u, [BASE - 0.3, BASE], [first, OUT], back);
             shelf(m, w, u, BASE, [back, first], 1.);
         }
@@ -503,8 +524,9 @@ impl Buttress<'_> {
             }
             for x in shafts {
                 // The foot of a shaft is wider than the shaft and may not reach the walkers.
-                let foot = w.at(x, 0., (d + 0.03).min(OUT - 0.2));
-                colonnette(&mut b.fine, foot, 0.15, [low, high], 5);
+                let foot = w.at(x, 0., (d + 0.03).min(OUT - 0.3));
+                let sunk = if low == BASE { low - 0.3 } else { low };
+                colonnette(&mut b.thin, foot, 0.15, [sunk, high], 5);
             }
             let run = (high - low - 0.6).min(6.5);
             stain(&mut b.soot, w, u, [high - run, high], d);
@@ -685,7 +707,7 @@ fn main_portal(b: &mut Works) {
         for side in [-1., 1.] {
             let x = side * (s + (i as f32 + 0.5) * ORDER.x);
             let foot = [d - 0.05, d + 0.44];
-            footed(&mut b.stone, w, [x - 0.25, x + 0.25], [0., 1.2], foot);
+            footed(&mut b.stone, w, [x - 0.25, x + 0.25], [GROUND, 1.2], foot);
             colonnette(g, w.at(x, 0., d + 0.2), 0.145, [1.2, DOOR.spring], 6);
             let seed = 2 * i + if side > 0. { 1 } else { 0 };
             saint(g, w, vec2(x, 2.1), d + 0.27, 2.6, seed);
@@ -705,12 +727,19 @@ fn main_portal(b: &mut Works) {
     }
     tympanum(b, w, &inner);
 
-    // Flags in the porch and before the whole front, two fingers above the soil.
+    // Flags from every door to the edge of the soil, two fingers above the floor within.
     let m = &mut b.stone;
     m.brush(DEEP);
-    shelf(m, w, [-8., 8.], 0.015, [80., 81.], 1.);
+    shelf(m, w, [-8.5, 8.5], 0.015, [FLOOR_END, 81.], 1.);
+    for side in [-1., 1.] {
+        shelf(m, w, beside(0., side, AISLE), 0.015, [FLOOR_END, 81.], 1.);
+    }
     for u in split([-43., 43.], 8.) {
         shelf(m, w, u, 0.015, [81., 84.6], 1.);
+        panel(m, w, u, [GROUND, 0.015], 84.6, 8.);
+    }
+    for side in [-1., 1.] {
+        cheek(m, w, side * 43., [GROUND, 0.015], [81., 84.6], side);
     }
 
     // The gable, the roof of the porch behind it and the piers under its feet.
@@ -740,9 +769,9 @@ fn main_portal(b: &mut Works) {
     for side in [-1., 1.] {
         let edge = s + ORDERS as f32 * ORDER.x;
         let u = beside(0., side, [edge, half]);
-        panel(m, w, u, [0., foot + 0.6], PORCH - 0.02, 1.2);
+        panel(m, w, u, [GROUND, foot + 0.6], PORCH - 0.02, 1.2);
         let u = beside(0., side, [half - 0.2, half + 0.6]);
-        footed(m, w, u, [0., foot], [NAVE, PORCH - 0.05]);
+        footed(m, w, u, [GROUND, foot], [NAVE, PORCH - 0.05]);
         Pinnacle {
             half: 0.36,
             foot,
@@ -975,7 +1004,7 @@ fn side_portal(b: &mut Works, c: f32) {
         for side in [-1., 1.] {
             let x = c + side * (s + (i as f32 + 0.5) * SIDE_ORDER.x);
             let foot = [d - 0.05, d + 0.42];
-            footed(&mut b.stone, w, [x - 0.2, x + 0.2], [0., 0.9], foot);
+            footed(&mut b.stone, w, [x - 0.2, x + 0.2], [GROUND, 0.9], foot);
             colonnette(g, w.at(x, 0., d + 0.2), 0.13, [0.9, arch.spring], 6);
             if i > 0 {
                 let seed = 2 * i + c.abs() as usize + if side > 0. { 1 } else { 0 };
@@ -984,8 +1013,11 @@ fn side_portal(b: &mut Works, c: f32) {
             }
         }
     }
-    for (i, x) in [-1.05_f32, -0.55, 0., 0.55, 1.05].into_iter().enumerate() {
-        saint(g, w, vec2(c + x, 4.42), back - 0.13, 2.5 - x.abs(), i + 2);
+    for (i, (x, h)) in [(-0.95, 1.5), (0., 2.35), (0.95, 1.5)]
+        .into_iter()
+        .enumerate()
+    {
+        saint(g, w, vec2(c + x, 4.42), back - 0.13, h, i + 2);
     }
     let hood = arch.curve(SIDE_ORDERS as f32 * SIDE_ORDER.x, 10);
     sweep(g, w, &hood, &roll(0., 0.22, SIDE_PORCH - 0.02, 0.1));
@@ -1152,8 +1184,8 @@ fn rose(b: &mut Works) {
         bud(g, w.at(at.x, at.y, 80.35), way.extend(0.2), 0.42);
     }
     for side in [-1., 1.] {
-        foil(g, w, vec2(side * 8., 24.), 0.95, FIELD, 4);
-        foil(g, w, vec2(side * 11.75, 40.2), 0.75, FIELD, 4);
+        foil(&mut b.thin, w, vec2(side * 8., 24.), 0.95, FIELD, 4);
+        foil(&mut b.thin, w, vec2(side * 11.75, 40.2), 0.75, FIELD, 4);
     }
     // The wheel itself, with a slender roll round its heart and one against the frame.
     let (_, radius, glass) = GREAT_ROSE;
@@ -1162,9 +1194,6 @@ fn rose(b: &mut Works) {
         let path = ring(ROSE, share * radius, 48);
         hoop(g, w, &path, &roll(-0.08, 0.16, glass + 0.3, 0.12));
     }
-    // The same stone before the window in the west wall within, lower down under the vault.
-    let within = Wall::new(Vec3::ZERO, Vec3::NEG_Z);
-    wheel(g, &within, vec2(0.03, 21.39), 6.375, [-77.2, -76.98]);
     for side in [-1., 1.] {
         for x in [11.05, 12.45] {
             let u = beside(0., side, [x - 0.6, x + 0.6]);
@@ -1191,7 +1220,7 @@ fn great_gable(b: &mut Works) {
     let (at, r, glass) = GABLE_ROSE;
     wheel(g, w, at, r, [glass, glass + 0.13]);
     hoop(g, w, &ring(at, r, 24), &roll(-0.05, 0.5, FIELD, 0.36));
-    foil(g, w, vec2(0., 59.4), 0.6, FIELD, 3);
+    foil(&mut b.thin, w, vec2(0., 59.4), 0.6, FIELD, 3);
     // A second rake within the coping, and under it arches that climb with the gable.
     let rake = [
         vec2(-12.3, EAVES + 0.9),
@@ -1200,7 +1229,7 @@ fn great_gable(b: &mut Works) {
     ];
     sweep(g, w, &rake, &roll(-0.2, 0.4, FIELD - 0.02, 0.34));
     for side in [-1., 1.] {
-        foil(g, w, vec2(side * 10.75, 42.95), 0.5, FIELD, 3);
+        foil(&mut b.thin, w, vec2(side * 10.75, 42.95), 0.5, FIELD, 3);
     }
     for side in [-1., 1.] {
         for i in 0..6 {
@@ -1213,7 +1242,7 @@ fn great_gable(b: &mut Works) {
             let u = beside(0., side, [x - 0.55, x + 0.55]);
             framed(b, w, u, [low, top], FIELD, false);
             let foot = w.at(side * (x + 0.6), 0., FIELD + 0.06);
-            colonnette(&mut b.fine, foot, 0.1, [low, top - 1.3], 5);
+            colonnette(&mut b.thin, foot, 0.1, [low, top - 1.3], 5);
         }
     }
     tabernacle(b, w, vec2(0., 52.7), FIELD, 7, 2.9);

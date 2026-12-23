@@ -1,13 +1,13 @@
 //! The arms of the transept, the apse behind the choir, and the great dome over the
 //! crossing: eight sides of slate between ribs of stone, on a drum with a round window in
-//! each. The old round dome hangs inside it and is seen only from the floor.
+//! each. The dome over the floor hangs inside it, on walls of its own.
 
 use super::{
     Works,
     body::{AISLES_END, CHOIR, HIGH_WALL, flyer, high_wall, sheet},
     carve::*,
     rose::wheel,
-    west_front::{Gable, Lancet, foil, framed, parapet},
+    west_front::{GROUND, Gable, Lancet, foil, framed, parapet},
 };
 use bevy::{
     math::{vec2, vec3},
@@ -15,14 +15,14 @@ use bevy::{
 };
 use std::f32::consts::{FRAC_PI_4, PI};
 
-const MIDDLE: Vec3 = Vec3::new(0., 0., -23.);
+pub(super) const MIDDLE: Vec3 = Vec3::new(0., 0., -23.);
 /// The transept: how far out its end walls stand, and half its width.
-const ARM: f32 = 68.;
+pub(super) const ARM: f32 = 68.;
 const HALF: f32 = 17.;
 const EAVES: f32 = 39.2;
 const RIDGE: f32 = 54.8;
 /// The round window in either end wall.
-const ROSE: (Vec2, f32) = (vec2(0., 30.), 5.4);
+pub(super) const ROSE: (Vec2, f32) = (vec2(0., 30.), 5.4);
 
 pub(super) fn build(b: &mut Works) {
     for side in [-1., 1.] {
@@ -53,11 +53,11 @@ fn transept(b: &mut Works, side: f32) {
                 deep: 0.5,
                 louvres: false,
             }
-            .cut(b, w, [u, [0., 17.5]], 0.);
+            .cut(b, w, [u, [GROUND, 17.5]], 0.);
         }
         for x in [low[0] + 7.67, low[1] - 7.67] {
             let pier = [x - 0.5, x + 0.5];
-            footed(&mut b.stone, w, pier, [0., 15.6], [0., 0.3]);
+            footed(&mut b.stone, w, pier, [GROUND, 15.6], [0., 0.3]);
             gablet(&mut b.fine, w, x, 0.5, [15.6, 17.], 0., 0.3);
         }
         moulding(&mut b.fine, w, low, [16.9, 18.], 0., 0.45, CORNICE);
@@ -70,7 +70,7 @@ fn transept(b: &mut Works, side: f32) {
     // The end wall: a blind arcade, tall windows, a round one, and the gable.
     let w = &Wall::new(MIDDLE + Vec3::X * side * ARM, Vec3::X * side);
     let wide = [-HALF, HALF];
-    panel(&mut b.stone, w, wide, [0., 10.6], 0., 1.5);
+    panel(&mut b.stone, w, wide, [GROUND, 10.6], 0., 1.5);
     stain(&mut b.soot, w, wide, [4.4, 10.4], 0.);
     for u in split([-13.2, 13.2], 3.3) {
         framed(b, w, [u[0] + 0.3, u[1] - 0.3], [1.7, 9.8], 0., true);
@@ -114,14 +114,14 @@ fn transept(b: &mut Works, side: f32) {
     wheel(g, w, rose, r - 0.02, [-0.42, -0.24]);
     for x in [-1., 1.] {
         for y in [23.8, 36.2] {
-            foil(&mut b.fine, w, vec2(x * 10.6, y), 1.3, 0., 4);
+            foil(&mut b.thin, w, vec2(x * 10.6, y), 1.3, 0., 4);
         }
         // Corner buttresses, shallow at the ground, with pinnacles over the eaves.
         let u = beside(0., x, [13.2, HALF + 0.03]);
-        footed(&mut b.stone, w, u, [0., 40.4], [-0.6, 0.34]);
+        footed(&mut b.stone, w, u, [GROUND, 40.4], [-0.6, 0.34]);
         let c = (u[0] + u[1]) / 2.;
         for at in [u[0] + 0.14, c, u[1] - 0.14] {
-            colonnette(&mut b.fine, w.at(at, 0., 0.36), 0.14, [1.4, 40.2], 5);
+            colonnette(&mut b.thin, w.at(at, 0., 0.36), 0.14, [1.4, 40.2], 5);
         }
         Pinnacle {
             half: 1.2,
@@ -150,7 +150,7 @@ fn transept(b: &mut Works, side: f32) {
         finial: true,
     }
     .raise(b, w, &[]);
-    foil(&mut b.fine, w, vec2(0., 46.6), 2.1, 0., 6);
+    foil(&mut b.thin, w, vec2(0., 46.6), 2.1, 0., 6);
     for x in [-1., 1.] {
         for (at, top) in [
             (3.6, 51.4),
@@ -173,11 +173,19 @@ pub(super) fn arm_roses() -> [(Wall, Vec2, f32, f32); 2] {
     })
 }
 
+/// The round windows of the drum, with the glass of the rose and no stone before it.
+pub(super) fn drum_eyes() -> [(Wall, Vec2, f32, f32); 8] {
+    [0, 1, 2, 3, 4, 5, 6, 7].map(|i| {
+        let w = Wall::new(MIDDLE, out_at(i as f32 * FRAC_PI_4));
+        (w, EYE, 2.45, DRUM - 0.6)
+    })
+}
+
 /// The aisles of the choir end in a straight wall beside the apse.
 fn choir_end(b: &mut Works, side: f32) {
     let w = &Wall::new(Vec3::Z * AISLES_END, Vec3::NEG_Z);
     let u = beside(0., -side, [19., 45.]);
-    panel(&mut b.stone, w, u, [0., 18.2], 0., 1.5);
+    panel(&mut b.stone, w, u, [GROUND, 18.2], 0., 1.5);
     let g = &mut b.fine;
     moulding(g, w, u, [16.9, 18.2], 0., 0.5, CORNICE);
     corbels(g, w, u, 16.9, 0.);
@@ -218,7 +226,7 @@ fn apse(b: &mut Works) {
             deep: 0.02,
             louvres: false,
         }
-        .cut(b, w, [[-half, half], [0., 18.2]], LOW);
+        .cut(b, w, [[-half, half], [GROUND, 18.2]], LOW);
         let g = &mut b.fine;
         moulding(g, w, [-half, half], [16.9, 18.2], LOW, 0.5, CORNICE);
         moulding(g, w, [-half, half], [1.2, 1.6], LOW, 0.2, STRING);
@@ -322,7 +330,7 @@ fn apse(b: &mut Works) {
 
 const BASE_TOP: f32 = 41.;
 const DRUM_TOP: f32 = 63.5;
-/// From the middle to the sides of the drum, clear of the old dome within.
+/// From the middle to the sides of the drum, clear of the dome within.
 const DRUM: f32 = 23.4;
 
 fn dome(b: &mut Works) {
@@ -368,10 +376,13 @@ fn out_at(turn: f32) -> Vec3 {
     vec3(turn.sin(), 0., turn.cos())
 }
 
+/// The middle of the round window in every side of the drum.
+const EYE: Vec2 = vec2(0., 58.);
+
 fn drum_side(b: &mut Works, turn: f32) {
     let w = &Wall::new(MIDDLE, out_at(turn));
     let half = DRUM * (PI / 8.).tan();
-    let eye = vec2(0., 58.);
+    let eye = EYE;
     let field = [[-half, half], [BASE_TOP, DRUM_TOP]];
     pierced(&mut b.stone, w, field, DRUM, &round_hole(eye, 2.9, 14));
     stain(&mut b.soot, w, [-half, half], [47., 53.6], DRUM);
@@ -390,7 +401,6 @@ fn drum_side(b: &mut Works, turn: f32) {
     let splay = [vec2(-0.5, DRUM - 0.6), vec2(0., DRUM)];
     hoop(&mut b.stone, w, &frame, &splay);
     b.stone.brush(WARM);
-    roundel(&mut b.glass, w, eye, 2.6, DRUM - 0.55);
     let g = &mut b.fine;
     hoop(g, w, &frame, &roll(0., 0.5, DRUM - 0.02, 0.34));
     moulding(g, w, [-half, half], [53.6, 54.2], DRUM, 0.35, STRING);
@@ -409,7 +419,7 @@ fn drum_side(b: &mut Works, turn: f32) {
         framed(b, w, [u[0] + 0.2, u[1] - 0.2], [42., 53.2], DRUM, false);
     }
     for side in [-1., 1.] {
-        foil(&mut b.fine, w, vec2(side * 6., 58.), 1.2, DRUM, 4);
+        foil(&mut b.thin, w, vec2(side * 6., 58.), 1.2, DRUM, 4);
         // Half of the pier that stands on the corner to the next side.
         let u = beside(0., side, [half - 1., half + 0.2]);
         footed(&mut b.stone, w, u, [BASE_TOP, 62.4], [DRUM, DRUM + 0.55]);
@@ -443,6 +453,14 @@ fn dome_side(b: &mut Works, turn: f32) {
         let y = DOME_FOOT + share * DOME_HEIGHT;
         MIDDLE + out_at(turn + side * PI / 8.) * girth(share) + Vec3::Y * y
     };
+    // The dome is round from foot to head: a slope of its own for every row of corners.
+    let lean = |i: usize| {
+        let (low, high) = (i.saturating_sub(1), (i + 1).min(ROWS));
+        let [low, high] = [low, high].map(|i| i as f32 / ROWS as f32);
+        let rise = (high - low) * DOME_HEIGHT;
+        let drawn = (girth(low) - girth(high)) * (PI / 8.).cos();
+        (out_at(turn) * rise + Vec3::Y * drawn).normalize()
+    };
     let mut run = 0.;
     for i in 0..ROWS {
         let points = [
@@ -451,7 +469,6 @@ fn dome_side(b: &mut Works, turn: f32) {
             corner(1., i + 1),
             corner(-1., i + 1),
         ];
-        let normal = (points[1] - points[0]).cross(points[3] - points[0]);
         let (low, high) = (
             points[0].distance(points[1]) / 2.,
             points[2].distance(points[3]) / 2.,
@@ -463,12 +480,8 @@ fn dome_side(b: &mut Works, turn: f32) {
             vec2(high, -run - up),
             vec2(-high, -run - up),
         ];
-        let normal = if normal.dot(out_at(turn)) < 0. {
-            -normal
-        } else {
-            normal
-        };
-        b.lead.face(points, normal, uv);
+        let (foot, head) = (lean(i), lean(i + 1));
+        b.lead.smooth(points, [foot, foot, head, head], uv);
         run += up;
         // The rib on the corner to the next side.
         let (p, q) = (corner(1., i), corner(1., i + 1));

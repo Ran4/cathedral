@@ -6,10 +6,11 @@ use bevy::{
 };
 use cathedral_sim::NavData;
 
-fn batches(works: &Works) -> [(&'static str, &crate::city::MeshData); 6] {
+fn batches(works: &Works) -> [(&'static str, &crate::city::MeshData); 7] {
     [
         ("masonry", &works.stone.mesh),
         ("carving", &works.fine.mesh),
+        ("blind arches", &works.thin.mesh),
         ("glass", &works.glass.mesh),
         ("roofs", &works.lead.mesh),
         ("doors and louvres", &works.wood.mesh),
@@ -37,6 +38,29 @@ fn look(works: &Works, eye: Vec3, aim: Vec3) -> Option<(&'static str, f32)> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// Finite, coloured, and lit from the side it faces.
+fn sound(name: &str, mesh: &crate::city::MeshData) {
+    assert_eq!(mesh.positions.len(), mesh.colors.len());
+    for ((p, n), c) in mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors) {
+        assert!(
+            p.iter().chain(n).chain(c).all(|v| v.is_finite()),
+            "{name}: {p:?}"
+        );
+    }
+    for t in mesh.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(mesh.positions[i as usize]));
+        let turn = (b - a).cross(c - a);
+        if turn.length() < 1e-4 {
+            continue;
+        }
+        let normals: Vec3 = t
+            .iter()
+            .map(|&i| Vec3::from(mesh.normals[i as usize]))
+            .sum();
+        assert!(turn.dot(normals) > 0., "{name}: inside out at {a}");
+    }
+}
+
 /// How far out from the axis the church may stand at the height of people: the old faces
 /// of its walls and a hand's breadth or two more.
 fn reach(z: f32) -> f32 {
@@ -54,31 +78,14 @@ fn sound_stone_within_the_budget_and_clear_of_the_walkers() {
     for (name, mesh) in batches(&works) {
         triangles += mesh.indices.len() / 3;
         println!("{name}: {} triangles", mesh.indices.len() / 3);
-        assert_eq!(mesh.positions.len(), mesh.colors.len());
-        for ((p, n), c) in mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors) {
-            assert!(
-                p.iter().chain(n).chain(c).all(|v| v.is_finite()),
-                "{name}: {p:?}"
-            );
+        sound(name, mesh);
+        for p in &mesh.positions {
             // Nothing but the flags reaches into the walking net below a man's height.
             let [x, y, z] = *p;
             assert!(
                 y > 2.5 || y < 0.02 || (z <= west_front::OUT + 0.07 && x.abs() <= reach(z)),
                 "{name} stands in the way at {p:?}"
             );
-        }
-        // Lit from the side it faces.
-        for t in mesh.indices.chunks_exact(3) {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(mesh.positions[i as usize]));
-            let turn = (b - a).cross(c - a);
-            if turn.length() < 1e-4 {
-                continue;
-            }
-            let normals: Vec3 = t
-                .iter()
-                .map(|&i| Vec3::from(mesh.normals[i as usize]))
-                .sum();
-            assert!(turn.dot(normals) > 0., "{name}: inside out at {a}");
         }
     }
     println!("in all: {triangles} triangles");
@@ -175,6 +182,118 @@ fn the_whole_rose_is_seen_from_the_gradine_and_the_door_is_deep() {
         assert!((78.9..79.3).contains(&depth(x, 1.5)), "{}", depth(x, 1.5));
     }
 }
+
+/// Looks from the floor and from the height of the gallery, spread over the whole sphere,
+/// that meet neither stone nor glass nor floor.
+fn escapes(room: &inside::Room, without_vaults: bool) -> Vec<(Vec3, Vec3)> {
+    const LOOKS: usize = 48;
+    let works = &room.works;
+    let mut shell = vec![&works.stone.mesh, &works.glass.mesh, &room.floor.mesh];
+    if !without_vaults {
+        shell.push(&works.fine.mesh);
+    }
+    let mut lost = Vec::new();
+    for eye in [
+        vec3(0., 1.65, 40.),
+        vec3(22., 1.65, 48.),
+        vec3(-36., 1.65, -50.),
+        vec3(50., 1.65, -23.),
+        vec3(0., 30., -23.),
+        vec3(18.4, 1.65, -86.),
+    ] {
+        for i in 0..LOOKS {
+            let y = 1. - 2. * (i as f32 + 0.5) / LOOKS as f32;
+            let (sin, cos) = (i as f32 * 2.399_963).sin_cos();
+            let way = vec3((1. - y * y).sqrt() * cos, y, (1. - y * y).sqrt() * sin);
+            let ray = Ray3d::new(eye, Dir3::new(way).unwrap());
+            let met = shell.iter().any(|mesh| {
+                ray_mesh_intersection(
+                    ray,
+                    &Affine3A::IDENTITY,
+                    &mesh.positions,
+                    None,
+                    Some(&mesh.indices),
+                    None,
+                    Backfaces::Include,
+                )
+                .is_some()
+            });
+            if !met {
+                lost.push((eye, way));
+            }
+        }
+    }
+    lost
+}
+
+#[test]
+fn the_room_within_is_closed_and_leaves_the_procession_its_way() {
+    let room = inside::cut();
+    let mut triangles = room.floor.mesh.indices.len() / 3;
+    for (name, mesh) in batches(&room.works) {
+        println!("within, {name}: {} triangles", mesh.indices.len() / 3);
+        triangles += mesh.indices.len() / 3;
+        sound(name, mesh);
+        // The way of the procession, from the porch to the middle of the nave.
+        for &[x, y, z] in &mesh.positions {
+            let way = x.abs() < 4.4 && (29.0..81.5).contains(&z) && (0.05..2.5).contains(&y);
+            assert!(!way, "{name} stands in the way at {x} {y} {z}");
+        }
+    }
+    sound("floor", &room.floor.mesh);
+    println!("within, in all: {triangles} triangles");
+    assert!((300_000..450_000).contains(&triangles), "{triangles}");
+
+    // The only ways out are the west door and the round windows, whose glass is no part of
+    // these meshes.
+    let lost = escapes(&room, false);
+    for &(eye, way) in &lost {
+        let door = way.z > 0.;
+        let arm = way.x.abs() > 0.9;
+        assert!(door || arm, "from {eye} the look escapes along {way}");
+    }
+    assert!(lost.len() < 12, "{lost:?}");
+    // Without its vaults the church would be open to the sky.
+    assert!(escapes(&room, true).len() > 60);
+
+    // The columns that stand free in the aisles and round the altar are solid, and nobody's
+    // net reaches them.
+    let mut world = CollisionWorld::default();
+    for [low, high] in inside::solids() {
+        world.add_box(low, high);
+    }
+    assert!(world.contains_point(vec3(28.7, 1., 56.)));
+    assert!(world.contains_point(vec3(-30., 1., -82.5)));
+    assert_eq!(
+        cells().iter().filter(|&&p| world.contains_point(p)).count(),
+        0
+    );
+}
+
+#[test]
+fn every_window_within_lies_behind_one_without() {
+    let room = inside::cut();
+    let works = carved();
+    let glass = &room.works.glass.mesh;
+    let mut seen = 0;
+    for t in glass.indices.chunks_exact(3).step_by(37) {
+        let corners = [t[0], t[1], t[2]].map(|i| Vec3::from(glass.positions[i as usize]));
+        let at = corners.iter().sum::<Vec3>() / 3.;
+        if at.y > 45. {
+            // The dome within is smaller than the one without and has windows of its own.
+            continue;
+        }
+        let out = -Vec3::from(glass.normals[t[0] as usize]);
+        let met = look(&works, at, at + out);
+        assert!(
+            met.is_some_and(|(name, far)| name == "glass" && far < 0.35),
+            "behind the glass at {at} lies {met:?}"
+        );
+        seen += 1;
+    }
+    assert!(seen > 60, "{seen}");
+}
+
 #[test]
 fn candles_shine_out_after_dark_until_the_last_stroke() {
     let bright = |c: LinearRgba| c.red + c.green + c.blue;
