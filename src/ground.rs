@@ -540,8 +540,12 @@ mod tests {
                 asked += 1;
             }
         }
-        println!("LIV_SHOULDERS rows={} stones={asked}", shoulders().len());
-        assert!(asked > 200, "{asked}");
+        let all: u32 = shoulders().iter().map(|row| row.stones).sum();
+        println!(
+            "LIV_SHOULDERS rows={} stones={asked} of {all}",
+            shoulders().len()
+        );
+        assert!(all > 50 && asked * 10 > all * 9, "{asked} of {all}");
     }
 
     /// Everybody up in a house is on its own floor, and on the stairs down from it
