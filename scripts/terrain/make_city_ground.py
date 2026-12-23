@@ -45,6 +45,10 @@ ROUNDS = 3
 AROUND_M = 12.0
 # The head of the great stair before the church, and the level there.
 GREAT_STAIR, CHURCH_M = (0.0, 155.6), 30.0
+# Controls that stay as they are after a small change: net, x, z and height. The ground
+# under a house is of no use to anyone, but there are 28 cm between two houses here, and
+# the two nets that meet there came apart.
+HELD = ((1, -289.0, -264.0, 3.901), (1, -289.0, -261.0, 3.746))
 # Terraces this close must not pull at the same controls.
 REACH = 6
 BLOCKS, SEAM = (6, 3, 1), 1.0
@@ -444,6 +448,9 @@ def write(design, around):
         there = Ground(OUT, design.shape, design.lo)
         label = there.label.astype(int)
         nets = settle(design, label, there.nets.ravel(), around)
+        for net, x, z, height in HELD:
+            i, j = (round((v - o) / STEP) for v, o in zip((x, z), ORIGIN))
+            nets.reshape(NETS, *COUNT)[net, i, j] = round((height - DATUM_M) * 1000)
     else:
         label = share_out(design)
         nets = settle(design, label)
