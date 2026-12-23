@@ -3186,6 +3186,9 @@ fn build_fixtures(
                 position,
                 Vec2::from_array(fixture.size),
                 angle,
+                // The soil is drawn a hand's breadth lower than the street, and beside
+                // the paving the drains lie on it. The level city keeps its own.
+                trial.map_or(0., |_| 0.1),
             ),
             "stone" => {
                 spawn_mesh_named(

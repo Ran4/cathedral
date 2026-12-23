@@ -359,6 +359,7 @@ pub(super) fn curb_ring_mesh() -> Mesh {
 /// (`lore/places/ombreval_buildings.json`); the flourishes that distinguish two
 /// wells of the same kind — Ford's heavy roof and Vhairé relief, Bitter's bare
 /// curb, the Shambles' raised apron — are chosen from the stable fixture id.
+/// `sunk` is for the drains, see [`drain`].
 #[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_water_fixture(
     commands: &mut Commands,
@@ -370,30 +371,33 @@ pub(super) fn spawn_water_fixture(
     position: Vec3,
     size: Vec2,
     angle: f32,
+    sunk: f32,
 ) {
     match kind {
         "well" => match id {
-            "ford_well" => ford_well(commands, meshes, materials, collision_world, position),
+            "ford_well" => ford_well(commands, meshes, materials, collision_world, position, sunk),
             "bitter_well" => bitter_well(commands, meshes, materials, collision_world, position),
             "shambles_well" => {
-                shambles_well(commands, meshes, materials, collision_world, position)
+                shambles_well(commands, meshes, materials, collision_world, position, sunk)
             }
             other => warn!("unrendered well '{other}'"),
         },
-        "chain_well" => chain_well(commands, meshes, materials, collision_world, position),
+        "chain_well" => chain_well(commands, meshes, materials, collision_world, position, sunk),
         "three_curb_well" => three_curb(commands, meshes, materials, collision_world, position),
         "lodge_well" => lodge_well(commands, meshes, materials, collision_world, position),
         "cistern" => match id {
             "slate_cistern" => {
-                slate_cistern(commands, meshes, materials, collision_world, position)
+                slate_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
             "tenter_cistern" => {
-                tenter_cistern(commands, meshes, materials, collision_world, position)
+                tenter_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
             "reed_cistern" => reed_cistern(commands, meshes, materials, collision_world, position),
             other => warn!("unrendered cistern '{other}'"),
         },
-        "step_cistern" => step_cistern(commands, meshes, materials, collision_world, position),
+        "step_cistern" => {
+            step_cistern(commands, meshes, materials, collision_world, position, sunk)
+        }
         "fire_tanks" => fire_tanks(
             commands,
             meshes,
@@ -420,6 +424,7 @@ fn ford_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     apron(commands, meshes, materials, base, FORD_APRON, 0.0);
     well_mouth(
@@ -511,6 +516,7 @@ fn ford_well(
         base + Vec3::new(0.0, 0.0, 4.6),
         Vec2::new(3.6, 0.5),
         0.0,
+        sunk,
     );
 
     // The keeper's niche: a low stone bench and hood against the outer wall,
@@ -614,6 +620,7 @@ fn shambles_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     // The raised apron is the point of the thing: it keeps the slaughter courts'
     // wash below the shaft instead of running back into it.
@@ -683,6 +690,7 @@ fn shambles_well(
         base + Vec3::new(-5.6, 0.0, 1.2),
         Vec2::new(0.5, 3.4),
         0.0,
+        sunk,
     );
     ambience(commands, base, "well_trough", 22.0, "The Shambles well");
 }
@@ -697,6 +705,7 @@ fn chain_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     apron(commands, meshes, materials, base, CHAIN_APRON, 0.0);
     well_mouth(
@@ -761,6 +770,7 @@ fn chain_well(
         base + Vec3::new(0.0, 0.0, 3.9),
         Vec2::new(3.2, 0.5),
         0.0,
+        sunk,
     );
     ambience(commands, base, "chain_draw", 30.0, "Chain Well");
 }
@@ -937,6 +947,7 @@ fn slate_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     cistern_vault(
         commands,
@@ -973,6 +984,7 @@ fn slate_cistern(
         base + Vec3::new(-3.6, 0.0, -1.9),
         Vec2::new(2.6, 0.5),
         0.0,
+        sunk,
     );
 
     // The sealed fire reserve: a second, smaller hatch, bound and bearing the
@@ -1008,6 +1020,7 @@ fn tenter_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     cistern_vault(
         commands,
@@ -1059,6 +1072,7 @@ fn tenter_cistern(
         base + Vec3::new(0.0, 0.0, 4.2),
         Vec2::new(6.0, 0.6),
         0.0,
+        sunk,
     );
     ambience(commands, base, "cistern_drip", 22.0, "Tenter Cistern");
 }
@@ -1141,6 +1155,7 @@ fn step_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     // The court is a terrace cut into the slope behind the Bellstand. The
     // terrace is what you stand on; the draw lobby is the hole in it, and the
@@ -1305,6 +1320,7 @@ fn step_cistern(
         base + Vec3::new(-terrace.x * 0.5 - 0.6, 0.0, 0.0),
         Vec2::new(0.5, 3.2),
         0.0,
+        sunk,
     );
     ambience(commands, base, "cistern_drip", 20.0, "Step Cistern");
 }
@@ -1730,7 +1746,8 @@ fn apron(
 }
 
 /// A covered street drain. A drain carries used water away; it is not a supply,
-/// and the distinction is obvious until someone is short of water.
+/// and the distinction is obvious until someone is short of water. The iron goes
+/// `sunk` metres deeper than the lid is thick, for where the soil lies under it.
 fn drain(
     commands: &mut Commands,
     meshes: &CityMeshes,
@@ -1738,13 +1755,14 @@ fn drain(
     base: Vec3,
     size: Vec2,
     angle: f32,
+    sunk: f32,
 ) {
     spawn_rotated_box_named(
         commands,
         meshes,
         &materials.iron,
-        base + Vec3::Y * 0.05,
-        Vec3::new(size.x, 0.08, size.y),
+        base + Vec3::Y * (0.05 - sunk * 0.5),
+        Vec3::new(size.x, 0.08 + sunk, size.y),
         angle,
         "Covered street drain",
     );
