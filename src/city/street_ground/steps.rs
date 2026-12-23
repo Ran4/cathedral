@@ -55,6 +55,8 @@ const KERB_M: f64 = 0.25;
 const REACH_M: f64 = 0.45;
 const INTO_WALL_M: f64 = 0.06;
 const KERB_STEP_M: f64 = 0.1;
+/// No stone goes down to a street that is farther below than this.
+const DEEP_M: f32 = 1.5;
 /// So much of it is over the street, where that is the higher one.
 const PROUD_M: f32 = 0.03;
 /// Behind every joint is dark stone, so much lower and farther in.
@@ -603,7 +605,17 @@ impl<'a> Side<'a> {
         let long = self.flight.stair.length();
         let count = (long / KERB_STEP_M).round().max(4.0) as usize;
         let along = |i: usize| long * i as f64 / count as f64;
-        let wide: Vec<Option<f64>> = (0..=count).map(|i| self.wide(along(i))).collect();
+        let ground = |p: Xz| street(Vec2::from_array(p.map(|v| v as f32)));
+        let deep = |i: &usize| {
+            let p = self.place(along(*i), KERB_M);
+            !self.in_a_wall(p) && self.slope(along(*i)) - ground(p) > DEEP_M
+        };
+        // A high side with nothing beside it stays as it is, up to its rail.
+        if (0..=count).filter(deep).count() as f64 * KERB_STEP_M > 1.0 {
+            return Vec::new();
+        }
+        let wide = |i| if deep(&i) { None } else { self.wide(along(i)) };
+        let wide: Vec<Option<f64>> = (0..=count).map(wide).collect();
         // Half a stone to either side the widest counts, so that no gap is left.
         let widest = |i: usize| {
             let near = &wide[i.saturating_sub(5)..(i + 6).min(wide.len())];
@@ -621,7 +633,7 @@ impl<'a> Side<'a> {
                     let places = outs.take_while(|&out| out < widest(i));
                     let places = places.map(|out| self.place(along(i), out));
                     let open = places.filter(|&p| !self.in_a_wall(p));
-                    let ys = open.map(|p| street(Vec2::from_array(p.map(|v| v as f32))));
+                    let ys = open.map(ground);
                     let ends = ys
                         .map(|y| [y; 2])
                         .reduce(|a, b| [a[0].max(b[0]), a[1].min(b[1])]);

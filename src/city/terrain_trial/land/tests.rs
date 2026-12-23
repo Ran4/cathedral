@@ -181,16 +181,17 @@ fn the_edge_of_the_paving_goes_down_into_the_soil() {
     };
     // Where Cinder Row, Needle, West Approach and the court of the Seraph go on, and where
     // they did.
-    let kept = [[-83.8, 171.4], [-102.2, 175.], [-3.9, 190.]];
-    let gone = [[-55., 197.6], [-70., 204.3], [0., 155.5]];
-    let [stays, goes] = [[72., 190.], [70., 200.]];
+    let kept = [[-83.8, 171.4], [-96.6, 182.], [-3.9, 190.]];
+    let gone = [[-55., 197.6], [-70., 204.3], [0.7, 155.2]];
+    let [stays, goes] = [[70.5, 191.5], [70., 200.]];
     assert!(gone.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, goes));
     town.trim_roads(&mut cobbles, &mut cut);
     town.lay_sites(&mut flags, &mut yards);
     assert!(kept.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, stays));
     assert!(!gone.iter().any(|&p| paved(&cobbles, p)) && !paved(&flags, goes));
 
-    let soil = highest(&town.soil(-0.035, 9.));
+    let soil = town.soil(-0.035, 9.);
+    let soil = highest(&soil);
     let (mut feet, mut proud) = (0, 0);
     for p in cobbles.positions.iter().copied().map(Vec3::from_array) {
         // On the bank of the Cut the cobbles themselves lie nearer to the soil.
