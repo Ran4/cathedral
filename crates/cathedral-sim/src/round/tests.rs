@@ -8240,7 +8240,7 @@ fn a_transform_still_accruing_work_is_never_swept() {
 // Weather shelter and exposed-market policy.
 // --------------------------------------------------------------------------- //
 
-fn weather_person(position: Vec3) -> Townsperson {
+pub(super) fn weather_person(position: Vec3) -> Townsperson {
     Townsperson {
         home: None,
         base: position,
@@ -8262,7 +8262,7 @@ fn weather_person(position: Vec3) -> Townsperson {
     }
 }
 
-fn test_weather(kind: WeatherKind, precipitation: f64) -> WeatherSample {
+pub(super) fn test_weather(kind: WeatherKind, precipitation: f64) -> WeatherSample {
     WeatherSample {
         kind,
         cloud_cover: if matches!(kind, WeatherKind::Thunderstorm) {

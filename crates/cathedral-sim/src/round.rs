@@ -8472,6 +8472,8 @@ fn choose_weather_shelter(
         {
             continue;
         }
+        let kept = round.keeps_dry(world, &shelter.id);
+        let hers = kept && id.as_str() == pie_basket::IDONEA;
         let refined = world.shelters.waiting_ground(index).is_some();
         if refined {
             // A full list of claims is enough to decline without routing.
@@ -8503,7 +8505,8 @@ fn choose_weather_shelter(
                             .is_none_or(|actor| !shelter.contains(actor.position_m()))
                 })
                 .count();
-            if occupants_here + occupants_en_route >= shelter.capacity {
+            let taken = occupants_here + occupants_en_route + usize::from(kept);
+            if !hers && taken >= shelter.capacity {
                 continue;
             }
         }
@@ -8521,7 +8524,11 @@ fn choose_weather_shelter(
         let Some(target) = target else {
             continue;
         };
-        let score = route.length_m + hash01("weather_shelter_choice", id, index as u64) * 2.0;
+        let score = if hers {
+            0.0
+        } else {
+            route.length_m + hash01("weather_shelter_choice", id, index as u64) * 2.0
+        };
         let intent = WeatherShelterIntent {
             shelter: index,
             target,
