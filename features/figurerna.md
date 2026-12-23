@@ -1,4 +1,4 @@
-Status: 2026-12-23 · Påbörjad. Inget i develop än.
+Status: 2026-12-23 · Köad. Inget är påbörjat.
 
 # Figurerna ska se ut som människor
 

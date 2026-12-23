@@ -2,7 +2,7 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/katedralen.md [pågår: insidan]
-features/figurerna.md [pågår]
+features/figurerna.md
 features/vertikalitet.md ⟨par 34⟩ [pågår: den klättrande staden]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
