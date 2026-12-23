@@ -539,6 +539,7 @@ fn build_city(
     );
     build_street_galleries(
         &mut commands,
+        &mut meshes,
         &city_meshes,
         &city_materials,
         &plan,
