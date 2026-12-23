@@ -4,7 +4,7 @@
 use super::{
     Works,
     carve::*,
-    west_front::{Lancet, foil, framed, parapet},
+    west_front::{B3, B4, Buttress, LEDGE, Lancet, foil, framed, front, parapet, tabernacle},
 };
 use bevy::{math::vec2, prelude::*};
 
@@ -35,11 +35,50 @@ pub(super) fn build(b: &mut Works) {
         corners(b, w);
     }
     b.stone.shift = Vec2::ZERO;
+    piers(b);
     crown(b);
+}
+
+/// The two great buttresses of the front go on past the ledge to the foot of the belfry.
+/// On the other side they wait, like the tower, under the scaffold.
+fn piers(b: &mut Works) {
+    let w = &front();
+    for u in [B3, B4] {
+        let u = beside(0., -1., u);
+        let c = (u[0] + u[1]) / 2.;
+        Buttress {
+            u,
+            back: 79.,
+            foot: LEDGE,
+            stages: &[[38.6, 80.9], [47.4, 80.65]],
+            plain: 1,
+            double: true,
+        }
+        .build(b);
+        tabernacle(b, w, vec2(c, 39.6), 80.65, (-c) as usize, 2.4);
+        let rear = Wall::new(Vec3::ZERO, Vec3::NEG_Z);
+        footed(
+            &mut b.stone,
+            &rear,
+            [-u[1], -u[0]],
+            [LEDGE, 47.4],
+            [-79., -78.],
+        );
+        Pinnacle {
+            half: 0.95,
+            foot: 47.4,
+            shaft: 4.4,
+            top: 60.5,
+            buds: 7,
+            size: 0.36,
+        }
+        .raise(&mut b.fine, w.at(c, 0., 79.6));
+    }
 }
 
 fn shaft(b: &mut Works, w: &Wall) {
     panel(&mut b.stone, w, [-HALF, HALF], [FOOT, 30.4], HALF, 1.6);
+    stain(&mut b.soot, w, [-HALF, HALF], [23., 29.6], HALF);
     let wide = [-HALF - 0.1, HALF + 0.1];
     moulding(&mut b.fine, w, wide, [18.3, 18.9], HALF, 0.3, STRING);
     for u in [[-5.6, -2.4], [-1.6, 1.6], [2.4, 5.6]] {
@@ -53,6 +92,7 @@ fn middle(b: &mut Works, w: &Wall) {
     for side in [-1., 1.] {
         let u = beside(0., side, [2., HALF]);
         panel(&mut b.stone, w, u, MIDDLE, HALF, 1.4);
+        stain(&mut b.soot, w, u, [hi - 7.7, hi - 0.7], HALF);
         for u in [[2.15, 3.85], [4., 5.7]] {
             framed(b, w, beside(0., side, u), [lo + 0.4, hi - 1.6], HALF, true);
         }

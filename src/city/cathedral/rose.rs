@@ -2,7 +2,7 @@
 //! by `scripts/trace_rose_tracery.py`, a little narrower, so that every light keeps a dark
 //! edge of lead.
 
-use super::carve::*;
+use super::{carve::*, crossing::arm_roses};
 use bevy::{math::vec2, prelude::*};
 use serde::Deserialize;
 
@@ -27,14 +27,23 @@ fn drawing() -> Drawing {
     serde_json::from_str(include_str!("rose_tracery.json")).expect("the drawing of the rose")
 }
 
-/// How the unit disc with the picture of the glass has to lie behind the stone.
-pub(crate) fn panes() -> [Transform; 2] {
+/// How the unit disc with the picture of the glass has to lie behind the stone, once for
+/// each round window.
+pub(super) fn panes() -> Vec<Transform> {
     let drawing = drawing();
-    [GREAT_ROSE, GABLE_ROSE].map(|(at, radius, d)| {
-        let middle = at + Vec2::from_array(drawing.picture_centre) * radius;
-        Transform::from_translation(middle.extend(d))
-            .with_scale(Vec3::splat(drawing.picture_radius * radius))
-    })
+    let front = Wall::new(Vec3::ZERO, Vec3::Z);
+    let west = [GREAT_ROSE, GABLE_ROSE].map(|(at, radius, d)| (front, at, radius, d));
+    west.into_iter()
+        .chain(arm_roses())
+        .map(|(wall, at, radius, d)| {
+            let middle = at + Vec2::from_array(drawing.picture_centre) * radius;
+            Transform {
+                translation: wall.at(middle.x, middle.y, d),
+                rotation: Quat::from_rotation_arc(Vec3::Z, wall.out),
+                scale: Vec3::splat(drawing.picture_radius * radius),
+            }
+        })
+        .collect()
 }
 
 /// The stone, from `d[0]` at the glass to its flat face at `d[1]`.

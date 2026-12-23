@@ -234,7 +234,6 @@ struct CityMaterials {
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
     lanthorn_stone: Handle<StandardMaterial>,
-    lanthorn_glass: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     plaster: Handle<StandardMaterial>,
     half_timber: Handle<StandardMaterial>,
@@ -522,6 +521,14 @@ fn build_city(
         &city_materials,
         trial,
     );
+    cathedral::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -801,7 +808,6 @@ fn create_materials(
             0.82,
         ),
         lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
-        lanthorn_glass: materials.add(cathedral::painted_glass(asset_server)),
         fieldstone: textured(
             materials,
             "textures/ombreval_fieldstone.png",
@@ -3377,7 +3383,6 @@ fn build_named_details(
     lift: &dyn Fn(&str) -> f32,
     trial: Option<&terrain_trial::View>,
 ) {
-    cathedral::spawn(commands, mesh_assets, materials, trial);
     north_tower::spawn(commands, mesh_assets, materials, trial);
     build_bellstand_belfry(commands, meshes, materials, collision_world, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);

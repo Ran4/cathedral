@@ -290,6 +290,27 @@ fn scaffold() -> MeshData {
                     along.xz(),
                 );
             }
+            // Two light ledgers between the boards, and stub putlogs left where the masons
+            // worked their way up. The ladders on the north side keep their bay.
+            if lo >= bottom {
+                wood.set_brush([2.6, 3.8, 6.]);
+                for (k, share) in [0.34, 0.67].into_iter().enumerate() {
+                    let y = lo + (y - lo) * share;
+                    let runs = if out == Vec3::X {
+                        vec![[-9.05, -3.95], [3.75, 9.05]]
+                    } else {
+                        vec![[-9.05 - 0.2 * k as f32, 9.3 - 0.35 * k as f32]]
+                    };
+                    for [a, b] in runs {
+                        pole(&mut wood, at(a, y), at(b, y), 0.085);
+                    }
+                    for &u in stations.iter().skip(k).step_by(2) {
+                        if out != Vec3::X || u.abs() > 3.5 {
+                            pole(&mut wood, at(u, y) - out * 1.5, at(u, y) + out * 0.7, 0.07);
+                        }
+                    }
+                }
+            }
             // Brace the end bays in opposing directions, keeping the
             // openings and ladders in the middle clear.
             wood.set_brush([2.35, 3.35, 5.2]);

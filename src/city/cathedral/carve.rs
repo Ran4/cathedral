@@ -15,8 +15,8 @@ pub(super) type Span = [f32; 2];
 
 pub(super) const WARM: [f32; 3] = [1.0, 0.985, 0.955];
 pub(super) const PALE: [f32; 3] = [1.12, 1.11, 1.08];
-pub(super) const DEEP: [f32; 3] = [0.80, 0.79, 0.77];
-pub(super) const SHADE: [f32; 3] = [0.50, 0.49, 0.48];
+pub(super) const DEEP: [f32; 3] = [0.68, 0.66, 0.63];
+pub(super) const SHADE: [f32; 3] = [0.40, 0.385, 0.37];
 
 /// Side views of two mouldings, from the bottom up: the share of the reach, the share
 /// of the height.
@@ -148,6 +148,7 @@ impl Carving {
 pub(super) struct Wall {
     origin: Vec3,
     pub(super) along: Vec3,
+    pub(super) up: Vec3,
     pub(super) out: Vec3,
 }
 
@@ -156,12 +157,24 @@ impl Wall {
         Self {
             origin,
             along: Vec3::Y.cross(out),
+            up: Vec3::Y,
             out,
         }
     }
 
+    /// The same plane from another point, with another way up: along an arch, say.
+    pub(super) fn turned(&self, at: Vec2, up: Vec2) -> Self {
+        let up = self.along * up.x + self.up * up.y;
+        Self {
+            origin: self.at(at.x, at.y, 0.),
+            along: up.cross(self.out),
+            up,
+            out: self.out,
+        }
+    }
+
     pub(super) fn at(&self, u: f32, y: f32, d: f32) -> Vec3 {
-        self.origin + self.along * u + Vec3::Y * y + self.out * d
+        self.origin + self.along * u + self.up * y + self.out * d
     }
 }
 
@@ -211,7 +224,7 @@ pub(super) fn shelf(m: &mut Carving, w: &Wall, u: Span, y: f32, d: Span, up: f32
         vec2(u[1], d[1]),
         vec2(u[0], d[1]),
     ];
-    m.face(points.map(|p| w.at(p.x, y, p.y)), Vec3::Y * up, points);
+    m.face(points.map(|p| w.at(p.x, y, p.y)), w.up * up, points);
 }
 
 /// A block standing on something, without back or underside.
@@ -238,7 +251,7 @@ pub(super) fn slope(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, back: 
             w.at(u[1], y[1], d[0]),
             w.at(u[0], y[1], d[0]),
         ],
-        w.out * (y[1] - y[0]) + Vec3::Y * (d[1] - d[0]),
+        w.out * (y[1] - y[0]) + w.up * (d[1] - d[0]),
         [
             vec2(u[0], 0.),
             vec2(u[1], 0.),
@@ -287,7 +300,7 @@ pub(super) fn moulding(
                     w.at(b, q.y, q.x),
                     w.at(a, q.y, q.x),
                 ],
-                w.out * step.y - Vec3::Y * step.x,
+                w.out * step.y - w.up * step.x,
                 [
                     vec2(a, -run),
                     vec2(b, -run),
@@ -391,13 +404,12 @@ pub(super) fn half_ring(at: Vec2, radius: f32, n: usize) -> Vec<Vec2> {
 }
 
 /// Half a round bar for [`sweep`], from `r` to `r + width` away from the curve.
-pub(super) fn roll(r: f32, width: f32, d: f32, out: f32) -> [Vec2; 6] {
+pub(super) fn roll(r: f32, width: f32, d: f32, out: f32) -> [Vec2; 5] {
     [
         vec2(r, d),
-        vec2(r + 0.1 * width, d + 0.62 * out),
-        vec2(r + 0.33 * width, d + out),
-        vec2(r + 0.67 * width, d + out),
-        vec2(r + 0.9 * width, d + 0.62 * out),
+        vec2(r + 0.14 * width, d + 0.7 * out),
+        vec2(r + 0.5 * width, d + out),
+        vec2(r + 0.86 * width, d + 0.7 * out),
         vec2(r + width, d),
     ]
 }
@@ -454,7 +466,7 @@ fn draw(m: &mut Carving, w: &Wall, path: &[Vec2], profile: &[Vec2], closed: bool
         };
         let normal = |k: usize| {
             let away = away[k].normalize();
-            (w.along * away.x + Vec3::Y * away.y) * -lean.y + w.out * lean.x
+            (w.along * away.x + w.up * away.y) * -lean.y + w.out * lean.x
         };
         let (v, t) = (p.x + p.y, q.x + q.y);
         for i in 0..if closed { n } else { n - 1 } {
@@ -547,7 +559,7 @@ pub(super) fn glaze(m: &mut Carving, w: &Wall, curve: &[Vec2], sill: f32, d: f32
     }
 }
 
-/// A small round light with one medallion of the same picture.
+/// A small round light with the flower of the same picture.
 pub(super) fn roundel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: f32) {
     const SIDES: usize = 16;
     let rim = ring(Vec2::ZERO, 1., SIDES);
@@ -556,7 +568,7 @@ pub(super) fn roundel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: f32) 
         m.face(
             points.map(|p| w.at(at.x + p.x * radius, at.y + p.y * radius, d)),
             w.out,
-            points.map(|p| Vec2::splat(0.25) + p * vec2(0.155, -0.155)),
+            points.map(|p| vec2(0.75, 0.30) + p * vec2(0.105, -0.105)),
         );
     }
 }
@@ -612,26 +624,33 @@ pub(super) fn colonnette(m: &mut Carving, at: Vec3, r: f32, [lo, hi]: Span, side
     lathe(m, at, &rings.map(|[wide, y]| [wide * r, y]), sides);
 }
 
-/// A crocket: a knob of leaves that leans `out`.
+/// A crocket: a knob of leaves on a short stem that leans `out` and curls up.
 pub(super) fn bud(m: &mut Carving, at: Vec3, out: Vec3, size: f32) {
     let out = out.normalize();
-    let side = Vec3::Y.cross(out).normalize_or(Vec3::X);
-    let tip = at + out * size * 1.15 + Vec3::Y * size * 0.55;
-    let rim = [
-        at - Vec3::Y * size * 0.45,
-        at + side * size * 0.42 + out * size * 0.35,
-        at + Vec3::Y * size * 0.6,
-        at - side * size * 0.42 + out * size * 0.35,
+    let side = Vec3::Y.cross(out).normalize_or(Vec3::X) * size * 0.36;
+    let up = Vec3::Y * size;
+    let heart = at + out * size * 0.42 + up * 0.18;
+    let round = [
+        heart - out * size * 0.4 - up * 0.3,
+        heart + side,
+        heart + out * size * 0.36 + up * 0.1,
+        heart - side,
     ];
-    for i in 0..4 {
-        let (a, b) = (rim[i], rim[(i + 1) % 4]);
-        let normal = (b - a).cross(tip - a);
-        let outward = normal.dot((a + b) / 2. - at + out * 0.01);
-        m.face(
-            [a, b, tip],
-            if outward < 0. { -normal } else { normal },
-            [vec2(0., 0.), vec2(size, 0.), vec2(size / 2., -size)],
-        );
+    let tops = [
+        heart + up * 0.46 + out * size * 0.08,
+        heart - up * 0.4 - out * size * 0.1,
+    ];
+    for top in tops {
+        for i in 0..4 {
+            let (a, b) = (round[i], round[(i + 1) % 4]);
+            let normal = (b - a).cross(top - a);
+            let outward = normal.dot((a + b + top) / 3. - heart);
+            m.face(
+                [a, b, top],
+                if outward < 0. { -normal } else { normal },
+                [vec2(0., 0.), vec2(size, 0.), vec2(size / 2., -size)],
+            );
+        }
     }
 }
 
@@ -689,7 +708,7 @@ pub(super) fn gablet(m: &mut Carving, w: &Wall, u: f32, half: f32, y: Span, d: f
                 w.at(tip.x, tip.y, d + out),
                 w.at(tip.x, tip.y, d),
             ],
-            w.along * side * (y[1] - y[0]) + Vec3::Y * half,
+            w.along * side * (y[1] - y[0]) + w.up * half,
             [
                 vec2(0., 0.),
                 vec2(out, 0.),
@@ -738,97 +757,230 @@ pub(super) fn bar(m: &mut Carving, w: &Wall, a: Vec2, b: Vec2, half: f32, d: Spa
     sweep(m, w, &[a, b], &bead(half, d));
 }
 
-/// A square stick between two points: an arm, a staff.
-fn limb(m: &mut Carving, a: Vec3, b: Vec3, r: f32) {
+/// A round stick between two points, as thick as `r[0]` at one end and `r[1]` at the other:
+/// a sleeve, a staff, a beard.
+fn limb(m: &mut Carving, a: Vec3, b: Vec3, r: Span) {
     let axis = (b - a).normalize();
-    let across = axis.any_orthonormal_vector() * r;
+    let across = axis.any_orthonormal_vector();
     let over = axis.cross(across);
-    let rim = [across, over, -across, -over];
-    for i in 0..4 {
-        let (p, q) = (rim[i], rim[(i + 1) % 4]);
-        m.face(
-            [a + p, a + q, b + q, b + p],
-            p + q,
-            [vec2(0., 0.), vec2(r, 0.), vec2(r, -1.), vec2(0., -1.)],
+    let way = |i: usize| {
+        let (sin, cos) = (TAU * i as f32 / 6.).sin_cos();
+        across * cos + over * sin
+    };
+    for i in 0..6 {
+        let (p, q) = (way(i), way(i + 1));
+        m.smooth(
+            [a + p * r[0], a + q * r[0], b + q * r[1], b + p * r[1]],
+            [p, q, q, p],
+            [vec2(0., 0.), vec2(0.1, 0.), vec2(0.1, -1.), vec2(0., -1.)],
         );
+        m.face([b, b + p * r[1], b + q * r[1]], axis, [vec2(0., -1.); 3]);
     }
 }
 
-/// A saint `h` high, cut from one pale block: a robe in folds, arms to the breast, a hood
-/// or a crown, a staff or a book. `seed` tells one from the next.
-pub(super) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f32, seed: usize) {
-    const SIDES: usize = 10;
-    let before = m.mesh.brush;
-    m.brush(PALE);
-    m.single = true;
-    let k = h / 1.9;
-    let lean = ((seed * 37) % 11) as f32 * 0.012 - 0.06;
-    let fat = 0.91 + ((seed * 53) % 7) as f32 * 0.03;
-    let at = |x: f32, y: f32, z: f32| w.at(foot.x + (x + lean * y) * k, foot.y + y * k, d + z * k);
-    // Radius, height, and how deep the folds are.
-    let rim = |[r, y, fold]: [f32; 3]| -> [Vec3; SIDES] {
-        std::array::from_fn(|i| {
-            let (sin, cos) = (TAU * i as f32 / SIDES as f32).sin_cos();
-            let r = r * fat * if i % 2 == 0 { 1. - fold } else { 1. + fold };
-            at(cos * r, y, sin * r * 0.8)
-        })
-    };
-    let hood = if seed % 2 == 0 { 0. } else { 0.03 };
-    let robe = [
-        [0.27, 0., 0.13],
-        [0.25, 0.3, 0.12],
-        [0.235, 0.75, 0.1],
-        [0.225, 1.02, 0.07],
-        [0.25, 1.28, 0.03],
-        [0.245, 1.44, 0.],
-        [0.17, 1.53, 0.],
-        [0.075, 1.58, 0.],
-        [0.07, 1.63, 0.],
-    ];
-    let head = [
-        [0.07, 1.6, 0.],
-        [0.1 + hood, 1.66, 0.],
-        [0.108 + hood, 1.75, 0.],
-        [0.09 + hood, 1.85, 0.],
-        [0.012, 1.91, 0.],
-    ];
-    let crown = [[0.115, 1.82, 0.], [0.135, 1.95, 0.12], [0.01, 1.9, 0.]];
-    let crowned = seed.is_multiple_of(3);
-    for rows in [&robe[..], &head[..], &crown[..if crowned { 3 } else { 0 }]] {
-        for pair in rows.windows(2) {
-            let (low, high) = (rim(pair[0]), rim(pair[1]));
-            let axis = at(0., pair[0][1], 0.);
-            for i in 0..SIDES {
-                let j = (i + 1) % SIDES;
-                let normal = (low[j] - low[i]).cross(high[i] - low[i]);
-                let outward = normal.dot(low[i] + low[j] - axis * 2.);
-                let (u, v) = (i as f32 * 0.1, [-pair[0][1], -pair[1][1]]);
-                m.face(
-                    [low[i], low[j], high[j], high[i]],
-                    if outward < 0. { -normal } else { normal },
-                    [
-                        vec2(u, v[0]),
-                        vec2(u + 0.1, v[0]),
-                        vec2(u + 0.1, v[1]),
-                        vec2(u, v[1]),
-                    ],
-                );
-            }
+/// Closed rings of corners, one above the other, joined into a body.
+fn loft(m: &mut Carving, rings: &[Vec<Vec3>], round: bool) {
+    for pair in rings.windows(2) {
+        let (low, high) = (&pair[0], &pair[1]);
+        let n = low.len();
+        let mut middle = Vec3::ZERO;
+        for i in 0..n {
+            middle += (low[i] + high[i]) / (2 * n) as f32;
+        }
+        for i in 0..if round { n } else { n - 1 } {
+            let j = (i + 1) % n;
+            let normal = (low[j] - low[i]).cross(high[i] - low[i]);
+            let outward = normal.dot(low[i] + high[j] - middle * 2.);
+            let u = i as f32 * 0.1;
+            m.face(
+                [low[i], low[j], high[j], high[i]],
+                if outward < 0. { -normal } else { normal },
+                [
+                    vec2(u, 0.),
+                    vec2(u + 0.1, 0.),
+                    vec2(u + 0.1, -0.3),
+                    vec2(u, -0.3),
+                ],
+            );
         }
     }
-    let hands = at(if seed % 2 == 0 { -0.04 } else { 0.04 }, 1.17, 0.27);
+}
+
+/// A saint `h` high, cut from one block: a robe in deep folds over the feet, the weight on
+/// one hip, sleeves to the breast. A large one has a mantle over the shoulders and a halo.
+/// `seed` tells one from the next.
+pub(super) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f32, seed: usize) {
+    let before = m.mesh.brush;
+    m.brush(WARM);
+    m.single = true;
+    let k = h / 1.92;
+    let large = h > 1.7;
+    // Those high up are seen from far below.
+    let sides = if large && foot.y < 12. { 16 } else { 10 };
+    let hip = ((seed * 37) % 11) as f32 * 0.014 - 0.07;
+    let fat = 0.94 + ((seed * 53) % 7) as f32 * 0.02;
+    let sway = |y: f32| hip * (y * PI / 1.92).sin();
+    let at = |x: f32, y: f32, z: f32| w.at(foot.x + (sway(y) + x) * k, foot.y + y * k, d + z * k);
+    // Half the width, the height, half the depth, and how deep the folds are.
+    let rim = |[wide, y, deep, fold]: [f32; 4]| -> Vec<Vec3> {
+        (0..sides)
+            .map(|i| {
+                let (sin, cos) = (TAU * i as f32 / sides as f32).sin_cos();
+                let r = if i % 2 == 0 { 1. - fold } else { 1. + fold };
+                at(cos * wide * fat * r, y, sin * deep * r)
+            })
+            .collect()
+    };
+    let robe = [
+        [0.29, 0.03, 0.22, 0.15],
+        [0.265, 0.24, 0.205, 0.15],
+        [0.235, 0.6, 0.18, 0.13],
+        [0.215, 0.92, 0.16, 0.10],
+        [0.195, 1.08, 0.145, 0.06],
+        [0.225, 1.25, 0.16, 0.03],
+        [0.235, 1.4, 0.145, 0.],
+        [0.18, 1.49, 0.115, 0.],
+        [0.075, 1.54, 0.08, 0.],
+        [0.058, 1.6, 0.062, 0.],
+    ];
+    loft(m, &robe.map(rim), true);
+    let head = [
+        [0.045, 1.575, 0.055, 0.],
+        [0.078, 1.63, 0.09, 0.],
+        [0.094, 1.71, 0.11, 0.],
+        [0.098, 1.79, 0.115, 0.],
+        [0.074, 1.875, 0.088, 0.],
+        [0.008, 1.915, 0.01, 0.],
+    ];
+    loft(m, &head.map(rim), true);
+    if seed.is_multiple_of(3) {
+        let crown = [[0.1, 1.81, 0.117, 0.], [0.122, 1.95, 0.14, 0.12]];
+        loft(m, &crown.map(rim), true);
+    }
+    let hand = if seed % 2 == 0 { 0.05 } else { -0.05 };
     for side in [-1., 1.] {
-        let elbow = at(side * 0.27, 1.08, 0.1);
-        limb(m, at(side * 0.23, 1.42, 0.), elbow, 0.07 * k);
-        limb(m, elbow, hands, 0.06 * k);
+        let shoulder = at(side * 0.2, 1.42, 0.);
+        let elbow = at(side * 0.275, 1.1, 0.06);
+        let wrist = at(hand + side * 0.055, 1.17 + side * 0.03, 0.235);
+        limb(m, shoulder, elbow, [0.072 * k, 0.078 * k]);
+        limb(m, elbow, wrist, [0.074 * k, 0.05 * k]);
+        limb(m, wrist, at(hand, 1.25, 0.285), [0.034 * k, 0.018 * k]);
+    }
+    if large {
+        // The mantle hangs open in front: from one breast round the back to the other.
+        let fall = [
+            [0.215, 1.49, 0.135],
+            [0.275, 1.38, 0.18],
+            [0.295, 1.1, 0.205],
+            [0.30, 0.72, 0.215],
+            [0.32, 0.36, 0.235],
+        ];
+        let mantle = fall.map(|[wide, y, deep]| -> Vec<Vec3> {
+            (0..13)
+                .map(|i| {
+                    let (sin, cos) = (PI * 0.79 + PI * 1.42 * i as f32 / 12.).sin_cos();
+                    let fold = if y > 1.3 { 0. } else { 0.055 };
+                    let r = if i % 2 == 0 { 1. + fold } else { 1. - fold };
+                    let hem = if y < 0.5 { 0.012 * (i % 5) as f32 } else { 0. };
+                    at(cos * wide * fat * r, y + hem, sin * deep * r)
+                })
+                .collect()
+        });
+        loft(m, &mantle, false);
+        // The halo is a plain disc behind the head.
+        let middle = vec2(foot.x + sway(1.78) * k, foot.y + 1.77 * k);
+        let halo = ring(middle, 0.225 * k, 14);
+        for i in 0..14 {
+            m.flat(w, [middle, halo[i], halo[(i + 1) % 14]], d - 0.05 * k);
+        }
+        let edge = [
+            vec2(-0.02 * k, d - 0.05 * k),
+            vec2(0., d - 0.01 * k),
+            vec2(0.02 * k, d - 0.05 * k),
+            vec2(0.02 * k, d - 0.12 * k),
+        ];
+        hoop(m, w, &halo, &edge);
+        for side in [-1., 1.] {
+            let x = foot.x + side * 0.085 * k;
+            let toes = [d + 0.1 * k, d + 0.29 * k];
+            block(
+                m,
+                w,
+                [x - 0.05 * k, x + 0.05 * k],
+                [foot.y, foot.y + 0.075 * k],
+                toes,
+            );
+        }
+        if seed % 2 == 1 {
+            limb(
+                m,
+                at(0., 1.655, 0.085),
+                at(0., 1.47, 0.135),
+                [0.062 * k, 0.012 * k],
+            );
+        }
     }
     match seed % 4 {
-        1 => limb(m, at(0.33, 0., 0.2), at(0.33, 2.05, 0.2), 0.022 * k),
-        2 => limb(m, at(0., 1.1, 0.3), at(0., 1.36, 0.27), 0.09 * k),
+        1 => limb(
+            m,
+            at(0.3, 0., 0.2),
+            at(0.3, 2.02, 0.2),
+            [0.02 * k, 0.02 * k],
+        ),
+        2 => {
+            let x = foot.x + (sway(1.2) + 0.03) * k;
+            let book = [foot.y + 1.14 * k, foot.y + 1.4 * k];
+            block(
+                m,
+                w,
+                [x - 0.1 * k, x + 0.1 * k],
+                book,
+                [d + 0.2 * k, d + 0.27 * k],
+            );
+        }
         _ => {}
     }
     m.single = false;
     m.mesh.brush = before;
+}
+
+/// Points along the left half of an arch, `step` apart, each with the way up the arch.
+pub(super) fn climb(half: &[Vec2], step: f32) -> Vec<(Vec2, Vec2)> {
+    let long: f32 = half.windows(2).map(|p| p[0].distance(p[1])).sum();
+    let n = (long / step).max(1.) as usize;
+    let mut places = Vec::new();
+    let mut run = 0.;
+    for pair in half.windows(2) {
+        let piece = pair[0].distance(pair[1]);
+        while places.len() < n && (places.len() as f32 + 0.3) * long / n as f32 <= run + piece {
+            let share = ((places.len() as f32 + 0.3) * long / n as f32 - run) / piece;
+            places.push((
+                pair[0].lerp(pair[1], share),
+                (pair[1] - pair[0]).normalize(),
+            ));
+        }
+        run += piece;
+    }
+    places
+}
+
+/// What the rain has washed down from a ledge at `y[1]`, a hand before a flat wall. The
+/// picture is as high as the stain; the batch has to have a tile of 1.
+pub(super) fn stain(m: &mut Carving, w: &Wall, u: Span, y: Span, d: f32) {
+    const PICTURE: f32 = 7.;
+    let points = [
+        vec2(u[0], y[0]),
+        vec2(u[1], y[0]),
+        vec2(u[1], y[1]),
+        vec2(u[0], y[1]),
+    ];
+    // Every stain starts elsewhere in the picture.
+    let start = (u[0] * 0.37 + y[1] * 0.61 + w.out.x * 0.29).rem_euclid(1.);
+    m.face(
+        points.map(|p| w.at(p.x, p.y, d + 0.025)),
+        w.out,
+        points.map(|p| vec2(start + (p.x - u[0]) / PICTURE, (y[1] - p.y) / (y[1] - y[0]))),
+    );
 }
 
 /// Smooth noise in space, -1 to 1.
@@ -853,7 +1005,8 @@ fn noise(p: Vec3) -> f32 {
 }
 
 /// Four hundred years of rain and smoke, painted into the corners of a mesh. Water runs
-/// black from the `ledges`; what lies deep behind the west front stays darker.
+/// black from the `ledges`; the foot is brown with damp and hands; what lies deep behind the
+/// west front stays dark.
 pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
     for ((p, n), colour) in mesh
         .positions
@@ -863,31 +1016,34 @@ pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
     {
         let (p, up, west) = (Vec3::from_array(*p), n[1], n[2].abs() > 0.2);
         let run = noise(p * vec3(1.15, 0.06, 1.15));
-        let mut light = 1. + 0.10 * noise(p * vec3(0.11, 0.09, 0.11)) + 0.06 * noise(p * 0.45);
+        let cloud = noise(p * vec3(0.11, 0.09, 0.11));
+        let mut light = 1. + 0.13 * cloud + 0.08 * noise(p * 0.45);
         let mut soot = 0.0_f32;
         let mut moss = 0.;
         if up < 0.4 {
-            light += 0.07 * run;
+            light += 0.09 * run;
             for below in ledges.iter().map(|y| y - p.y) {
-                if (0.0..5.0).contains(&below) {
-                    soot = soot.max((1. - below / 5.) * (0.62 + 0.6 * run));
+                if (0.0..7.0).contains(&below) {
+                    soot = soot.max((1. - below / 7.) * (0.62 + 0.6 * run));
                 }
             }
-            soot *= 0.34;
+            soot *= 0.42;
         }
-        light -= 0.20 * (1. - p.y / 2.6).max(0.);
+        // Damp and dirt climb the lowest metres, unevenly.
+        let foot = (1. - p.y / (6.5 + 2.5 * cloud)).clamp(0., 1.);
+        light -= 0.34 * foot;
         if up > 0.4 {
-            light -= 0.16 + 0.10 * run;
-            moss = 0.05;
+            light -= 0.20 + 0.10 * run;
+            moss = 0.07;
         } else if up < -0.5 {
-            light -= 0.22;
+            light -= 0.30;
         }
         if west && p.z > 77. {
-            light -= 0.075 * (81. - p.z).clamp(0., 3.);
+            light -= 0.11 * (81. - p.z).clamp(0., 3.);
         }
-        let light = (light - soot).max(0.3);
+        let light = (light - soot).max(0.2);
         colour[0] *= light;
-        colour[1] *= light * (1. + moss * 0.6);
-        colour[2] *= light * (1. - moss + soot * 0.12);
+        colour[1] *= light * (1. + moss * 0.6 - 0.035 * foot);
+        colour[2] *= light * (1. - moss + soot * 0.10 - 0.11 * foot);
     }
 }
