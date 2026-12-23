@@ -38,6 +38,60 @@ const UNDER_HOUSES_M: f32 = 1.;
 /// stairs, which are level with the ground at their upper edge. The soil is
 /// still lower.
 const UNDER_STONE_M: f64 = 0.04;
+/// At the edge of the paving its stone goes so far out and so far down, into the soil, so
+/// that nobody sees in under it.
+const HEM_M: f64 = 0.1;
+const HEM_DEEP_M: f32 = 0.09;
+
+pub(super) type Outline = &'static [[f32; 2]];
+/// Cobbles of the level city that lead nowhere between the terraces: Cinder Row beyond its
+/// stair, Needle on the court of the Dawn Bearer and up to a rail, and West Approach where
+/// it lay like a mat before the church.
+pub(super) const NO_COBBLES: [Outline; 3] = [
+    &[
+        [-75.3, 184.0],
+        [-73.9, 182.4],
+        [-72.2, 182.2],
+        [-69.6, 179.8],
+        [-43.4, 203.9],
+        [-47.7, 208.6],
+    ],
+    &[
+        [-85.54, 193.9],
+        [-84.66, 192.7],
+        [-51.41, 216.9],
+        [-52.29, 218.1],
+    ],
+    &[[-3.6, 153.4], [3.6, 153.4], [3.6, 157.0], [-3.6, 157.0]],
+];
+/// The court of the Seraph beyond the walls of her own terrace, to the north and to the south.
+const NO_FLAGS: [Outline; 2] = [
+    &[
+        [52.0, 187.26],
+        [66.49, 187.54],
+        [69.44, 184.94],
+        [71.01, 180.51],
+        [74.0, 179.0],
+        [79.0, 178.0],
+        [90.0, 178.0],
+        [90.0, 172.0],
+        [52.0, 172.0],
+    ],
+    &[
+        [78.3, 178.0],
+        [78.3, 194.4],
+        [76.9, 195.8],
+        [67.1, 195.8],
+        [65.7, 194.4],
+        [65.7, 193.0],
+        [64.4, 191.8],
+        [55.51, 192.99],
+        [52.0, 192.5],
+        [52.0, 206.0],
+        [90.0, 206.0],
+        [90.0, 178.0],
+    ],
+];
 
 pub(super) struct Land {
     surface: StreetSurface,
@@ -315,6 +369,15 @@ fn trim(under: &mut MeshData, over: &MeshData, uv_span: f32) -> f64 {
     removed
 }
 
+/// Take these places out of a level layer. Returns the removed area.
+fn leave_out(paving: &mut MeshData, places: &[Outline], uv_span: f32) -> f64 {
+    let mut gone = MeshData::default();
+    for place in places {
+        city::add_polygon_surface(&mut gone, place, 0., uv_span);
+    }
+    trim(paving, &gone, uv_span)
+}
+
 /// The streets that cross the Cut run on their cobbles as far as its kerbs, and
 /// the dry bed goes on between them. It ends with the Cut itself, and a street
 /// round its end is whole. Today's city draws both ribbons through each other at
@@ -386,8 +449,79 @@ impl View {
         if cfg!(test) {
             eprintln!("M2_LAYERS squares={removed:.1} m2");
         }
-        for paving in [squares, yards] {
+        self.lay([squares, yards], &NO_FLAGS);
+    }
+
+    /// Lay two level layers on the ground. In the terraced city the first gives up some
+    /// places.
+    pub(super) fn lay(&self, layers: [&mut MeshData; 2], places: &[Outline]) {
+        let span = city::FLOOR_TEXTURE_SPAN_METERS;
+        for (paving, places) in layers.into_iter().zip([places, &[]]) {
+            if self.profile == Profile::City {
+                leave_out(paving, places, span);
+            }
+            let level = MeshData {
+                positions: paving.positions.clone(),
+                indices: paving.indices.clone(),
+                ..MeshData::default()
+            };
             self.drape(paving, span);
+            self.hem(&level, paving, span);
+        }
+    }
+
+    /// The edge of the stone all round a level layer, for the same layer on the ground.
+    fn hem(&self, data: &MeshData, laid: &mut MeshData, uv_span: f32) {
+        let land = self.land();
+        let first = laid.positions.len();
+        let ends = |t: &[u32], k: usize| {
+            let mut ends = [t[k], t[(k + 1) % 3]].map(|i| data.positions[i as usize]);
+            ends.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[2].total_cmp(&b[2])));
+            ends.map(|p| p.map(f32::to_bits))
+        };
+        // Where two triangles share a side the layer goes on.
+        let mut uses = HashMap::new();
+        for t in data.indices.chunks_exact(3) {
+            for k in 0..3 {
+                *uses.entry(ends(t, k)).or_insert(0) += 1;
+            }
+        }
+        for (t, flat) in data.indices.chunks_exact(3).zip(triangles(data)) {
+            let open: Vec<usize> = (0..3).filter(|&k| uses[&ends(t, k)] == 1).collect();
+            if open.is_empty() || turn(flat) == 0. {
+                continue;
+            }
+            let over = data.positions[t[0] as usize][1];
+            let pieces: Vec<Vec<DVec3>> = land.cut(flat).collect();
+            for k in open {
+                let (a, b) = (flat[k], flat[(k + 1) % 3]);
+                let [x, z] = [b[0] - a[0], b[1] - a[1]];
+                let long = x.hypot(z);
+                let far = HEM_M / long * turn(flat).signum();
+                let out = DVec3::new(z * far, 0., -x * far);
+                let on = |p: DVec3| turn([a, b, [p.x, p.z]]).abs() < 1e-6 * long;
+                for piece in &pieces {
+                    let next = piece.iter().cycle().skip(1);
+                    for (&p, &q) in piece.iter().zip(next).filter(|(p, q)| on(**p) && on(**q)) {
+                        let [p, q, r, s] = [p, q, q + out, p + out].map(|p| p.as_vec3());
+                        let foot = over - HEM_DEEP_M;
+                        let points = [p + Vec3::Y * over, q + Vec3::Y * over];
+                        let feet = [r + Vec3::Y * foot, s + Vec3::Y * foot];
+                        for points in [
+                            [points[0], points[1], feet[0]],
+                            [points[0], feet[0], feet[1]],
+                        ] {
+                            let normal = (points[1] - points[0]).cross(points[2] - points[0]);
+                            if normal.y != 0. {
+                                laid.triangle(points, points.map(|p| p.xz() / uv_span), true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (point, normal) in laid.positions.iter().zip(&mut laid.normals).skip(first) {
+            *normal = self.normal(point[0], point[2]).to_array();
         }
     }
 

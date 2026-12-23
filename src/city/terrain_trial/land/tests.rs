@@ -157,6 +157,57 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     assert!((0.95..0.99).contains(&left), "{plans:?}");
 }
 
+/// Nobody sees in under the edge of the paving, and no street or court of the level city
+/// goes on where a terrace wall has cut it off.
+#[test]
+fn the_edge_of_the_paving_goes_down_into_the_soil() {
+    let town = View::town(Profile::City, false);
+    let city = plan::load();
+    let [mut cobbles, mut cut, mut flags, mut yards] = std::array::from_fn(|_| MeshData::default());
+    for road in &city.roads {
+        let layer = match road.tier.as_str() {
+            "cut" => &mut cut,
+            _ => &mut cobbles,
+        };
+        city::add_road_ribbon(layer, road, 0.024);
+    }
+    let court = city.sites.iter().find(|site| site.id == "seraph_court");
+    city::add_polygon_surface(&mut flags, &court.unwrap().polygon, 0.012, 4.);
+    let paved = |layer: &MeshData, p: Point| {
+        triangles(layer).into_iter().any(|[a, b, c]| {
+            let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+            sides.iter().all(|s| *s > 0.) || sides.iter().all(|s| *s < 0.)
+        })
+    };
+    // Where Cinder Row, Needle, West Approach and the court of the Seraph go on, and where
+    // they did.
+    let kept = [[-83.8, 171.4], [-102.2, 175.], [-3.9, 190.]];
+    let gone = [[-55., 197.6], [-70., 204.3], [0., 155.5]];
+    let [stays, goes] = [[72., 190.], [70., 200.]];
+    assert!(gone.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, goes));
+    town.trim_roads(&mut cobbles, &mut cut);
+    town.lay_sites(&mut flags, &mut yards);
+    assert!(kept.iter().all(|&p| paved(&cobbles, p)) && paved(&flags, stays));
+    assert!(!gone.iter().any(|&p| paved(&cobbles, p)) && !paved(&flags, goes));
+
+    let soil = highest(&town.soil(-0.035, 9.));
+    let (mut feet, mut proud) = (0, 0);
+    for p in cobbles.positions.iter().copied().map(Vec3::from_array) {
+        // On the bank of the Cut the cobbles themselves lie nearer to the soil.
+        let over = p.y - soil(p.xz());
+        if over < 0.05 && (p.x - CUT_CENTRE_X).abs() > 14. {
+            feet += 1;
+            proud += usize::from(over > 0.);
+        }
+    }
+    eprintln!(
+        "M2_HEM triangles={} feet={feet} proud={proud}",
+        cobbles.indices.len() / 3
+    );
+    // Only where the ground falls by a third right there.
+    assert!(feet > 5_000 && proud * 50 < feet, "{proud} of {feet}");
+}
+
 /// The walls of the level city end at its ground, so there must be soil below
 /// every corner of a house. On a hill they go deeper into the ground, and there
 /// the soil may still pass a corner by. This finds the places where it does.

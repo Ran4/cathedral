@@ -1,6 +1,6 @@
 //! The soil and the streets of today's city on the terrain, and the division of a
 //! level polygon that both are cut with.
-use super::View;
+use super::{View, land::NO_COBBLES};
 use crate::city::{self, MeshData};
 use bevy::prelude::*;
 
@@ -50,10 +50,7 @@ impl View {
     }
 
     pub(in crate::city) fn trim_roads(&self, cobbles: &mut MeshData, cut: &mut MeshData) {
-        let span = city::FLOOR_TEXTURE_SPAN_METERS;
-        super::land::part_roads(cobbles, cut, span);
-        for paving in [cobbles, cut] {
-            self.drape(paving, span);
-        }
+        super::land::part_roads(cobbles, cut, city::FLOOR_TEXTURE_SPAN_METERS);
+        self.lay([cobbles, cut], &NO_COBBLES);
     }
 }
