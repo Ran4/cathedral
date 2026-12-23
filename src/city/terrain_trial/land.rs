@@ -48,6 +48,63 @@ pub(super) struct Land {
     street: Vec<f64>,
     /// The triangles of the ground by the square they reach into.
     cells: HashMap<[i32; 2], Vec<u32>>,
+    metres: Metres,
+}
+
+/// The triangles of the street by the metre that they reach into. Everybody who walks asks
+/// for the height under their feet twenty times a second, and the squares of the surface
+/// itself have eighteen triangles each to look through, and up to 256.
+#[derive(Default)]
+struct Metres {
+    /// Where the triangles of each metre begin in `ids`, and where the last ones end.
+    first: Vec<u32>,
+    ids: Vec<u32>,
+}
+
+impl Metres {
+    const LOW: Point = [GROUND_MIN_X as f64, GROUND_MIN_Z as f64];
+    const SIZE: [usize; 2] = [
+        (GROUND_MAX_X - GROUND_MIN_X) as usize + 1,
+        (GROUND_MAX_Z - GROUND_MIN_Z) as usize + 1,
+    ];
+
+    fn new(triangles: &[(u32, [Point; 3])]) -> Self {
+        let reach = |corners: &[Point; 3]| {
+            let [xs, zs] = [0, 1].map(|k| {
+                let along = corners.map(|p| Self::place(p, k));
+                along.into_iter().min().unwrap()..=along.into_iter().max().unwrap()
+            });
+            xs.flat_map(move |x| zs.clone().map(move |z| x * Self::SIZE[1] + z))
+        };
+        let mut first = vec![0; Self::SIZE[0] * Self::SIZE[1] + 1];
+        for (_, corners) in triangles {
+            reach(corners).for_each(|metre| first[metre + 1] += 1);
+        }
+        for metre in 1..first.len() {
+            first[metre] += first[metre - 1];
+        }
+        // In the order of the surface, so that the first one found is the same there and here.
+        let mut next = first.clone();
+        let mut ids = vec![0; first[first.len() - 1] as usize];
+        for (id, corners) in triangles {
+            for metre in reach(corners) {
+                ids[next[metre] as usize] = *id;
+                next[metre] += 1;
+            }
+        }
+        Self { first, ids }
+    }
+
+    /// The number of the metre along an axis. What lies outside is in the outermost one.
+    fn place(p: Point, k: usize) -> usize {
+        let last = (Self::SIZE[k] - 1) as f64;
+        (p[k] - Self::LOW[k]).floor().clamp(0., last) as usize
+    }
+
+    fn at(&self, p: Point) -> &[u32] {
+        let metre = Self::place(p, 0) * Self::SIZE[1] + Self::place(p, 1);
+        &self.ids[self.first[metre] as usize..self.first[metre + 1] as usize]
+    }
 }
 
 fn cells(points: &[Point]) -> Vec<[i32; 2]> {
@@ -108,14 +165,17 @@ impl Land {
             top,
             street,
             cells: HashMap::new(),
+            metres: Metres::default(),
         };
-        for (id, face) in (0..).zip(land.surface.triangles()) {
-            if face.support == ROAD {
-                for cell in cells(&land.corners(id)) {
-                    land.cells.entry(cell).or_default().push(id);
-                }
+        let faces = (0..).zip(land.surface.triangles());
+        let faces = faces.filter(|(_, face)| face.support == ROAD);
+        let faces: Vec<_> = faces.map(|(id, _)| (id, land.corners(id))).collect();
+        for (id, corners) in &faces {
+            for cell in cells(corners) {
+                land.cells.entry(cell).or_default().push(*id);
             }
         }
+        land.metres = Metres::new(&faces);
         land
     }
 
@@ -146,7 +206,8 @@ impl Land {
             .into_iter()
             .find_map(|[i, j]| {
                 let p = [x + i * BESIDE_M, z + j * BESIDE_M];
-                let id = self.surface.point_on(ROAD, p)?.triangle;
+                let mut near = self.metres.at(p).iter().copied();
+                let id = near.find(|&id| self.surface.hit_on(id, p).is_some())?;
                 Some(height(self.corners(id), self.street_corners(id), p) as f32)
             })
     }

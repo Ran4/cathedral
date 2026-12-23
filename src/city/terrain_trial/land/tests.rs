@@ -1,5 +1,43 @@
 use super::*;
 use cathedral_sim::terrain::walls;
+use std::time::Instant;
+
+/// The finer table finds the very triangle that the surface does, or none where it has none.
+#[test]
+fn the_street_is_found_by_the_metre_as_by_the_surface() {
+    let town = View::town(Profile::City, false);
+    let land = town.land();
+    let steps = |lo: f32, hi: f32| (0..((hi - lo + 20.) / 1.7) as i32).map(move |i| (i, lo - 10.));
+    let xs = steps(GROUND_MIN_X, GROUND_MAX_X);
+    let points = xs.flat_map(|(i, x)| {
+        let zs = steps(GROUND_MIN_Z, GROUND_MAX_Z);
+        zs.map(move |(j, z)| [x + i as f32 * 1.7, z + j as f32 * 1.7].map(f64::from))
+    });
+    let points: Vec<Point> = points.collect();
+
+    let start = Instant::now();
+    let was = points
+        .iter()
+        .map(|&p| Some(land.surface.point_on(ROAD, p)?.triangle));
+    let was: Vec<Option<u32>> = was.collect();
+    let (was_took, start) = (start.elapsed(), Instant::now());
+    let now = points.iter().map(|&p| {
+        let mut near = land.metres.at(p).iter().copied();
+        near.find(|&id| land.surface.hit_on(id, p).is_some())
+    });
+    let now: Vec<Option<u32>> = now.collect();
+    let now_took = start.elapsed();
+
+    let found = was.iter().flatten().count();
+    let most = land.metres.first.windows(2).map(|w| w[1] - w[0]).max();
+    println!(
+        "M2_METRES points={} found={found} was={was_took:?} now={now_took:?} ids={} most={most:?}",
+        points.len(),
+        land.metres.ids.len()
+    );
+    assert!(found > 50_000 && found < points.len(), "{found}");
+    assert_eq!(was, now);
+}
 
 #[test]
 fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
