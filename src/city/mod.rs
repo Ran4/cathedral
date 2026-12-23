@@ -1257,12 +1257,8 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        // The base is one with the stone above it.
-        let stone = match dominant_wall {
-            WallKind::Limestone => tint,
-            _ => house_stone(tint),
-        };
-        foot.draw(&mut bases, &openings, stone);
+        // The base is fieldstone, whatever the house is of.
+        foot.draw(&mut bases, &openings, house_stone(tint));
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -9104,6 +9100,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bevy::asset::{AssetApp, AssetPlugin};
+    use bevy::mesh::VertexAttributeValues;
 
     use super::*;
     use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
@@ -11379,6 +11376,33 @@ mod tests {
         // The ground floor or the plinth of 913 houses, 167 that are stone all the way
         // up, and eight that belong to the churches.
         assert_eq!(stone, 913 + 167 + 8);
+    }
+
+    /// The Masons' Lodge is limestone and stood on a black base.
+    #[test]
+    fn the_base_of_every_house_is_of_the_lighter_stone() {
+        let mut app = built_terraces();
+        app.update();
+        let mut named = app.world_mut().query::<(&Name, &Mesh3d)>();
+        let world = app.world();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let mut stone = 0;
+        for (name, mesh) in named.iter(world) {
+            if !name.starts_with("House footings") {
+                continue;
+            }
+            let colors = meshes.get(&mesh.0).unwrap().attribute(Mesh::ATTRIBUTE_COLOR);
+            let Some(VertexAttributeValues::Float32x4(colors)) = colors else {
+                panic!("{name} has no brush");
+            };
+            for &[red, ..] in colors {
+                // The holes and the bars of the cellar's lights are dark. Fieldstone that is
+                // not lighter lies between the two.
+                assert!(red < 0.25 || red > 1.9, "{name}: {red}");
+                stone += usize::from(red > 1.9);
+            }
+        }
+        assert!(stone > 5_000, "{stone}");
     }
 
     /// They are boxes, with a material and no brush.
