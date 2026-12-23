@@ -1865,32 +1865,34 @@ fn catch_roof(
     tiles: &Handle<StandardMaterial>,
     name: &str,
 ) {
-    let eave = 3.0;
+    let (eave, pitch) = (3.0_f32, 0.22_f32);
+    let middle = eave + 0.45;
     for x in [-1.0_f32, 1.0] {
         for z in [-1.0_f32, 1.0] {
-            let post = base + Vec3::new(x * (size.x * 0.5 - 0.2), 0.0, z * (size.y * 0.5 - 0.2));
+            let z = z * (size.y * 0.5 - 0.2);
+            let post = base + Vec3::new(x * (size.x * 0.5 - 0.2), 0.0, z);
+            // The timber ends inside the roof on both sides. What stops you ends at the eave.
+            let height = middle - z * pitch.tan();
             spawn_box_named(
                 commands,
                 meshes,
                 &materials.timber,
-                post + Vec3::Y * eave * 0.5,
-                Vec3::new(0.2, eave, 0.2),
+                post + Vec3::Y * height * 0.5,
+                Vec3::new(0.2, height, 0.2),
                 format!("{name} catch-roof post"),
             );
             add_rotated_box_collider(collision, post, Vec2::new(0.2, 0.2), 0.0, eave);
         }
     }
 
-    // The roof is low on the side away from the cistern. The pictures of tile and slate have
-    // the lower edge of each tile at the higher V, on the +Z side of the cube.
+    // The roof falls toward the cistern, so its water runs to the settling box. The lower edges
+    // of the tiles are at the higher V of their pictures, on the same +Z side of the cube.
     spawn_mesh_named(
         commands,
         &meshes.cube,
         tiles,
-        Transform::from_translation(base + Vec3::new(0.0, eave + 0.45, 0.0))
-            .with_rotation(
-                Quat::from_rotation_x(-0.22) * Quat::from_rotation_y(std::f32::consts::PI),
-            )
+        Transform::from_translation(base + Vec3::Y * middle)
+            .with_rotation(Quat::from_rotation_x(pitch))
             .with_scale(Vec3::new(size.x, 0.16, size.y)),
         format!("{name}: the catch roof"),
     );
