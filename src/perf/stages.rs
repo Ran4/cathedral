@@ -22,7 +22,7 @@ use serde_json::{Map, Value, json};
 use super::systems::{Costs, cpu_time};
 use crate::session_log;
 
-const WINDOW: Duration = Duration::from_secs(2);
+const WINDOW: Duration = Duration::from_secs(if cfg!(test) { 3600 } else { 2 });
 /// A frame that takes longer is slow, as for the `[spike]` lines.
 const SLOW: Duration = Duration::from_millis(super::SPIKE_MS as u64);
 

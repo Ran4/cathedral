@@ -145,7 +145,8 @@ impl Costs {
         json!({"time_each": known as usize, "systems": rows.collect::<Vec<_>>()})
     }
 
-    /// Leave out what they have done so far.
+    /// Leave out what they have done so far. Only `Main` itself is still at it, and has the
+    /// start of the game in its first frame.
     pub(super) fn forget(&mut self) {
         self.end_frame(false);
         self.spent.fill([[0; 3]; 2]);
