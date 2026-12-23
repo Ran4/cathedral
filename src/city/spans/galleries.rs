@@ -4,8 +4,8 @@
 
 use super::{Ground, Lift};
 use crate::city::{
-    CityMaterials, CityMeshes, MeshData,
-    plan::{Building, CityPlan},
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind,
+    plan::{self, Building, CityPlan},
     point_in_polygon, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
 use crate::controller::CollisionWorld;
@@ -144,12 +144,7 @@ pub(super) struct Deck {
 impl GallerySpan<'_> {
     /// From the ground under its middle to its underside.
     pub fn headroom(&self, ground: Ground, lift: Lift) -> f32 {
-        let deck = self.deck(lift);
-        let under = match deck.risers() {
-            0 => -FLOOR_THICK * 0.5,
-            _ => UNDER_STEPS[0],
-        };
-        deck.line(0.0) + under - ground(self.shifted)
+        self.deck(lift).side(0.0)[0] - ground(self.shifted)
     }
 
     pub fn deck(&self, lift: Lift) -> Deck {
@@ -181,6 +176,15 @@ impl Deck {
     pub fn floor_at(&self, along: f32) -> f32 {
         let over = if self.risers() > 0 { OVER_STEPS } else { 0.0 };
         self.line(along) + over
+    }
+
+    /// The underside of the floor and the top of the walls at this distance.
+    fn side(&self, along: f32) -> [f32; 2] {
+        let under = match self.risers() {
+            0 => -FLOOR_THICK * 0.5,
+            _ => UNDER_STEPS[0],
+        };
+        [self.line(along) + under, self.floor_at(along) + PARAPET[1]]
     }
 
     pub fn pieces(&self) -> Vec<Piece> {
@@ -244,6 +248,99 @@ impl Deck {
             }
         }
         pieces
+    }
+}
+
+/// The part of a house wall that a gallery runs into: its limits along the wall
+/// `edge`, and in height over the house's own zero.
+pub(in crate::city) struct Junction<'a> {
+    pub house: &'a str,
+    edge: usize,
+    along: [f32; 2],
+    y: [f32; 2],
+}
+
+/// Where the galleries run into the walls of their houses. Most of those that hang on
+/// a single house lie inside it, but some come out through a wall.
+pub(in crate::city) fn junctions<'a>(
+    plan: &'a CityPlan,
+    ground: Ground,
+    lift: Lift,
+) -> Vec<Junction<'a>> {
+    let mut found = Vec::new();
+    for gallery in plan_galleries(plan) {
+        if gallery.headroom(ground, lift) < HEADROOM {
+            continue;
+        }
+        let deck = gallery.deck(lift);
+        // The wall on the street looks back along the gallery. That of a house which
+        // holds the middle of it looks out along it.
+        let back = if gallery.homes[0] == gallery.homes[1] {
+            -1.0
+        } else {
+            1.0
+        };
+        for (house, side) in gallery.homes.into_iter().zip([1.0, -1.0]) {
+            let mut buildings = plan.buildings.iter();
+            let building = buildings
+                .find(|b| b.id == house)
+                .expect("a house at each end");
+            let ring = &building.polygon;
+            for edge in 0..ring.len() {
+                let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]].map(Vec2::from_array);
+                let way = (b - a).normalize_or_zero();
+                let outward = -way.perp() * plan::signed_area(ring).signum();
+                if outward.dot(gallery.across) * side * back > -0.5 {
+                    continue;
+                }
+                // How far along the gallery, and along the wall, its two sides meet the wall.
+                let meets = [-0.5, 0.5].map(|out| {
+                    let from = gallery.shifted + gallery.street_dir * (DEPTH * out);
+                    let reach = (a - from).perp_dot(way) / gallery.across.perp_dot(way);
+                    (reach, (from + gallery.across * reach - a).dot(way))
+                });
+                let along = [meets[0].1.min(meets[1].1), meets[0].1.max(meets[1].1)];
+                let inside = |(reach, _): (f32, f32)| (0.0..deck.half).contains(&(reach * side));
+                if !meets.into_iter().any(inside) || along[1] < 0.0 || along[0] > a.distance(b) {
+                    continue;
+                }
+                let sides = meets.map(|(reach, _)| deck.side(reach).map(|y| y - lift(house)));
+                found.push(Junction {
+                    house,
+                    edge,
+                    along,
+                    y: [sides[0][0].min(sides[1][0]), sides[0][1].max(sides[1][1])],
+                });
+            }
+        }
+    }
+    found
+}
+
+impl Junction<'_> {
+    /// Wall up a window behind the gallery, and take the shutters from one so
+    /// close beside it that they would open into its wall.
+    pub fn clear(&self, openings: &mut [Vec<FacadeOpening>]) {
+        /// Sills and lintels, with a little to spare.
+        const FRAME: f32 = 0.12;
+        let meets = |window: &FacadeOpening, half: f32| {
+            window.along + half > self.along[0]
+                && window.along - half < self.along[1]
+                && window.max_y() + FRAME > self.y[0]
+                && window.min_y() - FRAME < self.y[1]
+        };
+        let row = &mut openings[self.edge];
+        row.retain(|opening| {
+            !matches!(opening.kind, OpeningKind::Window { .. })
+                || !meets(opening, opening.width * 0.5 + FRAME)
+        });
+        for window in row {
+            if window.kind == (OpeningKind::Window { shutters: true })
+                && meets(window, window.width + FRAME)
+            {
+                window.kind = OpeningKind::Window { shutters: false };
+            }
+        }
     }
 }
 

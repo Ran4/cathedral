@@ -3,13 +3,14 @@ use super::{
     arcades::square_arcades,
     bridges::{doorstep, piers},
     footing,
-    galleries::{HEADROOM, Part, Piece, plan_galleries},
+    galleries::{HEADROOM, Part, Piece, junctions, plan_galleries},
     hoists::plan_gantries,
     ropewalk,
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    door_edges, plan, polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, plan, plan_facade_openings,
+    polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -213,6 +214,76 @@ fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
     // The floor hides the lowest corner of every step, and by so little that a
     // step one riser lower would show.
     assert!((0.0..0.18).contains(&hidden), "{hidden}");
+}
+
+/// The walls and the floor of a gallery used to cover windows, whose frames and shutters came
+/// out through them.
+#[test]
+fn no_window_opens_into_a_gallery() {
+    let plan = plan::load();
+    let doors = door_edges();
+    for grade in [LEVEL, HILLS[0], HILLS[1], HILLS[2]] {
+        let hill = Hill::new(grade);
+        let ground = |at: Vec2| hill.ground(at);
+        let lift = |id: &str| hill.lift(id);
+        let junctions = junctions(&plan, &ground, &lift);
+        let (mut before, mut after) = (0, 0);
+        for gallery in plan_galleries(&plan) {
+            let [far, near] = gallery.homes;
+            let pieces = gallery.deck(&lift).pieces();
+            // Is a place in the wall of a house inside the gallery?
+            let covered = |at: Vec2, y: f32| {
+                let along = (at - gallery.shifted).dot(gallery.across);
+                let out = (at - gallery.shifted).dot(gallery.street_dir);
+                let mut limits = [f32::INFINITY, f32::NEG_INFINITY];
+                for piece in &pieces {
+                    if matches!(piece.part, Part::Floor | Part::Parapet) {
+                        let [from, to] = piece.along;
+                        let climb = piece.climb * (along - from) / (to - from);
+                        limits[0] = limits[0].min(piece.y[0] + climb);
+                        limits[1] = limits[1].max(piece.y[1] + climb);
+                    }
+                }
+                let beside = along.abs() < gallery.span * 0.5 && out.abs() < 1.25;
+                beside && limits[0] < y && y < limits[1]
+            };
+            for id in [far, near] {
+                let house = plan.buildings.iter().find(|b| b.id == id).unwrap();
+                let (base, eave) = building_verticals(house);
+                let mut openings = plan_facade_openings(house, doors.get(id).copied(), base, eave);
+                let hidden = |openings: &[Vec<FacadeOpening>]| {
+                    let mut count = 0;
+                    for (edge, row) in openings.iter().enumerate() {
+                        let ring = &house.polygon;
+                        let ends = [ring[edge], ring[(edge + 1) % ring.len()]];
+                        let [a, b] = ends.map(Vec2::from_array);
+                        let way = (b - a).normalize();
+                        for window in row {
+                            let OpeningKind::Window { shutters } = window.kind else {
+                                continue;
+                            };
+                            let half = window.width * if shutters { 1.0 } else { 0.5 };
+                            let corner = |x: f32, y: f32| {
+                                covered(a + way * (window.along + x), y + hill.lift(id))
+                            };
+                            let hit = [-half, half]
+                                .into_iter()
+                                .any(|x| corner(x, window.min_y()) || corner(x, window.max_y()));
+                            count += usize::from(hit);
+                        }
+                    }
+                    count
+                };
+                before += hidden(&openings);
+                for junction in junctions.iter().filter(|j| j.house == id) {
+                    junction.clear(&mut openings);
+                }
+                after += hidden(&openings);
+            }
+        }
+        assert!(before > 10, "{grade}: {before}");
+        assert_eq!(after, 0, "{grade}");
+    }
 }
 
 #[test]

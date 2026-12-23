@@ -1213,6 +1213,7 @@ fn build_buildings(
     // `build_kerb`'s resource because the two run in no fixed order and the
     // construction is a one-off pass over the plan.
     let cut_profile = cut_margin_profile(plan);
+    let junctions = spans::junctions(plan, ground, lift);
 
     for building in &plan.buildings {
         // The fixed Lanthorn shell is built by `scene.rs`, with the authored
@@ -1245,6 +1246,9 @@ fn build_buildings(
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
         });
+        for junction in junctions.iter().filter(|j| j.house == building.id) {
+            junction.clear(&mut openings);
+        }
         // The base is one with the stone above it.
         let stone = match dominant_wall {
             WallKind::Plaster | WallKind::HalfTimber => house_stone(tint),
@@ -3612,12 +3616,12 @@ fn build_stone_house(
     let ridge = wall_top + 1.9;
     for sz in [-1.0_f32, 1.0] {
         let pitch = 0.42_f32 * sz;
+        // The lower edges of the slates point to the eaves on both pitches.
+        let turn = if sz < 0.0 { PI } else { 0.0 };
         spawn_mesh_named(
             commands,
             &meshes.cube,
             &materials.slate,
-        // The lower edges of the slates point to the eaves on both pitches.
-        let turn = if sz < 0.0 { PI } else { 0.0 };
             Transform::from_translation(at(
                 (x0 + x1) * 0.5,
                 (wall_top + 0.4 + ridge) * 0.5,
@@ -11546,10 +11550,6 @@ mod tests {
         add_oriented_box(&mut store, Vec3::ZERO, Vec3::new(29.0, 3.5, 3.5), Vec2::X);
         add_hip_roof(&mut slates, Vec3::ZERO, Vec2::new(28.65, 3.85), 3.2, 7.0);
         assert!(off(&store) < 0.01 && off(&slates) < 0.01);
-        for house in &plan::load().buildings {
-            let [mut roof, mut gables] = [(); 2].map(|_| MeshData::default());
-            add_building_roof(&mut roof, &mut gables, &house.polygon, 6.75);
-            assert!(off(&gables) < 0.01, "{}", house.id);
         // The lower edge of a tile is at the higher V of its picture.
         let upright = |mesh: &MeshData| {
             let edges = mesh.indices.chunks_exact(3);
@@ -11561,11 +11561,15 @@ mod tests {
             })
         };
         assert!(upright(&slates));
+        for house in &plan::load().buildings {
+            let [mut roof, mut gables] = [(); 2].map(|_| MeshData::default());
+            add_building_roof(&mut roof, &mut gables, &house.polygon, 6.75);
+            assert!(off(&gables) < 0.01, "{}", house.id);
+            assert!(upright(&roof), "{}: the tiles lie upside down", house.id);
         }
         // Control: one picture over a whole gable, as they used to have.
         let mut gable = MeshData::default();
         gable.triangle(
-            assert!(upright(&roof), "{}: the tiles lie upside down", house.id);
             [Vec3::ZERO, Vec3::X * 9.0, Vec3::new(4.5, 3.5, 0.0)],
             [Vec2::ZERO, Vec2::X, Vec2::new(0.5, 3.5 / 4.0)],
             false,
