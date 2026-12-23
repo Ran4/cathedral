@@ -2259,7 +2259,8 @@ fn add_building_roof(
         if turned {
             normal = -normal;
         }
-        // Tile courses run with the pitch: u along the eave, v up the slope —
+        // Tile courses run with the pitch: u along the eave, v down the slope,
+        // because the picture has the lower edge of each tile at the higher v —
         // the old top-down planar map stretched tiles on every steep roof.
         let eave_dir = (e_far - e_near).normalize_or_zero();
         let slope_len =
@@ -2268,8 +2269,8 @@ fn add_building_roof(
         let mut uvs = [
             Vec2::new(u(e_near), 0.0),
             Vec2::new(u(e_far), 0.0),
-            Vec2::new(u(r_far), slope_len / 7.0),
-            Vec2::new(u(r_near), slope_len / 7.0),
+            Vec2::new(u(r_far), -slope_len / 7.0),
+            Vec2::new(u(r_near), -slope_len / 7.0),
         ];
         // The two planes are listed in opposite turns. A two-sided material
         // lights the one that is wound against its normal from below.
@@ -3615,12 +3616,14 @@ fn build_stone_house(
             commands,
             &meshes.cube,
             &materials.slate,
+        // The lower edges of the slates point to the eaves on both pitches.
+        let turn = if sz < 0.0 { PI } else { 0.0 };
             Transform::from_translation(at(
                 (x0 + x1) * 0.5,
                 (wall_top + 0.4 + ridge) * 0.5,
                 (z0 + z1) * 0.5 + sz * (z1 - z0) * 0.25,
             ))
-            .with_rotation(Quat::from_rotation_x(pitch))
+            .with_rotation(Quat::from_rotation_x(pitch) * Quat::from_rotation_y(turn))
             .with_scale(Vec3::new(x1 - x0 + 0.6, 0.24, (z1 - z0) * 0.58)),
             "Stone House roof",
         );
@@ -11547,10 +11550,22 @@ mod tests {
             let [mut roof, mut gables] = [(); 2].map(|_| MeshData::default());
             add_building_roof(&mut roof, &mut gables, &house.polygon, 6.75);
             assert!(off(&gables) < 0.01, "{}", house.id);
+        // The lower edge of a tile is at the higher V of its picture.
+        let upright = |mesh: &MeshData| {
+            let edges = mesh.indices.chunks_exact(3);
+            let mut edges = edges.flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]);
+            edges.all(|edge| {
+                let [a, b] = edge.map(|i| mesh.positions[i as usize][1]);
+                let [u, v] = edge.map(|i| mesh.uvs[i as usize][1]);
+                (a - b).abs() < 0.01 || (a > b) == (u < v)
+            })
+        };
+        assert!(upright(&slates));
         }
         // Control: one picture over a whole gable, as they used to have.
         let mut gable = MeshData::default();
         gable.triangle(
+            assert!(upright(&roof), "{}: the tiles lie upside down", house.id);
             [Vec3::ZERO, Vec3::X * 9.0, Vec3::new(4.5, 3.5, 0.0)],
             [Vec2::ZERO, Vec2::X, Vec2::new(0.5, 3.5 / 4.0)],
             false,
