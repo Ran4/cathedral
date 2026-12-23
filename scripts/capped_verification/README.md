@@ -1,8 +1,15 @@
 # Capped verification worker
 
-Runs reviewed `<dir>/owner/run_capped.py` runners sequentially in one
-long-lived system service. The fixed `cathedral-alibi-build` unit name excludes
-overlap with the earlier one-shot service. All descendants run as `ran:ran` and
+Runs reviewed `<dir>/owner/run_capped.py` runners in one long-lived system
+service, at most two at a time: a job whose run name starts with `game-` (a game
+run, light on the CPU) goes beside a build or test job. All other names are the
+build lane, one at a time, in name order. `measure-` (a timing) starts when no
+build waits, and runs with nothing beside it. Both lanes share the one cap below.
+An error in one lane is logged at once as `lane_failed`; the other lane's job runs
+to its end before the worker stops. Hold `queue.lock` while withdrawing a pending
+job, since the idle lane looks at the queue every two seconds. The fixed
+`cathedral-alibi-build` unit name excludes overlap with the earlier one-shot
+service. All descendants run as `ran:ran` and
 share **8 of 20 threads (16 from 00:00 to 08:30)**, a 100 ms quota period, nice 15,
 and idle I/O. `set_quota.sh` sets this up; without it the unit's own 40% of one
 core holds.
@@ -164,7 +171,8 @@ uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
 ```
 
 This action does not stop or start the service. It requires no pending/staging
-work, precisely the specified unresolved claim, no unresolved lifecycle request,
+work, the specified unresolved claim (at most one per lane, each with its own
+authorization), no unresolved lifecycle request,
 both lifecycle/queue locks, and an inactive/failed main service with no systemd
 job and an empty cgroup. Its inspection is capped at 4,096 historical claims and
 a 40-second action deadline; every JSON/evidence read is bounded at 32 KiB.

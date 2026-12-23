@@ -127,6 +127,13 @@ class AbortRecoveryTests(unittest.TestCase):
             self.assertFalse((self.job / 'abort.json').exists())
             directory.rmdir()
 
+    def test_a_crash_of_both_lanes_is_recorded_one_job_at_a_time(self):
+        (self.queue / 'claimed/game-other').mkdir()
+        self.record()
+        self.assertTrue((self.job / 'abort.json').exists())
+        with self.assertRaises(ValueError):
+            worker.claim_next(self.queue)
+
     def test_record_refuses_unsettled_lifecycle_request(self):
         (self.directory / 'request.json').write_text('{}')
         with self.assertRaises(ValueError):
