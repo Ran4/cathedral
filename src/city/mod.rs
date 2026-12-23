@@ -9,6 +9,7 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+pub(crate) mod cathedral;
 mod cats;
 mod crew;
 pub(crate) mod dev_house;
@@ -172,6 +173,7 @@ impl Plugin for CityPlugin {
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
+        cathedral::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
         dung_heap::install(app);
@@ -231,6 +233,7 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     /// The fieldstone of the houses, for the parts of the churches that are boxes and
     /// have no brush.
@@ -522,6 +525,14 @@ fn build_city(
         &mut meshes,
         &mut materials,
         &city_meshes,
+        &city_materials,
+        trial,
+    );
+    cathedral::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
         &city_materials,
         trial,
     );
@@ -823,6 +834,7 @@ fn create_materials(
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
         ),
+        lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
         fieldstone,
         church_stone: materials.add(church_stone),
         plaster: textured(

@@ -1,5 +1,5 @@
-//! Ground-floor addresses in the shipped plan. Faces and windows are
-//! zero-based. The sun comes from +X in the morning, +Z at High Wick and
+//! Addresses in the shipped plan, on the ground floor but for the roofs.
+//! Faces and windows are zero-based. The sun comes from +X in the morning, +Z at High Wick and
 //! −X late in the day, almost perpendicular to the map's east.
 
 use std::collections::HashMap;
@@ -20,6 +20,8 @@ enum Spot {
     Lid(&'static str, f32, f32),
     // A new barrel on a particular wall, metres along that wall.
     Cask(&'static str, usize, f32),
+    // The end of a ridge nearest the voice.
+    Roof(&'static str),
 }
 
 pub(super) struct Round {
@@ -52,7 +54,8 @@ pub(super) const ROUNDS: [Round; CAT_ROOF_ANCHORS.len()] = [
         day: [
             Step("omb_f0144"),
             Sill("omb_f0136", 0, 0),
-            Cask("omb_f0144", 0, 0.90),
+            // Farther up the oak rail of the terrace stands close beside the house.
+            Cask("omb_f0144", 0, 7.0),
         ],
         awning: "omb_f0437",
         roof: "omb_f0436",
@@ -63,7 +66,8 @@ pub(super) const ROUNDS: [Round; CAT_ROOF_ANCHORS.len()] = [
         day: [
             Sill("omb_i0396", 2, 1),
             Sill("omb_f0164", 0, 1),
-            Lid("omb_i0396", 1.94, 0.84),
+            // The Lanthorn takes the late sun from every barrel near the lane.
+            Roof("named_ilvane_chapel"),
         ],
         awning: "omb_f0164",
         roof: "omb_f0164",
@@ -162,7 +166,7 @@ pub(in crate::city) fn build_perches(
     // ground they stand on.
     let lift = |id: &str| trial.map_or(0., |view| view.town_lift(id));
     let ground = |at: Vec3| trial.map_or(0., |view| view.ground(at.xz()));
-    let mut place = |spot| match spot {
+    let mut place = |spot, voice: Vec3| match spot {
         Step(id) => {
             let wall = door(id);
             // The step goes with the foot of the door.
@@ -214,12 +218,13 @@ pub(in crate::city) fn build_perches(
             }
             wall * Transform::from_xyz(0.0, y, 0.26)
         }
+        Roof(id) => raised(roof(house(id), voice), lift(id)),
     };
     Perches(std::array::from_fn(|i| {
         let round = &ROUNDS[i];
+        let mut place = |spot| place(spot, CAT_ROOF_ANCHORS[i]);
         let [morning, noon, evening] = round.day.map(&mut place);
-        let roof = roof(house(round.roof), CAT_ROOF_ANCHORS[i]);
-        let roof = raised(roof, lift(round.roof));
-        [morning, noon, evening, place(Step(round.awning)), roof]
+        let shelter = place(Step(round.awning));
+        [morning, noon, evening, shelter, place(Roof(round.roof))]
     }))
 }
