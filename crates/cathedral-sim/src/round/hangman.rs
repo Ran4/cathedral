@@ -32,6 +32,11 @@ pub(super) fn place(id: &ActorId, leg: &RoundLeg, time: WorldTime, from: Vec3) -
     Some(PLACES[quarter % 2])
 }
 
+/// Whether somebody who stands at `p` all evening leaves him his room at both places.
+pub(super) fn leaves_room(p: Vec3) -> bool {
+    PLACES.iter().all(|at| p.distance(*at) > RADIUS + 0.05)
+}
+
 pub(super) fn is_place(id: &ActorId, at: Vec3) -> bool {
     id.as_str() == GILE && PLACES.contains(&at)
 }
