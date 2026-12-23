@@ -1104,6 +1104,14 @@ fn build_ground_context(
     }
 }
 
+/// The paving before the west doors, from the Gradine to the doorstep of the church, and
+/// beside that on to the corners of its front: X from and to, then Z.
+const FORECOURT: [[f32; 4]; 3] = [
+    [-50.0, 50.0, 84.4, 105.0],
+    [-50.0, -42.9, 81.0, 84.4],
+    [42.9, 50.0, 81.0, 84.4],
+];
+
 fn build_sites_and_roads(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -1132,8 +1140,15 @@ fn build_sites_and_roads(
         };
         add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
     }
-    if let Some(view) = trial {
-        view.lay_sites(&mut paved_sites, &mut yard_sites);
+    for [x0, x1, z0, z1] in FORECOURT {
+        let ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        add_polygon_surface(&mut paved_sites, &ring, 0.012, FLOOR_TEXTURE_SPAN_METERS);
+    }
+    match trial {
+        Some(view) => view.lay_sites(&mut paved_sites, &mut yard_sites),
+        None => [&mut paved_sites, &mut yard_sites]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1167,8 +1182,11 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    if let Some(view) = trial {
-        view.trim_roads(&mut cobbles, &mut cut);
+    match trial {
+        Some(view) => view.trim_roads(&mut cobbles, &mut cut),
+        None => [&mut cobbles, &mut cut]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,

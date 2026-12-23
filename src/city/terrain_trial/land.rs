@@ -433,6 +433,84 @@ fn triangles(data: &MeshData) -> Vec<[Point; 3]> {
         .collect()
 }
 
+/// The same triangles without the rest.
+fn plan_of(data: &MeshData) -> MeshData {
+    MeshData {
+        positions: data.positions.clone(),
+        indices: data.indices.clone(),
+        ..MeshData::default()
+    }
+}
+
+/// The edge of the stone all round a layer of the level city, which has no view.
+pub(in crate::city) fn hem_level(paving: &mut MeshData) {
+    let level = plan_of(paving);
+    let whole = |triangle: [Point; 3]| vec![triangle.map(|[x, z]| DVec3::new(x, 0., z)).to_vec()];
+    hem(&level, paving, whole, |_, _| Vec3::Y);
+}
+
+/// The edge of the stone all round a level layer, for the same layer on the ground. `cut`
+/// gives the pieces of a triangle on the ground, and `normal` is that of the ground.
+fn hem(
+    level: &MeshData,
+    laid: &mut MeshData,
+    cut: impl Fn([Point; 3]) -> Vec<Vec<DVec3>>,
+    normal: impl Fn(f32, f32) -> Vec3,
+) {
+    let span = city::FLOOR_TEXTURE_SPAN_METERS;
+    let first = laid.positions.len();
+    let ends = |t: &[u32], k: usize| {
+        let mut ends = [t[k], t[(k + 1) % 3]].map(|i| level.positions[i as usize]);
+        ends.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[2].total_cmp(&b[2])));
+        ends.map(|p| p.map(f32::to_bits))
+    };
+    // Where two triangles share a side the layer goes on.
+    let mut uses = HashMap::new();
+    for t in level.indices.chunks_exact(3) {
+        for k in 0..3 {
+            *uses.entry(ends(t, k)).or_insert(0) += 1;
+        }
+    }
+    for (t, flat) in level.indices.chunks_exact(3).zip(triangles(level)) {
+        let open: Vec<usize> = (0..3).filter(|&k| uses[&ends(t, k)] == 1).collect();
+        if open.is_empty() || turn(flat) == 0. {
+            continue;
+        }
+        let over = level.positions[t[0] as usize][1];
+        let pieces = cut(flat);
+        for k in open {
+            let (a, b) = (flat[k], flat[(k + 1) % 3]);
+            let [x, z] = [b[0] - a[0], b[1] - a[1]];
+            let long = x.hypot(z);
+            let far = HEM_M / long * turn(flat).signum();
+            let out = DVec3::new(z * far, 0., -x * far);
+            let on = |p: DVec3| turn([a, b, [p.x, p.z]]).abs() < 1e-6 * long;
+            for piece in &pieces {
+                let next = piece.iter().cycle().skip(1);
+                for (&p, &q) in piece.iter().zip(next).filter(|(p, q)| on(**p) && on(**q)) {
+                    let [p, q, r, s] = [p, q, q + out, p + out].map(|p| p.as_vec3());
+                    let foot = over - HEM_DEEP_M;
+                    let points = [p + Vec3::Y * over, q + Vec3::Y * over];
+                    let feet = [r + Vec3::Y * foot, s + Vec3::Y * foot];
+                    for points in [
+                        [points[0], points[1], feet[0]],
+                        [points[0], feet[0], feet[1]],
+                    ] {
+                        let face = (points[1] - points[0]).cross(points[2] - points[0]);
+                        if face.y != 0. {
+                            laid.triangle(points, points.map(|p| p.xz() / span), true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let edge = laid.positions.iter().zip(&mut laid.normals).skip(first);
+    for (point, upright) in edge {
+        *upright = normal(point[0], point[2]).to_array();
+    }
+}
+
 impl View {
     /// All that a body can stand on in the streets and squares: the soil, the
     /// level places and the ramps, each with the links between them.
@@ -460,68 +538,10 @@ impl View {
             if self.profile == Profile::City {
                 leave_out(paving, places, span);
             }
-            let level = MeshData {
-                positions: paving.positions.clone(),
-                indices: paving.indices.clone(),
-                ..MeshData::default()
-            };
+            let level = plan_of(paving);
             self.drape(paving, span);
-            self.hem(&level, paving, span);
-        }
-    }
-
-    /// The edge of the stone all round a level layer, for the same layer on the ground.
-    fn hem(&self, data: &MeshData, laid: &mut MeshData, uv_span: f32) {
-        let land = self.land();
-        let first = laid.positions.len();
-        let ends = |t: &[u32], k: usize| {
-            let mut ends = [t[k], t[(k + 1) % 3]].map(|i| data.positions[i as usize]);
-            ends.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[2].total_cmp(&b[2])));
-            ends.map(|p| p.map(f32::to_bits))
-        };
-        // Where two triangles share a side the layer goes on.
-        let mut uses = HashMap::new();
-        for t in data.indices.chunks_exact(3) {
-            for k in 0..3 {
-                *uses.entry(ends(t, k)).or_insert(0) += 1;
-            }
-        }
-        for (t, flat) in data.indices.chunks_exact(3).zip(triangles(data)) {
-            let open: Vec<usize> = (0..3).filter(|&k| uses[&ends(t, k)] == 1).collect();
-            if open.is_empty() || turn(flat) == 0. {
-                continue;
-            }
-            let over = data.positions[t[0] as usize][1];
-            let pieces: Vec<Vec<DVec3>> = land.cut(flat).collect();
-            for k in open {
-                let (a, b) = (flat[k], flat[(k + 1) % 3]);
-                let [x, z] = [b[0] - a[0], b[1] - a[1]];
-                let long = x.hypot(z);
-                let far = HEM_M / long * turn(flat).signum();
-                let out = DVec3::new(z * far, 0., -x * far);
-                let on = |p: DVec3| turn([a, b, [p.x, p.z]]).abs() < 1e-6 * long;
-                for piece in &pieces {
-                    let next = piece.iter().cycle().skip(1);
-                    for (&p, &q) in piece.iter().zip(next).filter(|(p, q)| on(**p) && on(**q)) {
-                        let [p, q, r, s] = [p, q, q + out, p + out].map(|p| p.as_vec3());
-                        let foot = over - HEM_DEEP_M;
-                        let points = [p + Vec3::Y * over, q + Vec3::Y * over];
-                        let feet = [r + Vec3::Y * foot, s + Vec3::Y * foot];
-                        for points in [
-                            [points[0], points[1], feet[0]],
-                            [points[0], feet[0], feet[1]],
-                        ] {
-                            let normal = (points[1] - points[0]).cross(points[2] - points[0]);
-                            if normal.y != 0. {
-                                laid.triangle(points, points.map(|p| p.xz() / uv_span), true);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for (point, normal) in laid.positions.iter().zip(&mut laid.normals).skip(first) {
-            *normal = self.normal(point[0], point[2]).to_array();
+            let cut = |triangle| self.land().cut(triangle).collect::<Vec<_>>();
+            hem(&level, paving, cut, |x, z| self.normal(x, z));
         }
     }
 

@@ -229,6 +229,76 @@ fn the_edge_of_the_paving_goes_down_into_the_soil() {
     assert!(feet > 5_000 && proud * 50 < feet, "{proud} of {feet}");
 }
 
+/// The same in the level city, which has no view.
+#[test]
+fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
+    const SOIL_M: f32 = -0.035;
+    let feet = |data: &MeshData| {
+        let feet = data.positions.iter().filter(|p| p[1] < SOIL_M);
+        feet.copied().collect::<Vec<_>>()
+    };
+    let mut court = MeshData::default();
+    let ring = [[0., 0.], [4., 0.], [4., 3.], [0., 3.]];
+    city::add_polygon_surface(&mut court, &ring, 0.012, 4.);
+    hem_level(&mut court);
+    // Two triangles, and two more along each of the four sides, a hand out from it.
+    assert_eq!(court.indices.len(), 3 * (2 + 4 * 2));
+    let out = |x: f32, z: f32| (x - x.clamp(0., 4.)).abs().max((z - z.clamp(0., 3.)).abs());
+    let around = feet(&court);
+    assert_eq!(around.len(), 4 * 3);
+    assert!(
+        around
+            .iter()
+            .all(|&[x, _, z]| (out(x, z) - 0.1).abs() < 1e-5)
+    );
+
+    let mut cobbles = MeshData::default();
+    for road in plan::load().roads.iter().filter(|road| road.tier != "cut") {
+        city::add_road_ribbon(&mut cobbles, road, 0.024);
+    }
+    let level = cobbles.indices.len();
+    assert!(feet(&cobbles).is_empty());
+    hem_level(&mut cobbles);
+    let added = (cobbles.indices.len() - level) / 3;
+    eprintln!("M2_LEVEL_HEM triangles={} added={added}", level / 3);
+    assert!(added > 2_000, "{added}");
+    assert_eq!(feet(&cobbles).len(), added / 2 * 3);
+}
+
+/// Whoever comes from the Gradine walks on stone up to the west doors, in both cities.
+#[test]
+fn the_paving_goes_on_to_the_front_of_the_church() {
+    let city = plan::load();
+    let square = city.sites.iter().find(|site| site.id == "gradine").unwrap();
+    let covers = |[x0, x1, z0, z1]: [f32; 4], [x, z]: [f32; 2]| {
+        (x0..x1).contains(&x) && (z0..z1).contains(&z)
+    };
+    // The doorstep of the church lies there. Its stone is part of the west front.
+    const STEP: [f32; 4] = [-43.0, 43.0, 81.0, 84.6];
+    let mut bare = 0;
+    for i in 0..200 {
+        for k in 0..60 {
+            let at = [-49.75 + 0.5 * i as f32, 81.1 + 0.5 * k as f32];
+            let stones = city::FORECOURT.into_iter().filter(|&rect| covers(rect, at));
+            let stones =
+                stones.count() + usize::from(city::point_in_polygon(at.into(), &square.polygon));
+            // Two at one height would tear each other apart in the picture.
+            assert!(stones < 2, "{stones} at {at:?}");
+            bare += usize::from(stones == 0 && !covers(STEP, at) && at[1] < 105.0);
+            let built = city
+                .buildings
+                .iter()
+                .find(|house| stones == 1 && city::point_in_polygon(at.into(), &house.polygon));
+            assert!(
+                built.is_none(),
+                "{:?} at {at:?}",
+                built.map(|house| &house.id)
+            );
+        }
+    }
+    assert_eq!(bare, 0);
+}
+
 /// The walls of the level city end at its ground, so there must be soil below
 /// every corner of a house. On a hill they go deeper into the ground, and there
 /// the soil may still pass a corner by. This finds the places where it does.
