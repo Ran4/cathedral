@@ -373,10 +373,9 @@ pub(super) fn spawn_water_fixture(
     angle: f32,
     climbs: bool,
 ) {
-    // The soil is drawn 3.5 cm lower than the street, and the drains go down into it. The
-    // apron of the Reed Cistern has a street 30 cm higher on one side of it than on the
-    // other. The level city keeps both as they are.
-    let (sunk, raised) = if climbs { (0.1, 0.25) } else { (0.0, 0.0) };
+    // The soil is drawn 3.5 cm lower than the street. The drains and the raised aprons go
+    // down into it, or they would float. The level city keeps them as they are.
+    let sunk = if climbs { 0.1 } else { 0.0 };
     match kind {
         "well" => match id {
             "ford_well" => ford_well(commands, meshes, materials, collision_world, position, sunk),
@@ -396,14 +395,9 @@ pub(super) fn spawn_water_fixture(
             "tenter_cistern" => {
                 tenter_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
-            "reed_cistern" => reed_cistern(
-                commands,
-                meshes,
-                materials,
-                collision_world,
-                position,
-                raised,
-            ),
+            "reed_cistern" => {
+                reed_cistern(commands, meshes, materials, collision_world, position, sunk)
+            }
             other => warn!("unrendered cistern '{other}'"),
         },
         "step_cistern" => {
@@ -640,8 +634,8 @@ fn shambles_well(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * plinth * 0.5,
-        Vec3::new(8.0, plinth, 7.0),
+        base + Vec3::Y * (plinth - sunk) * 0.5,
+        Vec3::new(8.0, plinth + sunk, 7.0),
         "Shambles well raised apron",
     );
     add_rotated_box_collider(collision, base, Vec2::new(8.0, 7.0), 0.0, plinth);
@@ -1099,15 +1093,15 @@ fn reed_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
-    raised: f32,
+    sunk: f32,
 ) {
-    let plinth = 0.55 + raised;
+    let plinth = 0.55;
     spawn_box_named(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * plinth * 0.5,
-        Vec3::new(9.0, plinth, 7.0),
+        base + Vec3::Y * (plinth - sunk) * 0.5,
+        Vec3::new(9.0, plinth + sunk, 7.0),
         "Reed Cistern raised apron",
     );
     add_rotated_box_collider(collision, base, Vec2::new(9.0, 7.0), 0.0, plinth);
