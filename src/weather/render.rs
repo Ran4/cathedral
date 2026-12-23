@@ -762,7 +762,7 @@ pub(super) fn compose_environment(
                     ambient_color: Color::srgb(0.60, 0.67, 0.70),
                     // Light of its own is seen only where the sight goes a few metres
                     // through a bank, as a bright line round every roof at its top.
-                    ambient_intensity: if city == City::Level { 0.11 } else { 0.0 },
+                    ambient_intensity: 0.0,
                     jitter: 0.1,
                     step_count: match WeatherQuality::from_name(&settings.quality) {
                         WeatherQuality::Medium => 32,
@@ -791,7 +791,7 @@ pub(super) fn compose_environment(
             if next_visibility == Visibility::Hidden {
                 continue;
             }
-            volume.density_factor = local_fog * layer.strength * bank_density(city);
+            volume.density_factor = local_fog * layer.strength * BANK_DENSITY;
             let drift = weather.wind * time.elapsed_secs() * 0.000_45;
             volume.density_texture_offset = Vec3::new(
                 drift.x.rem_euclid(1.0),
@@ -804,16 +804,10 @@ pub(super) fn compose_environment(
 }
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
-/// breadth of a bank before it lights any of it. In the level city next to nothing of it
-/// is left, and the banks only darken what is behind them. In the city that climbs they
-/// are so thin that they shine, and the grey haze is what closes the streets.
-fn bank_density(city: City) -> f32 {
-    match city {
-        City::Level => 0.075,
-        // Half as much again already darkens the far end of a street.
-        City::Terraces => 0.005,
-    }
-}
+/// breadth of a bank before it lights any of it, so a dense one is dark and blackens the
+/// street behind it. So thin they shine, and the grey haze is what closes the streets. Half
+/// as much again already darkens the far end of a street.
+const BANK_DENSITY: f32 = 0.005;
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
 /// city-scale volumes is one of the render costs Bevy's diagnostics do not
@@ -1676,21 +1670,21 @@ mod tests {
     }
 
     /// What is seen through a hundred and fifty metres of both banks in full fog, and how
-    /// much of the sun gets into them.
+    /// much of the sun gets into them. Fifteen times as dense, as they once were, they let
+    /// through nothing of either.
     #[test]
-    fn the_banks_of_the_terraces_shine_and_do_not_blacken_the_street() {
-        let through = |city, metres: f32| {
+    fn the_fog_banks_shine_and_do_not_blacken_the_street() {
+        let through = |bank: f32, metres: f32| {
             // The mean of the noise, for the bank of the city and for that of the Cut.
-            let density = 0.82 * 0.66 * bank_density(city);
+            let density = 0.82 * 0.66 * bank;
             (-density * (0.55 + 1.0) * metres).exp()
         };
-        let sun = |city| {
+        let sun = |bank: f32| {
             let breadth = Vec3::new(805.0, 21.0, 826.0).length() * 0.5;
-            (-0.82 * 0.66 * 0.55 * bank_density(city) * breadth).exp()
+            (-0.82 * 0.66 * 0.55 * bank * breadth).exp()
         };
-        assert!(through(City::Level, 150.0) < 0.001 && sun(City::Level) < 0.001);
-        assert!(through(City::Terraces, 150.0) > 0.35 && sun(City::Terraces) > 0.2);
-        assert_eq!(bank_density(City::Level), 0.075);
+        assert!(through(BANK_DENSITY, 150.0) > 0.35 && sun(BANK_DENSITY) > 0.2);
+        assert!(through(0.075, 150.0) < 0.001 && sun(0.075) < 0.001);
     }
 
     /// From the cathedral's terrace the clouds go down behind the land. The sheets of the
