@@ -1,8 +1,9 @@
 # The Cathedral-City of Impossible Light
 
-## Builds, tests and game runs: 40% CPU cap
+## Builds, tests and game runs: capped CPU
 
-The developer asked for builds to be capped at 40% of one core. Run cargo and the
+The developer asked for builds to be capped at 40% of the machine by day (8 of its 20
+threads) and 80% from 00:00 to 08:30 (16 threads). Run cargo and the
 game through the persistent `cathedral-alibi-build` system service
 (`scripts/capped_verification/README.md`), not directly. Write a bash job to
 `features/implemented/2026-09-04_gpt-6_astra_xhigh_suggestions_for_things_to_make_the_game_more_fun_to_play/implementation/plan/evidence/m0_dev/owner/jobs/<run-name>.sh`
@@ -17,12 +18,12 @@ uv --cache-dir /tmp/cathedral-uv-cache run --no-project --offline python -I -B \
 Output goes to `logs/capped_verification/claimed/<run-name>/output.log`, and
 `result.json` appears there when the job ends. A game run from the worker needs
 `DISPLAY=:0 WINIT_UNIX_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 BEVY_ASSET_ROOT=$PWD`
-plus `CATHEDRAL_HEADLESS=1`. Under the cap a debug rebuild takes tens of minutes and
-the game needs ~60 s to show a city frame, so batch your checks.
+plus `CATHEDRAL_HEADLESS=1`. The times here were measured at the old cap, 40% of one core:
+a debug rebuild took tens of minutes and the game ~60 s to show a city frame.
 
 The everyday `cargo test --workspace` skips the 35 slowest tests (most of
 `pollen_cadence`, the longest `checkpoints` scenarios, five sim and one game unit
-test, each in its file's `mod slow`) and takes about 9 minutes under the cap. An
+test, each in its file's `mod slow`) and took about 9 minutes. An
 acceptance gate runs both, about 40 minutes together:
 
 ```sh

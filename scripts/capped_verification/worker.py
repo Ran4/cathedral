@@ -106,13 +106,17 @@ def identities(job, root):
     return {relative: sha(regular_beneath(root, relative)) for relative in relatives}
 
 
+# The night rate of cathedral-alibi-build-quota.timer, 80% of 20 threads.
+MAX_CORES = 16
+
+
 def parse_cap(quota_text, burst_text):
     pieces = quota_text.split()
     if len(pieces) != 2 or any(not p.isascii() or not p.isdecimal() for p in pieces):
         raise ValueError("Missing/invalid finite cpu.max")
     quota, period = map(int, pieces)
-    if quota <= 0 or period <= 0 or quota * 5 > period * 2:
-        raise ValueError("Kernel CPU quota exceeds 40% of one core")
+    if quota <= 0 or period <= 0 or quota > period * MAX_CORES:
+        raise ValueError(f"Kernel CPU quota exceeds {MAX_CORES} cores")
     if burst_text.strip() != "0":
         raise ValueError("Kernel CPU burst must be zero")
     return {"quota_usec": quota, "period_usec": period, "burst_usec": 0}
