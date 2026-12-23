@@ -231,3 +231,48 @@ fn no_solid_of_a_steep_kerb_is_a_step() {
         assert!(over < KERB_M + 2.0 * KERB_PLAY_M, "{over} at {low}");
     }
 }
+
+/// Each stone lies on the ground under it, and the next one would begin higher or lower.
+/// Along the city their copings and rails are one line, up to where a parapet ends.
+#[test]
+fn copings_and_rails_run_on_from_stone_to_stone() {
+    let houses = houses(&crate::city::plan::load());
+    let terrain = terrain::Terrain::new(terrain::Profile::City).unwrap();
+    let ground = |at: Vec2| terrain.sample(at.as_dvec2().to_array()).unwrap()[0] as f32;
+    let town = Town::new(&houses, &ground).with(terrain::stairs(), terrain::shoulders());
+    let walls = walls(terrain::walls(), &houses);
+    let legs: Vec<Vec<Leg>> = walls.iter().map(TerraceWall::legs).collect();
+    let steps = |pieces: &[Vec<Piece>]| {
+        let (mut seen, mut steps) = (0, 0);
+        for pair in pieces.iter().flat_map(|pieces| pieces.windows(2)) {
+            let [a, b] = [&pair[0], &pair[1]];
+            if a.edge == b.edge && !a.apart(b) {
+                let coping = (a.coping()[1] - b.coping()[0]).abs();
+                let top = (a.top[1] - b.top[0]).abs();
+                seen += 1;
+                steps += usize::from(coping.max(top) > 0.02);
+            }
+        }
+        [seen, steps]
+    };
+    let measured = measure(&walls, &legs, &town).into_iter();
+    let mut pieces: Vec<Vec<Piece>> = measured.map(|(pieces, _)| pieces).collect();
+    let before = steps(&pieces);
+    let tops = pieces.clone();
+    for (pieces, legs) in pieces.iter_mut().zip(&legs) {
+        even(pieces, legs);
+    }
+    let after = steps(&pieces);
+    eprintln!("TERRACE_JOINTS before={before:?} after={after:?}");
+    assert!(before[1] > 500, "{before:?}");
+    assert_eq!(after, [before[0], 0]);
+    // None has got lower, nor much higher.
+    for (old, new) in tops.iter().flatten().zip(pieces.iter().flatten()) {
+        for (old, new) in old.top.into_iter().zip(new.top) {
+            assert!(
+                (0.0..JUMP_M + FILL_M + 0.001).contains(&(new - old)),
+                "{old} {new}"
+            );
+        }
+    }
+}
