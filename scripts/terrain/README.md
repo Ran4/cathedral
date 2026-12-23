@@ -102,7 +102,8 @@ The streets of this city come last of all. Begin where the change is.
    that are as good, so do it only if you no longer trust the table.
 8. `buttresses.tsv` and `stair_rails.tsv`, the corners in plan of what the builder of the
    walls, `src/city/terrace_wall`, sets beside them and on the stairs. No script here makes
-   them and no test compares them with the builder, so look at them after any change to a
-   wall or a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
+   them. The test `the_table_of_the_paths_has_the_buttresses_that_stand` compares the first
+   with the builder and nothing compares the second, so look at that one after any change
+   to a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
    purpose: it stands beside the treads and takes no room on them.
 9. `bake_terrace_navigation.py`.
