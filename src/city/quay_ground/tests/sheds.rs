@@ -30,10 +30,18 @@ fn original_boxes_and_local_mooring_posts_stay_with_their_own_deck() {
                 .fold(0.355_f32, f32::max);
             assert_eq!(shed.top_y, seat + 8.5);
             assert_eq!(shed.bottom_y, -2.175);
-            // The four slopes of its roof meet over the middle of it.
-            let apex = [-397.6, seat + 7.3 + 1.5, z];
-            let roofs = &s.quay.batches.terracotta.positions;
-            assert_eq!(roofs.iter().filter(|p| **p == apex).count(), 4);
+            // Its roof as it is drawn, clear of the eaves of its neighbours.
+            let roofs = s.quay.batches.terracotta.positions.iter();
+            let roof: Vec<_> = roofs.filter(|p| (p[2] - z).abs() < 17.).collect();
+            let ends = |k: usize| {
+                let along = roof.iter().map(|p| f64::from(p[k]));
+                let low = along.clone().fold(f64::INFINITY, f64::min);
+                [low, along.fold(f64::NEG_INFINITY, f64::max)]
+            };
+            close(ends(0).iter().sum::<f64>() / 2., -397.6);
+            let [eaves, top] = ends(1).map(|y| y - f64::from(seat));
+            close(eaves, 5.8);
+            close(top, 8.8);
             assert!(s.surface.point_on(LAND, [-397.6, f64::from(z)]).is_none());
             if model == Model::Flat {
                 assert_eq!(seat, 0.355);
