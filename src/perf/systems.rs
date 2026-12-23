@@ -83,7 +83,14 @@ fn methods(system: &ScheduleSystem) -> usize {
     methods
 }
 
-pub(super) struct Costs(Vec<Arc<Cost>>);
+/// Wall clock and processor in nanoseconds, and the number of runs.
+type Spent = [u64; 3];
+
+pub(super) struct Costs {
+    systems: Vec<Arc<Cost>>,
+    /// Of each system since the last window: in all frames, and in the slow ones.
+    spent: Vec<[Spent; 2]>,
+}
 
 /// Put every system in its shell. A schedule that has run before is left alone, since its
 /// systems know the world already and the shell would have to learn it again.
@@ -120,7 +127,11 @@ pub(super) fn time_each(app: &mut App) -> Costs {
             costs.push(cost);
         }
     }
-    Costs(costs)
+    let spent = vec![[[0; 3]; 2]; costs.len()];
+    Costs {
+        systems: costs,
+        spent,
+    }
 }
 
 impl Costs {
@@ -128,21 +139,44 @@ impl Costs {
     /// known name says where in memory the program lies.
     pub(super) fn table(&self) -> Value {
         let known: fn(&mut App) -> Costs = time_each;
-        let rows = self.0.iter().map(
+        let rows = self.systems.iter().map(
             |cost| json!({"schedule": cost.schedule, "place": cost.place, "methods": cost.methods}),
         );
         json!({"time_each": known as usize, "systems": rows.collect::<Vec<_>>()})
     }
 
+    /// Leave out what they have done so far.
+    pub(super) fn forget(&mut self) {
+        self.end_frame(false);
+        self.spent.fill([[0; 3]; 2]);
+    }
+
+    /// Put what each has done in this frame with that of the others.
+    pub(super) fn end_frame(&mut self, slow: bool) {
+        for (cost, [all, slowly]) in self.systems.iter().zip(&mut self.spent) {
+            let frame = [&cost.wall_ns, &cost.cpu_ns, &cost.runs];
+            for (part, total) in frame.into_iter().enumerate() {
+                let spent = total.swap(0, Ordering::Relaxed);
+                all[part] += spent;
+                if slow {
+                    slowly[part] += spent;
+                }
+            }
+        }
+    }
+
     /// Everyone who has run since the last time, as [number, wall ms, processor ms, runs],
-    /// each for a frame.
-    pub(super) fn take(&self, frames: f64) -> Value {
-        let rows = self.0.iter().enumerate().filter_map(|(number, cost)| {
-            let [wall, cpu, runs] = [&cost.wall_ns, &cost.cpu_ns, &cost.runs]
-                .map(|total| total.swap(0, Ordering::Relaxed) as f64 / frames);
-            (runs > 0.).then(|| json!([number, wall / 1e6, cpu / 1e6, runs]))
-        });
-        Value::from(rows.collect::<Vec<_>>())
+    /// each for a frame. First of all frames, then of the slow ones, so many of each.
+    pub(super) fn take(&mut self, frames: [f64; 2]) -> [Value; 2] {
+        let spent = std::mem::take(&mut self.spent);
+        self.spent = vec![[[0; 3]; 2]; spent.len()];
+        [0, 1].map(|kind| {
+            let rows = spent.iter().enumerate().filter_map(|(number, spent)| {
+                let [wall, cpu, runs] = spent[kind].map(|total| total as f64 / frames[kind]);
+                (runs > 0.).then(|| json!([number, wall / 1e6, cpu / 1e6, runs]))
+            });
+            Value::from(rows.collect::<Vec<_>>())
+        })
     }
 }
 
@@ -177,14 +211,14 @@ mod tests {
     }
 
     fn of_update(costs: &Costs) -> Vec<&Arc<Cost>> {
-        let costs = costs.0.iter();
+        let costs = costs.systems.iter();
         costs.filter(|cost| cost.schedule == "Update").collect()
     }
 
     #[test]
     fn a_timed_system_does_its_work_in_its_order() {
         let mut app = town();
-        let costs = time_each(&mut app);
+        let mut costs = time_each(&mut app);
         app.update();
         app.update();
         // What a system has asked for is done before the next, shell or no shell.
@@ -202,17 +236,27 @@ mod tests {
         // Two types have two names.
         assert_ne!(update[0].methods, update[1].methods);
 
-        let rows = costs.take(2.);
-        let first = rows.as_array().unwrap().iter().find(|row| {
-            let number = row[0].as_u64().unwrap() as usize;
-            Arc::ptr_eq(&costs.0[number], update[0])
-        });
-        assert_eq!(first.unwrap()[3], 1.);
-        assert_eq!(costs.take(2.), json!([]));
-        assert_eq!(
-            costs.table()["systems"].as_array().unwrap().len(),
-            costs.0.len()
-        );
+        let (first, all) = (update[0].clone(), costs.systems.len());
+        let number = costs.systems.iter().position(|c| Arc::ptr_eq(c, &first));
+        // Both runs were in one slow frame, and then there is a quick one with none.
+        costs.end_frame(true);
+        costs.end_frame(false);
+        for (rows, wanted) in costs.take([2., 1.]).iter().zip([1., 2.]) {
+            let mut rows = rows.as_array().unwrap().iter();
+            let row = rows.find(|row| row[0] == json!(number.unwrap()));
+            assert_eq!(row.unwrap()[3], wanted);
+        }
+        assert_eq!(costs.take([2., 1.]), [json!([]), json!([])]);
+
+        // What is quick is not told of the slow ones, and nothing is told of the start.
+        app.update();
+        costs.end_frame(false);
+        let [some, none] = costs.take([1.; 2]);
+        assert!(!some.as_array().unwrap().is_empty() && none == json!([]));
+        app.update();
+        costs.forget();
+        assert_eq!(costs.take([1.; 2]), [json!([]), json!([])]);
+        assert_eq!(costs.table()["systems"].as_array().unwrap().len(), all);
     }
 
     #[test]

@@ -214,6 +214,9 @@ struct PerfRecorder {
     total_ecs_ms: f32,
     peak_ecs_ms: f32,
     spike_ecs_ms: f32,
+    /// What the frame before this one spent, by probe and in all. See [`record_frame`].
+    last_probes: [(f32, u64); Probe::COUNT],
+    last_ecs_ms: f32,
 }
 
 impl PerfRecorder {
@@ -232,6 +235,8 @@ impl PerfRecorder {
             total_ecs_ms: 0.0,
             peak_ecs_ms: 0.0,
             spike_ecs_ms: 0.0,
+            last_probes: [(0.0, 0); Probe::COUNT],
+            last_ecs_ms: 0.0,
         }
     }
 }
@@ -306,6 +311,11 @@ fn record_frame(
         recorder.total_ms[slot] += ms;
         recorder.peak_ms[slot] = recorder.peak_ms[slot].max(ms);
     }
+    // The delta runs from the start of the last frame to the start of this one, so
+    // it is the last frame's work that it was spent on. Measured on the terraced
+    // city: a frame's length follows the work before it (r = 0.8), not its own.
+    let per_probe = std::mem::replace(&mut recorder.last_probes, per_probe);
+    let ecs_ms = std::mem::replace(&mut recorder.last_ecs_ms, ecs_ms);
     if frame_ms > SPIKE_MS {
         recorder.spike_frames += 1;
         recorder.spike_ecs_ms += ecs_ms;
