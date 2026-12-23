@@ -6819,16 +6819,15 @@ fn a_road_members_errand_arrives_with_a_percept_and_a_nudge() {
 }
 
 /// A wagon goes where its merchant goes, and it cannot take the steps up to the Gradine, nor
-/// come home from the Reed Postern without any, or from where he would stop for Tenterhook
-/// Lane. Such an errand ends as it begins, and he is told why. His team is owed at a stand.
+/// come home from the Reed Postern without any, or from the Shambles. Such an errand ends as
+/// it begins, and he is told why. His team is owed at a stand.
 #[test]
 fn a_merchants_errand_by_way_of_steps_ends_at_once() {
     let nav = NavData::terraced().expect("the streets of the terraces");
     let at = |name| nav.node_point(nav.place(name).expect("baked").node);
-    let by_the_drapers = Vec3::new(103.2, WALK_Y, 209.0);
     errand_refused(&nav, ("rbrde", 2), at("The Wickmarket"), "The Gradine");
     errand_refused(&nav, ("rbrde", 2), at("The Old Sluice"), "The Reed Postern");
-    errand_refused(&nav, ("rlant", 5), by_the_drapers, "Tenterhook Lane");
+    errand_refused(&nav, ("rlant", 5), at("Seven Lofts"), "The Shambles");
 }
 
 fn errand_refused(nav: &NavData, (merchant, day): (&str, i64), from: Vec3, to: &str) {
