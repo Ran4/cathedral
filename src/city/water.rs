@@ -1881,13 +1881,16 @@ fn catch_roof(
         }
     }
 
-    // The roof falls toward the cistern, so its water runs to the settling box.
+    // The roof is low on the side away from the cistern. The pictures of tile and slate have
+    // the lower edge of each tile at the higher V, on the +Z side of the cube.
     spawn_mesh_named(
         commands,
         &meshes.cube,
         tiles,
         Transform::from_translation(base + Vec3::new(0.0, eave + 0.45, 0.0))
-            .with_rotation(Quat::from_rotation_x(-0.22))
+            .with_rotation(
+                Quat::from_rotation_x(-0.22) * Quat::from_rotation_y(std::f32::consts::PI),
+            )
             .with_scale(Vec3::new(size.x, 0.16, size.y)),
         format!("{name}: the catch roof"),
     );
