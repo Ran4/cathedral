@@ -132,6 +132,57 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(stuck.is_empty(), "{stuck:?}");
 }
 
+/// Six masons who know one another work at the same square. In the level city they all come
+/// to the street node in its middle, and nobody leaves it while a friend is there.
+#[test]
+fn nobody_stands_in_anybody_on_a_square_of_the_terraced_city() {
+    let clock = clock_on(Office::Dayspring, 1);
+    let ids: Vec<_> = (0..6)
+        .map(|n| ActorId::from_raw(format!("mson{n}")))
+        .collect();
+    let half_seconds_together = |nav: &NavData| {
+        let square = nav.node_point(nav.place("Coswald's Yard").unwrap().node);
+        let nodes = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
+        let starts = nodes.filter(|at| (20.0..60.0).contains(&at.distance(square)));
+        let mut world = base_world();
+        for (id, at) in ids.iter().zip(starts) {
+            let mason = person(id.as_str(), at, Some("mason"), Significance::Ambient);
+            world.add_character(mason);
+        }
+        let mut round = Round::new();
+        round.seed(&mut world, nav, 0.0, &clock);
+        for id in &ids {
+            let mason = round.people.get_mut(id).unwrap();
+            let work = leg(Office::Kindling, "Coswald's Yard", None);
+            mason.legs = vec![RoundLeg { at: square, ..work }];
+            mason.source = None;
+            let known = ids.iter().cloned().collect();
+            world.characters.get_mut(id).unwrap().state.knows = known;
+        }
+
+        let mut together = 0;
+        for step in 1..=600 {
+            for id in &ids {
+                // Nobody goes for food or water.
+                world.characters.get_mut(id).unwrap().state.needs = Default::default();
+            }
+            let now = f64::from(step) * 0.5;
+            beat(&mut round, &mut world, nav, &clock, now, 0.5);
+            let masons = ids.iter().map(|id| &world.characters[id]);
+            let stand = masons.filter(|mason| !mason.is_walking());
+            let stand: Vec<Vec3> = stand.map(|mason| mason.position_m()).collect();
+            for (k, a) in stand.iter().enumerate().filter(|_| step > 300) {
+                together += stand[..k].iter().filter(|b| a.distance(**b) < 0.4).count();
+            }
+        }
+        together
+    };
+    let city = half_seconds_together(&NavData::terraced().unwrap());
+    let level = half_seconds_together(&nav());
+    eprintln!("CITY_TOGETHER terraced={city} level={level}");
+    assert!(city <= 60 && level >= 1500, "{city} {level}");
+}
+
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
 /// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
 mod slow {

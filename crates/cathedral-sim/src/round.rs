@@ -155,6 +155,11 @@ const CROWD_LEG_LAG_MAX_SHARE: f64 = 0.25;
 /// that matters to the pump.
 const WANDER_ATTEMPTS: u64 = 4;
 const CROWD_WANDER_ATTEMPTS: u64 = 8;
+/// In the terraced city everybody has a place of their own this near a post, well inside
+/// [`ROUND_ARRIVE_RADIUS_M`], and nobody sets out for one nearer than the second to
+/// somebody else.
+const OWN_PLACE_M: f64 = 5.0;
+const ELBOW_ROOM_M: f64 = 0.6;
 /// Census: how close counts as "at your post" / "at home".
 ///
 /// For a generated citizen this is a *floor*, not the reach — see
@@ -9163,7 +9168,12 @@ fn decide_with_clock(
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
     let local = |target| space.filter(|s| s.near(position) || s.near(target));
-    let allowed = |target| local(target).is_none_or(|s| s.allows(nav, position, target));
+    let apart = round.stands_apart(world, nav, id);
+    let allowed = |target| {
+        let near = || world.characters_within_refs(target, ELBOW_ROOM_M, Some(id));
+        let open = |s: hangman::Space| s.allows(nav, position, target);
+        local(target).is_none_or(open) && (!apart || near().is_empty())
+    };
     let wander = |target| {
         if local(target).is_some() {
             Decision::LocalWander(target)
@@ -9324,7 +9334,10 @@ fn apply_decision(
             {
                 route_path_to_point(nav, id, position, target)
             } else {
-                route_path(nav, id, position, target)
+                round
+                    .own_place(world, nav, id, target)
+                    .and_then(|place| route_path_to_point(nav, id, position, place))
+                    .or_else(|| route_path(nav, id, position, target))
             };
             if let Some(path) = path {
                 set_route(world, id, path);
@@ -9419,6 +9432,11 @@ fn apply_decision(
             let local = matches!(decision, Decision::LocalWander(_));
             let path = if local {
                 (!planar_close(position, target)).then(|| vec![target])
+            } else if round.stands_apart(world, nav, id) {
+                let there = planar_close(position, target);
+                (!there)
+                    .then(|| route_path_to_point(nav, id, position, target))
+                    .flatten()
             } else {
                 route_path(nav, id, position, target)
             };
@@ -9668,6 +9686,35 @@ fn drift_target(base: Vec3, position: Vec3, friend: Vec3, leash_m: f64) -> Vec3 
         position
     };
     clamp_to_leash(base, target, leash_m)
+}
+
+impl Round {
+    /// A walk to a post or about it ends on the street node nearest that, and so does
+    /// everybody else's: at Coswald's Yard there are two for the whole square. In the
+    /// terraced city it goes on to the place itself. Whoever keeps a stall stays as near to
+    /// it as in the level city, and so do the watch, who keep a cell from no farther away
+    /// than [`crate::custody::STATION_ARRIVE_RADIUS_M`].
+    fn stands_apart(&self, world: &World, nav: &NavData, id: &ActorId) -> bool {
+        let keeps = |stall: &FoodStall| stall.vendor.as_ref() == Some(id);
+        let watch = || crate::notices::is_law(&world.characters[id]);
+        nav.is_terraced() && !self.stalls.iter().any(keeps) && !watch()
+    }
+
+    /// Where `id` stands in the terraced city when their round takes them to `at`, the
+    /// same every day. `None` if `at` is not one of the named places of the city, or if no
+    /// open ground was found there.
+    fn own_place(&self, world: &World, nav: &NavData, id: &ActorId, at: Vec3) -> Option<Vec3> {
+        let person = &self.people[id];
+        let post = person.legs.iter().any(|leg| leg.at == at && !leg.is_home);
+        let mut places = nav.places().iter();
+        let named = post && places.any(|place| nav.node_point(place.node) == at);
+        if !named || !self.stands_apart(world, nav, id) {
+            return None;
+        }
+        let near = person.leash_m.min(OWN_PLACE_M);
+        let clear = |place| hangman::leaves_room(place) && nav.segment_walkable_exact(at, place);
+        wander_target(nav, id, 0, at, near, CROWD_WANDER_ATTEMPTS, clear)
+    }
 }
 
 /// A deterministic walkable point within `leash_m` of base, or `None` if a few
