@@ -538,11 +538,13 @@ fn the_stone_of_the_cut_follows_the_street() {
         };
         let stone = cut::cut_stone(&plan, &ground, &street);
 
-        // The kerb keeps its height and its seat, whatever the bank does.
+        // The kerb keeps its seat, and none of its tops is below the street, however far
+        // the bank comes down.
         for &[x, y, z] in &stone.kerbstones.positions {
             let line = if x < -213.5 { -218.5 } else { -208.5 };
             let above = y - street(Vec2::new(line, z));
-            assert!((-0.421..0.38).contains(&above), "{above} at {x} {z}");
+            let seat = (-0.421..-0.419).contains(&above);
+            assert!(seat || (0.03..0.38).contains(&above), "{above} at {x} {z}");
         }
         // Flags lie three centimetres over the bank, everywhere.
         let mut tops = 0;
@@ -598,7 +600,7 @@ fn the_stone_of_the_cut_follows_the_street() {
                 let bank = behind(line, z);
                 let under = bank - above;
                 assert!((0.0095..0.0255).contains(&under), "{under} at {line} {z}");
-                whole &= bank == CUT_STEP_M;
+                whole &= above > 0.22;
                 lowest = lowest.min(above);
             }
             full += if whole { max.z - min.z } else { 0.0 };

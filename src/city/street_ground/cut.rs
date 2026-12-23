@@ -12,9 +12,9 @@ use bevy::prelude::*;
 
 use crate::city::{
     CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_CENTRE_X, CUT_KERB_SEAT_M,
-    CUT_MARGIN_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M,
-    CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, FLOOR_TEXTURE_SPAN_METERS, MeshData,
-    add_bollard, add_cellar_hatch, add_cellar_vent, add_dressed_stone, add_kerb_break,
+    CUT_MARGIN_Y, CUT_MARKER_TOP_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z,
+    CUT_RISER_TOP_M, CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, FLOOR_TEXTURE_SPAN_METERS,
+    MeshData, add_bollard, add_cellar_hatch, add_cellar_vent, add_dressed_stone, add_kerb_break,
     add_kerb_marking, add_kerbstone_run, add_margin_slab, add_water_stair, cut_margin_strips,
     cut_stair_half_head, cut_stair_seed, spawn_batch,
 };
@@ -136,12 +136,13 @@ impl Place<'_> {
 
     /// Where a point of the kerb is to be that is made for a level street. Its seat stays.
     fn on_kerb(&self, run: CutKerbRun, p: Vec3) -> f32 {
-        let sunk = if p.y > 0.0 {
-            self.sunk(run.bank, p.z)
+        let y = if p.y > 0.0 {
+            // A stone that dips as it is would end below the street. It ends flush.
+            (p.y - self.sunk(run.bank, p.z)).max(CUT_MARKER_TOP_Y)
         } else {
-            0.0
+            p.y
         };
-        p.y + self.street(run.x, p.z) - sunk
+        y + self.street(run.x, p.z)
     }
 
     /// Lowest under a footprint with this centre and these half sizes.
