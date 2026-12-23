@@ -1,4 +1,5 @@
-Status: 2026-12-23 · Utsidan finns i develop (`83785cc`), i båda städerna. Insidan är skriven men inte byggd.
+Status: 2026-12-23 · Utsidan finns i develop (`83785cc`), i båda städerna. Insidan är under arbete på grenen
+`vertical/t8-katedral`: koden finns där men är inte kompilerad, inte provad och inte i develop.
 
 # Katedralen (The Lanthorn)
 
@@ -16,6 +17,14 @@ Förlaga: `lore/inspiration_images/places/the_lanthorn/the_lanthorn_001.png` (ut
 - Norrtornet är ofärdigt med ställningar. Korparna och Tobin bor kvar där.
 - Gångnätet är fryst. Pelare och bänkar flyttas, inte noderna.
 - Högst 0,5 ms mer per bildruta. Utsidan mättes till 0,3–0,4 ms på grafikkortet.
+
+## Var arbetet ligger
+
+- Gren `vertical/t8-katedral`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t8-katedral`.
+- Rummet: `src/city/cathedral/inside.rs` och `vault.rs`. Glas och ljus: `src/scene/nave/stains.rs` och
+  `candles.rs`.
+- Förhandsbilder ur Blender: `~/tmp/cathedralbevy/visning/katedral/2026-12-23/insidan-forhandsbilder`.
+- Kvar för insidan: kompilera, prov, bilder i spelet, kontroll att gångnätet går fritt, mätning av farten.
 
 ## Delar
 
