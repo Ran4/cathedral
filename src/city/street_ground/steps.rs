@@ -805,9 +805,21 @@ fn shoulder(
     let spots = spots.filter(|&(_, p)| {
         !walls.iter().any(|wall| within(wall, p)) && !stairs().iter().any(|stair| stair.holds(p))
     });
-    let low = spots.map(|(s, p)| ground(p) + PROUD_M + LEVEL_M * 0.5 - table(s));
-    let lift = low.fold(0.0, f32::max);
-    let top = |s: f64| table(s) + lift;
+    // Another row can go on right where this one ends.
+    let mut others = shoulders().iter();
+    let goes_on = others.any(|next| [next.outline[0], next.outline[3]] == [b, c]);
+    // There it is as high as the table says again, for the other to meet it.
+    let left = |s: f64| {
+        if goes_on {
+            (1.0 - s / long) as f32
+        } else {
+            1.0
+        }
+    };
+    let low = spots.map(|(s, p)| (ground(p) + PROUD_M + LEVEL_M * 0.5 - table(s), left(s)));
+    let low = low.filter(|&(need, left)| need > 0.0 && left > 0.0);
+    let lift = low.map(|(need, left)| need / left).fold(0.0, f32::max);
+    let top = |s: f64| table(s) + lift * left(s);
 
     // It goes a little way in over the treads of its stair.
     let middle = |p: Xz, q: Xz| [0, 1].map(|k| (p[k] + q[k]) * 0.5);
@@ -820,9 +832,7 @@ fn shoulder(
     } else {
         &mut out.paving
     };
-    // Another row can go on right where this one ends.
-    let mut others = shoulders().iter();
-    let goes_on = others.any(|next| [next.outline[0], next.outline[3]] == [b, c]);
+    // On to the next row.
     let end = if goes_on {
         long + SUNK_M
     } else {
