@@ -98,8 +98,8 @@ impl Paving {
 }
 
 /// A dark centre, an uneven lip that soaks into the stone and, for the
-/// larger splashes near the well, one small detached bead. Vertex colours
-/// modulate the same translucent water that fills the troughs.
+/// larger splashes near the well, one small detached bead. The vertices only
+/// say how wet it is there, and `wet_ground` has the colour.
 pub(super) fn blot(batch: &mut BatchScratch, drop: &Drop, strength: f32) {
     const EDGE: [Vec2; 8] = [
         vec2(1.20, 0.04),
@@ -118,7 +118,7 @@ pub(super) fn blot(batch: &mut BatchScratch, drop: &Drop, strength: f32) {
         let y = drop.at.y + drop.lean.dot(p - drop.at.xz());
         batch.positions.push([p.x, y, p.y]);
         batch.normals.push(Vec3::Y.to_array());
-        batch.colors.push([0.60, 0.44, 0.51, opacity * strength]);
+        batch.colors.push([1.0, 1.0, 1.0, opacity * strength]);
         batch.uvs.push([0.0; 2]);
     };
     vertex(Vec2::ZERO, 0.98);
