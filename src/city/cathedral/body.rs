@@ -18,7 +18,7 @@ const AISLE_WALL: f32 = 45.;
 /// The west block, from the back to the front.
 pub(super) const BLOCK: Span = [65., 78.];
 const BLOCK_TOP: f32 = 40.3;
-/// The side aisle has a flat roof of lead here, for the feet of the scaffold.
+/// The north aisle has a flat roof of lead from here on, for the feet of the scaffold.
 const TERRACE_Z: f32 = 62.;
 /// Where the high walls run into the drum.
 const DRUM_Z: f32 = -7.;
@@ -249,8 +249,10 @@ fn roofs(b: &mut Works, side: f32) {
             vec3(side * rise, reach, 0.),
         );
     }
+    // To the south there is no scaffold, and the leaning roof goes on to the tower.
+    let end = if side < 0. { BLOCK[0] } else { TERRACE_Z };
     let (eaves, run, rise) = (AISLE_WALL + 0.3, AISLE_WALL + 0.3 - HIGH_WALL, 8.6);
-    let nave = split([TERRACE_Z, DRUM_Z + 1.], 23.);
+    let nave = split([end, DRUM_Z + 1.], 23.);
     let choir = split([CHOIR[0], AISLES_END], 23.);
     for [z0, z1] in nave.into_iter().chain(choir) {
         sheet(
@@ -276,7 +278,7 @@ fn roofs(b: &mut Works, side: f32) {
         vec2(45.3, 18.2),
     ];
     b.stone.face(
-        points.map(|p| vec3(side * p.x, p.y, TERRACE_Z)),
+        points.map(|p| vec3(side * p.x, p.y, end)),
         Vec3::Z,
         points.map(|p| vec2(p.x, -p.y)),
     );
