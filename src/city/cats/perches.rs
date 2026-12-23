@@ -54,7 +54,8 @@ pub(super) const ROUNDS: [Round; CAT_ROOF_ANCHORS.len()] = [
         day: [
             Step("omb_f0144"),
             Sill("omb_f0136", 0, 0),
-            Cask("omb_f0144", 0, 0.90),
+            // Farther up the oak rail of the terrace stands close beside the house.
+            Cask("omb_f0144", 0, 7.0),
         ],
         awning: "omb_f0437",
         roof: "omb_f0436",
