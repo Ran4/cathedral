@@ -538,11 +538,13 @@ fn the_stone_of_the_cut_follows_the_street() {
         };
         let stone = cut::cut_stone(&plan, &ground, &street);
 
-        // The kerb keeps its height and its seat, whatever the bank does.
+        // The kerb keeps its seat, and none of its tops is below the street, however far
+        // the bank comes down.
         for &[x, y, z] in &stone.kerbstones.positions {
             let line = if x < -213.5 { -218.5 } else { -208.5 };
             let above = y - street(Vec2::new(line, z));
-            assert!((-0.421..0.38).contains(&above), "{above} at {x} {z}");
+            let seat = (-0.421..-0.419).contains(&above);
+            assert!(seat || (0.03..0.38).contains(&above), "{above} at {x} {z}");
         }
         // Flags lie three centimetres over the bank, everywhere.
         let mut tops = 0;
@@ -566,16 +568,46 @@ fn the_stone_of_the_cut_follows_the_street() {
         assert_eq!(posts.len(), 16);
         let count = risers.len() as i32;
         eprintln!("T1B_RISERS rise={rise} boxes={count}");
-        assert!((count - boxes).abs() <= boxes / 50, "{count} boxes");
+        // The bank comes down to the street at an open end of the kerb. The boxes follow
+        // it, and there they are 10 cm long at the least.
+        let behind = |line: f32, z: f32| {
+            let x = if line < -213.5 {
+                line - 0.3
+            } else {
+                line + 0.3
+            };
+            ground.bank_y([x, z].map(f64::from)) as f32
+        };
+        let ends = lines
+            .iter()
+            .flat_map(|run| [run.z0, run.z1].map(|z| (run.x, z)));
+        let open = ends.filter(|&(x, z)| behind(x, z) < CUT_STEP_M).count() as i32;
+        assert!((1..=60).contains(&open), "{open} open ends");
+        assert!(count >= boxes - boxes / 50, "{count} boxes");
+        assert!(
+            count <= boxes + boxes / 50 + open * 28,
+            "{count} boxes, {open} open ends"
+        );
         let long = risers.iter().map(|[min, max]| max.z - min.z).sum::<f32>();
         assert!((long - kerb).abs() < 0.05, "{long} of {kerb} m");
+        let (mut full, mut lowest) = (0.0, f32::MAX);
         for [min, max] in risers {
+            let line = (min.x + max.x) * 0.5;
+            let mut whole = true;
             for t in 0..=4 {
                 let z = min.z + (max.z - min.z) * t as f32 / 4.;
-                let above = max.y - street(Vec2::new((min.x + max.x) * 0.5, z));
-                assert!((0.2245..0.2405).contains(&above), "{above} at {z}");
+                let above = max.y - street(Vec2::new(line, z));
+                let bank = behind(line, z);
+                let under = bank - above;
+                assert!((0.0095..0.0255).contains(&under), "{under} at {line} {z}");
+                whole &= above > 0.22;
+                lowest = lowest.min(above);
             }
+            full += if whole { max.z - min.z } else { 0.0 };
         }
+        eprintln!("T1B_KERB_ENDS rise={rise} open={open} full={full:.1} of {kerb:.1} m");
+        // Some of it is all but level with the street, and most of it nobody steps up.
+        assert!(lowest < 0.1 && full > 0.5 * kerb, "{lowest} {full}");
 
         // No tread is below the ground. In front the bank also falls to both
         // sides of the stair, so a corner of the landing stands the highest.

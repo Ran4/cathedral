@@ -12,9 +12,9 @@ use bevy::prelude::*;
 
 use crate::city::{
     CUT_BANK_TOP_Y, CUT_BOLLARD_Y, CUT_BREAK_RAMP_RUN_M, CUT_CENTRE_X, CUT_KERB_SEAT_M,
-    CUT_MARGIN_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z, CUT_RISER_TOP_M,
-    CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, FLOOR_TEXTURE_SPAN_METERS, MeshData,
-    add_bollard, add_cellar_hatch, add_cellar_vent, add_dressed_stone, add_kerb_break,
+    CUT_MARGIN_Y, CUT_MARKER_TOP_Y, CUT_MOORING_STANDOFF_M, CUT_MOORING_STONE_HALF_Z,
+    CUT_RISER_TOP_M, CUT_STAIR_TREAD_M, CUT_STAIR_TREADS, CityMaterials, FLOOR_TEXTURE_SPAN_METERS,
+    MeshData, add_bollard, add_cellar_hatch, add_cellar_vent, add_dressed_stone, add_kerb_break,
     add_kerb_marking, add_kerbstone_run, add_margin_slab, add_water_stair, cut_margin_strips,
     cut_stair_half_head, cut_stair_seed, spawn_batch,
 };
@@ -26,7 +26,8 @@ use super::*;
 const FLAG_M: f32 = 1.0;
 /// The box that stops a body at the kerb has a level top, a centimetre below
 /// the bank. Its height above the street must stay over the 0.22 m that a
-/// body steps up, so the street may only fall this much along one box.
+/// body steps up, but where the bank itself is lower, so the two may only fall
+/// this much along one box.
 const RISER_FALL_M: f32 = 0.015;
 const RISER_STEP_M: f32 = 0.05;
 const BOLLARD_HALF_M: f32 = 0.21;
@@ -126,6 +127,24 @@ impl Place<'_> {
         self.street(x, z) + self.ground.bank_y([x, z].map(f64::from)) as f32
     }
 
+    /// How far the bank right behind the kerb is below its full height. It comes down to
+    /// the street at every open end, and there the kerb goes down with it.
+    fn sunk(&self, bank: CutBank, z: f32) -> f32 {
+        let behind = bank.kerb_x() + bank.outward() * CUT_KERB_WIDTH_M;
+        CUT_STEP_M - self.ground.bank_y([behind, z].map(f64::from)) as f32
+    }
+
+    /// Where a point of the kerb is to be that is made for a level street. Its seat stays.
+    fn on_kerb(&self, run: CutKerbRun, p: Vec3) -> f32 {
+        let y = if p.y > 0.0 {
+            // A stone that dips as it is would end below the street. It ends flush.
+            (p.y - self.sunk(run.bank, p.z)).max(CUT_MARKER_TOP_Y)
+        } else {
+            p.y
+        };
+        y + self.street(run.x, p.z)
+    }
+
     /// Lowest under a footprint with this centre and these half sizes.
     fn lowest(&self, height: impl Fn(f32, f32) -> f32, at: Vec2, half: Vec2) -> f32 {
         [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
@@ -136,6 +155,7 @@ impl Place<'_> {
 
     fn risers(&self, run: CutKerbRun, solids: &mut Vec<[Vec3; 2]>) {
         let half = CUT_KERB_WIDTH_M * 0.5;
+        let floor = |z: f32| self.street(run.x, z) - self.sunk(run.bank, z);
         let mut add = |z0: f32, z1: f32, y: f32| {
             solids.push([
                 Vec3::new(run.x - half, y, z0),
@@ -144,7 +164,7 @@ impl Place<'_> {
         };
         let n = ((run.z1 - run.z0) / RISER_STEP_M).ceil().max(1.0) as usize;
         let mut from = run.z0;
-        let mut last = (run.z0, self.street(run.x, run.z0));
+        let mut last = (run.z0, floor(run.z0));
         let (mut lo, mut hi) = (last.1, last.1);
         for i in 1..=n {
             let z = if i == n {
@@ -152,7 +172,7 @@ impl Place<'_> {
             } else {
                 run.z0 + RISER_STEP_M * i as f32
             };
-            let y = self.street(run.x, z);
+            let y = floor(z);
             if hi.max(y) - lo.min(y) > RISER_FALL_M {
                 add(from, last.0, lo);
                 from = last.0;
@@ -263,7 +283,7 @@ impl Place<'_> {
                 add_dressed_stone(stone, Vec3::new(run.x, (top + bottom) * 0.5, z), half);
                 stone.reset_brush();
             },
-            |p| p.y + self.street(run.x, p.z),
+            |p| self.on_kerb(run, p),
         );
     }
 
@@ -394,18 +414,17 @@ pub(super) fn cut_stone(
     let mut stone = CutStone::default();
     let closed = terraces::kerb(&ground.shut);
     for run in cut_kerb_plan(plan).into_iter().chain(closed) {
-        let along = |p: Vec3| p.y + place.street(run.x, p.z);
         if run.laid {
             moved(
                 [&mut stone.kerbstones],
                 |[stone]| add_kerbstone_run(stone, run),
-                along,
+                |p| place.on_kerb(run, p),
             );
         } else {
             moved(
                 [&mut stone.markings],
                 |[stone]| add_kerb_marking(stone, run),
-                along,
+                |p| p.y + place.street(run.x, p.z),
             );
         }
     }

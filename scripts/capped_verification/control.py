@@ -24,6 +24,10 @@ CGROUP = Path('/sys/fs/cgroup/system.slice/cathedral-alibi-build.service')
 PROPERTIES = ('LoadState', 'ActiveState', 'SubState', 'MainPID', 'ControlGroup',
               'Job', 'ExecMainStartTimestampMonotonic', 'ExecMainExitTimestampMonotonic',
               'ExecMainStatus', 'Result', 'InvocationID', 'Nice')
+# The rates of cathedral-alibi-build-quota.timer (08:30 and 00:00), and the
+# unit's own 40% of one core, which holds until the timer has set one.
+QUOTAS = (800000, 1600000, 40000)
+PERIOD = 100000
 DEADLINE = None
 
 
@@ -69,8 +73,8 @@ def verify_running(state):
         raise ValueError('Worker is not stably running')
     if state.get('ControlGroup') != '/system.slice/cathedral-alibi-build.service':
         raise ValueError('Unexpected worker cgroup')
-    if (CGROUP / 'cpu.max').read_text().split() != ['40000', '100000']:
-        raise ValueError('Worker does not have the exact 40% CPU quota')
+    if (CGROUP / 'cpu.max').read_text().split() not in [[str(quota), str(PERIOD)] for quota in QUOTAS]:
+        raise ValueError('Worker does not have one of the agreed CPU quotas')
     if (CGROUP / 'cpu.max.burst').read_text().strip() != '0':
         raise ValueError('Worker CPU burst is not zero')
     if int(state['MainPID']) <= 0:
@@ -110,8 +114,9 @@ def started_receipt(state):
             continue
         if isinstance(entry, dict) and entry.get('event') == 'worker_started':
             expected_worker = hashlib.sha256((ROOT / 'scripts/capped_verification/worker.py').read_bytes()).hexdigest()
-            return (entry.get('cap') == {'cgroup': '/system.slice/cathedral-alibi-build.service',
-                                        'quota_usec': 40000, 'period_usec': 100000, 'burst_usec': 0}
+            return (entry.get('cap') in [{'cgroup': '/system.slice/cathedral-alibi-build.service',
+                                         'quota_usec': quota, 'period_usec': PERIOD, 'burst_usec': 0}
+                                        for quota in QUOTAS]
                     and entry.get('nice') == 15
                     and entry.get('worker_sha256') == expected_worker)
     return False

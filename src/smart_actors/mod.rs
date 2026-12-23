@@ -31,6 +31,7 @@ mod inventory_ui;
 mod journal_ui;
 mod lamps;
 mod microphone;
+mod name_sight;
 mod pigeons;
 mod sound;
 mod speech;

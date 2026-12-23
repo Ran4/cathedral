@@ -2001,7 +2001,13 @@ pub(crate) struct ReflexState {
 impl ReflexState {
     /// Records one presented line: the speaker talks until the bubble
     /// formula's deadline (a follow-up line extends it), at `partner`.
-    fn note_speech(&mut self, speaker: ActorId, partner: Option<ActorId>, text: &str, now: f64) {
+    pub(super) fn note_speech(
+        &mut self,
+        speaker: ActorId,
+        partner: Option<ActorId>,
+        text: &str,
+        now: f64,
+    ) {
         let until = now + f64::from(super::speech::speech_text_seconds(text));
         self.talkers.insert(speaker, TalkEntry { until, partner });
     }
@@ -2028,6 +2034,26 @@ impl ReflexState {
     /// Is this actor's talk deadline still open?
     fn is_talking(&self, id: &ActorId, now: f64) -> bool {
         self.talkers.get(id).is_some_and(|entry| entry.until > now)
+    }
+
+    /// Is this actor saying something to the player, or the player to them? What the
+    /// player says is for whoever they have in `focus`, and in a talk that goes on
+    /// `already`, what is said to nobody by name is part of it.
+    pub(super) fn talks_with_player(
+        &self,
+        id: &ActorId,
+        focus: bool,
+        already: bool,
+        now: f64,
+    ) -> bool {
+        self.talkers.iter().any(|(speaker, line)| {
+            let to_player = match &line.partner {
+                Some(partner) => partner.0 == super::PLAYER_ID,
+                None => already,
+            };
+            line.until > now
+                && (speaker == id && to_player || focus && speaker.0 == super::PLAYER_ID)
+        })
     }
 
     /// Every actor id a gaze this frame may need a live position for: the

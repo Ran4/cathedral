@@ -256,6 +256,9 @@ struct CityMaterials {
     canvas: Handle<StandardMaterial>,
     stall_goods: Handle<StandardMaterial>,
     water: Handle<StandardMaterial>,
+    /// The Serle where it has a bed and piles to hide. The ink and the shade in corners
+    /// are drawn from what lies behind clear water, and showed the piles in pale outline.
+    river: Handle<StandardMaterial>,
     /// The wet lining you see when you lean over a curb.
     well_shaft: Handle<StandardMaterial>,
     /// Water at the bottom of a shaft or behind a draw hatch: the same stuff as
@@ -946,6 +949,13 @@ fn create_materials(
             perceptual_roughness: 0.2,
             reflectance: 0.62,
             alpha_mode: AlphaMode::Blend,
+            ..default()
+        }),
+        river: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.12, 0.27, 0.30),
+            metallic: 0.05,
+            perceptual_roughness: 0.2,
+            reflectance: 0.62,
             ..default()
         }),
         well_shaft: materials.add(StandardMaterial {
@@ -3234,6 +3244,7 @@ fn build_fixtures(
                 position,
                 Vec2::from_array(fixture.size),
                 angle,
+                trial.is_some(),
             ),
             "stone" => {
                 spawn_mesh_named(
@@ -5775,6 +5786,11 @@ fn cut_stair_ground(u: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// The margin of the level city, for the rain. That is made before the city is built.
+pub(crate) fn cut_margin() -> CutMarginProfile {
+    cut_margin_profile(&plan::load())
 }
 
 /// Build the profile the same way the renderer builds the street, so the two

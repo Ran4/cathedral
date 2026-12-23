@@ -145,6 +145,9 @@ class ControlTests(unittest.TestCase):
                 control.verify_running(dict(ACTIVE, Nice='0'))
             with patch.object(control.os, 'getpriority', side_effect=ProcessLookupError):
                 control.verify_running(ACTIVE)  # Host PID inaccessible to client.
+            for quota in (800000, 1600000):  # day and night
+                (group / 'cpu.max').write_text(f'{quota} 100000\n')
+                control.verify_running(ACTIVE)
             (group / 'cpu.max').write_text('40001 100000\n')
             with self.assertRaisesRegex(ValueError, 'quota'):
                 control.verify_running(ACTIVE)

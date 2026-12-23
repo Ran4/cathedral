@@ -3,9 +3,11 @@
 Runs reviewed `<dir>/owner/run_capped.py` runners sequentially in one
 long-lived system service. The fixed `cathedral-alibi-build` unit name excludes
 overlap with the earlier one-shot service. All descendants run as `ran:ran` and
-share **40% of one CPU core**, a 100 ms quota period, nice 15, and idle I/O.
+share **8 of 20 threads (16 from 00:00 to 08:30)**, a 100 ms quota period, nice 15,
+and idle I/O. `set_quota.sh` sets this up; without it the unit's own 40% of one
+core holds.
 The launcher uses the predecessor's systemd249-compatible properties. The worker
-requires real cgroup-v2 `cpu.max <= 0.4` and `cpu.max.burst == 0` at startup and
+requires real cgroup-v2 `cpu.max <= 16` and `cpu.max.burst == 0` at startup and
 before every job; unavailable controls fail closed. It never launches the game.
 
 Install the reviewed permanent system service and its two fixed lifecycle paths
