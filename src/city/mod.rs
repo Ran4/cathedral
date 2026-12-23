@@ -232,6 +232,9 @@ struct CityMaterials {
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
+    /// The fieldstone of the houses, for the parts of the churches that are boxes and
+    /// have no brush.
+    church_stone: Handle<StandardMaterial>,
     plaster: Handle<StandardMaterial>,
     half_timber: Handle<StandardMaterial>,
     terracotta: Handle<StandardMaterial>,
@@ -762,6 +765,15 @@ fn create_materials(
         0.88,
     );
     let door_timber = home_doors::leaf_material(materials.get(&timber).unwrap());
+    let fieldstone = textured(
+        materials,
+        "textures/ombreval_fieldstone.png",
+        Color::srgb(0.72, 0.69, 0.65),
+        0.91,
+    );
+    let mut church_stone = materials.get(&fieldstone).unwrap().clone();
+    let lighter = church_stone.base_color.to_linear() * HOUSE_STONE;
+    church_stone.base_color = lighter.with_alpha(1.0).into();
     // Clearest within 12 m at alpha 0.06, fully opaque again past
     // 22 m. Even 0.12 veiled the recess in sky sheen at arm's length.
     let glass = WindowGlassExtension {
@@ -811,12 +823,8 @@ fn create_materials(
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
         ),
-        fieldstone: textured(
-            materials,
-            "textures/ombreval_fieldstone.png",
-            Color::srgb(0.72, 0.69, 0.65),
-            0.91,
-        ),
+        fieldstone,
+        church_stone: materials.add(church_stone),
         plaster: textured(
             materials,
             "textures/ombreval_plaster.png",
@@ -1251,8 +1259,8 @@ fn build_buildings(
         }
         // The base is one with the stone above it.
         let stone = match dominant_wall {
-            WallKind::Plaster | WallKind::HalfTimber => house_stone(tint),
-            WallKind::Limestone | WallKind::Fieldstone => tint,
+            WallKind::Limestone => tint,
+            _ => house_stone(tint),
         };
         foot.draw(&mut bases, &openings, stone);
         if building.id == "named_copp_shop" {
@@ -1308,7 +1316,7 @@ fn build_buildings(
             let roof_mesh = roofs.entry(roof_kind).or_default();
             roof_mesh.set_brush(tint);
             let gable_mesh = walls.entry(gable_kind).or_default();
-            gable_mesh.set_brush(tint);
+            gable_mesh.set_brush(wall_tint(gable_kind, tint));
             let (roof_height, ridge) =
                 add_building_roof(roof_mesh, gable_mesh, &roof_polygon, eave_y);
             roofs.entry(roof_kind).or_default().reset_brush();
@@ -1493,13 +1501,20 @@ fn building_tint(building: &Building) -> [f32; 3] {
     [value * warmth, value, value / warmth]
 }
 
-/// Fieldstone gives back 3 % of the light, about as much as coal, and the ground
-/// floors of the city were black in the shade. The stone under plaster or timber
-/// is so much lighter. That makes it as light as the paving, and the joints show.
+/// Fieldstone gives back 3 % of the light, about as much as coal, and what is built of
+/// it was black in the shade. The stone of the houses and the churches is so much
+/// lighter. That makes it as light as the paving, and the joints show.
 const HOUSE_STONE: f32 = 3.5;
 
 fn house_stone(tint: [f32; 3]) -> [f32; 3] {
     tint.map(|channel| channel * HOUSE_STONE)
+}
+
+fn wall_tint(kind: WallKind, tint: [f32; 3]) -> [f32; 3] {
+    match kind {
+        WallKind::Fieldstone => house_stone(tint),
+        _ => tint,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1763,9 +1778,7 @@ fn add_building_walls(
                   top: f32,
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
-        // A house that is stone all the way up keeps its own.
-        let below = kind == WallKind::Fieldstone && dominant != kind;
-        mesh.set_brush(if below { house_stone(tint) } else { tint });
+        mesh.set_brush(wall_tint(kind, tint));
         add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
         mesh.reset_brush();
     };
@@ -1865,14 +1878,14 @@ fn add_jettied_walls(
     openings: &[Vec<FacadeOpening>],
 ) {
     for (index, band) in bands.iter().enumerate() {
-        let (kind, brush) = if index == 0 {
-            (WallKind::Fieldstone, house_stone(tint))
+        let kind = if index == 0 {
+            WallKind::Fieldstone
         } else {
-            (WallKind::Plaster, tint)
+            WallKind::Plaster
         };
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(brush);
+        mesh.set_brush(wall_tint(kind, tint));
         add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
         mesh.reset_brush();
 
@@ -4424,7 +4437,7 @@ fn build_saint_maren_tower(
     spawn_box_named(
         commands,
         meshes,
-        &materials.fieldstone,
+        &materials.church_stone,
         center,
         Vec3::new(8.5, 17.0, 8.5),
         "Saint Maren's modest bell tower",
@@ -4465,7 +4478,7 @@ fn add_open_bell_stage(
             spawn_box_named(
                 commands,
                 meshes,
-                &materials.fieldstone,
+                &materials.church_stone,
                 Vec3::new(
                     center.x + sx * (half_width - post_inset),
                     base_y + stage_height * 0.5,
@@ -4481,7 +4494,7 @@ fn add_open_bell_stage(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             Vec3::new(center.x, base_y + 0.45, center.y + sz * (half_width - 0.35)),
             Vec3::new(half_width * 2.0 - 1.0, 0.9, 0.35),
             format!("{name} bell-stage rail"),
@@ -4491,7 +4504,7 @@ fn add_open_bell_stage(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             Vec3::new(center.x + sx * (half_width - 0.35), base_y + 0.45, center.y),
             Vec3::new(0.35, 0.9, half_width * 2.0 - 1.0),
             format!("{name} bell-stage rail"),
@@ -4540,7 +4553,7 @@ fn build_parish_towers(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             center,
             Vec3::new(6.5, 13.4, 6.5),
             format!("{name} parish tower reserve"),
@@ -4648,7 +4661,7 @@ fn build_charnel_and_ilvane_details(
     spawn_box_named(
         commands,
         meshes,
-        &materials.fieldstone,
+        &materials.church_stone,
         chapel_door,
         Vec3::new(2.6, 3.4, 0.22),
         "Mortared Ilvane Chapel door",
@@ -11313,8 +11326,8 @@ mod tests {
 
     /// The grime is laid on top of the brush, so a wall without it is the brush.
     #[test]
-    fn only_the_stone_under_plaster_and_timber_is_lighter() {
-        let mut under = 0;
+    fn all_fieldstone_of_the_houses_is_lighter() {
+        let mut stone = 0;
         for house in &plan::load().buildings {
             let (base_y, eave_y) = building_verticals(house);
             let dominant = wall_kind(&house.material);
@@ -11345,8 +11358,8 @@ mod tests {
                 ),
             }
             for (kind, mesh) in &walls {
-                let lighter = *kind == WallKind::Fieldstone && dominant != *kind;
-                under += usize::from(lighter);
+                let lighter = *kind == WallKind::Fieldstone;
+                stone += usize::from(lighter);
                 let brush = if lighter { 3.5 } else { 1.0 };
                 let vertices = mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors);
                 for ((position, normal), color) in vertices {
@@ -11363,9 +11376,46 @@ mod tests {
                 }
             }
         }
-        // All of plaster or timber but two bridges, the malt-house and the
-        // pawnshop, which stand on other stone or on none.
-        assert_eq!(under, 913);
+        // The ground floor or the plinth of 913 houses, 167 that are stone all the way
+        // up, and eight that belong to the churches.
+        assert_eq!(stone, 913 + 167 + 8);
+    }
+
+    /// They are boxes, with a material and no brush.
+    #[test]
+    fn the_towers_of_the_churches_have_the_stone_of_the_houses() {
+        let mut app = built_terraces();
+        app.update();
+        let mut named = app
+            .world_mut()
+            .query::<(&Name, &MeshMaterial3d<StandardMaterial>)>();
+        let world = app.world();
+        let materials = world.resource::<Assets<StandardMaterial>>();
+        let things = named.iter(world).map(|(name, material)| {
+            let color = materials.get(&material.0).unwrap().base_color;
+            (name.to_string(), color.to_linear().red)
+        });
+        let things = things.collect::<Vec<_>>();
+        let walls = things
+            .iter()
+            .find(|(name, _)| name.starts_with("Fieldstone buildings"))
+            .unwrap()
+            .1;
+        let mut parts = 0;
+        for (name, red) in &things {
+            let church = [
+                "modest bell tower",
+                "parish tower reserve",
+                "bell-stage",
+                "Mortared Ilvane Chapel",
+            ];
+            if church.iter().any(|part| name.contains(part)) {
+                assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
+                parts += 1;
+            }
+        }
+        // Five towers with four posts and four rails each, and the chapel's walled door.
+        assert_eq!(parts, 5 * 9 + 1);
     }
 
     /// The highest face of a mesh over a place, if it has one there.
