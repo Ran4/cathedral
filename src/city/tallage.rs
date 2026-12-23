@@ -657,7 +657,8 @@ pub(super) fn build_tallage(
         stable_hash(&house.id),
         tint,
         None,
-        true,
+        // Up to the lowest rail of the shell above.
+        Some(0.01),
     );
 
     // The hoist's beam, and the rope and load that hang from it.
