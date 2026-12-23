@@ -13,6 +13,10 @@ like `areas.json`), never touching the filesystem itself:
 The bake is deterministic: no RNG, sorted iteration, quarter-metre grid. Running
 it twice on the same plan yields byte-identical output (`bake_is_reproducible`).
 
+The places, homes and shelters hold numbers of these nodes, and the streets of the city
+that climbs are made from these. "After a change" in scripts/terrain/README.md has the
+order of the bakes.
+
 Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
 
   * "roads win" is *not* a blind carve. A road cell under a ground-level solid

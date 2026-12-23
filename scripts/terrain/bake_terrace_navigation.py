@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["numba", "numpy", "pillow", "scipy"]
+# requires-python = ">=3.12"
+# dependencies = ["numba==0.68.1", "numpy==2.5.5", "pillow==13.0.0", "scipy==1.18.1"]
 # ///
 """Make the street graph of the terraced city from the graph of the level one.
 

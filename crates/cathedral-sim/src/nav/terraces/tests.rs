@@ -258,3 +258,20 @@ fn a_wall_is_as_long_as_its_line() {
     let met = [0, 1].map(|k| crossing(through, [corner[k], corner[k + 1]]).is_some());
     assert_ne!(met[0], met[1]);
 }
+
+/// Whoever changes the ground, a stair, a buttress or the streets of the level city has to
+/// make these streets again. The script says whether they are what it makes today. It writes
+/// nothing in `assets`, but it needs `uv`, 1.2 GB of memory and a minute. A job without the
+/// network needs `UV_OFFLINE=1` and a cache with the libraries.
+#[test]
+#[ignore = "requires uv + python; asks the bake whether the committed streets are its own"]
+fn the_streets_are_what_the_tables_of_today_make() {
+    let script = "scripts/terrain/bake_terrace_navigation.py";
+    let bake = std::process::Command::new("uv")
+        .args(["run", "--script", script, "--check"])
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .output()
+        .expect("uv runs the bake");
+    let said = String::from_utf8_lossy(&bake.stderr);
+    assert!(bake.status.success(), "{script}: {said}");
+}
