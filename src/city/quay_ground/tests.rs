@@ -5,6 +5,7 @@
 mod coverage;
 mod faults;
 mod fixtures;
+mod gate;
 mod image;
 mod outland;
 mod river;
@@ -20,23 +21,19 @@ use cathedral_sim::{
     street_surface::{ErrorKind, SurfaceError},
     terrain::{Profile as Model, Terrain},
 };
+use gate::{Gate, Stone};
 use std::sync::OnceLock;
 
 const PAIR: Reach = Reach::FiveSix;
 const MODELS: [Model; 2] = [Model::City, Model::Flat];
 const R: f64 = 0.352;
 const HEIGHT: f64 = 1.804;
+/// Where the street meets the level ground of River Gate.
 const OUTSIDE: [Xz; 2] = [[-366., -96.625], [-366., -92.625]];
-const OPEN: wall::Drive = wall::Drive {
-    openness: 1.,
-    bar_lift: 1.,
-    active: false,
-};
-const SHUT: wall::Drive = wall::Drive {
-    openness: 0.,
-    bar_lift: 0.,
-    active: true,
-};
+const TOWERS: [&str; 2] = ["gate_river_1", "gate_river_2"];
+/// The edges of the street around them.
+const TOWER_EDGES: [u32; 2] = [7, 8];
+const STORE: &str = "the store of River Gate";
 
 fn close(a: f64, b: f64) {
     assert!((a - b).abs() < 0.00005, "{a} vs {b}");
@@ -92,34 +89,6 @@ fn city() -> &'static CityPlan {
     CITY.get_or_init(crate::city::plan::load)
 }
 
-fn river_plan(model: Model) -> wall::WallPlan {
-    let t = Terrain::new(model).unwrap();
-    let river = wall::GateRequest {
-        gate: wall::Gate::River,
-        support: LAND,
-        pad_id: 1,
-        blend_m: 5.,
-        lane: Some([-96.625, -92.625]),
-    };
-    wall::plan(
-        &wall::WallInput {
-            city: city(),
-            gates: &[river],
-            ring: false,
-            solid_id: &|part| {
-                Some(wall::SolidId(match part {
-                    wall::Part::Flank(_, n) => 50_000 + u64::from(n),
-                    wall::Part::Store(_) => 50_100,
-                    wall::Part::Barrier(_) => 50_101,
-                    _ => return None,
-                }))
-            },
-        },
-        |p| t.sample(p),
-    )
-    .unwrap()
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Edit {
     None,
@@ -133,30 +102,31 @@ enum Edit {
 
 fn street(
     p: &QuayPlan,
-    w: &wall::WallPlan,
+    gate: &Gate,
     model: Model,
     edit: Edit,
 ) -> Result<StreetSurface, SurfaceError> {
-    ground(p, w, None, model, edit)
+    ground(p, gate, None, model, edit)
 }
 
 /// With the river bed the dry strip follows the whole shore.
 fn ground(
     p: &QuayPlan,
-    w: &wall::WallPlan,
+    gate: &Gate,
     river: Option<&Bed>,
     model: Model,
     edit: Edit,
 ) -> Result<StreetSurface, SurfaceError> {
     let t = Terrain::new(model).unwrap();
-    let outside = w.gates[0].approaches().unwrap().outside;
-    assert_eq!(outside, OUTSIDE);
+    let plate = gate.plate();
+    assert_eq!(plate.min[0], OUTSIDE[0][0]);
+    let seat = plate.corners();
     let mut lo = p.landings().first().unwrap().ends[0];
     let mut hi = p.landings().last().unwrap().ends[1];
     if river.is_some() {
         [lo[1], hi[1]] = bed::SHORE_Z;
     }
-    let [a, b] = outside;
+    let [a, b] = OUTSIDE;
     let left = [a[0], -140.];
     let right = [b[0], -49.];
     let start = [left, a];
@@ -164,16 +134,9 @@ fn ground(
     let north = [hi, [-380., hi[1]], [-380., -49.], right];
     let south = [left, [-380., -140.], [-380., lo[1]], lo];
     let inside = [right, [-324., -49.], [-324., -140.], left];
-    let towers: Vec<_> = w
-        .masonry
-        .iter()
-        .map(|m| {
-            let [a, b, c, d] = m.outline;
-            [a, b, c, d, a]
-        })
-        .collect();
-    assert_eq!(towers.len(), 2);
-    let holes: [&[EdgeRef]; 2] = [&[EdgeRef::reversed(7)], &[EdgeRef::reversed(8)]];
+    let towers = gate.towers.map(|[a, b, c, d]| [a, b, c, d, a]);
+    let holes = TOWER_EDGES.map(|id| [EdgeRef::reversed(id)]);
+    let holes = holes.each_ref().map(|ring| ring.as_slice());
     let mut forecourt: Vec<_> = p
         .landings()
         .iter()
@@ -199,7 +162,7 @@ fn ground(
         forecourt.push(f(10));
         forecourt.extend(end);
     }
-    let gate = [f(1), f(2), f(3), f(6)];
+    let inner = [f(1), f(2), f(3), f(6)];
     let obsolete = [
         [-416., -86.],
         [-414., -86.],
@@ -213,7 +176,13 @@ fn ground(
         let mut edges = wood.edges.to_vec();
         let mut patches = wood.patches.to_vec();
         let mut links = wood.links.to_vec();
-        let mut pads: Vec<_> = w.pads().collect();
+        let mut pads = vec![Pad {
+            id: 1,
+            support: LAND,
+            xz: &seat,
+            world_y: gate.river.gate.bottom_y.into(),
+            blend_m: 5.,
+        }];
         if let Some(river) = river {
             patches.extend(river.patches());
             edges.extend(river.edges());
@@ -231,7 +200,7 @@ fn ground(
             }
             pads.extend(bank);
         }
-        for (i, xz) in [start.as_slice(), &outside, &end, &north, &south, &inside]
+        for (i, xz) in [start.as_slice(), &OUTSIDE, &end, &north, &south, &inside]
             .into_iter()
             .enumerate()
         {
@@ -245,9 +214,9 @@ fn ground(
                 },
             });
         }
-        for (i, xz) in towers.iter().enumerate() {
+        for (id, xz) in TOWER_EDGES.into_iter().zip(&towers) {
             edges.push(Boundary {
-                id: i as u32 + 7,
+                id,
                 xz,
                 kind: EdgeKind::Wall,
             });
@@ -263,7 +232,7 @@ fn ground(
         patches.push(Patch {
             id: 2,
             support: LAND,
-            outer: &gate,
+            outer: &inner,
             holes: &holes,
             profile: Profile::Ground,
             spacing_m: 2.,
@@ -320,42 +289,14 @@ fn ground(
     })
 }
 
-fn gate_fit(w: &wall::WallPlan, surface: &StreetSurface) -> wall::WallFit {
-    let mut frontages = Vec::new();
-    for (i, tower) in w.masonry.iter().enumerate() {
-        for face in tower.faces() {
-            frontages.push(wall::Frontage {
-                face,
-                solid: tower.solid,
-                along: [0., 1.],
-                contact: wall::Contact::Street {
-                    support: LAND,
-                    boundary: 7 + i as u32,
-                    segment: u32::from(face.edge),
-                    interval: [0., 1.],
-                    reverse: false,
-                },
-            });
-        }
-    }
-    wall::fit(
-        w,
-        &wall::SurfaceView {
-            surface,
-            frontages: &frontages,
-        },
-    )
-    .unwrap()
-}
-
 struct Scene {
     plan: QuayPlan,
     bed: Option<Bed>,
     surface: StreetSurface,
     sides: Vec<Side>,
     quay: QuayFit,
-    wall: wall::WallFit,
-    outside: [Xz; 2],
+    gate: wall::Barrier,
+    stones: Vec<Stone>,
 }
 
 impl Scene {
@@ -364,11 +305,10 @@ impl Scene {
     }
 
     fn build(model: Model, reaches: &[Reach], openings: &[Opening], bed: Option<Bed>) -> Self {
-        let w = river_plan(model);
-        let outside = w.gates[0].approaches().unwrap().outside;
+        let gate = Gate::new(model);
         let plan = make(reaches, openings);
-        let surface = ground(&plan, &w, bed.as_ref(), model, Edit::None).unwrap();
-        let wall = gate_fit(&w, &surface);
+        let surface = ground(&plan, &gate, bed.as_ref(), model, Edit::None).unwrap();
+        let stones = gate.stones(&surface);
         let mut sides = plan.sides(&surface).unwrap();
         sides.reverse();
         let quay = fit(
@@ -385,8 +325,8 @@ impl Scene {
             surface,
             sides,
             quay,
-            wall,
-            outside,
+            gate: gate.river.gate,
+            stones,
         }
     }
 
@@ -399,7 +339,7 @@ impl Scene {
     }
 
     fn route(&self, n: u8) -> Vec<Xz> {
-        let mut v = self.landing(n).approach(n, self.outside).unwrap();
+        let mut v = self.landing(n).approach(n, OUTSIDE).unwrap();
         v.extend([nav().node_xz(28), nav().node_xz(29)]);
         v
     }

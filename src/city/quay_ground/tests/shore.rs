@@ -231,7 +231,7 @@ impl<'a> Trip<'a> {
 fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
     for model in MODELS {
         let s = shore(model);
-        let rig = Rig::new(s, model, &s.surface);
+        let rig = Rig::new(s, &s.surface);
         for (n, along, goal) in [(1, 180., 92.), (11, 0., -342.)] {
             let wood = s.landing(n).keys.wood;
             let start = deck_z(n);
@@ -258,7 +258,7 @@ fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
 #[test]
 fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
     let s = shore(Model::City);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let mut banks = 0;
     for solid in &s.quay.solids {
         let (Part::Bank(..), Footprint::Box(r)) = (solid.part, &solid.footprint) else {
@@ -284,7 +284,7 @@ fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
 #[test]
 fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
     let s = shore(Model::City);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let wood = s.landing(2).keys.wood;
     let mut trip = Trip::new(s, &rig, wood, [DECK_X, 36.4]);
     trip.go(90., 300, |t| t.now.at.x <= -426.5);
@@ -314,15 +314,15 @@ fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
 #[test]
 fn the_bed_and_its_links_are_what_leads_ashore() {
     let old = scene(Model::City, true);
-    let rig = Rig::new(old, Model::City, &old.surface);
+    let rig = Rig::new(old, &old.surface);
     let mut trip = Trip::new(old, &rig, old.landing(1).keys.wood, [DECK_X, deck_z(1)]);
     trip.go(90., 600, |t| t.feet() < -20.);
     assert_eq!(trip.on(), None);
 
     let s = shore(Model::City);
-    let gate = river_plan(Model::City);
+    let gate = Gate::new(Model::City);
     let bare = ground(&s.plan, &gate, s.bed.as_ref(), Model::City, Edit::NoSlope).unwrap();
-    let rig = Rig::new(s, Model::City, Box::leak(Box::new(bare)));
+    let rig = Rig::new(s, Box::leak(Box::new(bare)));
     let mut trip = Trip::new(s, &rig, BED, [-406., 95.]);
     for _ in 0..240 {
         trip.step(-90., false);

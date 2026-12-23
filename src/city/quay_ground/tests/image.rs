@@ -1,8 +1,9 @@
 //! Compare the actual vertices which would enter the material batches.
 //! A sight measurement here is a line segment, not a rendered frame.
 
+use super::gate::{Leaves, flat};
 use super::*;
-use cathedral_sim::Vec3 as DVec3;
+use cathedral_sim::{Office, Vec3 as DVec3};
 use std::collections::BTreeSet;
 
 pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
@@ -39,13 +40,15 @@ pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
                 .is_none()
         );
     }
-    for panel in &s.wall.panels {
-        assert!(
-            grants
-                .insert(panel.slot, (dry::EdgeOwner::Fortification, panel.solid.0))
-                .is_none()
-        );
+    // The host draws the two towers.
+    for id in TOWER_EDGES {
+        for part in &s.surface.boundary(LAND, id).unwrap().parts {
+            let slot = part.forward.or(part.reverse).unwrap();
+            let owner = (dry::EdgeOwner::External, id.into());
+            assert!(grants.insert(slot, owner).is_none());
+        }
     }
+    let reserved = grants.len();
     let mut edges = Vec::new();
     for boundary in s.surface.boundaries() {
         if boundary.kind == EdgeKind::Seam {
@@ -88,10 +91,7 @@ pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
     .unwrap();
     assert_eq!(m.stats.external_triangles, s.quay.stats.top_triangles);
     assert_eq!(m.stats.side_triangles, 0);
-    assert_eq!(
-        m.stats.reserved_intervals,
-        s.sides.len() + s.wall.panels.len()
-    );
+    assert_eq!(m.stats.reserved_intervals, reserved);
     m
 }
 
@@ -269,18 +269,6 @@ fn blocked(a: DVec3, b: DVec3, hull: &[Xz], lo: f64, hi: f64) -> bool {
     y0.min(y1) <= hi && y0.max(y1) >= lo
 }
 
-fn moving(s: &Scene, a: DVec3, b: DVec3, drive: wall::Drive) -> bool {
-    let mut obstruction = false;
-    s.wall.gates[0]
-        .barrier
-        .unwrap()
-        .visit_motion(drive, |v| {
-            obstruction |= blocked(a, b, &v.footprint, v.y[0], v.y[1]);
-        })
-        .unwrap();
-    obstruction
-}
-
 #[test]
 fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
     for model in MODELS {
@@ -299,6 +287,13 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
         let at28 = eye(LAND, nav().node_xz(28));
         let at29 = eye(LAND, nav().node_xz(29));
         let hit = |a, b| batches(&s.quay).iter().any(|m| strikes(m, a, b));
+        let [open, shut] = [Office::HighWick, Office::Watch].map(|o| Leaves::at(s.gate, o));
+        let hidden = |leaves: &Leaves, a, b| {
+            leaves.boxes.iter().any(|&[min, max]| {
+                let hull = flat([min, max]).corners();
+                blocked(a, b, &hull, min.y.into(), max.y.into())
+            })
+        };
         for n in [5, 6] {
             let from = eye(boards, s.route(n)[0]);
             let body = s.solid(Part::Shed(n));
@@ -314,16 +309,13 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
         let wet = DVec3::new(-455., s.quay.water.world_y, -110.);
         for (a, b) in [(junction, at29), (at29, junction), (at29, wet)] {
             assert!(!hit(a, b) && !strikes(dry, a, b));
-            assert!(!moving(s, a, b, OPEN));
-            assert!(!s.wall.solids.iter().any(|w| blocked(
-                a,
-                b,
-                &w.footprint,
-                f64::from(w.bottom_y),
-                f64::from(w.top_y)
-            )));
+            assert!(!hidden(&open, a, b));
+            assert!(!s.stones.iter().any(|m| {
+                let [low, high] = m.y.map(f64::from);
+                blocked(a, b, &m.outline, low, high)
+            }));
         }
-        assert!(moving(s, junction, at29, SHUT));
+        assert!(hidden(&shut, junction, at29));
         // 31 is outside this cut. Compare only occlusion by the delivered
         // quay from the independently sampled regional eye at that node.
         let [x, z] = nav().node_xz(31);

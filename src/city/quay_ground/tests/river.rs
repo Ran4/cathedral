@@ -1,16 +1,7 @@
-use super::coverage::{carried, contact, cover, distance, length, obstacle, obstruction};
+use super::coverage::{carried, contact, cover, distance, expected, length, obstacle, obstruction};
+use super::gate::Leaves;
 use super::*;
-use wall::Travel::{IntoCity, OutOfCity};
-
-fn player() -> wall::Envelope {
-    wall::Envelope {
-        z: -94.625,
-        half_width: R,
-        front: R,
-        rear: R,
-        height: HEIGHT,
-    }
-}
+use cathedral_sim::Office;
 
 #[test]
 fn from_05_and_06_through_river_to_29_and_back() {
@@ -19,12 +10,12 @@ fn from_05_and_06_through_river_to_29_and_back() {
     assert_eq!(footprints().len(), 1848);
     for model in MODELS {
         let s = scene(model, false);
-        let g = s.wall.gates[0];
         let terrain = Terrain::new(model).unwrap();
         let hill = |p| terrain.sample(p).unwrap()[0];
-        let h = g.datum_y;
+        let h = s.gate.bottom_y;
         // An even 0.8 is so near that only the terrain itself can tell.
-        assert_eq!(h, hill(wall::Gate::River.center()) as f32);
+        let [x, _, z] = s.gate.center().map(f64::from);
+        assert_eq!(h, hill([x, z]) as f32);
         close(h.into(), if model == Model::Flat { 0. } else { 0.799961 });
         let dry_y = |p| s.surface.point_on(LAND, p).unwrap().world_y;
         let seam = s.surface.boundary(LAND, 2).unwrap();
@@ -44,23 +35,25 @@ fn from_05_and_06_through_river_to_29_and_back() {
                 assert!(!s.sides.iter().any(|side| side.slot == here));
             }
         }
-        // Include the full one-metre drift in Z from 28 towards 29 in
-        // the swept clearance, not just the centre of the first gate leg.
-        for way in [IntoCity, OutOfCity] {
-            let load = wall::Envelope {
-                z: -94.125,
-                half_width: R + 0.5,
-                ..player()
-            };
-            let open = g.crossing(load, way, OPEN).unwrap();
-            assert!(open.fits_pose() && !open.barrier_active);
-            assert!(open.overhead_m > 5.77);
-            let mut ends = [-366., -335.875];
-            if way == OutOfCity {
-                ends.reverse();
-            }
-            assert!(open.before_swing(ends[0]) && open.tail_clear(ends[1]));
+        // Include the full one-metre drift in Z from 28 towards 29, not just
+        // the centre of the first gate leg. The bar hangs over the way.
+        let open = Leaves::at(s.gate, Office::HighWick);
+        assert!(!open.barred);
+        let [a, b] = [-366., -335.875].map(|x| [x, -94.125]);
+        let wide = R + 0.5;
+        let way = Rect {
+            min: a.map(|v| v - wide),
+            max: b.map(|v| v + wide),
+        };
+        let head = f64::from(h) + HEIGHT;
+        assert!(!open.meets(way, [h.into(), head + 5.77]));
+        assert!(open.meets(way, [h.into(), head + 5.78]));
+        for stone in s.stones.iter().filter(|m| m.name != STORE) {
+            assert!(contact(a, b, wide, &stone.outline).is_none());
         }
+        // Clear of the turning leaves at both ends. An open one reaches as far as any.
+        let reach = open.boxes.iter().map(|b| f64::from(b[1].x));
+        assert!(reach.fold(f64::MIN, f64::max) + 0.01 < b[0] - R);
         for (n, z, first) in [(5, -85.5, 9.739155), (6, -123.5, 10.525202)] {
             let mut path = s.route(n);
             assert_eq!(
@@ -112,51 +105,46 @@ fn from_05_and_06_through_river_to_29_and_back() {
             "T7A {model:?} bank={:.7} shed={:.7} gate={:.7} 29={y29:.7}",
             dry_y([-402.5, -104.5]),
             dry_y([-385.6, -104.5]),
-            g.datum_y
+            h
         );
     }
 }
 
 #[test]
-fn closed_and_closing_use_outside_turn_never_node_28() {
+fn a_shut_gate_uses_the_outside_turn_never_node_28() {
     for model in MODELS {
         let s = scene(model, false);
-        let g = s.wall.gates[0];
-        let closed = g.crossing(player(), IntoCity, SHUT).unwrap();
-        assert!(closed.barrier_active && !closed.fits_pose());
-        let moving = g
-            .sweep(
-                player(),
-                IntoCity,
-                OPEN,
-                wall::Drive {
-                    active: false,
-                    ..SHUT
-                },
-            )
-            .unwrap();
-        assert!(!moving.barrier_active && !moving.fits_pose());
-        for v in [closed, moving] {
-            assert!(v.before_swing(-366.) && v.before_swing(-365.) && v.before_swing(-357.375));
-            close(v.leader_x[0] + 366., 11.628);
-            let [x, _] = nav().node_xz(28);
-            assert!(!v.before_swing(x) && !v.tail_clear(x));
+        let h = f64::from(s.gate.bottom_y);
+        let [shut, open] = [Office::Watch, Office::HighWick].map(|o| Leaves::at(s.gate, o));
+        assert!(shut.barred && !open.barred);
+        let [x, dx] = [s.gate.center()[0], s.gate.half_size()[0]].map(f64::from);
+        let outer = x - dx;
+        close(outer - R + 366., 11.628);
+        // The leaves turn away from the street and stay behind the barrier.
+        for leaves in [&shut, &open] {
+            assert!(leaves.boxes.iter().all(|b| f64::from(b[0].x) > outer));
         }
-        let area = wall::Rect {
-            min: [-366. - R, -95.625 - R],
-            max: [-365. + R, -93.625 + R],
+        assert!(-357.375 + R < outer);
+        let [x, z] = nav().node_xz(28);
+        assert!(x > outer);
+        let body = Rect {
+            min: [x - R, z - R],
+            max: [x + R, z + R],
         };
-        let floor = g.floor(&s.surface, area).unwrap();
-        assert!(floor.triangles > 1);
-        close(floor.max_y, f64::from(g.datum_y));
-        assert!(floor.max_y - floor.min_y < 0.005);
+        assert!(shut.meets(body, [h, h + HEIGHT]));
+        // Room to turn between x -366 and -365, a metre to each side.
+        let [a, b] = [-95.125, -94.125].map(|z| [-365.5, z]);
+        let floor = cover(&s.surface, &[LAND], a, b, R + 0.5);
+        assert!((floor.area - expected(a, b, R + 0.5)).abs() < 1e-8);
+        close(floor.hi, h);
+        assert!(floor.hi - floor.lo < 0.005);
         for n in [5, 6] {
-            let mut path = s.landing(n).approach(n, s.outside).unwrap();
+            let mut path = s.landing(n).approach(n, OUTSIDE).unwrap();
             let wood = s.landing(n).keys.wood;
             let turn = *path.last().unwrap();
             let corner = path[path.len() - 2];
             carried(s, wood, &path);
-            // The complete semicircle and its square body fit in 'area'.
+            // The complete semicircle and its square body fit in that room.
             // Check both offset entry legs and the later straight retreat.
             for dz in [-1., 1.] {
                 carried(s, wood, &[corner, [turn[0], turn[1] + dz]]);
@@ -173,8 +161,7 @@ fn closed_and_closing_use_outside_turn_never_node_28() {
 #[test]
 fn no_closed_gate_bypass_across_the_forecourt() {
     let s = scene(Model::City, false);
-    let g = s.wall.gates[0];
-    let b = g.barrier.unwrap();
+    let b = s.gate;
     let x = f64::from(b.x);
     let dx = f64::from(b.half_size()[0]);
     let barrier = Rect {
@@ -203,18 +190,11 @@ fn no_closed_gate_bypass_across_the_forecourt() {
     }
     for i in [1, 3] {
         let tower = chain[i];
-        assert!(
-            s.wall
-                .solids
-                .iter()
-                .any(|w| matches!(w.part, wall::Part::Flank(..))
-                    && w.footprint.iter().all(|&p| tower.corners().contains(&p)))
-        );
+        let own = |m: &&Stone| m.outline.iter().all(|p| tower.corners().contains(p));
+        assert!(TOWERS.contains(&s.stones.iter().find(own).unwrap().name));
         assert!(s.surface.point_on(LAND, [x, tower.min[1] + 1.]).is_none());
     }
     assert!(barrier.covers(nav().node_xz(28)));
-    assert!(g.crossing(player(), IntoCity, SHUT).unwrap().barrier_active);
-    assert!(!g.crossing(player(), IntoCity, OPEN).unwrap().barrier_active);
 }
 
 #[test]
@@ -264,7 +244,7 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
         for landing in s.plan.landings() {
             let LandingKeys { reach, wood, .. } = landing.keys;
             let supports = [wood, LAND];
-            let path = landing.approach(reach.decks()[0], s.outside).unwrap();
+            let path = landing.approach(reach.decks()[0], OUTSIDE).unwrap();
             let real = s.solid(Part::Abutment(reach));
             let Footprint::Box(own) = &real.footprint else {
                 panic!()
@@ -330,7 +310,7 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
 fn two_dry_patches_can_meet_at_a_corner_behind_a_shed() {
     for model in MODELS {
         let p = make(&[PAIR], &[]);
-        let surface = street(&p, &river_plan(model), model, Edit::TwoForecourts).unwrap();
+        let surface = street(&p, &Gate::new(model), model, Edit::TwoForecourts).unwrap();
         let sides = p.sides(&surface).unwrap();
         let view = SurfaceView {
             surface: &surface,
@@ -381,8 +361,10 @@ fn all_six_cuts_use_the_same_finished_endpoints_in_both_directions() {
             for (a, b) in water.parts.iter().zip(land.parts.iter().rev()) {
                 let src = a.reverse.unwrap();
                 let dst = b.reverse.unwrap();
-                assert_eq!(wall::handoff(mesh, src).unwrap(), (k.ashore, dst));
-                assert_eq!(wall::handoff(mesh, dst).unwrap(), (k.aboard, src));
+                for (slot, link, mate) in [(src, k.ashore, dst), (dst, k.aboard, src)] {
+                    let edge = mesh.edge(slot).unwrap();
+                    assert_eq!((edge.link, edge.other), (Some(link), Some(mate)));
+                }
                 assert!(!s.sides.iter().any(|side| [src, dst].contains(&side.slot)));
                 count += 1;
             }

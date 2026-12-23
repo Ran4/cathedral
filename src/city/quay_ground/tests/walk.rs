@@ -98,7 +98,7 @@ pub(super) struct Rig {
 }
 
 impl Rig {
-    pub fn new(s: &Scene, model: Model, surface: &'static StreetSurface) -> Self {
+    pub fn new(s: &Scene, surface: &'static StreetSurface) -> Self {
         let mut names = Vec::new();
         let mut bodies = Vec::new();
         let mut add = |part: String, outline, square, y, lid| {
@@ -126,14 +126,13 @@ impl Rig {
             );
         }
         let mut old_prisms = Vec::new();
-        for m in &s.wall.solids {
-            let store = matches!(m.part, wall::Part::Store(_));
-            let outline = m.footprint.map(|p| p.map(|v| v as f32)).to_vec();
+        for m in &s.stones {
+            let store = m.name == STORE;
+            let outline = m.outline.map(|p| p.map(|v| v as f32)).to_vec();
             if !store {
                 old_prisms.push(outline.clone());
             }
-            let y = [m.bottom_y, m.top_y];
-            add(format!("{:?}", m.part), outline, store, y, None);
+            add(m.name.into(), outline, store, m.y, None);
         }
         assert_eq!(old_prisms.len(), 2);
         // The flat floor of the old city, its store above the gate and the
@@ -173,7 +172,7 @@ impl Rig {
                 old_prisms,
             },
             names,
-            gate: river_plan(model).gates[0].barrier.unwrap(),
+            gate: s.gate,
         }
     }
 
@@ -256,7 +255,7 @@ fn steer(
     crossings: [usize; 2],
 ) -> Vec<(usize, String, Xz)> {
     let s = scene(MODELS[model], false);
-    let rig = Rig::new(s, MODELS[model], &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let wood = keys(PAIR).wood;
     let name = format!(
         "{:?}-{}",
@@ -347,9 +346,9 @@ fn steered_into_the_closed_gate_and_back_to_06() {
 #[test]
 fn without_the_return_link_the_walk_ends_at_the_bank() {
     let s = scene(Model::City, false);
-    let w = river_plan(Model::City);
-    let bare = street(&s.plan, &w, Model::City, Edit::NoReturn).unwrap();
-    let rig = Rig::new(s, Model::City, Box::leak(Box::new(bare)));
+    let gate = Gate::new(Model::City);
+    let bare = street(&s.plan, &gate, Model::City, Edit::NoReturn).unwrap();
+    let rig = Rig::new(s, Box::leak(Box::new(bare)));
     let wood = keys(PAIR).wood;
     let edge = BANK_X + R;
     let mut first = None;
@@ -376,7 +375,7 @@ fn without_the_return_link_the_walk_ends_at_the_bank() {
 #[test]
 fn a_straight_line_from_28_ends_at_the_shed() {
     let s = scene(Model::City, false);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let start = nav().node_xz(28);
     for (n, axis, wall, other) in [(5, 0, -385.248, -90.233288), (6, 1, -109.648, -387.83035)] {
         let [dx, dz] = [DECK_X - start[0], deck_z(n) - start[1]];
@@ -410,7 +409,7 @@ fn a_straight_line_from_05_or_06_ends_dry_at_the_shed() {
     let to = nav().node_xz(28);
     for model in 0..MODELS.len() {
         let s = scene(MODELS[model], false);
-        let rig = Rig::new(s, MODELS[model], &s.surface);
+        let rig = Rig::new(s, &s.surface);
         let wood = keys(PAIR).wood;
         for (n, first, z) in [(5, 213, -86.837593), (6, 224, -119.291611)] {
             let start = [DECK_X, deck_z(n)];
