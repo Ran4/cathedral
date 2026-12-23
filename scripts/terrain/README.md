@@ -1,9 +1,8 @@
 # The ground of the terraced city
 
 `make_city_ground.py` makes the ground of `Profile::City` from its design: heights in
-cells of one metre and the lines of the walls between the terraces. The design is too
-large for the repository and is kept with the other evidence of the terrain work. The
-script writes four files to `crates/cathedral-sim/src/terrain`:
+cells of one metre and the lines of the walls between the terraces. The design is in
+`design`. The script writes four files to `crates/cathedral-sim/src/terrain`:
 
 * `city.bin` has four nets of heights over the whole city, one control to every 3 m, in
   millimetres from 15 m. After them come two bits for every square metre, the number of
@@ -17,8 +16,8 @@ script writes four files to `crates/cathedral-sim/src/terrain`:
   nets, for the test in Rust.
 
 ```sh
-uv run --script scripts/terrain/make_city_ground.py DESIGN
-uv run --script scripts/terrain/make_city_ground.py DESIGN --check
+uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design
+uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design --check
 ```
 
 It takes about four minutes, or twenty when other work fills the machine; then set
@@ -28,7 +27,8 @@ else may run beside it.
 
 After a small change, say to the level of one place, `--around=X,Z` finds the ground anew
 within 12 m of it and keeps every other control to the millimetre. That takes 20 seconds
-and 1 GB.
+and 1 GB. The ground of today was made so, in several rounds. The first command makes it
+anew from nothing, and that can move it by some centimetres.
 
 `stairs.tsv` is a source beside them, a row for every flight or landing: a point on its
 foot and one on its head, the number of steps (none for a landing), how far each end
