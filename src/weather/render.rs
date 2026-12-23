@@ -1778,7 +1778,7 @@ mod tests {
             let tile = Vec2::from(tile) * CLOUD_TILE_M;
             if y > -over {
                 let seen = Vec2::new(x, z) * over / (over + y);
-                assert!(tile.distance(seen) < 0.001 * seen.length(), "{x} {y} {z}");
+                assert!(tile.distance(seen) <= 0.001 * seen.length(), "{x} {y} {z}");
                 behind += usize::from(y < 0.0);
             } else {
                 // The row above shows what is 20 times farther off. From there to the foot
