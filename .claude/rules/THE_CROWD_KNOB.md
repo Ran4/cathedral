@@ -23,8 +23,13 @@ for walls, doors, service areas and through-routes. Allocation balances
 patches and household doors and excludes existing bodies. The generator
 reports **requested, placed and unplaced** counts; the request ceiling is not
 a promise that 20,000 people fit. Exhausting safe capacity leaves excess
-actors unspawned. The current bake places all 1,000/2,000 requests and 9,072
-of a 20,000 request after accounting for the authored starting bodies.
+actors unspawned. The current bake places all 1,000/2,000 requests and about
+9,000 of a 20,000 request after accounting for the authored starting bodies.
+That and the measurements below are for the level city. The city that climbs
+has a bake of its own in `terraces/navigation.json`, with 7,274 places against
+9,154: it has more streets, where nobody may stand in the way, and nobody
+chooses to stand on a steep one. All of 1,000 or 2,000 requests fit there too,
+by count.
 
 A resident normally lingers for 45–150 elapsed simulation seconds and may
 then change position within the same frontage. Optional walks use exact

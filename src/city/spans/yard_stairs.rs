@@ -76,25 +76,19 @@ impl Flight {
     }
 
     /// The ends of the middle line of both stringers, and how far the treads lie over it.
-    /// It follows the treads, just low enough to hide each of them from below. In the level
-    /// city it climbs less steeply than they do, and the lowest ones come out.
-    pub fn stringers(&self, level: bool) -> ([Vec2; 2], f32) {
+    /// It follows the treads, just low enough to hide each of them from below.
+    pub fn stringers(&self) -> ([Vec2; 2], f32) {
         let (low, y) = self.tread(self.treads - 1);
         let ends = [low - 0.26, 4.6 + self.shift];
-        if level {
-            let [y0, y1] = [y - 0.06, LANDING_Y - 0.04];
-            return ([Vec2::new(ends[0], y0), Vec2::new(ends[1], y1)], 0.0);
-        }
         let slope = RISE / self.run;
         let under = BOARD.x * slope + BOARD.y - STRINGER * slope.hypot(1.0) + 0.01;
         let line = |along: f32| Vec2::new(along, y + (along - low) * slope - under);
         (ends.map(line), under)
     }
 
-    /// How far a tread comes out below the stringers at the most.
+    /// How far a tread comes out below stringers between these two ends at the most.
     #[cfg(test)]
-    pub fn sticks_out(&self, level: bool) -> f32 {
-        let ([low, high], _) = self.stringers(level);
+    pub fn sticks_out(&self, [low, high]: [Vec2; 2]) -> f32 {
         let slope = (high.y - low.y) / (high.x - low.x);
         let below = |down: usize| {
             let (along, y) = self.tread(down);
@@ -331,7 +325,7 @@ fn add_yard_stair(
     timber.set_brush(tint);
 
     // Stringers on both flanks of the flight.
-    let (ends, under) = flight.stringers(lift == 0.0);
+    let (ends, under) = flight.stringers();
     let [low, high] = ends.map(|end| Vec2::new(end.x, lift + end.y));
     for out in [0.38, 1.22] {
         add_face_member(

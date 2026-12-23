@@ -15,7 +15,7 @@
 //! stonework, not the footprint: the curb, posts, troughs and vault stop you,
 //! while the queue space, apron and roof shelter stay walkable.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -359,6 +359,7 @@ pub(super) fn curb_ring_mesh() -> Mesh {
 /// (`lore/places/ombreval_buildings.json`); the flourishes that distinguish two
 /// wells of the same kind — Ford's heavy roof and Vhairé relief, Bitter's bare
 /// curb, the Shambles' raised apron — are chosen from the stable fixture id.
+/// In the city that `climbs` the soil shows beside the paving and a street can slope.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_water_fixture(
     commands: &mut Commands,
@@ -370,30 +371,38 @@ pub(super) fn spawn_water_fixture(
     position: Vec3,
     size: Vec2,
     angle: f32,
+    climbs: bool,
 ) {
+    // The soil is drawn 3.5 cm lower than the street. The drains and the raised aprons go
+    // down into it, or they would float. The level city keeps them as they are.
+    let sunk = if climbs { 0.1 } else { 0.0 };
     match kind {
         "well" => match id {
-            "ford_well" => ford_well(commands, meshes, materials, collision_world, position),
+            "ford_well" => ford_well(commands, meshes, materials, collision_world, position, sunk),
             "bitter_well" => bitter_well(commands, meshes, materials, collision_world, position),
             "shambles_well" => {
-                shambles_well(commands, meshes, materials, collision_world, position)
+                shambles_well(commands, meshes, materials, collision_world, position, sunk)
             }
             other => warn!("unrendered well '{other}'"),
         },
-        "chain_well" => chain_well(commands, meshes, materials, collision_world, position),
+        "chain_well" => chain_well(commands, meshes, materials, collision_world, position, sunk),
         "three_curb_well" => three_curb(commands, meshes, materials, collision_world, position),
         "lodge_well" => lodge_well(commands, meshes, materials, collision_world, position),
         "cistern" => match id {
             "slate_cistern" => {
-                slate_cistern(commands, meshes, materials, collision_world, position)
+                slate_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
             "tenter_cistern" => {
-                tenter_cistern(commands, meshes, materials, collision_world, position)
+                tenter_cistern(commands, meshes, materials, collision_world, position, sunk)
             }
-            "reed_cistern" => reed_cistern(commands, meshes, materials, collision_world, position),
+            "reed_cistern" => {
+                reed_cistern(commands, meshes, materials, collision_world, position, sunk)
+            }
             other => warn!("unrendered cistern '{other}'"),
         },
-        "step_cistern" => step_cistern(commands, meshes, materials, collision_world, position),
+        "step_cistern" => {
+            step_cistern(commands, meshes, materials, collision_world, position, sunk)
+        }
         "fire_tanks" => fire_tanks(
             commands,
             meshes,
@@ -420,6 +429,7 @@ fn ford_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     apron(commands, meshes, materials, base, FORD_APRON, 0.0);
     well_mouth(
@@ -511,6 +521,7 @@ fn ford_well(
         base + Vec3::new(0.0, 0.0, 4.6),
         Vec2::new(3.6, 0.5),
         0.0,
+        sunk,
     );
 
     // The keeper's niche: a low stone bench and hood against the outer wall,
@@ -614,6 +625,7 @@ fn shambles_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     // The raised apron is the point of the thing: it keeps the slaughter courts'
     // wash below the shaft instead of running back into it.
@@ -622,8 +634,8 @@ fn shambles_well(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * plinth * 0.5,
-        Vec3::new(8.0, plinth, 7.0),
+        base + Vec3::Y * (plinth - sunk) * 0.5,
+        Vec3::new(8.0, plinth + sunk, 7.0),
         "Shambles well raised apron",
     );
     add_rotated_box_collider(collision, base, Vec2::new(8.0, 7.0), 0.0, plinth);
@@ -683,6 +695,7 @@ fn shambles_well(
         base + Vec3::new(-5.6, 0.0, 1.2),
         Vec2::new(0.5, 3.4),
         0.0,
+        sunk,
     );
     ambience(commands, base, "well_trough", 22.0, "The Shambles well");
 }
@@ -697,6 +710,7 @@ fn chain_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     apron(commands, meshes, materials, base, CHAIN_APRON, 0.0);
     well_mouth(
@@ -761,6 +775,7 @@ fn chain_well(
         base + Vec3::new(0.0, 0.0, 3.9),
         Vec2::new(3.2, 0.5),
         0.0,
+        sunk,
     );
     ambience(commands, base, "chain_draw", 30.0, "Chain Well");
 }
@@ -782,11 +797,11 @@ fn three_curb(
     // The three mouths sit around the shared head. Their masonry does not match,
     // and neither do their roofs.
     let mouths = [
-        (0.0_f32, Curbstone::Old, 2.72_f32, 3.0_f32),
-        (TAU / 3.0, Curbstone::Dressed, 2.95, 3.2),
-        (2.0 * TAU / 3.0, Curbstone::Repair, 2.60, 2.85),
+        (0.0_f32, Curbstone::Old, 2.72_f32),
+        (TAU / 3.0, Curbstone::Dressed, 2.95),
+        (2.0 * TAU / 3.0, Curbstone::Repair, 2.60),
     ];
-    for (index, (bearing, stone, ridge, post_height)) in mouths.into_iter().enumerate() {
+    for (index, (bearing, stone, head_y)) in mouths.into_iter().enumerate() {
         let offset = Vec3::new(bearing.cos() * 1.85, 0.0, bearing.sin() * 1.85);
         let head = base + offset;
         let court = index + 1;
@@ -815,11 +830,11 @@ fn three_curb(
             Some(AnimatedWell::ThreeCurb(index as u8)),
         );
         // A little roof of its own, pitched to its own court and fitting none of
-        // its neighbours.
+        // its neighbours. It comes down 0.10 m over the heads of its two posts.
         for side in [-1.0, 1.0] {
             let post = Vec3::new(
                 (bearing + FRAC_PI_2).cos() * side * 1.35,
-                post_height * 0.5,
+                head_y * 0.5,
                 (bearing + FRAC_PI_2).sin() * side * 1.35,
             );
             spawn_box_named(
@@ -827,7 +842,7 @@ fn three_curb(
                 meshes,
                 &materials.timber,
                 head + post,
-                Vec3::new(0.15, post_height, 0.15),
+                Vec3::new(0.15, head_y, 0.15),
                 "Three-Curb roof post",
             );
         }
@@ -839,8 +854,8 @@ fn three_curb(
             } else {
                 &materials.terracotta
             },
-            Transform::from_translation(head + Vec3::Y * (ridge + 0.35))
-                .with_rotation(Quat::from_rotation_y(bearing + PI / 4.0))
+            Transform::from_translation(head + Vec3::Y * (head_y + 0.35))
+                .with_rotation(Quat::from_rotation_y(-bearing))
                 .with_scale(Vec3::new(2.5, 0.9, 2.5)),
             "Three-Curb roof",
         );
@@ -937,6 +952,7 @@ fn slate_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     cistern_vault(
         commands,
@@ -973,6 +989,7 @@ fn slate_cistern(
         base + Vec3::new(-3.6, 0.0, -1.9),
         Vec2::new(2.6, 0.5),
         0.0,
+        sunk,
     );
 
     // The sealed fire reserve: a second, smaller hatch, bound and bearing the
@@ -1008,6 +1025,7 @@ fn tenter_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     cistern_vault(
         commands,
@@ -1059,6 +1077,7 @@ fn tenter_cistern(
         base + Vec3::new(0.0, 0.0, 4.2),
         Vec2::new(6.0, 0.6),
         0.0,
+        sunk,
     );
     ambience(commands, base, "cistern_drip", 22.0, "Tenter Cistern");
 }
@@ -1074,14 +1093,15 @@ fn reed_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     let plinth = 0.55;
     spawn_box_named(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * plinth * 0.5,
-        Vec3::new(9.0, plinth, 7.0),
+        base + Vec3::Y * (plinth - sunk) * 0.5,
+        Vec3::new(9.0, plinth + sunk, 7.0),
         "Reed Cistern raised apron",
     );
     add_rotated_box_collider(collision, base, Vec2::new(9.0, 7.0), 0.0, plinth);
@@ -1141,6 +1161,7 @@ fn step_cistern(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
     // The court is a terrace cut into the slope behind the Bellstand. The
     // terrace is what you stand on; the draw lobby is the hole in it, and the
@@ -1305,6 +1326,7 @@ fn step_cistern(
         base + Vec3::new(-terrace.x * 0.5 - 0.6, 0.0, 0.0),
         Vec2::new(0.5, 3.2),
         0.0,
+        sunk,
     );
     ambience(commands, base, "cistern_drip", 20.0, "Step Cistern");
 }
@@ -1730,7 +1752,8 @@ fn apron(
 }
 
 /// A covered street drain. A drain carries used water away; it is not a supply,
-/// and the distinction is obvious until someone is short of water.
+/// and the distinction is obvious until someone is short of water. The iron goes
+/// `sunk` metres deeper than the lid is thick, for where the soil lies under it.
 fn drain(
     commands: &mut Commands,
     meshes: &CityMeshes,
@@ -1738,13 +1761,14 @@ fn drain(
     base: Vec3,
     size: Vec2,
     angle: f32,
+    sunk: f32,
 ) {
     spawn_rotated_box_named(
         commands,
         meshes,
         &materials.iron,
-        base + Vec3::Y * 0.05,
-        Vec3::new(size.x, 0.08, size.y),
+        base + Vec3::Y * (0.05 - sunk * 0.5),
+        Vec3::new(size.x, 0.08 + sunk, size.y),
         angle,
         "Covered street drain",
     );
@@ -1857,13 +1881,16 @@ fn catch_roof(
         }
     }
 
-    // The roof falls toward the cistern, so its water runs to the settling box.
+    // The roof is low on the side away from the cistern. The pictures of tile and slate have
+    // the lower edge of each tile at the higher V, on the +Z side of the cube.
     spawn_mesh_named(
         commands,
         &meshes.cube,
         tiles,
         Transform::from_translation(base + Vec3::new(0.0, eave + 0.45, 0.0))
-            .with_rotation(Quat::from_rotation_x(-0.22))
+            .with_rotation(
+                Quat::from_rotation_x(-0.22) * Quat::from_rotation_y(std::f32::consts::PI),
+            )
             .with_scale(Vec3::new(size.x, 0.16, size.y)),
         format!("{name}: the catch roof"),
     );

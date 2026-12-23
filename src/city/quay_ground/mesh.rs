@@ -5,6 +5,7 @@ use bevy::prelude::{Vec2, Vec3};
 use std::collections::{BTreeSet, btree_map::Entry};
 
 use super::*;
+use crate::city::{SHED_EAVE_Y, SHED_EAVES, SHED_RISE, add_hip_roof};
 
 #[derive(Default)]
 pub(in crate::city) struct Batches {
@@ -268,24 +269,9 @@ fn shed(batches: &mut Batches, n: u8, s: &Solid, base: f32) {
     };
     prism(body, &s.footprint, base, base + 6., true, false);
 
-    // Keep the diamond of the old resolution-four cone. Its low eave
-    // crosses a shed gap without closing the walking volume below.
+    let foot = Vec3::new(SHED_X as f32, base + SHED_EAVE_Y, deck_z(n) as f32);
     let roof = &mut batches.terracotta;
-    let pole = Vec3::new(SHED_X as f32, base + 7.3, deck_z(n) as f32);
-    let ring = [[18.5, 0.], [0., 20.5], [-18.5, 0.], [0., -20.5]].map(|p| pole + point(p, -1.5));
-    let apex = pole + Vec3::Y * 1.5;
-    let centre = pole - Vec3::Y * 1.5;
-    for i in 0..4 {
-        let a = ring[i];
-        let b = ring[(i + 1) % 4];
-        roof.triangle(
-            [a, apex, b],
-            [Vec2::ZERO, Vec2::new(4., 6.), Vec2::new(8., 0.)],
-            true,
-        );
-        let lower = [a, b, centre];
-        roof.triangle(lower, lower.map(|p| Vec2::new(p.x, p.z) / 3.), false);
-    }
+    add_hip_roof(roof, foot, SHED_EAVES, SHED_RISE, 7.0);
 }
 
 pub(super) fn build(

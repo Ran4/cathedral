@@ -195,7 +195,8 @@ fn weather_slots_are_neither_a_vault_outline_nor_safe_queuing_space() {
     let g = gate_at(Gate::River);
     let b = g.barrier.unwrap();
     let stone = Rect::bounds(&g.store.unwrap().footprint);
-    let roof = |[x, z]: Xz| (x + 353.5).abs() / 5.04 + (z + 94.5).abs() / 59.04 <= 1.;
+    let [over, end] = [crate::city::STORE_OVERHANG, crate::city::STORE_END].map(f64::from);
+    let roof = |[x, z]: Xz| (x + 353.5).abs() <= 3.5 + over && (z + 94.5).abs() <= 41. - end + over;
     let [x, z] = nav().node_xz(4524);
     assert!(!roof([x, z]) && !stone.contains([x, z]));
     let off = g.sweep(foot(z), IntoCity, SHUT, OPEN).unwrap();
@@ -235,7 +236,8 @@ fn weather_slots_are_neither_a_vault_outline_nor_safe_queuing_space() {
         assert!(dx > 0. && dz > 0. && (0.0..15.0).contains(&plank));
         assert!(r + 0.352 > plank * pitch + 0.0125 && r - 0.352 < (plank + 1.) * pitch - 0.0125);
     }
-    assert_eq!(counts, [14, 4, 1, 3]);
+    // The roof was turned by 45° over the store and reached over four of them.
+    assert_eq!(counts, [14, 1, 1, 1]);
 }
 
 #[test]

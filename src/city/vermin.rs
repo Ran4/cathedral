@@ -786,26 +786,24 @@ pub(super) fn trigger_vermin_scatter(
     // Both settle on the cast's size after the first frame and are never
     // allocated again; a startle reflex runs every frame, so the two `Vec`s
     // this used to build per frame were pure allocator traffic.
-    mut movers: Local<Vec<Vec2>>,
-    mut near: Local<Vec<Vec2>>,
+    mut movers: Local<Vec<Vec3>>,
+    mut near: Local<Vec<Vec3>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Vermin);
     let elapsed = time.elapsed_secs();
     let clock = clock.as_deref();
     // Only somebody standing on the ground is a footfall: a player in
     // developer flight, or crossing one of the city's overhead bridges, passes
-    // over a colony without ever putting a foot near it.
+    // over a colony without ever putting a foot near it. How high the street is
+    // under somebody is dear to know, so it is asked only of who is by a rat.
+    let afoot = |at: Vec3| at.y <= SCATTER_MAX_FOOT_Y || land.level(at).y <= SCATTER_MAX_FOOT_Y;
     movers.clear();
     movers.extend(
         player
             .iter()
             .map(|transform| transform.translation)
             .chain(actors.iter().map(|transform| transform.translation()))
-            .filter(|at| {
-                at.y <= SCATTER_MAX_FOOT_Y
-                    || (near_a_colony(at.xz()) && land.level(*at).y <= SCATTER_MAX_FOOT_Y)
-            })
-            .map(|translation| translation.xz()),
+            .filter(|at| at.y <= SCATTER_MAX_FOOT_Y || near_a_colony(at.xz())),
     );
     if movers.is_empty() {
         return;
@@ -832,7 +830,7 @@ pub(super) fn trigger_vermin_scatter(
                 movers
                     .iter()
                     .copied()
-                    .filter(|mover| mover.distance(colony.anchor) <= reach),
+                    .filter(|mover| mover.xz().distance(colony.anchor) <= reach),
             );
             if near.is_empty() {
                 continue;
@@ -840,9 +838,11 @@ pub(super) fn trigger_vermin_scatter(
             // The boil's rats flee like any other: they are the same rats.
             let struck = colony.showing_rats(showing).find_map(|rat| {
                 let (position, _, _) = rat.sample(elapsed);
-                near.iter().copied().find(|mover| {
-                    mover.distance_squared(position) <= SCATTER_TRIGGER_M * SCATTER_TRIGGER_M
-                })
+                let struck = near.iter().copied().find(|&mover| {
+                    let away = mover.xz().distance_squared(position);
+                    away <= SCATTER_TRIGGER_M * SCATTER_TRIGGER_M && afoot(mover)
+                });
+                struck.map(Vec3::xz)
             });
             if let Some(mover) = struck {
                 colony.scatter = Some((mover, elapsed));

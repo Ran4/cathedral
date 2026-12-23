@@ -151,5 +151,5 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let name = "Bed of the Serle beyond Ombreval";
     spawn_batch(commands, meshes, &materials.ground, earth, name);
     let name = "The Serle beyond Ombreval";
-    spawn_batch(commands, meshes, &materials.water, water, name);
+    spawn_batch(commands, meshes, &materials.river, water, name);
 }

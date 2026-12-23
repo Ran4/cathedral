@@ -42,6 +42,8 @@ const CLOUD_TILE_M: f32 = 190.0;
 const CLOUD_SHEET_M: f32 = 1_900.0;
 const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
 const CLOUD_CURTAIN_M: f32 = 240.0;
+/// From about this height one looks out over the terraced city.
+const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
 /// this long after startup so their pipelines compile inside the load window
 /// instead of at the first mid-play fog onset.
@@ -62,6 +64,8 @@ pub(super) struct PuddleBatch;
 #[derive(Component)]
 pub(super) struct CloudLayer {
     depth: f32,
+    /// Is this a tent, whose curtain shows an endless sheet to an eye in its middle?
+    tent: bool,
 }
 
 #[derive(Component)]
@@ -220,9 +224,14 @@ pub(super) fn setup_weather_rendering(
             Name::new(format!("Weather cloud sheet {}", index + 1)),
             CloudLayer {
                 depth: index as f32,
+                tent: wide,
             },
             Mesh3d(meshes.add(if wide {
-                cloud_tent_mesh(TERRACES_CLOUD_SHEET_M, CLOUD_CURTAIN_M)
+                cloud_tent_mesh(
+                    TERRACES_CLOUD_SHEET_M,
+                    CLOUD_CURTAIN_M,
+                    height - TERRACES_EYE_M,
+                )
             } else {
                 cloud_plane_mesh(CLOUD_SHEET_M, 10.0)
             })),
@@ -480,10 +489,14 @@ fn cloud_plane_mesh(size: f32, tiles: f32) -> Mesh {
     mesh
 }
 
-/// A cloud sheet with a curtain hanging from its edges. On the curtain the clouds are
-/// pressed together until only their mean is seen, as it is at the far edge of the sheet.
-fn cloud_tent_mesh(size: f32, drop: f32) -> Mesh {
-    const PRESSED_TILES: f32 = 25.0;
+/// A cloud sheet with a curtain hanging from its edges. To an eye `over` metres below the
+/// sheet, the curtain shows what the sheet would if it went on. Towards the horizon the
+/// clouds are pressed together, until only their mean is seen.
+fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
+    /// How many times farther off than the curtain the clouds are that its rows show. The
+    /// last row is below the horizon, where there is nothing left to show but the mean.
+    const FARTHER: [f32; 11] = [1.0, 1.2, 1.45, 1.8, 2.3, 3.0, 4.0, 6.0, 10.0, 20.0, 60.0];
+    const COLUMNS: u8 = 16;
     let half = size * 0.5;
     let corners = [
         Vec2::new(-half, -half),
@@ -493,25 +506,46 @@ fn cloud_tent_mesh(size: f32, drop: f32) -> Mesh {
     ];
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut uvs: Vec<[f32; 2]> = Vec::new();
-    let mut quad = |corners: [(Vec2, f32, Vec2); 4]| {
-        for (at, y, tile) in corners {
+    let mut quad = |corners: [(Vec2, f32, f32); 4]| {
+        for (at, y, farther) in corners {
             positions.push([at.x, y, at.y]);
-            uvs.push(tile.to_array());
+            uvs.push((at * farther / CLOUD_TILE_M).to_array());
         }
     };
-    quad(corners.map(|at| (at, 0.0, at / CLOUD_TILE_M)));
-    for i in 0..4 {
-        let (a, b) = (corners[i], corners[(i + 1) % 4]);
-        let out = (a + b).normalize() * PRESSED_TILES;
-        let [top_a, top_b] = [a, b].map(|at| at / CLOUD_TILE_M);
-        quad([
-            (a, 0.0, top_a),
-            (b, 0.0, top_b),
-            (b, -drop, top_b + out),
-            (a, -drop, top_a + out),
-        ]);
+    // The sheet has a corner wherever the curtain has one, or light comes in between them.
+    let along = |step: u8| size * (f32::from(step) / f32::from(COLUMNS)) - half;
+    for i in 0..COLUMNS {
+        for j in 0..COLUMNS {
+            let square = [[0, 0], [1, 0], [1, 1], [0, 1]]
+                .map(|[x, z]| Vec2::new(along(i + x), along(j + z)));
+            quad(square.map(|at| (at, 0.0, 1.0)));
+        }
     }
-    let indices = (0..5).flat_map(|quad| [0, 2, 1, 0, 3, 2].map(|corner| 4 * quad + corner));
+    // The line of sight to a cloud so many times farther off goes through the curtain here.
+    let rows = FARTHER.map(|farther| (over / farther - over, farther));
+    let last = rows.len() - 1;
+    for i in 0..4 {
+        let (from, to) = (corners[i], corners[(i + 1) % 4]);
+        for column in 0..COLUMNS {
+            let [a, b] = [column, column + 1]
+                .map(|column| from.lerp(to, f32::from(column) / f32::from(COLUMNS)));
+            for row in 0..last {
+                let (top, near) = rows[row];
+                let (mut bottom, far) = rows[row + 1];
+                if row + 1 == last {
+                    bottom = -drop;
+                }
+                quad([
+                    (a, top, near),
+                    (b, top, near),
+                    (b, bottom, far),
+                    (a, bottom, far),
+                ]);
+            }
+        }
+    }
+    let quads = positions.len() as u32 / 4;
+    let indices = (0..quads).flat_map(|quad| [0, 2, 1, 0, 3, 2].map(|corner| 4 * quad + corner));
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -728,7 +762,7 @@ pub(super) fn compose_environment(
                     ambient_color: Color::srgb(0.60, 0.67, 0.70),
                     // Light of its own is seen only where the sight goes a few metres
                     // through a bank, as a bright line round every roof at its top.
-                    ambient_intensity: if city == City::Level { 0.11 } else { 0.0 },
+                    ambient_intensity: 0.0,
                     jitter: 0.1,
                     step_count: match WeatherQuality::from_name(&settings.quality) {
                         WeatherQuality::Medium => 32,
@@ -757,7 +791,7 @@ pub(super) fn compose_environment(
             if next_visibility == Visibility::Hidden {
                 continue;
             }
-            volume.density_factor = local_fog * layer.strength * bank_density(city);
+            volume.density_factor = local_fog * layer.strength * BANK_DENSITY;
             let drift = weather.wind * time.elapsed_secs() * 0.000_45;
             volume.density_texture_offset = Vec3::new(
                 drift.x.rem_euclid(1.0),
@@ -770,16 +804,10 @@ pub(super) fn compose_environment(
 }
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
-/// breadth of a bank before it lights any of it. In the level city next to nothing of it
-/// is left, and the banks only darken what is behind them. In the city that climbs they
-/// are so thin that they shine, and the grey haze is what closes the streets.
-fn bank_density(city: City) -> f32 {
-    match city {
-        City::Level => 0.075,
-        // Half as much again already darkens the far end of a street.
-        City::Terraces => 0.005,
-    }
-}
+/// breadth of a bank before it lights any of it, so a dense one is dark and blackens the
+/// street behind it. So thin they shine, and the grey haze is what closes the streets. Half
+/// as much again already darkens the far end of a street.
+const BANK_DENSITY: f32 = 0.005;
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
 /// city-scale volumes is one of the render costs Bevy's diagnostics do not
@@ -894,10 +922,16 @@ pub(super) fn animate_sky(
         // Both layers travel downwind; their unequal speeds shear the field
         // without making one cloud deck visibly contradict rain and smoke.
         let drift = cloud_drift(weather.wind, weather.gust, time.elapsed_secs(), layer.depth);
-        transform.translation.x =
-            camera.translation().x + drift.x.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
-        transform.translation.z =
-            camera.translation().z + drift.y.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+        if layer.tent {
+            transform.translation.x = camera.translation().x;
+            transform.translation.z = camera.translation().z;
+            move_image_if_changed(&mut materials, &material_handle.0, image_shift(drift));
+        } else {
+            transform.translation.x =
+                camera.translation().x + drift.x.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+            transform.translation.z =
+                camera.translation().z + drift.y.rem_euclid(CLOUD_TILE_M) - CLOUD_TILE_M * 0.5;
+        }
         let darkness = weather.thunder.max(weather.precipitation * 0.65);
         let shade = 0.68 - darkness * 0.34 + layer.depth * 0.08;
         let alpha = (cover * (0.24 + cover * 0.48) * (1.0 - layer.depth * 0.18)).clamp(0.0, 0.78);
@@ -924,6 +958,30 @@ fn set_base_color_if_changed(
         && let Some(mut material) = materials.get_mut(handle)
     {
         material.base_color = color;
+    }
+}
+
+/// How far the image of a tent is moved for its clouds to have drifted so far. The tent
+/// itself stays around the camera: the near clouds and the far ones go equally far, and only
+/// the image of an endless sheet can do that. Whole images make no difference.
+fn image_shift(drift: Vec2) -> Vec2 {
+    0.5 - drift.map(|along| along.rem_euclid(CLOUD_TILE_M)) / CLOUD_TILE_M
+}
+
+/// As for the colour, but the clouds go slowly, and a tenth of a metre up there is not seen.
+fn move_image_if_changed(
+    materials: &mut Assets<StandardMaterial>,
+    handle: &Handle<StandardMaterial>,
+    to: Vec2,
+) {
+    let far = |material: &StandardMaterial| {
+        let step = material.uv_transform.translation - to;
+        step.abs().max_element() * CLOUD_TILE_M > 0.1
+    };
+    if materials.get(handle).is_some_and(far)
+        && let Some(mut material) = materials.get_mut(handle)
+    {
+        material.uv_transform.translation = to;
     }
 }
 
@@ -1056,7 +1114,8 @@ pub(super) fn animate_precipitation(
 
         if index % state.splash_stride == 0 && top_y - impact < 1.15 {
             let radius = 0.035 + intensity * 0.10;
-            let center = Vec3::new(x, impact + 0.025, z);
+            // Over the stone around a well too, which is a little higher than the street.
+            let center = Vec3::new(x, impact + 0.04, z);
             push_quad(
                 &mut splash.positions,
                 &mut splash.normals,
@@ -1576,7 +1635,8 @@ mod tests {
             before.len(),
             after.len()
         );
-        assert!(before.iter().all(|at| at.y == before[0].y));
+        // On the paving in the level city too, and none of them on the margin of the Cut.
+        assert!(before.iter().all(|at| (at.y - 0.046).abs() < 0.001));
         assert!(after.len() > 8 && after.len() < before.len());
         for at in &after {
             assert!(before.iter().any(|old| old.xz() == at.xz()), "{at}");
@@ -1584,11 +1644,13 @@ mod tests {
             assert!((over - 0.046).abs() < 0.001, "{over} m over the street");
         }
 
+        let margin = crate::city::cut_margin();
         let [before, after] = [&level, &terraces].map(build_runoff_anchors);
         assert_eq!(before.len(), after.len());
         for (old, new) in before.iter().zip(&after) {
             assert_eq!(old.top.xz(), new.top.xz());
-            assert_eq!(old.ground_y, before[0].ground_y);
+            let paving = margin.ground_lift(old.top.x, old.top.z) + 0.024;
+            assert_eq!(old.ground_y, paving);
             let fall = new.top.y - new.ground_y;
             assert!(fall > 2.0, "{fall} m from {}", new.top);
         }
@@ -1612,21 +1674,21 @@ mod tests {
     }
 
     /// What is seen through a hundred and fifty metres of both banks in full fog, and how
-    /// much of the sun gets into them.
+    /// much of the sun gets into them. Fifteen times as dense, as they once were, they let
+    /// through nothing of either.
     #[test]
-    fn the_banks_of_the_terraces_shine_and_do_not_blacken_the_street() {
-        let through = |city, metres: f32| {
+    fn the_fog_banks_shine_and_do_not_blacken_the_street() {
+        let through = |bank: f32, metres: f32| {
             // The mean of the noise, for the bank of the city and for that of the Cut.
-            let density = 0.82 * 0.66 * bank_density(city);
+            let density = 0.82 * 0.66 * bank;
             (-density * (0.55 + 1.0) * metres).exp()
         };
-        let sun = |city| {
+        let sun = |bank: f32| {
             let breadth = Vec3::new(805.0, 21.0, 826.0).length() * 0.5;
-            (-0.82 * 0.66 * 0.55 * bank_density(city) * breadth).exp()
+            (-0.82 * 0.66 * 0.55 * bank * breadth).exp()
         };
-        assert!(through(City::Level, 150.0) < 0.001 && sun(City::Level) < 0.001);
-        assert!(through(City::Terraces, 150.0) > 0.35 && sun(City::Terraces) > 0.2);
-        assert_eq!(bank_density(City::Level), 0.075);
+        assert!(through(BANK_DENSITY, 150.0) > 0.35 && sun(BANK_DENSITY) > 0.2);
+        assert!(through(0.075, 150.0) < 0.001 && sun(0.075) < 0.001);
     }
 
     /// From the cathedral's terrace the clouds go down behind the land. The sheets of the
@@ -1698,6 +1760,59 @@ mod tests {
                     assert!((alpha[pixels - 1] - mean).abs() < 2.0, "{mean}");
                 }
             }
+        }
+    }
+
+    /// Through the curtain one sees the clouds that lie behind it on a sheet without an end,
+    /// and at its foot whole clouds in much less than a pixel.
+    #[test]
+    fn the_curtain_shows_the_clouds_that_lie_behind_it() {
+        let (over, half) = (155.0, 1_600.0);
+        let mesh = cloud_tent_mesh(2.0 * half, 240.0, over);
+        let corners = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let corners = corners.as_float3().unwrap();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(tiles)) =
+            mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!("the clouds have no image")
+        };
+        let (mut behind, mut below) = (0, 0);
+        for (&[x, y, z], &tile) in corners.iter().zip(tiles) {
+            assert!(y == 0.0 || x.abs().max(z.abs()) == half);
+            let tile = Vec2::from(tile) * CLOUD_TILE_M;
+            if y > -over {
+                let seen = Vec2::new(x, z) * over / (over + y);
+                assert!(tile.distance(seen) <= 0.001 * seen.length(), "{x} {y} {z}");
+                behind += usize::from(y < 0.0);
+            } else {
+                // The row above shows what is 20 times farther off. From there to the foot
+                // the whole image has less than half a metre, and a pixel is two metres.
+                assert_eq!(y, -240.0);
+                let images = tile.distance(Vec2::new(x, z) * 20.0) / CLOUD_TILE_M;
+                assert!((240.0 - 0.95 * over) / images < 0.5, "{images}");
+                below += 1;
+            }
+        }
+        assert!(behind > 1_000 && below == 4 * 16 * 2, "{behind} {below}");
+
+        // Every corner of the curtain's upper edge is one of the sheet too.
+        let bits = |[x, _, z]: [f32; 3]| [x, z].map(f32::to_bits);
+        let (sheet, curtain) = corners.split_at(16 * 16 * 4);
+        let sheet: std::collections::HashSet<_> = sheet.iter().map(|&at| bits(at)).collect();
+        assert_eq!(sheet.len(), 17 * 17);
+        let mut upper = curtain.iter().filter(|at| at[1] == 0.0);
+        assert!(upper.all(|&at| sheet.contains(&bits(at))));
+    }
+
+    /// The clouds of a tent go on at the same pace when their image begins again.
+    #[test]
+    fn the_clouds_of_a_tent_drift_without_a_jump() {
+        for along in [0.0, 60.0, 189.95, 379.98, -0.05] {
+            let [was, now] = [along, along + 0.1].map(|along| image_shift(Vec2::new(along, 20.0)));
+            let gone = (was - now) * CLOUD_TILE_M;
+            assert_eq!(gone.y, 0.0);
+            let over = (gone.x + 95.0).rem_euclid(CLOUD_TILE_M) - 95.0;
+            assert!((over - 0.1).abs() < 1e-3, "{along}: {over}");
         }
     }
 

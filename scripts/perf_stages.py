@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Where the frames of one or two runs went (CATHEDRAL_PERF=1 or =systems).
 
-Usage: perf_stages.py [--program BINARY] [--place TEXT] [--rows N] SESSION [SESSION]
+Usage: perf_stages.py [--program BINARY] [--place TEXT] [--rows N] [--slow] SESSION [SESSION]
 
 SESSION is a session directory with perf_stages.jsonl. A second one is set beside the
 first, with the difference. Windows from before the first `tp` of a drive are left out.
 --place "5 3 -176" keeps only the windows from that `tp` to the next one.
+--slow tells only of the frames over 20 ms.
 
 BINARY is the program that made the sessions, the very same build. Its symbols name most of
 the systems. Of some it only shows which function of the game they call, or what they may
@@ -223,6 +224,7 @@ def main() -> None:
     parser.add_argument("--program", type=Path)
     parser.add_argument("--place")
     parser.add_argument("--rows", type=int, default=40)
+    parser.add_argument("--slow", action="store_true")
     options = parser.parse_args()
     if len(options.sessions) > 2:
         parser.error("one session, or two to compare")
@@ -239,6 +241,15 @@ def main() -> None:
             f"{session.name}: {frames} frames in {seconds:.0f} s, "
             f"{1000 * seconds / frames:.2f} ms each, {cpu:.2f} ms on all processors"
         )
+        if options.slow:
+            if "slow" not in windows[0]:
+                raise SystemExit(f"{session.name} is from before the slow frames were counted")
+            windows = [window["slow"] for window in windows if window["slow"]["frames"]]
+            if not windows:
+                raise SystemExit(f"{session.name}: no slow frame there")
+            slow = sum(window["frames"] for window in windows)
+            long = sum(sum(w["stages"].values()) * w["frames"] for w in windows) / slow
+            print(f"  {slow} of them slow, {long:.2f} ms each")
         stages.append(
             mean([(w["frames"], {k: [ms] for k, ms in w["stages"].items()}) for w in windows])
         )

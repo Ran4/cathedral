@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Durable, sequential execution of reviewed evidence runners inside one CPU cap."""
+"""Durable execution of reviewed evidence runners, one build and one game run at a time, inside one CPU cap."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,16 @@ RUNNER_PATTERN = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+owner/run_capped\
 NAME_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\Z")
 MAX_JSON = 32768
 MAX_PENDING = 256
+POLL_S = 2
+
+
+def lane_of(name):
+    """A job's name chooses its lane.
+
+    One job of the build lane and one of the game lane run side by side. A
+    measurement runs with nothing beside it, once no build is waiting.
+    """
+    return {"game": "game", "measure": "measure"}.get(name.split("-")[0], "build")
 
 
 def utc():
@@ -106,13 +117,17 @@ def identities(job, root):
     return {relative: sha(regular_beneath(root, relative)) for relative in relatives}
 
 
+# The night rate of cathedral-alibi-build-quota.timer, 80% of 20 threads.
+MAX_CORES = 16
+
+
 def parse_cap(quota_text, burst_text):
     pieces = quota_text.split()
     if len(pieces) != 2 or any(not p.isascii() or not p.isdecimal() for p in pieces):
         raise ValueError("Missing/invalid finite cpu.max")
     quota, period = map(int, pieces)
-    if quota <= 0 or period <= 0 or quota * 5 > period * 2:
-        raise ValueError("Kernel CPU quota exceeds 40% of one core")
+    if quota <= 0 or period <= 0 or quota > period * MAX_CORES:
+        raise ValueError(f"Kernel CPU quota exceeds {MAX_CORES} cores")
     if burst_text.strip() != "0":
         raise ValueError("Kernel CPU burst must be zero")
     return {"quota_usec": quota, "period_usec": period, "burst_usec": 0}
@@ -265,18 +280,30 @@ def terminal_receipt(root, directory):
     return None
 
 
-def claim_next(queue):
+def claim_next(queue, lane=None, running=()):
+    """Claim the next job of this lane. `running` names what this worker has under way."""
+    busy = {lane_of(name) for name in running}
+    if "measure" in busy:
+        return None
     with lock(queue / "queue.lock"):
         # Refuse ambiguity before considering any fresh work, including after restart.
         for prior in (queue / "claimed").iterdir():
-            if terminal_receipt(queue.parents[1], prior) is None:
+            if prior.name not in running and terminal_receipt(queue.parents[1], prior) is None:
                 raise ValueError(f"Unfinished/invalid claimed job requires manual review: {prior}")
         candidates = sorted((queue / "pending").iterdir(), key=lambda p: p.name)
         for candidate in candidates:
             if candidate.is_symlink() or not candidate.is_dir() or not NAME_PATTERN.fullmatch(candidate.name):
-                raise ValueError("Invalid pending queue entry")
+                raise ValueError(f"Invalid pending queue entry: {candidate}")
             if (candidate / "claim.json").exists():
                 raise ValueError(f"Interrupted pending claim requires manual review: {candidate}")
+        waiting = {kind: [c for c in candidates if lane_of(c.name) == kind]
+                   for kind in ("build", "game", "measure")}
+        measure_next = bool(waiting["measure"]) and not waiting["build"] and "build" not in busy
+        if lane == "game":
+            # Leave the machine to a measurement that only waits for this lane to empty.
+            candidates = [] if measure_next else waiting["game"]
+        elif lane == "build":
+            candidates = waiting["build"] or ([] if running else waiting["measure"])
         if not candidates:
             return None
         selected = candidates[0]
@@ -341,18 +368,46 @@ def serve(root):
         worker_hash = sha(Path(__file__))
         print(json.dumps({"event": "worker_started", "utc": utc(), "cap": require_cap(),
                           "worker_sha256": worker_hash, "nice": os.getpriority(os.PRIO_PROCESS, 0)}), flush=True)
-        while True:
-            directory = claim_next(queue)
-            if directory is not None:
-                code = execute(root, directory, worker_hash)
-                print(json.dumps({"event": "job_finished", "job_id": directory.name,
-                                  "exit_code": code, "utc": utc()}), flush=True)
-                continue
-            # STOP drains all queued work; submission is refused while it exists.
-            if should_stop(queue):
-                print(json.dumps({"event": "worker_stopped", "utc": utc()}), flush=True)
-                return
-            time.sleep(2)
+        running, errors, stopping, state = set(), [], [], threading.Lock()
+
+        def drain(lane):
+            while not errors and not stopping:
+                with state:
+                    directory = claim_next(queue, lane, running)
+                    if directory is not None:
+                        running.add(directory.name)
+                    # STOP drains all queued work; submission is refused while it exists.
+                    # Neither lane leaves before both are done: STOP may be withdrawn.
+                    elif not running and should_stop(queue):
+                        stopping.append(lane)
+                if directory is not None:
+                    code = execute(root, directory, worker_hash, require_cap)
+                    with state:
+                        running.discard(directory.name)
+                        print(json.dumps({"event": "job_finished", "job_id": directory.name,
+                                          "exit_code": code, "utc": utc()}), flush=True)
+                elif not stopping:
+                    time.sleep(POLL_S)
+
+        def guarded(lane):
+            # An error stops both lanes, but the other lane's job runs to its end
+            # first: leaving now would kill it and make its claim ambiguous.
+            try:
+                drain(lane)
+            except BaseException as error:
+                errors.append(error)
+                with state:
+                    print(json.dumps({"event": "lane_failed", "lane": lane, "error": str(error), "utc": utc()}),
+                          flush=True)
+
+        lanes = [threading.Thread(target=guarded, args=(lane,), name=lane) for lane in ("build", "game")]
+        for thread in lanes:
+            thread.start()
+        for thread in lanes:
+            thread.join()
+        if errors:
+            raise errors[0]
+        print(json.dumps({"event": "worker_stopped", "utc": utc()}), flush=True)
 
 
 def main():

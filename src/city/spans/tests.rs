@@ -3,13 +3,14 @@ use super::{
     arcades::square_arcades,
     bridges::{doorstep, piers},
     footing,
-    galleries::{HEADROOM, Part, plan_galleries},
+    galleries::{HEADROOM, Part, Piece, junctions, plan_galleries},
     hoists::plan_gantries,
     ropewalk,
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    door_edges, plan, polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, plan, plan_facade_openings,
+    polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -67,6 +68,7 @@ fn a_post_starts_below_the_lowest_ground_under_its_foot() {
     assert!(close(bottom, 0.25 - 0.85 - SUNK), "{bottom}");
 }
 
+/// As they were, but for the ridge board. It used to hang 5 cm over the hood, at 7.03 to 7.17.
 #[test]
 fn the_level_city_keeps_its_galleries_as_they_were() {
     let plan = plan::load();
@@ -78,12 +80,13 @@ fn the_level_city_keeps_its_galleries_as_they_were() {
         let shape: Vec<_> = pieces.iter().map(|p| p.part).collect();
         use Part::*;
         assert_eq!(shape, [Floor, Parapet, Parapet, Roof, Ridge]);
+        assert!(pieces.iter().all(|piece| piece.climb == 0.0));
         for (piece, [low, high]) in pieces.iter().zip([
             [4.42, 4.68],
             [4.675, 6.525],
             [4.675, 6.525],
             [6.82, 6.98],
-            [7.03, 7.17],
+            [6.97, 7.11],
         ]) {
             let past = if matches!(piece.part, Roof | Ridge) {
                 0.3
@@ -131,11 +134,13 @@ fn only_a_gallery_inside_its_own_house_is_left_out() {
 
 /// The floor is walked from one house to the other: no gap, no step higher
 /// than a stair's, each end at the height of its own house, and headroom all
-/// the way.
+/// the way. From the street the gallery is one straight piece, and no step
+/// comes out under it.
 #[test]
 fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
     let plan = plan::load();
     let mut stepped = 0;
+    let mut hidden = f32::INFINITY;
     for grade in HILLS {
         let hill = Hill::new(grade);
         for gallery in plan_galleries(&plan) {
@@ -144,6 +149,7 @@ fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
             let mut walk: Vec<_> = pieces
                 .iter()
                 .filter(|piece| matches!(piece.part, Part::Floor | Part::Step))
+                .filter(|piece| piece.climb == 0.0)
                 .collect();
             walk.sort_by(|a, b| a.along[0].total_cmp(&b.along[0]));
             let half = gallery.span * 0.5;
@@ -162,6 +168,31 @@ fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
             }
             stepped += usize::from(walk.len() > 1);
 
+            // The height of a piece at a place along it, over its lower limit there.
+            let limits = |piece: &Piece, at: f32| {
+                let [from, to] = piece.along;
+                piece.y.map(|y| y + piece.climb * (at - from) / (to - from))
+            };
+            for piece in pieces.iter().filter(|piece| piece.part != Part::Step) {
+                assert!(piece.along[0] <= -half && piece.along[1] >= half, "{id:?}");
+                let slope = piece.climb / (piece.along[1] - piece.along[0]);
+                let wanted = if walk.len() == 1 {
+                    0.0
+                } else {
+                    (far - near) / gallery.span
+                };
+                assert!(close(slope, wanted), "{id:?} {piece:?}");
+            }
+            for floor in pieces.iter().filter(|piece| piece.part == Part::Floor) {
+                for step in pieces.iter().filter(|piece| piece.part == Part::Step) {
+                    for at in step.along {
+                        let [under, top] = limits(floor, at);
+                        hidden = hidden.min(step.y[0] - under);
+                        assert!(top < step.y[1], "{id:?} the floor covers {step:?}");
+                    }
+                }
+            }
+
             for step in 0..200 {
                 let at = -half + gallery.span * (step as f32 + 0.5) / 200.0;
                 let covers = |along: [f32; 2]| along[0] < at && at < along[1];
@@ -172,15 +203,87 @@ fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
                     .fold(f32::NEG_INFINITY, f32::max);
                 let under = pieces
                     .iter()
-                    .filter(|piece| matches!(piece.part, Part::Roof | Part::Gable))
-                    .filter(|piece| covers(piece.along))
-                    .map(|piece| piece.y[0])
+                    .filter(|piece| piece.part == Part::Roof && covers(piece.along))
+                    .map(|piece| limits(piece, at)[0])
                     .fold(f32::INFINITY, f32::min);
                 assert!((2.05..4.5).contains(&(under - top)), "{id:?} at {at}");
             }
         }
     }
     assert!(stepped > 12, "only {stepped} galleries needed steps");
+    // The floor hides the lowest corner of every step, and by so little that a
+    // step one riser lower would show.
+    assert!((0.0..0.18).contains(&hidden), "{hidden}");
+}
+
+/// The walls and the floor of a gallery used to cover windows, whose frames and shutters came
+/// out through them.
+#[test]
+fn no_window_opens_into_a_gallery() {
+    let plan = plan::load();
+    let doors = door_edges();
+    for grade in [LEVEL, HILLS[0], HILLS[1], HILLS[2]] {
+        let hill = Hill::new(grade);
+        let ground = |at: Vec2| hill.ground(at);
+        let lift = |id: &str| hill.lift(id);
+        let junctions = junctions(&plan, &ground, &lift);
+        let (mut before, mut after) = (0, 0);
+        for gallery in plan_galleries(&plan) {
+            let [far, near] = gallery.homes;
+            let pieces = gallery.deck(&lift).pieces();
+            // Is a place in the wall of a house inside the gallery?
+            let covered = |at: Vec2, y: f32| {
+                let along = (at - gallery.shifted).dot(gallery.across);
+                let out = (at - gallery.shifted).dot(gallery.street_dir);
+                let mut limits = [f32::INFINITY, f32::NEG_INFINITY];
+                for piece in &pieces {
+                    if matches!(piece.part, Part::Floor | Part::Parapet) {
+                        let [from, to] = piece.along;
+                        let climb = piece.climb * (along - from) / (to - from);
+                        limits[0] = limits[0].min(piece.y[0] + climb);
+                        limits[1] = limits[1].max(piece.y[1] + climb);
+                    }
+                }
+                let beside = along.abs() < gallery.span * 0.5 && out.abs() < 1.25;
+                beside && limits[0] < y && y < limits[1]
+            };
+            for id in [far, near] {
+                let house = plan.buildings.iter().find(|b| b.id == id).unwrap();
+                let (base, eave) = building_verticals(house);
+                let mut openings = plan_facade_openings(house, doors.get(id).copied(), base, eave);
+                let hidden = |openings: &[Vec<FacadeOpening>]| {
+                    let mut count = 0;
+                    for (edge, row) in openings.iter().enumerate() {
+                        let ring = &house.polygon;
+                        let ends = [ring[edge], ring[(edge + 1) % ring.len()]];
+                        let [a, b] = ends.map(Vec2::from_array);
+                        let way = (b - a).normalize();
+                        for window in row {
+                            let OpeningKind::Window { shutters } = window.kind else {
+                                continue;
+                            };
+                            let half = window.width * if shutters { 1.0 } else { 0.5 };
+                            let corner = |x: f32, y: f32| {
+                                covered(a + way * (window.along + x), y + hill.lift(id))
+                            };
+                            let hit = [-half, half]
+                                .into_iter()
+                                .any(|x| corner(x, window.min_y()) || corner(x, window.max_y()));
+                            count += usize::from(hit);
+                        }
+                    }
+                    count
+                };
+                before += hidden(&openings);
+                for junction in junctions.iter().filter(|j| j.house == id) {
+                    junction.clear(&mut openings);
+                }
+                after += hidden(&openings);
+            }
+        }
+        assert!(before > 10, "{grade}: {before}");
+        assert_eq!(after, 0, "{grade}");
+    }
 }
 
 #[test]
@@ -227,23 +330,25 @@ fn a_flight_fits_the_fall_of_its_yard() {
     assert_eq!((high.treads, high.run, high.shift), (8, 0.36, 0.0));
 }
 
-/// The stringers of the level city climb less steeply than their treads, so the lowest
-/// treads come out below them. That is left as it is. On a hill they hide every tread from below, and
-/// they end in the ground even where the first step is high.
+/// The stringers hide every tread from below, on level ground too, and they end in the ground
+/// even where the first step is high.
 #[test]
-fn the_stringers_on_a_hill_hide_every_tread_from_below() {
+fn the_stringers_hide_every_tread_from_below() {
     for fall in -20..=12 {
         for room in [0.0, 0.9, 1.8] {
             let flight = Flight::fit(|_| fall as f32 * 0.1, room);
-            let out = flight.sticks_out(false);
+            let (ends, _) = flight.stringers();
+            let out = flight.sticks_out(ends);
             assert!(out <= 0.0, "{flight:?} {out}");
-            let ([foot, _], _) = flight.stringers(false);
+            let [foot, _] = ends;
             let (_, first) = flight.tread(flight.treads - 1);
             assert!(foot.y - STRINGER < first - RISE, "{flight:?} {foot}");
         }
     }
+    // Control: the level city used to have stringers that climbed less steeply than the treads.
     let level = Flight::fit(|_| 0.0, 1.8);
-    assert!(level.sticks_out(true) > 0.1);
+    let gentle = [Vec2::new(0.40, 0.12), Vec2::new(4.60, 3.11)];
+    assert!(level.sticks_out(gentle) > 0.1);
 }
 
 /// A terrace wall can run under the edge of a landing. Its posts then stand on this side.

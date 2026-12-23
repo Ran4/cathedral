@@ -1,9 +1,8 @@
 # The ground of the terraced city
 
 `make_city_ground.py` makes the ground of `Profile::City` from its design: heights in
-cells of one metre and the lines of the walls between the terraces. The design is too
-large for the repository and is kept with the other evidence of the terrain work. The
-script writes four files to `crates/cathedral-sim/src/terrain`:
+cells of one metre and the lines of the walls between the terraces. The design is in
+`design`. The script writes four files to `crates/cathedral-sim/src/terrain`:
 
 * `city.bin` has four nets of heights over the whole city, one control to every 3 m, in
   millimetres from 15 m. After them come two bits for every square metre, the number of
@@ -17,8 +16,8 @@ script writes four files to `crates/cathedral-sim/src/terrain`:
   nets, for the test in Rust.
 
 ```sh
-uv run --script scripts/terrain/make_city_ground.py DESIGN
-uv run --script scripts/terrain/make_city_ground.py DESIGN --check
+uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design
+uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design --check
 ```
 
 It takes about four minutes, or twenty when other work fills the machine; then set
@@ -28,7 +27,8 @@ else may run beside it.
 
 After a small change, say to the level of one place, `--around=X,Z` finds the ground anew
 within 12 m of it and keeps every other control to the millimetre. That takes 20 seconds
-and 1 GB.
+and 1 GB. The ground of today was made so, in several rounds. The first command makes it
+anew from nothing, and that can move it by some centimetres.
 
 `stairs.tsv` is a source beside them, a row for every flight or landing: a point on its
 foot and one on its head, the number of steps (none for a landing), how far each end
@@ -46,16 +46,59 @@ or to a stair.
 ## The streets on it
 
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
-`navigation.bin` from the graph of the level city, the ground, its walls and their
-buttresses. It is open where a stair goes through a wall. It takes about a minute. The stones in
-`shoulders.tsv` are closed too. After any change to the ground, to `buttresses.tsv`, `stair_rails.tsv` or to the files in
-`assets/world`, run it with `--check`: that compares without writing. `MOVED` has the
-stalls that stand elsewhere than in the level city, as in
-`src/city/terrain_trial/stalls.rs`.
+`navigation.bin` from the graph of the level city, the ground and its walls. It is shut
+where a wall, a buttress, a rail or a stone beside a stair stands, and open where a stair
+goes through a wall. That takes about a minute and 1.2 GB of memory.
 
 ```sh
 uv run --script scripts/terrain/bake_terrace_navigation.py
+uv run --script scripts/terrain/bake_terrace_navigation.py --check
 ```
 
+`--check` compares without writing. Run it after any change to the tables. The ignored test
+`the_streets_are_what_the_tables_of_today_make` does the same. The script names the versions
+of its libraries, because others may round the last digit of a number differently.
+
 Every node of the level city keeps its number. So `homes.json`, `places.json` and
-`shelters.json` are the same for both cities and need no bake of their own.
+`shelters.json` are the same for both cities and need no bake of their own. `MOVED` has the
+stalls that stand elsewhere than in the level city, as in
+`src/city/terrain_trial/stalls.rs`.
+
+**New streets cost the saves.** A save in `saves/terraces` fits only the walls and the
+streets that it was made on. So gather the changes and bake once. The level city and its
+saves are not touched.
+
+## After a change
+
+The streets of this city come last of all. Begin where the change is.
+
+**A house, or something else that stops a body, in both cities:**
+
+1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
+   `collision_footprints.json`.
+2. `uv run scripts/bake_navigation.py` makes the streets of the level city. That costs the
+   saves of the level city too.
+3. `uv run scripts/bake_places.py`. Then set `route_node` in `shelters.json` by hand, for no
+   script makes it.
+4. The homes. While the test
+   `every_baked_nav_pin_still_resolves_to_the_point_it_was_baked_against` passes,
+   `homes.json` needs nothing. **Do not run `bake_homes.py`, even if the test says so.**
+   `p00a3` has had another start since it last ran, so it moves that one to another house,
+   and `p00a4` and `p00aj` in their turn. Give every entry the new `edge`, `door_node` and
+   `point` of its own `building` instead, from the doors in `navigation.json`.
+5. Steps 7 to 9 below. The ground stays.
+
+**The ground, a wall or a stair:**
+
+6. `make_city_ground.py DESIGN --around=X,Z` for one place, or `--stairs` if only
+   `stairs.tsv` is new. Without either it finds the whole ground anew, which can move it by a
+   few centimetres anywhere. Then see that the corners in `stairs.tsv` and the rows in
+   `shoulders.tsv` still fit.
+7. `src/city/foundations/houses.tsv`, how high every house stands. No script here makes it.
+   Its tests say which house no longer fits the ground.
+8. `buttresses.tsv` and `stair_rails.tsv`, the corners in plan of what the builder of the
+   walls, `src/city/terrace_wall`, sets beside them and on the stairs. No script here makes
+   them and no test compares them with the builder, so look at them after any change to a
+   wall or a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
+   purpose: it stands beside the treads and takes no room on them.
+9. `bake_terrace_navigation.py`.
