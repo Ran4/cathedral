@@ -668,6 +668,33 @@ fn posts_stand_alone_and_where_a_rail_ends() {
     assert!(bare(&rest).len() > 2);
 }
 
+/// The paths over the streets go round the buttresses of a table that is not made here.
+#[test]
+fn the_table_of_the_paths_has_the_buttresses_that_stand() {
+    let table = include_str!("../../../scripts/terrain/buttresses.tsv");
+    let row = |row: &str| {
+        let at: Vec<f64> = row.split('\t').map(|v| v.parse().unwrap()).collect();
+        [0, 2, 4, 6].map(|i| DVec2::new(at[i], at[i + 1]))
+    };
+    let rows: Vec<[DVec2; 4]> = table.lines().skip(1).map(row).collect();
+    let (walls, stone) = city(0.0, terrain::stairs());
+    let stand: usize = walls.iter().map(|wall| wall.buttresses.len()).sum();
+    let same = |(plan, _): &Solid, row: &[DVec2; 4]| {
+        let mut corners = plan.iter().zip(row);
+        corners.all(|(p, q)| Vec2::from_array(*p).as_dvec2().distance(*q) < 0.02)
+    };
+    let gone = rows
+        .iter()
+        .filter(|&row| !stone.solids.iter().any(|solid| same(solid, row)));
+    let gone: Vec<DVec2> = gone.map(|row| row[0]).collect();
+    eprintln!(
+        "TERRACE_TABLE rows={} stand={stand} gone={gone:.1?}",
+        rows.len()
+    );
+    assert!(gone.is_empty(), "{gone:.1?}");
+    assert_eq!(rows.len(), stand);
+}
+
 /// The rail before the cathedral, where one sees the river, goes on beside the lower steps
 /// of the stair there. By the upper ones it is stone.
 #[test]
