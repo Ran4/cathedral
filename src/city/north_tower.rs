@@ -301,11 +301,13 @@ fn scaffold() -> MeshData {
                     } else {
                         vec![[-9.05 - 0.2 * k as f32, 9.3 - 0.35 * k as f32]]
                     };
+                    // Under the ledge the stone of the west front fills the last bay.
+                    let inner = if out.x != 0. && y < FRONT { 7. } else { 10. };
                     for [a, b] in runs {
-                        pole(&mut wood, at(a, y), at(b, y), 0.085);
+                        pole(&mut wood, at(a, y), at(f32::min(b, inner), y), 0.085);
                     }
                     for &u in stations.iter().skip(k).step_by(2) {
-                        if out != Vec3::X || u.abs() > 3.5 {
+                        if u < inner && (out != Vec3::X || u.abs() > 3.5) {
                             pole(&mut wood, at(u, y) - out * 1.5, at(u, y) + out * 0.7, 0.07);
                         }
                     }
