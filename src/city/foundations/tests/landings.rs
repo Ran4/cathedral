@@ -1,6 +1,6 @@
 use super::*;
 use street::{
-    Boundary, EdgeKind, EdgeRef, Link, Profile, StreetInput, StreetSurface, TriangleEdge,
+    Boundary, EdgeKind, EdgeRef, Link, Margin, Profile, StreetInput, StreetSurface, TriangleEdge,
 };
 
 const SIDE: TriangleEdge = TriangleEdge {
@@ -155,7 +155,7 @@ fn the_vertical_interval_of_a_stop_is_checked_at_high_and_low_world_levels() {
 }
 
 #[test]
-fn offset_profile_and_an_actual_wall_chain_seat_a_door_without_two_lifts() {
+fn raised_ground_and_an_actual_wall_chain_seat_a_door_without_two_lifts() {
     let d = StreetDoor {
         local_rise: 0.25,
         ..door()
@@ -163,6 +163,8 @@ fn offset_profile_and_an_actual_wall_chain_seat_a_door_without_two_lifts() {
     let p = plan(&wall_house(&[entrance(d)]), plane).unwrap();
     let wall = &p.boundaries[0];
     let pad = &p.pads[0];
+    // Raised by as much everywhere. Its feet are far away.
+    let margin = Margin::new(0.25, 1., &[[[-20.; 2], [20.; 2]]], &[]).unwrap();
     let s = StreetSurface::build(
         &StreetInput {
             edges: &[
@@ -181,7 +183,7 @@ fn offset_profile_and_an_actual_wall_chain_seat_a_door_without_two_lifts() {
                 1,
                 ROAD,
                 &[EdgeRef::forward(A.id), EdgeRef::forward(99)],
-                Profile::Offset { rise_m: 0.25 },
+                Profile::Raised { margin: &margin },
             )],
             pads: &[locked(pad)],
             links: &[],

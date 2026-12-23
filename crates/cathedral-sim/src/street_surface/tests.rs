@@ -1,3 +1,4 @@
+use super::city::{CityGround, CityInput, House, divide_city};
 use super::*;
 
 mod city;
@@ -7,6 +8,7 @@ const STREET: SupportId = SupportId(3);
 const HIGH: SupportId = SupportId(11);
 const OUTER: [Xz; 5] = [[-8., -8.], [8., -8.], [8., 8.], [-8., 8.], [-8., -8.]];
 const ONE: [EdgeRef; 1] = [EdgeRef::forward(1)];
+const SPACING: f64 = 2.;
 
 fn border(id: u32, xz: &[Xz], kind: EdgeKind) -> Boundary<'_> {
     Boundary { id, xz, kind }
@@ -20,6 +22,22 @@ fn ground(id: u32, outer: &[EdgeRef], spacing_m: f64) -> Patch<'_> {
         profile: Profile::Ground,
         spacing_m,
     }
+}
+/// The ground between houses alone.
+fn divide(bounds: [Xz; 2], houses: &[House<'_>]) -> CityGround {
+    let input = CityInput {
+        houses,
+        ..Default::default()
+    };
+    divide_city(STREET, bounds, &input).unwrap()
+}
+/// Ordinary ground on every patch of it.
+fn paved<T>(ground: &CityGround, pads: &[Pad<'_>], build: impl FnOnce(&StreetInput<'_>) -> T) -> T {
+    let parts = StreetInput {
+        pads,
+        ..Default::default()
+    };
+    ground.with_parts(SPACING, Profile::Ground, &parts, build)
 }
 fn slope([x, z]: Xz) -> Option<[f64; 3]> {
     Some([3. + 0.04 * x - 0.02 * z, 0.04, -0.02])
@@ -116,18 +134,17 @@ fn flat_and_signed_plane_include_the_border_without_extrapolation() {
     let flat = single(&OUTER, 1., |_| Some([3., 0., 0.])).unwrap();
     let real = single(&OUTER, 1., slope).unwrap();
     assert_eq!(flat.triangles(), real.triangles());
-    assert_eq!(real.stats().vertices, 17 * 17);
-    assert_eq!(real.stats().height_samples, 17 * 17);
-    assert_eq!(real.stats().triangles, 2 * 16 * 16);
+    let stats = real.stats();
+    assert_eq!(stats.height_samples, stats.vertices);
+    // The border in metres, and Euler's count of the triangles within it.
+    assert_eq!(real.boundary(STREET, 1).unwrap().parts.len(), 64);
+    assert_eq!(stats.triangles, 2 * stats.vertices - 2 - 64);
     certify(&real);
     assert_eq!(point(&flat, [5., -2.]).world_y, 3.);
     let hit = point(&real, [5., -2.]);
     close(hit.world_y, 3.24, 2e-7);
     close(hit.gradient[0], 0.04, 5e-7);
     close(hit.gradient[1], -0.02, 5e-7);
-    let [x, y, z] = hit.normal();
-    assert!(x < 0. && y > 0. && z > 0.);
-    close(x * x + y * y + z * z, 1., 1e-14);
     for p in OUTER {
         assert!(real.point_on(STREET, p).is_some());
     }
@@ -186,15 +203,15 @@ fn joined(
 }
 
 #[test]
-fn reversed_seam_merges_both_resolutions_and_keeps_one_exact_height() {
+fn reversed_seam_takes_the_finer_resolution_and_keeps_one_exact_height() {
     let a = joined(false, &[], Profile::Ground).unwrap();
     let b = joined(true, &[], Profile::Ground).unwrap();
     assert_eq!(a.vertices(), b.vertices());
     assert_eq!(a.triangles(), b.triangles());
     assert!(a.boundaries().eq(b.boundaries()));
     let seam = a.boundary(STREET, 1).unwrap();
-    // Four intervals and thirteen, with just the endpoints in common.
-    assert_eq!(seam.parts.len(), 16);
+    // Alone the left patch would have four intervals here.
+    assert_eq!(seam.parts.len(), 13);
     for (i, part) in seam.parts.iter().enumerate() {
         let x = a.vertices()[seam.corners[i] as usize];
         let y = a.vertices()[seam.corners[i + 1] as usize];
@@ -697,29 +714,8 @@ fn pilot(h: [f64; 5], spacing: f64) -> StreetSurface {
     let east_refs = [EdgeRef::reversed(2), EdgeRef::forward(8)];
     let west_refs = [EdgeRef::reversed(6), EdgeRef::forward(9)];
     let cut_refs = [EdgeRef::reversed(4), EdgeRef::forward(10)];
-    let centre = [
-        (-354., 0.),
-        (-331., 0.),
-        (-322., 0.051),
-        (-302., 0.051),
-        (-295., 0.),
-        (-290.5, 0.),
-        (-286., 0.),
-        (-279., 0.051),
-        (-233.2, 0.051),
-        (-225.2, 0.),
-        (end, 0.),
-    ]
-    .map(|(x, crown_m)| Station {
-        xz: [x, axis(x)],
-        half_width_m: 4.25,
-        crown_m,
-    });
     let patches = [
-        Patch {
-            profile: Profile::Street { centre: &centre },
-            ..ground(28, &street, spacing)
-        },
+        ground(28, &street, spacing),
         ground(444, &east_refs, spacing * 1.5),
         ground(445, &west_refs, spacing * 1.5),
         ground(31, &cut_refs, spacing),
@@ -792,7 +788,7 @@ fn river_gate_cartway_cut_home_pads_and_tam_rud_both_directions() {
                     let p = geometry::lerp(p, q, i as f64 / (edges * 16) as f64);
                     let hit = point(&mesh, p);
                     assert!(hit.world_y.is_finite());
-                    assert!(hit.normal()[1] > 0.95);
+                    assert!(geometry::length(hit.gradient) < 0.32);
                 }
             }
         }
@@ -805,8 +801,6 @@ fn river_gate_cartway_cut_home_pads_and_tam_rud_both_directions() {
     assert!(coarse.stats().triangles < dense.stats().triangles);
     assert!(dense.stats().triangles < 12_000);
     assert!(dense.stats().index_entries < dense.stats().triangles * 4);
-    // Flat reference with the local crown: one application, including at the join.
-    close(point(&dense, [-313., -92.25]).world_y, 0.051, 2e-6);
     close(point(&dense, p29).world_y, 0., 1e-10);
     eprintln!(
         "river pilot coarse {:?}, fine {:?}",
@@ -821,7 +815,7 @@ fn cut_break_152_9_has_two_open_ends_and_no_side_link_to_463() {
     let toe = [[-218.35, 151.4], [-218.35, 154.4]];
     let lip = [[-220.175, 151.4], [-220.175, 154.4]];
     let lane = [toe[1], [-217., 154.4], [-217., 151.4], toe[0]];
-    let margin = [
+    let lane_edge = [
         lip[1],
         [-218.65, 154.4],
         [-218.65, 156.5],
@@ -839,7 +833,7 @@ fn cut_break_152_9_has_two_open_ends_and_no_side_link_to_463() {
         border(5, &lip, EdgeKind::Ramp),
         border(6, &lower_side, EdgeKind::Drop),
         border(7, &lip, EdgeKind::Ramp),
-        border(8, &margin, EdgeKind::Drop),
+        border(8, &lane_edge, EdgeKind::Drop),
     ];
     let run = [
         EdgeRef::forward(3),
@@ -849,21 +843,22 @@ fn cut_break_152_9_has_two_open_ends_and_no_side_link_to_463() {
     ];
     let bank = [EdgeRef::forward(7), EdgeRef::forward(8)];
     let road = [EdgeRef::forward(1), EdgeRef::forward(2)];
+    // Raised everywhere here. Its feet are far away.
+    let margin = Margin::new(0.25, 1., &[[[-300., 100.], [-150., 200.]]], &[]).unwrap();
     let patches = [
         ground(20, &road, 0.7),
         Patch {
             support: RAMP,
-            profile: Profile::Ramp {
+            profile: Profile::Climb {
                 from: toe[0],
                 to: lip[0],
-                from_m: 0.,
-                to_m: 0.25,
+                margin: &margin,
             },
             ..ground(21, &run, 0.25)
         },
         Patch {
             support: HIGH,
-            profile: Profile::Offset { rise_m: 0.25 },
+            profile: Profile::Raised { margin: &margin },
             ..ground(22, &bank, 0.45)
         },
     ];

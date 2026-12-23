@@ -312,8 +312,7 @@ fn ground(
             t.sample(xz)
         };
         if river.is_some() {
-            // As for the whole city.
-            StreetSurface::build_even(&input, |xz| Bed::sample(xz, land))
+            StreetSurface::build(&input, |xz| Bed::sample(xz, land))
         } else {
             StreetSurface::build(&input, land)
         }

@@ -1,5 +1,5 @@
 use super::*;
-use city::{OpeningKind, home_doors::tests::threshold, street_ground::SPACING_M};
+use city::{OpeningKind, crew::Threads, home_doors::tests::threshold, street_ground::SPACING_M};
 use std::collections::BTreeMap;
 use street::{Boundary, EdgeKind, EdgeRef, Profile, StreetInput, StreetSurface};
 
@@ -198,7 +198,7 @@ pub(super) fn try_street(
     sample: impl Fn(Xz) -> Option<[f64; 3]>,
 ) -> Result<StreetSurface, street::SurfaceError> {
     surround(p, SPACING_M, |input| {
-        StreetSurface::build_gentle(input, sample)
+        StreetSurface::build_with(&Threads, input, &[], sample)
     })
 }
 

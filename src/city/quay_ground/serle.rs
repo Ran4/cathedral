@@ -228,7 +228,7 @@ fn lay(quay: &QuayPlan, bed: &Bed, ground: &dyn Fn(Vec2) -> f32, exact: bool) ->
             let y = ground(Vec2::from_array(p.map(|v| v as f32)));
             Some([f64::from(y), 0., 0.])
         };
-        StreetSurface::build_even(
+        StreetSurface::build(
             &StreetInput {
                 patches: &patches,
                 edges: &edges,

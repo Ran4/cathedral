@@ -1,4 +1,5 @@
 use super::*;
+use cathedral_sim::street_surface::Margin;
 
 // Authored openings: hand, centre Z. Links are local even where the saved
 // travel graph has no route along a ramp.
@@ -61,21 +62,22 @@ fn ramp(west: bool, z: f64, land: Land, extra_east_strip: bool) -> Fixture {
     });
     let f = EdgeRef::forward;
     let rise = f64::from(crate::city::CUT_STEP_M);
+    // Raised by as much everywhere here. Its feet are far away.
+    let margin = Margin::new(rise, 1., &[[[-300., z - 50.], [-150., z + 50.]]], &[]).unwrap();
     let mesh = StreetSurface::build(
         &StreetInput {
             patches: &[
                 patch(1, ROAD, &[f(1), f(2)], 0.7),
                 Patch {
-                    profile: Profile::Ramp {
+                    profile: Profile::Climb {
                         from: toe[0],
                         to: lip[0],
-                        from_m: 0.,
-                        to_m: rise,
+                        margin: &margin,
                     },
                     ..patch(2, INCLINE, &[f(3), f(4), EdgeRef::reversed(5), f(6)], 0.25)
                 },
                 Patch {
-                    profile: Profile::Offset { rise_m: rise },
+                    profile: Profile::Raised { margin: &margin },
                     ..patch(3, DECK, &[f(7), f(8)], 0.45)
                 },
             ],
@@ -173,12 +175,13 @@ fn riser() -> Fixture {
     world.add_box(stone.min, stone.max);
     let road = rectangle([f64::from(stone.max.x), -63.], [-212., -57.]);
     let high = rectangle([-225., -63.], [f64::from(stone.min.x), -57.]);
+    let margin = Margin::new(0.25, 1., &[[[-300., -110.], [-150., -10.]]], &[]).unwrap();
     let mesh = StreetSurface::build(
         &StreetInput {
             patches: &[
                 patch(1, ROAD, &[EdgeRef::forward(1)], 0.75),
                 Patch {
-                    profile: Profile::Offset { rise_m: 0.25 },
+                    profile: Profile::Raised { margin: &margin },
                     ..patch(2, DECK, &[EdgeRef::forward(2)], 0.75)
                 },
             ],

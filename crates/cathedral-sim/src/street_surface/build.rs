@@ -1,20 +1,11 @@
 use super::geometry::*;
 use super::{
     Boundary, Crew, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput,
-    StreetSurface, SupportId, SurfaceError, Xz, fill, sweep, topology,
+    StreetSurface, SupportId, SurfaceError, Xz, fill, topology,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Edges<'a> = BTreeMap<u32, Boundary<'a>>;
-
-/// How the patches are divided into triangles.
-#[derive(Clone, Copy)]
-pub(super) enum Division {
-    /// Each patch by itself, in slabs along its longer axis.
-    Swept,
-    /// All of them on one raster of the world.
-    Even { gentle: bool },
-}
 
 #[derive(Clone, Copy)]
 pub(super) struct Bounds {
@@ -46,8 +37,6 @@ pub(super) struct Plan<'a> {
     /// The walls that a blend here could meet.
     pub walls: Vec<[Xz; 4]>,
     pub bounds: Bounds,
-    /// A corner this close to a pad has the level of the pad.
-    pub snap: f64,
     /// Blend from the difference at the nearest edge of a pad.
     pub gentle: bool,
 }
@@ -94,7 +83,7 @@ impl Plan<'_> {
                 .fold(f64::INFINITY, f64::min);
             // Only compensate for roundoff in the constructed line intersection.
             // There is no contact tolerance in the runtime triangle query.
-            if distance <= self.snap || contains(p, pad.xz) {
+            if distance <= fill::NEAR || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
             if distance < pad.blend_m {
@@ -126,7 +115,7 @@ impl Plan<'_> {
                     (distance, edge) = (away, lerp(a, b, t));
                 }
             }
-            if distance <= self.snap || contains(p, pad.xz) {
+            if distance <= fill::NEAR || contains(p, pad.xz) {
                 return Ok(pad.world_y);
             }
             let shut = || self.walls.iter().any(|wall| goes_through(wall, p, edge));
@@ -146,44 +135,18 @@ impl Plan<'_> {
 
     /// Height of the patch itself, before any pad.
     fn shape(&self, p: Xz, base: Option<[f64; 3]>) -> Result<f64> {
-        Ok(match self.patch.profile {
-            Profile::Level { world_y } => world_y,
-            profile => {
-                let [ground, ..] =
-                    base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
-                let mut rise = 0.0;
-                if let Profile::Offset { rise_m } = profile {
-                    rise = rise_m;
-                } else if let Profile::Ramp {
-                    from,
-                    to,
-                    from_m,
-                    to_m,
-                } = profile
-                {
-                    let (t, _) = project(p, from, to);
-                    rise = mix(from_m, to_m, t);
-                } else if let Profile::Raised { margin } = profile {
-                    rise = margin.rise(p);
-                } else if let Profile::Climb { from, to, margin } = profile {
-                    let (t, _) = project(p, from, to);
-                    let head = [0, 1].map(|k| p[k] + (to[k] - from[k]) * (1.0 - t));
-                    rise = mix(0.0, margin.rise(head), t);
-                } else if let Profile::Street { centre } = profile {
-                    let mut best = f64::INFINITY;
-                    for pair in centre.windows(2) {
-                        let (a, b) = (pair[0], pair[1]);
-                        let (t, d) = project(p, a.xz, b.xz);
-                        if d < best {
-                            best = d;
-                            let width = mix(a.half_width_m, b.half_width_m, t);
-                            rise = mix(a.crown_m, b.crown_m, t) * (1.0 - d / width).max(0.0);
-                        }
-                    }
-                }
-                ground + rise
+        let rise = match self.patch.profile {
+            Profile::Level { world_y } => return Ok(world_y),
+            Profile::Ground => 0.0,
+            Profile::Raised { margin } => margin.rise(p),
+            Profile::Climb { from, to, margin } => {
+                let (t, _) = project(p, from, to);
+                let head = [0, 1].map(|k| p[k] + (to[k] - from[k]) * (1.0 - t));
+                mix(0.0, margin.rise(head), t)
             }
-        })
+        };
+        let [ground, ..] = base.ok_or_else(|| self.error(ErrorKind::MissingHeight).at(p))?;
+        Ok(ground + rise)
     }
 }
 
@@ -279,52 +242,12 @@ fn validate_profile(p: Patch<'_>) -> Result<()> {
                 return Err(err.at(from));
             }
         }
-        Profile::Offset { rise_m } => {
-            if !rounded(rise_m).is_finite() {
-                return Err(SurfaceError {
-                    kind: ErrorKind::NonFinite,
-                    ..err
-                });
-            }
-        }
-        Profile::Ramp {
-            from,
-            to,
-            from_m,
-            to_m,
-        } => {
-            valid_point(from, err)?;
-            valid_point(to, err)?;
-            if !rounded(from_m).is_finite() || !rounded(to_m).is_finite() {
-                return Err(SurfaceError {
-                    kind: ErrorKind::NonFinite,
-                    ..err
-                });
-            }
-            if Key::of(from) == Key::of(to) {
-                return Err(err.at(from));
-            }
-        }
         Profile::Level { world_y } => {
             if !rounded(world_y).is_finite() {
                 return Err(SurfaceError {
                     kind: ErrorKind::NonFinite,
                     ..err
                 });
-            }
-        }
-        Profile::Street { centre } => {
-            if centre.len() < 2 {
-                return Err(err);
-            }
-            for (i, a) in centre.iter().enumerate() {
-                valid_point(a.xz, err)?;
-                if !a.crown_m.is_finite() || !a.half_width_m.is_finite() || a.half_width_m <= 0.0 {
-                    return Err(err.at(a.xz));
-                }
-                if i > 0 && Key::of(centre[i - 1].xz) == Key::of(a.xz) {
-                    return Err(err.at(a.xz));
-                }
             }
         }
     }
@@ -429,12 +352,10 @@ fn validate_links(
 pub(super) fn build(
     input: &StreetInput<'_>,
     height: impl Fn(Xz) -> Option<[f64; 3]>,
-    division: Division,
+    gentle: bool,
     walls: &[[Xz; 4]],
     crew: &impl Crew,
 ) -> Result<StreetSurface> {
-    let even = matches!(division, Division::Even { .. });
-    let gentle = matches!(division, Division::Even { gentle: true });
     let mut edges = Edges::new();
     for &edge in input.edges {
         let err = SurfaceError::new(ErrorKind::InvalidBoundary).on(edge.id);
@@ -520,7 +441,6 @@ pub(super) fn build(
             pads: Vec::new(),
             walls: Vec::new(),
             bounds,
-            snap: if even { fill::NEAR } else { 1e-10 },
             gentle,
         };
         for &pad in &pads {
@@ -581,13 +501,6 @@ pub(super) fn build(
     let mut links = input.links.to_vec();
     links.sort_by_key(|l| l.id);
     validate_links(&links, &edges, &owners)?;
-    let drafts = if even {
-        fill::generate(&plans, &edges, crew)?
-    } else {
-        plans
-            .iter()
-            .map(|plan| sweep::generate(plan, &edges))
-            .collect::<Result<Vec<_>>>()?
-    };
+    let drafts = fill::generate(&plans, &edges, crew)?;
     topology::assemble(&plans, drafts, &edges, links, height)
 }
