@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/katedralen.md"
+        },
+        {
             "path": "features/vertikalitet.md"
         },
         {
