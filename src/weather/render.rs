@@ -1056,7 +1056,8 @@ pub(super) fn animate_precipitation(
 
         if index % state.splash_stride == 0 && top_y - impact < 1.15 {
             let radius = 0.035 + intensity * 0.10;
-            let center = Vec3::new(x, impact + 0.025, z);
+            // Over the stone around a well too, which is a little higher than the street.
+            let center = Vec3::new(x, impact + 0.04, z);
             push_quad(
                 &mut splash.positions,
                 &mut splash.normals,
@@ -1576,7 +1577,8 @@ mod tests {
             before.len(),
             after.len()
         );
-        assert!(before.iter().all(|at| at.y == before[0].y));
+        // On the paving in the level city too, and none of them on the margin of the Cut.
+        assert!(before.iter().all(|at| (at.y - 0.046).abs() < 0.001));
         assert!(after.len() > 8 && after.len() < before.len());
         for at in &after {
             assert!(before.iter().any(|old| old.xz() == at.xz()), "{at}");
@@ -1584,11 +1586,13 @@ mod tests {
             assert!((over - 0.046).abs() < 0.001, "{over} m over the street");
         }
 
+        let margin = crate::city::cut_margin();
         let [before, after] = [&level, &terraces].map(build_runoff_anchors);
         assert_eq!(before.len(), after.len());
         for (old, new) in before.iter().zip(&after) {
             assert_eq!(old.top.xz(), new.top.xz());
-            assert_eq!(old.ground_y, before[0].ground_y);
+            let paving = margin.ground_lift(old.top.x, old.top.z) + 0.024;
+            assert_eq!(old.ground_y, paving);
             let fall = new.top.y - new.ground_y;
             assert!(fall > 2.0, "{fall} m from {}", new.top);
         }
