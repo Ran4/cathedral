@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::{
     BUILDING_FLOOR_HEIGHT, Building, MeshData, add_awning_batten, add_oriented_box,
-    building_verticals, cut_fronts, stable_hash,
+    building_verticals, fronts, stable_hash,
 };
 
 const ATLAS: &str = "textures/ombreval_shop_signs.png";
@@ -47,7 +47,7 @@ pub(super) fn picture_for(building: &Building) -> Option<Picture> {
     if building.id == "named_hungry_ox" {
         return Some(Ox);
     }
-    if cut_fronts::hides_the_sign(building) {
+    if fronts::hides_the_sign(building) {
         return None;
     }
     // About one door in five. Salt the draw separately from the choice

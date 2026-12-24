@@ -1,0 +1,72 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "pillow", "scipy", "shapely"]
+# ///
+"""Measure the ground before the walls of a street, in the city that climbs.
+
+    uv run scripts/tally/ground.py the_cut
+
+writes `ground/STREET.json` for `fronts.py`, with heights over the floor of each house: the highest
+ground close to the wall, as far out as an awning goes and to the wall on the other side, the ground at
+the foot of the wall from end to end, and the ground from side to side where something goes over the
+street. It is the ground that the game has (`scripts/terrain`), with the bank of the street on it.
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "terrain")]
+sys.dont_write_bytecode = True
+
+import make_city_ground as terrain  # noqa: E402
+import streets  # noqa: E402
+from fronts import House  # noqa: E402
+
+ROOT = HERE.parents[1]
+
+
+def main(name):
+    street = streets.STREETS[name]
+    field = terrain.Ground(terrain.OUT, (726, 832), (-368.0, -484.0))
+    plan = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
+    lifts = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
+    doors = {(d["building"], d["edge"]) for d in json.loads((ROOT / "assets/world/navigation.json").read_text())["doors"]}
+    street.land = {name: None for name in street.houses}
+    made = {h.id: h for h in (House(street, plan[name], edge) for name, edge in street.houses.items())}
+    # The bank is that of the plan, and the carts go between the two.
+    bank = street.bank - 0.03
+    out = {}
+    for h in made.values():
+        s, lift = h.side, float(lifts[h.id])
+        width = street.width
+
+        def high(u, d):
+            """The ground over the floor of the house, at places along the wall and out from it."""
+            at = [(s.at(a, 0, b)[0] + street.middle[0], s.at(a, 0, b)[2] + street.middle[1]) for a, b in zip(u, d)]
+            return np.array(field.heights(at)) + np.where(np.abs(np.array(d) - width / 2) < street.carts[0], 0.0, bank) - lift
+
+        def top(far):
+            u, d = np.meshgrid(np.arange(-h.wide / 2 + 0.1, h.wide / 2 - 0.05, 0.5), np.arange(0.25, far + 0.01, 0.25))
+            return round(max(street.bank, float(high(u.ravel(), d.ravel()).max())), 2)
+
+        u = np.linspace(-h.wide / 2 + 0.1, h.wide / 2 - 0.1, 9)
+        out[h.id] = dict(
+            lift=lift, reach=top(min(2.9, width / 2)), cloth=top(min(3.9, width / 2)), street=top(min(8.0, width - 0.3)),
+            door=(h.id, h.edge) in doors, foot=[round(float(y), 2) for y in high(u, [0.45] * 9)], over=[],
+        )
+        places = [street.bridge[2]] if street.bridge and h.id == street.bridge[0] else []
+        for place in places + [shore[2] for shore in street.shores if shore[0] == h.id]:
+            d = np.arange(0.2, width - 0.1, 0.5)
+            along = h.along(place)
+            line = np.max([high([along + e] * len(d), d) for e in (-1.2, 0.0, 1.2)], 0)
+            out[h.id]["over"].append(dict(along=round(along, 3), out=[round(float(x), 2) for x in d], high=[round(float(y), 2) for y in line]))
+        print(h.id, {k: out[h.id][k] for k in ("reach", "cloth", "street", "door")}, out[h.id]["foot"])
+    (HERE / "ground").mkdir(exist_ok=True)
+    (HERE / f"ground/{name}.json").write_text(json.dumps(out, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

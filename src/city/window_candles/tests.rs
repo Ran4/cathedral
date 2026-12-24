@@ -46,7 +46,7 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
     let mut pairs = 0;
     for house in &crate::city::plan::load().buildings {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
-        cut_fronts::glaze(&mut windows, &mut rooms, house);
+        fronts::glaze(&mut windows, &mut rooms, house);
         let mut layout = Layout::default();
         layout.record(house, 0.0, 0.0, &windows);
         let Some(bays) = layout.buildings.get(&house.id) else {

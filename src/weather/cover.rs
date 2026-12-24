@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::{
     city::{
-        CutMarginProfile, cut_fronts, cut_margin,
+        CutMarginProfile, cut_margin, fronts,
         tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
     },
     ground::{City, Ground},
@@ -22,8 +22,6 @@ const MIN_X: f32 = -620.0;
 const MIN_Z: f32 = -700.0;
 const MAX_X: f32 = 550.0;
 const MAX_Z: f32 = 520.0;
-/// The Cut from house to house, with the row of squares inside its walls.
-const CUT_X: std::ops::RangeInclusive<f32> = -226.5..=-200.5;
 /// The paving over the ground. The rain ends on it.
 const PAVING_M: f32 = 0.024;
 /// The rooms that one can walk into and that have lamps of their own, from wall to wall as
@@ -100,8 +98,8 @@ pub struct PrecipitationOcclusionMap {
     /// The raised margin of the Cut in the level city. The streets of the terraces have
     /// theirs in `ground`.
     margin: CutMarginProfile,
-    /// The roofs that the houses along the Cut carry out over its banks.
-    fronts: Vec<cut_fronts::Tent>,
+    /// The roofs that houses carry out over their streets.
+    fronts: fronts::Roofs,
 }
 
 /// The rain of the level city.
@@ -167,7 +165,7 @@ impl PrecipitationOcclusionMap {
                 City::Level => cut_margin(),
                 City::Terraces => CutMarginProfile::default(),
             },
-            fronts: cut_fronts::roofs(matches!(city, City::Terraces)),
+            fronts: fronts::Roofs::new(matches!(city, City::Terraces)),
         };
         let plan: Plan =
             serde_json::from_str(include_str!("../../lore/places/ombreval_buildings.json"))
@@ -396,10 +394,7 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
-        let over = |roof: &cut_fronts::Tent| roof.over(x, z);
-        if CUT_X.contains(&x)
-            && let Some(y) = self.fronts.iter().filter_map(over).reduce(f32::max)
-        {
+        if let Some(y) = self.fronts.over(x, z) {
             sample.impact_y = y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;

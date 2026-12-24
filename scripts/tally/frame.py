@@ -27,9 +27,10 @@ class Carpenter:
     def brace(self, s, a, b, wide=0.16, deep=0.13, base=OLD, d=0.0):
         self.k.beam(s.at(*a, d), s.at(*b, d), wide, deep, base, up=s.out, chip=0.01, spread=0.16, ends=False)
 
-    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True):
+    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True, joined=False):
         """A wall of oak and plaster. A window is (middle, foot, width, height, kind). `mid` is the height
-        of a rail and `braces` are (u0, y0, u1, y1)."""
+        of a rail and `braces` are (u0, y0, u1, y1). With `joined` windows beside each other have one sill and
+        one lintel."""
         k = self.k
         holes = [(c - w / 2, c + w / 2, f, f + h) for c, f, w, h, _ in windows]
         self.mason.wall(k.plaster, s, u, y, holes, self.grid, d=-0.055, base=lime, top=y[1], seed=seed, shift=(seed * 0.37 % 1, seed * 0.61 % 1))
@@ -59,6 +60,10 @@ class Carpenter:
                     self.stud(s, v, (y[0] + 0.2, c - 0.08), 0.14, 0.14, base)
                 if y[1] - d > 0.4:
                     self.stud(s, v, (d + 0.08, y[1] - 0.16), 0.14, 0.14, base)
+            if joined and any(e[1] < a < e[1] + 0.3 and e[2:] == (c, d) for e in holes):
+                continue
+            while joined and any(b < e[0] < b + 0.3 and e[2:] == (c, d) for e in holes):
+                b = min(e[1] for e in holes if b < e[0] < b + 0.3 and e[2:] == (c, d))
             self.rail(s, (a - 0.14, b + 0.14), c - 0.07, 0.15, 0.24, base, 0.03)
             self.rail(s, (a - 0.10, b + 0.10), d + 0.07, 0.15, 0.20, base, 0.015)
         if mid is not None:

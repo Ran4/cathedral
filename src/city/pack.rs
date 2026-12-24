@@ -30,16 +30,30 @@ pub(super) struct Pack {
     pub solids: Vec<Solid>,
 }
 
-/// A piece of what the houses along the Cut carry over the street (`cut_fronts.rs`). It counts
-/// from the middle of the street and the floor of its house, and has its Z in the city.
+/// What the houses along a street carry out over it (`fronts.rs`).
+pub(super) struct Fronts {
+    /// Where on the map the meshes count from.
+    pub middle: Vec2,
+    /// From wall to wall, and how far from the middle of the street the carts go.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the rules of the street"))]
+    pub width: f32,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the rules of the street"))]
+    pub carts: f32,
+    pub fronts: Vec<Front>,
+}
+
+/// A piece of that. It counts from the middle of its street and the floor of its house.
 pub(super) struct Front {
-    /// The house in the plan.
+    /// The house in the plan, and the number of the wall that the piece stands before.
     pub house: &'static str,
+    pub edge: usize,
+    /// The stretch of the street that it is on.
+    pub stretch: usize,
     /// The cities that have the piece, a bit for each.
     pub cities: u32,
-    /// The X of the wall that it stands before, and the middle of that wall.
-    pub face: f32,
-    pub middle: f32,
+    /// The middle of the wall on the map, and which way is out over the street.
+    pub middle: Vec2,
+    pub out: Vec2,
     /// What it covers of the wall: from and to along it, and from and to over the floor.
     pub covered: Vec<[f32; 4]>,
     /// Its windows: the middle along the wall, the foot, the breadth, the height, how far out they
@@ -110,22 +124,26 @@ impl Rest {
     }
 }
 
-/// Read the fronts of the Cut.
-pub(super) fn fronts(bytes: &'static [u8]) -> Vec<Front> {
-    const MAGIC: &[u8] = b"THECUT02";
+/// Read the fronts of a street.
+pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
+    const MAGIC: &[u8] = b"FRONTS03";
     let mut rest = Rest(bytes);
     let first = rest.bytes(MAGIC.len());
-    assert_eq!(first, MAGIC, "assets/places/the_cut.bin: git lfs pull?");
+    assert_eq!(first, MAGIC, "the fronts of {name}: git lfs pull?");
+    let [x, z, width, carts] = rest.floats(1)[0];
     let count = rest.word();
     let fronts = (0..count).map(|_| {
         let house = rest.name(16);
-        let [cities, batches, covered, panes, tents] = std::array::from_fn(|_| rest.word());
-        let [face, middle] = rest.floats(1)[0];
+        let [edge, stretch, cities] = std::array::from_fn(|_| rest.word());
+        let [batches, covered, panes, tents] = std::array::from_fn(|_| rest.word());
+        let [mx, mz, ox, oz] = rest.floats(1)[0];
         Front {
             house,
+            edge,
+            stretch,
             cities: cities as u32,
-            face,
-            middle,
+            middle: Vec2::new(mx, mz),
+            out: Vec2::new(ox, oz),
             covered: rest.floats(covered),
             panes: rest.floats(panes),
             tents: rest.floats(tents),
@@ -133,8 +151,13 @@ pub(super) fn fronts(bytes: &'static [u8]) -> Vec<Front> {
         }
     });
     let fronts = fronts.collect();
-    assert!(rest.0.is_empty(), "assets/places/the_cut.bin is too long");
-    fronts
+    assert!(rest.0.is_empty(), "the fronts of {name} are too long");
+    Fronts {
+        middle: Vec2::new(x, z),
+        width,
+        carts,
+        fronts,
+    }
 }
 
 /// A direction and a hand, from -127 to 127.

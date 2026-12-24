@@ -16,12 +16,12 @@ pub(crate) mod cathedral;
 mod cats;
 pub(crate) mod coswald;
 mod crew;
-pub(crate) mod cut_fronts;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
 mod footings;
 mod foundations;
+pub(crate) mod fronts;
 pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod gator;
@@ -645,7 +645,7 @@ fn build_city(
         &bridge,
         trial,
     );
-    cut_fronts::spawn(
+    fronts::spawn(
         &mut commands,
         &mut meshes,
         &city_materials,
@@ -1479,7 +1479,7 @@ fn build_buildings(
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
-        cut_fronts::wall_up(building, &mut openings, trial);
+        fronts::wall_up(building, &mut openings, trial);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1641,7 +1641,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
-        cut_fronts::glaze(&mut windows, &mut rooms, building);
+        fronts::glaze(&mut windows, &mut rooms, building);
         candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
@@ -1986,8 +1986,8 @@ fn jetty_bands(building: &Building, base_y: f32, eave_y: f32) -> Option<Vec<Stor
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
-        // What it carries over the Cut has its own storeys.
-        || cut_fronts::fronted(&building.id)
+        // What it carries over the street has its own storeys.
+        || fronts::fronted(&building.id)
     {
         return None;
     }
@@ -2306,7 +2306,7 @@ fn roof_kind(building: &Building) -> RoofKind {
         if wall_margin
             && building.levels <= 2
             && hash.is_multiple_of(11)
-            && !cut_fronts::fronted(&building.id)
+            && !fronts::fronted(&building.id)
         {
             RoofKind::Thatch
         } else {
@@ -6861,7 +6861,7 @@ fn build_shopfront_awnings(
         }
         // The signboard would cut through the canvas, and a front has its own.
         if shop_signs::picture_for(building).is_some()
-            || cut_fronts::on_street(building, edge_index)
+            || fronts::on_street(building, edge_index)
         {
             continue;
         }
@@ -7181,7 +7181,7 @@ fn build_open_balconies(
         let edge_count = building.polygon.len();
         for edge_index in 0..edge_count {
             let hash = stable_hash(&format!("balcony-{}-{edge_index}", building.id));
-            if hash % 10 != 0 || cut_fronts::on_street(building, edge_index) {
+            if hash % 10 != 0 || fronts::on_street(building, edge_index) {
                 continue;
             }
             let a2 = Vec2::from_array(building.polygon[edge_index]);
@@ -7574,7 +7574,7 @@ fn build_laundry_lines(
             && polygon_is_convex(&building.polygon)
             && matches!(wall_kind(&building.material), WallKind::HalfTimber)
             && stable_hash(&building.id) % 10 < 8
-            && !cut_fronts::fronted(&building.id)
+            && !fronts::fronted(&building.id)
         {
             JETTY_STEP
         } else {
@@ -7929,7 +7929,7 @@ fn jetty_face_offset(building: &Building, y: f32) -> f32 {
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
-        || cut_fronts::fronted(&building.id)
+        || fronts::fronted(&building.id)
     {
         return 0.0;
     }

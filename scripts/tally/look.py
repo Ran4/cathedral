@@ -11,7 +11,7 @@ curve of the game.
 """
 import json
 import sys
-from math import cos, pi, radians, sin
+from math import atan2, cos, degrees, pi, radians, sin
 from pathlib import Path
 from struct import unpack_from
 
@@ -23,10 +23,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import cut  # noqa: E402
+import streets  # noqa: E402
+from fronts import city_windows  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -39,7 +40,10 @@ while ARGS:
 OUT = Path(NAMES.pop(0))
 ON_CUT = any(name.startswith("cut-") for name in NAMES)
 OUT.mkdir(parents=True, exist_ok=True)
-PLACE = (-213.5, 73.5)
+# With `--street` only that street is drawn, and a view is a way along its road in the plan: `on-40` stands
+# forty metres from its beginning and looks on, `back-90` looks back, `up-60` looks on and up.
+STREET = streets.STREETS[OPT["street"]] if OPT["street"] else None
+PLACE = STREET.middle if STREET else (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
     "lore": ((-218.8, 52.8), (177.0, 14.0), 62),
@@ -227,7 +231,7 @@ def ground(x, z):
 
 
 BASE = float(ground(*PLACE))
-data = (ROOT / "assets/places/tally.bin").read_bytes()
+data = (ROOT / "assets/places/tally.bin").read_bytes() if not STREET else b"\0" * 64
 batches, _ = unpack_from("<2I", data, 8)
 at = 16
 
@@ -256,40 +260,40 @@ for _ in range(batches):
     mesh(name, p, n, uv, c, i, own[name])
 
 
-fronts = ROOT / "assets/places/the_cut.bin"
-if ON_CUT and fronts.exists():
-    data, at = fronts.read_bytes(), 12
-    for _ in range(unpack_from("<I", data, 8)[0]):
+for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
+    data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
+    (mx, mz, _, _), count = take("<f4", 4), take("<u4", 1)[0]
+    for _ in range(count):
         house_id = take("S16", 1)[0].decode()
-        cities, parts, covered, panes, tents = take("<u4", 5)
-        face, middle = take("<f4", 2)
+        _, _, cities, parts, covered, panes, tents = take("<u4", 7)
+        middle, out = take("<f4", 2), take("<f4", 2)
+        along = np.array((-out[1], out[0]))
         take("<f4", covered, 4)
-        way = 1 if face < PLACE[0] else -1
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
-        for u, foot, wide, high, out, _ in take("<f4", panes, 6):
+        for u, foot, wide, high, far, _ in take("<f4", panes, 6):
             for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
-                if out > 0 and more:
+                if far > 0 and more:
                     continue
-                q = [(face + way * (out + d) - PLACE[0], foot + y + lift, middle + way * (u + x) - PLACE[1]) for x, y in ((-wide / 2 - more, -more), (wide / 2 + more, -more), (wide / 2 + more, high + more), (-wide / 2 - more, high + more))]
-                mesh(house_id, np.array(q, np.float32), None, np.zeros((4, 2)), np.full((4, 4), tone), np.array([(0, 2, 1), (0, 3, 2)]), m)
+                q = [(*(middle + along * (u + x) + out * (far + d) - PLACE), foot + y + lift) for x, y in ((-wide / 2 - more, -more), (wide / 2 + more, -more), (wide / 2 + more, high + more), (-wide / 2 - more, high + more))]
+                mesh(house_id, np.array([(x, y, z) for x, z, y in q], np.float32), None, np.zeros((4, 2)), np.full((4, 4), tone), np.array([(0, 2, 1), (0, 3, 2)]), m)
         take("<f4", tents, 7)
         for _ in range(parts):
             name = take("S8", 1)[0].decode()
-            count, corners = take("<u4", 2)
-            p = take("<f4", count, 3).copy()
-            n = take("i1", count, 4)[:, :3] / 127
-            take("i1", count, 4)
-            uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
-            i = take("<u4", corners // 3, 3)
+            corners, corner = take("<u4", 2)
+            p = take("<f4", corners, 3).copy()
+            n = take("i1", corners, 4)[:, :3] / 127
+            take("i1", corners, 4)
+            uv, c = take("<f4", corners, 2), take("u1", corners, 4) / 255 * 4.0
+            i = take("<u4", corner // 3, 3)
             if name == "tile":
-                # The roofs of the city as they are on average (`cut_fronts.rs`).
+                # The roofs of the city as they are on average (`fronts.rs`).
                 c = c * np.array((0.363, 0.496, 0.498, 1.0), np.float32)
             if name == "stone":
                 # `gator::Look::stone` on average.
                 c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
             if cities & (1 if grid is None else 2):
-                p += np.float32((0, 0.0 if grid is None else float(LIFTS[house_id]) - BASE, -PLACE[1]))
+                p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
                 mesh(house_id, p, n, uv, c, i, own[name])
 
 
@@ -312,9 +316,43 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
-sheet("soil", line(-290, -140), line(-260, 330), -0.03, city["yard_ground"])
-polygon("square", next(s["polygon"] for s in plan["sites"] if s["id"] == "tallage"), 0.012, city["paving"])
-for z0 in np.arange(-260, 325, 5.0):
+road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == STREET.name), None)
+
+
+def on_road(s, points=None):
+    """The place that is so far along a road, and which way it goes there."""
+    points = road if points is None else points
+    for n, (a, b) in enumerate(zip(points, points[1:])):
+        long = np.linalg.norm(b - a)
+        if s <= long or n == len(points) - 2:
+            return a + (b - a) / long * min(s, long), (b - a) / long
+        s -= long
+
+
+def off_road(p):
+    """How far a place is from the road."""
+    near = []
+    for a, b in zip(road, road[1:]):
+        t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        near.append(np.linalg.norm(p - a - (b - a) * t))
+    return min(near)
+
+
+if STREET:
+    low, high_ = road.min(0) - 60, road.max(0) + 60
+    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02, city["yard_ground"])
+    for r in plan["roads"]:
+        points = np.array(r["points"], float)
+        total = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
+        for s in np.arange(0, total, 2.0):
+            (p, way), (q, on) = on_road(s, points), on_road(min(s + 2.05, total), points)
+            if off_road(p) < 60:
+                a, b = np.array((way[1], -way[0])) * r["width_m"] / 2, np.array((on[1], -on[0])) * r["width_m"] / 2
+                polygon("road", [p - a, p + a, q + b, q - b], 0.024, city["cobbles"], tile=4.0)
+else:
+    sheet("soil", line(-290, -140), line(-260, 330), -0.03, city["yard_ground"])
+    polygon("square", next(s["polygon"] for s in plan["sites"] if s["id"] == "tallage"), 0.012, city["paving"])
+for z0 in np.arange(-260, 325, 5.0) if not STREET else ():
     polygon("cut", [(-218.5, z0), (-208.5, z0), (-208.5, z0 + 5), (-218.5, z0 + 5)], 0.024, city["yard_ground"], tint=(1.5, 1.45, 1.35))
 
 
@@ -371,7 +409,7 @@ def lay(ware, about, turn):
 # What the city has here already: the balance, the stone, the stalls, the posts and the lamps.
 GONE = ("tallage_fixture_01", "tallage_fixture_07")
 for f in plan["fixtures"]:
-    if not f["id"].startswith("tallage_") or f["id"] in GONE:
+    if STREET or not f["id"].startswith("tallage_") or f["id"] in GONE:
         continue
     (w, d), at_ = f["size"], f["position"]
     if f["kind"] == "stone":
@@ -383,14 +421,14 @@ for f in plan["fixtures"]:
         box((-2.22, 2.22), (0.94, 1.02), (-1.08, 1.08), city["timber"], f["angle_deg"], at_, tint=(4.2, 3.9, 3.5))
         box((-2.48, 2.48), (2.5, 2.52), (-1.37, 1.37), city["canvas"], f["angle_deg"], at_, tint=DYES[(stable(f["id"]) >> 16) % 3])
         lay(WARES.get(OPT["ware"]), at_, f["angle_deg"])
-for x in (-218.5, -208.5):
+for x in (-218.5, -208.5) if not STREET else ():
     for z in (22.4, 64.5, 82.5, 106.0):
         box((-0.21, 0.21), (0, 0.87), (-0.21, 0.21), city["limestone"], about=(x, z))
-for x, z in ((-219.752, 68.752), (-206.847, 71.403), (-222.403, 55.847), (-206.847, 55.847)):
+for x, z in () if STREET else ((-219.752, 68.752), (-206.847, 71.403), (-222.403, 55.847), (-206.847, 55.847)):
     box((-0.055, 0.055), (0, 3.1), (-0.055, 0.055), city["timber"], about=(x, z), tint=(0.1, 0.1, 0.1))
     box((-0.15, 0.15), (3.1, 3.46), (-0.15, 0.15), city["canvas"], about=(x, z), tint=(0.3, 0.3, 0.3))
 # The posts and the hood that the city sets before the two houses, but not where the tower is.
-for x, way, runs in ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1, [(53.5, 66.8), (80.0, 93.5)])):
+for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1, [(53.5, 66.8), (80.0, 93.5)])):
     for z0, z1 in runs:
         for z in np.linspace(z0 + 0.8, z1 - 0.8, max(2, int((z1 - z0) / 2.4))):
             box((-0.09, 0.09), (0, 3.24), (-0.09, 0.09), city["timber"], about=(x + 1.35 * way, z), tint=(0.25, 0.25, 0.25))
@@ -399,7 +437,7 @@ for x, way, runs in ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1, [(53.5, 66.8), (8
 
 def house(b):
     q = np.array(b["polygon"]) - PLACE
-    if b["id"] in ("named_lanthorn", "named_tally_bridge") or np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170):
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
     area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
@@ -421,16 +459,16 @@ def house(b):
         r = np.arange(len(q)) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
         mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
-    if ON_CUT and len(b["polygon"]) == 4:
+    if (ON_CUT or STREET) and len(b["polygon"]) == 4:
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            if b["id"] in cut.WEST + cut.EAST and abs(a[0] - z[0]) < 0.01 and abs(abs(a[0] - PLACE[0]) - 11.7) < 0.01:
+            if (STREET or streets.CUT).houses.get(b["id"]) == e:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
             out = out if out @ (a - ring.mean(0)) > 0 else -out
-            for along, y, wide, high in cut.city_windows(b, e):
+            for along, y, wide, high in city_windows(b, e):
                 for more, depth, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.35)):
                     p = [(*(a + way * (along + x) + out * depth - PLACE), low + y + t) for x, t in ((-wide / 2 - more, -high / 2 - more), (wide / 2 + more, -high / 2 - more), (wide / 2 + more, high / 2 + more), (-wide / 2 - more, high / 2 + more))]
                     p = np.array([(x, t, v) for x, v, t in p], np.float32)
@@ -455,7 +493,8 @@ for b in plan["buildings"]:
 
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
-for x, z in ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
+walkers = [on_road(s)[0] + np.array((on_road(s)[1][1], -on_road(s)[1][0])) * e for s, e in zip(range(12, 300, 17), (1.6, -1.9, 0.4, 2.3, -0.8, -2.4, 1.1) * 3)] if STREET else ()
+for x, z in walkers if STREET else ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
              *(((-216.0, -140.0), (-211.5, -120.0), (-214.0, -96.0), (-205.0, -112.0), (-203.8, -84.0), (-214.5, -60.0), (-222.0, -128.0)) if ON_CUT else ()),
              (-226.0, 71.0), (-227.4, 74.5), (-231.1, 59.6), (-231.1, 61.6), (-205.0, 47.0), (-217.6, 52.5), (-212.0, 101.0), (-216.4, 110.0)):
     y = float(ground(x, z)) - BASE
@@ -472,7 +511,7 @@ def sunlight(hour):
 
 hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
 # The lanterns of tally.rs, by eye: only the clerks' burns by day.
-for at, power in (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
+for at, power in () if STREET else (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
     flame = bpy.data.lights.new("flame", "POINT")
     flame.energy, flame.color, flame.shadow_soft_size = power, (1.0, 0.45, 0.13), 0.1
     held = bpy.data.objects.new("flame", flame)
@@ -495,7 +534,14 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    (x, z), (yaw, pitch), angle, *high = VIEWS[name]
+    if STREET:
+        kind, s = name.split("-")
+        (x, z), way = on_road(float(s))
+        way = -way if kind == "back" else way
+        yaw, pitch, angle, high = degrees(atan2(-way[0], -way[1])), 32.0 if kind == "up" else 6.0, 60, ()
+        print("view", name, round(float(x), 1), round(float(z), 1), round(yaw, 1), pitch)
+    else:
+        (x, z), (yaw, pitch), angle, *high = VIEWS[name]
     y = high[0] if high else float(ground(x, z)) - BASE + 1.55
     a, b = radians(yaw), radians(pitch)
     gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))

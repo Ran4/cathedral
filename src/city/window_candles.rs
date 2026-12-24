@@ -2,7 +2,7 @@
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
 
 use super::{
-    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, cut_fronts,
+    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, fronts,
     stable_hash,
 };
 use crate::{
@@ -67,7 +67,7 @@ impl Layout {
             let out = Vec3::from_array(glass.normals[first]).xz();
             // The fronts over the Cut have their windows in pairs, and seldom one under them. The
             // first of a pair is that of the hall, and the other that of the chamber.
-            let front = floor == 1 && cut_fronts::over_the_street(&building.id, at.xz());
+            let front = floor == 1 && fronts::over_the_street(&building.id, at.xz());
             let reach = if front { 1.2 } else { 1.0 };
             let index = columns
                 .iter()
