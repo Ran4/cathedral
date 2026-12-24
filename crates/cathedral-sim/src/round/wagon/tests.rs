@@ -161,6 +161,10 @@ fn whoever_walks_goes_round_a_wagon_that_stands() {
     println!("WAGON_ROUND met={met} longest={longest:.2}");
     assert!((0.05..2.5).contains(&longest), "{longest}");
 
+    // To a place close beside it they go round it too.
+    let told = Led::standing(at(0.0, 0.0)).meets(&nav, at(-9.0, 5.5), vec![at(1.65, 5.5)]);
+    assert!(told.hit == 0 && told.there.is_some(), "{told:?}");
+
     // Whoever goes to the wagon itself gets there, and whoever is in it gets out.
     let mut led = Led::standing(at(0.0, 0.0));
     let told = led.meets(&nav, at(9.0, 4.5), vec![middle]);
@@ -207,6 +211,40 @@ fn whoever_crosses_lets_a_wagon_that_drives_go_by() {
         "{waited} {through}"
     );
     assert!((3.0..9.0).contains(&longest), "{longest}");
+}
+
+/// The wagon cuts the bends of the merchant's walk. Whoever waits within one steps back.
+#[test]
+fn nobody_who_waits_in_a_bend_is_driven_over() {
+    let nav = square();
+    // North, round half a circle of three and a half metres, and south again.
+    let mut turn = vec![at(3.5, 0.0)];
+    turn.extend((1..6).map(|part| {
+        let (sin, cos) = (f64::from(part) * std::f64::consts::PI / 6.0).sin_cos();
+        at(cos * 3.5, sin * -3.5)
+    }));
+    turn.extend([at(-3.5, 0.0), at(-3.5, 30.0)]);
+    let (mut met, mut waited) = (0, 0);
+    for side in 0..24 {
+        let (sin, cos) = (f64::from(side) * std::f64::consts::TAU / 24.0).sin_cos();
+        for later in 0..8 {
+            let mut led = Led::at(at(3.5, 15.0), turn.clone());
+            for _ in 0..later * 20 {
+                led.step();
+            }
+            let from = at(cos * 9.0, sin * 9.0);
+            if crosses(&led.wagon.outline(0.4), from, from) {
+                continue;
+            }
+            let told = led.meets(&nav, from, vec![at(-cos * 9.0, -sin * 9.0)]);
+            assert_eq!(told.hit, 0, "{side} {later}: {told:?}");
+            assert!(told.there.is_some(), "{side} {later}: {told:?}");
+            met += 1;
+            waited += usize::from(told.waited > 0);
+        }
+    }
+    println!("WAGON_BEND met={met} waited={waited}");
+    assert!(met > 150 && waited > 50, "{met} {waited}");
 }
 
 /// In its way there are people who walk before it and towards it, and some within it.

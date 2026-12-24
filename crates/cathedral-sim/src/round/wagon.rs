@@ -40,6 +40,10 @@ const ROUND_M: f64 = 0.55;
 const WAY_M: f64 = 1.6;
 const AHEAD_M: f64 = 4.0;
 const ASIDE_M: f64 = 1.8;
+/// In a bend the wagon cuts the corner of his walk, and comes further out than that. Nobody
+/// stays so near to it, wherever it is, and they step back so far at a time.
+const BESIDE_M: f64 = 0.35;
+const BACK_M: f64 = 0.5;
 /// Somebody who walks before him and the same way keeps ahead of him, from here on.
 const LEADS_M: f64 = 1.5;
 
@@ -126,7 +130,8 @@ impl Wagon {
     fn in_the_street(&self, path: &[Vec3]) -> InTheStreet {
         let does = if self.still < STANDS_SECONDS {
             let (way, led) = self.way(path);
-            Does::Drive(way, led)
+            let beside = self.outline(BESIDE_M);
+            Does::Drive { way, led, beside }
         } else {
             Does::Stand([CLEAR_M, ROUND_M].map(|room| self.outline(room)))
         };
@@ -146,8 +151,12 @@ pub(crate) struct InTheStreet {
 enum Does {
     /// Its outline, and the one that a walk round it follows.
     Stand([Vec<Vec3>; 2]),
-    /// Its way, and which point of it the merchant is at.
-    Drive(Vec<Vec3>, usize),
+    /// Its way, which point of it the merchant is at, and the outline that nobody stays in.
+    Drive {
+        way: Vec<Vec3>,
+        led: usize,
+        beside: Vec<Vec3>,
+    },
 }
 
 impl InTheStreet {
@@ -163,7 +172,7 @@ impl InTheStreet {
                 lead_round(nav, clear, round, from, path);
                 false
             }
-            Does::Drive(way, led) => lets_by(nav, way, *led, from, path),
+            Does::Drive { way, led, beside } => lets_by(nav, way, *led, beside, from, path),
         }
     }
 }
@@ -219,9 +228,14 @@ fn lead_round(nav: &NavData, clear: &[Vec3], round: &[Vec3], from: Vec3, path: &
         before = next;
     }
     let Some(into) = into else { return };
-    // Some points of the way can lie in the wagon. The last one can, for whoever goes to it.
-    let mut rest = into..path.len();
-    let Some(out) = rest.find(|&index| !crosses(round, path[index], path[index])) else {
+    // Some points of the way can lie in the wagon. The last one can, for whoever goes to it,
+    // and it can lie close beside it.
+    let last = path.len() - 1;
+    let is_out = |index: usize| {
+        let outline = if index == last { clear } else { round };
+        !crosses(outline, path[index], path[index])
+    };
+    let Some(out) = (into..=last).find(|&index| is_out(index)) else {
         return;
     };
     if !crate::nav::off_plane(path[out])
@@ -264,22 +278,30 @@ fn way_round(nav: &NavData, clear: &[Vec3], round: &[Vec3], a: Vec3, b: Vec3) ->
     best.map(|(_, way)| way)
 }
 
-/// Whether somebody waits for a wagon that drives. In its way they step aside first.
-fn lets_by(nav: &NavData, way: &[Vec3], led: usize, from: Vec3, path: &mut Vec<Vec3>) -> bool {
+/// Whether somebody waits for a wagon that drives. In its way they step aside first, and out
+/// of the bends that it cuts.
+fn lets_by(
+    nav: &NavData,
+    way: &[Vec3],
+    led: usize,
+    beside: &[Vec3],
+    from: Vec3,
+    path: &mut Vec<Vec3>,
+) -> bool {
     let Some(&next) = path.first().filter(|next| !crate::nav::off_plane(**next)) else {
         return false;
     };
     let Some(ahead) = (next - from).try_normalize() else {
         return false;
     };
-    let is_clear = |p| nearest(way, p).0 >= WAY_M;
+    let is_clear = |p| nearest(way, p).0 >= WAY_M && !crosses(beside, p, p);
     if is_clear(from + ahead * from.distance(next).min(0.2)) {
         return false;
     }
-    let (off, foot, leg) = nearest(way, from);
-    if off >= WAY_M {
+    if is_clear(from) {
         return true;
     }
+    let (off, foot, leg) = nearest(way, from);
     // On the way out of it, or before it and as fast.
     let drives = (way[leg] - way[leg + 1]).normalize_or_zero();
     let leads = leg < led && ahead.dot(drives) > 0.7 && foot.distance(way[led]) > LEADS_M;
@@ -288,7 +310,7 @@ fn lets_by(nav: &NavData, way: &[Vec3], led: usize, from: Vec3, path: &mut Vec<V
     }
     let side = drives.cross(Vec3::Y);
     let side = side * (from - foot).dot(side).signum();
-    let sides = [ASIDE_M, -ASIDE_M].map(|out| foot + side * out);
+    let sides = [ASIDE_M.max(off + BACK_M), -ASIDE_M].map(|out| foot + side * out);
     let mut open = sides.into_iter();
     let aside = open.find(|&to| is_clear(to) && nav.segment_walkable_exact(from, to));
     if let Some(to) = aside {

@@ -64,7 +64,13 @@ impl Team {
         // A slope bends more than one straight can follow.
         let slopes = (1..=8).any(|m| street((start + back * m as f32).xz()) != foot);
         if had {
-            trail.extend(walk.iter().skip(1).map(|&at| on_street(at)));
+            let mut from = start;
+            for &to in walk.iter().skip(1) {
+                let metres = from.xz().distance(to.xz()).ceil().max(1.);
+                let pieces = (1..=metres as usize).map(|m| from.lerp(to, m as f32 / metres));
+                trail.extend(pieces.map(on_street));
+                from = to;
+            }
         } else if slopes {
             trail.extend((1..8).map(|m| on_street(start + back * m as f32)));
         }

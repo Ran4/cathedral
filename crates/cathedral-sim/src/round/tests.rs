@@ -6341,7 +6341,9 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
             (hit, waited, world, round)
         };
         let (blind, ..) = drive(false);
-        let (hit, waited, world, round) = drive(true);
+        let (hit, waited, world, mut round) = drive(true);
+        // A trace, which no save has.
+        round.drain_food_log();
         println!("WAGON_CITY {city} blind={blind} hit={hit} waited={waited}");
         assert!(blind > 20 && hit == 0 && waited > 0, "{city} {blind} {hit} {waited}");
 
