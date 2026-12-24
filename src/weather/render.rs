@@ -723,7 +723,7 @@ pub(super) fn compose_environment(
         );
     }
 
-    let city = city.map_or_else(City::default, |city| *city);
+    let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());

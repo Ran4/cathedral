@@ -574,7 +574,7 @@ pub(super) fn spawn_vermin(
     if !settings.enabled {
         return;
     }
-    let nav = streets(city.map_or_else(City::default, |city| *city))
+    let nav = streets(city.map_or(City::Level, |city| *city))
         .expect("the committed navigation bake already validates at startup");
 
     let mut total = 0_usize;

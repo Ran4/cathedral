@@ -123,7 +123,8 @@ impl PrecipitationOcclusionMap {
         if world.contains_resource::<Self>() {
             return;
         }
-        let city = world.get_resource::<City>().copied().unwrap_or_default();
+        let city = world.get_resource::<City>().copied();
+        let city = city.unwrap_or(City::Level);
         let ground = world.get_resource::<Ground>().cloned().unwrap_or_default();
         world.insert_resource(Self::of(city, ground));
     }
