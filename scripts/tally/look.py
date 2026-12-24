@@ -172,7 +172,7 @@ def mesh(name, p, n, uv, c, i, m):
 T = ROOT / "assets/textures"
 RAW = Path(OPT["tex"] or OUT.parent / "tex")
 city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
-    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
+    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65), slate=(0.72, 0.75, 0.78),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
 # As in tally.rs.
@@ -182,7 +182,7 @@ own = dict(
     cut=material("cut", STONE, RAW / "sluice_block.png"),
     oak=material("oak", (0.78, 0.82, 0.90), RAW / "coswald_oak.png", RAW / "coswald_oak_relief.png"),
     tile=material("tile", (0.62, 0.72, 0.82), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
-    plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
+    slate=city["slate"], plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
     dark=material("dark", (0.08, 0.07, 0.06)), plain=material("plain", (1.0, 1.0, 1.0), rough=0.75),
 )

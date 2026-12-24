@@ -27,10 +27,9 @@ PLATE = 13.75
 JETTY = 0.95
 RIDGE = 16.75
 # The stone of the walls and of what is cut, against their pictures.
-WALL = vec(0.80, 0.79, 0.77)
-CUT = vec(0.62, 0.60, 0.565)
-PALE = vec(0.74, 0.715, 0.67)
-OLD_CUT = vec(0.50, 0.48, 0.45)
+WALL = vec(2.05, 1.86, 1.56)
+CUT = vec(1.72, 1.56, 1.32)
+PALE = vec(2.1, 1.92, 1.64)
 RED = vec(0.62, 0.27, 0.17)
 
 S = Side((0, 0, SOUTH), (1, 0, 0), (0, 0, -1))
@@ -385,15 +384,18 @@ def water_door(k, mason, s):
     mason.wall(k.wall, s, (10.35, arch.u - arch.a - 0.2), (-0.1, 3.0), base=WALL * 0.95, foot=0, seed=41)
     mason.wall(k.wall, s, (arch.u + arch.a + 0.2, 12.95), (-0.1, 3.0), base=WALL * 0.95, foot=0, seed=41)
     mason.ring(s, arch, (0.0, 0.36), (-0.25, 0.05), 13, CUT * 0.92, legs=1.95)
-    # A cloth on three poles that lean out of the wall, over the heads of the people.
-    u0, u1, top, low, out = 8.9, 14.0, 4.25, 2.72, 1.9
+    # A cloth on poles that lean out of the wall, over the heads of the people.
+    awning(k, s, 8.9, 14.0, 4.25, 2.72, 1.9)
+
+
+def awning(k, s, u0, u1, top, low, out, base=RED):
     for u in (u0 + 0.1, (u0 + u1) / 2, u1 - 0.1):
         k.pole(s.at(u, 3.0, 0.02), s.at(u, low - 0.06, out - 0.04), 0.035, OLD, n=6)
     k.pole(s.at(u0 - 0.15, low, out), s.at(u1 + 0.15, low, out), 0.04, OLD, n=6)
     us, ts = np.linspace(u0, u1, 11), np.linspace(0, 1, 6)
     grid = np.array([[s.at(u, top + (low + 0.03 - top) * t - 0.16 * sin(pi * t) * (0.6 + 0.4 * sin(i * 1.9)) - (0.05 * abs(sin(i * 1.57)) if t == 1 else 0), 0.03 + (out - 0.02) * t) for t in ts] for i, u in enumerate(us)])
     for way in (1, -1):
-        k.cloth.brush, k.cloth.shift = RED * (1.0 if way == 1 else 0.55), np.zeros(2)
+        k.cloth.brush, k.cloth.shift = base * (1.0 if way == 1 else 0.55), np.zeros(2)
         for i in range(len(us) - 1):
             for j in range(len(ts) - 1):
                 q = [grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]]
@@ -443,6 +445,11 @@ def lofts(k, mason, wood):
             if a < u + way * 0.7 < b:
                 wood.brace(s, (u + way * 0.06, upper - 0.75), (u + way * 0.62, upper - 0.02), 0.11, 0.11, OLD, 1.36)
     wood.balustrade(s.moved(1.40), (a, b), lower + 0.28, 0.98, OLD * 0.95, 0.27)
+    # Cloths for whoever trades under it, out beyond the hood of the arcade, and a lantern of iron.
+    awning(k, s.moved(1.5), -22.6, -18.4, lower + 0.05, 3.05, 1.7, RED * vec(0.9, 0.8, 0.8))
+    awning(k, s.moved(1.5), -11.4, -6.6, lower + 0.05, 2.95, 1.9)
+    k.beam(s.at(-5.3, 4.62, 1.4), s.at(-5.3, 4.62, 2.65), 0.05, 0.05, (1.2, 1.1, 1.0), chip=0, m=k.iron)
+    lantern(k, s.at(-5.3, 4.05, 2.55), 4.62)
     # The upper gallery: boards towards the square, then the hoist, and a closed bay next to the bridge.
     house = (-15.3, -9.6)
     wood.balustrade(s.moved(1.66), (a, house[0]), upper + 0.28, 1.05, OLD, 0.31, boards=True)

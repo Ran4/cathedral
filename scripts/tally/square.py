@@ -11,9 +11,9 @@ from frame import DARK, LIME, OAK, OLD, Carpenter
 from kit import UP, Frame, Mason, Side, noise, unit, vec
 
 PLACE = (-213.5, 73.5)
-SACKING = vec(0.66, 0.58, 0.45)
-LINEN = vec(0.80, 0.75, 0.64)
-TARRED = vec(0.13, 0.12, 0.115)
+SACKING = vec(0.52, 0.41, 0.28)
+LINEN = vec(0.74, 0.62, 0.46)
+TARRED = vec(0.085, 0.07, 0.058)
 IRON = (1.4, 1.25, 1.1)
 # The frame: its two posts, and where the arm hangs.
 POSTS = (-218.7, -209.1)
@@ -34,8 +34,8 @@ def build(k):
     booth(k, wood)
     plinth(k, here(-207.6, 38.35, 12))
     goods(k)
-    ox(k, here(-220.35, 35.3, 184), (0.10, 0.095, 0.09), 11)
-    ox(k, here(-221.65, 35.15, 178), (0.52, 0.42, 0.32), 12)
+    ox(k, here(-220.35, 35.3, 184), (0.040, 0.032, 0.026), 11)
+    ox(k, here(-221.65, 35.15, 178), (0.40, 0.29, 0.19), 12)
     yoke(k, here(-221.0, 35.25, 181))
 
 
@@ -62,7 +62,7 @@ def frame(k, wood):
     z = FRAME_Z - PLACE[1]
     f = Frame(0, z, 0, 0.0)
     for x, way in ((x0, 1), (x1, -1)):
-        k.block(f, (x - 0.42, x + 0.42), (-0.1, 0.36), (-0.42, 0.42), (0.60, 0.58, 0.54), 0.05, worn=0.3)
+        k.block(f, (x - 0.42, x + 0.42), (-0.1, 0.36), (-0.42, 0.42), (1.8, 1.7, 1.55), 0.05, worn=0.3)
         k.solid(f, (x - 0.40, x + 0.40), (-0.40, 0.40), (-0.1, 0.36))
         k.beam((x, 0.3, z), (x, 5.45, z), 0.46, 0.46, OLD * 0.95, chip=0.04, cut=1.2, up=vec(0, 0, 1))
         k.solid(f, (x - 0.23, x + 0.23), (-0.23, 0.23), (0.3, 5.4))
@@ -146,9 +146,9 @@ def booth(k, wood):
         (Side((x0, 0, 0), (0, 0, 1), (-1, 0, 0)), (z0, z1)), (Side((x1, 0, 0), (0, 0, 1), (1, 0, 0)), (z0, z1)),
     ]
     for s, u in sides:
-        mason.wall(k.wall, s, u, (-0.1, 0.96), base=vec(0.72, 0.70, 0.67), foot=0, seed=91, step=0.6)
+        mason.wall(k.wall, s, u, (-0.1, 0.96), base=vec(2.4, 2.3, 2.1), foot=0, seed=91, step=0.6)
         back = Side(s.at(0, 0, -0.32), s.along, -s.out)
-        mason.wall(k.wall, back, u, (0.0, 0.96), base=vec(0.4, 0.38, 0.36), seed=92, step=0.9)
+        mason.wall(k.wall, back, u, (0.0, 0.96), base=vec(1.2, 1.15, 1.05), seed=92, step=0.9)
         # The board to lean and write on, the rail under the eaves, and short braces.
         k.beam(s.at(u[0] - 0.06, 1.01, -0.12), s.at(u[1] + 0.06, 1.01, -0.12), 0.56, 0.09, OLD, chip=0.015, cut=1.5)
         wood.rail(s, (u[0] - 0.05, u[1] + 0.05), 2.42, 0.24, 0.22, OLD, -0.10)
@@ -163,13 +163,13 @@ def booth(k, wood):
     a, b, c, d = vec(x0 - e, eave, z0 - e), vec(x1 + e, eave, z0 - e), vec(x1 + e, eave, z1 + e), vec(x0 - e, eave, z1 + e)
     m, h = (z0 + z1) / 2, (z1 - z0) / 2 + 0.05
     p, q = vec(x0 + h, eave + rise, m), vec(x1 - h, eave + rise, m)
-    slate = vec(0.36, 0.44, 0.52)
-    wood.slope(a, b, q, p, sag=0.03, base=slate, seed=93, step=0.6, thick=0.06)
-    wood.slope(b, c, q, q, sag=0.02, base=slate, seed=94, step=0.6, thick=0.06)
-    wood.slope(c, d, p, q, sag=0.03, base=slate, seed=95, step=0.6, thick=0.06)
-    wood.slope(d, a, p, p, sag=0.02, base=slate, seed=96, step=0.6, thick=0.06)
+    slate = vec(1.0, 0.94, 0.86)
+    wood.slope(a, b, q, p, sag=0.03, base=slate, seed=93, step=0.6, thick=0.06, m=k.slate)
+    wood.slope(b, c, q, q, sag=0.02, base=slate, seed=94, step=0.6, thick=0.06, m=k.slate)
+    wood.slope(c, d, p, q, sag=0.03, base=slate, seed=95, step=0.6, thick=0.06, m=k.slate)
+    wood.slope(d, a, p, p, sag=0.02, base=slate, seed=96, step=0.6, thick=0.06, m=k.slate)
     for u, v in ((p, q), (a, p), (d, p), (b, q), (c, q)):
-        wood.ridge(u, v, 0.11, slate * 0.9, 0.02)
+        wood.ridge(u, v, 0.11, slate * 0.9, 0.02, k.slate)
     k.solid(f, (x0 - e, x1 + e), (z0 - e, z1 + e), (eave, eave + 0.5))
     k.solid(f, (x0 + 0.4, x1 - 0.4), (z0 + 0.6, z1 - 0.6), (eave + 0.5, eave + rise))
     # Inside: the floor, two desks with open books, a shelf of rolls and boxes, and the lamp.
@@ -206,9 +206,9 @@ def plinth(k, f):
         w = 0.62 - 0.03 * i
         cut = -0.1 if i % 2 else 0.12
         for a, b in ((-w, cut), (cut, w)):
-            k.block(f, (a + 0.004, b - 0.004), (y + 0.003, y + h - 0.003), (-w * 0.86, w * 0.86), (0.72, 0.69, 0.63), 0.03, worn=0.2)
+            k.block(f, (a + 0.004, b - 0.004), (y + 0.003, y + h - 0.003), (-w * 0.86, w * 0.86), (2.1, 2.0, 1.8), 0.03, worn=0.2)
         y += h
-    k.block(f, (-0.68, 0.68), (y, y + 0.13), (-0.6, 0.6), (0.78, 0.75, 0.69), 0.035)
+    k.block(f, (-0.68, 0.68), (y, y + 0.13), (-0.6, 0.6), (2.3, 2.2, 2.0), 0.035)
     top = y + 0.13
     k.tint(k.iron, (1.5, 1.2, 0.9), 0.05)
     k.lathe(k.iron, f.on(-0.12, top, 0), [(0.30, 0.0), (0.33, 0.05), (0.27, 0.12), (0.29, 0.40), (0.34, 0.46), (0.34, 0.50), (0.27, 0.50), (0.0, 0.48)], 16)
@@ -277,7 +277,7 @@ def bundle(k, f, size, base=SACKING, seed=1, cords=(3, 2), soft=0.13, m=None):
 
 
 def cord(k, way, mid, r=0.013):
-    k.rope([p + unit(p - mid) * 0.012 for p in way], r, (0.52, 0.42, 0.30), 4)
+    k.rope([p + unit(p - mid) * 0.012 for p in way], r, (0.22, 0.15, 0.09), 4)
 
 
 def sack(k, f, r, h, base=LINEN, seed=3, lying=False):
@@ -343,7 +343,7 @@ def jar(k, f, r, h, base, full=False):
         k.lashing(f.at(0, h * 0.94, 0), UP, r * 0.54, 0.03)
 
 
-def basket(k, f, r, h, base=(0.62, 0.48, 0.32), n=22, rows=9):
+def basket(k, f, r, h, base=(1.9, 1.45, 1.0), n=22, rows=9):
     """Wicker: rods that go over and under the stakes."""
     m = k.oak
     k.tint(m, np.asarray(base) * 0.55, 0.05)
@@ -406,16 +406,16 @@ def goods(k):
     crate(k, h.on(-0.1, 0.82, 0.02, turn=4), (1.25, 0.66, 0.85), OLD * 1.15)
     bundle(k, h.on(-0.05, 1.52, 0, turn=-5), (1.2, 0.55, 0.85), LINEN, 41)
     crate(k, h.on(-1.6, 0, 0.1, turn=-3), (1.45, 0.92, 1.0), OLD * 0.8)
-    bundle(k, h.on(-1.6, 0.96, 0.1, turn=6), (1.25, 0.62, 0.95), vec(0.42, 0.33, 0.24), 42)
+    bundle(k, h.on(-1.6, 0.96, 0.1, turn=6), (1.25, 0.62, 0.95), vec(0.26, 0.17, 0.10), 42)
     k.solid(h, (-2.4, 0.78), (-0.55, 0.65), (0, 2.05))
     g = here(-221.35, 31.0, -14)
     bundle(k, g.on(0, 0, 0), (1.25, 0.60, 0.95), TARRED, 43)
     bundle(k, g.on(0.05, 0.58, 0.05, turn=14), (1.0, 0.45, 0.8), TARRED * 1.6, 44)
     k.solid(g, (-0.68, 0.68), (-0.52, 0.55), (0, 1.02))
     g = here(-220.15, 29.45, 10)
-    bundle(k, g, (1.35, 0.82, 1.0), vec(0.58, 0.49, 0.37), 45)
+    bundle(k, g, (1.35, 0.82, 1.0), vec(0.44, 0.33, 0.21), 45)
     k.solid(g, (-0.72, 0.72), (-0.55, 0.55), (0, 0.85))
-    for x, z, rad, high, base in ((-219.25, 30.75, 0.33, 0.95, (0.40, 0.23, 0.15)), (-219.35, 31.6, 0.27, 0.74, (0.16, 0.145, 0.13)), (-220.0, 31.35, 0.25, 0.66, (0.33, 0.22, 0.15)), (-219.75, 32.2, 0.29, 0.80, (0.44, 0.29, 0.19))):
+    for x, z, rad, high, base in ((-219.25, 30.75, 0.33, 0.95, (0.20, 0.085, 0.042)), (-219.35, 31.6, 0.27, 0.74, (0.060, 0.048, 0.038)), (-220.0, 31.35, 0.25, 0.66, (0.15, 0.080, 0.045)), (-219.75, 32.2, 0.29, 0.80, (0.24, 0.130, 0.070))):
         jar(k, here(x, z, r.uniform(0, 180)), rad, high, base, full=z > 31.5)
     k.solid(here(-219.62, 31.45), (-0.72, 0.68), (-1.05, 1.08), (0, 0.95))
     for x, z, turn in ((-221.7, 29.3, 20), (-222.35, 29.9, -30), (-222.0, 28.75, 70)):

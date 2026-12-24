@@ -111,7 +111,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=7.2, cut=2.4, oak=2.0, plaster=5.0, tile=2.4, rope=0.6, sack=2.0, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0)
+    TILES = dict(wall=7.2, cut=2.4, oak=2.0, plaster=5.0, tile=2.4, slate=3.2, rope=0.6, sack=2.0, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
@@ -514,6 +514,12 @@ def stains(points, top=None, foot=None, seed=3):
     return np.clip(tone, 0.25, 1.25)
 
 
+def soiled(tone):
+    """The colour of old dirt: what is darker is browner too."""
+    t = np.asarray(tone, float)
+    return np.stack([t, t**1.10, t**1.32], -1)
+
+
 class Mason:
     """Walls, arches and frames on a `Side`, for a `Kit`."""
 
@@ -524,7 +530,7 @@ class Mason:
         """A wall in small squares, so that its shade can change. `open` says where it has holes."""
         m.brush, m.shift = np.asarray(base, float), np.asarray(shift, float)
         grid = np.array([[s.at(u, y, d) for y in ys] for u in us])
-        tone = stains(grid.reshape(-1, 3), top, foot, seed).reshape(len(us), len(ys))
+        tone = soiled(stains(grid.reshape(-1, 3), top, foot, seed)).reshape(len(us), len(ys), 3)
         for i in range(len(us) - 1):
             for j in range(len(ys) - 1):
                 if open((us[i] + us[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2):
@@ -546,7 +552,7 @@ class Mason:
         low = [arch.at(t, grow) for t in turn]
         rows = max(2, ceil((top - min(y for _, y in low)) / step))
         grid = np.array([[s.at(u, y + (top - y) * j / rows, d) for j in range(rows + 1)] for u, y in low])
-        tone = stains(grid.reshape(-1, 3), top, None, seed).reshape(n + 1, rows + 1)
+        tone = soiled(stains(grid.reshape(-1, 3), top, None, seed)).reshape(n + 1, rows + 1, 3)
         for i in range(n):
             for j in range(rows):
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
@@ -589,7 +595,7 @@ class Mason:
         run = np.concatenate([[0], np.cumsum([hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line, line[1:])])])
         ds = spread(*d, step)
         grid = np.array([[s.at(u, y, e) for e in ds] for u, y in line])
-        tone = stains(grid.reshape(-1, 3), None, None, seed).reshape(n + 1, len(ds))
+        tone = soiled(stains(grid.reshape(-1, 3), None, None, seed)).reshape(n + 1, len(ds), 3)
         into = [s.way(-cos(t) / arch.a, -sin(t) / arch.b, 0) for t in turn]
         for i in range(n):
             for j in range(len(ds) - 1):

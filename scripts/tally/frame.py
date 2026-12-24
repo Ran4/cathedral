@@ -5,10 +5,10 @@ import numpy as np
 
 from kit import UP, Side, noise, spread, stains, unit, vec
 
-OAK = vec(0.98, 0.92, 0.84)
-OLD = vec(0.74, 0.70, 0.65)
-DARK = vec(0.46, 0.43, 0.40)
-LIME = vec(0.80, 0.76, 0.69)
+OAK = vec(2.45, 2.25, 2.00)
+OLD = vec(1.95, 1.84, 1.70)
+DARK = vec(0.90, 0.84, 0.76)
+LIME = vec(1.75, 1.70, 1.62)
 
 
 class Carpenter:
@@ -152,9 +152,9 @@ class Carpenter:
 
     # Roofs.
 
-    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None):
+    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None, m=None):
         """Tiles from the eaves `a`-`b` up to `d`-`c`. In `verge` the ends that show their edge: "l", "r"."""
-        k, m = self.k, self.k.tile
+        k, m = self.k, m or self.k.tile
         a, b, c, d = (np.asarray(q, float) for q in (a, b, c, d))
         nu, nv = max(2, ceil(np.linalg.norm(b - a) / step)), max(2, ceil(np.linalg.norm(d - a) / step))
         up = np.cross(b - a, d - a)
@@ -211,9 +211,10 @@ class Carpenter:
             m.face([q[0], q[1], q[1] - up * 0.05, q[0] - up * 0.05], -rise, [(-w, 0), (w, 0), (w, 0.05), (-w, 0.05)], tones=[0.6] * 4)
         return grid
 
-    def ridge(self, a, b, r=0.15, base=(0.95, 0.90, 0.86), sag=0.08):
+    def ridge(self, a, b, r=0.15, base=(0.95, 0.90, 0.86), sag=0.08, m=None):
         """Half round tiles over a ridge or a hip."""
         k = self.k
+        m = m or k.tile
         a, b = np.asarray(a, float), np.asarray(b, float)
         long = np.linalg.norm(b - a)
         axis = (b - a) / long
@@ -224,12 +225,12 @@ class Carpenter:
         dip = lambda t: UP * (sag * sin(pi * t / long) if level else 0.0)
         while at < long - 0.05:
             to = min(at + k.r.uniform(0.36, 0.43), long)
-            k.tint(k.tile, base, 0.18)
+            k.tint(m, base, 0.18)
             turn = np.linspace(0.02, pi - 0.02, 6)
             p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * (r * 1.0 * sin(t) - 0.05) for t in turn]
             q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * (r * 0.88 * sin(t) - 0.05) for t in turn]
             for i in range(5):
-                k.tile.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
+                m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
                             [side * cos(turn[j]) + up * sin(turn[j]) for j in (i, i + 1, i + 1, i)])
             at = to
