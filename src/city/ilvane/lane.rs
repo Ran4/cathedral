@@ -154,6 +154,14 @@ fn threshold(m: &mut Carving, w: &Wall, long: f32, ground: &dyn Fn(Vec2) -> f32)
 /// hollowed it.
 fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
     const PARTS: [usize; 2] = [8, 4];
+    // The largest stone in the picture, which the script prints, and a piece of it.
+    const FLAG: Vec2 = vec2(3.32, 2.77);
+    const RIM: [Vec2; 4] = [
+        vec2(-0.05, 0.),
+        vec2(0.05, 0.),
+        vec2(0.05, 0.02),
+        vec2(-0.05, 0.02),
+    ];
     let (u, d) = ([9.35, 11.2], [0.12, 0.86]);
     let middle = ground(w.at(10.3, 0., 0.5).xz()) + OVER;
     let at = |i: usize, k: usize| {
@@ -177,13 +185,12 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             let corners = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
             let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
             let normal = if normal.y < 0. { -normal } else { normal };
-            // Inside one large stone of the picture.
             m.face(
                 corners,
                 normal,
                 corners.map(|p| {
                     let q = p - w.at(10.3, 0., 0.5);
-                    vec2(4.55, 1.03) + vec2(q.dot(w.along), q.dot(w.out)) * 0.4
+                    FLAG + vec2(q.dot(w.along), q.dot(w.out)) * 0.33
                 }),
             );
         }
@@ -192,30 +199,12 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
     for i in 0..PARTS[0] {
         let end = PARTS[1];
         let corners = [at(i, end), at(i + 1, end), rim(i + 1, end), rim(i, end)];
-        m.face(
-            corners,
-            w.out,
-            [
-                vec2(4.5, 1.),
-                vec2(4.6, 1.),
-                vec2(4.6, 1.02),
-                vec2(4.5, 1.02),
-            ],
-        );
+        m.face(corners, w.out, RIM.map(|p| FLAG + p));
     }
     for (i, side) in [(0, -1.), (PARTS[0], 1.)] {
         for k in 0..PARTS[1] {
             let corners = [at(i, k), at(i, k + 1), rim(i, k + 1), rim(i, k)];
-            m.face(
-                corners,
-                w.along * side,
-                [
-                    vec2(4.5, 1.),
-                    vec2(4.6, 1.),
-                    vec2(4.6, 1.02),
-                    vec2(4.5, 1.02),
-                ],
-            );
+            m.face(corners, w.along * side, RIM.map(|p| FLAG + p));
         }
     }
     for colour in &mut m.mesh.colors[first..] {
@@ -391,16 +380,16 @@ pub(super) fn basket(b: &mut Works, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
 /// from the floor and out of it. All of it is within the quarter of a metre by the wall
 /// where nobody walks.
 pub(super) const LOW_SOLIDS: [[Span; 3]; 6] = [
-    [[7.73, 8.23], [SOIL, 3.8], [-0.1, 0.12]],
+    [[7.76, 8.21], [SOIL, 3.8], [-0.1, 0.14]],
     [
         cell::SHELF[0],
-        [1.14, cell::SHELF[1][1]],
+        [1.2, cell::SHELF[1][1]],
         [-0.1, cell::SHELF[2][1]],
     ],
     [[9.80, 10.16], [SOIL, 0.48], [-0.1, 0.36]],
-    [[2.62, 3.46], [SOIL, 2.25], [-0.1, 0.24]],
-    [[11.2, 15.2], [SOIL, 3.15], [-0.1, 0.23]],
-    [[17.2, 18.95], [SOIL, 3.], [-0.1, 0.15]],
+    [[2.56, 3.53], [SOIL, 2.2], [-0.1, 0.25]],
+    [[11.18, 15.2], [SOIL, 3.25], [-0.1, 0.24]],
+    [[17.2, 18.95], [SOIL, 3.], [-0.1, 0.14]],
 ];
 /// The same on the short wall to the east.
-pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.4, 5.7], [SOIL, 3.5], [-0.1, 0.21]]];
+pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.9, 5.75], [SOIL, 3.5], [-0.1, 0.23]]];
