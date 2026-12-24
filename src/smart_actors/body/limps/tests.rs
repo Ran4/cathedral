@@ -219,7 +219,7 @@ fn the_eleven_plant_real_soles_or_a_peg_and_only_nett_keeps_the_right_knee_locke
                 let stance = (p + 0.5 * side as f32).fract() < 0.54;
                 let peg = gait == Limp::Peg && side == 1;
                 for z in [0.058, -0.168] {
-                    // heel and toe of foot_mesh
+                    // heel and toe of the shoe
                     let sole = if peg {
                         point(&app, shin, Vec3::Y * (ANKLE_Y - FOOT_HEIGHT))
                     } else {

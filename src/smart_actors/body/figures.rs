@@ -592,10 +592,10 @@ impl Figures {
                 joints: JOINTS.iter().map(|joint| joint.entity(rig)).collect(),
             },
             // Bevy would measure the mesh as modelled. This box holds whoever waves, sits, bows
-            // or leans on a wall, and costs nothing.
+            // or leans on a wall a stride and a half from where the simulation has them.
             Aabb {
                 center: Vec3::ZERO.into(),
-                half_extents: Vec3::new(1.15, 1.25, 1.15).into(),
+                half_extents: Vec3::new(1.6, 1.25, 1.6).into(),
             },
             NoAutoAabb,
         )

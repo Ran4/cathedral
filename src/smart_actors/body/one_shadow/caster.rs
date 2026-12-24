@@ -174,7 +174,7 @@ fn walk(
     let dt = time.delta_secs();
     caster.stride = (caster.stride + speed * dt * 0.67).fract();
     caster.weight = move_toward(caster.weight, walk_factor(speed), dt / WALK_BLEND_SECONDS);
-    let mut pose = PoseDeltas::default();
+    let mut pose = PoseDeltas::at_ease(&caster.rest, 0);
     apply_locomotion(
         &mut pose,
         caster.weight,

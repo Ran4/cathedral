@@ -98,17 +98,18 @@ fn the_portrait_is_upright_unmirrored_and_shaded_from_outside() {
     }
 }
 
-/// Under a hat everybody has the same skull, and all four hats cover it.
+/// Under a hat everybody has the same skull, and all five hats cover it.
 #[test]
-fn four_hats_cover_every_covered_head() {
+fn five_hats_cover_every_covered_head() {
     let hats = [
-        (Headgear::Hood, 0.070),
-        (Headgear::Coif, 0.070),
-        (Headgear::Brim, 0.072),
-        (Headgear::KettleHelm, 0.072),
+        (Headgear::Hood, Build::Male, 0.070),
+        (Headgear::Coif, Build::Male, 0.070),
+        (Headgear::Coif, Build::Female, 0.070),
+        (Headgear::Brim, Build::Male, 0.072),
+        (Headgear::KettleHelm, Build::Male, 0.072),
     ];
-    for (gear, above) in hats {
-        let mesh = hat(gear);
+    for (gear, build, above) in hats {
+        let mesh = hat(gear, build);
         let hat = points(&mesh, Mesh::ATTRIBUTE_POSITION);
         // The furthest of the hat in each of 24 directions round the skull, level by level.
         let bin = |v: &Vec3| (((v.x.atan2(v.z) / TAU + 0.5) * 24.0) as usize).min(23);

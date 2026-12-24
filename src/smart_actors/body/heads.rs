@@ -3,7 +3,7 @@
 //! `scripts/figures/build_heads.py` models one head after each painted sitter, in Blender, and
 //! packs every shape into `assets/figures/heads.bin`: bare and under a hat, near, middling and
 //! far. Hair and beard are part of the head, so a person needs no entity for them. All under one
-//! hat share the skull above the brow, which is how four hats fit everybody.
+//! hat share the skull above the brow, which is how five hats fit everybody.
 
 use super::*;
 
@@ -11,7 +11,7 @@ static PACK: &[u8] = include_bytes!("../../../assets/figures/heads.bin");
 const MAGIC: &[u8] = b"HEADS\x01\0\0";
 /// Bare and covered, times the three details.
 const FORMS: usize = 6;
-const HATS: usize = 4;
+const HATS: usize = 5;
 const MARKS: usize = 5;
 
 /// The near form shows its lids and lips out to here, the middling one its nose and ears.
@@ -134,16 +134,18 @@ impl Heads {
     }
 }
 
-/// Worn about the middle of the head, [`HEAD_CENTER_ABOVE_NECK`].
-pub(super) fn hat(gear: Headgear) -> Mesh {
+/// Worn about the middle of the head, [`HEAD_CENTER_ABOVE_NECK`]. A man's linen is a cap, a
+/// woman's a kerchief over the shoulders.
+pub(super) fn hat(gear: Headgear, build: Build) -> Mesh {
     unpack(
         FACE_COUNT * FORMS
-            + match gear {
-                Headgear::Hood => 0,
-                Headgear::Coif => 1,
-                Headgear::Brim => 2,
-                Headgear::KettleHelm => 3,
-                Headgear::None => unreachable!("a bare head wears nothing"),
+            + match (gear, build) {
+                (Headgear::Hood, _) => 0,
+                (Headgear::Coif, Build::Male) => 1,
+                (Headgear::Brim, _) => 2,
+                (Headgear::KettleHelm, _) => 3,
+                (Headgear::Coif, Build::Female) => 4,
+                (Headgear::None, _) => unreachable!("a bare head wears nothing"),
             },
     )
 }

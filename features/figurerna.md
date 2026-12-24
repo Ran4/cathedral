@@ -1,5 +1,5 @@
 Status: 2026-12-24 · Pågår på grenen `vertical/t9-figurer`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t9-figurer`.
-Inget i develop än. F1 är skriven och ligger hos integr för bygge.
+Inget i develop än. F1 är byggd och godkänd av bild, och får gå till develop. F2 är skriven men inte byggd än.
 
 # Figurerna ska se ut som människor
 
@@ -12,10 +12,10 @@ kroppen är stela delar i leder, och händerna är klossar.
 
 ## Vad som ska komma
 
-- **F1 Huvudet** (skriven 2026-12-24, inte byggd än; så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
+- **F1 Huvudet** (byggd 2026-12-24; så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
   porträtten i `assets/textures/npc` är bra och behålls, så att alla går att känna igen, men formen
   under dem följer varje ansikte. Hår, skägg och huvudbonader som egna former.
-- **F2 Kroppen:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
+- **F2 Kroppen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
   fållar för varje klädslag. Barn, kvinnor, gamla och kraftiga ska ha egna proportioner.
 - **F3 Folkmassan:** samma figurer på håll med färre trianglar, utan synliga hopp.
 - **F4 Rörelsen:** mjuka leder i stället för delar som går isär, blinkningar och en mun som rör sig när
@@ -32,27 +32,34 @@ kroppen är stela delar i leder, och händerna är klossar.
 ## Så är F1 gjord
 
 - `scripts/figures/trace_portraits.py` mäter de 38 målningarna (ögon, näsa, mun, öron, hårfäste, käklinje) och skriver
-  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` de fyra huvudbonaderna och
+  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` de fem huvudbonaderna och
   `paint.py` bilden runt huvudet. `build_heads.py` kör alltihop i Blender och skriver `assets/figures/heads.bin` och
   `assets/textures/npc/heads/head_XX.ktx2`. Målningarna `face_XX.png` är fortfarande källan.
 - Varje huvud finns barhuvat och under hatt, i tre detaljnivåer (byts vid 10 och 32 m). Alla under hatt har samma
-  skalle ovanför brynen, så att fyra hattar passar alla.
+  skalle ovanför brynen, så att fem hattar passar alla.
 - Hår och skägg hör till huvudet. Hårfärgen är målningens egen och lottas inte längre.
 - Ögonen är egna ytor. Filen har redan med hur lock och käke rör sig, men inget i spelet läser det förrän i F4.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
-- Kroppen blir ett skinnat nät på dagens leder (F2 och F3). Antalet nät bromsar, inte posen.
+- Efter första bygget rättades halsen på det yngsta barnet, Ilses mungipa, fläckarna på kinderna snett från sidan och
+  huvud 19, som såg sjukt ut.
 
-## Plan för F2 och F3 (kroppen)
+## Så är F2 gjord
 
-- **Ett skinnat nät per person** på dagens delar som leder (`BodyRig` är oförändrad: samma entiteter, vila och kedja).
-  Därtill huvudet, hatten och två händer som egna stela nät. 4–5 nät per person i stället för 18–20.
-- **Klädslag:** sju klasser gånger man och kvinna. Män i skärptuckad tunika till knäet eller låret, kvinnor i lång
-  kjol till ankeln, förkläde för hantverk och arbete, uppkavlade ärmar som i dag, kåpa och krage för präst och
-  notabel, trasig fåll för fattig. Förlaga: lore/inspiration_images/places (Wickmarket, Drapers' Reach).
-- **En målad bild per klädslag** med veck, sömmar, slitage och smuts i neutral ton. Färgen på tyg, hosor och hud
-  väljs per person med ett tal (`MeshTag`) i ett litet bildpunktsprogram, så att materialen blir 14 och inte 146.
-- **Undantag som behåller stela delar:** de fyra mödrarna (armar, kjol), de åtta sittande (kjol), Cobb (träbenet),
-  Tobin (ärmarna). De får en kropp utan just den delen, så att dagens byten av nät fungerar som förut.
-- **Tre detaljnivåer** som huvudet. Fast låda för beskärningen, för den räknas annars om varje bildruta.
-- Kroppens ytor hålls inom dagens mått där händerna vilar (bål 0,19 × 0,114, bälte 0,176 × 0,144), så att korslagda
-  armar, käppen, korgen och väggvilan passar.
+- **Ett skinnat nät per person** på dagens leder (`BodyRig`: samma entiteter, vila och kedja). Lederna är tomma och
+  nätet hänger på dem. Huvudet, hatten och två händer är egna stela nät, så en person ritas av 4–5 nät i stället för
+  18–21. Det är antalet nät som bromsar, inte posen.
+- `scripts/figures/clothes.py` skär kläderna, `cloth_paint.py` målar dem, `hand.py` gör händerna och
+  `build_bodies.py` kör alltihop i Blender och skriver `assets/figures/bodies.bin` och
+  `assets/textures/npc/clothes/`. `src/smart_actors/body/figures.rs` läser filen, klär på och väljer detaljnivå.
+- **Sju klasser gånger man och kvinna**, i tre detaljnivåer (byts vid 14 och 40 m). Män går i skärptuckad tunika,
+  kvinnor i lång kjol till ankeln, präst och notabel i fotsid klädnad med kåpa, hantverk och arbete i förkläde och
+  uppkavlade ärmar, fattiga med lappar och trasig fåll. Vecken är riktiga former; smuts, sömmar och slitage är målade.
+- **En neutral grå bild per klädslag.** Färgen på rock, ben och hud är ett tal på nätet (`MeshTag`) som
+  `assets/shaders/clothes.wgsl` slår upp, så materialen blir 14 och inte 146.
+- **Axlarna är sänkta och rundade och armarna hänger lite böjda**, olika löst för olika personer
+  (`PoseDeltas::at_ease`). Allt som tar över en arm börjar och slutar i den hållningen. Den som bär långt tar kortare
+  steg.
+- **Kvinnor med linne på huvudet bär duk** som i lorebilden från Wickmarket. Männen har kvar mössan.
+- De som sitter har en egen kropp där kjolen ligger över låren, och Cobb en där höger smalben saknas.
+- Kvar: egna proportioner för barn, gamla och kraftiga. Några särskilda handformer (nålen, kliandet, mödrarnas händer)
+  är fortfarande de gamla.

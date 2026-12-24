@@ -9,7 +9,7 @@
 //! the head, the hat and the hands are meshes of their own.
 //!
 //! Everything visual is a **shared handle**: 14 dressed bodies in three details,
-//! 38 modelled heads with their portraits and matching skin ([`heads`]), 4 hats
+//! 38 modelled heads with their portraits and matching skin ([`heads`]), 5 hats
 //! and a pair of hands. The entire cast draws from that fixed set; the colours
 //! of a person's clothes are a number on the mesh.
 //!
@@ -329,6 +329,7 @@ pub(crate) struct BodyAssets {
     itching: itch::Hands,
     hood_mesh: Handle<Mesh>,
     coif_mesh: Handle<Mesh>,
+    kerchief_mesh: Handle<Mesh>,
     brim_mesh: Handle<Mesh>,
     kettle_helm_mesh: Handle<Mesh>,
     portraits: [Portrait; FACE_COUNT],
@@ -364,7 +365,13 @@ impl BodyAssets {
         match appearance.headgear {
             Headgear::None => None,
             Headgear::Hood => Some((self.hood_mesh.clone(), self.hood_material.clone())),
-            Headgear::Coif => Some((self.coif_mesh.clone(), self.coif_material.clone())),
+            Headgear::Coif => {
+                let linen = match appearance.build {
+                    Build::Male => &self.coif_mesh,
+                    Build::Female => &self.kerchief_mesh,
+                };
+                Some((linen.clone(), self.coif_material.clone()))
+            }
             Headgear::Brim => Some((self.brim_mesh.clone(), self.felt_material.clone())),
             Headgear::KettleHelm => {
                 Some((self.kettle_helm_mesh.clone(), self.iron_material.clone()))
@@ -476,10 +483,11 @@ pub(crate) fn setup_body_assets(
         two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
-        hood_mesh: meshes.add(heads::hat(Headgear::Hood)),
-        coif_mesh: meshes.add(heads::hat(Headgear::Coif)),
-        brim_mesh: meshes.add(heads::hat(Headgear::Brim)),
-        kettle_helm_mesh: meshes.add(heads::hat(Headgear::KettleHelm)),
+        hood_mesh: meshes.add(heads::hat(Headgear::Hood, Build::Male)),
+        coif_mesh: meshes.add(heads::hat(Headgear::Coif, Build::Male)),
+        kerchief_mesh: meshes.add(heads::hat(Headgear::Coif, Build::Female)),
+        brim_mesh: meshes.add(heads::hat(Headgear::Brim, Build::Male)),
+        kettle_helm_mesh: meshes.add(heads::hat(Headgear::KettleHelm, Build::Male)),
         portraits,
         hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
         coif_material: materials.add(shell(Color::srgb(0.78, 0.74, 0.66), 0.90, 0.0)),
@@ -873,7 +881,8 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
             cast.push(AppearanceSnapshot {
                 build,
                 outfit: class,
-                headgear: if index == 0 && build_index == 1 {
+                // A cleric's cap, and the kerchiefs of the women who trade and work.
+                headgear: if matches!((index, build), (0, Build::Male) | (1..=3, Build::Female)) {
                     Headgear::Coif
                 } else {
                     HEADGEAR[(index * 2 + build_index) % HEADGEAR.len()]
@@ -1564,6 +1573,15 @@ impl BodyPoseState {
             self.carry_grip = grip;
         }
         self.offer_target = offer_at;
+    }
+
+    /// The right arm as it hangs when nobody asks anything of it, joint by joint.
+    pub(super) fn idle_right_arm(&self) -> [Quat; 2] {
+        let ease = PoseDeltas::at_ease(&self.rest, self.seed);
+        [
+            ease.right_upper_arm.over(&self.rest.right_upper_arm).rotation,
+            ease.right_forearm.over(&self.rest.right_forearm).rotation,
+        ]
     }
 
     /// Distant stationary actors still need to support their visible loads.
@@ -3396,10 +3414,6 @@ impl Caps {
         bottom: true,
         top: true,
     };
-    pub(super) const BOTTOM: Self = Self {
-        bottom: true,
-        top: false,
-    };
 }
 
 /// Revolves `rings` into a smooth-shaded surface.
@@ -3643,13 +3657,18 @@ mod tests {
         let (left, _) = geometry(&figures::hand_mesh(BodySide::Left, false));
         let (right, _) = geometry(&figures::hand_mesh(BodySide::Right, false));
         assert_eq!(left.len(), right.len());
-        let reach = |hand: &[Vec3]| {
+        for (l, r) in left.iter().zip(&right) {
+            assert!(l.distance(*r * Vec3::new(-1.0, 1.0, 1.0)) < 1e-4, "{l} against {r}");
+        }
+        // Between the knuckles and the ball of the hand the thumb stands off, each
+        // to its own side.
+        let reach = |hand: &[Vec3], side: f32| {
             hand.iter()
-                .fold(f32::MIN, |widest, point| widest.max(point.x))
+                .filter(|p| (-0.10..-0.06).contains(&p.y))
+                .fold(f32::MIN, |widest, p| widest.max(side * p.x))
         };
-        // The thumb is the only asymmetry, so each hand reaches further to
-        // its own side than the other does.
-        assert!(reach(&right) > reach(&left) + 0.01, "thumbs are not mirrored");
+        assert!(reach(&right, 1.0) > reach(&right, -1.0) + 0.01, "thumb inside");
+        assert!(reach(&left, -1.0) > reach(&left, 1.0) + 0.01, "thumb inside");
         // Both hang from the wrist down past the fingertips, same length.
         let drop = |hand: &[Vec3]| hand.iter().fold(f32::MAX, |low, p| low.min(p.y));
         assert!((drop(&left) - drop(&right)).abs() < 1e-5);
@@ -5149,10 +5168,10 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
         // both builds, standing, sitting and on a peg: all in three details. Then
-        // 2 hands near and far, 4 headgear, swaddle, wimple, stole, 2 palms,
+        // 2 hands near and far, 5 headgear, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 20);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 21);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

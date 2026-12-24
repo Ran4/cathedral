@@ -264,28 +264,33 @@ fn contact(w: &World, e: Entity) {
         let position = w.get::<GlobalTransform>(anchor).unwrap().translation();
         assert!(position.distance(f.eyes.translation + Vec3::Y * height) < 0.001);
     }
-    let nearest = |part| vertices(w, part).map(gap).fold(f32::INFINITY, f32::min);
-    assert!((nearest(rig.torso)).abs() < 0.001);
-    for part in [
-        rig.pelvis,
-        rig.skirt,
-        rig.head,
-        rig.neck,
-        rig.left_upper_arm,
-        rig.right_upper_arm,
-    ]
-    .into_iter()
-    .chain(rig.headgear)
-    {
-        assert!(
-            nearest(part) >= -0.002,
-            "{part:?} cuts through by {} m",
-            -nearest(part)
-        );
+    let worn = figures::worn(w, e);
+    let part = |of: figures::Piece| -> Vec<Vec3> {
+        worn.iter()
+            .filter(|(piece, _)| *piece == of)
+            .map(|&(_, p)| p)
+            .collect()
+    };
+    let nearest = |points: Vec<Vec3>| points.into_iter().map(gap).fold(f32::INFINITY, f32::min);
+    let back = nearest(part(figures::Piece::Trunk));
+    assert!(back.abs() < 0.001, "the back is {back} m off the wall");
+    for of in [
+        figures::Piece::LeftArm,
+        figures::Piece::RightArm,
+        figures::Piece::Skirt,
+    ] {
+        let clear = nearest(part(of));
+        assert!(clear >= -0.002, "{of:?} cuts through by {} m", -clear);
     }
+    for entity in std::iter::once(rig.head).chain(rig.headgear) {
+        let clear = nearest(vertices(w, entity).collect());
+        assert!(clear >= -0.002, "{entity:?} cuts through by {} m", -clear);
+    }
+    // The left boot belongs to the left leg, the right one to the shin that a peg replaces.
+    let boots = [figures::Piece::LeftLeg, figures::Piece::RightShin];
     for (i, foot) in rig.feet.into_iter().enumerate() {
         let up = i == usize::from(f.right);
-        let points: Vec<_> = vertices(w, foot).collect();
+        let points = part(boots[i]);
         assert!(
             points
                 .iter()

@@ -1154,9 +1154,9 @@ mod tests {
                 world_revision: 1,
                 player_id: ActorId("player".into()),
                 actors: vec![
-                    // Bare-headed default: 11 mesh parts.
+                    // Bare-headed default: body, head and two hands.
                     actor("plain", AppearanceSnapshot::default()),
-                    // Helmed watch: 12 parts, iron headgear.
+                    // Helmed watch: one mesh more, of iron.
                     actor(
                         "watch",
                         AppearanceSnapshot {
@@ -1256,38 +1256,35 @@ mod tests {
         let parts: Vec<_> = world
             .query::<(
                 &Mesh3d,
-                &MeshMaterial3d<StandardMaterial>,
+                Option<&MeshMaterial3d<StandardMaterial>>,
                 Option<&VisibilityRange>,
             )>()
             .iter(world)
             .map(|(mesh, material, fade)| {
-                (mesh.0.clone(), material.0.clone(), fade.is_some())
+                (mesh.0.clone(), material.map(|m| m.0.clone()), fade.is_some())
             })
             .collect();
-        // 18 always-present parts — pelvis, skirt, belt, torso, neck, head,
-        // and (upper arm, forearm, hand) / (thigh, shin, foot) per side —
-        // plus the optional headgear and rank mantle (hair is part of the head):
-        //   plain  laborer, bare-headed                           = 18
-        //   watch  helmed: 18 + headgear                          = 19
-        //   cleric hooded, mantled:  18 + headgear + mantle       = 20
-        assert_eq!(parts.len(), 18 + 19 + 20, "the per-actor part budget");
+        // The body in its clothes, the head and two hands, and a hat if they wear one.
+        assert_eq!(parts.len(), 4 + 5 + 5, "the per-actor part budget");
         assert!(
             parts.iter().all(|(_, _, fade)| *fade),
             "every mesh part carries the VisibilityRange fade"
         );
-        let distinct_meshes: HashSet<_> = parts.iter().map(|(mesh, _, _)| mesh.clone()).collect();
-        let distinct_materials: HashSet<_> =
-            parts.iter().map(|(_, material, _)| material.clone()).collect();
-        assert!(
-            distinct_meshes.len() <= 23,
-            "meshes are shared handles: {}",
-            distinct_meshes.len()
-        );
-        assert!(
-            (6..=15).contains(&distinct_materials.len()),
-            "bounded but varied material set: {}",
-            distinct_materials.len()
-        );
+        let distinct_meshes: HashSet<_> = parts.iter().map(|(mesh, ..)| mesh.clone()).collect();
+        let distinct_materials: HashSet<_> = parts
+            .iter()
+            .filter_map(|(_, material, _)| material.clone())
+            .collect();
+        // Three bodies, one sitter bare and covered, two hats and two hands.
+        assert_eq!(distinct_meshes.len(), 3 + 2 + 2 + 2);
+        // One face, its skin, the cloth of the hood and the iron.
+        assert_eq!(distinct_materials.len(), 4);
+        let dyes: HashSet<u32> = world
+            .query::<&MeshTag>()
+            .iter(world)
+            .map(|tag| tag.0)
+            .collect();
+        assert_eq!(dyes.len(), 3, "everybody has dyes of their own");
 
         let hands: Vec<_> = world
             .query::<&HandAnchor>()

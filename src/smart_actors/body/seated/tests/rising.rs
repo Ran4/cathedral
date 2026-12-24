@@ -113,7 +113,8 @@ fn rise(job: Work, gait: Limp, delay: i32) {
     let base = w.get::<GlobalTransform>(stool).unwrap().translation();
     let feet = seat.feet;
     let shin = w.get::<BodyRig>(root).unwrap().right_shin;
-    let original = w.get::<Mesh3d>(shin).unwrap().0.id();
+    // Only Cobb's shin draws anything of its own.
+    let original = w.get::<Mesh3d>(shin).map(|mesh| mesh.0.id());
     let mut meshes = app.world_mut().query::<(Entity, &Mesh3d)>();
     let mut metres = 0_f64;
     let mut overlap = false;
@@ -183,7 +184,7 @@ fn rise(job: Work, gait: Limp, delay: i32) {
         if gait == Limp::Peg {
             let mut legs = meshes
                 .iter(w)
-                .filter_map(|(e, m)| (m.0.id() == original).then_some(e));
+                .filter_map(|(e, m)| (Some(m.0.id()) == original).then_some(e));
             assert_eq!(legs.next(), Some(shin), "lost the peg at {tick}");
             assert!(legs.next().is_none(), "second peg at {tick}");
             assert_eq!(w.get::<BodyRig>(root).unwrap().right_shin, shin);

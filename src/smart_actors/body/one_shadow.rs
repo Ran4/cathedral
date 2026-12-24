@@ -74,7 +74,8 @@ fn follow(
 /// At contact the stamping shin is vertical and the shoe is flat. The
 /// other leg bends onto the toe of its turnshoe to take up the same drop.
 /// All distances are in the unscaled rig, including the 168 mm toe.
-fn step_pose(t: f32) -> PoseDeltas {
+/// The arms go up from where they hung.
+fn step_pose(t: f32, idle: &PoseDeltas) -> PoseDeltas {
     let release = 1.0 - smoothstep(1.05, STAMP_SECONDS as f32, t);
     let plant = smoothstep(0.18, IMPACT as f32, t) * release;
     let knee = smoothstep(0.04, 0.41, t) * (1.0 - smoothstep(0.51, IMPACT as f32, t));
@@ -88,11 +89,11 @@ fn step_pose(t: f32) -> PoseDeltas {
     let lifted = forward + (1.24 - forward) * knee;
     let cheer = smoothstep(0.08, 0.56, t) * release;
     let pitch = |angle| JointDelta::from_rotation(Quat::from_rotation_x(angle));
-    let spread = |side: f32| {
-        JointDelta::from_rotation(
-            Quat::from_rotation_z(side * 2.12 * cheer) * Quat::from_rotation_x(0.22 * cheer),
-        )
+    let raise = |hung: JointDelta, to: Quat| {
+        JointDelta::from_rotation(hung.rotation.slerp(to, cheer))
     };
+    let spread = |side: f32| Quat::from_rotation_z(side * 2.12) * Quat::from_rotation_x(0.22);
+    let bent = Quat::from_rotation_x(0.32);
     PoseDeltas {
         pelvis: JointDelta {
             translation: Vec3::NEG_Y * drop,
@@ -102,10 +103,10 @@ fn step_pose(t: f32) -> PoseDeltas {
         left_shin: pitch(-bend - toe),
         right_thigh: pitch(lifted),
         right_shin: pitch(-lifted - 0.48 * knee),
-        left_upper_arm: spread(-1.0),
-        right_upper_arm: spread(1.0),
-        left_forearm: pitch(0.32 * cheer),
-        right_forearm: pitch(0.32 * cheer),
+        left_upper_arm: raise(idle.left_upper_arm, spread(-1.0)),
+        right_upper_arm: raise(idle.right_upper_arm, spread(1.0)),
+        left_forearm: raise(idle.left_forearm, bent),
+        right_forearm: raise(idle.right_forearm, bent),
         ..default()
     }
 }
@@ -119,12 +120,15 @@ fn stamp(
     let Some(game) = beat.game.filter(|g| g.stage == Stage::Stamp) else {
         return;
     };
-    let pose = step_pose(game.elapsed as f32);
     for (id, rig, mut state) in &mut actors {
         if !CHILDREN.contains(&id.0.as_str()) {
             continue;
         }
         let rest = &state.rest;
+        let pose = step_pose(
+            game.elapsed as f32,
+            &PoseDeltas::at_ease(rest, state.seed),
+        );
         let mut turn = |part, rest: &Transform, delta: JointDelta| {
             if let Ok(mut target) = parts.get_mut(part) {
                 target.rotation = rest.rotation * delta.rotation;

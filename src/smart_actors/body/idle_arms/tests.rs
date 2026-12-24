@@ -518,13 +518,17 @@ fn check_load(app: &mut App, id: &str, key: &str, grip: CarryGrip) -> Entity {
     let (prop, held, parent) = props.iter(w).find(|(_, p, _)| p.actor.0 == id).unwrap();
     assert_eq!((held.side, held.visual_key.as_str()), (BodySide::Left, key));
     let rig = w.get::<BodyRig>(e).unwrap();
-    let rest = &w.get::<BodyPoseState>(e).unwrap().rest;
+    let state = w.get::<BodyPoseState>(e).unwrap();
+    let (rest, ease) = (&state.rest, state.resting_pose());
     let (upper, fore) = carry_arm(grip);
     assert!(
         rotation(w, rig.left_upper_arm).abs_diff_eq(rest.left_upper_arm.rotation * upper, 1e-5)
     );
     assert!(rotation(w, rig.left_forearm).abs_diff_eq(rest.left_forearm.rotation * fore, 1e-5));
-    assert_eq!(rotation(w, rig.right_forearm), rest.right_forearm.rotation);
+    assert_eq!(
+        rotation(w, rig.right_forearm),
+        ease.right_forearm.over(&rest.right_forearm).rotation
+    );
     if grip == CarryGrip::Shoulder {
         assert_eq!(parent.parent(), rig.torso);
         let at = point(w, prop, rig.left_hand, Vec3::Y * hands::PROP_IN_HAND_Y);
@@ -759,14 +763,15 @@ fn the_stamping_pair_the_ox_and_the_distance_cut_leave_no_twisted_wrists() {
         frames(&mut app, 2);
         free_wrists(&app, tobin);
         let rig = app.world().get::<BodyRig>(tobin).unwrap();
-        let rest = &state(&app, tobin).rest;
+        let state = state(&app, tobin);
+        let (rest, ease) = (&state.rest, state.resting_pose());
         assert_eq!(
             rotation(app.world(), rig.left_upper_arm),
-            rest.left_upper_arm.rotation
+            ease.left_upper_arm.over(&rest.left_upper_arm).rotation
         );
         assert_eq!(
             rotation(app.world(), rig.right_forearm),
-            rest.right_forearm.rotation
+            ease.right_forearm.over(&rest.right_forearm).rotation
         );
         app.world_mut()
             .get_mut::<Transform>(camera)

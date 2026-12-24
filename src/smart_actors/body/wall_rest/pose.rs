@@ -21,9 +21,8 @@ pub(in crate::smart_actors::body) struct Frame {
     check_at: f64,
     pub(super) right: bool,
     duration: f32,
-    gear: Headgear,
-    /// How far this head reaches behind the joint of its neck, hair and all.
-    back: f32,
+    /// How far the chin comes forward for what is behind the head.
+    chin: f32,
     /// What meets the wall: height over the waist and depth, in the chest's own measure.
     pub(super) shoulder: Vec2,
     leaving: bool,
@@ -47,8 +46,7 @@ impl Frame {
             check_at: 0.,
             right: hash01(seed, 51) < 0.5,
             duration: 1.12 + 0.23 * hash01(seed, 52),
-            gear: look.headgear,
-            back: heads::landmarks(face_index(look)).back,
+            chin: chin(look),
             shoulder: figures::shoulder(look, PITCH),
             leaving: false,
             fold: 0.,
@@ -189,16 +187,7 @@ impl Frame {
         let floor = (root.translation.y + GROUND_Y).lerp(ground, back);
         self.body.translation = vec3(at.x, floor - GROUND_Y + (height + GROUND_Y) * stature, at.y);
 
-        // The chin comes forward over the collar. A felt brim and a hood
-        // both need more room behind the head than bare hair does, and
-        // among the bare heads a woman's knot of hair needs the most.
-        let chin = match self.gear {
-            Headgear::Brim | Headgear::KettleHelm => 0.146,
-            Headgear::Hood => 0.116,
-            Headgear::Coif => 0.087,
-            Headgear::None => (self.back - 0.026).max(0.087),
-        };
-        self.head = vec3(0., -0.035, -chin) * self.brace;
+        self.head = vec3(0., -0.035, -self.chin) * self.brace;
         let neck = rest.head.translation + self.head;
         let shift = rest.pelvis.scale
             * (Quat::from_rotation_x(PITCH * self.brace) * (neck * chest)
@@ -288,6 +277,20 @@ impl Frame {
                     .with_scale(vec3(1., stretch, 1.)),
             );
         }
+    }
+}
+
+/// The chin comes forward over the collar. A felt brim and loose cloth both need more
+/// room behind the head than bare hair does, and among the bare heads a woman's knot of
+/// hair needs the most.
+fn chin(look: &AppearanceSnapshot) -> f32 {
+    match (look.headgear, look.build) {
+        (Headgear::Brim | Headgear::KettleHelm, _) => 0.146,
+        (Headgear::Hood, _) => 0.116,
+        (Headgear::Coif, Build::Female) => 0.110,
+        (Headgear::Coif, Build::Male) => 0.087,
+        // How far this head reaches behind the joint of its neck, hair and all.
+        (Headgear::None, _) => (heads::landmarks(face_index(look)).back - 0.026).max(0.087),
     }
 }
 
