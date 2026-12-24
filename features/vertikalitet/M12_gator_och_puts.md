@@ -1,6 +1,7 @@
 Status: 2026-12-24 · Marken, putsen, timret och taken är byggda och sedda i spelet i version 39 och 40.
-Terrassernas sten, stenarna som griper in i varandra vid gatans kant och de starkare färgerna på vart
-femte hus är skrivna till 42, med prov, men inte byggda. Farten är inte mätt.
+Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
+starkare färgerna på vart femte hus är skrivna till 42, med prov, och sedda i ritaren men inte byggda.
+Farten är inte mätt.
 
 # M12 · Gator och puts
 
@@ -42,6 +43,11 @@ väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står 
 regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
 
+Mark i skugga var det mörkaste i staden, 22 till 24 av 255 (leverans 665). På dagen ger marken därför
+tillbaka dubbelt så mycket av skuggans ljus, och lite till där den är fuktig. Stenens egen färg sänks så
+mycket att mark i solen är som förut. På natten, när skuggans ljus är blått, och på golv inomhus ändras
+inget.
+
 ## Putsen och timret
 
 * **En ton per hus** ur husets id: gammal vit kalk, grädde, ockra, grå kalk, umbra, tegeldamm, sot
@@ -58,8 +64,11 @@ samma värden som `weather/materials.rs` räknar fram för dagens gatsten och h�
 
 I staden som klättrar har murarna, trapporna och räckena samma väder som husen:
 
-* **Krön och trappor** är huggen sten utan målade fogar, för fogarna finns i nätet. Varje krönsten
-  har sin egen ton. Trappor, kantstenar i gatan och stolparnas fötter är mörka av fötter.
+* **Krön och trappor** är huggen sten. Varje hörn vet hur långt det är till stenens kanter (`edges` i
+  `src/city/gator.rs`), så fogarna är mörka, kanterna rundade och nötta, och stolparna murade i skift om
+  drygt tre decimeter. Varje krönsten har sin egen ton, med rinnmärken på sidorna och lav på toppen.
+* **I trappor** ligger smutsen där plansteget möter nästa steg. Nerifrån är det den man skiljer stegen
+  åt på. Kantstenar i gatan och stolparnas fötter är mörka av fötter.
 * **Murarna** får stänk och smuts efter höjden över gatan på sin egen sida.
 * **Räckena** är grå ek som husens timmer.
 
@@ -76,8 +85,14 @@ städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela 
     uv run --script scripts/gator/mask.py --png KATALOG
     LP_NUM_THREADS=2 uv run --script scripts/gator/look.py UT --tex KATALOG T08 T14
 
+Den ritar staden som klättrar, eller den platta med `--city level`. Murar, krön, räcken, trappor, socklar
+och mark räknar `scripts/gator/terraces.py` ut på samma sätt som spelets kod. Det tar tre minuter första
+gången och sparas som `terraces.npz` bland bilderna. Ändras murarna, trapporna eller marken: ta bort den
+filen, och kör `uv run --no-project --with numpy python scripts/gator/terraces.py`, som jämför med
+tabellerna i `scripts/terrain`. Skuggans ljus är inställt efter en spelbild av gränden vid Ilvane.
+
 ## Prov
 
 `src/city/gator/tests.rs`: grannar skiljer sig, regnet rinner under varje fönster utan att väggen
-får hål, varje vägg i båda städerna vet sin höjd över gatan, ådringen följer virket, kartorna
-stämmer med gator, dörrar och hus, och materialen följer regn och natt.
+får hål, varje vägg i båda städerna vet sin höjd över gatan, varje huggen sten vet sina kanter, ådringen
+följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt.

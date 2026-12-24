@@ -2,8 +2,8 @@
 
 Ground follows crates/cathedral-sim/src/terrain, Walls src/city/terrace_wall and Steps
 src/city/street_ground/steps.rs, name for name. Places in the plan are complex numbers, x + zj,
-so that a turn to the upper side of a wall is a times 1j. ``uv run terraces.py --check`` compares
-the buttresses and the rails of the stairs with the tables in scripts/terrain.
+so that a turn to the upper side of a wall is a times 1j. Run by itself it compares the ground,
+the buttresses and the rails of the stairs with the tables of the city.
 """
 from functools import cached_property
 from math import ceil, floor, sqrt
