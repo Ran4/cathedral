@@ -26,6 +26,7 @@ features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [pågår]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩
 features/jamnare_bildrutor.md ⟨solo⟩
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

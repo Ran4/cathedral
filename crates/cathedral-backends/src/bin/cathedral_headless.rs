@@ -67,6 +67,9 @@ use cathedral_sim::{
 };
 use clap::{Parser, ValueEnum};
 
+#[path = "cathedral_headless/carts.rs"]
+mod carts;
+
 /// The player id every seed world must carry.
 const PLAYER_ID: &str = "player";
 /// Sim seconds one pump advances the virtual clock by. Small enough that the
@@ -272,6 +275,14 @@ struct Args {
     /// seconds, shows whether two builds play the same one.
     #[arg(long)]
     trace_work: bool,
+
+    /// with `--watch-clock`, tell whom the wagon of a road party goes through, in 0.05 s
+    /// polls: a `[cart]` line for each, and a `[carts]` line at the end with how many
+    ///
+    /// Brede's wagon is in the city on a Highmarket (day 2) and a Fourth, the Lantern
+    /// Road's on a Second, a Fifth and a Lowmarket (day 5), from Dayspring to Lamplight.
+    #[arg(long)]
+    trace_carts: bool,
 
     /// how many `--census-by-area` samples a watched game day takes (default 16).
     ///
@@ -720,6 +731,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         census_by_area: args.census_by_area,
         trace_motion: args.trace_motion,
         trace_work: args.trace_work,
+        trace_carts: args.trace_carts,
         press_time: args.press_time.clone(),
         coherence: args.coherence,
         census_per_day: args.census_per_day,
@@ -960,6 +972,8 @@ struct Runner {
     trace_motion: bool,
     /// `--trace-work`: count what every poll of a watched clock does.
     trace_work: bool,
+    /// `--trace-carts`: tell whom the wagons go through.
+    trace_carts: bool,
     /// `--press-time`: when to press T, in seconds since the run began.
     press_time: Vec<f64>,
     /// `--coherence`: check the city after every poll of a watched clock.
@@ -1067,7 +1081,7 @@ impl Runner {
         if self.coherence {
             step = step.min(MAX_MOVEMENT_CATCHUP_SLICES as f64 * MOVEMENT_TICK_SECONDS);
         }
-        if self.trace_motion || self.trace_work {
+        if self.trace_motion || self.trace_work || self.trace_carts {
             step = 0.05;
         }
         println!(
@@ -1104,6 +1118,7 @@ impl Runner {
             .then(|| cathedral_sim::round::motion::MotionProbe::new(self.engine.world()));
         let mut next_motion = self.now;
         let mut coherence = self.coherence.then(|| Coherence::new(self.engine.world()));
+        let mut carts = self.trace_carts.then(carts::Carts::default);
         let start = self.now;
         let mut presses = std::mem::take(&mut self.press_time);
         presses.sort_by(f64::total_cmp);
@@ -1190,6 +1205,11 @@ impl Runner {
             if let Some(coherence) = coherence.as_mut() {
                 coherence.observe(self.engine.world());
             }
+            if let Some(carts) = carts.as_mut() {
+                let time = self.engine.world().current_time;
+                let clock = time.map_or(0.0, |time| time.fraction * 24.0);
+                carts.observe(&self.engine, self.now - start, clock, step);
+            }
             if let (Some(probe), Some(before)) = (motion_probe.as_mut(), before.as_ref()) {
                 let census = self.engine.motion_census(probe, before, self.now);
                 println!(
@@ -1227,6 +1247,9 @@ impl Runner {
                 "[motion-cost] {{\"pump_seconds\":{pump_seconds},\"polls\":{pump_count},\"snapshots\":{snapshot_count},\"resident_status_updates\":{resident_update_count},\"mean_pump_ms\":{}}}",
                 pump_seconds * 1000.0 / pump_count.max(1) as f64
             );
+        }
+        if let Some(mut carts) = carts {
+            carts.finish();
         }
         if let Some(mut coherence) = coherence {
             let world = self.engine.world();
@@ -2410,6 +2433,7 @@ mod tests {
             census_by_area: false,
             trace_motion: false,
             trace_work: false,
+            trace_carts: false,
             press_time: Vec::new(),
             coherence: false,
             census_per_day: 16.0,

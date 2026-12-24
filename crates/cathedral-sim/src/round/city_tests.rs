@@ -136,51 +136,64 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(stuck.is_empty(), "{stuck:?}");
 }
 
-/// Six masons who know one another work at the same square. All used to come to the street
-/// node in its middle, and nobody left it while a friend was there. Those who are pinned
-/// to their post still stand on it.
-#[test]
-fn nobody_stands_in_anybody_on_a_square() {
+/// Six masons who know one another and work at the same place all morning, for five minutes.
+/// `see` gets the number of every half second and where they stand who do not walk.
+fn six_masons(
+    nav: &NavData,
+    work: &str,
+    starts: impl Iterator<Item = Vec3>,
+    leash_m: f64,
+    mut see: impl FnMut(i32, &[Vec3]),
+) {
     let clock = clock_on(Office::Dayspring, 1);
     let ids: Vec<_> = (0..6)
         .map(|n| ActorId::from_raw(format!("mson{n}")))
         .collect();
+    let mut world = base_world();
+    for (id, at) in ids.iter().zip(starts) {
+        let worker = person(id.as_str(), at, Some("mason"), Significance::Ambient);
+        world.add_character(worker);
+    }
+    let mut round = Round::new();
+    round.seed(&mut world, nav, 0.0, &clock);
+    for id in &ids {
+        let worker = round.people.get_mut(id).unwrap();
+        let at = nav.node_point(nav.place(work).unwrap().node);
+        let work = leg(Office::Kindling, work, None);
+        worker.legs = vec![RoundLeg { at, ..work }];
+        worker.leash_m = leash_m;
+        worker.source = None;
+        let known = ids.iter().cloned().collect();
+        world.characters.get_mut(id).unwrap().state.knows = known;
+    }
+    for step in 1..=600 {
+        for id in &ids {
+            // Nobody goes for food or water.
+            world.characters.get_mut(id).unwrap().state.needs = Default::default();
+        }
+        let now = f64::from(step) * 0.5;
+        beat(&mut round, &mut world, nav, &clock, now, 0.5);
+        let workers = ids.iter().map(|id| &world.characters[id]);
+        let stand = workers.filter(|worker| !worker.is_walking());
+        let stand: Vec<Vec3> = stand.map(|worker| worker.position_m()).collect();
+        see(step, &stand);
+    }
+}
+
+/// All used to come to the street node in the middle of the square, and nobody left it while
+/// a friend was there. Those who are pinned to their post still stand on it.
+#[test]
+fn nobody_stands_in_anybody_on_a_square() {
     let half_seconds_together = |nav: &NavData, leash_m: f64| {
         let square = nav.node_point(nav.place("Coswald's Yard").unwrap().node);
         let nodes = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
         let starts = nodes.filter(|at| (20.0..60.0).contains(&at.distance(square)));
-        let mut world = base_world();
-        for (id, at) in ids.iter().zip(starts) {
-            let worker = person(id.as_str(), at, Some("mason"), Significance::Ambient);
-            world.add_character(worker);
-        }
-        let mut round = Round::new();
-        round.seed(&mut world, nav, 0.0, &clock);
-        for id in &ids {
-            let worker = round.people.get_mut(id).unwrap();
-            let work = leg(Office::Kindling, "Coswald's Yard", None);
-            worker.legs = vec![RoundLeg { at: square, ..work }];
-            worker.leash_m = leash_m;
-            worker.source = None;
-            let known = ids.iter().cloned().collect();
-            world.characters.get_mut(id).unwrap().state.knows = known;
-        }
-
         let mut together = 0;
-        for step in 1..=600 {
-            for id in &ids {
-                // Nobody goes for food or water.
-                world.characters.get_mut(id).unwrap().state.needs = Default::default();
-            }
-            let now = f64::from(step) * 0.5;
-            beat(&mut round, &mut world, nav, &clock, now, 0.5);
-            let workers = ids.iter().map(|id| &world.characters[id]);
-            let stand = workers.filter(|worker| !worker.is_walking());
-            let stand: Vec<Vec3> = stand.map(|worker| worker.position_m()).collect();
+        six_masons(nav, "Coswald's Yard", starts, leash_m, |step, stand| {
             for (k, a) in stand.iter().enumerate().filter(|_| step > 300) {
                 together += stand[..k].iter().filter(|b| a.distance(**b) < 0.4).count();
             }
-        }
+        });
         together
     };
     for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
@@ -191,28 +204,32 @@ fn nobody_stands_in_anybody_on_a_square() {
     }
 }
 
-/// Where the whole cast would stand on the morning of a market day: at their posts, as they
-/// used to, and on the places of their own.
-#[test]
-fn the_cast_stand_apart_at_their_posts() {
-    let clock = clock_on(Office::Dayspring, 2);
+/// The whole cast and their rounds, on the morning of a market day.
+fn the_cast(nav: &NavData) -> (World, Round) {
     let shelters = include_str!("../../../../assets/world/shelters.json");
     let shelters = crate::ShelterMap::from_json_str(shelters).expect("shelters.json parses");
-    let shelters = std::sync::Arc::new(shelters);
+    let mut world = base_world();
+    world.shelters = std::sync::Arc::new(shelters);
+    for sheet in sheets() {
+        let [x, z] = ["x", "z"].map(|axis| sheet["spawn_location"][axis].as_f64());
+        let (Some(id), Some(x), Some(z)) = (sheet["id"].as_str(), x, z) else {
+            continue;
+        };
+        let trade = sheet["occupation_id"].as_str();
+        let at = Vec3::new(x, WALK_Y, z);
+        world.add_character(person(id, at, trade, Significance::Ambient));
+    }
+    let mut round = Round::new();
+    round.seed(&mut world, nav, 0.0, &clock_on(Office::Dayspring, 2));
+    (world, round)
+}
+
+/// Where the whole cast would stand that morning: at their posts, as they used to, and on the
+/// places of their own.
+#[test]
+fn the_cast_stand_apart_at_their_posts() {
     for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
-        let mut world = base_world();
-        world.shelters = shelters.clone();
-        for sheet in sheets() {
-            let [x, z] = ["x", "z"].map(|axis| sheet["spawn_location"][axis].as_f64());
-            let (Some(id), Some(x), Some(z)) = (sheet["id"].as_str(), x, z) else {
-                continue;
-            };
-            let trade = sheet["occupation_id"].as_str();
-            let at = Vec3::new(x, WALK_Y, z);
-            world.add_character(person(id, at, trade, Significance::Ambient));
-        }
-        let mut round = Round::new();
-        round.seed(&mut world, &nav, 0.0, &clock);
+        let (world, round) = the_cast(&nav);
 
         let mut stand = [Vec::new(), Vec::new()];
         let mut without = 0;
@@ -247,6 +264,75 @@ fn the_cast_stand_apart_at_their_posts() {
             assert!(legs.iter().any(|leg| leg.at == lanthorn), "{id}");
             assert_eq!(round.own_place(&world, &nav, &id, lanthorn), None, "{id}");
         }
+    }
+}
+
+/// The wagons drive through whoever stands in their way. Nobody has their place there or
+/// wanders to it, the watch at the gates included, and nobody is without a place for it.
+/// Whoever sells at a counter still stands near enough to it.
+#[test]
+fn nobody_has_their_place_in_the_way_of_the_wagons() {
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let (world, round) = the_cast(&nav);
+        let clear = |at: Vec3| cart_road::leaves_room(&nav, at);
+        let (mut places, mut in_the_way, mut sellers) = (0, 0, 0);
+        let mut faults = Vec::new();
+        for (id, person) in &round.people {
+            let posts = person.legs.iter().filter(|leg| !leg.is_home);
+            for leg in posts.filter(|leg| round.stands_apart(&nav, id, leg.at)) {
+                if person.leash_m <= 0.0 {
+                    continue;
+                }
+                // The posts themselves lie there, so there is something to find.
+                in_the_way += usize::from(!clear(leg.at));
+                if !clear(leg.at) && round.is_free(&world, &nav, id, leg.at) {
+                    faults.push(format!("{id} may wander to {}", leg.label));
+                }
+                let place = round.own_place(&world, &nav, id, leg.at);
+                let Some(place) = place.filter(|place| clear(*place)) else {
+                    faults.push(format!("{id} at {}: {place:?}", leg.label));
+                    continue;
+                };
+                places += 1;
+                let mut counters = round.counters.values();
+                let sold = counters.find(|c| c.seller == *id && c.site == leg.label);
+                if let Some(counter) = sold {
+                    sellers += 1;
+                    if place.distance(counter.pitch) > counter.radius_m {
+                        faults.push(format!("{id} is too far from {}", counter.id));
+                    }
+                }
+            }
+        }
+        println!("CITY_WAGONS {city} places={places} posts={in_the_way} sellers={sellers}");
+        assert!(faults.is_empty(), "{city}: {faults:#?}");
+        assert!(
+            places > 900 && in_the_way > 50 && sellers >= 3,
+            "{city}: {places} {in_the_way} {sellers}"
+        );
+    }
+}
+
+/// A save from before that rule can have somebody in the way of the wagons, and so can the
+/// first morning. They are at their post, so no bell calls them away from there. They leave
+/// when they stretch their legs, within a minute or two, and do not come back to it.
+#[test]
+fn whoever_stands_in_the_way_of_the_wagons_soon_leaves_it() {
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let work = "The Draper's Reach";
+        let post = nav.node_point(nav.place(work).unwrap().node);
+        let starts = std::iter::repeat(post);
+        let mut last = 0;
+        six_masons(&nav, work, starts, DEFAULT_ROUND_LEASH_M, |step, stand| {
+            if !stand.iter().all(|at| cart_road::leaves_room(&nav, *at)) {
+                last = step;
+            }
+        });
+        println!(
+            "CITY_OUT_OF_THE_WAY {city} seconds={:.1}",
+            f64::from(last) * 0.5
+        );
+        assert!((1..=300).contains(&last), "{city}: {last}");
     }
 }
 
