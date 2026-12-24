@@ -242,6 +242,9 @@ struct CityMeshes {
     pyramid: Handle<Mesh>,
     /// A cylinder with its middle taken out: the hollow mouth of a well.
     curb_ring: Handle<Mesh>,
+    /// The walls of a cistern and of its settling box, in metres.
+    cistern_rim: Handle<Mesh>,
+    settling_rim: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
 
@@ -263,6 +266,8 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    /// Hewn stone that shows no joints, for blocks that are built one by one.
+    hewn_stone: Handle<StandardMaterial>,
     lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     /// The fieldstone of the houses, for the parts of the churches that are boxes and
@@ -830,6 +835,8 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
         sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         pyramid: meshes.add(pyramid_mesh()),
         curb_ring: meshes.add(water::curb_ring_mesh()),
+        cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
+        settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
     }
 }
@@ -967,6 +974,12 @@ fn create_materials(
             "textures/ombreval_limestone.png",
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
+        ),
+        hewn_stone: textured(
+            materials,
+            "textures/coswald_stone.ktx2",
+            Color::linear_rgb(0.56, 0.555, 0.57),
+            0.92,
         ),
         lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
         fieldstone,
