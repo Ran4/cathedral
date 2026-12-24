@@ -52,7 +52,7 @@ BELL = Street(
     width=8.4, dice=(1760, 11000, 12000, 1790, 1820),
     last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38),
     arm=3.3, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.75, 1.0), board=(0.85, 1.0),
-    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.62, grids=(2.0, 3.0), wares=0.45, lean=True, homes=0.3,
+    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, homes=0.3,
     high={"omb_f0179", "omb_f0188", "omb_f0189", "omb_f0194"},
     bays={"omb_f0176", "omb_f0181", "omb_f0192", "omb_f0197", "omb_f0200", "omb_f0178"},
     pents={"omb_f0186", "omb_f0198", "omb_f0185", "omb_f0199"},
@@ -70,4 +70,30 @@ BELL = Street(
     taken={"omb_f0186": (3.3, 4.2)},
 )
 
-STREETS = {street.name: street for street in (CUT, BELL)}
+# From the Bellstand down to the Harne Gate, ten metres from wall to wall. Its lower half has the low
+# houses of traders, so there it is the awnings, the boards and the beams that fill the air. Four houses
+# have a single storey, and nothing to carry out.
+_NORTH = {f"omb_f0{n}": 2 for n in ("096", 100, 101, 102, 103, 104, 105, 106, 107, 115, 116, 117, 118, 119, 120)}
+_SOUTH = {f"omb_f0{n}": 0 for n in ("097", "098", "099", 108, 109, 110, 111, 112, 121, 122, 123, 124, 126)}
+HARNE = Street(
+    "harne_road", (29.0, -311.0), _NORTH | _SOUTH,
+    width=9.9, dice=(2760, 21000, 22000, 2790, 2820),
+    last=(0.95, 1.25), first=(0.75, 1.0), step=(0.28, 0.45), most=1.7, brow=(0.2, 0.32), brow_most=1.95, halves=(0.25, 0.42),
+    arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(1.8, 3.0), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, homes=0.25,
+    high={"omb_f0096", "omb_f0100", "omb_f0104", "omb_f0110"},
+    bays={"omb_f0099", "omb_f0101", "omb_f0108", "omb_f0118", "omb_f0124", "omb_f0098"},
+    pents={"omb_f0105", "omb_f0112", "omb_f0120", "omb_f0119"},
+    arms={"omb_f0109": (-0.25, "bale"), "omb_f0104": (0.25, "cask"), "omb_f0111": (0.25, "basket"), "omb_f0123": (0.25, "bale"), "omb_f0117": (-0.25, "basket"), "omb_f0101": (0.0, "cask")},
+    signs={
+        "omb_f0102": [(0.28, -1.0, (2, 1))], "omb_f0107": [(-0.3, 0.8, (2, 2))], "omb_f0105": [(0.3, -0.9, (0, 1))], "omb_f0106": [(-0.3, 0.9, (1, 1))],
+        "omb_f0111": [(-0.3, 1.0, (1, 2))], "omb_f0121": [(0.3, -0.8, (0, 3))], "omb_f0122": [(-0.28, 0.9, (1, 3))], "omb_f0116": [(0.3, -0.8, (2, 0))], "omb_f0119": [(0.28, -0.8, (0, 2))],
+    },
+    kept={
+        # The signs of two shops, and the beam of a loft.
+        "omb_f0110": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0115": [(-0.1, 0.1, 2.4, 3.42)],
+        "omb_f0097": [(-0.6, 0.6, 7.6, 9.4)],
+    },
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE)}
