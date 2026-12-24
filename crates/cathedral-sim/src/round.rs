@@ -8758,11 +8758,11 @@ fn decide_with_clock(
     if person.under_curfew(time)
         && !resident
         && !escorting
-        && let Some(home) = hangman::lodging(id, person, time)
-            .map(|leg| leg.at)
-            .or(person.home)
+        && let Some((home, near)) = hangman::lodging(id, person, time)
+            .map(|_| (hangman::BED, hangman::AT_BED))
+            .or(person.home.map(|home| (home, HOME_ARRIVE_RADIUS_M)))
     {
-        if position.distance(home) > HOME_ARRIVE_RADIUS_M {
+        if position.distance(home) > near {
             return (Decision::Travel(home), Some(CURFEW_PRESSURE));
         }
         // Home already, so the curfew is asking for nothing but standing still —
@@ -9429,7 +9429,7 @@ fn apply_decision(
                 || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
-                || hangman::local_walk(id, &round.people[id], target)
+                || hangman::local_walk(id, target)
             {
                 route_path_to_point(nav, id, position, target)
             } else {

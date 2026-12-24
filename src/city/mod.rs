@@ -580,7 +580,7 @@ fn build_city(
         &mut meshes,
         &mut materials,
         &city_meshes,
-        &city_materials,
+        &bells.oak,
         trial,
     );
     cathedral::spawn(
@@ -694,7 +694,6 @@ fn build_city(
     build_bellfoot_passage(
         &mut commands,
         &mut meshes,
-        &city_meshes,
         &city_materials,
         &bells,
         &mut collision_world,
@@ -4203,374 +4202,78 @@ pub(crate) fn walk_rain_surface(x: f32, z: f32) -> Option<(f32, crate::weather::
     }
 }
 
-/// Bellfoot Passage — the covered way at the foot of the Bellstand tower's
-/// external stair, after `bellfoot_passage_001.png`. A stone porch projects
-/// north from the tower's civic masonry into the bright Bellstand square: solid
-/// side walls, a boarded soffit slung on joists, posted notices, and lanterns
-/// that burn day and night. The great stair rides over the east flank on a low
-/// spandrel and climbs the tower face to an upper watch door; heavy oak bracing
-/// frames the mouth, and the square glows through it.
+/// Bellfoot Passage: the stair of the watch with the mouth under it, and the lamps. The walls of
+/// the porch, its boards and all that stands there come with the tower, out of
+/// `scripts/bellstand/porch.py`.
 fn build_bellfoot_passage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    city_meshes: &CityMeshes,
     materials: &CityMaterials,
     bells: &bell_square::Stuff,
     collision_world: &mut CollisionWorld,
     trial: Option<&terrain_trial::View>,
 ) {
-    // The porch goes up with its tower. The batches and the solids are built at
+    // The stair goes up with its tower. The batches and the solids are built at
     // their own heights and lifted together at the end.
-    let at = Vec3::new;
-    let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
-    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
+    let lift = trial.map_or(0., |view| view.town_lift(bell_square::HOUSE));
     let solids = collision_world.trial_count();
-
-    // --- Frame ------------------------------------------------------------
-    // The tower's north face; the porch projects from it into the square.
-    let face_z = -176.5_f32;
-    let mouth_z = -163.5_f32;
-    let x_w = 34.8_f32; // west wall centreline
-    let x_e = 40.3_f32; // east (spandrel) wall centreline
-    let wall_th = 0.7_f32;
-    let in_w = x_w + wall_th * 0.5; // interior west face
-    let in_e = x_e - wall_th * 0.5; // interior east face
-    let ceil_y = 3.15_f32; // boarded soffit underside
-    let wall_top = 3.95_f32;
-    let spandrel_top = 2.45_f32; // the east wall the stair springs from
-    let board_e = 38.5_f32; // boards stop short so the stair underside shows
 
     // One batch per material, committed at the end.
     let mut stone = MeshData::default();
     let mut boards = MeshData::default();
     let mut iron = MeshData::default();
     let mut glass = MeshData::default();
-    let mut notices = MeshData::default();
 
-    // Axis-aligned box between two opposite corners, appended to `mesh`.
-    fn ab(mesh: &mut MeshData, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
-        add_oriented_box(
-            mesh,
-            Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5),
-            Vec3::new(
-                (x1 - x0).abs() * 0.5,
-                (y1 - y0).abs() * 0.5,
-                (z1 - z0).abs() * 0.5,
-            ),
-            Vec2::X,
-        );
-    }
-
-    // --- Worn flag floor and doorsteps -----------------------------------
-    // Kept dark and grimy so it reads as trodden flags in shade, not a fresh
-    // slab dropped on the square.
-    stone.set_brush([0.58, 0.56, 0.53]);
-    ab(&mut stone, in_w, in_e, -0.03, 0.05, face_z, mouth_z);
-    ab(
-        &mut stone,
-        in_w + 0.2,
-        in_e - 0.2,
-        0.0,
-        0.12,
-        mouth_z - 0.55,
-        mouth_z + 0.02,
-    );
-    ab(
-        &mut stone,
-        in_w + 0.3,
-        in_e - 0.3,
-        0.0,
-        0.14,
-        face_z - 0.02,
-        face_z + 0.55,
-    );
-    stone.reset_brush();
-
-    // --- Side walls -------------------------------------------------------
-    // West: full-height solid stone, carrying the posted notices.
-    stone.set_brush([0.86, 0.84, 0.80]);
-    ab(
-        &mut stone,
-        x_w - wall_th * 0.5,
-        x_w + wall_th * 0.5,
-        0.0,
-        wall_top,
-        face_z,
-        mouth_z,
-    );
-    collision_world.add_box(
-        Vec3::new(x_w - wall_th * 0.5, 0.0, face_z),
-        Vec3::new(x_w + wall_th * 0.5, wall_top, mouth_z),
-    );
-    // East: a low spandrel the stair springs from; open above so the square's
-    // light spills in beneath the rising steps.
-    ab(
-        &mut stone,
-        x_e - wall_th * 0.5,
-        x_e + wall_th * 0.5,
-        0.0,
-        spandrel_top,
-        face_z,
-        mouth_z,
-    );
-    collision_world.add_box(
-        Vec3::new(x_e - wall_th * 0.5, 0.0, face_z),
-        Vec3::new(x_e + wall_th * 0.5, spandrel_top, mouth_z),
-    );
-    stone.reset_brush();
-
-    // --- Boarded soffit over the west bay --------------------------------
-    let run = mouth_z - face_z;
-    boards.set_brush([0.42, 0.36, 0.30]);
-    ab(
-        &mut boards,
-        in_w,
-        board_e,
-        ceil_y,
-        ceil_y + 0.09,
-        face_z,
-        mouth_z,
-    );
-    for i in 1..7 {
-        let z = face_z + run * (i as f32 / 7.0);
-        ab(
-            &mut boards,
-            in_w,
-            board_e + 0.06,
-            ceil_y - 0.14,
-            ceil_y - 0.01,
-            z - 0.06,
-            z + 0.06,
-        );
-    }
-    boards.reset_brush();
-    // Stone rib where the boards meet the open stair strip.
-    stone.set_brush([0.80, 0.78, 0.73]);
-    ab(
-        &mut stone,
-        board_e - 0.05,
-        board_e + 0.22,
-        ceil_y - 0.06,
-        ceil_y + 0.34,
-        face_z,
-        mouth_z,
-    );
-    stone.reset_brush();
-
-    // The soffit belongs to the porch. Its outer edge must leave the
+    // The boards belong to the porch. Their outer edge must leave the
     // rising flight free even after allowing for the player's shoulders.
     debug_assert!(!walking_levels::intersects_clearance(
         &[
-            [in_w, face_z],
-            [board_e, face_z],
-            [board_e, mouth_z],
-            [in_w, mouth_z],
+            [35.15, -176.5],
+            [38.5, -176.5],
+            [38.5, -163.5],
+            [35.15, -163.5],
         ],
-        ceil_y,
-        ceil_y + 0.09,
+        3.15,
+        3.24,
     ));
     walking_levels::bellfoot(&mut stone, &mut boards, &mut iron, collision_world);
 
-    // Rear porch door + a shallow relieving lintel, at ground under the stair.
-    boards.set_brush([0.24, 0.18, 0.13]);
-    ab(
-        &mut boards,
-        (in_w + board_e) * 0.5 - 0.6,
-        (in_w + board_e) * 0.5 + 0.6,
-        0.05,
-        2.15,
-        face_z + 0.02,
-        face_z + 0.16,
-    );
-    boards.reset_brush();
-
-    // --- Posted notices: a wall papered with unreadable bills ------------
-    // Thin proud boards, not flat decals, so they catch the lantern light on
-    // more than one face and read as posted paper.
-    notices.set_brush([1.0, 0.96, 0.86]);
-    let mut tag = 0u32;
-    for col in 0..7 {
-        for row in 0..2 {
-            tag += 1;
-            let h = stable_hash(&format!("bellfoot_west_notice_{tag}"));
-            let z = -165.3 - col as f32 * 1.12 - (h % 22) as f32 / 100.0;
-            let cy = 1.12 + row as f32 * 0.82 + ((h >> 5) % 26) as f32 / 100.0;
-            let hw = 0.17 + (h % 12) as f32 / 100.0;
-            let hh = 0.22 + ((h >> 3) % 20) as f32 / 100.0;
-            ab(
-                &mut notices,
-                in_w + 0.01,
-                in_w + 0.06,
-                cy - hh,
-                cy + hh,
-                z - hw,
-                z + hw,
-            );
-        }
-    }
-    for col in 0..4 {
-        let h = stable_hash(&format!("bellfoot_east_notice_{col}"));
-        let z = -166.6 - col as f32 * 1.55;
-        let cy = 1.2 + (h % 40) as f32 / 100.0;
-        let hw = 0.19 + (h % 10) as f32 / 200.0;
-        ab(
-            &mut notices,
-            in_e - 0.06,
-            in_e - 0.01,
-            cy - 0.26,
-            cy + 0.26,
-            z - hw,
-            z + hw,
-        );
-    }
-    notices.reset_brush();
-
-    // --- Lanterns that burn day and night --------------------------------
-    let porch_mid_x = (in_w + board_e) * 0.5;
-    for z in [-166.8_f32, -172.2] {
-        let head_y = ceil_y - 0.75;
-        ab(
-            &mut iron,
-            porch_mid_x - 0.02,
-            porch_mid_x + 0.02,
-            head_y + 0.13,
-            ceil_y,
-            z - 0.02,
-            z + 0.02,
-        );
-        ab(
-            &mut iron,
-            porch_mid_x - 0.1,
-            porch_mid_x + 0.1,
-            head_y + 0.11,
-            head_y + 0.16,
-            z - 0.1,
-            z + 0.1,
-        );
-        ab(
-            &mut iron,
-            porch_mid_x - 0.085,
-            porch_mid_x + 0.085,
-            head_y - 0.16,
-            head_y - 0.11,
-            z - 0.085,
-            z + 0.085,
-        );
-        glass.set_brush([1.0, 0.85, 0.55]);
-        ab(
-            &mut glass,
-            porch_mid_x - 0.07,
-            porch_mid_x + 0.07,
-            head_y - 0.11,
-            head_y + 0.11,
-            z - 0.07,
-            z + 0.07,
-        );
-        glass.reset_brush();
+    // Lanterns that burn day and night.
+    for (at, name, intensity, range) in bell_square::PORCH_LAMPS {
         commands.spawn((
-            Name::new("Bellfoot passage lantern"),
+            Name::new(name),
             PointLight {
                 color: Color::srgb(1.0, 0.62, 0.28),
-                intensity: 22_000.0,
-                range: 12.0,
+                intensity,
+                range,
                 radius: 0.1,
                 shadow_maps_enabled: false,
                 ..default()
             },
-            Transform::from_translation(at(porch_mid_x, head_y - 0.2, z)),
+            Transform::from_translation(at + Vec3::Y * lift),
         ));
     }
-    // Iron wall bracket + lantern by the mouth (the reference's hanging lamp).
-    let wl_x = in_w + 0.05;
-    let wl_z = -164.7_f32;
-    let wl_y = 2.65_f32;
-    ab(
-        &mut iron,
-        in_w,
-        wl_x + 0.5,
-        wl_y + 0.28,
-        wl_y + 0.34,
-        wl_z - 0.03,
-        wl_z + 0.03,
-    );
-    ab(
-        &mut iron,
-        wl_x + 0.5,
-        wl_x + 0.56,
-        wl_y - 0.06,
-        wl_y + 0.34,
-        wl_z - 0.03,
-        wl_z + 0.03,
-    );
-    glass.set_brush([1.0, 0.85, 0.55]);
-    ab(
-        &mut glass,
-        wl_x + 0.44,
-        wl_x + 0.62,
-        wl_y - 0.06,
-        wl_y + 0.18,
-        wl_z - 0.09,
-        wl_z + 0.09,
-    );
-    glass.reset_brush();
-    commands.spawn((
-        Name::new("Bellfoot mouth lantern"),
-        PointLight {
-            color: Color::srgb(1.0, 0.62, 0.28),
-            intensity: 18_000.0,
-            range: 10.0,
-            radius: 0.1,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation(at(wl_x + 0.53, wl_y + 0.06, wl_z)),
-    ));
     commands.spawn(bellfoot_light::reflected_sky(trial));
     let lip = walking_levels::turn_lantern(&mut iron, &mut glass);
     commands.spawn(bellfoot_light::turn_lantern(lip, trial));
 
-    // --- A little market clutter, inhabiting the shade -------------------
-    for (bx, bz, r, hgt) in bellfoot_wait::BASKETS {
-        spawn_cylinder(
-            commands,
-            city_meshes,
-            &materials.canvas,
-            at(bx, hgt * 0.5, bz),
-            r,
-            hgt,
-        );
+    for batch in [&mut stone, &mut boards, &mut iron, &mut glass] {
+        terrain_trial::parcels::shift(batch, 0, lift);
     }
-    let [crate_x, crate_y, crate_z] = bellfoot_wait::CRATE_CENTER.to_array();
-    spawn_box_named(
-        commands,
-        city_meshes,
-        &materials.timber,
-        at(crate_x, crate_y, crate_z),
-        bellfoot_wait::CRATE_SIZE,
-        "Bellfoot crate",
-    );
+    collision_world.trial_lift(solids, lift);
 
-    {
-        for batch in [&mut stone, &mut boards, &mut iron, &mut glass, &mut notices] {
-            terrain_trial::parcels::shift(batch, 0, lift);
-        }
-        collision_world.trial_lift(solids, lift);
-    }
-
-    // --- Commit the batches ----------------------------------------------
     commands.spawn((
         Name::new("Bellfoot masonry"),
         Mesh3d(meshes.add(bell_square::porch(stone))),
         MeshMaterial3d(bells.stone.clone()),
         Transform::default(),
     ));
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        boards,
-        "Bellfoot boards",
-    );
+    commands.spawn((
+        Name::new("Bellfoot boards"),
+        Mesh3d(meshes.add(bell_square::boards(boards))),
+        MeshMaterial3d(bells.oak.clone()),
+        Transform::default(),
+    ));
     spawn_batch(commands, meshes, &materials.iron, iron, "Bellfoot ironwork");
     spawn_batch(
         commands,
@@ -4578,13 +4281,6 @@ fn build_bellfoot_passage(
         &materials.lantern_glass,
         glass,
         "Bellfoot lantern panes",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_ochre,
-        notices,
-        "Bellfoot notices",
     );
 }
 
@@ -8931,7 +8627,6 @@ fn detail_fade_range(name: &str) -> Option<VisibilityRange> {
         "Yard stairs",
         "Passage posted notices",
         "Passage lantern",
-        "Bellfoot notices",
         "Bellfoot lantern",
         "Square arcade posts",
     ];
@@ -9300,6 +8995,8 @@ mod tests {
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);
+        // Those stands come before the two walls in the list, so they go back first.
+        let built = bell_square::tests::before_the_arch(built, &committed);
         let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),

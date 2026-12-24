@@ -53,6 +53,11 @@ const MARK_SURFACE_OFFSET_M: f32 = 0.006;
 /// How far to look for a wall before giving up and lying flat on the paving.
 const MARK_WALL_PROBE_M: f32 = 2.6;
 
+/// Places whose nearest wall has been opened, and from where to look for another. The arch from
+/// Bellfoot Passage to the square is right before its street node. The sign goes on the wall between
+/// that arch and the mouth, where one comes in, and `scripts/bellstand/porch.py` leaves it free.
+const OPENED: [(Vec2, Vec2); 1] = [(Vec2::new(35.875, -167.125), Vec2::new(35.875, -164.25))];
+
 /// Chalk white — a little warm, because it is chalk on limestone and not paint.
 const CHALK: [f32; 3] = [0.94, 0.93, 0.88];
 
@@ -409,7 +414,11 @@ pub(super) fn place(collision: &CollisionWorld, mark: &MarkSnapshot) -> Option<P
     if !anchor.is_finite() {
         return None;
     }
-    let eye = anchor + Vec3::Y * MARK_HEIGHT_M;
+    let opened = OPENED
+        .iter()
+        .find(|(at, _)| at.distance(anchor.xz()) < 0.01);
+    let from = opened.map_or(anchor.xz(), |(_, from)| *from);
+    let eye = Vec3::new(from.x, anchor.y + MARK_HEIGHT_M, from.y);
     let nearest = PROBES
         .iter()
         .filter_map(|probe| {
@@ -832,6 +841,37 @@ mod tests {
             placed.right.dot(Vec3::Y).abs() < 1e-4,
             "right runs along the wall, not up it"
         );
+    }
+
+    /// The wall beside the street node of Bellfoot Passage has an arch in it.
+    #[test]
+    fn the_sign_of_bellfoot_passage_goes_on_the_wall_beside_the_arch() {
+        let mut collision = CollisionWorld::default();
+        crate::city::bell_square::stand(&mut collision, None);
+        let nav = cathedral_sim::NavData::from_parts(
+            include_str!("../../assets/world/navigation.json"),
+            include_bytes!("../../assets/world/navigation.bin"),
+        )
+        .unwrap();
+        let node = nav.node_point(nav.place("Bellfoot Passage").unwrap().node);
+        let anchor = node.as_vec3();
+        let placed = place(&collision, &mark(MarkKind::WardSign, anchor, 100, 1)).unwrap();
+        // Up on the south wall, and all of it between the arch and the mouth.
+        assert!(placed.up.abs_diff_eq(Vec3::Y, 1e-4), "{placed:?}");
+        assert!((placed.origin.x - 35.15 - MARK_SURFACE_OFFSET_M).abs() < 2e-3);
+        let side = MARK_SIZE_M * 0.5;
+        assert!(placed.origin.z - side > -164.9 && placed.origin.z + side < -163.7);
+        // Whoever reads it may be as far from its anchor as from any other.
+        let far = placed.origin.distance(anchor);
+        assert!(far < MARK_PLACEMENT_SLACK_M, "{far}");
+        // Control: from the node itself no wall is near enough.
+        let eye = anchor + Vec3::Y * MARK_HEIGHT_M;
+        assert!(PROBES.iter().all(|probe| {
+            let way = Vec3::new(probe.x, 0.0, probe.y);
+            collision
+                .nearest_ray_hit(eye, way, MARK_WALL_PROBE_M)
+                .is_none()
+        }));
     }
 
     /// No wall within reach is not a failure — it is a tally on a well's kerb.

@@ -27,6 +27,7 @@ features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [ett längre utkast finn
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8b-oxhallen]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren är skriven till bygge 42, sedan Eel Bridge]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klocktornet i develop, Bellfoot-gången är skriven till bygge 43]
+features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [Rust skrivet, till 43, väntar på bygge och spelbilder]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10a-norrport]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [i develop, kvar: fartmätning]
