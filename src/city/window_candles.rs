@@ -2,7 +2,8 @@
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
 
 use super::{
-    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, stable_hash,
+    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, cut_fronts,
+    stable_hash,
 };
 use crate::{
     controller::PlayerCamera,
@@ -64,9 +65,16 @@ impl Layout {
                 continue;
             }
             let out = Vec3::from_array(glass.normals[first]).xz();
+            // The fronts over the Cut have their windows in pairs, and seldom one under them. The
+            // first of a pair is that of the hall, and the other that of the chamber.
+            let front = floor == 1 && cut_fronts::over_the_street(&building.id, at.xz());
+            let reach = if front { 1.2 } else { 1.0 };
             let index = columns
                 .iter()
-                .position(|(p, n, _)| out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < 1.0)
+                .position(|(p, n, bay)| {
+                    let free = !front || bay.downstairs.is_none() || bay.upstairs.is_none();
+                    out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < reach && free
+                })
                 .unwrap_or_else(|| {
                     columns.push((at.xz(), out, Bay::default()));
                     columns.len() - 1
@@ -78,7 +86,7 @@ impl Layout {
                 at: at + Vec3::Y * lift,
                 out: Vec3::from_array(glass.normals[first]),
             });
-            if floor == 0 {
+            if floor == 0 || (front && bay.downstairs.is_none()) {
                 bay.downstairs = Some(slot);
             } else {
                 bay.upstairs = Some(slot);

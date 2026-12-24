@@ -21,7 +21,7 @@ features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [ett längre utkast finns på grenen vertical/m6a-needle]
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [ett längre utkast finns på grenen vertical/m6b-alder]
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [i develop, kvar: magasinets gavel]
-features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [pågår på vertical/t10-tally: förslaget är ritat]
+features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [Z −173 till 0 byggt på vertical/t10-tally, inte provkört; Z 106 till 180 kvar]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [ett längre utkast finns på grenen vertical/m7b-skinners]
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8a-drapers]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8b-oxhallen]

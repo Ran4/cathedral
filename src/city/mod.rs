@@ -16,6 +16,7 @@ pub(crate) mod cathedral;
 mod cats;
 pub(crate) mod coswald;
 mod crew;
+pub(crate) mod cut_fronts;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
 mod fishing_rod;
@@ -642,6 +643,14 @@ fn build_city(
         &mut materials,
         &city_materials,
         &bridge,
+        trial,
+    );
+    cut_fronts::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &bridge,
+        &plan,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
@@ -1470,6 +1479,7 @@ fn build_buildings(
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
+        cut_fronts::wall_up(building, &mut openings, trial);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1631,6 +1641,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
+        cut_fronts::glaze(&mut windows, &mut rooms, building);
         candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
@@ -1975,6 +1986,8 @@ fn jetty_bands(building: &Building, base_y: f32, eave_y: f32) -> Option<Vec<Stor
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
+        // What it carries over the Cut has its own storeys.
+        || cut_fronts::fronted(&building.id)
     {
         return None;
     }
@@ -2290,7 +2303,11 @@ fn roof_kind(building: &Building) -> RoofKind {
         let wall_margin = building.district == "City wall"
             || building.district.contains("Reed")
             || building.district.contains("Sluice");
-        if wall_margin && building.levels <= 2 && hash.is_multiple_of(11) {
+        if wall_margin
+            && building.levels <= 2
+            && hash.is_multiple_of(11)
+            && !cut_fronts::fronted(&building.id)
+        {
             RoofKind::Thatch
         } else {
             RoofKind::Terracotta
@@ -3175,34 +3192,12 @@ fn add_window_module(
         center_y,
         width,
         height,
-        hash,
         ..
     } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
-    // One quad per pane. Reserve slot zero for the available daylight.
-    let slot = (windows.positions.len() / 4 + 1) as f32;
-    add_window_room(
-        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot,
+    add_pane(
+        windows, rooms, wall_point, direction, normal2, opening, CHAMBER,
     );
-    // The glass slightly overlaps the hole so no slit into the hollow shell
-    // survives at the reveal borders.
-    let glass_center = wall_point - normal2 * OPENING_DEPTH;
-    add_facade_panel(
-        windows,
-        glass_center,
-        center_y,
-        direction,
-        normal,
-        width + 0.06,
-        height + 0.06,
-    );
-    // At range the glass stands in for the back wall. Give both the
-    // same light coordinates (in metres relative to the opening).
-    for uv in windows.uvs.iter_mut().rev().take(4) {
-        uv[0] = (uv[0] - 0.5) * (width + 0.06);
-        uv[1] = (uv[1] - 0.5) * (height + 0.06);
-    }
-    windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
     add_reveal(
         frames,
         wall_point,
@@ -3251,6 +3246,66 @@ fn add_window_module(
     );
 }
 
+/// The room behind a window: how much wider it is on each side, how far its floor is below the
+/// sill, and how far its back is from the wall face.
+#[derive(Clone, Copy)]
+struct Chamber {
+    beside: f32,
+    below: f32,
+    depth: f32,
+}
+
+/// Those of the houses.
+const CHAMBER: Chamber = Chamber {
+    beside: 0.45,
+    below: 0.75,
+    depth: ROOM_DEPTH,
+};
+
+/// The glass of a window, sunk behind the wall face, and the room behind it.
+fn add_pane(
+    windows: &mut MeshData,
+    rooms: &mut MeshData,
+    wall_point: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    opening: &FacadeOpening,
+    chamber: Chamber,
+) {
+    let FacadeOpening {
+        center_y,
+        width,
+        height,
+        hash,
+        ..
+    } = *opening;
+    let normal = Vec3::new(normal2.x, 0.0, normal2.y);
+    // One quad per pane. Reserve slot zero for the available daylight.
+    let slot = (windows.positions.len() / 4 + 1) as f32;
+    add_window_room(
+        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, chamber,
+    );
+    // The glass slightly overlaps the hole so no slit into the hollow shell
+    // survives at the reveal borders.
+    let glass_center = wall_point - normal2 * OPENING_DEPTH;
+    add_facade_panel(
+        windows,
+        glass_center,
+        center_y,
+        direction,
+        normal,
+        width + 0.06,
+        height + 0.06,
+    );
+    // At range the glass stands in for the back wall. Give both the
+    // same light coordinates (in metres relative to the opening).
+    for uv in windows.uvs.iter_mut().rev().take(4) {
+        uv[0] = (uv[0] - 0.5) * (width + 0.06);
+        uv[1] = (uv[1] - 0.5) * (height + 0.06);
+    }
+    windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
+}
+
 /// How deep the room shell behind every pane extends into the building.
 /// Shallow enough to stay inside any plausible parcel; two facing windows'
 /// rooms may interpenetrate mid-building, which nothing can ever see.
@@ -3272,14 +3327,15 @@ fn add_window_room(
     height: f32,
     hash: u32,
     slot: f32,
+    chamber: Chamber,
 ) {
     let along = Vec3::new(direction.x, 0.0, direction.y);
     let inward = -Vec3::new(normal2.x, 0.0, normal2.y);
     let anchor = Vec3::new(wall_point.x, 0.0, wall_point.y);
     let near = anchor + inward * (OPENING_DEPTH + 0.02);
-    let far = anchor + inward * ROOM_DEPTH;
-    let half = width * 0.5 + 0.45;
-    let floor_y = center_y - height * 0.5 - 0.75;
+    let far = anchor + inward * chamber.depth;
+    let half = width * 0.5 + chamber.beside;
+    let floor_y = center_y - height * 0.5 - chamber.below;
     let ceil_y = center_y + height * 0.5 + 0.45;
     // A stable warm shade per room, so a terrace of panes doesn't read as one
     // repeated cell; always darker than any daylit surface outside.
@@ -6803,8 +6859,10 @@ fn build_shopfront_awnings(
         if length < 3.2 {
             continue;
         }
-        // The signboard would cut through the canvas.
-        if shop_signs::picture_for(building).is_some() {
+        // The signboard would cut through the canvas, and a front has its own.
+        if shop_signs::picture_for(building).is_some()
+            || cut_fronts::on_street(building, edge_index)
+        {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into
@@ -7123,7 +7181,7 @@ fn build_open_balconies(
         let edge_count = building.polygon.len();
         for edge_index in 0..edge_count {
             let hash = stable_hash(&format!("balcony-{}-{edge_index}", building.id));
-            if hash % 10 != 0 {
+            if hash % 10 != 0 || cut_fronts::on_street(building, edge_index) {
                 continue;
             }
             let a2 = Vec2::from_array(building.polygon[edge_index]);
@@ -7516,6 +7574,7 @@ fn build_laundry_lines(
             && polygon_is_convex(&building.polygon)
             && matches!(wall_kind(&building.material), WallKind::HalfTimber)
             && stable_hash(&building.id) % 10 < 8
+            && !cut_fronts::fronted(&building.id)
         {
             JETTY_STEP
         } else {
@@ -7870,6 +7929,7 @@ fn jetty_face_offset(building: &Building, y: f32) -> f32 {
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
+        || cut_fronts::fronted(&building.id)
     {
         return 0.0;
     }

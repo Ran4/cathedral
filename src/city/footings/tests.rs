@@ -1,7 +1,7 @@
 use super::*;
 use crate::city::{
-    WallKind, add_building_walls, add_window_room, cut_margin_profile, door_edges, home_doors,
-    plan_facade_openings, polygon_center, spans, terrain_trial::View, wall_kind,
+    CHAMBER, WallKind, add_building_walls, add_window_room, cut_margin_profile, door_edges,
+    home_doors, plan_facade_openings, polygon_center, spans, terrain_trial::View, wall_kind,
 };
 use cathedral_sim::terrain::Profile;
 use std::{collections::HashMap, sync::LazyLock};
@@ -510,6 +510,7 @@ fn no_ground_comes_up_through_the_floor_of_a_room() {
                         window.height,
                         window.hash,
                         1.0,
+                        CHAMBER,
                     );
                     sills.push(window.min_y());
                 }

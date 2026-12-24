@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::{
     city::{
-        CutMarginProfile, cut_margin,
+        CutMarginProfile, cut_fronts, cut_margin,
         tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
     },
     ground::{City, Ground},
@@ -22,6 +22,8 @@ const MIN_X: f32 = -620.0;
 const MIN_Z: f32 = -700.0;
 const MAX_X: f32 = 550.0;
 const MAX_Z: f32 = 520.0;
+/// The Cut from house to house, with the row of squares inside its walls.
+const CUT_X: std::ops::RangeInclusive<f32> = -226.5..=-200.5;
 /// The paving over the ground. The rain ends on it.
 const PAVING_M: f32 = 0.024;
 /// The rooms that one can walk into and that have lamps of their own, from wall to wall as
@@ -98,6 +100,8 @@ pub struct PrecipitationOcclusionMap {
     /// The raised margin of the Cut in the level city. The streets of the terraces have
     /// theirs in `ground`.
     margin: CutMarginProfile,
+    /// The roofs that the houses along the Cut carry out over its banks.
+    fronts: Vec<cut_fronts::Tent>,
 }
 
 /// The rain of the level city.
@@ -163,6 +167,7 @@ impl PrecipitationOcclusionMap {
                 City::Level => cut_margin(),
                 City::Terraces => CutMarginProfile::default(),
             },
+            fronts: cut_fronts::roofs(matches!(city, City::Terraces)),
         };
         let plan: Plan =
             serde_json::from_str(include_str!("../../lore/places/ombreval_buildings.json"))
@@ -203,10 +208,7 @@ impl PrecipitationOcclusionMap {
             let permeable = building.use_name == "bridge"
                 || matches!(
                     building.id.as_str(),
-                    "named_lanthorn"
-                        | "named_malt_house"
-                        | "named_gaunt_house"
-                        | "named_copp_shop"
+                    "named_lanthorn" | "named_malt_house" | "named_gaunt_house" | "named_copp_shop"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
@@ -391,6 +393,14 @@ impl PrecipitationOcclusionMap {
             .or_else(|| crate::city::bell_square::roof(x, z));
         if let Some(y) = tiles {
             sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
+        let over = |roof: &cut_fronts::Tent| roof.over(x, z);
+        if CUT_X.contains(&x)
+            && let Some(y) = self.fronts.iter().filter_map(over).reduce(f32::max)
+        {
+            sample.impact_y = y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
@@ -710,7 +720,10 @@ mod tests {
             assert!(terraces.is_sheltered(there), "{name} should be covered");
             wet += usize::from(!level.is_sheltered(there));
         }
-        assert!(wet > 3, "the old roofs cover all but {wet} of them up there too");
+        assert!(
+            wet > 3,
+            "the old roofs cover all but {wet} of them up there too"
+        );
         assert!(!terraces.is_sheltered(ground.over(Vec3::new(-17.5, 1.5, 241.5))));
     }
 
@@ -793,7 +806,10 @@ mod tests {
         ] {
             let surface = map.sample(x, z);
             assert_eq!(surface.material, material);
-            assert!((surface.impact_y - y).abs() < 0.001, "{x}, {z}: {surface:?}");
+            assert!(
+                (surface.impact_y - y).abs() < 0.001,
+                "{x}, {z}: {surface:?}"
+            );
             assert!(map.is_sheltered(Vec3::new(x, y - 0.16, z)));
             assert!(!map.is_sheltered(Vec3::new(x, y - 0.14, z)));
             assert!(!map.is_sheltered(Vec3::new(x, y + 1.552, z)));
