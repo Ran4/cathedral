@@ -17,6 +17,8 @@ pub(super) const NORTH: [f32; 2] = [-106.65, -263.4];
 pub(super) const CHANCEL: [f32; 2] = [-140.5, -298.45];
 /// Half the breadth of each.
 pub(super) const HALF: [f32; 4] = [7.2, 7.35, 5.7, 5.6];
+/// The buttresses at the corners stand with their middles so far from the gables.
+const CORNER: f32 = 0.62;
 /// Where the nave ends and the chancel begins.
 pub(super) const CROSSING: f32 = -275.;
 /// The turret of the bell, in the plan, and half its breadth.
@@ -40,26 +42,20 @@ pub(super) const PORCH_HALF: f32 = 2.95;
 
 /// The nave, the south arm, the north arm and the chancel.
 pub(super) fn halls() -> [Hall; 4] {
-    let hall = |[x, z]: [f32; 2], out: Vec3, half: f32, [eaves, ridge]: Span, long: f32| Hall {
+    let hall = |[x, z]: [f32; 2], out: Vec3, rows: usize, [eaves, ridge]: Span, long: f32| Hall {
         front: Wall::new(vec3(x, 0., z), out),
-        half,
+        half: HALF[rows],
         eaves,
         ridge,
         long,
+        rows: 3 + rows,
     };
-    let [nave, south, north, chancel] = HALF;
     let to_axis = [NAVE[0] - SOUTH[0], NORTH[0] - NAVE[0]];
     [
-        hall(NAVE, Vec3::Z, nave, [5.3, 13.6], NAVE[1] - CROSSING),
-        hall(SOUTH, Vec3::NEG_X, south, [5., 13.4], to_axis[0]),
-        hall(NORTH, Vec3::X, north, [5., 11.7], to_axis[1]),
-        hall(
-            CHANCEL,
-            Vec3::NEG_Z,
-            chancel,
-            [4.6, 10.9],
-            CROSSING - CHANCEL[1],
-        ),
+        hall(NAVE, Vec3::Z, 0, [5.3, 13.6], NAVE[1] - CROSSING),
+        hall(SOUTH, Vec3::NEG_X, 1, [5., 13.4], to_axis[0]),
+        hall(NORTH, Vec3::X, 2, [5., 11.7], to_axis[1]),
+        hall(CHANCEL, Vec3::NEG_Z, 3, [4.6, 10.9], CROSSING - CHANCEL[1]),
     ]
 }
 
@@ -73,7 +69,7 @@ pub(super) fn build(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
     // What of the long walls stands free between the arms.
     let arm = nave.front.at(0., 0., 0.).z - south.front.at(0., 0., 0.).z;
     let past = [arm - south.half, arm + south.half];
-    let bays = [2.4, 8.3, 14.2];
+    let bays = [CORNER, 6.4, 12.2];
     flank(b, &nave, -1., [0., past[0]], &bays, 1.3, 11);
     flank(b, &nave, -1., [past[1], nave.long], &[], 0., 13);
     let arm = nave.front.at(0., 0., 0.).z - north.front.at(0., 0., 0.).z;
@@ -81,18 +77,26 @@ pub(super) fn build(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
     flank(b, &nave, 1., [0., past[0]], &bays, 1.3, 15);
     flank(b, &nave, 1., [past[1], nave.long], &[], 0., 17);
     let free = NAVE[0] - HALF[0] - SOUTH[0];
-    let bays = [2.7, 10.1, 15.6, 21.1, 26.4];
+    let bays = [CORNER, 10.1, 15.6, 21.1, 26.4];
     south_door(b, &south, &bays, free);
     flank(b, &south, 1., [0., free], &[12.9, 18., 23.1], 1.2, 21);
     let free = NORTH[0] - NAVE[0] - HALF[0];
-    flank(b, &north, 1., [0., free], &[2., 8.2, 14.4, 20.6], 1.1, 23);
+    flank(
+        b,
+        &north,
+        1.,
+        [0., free],
+        &[CORNER, 7., 13.4, 19.8],
+        1.1,
+        23,
+    );
     north_door(b, &north, free, ground);
     flank(
         b,
         &chancel,
         1.,
         [0., chancel.long],
-        &[1.2, 8., 14.8],
+        &[CORNER, 7.6, 14.6],
         1.,
         25,
     );
@@ -101,27 +105,20 @@ pub(super) fn build(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
         &chancel,
         -1.,
         [0., chancel.long],
-        &[1.2, 8., 14.8],
+        &[CORNER, 7.6, 14.6],
         1.,
         27,
     );
     for (i, hall) in [nave, south, north, chancel].iter().enumerate() {
-        roofed(b, hall, [0.62, hall.long], 0.16, false, 3 + 7 * i);
-        for side in [-1., 1.] {
-            let corner = [
-                (hall.front, side * hall.half, -side),
-                (hall.flank(side), 0., side),
-            ];
-            quoins(&mut b.stone, corner, [SOIL, hall.eaves - 0.75], 31 + 5 * i);
-        }
+        roofed(b, hall, [-VERGE, hall.long], 0.16, false, 3 + 7 * i);
     }
     // The end of the nave over the chancel, which carries the turret.
     let end = Wall::new(vec3(NAVE[0], 0., CROSSING), Vec3::NEG_Z);
     let m = &mut b.wall;
-    m.brush(STONE);
+    m.brush(STONE.map(|c| c * 0.85));
     for u in [[-nave.half, 0.], [0., nave.half]] {
         walled(m, &end, [u, [4., 4.], [1.2, 1.2]], 0., &[], |u| {
-            nave.roof(u) + 0.2
+            nave.roof(u) + 0.1
         });
     }
     turret(b);
@@ -145,12 +142,7 @@ fn south_gable(b: &mut Batches, hall: &Hall) {
         ([1.2, 3.4], cut(&small, sills[1])),
         ([3.4, hall.half], Vec::new()),
     ];
-    let first = b.wall.mesh.positions.len();
-    gable(b, hall, SOIL, &parts, 1);
-    // The masons of the gable were not those of the wall below it.
-    shade(&mut b.wall, &hall.front, first, |p| {
-        if p.y > hall.eaves + 0.1 { 1.06 } else { 1. }
-    });
+    gable(b, hall, SOIL, &parts, &[], 1);
     let w = &hall.front;
     light(b, w, &great, sills[0], 41);
     light(b, w, &small, sills[1], 47);
@@ -201,10 +193,12 @@ fn west_front(b: &mut Batches, hall: &Hall, ground: &dyn Fn(Vec2) -> f32) {
         ([1.5, 3.6], cut(&pair[1], sill)),
         ([3.6, hall.half], Vec::new()),
     ];
-    gable(b, hall, SOIL, &parts, 2);
-    let parts = [([-1.5, 1.5], cut(&eye, 9.95))];
-    b.wall.brush(STONE);
-    strips(&mut b.wall, w, split, &parts, |u| hall.roof(u) + 0.32);
+    let round = cut(&eye, 9.95);
+    let more = [frame(&doorway(&entry, foot)), frame(&round)];
+    gable(b, hall, SOIL, &parts, &more, 2);
+    let parts = [([-1.5, 1.5], round)];
+    b.wall.brush(BED);
+    strips(&mut b.wall, w, split, &parts, |u| hall.roof(u) + 0.1);
     light(b, w, &pair[0], sill, 71);
     light(b, w, &pair[1], sill, 77);
     light(b, w, &eye, 9.95, 83);
@@ -220,7 +214,7 @@ fn plain_gable(b: &mut Batches, hall: &Hall, seed: usize) {
         ([-1.4, 1.4], cut(&arch, 4.9)),
         ([1.4, hall.half], Vec::new()),
     ];
-    gable(b, hall, SOIL, &parts, seed);
+    gable(b, hall, SOIL, &parts, &[], seed);
     light(b, &hall.front, &arch, 4.9, seed * 17);
 }
 
@@ -234,7 +228,7 @@ fn east_end(b: &mut Batches, hall: &Hall) {
         ([0.85, 2.6], cut(&arches[2], 2.4)),
         ([2.6, hall.half], Vec::new()),
     ];
-    gable(b, hall, SOIL, &parts, 4);
+    gable(b, hall, SOIL, &parts, &[], 4);
     for (i, arch) in arches.iter().enumerate() {
         light(b, &hall.front, arch, 2.4, 91 + 6 * i);
     }
@@ -254,28 +248,44 @@ fn flank(b: &mut Batches, hall: &Hall, side: f32, run: Span, piers: &[f32], out:
         let lit = i > 0 && i < piers.len();
         let arch = Arch::new((u[0] + u[1]) / 2., 0.46, 3.25, 0.85);
         let hole = if lit { cut(&arch, 1.35) } else { Vec::new() };
-        bay(b, w, (u, hole), hall.eaves, seed + i);
+        bay(b, w, hall, (u, hole), seed + i);
         if lit {
             light(b, w, &arch, 1.35, seed * 3 + i);
         }
     }
     for (i, s) in piers.iter().enumerate() {
-        let u = beside(0., side, [s - 0.48, s + 0.48]);
+        let u = beside(0., side, [s - 0.55, s + 0.55]);
         buttress(b, w, [u, [SOIL, hall.eaves - 0.95]], out, seed + i);
     }
 }
 
 /// One piece of a low wall, dark under the roof.
-fn bay(b: &mut Batches, w: &Wall, part: (Span, Hole), top: f32, seed: usize) {
+fn bay(b: &mut Batches, w: &Wall, hall: &Hall, part: (Span, Hole), seed: usize) {
+    let top = hall.eaves;
+    let gaps: Vec<[f32; 4]> = if part.1.is_empty() {
+        Vec::new()
+    } else {
+        vec![frame(&part.1)]
+    };
+    let place = [part.0, [SOIL, top]];
     let m = &mut b.wall;
-    m.brush(STONE);
+    m.brush(BED);
     m.shift = vec2(0.21 * seed as f32, 0.17 * seed as f32);
     let first = m.mesh.positions.len();
     strips(m, w, SOIL, &[part], |_| top + 0.12);
-    shade(m, w, first, |p| {
-        0.62 + 0.38 * ((top - p.y) / 1.1).clamp(0., 1.)
-    });
+    let dark = |p: Vec3| 0.62 + 0.38 * ((top - p.y) / 1.1).clamp(0., 1.);
+    shade(m, w, first, dark);
     m.shift = Vec2::ZERO;
+    let m = &mut b.stone;
+    m.brush(STONE);
+    let first = m.mesh.positions.len();
+    let how = Courses {
+        size: 1.,
+        rows: hall.rows,
+        seed: seed * 31,
+    };
+    laid(m, w, place, &gaps, |_| top + 0.05, how);
+    shade(m, w, first, dark);
 }
 
 /// The long side that one sees over the graves, with the door that the gate leads to.
@@ -283,9 +293,9 @@ fn south_door(b: &mut Batches, hall: &Hall, piers: &[f32; 5], free: f32) {
     let w = &hall.flank(-1.);
     let entry = Arch::new(SOUTH[0] - SOUTH_DOOR[0], 0.7, 1.75, 0.95);
     let first = [-piers[1], -piers[0]];
-    bay(b, w, (first, doorway(&entry, 0.)), hall.eaves, 19);
+    bay(b, w, hall, (first, doorway(&entry, 0.)), 19);
     door(b, w, &entry, 0., 7);
-    bay(b, w, ([-piers[0], 0.], Vec::new()), hall.eaves, 20);
+    bay(b, w, hall, ([-piers[0], 0.], Vec::new()), 20);
     // From the second buttress on it is like the others.
     flank(b, hall, -1., [piers[1], free], &piers[1..], 1.2, 29);
     // The corner towards the Green carries the great gable.
@@ -302,10 +312,10 @@ fn north_door(b: &mut Batches, hall: &Hall, free: f32, ground: &dyn Fn(Vec2) -> 
     let foot = ground(vec2(PORCH_X, w.at(0., 0., 0.6).z));
     let entry = Arch::new(at(PORCH_X), 0.75, foot + 1.65, 0.9);
     let edge = [at(PORCH_X) - 1.5, at(PORCH_X) + 1.5];
-    bay(b, w, ([edge[1], 0.], Vec::new()), hall.eaves, 33);
-    bay(b, w, (edge, doorway(&entry, foot)), hall.eaves, 34);
+    bay(b, w, hall, ([edge[1], 0.], Vec::new()), 33);
+    bay(b, w, hall, (edge, doorway(&entry, foot)), 34);
     let west = -18.6;
-    bay(b, w, ([west, edge[0]], Vec::new()), hall.eaves, 35);
+    bay(b, w, hall, ([west, edge[0]], Vec::new()), 35);
     flank(b, hall, -1., [-west, free], &[], 0., 36);
     door(b, w, &entry, foot, 9);
     let front = Wall::new(vec3(PORCH_X, 0., PORCH_Z), Vec3::Z);
@@ -340,7 +350,8 @@ fn turret(b: &mut Batches) {
         .enumerate()
     {
         let w = &Wall::new(middle + out * half, out);
-        let u = [-half, half];
+        let u0 = [-half, half];
+        let u = u0;
         let gabled = i % 2 == 1;
         let top = |u: f32| {
             if gabled {
@@ -395,9 +406,16 @@ fn turret(b: &mut Batches) {
         // The shaft gets broader where it leaves the roof.
         slope(m, w, ledge, [12.6, 13.1], [0., 0.13], 0.);
         panel(m, w, ledge, [8., 12.6], 0.13, 1.2);
-        let next = &Wall::new(middle + w.along * half, w.along);
-        let corner = [(*w, half, -1.), (*next, -half, 1.)];
-        quoins(m, corner, [13.1, CHAMBER[0] - 0.24], 101 + i);
+        m.brush(STONE);
+        let how = Courses {
+            size: 0.72,
+            rows: 41,
+            seed: 101 + 9 * i,
+        };
+        let shaft = [u0, [13.1, CHAMBER[0] - 0.24]];
+        laid(m, w, shaft, &[], |_| 99., how);
+        let open = [-1.06, CHAMBER[0], 1.06, 19.02];
+        laid(m, w, [u0, CHAMBER], &[open], |_| CHAMBER[1] - 0.2, how);
     }
     let floor = Wall::new(middle, Vec3::Z);
     let m = &mut b.stone;

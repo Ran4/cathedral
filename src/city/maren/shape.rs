@@ -2,26 +2,29 @@
 //! lights, buttresses, and roofs that stand on posts. The stones are cut with the tools of
 //! the Ilvane.
 
-use crate::city::{cathedral::carve::*, ilvane::stone::*};
+use crate::city::{
+    cathedral::carve::*,
+    ilvane::stone::{self, *},
+};
 use bevy::{math::vec2, prelude::*};
 
 /// Metres of surface in one picture. The church is of larger stones than the Ilvane, so the
 /// same picture lies half as large again on its walls.
 const WALL_M: f32 = 8.1;
-const TILE_M: f32 = 2.4;
+const TILE_M: f32 = 2.2;
 const TURF_M: f32 = 3.;
 
 pub(super) const STONE: [f32; 3] = [1., 0.985, 0.95];
-/// Tiles gone brown with moss and soot.
-pub(super) const TILES: [f32; 3] = [0.60, 0.90, 1.02];
+/// The small stones and the mortar behind the blocks.
+pub(super) const BED: [f32; 3] = [0.66, 0.645, 0.61];
+/// Thin tiles gone grey and brown with moss and soot.
+pub(super) const TILES: [f32; 3] = [1.45, 1.75, 2.05];
 pub(super) const SLATES: [f32; 3] = [1.25, 1.18, 1.02];
 pub(super) const OAK: [f32; 3] = [0.95, 0.98, 1.02];
 
-/// How thick a gable is, and how far it stands up over the roof behind it.
-const THICK: f32 = 0.72;
-const COPING: f32 = 0.32;
-/// How far the roofs reach out over the walls.
+/// How far the roofs reach out over the walls, and over a gable.
 const OVERHANG: f32 = 0.32;
+pub(super) const VERGE: f32 = 0.15;
 /// The tiles lie this much over the line from the eaves to the ridge.
 const LAID: f32 = 0.13;
 /// The glass sits this deep, and the edge of the wall round it is cut away by this much.
@@ -73,6 +76,8 @@ pub(super) struct Hall {
     pub(super) ridge: f32,
     /// From the gable to where the roof runs into another.
     pub(super) long: f32,
+    /// Which courses its blocks lie in.
+    pub(super) rows: usize,
 }
 
 impl Hall {
@@ -109,6 +114,14 @@ pub(super) fn cut(arch: &Arch, sill: f32) -> Hole {
 
 pub(super) fn doorway(arch: &Arch, foot: f32) -> Hole {
     below(&arch.curve(0.4, 7), foot)
+}
+
+/// What the frame of a hole takes of the wall round it, as `laid` wants it.
+pub(super) fn frame(hole: &Hole) -> [f32; 4] {
+    let (first, last) = (hole[0], hole[hole.len() - 1]);
+    let low = hole.iter().fold(99_f32, |low, h| low.min(h[1]));
+    let high = hole.iter().fold(-99_f32, |high, h| high.max(h[2]));
+    [first[0] - 0.29, low - 0.24, last[0] + 0.29, high + 0.29]
 }
 
 /// A narrow light: the edge cut away, a frame of single stones, the sill and dark glass.
@@ -199,134 +212,218 @@ pub(super) fn door(b: &mut Batches, w: &Wall, arch: &Arch, foot: f32, seed: usiz
     }
 }
 
-/// A buttress in two stages, `out` metres deep at the foot.
+/// A buttress in two stages of large blocks, `out` metres deep at the foot, under slabs that
+/// throw off the rain.
 pub(super) fn buttress(b: &mut Batches, w: &Wall, [u, y]: [Span; 2], out: f32, seed: usize) {
     let [foot, top] = y;
-    let step = top * 0.52;
-    let thin = out * 0.55;
-    let m = &mut b.wall;
-    m.brush(STONE);
-    m.shift = vec2(0.17 * seed as f32, 0.23 * seed as f32);
-    let first = m.mesh.positions.len();
-    panel(m, w, u, [foot, step], out, 0.8);
-    panel(m, w, u, [step + 0.5, top], thin, 0.8);
-    for (x, side) in [(u[0], -1.), (u[1], 1.)] {
-        cheek(m, w, x, [foot, step], [0., out], side);
-        cheek(m, w, x, [step + 0.5, top], [0., thin], side);
-    }
-    shade(m, w, first, |p| {
-        0.78 + 0.22 * ((p.y + 0.2) / 1.5).clamp(0., 1.)
-    });
-    m.shift = Vec2::ZERO;
-    let m = &mut b.stone;
-    m.brush([0.97, 0.96, 0.92]);
-    // Set-offs of large slabs, a little proud of the stage below.
-    let lip = [u[0] - 0.03, u[1] + 0.03];
-    slope(m, w, lip, [step, step + 0.5], [thin, out + 0.04], 0.);
-    slope(m, w, lip, [top, top + 0.75], [0., thin + 0.04], 0.);
-    // Corner stones, here and there.
-    let mut y = foot + 0.75;
-    let mut i = 0;
-    while y < step - 0.3 {
-        let high = 0.36 + 0.07 * chance(seed + 40, i);
-        if chance(seed + 41, i) > -0.35 {
-            let long = if i % 2 == 0 { 0.5 } else { 0.32 };
-            let x = if chance(seed + 42, i) > 0. {
-                [u[0] - 0.012, u[0] + long]
-            } else {
-                [u[1] - long, u[1] + 0.012]
+    let step = foot + (top - foot) * 0.58;
+    let thin = out * 0.5;
+    for (stage, [low, high], d) in [(0, [foot, step], out), (1, [step + 0.42, top], thin)] {
+        let front = Wall::new(w.at(0., 0., d), w.out);
+        let left = Wall::new(w.at(u[0], 0., 0.), -w.along);
+        let right = Wall::new(w.at(u[1], 0., 0.), w.along);
+        // On its sides a place is counted from the wall, one way or the other.
+        for (k, (side, span)) in [(front, u), (left, [0., d]), (right, [-d, 0.])]
+            .into_iter()
+            .enumerate()
+        {
+            b.wall.brush(BED);
+            let first = b.wall.mesh.positions.len();
+            panel(&mut b.wall, &side, span, [low, high], 0., 0.9);
+            shade(&mut b.wall, &side, first, |p| {
+                0.78 + 0.22 * ((p.y + 0.2) / 1.5).clamp(0., 1.)
+            });
+            // Higher up nobody sees more of it than its front.
+            if stage == 1 && k > 0 {
+                continue;
+            }
+            let m = &mut b.stone;
+            m.brush([0.97, 0.955, 0.92]);
+            let how = Courses {
+                size: 0.86,
+                rows: seed + stage,
+                seed: seed * 5 + k + 3 * stage,
             };
-            let d = [out - 0.3, out + 0.012];
-            stone(m, w, x, [y, y + high - 0.01], d, seed * 9 + i);
+            laid(m, &side, [span, [low, high]], &[], |_| 99., how);
         }
-        y += high;
-        i += 1;
+    }
+    let m = &mut b.stone;
+    m.brush([0.90, 0.89, 0.84]);
+    let lip = [u[0] - 0.05, u[1] + 0.05];
+    slope(m, w, lip, [step, step + 0.42], [thin, out + 0.06], 0.);
+    slope(m, w, lip, [top, top + 0.62], [0., thin + 0.06], 0.);
+    for (y, d) in [(step, out + 0.06), (top, thin + 0.06)] {
+        shelf(m, w, lip, y, [0., d], -1.);
     }
 }
 
-/// Long and short stones up a corner. Of each of the two walls: where on it the corner is,
-/// and which way the wall goes on from there.
-pub(super) fn quoins(
+/// How the blocks of a wall are laid. Two walls with the same `rows` have their courses at the
+/// same heights, so that the blocks go round the corner between them.
+#[derive(Clone, Copy)]
+pub(super) struct Courses {
+    /// How large the blocks are beside the ordinary ones, of 0.4 by 0.75 m.
+    pub(super) size: f32,
+    pub(super) rows: usize,
+    pub(super) seed: usize,
+}
+
+/// Large old blocks in rough courses on the face of a wall, below `line` and clear of the
+/// `gaps` [u0, y0, u1, y1]. No two are alike: the weather has worn their edges round, and a
+/// few have gone, so that the small stones behind show.
+pub(super) fn laid(
     m: &mut Carving,
-    corner: [(Wall, f32, f32); 2],
-    [foot, top]: Span,
+    w: &Wall,
+    [u, y]: [Span; 2],
+    gaps: &[[f32; 4]],
+    line: impl Fn(f32) -> f32,
+    how: Courses,
+) {
+    let Courses { size, rows, seed } = how;
+    let brush = m.mesh.brush;
+    let shift = m.shift;
+    m.shift = Vec2::ZERO;
+    let mut low = y[0];
+    let mut row = 0;
+    while low < y[1] - 0.12 {
+        let high = low + size * (0.40 + 0.12 * chance(rows, row));
+        let mut a = u[0];
+        let mut i = 0;
+        while a < u[1] - 0.04 {
+            let k = seed + row * 13 + i;
+            let mut z = a + size * (0.76 + 0.36 * chance(seed + row * 7, i));
+            if u[1] - z < 0.34 * size {
+                z = u[1];
+            }
+            let free = gaps
+                .iter()
+                .all(|g| z <= g[0] || a >= g[2] || high <= g[1] || low >= g[3]);
+            let under = high < line(a).min(line(z)) - 0.02 && high < y[1] + 0.02;
+            if free && under && chance(k, 11) > -0.88 {
+                let tone = 1. + 0.17 * chance(k, 5);
+                let warm = 0.07 * chance(k, 7);
+                m.mesh.brush = [
+                    brush[0] * tone * (1. + warm),
+                    brush[1] * tone,
+                    brush[2] * tone * (1. - 1.6 * warm),
+                    1.,
+                ];
+                // Not every stone fills its course.
+                let short = 0.05 * size * chance(k, 13).max(0.);
+                boss(m, w, [[a, z], [low, high - short]], k);
+            }
+            a = z;
+            i += 1;
+        }
+        low = high;
+        row += 1;
+    }
+    m.shift = shift;
+    m.mesh.brush = brush;
+}
+
+/// One such block: a face that stands out by a finger or two, and edges that fall away to
+/// the joints.
+pub(super) fn boss(m: &mut Carving, w: &Wall, [u, y]: [Span; 2], seed: usize) {
+    let corners = [
+        vec2(u[0], y[0]),
+        vec2(u[1], y[0]),
+        vec2(u[1], y[1]),
+        vec2(u[0], y[1]),
+    ];
+    let middle = (corners[0] + corners[2]) / 2.;
+    let (bed, even) = stone::block(seed);
+    let picture = |p: Vec2| bed + (p - middle) * vec2(0.62, -0.62);
+    let brush = m.mesh.brush;
+    m.mesh.brush = brush.map(|c| c * even);
+    let inward = |i: usize| (middle - corners[i]).signum();
+    let foot = [0_usize, 1, 2, 3].map(|i| {
+        let askew = vec2(
+            0.013 + 0.012 * chance(seed + 4, i),
+            0.011 + 0.010 * chance(seed + 5, i),
+        );
+        corners[i] + inward(i) * askew
+    });
+    let face = [0_usize, 1, 2, 3].map(|i| {
+        let worn = vec2(
+            0.040 + 0.028 * chance(seed + 1, i),
+            0.036 + 0.024 * chance(seed + 2, i),
+        );
+        foot[i] + inward(i) * worn
+    });
+    let out = 0.024 + 0.014 * chance(seed + 3, 1);
+    m.face(face.map(|p| w.at(p.x, p.y, out)), w.out, face.map(&picture));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let (a, z) = (foot[i], foot[j]);
+        let mut side = (z - a).perp().normalize_or_zero();
+        if side.dot(a - middle) < 0. {
+            side = -side;
+        }
+        let normal = w.out * 1.2 + w.along * side.x + w.up * side.y;
+        let points = [
+            w.at(face[i].x, face[i].y, out),
+            w.at(face[j].x, face[j].y, out),
+            w.at(z.x, z.y, 0.002),
+            w.at(a.x, a.y, 0.002),
+        ];
+        let uv = [face[i], face[j], z, a].map(&picture);
+        m.face(points, normal, uv);
+    }
+    m.mesh.brush = brush;
+}
+
+/// A gable from the ground to the tiles. `parts` are its strips from left to right, and `more`
+/// is what else has to be clear of blocks.
+pub(super) fn gable(
+    b: &mut Batches,
+    hall: &Hall,
+    foot: f32,
+    parts: &[(Span, Hole)],
+    more: &[[f32; 4]],
     seed: usize,
 ) {
-    m.brush([1.03, 1.02, 0.99]);
-    let mut y = foot;
-    let mut i = 0;
-    while y < top - 0.2 {
-        let high = (0.36 + 0.08 * chance(seed, i)).min(top - y);
-        for (k, (w, at, way)) in corner.iter().enumerate() {
-            let long = if (i + k) % 2 == 0 { 0.74 } else { 0.38 };
-            let long = long + 0.07 * chance(seed + 1, i + k);
-            // The end of one lies a little behind the face of the other.
-            let u = beside(*at, *way, [-0.004, long]);
-            stone(
-                m,
-                w,
-                u,
-                [y + 0.004, y + high - 0.004],
-                [-0.2, 0.012],
-                seed + i,
-            );
-        }
-        y += high;
-        i += 1;
-    }
-}
-
-/// A gable that stands up over its roof, with a coping of worn slabs. `parts` are its strips
-/// from left to right.
-pub(super) fn gable(b: &mut Batches, hall: &Hall, foot: f32, parts: &[(Span, Hole)], seed: usize) {
     let w = &hall.front;
     let half = hall.half;
-    let top = |u: f32| hall.roof(u) + COPING;
+    let top = |u: f32| hall.roof(u) + LAID - 0.03;
     let m = &mut b.wall;
-    m.brush(STONE);
+    m.brush(BED);
     m.shift = vec2(0.19 * seed as f32, 0.37 * seed as f32);
     strips(m, w, foot, parts, top);
-    // The other side of it, from the roof up.
-    let back = Wall::new(w.at(0., 0., -THICK), -w.out);
-    for u in [[-half, 0.], [0., half]] {
-        let low = [hall.eaves - 0.4; 2];
-        walled(m, &back, [u, low, [2.4, 3.]], 0., &[], top);
-    }
+    let holes = parts.iter().filter(|part| !part.1.is_empty());
+    let mut gaps: Vec<[f32; 4]> = holes.map(|part| frame(&part.1)).collect();
+    gaps.extend_from_slice(more);
+    b.stone.brush(STONE);
+    let mut how = Courses {
+        size: 1.,
+        rows: hall.rows,
+        seed,
+    };
+    let low = [foot, hall.eaves - 0.1];
+    laid(&mut b.stone, w, [[-half, half], low], &gaps, top, how);
+    // Over the eaves the blocks are smaller, and paler.
+    how.size = 0.8;
+    b.stone.brush(STONE.map(|c| c * 1.06));
+    let high = [hall.eaves + 0.1, hall.ridge];
+    laid(&mut b.stone, w, [[-half, half], high], &gaps, top, how);
+    let m = &mut b.wall;
     m.shift = Vec2::ZERO;
     let m = &mut b.stone;
     m.brush([0.93, 0.92, 0.88]);
-    let line = |s: f32, side: f32| vec2(side * s, hall.roof(s) + COPING);
+    // The stones that the roof rests on where it leaves the gable.
     for side in [-1., 1.] {
-        let (a, z) = (line(0.02, side), line(half + 0.2, side));
-        let n = (a.distance(z) / 0.8) as usize;
-        for i in 0..n {
-            let (p, q) = (
-                a.lerp(z, (i as f32 + 0.008) / n as f32),
-                a.lerp(z, (i as f32 + 0.992) / n as f32),
-            );
-            let up = vec2(0., 0.17 + 0.025 * chance(seed + 58, i));
-            let out = 0.09 + 0.015 * chance(seed + 59, i);
-            dressed(m, w, [p, q, q + up, p + up], [-THICK - 0.09, out], seed + i);
-        }
-        // The stone that keeps the coping from sliding down.
-        let u = beside(0., side, [half - 0.5, half + 0.36]);
-        let y = [hall.eaves - 0.42, hall.eaves + 0.12];
-        stone(m, w, u, y, [-THICK - 0.04, 0.05], seed + 3);
-        let u = beside(0., side, [half - 0.1, half + 0.18]);
-        let y = [hall.eaves - 0.72, hall.eaves - 0.43];
-        stone(m, w, u, y, [-THICK, 0.02], seed + 5);
+        let u = beside(0., side, [half - 0.42, half + OVERHANG - 0.02]);
+        let y = [hall.eaves - 0.46, hall.eaves - 0.14];
+        stone(m, w, u, y, [-0.5, VERGE - 0.03], seed + 3);
+        let u = beside(0., side, [half - 0.2, half + 0.16]);
+        let y = [hall.eaves - 0.74, hall.eaves - 0.47];
+        stone(m, w, u, y, [-0.5, 0.06], seed + 5);
     }
     // What the storms have left of the cross on the tip.
-    let tip = hall.ridge + COPING;
-    let d = [-THICK - 0.06, 0.12];
-    stone(m, w, [-0.3, 0.3], [tip - 0.05, tip + 0.3], d, seed + 7);
-    let d = [-THICK * 0.8, -0.1];
-    stone(m, w, [-0.17, 0.17], [tip + 0.3, tip + 0.62], d, seed + 8);
-    let mut arms = [-0.27, 0.27];
-    if seed % 2 == 1 {
-        arms[1] = 0.15;
-    }
-    stone(m, w, arms, [tip + 0.62, tip + 0.82], d, seed + 9);
+    let tip = hall.ridge + LAID;
+    let d = [-0.42, VERGE + 0.03];
+    stone(m, w, [-0.24, 0.24], [tip - 0.12, tip + 0.26], d, seed + 7);
+    let d = [-0.34, -0.02];
+    stone(m, w, [-0.13, 0.13], [tip + 0.26, tip + 0.5], d, seed + 8);
 }
 
 /// Both sides of a roof of tiles or of slates, from `run[0]` to `run[1]` behind the gable. It
@@ -345,9 +442,14 @@ pub(super) fn roofed(b: &mut Batches, hall: &Hall, run: Span, sag: f32, slates: 
         let out = w.along * side;
         let m = if slates { &mut b.slate } else { &mut b.tile };
         m.brush(if slates { SLATES } else { TILES });
-        slope.lay(m);
-        slope.gaps(m, (long / 7.) as usize);
+        if slates {
+            slope.lay(m);
+        } else {
+            pans(m, slope, seed);
+        }
+        slope.gaps(m, (long / 6.) as usize);
         eaves(m, slope, out, [0.075, 0.42]);
+        verge(m, slope, w.out);
         // The feet of the rafters, and boards between them.
         let m = &mut b.wood;
         m.brush(OAK);
@@ -381,6 +483,76 @@ pub(super) fn roofed(b: &mut Batches, hall: &Hall, run: Span, sag: f32, slates: 
     saddle(m, &sides, w.along, long, colour);
 }
 
+/// Thin tiles in rows, each over the one below it. They have slipped and lifted here and
+/// there, and are not all from the same kiln.
+fn pans(m: &mut Carving, slope: &Slope, seed: usize) {
+    const ROW: f32 = 0.34;
+    let long = slope.eaves[0].distance(slope.eaves[1]);
+    let tall = slope.eaves[0].distance(slope.ridge[0]);
+    let (n, rows) = ((long / 1.35).ceil() as usize, (tall / ROW).ceil() as usize);
+    let out = (slope.eaves[1] - slope.eaves[0])
+        .cross(slope.ridge[0] - slope.eaves[0])
+        .normalize();
+    let out = if out.y < 0. { -out } else { out };
+    let brush = m.mesh.brush;
+    for k in 0..rows {
+        for i in 0..n {
+            let [s, z] = [i, i + 1].map(|i| i as f32 / n as f32);
+            let slip = 0.05 * chance(seed + k, i) - 0.05;
+            let low = ((k as f32 + slip) / rows as f32).max(0.);
+            let high = (k as f32 + 1.) / rows as f32;
+            let lift = 0.034 + 0.016 * chance(seed + 2 * k, i + 5);
+            let tilt = 0.010 * chance(seed + 3 * k, i + 9);
+            let corners = [
+                slope.at(s, low) + out * (lift + tilt),
+                slope.at(z, low) + out * (lift - tilt),
+                slope.at(z, high) + out * 0.004,
+                slope.at(s, high) + out * 0.004,
+            ];
+            let tone = 1. + 0.20 * chance(seed + 5 * k, i);
+            let grey = 0.5 + 0.5 * chance(seed + 7 * k, i + 2);
+            // Moss grows from the eaves up.
+            let wet = (1. - high * 2.2).max(0.) * (0.5 + 0.5 * chance(seed + 9, i + k / 3));
+            m.mesh.brush = [
+                brush[0] * tone * (1. - 0.24 * grey - 0.16 * wet),
+                brush[1] * tone,
+                brush[2] * tone * (1. + 0.16 * grey - 0.20 * wet),
+                1.,
+            ];
+            let uv = [
+                vec2(s * long, -low * tall),
+                vec2(z * long, -low * tall),
+                vec2(z * long, -high * tall),
+                vec2(s * long, -high * tall),
+            ];
+            m.face(corners, out, uv);
+            // The dark edge of the row, over the one below.
+            m.mesh.brush = brush.map(|c| c * 0.34);
+            let under = [corners[0], corners[1]].map(|p| p - out * (lift - 0.002));
+            let edge = [corners[0], corners[1], under[1], under[0]];
+            m.face(edge, slope.eaves[0] - slope.ridge[0], [uv[0]; 4]);
+        }
+    }
+    m.mesh.brush = brush;
+}
+
+/// The edge of the roof where it stands out over a gable, and boards on its underside.
+fn verge(m: &mut Carving, slope: &Slope, out: Vec3) {
+    let brush = m.mesh.brush;
+    m.mesh.brush = brush.map(|c| c * 0.4);
+    for [s, t] in split([0., 1.], 0.12) {
+        let (a, z) = (slope.at(0., s), slope.at(0., t));
+        let (a, z) = (a + Vec3::Y * 0.03, z + Vec3::Y * 0.03);
+        let down = Vec3::Y * 0.12;
+        let uv = [vec2(s, 0.), vec2(t, 0.), vec2(t, 0.1), vec2(s, 0.1)];
+        m.face([a, z, z - down, a - down], out, uv);
+        let back = out * (VERGE + 0.1);
+        let under = [a - down, z - down, z - down - back, a - down - back];
+        m.face(under, Vec3::NEG_Y, uv);
+    }
+    m.mesh.brush = brush;
+}
+
 /// The thick lower edge of a roof: it is `thick`, and as bright as `light` of what lies on it.
 fn eaves(m: &mut Carving, slope: &Slope, out: Vec3, [thick, light]: Span) {
     let long = slope.eaves[0].distance(slope.eaves[1]);
@@ -410,7 +582,7 @@ fn saddle(m: &mut Carving, sides: &[Slope; 2], along: Vec3, long: f32, colour: [
         (sides[0].at(s, 1.) + sides[1].at(s, 1.)) / 2.
     };
     for i in 0..n {
-        let lift = 0.075 + 0.012 * chance(n, i);
+        let lift = 0.085 + 0.03 * chance(n, i);
         m.brush(colour.map(|c| c * (1. + 0.14 * chance(n + 3, i))));
         let (a, z) = (top(i) + Vec3::Y * lift, top(i + 1) + Vec3::Y * lift);
         for side in [-1_f32, 1.] {

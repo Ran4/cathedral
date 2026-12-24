@@ -26,20 +26,24 @@ const THICK: f32 = 1.05;
 
 /// How high the burnt wall along the Green still stands, from its left end: places along it
 /// and heights over the street. 0 is the middle of the door.
-pub(super) const TORN: [[f32; 2]; 13] = [
-    [-9., 3.3],
-    [-8., 4.4],
-    [-6.7, 5.5],
-    [-5.3, 6.9],
-    [-4., 6.6],
-    [-3.1, 5.4],
-    [-2.2, 4.5],
-    [1.3, 4.2],
-    [2.3, 3.5],
-    [4.1, 3.9],
-    [5.5, 3.],
-    [7.3, 2.6],
-    [9., 2.1],
+pub(super) const TORN: [[f32; 2]; 17] = [
+    [-9., 3.4],
+    [-8.1, 5.],
+    [-6.9, 6.4],
+    [-5.5, 8.],
+    [-4.4, 8.2],
+    [-3.6, 7.],
+    [-2.9, 6.3],
+    [-2.2, 5.],
+    [-1.4, 4.2],
+    [1.1, 3.8],
+    [1.6, 2.8],
+    [2.6, 3.3],
+    [3.4, 2.2],
+    [5., 1.5],
+    [6.4, 2.1],
+    [7.6, 1.5],
+    [9., 1.],
 ];
 /// The same of the burnt end towards the stalls, from the corner by the church to the Green.
 const END: [[f32; 2]; 7] = [
@@ -76,12 +80,6 @@ pub(super) fn build(b: &mut Batches, foot: f32, base: f32) {
     let [[_, z], [x, _]] = PLAN;
     let end = Wall::new(vec3(x - HOUSE_HALF, 0., z), Vec3::NEG_Z);
     burnt(b, &end, &END, base, &Vec::new(), false, 11);
-    let m = &mut b.stone;
-    let corner = [(*w, -9., 1.), (end, 6.5, -1.)];
-    quoins(m, corner, [SOIL, foot + 3.5], 171);
-    let west = Wall::new(vec3(w.at(0., 0., 0.).x, 0., HOUSE[1] + 0.05), Vec3::Z);
-    let corner = [(*w, 9., -1.), (west, 0., 1.)];
-    quoins(m, corner, [SOIL, foot + 2.], 177);
     doorway_to_the_dead(b, w, foot);
     lantern(b, w, foot);
     tools(b, w, foot);
@@ -97,7 +95,7 @@ fn steps(line: &[[f32; 2]], seed: usize) -> Vec<[f32; 3]> {
     let mut a = line[0][0];
     let mut i = 0;
     while a < last - 0.01 {
-        let mut z = a + 0.52 + 0.24 * chance(seed, i);
+        let mut z = a + 0.46 + 0.26 * chance(seed, i);
         if last - z < 0.3 {
             z = last;
         }
@@ -114,7 +112,7 @@ fn steps(line: &[[f32; 2]], seed: usize) -> Vec<[f32; 3]> {
                 high = y0 + (y1 - y0) * ((middle - u0) / (u1 - u0)).min(1.);
             }
         }
-        steps.push([a, z, high + 0.17 * chance(seed + 1, i)]);
+        steps.push([a, z, high + 0.26 * chance(seed + 1, i)]);
         a = z;
         i += 1;
     }
@@ -136,11 +134,31 @@ fn burnt(
 ) {
     let steps = steps(line, seed);
     let depth = [-THICK, 0.];
+    // Large blocks up to the broken edge, as in the church, but black with smoke and rain.
+    let edge = |u: f32| {
+        let mut high = 0.;
+        for step in &steps {
+            if u >= step[0] - 0.01 {
+                high = step[2];
+            }
+        }
+        foot + high
+    };
+    let door = [-1.12, SOIL, 1.12, foot + 3.24];
+    let gaps: &[[f32; 4]] = if gap.is_empty() { &[] } else { &[door] };
+    let span = [line[0][0], line[line.len() - 1][0]];
+    b.stone.brush([0.70, 0.68, 0.64]);
+    let how = Courses {
+        size: 0.78,
+        rows: 31,
+        seed: seed * 11,
+    };
+    laid(&mut b.stone, w, [span, [SOIL, foot + 9.]], gaps, edge, how);
     let back = Wall::new(w.at(0., 0., -THICK), -w.out);
     for (i, [a, z, high]) in steps.iter().enumerate() {
         let (u, y) = ([*a, *z], foot + high);
         let m = &mut b.rubble;
-        m.brush([1., 0.98, 0.94]);
+        m.brush([0.66, 0.645, 0.61]);
         let hole = if *a < 0. && *z > 0. {
             gap.clone()
         } else {
@@ -149,7 +167,7 @@ fn burnt(
         // No two stones on the edge are as high.
         let jag = |u: f32| y + 0.05 * (u * 9.).sin();
         walled(m, w, [u, [SOIL, SOIL], [0.7, 0.7]], 0., &hole, jag);
-        walled(m, &back, [[-*z, -*a], [1.8, 1.8], [1., 1.]], 0., &[], |u| {
+        walled(m, &back, [[-*z, -*a], [0.6, 0.6], [1., 1.]], 0., &[], |u| {
             jag(-u)
         });
         // Where it stands higher than what is beside it.
@@ -168,8 +186,8 @@ fn burnt(
         }
         m.brush([0.72, 0.72, 0.62]);
         shelf(m, w, u, y, depth, 1.);
-        m.brush([1., 0.98, 0.93]);
-        torn(m, w, u, y, [-THICK + 0.1, 0.], seed + 13 * i);
+        b.stone.brush([0.60, 0.59, 0.54]);
+        torn(&mut b.stone, w, u, y, [-THICK + 0.1, 0.02], seed + 13 * i);
         // Weeds have taken root up there.
         for k in 0..((z - a) * 9.) as usize {
             let s = 0.5 + 0.48 * chance(seed + i * 5, k + 3);
@@ -395,6 +413,7 @@ fn house(b: &mut Batches, base: f32) {
         eaves: EAVES,
         ridge: RIDGE,
         long: HOUSE_LONG,
+        rows: 11,
     };
     let w = &hall.front;
     let foot = SOIL - base;
@@ -434,7 +453,7 @@ fn house(b: &mut Batches, base: f32) {
     });
     let south = hall.flank(-1.);
     let all = [-HOUSE_LONG, 0.];
-    strips(m, &south, 1.8, &[(all, Vec::new())], |_| EAVES + 0.1);
+    strips(m, &south, 0.4, &[(all, Vec::new())], |_| EAVES + 0.1);
     light(b, w, &arch, 1.5, 211);
     let m = &mut b.stone;
     m.brush([0.98, 0.97, 0.93]);
@@ -449,8 +468,6 @@ fn house(b: &mut Batches, base: f32) {
     }
     let u = [door - half - 0.42, door + half + 0.42];
     stone(m, &north, u, [2.5, 2.86], [-0.3, 0.04], 227);
-    let corner = [(*w, HOUSE_HALF, -1.), (north, 0., 1.)];
-    quoins(m, corner, [foot, EAVES - 0.3], 229);
     roofed(b, &hall, [-0.12, HOUSE_LONG + 0.12], 0.14, true, 61);
     // Between the house and the burnt end the fallen stones lie high, and are overgrown.
     let m = &mut b.turf;
