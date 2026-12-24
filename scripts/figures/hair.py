@@ -1,8 +1,9 @@
 """Hair in locks: they break the outline of a bare head, and the edge where the hair begins.
 
-The head has the body of its hair already (`Head.hair` in field.py), and the picture has the strands.
-The locks lie on that. They follow the way the hair is combed and end past the hairline: on the
-brow, over the ears and down the nape. How it is combed and how unruly it is belongs to the sitter.
+The head has the body of its hair already (`Head.hair` in field.py), and the picture has the strands,
+drawn the way `flow` combs them. On that lie narrow locks along the same way, in the very colours that
+are under them, so that only their backs show in the light. Others end past the hairline: on the brow,
+over the ears and down the nape. How it is combed and how unruly it is belongs to the sitter.
 """
 
 import numpy as np
@@ -56,9 +57,11 @@ def flow(h, way, P):
     x, y, f = P.T
     front = smoothstep(10, 60, f) * smoothstep(20, 60, y)
     if way == "back":
-        v = np.column_stack([0.15 * x / 70, 0.35 * front - 0.9 * smoothstep(40, -10, y), -1.0 * np.ones(len(P))])
+        v = np.column_stack([0.15 * x / 70, 0.35 * front - 0.9 * np.maximum(smoothstep(40, -10, y), smoothstep(-20, -80, f)), -1.0 * np.ones(len(P))])
     elif way in ("knot", "wreath", "plaits"):
         to = np.array([0.0, 6.0, h.back(np.array([0.0]))[0]]) - P
+        if way == "plaits":  # to each side, and parted all the way down
+            to = np.column_stack([np.where(x < 0, -1, 1) * 58.0, np.full(len(P), -33.0), np.full(len(P), -80.0)]) - P
         v = unit(to) + np.column_stack([np.sign(x) * 0.9 * smoothstep(30, 0, np.abs(x)) * smoothstep(60, 90, y), np.zeros(len(P)), np.zeros(len(P))])
     else:
         # Out from a whorl at the back of the crown, and down.
@@ -70,29 +73,68 @@ def flow(h, way, P):
     return unit(v)
 
 
-def strips(h, roots, way, long, lift, curl, wide, rows, rng, free=1.0):
-    """Locks from these places along the way they are combed.
-
-    A lock grows out of the hair. One that is `free` ends in a point that stands off, and the others go
-    back into the hair, so that only their backs show."""
-    n = len(roots)
-    free = np.broadcast_to(free, n).astype(float)[:, None]
+def follow(h, roots, way, step, rows, aside=0.0, hold=False):
+    """Lines over the hair along the way it is combed, or against it if the step is negative: the places
+    on the hair, which way is out, and the places on the skin beneath."""
     P, N, skin = scalp(h, unit(roots - CORE))
     thick = np.linalg.norm(P - skin, axis=1)
-    lines, outs = [P], [N]
-    aside = rng.normal(0, 0.20, n)
-    for k in range(1, rows):
+    lines = [(P, N, skin)]
+    for _ in range(1, rows):
         d = flow(h, way, P)
         d = unit(d - N * (d * N).sum(1, keepdims=True))
-        d = unit(d + np.cross(N, d) * aside[:, None])
-        step = long / (rows - 1)
+        d = unit(d + np.cross(N, d) * np.broadcast_to(aside, len(P))[:, None])
         P, N, skin = scalp(h, unit(P + d * step[:, None] - CORE))
-        # Where the hair ends the lock does not fall in under its edge, but goes on over it.
-        thick = np.maximum(np.linalg.norm(P - skin, axis=1), thick - 0.13 * step)
-        P = skin + N * thick[:, None]
-        lines.append(P)
-        outs.append(N)
-    L, O = np.stack(lines, 1), np.stack(outs, 1)
+        if hold:  # Where the hair ends the lock does not fall in under its edge, but goes on over it.
+            thick = np.maximum(np.linalg.norm(P - skin, axis=1), thick - 0.13 * np.abs(step))
+            P = skin + N * thick[:, None]
+        lines.append((P, N, skin))
+    return tuple(np.stack(a, 1) for a in zip(*lines))
+
+
+def ribbon(i, j):
+    """The triangles between two lines of vertices, lock by lock."""
+    return np.concatenate([np.stack([i[:, :-1], j[:, :-1], i[:, 1:]], -1).reshape(-1, 3), np.stack([j[:, :-1], j[:, 1:], i[:, 1:]], -1).reshape(-1, 3)])
+
+
+def right_side_out(V, T, N, place, lock):
+    """Without the few locks that have twisted themselves inside out."""
+    of, n = lock[T[:, 1]], lock.max() + 1
+    X = V[T] - (np.stack([np.bincount(of, V[T][:, :, k].mean(1), minlength=n) for k in range(3)], 1) / np.maximum(np.bincount(of, minlength=n), 1)[:, None])[of][:, None]
+    holds = np.bincount(of, (X[:, 0] * np.cross(X[:, 1], X[:, 2])).sum(1) / 6, minlength=n)
+    size = np.bincount(of, np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1) / 2, minlength=n)
+    T = T[(holds > -0.002 * size**1.5)[of]]
+    used, T = np.unique(T, return_inverse=True)
+    return V[used], T.reshape(-1, 3), N[used], place[used]
+
+
+def laid(h, roots, way, long, wide, rows, rng):
+    """Locks that lie in the hair: narrow bands, pointed at both ends, that are rounded in the light alone."""
+    L, O, skin = follow(h, roots, way, long / (rows - 1), rows, rng.normal(0, 0.07, len(roots)))
+    # Those that would come out on the skin are left out.
+    stays = h.hair_depth(skin.reshape(-1, 3)).reshape(-1, rows).min(1) > 3
+    L, O, skin, wide = L[stays], O[stays], skin[stays], wide[stays]
+    n = len(L)
+    s = np.linspace(0, 1, rows)
+    side = unit(np.cross(O, unit(np.gradient(L, axis=1))))
+    swell = np.sin(np.pi * np.clip(s, 0.02, 0.98)) ** 0.6
+    # Over the flat triangles of the head, and in under them at the ends.
+    L = L + O * np.interp(s, [0, 0.2, 0.8, 1], [-0.5, 0.55, 0.55, -0.5])[None, :, None]
+    half = 0.5 * wide[:, None] * swell[None]
+    across = side * half[..., None]
+    V, place = (np.stack([a - across, a + across], 2).reshape(-1, 3) for a in (L, skin))
+    tilt = side * (0.34 * swell)[None, :, None]
+    N = unit(np.stack([O - tilt, O + tilt], 2)).reshape(-1, 3)
+    i = np.arange(n * rows * 2).reshape(n, rows, 2)
+    V[:, 0] = np.clip(V[:, 0], -REACH, REACH)
+    T = turned_right(V, ribbon(i[..., 0], i[..., 1]), N)
+    return right_side_out(V, T, N, place, np.repeat(np.arange(n), rows * 2))
+
+
+def strips(h, roots, way, long, lift, curl, wide, rows, rng):
+    """Locks from these places along the way they are combed. A lock grows out of the hair and ends in a
+    point that stands off. It takes its colours from the hair that it grows from."""
+    n = len(roots)
+    L, O, _ = follow(h, roots, way, long / (rows - 1), rows, rng.normal(0, 0.20, n), hold=True)
     s = np.linspace(0, 1, rows)
     along = unit(np.gradient(L, axis=1))
     side = unit(np.cross(O, along))
@@ -101,47 +143,46 @@ def strips(h, roots, way, long, lift, curl, wide, rows, rng, free=1.0):
     L = L + side * (wave * long[:, None] * 0.16)[..., None]
     high = 0.10 * wide[:, None]
     rooted = np.interp(s, [0, 0.30, 1], [-1.0, 0.25, 0.25])[None] * high
-    sunk = np.interp(s, [0, 0.35, 0.65, 1], [-1.0, 0.35, 0.35, -1.0])[None] * high
     stands = rooted + lift[:, None] * s[None] ** 1.6 + curl * 1.6 * (1 - np.cos(s[None] * 4.4 + phase * 0.3)) * s[None]
-    L = L + O * (free * stands + (1 - free) * sunk)[..., None]
-    point = np.interp(s, [0, 0.25, 0.6, 0.85, 1], [0.75, 1.0, 0.90, 0.52, 0.06])
-    plain = np.interp(s, [0, 0.3, 0.7, 1], [0.6, 1.0, 1.0, 0.6])
-    w = wide[:, None] * (free * point[None] + (1 - free) * plain[None])
-    low = 0.5 * high * (free * np.interp(s, [0, 0.7, 1], [1, 0.8, 0])[None] + (1 - free))
+    L = L + O * stands[..., None]
+    # Narrow at the root, but for the few rows of a lock far off, which would be a lozenge.
+    w = wide[:, None] * np.interp(s, [0, 0.3, 0.6, 0.85, 1], [0.3 if rows > 3 else 0.9, 1.0, 0.88, 0.52, 0.06])[None]
+    low = 0.5 * high * np.interp(s, [0, 0.7, 1], [1, 0.8, 0])[None]
     left, right = (L + side * (sign * w / 2)[..., None] - O * low[..., None] for sign in (-1, 1))
     mid = L + O * (high * np.interp(s, [0, 0.6, 1], [1, 0.8, 0.1])[None])[..., None]
     V = np.stack([left, mid, right], 2)  # lock, row, across
     # Soft, so that it is hair and not feathers: the strands in the picture do the rest.
     NV = unit(np.stack([O - side * 0.36, O, O + side * 0.36], 2))
-    band, start = rng.uniform(0.02, 0.86, n), rng.uniform(0.0, 0.55, n)
-    U = np.stack(np.broadcast_arrays(start[:, None, None] + 0.42 * s[None, :, None], band[:, None, None] + np.array([0, 0.06, 0.12])[None, None]), -1)
+    # The picture beyond the hairline is skin. So the lock has the strands behind it, in from the edge,
+    # or those before it, where the hair is combed away from the edge.
+    P, _, skin = scalp(h, unit(roots - CORE))
+    behind, before = (h.hair_depth(follow(h, P, way, np.full(n, k * 12.0), 2)[2][:, 1]) for k in (-1, 1))
+    turn = np.where((behind > before) | (behind > 8), -1.0, 1.0)
+    inside, _, _ = follow(h, P, way, turn * np.clip(11.0 - h.hair_depth(skin), 0.1, 11.0), 2)
+    _, up, place = follow(h, inside[:, 1], way, turn * long / (rows - 1), rows)
+    beside = unit(np.cross(up, turn[:, None, None] * unit(np.gradient(place, axis=1)))) * w[..., None] / 2
+    place = np.stack([place - beside, place, place + beside], 2)
     i = np.arange(n * rows * 3).reshape(n, rows, 3)
-    strip = lambda i, j: np.concatenate([np.stack([i[:, :-1], j[:, :-1], i[:, 1:]], -1).reshape(-1, 3), np.stack([j[:, :-1], j[:, 1:], i[:, 1:]], -1).reshape(-1, 3)])
-    V, NV, U = V.reshape(-1, 3), NV.reshape(-1, 3), U.reshape(-1, 2)
-    T = np.concatenate([strip(i[..., 0], i[..., 1]), strip(i[..., 1], i[..., 2])])
-    # The free ones are seen from below as well.
-    hangs = np.where(free[:, 0] > 0.5)[0]
-    edges = i[hangs][..., [0, 2]]
+    V, NV, place = (a.reshape(-1, 3) for a in (V, NV, place))
+    T = np.concatenate([ribbon(i[..., 0], i[..., 1]), ribbon(i[..., 1], i[..., 2])])
+    # They are seen from below as well, and some light comes through them.
+    edges = i[..., [0, 2]]
     j = len(V) + np.arange(edges.size).reshape(edges.shape)
-    beneath = -np.repeat(O[hangs], 2, 1).reshape(-1, 3)
-    V, U = np.concatenate([V, V[edges.ravel()]]), np.concatenate([U, U[edges.ravel()]])
-    NV = np.concatenate([NV, beneath])
+    NV = np.concatenate([NV, np.repeat(unit(0.7 * along - 0.5 * O), 2, 1).reshape(-1, 3)])
+    V, place = (np.concatenate([a, a[edges.ravel()]]) for a in (V, place))
     j[:, -1, 0] = edges[:, -1, 0]  # held at the tip, so that a lock is one thing
-    T = np.concatenate([T, strip(j[..., 0], j[..., 1])])
+    T = np.concatenate([T, ribbon(j[..., 0], j[..., 1])])
     V[:, 0] = np.clip(V[:, 0], -REACH, REACH)
     # A child's nose is short, and still nothing goes before it.
     ahead = np.array([0.0, 0.0, 1.0])[None]
     nose = cast(h.field, np.array([[h.nose_x, h.tip[1], 0.0]]), ahead, 130, 2, 65)[0]
     V[:, 2] = np.minimum(V[:, 2], nose - 6.0)
-    T = turned_right(V, T, NV)
-    # A few have twisted themselves inside out. Leave them.
-    lock = np.concatenate([np.repeat(np.arange(n), rows * 3), np.repeat(hangs, rows * 2)])[T[:, 1]]
-    X = V[T] - (np.stack([np.bincount(lock, V[T][:, :, k].mean(1), minlength=n) for k in range(3)], 1) / np.bincount(lock, minlength=n)[:, None])[lock][:, None]
-    holds = np.bincount(lock, (X[:, 0] * np.cross(X[:, 1], X[:, 2])).sum(1) / 6, minlength=n)
-    size = np.bincount(lock, np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1) / 2, minlength=n)
-    T = T[(holds > -0.002 * size**1.5)[lock]]
-    used, T = np.unique(T, return_inverse=True)
-    return V[used], T.reshape(-1, 3), NV[used], U[used]
+    # A lock over the brow may have grown on the other side, or lower down. It keeps to its own part of the picture.
+    over = V[:, 2] > 0
+    place[:, 0] = np.where(over & (V[:, 0] * place[:, 0] < 0), -place[:, 0], place[:, 0])
+    place[:, 1] = np.where(over, np.maximum(place[:, 1], V[:, 1] - 4), place[:, 1])
+    lock = np.concatenate([np.repeat(np.arange(n), rows * 3), np.repeat(np.arange(n), rows * 2)])
+    return right_side_out(V, turned_right(V, T, NV), NV, place, lock)
 
 
 def cord(P, O, r, cols, u0=0.0, v0=0.0, broad=0.33):
@@ -210,53 +251,74 @@ def few(pick, order, most):
     return pick & (rank <= np.sort(rank)[min(most, len(rank)) - 1])
 
 
+def combed(h):
+    """The way this sitter's hair is combed, by its name in `flow`."""
+    return (MEN if h.male else WOMEN)[h.index][0]
+
+
 def locks(h, detail):
-    """Everything that lies on the hair of a bare head, as (places, triangles, normals, picture) in the
-    box of the hair."""
+    """The locks on a bare head, as (places, triangles, normals, places on the head whose picture they take)."""
     if detail == "far":
         return []
     rng = np.random.default_rng(4000 + h.index)
     near = detail == "near"
-    rows, much, most = (4, 1.15, 210) if near else (3, 2.0, 46)
-    parts = []  # the locks first, then what is plaited
-    D = even(1100 if near else 300, 77 + h.index)
+    rows, much, most = (4, 1.0, 165) if near else (3, 1.8, 44)
+    D = even(2200 if near else 800, 77 + h.index)
     P, N, skin = scalp(h, D)
     depth = h.hair_depth(skin)
     x, y, f = P.T
     zone = np.where((y > 35) & (f > 25), 0, np.where(y > 45, 1, np.where(f < -45, 3, 2)))  # brow, crown, side, nape
     chance = rng.uniform(0, 1, len(D))
+    parts = []
+    if near and combed(h) not in ("curls", "wisps"):
+        # Ten metres off nobody sees them, for they have the colours of the hair under them.
+        n = 180 if h.male else 210
+        lie = np.where(depth > 7)[0]
+        lie = lie[np.argsort(rng.uniform(0, 1, len(lie)))[:n]]
+        n = len(lie)
+        long = rng.uniform(30, 52, n) if h.male else rng.uniform(48, 84, n)
+        parts.append(laid(h, P[lie], combed(h), long, rng.uniform(2.6, 5.2, n), 5 if h.male else 6, rng))
     if h.male:
         way, brow, crown, side, nape, stands, curl = MEN[h.index]
         long = np.array([brow, crown, side, nape], float)[zone]
-        # The ends of those along the edge are free. Over the rest only the backs of the locks show, but
-        # for some that stand off.
+        # Those along the edge are the most. Over the rest a few stand off.
         edge = smoothstep(1.35 * long + 1, 0.5 * long, depth)
-        share = np.where(zone == 1, 0.34, 0.30) * (1 - edge) + 0.80 * edge
+        share = 0.005 * stands * (1 - edge) + 0.80 * edge
         if way == "wisps":
             share = np.where(zone < 2, 0, 0.85 * smoothstep(34, 8, depth))
         if way == "curls":
             share = 0.50 + 0.30 * edge
         # Down the nape and at the ears they begin where the hair is thick, and hang over its edge.
-        begins = np.select([zone == 3, zone == 2], [6.5, 4.0], 1.5)
-        pick = few((depth > begins) & (long > 0) & (chance < share), 0.5 * chance + np.clip(depth, 0, 60) / 60, most)
-        free = np.where((edge > 0.35) | (way in ("curls", "wisps")), 1.0, rng.uniform(0, 1, len(D)) < 0.05 + 0.03 * stands)[pick]
-        long = (long * rng.uniform(0.70, 1.25, len(D)))[pick] * np.where(free > 0, 1.0, 1.35)
-        wide = np.clip(long * 0.34, 4.0, np.where(zone[pick] == 0, 7.0, 10.0)) * rng.uniform(0.6, 1.3, len(long)) * much * np.where(free > 0, 1.0, 1.6)
+        begins = np.where(zone == 3, 6.5, 4.0)
+        if way == "back":  # it does not hang down the neck
+            share = np.where(zone == 3, 0, share)
+        curly = way == "curls"
+        order = chance if curly else 0.5 * chance + np.clip(depth, 0, 60) / 60
+        pick = few((depth > begins) & (long > 0) & (chance < share), order, most + 45 * (near and curly))
+        long = long + np.where(zone == 0, 3.0, 0.0)
+        long = (long * rng.uniform(0.55, 1.30, len(D)))[pick]
+        fringe = zone[pick] == 0
+        wide = np.clip(long * np.where(fringe, 0.36, 0.28), np.where(fringe, 4.6, 3.4), 7.0) * rng.uniform(0.6, 1.3, len(long)) * much
         # Nobody has it in the eyes.
         ahead = smoothstep(5, 35, f[pick])
         long = long * (1 - ahead) + np.minimum(long, np.maximum(1.05 * (y[pick] - 20), 7)) * ahead
-        lift = stands * rng.gamma(1.6, 0.6, len(long)) * np.where(zone[pick] == 1, 0.6, 0.35 if way == "back" else 1.0)
-        parts.append(strips(h, P[pick], way, long, lift, curl, wide, rows, rng, free))
+        lift = stands * rng.gamma(1.6, 0.6, len(long)) * np.where(zone[pick] == 1, 0.4, 0.35 if way == "back" else 1.0)
+        parts.append(strips(h, P[pick], way, long, lift, curl, wide, rows, rng))
         return parts
-    how, loose = WOMEN[h.index]
-    # Broad smooth locks along the way it is drawn, and a few that have come loose at the edge.
-    pick = few((depth > 6) & (chance < 0.30), chance, most // 2)
-    n = int(pick.sum())
-    parts.append(strips(h, P[pick], how, rng.uniform(44, 72, n), np.zeros(n), 0.05, rng.uniform(9, 15, n) * much, rows, rng, 0.0))
-    stray = few((depth > 0.5) & (depth < 11) & (chance < 0.22 * loose), chance, most // 6)
+    # A few thin ones have come loose at the nape. On the face they would look like cracks in it.
+    loose = WOMEN[h.index][1]
+    stray = few((depth > 3) & (depth < 12) & (f < -25) & (chance < 0.30 * loose), chance, 14)
     n = int(stray.sum())
-    if n:
-        parts.append(strips(h, P[stray], "forward", rng.uniform(12, 32, n), loose * rng.gamma(1.5, 1.2, n), 0.8, rng.uniform(1.8, 3.8, n) * much, rows, rng))
+    if n and near:
+        parts.append(strips(h, P[stray], "forward", rng.uniform(16, 34, n), loose * rng.gamma(1.5, 0.8, n), 0.8, rng.uniform(1.2, 2.4, n), 5, rng))
+    return parts
+
+
+def plaits(h, detail):
+    """What is plaited, as (places, triangles, normals, picture) in the box of the hair."""
+    if detail == "far" or h.male:
+        return []
+    near, how, parts = detail == "near", combed(h), []
     if how == "wreath":
         # A plait from behind the ears up over the crown, all the way round.
         a = np.linspace(0, 2 * np.pi, 90)
