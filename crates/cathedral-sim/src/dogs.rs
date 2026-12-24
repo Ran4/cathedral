@@ -343,6 +343,21 @@ pub fn seed_pack(nav: &NavData) -> Vec<Dog> {
         .collect()
 }
 
+/// Read again where each dog of a loaded save belongs. The save holds its place and its
+/// leash with the rest of it, so a dog that has been given others since would keep to the
+/// old ones for good. It begins at its new place, as on the first morning: from where it
+/// stood, that can be further off than it ever walks. The others go on as they were.
+pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
+    for home in seed_pack(nav) {
+        let old = dogs.iter_mut().find(|dog| dog.id == home.id);
+        if let Some(dog) = old
+            && (dog.base, dog.leash_m) != (home.base, home.leash_m)
+        {
+            *dog = home;
+        }
+    }
+}
+
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose
 /// changed — the engine's cue to republish the hot channel.
 ///
