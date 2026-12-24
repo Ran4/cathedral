@@ -691,11 +691,15 @@ pub(super) fn compose_environment(
         // Cloud cools and weakens daylight, but never lifts the night floor.
         let weather_fill = 1.0 - cloud * 0.46 - storm * 0.16;
         ambient.brightness = NIGHT_AMBIENT + (day_fill - NIGHT_AMBIENT) * weather_fill.max(0.32);
-        ambient.color = Color::srgb(
+        let sky_fill = Color::srgb(
             0.58 - cloud * 0.10,
             0.66 - cloud * 0.08,
             0.72 - cloud * 0.02,
         );
+        // Others read the brightness as that of the sky, so it goes into the colour.
+        let sun = lit * direct_light_transmission(cloud, storm);
+        let shade = shade_light(fraction, sun) / ambient.brightness;
+        ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
         clear.0 = sky.tint(
@@ -833,6 +837,25 @@ fn solar_direction(fraction: f32) -> Vec3 {
     let east = -cos_decl * sin_h;
     let south = (sin_lat * up - sin_decl) / cos_lat;
     Vec3::new(east, up.max(-0.15), south).normalize()
+}
+
+/// What lights the shade beside the sky, in candela per square metre: by day what sunlit
+/// walls and streets throw back into it, warm, and in the dark what an eye makes out that
+/// has grown used to it. The camera stays at daylight exposure, where a street under the
+/// evening sky is as black as a cellar and its stairs are not seen.
+const DAY_SHADE: f32 = 6_400.0;
+const NIGHT_SHADE: f32 = 3_500.0;
+/// The colours of the two. The luminance of each is one.
+const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
+const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
+
+/// The one gives way to the other as the sun goes down or the clouds close, so that the
+/// shade never grows darker than by night.
+fn shade_light(fraction: f32, sun: f32) -> LinearRgba {
+    let up = |hour: f32| solar_direction(hour / 24.0).y;
+    let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
+    let day = high * sun;
+    THROWN_BACK * (DAY_SHADE * day) + DARK_SIGHT * (NIGHT_SHADE * (1.0 - day))
 }
 
 fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {

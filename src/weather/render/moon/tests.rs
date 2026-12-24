@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    super::{DAY_SHADE, NIGHT_SHADE},
+    *,
+};
 use crate::{
     controller::PlayerCamera,
     scene::Sun,
@@ -303,4 +306,60 @@ fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
     assert!(noon.translation.distance(position) < 0.001);
     let ray = (Vec3::Z * 40.0 - position).normalize();
     assert!(ray.distance(noon.rotation * Vec3::NEG_Z) < 0.00001);
+}
+
+/// What the ambient light alone gives a grey wall in full shade, in candela per square
+/// metre, and its colour.
+fn in_the_shade(app: &App) -> LinearRgba {
+    let ambient = app.world().resource::<GlobalAmbientLight>();
+    ambient.color.to_linear() * ambient.brightness
+}
+
+#[test]
+fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(60)))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    for (name, weather) in [("clear", WeatherSample::CLEAR), ("overcast", overcast)] {
+        app.world_mut()
+            .resource_mut::<WorldWeatherState>()
+            .receive(weather, 0.0);
+        let mut last = f32::INFINITY;
+        // Day 16 has no moon at all.
+        for quarter in 0..=96 {
+            let hour = f64::from(quarter) / 4.0;
+            app.insert_resource(clock(16, hour));
+            app.update();
+            let light = in_the_shade(&app);
+            let level = light.luminance();
+            assert!(level > 0.99 * NIGHT_SHADE, "{name} {hour}: {level}");
+            let dark = !(5.0..20.0).contains(&hour);
+            assert!(!dark || light.blue > light.red, "{name} {hour}: {light:?}");
+            if name == "clear" {
+                assert!(level < 1.1 * DAY_SHADE, "{hour}: {level}");
+                // From noon on it only gets darker, and never at one stroke.
+                if hour > 12.0 {
+                    assert!(level < last + 1.0 && level > 0.8 * last, "{hour}: {level}");
+                }
+                last = level;
+            }
+        }
+    }
+    let ambient = app.world().resource::<GlobalAmbientLight>();
+    assert!(ambient.brightness < 110.0, "others read this as the sky");
 }

@@ -4,7 +4,10 @@
 use super::{
     BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, stable_hash,
 };
-use crate::smart_actors::{WorldClockState, local_engine::LocalEngine, saving::WorldLoaded};
+use crate::{
+    controller::PlayerCamera,
+    smart_actors::{WorldClockState, local_engine::LocalEngine, saving::WorldLoaded},
+};
 use bevy::{prelude::*, render::storage::ShaderBuffer};
 use cathedral_sim::{Office, World as Town};
 use std::collections::HashMap;
@@ -16,7 +19,7 @@ pub(super) fn install(app: &mut App) {
     // Like the sky and the light below a moving door, read the completed
     // bridge poll in Update. This includes the clock on the load message.
     app.add_message::<WorldLoaded>()
-        .add_systems(Update, light_windows);
+        .add_systems(Update, (light_windows, light_streets).chain());
 }
 
 #[derive(Clone, Copy, Default)]
@@ -26,12 +29,21 @@ struct Bay {
     gain: f32,
 }
 
+/// A pane at the street: the slot of its candle, where it is and the way out.
+#[derive(Clone, Copy)]
+struct Pane {
+    slot: usize,
+    at: Vec3,
+    out: Vec3,
+}
+
 /// One float per real pane. The address book is independent of the cast,
 /// which arrives later and can be different after a load.
 #[derive(Default)]
 pub(super) struct Layout {
     panes: usize,
     buildings: HashMap<String, Vec<Bay>>,
+    street: Vec<Pane>,
 }
 
 impl Layout {
@@ -59,6 +71,11 @@ impl Layout {
                 });
             let bay = &mut columns[index].2;
             let slot = glass.uvs_b[first][0] as usize;
+            self.street.push(Pane {
+                slot,
+                at,
+                out: Vec3::from_array(glass.normals[first]),
+            });
             if floor == 0 {
                 bay.downstairs = Some(slot);
             } else {
@@ -94,8 +111,27 @@ impl Layout {
         for handle in [&palette.window, &palette.window_room] {
             materials.get_mut(handle).unwrap().extension.candles = buffer.clone();
         }
+        for _ in 0..SPILLS {
+            commands.spawn((
+                Name::new("Candlelight on the street"),
+                Spill,
+                SpotLight {
+                    color: Color::srgb(1.0, 0.74, 0.43),
+                    intensity: 0.0,
+                    range: 8.0,
+                    radius: 0.2,
+                    inner_angle: 0.5,
+                    outer_angle: 1.1,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::default(),
+                Visibility::Hidden,
+            ));
+        }
         commands.insert_resource(Candles {
             layout: self,
+            lit: Vec::new(),
             samples,
             buffer,
             households: Vec::new(),
@@ -219,6 +255,8 @@ impl Household {
 #[derive(Resource)]
 struct Candles {
     layout: Layout,
+    /// The panes with a flame behind them now.
+    lit: Vec<Pane>,
     households: Vec<Household>,
     census: Option<(usize, usize)>,
     buffer: Handle<ShaderBuffer>,
@@ -257,6 +295,9 @@ impl Candles {
                 home.light(day, minute, &mut self.samples);
             }
         }
+        let samples = &self.samples;
+        let burning = |pane: &&Pane| samples[pane.slot] > 0.0;
+        self.lit = self.layout.street.iter().filter(burning).copied().collect();
         true
     }
 }
@@ -276,5 +317,45 @@ fn light_windows(
             .get_mut(&candles.buffer)
             .unwrap()
             .set_data(&candles.samples);
+    }
+}
+
+/// So many lit windows, those nearest to the player, throw their light on the street.
+const SPILLS: usize = 8;
+/// Seen at daylight exposure, as is the lantern of a walker.
+const SPILL_LUMENS: f32 = 1_500_000.0;
+/// From further off the pool before a window is not missed.
+const SPILL_REACH_M: f32 = 45.0;
+
+#[derive(Component)]
+struct Spill;
+
+/// The light stands a little behind the pane and looks out and down, so that the wall
+/// round the window stays dark.
+fn light_streets(
+    candles: Res<Candles>,
+    camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    mut spills: Query<(&mut SpotLight, &mut Transform, &mut Visibility), With<Spill>>,
+) {
+    let mut near: Vec<(f32, f32, Pane)> = Vec::new();
+    if let Ok(camera) = camera.single() {
+        let eye = camera.translation();
+        let seen = |pane: &Pane| (eye.distance(pane.at), candles.samples[pane.slot], *pane);
+        near.extend(candles.lit.iter().map(seen));
+        near.retain(|(distance, ..)| *distance < SPILL_REACH_M);
+        near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    // The last of them has faded out before another takes its place.
+    let rim = near.get(SPILLS).map_or(SPILL_REACH_M, |next| next.0);
+    let mut near = near.into_iter();
+    for (mut light, mut transform, mut visibility) in &mut spills {
+        let Some((distance, flame, pane)) = near.next() else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        light.intensity = SPILL_LUMENS * flame * ((rim - distance) / 4.0).min(1.0);
+        *transform = Transform::from_translation(pane.at - pane.out * 0.2)
+            .looking_to(pane.out - Vec3::Y * 0.9, Vec3::Y);
+        visibility.set_if_neq(Visibility::Inherited);
     }
 }
