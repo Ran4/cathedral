@@ -354,7 +354,9 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Slate;
             sample.sheltered_listener = true;
         }
-        let tiles = crate::city::coswald::roof(x, z).or_else(|| crate::city::tally::roof(x, z));
+        let tiles = crate::city::coswald::roof(x, z)
+            .or_else(|| crate::city::tally::roof(x, z))
+            .or_else(|| crate::city::bell_square::roof(x, z));
         if let Some(y) = tiles {
             sample.impact_y = street + y;
             sample.material = CoverMaterial::Tile;
@@ -578,7 +580,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 15] = [
+    const COVERED: [(&str, Vec3); 16] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -594,6 +596,7 @@ mod tests {
         ("its loft", Vec3::new(203.0, 5.0, 118.6)),
         ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
         ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
+        ("the arch at the Bellstand", Vec3::new(31.2, 1.5, -206.8)),
     ];
 
     #[test]

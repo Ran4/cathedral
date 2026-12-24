@@ -12,7 +12,7 @@ from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
 # the other, and nothing of it comes down into the street.
 FROM, TO = (34.9, -201.5), (27.57, -212.06)
 BREADTH = 2.9
-SPRING, RISE = 2.75, 2.95
+SPRING, RISE = 3.45, 2.25
 DECK, HEAD, EAVES = WALK, 8.75, 9.2
 
 
@@ -154,7 +154,7 @@ def way(k):
         for e in (-1, 1):
             for i, out in enumerate((0.05, 0.30, 0.62)):
                 x0, x1 = sorted((e * (half + 1.2), e * (half + 0.27 - out)))
-                k.brick(g, (x0, x1), (SPRING - 0.95 + 0.32 * i, SPRING - 0.63 + 0.32 * i), (-w - 0.01, 0.05), np.array(PALE) * k.r.uniform(0.7, 0.85))
+                k.brick(g, (x0, x1), (SPRING - 0.84 + 0.28 * i, SPRING - 0.56 + 0.28 * i), (-w - 0.01, 0.05), np.array(PALE) * k.r.uniform(0.7, 0.85))
         k.band([(g.at(-half - 1.2, 0, 0)[0], g.at(-half - 1.2, 0, 0)[2]), (g.at(half + 1.2, 0, 0)[0], g.at(half + 1.2, 0, 0)[2])], DECK - 0.14,
                [(0, -0.12), (0.12, 0), (0.12, 0.14), (0, 0.2)], PALE, closed=False)
     # Under the arch.
@@ -180,9 +180,10 @@ def way(k):
     box = lambda x0, x1, lo, hi: k.solids.append(([vec(x0, z0), vec(x1, z0), vec(x1, z1), vec(x0, z1)], lo, hi))
     box(FROM[0] - 0.1, FROM[0] + 0.06, DECK, DECK + 1.15)
     box(FROM[0] - 0.3, FRONT, HEAD + 0.1, EAVES + 0.9)
-    for x0, x1 in zip(np.linspace(-half, half, 9), np.linspace(-half, half, 9)[1:]):
+    cuts = [half * s for s in (-1, -0.94, -0.85, -0.7, -0.45, 0, 0.45, 0.7, 0.85, 0.94, 1)]
+    for x0, x1 in zip(cuts, cuts[1:]):
         near = max(abs(x0), abs(x1))
-        under = SPRING + RISE * sqrt(max(0, 1 - (min(near, open_) / open_) ** 2)) if near < half else SPRING - 0.6
+        under = SPRING + RISE * sqrt(max(0, 1 - (min(near, open_) / open_) ** 2)) if near < half else SPRING - 0.84
         k.solids.append((ring(x0, x1, -w, w), under, DECK))
     for s in (-1, 1):
         z0, z1 = sorted((s * (w - 0.06), s * (w + 0.1)))
@@ -250,8 +251,9 @@ def platform(k):
     deck(k, a, b, h)
     trestle(k, a, b, y, h)
     k.plain(k.oak, Frame(), (a[0] + 0.35, a[1] - 0.35), (y, h - 0.10), (b[0] + 0.35, b[1] - 0.35), np.array(OAK) * 0.36, skip="du", spread=0)
+    rise, tread = (h - y) / 6, 0.29
     for i in range(5):
-        k.plain(k.oak, Frame(), (a[0] - 0.30 * (5 - i), a[0] - 0.30 * (4 - i) + 0.02), (y, y + 0.22 * (i + 1)), (b[0] + 0.1, b[0] + 1.2), np.array(OAK) * (0.95 + 0.04 * i), skip="d")
+        k.plain(k.oak, Frame(), (a[0] - tread * (5 - i), a[0] - tread * (4 - i) + 0.02), (y, y + rise * (i + 1)), (b[0] + 0.1, b[0] + 1.2), np.array(OAK) * (0.95 + 0.04 * i), skip="d")
     # The crier faces the crowd over an open edge. Behind there is a rail.
     rail(k, (a[1], b[0]), (a[1], b[1]), h)
     rail(k, (a[1], b[1]), (a[0] + 3.4, b[1]), h)
@@ -272,9 +274,8 @@ def platform(k):
     for i in range(3):
         solid(step, (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1)), 0, 0.2 * (i + 1))
     solid(a, b, y, h)
-    for i in range(4):
-        solid((a[0] - 0.30 * (5 - i), a[0] - 0.30 * (4 - i)), (b[0] + 0.1, b[0] + 1.2), y, y + 0.22 * (i + 1))
-    solid((a[0] - 0.30, a[0]), (b[0] + 0.1, b[0] + 1.2), y, h)
+    for i in range(5):
+        solid((a[0] - tread * (5 - i), a[0] - tread * (4 - i)), (b[0] + 0.1, b[0] + 1.2), y, y + rise * (i + 1))
     r = 0.07
     solid((a[1] - r, a[1] + r), b, h, h + 1.1)
     solid((a[0] + 3.4, a[1]), (b[1] - r, b[1] + r), h, h + 1.1)

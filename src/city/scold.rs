@@ -1,20 +1,19 @@
-//! The Bellstand's −X face overlooks the square. The axle spans the bay between the
-//! middle pier (Z −188.25) and the Bellfoot corner (Z −178.50).
+//! The Scold hangs in the open stage of the watch-bell tower (`bell_square`), just inside the arch
+//! of its −X face, which overlooks the square. The axle spans the bay from pier to pier. At full
+//! throw her mouth swings out through the arch.
 
-use super::{
-    CityMaterials, CityMeshes, MeshData, add_mouth_arch, add_oriented_box, spawn_mesh_named,
-};
+use super::{CityMaterials, CityMeshes, MeshData, add_oriented_box, spawn_mesh_named};
 use crate::soundscape::CivicBellState;
-use bevy::{prelude::*, transform::TransformSystems};
+use bevy::{math::vec2, prelude::*, transform::TransformSystems};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
-const AXLE: Vec3 = Vec3::new(33.8, 29.55, -183.375);
+const AXLE: Vec3 = Vec3::new(36.4, 29.55, -183.375);
 // Reach out over the paving. Even at full throw the wick is beyond
 // the plane of the mouth, so it lights the underside and the clapper.
-const LANTERN: Vec3 = Vec3::new(31.40, 25.20, -186.00);
+const LANTERN: Vec3 = Vec3::new(34.00, 25.20, -186.00);
 const THROW: f32 = 47_f32.to_radians();
 const HINGE: f32 = 0.62;
 const ARM: f32 = 2.25;
@@ -97,9 +96,9 @@ pub(super) fn spawn(
     // Broad reflections keep the worn bronze and the paler striking ball
     // distinct at street distance. Both take their light from the scene.
     let bronze = palette.add(StandardMaterial {
-        base_color: Color::srgb(0.82, 0.60, 0.34),
-        metallic: 0.46,
-        perceptual_roughness: 0.56,
+        base_color: Color::srgb(0.56, 0.45, 0.29),
+        metallic: 0.40,
+        perceptual_roughness: 0.62,
         ..default()
     });
     let iron = palette.add(StandardMaterial {
@@ -194,8 +193,8 @@ fn casting() -> MeshData {
     };
     for &[(r, y, shine), (s, z, _)] in profile.array_windows() {
         // The rubbed lip catches the lantern around the dark hollow.
-        shell.set_brush([shine; 3]);
         for i in 0..32 {
+            shell.set_brush(weathered(shine, i, y));
             let (a, b) = (radial(i), radial(i + 1));
             let normal = (a + b).normalize() * (z - y) + Vec3::Y * (s - r);
             shell.quad(
@@ -213,49 +212,44 @@ fn casting() -> MeshData {
     shell
 }
 
-fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials, lift: f32) {
-    // The arch's vertices are already in the city's coordinates.
-    let (arch, timbers) = (Transform::IDENTITY, Transform::from_translation(AXLE));
-    let [arch, timbers] =
-        [arch, timbers].map(|pose| pose.with_translation(pose.translation + Vec3::Y * lift));
-    let mut stone = MeshData::default();
-    add_mouth_arch(
-        &mut stone,
-        AXLE.xz() + Vec2::X * 0.16,
-        Vec2::Y,
-        Vec2::NEG_X,
-        -4.90,
-        4.90,
-        28.30,
-        30.78,
-        0.34,
-        31.20,
-    );
-    spawn_mesh_named(
-        commands,
-        &meshes.add(stone.into_mesh()),
-        &materials.limestone,
-        arch,
-        "Bellstand curfew arch",
-    );
+/// Old bronze: brown where it is rubbed, green where the rain has run down it and lain.
+fn weathered(shine: f32, side: usize, drop: f32) -> [f32; 3] {
+    let a = side as f32 * TAU / 32.;
+    let run = 0.5 + 0.25 * (3. * a + 0.7).sin() + 0.25 * (7. * a + 2. * drop).sin();
+    let green = (1.15 - shine).clamp(0., 1.) * run;
+    let [r, g, b] = [1. - 0.52 * green, 1. - 0.12 * green, 1. + 0.10 * green];
+    [r, g, b].map(|v| v * shine * (0.86 + 0.22 * run))
+}
 
-    // Each oak cheek reaches from its pier to one end of the yoke.
-    let cheek = Cuboid::new(0.68, 0.55, 3.32).mesh().build();
-    let mut beams = cheek.clone().translated_by(Vec3::Z * 3.51);
-    beams.merge(&cheek.translated_by(-Vec3::Z * 3.51)).unwrap();
+/// The timbers that carry her, from the ends of the yoke into the piers. The walls of the stage are
+/// 3.9 m from the middle on their inside.
+fn frame(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &CityMaterials, lift: f32) {
+    const YOKE: f32 = 1.85;
+    const SEAT: f32 = 4.35;
+    let cheek = Cuboid::new(0.68, 0.55, SEAT - YOKE).mesh().build();
+    let middle = Vec3::Z * ((SEAT + YOKE) * 0.5);
+    let mut beams = cheek.clone().translated_by(middle);
+    beams.merge(&cheek.translated_by(-middle)).unwrap();
+    // A strut under each, from the wall to where the axle bears.
+    let [head, foot] = [vec2(2.35, -0.20), vec2(4.05, -1.75)];
+    let slope = foot - head;
     for side in [-1., 1.] {
-        let brace = Cuboid::new(0.40, 0.31, 3.05)
+        let brace = Cuboid::new(0.40, 0.31, slope.length())
             .mesh()
             .build()
-            .rotated_by(Quat::from_rotation_x(side * 0.66))
-            .translated_by(Vec3::new(0., -1.04, side * 3.84));
+            .rotated_by(Quat::from_rotation_x(side * (-slope.y).atan2(slope.x)))
+            .translated_by(Vec3::new(
+                0.,
+                (head.y + foot.y) * 0.5,
+                side * (head.x + foot.x) * 0.5,
+            ));
         beams.merge(&brace).unwrap();
     }
     spawn_mesh_named(
         commands,
         &meshes.add(beams),
         &materials.timber,
-        timbers,
+        Transform::from_translation(AXLE + Vec3::Y * lift),
         "The Scold bearing timbers",
     );
 }

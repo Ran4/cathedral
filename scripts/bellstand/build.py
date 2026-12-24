@@ -10,7 +10,12 @@ import watch  # noqa: E402
 from mason import Mason  # noqa: E402
 
 
+# The pack counts from here in the plan, near the tower: the game fades small things by the place of their mesh.
+PLACE = (34.0, -183.0)
+
+
 def build():
+    """The meshes and the solids by the plan of the city."""
     k = Mason()
     tower.build(k)
     watch.build(k)

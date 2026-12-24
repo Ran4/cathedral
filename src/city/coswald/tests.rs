@@ -1,15 +1,15 @@
 use super::*;
 use crate::{
     city::{
-        carved::Footprints, create_materials, plan, point_in_polygon, reactive_materials,
-        segment_distance_squared,
+        bell_square, carved::Footprints, create_materials, pack::Solid, plan, point_in_polygon,
+        reactive_materials, segment_distance_squared,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
     smart_actors::WorldClockState,
     weather::{WeatherPlugin, WeatherSettings},
 };
-use bevy::time::TimeUpdateStrategy;
+use bevy::{image::ImageLoaderSettings, time::TimeUpdateStrategy};
 use cathedral_sim::{
     Dog, NavData,
     dogs::{seed_pack, step_dogs},
@@ -80,7 +80,7 @@ pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints
 }
 
 /// How far a place is from a convex plan.
-fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
+pub(in crate::city) fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
     if point_in_polygon(at, ring) {
         return 0.0;
     }
@@ -90,7 +90,7 @@ fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
 }
 
 /// How near a way comes to a plan.
-fn beside(ring: &[[f32; 2]], [a, b]: [Vec2; 2]) -> f32 {
+pub(in crate::city) fn beside(ring: &[[f32; 2]], [a, b]: [Vec2; 2]) -> f32 {
     let steps = (a.distance(b) / 0.05).ceil().max(1.0) as usize;
     let places = (0..=steps).map(|k| a.lerp(b, k as f32 / steps as f32));
     places.map(|at| away(ring, at)).fold(f32::MAX, f32::min)
@@ -181,7 +181,9 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let stuff = Stuff::new(server, &mut materials);
         let bridge = crate::city::tally::Stuff::new(server, &mut materials);
-        world.insert_resource(reactive_materials(&city, &stuff, &bridge, &materials));
+        let bells = bell_square::Stuff::new(server, &mut materials, &stuff);
+        let reactive = reactive_materials(&city, &stuff, &bridge, &bells, &materials);
+        world.insert_resource(reactive);
         stuff.mud
     });
     let mut at = |hour: f64, brightness: f64| {

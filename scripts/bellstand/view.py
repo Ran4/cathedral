@@ -20,7 +20,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(axle="36.9,29.55,-183.375", city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
+OPT = dict(axle="36.4,29.55,-183.375", city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -243,6 +243,8 @@ def ground(x, z):
 
 # The tower, and all that is heard and hung there, goes up with its own floor.
 BASE = LIFTS["named_bellstand_tower"] if grid is not None else 0.0
+from build import PLACE  # noqa: E402
+
 data = Path(OPT["pack"]).read_bytes()
 batches, _ = unpack_from("<2I", data, 8)
 at = 16
@@ -263,7 +265,7 @@ for _ in range(batches):
     take("i1", count, 4)
     uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
     i = take("<u4", corners // 3, 3)
-    p[:, 1] += BASE
+    p += (PLACE[0], BASE, PLACE[1])
     mesh(name, p, n, uv, c, i, own[name])
 
 

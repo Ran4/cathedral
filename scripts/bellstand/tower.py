@@ -22,7 +22,7 @@ BAY, SIDE = 2.45, 3.75
 # From the middle to the wall, to the face of the buttresses and to the bay between them: west, north, east, south.
 FOOT = ((6.0, 6.6, 5.1), (6.875,) * 3, (6.1,) * 3, (6.875,) * 3)
 BODY = ((5.55, 6.3, 5.1), (5.95, 6.6, 5.2), (5.55, 6.0, 4.95), (5.95, 6.6, 5.2))
-BELL = ((4.95, 5.28, 4.95),) * 4
+BELL = ((4.95, 5.12, 4.95),) * 4
 BACK = FOOT[0][2]
 STEPS = [11.2, 12.4, 20.3, 21.4, 33.1]
 FLOOR, SILL = 24.0, 24.4
@@ -221,7 +221,7 @@ def chamber(k):
     for turn in (WEST, NORTH, EAST, SOUTH):
         f = Frame(TX, TZ, turn).on(z=4.95)
         great = turn == WEST
-        half = 2.35 if great else 1.55
+        half = 2.42 if great else 1.55
         top = arch(half, 29.35 if great else 28.9, half if great else 2.6, 16)
         k.wall(k.stone, f, (-BAY, BAY), (STEPS[3], EAVES - 0.6), STONE, hole=(0, top, SILL))
         k.reveal(k.stone, f, 0, top, SILL, thick, np.array(STONE) * 0.85, slope=0.0)
@@ -321,7 +321,7 @@ def solids(k):
     west(-2.45, 2.45, BACK, BACK + 1.9, 22.2, 22.75)
     west(-2.45, 2.45, BACK + 1.68, BACK + 1.82, 22.75, 23.78)
     # The stage: its piers, the low walls and what is over the arches.
-    for turn, half, crown in ((WEST, 2.35, 31.5), (NORTH, 1.55, 31.3), (EAST, 1.55, 31.3), (SOUTH, 1.55, 31.3)):
+    for turn, half, crown in ((WEST, 2.42, 31.5), (NORTH, 1.55, 31.3), (EAST, 1.55, 31.3), (SOUTH, 1.55, 31.3)):
         g = Frame(TX, TZ, turn)
         for s0, s1, y0, y1 in ((-4.95, -half, FLOOR, EAVES), (half, 4.95, FLOOR, EAVES), (-half, half, FLOOR, SILL + (0 if turn == WEST else 1.1)), (-half, half, crown, EAVES)):
             a, b = g.at(s0, 0, 4.95), g.at(s1, 0, 3.9)
