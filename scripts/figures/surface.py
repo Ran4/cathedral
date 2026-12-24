@@ -333,7 +333,8 @@ def build(index, detail="near", covered=False):
     # A crease finer than the net must not leave one dark corner: there the net's own normal holds.
     # The nose and the lips have points enough of their own.
     x, y, f = raised.T
-    rough = smoothstep(0.93, 0.72, (N * smooth).sum(1))
+    used = np.linalg.norm(smooth, axis=1) > 0.5
+    rough = smoothstep(0.93, 0.72, (N * smooth).sum(1)) * used
     w = np.maximum(w, rough * np.where((np.abs(x) < 24) & (y > h.lip_foot - 4) & (f > 72), 0, 1))[:, None]
     N = N * (1 - w) + smooth * w
     N /= np.linalg.norm(N, axis=1, keepdims=True)
