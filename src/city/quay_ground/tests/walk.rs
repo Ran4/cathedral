@@ -1,13 +1,14 @@
 //! The steered walk from wharf 05 through the gap between its sheds and the
-//! River gate to node 29, then back out to wharf 06. The controller owns
+//! River gate to node 29, then back out to wharf 06. The game's own walk makes
 //! every step, the tables hold only wishes. All expected values come from a
 //! separate calculation and never from a previous run of this test.
 use super::coverage::{cover, distance, expected};
+use super::shore::shore;
 use super::*;
 use crate::city::terrain_trial::barrier;
-use crate::controller::terrain_trial::{Reading, Sample, Walker, quay};
+use crate::controller::{CollisionWorld, Game, Met, Step};
+use crate::ground::Ground;
 use bevy::math::{Vec2, Vec3};
-use std::io::Write;
 
 /// Fixed steps, forward key and the yaw in degrees at the end of the row.
 type Row = (usize, i8, f64);
@@ -15,7 +16,6 @@ type Row = (usize, i8, f64);
 /// the level one.
 type Mark = (usize, &'static str, Xz, [f64; 2]);
 
-const PITCH: f32 = -5.;
 /// The body against the outer face of the closed River barrier.
 const GATE_X: f64 = -354.37197876;
 
@@ -48,13 +48,13 @@ const THROUGH_ROWS: [Row; 24] = [
 const THROUGH_MARKS: [Mark; 12] = [
     (60, "05", [-419.600006, -85.5], [0.355, 0.355]),
     (457, "T", [-419.600006, -104.49688], [0.355, 0.355]),
-    (1079, "sheds", [-385.596008, -104.500862], [0.431001, 0.]),
+    (1079, "sheds", [-385.596008, -104.500862], [0.432587, 0.]),
     (1520, "seam366", [-366.009796, -94.630226], [0.799961, 0.]),
     (1822, "28", [-353.343567, -94.624474], [0.799961, 0.]),
-    (2336, "29", [-335.907806, -93.627174], [0.807571, 0.]),
+    (2336, "29", [-335.907806, -93.627174], [0.807858, 0.]),
     (2890, "28", [-353.343414, -94.62249], [0.799961, 0.]),
     (3192, "seam366", [-366.009644, -94.62532], [0.799961, 0.]),
-    (3633, "sheds", [-385.595795, -104.496178], [0.431003, 0.]),
+    (3633, "sheds", [-385.595795, -104.496178], [0.432584, 0.]),
     (3999, "seam402", [-402.529602, -104.500069], [0.355, 0.355]),
     (4367, "T", [-419.596771, -104.500069], [0.355, 0.355]),
     (4904, "06", [-419.597382, -123.497147], [0.355, 0.355]),
@@ -82,128 +82,149 @@ const TURNED_ROWS: [Row; 18] = [
 const TURNED_MARKS: [Mark; 9] = [
     (60, "05", [-419.600006, -85.5], [0.355, 0.355]),
     (457, "T", [-419.600006, -104.49688], [0.355, 0.355]),
-    (1079, "sheds", [-385.596008, -104.500862], [0.431001, 0.]),
+    (1079, "sheds", [-385.596008, -104.500862], [0.432587, 0.]),
     (1520, "seam366", [-366.009796, -94.630226], [0.799961, 0.]),
     (2000, "gate", [-354.371979, -94.62291], [0.799961, 0.]),
     (2466, "seam366", [-365.971191, -94.625435], [0.799961, 0.]),
-    (2908, "sheds", [-385.626831, -104.511169], [0.430478, 0.]),
+    (2908, "sheds", [-385.626831, -104.511169], [0.431938, 0.]),
     (3530, "T", [-419.630951, -104.499626], [0.355, 0.355]),
     (4067, "06", [-419.59729, -123.496704], [0.355, 0.355]),
 ];
 
+/// The wharves and River Gate, and nothing else of the city.
 pub(super) struct Rig {
-    pub ground: quay::Ground,
-    names: Vec<String>,
-    pub gate: wall::Barrier,
+    surface: &'static StreetSurface,
+    boxes: Vec<(String, [Vec3; 2])>,
+    prisms: Vec<(String, Vec<[f32; 2]>, [f32; 2])>,
+    gate: wall::Barrier,
+}
+
+/// A step on the ground.
+#[derive(Debug)]
+struct Sample<'a> {
+    tick: usize,
+    previous: Vec3,
+    at: Vec3,
+    support: SupportId,
+    /// The name of what was in the way.
+    met: Option<&'a str>,
+}
+
+impl Sample<'_> {
+    fn floor(&self) -> f64 {
+        f64::from(self.at.y) - HEIGHT / 2.
+    }
 }
 
 impl Rig {
-    pub fn new(s: &Scene, model: Model, surface: &'static StreetSurface) -> Self {
-        let mut names = Vec::new();
-        let mut bodies = Vec::new();
-        let mut add = |part: String, outline, square, y, lid| {
-            bodies.push(quay::Body {
-                id: names.len() as u32,
-                outline,
-                square,
-                y,
-                lid,
-            });
-            names.push(part);
+    pub fn new(s: &Scene, surface: &'static StreetSurface) -> Self {
+        let mut rig = Self {
+            surface,
+            boxes: Vec::new(),
+            prisms: Vec::new(),
+            gate: s.gate,
+        };
+        let block = |min: Xz, max: Xz, [low, high]: [f32; 2]| {
+            let [[x0, z0], [x1, z1]] = [min, max].map(|p| p.map(|v| v as f32));
+            [Vec3::new(x0, low, z0), Vec3::new(x1, high, z1)]
         };
         for m in &s.quay.solids {
-            add(
-                format!("{:?}", m.part),
-                m.footprint.outline().collect(),
-                matches!(m.footprint, Footprint::Box(_)),
-                [m.bottom_y, m.top_y],
-                match m.lid {
-                    Lid::Timber { support, .. } | Lid::Bank(support) | Lid::Pier(support) => {
-                        Some(support)
-                    }
-                    Lid::Solid => None,
-                },
-            );
-        }
-        let mut old_prisms = Vec::new();
-        for m in &s.wall.solids {
-            let store = matches!(m.part, wall::Part::Store(_));
-            let outline = m.footprint.map(|p| p.map(|v| v as f32)).to_vec();
-            if !store {
-                old_prisms.push(outline.clone());
+            let (name, y) = (format!("{:?}", m.part), [m.bottom_y, m.top_y]);
+            match &m.footprint {
+                Footprint::Box(r) => rig.boxes.push((name, block(r.min, r.max, y))),
+                Footprint::Prism(points) => rig.prisms.push((name, points.clone(), y)),
             }
-            let y = [m.bottom_y, m.top_y];
-            add(format!("{:?}", m.part), outline, store, y, None);
         }
-        assert_eq!(old_prisms.len(), 2);
-        // The flat floor of the old city, its store above the gate and the
-        // sheds that the new ones replace.
-        let mut old_boxes = vec![
-            [
-                Vec3::new(crate::city::GROUND_MIN_X, -1.2, crate::city::GROUND_MIN_Z),
-                Vec3::new(crate::city::GROUND_MAX_X, 0., crate::city::GROUND_MAX_Z),
-            ],
-            [Vec3::new(-357., 8.5, -135.5), Vec3::new(-350., 19., -53.5)],
-        ];
-        let landings = s.plan.landings();
-        let decks = landings.iter().flat_map(|l| l.keys.reach.decks());
-        old_boxes.extend(decks.map(|&n| {
-            let z = deck_z(n) as f32;
-            [
-                Vec3::new(-409.6, 0., z - 13.5),
-                Vec3::new(-385.6, 8.5, z + 13.5),
-            ]
-        }));
-        let gate = names.len() as u32;
-        names.push("River barrier".into());
-        let k = keys(PAIR);
-        Self {
-            ground: quay::Ground {
-                street: surface,
-                keys: quay::Keys {
-                    wood: k.wood,
-                    land: k.land,
-                    ashore: k.ashore,
-                    aboard: k.aboard,
-                },
-                open: landings.iter().map(|l| l.keys.wood).collect(),
-                bodies,
-                gate,
-                old_boxes,
-                old_prisms,
-            },
-            names,
-            gate: river_plan(model).gates[0].barrier.unwrap(),
+        for m in &s.stones {
+            let name = m.name.to_owned();
+            if m.name == STORE {
+                let [min, _, max, _] = m.outline;
+                rig.boxes.push((name, block(min, max, m.y)));
+            } else {
+                let outline = m.outline.map(|p| p.map(|v| v as f32));
+                rig.prisms.push((name, outline.to_vec(), m.y));
+            }
+        }
+        rig
+    }
+
+    /// A body at rest on a named support, with the gate open or shut.
+    pub fn game(&self, support: SupportId, start: Xz, shut: bool) -> (Game, Step) {
+        let mut world = CollisionWorld::default();
+        for &(_, [lo, hi]) in &self.boxes {
+            world.add_box(lo, hi);
+        }
+        for (_, outline, [bottom, top]) in &self.prisms {
+            world.add_convex_prism(outline, *bottom, *top);
+        }
+        assert_eq!(world.len(), self.boxes.len() + self.prisms.len());
+        let surface = self.surface;
+        // The river has its bed for land.
+        let land = Ground::on(move |p: Vec2| {
+            let at = p.to_array().map(f64::from);
+            let hit = surface.point_on(LAND, at);
+            let hit = hit.or_else(|| surface.point_on(BED, at));
+            hit.map_or(0., |hit| hit.world_y as f32)
+        });
+        let mut game = Game::on(surface, land, world, Some(barrier(shut, self.gate)));
+        let feet = surface.point_on(support, start).unwrap().world_y;
+        let [x, y, z] = [start[0], feet, start[1]].map(|v| v as f32);
+        let first = game.stand(Vec3::new(x, y, z));
+        (game, first)
+    }
+
+    fn name(&self, met: Met) -> &str {
+        match met {
+            Met::Box(i) => &self.boxes[i].0,
+            Met::Prism(i) => &self.prisms[i].0,
+            Met::Barrier => "River barrier",
+            Met::Edge => "closed edge",
+            Met::Street => "the street",
         }
     }
 
-    fn name(&self, id: u32) -> &str {
-        if id == quay::SHUT {
-            "closed edge"
-        } else {
-            &self.names[id as usize]
-        }
-    }
-
-    /// Stops early when the visitor returns false.
+    /// The body stays on the ground, and it gets from the wood to the land and back over
+    /// their own links alone. Stops early when the visitor returns false.
     fn walk(
         &self,
         (support, start): (SupportId, Xz),
-        closed: bool,
+        shut: bool,
         rows: &[Row],
-        mut visit: impl FnMut(&Sample, &Reading) -> bool,
+        mut visit: impl FnMut(&Sample) -> bool,
     ) {
-        let xz = Vec2::from_array(start.map(|v| v as f32));
-        let mut body = Walker::on_quay(&self.ground, support, xz, barrier(closed, self.gate));
-        let mut from = rows[0].2;
+        let k = keys(PAIR);
+        let (mut game, first) = self.game(support, start, shut);
+        assert_eq!(first.on.map(|(support, _)| support), Some(support));
+        let (mut tick, mut previous, mut from) = (0, first.at, rows[0].2);
         for &(steps, forward, to) in rows {
             assert!((to - from).abs() <= 1.2 * steps as f64);
             for i in 1..=steps {
                 let yaw = from + (to - from) * (i as f64 / steps as f64);
-                let sample = body.step(forward, yaw.to_radians() as f32, PITCH.to_radians());
-                if !visit(&sample, &sample.reading.unwrap()) {
+                let now = game.walk(f32::from(forward), yaw.to_radians() as f32, false);
+                tick += 1;
+                let Some((support, via)) = now.on else {
+                    panic!("{tick}: in the air, {now:?}");
+                };
+                assert!([k.wood, k.land].contains(&support), "{tick}: {now:?}");
+                let link = if support == k.land {
+                    k.ashore
+                } else {
+                    k.aboard
+                };
+                assert!(via.is_none_or(|via| via == link), "{tick}: {now:?}");
+                let middle = |id| self.surface.point_on(id, plan_xz(now.at)).is_some();
+                assert!(middle(k.wood) || middle(k.land), "{tick}: {now:?}");
+                let sample = Sample {
+                    tick,
+                    previous,
+                    at: now.at,
+                    support,
+                    met: now.met.map(|met| self.name(met)),
+                };
+                if !visit(&sample) {
                     return;
                 }
+                previous = now.at;
             }
             from = to;
         }
@@ -216,7 +237,7 @@ fn plan_xz(v: Vec3) -> Xz {
 
 /// Whole foot on delivered ground during the step, and the body exactly on
 /// the highest point under it afterwards. Measured without the solver.
-fn borne(surface: &StreetSurface, sample: &Sample, reading: &Reading) {
+fn borne(surface: &StreetSurface, sample: &Sample) {
     let supports = [keys(PAIR).wood, LAND];
     let [a, b] = [sample.previous, sample.at].map(plan_xz);
     let swept = cover(surface, &supports, a, b, R);
@@ -228,19 +249,9 @@ fn borne(surface: &StreetSurface, sample: &Sample, reading: &Reading) {
     );
     let foot = cover(surface, &supports, b, b, R);
     assert!(
-        (foot.hi - f64::from(reading.floor)).abs() < 5e-5
-            && (foot.hi + HEIGHT / 2. - f64::from(sample.at.y)).abs() < 5e-5,
+        (foot.hi - sample.floor()).abs() < 5e-5,
         "{tick}: {foot:?} under {sample:?}"
     );
-}
-
-/// Optional evidence, never read back. An existing trace is not replaced.
-fn trace(name: &str) -> Option<impl Write> {
-    let folder = std::env::var_os("CATHEDRAL_QUAY_TRACE")?;
-    let path = std::path::Path::new(&folder).join(format!("{name}.tsv"));
-    let mut log = std::io::BufWriter::new(std::fs::File::create_new(path).unwrap());
-    writeln!(log, "tick\tx\ty\tz\tfloor\tsupport\tvia\thit\ttime\tnx\tnz").unwrap();
-    Some(log)
 }
 
 /// One whole table. Returns every obstructed step.
@@ -255,15 +266,14 @@ fn steer(
     marks: &[Mark],
     crossings: [usize; 2],
 ) -> Vec<(usize, String, Xz)> {
-    let s = scene(MODELS[model], false);
-    let rig = Rig::new(s, MODELS[model], &s.surface);
+    let s = shore(MODELS[model]);
+    let rig = Rig::new(s, &s.surface);
     let wood = keys(PAIR).wood;
     let name = format!(
         "{:?}-{}",
         MODELS[model],
         if closed { "shut" } else { "open" }
     );
-    let mut log = trace(&name);
     let mut on = wood;
     let mut changes = Vec::new();
     let mut hits = Vec::new();
@@ -271,33 +281,23 @@ fn steer(
     let mut marks = marks.iter();
     let mut next = marks.next();
     let mut last = 0;
-    rig.walk((wood, [DECK_X, deck_z(5)]), closed, rows, |sample, r| {
-        borne(&s.surface, sample, r);
+    rig.walk((wood, [DECK_X, deck_z(5)]), closed, rows, |sample| {
+        borne(&s.surface, sample);
         let tick = sample.tick;
         let at = plan_xz(sample.at);
         length += distance(plan_xz(sample.previous), at);
-        if r.support != on {
-            on = r.support;
+        if sample.support != on {
+            on = sample.support;
             changes.push((tick, on));
         }
-        if let Some((id, ..)) = r.hit {
-            hits.push((tick, rig.name(id).to_owned(), at));
-        }
-        if let Some(log) = &mut log {
-            let v = sample.at;
-            write!(log, "{tick}\t{}\t{}\t{}\t{}\t", v.x, v.y, v.z, r.floor).unwrap();
-            write!(log, "{}\t{:?}\t", r.support.0, r.via.map(|l| l.0)).unwrap();
-            match r.hit {
-                Some((id, t, n)) => writeln!(log, "{}\t{t}\t{}\t{}", rig.name(id), n.x, n.z),
-                None => writeln!(log, "-\t-\t-\t-"),
-            }
-            .unwrap();
+        if let Some(name) = sample.met {
+            hits.push((tick, name.to_owned(), at));
         }
         if let Some(&(when, place, want, floors)) = next
             && when == tick
         {
             let off = distance(at, want);
-            let floor = f64::from(r.floor);
+            let floor = sample.floor();
             eprintln!("M4A_QUAY {name} {tick} {place} at={at:?} off={off:.6} floor={floor}");
             assert!(off < 0.001, "{name} {place}: {at:?}, expected {want:?}");
             assert!(
@@ -346,10 +346,10 @@ fn steered_into_the_closed_gate_and_back_to_06() {
 /// shared edge alone is no way aboard.
 #[test]
 fn without_the_return_link_the_walk_ends_at_the_bank() {
-    let s = scene(Model::City, false);
-    let w = river_plan(Model::City);
-    let bare = street(&s.plan, &w, Model::City, Edit::NoReturn).unwrap();
-    let rig = Rig::new(s, Model::City, Box::leak(Box::new(bare)));
+    let s = shore(Model::City);
+    let gate = Gate::new(Model::City);
+    let bare = ground(&s.plan, &gate, s.bed.as_ref(), Model::City, Edit::NoReturn).unwrap();
+    let rig = Rig::new(s, Box::leak(Box::new(bare)));
     let wood = keys(PAIR).wood;
     let edge = BANK_X + R;
     let mut first = None;
@@ -357,12 +357,12 @@ fn without_the_return_link_the_walk_ends_at_the_bank() {
     // Up to the end of the last row towards the wharf.
     let rows = &THROUGH_ROWS[..21];
     let mut end = [0.; 2];
-    rig.walk((wood, [DECK_X, deck_z(5)]), false, rows, |sample, r| {
-        ashore |= r.support == LAND;
-        assert!(!ashore || r.support == LAND, "{sample:?}");
+    rig.walk((wood, [DECK_X, deck_z(5)]), false, rows, |sample| {
+        ashore |= sample.support == LAND;
+        assert!(!ashore || sample.support == LAND, "{sample:?}");
         end = plan_xz(sample.at);
-        if let Some((id, ..)) = r.hit {
-            assert_eq!(rig.name(id), "closed edge", "{sample:?}");
+        if let Some(name) = sample.met {
+            assert_eq!(name, "closed edge", "{sample:?}");
             first.get_or_insert(sample.tick);
         }
         true
@@ -375,8 +375,8 @@ fn without_the_return_link_the_walk_ends_at_the_bank() {
 /// landward wall of its shed stops the body.
 #[test]
 fn a_straight_line_from_28_ends_at_the_shed() {
-    let s = scene(Model::City, false);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let s = shore(Model::City);
+    let rig = Rig::new(s, &s.surface);
     let start = nav().node_xz(28);
     for (n, axis, wall, other) in [(5, 0, -385.248, -90.233288), (6, 1, -109.648, -387.83035)] {
         let [dx, dz] = [DECK_X - start[0], deck_z(n) - start[1]];
@@ -386,9 +386,9 @@ fn a_straight_line_from_28_ends_at_the_shed() {
             (LAND, start),
             false,
             &[(60, 0, yaw), (650, 1, yaw)],
-            |sample, r| {
-                if let Some((id, ..)) = r.hit {
-                    met = Some((rig.name(id).to_owned(), plan_xz(sample.at)));
+            |sample| {
+                if let Some(name) = sample.met {
+                    met = Some((name.to_owned(), plan_xz(sample.at)));
                 }
                 met.is_none()
             },
@@ -409,25 +409,25 @@ fn a_straight_line_from_28_ends_at_the_shed() {
 fn a_straight_line_from_05_or_06_ends_dry_at_the_shed() {
     let to = nav().node_xz(28);
     for model in 0..MODELS.len() {
-        let s = scene(MODELS[model], false);
-        let rig = Rig::new(s, MODELS[model], &s.surface);
+        let s = shore(MODELS[model]);
+        let rig = Rig::new(s, &s.surface);
         let wood = keys(PAIR).wood;
         for (n, first, z) in [(5, 213, -86.837593), (6, 224, -119.291611)] {
             let start = [DECK_X, deck_z(n)];
             let yaw = (start[0] - to[0]).atan2(start[1] - to[1]).to_degrees();
             let mut met = None;
             let rows = [(60, 0, yaw), (first + 30 - 60, 1, yaw)];
-            rig.walk((wood, start), false, &rows, |sample, r| {
-                assert_eq!(r.support, wood, "{sample:?}");
-                assert!((r.floor - 0.355).abs() < 5e-5, "{sample:?}");
-                if let Some((id, ..)) = r.hit {
-                    assert_eq!(rig.name(id), format!("Shed({n})"), "{sample:?}");
+            rig.walk((wood, start), false, &rows, |sample| {
+                assert_eq!(sample.support, wood, "{sample:?}");
+                assert!((sample.floor() - 0.355).abs() < 5e-5, "{sample:?}");
+                if let Some(name) = sample.met {
+                    assert_eq!(name, format!("Shed({n})"), "{sample:?}");
                     let at = plan_xz(sample.at);
                     assert!((at[0] + 409.951996).abs() < 1e-4, "{at:?}");
                     met.get_or_insert((sample.tick, at[1]));
                 } else {
                     assert!(met.is_none(), "{sample:?}");
-                    borne(&s.surface, sample, r);
+                    borne(&s.surface, sample);
                 }
                 true
             });

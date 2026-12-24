@@ -1,9 +1,7 @@
 //! The whole ring on ground that runs on beneath the masonry.
 //!
-//! [`super::fit`] welds a stone to the cut edge of a street. The ground of the
-//! city has no such edge: it continues under the curtain and the ring towers.
-//! Here every stone goes down past the lowest ground it meets instead, on both
-//! sides of the wall. Crown, walk and gate seats are those of the same plan.
+//! Every stone goes down past the lowest ground it meets, on both sides of the
+//! wall. Crown, walk and gate seats are those of the plan.
 
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, Terrain};
@@ -14,8 +12,8 @@ use super::super::{
     spawn_batch, spawn_mesh_named, spawn_upper_store,
 };
 use super::{
-    Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, SupportId,
-    WallFault, WallFit, WallInput, WallPlan, Xz, entrance::Seat,
+    Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, WallFault,
+    WallFit, WallInput, WallPlan, Xz, entrance::Seat,
 };
 use crate::controller::CollisionWorld;
 
@@ -23,8 +21,6 @@ use crate::controller::CollisionWorld;
 /// kerbs of the finished ground keep within 0.25 m of the terrain.
 pub(crate) const FOOT_M: f32 = 0.4;
 const STEP_M: f64 = 0.5;
-/// The street through every gate.
-const STREET: SupportId = SupportId(1);
 
 /// A stone face from its foot in the ground to the walk or the eaves.
 #[derive(Clone, Copy, Debug)]
@@ -64,9 +60,6 @@ fn request(gate: Gate) -> GateRequest {
     };
     GateRequest {
         gate,
-        support: STREET,
-        pad_id: 0x4000_0000 + gate as u32,
-        blend_m: 5.0,
         lane: (gate != Gate::Reed).then_some([line - 1.312, line + 1.312]),
     }
 }
@@ -158,7 +151,7 @@ pub(in crate::city) fn river(city: &CityPlan, field: &Terrain) -> River {
 /// Take every stone from the crown to below the lowest ground around it. The
 /// building renderer and its foundations keep the nine gate towers.
 pub(crate) fn raise(plan: &WallPlan, ground: &dyn Fn(Vec2) -> f32) -> WallFit {
-    let mut fit = WallFit::new(plan);
+    let mut fit = WallFit::default();
     for gate in &plan.gates {
         fit.place(gate);
     }
@@ -182,7 +175,6 @@ pub(crate) fn raise(plan: &WallPlan, ground: &dyn Fn(Vec2) -> f32) -> WallFit {
         }
         body.finish(foot, &mut fit);
     }
-    fit.tally();
     fit
 }
 

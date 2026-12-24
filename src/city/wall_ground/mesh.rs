@@ -26,14 +26,8 @@ fn slab(mesh: &mut MeshData, corners: [[f32; 3]; 4], upper: bool, span: f32) {
 }
 
 pub(super) fn append(fit: &WallFit, limestone: &mut MeshData, paving: &mut MeshData) {
-    for panel in &fit.panels {
-        for triangle in panel.triangles() {
-            vertical(limestone, triangle, STONE_M);
-        }
-    }
-    let insets = fit.insets.iter().map(|wall| (wall.bottom, wall.top));
-    let skirts = fit.skirts.iter().map(|wall| (wall.bottom, wall.top));
-    for ([a, b], [c, d]) in insets.chain(skirts) {
+    for wall in &fit.skirts {
+        let ([a, b], [c, d]) = (wall.bottom, wall.top);
         vertical(limestone, [a, c, d], STONE_M);
         vertical(limestone, [a, d, b], STONE_M);
     }

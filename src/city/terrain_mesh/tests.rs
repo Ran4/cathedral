@@ -151,7 +151,9 @@ fn check_tops(surface: &StreetSurface, patches: &[PatchFinish], result: &Terrain
         let p = (a + b + c * 2.) * 0.25;
         let hit = surface.hit_on(id as u32, [p.x, p.z]).unwrap();
         close(p.y, hit.world_y, 2e-8);
-        for (u, v) in n.normalize().to_array().into_iter().zip(hit.normal()) {
+        let [x, z] = hit.gradient;
+        let up = bevy::math::DVec3::new(-x, 1., -z).normalize();
+        for (u, v) in n.normalize().to_array().into_iter().zip(up.to_array()) {
             close(u, v, 1e-8);
         }
     }

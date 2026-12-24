@@ -28,7 +28,6 @@ pub(in crate::controller) fn solve(
         mut mode,
     } = motion;
     scene.validate(at, delta)?;
-    scratch.stats = Stats::default();
     let mut recovery = CollisionContacts::default();
     scratch.prepare(scene, at, Vec3::ZERO);
     // A gate may have closed on the player since the previous tick. Retain
@@ -41,16 +40,24 @@ pub(in crate::controller) fn solve(
         // A stored centre one bit below its own resting top has a proven
         // contact, provided every other obstacle is strictly clear.
         let valid = match mode {
-            Mode::Walk(f) => probe::standing(scratch, Some(at.y), Some(f.support), Some(f.bearing))
+            Mode::Walk(f) => probe::standing(scratch, at.y, f.support, Some(f.bearing))
                 .is_ok_and(|s| s.is_some_and(|s| s.footing.bearing == f.bearing)),
             _ => false,
         };
         if !valid {
-            volume::recover(scene, &mut at, &mut recovery, scratch);
+            depenetrate(
+                &mut at,
+                PLAYER_HALF_SIZE,
+                &scene.world.boxes,
+                scene.active,
+                &scene.world.convex_prisms,
+                &mut recovery,
+            );
+            scratch.prepare(scene, at, Vec3::ZERO);
         }
     }
     if let Mode::Walk(foot) = mode {
-        let current = probe::standing(scratch, Some(at.y), Some(foot.support), Some(foot.bearing))?;
+        let current = probe::standing(scratch, at.y, foot.support, Some(foot.bearing))?;
         match current {
             Some(s) if s.footing.bearing == foot.bearing || recovery.normal_count != 0 => {
                 mode = Mode::Walk(Footing {
@@ -102,7 +109,6 @@ fn travel(
     };
     let mut last_support = match mode {
         Mode::Walk(f) => Some(f.support),
-        Mode::Jump(s) => Some(s),
         Mode::Fall(s) => s,
         Mode::Fly => None,
     };
@@ -206,8 +212,7 @@ fn travel(
     }
     if let Some(foot) = footing {
         footing = settle(scene, &mut position, foot, successor, scratch)?;
-        if let Some(foot) = footing {
-            scratch.measure(scene, foot);
+        if footing.is_some() {
             contacts.add(Vec3::Y);
         }
     }
@@ -269,19 +274,10 @@ fn step_height_ok(scene: &Scene<'_>, scratch: &Scratch, at: Vec3, contact: Conta
     // altitude to the step at the other end.
     let top = match contact.source {
         Source::Surface(_) => {
-            let Some(band) = scratch.bands.iter().find(|b| b.source == contact.source) else {
+            let Some(band) = scratch.bands.iter().find(|b| b.source() == contact.source) else {
                 return false;
             };
             band.upper(f64::from(contact.time)) as f32
-        }
-        Source::Solid(key, _) if scene.bindings.caps.contains_key(&key) => {
-            let Some(limits) = scene.cap_at(key, at.xz()) else {
-                return false;
-            };
-            if !limits.on_cap || scene.solid_footing(key).is_none() {
-                return false;
-            }
-            limits.hi
         }
         Source::Solid(key, _) => scene.solid(key).vertical().1,
         Source::Edge(_) => return false,
@@ -297,34 +293,15 @@ fn land(
     scratch: &Scratch,
 ) -> Result<Option<Footing>, Fault> {
     let foot = match contact.source {
-        Source::Solid(key, _) if scene.bindings.caps.contains_key(&key) => {
-            let Some(limits) = scene.cap_at(key, at.xz()) else {
-                return Ok(None);
-            };
-            at.y = limits.hi;
-            // Both the side extension and an unassigned walk stop a fall.
-            // Neither creates permission to continue on the wall.
-            if !limits.on_cap {
-                return Ok(None);
-            }
-            let Some(foot) = scene.solid_footing(key) else {
-                return Ok(None);
-            };
-            foot
-        }
         Source::Solid(key, _) => {
             at.y = scene.solid(key).vertical().1;
             scene.solid_footing(key).ok_or(Fault::UnboundTop(key))?
         }
         Source::Surface(id) => {
-            if let Some(band) = scratch.bands.iter().find(|b| b.source == contact.source) {
+            if let Some(band) = scratch.bands.iter().find(|b| b.id == id) {
                 at.y = band.upper(f64::from(contact.time)) as f32;
             }
-            Footing {
-                support: scene.street.triangles()[id as usize].support,
-                bearing: Face::Triangle(id),
-                via: None,
-            }
+            scene.street_footing(id)
         }
         Source::Edge(slot) => return Err(Fault::InvalidEdge(slot)),
     };
@@ -350,15 +327,6 @@ fn constrain(scene: &Scene<'_>, at: &mut Vec3, contact: Contact, walking: bool) 
         p.z = trace::adjacent(p.z, f64::from(n.z));
     };
     match contact.source {
-        Source::Solid(key, _) if scene.bindings.caps.contains_key(&key) => {
-            if let Some(limits) = scene.cap_at(key, at.xz()) {
-                if n.y != 0. && !walking {
-                    at.y = if n.y > 0. { limits.hi } else { limits.lo };
-                } else if n.y == 0. && limits.contains(at.y) {
-                    outward(at);
-                }
-            }
-        }
         Source::Solid(key, _) => {
             let solid = scene.solid(key);
             let (lo, hi) = solid.vertical();
@@ -430,11 +398,11 @@ fn settle(
         let heights = pieces.map(|p| p.line.y).filter(|y| *y <= near);
         at.y = heights.fold(bearing, f64::max) as f32;
     }
-    let mut standing = probe::standing(scratch, Some(at.y), Some(old.support), Some(old.bearing))?;
+    let mut standing = probe::standing(scratch, at.y, old.support, Some(old.bearing))?;
     if standing.is_none()
         && let Some(support) = successor
     {
-        standing = probe::standing(scratch, Some(at.y), Some(support), None)?;
+        standing = probe::standing(scratch, at.y, support, None)?;
     }
     let Some(s) = standing else { return Ok(None) };
     at.y = s.body_y;

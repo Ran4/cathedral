@@ -87,7 +87,7 @@ fn stops() -> impl Iterator<Item = f64> {
 }
 
 /// The country that the river has for itself, open at its edges.
-#[allow(dead_code)] // Asked by the land beyond the city in the private host.
+#[cfg(test)]
 pub(in crate::city) fn is_river_country(at: Vec2) -> bool {
     let [x, z] = at.to_array().map(f64::from);
     let out = COURSES.iter().map(|c| (z - c.end) * c.way);

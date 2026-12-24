@@ -18,7 +18,6 @@ mod terraces;
 mod tests;
 
 use terraces::Opening;
-#[allow(unused_imports)] // The private city calls them from `build_city`.
 pub(super) use {cut::build_cut, steps::build_steps};
 
 use cathedral_sim::street_surface::{
@@ -259,7 +258,6 @@ impl StreetGround {
     /// The street ends at both faces of each wall. Whoever builds the walls
     /// uses the lines of `terrain::walls` and the same houses. A ramp without
     /// room has no part in it, so `ramps` can be fewer than the supports.
-    #[allow(dead_code)] // The private city asks for it.
     pub fn terraced(
         plan: &CityPlan,
         land: SupportId,
@@ -384,7 +382,6 @@ impl StreetGround {
 
     /// How far a kerbstone or a ramp of the Cut stands above the street. Both are
     /// holes in the ground, so nothing else has an answer there.
-    #[allow(dead_code)] // The private city asks what a foot stands on.
     pub fn stone_y(&self, p: Xz) -> Option<f64> {
         let within = |ring: &Quad| {
             let [lo, hi] = bounds(ring);
@@ -410,7 +407,7 @@ impl StreetGround {
 
     /// The holes of the terrace walls. No blend goes through one of them, see
     /// `street_surface::goes_through`.
-    #[allow(dead_code)] // The foundations of the terraced city ask for them.
+    #[cfg(test)]
     pub fn walls(&self) -> &[Quad] {
         &self.walls
     }

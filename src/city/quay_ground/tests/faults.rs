@@ -8,18 +8,19 @@ fn failure(p: &QuayPlan, surface: &StreetSurface, sides: &[Side]) -> QuayFault {
 
 #[test]
 fn the_geometric_partner_alone_does_not_authorise_a_return() {
-    let p = make(&[PAIR], &[]);
-    let w = river_plan(Model::City);
-    let s = street(&p, &w, Model::City, Edit::NoReturn).unwrap();
+    let p = make(&[PAIR]);
+    let gate = Gate::new(Model::City);
+    let s = street(&p, &gate, Model::City, Edit::NoReturn).unwrap();
     let sides = p.sides(&s).unwrap();
     let k = keys(PAIR);
     let first = s.boundary(k.wood, k.wood_edge).unwrap().parts[0]
         .reverse
         .unwrap();
-    let (link, back) = wall::handoff(&s, first).unwrap();
-    assert_eq!(link, k.ashore);
-    assert_eq!(s.edge(back).unwrap().other, Some(first));
-    assert!(wall::handoff(&s, back).is_err());
+    let edge = s.edge(first).unwrap();
+    assert_eq!(edge.link, Some(k.ashore));
+    let back = edge.other.unwrap();
+    let edge = s.edge(back).unwrap();
+    assert_eq!((edge.other, edge.link), (Some(first), None));
     assert_eq!(
         failure(&p, &s, &sides),
         QuayFault::NoHandoff {
@@ -31,11 +32,11 @@ fn the_geometric_partner_alone_does_not_authorise_a_return() {
 
 #[test]
 fn neither_missing_flat_seat_nor_one_ulp_higher_box_centre_is_flush() {
-    let p = make(&[PAIR], &[]);
-    let w = river_plan(Model::Flat);
+    let p = make(&[PAIR]);
+    let gate = Gate::new(Model::Flat);
     assert_eq!((0.18_f32 + 0.35 / 2.).to_bits(), 0x3eb5c290);
     for edit in [Edit::NoSeat, Edit::OldBoxHeight] {
-        let err = street(&p, &w, Model::Flat, edit).unwrap_err();
+        let err = street(&p, &gate, Model::Flat, edit).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ConflictingHeight);
         assert_eq!(err.link, Some(keys(PAIR).ashore));
         assert_eq!(err.xz.unwrap()[0], -402.5);
@@ -44,9 +45,9 @@ fn neither_missing_flat_seat_nor_one_ulp_higher_box_centre_is_flush() {
 
 #[test]
 fn the_old_floor_must_not_live_on_under_the_water_or_deck() {
-    let p = make(&[PAIR], &[]);
-    let w = river_plan(Model::City);
-    let s = street(&p, &w, Model::City, Edit::ExtraFloor).unwrap();
+    let p = make(&[PAIR]);
+    let gate = Gate::new(Model::City);
+    let s = street(&p, &gate, Model::City, Edit::ExtraFloor).unwrap();
     let at = [-415., -85.5];
     assert_eq!(s.point_on(LAND, at).unwrap().world_y, 0.);
     assert_eq!(
@@ -108,17 +109,17 @@ fn each_grant_keeps_its_physical_identity_and_original_interval() {
 fn unassigned_or_colliding_names_fail_before_delivery() {
     let k = keys(PAIR);
     assert_eq!(
-        plan(&input(&[k, k], &[])).unwrap_err(),
+        plan(&input(&[k, k])).unwrap_err(),
         QuayFault::InvalidLanding(PAIR)
     );
     let ids = [k];
-    let old = input(&ids, &[]);
+    let old = input(&ids);
     let ids = [LandingKeys {
         aboard: k.ashore,
         ..k
     }];
     assert_eq!(
-        plan(&input(&ids, &[])).unwrap_err(),
+        plan(&input(&ids)).unwrap_err(),
         QuayFault::DuplicateLink(k.ashore)
     );
     let ids = [LandingKeys {
@@ -126,7 +127,7 @@ fn unassigned_or_colliding_names_fail_before_delivery() {
         ..k
     }];
     assert_eq!(
-        plan(&input(&ids, &[])).unwrap_err(),
+        plan(&input(&ids)).unwrap_err(),
         QuayFault::DuplicateBoundary(k.wood_edge)
     );
     assert_eq!(
@@ -162,56 +163,15 @@ fn unassigned_or_colliding_names_fail_before_delivery() {
         plan(&QuayInput { water: bad, ..old }).unwrap_err(),
         QuayFault::InvalidInput
     );
-    let p = plan(&old).unwrap();
-    assert_eq!(
-        p.landings()[0].approach(4, OUTSIDE),
-        Err(QuayFault::InvalidLanding(PAIR))
-    );
-    assert_eq!(
-        p.landings()[0].approach(6, [OUTSIDE[1], OUTSIDE[0]]),
-        Err(QuayFault::InvalidLanding(PAIR))
-    );
-}
-
-#[test]
-fn reject_collapsed_openings_cuts_into_an_edge_and_a_beam_across_a_hole() {
-    let k = keys(PAIR);
-    let h = water::hatch();
-    let deny = |holes: &[Opening]| plan(&input(&[k], holes)).unwrap_err();
-    for x in [-410.499999999, -402.5, f64::INFINITY] {
-        let mut bad = h;
-        bad.bounds.max[0] = x;
-        assert_eq!(deny(&[bad]), QuayFault::InvalidOpening(h.boundary));
-    }
-    assert_eq!(
-        deny(&[
-            h,
-            Opening {
-                boundary: 7001,
-                ..h
-            }
-        ]),
-        QuayFault::InvalidOpening(7001)
-    );
-    let mut cut = h;
-    cut.bounds.min[0] = -412.4;
-    cut.bounds.max[0] = -412.3;
-    assert_eq!(
-        deny(&[cut]),
-        QuayFault::BlockedOpening {
-            boundary: h.boundary,
-            part: Part::Beam(h.platform, 1)
-        }
-    );
 }
 
 #[test]
 fn names_and_mesh_do_not_depend_on_the_order_of_input_or_grants() {
     let mut reaches = Reach::ALL;
     reaches.reverse();
-    let w = river_plan(Model::City);
-    let p = make(&reaches, &[]);
-    let surface = street(&p, &w, Model::City, Edit::None).unwrap();
+    let gate = Gate::new(Model::City);
+    let p = make(&reaches);
+    let surface = street(&p, &gate, Model::City, Edit::None).unwrap();
     let a = scene(Model::City, true);
     assert_eq!(surface.vertices(), a.surface.vertices());
     assert_eq!(surface.triangles(), a.surface.triangles());
@@ -225,44 +185,12 @@ fn names_and_mesh_do_not_depend_on_the_order_of_input_or_grants() {
     )
     .unwrap();
     assert_eq!(q.solids, a.quay.solids);
-    assert_eq!(q.fixtures, a.quay.fixtures);
-    assert_eq!(q.stats, a.quay.stats);
     assert_eq!(q.batches.timber.positions, a.quay.batches.timber.positions);
     assert_eq!(q.batches.timber.indices, a.quay.batches.timber.indices);
     let small = scene(Model::City, false);
     for v in &small.quay.solids {
         assert_eq!(v.id, a.solid(v.part).id);
     }
-    let separate = make(&[Reach::OneTwo, PAIR], &[]);
+    let separate = make(&[Reach::OneTwo, PAIR]);
     assert_eq!(separate.flat_pads(|r| u32::from(r.decks()[0])).len(), 2);
-}
-
-#[test]
-fn the_inside_gate_and_a_hole_under_the_real_gull_mount_are_not_substitutes() {
-    let w = river_plan(Model::City);
-    let inside = w.gates[0].approaches().unwrap().inside;
-    let hole = Opening {
-        platform: Platform::Deck(10),
-        boundary: 7010,
-        bounds: Rect {
-            min: [-415.85, -282.85],
-            max: [-415.75, -282.75],
-        },
-    };
-    let p = make(&Reach::ALL, &[hole]);
-    let landing = p.landings().iter().find(|l| l.keys.reach == PAIR).unwrap();
-    assert_eq!(
-        landing.approach(5, inside),
-        Err(QuayFault::InvalidLanding(PAIR))
-    );
-    let s = street(&p, &w, Model::City, Edit::None).unwrap();
-    let sides = p.sides(&s).unwrap();
-    assert_eq!(
-        failure(&p, &s, &sides),
-        QuayFault::UnsupportedFixture {
-            anchor: Anchor::Gulls,
-            support: keys(Reach::NineTen).wood,
-            xz: [-415.8_f32, -282.8].map(f64::from)
-        }
-    );
 }

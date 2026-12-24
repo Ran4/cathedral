@@ -21,6 +21,8 @@ use crate::{
 };
 
 #[cfg(test)]
+pub(crate) mod game;
+#[cfg(test)]
 mod tests;
 
 /// A body is put down from this high, and lands by itself.
@@ -90,14 +92,13 @@ impl Floor {
         let main = *main.ok_or(g::Fault::MissingSupport)?.0;
         let supports: Vec<SupportId> = faces.into_keys().collect();
         let decks = decks(street, &supports);
-        let mut bindings = g::Bindings::new(street, world, |_| false)?;
-        bindings.classify(|id| {
+        let bindings = g::Bindings::new(street, world, |id| {
             if decks.contains(&street.triangles()[id as usize].support) {
                 g::Below::Open
             } else {
                 g::Below::Solid
             }
-        });
+        })?;
         let mut floor = Self {
             street,
             reach,
@@ -258,6 +259,10 @@ pub(super) struct Streets {
     safe: Vec3,
     /// How many steps in a row were refused, and how many in all.
     refused: [u32; 2],
+    /// What the solver said to the last step as it was wished: what was in the way first,
+    /// or why there is no such step.
+    #[cfg(test)]
+    said: Option<Result<Option<g::Contact>, g::Fault>>,
 }
 
 impl Streets {
@@ -286,6 +291,8 @@ impl Streets {
             foot: None,
             safe: Vec3::NAN,
             refused: [0; 2],
+            #[cfg(test)]
+            said: None,
         })
     }
 
@@ -485,6 +492,10 @@ impl Streets {
         };
         let motion = |at: Vec3, delta: Vec3, mode: g::Mode| g::Motion { at, delta, mode };
         let mut found = self.solve(number, world, active, motion(start, delta, mode));
+        #[cfg(test)]
+        {
+            self.said = Some(found.as_ref().map(|out| out.hit).map_err(|fault| *fault));
+        }
         // Where the street climbs below a low ceiling the way is shut, but not the place.
         let still = Vec3::Y * delta.y;
         if found.is_err() {

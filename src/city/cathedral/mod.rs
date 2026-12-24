@@ -1,13 +1,15 @@
 //! The outside of the Lanthorn: the west front with its two towers, and the walls and roofs
-//! of the nave behind it. `scene.rs` keeps the inside and the floor.
+//! of the nave behind it. The room within is cut in `inside` and furnished by `scene.rs`.
 //!
 //! Heights count from the church floor. In the terraced city the whole church is lifted.
 
 mod body;
 mod carve;
 mod crossing;
+pub(crate) mod inside;
 mod rose;
 mod south_tower;
+mod vault;
 mod west_front;
 
 #[cfg(test)]
@@ -33,6 +35,9 @@ const TIMBER_M: f32 = 3.5;
 struct Works {
     stone: Carving,
     fine: Carving,
+    /// Blind arches and other relief of a hand's breadth. It casts no shadow: that would be
+    /// thinner than the grain of the shadow map.
+    thin: Carving,
     glass: Carving,
     lead: Carving,
     wood: Carving,
@@ -87,7 +92,11 @@ impl Stuff {
         Self {
             stone,
             glass: materials.add(window("textures/lanthorn_glass.ktx2")),
-            rose: materials.add(window("textures/lanthorn_rose.ktx2")),
+            // The small one in the gable lies in the full sun, which would bleach it.
+            rose: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.45, 0.45, 0.45),
+                ..window("textures/lanthorn_rose.ktx2")
+            }),
             slate: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.72, 0.75, 0.78),
                 base_color_texture: Some(picture("textures/lanthorn_slate.ktx2")),
@@ -148,10 +157,11 @@ fn window_glow(day: f32, burning: f32) -> LinearRgba {
     NOON * day + CANDLES * (burning * (1. - day))
 }
 
-fn carved() -> Works {
+fn uncut() -> Works {
     let mut works = Works {
         stone: Carving::new(LIMESTONE_M),
         fine: Carving::new(LIMESTONE_M),
+        thin: Carving::new(LIMESTONE_M),
         glass: Carving::new(1.),
         lead: Carving::new(SLATE_M),
         wood: Carving::new(TIMBER_M),
@@ -159,6 +169,13 @@ fn carved() -> Works {
     };
     works.stone.brush(WARM);
     works.fine.brush(WARM);
+    works.thin.brush(WARM);
+    works.thin.soft = 0.6;
+    works
+}
+
+fn carved() -> Works {
+    let mut works = uncut();
     west_front::build(&mut works);
     body::build(&mut works);
     south_tower::build(&mut works);
@@ -167,6 +184,7 @@ fn carved() -> Works {
     let ledges = [9., 17.4, 21., 28.7, 39., 45.6, 57.];
     weather(&mut works.stone.mesh, &ledges);
     weather(&mut works.fine.mesh, &ledges);
+    weather(&mut works.thin.mesh, &ledges);
     works
 }
 
@@ -185,7 +203,9 @@ pub(super) fn spawn(
     for (carving, material, name, shadow) in [
         (works.stone, &stuff.stone, "Lanthorn masonry", true),
         (works.fine, &stuff.stone, "Lanthorn carving", true),
-        (works.glass, &stuff.glass, "Lanthorn painted glass", false),
+        (works.thin, &stuff.stone, "Lanthorn blind arches", false),
+        // The glass keeps the sun out. What of its light comes in is laid by `scene.rs`.
+        (works.glass, &stuff.glass, "Lanthorn painted glass", true),
         (works.lead, &stuff.slate, "Lanthorn roofs", true),
         (works.wood, &city.timber, "Lanthorn doors and louvres", true),
         (works.soot, &stuff.soot, "Lanthorn soot", false),
@@ -207,7 +227,6 @@ pub(super) fn spawn(
             Mesh3d(disc.clone()),
             MeshMaterial3d(stuff.rose.clone()),
             pane.with_translation(pane.translation + lift),
-            NotShadowCaster,
         ));
     }
     commands.insert_resource(stuff);

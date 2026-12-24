@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::ground::City;
-use crate::smart_actors::custody::PlayerCustodyState;
 
 /// Numbers that come out the same every time, from 0 up to 1.
 struct Dice(u64);
@@ -16,21 +15,7 @@ impl Dice {
     }
 }
 
-/// A city that somebody plays in, one fixed step at a time.
-struct Game(App);
-
 impl Game {
-    fn start(mut app: App) -> Self {
-        app.insert_resource(Time::<Fixed>::from_hz(FIXED_HZ))
-            .init_resource::<PlayerCustodyState>()
-            .init_resource::<ControllerInput>()
-            .add_systems(Startup, spawn_player)
-            .add_systems(PostStartup, lay_streets);
-        app.update();
-        app.add_systems(FixedUpdate, fixed_player_movement);
-        Self(app)
-    }
-
     /// The terraced city with the floor of its church and the walls beside the west door.
     fn terraces() -> Self {
         let mut app = crate::city::built_terraces();
@@ -52,61 +37,12 @@ impl Game {
         Self::start(app)
     }
 
-    fn body(&mut self) -> (PlayerController, Vec3) {
-        let world = self.0.world_mut();
-        let mut body = world.query::<(&PlayerController, &PhysicalPosition)>();
-        let (controller, physical) = body.single(world).unwrap();
-        let controller = PlayerController {
-            flying: controller.flying,
-            velocity: controller.velocity,
-            yaw: controller.yaw,
-            pitch: controller.pitch,
-            grounded: controller.grounded,
-            coyote_remaining: controller.coyote_remaining,
-            jump_buffer_remaining: controller.jump_buffer_remaining,
-        };
-        (controller, physical.current)
-    }
-
-    fn at(&mut self) -> Vec3 {
-        self.body().1
-    }
-
-    /// As a jump on the map does it.
-    fn put(&mut self, at: Vec3) {
-        let world = self.0.world_mut();
-        let mut body = world.query::<(&mut PlayerController, &mut PhysicalPosition)>();
-        let (mut controller, mut physical) = body.single_mut(world).unwrap();
-        controller.velocity = Vec3::ZERO;
-        controller.flying = false;
-        (physical.previous, physical.current) = (at, at);
-    }
-
     /// Off the ground, and looking so far up.
     fn take_off(&mut self, pitch: f32) {
-        let world = self.0.world_mut();
-        let mut body = world.query::<&mut PlayerController>();
-        let mut controller = body.single_mut(world).unwrap();
+        let mut player = self.app.world_mut().entity_mut(self.player);
+        let mut controller = player.get_mut::<PlayerController>().unwrap();
         controller.flying = true;
         controller.pitch = pitch;
-    }
-
-    fn step(&mut self, ahead: f32, yaw: f32, running: bool, jump: bool) -> Vec3 {
-        let world = self.0.world_mut();
-        let mut input = world.resource_mut::<ControllerInput>();
-        input.movement = Vec2::new(0.0, ahead);
-        input.running = running;
-        let mut body = world.query::<&mut PlayerController>();
-        let mut controller = body.single_mut(world).unwrap();
-        controller.yaw = yaw;
-        if jump {
-            controller.jump_buffer_remaining = JUMP_BUFFER_SECONDS;
-        }
-        let mut time = world.resource_mut::<Time<Fixed>>();
-        let step = time.timestep();
-        time.advance_by(step);
-        world.run_schedule(FixedUpdate);
-        self.at()
     }
 
     /// Straight to a place, and what is seen on the way. The way has to be free.
@@ -130,8 +66,7 @@ impl Game {
                 return true;
             }
             let at = self.step(1.0, (-way.x).atan2(-way.y), running, false);
-            let grounded = self.body().0.grounded;
-            see(at, grounded);
+            see(at, self.controller().grounded);
         }
         false
     }
@@ -140,11 +75,7 @@ impl Game {
         for _ in 0..180 {
             self.step(0.0, 0.0, false, false);
         }
-        (self.at(), self.body().0.grounded)
-    }
-
-    fn streets(&self) -> &Streets {
-        self.0.world().resource::<Streets>()
+        (self.at(), self.controller().grounded)
     }
 
     /// How high the feet are over the street or the land.
@@ -390,7 +321,7 @@ fn whoever_is_put_where_nobody_can_be_ends_up_on_the_street() {
             assert!(stands && (-0.1..0.3).contains(&over), "{plan} at {y}: {at}");
             // A body that is refused every step hangs there too.
             assert_eq!(game.streets().refused[0], 0, "{plan} at {y}: {at}");
-            let solids = game.0.world().resource::<CollisionWorld>();
+            let solids = game.app.world().resource::<CollisionWorld>();
             assert!(!solids.contains_point(at), "{plan} at {y}: {at}");
         }
     }
@@ -528,6 +459,18 @@ fn as_it_was(
     movement
 }
 
+fn copy(of: &PlayerController) -> PlayerController {
+    PlayerController {
+        flying: of.flying,
+        velocity: of.velocity,
+        yaw: of.yaw,
+        pitch: of.pitch,
+        grounded: of.grounded,
+        coyote_remaining: of.coyote_remaining,
+        jump_buffer_remaining: of.jump_buffer_remaining,
+    }
+}
+
 /// In the level city the streets are not there, and every step is what it was, to the
 /// bit: on foot, at a run, in the air and in flight, against walls and shut doors.
 #[test]
@@ -537,13 +480,13 @@ fn the_level_city_walks_as_it_did() {
         .insert_resource(Ground::of(City::Level))
         .insert_resource(crate::city::built_collision_world());
     let mut game = Game::start(app);
-    assert!(game.0.world().get_resource::<Streets>().is_none());
+    assert!(game.app.world().get_resource::<Streets>().is_none());
     assert_eq!(game.at(), PLAYER_SPAWN);
     let shut = SolidBox {
         min: Vec3::new(-6.0, 0.0, 99.0),
         max: Vec3::new(6.0, 2.5, 99.5),
     };
-    game.0.world_mut().spawn((
+    game.app.world_mut().spawn((
         DynamicBarrier {
             half_size: (shut.max - shut.min) * 0.5,
             active: true,
@@ -574,7 +517,7 @@ fn the_level_city_walks_as_it_did() {
                 yaw += (dice.roll() - 0.5) * PI;
             }
             // What the system hands on is what it made of the same body itself.
-            let (mut before, current) = game.body();
+            let (mut before, current) = (copy(game.controller()), game.at());
             before.yaw = yaw;
             let jump = dice.roll() < 0.02;
             if jump {
@@ -602,7 +545,7 @@ fn the_level_city_walks_as_it_did() {
             } else {
                 update_walking_velocity(&mut before, &input, dt);
             }
-            let world = game.0.world().resource::<CollisionWorld>();
+            let world = game.app.world().resource::<CollisionWorld>();
             let delta = before.velocity * dt;
             let wanted = as_it_was(world, &[shut], current, delta, &before);
             wanted.contacts.clip_velocity(&mut before.velocity);
@@ -610,7 +553,7 @@ fn the_level_city_walks_as_it_did() {
             air += usize::from(!wanted.contacts.ground);
 
             let at = game.step(1.0, yaw, running, jump);
-            let after = game.body().0;
+            let after = game.controller();
             let bits = |v: Vec3| v.to_array().map(f32::to_bits);
             assert_eq!(
                 bits(at),
