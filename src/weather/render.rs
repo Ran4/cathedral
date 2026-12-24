@@ -754,7 +754,7 @@ pub(super) fn compose_environment(
     clear_color: Option<ResMut<ClearColor>>,
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
-    mut room: Local<Option<(Vec3, f32)>>,
+    mut room: Local<Option<(Vec3, Vec2)>>,
 ) -> Sky {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
@@ -822,17 +822,18 @@ pub(super) fn compose_environment(
     }
 
     let eye = cameras.iter().next().map(|(_, at, ..)| at.translation());
-    let indoors = eye.map_or(0.0, |eye| {
-        let inside = f32::from(cover.is_indoors(eye));
+    let inside = eye.map_or([0.0; 2], |eye| {
+        let inside = [cover.is_in_deep_shade(eye), cover.is_indoors(eye)];
+        let inside = Vec2::from(inside.map(f32::from));
         let share = match *room {
             Some((last, share)) if last.distance(eye) < SET_DOWN_M => {
-                let step = time.delta_secs() / TO_COME_IN_SECONDS;
+                let step = Vec2::splat(time.delta_secs() / TO_COME_IN_SECONDS);
                 share + (inside - share).clamp(-step, step)
             }
             _ => inside,
         };
         *room = Some((eye, share));
-        smoothstep(share)
+        share.to_array().map(smoothstep)
     });
     if let Some(mut ambient) = ambient {
         let day_fill = NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * lit.sqrt();
@@ -847,7 +848,7 @@ pub(super) fn compose_environment(
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
         let clouds = closed(cloud) * (1.0 - storm * 0.35);
-        let shade = shade_light(fraction, lit, sun, clouds, indoors) / ambient.brightness;
+        let shade = shade_light(fraction, lit, sun, clouds, inside) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     // The atmosphere is black as soon as the sun is well down. What is behind it keeps the
@@ -1028,7 +1029,8 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// evening sky is as black as a cellar and its stairs are not seen. In between the sky
 /// still glows, and as no moon is up yet its glow has to do for one.
 pub(super) const DAY_SHADE: f32 = 9_600.0;
-/// The rooms with lamps keep a deeper shade by day. Their windows and candles are set against it.
+/// The rooms with lamps and Gaunt Passage keep a deeper shade by day. Their windows, candles and
+/// lanterns are set against it.
 const DAY_SHADE_INDOORS: f32 = 6_400.0;
 const DUSK_SHADE: f32 = 8_000.0;
 const NIGHT_SHADE: f32 = 5_000.0;
@@ -1058,7 +1060,14 @@ fn dusk(hour: f32) -> f32 {
 /// The one gives way to the other as the sun goes down or the clouds close, so that the
 /// shade never grows darker than by night. What the clouds keep of the `sun` they give back
 /// grey, as far as they are closed: `clouds` is 1 under a sky that is, and less in a storm.
-fn shade_light(fraction: f32, lit: f32, sun: f32, clouds: f32, indoors: f32) -> LinearRgba {
+/// `deep` is 1 where the day is as in a room, and `indoors` where all of it is.
+fn shade_light(
+    fraction: f32,
+    lit: f32,
+    sun: f32,
+    clouds: f32,
+    [deep, indoors]: [f32; 2],
+) -> LinearRgba {
     let up = |hour: f32| solar_direction(hour / 24.0).y;
     let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
     let day = high * sun;
@@ -1066,7 +1075,7 @@ fn shade_light(fraction: f32, lit: f32, sun: f32, clouds: f32, indoors: f32) -> 
     let sky = NIGHT_SHADE + (DUSK_SHADE - NIGHT_SHADE) * dusk(fraction * 24.0);
     let left = 1.0 - (1.0 - INDOORS) * indoors * (1.0 - lit);
     let kept = high * (lit - sun).max(0.0) * clouds * (1.0 - indoors);
-    let thrown = DAY_SHADE + (DAY_SHADE_INDOORS - DAY_SHADE) * indoors;
+    let thrown = DAY_SHADE + (DAY_SHADE_INDOORS - DAY_SHADE) * deep;
     THROWN_BACK * (thrown * day)
         + sight * (sky * left * (1.0 - day))
         + LinearRgba::WHITE * ((CLOUD_SHADE - sky) * kept)

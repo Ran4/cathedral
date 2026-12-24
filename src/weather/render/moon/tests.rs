@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     controller::PlayerCamera,
+    materials::{WindowGlassExtension, WindowGlassMaterial},
     scene::Sun,
     smart_actors::saving::WorldLoaded,
     weather::{WeatherPlugin, WeatherReactiveMaterials, WeatherSettings, WorldWeatherState},
@@ -388,7 +389,7 @@ fn the_dusk_is_no_darker_than_the_night_after_it() {
     let street = |hour: f64| {
         let clock = clock(2, hour);
         let lit = ((clock.brightness - 0.05) / 0.95) as f32;
-        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, 0.0).luminance();
+        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, [0.0; 2]).luminance();
         let moon = Moon::at(clock, &sky).map_or(0.0, |moon| {
             FULL_MOON_LUX * moon.strength * moon.direction.y / std::f32::consts::PI
         });
@@ -441,12 +442,14 @@ fn the_light_of_the_night_stays_in_the_street() {
     app.world_mut()
         .resource_mut::<WorldWeatherState>()
         .receive(WeatherSample::CLEAR, 0.0);
-    let at = |app: &mut App, z: f32| {
-        let eye = GlobalTransform::from_translation(Vec3::new(0.0, 1.6, z));
+    let stand = |app: &mut App, eye: Vec3| {
+        let eye = GlobalTransform::from_translation(eye);
         app.world_mut().entity_mut(camera).insert(eye);
         app.update();
         in_the_shade(app).luminance()
     };
+    let at = |app: &mut App, z: f32| stand(app, Vec3::new(0.0, 1.6, z));
+    let gaunt_hall = Vec3::new(-158.4, 1.6, 5.0);
     let alike = |a: f32, b: f32| (a / b - 1.0).abs() < 0.02;
 
     app.insert_resource(clock(16, 23.0));
@@ -463,16 +466,21 @@ fn the_light_of_the_night_stays_in_the_street() {
     assert!(alike(out, street), "{out}");
     let back = at(&mut app, 60.0);
     assert!(alike(back, room), "{back}");
+    // From Gaunt Passage one sees the street, which does not grow dark for that.
+    let hall = stand(&mut app, gaunt_hall);
+    assert!(alike(hall, street), "{hall}");
 
     // By day the shade of the street is the lighter one, and a room keeps its own.
     app.insert_resource(clock(17, 12.0));
     let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
     assert!(alike(inside, DAY_SHADE_INDOORS), "{inside}");
     assert!((1.4..1.55).contains(&(outside / inside)), "{outside}");
+    let hall = stand(&mut app, gaunt_hall);
+    assert!(alike(hall, inside), "{hall}");
     // But the clouds do not shine through its roof.
     let [inside, outside] = [1.0, 0.0].map(|indoors| {
         let sun = 0.19;
-        shade_light(0.5, 1.0, sun, 1.0, indoors).luminance()
+        shade_light(0.5, 1.0, sun, 1.0, [indoors; 2]).luminance()
     });
     assert!(
         inside > NIGHT_SHADE && inside < 0.6 * outside,
@@ -639,8 +647,8 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
-/// What water shows is the light in the shade. Even seen along the street it is not to be
-/// lighter than the sky over it, or a puddle looks like snow and the river is white.
+/// What water and windows show is the light in the shade. Even seen along the street they are
+/// not to be lighter than the sky over it, or a puddle looks like snow and the river is white.
 #[test]
 fn water_is_no_lighter_than_the_sky() {
     let overcast = WeatherTimeline::new(WeatherConfig {
@@ -654,6 +662,7 @@ fn water_is_no_lighter_than_the_sky() {
         ("overcast", overcast, [1.0, 1.0]),
     ] {
         let mut app = under_the_sky(Duration::from_millis(250));
+        app.init_resource::<Assets<WindowGlassMaterial>>();
         let camera = app
             .world_mut()
             .spawn((
@@ -676,6 +685,23 @@ fn water_is_no_lighter_than_the_sky() {
                     water
                 })
         });
+        let window = WindowGlassMaterial {
+            base: StandardMaterial {
+                reflectance: 0.5,
+                ..default()
+            },
+            extension: WindowGlassExtension {
+                fade: Vec4::ONE,
+                candles: default(),
+            },
+        };
+        let window = app
+            .world_mut()
+            .resource_mut::<Assets<WindowGlassMaterial>>()
+            .add(window);
+        app.world_mut()
+            .resource_mut::<WeatherReactiveMaterials>()
+            .mirror_in_windows(&window);
         app.world_mut()
             .resource_mut::<WorldWeatherState>()
             .receive(weather, 0.0);
@@ -698,6 +724,16 @@ fn water_is_no_lighter_than_the_sky() {
             let seen = shown(materials.get(water).unwrap().reflectance) / sky;
             assert!((0.6..most).contains(&seen), "{name}: {seen}");
         }
+        // A window as smooth as the puddle shows as much of that light.
+        let puddle = materials.get(&waters[0]).unwrap().reflectance;
+        let glass = app.world().resource::<Assets<WindowGlassMaterial>>();
+        let window = glass.get(&window).unwrap();
+        let seen = shown(window.base.reflectance) * window.extension.fade.w;
+        assert!(
+            (seen / shown(puddle) - 1.0).abs() < 0.01,
+            "{name}: a window {seen}, a puddle {}",
+            shown(puddle)
+        );
     }
 }
 
