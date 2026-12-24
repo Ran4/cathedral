@@ -145,8 +145,9 @@ pub(super) fn setup_weather_rendering(
         alpha_mode: AlphaMode::Blend,
         metallic: 0.08,
         perceptual_roughness: 0.16,
-        // As much as the river (`WATER_REFLECTANCE` in `city/mod.rs`).
-        reflectance: 0.25,
+        // As much as the panes (`GLASS_REFLECTANCE` in `city/mod.rs`): lighter than the wet
+        // stone when seen along the street, and no lighter from above.
+        reflectance: 0.5,
         double_sided: true,
         cull_mode: None,
         ..default()
@@ -1396,11 +1397,12 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
             if puddle_candidate(sample, hash) && puddle_location_is_clear(&nav, center) {
                 let half_x = 0.35 + unit(hash.rotate_left(9)) as f32 * 0.8;
                 let half_z = 0.22 + unit(hash.rotate_left(37)) as f32 * 0.55;
+                // Wound to face up. A puddle that faces down shines from every side.
                 let corners = [
-                    [center.x - half_x, center.y - half_z],
-                    [center.x + half_x, center.y - half_z],
-                    [center.x + half_x, center.y + half_z],
                     [center.x - half_x, center.y + half_z],
+                    [center.x + half_x, center.y + half_z],
+                    [center.x + half_x, center.y - half_z],
+                    [center.x - half_x, center.y - half_z],
                 ]
                 .map(|[x, z]| Vec3::new(x, cover.sample(x, z).ground_y + 0.018, z));
                 let heights = corners.map(|corner| corner.y);
@@ -1683,8 +1685,10 @@ mod tests {
         let anchors = build_runoff_anchors(&cover);
         assert!(!anchors.is_empty());
         assert!(anchors.len() < 5_000, "{} runoff anchors", anchors.len());
-        let (_, puddles) = puddle_mesh(&cover);
+        let (mesh, puddles) = puddle_mesh(&cover);
         assert!(!puddles.is_empty());
+        let mut faces = mesh.triangles().unwrap();
+        assert!(faces.all(|face| face.normal().unwrap().y > 0.9));
         assert!(puddles.len() <= 720);
     }
 
