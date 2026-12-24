@@ -145,7 +145,7 @@ def gate(k):
 def ceiling(k):
     """Brown boards on their joists, with a crack here and there, and the long plate that they end on."""
     oak = np.array((0.86, 0.72, 0.58)) * INDOORS
-    x0, x1 = SOUTH[1], 38.47
+    x0, x1 = SOUTH[1] - 0.05, 38.47
     count = 15
     for i in range(count):
         a, b = x0 + (x1 - x0) * i / count, x0 + (x1 - x0) * (i + 1) / count
