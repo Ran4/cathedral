@@ -80,9 +80,6 @@ kroppen är stela delar i leder, och händerna är klossar.
 
 - **Högst åtta personer byter form i samma bildruta**, de närmaste först (`figures::pick_detail`). Efter en förflyttning
   tvärs över staden ska alla byta på en gång, och renderaren får titta om på var och en.
-- **Den som är utom synhåll har inget skinn på** (`figures::lay_skins_by`). Bevy går igenom alla skinn i världen varje
-  bildruta, sedda eller inte. Bortom 160 m läggs skinnet undan i `LaidBy`, och det är tillbaka samma bildruta som kroppen
-  syns för kameran eller solen. Utan skinn ritas en kropp på någon annans leder, så ordningen i `install` är viktig.
 
 ## Sakerna i händerna och hundarna
 
