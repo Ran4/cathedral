@@ -11,12 +11,12 @@ from kit import UP, Batch, Frame, noise, unit, vec
 from works import HEMP, IRON, STONE, Works
 
 # The oak of the Reach is brown under its roof, and grey where the rain comes in.
-OAK, GREYED, BOARD = vec(0.62, 0.50, 0.385), vec(0.64, 0.57, 0.49), vec(0.74, 0.62, 0.50)
-DARK = vec(0.38, 0.31, 0.24)
+OAK, GREYED, BOARD = vec(0.53, 0.445, 0.36), vec(0.55, 0.495, 0.43), vec(0.68, 0.585, 0.48)
+DARK = vec(0.35, 0.295, 0.235)
 # Tints over the picture of the cloth, which is a pale grey.
 OCHRE, GOLD = vec(0.78, 0.41, 0.090), vec(0.92, 0.55, 0.15)
-MADDER, WINE = vec(0.31, 0.088, 0.062), vec(0.20, 0.050, 0.054)
-WOAD, NAVY = vec(0.076, 0.125, 0.245), vec(0.046, 0.066, 0.125)
+MADDER, WINE = vec(0.29, 0.092, 0.072), vec(0.205, 0.068, 0.076)
+WOAD, NAVY = vec(0.088, 0.135, 0.235), vec(0.056, 0.078, 0.130)
 CREAM, OAT, GREY = vec(0.96, 0.82, 0.58), vec(0.72, 0.56, 0.36), vec(0.50, 0.47, 0.42)
 RUSSET, MOSS = vec(0.36, 0.20, 0.11), vec(0.150, 0.155, 0.085)
 DYES = (OCHRE, MADDER, WOAD, CREAM, OAT, WINE, NAVY, GOLD, RUSSET, GREY, MOSS)

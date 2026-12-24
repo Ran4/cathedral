@@ -141,14 +141,20 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
             k.pole(f.at(-0.1, rail, 0), f.at(long - 0.4, rail, 0), 0.032, OAK * 0.7, n=6, thin=1.0)
             x = 0.05
             while x < long - 0.9:
-                w = r.uniform(0.75, 1.35)
-                w = min(w, long - 0.5 - x)
-                k.hanging(f.on(x, 0, 0), w, rail - 0.02, r.uniform(0.30, 0.75), pick())
-                x += w + r.uniform(0.02, 0.16)
+                w = min(r.uniform(0.55, 1.05), long - 0.5 - x)
+                k.hanging(f.on(x, 0, r.uniform(-0.03, 0.05)), w, rail - 0.02, r.uniform(0.28, 0.95), pick(), fold=r.uniform(0.14, 0.21))
+                x += w + r.uniform(-0.05, 0.12)
         # From each post a length hangs across, so that the colours show from far down the hall.
         f = h.g.on(d0 + 0.30, 0, s0 + 0.18)
         k.pole(f.at(-0.1, rail + 0.10, 0), f.at(1.36, rail + 0.10, 0), 0.030, OAK * 0.7, n=6, thin=1.0)
-        k.hanging(f.on(0.02, 0, 0), r.uniform(1.05, 1.25), rail + 0.08, r.uniform(0.22, 0.5), pick(), fold=0.19, deep=0.06)
+        x, end = 0.0, 1.30
+        for _ in range(2):
+            w = r.uniform(0.52, 0.74)
+            k.hanging(f.on(x, 0, r.uniform(-0.05, 0.05)), min(w, end - x), rail + 0.08, r.uniform(0.22, 0.60), pick(), fold=r.uniform(0.15, 0.22), deep=0.07)
+            x += w - 0.03
+        if r.random() < 0.4:
+            # Linen that was only thrown over the rail.
+            k.hanging(f.on(1.0, 0, 0.09), 0.34, rail + 0.12, rail - r.uniform(0.7, 1.2), CREAM * 0.9, fold=0.12, deep=0.05)
         if "table" in kind:
             t = along(h, mid + 0.12, d0 + 1.45)
             wide = long - 0.95
@@ -180,6 +186,19 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
             k.bale(along(h, s0 + 1.6, d0 + 0.95, 0.70, turn=r.uniform(-6, 6) + 90), 1.3, 0.92, 0.70)
         out = 1.92 if "table" in kind or "pile" in kind or "bales" in kind else 1.45 if "hang" in kind else 0.75
         k.solid(h.g, (d0, d0 + out), (s0 + 0.16, s1 - 0.10), (0, rail))
+
+
+def rail(k, h, s0, s1, d, high=0.94):
+    """Planks between two posts, for the bolts to lean on. They keep the carts out."""
+    with k.on((s0 + s1) / 2, d):
+        f = along(h, s1, d)
+        long = s1 - s0
+        k.beam(f.at(0, high - 0.05, 0), f.at(long, high - 0.05, 0), 0.20, 0.10, OUTER, chip=0.015, cut=1.3)
+        for y in (0.30, 0.58):
+            k.beam(f.at(0, y, 0), f.at(long, y, 0), 0.05, 0.22, OUTER * k.r.uniform(0.85, 1.05), chip=0.008, cut=1.3)
+        for x in np.linspace(0.3, long - 0.3, 3):
+            k.beam(f.at(x, 0.0, -0.05), f.at(x, high - 0.08, -0.05), 0.09, 0.08, OUTER * 0.9, up=f.z, chip=0.01)
+        k.solid(f, (0, long), (-0.12, 0.12), (0, high))
 
 
 def low_table(k, h, s, d, long, count, r, dyes, high=0.36):
@@ -250,7 +269,9 @@ def first(k, h):
     kinds = ("table hang", "shelves pile", "table hang", "shelves", "empty", "table hang", "bales")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
-    low_table(k, h, 2.0, -1.55, 1.7, 4, 0.16, (WOAD, OAT, CREAM, MADDER, WINE))
+    low_table(k, h, 2.2, -1.25, 1.7, 4, 0.16, (WOAD, OAT, CREAM, MADDER, WINE))
+    for n in (0, 2, 5):
+        rail(k, h, roof.ss[n] + 0.17, roof.ss[n + 1] - 0.17, -0.2)
     bench(k, h, 9.0, -0.95, 2.0, (GOLD, CREAM, OAT))
     with k.on(13.4, -1.9):
         k.barrow(along(h, 13.4, -1.7, turn=6), (OAT, RUSSET, CREAM))
@@ -355,8 +376,11 @@ def third(k, h):
         k.drape(f.on(0.78, 0.935, -0.17, turn=180), 1.30, 0.02, 0.55, OAT)
     with k.on(9.4, 2.35):
         k.barrow(along(h, 9.6, 2.4, turn=3), (CREAM, OAT, WOAD))
-    bench(k, h, 13.5, 2.62, 2.0, (MADDER, CREAM, OAT))
-    low_table(k, h, 19.9, 2.55, 1.6, 3, 0.16, (RUSSET, CREAM, GREY))
+    bench(k, h, 16.4, 2.62, 1.8, (MADDER, CREAM, OAT))
+    low_table(k, h, 19.9, 2.50, 1.6, 3, 0.16, (RUSSET, CREAM, GREY))
+    bench(k, h, 2.35, 2.62, 1.5, (OAT, CREAM, GREY), high=0.72)
+    for n in (1, 5):
+        rail(k, h, roof.ss[n] + 0.17, roof.ss[n + 1] - 0.17, d1 - 0.2)
     lamps(k, h, ((roof.ss[1], 0.2), (roof.ss[3], 0.2), (roof.ss[5], 0.2), (roof.ss[7], 0.2)), tie - 0.2)
     for s in (6.4, 12.0):
         tackle(k, h, s, d1 + 0.12, tie - 0.05, 2.0)
@@ -411,7 +435,9 @@ def fifth(k, h):
     bench(k, h, 8.5, 3.75, 2.1, (WOAD, OAT, CREAM))
     with k.on(15.3, 3.0):
         k.barrow(along(h, 15.2, 3.2, turn=-4), (MADDER, OAT, WINE))
-    low_table(k, h, 21.8, 3.35, 1.7, 3, 0.17, (OAT, GREY, CREAM))
+    low_table(k, h, 18.4, 3.40, 1.7, 3, 0.17, (OAT, GREY, CREAM))
+    for n in (1, 4):
+        rail(k, h, roof.ss[n] + 0.17, roof.ss[n + 1] - 0.17, d1 - 0.2)
     lamps(k, h, ((roof.ss[1], 0.8), (roof.ss[3], 0.8), (roof.ss[5], 0.8), (roof.ss[7], 0.8)), tie - 0.2)
     for s in (5.2, 18.4):
         tackle(k, h, s, d1 + 0.12, tie - 0.05, 2.0)
@@ -421,10 +447,10 @@ def sixth(k, h):
     """The end at Coswald's Yard. A stair goes up to the loft, and its louvres look over to the yard."""
     d0, d1, tie = -4.4, 2.4, 4.4
     house(k, h, d0, door=("back", h.L - 12.175, h.L - 10.825), loft=True, dormers=((7.0, 1.7),), rise=4.6, ends=(1, 1))
-    roof = Roof(k, h, 0.2, 22.8, d0, d1, tie, 7)
+    roof = Roof(k, h, 0.6, 22.8, d0, d1, tie, 7)
     roof.frame(stout=(2,))
     roof.tiles([(-9, 9.0, TILE[6]), (9.0, 12.4, SLATE), (12.4, 99, TILE[6] * 0.94)], light=(4.0, 8.4))
-    roof.gable(0.2, -1, slats=False)
+    roof.gable(0.6, -1, slats=False)
     roof.gable(22.8, 1)
     roof.solids()
     floor(k, h, (-0.4, 23.1), (d0, d1 + 0.05))
