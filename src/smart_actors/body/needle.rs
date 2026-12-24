@@ -194,18 +194,20 @@ fn cover(pose: &mut PoseDeltas, rest: &RestPose, mason: bool, weight: f32) -> Qu
     let palm_in = Quat::from_rotation_y(PI);
     let (eye, contact, hand) = if mason {
         (
-            Vec3::new(0.0, 0.124, -0.126),
+            Vec3::new(0.0, 0.124, -0.130),
             Vec3::new(0.0, -0.083, 0.0),
             bow * Quat::from_rotation_z(PI - 1.26) * palm_in,
         )
     } else {
         (
-            Vec3::new(-0.030, 0.124, -0.100),
+            Vec3::new(-0.030, 0.124, -0.103),
             Vec3::new(-0.018, -0.139, 0.0),
             bow * Quat::from_rotation_x(0.16)
                 * Quat::from_rotation_y(0.30)
                 * Quat::from_rotation_z(PI - 0.85)
-                * palm_in,
+                * palm_in
+                // The knuckles stand off the cheek.
+                * Quat::from_rotation_x(0.20),
         )
     };
     let wrist = rest.head.translation + bow * (rest.head.scale * eye) - hand * contact;
