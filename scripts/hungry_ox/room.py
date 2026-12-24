@@ -1,9 +1,12 @@
 """The public room of the Hungry Ox, after lore/inspiration_images/places/the_hungry_ox/the_hungry_ox_001.png.
 
 It lies at the back of the house, for that is where its people are: from the forenoon until two in the morning
-some thirty of them stand in the lane behind it, round Bertran and his pot. So the wall between is three open
-bays, and a low roof goes on over the lane. The door to the Cut is on the left, with the evening in it. A dark
-passage comes in from the door under the painted ox.
+some thirty of them stand in the lane behind it, round Bertran and his pot. So the wall between is open in three
+bays with the fire among them, and a low roof goes on over the lane. The door to the Cut is on the left, with the
+evening in it. A dark passage comes in from the door under the painted ox.
+
+The picture was measured as a room: one stands 4.3 m from the wall with the door, the fire is 3.3 m from that wall,
+and the girders are two metres apart.
 """
 from math import cos, pi, sin
 
@@ -12,23 +15,22 @@ import numpy as np
 from tools import BLACK, CLAY, FLAG, HEMP, HONEY, IRON, LIME, OAK, PEWTER, SMOKED, STONE, TALLOW, TIMBER, UP, WAX, WORN, unit, vec
 from tools import HOUSE as WHOLE
 
-# The room counts from here in the house. It is as wide as before, and ends at the wall to the lane.
+# The room counts from here in the house, along the front and into it. Then its walls, and the height of its boards.
 INTO = 16.65
 HOUSE = WHOLE.on(0, 0, INTO)
-# The room within its walls, along the front and into the house, and the height of its boards.
-U0, U1, V0, V1, CEIL = 7.0, 19.55, 0.45, 10.9, 3.02
+U0, U1, V0, V1, CEIL = 8.9, 19.55, 1.6, 10.9, 3.10
 WALL = 0.45
 PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
-CUT = (4.85, 6.25, 0.0, 2.25)  # To the Cut, along the eastern side.
-HATCH = (12.6, 14.2, 1.02, 1.95)  # To the kitchen.
-SIDE_WINDOWS = (7.75,)
-# Where the wall to the lane is open. Bertran stands before the first of them.
-BAYS = ((13.80, 15.45, 0.0, 2.42), (15.67, 17.32, 0.0, 2.42), (17.54, 19.19, 0.0, 2.42))
+CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
+HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
+SIDE_WINDOWS = (8.35, 10.05)
+# Where the wall to the lane is open. Bertran stands before the second of them, and the fire is after it.
+BAYS = ((11.50, 13.10, 0.0, 2.42), (13.32, 14.92, 0.0, 2.42), (17.86, 19.24, 0.0, 2.42))
+HEARTH = 16.4
 # The roof over the lane: along the wall, and as far as the warehouse on the other side.
-LANE = (12.2, 20.15)
-GIRDERS = (3.5, 7.25)
-POSTS = ((16.5, 7.25), (9.9, 7.25), (13.2, 3.5))
-HEARTH = 11.6
+LANE = (10.6, 20.15)
+GIRDERS = (2.1, 4.1, 6.1, 8.1)
+POSTS = ((17.65, 8.1), (12.3, 8.1), (12.3, 4.1))
 
 
 def across(u):
@@ -99,54 +101,59 @@ def door(k, w, hole, open_to=100.0, side=1, base=WORN * 0.42, deep=0.0):
 
 
 def shell(k):
-    f = HOUSE
+    f, r = HOUSE, k.r
     front, back = f.on(U0, 0, V0), f.on(U1, 0, V1, turn=180)
     side, far = f.on(U1, 0, V0, turn=-90), f.on(U0, 0, V1, turn=90)
     wide, deep = U1 - U0, V1 - V0
     move = lambda h, d: (h[0] - d, h[1] - d, h[2], h[3])
     flip = lambda h: (U1 - h[1], U1 - h[0], h[2], h[3])
-    pane = lambda s: (s - 0.39, s + 0.39, 1.50, 2.52)
+    pane = lambda s: (s - 0.38, s + 0.38, 1.48, 2.33)
     holes_front = [move(PASSAGE, U0), move(HATCH, U0)]
-    wall(k, front, wide, holes_front, (0.1, 2.12, 3.88, 5.35, 7.45, 9.4, 11.0, wide - 0.1), boards=((0.0, 2.0), (8.3, wide)))
+    wall(k, front, wide, holes_front, (0.1, 2.1, 2.62, 4.65, 6.2, 7.7, 9.2, wide - 0.1), boards=((4.8, wide),))
     frame(k, front, holes_front[0])
     frame(k, front, holes_front[1], 0.13)
     holes_side = [move(CUT, V0), *(move(pane(s), V0) for s in SIDE_WINDOWS)]
-    wall(k, side, deep, holes_side, (0.1, 1.5, 3.05, 4.22, 6.02, 6.55, 8.15, 9.3, deep - 0.1), boards=((0.0, 3.0), (8.2, deep)))
-    frame(k, side, holes_side[0], 0.2)
+    wall(k, side, deep, holes_side, (0.1, 1.2, 2.5, 5.55, 7.6, deep - 0.1), boards=((0.0, 2.6), (4.95, deep)))
+    frame(k, side, holes_side[0], 0.24)
+    k.knee(side.at(5.0, 2.30, 0.16), side.at(5.0, CEIL - 0.42, 0.85), TIMBER * 0.8, 0.18, 0.2, bow=0.10, parts=4)
     bays = [flip(b) for b in BAYS]
-    wall(k, back, wide, [*bays, (U1 - HEARTH - 1.32, U1 - HEARTH + 1.32, 0.0, 1.62)], (9.95, 11.2, wide - 0.1), base=LIME * 0.9)
-    k.beam(back.at(0.0, 2.56, -0.22), back.at(6.1, 2.56, -0.22), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.3)
-    for u in (13.69, 15.56, 17.43, 19.30):
-        k.beam(f.at(u, 0.12, V1 + 0.22), f.at(u, 2.44, V1 + 0.22), 0.22, 0.30, TIMBER * 0.95, up=f.z, chip=0.025, cut=0.8)
+    wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 1.75)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
+    for a, b in ((11.2, 15.05), (17.7, U1)):
+        k.beam(f.at(a, 2.56, V1 + 0.22), f.at(b, 2.56, V1 + 0.22), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.0)
+    for u in (11.39, 13.21, 15.03, 17.75, 19.35):
+        k.beam(f.at(u, 0.12, V1 + 0.22), f.at(u, 2.44, V1 + 0.22), 0.21, 0.30, TIMBER * 0.95, up=f.z, chip=0.025, cut=0.8)
         k.block(f, (u - 0.16, u + 0.16), (-0.02, 0.14), (V1 + 0.03, V1 + 0.41), FLAG * 1.4, 0.02)
         k.solid(f, (u - 0.13, u + 0.13), (V1 + 0.05, V1 + 0.40), (0, 2.5))
         for s in (-1, 1):
-            if 13.7 < u + s < 19.3:
-                k.knee(f.at(u + s * 0.1, 1.80, V1 + 0.2), f.at(u + s * 0.62, 2.44, V1 + 0.2), TIMBER * 0.85, 0.12, 0.14, bow=0.08, parts=4)
-    wall(k, far, deep, (), (0.1, 1.6, 3.1, 4.2, 5.7, 7.6, 9.0, deep - 0.1), boards=((0.0, deep),), base=LIME * 0.85)
-    holes_back = holes_front
+            if any(a < u + s * 0.4 < b for a, b, *_ in BAYS):
+                k.knee(f.at(u + s * 0.1, 1.84, V1 + 0.2), f.at(u + s * 0.56, 2.44, V1 + 0.2), TIMBER * 0.85, 0.12, 0.14, bow=0.08, parts=4)
+    wall(k, far, deep, (), (0.1, 1.6, 2.8, 4.8, 6.8, 8.0, deep - 0.1), boards=((0.0, deep),), base=LIME * 0.85)
     for w, hs in ((front, holes_front), (side, holes_side)):
         for n, h in enumerate(hs):
             reveal(k, w, h, sill=n > 0)
             if n > 0 and w is side:
                 k.window(w, *h, deep=0.30, base=TIMBER * 0.9)
                 k.beam(w.at(h[0] - 0.12, h[2] - 0.03, 0.05), w.at(h[1] + 0.12, h[2] - 0.03, 0.05), 0.26, 0.06, WORN * 0.6, chip=0.01)
-    # The boards overhead, the joists into the house, and two girders along the front on their posts.
-    for j in range(48):
-        v0, v1 = (V0 + deep * (j + e) / 48 for e in (0, 1))
+    # The boards overhead, the joists into the house, and the girders over them all on their posts.
+    n = 42
+    for j in range(n):
+        v0, v1 = (V0 + deep * (j + e) / n for e in (0, 1))
         k.tint(k.oak, TIMBER * 0.42, 0.25)
-        k.oak.shift = k.r.uniform(0, 1, 2)
+        k.oak.shift = r.uniform(0, 1, 2)
         k.oak.quad(f.at(U0, CEIL, v0 + 0.004), f.at(U1, CEIL, v0 + 0.004), f.at(U1, CEIL, v1 - 0.004), f.at(U0, CEIL, v1 - 0.004), normal=-UP, long=0)
     k.tint(k.oak, BLACK * 0.1, 0.0)
     k.oak.quad(f.at(U0 - 0.2, CEIL + 0.02, V0 - 0.2), f.at(U1 + 0.2, CEIL + 0.02, V0 - 0.2), f.at(U1 + 0.2, CEIL + 0.02, V1 + 0.4), f.at(U0 - 0.2, CEIL + 0.02, V1 + 0.4), normal=-UP)
-    for u in np.arange(U0 + 0.35, U1 - 0.1, 0.62):
-        ends = (V0 - 0.1, 9.45 if abs(u - HEARTH + 0.6) < 1.2 else V1 + 0.1)
-        k.beam(f.at(u, CEIL - 0.085, ends[0]), f.at(u + k.r.uniform(-0.03, 0.03), CEIL - 0.085, ends[1]), 0.135, 0.17, TIMBER * 0.62, chip=0, cut=1.7, ends=False)
+    for u in np.arange(U0 + 0.35, U1 - 0.1, 0.70):
+        end = 9.2 if abs(u - HEARTH) < 1.1 else V1 + 0.1
+        k.beam(f.at(u, CEIL - 0.085, V0 - 0.1), f.at(u + r.uniform(-0.03, 0.03), CEIL - 0.085, end), r.uniform(0.15, 0.2), 0.17, TIMBER * 0.62, chip=0, cut=1.6, ends=False)
+    low = CEIL - 0.17
     for v in GIRDERS:
-        k.beam(f.at(U0 - 0.1, CEIL - 0.32, v), f.at(U1 + 0.1, CEIL - 0.32, v), 0.31, 0.32, TIMBER * 0.72, chip=0.03, cut=1.5, ends=False)
+        k.beam(f.at(U0 - 0.1, low - 0.135, v), f.at(U1 + 0.1, low - 0.135, v), 0.26, 0.27, TIMBER * 0.72, chip=0.03, cut=1.3, ends=False)
         for u, s in ((U0, 1), (U1, -1)):
-            k.batten(far if s > 0 else side, ((V1 - v) if s > 0 else (v - V0), 0), ((V1 - v) if s > 0 else (v - V0), CEIL - 0.45), 0.27, TIMBER * 0.85, thick=0.18, cut=1.0)
-            k.knee(f.at(u + s * 0.16, 1.72, v), f.at(u + s * 0.98, CEIL - 0.46, v), TIMBER * 0.8, 0.17, 0.2, bow=0.12, parts=4)
+            if s < 0 and CUT[0] - 0.3 < v < CUT[1] + 0.2:
+                continue
+            k.batten(far if s > 0 else side, ((V1 - v) if s > 0 else (v - V0), 0), ((V1 - v) if s > 0 else (v - V0), low - 0.25), 0.25, TIMBER * 0.85, thick=0.16, cut=1.0)
+            k.knee(f.at(u + s * 0.14, 1.95, v), f.at(u + s * 0.80, low - 0.26, v), TIMBER * 0.8, 0.16, 0.18, bow=0.12, parts=4)
     for n, (u, v) in enumerate(POSTS):
         post(k, f.on(u, 0, v), n)
 
@@ -155,12 +162,12 @@ def post(k, f, n):
     """An old mast that bears a girder, on its stone, polished by backs up to the shoulder."""
     k.block(f, (-0.23, 0.23), (-0.02, 0.16), (-0.23, 0.23), FLAG * 1.5, 0.03)
     r = k.r
-    rings = [(0.155, 0.16), (0.150, 0.9), (0.146, 1.5), (0.142, 2.02), (0.165, 2.04), (0.175, 2.09), (0.150, 2.13), (0.150, 2.24), (0.19, 2.27), (0.21, 2.36), (0.21, CEIL - 0.47)]
+    rings = [(0.155, 0.16), (0.150, 0.9), (0.146, 1.5), (0.142, 2.02), (0.165, 2.04), (0.175, 2.09), (0.150, 2.13), (0.150, 2.24), (0.19, 2.27), (0.21, 2.36), (0.21, CEIL - 0.42)]
     k.tint(k.oak, WORN * (0.80 if n == 0 else 0.6), 0.05)
     k.lathe(k.oak, f, rings, 14)
-    k.beam(f.at(-0.62, CEIL - 0.53, 0), f.at(0.62, CEIL - 0.53, 0), 0.24, 0.13, TIMBER * 0.8, chip=0.02)
+    k.beam(f.at(-0.62, CEIL - 0.48, 0), f.at(0.62, CEIL - 0.48, 0), 0.24, 0.13, TIMBER * 0.8, chip=0.02)
     for s in (-1, 1):
-        k.knee(f.at(s * 0.13, 1.88, 0), f.at(s * 0.86, CEIL - 0.6, 0), TIMBER * 0.85, 0.13, 0.15, bow=0.10, parts=4)
+        k.knee(f.at(s * 0.13, 1.88, 0), f.at(s * 0.86, CEIL - 0.55, 0), TIMBER * 0.85, 0.13, 0.15, bow=0.10, parts=4)
     k.drum(f, 0.17, (0, 2.5))
     if n == 0:
         # A line made fast to it by somebody who could not leave a post alone.
@@ -172,62 +179,81 @@ def post(k, f, n):
 
 
 def hearth(k):
-    """A breast of stones with an old ship's timber across it. The chimney of the house stands over it."""
+    """A breast of stones with an old ship's timber across it. Its flue goes up inside the gable."""
     f = HOUSE.on(HEARTH, 0, 0)
     r = k.r
-    z0, z1 = 9.42, 11.12  # The face of the breast, and the back of the fire.
-    k.flags(f, (-1.75, 1.75), (8.7, z0 + 0.12), 0.0, 0.5, FLAG * 0.8)
+    z0, z1, foot, top = 9.38, 11.12, 0.28, 1.72  # The face, the back of the fire, its bed, and the head of the opening.
+    half, out = 0.95, 1.35
+    k.flags(f, (-1.5, 1.5), (8.7, z0 + 0.1), 0.0, 0.5, FLAG * 0.8)
     for s in (-1, 1):
         y = 0.0
-        while y < 1.62:
-            h = min(r.uniform(0.22, 0.36), 1.62 - y)
+        while y < top:
+            h = min(r.uniform(0.22, 0.36), top - y)
             split = r.uniform(0.35, 0.65)
-            a, b = sorted((s * 1.32, s * 1.86))
-            for x0, x1 in (((a, b),) if r.random() < 0.45 else ((a, a + (b - a) * split), (a + (b - a) * split, b))):
+            a, b = sorted((s * half, s * out))
+            for x0, x1 in (((a, b),) if r.random() < 0.55 else ((a, a + (b - a) * split), (a + (b - a) * split, b))):
                 k.block(f, (x0, x1), (y, y + h - 0.004), (z0 + r.uniform(-0.02, 0.02), V1 + 0.05), STONE * vec(0.42, 0.34, 0.26) * r.uniform(0.8, 1.1), 0.03, spread=0.12)
             y += h
-        k.solid(f, sorted((s * 1.32, s * 1.86)), (z0, V1), (0, 2.4))
+        k.solid(f, sorted((s * half, s * out)), (z0, V1), (0, 2.4))
         # The cheek of the fire, black.
-        k.tint(k.stone, STONE * 0.10, 0.1)
-        k.stone.quad(f.at(s * 1.32, 0, z0), f.at(s * 1.32, 1.62, z0), f.at(s * 1.18, 1.62, z1), f.at(s * 1.18, 0, z1), normal=f.x * -s)
-    k.tint(k.stone, STONE * 0.13, 0.1)
-    k.stone.quad(f.at(-1.2, 0, z1), f.at(1.2, 0, z1), f.at(1.2, 1.9, z1 - 0.2), f.at(-1.2, 1.9, z1 - 0.2), normal=-f.z)
-    k.stone.quad(f.at(-1.32, 0.10, z0 + 0.12), f.at(1.32, 0.10, z0 + 0.12), f.at(1.2, 0.10, z1), f.at(-1.2, 0.10, z1), normal=UP)
-    k.stone.quad(f.at(-1.32, 0.0, z0 + 0.12), f.at(1.32, 0.0, z0 + 0.12), f.at(1.32, 0.10, z0 + 0.12), f.at(-1.32, 0.10, z0 + 0.12), normal=-f.z)
-    k.solid(f, (-1.32, 1.32), (z0 + 0.12, z1), (0, 1.0))
+        k.tint(k.stone, STONE * 0.06, 0.1)
+        k.stone.quad(f.at(s * half, 0, z0), f.at(s * half, top, z0), f.at(s * (half - 0.12), top, z1), f.at(s * (half - 0.12), 0, z1), normal=f.x * -s)
+    k.tint(k.stone, STONE * vec(0.11, 0.085, 0.06), 0.1)
+    k.stone.quad(f.at(-half, 0, z1), f.at(half, 0, z1), f.at(half, top + 0.3, z1 - 0.25), f.at(-half, top + 0.3, z1 - 0.25), normal=-f.z)
+    k.tint(k.stone, STONE * 0.10, 0.1)
+    k.stone.quad(f.at(-half, foot, z0 + 0.10), f.at(half, foot, z0 + 0.10), f.at(half, foot, z1), f.at(-half, foot, z1), normal=UP)
+    for x0, x1 in ((-half, -0.3), (-0.3, 0.38), (0.38, half)):
+        k.block(f, (x0, x1), (0.0, foot + 0.01), (z0 + 0.03, z0 + 0.32), STONE * vec(0.36, 0.29, 0.22), 0.03)
+    k.solid(f, (-half, half), (z0 + 0.05, z1), (0, 1.0))
     # The timber, the shelf on it, and the hood up to the boards.
-    k.beam(f.at(-2.05, 1.77, z0 + 0.10), f.at(2.05, 1.77, z0 + 0.10), 0.36, 0.30, TIMBER * 0.9, chip=0.035, cut=1.0)
-    k.beam(f.at(-2.15, 1.95, z0 + 0.06), f.at(2.15, 1.95, z0 + 0.06), 0.46, 0.055, WORN * 0.7, chip=0.012, cut=1.0)
-    k.solid(f, (-1.9, 1.9), (z0 - 0.1, V1), (1.6, CEIL))
-    k.tint(k.plaster, SMOKED * 0.9, 0.06)
-    a, b, lean = 1.86, 1.0, 10.4 - HEARTH
-    lo, hi = 1.98, CEIL
+    k.beam(f.at(-1.62, top + 0.14, z0 + 0.10), f.at(1.62, top + 0.14, z0 + 0.10), 0.36, 0.30, TIMBER * 0.9, chip=0.035, cut=0.8)
+    k.beam(f.at(-1.72, top + 0.315, z0 + 0.05), f.at(1.72, top + 0.315, z0 + 0.05), 0.48, 0.05, WORN * 0.7, chip=0.012, cut=0.8)
+    k.solid(f, (-1.5, 1.5), (z0 - 0.1, V1), (1.7, CEIL))
+    k.tint(k.plaster, SMOKED * 1.3, 0.06)
+    a, b, lo, hi = 1.38, 0.95, top + 0.34, CEIL
     n = 8
     for j in range(n):
         t0, t1 = j / n, (j + 1) / n
-        spot = lambda t, y: f.at((-a + 2 * a * t) * (1 - y) + (lean * 0.6 - b + 2 * b * t) * y, lo + (hi - lo) * y, (z0 + 0.12) * (1 - y) + (z0 + 0.42) * y)
+        spot = lambda t, y: f.at((-a + 2 * a * t) * (1 - y) + (-b + 2 * b * t) * y, lo + (hi - lo) * y, (z0 + 0.12) * (1 - y) + (z0 + 0.42) * y)
         for y0, y1, tone in ((0, 0.4, 0.8), (0.4, 1.0, 0.5)):
-            k.plaster.face([spot(t0, y0), spot(t1, y0), spot(t1, y1), spot(t0, y1)], -f.z, [(t0 * 3.7, -y0), (t1 * 3.7, -y0), (t1 * 3.7, -y1), (t0 * 3.7, -y1)], tones=[1.0 if y0 == 0 else 0.75, 1.0 if y0 == 0 else 0.75, tone, tone])
+            k.plaster.face([spot(t0, y0), spot(t1, y0), spot(t1, y1), spot(t0, y1)], -f.z, [(t0 * 2.8, -y0), (t1 * 2.8, -y0), (t1 * 2.8, -y1), (t0 * 2.8, -y1)], tones=[1.0 if y0 == 0 else 0.75, 1.0 if y0 == 0 else 0.75, tone, tone])
     for s in (-1, 1):
-        k.plaster.quad(f.at(s * a, lo, z0 + 0.12), f.at(lean * 0.6 + s * b, hi, z0 + 0.42), f.at(lean * 0.6 + s * b, hi, V1), f.at(s * a, lo, V1), normal=f.x * s)
+        k.plaster.quad(f.at(s * a, lo, z0 + 0.12), f.at(s * b, hi, z0 + 0.42), f.at(s * b, hi, V1), f.at(s * a, lo, V1), normal=f.x * s)
     # The fire: logs on two dogs, embers, and flames as tongues of light.
-    k.fire(f.on(0, 0.12, 10.22), 1.5, 0.55, 0.14, 46)
-    for x0, x1, y, z, rr in ((-0.72, 0.66, 0.26, 10.09, 0.085), (-0.6, 0.74, 0.25, 10.33, 0.095), (-0.55, 0.5, 0.41, 10.21, 0.075)):
-        k.pole(f.at(x0, y, z), f.at(x1, y + r.uniform(-0.03, 0.05), z + r.uniform(-0.05, 0.05)), rr, TIMBER * 0.35, k.oak, 9, 0.92)
-    for x in (-0.55, 0.55):
-        k.pole(f.at(x, 0.10, 9.87), f.at(x, 0.62, 9.87), 0.022, IRON, k.iron, 6, 0.8)
-        k.pole(f.at(x, 0.24, 9.87), f.at(x, 0.24, 10.52), 0.018, IRON, k.iron, 5, 1.0)
-    for _ in range(30):
-        x, z, high = r.uniform(-0.62, 0.62), r.uniform(10.02, 10.42), r.uniform(0.22, 0.72) * (1 - 0.5 * abs(r.uniform(-1, 1)))
-        tongue(k, f.on(x, r.uniform(0.28, 0.48), z), r.uniform(0.05, 0.13), high)
-    k.light(f.at(0, 0.72, 10.09), 0.30, 5_200_000, True)
-    # A crane with a kettle, and what stands about a fire.
-    k.pole(f.at(-1.16, 0.1, 9.77), f.at(-1.16, 1.5, 9.77), 0.024, IRON, k.iron, 6, 1.0)
-    k.pole(f.at(-1.16, 1.42, 9.77), f.at(0.12, 1.42, 10.02), 0.02, IRON, k.iron, 6, 1.0)
-    k.pole(f.at(0.05, 1.42, 10.01), f.at(0.05, 1.12, 10.01), 0.010, IRON, k.iron, 5, 1.0, ends=False)
+    mid = 10.30
+    k.fire(f.on(0, foot, mid), 1.2, 0.5, 0.12, 40)
+    for x0, x1, y, z, rr in ((-0.62, 0.56, 0.15, -0.12, 0.08), (-0.5, 0.62, 0.14, 0.12, 0.09), (-0.45, 0.42, 0.29, 0.0, 0.07)):
+        k.pole(f.at(x0, foot + y, mid + z), f.at(x1, foot + y + r.uniform(-0.03, 0.05), mid + z + r.uniform(-0.05, 0.05)), rr, TIMBER * 0.35, k.oak, 9, 0.92)
+    for x in (-0.45, 0.45):
+        k.pole(f.at(x, foot, mid - 0.34), f.at(x, foot + 0.46, mid - 0.34), 0.020, IRON, k.iron, 6, 0.8)
+        k.pole(f.at(x, foot + 0.12, mid - 0.34), f.at(x, foot + 0.12, mid + 0.3), 0.017, IRON, k.iron, 5, 1.0)
+    for _ in range(46):
+        x = r.normal(0, 0.23)
+        z, high = mid + r.uniform(-0.2, 0.22), r.uniform(0.15, 0.58) * max(0.25, 1 - (abs(x) / 0.62) ** 2)
+        tongue(k, f.on(max(-0.54, min(0.54, x)), foot + r.uniform(0.12, 0.34), z), r.uniform(0.03, 0.075), high)
+    k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 12_000_000, True)
+    # A crane with a kettle on its hook.
+    k.pole(f.at(-0.84, foot, z0 + 0.35), f.at(-0.84, top - 0.12, z0 + 0.35), 0.024, IRON, k.iron, 6, 1.0)
+    k.pole(f.at(-0.84, top - 0.2, z0 + 0.35), f.at(0.22, top - 0.2, z0 + 0.6), 0.02, IRON, k.iron, 6, 1.0)
+    k.pole(f.at(0.15, top - 0.2, z0 + 0.59), f.at(0.15, 1.18, z0 + 0.59), 0.010, IRON, k.iron, 5, 1.0, ends=False)
     k.tint(k.iron, IRON * 0.9, 0.05)
-    k.lathe(k.iron, f.on(0.05, 0.80, 10.01), [(0.0, 0.0), (0.15, 0.03), (0.21, 0.13), (0.19, 0.25), (0.205, 0.28), (0.18, 0.27), (0.0, 0.2)], 14)
-    pots(k, f)
+    k.lathe(k.iron, f.on(0.15, 0.88, z0 + 0.59), [(0.0, 0.0), (0.13, 0.03), (0.18, 0.12), (0.16, 0.22), (0.175, 0.25), (0.155, 0.24), (0.0, 0.18)], 14)
+    # What hangs and stands about a fire: a pan, a ladle, and a dozen pots.
+    k.tint(k.iron, IRON, 0.05)
+    k.lathe(k.iron, f.on(-1.17, 1.32, z0 - 0.02, pitch=90), [(0.0, 0.0), (0.12, 0.0), (0.145, 0.035), (0.135, 0.035), (0.11, 0.012), (0.0, 0.012)], 14)
+    k.pole(f.at(-1.17, 1.44, z0 - 0.03), f.at(-1.17, 1.72, z0 - 0.03), 0.010, IRON, k.iron, 5, 1.0)
+    k.pole(f.at(1.12, 1.68, z0 - 0.03), f.at(1.14, 1.2, z0 - 0.05), 0.009, IRON, k.iron, 5, 1.0)
+    x, kinds = -1.55, 0
+    while x < 1.42:
+        w = r.uniform(0.08, 0.14)
+        g = f.on(x + w, top + 0.34, z0 + 0.03 + r.uniform(-0.05, 0.04))
+        tone = [CLAY * 0.8, vec(0.22, 0.17, 0.11), CLAY * 1.1, vec(0.12, 0.10, 0.085)][int(r.integers(4))]
+        if kinds % 3 == 1:
+            k.bowl(g, w * 1.05, w * 0.9, tone)
+        else:
+            k.jug(g, w * 0.92, r.uniform(0.18, 0.31), tone, handle=r.random() < 0.6)
+        x += 2 * w + r.uniform(0.01, 0.07)
+        kinds += 1
 
 
 def tongue(k, f, wide, high):
@@ -235,30 +261,14 @@ def tongue(k, f, wide, high):
     m, r = k.glow, k.r
     bend, a = r.uniform(-0.3, 0.3) * high, r.uniform(-0.5, 0.5)
     ts = (0.0, 0.25, 0.6, 1.0)
-    ws = (0.5, 1.0, 0.6, 0.0)
+    ws = (0.45, 1.0, 0.55, 0.0)
     for (s, u), (t, v) in zip(zip(ts, ws), zip(ts[1:], ws[1:])):
         spot = lambda e, w, q: f.at(q * w * wide * cos(a) + bend * e * e, high * e, q * w * wide * sin(a))
         q = [spot(s, u, -1), spot(s, u, 1), spot(t, v, 1), spot(t, v, -1)]
-        tone = lambda e: 1.25 - 0.75 * e
+        tone = lambda e: 1.15 - 0.85 * e
         for way in (f.z, -f.z):
-            m.brush = vec(1.0, 0.95, 0.9)
+            m.brush = vec(1.0, 0.80, 0.55) if t < 0.5 else vec(1.0, 0.62, 0.30)
             m.face(q, way, [(0, 0)] * 4, tones=[tone(s), tone(s), tone(t), tone(t)])
-
-
-def pots(k, f):
-    r = k.r
-    x = -1.95
-    kinds = 0
-    while x < 1.85:
-        w = r.uniform(0.09, 0.17)
-        g = f.on(x + w, 1.978, 9.46 + r.uniform(-0.05, 0.04))
-        tone = [CLAY * 0.8, vec(0.22, 0.17, 0.11), CLAY * 1.1, vec(0.12, 0.10, 0.085)][int(r.integers(4))]
-        if kinds % 3 == 1:
-            k.bowl(g, w * 1.05, w * 0.9, tone)
-        else:
-            k.jug(g, w * 0.92, r.uniform(0.2, 0.34), tone, handle=r.random() < 0.6)
-        x += 2 * w + r.uniform(0.02, 0.10)
-        kinds += 1
 
 
 def ring(k, f, r, high, n):
@@ -338,65 +348,81 @@ def hanging(k, p, kind, long=0.6):
 
 def furniture(k):
     f, r = HOUSE, k.r
-    wet = ((18.6, 5.4, 1.7), (17.6, 4.6, 1.2), (10.0, 1.0, 1.0))
+    side, far = f.on(U1, 0, V0, turn=-90), f.on(U0, 0, V1, turn=90)
+    wet = ((18.8, 5.6, 1.5), (18.0, 5.2, 1.1), (10.0, 2.0, 0.9))
     k.flags(f, (U0, U1), (V0, 8.7), 0.0, 0.6, FLAG, wet)
-    k.flags(f, (U0, HEARTH - 1.75), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
-    k.flags(f, (HEARTH + 1.75, U1), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
-    k.flags(f.on(U1, 0, 0), (0, WALL + 0.02), (CUT[0], CUT[1]), 0.0, 0.5, FLAG * 0.8, ((0.2, 5.5, 2.0),))
+    k.flags(f, (U0, HEARTH - 1.5), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
+    k.flags(f, (HEARTH + 1.5, U1), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
+    k.flags(f.on(U1, 0, 0), (0, WALL + 0.02), (CUT[0], CUT[1]), 0.0, 0.5, FLAG * 0.8, ((0.2, 5.6, 2.0),))
     k.flags(f, (PASSAGE[0], PASSAGE[1]), (0, V0), 0.0, 0.5, FLAG * 0.8)
-    k.flags(f, (13.7, U1), (V1, V1 + WALL - 0.02), 0.0, 0.5, FLAG * 0.8)
-    for x, z, n in (((U0 + 0.1, U1 - 0.3), (0.7, 8.8), 800), ((14.0, 18.6), (4.9, 7.9), 900), ((15.0, 19.0), (2.6, 5.2), 420)):
+    for a, b in ((11.3, 15.05), (17.75, U1)):
+        k.flags(f, (a, b), (V1, V1 + WALL - 0.02), 0.0, 0.5, FLAG * 0.8)
+    for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 700), ((14.6, 18.9), (4.9, 8.2), 1500), ((13.8, 17.6), (2.6, 5.2), 600)):
         k.rushes(f, x, z, n)
-    # The long table in the middle, the one in the corner where one stands, and those along the walls.
-    a = f.on(16.1, 0, 6.45, turn=4)
-    k.long_table(a, 3.7, 0.86)
-    for x, z, t in ((-1.3, -0.72, 0), (-0.55, -0.70, 0), (0.35, -0.74, 0), (1.2, -0.70, 0), (-2.2, 0.05, 0)):
-        k.stool(a.on(x, 0, z))
-    k.bench(a.on(0.1, 0, 0.72), 3.0)
-    b = f.on(16.75, 0, 3.75, turn=16)
-    k.long_table(b, 1.75, 0.80, planks=3)
-    k.bench(b.on(0, 0, -0.68), 1.6)
-    d = f.on(8.3, 0, 5.2, turn=90)
-    k.long_table(d, 3.2, 0.78)
-    k.bench(d.on(0, 0, -0.62), 3.0)
-    for x in (-1.0, 0.1, 1.1):
-        k.stool(d.on(x, 0, 0.66))
-    e = f.on(12.4, 0, 1.75)
-    k.long_table(e, 1.7, 0.74)
-    k.bench(e.on(0, 0, -0.62), 1.5)
-    ware(k, a, 3.7, 0.86, 3, 7)
-    ware(k, d, 3.2, 0.78, 2, 6)
-    ware(k, e, 1.7, 0.74, 1, 2)
-    # In the corner of the picture: the jug, the mug, the cloth and the candle.
+    # The long table in the middle with the post behind it, the one where one stands, and those to the right.
+    a = f.on(16.75, 0, 6.95, turn=2)
+    k.long_table(a, 3.0, 1.05, planks=4)
+    for x, z in ((-1.1, -0.84), (-0.35, -0.80), (0.42, -0.86), (1.15, -0.80), (1.86, 0.1)):
+        k.stool(a.on(x + r.uniform(-0.06, 0.06), 0, z))
+    k.bench(a.on(-0.15, 0, 0.76), 2.5)
+    b = f.on(15.45, 0, 4.42, turn=7)
+    k.long_table(b, 1.95, 0.86, planks=3)
+    k.stool(b.on(-0.62, 0, -0.76))
+    k.stool(b.on(0.5, 0, 0.74))
+    c = f.on(13.3, 0, 6.15, turn=-6)
+    k.long_table(c, 1.9, 0.80)
+    k.bench(c.on(0, 0, 0.64), 1.8)
+    for x in (-0.55, 0.5):
+        k.stool(c.on(x, 0, -0.66))
+    d = f.on(9.62, 0, 6.9, turn=90)
+    k.long_table(d, 2.5, 0.74)
+    k.bench(d.on(0, 0, -0.56), 2.4)
+    for x in (-0.8, 0.1, 0.9):
+        k.stool(d.on(x, 0, 0.62))
+    ware(k, a, 3.0, 1.05, 3, 8)
+    ware(k, c, 1.9, 0.80, 2, 4)
+    ware(k, d, 2.5, 0.74, 2, 5)
+    # Nearest to the eye: the jug, the mug, the cloth and the candle in its dish.
     top = 0.76
-    k.jug(b.on(0.18, top, 0.02), 0.095, 0.235, vec(0.36, 0.13, 0.05))
-    k.mug(b.on(0.42, top, 0.10), 0.046, 0.12, vec(0.10, 0.075, 0.055))
-    k.dip(b.on(-0.52, top, 0.12), 0.12, 0.021)
-    rag(k, b.on(-0.12, top + 0.004, 0.16))
-    for p, rr, high, n, strong in ((f.on(15.75, 2.02, 5.6), 0.46, 0.40, 7, 1.5), (f.on(9.0, 2.02, 5.0), 0.36, 0.40, 5, 1.0)):
+    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.36, 0.13, 0.05))
+    k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
+    k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
+    rag(k, b.on(0.02, top + 0.004, -0.08))
+    k.bowl(b.on(-0.7, top, 0.22), 0.11, 0.06, CLAY * 0.8, full=vec(0.10, 0.06, 0.03))
+    # A bench by the fire for Cobb Hawser, with his bowl.
+    k.bench(f.on(14.35, 0, 8.85, turn=12), 1.1, high=0.42)
+    k.bowl(f.on(14.1, 0.42, 8.88), 0.10, 0.06, CLAY * 0.7)
+    for p, rr, high, n in ((f.on(16.2, 2.20, 6.95), 0.33, 0.40, 6), (f.on(13.2, 2.22, 6.1), 0.30, 0.38, 5)):
         ring(k, p, rr, high, n)
-    # Hooks, gear and cloaks.
-    for u, v, kind, long in ((19.0, 6.75, "eels", 0.62), (18.6, 6.95, "eels", 0.5), (19.1, 7.05, "line", 0), (18.2, 7.0, "trap", 0.42), (15.6, 7.3, "trap", 0.55), (15.2, 7.05, "line", 0), (14.2, 7.4, "eels", 0.45), (11.0, 7.3, "line", 0), (8.4, 7.1, "trap", 0.5)):
-        k.pole(f.at(u, CEIL - 0.1, v), f.at(u, CEIL - 0.42, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
-        hanging(k, f.at(u, CEIL - 0.42, v), kind, long)
-    side = f.on(U1, 0, V0, turn=-90)
-    for x, tone in ((8.45, vec(0.10, 0.10, 0.13)), (8.95, vec(0.13, 0.10, 0.075)), (9.6, vec(0.08, 0.095, 0.10)), (10.1, vec(0.15, 0.12, 0.09))):
-        cloak(k, side.on(x, 1.92, 0.04), long=r.uniform(1.0, 1.25), base=tone)
-    # Quants and oars in the corner by the door to the Cut.
+    # Hooks along the wall with the door and round the post: eels and fish from the smokehouse, traps and line.
+    for u, v, kind, long in ((19.15, 6.75, "eels", 0.60), (18.75, 6.6, "eels", 0.48), (19.2, 7.3, "trap", 0.45), (18.7, 7.45, "line", 0), (19.1, 7.75, "eels", 0.5), (18.0, 7.9, "trap", 0.42), (17.15, 8.15, "line", 0), (16.6, 8.0, "trap", 0.5), (15.2, 8.2, "eels", 0.42), (14.7, 8.0, "eels", 0.5), (13.0, 8.2, "line", 0), (11.3, 6.2, "trap", 0.48), (10.4, 4.2, "line", 0), (18.9, 4.0, "line", 0)):
+        k.pole(f.at(u, CEIL - 0.1, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
+        hanging(k, f.at(u, CEIL - 0.44, v), kind, long)
+    for w, x, tone in ((side, 5.35, vec(0.16, 0.16, 0.20)), (side, 5.85, vec(0.20, 0.155, 0.11)), (far, 0.55, vec(0.13, 0.15, 0.16)), (far, 1.1, vec(0.22, 0.17, 0.12)), (far, 6.2, vec(0.17, 0.12, 0.09)), (far, 7.3, vec(0.14, 0.14, 0.17))):
+        cloak(k, w.on(x, 1.92, 0.06), long=r.uniform(1.0, 1.25), base=tone)
+    # A dip on a bracket or a sill wherever somebody has to see what they pay with.
+    front, back = f.on(U0, 0, V0), f.on(U1, 0, V1, turn=180)
+    for w, x, y in ((side, 1.9, 1.62), (side, 7.35, 1.62), (far, 2.2, 1.62), (far, 5.8, 1.62), (front, 3.6, 2.12), (front, 5.4, 1.62), (back, 8.75, 1.65)):
+        k.beam(w.at(x, y - 0.015, 0.0), w.at(x, y - 0.015, 0.24), 0.10, 0.025, WORN * 0.6, chip=0)
+        k.dip(w.on(x, y, 0.15), r.uniform(0.06, 0.11), 0.018)
+    for s in SIDE_WINDOWS:
+        for x in (-0.18, 0.16):
+            k.dip(side.on(s - V0 + x, 1.48, -0.10), r.uniform(0.05, 0.10), 0.016)
+    # Casks on their stillage, and over them the slate with what the crews owe: strokes, month upon month.
+    for u in (16.55, 17.35, 18.15):
+        k.barrel(f.on(u, 0.66, V0 + 0.07, pitch=90), 0.32, 0.80, WORN * 0.6, solid=False)
+        k.pole(f.at(u, 0.52, V0 + 0.86), f.at(u, 0.50, V0 + 0.98), 0.016, WORN, n=6)
+    for z in (0.3, 0.72):
+        k.beam(f.at(16.1, 0.30, V0 + z), f.at(18.6, 0.30, V0 + z), 0.12, 0.14, TIMBER * 0.6, chip=0.01)
+    k.solid(f, (16.1, 18.6), (V0, V0 + 0.88), (0, 1.0))
+    slate(k, front.on(7.35, 1.42, 0.10), 1.5, 0.74)
     for j in range(6):
-        x, z = 19.3 - 0.10 * j, 0.62 + 0.05 * (j % 3)
-        k.pole(f.at(x - 0.35, 0.0, z + 0.28), f.at(x + 0.05, 2.75 + 0.03 * j, z - 0.05), 0.022, WORN * r.uniform(0.45, 0.75), n=7, thin=0.85)
-    k.coil(f.on(18.9, 0.0, 1.45), 0.24, 5, 0.028, HEMP * 0.55)
-    for x, z in ((18.95, 2.2),):
-        k.barrel(f.on(x, 0, z), 0.27, 0.72, WORN * 0.55)
-    # Three casks on their stillage beside the hatch, where the ale is drawn.
-    for u in (15.05, 15.85, 16.65):
-        k.barrel(f.on(u, 0.66, 0.52, pitch=90), 0.32, 0.80, WORN * 0.6, solid=False)
-    for z in (0.75, 1.2):
-        k.beam(f.at(14.6, 0.30, z), f.at(17.1, 0.30, z), 0.12, 0.14, TIMBER * 0.6, chip=0.01)
-    k.solid(f, (14.6, 17.1), (V0, 1.36), (0, 1.0))
+        x, z = 19.28 - 0.09 * j, V0 + 0.14 + 0.04 * (j % 3)
+        k.pole(f.at(x - 0.30, 0.0, z + 0.26), f.at(x + 0.04, 2.72 + 0.03 * j, z - 0.03), 0.021, WORN * r.uniform(0.45, 0.75), n=7, thin=0.85)
+    k.coil(f.on(19.1, 0.0, 3.3), 0.24, 5, 0.028, HEMP * 0.55)
+    k.barrel(f.on(19.15, 0, 4.0), 0.26, 0.72, WORN * 0.55)
     # Bertran's pot, at his back.
-    p = f.on(14.55, 0, 10.2)
+    p = f.on(14.1, 0, 10.35)
     for j in range(3):
         a = 2 * pi * j / 3 + 0.5
         k.pole(p.at(0.36 * cos(a), 0, 0.36 * sin(a)), p.at(0.26 * cos(a), 0.5, 0.26 * sin(a)), 0.02, IRON, k.iron, 6, 1.0)
@@ -405,34 +431,55 @@ def furniture(k):
     k.tint(k.clay, vec(0.12, 0.075, 0.035), 0.05)
     k.lathe(k.clay, p.on(0, 0.34, 0), [(0.29, 0.33), (0.0, 0.34)], 14)
     k.pole(p.at(0.1, 0.62, 0.0), p.at(0.34, 1.12, -0.1), 0.014, WORN * 0.7, n=6)
-    k.fire(p.on(0, 0.0, 0), 0.4, 0.4, 0.08, 14)
-    k.light(p.at(0, 0.16, 0), 0.10, 260_000, True)
+    k.fire(p, 0.4, 0.4, 0.08, 14)
+    k.light(p.at(0, 0.16, 0), 0.10, 400_000, True)
     k.drum(p, 0.36, (0, 0.78))
 
 
+def slate(k, f, wide, high):
+    """A slate in its frame. Strokes in fives, in rows: no word and no number."""
+    r = k.r
+    k.tint(k.stone, vec(0.10, 0.105, 0.115), 0.03)
+    k.stone.quad(f.at(-wide / 2, 0, 0), f.at(wide / 2, 0, 0), f.at(wide / 2, high, 0), f.at(-wide / 2, high, 0), normal=f.z)
+    for a, b in (((-wide / 2 - 0.03, 0), (wide / 2 + 0.03, 0)), ((-wide / 2 - 0.03, high), (wide / 2 + 0.03, high)), ((-wide / 2, 0), (-wide / 2, high)), ((wide / 2, 0), (wide / 2, high))):
+        k.beam(f.at(*a, 0.005), f.at(*b, 0.005), 0.06, 0.04, TIMBER * 0.9, up=f.z, chip=0)
+    m = k.straw
+    for row in range(7):
+        x, y = -wide / 2 + 0.09, high - 0.10 - row * 0.092
+        for _ in range(int(r.integers(3, 9))):
+            five = int(r.integers(2, 6))
+            for j in range(five):
+                m.brush = vec(0.55, 0.54, 0.50) * r.uniform(0.6, 1.1)
+                a, b = ((x + 0.014 * j, y), (x + 0.014 * j + r.uniform(-0.004, 0.004), y + 0.05)) if j < 4 else ((x - 0.008, y + 0.012), (x + 0.052, y + 0.04))
+                w = 0.0035
+                m.face([f.at(a[0] - w, a[1], 0.003), f.at(a[0] + w, a[1], 0.003), f.at(b[0] + w, b[1], 0.003), f.at(b[0] - w, b[1], 0.003)], f.z, [(0, 0)] * 4)
+            x += 0.115
+            if x > wide / 2 - 0.12:
+                break
+
+
 def lane(k):
-    """The low roof over the lane where they all stand: joists from the wall to the warehouse, boards, and two lanterns."""
+    """The low roof over the lane where they all stand: joists from the wall to the warehouse, boards, and lanterns."""
     f, r = HOUSE, k.r
     w0 = V1 + WALL
-    top = lambda u, t: 2.98 - 0.10 * t
-    for j, u in enumerate(np.arange(LANE[0], LANE[1] + 0.01, 0.62)):
-        far = across(u) - 0.02
-        k.beam(f.at(u, top(u, 0) - 0.09, w0 - 0.35), f.at(u, top(u, 1) - 0.09, w0 + far), 0.13, 0.17, TIMBER * 0.62, chip=0, cut=1.3, ends=False)
+    top = lambda t: 3.02 - 0.10 * t
+    for u in np.arange(LANE[0], LANE[1] + 0.01, 0.62):
+        k.beam(f.at(u, top(0) - 0.09, w0 - 0.35), f.at(u, top(1) - 0.09, w0 + across(u) - 0.02), 0.13, 0.17, TIMBER * 0.62, chip=0, cut=1.3, ends=False)
     n = 14
     for j in range(n):
         t0, t1 = j / n, (j + 1) / n
         a, b = LANE
-        q = [f.at(a, top(a, t0), w0 + t0 * across(a)), f.at(b, top(b, t0), w0 + t0 * across(b)), f.at(b, top(b, t1), w0 + t1 * across(b)), f.at(a, top(a, t1), w0 + t1 * across(a))]
+        q = [f.at(a, top(t0), w0 + t0 * across(a)), f.at(b, top(t0), w0 + t0 * across(b)), f.at(b, top(t1), w0 + t1 * across(b)), f.at(a, top(t1), w0 + t1 * across(a))]
         k.tint(k.oak, TIMBER * 0.45, 0.25)
         k.oak.shift = r.uniform(0, 1, 2)
         k.oak.quad(*q, normal=-UP, long=0)
         k.tint(k.oak, BLACK * 0.8, 0.2)
         k.oak.quad(*(p + UP * 0.05 for p in q), normal=UP, long=0)
     for u in LANE:
-        k.beam(f.at(u, 2.90, w0), f.at(u, 2.80, w0 + across(u)), 0.10, 0.26, TIMBER * 0.7, chip=0.015, cut=1.2)
-    for u in (15.0, 18.4):
-        k.lamp(f.on(u, 2.80, w0 + 1.55), 0.17, strong=0)
-        k.light(f.at(u, 2.80 - 0.50, w0 + 1.55), 0.04, 900_000, True)
+        k.beam(f.at(u, top(0) - 0.08, w0), f.at(u, top(1) - 0.08, w0 + across(u)), 0.10, 0.26, TIMBER * 0.7, chip=0.015, cut=1.2)
+    for u in (12.4, 15.4, 18.5):
+        k.lamp(f.on(u, 2.84, w0 + 1.7), 0.17, strong=0)
+        k.light(f.at(u, 2.84 - 0.50, w0 + 1.7), 0.04, 2_400_000, True)
 
 
 def ware(k, f, long, deep, dips, mugs):
@@ -464,6 +511,5 @@ def build(k):
     shell(k)
     hearth(k)
     furniture(k)
-    f = HOUSE
     lane(k)
-    door(k, f.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 160, side=-1, deep=0.10)
+    door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)

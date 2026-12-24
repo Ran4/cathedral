@@ -19,15 +19,15 @@ HOUSE = Frame(0, 0, 5.0)
 WIDE, DEEP = 20.0, 28.0
 
 # Eighty years of smoke. The plaster is the colour of a kipper, and the oak nearly black under the boards.
-LIME = vec(0.60, 0.44, 0.27)
+LIME = vec(0.86, 0.66, 0.42)
 SMOKED = vec(0.33, 0.25, 0.175)
-TIMBER = vec(0.40, 0.30, 0.21)
+TIMBER = vec(0.44, 0.34, 0.24)
 WORN = vec(0.62, 0.43, 0.27)
 FLAG = vec(0.30, 0.27, 0.23)
 CLAY = vec(0.30, 0.13, 0.055)
 PEWTER = vec(0.20, 0.20, 0.19)
 # What a tallow flame gives, in lumens. The camera is set for the street at noon.
-CANDLE = 150_000
+CANDLE = 95_000
 
 
 class Inn(Works):
