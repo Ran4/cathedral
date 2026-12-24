@@ -1,4 +1,4 @@
-Status: Z −173 till 0 är byggd på vertical/t10-tally, 2026-12-24, men inte provkörd. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
+Status: 2026-12-24 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
 
 # M7A · The Cut, resten av gatan
 

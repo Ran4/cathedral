@@ -1,4 +1,4 @@
-Status: RUST SKRIVET 2026-12-24 · gren vertical/t10-bellfoot, till 43. Läst av granskare, inte byggt och inte sett i spelet.
+Status: 2026-12-24 · Finns i develop (43) och är sedd i spelet. Kvar: folk tar vägen först när gångvägarna bakas om, och fartmätning.
 
 # M9C · Bellfoot-gången, vägen under trappan till torget
 

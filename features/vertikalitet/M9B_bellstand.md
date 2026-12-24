@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Första omgången finns i develop (41) och är sedd i spelet. Kvar: mörkare klocka (42), Bellfoot-gången (43) och fartmätning. Ersätter förstudien från 2026-12-19.
+Status: 2026-12-24 · Första omgången finns i develop (41) och är sedd i spelet. Den mörkare klockan kom i 42 och Bellfoot-gången i 43 (M9C). Kvar: fartmätning. Ersätter förstudien från 2026-12-19.
 
 # M9B · Bellstand, klocktornet och utroparens torg
 
