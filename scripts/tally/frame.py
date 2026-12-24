@@ -5,10 +5,10 @@ import numpy as np
 
 from kit import UP, Side, noise, spread, stains, unit, vec
 
-OAK = vec(2.45, 2.25, 2.00)
-OLD = vec(1.95, 1.84, 1.70)
+OAK = vec(1.55, 1.42, 1.24)
+OLD = vec(1.62, 1.50, 1.33)
 DARK = vec(0.90, 0.84, 0.76)
-LIME = vec(1.75, 1.70, 1.62)
+LIME = vec(0.82, 0.82, 0.92)
 
 
 class Carpenter:
@@ -24,9 +24,9 @@ class Carpenter:
     def brace(self, s, a, b, wide=0.16, deep=0.13, base=OLD, d=0.0):
         self.k.beam(s.at(*a, d), s.at(*b, d), wide, deep, base, up=s.out, chip=0.01, spread=0.16, ends=False)
 
-    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True, cross=()):
+    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True):
         """A wall of oak and plaster. A window is (middle, foot, width, height, kind). `mid` is the height
-        of a rail and `braces` are (u0, y0, u1, y1). `cross` are panels (u0, u1) under the rail with a saltire."""
+        of a rail and `braces` are (u0, y0, u1, y1)."""
         k = self.k
         holes = [(c - w / 2, c + w / 2, f, f + h) for c, f, w, h, _ in windows]
         self.mason.wall(k.plaster, s, u, y, holes, 0.62, d=-0.055, base=lime, top=y[1], seed=seed, shift=(seed * 0.37 % 1, seed * 0.61 % 1))
@@ -62,12 +62,8 @@ class Carpenter:
             free = [u[0]] + [e for h in sorted(holes) if h[2] < mid < h[3] for e in h[:2]] + [u[1]]
             for a, b in zip(free[::2], free[1::2]):
                 self.rail(s, (a, b), mid, 0.15, 0.15, base, -0.004)
-        for a, b, c, d in braces:
-            self.brace(s, (a, b), (c, d), base=base, d=-0.012)
-        for a, b in cross:
-            lo, hi = y[0] + 0.2, (mid or y[1]) - 0.07
-            self.brace(s, (a, lo), (b, hi), 0.12, 0.11, base, -0.014)
-            self.brace(s, (b, lo), (a, hi), 0.12, 0.11, base, -0.022)
+        for i, (a, b, c, d) in enumerate(braces):
+            self.brace(s, (a, b), (c, d), base=base, d=-0.012 - 0.008 * (i % 2))
         for c, f, w, h, kind in windows:
             self.window(s, c, f, w, h, kind, base)
 
@@ -152,9 +148,9 @@ class Carpenter:
 
     # Roofs.
 
-    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None, m=None):
+    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None):
         """Tiles from the eaves `a`-`b` up to `d`-`c`. In `verge` the ends that show their edge: "l", "r"."""
-        k, m = self.k, m or self.k.tile
+        k, m = self.k, self.k.tile
         a, b, c, d = (np.asarray(q, float) for q in (a, b, c, d))
         nu, nv = max(2, ceil(np.linalg.norm(b - a) / step)), max(2, ceil(np.linalg.norm(d - a) / step))
         up = np.cross(b - a, d - a)
@@ -189,6 +185,22 @@ class Carpenter:
         for i in range(nu):
             p, q = grid[i, 0], grid[i + 1, 0]
             m.face([p, q, q + low, p + low], np.cross(along, up) if np.cross(along, up) @ rise < 0 else -np.cross(along, up), [(uv(p)[0], 0), (uv(q)[0], 0), (uv(q)[0], thick), (uv(p)[0], thick)], tones=[0.7] * 4)
+        # The lowest row lies in rolls, and they make the edge of the roof uneven.
+        wide = np.linalg.norm(b - a)
+        for x in np.arange(0.12, wide - 0.05, 0.24):
+            i = min(int(x / wide * nu), nu - 1)
+            t = x / wide * nu - i
+            e = grid[i, 0] * (1 - t) + grid[i + 1, 0] * t
+            k.tint(m, np.asarray(base, float) * 0.95, 0.12)
+            turn = np.linspace(0, pi, 4)
+            out = k.r.uniform(0.03, 0.09)
+            near = [e - rise * out + along * 0.062 * cos(w) + up * (0.075 * sin(w) + 0.004) for w in turn]
+            far = [p + rise * (0.62 + out) - up * 0.03 for p in near]
+            for j in range(3):
+                w = (turn[j] + turn[j + 1]) / 2
+                m.face([near[j], near[j + 1], far[j + 1], far[j]], along * cos(w) + up * sin(w), [(j * 0.07, 0), (j * 0.07 + 0.07, 0), (j * 0.07 + 0.07, -0.6), (j * 0.07, -0.6)],
+                       [along * cos(turn[c]) + up * sin(turn[c]) for c in (j, j + 1, j + 1, j)])
+            m.face(near, -rise, [(0.07 * j, 0.0) for j in range(4)], tones=[0.5] * 4)
         for end, i, way in (("l", 0, -along), ("r", nu, along)):
             if end in verge:
                 for j in range(nv):
@@ -199,22 +211,22 @@ class Carpenter:
             for i in range(nu):
                 k.oak.quad(grid[i, 0] + low, grid[i + 1, 0] + low, grid[i + 1, nv] + low, grid[i, nv] + low, normal=-up)
         # Tiles that have slipped or been laid anew.
-        for _ in range(int(nu * nv * 0.18)):
+        for _ in range(int(nu * nv * 0.05)):
             s, t = k.r.uniform(0.04, 0.96), k.r.uniform(0.05, 0.9)
             i, j = min(int(s * nu), nu - 1), min(int(t * nv), nv - 1)
             p = grid[i, j] + up * 0.03
             x, y = unit(along + rise * k.r.uniform(-0.16, 0.16)), rise
-            k.tint(m, vec(1, 0.96, 0.92) * k.r.choice([0.72, 0.9, 1.12]), 0.14)
+            k.tint(m, vec(1, 0.96, 0.92) * k.r.choice([0.86, 0.95, 1.08]), 0.08)
             w, h = 0.1, 0.3
             q = [p - x * w, p + x * w, p + x * w + y * h, p - x * w + y * h]
             m.face(q, up, [(-w, 0), (w, 0), (w, -h), (-w, -h)])
             m.face([q[0], q[1], q[1] - up * 0.05, q[0] - up * 0.05], -rise, [(-w, 0), (w, 0), (w, 0.05), (-w, 0.05)], tones=[0.6] * 4)
         return grid
 
-    def ridge(self, a, b, r=0.15, base=(0.95, 0.90, 0.86), sag=0.08, m=None):
+    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08):
         """Half round tiles over a ridge or a hip."""
         k = self.k
-        m = m or k.tile
+        m = k.tile
         a, b = np.asarray(a, float), np.asarray(b, float)
         long = np.linalg.norm(b - a)
         axis = (b - a) / long
@@ -227,8 +239,9 @@ class Carpenter:
             to = min(at + k.r.uniform(0.36, 0.43), long)
             k.tint(m, base, 0.18)
             turn = np.linspace(0.02, pi - 0.02, 6)
-            p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * (r * 1.0 * sin(t) - 0.05) for t in turn]
-            q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * (r * 0.88 * sin(t) - 0.05) for t in turn]
+            # They sit down over the edge, so that no sky is seen under them.
+            p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * r * (1.36 * sin(t) - 0.96) for t in turn]
+            q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * r * (1.24 * sin(t) - 0.92) for t in turn]
             for i in range(5):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],

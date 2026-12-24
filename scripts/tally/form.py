@@ -15,6 +15,7 @@ import square  # noqa: E402
 from kit import Kit  # noqa: E402
 
 
+DIM = 0.1
 PIVOT = (square.PIVOT[0] - square.PLACE[0], square.PIVOT[1], square.PIVOT[2] - square.PLACE[1])
 
 
@@ -34,7 +35,12 @@ def swinging():
 
 
 def arrays(k):
-    return {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}
+    meshes = {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}
+    for name in {"plain", "hide", "clay"} & set(meshes):
+        # A corner has its colour in 255 steps up to 4. Dark hides need finer ones, so their material
+        # is dark and the corners are light.
+        meshes[name]["c"][:, :3] /= DIM
+    return meshes
 
 
 if __name__ == "__main__":

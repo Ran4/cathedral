@@ -40,11 +40,12 @@ VIEWS = {
     "wide": ((-213.2, 45.5), (180.0, 13.0), 52),
     "near": ((-214.6, 56.5), (180.0, 20.0), 70),
     "square": ((-207.0, 32.0), (170.0, 7.0), 60),
-    "tallage": ((-215.6, 23.6), (187.0, 4.0), 48),
-    "balance": ((-216.5, 33.5), (190.0, 8.0), 60),
-    "booth": ((-212.0, 28.0), (222.0, 3.0), 55),
-    "goods": ((-215.0, 27.0), (133.0, -4.0), 55),
-    "oxen": ((-216.8, 37.8), (52.0, -4.0), 45),
+    "tallage": ((-225.4, 26.4), (178.0, 5.0), 50),
+    "street": ((-215.6, 23.6), (182.0, 5.0), 55),
+    "balance": ((-225.6, 35.6), (184.0, 3.0), 62),
+    "booth": ((-224.9, 31.0), (225.0, 4.0), 55),
+    "goods": ((-225.6, 27.4), (150.0, -4.0), 55),
+    "oxen": ((-226.6, 35.2), (-42.0, -5.0), 50),
     "west": ((-213.5, 101.0), (0.0, 8.0), 60),
     "d03": ((-213.5, 96.0), (0.0, 6.0), 70),
     "cut": ((-213.5, 179.0), (0.0, 4.0), 55),
@@ -172,22 +173,23 @@ def mesh(name, p, n, uv, c, i, m):
 T = ROOT / "assets/textures"
 RAW = Path(OPT["tex"] or OUT.parent / "tex")
 city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
-    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65), slate=(0.72, 0.75, 0.78),
+    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
 # As in tally.rs.
-STONE = (0.60, 0.58, 0.57)
+STONE = (0.62, 0.60, 0.57)
 own = dict(
-    wall=material("wall", STONE, RAW / "sluice_stone.png", RAW / "sluice_stone_relief.png"),
-    cut=material("cut", STONE, RAW / "sluice_block.png"),
+    wall=material("wall", STONE, T / "ombreval_limestone.png"),
+    cut=material("cut", STONE, RAW / "coswald_stone.png", RAW / "coswald_stone_relief.png"),
     oak=material("oak", (0.78, 0.82, 0.90), RAW / "coswald_oak.png", RAW / "coswald_oak_relief.png"),
-    tile=material("tile", (0.62, 0.72, 0.82), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
-    slate=city["slate"], plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
+    tile=material("tile", (0.46, 0.56, 0.66), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
+    plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
-    dark=material("dark", (0.08, 0.07, 0.06)), plain=material("plain", (1.0, 1.0, 1.0), rough=0.75),
+    dark=material("dark", (0.08, 0.07, 0.06)), plain=material("plain", (0.1, 0.1, 0.1), rough=0.75),
+    hide=material("hide", (0.1, 0.1, 0.1), T / "tally_hide.png", rough=0.85), clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
 )
 # Where the arm of the balance hangs.
-PIVOT = np.float32((-0.4, 4.55, -32.5))
+PIVOT = np.float32((-11.5, 3.28, -30.9))
 
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
 LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])

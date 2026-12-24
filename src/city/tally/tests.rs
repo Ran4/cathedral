@@ -141,13 +141,13 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        let flat = ["rope", "iron", "dark", "glow"];
+        let flat = ["rope", "iron", "dark", "glow", "plain"];
         if !flat.contains(&name.strip_prefix(SWINGS).unwrap_or(name)) {
             shadows += mesh.indices.len() / 3;
         }
     }
     println!("TALLY triangles={faces} shadows={shadows}");
-    assert!((50_000..130_000).contains(&faces), "{faces} triangles");
+    assert!((80_000..160_000).contains(&faces), "{faces} triangles");
 }
 
 #[test]
@@ -177,7 +177,7 @@ const CART: [[f32; 2]; 12] = [
 const WHEELS_M: f32 = 1.232;
 
 /// Every way under the bridge is as open as when the streets were baked: the links in their whole
-/// breadth, the room round the three posts, the places of the crowd, the lamps and the cart.
+/// breadth, the room round the three posts and by the hoist, the places of the crowd and the cart.
 #[test]
 fn everybody_walks_and_stands_where_they_did() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < HEAD_M).collect();
@@ -236,6 +236,11 @@ fn everybody_walks_and_stands_where_they_did() {
                 }
             }
             assert!(spots.iter().all(|&spot| away(&solid.ring, spot) > 1.0));
+            // Where the two tenders of the pawnshop's hoist stand (`rooms.json`).
+            for tender in [vec2(-198.0, 38.0), vec2(-198.5, 41.0)] {
+                let off = away(&solid.ring, tender);
+                assert!(off > 2.5, "{city}: {:?} {off} from {tender}", solid.ring);
+            }
             for way in CART.windows(2) {
                 let off = beside(&solid.ring, [way[0].into(), way[1].into()]);
                 assert!(
@@ -371,8 +376,13 @@ fn nothing_low_is_only_a_picture() {
     let loose = |all: &[Solid]| {
         let mut loose = Vec::new();
         for Batch { name, mesh, .. } in &pack.batches {
+            let hangs = if name.starts_with(SWINGS) {
+                PIVOT
+            } else {
+                Vec3::ZERO
+            };
             for &corner in &mesh.positions {
-                let at = Vec3::from(corner) + vec3(PLACE.x, 0.0, PLACE.y);
+                let at = Vec3::from(corner) + hangs + vec3(PLACE.x, 0.0, PLACE.y);
                 let stopped = |solid: &Solid| {
                     solid.low - 0.3 < at.y
                         && at.y < solid.high + 0.3

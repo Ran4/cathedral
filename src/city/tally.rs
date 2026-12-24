@@ -41,8 +41,8 @@ const PLACE: Vec2 = vec2(-213.5, 73.5);
 /// south and to the north, and on the ridge between, in metres over the street.
 const ROOFS: [([f32; 4], [f32; 2]); 3] = [
     // Over the arches, then the two halves of the tower.
-    ([-233.2, 68.15, -204.9, 75.2], [13.6, 16.7]),
-    ([-205.6, 66.4, -198.7, 79.9], [17.3, 20.2]),
+    ([-233.2, 68.15, -204.9, 75.2], [14.5, 17.7]),
+    ([-205.6, 66.4, -198.7, 79.9], [18.9, 21.8]),
     ([-199.4, 65.7, -191.4, 80.5], [15.4, 18.4]),
 ];
 /// Where the tower stands before the toll-house: the posts and the hood of its arcade stop there.
@@ -52,22 +52,23 @@ const LOFTS_Z: [f32; 2] = [49.4, 69.2];
 const LOFTS_Y: f32 = 4.0;
 /// The mouths of the chimneys, from [`PLACE`].
 const CHIMNEYS: [Vec3; 3] = [
-    vec3(-14.6, 19.0, -1.475),
-    vec3(3.4, 18.8, -2.125),
-    vec3(13.8, 21.9, 3.8),
+    vec3(-14.6, 20.0, -1.475),
+    vec3(3.4, 19.8, -2.125),
+    vec3(13.8, 23.5, 3.8),
 ];
 /// The lanterns that give light: in the hall under the tower, in the house of the balance, and on
 /// the corner of the lofts. How bright each is, in lumens.
 const LANTERNS: [(Vec3, f32); 3] = [
     (vec3(12.0, 2.55, 0.1), 900_000.0),
-    (vec3(7.0, 1.85, -40.15), 500_000.0),
+    (vec3(-6.7, 1.85, -38.6), 500_000.0),
     (vec3(-16.45, 3.85, -5.3), 700_000.0),
 ];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
-/// The balance of the plan stands in the way over the square. This one is a few steps from there,
-/// and its arm hangs here, from [`PLACE`]. It still swings for what is weighed at the old place.
+/// The balance of the plan stands in the middle of the street. This one is a dozen steps from
+/// there, on the open ground before the warehouse, and its arm hangs here, from [`PLACE`]. It
+/// still swings for what is weighed at the old place.
 const BALANCE: Vec3 = vec3(-214.2, 0.0, 45.5);
-const PIVOT: Vec3 = vec3(-0.4, 4.55, -32.5);
+const PIVOT: Vec3 = vec3(-11.5, 3.28, -30.9);
 /// What the names of the parts that swing begin with.
 const SWINGS: &str = "a_";
 /// Small things are gone where the haze has them.
@@ -223,14 +224,14 @@ pub(super) fn spawn(
             })
         };
     // `scripts/tally/look.py` has the same tints.
-    let stone = [0.60, 0.58, 0.57];
-    let wall = own(
-        "textures/sluice_stone.ktx2",
-        Some("textures/sluice_stone_relief.ktx2"),
+    let stone = [0.62, 0.60, 0.57];
+    let wall = own("textures/ombreval_limestone.png", None, stone, 0.2);
+    let cut = own(
+        "textures/coswald_stone.ktx2",
+        Some("textures/coswald_stone_relief.ktx2"),
         stone,
         0.2,
     );
-    let cut = own("textures/sluice_block.ktx2", None, stone, 0.2);
     let oak = own(
         "textures/coswald_oak.ktx2",
         Some("textures/coswald_oak_relief.ktx2"),
@@ -241,7 +242,7 @@ pub(super) fn spawn(
     let tile = own(
         "textures/coswald_tile.ktx2",
         Some("textures/coswald_tile_relief.ktx2"),
-        [0.62, 0.72, 0.82],
+        [0.46, 0.56, 0.66],
         0.1,
     );
     let dark = materials.add(StandardMaterial {
@@ -250,12 +251,19 @@ pub(super) fn spawn(
         reflectance: 0.0,
         ..default()
     });
-    // Hides, horn and burnt clay: the colour is in the corners.
-    let plain = materials.add(StandardMaterial {
-        perceptual_roughness: 0.75,
-        reflectance: 0.25,
-        ..default()
-    });
+    // Hides, horn and burnt clay: the colour is in the corners, ten times as light (`form.py`).
+    let mut dim = |face: Option<&'static str>| {
+        materials.add(StandardMaterial {
+            base_color: Color::linear_rgb(0.1, 0.1, 0.1),
+            base_color_texture: face.map(|path| load_repeating_texture(assets, path)),
+            perceptual_roughness: 0.85,
+            reflectance: 0.2,
+            ..default()
+        })
+    };
+    let hide = dim(Some("textures/tally_hide.png"));
+    let clay = dim(Some("textures/coswald_stone.ktx2"));
+    let plain = dim(None);
     let level = level(trial);
     let balance = commands
         .spawn(trade_props::balance(
@@ -283,8 +291,9 @@ pub(super) fn spawn(
             "oak" => (&oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&tile, "Tally Bridge tiles", true, true),
-            "slate" => (&city.slate, "Tallage slates", true, true),
-            "plain" => (&plain, "Tallage oxen and jars", true, false),
+            "hide" => (&hide, "Tallage oxen", true, false),
+            "clay" => (&clay, "Tallage jars", true, false),
+            "plain" => (&plain, "Tallage horns", false, false),
             "sack" => (&city.linen, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),

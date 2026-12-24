@@ -111,7 +111,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=7.2, cut=2.4, oak=2.0, plaster=5.0, tile=2.4, slate=3.2, rope=0.6, sack=2.0, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0)
+    TILES = dict(wall=5.0, cut=3.0, oak=1.3, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0, hide=0.7, clay=0.9)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
@@ -430,7 +430,7 @@ class Kit:
 
     def wheel(self, f, r, base, spokes=10, thick=0.07):
         """A cart wheel in the plane z = 0 of a frame."""
-        n = 20
+        n = 32
         for k in range(n):
             a, b = 2 * pi * k / n, 2 * pi * (k + 1) / n
             p, q = f.at(r * cos(a), r * sin(a), 0), f.at(r * cos(b), r * sin(b), 0)
@@ -439,7 +439,7 @@ class Kit:
             self.beam(p * tyre + f.o * (1 - tyre), q * tyre + f.o * (1 - tyre), 0.014, thick, (1.5, 1.2, 1.0), up=f.z, chip=0, m=self.iron, ends=False)
         for k in range(spokes):
             a = 2 * pi * (k + 0.3) / spokes
-            self.beam(f.at(0.08 * cos(a), 0.08 * sin(a), 0), f.at((r - 0.04) * cos(a), (r - 0.04) * sin(a), 0), 0.055, 0.045, base, up=f.z, chip=0, ends=False)
+            self.beam(f.at(0.08 * cos(a), 0.08 * sin(a), 0), f.at((r - 0.04) * cos(a), (r - 0.04) * sin(a), 0), 0.055, 0.045, np.asarray(base) * 1.35, up=f.z, chip=0, ends=False)
         self.pole(f.at(0, 0, -0.16), f.at(0, 0, 0.16), 0.105, np.asarray(base) * 0.9, n=10, thin=1.0)
 
     def pulley(self, f, r, base=(0.62, 0.55, 0.47)):
@@ -502,15 +502,15 @@ def stains(points, top=None, foot=None, seed=3):
     streaks that run down from a ledge."""
     p = np.atleast_2d(points)
     cloud = noise(p / 2.6, seed) * 0.6 + noise(p / 0.9, seed + 1) * 0.4
-    tone = 0.93 + 0.15 * cloud
+    tone = 0.92 + 0.24 * cloud
     if top is not None:
         fall = np.maximum(top - p[:, 1], 0)
         streak = noise(p * (1.9, 0.10, 1.9), seed + 2) * 0.6 + noise(p * (4.6, 0.16, 4.6), seed + 3) * 0.4
         long = 1.0 + 2.6 * np.clip(streak + 0.25, 0, 1)
-        tone *= 1 - 0.50 * np.exp(-fall / long) * np.clip(0.55 + streak, 0.15, 1)
+        tone *= 1 - 0.74 * np.exp(-fall / long) * np.clip(0.55 + streak, 0.15, 1)
     if foot is not None:
         rise = np.maximum(p[:, 1] - foot, 0)
-        tone *= 1 - 0.38 * np.exp(-rise / 0.9) * np.clip(0.75 + 0.6 * cloud, 0.2, 1)
+        tone *= 1 - 0.55 * np.exp(-rise / 1.2) * np.clip(0.75 + 0.6 * cloud, 0.2, 1)
     return np.clip(tone, 0.25, 1.25)
 
 
@@ -538,7 +538,7 @@ class Mason:
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c])
 
-    def wall(self, m, s, u, y, holes=(), step=0.75, **more):
+    def wall(self, m, s, u, y, holes=(), step=0.6, **more):
         """A wall from `u[0]` to `u[1]` with square holes (u0, u1, y0, y1) in it."""
         us = sorted({*spread(*u, step), *(e for h in holes for e in h[:2] if u[0] < e < u[1])})
         ys = sorted({*spread(*y, step), *(e for h in holes for e in h[2:4] if y[0] < e < y[1])})
@@ -601,14 +601,6 @@ class Mason:
             for j in range(len(ds) - 1):
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 m.face([grid[a, b] for a, b in c], into[i] + into[i + 1], [(ds[b], -run[a]) for a, b in c], [into[a] for a, b in c], [tone[a, b] for a, b in c])
-
-    def proud(self, s, us, ys, count, base, keep=lambda u, y: True, m=None, size=(0.25, 0.6), high=(0.16, 0.3)):
-        """Odd stones that stand out a finger's breadth from a wall."""
-        k = self.k
-        for _ in range(count):
-            u, y, w, h = k.r.uniform(*us), k.r.uniform(*ys), k.r.uniform(*size), k.r.uniform(*high)
-            if keep(u, y) and keep(u + w, y) and keep(u, y + h) and keep(u + w, y + h):
-                k.block(s.frame(u, y, 0), (0, w), (0, h), (-0.03, k.r.uniform(0.012, 0.045)), base, 0.012, m=m, skip="b")
 
     def quoins(self, s, u, y, way, base, long=(0.55, 0.32), high=0.34, d=0.03, back=None):
         """Dressed stones up a corner, long and short in turn. `way` is 1 if the wall goes on along `u`."""

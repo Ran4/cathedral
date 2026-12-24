@@ -23,13 +23,13 @@ WEST = Arch(-13.15, SPRING, 5.55, RISE)
 MIDDLE = Arch(1.675, SPRING, 5.875, RISE)
 STONE_TOP = 10.42
 FLOOR = 10.68
-PLATE = 13.75
+PLATE = 14.6
 JETTY = 0.95
-RIDGE = 16.75
+RIDGE = 17.7
 # The stone of the walls and of what is cut, against their pictures.
-WALL = vec(2.05, 1.86, 1.56)
-CUT = vec(1.72, 1.56, 1.32)
-PALE = vec(2.1, 1.92, 1.64)
+WALL = vec(1.10, 0.96, 0.76)
+CUT = vec(0.72, 0.63, 0.54)
+PALE = vec(0.82, 0.73, 0.62)
 RED = vec(0.62, 0.27, 0.17)
 
 S = Side((0, 0, SOUTH), (1, 0, 0), (0, 0, -1))
@@ -51,24 +51,23 @@ def arches(k, mason):
     for s, seed in ((S, 3), (N, 5)):
         for arch in (WEST, MIDDLE):
             mason.over_arch(k.wall, s, arch, STONE_TOP, 0.55, base=WALL, seed=seed)
-            # Two orders of cut stones and a thin hood over them. The inner one lies back in the wall.
-            mason.ring(s, arch, (0.27, 0.80), (-0.35, 0.07), 31, CUT, spread=0.17)
-            mason.ring(s, arch, (0.0, 0.31), (-0.75, -0.16), 27, CUT * 0.92, spread=0.15)
-            mason.ring(s, arch, (0.80, 0.93), (-0.05, 0.15), 23, CUT * 0.86, uneven=0.006, spread=0.1)
+            # Three orders of cut stones, each farther back in the wall, and a thin hood over them.
+            mason.ring(s, arch, (0.42, 0.80), (-0.30, 0.07), 45, CUT, spread=0.17)
+            mason.ring(s, arch, (0.20, 0.46), (-0.45, -0.07), 45, CUT * 0.88, spread=0.15)
+            mason.ring(s, arch, (0.0, 0.24), (-0.75, -0.21), 41, CUT * 0.76, spread=0.15)
+            mason.ring(s, arch, (0.80, 0.93), (-0.05, 0.15), 31, CUT * 0.86, uneven=0.006, spread=0.1)
         # Between the arches, over the pier, and in the corners at both ends.
         left, right = WEST.u + WEST.a + 0.55, MIDDLE.u - MIDDLE.a - 0.55
         mason.wall(k.wall, s, (left, right), (SPRING - 0.4, STONE_TOP), base=WALL, top=STONE_TOP, seed=seed)
         mason.wall(k.wall, s, (WAREHOUSE - 0.1, WEST.u - WEST.a - 0.55), (SPRING - 0.4, STONE_TOP), base=WALL, top=STONE_TOP, seed=seed)
         mason.wall(k.wall, s, (MIDDLE.u + MIDDLE.a + 0.55, TOWER + 0.1), (SPRING - 0.4, STONE_TOP), base=WALL, top=STONE_TOP, seed=seed)
-        clear = lambda u, y: not any(a.holds(u, y, 1.0) for a in (WEST, MIDDLE)) and abs(u - sum(PIER) / 2) > 0.75
-        mason.proud(s, (WAREHOUSE + 0.2, TOWER - 0.7), (6.0, STONE_TOP - 0.5), 60, CUT * 0.95, clear)
         # The string that the timber lies on, over a row of small brackets.
         mason.ledge(s, (WAREHOUSE - 0.1, TOWER), STONE_TOP - 0.20, 0.20, 0.17, CUT * 0.9)
         for u in np.arange(WAREHOUSE + 0.5, TOWER - 0.2, 0.92):
             k.block(s.frame(u, STONE_TOP - 0.46, 0), (-0.11, 0.11), (0, 0.26), (-0.04, 0.13), CUT * 0.84, 0.03, skip="bu")
         shields(k, s)
     for arch in (WEST, MIDDLE):
-        mason.barrel(k.wall, S, arch, (0.0, SOUTH - NORTH), 26, 0.13, base=WALL * 0.86)
+        mason.barrel(k.wall, S, arch, (0.0, SOUTH - NORTH), 26, 0.13, base=WALL * 0.48)
         for turn in (0, pi):
             # What the arch comes down on, at the houses: a flat pier, or stones that stand out of the wall.
             u, _ = arch.at(turn)
@@ -166,20 +165,24 @@ def shields(k, s):
 def storey(k, wood):
     """The room over the arches, where the clerks go between the two houses."""
     ends = (WAREHOUSE - 0.6, TOWER + 0.05)
-    big = lambda u, kind: (u, 11.72, 1.75, 1.45, kind)
-    little = lambda u, kind="lattice": (u, 12.05, 0.72, 0.74, kind)
+    big = lambda u, kind: (u, 11.82, 1.75, 1.65, kind)
+    little = lambda u, kind="lattice": (u, 12.45, 0.72, 0.78, kind)
     south = [big(5.9, "open"), little(2.75), little(-0.35, "bars"), big(-3.0, "half"), big(-11.9, "open"), little(-16.3)]
     north = [big(-15.2, "open"), little(-11.0), big(-5.9, "half"), little(-2.2, "bars"), big(3.6, "open"), little(6.9)]
-    for s, windows, seed, pairs in ((S, south, 21, ((-8.3, -7.1), (-14.9, -13.9), (0.9, 1.9))), (N, north, 25, ((-9.0, -7.9), (0.0, 1.1), (-18.1, -17.2)))):
+    for s, windows, seed, pairs in ((S, south, 21, ((-8.6, -7.3), (-14.9, -13.6), (0.5, 1.8))), (N, north, 25, ((-9.5, -8.2), (-0.6, 0.7), (-18.4, -17.1)))):
         wood.jetty(s, ends, STONE_TOP, JETTY, 0.92, base=OLD * 0.9, drop=0.95)
         face = s.moved(JETTY)
         braces = [(ends[0] + 0.35, FLOOR + 0.2, ends[0] + 1.5, PLATE - 0.2), (ends[1] - 0.35, FLOOR + 0.2, ends[1] - 1.3, PLATE - 0.2)]
-        braces += [(a, FLOOR + 1.0, a + 1.1, PLATE - 0.2) for a in ((-10.0, 7.9) if s is S else (-13.2, 1.4))]
-        wood.framed(face, ends, (FLOOR, PLATE), windows, 1.02, mid=FLOOR + 0.96, braces=braces, seed=seed, cross=pairs, lime=LIME * 0.92)
+        braces += [(a, FLOOR + 1.0, a + 1.1, PLATE - 0.2) for a in ((-10.4, 3.7) if s is S else (-13.2, 1.2))]
+        # A saltire in some of the panels, over the boards.
+        braces += [b for u0, u1 in pairs for b in ((u0, FLOOR + 1.05, u1, PLATE - 0.2), (u1, FLOOR + 1.05, u0, PLATE - 0.2))]
+        # What closes the floor over the wall, where the joists go in.
+        k.plain(k.oak, s.frame(), ends, (STONE_TOP - 0.02, FLOOR + 0.2), (-0.30, -0.06), DARK * 0.7, skip="lrbu", grain=0)
+        wood.framed(face, ends, (FLOOR, PLATE), windows, 1.02, mid=FLOOR + 0.96, braces=braces, seed=seed, lime=LIME)
         # A low band of boards along the foot, that the old pictures have, and a rail to lean on.
         wood.rail(face, ends, FLOOR + 0.02, 0.26, 0.20, OLD * 0.92, 0.12)
-        for u in np.arange(ends[0] + 0.3, ends[1], 0.46):
-            wood.stud(face, u, (FLOOR + 0.12, FLOOR + 0.92), 0.10, 0.09, OLD * 0.95, 0.045, chip=0)
+        for u in np.arange(ends[0] + 0.12, ends[1] - 0.1, 0.235):
+            k.plain(k.oak, face.frame(u, FLOOR + 0.12, 0), (-0.112, 0.112), (0, 0.80), (0.0, 0.06 + k.r.uniform(0, 0.02)), OLD * 0.62, spread=0.24, skip="bud")
         wood.rail(face, ends, FLOOR + 0.97, 0.13, 0.20, OLD, 0.09)
 
 
@@ -221,7 +224,7 @@ T_SPLIT = 14.2
 HALL = (-3.2, 3.45)
 PASSAGE = 14.8
 HEAD = 3.75
-STONE_EAVE = 17.35
+STONE_EAVE = 18.9
 OAK_FOOT, OAK_EAVE = 11.7, 15.5
 
 
@@ -240,8 +243,8 @@ def tower(k, mason, wood):
     pass_arch = Arch((PASSAGE + TOLL) / 2, 2.55, (TOLL - PASSAGE) / 2, 1.0)
     hall_arch = Arch(sum(HALL) / 2, 2.35, (HALL[1] - HALL[0]) / 2, 0.85)
     slits = {
-        "s": [(11.2, 8.0, 0.34, 1.05), (9.9, 12.6, 0.34, 0.95), (12.6, 14.3, 0.62, 0.95), (17.4, 5.2, 0.62, 0.9), (17.2, 8.5, 0.95, 1.2)],
-        "n": [(11.0, 6.3, 0.62, 0.95), (12.7, 10.2, 0.34, 1.05), (10.2, 14.2, 0.62, 0.95), (17.3, 5.6, 0.62, 0.9), (16.4, 8.8, 0.34, 1.0), (18.6, 8.8, 0.34, 1.0)],
+        "s": [(10.7, 16.5, 0.62, 0.95), (11.2, 8.0, 0.34, 1.05), (9.9, 12.6, 0.34, 0.95), (12.6, 14.3, 0.62, 0.95), (17.4, 5.2, 0.62, 0.9), (17.2, 8.5, 0.95, 1.2)],
+        "n": [(12.3, 16.6, 0.62, 0.95), (11.0, 6.3, 0.62, 0.95), (12.7, 10.2, 0.34, 1.05), (10.2, 14.2, 0.62, 0.95), (17.3, 5.6, 0.62, 0.9), (16.4, 8.8, 0.34, 1.0), (18.6, 8.8, 0.34, 1.0)],
         "w": [(-5.0, 6.7, 0.34, 1.05), (2.9, 7.6, 0.62, 0.95), (3.9, 12.4, 0.34, 0.95), (-5.6, 13.2, 0.34, 0.9)],
     }
     for s, key, seed in ((south, "s", 41), (north, "n", 43)):
@@ -258,9 +261,6 @@ def tower(k, mason, wood):
                 bars(k, s, u, y, w, h)
         mason.quoins(s, TOWER, (0.0, STONE_EAVE - 0.3), 1, CUT * 0.98)
         mason.quoins(s, PASSAGE, (0.0, 2.55), -1, CUT * 0.86)
-        clear = lambda u, y: not any(h[0] - 0.5 < u < h[1] + 0.5 and h[2] - 0.5 < y < h[3] + 0.5 for h in [*holes, *blocked]) and not (u > PASSAGE - 0.3 and y < 4.4)
-        mason.proud(s, (TOWER + 0.7, T_SPLIT - 0.3), (0.6, STONE_EAVE - 0.6), 46, CUT * 0.95, clear)
-        mason.proud(s, (T_SPLIT, TOLL), (4.2, OAK_FOOT - 1.2), 20, CUT * 0.95, clear)
         mason.ledge(s, (TOWER - 0.10, T_SPLIT + 0.1), STONE_EAVE - 0.22, 0.22, 0.14, CUT * 0.86)
         mason.ledge(s, (TOWER - 0.06, TOLL + 0.3), 4.55, 0.16, 0.09, CUT * 0.84)
     # The side towards the arch. The bridge hides the middle of it.
@@ -286,7 +286,7 @@ def tower(k, mason, wood):
     # The storey of oak, out over the street on three sides.
     out = 0.62
     for s, u, key in ((south, (T_SPLIT - 0.1, TOLL + 0.9), "s"), (north, (T_SPLIT - 0.1, TOLL + 0.9), "n")):
-        wood.jetty(s, u, OAK_FOOT, out, 0.95, base=OLD * 0.9, drop=1.05)
+        wood.jetty(s, (u[0], TOLL + 0.38), OAK_FOOT, out, 0.95, base=OLD * 0.9, drop=1.05)
         face = s.moved(out)
         windows = [(16.5, 13.0, 1.15, 1.25, "half"), (19.3, 13.1, 0.72, 0.9, "lattice")] if key == "s" else [(17.6, 13.0, 1.3, 1.25, "open")]
         wood.framed(face, u, (OAK_FOOT + 0.24, OAK_EAVE), windows, 0.92, mid=12.85, braces=[(u[0] + 0.3, 12.95, u[0] + 1.3, 15.2), (u[1] - 0.3, 12.95, u[1] - 1.1, 15.2)], seed=51 if key == "s" else 53, lime=LIME * 0.95)
@@ -514,7 +514,7 @@ def hoist(k, mason, wood, s, u, foot, eave):
     low = 8.0
     k.rope([tip.at(0, -0.25, 0), s.at(mid, low + 1.25, reach - 0.35)], 0.024)
     k.rope([tip.at(0, -0.1, -0.16), s.at(mid, 12.9, out + 0.1)], 0.02, slack=0.12)
-    bale(k, s.frame(mid, low, reach - 0.35), (0.95, 0.9, 0.75))
+    bale(k, s.frame(mid, low + 0.2, reach - 0.35), (0.72, 0.70, 0.60), (0.42, 0.30, 0.19))
 
 
 def bale(k, f, size, base=(0.62, 0.52, 0.38), hang=True):

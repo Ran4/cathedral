@@ -65,7 +65,8 @@ def shade(meshes, n):
             c, s = np.cos(turn[k]), np.sin(turn[k])
             x, z = x * c + z * s, z * c - x * s
             way = fan[:, :1] * x + fan[:, 1:2] * up + fan[:, 2:] * z
-            start = Vector(p + up * 0.012)
+            # Plaster lies behind its timbers. Shade right beside them would make each panel look round.
+            start = Vector(p + up * (0.16 if name == "plaster" else 0.012))
             dark = 0.0
             for d in way:
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
