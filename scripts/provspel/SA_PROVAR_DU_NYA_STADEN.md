@@ -8,7 +8,7 @@ Vilken version det är, och när den lades in, står på första raden i termina
 bash /home/ran/tmp/cathedralbevy/provspel/spela.sh
 ```
 
-Dagens stad med samma program, för jämförelse:
+Den platta staden med samma program, för jämförelse:
 
 ```sh
 bash /home/ran/tmp/cathedralbevy/provspel/spela.sh platt
@@ -17,6 +17,18 @@ bash /home/ran/tmp/cathedralbevy/provspel/spela.sh platt
 Det är det vanliga spelet med ljud, mikrofon, röster och riktiga svar, så det kostar som vanligt. Inget behöver byggas. Avsluta med Ctrl+C i terminalen, eller stäng fönstret som du brukar, men **vänta omkring 15 sekunder efter att staden syns**. Stänger du direkt kan grafikdrivrutinen krascha och ge ett felmeddelande.
 
 **Dina egna sparningar, loggar och inställningar ändras inte.** Provspelet har egna i `/home/ran/tmp/cathedralbevy/provspel/arbete`. Inställningarna är en kopia av dina, med den nya staden vald. Nycklarna läser spelet ur din vanliga fil, och de kopieras aldrig.
+
+## Ditt vanliga spel
+
+**Ditt vanliga spel öppnar också den nya staden**, från och med den här versionen. Den platta startar du så här, i `/home/ran/src/rust/cathedralbevy`:
+
+```sh
+CATHEDRAL_CITY=level cargo run --release
+```
+
+Vill du alltid ha den platta, skriv raden `city: "level",` i din `config.ron`.
+
+**Dina gamla sparningar finns kvar, men de hör till den platta staden.** Därför hittar F9 och Esc-menyn dem inte i den nya. Spelet säger då hur du startar den stad där de ligger.
 
 ## Åtta ställen, i ordning
 
@@ -51,11 +63,10 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 
 ## Det som inte är klart
 
-- **Kvällen och natten är för mörka.** Från omkring klockan 20 är marken svart och trapporna syns inte. Mark i djup skugga är också nästan svart, även mitt på dagen. Ett ljusare ljus är klart och kommer i nästa version, i båda städerna.
 - **Folk har fått nya huvuden, men kropparna är de gamla.** Några av de yngsta har en brun ring runt halsen.
 - **Kyrkan har småfel kvar på nära håll:** rutiga stenblock i valven, och figurerna vid huvudporten saknar ansikten.
 - **Den korta sidotrappan nära toppen av den övre stora trappan** ser lite vriden ut nerifrån. De översta stegen lutar åt sidan för att möta den stora trappan.
-- **I pantbankens trappa ner mot gården slår man huvudet i taket**, så det går ryckigt. Så är det i dagens stad också.
+- **I pantbankens trappa ner mot gården slår man huvudet i taket**, så det går ryckigt. Så är det i den platta staden också.
 - **Programmet är ett provbygge**, så det kan gå lite segare än ditt vanliga.
 
 **Sådant vi gärna vill veta:** om du fastnar någonstans, om någon svävar eller sjunker, om någon går genom en mur, och om trapporna känns bra att gå i. En skärmbild med F5 och ungefär var du stod räcker.
