@@ -10,7 +10,10 @@ use super::*;
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
-    mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    mesh::{
+        morph::MeshMorphWeights,
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
     pbr::{ExtendedMaterial, MaterialExtension},
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -699,6 +702,7 @@ impl Vertex {
 
 /// Show each person as finely as their distance deserves: body, head and hands together.
 pub(crate) fn pick_detail(
+    mut commands: Commands,
     mut turn: Local<usize>,
     assets: Option<Res<BodyAssets>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -722,6 +726,13 @@ pub(crate) fn pick_detail(
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.head) {
                     mesh.0 = assets.heads.mesh(*form);
+                }
+                // Only the finest head moves its face. The body may be on its way out of the world.
+                let mut head = commands.entity(rig.head);
+                if detail == heads::Detail::Near {
+                    head.try_insert(heads::calm());
+                } else {
+                    head.try_remove::<MeshMorphWeights>();
                 }
             }
         }

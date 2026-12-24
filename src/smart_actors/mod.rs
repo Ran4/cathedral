@@ -790,7 +790,11 @@ impl Plugin for SmartActorsPlugin {
                 Startup,
                 (
                     hands::setup_item_prop_assets,
-                    (body::setup_body_assets, body::spawn_body_lineup).chain(),
+                    (
+                        body::setup_body_assets,
+                        (body::spawn_body_lineup, body::faces::bury_a_face),
+                    )
+                        .chain(),
                     road_carts::setup_road_cart_assets,
                     area_debug::spawn_area_debug_ui,
                     actor_sheet::spawn_actor_sheet,
@@ -959,6 +963,7 @@ impl Plugin for SmartActorsPlugin {
                             body::animate_body_pose,
                             // A finer body, head and hands for whoever comes close.
                             body::figures::pick_detail,
+                            body::faces::move_faces,
                             // The dogs' trot/wag — same cosmetics-only contract.
                             dogs::animate_dog_gait,
                         )

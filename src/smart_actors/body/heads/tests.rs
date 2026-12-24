@@ -172,6 +172,46 @@ fn a_wrapped_linen_stays_on_the_shoulders_when_the_head_turns() {
     }
 }
 
+/// Closed lids cover the eyes and nothing else moves; a falling jaw takes the chin along and leaves
+/// everything over the lips where it is.
+#[test]
+fn a_face_can_blink_and_speak() {
+    for portrait in 0..FACE_COUNT {
+        for covered in [false, true] {
+            let k = portrait * FORMS + usize::from(covered) * 3;
+            let rest = points(&unpack(k), Mesh::ATTRIBUTE_POSITION);
+            let moves = expressions(k);
+            assert_eq!(moves.len(), 2 * rest.len());
+            let (lids, jaw) = moves.split_at(rest.len());
+            for side in [-1.0, 1.0] {
+                let eye = Vec2::new(side * 0.0315, 0.124);
+                let falls = rest
+                    .iter()
+                    .zip(lids)
+                    .filter(|(p, _)| p.xy().distance(eye) < 0.02)
+                    .map(|(_, m)| -m.position.y)
+                    .fold(0.0, f32::max);
+                assert!((0.004..0.016).contains(&falls), "face_{portrait:02}: {falls}");
+            }
+            for (p, m) in rest.iter().zip(lids) {
+                let near = (p.x.abs() - 0.0315).abs() < 0.032 && (p.y - 0.124).abs() < 0.03;
+                assert!(near || m.position == Vec3::ZERO, "face_{portrait:02}: {p} by {m:?}");
+            }
+            let chin = landmarks(portrait).chin;
+            let drop = rest
+                .iter()
+                .zip(jaw)
+                .filter(|(p, _)| (p.y - chin).abs() < 0.012 && p.z < -0.05 && p.x.abs() < 0.015)
+                .map(|(_, m)| -m.position.y)
+                .fold(0.0, f32::max);
+            assert!((0.007..0.022).contains(&drop), "face_{portrait:02}: {drop}");
+            for (p, m) in rest.iter().zip(jaw) {
+                assert!(p.y < 0.102 || m.position.length() < 0.0015, "face_{portrait:02}: {p}");
+            }
+        }
+    }
+}
+
 /// Who wears what: men caps, the sisters veils, and girls never the long one.
 #[test]
 fn a_womans_linen_is_a_kerchief() {

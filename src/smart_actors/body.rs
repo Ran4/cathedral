@@ -45,6 +45,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod averted_gaze;
 pub(super) mod awning;
+pub(super) mod faces;
 pub(super) mod figures;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
@@ -1175,9 +1176,9 @@ const GAZE_GIVE_UP_RAD: f32 = 2.4;
 /// The gaze layer's weight ramp and the head's tracking rate (the "slerp").
 const GAZE_BLEND_SECONDS: f32 = 0.25;
 const GAZE_TRACK_PER_S: f32 = 7.0;
-/// Adult gaze height over the actor root. Both ends of a conversation
-/// follow the head down on a shorter rig.
-const GAZE_EYE_OFFSET_Y: f32 = 0.60;
+/// How high over the actor root a grown person has the pupils. Both ends of a
+/// conversation follow the head down on a shorter rig.
+const GAZE_EYE_OFFSET_Y: f32 = TORSO_JOINT_Y + NECK_JOINT_Y + HEAD_CENTER_ABOVE_NECK + 0.005;
 /// Listeners this close to a live speaker glance at them — the social radius
 /// speech itself uses.
 const LISTEN_RADIUS_M: f32 = super::HEARING_RADIUS_M;

@@ -9,7 +9,10 @@ use super::*;
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
-    mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    mesh::{
+        morph::{MeshMorphWeights, MorphAttributes},
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
 };
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/heads.bin");
@@ -113,6 +116,10 @@ fn place(v: &[u8], hat: bool) -> Vec3 {
     Vec3::from([0, 2, 4].map(|k| f32::from(i16::from_le_bytes([v[k], v[k + 1]])) * step))
 }
 
+fn direction(v: &[u8]) -> Vec3 {
+    Vec3::from([6, 7, 8].map(|k| f32::from(v[k] as i8))).normalize_or(Vec3::Y)
+}
+
 fn unpack(block: usize) -> Mesh {
     let (points, corners, repeats) = shape(block);
     let vertices = points.len() / STRIDE;
@@ -124,10 +131,9 @@ fn unpack(block: usize) -> Mesh {
     let tile = if repeats { 8192.0 } else { 65535.0 };
     for v in points.chunks_exact(STRIDE) {
         positions.push(place(v, block >= FACE_COUNT * FORMS).to_array());
-        let n = Vec3::from([6, 7, 8].map(|k| f32::from(v[k] as i8)));
-        normals.push(n.normalize_or(Vec3::Y).to_array());
-        // Byte 9 marks the eyeballs and 14 to 17 hold how lids and jaw move. Only a hat reads them
-        // yet, and it keeps other things there (`hat_mesh`).
+        normals.push(direction(v).to_array());
+        // Byte 9 marks the eyeballs, and 14 to 17 hold how lids and jaw move (`expressions`). A
+        // hat keeps other things there (`hat_mesh`).
         uvs.push([10, 12].map(|k| f32::from(part(v, k)) / tile));
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
@@ -140,6 +146,36 @@ fn unpack(block: usize) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+}
+
+/// Where the jaw turns, just before the ears, from the joint of the neck.
+const JAW_HINGE: Vec3 = Vec3::new(0.0, 0.096, 0.005);
+/// How far down it goes at full weight.
+const JAW_RAD: f32 = 0.157;
+
+/// The two ways a face moves, as differences from the face at rest: first every vertex with the
+/// lids shut, then every vertex with the jaw down.
+fn expressions(block: usize) -> Vec<MorphAttributes> {
+    let (points, ..) = shape(block);
+    let lids = points.chunks_exact(STRIDE).map(|v| {
+        // An eighth of a millimetre to a step, down along the eye and forward over it.
+        let [up, forward] = [14, 15].map(|k| f32::from(v[k] as i8) * 1.25e-4);
+        MorphAttributes::new(Vec3::new(0.0, up, -forward), Vec3::ZERO, Vec3::ZERO)
+    });
+    let jaw = points.chunks_exact(STRIDE).map(|v| {
+        let turn = Quat::from_rotation_x(-JAW_RAD * f32::from(v[16]) / 127.0);
+        let from = place(v, false) - JAW_HINGE;
+        let normal = direction(v);
+        MorphAttributes::new(turn * from - from, turn * normal - normal, Vec3::ZERO)
+    });
+    lids.chain(jaw).collect()
+}
+
+/// A face at rest: lids open, jaw up. Only the finest head has one ([`faces::move_faces`]).
+pub(super) fn calm() -> MeshMorphWeights {
+    MeshMorphWeights::Value {
+        weights: vec![0.0; 2],
+    }
 }
 
 /// What covers a head. A man's linen is a cap, a woman's a kerchief: knotted at the nape, or
@@ -255,7 +291,15 @@ impl Heads {
         assert_eq!(word(MAGIC.len()), FACE_COUNT);
         assert_eq!(word(MAGIC.len() + 4), FACE_COUNT * FORMS + HATS);
         Self {
-            heads: (0..FACE_COUNT * FORMS).map(|k| meshes.add(unpack(k))).collect(),
+            heads: (0..FACE_COUNT * FORMS)
+                .map(|k| {
+                    let mut mesh = unpack(k);
+                    if k % 3 == Detail::Near as usize {
+                        mesh.set_morph_targets(expressions(k));
+                    }
+                    meshes.add(mesh)
+                })
+                .collect(),
             hats: Hat::ALL
                 .map(|hat| [false, true].map(|far| meshes.add(hat_mesh(hat, far))))
                 .to_vec(),
