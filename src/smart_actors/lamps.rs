@@ -56,7 +56,7 @@ pub struct LampState {
     pub position: Vec3,
     pub lit: bool,
     /// Left dark tonight for Saint Belwyn, one in each square, from the Lamplight bell to
-    /// the Kindling. It is another one from night to night, and none by day.
+    /// the Kindling. It is drawn anew every night, and there is none by day.
     pub belwyn: bool,
     pub square: String,
 }

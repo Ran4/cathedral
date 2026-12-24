@@ -6256,7 +6256,7 @@ fn update_weather_shelter_intents(round: &mut Round, world: &mut World, game_day
 
 /// The offices a lit lamp belongs to: dusk through the small hours. The
 /// Kindling snuffs the whole set at once — first light does the honest work,
-/// and nobody is on the street to watch a snuffing round at 6 a.m.
+/// and nobody is on the street to watch a snuffing round at 5 a.m.
 fn lamp_window(office: Office) -> bool {
     matches!(office, Office::Lamplight | Office::Snuffing | Office::Watch)
 }
