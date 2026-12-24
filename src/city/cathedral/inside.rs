@@ -70,7 +70,7 @@ pub(crate) const CHAPELS: [f32; 5] = [64., 32., 0.5, -46.5, -62.];
 
 /// Where the fog of the town ends in the west door, from corner to corner: before all of the
 /// room and behind the edge of the stone round the door. `scene/veil.rs` hangs there.
-pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.), vec3(5.7, 8.5, 78.)];
+pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.02), vec3(5.7, 8.5, 78.02)];
 
 /// Gold leaf and blue paint, laid on the stone.
 const GILT: [f32; 3] = [1.75, 1.28, 0.58];
@@ -662,7 +662,7 @@ fn west_wall(b: &mut Works) {
     let door = DOOR.curve(0., 12);
     let m = &mut b.stone;
     pierced(m, w, [wide, [0., TOP]], 0., &below(&door, 0.));
-    sweep(m, w, &stilted(&door, 0.), &[vec2(0., -0.55), vec2(0., 0.)]);
+    sweep(m, w, &stilted(&door, 0.), &[vec2(0., -0.6), vec2(0., 0.)]);
     sweep(
         &mut b.fine,
         w,
@@ -674,7 +674,7 @@ fn west_wall(b: &mut Works) {
     let outer = DOOR.curve(0., 16);
     let right = HEAD.curve(0., 8);
     let left = Arch::new(-HEAD.u, HEAD.half, HEAD.spring, HEAD.rise).curve(0., 8);
-    let d = -0.48;
+    let d = -0.58;
     for head in [&left, &right] {
         for pair in head.windows(2) {
             let (p, q) = (pair[0], pair[1]);

@@ -10,7 +10,6 @@ mod veil;
 use std::f32::consts::PI;
 
 use bevy::{
-    camera::visibility::VisibilityRange,
     light::{
         Atmosphere, CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster,
         atmosphere::ScatteringMedium, light_consts::lux,
@@ -405,14 +404,7 @@ fn build_room(
             glimpse::Room,
         ));
         if !shadow {
-            // Vaults, floor and blind arches show through the west door at most, and not
-            // from the far side of the town.
-            let far = VisibilityRange {
-                start_margin: 0.0..0.0,
-                end_margin: 300.0..340.0,
-                use_aabb: false,
-            };
-            part.insert((NotShadowCaster, far));
+            part.insert(NotShadowCaster);
         }
     }
     for pane in inside::roses() {

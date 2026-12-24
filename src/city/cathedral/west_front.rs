@@ -69,7 +69,7 @@ pub(super) const ORDERS: usize = 5;
 pub(super) const ORDER: Vec2 = vec2(0.46, 0.5);
 pub(super) const PORCH: f32 = OUT - 0.1;
 /// The floor of the church ends here, in the shade behind the doors.
-pub(super) const FLOOR_END: f32 = 77.9;
+pub(super) const FLOOR_END: f32 = 78.;
 
 pub(super) fn front() -> Wall {
     Wall::new(Vec3::ZERO, Vec3::Z)
@@ -685,7 +685,7 @@ fn main_portal(b: &mut Works) {
     let w = &front();
     let s = DOOR.half;
     let inner = DOOR.curve(0., 16);
-    let profile = orders(ORDERS, ORDER, PORCH, 77.9);
+    let profile = orders(ORDERS, ORDER, PORCH, FLOOR_END);
     sweep(&mut b.stone, w, &stilted(&inner, 0.), &profile);
     for i in 0..ORDERS {
         let d = PORCH - (ORDERS - i) as f32 * ORDER.y;
@@ -844,7 +844,7 @@ fn tympanum(b: &mut Works, w: &Wall, inner: &[Vec2]) {
         }
         m.brush(WARM);
         let soffit = [
-            vec2(0., 77.9),
+            vec2(0., FLOOR_END),
             vec2(0., 79.),
             vec2(0.34, 79.),
             vec2(0.34, D),

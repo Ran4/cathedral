@@ -1,9 +1,11 @@
 //! The room within the Lanthorn is large and is drawn whole or not at all. Its glass is no
 //! window: from outside one sees it through the west door alone, and hardly from beside it.
-//! So it is left out wherever it would be a few pixels wide.
+//! So it is left out wherever it would be a few pixels wide, and where the veil in the door has
+//! closed before it.
 
 use bevy::prelude::*;
 
+use super::veil::BEYOND;
 use crate::controller::PlayerCamera;
 
 /// The stone, glass and floor of the room.
@@ -26,6 +28,9 @@ fn glimpse(eye: Vec3) -> f32 {
         return 0.0;
     }
     let out = eye.z - inner;
+    if eye.distance(vec3(0.0, 4.0, inner)) > BEYOND[1] + 10.0 {
+        return 0.0;
+    }
     let mut gap = [-half, half];
     for (half, z) in further {
         // The edges of the stone further out, seen against the plane of the inner ones.
@@ -66,13 +71,12 @@ mod tests {
         ] {
             assert!(seen(x, y, z), "{x} {y} {z}");
         }
-        // The square before it, the Wickmarket and its roofs.
+        // The square before it and the Wickmarket.
         for (x, y, z) in [
             (0.0, 1.6, 84.0),
             (0.0, 1.6, 118.0),
             (40.0, 1.6, 112.0),
             (-4.0, -15.0, 274.0),
-            (-20.0, 26.0, 330.0),
         ] {
             assert!(seen(x, y, z), "{x} {y} {z}");
         }
@@ -84,6 +88,8 @@ mod tests {
             (0.0, 1.6, -114.0),
             (20.0, 1.6, -196.0),
             (-190.0, 22.0, 150.0),
+            // Behind the closed veil.
+            (-20.0, 26.0, 340.0),
         ] {
             assert!(!seen(x, y, z), "{x} {y} {z}");
         }
