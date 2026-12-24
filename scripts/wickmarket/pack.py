@@ -40,7 +40,7 @@ def shade(meshes, n):
     under a roof and far in a workshop, so the shade there has to be in the colours."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in SHINE or name == "wax":
+        if name in SHINE or name in ("wax", "spill"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)

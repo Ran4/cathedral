@@ -61,7 +61,7 @@ def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
     s = f.on(0, 0, 0, turn=90)
     half = deep / 2 + 0.35
     for e in (-1, 1):
-        k.slope(s, None, (e * half, high - 0.18), (0, high + ridge), (-wide / 2 - 0.3, wide / 2 + 0.3), tiles, 0.05, step=0.9, thick=0.06)
+        k.slope(s, (e * half, high - 0.18), (0, high + ridge), (-wide / 2 - 0.3, wide / 2 + 0.3), tiles, 0.05, step=0.9, thick=0.06)
     k.ridge(s, 0, high + ridge, (-wide / 2 - 0.32, wide / 2 + 0.32), sag=0.05)
     cover(k, f, wide, deep, high, high + ridge * 0.6)
     for x, way in ((x0, -1), (x1, 1)):
@@ -112,7 +112,7 @@ def shelter(k, f, wide, deep, tiles):
     posts(k, f, wide * 0.92, deep, 2.85, r=0.15)
     s = f.on(0, 0, 0, turn=90)
     for e in (-1, 1):
-        k.slope(s, None, (e * (deep / 2 + 0.3), 2.62), (0, 3.85), (-wide / 2 - 0.05, wide / 2 + 0.05), tiles, 0.05, step=0.9, thick=0.06)
+        k.slope(s, (e * (deep / 2 + 0.3), 2.62), (0, 3.85), (-wide / 2 - 0.05, wide / 2 + 0.05), tiles, 0.05, step=0.9, thick=0.06)
     k.ridge(s, 0, 3.85, (-wide / 2 - 0.08, wide / 2 + 0.08), sag=0.05)
     cover(k, f, wide, deep, 2.7, 3.4)
     for z in (-deep / 2 + 0.12, deep / 2 - 0.12):
@@ -222,7 +222,7 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
         k.awning(f.on(-wide / 2 - 0.1, 0, -deep / 2 - 0.05), wide + 0.2, deep + 0.4, high + 0.45, high, dye, poles=False, torn=0.12, sag=0.2)
     else:
         s = f.on(0, 0, 0, turn=90)
-        k.slope(s, None, (-deep / 2 - 0.35, high - 0.02), (deep / 2 + 0.1, high + 0.62), (-wide / 2 - 0.15, wide / 2 + 0.15), tiles, 0.05, step=0.9, thick=0.06)
+        k.slope(s, (-deep / 2 - 0.35, high - 0.02), (deep / 2 + 0.1, high + 0.62), (-wide / 2 - 0.15, wide / 2 + 0.15), tiles, 0.05, step=0.9, thick=0.06)
     cover(k, f, wide, deep, high, high + 0.45)
     t = f.on(0, 0, deep / 2 - 0.36)
     k.table(t, wide - 0.2, 0.62, 0.86, solid=False)
@@ -261,6 +261,9 @@ def between(k):
     bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
     bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")
     k.cart(at(-24.4, 261.9, 197), "wax")
+    for x, z, size in ((-15.6, 265.2, 5.2), (-16.2, 261.4, 4.2), (-19.4, 271.6, 2.8), (-26.0, 268.6, 4.2), (-26.9, 251.4, 4.0), (-27.0, 247.8, 3.2), (-35.0, 259.0, 4.4), (-24.6, 257.2, 3.6),
+                       (-6.4, 239.9, 4.0), (-7.4, 264.4, 3.4), (-12.9, 257.3, 4.2), (-3.2, 258.8, 3.8), (11.6, 249.5, 3.6)):
+        k.spilt(x, z, size, r.uniform(0, 360))
     k.cart(at(-4.0, 263.75, 87), "sacks")
     heap(k, ((-27.0, 259.1, 0.36, 0.95, "tub"), (-27.1, 260.0, 0.32, 0.8, "tub"), (-26.6, 263.0, 0.36, 0.44, "rope"), (-27.35, 262.7, 0.30, 0.38, "tapers"),
              (-22.6, 268.4, 0.34, 0.9, "tub"), (-23.3, 268.0, 0.30, 0.4, "wax"), (-23.2, 268.8, 0.32, 0.42, "rope"),

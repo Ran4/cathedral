@@ -18,10 +18,10 @@ from kit import UP, Batch, Frame, Kit, noise, unit, vec  # noqa: E402
 PLACE = (-17.5, 248.5)
 
 # Tints. The oak has seen eighty years of tallow smoke.
-OAK = vec(0.62, 0.56, 0.50)
-BLACK = vec(0.36, 0.31, 0.27)
+OAK = vec(0.56, 0.54, 0.51)
+BLACK = vec(0.33, 0.31, 0.29)
 GREY = vec(0.98, 0.93, 0.86)
-BOARD = vec(0.80, 0.73, 0.64)
+BOARD = vec(0.74, 0.71, 0.66)
 STONE = vec(0.98, 0.95, 0.89)
 WAX = vec(0.62, 0.45, 0.20)
 TALLOW = vec(0.66, 0.57, 0.38)
@@ -49,7 +49,7 @@ def cut_under(points, top):
 
 
 class Works(Kit):
-    TILES = dict(oak=2.0, plaster=3.0, stone=1.6, rubble=5.0, tile=1.6, cloth=2.0, wicker=0.8, wax=1.0, rope=0.6, iron=1.0, pane=1.0, lit=1.0, glow=1.0)
+    TILES = dict(oak=2.0, plaster=3.0, stone=1.6, rubble=5.0, tile=1.6, cloth=2.0, wicker=0.8, wax=1.0, rope=0.6, iron=1.0, pane=1.0, lit=1.0, glow=1.0, spill=1.0)
 
     def __init__(self, seed):
         super().__init__(seed)
@@ -267,7 +267,7 @@ class Works(Kit):
 
     # Roofs.
 
-    def slope(self, f, x, eave, ridge, z, base=(1, 1, 1), sag=0.07, over=0.0, step=1.1, thick=0.09, seed=None):
+    def slope(self, f, eave, ridge, z, base=(1, 1, 1), sag=0.07, step=1.1, thick=0.09, seed=None, boards=0.45):
         """One side of a tiled roof. `eave` and `ridge` are (distance, height) in the plane of f.x and Y, and
         `z` is from where to where it goes along f.z. The tiles have settled between the rafters."""
         m = self.tile
@@ -307,7 +307,7 @@ class Works(Kit):
             for i in range(len(up) - 1):
                 a, b = g[i][j], g[i + 1][j]
                 m.quad(a + down, b + down, b, a, normal=f.z * (1 if (j > 0) == (z[1] > z[0]) else -1))
-        self.tint(self.oak, BOARD * 0.45, 0.05)
+        self.tint(self.oak, BOARD * boards, 0.05)
         for i in range(len(up) - 1):
             for j in range(len(run) - 1):
                 q = [g[a][b] + down for a, b in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))]
@@ -336,7 +336,7 @@ class Works(Kit):
         z0, z1 = z[0] - (verge if back else 0.0), z[1] + verge
         for end in (x[0] - over, x[1] + over):
             low = (end, eave - over * k + 0.04)
-            self.slope(f, None, low, (mid, top + 0.04), (z0, z1), base, sag)
+            self.slope(f, low, (mid, top + 0.04), (z0, z1), base, sag)
             self.rafters(f, low, (mid, top), (z0 + 0.15, z1 - 0.15), timber)
         self.ridge(f, mid, top + 0.05, (z0 - 0.03, z1 + 0.03), sag=sag)
         if barge:
@@ -370,7 +370,7 @@ class Works(Kit):
             self.plaster.face([w.at(s, b, a) for a, b in q], w.x * way, [(a, -b) for a, b in q])
         reach = abs(slope_at(y) - slope_at(y + high + rise)) + 0.1
         for s in (-1, 1):
-            self.slope(d, None, (s * (wide / 2 + 0.2), high - 0.2 * rise / (wide / 2)), (0, high + rise + 0.03), (-reach, 0.32), base, 0.0, step=0.9, thick=0.06)
+            self.slope(d, (s * (wide / 2 + 0.2), high - 0.2 * rise / (wide / 2)), (0, high + rise + 0.03), (-reach, 0.32), base, 0.0, step=0.9, thick=0.06)
         for s in (-1, 1):
             self.beam(d.at(s * (wide / 2 + 0.2), high - 0.26, 0.29), d.at(0, high + rise - 0.06, 0.29), 0.05, 0.15, OAK, chip=0)
 
@@ -406,11 +406,10 @@ class Works(Kit):
                 z = (-b / 2 - out[2], b / 2 + out[2])
                 x, z = (x, z) if k % 2 else (z, x)
                 warm = r.uniform(-0.06, 0.08)
-                self.block(f, x, (foot + 0.004, foot + high - 0.008), z, base * dark * r.uniform(0.62, 1.12) * vec(1 + warm, 1, 1 - warm), 0.045, spread=0.05, worn=0.4)
-            self.tint(self.stone, base * dark * 0.35, 0.05)
+                self.block(f, x, (foot + 0.004, foot + high - 0.010), z, base * dark * r.uniform(0.70, 1.10) * vec(1 + warm, 1, 1 - warm), 0.022, spread=0.05, worn=0.25)
             foot += high
             k += 1
-        self.plain(self.stone, f, (-wide / 2 + 0.03, wide / 2 - 0.03), y, (-deep / 2 + 0.03, deep / 2 - 0.03), base * 0.3, skip="ud")
+        self.plain(self.stone, f, (-wide / 2 + 0.012, wide / 2 - 0.012), y, (-deep / 2 + 0.012, deep / 2 - 0.012), base * 0.62, skip="ud")
 
     # Cloth.
 
@@ -576,6 +575,12 @@ class Works(Kit):
                 p = f.at(d * cos(a), high * 0.5, d * sin(a))
                 self.pole(p, p + f.way(cos(a) * 0.16, 0.5, sin(a) * 0.16), 0.016, WAX * self.r.uniform(0.85, 1.1), self.wax, 5, 0.8)
 
+    def spilt(self, x, z, size, turn):
+        """Grease, wax and straw on the paving round a place where they dip. The square is level there."""
+        f, h, m = at(x, z, turn, 0.036), size / 2, self.spill
+        m.brush, m.shift = np.ones(3), np.zeros(2)
+        m.face([f.at(a, 0, b) for a, b in ((-h, -h), (h, -h), (h, h), (-h, h))], UP, [(0, 0), (1, 0), (1, 1), (0, 1)])
+
     def coil(self, f, r, turns=4, thick=0.028, base=HEMP):
         """Wicking, laid up in rings."""
         for k in range(turns):
@@ -602,7 +607,7 @@ class Works(Kit):
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
 
-    def drips(self, f, wide, high, z, base=TALLOW, share=0.6):
+    def drips(self, f, wide, high, z, base=TALLOW * 0.9, share=0.45):
         """Runs of wax down a front edge."""
         r = self.r
         x = -wide / 2

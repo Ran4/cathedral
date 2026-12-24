@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "pillow"]
 # ///
-"""Paint the plaster, the roof tiles and the willow of the Wickmarket.
+"""Paint the plaster, the roof tiles, the willow and the spilt wax of the Wickmarket.
 
     uv run scripts/wickmarket/paint.py [--png DIRECTORY] [--only plaster]
 
@@ -107,12 +107,48 @@ def wicker():
     return np.clip(rgb, 0, 255), None, None
 
 
+def spill():
+    """What lies on the paving where they dip: soot and grease, drops of wax that nobody scrapes up, and
+    straw. It thins out towards its edge."""
+    s = Sheet(1024, 3.0, 34)
+    far = np.hypot(s.x - s.span / 2, s.y - s.span / 2) / (s.span / 2)
+    cloud, small = s.clouds(0.7, 0.3, 0.12, 0.05), s.clouds(0.05, 0.02)
+    grease = step(0.75 - far + 0.22 * cloud, 0.0, 0.75) * 0.62
+    rgb = np.empty((s.n, s.n, 3), F)
+    rgb[:] = (38, 32, 26)
+    left = grease * (0.8 + 0.2 * small)
+    near = s.clouds(0.5, 0.2)
+    for x, y, size, own in s.dots(2600, 0.003, 0.034, 5.0):
+        k = int(y / s.span * s.n) % s.n, int(x / s.span * s.n) % s.n
+        if far[k] > 0.9 or near[k] < own * 2.6 - 1.3 + far[k]:
+            continue
+        at, dx, dy = s.stamp(x, y, size * 1.4)
+        way = np.arctan2(dy, dx)
+        d = np.hypot(dx, dy) / (size * (1 + 0.07 * np.sin(3 * way + own * 40) + 0.05 * np.sin(5 * way + own * 9)))
+        on = step(1 - d, 0.0, 0.22)
+        tone = np.array((196, 172, 118) if own < 0.55 else (206, 194, 160), F) * (0.72 + 0.3 * np.clip(1.2 - d, 0, 1))[..., None]
+        rgb[at] = rgb[at] + (tone - rgb[at]) * on[..., None]
+        left[at] = np.maximum(left[at], on * 0.94)
+    for x, y, size, own in s.dots(420, 0.03, 0.11):
+        k = int(y / s.span * s.n) % s.n, int(x / s.span * s.n) % s.n
+        if far[k] > 0.92 or near[k] > 0.9:
+            continue
+        at, dx, dy = s.stamp(x, y, size)
+        a = own * 60
+        u, v = dx * np.cos(a) + dy * np.sin(a), dy * np.cos(a) - dx * np.sin(a)
+        on = step(size - np.abs(u), 0, 0.01) * step(0.0024 - np.abs(v), 0, 0.0015)
+        rgb[at] = rgb[at] + (np.array((168, 140, 82), F) * (0.6 + 0.6 * ((own * 31) % 1)) - rgb[at]) * on[..., None]
+        left[at] = np.maximum(left[at], on * 0.85)
+    left *= step(1.0 - far, 0.0, 0.16)
+    return np.dstack([rgb, left * 255]), None, None
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--png", type=Path)
     p.add_argument("--only")
     a = p.parse_args()
-    for make in (plaster, tile, wicker):
+    for make in (plaster, tile, wicker, spill):
         if a.only not in (None, make.__name__):
             continue
         face, bumps, _ = make()
@@ -128,4 +164,4 @@ if __name__ == "__main__":
                 Image.fromarray(picture).save(a.png / f"{name}.png")
             else:
                 (OUT / f"{name}.ktx2").write_bytes(yard.ktx2(picture, not end))
-            print(name, picture.shape, "mean", picture.reshape(-1, 3).mean(0).round())
+            print(name, picture.shape, "mean", picture.reshape(-1, picture.shape[2]).mean(0).round())

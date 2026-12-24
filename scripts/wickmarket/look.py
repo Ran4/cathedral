@@ -36,7 +36,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 PLACE = (-17.5, 248.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
-    "lore": ((-18.0, 281.3), (-0.5, 7.0), 52),
+    "lore": ((-17.7, 282.5), (-0.5, 7.5), 54),
     "gate": ((-18.2, 290.5), (-4.0, 6.0), 60),
     "mouth": ((-17.6, 274.6), (-3.0, 9.0), 66),
     "evening": ((-24.0, 264.6), (-24.0, 5.0), 52),
@@ -184,6 +184,7 @@ own = dict(
     wicker=material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
     rope=city["linen"], cloth=material("cloth", linear((0.92, 0.90, 0.86)), T / "ombreval_canvas.png", both=True),
     wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68),
+    spill=material("spill", (0.85, 0.85, 0.85), raw("wickmarket_spill"), alpha=True),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25, wet=None),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("dusk", "evening") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
     glow=material("glow", (1.0, 0.52, 0.16), glow=4.0),

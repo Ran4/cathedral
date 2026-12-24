@@ -322,6 +322,7 @@ pub(super) struct Stuff {
     pane: Handle<StandardMaterial>,
     lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,
+    spill: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -387,6 +388,12 @@ impl Stuff {
                 emissive: LinearRgba::rgb(5.0, 1.7, 0.32),
                 perceptual_roughness: 0.9,
                 ..default()
+            }),
+            // It thins out over the paving.
+            spill: materials.add(StandardMaterial {
+                perceptual_roughness: 0.7,
+                alpha_mode: AlphaMode::Blend,
+                ..rough("textures/wickmarket_spill.ktx2", None, [0.85; 3])
             }),
         }
     }
@@ -466,6 +473,7 @@ pub(super) fn spawn(
             "pane" => (&stuff.pane, "Wickmarket dark windows", false, true),
             "lit" => (&stuff.lit, "Wickmarket windows and lanterns", false, true),
             "glow" => (&stuff.ember, "Wickmarket embers", false, false),
+            "spill" => (&stuff.spill, "Wickmarket spilt wax", false, false),
             other => panic!("no material for {other}"),
         };
         let mesh = mesh.into_mesh();

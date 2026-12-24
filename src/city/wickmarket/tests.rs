@@ -148,7 +148,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
         "oak", "plaster", "stone", "rubble", "tile", "cloth", "wicker", "wax", "rope", "iron",
-        "pane", "lit", "glow",
+        "pane", "lit", "glow", "spill",
     ];
     assert_eq!(names, wanted);
     let (mut faces, mut shadows) = (0, 0);

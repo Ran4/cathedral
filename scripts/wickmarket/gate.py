@@ -28,7 +28,7 @@ def build(k):
     for z0, z1 in ((277.75, 278.45), (283.6, 284.35)):
         g_ = at(PIER, (z0 + z1) / 2)
         # The foot goes down past the terrace wall that the street has here in the city that climbs.
-        k.pier(g_, 0.84, z1 - z0, (-2.4, 3.2), STONE * 0.62, soot=0.55)
+        k.pier(g_, 0.84, z1 - z0, (-2.4, 3.2), STONE * 0.58, soot=0.45)
         k.solid(g_, (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-2.4, 3.2))
     k.beam(p(PIER, 3.36, 277.8), p(PIER, 3.36, 284.45), 0.4, 0.34, OAK, chip=0.03, cut=1.6)
     # Corbels in the wall across the street, and a beam on them.
@@ -210,7 +210,7 @@ def pentice(k):
     f = at(0, 0)
     turn = f.on(0, 0, 0, turn=90)  # X runs north here, towards which the tiles fall, and Z to the right.
     low, high = 2.98, 3.72
-    k.slope(turn, None, (-z0, low), (-z1, high), (x0, x1), MOSS * 0.9, 0.04, step=0.9)
+    k.slope(turn, (-z0, low), (-z1, high), (x0, x1), MOSS * 0.9, 0.04, step=0.9, boards=0.22)
     for x in np.linspace(x0 + 0.12, x1 - 0.12, 6):
         k.beam(f.at(x, low - 0.16, z0 + 0.05), f.at(x, high - 0.16, z1 + 0.1), 0.1, 0.13, BLACK, chip=0.008)
     k.beam(f.at(x0, low - 0.14, z0 + 0.2), f.at(x1, low - 0.14, z0 + 0.2), 0.14, 0.17, BLACK * 1.2, chip=0.012, cut=1.2)
