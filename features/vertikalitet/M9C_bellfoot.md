@@ -63,6 +63,7 @@ Uppmätt mot loren på kvällen, av 255: golvet i skugga 47 mot 51, putsen 48 mo
 | Kritmärket ligger på en vägg, 6 mm framför den, och inte bakom putsen | leta från nod 562 |
 | Gile har en väg till sängen i båda näten, sover mer än 2 m från båda öppningarna, och går dit även från 2 m håll | platsens nod |
 | Ljuset över den låga muren: från gångens mitt är himlen fri mellan murens krön och trappan | en mur upp till trappan |
+| Valvringen över mynningen mot Bell Way går in bakom båda stolparna och står ut 3 cm från väggen | ringen lika tjock som på broarna |
 | Regnet når inte in under taket, och de aderton platserna är lika torra som förut | proven från M1B, oförändrade |
 
 Räknat i Python på förhandsmodellen: vägarna är fria, 0 gångbara rutor ligger i en kropp i båda näten, och närmaste regnplats
