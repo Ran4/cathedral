@@ -1,8 +1,8 @@
 use super::passage::Bar;
 use super::ring::Layout;
 use super::{
-    Barrier, CityPlan, Form, GateFit, Masonry, Opening, Pad, Part, Rect, SolidFit, SolidId,
-    SupportId, WallFault, Xz,
+    Barrier, CityPlan, Form, GateFit, Masonry, Opening, Part, Rect, SolidFit, SolidId, WallFault,
+    Xz,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -61,36 +61,19 @@ impl Gate {
     }
 }
 
-/// The requested through lane is a transverse interval in world coordinates.
-/// M2 chooses the reservation before triangulation. Reed has no through lane.
+/// The lane that has to be free all the way through, across the gate in world
+/// coordinates. Reed has none.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct GateRequest {
     pub gate: Gate,
-    pub support: SupportId,
-    pub pad_id: u32,
-    pub blend_m: f64,
     pub lane: Option<[f64; 2]>,
 }
 
+/// The level ground below the towers and the leaves of a gate.
 #[derive(Clone, Debug)]
 pub(crate) struct Seat {
-    pub id: u32,
-    pub support: SupportId,
     pub ring_xz: [Xz; 4],
     pub world_y: f64,
-    pub blend_m: f64,
-}
-
-impl Seat {
-    pub fn pad(&self) -> Pad<'_> {
-        Pad {
-            id: self.id,
-            support: self.support,
-            xz: &self.ring_xz,
-            world_y: self.world_y,
-            blend_m: self.blend_m,
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -103,52 +86,18 @@ pub(crate) struct GatePlan {
     /// Projected overhead solid, never a request for a wall at street level.
     pub store: Option<SolidFit>,
     pub barrier: Option<Barrier>,
-    /// Foot of the fully swung planks beyond the inner ends of the flanks.
-    /// Between the towers their thickness is partly let into the masonry.
-    pub tip_floor: Option<Rect>,
-}
-
-/// Transverse sections of the requested lane, in increasing X or Z.
-/// Both live on the seat's street support. Between neighbouring patches
-/// they can be supplied as shared seams, never as new route nodes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Approaches {
-    pub outside: [Xz; 2],
-    pub inside: [Xz; 2],
 }
 
 impl GatePlan {
-    pub fn approaches(&self) -> Option<Approaches> {
-        let lane = self.lane?;
-        let depth = self.gate.depth_axis();
-        let mut a = lane.max;
-        a[depth] = lane.min[depth];
-        let mut b = lane.min;
-        b[depth] = lane.max[depth];
-        let low = [lane.min, a];
-        let high = [b, lane.max];
-        let (outside, inside) = match self.gate {
-            Gate::River | Gate::Harne => (low, high),
-            Gate::Stone | Gate::Wool => (high, low),
-            Gate::Reed => return None,
-        };
-        Some(Approaches { outside, inside })
-    }
-
     pub(super) fn place(&self) -> GateFit {
         GateFit {
             gate: self.gate,
-            support: self.seat.support,
             datum_y: self.seat.world_y as f32,
             store: self.store,
             barrier: self.barrier,
             opening: self.opening,
             blocked_by: self.blocked_by,
         }
-    }
-
-    pub fn leaf_floor(&self) -> Option<Rect> {
-        self.barrier.map(Barrier::floor)
     }
 }
 
@@ -164,9 +113,6 @@ pub(super) fn prepare(
 ) -> Result<GatePlan, WallFault> {
     let gate = request.gate;
     let invalid = WallFault::InvalidGate(gate);
-    if !request.blend_m.is_finite() || request.blend_m < 0.0 {
-        return Err(invalid);
-    }
     let center = gate.center();
     let y = height(Part::Flank(gate, 1), center)?;
     let datum_y = y as f32;
@@ -178,7 +124,6 @@ pub(super) fn prepare(
     let across = 1 - depth;
     let mut sides = [Part::Flank(gate, 1); 2];
     let mut throat = [f64::NEG_INFINITY, f64::INFINITY];
-    let mut inner_face = center[0];
     for (i, &id) in gate.tower_ids().iter().enumerate() {
         let tower = city.buildings.iter().find(|b| b.id == id).ok_or(invalid)?;
         let polygon: &[[f32; 2]; 4] = tower.polygon.as_slice().try_into().map_err(|_| invalid)?;
@@ -188,11 +133,6 @@ pub(super) fn prepare(
             return Err(invalid);
         }
         let part = Part::Flank(gate, i as u8 + 1);
-        match gate {
-            Gate::River => inner_face = inner_face.max(r.max[0]),
-            Gate::Stone => inner_face = inner_face.min(r.min[0]),
-            _ => {}
-        }
         for k in 0..2 {
             bounds.min[k] = bounds.min[k].min(r.min[k].floor());
             bounds.max[k] = bounds.max[k].max(r.max[k].ceil());
@@ -234,7 +174,6 @@ pub(super) fn prepare(
 
     let mut store = None;
     let mut barrier = None;
-    let mut tip_floor = None;
     let mut opening = None;
     let mut lane = None;
     let mut blocked_by = None;
@@ -252,15 +191,14 @@ pub(super) fn prepare(
             bottom_y: datum_y + 8.5,
             top_y: datum_y + 19.0,
             eave_y: Some(datum_y + 15.5),
-            datum_y,
         });
         if gate == Gate::Wool {
             // The curtain here is 17.5 m citywards of the vault.
             bounds.min[1] = 337.0;
         }
         if matches!(gate, Gate::River | Gate::Stone) {
+            bind(Part::Barrier(gate))?;
             let gear = Barrier {
-                solid: bind(Part::Barrier(gate))?,
                 x: center[0] as f32,
                 z: throat.map(|v| v as f32),
                 inward: if gate == Gate::River { 1.0 } else { -1.0 },
@@ -271,20 +209,9 @@ pub(super) fn prepare(
                     raised_y: datum_y + 7.82,
                 }),
             };
-            // River's open planks reach well past the end of the towers.
-            // A pad ending at the facade lets the rising street cut the wood.
+            // River's open planks reach well past the end of the towers. Level
+            // ground that ended at the facade would let the street cut the wood.
             let swing = gear.floor();
-            let tip = if gear.inward > 0. {
-                swing.max[0]
-            } else {
-                swing.min[0]
-            };
-            if (tip - inner_face) * gear.inward as f64 > 0. {
-                tip_floor = Some(Rect {
-                    min: [inner_face.min(tip), swing.min[1] - 0.23],
-                    max: [inner_face.max(tip), swing.max[1] + 0.23],
-                });
-            }
             bounds.min[0] = bounds.min[0].min(swing.min[0].floor());
             bounds.max[0] = bounds.max[0].max(swing.max[0].ceil());
             barrier = Some(gear);
@@ -326,7 +253,6 @@ pub(super) fn prepare(
             strip,
             sides,
             width_m: throat[1] - throat[0],
-            headroom_m: 8.5,
         });
     } else {
         // The six-metre cut in the curtain ends inside a solid, rotated
@@ -341,17 +267,13 @@ pub(super) fn prepare(
     Ok(GatePlan {
         gate,
         seat: Seat {
-            id: request.pad_id,
-            support: request.support,
             ring_xz: bounds.corners(),
             world_y: y,
-            blend_m: request.blend_m,
         },
         lane,
         opening,
         blocked_by,
         store,
         barrier,
-        tip_floor,
     })
 }

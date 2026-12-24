@@ -10,7 +10,8 @@ Everything impure — the provider HTTP client, the speech workers, the prompt a
 directory — lives in **`crates/cathedral-backends`**. The sim calls it through the `Cognition` /
 `Transcription` / `Tts` traits and gets results back as plain values, so the sim itself has no clock, no
 threads and no filesystem. Domain details (the world model, the action verbs, the turn loop, the "unknown
-people" rule) are in `crates/cathedral-sim/AGENTS.md`.
+people" rule) are in `crates/cathedral-sim/AGENTS.md`. So is what the city that climbs changes for the
+simulation, which is flat in both cities.
 
 Three capabilities are probed at startup and reported independently: LLM cognition, player speech-to-text
 (cloud OpenAI gpt-4o-transcribe or local Canary-Qwen), and NPC voices (streaming local Pocket TTS, streaming cloud OpenAI, or off). Each degrades on its own — a missing API key never takes the others down. The Esc settings

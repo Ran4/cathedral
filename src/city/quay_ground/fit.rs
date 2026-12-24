@@ -95,8 +95,8 @@ impl QuayPlan {
                 }
                 if let Some(owner) = line.owner {
                     // The dry outline runs up the bank and around the sheds.
-                    // The outer timber ring and holes leave material on the
-                    // other side. The incident triangle must agree.
+                    // The outer timber ring leaves material on the other
+                    // side. The incident triangle must agree.
                     if e.other.is_some()
                         || e.link.is_some()
                         || part.forward.is_some() != matches!(owner, Owner::Fixed(_))
@@ -107,16 +107,13 @@ impl QuayPlan {
                         Owner::Fixed(name) => name,
                         Owner::Timber(p) => {
                             let plate = self.plate(p);
-                            let [u, v] = ends(surface, slot).map(horizontal);
-                            if surface.triangles()[slot.triangle as usize].patch != plate.patch {
+                            let own = ends(surface, slot).map(horizontal);
+                            if surface.triangles()[slot.triangle as usize].patch != plate.patch
+                                || !own.into_iter().all(|p| plate.bounds.covers(p))
+                            {
                                 return Err(QuayFault::InvalidSlot(slot));
                             }
-                            plate
-                                .panels
-                                .iter()
-                                .find(|(_, r)| r.covers(u) && r.covers(v))
-                                .ok_or(QuayFault::InvalidSlot(slot))?
-                                .0
+                            Part::Slab(p)
                         }
                     };
                     sides.push(Side {
@@ -203,7 +200,7 @@ fn dry_bank(plan: &QuayPlan, surface: &StreetSurface) -> Result<(), QuayFault> {
 
 /// Check both authorizations even when the geometric partners are present.
 /// The returned height comes from a delivered corner, never a new f32 sum.
-fn landings(plan: &QuayPlan, surface: &StreetSurface, stats: &mut Stats) -> Result<f32, QuayFault> {
+fn landings(plan: &QuayPlan, surface: &StreetSurface) -> Result<f32, QuayFault> {
     let mut height = None;
     for landing in &plan.landings {
         let keys = landing.keys;
@@ -249,7 +246,6 @@ fn landings(plan: &QuayPlan, surface: &StreetSurface, stats: &mut Stats) -> Resu
                 check_height(surface, slot, plan.water.deck_y() as f32)?;
                 height = Some(u[1]);
             }
-            stats.landing_intervals += 1;
         }
     }
     height.ok_or(QuayFault::InvalidInput)
@@ -311,23 +307,11 @@ pub(crate) fn fit(plan: &QuayPlan, view: &SurfaceView<'_>) -> Result<QuayFit, Qu
     let mut out = QuayFit {
         water: plan.water,
         solids: Vec::with_capacity(plan.members.len()),
-        fixtures: Vec::new(),
         batches: Batches::default(),
-        stats: Stats::default(),
     };
-    let top = landings(plan, view.surface, &mut out.stats)?;
+    let top = landings(plan, view.surface)?;
     let bases = allocations(plan, view, &proposed, top)?;
     structure::place(plan, view.surface, top, &bases, &mut out)?;
     mesh::build(plan, view.surface, &proposed, top, &bases, &mut out)?;
-    out.stats.buffer_bytes += out.solids.capacity() * size_of::<Solid>()
-        + out.fixtures.capacity() * size_of::<Fixture>()
-        + out
-            .solids
-            .iter()
-            .map(|s| match &s.footprint {
-                Footprint::Box(_) => 0,
-                Footprint::Prism(p) => p.capacity() * size_of::<[f32; 2]>(),
-            })
-            .sum::<usize>();
     Ok(out)
 }

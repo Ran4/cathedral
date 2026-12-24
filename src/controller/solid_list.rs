@@ -52,7 +52,7 @@ impl<T> Near<T> for [T] {
 }
 
 /// A list whose grid is made by the first search after a change.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(super) struct SolidList<T> {
     solids: Vec<T>,
     grid: OnceLock<Grid>,
@@ -70,12 +70,6 @@ impl<T> From<Vec<T>> for SolidList<T> {
             solids,
             grid: OnceLock::new(),
         }
-    }
-}
-
-impl<T> FromIterator<T> for SolidList<T> {
-    fn from_iter<I: IntoIterator<Item = T>>(solids: I) -> Self {
-        Self::from(Vec::from_iter(solids))
     }
 }
 
@@ -108,7 +102,7 @@ impl<T: Footprint> Near<T> for SolidList<T> {
 }
 
 /// Square cells over all the solids. Each has the numbers of those that touch it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Grid {
     corner: Vec2,
     cell_m: f32,

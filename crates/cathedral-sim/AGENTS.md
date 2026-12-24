@@ -759,10 +759,12 @@ strings baked into Rust. The host reads them and passes strings to this crate:
 | `assets/world/seed.json` | Shared items and the player record. |
 | `assets/world/areas.json` | named world geography: coordinate axes, stable IDs, prompt labels, and non-overlapping box unions used for containment and nearest-area descriptions |
 | `assets/world/rooms.json` | the rooms layer: the dev building's and the Tallage pawnshop's spaces, nodes, street posts, edges, doors with their locks, and furniture (embedded as `rooms::ROOMS_JSON`) |
+| `assets/world/terraces/navigation.json`, `.bin` | the street graph of the city that climbs, baked by itself (embedded, read by `NavData::terraced()`) |
+| `src/terrain/city.bin`, `*.tsv` | the ground of that city, its walls and its stairs (embedded, read by `terrain::city`). `scripts/terrain/README.md` says which are made and which are written by hand |
 | `lore/characters/**/*.json` | The authored cast (some 500 NPCs; one JSON per character), significance/status metadata, relationships, memories, items and canonical spawn transforms. Sorted relative paths seed the significance-aware turn order. |
 | `lore/core_lore/occupations.json` | Occupation display names, locations and valid character titles. |
 
-The loaders take `&str`, never a path: the host reads the file.
+The loaders take `&str`, never a path: the host reads the file, or the crate embeds it.
 
 ## Tests
 
