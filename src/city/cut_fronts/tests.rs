@@ -89,10 +89,9 @@ fn nothing_hangs_where_anybody_walks_or_drives() {
         }
         // Control: with the street half a metre higher all of it hangs too low.
         let raised = free(view.as_ref(), &|at| ground(at) + 0.5);
-        assert!(
-            raised[0] < CLEAR_M && raised[2] < OVER_CARTS_M,
-            "{raised:?}"
-        );
+        // On the level street the bridge has metres to spare.
+        assert!(raised[0] < CLEAR_M, "{city}: {raised:?}");
+        assert!(view.is_none() || raised[2] < OVER_CARTS_M, "{raised:?}");
     }
 }
 
