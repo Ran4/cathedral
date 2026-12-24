@@ -4,8 +4,9 @@
 //! seen from the street alone and is gone before anybody reaches it.
 //!
 //! Shadows of the sun are drawn within 320 m of the eye (`build_lighting`). Further off its light
-//! fell through roof and vault, and the floor shone white in the door. So from [`BEYOND`] on the
-//! veil hides the room and shows its dusk instead, and nothing of it is drawn: `glimpse.rs`.
+//! fell through roof and vault, and floor and altar shone white in the door. The apse ends 175 m
+//! behind it. So from [`BEYOND`] on the veil hides the room and shows its dusk instead, and
+//! nothing of it is drawn: `glimpse.rs`.
 //!
 //! The banks of morning fog (`weather/render.rs`) do not stop at it but go on through the nave,
 //! so in them the door is still a little darker than the front.
@@ -18,7 +19,7 @@ use crate::{
 };
 
 /// Where the room begins to give way to its dusk, and where it has gone, in metres.
-pub(super) const BEYOND: [f32; 2] = [215.0, 245.0];
+pub(super) const BEYOND: [f32; 2] = [138.0, 165.0];
 /// What an eye out there makes of the room at noon, and what the lamps add at any hour.
 const DUSK: LinearRgba = LinearRgba::rgb(0.17, 0.115, 0.07);
 const LAMPS: LinearRgba = LinearRgba::rgb(0.02, 0.009, 0.003);

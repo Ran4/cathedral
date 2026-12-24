@@ -38,7 +38,8 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
     let hip = ((seed * 37) % 11) as f32 * 0.014 - 0.07;
     let f = &Figure { w, foot, d, k, hip };
     let large = h > 1.7;
-    let near = large && foot.y < 12.;
+    let near = h > 1.3 && foot.y < 12.;
+    let kind = seed % 6;
     if near {
         robe(m, f, seed);
         head(m, f, seed);
@@ -46,13 +47,19 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
         block_figure(m, f, seed);
     }
     let hand = if seed.is_multiple_of(2) { 0.05 } else { -0.05 };
+    let holds = kind == 1 || (kind == 4 && near);
     for side in [-1., 1.] {
         let shoulder = f.at(side * 0.165, 1.4, 0.);
         let elbow = f.at(side * 0.268, 1.1, 0.06);
-        let wrist = f.at(hand + side * 0.055, 1.17 + side * 0.03, 0.235);
+        let (wrist, tip) = if holds && side > 0. {
+            (f.at(0.215, 1.13, 0.19), f.at(0.2, 1.2, 0.27))
+        } else {
+            let wrist = f.at(hand + side * 0.055, 1.17 + side * 0.03, 0.235);
+            (wrist, f.at(hand, 1.25, 0.285))
+        };
         limb(m, shoulder, elbow, [0.05 * k, 0.078 * k]);
         limb(m, elbow, wrist, [0.074 * k, 0.05 * k]);
-        limb(m, wrist, f.at(hand, 1.25, 0.285), [0.034 * k, 0.018 * k]);
+        limb(m, wrist, tip, [0.034 * k, 0.018 * k]);
     }
     if large {
         halo(m, f);
@@ -67,8 +74,8 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
         }
     }
     let staff = [0.02 * k, 0.02 * k];
-    match seed % 6 {
-        1 => limb(m, f.at(0.3, 0., 0.2), f.at(0.3, 2.02, 0.2), staff),
+    match kind {
+        1 => limb(m, f.at(0.2, 0., 0.25), f.at(0.2, 2.02, 0.25), staff),
         2 | 5 => {
             let x = foot.x + (f.sway(1.2) + 0.03) * k;
             let book = [foot.y + 1.14 * k, foot.y + 1.4 * k];
@@ -78,15 +85,15 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
         4 if near => {
             // A crozier, curled in over his shoulder.
             let curl = [
-                [0.3, 0.],
-                [0.3, 1.8],
-                [0.33, 1.94],
-                [0.27, 2.03],
-                [0.19, 1.98],
-                [0.22, 1.89],
+                [0.2, 0.],
+                [0.2, 1.8],
+                [0.24, 1.93],
+                [0.2, 2.03],
+                [0.12, 2.0],
+                [0.13, 1.92],
             ];
             for pair in curl.windows(2) {
-                let [a, b] = [pair[0], pair[1]].map(|[x, y]| f.at(x, y, 0.2));
+                let [a, b] = [pair[0], pair[1]].map(|[x, y]| f.at(x, y, 0.25));
                 limb(m, a, b, staff);
             }
         }
@@ -96,15 +103,16 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
     m.mesh.brush = before;
 }
 
-/// High up the robe, the head and the folds are flat faces, and nobody sees the back.
+/// High up the robe, the head and the folds are flat faces, and nobody sees the back. The
+/// small ones in the arches of a door are seen from beside, and only a narrow strip is open.
 fn block_figure(m: &mut Carving, f: &Figure, seed: usize) {
-    const PARTS: usize = 7;
+    let (parts, round) = if f.k < 0.6 { (9, 1.38) } else { (7, 1.17) };
     let fat = 0.94 + ((seed * 53) % 7) as f32 * 0.02;
     // Half the width, the height, half the depth, and how deep the folds are.
     let rim = |[wide, y, deep, fold]: [f32; 4]| -> Vec<Vec3> {
-        (0..=PARTS)
+        (0..=parts)
             .map(|i| {
-                let turn = PI * (1.17 - 1.34 * i as f32 / PARTS as f32);
+                let turn = PI * (0.5 + (round - 0.5) * (1. - 2. * i as f32 / parts as f32));
                 let (sin, cos) = turn.sin_cos();
                 let r = if i % 2 == 0 { 1. - fold } else { 1. + fold };
                 f.at(cos * wide * fat * r, y, sin * deep * r)
@@ -170,6 +178,12 @@ fn turns(n: usize) -> Vec<f32> {
         .collect()
 }
 
+/// How high the hem of the mantle hangs: it climbs from one side to the arm on the other.
+fn hem(turn: f32, turned: f32) -> f32 {
+    let climb = ((turn * turned + 1.) / 1.9).clamp(0., 1.);
+    0.4 + 0.62 * climb * climb * (3. - 2. * climb)
+}
+
 /// A robe in rounded folds over one bent knee, and a mantle drawn across it from the hip.
 fn robe(m: &mut Carving, f: &Figure, seed: usize) {
     let fat = 0.94 + ((seed * 53) % 7) as f32 * 0.02;
@@ -187,7 +201,8 @@ fn robe(m: &mut Carving, f: &Figure, seed: usize) {
                 let turn = turn + 0.07 * (y * 2.6 + (i * 5 + seed) as f32).sin();
                 let knee = [(turn - 0.42 * turned) / 0.4, (y - 0.56) / 0.26];
                 let knee = (-knee[0] * knee[0] - knee[1] * knee[1]).exp();
-                let fold = fold * own * (1. - 0.8 * knee);
+                let under = if y > hem(turn, turned) { 0.35 } else { 1. };
+                let fold = fold * own * (1. - 0.8 * knee) * under;
                 let ridge = i % 2 == 1;
                 let r = if ridge { 1. + fold } else { 1. - fold };
                 let light = if ridge { 1. } else { 1. - 3.4 * fold };
@@ -203,9 +218,7 @@ fn robe(m: &mut Carving, f: &Figure, seed: usize) {
         let columns = turns(14).into_iter();
         columns
             .map(|turn| {
-                // The hem climbs from one side to the arm on the other.
-                let climb = ((turn * turned + 1.) / 1.9).clamp(0., 1.);
-                let hem = 0.4 + 0.62 * climb * climb * (3. - 2. * climb);
+                let hem = hem(turn, turned);
                 let y = hem + (1.53 - hem) * share;
                 let [wide, deep, _] = girth(y);
                 let run = (turn * 5.5 + (y - hem) * 7. * turned + seed as f32).cos();
@@ -333,9 +346,13 @@ fn head(m: &mut Carving, f: &Figure, seed: usize) {
     }
     if kind == 0 || kind == 3 {
         // A circlet with twelve points.
-        let band = [[0.108, 1.8], [0.113, 1.85]].map(|[r, y]| crown_row(f, r, y, 0.));
+        let over = if veiled { 0.024 } else { 0. };
+        let band = [[0.108, 1.8], [0.113, 1.85]].map(|[r, y]| crown_row(f, r + over, y, 0.));
         skin(m, &[band[0].clone(), band[1].clone()]);
-        skin(m, &[band[1].clone(), crown_row(f, 0.12, 1.87, 0.055)]);
+        skin(
+            m,
+            &[band[1].clone(), crown_row(f, 0.12 + over, 1.87, 0.055)],
+        );
     }
     if kind == 4 {
         mitre(m, f);
@@ -378,7 +395,7 @@ fn beard(m: &mut Carving, f: &Figure, long: f32) {
 
 /// A cloth over the head that falls on both shoulders and leaves the face free.
 fn veil(m: &mut Carving, f: &Figure) {
-    let line = [
+    let line: [Span; 8] = [
         [0.19, 1.44],
         [0.148, 1.52],
         [0.12, 1.62],
@@ -403,7 +420,7 @@ fn veil(m: &mut Carving, f: &Figure) {
     };
     // From the edge round the face over the top and down behind.
     let cloth = [
-        row(0.075, 0.98, 0.7),
+        row(0.07, 0.83, 0.7),
         row(0.055, 1.08, 1.),
         row(-0.01, 1.12, 0.95),
         row(-0.1, 1., 0.8),
@@ -428,7 +445,7 @@ fn mitre(m: &mut Carving, f: &Figure) {
     });
     skin(m, &rows);
     // A band down the middle of it.
-    let band = [[1.8, 0.121], [1.88, 0.128], [2.03, 0.083]]
+    let band = [[1.8, 0.124], [1.88, 0.131], [2.03, 0.093]]
         .map(|[y, z]| [-0.014, 0.014].map(|x| (f.at(x, y, z), 0.8)).to_vec());
     skin(m, &band);
 }

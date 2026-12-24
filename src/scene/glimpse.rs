@@ -12,8 +12,9 @@ use crate::controller::PlayerCamera;
 #[derive(Component)]
 pub(super) struct Room;
 
-/// Half the width of the west door from within outwards, and where it is that wide.
-const DOOR: [(f32, f32); 3] = [(5.5, 77.4), (5.5, 78.85), (7.8, 81.35)];
+/// Half the width of the west door from within outwards, and where it is that wide. The stone
+/// inside of 78 belongs to the room.
+const DOOR: [(f32, f32); 3] = [(5.5, 78.0), (5.5, 78.85), (7.8, 81.35)];
 /// Six pixels on a screen of 1080 lines.
 const LEAST: f32 = 0.008;
 
@@ -71,12 +72,15 @@ mod tests {
         ] {
             assert!(seen(x, y, z), "{x} {y} {z}");
         }
-        // The square before it and the Wickmarket.
+        // The square before it and the streets below.
         for (x, y, z) in [
             (0.0, 1.6, 84.0),
             (0.0, 1.6, 118.0),
             (40.0, 1.6, 112.0),
-            (-4.0, -15.0, 274.0),
+            (-4.0, -8.0, 235.0),
+            // Almost along the front, where only the far jamb shows.
+            (16.5, 1.6, 84.0),
+            (10.0, 1.6, 82.0),
         ] {
             assert!(seen(x, y, z), "{x} {y} {z}");
         }
@@ -88,8 +92,9 @@ mod tests {
             (0.0, 1.6, -114.0),
             (20.0, 1.6, -196.0),
             (-190.0, 22.0, 150.0),
-            // Behind the closed veil.
-            (-20.0, 26.0, 340.0),
+            // Behind the closed veil: the Wickmarket and its roofs.
+            (-4.0, -15.0, 274.0),
+            (-20.0, 26.0, 330.0),
         ] {
             assert!(!seen(x, y, z), "{x} {y} {z}");
         }

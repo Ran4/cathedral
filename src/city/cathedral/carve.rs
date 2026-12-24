@@ -78,7 +78,8 @@ impl Carving {
     fn picture(&self, at: Vec2) -> Vec2 {
         if self.single {
             // The middle of one large block of the limestone picture.
-            vec2(0.236, 0.150) + at * 0.08 / self.tile
+            // Some faces count from the axis of the church, and none may leave the block.
+            vec2(0.236, 0.150) + at * 0.005 / self.tile
         } else {
             self.shift + at / self.tile
         }

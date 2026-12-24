@@ -744,7 +744,7 @@ fn crossing_and_dome(b: &mut Works) {
                 (1.55, 0.24),
             ] {
                 // Its base, wider than the shaft, stays on the plinth.
-                let d = (2.72 - 1.75 * r).min(2.27);
+                let d = 2.27_f32.min(2.72 - 1.75 * r);
                 colonnette(m, w.at(u, 0., d), r, [0.9, SPRING - 0.3], 8);
             }
             let g = &mut b.fine;

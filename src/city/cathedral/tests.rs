@@ -246,7 +246,8 @@ fn the_room_within_is_closed_and_leaves_the_procession_its_way() {
         // The way of the procession, from the porch to the middle of the nave.
         for &[x, y, z] in &mesh.positions {
             let way = x.abs() < 4.4 && (29.0..81.5).contains(&z);
-            // On Bellday the congregation stands between the piers.
+            // On Bellday the congregation stands between the piers. The leaves of the great
+            // door begin at 71.6.
             let nave = x.abs() < 11.5 && (35.0..71.0).contains(&z);
             let stands = (way || nave) && (0.05..2.5).contains(&y);
             assert!(!stands, "{name} stands in the way at {x} {y} {z}");
