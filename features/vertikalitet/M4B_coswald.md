@@ -1,4 +1,4 @@
-Status: ARBETAR 2026-12-24 · ⟨par 31⟩ · gren vertical/t10-coswald, från develop 717bb64. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
+Status: LEVERERAD FÖR BYGGE 2026-12-24 · gren vertical/t10-coswald. Räknad och läst, inte byggd och inte sedd i spelet. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
 
 # M4B · Coswalds gård, stenhuggarnas arbetsplats
 
@@ -24,21 +24,30 @@ Först vid X 182 och Z 141 börjar den luta. Samma modell passar alltså i båda
 ## Platsen
 
 Verkstaden står på den västra delen av gården, mellan Fabric Way och logen, där ingen gata går. Närmaste hörn är
-(207,8; 118,3). Gaveln, 13,5 m, går därifrån mot (196,1; 111,5) och långsidan mot (198,8; 133,9). Från ritgolvets
-nordöstra hörn (234,8; 112,4) blir utsnittet bildens: verkstadens hörn 5° till vänster om mitten, gaveln till 9° höger och
-Lanthorns norra torn 19° till höger.
+(207,8; 118,3). Gaveln, 13,5 m, går därifrån mot (196,1; 111,5) och långsidan mot (198,8; 133,9). Lorens utsnitt fås från
+(238,5; 110,4), en meter bakom bänken: verkstaden i mitten, handkranen till vänster, trallan framför och Lanthorns norra
+torn i kilen till höger.
 
-| Del | Mått |
+| Del | Var och hur stor |
 |---|---|
-| Verkstaden | 13,5 × 18 m, bjälklag 3,5 m, takfot 7,4 m, nock 12,6 m |
-| Ställningarna | bakom bortre långsidan och bakre gaveln, 15–16,5 m |
-| Handkranen | fot (227,5; 113,9), arm över upplag 01 |
-| Bänken med rosetten, kärran, kalkgropen | på var sin fri plats, minst 0,5 m från varje gångfil |
+| Verkstaden | 13,5 × 18 m, bjälklag 3,55 m, nock 12,7 m, hörn (207,8; 118,3) |
+| Ställningarna och provfönstret | bakom bortre långsidan och bakre gaveln, upp till 17 m |
+| Handkranen med taljan och blocket | fot (228,4; 114,1), armen över upplag 01 |
+| Bänken med rosetten | (235,6; 112,4) |
+| Trallan med ljusa block | (231,4; 111,4) |
+| Den huggna parapeten | (231,9; 114,8) |
+| Kalkgropen | (206,1; 109,7) |
+| Stenkärran | (200,6; 107,2) |
+| Virkesskjulet | (212,5; 83,0), norr om Fabric Way |
+| Nästa fönster, ritat i full storlek | på ritgolvet vid (216,4; 122,6), utan höjd |
 
 * Bottenvåningen är öppen. Återvändslinjen går genom mittfacket i gaveln och ut genom första facket i bortre långsidan.
 * Trampkranen, kapitälen, stånden och ritgolvet är stadens egna och rörs inte. Upplagens släta lådor får ett skal av
   riktiga block.
-* Marken får lera, flis och pölar där arbetet pågår.
+* Marken har lera, flis, stenskrot och pölar där arbetet pågår. Pölarna speglar himlen på dagen och nästan inget på natten.
+
+Formen görs i `scripts/coswald` (se dess README) och ligger packad i `assets/places/coswald.bin`. `src/city/coswald.rs`
+läser den.
 
 ## Krav
 
@@ -49,7 +58,15 @@ Lanthorns norra torn 19° till höger.
 * Högst 0,2 ms mer per bildruta. Skugga bara från stomme, tak och sten.
 * Regn faller inte genom taket.
 
+## Vad nätet inte vet
+
+Näten är bakade när gården var tom och är frysta. Den som går längs gatorna går fri, men **den som väljer en slumpad
+gångbar punkt kan gå rakt genom en ny sak**. Det gäller i dag hunden på gården (`dog_coswald`, koppel 32 m runt
+(249,4; 129,5)), som kan gå genom bänken och handkranen. Vid nästa bakning ska gårdens solider med. Då försvinner
+felet, och undantagen för gården i `no_walkable_cell_is_solid` och `before_the_work` kan tas bort.
+
 ## Prov
 
-`city::coswald::tests` håller måtten ovan i båda städerna, med ett motfall för gånglinjerna. Bilder tas i ögonhöjd från
-Stone Gate, ritgolvet, Fabric Way, logen, Draper's Reach och inne under loftet, dag och kväll, i båda städerna.
+`city::coswald::tests` håller måtten ovan i båda städerna, med motfall för gånglinjerna, fickorna och kollisionen. Bilder
+tas i ögonhöjd från Stone Gate, ritgolvet, Fabric Way, logen, södra sidan och inne under loftet, dag och kväll, i båda
+städerna.

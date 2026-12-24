@@ -171,7 +171,9 @@ impl Stuff {
             let load = assets.load_builder().with_settings(numbers);
             Some(load.load(path))
         };
-        let rough = |face, relief| StandardMaterial {
+        // The tints bring them to the colours of the old picture, and `look.py` has the same.
+        let rough = |face, relief, [r, g, b]: [f32; 3]| StandardMaterial {
+            base_color: Color::linear_rgb(r, g, b),
             base_color_texture: Some(load_repeating_texture(assets, face)),
             normal_map_texture: table(relief),
             perceptual_roughness: 0.92,
@@ -182,10 +184,12 @@ impl Stuff {
             oak: materials.add(rough(
                 "textures/coswald_oak.ktx2",
                 "textures/coswald_oak_relief.ktx2",
+                [0.78, 0.82, 0.90],
             )),
             stone: materials.add(rough(
                 "textures/coswald_stone.ktx2",
                 "textures/coswald_stone_relief.ktx2",
+                [0.56, 0.555, 0.57],
             )),
             // As the other roofs: a smooth one shines white against the sun.
             tile: materials.add(StandardMaterial {
@@ -193,10 +197,11 @@ impl Stuff {
                 ..rough(
                     "textures/coswald_tile.ktx2",
                     "textures/coswald_tile_relief.ktx2",
+                    [0.62, 0.72, 0.82],
                 )
             }),
             lime: materials.add(StandardMaterial {
-                base_color: Color::linear_rgb(0.62, 0.60, 0.56),
+                base_color: Color::linear_rgb(0.50, 0.49, 0.47),
                 perceptual_roughness: 0.95,
                 reflectance: 0.2,
                 ..default()
@@ -211,6 +216,7 @@ impl Stuff {
                 ..rough(
                     "textures/coswald_mud.ktx2",
                     "textures/coswald_mud_relief.ktx2",
+                    [0.80, 0.89, 1.0],
                 )
             }),
         }

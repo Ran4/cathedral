@@ -25,7 +25,7 @@ OAK = vec(1.30, 1.22, 1.10)
 OLD = vec(1.04, 0.97, 0.88)
 DARK = vec(0.62, 0.56, 0.50)
 # Boards that the sun and the rain have had for forty years.
-SILVER = vec(2.25, 2.12, 1.92)
+SILVER = vec(3.10, 2.92, 2.62)
 PALE = vec(0.74, 0.71, 0.655)
 SOOTY = vec(0.44, 0.42, 0.39)
 HOLE = vec(0.05, 0.045, 0.04)

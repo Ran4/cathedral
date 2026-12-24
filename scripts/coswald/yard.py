@@ -143,9 +143,9 @@ def bench(k, f):
     for i in range(4):
         z = -wide / 2 + wide * (i + 0.5) / 4
         a, b = -long / 2 + r.uniform(-0.05, 0.05), long / 2 + r.uniform(-0.05, 0.05)
-        k.beam(f.at(a, high - 0.06, z), f.at(b, high - 0.06 + r.uniform(-0.006, 0.006), z), wide / 4 - 0.007, 0.12, OAK * 0.92, chip=0.014, cut=0.7, spread=0.08)
+        k.beam(f.at(a, high - 0.06, z), f.at(b, high - 0.06 + r.uniform(-0.006, 0.006), z), wide / 4 - 0.007, 0.12, OLD * 0.62, chip=0.014, cut=0.7, spread=0.08)
     for z in (-wide / 2 + 0.07, wide / 2 - 0.07):
-        k.beam(f.at(-long / 2 + 0.1, high - 0.21, z), f.at(long / 2 - 0.1, high - 0.21, z), 0.09, 0.17, OLD, chip=0.012, cut=0.8)
+        k.beam(f.at(-long / 2 + 0.1, high - 0.21, z), f.at(long / 2 - 0.1, high - 0.21, z), 0.09, 0.17, OLD * 0.66, chip=0.012, cut=0.8)
     for x in (-long / 2 + 0.3, long / 2 - 0.3):
         for s in (-1, 1):
             k.beam(f.at(x + 0.07 * np.sign(x), 0, s * (wide / 2 - 0.02)), f.at(x, high - 0.12, s * (wide / 2 - 0.16)), 0.13, 0.13, OLD, up=f.z, chip=0.014)

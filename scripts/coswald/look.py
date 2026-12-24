@@ -47,6 +47,8 @@ VIEWS = {
     "bench": ((237.3, 111.2), (128.0, -16), 50),
     "high": ((246.0, 98.0), (120.0, -18), 55, 17.0),
     "lime": ((212.6, 107.0), (112.0, -8), 55),
+    "shed": ((218.0, 98.0), (23.0, 3), 60),
+    "floor": ((216.4, 131.0), (0.0, -20), 60),
 }
 
 for old in list(bpy.data.objects):
@@ -168,12 +170,13 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
 raw = lambda name: RAW / f"coswald_{name}.png"
+# As in coswald.rs.
 own = dict(
-    oak=material("oak", (1, 1, 1), raw("oak"), raw("oak_relief")),
-    stone=material("stone", (1, 1, 1), raw("stone"), raw("stone_relief")),
-    tile=material("tile", (1, 1, 1), raw("tile"), raw("tile_relief")),
-    mud=material("mud", (1, 1, 1), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True),
-    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.62, 0.60, 0.56)),
+    oak=material("oak", (0.78, 0.82, 0.90), raw("oak"), raw("oak_relief")),
+    stone=material("stone", (0.56, 0.555, 0.57), raw("stone"), raw("stone_relief")),
+    tile=material("tile", (0.62, 0.72, 0.82), raw("tile"), raw("tile_relief")),
+    mud=material("mud", (0.80, 0.89, 1.0), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True),
+    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.50, 0.49, 0.47)),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
 )
 own["fine"] = own["stone"]
