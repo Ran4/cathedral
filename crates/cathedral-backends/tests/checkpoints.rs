@@ -7452,6 +7452,46 @@ fn a_reflection_out_at_the_save_happens_once_and_nobody_reflects_twice() {
     assert_eq!(a.engine.night().totals().0, c.engine.night().totals().0);
 }
 
+// -------------------------------------------------------------- an older save
+
+/// A save holds where each dog belongs. One that has been given another place since, or
+/// another leash, is there as soon as the save is loaded, wherever in its old streets it
+/// was, and takes its walks from there. The rest of the pack goes on from where it was.
+#[test]
+fn a_dog_from_an_old_save_belongs_where_the_pack_has_it_now() {
+    fn is_sedge(dog: &cathedral_sim::dogs::Dog) -> bool {
+        dog.id.as_str() == "dog_coswald"
+    }
+    let pack = cathedral_sim::dogs::seed_pack(&assets().nav);
+    let home = pack.iter().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    let mut a = City::beside_ilse();
+    let dogs = &mut a.engine.world_mut().dogs;
+    let sedge = dogs.iter_mut().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    // As it was in the saves until 2026-12-24.
+    sedge.base = Vec3::new(249.4, home.base.y, 129.5);
+    sedge.leash_m = 32.0;
+    a.step_seconds = WALK_STEP;
+    for _ in 0..150 {
+        a.step(Vec::new());
+    }
+    let dogs = &a.engine.world().dogs;
+    assert!(dogs.iter().any(|dog| !is_sedge(dog) && dog.position_m != dog.base));
+
+    let mut c = City::restored(&a.capture(), a.spatial_seq).expect("restores");
+    assert_eq!(c.engine.world().dogs.len(), dogs.len());
+    for (old, now) in dogs.iter().zip(&c.engine.world().dogs) {
+        assert_eq!(now, if is_sedge(old) { home } else { old });
+    }
+    c.step_seconds = WALK_STEP;
+    let mut farthest: f64 = 0.0;
+    for _ in 0..300 {
+        c.step(Vec::new());
+        let sedge = c.engine.world().dogs.iter().find(|dog| is_sedge(dog));
+        farthest = farthest.max(sedge.expect("the wolfhound").position_m.distance(home.base));
+    }
+    assert!(farthest > 1.0, "it never set off");
+}
+
 // ------------------------------------------------------------------ refusals
 
 #[test]

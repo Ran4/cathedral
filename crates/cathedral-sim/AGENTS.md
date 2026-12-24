@@ -344,6 +344,9 @@ The walls are part of its geometry fingerprint, as the graph is. The host keeps 
 saves of the two apart, and tells who asks for one of the other's how to start that city
 (`cathedral_backends::save`).
 
+The street dogs are saved whole, but where one belongs is read from `dogs::PACK` again: a
+dog whose place or leash has changed since the save starts at the new place (`dogs::rehome`).
+
 ## Rooms (`rooms.rs`)
 
 `assets/world/rooms.json` is a small authored layer of rooms off the walk

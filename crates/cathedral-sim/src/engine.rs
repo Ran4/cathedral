@@ -1696,6 +1696,7 @@ impl Engine {
         world.nav = config.nav.clone();
         if let Some(nav) = &world.nav {
             round.lay_bread_line(nav);
+            crate::dogs::rehome(&mut world.dogs, nav);
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
