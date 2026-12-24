@@ -32,7 +32,7 @@ struct Ox {
 
 const OXEN: [Ox; 2] = [
     Ox { at: Vec2::new(-0.65, 0.0), turn: 4.0, nod: 0.04, look: -0.16, ahead: 0.0, coat: 0 },
-    Ox { at: Vec2::new(0.65, -0.12), turn: -3.0, nod: 0.30, look: 0.10, ahead: 17.3, coat: 1 },
+    Ox { at: Vec2::new(0.65, -0.04), turn: -3.0, nod: 0.30, look: 0.10, ahead: 17.3, coat: 1 },
 ];
 
 #[derive(Component)]

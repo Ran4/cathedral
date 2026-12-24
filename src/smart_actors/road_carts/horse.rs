@@ -243,7 +243,7 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
     let over = walk * (1.05 * rolls - 0.14 * reaches);
     let tip = Quat::from_rotation_x(-over);
     // A hind foot reaches further in under the belly than it is left behind.
-    let ground = sole + Vec3::Z * (sweep - if rear { 0.10 * walk } else { 0. });
+    let ground = sole + Vec3::Z * (sweep - if rear { 0.11 * walk } else { 0. });
     // It rolls over the toe, which stays on the street until all of it is off.
     let high = up * if rear { 0.115 } else { 0.135 };
     let hoof = ground + Vec3::Y * high.max(0.115 * over.max(0.).sin());
@@ -252,7 +252,8 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
     let sinks = Vec3::new(0., -0.016, 0.008) * load;
     let pastern = fetlock_at_rest - sole;
     let fetlock = hoof + tip * pastern + sinks;
-    let top_now = top + Vec3::Y * rise;
+    // The hips go a little with the thigh.
+    let top_now = top + Vec3::new(0., rise, if rear { 0.12 * sweep } else { 0. });
     let (thigh, shank, cannon) = (top.distance(mid), mid.distance(low), low.distance(fetlock_at_rest));
 
     let bones = if rear {
@@ -261,9 +262,9 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
         let swing = Quat::from_rotation_x(0.30 * up - 0.68 * sweep);
         let mut stifle = top_now + swing * (mid - top);
         let reach = (shank + cannon) * 0.992;
-        let away = fetlock - stifle;
-        if away.length() > reach {
-            stifle = fetlock - away.normalize() * reach;
+        if stifle.distance(fetlock) > reach {
+            // The foot is further off than the leg is long from there, so the thigh follows it.
+            stifle = bend(top_now, fetlock, thigh, reach, false);
         }
         let hock = bend(stifle, fetlock, shank, cannon, true);
         [(top_now, stifle), (stifle, hock), (hock, fetlock)]

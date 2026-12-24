@@ -55,7 +55,7 @@ def leg(animal, name, phase, walk, rise):
     # The foot tips over its toe as it leaves the ground, and reaches flat for the next step.
     tip = -walk * (1.05 * np.sin(np.pi * min(t / 0.70, 1)) ** 2 - 0.14 * np.sin(np.pi * max((t - 0.70) / 0.30, 0)))
     # A hind foot reaches further in under the belly than it is left behind.
-    ground = sole + [0, sweep - (0.10 * walk if rear else 0)]
+    ground = sole + [0, sweep - (0.11 * walk if rear else 0)]
     # It rolls over the toe, which stays on the street until all of it is off.
     hoof = ground + [max(high, 0.115 * np.sin(max(-tip, 0))), 0]
     # Under the load the fetlock sinks a little.
@@ -64,17 +64,18 @@ def leg(animal, name, phase, walk, rise):
     foot = rx(tip)[1:, 1:] @ pastern
     fetlock = hoof + foot + [-0.016 * load, 0.008 * load]
     body = np.array([rise, 0])
-    top_now = top + body
+    # The hips go a little with the thigh.
+    top_now = top + body + [0, 0.12 * sweep if rear else 0]
     if rear:
         # The thigh swings about the hip by a part of what the foot goes, and the stifle folds as the
         # foot is lifted. The hock does the rest.
         b, c = np.linalg.norm(low - mid), np.linalg.norm(fet - low)
         swing = -0.68 * sweep + 0.30 * up
         knee = top_now + rx(swing)[1:, 1:] @ (mid - top)
-        d = fetlock - knee
-        far = np.linalg.norm(d)
-        if far > (b + c) * 0.992:
-            knee = fetlock - d / far * (b + c) * 0.992
+        reach = (b + c) * 0.992
+        if np.linalg.norm(fetlock - knee) > reach:
+            # The foot is further off than the leg is long from there, so the thigh follows it.
+            knee = bend(top_now, fetlock, np.linalg.norm(mid - top), reach, -1)
         hock = bend(knee, fetlock, b, c, 1)
         parts = [(top_now, knee, top, mid), (knee, hock, mid, low), (hock, fetlock, low, fet)]
     else:

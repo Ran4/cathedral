@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Pågår. Förhandsbild först, sedan spelet.
+Status: 2026-12-24 · Levererat till 42. Räknat och läst, inte byggt eller sett i spelet.
 
 # Djuren ska se ut som djur
 
@@ -20,12 +20,12 @@ Så är det i dag:
   lorebilden. De idisslar, viftar på öronen och slår med svansen.
 - **D3 Gången:** fyrtakt som i dag, och hoven står stilla mot marken. Skulderbladet glider, framknät viks framåt och hasen
   bakåt, kotan ger efter och huvudet nickar.
-- **D4 Duvorna:** skiffergrå rygg, grönt och vinrött skimmer på halsen och dova röda ben. Den djärva duvan ska fortfarande gå
-  att känna igen.
+- **D4 Duvorna:** skiffergrå rygg, dov grön hals och dova röda ben. Den djärva duvan är mörkast och störst och har tofs.
 
 ## Krav
 
-- **Inte fler nät än i dag.** Hästen blir ett skinnat nät i stället för sexton. Oxarna är ett nät i dag och förblir ett.
+- **Inte fler nät än i dag.** Hästen är ett skinnat nät i stället för sexton. Oxarna är två nät i stället för ett, för de har
+  var sitt skelett och var sin päls. Med en vagn i staden är det fjorton nät färre än förut.
 - **Ingen kollision ändras,** inte heller måtten som folks räkneverk för vagnarna räknar med: hästen går 0,92 till 3,32 m bakom
   köpmannen, och skaklarnas fäste sitter kvar.
 - Inga ändringar i simuleringen eller sparningarna.

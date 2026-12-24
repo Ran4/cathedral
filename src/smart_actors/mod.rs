@@ -596,6 +596,9 @@ impl Plugin for SmartActorsPlugin {
         // tether every fixed step; with no engine it is simply always empty.
         app.add_plugins(custody::PlayerCustodyPlugin);
 
+        // The oxen are a part of the square, whether or not anybody is about.
+        oxen::install(app);
+
         // The Esc settings menu exists even when smart actors are disabled;
         // its rows then report the disabled state instead of toggling.
         app.init_resource::<config_menu::ConfigMenuState>()
@@ -1098,7 +1101,6 @@ impl Plugin for SmartActorsPlugin {
                 .before_ignore_deferred(hands::reconcile_hand_props)
                 .in_set(SmartActorSet::ReconcileMirror),
         );
-        oxen::install(app);
         pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {

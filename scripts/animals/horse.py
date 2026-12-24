@@ -220,8 +220,9 @@ def weights(P):
     leg = np.maximum(ss(0.02, 0.09, x), 1 - ss(0.80, 0.88, y)) * behind
     hoof = 1 - ss(0.175, 0.250, y)
     cannon = 1 - ss(0.560, 0.660, y) - hoof
-    lower = np.minimum(ss(-0.05, 0.14, reach), 1 - ss(0.93, 1.04, y)) * (1 - cannon - hoof)
-    upper = (1 - lower - cannon - hoof) * (1 - ss(1.02, 1.38, y))
+    lower = np.minimum(ss(-0.05, 0.14, reach), 1 - ss(0.88, 1.01, y)) * (1 - cannon - hoof)
+    # It ends under the breeching, which stays where it is.
+    upper = (1 - lower - cannon - hoof) * (1 - ss(0.89, 1.07, y))
     for name, v in (("hr_hoof", hoof), ("hr_cannon", cannon), ("hr_lower", lower), ("hr_upper", upper)):
         w[:, J[name]] = v * leg
     t = THROAT.local(P)[0]
