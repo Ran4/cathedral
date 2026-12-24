@@ -5,7 +5,7 @@ use crate::city::{MeshData, cathedral::carve::*};
 use bevy::{math::vec2, prelude::*};
 
 /// Metres of surface in one tile of each picture.
-const ASHLAR_M: f32 = 6.4;
+const ASHLAR_M: f32 = 5.4;
 const RUBBLE_M: f32 = 4.8;
 const TIMBER_M: f32 = 3.5;
 const PLASTER_M: f32 = 7.;
@@ -18,16 +18,16 @@ pub(super) const SOIL: f32 = -1.;
 /// The middles of the largest stones in the picture of the ashlar, in metres. The script
 /// that makes the picture prints them.
 const BLOCKS: [Vec2; 10] = [
-    vec2(5.83, 4.88),
-    vec2(1.85, 6.23),
-    vec2(0.70, 6.24),
-    vec2(2.97, 6.24),
-    vec2(3.40, 2.41),
-    vec2(5.55, 2.41),
-    vec2(4.83, 2.41),
-    vec2(3.83, 2.97),
-    vec2(2.03, 2.97),
-    vec2(4.10, 2.41),
+    vec2(0.80, 5.25),
+    vec2(1.17, 2.03),
+    vec2(3.67, 4.09),
+    vec2(3.95, 2.50),
+    vec2(0.54, 2.03),
+    vec2(1.80, 2.03),
+    vec2(3.40, 2.03),
+    vec2(0.98, 4.10),
+    vec2(2.58, 4.09),
+    vec2(4.24, 4.09),
 ];
 
 /// Old stone, and the paler one of the arches.

@@ -16,6 +16,8 @@ pub(super) const LOW_EAVES: f32 = 6.75;
 const LEAN: f32 = 9.5;
 pub(super) const EAVES: f32 = 10.6;
 pub(super) const RIDGE: f32 = 16.5;
+/// The top of the stone on the tip of the gable.
+pub(super) const TIP: f32 = RIDGE + 0.8;
 /// The walls between the buttresses.
 const FIELD: f32 = -0.45;
 const FILLED: f32 = -0.85;
@@ -273,8 +275,14 @@ fn parapet(b: &mut Works, w: &Wall) {
         // The nave stands up over the aisle, and its back shows over their roofs.
         cheek(m, w, u(nave + 0.4), [LOW_EAVES, EAVES + 0.2], [-0.95, FIELD], side);
     }
+    // The other side of it, from the roofs up.
     let back = Wall::new(w.at(0., 0., -0.95), -w.out);
-    walled(m, &back, [[-WIDE, 0.], [LOW_EAVES - 0.5, LOW_EAVES - 0.5], [2.6, 3.]], 0., &[], |u| skyline(-u));
+    let nave = [-half - 8.9, -half + 8.9];
+    for (u, foot) in [([-WIDE, nave[0]], LOW_EAVES - 0.3), (nave, EAVES - 0.3), ([nave[1], 0.], LOW_EAVES - 0.3)] {
+        walled(m, &back, [u, [foot, foot], [2.2, 3.]], 0., &[], |u| skyline(-u));
+    }
+    // A flat stone on the tip. The cat of Crookneck Lane has the last sun there.
+    stone(m, w, [half - 0.4, half + 0.4], [RIDGE + 0.2, TIP], [-0.95, FIELD + 0.16], 0);
 }
 
 /// One side of an aisle between its buttresses, which stand with their middles at `piers`.
@@ -304,7 +312,15 @@ fn flank(b: &mut Works, w: &Wall, piers: &[f32]) {
     }
     let m = &mut b.ashlar;
     m.brush([0.85, 0.84, 0.82]);
-    corbels(m, w, ends, LOW_EAVES - 0.32, FIELD);
+    // Small stones under the eaves. Every fourth or so is gone.
+    let n = ((ends[1] - ends[0]) / 0.7) as usize;
+    for i in 0..n {
+        let x = ends[0] + (i as f32 + 0.5) * (ends[1] - ends[0]) / n as f32;
+        if chance(n + 11, i) > -0.55 {
+            let y = [LOW_EAVES - 0.34, LOW_EAVES - 0.06];
+            stone(m, w, [x - 0.12, x + 0.12], y, [FIELD - 0.05, FIELD + 0.24 + 0.03 * chance(n, i)], i);
+        }
+    }
     moulding(m, w, ends, [LOW_EAVES - 0.06, LOW_EAVES + 0.14], FIELD, 0.34, STRING);
 }
 

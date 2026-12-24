@@ -97,10 +97,10 @@ def plain_faces(sid, count, joint, span):
         print(f"stone vec2({x:.2f}, {y:.2f}) {wide:.2f} x {high:.2f}")
 
 
-def ashlar(n=2048, span=6.4, seed=29064, largest=False):
+def ashlar(n=2048, span=5.4, seed=29064, largest=False):
     c = Cloth(n, seed)
     r, noise = c.r, c.noise
-    sid, count, joint, up = masonry(c, span, [0.20, 0.24, 0.27, 0.30, 0.34], [1.0, 1.4, 1.8, 2.3], 0.006, 0.030, 0.006)
+    sid, count, joint, up = masonry(c, span, [0.16, 0.20, 0.23, 0.26, 0.30], [1.0, 1.4, 1.8, 2.3], 0.006, 0.030, 0.006)
     rag = 0.004 * noise(220) + 0.003 * noise(520)
     j = joint + rag
     open_ = np.clip(1 - (j - 0.0035) / 0.006, 0, 1)
@@ -117,7 +117,7 @@ def ashlar(n=2048, span=6.4, seed=29064, largest=False):
     if largest:
         plain_faces(sid, count, joint, span)
 
-    tone = np.array([[151, 133, 104], [139, 125, 101], [127, 117, 99], [162, 142, 108], [110, 101, 87]], f32)
+    tone = np.array([[146, 131, 107], [136, 124, 104], [126, 117, 102], [156, 140, 113], [112, 104, 92]], f32)
     pick = tone[r.choice(5, count, p=[0.34, 0.28, 0.18, 0.12, 0.08])] * (1 + np.clip(r.normal(0, 0.06, count), -0.13, 0.13))[:, None]
     rgb = pick[sid].astype(f32)
     cloud = 0.5 * noise(5) + 0.3 * noise(13) + 0.25 * noise(37)
@@ -202,6 +202,80 @@ def flags(n=2048, span=5.6, seed=29083):
     return rgb, relief(flat, span, 0.9), np.clip(rough, 0.04, 1), alpha
 
 
+def growth(n=2048, seed=29099):
+    """What grows and what falls: on the left a creeper two metres wide and four high, that
+    hangs from the upper edge, on the right leaves on the ground, thickest at the upper
+    edge, and under them two tufts of weeds. Four metres to the picture."""
+    from PIL import Image, ImageDraw
+    r, k = np.random.default_rng(seed), 2
+    size, metre = n * k, n * k / 4
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def leaf(x, y, long, turn, colour, lobes=False):
+        c, s = np.cos(turn), np.sin(turn)
+        t = np.linspace(0, 1, 7)
+        wide = np.sin(t * np.pi) ** 0.8 * (0.30 + 0.12 * (lobes * np.abs(np.sin(t * np.pi * 2.5))))
+        side = [(a - 0.5, w) for a, w in zip(t, wide)] + [(a - 0.5, -w) for a, w in zip(t[::-1], wide[::-1])]
+        d.polygon([(x + (a * c - b * s) * long, y + (a * s + b * c) * long) for a, b in side], fill=(*colour, 255))
+        vein = tuple(int(v * 0.72) for v in colour)
+        d.line([(x - 0.45 * c * long, y - 0.45 * s * long), (x + 0.45 * c * long, y + 0.45 * s * long)], fill=(*vein, 255), width=max(1, int(long * 0.05)))
+
+    def shade(tones, spread=0.16):
+        return tuple(int(v) for v in np.clip(np.array(tones[r.integers(len(tones))]) * r.uniform(1 - spread, 1 + spread), 0, 255))
+
+    green = [(62, 66, 34), (74, 72, 38), (52, 56, 32), (92, 78, 40), (88, 62, 34)]
+    brown = [(92, 62, 36), (76, 52, 33), (106, 78, 46), (60, 45, 31), (122, 94, 56), (84, 72, 47)]
+    # The creeper: stems that wander down and fork, with leaves on both sides.
+    stems = [(r.uniform(0.25, 1.75), 0.0, r.uniform(1.8, 3.9), 0.016) for _ in range(9)]
+    while stems:
+        x, y, end, thick = stems.pop()
+        way = r.uniform(-0.25, 0.25)
+        while y < end:
+            way = np.clip(way + r.normal(0, 0.16), -0.9, 0.9)
+            nx, ny = np.clip(x + 0.045 * way, 0.06, 1.94), y + 0.045
+            d.line([(x * metre, y * metre), (nx * metre, ny * metre)], fill=(66, 54, 40, 255), width=max(2, int(thick * metre)))
+            x, y, thick = nx, ny, max(0.004, thick * 0.985)
+            full = np.clip(1.15 - y / end, 0.1, 1)
+            for _ in range(r.poisson(2.1 * full)):
+                leaf((x + r.normal(0, 0.055)) * metre, (y + r.normal(0, 0.03)) * metre, r.uniform(0.045, 0.085) * metre, r.uniform(0, 6.3), shade(green), True)
+            if r.random() < 0.035 and end - y > 0.5:
+                stems.append((x, y, min(3.95, y + r.uniform(0.4, 1.2)), thick * 0.7))
+    # Litter. It repeats sideways.
+    for _ in range(2100):
+        y = min(1.9, r.exponential(0.30) + 0.01)
+        x, long, turn, colour = r.uniform(0, 2), r.uniform(0.045, 0.10) * metre, r.uniform(0, 6.3), shade(brown, 0.22)
+        for off in (-2, 0, 2):
+            if -0.1 < x + off < 2.1:
+                box = (x + off + 2) * metre
+                if box > 2.06 * metre or off == 0:
+                    leaf(box, y * metre, long, turn, colour, r.random() < 0.4)
+    d.rectangle([2 * metre, 1.96 * metre, size, 2.0 * metre], fill=(0, 0, 0, 0))
+    # Two tufts: dry grass, and something with leaves.
+    for _ in range(150):
+        x, high, lean = 2.5 + r.normal(0, 0.10), r.uniform(0.35, 0.97), r.normal(0, 0.24)
+        line = [((x + lean * t * t) * metre, (4 - high * t) * metre) for t in np.linspace(0, 1, 9)]
+        d.line(line, fill=(*shade([(132, 118, 74), (108, 100, 60), (92, 92, 52), (146, 130, 88)]), 255), width=r.integers(4, 9))
+    for _ in range(13):
+        x, high, lean = 3.5 + r.normal(0, 0.07), r.uniform(0.35, 0.95), r.normal(0, 0.30)
+        line = [((x + lean * t * t) * metre, (4 - high * t) * metre) for t in np.linspace(0, 1, 9)]
+        d.line(line, fill=(70, 62, 42, 255), width=7)
+        for px, py in line[2:]:
+            for side in (-1, 1):
+                if r.random() < 0.35:
+                    continue
+                leaf(px + side * 0.035 * metre, py + r.normal(0, 14), r.uniform(0.045, 0.10) * metre, side * 0.5 + (np.pi if side < 0 else 0), shade(green), True)
+    data = np.asarray(img).astype(f32)
+    a = data[..., 3:] / 255
+    small = lambda v: v.reshape(n, k, n, k, -1).mean(axis=(1, 3))
+    cover = small(a)
+    rgb = small(data[..., :3] * a) / np.maximum(cover, 1e-3)
+    # The holes get the colour of the nearest leaf, or the edges would be black from afar.
+    near = ndimage.distance_transform_edt(cover[..., 0] < 0.2, return_distances=False, return_indices=True)
+    rgb = rgb[near[0], near[1]]
+    return np.dstack([bytes_(rgb), bytes_(cover * 255)])
+
+
 def ktx2(data, linear=False):
     """RGBA8 with the whole mip chain. Colours are averaged in linear light, and a relief
     or a table of numbers as it is."""
@@ -246,8 +320,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     p.add_argument("--png", type=Path, help="write plain pictures there instead")
-    p.add_argument("--only", choices=["ashlar", "rubble", "flags"])
+    p.add_argument("--only", choices=["ashlar", "rubble", "flags", "growth"])
     a = p.parse_args()
+    if a.only in (None, "growth"):
+        data = growth()
+        if a.png:
+            from PIL import Image
+            Image.fromarray(data).save(a.png / "ilvane_growth.png")
+        else:
+            (a.out / "ilvane_growth.ktx2").write_bytes(ktx2(data))
     for name, make in (("ashlar", ashlar), ("rubble", rubble), ("flags", flags)):
         if a.only and name != a.only:
             continue

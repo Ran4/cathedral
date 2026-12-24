@@ -90,6 +90,7 @@ pub(super) fn build(b: &mut Works, walls: &[Wall]) {
     storey(b, w, &west);
     ends(b, &east, &west);
     roofs(b, w);
+    super::lane::basket(b, w);
 }
 
 fn wing(b: &mut Works, w: &Wall) {
@@ -266,10 +267,10 @@ fn squint(b: &mut Works, w: &Wall) {
                 [near[i], near[j], far[j], far[i]],
                 inward,
                 [
-                    vec2(5.5, 2.3),
-                    vec2(5.5 + long, 2.3),
-                    vec2(5.5 + long, 2.5),
-                    vec2(5.5, 2.5),
+                    vec2(0.9, 1.95),
+                    vec2(0.9 + long * 0.6, 1.95),
+                    vec2(0.9 + long * 0.6, 2.1),
+                    vec2(0.9, 2.1),
                 ],
             );
         }
@@ -301,7 +302,7 @@ fn squint(b: &mut Works, w: &Wall) {
 fn worn_shelf(m: &mut Carving, w: &Wall) {
     const PARTS: usize = 12;
     let [u, y, d] = SHELF;
-    let bed = vec2(2.97, 6.24);
+    let bed = vec2(0.80, 5.25);
     m.brush([1.34, 1.32, 1.26]);
     let at = |i: usize, k: usize| {
         let s = i as f32 / PARTS as f32;
