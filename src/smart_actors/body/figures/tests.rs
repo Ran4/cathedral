@@ -488,7 +488,7 @@ fn a_person_follows_the_camera_through_the_details() {
 }
 
 /// People in ordinary clothes, one at each place.
-fn stand(app: &mut App, look: &AppearanceSnapshot, places: &[Vec3]) -> Vec<Entity> {
+fn townspeople(app: &mut App, look: &AppearanceSnapshot, places: &[Vec3]) -> Vec<Entity> {
     let (look, places) = (look.clone(), places.to_vec());
     app.world_mut()
         .run_system_once(move |mut commands: Commands, assets: Res<BodyAssets>| {
@@ -505,7 +505,7 @@ fn stand(app: &mut App, look: &AppearanceSnapshot, places: &[Vec3]) -> Vec<Entit
                     commands.entity(root).insert(rig);
                     root
                 })
-                .collect()
+                .collect::<Vec<_>>()
         })
         .unwrap()
 }
@@ -525,7 +525,7 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
     let places: Vec<_> = (0..PEOPLE)
         .map(|k| Vec3::new(0.0, 0.0, 0.1 * k as f32))
         .collect();
-    let people = stand(&mut app, &AppearanceSnapshot::default(), &places);
+    let people = townspeople(&mut app, &AppearanceSnapshot::default(), &places);
     let camera = app
         .world_mut()
         .spawn((PlayerCamera, GlobalTransform::from_xyz(0.0, 0.0, 500.0)))
