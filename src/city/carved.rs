@@ -134,6 +134,8 @@ mod tests {
     const HOUSE: &str = "named_gaunt_house";
     /// A room along the west wall of its yard, from corner to corner.
     const ROOM: &[[f32; 4]] = &[[-157.8, -5.9, -155.0, 26.1]];
+    /// The same, and a box in the middle of the house where nothing is cut out.
+    const ROOM_AND_NONE: &[[f32; 4]] = &[ROOM[0], [-140.0, 0.0, -138.0, 2.0]];
 
     /// Every house of the plan, the one with these solids in its place.
     fn town(own: Option<&[[f32; 4]]>) -> CollisionWorld {
@@ -180,8 +182,7 @@ mod tests {
         let fails = |own: Option<&[[f32; 4]]>, free| as_baked(&town(own), &list(free)).unwrap_err();
         assert!(fails(None, ROOM).contains("is whole"));
         assert!(fails(Some(&shell), &[[-157.8, -5.9, -155.0, 20.0]]).contains("is open at"));
-        let two: &[_] = &[ROOM[0], [-140.0, 0.0, -138.0, 2.0]];
-        assert!(fails(Some(&shell), two).contains("has no room"));
+        assert!(fails(Some(&shell), ROOM_AND_NONE).contains("has no room"));
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
