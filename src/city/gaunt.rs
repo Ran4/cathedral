@@ -279,7 +279,7 @@ struct Rise {
 
 impl Rise {
     const FROM: Vec2 = vec2(-168.0, -17.0);
-    const SIZE: [usize; 2] = [28, 96];
+    const SIZE: [usize; 2] = [28, 92];
     const PACE: f32 = 0.5;
 
     fn of(ground: impl Fn(Vec2) -> f32) -> Self {
