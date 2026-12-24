@@ -182,10 +182,11 @@ const LEGS: [[Dye; 4]; 7] = [
     [[53, 54, 60], [61, 50, 50], [48, 50, 48], [71, 65, 59]],
     [[71, 67, 61], [65, 64, 60], [79, 74, 67], [59, 56, 54]],
 ];
-/// The three majors keep the colours they have always worn, washed as everybody else's.
-const SVEN: Dye = [64, 79, 93];
-const CONNY: Dye = [65, 100, 108];
-const ILSE: Dye = [114, 69, 58];
+/// The three majors keep the colours they have always worn, washed as everybody else's: known
+/// across a square, but no brighter than cloth gets.
+const SVEN: Dye = [69, 80, 90];
+const CONNY: Dye = [72, 91, 95];
+const ILSE: Dye = [102, 73, 65];
 
 const COLOURS: usize = 128;
 const FIRST_LEGS: usize = 7 * 8;
