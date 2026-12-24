@@ -40,6 +40,30 @@ fn each_evening_has_a_dark_stair_interval_and_a_gentle_snuff() {
     }
 }
 
+/// The windows over the Cut stand in pairs. One of a pair is lit at dusk, and the other at bedtime.
+#[test]
+fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
+    let mut pairs = 0;
+    for house in &crate::city::plan::load().buildings {
+        let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+        cut_fronts::glaze(&mut windows, &mut rooms, house);
+        let mut layout = Layout::default();
+        layout.record(house, 0.0, 0.0, &windows);
+        let Some(bays) = layout.buildings.get(&house.id) else {
+            continue;
+        };
+        let candles = bays.iter().flat_map(|bay| [bay.downstairs, bay.upstairs]);
+        let mut candles: Vec<_> = candles.flatten().collect();
+        candles.sort_unstable();
+        let mut panes: Vec<_> = layout.street.iter().map(|pane| pane.slot).collect();
+        panes.sort_unstable();
+        assert_eq!(candles, panes, "{}", house.id);
+        assert!(bays.iter().all(|bay| bay.downstairs.is_some()));
+        pairs += bays.iter().filter(|bay| bay.upstairs.is_some()).count();
+    }
+    assert!(pairs > 30, "{pairs} pairs");
+}
+
 // Use the local host with its ordinary clock, cast, case, movement slices
 // and fake replies. Only mirror the two messages the window system needs.
 fn receive(

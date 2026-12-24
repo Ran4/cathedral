@@ -9,6 +9,7 @@ edicts, after `lore/inspiration_images/places/the_bellstand/the_bellstand_001.pn
 | `tower.py` | the tower, from its plinth to the vane. The bell itself is in `src/city/scold.rs` |
 | `watch.py` | the low ranges of the watch-house round it |
 | `square.py` | the arch and the covered way, the platform, the posted wall and the galleries on the houses |
+| `porch.py` | Bellfoot Passage under the stairs of the watch: its walls with the arch and the gate, the boards, the table and the papers |
 | `build.py` | puts them together, and counts them |
 | `paint.py` | the stone of the tower and its relief, as `assets/textures/bellstand_stone*.ktx2` |
 | `pack.py` | shades the corners and writes `assets/places/bellstand.bin`, which `src/city/bell_square.rs` reads |
@@ -27,5 +28,6 @@ blender --background --threads 2 --python scripts/bellstand/view.py -- OUT lore 
 where most people see the tower.
 
 The streets were baked round the block that the plan has for the tower, and they run a foot or two from it. So nothing
-lower than 2.5 m may stand outside that block, but for what is on the platform. `src/city/bell_square/tests.rs` holds
+lower than 2.5 m may stand outside that block, but for what is on the platform, in the two walls of the porch, or close by
+those walls where nobody walks. `src/city/bell_square/tests.rs` holds
 that, and where the walls stand back from the block the places are in `OPEN` in `src/city/bell_square.rs`.

@@ -166,6 +166,37 @@ fn watch_walk_returns_by_either_stair_and_has_a_real_outside_guard() {
     walk.reach(vec2(40.50, -155.2), 0.);
 }
 
+/// In from Bell Way under the stair, out to the square by the arch, and through both openings from
+/// the yard. The wall of edicts used to end this.
+#[test]
+fn one_walks_through_the_porch_to_the_square_and_to_the_yard() {
+    let mut walk = Walk::new(bell_street(), vec3(37.5, 0.91, -160.));
+    for (x, z) in [
+        (37.5, -167.),
+        (32.5, -167.),
+        (37.5, -167.),
+        (37.5, -169.),
+        (43., -169.),
+        // Straight through, as one looks from the yard to the platform.
+        (32.5, -167.6),
+        (37.5, -167.),
+        (37.5, -160.),
+    ] {
+        walk.reach(vec2(x, z), 0.);
+    }
+    // Control: the walls as they were.
+    let mut shut = bell_street();
+    for wall in &PORCH[..2] {
+        wall.solid(&mut shut);
+    }
+    let mut walk = Walk::new(shut, vec3(37.5, 0.91, -167.));
+    let stop = walk.hold(Vec2::NEG_X, 240);
+    assert!((stop.x - 35.502).abs() < 0.01, "{stop:?}");
+    walk.reach(vec2(37.5, -169.56), 0.);
+    let stop = walk.hold(Vec2::X, 240);
+    assert!((stop.x - 39.598).abs() < 0.01, "{stop:?}");
+}
+
 #[test]
 fn underneath_the_same_landings_the_square_stays_level() {
     for x in [28., 33., 37.5] {

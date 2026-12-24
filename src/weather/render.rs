@@ -893,6 +893,15 @@ pub(super) fn compose_environment(
     // material of the glow.
     let step = |share: f32| (share * 32.0).round() / 32.0;
     let gold = step(smoothstep((0.5 - sky.sun.y) / 0.4));
+    // The air before the edge of the land lends that some of its blue. It lends the veil nothing,
+    // and there was a greener band between the land and the sky.
+    let air = step(lit * direct_light_transmission(cloud, storm));
+    let edge = haze.to_linear();
+    let edge = LinearRgba::rgb(
+        edge.red * (1.0 + 0.055 * air),
+        edge.green * (1.0 + 0.075 * air),
+        edge.blue * (1.0 + 0.12 * air),
+    );
     let shining = if sky.moon.is_some() {
         0.0
     } else {
@@ -905,7 +914,7 @@ pub(super) fn compose_environment(
         haze.with_alpha(closed),
         night_sky.with_alpha(dark),
         // The blue of the night begins under the horizon itself, and is lighter than the haze.
-        haze.with_alpha(1.0 - dark),
+        Color::from(edge).with_alpha(1.0 - dark),
         Color::from(glow).with_alpha(shining),
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {

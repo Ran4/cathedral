@@ -44,7 +44,8 @@ fn all_21_steps_keep_their_order_rain_edges_and_budget() {
     }
     let (world, layers) = bell_geometry();
     assert_eq!(mesh_cost(&layers), 10_746);
-    assert_eq!(world.solids().len(), 248);
+    let porch = crate::city::bell_square::tests::porch().len();
+    assert_eq!(world.solids().len() - porch, 246);
 }
 
 #[test]

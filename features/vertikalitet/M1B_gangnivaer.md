@@ -1,5 +1,7 @@
 Status: Köad 2026-12-19 · ⟨par 29⟩ · förstudie på bb7abe8 klar. Mått för avstämning med M1A och M2. Spelkod, ombakningsbeslut, gångprov och integration återstår.
 
+Gången under Bellfoots trappa, med valvet mot torget, står i [M9C](M9C_bellfoot.md). Trappan själv står kvar här.
+
 # M1B · Sammanhängande gångnivåer
 
 Samma ägare följer gångnivåer från analys till verifierat resultat. Utgå från

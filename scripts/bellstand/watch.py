@@ -48,10 +48,10 @@ def casement(k, f, u, v, m=None, deep=0.34, lights=2, base=RUBBLE, bars=False, s
     n = max(2, round((d - c) / 0.24))
     for i in range(1, n):
         y = c + (d - c) * i / n
-        k.beam(g.at(a, y, 0.02), g.at(b, y, 0.02), 0.018, 0.015, (1, 0.95, 0.9), up=f.z, chip=0, m=k.iron, ends=False)
+        k.beam(g.at(a, y, 0.02), g.at(b, y, 0.02), 0.034, 0.015, (0.6, 0.6, 0.6), up=f.z, chip=0, m=k.iron, ends=False)
     if bars:
         for x in np.arange(a + 0.13, b - 0.05, 0.17):
-            k.pole(f.at(x, c, -0.10), f.at(x, d, -0.10), 0.016, (1.2, 1.0, 0.9), m=k.iron, n=4, thin=1.0, ends=False)
+            k.pole(f.at(x, c, -0.10), f.at(x, d, -0.10), 0.020, (0.8, 0.75, 0.7), m=k.iron, n=4, thin=1.0, ends=False)
     if shut:
         wide = (b - a) / 2
         for s in (-1, 1):

@@ -3,7 +3,11 @@
 use super::*;
 use cathedral_sim::{
     HUNGER_HUNGRY, WALK_Y,
-    round::{self, hangman::GILE, motion::MotionCause},
+    round::{
+        self,
+        hangman::{BED, GILE},
+        motion::MotionCause,
+    },
 };
 
 const DAY: i64 = 4; // Fifth. No market duty at noon.
@@ -244,7 +248,8 @@ fn hangman_walks_from_dinner_to_the_lamplight_crowd_then_to_bellfoot() {
     let authored = assets().seed.character(&id).unwrap().position_m;
     let nav = &assets().nav;
     let pitch = nav.node_point(nav.place(SQUARE).unwrap().node);
-    let bed = nav.node_point(nav.place(PASSAGE).unwrap().node);
+    // Beside the passage and not in its middle, which is the way to the square.
+    let bed = BED;
     let home = city.engine.world().places.home_of(&id).unwrap().point;
     assert!(start.distance(authored) <= 20.0 && start.distance(pitch) > 300.0);
     assert!(city.engine.world().characters[GILE].needs().hunger < HUNGER_HUNGRY);

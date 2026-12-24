@@ -4,6 +4,7 @@ from math import atan2, cos, degrees, pi, sin, sqrt
 
 import numpy as np
 
+import porch
 from mason import UP, Frame, noise, unit, vec
 from tower import OAK, PALE, STONE, WEST
 from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
@@ -24,7 +25,7 @@ OPEN = [(33.8, -190.25, 35.3, -176.5), (33.8, -201.5, 34.9, -190.25), (46.5, -17
 def flags(k):
     """Worn flags there. The street stops at the block, and in the city that climbs the soil lies a metre down."""
     for x0, z0, x1, z1 in OPEN:
-        k.plain(k.stone, Frame(), (x0 + 0.01, x1), (-0.3, -0.025), (z0, z1 - 0.01), np.array(STONE) * 0.34, skip="d", spread=0)
+        k.plain(k.stone, Frame(), (x0 + 0.01, x1), (-0.3, -0.025), (z0, z1 - 0.01), np.array(STONE) * 0.60, skip="d", spread=0)
         long = z1 - z0 > x1 - x0
         a, end = (z0, z1) if long else (x0, x1)
         while a < end - 0.01:
@@ -35,7 +36,8 @@ def flags(k):
             for c0, c1 in zip(cut, cut[1:]):
                 # Nothing comes in front of the buttresses.
                 u, v = (a + 0.012, b - 0.012), (c0 + 0.012, c1 - 0.012)
-                k.brick(Frame(), v if long else u, (-0.2, -0.008 + k.r.uniform(-0.006, 0.006)), u if long else v, np.array(STONE) * k.r.uniform(0.50, 0.68), skip="d")
+                # From far away broken edges would be a row of bright dots.
+                k.plain(k.stone, Frame(), v if long else u, (-0.2, -0.008 + k.r.uniform(-0.006, 0.006)), u if long else v, np.array(STONE) * k.r.uniform(1.0, 1.3), skip="d", spread=0)
             a = b
 
 
@@ -58,6 +60,7 @@ def build(k):
         gallery(k, **work)
     flags(k)
     newel(k)
+    porch.build(k, sheet)
 
 
 # Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners
@@ -326,16 +329,16 @@ def platform(k):
     solid((20.3, 21.5), (-169.55, -168.85), h, h + 0.58)
 
 
-def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0):
+def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0, small=False):
     """A posted edict: old paper, a little loose at a corner, with rows that nobody can read from here."""
     r = k.r
     tone = np.array([(1.0, 0.95, 0.84), (0.80, 0.71, 0.56), (0.92, 0.84, 0.68), (0.62, 0.52, 0.39), (0.72, 0.63, 0.49)][r.integers(5)]) * r.uniform(0.82, 1.05)
     k.tint(k.paper, tone, 0)
     c, s = cos(tilt), sin(tilt)
-    curl = r.uniform(0.01, 0.07, 4) * (r.random(4) < 0.6)
-    nu, nv = 4, 5
+    curl = r.uniform(0.01, 0.07, 4) * (r.random(4) < 0.6) * (0.35 if small else 1)
+    nu, nv = (3, 3) if small else (4, 5)
     # Wind and hands have torn the edges, and now and then a corner is gone.
-    tear = r.uniform(0, 0.035, (nu + 1, nv + 1, 2))
+    tear = r.uniform(0, 0.06 if small else 0.035, (nu + 1, nv + 1, 2))
     lost = r.integers(0, 4) if r.random() < 0.35 else -1
 
     def at(u, v, off=0.0):
@@ -363,17 +366,24 @@ def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0):
             k.paper.brush = old
     ink = np.array((0.16, 0.13, 0.10))
     k.tint(k.paper, tone * 0.30 + ink, 0)
-    rows = int(h / 0.075)
+    rows = int(h / (0.034 if small else 0.075))
     for j in range(1, rows):
         v = 1 - (j + 0.4) / (rows + 0.6)
         if j == 2:
             continue
         end = r.uniform(0.6, 0.9) if j in (1, rows - 1) else 0.9
-        thick = 0.016 if j > 1 else 0.036
+        thick = (0.016 if j > 1 else 0.036) * (0.42 if small else 1)
         for u0, u1 in ((0.1, (0.1 + end) / 2), ((0.1 + end) / 2, end)):
             a, b = at(u0, v, 0.004), at(u1, v, 0.004)
             up = f.y * thick
+            if small and r.random() < 0.10:
+                continue
             k.paper.quad(a, b, b + up, a + up, normal=f.z)
+    if small:
+        # Its nail.
+        k.tint(k.paper, (0.12, 0.10, 0.09), 0)
+        n = at(0.5, 0.94, 0.006)
+        k.paper.quad(n - f.x * 0.008, n + f.x * 0.008, n + f.x * 0.008 + f.y * 0.016, n - f.x * 0.008 + f.y * 0.016, normal=f.z)
 
 
 def posted(k):
@@ -381,7 +391,8 @@ def posted(k):
     f = Frame(34.45 - 0.05, -170.0, WEST)
     ends = (-6.5, 6.5)
     k.ledges.append((3.95, 0.9))
-    k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, step=0.5)
+    hole = porch.along(f, porch.MID)
+    k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, hole=(hole, porch.ARCH, -0.2), step=0.5)
     k.brick(f, (ends[1] - 0.001, ends[1]), (0, 3.95), (-0.05, 0.0), RUBBLE)
     # Its cap is broken, a stone here and a stone there.
     x = ends[0]
@@ -391,7 +402,7 @@ def posted(k):
             k.block(f, (x, min(x + w, ends[1]) - 0.01), (3.95, 3.95 + k.r.uniform(0.06, 0.38)), (-0.62, 0.05), (0.8, 0.76, 0.70), m=k.fine)
         x += w
     # In three heaps, each new one over the old.
-    heaps = [(5.0, 2.25, 11, 1.25), (2.6, 2.3, 9, 1.05), (-0.6, 2.1, 8, 1.15), (-3.6, 2.05, 5, 0.9)]
+    heaps = [(-0.75, 2.25, 9, 0.75), (-2.7, 2.2, 10, 1.05), (-4.7, 2.1, 7, 0.95), (6.0, 2.1, 2, 0.05)]
     for middle, up, many, wide in heaps:
         for i in range(many):
             w, h = (k.r.uniform(0.62, 0.95), k.r.uniform(0.85, 1.30)) if i % 3 else (k.r.uniform(0.42, 0.6), k.r.uniform(0.5, 0.75))
