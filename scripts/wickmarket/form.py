@@ -17,15 +17,15 @@ from works import Works  # noqa: E402
 
 
 def build(only=None):
-    """The meshes by material, the solids as (corners in the plan, foot, top), and the lights."""
+    """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues."""
     k = Works(1124)
     for name, part in (("houses", houses.build), ("gate", gate.build), ("stalls", stalls.build), ("moved", stalls.moved)):
         if only is None or name in only:
             part(k)
-    return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids, k.lights
+    return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids, k.lights, k.flues
 
 
 if __name__ == "__main__":
     for part in ("houses", "gate", "stalls", "moved"):
-        meshes, solids, lights = build([part])
-        print(part, {n: len(a["i"]) for n, a in meshes.items()}, "sum", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "lights", len(lights))
+        meshes, solids, lights, flues = build([part])
+        print(part, {n: len(a["i"]) for n, a in meshes.items()}, "sum", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "lights", len(lights), "flues", len(flues))

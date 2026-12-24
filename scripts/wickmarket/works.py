@@ -54,14 +54,20 @@ class Works(Kit):
     def __init__(self, seed):
         super().__init__(seed)
         self.lights = []
+        self.flues = []
 
     def light(self, p, reach, strong, fire=False):
         """Where it shines from, how far, how strongly, and whether it burns by day as well."""
         self.lights.append((*np.asarray(p, float), reach, strong, float(fire)))
 
-    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, **more):
-        """High over the street nobody sees whether an edge is broken."""
-        super().beam(a, b, wide, high, base, up, chip if min(a[1], b[1]) < 3.6 else 0, **more)
+    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, cut=0.0, **more):
+        """High over the street nobody sees whether an edge is broken, and the shade is even."""
+        low = min(a[1], b[1])
+        super().beam(a, b, wide, high, base, up, chip if low < 3.6 else 0, cut=cut if low < 5.0 else 2 * cut, **more)
+
+    def flue(self, p, size=1.0):
+        """Where smoke comes out. Over a kettle it is less, and only steam."""
+        self.flues.append((*np.asarray(p, float), size))
 
     @property
     def lime(self):
@@ -143,6 +149,25 @@ class Works(Kit):
                     a, c = s * wide * k / 3, s * wide * (k + 1) / 3
                     self.plain(self.oak, h, (min(a, c) + 0.004, max(a, c) - 0.004), (y0, y1), (0, 0.03), BOARD * 0.8, grain=1, spread=0.2)
 
+    def batten(self, w, a, b, wide, base, z=0.012, thick=0.13, cut=0.0, spread=0.14):
+        """A timber in a wall of plaster, by its middle line in the plane of the wall. It has no back and no
+        ends, for nobody sees those."""
+        m = self.oak
+        self.tint(m, base, spread)
+        a, b = np.array(a, float), np.array(b, float)
+        long = float(np.linalg.norm(b - a))
+        way = (b - a) / long
+        side = np.array([-way[1], way[0]]) * wide / 2
+        out = z + thick / 2
+        steps = np.linspace(0, 1, max(1, round(long / cut)) + 1) if cut else (0.0, 1.0)
+        for s, t in zip(steps, steps[1:]):
+            p, q = a + way * long * s, a + way * long * t
+            u = (-s * long, -t * long)
+            m.face([w.at(*(p - side), out), w.at(*(p + side), out), w.at(*(q + side), out), w.at(*(q - side), out)], w.z, [(0, u[0]), (wide, u[0]), (wide, u[1]), (0, u[1])])
+            for e in (-1, 1):
+                m.face([w.at(*(p + e * side), -0.03), w.at(*(p + e * side), out), w.at(*(q + e * side), out), w.at(*(q + e * side), -0.03)], w.way(*(e * side), 0),
+                       [(wide, u[0]), (wide + thick, u[0]), (wide + thick, u[1]), (wide, u[1])])
+
     def frame_wall(self, w, long, high, windows=(), base=OAK, wash=(1, 1, 1), top=None, stud=1.05, braces=True, sill=True, m=None, grime=1.0, lit=0.4,
                    rail=0.5, shutters=0.25, inner=()):
         """One storey of oak and plaster. `windows` are (middle, breadth, foot, head)."""
@@ -152,7 +177,7 @@ class Works(Kit):
         roof = top or (lambda x: high)
         out = 0.012
         if sill:
-            self.beam(w.at(-0.02, 0.11, out), w.at(long + 0.02, 0.11 + r.uniform(-0.015, 0.015), out), 0.20, 0.22, base, chip=0.014, cut=2.2)
+            self.beam(w.at(-0.02, 0.11, out), w.at(long + 0.02, 0.11 + r.uniform(-0.015, 0.015), out), 0.20, 0.22, base, cut=2.2)
         if not top:
             self.beam(w.at(-0.02, high - 0.1, out), w.at(long + 0.02, high - 0.1, out), 0.18, 0.2, base, chip=0.012, cut=2.2)
         # The posts: at the corners, beside the windows, and between.
@@ -175,7 +200,7 @@ class Works(Kit):
                 continue
             thick = r.uniform(0.15, 0.2) if x not in (spots[0], spots[-1]) else 0.24
             tip = r.uniform(-0.02, 0.02)
-            self.beam(w.at(x, 0.18, out), w.at(x + tip, head, out), thick, 0.13, base, up=w.z, chip=0.01, ends=False, cut=1.6)
+            self.batten(w, (x, 0.18), (x + tip, head), thick, base, cut=1.6)
         for a, b in zip(full, full[1:]):
             if b - a < 0.35:
                 continue
@@ -183,29 +208,29 @@ class Works(Kit):
             if inside:
                 x0, x1, y0, y1 = inside[0]
                 if y0 > 0.55:
-                    self.beam(w.at(a, y0 - 0.12, out), w.at(b, y0 - 0.12, out), 0.13, 0.12, base, chip=0, ends=False)
+                    self.batten(w, (a, y0 - 0.12), (b, y0 - 0.12), 0.12, base, z=0.004)
                     if braces and r.random() < 0.6:
                         cross = r.random() < 0.5
-                        self.beam(w.at(a, 0.2, out - 0.01), w.at(b, y0 - 0.16, out - 0.01), 0.11, 0.1, base, up=w.z, chip=0, ends=False)
+                        self.batten(w, (a, 0.2), (b, y0 - 0.16), 0.11, base, thick=0.1)
                         if cross:
-                            self.beam(w.at(b, 0.2, out - 0.014), w.at(a, y0 - 0.16, out - 0.014), 0.11, 0.1, base, up=w.z, chip=0, ends=False)
+                            self.batten(w, (b, 0.2), (a, y0 - 0.16), 0.11, base, thick=0.09)
                 if min(roof(a), roof(b)) - y1 > 0.4:
-                    self.beam(w.at(a, y1 + 0.12, out), w.at(b, y1 + 0.12, out), 0.13, 0.12, base, chip=0, ends=False)
+                    self.batten(w, (a, y1 + 0.12), (b, y1 + 0.12), 0.12, base, z=0.004)
                 continue
             y = high * rail * r.uniform(0.9, 1.1)
             if min(roof(a), roof(b)) > y + 0.2 and r.random() < 0.85:
-                self.beam(w.at(a, y, out), w.at(b, y, out), 0.13, 0.14, base, chip=0, ends=False)
+                self.batten(w, (a, y), (b, y), 0.14, base, z=0.004)
             if braces and r.random() < 0.55:
                 low, up = 0.2, min(roof(a), roof(b)) - 0.2
                 if up < 1.0:
                     continue
                 if r.random() < 0.5:
                     a, b = b, a
-                self.brace(w, (a, low), (b, up), out - 0.012, base)
+                self.brace(w, (a, low), (b, up), base)
         for (x, b, y0, y1) in windows:
             self.window(w, x - b / 2, x + b / 2, y0, y1, lit=r.random() < lit, shutters=r.random() < shutters, base=base)
 
-    def brace(self, w, a, b, z, base, bow=0.12, wide=0.15):
+    def brace(self, w, a, b, base, bow=0.12, wide=0.15):
         """A timber that grew crooked, across a bay."""
         a, b = np.array(a, float), np.array(b, float)
         way = b - a
@@ -213,7 +238,7 @@ class Works(Kit):
         last = a
         for t in (0.34, 0.67, 1.0):
             p = a + way * t + side * 4 * t * (1 - t)
-            self.beam(w.at(*last, z), w.at(*p, z), wide, 0.1, base, up=w.z, chip=0, ends=False)
+            self.batten(w, last, p, wide, base, z=0.0, thick=0.1)
             last = p
 
     def knee(self, a, b, base, wide=0.17, high=0.2, bow=0.16, up=UP, parts=3):
@@ -225,7 +250,8 @@ class Works(Kit):
         for k in range(1, parts + 1):
             t = k / parts
             p = a + way * t - side * bow * 4 * t * (1 - t)
-            self.beam(last, p, wide, high, base, chip=0.012, ends=k in (1, parts))
+            lap = unit(p - last) * high * 0.22
+            self.beam(last - lap * (k > 1), p + lap * (k < parts), wide, high, base, chip=0.012, ends=k in (1, parts))
             last = p
 
     def joists(self, f, x, z, y, out, base=OAK, step=0.46, high=0.19, wide=0.15, under=True):
@@ -359,6 +385,32 @@ class Works(Kit):
             self.tint(self.tile, (0.7, 0.62, 0.6), 0.1)
             g = f.on(x + s, y[1] + 0.14, z)
             self.lathe(self.tile, g, [(0.12, 0.0), (0.10, 0.34), (0.075, 0.34), (0.075, 0.1), (0, 0.1)], 8)
+        self.flue(f.at(x, y[1] + 0.45, z))
+
+    def pier(self, f, wide, deep, y, base, soot=0.0):
+        """A pier of field stones, no two courses alike, mended here and there and black where hands and
+        smoke have been."""
+        r = self.r
+        foot = y[0]
+        k = 0
+        while foot < y[1] - 0.02:
+            high = min(r.uniform(0.17, 0.36), y[1] - foot)
+            if y[1] - foot - high < 0.1:
+                high = y[1] - foot
+            dark = 1 - soot * min(1.0, max(0.0, (foot - 0.3) / 2.2))
+            cut = r.uniform(0.32, 0.68)
+            a, b = (wide, deep) if k % 2 else (deep, wide)
+            for lo, hi in ((0.0, cut), (cut, 1.0)):
+                out = r.uniform(-0.015, 0.03, 3)
+                x = (-a / 2 + a * lo - (out[0] if lo == 0 else -0.006), -a / 2 + a * hi + (out[1] if hi == 1 else -0.006))
+                z = (-b / 2 - out[2], b / 2 + out[2])
+                x, z = (x, z) if k % 2 else (z, x)
+                warm = r.uniform(-0.06, 0.08)
+                self.block(f, x, (foot + 0.004, foot + high - 0.008), z, base * dark * r.uniform(0.62, 1.12) * vec(1 + warm, 1, 1 - warm), 0.045, spread=0.05, worn=0.4)
+            self.tint(self.stone, base * dark * 0.35, 0.05)
+            foot += high
+            k += 1
+        self.plain(self.stone, f, (-wide / 2 + 0.03, wide / 2 - 0.03), y, (-deep / 2 + 0.03, deep / 2 - 0.03), base * 0.3, skip="ud")
 
     # Cloth.
 
@@ -407,6 +459,7 @@ class Works(Kit):
 
     def taper(self, p, long, r=0.013, base=WAX, n=4):
         """A candle that hangs by its wick, thicker below."""
+        n = 3 if r < 0.0185 else n
         m = self.wax
         m.brush = base
         ring = [(cos(2 * pi * k / n), sin(2 * pi * k / n)) for k in range(n)]
@@ -479,7 +532,7 @@ class Works(Kit):
             self.glow.brush = vec(1.0, 0.75, 0.45)
             self.lathe(self.glow, g, [(0.0, 0.0), (h * 0.16, h * 0.25), (h * 0.1, h * 0.6), (0.0, h)], 5)
 
-    def hearth(self, f, wide=1.7, deep=1.2, high=0.62, pot=0.44, wax=WAX, base=STONE * 0.75, solid=True):
+    def hearth(self, f, wide=1.7, deep=1.2, high=0.62, pot=0.44, wax=WAX, base=STONE * 0.75, solid=True, strong=1.2):
         """An island of stone with a fire in it and a kettle over the fire."""
         r = self.r
         for row in range(2):
@@ -500,7 +553,8 @@ class Works(Kit):
         for z in (-0.2, 0.2):
             self.beam(f.at(-wide / 2, high + 0.02, z), f.at(wide / 2, high + 0.02, z), 0.04, 0.03, IRON, chip=0, m=self.iron)
         self.pan(f.on(0, high + 0.03, 0), pot, pot * 0.85, wax)
-        self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 7.0, 1.2, True)
+        self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 7.0, strong, True)
+        self.flue(f.at(0, high + pot * 0.85, 0), 0.34)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, high + 0.4))
 

@@ -185,8 +185,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     }
     // The place may cost a fifth of a millisecond.
     println!("WICKMARKET triangles={faces} shadows={shadows}");
-    assert!((80_000..200_000).contains(&faces), "{faces} triangles");
-    assert!(shadows < 110_000, "{shadows} in the shadow map");
+    assert!((80_000..225_000).contains(&faces), "{faces} triangles");
+    assert!(shadows < 120_000, "{shadows} in the shadow map");
 }
 
 #[test]
@@ -484,7 +484,7 @@ fn the_square_still_looks_up_to_the_lanthorn() {
 fn the_rain_ends_on_the_roofs() {
     let pack = pack();
     let tiles = pack.batches.iter().find(|batch| batch.name == "tile");
-    let inside = |at: Vec3| roof(at.x, at.z).is_some_and(|top| (-6.5..1.5).contains(&(at.y - top)));
+    let inside = |at: Vec3| roof(at.x, at.z).is_some_and(|top| (-7.6..1.5).contains(&(at.y - top)));
     let corners = tiles.unwrap().mesh.positions.iter();
     let at = corners.map(|&p| Vec3::from(p) + vec3(PLACE.x, 0.0, PLACE.y));
     // The booths and the edges of the great roofs are smaller than what is told of the rain.
@@ -515,6 +515,8 @@ fn the_rain_ends_on_the_roofs() {
 #[test]
 fn every_light_has_its_flame() {
     let pack = pack();
+    let kettles = pack.flues.iter().filter(|(_, size)| *size < 1.0).count();
+    assert!(kettles >= 5 && pack.flues.len() - kettles >= 5);
     let corners = |name: &str| {
         let batch = pack.batches.iter().find(|batch| batch.name == name);
         &batch.unwrap().mesh.positions

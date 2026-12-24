@@ -5,7 +5,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
-from houses import ASH, BROWN, CREAM, MOSS, UMBER, gables, goods
+from houses import BROWN, CREAM, MOSS, UMBER, between_floors, brackets, gables, goods, sides, storey
 from works import BLACK, BOARD, GREY, HEMP, HONEY, IRON, OAK, STONE, TALLOW, UP, WAX, at, vec
 
 # From the wall of one house to that of the next, and from the square into the street.
@@ -22,17 +22,13 @@ def arch(x):
 
 def build(k):
     r = k.r
-    f = at(WEST, NORTH, 180)  # Its front looks north, over the square. X runs west from here.
     g = at(0, 0)
     p = lambda x, y, z: g.at(x, y, z)
     # Two piers on the edge of the street, and between them a beam that bears the rest.
     for z0, z1 in ((277.75, 278.45), (283.6, 284.35)):
-        y = -1.5
-        while y < 3.2:
-            h = min(r.uniform(0.32, 0.46), 3.22 - y)
-            k.block(at(PIER, (z0 + z1) / 2), (-0.42, 0.42), (y, y + h - 0.006), (-(z1 - z0) / 2, (z1 - z0) / 2), STONE * 0.40, 0.03, spread=0.16)
-            y += h
-        k.solid(at(PIER, (z0 + z1) / 2), (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-1.5, 3.2))
+        g_ = at(PIER, (z0 + z1) / 2)
+        k.pier(g_, 0.84, z1 - z0, (-1.5, 3.2), STONE * 0.62, soot=0.55)
+        k.solid(g_, (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-1.5, 3.2))
     k.beam(p(PIER, 3.36, 277.8), p(PIER, 3.36, 284.45), 0.4, 0.34, OAK, chip=0.03, cut=1.6)
     # Corbels in the wall across the street, and a beam on them.
     for z in (278.4, 280.4, 282.4, 284.1):
@@ -54,16 +50,17 @@ def build(k):
             k.plaster.shift = np.zeros(2)
             k.plaster.quad(p(a, arch(a), z), p(b, arch(b), z), p(b, 3.55, z), p(a, 3.55, z), normal=vec(0, 0, way))
     for z0, z1 in ((278.02, 278.40), (284.12, 284.48)):
-        n = 26
+        n = 34
         xs = np.linspace(PIER + 0.4, EAST, n + 1)
         for i, (a, b) in enumerate(zip(xs, xs[1:])):
-            # Rough voussoirs of brick and stone line it.
+            # Its edge is of brick on end, black from the smoke that is drawn out under it.
             grow = 0.06
-            k.tint(k.stone, STONE * 0.42 * r.uniform(0.75, 1.15), 0.08)
             q = [(a, arch(a) - grow), (b, arch(b) - grow)]
-            k.stone.quad(p(*q[0], z0 - 0.03), p(*q[1], z0 - 0.03), p(*q[1], z1 + 0.03), p(*q[0], z1 + 0.03), normal=-UP)
+            k.tint(k.plaster, UMBER * 0.20, 0.10)
+            k.plaster.quad(p(*q[0], z0 - 0.03), p(*q[1], z0 - 0.03), p(*q[1], z1 + 0.03), p(*q[0], z1 + 0.03), normal=-UP)
             for z, way in ((z0 - 0.03, -1), (z1 + 0.03, 1)):
-                k.stone.quad(p(*q[0], z), p(*q[1], z), p(b, arch(b) + 0.24, z), p(a, arch(a) + 0.24, z), normal=vec(0, 0, way))
+                k.tint(k.stone, STONE * r.uniform(0.20, 0.34) * vec(1.12, 0.94, 0.8), 0.08)
+                k.stone.quad(p(q[0][0] + 0.008, q[0][1], z), p(q[1][0] - 0.008, q[1][1], z), p(b - 0.008, arch(b) + 0.22, z), p(a + 0.008, arch(a) + 0.22, z), normal=vec(0, 0, way))
     # The room above the street, and its roof along the square with a gable to it.
     wide, deep = EAST - WEST, SOUTH - NORTH
     n = at(EAST, NORTH - 0.55, 180)
@@ -110,70 +107,114 @@ def build(k):
 
 
 def corner(k):
-    """A shed on posts in the corner of the square. The puppets play before it on Highmarkets."""
+    """The dipping house in the corner of the square: three narrow storeys, black below, on posts over the
+    fire of a chandler. The puppets play before it on Highmarkets."""
     r = k.r
-    f = at(-28.2, 270.2)
-    w, d = 4.6, 3.6  # It goes back to the south.
+    w, d = 4.6, 3.8
+    f = at(-23.6, 270.0, 180)  # X runs west along its front, which looks north.
     for x in (0.0, w):
-        for z in (0.0, d):
-            k.post(f, x, z, (-0.05, 2.9 if z == 0 else 4.3), 0.2, OAK, lean=0.03, chip=0.02, cut=1.4)
-            k.solid(f, (x - 0.13, x + 0.13), (z - 0.13, z + 0.13), (0, 3))
-    k.beam(f.at(-0.35, 2.95, 0), f.at(w + 0.35, 2.95, 0), 0.2, 0.22, OAK, chip=0.02, cut=1.5)
-    k.beam(f.at(-0.35, 4.3, d), f.at(w + 0.35, 4.3, d), 0.2, 0.22, OAK, chip=0.02, cut=1.5)
-    for x in np.linspace(0, w, 7):
-        k.beam(f.at(x, 2.98, -0.45), f.at(x, 4.42, d + 0.1), 0.11, 0.14, OAK, chip=0, ends=False)
-    t = f.on(w / 2, 0, 0)
-    turn = t.on(0, 0, 0, turn=90)
-    k.slope(turn, None, (0.62, 2.92), (-d - 0.2, 4.62), (-w / 2 - 0.45, w / 2 + 0.45), MOSS * 0.95, 0.05, step=0.9)
-    # Boards close it to the west, black with smoke.
-    side = f.on(-0.05, 0, 0, turn=-90)
+        for z in (0.0, -d):
+            k.block(f, (x - 0.22, x + 0.22), (-0.3, 0.3), (z - 0.22, z + 0.22), STONE * 0.6, 0.03)
+            k.post(f, x, z, (0.28, 3.1), 0.25, BLACK * 1.4, lean=0.02, chip=0.025, cut=1.2)
+            k.solid(f, (x - 0.16, x + 0.16), (z - 0.16, z + 0.16), (-0.3, 3.1))
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if -0.1 < x + dx < w + 0.1 and -d - 0.1 < z + dz < 0.1:
+                    k.knee(f.at(x + dx * 0.1, 2.3, z + dz * 0.1), f.at(x + dx * 0.85, 3.02, z + dz * 0.85), BLACK * 1.4, 0.14, 0.16, bow=0.10)
+    for z in (0.0, -d):
+        k.beam(f.at(-0.2, 3.15, z), f.at(w + 0.2, 3.15, z), 0.26, 0.28, BLACK * 1.4, chip=0.03, cut=1.5)
+    for x in np.arange(0.0, w + 0.1, 0.575):
+        k.beam(f.at(x, 3.36, -d), f.at(x, 3.36, 0.5), 0.14, 0.17, BLACK, chip=0.01, cut=2.0)
+    between_floors(k, f, w, d, 3.3, 3.6, BOARD * 0.2)
+    one, two, three = (0.55, 0.1, 0.0, 0.5), (0.8, 0.1, 0.0, 0.8), (0.95, 0.1, 0.0, 1.0)
+    # The smoke of the kettle has blackened the lowest walls, and less of it reaches the upper ones.
+    storey(k, f, w, d, 3.55, 2.55, one, (0, 0, 0, 0), UMBER * 0.62, BLACK * 1.3, lit=0.6, stud=0.9, grime=1.3)
+    storey(k, f, w, d, 6.3, 2.45, two, one, UMBER * 0.85, OAK * 0.8, lit=0.5, stud=0.9)
+    storey(k, f, w, d, 8.95, 2.35, three, two, UMBER, OAK, lit=0.5, stud=0.9)
+    for out, y, back in ((one, 3.42, 0.45), (two, 6.18, 0.3), (three, 8.8, 0.25)):
+        for side in ("front", "left"):
+            wall, long = sides(f, w, d, out)[side]
+            brackets(k, wall, (0.25, long - 0.25), y, back, BLACK * 1.4, drop=0.75)
+    eave, rise = 11.3, 4.4
+    gables(k, f, w, d, three, eave, rise, UMBER * 1.05)
+    k.gable_roof(f, (-three[0], w + three[1]), (-d - three[2], three[3]), eave, rise, 0.35, 0.5, MOSS)
+    k.chimney(f, w / 2 + 0.6, -2.6, (eave + rise - 2.0, eave + rise + 0.9), 0.7, 0.6)
+    k.solid(f, (-0.55, w + 0.1), (-d, 0.5), (3.3, 6.2))
+    k.solid(f, (-0.8, w + 0.1), (-d, 0.9), (6.2, eave + 0.8))
+    # Boards close it to the west.
+    wall = f.on(w + 0.05, 0, 0, turn=90)
     x = 0.0
     while x < d:
         b = min(r.uniform(0.2, 0.3), d - x)
-        k.plain(k.oak, side, (x + 0.004, x + b - 0.004), (0.05, 2.95 + 1.35 * (x + b / 2) / d), (-0.03, 0.0), BOARD * 0.55, spread=0.25)
+        for z, way in ((0.03, 1), (0.0, -1)):
+            k.tint(k.oak, BOARD * (0.5 if way > 0 else 0.3), 0.2)
+            k.oak.quad(wall.at(x + 0.004, 0.05, z), wall.at(x + b - 0.004, 0.05, z), wall.at(x + b - 0.004, 3.1, z), wall.at(x + 0.004, 3.1, z), normal=wall.z * way)
         x += b
-    k.solid(side, (0, d), (-0.06, 0.03), (0, 3))
-    k.hearth(f.on(1.4, 0, 1.75), 1.7, 1.25, 0.62, 0.5, WAX)
-    # A hood of iron and clay takes the smoke.
-    k.broach(f.at(0.2, 2.75, 0.02), f.at(w - 0.2, 2.75, 0.02), 34, 0.72, 0.021)
-    k.broach(f.at(0.2, 2.9, 0.75), f.at(w - 0.2, 2.9, 0.75), 30, 0.6, 0.018)
-    k.table(f.on(3.75, 0, 2.6, turn=90), 1.6, 0.7, 0.84)
-    goods(k, f.on(3.75, 0, 2.6, turn=90), 1.6, 0.7, 0.84, "wax")
-    k.barrel(f.on(0.5, 0, 3.0), 0.36, 0.92, OAK * 1.05)
-    k.barrel(f.on(0.55, 0, 0.55), 0.3, 0.6, OAK, full=HONEY * 1.1)
-    for i in range(9):
-        k.pole(f.at(1.5 + 0.13 * (i % 5), 0.09 + 0.13 * (i // 5), 3.0), f.at(1.52 + 0.13 * (i % 5), 0.09 + 0.13 * (i // 5), 3.5), 0.066, BOARD * 0.6, n=7, thin=0.95)
-    k.basket(f.on(3.4, 0, 0.75), 0.3, 0.42, full="rope")
-    k.drum(f.on(3.4, 0, 0.75), 0.3, (0, 0.42))
-    k.lamp(f.on(3.4, 2.85, 0.25), 0.2)
+    k.solid(wall, (0, d), (-0.06, 0.05), (0, 3))
+    k.hearth(f.on(3.1, 0, -1.9), 1.7, 1.25, 0.62, 0.5, WAX, base=STONE * 0.5)
+    k.broach(f.at(0.2, 2.86, 0.22), f.at(w - 0.2, 2.86, 0.22), 30, 0.78, 0.024)
+    k.broach(f.at(0.2, 2.9, -0.6), f.at(w - 0.2, 2.9, -0.6), 26, 0.6, 0.019)
+    k.broach(f.at(-0.18, 2.86, -0.3), f.at(-0.18, 2.86, -d + 0.4), 20, 0.78, 0.024)
+    table = f.on(0.55, 0, -2.75, turn=90)
+    k.table(table, 1.6, 0.7, 0.84)
+    goods(k, table, 1.6, 0.7, 0.84, "wax")
+    k.barrel(f.on(w - 0.5, 0, -3.2), 0.36, 0.92, OAK * 1.05)
+    k.barrel(f.on(w - 0.45, 0, -0.55), 0.3, 0.6, OAK, full=HONEY * 1.1)
+    k.basket(f.on(1.2, 0, -0.75), 0.3, 0.42, full="rope")
+    k.drum(f.on(1.2, 0, -0.75), 0.3, (0, 0.42))
+    k.lamp(f.on(1.2, 2.95, 0.25), 0.2)
 
 
 def bench(k):
-    """The chandler's bench under the vault, first of all that one meets. In the city that climbs the edge of
-    the street has a rail where it stands, and `wickmarket.rs` moves it a metre in."""
+    """Where the chandler dips, first of all that one meets: a fire with its kettle, the bench, and candles
+    over both, below a roof that leans on the gate. In the city that climbs the edge of the street has a
+    rail here, and `wickmarket.rs` moves what stands on the ground a metre in."""
     r = k.r
-    b = at(-21.42, 276.15, 90)  # Its X runs north, its front looks east.
-    k.table(b, 2.3, 0.92, 0.9, OAK * 0.9)
-    k.solid(b, (-1.0, 0.3), (-0.46, 0.3), (0.9, 1.6))
-    k.pan(b.on(-0.35, 0.9, 0.04), 0.40, 0.17, WAX * 1.04, n=22)
-    # The tapers of the last dip hang from their rod over the pan.
-    for z in (-0.12, 0.1):
-        k.broach(b.at(-0.8, 1.47, z), b.at(0.1, 1.47, z), 8, 0.42, 0.017, WAX)
-    for x in (-0.82, 0.12):
-        k.beam(b.at(x, 0.9, -0.32), b.at(x, 1.5, -0.32), 0.05, 0.05, OAK, chip=0)
-        k.beam(b.at(x, 1.47, -0.34), b.at(x, 1.47, 0.2), 0.04, 0.05, OAK, chip=0)
-    for x, z, rr, h in ((0.42, 0.18, 0.15, 0.20), (0.75, -0.02, 0.16, 0.26), (0.48, -0.24, 0.13, 0.15), (0.98, 0.24, 0.10, 0.12)):
+    pentice(k)
+    b = at(-21.5, 276.7, 90)  # Its X runs north, its front looks east.
+    k.table(b, 1.9, 1.02, 0.9, OAK * 0.9)
+    k.solid(b, (-0.9, 0.9), (-0.5, 0.35), (0.9, 1.6))
+    k.pan(b.on(-0.32, 0.9, 0.06), 0.42, 0.17, WAX * 1.04, n=22)
+    # The tapers of the last dip hang from their rods over the pan.
+    for z in (-0.14, 0.04, 0.22):
+        k.broach(b.at(-0.76, 1.47, z), b.at(0.12, 1.47, z), 8, 0.40, 0.018, WAX * r.uniform(0.9, 1.1))
+    for x in (-0.8, 0.16):
+        k.beam(b.at(x, 0.9, -0.34), b.at(x, 1.5, -0.34), 0.05, 0.05, OAK, chip=0)
+        k.beam(b.at(x, 1.47, -0.36), b.at(x, 1.47, 0.30), 0.04, 0.05, OAK, chip=0)
+    for x, z, rr, h in ((0.40, 0.24, 0.15, 0.20), (0.70, 0.06, 0.16, 0.26), (0.42, -0.14, 0.13, 0.15), (0.80, 0.34, 0.09, 0.12), (0.78, -0.30, 0.13, 0.30)):
         k.cake(b.on(x, 0.9, z), rr, h, TALLOW * 0.98 if rr > 0.13 else WAX)
-    k.coil(b.on(1.0, 0.91, -0.18), 0.15, 4, 0.022)
-    k.candle(b.on(0.12, 0.9, 0.34), 0.03, 0.13, lit=True)
-    # On the wall and from the beam: iron hooks with the finished ware.
-    bar = [at(-20.86, 277.65, y=2.42), at(-20.86, 284.0, y=2.42)]
+    k.coil(b.on(0.52, 0.91, -0.38), 0.12, 4, 0.02)
+    k.candle(b.on(0.16, 0.9, 0.42), 0.03, 0.13, lit=True)
+    for x, z in ((-0.55, 0.3), (0.3, 0.28)):
+        k.basket(b.on(x, 0.0, z - 0.1), 0.26, 0.36, full="rope" if x < 0 else "wax")
+    # The fire is so near the street that its light falls on everybody who comes in.
+    fire = at(-21.5, 274.95, 90)
+    k.hearth(fire, 1.2, 1.02, 0.66, 0.46, WAX * 1.05, base=STONE * 0.42, strong=2.6)
+    # Under the gate, iron hooks with the finished ware.
+    bar = [at(-20.86, 278.6, y=2.42), at(-20.86, 283.5, y=2.42)]
     k.pole(bar[0].o, bar[1].o, 0.018, IRON, k.iron, 6, 1.0)
-    for t in (0.06, 0.35, 0.65, 0.94):
-        q = bar[0].o + (bar[1].o - bar[0].o) * t
+    along = bar[1].o - bar[0].o
+    for t in (0.03, 0.5, 0.97):
+        q = bar[0].o + along * t
         k.pole(q, q + vec(-0.35, 0.75, 0), 0.013, IRON, k.iron, 5, 1.0, ends=False)
-    for t in (0.03, 0.05, 0.07, 0.09, 0.115, 0.14, 0.75, 0.77, 0.79, 0.86, 0.885, 0.91):
-        q = bar[0].o + (bar[1].o - bar[0].o) * t
+    for t in (*np.arange(0.05, 0.34, 0.026), *np.arange(0.62, 0.86, 0.03)):
+        q = bar[0].o + along * (t + r.uniform(-0.006, 0.006))
         k.pole(q, q - UP * 0.10, 0.006, IRON, k.iron, 4, 1.0, ends=False)
-        k.taper(q - UP * 0.08, r.uniform(0.62, 0.8), 0.036, WAX * r.uniform(0.8, 1.0), 7)
+        k.taper(q - UP * 0.08, r.uniform(0.58, 0.8), r.uniform(0.028, 0.040), WAX * r.uniform(0.75, 1.0), 6)
 
+
+def pentice(k):
+    """The roof over the bench. It hangs by irons from the gate, and candles hang from it."""
+    r = k.r
+    x0, x1, z0, z1 = -22.75, -19.55, 273.75, 277.5
+    f = at(0, 0)
+    turn = f.on(0, 0, 0, turn=90)  # X runs north here, towards which the tiles fall, and Z to the right.
+    low, high = 2.98, 3.72
+    k.slope(turn, None, (-z0, low), (-z1, high), (x0, x1), MOSS * 0.9, 0.04, step=0.9)
+    for x in np.linspace(x0 + 0.12, x1 - 0.12, 6):
+        k.beam(f.at(x, low - 0.16, z0 + 0.05), f.at(x, high - 0.16, z1 + 0.1), 0.1, 0.13, BLACK, chip=0.008)
+    k.beam(f.at(x0, low - 0.14, z0 + 0.2), f.at(x1, low - 0.14, z0 + 0.2), 0.14, 0.17, BLACK * 1.2, chip=0.012, cut=1.2)
+    k.beam(f.at(x0, 3.1, 275.8), f.at(x1, 3.1, 275.8), 0.13, 0.15, BLACK * 1.2, chip=0.012, cut=1.2)
+    for x in (x0 + 0.3, x1 - 0.3):
+        k.pole(f.at(x, 4.6, z1 - 0.05), f.at(x, low + 0.1, z0 + 0.35), 0.016, IRON, k.iron, 5, 1.0, ends=False)
+    for z, y, n, long, thick in ((274.25, 2.72, 22, 0.62, 0.024), (274.95, 2.78, 20, 0.5, 0.019), (275.75, 2.9, 22, 0.66, 0.026), (276.5, 3.0, 20, 0.6, 0.02)):
+        k.broach(f.at(x0 + 0.15, y, z), f.at(-20.35, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1))

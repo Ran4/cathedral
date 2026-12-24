@@ -20,9 +20,9 @@ sys.dont_write_bytecode = True
 import form  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/places/wickmarket.bin"
-MAGIC = b"WICKMKT1"
+MAGIC = b"WICKMKT2"
 # Shade comes from what is this near, and from the ground only at the foot of things.
-REACH, GROUND_REACH = 7.0, 1.2
+REACH, GROUND_REACH = 5.5, 1.2
 # The largest colour that a corner can have.
 BRIGHT = 4.0
 SHINE = ("glow", "lit", "pane")
@@ -79,7 +79,7 @@ def shade(meshes, n):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
             light[k] = max(0.0, 1 - dark / len(fan))
-        a["c"][:, :3] *= (0.10 + 0.90 * light[back.reshape(-1)] ** 1.3)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (0.15 + 0.85 * light[back.reshape(-1)] ** 1.3)[:, None].astype(np.float32)
 
 
 def tangents(a):
@@ -104,8 +104,8 @@ def tangents(a):
     return np.concatenate([t, hand[:, None]], 1)
 
 
-def write(out, meshes, solids, lights):
-    data = [MAGIC, pack("<3I", len(meshes), len(solids), len(lights))]
+def write(out, meshes, solids, lights, flues):
+    data = [MAGIC, pack("<4I", len(meshes), len(solids), len(lights), len(flues))]
     for name, a in meshes.items():
         data.append(name.encode().ljust(8, b"\0"))
         data.append(pack("<2I", len(a["p"]), a["i"].size))
@@ -119,12 +119,13 @@ def write(out, meshes, solids, lights):
         data.append(pack("<I2f", len(ring), low, high))
         data.append(np.array(ring, "<f4").tobytes())
     data.append(np.array(lights, "<f4").tobytes())
+    data.append(np.array(flues, "<f4").tobytes())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"".join(data))
     print("packed", out.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles")
 
 
 if __name__ == "__main__":
-    meshes, solids, lights = form.build()
+    meshes, solids, lights, flues = form.build()
     shade(meshes, 10 if "--draft" in sys.argv else 64)
-    write(Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT, meshes, solids, lights)
+    write(Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT, meshes, solids, lights, flues)

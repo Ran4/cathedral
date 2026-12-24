@@ -34,35 +34,28 @@ const FAR_M: std::ops::Range<f32> = 95.0..110.0;
 /// under the gate stands in from the rail along the edge of the street.
 const MOVED: [(Rect, f32, Vec2); 2] = [
     (area([-14.2, 224.2], [-6.9, 229.6]), 3.6, vec2(5.972, 0.016)),
-    (area([-22.2, 274.9], [-20.6, 277.5]), 2.2, vec2(1.05, 0.0)),
+    (area([-22.2, 274.2], [-20.6, 277.72]), 1.75, vec2(1.05, 0.0)),
 ];
 
-/// The roofs that keep the rain off, with the height of each over the street.
-const ROOFS: [(Rect, f32); 6] = [
-    // The pound-house, both houses of the row with their awnings, the gate, the shed beside it,
-    // and the shelter over the kettle behind the row.
-    (area([-11.2, 230.4], [0.0, 239.8]), 15.5),
-    (area([-35.6, 235.9], [-23.5, 245.3]), 14.5),
-    (area([-39.0, 245.6], [-26.8, 258.2]), 14.5),
-    (area([-22.8, 277.0], [-12.2, 285.2]), 10.5),
-    (area([-28.7, 269.6], [-23.1, 274.1]), 4.0),
-    (area([-37.2, 258.9], [-31.7, 262.9]), 3.6),
-];
+/// A roof that keeps the rain off: its middle, half its size, how it is turned about Y in
+/// degrees, and its height over the street.
+struct Roof(Vec2, Vec2, f32, f32);
 
-/// The hearths of these houses, for the smoke. The last two are holes in low roofs, over fires
-/// that burn on the square itself.
-const CHIMNEYS: [Vec3; 7] = [
-    vec3(-4.3, 16.5, 232.9),
-    vec3(-32.8, 15.2, 241.8),
-    vec3(-34.0, 15.7, 250.2),
-    vec3(-34.1, 15.4, 254.6),
-    vec3(-20.6, 11.2, 282.6),
-    vec3(-26.8, 4.4, 272.2),
-    vec3(-35.2, 4.1, 260.9),
+const ROOFS: [Roof; 7] = [
+    // The pound-house, which stands askew, and both houses of the row with their awnings.
+    Roof(vec2(-4.2, 235.3), vec2(5.2, 5.3), -28.0, 18.5),
+    Roof(vec2(-29.55, 240.6), vec2(6.05, 4.7), 0.0, 14.5),
+    Roof(vec2(-32.8, 251.9), vec2(6.2, 6.4), 0.0, 16.5),
+    // The gate, the roof over the bench that leans on it, and the dipping house in the corner.
+    Roof(vec2(-17.5, 281.1), vec2(5.3, 4.1), 0.0, 10.5),
+    Roof(vec2(-21.15, 275.6), vec2(1.65, 1.9), 0.0, 3.3),
+    Roof(vec2(-25.5, 271.4), vec2(3.2, 3.0), 0.0, 16.0),
+    // The shelter over the kettle behind the row.
+    Roof(vec2(-34.45, 260.9), vec2(2.75, 2.0), 0.0, 3.6),
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
-const MAGIC: &[u8] = b"WICKMKT1";
+const MAGIC: &[u8] = b"WICKMKT2";
 /// The largest colour of a corner.
 const BRIGHT: f32 = 4.0;
 
@@ -105,6 +98,8 @@ struct Pack {
     batches: Vec<Batch>,
     solids: Vec<Solid>,
     lights: Vec<Light>,
+    /// Where smoke comes out, and how much: 1 is a chimney, and less the steam of a kettle.
+    flues: Vec<(Vec3, f32)>,
 }
 
 /// What is left of the pack to read.
@@ -146,7 +141,7 @@ fn pack() -> Pack {
     let mut rest = Rest(PACK);
     let magic = rest.bytes(MAGIC.len());
     assert_eq!(magic, MAGIC, "assets/places/wickmarket.bin: git lfs pull?");
-    let [batches, solids, lights] = std::array::from_fn(|_| rest.word());
+    let [batches, solids, lights, flues] = std::array::from_fn(|_| rest.word());
     let batches = (0..batches).map(|_| {
         let name = std::str::from_utf8(rest.bytes(8)).unwrap();
         let [corners, indices] = std::array::from_fn(|_| rest.word());
@@ -191,6 +186,9 @@ fn pack() -> Pack {
         fire: fire > 0.5,
     });
     let lights = lights.collect();
+    let flues = rest.floats::<4>(flues).into_iter();
+    let flues = flues.map(|[x, y, z, size]| (vec3(x, y, z), size));
+    let flues = flues.collect();
     assert!(
         rest.0.is_empty(),
         "assets/places/wickmarket.bin is too long"
@@ -199,6 +197,7 @@ fn pack() -> Pack {
         batches,
         solids,
         lights,
+        flues,
     }
 }
 
@@ -226,22 +225,30 @@ pub(super) fn draws(fixture: &str) -> bool {
 /// How high over the street the rain ends.
 pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
     let mut roofs = ROOFS.iter();
-    let found = roofs.find(|(area, _)| area.contains(vec2(x, z)));
-    found.map(|&(_, high)| high)
+    let found = roofs.find(|Roof(middle, half, turn, _)| {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let from = vec2(x, z) - *middle;
+        let own = vec2(from.x * cos - from.y * sin, from.x * sin + from.y * cos);
+        own.abs().cmple(*half).all()
+    });
+    found.map(|roof| roof.3)
 }
 
-/// The hearths, for the smoke. Only a seed that four divides is lit.
+/// The hearths of the houses and the kettles, for the smoke. Only a seed that four divides is
+/// lit.
 pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::ChimneyAnchor> {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
-    CHIMNEYS
-        .into_iter()
-        .enumerate()
-        .map(move |(k, top)| smoke::ChimneyAnchor {
-            top: top + Vec3::Y * level,
+    let flues = pack().flues.into_iter().enumerate();
+    flues.map(move |(k, (top, size))| {
+        let by = moved(trial, top.x, top.y, top.z);
+        smoke::ChimneyAnchor {
+            top: top + by + vec3(PLACE.x, level, PLACE.y),
             seed: super::stable_hash(&format!("smoke-wickmarket-{k}")) & !3,
-            early: k > 0,
+            early: size < 1.0,
             cold: false,
-        })
+            size,
+        }
+    })
 }
 
 /// The glass that the evening lights, and every lantern with how strong it is.
@@ -411,6 +418,7 @@ pub(super) fn spawn(
         batches,
         solids,
         lights,
+        ..
     } = pack();
     for solid in solids {
         let count = solid.ring.len() as f32;
@@ -490,7 +498,9 @@ pub(super) fn spawn(
                 contact_shadows_enabled: false,
                 ..default()
             },
-            Transform::from_translation(place.translation + light.at),
+            Transform::from_translation(
+                place.translation + light.at + moved(trial, light.at.x, light.at.y, light.at.z),
+            ),
         ));
         if !light.fire {
             lamp.insert(Lantern(light.strong));

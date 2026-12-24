@@ -75,16 +75,17 @@ def brackets(k, f, xs, y, out, base=OAK, drop=0.95):
 
 
 def pound_house(k):
-    """The chandlers keep their heavy pound here. A room of stone, an open floor on posts, and three
-    storeys of oak that lean out over it."""
-    f = at(-10.0, 238.1)
-    w, d = 8.8, 6.7
+    """The chandlers keep their heavy pound here. A room of stone, an open floor on posts, and four floors
+    of oak and tiles that lean out over it. It stands askew, so that one sees its gable and its long side
+    at once from the gate."""
+    w, d = 7.0, 7.2
+    f = at(-4.0, 234.7, -28).on(-w / 2, 0, d / 2)
     r = k.r
     # The room of stone, by its corners from the front left.
-    x0, x1, z0, z1 = 2.4, 7.8, -6.4, -2.4
+    x0, x1, z0, z1 = 2.0, 6.4, -6.9, -3.0
     room = f.on(x0, 0, z1)
     long, deep = x1 - x0, z1 - z0
-    for g, n, holes in ((room, long, [(2.0, 3.35, 0.0, 2.25)]), (f.on(x1, 0, z1, turn=90), deep, []), (f.on(x1, 0, z0, turn=180), long, [(1.2, 1.7, 1.5, 2.1)]),
+    for g, n, holes in ((room, long, [(1.5, 2.9, 0.0, 2.25)]), (f.on(x1, 0, z1, turn=90), deep, []), (f.on(x1, 0, z0, turn=180), long, [(1.2, 1.7, 1.5, 2.1)]),
                         (f.on(x0, 0, z0, turn=-90), deep, [(1.8, 2.3, 1.5, 2.1)])):
         k.panel(g, n, 3.4, holes, STONE, m=k.rubble, z=0.0, foot=-0.5)
         for hx0, hx1, hy0, hy1 in holes:
@@ -102,73 +103,70 @@ def pound_house(k):
             k.block(g, (-0.03, q), (a, a + 0.35), (-0.2, 0.05), STONE * 1.06, 0.025, spread=0.08, skip="b")
     k.solid(f, (x0, x1), (z0, z1), (-0.3, 3.4))
     # Posts on stones, and what they bear.
-    spots = [(0.2, -0.2), (2.95, -0.2), (5.95, -0.2), (w - 0.2, -0.2), (0.2, -3.35), (0.2, -d + 0.2), (w - 0.2, -3.0)]
-    for x, z in spots:
+    for x, z in ((0.2, -0.2), (2.4, -0.2), (4.6, -0.2), (w - 0.2, -0.2), (0.2, -3.6), (0.2, -d + 0.2), (w - 0.2, -3.0), (w - 0.2, -d + 0.2)):
         k.block(f, (x - 0.27, x + 0.27), (-0.3, 0.32 + r.uniform(-0.05, 0.05)), (z - 0.27, z + 0.27), STONE * 0.8, 0.03)
         k.post(f, x, z, (0.3, 3.2), 0.30, OAK, lean=0.03, chip=0.03, cut=1.2)
         k.solid(f, (x - 0.2, x + 0.2), (z - 0.2, z + 0.2), (-0.3, 3.2))
         for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             if 0 < x + dx < w and -d < z + dz < 0.3:
                 k.knee(f.at(x + dx * 0.12, 2.3, z + dz * 0.12), f.at(x + dx * 0.92, 3.12, z + dz * 0.92), OAK, 0.15, 0.17, bow=0.10)
-    for z in (-0.2, -3.35, -d + 0.2):
+    for z in (-0.2, -3.0, -d + 0.2):
         k.beam(f.at(-0.15, 3.24, z), f.at(w + 0.15, 3.24, z), 0.3, 0.3, OAK, chip=0.03, cut=1.6)
     for x in (0.2, w - 0.2):
         k.beam(f.at(x, 3.24, -d - 0.1), f.at(x, 3.24, 0.1), 0.28, 0.28, OAK, chip=0.03, cut=1.6)
     between_floors(k, f, w, d, 3.36, 3.66)
     for x in np.arange(0.5, w, 0.75):
         k.beam(f.at(x, 3.44, -d), f.at(x, 3.44, 0), 0.14, 0.16, OAK * 0.8, chip=0, ends=False)
-    one, two = (0.45, 0.45, 0.2, 0.55), (0.75, 0.75, 0.35, 1.05)
-    storey(k, f, w, d, 3.62, 2.75, one, (0, 0, 0, 0), CREAM, lit=0.5)
+    none, one, two, three = (0, 0, 0, 0), (0.55, 0.6, 0.2, 0.7), (0.9, 1.05, 0.35, 1.25), (1.15, 1.35, 0.45, 1.7)
+    storey(k, f, w, d, 3.62, 2.75, one, none, CREAM, lit=0.5)
     storey(k, f, w, d, 6.56, 2.6, two, one, CREAM * 0.97, lit=0.45)
-    fr = sides(f, w, d, one)["front"][0]
-    brackets(k, fr, (0.6, 3.4, 6.4, 9.1), 3.5, 0.75)
-    fr = sides(f, w, d, two)["front"][0]
-    brackets(k, fr, (0.3, 3.4, 6.9, 10.0), 6.42, 0.5, drop=0.8)
-    eave, rise = 9.16, 6.1
-    gables(k, f, w, d, two, eave, rise, CREAM * 0.94)
-    x, z = (-two[0], w + two[1]), (-d - two[2], two[3])
-    k.gable_roof(f, x, z, eave, rise, 0.45, 0.6, BROWN)
+    storey(k, f, w, d, 9.35, 2.4, three, two, CREAM * 0.95, lit=0.4, stud=0.9)
+    for out, y, back, drop, feet in ((one, 3.5, 0.95, 0.95, (0.5, 2.9, 5.2, 7.6)), (two, 6.42, 0.6, 0.85, (0.3, 3.0, 5.9, 8.6)), (three, 9.2, 0.5, 0.75, (0.3, 4.75, 9.2))):
+        brackets(k, sides(f, w, d, out)["front"][0], feet, y, back, drop=drop)
+        wall, n = sides(f, w, d, out)["right"]
+        brackets(k, wall, (0.4, n / 2, n - 0.4), y, back * 0.8, drop=drop)
+    eave, rise = 11.75, 6.2
+    gables(k, f, w, d, three, eave, rise, CREAM * 0.94)
+    x, z = (-three[0], w + three[1]), (-d - three[2], three[3])
+    k.gable_roof(f, x, z, eave, rise, 0.45, 0.65, BROWN)
     half = (x[1] - x[0]) / 2
     slope = lambda y: half * (1 - (y - eave) / rise)
-    mid = f.on(w / 2, 0, 0)
-    k.dormer(mid, slope, -2.7, 1.7, 1.3, y=eave + 1.0, side=1, base=MOSS, wash=CREAM * 0.9)
-    k.dormer(mid, slope, -2.2, 1.5, 1.2, y=eave + 1.1, side=-1, base=MOSS, wash=CREAM * 0.9)
-    k.chimney(f, w / 2 + 1.3, -5.2, (eave + rise - 2.6, eave + rise + 0.9))
+    mid = f.on((x[0] + x[1]) / 2, 0, 0)
+    k.dormer(mid, slope, -1.1, 1.8, 1.45, y=eave + 0.8, side=1, base=MOSS, wash=CREAM * 0.9)
+    k.dormer(mid, slope, -4.6, 1.6, 1.35, y=eave + 0.9, side=1, base=MOSS, wash=CREAM * 0.9)
+    k.dormer(mid, slope, -2.6, 1.6, 1.3, y=eave + 0.9, side=-1, base=MOSS, wash=CREAM * 0.9)
+    k.chimney(mid, 1.2, -5.6, (eave + rise - 2.4, eave + rise + 0.9))
     # The hoist in the gable, and a rope that comes down from it.
-    top = f.at(w / 2, eave + rise - 1.35, two[3] - 0.4)
-    k.beam(top, top + f.z * 1.75, 0.2, 0.22, OAK, chip=0.02)
-    wheel = f.on(w / 2, eave + rise - 1.5, two[3] + 1.15, turn=90)
-    k.pulley(wheel, 0.15, BOARD * 0.6)
-    k.rope([f.at(w / 2 + 0.12, eave + rise - 1.7, two[3] + 1.15), f.at(w / 2 + 0.12, 4.6, two[3] + 1.15)], 0.018, HEMP)
+    peak = three[3]
+    k.beam(mid.at(0, eave + rise - 1.35, peak - 0.4), mid.at(0, eave + rise - 1.35, peak + 1.4), 0.2, 0.22, OAK, chip=0.02)
+    k.pulley(mid.on(0, eave + rise - 1.5, peak + 1.2, turn=90), 0.15, BOARD * 0.6)
+    k.rope([mid.at(0.12, eave + rise - 1.7, peak + 1.2), mid.at(0.12, 4.6, peak + 1.2)], 0.018, HEMP)
     # The scales and the pound itself under the roof, and the counters of those who sell there.
-    beam = f.on(1.35, 0, -1.7)
-    k.rope([f.at(1.35, 3.1, -1.7), f.at(1.35, 2.35, -1.7)], 0.02, HEMP)
-    k.beam(beam.at(-0.75, 2.33, 0), beam.at(0.75, 2.27, 0), 0.05, 0.08, IRON, m=k.iron, chip=0.01)
-    for s, y in ((-0.7, 0.95), (0.7, 0.88)):
+    beam = f.on(1.15, 0, -1.7)
+    k.rope([f.at(1.15, 3.1, -1.7), f.at(1.15, 2.35, -1.7)], 0.02, HEMP)
+    k.beam(beam.at(-0.7, 2.33, 0), beam.at(0.7, 2.27, 0), 0.05, 0.08, IRON, m=k.iron, chip=0.01)
+    for s, y in ((-0.65, 0.95), (0.65, 0.88)):
         for a in range(3):
             c = 2 * pi * a / 3
             k.rope([beam.at(s, 2.3, 0), beam.at(s + 0.28 * cos(c), y, 0.28 * sin(c))], 0.007, HEMP, 4)
         k.pan(beam.on(s, y - 0.06, 0), 0.31, 0.07, None)
         k.cake(beam.on(s, y, 0), 0.2, 0.16, TALLOW if s < 0 else vec(0.35, 0.33, 0.32))
-    k.solid(beam, (-1.0, 1.0), (-0.32, 0.32), (0.7, 1.4))
-    counter = f.on(4.45, 0, -0.75)
-    k.table(counter, 2.5, 0.8, 0.88)
-    goods(k, counter, 2.5, 0.8, 0.88)
-    right = f.on(7.35, 0, -0.85)
-    k.table(right, 2.1, 0.75, 0.86)
-    goods(k, right, 2.1, 0.75, 0.86, kind="wax")
-    for g, wide in ((f.on(3.05, 0, -0.05), 2.8), (f.on(6.05, 0, -0.05), 2.65)):
-        k.awning(g, wide, 1.65, 3.05, 2.66, vec(0.72, 0.74, 0.78) * k.r.uniform(0.85, 1.05), poles=False)
-    for x0_, x1_, z, n in ((3.1, 5.8, -0.35, 15), (6.1, 8.4, -0.35, 13), (0.45, 2.7, -3.2, 12)):
-        k.broach(f.at(x0_, 2.72, z), f.at(x1_, 2.72, z), n, 0.46)
-    for x, z, rr in ((8.3, -5.5, 0.33), (8.25, -4.7, 0.30), (8.3, -3.95, 0.34)):
+    k.solid(beam, (-0.96, 0.96), (-0.32, 0.32), (0.7, 1.4))
+    for x, kind in ((3.5, "tapers"), (5.7, "wax")):
+        counter = f.on(x, 0, -0.75)
+        k.table(counter, 1.85, 0.8, 0.88)
+        goods(k, counter, 1.85, 0.8, 0.88, kind)
+        k.awning(f.on(x - 1.05, 0, -0.05), 2.1, 1.7, 3.1, 2.68, vec(0.72, 0.74, 0.78) * r.uniform(0.85, 1.05), poles=False)
+        k.broach(f.at(x - 1.0, 2.72, -0.35), f.at(x + 1.0, 2.72, -0.35), 13, 0.46)
+    k.broach(f.at(0.45, 2.72, -3.45), f.at(1.9, 2.72, -3.45), 8, 0.46)
+    for x, z, rr in ((1.6, -6.3, 0.33), (1.6, -5.55, 0.30), (1.6, -4.85, 0.34)):
         k.barrel(f.on(x, 0, z), rr, 0.86, OAK * 1.1, full=TALLOW * 0.9 if rr < 0.33 else None)
-    k.sign(f.on(5.95, 4.6, 0.62))
-    for x in (2.95, w - 0.2):
+    k.sign(f.on(4.6, 4.7, 0.76))
+    for x in (2.4, w - 0.2):
         k.lamp(f.on(x, 3.0, 0.35), 0.2)
     # A flight for the player and the cameras: the storeys stop them too.
-    k.solid(f, (-0.45, w + 0.45), (-d - 0.2, 0.55), (3.5, 6.5))
-    k.solid(f, (-0.75, w + 0.75), (-d - 0.35, 1.05), (6.5, eave + 1.0))
+    k.solid(f, (-0.55, w + 0.6), (-d - 0.2, 0.7), (3.5, 6.5))
+    k.solid(f, (-1.0, w + 1.2), (-d - 0.4, 1.5), (6.5, eave + 1.0))
 
 
 def goods(k, f, wide, deep, high, kind="tapers", lit=0):
@@ -297,16 +295,18 @@ def row_south(k):
             k.barrel(f.on(x1 - 0.45 if n else x0 + 0.45, 0, -1.7), 0.32, 0.84, OAK * 1.1, full=TALLOW * 0.85)
     for x, wide, tone in ((0.1, 3.8, vec(0.62, 0.64, 0.66)), (4.0, 3.5, vec(0.46, 0.44, 0.43)), (7.6, 3.75, vec(0.70, 0.72, 0.76))):
         k.awning(f.on(x, 0, 0.0), wide, 1.75, 3.28, 2.66, tone, poles=False, torn=0.10)
-    one, two = (0.0, 0.0, 0.0, 0.75), (0.25, 0.25, 0.0, 1.2)
+    one, two, three = (0.0, 0.0, 0.0, 0.75), (0.25, 0.25, 0.0, 1.2), (0.4, 0.4, 0.0, 1.55)
     storey(k, f, w, d, 3.55, 2.7, one, (0, 0, 0, 0), ASH, lit=0.5, stud=0.95)
     storey(k, f, w, d, 6.45, 2.6, two, one, ASH * vec(1.04, 1.0, 0.94), lit=0.4, stud=0.95)
+    storey(k, f, w, d, 9.25, 2.4, three, two, ASH * vec(1.0, 0.97, 0.9), lit=0.35)
     brackets(k, sides(f, w, d, one)["front"][0], (0.2, 3.9, 7.5, 11.2), 3.44, 0.9, drop=0.7)
     brackets(k, sides(f, w, d, two)["front"][0], (0.4, 4.1, 7.8, 11.5), 6.34, 0.45, drop=0.8)
     # The ridge runs along the street, so the long eaves look over the square, with a gable across.
-    eave, rise = 9.05, 5.0
+    brackets(k, sides(f, w, d, three)["front"][0], (0.4, 6.1, 11.7), 9.1, 0.35, drop=0.7)
+    eave, rise = 11.65, 5.0
     side = f.on(w, 0, 0, turn=90)
-    span, long = d + two[3], w + two[0] + two[1]
-    g = side.on(-two[3], 0, two[1])
+    span, long = d + three[3], w + three[0] + three[1]
+    g = side.on(-three[3], 0, three[1])
     k.gable_roof(g, (0, span), (-long, 0), eave, rise, 0.45, 0.45, BROWN * 0.95)
     top = lambda x: max(0.0, rise * (1 - abs(x - span / 2) / (span / 2)))
     for h in (g.on(0, eave, 0), g.on(span, eave, -long, turn=180)):
@@ -319,16 +319,16 @@ def row_south(k):
     k.chimney(g, span / 2 + 0.5, -4.0, (eave + rise - 1.2, eave + rise + 1.2), 1.1, 0.7)
     k.chimney(g, span / 2 + 0.6, -8.4, (eave + rise - 1.2, eave + rise + 0.9))
     k.solid(f, (0, w), (-d, 0.75), (3.4, 6.4))
-    k.solid(f, (-0.25, w + 0.25), (-d, 1.2), (6.4, eave + 1.0))
+    k.solid(f, (-0.35, w + 0.35), (-d, 1.4), (6.4, eave + 1.0))
     k.sign(f.on(3.9, 5.2, 0.86))
     k.lamp(f.on(7.5, 3.1, 0.35), 0.2)
 
 
 def bridge(k):
     """From the second floor of the row to the second floor of the pound-house. The rail is what carries it."""
-    a, b, z, y = -24.6, -10.4, 237.5, 6.5
-    f = at(a, z)
-    long = b - a
+    y = 6.5
+    f = at(-24.6, 237.6, 7.64)
+    long = 16.5
     r = k.r
     half = 0.82
     for s in (-half, half):
@@ -364,7 +364,7 @@ def bridge(k):
     k.solid(f, (0, long), (-half - 0.1, half + 0.1), (y - 0.4, y + 0.03))
     for s in (-half, half):
         k.solid(f, (0, long), (s - 0.08, s + 0.08), (y, y + 1.2))
-    k.lamp(f.on(8.0, y - 0.35, 0.95), 0.2)
+    k.lamp(f.on(8.6, y - 0.35, 0.95), 0.2)
     # Skeins of wicking hang over the rail to dry.
     for u, wide in ((5.2, 0.5), (6.3, 0.35), (9.6, 0.6)):
         for i in range(int(wide / 0.045)):

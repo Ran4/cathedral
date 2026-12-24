@@ -1509,6 +1509,7 @@ fn build_buildings(
                 seed,
                 early: smoke::early_hearth(seed, &building.use_name),
                 cold: false,
+                size: 1.0,
             });
         }
         // The hole stays full height. Only the leaf and its ledge are low.
@@ -2590,6 +2591,7 @@ fn add_chimneys(
             seed,
             early: smoke::early_hearth(seed, &building.use_name),
             cold: building.use_name == "storage",
+            size: 1.0,
         });
     }
 }

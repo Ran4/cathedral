@@ -211,15 +211,60 @@ def moved(k):
     fruit(k, f, w, d, vec(0.62, 0.58, 0.54))
 
 
-def between(k):
-    """What stands about, always close to something that is there already."""
+def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
+    """A seller who has no licence for a stall has a counter and a roof all the same."""
     r = k.r
-    cart = at(-24.6, 260.2, 24)
-    k.cart(cart, "wax")
-    for x, z, rr, h, full in ((-26.3, 262.6, 0.36, 0.44, "rope"), (-25.5, 262.9, 0.30, 0.38, "tapers"), (-14.6, 265.4, 0.36, 0.46, "rope"), (-13.85, 265.35, 0.30, 0.4, "wax"),
-                              (-31.1, 246.6, 0.34, 0.44, "rope"), (0.3, 256.9, 0.34, 0.44, "tapers"), (-33.1, 263.2, 0.36, 0.46, "rope")):
+    high = r.uniform(2.62, 2.72)
+    for x in (-wide / 2 + 0.07, wide / 2 - 0.07):
+        for z, y in ((-deep / 2 + 0.07, high + 0.42), (deep / 2 - 0.07, high)):
+            k.pole(f.at(x, 0, z), f.at(x + r.uniform(-0.03, 0.03), y, z), 0.05, OAK * r.uniform(0.85, 1.2), n=6, thin=0.9)
+    if tiles is None:
+        k.awning(f.on(-wide / 2 - 0.1, 0, -deep / 2 - 0.05), wide + 0.2, deep + 0.4, high + 0.45, high, dye, poles=False, torn=0.12, sag=0.2)
+    else:
+        s = f.on(0, 0, 0, turn=90)
+        k.slope(s, None, (-deep / 2 - 0.35, high - 0.02), (deep / 2 + 0.1, high + 0.62), (-wide / 2 - 0.15, wide / 2 + 0.15), tiles, 0.05, step=0.9, thick=0.06)
+    cover(k, f, wide, deep, high, high + 0.45)
+    t = f.on(0, 0, deep / 2 - 0.36)
+    k.table(t, wide - 0.2, 0.62, 0.86, solid=False)
+    goods(k, t, wide - 0.3, 0.58, 0.86, ware, lit=0.12)
+    k.broach(f.at(-wide / 2 + 0.1, high - 0.1, deep / 2 - 0.12), f.at(wide / 2 - 0.1, high - 0.1, deep / 2 - 0.12), int(wide / 0.12), 0.5, 0.018)
+    # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
+    k.tint(k.cloth, dye * 0.55, 0.1)
+    for z, way in ((-deep / 2 + 0.05, 1), (-deep / 2 + 0.04, -1)):
+        k.cloth.quad(f.at(-wide / 2 + 0.07, 0.5, z), f.at(wide / 2 - 0.07, 0.5, z), f.at(wide / 2 - 0.07, high + 0.3, z), f.at(-wide / 2 + 0.07, high + 0.3, z), normal=f.z * way)
+    k.barrel(f.on(-wide / 2 + 0.42, 0, -deep / 2 + 0.42), 0.27, 0.72, OAK, full=TALLOW * 0.85, solid=False)
+    if solid:
+        k.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, 1.9))
+
+
+def heap(k, places):
+    """Baskets and tubs that somebody put down together."""
+    r = k.r
+    for x, z, rr, h, full in places:
         g = at(x, z)
-        k.basket(g, rr, h, full=full)
-        k.drum(g, rr, (0, h))
-    for x, z in ((-15.5, 265.4), (-27.4, 262.4), (4.75, 253.3), (-39.4, 250.4)):
-        k.barrel(at(x, z), 0.36, 0.95, OAK * r.uniform(0.95, 1.2))
+        if full == "tub":
+            k.barrel(g, rr, h, OAK * r.uniform(0.9, 1.2), full=[TALLOW * 0.85, HONEY, None][int(r.integers(3))])
+        else:
+            k.basket(g, rr, h, full=full)
+            k.drum(g, rr, (0, h))
+
+
+def between(k):
+    """What stands about between them. Nobody has a way or a place where it stands."""
+    r = k.r
+    CLOTHS = vec(0.60, 0.58, 0.56), vec(0.74, 0.76, 0.78), vec(0.52, 0.48, 0.42), vec(0.66, 0.62, 0.52)
+    # Two of them before the square opens, one on either side of the street from the gate, two more by the
+    # cistern, and one against the wall of the workshop at the gate.
+    bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax")
+    bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers")
+    bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
+    bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
+    bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")
+    k.cart(at(-24.4, 261.9, 197), "wax")
+    k.cart(at(-4.0, 263.75, 87), "sacks")
+    heap(k, ((-27.0, 259.1, 0.36, 0.95, "tub"), (-27.1, 260.0, 0.32, 0.8, "tub"), (-26.6, 263.0, 0.36, 0.44, "rope"), (-27.35, 262.7, 0.30, 0.38, "tapers"),
+             (-22.6, 268.4, 0.34, 0.9, "tub"), (-23.3, 268.0, 0.30, 0.4, "wax"), (-23.2, 268.8, 0.32, 0.42, "rope"),
+             (-14.6, 265.4, 0.36, 0.46, "rope"), (-13.85, 265.35, 0.30, 0.4, "wax"), (-15.5, 265.4, 0.36, 0.95, "tub"),
+             (-7.15, 256.0, 0.36, 0.95, "tub"), (-6.98, 256.75, 0.32, 0.8, "tub"), (-7.35, 253.5, 0.34, 0.44, "rope"),
+             (-31.1, 246.6, 0.34, 0.44, "rope"), (0.3, 256.9, 0.34, 0.44, "tapers"), (4.75, 253.3, 0.36, 0.95, "tub"), (-39.4, 250.4, 0.36, 0.95, "tub"),
+             (-33.1, 263.2, 0.36, 0.46, "rope"), (-6.9, 230.6, 0.34, 0.9, "tub"), (19.6, 246.6, 0.36, 0.95, "tub"), (20.2, 247.2, 0.33, 0.44, "wax")))

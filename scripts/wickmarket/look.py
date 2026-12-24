@@ -36,7 +36,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 PLACE = (-17.5, 248.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
-    "lore": ((-17.3, 284.0), (-2.0, 8.0), 50),
+    "lore": ((-18.0, 281.3), (-0.5, 7.0), 52),
     "gate": ((-18.2, 290.5), (-4.0, 6.0), 60),
     "mouth": ((-17.6, 274.6), (-3.0, 9.0), 66),
     "evening": ((-24.6, 258.0), (-38.0, 8.0), 56),
@@ -207,8 +207,8 @@ def ground(x, z):
 
 BASE = float(ground(*PLACE))
 data = (Path(OPT["pack"] or ROOT / "assets/places/wickmarket.bin")).read_bytes()
-batches, solids, lights = unpack_from("<3I", data, 8)
-at = 20
+batches, solids, lights, flues = unpack_from("<4I", data, 8)
+at = 24
 
 
 def take(kind, *shape):
@@ -381,7 +381,7 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 8
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 # The lights of the pack: where, how far, how strong, and whether it is a fire that burns by day too.
-at = len(data) - lights * 24
+at = len(data) - lights * 24 - flues * 16
 for k in range(lights):
     x, y, z, reach, strong, fire = take("<f4", 6)
     if not fire and OPT["sun"] not in ("dusk", "evening"):
