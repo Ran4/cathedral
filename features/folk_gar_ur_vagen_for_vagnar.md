@@ -1,35 +1,43 @@
 # Folk går ur vägen för vagnar
 
-Status: steg 1 finns i develop sedan 2026-12-24 (40). Över sex dagar gick de som blir överkörda där de står från 15 till 2. Steg 2, att folk går runt vagnarna, finns i develop sedan 41. Räkningen efter det är beställd. Räkneverket finns (`--trace-carts` i
-cathedral-headless). Siffrorna nedan kommer ur en modell. Räkningen före och efter steg 1 är gjord (leverans 638). Steg 3,
-att vagnen väntar, görs bara om räkningen efter steg 2 visar att det behövs.
+Status: klar i develop sedan 2026-12-24 (steg 1 i 40, steg 2 i 41, köpmännens inköp i 43). Över sex dagar har 219 möten mellan
+folk och vagnar blivit 7, räknat i cathedral-headless på 43. Steg 3, att vagnen väntar, behövs inte för folkets skull. Kvar:
+fartmätning, och frågan om vagnen ska stanna för spelaren.
 
-## Vad som händer
+## Vad som hände
 
-En vagn kör rakt genom folk, och folk går rakt genom vagnen. Det finns två vagnar: Bredes ylle från Wool Gate
+En vagn körde rakt genom folk, och folk gick rakt genom vagnen. Det finns två vagnar: Bredes ylle från Wool Gate
 (Highmarket och Fourth) och Lantern Roads från Stone Gate (Second, Fifth och Lowmarket). Fem dagar av sju är en av
 dem i staden, från Dayspring till Lamplight. På en dag kör den två eller tre resor, 730 till 1 320 m sammanlagt.
 
-Simuleringen har bara köpmannen som går först och medhjälparna bredvid. Hästen och vagnen, sju meter till, läggs
-till i spelet längs köpmannens spår (`src/smart_actors/road_carts/team.rs`). Därför vet ingen i staden om dem, och
-vagnen vet inte om någon.
+Simuleringen hade bara köpmannen som går först och medhjälparna bredvid. Hästen och vagnen, sju meter till, lades
+till i spelet längs köpmannens spår (`src/smart_actors/road_carts/team.rs`). Därför visste ingen i staden om dem, och
+vagnen visste inte om någon.
 
 ## Hur ofta
 
-**Räknat i cathedral-headless** en Second, en Highmarket och en Lowmarket, i båda städerna, från midnatt till klockan
-20:24. Möten sammanlagt på de sex dagarna:
+**Räknat i cathedral-headless** en Second, en Highmarket och en Lowmarket, i båda städerna, från klockan 02
+till 22:24. Möten sammanlagt på de sex dagarna:
 
-| | Före | Efter steg 1 |
-|---|---|---|
-| Vagnen kör rakt genom någon som står | 15 | 2 |
-| Vagnen snuddar vid någon som står | 10 | 5 |
-| Någon går genom en vagn som står stilla | 122 | 126 |
-| Någon går in i en vagn som kör, eller den i hen | 75 | 86 |
-| **Summa** | **222** | **219** |
+| | Före | Efter steg 1 | Efter steg 2 |
+|---|---|---|---|
+| Vagnen kör rakt genom någon som står | 15 | 2 | 0 |
+| Vagnen snuddar vid någon som står | 10 | 5 | 1 |
+| Någon går genom en vagn som står stilla | 122 | 126 | 6 |
+| Någon går in i en vagn som kör, eller den i hen | 75 | 86 | 0 |
+| **Summa** | **222** | **219** | **7** |
+| Klättrande staden | 164 | 166 | 3 |
+| Platta staden | 58 | 53 | 4 |
+| Köp i stånden | 1 342 | 1 343 | 1 344 |
 
-Steg 1 gjorde det det skulle, men **det var den minsta delen.** De flesta går rakt igenom en parkerad vagn: till brunnen
-och hem över Draper's Reach mellan 16 och 18, och hela dagen vid The Tallage. Klockan 18 går många hem samtidigt som
-vagnen kör. Den klättrande staden har 164 av de 222, den platta 58. Handeln är densamma: 1 342 köp före och 1 343 efter.
+Steg 1 gjorde det det skulle, men **det var den minsta delen.** De flesta gick rakt igenom en parkerad vagn: till brunnen
+och hem över Draper's Reach mellan 16 och 18, och hela dagen vid The Tallage. Klockan 18 gick många hem samtidigt som
+vagnen körde. Det löste steg 2. Den sista kolumnen är räknad på 43, där köpmännen inte heller går på egna inköp med vagnen
+(se nedan).
+
+**Kvar är sju möten.** Sex av dem är Rohese Nett, som har ståndet vid The Tallage. Hen går tre gånger på en Lowmarket längs den
+parkerade vagnen och 28 cm in i den, likadant i båda städerna. Det går att gå runt där, så gatan är inte för trång. Orsaken är
+inte utredd. Det sjunde är en snudd vid Draper's Reach när vagnen börjar köra.
 
 **Modellen före räkningen** såg bara dem som står på sin plats.
 
@@ -88,9 +96,10 @@ ingen av 3 241 med den (`08-jamna-rutor/kurvor.mjs`). I staden finns väggar, s�
 
 Den som står stilla flyttas inte av steg 2. Det rör sju möten på sex dagar, och två av dem är annat än en snudd.
 
-**3. Vagnen väntar om det inte går.** Köpmannen stannar när någon är kvar framför hästen, även spelaren, och
-medhjälparna med honom. Efter 10 s kör han vidare som i dag, så att en vagn aldrig blir stående. **Görs bara om räkningen
-efter steg 2 visar att det behövs,** eller för spelarens skull.
+**3. Vagnen väntar om det inte går. Behövs inte för folket.** Tanken var att köpmannen stannar när någon är kvar framför
+hästen, och kör vidare efter 10 s så att en vagn aldrig blir stående. Efter steg 2 går ingen längre in i en vagn som kör.
+Kvar är spelaren: vagnen vet inte om hen och har ingen kropp, så den kör rakt igenom den som står i vägen. **Att stanna för
+bara spelaren är en egen, mindre sak som inte är beslutad.**
 
 ## Vagnarna och det som byggs på gatorna
 
@@ -123,11 +132,14 @@ Räknat med `--trace-carts` på en Second, en Highmarket och en Lowmarket i båd
 
 * Efter steg 1 kör vagnen inte genom någon som står på sin plats. **Uppfyllt.**
 * Efter steg 2 går ingen genom en vagn som står, utom den som ska till den eller redan var i den när den stannade.
-* Efter steg 2 går högst några få om dagen in i en vagn som kör, där gatan är för trång för att väja.
-* `--trace-food` visar lika många köp som förut, på någon procent när.
+  **Uppfyllt för alla utom en,** Rohese Nett, tre gånger på en Lowmarket.
+* Efter steg 2 går högst några få om dagen in i en vagn som kör, där gatan är för trång för att väja. **Uppfyllt, ingen gör det.**
+* `--trace-food` visar lika många köp som förut, på någon procent när. **Uppfyllt,** 1 344 mot 1 343.
 * `[work]` visar inga fler tilldelningar i ett steg utan vagn, och staden är densamma en dag när ingen vagn är ute.
+  **Uppfyllt.** En Bellday i den klättrande staden är lika med och utan steg 2 från klockan 02 till 18. Då börjar lyktrundan, som
+  ändrades i samma bygge.
 
-Alla gränser är förslag. Sätt om dem när körningen är klar.
+I tre dygn med alibit fastnar ingen, i någon av städerna.
 
 ## Så räknas det
 
