@@ -168,6 +168,59 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
     }
 }
 
+/// The game draws only the outside of cloth and skin. Nothing faces inwards but the lining of a wide
+/// sleeve and the back of an apron.
+#[test]
+fn no_part_of_a_body_or_a_hand_is_inside_out() {
+    for look in looks() {
+        let tailoring = Tailoring::of(&look);
+        for detail in [Near, Mid, Far] {
+            let form = BodyForm {
+                detail,
+                ..BodyForm::of(&look, tailoring)
+            };
+            let (vertices, triangles) = tailor(form);
+            let at: Vec<_> = vertices.iter().map(|v| v.at).collect();
+            let corners = triangles.iter().map(|&k| usize::from(k));
+            let (mut linings, mut backs) = (0, 0);
+            for part in inside_out::parts(at.len(), corners) {
+                if !inside_out::faces_in(&at, &part) {
+                    continue;
+                }
+                let first = vertices[part[0][0]];
+                match first.piece() {
+                    // The lining takes its colour from a single row of the picture.
+                    Piece::LeftArm | Piece::RightArm
+                        if part
+                            .iter()
+                            .flatten()
+                            .all(|&k| (vertices[k].uv.y - first.uv.y).abs() < 1e-4) =>
+                    {
+                        linings += 1;
+                    }
+                    Piece::Skirt if first.kind & 7 == PLAIN => backs += 1,
+                    piece => panic!("{form:?}: {piece:?} is inside out near {}", first.at),
+                }
+            }
+            let wide = look.outfit == OutfitClass::Notable;
+            let apron = tailoring != Tailoring::Child
+                && match look.outfit {
+                    OutfitClass::Craftsman => true,
+                    OutfitClass::Merchant | OutfitClass::Laborer => look.build == Build::Female,
+                    _ => false,
+                };
+            assert_eq!(linings, 2 * usize::from(wide), "{form:?}");
+            assert_eq!(backs, usize::from(apron && detail != Far), "{form:?}");
+        }
+    }
+    for side in [BodySide::Left, BodySide::Right] {
+        for far in [false, true] {
+            let (at, parts) = inside_out::parts_of(&hand_mesh(side, far));
+            assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
+        }
+    }
+}
+
 #[test]
 fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
     for look in looks() {

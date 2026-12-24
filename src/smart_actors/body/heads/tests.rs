@@ -59,6 +59,44 @@ fn every_sitter_has_a_nose_a_chin_and_eyes_in_the_right_places() {
     }
 }
 
+/// The game draws only the front of a triangle. Nothing faces inwards but the edges of the lids,
+/// which look at the eye, the backs of the two ends at the nape, the inside of the wrapped linen,
+/// and the underside of the helmet's brim, a sheet of its own once the helmet is simplified.
+#[test]
+fn no_part_of_a_head_or_a_hat_is_inside_out() {
+    let turned = |mesh: &Mesh| {
+        let (at, parts) = inside_out::parts_of(mesh);
+        // The eyeballs are all but flat, and the lids' edges lie round them.
+        let by_an_eye = |k: &usize| {
+            let aside = at[*k].xy().abs() - Vec2::new(0.0315, 0.124);
+            aside.length() < 0.03 && at[*k].z < 0.0
+        };
+        parts
+            .iter()
+            .filter(|part| !part.iter().flatten().all(by_an_eye) && inside_out::faces_in(&at, part))
+            .count()
+    };
+    for portrait in 0..FACE_COUNT {
+        for covered in [false, true] {
+            for detail in [Detail::Near, Detail::Mid, Detail::Far] {
+                let found = turned(&block(portrait, covered, detail));
+                assert_eq!(found, 0, "face_{portrait:02} {covered} {detail:?}");
+            }
+        }
+    }
+    for (hat, near, far) in [
+        (Hat::Hood, 0, 0),
+        (Hat::Coif, 0, 0),
+        (Hat::Brim, 0, 0),
+        (Hat::Kettle, 0, 1),
+        (Hat::Knotted, 2, 2),
+        (Hat::Wrapped, 1, 0),
+    ] {
+        assert_eq!(turned(&hat_mesh(hat, false)), near, "{hat:?}");
+        assert_eq!(turned(&hat_mesh(hat, true)), far, "{hat:?} further off");
+    }
+}
+
 /// The picture lies the right way round: its left half on the wearer's right, its top on the
 /// crown, and every triangle turns its face outwards.
 #[test]
