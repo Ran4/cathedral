@@ -241,3 +241,23 @@ fn every_part_stands_at_the_foot_of_its_statue() {
         }
     }
 }
+
+/// From below against the sun, what a surface gives back is its light at a grazing angle. For a
+/// material of Bevy that is all of it above a sixteenth part, and next to nothing for this one.
+#[test]
+fn the_bronze_does_not_flash_against_the_sun() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    let server = app.world().resource::<AssetServer>();
+    let grazing = |name: &str| {
+        let stuff = material_of(name, server);
+        let base = stuff.base_color.to_linear();
+        let plain = 0.16 * stuff.reflectance * stuff.reflectance * (1.0 - stuff.metallic);
+        let own = (base.red + base.green + base.blue) * stuff.metallic;
+        (50.0 * 0.33 * (3.0 * plain + own)).min(1.0)
+    };
+    assert!(grazing("bronze") < 0.2, "{}", grazing("bronze"));
+    // Control: the gold is meant to.
+    assert_eq!(grazing("gold"), 1.0);
+}
