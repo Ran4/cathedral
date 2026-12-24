@@ -3,7 +3,7 @@
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/katedralen.md [klar i develop, kvar: fartmätning]
 features/figurerna.md [F1–F4 i develop med hattar, axlar och variation, kvar: djuren, håret på barhuvade och småfel]
-features/djuren.md [pågår: hästen, oxarna och duvorna]
+features/djuren.md [levererat till 42: hästen, oxarna och duvorna]
 features/forsamlingen_i_katedralen.md [klar i develop, kvar: fartmätning]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
 features/vertikalitet/M12_gator_och_puts.md [i develop, kvar: färgen på putsen och fartmätning]

@@ -45,6 +45,9 @@ mod actors {
     pub struct ActorView;
 }
 
+#[path = "../src/smart_actors/animals.rs"]
+#[allow(dead_code)]
+mod animals;
 #[path = "../src/smart_actors/dogs/geometry.rs"]
 #[allow(dead_code)]
 pub(crate) mod geometry;
@@ -205,6 +208,7 @@ fn cart_app_on(
         .init_resource::<Time>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
         .insert_resource(mirror)
         .insert_resource(land)
         .add_systems(Startup, road_carts::setup_road_cart_assets)
