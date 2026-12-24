@@ -851,7 +851,7 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// has grown used to it. The camera stays at daylight exposure, where a street under the
 /// evening sky is as black as a cellar and its stairs are not seen.
 const DAY_SHADE: f32 = 6_400.0;
-const NIGHT_SHADE: f32 = 3_500.0;
+const NIGHT_SHADE: f32 = 5_000.0;
 /// The colours of the two. The luminance of each is one.
 const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
