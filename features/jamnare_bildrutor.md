@@ -80,7 +80,7 @@ klockslaget lika gärna som på platsen. I den platta staden finns det inte alls
    `law`, `rumours`, `round`, `turns`, `publishing`, `hand-over`), och `perf_frames.jsonl` har dem för varje
    bildruta. Tiden mellan två bildrutor delas i väntan på renderartråden, överlämningen och resten.
 3. **Rörelsen och rundan i var sin bildruta.** Skrivet. Efter ett steg väntar rundan till nästa bildruta, när
-   spelet ritar fler än 40 i sekunden. Räknat vid 116: förut 69 av 386 rundor i samma bildruta som ett steg,
+   spelet ritar fler än 43 i sekunden. Räknat vid 116: förut 69 av 386 rundor i samma bildruta som ett steg,
    nu ingen, och lika många rundor.
 4. **Räcker inte det:** flytta ticken från huvudtråden, eller dela rundans genomgångar av alla invånare på
    flera bildrutor. Det är ett större ingrepp. Simuleringen har ingen egen klocka, inga trådar och inga
