@@ -13,6 +13,7 @@ use bevy::{math::vec2, prelude::*};
 const WALL_M: f32 = 8.1;
 const TILE_M: f32 = 2.2;
 const TURF_M: f32 = 3.;
+const LIME_M: f32 = 4.;
 
 pub(super) const STONE: [f32; 3] = [1., 0.985, 0.95];
 /// The small stones and the mortar behind the blocks.
@@ -41,6 +42,8 @@ pub(super) struct Batches {
     /// The faces of the large blocks. The wall behind them throws the shadow.
     pub(super) blocks: Carving,
     pub(super) rubble: Carving,
+    /// What is left of the plaster.
+    pub(super) lime: Carving,
     pub(super) wood: Carving,
     pub(super) tile: Carving,
     pub(super) slate: Carving,
@@ -58,6 +61,7 @@ impl Batches {
             stone: Carving::new(ASHLAR_M),
             blocks: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
+            lime: Carving::new(LIME_M),
             wood: Carving::new(TIMBER_M),
             tile: Carving::new(TILE_M),
             slate: Carving::new(SLATE_M),
