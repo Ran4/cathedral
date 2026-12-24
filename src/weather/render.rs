@@ -1469,20 +1469,22 @@ fn append_weather_aftereffects(
             }
             let half = 0.26 + unit(hash.rotate_left(37)) as f32 * 0.48;
             let base = Vec3::new(x, sample.ground_y + 0.035, z);
-            push_quad(
+            // A little cloud with no edge. As panes, they lay on the street like tiles.
+            let middle = base + Vec3::Y * 0.09;
+            let around: [Vec3; 12] = std::array::from_fn(|k| {
+                let (up, along) = (TAU * k as f32 / 12.0).sin_cos();
+                middle + camera_right * (along * half * 1.2) + Vec3::Y * (up * 0.12)
+            });
+            push_round(
                 positions,
                 normals,
                 uvs,
                 colors,
                 indices,
-                [
-                    base - camera_right * half,
-                    base + camera_right * half,
-                    base + camera_right * half + Vec3::Y * 0.18,
-                    base - camera_right * half + Vec3::Y * 0.18,
-                ],
-                [0.72, 0.79, 0.82, 0.025 + weather.precipitation * 0.055],
-                -Vec3::Z,
+                middle,
+                &around,
+                [0.72, 0.79, 0.82, 0.015 + weather.precipitation * 0.035],
+                2.5,
             );
         }
     }
@@ -1530,7 +1532,8 @@ fn ring(center: Vec3, radius: f32) -> [Vec3; 10] {
 }
 
 /// A level patch of water that thins out to nothing at `shore`, whose points go round from
-/// X to Z. The middle has `middle` of the alpha: 1 for a pool, and 0 for the ring of a drop.
+/// X to Z. The middle has `middle` of the alpha: 1 for a pool, 0 for the ring of a drop, and
+/// more than 1 for a little cloud that thins out all the way.
 #[allow(clippy::too_many_arguments)]
 fn push_round(
     positions: &mut Vec<[f32; 3]>,

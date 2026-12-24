@@ -50,9 +50,11 @@ impl WetResponse {
         smooth_to: 0.28,
         mirrors: STREET,
     };
+    /// The tiles lie every which way, so that a wet roof glints here and there. As smooth as a
+    /// flag it threw the whole sun back from one white spot.
     pub const ROOF: Self = Self {
         darken: 0.27,
-        smooth_to: 0.25,
+        smooth_to: 0.5,
         mirrors: Some(Mirrors {
             by_day: 0.1,
             by_night: 0.07,
