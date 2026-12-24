@@ -122,8 +122,9 @@ class Mason:
         batch.brush = np.asarray(base, float) * k * vec(1 + warm, 1, 1 - 1.5 * warm)
         batch.shift = self.r.uniform(0, 1, 2)
 
-    def panel(self, wall, u, y, d=0.0, holes=(), base=(1, 1, 1), cell=0.42, uneven=0.016, batch=None):
-        """Masonry with square holes. It bulges a little, but not at its edges."""
+    def panel(self, wall, u, y, d=0.0, holes=(), base=(1, 1, 1), cell=0.42, uneven=0.016, batch=None, before=0.0):
+        """Masonry with square holes. It bulges a little, but not at its edges. The courses go on
+        from another wall in the same plane when that one is `before` metres long."""
         m = batch or self.rough
         m.brush = np.asarray(base, float)
         lines = []
@@ -155,7 +156,7 @@ class Mason:
                 first[i, j] = len(m.p)
                 m.p.append(points[i, j])
                 m.n.append(unit(normal if normal @ wall.out > 0 else -normal))
-                m.uv.append(m.shift + vec(us[i], -ys[j]) / m.tile)
+                m.uv.append(m.shift + vec(us[i] + before, -ys[j]) / m.tile)
                 m.c.append(m.brush)
         for i in range(len(us) - 1):
             for j in range(len(ys) - 1):

@@ -21,6 +21,9 @@ blender --background --threads 2 --python scripts/sluice/look.py -- OUT lore cut
 `look.py` wants the pictures as PNG in `OUT/../tex`: `paint.py --png DIRECTORY` writes them there. For the city that
 climbs, give it `--city terraces --ground FILE.npz`, with `x0`, `z0`, `step` and the heights `h` in rows along X.
 
+The pictures have the light of the game: sun and sky as they were measured in one, no face seen from behind, and the
+same curve from light to colour. `pack.py` does not pack a house that one can see through from the street.
+
 Below 2.5 m nothing may pass Z = 0 in `form.py`: a node of the walking net lies 0.375 m before the wall. What stands
 in the two open corners needs a solid of its own, and nobody may get farther than 3 m from the street, where an
 officer still reaches them. The tests in `src/city/sluice/tests.rs` hold all three.

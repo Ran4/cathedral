@@ -3,15 +3,15 @@ use super::{
     arcades::square_arcades,
     bridges::{doorstep, piers},
     footing,
-    galleries::{HEADROOM, Part, Piece, junctions, plan_galleries},
+    galleries::{GallerySpan, HEADROOM, Part, Piece, junctions, plan_galleries, standing},
     hoists::plan_gantries,
     ropewalk,
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
     FacadeOpening, OpeningKind, building_verticals, door_edges, home_doors::tests::NAV, plan,
-    plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, stable_hash,
-    terrain_trial::View,
+    plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, sluice,
+    stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -131,6 +131,21 @@ fn only_a_gallery_inside_its_own_house_is_left_out() {
     for gallery in inside {
         assert!(gallery.headroom(&|_| 3.0, &|_| 0.0) < HEADROOM);
     }
+}
+
+/// It used to lie unseen inside the solid block. All the others are built as before.
+#[test]
+fn no_gallery_lies_across_the_gate_at_the_end_of_the_cut() {
+    let plan = plan::load();
+    let through = |galleries: &[GallerySpan]| {
+        let inside = |gallery: &&GallerySpan| gallery.homes == [sluice::HOUSE; 2];
+        galleries.iter().filter(inside).count()
+    };
+    let planned = plan_galleries(&plan);
+    let built = standing(&plan, &|_| 0.0, &|_| 0.0);
+    assert!(through(&planned) > 0, "the plan has none there any more");
+    assert_eq!(through(&built), 0);
+    assert_eq!(built.len(), planned.len() - through(&planned));
 }
 
 /// The floor is walked from one house to the other: no gap, no step higher

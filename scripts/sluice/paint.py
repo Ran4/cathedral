@@ -20,6 +20,8 @@ F = np.float32
 # Metres across each picture.
 # The wall is drawn at 6.4 m and laid at 7.2, for the stones of a water gate are large.
 WALL_M, BLOCK_M, LIME_M = 6.4, 2.4, 3.0
+# How much of the depth of the joints is kept. With all of it the high sun draws every edge.
+RELIEF = 0.75
 
 
 class Sheet:
@@ -107,7 +109,7 @@ def wall():
     face = step(ragged, 0.002, 0.014)
     light = np.clip(r.normal(0, 0.055, count), -0.16, 0.12)
     warm = np.clip(r.normal(0, 0.008, count), -0.016, 0.022)
-    tone = np.array([153, 143, 126], F) * (1 + light[:, None])
+    tone = np.array([175, 167, 155], F) * (1 + light[:, None])
     tone *= np.stack([1 + warm, np.ones(count), 1 - 1.7 * warm], 1)
     rgb = tone[stone].astype(F) * (1 + 0.21 * grain + 0.11 * cloud)[..., None]
     # Tool marks and the bedding of the stone.
@@ -119,17 +121,17 @@ def wall():
     rgb *= (1 - 0.20 * (1 - step(joint, 0.010, 0.060)) * face)[..., None]
     # The lime of the joints is paler than the stone where it holds, and gone in places.
     gone = step(s.clouds(0.8, 0.27, 0.1), -0.26, 0.20)
-    lime = np.array([156, 143, 119], F) * (1 + 0.14 * grain + 0.09 * cloud)[..., None]
+    lime = np.array([178, 168, 150], F) * (1 + 0.14 * grain + 0.09 * cloud)[..., None]
     lime *= (1 - 0.63 * gone)[..., None]
     rgb = mix(lime, rgb, face)
     # Smeared over the edges by those who pointed the wall anew.
     smear = step(s.clouds(0.55, 0.19, 0.06), 0.20, 0.55) * (1 - step(joint, 0.012, 0.075))
-    rgb = mix(rgb, np.array([158, 146, 124], F) * (1 + 0.13 * grain)[..., None], 0.7 * smear)
+    rgb = mix(rgb, np.array([181, 172, 155], F) * (1 + 0.13 * grain)[..., None], 0.7 * smear)
     # Soot in the pores, a little lichen, faint runs of water.
     soot = np.clip(s.clouds(0.5, 0.17, 0.05) + 0.35 * grain - 0.18, 0, 1)
-    rgb *= (1 - 0.50 * soot)[..., None]
+    rgb *= (1 - 0.42 * soot)[..., None]
     lichen = np.clip(s.noise(0.17) + 0.8 * s.noise(0.06) + 0.4 * grain - 1.02, 0, 1)
-    rgb = mix(rgb, np.array([166, 146, 88], F) * np.ones_like(rgb), np.clip(1.0 * lichen, 0, 0.35))
+    rgb = mix(rgb, np.array([178, 164, 118], F) * np.ones_like(rgb), np.clip(1.0 * lichen, 0, 0.35))
     run = np.clip(s.noise(0.11, 1.6) * 0.5 + s.noise(0.26, 3.2) * 0.5 + 0.3 * cloud, 0, 1)
     rgb *= (1 - 0.17 * run)[..., None]
 
@@ -138,6 +140,7 @@ def wall():
     high = face * (0.015 + out + lean) + 0.0035 * grain * (0.35 + face)
     high += 0.0042 * s.noise(0.11) * face - 0.0055 * pits - 0.006 * gone * (1 - face)
     high += 0.008 * smear * (1 - face)
+    high *= RELIEF
     return np.uint8(np.clip(rgb + 0.5, 0, 255)), relief(high, s)
 
 
@@ -147,7 +150,7 @@ def block():
     grain = s.clouds(0.05, 0.021, 0.0095)
     cloud = s.clouds(0.8, 0.31, 0.12)
     bed = s.noise(0.6, 0.025) * 0.6 + s.noise(0.24, 0.012) * 0.4
-    rgb = np.array([139, 130, 114], F) * (1 + 0.20 * grain + 0.15 * cloud + 0.05 * bed)[..., None]
+    rgb = np.array([152, 147, 138], F) * (1 + 0.20 * grain + 0.15 * cloud + 0.05 * bed)[..., None]
     pits = np.clip(s.noise(0.024) * 0.6 + s.noise(0.0105) * 0.6 - 0.44, 0, 1) * 2.0
     soot = np.clip(s.clouds(0.4, 0.13, 0.05) + 0.3 * grain - 0.15, 0, 1)
     rgb *= (1 - 0.40 * pits)[..., None] * (1 - 0.42 * soot)[..., None]
@@ -163,7 +166,7 @@ def lime():
     # It wore off the courses first where they stand out.
     holds += 0.10 * s.noise(0.5, 0.11)
     alpha = step(holds, -0.16, 0.20) * (0.80 + 0.12 * grain)
-    rgb = np.array([184, 174, 153], F) * (1 + 0.09 * grain + 0.12 * cloud)[..., None]
+    rgb = np.array([182, 177, 168], F) * (1 + 0.09 * grain + 0.12 * cloud)[..., None]
     rgb *= (1 - 0.25 * (1 - step(holds, -0.05, 0.30)))[..., None]
     return np.uint8(np.clip(np.dstack([rgb, alpha * 255]) + 0.5, 0, 255))
 

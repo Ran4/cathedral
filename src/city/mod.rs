@@ -199,6 +199,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        sluice::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
