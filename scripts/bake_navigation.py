@@ -62,8 +62,8 @@ DOOR_STAND_M = 0.8     # how far outside the threshold a person waits at a door
 DOOR_MIN_EDGE_M = 3.2  # add_facade_openings skips edges shorter than this
 # Two corners of each floor in the Lanthorn that is open to local walks: the runner from
 # the west doors to the middle of the nave, and the nave between its piers, short of the
-# leaves of the doors. `nave_door` in the sim says the same.
-NAVE_FLOORS = [((-3.75, 29), (3.75, 81.5)), ((-11.6, 34), (11.6, 71.6))]
+# leaves of the doors. Both end between two cells. `nave_door` in the sim says the same.
+NAVE_FLOORS = [((-3.75, 29), (3.75, 81.5)), ((-11.5, 34), (11.5, 71.5))]
 FORECOURT_XZ = (0.0, 95.0)  # PLAYER_SPAWN — a guaranteed-walkable reference
 
 # Buildings add_facade_openings (city/mod.rs) renders NO door for, so the bake
