@@ -2,7 +2,7 @@
 
 use super::{Ground, Lift, galleries::plan_galleries};
 use crate::city::{
-    CityMaterials, JETTY_STEP, MeshData, add_hoist_beam, add_hoist_load, building_verticals,
+    CityMaterials, JETTY_STEP, MeshData, add_hoist_beam, add_hoist_load, alder, building_verticals,
     jetty_face_offset,
     plan::{self, CityPlan, Site},
     point_in_polygon, spawn_batch, stable_hash,
@@ -281,8 +281,10 @@ pub(super) fn plan_gantries(
     // gable, its load swinging over the road that runs beneath — the
     // bridge-house hoist of reference image A.
     for (building_index, building) in plan.buildings.iter().enumerate() {
+        // The Eel Bridge is lower than its house in the plan, and has a stair before its mouth.
         if !(building.use_name == "bridge" || building.id == "named_malt_house")
             || building.polygon.len() != 4
+            || building.id == alder::BRIDGE
         {
             continue;
         }

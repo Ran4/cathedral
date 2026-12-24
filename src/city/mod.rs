@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod alder;
 pub(crate) mod bell_square;
 mod bellfoot_light;
 mod bellfoot_wait;
@@ -148,6 +149,7 @@ impl Plugin for CityPlugin {
                     ilvane::stand,
                     ilvane::wet,
                     maren::stand,
+                    alder::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -612,6 +614,16 @@ fn build_city(
         &ground,
         &lift,
     );
+    alder::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &masonry,
+        &ground,
+        &lift,
+    );
     sluice::spawn(
         &mut commands,
         &mut meshes,
@@ -704,7 +716,6 @@ fn build_city(
         &mut commands,
         &mut meshes,
         &city_materials.stall_goods,
-        &plan,
         trial,
     );
     build_square_arcades(
@@ -1479,8 +1490,11 @@ fn build_buildings(
         gaunt::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
         cut_fronts::wall_up(building, &mut openings, trial);
-        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
-        let carved = ilvane::carves(&building.id);
+        alder::wall_up(building, &mut openings);
+        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The Eel Bridge
+        // is `alder`'s own.
+        let is_eel = building.id == alder::BRIDGE;
+        let carved = ilvane::carves(&building.id) || is_eel;
         if carved {
             openings.iter_mut().for_each(Vec::clear);
         }
@@ -1680,6 +1694,8 @@ fn build_buildings(
             bell_square::stand(collision_world, trial);
         } else if building.id == maren::CHURCH {
             maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
+        } else if is_eel {
+            alder::span(collision_world, lift(&building.id));
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -10958,8 +10974,9 @@ mod tests {
             );
         }
         // Both mouths of the three bridges and the malt house, so a future
-        // change cannot buy the clearance above by dropping the piers.
-        assert_eq!(piers.len(), 8, "{piers:?}");
+        // change cannot buy the clearance above by dropping the piers. Those of
+        // the Eel Bridge are carved in `alder`, and only their solids stand here.
+        assert_eq!(piers.len(), 6, "{piers:?}");
     }
 
     #[test]

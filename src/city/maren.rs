@@ -10,10 +10,10 @@
 mod bell;
 mod charnel;
 mod church;
-mod shape;
+pub(super) mod shape;
 #[cfg(test)]
 mod tests;
-mod worn;
+pub(super) mod worn;
 mod yard;
 
 use super::{
