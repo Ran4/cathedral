@@ -25,6 +25,10 @@ const LOOKS_A_FRAME: usize = 8;
 const FADE_S: f32 = 0.2;
 /// So long after the last word between the two somebody still talks with the player.
 const TALK_S: f32 = 10.0;
+/// More names than this in sight lie on top of each other. Then only so many of the nearest
+/// keep theirs, and whoever the player looks at or talks with.
+const CROWD: usize = 12;
+const NEAREST_IN_A_CROWD: usize = 3;
 
 /// The eyes and the chest, so far below the name.
 const EYES_M: f32 = 0.3;
@@ -84,6 +88,8 @@ struct Person {
     talk_s: f32,
     /// From 0 to 1.
     shown: f32,
+    /// How much of that there is room for in a crowd, once somebody has asked.
+    room: Option<f32>,
 }
 
 impl NameSight {
@@ -142,5 +148,33 @@ impl NameSight {
             person.shown
         });
         shown.collect()
+    }
+
+    /// Leaves of the names that `look` has just `shown` those that there is room for.
+    /// `aimed` is who the player looks at.
+    pub(super) fn thin_out(
+        &mut self,
+        people: &[(&ActorId, Vec3)],
+        shown: &mut [f32],
+        seconds: f32,
+        aimed: Option<&ActorId>,
+    ) {
+        let crowd = shown.iter().filter(|shown| **shown > 0.0).count() > CROWD;
+        let step = seconds / FADE_S;
+        let mut nearer = 0;
+        for (&(id, _), shown) in people.iter().zip(shown) {
+            let Some(person) = self.people.get_mut(id) else {
+                continue;
+            };
+            let near = *shown > 0.0 && nearer < NEAREST_IN_A_CROWD;
+            nearer += usize::from(near);
+            let keeps = !crowd || near || aimed == Some(id) || person.talk_s > 0.0;
+            let whole = f32::from(keeps);
+            // Whoever had no name until now has it at once, or not at all.
+            let before = person.room.filter(|_| *shown > 0.0).unwrap_or(whole);
+            let room = before + (whole - before).clamp(-step, step);
+            person.room = Some(room);
+            *shown *= room;
+        }
     }
 }

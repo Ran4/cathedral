@@ -60,17 +60,23 @@ staden även länkar och murar. **Bitkartan ingår inte, och inte heller var kod
 - **F3 Vägen ut:** rad för rad, de närmast porten först.
 - **F4 Sparningarna:** prov på kontrollsummorna, prov på att den som stod i hörnet går in, och två riktiga
   sparningar från före ändringen laddade i var sin stad.
-- **F5 Mätning och bilder:** farten mäts i hörnet före ändringen och i långhuset efter. Bilder från porten, från
+- **F5 Mätning och bilder:** farten mäts i långhuset. Bilder från porten, från
   gången och från läktaren, på en Bellday klockan 10:30 och 12:00.
 
 ## Namnskyltarna
 
-Dagens regel (`position_actor_name_labels` i `src/smart_actors/actors.rs`) visar högst 20 namn på en gång:
-bekanta inom 35 m och främlingar inom 15 m, och bara dem man ser. Det blir alltså aldrig 300, men 20 namn i en
-tät församling kan ändå bli rörigt. Avgörs på bilderna i F5.
+Förut visades högst 20 namn på en gång: bekanta inom 35 m och främlingar inom 15 m, och bara dem man ser. I
+hörnet utanför kyrkan låg de i en hög redan på 18 m. Nu gäller dessutom: **syns fler än tolv namn på en gång
+behåller bara de tre närmaste sina, och den man tittar på eller talar med.** Resten tonas ut
+(`NameSight::thin_out` i `src/smart_actors/name_sight.rs`). På en vanlig gata är allt som förut.
+
+## Mätt
+
+2026-12-24, före ändringen: de omkring 310 i hörnet utanför kostar omkring 0,5 ms på grafikkortet och inget mätbart
+i bildrutans tid (leverans 458). Inne i långhuset är det inte mätt.
 
 ## Gränser
 
 - Inga nya noder, och ingen annan mark öppnas. Sidoskeppen, korsmitten och koret är stängda för invånarna.
 - Inga nya sparade fält.
-- Om 310 personer inne kostar mer än 4 ms per bildruta kastar bara de närmaste skugga. Det avgörs av mätningen.
+- Om de 310 inne kostar mer än 4 ms per bildruta kastar bara de närmaste skugga. Det avgörs av mätningen i F5.

@@ -235,6 +235,44 @@ fn a_crowd_is_looked_for_a_few_at_a_time() {
     assert_eq!(sight.people.len(), 3, "who is gone is forgotten");
 }
 
+/// Where many are in sight the three nearest keep their names, and whoever the player looks
+/// at or talks with. The others fade.
+#[test]
+fn a_crowd_has_only_the_names_that_there_is_room_for() {
+    let ids: Vec<ActorId> = (0..40).map(|i| ActorId(format!("p{i:03}"))).collect();
+    let people = ids.iter().enumerate();
+    let people: Vec<(&ActorId, Vec3)> = people
+        .map(|(i, id)| (id, Vec3::Z * (1.0 + i as f32)))
+        .collect();
+    let frame = |sight: &mut NameSight, many: usize, aimed: Option<usize>, talks: Option<usize>| {
+        let people = &people[..many];
+        let talks = |id: &ActorId, _| talks.is_some_and(|i| *id == ids[i]);
+        let mut shown = sight.look(people, 0.05, |_| false, talks);
+        sight.thin_out(people, &mut shown, 0.05, aimed.map(|i| &ids[i]));
+        shown
+    };
+    let named = |many, aimed, talks| {
+        let mut sight = NameSight::default();
+        for _ in 0..20 {
+            frame(&mut sight, many, aimed, talks);
+        }
+        let shown = frame(&mut sight, many, aimed, talks);
+        assert!(shown.iter().all(|shown| *shown == 0.0 || *shown == 1.0));
+        (0..many).filter(|&i| shown[i] > 0.0).collect::<Vec<_>>()
+    };
+    assert_eq!(named(CROWD, None, None).len(), CROWD);
+    assert_eq!(named(CROWD + 1, None, None), [0, 1, 2]);
+    assert_eq!(named(40, Some(30), Some(20)), [0, 1, 2, 20, 30]);
+
+    let mut sight = NameSight::default();
+    for _ in 0..5 {
+        frame(&mut sight, CROWD, None, None);
+    }
+    let fading = frame(&mut sight, CROWD + 1, None, None);
+    assert!(fading[5] > 0.5 && fading[5] < 1.0, "{fading:?}");
+    assert_eq!((fading[0], fading[CROWD]), (1.0, 0.0));
+}
+
 /// Along a free way in the street nobody's name is hidden by something that is not drawn
 /// there, and no high wall of the terraces lets one through.
 #[test]
