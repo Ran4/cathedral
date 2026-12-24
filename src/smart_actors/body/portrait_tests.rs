@@ -53,16 +53,6 @@ fn portrait_boundaries_keep_both_builds_in_age_and_every_painting_in_use() {
             for seed in (0..64).chain([0xDEAD_BEEF, u32::MAX]) {
                 look.palette_seed = seed;
                 let i = check_portrait(&look, gender, age);
-                let hair = hair_index(&look);
-                assert!(hair < HAIR_COLORS.len());
-                if age < 43 {
-                    assert_ne!(hair, 5, "grey hair at {age}");
-                } else if age >= 55 {
-                    assert!(
-                        matches!(hair, 4 | 5),
-                        "dark shell over grey temples at {age}"
-                    );
-                }
                 choices.insert(i);
                 atlas.insert(i);
             }
@@ -253,9 +243,13 @@ fn portrait_and_exposed_skin_change_together_on_existing_rigs() {
             }
             assert_eq!(material(rig.head), portrait.face.id());
             assert!(face.skin_parts().all(|e| material(e) == portrait.skin.id()));
+            // The shape follows the painting, and the hat stays on.
+            let form = *world.get::<heads::HeadForm>(rig.head).unwrap();
+            assert_eq!(form, heads::HeadForm::of(look));
+            assert_eq!(form.covered, rig.headgear.is_some());
             assert_eq!(
-                material(face.hair.unwrap()),
-                assets.hair[hair_index(look)].id()
+                world.get::<Mesh3d>(rig.head).unwrap().0,
+                assets.heads.mesh(form)
             );
             let bare = id.0 == "c6pkl";
             assert_eq!(face.skin_parts().count(), if bare { 5 } else { 3 });

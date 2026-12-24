@@ -1,8 +1,9 @@
 //! Compare the actual vertices which would enter the material batches.
 //! A sight measurement here is a line segment, not a rendered frame.
 
+use super::gate::{Leaves, flat};
 use super::*;
-use cathedral_sim::Vec3 as DVec3;
+use cathedral_sim::{Office, Vec3 as DVec3};
 use std::collections::BTreeSet;
 
 pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
@@ -39,13 +40,15 @@ pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
                 .is_none()
         );
     }
-    for panel in &s.wall.panels {
-        assert!(
-            grants
-                .insert(panel.slot, (dry::EdgeOwner::Fortification, panel.solid.0))
-                .is_none()
-        );
+    // The host draws the two towers.
+    for id in TOWER_EDGES {
+        for part in &s.surface.boundary(LAND, id).unwrap().parts {
+            let slot = part.forward.or(part.reverse).unwrap();
+            let owner = (dry::EdgeOwner::External, id.into());
+            assert!(grants.insert(slot, owner).is_none());
+        }
     }
+    let reserved = grants.len();
     let mut edges = Vec::new();
     for boundary in s.surface.boundaries() {
         if boundary.kind == EdgeKind::Seam {
@@ -86,12 +89,12 @@ pub(super) fn dry_mesh(s: &Scene) -> dry::TerrainMesh {
         },
     )
     .unwrap();
-    assert_eq!(m.stats.external_triangles, s.quay.stats.top_triangles);
+    let earth = [LAND, BED];
+    let wood = s.surface.triangles().iter();
+    let wood = wood.filter(|t| !earth.contains(&t.support)).count();
+    assert_eq!(m.stats.external_triangles, wood);
     assert_eq!(m.stats.side_triangles, 0);
-    assert_eq!(
-        m.stats.reserved_intervals,
-        s.sides.len() + s.wall.panels.len()
-    );
+    assert_eq!(m.stats.reserved_intervals, reserved);
     m
 }
 
@@ -122,9 +125,9 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
             let d = dry_mesh(s);
             let dry = &d.groups[&dry::FinishMaterial::Ground];
             let q = &s.quay;
-            let info = q.stats;
             let mut land = 0;
             let mut wood = 0;
+            let mut wood_m2 = 0.;
             for face in s.surface.triangles() {
                 let t = face.corners.map(|i| s.surface.vertices()[i as usize]);
                 if face.support == LAND {
@@ -137,23 +140,27 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                     soffit.reverse();
                     assert_eq!(triangle(&q.batches.dark_wood, wood), soffit);
                     wood += 1;
+                    let [a, b, c] = t.map(vector);
+                    wood_m2 += (b - a).cross(c - a).y * 0.5;
                 }
             }
             assert_eq!(land, d.stats.top_triangles);
-            assert_eq!(wood, info.top_triangles);
-            assert_eq!(wood, info.underside_triangles);
-            assert_eq!(info.side_intervals, s.sides.len());
-            assert_eq!(info.solid_count, if all { 553 } else { 100 });
-            assert_eq!(q.fixtures.len(), if all { 51 } else { 10 });
-            assert_eq!(info.groups, 5);
-            close(info.wood_m2, if all { 5958.40014648 } else { 1076.4000244 });
-            close(info.rim_m, if all { 935.200073 } else { 166.200012 });
-            assert!(s.plan.buffer_bytes() > 0 && info.buffer_bytes > info.mesh_bytes);
-            let mut count = 0;
-            let mut vertices = 0;
+            assert_eq!(q.solids.len(), if all { 553 } else { 100 });
+            close(wood_m2, if all { 5958.40014648 } else { 1076.4000244 });
+            // The open edge of the wood, without the sides that meet a shed.
+            let rim = s.sides.iter().filter(|side| {
+                let edge = s.surface.edge(side.slot).unwrap();
+                side.support != LAND && edge.kind != EdgeKind::Wall
+            });
+            let rim_m: f64 = rim
+                .map(|side| {
+                    let [a, b] = fit::ends(&s.surface, side.slot).map(vector);
+                    (b - a).length()
+                })
+                .sum();
+            close(rim_m, if all { 935.200073 } else { 166.200012 });
             for mesh in batches(q) {
-                count += mesh.indices.len();
-                vertices += mesh.positions.len();
+                assert!(!mesh.is_empty());
                 assert_eq!(mesh.normals.len(), mesh.positions.len());
                 assert_eq!(mesh.uvs.len(), mesh.positions.len());
                 assert_eq!(mesh.colors.len(), mesh.positions.len());
@@ -169,7 +176,6 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                     );
                 }
             }
-            assert_eq!((count, vertices), (info.indices, info.vertices));
             let solids: BTreeMap<_, _> = q.solids.iter().map(|v| (v.id, v)).collect();
             for side in &s.sides {
                 let part = solids[&side.solid];
@@ -191,8 +197,7 @@ fn same_street_corners_in_both_finishes_and_exposed_volumes() {
                 }
             }
             println!(
-                "T7A {model:?} all={all} plan_buffers={} delivery={info:?} street={:?}",
-                s.plan.buffer_bytes(),
+                "T7A {model:?} all={all} wood_m2={wood_m2} rim_m={rim_m} street={:?}",
                 s.surface.stats()
             );
         }
@@ -269,18 +274,6 @@ fn blocked(a: DVec3, b: DVec3, hull: &[Xz], lo: f64, hi: f64) -> bool {
     y0.min(y1) <= hi && y0.max(y1) >= lo
 }
 
-fn moving(s: &Scene, a: DVec3, b: DVec3, drive: wall::Drive) -> bool {
-    let mut obstruction = false;
-    s.wall.gates[0]
-        .barrier
-        .unwrap()
-        .visit_motion(drive, |v| {
-            obstruction |= blocked(a, b, &v.footprint, v.y[0], v.y[1]);
-        })
-        .unwrap();
-    obstruction
-}
-
 #[test]
 fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
     for model in MODELS {
@@ -299,6 +292,13 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
         let at28 = eye(LAND, nav().node_xz(28));
         let at29 = eye(LAND, nav().node_xz(29));
         let hit = |a, b| batches(&s.quay).iter().any(|m| strikes(m, a, b));
+        let [open, shut] = [Office::HighWick, Office::Watch].map(|o| Leaves::at(s.gate, o));
+        let hidden = |leaves: &Leaves, a, b| {
+            leaves.boxes.iter().any(|&[min, max]| {
+                let hull = flat([min, max]).corners();
+                blocked(a, b, &hull, min.y.into(), max.y.into())
+            })
+        };
         for n in [5, 6] {
             let from = eye(boards, s.route(n)[0]);
             let body = s.solid(Part::Shed(n));
@@ -314,16 +314,13 @@ fn views_up_and_back_discriminate_roof_wall_gate_and_open_water() {
         let wet = DVec3::new(-455., s.quay.water.world_y, -110.);
         for (a, b) in [(junction, at29), (at29, junction), (at29, wet)] {
             assert!(!hit(a, b) && !strikes(dry, a, b));
-            assert!(!moving(s, a, b, OPEN));
-            assert!(!s.wall.solids.iter().any(|w| blocked(
-                a,
-                b,
-                &w.footprint,
-                f64::from(w.bottom_y),
-                f64::from(w.top_y)
-            )));
+            assert!(!hidden(&open, a, b));
+            assert!(!s.stones.iter().any(|m| {
+                let [low, high] = m.y.map(f64::from);
+                blocked(a, b, &m.outline, low, high)
+            }));
         }
-        assert!(moving(s, junction, at29, SHUT));
+        assert!(hidden(&shut, junction, at29));
         // 31 is outside this cut. Compare only occlusion by the delivered
         // quay from the independently sampled regional eye at that node.
         let [x, z] = nav().node_xz(31);

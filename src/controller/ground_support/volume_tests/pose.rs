@@ -43,17 +43,8 @@ fn five_negative_residuals_are_contact_only_on_their_own_bearer() {
         ("52_Z208", pose(0x42160000, 0x3f66e977, 0xc3253332), ROAD),
         ("63_vagg_b1", pose(0x426e1198, 0x3f66e977, 0x42fecd09), ROAD),
     ] {
-        let c = contact(&scene, at, None);
-        assert_eq!(c.standing.footing.support, support, "{name}");
-        assert_eq!(c.standing.body_y, at.y.next_up(), "{name}");
-        assert_eq!(c.contact_min, at.y, "{name}");
-        assert_eq!(
-            probe(&scene, at, Some(support), &mut scratch)
-                .unwrap()
-                .unwrap()
-                .footing,
-            c.standing.footing
-        );
+        let s = contact(&scene, at, support);
+        assert_eq!(s.body_y, at.y.next_up(), "{name}");
         // No ground identity in flight. Two bits of penetration are not
         // contact even with the correct identity.
         assert!(
@@ -63,17 +54,13 @@ fn five_negative_residuals_are_contact_only_on_their_own_bearer() {
         let deep = centre(at.xz(), at.y.next_down());
         assert!(
             matches!(
-                locate(&scene, deep, Some(support), &mut scratch),
+                probe(&scene, deep, support, &mut scratch),
                 Err(Fault::Occupied(_))
             ),
             "{name}"
         );
-        let walk = go(&scene, at, Vec3::ZERO, Mode::Walk(c.standing.footing));
-        assert_eq!(
-            walk.movement.position,
-            centre(at.xz(), c.standing.body_y),
-            "{name}"
-        );
+        let walk = go(&scene, at, Vec3::ZERO, Mode::Walk(s.footing));
+        assert_eq!(walk.movement.position, centre(at.xz(), s.body_y), "{name}");
     }
 }
 
@@ -82,43 +69,27 @@ fn p88_next_bit_changes_nosing_while_the_lower_storey_stays_free() {
     let scene = frozen();
     let mut scratch = Scratch::default();
     let at = pose(0x42050000, 0x40eb6c8c, 0xc32b2b02);
-    let s = contact(&scene, at, None);
-    assert_eq!(s.contact_max, at.y);
-    assert_eq!(s.standing.body_y.to_bits(), 0x40eb6c8b);
-    near(s.standing.ground_y - 6.25, 0.205, 0.000001);
-    let air = locate(
-        &scene,
-        centre(at.xz(), at.y.next_up()),
-        Some(DECK),
-        &mut scratch,
-    )
-    .unwrap();
-    assert!(
-        matches!(air,Location::Air{fall_m,..} if fall_m == f64::from(at.y.next_up())-f64::from(s.standing.body_y))
-    );
+    let s = contact(&scene, at, DECK);
+    assert_eq!(s.body_y.to_bits(), 0x40eb6c8b);
+    near(s.body_y - expansion().y - 6.25, 0.205, 0.000001);
+    let above = centre(at.xz(), at.y.next_up());
+    assert!(probe(&scene, above, DECK, &mut scratch).unwrap().is_none());
     for z in [at.z, at.z.next_up()] {
-        assert_eq!(
-            contact(&scene, vec3(at.x, at.y, z), None).standing.footing,
-            s.standing.footing
-        );
+        let beside = contact(&scene, vec3(at.x, at.y, z), DECK);
+        assert_eq!(beside.footing, s.footing);
     }
     let inside = vec3(at.x, at.y, at.z.next_down());
     assert!(matches!(
-        locate(&scene, inside, Some(DECK), &mut scratch),
+        probe(&scene, inside, DECK, &mut scratch),
         Err(Fault::Occupied(Source::Solid(..)))
     ));
-    let raised = column(&scene, inside.xz(), DECK, &mut scratch).unwrap();
-    near(raised.standing.ground_y, 6.66, 0.000001);
-    let low = column(&scene, at.xz(), ROAD, &mut scratch).unwrap();
-    assert_eq!(low.standing.body_y, expansion().y);
-    near(low.standing.ceiling.unwrap().0, 5.745, 0.000002);
-    assert!(matches!(
-        locate(&scene, at, Some(ROAD), &mut scratch),
-        Err(Fault::WrongSupport {
-            expected: ROAD,
-            found: DECK
-        })
-    ));
+    let raised = rest(&scene, inside.xz(), DECK);
+    near(raised.body_y - expansion().y, 6.66, 0.000001);
+    let low = rest(&scene, at.xz(), ROAD);
+    assert_eq!(low.body_y, expansion().y);
+    let ceiling = headroom(&scene, centre(at.xz(), low.body_y)).unwrap();
+    near(ceiling + expansion().y, 5.745, 0.000002);
+    assert!(probe(&scene, at, ROAD, &mut scratch).unwrap().is_none());
 }
 
 #[test]
@@ -128,13 +99,13 @@ fn bridge_sill_tangent_and_one_bit_inside_never_share_a_tolerance() {
     // 50_U16, 50_U17 and 51_P23_1. Also repeat at 51_M1BBA4's X.
     for x in [0x4204cccd, 0x42040f9c] {
         let edge = pose(x, 0x40a34395, 0xc3268083);
-        assert_eq!(contact(&scene, edge, None).standing.footing.support, DECK);
+        contact(&scene, edge, DECK);
         clearance(&scene, edge, &mut scratch).unwrap();
         let inside = pose(x, 0x40a34395, 0xc3268082);
         assert_eq!(inside.z - edge.z, 1.0 / 65536.);
         for at in [inside, centre(inside.xz(), inside.y.next_down())] {
             assert!(matches!(
-                locate(&scene, at, Some(DECK), &mut scratch),
+                probe(&scene, at, DECK, &mut scratch),
                 Err(Fault::Occupied(Source::Solid(..)))
             ));
             assert!(matches!(
@@ -142,58 +113,6 @@ fn bridge_sill_tangent_and_one_bit_inside_never_share_a_tolerance() {
                 Err(Fault::Occupied(_))
             ));
         }
-    }
-}
-
-#[test]
-fn source_xyz_precedes_mapped_rest_and_the_projected_pose_is_checked_again() {
-    let old = frozen();
-    let mut scratch = Scratch::default();
-    let saved = pose(0x42050000, 0x40eb6c8c, 0xc32b2b02);
-    let src = contact(&old, saved, None).standing;
-    let Face::SolidTop(id) = src.footing.bearing else {
-        panic!("missing timber tread")
-    };
-    let tread = old.world.boxes[id.0 as usize];
-    for (lift, bits) in [
-        (0., 0x40eb6c8c),
-        (14.35, 0x41ada7f0),
-        (17.10, 0x41c3a7f0),
-        (-12., 0xc0949374),
-    ] {
-        let d = Vec3::Y * lift;
-        let h = Host::boxes(&[(tread.min + d, tread.max + d, Some(DECK))]);
-        let target = h.scene();
-        // Map is called with source XYZ. Feeding old Y into a target
-        // contact test would lose the correct level on every lifted model.
-        if lift != 0. {
-            assert!(
-                probe(&target, saved, Some(DECK), &mut scratch)
-                    .unwrap()
-                    .is_none()
-            );
-        }
-        let dst = column(&target, saved.xz(), src.footing.support, &mut scratch).unwrap();
-        let y =
-            (f64::from(dst.standing.body_y) + (f64::from(saved.y) - f64::from(src.body_y))) as f32;
-        assert_eq!(y.to_bits(), bits);
-        let at = centre(saved.xz(), y);
-        assert_eq!(
-            contact(&target, at, Some(DECK)).standing.footing,
-            dst.standing.footing
-        );
-        let active = [SolidBox {
-            min: at - Vec3::splat(0.1),
-            max: at + Vec3::splat(0.1),
-        }];
-        let shut = Scene {
-            active: &active,
-            ..h.scene()
-        };
-        assert!(matches!(
-            locate(&shut, at, Some(DECK), &mut scratch),
-            Err(Fault::Occupied(Source::Solid(Collider::Active(0), _)))
-        ));
     }
 }
 
@@ -208,64 +127,47 @@ fn first_floor_whole_foot_and_open_air_bounds_determine_actual_fall() {
     let scene = h.scene();
     let mut scratch = Scratch::default();
     let at = vec3(0., 6.55, 0.);
-    let Location::Air { column: c, fall_m } = locate(&scene, at, None, &mut scratch).unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(c.standing.footing.support, DECK);
-    assert_eq!(c.standing.body_y, 4. + expansion().y);
-    assert_eq!(c.below, Some(8. - expansion().y));
-    assert_eq!(fall_m, f64::from(at.y) - f64::from(4. + expansion().y));
-    assert!(matches!(
-        locate(&scene, at, Some(ROAD), &mut scratch),
-        Err(Fault::WrongSupport {
-            expected: ROAD,
-            found: DECK
-        })
-    ));
+    let landing = rest(&scene, at.xz(), DECK);
+    assert_eq!(landing.body_y, 4. + expansion().y);
     let out = go(&scene, at, -Vec3::Y * 9., Mode::Fall(Some(ROAD)));
-    assert_eq!(out.footing, Some(c.standing.footing));
-    assert_eq!(out.movement.position.y, c.standing.body_y);
-    near(out.hit.unwrap().time, (fall_m / 9.) as f32, 0.000001);
-    let tangent = centre(at.xz(), c.below.unwrap());
+    assert_eq!(out.footing, Some(landing.footing));
+    assert_eq!(out.movement.position.y, landing.body_y);
+    near(
+        out.hit.unwrap().time,
+        (at.y - landing.body_y) / 9.,
+        0.000001,
+    );
+    let tangent = centre(at.xz(), 8. - expansion().y);
+    assert_eq!(headroom(&scene, at), Some(tangent.y));
     clearance(&scene, tangent, &mut scratch).unwrap();
-    assert!(matches!(
-        locate(&scene, tangent, None, &mut scratch),
-        Err(Fault::BlockedInterval(_))
-    ));
     assert!(matches!(
         clearance(&scene, centre(at.xz(), tangent.y.next_up()), &mut scratch),
         Err(Fault::Occupied(_))
     ));
-    let lo = column(&scene, at.xz(), ROAD, &mut scratch).unwrap();
-    assert_eq!(lo.below, Some(3.8 - expansion().y));
-    assert!(matches!(locate(&scene,vec3(0.,2.2,0.),None,&mut scratch),
-        Ok(Location::Air{column,..}) if column.standing.footing.support == ROAD));
+    let floor = centre(at.xz(), rest(&scene, at.xz(), ROAD).body_y);
+    assert_eq!(headroom(&scene, floor), Some(3.8 - expansion().y));
 }
 
 #[test]
-fn a_named_floor_cannot_bypass_an_unbound_obstacle_or_merge_disjoint_layers() {
+fn a_fall_ends_on_the_first_top_whoever_owns_it() {
     for upper in [None, Some(ROAD), Some(DECK)] {
         let h = Host::boxes(&[
             (vec3(-4., -1., -4.), vec3(4., 0., 4.), Some(ROAD)),
             (vec3(-2., 3.8, -2.), vec3(2., 4., 2.), upper),
         ]);
-        let scene = h.scene();
-        let mut scratch = Scratch::default();
-        let above = vec3(0., 5.8, 0.);
-        match upper {
-            None => assert!(matches!(
-                locate(&scene, above, Some(ROAD), &mut scratch),
-                Err(Fault::UnboundTop(Collider::Box(1)))
-            )),
-            Some(ROAD) => assert!(matches!(
-                column(&scene, Vec2::ZERO, ROAD, &mut scratch),
-                Err(Fault::Ambiguous(ROAD, ROAD))
-            )),
-            Some(_) => assert!(matches!(
-                locate(&scene, above, Some(ROAD), &mut scratch),
-                Err(Fault::WrongSupport { .. })
-            )),
+        let motion = Motion {
+            at: vec3(0., 5.8, 0.),
+            delta: Vec3::NEG_Y * 4.,
+            mode: Mode::Fall(Some(ROAD)),
+        };
+        let out = solve(&h.scene(), motion, &mut Scratch::default());
+        if let Some(support) = upper {
+            let out = out.unwrap();
+            assert_eq!(out.footing.unwrap().support, support);
+            assert_eq!(out.movement.position.y, 4. + expansion().y);
+        } else {
+            let fault = out.unwrap_err();
+            assert_eq!(fault, Fault::UnboundTop(Collider::Box(1)));
         }
     }
 }
@@ -277,23 +179,36 @@ fn identified_contact_does_not_exempt_another_solid_at_the_same_level() {
         (vec3(0., -1., -2.), vec3(2., 0., 2.), Some(DECK)),
     ]);
     let scene = h.scene();
-    let mut scratch = Scratch::default();
     let rest = vec3(0., expansion().y, 0.);
+    for support in [ROAD, DECK] {
+        assert_eq!(contact(&scene, rest, support).body_y, rest.y);
+    }
+    let low = centre(rest.xz(), rest.y.next_down());
     assert!(matches!(
-        locate(&scene, rest, None, &mut scratch),
-        Err(Fault::Ambiguous(..))
-    ));
-    let c = contact(&scene, rest, Some(ROAD));
-    assert_eq!(c.contact_min, rest.y);
-    assert!(matches!(
-        locate(
-            &scene,
-            centre(rest.xz(), rest.y.next_down()),
-            Some(ROAD),
-            &mut scratch
-        ),
+        probe(&scene, low, ROAD, &mut Scratch::default()),
         Err(Fault::Occupied(Source::Solid(Collider::Box(1), _)))
     ));
+}
+
+/// Two floors that only lie side by side are not one. It takes a link to go on.
+#[test]
+fn a_level_neighbour_of_another_support_stops_the_walk() {
+    let h = Host::boxes(&[
+        (vec3(-2., -1., -2.), vec3(0., 0., 2.), Some(ROAD)),
+        (vec3(0., -1., -2.), vec3(2., 0., 2.), Some(DECK)),
+    ]);
+    let scene = h.scene();
+    for (support, x, other) in [(ROAD, -1., 1), (DECK, 1., 0)] {
+        let foot = rest(&scene, vec2(x, 0.), support).footing;
+        let at = vec3(x, expansion().y, 0.);
+        let out = go(&scene, at, vec3(-2. * x, -0.002, 0.), Mode::Walk(foot));
+        assert_eq!(
+            out.hit.unwrap().source,
+            Source::Solid(Collider::Box(other), Some(SolidId(other as u32)))
+        );
+        assert_eq!(out.footing.unwrap().support, support);
+        assert!(out.movement.position.x.abs() < expansion().x);
+    }
 }
 
 #[test]
@@ -301,15 +216,11 @@ fn spawn_has_real_air_before_contact_even_when_both_y_values_are_low() {
     use crate::controller::{FIXED_HZ, GRAVITY, PLAYER_SPAWN};
     let h = Host::boxes(&[(vec3(-10., -1., 90.), vec3(10., 0., 100.), Some(ROAD))]);
     let scene = h.scene();
-    let mut scratch = Scratch::default();
     let mut at = PLAYER_SPAWN;
-    let Location::Air { column: c, fall_m } = locate(&scene, at, None, &mut scratch).unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(c.standing.body_y.to_bits(), 0x3f66e978);
-    assert_eq!(fall_m, f64::from(0.91_f32) - f64::from(expansion().y));
-    assert!(probe(&scene, at, None, &mut scratch).unwrap().is_none());
+    let floor = rest(&scene, at.xz(), ROAD).body_y;
+    assert_eq!(floor.to_bits(), 0x3f66e978);
+    let mut scratch = Scratch::default();
+    assert!(probe(&scene, at, ROAD, &mut scratch).unwrap().is_none());
     let dt = 1. / FIXED_HZ as f32;
     let mut vy = 0.;
     for tick in 1..=3 {
@@ -318,7 +229,7 @@ fn spawn_has_real_air_before_contact_even_when_both_y_values_are_low() {
         assert_eq!(out.footing.is_some(), tick == 3);
         at = out.movement.position;
     }
-    assert_eq!(at.y, c.standing.body_y);
+    assert_eq!(at.y, floor);
 }
 
 #[test]
@@ -341,8 +252,9 @@ fn door_read_never_recovers_the_pose_and_keeps_its_physical_identity() {
             clearance(&scene, at, &mut scratch),
             Err(Fault::Occupied(blocked))
         );
-        assert!(
-            matches!(locate(&scene,at,None,&mut scratch),Err(Fault::Occupied(src)) if src == blocked)
+        assert_eq!(
+            probe(&scene, at, ROAD, &mut scratch).unwrap_err(),
+            Fault::Occupied(blocked)
         );
         let out = go(&scene, at, Vec3::ZERO, Mode::Fly);
         assert!(out.movement.position.x > at.x);
@@ -351,5 +263,29 @@ fn door_read_never_recovers_the_pose_and_keeps_its_physical_identity() {
             Err(Fault::Occupied(blocked))
         );
         clearance(&h.scene(), at, &mut scratch).unwrap();
+    }
+}
+
+/// A gate that shuts on a walking body pushes it aside, and it stays on its feet.
+#[test]
+fn a_gate_that_shuts_on_a_walking_body_leaves_it_on_its_feet() {
+    let mut h = Host::boxes(&[(vec3(-2., -1., -2.), vec3(2., 0., 2.), Some(ROAD))]);
+    h.bind(Collider::Active(0), 1002, None);
+    let gate = [SolidBox {
+        min: vec3(-0.1, 0., -1.),
+        max: vec3(0.1, 4., 1.),
+    }];
+    let foot = rest(&h.scene(), vec2(0.125, 0.), ROAD).footing;
+    let shut = Scene {
+        active: &gate,
+        ..h.scene()
+    };
+    for (y, stands) in [(expansion().y, true), (2.4, false)] {
+        let out = go(&shut, vec3(0.125, y, 0.), Vec3::ZERO, Mode::Walk(foot));
+        let at = out.movement.position;
+        near(at.x, 0.1 + expansion().x, 0.000002);
+        assert_eq!(at.y, y);
+        assert_eq!(out.footing.is_some(), stands);
+        clearance(&shut, at, &mut Scratch::default()).unwrap();
     }
 }

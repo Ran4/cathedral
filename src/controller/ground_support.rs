@@ -7,9 +7,9 @@
 //! and never apply the old Cut height correction on top of a solved street.
 
 use super::{
-    COLLISION_SKIN, CollisionContacts, CollisionWorld, MAX_DEPENETRATION_STEPS, MAX_SLIDE_PLANES,
-    MovementResult, PLAYER_HALF_SIZE, STEP_UP_M, SWEEP_EPSILON, SolidBox, SolidConvexPrism,
-    depenetrate, sweep_point_box, sweep_point_prism,
+    COLLISION_SKIN, CollisionContacts, CollisionWorld, MAX_SLIDE_PLANES, MovementResult,
+    PLAYER_HALF_SIZE, STEP_UP_M, SWEEP_EPSILON, SolidBox, SolidConvexPrism, depenetrate,
+    sweep_point_box, sweep_point_prism,
 };
 use bevy::math::{DVec2, Vec2, Vec3, Vec3Swizzles};
 use cathedral_sim::street_surface::{EdgeKind, EdgeSlot, LinkId, StreetSurface, SupportId};
@@ -19,11 +19,9 @@ mod motion;
 mod probe;
 mod solids;
 mod trace;
-mod volume;
 use geometry::{Band, Interval, Panel, Piece};
 pub(super) use motion::solve;
-pub(super) use probe::{Column, Location, Standing, bearing, clearance, column, locate, probe};
-pub(super) use volume::{Below, Cap};
+pub(super) use probe::clearance;
 
 #[cfg(test)]
 mod tests;
@@ -37,21 +35,6 @@ fn expansion() -> Vec3 {
 /// Host keys survive reordering. Collider slots and triangle numbers do not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SolidId(pub u32);
-
-// Wall fitting carries the very same host key in a wider field.
-impl From<SolidId> for u64 {
-    fn from(id: SolidId) -> Self {
-        u64::from(id.0)
-    }
-}
-
-impl TryFrom<u64> for SolidId {
-    type Error = std::num::TryFromIntError;
-
-    fn try_from(id: u64) -> Result<Self, Self::Error> {
-        u32::try_from(id).map(Self)
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Collider {
@@ -79,17 +62,24 @@ pub(super) struct Passage {
     pub b: Vec2,
 }
 
+/// What is under a triangle of the street. It can be a sheet over a real
+/// opening or the top of solid earth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Below {
+    Solid,
+    /// The underside is reachable. Thickness, beams etc. belong to actual
+    /// solids in the same scene.
+    Open,
+}
+
 #[derive(Debug)]
 pub(super) struct Bindings {
     stamp: Stamp,
     street: Street,
     index: geometry::Index,
     owners: std::collections::BTreeMap<Collider, Owner>,
+    /// One for each triangle.
     below: Vec<Below>,
-    caps: volume::Caps,
-    /// Additional joins to existing solid landings or flights.
-    passages: Vec<Passage>,
-    passage_index: geometry::Index,
 }
 
 /// Detect a world rebuild, even if the replacement has the same counts.
@@ -126,40 +116,11 @@ impl Bindings {
         self.owners.insert(collider, owner);
         Ok(())
     }
-
-    /// The caller refreshes these in the same order as the active boxes.
-    pub fn clear_active(&mut self) {
-        self.owners.split_off(&Collider::Active(0));
-    }
-
-    /// Replace the solid connections together, leaving mesh links untouched.
-    pub fn connect(&mut self, passages: &[Passage]) -> Result<(), Fault> {
-        for p in passages {
-            if !p.a.is_finite()
-                || !p.b.is_finite()
-                || p.a == p.b
-                || p.from == p.to
-                || !matches!(
-                    p.kind,
-                    EdgeKind::Ramp | EdgeKind::Threshold | EdgeKind::Stair
-                )
-            {
-                return Err(Fault::InvalidLink(p.id));
-            }
-        }
-        self.passages = passages.to_vec();
-        self.passage_index = geometry::Index::build(passages.iter().map(|p| geometry::Bounds {
-            lo: p.a.min(p.b).as_dvec2(),
-            hi: p.a.max(p.b).as_dvec2(),
-        }));
-        Ok(())
-    }
 }
 
 /// No second street mesh. The borrowed triangulation supplies every vertex.
 #[derive(Debug, Default)]
 struct Street {
-    ramp: Vec<bool>,
     patches: Vec<SupportId>,
     exits: std::collections::BTreeMap<u32, Vec<geometry::Exit>>,
     index: geometry::Index,
@@ -188,7 +149,7 @@ pub(super) struct Footing {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Mode {
     Walk(Footing),
-    Jump(SupportId),
+    /// Up or down. A layer that was left last breaks a tie at the landing.
     Fall(Option<SupportId>),
     Fly,
 }
@@ -231,37 +192,16 @@ pub(super) enum Fault {
     InvalidLink(LinkId),
     DuplicateBinding(Collider),
     UnknownCollider(Collider),
-    InvalidCap(Collider),
-    UnknownUnderside(u32),
     MissingSupport,
-    WrongSupport {
-        expected: SupportId,
-        found: SupportId,
-    },
-    BlockedInterval(Source),
     StaleWorld,
     UnboundTop(Collider),
     UnknownFooting(Face),
-    Ambiguous(SupportId, SupportId),
     Occupied(Source),
-}
-
-#[derive(Debug, Default, Clone, Copy)]
-pub(super) struct Stats {
-    pub candidate_triangles: usize,
-    pub face_pieces: usize,
-    /// Narrow-phase calls, including each clipped part of a wall.
-    pub solid_sweeps: usize,
-    pub travel_intervals: usize,
-    pub max_grade: f64,
-    pub street_over_012: bool,
-    pub ramp_over_016: bool,
 }
 
 /// Reused per player. No per-request copy of the street or CollisionWorld.
 #[derive(Default)]
 pub(super) struct Scratch {
-    pub stats: Stats,
     panels: Vec<u32>,
     slots: Vec<u32>,
     solids: Vec<Collider>,

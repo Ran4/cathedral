@@ -1,14 +1,11 @@
 //! Fill patches with nearly equilateral triangles, for ground at city scale.
 //!
-//! The sweep cuts every column through a whole patch. Two neighbours then
-//! leave their own, nearly equal, stations on a shared line. Here each named
-//! boundary is divided once, before any patch is filled. Rows of a fixed world
-//! raster supply the interior points. Both sides of a seam therefore hold the
-//! same corners by construction, in any order of the records.
+//! Each named boundary is divided once, before any patch is filled. Rows of a
+//! fixed world raster supply the interior points. Both sides of a seam
+//! therefore hold the same corners by construction, in any order of the records.
 use super::build::{Bounds, Edges, Plan};
 use super::cdt::{FRAME, Fault, Net};
 use super::geometry::*;
-use super::sweep::{Draft, Runs};
 use super::{Crew, ErrorKind, Margin, Pad, Profile, SupportId, SurfaceError, Xz};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +27,15 @@ const CELL: f64 = 8.0;
 const MAX_POINTS: usize = 4_000_000;
 
 type Line = [Xz; 2];
+
+/// The corners along each segment of a named boundary, from its first to its last.
+pub(super) type Runs = BTreeMap<(u32, usize), Vec<Xz>>;
+
+/// One patch in triangles, and the runs of its own boundaries.
+pub(super) struct Draft {
+    pub faces: Vec<[Xz; 3]>,
+    pub runs: Runs,
+}
 
 fn cell(p: Xz) -> [i32; 2] {
     p.map(|v| (v / CELL).floor() as i32)
@@ -133,16 +139,10 @@ impl<'a> Size<'a> {
     }
 }
 
-/// Crown lines and pad sides that the triangles must follow.
+/// The sides of the pads, which the triangles must follow.
 fn guides(plan: &Plan<'_>) -> Vec<Line> {
-    let mut lines = Vec::new();
-    if let Profile::Street { centre } = plan.patch.profile {
-        lines.extend(centre.windows(2).map(|w| [w[0].xz, w[1].xz]));
-    }
-    for pad in &plan.pads {
-        lines.extend(sides(pad.xz).map(|(a, b)| [a, b]));
-    }
-    lines
+    let sides = plan.pads.iter().flat_map(|pad| sides(pad.xz));
+    sides.map(|(a, b)| [a, b]).collect()
 }
 
 /// Where the lines a-b and c-d cross properly, measured along a-b.
@@ -512,11 +512,7 @@ pub(super) fn generate(
         if faces.is_empty() {
             return Err(plan.error(ErrorKind::PrecisionLoss));
         }
-        Ok(Draft {
-            faces,
-            runs: own,
-            columns: 0,
-        })
+        Ok(Draft { faces, runs: own })
     };
     crew.each(plans.len(), draft).into_iter().collect()
 }

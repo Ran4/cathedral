@@ -1,7 +1,10 @@
 use super::*;
 use crate::{
     controller::{CollisionWorld, PlayerCamera},
-    scene::{CathedralPlugin, shadows_disabled},
+    scene::{
+        ALTAR_SPOT_LUMENS, CathedralPlugin, DOME_SHAFT_LUMENS, Daylight, WINDOW_LIGHT, day_share,
+        shadows_disabled,
+    },
     weather::{WeatherLightning, WeatherPlugin, WeatherRoseWindow, WeatherSettings},
 };
 use bevy::{
@@ -58,16 +61,35 @@ fn cathedral() -> App {
 fn check_lights(app: &mut App, dark: usize) {
     let world = app.world_mut();
     let zs = [56., 32., 8., -52., -72.];
-    let mut points = world.query::<(&Transform, &PointLight, &InheritedVisibility)>();
+    let day = day_share(world.get_resource::<WorldClockState>());
+    let mut points = world.query::<(
+        &Transform,
+        &PointLight,
+        &InheritedVisibility,
+        Option<&Daylight>,
+    )>();
     let mut crowns = [false; 5];
     let mut aisles = 0;
     let mut candle = None;
-    for (pose, light, visibility) in points.iter(world) {
+    let mut windows = Vec::new();
+    let mut lamps = Vec::new();
+    for (pose, light, visibility, daylight) in points.iter(world) {
         let p = pose.translation;
         let off = !visibility.get();
-        if p.x.abs() == 39.0 {
+        if daylight.is_some() {
+            // The sun keeps no hours of the church: it fades with the clock instead.
+            assert!(!off && !light.shadow_maps_enabled);
+            windows.push((p, light.intensity));
+        } else if let Some(lamp) = LAMPS.iter().find(|lamp| lamp.at == p) {
+            assert!(!off && !light.shadow_maps_enabled);
+            assert_eq!(light.intensity, lamp.lumens);
+            lamps.push(p);
+        } else if p.x.abs() == 39.0 {
             assert_eq!(off, dark >= 6);
-            assert_eq!((light.intensity, light.range), (18_000., 12.));
+            assert_eq!(
+                (light.intensity, light.range),
+                (CHAPEL_LUMENS, CHAPEL_RANGE)
+            );
             assert!(!light.shadow_maps_enabled);
             aisles += 1;
         } else if p.y == 17.2 {
@@ -75,8 +97,8 @@ fn check_lights(app: &mut App, dark: usize) {
             assert!(!crowns[i]);
             crowns[i] = true;
             assert_eq!(off, i < dark, "crown at {p:?}");
-            assert_eq!((light.intensity, light.range), (55_000., 23.));
-            assert_eq!(light.shadow_maps_enabled, !shadows_disabled() && i % 2 == 0);
+            assert_eq!((light.intensity, light.range), (CROWN_LUMENS, CROWN_RANGE));
+            assert_eq!(light.shadow_maps_enabled, !shadows_disabled() && i == 0);
         } else {
             assert!(candle.replace(p).is_none());
             assert!(p.distance(Vec3::new(0., 5.355, -76.2)) < 0.001);
@@ -84,13 +106,22 @@ fn check_lights(app: &mut App, dark: usize) {
             assert!(light.intensity > 0.0 && light.range <= 6.0);
         }
     }
-    assert_eq!((crowns, aisles), ([true; 5], 10));
-    let mut spots = world.query::<(&SpotLight, &InheritedVisibility)>();
+    assert_eq!((crowns, aisles, lamps.len()), ([true; 5], 10, LAMPS.len()));
+    assert_eq!(windows.len(), WINDOW_LIGHT.len());
+    for (at, noon, _) in WINDOW_LIGHT {
+        assert!(windows.contains(&(at, noon * day)), "daylight at {at:?}");
+    }
+    let mut spots = world.query::<(&SpotLight, &InheritedVisibility, Option<&Daylight>)>();
     assert_eq!(spots.iter(world).count(), 2);
-    for (spot, visibility) in spots.iter(world) {
+    for (spot, visibility, daylight) in spots.iter(world) {
         assert_eq!(!visibility.get(), dark == 7);
-        assert_eq!(spot.shadow_maps_enabled, !shadows_disabled());
-        assert!(spot.intensity == 1_200_000. || spot.intensity == 850_000.);
+        if daylight.is_some() {
+            assert!(!spot.shadow_maps_enabled);
+            assert_eq!(spot.intensity, DOME_SHAFT_LUMENS * day);
+        } else {
+            assert_eq!(spot.shadow_maps_enabled, !shadows_disabled());
+            assert_eq!(spot.intensity, ALTAR_SPOT_LUMENS);
+        }
     }
     let mut meshes = world.query::<(
         &Transform,
@@ -105,7 +136,7 @@ fn check_lights(app: &mut App, dark: usize) {
             continue;
         }
         let p = pose.translation;
-        if Some(p) == candle {
+        if Some(p) == candle || lamps.contains(&p) {
             assert!(visibility.get());
             single += 1;
         } else {
@@ -115,7 +146,8 @@ fn check_lights(app: &mut App, dark: usize) {
             flames[i] = true;
         }
     }
-    assert_eq!((flames, single), ([true; 5], 1));
+    // After the last stroke there are the altar candle and the lamps on their chains.
+    assert_eq!((flames, single), ([true; 5], 1 + LAMPS.len()));
 }
 
 #[test]
@@ -193,7 +225,7 @@ fn darkness_leaves_the_shadow_distance_gates_and_other_lights_alone() {
         .spawn((PointLight::default(), Visibility::Visible))
         .id();
     for (seconds, distance, expected) in
-        [(0., 0., 5), (1., 160., 3), (2200., 600., 0), (3400., 0., 5)]
+        [(0., 0., 2), (1., 160., 1), (2200., 600., 0), (3400., 0., 2)]
     {
         app.world_mut()
             .entity_mut(camera)
@@ -261,4 +293,36 @@ fn the_same_rose_takes_twilight_and_a_full_flash_then_recovers_its_night_baselin
     app.insert_resource(projection(clock(), 3600.));
     app.update();
     assert_eq!(read(&app), day);
+}
+
+#[test]
+fn the_windows_go_dark_with_the_day_and_come_back_with_it() {
+    let mut app = cathedral();
+    app.update();
+    let read = |app: &mut App| {
+        let world = app.world_mut();
+        let glass = world.resource::<crate::scene::PaintedWindows>().0.clone();
+        let glow = world
+            .resource::<Assets<StandardMaterial>>()
+            .get(&glass)
+            .unwrap()
+            .emissive;
+        let mut lights = world.query::<(&Daylight, &PointLight)>();
+        let lumens: f32 = lights.iter(world).map(|(_, light)| light.intensity).sum();
+        (glow.red, lumens)
+    };
+    let noon = read(&mut app);
+    assert!(noon.0 > 2.0 && noon.1 > 1.0e8);
+    // Midnight, the Kindling half an hour old, and full day again.
+    let mut before = 0.0;
+    for (now, low, high) in [(2550., 0., 0.), (3420., 0.01, 0.99), (3600., 1., 1.)] {
+        app.insert_resource(projection(clock(), now));
+        app.update();
+        let (glow, lumens) = read(&mut app);
+        for share in [glow / noon.0, lumens / noon.1] {
+            assert!((low..=high).contains(&share), "{share} at {now}");
+        }
+        assert!(lumens >= before);
+        before = lumens;
+    }
 }

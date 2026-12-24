@@ -250,8 +250,8 @@ fn prepare(
             if let Some(place) = next
                 && idler.pose.is_none()
             {
-                let gear = mirror.actor(id).unwrap().appearance.headgear;
-                idler.pose = Some(Box::new(Frame::new(place.wall, here, gear, state.seed)));
+                let look = &mirror.actor(id).unwrap().appearance;
+                idler.pose = Some(Box::new(Frame::new(place.wall, here, look, state.seed)));
             }
             if let Some(frame) = idler.pose.as_deref_mut() {
                 let stay = next.is_some_and(|p| p.wall == frame.wall);

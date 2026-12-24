@@ -1,4 +1,5 @@
 use super::*;
+use cathedral_sim::street_surface::Margin;
 
 fn fault(surface: &StreetSurface, patches: &[PatchFinish], edges: &[EdgeFinish]) -> MeshFault {
     build(surface, &FinishPlan { patches, edges })
@@ -188,13 +189,15 @@ fn one_way_step() -> StreetSurface {
     let upper = [lower[1], lower[0]];
     let left = [lower[1], [-3., 2.], [-3., -2.], lower[0]];
     let right = [upper[1], [3., -2.], [3., 2.], upper[0]];
+    // Raised by as much everywhere. Its feet are far away.
+    let margin = Margin::new(0.125, 1., &[[[-20.; 2], [20.; 2]]], &[]).unwrap();
     StreetSurface::build(
         &StreetInput {
             patches: &[
                 patch(1, &[EdgeRef::forward(1), EdgeRef::forward(2)], 1.),
                 Patch {
                     support: UPPER,
-                    profile: Profile::Offset { rise_m: 0.125 },
+                    profile: Profile::Raised { margin: &margin },
                     ..patch(2, &[EdgeRef::forward(3), EdgeRef::forward(4)], 0.5)
                 },
             ],

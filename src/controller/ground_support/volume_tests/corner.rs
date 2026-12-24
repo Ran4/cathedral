@@ -60,7 +60,7 @@ fn paved(ring: &[[f64; 2]], place: DVec2, y: f64, grade: DVec2) -> StreetSurface
 
 fn stand(street: StreetSurface, world: CollisionWorld) -> Host {
     let mut host = Host::new(street, world);
-    host.bindings.classify(|_| Below::Solid);
+    host.classify(|_| Below::Solid);
     let boxes = (0..host.world.boxes.len()).map(Collider::Box);
     let prisms = (0..host.world.convex_prisms.len()).map(Collider::Prism);
     let keys = boxes.chain(prisms).collect::<Vec<_>>();
@@ -156,7 +156,7 @@ impl Corner {
         let mut scratch = Scratch::default();
         let (from, inward) = self.start();
         let way = turned(inward, heading) * STRIDE_M;
-        let first = column(&scene, from, ROAD, &mut scratch).unwrap().standing;
+        let first = rest(&scene, from, ROAD);
         let mut at = centre(from, first.body_y);
         let mut mode = Mode::Walk(first.footing);
         let mut delta = centre(way.as_vec2(), FALL_M);
@@ -212,12 +212,11 @@ impl Corner {
     fn leave(&self, host: &Host, side: usize, lean: f64, airborne: bool) -> [f64; 2] {
         const TICKS: u32 = 30;
         let scene = host.scene();
-        let mut scratch = Scratch::default();
         let (from, inward) = self.start();
         let n = self.out[side];
         let along = -n.perp() * n.perp().dot(inward).signum();
         let (sin, cos) = lean.to_radians().sin_cos();
-        let first = column(&scene, from, ROAD, &mut scratch).unwrap().standing;
+        let first = rest(&scene, from, ROAD);
         let mut at = centre(from, first.body_y);
         let mut mode = Mode::Walk(first.footing);
         let mut fall = FALL_M;
@@ -436,8 +435,7 @@ fn no_wall_and_no_ground_is_overlooked_in_the_step_off_a_side() {
         assert_eq!(world.convex_prisms.len(), walls.len());
         let host = stand(street(from.as_dvec2(), y, grade), world);
         let scene = host.scene();
-        let mut scratch = Scratch::default();
-        let first = column(&scene, from, ROAD, &mut scratch).unwrap().standing;
+        let first = rest(&scene, from, ROAD);
         let delta = centre(Vec2::from_array(step), FALL_M);
         let start = centre(from, first.body_y);
         let out = go(&scene, start, delta, Mode::Walk(first.footing));
@@ -447,8 +445,8 @@ fn no_wall_and_no_ground_is_overlooked_in_the_step_off_a_side() {
             assert!(deep < DEEP_M, "{name}: {deep} inside a wall at {at:?}");
         }
         assert_eq!(out.footing.map(|f| f.support), Some(ROAD), "{name}");
-        let ground = column(&scene, at.xz(), ROAD, &mut scratch).unwrap();
-        near(at.y, ground.standing.body_y, 1e-5);
+        let ground = rest(&scene, at.xz(), ROAD);
+        near(at.y, ground.body_y, 1e-5);
         // Freed by the same tick, it can take another.
         let foot = Mode::Walk(out.footing.unwrap());
         go(&scene, at, delta, foot);
@@ -489,9 +487,9 @@ fn pass(host: &Host, [from, to]: [DVec2; 2], n: DVec2, lean: f64) -> [f64; 3] {
     let (long, way) = (from.distance(to), (to - from).normalize());
     let (sin, cos) = lean.to_radians().sin_cos();
     let start = (from.lerp(to, 0.1) + n * (reach(n) + 0.03)).as_vec2();
-    let first = column(&scene, start, ROAD, &mut Scratch::default()).unwrap();
-    let mut at = centre(start, first.standing.body_y);
-    let mut foot = first.standing.footing;
+    let first = rest(&scene, start, ROAD);
+    let mut at = centre(start, first.body_y);
+    let mut foot = first.footing;
     let delta = centre(((way * cos - n * sin) * STRIDE_M).as_vec2(), FALL_M);
     let (mut deep, mut off, mut least) = (0_f64, None::<f64>, f64::MAX);
     for _ in 0..200 {

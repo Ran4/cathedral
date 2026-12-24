@@ -7,7 +7,6 @@ use super::*;
 const LIMITS: [Xz; 2] = [[-80., -40.], [80., 40.]];
 const RISE: f64 = 0.25;
 const RUN: f64 = 2.6625;
-const SPACING: f64 = 2.;
 const RAMP: u32 = 900;
 const OPEN: [EdgeKind; 4] = [
     EdgeKind::Ramp,
@@ -80,15 +79,11 @@ impl Bank {
         city::divide_city(STREET, LIMITS, &input).unwrap()
     }
 
-    fn build(
-        &self,
-        margin: &Margin,
-        head: impl FnOnce(&mut Profile<'_>),
-    ) -> Result<StreetSurface, SurfaceError> {
+    /// The ramp goes up to the height that `head` has.
+    fn build(&self, margin: &Margin, head: &Margin) -> Result<StreetSurface, SurfaceError> {
         let ground = self.ground();
         let ramp = CutRamp::new(&ground, RAMP, HIGH, 500).unwrap();
-        let mut patch = ramp.patch(margin, SPACING);
-        head(&mut patch.profile);
+        let patch = ramp.patch(head, SPACING);
         let edges = ramp
             .lines()
             .each_ref()
@@ -100,7 +95,7 @@ impl Bank {
             links: ramp.links(),
         };
         ground.with_parts(SPACING, Profile::Raised { margin }, &parts, |all| {
-            StreetSurface::build_even(all, slope)
+            StreetSurface::build(all, slope)
         })
     }
 }
@@ -179,7 +174,7 @@ fn street_ramp_and_bank_meet_without_a_step() {
         let margin = bank.margin(RUN);
         assert_eq!(margin.rise([7., 1.5]) < 0.21, lowered);
         assert_eq!(margin.rise([7., -1.5]), RISE);
-        let mesh = bank.build(&margin, |_| ()).unwrap();
+        let mesh = bank.build(&margin, &margin).unwrap();
         certify(&mesh);
         for x in [4.875, 7.] {
             for z in [-1.5, -0.9, 0.1, 1.5] {
@@ -211,17 +206,8 @@ fn street_ramp_and_bank_meet_without_a_step() {
         assert_eq!(open[&LinkId(502)], open[&LinkId(503)]);
 
         // A ramp to a fixed height only fits where nothing lowers the bank.
-        let fixed = bank.build(&margin, |profile| {
-            let Profile::Climb { from, to, .. } = *profile else {
-                panic!("a ramp climbs");
-            };
-            *profile = Profile::Ramp {
-                from,
-                to,
-                from_m: 0.,
-                to_m: RISE,
-            };
-        });
+        let level = Margin::new(RISE, RUN, &[[[-200.; 2], [200.; 2]]], &[]).unwrap();
+        let fixed = bank.build(&margin, &level);
         if lowered {
             assert_eq!(fixed.unwrap_err().kind, ErrorKind::ConflictingHeight);
         } else {
@@ -322,7 +308,7 @@ fn a_shore_keeps_its_corners_and_one_owner_for_each_edge() {
     // The builder refuses an edge with no owner, two owners or a loose end.
     let mesh = ground
         .with_parts(SPACING, Profile::Ground, &parts, |all| {
-            StreetSurface::build_even(all, slope)
+            StreetSurface::build(all, slope)
         })
         .unwrap();
     certify(&mesh);
@@ -418,16 +404,12 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
         world_y,
         blend_m,
     };
-    let ground = city::divide(STREET, LIMITS, &[]).unwrap();
+    let ground = divide(LIMITS, &[]);
     let moved = |p| {
         let [y, gx, gz] = hill(p)?;
-        Some([y + platform.shift(p, height)?, gx, gz])
+        Some([y + platform.shift_between(&[], p, height)?, gx, gz])
     };
-    let mesh = ground
-        .with_input(SPACING, &[pad(0.)], &[], |all| {
-            StreetSurface::build_even(all, moved)
-        })
-        .unwrap();
+    let mesh = paved(&ground, &[pad(0.)], |all| StreetSurface::build(all, moved)).unwrap();
     certify(&mesh);
     for v in mesh.vertices() {
         let p = [f64::from(v[0]), f64::from(v[2])];
@@ -441,11 +423,10 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
         }
     }
     // A gentle blend of the pad alone gives the same ground.
-    let same = ground
-        .with_input(SPACING, &[pad(8.)], &[], |all| {
-            StreetSurface::build_gentle(all, hill)
-        })
-        .unwrap();
+    let same = paved(&ground, &[pad(8.)], |all| {
+        StreetSurface::build_with(&Alone, all, &[], hill)
+    })
+    .unwrap();
     assert_eq!(same.triangles(), mesh.triangles());
     for (a, b) in same.vertices().iter().zip(mesh.vertices()) {
         close(f64::from(a[1]), f64::from(b[1]), 2e-6);
@@ -457,11 +438,7 @@ fn a_platform_is_level_and_the_ground_reaches_it_gently() {
     // One triangle by a corner takes in the turn between two sides.
     assert!(corner < limit + 0.025, "{corner} against {limit}");
     // The blend of an ordinary pad is much steeper far out.
-    let blended = ground
-        .with_input(SPACING, &[pad(8.)], &[], |all| {
-            StreetSurface::build_even(all, hill)
-        })
-        .unwrap();
+    let blended = paved(&ground, &[pad(8.)], |all| StreetSurface::build(all, hill)).unwrap();
     let [steep, _] = steepest_near(&blended, &outline, 8.);
     assert!(steep > limit + 0.04, "{steep} against {limit}");
 }
@@ -498,8 +475,8 @@ fn a_blend_ends_at_a_wall_in_its_way() {
     };
     // How far the ground has moved: above the wall, and below it.
     let moved = |walls: &[[Xz; 4]]| {
-        let mesh = ground.with_input(SPACING, &[pad], &[], |all| {
-            StreetSurface::build_between(all, walls, hill)
+        let mesh = paved(&ground, &[pad], |all| {
+            StreetSurface::build_with(&Alone, all, walls, hill)
         });
         let mesh = mesh.unwrap();
         certify(&mesh);
@@ -538,7 +515,7 @@ impl Crew for Backwards {
 #[test]
 fn a_crew_gives_the_same_ground_in_any_order() {
     let (ring, plate) = (rect([-20., -10., 20., 12.]), rect([24., -2., 28., 2.]));
-    let ground = city::divide(STREET, LIMITS, &[House { id: 1, xz: &ring }]).unwrap();
+    let ground = divide(LIMITS, &[House { id: 1, xz: &ring }]);
     let pad = Pad {
         id: 1,
         support: STREET,
@@ -547,12 +524,12 @@ fn a_crew_gives_the_same_ground_in_any_order() {
         blend_m: 3.,
     };
     let [alone, shared] = [false, true].map(|shared| {
-        let mesh = ground.with_input(SPACING, &[pad], &[], |all| {
+        let mesh = paved(&ground, &[pad], |all| {
             assert!(all.patches.len() > 1, "one patch has no order");
             if shared {
                 StreetSurface::build_with(&Backwards, all, &[], hill)
             } else {
-                StreetSurface::build_gentle(all, hill)
+                StreetSurface::build_with(&Alone, all, &[], hill)
             }
         });
         mesh.unwrap()
@@ -585,7 +562,7 @@ fn a_way_along_a_wall_or_out_from_it_does_not_go_through_it() {
 
 #[test]
 fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
-    let ground = city::divide(STREET, LIMITS, &[]).unwrap();
+    let ground = divide(LIMITS, &[]);
     let plates = [rect([20., 0., 21.25, 1.5]), rect([22.25, 0., 23.5, 1.5])];
     let pad = |i: usize| Pad {
         id: i as u32 + 1,
@@ -595,8 +572,8 @@ fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
         blend_m: 3.,
     };
     let gentle = |pads: &[Pad<'_>]| {
-        let mesh = ground.with_input(SPACING, pads, &[], |all| {
-            StreetSurface::build_gentle(all, hill)
+        let mesh = paved(&ground, pads, |all| {
+            StreetSurface::build_with(&Alone, all, &[], hill)
         });
         mesh.unwrap()
     };
@@ -607,9 +584,7 @@ fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
     let [side, corner] = steepest_near(&one, &plates[0], 3.);
     let worst = side.max(corner);
     assert!(worst < limit + 0.005, "{worst} against {limit}");
-    let ordinary = ground.with_input(SPACING, &[pad(0)], &[], |all| {
-        StreetSurface::build_even(all, hill)
-    });
+    let ordinary = paved(&ground, &[pad(0)], |all| StreetSurface::build(all, hill));
     let [steep, _] = steepest_near(&ordinary.unwrap(), &plates[0], 3.);
     assert!(steep > limit + 0.06, "{steep} against {limit}");
 
@@ -631,8 +606,8 @@ fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
     assert!(worst > across - 1e-3, "{worst} against {across}");
     assert!(worst < across + 0.005, "{worst} against {across}");
     // The ordinary blends are too steep where there is room enough.
-    let ordinary = ground.with_input(SPACING, &[pad(0), pad(1)], &[], |all| {
-        StreetSurface::build_even(all, hill)
+    let ordinary = paved(&ground, &[pad(0), pad(1)], |all| {
+        StreetSurface::build(all, hill)
     });
     let [steep, _] = steepest_where(&ordinary.unwrap(), &outlines, 3., |q| !between(q));
     assert!(steep > limit + 0.06, "{steep} against {limit}");
@@ -648,7 +623,7 @@ fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
 
 #[test]
 fn a_corner_beside_a_seam_has_a_station_opposite() {
-    let ground = city::divide(STREET, LIMITS, &[]).unwrap();
+    let ground = divide(LIMITS, &[]);
     let far = |line: &city::Line| length(sub(line.xz[1], line.xz[0]));
     let seam = ground
         .lines()
@@ -674,11 +649,7 @@ fn a_corner_beside_a_seam_has_a_station_opposite() {
         world_y: slope(diamond[0]).unwrap()[0],
         blend_m: 0.,
     };
-    let mesh = ground
-        .with_input(SPACING, &[pad], &[], |all| {
-            StreetSurface::build_even(all, slope)
-        })
-        .unwrap();
+    let mesh = paved(&ground, &[pad], |all| StreetSurface::build(all, slope)).unwrap();
     certify(&mesh);
     let chain = mesh.boundary(STREET, seam.id).unwrap();
     let gap = chain

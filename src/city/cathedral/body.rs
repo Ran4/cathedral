@@ -4,7 +4,7 @@
 use super::{
     Works,
     carve::*,
-    west_front::{B2, B4, LEDGE, Lancet, framed, front, parapet},
+    west_front::{B2, B4, GROUND, LEDGE, Lancet, framed, front, parapet},
 };
 use bevy::{
     math::{vec2, vec3},
@@ -18,7 +18,7 @@ const AISLE_WALL: f32 = 45.;
 /// The west block, from the back to the front.
 pub(super) const BLOCK: Span = [65., 78.];
 const BLOCK_TOP: f32 = 40.3;
-/// The side aisle has a flat roof of lead here, for the feet of the scaffold.
+/// The north aisle has a flat roof of lead from here on, for the feet of the scaffold.
 const TERRACE_Z: f32 = 62.;
 /// Where the high walls run into the drum.
 const DRUM_Z: f32 = -7.;
@@ -30,11 +30,11 @@ pub(super) fn build(b: &mut Works) {
     for side in [-1., 1.] {
         west_block(b, side);
         long_wall(b, side, &[65.1, 56., 48., 40., 32., 24., 16., 8., 0.]);
-        long_wall(b, side, &[-46., -55., -64., -73., -82.]);
+        long_wall(b, side, &[-46., -54., -62., -70., -76., -82.]);
         flyers(
             b,
             side,
-            &[56., 48., 40., 32., 24., 16., 8., -55., -64., -73.],
+            &[56., 48., 40., 32., 24., 16., 8., -54., -62., -70., -76.],
         );
         roofs(b, side);
         aisle_wall(b, side);
@@ -65,7 +65,8 @@ fn west_block(b: &mut Works, side: f32) {
         (flank, stretch(side, BLOCK), 19.5, 8),
         (back, stretch(side, [HIGH_WALL - 0.3, B2[1]]), 27.5, 5),
     ] {
-        panel(&mut b.stone, &w, u, [17., BLOCK_TOP], 0., 1.6);
+        // Clear of the vaults of the aisle.
+        panel(&mut b.stone, &w, u, [17.3, BLOCK_TOP], 0., 1.6);
         let g = &mut b.fine;
         moulding(g, &w, u, [39., BLOCK_TOP], 0., 0.5, CORNICE);
         parapet(g, &w, u, [BLOCK_TOP, BLOCK_TOP + 1.35], 0.3, arches);
@@ -73,7 +74,7 @@ fn west_block(b: &mut Works, side: f32) {
             framed(b, &w, [a + 0.25, e - 0.25], [foot, 37.8], 0., false);
         }
     }
-    let u = beside(0., side, [14.2, B2[1] + 0.2]);
+    let u = beside(0., side, [14.2, B2[1] + 0.3]);
     sheet(
         &mut b.lead,
         vec3(u[0], BLOCK_TOP + 0.3, BLOCK[0] - 0.2),
@@ -238,7 +239,8 @@ pub(super) fn flyer(b: &mut Works, w: &Wall, side: f32, ends: [Vec2; 2], half: f
 fn roofs(b: &mut Works, side: f32) {
     let lead = &mut b.lead;
     let (reach, rise) = (15.6, 15.6);
-    let nave = split([78.75, DRUM_Z - 2.], 22.);
+    // It ends within the walls of the drum, short of the dome over the crossing.
+    let nave = split([78.75, DRUM_Z + 2.], 22.);
     let choir = split([CHOIR[0], CHOIR[1]], 22.);
     for [z0, z1] in nave.into_iter().chain(choir) {
         sheet(
@@ -249,8 +251,10 @@ fn roofs(b: &mut Works, side: f32) {
             vec3(side * rise, reach, 0.),
         );
     }
+    // To the south there is no scaffold, and the leaning roof goes on to the tower.
+    let end = if side < 0. { BLOCK[0] } else { TERRACE_Z };
     let (eaves, run, rise) = (AISLE_WALL + 0.3, AISLE_WALL + 0.3 - HIGH_WALL, 8.6);
-    let nave = split([TERRACE_Z, DRUM_Z + 1.], 23.);
+    let nave = split([end, DRUM_Z + 1.], 23.);
     let choir = split([CHOIR[0], AISLES_END], 23.);
     for [z0, z1] in nave.into_iter().chain(choir) {
         sheet(
@@ -276,7 +280,7 @@ fn roofs(b: &mut Works, side: f32) {
         vec2(45.3, 18.2),
     ];
     b.stone.face(
-        points.map(|p| vec3(side * p.x, p.y, TERRACE_Z)),
+        points.map(|p| vec3(side * p.x, p.y, end)),
         Vec3::Z,
         points.map(|p| vec2(p.x, -p.y)),
     );
@@ -287,14 +291,15 @@ fn roofs(b: &mut Works, side: f32) {
 fn aisle_wall(b: &mut Works, side: f32) {
     let w = &Wall::new(vec3(side * AISLE_WALL, 0., 0.), Vec3::X * side);
     const TOP: f32 = 16.9;
-    let nave = [78.2, 70., 48., 24., -7.];
-    let choir = [-39., -62., -86., AISLES_END];
+    // The bays of the vaults within, so that no pier there stands before a window.
+    let nave = [78.2, 72., 56., 40., 24., 8., -7.];
+    let choir = [-39., -54., -70., -82., AISLES_END];
     for ends in [&nave[..], &choir[..]] {
         for pair in ends.windows(2) {
             let bay = stretch(side, [pair[0], pair[1]]);
             let middle = (bay[0] + bay[1]) / 2.;
             let mut piers = vec![-side * pair[1].max(AISLES_END + 0.65)];
-            if bay[1] - bay[0] > 12. {
+            if bay[1] - bay[0] > 11. {
                 piers.push(middle);
                 for u in [[bay[0], middle], [middle, bay[1]]] {
                     let window = Lancet {
@@ -306,17 +311,17 @@ fn aisle_wall(b: &mut Works, side: f32) {
                         deep: 0.5,
                         louvres: false,
                     };
-                    window.cut(b, w, [u, [0., TOP]], 0.);
+                    window.cut(b, w, [u, [GROUND, TOP]], 0.);
                     let hood = Arch::new(window.c, 1.7, 10.4, 3.).curve(0.75, 7);
-                    sweep(&mut b.fine, w, &hood, &roll(0., 0.18, -0.02, 0.18));
+                    sweep(&mut b.thin, w, &hood, &roll(0., 0.18, -0.02, 0.18));
                 }
             } else {
-                panel(&mut b.stone, w, bay, [0., TOP], 0., 1.5);
+                panel(&mut b.stone, w, bay, [GROUND, TOP], 0., 1.5);
             }
             for x in piers {
                 let m = &mut b.stone;
                 let pier = [x - 0.65, x + 0.65];
-                footed(m, w, pier, [0., 14.4], [0., 0.34]);
+                footed(m, w, pier, [GROUND, 14.4], [0., 0.34]);
                 slope(m, w, pier, [14.4, 15.6], [0., 0.34], 0.);
                 gablet(&mut b.fine, w, x, 0.64, [14.2, 16.2], 0.2, 0.22);
             }

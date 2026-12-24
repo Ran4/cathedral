@@ -32,19 +32,13 @@ fn tile(origin: Vec2, y: f64, slope: f64) -> StreetSurface {
 }
 
 #[test]
-fn same_flight_xyz_below_a_and_b_needs_an_explicit_opening() {
+fn a_flight_below_a_street_needs_an_opening_there() {
     // 58_bv34_f075. Both raw profiles are constant across the footprint.
     let at = vec3(-16.61, 1.01, 252.658);
     let mut scratch = Scratch::default();
     for y in [11.95, 14.15] {
         let mut h = Host::new(tile(at.xz(), y, 0.), CollisionWorld::default());
-        let scene = h.scene();
-        assert!(probe(&scene, at, None, &mut scratch).unwrap().is_none());
-        assert!(matches!(
-            clearance(&scene, at, &mut scratch),
-            Err(Fault::UnknownUnderside(_))
-        ));
-        h.bindings.classify(|_| Below::Solid);
+        h.classify(|_| Below::Solid);
         let mass = h.scene();
         assert!(matches!(
             clearance(&mass, at, &mut scratch),
@@ -62,10 +56,6 @@ fn same_flight_xyz_below_a_and_b_needs_an_explicit_opening() {
             ),
             Err(Fault::Occupied(Source::Surface(_)))
         ));
-        assert!(matches!(
-            locate(&mass, at, None, &mut scratch),
-            Err(Fault::Occupied(_))
-        ));
         let from = at - Vec3::X * 3.;
         let wall = go(&mass, from, Vec3::X * 3., Mode::Fly);
         assert!(
@@ -78,13 +68,10 @@ fn same_flight_xyz_below_a_and_b_needs_an_explicit_opening() {
         );
         clearance(&mass, wall.movement.position, &mut scratch).unwrap();
 
-        h.bindings.classify(|_| Below::Open);
+        h.classify(|_| Below::Open);
         let open = h.scene();
         clearance(&open, at, &mut scratch).unwrap();
-        assert!(matches!(
-            locate(&open, at, None, &mut scratch),
-            Err(Fault::MissingSupport)
-        ));
+        assert!(probe(&open, at, ROAD, &mut scratch).unwrap().is_none());
         let pass = go(&open, from, Vec3::X * 3., Mode::Fly);
         assert!(pass.hit.is_none() && pass.footing.is_none());
         near(pass.movement.position.x, at.x, 0.000002);
@@ -96,12 +83,29 @@ fn same_flight_xyz_below_a_and_b_needs_an_explicit_opening() {
     clearance(&flat.scene(), at, &mut scratch).unwrap();
 }
 
+/// A level flight meets a sloping street from above and from below.
+#[test]
+fn a_level_flight_hits_a_sloping_street_mid_leg() {
+    let h = Host::new(tile(Vec2::ZERO, 8.5, 0.25), CollisionWorld::default());
+    let scene = h.scene();
+    let e = expansion();
+    for way in [1., -1.] {
+        let at = vec3(-1.5 * way, 8.5 + e.y * way, 0.);
+        let out = go(&scene, at, Vec3::X * (3. * way), Mode::Fly);
+        let hit = out.hit.unwrap();
+        near(hit.time, (1.5 - e.x) / 3., 0.000003);
+        let normal = hit.normal * way;
+        assert!(normal.y > 0.95 && normal.x < -0.24, "{hit:?}");
+        assert!(out.footing.is_none());
+    }
+}
+
 #[test]
 fn mass_occupies_even_one_bit_at_the_corner_only() {
     // XZ triangle clipping widens the delivered f32 coordinates to f64.
     // Choose a zero border so that tangency itself is exactly representable.
     let mut h = Host::new(tile(vec2(2., 2.), 12., 0.), CollisionWorld::default());
-    h.bindings.classify(|_| Below::Solid);
+    h.classify(|_| Below::Solid);
     let scene = h.scene();
     let mut scratch = Scratch::default();
     let edge = -expansion().x;
@@ -127,41 +131,28 @@ fn real_open_underside_has_a_body_limit_and_both_sides_of_the_limit_are_strict()
         world.add_box(vec3(-2., base - 0.2, -2.), vec3(2., base, 2.));
         let mut h = Host::new(tile(Vec2::ZERO, f64::from(base) + 4., -0.125), world);
         h.bind(Collider::Box(0), 100, Some(DECK));
-        h.bindings.classify(|_| Below::Open);
+        h.classify(|_| Below::Open);
         let scene = h.scene();
         let mut scratch = Scratch::default();
-        let bottom = column(&scene, Vec2::ZERO, DECK, &mut scratch).unwrap();
-        let ceiling = bottom.below.unwrap();
+        let bottom = rest(&scene, Vec2::ZERO, DECK);
+        let ceiling = headroom(&scene, centre(Vec2::ZERO, bottom.body_y)).unwrap();
         near(
             ceiling,
             base + 4. - 0.125 * expansion().x - expansion().y,
             0.000003,
-        );
-        let flight = centre(Vec2::ZERO, ceiling.next_down());
-        let Location::Air {
-            column: air,
-            fall_m,
-        } = locate(&scene, flight, Some(DECK), &mut scratch).unwrap()
-        else {
-            panic!()
-        };
-        assert_eq!(air.below, Some(ceiling));
-        assert_eq!(
-            fall_m,
-            f64::from(flight.y) - f64::from(bottom.standing.body_y)
         );
         clearance(&scene, centre(Vec2::ZERO, ceiling), &mut scratch).unwrap();
         assert!(matches!(
             clearance(&scene, centre(Vec2::ZERO, ceiling.next_up()), &mut scratch),
             Err(Fault::Occupied(Source::Surface(_)))
         ));
-        let upper = column(&scene, Vec2::ZERO, ROAD, &mut scratch).unwrap();
-        assert!(upper.below.is_none());
-        assert!(upper.standing.body_y > base + 4. + expansion().y);
+        let upper = rest(&scene, Vec2::ZERO, ROAD);
+        assert!(headroom(&scene, centre(Vec2::ZERO, upper.body_y)).is_none());
+        assert!(upper.body_y > base + 4. + expansion().y);
 
-        h.bindings.classify(|_| Below::Solid);
+        h.classify(|_| Below::Solid);
         assert!(matches!(
-            column(&h.scene(), Vec2::ZERO, DECK, &mut scratch),
+            bearing(&h.scene(), Vec2::ZERO, DECK, &mut scratch),
             Err(Fault::Occupied(Source::Surface(_)))
         ));
     }
@@ -179,14 +170,14 @@ fn ilse_centre_only_lift_penetrates_even_when_the_centre_ray_is_clear() {
     ] {
         let slope = (high - mid) / f64::from(expansion().x);
         let mut h = Host::new(tile(q, mid, slope), CollisionWorld::default());
-        h.bindings.classify(|_| Below::Solid);
+        h.classify(|_| Below::Solid);
         let scene = h.scene();
         let point = scene
             .street
             .point_on(ROAD, q.as_dvec2().to_array())
             .unwrap();
         near(point.world_y as f32, mid as f32, 0.000002);
-        let body = column(&scene, q, ROAD, &mut scratch).unwrap().standing;
+        let body = rest(&scene, q, ROAD);
         near(body.body_y - centre_y, miss, 0.000004);
         assert!(matches!(
             clearance(&scene, centre(q, centre_y), &mut scratch),
@@ -239,8 +230,8 @@ fn same_xz_named_layers_have_one_mass_and_a_separate_open_underside() {
         )
         .unwrap();
         let mut h = Host::new(surface, CollisionWorld::default());
-        h.bindings.classify(|id| {
-            if h.street.triangles()[id as usize].support == ROAD {
+        h.classify(|support| {
+            if support == ROAD {
                 Below::Solid
             } else {
                 Below::Open
@@ -250,21 +241,19 @@ fn same_xz_named_layers_have_one_mass_and_a_separate_open_underside() {
         let mut scratch = Scratch::default();
         for support in [ROAD, DECK] {
             let at = vec2(-1., 0.5);
-            let start = column(&scene, at, support, &mut scratch).unwrap();
-            let pos = centre(at, start.standing.body_y);
+            let start = rest(&scene, at, support);
+            let pos = centre(at, start.body_y);
             let walk = go(
                 &scene,
                 pos,
                 vec3(2., -0.002, -1.),
-                Mode::Walk(start.standing.footing),
+                Mode::Walk(start.footing),
             );
             assert_eq!(walk.movement.position, pos + vec3(2., 0., -1.));
             assert_eq!(walk.footing.unwrap().support, support);
             let other = if support == ROAD { DECK } else { ROAD };
-            assert!(
-                matches!(locate(&scene,walk.movement.position,Some(other),&mut scratch),
-                Err(Fault::WrongSupport{expected,found}) if expected == other && found==support)
-            );
+            let there = probe(&scene, walk.movement.position, other, &mut scratch);
+            assert!(there.unwrap().is_none());
         }
         let below = vec3(0., y as f32 - 5., 0.);
         assert!(
@@ -272,14 +261,7 @@ fn same_xz_named_layers_have_one_mass_and_a_separate_open_underside() {
         );
         let air = vec3(0., y as f32 + 2., 0.);
         clearance(&scene, air, &mut scratch).unwrap();
-        let Location::Air {
-            column: interval, ..
-        } = locate(&scene, air, None, &mut scratch).unwrap()
-        else {
-            panic!()
-        };
-        assert_eq!(interval.standing.footing.support, ROAD);
-        assert_eq!(interval.below, Some((y + 4.) as f32 - expansion().y));
+        assert_eq!(headroom(&scene, air), Some((y + 4.) as f32 - expansion().y));
     }
 }
 
@@ -305,7 +287,8 @@ fn river_fixed_ticks_retain_changing_faces_and_release_the_active_gate_both_ways
     for y in [0., 0.8] {
         let q = vec2(RIVER_X, -94.625);
         let mut h = Host::new(tile(q, f64::from(y), 0.), CollisionWorld::default());
-        h.bindings.classify(|_| Below::Solid);
+        h.classify(|_| Below::Solid);
+        h.bind(Collider::Active(0), 1002, None);
         for sign in [1., -1.] {
             let mut clock = Time::<Fixed>::from_hz(controller::FIXED_HZ);
             let mut player = PlayerController {
@@ -319,9 +302,7 @@ fn river_fixed_ticks_retain_changing_faces_and_release_the_active_gate_both_ways
             };
             let mut scratch = Scratch::default();
             let start = q - Vec2::X * (1.375 * sign);
-            let initial = column(&h.scene(), start, ROAD, &mut scratch)
-                .unwrap()
-                .standing;
+            let initial = rest(&h.scene(), start, ROAD);
             let mut foot = initial.footing;
             let mut at = centre(start, initial.body_y);
             let mut changed = false;
@@ -332,11 +313,7 @@ fn river_fixed_ticks_retain_changing_faces_and_release_the_active_gate_both_ways
                 let dt = clock.delta_secs();
                 controller::update_walking_velocity(&mut player, &input, dt);
                 let delta = controller::tethered_delta(at, player.velocity * dt, None);
-                h.bindings.clear_active();
                 let active = (!stopped).then(|| river_blocker(y));
-                if active.is_some() {
-                    h.bind(Collider::Active(0), 1002, None);
-                }
                 let scene = Scene {
                     active: active.as_slice(),
                     ..h.scene()
@@ -362,7 +339,7 @@ fn river_fixed_ticks_retain_changing_faces_and_release_the_active_gate_both_ways
                 foot = next;
                 assert_eq!(at.y, initial.body_y);
                 clearance(&scene, at, &mut scratch).unwrap();
-                assert_eq!(contact(&scene, at, Some(ROAD)).standing.body_y, at.y);
+                assert_eq!(contact(&scene, at, ROAD).body_y, at.y);
                 if let Some(hit) = out.hit {
                     assert!(!stopped);
                     assert_eq!(
@@ -395,7 +372,7 @@ fn river_side_hidden_from_centre_ray_distinguishes_tangent_and_one_bit_inside() 
     let edge = gate[0].min.z - expansion().z;
     let q = vec2(RIVER_X, edge);
     let mut h = Host::new(tile(q, 0.8, 0.), CollisionWorld::default());
-    h.bindings.classify(|_| Below::Solid);
+    h.classify(|_| Below::Solid);
     h.bind(Collider::Active(0), 1002, None);
     let scene = Scene {
         active: &gate,
@@ -406,7 +383,7 @@ fn river_side_hidden_from_centre_ray_distinguishes_tangent_and_one_bit_inside() 
     for z in [edge.next_down(), edge, edge.next_up()] {
         assert!(z < gate[0].min.z);
         let start = vec2(RIVER_X - 1.375, z);
-        let s = column(&scene, start, ROAD, &mut scratch).unwrap().standing;
+        let s = rest(&scene, start, ROAD);
         let at = centre(start, s.body_y);
         let out = go(&scene, at, vec3(2.75, -0.002, 0.), Mode::Walk(s.footing));
         let in_door = vec3(RIVER_X, at.y, z);

@@ -90,7 +90,7 @@ impl Flight {
         let scene = host.scene();
         let mut scratch = Scratch::default();
         let from = self.at(-1.2, reach + 0.05);
-        let first = column(&scene, from, DECK, &mut scratch).unwrap().standing;
+        let first = rest(&scene, from, DECK);
         let mut at = centre(from, first.body_y);
         let mut mode = Mode::Walk(first.footing);
         let mut gap = f64::MAX;

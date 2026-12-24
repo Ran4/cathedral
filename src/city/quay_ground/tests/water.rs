@@ -1,17 +1,6 @@
 use super::coverage::{contact, cover, expected};
 use super::*;
 
-pub(super) fn hatch() -> Opening {
-    Opening {
-        platform: Platform::Arm(PAIR),
-        boundary: 7000,
-        bounds: Rect {
-            min: [-410.50, -104.55],
-            max: [-410.40, -104.45],
-        },
-    }
-}
-
 #[test]
 fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
     let s = scene(Model::City, true);
@@ -23,18 +12,7 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
             max: [-402.5, 455.]
         }
     );
-    for p in water.bounds.corners() {
-        assert_eq!(water.at(p), Some(0.025));
-    }
-    for p in [
-        [-483.01, -100.],
-        [-402.499, -100.],
-        [-420., 455.01],
-        [-420., -521.51],
-        [f64::NAN, 0.],
-    ] {
-        assert!(water.at(p).is_none());
-    }
+    assert_eq!(water.world_y as f32, 0.025);
     // Several distinct pieces of open water, including both sides of the
     // elbow.
     for p in [
@@ -45,7 +23,7 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
         [-450., 425.],
         [-450., -510.],
     ] {
-        assert_eq!(water.at(p), Some(0.025));
+        assert!(water.bounds.covers(p));
         for support in s.plan.landings().iter().map(|l| l.keys.wood).chain([LAND]) {
             assert!(
                 s.surface.point_on(support, p).is_none(),
@@ -55,72 +33,14 @@ fn the_river_is_neither_a_patch_nor_the_absence_of_a_patch() {
     }
     // The middle of the deck and the last 2 m in front of the shed.
     for deck in [[-419.6, -85.5], [-410.6, -85.5]] {
-        assert_eq!(water.at(deck), Some(0.025));
+        assert!(water.bounds.covers(deck));
         let y = s.surface.point_on(keys(PAIR).wood, deck).unwrap().world_y;
         close(y - water.world_y, 0.330);
         assert_eq!(y as f32, 0.355);
         assert!(s.surface.point_on(LAND, deck).is_none());
     }
     let back = [-383., -85.5];
-    assert!(water.at(back).is_none() && s.surface.point_on(LAND, back).is_some());
-}
-
-#[test]
-fn an_actual_hole_is_open_in_both_surfaces_and_in_the_side_volumes() {
-    let hole = hatch();
-    let s = Scene::new(Model::City, &[PAIR], &[hole]);
-    let at = [-410.60, -104.5];
-    let wet = [-410.45, -104.5];
-    let wood = keys(PAIR).wood;
-    assert_eq!(s.quay.water.at(wet), Some(0.025));
-    assert!(s.surface.point_on(wood, wet).is_none());
-    assert!(s.surface.point_on(LAND, wet).is_none());
-    assert_eq!(
-        s.surface.boundary(wood, hole.boundary).unwrap().kind,
-        EdgeKind::Hole
-    );
-    assert!(
-        s.sides
-            .iter()
-            .filter(|e| e.boundary == hole.boundary)
-            .count()
-            >= 4
-    );
-    let r = Rect {
-        min: at.map(|v| v - R),
-        max: at.map(|v| v + R),
-    };
-    for p in r.corners().into_iter().chain([at]) {
-        assert!(s.surface.point_on(wood, p).is_some());
-    }
-    let missing = hole.bounds.rounded().area();
-    let c = cover(&s.surface, &[wood], at, at, R);
-    assert!((expected(at, at, R) - c.area - missing).abs() < 1e-10);
-    for mesh in [&s.quay.batches.timber, &s.quay.batches.dark_wood] {
-        for t in mesh
-            .indices
-            .chunks_exact(3)
-            .take(s.quay.stats.top_triangles)
-        {
-            let hull = [0, 1, 2].map(|i| {
-                let [x, _, z] = mesh.positions[t[i] as usize];
-                [f64::from(x), f64::from(z)]
-            });
-            assert!(contact(wet, wet, 0., &hull).is_none());
-        }
-    }
-    for solid in &s.quay.solids {
-        let hull: Vec<_> = solid
-            .footprint
-            .outline()
-            .map(|p| p.map(f64::from))
-            .collect();
-        assert!(contact(wet, wet, 0., &hull).is_none(), "{:?}", solid.part);
-    }
-    let old = scene(Model::City, false).quay.stats;
-    close(old.wood_m2 - s.quay.stats.wood_m2, missing);
-    close(s.quay.stats.rim_m - old.rim_m, 0.4);
-    assert_eq!(s.quay.stats.solid_count, old.solid_count + 3);
+    assert!(!water.bounds.covers(back) && s.surface.point_on(LAND, back).is_some());
 }
 
 #[test]
@@ -149,21 +69,13 @@ fn the_f32_foot_can_touch_land_and_wood_or_overhang_by_one_bit() {
     }
 }
 
-fn first_slab(s: &Scene, platform: Platform) -> &Solid {
-    s.quay
-        .solids
-        .iter()
-        .find(|solid| matches!(solid.part,Part::Slab(p,_) if p==platform))
-        .unwrap()
-}
-
 #[test]
 fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
     let s = scene(Model::City, true);
     let ten = keys(Reach::NineTen).wood;
     let eleven = keys(Reach::Eleven).wood;
-    let slab10 = first_slab(s, Platform::Deck(10));
-    let slab11 = first_slab(s, Platform::Cross(Reach::Eleven));
+    let slab10 = s.solid(Part::Slab(Platform::Deck(10)));
+    let slab11 = s.solid(Part::Slab(Platform::Cross(Reach::Eleven)));
     let (Footprint::Box(a), Footprint::Box(b)) = (&slab10.footprint, &slab11.footprint) else {
         panic!()
     };
@@ -195,7 +107,7 @@ fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
         assert!(foot > f64::from(target.bottom_y) && foot < f64::from(target.top_y));
         assert!(t < wet && d / 5. > wet);
         let miss = at(5. * wet);
-        assert_eq!(s.quay.water.at(miss), Some(0.025));
+        assert!(s.quay.water.bounds.covers(miss));
         assert_eq!(
             cover(&s.surface, &[ten, eleven, LAND], miss, miss, R).area,
             0.
@@ -227,10 +139,9 @@ fn a_clear_jump_is_allowed_but_a_short_one_meets_the_side_or_the_water() {
 #[test]
 fn a_missed_step_meets_the_slab_beams_and_piles_from_below() {
     let s = scene(Model::City, false);
-    let slab = first_slab(s, Platform::Deck(5));
-    let water = f64::from(s.quay.water.at([-415.6, -85.5]).unwrap());
+    let slab = s.solid(Part::Slab(Platform::Deck(5)));
     close(f64::from(slab.bottom_y), 0.005);
-    close(water - f64::from(slab.bottom_y), 0.020);
+    close(s.quay.water.world_y - f64::from(slab.bottom_y), 0.020);
     let touches = |xz: Xz, centre: f64| -> Vec<Part> {
         s.quay
             .solids
@@ -281,7 +192,7 @@ fn every_deck_carries_the_body_to_the_wall_of_its_shed() {
             let to = [-410.6, from[1]];
             assert!(contact(from, to, R, &hull).is_none());
             assert_eq!(cover(&s.surface, &supports, from, to, R).area, 0.);
-            assert_eq!(s.quay.water.at(to), Some(0.025));
+            assert!(s.quay.water.bounds.covers(to));
         }
     }
 }

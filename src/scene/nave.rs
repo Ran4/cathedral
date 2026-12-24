@@ -2,6 +2,7 @@
 //! share a switch. Only an observed evening stroke raises a sound.
 
 mod candles;
+mod stains;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -9,9 +10,17 @@ use bevy::prelude::*;
 use cathedral_sim::{BELL_STROKE_INTERVAL_SECONDS, Office, stroke_times};
 
 use crate::smart_actors::{WorldClockState, saving::WorldLoaded};
-pub(super) use candles::{CrownMeshes, altar_candle};
+pub(super) use candles::{CrownMeshes, LAMPS, altar_candle, hang_lamp};
+pub(super) use stains::{follow_sun, spawn_stains};
 
 pub(super) const CROWNS: [f32; 5] = [56.0, 32.0, 8.0, -52.0, -72.0];
+
+/// The camera is set for the open street and does not adapt, so candles that are to fill a
+/// nave 41 m high shine more strongly than the great fire of the Scold: `city/scold.rs`.
+pub(super) const CROWN_LUMENS: f32 = 11_000_000.0;
+pub(super) const CROWN_RANGE: f32 = 42.0;
+pub(super) const CHAPEL_LUMENS: f32 = 1_400_000.0;
+pub(super) const CHAPEL_RANGE: f32 = 20.0;
 
 /// One-based evening stroke. Hiding a light takes it out of Bevy's light
 /// clusters without changing its photometry or its distance-based shadow gate.

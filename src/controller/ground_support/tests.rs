@@ -1,6 +1,7 @@
 //! No private measurements are loaded at runtime. Expected coordinates and
 //! heights are independent regression anchors. Integrate with the ordinary
 //! test-only city constructor for Bellfoot, and Tallage's own solid builder.
+use super::probe::ask::{bearing, headroom, probe};
 use super::*;
 use crate::controller::{self, EYE_OFFSET, FIXED_HZ, GRAVITY};
 use bevy::math::{vec2, vec3};
@@ -28,10 +29,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(street: StreetSurface, world: CollisionWorld) -> Self {
-        let bindings = Bindings::new(&street, &world, |id| {
-            street.triangles()[id as usize].support == INCLINE
-        })
-        .unwrap();
+        let bindings = Bindings::new(&street, &world, |_| Below::Open).unwrap();
         Self {
             street,
             world,
@@ -130,12 +128,11 @@ fn near(y: f32, expected: f32, tolerance: f32) {
 fn checked(scene: &Scene<'_>, motion: Motion, scratch: &mut Scratch) -> Outcome {
     solve(scene, motion, scratch).unwrap_or_else(|fault| {
         panic!(
-            "{fault:?} for {motion:?}, wanted {:?}, skin {:?}..{:?}, eye {}, cost {:?}",
+            "{fault:?} for {motion:?}, wanted {:?}, skin {:?}..{:?}, eye {}",
             motion.at + motion.delta,
             motion.at - expansion(),
             motion.at + expansion(),
-            motion.at.y + EYE_OFFSET,
-            scratch.stats
+            motion.at.y + EYE_OFFSET
         )
     })
 }
@@ -160,7 +157,7 @@ impl Pose {
 
     #[track_caller]
     fn at(scene: &Scene<'_>, at: Vec3, support: SupportId) -> Self {
-        let s = probe(scene, at, Some(support), &mut Scratch::default())
+        let s = probe(scene, at, support, &mut Scratch::default())
             .unwrap()
             .unwrap_or_else(|| panic!("no contact at {at:?} on {support:?}"));
         Self {

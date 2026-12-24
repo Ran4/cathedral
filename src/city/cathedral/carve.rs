@@ -17,6 +17,8 @@ pub(super) const WARM: [f32; 3] = [1.0, 0.985, 0.955];
 pub(super) const PALE: [f32; 3] = [1.12, 1.11, 1.08];
 pub(super) const DEEP: [f32; 3] = [0.68, 0.66, 0.63];
 pub(super) const SHADE: [f32; 3] = [0.40, 0.385, 0.37];
+/// The paving round the church, worn darker than the walls.
+pub(super) const FLAGS: [f32; 3] = [0.50, 0.445, 0.385];
 
 /// Side views of two mouldings, from the bottom up: the share of the reach, the share
 /// of the height.
@@ -49,6 +51,10 @@ pub(super) struct Carving {
     tile: f32,
     /// Cut from a single block: no joint runs across it.
     single: bool,
+    /// How far the sides of a moulding are lit as the wall it lies on. A roll of a hand's
+    /// breadth is thinner than a pixel from the square, and a dark side would break up
+    /// into dashes.
+    pub(super) soft: f32,
 }
 
 impl Carving {
@@ -58,6 +64,7 @@ impl Carving {
             shift: Vec2::ZERO,
             tile,
             single: false,
+            soft: 0.,
         }
     }
 
@@ -105,7 +112,12 @@ impl Carving {
     }
 
     /// Four corners of something round, each with its own normal.
-    fn smooth(&mut self, mut points: [Vec3; 4], mut normals: [Vec3; 4], mut uv: [Vec2; 4]) {
+    pub(super) fn smooth(
+        &mut self,
+        mut points: [Vec3; 4],
+        mut normals: [Vec3; 4],
+        mut uv: [Vec2; 4],
+    ) {
         let mut turn = (points[1] - points[0]).cross(points[2] - points[0]);
         if turn.length_squared() < 1e-12 {
             turn = (points[2] - points[0]).cross(points[3] - points[0]);
@@ -466,14 +478,16 @@ fn draw(m: &mut Carving, w: &Wall, path: &[Vec2], profile: &[Vec2], closed: bool
         };
         let normal = |k: usize| {
             let away = away[k].normalize();
-            (w.along * away.x + w.up * away.y) * -lean.y + w.out * lean.x
+            let side = (w.along * away.x + w.up * away.y) * -lean.y + w.out * lean.x;
+            side.lerp(w.out, m.soft)
         };
+        let normals: Vec<Vec3> = (0..n).map(normal).collect();
         let (v, t) = (p.x + p.y, q.x + q.y);
         for i in 0..if closed { n } else { n - 1 } {
             let j = (i + 1) % n;
             m.smooth(
                 [at(i, p), at(j, p), at(j, q), at(i, q)],
-                [normal(i), normal(j), normal(j), normal(i)],
+                [normals[i], normals[j], normals[j], normals[i]],
                 [
                     vec2(length[i], v),
                     vec2(length[i + 1], v),
@@ -1030,11 +1044,17 @@ pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
             soot *= 0.42;
         }
         // Damp and dirt climb the lowest metres, unevenly.
-        let foot = (1. - p.y / (6.5 + 2.5 * cloud)).clamp(0., 1.);
+        // Not the flags: they are swept.
+        let flags = up > 0.4 && p.y < 0.1;
+        let foot = if flags {
+            0.
+        } else {
+            (1. - p.y / (6.5 + 2.5 * cloud)).clamp(0., 1.)
+        };
         light -= 0.34 * foot;
         if up > 0.4 {
             light -= 0.20 + 0.10 * run;
-            moss = 0.07;
+            moss = if flags { 0. } else { 0.07 };
         } else if up < -0.5 {
             light -= 0.30;
         }
@@ -1045,5 +1065,29 @@ pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
         colour[0] *= light;
         colour[1] *= light * (1. + moss * 0.6 - 0.035 * foot);
         colour[2] *= light * (1. - moss + soot * 0.10 - 0.11 * foot);
+    }
+}
+
+/// Under a roof no rain falls. The stone is brown where hands and shoulders reach it, dark
+/// with the smoke of candles under the vaults, and never quite even.
+pub(super) fn wear(mesh: &mut MeshData) {
+    for ((p, n), colour) in mesh
+        .positions
+        .iter()
+        .zip(&mesh.normals)
+        .zip(&mut mesh.colors)
+    {
+        let (p, up) = (Vec3::from_array(*p), n[1]);
+        let mut light = 1. + 0.12 * noise(p * 0.09) + 0.08 * noise(p * 0.43);
+        let foot = if up < 0.5 {
+            (1. - p.y / 3.5).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let smoke = ((p.y - 24.) / 18.).clamp(0., 1.);
+        light -= 0.18 * foot + 0.14 * smoke;
+        colour[0] *= light;
+        colour[1] *= light * (1. - 0.03 * foot - 0.02 * smoke);
+        colour[2] *= light * (1. - 0.09 * foot - 0.06 * smoke);
     }
 }

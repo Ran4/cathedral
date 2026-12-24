@@ -2,9 +2,13 @@
 //! by `scripts/trace_rose_tracery.py`, a little narrower, so that every light keeps a dark
 //! edge of lead.
 
-use super::{carve::*, crossing::arm_roses};
+use super::{
+    carve::*,
+    crossing::{arm_roses, drum_eyes},
+};
 use bevy::{math::vec2, prelude::*};
 use serde::Deserialize;
+use std::sync::LazyLock;
 
 /// Where the wheel of the front stands: middle, radius of the glass, depth of the glass.
 pub(super) const GREAT_ROSE: (Vec2, f32, f32) = (vec2(0., 32.5), 6.97, 77.98);
@@ -23,30 +27,40 @@ struct Drawing {
     faces: Vec<usize>,
 }
 
-fn drawing() -> Drawing {
-    serde_json::from_str(include_str!("rose_tracery.json")).expect("the drawing of the rose")
+fn drawing() -> &'static Drawing {
+    static DRAWING: LazyLock<Drawing> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("rose_tracery.json")).expect("the drawing of the rose")
+    });
+    &DRAWING
 }
 
 /// How the unit disc with the picture of the glass has to lie behind the stone, once for
 /// each round window.
 pub(super) fn panes() -> Vec<Transform> {
-    let drawing = drawing();
     let front = Wall::new(Vec3::ZERO, Vec3::Z);
     let west = [GREAT_ROSE, GABLE_ROSE].map(|(at, radius, d)| (front, at, radius, d));
     west.into_iter()
         .chain(arm_roses())
-        .map(|(wall, at, radius, d)| {
-            let middle = at + Vec2::from_array(drawing.picture_centre) * radius;
-            Transform {
-                translation: wall.at(middle.x, middle.y, d),
-                rotation: Quat::from_rotation_arc(Vec3::Z, wall.out),
-                scale: Vec3::splat(drawing.picture_radius * radius),
-            }
-        })
+        .chain(drum_eyes())
+        .map(|(wall, at, radius, d)| pane(&wall, at, radius, d))
         .collect()
 }
 
-/// The stone, from `d[0]` at the glass to its flat face at `d[1]`.
+/// The disc behind a wheel of this radius at `at` on a wall.
+pub(super) fn pane(w: &Wall, at: Vec2, radius: f32, d: f32) -> Transform {
+    let drawing = drawing();
+    let middle = at + Vec2::from_array(drawing.picture_centre) * radius;
+    // Upright, whichever way the wall faces.
+    let turned = Mat3::from_cols(w.along, Vec3::Y, w.out);
+    Transform {
+        translation: w.at(middle.x, middle.y, d),
+        rotation: Quat::from_mat3(&turned),
+        scale: Vec3::splat(drawing.picture_radius * radius),
+    }
+}
+
+/// The stone, from `d[0]` at the glass to its flat face at `d[1]`. If they are the same it is
+/// the face alone.
 pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
     let drawing = drawing();
     let points: Vec<Vec2> = drawing
@@ -57,8 +71,11 @@ pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
     for face in drawing.faces.chunks_exact(3) {
         m.flat(w, [points[face[0]], points[face[1]], points[face[2]]], d[1]);
     }
+    if d[0] == d[1] {
+        return;
+    }
     let mut start = 0;
-    for end in drawing.outlines {
+    for &end in &drawing.outlines {
         let outline = &points[start..end];
         for (i, &a) in outline.iter().enumerate() {
             let b = outline[(i + 1) % outline.len()];

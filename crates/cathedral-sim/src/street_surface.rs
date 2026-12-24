@@ -12,7 +12,6 @@ mod fill;
 mod geometry;
 mod margin;
 mod ramp;
-mod sweep;
 mod topology;
 
 #[cfg(test)]
@@ -90,33 +89,9 @@ pub struct Boundary<'a> {
     pub kind: EdgeKind,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Station {
-    pub xz: Xz,
-    pub half_width_m: f64,
-    /// Additional height on the centreline, tapering to zero at either edge.
-    /// Use zero at a plain junction. A 1.2% crown on a 4.25 m half is 0.051 m.
-    pub crown_m: f64,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub enum Profile<'a> {
     Ground,
-    /// Local offset above the varying ground (for example the Cut margin).
-    Offset {
-        rise_m: f64,
-    },
-    /// Offset above H interpolated along a horizontal axis. Bound the patch
-    /// by its two end sections and its sides. Each open end needs a Link.
-    Ramp {
-        from: Xz,
-        to: Xz,
-        from_m: f64,
-        to_m: f64,
-    },
-    Street {
-        centre: &'a [Station],
-    },
     /// Ground raised by a margin, which comes down to the street at its feet.
     Raised {
         margin: &'a Margin,
@@ -124,7 +99,8 @@ pub enum Profile<'a> {
     /// A ramp cut into a margin, straight up from the street at `from` to
     /// whatever height the margin has at `to`. Use the same margin on both
     /// sides of the open end, so that they agree also where another opening
-    /// lowers it. Bound the patch like a Ramp.
+    /// lowers it. Bound the patch by its two end sections and its sides. Each
+    /// open end needs a Link.
     Climb {
         from: Xz,
         to: Xz,
@@ -144,7 +120,7 @@ pub struct Patch<'a> {
     pub outer: &'a [EdgeRef],
     pub holes: &'a [&'a [EdgeRef]],
     pub profile: Profile<'a>,
-    /// Local upper bound on spacing along the two sweep coordinates.
+    /// How long the sides of the triangles are, where nothing asks for finer.
     pub spacing_m: f64,
 }
 
@@ -234,20 +210,11 @@ pub struct SurfaceHit {
     pub gradient: [f64; 2],
 }
 
-impl SurfaceHit {
-    pub fn normal(self) -> [f64; 3] {
-        let [x, z] = self.gradient;
-        let length = (1.0 + x * x + z * z).sqrt();
-        [-x / length, 1.0 / length, -z / length]
-    }
-}
-
 /// Counts for the host's coordinated cost measurements.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct BuildStats {
     pub patches: usize,
     pub height_samples: usize,
-    pub columns: usize,
     pub vertices: usize,
     pub triangles: usize,
     pub boundary_parts: usize,
@@ -309,61 +276,34 @@ pub struct StreetSurface {
 }
 
 impl StreetSurface {
+    /// Build one ground from many patches. Each named boundary is divided once
+    /// for both owners, and the interior follows one raster of the world.
+    /// Spacing is refined to half the blend around a pad. A pad corner within
+    /// 0.04 mm of a boundary is a corner of it.
     pub fn build(
         input: &StreetInput<'_>,
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        build::build(input, height, build::Division::Swept, &[], &Alone)
+        build::build(input, height, false, &[], &Alone)
     }
 
-    /// Build large ground from many patches. The heights are those of
-    /// `build`. Only the division into triangles differs: each named boundary
-    /// is divided once for both owners, and the interior follows one raster of
-    /// the world. Spacing is refined to half the blend around a pad.
-    /// A pad corner within 0.04 mm of a boundary is a corner of it.
-    pub fn build_even(
-        input: &StreetInput<'_>,
-        height: impl Fn(Xz) -> Option<[f64; 3]>,
-    ) -> Result<Self, SurfaceError> {
-        let division = build::Division::Even { gentle: false };
-        build::build(input, height, division, &[], &Alone)
-    }
-
-    /// As `build_even`, but the blend of a pad takes the step at the nearest
-    /// point of its edge, not the difference at the point itself. On an even
-    /// slope s with a step h at the edge the ground beside the pad is then no
-    /// steeper than s + h / blend, against 2 s + h / blend. Two blends may
-    /// overlap. The surface still meets each pad at its own height. Spacing is
-    /// refined to a third of the blend.
+    /// As `build`, but the blend of a pad takes the step at the nearest point
+    /// of its edge, not the difference at the point itself. On an even slope s
+    /// with a step h at the edge the ground beside the pad is then no steeper
+    /// than s + h / blend, against 2 s + h / blend. Two blends may overlap. The
+    /// surface still meets each pad at its own height. Spacing is refined to a
+    /// third of the blend. `height` is also asked at the edges of the pads.
     ///
-    /// `height` is also asked at the edges of the pads.
-    pub fn build_gentle(
-        input: &StreetInput<'_>,
-        height: impl Fn(Xz) -> Option<[f64; 3]>,
-    ) -> Result<Self, SurfaceError> {
-        Self::build_between(input, &[], height)
-    }
-
-    /// As `build_gentle` between walls, each a convex ring in positive order.
-    /// The blend of a pad does not go through a wall. In every other direction
-    /// it reaches as far as it would without one.
-    pub fn build_between(
-        input: &StreetInput<'_>,
-        walls: &[[Xz; 4]],
-        height: impl Fn(Xz) -> Option<[f64; 3]>,
-    ) -> Result<Self, SurfaceError> {
-        Self::build_with(&Alone, input, walls, height)
-    }
-
-    /// The same ground as `build_between`. The crew checks and divides the patches.
+    /// The blend of a pad does not go through one of the walls, each a convex
+    /// ring in positive order. In every other direction it reaches as far as it
+    /// would without one. The crew checks and divides the patches.
     pub fn build_with(
         crew: &impl Crew,
         input: &StreetInput<'_>,
         walls: &[[Xz; 4]],
         height: impl Fn(Xz) -> Option<[f64; 3]>,
     ) -> Result<Self, SurfaceError> {
-        let division = build::Division::Even { gentle: true };
-        build::build(input, height, division, walls, crew)
+        build::build(input, height, true, walls, crew)
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {

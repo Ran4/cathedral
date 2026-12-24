@@ -1,19 +1,13 @@
 //! Every ordinary house on the one street ground of the city, with the bank of
-//! the Cut, the level places and all walls, landings and neighbours at once. A
-//! lot built alone, as in whole_city.rs, has no bank, no neighbour's landing,
-//! no facing wall and no hidden wall.
+//! the Cut, the level places and all walls, landings and neighbours at once.
 //!
 //! One line per house goes to stdout, then the deviations together.
 //!
 //! The private pictures of the whole city stand on this same ground.
 
-use super::{
-    city_street::{Delivery, Lot, terraced},
-    whole_city::*,
-    *,
-};
+use super::{geometry::*, meets::*, *};
+use cathedral_sim::street_surface::StreetInput;
 use city::street_ground::StreetGround;
-use street::StreetSurface;
 
 /// The landings that end at the house across the lane.
 const SHORT: [&str; 26] = [
@@ -55,31 +49,23 @@ const HIDDEN: [(&str, usize, usize); 4] = [
 ];
 
 /// The street of the level city. It has no landings of its own.
-pub(in crate::city) fn level_street(yards: &[street::Pad<'_>]) -> StreetSurface {
+pub(in crate::city) fn level_street(yards: &[Pad<'_>]) -> StreetSurface {
     let ramps = std::array::from_fn(|i| SupportId(900 + i as u32));
     let ground = StreetGround::new(&CITY, ROAD, ramps, &[]).unwrap();
-    let terrain = Terrain::new(GroundProfile::Flat).unwrap();
-    let others = street::StreetInput {
+    let terrain = Terrain::new(Profile::Flat).unwrap();
+    let others = StreetInput {
         pads: yards,
         ..Default::default()
     };
     ground.build(|q| terrain.sample(q), &others).unwrap()
 }
 
-pub(super) fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
-    let lines = p.boundaries.iter().map(|line| line.key);
-    lines
-        .map(|key| s.boundary(key.support, key.id).unwrap())
-        .collect()
-}
-
 /// The middle of each part of a wall that no ground meets.
-fn gaps(ring: &[Xz], edge: usize, parts: &[(BoundaryKey, [Xz; 2])]) -> Vec<Xz> {
-    let [mut at, end] = [edge, (edge + 1) % ring.len()].map(|i| ring[i]);
+fn gaps([mut at, end]: [Xz; 2], stretches: &[Stretch]) -> Vec<Xz> {
     let mut gaps = Vec::new();
-    for [from, to] in parts.iter().map(|part| part.1).chain([[end; 2]]) {
-        if geometry::len(geometry::sub(from, at)) > 1e-4 {
-            gaps.push(geometry::lerp(at, from, 0.5));
+    for [from, to] in stretches.iter().map(|part| part.1).chain([[end; 2]]) {
+        if len(sub(from, at)) > 1e-4 {
+            gaps.push(lerp(at, from, 0.5));
         }
         at = to;
     }
@@ -90,10 +76,10 @@ fn gaps(ring: &[Xz], edge: usize, parts: &[(BoundaryKey, [Xz; 2])]) -> Vec<Xz> {
 /// base of a house where such a wall runs into it.
 fn in_a_terrace_wall(p: Xz) -> bool {
     let near = |way: &[Xz]| {
-        let along = geometry::sub(way[1], way[0]);
-        let share = geometry::dot(along, geometry::sub(p, way[0])) / geometry::dot(along, along);
-        let at = geometry::lerp(way[0], way[1], share.clamp(0., 1.));
-        geometry::len(geometry::sub(p, at)) < 1.
+        let along = sub(way[1], way[0]);
+        let share = dot(along, sub(p, way[0])) / dot(along, along);
+        let at = lerp(way[0], way[1], share.clamp(0., 1.));
+        len(sub(p, at)) < 1.
     };
     let walls = cathedral_sim::terrain::walls().iter();
     walls.flat_map(|line| line.windows(2)).any(near)
@@ -109,74 +95,51 @@ pub(super) const TALLEST_M: f64 = 3.32;
 fn every_house_stands_on_the_ground_of_the_whole_city() {
     /// The floors are in whole millimetres, and the base is measured to the centimetre.
     const ROUND_M: f64 = 0.01;
-    let Delivery {
-        lots,
-        plans,
-        street: s,
-    } = &terraced(&CITY, &LOTS, &table::terraced(), &[]);
-    let terrain = Terrain::new(GroundProfile::City).unwrap();
+    let places = table::terraced();
+    let seats = seats(&HOUSES, &places);
+    let street = street_of(&seats, &[]);
 
-    println!("T2B_STREET\thouse\tfloor\tlanding\tground\tbase\tfit");
+    println!("T2B_STREET\thouse\tfloor\tlanding\tbase\tfit");
     let (mut hidden, mut short, mut tall, mut faults) = (vec![], vec![], vec![], vec![]);
-    let (mut widest, mut tallest, mut parted) = (0_f64, 0_f64, 0);
-    for (lot, p) in lots.iter().zip(plans) {
+    let (mut tallest, mut parted) = (0_f64, 0);
+    for (lot, seat) in HOUSES.iter().zip(&seats) {
         let id = lot.building.id.as_str();
-        let ring: Vec<Xz> = lot
-            .building
-            .polygon
-            .iter()
-            .map(|p| p.map(f64::from))
-            .collect();
-        for (edge, parts) in &lot.shown {
-            if gaps(&ring, *edge, parts).into_iter().all(in_a_terrace_wall) {
+        let Place { floor, landing } = places[id];
+        for (edge, stretches) in lot.walls.iter().enumerate() {
+            let gaps = gaps(lot.wall(edge), stretches);
+            if gaps.is_empty() {
+                continue;
+            }
+            if gaps.into_iter().all(in_a_terrace_wall) {
                 parted += 1;
             } else {
-                hidden.push((id, *edge, parts.len()));
+                hidden.push((id, edge, stretches.len()));
             }
         }
         let alone = Lot {
             facing: Vec::new(),
             ..lot.clone()
         };
-        let landing = p.pads[0].world_y - p.datum_y;
-        let place = Place {
-            floor: p.datum_y,
-            landing,
-        };
-        let full = alone.seated(place, terrain).unwrap();
-        if full.pads[0].outline != p.pads[0].outline {
+        if alone.landing(places[id]).unwrap().outline != seat.landing.outline {
             short.push(id);
         }
 
-        // The delivered corners along every wall.
-        let chains = chains(p, s);
-        let corners = chains.iter().flat_map(|chain| &chain.corners);
-        let heights = corners.map(|&i| f64::from(s.vertices()[i as usize][1]) - p.shell_world[0]);
-        let [foot, top] = heights.fold([f64::MAX, f64::MIN], |[low, high], y| {
-            [low.min(y), high.max(y)]
-        });
-        if -foot > PLINTH_M + ROUND_M {
-            tall.push(id);
-        }
-        tallest = tallest.max(-foot);
-        widest = widest.max(under_the_stone(&p.pads[0], s));
-
-        let fit = finish_on(p, s, &chains, &[]).map_err(|e| e.to_string());
-        let outcome = match fit.and_then(|f| open_doorway(p, &f)) {
-            Ok(()) => "ok".to_owned(),
-            Err(e) => {
-                faults.push(format!("{id} {e}"));
-                e
+        let (base, outcome) = match check(lot, floor, seat, &street) {
+            Ok(base) => (base, "ok".to_owned()),
+            Err(gap) => {
+                faults.push(format!("{id} {gap:?}"));
+                (f64::NAN, format!("{gap:?}"))
             }
         };
-        println!(
-            "T2B_STREET\t{id}\t{:.3}\t{landing:+.3}\t{top:.3}\t{:.3}\t{outcome}",
-            p.datum_y, -foot
-        );
+        if base > PLINTH_M + ROUND_M {
+            tall.push(id);
+        }
+        tallest = tallest.max(base);
+        println!("T2B_STREET\t{id}\t{floor:.3}\t{landing:+.3}\t{base:.3}\t{outcome}");
     }
     println!(
-        "T2B_TOTAL\thouses {}\tfaults {}\tparted walls {parted}\ttallest base {tallest:.3}\twidest joint {widest:.7}",
-        plans.len(),
+        "T2B_TOTAL\thouses {}\tfaults {}\tparted walls {parted}\ttallest base {tallest:.3}",
+        seats.len(),
         faults.len()
     );
     hidden.sort_unstable();
@@ -187,21 +150,64 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
     assert_eq!(hidden, HIDDEN);
     assert_eq!(short, SHORT);
     assert_eq!(tall, TALL);
-    assert!(tallest < TALLEST_M && widest < 1e-6, "{tallest} {widest}");
+    assert!(tallest < TALLEST_M, "{tallest}");
 
-    // Control: a house 5 cm lower than its place no longer meets the street.
-    let at = lots.iter().position(|lot| lot.building.id == "omb_f0082");
-    let mut lowered = plans[at.unwrap()].clone();
-    for pad in &mut lowered.pads {
-        pad.world_y -= 0.05;
+    // Controls, all with one house of this street.
+    let at = HOUSES.iter().position(|lot| lot.building.id == "omb_f0082");
+    let (lot, good) = (&HOUSES[at.unwrap()], &seats[at.unwrap()]);
+    let floor = places["omb_f0082"].floor;
+    let result = |floor: f64, change: &dyn Fn(&mut Seat)| {
+        let mut seat = good.clone();
+        change(&mut seat);
+        check(lot, floor, &seat, &street)
+    };
+    assert!(result(floor, &|_| ()).is_ok());
+    // On a lower floor the ground comes too near a window before it is too high on a wall.
+    assert!(result(floor - 0.35, &|_| ()).is_ok());
+    let low = result(floor - 0.40, &|_| ());
+    assert!(matches!(low, Err(Gap::TooHigh { .. })), "{low:?}");
+    let sunk = result(floor, &|seat| seat.landing.world_y -= 0.05);
+    assert!(matches!(sunk, Err(Gap::NotLevel { .. })), "{sunk:?}");
+    // Half a metre farther out the street has its own slope, though all of the edge that it
+    // shares with this landing is level.
+    let long = result(floor, &|seat| {
+        for p in &mut seat.landing.outline[2..] {
+            *p = offset(*p, lot.out(), 0.5);
+        }
+    });
+    assert!(matches!(long, Err(Gap::NotLevel { .. })), "{long:?}");
+    // There is no street inside the house.
+    let inside = result(floor, &|seat| {
+        for p in &mut seat.landing.outline {
+            *p = offset(*p, lot.out(), -0.2);
+        }
+    });
+    assert!(matches!(inside, Err(Gap::Uncovered { .. })), "{inside:?}");
+    // A station that the street does not have, the wall of another edge, and none at all.
+    let front = lot.walls[..lot.door.edge]
+        .iter()
+        .map(Vec::len)
+        .sum::<usize>();
+    let moved = result(floor, &|seat| {
+        let line = &mut seat.walls[front].xz;
+        line[1] = lerp(line[0], line[1], 0.99);
+    });
+    let swapped = result(floor, &|seat| {
+        seat.walls[front].boundary = seat.walls[(front + 1) % seat.walls.len()].boundary;
+    });
+    let lost = result(floor, &|seat| seat.walls[front].boundary = u32::MAX);
+    for open in [moved, swapped, lost] {
+        assert!(
+            matches!(open, Err(Gap::Open { edge, .. }) if edge == lot.door.edge),
+            "{open:?}"
+        );
     }
-    assert_eq!(finish(&lowered, s, &[]).unwrap_err().fault, Fault::NotLevel);
 }
 
 #[test]
 fn the_pictures_get_every_landing_and_the_yard_of_another_owner() {
     // The size of the yard in the River Gate, between its towers.
-    let yard = street::Pad {
+    let yard = Pad {
         id: 0x4000_0000,
         support: ROAD,
         xz: &[[-366., -111.], [-366., -78.], [-336., -78.], [-336., -111.]],
@@ -217,11 +223,9 @@ fn the_pictures_get_every_landing_and_the_yard_of_another_owner() {
     let places = table::terraced();
     let hill = terraced_street(&places, &[yard]);
     close(height(&hill, [-350., -95.]), 0.8, 1e-6);
-    for lot in LOTS.iter() {
-        let id = lot.building.id.as_str();
-        if !id.starts_with("gate_") {
-            let y = height(&hill, lot.stop.xz);
-            assert!((y - places[id].landing_y()).abs() < 1e-5, "{id} {y}");
-        }
+    for lot in HOUSES.iter() {
+        let id = &lot.building.id;
+        let y = height(&hill, lot.stop);
+        assert!((y - places[id].landing_y()).abs() < 1e-5, "{id} {y}");
     }
 }

@@ -2,14 +2,13 @@
 //! measures the street that the game builds, by the rules of the tests beside it.
 
 use super::{
-    city_street::{Delivery, Lot, terraced, terraced_ground},
-    delivered::{PLINTH_M, TALL, TALLEST_M, chains},
+    delivered::{PLINTH_M, TALL, TALLEST_M},
+    geometry::*,
+    meets::{follow, least_floor_and_foot},
+    shapes::touches,
     table::{REGRADED_M, TRAVEL_M, terraced as table},
-    whole_city::LOTS,
     *,
 };
-use std::collections::BTreeMap;
-use street::StreetSurface;
 
 /// Room that a new place leaves to its limits, so that the next small change breaks none.
 const SPARE_M: f64 = 0.02;
@@ -32,41 +31,16 @@ struct Needs {
 }
 
 impl Needs {
-    fn of(p: &FoundationPlan, s: &StreetSurface, street: f64) -> Self {
-        let (mut over, mut foot) = (f64::NEG_INFINITY, f64::INFINITY);
-        for (line, chain) in p.boundaries.iter().zip(chains(p, s)) {
-            let Role::Wall { highest, .. } = line.role else {
-                continue;
-            };
-            let station = |&i: &u32| {
-                let v = s.vertices()[i as usize];
-                let along = geometry::len(geometry::sub(geometry::xz(v), line.xz[0]));
-                [line.start + along, f64::from(v[1])]
-            };
-            let mut stations: Vec<[f64; 2]> = chain.corners.iter().map(station).collect();
-            stations.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            for &[_, y] in &stations {
-                over = over.max(y - highest);
-                foot = foot.min(y);
-            }
-            // The ground is straight between two corners, also below a window.
-            for pair in stations.windows(2) {
-                let [[from, a], [to, b]] = [pair[0], pair[1]];
-                for low in &line.low {
-                    let ends = [low.along[0].max(from), low.along[1].min(to)];
-                    if ends[0] < ends[1] {
-                        let y = ends.map(|at| a + (b - a) * (at - from) / (to - from));
-                        over = over.max(y[0].max(y[1]) - low.highest);
-                    }
-                }
-            }
-        }
+    fn of(lot: &Lot, seat: &Seat, street: &StreetSurface, before_the_door: f64) -> Self {
+        let id = lot.building.id.as_str();
+        let ground = follow(lot, seat, street).unwrap_or_else(|gap| panic!("{id}: {gap:?}"));
+        let [least, foot] = least_floor_and_foot(lot, &ground);
         // Those on the edge of a terrace may show a cellar storey.
-        let tall = TALL.contains(&p.building.as_str());
+        let tall = TALL.contains(&id);
         Self {
-            least: p.datum_y + over,
+            least,
             most: foot + if tall { TALLEST_M } else { PLINTH_M },
-            street,
+            street: before_the_door,
         }
     }
 
@@ -120,8 +94,8 @@ fn groups(outlines: &[Vec<Xz>]) -> Vec<usize> {
     let mut group: Vec<usize> = (0..outlines.len()).collect();
     for (i, a) in outlines.iter().enumerate() {
         for (j, b) in outlines.iter().enumerate().skip(i + 1) {
-            let far = geometry::len(geometry::sub(a[0], b[0])) > 12.;
-            if !far && group[i] != group[j] && geometry::touches(a, b) {
+            let far = len(sub(a[0], b[0])) > 12.;
+            if !far && group[i] != group[j] && touches(a, b) {
                 let [to, from] = [group[i].min(group[j]), group[i].max(group[j])];
                 group
                     .iter_mut()
@@ -143,24 +117,19 @@ fn groups(outlines: &[Vec<Xz>]) -> Vec<usize> {
 #[ignore = "writes the table of the houses; run by hand when the ground changes"]
 fn bake_the_places_of_the_houses() {
     let before = table();
-    let terrain = Terrain::new(GroundProfile::City).unwrap();
-    let lots: Vec<&Lot> = LOTS
-        .iter()
-        .filter(|lot| !lot.building.id.starts_with("gate_"))
-        .collect();
-    let id = |i: usize| lots[i].building.id.as_str();
+    let terrain = Terrain::new(Profile::City).unwrap();
+    let id = |i: usize| HOUSES[i].building.id.as_str();
 
     // The outline of a landing and the street before its door ask for no height.
     let (mut outlines, mut streets, mut banks) = (Vec::new(), Vec::new(), Vec::new());
-    for lot in &lots {
-        let p = lot.seated(Place::new(0., 0.), terrain);
-        let mut p = p.unwrap_or_else(|e| panic!("{e}"));
-        let pad = p.pads.swap_remove(0);
-        let at = pad.door.unwrap().probe;
+    for lot in HOUSES.iter() {
+        let landing = lot.landing(Place::new(0., 0.));
+        let landing = landing.unwrap_or_else(|e| panic!("{} {e:?}", lot.building.id));
+        let at = lot.before(0., 0.3);
         let bank = terraced_ground().bank_y(at);
         streets.push(terrain.sample(at).unwrap()[0] + bank);
         banks.push(bank);
-        outlines.push(pad.outline);
+        outlines.push(landing.outline);
     }
     let group = groups(&outlines);
     let shared: Vec<bool> = group
@@ -183,14 +152,13 @@ fn bake_the_places_of_the_houses() {
     let mut faults = Vec::new();
     let mut settled = false;
     for round in 1..=8 {
-        let Delivery { plans, street, .. } = terraced(&CITY, &LOTS, &places, &[]);
-        assert_eq!(plans.len(), lots.len());
-        let needs: Vec<Needs> = plans
-            .iter()
-            .zip(&streets)
-            .map(|(p, &before_the_door)| Needs::of(p, &street, before_the_door))
+        let seats = seats(&HOUSES, &places);
+        let street = street_of(&seats, &[]);
+        let all = HOUSES.iter().zip(&seats).zip(&streets);
+        let needs: Vec<Needs> = all
+            .map(|((lot, seat), &before)| Needs::of(lot, seat, &street, before))
             .collect();
-        let old: Vec<Place> = (0..lots.len()).map(|i| places[id(i)]).collect();
+        let old: Vec<Place> = (0..HOUSES.len()).map(|i| places[id(i)]).collect();
         let mut levels: Vec<f64> = old.iter().map(|place| place.landing_y()).collect();
         for (i, need) in needs.iter().enumerate() {
             if !need.allow(old[i]) {

@@ -174,7 +174,7 @@ impl Margin {
 /// blend of a Pad takes the difference at the point itself, which gives up to
 /// s (2 + c / reach).
 ///
-/// `StreetSurface::build_gentle` makes the same ground around a Pad with the
+/// `StreetSurface::build_with` makes the same ground around a Pad with the
 /// same outline and height and `reach_m` as its blend.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Platform {
@@ -195,13 +195,10 @@ impl Platform {
         Some(ground(lerp(self.lo, self.hi, 0.5))? - self.drop_m)
     }
 
-    /// What to add to the ground at a point. Zero from `reach_m` outwards.
-    pub fn shift(&self, p: Xz, ground: impl Fn(Xz) -> Option<f64>) -> Option<f64> {
-        self.shift_between(&[], p, ground)
-    }
-
-    /// The same between walls, each a convex ring in positive order: nothing
-    /// where one of them stands in the way.
+    /// What to add to the ground at a point: nothing from `reach_m` outwards,
+    /// and nothing where one of the walls, each a convex ring in positive
+    /// order, stands in the way. The builder does the same with a Pad. This is
+    /// the plain formula to compare it with.
     pub fn shift_between(
         &self,
         walls: &[[Xz; 4]],

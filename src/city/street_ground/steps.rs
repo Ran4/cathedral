@@ -949,7 +949,6 @@ pub(super) fn step_stone(street: &dyn Fn(Vec2) -> f32, walls: &[Quad]) -> StepSt
 
 /// Draws the stairs, and carries whoever walks on them. Does nothing in a city
 /// without terraces.
-#[allow(dead_code)] // The private city calls it from `build_city`.
 pub(in crate::city) fn build_steps(
     commands: &mut Commands,
     mesh_assets: &mut Assets<Mesh>,

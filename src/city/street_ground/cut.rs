@@ -449,7 +449,6 @@ pub(super) fn cut_stone(
 }
 
 /// Draws the Cut and stops bodies at its kerb and bollards.
-#[allow(dead_code)] // The private city calls it from `build_city`.
 pub(in crate::city) fn build_cut(
     commands: &mut Commands,
     mesh_assets: &mut Assets<Mesh>,

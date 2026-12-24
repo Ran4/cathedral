@@ -141,10 +141,10 @@ fn belfry(b: &mut Works, w: &Wall) {
         for x in [c - 1.86, c + 1.86] {
             colonnette(g, w.at(x, 0., HALF + 0.1), 0.17, [lo + 1.1, spring], 6);
         }
-        gablet(g, w, c, 2.35, [spring + 2.2, hi + 0.2], HALF - 0.02, 0.2);
+        gablet(g, w, c, 2.2, [spring + 4.1, hi + 0.2], HALF - 0.02, 0.2);
     }
     let g = &mut b.fine;
-    foil(g, w, vec2(0., hi - 2.6), 0.62, HALF, 4);
+    foil(&mut b.thin, w, vec2(0., hi - 2.6), 0.62, HALF, 4);
     let wide = [-HALF - 0.55, HALF + 0.55];
     moulding(g, w, wide, [hi, TOP], HALF, 0.72, CORNICE);
     corbels(g, w, [-HALF, HALF], hi, HALF);
@@ -168,7 +168,7 @@ fn corners(b: &mut Works, w: &Wall) {
             gablet(g, w, c, 0.84, [hi - 0.6, hi + 1.2], d - 0.12, 0.24);
             for x in [u[0] + 0.1, u[1] - 0.1] {
                 let shaft = [lo + 0.3, hi - 0.6];
-                colonnette(g, w.at(x, 0., d + 0.02), 0.12, shaft, 5);
+                colonnette(&mut b.thin, w.at(x, 0., d + 0.02), 0.12, shaft, 5);
             }
             let field = [u[0] + 0.32, u[1] - 0.32];
             framed(b, w, field, [lo + 0.8, hi - 1.2], d, false);

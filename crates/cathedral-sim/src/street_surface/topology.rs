@@ -1,8 +1,8 @@
 //! Merge local subdivisions before height assignment. One key per support
 //! owns the final f32 point. Only complete subedges may become neighbours.
 use super::build::{Edges, Plan};
+use super::fill::{Draft, Runs};
 use super::geometry::*;
-use super::sweep::{Draft, Runs};
 use super::{
     BoundaryChain, BoundaryPart, EdgeKind, EdgeSlot, ErrorKind, Link, Profile, StreetSurface,
     SupportId, SurfaceError, Triangle, TriangleEdge, Xz,
@@ -429,7 +429,6 @@ pub(super) fn assemble(
     let mut mesh = Mesh::default();
     for (plan, draft) in plans.iter().zip(drafts) {
         let extra = extra_points(&draft, &runs, plan)?;
-        mesh.surface.stats.columns += draft.columns;
         mesh.trace(plan, edges, &runs, &height)?;
         for p in draft.faces {
             mesh.emit(plan, p, &extra, 0, &height)?;

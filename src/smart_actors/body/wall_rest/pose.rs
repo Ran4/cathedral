@@ -24,6 +24,8 @@ pub(in crate::smart_actors::body) struct Frame {
     pub(super) right: bool,
     duration: f32,
     gear: Headgear,
+    /// How far this head reaches behind the joint of its neck, hair and all.
+    back: f32,
     leaving: bool,
     fold: f32,
     weight: f32,
@@ -33,7 +35,7 @@ pub(in crate::smart_actors::body) struct Frame {
 }
 
 impl Frame {
-    pub(super) fn new(wall: Wall, start: Vec3, gear: Headgear, seed: u32) -> Self {
+    pub(super) fn new(wall: Wall, start: Vec3, look: &AppearanceSnapshot, seed: u32) -> Self {
         Self {
             wall,
             start,
@@ -45,7 +47,8 @@ impl Frame {
             check_at: 0.,
             right: hash01(seed, 51) < 0.5,
             duration: 1.12 + 0.23 * hash01(seed, 52),
-            gear,
+            gear: look.headgear,
+            back: heads::landmarks(face_index(look)).back,
             leaving: false,
             fold: 0.,
             weight: 0.,
@@ -184,12 +187,14 @@ impl Frame {
         let floor = (root.translation.y + GROUND_Y).lerp(ground, back);
         self.body.translation = vec3(at.x, floor - GROUND_Y + (height + GROUND_Y) * stature, at.y);
 
-        // The chin comes forward over the collar. A felt brim and a
-        // hood both need more room behind the head than bare hair does.
+        // The chin comes forward over the collar. A felt brim and a hood
+        // both need more room behind the head than bare hair does, and
+        // among the bare heads a woman's knot of hair needs the most.
         let chin = match self.gear {
             Headgear::Brim | Headgear::KettleHelm => 0.146,
             Headgear::Hood => 0.116,
-            _ => 0.087,
+            Headgear::Coif => 0.087,
+            Headgear::None => (self.back - 0.026).max(0.087),
         };
         self.head = vec3(0., -0.035, -chin) * self.brace;
         let neck = rest.head.translation + self.head;
