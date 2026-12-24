@@ -23,6 +23,7 @@ mod chat;
 mod clock;
 mod config_menu;
 pub mod custody;
+pub(crate) mod first_scene;
 mod hands;
 pub(crate) mod home_doors;
 mod hud;
@@ -443,6 +444,8 @@ pub struct SmartActorsPlugin {
     config: SmartActorsConfig,
     weather: WeatherSettings,
     saves: local_engine::SaveSettings,
+    /// Who stands somewhere else than on their sheet when a new city opens.
+    scene: &'static [first_scene::Standing],
 }
 
 /// Read-only signal for audio systems that should yield while dialogue is active.
@@ -529,6 +532,7 @@ impl SmartActorsPlugin {
             config,
             weather: WeatherSettings::default(),
             saves: local_engine::SaveSettings::default(),
+            scene: &[],
         }
     }
 
@@ -537,7 +541,14 @@ impl SmartActorsPlugin {
             config,
             weather,
             saves: local_engine::SaveSettings::default(),
+            scene: &[],
         }
+    }
+
+    /// Open a new city on this scene. Only the real game does, whose player begins before it.
+    pub fn opening_on(mut self, scene: &'static [first_scene::Standing]) -> Self {
+        self.scene = scene;
+        self
     }
 
     /// Start from this save slot instead of a fresh world (`CATHEDRAL_LOAD`,
@@ -674,6 +685,7 @@ impl Plugin for SmartActorsPlugin {
         if let Some(ground) = app.world().get_resource::<Ground>() {
             engine.stand_on(ground.clone());
         }
+        engine.open_on(self.scene);
         app.insert_non_send(engine);
         home_doors::install(app);
         app.insert_resource(saving::SaveSlots { dir: saves.dir });
@@ -1345,7 +1357,7 @@ fn drain_bridge_messages(
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
             // It may tell how to start the city that has the save.
             bridge::BridgeEvent::Loaded(Err(reason)) => {
-                hud.toast_for(truncate_owned(reason, 300), 10);
+                hud.notice(truncate_owned(reason, 300), 10);
             }
             bridge::BridgeEvent::Loaded(Ok(message)) => {
                 // A load replaced the engine (D06). The new world's first
@@ -3802,7 +3814,6 @@ mod tests {
         app.world()
             .resource::<hud::SmartActorHudState>()
             .transient_text()
-            .map(str::to_string)
     }
 
     fn sim_player(app: &App) -> cathedral_sim::Vec3 {
@@ -3842,7 +3853,7 @@ mod tests {
         app.update();
         app.world_mut()
             .resource_mut::<hud::SmartActorHudState>()
-            .toast_for("read me", 1);
+            .notice("read me", 1);
         let before = clock(&app);
         for _ in 0..30 {
             thread::sleep(Duration::from_millis(50));

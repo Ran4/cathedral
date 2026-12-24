@@ -1093,7 +1093,7 @@ pub(super) fn update_inventory_ui(
         return;
     }
     if let Ok(mut text) = feedback.single_mut() {
-        let line = hud_state.transient_text().unwrap_or_default().to_string();
+        let line = hud_state.transient_text().unwrap_or_default();
         if text.0 != line {
             text.0 = line;
         }
