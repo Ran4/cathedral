@@ -39,7 +39,7 @@ def shade(meshes, n):
     under an arch and in a hall, so the shade there has to be in the colours."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in ("glow", "rope"):
+        if name in ("glow", "rope", "a_rope"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
@@ -122,5 +122,12 @@ def write(meshes, solids):
 
 if __name__ == "__main__":
     meshes, solids = form.build()
+    # The arm of the balance gets its shade where it hangs, and counts from its pivot.
+    arm = {"a_" + name: a for name, a in form.swinging().items()}
+    for a in arm.values():
+        a["p"] += np.float32(form.PIVOT)
+    meshes |= arm
     shade(meshes, 12 if "--draft" in sys.argv else 72)
+    for a in arm.values():
+        a["p"] -= np.float32(form.PIVOT)
     write(meshes, solids)

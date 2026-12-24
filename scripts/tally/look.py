@@ -36,10 +36,15 @@ OUT.mkdir(parents=True, exist_ok=True)
 PLACE = (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
-    "lore": ((-213.2, 45.5), (180.0, 13.0), 52),
+    "lore": ((-218.8, 52.8), (177.0, 14.0), 62),
+    "wide": ((-213.2, 45.5), (180.0, 13.0), 52),
     "near": ((-214.6, 56.5), (180.0, 20.0), 70),
     "square": ((-207.0, 32.0), (170.0, 7.0), 60),
-    "tallage": ((-206.0, 29.0), (160.0, 5.0), 50),
+    "tallage": ((-215.6, 23.6), (187.0, 4.0), 48),
+    "balance": ((-216.5, 33.5), (190.0, 8.0), 60),
+    "booth": ((-212.0, 28.0), (222.0, 3.0), 55),
+    "goods": ((-215.0, 27.0), (133.0, -4.0), 55),
+    "oxen": ((-216.8, 37.8), (52.0, -4.0), 45),
     "west": ((-213.5, 101.0), (0.0, 8.0), 60),
     "d03": ((-213.5, 96.0), (0.0, 6.0), 70),
     "cut": ((-213.5, 179.0), (0.0, 4.0), 55),
@@ -179,8 +184,10 @@ own = dict(
     tile=material("tile", (0.62, 0.72, 0.82), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
     plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
-    dark=material("dark", (0.08, 0.07, 0.06)),
+    dark=material("dark", (0.08, 0.07, 0.06)), plain=material("plain", (1.0, 1.0, 1.0), rough=0.75),
 )
+# Where the arm of the balance hangs.
+PIVOT = np.float32((-0.4, 4.55, -32.5))
 
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
 LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
@@ -220,6 +227,8 @@ for _ in range(batches):
     take("i1", count, 4)
     uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
     i = take("<u4", corners // 3, 3)
+    if name.startswith("a_"):
+        name, p = name[2:], p + PIVOT
     mesh(name, p, n, uv, c, i, own[name])
 
 
@@ -273,11 +282,7 @@ for f in plan["fixtures"]:
     if not f["id"].startswith("tallage_") or f["id"] in GONE:
         continue
     (w, d), at_ = f["size"], f["position"]
-    if f["kind"] == "weighbeam":
-        for x in (-5.8, 5.8):
-            box((x - 0.22, x + 0.22), (0, 5.2), (-0.22, 0.22), city["timber"], about=at_, tint=(0.4, 0.4, 0.4))
-        box((-7, 7), (4.75, 5.25), (-0.25, 0.25), city["timber"], about=at_, tint=(0.3, 0.3, 0.3))
-    elif f["kind"] == "stone":
+    if f["kind"] == "stone":
         box((-1.3, 1.3), (0, 1.1), (-1.3, 1.3), city["fieldstone"], about=at_)
     elif f["kind"] == "stall":
         for x in (-2.3, 2.3):
@@ -383,7 +388,7 @@ for name in NAMES:
     scene.camera = o
     o.location, o.rotation_euler = place((x - PLACE[0], y, z - PLACE[1])), place(gaze).to_track_quat("-Z", "Y").to_euler()
     cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
-    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name == "lore" else (1120, 630)
+    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name in ("lore", "tallage") else (1120, 630)
     scene.render.resolution_percentage = 60 if OPT["half"] else 100
     path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}")
     scene.render.filepath = path + ".exr"

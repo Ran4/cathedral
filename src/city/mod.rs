@@ -3514,7 +3514,8 @@ fn build_fixtures(
                     0.8,
                 );
             }
-            "weighbeam" => spawn_weighbeam(commands, meshes, materials, position, angle, &name),
+            // `tally` builds it, a few steps from its place in the plan.
+            "weighbeam" => trade_props::keep_assets(commands, meshes, materials),
             "tracing" => spawn_rotated_box_named(
                 commands,
                 meshes,
@@ -3580,37 +3581,6 @@ fn spawn_smoke_rack(
         angle,
         "Smoke rack beam",
     );
-}
-
-fn spawn_weighbeam(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    position: Vec3,
-    angle: f32,
-    name: &str,
-) {
-    let right = Quat::from_rotation_y(angle) * Vec3::X;
-    for side in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.timber,
-            position + right * side * 5.8 + Vec3::Y * 2.6,
-            Vec3::new(0.45, 5.2, 0.45),
-            name,
-        );
-    }
-    spawn_rotated_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        position + Vec3::Y * 5.0,
-        Vec3::new(14.0, 0.5, 0.5),
-        angle,
-        "Tallage weighing beam",
-    );
-    trade_props::spawn_weighbeam_rig(commands, meshes, materials, position, angle);
 }
 
 fn spawn_yard_crane(

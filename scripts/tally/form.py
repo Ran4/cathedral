@@ -11,14 +11,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import bridge  # noqa: E402
+import square  # noqa: E402
 from kit import Kit  # noqa: E402
+
+
+PIVOT = (square.PIVOT[0] - square.PLACE[0], square.PIVOT[1], square.PIVOT[2] - square.PLACE[1])
 
 
 def build():
     """The meshes by material, and the solids as (corners in the plan, foot, top)."""
     k = Kit(1247)
     bridge.build(k)
-    return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids
+    square.build(k)
+    return arrays(k), k.solids
+
+
+def swinging():
+    """What moves of the balance, round its pivot."""
+    k = Kit(1251)
+    square.balance(k)
+    return arrays(k)
+
+
+def arrays(k):
+    return {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}
 
 
 if __name__ == "__main__":
@@ -26,3 +42,4 @@ if __name__ == "__main__":
     for name, a in meshes.items():
         print(f"{name:8} {len(a['i']):7} triangles {len(a['p']):7} corners  y {a['p'][:, 1].min():.1f} to {a['p'][:, 1].max():.1f}")
     print("all", sum(len(a["i"]) for a in meshes.values()), "and", len(solids), "solids")
+    print("the arm of the balance", sum(len(a["i"]) for a in swinging().values()))
