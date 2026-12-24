@@ -114,6 +114,24 @@ impl Block {
     }
 }
 
+/// A picture with its own smaller copies. The same as `load_figure_texture` in body.rs, for whoever
+/// asks first for a picture decides how it is read.
+pub(crate) fn picture(
+    server: &AssetServer,
+    path: String,
+    edges: ImageAddressMode,
+) -> Handle<Image> {
+    server
+        .load_builder()
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
+            let mut sampler = ImageSamplerDescriptor::linear();
+            sampler.set_address_mode(edges).set_anisotropic_filter(4);
+            settings.sampler = ImageSampler::Descriptor(sampler);
+            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        })
+        .load(path)
+}
+
 /// An animal, ready to be put in the world as often as one likes.
 pub(crate) struct Animal {
     pub rest: Rest,
@@ -132,27 +150,18 @@ impl Animal {
         server: Option<&AssetServer>,
     ) -> Self {
         let block = Block::of(kind);
-        let picture = server.map(|server| {
+        let coat = server.map(|server| {
             let name = match kind {
                 Kind::Horse => "horse",
                 Kind::Ox => "ox",
             };
-            server
-                .load_builder()
-                .with_settings(|settings: &mut ImageLoaderSettings| {
-                    let mut sampler = ImageSamplerDescriptor::linear();
-                    sampler
-                        .set_address_mode(ImageAddressMode::ClampToEdge)
-                        .set_anisotropic_filter(4);
-                    settings.sampler = ImageSampler::Descriptor(sampler);
-                    settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                })
-                .load(format!("textures/npc/animals/{name}.ktx2"))
+            let path = format!("textures/npc/animals/{name}.ktx2");
+            picture(server, path, ImageAddressMode::ClampToEdge)
         });
         // The one coat is in the upper half of the picture and the other in the lower.
         let coats = [0.0, 0.5].map(|down| {
             materials.add(StandardMaterial {
-                base_color_texture: picture.clone(),
+                base_color_texture: coat.clone(),
                 uv_transform: Affine2::from_scale_angle_translation(
                     Vec2::new(1.0, 0.5),
                     0.0,

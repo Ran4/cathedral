@@ -5,8 +5,12 @@
 mod horse;
 #[path = "road_carts/team.rs"]
 mod team;
+#[path = "road_carts/wagon.rs"]
+mod wagon;
 
-use bevy::{mesh::skinning::SkinnedMeshInverseBindposes, prelude::*};
+use bevy::{
+    image::ImageAddressMode, mesh::skinning::SkinnedMeshInverseBindposes, prelude::*,
+};
 
 use super::{
     actors::ActorView,
@@ -15,6 +19,7 @@ use super::{
 };
 use crate::ground::Land;
 use team::{RADIUS, TRACK, Team};
+use wagon::Part;
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct RoadCartView {
@@ -43,21 +48,20 @@ pub struct RoadCartCargo(pub cathedral_sim::CartLoadKind);
 
 #[derive(Resource)]
 pub struct RoadCartAssets {
-    bed: Handle<Mesh>,
-    rail: Handle<Mesh>,
-    axle: Handle<Mesh>,
-    bar: Handle<Mesh>,
-    forms: horse::Forms,
+    /// Those of the wagon, in the order of `Part`.
+    parts: [Handle<Mesh>; Part::ALL.len()],
+    /// Timber, iron, rope and sacking. Each corner has its colour.
+    stuff: Handle<StandardMaterial>,
     horse: Animal,
-    painted: Handle<StandardMaterial>,
-    sack: Handle<Mesh>,
-    bale: Handle<Mesh>,
-    bolt: Handle<Mesh>,
-    wood: Handle<StandardMaterial>,
-    dark_wood: Handle<StandardMaterial>,
-    grain: Handle<StandardMaterial>,
-    wool: Handle<StandardMaterial>,
-    cloth: Handle<StandardMaterial>,
+}
+
+impl RoadCartAssets {
+    fn seen(&self, part: Part) -> impl Bundle + use<> {
+        (
+            Mesh3d(self.parts[part as usize].clone()),
+            MeshMaterial3d(self.stuff.clone()),
+        )
+    }
 }
 
 pub fn setup_road_cart_assets(
@@ -67,34 +71,28 @@ pub fn setup_road_cart_assets(
     mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     server: Option<Res<AssetServer>>,
 ) {
+    let server = server.as_deref();
     let horse = Animal::new(
         animals::Kind::Horse,
         &mut meshes,
         &mut binds,
         &mut materials,
-        server.as_deref(),
+        server,
     );
-    let matte = |color: Color| StandardMaterial {
-        base_color: color,
-        perceptual_roughness: 0.88,
-        ..default()
-    };
+    // The same picture as what people carry.
+    let grain = server.map(|server| {
+        let path = "textures/npc/things.ktx2".into();
+        animals::picture(server, path, ImageAddressMode::Repeat)
+    });
     commands.insert_resource(RoadCartAssets {
-        bed: meshes.add(Cuboid::new(2.0, 0.22, 3.1)),
-        rail: meshes.add(Cuboid::new(0.12, 0.62, 3.0)),
-        axle: meshes.add(Cuboid::new(TRACK * 2., 0.12, 0.12)),
-        bar: meshes.add(Cuboid::new(0.14, 0.12, 1.)),
-        forms: horse::Forms::new(&mut meshes),
+        parts: Part::ALL.map(|part| meshes.add(part.mesh())),
+        stuff: materials.add(StandardMaterial {
+            base_color_texture: grain,
+            perceptual_roughness: 0.88,
+            reflectance: 0.3,
+            ..default()
+        }),
         horse,
-        painted: materials.add(matte(Color::WHITE)),
-        sack: meshes.add(Sphere::new(0.42).mesh().uv(12, 8)),
-        bale: meshes.add(Cuboid::new(0.72, 0.48, 0.55)),
-        bolt: meshes.add(Cylinder::new(0.22, 0.9)),
-        wood: materials.add(matte(Color::srgb(0.30, 0.17, 0.08))),
-        dark_wood: materials.add(matte(Color::srgb(0.12, 0.075, 0.04))),
-        grain: materials.add(matte(Color::srgb(0.66, 0.52, 0.27))),
-        wool: materials.add(matte(Color::srgb(0.72, 0.68, 0.57))),
-        cloth: materials.add(matte(Color::srgb(0.27, 0.34, 0.47))),
     });
 }
 
@@ -258,54 +256,26 @@ fn spawn_cart(
         .id();
     let cargo = spawn_load(commands, root, assets, cart);
 
-    commands.spawn((
-        ChildOf(root),
-        Mesh3d(assets.bed.clone()),
-        MeshMaterial3d(assets.wood.clone()),
-        Transform::from_xyz(0.0, 0.68, 0.0),
-    ));
-    for x in [-1.02, 1.02] {
-        commands.spawn((
-            ChildOf(root),
-            Mesh3d(assets.rail.clone()),
-            MeshMaterial3d(assets.wood.clone()),
-            Transform::from_xyz(x, 1.02, 0.0),
-        ));
-    }
-    for z in [-1., 1.] {
-        commands.spawn((
-            ChildOf(root),
-            Mesh3d(assets.axle.clone()),
-            MeshMaterial3d(assets.dark_wood.clone()),
-            Transform::from_xyz(0., RADIUS, z),
-        ));
-    }
+    commands.spawn((ChildOf(root), Transform::default(), assets.seen(Part::Bed)));
 
     let pose = Pose::new(&team, &assets.horse, now);
-    let mut part = |parent, joint, mesh: &Handle<Mesh>| {
-        let material = if joint == Joint::Drawbar {
-            &assets.wood
-        } else {
-            &assets.painted
-        };
+    let mut part = |parent, joint, form| {
         commands
             .spawn((
                 ChildOf(parent),
                 CartPart { cart: root, joint },
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material.clone()),
+                assets.seen(form),
                 pose.local(joint),
             ))
             .id()
     };
-    let forms = &assets.forms;
     for side in 0..2 {
         for axle in 0..2 {
-            part(root, Joint::Wheel(side, axle), &forms.wheel);
+            part(root, Joint::Wheel(side, axle), Part::Wheel);
         }
     }
-    part(root, Joint::Drawbar, &assets.bar);
-    let shafts = part(root, Joint::Shafts, &forms.shafts);
+    part(root, Joint::Drawbar, Part::Bar);
+    let shafts = part(root, Joint::Shafts, Part::Shafts);
     let joints = HORSE.map(|joint| {
         let bone = (ChildOf(shafts), CartPart { cart: root, joint }, pose.local(joint));
         commands.spawn(bone).id()
@@ -331,41 +301,18 @@ fn spawn_load(
         .spawn((ChildOf(parent), Transform::default(), Visibility::default()))
         .id();
     for &load in &cart.load {
-        let mut piece =
-            |mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, pose: Transform| {
-                commands.spawn((
-                    ChildOf(rack),
-                    RoadCartCargo(load),
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
-                    pose,
-                ));
-            };
-        match load {
-            CartLoadKind::GrainSacks => {
-                for x in [-0.38, 0.38] {
-                    piece(
-                        &assets.sack,
-                        &assets.grain,
-                        Transform::from_xyz(x, 1.21, 0.43).with_scale(Vec3::new(0.86, 1.05, 0.77)),
-                    );
-                }
-            }
-            CartLoadKind::WoolBales => {
-                piece(
-                    &assets.bale,
-                    &assets.wool,
-                    Transform::from_xyz(0.45, 1.03, -0.5),
-                );
-            }
-            CartLoadKind::ClothBolts => {
-                piece(
-                    &assets.bolt,
-                    &assets.cloth,
-                    Transform::from_xyz(-0.43, 1.01, -0.5)
-                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                );
-            }
+        let pieces: &[Part] = match load {
+            CartLoadKind::GrainSacks => &[Part::GrainLeft, Part::GrainRight],
+            CartLoadKind::WoolBales => &[Part::Wool],
+            CartLoadKind::ClothBolts => &[Part::Cloth],
+        };
+        for &piece in pieces {
+            commands.spawn((
+                ChildOf(rack),
+                RoadCartCargo(load),
+                Transform::default(),
+                assets.seen(piece),
+            ));
         }
     }
     rack

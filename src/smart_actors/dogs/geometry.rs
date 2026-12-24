@@ -1,4 +1,4 @@
-//! Closed surfaces shared by the dogs and cart horses. The profile may run in either direction:
+//! Closed surfaces shared by the dogs and the pigs. The profile may run in either direction:
 //! winding is chosen from the actual axial direction, never from ring order.
 use bevy::{
     asset::RenderAssetUsages,
