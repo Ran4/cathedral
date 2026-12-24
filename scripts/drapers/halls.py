@@ -510,7 +510,6 @@ def fifth(k, h):
         bay(k, h, s0, s1, d0, kind, BRIGHT, tie)
     low_table(k, h, 3.6, 3.55, 2.3, 3, 0.135, (MADDER, OAT, CREAM, WOAD, OAT))
     bench(k, h, 8.5, 3.75, 2.1, (WOAD, OAT, CREAM))
-    corner_goods(k, h, 13.2, 3.90)
     with k.on(15.3, 3.0):
         k.barrow(along(h, 15.2, 3.35, turn=-4), (MADDER, OAT, WINE))
     low_table(k, h, 18.4, 3.50, 2.0, 3, 0.14, (OAT, GREY, CREAM))
