@@ -2011,6 +2011,10 @@ fn add_building_walls(
                 eave_y,
                 openings,
             );
+            let stone = walls.entry(WallKind::Fieldstone).or_default();
+            stone.set_brush(wall_tint(WallKind::Fieldstone, tint));
+            gator::add_course(stone, &building.polygon, plinth_top, openings);
+            stone.reset_brush();
         }
         _ => {
             // Elevated half-timber shells (the bridge upper storeys, the

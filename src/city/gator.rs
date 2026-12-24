@@ -15,7 +15,7 @@
 
 use super::{
     Building, CityMaterials, FacadeOpening, MeshData, OpeningKind, RoofKind, WallKind,
-    building_tint, stable_hash, terrain_trial::View, wall_tint,
+    building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
     materials::load_repeating_texture,
@@ -234,6 +234,79 @@ impl Drips {
             RUN_MOST * (side - (sill - y) / SILL_RUN_M)
         };
         self.over(middle).map(run).reduce(f32::max).unwrap_or(0.0)
+    }
+}
+
+/// The course of stone that plaster ends on, from the top of the stone below it: how far each
+/// edge stands out and how high it is, from below. Rain runs off it.
+const COURSE: [[f32; 2]; 4] = [[0.0, -0.085], [0.045, -0.065], [0.045, -0.015], [0.0, 0.02]];
+/// How light its underside, its face and its top are.
+const COURSE_SHADES: [f32; 3] = [0.45, 0.95, 1.05];
+
+/// Lay it round a house, but not across its doors and windows.
+pub(super) fn add_course(
+    stone: &mut MeshData,
+    polygon: &[[f32; 2]],
+    top: f32,
+    openings: &[Vec<FacadeOpening>],
+) {
+    let brush = stone.brush;
+    let turn = plan::signed_area(polygon).signum();
+    let next = polygon.iter().cycle().skip(1);
+    for (edge, (from, to)) in polygon.iter().zip(next).enumerate() {
+        let (from, to) = (Vec2::from_array(*from), Vec2::from_array(*to));
+        let length = from.distance(to);
+        if length < 0.3 {
+            continue;
+        }
+        let along = (to - from) / length;
+        let out = Vec2::new(along.y, -along.x) * turn;
+        let met = openings.get(edge).into_iter().flatten().filter(|opening| {
+            opening.min_y() < top + COURSE[3][1] && opening.max_y() > top + COURSE[0][1]
+        });
+        let mut gaps: Vec<[f32; 2]> = met
+            .map(|opening| [-0.5, 0.5].map(|side| opening.along + side * opening.width))
+            .collect();
+        gaps.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        // Round a corner it goes on, and beside an opening it is cut off.
+        gaps.insert(0, [f32::NEG_INFINITY, 0.0]);
+        gaps.push([length, f32::INFINITY]);
+        for pair in gaps.windows(2) {
+            let ends = [pair[0][1], pair[1][0]];
+            let corners = [pair[0][0].is_infinite(), pair[1][1].is_infinite()];
+            if ends[1] - ends[0] < 0.1 {
+                continue;
+            }
+            // An end of the course: its four edges.
+            let section = |end: usize| {
+                COURSE.map(|[proud, high]| {
+                    let beyond = if corners[end] { proud } else { 0.0 };
+                    let far = ends[end] + if end == 0 { -beyond } else { beyond };
+                    let at = from + along * far + out * proud;
+                    (
+                        Vec3::new(at.x, top + high, at.y),
+                        Vec2::new(far, top + high) / 7.0,
+                    )
+                })
+            };
+            let [left, right] = [section(0), section(1)];
+            for (k, shade) in COURSE_SHADES.into_iter().enumerate() {
+                let [low, high] = [COURSE[k], COURSE[k + 1]];
+                let way = out * (high[1] - low[1]);
+                let normal = Vec3::new(way.x, low[0] - high[0], way.y);
+                let ring = [left[k], right[k], right[k + 1], left[k + 1]];
+                stone.brush = [0, 1, 2, 3].map(|c| if c < 3 { brush[c] * shade } else { 1.0 });
+                stone.facing_quad(ring.map(|(at, _)| at), normal, ring.map(|(_, uv)| uv));
+            }
+            stone.brush = brush;
+            for (end, ring) in [left, right].into_iter().enumerate() {
+                if !corners[end] {
+                    let way = if end == 0 { -along } else { along };
+                    let normal = Vec3::new(way.x, 0.0, way.y);
+                    stone.facing_quad(ring.map(|(at, _)| at), normal, ring.map(|(_, uv)| uv));
+                }
+            }
+        }
     }
 }
 

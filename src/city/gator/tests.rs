@@ -174,6 +174,41 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
 }
 
 #[test]
+fn a_course_of_stone_lies_under_the_plaster_and_stops_at_the_door() {
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 8.0], [0.0, 8.0]];
+    let mut turned = square;
+    turned.reverse();
+    for ring in [square, turned] {
+        let mut stone = MeshData::default();
+        add_course(&mut stone, &ring, 0.65, &[facade(), vec![], vec![], vec![]]);
+        for t in stone.indices.chunks_exact(3) {
+            let [a, b, c] =
+                [t[0], t[1], t[2]].map(|corner| Vec3::from_array(stone.positions[corner as usize]));
+            let normal = Vec3::from_array(stone.normals[t[0] as usize]);
+            assert!((b - a).cross(c - a).normalize().dot(normal) > 0.99);
+        }
+        // The first wall of the ring has the door in its middle, two thirds of a metre to
+        // either side. Round the corners the pieces meet.
+        let door = ring[0][1];
+        let mut round = [0, 0];
+        for [x, y, z] in &stone.positions {
+            let (dx, dz) = (-x.min(10.0 - x), -z.min(8.0 - z));
+            assert!(dx.max(dz) > -1e-4 && dx.max(dz) < 0.0451, "{x} {z}");
+            assert!((0.56..0.68).contains(y), "{y}");
+            assert!(
+                (z - door).abs() > 0.05 || (x - 5.0).abs() > 0.674,
+                "{x} {z}"
+            );
+            round[0] += usize::from(dx > 0.04 && dz > 0.04);
+            round[1] += usize::from((x - 5.0).abs() < 0.676 && (z - door).abs() < 0.05);
+        }
+        // Two pieces with two corners and two faces each at every corner of the house, and
+        // at each side of the door the three faces and the end.
+        assert_eq!(round, [4 * 2 * 4, 2 * (6 + 4)]);
+    }
+}
+
+#[test]
 fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
     let plan = plan::load();
     let jettied = |b: &&Building| {
