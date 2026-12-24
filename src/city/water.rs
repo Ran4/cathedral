@@ -15,7 +15,7 @@
 //! stonework, not the footprint: the curb, posts, troughs and vault stop you,
 //! while the queue space, apron and roof shelter stay walkable.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -35,6 +35,11 @@ pub(crate) mod drips;
 const FORD_APRON: Vec2 = Vec2::new(11.0, 9.0);
 const CHAIN_APRON: Vec2 = Vec2::splat(7.0);
 const APRON_TOP: f32 = 0.06;
+/// The soil and the paving of the streets, by their height over a well's ground.
+const SOIL: f32 = -0.035;
+const PAVED: f32 = 0.024;
+/// How far the stone and iron beside a well go down, for where the soil lies under them.
+const SUNK: f32 = 0.1;
 
 /// The hollow curb's inner radius, as a fraction of its outer radius. The mouth
 /// has to be wide enough to lower a bucket and to see the water from a standing
@@ -373,21 +378,26 @@ pub(super) fn spawn_water_fixture(
     angle: f32,
     climbs: bool,
 ) {
-    // The soil is drawn 3.5 cm lower than the street. The drains and the raised aprons go
-    // down into it, or they would float. The level city keeps them as they are.
-    let sunk = if climbs { 0.1 } else { 0.0 };
+    // The soil is drawn 3.5 cm lower than the street. The drains, the aprons and the posts of
+    // the catch roofs go down into it, or they would float. The level city keeps them as they
+    // are, but for the apron of the Chain Well.
+    let sunk = if climbs { SUNK } else { 0.0 };
     match kind {
         "well" => match id {
             "ford_well" => ford_well(commands, meshes, materials, collision_world, position, sunk),
-            "bitter_well" => bitter_well(commands, meshes, materials, collision_world, position),
+            "bitter_well" => {
+                bitter_well(commands, meshes, materials, collision_world, position, sunk)
+            }
             "shambles_well" => {
                 shambles_well(commands, meshes, materials, collision_world, position, sunk)
             }
             other => warn!("unrendered well '{other}'"),
         },
         "chain_well" => chain_well(commands, meshes, materials, collision_world, position, sunk),
-        "three_curb_well" => three_curb(commands, meshes, materials, collision_world, position),
-        "lodge_well" => lodge_well(commands, meshes, materials, collision_world, position),
+        "three_curb_well" => {
+            three_curb(commands, meshes, materials, collision_world, position, sunk)
+        }
+        "lodge_well" => lodge_well(commands, meshes, materials, collision_world, position, sunk),
         "cistern" => match id {
             "slate_cistern" => {
                 slate_cistern(commands, meshes, materials, collision_world, position, sunk)
@@ -431,7 +441,7 @@ fn ford_well(
     base: Vec3,
     sunk: f32,
 ) {
-    apron(commands, meshes, materials, base, FORD_APRON, 0.0);
+    apron(commands, meshes, materials, base, FORD_APRON, sunk);
     well_mouth(
         commands,
         meshes,
@@ -520,7 +530,7 @@ fn ford_well(
         materials,
         base + Vec3::new(0.0, 0.0, 4.6),
         Vec2::new(3.6, 0.5),
-        0.0,
+        SOIL,
         sunk,
     );
 
@@ -555,8 +565,9 @@ fn bitter_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
-    apron(commands, meshes, materials, base, Vec2::new(6.0, 5.0), 0.0);
+    apron(commands, meshes, materials, base, Vec2::new(6.0, 5.0), sunk);
     well_mouth(
         commands,
         meshes,
@@ -694,7 +705,7 @@ fn shambles_well(
         materials,
         base + Vec3::new(-5.6, 0.0, 1.2),
         Vec2::new(0.5, 3.4),
-        0.0,
+        PAVED,
         sunk,
     );
     ambience(commands, base, "well_trough", 22.0, "The Shambles well");
@@ -712,7 +723,8 @@ fn chain_well(
     base: Vec3,
     sunk: f32,
 ) {
-    apron(commands, meshes, materials, base, CHAIN_APRON, 0.0);
+    // Half of it lies on soil, and it floated in the level city too.
+    apron(commands, meshes, materials, base, CHAIN_APRON, SUNK);
     well_mouth(
         commands,
         meshes,
@@ -774,7 +786,7 @@ fn chain_well(
         materials,
         base + Vec3::new(0.0, 0.0, 3.9),
         Vec2::new(3.2, 0.5),
-        0.0,
+        PAVED,
         sunk,
     );
     ambience(commands, base, "chain_draw", 30.0, "Chain Well");
@@ -791,8 +803,9 @@ fn three_curb(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
-    apron(commands, meshes, materials, base, Vec2::new(9.0, 9.0), 0.0);
+    apron(commands, meshes, materials, base, Vec2::new(9.0, 9.0), sunk);
 
     // The three mouths sit around the shared head. Their masonry does not match,
     // and neither do their roofs.
@@ -831,6 +844,8 @@ fn three_curb(
         );
         // A little roof of its own, pitched to its own court and fitting none of
         // its neighbours. It comes down 0.10 m over the heads of its two posts.
+        // Its corners point over the posts and at the middle of the shaft, where the three
+        // roofs meet. Much larger, or turned another way, they would go through each other.
         for side in [-1.0, 1.0] {
             let post = Vec3::new(
                 (bearing + FRAC_PI_2).cos() * side * 1.35,
@@ -855,8 +870,8 @@ fn three_curb(
                 &materials.terracotta
             },
             Transform::from_translation(head + Vec3::Y * (head_y + 0.35))
-                .with_rotation(Quat::from_rotation_y(-bearing))
-                .with_scale(Vec3::new(2.5, 0.9, 2.5)),
+                .with_rotation(Quat::from_rotation_y(FRAC_PI_4 - bearing))
+                .with_scale(Vec3::new(1.8, 0.9, 1.8)),
             "Three-Curb roof",
         );
     }
@@ -874,8 +889,9 @@ fn lodge_well(
     materials: &CityMaterials,
     collision: &mut CollisionWorld,
     base: Vec3,
+    sunk: f32,
 ) {
-    apron(commands, meshes, materials, base, Vec2::new(9.0, 7.0), 0.0);
+    apron(commands, meshes, materials, base, Vec2::new(9.0, 7.0), sunk);
     well_mouth(
         commands,
         meshes,
@@ -971,6 +987,7 @@ fn slate_cistern(
         collision,
         base + Vec3::new(0.0, 0.0, -3.6),
         Vec2::new(6.4, 3.2),
+        sunk,
         &materials.slate,
         "Slate Cistern",
     );
@@ -988,7 +1005,7 @@ fn slate_cistern(
         materials,
         base + Vec3::new(-3.6, 0.0, -1.9),
         Vec2::new(2.6, 0.5),
-        0.0,
+        PAVED,
         sunk,
     );
 
@@ -1044,6 +1061,7 @@ fn tenter_cistern(
         collision,
         base + Vec3::new(0.0, 0.0, -3.8),
         Vec2::new(7.6, 3.6),
+        sunk,
         &materials.terracotta,
         "Tenter Cistern",
     );
@@ -1076,7 +1094,7 @@ fn tenter_cistern(
         materials,
         base + Vec3::new(0.0, 0.0, 4.2),
         Vec2::new(6.0, 0.6),
-        0.0,
+        PAVED,
         sunk,
     );
     ambience(commands, base, "cistern_drip", 22.0, "Tenter Cistern");
@@ -1117,6 +1135,8 @@ fn reed_cistern(
         0.0,
         "Reed Cistern",
     );
+    // Two of its posts stand beside the apron, and go down past it to the ground.
+    let deep = if sunk > 0.0 { plinth + sunk } else { 0.0 };
     catch_roof(
         commands,
         meshes,
@@ -1124,6 +1144,7 @@ fn reed_cistern(
         collision,
         head + Vec3::new(0.0, 0.0, -3.2),
         Vec2::new(6.2, 3.0),
+        deep,
         &materials.terracotta,
         "Reed Cistern",
     );
@@ -1325,7 +1346,7 @@ fn step_cistern(
         materials,
         base + Vec3::new(-terrace.x * 0.5 - 0.6, 0.0, 0.0),
         Vec2::new(0.5, 3.2),
-        0.0,
+        SOIL,
         sunk,
     );
     ambience(commands, base, "cistern_drip", 20.0, "Step Cistern");
@@ -1731,45 +1752,46 @@ fn trough(
 }
 
 /// The paved apron and queue space around a source. It is walkable — the whole
-/// point of an apron is that people and animals stand on it.
+/// point of an apron is that people and animals stand on it. It goes `sunk`
+/// metres down into the ground.
 fn apron(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
     base: Vec3,
     size: Vec2,
-    angle: f32,
+    sunk: f32,
 ) {
-    spawn_rotated_box_named(
+    spawn_box_named(
         commands,
         meshes,
         &materials.paving,
-        base + Vec3::Y * (APRON_TOP * 0.5),
-        Vec3::new(size.x, APRON_TOP, size.y),
-        angle,
+        base + Vec3::Y * ((APRON_TOP - sunk) * 0.5),
+        Vec3::new(size.x, APRON_TOP + sunk, size.y),
         "Drain apron and queue space",
     );
 }
 
 /// A covered street drain. A drain carries used water away; it is not a supply,
-/// and the distinction is obvious until someone is short of water. The iron goes
-/// `sunk` metres deeper than the lid is thick, for where the soil lies under it.
+/// and the distinction is obvious until someone is short of water. Where the iron
+/// goes `sunk` metres down into the ground, its lid lies 2 cm over `ground`, the
+/// higher of what is around it: `SOIL` or `PAVED`.
 fn drain(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
     base: Vec3,
     size: Vec2,
-    angle: f32,
+    ground: f32,
     sunk: f32,
 ) {
-    spawn_rotated_box_named(
+    let lower = if sunk > 0.0 { 0.07 - ground } else { 0.0 };
+    spawn_box_named(
         commands,
         meshes,
         &materials.iron,
-        base + Vec3::Y * (0.05 - sunk * 0.5),
-        Vec3::new(size.x, 0.08 + sunk, size.y),
-        angle,
+        base + Vec3::Y * (0.05 - (sunk + lower) * 0.5),
+        Vec3::new(size.x, 0.08 + sunk - lower, size.y),
         "Covered street drain",
     );
 }
@@ -1853,7 +1875,7 @@ fn cistern_vault(
 /// The catch roof, its gutters and its downpipe: the reason a cistern has water
 /// at all. A gutter may cross three property lines before it reaches the
 /// settling box, which is why a disputed pipe can occupy the Civic Measure Court
-/// longer than a disputed bucket.
+/// longer than a disputed bucket. The posts go `deep` metres down below the base.
 #[allow(clippy::too_many_arguments)]
 fn catch_roof(
     commands: &mut Commands,
@@ -1862,6 +1884,7 @@ fn catch_roof(
     collision: &mut CollisionWorld,
     base: Vec3,
     size: Vec2,
+    deep: f32,
     tiles: &Handle<StandardMaterial>,
     name: &str,
 ) {
@@ -1877,8 +1900,8 @@ fn catch_roof(
                 commands,
                 meshes,
                 &materials.timber,
-                post + Vec3::Y * height * 0.5,
-                Vec3::new(0.2, height, 0.2),
+                post + Vec3::Y * (height - deep) * 0.5,
+                Vec3::new(0.2, height + deep, 0.2),
                 format!("{name} catch-roof post"),
             );
             add_rotated_box_collider(collision, post, Vec2::new(0.2, 0.2), 0.0, eave);
@@ -2034,5 +2057,131 @@ mod mechanism_tests {
         assert_ne!(jerked.spin, moving.spin);
         assert_eq!(jerked, held);
         assert_ne!(held.sway, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::{create_materials, create_meshes, plan};
+
+    const CORNERS: [[f32; 2]; 4] = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+
+    /// The parts of every water source, on ground at height zero.
+    fn built(climbs: bool) -> Vec<(String, Transform)> {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let world = app.world_mut();
+        let materials = create_materials(
+            world.resource::<AssetServer>(),
+            &mut Assets::default(),
+            &mut Assets::default(),
+        );
+        let meshes = create_meshes(&mut Assets::default());
+        let mut collision = CollisionWorld::default();
+        for fixture in &plan::load().fixtures {
+            let [x, z] = fixture.position;
+            spawn_water_fixture(
+                &mut world.commands(),
+                &meshes,
+                &materials,
+                &mut collision,
+                &fixture.id,
+                &fixture.kind,
+                Vec3::new(x, 0.0, z),
+                Vec2::from_array(fixture.size),
+                fixture.angle_deg.to_radians(),
+                climbs,
+            );
+        }
+        world.flush();
+        let mut parts = world.query::<(&Name, &Transform)>();
+        parts
+            .iter(world)
+            .map(|(name, transform)| (name.to_string(), *transform))
+            .collect()
+    }
+
+    /// What ends at the height of the street floats 3.5 cm over the soil beside it.
+    #[test]
+    fn aprons_drains_and_posts_go_down_into_the_soil() {
+        let low = |part: &Transform| part.translation.y - part.scale.y * 0.5;
+        let top = |part: &Transform| part.translation.y + part.scale.y * 0.5;
+        let [level, climbing] = [false, true].map(built);
+
+        let beside = ["apron", "street drain", "catch-roof post"];
+        let mut found = [0; 3];
+        for (name, part) in &climbing {
+            if let Some(kind) = beside.iter().position(|kind| name.contains(kind)) {
+                found[kind] += 1;
+                assert!(low(part) < SOIL - 0.02, "{name} ends at {}", low(part));
+            }
+        }
+        assert_eq!(found, [7, 6, 12]);
+
+        // The level city stays as it was, but for the apron of the Chain Well.
+        let deep: Vec<_> = level.iter().filter(|(_, part)| low(part) < SOIL).collect();
+        let [(name, apron)] = deep[..] else {
+            panic!("{deep:?}");
+        };
+        assert!(name.contains("apron") && apron.scale.xz() == CHAIN_APRON);
+
+        // A lid lies on the ground, and lower than the aprons.
+        let lids = |parts: &[(String, Transform)], fits: fn(f32) -> bool| {
+            let lids = parts
+                .iter()
+                .filter(|(name, _)| name.contains("street drain"));
+            lids.filter(|(_, part)| fits(top(part))).count()
+        };
+        assert_eq!(lids(&climbing, |y| SOIL < y && y < APRON_TOP), 6);
+        assert_eq!(lids(&level, |y| y > APRON_TOP), 6);
+    }
+
+    #[test]
+    fn the_roofs_of_the_three_curb_cover_their_posts_and_miss_each_other() {
+        const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
+        let parts = built(false);
+        let named = |wanted: &str| -> Vec<Transform> {
+            let parts = parts.iter().filter(|(name, _)| name == wanted);
+            parts.map(|(_, part)| *part).collect()
+        };
+        let (roofs, posts) = (named("Three-Curb roof"), named("Three-Curb roof post"));
+        assert_eq!((roofs.len(), posts.len()), (3, 6));
+
+        for post in &posts {
+            let covered = roofs.iter().any(|roof| {
+                let into = roof.compute_affine().inverse() * post.compute_affine();
+                CORNERS.iter().all(|[x, z]| {
+                    let head = into.transform_point3(Vec3::new(x * 0.5, 0.5, z * 0.5));
+                    let half = HALF * (0.5 - head.y);
+                    head.y > -0.5 && head.x.abs().max(head.z.abs()) < half
+                })
+            });
+            assert!(covered, "a post comes up beside its roof: {post:?}");
+        }
+
+        // Seen from above, one side of one of them has the whole of the other beyond it.
+        let apart = |a: &Transform, b: &Transform| {
+            [(a, b), (b, a)].into_iter().any(|(own, other)| {
+                let into = own.compute_affine().inverse() * other.compute_affine();
+                let eaves = CORNERS
+                    .map(|[x, z]| into.transform_point3(Vec3::new(x * HALF, -0.5, z * HALF)));
+                [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z]
+                    .into_iter()
+                    .any(|side| eaves.iter().all(|p| p.dot(side) > HALF))
+            })
+        };
+        let pairs = [(0, 1), (1, 2), (2, 0)];
+        assert!(pairs.iter().all(|&(a, b)| apart(&roofs[a], &roofs[b])));
+        // Control: as large as they were, and turned the way they were.
+        let old: Vec<_> = roofs
+            .iter()
+            .map(|roof| {
+                roof.with_scale(Vec3::new(2.5, 0.9, 2.5))
+                    .with_rotation(roof.rotation * Quat::from_rotation_y(-FRAC_PI_4))
+            })
+            .collect();
+        assert!(pairs.iter().all(|&(a, b)| !apart(&old[a], &old[b])));
     }
 }
