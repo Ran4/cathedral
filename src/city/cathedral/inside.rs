@@ -498,7 +498,7 @@ fn aisles(b: &mut Works, side: f32) {
     let bays = [(26.4, 1.9), (32.7, 2.25), (39.3, 2.25)];
     for (i, (cell, (c, half))) in cells.into_iter().zip(bays).enumerate() {
         let u = beside(0., side, cell);
-        let seed = 2 * i + usize::from(side > 0.);
+        let seed = 3 * i + usize::from(side > 0.);
         painted_bay(b, east, u, side * c, half, seed);
     }
     // Over the way into the ambulatory the wall follows its vault.
@@ -1022,16 +1022,17 @@ fn chapel(b: &mut Works, side: f32, z: f32) {
             g,
             w,
             &stilted(&shape, 2.4),
-            &[vec2(0., 0.08), vec2(0., 0.55)],
+            &[vec2(0., 0.15), vec2(0., 0.55)],
         );
-        shelf(g, w, [c - half, c + half], 2.4, [0.08, 0.55], 1.);
+        shelf(g, w, [c - half, c + half], 2.4, [0.15, 0.55], 1.);
         g.brush(ground);
-        fill(g, w, &shape, 2.4, 0.08);
+        // Before the small arches along the foot of the wall.
+        fill(g, w, &shape, 2.4, 0.15);
         g.brush(GILT);
         gablet(g, w, c, edge, [top, top + half * 2.6], 0.2, 0.35);
         sweep(g, w, &shape, &roll(0.02, 0.12, 0.53, 0.1));
         for y in [3., 3.6, 4.2] {
-            star(g, w.at(c, y, 0.1), w.along, w.up, w.out, 0.09);
+            star(g, w.at(c, y, 0.17), w.along, w.up, w.out, 0.09);
         }
         g.brush(WARM);
     }

@@ -30,7 +30,37 @@ pub(super) fn build(b: &mut Works) {
         choir_end(b, side);
     }
     apse(b);
+    yard(b);
     dome(b);
+}
+
+/// Flags behind the choir like those before the west front. They cover the seam between the
+/// soil of the town and that under the church, through which the sky shone.
+fn yard(b: &mut Works) {
+    const EDGE: f32 = 104.7;
+    let w = &Wall::new(Vec3::ZERO, Vec3::NEG_Z);
+    let m = &mut b.stone;
+    m.brush(DEEP);
+    // From the straight walls, and round the ring of the ambulatory.
+    let near = |u: f32| {
+        let ring = (23.6_f32 * 23.6 - u * u).max(0.).sqrt() - CHOIR[1];
+        ring.clamp(-AISLES_END - 0.1, EDGE)
+    };
+    for [a, e] in split([-44.6, 44.6], 1.8) {
+        let points = [
+            vec2(a, near(a)),
+            vec2(e, near(e)),
+            vec2(e, EDGE),
+            vec2(a, EDGE),
+        ];
+        m.face(points.map(|p| w.at(p.x, 0.015, p.y)), Vec3::Y, points);
+        panel(m, w, [a, e], [GROUND, 0.015], EDGE, 2.);
+    }
+    for side in [-1., 1.] {
+        let run = [-AISLES_END - 0.1, EDGE];
+        cheek(m, w, side * 44.6, [GROUND, 0.015], run, side);
+    }
+    m.brush(WARM);
 }
 
 fn transept(b: &mut Works, side: f32) {
