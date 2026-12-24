@@ -724,7 +724,8 @@ pub(super) fn build_tallage(
             Name::new("Pawnshop lamp"),
             PointLight {
                 color: Color::srgb(1.0, 0.66, 0.32),
-                intensity: 350_000.0,
+                // Seen at daylight exposure. The rooms get little else in the evening.
+                intensity: 1_500_000.0,
                 range: 9.0,
                 radius: 0.12,
                 shadow_maps_enabled: false,

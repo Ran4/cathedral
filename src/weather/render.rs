@@ -629,6 +629,7 @@ pub(super) fn compose_environment(
     clear_color: Option<ResMut<ClearColor>>,
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
+    mut room: Local<Option<(Vec3, f32)>>,
 ) -> Sky {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
@@ -691,6 +692,19 @@ pub(super) fn compose_environment(
         }
     }
 
+    let eye = cameras.iter().next().map(|(_, at, ..)| at.translation());
+    let indoors = eye.map_or(0.0, |eye| {
+        let inside = f32::from(cover.is_indoors(eye));
+        let share = match *room {
+            Some((last, share)) if last.distance(eye) < SET_DOWN_M => {
+                let step = time.delta_secs() / TO_COME_IN_SECONDS;
+                share + (inside - share).clamp(-step, step)
+            }
+            _ => inside,
+        };
+        *room = Some((eye, share));
+        smoothstep(share)
+    });
     if let Some(mut ambient) = ambient {
         let day_fill = NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * lit.sqrt();
         // Cloud cools and weakens daylight, but never lifts the night floor.
@@ -703,7 +717,7 @@ pub(super) fn compose_environment(
         );
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
-        let shade = shade_light(fraction, lit, sun) / ambient.brightness;
+        let shade = shade_light(fraction, lit, sun, indoors) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
@@ -847,21 +861,39 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// What lights the shade beside the sky, in candela per square metre: by day what sunlit
 /// walls and streets throw back into it, warm, and in the dark what an eye makes out that
 /// has grown used to it. The camera stays at daylight exposure, where a street under the
-/// evening sky is as black as a cellar and its stairs are not seen.
+/// evening sky is as black as a cellar and its stairs are not seen. In between the sky
+/// still glows, and as no moon is up yet its glow has to do for one.
 const DAY_SHADE: f32 = 6_400.0;
+const DUSK_SHADE: f32 = 8_000.0;
 const NIGHT_SHADE: f32 = 5_000.0;
-/// The colours of the two. The luminance of each is one.
+/// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
+/// would shine blue. By day it is as light as the street in the shade.
+const INDOORS: f32 = 0.25;
+/// It goes down as slowly as this when one comes in, and at once for who is set down that
+/// far away between two frames.
+const TO_COME_IN_SECONDS: f32 = 1.5;
+const SET_DOWN_M: f32 = 5.0;
+/// The colour of the light of the day and that of the dark. The luminance of each is one.
 const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
 
+/// How much there is of the dusk. It comes as the sun leaves the streets and outlasts it,
+/// until the moon has come up. The dawn is there before the moon goes.
+fn dusk(hour: f32) -> f32 {
+    let gone = |from: f32, to: f32| smoothstep((hour - from) / (to - from));
+    gone(3.75, 5.25) - gone(6.0, 8.0) + gone(17.0, 19.0) - gone(20.75, 22.0)
+}
+
 /// The one gives way to the other as the sun goes down or the clouds close, so that the
 /// shade never grows darker than by night. Under the clouds of the day it is grey.
-fn shade_light(fraction: f32, lit: f32, sun: f32) -> LinearRgba {
+fn shade_light(fraction: f32, lit: f32, sun: f32, indoors: f32) -> LinearRgba {
     let up = |hour: f32| solar_direction(hour / 24.0).y;
     let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
     let day = high * sun;
     let sight = DARK_SIGHT.mix(&LinearRgba::WHITE, lit);
-    THROWN_BACK * (DAY_SHADE * day) + sight * (NIGHT_SHADE * (1.0 - day))
+    let sky = NIGHT_SHADE + (DUSK_SHADE - NIGHT_SHADE) * dusk(fraction * 24.0);
+    let left = 1.0 - (1.0 - INDOORS) * indoors * (1.0 - lit);
+    THROWN_BACK * (DAY_SHADE * day) + sight * (sky * left * (1.0 - day))
 }
 
 fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {

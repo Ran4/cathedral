@@ -3809,7 +3809,8 @@ fn build_stone_house(
         Name::new("Stone House keeper's lamp glow"),
         PointLight {
             color: Color::srgb(1.0, 0.66, 0.32),
-            intensity: 26_000.0,
+            // Seen at daylight exposure. The sky lights little of the room at night.
+            intensity: 1_200_000.0,
             range: 13.0,
             radius: 0.12,
             shadow_maps_enabled: false,
