@@ -14,12 +14,13 @@ use bevy::prelude::*;
 use crate::ground::Land;
 
 /// Lamp glow reaches this far; well under the chandelier's 23 m so the light
-/// budget stays sane with four posts to a square.
-const LAMP_LIGHT_RANGE_M: f32 = 18.0;
-/// A burning wick behind horn panes — deliberately dimmer than the cathedral's
-/// chandeliers (55 k): the squares should read as pools of warmth in a dark
-/// city, not floodlit.
-const LAMP_LIGHT_INTENSITY: f32 = 30_000.0;
+/// budget stays sane with four posts to a square, and hardly to the far side of
+/// a house: no wall holds it back.
+const LAMP_LIGHT_RANGE_M: f32 = 10.0;
+/// A burning wick behind horn panes, seen at daylight exposure: from three metres up it
+/// takes this much to lay a pool of warmth four metres wide on the paving. The squares
+/// stay dark between the posts.
+const LAMP_LIGHT_INTENSITY: f32 = 2_500_000.0;
 
 /// The projected lamp set, written by the bridge drain and consumed by
 /// [`sync_lamp_props`]. `revision` bumps per received message so the sync does

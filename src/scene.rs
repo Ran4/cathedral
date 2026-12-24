@@ -190,9 +190,8 @@ fn build_cathedral(
     weather_rose: Option<ResMut<WeatherRoseWindow>>,
     trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
-    // Modest flat fill: the atmosphere environment map carries most sky light,
-    // and SSAO needs crevices it can actually darken — a strong constant term
-    // (this was 300 lux pre-SSAO) fills every reveal and alley mouth back in.
+    // Modest flat fill until the weather sets it, with the light of the shade in its
+    // colour: `weather::render::compose_environment`.
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.58, 0.66, 0.72),
         brightness: 110.0,
