@@ -789,6 +789,9 @@ pub(super) fn compose_environment(
         } else {
             *transform = Transform::from_translation(sky.sun * 500.0)
                 .looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y);
+            // The lamp aims at the city, and its disc stands four degrees beside the sun that it
+            // was set out by. The glow goes round the disc.
+            sky.sun = transform.back().as_vec3();
             light.illuminance = lux::RAW_SUNLIGHT * lit * direct_light_transmission(cloud, storm);
             light.color = Color::srgb(1.0 - 0.18 * cloud, 1.0 - 0.12 * cloud, 1.0 - 0.03 * cloud);
             if open < 1.0 {
