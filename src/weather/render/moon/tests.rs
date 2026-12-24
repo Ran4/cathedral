@@ -1,5 +1,5 @@
 use super::{
-    super::{DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
+    super::{CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
     *,
 };
 use crate::{
@@ -351,11 +351,17 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             );
             let sky = app.world().resource::<GlobalAmbientLight>().brightness;
             assert!(sky <= 110.0, "others read this as the sky, {hour}: {sky}");
-            assert!(level < 1.02 * DUSK_SHADE, "{name} {hour}: {level}");
-            // The clouds do not light the streets of the day.
             let day = (8.0..=17.0).contains(&hour);
-            assert!(!day || level < 1.05 * DAY_SHADE, "{name} {hour}: {level}");
-            if name == "clear" {
+            if name == "overcast" {
+                // The clouds light the streets of the day, from every side: with no sun it is
+                // still far from night. They add nothing to the evening.
+                assert!(!day || level > 2.0 * NIGHT_SHADE, "{hour}: {level}");
+                assert!(level < 1.05 * CLOUD_SHADE, "{hour}: {level}");
+                let evening = !(5.0..20.0).contains(&hour);
+                assert!(!evening || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+            } else {
+                assert!(level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+                assert!(!day || level < 1.05 * DAY_SHADE, "{hour}: {level}");
                 // It never comes or goes at one stroke.
                 let change = level / last;
                 let slow = (0.85..1.15).contains(&change);
@@ -378,7 +384,7 @@ fn the_dusk_is_no_darker_than_the_night_after_it() {
     let street = |hour: f64| {
         let clock = clock(2, hour);
         let lit = ((clock.brightness - 0.05) / 0.95) as f32;
-        let shade = shade_light(clock.fraction as f32, lit, lit, 0.0).luminance();
+        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, 0.0).luminance();
         let moon = Moon::at(clock, &sky).map_or(0.0, |moon| {
             FULL_MOON_LUX * moon.strength * moon.direction.y / std::f32::consts::PI
         });
@@ -458,6 +464,15 @@ fn the_light_of_the_night_stays_in_the_street() {
     app.insert_resource(clock(17, 12.0));
     let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
     assert!(alike(inside, outside), "{inside} {outside}");
+    // But the clouds do not shine through its roof.
+    let [inside, outside] = [1.0, 0.0].map(|indoors| {
+        let sun = 0.19;
+        shade_light(0.5, 1.0, sun, 1.0, indoors).luminance()
+    });
+    assert!(
+        inside > NIGHT_SHADE && inside < 0.6 * outside,
+        "{inside} {outside}"
+    );
 }
 
 #[test]
