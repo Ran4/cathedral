@@ -3,23 +3,25 @@
 
 use crate::city::{
     cathedral::carve::{self, Carving, Span, Wall, lathe, limb, split},
-    ilvane::stone::{ASHLAR_M, RUBBLE_M, Slope, TIMBER_M, beam, chance},
+    ilvane::stone::{ASHLAR_M, RUBBLE_M, Slope, beam, chance},
 };
 use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
+/// The picture of old oak is as wide as this.
+const OAK_M: f32 = 2.;
 const LIME_M: f32 = 4.;
 const CLOTH_M: f32 = 2.2;
 
 /// Tarred oak, new oak where one has been replaced, and wood that only the sun has seen.
-pub(super) const TARRED: [f32; 3] = [1.02, 1.04, 1.12];
-pub(super) const OAK: [f32; 3] = [1.75, 1.72, 1.70];
-pub(super) const GREY: [f32; 3] = [2.30, 2.45, 2.75];
+pub(super) const TARRED: [f32; 3] = [0.50, 0.49, 0.50];
+pub(super) const OAK: [f32; 3] = [1.02, 0.98, 0.94];
+pub(super) const GREY: [f32; 3] = [1.20, 1.22, 1.26];
 /// Lime that is not very white any more.
-pub(super) const DAUB: [f32; 3] = [0.92, 0.92, 0.98];
+pub(super) const DAUB: [f32; 3] = [1.24, 1.25, 1.32];
 pub(super) const ROPE: [f32; 3] = [0.235, 0.175, 0.095];
 const WICKER: [f32; 3] = [0.215, 0.150, 0.078];
 
@@ -40,7 +42,7 @@ impl Works {
         Self {
             stone: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
-            wood: Carving::new(TIMBER_M),
+            wood: Carving::new(OAK_M),
             lime: Carving::new(LIME_M),
             iron: Carving::new(1.),
             cloth: Carving::new(CLOTH_M),
@@ -258,8 +260,15 @@ pub(super) fn rope(m: &mut Carving, [a, z]: [Vec3; 2], sag: f32, thick: f32) {
 }
 
 /// An old sail made fast along its two long edges, from `high` to `low`. It hangs in a belly
-/// between them, and has been mended with what there was.
-pub(super) fn sail(m: &mut Carving, high: [Vec3; 2], low: [Vec3; 2], sag: f32, seed: usize) {
+/// between them, and has been mended with what there was. The lower edge is tied to a boom
+/// `ties[0]` from its end and again every `ties[1]`.
+pub(super) fn sail(
+    m: &mut Carving,
+    [high, low]: [[Vec3; 2]; 2],
+    ties: Span,
+    sag: f32,
+    seed: usize,
+) {
     let long = high[0].distance(high[1]);
     let deep = high[0].distance(low[0]);
     let (n, rows) = ((long / 0.45).ceil() as usize, (deep / 0.45).ceil() as usize);
@@ -269,9 +278,10 @@ pub(super) fn sail(m: &mut Carving, high: [Vec3; 2], low: [Vec3; 2], sag: f32, s
         let over = high[0].lerp(high[1], s);
         let under = low[0].lerp(low[1], s);
         let belly = sag * (t * (1. - t) * 4.) * (0.55 + 0.45 * (s * (1. - s) * 4.));
-        // Between the places where it is tied the edge hangs a little.
-        let slack = 0.07 * (TAU * s * (long / 1.1).round()).cos().max(-0.6) * t * t;
-        over.lerp(under, t) - Vec3::Y * (belly - slack)
+        // Between the booms the edge hangs a little.
+        let free = (PI * (s * long - ties[0]) / ties[1]).sin();
+        let slack = 0.13 * free * free * t;
+        over.lerp(under, t) - Vec3::Y * (belly + slack)
     };
     for i in 0..n {
         for k in 0..rows {

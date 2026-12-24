@@ -92,10 +92,7 @@ const SIDES: [(f32, [Bay; 6]); 2] = [
                 brace: true,
                 ..DAUBED
             },
-            Bay {
-                hole: [0.75, 5.35, 1.35, 6.05],
-                ..BOARDS
-            },
+            DAUBED,
             Bay {
                 hole: [1.2, 5.25, 1.85, 6.1],
                 ..BOARDS
@@ -431,7 +428,7 @@ fn roof(b: &mut Works) {
             sag: 0.15,
             seed: 151 + i,
         };
-        m.brush([2.05, 2.02, 1.95]);
+        m.brush([0.92, 0.88, 0.82]);
         shingled(m, &slope, 153 + 40 * i);
         // The board that hides their feet.
         m.brush(TARRED);
@@ -543,11 +540,11 @@ fn pier(b: &mut Works) {
         } else {
             TARRED
         });
-        let low = at(x * 0.32, 2.5, PIER_S - PIER_HALF);
+        let low = at(x * 0.27, 2.45, PIER_S - PIER_HALF + 0.05);
         beam(
             m,
-            [low, at(x, 3.6, PIER_S - 3.)],
-            [0.1, 0.11],
+            [low, at(x, 3.6, PIER_S - 2.7)],
+            [0.14, 0.15],
             Vec3::X,
             175 + i,
         );
@@ -561,8 +558,8 @@ fn pier(b: &mut Works) {
         );
         beam(
             m,
-            [at(x, 2.35, 0.1), at(x, 3.6, 2.5)],
-            [0.1, 0.11],
+            [at(x, 2.5, 0.08), at(x, 3.6, 2.2)],
+            [0.13, 0.15],
             Vec3::X,
             179 + i,
         );
@@ -727,8 +724,8 @@ fn sails(b: &mut Works) {
         } else {
             [0.66, 0.78, 1.26]
         });
-        sail(&mut b.cloth, high, low, 0.16, 233);
-        rope(&mut b.plain, low, 0.05, 0.013);
+        let ties = [0.45, BOOMS[1] - BOOMS[0]];
+        sail(&mut b.cloth, [high, low], ties, 0.16, 233);
     }
 }
 
