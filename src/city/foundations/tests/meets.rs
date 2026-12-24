@@ -56,11 +56,16 @@ pub(super) fn follow(lot: &Lot, seat: &Seat, street: &StreetSurface) -> Result<G
         }
 
         let mut stations = Vec::new();
+        let mut passed = 0;
         for (&id, &corner) in chain.corners.iter().zip(&corners) {
             let p = xz(corner);
-            let place = p.map(f64::to_bits);
-            let other = corners_at.insert(place, id);
-            if (side(a, b, p) / len(way)).abs() > ON_THE_WALL_M || other.is_some_and(|i| i != id) {
+            if passed + 2 < line.xz.len() && p == delivered(line.xz[passed + 1]) {
+                passed += 1;
+            }
+            let [from, to] = [line.xz[passed], line.xz[passed + 1]];
+            let aside = side(from, to, p).abs() / len(sub(to, from));
+            let other = corners_at.insert(p.map(f64::to_bits), id);
+            if aside > ON_THE_WALL_M || other.is_some_and(|i| i != id) {
                 return Err(open(p));
             }
             stations.push([dot(sub(p, a), way) / len(way), f64::from(corner[1])]);
