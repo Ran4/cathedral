@@ -1,12 +1,13 @@
 //! The market as seen from the street. These displays are static scenery.
 //! Those of the Wickmarket are drawn by `wickmarket.rs`.
+//! `scripts/tally/market.py` makes the fruit, the cheeses and the wax.
 //! In particular the baker's pitch and her stock belong to the simulation.
 
 use std::{collections::BTreeMap, f32::consts::TAU};
 
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 
-use super::{CityMaterials, MeshData, add_oriented_box, spawn_mesh_named, stable_hash};
+use super::{CityMaterials, MeshData, add_oriented_box, pack, spawn_mesh_named, stable_hash};
 
 pub(crate) mod bread_awning;
 
@@ -18,6 +19,23 @@ const POST_Z: f32 = 1.22;
 const POST_HEIGHT: f32 = 2.80;
 const EAVE: f32 = 2.69;
 const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
+
+static PACK: &[u8] = include_bytes!("../../assets/places/market.bin");
+/// How many times lighter the colours are in the pack, which has them in steps of 1/64.
+const LIGHTER: f32 = 5.0;
+
+/// The goods called `name` in the pack.
+fn laid(name: &str) -> MeshData {
+    let pack = pack::read(PACK, b"MARKET01", "market.bin");
+    let batch = pack.batches.into_iter().find(|batch| batch.name == name);
+    let mut mesh = batch.expect("a kind of goods").mesh;
+    for [r, g, b, _] in &mut mesh.colors {
+        for part in [r, g, b] {
+            *part /= LIGHTER;
+        }
+    }
+    mesh
+}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Goods {
@@ -88,7 +106,7 @@ impl StallMeshes {
         use Goods::*;
         Self {
             frame: meshes.add(frame().into_mesh()),
-            cloth: [[0.83, 0.21, 0.18], [0.36, 0.68, 0.86], [1.1, 0.74, 0.31]]
+            cloth: [[0.46, 0.20, 0.17], [0.33, 0.43, 0.42], [0.56, 0.47, 0.37]]
                 .map(|dye| meshes.add(canopy(dye).into_mesh())),
             goods: [Wax, Apples, Provisions, Herring, Eels]
                 .map(|kind| (kind, meshes.add(wares(kind).into_mesh())))
@@ -160,7 +178,7 @@ fn frame() -> MeshData {
     for side in [-1.0, 1.0] {
         let post = POST_X * side;
         let leg = 1.68 * side;
-        wood.set_brush([2.35, 2.10, 1.80]);
+        wood.set_brush([2.20, 2.05, 1.85]);
         for end in [-1.0, 1.0] {
             block(
                 &mut wood,
@@ -195,7 +213,7 @@ fn frame() -> MeshData {
     for i in 0..8 {
         // Scrubbed planks catch more light than the weathered uprights.
         let tint = 3.8 + (i * 3 % 5) as f32 * 0.32;
-        wood.set_brush([tint, tint * 0.88, tint * 0.73]);
+        wood.set_brush([tint * 0.95, tint * 0.88, tint * 0.79]);
         block(
             &mut wood,
             Vec3::new(0.0, BOARD - 0.04, (i as f32 - 3.5) * 0.27),
@@ -251,8 +269,14 @@ fn canopy(dye: [f32; 3]) -> MeshData {
 
 fn wares(kind: Goods) -> MeshData {
     use Goods::*;
+    match kind {
+        Wax => return laid("wax"),
+        Apples => return laid("apples"),
+        Provisions => return laid("provis"),
+        Herring | Eels => {}
+    }
     let mut mesh = MeshData::default();
-    if matches!(kind, Wax | Eels) {
+    if kind == Eels {
         mesh.set_brush([0.24, 0.13, 0.048]);
         block(
             &mut mesh,
@@ -260,28 +284,9 @@ fn wares(kind: Goods) -> MeshData {
             Vec3::new(POST_X * 2.0, 0.046, 0.046),
         );
     }
-    let (left, right) = (-1.04, 1.04);
-    match kind {
-        Provisions => {
-            combs(&mut mesh, left);
-            apples(&mut mesh, right);
-        }
-        Wax => {
-            for x in [left, right] {
-                combs(&mut mesh, x);
-                tapers(&mut mesh, x);
-            }
-        }
-        Apples => {
-            apples(&mut mesh, left);
-            apples(&mut mesh, right);
-        }
-        Herring | Eels => {
-            fish_boards(&mut mesh);
-            if kind == Eels {
-                eels(&mut mesh);
-            }
-        }
+    fish_boards(&mut mesh);
+    if kind == Eels {
+        eels(&mut mesh);
     }
     mesh
 }
@@ -324,122 +329,6 @@ fn loft(
                 let pb = Vec3::from_array(mesh.positions[b as usize]);
                 let cap = if i == 0 { [tip, pb, pa] } else { [tip, pa, pb] };
                 mesh.triangle(cap, [Vec2::ZERO; 3], false);
-            }
-        }
-    }
-}
-
-fn tapers(mesh: &mut MeshData, x: f32) {
-    for pair in 0..7 {
-        let hook = Vec3::new(x + (pair as f32 - 3.0) * 0.27, RAIL + 0.026, 0.0);
-        let wax = if pair % 3 == 0 {
-            [0.96, 0.63, 0.20]
-        } else {
-            [1.0, 0.88, 0.58]
-        };
-        for side in [-1.0, 1.0] {
-            // Dip a length of wick in pairs, then sling its middle over the rail.
-            let top = hook + Vec3::new(side * 0.055, -0.15, side * 0.028);
-            let length = 0.39 + 0.023 * (pair * 3 % 5) as f32;
-            mesh.set_brush([0.12, 0.064, 0.02]);
-            spar(mesh, hook, top, 0.012);
-            loft(
-                mesh,
-                &[
-                    (top - Vec3::Y * length, 0.041),
-                    (top - Vec3::Y * 0.026, 0.031),
-                    (top, 0.016),
-                ],
-                Vec3::X,
-                Vec3::NEG_Z,
-                8,
-                |_| wax,
-            );
-        }
-    }
-}
-
-fn combs(mesh: &mut MeshData, x: f32) {
-    // Thick cut combs, staggered like the cells on the two open faces.
-    for (i, (dx, dz)) in [(-0.49, -0.26), (0.0, 0.23), (0.52, -0.16)]
-        .into_iter()
-        .enumerate()
-    {
-        let base = Vec3::new(x + dx, BOARD, dz);
-        let rows = if i == 0 { 5 } else { 4 };
-        let height = 0.041 + rows as f32 * 0.0825;
-        mesh.set_brush([0.54, 0.195, 0.014]);
-        block(
-            mesh,
-            base + Vec3::Y * (height * 0.5),
-            Vec3::new(0.70, height, 0.155),
-        );
-        for row in 0..rows {
-            let n = 7 - row % 2;
-            for col in 0..n {
-                let cell = base
-                    + Vec3::new(
-                        (col as f32 - (n - 1) as f32 * 0.5) * 0.0953,
-                        0.061 + row as f32 * 0.0825,
-                        0.0,
-                    );
-                let amber = 0.38 + 0.057 * ((col + 2 * row) % 4) as f32;
-                mesh.set_brush([1.0, amber, 0.033]);
-                for side in [-1.0, 1.0] {
-                    let center = cell + Vec3::Z * (side * 0.080);
-                    let corner = |k| {
-                        let (s, c) = (TAU * k as f32 / 6.0).sin_cos();
-                        center + Vec3::new(-s * side, c, 0.0) * 0.048
-                    };
-                    for k in 1..5 {
-                        mesh.triangle(
-                            [corner(0), corner(k), corner(k + 1)],
-                            [Vec2::ZERO; 3],
-                            false,
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn apples(mesh: &mut MeshData, x: f32) {
-    // Four offset courses. Each fruit above the bottom rests in the hollow
-    // left by four below it. Only exposed fruit needs a stalk.
-    for layer in 0..4 {
-        for row in 0..4 - layer {
-            for col in 0..8 - layer {
-                let center = Vec3::new(
-                    x + (col as f32 - (7 - layer) as f32 * 0.5) * 0.18,
-                    BOARD + 0.082 + layer as f32 * 0.113,
-                    (row as f32 - (3 - layer) as f32 * 0.5) * 0.18 + 0.15,
-                );
-                let pick = (layer + row * 3 + col * 7) % 11;
-                let skin = match pick {
-                    0 | 4 => [0.88, 0.28, 0.036],
-                    1 | 7 => [0.39, 0.47, 0.058],
-                    _ if x < 0.0 => [0.59, 0.55, 0.055],
-                    _ => [0.78, 0.042, 0.022],
-                };
-                let apple = [
-                    (-0.082, 0.032),
-                    (-0.045, 0.074),
-                    (0.018, 0.091),
-                    (0.069, 0.060),
-                    (0.079, 0.027),
-                ]
-                .map(|(h, r)| (center + Vec3::Y * h, r));
-                loft(mesh, &apple, Vec3::X, Vec3::NEG_Z, 8, |_| skin);
-                if row == 0 || row == 3 - layer || col == 0 || col == 7 - layer {
-                    mesh.set_brush([0.098, 0.049, 0.014]);
-                    spar(
-                        mesh,
-                        center + Vec3::Y * 0.07,
-                        center + Vec3::new(0.018, 0.115, 0.0),
-                        0.011,
-                    );
-                }
             }
         }
     }

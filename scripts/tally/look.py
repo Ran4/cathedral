@@ -3,7 +3,7 @@
     blender --background --threads 2 --python scripts/tally/look.py -- OUT lore west [--city terraces]
         [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
-`--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
+`--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
 and h in rows along X. The houses are boxes and the people are posts: only the place itself is as in
 the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
 pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
@@ -21,7 +21,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -57,6 +57,7 @@ VIEWS = {
     "lofts": ((-222.0, 52.0), (128.0, 22.0), 70),
     "corner": ((-226.0, 95.0), (-30.0, 12.0), 65),
     "over": ((-200.0, 30.0), (165.0, -18.0), 60, 34.0),
+    "stall": ((-217.4, 47.75), (180.0, -16.0), 62),
     # The rest of the Cut.
     "cut-lore": ((-215.5, -166.0), (180.0, 7.0), 50),
     "cut-back": ((-212.0, -4.0), (0.0, 6.0), 50),
@@ -306,6 +307,37 @@ def box(x, y, z, m, turn=0.0, about=(0, 0), tint=(1, 1, 1), tile=7.0):
     mesh("box", p, None, np.array(uv), np.ones_like(p) * tint, np.array(idx), m)
 
 
+def stable(text):
+    """As stable_hash in src/city/mod.rs."""
+    h = 2166136261
+    for c in text.encode():
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+# The goods and the dyes of the common stalls, as in market_stalls.rs.
+DYES = ((0.46, 0.20, 0.17), (0.33, 0.43, 0.42), (0.56, 0.47, 0.37))
+WARES = {}
+stock = ROOT / "assets/places/market.bin"
+if stock.exists():
+    data, at = stock.read_bytes(), 16
+    for _ in range(unpack_from("<I", data, 8)[0]):
+        name = take("S8", 1)[0].decode()
+        count, corners = take("<u4", 2)
+        p, n = take("<f4", count, 3).copy(), take("i1", count, 4)[:, :3] / 127
+        take("i1", count, 4)
+        WARES[name] = p, n, take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0, take("<u4", corners // 3, 3)
+goods = material("goods", (0.2, 0.2, 0.2), rough=0.62)
+
+
+def lay(ware, about, turn):
+    if ware is None:
+        return
+    (p, n, uv, c, i), a = ware, radians(turn)
+    spin = np.array([[cos(a), 0, sin(a)], [0, 1, 0], [-sin(a), 0, cos(a)]])
+    mesh("goods", p @ spin.T + (about[0] - PLACE[0], float(ground(*about)) - BASE, about[1] - PLACE[1]), n @ spin.T, uv, c, i, goods)
+
+
 # What the city has here already: the balance, the stone, the stalls, the posts and the lamps.
 GONE = ("tallage_fixture_01", "tallage_fixture_07")
 for f in plan["fixtures"]:
@@ -317,9 +349,10 @@ for f in plan["fixtures"]:
     elif f["kind"] == "stall":
         for x in (-2.3, 2.3):
             for z in (-1.2, 1.2):
-                box((x - 0.06, x + 0.06), (0, 2.5), (z - 0.06, z + 0.06), city["timber"], f["angle_deg"], at_)
-        box((-2.2, 2.2), (0.8, 0.95), (-0.8, 0.8), city["timber"], f["angle_deg"], at_)
-        box((-2.5, 2.5), (2.5, 2.56), (-1.4, 1.4), city["canvas"], f["angle_deg"], at_, tint=(0.75, 0.45, 0.2))
+                box((x - 0.06, x + 0.06), (0, 2.8), (z - 0.06, z + 0.06), city["timber"], f["angle_deg"], at_, tint=(2.2, 2.05, 1.85))
+        box((-2.22, 2.22), (0.94, 1.02), (-1.08, 1.08), city["timber"], f["angle_deg"], at_, tint=(4.2, 3.9, 3.5))
+        box((-2.48, 2.48), (2.5, 2.52), (-1.37, 1.37), city["canvas"], f["angle_deg"], at_, tint=DYES[(stable(f["id"]) >> 16) % 3])
+        lay(WARES.get(OPT["ware"]), at_, f["angle_deg"])
 for x in (-218.5, -208.5):
     for z in (22.4, 64.5, 82.5, 106.0):
         box((-0.21, 0.21), (0, 0.87), (-0.21, 0.21), city["limestone"], about=(x, z))
