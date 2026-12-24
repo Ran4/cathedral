@@ -331,15 +331,19 @@ def sack(k, f, r, h, base=LINEN, seed=3):
     grid = []
     for i in range(rings + 1):
         t = i / rings
-        if t < 0.72:
-            fat = 1.0 - 0.10 * abs(t - 0.35)
-        elif t < 0.92:
-            fat = max(0.16, 1 - ((t - 0.72) / 0.2) ** 1.4 * 0.84)
+        # It sags at the foot, draws in slowly under the cord, and the mouth stands out like a frill.
+        if t < 0.5:
+            fat = 1.06 - 0.5 * (t - 0.22) ** 2 - (0.12 if i == 0 else 0)
+        elif t < 0.86:
+            fat = 1.02 - 0.76 * ((t - 0.5) / 0.36) ** 1.3
         else:
-            fat = 0.16 + (t - 0.92) * 2.2
-        ring = [(r * fat * cos(a), h * t, r * 0.86 * fat * sin(a)) for a in (2 * pi * j / n for j in range(n))]
-        bump = [1 + 0.09 * float(noise([(x * 5, y * 4, z * 5)], seed)[0]) for x, y, z in ring]
-        grid.append([f.at(x * b, y, z * b) for (x, y, z), b in zip(ring, bump)])
+            fat = 0.26 + (t - 0.86) * 2.1
+        folds = 0.16 * min(max((t - 0.4) / 0.4, 0), 1)
+        ring = [(r * fat * cos(a), h * t, r * 0.84 * fat * sin(a)) for a in (2 * pi * j / n for j in range(n))]
+        bump = [1 + folds * (-1) ** j + 0.20 * float(noise([(x * 5, y * 4, z * 5)], seed)[0]) for j, (x, y, z) in enumerate(ring)]
+        lean = r * 0.45 * t**2.5
+        way = 2.4 * seed
+        grid.append([f.at(x * b + lean * cos(way), y, z * b + lean * sin(way)) for (x, y, z), b in zip(ring, bump)])
     mid = f.at(0, h * 0.4, 0)
     for i in range(rings):
         for j in range(n):
@@ -352,7 +356,8 @@ def sack(k, f, r, h, base=LINEN, seed=3):
             way = way if way @ c > 0 else -way
             k.sack.face(q, way, [(j * 0.15, -i * h / rings), (j * 0.15 + 0.15, -i * h / rings), (j * 0.15 + 0.15, -(i + 1) * h / rings), (j * 0.15, -(i + 1) * h / rings)],
                         [unit(unit(p - mid) * 0.5 + unit(way)) for p in q])
-    k.lashing(f.at(0, h * 0.92, 0), UP, r * 0.2, 0.04)
+    neck = r * 0.45 * 0.86**2.5
+    k.lashing(f.at(neck * cos(2.4 * seed), h * 0.86, neck * sin(2.4 * seed)), UP, r * 0.33, 0.045)
 
 
 def crate(k, f, size, base=OLD, lid=True, irons=True):
@@ -581,7 +586,12 @@ def loft(k, m, f, rings, n=12, base=(1, 1, 1), tone=None, caps=True, parts=1, sw
             c = [(i, j), (i, t), (i + 1, t), (i + 1, j)]
             nn = [normals[a] for a in c]
             u = (j / n * girth, (j + 1) / n * girth)
-            m.face([f.at(*grid[a]) for a in c], f.way(*sum(nn)), [(u[0], run[i]), (u[1], run[i]), (u[1], run[i + 1]), (u[0], run[i + 1])],
+            uv = [(u[0], run[i]), (u[1], run[i]), (u[1], run[i + 1]), (u[0], run[i + 1])]
+            axis = unit(rows[i, 5:])
+            if abs(unit(sum(nn)) @ axis) > 0.6 and abs(axis[1]) < 0.5:
+                # Where it closes behind, the hair hangs straight down.
+                uv = [(grid[a][0], -grid[a][1]) for a in c]
+            m.face([f.at(*grid[a]) for a in c], f.way(*sum(nn)), uv,
                    [f.way(*v) for v in nn], [shade(grid[a]) for a in c])
     if caps:
         for ring, row, s in ((grid[0], rows[0], -1), (grid[-1], rows[-1], 1)):

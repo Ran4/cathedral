@@ -570,7 +570,7 @@ class Mason:
             for y0, y1 in zip(spread_down(legs), spread_down(legs)[1:]):
                 x0, x1 = arch.at(pi * (1 - e), r[0])[0], arch.at(pi * (1 - e), r[1])[0]
                 parts.append(([(x0, arch.y - y0), (x1, arch.y - y0), (x1, arch.y - y1), (x0, arch.y - y1)], None))
-        for ring, _ in parts:
+        for at, (ring, _) in enumerate(parts):
             k.tint(m, base, spread)
             out = d[1] + k.r.uniform(-uneven, uneven)
             mid = np.mean(ring, axis=0)
@@ -585,6 +585,9 @@ class Mason:
                 way = way if way @ ((a + b) / 2 - mid) > 0 else -way
                 long = np.linalg.norm(edge)
                 m.face([s.at(*a, out - c), s.at(*b, out - c), s.at(*fb, out), s.at(*fa, out)], s.way(way[0], way[1], long), [(0, 0), (long, 0), (long, -c), (0, -c)])
+                if at < n and i % 2 == 0:
+                    # The next stone stands against this side.
+                    continue
                 m.face([s.at(*a, d[0]), s.at(*b, d[0]), s.at(*b, out - c), s.at(*a, out - c)], s.way(way[0], way[1], 0), [(0, 0), (long, 0), (long, d[0] - out), (0, d[0] - out)])
 
     def barrel(self, m, s, arch, d, n=24, grow=0.0, base=(1, 1, 1), seed=8, step=0.9):
@@ -610,7 +613,7 @@ class Mason:
             w = long[i % 2] * k.r.uniform(0.9, 1.1)
             e = long[(i + 1) % 2]
             x = tuple(sorted((u - way * d, u + way * w)))
-            k.block(s.frame(0, 0, 0), x, (at + 0.004, at + h - 0.004), (-e, d), base, 0.014, spread=0.14)
+            k.block(s.frame(0, 0, 0), x, (at + 0.004, at + h - 0.004), (-e, d), base, 0.014, spread=0.14, skip="b")
             at += h
             i += 1
 

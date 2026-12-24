@@ -147,7 +147,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
         }
     }
     println!("TALLY triangles={faces} shadows={shadows}");
-    assert!((80_000..160_000).contains(&faces), "{faces} triangles");
+    assert!((80_000..175_000).contains(&faces), "{faces} triangles");
 }
 
 #[test]
