@@ -196,7 +196,7 @@ def bench(k):
         k.basket(b.on(x, 0.0, z - 0.1), 0.26, 0.36, full="rope" if x < 0 else "wax")
     # The fire is so near the street that its light falls on everybody who comes in.
     fire = at(-21.5, 274.95, 90)
-    k.hearth(fire, 1.2, 1.02, 0.66, 0.46, WAX * 1.05, base=STONE * 0.42, strong=2.6)
+    k.hearth(fire, 1.2, 1.02, 0.66, 0.46, WAX * 1.05, base=STONE * 0.42, strong=1.0)  # People pass within an arm of it.
     # Under the gate, iron hooks with the finished ware.
     bar = [at(-20.86, 278.6, y=2.42), at(-20.86, 283.5, y=2.42)]
     k.pole(bar[0].o, bar[1].o, 0.018, IRON, k.iron, 6, 1.0)
