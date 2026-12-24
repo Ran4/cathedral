@@ -9,6 +9,8 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+#[cfg(test)]
+mod carved;
 pub(crate) mod cathedral;
 mod cats;
 mod crew;
@@ -9274,11 +9276,7 @@ mod tests {
     #[test]
     fn the_cut_collides_exactly_the_riser_and_the_bollards() {
         let collision = built_collision_world();
-        let built: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|point| [point.x, point.y]).collect())
-            .collect();
+        let built = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let committed: serde_json::Value =
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .expect("the committed collision export parses");
@@ -10676,7 +10674,8 @@ mod tests {
     /// towers, gatehouses, buildings, fixtures, bridge piers, the ropewalk). The
     /// navigation bake subtracts these, so the walkable surface is the true
     /// complement of the collision world. Overhead structures (the bridges, the
-    /// malt-house) are absent because their collider starts above head height.
+    /// malt-house) are absent because their collider starts above head height. A
+    /// house in `carved::CARVED` is written whole.
     ///
     /// Run when scene collision changes:
     ///   cargo test export_collision_footprints -- --ignored --nocapture
@@ -10686,11 +10685,7 @@ mod tests {
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
         let collision = built_collision_world();
-        let footprints: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|p| [p.x, p.y]).collect())
-            .collect();
+        let footprints = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let doc = serde_json::json!({
             "walk_band": [WALK_BAND_LO, WALK_BAND_HI],
             "note": "XZ footprints of colliders overlapping the standing player's \
