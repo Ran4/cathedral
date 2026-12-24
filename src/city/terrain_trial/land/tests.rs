@@ -254,6 +254,15 @@ fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
             .iter()
             .all(|&[x, _, z]| (out(x, z) - 0.1).abs() < 1e-5)
     );
+    // The pattern goes twice as fast over that edge as over the court.
+    for (&[x, y, z], &uv) in court.positions.iter().zip(&court.uvs) {
+        if y < SOIL_M {
+            let at = Vec2::new(x, z);
+            let edge = at.clamp(Vec2::ZERO, Vec2::new(4., 3.));
+            let pattern = Vec2::from_array(uv) * city::FLOOR_TEXTURE_SPAN_METERS;
+            assert!(pattern.distance(edge + (at - edge) * 2.) < 1e-4, "{at}");
+        }
+    }
 
     // All round the end of a street, which has twelve corners, there is no crack.
     let mut end = MeshData::default();
@@ -435,16 +444,47 @@ fn two_pavings_never_share_their_ground() {
     assert!(before[0] > 4_000 && before[1] > 2_500, "{before:?}");
     let sites = &within(&squares, 0.001) | &within(&yards, 0.001);
     let roads = &within(&cobbles, 0.001) | &within(&cut, 0.001);
+    // The level city keeps them as they are, but one lies over the other. A drop of water
+    // lies four millimetres over both.
+    let [mut streets, mut sand] = [&cobbles, &cut].map(MeshData::clone);
+    level_roads(&mut streets, &mut sand);
+    let [low, high] = [&streets, &sand].map(|layer| {
+        let heights = layer.positions.iter().map(|p| p[1]);
+        heights.fold(f32::MIN, f32::max)
+    });
+    assert!((0.001..0.003).contains(&(high - low)), "{low} {high}");
+    // The sand beside a laid kerb, where the flags are.
+    let beside = |cut: &MeshData| {
+        let points = within(cut, 0.001).into_iter();
+        let points = points.map(|p| p.map(|n| (f64::from(n) + 0.137) * STEP_M));
+        let beside = points.filter(|[x, z]| {
+            let mut laid = city::CUT_LAID_REACHES.into_iter();
+            (x - f64::from(CUT_CENTRE_X)).abs() > f64::from(CUT_KERB_OFFSET_M)
+                && laid.any(|(from, to)| (f64::from(from)..f64::from(to)).contains(z))
+        });
+        beside.count()
+    };
+    let sandy = beside(&cut);
 
     trim(&mut squares, &yards, span);
-    part_roads(&mut cobbles, &mut cut, span);
-    let after = [shared(&squares, &yards), shared(&cobbles, &cut)];
-    eprintln!("M2_LAYERS points before={before:?} after={after:?}");
-    assert_eq!(after, [0; 2]);
-    // Every paved place is still paved.
+    let banks = part_roads(&mut cobbles, &mut cut, span);
+    let after = [
+        shared(&squares, &yards),
+        shared(&cobbles, &cut),
+        shared(&cobbles, &banks),
+        shared(&cut, &banks),
+    ];
+    let sandy = [sandy, beside(&cut)];
+    eprintln!("M2_LAYERS points before={before:?} after={after:?} sand beside a kerb={sandy:?}");
+    assert_eq!(after, [0; 4]);
+    assert!(sandy[0] > 20_000 && sandy[1] == 0, "{sandy:?}");
+    let boards = frames(span);
+    assert_eq!(shared(&banks, &boards) + shared(&cut, &boards), 0);
+    // Every paved place is still paved, or has a cellar hatch.
     let left = |a: &MeshData, b: &MeshData| &within(a, -0.001) | &within(b, -0.001);
     assert_eq!(sites.difference(&left(&squares, &yards)).count(), 0);
-    assert_eq!(roads.difference(&left(&cobbles, &cut)).count(), 0);
+    let streets = &left(&cobbles, &cut) | &left(&banks, &boards);
+    assert_eq!(roads.difference(&streets).count(), 0);
 
     // Below the River Cartway, round the end of the Cut and on Maren's Green.
     let paved = |layer: &MeshData, at: Point| {
@@ -453,6 +493,8 @@ fn two_pavings_never_share_their_ground() {
     assert!(paved(&cobbles, [-221., -87.5]) && !paved(&cut, [-221., -87.5]));
     assert!(paved(&cut, [-213.5, -87.5]) && !paved(&cobbles, [-213.5, -87.5]));
     assert!(paved(&cobbles, [-213.5, 327.]) && !paved(&cut, [-213.5, 327.]));
+    assert!(paved(&banks, [-220., -92.5]) && !paved(&cut, [-220., -92.5]));
+    assert!(paved(&cut, [-206., -240.]) && !paved(&banks, [-206., -240.]));
     assert!(paved(&yards, [-186., -243.5]) && !paved(&squares, [-186., -243.5]));
 }
 
