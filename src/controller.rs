@@ -37,6 +37,7 @@ use bevy::{
 
 use crate::art_style::ArtStyle;
 use crate::map::MapState;
+use crate::opening;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
@@ -155,7 +156,13 @@ impl Plugin for ControllerPlugin {
             .add_systems(
                 RunFixedMainLoop,
                 (
-                    (collect_input, mouse_look, apply_teleports)
+                    (
+                        // The player stands still until the city is seen.
+                        (collect_input, mouse_look)
+                            .chain()
+                            .run_if(not(opening::is_up)),
+                        apply_teleports,
+                    )
                         .chain()
                         .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
                     interpolate_player.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),

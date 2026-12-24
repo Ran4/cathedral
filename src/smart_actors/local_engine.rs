@@ -75,6 +75,7 @@ use crate::{
     config::WeatherSettings,
     ground::{City, Ground},
     nav_overlay::streets,
+    opening::{Opening, is_up},
 };
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
@@ -885,10 +886,15 @@ const PLAYER_ID: &str = "player";
 /// — in frame N+1, exactly the latency the sidecar had.
 pub fn pump_local_engine(
     time: Res<Time>,
+    opening: Option<Res<Opening>>,
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::EnginePump);
+    if is_up(opening) && engine.engine.is_some() {
+        engine.stand_still(time.delta_secs_f64());
+        return;
+    }
     let started = std::time::Instant::now();
     engine.pump(time.elapsed_secs_f64());
     // The whole sim runs inside this call on the main thread; the same rolling
@@ -924,6 +930,12 @@ pub struct PumpTimer {
 }
 
 impl LocalEngine {
+    /// Let so much of the host's time pass by without the city: nobody moves in it behind
+    /// the opening picture, and no office comes. What is asked of it waits in the queue.
+    fn stand_still(&mut self, seconds: f64) {
+        self.time_offset -= seconds;
+    }
+
     /// One pump. `now` is monotonic seconds since app start; the sim reads no
     /// clock of its own.
     pub(super) fn pump(&mut self, elapsed: f64) {
@@ -2150,6 +2162,35 @@ mod tests {
             assert!(harness.engine.world().is_some());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The host's time runs on behind the opening picture, and the city's does not.
+    #[test]
+    fn the_clock_stands_still_until_the_city_is_seen() {
+        let mut harness = Harness::new();
+        harness.start();
+        let day = |harness: &mut Harness| {
+            let events = harness.step();
+            let clock = events.iter().rev().find_map(|event| match event {
+                BridgeEvent::Message(message) => match **message {
+                    EngineMessage::Clock {
+                        day, day_fraction, ..
+                    } => Some(day as f64 + day_fraction),
+                    _ => None,
+                },
+                _ => None,
+            });
+            clock.expect("a clock with every pump")
+        };
+        let [first, second] = [0; 2].map(|_| day(&mut harness));
+        for _ in 0..40 {
+            harness.now += 0.5;
+            harness.engine.stand_still(0.5);
+        }
+        let third = day(&mut harness);
+        assert!(second > first);
+        let [before, after] = [second - first, third - second];
+        assert!((after - before).abs() < 1e-9, "{before} {after}");
     }
 
     /// `CATHEDRAL_LOAD` with a slot of the other city opens a new world, and the player

@@ -54,6 +54,7 @@ use crate::{
     city::water::drips,
     config::WeatherSettings,
     ground::{City, Ground},
+    opening,
     weather::{WeatherLightning, WorldWeatherState},
 };
 
@@ -61,6 +62,7 @@ pub use area_debug::AreaDebugState;
 pub use chat::{ChatInputSet, ChatInputState};
 pub use clock::WorldClockState;
 pub use config_menu::ConfigMenuState;
+pub(crate) use hud::{ConnectionUiState, SmartActorHudState};
 pub use inventory_ui::InventoryUiState;
 pub use journal_ui::JournalUiState;
 pub use targeting::ActorFocus;
@@ -429,7 +431,7 @@ impl SmartActorsConfig {
 }
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum SmartActorSet {
+pub(crate) enum SmartActorSet {
     DrainBridge,
     ReconcileMirror,
     UpdateFocus,
@@ -1008,7 +1010,8 @@ impl Plugin for SmartActorsPlugin {
                         area_debug::update_actor_status_visibility,
                         actor_sheet::update_actor_sheet,
                         chat::update_chat_input_ui,
-                        hud::update_smart_actor_hud,
+                        // A word to the player keeps until it can be read.
+                        hud::update_smart_actor_hud.run_if(not(opening::is_dark)),
                     )
                         // The readers, in order, and again with no barrier
                         // between them: a sound effect is spawned already at its
@@ -3815,6 +3818,34 @@ mod tests {
             .query_filtered::<&model::ActorId, With<actors::ActorView>>()
             .iter(world)
             .any(|actor| actor.0 == id)
+    }
+
+    /// Neither the clock nor a word to the player passes behind the opening picture.
+    #[test]
+    fn nothing_begins_behind_the_opening_picture() {
+        let mut app = ready_fake_plugin_app();
+        let clock = |app: &App| {
+            let clock = app.world().resource::<clock::WorldClockState>();
+            (clock.day, clock.fraction)
+        };
+        app.insert_resource(opening::Opening::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<hud::SmartActorHudState>()
+            .toast_for("read me", 1);
+        let before = clock(&app);
+        for _ in 0..30 {
+            thread::sleep(Duration::from_millis(50));
+            app.update();
+        }
+        assert_eq!(clock(&app), before);
+        assert_eq!(toast(&app).as_deref(), Some("read me"));
+
+        app.insert_resource(opening::Opening::Gone);
+        update_until(&mut app, "the clock", |app| clock(app) > before);
+        update_until(&mut app, "the word to go", |app| {
+            toast(app).as_deref() != Some("read me")
+        });
     }
 
     /// R3 (D06, D08 Q5): save, keep playing, load — inside the running game.

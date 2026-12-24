@@ -16,6 +16,7 @@ use crate::{
     city::terrain_trial::{self as city, View},
     controller::{EYE_OFFSET, PlayerCamera, TeleportPlayer},
     materials::WindowGlassMaterial,
+    opening::Opening,
 };
 use bevy::{
     asset::LoadState,
@@ -279,7 +280,8 @@ impl Host {
     }
 
     fn open(&mut self, world: &mut World) -> usize {
-        if world.resource::<Time>().elapsed_secs() >= OPENING_SECONDS && textures(world) {
+        let seen = !world.resource::<Opening>().is_dark();
+        if seen && world.resource::<Time>().elapsed_secs() >= OPENING_SECONDS && textures(world) {
             eprintln!(
                 "M2_HOST {} opened after {:?}",
                 self.label,

@@ -1,0 +1,344 @@
+//! The dark picture that the game opens with.
+//!
+//! The programs that draw the city are built in the background, and the first run of a
+//! new version has none from before. A surface without its own is not drawn, but its
+//! depth already is, so the whole city stands there in the colour of the sky, and the
+//! game stutters. This picture hides that, until everything that a camera could see is
+//! built. It comes back for a moment when a load puts another city in place of this one.
+//!
+//! Behind it the sim does not move (`local_engine::pump_local_engine`) and the player
+//! stands still (`controller`), so the clock starts when the city is seen. The rest of
+//! the game goes on, for the sky and the fog need their first seconds.
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use bevy::{
+    camera::visibility::NoCpuCulling,
+    ecs::system::SystemParam,
+    light::AtmosphereEnvironmentMapLight,
+    pbr::{PreparedMaterial, RenderMaterialInstances},
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        erased_render_asset::ErasedRenderAssets,
+        render_resource::PipelineCache,
+        view::{ColorGrading, ColorGradingGlobal},
+    },
+    text::LetterSpacing,
+};
+
+use crate::{
+    controller::PlayerCamera,
+    fonts::CathedralFonts,
+    smart_actors::{ConnectionUiState, SmartActorHudState, SmartActorSet, saving::WorldLoaded},
+};
+
+/// Frames in a row with nothing left to wait for. The renderer asks for the programs of
+/// a picture that has just been read a few frames later.
+const QUIET_FRAMES: u32 = 12;
+/// A program that is never built must not keep the player out.
+const PATIENCE: Duration = Duration::from_secs(20);
+const FADE_SECONDS: f32 = 1.0;
+/// Stops of exposure that leave nothing of the brightest sky.
+const BLACK: f32 = -40.0;
+
+const GROUND: Color = Color::srgb(0.025, 0.03, 0.045);
+const TITLE: Color = Color::srgb(0.94, 0.92, 0.84);
+const GOLD: Color = Color::srgb(0.72, 0.58, 0.34);
+
+/// What the player sees of the picture. A world without this resource has none.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub enum Opening {
+    /// Nothing but the picture, for so long, and for so many quiet frames.
+    Dark {
+        waited: Duration,
+        quiet: u32,
+    },
+    /// The city shows through. This much of the time that it takes is left, from 1 to 0.
+    Fading(f32),
+    Gone,
+}
+
+impl Default for Opening {
+    fn default() -> Self {
+        Self::Dark {
+            waited: Duration::ZERO,
+            quiet: 0,
+        }
+    }
+}
+
+impl Opening {
+    pub fn is_up(self) -> bool {
+        self != Self::Gone
+    }
+
+    pub fn is_dark(self) -> bool {
+        matches!(self, Self::Dark { .. })
+    }
+
+    /// How much covers the city, from 1 to 0.
+    fn cover(self) -> f32 {
+        match self {
+            Self::Dark { .. } => 1.0,
+            Self::Fading(left) => left * left * (3.0 - 2.0 * left),
+            Self::Gone => 0.0,
+        }
+    }
+
+    /// One frame on. `whole` says that nothing is left to wait for.
+    fn after(self, whole: bool, waited: Duration, seconds: f32) -> Self {
+        match self {
+            Self::Dark {
+                waited: before,
+                quiet,
+            } => {
+                let waited = before + waited;
+                let quiet = if whole { quiet + 1 } else { 0 };
+                if quiet >= QUIET_FRAMES || waited >= PATIENCE {
+                    Self::Fading(1.0)
+                } else {
+                    Self::Dark { waited, quiet }
+                }
+            }
+            Self::Fading(left) if left > seconds / FADE_SECONDS => {
+                Self::Fading(left - seconds / FADE_SECONDS)
+            }
+            Self::Fading(_) | Self::Gone => Self::Gone,
+        }
+    }
+}
+
+/// Run condition: the picture has not gone yet.
+pub fn is_up(opening: Option<Res<Opening>>) -> bool {
+    opening.is_some_and(|opening| opening.is_up())
+}
+
+/// Run condition: nothing is seen behind the picture.
+pub fn is_dark(opening: Option<Res<Opening>>) -> bool {
+    opening.is_some_and(|opening| opening.is_dark())
+}
+
+/// What the renderer still waits for, as it stood at the end of its last frame.
+#[derive(Resource, Clone)]
+struct Missing(Arc<Counts>);
+
+struct Counts {
+    /// Nobody asks once the city is seen.
+    asked: AtomicBool,
+    /// Surfaces in sight whose material is not ready. It asks for no program before its
+    /// pictures have been read.
+    surfaces: AtomicUsize,
+    programs: AtomicUsize,
+}
+
+impl Missing {
+    fn unknown() -> Self {
+        Self(Arc::new(Counts {
+            asked: AtomicBool::new(true),
+            surfaces: AtomicUsize::new(usize::MAX),
+            programs: AtomicUsize::new(usize::MAX),
+        }))
+    }
+
+    fn now(&self) -> [usize; 2] {
+        [&self.0.surfaces, &self.0.programs].map(|count| count.load(Ordering::Acquire))
+    }
+}
+
+fn count_what_is_missing(
+    missing: Res<Missing>,
+    used: Res<RenderMaterialInstances>,
+    ready: Res<ErasedRenderAssets<PreparedMaterial>>,
+    programs: Res<PipelineCache>,
+) {
+    if !missing.0.asked.load(Ordering::Acquire) {
+        return;
+    }
+    let surfaces = used.instances.values();
+    let bare = surfaces.filter(|surface| ready.get(surface.asset_id).is_none());
+    missing.0.surfaces.store(bare.count(), Ordering::Release);
+    let waiting = programs.waiting_pipelines().count();
+    missing.0.programs.store(waiting, Ordering::Release);
+}
+
+pub struct OpeningPlugin;
+
+impl Plugin for OpeningPlugin {
+    fn build(&self, app: &mut App) {
+        let missing = Missing::unknown();
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render
+                .insert_resource(missing.clone())
+                .add_systems(Render, count_what_is_missing.in_set(RenderSystems::Cleanup));
+        }
+        app.insert_resource(missing)
+            .init_resource::<Opening>()
+            .add_message::<WorldLoaded>()
+            .add_systems(Startup, hang_the_picture)
+            .add_systems(PostStartup, look_everywhere_in_the_dark)
+            .add_systems(
+                PostUpdate,
+                (
+                    (|mut opening: ResMut<Opening>| *opening = Opening::default())
+                        .run_if(on_message::<WorldLoaded>),
+                    (wait_and_fade, paint).chain().run_if(is_up),
+                )
+                    .chain()
+                    // The frame that brings another city must not show it.
+                    .after(SmartActorSet::DrainBridge),
+            );
+    }
+}
+
+/// The colour of a part of the picture when nothing shows through it.
+#[derive(Component)]
+struct Ink(Color);
+
+fn hang_the_picture(mut commands: Commands, fonts: Res<CathedralFonts>) {
+    commands
+        .spawn((
+            Name::new("Opening picture"),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: vh(2.6),
+                ..default()
+            },
+            // Above the map, which is above everything else.
+            GlobalZIndex(100),
+            BackgroundColor(GROUND),
+            Ink(GROUND),
+        ))
+        .with_children(|picture| {
+            picture.spawn((
+                Text::new("THE CATHEDRAL OF IMPOSSIBLE LIGHT"),
+                TextFont {
+                    font: fonts.display(),
+                    font_size: FontSize::Vw(3.0),
+                    ..default()
+                },
+                LetterSpacing::Px(3.0),
+                TextColor(TITLE),
+                Ink(TITLE),
+            ));
+            picture.spawn((
+                Node {
+                    width: vw(14),
+                    height: px(1),
+                    ..default()
+                },
+                BackgroundColor(GOLD),
+                Ink(GOLD),
+            ));
+            picture.spawn((
+                Text::new("The city wakes"),
+                TextFont {
+                    font: fonts.body(),
+                    font_size: FontSize::Vw(1.4),
+                    ..default()
+                },
+                TextColor(GOLD),
+                Ink(GOLD),
+            ));
+        });
+}
+
+/// Behind the picture the camera takes in the whole city, or else the first turn of the
+/// head would meet surfaces that nobody has asked to have built. The picture itself waits
+/// for a program too, and until it has one the camera shows black.
+fn look_everywhere_in_the_dark(mut commands: Commands, cameras: Query<Entity, With<PlayerCamera>>) {
+    for camera in &cameras {
+        commands.entity(camera).insert((
+            NoCpuCulling,
+            ColorGrading {
+                global: ColorGradingGlobal {
+                    exposure: BLACK,
+                    ..default()
+                },
+                ..default()
+            },
+        ));
+    }
+}
+
+/// Everything that the city can still wait for.
+#[derive(SystemParam)]
+struct City<'w, 's> {
+    missing: Res<'w, Missing>,
+    cast: Option<Res<'w, SmartActorHudState>>,
+    /// The light of the sky comes to the camera a little after the start, and then
+    /// every program in sight is built once more for it.
+    lit: Query<'w, 's, (), (With<PlayerCamera>, With<AtmosphereEnvironmentMapLight>)>,
+}
+
+impl City<'_, '_> {
+    /// A cast that cannot come is not waited for.
+    fn is_whole(&self) -> bool {
+        let cast = self.cast.as_ref().map(|cast| cast.connection);
+        self.missing.now() == [0, 0]
+            && !self.lit.is_empty()
+            && cast != Some(ConnectionUiState::Starting)
+    }
+}
+
+fn wait_and_fade(
+    mut commands: Commands,
+    mut opening: ResMut<Opening>,
+    clock: Res<Time<Real>>,
+    time: Res<Time>,
+    city: City,
+    cameras: Query<Entity, With<PlayerCamera>>,
+) {
+    let whole = city.is_whole();
+    let now = opening.after(whole, clock.delta(), time.delta_secs());
+    if let Opening::Dark { waited, .. } = *opening
+        && !now.is_dark()
+    {
+        let seconds = (waited + clock.delta()).as_secs_f32();
+        if whole {
+            info!("[opening] the city was ready after {seconds:.1} s");
+        } else {
+            let [surfaces, programs] = city.missing.now();
+            warn!(
+                "[opening] the city is shown after {seconds:.1} s, although {surfaces} surfaces \
+                 and {programs} programs are not ready"
+            );
+        }
+        for camera in &cameras {
+            commands
+                .entity(camera)
+                .remove::<NoCpuCulling>()
+                .insert(ColorGrading::default());
+        }
+    }
+    let asked = &city.missing.0.asked;
+    asked.store(now.is_dark(), Ordering::Release);
+    *opening = now;
+}
+
+fn paint(
+    opening: Res<Opening>,
+    mut parts: Query<(&Ink, &mut BackgroundColor, Option<&mut TextColor>)>,
+) {
+    for (ink, mut ground, text) in &mut parts {
+        let colour = ink.0.with_alpha(opening.cover());
+        match text {
+            Some(mut text) => text.0 = colour,
+            None => ground.0 = colour,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
