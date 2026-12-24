@@ -33,7 +33,7 @@ pub(super) const SPOTS: Group = Group(CROWNS.len() + 2);
 impl Group {
     fn bronze(self) -> Vec3 {
         match self {
-            AISLES => Vec3::new(39.0, 7.0, -50.0),
+            AISLES => Vec3::new(39.0, 7.0, -46.5),
             SPOTS => Vec3::new(0.0, 18.0, -70.0),
             Group(n) => Vec3::new(0.0, 17.5, CROWNS[n - 1]),
         }

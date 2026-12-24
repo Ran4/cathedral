@@ -126,7 +126,7 @@ impl Lamp {
     const fn sanctuary(x: f32, y: f32, z: f32) -> Self {
         Self {
             at: Vec3::new(x, y, z),
-            vault: 39.2,
+            vault: 41.0,
             lumens: 8_000_000.0,
             range: 56.0,
         }
@@ -149,7 +149,7 @@ impl Lamp {
 
     /// Four on the arches of the crossing, which light the wide floor between them.
     const fn crossing(x: f32, z: f32) -> Self {
-        Self::way(x, 6.5, z, 37.4, 9_000_000.0, 32.0)
+        Self::way(x, 6.5, z, 38.0, 9_000_000.0, 32.0)
     }
 }
 
@@ -161,8 +161,8 @@ pub(in crate::scene) const LAMPS: [Lamp; 23] = [
     Lamp::sanctuary(-6.2, 7.4, -74.0),
     Lamp::sanctuary(0.0, 8.8, -70.4),
     Lamp::sanctuary(6.2, 7.4, -74.0),
-    Lamp::way(-8.6, 4.9, 74.4, 14.5, 1_600_000.0, 8.5),
-    Lamp::way(8.6, 4.9, 74.4, 14.5, 1_600_000.0, 8.5),
+    Lamp::way(-8.6, 4.9, 74.4, 15.1, 1_600_000.0, 8.5),
+    Lamp::way(8.6, 4.9, 74.4, 15.1, 1_600_000.0, 8.5),
     Lamp::pier(-8.0, 56.0),
     Lamp::pier(8.0, 56.0),
     Lamp::pier(-8.0, 40.0),
@@ -177,8 +177,8 @@ pub(in crate::scene) const LAMPS: [Lamp; 23] = [
     Lamp::crossing(8.0, -38.6),
     Lamp::pier(-8.0, -54.0),
     Lamp::pier(8.0, -54.0),
-    Lamp::way(-32.8, 8.0, -23.0, 40.6, 8_000_000.0, 30.0),
-    Lamp::way(32.8, 8.0, -23.0, 40.6, 8_000_000.0, 30.0),
+    Lamp::way(-32.8, 8.0, -23.0, 40.6, 9_000_000.0, 22.0),
+    Lamp::way(32.8, 8.0, -23.0, 40.6, 9_000_000.0, 22.0),
     Lamp::way(-50.4, 8.0, -23.0, 40.6, 7_000_000.0, 17.0),
     Lamp::way(50.4, 8.0, -23.0, 40.6, 7_000_000.0, 17.0),
 ];

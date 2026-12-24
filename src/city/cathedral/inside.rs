@@ -86,8 +86,8 @@ pub(super) fn cut() -> Room {
         long_side(b, side);
         aisles(b, side);
         arm(b, side);
-        for z in CHAPELS {
-            chapel(b, side, z);
+        for (i, z) in CHAPELS.into_iter().enumerate() {
+            chapel(b, side, z, i + usize::from(side > 0.));
         }
         door_leaf(b, side);
     }
@@ -1001,7 +1001,7 @@ fn apse(b: &mut Works) {
 }
 
 /// A side altar: a table of stone, and over it a saint under a canopy between two panels.
-fn chapel(b: &mut Works, side: f32, z: f32) {
+fn chapel(b: &mut Works, side: f32, z: f32, seed: usize) {
     let w = &Wall::new(vec3(side * WALL, 0., 0.), Vec3::X * -side);
     let u = side * z;
     // The table stands where its solid is: `scene.rs`.
@@ -1022,7 +1022,6 @@ fn chapel(b: &mut Works, side: f32, z: f32) {
     panel(m, rear, [-u - 2.6, -u + 2.6], [0.98, 1.14], 0., 6.);
     m.brush(WARM);
     footed(m, w, [u - 1.7, u + 1.7], [0., 2.2], [0., 0.62]);
-    let seed = (z.abs() + side + 1.) as usize;
     // Three painted niches under gables: a tall one for the saint, a low one on either side.
     let ground = if seed % 2 == 0 { NIGHT } else { OXBLOOD };
     for (c, half, spring) in [(0., 0.72, 4.7), (-1.15, 0.36, 3.9), (1.15, 0.36, 3.9)] {
