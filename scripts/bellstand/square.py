@@ -12,7 +12,7 @@ from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
 # the other, and nothing of it comes down into the street.
 FROM, TO = (34.9, -201.5), (27.57, -212.06)
 BREADTH = 2.9
-SPRING, RISE = 3.45, 2.25
+SPRING, RISE = 3.6, 2.1
 DECK, HEAD, EAVES = WALK, 8.75, 9.2
 
 
@@ -154,7 +154,7 @@ def way(k):
         for e in (-1, 1):
             for i, out in enumerate((0.05, 0.30, 0.62)):
                 x0, x1 = sorted((e * (half + 1.2), e * (half + 0.27 - out)))
-                k.brick(g, (x0, x1), (SPRING - 0.84 + 0.28 * i, SPRING - 0.56 + 0.28 * i), (-w - 0.01, 0.05), np.array(PALE) * k.r.uniform(0.7, 0.85))
+                k.brick(g, (x0, x1), (SPRING - 0.78 + 0.26 * i, SPRING - 0.52 + 0.26 * i), (-w - 0.01, 0.05), np.array(PALE) * k.r.uniform(0.7, 0.85))
         k.band([(g.at(-half - 1.2, 0, 0)[0], g.at(-half - 1.2, 0, 0)[2]), (g.at(half + 1.2, 0, 0)[0], g.at(half + 1.2, 0, 0)[2])], DECK - 0.14,
                [(0, -0.12), (0.12, 0), (0.12, 0.14), (0, 0.2)], PALE, closed=False)
     # Under the arch.
@@ -180,11 +180,14 @@ def way(k):
     box = lambda x0, x1, lo, hi: k.solids.append(([vec(x0, z0), vec(x1, z0), vec(x1, z1), vec(x0, z1)], lo, hi))
     box(FROM[0] - 0.1, FROM[0] + 0.06, DECK, DECK + 1.15)
     box(FROM[0] - 0.3, FRONT, HEAD + 0.1, EAVES + 0.9)
-    cuts = [half * s for s in (-1, -0.94, -0.85, -0.7, -0.45, 0, 0.45, 0.7, 0.85, 0.94, 1)]
-    for x0, x1 in zip(cuts, cuts[1:]):
-        near = max(abs(x0), abs(x1))
-        under = SPRING + RISE * sqrt(max(0, 1 - (min(near, open_) / open_) ** 2)) if near < half else SPRING - 0.84
-        k.solids.append((ring(x0, x1, -w, w), under, DECK))
+    cuts = [open_ * s for s in (0, 0.45, 0.7, 0.85, 0.94, 1)] + [half]
+    for a0, a1 in zip(cuts, cuts[1:]):
+        under = SPRING + RISE * sqrt(max(0, 1 - (a1 / open_) ** 2))
+        for e in (-1, 1):
+            k.solids.append((ring(*sorted((e * a0, e * a1)), -w, w), under, DECK))
+    for e in (-1, 1):
+        for i, out in enumerate((0.05, 0.30, 0.62)):
+            k.solids.append((ring(*sorted((e * (half + 0.4), e * (half + 0.27 - out))), -w, w), SPRING - 0.78 + 0.26 * i, SPRING))
     for s in (-1, 1):
         z0, z1 = sorted((s * (w - 0.06), s * (w + 0.1)))
         k.solids.append((ring(-half, half, z0, z1), DECK, DECK + 1.15))

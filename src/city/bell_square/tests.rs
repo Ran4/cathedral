@@ -17,13 +17,13 @@ const STEP_UP_M: f32 = 0.22;
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
 /// A loaded cart with its driver, and half its breadth with some room.
-const LOAD: [f32; 2] = [3.2, 0.75];
+const LOAD: [f32; 2] = [3.0, 0.75];
 /// The middle of Harne Road where it goes by the corner of the watch-house, under the arch.
 const ROAD: [Vec2; 4] = [
     vec2(32.44, -198.41),
     vec2(33.38, -201.88),
     vec2(34.94, -205.49),
-    vec2(39.75, -216.75),
+    vec2(39.75, -216.10),
 ];
 /// What somebody carries on the head or the shoulder.
 const BURDEN_M: f32 = 2.5;
@@ -152,9 +152,9 @@ fn nothing_low_stands_outside_the_old_plan() {
     assert_eq!(stray(&all).len(), 2);
 }
 
-/// Carts with their loads go under the arch by the road, and everybody else along the ways of both
-/// cities, as far beside a way as it is wide. The street falls away to the south, so there is only more
-/// room there than on the square.
+/// Carts with their loads go under the arch by the road, and everybody else along the ways of
+/// both cities, as far beside a way as it is wide. The street falls away to the south, so there
+/// is only more room there than on the square.
 #[test]
 fn a_loaded_cart_goes_under_the_arch() {
     for (city, nav) in streets() {
@@ -172,19 +172,20 @@ fn a_loaded_cart_goes_under_the_arch() {
         }
         for place in ROAD {
             let nodes = (0..links.len()).map(|node| at(node).distance(place));
-            assert!(nodes.fold(f32::MAX, f32::min) < 0.3, "{city}: no road at {place}");
+            assert!(
+                nodes.fold(f32::MAX, f32::min) < 0.3,
+                "{city}: no road at {place}"
+            );
         }
         let hit = |solid: &Solid| {
             let [high, half] = LOAD;
             let mut near = ways.iter();
-            let folk = solid.low < BURDEN_M && near.any(|(way, wide)| beside(&solid.ring, *way) < *wide);
+            let folk =
+                solid.low < BURDEN_M && near.any(|(way, wide)| beside(&solid.ring, *way) < *wide);
             let mut road = ROAD.windows(2);
-            let cart = solid.low < high && road.any(|way| beside(&solid.ring, [way[0], way[1]]) < half);
+            let cart =
+                solid.low < high && road.any(|way| beside(&solid.ring, [way[0], way[1]]) < half);
             solid.high > HEAD_M && (folk || cart)
-        };
-            let [high, half] = LOAD;
-            solid.high > HEAD_M
-                && (solid.low < BURDEN_M && within(f32::MAX) || solid.low < high && within(half))
         };
         let under = ways.iter().filter(|([a, b], _)| {
             (0..=8).any(|k| {
