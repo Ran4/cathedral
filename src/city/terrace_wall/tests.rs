@@ -621,15 +621,24 @@ fn a_wall_beside_a_stair_is_as_high_over_its_steps() {
 fn posts_stand_alone_and_where_a_rail_ends() {
     let (walls, stone) = city(0.0, terrain::stairs());
     let mut close: Vec<DVec2> = Vec::new();
-    for (i, a) in stone.posts.iter().enumerate() {
-        close.extend(stone.posts[..i].iter().filter(|b| a.distance(**b) < 1.0));
+    let posts: Vec<DVec2> = stone.posts.iter().map(|&(post, _)| post).collect();
+    for (i, a) in posts.iter().enumerate() {
+        close.extend(posts[..i].iter().filter(|b| a.distance(**b) < 1.0));
     }
     let houses = town::houses(&plan::load());
     let bare = |solids: &[Solid]| {
-        let top = |p: DVec2, rail: bool| {
+        let top = |p: DVec2, rail: Option<&Leg>| {
+            let own = |leg: &Leg, solid: &Solid| {
+                let across = |corner: [f32; 2]| {
+                    let away = Vec2::from_array(corner).as_dvec2() - leg.0[0].at;
+                    away.dot(leg.way().perp())
+                };
+                let mut corners = solid.0.into_iter().map(across);
+                is_rail(solid) && corners.all(|out| (0.05..0.3).contains(&out))
+            };
             let there = solids
                 .iter()
-                .filter(|solid| (!rail || is_rail(solid)) && within(&solid.0, p));
+                .filter(|solid| rail.is_none_or(|leg| own(leg, solid)) && within(&solid.0, p));
             there.map(|(_, y)| y[1]).fold(f32::MIN, f32::max)
         };
         let mut list = Vec::new();
@@ -638,10 +647,10 @@ fn posts_stand_alone_and_where_a_rail_ends() {
             let ends = [(&legs[0], 0.0, -1.0), (&legs[legs.len() - 1], 1.0, 1.0)];
             for (leg, share, out) in ends {
                 let at = |across: f64, out: f64| leg.at(share, across) + leg.way() * out;
-                let rail = top(at((RAIL[0] + RAIL[1]) * 0.5, -0.8 * out), true);
+                let rail = top(at((RAIL[0] + RAIL[1]) * 0.5, -0.5 * out), Some(leg));
                 let holds = |across: f64| {
                     let p = at(across, 0.05 * out);
-                    top(p, false) > rail - JUMP_M
+                    top(p, None) > rail - JUMP_M
                         || houses.iter().any(|house| town::inside(house, p))
                 };
                 if rail > f32::MIN && ![-0.15, 0.0, 0.17].into_iter().any(holds) {
@@ -655,14 +664,14 @@ fn posts_stand_alone_and_where_a_rail_ends() {
     let list = bare(&solids);
     eprintln!(
         "TERRACE_POSTS posts={} close={close:.1?} bare={list:.1?}",
-        stone.posts.len()
+        posts.len()
     );
     assert!(close.len() < 3, "{close:.1?}");
     assert!(list.is_empty(), "{list:.1?}");
     // Without the posts some rails would.
     let post = |(plan, _): &Solid| {
         let middle = plan.map(Vec2::from_array).iter().sum::<Vec2>().as_dvec2() * 0.25;
-        stone.posts.iter().any(|post| post.distance(middle) < 0.01)
+        posts.iter().any(|post| post.distance(middle) < 0.01)
     };
     let rest: Vec<Solid> = solids.into_iter().filter(|solid| !post(solid)).collect();
     assert!(bare(&rest).len() > 2);
@@ -695,8 +704,10 @@ fn the_table_of_the_paths_has_the_buttresses_that_stand() {
     assert_eq!(rows.len(), stand);
 }
 
-/// The rail before the cathedral, where one sees the river, goes on beside the lower steps
-/// of the stair there. By the upper ones it is stone.
+/// The rail before the cathedral, where one sees the river, goes on beside the steps of the
+/// stair there. Beside the last of them it is stone. One sees out from the head of the lower
+/// great stair too, where the street below is hardly more than a metre down. Behind the
+/// parapet of another wall there is nothing to see.
 #[test]
 fn a_rail_goes_on_where_the_steps_beside_it_are_low() {
     let (_, stone) = city(0.0, terrain::stairs());
@@ -706,7 +717,9 @@ fn a_rail_goes_on_where_the_steps_beside_it_are_low() {
         away.any(|away| away < 0.4)
     };
     assert!(oak(-72.9, -50.6) && oak(-72.7, -51.6) && oak(-72.3, -53.7));
-    assert!(!oak(-72.3, -48.5));
+    assert!(!oak(-72.0, -48.0));
+    assert!(oak(-3.6, 207.9) && oak(-143.6, -228.0) && oak(16.3, -122.9));
+    assert!(!oak(-122.0, 38.0));
 }
 
 /// How little there is over the field along the walls, where the fall is a metre or more

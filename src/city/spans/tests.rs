@@ -217,42 +217,50 @@ fn every_gallery_joins_its_two_houses_with_steps_and_headroom() {
 }
 
 /// The walls and the floor of a gallery used to cover windows, whose frames and shutters came
-/// out through them.
+/// out through them. One right above the hood is half hidden from the street.
 #[test]
 fn no_window_opens_into_a_gallery() {
     let plan = plan::load();
     let doors = door_edges();
+    let mut hooded = Vec::new();
     for grade in [LEVEL, HILLS[0], HILLS[1], HILLS[2]] {
         let hill = Hill::new(grade);
         let ground = |at: Vec2| hill.ground(at);
         let lift = |id: &str| hill.lift(id);
         let junctions = junctions(&plan, &ground, &lift);
-        let (mut before, mut after) = (0, 0);
+        let (mut before, mut after) = ([0; 2], [0; 2]);
         for gallery in plan_galleries(&plan) {
             let [far, near] = gallery.homes;
             let pieces = gallery.deck(&lift).pieces();
-            // Is a place in the wall of a house inside the gallery?
+            // Is a place in the wall of a house inside the gallery, or less than 30 cm
+            // over its hood?
             let covered = |at: Vec2, y: f32| {
                 let along = (at - gallery.shifted).dot(gallery.across);
-                let out = (at - gallery.shifted).dot(gallery.street_dir);
-                let mut limits = [f32::INFINITY, f32::NEG_INFINITY];
+                let out = (at - gallery.shifted).dot(gallery.street_dir).abs();
+                let (mut low, mut high, mut hood) = (f32::INFINITY, f32::NEG_INFINITY, 0.0);
                 for piece in &pieces {
-                    if matches!(piece.part, Part::Floor | Part::Parapet) {
-                        let [from, to] = piece.along;
-                        let climb = piece.climb * (along - from) / (to - from);
-                        limits[0] = limits[0].min(piece.y[0] + climb);
-                        limits[1] = limits[1].max(piece.y[1] + climb);
+                    let [from, to] = piece.along;
+                    let climb = piece.climb * (along - from) / (to - from);
+                    let [under, top] = piece.y.map(|y| y + climb);
+                    match piece.part {
+                        Part::Floor | Part::Parapet => {
+                            (low, high) = (low.min(under), high.max(top))
+                        }
+                        Part::Ridge => hood = top,
+                        Part::Step | Part::Roof => {}
                     }
                 }
-                let beside = along.abs() < gallery.span * 0.5 && out.abs() < 1.25;
-                beside && limits[0] < y && y < limits[1]
+                let beside = along.abs() < gallery.span * 0.5;
+                [
+                    beside && out < 1.25 && low < y && y < high,
+                    beside && out < 1.55 && high < y && y < hood + 0.29,
+                ]
             };
             for id in [far, near] {
                 let house = plan.buildings.iter().find(|b| b.id == id).unwrap();
                 let (base, eave) = building_verticals(house);
                 let mut openings = plan_facade_openings(house, doors.get(id).copied(), base, eave);
-                let hidden = |openings: &[Vec<FacadeOpening>]| {
-                    let mut count = 0;
+                let hidden = |openings: &[Vec<FacadeOpening>], count: &mut [i32; 2]| {
                     for (edge, row) in openings.iter().enumerate() {
                         let ring = &house.polygon;
                         let ends = [ring[edge], ring[(edge + 1) % ring.len()]];
@@ -266,24 +274,31 @@ fn no_window_opens_into_a_gallery() {
                             let corner = |x: f32, y: f32| {
                                 covered(a + way * (window.along + x), y + hill.lift(id))
                             };
-                            let hit = [-half, half]
-                                .into_iter()
-                                .any(|x| corner(x, window.min_y()) || corner(x, window.max_y()));
-                            count += usize::from(hit);
+                            let jambs = [-half, half];
+                            let feet = jambs.map(|x| corner(x, window.min_y()));
+                            let heads = jambs.map(|x| corner(x, window.max_y()));
+                            let inside = feet.iter().chain(&heads).any(|[inside, _]| *inside);
+                            count[0] += i32::from(inside);
+                            count[1] += i32::from(feet.iter().any(|[_, above]| *above));
                         }
                     }
-                    count
                 };
-                before += hidden(&openings);
+                hidden(&openings, &mut before);
                 for junction in junctions.iter().filter(|j| j.house == id) {
                     junction.clear(&mut openings);
                 }
-                after += hidden(&openings);
+                hidden(&openings, &mut after);
             }
         }
-        assert!(before > 10, "{grade}: {before}");
-        assert_eq!(after, 0, "{grade}");
+        assert!(before[0] > 10, "{grade}: {before:?}");
+        assert_eq!(after, [0; 2], "{grade}");
+        hooded.push(before[1]);
     }
+    // Only a gallery that climbs comes so near the storey above it.
+    assert!(
+        hooded[0] == 0 && hooded[1..].iter().sum::<i32>() > 0,
+        "{hooded:?}"
+    );
 }
 
 #[test]

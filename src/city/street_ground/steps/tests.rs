@@ -53,7 +53,7 @@ fn a_body_can_step_from_every_tread_to_the_next() {
     let street = |at: Vec2| drawn(&field, &mesh, at);
     let mut rows = StepStone::default();
     for (number, row) in shoulders().iter().enumerate() {
-        shoulder(&mut rows, number, row, &street);
+        shoulder(&mut rows, number, row, &street, ground.walls());
     }
 
     let (mut risers, mut solids, mut highest) = (0, 0, (0.0, [0.0; 2]));
@@ -168,10 +168,11 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     // The rows beside them lie on the street, and it comes up through none of the stones.
     let mut stone = StepStone::default();
     for (number, row) in shoulders().iter().enumerate() {
-        shoulder(&mut stone, number, row, &|at| {
+        let street = |at: Vec2| {
             let p = at.to_array().map(f64::from);
             ground.street_y(height, p).unwrap() as f32
-        });
+        };
+        shoulder(&mut stone, number, row, &street, ground.walls());
     }
     let (mut asked, mut through) = (0, [0; 2]);
     let mut covers = [f64::INFINITY, f64::NEG_INFINITY];
