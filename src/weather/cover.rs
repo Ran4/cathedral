@@ -360,6 +360,11 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        if let Some(y) = crate::city::wickmarket::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
@@ -578,7 +583,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 15] = [
+    const COVERED: [(&str, Vec3); 17] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -594,6 +599,8 @@ mod tests {
         ("its loft", Vec3::new(203.0, 5.0, 118.6)),
         ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
         ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
+        ("the Wax Gate", Vec3::new(-17.0, 1.5, 281.0)),
+        ("the chandlers' pound-house", Vec3::new(-8.5, 1.5, 237.0)),
     ];
 
     #[test]
