@@ -189,12 +189,14 @@ impl Palms<'_, '_> {
 fn cover(pose: &mut PoseDeltas, rest: &RestPose, mason: bool, weight: f32) -> Quat {
     let bow = Quat::from_rotation_x(-0.30);
     // The face looks down -Z. The wearer's left is -X. With the fingers
-    // along local -Y, turn them up and in, thumb towards the chin.
+    // along local -Y, turn them up and in, and the palm, which looks down
+    // local -Z, back to the face. The thumb is on top.
+    let palm_in = Quat::from_rotation_y(PI);
     let (eye, contact, hand) = if mason {
         (
             Vec3::new(0.0, 0.124, -0.126),
             Vec3::new(0.0, -0.083, 0.0),
-            bow * Quat::from_rotation_z(PI - 1.26),
+            bow * Quat::from_rotation_z(PI - 1.26) * palm_in,
         )
     } else {
         (
@@ -202,7 +204,8 @@ fn cover(pose: &mut PoseDeltas, rest: &RestPose, mason: bool, weight: f32) -> Qu
             Vec3::new(-0.018, -0.139, 0.0),
             bow * Quat::from_rotation_x(0.16)
                 * Quat::from_rotation_y(0.30)
-                * Quat::from_rotation_z(PI - 0.60),
+                * Quat::from_rotation_z(PI - 0.85)
+                * palm_in,
         )
     };
     let wrist = rest.head.translation + bow * (rest.head.scale * eye) - hand * contact;
@@ -229,54 +232,7 @@ fn cover(pose: &mut PoseDeltas, rest: &RestPose, mason: bool, weight: f32) -> Qu
     Quat::IDENTITY.slerp((upper * fore).inverse() * hand, weight)
 }
 
-/// Same wrist as the normal left hand. Keep a sliver of light between
-/// the two pads. The other fingers fold back against the palm.
+/// A sliver of light is left between the two.
 pub(super) fn two_fingers() -> Mesh {
-    let palm = loft(
-        &[
-            Ring::new(0.006, 0.029, 0.025).boxy(2.6),
-            Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
-            Ring::new(-0.073, 0.040, 0.021).boxy(3.2),
-            Ring::new(-0.093, 0.034, 0.014).boxy(3.0),
-        ],
-        LIMB_SECTORS,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    );
-    let finger = |x: f32, length: f32, curl: f32| {
-        loft(
-            &[
-                Ring::new(0.0, 0.011, 0.013),
-                Ring::new(-0.019, 0.011, 0.011),
-                Ring::new(0.010 - length, 0.009, 0.009),
-                Ring::new(0.003 - length, 0.007, 0.007),
-                Ring::new(-length, 0.003, 0.003),
-            ],
-            10,
-            Caps::BOTH,
-            CLOTH_TILE_M,
-        )
-        .rotated_by(Quat::from_rotation_x(-curl))
-        .translated_by(Vec3::new(x, -0.076, 0.0))
-    };
-    let thumb = loft(
-        &[
-            Ring::new(0.0, 0.017, 0.016),
-            Ring::new(-0.029, 0.015, 0.014).at(-0.016, 0.005),
-            Ring::new(-0.054, 0.012, 0.011).at(-0.021, 0.010),
-            Ring::new(-0.062, 0.006, 0.006).at(-0.020, 0.012),
-        ],
-        10,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    )
-    .translated_by(Vec3::new(-0.025, -0.020, 0.0));
-    merge_meshes([
-        palm,
-        thumb,
-        finger(-0.029, 0.089, 0.0),
-        finger(-0.007, 0.096, 0.0),
-        finger(0.015, 0.045, 0.88),
-        finger(0.032, 0.038, 1.05),
-    ])
+    figures::busy_hand(figures::Doing::Blessing, BodySide::Left)
 }

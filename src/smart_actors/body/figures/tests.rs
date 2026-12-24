@@ -218,6 +218,22 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             let (at, parts) = inside_out::parts_of(&hand_mesh(side, far));
             assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
         }
+        for doing in [
+            Doing::Scratching,
+            Doing::Pinching,
+            Doing::Blessing,
+            Doing::Holding,
+        ] {
+            let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
+            // A palm, four fingers and a thumb.
+            assert_eq!(parts.len(), 6, "{doing:?}");
+            assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
+            // The finger that reaches furthest is one of the two next to the thumb, which is on
+            // the outside, and it bends towards the palm.
+            let tip = at.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+            let sign = if side == BodySide::Left { -1.0 } else { 1.0 };
+            assert!(sign * tip.x > 0.005 && tip.z < -0.004, "{doing:?} {tip}");
+        }
     }
 }
 

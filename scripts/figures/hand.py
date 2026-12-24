@@ -1,7 +1,8 @@
-"""A hand at rest: palm, four fingers half closed over it, a thumb. Millimetres from the wrist.
+"""A hand: palm, four fingers and a thumb. Millimetres from the wrist.
 
-Modelled as the wearer's left with its palm turned forward and the thumb out, as the rig holds it,
-then rolled a little in, for no one stands with his palms to the front.
+Modelled as the wearer's left with its palm turned forward and the thumb out, as the rig holds it.
+At rest the fingers are half closed and the hand is rolled a little in, for no one stands with his
+palms to the front. A hand that is doing something (`BUSY`) is not rolled: the pose turns the palm.
 """
 
 import numpy as np
@@ -18,6 +19,46 @@ FINGERS = (
     (-9.0, -87, 75, 8.6, -2.5, (18, 27, 16)),
     (-26.0, -79, 59, 7.6, -7.0, (20, 30, 18)),
 )
+# Where the thumb leaves the hand, its length, its thickness, the bend of its joints, how far it
+# stands off the hand and how far its pad is turned towards the fingers.
+THUMB = ((25, -36, 5), 64, 10.6, (4, 16, 12), 36, -62)
+
+
+def closed(k, inward=0.0):
+    """Finger k of `FINGERS`, shut on the palm."""
+    x, y, length, thick, fan, _ = FINGERS[k]
+    return x, y, length, thick, fan * 0.3 + inward, (82, 98, 66)
+
+
+# What the hands of people do that a hand at rest does not. A thumb given by its tip and the way its
+# pad looks reaches for that point.
+BUSY = {
+    # The forefinger out to scratch with, and the thumb over the others.
+    "scratching": dict(
+        fingers=((27.5, -86, 73.5, 8.8, -1.0, (13, 5, 3)), closed(1), closed(2), closed(3)),
+        thumb=((15, -40, 7), 66, 10.6, (4, 16, 24), (3, -82, 46), (-0.2, 0.25, -0.95)),
+        ball=15,
+    ),
+    # A louse between the thumb and the side of the forefinger, the nail outwards. The game wants to
+    # know where that nail is: `fingers::nail`.
+    "pinching": dict(
+        fingers=((27.5, -86, 70, 8.8, 2.0, (46, 72, 44)), closed(1, 2), closed(2), closed(3)),
+        thumb=((25, -38, 6), 68, 10.4, (3, 5, 8), (46, -104, 29), (-0.95, -0.1, 0.25)),
+    ),
+    # Two fingers for an eyelid. The thumb holds the others down.
+    "blessing": dict(
+        fingers=((28.2, -86, 75.5, 8.3, 1.6, (3, 3, 2)), (8.2, -90, 81, 8.5, 0.0, (3, 3, 2)), closed(2), closed(3)),
+        thumb=((14, -40, 7), 67, 10.6, (4, 18, 26), (-6, -82, 45), (-0.2, 0.25, -0.95)),
+        ball=15,
+    ),
+    # Flat under a child in its bands, with a palm thick enough to reach the cloth.
+    "holding": dict(
+        fingers=tuple((x, y, length, thick, fan * 0.4, (7, 9, 6)) for x, y, length, thick, fan, _ in FINGERS),
+        thumb=((25, -36, 5), 64, 10.6, (4, 10, 8), 40, -40),
+        deep=1.46,
+        back=-1.2,
+    ),
+}
 
 
 def tube(centres, frames, radii, sides, squash=1.0):
@@ -77,12 +118,33 @@ def finger(base, length, thick, fan, bends, near, thumb=False):
     return V, T, N, c.reshape(-1, 3)
 
 
-def hand(detail, male=True):
+def thumb_placed(base, length, thick, bends, *how, near):
+    V, T, N, c = finger((0, 0, 0), length, thick, 0, bends, near)
+    if np.ndim(how[0]) == 0:
+        q, w = np.radians(how[0]), np.radians(how[1])
+        out = np.array([[np.cos(q), -np.sin(q), 0], [np.sin(q), np.cos(q), 0], [0, 0, 1]])
+        turn = np.array([[np.cos(w), 0, np.sin(w)], [0, 1, 0], [-np.sin(w), 0, np.cos(w)]])
+        M = out @ turn
+    else:  # lay the line from root to tip on the way to the point, and turn the pad as told
+        def frame(along, pad):
+            along = np.array(along, float) / np.linalg.norm(along)
+            pad = np.array(pad, float) - along * np.dot(pad, along)
+            pad /= np.linalg.norm(pad)
+            return np.column_stack([np.cross(along, pad), along, pad])
+
+        tip = V[-1]
+        end = np.radians(sum(bends))
+        M = frame(np.subtract(how[0], base), how[1]) @ frame(tip, (0, np.sin(end), np.cos(end))).T
+    return V @ M.T + base, T, N @ M.T, c
+
+
+def hand(detail, male=True, doing=None):
     near = detail == "near"
+    shape = BUSY[doing] if doing else {}
     parts = []
     y = np.array([20, 12, 2, -14, -32, -50, -66, -80, -92, -100, -103]) if near else np.array([20, 0, -45, -88, -103])
     half = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 21, 27, 30, 34.5, 38.5, 40.5, 40, 37, 28, 6])(y)
-    deep = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 17, 20, 20, 18.5, 16.5, 15, 13.5, 12, 9, 3])(y)
+    deep = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 17, 20, 20, 18.5, 16.5, 15, 13.5, 12, 9, 3])(y) * shape.get("deep", 1.0)
     a = np.linspace(0, 2 * np.pi, (12 if near else 8) + 1)
     P = []
     for h, b, d in zip(y, half, deep):
@@ -90,8 +152,8 @@ def hand(detail, male=True):
         x = b * np.sign(s) * np.abs(s) ** 0.8
         f = d * np.sign(k) * np.abs(k) ** 0.85
         # The ball of the thumb and the heel of the hand stand out on the palm.
-        ball = 8.5 * np.exp(-(((x - 20) / 15) ** 2) - ((h + 34) / 24) ** 2) + 5.5 * np.exp(-(((x + 20) / 13) ** 2) - ((h + 42) / 26) ** 2)
-        f = f + np.where(k > 0, ball * k, 0) - 1.5
+        ball = shape.get("ball", 8.5) * np.exp(-(((x - 20) / 15) ** 2) - ((h + 34) / 24) ** 2) + 5.5 * np.exp(-(((x + 20) / 13) ** 2) - ((h + 42) / 26) ** 2)
+        f = f + np.where(k > 0, ball * k, 0) - shape.get("back", 1.5)
         P.append(np.column_stack([x, np.full(len(a), float(h)), f]))
     P = np.array(P)
     V, T, N = sheet(P)
@@ -103,25 +165,20 @@ def hand(detail, male=True):
     c *= 1 + knuckle[:, None] * np.array([0.05, -0.05, -0.05])
     parts.append((V, T, N, c))
     if near:
-        for x, y0, length, thick, fan, bends in FINGERS:
+        for x, y0, length, thick, fan, bends in shape.get("fingers", FINGERS):
             parts.append(finger((x, y0, -1.0), length, thick, fan, bends, True))
     else:  # further off, two broad fingers for the four
         parts.append(finger((18, -88, -1.0), 76, 15.5, 2, (14, 22, 13), False))
         parts.append(finger((-17, -83, -1.0), 68, 14.5, -4, (19, 28, 17), False))
     # The thumb stands off the edge of the palm and turns in over it.
-    V, T, N, c = finger((0, 0, 0), 64, 10.6, 0, (4, 16, 12), near)
-    q = np.radians(36)
-    R = np.array([[np.cos(q), -np.sin(q), 0], [np.sin(q), np.cos(q), 0], [0, 0, 1]])
-    w = np.radians(-62)  # its pad looks at the fingers
-    W = np.array([[np.cos(w), 0, np.sin(w)], [0, 1, 0], [-np.sin(w), 0, np.cos(w)]])
-    M = R @ W
-    parts.append((V @ M.T + [25, -36, 5], T, N @ M.T, c))
+    parts.append(thumb_placed(*shape.get("thumb", THUMB), near=near))
     base = np.cumsum([0] + [len(p[0]) for p in parts])
     V = np.concatenate([p[0] for p in parts])
     T = np.concatenate([p[1] + b for p, b in zip(parts, base)])
     N = np.concatenate([p[2] for p in parts])
     c = np.concatenate([p[3] for p in parts])
-    s, k = np.sin(ROLL), np.cos(ROLL)
+    turn = 0.0 if doing else ROLL
+    s, k = np.sin(turn), np.cos(turn)
     roll = np.array([[k, 0, -s], [0, 1, 0], [s, 0, k]])
     V, N = V @ roll.T, N @ roll.T
     size = np.array([1.0, 1.0, 1.0]) if male else np.array([0.88, 0.94, 0.88])

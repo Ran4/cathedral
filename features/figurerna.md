@@ -106,5 +106,7 @@ kroppen är stela delar i leder, och händerna är klossar.
   hinner vänta in dem.
 - Blicken utgår från pupillerna, 0,69 m över figurens mitt. Förut var den 9 cm för låg, så folk såg lite över den
   de tittade på.
-- Kvar: några särskilda handformer (nålen, kliandet, mödrarnas händer)
-  är fortfarande de gamla.
+- **Händer som gör något har egna former** (`BUSY` i `scripts/figures/hand.py`, `figures::busy_hand`): pekfingret som kliar,
+  nypet om en lus, två fingrar mot ögonlocket och handen under ett lindebarn. De finns bara i den finaste formen.
+- Den som täcker ögonen vid nålsögat har handflatan mot ansiktet och tummen uppåt. Förut var det handens baksida.
+- Den som kommer in för att be för händerna raka vägen till bröstet, inte via sin vanliga ställning.
