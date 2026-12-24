@@ -59,6 +59,8 @@ def main(folder):
             for level in levels:
                 q = used({k: z[f"{material}/{level}/{k}"] for k in ("V", "N", "C", "uv", "T")})
                 p, n, uv, i = q["V"], q["N"], q["uv"] - np.floor(q["uv"].min(0)), q["T"]
+                if material not in OVER_PICTURE:
+                    uv = 0 * uv  # there is no picture on it
                 assert np.abs(p[:, [0, 2]]).max() < 8 and -1 < p[:, 1].min() and p[:, 1].max() < 31 and uv.max() < 16, (who, material, level, uv.max(0))
                 t, hand = tangents(p, n, uv, i)
                 colour = np.clip(q["C"][:, :3] * OVER_PICTURE.get(material, 1.0), 0, 1)

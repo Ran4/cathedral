@@ -134,7 +134,7 @@ fn the_pack_is_whole() {
             assert!(normal.dot(along.truncate()).abs() < 0.05, "{title}");
             assert_eq!(along.w.abs(), 1.0, "{title}");
         }
-        // Whatever is turned the wrong way is not drawn at all.
+        // Whatever is turned the wrong way is lit from the wrong side, or not drawn at all.
         let mut turned = 0;
         for face in mesh.indices.chunks_exact(3) {
             let at = |k: usize| place(&mesh.positions[face[k] as usize]);

@@ -178,6 +178,10 @@ fn material_of(name: &str, assets: &AssetServer) -> StandardMaterial {
             metallic: 0.12,
             perceptual_roughness: 0.6,
             reflectance: 0.35,
+            // The small feathers have no backs of their own, and from afar the thin cloth shows
+            // its lining here and there. Without this there were holes in both.
+            double_sided: true,
+            cull_mode: None,
             ..default()
         },
         "gold" => StandardMaterial {
