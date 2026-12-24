@@ -414,7 +414,7 @@ class Figure:
             local = np.stack([44 * np.sin(B) * np.cos(A), 52 * np.cos(B) + 6 * np.cos(B) ** 2, 21 * np.sin(B) * np.sin(A)], -1)
             s, k = np.sin(turn), np.cos(turn)
             P = np.stack([local[..., 0] * k + local[..., 2] * s, local[..., 1], -local[..., 0] * s + local[..., 2] * k], -1) + at
-            self.sheet(P, self.picture("pouch", A / (2 * np.pi), B / np.pi), self.skirt_weights(P, c.hem), "skirt", PLAIN)
+            self.sheet(P, self.picture("pouch", A / (2 * np.pi), B / np.pi), self.skirt_weights(P, c.hem), "skirt", PLAIN, flip=True)
 
     # --- Limbs ----------------------------------------------------------------------------------
 
@@ -475,14 +475,14 @@ class Figure:
         v = np.clip((np.concatenate([s, np.full(inner, 558.0)]) + 52) / 610, 0, 1)
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         uv = self.picture("sleeve", u, np.broadcast_to(v[:, None], P.shape[:2]))
-        self.sheet(P, uv, weigh(P), piece, PLAIN if c.shirt else DYE_A, flip=side > 0)
+        self.sheet(P, uv, weigh(P), piece, PLAIN if c.shirt else DYE_A, flip=side < 0)
         if c.sleeves == "wide":  # one sees far up it, so it is lined, and the shirt closes it
             lining, thin = [end + 1, 440, 330, 325], [wide(end) - 6, wide(440) - 8, 58, 34]
             if self.detail == "far":
                 lining, thin = lining[::3], thin[::3]
             P = tube(lining, thin, 0 * turn[None])
             uv = self.picture("sleeve", np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2]), np.ones(P.shape[:2]))
-            self.sheet(P, uv, weigh(P), piece, DYE_A, flip=side > 0)
+            self.sheet(P, uv, weigh(P), piece, DYE_A, flip=side < 0)
         if rolled:
             if self.detail != "far":  # linen rolled up over the elbow
                 b = np.linspace(-0.4, 2 * np.pi - 1.6, self.pick(7, 5, 0))
@@ -498,7 +498,7 @@ class Figure:
             P = tube(s, r, flat, 0.93)
             u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
             v = np.broadcast_to(((s - 215) / 365)[:, None], P.shape[:2])
-            self.sheet(P, self.picture("forearm", u, v), weigh(P), piece, SKIN, flip=side > 0)
+            self.sheet(P, self.picture("forearm", u, v), weigh(P), piece, SKIN, flip=side < 0)
 
     def leg(self, side):
         c = self.cut
@@ -686,7 +686,7 @@ class Figure:
             P = np.stack([ring, tall, deep], -1)
             u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
             v = np.broadcast_to(0.0 + 0.12 * np.linspace(0, 1, len(b))[:, None], P.shape[:2])
-            self.sheet(P, self.picture("cape", u, v), dict(torso=1.0), "trunk", PLAIN)
+            self.sheet(P, self.picture("cape", u, v), dict(torso=1.0), "trunk", PLAIN, flip=True)
 
     def join(self):
         base = np.cumsum([0] + [len(p[0]) for p in self.parts])

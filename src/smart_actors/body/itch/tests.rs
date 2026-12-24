@@ -251,7 +251,11 @@ fn staggered_30s_and_120s_beats_rotate_sites_and_pinches() {
             follow[site] += u32::from(beat.pinch);
         }
         // Linen drawn under the chin leaves no way in at the nape: she takes to her crown instead.
-        let due: [u32; 3] = if h.wrapped { [2, 0, 1] } else { [1; 3] };
+        let mut due = [1; 3];
+        if h.wrapped {
+            due[Target::Crown as usize] += 1;
+            due[Target::Nape as usize] = 0;
+        }
         assert_eq!(hits, due.map(|n| n * count / 3));
         assert_eq!(follow, due.map(|n| n * count / 15));
     }
