@@ -1,4 +1,4 @@
-Status: 2026-12-24 · kod, prov och texturer finns på `vertical/t10-ilvane`, sedda bara i Blender. Bygge, prov och bilder i spelet återstår.
+Status: 2026-12-24 · byggd och sedd i spelet i bygge 36 (`e4715cf`), alla prov gröna. Fyra fel ur bilderna är rättade i `a90fac0`, som inte är sedd i spelet. Omarbetningen av stenen är sedd bara i Blender.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -35,14 +35,22 @@ Allt mäts på norrmuren från väster, som man ser den: 0 vid hörnet mot kapel
 
 | Plats | Vad |
 |---|---|
-| 0–3 m | Gammal mur med en liten igenmurad båge. På den en timmervåning som kragar ut 36 cm på konsoler, 4,7 m över gatan |
-| 3–11,75 m | Gaveln på en gammal flygel, 13,4 m hög, med en jättebåge i tre led. I den en igenmurad port, och i porten en igenmurad dörr |
+| 0–3 m | Gammal mur med en liten igenmurad båge under ett brädtak. På den en timmervåning som kragar ut 36 cm på krokiga konsoler, 5,2 m över gatan |
+| 3–11,75 m | Gaveln på en gammal flygel, 13,4 m hög, med en jättebåge i fyra led. I den en igenmurad port, och i porten en igenmurad dörr |
 | 8,15–11,75 m | Den sista muren, slät, med korset, loftets förbommade fönster och gluggen på 10,3 m. Den ligger i solidens plan, för där kritar man |
 | 11,75–19 m | Ett lågt skjul av fältsten, 42 cm indraget, med strävor och ett lutande stöd på en stolpe |
 
 Bakom gluggen finns ett riktigt rum med ett ljus. Dame Aldith står 3,5 m in, där hon alltid
 har stått, och syns genom gallret för den som står rätt. Rummets sten vet att det finns ett
 tak, och ljusets räckvidd slutar innanför muren.
+
+Ingenting av detta tonas bort på avstånd. Spelets övertoning (`VisibilityRange`) mäter till nätets
+nollpunkt, och här är den mitt i staden. I bygge 36 ritades därför varken korset, gallret,
+rummet, hällarna eller löven. Provet `whoever_stands_in_the_lane_sees_all_of_it` vaktar det.
+
+**Stenens ljushet** är mätt i spelets bilder mot loren (0–255): slät mur 71 mot 80, igenmurning
+54 mot 75. `carved` ljusar upp cellens murar för gränden, som har lite sol. Kapellets murar står
+i solen och är som texturen.
 
 Kapellet är mittskepp (16,5 m) och två sidoskepp (6,75 m under takfoten, som förut), murat
 på alla sidor. Västporten har fyra led och en manshög mur tvärs över. Sprickor, ankarjärn,
@@ -71,7 +79,9 @@ Cellen har den enda skorstenen.
 
 ## Kvar
 
-* Bygge, hela sviten och bilder ur spelet i bägge städerna (integr, bild).
+* Bygge och bilder av rättningarna och av den omarbetade stenen (integr, bild).
+* Hällarnas blänk på dagen: `reflectance` är 0,15 för att de inte ska lysa blått på natten.
+  `WeatherReactiveMaterials::mirror_by_day` kan ge dem mer på dagen när den finns i `develop`.
 * Farten: högst 0,2 ms mer per bildruta på platsen.
 * Regnkartan räknar fortfarande med det gamla lägre taket. Regnet syns inte inne i huset, men
   stänken på taket saknas.

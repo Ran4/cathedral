@@ -360,17 +360,11 @@ fn the_flags_lie_on_the_street_and_leave_the_houses() {
         // Under the walls the floor keeps the height of the street outside.
         assert!((-0.06..0.11).contains(&over), "{over} at {p:?}");
     }
-    let left = |c: &[f32; 4]| c[3] * lane::FAINT;
-    let stones = mesh.colors.iter().filter(|c| left(c) > 1.).count();
-    assert!(stones * 2 > mesh.colors.len(), "{stones}");
-    assert!(
-        mesh.colors.iter().any(|c| left(c) < 0.6),
-        "the paving has no ragged edge"
-    );
-    // Nothing of the picture reaches the half where the depth of a stone would be drawn.
-    const { assert!(lane::FAINT < 0.5) };
+    // Every stone is whole. The pass that draws depth does not see the alpha in a corner, and
+    // a stone that only the colour leaves out is a hole down to the sky.
+    assert!(mesh.colors.iter().all(|c| c[3] == 1.));
     let small = lane.growth.mesh.indices.len() / 3 + mesh.indices.len() / 3;
-    assert!(small < 6_000, "{small}");
+    assert!(small < 12_000, "{small}");
 
     // The basket stands on them.
     let mut works = Works::new();

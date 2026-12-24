@@ -33,8 +33,9 @@ const PORTAL: Arch = Arch {
 const PORTAL_ORDERS: usize = 4;
 const PORTAL_WIDE: f32 = 0.36;
 const PORTAL_D: f32 = -1.35;
-/// The wall that was built across the door stands flush with the buttresses.
-const BARRED: [Span; 2] = [[14.9, 19.1], [SOIL, 2.75]];
+/// The wall that was built across the door stands flush with the buttresses, and reaches in
+/// among the shafts.
+const BARRED: [Span; 2] = [[14.62, 19.38], [SOIL, 2.75]];
 const WINDOW: Arch = Arch {
     u: 17.,
     half: 2.5,
@@ -296,6 +297,15 @@ fn portal(b: &mut Works, w: &Wall) {
         vec2(0.21, FIELD),
     ];
     sweep(m, w, &hood, &profile);
+    for side in [-1., 1.] {
+        let u = beside(
+            PORTAL.u,
+            side,
+            [PORTAL.half + wide, PORTAL.half + wide + 0.27],
+        );
+        let y = [PORTAL.spring - 0.2, PORTAL.spring + 0.04];
+        stone(m, w, u, y, [FIELD - 0.05, FIELD + 0.19], 5);
+    }
     // The field over the lintel, with a wheel so worn that nobody can say what it held.
     m.brush([0.8, 0.79, 0.77]);
     let first = m.mesh.positions.len();
@@ -373,7 +383,7 @@ fn portal(b: &mut Works, w: &Wall) {
     m.brush([1.10, 1.09, 1.05]);
     stone(m, w, slab, [0.3, 1.02], [-0.2, 0.], 0);
     stone(m, w, slab, [1.026, 2.05], [-0.2, 0.], 6);
-    torn(m, w, u, y[1], [PORTAL_D, 0.], 13);
+    torn(m, w, u, y[1], [PORTAL_D, -0.045], 13);
     m.brush(OLD);
     shelf(m, w, u, y[1] - 0.02, [PORTAL_D, -0.02], 1.);
 }
@@ -504,32 +514,41 @@ fn roofs(b: &mut Works, west: &Wall) {
     for side in [-1., 1.] {
         let at = |s: f32, y: f32, d: f32| west.at(half + side * s, y, d);
         let nave = half - AISLE;
-        let m = &mut b.slate;
-        m.brush([0.92, 0.93, 0.95]);
-        let slope = (RIDGE - EAVES) / nave;
-        let out = nave + 0.4;
-        pitch(
-            m,
-            [
-                at(out, EAVES - 0.4 * slope, front),
-                at(out, EAVES - 0.4 * slope, back),
-            ],
-            [at(0., RIDGE, front), at(0., RIDGE, back)],
-            0.34,
-            3,
-        );
-        m.brush([0.80, 0.82, 0.83]);
+        let ends = [front, back];
+        let steep = (RIDGE - EAVES) / nave;
+        let high = Slope {
+            eaves: ends.map(|d| at(nave + 0.4, EAVES - 0.4 * steep, d)),
+            ridge: ends.map(|d| at(0., RIDGE, d)),
+            sag: 0.34,
+            seed: 3,
+        };
+        b.slate.brush(SLATES);
+        high.lay(&mut b.slate);
+        high.gaps(&mut b.slate, 11);
         let lean = (LEAN - LOW_EAVES) / AISLE;
-        pitch(
-            m,
-            [
-                at(half + 0.12, LOW_EAVES + 0.16 - 0.12 * lean, front),
-                at(half + 0.12, LOW_EAVES + 0.16 - 0.12 * lean, back),
-            ],
-            [at(nave, LEAN, front), at(nave, LEAN, back)],
-            0.16,
-            8,
-        );
+        let low = Slope {
+            eaves: ends.map(|d| at(half + 0.12, LOW_EAVES + 0.16 - 0.12 * lean, d)),
+            ridge: ends.map(|d| at(nave, LEAN, d)),
+            sag: 0.16,
+            seed: 8,
+        };
+        b.slate.brush([1.02, 0.97, 0.86]);
+        low.lay(&mut b.slate);
+        low.gaps(&mut b.slate, 9);
+        // Boards over the worst holes.
+        b.wood.brush([1.5, 1.6, 1.7]);
+        for (i, place) in [[0.15, 0.35], [0.53, 0.2], [0.76, 0.5]]
+            .into_iter()
+            .enumerate()
+        {
+            high.mend(&mut b.wood, place, [2.3 - 0.4 * i as f32, 1.9], 5 + i);
+        }
+        for (i, place) in [[0.05, 0.3], [0.35, 0.45], [0.85, 0.25]]
+            .into_iter()
+            .enumerate()
+        {
+            low.mend(&mut b.wood, place, [2.6, 2.2 - 0.3 * i as f32], 15 + i);
+        }
         // The nave wall shows between the roofs, with small blind windows.
         let wall = Wall::new(at(nave, 0., 0.), west.along * side);
         let turned = wall.along.dot(west.out);
@@ -541,35 +560,6 @@ fn roofs(b: &mut Works, west: &Wall) {
         let m = &mut b.ashlar;
         m.brush([0.86, 0.85, 0.83]);
         panel(m, &wall, u, [LEAN - 0.4, EAVES + 0.1], 0., 2.4);
-        // Boards over the worst holes.
-        let m = &mut b.wood;
-        m.brush([1.5, 1.6, 1.7]);
-        let up = (at(0., RIDGE, 0.) - at(nave, EAVES, 0.)).normalize();
-        for (i, [s, t]) in [[-9., 0.35], [-27.5, 0.2], [-39., 0.55]]
-            .into_iter()
-            .enumerate()
-        {
-            let foot = at(nave * (1. - t), EAVES + (RIDGE - EAVES) * t - 0.12, s);
-            mended(m, foot, [-west.out, up], [2.3 - 0.4 * i as f32, 1.9], 5 + i);
-        }
-        let up = (at(nave, LEAN, 0.) - at(half, LOW_EAVES, 0.)).normalize();
-        for (i, [s, t]) in [[-4.5, 0.3], [-19., 0.45], [-44., 0.25]]
-            .into_iter()
-            .enumerate()
-        {
-            let foot = at(
-                half - AISLE * t,
-                LOW_EAVES + 0.12 + (LEAN - LOW_EAVES) * t,
-                s,
-            );
-            mended(
-                m,
-                foot,
-                [-west.out, up],
-                [2.6, 2.2 - 0.3 * i as f32],
-                15 + i,
-            );
-        }
     }
     // Lead over the ridge, let down by the rafters.
     let m = &mut b.slate;

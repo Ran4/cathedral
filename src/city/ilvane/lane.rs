@@ -1,15 +1,13 @@
 //! The lane under the walls: wet flags that end raggedly in the dirt, the leaves that the
 //! wind leaves there, and what grows where nobody weeds.
 
-use super::{cell, stone::*};
+use super::{cell, courses::COURSES, stone::*};
 use crate::city::cathedral::carve::*;
 use bevy::{math::vec2, prelude::*};
 
 /// Metres in the picture of the flags. That of the leaves is four to the square, and has
 /// the creeper on its left half, the litter over the weeds on its right.
 const FLAGS_M: f32 = 5.6;
-/// How much of its alpha the material of the flags lets through. The corners make up for it.
-pub(super) const FAINT: f32 = 0.4;
 /// The flags lie so far over the street, to be clear of the roads that are drawn on it.
 const OVER: f32 = 0.035;
 /// How far the floor goes in under the walls that stand back. The street has a hole the
@@ -86,7 +84,6 @@ fn damp(p: Vec2, walls: &[(Vec2, Vec2)]) -> f32 {
 }
 
 fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) -> f32) {
-    const STEP: f32 = 0.5;
     let line = |w: &Wall, u: Span| (w.at(u[0], 0., 0.).xz(), w.at(u[1], 0., 0.).xz());
     let walls = [
         line(&cell[0], [0., 6.]),
@@ -94,38 +91,60 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
         line(&cell[2], [2., 8.]),
         line(&chapel[1], [0., 16.5]),
     ];
-    for i in 0..30 {
-        for k in 0..88 {
-            let at = |i: usize, k: usize| vec2(137.5 + STEP * i as f32, -82. + STEP * k as f32);
-            let corners = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)];
-            let out = corners.map(beyond);
-            let near = out.iter().copied().fold(9., f32::min);
-            // Under the floor of a house nobody sees it.
-            let middle = (corners[0] + corners[2]) / 2.;
-            let within = |w: &Wall| (middle - w.at(0., 0., 0.).xz()).dot(w.out.xz()) < -0.6;
-            if near > 1.05
-                || within(&chapel[1])
-                || (within(&cell[0]) && within(&cell[1]) && within(&cell[2]))
-            {
-                continue;
+    // Under the floor of a house nobody sees them.
+    let hidden = |p: Vec2| {
+        let within = |w: &Wall| (p - w.at(0., 0., 0.).xz()).dot(w.out.xz()) < -0.6;
+        within(&chapel[1]) || (within(&cell[0]) && within(&cell[1]) && within(&cell[2]))
+    };
+    let light = |p: Vec2| damp(p, &walls);
+    for i in 24..28_usize {
+        for k in 0..9_usize {
+            let picture = vec2(i as f32, k as f32 - 15.) * FLAGS_M;
+            for (row, (y, starts)) in COURSES.iter().enumerate() {
+                for (j, from) in starts.iter().enumerate() {
+                    let next = starts.get(j + 1).copied();
+                    let to = next.unwrap_or(starts[0] + FLAGS_M);
+                    let (low, high) = (picture + vec2(*from, y[0]), picture + vec2(to, y[1]));
+                    let middle = (low + high) / 2.;
+                    // A stone is there or it is not. None is cut, and none fades.
+                    let out = beyond(middle);
+                    let luck = chance(row * 17 + j, i * 9 + k);
+                    if out > 0.72 + 0.30 * luck || hidden(middle) {
+                        continue;
+                    }
+                    flag(m, [low, high], out > 0.35, ground, &light);
+                }
             }
-            let first = m.mesh.positions.len();
-            m.face(
-                corners.map(|p| p.extend(ground(p) + OVER).xzy()),
-                Vec3::Y,
-                corners,
-            );
-            // The picture has a number in every stone, and one is left out when its number
-            // times this is less than a half.
-            let places = m.mesh.positions[first..].iter();
-            for (place, colour) in places.zip(&mut m.mesh.colors[first..]) {
-                let p = Vec3::from_array(*place).xz();
-                let light = damp(p, &walls);
-                colour[0] = light;
-                colour[1] = light;
-                colour[2] = light;
-                colour[3] = 0.5 / beyond(p).clamp(0.01, 1.2) / FAINT;
-            }
+        }
+    }
+}
+
+/// One flag, with its sides where the next one may be missing.
+fn flag(
+    m: &mut Carving,
+    [low, high]: [Vec2; 2],
+    sides: bool,
+    ground: &dyn Fn(Vec2) -> f32,
+    light: &dyn Fn(Vec2) -> f32,
+) {
+    let corners = [low, vec2(low.x, high.y), high, vec2(high.x, low.y)];
+    let top = corners.map(|p| p.extend(ground(p) + OVER).xzy());
+    let first = m.mesh.positions.len();
+    m.face(top, Vec3::Y, corners);
+    if sides {
+        let ways = [Vec3::NEG_X, Vec3::Z, Vec3::X, Vec3::NEG_Z];
+        for (i, way) in ways.into_iter().enumerate() {
+            let (a, b) = (top[i], top[(i + 1) % 4]);
+            let down = Vec3::Y * 0.055;
+            // The corners of a stone in the picture are mud.
+            m.face([a, b, b - down, a - down], way, [corners[i]; 4]);
+        }
+    }
+    let places = m.mesh.positions[first..].iter();
+    for (place, colour) in places.zip(&mut m.mesh.colors[first..]) {
+        let light = light(Vec3::from_array(*place).xz());
+        for value in &mut colour[..3] {
+            *value = light;
         }
     }
 }
@@ -148,7 +167,6 @@ fn threshold(m: &mut Carving, w: &Wall, long: f32, ground: &dyn Fn(Vec2) -> f32)
         colour[0] = 0.44;
         colour[1] = 0.43;
         colour[2] = 0.40;
-        colour[3] = 9. / FAINT;
     }
 }
 
@@ -156,8 +174,15 @@ fn threshold(m: &mut Carving, w: &Wall, long: f32, ground: &dyn Fn(Vec2) -> f32)
 /// hollowed it.
 fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
     const PARTS: [usize; 2] = [8, 4];
+    // The largest stone in the picture, which the script prints, and a piece of it.
+    const FLAG: Vec2 = vec2(0.44, 2.24);
+    const RIM: [Vec2; 4] = [
+        vec2(-0.05, 0.),
+        vec2(0.05, 0.),
+        vec2(0.05, 0.02),
+        vec2(-0.05, 0.02),
+    ];
     let (u, d) = ([9.35, 11.2], [0.12, 0.86]);
-    let middle = ground(w.at(10.3, 0., 0.5).xz()) + OVER;
     let at = |i: usize, k: usize| {
         let (s, t) = (i as f32 / PARTS[0] as f32, k as f32 / PARTS[1] as f32);
         let (x, z) = ((s - 0.5) / 0.3, (t - 0.55) / 0.35);
@@ -167,11 +192,8 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             0.
         };
         let high = 0.036 - 0.026 * (-x * x - z * z).exp() - edge;
-        w.at(
-            u[0] + (u[1] - u[0]) * s,
-            middle + high,
-            d[0] + (d[1] - d[0]) * t,
-        )
+        let p = w.at(u[0] + (u[1] - u[0]) * s, 0., d[0] + (d[1] - d[0]) * t);
+        p.with_y(ground(p.xz()) + OVER + high)
     };
     let first = m.mesh.positions.len();
     for i in 0..PARTS[0] {
@@ -179,13 +201,12 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             let corners = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
             let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
             let normal = if normal.y < 0. { -normal } else { normal };
-            // Inside one large stone of the picture.
             m.face(
                 corners,
                 normal,
                 corners.map(|p| {
                     let q = p - w.at(10.3, 0., 0.5);
-                    vec2(4.55, 1.03) + vec2(q.dot(w.along), q.dot(w.out)) * 0.4
+                    FLAG + vec2(q.dot(w.along), q.dot(w.out)) * 0.33
                 }),
             );
         }
@@ -194,37 +215,18 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
     for i in 0..PARTS[0] {
         let end = PARTS[1];
         let corners = [at(i, end), at(i + 1, end), rim(i + 1, end), rim(i, end)];
-        m.face(
-            corners,
-            w.out,
-            [
-                vec2(4.5, 1.),
-                vec2(4.6, 1.),
-                vec2(4.6, 1.02),
-                vec2(4.5, 1.02),
-            ],
-        );
+        m.face(corners, w.out, RIM.map(|p| FLAG + p));
     }
     for (i, side) in [(0, -1.), (PARTS[0], 1.)] {
         for k in 0..PARTS[1] {
             let corners = [at(i, k), at(i, k + 1), rim(i, k + 1), rim(i, k)];
-            m.face(
-                corners,
-                w.along * side,
-                [
-                    vec2(4.5, 1.),
-                    vec2(4.6, 1.),
-                    vec2(4.6, 1.02),
-                    vec2(4.5, 1.02),
-                ],
-            );
+            m.face(corners, w.along * side, RIM.map(|p| FLAG + p));
         }
     }
     for colour in &mut m.mesh.colors[first..] {
         colour[0] = 1.15;
         colour[1] = 1.12;
         colour[2] = 1.05;
-        colour[3] = 9. / FAINT;
     }
 }
 
@@ -393,16 +395,16 @@ pub(super) fn basket(b: &mut Works, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
 /// from the floor and out of it. All of it is within the quarter of a metre by the wall
 /// where nobody walks.
 pub(super) const LOW_SOLIDS: [[Span; 3]; 6] = [
-    [[7.73, 8.23], [SOIL, 3.8], [-0.1, 0.12]],
+    [[7.76, 8.21], [SOIL, 3.8], [-0.1, 0.14]],
     [
         cell::SHELF[0],
-        [1.14, cell::SHELF[1][1]],
+        [1.2, cell::SHELF[1][1]],
         [-0.1, cell::SHELF[2][1]],
     ],
     [[9.80, 10.16], [SOIL, 0.48], [-0.1, 0.36]],
-    [[2.62, 3.46], [SOIL, 2.25], [-0.1, 0.24]],
-    [[11.2, 15.2], [SOIL, 3.15], [-0.1, 0.23]],
-    [[17.2, 18.95], [SOIL, 3.], [-0.1, 0.15]],
+    [[2.56, 3.53], [SOIL, 2.2], [-0.1, 0.25]],
+    [[11.18, 15.2], [SOIL, 3.25], [-0.1, 0.24]],
+    [[17.2, 18.95], [SOIL, 3.], [-0.1, 0.14]],
 ];
 /// The same on the short wall to the east.
-pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.4, 5.7], [SOIL, 3.5], [-0.1, 0.21]]];
+pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.9, 5.75], [SOIL, 3.5], [-0.1, 0.23]]];
