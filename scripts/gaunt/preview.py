@@ -158,7 +158,7 @@ def town(png, night):
     """The street outside as the player sees it past the gate, in boxes."""
     tex = ROOT / "assets/textures"
     sky = (0.38, 0.62, 1.13) if night else (2.09, 2.24, 2.52)
-    half = material("half", tex / "city_half_timber.png", (0.62, 0.58, 0.50), 0.9, 0.2, sky=sky)
+    half = material("half", tex / "ombreval_half_timber.png", (0.62, 0.58, 0.50), 0.9, 0.2, sky=sky)
     field = material("field", tex / "ombreval_fieldstone.png", (1.6, 1.55, 1.45), 0.9, 0.2, sky=sky)
     plaster = material("plaster", tex / "ombreval_plaster.png", (0.70, 0.62, 0.45), 0.9, 0.2, sky=sky)
     yard = material("yard", tex / "ombreval_yard_ground.png", (0.34, 0.32, 0.25), 0.97, 0.2, sky=sky)
