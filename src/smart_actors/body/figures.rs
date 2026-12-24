@@ -8,10 +8,7 @@
 
 use super::*;
 use bevy::{
-    camera::{
-        primitives::Aabb,
-        visibility::{NoAutoAabb, VisibilitySystems},
-    },
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
     mesh::{
         morph::MeshMorphWeights,
@@ -43,8 +40,6 @@ const NEAR_M: f32 = 14.0;
 const MID_M: f32 = 40.0;
 /// How many may take a new shape in one frame.
 const AT_ONCE: usize = 8;
-/// Nobody shows beyond [`crowd_fade`]. A little further off they lay their skin by as well.
-const OUT_OF_SIGHT_M: f32 = 160.0;
 
 /// Parts of a mesh, in the order of `PIECES` in clothes.py.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -730,51 +725,6 @@ impl Vertex {
             .filter(|&k| self.joints[k] == joint as u16)
             .map(|k| self.weights[k])
             .sum()
-    }
-}
-
-/// The skin of somebody too far off to be seen, until they are.
-#[derive(Component)]
-struct LaidBy(SkinnedMesh);
-
-pub(crate) fn install(app: &mut App) {
-    app.add_systems(
-        PostUpdate,
-        // It is settled by then who shows, and the renderer has not taken over yet.
-        lay_skins_by.after_ignore_deferred(VisibilitySystems::MarkNewlyHiddenEntitiesInvisible),
-    );
-}
-
-/// The renderer goes through every skin in the world in every frame, seen or not, so only those
-/// near enough to be seen wear one. Whoever shows, to the camera or the sun, has it back in that
-/// same frame: without it they would be drawn on the joints of somebody else.
-fn lay_skins_by(
-    mut commands: Commands,
-    cameras: Query<&GlobalTransform, With<PlayerCamera>>,
-    worn: Query<
-        (Entity, &GlobalTransform, &ViewVisibility, &SkinnedMesh),
-        Or<(With<BodyForm>, With<heads::Hat>)>,
-    >,
-    laid_by: Query<(Entity, &ViewVisibility, &LaidBy)>,
-) {
-    for (part, shown, LaidBy(skin)) in &laid_by {
-        if shown.get() {
-            commands
-                .entity(part)
-                .try_insert(skin.clone())
-                .try_remove::<LaidBy>();
-        }
-    }
-    let Ok(camera) = cameras.single() else {
-        return;
-    };
-    for (part, at, shown, skin) in &worn {
-        if !shown.get() && camera.translation().distance(at.translation()) > OUT_OF_SIGHT_M {
-            commands
-                .entity(part)
-                .try_insert(LaidBy(skin.clone()))
-                .try_remove::<SkinnedMesh>();
-        }
     }
 }
 

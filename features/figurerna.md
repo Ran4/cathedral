@@ -1,5 +1,6 @@
-Status: 2026-12-24 · Pågår på grenen `vertical/t9-figurer`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t9-figurer`.
-F1, huvudena, finns i develop (`a8945d1`). F2, kropparna och kläderna, finns i develop (`75aeca7`). F4, ansikten som rör sig, kommer i bygge 37.
+Status: 2026-12-24 · F1 (`a8945d1`) och F2 (`75aeca7`) finns i develop. F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör något,
+bönen och taket på formbyten är levererade till 38 och inte byggda än. Därefter är specen färdig. Det som medvetet
+lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -7,18 +8,18 @@ Användaren 2026-12-23: "karaktärerna ser fula ut (gjordes med en gammal opusmo
 är fula). Gör så de ser mycket snyggare ut, proper modellerade (kanske med blender?) t.ex. är huvuden
 nu typ utdragna sfärer med påklistrade ansikten liksom."
 
-I dag (`src/smart_actors/body.rs`): huvudet är en äggform med ett målat porträtt projicerat framifrån,
-kroppen är stela delar i leder, och händerna är klossar.
+Så var det (`src/smart_actors/body.rs`): huvudet var en äggform med ett målat porträtt projicerat framifrån,
+kroppen var stela delar i leder, och händerna var klossar.
 
-## Vad som ska komma
+## Vad som skulle komma
 
-- **F1 Huvudet** (klar 2026-12-24, så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
+- **F1 Huvudet** (i develop, så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
   porträtten i `assets/textures/npc` är bra och behålls, så att alla går att känna igen, men formen
   under dem följer varje ansikte. Hår, skägg och huvudbonader som egna former.
-- **F2 Kroppen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
+- **F2 Kroppen** (i develop, så här blev den nedan)**:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
   fållar för varje klädslag. Barn, kvinnor, gamla och kraftiga ska ha egna proportioner.
-- **F3 Folkmassan:** samma figurer på håll med färre trianglar, utan synliga hopp.
-- **F4 Rörelsen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** mjuka leder i stället för delar som går
+- **F3 Folkmassan** (i develop, kom med F1 och F2)**:** samma figurer på håll med färre trianglar, utan synliga hopp.
+- **F4 Rörelsen** (i 37, så här blev den nedan)**:** mjuka leder i stället för delar som går
   isär, blinkningar och en mun som rör sig när någon talar.
 
 ## Krav
@@ -73,16 +74,11 @@ kroppen är stela delar i leder, och händerna är klossar.
 - **Bönehänder** (`idle_arms::Prayer`): handflata mot handflata och böjt huvud, för dem som står i resursen `AtPrayer`. Den
   som vet vilka som ber fyller den.
 - Sillen i händerna är 30 cm lång och silvergrå (`hands.rs`, `herring`).
-
 - **Ingen del är vänd ut och in.** Spelet ritar bara framsidan av en triangel men Blender visar båda, så ärmarna var
   ihåliga i det första bygget fast bilderna såg rätt ut. Provet `no_part_of_a_body_or_a_hand_is_inside_out` räknar
   volymen på varje del, och det finns ett likadant för huvuden och hattar.
-
 - **Högst åtta personer byter form i samma bildruta**, de närmaste först (`figures::pick_detail`). Efter en förflyttning
   tvärs över staden ska alla byta på en gång, och renderaren får titta om på var och en.
-- **Den som är utom synhåll har inget skinn på** (`figures::lay_skins_by`). Bevy går igenom alla skinn i världen varje
-  bildruta, sedda eller inte. Bortom 160 m läggs skinnet undan i `LaidBy`, och det är tillbaka samma bildruta som kroppen
-  syns för kameran eller solen. Utan skinn ritas en kropp på någon annans leder, så ordningen i `install` är viktig.
 
 ## Sakerna i händerna och hundarna
 
@@ -110,3 +106,41 @@ kroppen är stela delar i leder, och händerna är klossar.
   nypet om en lus, två fingrar mot ögonlocket och handen under ett lindebarn. De finns bara i den finaste formen.
 - Den som täcker ögonen vid nålsögat har handflatan mot ansiktet och tummen uppåt. Förut var det handens baksida.
 - Den som kommer in för att be för händerna raka vägen till bröstet, inte via sin vanliga ställning.
+
+## Farten
+
+- Wickmarket kl. 12 med 1 000 extra invånare: medianen är oförändrad med F2 (8,57 mot 8,62 ms), och grafikkortet
+  likaså (2,11 mot 2,10 ms).
+- Den 95:e percentilen var 0,86 ms högre i en omgång där två varv såg störda ut, och lägre i de två lugna. Det avgörs
+  av nattens mätning. Ett varv prövas med
+  `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/toppar.py`.
+- F4 läser om de nära huvudena varje bildruta. Det är inte mätt.
+- De ojämna bildrutor som finns kvar kommer mest från simuleringen, se `jamnare_bildrutor.md`.
+
+## Medvetet lämnat
+
+- **Munnen följer inte ljudet.** Den rör sig så länge repliken varar, i egen takt.
+- **Skinnen på folk utom synhåll är kvar på.** Att ta av dem sparar högst en tiondels ms, och går ordningen mellan två
+  system sönder ritas folk på varandras leder. Koden finns i `fa765b0`, borttagen i `dd162f2`.
+- **Ingen enklare fjärrkropp utan leder** och ingen snävare låda runt dem som står stilla. Båda väntar på att en mätning
+  visar att de behövs.
+- **Filten skär någon centimeter in i kjolen** hos en del kvinnor, och en vid ärm sticker ut 15 till 22 mm genom den.
+- **Vedbördan kan sväva ett par centimeter** över axeln.
+- **Barnens blick är ett par centimeter för låg.**
+- **Väven är för tät på små saker** som osten, vaxkakan och hinkens handtag.
+- **Handflatan går en dryg centimeter in i kroppen** när någon kliar sig i armhålan, som den alltid har gjort.
+
+## Det som ser sämst ut än
+
+I den ordning jag skulle ta det, efter bilderna ur 36:
+
+1. **Huvudbonaderna ser ut som plast på nära håll.** Linnet, filten och huvan har ingen väv och inga sömmar, och brättet
+   är tunt som papper. En grå bild som den för sakerna i händerna räcker, och hattarna har redan rätt form.
+2. **Folk är för lika varandra.** Det finns ett snitt per klädslag och kön, så i en grupp ser man tvillingar. Två, tre
+   snitt till i de vanligaste klasserna och lite olika kroppsbredd skulle göra mest för hela stadsbilden.
+3. **Axlarna när armen rör sig.** Ärmen är en egen form som sticker in i bålen, och när armen går framåt syns en kant och
+   en bula. Ärm och bål behöver sitta ihop i nätet.
+4. **Bara armar och händer är släta och lite orangea** bredvid de målade ansiktena. De behöver målad hud: ådror, knogar,
+   smuts och solbränna.
+5. **Kvinnornas byst är spetsig från sidan**, tydligast på dem med mörk klänning. Det är en ändring i formen i
+   `clothes.py`.
