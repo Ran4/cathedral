@@ -235,10 +235,10 @@ struct CityMeshes {
     stalls: market_stalls::StallMeshes,
 }
 
-/// How much glass and water mirror. They show the sky, but also the light in the shade
-/// (`weather/render.rs`), which comes from everywhere. With more than this an unlit window
-/// is blue at night and lighter than its wall, and the river is white by day.
-const GLASS_REFLECTANCE: f32 = 0.35;
+/// How much glass and water mirror. Glass does as real glass. Both show the sky, but also the
+/// light in the shade (`weather/render.rs`), which comes from everywhere: with more than this
+/// the river is white by day.
+const GLASS_REFLECTANCE: f32 = 0.5;
 const WATER_REFLECTANCE: f32 = 0.25;
 
 #[derive(Clone)]
@@ -378,6 +378,20 @@ impl MeshData {
         }
         self.indices
             .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+
+    /// A quad wound to face its normal, whichever way round its corners go. The renderer
+    /// turns the normal of a two-sided material round on a back face. Then the face takes
+    /// its light from behind, and glass mirrors as if seen along the pane.
+    fn facing_quad(&mut self, points: [Vec3; 4], normal: Vec3, uvs: [Vec2; 4]) {
+        let first = self.indices.len();
+        self.quad(points, normal, uvs);
+        let [a, b, c, _] = points;
+        if (b - a).cross(c - a).dot(normal) < 0.0 {
+            for triangle in self.indices[first..].chunks_exact_mut(3) {
+                triangle.swap(1, 2);
+            }
+        }
     }
 
     fn triangle(&mut self, mut points: [Vec3; 3], uvs: [Vec2; 3], upward: bool) {
@@ -3276,7 +3290,7 @@ fn add_reveal(
     for side in [-1.0, 1.0] {
         let outer_top = center + half_w * side + half_h;
         let outer_bottom = center + half_w * side - half_h;
-        frames.quad(
+        frames.facing_quad(
             [
                 outer_bottom,
                 outer_top,
@@ -3295,7 +3309,7 @@ fn add_reveal(
     // Head return faces down; sill return faces up.
     let head_a = center - half_w + half_h;
     let head_b = center + half_w + half_h;
-    frames.quad(
+    frames.facing_quad(
         [head_a, head_b, head_b + inward, head_a + inward],
         Vec3::NEG_Y,
         [
@@ -3308,7 +3322,7 @@ fn add_reveal(
     if !skip_bottom {
         let foot_a = center - half_w - half_h;
         let foot_b = center + half_w - half_h;
-        frames.quad(
+        frames.facing_quad(
             [foot_a, foot_b, foot_b + inward, foot_a + inward],
             Vec3::Y,
             [
@@ -3333,7 +3347,7 @@ fn add_facade_panel(
     let horizontal = Vec3::new(along.x, 0.0, along.y) * (width * 0.5);
     let vertical = Vec3::Y * (height * 0.5);
     let center = Vec3::new(center.x, center_y, center.y);
-    mesh.quad(
+    mesh.facing_quad(
         [
             center - horizontal - vertical,
             center + horizontal - vertical,
@@ -8182,7 +8196,7 @@ fn add_drum(mesh: &mut MeshData, center: Vec3, radius: f32, height: f32, cap: bo
         let n0 = Vec3::new(a0.cos(), 0.0, a0.sin());
         let n1 = Vec3::new(a1.cos(), 0.0, a1.sin());
         let mid = ((n0 + n1) * 0.5).normalize_or(Vec3::X);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center + n0 * radius - Vec3::Y * half,
                 center + n1 * radius - Vec3::Y * half,
@@ -8220,7 +8234,7 @@ fn add_log(mesh: &mut MeshData, center: Vec3, radius: f32, length: f32, along: V
         let r0 = (side * a0.cos() + Vec3::Y * a0.sin()) * radius;
         let r1 = (side * a1.cos() + Vec3::Y * a1.sin()) * radius;
         let normal = ((r0 + r1) * 0.5).normalize_or(Vec3::Y);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center - half + r0,
                 center - half + r1,
@@ -8314,7 +8328,7 @@ fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
                     )
             };
             let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.quad(
+            mesh.facing_quad(
                 [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
                 normal,
                 [
@@ -10219,6 +10233,32 @@ mod tests {
             "add_dressed_stone emits inside-out triangles"
         );
 
+        // What is round too. A barrel lit from behind is dark in the sun under a bright lid,
+        // and its hoops, whose iron has one side only, are not drawn.
+        let mut round = MeshData::default();
+        add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
+        add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
+        for up in [0.33, -0.3] {
+            add_sack(
+                &mut round,
+                Vec3::new(6.0, 1.0, -2.5),
+                Vec3::new(0.24, up, 0.21),
+            );
+        }
+        // Half of the triangles at the tip of a sack are nothing but a line.
+        let mut inside_out = inverted(&round);
+        inside_out.retain(|face| {
+            let corner =
+                |k: usize| Vec3::from_array(round.positions[round.indices[face * 3 + k] as usize]);
+            let [a, b, c] = [0, 1, 2].map(corner);
+            (b - a).cross(c - a).length() > 1.0e-6
+        });
+        assert_eq!(
+            inside_out,
+            Vec::<usize>::new(),
+            "something round is inside out"
+        );
+
         // The UVs must stay U-horizontal / V-vertical on the side faces — the
         // reason the ring is reversed rather than the side vectors swapped.
         let side = &oriented.uvs[..4];
@@ -11365,6 +11405,34 @@ mod tests {
             }
             for (_, facing, along) in faces(&roof) {
                 assert!(along > 0.9 && facing.y > 0.0, "{id}: a roof faces down");
+            }
+            // The glass, the door and what stands round them.
+            let mut openings = doors.clone();
+            for side in openings.iter_mut().filter(|side| !side.is_empty()) {
+                side.push(FacadeOpening {
+                    center_y: 4.0,
+                    height: 1.2,
+                    kind: OpeningKind::Window { shutters: false },
+                    ..side[0]
+                });
+            }
+            let [mut glass, mut rooms, mut leaves, mut frames] =
+                [(); 4].map(|_| MeshData::default());
+            add_facade_openings_on(
+                &mut glass,
+                &mut rooms,
+                &mut leaves,
+                &mut frames,
+                &mut shutters::Shutters::default(),
+                polygon,
+                &openings,
+                &CutMarginProfile::default(),
+            );
+            for (kind, mesh) in [("pane", &glass), ("door", &leaves), ("frame", &frames)] {
+                assert!(!mesh.indices.is_empty(), "{id}: no {kind}");
+                for (_, _, along) in faces(mesh) {
+                    assert!(along > 0.9, "{id}: a {kind} is wound against its normal");
+                }
             }
             let foot = walls.positions.iter().map(|p| p[1]).fold(6.0, f32::min);
             assert!(foot < SOIL_Y, "{id}: the wall ends at {foot}");
