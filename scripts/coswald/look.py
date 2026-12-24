@@ -6,6 +6,8 @@
 `--tex` has the PNGs that `paint.py --png` writes, `--ground` the heights of the city that climbs as
 x0, z0, step and h in rows along X, and `--church` the meshes of the Lanthorn, if somebody has them.
 The houses round the yard are boxes and the people are posts: only the yard itself is as in the game.
+The light is about that of the game: a sky that no roof keeps out, but for the shade that pack.py put in
+the corners, no light from one thing to another, and the exposure and the tone curve of the game.
 """
 import json
 import sys
@@ -56,6 +58,20 @@ def place(p):
     return Vector((p[0], -p[2], p[1]))
 
 
+# What the game's camera makes of a lux, and the light of the sky with that.
+EXPOSURE = 1 / (1.2 * 2**12.8)
+SKY = dict(morning=(1.1, 1.3, 1.65), noon=(1.25, 1.5, 1.95), evening=(0.95, 0.95, 1.1), grey=(2.0, 2.2, 2.5))[OPT["sun"]]
+
+
+def curve(x):
+    """The tone curve that the game draws with (ACES), to sRGB."""
+    a = np.array([[0.59719, 0.35458, 0.04823], [0.07600, 0.90834, 0.01566], [0.02840, 0.13383, 0.83777]])
+    c = np.array([[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]])
+    v = x @ a.T
+    v = np.clip((v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081) @ c.T, 0, 1)
+    return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
 def linear(c):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
@@ -76,6 +92,7 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
         x = n.new("ShaderNodeMix")
         x.data_type, x.blend_type = "RGBA", "MULTIPLY"
         x.inputs["Factor"].default_value = 1
+        x.clamp_result = False
         l.new(a, x.inputs["A"])
         l.new(b, x.inputs["B"])
         return x.outputs["Result"]
@@ -106,9 +123,10 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
         l.new(image(wet, True).outputs[0], part.inputs[0])
         l.new(part.outputs[1], p.inputs["Roughness"])
     l.new(last, p.inputs["Base Color"])
-    if glow:
-        l.new(last, p.inputs["Emission Color"])
-        p.inputs["Emission Strength"].default_value = glow
+    sky = n.new("ShaderNodeRGB")
+    sky.outputs[0].default_value = (*(np.array((glow,) * 3 if glow else SKY) / (1 if glow else pi)), 1)
+    l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 1
     return m
 
 
@@ -329,11 +347,11 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour, power, tone, sky = dict(
-    morning=(9.5, 4.0, (1, 0.93, 0.84), 1.0), noon=(12.6, 4.6, (1, 0.96, 0.9), 1.0),
-    evening=(17.6, 3.2, (1, 0.80, 0.58), 0.8), grey=(13.5, 0.9, (1, 0.97, 0.93), 1.5))[OPT["sun"]]
+hour, lux, tone, back_ = dict(
+    morning=(8.2, 70_000, (1, 0.90, 0.76), (0.62, 0.84, 1.2)), noon=(12.6, 100_000, (1, 0.93, 0.82), (0.62, 0.86, 1.25)),
+    evening=(17.6, 55_000, (1, 0.74, 0.50), (0.75, 0.72, 0.85)), grey=(13.5, 9_000, (1, 0.97, 0.93), (1.5, 1.65, 1.85)))[OPT["sun"]]
 lamp = bpy.data.lights.new("sun", "SUN")
-lamp.energy, lamp.color, lamp.angle = power, tone, 0.009 if OPT["sun"] != "grey" else 0.3
+lamp.energy, lamp.color, lamp.angle = lux * EXPOSURE, tone, 0.009 if OPT["sun"] != "grey" else 0.3
 o = bpy.data.objects.new("sun", lamp)
 scene.collection.objects.link(o)
 o.rotation_euler = place(sunlight(hour)).to_track_quat("Z", "Y").to_euler()
@@ -341,11 +359,12 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value, back.inputs[1].default_value = ((0.42, 0.56, 0.78, 1), 0.95 * sky) if OPT["sun"] != "grey" else ((0.62, 0.68, 0.76, 1), 1.1)
+back.inputs[0].default_value = (*back_, 1)
+world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
-scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", 14, True, 3
-scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
-scene.view_settings.exposure = 0.15
+scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
+scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
+scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
     (x, z), (yaw, pitch), angle, *high = VIEWS[name]
     y = high[0] if high else float(ground(x, z)) - BASE + 1.55
@@ -359,6 +378,17 @@ for name in NAMES:
     cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
     scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name == "lore" else (1120, 630)
     scene.render.resolution_percentage = 60 if OPT["half"] else 100
-    scene.render.filepath = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}.png")
+    path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}")
+    scene.render.filepath = path + ".exr"
     bpy.ops.render.render(write_still=True)
-    print("drew", scene.render.filepath)
+    raw_ = bpy.data.images.load(path + ".exr")
+    w, h = raw_.size
+    light = np.empty(w * h * 4, np.float32)
+    raw_.pixels.foreach_get(light)
+    done = bpy.data.images.new(name, w, h)
+    done.colorspace_settings.name = "Non-Color"
+    done.pixels.foreach_set(np.concatenate([curve(light.reshape(-1, 4)[:, :3].astype(float)), np.ones((w * h, 1))], 1).ravel().astype(np.float32))
+    done.filepath_raw, done.file_format = path + ".png", "PNG"
+    done.save()
+    Path(path + ".exr").unlink()
+    print("drew", path + ".png")

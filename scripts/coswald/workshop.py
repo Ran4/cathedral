@@ -25,9 +25,9 @@ OAK = vec(1.30, 1.22, 1.10)
 OLD = vec(1.04, 0.97, 0.88)
 DARK = vec(0.62, 0.56, 0.50)
 # Boards that the sun and the rain have had for forty years.
-SILVER = vec(1.62, 1.55, 1.42)
-PALE = vec(1.0, 0.97, 0.91)
-SOOTY = vec(0.52, 0.50, 0.47)
+SILVER = vec(2.25, 2.12, 1.92)
+PALE = vec(0.74, 0.71, 0.655)
+SOOTY = vec(0.44, 0.42, 0.39)
 HOLE = vec(0.05, 0.045, 0.04)
 
 
@@ -346,7 +346,7 @@ def hood(k, f, bay, z):
         k.beam(f.at(x, lo + 0.75, out), f.at(x, y1 - 0.02, z1 - 0.12), 0.09, 0.1, OLD, chip=0)
 
 
-def slab(k, f, x, top, foot, rows, base=(0.98, 0.97, 0.94), sag=0.0, wide=0.65, seed=3, m=None, under=True):
+def slab(k, f, x, top, foot, rows, base=(0.78, 0.86, 0.84), sag=0.0, wide=0.65, seed=3, m=None, under=True):
     """Courses of tiles on a slope from `top` to `foot`, both (y, z). Each lies over the next one down."""
     m = m or k.tile
     r = k.r
@@ -633,63 +633,36 @@ def foil(u, v, n, ring, r):
     return max(r - hypot(u - ring * cos(t), v - ring * sin(t)) for t in a)
 
 
-def daggers(size):
-    """The height and the edge of the stone on the bench: three curved daggers that chase each other
-    round a flower, inside a moulded rim. Its edge goes out a little where a dagger turns."""
-    s = size / 2
-    beads = []
-    for lobe in range(3):
-        for t in np.linspace(0, 1, 15):
-            a = 2 * pi * lobe / 3 + 0.4 + 2.05 * t
-            beads.append((s * (0.50 + 0.15 * t) * cos(a), s * (0.50 + 0.15 * t) * sin(a), s * (0.03 + 0.255 * (1 - t) ** 0.85)))
-    beads = np.array(beads)
-    edge = lambda a: s * (0.95 + 0.05 * cos(3 * a - 1.4))
-
-    def high(u, v):
-        d = hypot(u, v)
-        h = 0.05 + 0.014 * max(0.0, 1 - ((d - s * 0.86) / (s * 0.08)) ** 2)
-        if d > s * 0.93:
-            h -= 0.10 * (d - s * 0.93)
-        deep = float(np.max(beads[:, 2] - np.hypot(u - beads[:, 0], v - beads[:, 1])))
-        if deep > 0:
-            h -= min(0.052, 0.012 + 0.9 * deep)
-        h += 0.013 * max(0.0, 1 - ((deep + s * 0.045) / (s * 0.05)) ** 2)
-        if d < s * 0.2:
-            t = d / (s * 0.2)
-            h += 0.022 * (1 - t * t) * (0.65 + 0.35 * cos(5 * np.arctan2(v, u)))
-        return h
-
-    return edge, high
-
-
 def rosette(size):
-    """The height and the outline of a carved round: a moulded rim, six lobes with an eye in each,
-    and a flower."""
+    """The edge and the height of a carved round: a moulded rim, six lobes cut deep with a leaf in
+    each, points between them, and a flower in the middle."""
     s = size / 2
 
     def high(u, v):
-        d = hypot(u, v)
-        h = 0.052
-        rim = abs(d - s * 0.86)
-        h += 0.018 * max(0, 1 - (rim / (s * 0.09)) ** 2)
-        lobe = foil(u, v, 6, s * 0.48, s * 0.262)
+        d, a = hypot(u, v) / s, np.arctan2(v, u)
+        h = 0.055
+        h += 0.014 * max(0.0, 1 - ((d - 0.90) / 0.055) ** 2) - 0.012 * max(0.0, 1 - ((d - 0.81) / 0.03) ** 2)
+        lobe = foil(u / s, v / s, 6, 0.50, 0.262)
         if lobe > 0:
-            h -= min(0.055, 0.35 * lobe + 0.018)
-        edge = abs(lobe)
-        if edge < s * 0.05:
-            h += 0.014 * (1 - (edge / (s * 0.05)) ** 2)
-        eye = d - s * 0.17
-        if eye < 0:
-            petal = 0.5 + 0.5 * cos(6 * np.arctan2(v, u))
-            h += 0.02 * (1 - (d / (s * 0.17)) ** 2) + 0.01 * petal * d / (s * 0.17)
+            h -= 0.050 * min(1.0, lobe / 0.045)
+            # A leaf lies on the ground of the lobe.
+            t = (a - pi / 2) % (pi / 3)
+            t = min(t, pi / 3 - t) * d
+            leaf = 1 - ((d - 0.52) / 0.15) ** 2 - (t / 0.085) ** 2
+            if leaf > 0:
+                h += 0.030 * leaf**0.5 - 0.008 * max(0.0, 1 - t / 0.018)
+        else:
+            h += 0.012 * max(0.0, 1 - ((lobe + 0.028) / 0.028) ** 2)
+        if d < 0.20:
+            h += 0.020 * (1 - (d / 0.20) ** 2) * (0.6 + 0.4 * cos(6 * a)) + 0.004
         return h
 
-    return high, lambda u, v: hypot(u, v) < s * 0.985 and foil(u, v, 6, s * 0.48, s * 0.13) < 0
+    return lambda a: s, high
 
 
 def tracery_model(k, f, size):
-    high, holds = rosette(size)
-    k.carved(f, (size, size), (26, 26), high, holds, deep=0.03, base=PALE)
+    edge, high = rosette(size)
+    k.carved_round(f, edge, high, 14, 48, 0.03, PALE)
 
 
 def mould(k, f, long, i):

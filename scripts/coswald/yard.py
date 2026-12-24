@@ -6,7 +6,7 @@ from math import cos, hypot, pi, sin
 import numpy as np
 
 from kit import UP, Frame, noise, unit, vec
-from workshop import OAK, OLD, PALE, SOOTY, capital, daggers, foil, stack, timber_pile
+from workshop import OAK, OLD, PALE, SOOTY, capital, foil, rosette, stack, timber_pile
 
 # The corner of the workshop, and how it is turned.
 PLACE = (207.8, 118.3)
@@ -150,11 +150,11 @@ def bench(k, f):
     k.solid(f, (-long / 2, long / 2), (-wide / 2, wide / 2), (0, high))
     # The round leans on a chip, towards whoever stands before the bench.
     size = 0.72
-    edge, height = daggers(size)
-    g = f.on(0.25, high + 0.175, 0.0, turn=62, pitch=-66)
-    k.carved_round(g, edge, height, 34, 84, 0.05, PALE * 1.08)
-    k.block(f.on(0.02, high, -0.13, turn=62), (-0.2, 0.2), (0, 0.19), (-0.08, 0.08), PALE, 0.014)
-    k.solid(f, (-0.05, 0.75), (-0.34, 0.38), (high, high + 0.22))
+    edge, height = rosette(size)
+    g = f.on(-0.02, high + 0.235, 0.06, turn=-24, pitch=-56)
+    k.carved_round(g, edge, height, 40, 96, 0.05, PALE * 1.12)
+    k.block(f.on(0.06, high, -0.16, turn=-24), (-0.2, 0.2), (0, 0.25), (-0.08, 0.07), PALE, 0.014)
+    k.solid(f, (-0.38, 0.38), (-0.34, 0.38), (high, high + 0.4))
     tools(k, f.on(0, high, 0))
     # A mould of the same round, cut out of a thin board, and a cup.
     k.barrel(f.on(-0.98, high, 0.30), 0.06, 0.13, (0.75, 0.62, 0.48), full=(0.25, 0.2, 0.15), n=10, solid=False)
@@ -181,13 +181,13 @@ def tools(k, f):
         k.pole(g.at(0.09, 0.005, 0), g.at(0.27, -0.025, 0), 0.017, OAK * 1.2, n=6, thin=1.1)
     for i in range(9):
         x, z, turn = r.uniform(-0.55, 0.95), r.uniform(0.22, 0.48) * r.choice([-1, 1]), r.uniform(-30, 50)
-        if hypot(x - 0.35, z) < 0.38:
-            x = -0.45 - 0.09 * i % 0.4
+        if abs(x) < 0.4:
+            x = 0.48 + 0.05 * i if i % 2 else -0.62 - 0.03 * i
         g = f.on(x, 0.012, z, turn=turn)
         long = r.uniform(0.17, 0.26)
         k.pole(g.at(0, 0, 0), g.at(long, 0, 0), 0.009, (2.4, 2.2, 2.0), k.iron, 5, 1.0)
         k.beam(g.at(long, 0, 0), g.at(long + 0.045, 0, 0), 0.028, 0.006, (3.0, 2.8, 2.6), chip=0, m=k.iron)
-    g = f.on(-0.55, 0.01, -0.15, turn=-25)
+    g = f.on(0.5, 0.01, -0.36, turn=-15)
     for s in (-1, 1):
         k.pole(g.at(0, 0.004, 0), g.at(0.42, 0.004, s * 0.11), 0.008, (2.2, 2.0, 1.8), k.iron, 5, 0.5)
     g = f.on(-0.85, 0.008, -0.38, turn=8)
