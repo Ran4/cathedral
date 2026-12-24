@@ -180,7 +180,8 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         let server = world.resource::<AssetServer>();
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let stuff = Stuff::new(server, &mut materials);
-        world.insert_resource(reactive_materials(&city, &stuff, &materials));
+        let bridge = crate::city::tally::Stuff::new(server, &mut materials);
+        world.insert_resource(reactive_materials(&city, &stuff, &bridge, &materials));
         stuff.mud
     });
     let mut at = |hour: f64, brightness: f64| {
