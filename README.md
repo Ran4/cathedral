@@ -162,23 +162,24 @@ engine, world rules, HUD, and interaction paths.
 
 ### Two cities
 
-The game holds the same city twice. By default it stands on level ground. In the
-other it climbs from the river to the cathedral, 30 m up, on terraces with
-retaining walls and stairs between them. The streets, the houses, the people and
-the story are the same in both.
+The game holds the same city twice. By default it climbs from the river to the
+cathedral, 30 m up, on terraces with retaining walls and stairs between them. In
+the other it stands on level ground. The streets, the houses, the people and the
+story are the same in both.
 
-Choose one with `city: "level"` or `city: "terraces"` in [config.ron](config.ron),
+Choose one with `city: "terraces"` or `city: "level"` in [config.ron](config.ron),
 or for a single run with
 
 ```sh
-CATHEDRAL_CITY=terraces cargo run --release
+CATHEDRAL_CITY=level cargo run --release
 ```
 
-Each city has its own saves: those of the climbing one are in `saves/terraces/`. A
-save opens only in the city it was made in, and the other one says so and carries
-on. The climbing city is still being built, and a change to its walls or streets
-ends the saves made in it before. The game then says that the city has been
-rebuilt.
+Each city has its own saves: those of the climbing one are in `saves/terraces/`, and
+those of the level one in `saves/`, where every save from before there were two is
+as well. A save opens only in the city it was made in. In the other one `F9` and
+the `Esc` menu tell how to start the city that has it. A change to a city's walls or
+streets ends the saves made in it before, and the game then says that the city has
+been rebuilt.
 
 ## Controls
 
@@ -199,8 +200,8 @@ rebuilt.
 - `F5` / `´` - save a PNG to
   `logs/latest_session/screenshots/cathedral_screenshot_<timestamp>__<nn>.png`
   (`nn` counts up when several captures land in the same second)
-- `F6` - quicksave the whole city to `saves/quick.save`, or to
-  `saves/terraces/quick.save` in the climbing one; start a later run from
+- `F6` - quicksave the whole city to `saves/terraces/quick.save`, or to
+  `saves/quick.save` in the level one; start a later run from
   it with `CATHEDRAL_LOAD=quick` (the city resumes at the saved time - no time
   passes while the game is closed)
 - `F9` - quickload that save into the running game; the `Esc` menu

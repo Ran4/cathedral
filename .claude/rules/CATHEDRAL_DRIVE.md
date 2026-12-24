@@ -17,6 +17,13 @@ CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 \
   CATHEDRAL_DRIVE='wait-online; tp 0 40 200 180 -12; sleep 2; shot skyline; quit' cargo run
 ```
 
+A run opens in the city that climbs to the cathedral, unless `config.ron` names the
+level one. The heights in a `tp` are over the street, so the places in this file hold
+in both. Where an example needs the level city, `CATHEDRAL_CITY=level` stands before
+it. The times of day that people do things at were read there too: their ways are up
+to twice as long in it, so they may come and go at other hours in the one that climbs.
+Name the city yourself in a script whose pictures or times are to be compared.
+
 What headless changes, and why:
 
 - The window is unmapped, so X refuses to confine the cursor to it. One
@@ -211,8 +218,8 @@ Actions (each fires ~0.5 s after the previous):
   the same camera operation and log the selected id. They move only the player
   camera. A moving selector means an admitted optional route, not a measured
   displacement; inspect paired evidence for that claim.
-- `save <slot>` — checkpoint the whole city into `saves/<slot>.save`, as the
-  F6 quicksave does (slot `quick`). The pump captures after its next poll and a
+- `save <slot>` — checkpoint the whole city into `saves/terraces/<slot>.save`, or
+  `saves/<slot>.save` in the level city, as the F6 quicksave does (slot `quick`). The pump captures after its next poll and a
   worker thread writes the file, so leave a few seconds before `quit`; the
   `[save] slot …` lines in `logs.jsonl` give the capture/encode/write times and
   the size. `CATHEDRAL_LOAD=<slot>` starts the next run from that slot instead
@@ -226,13 +233,15 @@ Actions (each fires ~0.5 s after the previous):
   CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_LOAD=smoke \
     CATHEDRAL_DRIVE='wait-online; sleep 3; shot loaded; quit' cargo run
   ```
-- `load <slot>` — replace the running city with `saves/<slot>.save`, as the F9
+- `load <slot>` — replace the running city with that save, as the F9
   quickload does (slot `quick`; the Esc menu's `click Load slot <slot>` is the
   third way). The save thread reads it, then the engines swap between two
   polls: the clock, the cast and the player go back to the save, and the HUD,
   speech and puppets of the replaced world are dropped. Allow a few seconds;
   the `[save] slot …: loaded …` line gives the read/decode and main-thread
-  times. A missing or damaged slot toasts the reason and the city carries on.
+  times. A missing or damaged slot toasts the reason and the city carries on. For
+  a slot that only the other city has, the reason names the `CATHEDRAL_CITY` to
+  start it with.
   One process, a save and a load:
 
   ```sh
@@ -534,11 +543,12 @@ mouth to mouth to a wall guard by 10:00; he walked to the dev building, went
 through the locked inner door at 14:05 and seized Gude there, and committed
 her at the Stone House at 15:32, held until the next Dayspring. Who gets the
 word, and when, changes from run to run: in another a guard had it at 10:56,
-met her outside at 15:08 and committed her at 16:26. It takes about 35
+met her outside at 15:08 and committed her at 16:26. Those were runs in the
+level city, and the waits below are timed for its longer ways. It takes about 35
 minutes of real time under the build cap:
 
 ```sh
-CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \
+CATHEDRAL_CITY=level CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \
   CATHEDRAL_CASE_PACKS=world/dev_rooms.json,world/dev_orders.json CATHEDRAL_DRIVE_RES=1280x1800 \
   CATHEDRAL_DRIVE='wait-online; weather clear; shot warm; key KeyJ; click Journal tab: Case; frame p004x 3; sleep 1; click Case ask: dev_handcart; frame p004x 3 90; sleep 1; click Case ask: dev_handcart; frame p004x 3 270; sleep 1; click Case ask: dev_handcart; sleep 2; click Case account: dev.handcart p004x; frame bn9et 3; sleep 1; click Case lodge: dev_handcart; sleep 1; frame e7mil 3; sleep 1; click Case agree: dev_debt; sleep 2; shot lodged; key KeyT; key KeyT; sleep-sim 58; key KeyT; sleep-sim 70; shot issued; sleep-sim 1250; shot escorting; sleep-sim 350; shot committed; key KeyJ; frame p009h 3; sleep 1; shot in_the_cell; key KeyJ; click Journal tab: Case; key KeyT; key KeyT; sleep-sim 40; key KeyT; sleep 2; shot discharged; quit' cargo run
 ```
@@ -554,8 +564,8 @@ assigned: `seize <the order's officer> -> <anyone>` calls him away, four
 seizures fill the city's cap (SUSPENDED, the law holds as many as it can),
 and `seize <another officer> -> p009h` holds Gude for another matter
 (SUSPENDED, already held). Lodging `dev_handcart_found` with Ede Clove on the
-order's own morning recalls it at the Waning. Every way to the dev building
-passes the Stone House, so the recall meets the guard walking Gude in, or
+order's own morning recalls it at the Waning. In the level city every way to the
+dev building passes the Stone House, so the recall meets the guard walking Gude in, or
 finds her in the cell, and frees her (DISCHARGED, recalled); a recall held
 earlier in the day would reach him on his way out and stand him down.
 
@@ -586,9 +596,10 @@ Other perf/dev env levers: `CATHEDRAL_HEADLESS=1` (never map the window; see
 the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
 vsync off; see `features/performance_improvements/findings.md`),
-`CATHEDRAL_CITY=terraces` (the city that climbs to the cathedral, in place of the
-level one; `config.ron: city` for one run, with its saves in `saves/terraces`;
-`scripts/provspel/prova.sh` takes a built game up and down its great stair on foot),
+`CATHEDRAL_CITY=level` (the city on level ground, in place of `terraces`, the one
+that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
+the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
+down the great stair on foot),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
@@ -597,7 +608,7 @@ before comparing two shots pixel for pixel),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
-at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 36 at 5000 and
+in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 36 at 5000 and
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
