@@ -52,10 +52,9 @@ const CLOUD_TILE_M: f32 = 190.0;
 const CLOUD_SHEET_M: f32 = 1_900.0;
 const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
 const CLOUD_CURTAIN_M: f32 = 240.0;
-/// How high the closed sky is, over both sheets, and how light it is straight overhead
-/// beside the haze at the horizon.
-const CEILING_M: f32 = 255.0;
-const CEILING_OVERHEAD: f32 = 0.65;
+/// How far off the veils of the sky are: behind all houses and whatever land is seen through
+/// the haze, before the far plane.
+const VEIL_M: f32 = 2_300.0;
 /// From about this height one looks out over the terraced city.
 const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
@@ -82,20 +81,27 @@ pub(super) struct CloudLayer {
     tent: bool,
 }
 
-/// The grey sky behind the two sheets, there when the clouds are closed. Through the holes
-/// in the sheets the sky was as blue in the rain as on a fine evening.
-#[derive(Component)]
-pub(super) struct CloudCeiling;
+/// A dome before the sky, for what the atmosphere does not show.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub(super) enum Veil {
+    /// The grey of the haze behind the two sheets when the clouds are closed. Through their
+    /// holes the sky was as blue in the rain as on a fine evening.
+    Closed,
+    /// The blue behind the night, low over the roofs. The air lets none of it through there,
+    /// and until the moon is up the houses would stand before a black wall.
+    Dark,
+}
 
-type CeilingQuery<'w, 's> = Query<
+type VeilQuery<'w, 's> = Query<
     'w,
     's,
     (
+        &'static Veil,
         &'static mut Transform,
         &'static MeshMaterial3d<StandardMaterial>,
         &'static mut Visibility,
     ),
-    (With<CloudCeiling>, Without<CloudLayer>, Without<moon::Disc>),
+    (Without<CloudLayer>, Without<moon::Disc>),
 >;
 
 #[derive(Component)]
@@ -272,28 +278,38 @@ pub(super) fn setup_weather_rendering(
         ));
     }
 
-    commands.spawn((
-        Name::new("Weather cloud ceiling"),
-        CloudCeiling,
-        Mesh3d(meshes.add(cloud_ceiling_mesh(CEILING_M - TERRACES_EYE_M))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::NONE,
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            // It has the colour of the haze already, and keeps its own darker middle.
-            fog_enabled: false,
-            // Behind the sheets, also for who looks down, and before the moon. The centres of
-            // the sheets are never 160 m from its own. Much more would push its near squares
-            // out of the depth there is.
-            depth_bias: -400.0,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
-        Transform::from_xyz(0.0, CEILING_M, 0.0),
-        Visibility::Hidden,
-        NotShadowCaster,
-    ));
+    for veil in [Veil::Closed, Veil::Dark] {
+        commands.spawn((
+            Name::new(match veil {
+                Veil::Closed => "Weather closed sky",
+                Veil::Dark => "Weather night sky over the roofs",
+            }),
+            veil,
+            Mesh3d(meshes.add(veil_mesh(veil))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::NONE,
+                alpha_mode: match veil {
+                    Veil::Closed => AlphaMode::Blend,
+                    Veil::Dark => AlphaMode::Add,
+                },
+                unlit: true,
+                // It is all behind the haze, and has its colours without it.
+                fog_enabled: false,
+                // Drawn before the sheets, the rain and the smoke. Bevy keeps the place it had
+                // when its colour last changed, so the bias is to reach across the city.
+                depth_bias: match veil {
+                    Veil::Closed => -1_400.0,
+                    Veil::Dark => -1_410.0,
+                },
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            })),
+            Transform::default(),
+            Visibility::Hidden,
+            NotShadowCaster,
+        ));
+    }
 
     // A low city-wide bank and a denser Cut/Reed/canal bank. Density starts at
     // zero; distance fog remains the fallback at every quality.
@@ -612,22 +628,53 @@ fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
-/// A tent of the haze that hides what is far away, a little darker overhead. Land and sky
-/// meet in it with no line between them.
-fn cloud_ceiling_mesh(over: f32) -> Mesh {
-    let mesh = cloud_tent_mesh(TERRACES_CLOUD_SHEET_M, CLOUD_CURTAIN_M + CEILING_M, over);
-    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION);
-    let places = places.and_then(|places| places.as_float3());
-    let colors: Vec<[f32; 4]> = places
-        .unwrap_or_default()
-        .iter()
-        .map(|&[x, _, z]| {
-            let out = smoothstep(x.hypot(z) / (TERRACES_CLOUD_SHEET_M * 0.3));
-            let share = CEILING_OVERHEAD + (1.0 - CEILING_OVERHEAD) * out;
-            [share, share, share, 1.0]
+/// From under the horizon to straight overhead. The closed sky is a little darker there, so
+/// that the sheets are seen before it, and it meets the haze over the land with no line
+/// between. The night sky is there only low over the roofs.
+fn veil_mesh(veil: Veil) -> Mesh {
+    const HEIGHTS_DEG: [f32; 11] = [
+        -8.0, 0.0, 3.0, 7.0, 12.0, 18.0, 26.0, 36.0, 50.0, 68.0, 90.0,
+    ];
+    const AROUND: u32 = 32;
+    let (mut positions, mut colors) = (Vec::new(), Vec::new());
+    for height in HEIGHTS_DEG {
+        let (up, out) = height.to_radians().sin_cos();
+        let low = 1.0 - smoothstep(height / 36.0);
+        let color = match veil {
+            Veil::Closed => {
+                let share = 0.65 + 0.35 * low;
+                [share, share, share, 1.0]
+            }
+            Veil::Dark => [1.0, 1.0, 1.0, low],
+        };
+        for step in 0..=AROUND {
+            let (z, x) = (TAU * step as f32 / AROUND as f32).sin_cos();
+            positions.push((Vec3::new(x * out, up, z * out) * VEIL_M).to_array());
+            colors.push(color);
+        }
+    }
+    // No face has this corner. It puts the middle of the mesh, by which it is sorted, in the
+    // eye and not a thousand metres over it.
+    positions.push([0.0, -VEIL_M, 0.0]);
+    colors.push([0.0; 4]);
+    let row = AROUND + 1;
+    let indices = (0..HEIGHTS_DEG.len() as u32 - 1).flat_map(|height| {
+        (0..AROUND).flat_map(move |step| {
+            let at = height * row + step;
+            [at, at + 1, at + row, at + 1, at + row + 1, at + row]
         })
-        .collect();
-    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    });
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_indices(Indices::U32(indices.collect()))
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        vec![[0.0, -1.0, 0.0]; positions.len()],
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
 }
 
 fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
@@ -656,6 +703,8 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 pub(super) struct Sky {
     night: f32,
     moon: Option<moon::Moon>,
+    /// The colours of the closed sky and of the dark one. No alpha: it is not there.
+    veils: [Color; 2],
 }
 
 impl Sky {
@@ -701,7 +750,7 @@ pub(super) fn compose_environment(
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
     mut room: Local<Option<(Vec3, f32)>>,
-) -> (Sky, Color) {
+) -> Sky {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
         (clock.fraction as f32, clock.brightness as f32)
@@ -711,9 +760,10 @@ pub(super) fn compose_environment(
     let lit = daylight(brightness);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
-    let sky = Sky {
+    let mut sky = Sky {
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
+        veils: [Color::NONE; 2],
     };
     let silver = sky.moon.map_or(0.0, |moon| moon.strength);
 
@@ -792,21 +842,22 @@ pub(super) fn compose_environment(
         let shade = shade_light(fraction, lit, sun, clouds, indoors) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
+    // The atmosphere is black as soon as the sun is well down. What is behind it keeps the
+    // blue of the dusk until the moon lights it, and some of it when there is none.
+    let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
+    let night_sky = Color::srgb(
+        0.13 + silver * 0.04 + glow * 0.11,
+        0.17 + silver * 0.06 + glow * 0.16,
+        0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
+    );
     if let Some(mut clear) = clear_color {
-        // The atmosphere is black as soon as the sun is well down. What is behind it keeps
-        // the blue of the dusk until the moon lights it, and some of it when there is none.
-        let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
         clear.0 = sky.tint(
             Color::srgb(
                 0.52 - cloud * 0.28,
                 0.67 - cloud * 0.31,
                 0.76 - cloud * 0.29,
             ),
-            Color::srgb(
-                0.13 + silver * 0.04 + glow * 0.11,
-                0.17 + silver * 0.06 + glow * 0.16,
-                0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
-            ),
+            night_sky,
         );
     }
 
@@ -824,6 +875,12 @@ pub(super) fn compose_environment(
             0.24 + silver * 0.14 - cloud * 0.03,
         ),
     );
+    // A thick fog closes the sky too, for whoever stands in it.
+    let mist = eye.map_or(0.0, |eye| fog_response(weather.fog, sight, eye.y, false).0);
+    let closed = smoothstep((cloud - 0.6) / 0.35).max(smoothstep(mist / 0.45));
+    // The moon lights the low sky itself.
+    let dark = smoothstep((sky.night - 0.1) / 0.7) * (1.0 - silver) * (1.0 - closed);
+    sky.veils = [haze.with_alpha(closed), night_sky.with_alpha(dark)];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
@@ -899,7 +956,7 @@ pub(super) fn compose_environment(
             );
         }
     }
-    (sky, haze)
+    sky
 }
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
@@ -1027,7 +1084,7 @@ fn fog_response(fog: f32, visibility_m: f32, camera_y: f32, sheltered: bool) -> 
     reason = "the disc and both cloud sheets share a camera and clock sample"
 )]
 pub(super) fn animate_sky(
-    In((sky, haze)): In<(Sky, Color)>,
+    In(sky): In<Sky>,
     time: Res<Time>,
     weather: Res<SmoothedWeather>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -1037,7 +1094,7 @@ pub(super) fn animate_sky(
         &MeshMaterial3d<StandardMaterial>,
         &mut Visibility,
     )>,
-    mut ceiling: CeilingQuery,
+    mut veils: VeilQuery,
     mut disc: moon::DiscQuery,
     images: Option<ResMut<Assets<Image>>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1052,9 +1109,9 @@ pub(super) fn animate_sky(
             &mut images,
         );
     }
-    let closed = smoothstep((weather.cloud_cover - 0.6) / 0.35);
-    for (mut transform, material_handle, mut visibility) in &mut ceiling {
-        let next_visibility = if closed > 0.0 {
+    for (veil, mut transform, material_handle, mut visibility) in &mut veils {
+        let color = sky.veils[*veil as usize];
+        let next_visibility = if color.alpha() > 0.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -1065,9 +1122,8 @@ pub(super) fn animate_sky(
         if next_visibility == Visibility::Hidden {
             continue;
         }
-        transform.translation.x = camera.translation().x;
-        transform.translation.z = camera.translation().z;
-        set_base_color_if_changed(&mut materials, &material_handle.0, haze.with_alpha(closed));
+        transform.translation = camera.translation();
+        set_base_color_if_changed(&mut materials, &material_handle.0, color);
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
         let cover = weather.cloud_cover;
