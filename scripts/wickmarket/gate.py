@@ -157,7 +157,7 @@ def corner(k):
     table = f.on(0.55, 0, -2.75, turn=90)
     k.table(table, 1.6, 0.7, 0.84)
     goods(k, table, 1.6, 0.7, 0.84, "wax")
-    k.barrel(f.on(w - 0.5, 0, -3.2), 0.36, 0.92, OAK * 1.05)
+    k.barrel(f.on(w - 0.5, -0.05, -3.2), 0.36, 0.92, OAK * 1.05)
     k.barrel(f.on(w - 0.45, 0, -0.55), 0.3, 0.6, OAK, full=HONEY * 1.1)
     k.basket(f.on(1.2, 0, -0.75), 0.3, 0.42, full="rope")
     k.drum(f.on(1.2, 0, -0.75), 0.3, (0, 0.42))
