@@ -20,7 +20,7 @@ DECK, HEAD, EAVES = 7.35, 9.55, 10.0
 # the mouth of the south lane (f0199, f0200) do not, for the tower is seen from far down it.
 STOREYS = dict(
     omb_i0217=5, omb_f0213=5, omb_f0212=4, omb_f0197=5, omb_f0196=4, omb_i0215=5, omb_i0180=3, omb_i0061=5,
-    omb_i0176=4, omb_f0097=4, omb_i0350=5, omb_i0377=4, omb_f0095=4, omb_i0104=4, omb_i0055=4,
+    omb_i0176=4, omb_f0097=4, omb_i0350=4, omb_i0377=4, omb_i0104=4, omb_i0055=4,
 )
 
 

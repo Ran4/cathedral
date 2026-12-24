@@ -220,7 +220,7 @@ own = dict(
     slate=material("slate", (1, 1, 1), raw("lanthorn_slate"), mirror=0.1),
     tile=material("tile", (0.62, 0.72, 0.82), raw("coswald_tile"), raw("coswald_tile_relief"), mirror=0.1),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glass=material("glass", linear((0.05, 0.06, 0.065)), rough=0.3),
-    glow=material("glow", (1.0, 0.62, 0.25), glow=2.5), paper=material("paper", (0.60, 0.53, 0.40)), rope=city["linen"],
+    glow=material("glow", (1.0, 0.62, 0.25), glow=2.5), paper=material("paper", (0.40, 0.345, 0.255)), rope=city["linen"],
     lime=material("lime", linear((0.86, 0.81, 0.70)), T / "ombreval_plaster.png"),
 )
 
