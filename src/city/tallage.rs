@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
 use super::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, add_hoist_beam,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, SACKING, add_hoist_beam,
     add_oriented_box, add_rope_ribbons, add_sack, add_timber_framing, building_tint, grime_shade,
     house_stone, plan::CityPlan, spawn_batch, spawn_mesh_named, stable_hash,
 };
@@ -701,17 +701,15 @@ pub(super) fn build_tallage(
         ));
     }
 
-    // The cloth pledged on the rack's upper ledge.
+    // Two small sacks pledged on the rack's upper ledge.
     let mut sacks = MeshData::default();
-    for (z, length) in [(38.55, 0.22), (39.1, 0.18)] {
-        add_sack(
-            &mut sacks,
-            Vec3::new(-195.33, 4.54, z),
-            Vec3::new(0.11, 0.09, length),
-        );
+    sacks.set_brush(SACKING[0]);
+    for (z, high) in [(38.55, 0.18), (39.1, 0.15)] {
+        let foot = Vec3::new(-195.33, 4.54, z);
+        add_sack(&mut sacks, foot, Vec3::new(0.10, high, 0.12), z, false);
     }
     super::terrain_trial::parcels::shift(&mut sacks, 0, lift);
-    spawn_batch(commands, mesh_assets, &materials.cloth_ochre, sacks, "Pawnshop goods");
+    spawn_batch(commands, mesh_assets, &materials.canvas, sacks, "Pawnshop goods");
 
     for lamp in LAMPS {
         for (stuff, half, up) in [

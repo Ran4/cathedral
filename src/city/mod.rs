@@ -6558,8 +6558,7 @@ fn build_street_props_for(
     let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron, trial);
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
-    let mut ochre = MeshData::default();
-    let mut russet = MeshData::default();
+    let mut sacks = MeshData::default();
     let mut placed = 0;
     let mut clutter = Vec::new();
     let cut_profile = cut_margin_profile(plan);
@@ -6627,7 +6626,7 @@ fn build_street_props_for(
             if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
                 continue;
             }
-            let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
+            let starts = [&timber, &iron, &dark_wood, &sacks].map(|b| b.positions.len());
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
@@ -6671,12 +6670,8 @@ fn build_street_props_for(
                 }
                 // Sacks slumped against the wall.
                 2 => {
-                    let cloth = if spot_hash % 2 == 0 {
-                        &mut ochre
-                    } else {
-                        &mut russet
-                    };
-                    add_sack_pair(cloth, position, direction, normal);
+                    sacks.set_brush(SACKING[(spot_hash / 4) as usize % 2]);
+                    add_sack_pair(&mut sacks, position, direction, normal);
                 }
                 // A firewood rick: split logs against the plinth.
                 _ => add_firewood(&mut dark_wood, position, direction, normal),
@@ -6684,13 +6679,7 @@ fn build_street_props_for(
             if let Some(view) = trial {
                 let ground = |at: Vec2| view.ground(at);
                 let slope = terrain_trial::props::slope(&ground, position2, direction, normal);
-                let batches = [
-                    &mut timber,
-                    &mut iron,
-                    &mut dark_wood,
-                    &mut ochre,
-                    &mut russet,
-                ];
+                let batches = [&mut timber, &mut iron, &mut dark_wood, &mut sacks];
                 for (batch, start) in batches.into_iter().zip(starts) {
                     terrain_trial::props::lean(batch, start, position2, slope);
                 }
@@ -6730,16 +6719,9 @@ fn build_street_props_for(
     spawn_batch(
         commands,
         meshes,
-        &materials.cloth_ochre,
-        ochre,
+        &materials.canvas,
+        sacks,
         "Street props: sacks",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_russet,
-        russet,
-        "Street props: more sacks",
     );
     commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
@@ -7979,6 +7961,7 @@ fn add_hoist_load(
     iron: &mut MeshData,
     ochre: &mut MeshData,
     russet: &mut MeshData,
+    sacks: &mut MeshData,
     drop2: Vec2,
     rope_top: f32,
     bottom_y: f32,
@@ -7996,12 +7979,12 @@ fn add_hoist_load(
     };
     let center = |y: f32| Vec3::new(drop2.x, y, drop2.y);
     match variant {
-        // A grain sack roped at the neck: an `add_sack` dome and its mirror.
+        // A grain sack roped at the neck.
         0 => {
-            let cloth = if (hash >> 8) % 2 == 0 { ochre } else { russet };
             rope(dark_wood, bottom_y + 0.55);
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, 0.33, 0.21));
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, -0.30, 0.21));
+            sacks.set_brush(SACKING[(hash >> 8) as usize % 2]);
+            let (foot, turn) = (center(bottom_y + 0.04), (hash % 628) as f32 * 0.01);
+            add_sack(sacks, foot, Vec3::new(0.21, 0.50, 0.19), turn, true);
         }
         // A corded bale: cloth block with dark straps crossing it.
         1 => {
@@ -8203,53 +8186,84 @@ fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) 
     }
 }
 
-/// Two sacks beside each other against the wall. Each is the upper half of an
-/// egg, with its flat side on the ground.
+/// Two sacks beside each other against the wall.
 fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) {
-    for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
-        let sack2 = base.xz() + direction * offset.x + normal * offset.y;
-        add_sack(
-            cloth,
-            Vec3::new(sack2.x, base.y - SETTLED_M, sack2.y),
-            Vec3::new(0.30, squash, 0.27),
-        );
+    // No two pairs have sunk the same way.
+    let turn = base.x * 3.7 + base.z * 2.3;
+    for (offset, size, turn) in [
+        (Vec2::ZERO, Vec3::new(0.27, 0.46, 0.25), turn),
+        (
+            Vec2::new(0.42, 0.06),
+            Vec3::new(0.23, 0.37, 0.22),
+            turn + 2.1,
+        ),
+    ] {
+        let at = base.xz() + direction * offset.x + normal * offset.y;
+        let foot = Vec3::new(at.x, base.y - SETTLED_M, at.y);
+        add_sack(cloth, foot, size, turn, false);
     }
 }
 
-/// A slumped sack: a low-resolution squashed dome, batched.
-fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
-    const SECTORS: usize = 8;
-    const RINGS: usize = 4;
-    for ring in 0..RINGS {
-        let v0 = ring as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        let v1 = (ring + 1) as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        for sector in 0..SECTORS {
-            let u0 = sector as f32 / SECTORS as f32 * (PI * 2.0);
-            let u1 = (sector + 1) as f32 / SECTORS as f32 * (PI * 2.0);
-            let point = |u: f32, v: f32| {
-                center
-                    + Vec3::new(
-                        radii.x * v.cos() * u.cos(),
-                        radii.y * v.sin(),
-                        radii.z * v.cos() * u.sin(),
-                    )
-            };
-            let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.facing_quad(
-                [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
-                normal,
-                [
-                    Vec2::ZERO,
-                    Vec2::new(0.05, 0.0),
-                    Vec2::new(0.05, 0.05),
-                    Vec2::new(0.0, 0.05),
-                ],
-            );
+/// How much of a sack one picture of the canvas covers. Its threads are 4 mm thick then.
+const SACKING_M: f32 = 0.6;
+/// What makes sacking of the canvas: brown jute, and hemp that has gone grey.
+const SACKING: [[f32; 3]; 2] = [[0.45, 0.47, 0.67], [0.56, 0.66, 1.10]];
+
+/// A full sack on its foot, for the canvas. The cloth is drawn together in folds under the
+/// cord, which goes round it at the height of `size`, and the mouth stands open over that.
+/// One that hangs is closed below too.
+fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool) {
+    const SIDES: usize = 10;
+    // Every ring by its height and width, how deep its folds are, and its shade.
+    const BODY: [[f32; 4]; 6] = [
+        [-0.08, 0.0, 0.0, 0.50],
+        [0.0, 0.84, 0.0, 0.50],
+        [0.16, 1.0, 0.02, 0.86],
+        [0.52, 0.93, 0.07, 1.0],
+        [0.80, 0.60, 0.20, 0.96],
+        [0.96, 0.21, 0.28, 0.55],
+    ];
+    const CORD: [[f32; 4]; 2] = [[0.93, 0.26, 0.0, 0.30], [1.0, 0.26, 0.0, 0.36]];
+    const MOUTH: [[f32; 4]; 2] = [[0.98, 0.20, 0.20, 0.55], [1.17, 0.45, 0.30, 1.0]];
+    let body = &BODY[usize::from(!hangs)..];
+    let girth = PI * (size.x + size.z) / SACKING_M;
+    let strips: [&[[f32; 4]]; 3] = [body, &CORD, &MOUTH];
+    for rings in strips {
+        let folded = |ring: usize, side: usize| if side % 2 == 1 { rings[ring][2] } else { 0.0 };
+        let at = |ring: usize, side: usize| {
+            let ring = ring.min(rings.len() - 1);
+            let [high, wide, ..] = rings[ring];
+            let out = Vec2::from_angle(side as f32 / SIDES as f32 * (PI * 2.0) + turn);
+            // The top has sunk to one side.
+            let lean = Vec2::from_angle(turn) * (0.16 * high.max(0.0).powi(2));
+            let flat = out * wide * (1.0 - folded(ring, side)) + lean;
+            foot + size * Vec3::new(flat.x, high, flat.y)
+        };
+        let first = mesh.positions.len() as u32;
+        let mut run = 0.0;
+        for ring in 0..rings.len() {
+            let below = ring.saturating_sub(1);
+            run += at(ring, 0).distance(at(below, 0)) / SACKING_M;
+            for side in 0..=SIDES {
+                let up = at(ring + 1, side) - at(below, side);
+                let round = at(ring, side + 1) - at(ring, side + SIDES - 1);
+                let share = side as f32 / SIDES as f32;
+                mesh.vertex_shaded(
+                    at(ring, side),
+                    up.cross(round).normalize_or(Vec3::NEG_Y),
+                    Vec2::new(share * girth + turn, run),
+                    rings[ring][3] * (1.0 - 2.2 * folded(ring, side)),
+                );
+                if ring > 0 && side > 0 {
+                    let b = first + (ring * (SIDES + 1) + side) as u32;
+                    let a = b - SIDES as u32 - 1;
+                    mesh.indices
+                        .extend_from_slice(&[a - 1, b - 1, b, a - 1, b, a]);
+                }
+            }
         }
     }
 }
-
-const FRAC_PI_2_SACK: f32 = PI * 0.5;
 
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
@@ -10173,14 +10187,11 @@ mod tests {
         let mut round = MeshData::default();
         add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
         add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
-        for up in [0.33, -0.3] {
-            add_sack(
-                &mut round,
-                Vec3::new(6.0, 1.0, -2.5),
-                Vec3::new(0.24, up, 0.21),
-            );
+        for hangs in [false, true] {
+            let size = Vec3::new(0.27, 0.46, 0.25);
+            add_sack(&mut round, Vec3::new(6.0, 1.0, -2.5), size, 0.7, hangs);
         }
-        // Half of the triangles at the tip of a sack are nothing but a line.
+        // Half of the triangles at the foot of a sack that hangs are nothing but a line.
         let mut inside_out = inverted(&round);
         inside_out.retain(|face| {
             let corner =

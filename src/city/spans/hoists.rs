@@ -49,6 +49,7 @@ pub(in crate::city) fn build_hoist_gantries(
     let mut iron = MeshData::default();
     let mut ochre = MeshData::default();
     let mut russet = MeshData::default();
+    let mut sacks = MeshData::default();
     let gantries = plan_gantries(plan, door_edges, ground, lift);
     for gantry in &gantries {
         add_hoist_beam(
@@ -66,6 +67,7 @@ pub(in crate::city) fn build_hoist_gantries(
             &mut iron,
             &mut ochre,
             &mut russet,
+            &mut sacks,
             gantry.hang,
             gantry.beam_y - 0.31,
             gantry.bottom_y,
@@ -95,14 +97,21 @@ pub(in crate::city) fn build_hoist_gantries(
         meshes,
         &materials.cloth_ochre,
         ochre,
-        "Hoist loads: sacks and bales",
+        "Hoist loads: bales",
     );
     spawn_batch(
         commands,
         meshes,
         &materials.cloth_russet,
         russet,
-        "Hoist loads: more sacks",
+        "Hoist loads: more bales",
+    );
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.canvas,
+        sacks,
+        "Hoist loads: sacks",
     );
     info!("rigged {} hoist gantries", gantries.len());
 }
