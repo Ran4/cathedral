@@ -57,6 +57,16 @@ class Works(Kit):
         super().__init__(seed)
         self.lights = []
         self.flues = []
+        self.wood = 1.0
+
+    def tint(self, m, base, spread=0.12):
+        """The oak of the houses is bleached. What is moved about and handled is darker: `wood` says how much."""
+        super().tint(m, np.asarray(base, float) * (self.wood if m is self.oak else 1.0), spread)
+
+    def barrel(self, *a, **more):
+        old, self.wood = self.wood, 0.5
+        super().barrel(*a, **more)
+        self.wood = old
 
     def light(self, p, reach, strong, fire=False):
         """Where it shines from, how far, how strongly, and whether it burns by day as well."""

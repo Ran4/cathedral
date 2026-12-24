@@ -108,7 +108,9 @@ def build(k):
     k.ladder(at(-13.45, 276.75).o - UP * 0.15, at(-12.5, 277.75).o + UP * 4.75, 0.46, OAK * 1.35, 0.3, 0.034)
     k.solid(at(-13.2, 277.0, 45), (-0.27, 0.27), (-0.28, 0.42), (-0.2, 2.5))
     corner(k)
+    k.wood = 0.5
     bench(k)
+    k.wood = 1.0
 
 
 def corner(k):
