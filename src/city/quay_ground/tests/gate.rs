@@ -46,7 +46,8 @@ impl Gate {
         Rect { min, max }
     }
 
-    /// The store over the passage, and both towers from the lowest street at their feet.
+    /// The store over the passage, and both towers from the lowest street at their feet to the
+    /// ridge, as the game has them.
     pub fn stones(&self, surface: &StreetSurface) -> Vec<Stone> {
         let level = self.river.gate.bottom_y;
         let store = Rect {
@@ -68,7 +69,7 @@ impl Gate {
             stones.push(Stone {
                 name: id,
                 outline: self.towers[i],
-                y: [foot, level + building_verticals(tower).1],
+                y: [foot, level + (building_verticals(tower).1 + 4.2)],
             });
         }
         stones
