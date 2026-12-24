@@ -78,6 +78,14 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
     return textureSample(relief, relief_sampler, p, layer).a;
 }
 
+// How much water stands on ground that is so low, and how damp it is there.
+fn water_on(low: f32, wet: f32) -> vec2<f32> {
+    return vec2(
+        smoothstep(0.0, 0.08, low - mix(DRY_POOLS, WET_POOLS, wet)),
+        smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)),
+    );
+}
+
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
@@ -104,9 +112,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     if kind < CUT && flat_ > 0.5 && piece < 0.0 {
         way = OTHER_WAY;
     }
-    // Only what is to be seen at a place is read from the pictures there.
     // How many metres of the ground one pixel takes, the long way.
     let coarse = max(length(dpdx(p)), length(dpdy(p)));
+    // Only what is to be seen at a place is read from the pictures there.
     let size = select(SPAN, SLABS, kind == CUT);
     let dx = way * dpdx(face) / size;
     let dy = way * dpdy(face) / size;
@@ -217,13 +225,14 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
     // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
-    // Far away their water would be a row of dashes, all as long, and only the mud is seen.
-    let thin = 1.0 - smoothstep(0.12, 0.45, coarse);
-    let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + thin * (0.34 * gutter + 0.30 * rut + 0.10 * track)
-        + 0.06 * foot - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    out.pool = smoothstep(0.0, 0.08, low - mix(DRY_POOLS, WET_POOLS, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm)
-        * (1.0 - indoors) * mix(1.0, wet, f32(kind == DRESSED)) * level;
-    let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));
+    // Far away their water would be a row of dashes, all as long, so it fades and leaves the mud.
+    let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + 0.06 * foot
+        - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
+    let lower = low + 0.34 * gutter + 0.30 * rut + 0.10 * track;
+    let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
+    out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
+        * mix(1.0, wet, f32(kind == DRESSED)) * level;
+    let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
@@ -254,7 +263,7 @@ fn fragment(
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
-        laid.rough * mix(1.0, pbr_input.material.perceptual_roughness, step(laid.pool, 0.5)), 0.09, 1.0);
+        laid.rough * mix(pbr_input.material.perceptual_roughness, 1.0, laid.pool), 0.09, 1.0);
     pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
     let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
     let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
