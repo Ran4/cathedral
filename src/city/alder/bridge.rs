@@ -731,8 +731,6 @@ fn sails(b: &mut Works) {
 
 /// What waits by the pier and under the stair, and the fish that hangs over the stall.
 fn wares(b: &mut Works) {
-    const EMPTY: [f32; 3] = [0.03, 0.022, 0.013];
-    const FISH: [f32; 3] = [0.34, 0.36, 0.38];
     for (i, [x, s, r, tall]) in [
         [-1.55, 16.75, 0.36, 0.5],
         [-1.2, 17.5, 0.33, 0.62],
@@ -743,17 +741,10 @@ fn wares(b: &mut Works) {
     .into_iter()
     .enumerate()
     {
-        let full = if i % 2 == 0 { FISH } else { EMPTY };
-        basket(&mut b.plain, at(x, 0., s), [r, tall], full, 241 + i);
+        basket(b, at(x, 0., s), [r, tall], i % 2 == 0, 241 + i);
     }
     // One on top of another.
-    basket(
-        &mut b.plain,
-        at(-1.16, 0.53, 13.42),
-        [0.31, 0.45],
-        EMPTY,
-        247,
-    );
+    basket(b, at(-1.16, 0.56, 13.42), [0.31, 0.45], false, 247);
     let m = &mut b.plain;
     let pole = [at(HALF + 0.35, 3.18, 0.62), at(REACH - 0.45, 3.1, 0.62)];
     rope(

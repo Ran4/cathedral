@@ -15,6 +15,7 @@ use std::f32::consts::{PI, TAU};
 const OAK_M: f32 = 2.;
 const LIME_M: f32 = 4.;
 const CLOTH_M: f32 = 2.2;
+const WICKER_M: f32 = 0.8;
 
 /// Tarred oak, new oak where one has been replaced, and wood that only the sun has seen.
 pub(super) const TARRED: [f32; 3] = [0.50, 0.49, 0.50];
@@ -23,7 +24,6 @@ pub(super) const GREY: [f32; 3] = [1.20, 1.22, 1.26];
 /// Lime that is not very white any more.
 pub(super) const DAUB: [f32; 3] = [1.24, 1.25, 1.32];
 pub(super) const ROPE: [f32; 3] = [0.235, 0.175, 0.095];
-const WICKER: [f32; 3] = [0.215, 0.150, 0.078];
 
 /// One batch to a material.
 pub(super) struct Works {
@@ -33,7 +33,8 @@ pub(super) struct Works {
     pub(super) lime: Carving,
     pub(super) iron: Carving,
     pub(super) cloth: Carving,
-    /// Wicker, rope and fish, which have a colour and no picture.
+    pub(super) wicker: Carving,
+    /// Rope and fish, which have a colour and no picture.
     pub(super) plain: Carving,
 }
 
@@ -46,8 +47,22 @@ impl Works {
             lime: Carving::new(LIME_M),
             iron: Carving::new(1.),
             cloth: Carving::new(CLOTH_M),
+            wicker: Carving::new(WICKER_M),
             plain: Carving::new(1.),
         }
+    }
+
+    pub(super) fn batches(&mut self) -> [&mut Carving; 8] {
+        [
+            &mut self.stone,
+            &mut self.rubble,
+            &mut self.wood,
+            &mut self.lime,
+            &mut self.iron,
+            &mut self.cloth,
+            &mut self.wicker,
+            &mut self.plain,
+        ]
     }
 }
 
@@ -191,59 +206,52 @@ pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
     m.mesh.brush = brush;
 }
 
-/// A basket of split willow with its foot at `at`, and what is in it up to the rim.
-pub(super) fn basket(m: &mut Carving, at: Vec3, [r, tall]: Span, full: [f32; 3], seed: usize) {
-    let tone = 1. + 0.22 * chance(seed, 1);
-    let straw = WICKER.map(|c| c * tone);
-    let belly = 1.12 + 0.06 * chance(seed, 2);
-    let swell = |share: f32| {
-        if share < 0.55 {
-            0.78 + (belly - 0.78) * share / 0.55
-        } else {
-            belly + (1. - belly) * (share - 0.55) / 0.45
-        }
-    };
-    // The weave: over one stake and under the next, the other way round in the next row.
-    const STAKES: usize = 16;
-    let rows = (tall / 0.055) as usize;
-    let place = |k: usize, i: usize, out: f32| {
-        let share = k as f32 / rows as f32;
-        let (sin, cos) = (TAU * i as f32 / STAKES as f32).sin_cos();
-        let far = r * swell(share) + out;
-        at + vec3(cos * far, tall * share, sin * far)
-    };
-    for k in 0..rows {
-        for i in 0..STAKES {
-            let over = (i + k) % 2 == 0;
-            let uneven = 1. + 0.2 * chance(seed + k, i);
-            m.brush(straw.map(|c| c * uneven * if over { 1.35 } else { 0.42 }));
-            let out = if over { 0.010 } else { 0. };
-            let points = [
-                place(k, i, out),
-                place(k, i + 1, out),
-                place(k + 1, i + 1, out),
-                place(k + 1, i, out),
-            ];
-            let (sin, cos) = (TAU * (i as f32 + 0.5) / STAKES as f32).sin_cos();
-            m.face(points, vec3(cos, 0.1, sin), [Vec2::ZERO; 4]);
-        }
-    }
-    // The rim, and the inside of it.
-    m.brush(straw.map(|c| c * 1.15));
-    let rim = [
-        [r + 0.004, tall - 0.03],
-        [r + 0.022, tall],
-        [r * 0.92, tall + 0.008],
-        [r * 0.86, tall * 0.82],
+/// A basket of split willow with its foot at `at`: how wide and how tall it is, and whether
+/// there is fish in it.
+pub(super) fn basket(b: &mut Works, at: Vec3, [r, tall]: Span, fish: bool, seed: usize) {
+    let tone = 1. + 0.24 * chance(seed, 1);
+    let m = &mut b.wicker;
+    m.brush([0.92 * tone, 0.86 * tone, 0.78 * tone]);
+    let belly = 1.10 + 0.05 * chance(seed, 2);
+    let rings = [
+        [r * 0.78, 0.],
+        [r * (0.4 + 0.6 * belly), tall * 0.28],
+        [r * belly, tall * 0.58],
+        [r, tall - 0.02],
+        [r + 0.026, tall],
+        [r + 0.012, tall + 0.026],
+        [r - 0.03, tall + 0.012],
+        [r * 0.90, tall * 0.8],
     ];
-    lathe(m, at, &rim, 14);
-    m.brush(full);
+    lathe(m, at, &rings, 14);
+    let m = &mut b.plain;
+    let bed = if fish {
+        [0.10, 0.105, 0.11]
+    } else {
+        [0.022, 0.016, 0.010]
+    };
+    m.brush(bed);
     let heap = [
-        [r * 0.88, tall * 0.80],
-        [r * 0.5, tall * 0.93],
-        [0., tall * 0.97],
+        [r * 0.92, tall * 0.80],
+        [r * 0.5, tall * 0.88],
+        [0., tall * 0.90],
     ];
     lathe(m, at, &heap, 9);
+    if !fish {
+        return;
+    }
+    // Herring and roach, thrown in as they came.
+    for i in 0..9 {
+        let turn = PI * chance(seed + 3, i);
+        let way = vec3(turn.cos(), 0., turn.sin());
+        let place = r * 0.52;
+        let middle = at + vec3(place * chance(seed + 4, i), 0., place * chance(seed + 5, i));
+        let middle = middle + Vec3::Y * (tall * 0.90 + 0.022 + 0.018 * chance(seed + 6, i));
+        let pale = 1. + 0.45 * chance(seed + 7, i);
+        m.brush([0.30 * pale, 0.32 * pale, 0.34 * pale]);
+        limb(m, middle - way * 0.10, middle, [0.012, 0.028]);
+        limb(m, middle, middle + way * 0.12, [0.028, 0.004]);
+    }
 }
 
 /// A rope from place to place, which hangs by `sag` between them.
