@@ -98,8 +98,8 @@ def trunk(P, male):
         d = union(d, ellipsoid(S, (60, 360, 60), (55, 56, 52)), 38)
     d = union(d, ellipsoid(S, (72, 415, -52), (66, 88, 47)), 45)
     reach = 160 if male else 152
-    d = union(d, capsule(S, (95, 482, -8), (reach, 466, -3), 50 if male else 46, 52 if male else 47), 45)
-    d = union(d, capsule(S, (0, 528, -16), (105, 492, -10), 36, 34), 40)
+    d = union(d, capsule(S, (90, 478, -10), (reach + 2, 455, -4), 46 if male else 43, 50 if male else 45), 45)
+    d = union(d, capsule(S, (0, 530, -18), (112, 480, -12), 36, 34), 45)
     return union(d, capsule(P, (0, 500, -16), (0, 575, -14), 58), 30)
 
 
@@ -148,13 +148,13 @@ class Figure:
         r = 9.0 + 0 * y
         r += 9.0 * np.exp(-(((y - 92) / 26) ** 2)) - 6.0 * np.exp(-(((y - BELT) / 20) ** 2))  # it sags over the belt
         blouse = smoothstep(260, 90, y) * smoothstep(30, 70, y)
-        r += 3.2 * blouse * waves(turn, c.seed + 1, (7, 11, 16))
+        r += 5.0 * blouse * waves(turn, c.seed + 1, (7, 11, 16))
         if c.quilt:  # sewn channels
             r += 3.0 * np.abs(np.sin(turn * 13)) ** 0.6 * smoothstep(20, 60, y) * smoothstep(545, 500, y) + 4
         else:
             pull = np.exp(-(((np.abs(turn) - 1.25) / 0.5) ** 2)) * smoothstep(250, 420, y) * smoothstep(520, 450, y)
-            r += 2.6 * pull * np.sin(y / 17 + np.abs(turn) * 5)
-            r += 1.8 * smoothstep(120, 260, y) * waves(turn + y * 0.0012, c.seed + 2, (4, 6))
+            r += 3.6 * pull * np.sin(y / 17 + np.abs(turn) * 5)
+            r += 3.0 * smoothstep(120, 260, y) * smoothstep(520, 440, y) * waves(turn + y * 0.0012, c.seed + 2, (4, 6))
         return r
 
     def skirt_radius(self, turn, y):
@@ -166,9 +166,9 @@ class Figure:
         at_hip = np.clip((BELT + 60) / (BELT - c.hem), 0.05, 0.9)
         width = curve([0, at_hip, 1], [top[0], hip[0], max(c.flare, hip[0] + 6)])
         depth = curve([0, at_hip, 1], [top[1], hip[1], max(c.flare * 0.93, hip[1] + 6)])
-        deep = (4 + 15 * (1 if c.long else 0.62)) * t**0.75
-        folds = deep * waves(turn, c.seed, (8, 11) if c.long else (7, 10), 0.8)
-        gather = 2.4 * smoothstep(0.30, 0.03, t) * waves(turn, c.seed + 3, (19, 26))
+        deep = (4 + 25 * (1 if c.long else 0.66)) * t**0.8
+        folds = deep * waves(turn, c.seed, (8, 11) if c.long else (7, 10), 0.75)
+        gather = 3.0 * smoothstep(0.35, 0.03, t) * waves(turn, c.seed + 3, (19, 26))
         if c.quilt:
             folds = folds * 0.35 + 3.0 * np.abs(np.sin(turn * 13)) ** 0.6
         return width(t), depth(t), folds + gather
@@ -359,15 +359,15 @@ class Figure:
         s, k = np.sin(RAISED), np.cos(RAISED)
         down = np.array([side * s, -k, 0.0])
         out = np.array([side * k, s, 0.0])
-        root = SHOULDER * [side, 1, 1] - np.array([side * (0 if self.cut.male else 7), 0, 0])
+        root = SHOULDER * [side, 1, 1] - np.array([side * (4 if self.cut.male else 13), 5, 0])
         return root, down, out
 
     def sleeve_relief(self, turn, s):
         """Creases: rings at the crook of the elbow, slanting folds from the armpit."""
         c = self.cut
         elbow = np.exp(-(((s - UPPER) / 62) ** 2)) * (0.55 + 0.45 * np.cos(turn))
-        r = 4.2 * elbow * np.sin(s / 7.2 + 0.7 * np.sin(turn))
-        r += 2.6 * smoothstep(-10, 60, s) * smoothstep(240, 140, s) * np.sin(s / 21 + 2.2 * turn + c.seed)
+        r = 5.0 * elbow * np.sin(s / 7.2 + 0.7 * np.sin(turn))
+        r += 3.6 * smoothstep(-10, 60, s) * smoothstep(240, 140, s) * np.sin(s / 21 + 2.2 * turn + c.seed)
         r += 2.4 * smoothstep(400, 470, s) * np.sin(s / 9 + 0.8 * np.sin(turn + 1))
         if c.quilt:
             r = 0.4 * r + 2.6 * np.abs(np.sin(s / 13)) ** 0.6
@@ -400,7 +400,7 @@ class Figure:
              "mid": [-50, -25, 10, 70, 150, 230, 280, 310, 350, 430, 510, 548], "far": [-48, 0, 150, 300, 430, 548]}[self.detail]
         s = np.array([v for v in s if v <= end] + ([end] if rolled else []), float)
         wide = curve([-52, -40, -20, 5, 60, 150, 250, 300, 380, 470, 548],
-                     [14, 40, 56, 63, 62, 56, 50, 49, 46, 40, 36] if c.sleeves != "wide" else [14, 40, 57, 65, 66, 64, 63, 66, 78, 96, 112])
+                     [10, 28, 41, 49, 55, 54, 49, 48, 45, 39, 35] if c.sleeves != "wide" else [10, 28, 42, 51, 59, 62, 62, 66, 78, 96, 112])
         r = wide(s)
         relief = self.sleeve_relief(turn[None], s[:, None]) * smoothstep(-52, 10, s)[:, None]
         P = tube(s, r, relief)
