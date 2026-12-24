@@ -1,5 +1,5 @@
-Status: 2026-12-24 · F1–F4 är byggda och provkörda i bygge 35 (`cff0df0`), med hela sviten grön och två gamla
-sparningar laddade. Av F5 är bilderna klara. Kvar: farten inne i långhuset och de knäppta händerna.
+Status: 2026-12-24 · Finns i develop (`cff0df0`), i båda städerna, och sparningar från bygge 29 går att spela vidare.
+Kvar: tomma, knäppta händer, skyltarna i bildkanten och farten inne i långhuset (F5).
 
 # Församlingen i katedralen
 
