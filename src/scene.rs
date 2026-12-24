@@ -258,8 +258,9 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
 
 /// A surface under the roof. The sky's environment map and the ambient light know of no
 /// roof and laid the blue of the sky on everything that faces up: a flat picture of
-/// occlusion lets an eighth of them in, and without reflectance the sky is not mirrored
-/// either. The city's fog stands outside, though the church is longer than its reach:
+/// occlusion lets a thirty-fourth of them in, and without reflectance the sky is not mirrored
+/// either. More would make the night blue in here, for the light by which one sees the streets
+/// then (`weather/render.rs`) is as strong as a lamp. The city's fog stands outside, though the church is longer than its reach:
 /// `veil.rs` hangs it in the west door.
 fn indoors(shade: &Handle<Image>, material: StandardMaterial) -> StandardMaterial {
     StandardMaterial {
