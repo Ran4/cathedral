@@ -39,6 +39,17 @@ def flags(k):
             a = b
 
 
+def newel(k):
+    """The rail of the watch, on the landing 8.71 m up, ends at X 33.80 (`walking_levels`), and the corner of the
+    tower stands further in. A pier of its stone fills the gap."""
+    f = Frame(34.1, -176.42, 0)
+    k.brick(f, (-0.36, 0.34), (8.16, 8.40), (-0.12, 0.10), np.array(STONE) * 0.86, skip="")
+    for y0, y1, tone in ((8.40, 9.02, 0.92), (9.02, 9.52, 1.0), (9.52, 9.94, 0.9)):
+        k.brick(f, (-0.31, 0.31), (y0, y1 - 0.01), (-0.10, 0.09), np.array(STONE) * tone, skip="")
+    k.brick(f, (-0.36, 0.34), (9.94, 10.08), (-0.13, 0.13), np.array(PALE) * 0.95, skip="")
+    k.solids.append(([vec(33.79, -176.5), vec(34.41, -176.5), vec(34.41, -176.33), vec(33.79, -176.33)], 8.16, 10.08))
+
+
 def build(k):
     way(k)
     platform(k)
@@ -46,6 +57,7 @@ def build(k):
     for work in GALLERIES:
         gallery(k, **work)
     flags(k)
+    newel(k)
 
 
 # Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners

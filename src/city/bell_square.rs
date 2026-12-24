@@ -34,7 +34,6 @@ pub(super) const HOUSE: &str = "named_bellstand_tower";
 pub(super) const STEP_M: f32 = 0.16;
 /// Where the block of the plan is open now: between the buttresses of the tower, before the
 /// watch-house, and before the gable to the north.
-#[cfg(test)]
 pub(super) const OPEN: [[f32; 4]; 3] = [
     [33.8, -190.25, 35.3, -176.5],
     [33.8, -201.5, 34.9, -190.25],
@@ -80,6 +79,13 @@ pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
         let ring: Vec<_> = ring.map(|&[x, z]| [PLACE.x + x, PLACE.y + z]).collect();
         world.add_convex_prism(&ring, solid.low + level, solid.high + level);
     }
+    // The streets of the city that climbs end at the block of the plan. The flags in its open
+    // parts carry a body.
+    if trial.is_some() {
+        for [x0, z0, x1, z1] in OPEN {
+            world.add_box(vec3(x0, level - 1.0, z0), vec3(x1, level, z1));
+        }
+    }
 }
 
 /// The hearths of the watch. They are lifted with the house, as its walls would be. Only a seed
@@ -93,6 +99,7 @@ pub(super) fn chimneys() -> impl Iterator<Item = smoke::ChimneyAnchor> {
             seed: stable_hash(&format!("smoke-{HOUSE}-{k}")) & !3,
             early: false,
             cold: false,
+            size: 1.0,
         })
 }
 

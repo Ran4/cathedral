@@ -4460,11 +4460,6 @@ fn build_bellfoot_passage(
         "Bellfoot crate",
     );
 
-    // --- Tower-base plinth: heavy civic masonry on the north face --------
-    stone.set_brush([0.80, 0.78, 0.73]);
-    ab(&mut stone, 33.4, 56.2, 0.0, 1.2, face_z, face_z + 0.5);
-    stone.reset_brush();
-
     {
         for batch in [&mut stone, &mut boards, &mut iron, &mut glass, &mut notices] {
             terrain_trial::parcels::shift(batch, 0, lift);
