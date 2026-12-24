@@ -27,7 +27,7 @@
 struct Roofed {
     // The colour of the light of the lanterns.
     lanterns: vec4<f32>,
-    // The colour of the day, as much of it as there is now.
+    // The colour of the day, as much of it as there is now. The last says how much that is.
     day: vec4<f32>,
 }
 
@@ -58,8 +58,12 @@ fn fragment(
 #endif
     thrown_back = pbr_input.material.base_color.rgb * light
         * pbr_input.diffuse_occlusion * (relief * relief * relief * view.exposure);
-    pbr_input.diffuse_occlusion *= in.uv_b.x;
-    pbr_input.specular_occlusion *= min(1.0, 1.6 * in.uv_b.x);
+    // The light that an eye makes out in the dark comes from everywhere, and a wet floor by
+    // an opening would mirror it all night. In the open, on the outer wall, it is left alone.
+    let seen = in.uv_b.x;
+    let sky = seen * mix(mix(0.3, 1.0, seen * seen), 1.0, roofed.day.w);
+    pbr_input.diffuse_occlusion *= sky;
+    pbr_input.specular_occlusion *= min(1.0, 1.6 * sky);
 #endif
 #ifdef VERTEX_COLORS
     // In a lantern the flame shines and the panes only glimmer.
