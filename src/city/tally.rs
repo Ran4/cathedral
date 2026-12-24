@@ -227,12 +227,17 @@ impl Stuff {
                     [0.46, 0.56, 0.66],
                 )
             }),
-            sacking: materials.add(rough(
-                assets,
-                "textures/tally_sacking.ktx2",
-                Some("textures/tally_sacking_relief.ktx2"),
-                [0.95, 0.95, 0.95],
-            )),
+            // One looks down into the mouths of the sacks.
+            sacking: materials.add(StandardMaterial {
+                double_sided: true,
+                cull_mode: None,
+                ..rough(
+                    assets,
+                    "textures/tally_sacking.ktx2",
+                    Some("textures/tally_sacking_relief.ktx2"),
+                    [0.95, 0.95, 0.95],
+                )
+            }),
         }
     }
 

@@ -49,7 +49,8 @@ def build(k):
     tower(k, mason, wood)
     lofts(k, mason, wood)
     passage(k, mason)
-    gable(k, mason, wood)
+    # `gable` waits until src/city/tally.rs can lift it with the warehouse. In the city that climbs its
+    # windows lie 0.68 m lower against the bridge than here.
 
 
 def arches(k, mason):
@@ -184,7 +185,10 @@ def storey(k, wood):
         # What closes the floor over the wall, where the joists go in.
         k.plain(k.oak, s.frame(), ends, (STONE_TOP - 0.02, FLOOR + 0.2), (-0.30, -0.06), DARK * 0.7, skip="lrbu", grain=0)
         wood.framed(face, ends, (FLOOR, PLATE), windows, 1.02, mid=FLOOR + 0.96, braces=braces, seed=seed, lime=LIME)
-        # A low band of boards along the foot, that the old pictures have, and a rail to lean on.
+        # A low band of boards along the foot, that the old pictures have, and a rail to lean on. It is dark
+        # between them, not white from the plaster behind.
+        k.oak.brush, k.oak.shift = DARK * 0.12, np.zeros(2)
+        k.oak.quad(*(face.at(u, FLOOR + y, 0.03) for u, y in ((ends[0], 0.1), (ends[1], 0.1), (ends[1], 0.95), (ends[0], 0.95))), normal=s.out)
         wood.rail(face, ends, FLOOR + 0.02, 0.26, 0.20, OLD * 0.92, 0.12)
         for u in np.arange(ends[0] + 0.12, ends[1] - 0.1, 0.235):
             k.plain(k.oak, face.frame(u, FLOOR + 0.12, 0), (-0.112, 0.112), (0, 0.80), (0.0, 0.06 + k.r.uniform(0, 0.02)), OLD * 0.88, spread=0.26, skip="bud")
