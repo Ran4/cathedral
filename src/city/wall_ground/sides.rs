@@ -9,7 +9,8 @@ pub(crate) struct Face {
     pub edge: u8,
 }
 
-/// One solid per original box or prism. The stone walk keeps its old 0.26 m difference to the collision cap on N.
+/// One solid per original box or prism. The stone walk keeps its old 0.26 m
+/// difference to the collision cap.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SolidFit {
     pub part: Part,

@@ -21,12 +21,13 @@ pub(crate) struct Step {
     pub met: Option<Met>,
 }
 
-/// Solids and barriers go by their place among those of their kind.
+/// A solid goes by its place among those of its kind.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Met {
     Box(usize),
     Prism(usize),
-    Barrier(usize),
+    /// What a door or a gate has in the way while it is shut.
+    Barrier,
     /// The side of the street itself.
     Street,
     /// An edge of the street that leads nowhere.
@@ -37,7 +38,7 @@ fn met(source: g::Source) -> Met {
     match source {
         g::Source::Solid(g::Collider::Box(i), _) => Met::Box(i),
         g::Source::Solid(g::Collider::Prism(i), _) => Met::Prism(i),
-        g::Source::Solid(g::Collider::Active(i), _) => Met::Barrier(i),
+        g::Source::Solid(g::Collider::Active(_), _) => Met::Barrier,
         g::Source::Surface(_) => Met::Street,
         g::Source::Edge(_) => Met::Edge,
     }
@@ -100,6 +101,7 @@ impl Game {
     }
 
     pub(super) fn step(&mut self, ahead: f32, yaw: f32, running: bool, jump: bool) -> Vec3 {
+        let before = self.at();
         let world = self.app.world_mut();
         if let Some(mut streets) = world.get_resource_mut::<Streets>() {
             streets.said = None;
@@ -116,7 +118,10 @@ impl Game {
         let step = time.timestep();
         time.advance_by(step);
         world.run_schedule(FixedUpdate);
-        self.at()
+        // The camera rides from there.
+        let physical = world.get::<PhysicalPosition>(self.player).unwrap();
+        assert_eq!(physical.previous, before);
+        physical.current
     }
 
     /// A step at a walk. The game has a way out of every place where the solver has no
@@ -145,6 +150,8 @@ impl Game {
             let now = self.walk(0.0, 0.0, false);
             if now.on.is_some() {
                 assert_eq!(now.at.xz(), feet.xz());
+                let up = now.at.y - standing() - feet.y;
+                assert!(up.abs() < 0.1, "{up} over {feet}");
                 return now;
             }
         }
