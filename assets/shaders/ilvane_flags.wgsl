@@ -1,7 +1,7 @@
 // The wet flags in the lane by the Ilvane Chapel. Between two high walls hardly any sun reaches
 // them, and beside the stone of the streets, which gives back more of the light in the shade
-// (`street_ground.wgsl`), they were black. They do the same here. In the sun, at night and in the
-// pools nothing is changed by it.
+// (`street_ground.wgsl`), they were black. They do the same here. At night and in the pools
+// nothing is changed by it, and in the sun very little.
 
 #import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 
