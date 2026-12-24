@@ -24,6 +24,8 @@ GATE_X = -166.0     # the inner face of the arch in the west
 SALT = (ARCH_Z, -4.35)         # the part of the right wall with a picture of its own
 SALT_ARC = 5.3                 # metres of wall from the foot to the top of that picture
 
+SACKS_Z = -3.0      # where the sacks by the post lie
+
 # Where the wall has given way under the wet salt: z, y, half sizes along and up, depth.
 BELLIES = [(-13.55, 2.95, 0.85, 1.10, 0.55), (-12.0, 2.85, 0.98, 1.20, 0.74), (-10.15, 2.80, 1.12, 1.25, 0.88),
            (-8.10, 2.72, 1.18, 1.32, 0.96), (-5.95, 2.66, 1.12, 1.36, 0.92), (5.2, 2.95, 1.7, 1.05, 0.42)]
