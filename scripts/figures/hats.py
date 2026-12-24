@@ -493,7 +493,7 @@ def wrapped():
     half = np.interp(u, [0, 0.2, 0.5, 0.8, 1], [15, 26, 34, 36, 40])
     Q = mid[:, None] + across[:, None] * (half[:, None] * c)[..., None]
     pleat = 3.6 * np.cos(c * 9.5 + 1.5 * np.sin(u[:, None] * 5)) * smoothstep(0, 0.15, u)[:, None] * smoothstep(1.0, 0.8, np.abs(c))
-    high = (9.0 + 3 * smoothstep(0, 0.2, u)[:, None]) * smoothstep(1.0, 0.86, np.abs(c)) + pleat - 14 * smoothstep(0.08, 0.0, u)[:, None]
+    high = (6.5 + 3 * smoothstep(0, 0.2, u)[:, None]) * smoothstep(1.0, 0.86, np.abs(c)) + pleat - 14 * smoothstep(0.08, 0.0, u)[:, None]
     Q = settle(Q.reshape(-1, 3), high.reshape(-1))
     Q[-len(c):, 1] -= 14 * c  # cut on the slant
     T = grid(len(u), len(c))

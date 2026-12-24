@@ -472,16 +472,17 @@ class Figure:
             lip = tube([end + 2, end - 1, end - 26], [wide(end) - 3, wide(end) - 7, wide(end) - 8], 0 * turn[None])
             P = np.concatenate([P, lip])
         inner = 3 if self.detail != "far" else 0
-        if c.sleeves == "wide":  # one sees far up it, so it is lined, and the shirt closes it
-            lining, thin = [end - 1, 440, 330, 325], [wide(end) - 7, wide(440) - 8, 58, 34]
-            if self.detail == "far":
-                lining, thin = lining[::3], thin[::3]
-            P = np.concatenate([P, tube(lining, thin, 0 * turn[None])])
-            inner += len(lining)
         v = np.clip((np.concatenate([s, np.full(inner, 558.0)]) + 52) / 610, 0, 1)
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         uv = self.picture("sleeve", u, np.broadcast_to(v[:, None], P.shape[:2]))
         self.sheet(P, uv, weigh(P), piece, PLAIN if c.shirt else DYE_A, flip=side > 0)
+        if c.sleeves == "wide":  # one sees far up it, so it is lined, and the shirt closes it
+            lining, thin = [end + 1, 440, 330, 325], [wide(end) - 6, wide(440) - 8, 58, 34]
+            if self.detail == "far":
+                lining, thin = lining[::3], thin[::3]
+            P = tube(lining, thin, 0 * turn[None])
+            uv = self.picture("sleeve", np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2]), np.ones(P.shape[:2]))
+            self.sheet(P, uv, weigh(P), piece, DYE_A, flip=side > 0)
         if rolled:
             if self.detail != "far":  # linen rolled up over the elbow
                 b = np.linspace(-0.4, 2 * np.pi - 1.6, self.pick(7, 5, 0))

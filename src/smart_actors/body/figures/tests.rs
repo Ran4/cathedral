@@ -29,9 +29,12 @@ fn looks() -> impl Iterator<Item = AppearanceSnapshot> {
     })
 }
 
-/// The cuts one of them can wear.
-fn cuts(look: &AppearanceSnapshot) -> [Tailoring; 3] {
-    [Tailoring::of(look), Tailoring::Seated, Tailoring::Peg]
+/// The cuts one of them can wear. No child works sitting or has a peg.
+fn cuts(look: &AppearanceSnapshot) -> Vec<Tailoring> {
+    match Tailoring::of(look) {
+        Tailoring::Child => vec![Tailoring::Child],
+        own => vec![own, Tailoring::Seated, Tailoring::Peg],
+    }
 }
 
 fn near(look: &AppearanceSnapshot, tailoring: Tailoring) -> BodyForm {

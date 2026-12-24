@@ -316,6 +316,10 @@ impl Stance {
             // The palm of a hand at rest already turns 24° in.
             (Prayer, _) => (vec3(0.034, 0.120, -0.200), 0.10, 3.10, FRAC_PI_2 + 0.42),
         };
+        // A woman's skirts stand further out behind.
+        if self == Behind && hip > 1.0 {
+            wrist.z += 0.030;
+        }
         if stout {
             // How far the belly of `clothes.py` stands out over a lean one, by height.
             let belly = 0.052 * (-((wrist.y + 0.010) / 0.080).powi(2)).exp() + 0.003;
