@@ -195,8 +195,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     if soiled > 0.02 {
         let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
-        // Mud is the same earth, trodden wet and dark.
-        out.colour = mix(laid.rgb * shade, earth * vec3(0.60, 0.585, 0.575) * (0.72 + 0.56 * fine), mud);
+        // Mud is the same earth, trodden wet and dark. On the Cut it dries in the wind between
+        // the banks, and as dark as in the lanes it was black in their shade.
+        let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.89, 0.865, 0.84), kind == CUT);
+        out.colour = mix(laid.rgb * shade, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
