@@ -139,7 +139,7 @@ fn a_shut_gate_uses_the_outside_turn_never_node_28() {
         close(floor.hi, h);
         assert!(floor.hi - floor.lo < 0.005);
         for n in [5, 6] {
-            let mut path = s.landing(n).approach(n, OUTSIDE).unwrap();
+            let mut path = approach(s.landing(n), n);
             let wood = s.landing(n).keys.wood;
             let turn = *path.last().unwrap();
             let corner = path[path.len() - 2];
@@ -244,7 +244,7 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
         for landing in s.plan.landings() {
             let LandingKeys { reach, wood, .. } = landing.keys;
             let supports = [wood, LAND];
-            let path = landing.approach(reach.decks()[0], OUTSIDE).unwrap();
+            let path = approach(landing, reach.decks()[0]);
             let real = s.solid(Part::Abutment(reach));
             let Footprint::Box(own) = &real.footprint else {
                 panic!()
@@ -287,7 +287,7 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
     }
 
     // The walk itself must notice too, not just the measurement above.
-    let mut s = Scene::new(Model::Flat, &[PAIR], &[]);
+    let mut s = Scene::new(Model::Flat, &[PAIR]);
     let supports = [keys(PAIR).wood, LAND];
     let path = s.route(5);
     let legs = [[path[1], path[2]], [path[2], path[3]], [path[3], path[2]]];
@@ -309,7 +309,7 @@ fn an_abutment_is_judged_where_the_body_passes_and_a_raised_one_still_blocks() {
 #[test]
 fn two_dry_patches_can_meet_at_a_corner_behind_a_shed() {
     for model in MODELS {
-        let p = make(&[PAIR], &[]);
+        let p = make(&[PAIR]);
         let surface = street(&p, &Gate::new(model), model, Edit::TwoForecourts).unwrap();
         let sides = p.sides(&surface).unwrap();
         let view = SurfaceView {
@@ -317,7 +317,7 @@ fn two_dry_patches_can_meet_at_a_corner_behind_a_shed() {
             sides: &sides,
         };
         let q = fit(&p, &view).unwrap();
-        assert_eq!(q.stats.solid_count, scene(model, false).quay.solids.len());
+        assert_eq!(q.solids.len(), scene(model, false).quay.solids.len());
         for (n, patches) in [(5, [1, 4, 4]), (6, [1, 1, 1])] {
             for (i, patch) in (0..).zip(patches) {
                 let id = border(Border::Shed(n, i));
@@ -341,7 +341,6 @@ fn all_six_cuts_use_the_same_finished_endpoints_in_both_directions() {
         assert_eq!(mesh.links().len(), 12);
         let zs = [-294.5, -256.5, -180.5, -104.5, -28.5, 47.5];
         assert_eq!(s.plan.landings().len(), zs.len());
-        let mut count = 0;
         for (landing, z) in s.plan.landings().iter().zip(zs) {
             assert_eq!(landing.cut, [[-402.5, z - 2.], [-402.5, z + 2.]]);
             let k = landing.keys;
@@ -366,9 +365,7 @@ fn all_six_cuts_use_the_same_finished_endpoints_in_both_directions() {
                     assert_eq!((edge.link, edge.other), (Some(link), Some(mate)));
                 }
                 assert!(!s.sides.iter().any(|side| [src, dst].contains(&side.slot)));
-                count += 1;
             }
         }
-        assert_eq!(s.quay.stats.landing_intervals, count);
     }
 }

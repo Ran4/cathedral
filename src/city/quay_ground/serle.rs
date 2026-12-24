@@ -73,17 +73,9 @@ pub(super) fn border(b: Border) -> u32 {
 }
 
 pub(super) fn solid(part: Part) -> Option<SolidId> {
-    // The same part keeps its key in a smaller selection. The boundary IDs
-    // of openings are positive and fit in sixteen bits.
+    // The same part keeps its key in a smaller selection.
     let key = match part {
-        Part::Slab(p, panel) => {
-            let start = panel
-                .start_x
-                .map_or(0, |(id, upper)| 2 * u64::from(id) + u64::from(upper));
-            let after = u64::from(panel.after_z.unwrap_or(0));
-            assert!(start < 65536 && after < 65536);
-            (u64::from(place(p)) << 32) | (start << 16) | after
-        }
+        Part::Slab(p) => u64::from(place(p)) << 32,
         Part::Beam(p, i) => 1_000_000 + 100 * u64::from(place(p)) + u64::from(i),
         Part::Pile(p, i, j) => {
             2_000_000 + 100 * u64::from(place(p)) + 10 * u64::from(i) + u64::from(j)
@@ -116,7 +108,6 @@ impl Serle {
             water: WaterRef::SERLE,
             footing_y: -2.175,
             landings: &landings,
-            openings: &[],
             spacing_m: 4.,
             patch_id: &|p| Some(patch(p)),
             edge_id: &|b| Some(border(b)),
@@ -146,7 +137,6 @@ impl Serle {
     }
 
     /// What is left is the surface that the player's solver walks on.
-    #[allow(dead_code)] // Called from `build_city` in the private picture host.
     pub(in crate::city) fn spawn(
         self,
         commands: &mut Commands,

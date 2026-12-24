@@ -46,7 +46,8 @@ impl Gate {
         Rect { min, max }
     }
 
-    /// The store over the passage, and both towers from the lowest street at their feet.
+    /// The store over the passage, and both towers from the lowest street at their feet to the
+    /// ridge, as the game has them.
     pub fn stones(&self, surface: &StreetSurface) -> Vec<Stone> {
         let level = self.river.gate.bottom_y;
         let store = Rect {
@@ -68,7 +69,7 @@ impl Gate {
             stones.push(Stone {
                 name: id,
                 outline: self.towers[i],
-                y: [foot, level + building_verticals(tower).1],
+                y: [foot, level + (building_verticals(tower).1 + 4.2)],
             });
         }
         stones
@@ -149,7 +150,10 @@ impl Leaves {
     /// Whether any of it is in the way of a body with this plan and these heights.
     pub fn meets(&self, area: Rect, [low, high]: [f64; 2]) -> bool {
         self.boxes.iter().any(|&[min, max]| {
-            f64::from(min.y) < high && low < f64::from(max.y) && area.intersects(flat([min, max]))
+            let own = flat([min, max]);
+            f64::from(min.y) < high
+                && low < f64::from(max.y)
+                && (0..2).all(|k| own.min[k] < area.max[k] && area.min[k] < own.max[k])
         })
     }
 }

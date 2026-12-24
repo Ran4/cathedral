@@ -4,11 +4,11 @@
 
 mod coverage;
 mod faults;
-mod fixtures;
 mod gate;
 mod image;
 mod outland;
 mod river;
+mod sheds;
 mod shore;
 mod walk;
 mod water;
@@ -66,12 +66,11 @@ fn footprints() -> &'static [Vec<Xz>] {
         .footprints
 }
 
-fn input<'a>(landings: &'a [LandingKeys], openings: &'a [Opening]) -> QuayInput<'a> {
+fn input(landings: &[LandingKeys]) -> QuayInput<'_> {
     QuayInput {
         water: WaterRef::SERLE,
         footing_y: -2.175,
         landings,
-        openings,
         spacing_m: 4.,
         patch_id: &|p| Some(patch(p)),
         edge_id: &|b| Some(border(b)),
@@ -79,9 +78,33 @@ fn input<'a>(landings: &'a [LandingKeys], openings: &'a [Opening]) -> QuayInput<
     }
 }
 
-fn make(reaches: &[Reach], openings: &[Opening]) -> QuayPlan {
+fn make(reaches: &[Reach]) -> QuayPlan {
     let ids: Vec<_> = reaches.iter().copied().map(keys).collect();
-    plan(&input(&ids, openings)).unwrap()
+    plan(&input(&ids)).unwrap()
+}
+
+/// From the middle of a deck along the wood and between the sheds to the level ground of
+/// River Gate.
+fn approach(landing: &Landing, deck: u8) -> Vec<Xz> {
+    let reach = landing.keys.reach;
+    assert!(reach.decks().contains(&deck));
+    let z = reach.landing_z();
+    let back = SHED_X + 12.;
+    let [[x, z0], [_, z1]] = OUTSIDE;
+    let gate = [x, (z0 + z1) * 0.5];
+    let mut path = vec![[DECK_X, deck_z(deck)], [DECK_X, z], [BANK_X, z]];
+    if reach == PAIR {
+        path.push([back, z]);
+    } else {
+        let direct = PAIR.landing_z();
+        path.push([-383., z]);
+        path.push([
+            -383.,
+            direct + (gate[1] - direct) * (-383. - back) / (x - back),
+        ]);
+    }
+    path.push(gate);
+    path
 }
 
 fn city() -> &'static CityPlan {
@@ -300,13 +323,13 @@ struct Scene {
 }
 
 impl Scene {
-    fn new(model: Model, reaches: &[Reach], openings: &[Opening]) -> Self {
-        Self::build(model, reaches, openings, None)
+    fn new(model: Model, reaches: &[Reach]) -> Self {
+        Self::build(model, reaches, None)
     }
 
-    fn build(model: Model, reaches: &[Reach], openings: &[Opening], bed: Option<Bed>) -> Self {
+    fn build(model: Model, reaches: &[Reach], bed: Option<Bed>) -> Self {
         let gate = Gate::new(model);
-        let plan = make(reaches, openings);
+        let plan = make(reaches);
         let surface = ground(&plan, &gate, bed.as_ref(), model, Edit::None).unwrap();
         let stones = gate.stones(&surface);
         let mut sides = plan.sides(&surface).unwrap();
@@ -339,21 +362,13 @@ impl Scene {
     }
 
     fn route(&self, n: u8) -> Vec<Xz> {
-        let mut v = self.landing(n).approach(n, OUTSIDE).unwrap();
+        let mut v = approach(self.landing(n), n);
         v.extend([nav().node_xz(28), nav().node_xz(29)]);
         v
     }
 
     fn solid(&self, part: Part) -> &Solid {
         self.quay.solids.iter().find(|s| s.part == part).unwrap()
-    }
-
-    fn fixture(&self, anchor: Anchor) -> &Fixture {
-        self.quay
-            .fixtures
-            .iter()
-            .find(|s| s.anchor == anchor)
-            .unwrap()
     }
 }
 
@@ -362,5 +377,5 @@ fn scene(model: Model, all: bool) -> &'static Scene {
     static DATA: [[OnceLock<Scene>; 2]; 2] = [const { [const { OnceLock::new() }; 2] }; 2];
     let i = MODELS.iter().position(|&m| m == model).unwrap();
     let reaches: &[Reach] = if all { &Reach::ALL } else { &[PAIR] };
-    DATA[i][usize::from(all)].get_or_init(|| Scene::new(model, reaches, &[]))
+    DATA[i][usize::from(all)].get_or_init(|| Scene::new(model, reaches))
 }

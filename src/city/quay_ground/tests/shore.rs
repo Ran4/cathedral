@@ -16,7 +16,7 @@ const PATCH: u32 = BED_KEYS.patch;
 pub(super) fn shore(model: Model) -> &'static Scene {
     static DATA: [OnceLock<Scene>; 2] = [const { OnceLock::new() }; 2];
     let i = MODELS.iter().position(|&m| m == model).unwrap();
-    DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, &[], Some(Bed::new(BED_KEYS))))
+    DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, Some(Bed::new(BED_KEYS))))
 }
 
 fn flat(p: [f32; 3]) -> Xz {
