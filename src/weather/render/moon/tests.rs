@@ -508,7 +508,7 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
         })
     };
     // Bevy sorts by the middle of a mesh, and that is to be in the eye.
-    for kind in [Veil::Closed, Veil::Dark] {
+    for kind in [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow] {
         let mesh = veil_mesh(kind);
         let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
         for axis in 0..3 {
@@ -545,6 +545,77 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
     assert!(grey.unwrap().alpha() > 0.95 && dark.is_none());
     let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
     assert_eq!(grey.unwrap().with_alpha(1.0), haze.with_alpha(1.0));
+}
+
+/// The low sun is no small white disc like a moon. Its glow is broad and golden, goes down with
+/// it and lingers a little, and is gone before the moon comes. By noon it is pale, and a closed
+/// sky hides it. Where the land ends there is haze, by day and in the light of the moon.
+#[test]
+fn the_sun_goes_down_in_gold() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let shown = |app: &mut App, kind: Veil, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut veils = world.query::<(Entity, &Veil, &Transform, &Visibility)>();
+        let (entity, _, pose, visibility) = veils
+            .iter(world)
+            .find(|(_, veil, ..)| **veil == kind)
+            .unwrap();
+        let overhead = pose.rotation * Vec3::Y;
+        let there = *visibility == Visibility::Inherited;
+        let color = material(world, entity).base_color;
+        there.then_some((overhead, color))
+    };
+    let (toward, noon) = shown(&mut app, Veil::Glow, 12.0).unwrap();
+    assert!(toward.distance(solar_direction(0.5)) < 0.001);
+    let (toward, evening) = shown(&mut app, Veil::Glow, 18.5).unwrap();
+    assert!(toward.distance(solar_direction(18.5 / 24.0)) < 0.001);
+    let [noon, evening] = [noon, evening].map(|color| color.to_linear());
+    assert!(noon.blue > 0.7 * noon.red, "{noon:?}");
+    assert!(evening.blue < 0.4 * evening.red, "{evening:?}");
+    assert!(evening.red > 2.0 * noon.red, "{evening:?}");
+
+    let mut last = 1.0;
+    for quarter in 0..=6 {
+        let hour = 19.0 + f64::from(quarter) / 4.0;
+        let (toward, color) = shown(&mut app, Veil::Glow, hour).unwrap();
+        assert!(color.alpha() <= last && color.alpha() > 0.0, "{hour}");
+        assert!(toward.y < 0.0 || hour < 20.0, "{hour}: {toward}");
+        last = color.alpha();
+    }
+    assert!(last < 0.5, "{last}");
+    assert!(shown(&mut app, Veil::Glow, 21.25).is_none());
+
+    for hour in [2.0, 12.0, 18.5] {
+        let (_, low) = shown(&mut app, Veil::Low, hour).unwrap();
+        let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+        assert_eq!(low.with_alpha(1.0), haze, "{hour}");
+        assert!(low.alpha() > 0.8, "{hour}: {low:?}");
+    }
+    // Before the moon it would lie as a dark band before the last blue.
+    let dusk = shown(&mut app, Veil::Low, 20.9);
+    assert!(dusk.is_none_or(|(_, low)| low.alpha() < 0.1));
+
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
 /// What water shows is the light in the shade, and the clouds give twice as much of that as a
