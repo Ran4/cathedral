@@ -155,7 +155,7 @@ def pound_house(k):
     for x, kind in ((3.5, "tapers"), (5.7, "wax")):
         counter = f.on(x, 0, -0.75)
         k.table(counter, 1.85, 0.8, 0.88)
-        goods(k, counter, 1.85, 0.8, 0.88, kind)
+        goods(k, counter, 1.85, 0.8, 0.88, kind, lit=0.35)
         k.awning(f.on(x - 1.05, 0, -0.05), 2.1, 1.7, 3.1, 2.68, vec(0.72, 0.74, 0.78) * r.uniform(0.85, 1.05), poles=False)
         k.broach(f.at(x - 1.0, 2.72, -0.35), f.at(x + 1.0, 2.72, -0.35), 13, 0.46)
     k.broach(f.at(0.45, 2.72, -3.45), f.at(1.9, 2.72, -3.45), 8, 0.46)
@@ -183,7 +183,12 @@ def goods(k, f, wide, deep, high, kind="tapers", lit=0):
             for j in range(n):
                 k.cake(g.on(r.uniform(-0.01, 0.01), j * 0.10, 0), rr * (1 - 0.04 * j), 0.10, (WAX if r.random() < 0.6 else HONEY * 1.1))
             x += 2 * rr + 0.05
-        elif pick < 0.6:
+        elif pick < 0.42:
+            # Church candles, too thick to hang.
+            for j in range(3):
+                k.candle(f.on(x + r.uniform(-0.05, 0.05), high, z + (j - 1) * 0.17), r.uniform(0.05, 0.075), r.uniform(0.2, 0.5), lit=r.random() < lit * 1.4)
+            x += 0.24
+        elif pick < 0.66:
             for j in range(5):
                 k.candle(f.on(x + r.uniform(-0.09, 0.09), high, z + (j - 2) * 0.10), r.uniform(0.022, 0.04), r.uniform(0.14, 0.34), lit=r.random() < lit)
             x += 0.26
@@ -291,7 +296,7 @@ def row_south(k):
         else:
             g = f.on(mid + (0.35 if n else -0.35), 0, -0.55)
             k.table(g, 2.2, 0.8, 0.86)
-            goods(k, g, 2.2, 0.8, 0.86, "wax" if n else "tapers", lit=0.25)
+            goods(k, g, 2.2, 0.8, 0.86, "wax" if n else "tapers", lit=0.4)
             k.barrel(f.on(x1 - 0.45 if n else x0 + 0.45, 0, -1.7), 0.32, 0.84, OAK * 1.1, full=TALLOW * 0.85)
     for x, wide, tone in ((0.1, 3.8, vec(0.62, 0.64, 0.66)), (4.0, 3.5, vec(0.46, 0.44, 0.43)), (7.6, 3.75, vec(0.70, 0.72, 0.76))):
         k.awning(f.on(x, 0, 0.0), wide, 1.75, 3.28, 2.66, tone, poles=False, torn=0.10)

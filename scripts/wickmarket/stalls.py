@@ -71,7 +71,7 @@ def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
             k.oak.face([f.at(x + off, y, z) for z, y in q], f.x * side, [(z, -y) for z, y in q])
     t = f.on(0, 0, deep / 2 - 0.5)
     k.table(t, wide - 0.5, 0.75, 0.92, solid=False)
-    goods(k, t, wide - 0.6, 0.72, 0.92, ware, lit=0.1)
+    goods(k, t, wide - 0.6, 0.72, 0.92, ware, lit=0.35)
     shelf = f.on(0, 0, -deep / 2 + 0.28)
     for y in (1.2, 1.7):
         k.beam(shelf.at(-wide / 2 + 0.2, y, 0), shelf.at(wide / 2 - 0.2, y, 0), 0.3, 0.04, OAK, chip=0, ends=False)
@@ -94,7 +94,7 @@ def sheet(k, f, wide, deep, dye, ware="wax", front=2.62, back=3.15, low=False):
         k.rope([f.at(x, front - 0.05, deep / 2 - 0.1), f.at(x * 1.0, 1.0, deep / 2 - 0.12)], 0.011, HEMP)
     t = f.on(0, 0, deep / 2 - 0.62)
     k.table(t, wide - 0.45, 0.85, 0.88, solid=False)
-    goods(k, t, wide - 0.6, 0.8, 0.88, ware, lit=0.12)
+    goods(k, t, wide - 0.6, 0.8, 0.88, ware, lit=0.35)
     b = f.on(0, 0, -deep / 2 + 0.42)
     k.table(b, wide * 0.55, 0.55, 0.62, solid=False, drips=False)
     goods(k, b, wide * 0.5, 0.5, 0.62, "wax")
@@ -141,7 +141,7 @@ def trestles(k, f, wide, deep):
     """No roof, only a long board, a rack of candles and tubs."""
     t = f.on(0, 0, deep * 0.12)
     k.table(t, wide - 0.4, 0.95, 0.86, solid=False)
-    goods(k, t, wide - 0.6, 0.9, 0.86, "tapers", lit=0.2)
+    goods(k, t, wide - 0.6, 0.9, 0.86, "tapers", lit=0.35)
     for x in (-wide / 2 + 0.15, 0.0, wide / 2 - 0.15):
         k.post(f, x, -deep / 2 + 0.2, (0, 2.3), 0.09, OAK, lean=0.05, chip=0.01)
     for y in (2.2, 1.45):
@@ -226,7 +226,7 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
     cover(k, f, wide, deep, high, high + 0.45)
     t = f.on(0, 0, deep / 2 - 0.36)
     k.table(t, wide - 0.2, 0.62, 0.86, solid=False)
-    goods(k, t, wide - 0.3, 0.58, 0.86, ware, lit=0.12)
+    goods(k, t, wide - 0.3, 0.58, 0.86, ware, lit=0.4)
     k.broach(f.at(-wide / 2 + 0.1, high - 0.1, deep / 2 - 0.12), f.at(wide / 2 - 0.1, high - 0.1, deep / 2 - 0.12), int(wide / 0.12), 0.5, 0.018)
     # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
     k.tint(k.cloth, dye * 0.55, 0.1)
