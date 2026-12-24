@@ -91,6 +91,9 @@ fn no_part_of_a_head_or_a_hat_is_inside_out() {
         (Hat::Kettle, 0, 1),
         (Hat::Knotted, 2, 2),
         (Hat::Wrapped, 1, 0),
+        (Hat::Straw, 0, 0),
+        (Hat::Rolled, 1, 1),
+        (Hat::Veil, 0, 0),
     ] {
         assert_eq!(turned(&hat_mesh(hat, false)), near, "{hat:?}");
         assert_eq!(turned(&hat_mesh(hat, true)), far, "{hat:?} further off");
