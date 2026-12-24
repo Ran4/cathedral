@@ -21,6 +21,9 @@ const PASSABLE: [&str; 4] = [
 ];
 /// The church floor belongs to its own support.
 const CHURCH: &str = "named_lanthorn";
+/// The two floors of the church that people walk on, as `bake_navigation.py` draws them: the
+/// runner from the west doors, a cell longer than it says there, and the nave between its piers.
+const NAVE: [[Xz; 2]; 2] = [[[-3.75, 28.75], [3.75, 81.5]], [[-11.5, 34.], [11.5, 71.5]]];
 /// Review figure for streets, in metres per metre. It forbids no walking.
 const REVIEW: f64 = 0.12;
 /// Largest accepted distance from the regional ground, at the centre of a face.
@@ -117,7 +120,11 @@ impl Walk {
     }
 
     fn load() -> Self {
-        let nav: Value = serde_json::from_str(NAV).unwrap();
+        Self::read(NAV, CELLS)
+    }
+
+    fn read(nav: &str, cells: &[u8]) -> Self {
+        let nav: Value = serde_json::from_str(nav).unwrap();
         let grid = &nav["grid"];
         let count = |v: &Value| v.as_u64().unwrap() as usize;
         let rows = |k: &str| nav[k].as_array().unwrap().iter();
@@ -126,7 +133,7 @@ impl Walk {
             step: number(&grid["cell_m"]),
             width: count(&grid["w"]),
             height: count(&grid["h"]),
-            cells: CELLS.to_vec(),
+            cells: cells.to_vec(),
             nodes: rows("nodes").map(point_of).collect(),
             links: rows("edges")
                 .map(|e| [count(&e[0]), count(&e[1])])
@@ -230,6 +237,34 @@ fn cover(
         }
     }
     inner
+}
+
+/// A cell on a floor of the church is open if the four beside it are on one too.
+fn in_the_nave([x, z]: Xz) -> bool {
+    let floor = |x: f64, z: f64| {
+        NAVE.iter()
+            .any(|[lo, hi]| lo[0] < x && x < hi[0] && lo[1] < z && z < hi[1])
+    };
+    let beside: [Xz; 5] = [[0., 0.], [-0.25, 0.], [0.25, 0.], [0., -0.25], [0., 0.25]];
+    beside.iter().all(|[u, v]| floor(x + u, z + v))
+}
+
+/// In the church the whole nave is open and nothing else. A number of cells does not tell
+/// where they are, so every cell that is not as it should be is listed.
+fn church_floor(walk: &Walk, church: &[Xz], refused: &mut Vec<Refusal>) {
+    for i in 0..walk.width * walk.height {
+        let at = walk.centre(i);
+        let (open, nave) = (walk.open(i), in_the_nave(at));
+        if open != nave && contains(at, church) {
+            refused.push(Refusal {
+                what: "church_floor",
+                id: 0,
+                at,
+                value: f64::from(open),
+                limit: f64::from(nave),
+            });
+        }
+    }
 }
 
 /// A single edge must lie on the outer limit, or on the wall it is named for.
@@ -503,6 +538,7 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
                 .iter()
                 .map(|t| (t.patch, plan_of(&mesh, t)));
             let inner = cover(&walk, faces, church, &mut refused);
+            church_floor(&walk, church, &mut refused);
             for (i, t) in mesh.triangles().iter().enumerate() {
                 let mut any = false;
                 walk.visit(plan_of(&mesh, t), |cell, _| any |= walk.open(cell));
@@ -533,13 +569,14 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
                     limit: 501_398.2085,
                 });
             }
-            if inner != 5_824 {
+            // 5,824 of the runner and 9,180 of the nave on both sides of it.
+            if inner != 15_004 {
                 refused.push(Refusal {
                     what: "church_cells",
                     id: 0,
                     at: church[0],
                     value: inner as f64,
-                    limit: 5_824.,
+                    limit: 15_004.,
                 });
             }
         }
@@ -628,6 +665,42 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
         }
     }
     assert!(total.is_empty(), "{} refusals, listed above", total.len());
+}
+
+#[test]
+fn the_church_is_open_in_its_nave_and_nowhere_else_in_both_cities() {
+    let all = buildings();
+    let church = &all.iter().find(|b| b.name == CHURCH).unwrap().xz;
+    let terraces = Walk::read(
+        include_str!("../../../../../assets/world/terraces/navigation.json"),
+        include_bytes!("../../../../../assets/world/terraces/navigation.bin"),
+    );
+    // Open before the altar, in the transept, beside the runner, by a pier and along the
+    // wall of an aisle, and shut in a corner and in the middle of the nave.
+    let wrong: [Xz; 7] = [
+        [0.125, -50.125],
+        [-60.125, -20.125],
+        [3.625, 30.125],
+        [-11.125, 34.375],
+        [0.125, 50.125],
+        [11.375, 50.125],
+        [43.875, 60.125],
+    ];
+    for mut walk in [Walk::load(), terraces] {
+        let mut refused = Vec::new();
+        church_floor(&walk, church, &mut refused);
+        list("church", &refused);
+        assert!(refused.is_empty(), "{} refusals", refused.len());
+
+        for at in wrong {
+            let [column, row] = [0, 1].map(|k| ((at[k] - walk.origin[k]) / walk.step) as usize);
+            let i = row * walk.width + column;
+            walk.cells[i >> 3] ^= 128 >> (i & 7);
+        }
+        church_floor(&walk, church, &mut refused);
+        let found: Vec<_> = refused.iter().map(|r| r.at).collect();
+        assert_eq!(found, wrong);
+    }
 }
 
 const SMALL: [Xz; 2] = [[-80., -40.], [80., 40.]];
