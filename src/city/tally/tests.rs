@@ -144,13 +144,14 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        let flat = ["rope", "iron", "dark", "glow", "plain"];
+        let flat = ["cut", "rope", "iron", "dark", "glow", "plain"];
         if !flat.contains(&name.strip_prefix(SWINGS).unwrap_or(name)) {
             shadows += mesh.indices.len() / 3;
         }
     }
     println!("TALLY triangles={faces} shadows={shadows}");
     assert!((80_000..175_000).contains(&faces), "{faces} triangles");
+    assert!(shadows < 120_000, "{shadows} in the shadow map");
 }
 
 #[test]
@@ -475,7 +476,7 @@ fn every_light_has_its_lantern() {
     let pack = pack();
     let glow = pack.batches.iter().find(|batch| batch.name == "glow");
     let glass = &glow.unwrap().mesh.positions;
-    for (lamp, _) in LANTERNS {
+    for (lamp, ..) in LANTERNS {
         let near = glass.iter().map(|&p| lamp.distance(p.into()));
         let near = near.fold(f32::MAX, f32::min);
         assert!(

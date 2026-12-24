@@ -181,6 +181,7 @@ STONE = (0.62, 0.60, 0.57)
 own = dict(
     wall=material("wall", STONE, T / "ombreval_limestone.png"),
     cut=material("cut", STONE, RAW / "coswald_stone.png", RAW / "coswald_stone_relief.png"),
+    pier=material("pier", STONE, RAW / "coswald_stone.png", RAW / "coswald_stone_relief.png"),
     oak=material("oak", (0.78, 0.82, 0.90), RAW / "coswald_oak.png", RAW / "coswald_oak_relief.png"),
     tile=material("tile", (0.46, 0.56, 0.66), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
     plaster=city["plaster"], rope=city["linen"], sack=city["linen"], cloth=city["canvas"],
@@ -363,6 +364,13 @@ def sunlight(hour):
 
 
 hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
+# The lanterns of tally.rs, by eye: only the clerks' burns by day.
+for at, power in (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
+    flame = bpy.data.lights.new("flame", "POINT")
+    flame.energy, flame.color, flame.shadow_soft_size = power, (1.0, 0.45, 0.13), 0.1
+    held = bpy.data.objects.new("flame", flame)
+    held.location = place(at)
+    scene.collection.objects.link(held)
 lamp = bpy.data.lights.new("sun", "SUN")
 # The noon sun stands so high that a wall gets no more than this share of it.
 lamp.energy, lamp.color, lamp.angle = pi / 0.416, SUN, 0.009 if OPT["sun"] != "grey" else 0.3

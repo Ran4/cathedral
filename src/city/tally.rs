@@ -59,11 +59,12 @@ const CHIMNEYS: [Vec3; 3] = [
     vec3(13.8, 23.5, 3.8),
 ];
 /// The lanterns that give light: in the hall under the tower, in the house of the balance, and on
-/// the corner of the lofts. How bright each is, in lumens.
-const LANTERNS: [(Vec3, f32); 3] = [
-    (vec3(12.0, 2.55, 0.1), 900_000.0),
-    (vec3(-6.7, 1.85, -38.6), 500_000.0),
-    (vec3(-16.45, 3.85, -5.3), 700_000.0),
+/// the corner of the lofts. How bright each is, in lumens, and how much of it is left by day: the
+/// clerks of the balance never put theirs out.
+const LANTERNS: [(Vec3, f32, f32); 3] = [
+    (vec3(12.0, 2.55, 0.1), 900_000.0, 0.0),
+    (vec3(-6.7, 1.85, -38.6), 600_000.0, 0.8),
+    (vec3(-16.45, 3.85, -5.3), 700_000.0, 0.0),
 ];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The balance of the plan stands in the middle of the street. This one is a dozen steps from
@@ -160,6 +161,7 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
 struct Lantern {
     glass: Handle<StandardMaterial>,
     lumens: f32,
+    by_day: f32,
 }
 
 pub(super) fn install(app: &mut App) {
@@ -190,7 +192,7 @@ fn burn(
         return;
     }
     for (lantern, mut light) in &mut lanterns {
-        light.intensity = lantern.lumens * flame;
+        light.intensity = lantern.lumens * flame.max(lantern.by_day);
         if let Some(mut glass) = palette.get_mut(&lantern.glass) {
             glass.emissive = GLOW * flame;
         }
@@ -324,7 +326,8 @@ pub(super) fn spawn(
         let swings = name.strip_prefix(SWINGS);
         let (material, title, shadow, far) = match swings.unwrap_or(name) {
             "wall" => (&wall, "Tally Bridge walls", true, true),
-            "cut" => (&cut, "Tally Bridge cut stones", true, true),
+            "cut" => (&cut, "Tally Bridge cut stones", false, true),
+            "pier" => (&cut, "Tally Bridge pier", true, true),
             "oak" => (&stuff.oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
@@ -360,12 +363,13 @@ pub(super) fn spawn(
             batch.insert(small.clone());
         }
     }
-    for (at, lumens) in LANTERNS {
+    for (at, lumens, by_day) in LANTERNS {
         commands.spawn((
             Name::new("Lantern of the Tallage"),
             Lantern {
                 glass: glass.clone(),
                 lumens,
+                by_day,
             },
             PointLight {
                 color: Color::srgb(1.0, 0.62, 0.28),

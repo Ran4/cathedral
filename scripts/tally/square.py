@@ -8,17 +8,20 @@ from math import cos, pi, sin
 import numpy as np
 
 from bridge import CUT, WALL, lantern
-from frame import DARK, OAK, OLD, Carpenter
+from frame import DARK, Carpenter
 from kit import UP, Frame, Mason, Side, noise, unit, vec
 
 PLACE = (-213.5, 73.5)
+# The wood here lies in the open and is seen close by: brown, and duller than that of the bridge.
+OAK = vec(1.08, 1.02, 0.92)
+OLD = vec(1.16, 1.07, 0.94)
 SACKING = vec(0.33, 0.235, 0.155)
 LINEN = vec(0.48, 0.365, 0.265)
 TARRED = vec(0.105, 0.080, 0.060)
 IRON = (1.4, 1.25, 1.1)
 SHINGLE = vec(1.30, 1.22, 1.10)
 # The balance: its post, and where the arm hangs. The scales hang low enough to be loaded.
-POST = (-221.95, 42.6)
+POST = (-221.45, 42.6)
 PIVOT = (-225.0, 3.28, 42.6)
 ARM = 2.2
 # The bale is heavier than what lies against it: how much lower its end hangs, for each metre out.
@@ -37,14 +40,14 @@ def build(k):
     booth(k, wood)
     plinth(k, here(-229.5, 40.9, 100))
     goods(k)
-    pair = here(-223.95, 32.0, 6)
-    ox(k, pair.on(-0.65, 0, 0, turn=4), (0.050, 0.037, 0.028), 11)
-    ox(k, pair.on(0.65, 0, -0.12, turn=-3), (0.165, 0.112, 0.072), 12)
+    pair = here(-223.6, 31.7, -25)
+    ox(k, pair.on(-0.65, 0, 0, turn=4), (0.050, 0.037, 0.028), 11, nod=0.05, look=-0.16)
+    ox(k, pair.on(0.65, 0, -0.12, turn=-3), (0.165, 0.112, 0.072), 12, nod=0.42, look=0.06)
     yoke(k, pair)
 
 
 def chain(k, a, b, r=0.016, link=0.11, base=IRON, m=None):
-    """Links that stand across each other in turn."""
+    """Links that stand across each other in turn. The thick ones are closed at their ends."""
     m = m or k.iron
     a, b = np.asarray(a, float), np.asarray(b, float)
     long = np.linalg.norm(b - a)
@@ -58,6 +61,8 @@ def chain(k, a, b, r=0.016, link=0.11, base=IRON, m=None):
         half = long / n * 0.62
         for s in (-1, 1):
             k.pole(mid - axis * half * 0.8 + w * s * r * 1.7, mid + axis * half * 0.8 + w * s * r * 1.7, r * 0.75, base, m, 4, 1.0, ends=False, spread=0.05)
+            if r >= 0.02:
+                k.pole(mid + axis * half * s * 0.9 - w * r * 2.1, mid + axis * half * s * 0.9 + w * r * 2.1, r * 0.75, base, m, 4, 1.0, ends=False, spread=0.05)
 
 
 def frame(k, wood):
@@ -70,7 +75,7 @@ def frame(k, wood):
     k.beam((x, 0.3, z), (x, 5.05, z), 0.48, 0.48, OAK * 0.95, chip=0.04, cut=1.2, up=vec(0, 0, 1))
     k.solid(f, (x - 0.24, x + 0.24), (-0.24, 0.24), (0.3, 5.0))
     k.beam((x + 0.85, 4.46, z), (px - 0.6, 4.46, z), 0.40, 0.44, OAK, chip=0.045, cut=1.2)
-    k.beam((x - 0.15, 2.95, z), (x - 1.45, 4.27, z), 0.24, 0.26, OAK * 0.9, chip=0.02)
+    k.beam((x - 0.15, 3.30, z), (x - 1.15, 4.27, z), 0.24, 0.26, OAK * 0.9, chip=0.02)
     k.beam((x + 0.15, 3.65, z), (x + 0.72, 4.27, z), 0.2, 0.2, OAK * 0.9, chip=0.02)
     for s in (-1, 1):
         k.beam((x, 0.25, z + s * 0.38), (x, 1.75, z + s * 0.12), 0.2, 0.2, OAK * 0.85, up=vec(1, 0, 0), chip=0.02)
@@ -215,6 +220,9 @@ def booth(k, wood):
         k.plain(k.oak, g, (-0.32, 0.32), (0, 0.05), (-0.22, 0.24), OLD * 0.8)
         for s in (-1, 1):
             k.plain(k.cloth, g.on(s * 0.13, 0.06, 0, roll=s * 9), (-0.13, 0.13), (0, 0.025), (-0.17, 0.17), vec(0.62, 0.54, 0.40), spread=0.05)
+    for i in range(15):
+        w = (x1 - x0 - 0.3) / 15
+        k.plain(k.oak, Frame(x0 + 0.15 + w * (i + 0.5), z1 - 0.2, 0, 1.04), (-w / 2 + 0.003, w / 2 - 0.003), (0, 1.36), (-0.02, 0.02), OLD * 1.25, spread=0.2, skip="ud")
     g = Frame((x0 + x1) / 2 - 0.55, z0 + 0.15, 0, 1.06)
     for x, r in ((0, 0.055), (0.16, 0.045), (0.29, 0.036), (0.40, 0.028)):
         weight(k, g.on(x, 0, 0), r, r * 2, (2.4, 1.7, 0.9))
@@ -381,7 +389,9 @@ def crate(k, f, size, base=OLD, lid=True, irons=True):
 def jar(k, f, r, h, base, full=False):
     """An oil jar with a neck, two ears and a cloth tied over the mouth."""
     k.tint(k.clay, np.asarray(base) * 1.7, 0.08)
-    form = [(0.0, 0.0), (0.42, 0.0), (0.52, 0.04), (0.86, 0.28), (1.0, 0.50), (0.93, 0.68), (0.62, 0.83), (0.42, 0.89), (0.40, 0.94), (0.50, 0.98), (0.50, 1.0), (0.38, 1.0), (0.34, 0.9)]
+    # A foot, a belly without edges, and a lip.
+    form = [(0.0, 0.0), (0.44, 0.0), (0.46, 0.035), (0.42, 0.06), *((0.44 + 0.56 * sin(pi / 2 * t) ** 0.9, 0.06 + 0.44 * t) for t in np.linspace(0.12, 1, 6)),
+            *((0.42 + 0.58 * cos(pi / 2 * t) ** 0.8, 0.50 + 0.38 * t) for t in np.linspace(0.18, 0.98, 6)), (0.40, 0.94), (0.50, 0.98), (0.50, 1.0), (0.38, 1.0), (0.34, 0.9)]
     k.lathe(k.clay, f, [(r * a, h * b) for a, b in form], 20)
     for s in (-1, 1):
         p = [f.at(s * r * a, h * b, 0) for a, b in ((0.42, 0.93), (0.72, 0.95), (0.86, 0.86), (0.80, 0.76))]
@@ -454,7 +464,7 @@ def goods(k):
     crate(k, h.on(-1.62, 0, 0.1, turn=-3), (1.45, 0.92, 1.0), OLD * 0.8)
     bundle(k, h.on(-1.6, 0.96, 0.1, turn=6), (1.25, 0.62, 0.95), brown, 42)
     k.solid(h, (-2.4, 0.78), (-0.55, 0.65), (0, 2.02))
-    g = here(-227.85, 32.1, -14)
+    g = here(-228.2, 32.15, -14)
     bundle(k, g, (1.25, 0.60, 0.95), TARRED, 43)
     bundle(k, g.on(0.05, 0.59, 0.05, turn=14), (1.0, 0.45, 0.8), TARRED * 1.7, 44)
     k.solid(g, (-0.68, 0.68), (-0.52, 0.55), (0, 1.05))
@@ -466,16 +476,22 @@ def goods(k):
     bundle(k, g, (1.25, 0.72, 1.0), brown * 1.2, 47)
     bundle(k, g.on(0.05, 0.71, 0, turn=9), (1.05, 0.55, 0.8), SACKING, 48)
     k.solid(g, (-0.68, 0.68), (-0.55, 0.55), (0, 1.28))
-    for x, z, rad, high, base in ((-226.7, 31.25, 0.34, 1.0, (0.105, 0.043, 0.025)), (-226.62, 32.15, 0.27, 0.74, (0.050, 0.040, 0.032)), (-227.3, 30.75, 0.25, 0.66, (0.085, 0.046, 0.028)), (-226.2, 31.75, 0.29, 0.82, (0.125, 0.068, 0.039))):
+    for x, z, rad, high, base in ((-227.0, 31.25, 0.34, 1.0, (0.105, 0.043, 0.025)), (-226.92, 32.15, 0.27, 0.74, (0.050, 0.040, 0.032)), (-227.6, 30.75, 0.25, 0.66, (0.085, 0.046, 0.028)), (-226.5, 31.75, 0.29, 0.82, (0.125, 0.068, 0.039))):
         jar(k, here(x, z, r.uniform(0, 180)), rad, high, base, full=z > 31.5)
-    k.solid(here(-226.72, 31.5), (-0.86, 0.84), (-1.02, 0.94), (0, 0.98))
+    k.solid(here(-227.02, 31.5), (-0.86, 0.84), (-1.02, 0.94), (0, 0.98))
     for x, z, rad, high in ((-228.6, 29.95, 0.36, 0.80), (-229.35, 29.75, 0.33, 0.92), (-228.85, 29.25, 0.34, 0.74), (-230.05, 29.95, 0.35, 0.78)):
         sack(k, here(x, z, 70 * x), rad, high, LINEN * r.uniform(0.72, 0.95), int(-40 * x) % 97)
     k.solid(here(-229.35, 29.65), (-1.05, 1.1), (-0.72, 0.68), (0, 0.86))
     # On the other side of the way to the balance, before its house.
-    pile(k, here(-220.7, 30.5, -6), 34)
-    basket(k, here(-219.1, 32.0), 0.40, 0.80)
-    k.drum(here(-219.1, 32.0), 0.42, (0, 0.82))
+    pile(k, here(-220.35, 30.2, -6), 34)
+    basket(k, here(-219.05, 31.75), 0.38, 0.76)
+    k.drum(here(-219.05, 31.75), 0.40, (0, 0.78))
+    g = here(-220.35, 32.15, 5)
+    crate(k, g, (1.0, 0.58, 0.7), OLD * 0.85)
+    bundle(k, g.on(-0.05, 0.62, 0, turn=-8), (0.82, 0.40, 0.6), brown * 1.5, 38)
+    k.solid(g, (-0.52, 0.52), (-0.37, 0.37), (0, 1.03))
+    sack(k, here(-219.45, 32.45, 30), 0.29, 0.78, LINEN * 0.9, 39)
+    k.drum(here(-219.45, 32.45), 0.33, (0, 0.8))
     # Behind the heap: bales on rails, sacks upright on a board, and casks for the salt.
     p = here(-230.3, 38.2, -12)
     for i in range(3):
@@ -508,14 +524,12 @@ def goods(k):
     for x, z, rad, high in ((-0.62, 0.05, 0.31, 0.88), (0.0, 0.18, 0.33, 0.78), (0.58, -0.02, 0.29, 0.92), (0.02, -0.45, 0.30, 0.70)):
         sack(k, g.on(x, 0, z, turn=80 * x), rad, high, LINEN * r.uniform(0.75, 1.0), int(97 + 10 * x))
     k.solid(g, (-0.92, 0.86), (-0.72, 0.48), (0, 0.9))
-    # Under the lofts of the warehouse.
-    h = here(-229.2, 67.3, 80)
-    crate(k, h.on(-0.75, 0, 0), (1.4, 0.85, 1.0), OLD * 0.8)
-    bundle(k, h.on(-0.7, 0.88, 0, turn=5), (1.2, 0.55, 0.85), LINEN * 0.9, 95)
-    bundle(k, h.on(0.72, 0, 0.03, turn=-4), (1.25, 0.76, 1.0), SACKING, 96)
-    bundle(k, h.on(0.8, 0.75, 0, turn=8), (1.0, 0.5, 0.8), brown * 1.2, 97)
-    k.solid(h, (-1.48, 1.4), (-0.55, 0.58), (0, 1.38))
-    for x, z in ((-229.0, 65.2), (-229.8, 64.95)):
+    # By the foot of the arch: a cart with pale bales, as the old picture has it, and two casks.
+    c = here(-228.3, 68.3, 8)
+    cart(k, c, OLD * 0.9)
+    for x, y, z, turn in ((-1.0, 0.92, -0.32, 2), (-1.0, 0.92, 0.33, -3), (-0.15, 0.90, -0.33, 1), (-0.15, 0.90, 0.32, 4), (0.70, 0.88, -0.32, -4), (0.70, 0.88, 0.33, 2), (-0.62, 1.30, -0.05, 9), (0.28, 1.29, 0.06, -7), (-0.2, 1.67, 0.0, 14)):
+        bundle(k, c.on(x, y, z, turn=turn), (0.80, 0.40, 0.60), LINEN * r.uniform(1.15, 1.45), int(100 + 10 * x + 7 * z + 20 * y), cords=(2, 1))
+    for x, z in ((-230.9, 66.3), (-230.15, 65.95)):
         k.barrel(here(x, z), 0.36, 0.92, OLD * 0.9)
     # North of the street: a loaded cart, and what has come off the last one.
     c = here(-208.1, 29.6, -90)
@@ -598,8 +612,20 @@ def loft(k, m, f, rings, n=12, base=(1, 1, 1), tone=None, caps=True, parts=1, sw
             m.face([f.at(*p) for p in ring], f.way(*unit(row[5:]) * s), [(p[0], -p[1]) for p in ring], tones=[shade(p) for p in ring])
 
 
-def ox(k, f, colour, seed):
+class Bent:
+    """A frame where what is before the shoulders hangs down by `nod` and goes aside by `look`."""
+
+    def __init__(self, f, nod, look):
+        self.f, self.nod, self.look, self.way = f, nod, look, f.way
+
+    def at(self, x, y, z):
+        far = min(max((z - 0.85) / 0.85, 0), 1.2) ** 1.25
+        return self.f.at(x + self.look * far, y - self.nod * far, z - 0.18 * self.nod * far)
+
+
+def ox(k, stand, colour, seed, nod=0.0, look=0.0):
     """A heavy ox at rest. Z is the way it looks."""
+    f = Bent(stand, nod, look)
     colour = np.asarray(colour, float)
     m = k.hide
 
@@ -607,9 +633,10 @@ def ox(k, f, colour, seed):
         """The bones under the skin: hips, shoulder blades, ribs, the ridge of the back, and folds."""
         x, y, z = abs(p[0]), p[1], p[2]
         lump = lambda a, b, c, wide, high: high * np.exp(-(((x - a) / wide[0]) ** 2 + ((y - b) / wide[1]) ** 2 + ((z - c) / wide[2]) ** 2))
-        out = lump(0.25, 1.34, -0.62, (0.11, 0.10, 0.10), 0.055) + lump(0.12, 1.34, -0.96, (0.08, 0.10, 0.08), 0.03)
+        out = lump(0.26, 1.36, -0.60, (0.085, 0.08, 0.075), 0.095) + lump(0.12, 1.36, -0.97, (0.06, 0.08, 0.06), 0.06)
+        out -= lump(0.20, 1.40, -0.80, (0.09, 0.09, 0.08), 0.035)
         out += lump(0.33, 1.15, 0.60, (0.2, 0.26, 0.15), 0.045) + lump(0.0, 1.5, 0.62, (0.12, 0.2, 0.22), 0.04)
-        out -= lump(0.34, 1.22, -0.34, (0.2, 0.13, 0.13), 0.04) + lump(0.33, 1.12, 0.36, (0.2, 0.3, 0.08), 0.025)
+        out -= lump(0.34, 1.22, -0.36, (0.2, 0.13, 0.12), 0.06) + lump(0.33, 1.12, 0.36, (0.2, 0.3, 0.08), 0.025)
         out += 0.010 * sin(z * 34) * np.exp(-(((z - 0.05) / 0.28) ** 2) - ((y - 1.02) / 0.22) ** 2)
         return out + 0.012 * float(noise([(p[0] * 7, p[1] * 7, p[2] * 5)], seed + 3)[0])
 
@@ -622,10 +649,11 @@ def ox(k, f, colour, seed):
             ((0, 0.99, -0.12), 0.40, 0.415, ahead), ((0, 0.99, 0.25), 0.395, 0.425, ahead), ((0, 1.07, 0.58), 0.355, 0.50, ahead), ((0, 1.12, 0.82), 0.29, 0.44, ahead),
             ((0, 1.18, 1.00), 0.21, 0.32, (0, 0.18, 1)), ((0, 1.25, 1.20), 0.145, 0.215, (0, 0.2, 1)), ((0, 1.29, 1.34), 0.12, 0.16, (0, 0.1, 1))]
     loft(k, m, f, body, 22, colour, tone, parts=3, swell=swell)
-    head = [((0, 1.37, 1.27), 0.125, 0.10, (0, -0.55, 0.85)), ((0, 1.31, 1.38), 0.135, 0.135, (0, -0.65, 0.75)), ((0, 1.20, 1.50), 0.105, 0.12, (0, -0.72, 0.7)),
-            ((0, 1.08, 1.61), 0.082, 0.092, (0, -0.72, 0.7)), ((0, 0.99, 1.69), 0.085, 0.085, (0, -0.72, 0.7)), ((0, 0.95, 1.72), 0.06, 0.055, (0, -0.72, 0.7))]
+    # A short head with a broad brow and a broad muzzle.
+    head = [((0, 1.39, 1.25), 0.115, 0.09, (0, -0.55, 0.85)), ((0, 1.34, 1.35), 0.150, 0.145, (0, -0.65, 0.75)), ((0, 1.25, 1.44), 0.128, 0.140, (0, -0.72, 0.7)),
+            ((0, 1.15, 1.52), 0.098, 0.112, (0, -0.74, 0.68)), ((0, 1.06, 1.59), 0.108, 0.100, (0, -0.74, 0.68)), ((0, 1.015, 1.625), 0.085, 0.075, (0, -0.74, 0.68))]
     loft(k, m, f, head, 14, colour * 0.92, tone, parts=2)
-    loft(k, m, f, [((0, 0.975, 1.70), 0.082, 0.07, (0, -0.7, 0.7)), ((0, 0.935, 1.735), 0.055, 0.045, (0, -0.7, 0.7))], 10, colour * 0.3 + 0.03)
+    loft(k, m, f, [((0, 1.045, 1.615), 0.100, 0.082, (0, -0.7, 0.7)), ((0, 1.005, 1.655), 0.075, 0.055, (0, -0.7, 0.7))], 10, colour * 0.3 + 0.03)
     for s in (-1, 1):
         # Horns out, forwards and up at the tip.
         p = [(0.09, 1.415, 1.27), (0.22, 1.44, 1.28), (0.35, 1.44, 1.33), (0.44, 1.49, 1.42), (0.475, 1.60, 1.48)]
@@ -633,13 +661,13 @@ def ox(k, f, colour, seed):
             r0 = 0.046 * (1 - i * 0.22)
             k.pole(f.at(s * a[0], a[1], a[2]), f.at(s * b[0], b[1], b[2]), r0, (0.27, 0.22, 0.145) if i < 3 else (0.06, 0.05, 0.045), k.plain_, 7, 0.76, ends=i == 3, spread=0.02)
         loft(k, m, f, [((s * 0.12, 1.35, 1.25), 0.03, 0.045, (s, -0.1, -0.1)), ((s * 0.20, 1.335, 1.235), 0.028, 0.06, (s, -0.1, -0.1)), ((s * 0.27, 1.31, 1.22), 0.01, 0.02, (s, -0.1, -0.1))], 7, colour * 0.8, tone)
-        k.pole(f.at(s * 0.118, 1.275, 1.44), f.at(s * 0.126, 1.275, 1.442), 0.02, (0.02, 0.018, 0.015), k.plain_, 7, 1.0, spread=0.0)
+        k.pole(f.at(s * 0.128, 1.29, 1.415), f.at(s * 0.146, 1.29, 1.418), 0.022, (0.02, 0.018, 0.015), k.plain_, 7, 1.0, spread=0.0)
         # Legs: the joints of the fore ones bend forwards and those of the hind ones back.
         step = 0.07 * s
         fore = [((s * 0.22, 0.92, 0.66), 0.125, 0.19), ((s * 0.215, 0.70, 0.68), 0.092, 0.125), ((s * 0.205, 0.47, 0.70 + step), 0.066, 0.075), ((s * 0.205, 0.40, 0.705 + step), 0.062, 0.070),
-                ((s * 0.205, 0.17, 0.69 + step), 0.046, 0.052), ((s * 0.205, 0.10, 0.70 + step), 0.056, 0.062), ((s * 0.205, 0.075, 0.71 + step), 0.066, 0.078), ((s * 0.205, 0.0, 0.725 + step), 0.074, 0.092)]
-        hind = [((s * 0.22, 1.00, -0.74), 0.14, 0.26), ((s * 0.23, 0.76, -0.76), 0.115, 0.185), ((s * 0.225, 0.54, -0.86 - step), 0.066, 0.092), ((s * 0.22, 0.46, -0.88 - step), 0.056, 0.076),
-                ((s * 0.22, 0.18, -0.82 - step), 0.046, 0.054), ((s * 0.22, 0.10, -0.81 - step), 0.058, 0.064), ((s * 0.22, 0.075, -0.80 - step), 0.066, 0.078), ((s * 0.22, 0.0, -0.785 - step), 0.074, 0.092)]
+                ((s * 0.205, 0.17, 0.69 + step), 0.040, 0.047), ((s * 0.205, 0.10, 0.70 + step), 0.056, 0.062), ((s * 0.205, 0.075, 0.71 + step), 0.066, 0.078), ((s * 0.205, 0.0, 0.725 + step), 0.074, 0.092)]
+        hind = [((s * 0.22, 1.00, -0.74), 0.14, 0.26), ((s * 0.23, 0.78, -0.78), 0.110, 0.175), ((s * 0.225, 0.56, -0.90 - step), 0.058, 0.100), ((s * 0.22, 0.47, -0.93 - step), 0.048, 0.078),
+                ((s * 0.22, 0.18, -0.83 - step), 0.038, 0.047), ((s * 0.22, 0.10, -0.81 - step), 0.058, 0.064), ((s * 0.22, 0.075, -0.80 - step), 0.066, 0.078), ((s * 0.22, 0.0, -0.785 - step), 0.074, 0.092)]
         for leg in (fore, hind):
             # It begins inside the body, so that the flesh of the thigh has no edge.
             (x, y, z), w, d = leg[0]
@@ -652,17 +680,17 @@ def ox(k, f, colour, seed):
     # The tail with its tuft, and the loose skin under the neck.
     p = [(0, 1.28, -1.02), (0, 1.16, -1.10), (0.02, 0.85, -1.12), (0.03, 0.62, -1.11), (0.03, 0.38, -1.12)]
     for i, (a, b) in enumerate(zip(p, p[1:])):
-        k.pole(f.at(*a), f.at(*b), 0.028 if i < 3 else 0.04, colour * (0.8 if i < 3 else 0.35), m, 6, 0.8 if i < 3 else 0.4, spread=0.02)
+        k.pole(f.at(*a), f.at(*b), 0.026 if i < 3 else 0.055, colour * (0.8 if i < 3 else 0.35), m, 6, 0.85 if i < 3 else 0.35, spread=0.02)
     loft(k, m, f, [((0, 0.98, 1.16), 0.022, 0.12, ahead), ((0, 0.86, 0.98), 0.035, 0.16, ahead), ((0, 0.74, 0.78), 0.04, 0.12, ahead), ((0, 0.70, 0.6), 0.02, 0.05, ahead)], 8, colour * 0.8, tone)
-    k.solid(f, (-0.40, 0.40), (-1.15, 1.72), (0, 1.5))
+    k.solid(stand, (-0.40, 0.40), (-1.15, 1.72), (0, 1.5))
 
 
 def yoke(k, f):
-    """The bar over both necks, with its bows and the chain that goes back to a ring in the ground."""
+    """The bar over both necks, with a bow round each and the chain for the load."""
     k.solid(f, (-1.1, 1.1), (-1.3, 1.75), (0, 1.5))
-    k.beam(f.at(-1.05, 1.56, 1.02), f.at(1.05, 1.56, 1.02), 0.13, 0.15, OAK, chip=0.02, cut=0.7)
+    k.beam(f.at(-1.05, 1.56, 1.02), f.at(1.05, 1.56, 1.02), 0.16, 0.17, OAK, chip=0.03, cut=0.7)
     for s in (-1, 1):
-        for e in (-0.2, 0.2):
-            k.pole(f.at(s * 0.65 + e, 1.54, 1.02), f.at(s * 0.65 + e * 0.95, 1.12, 1.05), 0.02, OAK * 0.9, n=6, thin=1.0)
-    chain(k, f.at(0, 1.48, 1.0), f.at(0, 0.45, 0.3), 0.017, 0.12)
-    chain(k, f.at(0, 0.45, 0.3), f.at(0, 0.06, -0.6), 0.017, 0.12)
+        bow = [(0.255, 1.56), (0.255, 1.08), *((0.255 * cos(a), 1.08 - 0.27 * sin(a)) for a in np.linspace(0, pi, 9)[1:-1]), (-0.255, 1.08), (-0.255, 1.56)]
+        for (x0, y0), (x1, y1) in zip(bow, bow[1:]):
+            k.pole(f.at(s * 0.65 + x0, y0, 1.04), f.at(s * 0.65 + x1, y1, 1.04), 0.022, OAK * 0.8, n=6, thin=1.0, ends=False, spread=0.03)
+    chain(k, f.at(0, 1.48, 1.02), f.at(0, 0.92, 1.02), 0.021, 0.14)

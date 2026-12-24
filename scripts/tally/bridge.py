@@ -29,7 +29,7 @@ RIDGE = 17.7
 # The stone of the walls and of what is cut, against their pictures.
 WALL = vec(1.10, 0.96, 0.76)
 CUT = vec(0.72, 0.63, 0.54)
-PALE = vec(0.82, 0.73, 0.62)
+PALE = vec(0.64, 0.565, 0.48)
 RED = vec(0.62, 0.27, 0.17)
 
 S = Side((0, 0, SOUTH), (1, 0, 0), (0, 0, -1))
@@ -40,7 +40,10 @@ def build(k):
     mason = Mason(k)
     wood = Carpenter(k, mason)
     arches(k, mason)
+    # Cut stones lie against a wall that throws their shadow. The pier has none behind it.
+    cut, k.batches["cut"] = k.cut, k.pier
     pier(k, mason)
+    k.batches["cut"] = cut
     storey(k, wood)
     roof(k, wood)
     tower(k, mason, wood)
@@ -54,7 +57,7 @@ def arches(k, mason):
             # Three orders of cut stones, each farther back in the wall, and a thin hood over them.
             mason.ring(s, arch, (0.42, 0.80), (-0.30, 0.07), 45, CUT, spread=0.17)
             mason.ring(s, arch, (0.20, 0.46), (-0.45, -0.07), 45, CUT * 0.88, spread=0.15)
-            mason.ring(s, arch, (0.0, 0.24), (-0.75, -0.21), 41, CUT * 0.76, spread=0.15)
+            mason.ring(s, arch, (0.0, 0.24), (-0.75, -0.21), 41, CUT * 0.76, spread=0.15, back=True)
             mason.ring(s, arch, (0.80, 0.93), (-0.05, 0.15), 31, CUT * 0.86, uneven=0.006, spread=0.1)
         # Between the arches, over the pier, and in the corners at both ends.
         left, right = WEST.u + WEST.a + 0.55, MIDDLE.u - MIDDLE.a - 0.55
@@ -170,7 +173,7 @@ def storey(k, wood):
     south = [big(5.9, "open"), little(2.75), little(-0.35, "bars"), big(-3.0, "half"), big(-11.9, "open"), little(-16.3)]
     north = [big(-15.2, "open"), little(-11.0), big(-5.9, "half"), little(-2.2, "bars"), big(3.6, "open"), little(6.9)]
     for s, windows, seed, pairs in ((S, south, 21, ((-8.6, -7.3), (-14.9, -13.6), (0.5, 1.8))), (N, north, 25, ((-9.5, -8.2), (-0.6, 0.7), (-18.4, -17.1)))):
-        wood.jetty(s, ends, STONE_TOP, JETTY, 0.92, base=OLD * 0.9, drop=0.95)
+        wood.jetty(s, ends, STONE_TOP, JETTY, 0.92, base=OLD * 0.9, drop=0.70)
         face = s.moved(JETTY)
         braces = [(ends[0] + 0.35, FLOOR + 0.2, ends[0] + 1.5, PLATE - 0.2), (ends[1] - 0.35, FLOOR + 0.2, ends[1] - 1.3, PLATE - 0.2)]
         braces += [(a, FLOOR + 1.0, a + 1.1, PLATE - 0.2) for a in ((-10.4, 3.7) if s is S else (-13.2, 1.2))]
@@ -182,7 +185,7 @@ def storey(k, wood):
         # A low band of boards along the foot, that the old pictures have, and a rail to lean on.
         wood.rail(face, ends, FLOOR + 0.02, 0.26, 0.20, OLD * 0.92, 0.12)
         for u in np.arange(ends[0] + 0.12, ends[1] - 0.1, 0.235):
-            k.plain(k.oak, face.frame(u, FLOOR + 0.12, 0), (-0.112, 0.112), (0, 0.80), (0.0, 0.06 + k.r.uniform(0, 0.02)), OLD * 0.62, spread=0.24, skip="bud")
+            k.plain(k.oak, face.frame(u, FLOOR + 0.12, 0), (-0.112, 0.112), (0, 0.80), (0.0, 0.06 + k.r.uniform(0, 0.02)), OLD * 0.88, spread=0.26, skip="bud")
         wood.rail(face, ends, FLOOR + 0.97, 0.13, 0.20, OLD, 0.09)
 
 
@@ -202,16 +205,19 @@ def roof(k, wood):
     k.solid(Frame(), (WAREHOUSE - 0.1, TOWER + 0.1), (mid - 1.4, mid + 1.4), (PLATE, RIDGE - 1.2))
     # The gable against the warehouse stands on its wall and keeps a fire from going over.
     g = Side((WAREHOUSE - 0.75, 0, 0), (0, 0, 1), (1, 0, 0))
+    reach = (NORTH - SOUTH) / 2 + JETTY + 0.16
     peak = lambda z: RIDGE + 0.45 - (RIDGE - low) / out * abs(z - mid)
     for way in (1, -1):
         s = Side((WAREHOUSE - 0.45 + 0.27 * way, 0, 0), (0, 0, 1), (way, 0, 0))
-        zs = np.linspace(mid - out, mid + out, 13)
+        zs = np.linspace(mid - reach, mid + reach, 13)
         for a, b in zip(zs, zs[1:]):
             k.wall.brush, k.wall.shift = WALL * 0.95, np.zeros(2)
             k.wall.face([s.at(a, 11.5), s.at(b, 11.5), s.at(b, peak(b)), s.at(a, peak(a))], s.out, [(a, -11.5), (b, -11.5), (b, -peak(b)), (a, -peak(a))])
-    zs = spread(mid - out, mid + out, 0.8)
+    for z, way in ((mid - reach, -1), (mid + reach, 1)):
+        k.wall.quad((WAREHOUSE - 0.72, 11.5, z), (WAREHOUSE - 0.18, 11.5, z), (WAREHOUSE - 0.18, peak(z), z), (WAREHOUSE - 0.72, peak(z), z), normal=vec(0, 0, way))
+    zs = spread(mid - reach - 0.06, mid + reach + 0.06, 0.8)
     for a, b in zip(zs, zs[1:]):
-        k.beam((WAREHOUSE - 0.45, peak(a) + 0.05, a + 0.01), (WAREHOUSE - 0.45, peak(b) + 0.05, b - 0.01), 0.72, 0.14, CUT * 0.8, chip=0.02, m=k.cut, ends=True)
+        k.beam((WAREHOUSE - 0.45, peak(a) + 0.05, a + 0.01), (WAREHOUSE - 0.45, peak(b) + 0.05, b - 0.01), 0.72, 0.14, CUT * 0.6, chip=0.02, m=k.cut, ends=True)
     # Two hearths.
     wood.chimney(-14.6, mid + 0.35, RIDGE - 0.7, RIDGE + 1.75, base=CUT * 1.15)
     wood.chimney(3.4, mid - 0.3, RIDGE - 0.7, RIDGE + 1.55, base=CUT * 1.05, pots=2)
@@ -250,7 +256,7 @@ def tower(k, mason, wood):
     for s, key, seed in ((south, "s", 41), (north, "n", 43)):
         holes = [(u - w / 2, u + w / 2, y, y + h) for u, y, w, h in slits[key]]
         blocked = [] if key == "n" else [(10.35, 12.95, -0.1, 3.0)]
-        mason.wall(k.wall, s, (TOWER, PASSAGE), (-0.1, OAK_FOOT), [*holes, *blocked], base=WALL * 0.98, top=OAK_FOOT + 1, foot=0, seed=seed)
+        mason.wall(k.wall, s, (TOWER, PASSAGE), (-0.1, OAK_FOOT), [*holes, *blocked], base=WALL * 0.98, top=OAK_FOOT + 1, foot=0, seed=seed, drips=[(TOWER, PASSAGE, 4.5)])
         mason.over_arch(k.wall, s, pass_arch, OAK_FOOT, 0.30, base=WALL * 0.98, seed=seed, n=14) if False else None
         above(k, mason, s, pass_arch, (PASSAGE, TOLL + 0.4), OAK_FOOT, [h for h in holes if h[0] > PASSAGE], seed)
         mason.wall(k.wall, s, (TOWER, T_SPLIT), (OAK_FOOT, STONE_EAVE), holes, base=WALL * 0.98, top=STONE_EAVE, seed=seed)

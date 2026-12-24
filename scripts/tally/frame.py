@@ -6,7 +6,7 @@ import numpy as np
 from kit import UP, Side, noise, spread, stains, unit, vec
 
 OAK = vec(1.55, 1.42, 1.24)
-OLD = vec(1.62, 1.50, 1.33)
+OLD = vec(1.80, 1.66, 1.48)
 DARK = vec(0.90, 0.84, 0.76)
 LIME = vec(0.82, 0.82, 0.92)
 

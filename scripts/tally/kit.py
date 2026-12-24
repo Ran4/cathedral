@@ -111,7 +111,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=5.0, cut=3.0, oak=1.3, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0, hide=0.7, clay=0.9)
+    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0, hide=0.7, clay=0.9, pier=3.0)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
@@ -526,11 +526,18 @@ class Mason:
     def __init__(self, k):
         self.k = k
 
-    def sheet(self, m, s, us, ys, d=0.0, base=(1, 1, 1), open=lambda u, y: False, top=None, foot=None, seed=3, shift=(0, 0), normal=None):
-        """A wall in small squares, so that its shade can change. `open` says where it has holes."""
+    def sheet(self, m, s, us, ys, d=0.0, base=(1, 1, 1), open=lambda u, y: False, top=None, foot=None, seed=3, shift=(0, 0), normal=None, drips=()):
+        """A wall in small squares, so that its shade can change. `open` says where it has holes. Dirt
+        runs down from `drips`, which are (u0, u1, y)."""
         m.brush, m.shift = np.asarray(base, float), np.asarray(shift, float)
         grid = np.array([[s.at(u, y, d) for y in ys] for u in us])
         tone = soiled(stains(grid.reshape(-1, 3), top, foot, seed)).reshape(len(us), len(ys), 3)
+        for u0, u1, y in drips:
+            fall = y - np.asarray(ys)
+            below = np.where(fall > -0.01, np.exp(-np.maximum(fall, 0) / 0.9), 0)
+            beside = np.exp(-(np.maximum(np.maximum(u0 - np.asarray(us), np.asarray(us) - u1), 0) / 0.12) ** 2)
+            run = 0.75 + 0.25 * noise(np.stack([np.asarray(us) * 3.1, 0 * np.asarray(us), 0 * np.asarray(us) + y], 1), seed + 7)
+            tone = tone * (1 - np.outer(beside * run, below)[..., None] * (0.42, 0.45, 0.50))
         for i in range(len(us) - 1):
             for j in range(len(ys) - 1):
                 if open((us[i] + us[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2):
@@ -538,12 +545,13 @@ class Mason:
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c])
 
-    def wall(self, m, s, u, y, holes=(), step=0.6, **more):
+    def wall(self, m, s, u, y, holes=(), step=0.6, drips=(), **more):
         """A wall from `u[0]` to `u[1]` with square holes (u0, u1, y0, y1) in it."""
         us = sorted({*spread(*u, step), *(e for h in holes for e in h[:2] if u[0] < e < u[1])})
         ys = sorted({*spread(*y, step), *(e for h in holes for e in h[2:4] if y[0] < e < y[1])})
         tidy = lambda v: [v[0]] + [b for a, b in zip(v, v[1:]) if b - a > 1e-4]
-        self.sheet(m, s, tidy(us), tidy(ys), open=lambda a, b: any(h[0] < a < h[1] and h[2] < b < h[3] for h in holes), **more)
+        self.sheet(m, s, tidy(us), tidy(ys), open=lambda a, b: any(h[0] < a < h[1] and h[2] < b < h[3] for h in holes),
+                   drips=[*drips, *((h[0], h[1], h[2] - 0.1) for h in holes)], **more)
 
     def over_arch(self, m, s, arch, top, grow=0.0, d=0.0, base=(1, 1, 1), n=26, seed=3, shift=(0, 0), step=0.75):
         """The wall between the back of an arch and a level line."""
@@ -559,9 +567,9 @@ class Mason:
                 flat = [(low[a][0], -(low[a][1] + (top - low[a][1]) * b / rows)) for a, b in c]
                 m.face([grid[a, b] for a, b in c], s.out, flat, tones=[tone[a, b] for a, b in c])
 
-    def ring(self, s, arch, r, d, n, base, m=None, gap=0.010, uneven=0.014, spread=0.13, legs=0.0):
+    def ring(self, s, arch, r, d, n, base, m=None, gap=0.010, uneven=0.014, spread=0.13, legs=0.0, back=False):
         """The cut stones of an arch, from `r[0]` to `r[1]` over its line and from `d[0]` to `d[1]`
-        out of the wall. `legs` metres of it go on straight down."""
+        out of the wall. `legs` metres of it go on straight down. With `back` it is seen from behind too."""
         k = self.k
         m = m or k.cut
         turn = np.linspace(pi, 0, n + 1)
@@ -578,6 +586,8 @@ class Mason:
             c = 0.022
             face = [mid + (q - mid) * (1 - c / max(np.linalg.norm(q - mid), 0.05)) for q in p]
             m.face([s.at(*q, out) for q in face], s.out, [(q[0], -q[1]) for q in face])
+            if back:
+                m.face([s.at(*q, d[0]) for q in p], -s.out, [(q[0], -q[1]) for q in p])
             for i in range(4):
                 a, b, fa, fb = p[i], p[(i + 1) % 4], face[i], face[(i + 1) % 4]
                 edge = b - a
