@@ -215,8 +215,10 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        z: 63.0,
-        leash_m: 28.0,
+        // The street net does not know the bridge's pier, the balance or the goods. This much
+        // of the square is clear of them.
+        z: 58.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_coswald",

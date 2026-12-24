@@ -10,7 +10,10 @@ use crate::{
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
 use bevy::image::ImageLoaderSettings;
-use cathedral_sim::NavData;
+use cathedral_sim::{
+    Dog, NavData,
+    dogs::{seed_pack, step_dogs},
+};
 use std::collections::VecDeque;
 
 /// Half the breadth of whoever plays.
@@ -258,6 +261,30 @@ fn everybody_walks_and_stands_where_they_did() {
             [-215.0, 78.0],
         ];
         assert!(blocks(&middle).is_some());
+    }
+}
+
+/// A dog goes wherever the street net is open, and it was baked before all of this.
+#[test]
+fn the_dog_of_the_square_goes_through_nothing() {
+    let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
+    for (city, nav) in streets() {
+        // The way of some hundred strolls.
+        let through = |dog: Dog| {
+            let mut dog = [dog];
+            (0..80_000).any(|_| {
+                step_dogs(&mut dog, 0.25, &nav);
+                let at = dog[0].position_m;
+                let at = vec2(at.x as f32, at.z as f32);
+                dog[0].is_moving() && standing.iter().any(|s| away(&s.ring, at) == 0.0)
+            })
+        };
+        let mut pack = seed_pack(&nav).into_iter();
+        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_tallage").unwrap();
+        assert!(!through(dog.clone()), "{city}");
+        // Control: the leash it had before.
+        dog.leash_m = 28.0;
+        assert!(through(dog), "{city}");
     }
 }
 
