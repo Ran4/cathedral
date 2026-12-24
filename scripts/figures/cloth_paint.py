@@ -165,19 +165,18 @@ class Cloth:
         w = u.shape[1]
         k *= self.seam(np.minimum(u, 1 - u) * w)
         k *= 1 + 0.5 * (self.seam((s - 2) * 0.45, 1.6) - 1)  # set into the shoulder
-        end = 238.0 if c.sleeves == "rolled" else 548.0
-        if c.sleeves != "rolled":
-            k *= self.seam((s - end + 22) * 0.45, 1.3) * (1 + 0.12 * np.exp(-(((s - end) / 6) ** 2)))
+        # Painted down to the wrist, for those who roll theirs up as well: the roll hides the rest.
+        end = 548.0
+        k *= self.seam((s - end + 22) * 0.45, 1.3) * (1 + 0.12 * np.exp(-(((s - end) / 6) ** 2)))
         if c.name == "poor":
             k *= self.patches(u, v, 2, 26)
         grime = 0.25 * np.exp(-(((s - UPPER) / 60) ** 2)) * (np.cos(turn) < 0) + 0.35 * smoothstep(480, 548, s)
-        base = np.full(3, NEUTRAL) if not c.shirt else LINEN
-        picture = k[..., None] * base * self.dirt(u.shape, grime * (0.5 if c.name in ("notable", "cleric", "merchant") else 1) + 0.05)
+        picture = k[..., None] * NEUTRAL * self.dirt(u.shape, grime * (0.5 if c.name in ("notable", "cleric", "merchant") else 1) + 0.05)
         picture *= (1 - 0.55 * smoothstep(549, 553, s))[..., None]  # the last strip is the inside
         self.put("sleeve", picture)
         u, v = self.frame("roll")
         k = self.light(3 * np.sin(u * 60 + 3 * np.sin(v * 9)) * np.sin(v * np.pi), 6, 0.05) * self.weave(u.shape) * (1 - 0.35 * np.abs(v - 0.5) * 2)
-        self.put("roll", k[..., None] * LINEN * self.dirt(u.shape, 0.22 + 0 * u))
+        self.put("roll", k[..., None] * NEUTRAL * self.dirt(u.shape, 0.22 + 0 * u))
 
     def limbs(self):
         c = self.cut
@@ -225,20 +224,27 @@ class Cloth:
         flap = v - 0.42 - 0.10 * np.cos((u * 2) * 2 * np.pi)
         p *= self.seam(flap * u.shape[0], 1.8)[..., None]
         self.put("pouch", p * (1 - 0.30 * smoothstep(0.6, 1.0, v))[..., None])
-        u, v = self.frame("belt")
-        if c.rope:
-            twist = np.sin((u * u.shape[1] + v * 14) * 2 * np.pi / 11)
-            self.put("belt", ROPE * (1 + 0.24 * twist + 0.05 * self.r.normal(0, 1, u.shape))[..., None])
-        else:
-            u, v, p = self.hide("belt", LEATHER * 0.92, 0.7)
-            p *= (1 - 0.35 * np.exp(-(((np.abs(v - 0.5) - 0.42) / 0.06) ** 2)))[..., None]
-            x, y = (u - 0.5) * u.shape[1], (v - 0.5) * u.shape[0]
-            ring = np.abs(np.maximum(np.abs(x) / 11, np.abs(y) / 10) - 0.9) < 0.13
-            pin = (np.abs(y) < 1.6) & (np.abs(x) < 11)
-            holes = (np.hypot((x - 22) % 13 - 6.5, y) < 1.5) & (x > 14) & (x < 80)
-            iron = np.array([128, 122, 110.0]) if c.name != "notable" else np.array([176, 142, 74.0])
-            p = np.where((ring | pin)[..., None], iron * (1 + 0.25 * np.sin(x / 3 + y / 4))[..., None], p)
-            self.put("belt", np.where(holes[..., None], p * 0.35, p))
+        u, v = self.frame("rope")
+        twist = np.sin((u * u.shape[1] + v * 14) * 2 * np.pi / 12)
+        self.put("rope", ROPE * (1 + 0.24 * twist + 0.05 * self.r.normal(0, 1, u.shape))[..., None])
+        # A length of cloth wound round and round, creased along its way.
+        u, v = self.frame("sash")
+        crease = np.sin(v * 21 + 2.5 * np.sin(u * 17)) + 0.6 * np.sin(v * 37 + 3 * np.sin(u * 11 + 1))
+        self.put("sash", ((1 + 0.10 * crease) * self.weave(u.shape, 0.8))[..., None] * NEUTRAL * self.dirt(u.shape, 0.06 + 0 * u))
+        u, v = self.frame("collar")
+        h, w = u.shape
+        k = self.weave(u.shape, 0.8) * self.seam((0.95 - v) * h - 5, 1.1) * self.stitches(u * w, (0.95 - v) * h - 5, 5)
+        k *= (1 - 0.14 * smoothstep(0.35, 0.0, v)) * (1 - 0.4 * smoothstep(0.975, 0.99, v))
+        self.put("collar", k[..., None] * NEUTRAL * self.dirt(u.shape, 0.10 * smoothstep(0.3, 0.0, v) + 0.03))
+        u, v, p = self.hide("belt", LEATHER * 0.92, 0.7)
+        p *= (1 - 0.35 * np.exp(-(((np.abs(v - 0.5) - 0.42) / 0.06) ** 2)))[..., None]
+        x, y = (u - 0.5) * u.shape[1], (v - 0.5) * u.shape[0]
+        ring = np.abs(np.maximum(np.abs(x) / 11, np.abs(y) / 10) - 0.9) < 0.13
+        pin = (np.abs(y) < 1.6) & (np.abs(x) < 11)
+        holes = (np.hypot((x - 22) % 13 - 6.5, y) < 1.5) & (x > 14) & (x < 80)
+        iron = np.array([128, 122, 110.0]) if c.name != "notable" else np.array([176, 142, 74.0])
+        p = np.where((ring | pin)[..., None], iron * (1 + 0.25 * np.sin(x / 3 + y / 4))[..., None], p)
+        self.put("belt", np.where(holes[..., None], p * 0.35, p))
 
     def apron(self):
         c = self.cut
@@ -248,16 +254,17 @@ class Cloth:
         h, w = u.shape
         edge = np.minimum(np.minimum(u, 1 - u) * w, (1 - v) * h)
         if c.apron == "leather":
-            u, v, p = self.hide("apron", LEATHER * 1.1, 1.0, relief * 0.7)
+            u, v, p = self.hide("apron", LEATHER * 1.05, 0.25, relief * 0.7)
             p *= self.seam(edge - 5, 1.2)[..., None] * self.stitches(u * w + v * h, edge - 5, 6)[..., None]
             burn = np.clip(grain(self.r, h, w, 7) - 0.5, 0, 1.2) * smoothstep(0.2, 0.6, v)
-            p *= (1 - 0.28 * burn)[..., None]
+            p *= (1 - 0.16 * burn)[..., None]
+            p *= (1 + 0.10 * resize(grain(self.r, h // 6, w // 10, 1.6), h, w))[..., None]
         else:
             k = self.light(relief, 11, 0.032) * self.weave((h, w), 1.1) * self.seam(edge - 6, 1.2)
             crease = np.minimum(np.abs(u - 0.33), np.abs(u - 0.67)) * w  # from lying folded
             k *= 1 - 0.07 * np.exp(-((crease / 1.6) ** 2))
             stain = np.clip(resize(grain(self.r, h // 3, w // 3, 5), h, w) - 0.35, 0, 1) * smoothstep(0.05, 0.4, v)
-            p = k[..., None] * LINEN * (1 - stain[..., None] * [0.10, 0.20, 0.34]) * self.dirt((h, w), 0.5 * smoothstep(0.72, 1.0, v) + 0.16 * np.exp(-(((v - 0.35) / 0.2) ** 2)))
+            p = k[..., None] * LINEN * (1 - stain[..., None] * [0.12, 0.17, 0.23]) * self.dirt((h, w), 0.5 * smoothstep(0.72, 1.0, v) + 0.16 * np.exp(-(((v - 0.35) / 0.2) ** 2)))
         self.put("apron", p)
 
     def cape(self):

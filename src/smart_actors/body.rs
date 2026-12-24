@@ -5187,12 +5187,12 @@ mod tests {
         assert_eq!(materials.len(), 3 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
-        // both builds, standing, sitting, on a peg, for a child and for the
-        // stout: all in three details. Then
+        // both builds: six cuts standing, one sitting, one on a peg, three for
+        // a child and three for the stout, all in three details. Then
         // 2 hands and 6 hats near and far, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 5 * 3 * 14 + 28);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 28);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

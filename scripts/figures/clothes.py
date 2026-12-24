@@ -30,20 +30,87 @@ JOINTS = ("pelvis", "torso", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh"
 J = {name: k for k, name in enumerate(JOINTS)}
 # What a part of the mesh is, so that the game can leave it out for the few who need their own.
 PIECES = ("trunk", "l_arm", "r_arm", "skirt", "l_leg", "r_leg", "r_shin")
-# Where its colour comes from: the picture, the first dye, the second, or the skin.
-PLAIN, DYE_A, DYE_B, SKIN = range(4)
+# Where its colour comes from: the picture, the first dye, the second, the skin, or the wearer's linen.
+PLAIN, DYE_A, DYE_B, SKIN, LINEN = range(5)
+# What some wear and others of their class do not. The file holds every body with all of it on, and
+# the game takes off what a cut does not have (`tailor` in figures.rs).
+OPTIONS = ("always", "sleeves", "others", "apron", "cape", "collar", "belt", "rope", "sash", "pouch")
+# What takes the other of its two colours: the sleeves, the skirt, the cape, the collar.
+SWAPS = ("sleeves", "skirt", "cape", "collar")
 
 SIZE = 1024
 # Boxes in the picture, x0 y0 x1 y1.
 BOXES = dict(
-    skirt=(4, 4, 1020, 404), trunk=(4, 412, 620, 676), sleeve=(628, 412, 852, 700), forearm=(860, 412, 1020, 560),
+    skirt=(4, 4, 1020, 380), rope=(4, 388, 508, 404), sash=(516, 388, 1020, 404), trunk=(4, 412, 620, 676), sleeve=(628, 412, 852, 700), forearm=(860, 412, 1020, 560),
     leg=(4, 684, 200, 1020), shoe=(208, 684, 400, 860), belt=(208, 868, 620, 892), apron=(408, 708, 620, 860),
     cape=(628, 708, 1020, 900), shaft=(208, 900, 400, 1020), pouch=(408, 900, 520, 1020), roll=(628, 908, 852, 940),
+    collar=(628, 948, 1020, 1020),
 )
 
 
 # A grown body, a child's under twelve, and a stout one.
 SHAPES = ("grown", "child", "stout")
+
+
+def cut(length, worn, swapped=""):
+    return length, worn.split(), swapped.split()
+
+
+# How people of a class are dressed, for men and for women: how long the skirt is beside the one that
+# was modelled, what is worn and what is of the other colour. Everybody has one of these for good. The
+# first is the plainest: the few with a dress of their own wear it, and those who work sitting. Of the
+# small and the stout there are only the first `FEW`.
+FEW = 3
+WORN = {
+    "cleric": (
+        (cut(1.0, "sleeves cape rope"), cut(0.98, "others rope"), cut(1.0, "sleeves collar belt"),
+         cut(1.0, "sleeves cape belt", "cape"), cut(0.96, "others cape rope"), cut(0.98, "sleeves rope")),
+        (cut(1.0, "sleeves cape rope"), cut(0.97, "sleeves collar rope"), cut(1.0, "others belt"),
+         cut(0.98, "sleeves cape belt", "cape"), cut(1.0, "others cape rope"), cut(0.96, "sleeves rope")),
+    ),
+    "merchant": (
+        (cut(1.0, "sleeves belt pouch"), cut(1.22, "sleeves cape belt pouch"), cut(0.88, "others belt pouch"),
+         cut(1.10, "sleeves collar sash", "sleeves"), cut(1.30, "sleeves collar belt pouch", "collar"), cut(0.95, "others sash")),
+        (cut(1.0, "sleeves apron belt pouch"), cut(0.95, "sleeves collar sash", "skirt"), cut(0.90, "others belt pouch"),
+         cut(0.98, "sleeves cape belt", "skirt"), cut(0.93, "others apron belt", "skirt"), cut(1.0, "sleeves belt pouch", "sleeves")),
+    ),
+    "craftsman": (
+        (cut(1.0, "sleeves apron belt"), cut(1.22, "others belt pouch"), cut(0.88, "sleeves sash"),
+         cut(1.30, "others apron belt", "sleeves"), cut(1.10, "sleeves cape belt pouch"), cut(1.05, "others collar belt")),
+        (cut(1.0, "sleeves apron belt"), cut(0.93, "others collar belt", "skirt"), cut(0.88, "sleeves sash"),
+         cut(0.97, "others apron sash"), cut(0.92, "sleeves cape belt", "skirt"), cut(0.95, "others belt pouch", "sleeves")),
+    ),
+    "laborer": (
+        (cut(1.0, "sleeves belt"), cut(1.16, "others rope"), cut(1.12, "sleeves cape belt"),
+         cut(0.92, "sleeves sash"), cut(1.30, "others belt pouch", "sleeves"), cut(1.24, "sleeves apron rope")),
+        (cut(1.0, "sleeves apron belt"), cut(0.88, "others rope", "skirt"), cut(0.95, "sleeves cape belt"),
+         cut(0.92, "sleeves sash", "skirt"), cut(0.98, "others apron belt"), cut(0.86, "sleeves rope")),
+    ),
+    # The watch is meant to look alike.
+    "watch": (
+        (cut(1.0, "sleeves belt"), cut(1.12, "sleeves cape belt"), cut(1.0, "sleeves belt pouch"),
+         cut(0.94, "sleeves belt"), cut(1.0, "sleeves cape belt pouch"), cut(1.12, "sleeves belt pouch")),
+        (cut(1.0, "sleeves belt"), cut(1.12, "sleeves cape belt"), cut(1.0, "sleeves belt pouch"),
+         cut(0.94, "sleeves belt"), cut(1.0, "sleeves cape belt pouch"), cut(1.12, "sleeves belt pouch")),
+    ),
+    "notable": (
+        (cut(1.0, "sleeves cape belt"), cut(1.12, "others collar belt pouch"), cut(1.18, "sleeves sash"),
+         cut(1.08, "others cape sash", "cape"), cut(1.0, "sleeves collar belt", "collar"), cut(1.22, "others cape belt pouch")),
+        (cut(1.0, "sleeves cape belt"), cut(0.97, "others collar sash"), cut(0.98, "sleeves belt pouch"),
+         cut(1.0, "others cape belt", "cape"), cut(0.95, "sleeves collar belt", "collar"), cut(1.0, "others cape sash", "sleeves")),
+    ),
+    "poor": (
+        (cut(1.0, "sleeves cape belt"), cut(1.20, "others rope"), cut(0.88, "sleeves rope"),
+         cut(1.12, "others cape rope"), cut(1.28, "sleeves belt", "sleeves"), cut(0.95, "sleeves cape rope", "cape")),
+        (cut(1.0, "sleeves cape belt"), cut(0.90, "others rope"), cut(0.95, "sleeves apron rope"),
+         cut(0.88, "others cape rope"), cut(1.0, "sleeves belt", "skirt"), cut(0.92, "sleeves cape rope", "cape")),
+    ),
+}
+# The other sleeves of each class: their form, and whether they are a shirt's under a coat without.
+OTHERS = dict(
+    cleric=("wide", False), merchant=("long", True), craftsman=("long", False), laborer=("long", False),
+    watch=None, notable=("long", False), poor=("rolled", True),
+)
 
 
 class Cut:
@@ -52,26 +119,33 @@ class Cut:
     def __init__(self, name, male, shape="grown"):
         self.name, self.male, self.shape = name, male, shape
         self.seed = 17 * sorted(CUTS).index(name) + (0 if male else 7)
-        spec = dict(hem=-300, flare=205, sleeves="long", apron=None, cape=None, collar="plain", shirt=False, two=False, ragged=0.0, quilt=False, pouch=False, rope=False)
+        spec = dict(hem=-300, flare=205, sleeves="long", apron=None, cape=None, collar="plain", shirt=False, two=False, ragged=0.0, quilt=False)
         spec.update(CUTS[name][0 if male else 1])
         if shape == "child":
             # Room to grow in: a coat to the knee or a gown to the calf, and nothing to carry.
             short = spec["hem"] > -600
-            spec.update(hem=-385 if short else -690, flare=222 if short else 262, apron=None, pouch=False)
+            spec.update(hem=-385 if short else -690, flare=222 if short else 262)
         elif shape == "stout":
             spec["flare"] += 4
+        cuts = WORN[name][0 if male else 1][: None if shape == "grown" else FEW]
+        self.worn = {"always"} | {thing for _, worn, _ in cuts for thing in worn}
+        if shape == "child":
+            self.worn -= {"apron", "pouch"}
+        spec["apron"] = (spec["apron"] or "linen") if "apron" in self.worn else None
+        spec["cape"] = (spec["cape"] or "short") if "cape" in self.worn else None
+        self.others = OTHERS[name]
         self.__dict__.update(spec)
         self.long = self.hem < -600
 
 
 CUTS = {
     "cleric": (
-        dict(hem=-812, flare=262, cape="short", rope=True),
-        dict(hem=-818, flare=268, cape="short", rope=True),
+        dict(hem=-812, flare=262, cape="short"),
+        dict(hem=-818, flare=268, cape="short"),
     ),
     "merchant": (
-        dict(hem=-375, flare=222, pouch=True, collar="high"),
-        dict(hem=-812, flare=285, two=True, pouch=True, apron="linen"),
+        dict(hem=-375, flare=222, collar="high"),
+        dict(hem=-812, flare=285, two=True, apron="linen"),
     ),
     "craftsman": (
         dict(hem=-268, flare=200, sleeves="rolled", apron="leather", shirt=True),
@@ -204,6 +278,7 @@ class Figure:
         self.pick = lambda near, mid, far: near if detail == "near" else mid if detail == "mid" else far
         self.parts = []
         self.seams = {}
+        self.option = "always"  # what the pieces now added belong to
 
     # Relief, also asked for by the painter, over the turn round the piece (radians from the
     # front, towards the wearer's left) and the height.
@@ -268,7 +343,7 @@ class Figure:
         w = np.zeros((len(P), len(JOINTS)))
         for name, value in weights.items():
             w[:, J[name]] = value
-        self.parts.append((P, T, N, uv, w, piece, region))
+        self.parts.append((P, T, N, uv, w, piece, region, np.full(len(T), OPTIONS.index(self.option))))
 
     @staticmethod
     def picture(box, u, v):
@@ -295,14 +370,23 @@ class Figure:
         self.trunk()
         self.neck()
         self.skirt()
-        self.belt()
         for side in (1, -1):
-            self.arm(side)
             self.leg(side)
-        if c.apron:
-            self.apron()
-        if c.cape:
-            self.cape()
+        for option, make in (
+            ("sleeves", lambda: [self.arm(side, c.sleeves, c.shirt) for side in (1, -1)]),
+            ("others", lambda: [self.arm(side, *c.others) for side in (1, -1)]),
+            ("apron", self.apron),
+            ("belt", lambda: self.belt("belt")),
+            ("rope", lambda: self.belt("rope")),
+            ("sash", lambda: self.belt("sash")),
+            ("pouch", self.pouch),
+            ("cape", lambda: self.cape(c.cape)),
+            ("collar", lambda: self.cape("collar")),
+        ):
+            if option in c.worn:
+                self.option = option
+                make()
+        self.option = "always"
         return self
 
     def trunk(self):
@@ -433,13 +517,18 @@ class Figure:
         u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
         self.sheet(P, self.picture("skirt", u, v), self.skirt_weights(P, c.hem), "skirt", DYE_B if c.two else DYE_A)
 
-    def belt(self):
+    def belt(self, kind):
+        """What holds the coat together: a leather belt, a cord, or a length of cloth wound round."""
         c = self.cut
         if self.detail == "far":
             return
         cols = self.pick(29, 17, 0)
         turn = np.linspace(-np.pi, np.pi, cols)
-        rows = [(-17, 1.0), (-15, 5.5), (15, 5.5), (17, 1.0)] if not c.rope else [(-9, 0.5), (-5, 7.5), (5, 7.5), (9, 0.5)]
+        rows = dict(
+            belt=[(-17, 1.0), (-15, 5.5), (15, 5.5), (17, 1.0)],
+            rope=[(-9, 0.5), (-5, 7.5), (5, 7.5), (9, 0.5)],
+            sash=[(-27, 1.0), (-22, 6.5), (0, 8.5), (22, 6.5), (27, 1.0)] if self.near else [(-27, 1.0), (-20, 7.0), (20, 7.0), (27, 1.0)],
+        )[kind]
         lie = 3.0 * np.cos(turn) - 2
 
         def beneath(y):
@@ -460,27 +549,39 @@ class Figure:
         P[:, 0] = P[:, -1]
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         v = np.broadcast_to(np.linspace(1, 0, len(rows))[:, None], P.shape[:2])
-        self.sheet(P, self.picture("belt", u, v), dict(skirt=1.0), "trunk", PLAIN, flip=True)
+        self.sheet(P, self.picture(kind, u, v), dict(skirt=1.0), "trunk", DYE_B if kind == "sash" else PLAIN, flip=True)
         if self.near:
-            self.dangling(r)
+            self.dangling(r, kind)
 
-    def dangling(self, r):
-        """The end of the belt, or of the cord, and a pouch for those who have something to put in it."""
+    def dangling(self, r, kind):
+        """The end of the belt, those of the cord, or those of the sash where it is knotted at the side."""
         c = self.cut
         front = r[len(r) // 2]
-        x = 26.0 if c.rope else 34.0
+        x, wide, long, shifts = dict(
+            belt=(34.0, 11.0, 150.0, (0.0,)), rope=(26.0, 5.0, 330.0, (0.0, 14.0)), sash=(118.0, 20.0, 190.0, (0.0, 17.0)),
+        )[kind]
         k = np.linspace(0, 1, 6)
-        wide = 5.0 if c.rope else 11.0
-        long = 330.0 if c.rope else 150.0
-        for shift in ((0.0, 14.0) if c.rope else (0.0,)):
+        for shift in shifts:
             y = BELT + 6 - long * (1 - shift / 60) * k
             turn = np.arctan2(x + shift, front)
-            mid = self.skirt_point(np.full(6, turn), np.maximum(y, c.hem + 20), 9.0)
+            mid = self.skirt_point(np.full(6, turn), np.maximum(y, c.hem + 20), 14.0 if c.apron else 9.0)
             mid[:, 1] = y
+            if kind == "sash":  # it leaves the knot narrow and falls apart in folds
+                breadth = wide * (0.45 + 0.75 * k**0.7)[:, None]
+                along, deep = np.array([np.cos(turn), 0, -np.sin(turn)]), np.array([np.sin(turn), 0, np.cos(turn)])
+                mid = mid + (shift * 1.2 + 6 * k)[:, None] * along
+                P = np.stack([mid + q * breadth * along + z * deep for q, z in ((-1, 0.0), (-0.3, 6.0), (0.3, 1.0), (1, 5.0))], 1)
+                uv = self.picture("sash", np.broadcast_to(0.1 + 0.3 * k[:, None], (6, 4)), np.broadcast_to([0.05, 0.35, 0.65, 0.95], (6, 4)))
+                self.sheet(P, uv, self.skirt_weights(P, c.hem), "trunk", DYE_B)
+                continue
             P = np.stack([mid + [-wide, 0, 0], mid + [0, 0, 4.0], mid + [wide, 0, 0]], 1)
-            uv = self.picture("belt", np.broadcast_to(np.array([0.02, 0.03, 0.04]) + 0.03 * k[:, None], (6, 3)), np.broadcast_to([0.1, 0.5, 0.9], (6, 3)))
+            uv = self.picture(kind, np.broadcast_to(np.array([0.02, 0.03, 0.04]) + 0.03 * k[:, None], (6, 3)), np.broadcast_to([0.1, 0.5, 0.9], (6, 3)))
             self.sheet(P, uv, self.skirt_weights(P, c.hem), "skirt", PLAIN)
-        if c.pouch:
+
+    def pouch(self):
+        """For those who have something to put in it."""
+        c = self.cut
+        if self.near:
             turn = 0.95
             at = self.skirt_point(np.array(turn), np.array(BELT - 62.0), 22.0)
             a = np.linspace(0, 2 * np.pi, 11)
@@ -512,7 +613,7 @@ class Figure:
 
     def turn_in(self, part, at, rings, side):
         """Fold the edge `at` of a piece in, over further rings of points."""
-        V, T, N, uv, w, *rest = self.parts[part]
+        V, T, N, uv, w, piece, region, option = self.parts[part]
         n, count = len(V), len(at)
         rows = np.concatenate([at] + [n + k * count + np.arange(count) for k in range(len(rings))]).reshape(-1, count)
         a, b = rows, np.roll(rows, -1, 1)
@@ -522,17 +623,18 @@ class Figure:
         new = np.concatenate(rings)
         shade = face_normals(np.concatenate([V, new]), band)
         N = np.concatenate([N, shade[n:]])
-        N[at] = (N[at] + shade[at]) / np.linalg.norm(N[at] + shade[at], axis=1, keepdims=True)
         again = np.tile(at, len(rings))
-        self.parts[part] = (np.concatenate([V, new]), np.concatenate([T, band]), N, np.concatenate([uv, uv[again]]), np.concatenate([w, w[again]]), *rest)
+        option = np.append(option, np.full(len(band), OPTIONS.index(self.option)))
+        self.parts[part] = (np.concatenate([V, new]), np.concatenate([T, band]), N, np.concatenate([uv, uv[again]]), np.concatenate([w, w[again]]), piece, region, option)
 
-    def arm(self, side):
+    def arm(self, side, sleeves, shirt):
+        """A sleeve and what is seen of the arm. Those of a shirt come out from under a coat without any."""
         c = self.cut
         root, down, out = self.arm_frame(side)
         piece = "l_arm" if side > 0 else "r_arm"
         up, fore = ("l_upper", "l_fore") if side > 0 else ("r_upper", "r_fore")
         slim = {"grown": 1.0 if c.male else 0.88, "child": 0.92, "stout": 1.07 if c.male else 0.96}[c.shape]
-        rolled = c.sleeves == "rolled"
+        rolled = sleeves == "rolled"
         cols = self.pick(17, 11, 7)
         turn = np.linspace(-np.pi, np.pi, cols)
 
@@ -552,14 +654,14 @@ class Figure:
         s = {"near": [128, 166, 202, 232, 254, 268, 282, 296, 310, 324, 340, 362, 392, 428, 466, 504, 532, 548],
              "mid": [150, 230, 280, 310, 350, 430, 510, 548], "far": [150, 300, 430, 548]}[self.detail]
         s = np.array([v for v in s if v <= end] + ([end] if rolled else []), float)
-        wide = curve([60, 150, 250, 300, 380, 470, 548], [53, 53, 49, 48, 45, 39, 35] if c.sleeves != "wide" else [57, 62, 62, 66, 78, 96, 112])
+        wide = curve([60, 150, 250, 300, 380, 470, 548], [53, 53, 49, 48, 45, 39, 35] if sleeves != "wide" else [57, 62, 62, 66, 78, 96, 112])
         P = tube(s, wide(s), self.sleeve_relief(turn[None], s[:, None]))
         # From the seam round the armhole each thread bends over the shoulder and down along the arm.
         # Under the arm there is no shoulder to go over.
         part, at = self.seams[side]
         L, chest = self.parts[part][0][at], self.parts[part][2][at]
         L, chest = np.concatenate([L, L[:1]]), np.concatenate([chest, chest[:1]])
-        if c.shirt:  # linen comes out from under the edge of the coat, which is turned in
+        if shirt:  # linen comes out from under the edge of the coat, which is turned in
             wider = L - L[:-1].mean(0)
             wider -= (wider * chest).sum(1, keepdims=True) * chest  # along the cloth, back under it
             wider /= np.linalg.norm(wider, axis=1, keepdims=True)
@@ -591,13 +693,13 @@ class Figure:
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         uv = self.picture("sleeve", u, np.broadcast_to(v[:, None], P.shape[:2]))
         weights = {name: v * with_arm[:, None] for name, v in weigh(P).items()}
-        self.sheet(P, uv, dict(torso=1 - with_arm[:, None], **weights), piece, PLAIN if c.shirt else DYE_A, flip=side < 0)
-        if not c.shirt:  # one cloth: the light must not break along the seam
+        self.sheet(P, uv, dict(torso=1 - with_arm[:, None], **weights), piece, LINEN if shirt else DYE_A, flip=side < 0)
+        if not shirt:  # one cloth: the light must not break along the seam
             n = self.parts[-1][2]
             both = chest + n[:cols]
             both /= np.linalg.norm(both, axis=1, keepdims=True)
             n[:cols], self.parts[part][2][at] = both, both[:-1]
-        if c.sleeves == "wide":  # one sees far up it, so it is lined, and the shirt closes it
+        if sleeves == "wide":  # one sees far up it, so it is lined, and the shirt closes it
             lining, thin = [end + 1, 440, 330, 325], [wide(end) - 6, wide(440) - 8, 58, 34]
             if self.detail == "far":
                 lining, thin = lining[::3], thin[::3]
@@ -611,7 +713,7 @@ class Figure:
                 P = np.concatenate(ring)
                 u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
                 v = np.broadcast_to(np.linspace(0, 1, len(b))[:, None], P.shape[:2])
-                self.sheet(P, self.picture("roll", u, v), weigh(P), piece, PLAIN, flip=side < 0)
+                self.sheet(P, self.picture("roll", u, v), weigh(P), piece, LINEN, flip=side < 0)
             s = np.array({"near": [215, 250, 280, 305, 330, 360, 400, 450, 500, 530, 552, 576], "mid": [215, 290, 340, 430, 545, 575], "far": [215, 320, 560]}[self.detail], float)
             # Bare: the swell of the muscle under the elbow, then lean to the wrist.
             # Flat at the wrist as the hand is, and it sinks into the hand so that no edge shows there.
@@ -772,11 +874,11 @@ class Figure:
         P = np.linalg.solve(M, (flat - move)[..., None])[..., 0]
         return P.reshape(Q.shape), {name: w[:, k].reshape(Q.shape[:2]) for k, name in enumerate(joints)}
 
-    def cape(self):
+    def cape(self, kind):
+        """What lies on the shoulders: a cape, or only a broad collar with two points."""
         c = self.cut
-        rag = c.cape == "rag"
-        foot = {"short": 268.0, "fur": 240.0, "rag": 300.0}[c.cape]
-        cols, rows = self.pick(41, 23, 13), self.pick(10, 6, 4)
+        collar = kind == "collar"
+        cols, rows = self.pick(41, 23, 13), self.pick(5, 3, 2) if collar else self.pick(10, 6, 4)
         turn = np.linspace(-np.pi, np.pi, cols)
         k = np.linspace(0, 1, rows)
         root = [self.arm_frame(s) for s in (1, -1)]
@@ -788,19 +890,23 @@ class Figure:
                 tilt = 0.10 + EASE_TILT[c.male]
                 hang = np.array([np.sign(r[0]) * np.sin(tilt), -np.cos(tilt), 0.0])
                 inside = r - [np.sign(r[0]) * (9 if c.male else 17), 16, 0]
-                more = 9 if c.sleeves == "wide" else 0
+                more = 9 if c.sleeves == "wide" or c.others and c.others[0] == "wide" else 0
                 d = union(d, capsule(P, inside, inside + hang * 260, 57 + more, 70 + more), 40)
             return d
 
         # Laid along the slope of the shoulders: directions from the middle of the chest.
         high = np.array([0, 330.0, -6.0])
-        steep = np.radians(np.interp(k, [0, 0.25, 0.5, 1.0], [71.5, 51, 26, -14]))[:, None]
-        steep = steep - np.radians(6) * np.cos(turn) * (k[:, None] > 0.8)
+        if collar:  # open at the throat, with a point on each side of it
+            throat, points = np.exp(-((turn / 0.20) ** 2)), np.exp(-(((np.abs(turn) - 0.42) / 0.20) ** 2))
+            steep = np.radians(71.5 - k[:, None] * (15 - 12 * throat + 4 * points))
+        else:
+            steep = np.radians(np.interp(k, [0, 0.25, 0.5, 1.0], [71.5, 51, 26, -14]))[:, None]
+            steep = steep - np.radians(6) * np.cos(turn) * (k[:, None] > 0.8)
         D = np.stack([np.cos(steep) * np.sin(turn), np.sin(steep) + 0 * turn, np.cos(steep) * np.cos(turn)], -1)
         O = np.tile(high, (D.size // 3, 1))
         r = first_exit(under, O, D.reshape(-1, 3), 420).reshape(D.shape[:2])
         # Round the neck it lies in an even line, whatever is under it.
-        for row, most in ((0, 1.0), (1, 0.6)):
+        for row, most in ((0, 1.0), (1, 0.0 if collar else 0.6)):
             ring = r[row, :-1]
             even = np.max([np.roll(ring, q) for q in range(-2, 3)], axis=0) if self.near else ring
             for _ in range(self.pick(6, 3, 1)):
@@ -808,9 +914,10 @@ class Figure:
             r[row, :-1] += most * (even - ring)
             r[row, -1] = r[row, 0]
         fold = (3 + 9 * k[:, None]) * waves(turn, c.seed + 5, (7, 11), 0.8) * smoothstep(0.1, 0.7, k)[:, None]
-        r = r + 13 + fold
+        # Close at the neck, where a woman's linen may lie on it, and with room for the arms further out.
+        r = r + (14 - 3 * k[:, None] if collar else 5 + 8 * smoothstep(0.3, 0.6, k[:, None]) + fold)
         P = high + D * r[..., None]
-        if rag:
+        if kind == "rag":
             r0 = np.random.default_rng(c.seed + 4)
             bites = np.interp(turn, np.linspace(-np.pi, np.pi, 24), np.append(v := r0.uniform(-1, 1, 23), v[0]))
             P[-1, :, 1] += 16 * bites
@@ -818,8 +925,12 @@ class Figure:
         # Rounded off at the neck and turned in, where it would stand up like two horns.
         P[0, :, 1] -= 9 * np.abs(np.sin(turn)) ** 3
         if self.detail != "far":
-            high_up = -4 if self.near else -3
-            P = np.concatenate([P, (P[-1] - D[-1] * 5 - [0, 2, 0])[None], (P[-1] - D[-1] * 9 + [0, 16, 0])[None], (P[high_up] - D[high_up] * 13)[None]])
+            if collar:
+                back = [P[-1] - D[-1] * 4, P[-1] - D[-1] * 9 + [0, 14, 0]]
+            else:
+                high_up = -4 if self.near else -3
+                back = [P[-1] - D[-1] * 5 - [0, 2, 0], P[-1] - D[-1] * 9 + [0, 16, 0], P[high_up] - D[high_up] * 13]
+            P = np.concatenate([P, back])
         v = np.concatenate([k * 0.95, [0.98, 1.0, 1.0]])[: len(P)]
         if self.detail != "far":
             neck = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], -1)
@@ -828,8 +939,9 @@ class Figure:
             v = np.concatenate([np.zeros(len(under_it)), v])
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         P, weights = self.laid_over(P)
-        self.sheet(P, self.picture("cape", u, np.broadcast_to(v[:, None], P.shape[:2])), weights, "trunk", DYE_B)
-        if c.cape == "fur" and self.detail != "far":  # a roll of fur round the neck
+        box, region = ("collar", LINEN) if collar else ("cape", DYE_B)
+        self.sheet(P, self.picture(box, u, np.broadcast_to(v[:, None], P.shape[:2])), weights, "trunk", region)
+        if kind == "fur" and self.detail != "far":  # a roll of fur round the neck
             b = np.linspace(0, 2 * np.pi, self.pick(8, 5, 0))
             lie = 540 - 28 * (1 + np.cos(turn)) / 2
             ring = np.stack([(97 + 22 * np.cos(q)) * np.sin(turn) for q in b])
@@ -848,9 +960,49 @@ class Figure:
         uv = np.concatenate([p[3] for p in self.parts])
         w = np.concatenate([p[4] for p in self.parts])
         kind = np.concatenate([np.full(len(p[0]), PIECES.index(p[5]) * 8 + p[6]) for p in self.parts])
+        option = np.concatenate([p[7] for p in self.parts])
         a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
-        T = T[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 0.5]
-        return P, T, N, uv, w / w.sum(1, keepdims=True), kind
+        whole = np.linalg.norm(np.cross(b - a, c - a), axis=1) > 0.5
+        # The triangles lie in the order of `OPTIONS`, so that a count of each is enough to find them.
+        order = np.argsort(option[whole], kind="stable")
+        return P, T[whole][order], N, uv, w / w.sum(1, keepdims=True), kind, np.bincount(option[whole], minlength=len(OPTIONS))
+
+
+def tailor(mesh, name, male, k=0):
+    """Take off what cut k does not have, as `tailor` in figures.rs does it: for pictures and checks."""
+    P, T, N, uv, w, kind, counts = mesh
+    length, worn, swapped = WORN[name][0 if male else 1][k]
+    P, N, w, kind = P.copy(), N.copy(), w.copy(), kind.copy()
+    piece, start, kept = kind // 8, 0, []
+    for option, count in zip(OPTIONS, counts):
+        part = T[start : start + count]
+        start += count
+        if option != "always" and option not in worn:
+            continue
+        kept.append(part)
+        mine = np.zeros(len(P), bool)
+        mine[part] = True
+        sleeve, skirt = np.isin(piece, [1, 2]), piece == PIECES.index("skirt")
+        turn = {
+            "sleeves": sleeve & ("sleeves" in swapped), "others": sleeve & ("sleeves" in swapped),
+            "always": skirt & ("skirt" in swapped), "cape": np.full(len(P), "cape" in swapped),
+        }.get(option, np.zeros(len(P), bool))
+        turn = mine & turn & np.isin(kind % 8, [DYE_A, DYE_B])
+        kind[turn] = kind[turn] // 8 * 8 + (DYE_A + DYE_B - kind[turn] % 8)
+        if option == "collar" and "collar" in swapped:
+            kind[mine] = kind[mine] // 8 * 8 + DYE_B
+        if option in ("always", "apron") and length != 1:
+            low = mine & skirt & (P[:, 1] < BELT)
+            P[low, 1] = BELT + (P[low, 1] - BELT) * length
+            N[low, 1] /= length
+            N[low] /= np.linalg.norm(N[low], axis=1, keepdims=True)
+            hang = Figure.skirt_weights(P, Cut(name, male).hem)
+            w[low] = 0
+            for joint, v in hang.items():
+                w[low, J[joint]] = v[low]
+    T = np.concatenate(kept)
+    used, T = np.unique(T, return_inverse=True)
+    return P[used], T.reshape(-1, 3), N[used], uv[used], w[used], kind[used]
 
 
 def turned(x=0.0, y=0.0, z=0.0):

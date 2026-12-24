@@ -38,7 +38,8 @@ def turned(P):
     return P * [-1, 1, -1]
 
 
-def skinned(P, T, N, uv, w, kind):
+def skinned(P, T, N, uv, w, kind, counts):
+    """Counts, how many triangles belong to each of `clothes.OPTIONS`, the vertices and the triangles."""
     v = len(P)
     out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("kind", "u1"), ("uv", "<u2", 2), ("j", "u1", 4), ("w", "u1", 4)])
     assert v < 65536 and np.abs(P).max() / STEP < 32767
@@ -53,7 +54,19 @@ def skinned(P, T, N, uv, w, kind):
     whole[:, 0] += 255 - whole.sum(1)  # they add up exactly
     out["j"], out["w"] = order, whole
     T = T.astype("<u2")
-    return struct_pack("<II", v, T.size) + out.tobytes() + T.tobytes() + b"\0" * (-(T.size * 2 + v * 22) % 4)
+    head = struct_pack("<II", v, T.size) + np.asarray(counts, "<u2").tobytes()
+    return head + out.tobytes() + T.tobytes() + b"\0" * (-(T.size * 2 + v * 22) % 4)
+
+
+def wardrobe():
+    """The cuts of every class, women before men: what is worn, how long, and what is swapped."""
+    out = b""
+    bits = lambda names, those: sum(1 << names.index(name) for name in those)
+    for name in CLASSES:
+        for build in (1, 0):
+            for length, worn, swapped in clothes.WORN[name][build]:
+                out += struct_pack("<HBB", bits(clothes.OPTIONS, ["always", *worn]), round(length * 100), bits(clothes.SWAPS, swapped))
+    return out
 
 
 def rigid(mesh, colour):
@@ -96,6 +109,7 @@ def main(argv):
     for doing in hand.BUSY:
         left, colour = hand.hand("near", doing=doing)
         blocks += [rigid(left, colour), rigid(hand.mirror(left), colour)]
+    blocks.append(wardrobe())
     offsets = [len(MAGIC) + 4 + 4 * (len(blocks) + 1)]
     for b in blocks:
         offsets.append(offsets[-1] + len(b))
