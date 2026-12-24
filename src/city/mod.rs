@@ -136,6 +136,7 @@ impl Plugin for CityPlugin {
                 (
                     build_city,
                     ilvane::stand,
+                    ilvane::wet,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
