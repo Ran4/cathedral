@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42) och är sedda i spelet. Eel Bridge är skriven till bygge 43 (`vertical/t10-alder`) och står i [M6B](M6B_tanners_alder.md). Kvar: Maren's Green och fartmätning.
+Status: 2026-12-24 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42) och är sedda i spelet. Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Kvar: Maren's Green och fartmätning.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
