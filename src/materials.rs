@@ -9,15 +9,15 @@ use bevy::{
 };
 
 /// The city's window panes and the unlit rooms seen behind them. Glass fades with
-/// camera distance (see `assets/shaders/window_glass.wgsl`) — see-through up
-/// close, the plain opaque pane at range. The batched window meshes span whole
+/// camera distance (see `assets/shaders/window_glass.wgsl`) — up close one sees the
+/// room behind it too, at range the pane alone. The batched window meshes span whole
 /// map tiles, so the fade must be per-fragment; no per-entity swap could do it.
 pub type WindowGlassMaterial = ExtendedMaterial<StandardMaterial, WindowGlassExtension>;
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct WindowGlassExtension {
     /// x: metres where the pane is at its clearest, y: metres where it is
-    /// fully opaque again, z: the point-blank alpha, w: padding.
+    /// fully opaque again, z: the mean point-blank alpha, w: padding.
     #[uniform(100)]
     pub fade: Vec4,
     /// One shared, fixed-size table for the entire town. The opaque room

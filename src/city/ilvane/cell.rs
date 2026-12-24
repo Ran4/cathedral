@@ -20,8 +20,10 @@ pub(super) const RIDGE: f32 = 13.4;
 /// How far the wing goes back, into the wall of the nave.
 pub(super) const WING_BACK: f32 = -15.2;
 /// The timbered storey stands on the low wall and leans out over it.
-pub(super) const STOREY: Span = [4.7, 7.5];
+pub(super) const STOREY: Span = [5.2, 7.9];
 pub(super) const JETTY: f32 = 0.36;
+/// A roof of boards runs along the low wall between the arch and the timber.
+const PENTICE: Span = [4.2, 4.42];
 pub(super) const SHED_EAVES: f32 = 4.2;
 pub(super) const SHED_RIDGE: f32 = 7.;
 /// The wall of the shed stands back, and the shores have the room before it.
@@ -37,9 +39,9 @@ const GREAT: Arch = Arch {
     spring: 5.,
     rise: 4.5,
 };
-const GREAT_D: f32 = -0.44;
-const GREAT_ORDERS: usize = 3;
-const GREAT_WIDE: f32 = 0.34;
+const GREAT_D: f32 = -0.32;
+const GREAT_ORDERS: usize = 4;
+const GREAT_WIDE: f32 = 0.255;
 /// The doorway that was left in it, and the smaller one left in that.
 const DOOR: Arch = Arch {
     u: 6.3,
@@ -47,24 +49,24 @@ const DOOR: Arch = Arch {
     spring: 3.6,
     rise: 2.55,
 };
-const DOOR_D: f32 = -0.66;
+const DOOR_D: f32 = -0.52;
 const WICKET: Arch = Arch {
     u: 6.3,
     half: 1.33,
     spring: 2.3,
     rise: 1.85,
 };
-const WICKET_D: f32 = -0.86;
+const WICKET_D: f32 = -0.66;
 /// The last wall: the ashlar with the squint, from the doorway to the corner.
 const LAST: Span = [8.15, 11.75];
 const LAST_TOP: f32 = 5.75;
 const LOFT: [Span; 2] = [[8.62, 9.36], [4.05, 5.35]];
 
 /// The one living opening in the wall, with its middle at the height of a mouth.
-pub(super) const SQUINT: [Span; 2] = [[9.95, 10.69], [1.40, 1.74]];
+pub(super) const SQUINT: [Span; 2] = [[9.97, 10.63], [1.40, 1.72]];
 /// Where the grille sits.
 const GRILLE_D: f32 = -0.17;
-const THROAT: [Span; 2] = [[10.05, 10.59], [1.43, 1.715]];
+const THROAT: [Span; 2] = [[10.03, 10.57], [1.42, 1.70]];
 /// The room behind, seen only through the squint. The anchoress stands 3.5 m in.
 pub(super) const ROOM: [Span; 3] = [[8.3, 11.7], [-0.1, 2.5], [-4.4, -0.62]];
 /// The candle in it: along the wall, up and in.
@@ -76,7 +78,7 @@ pub(super) const STACK: [Span; 3] = [
     [-4.5, -3.9],
 ];
 /// The shelf under the squint, as high as a breast.
-pub(super) const SHELF: [Span; 3] = [[9.86, 10.78], [1.27, 1.39], [-0.02, 0.14]];
+pub(super) const SHELF: [Span; 3] = [[9.88, 10.72], [1.31, 1.40], [-0.05, 0.095]];
 
 pub(super) fn gable(u: f32) -> f32 {
     let half = (WING[1] - WING[0]) / 2.;
@@ -101,51 +103,47 @@ pub(super) fn build(b: &mut Works, walls: &[Wall]) {
     age(b, w, &east, &west);
 }
 
+/// How near a place is to a line of straight pieces, up to 9 m.
+fn near(p: Vec2, line: &[Vec2]) -> f32 {
+    let mut least = 9_f32;
+    for pair in line.windows(2) {
+        let step = pair[1] - pair[0];
+        let share = ((p - pair[0]).dot(step) / step.dot(step).max(1e-9)).clamp(0., 1.);
+        least = least.min(p.distance(pair[0] + step * share));
+    }
+    least
+}
+
 fn wing(b: &mut Works, w: &Wall) {
     let wide = GREAT_ORDERS as f32 * GREAT_WIDE;
     let m = &mut b.ashlar;
     m.brush(OLD);
     let outer = Arch::new(MIDDLE, GREAT.half, GREAT.spring, GREAT.rise).curve(wide, 12);
     let first = m.mesh.positions.len();
-    walled(
-        m,
-        w,
-        [WING, [SOIL, SOIL], [0.8, 0.8]],
-        WING_D,
-        &below(&outer, SOIL),
-        gable,
-    );
+    let size = [WING, [SOIL, SOIL], [0.8, 0.8]];
+    walled(m, w, size, WING_D, &below(&outer, SOIL), gable);
     // Soot under the slopes of the gable.
     shade(m, w, first, |p| {
         0.72 + 0.28 * ((gable(p.x) - p.y) / 1.1).clamp(0., 1.)
     });
-    // The old mouldings. On the right the last wall hides their foot.
+    // The old mouldings. On the right they end behind the last wall.
     m.brush(ARCH);
-    let path = stilted(&GREAT.curve(0., 14), SOIL);
+    let mut path = stilted(&GREAT.curve(0., 14), SOIL);
+    // The right leg would come down through the squint.
+    let end = path.len() - 1;
+    path[end].y = GREAT.spring - 0.1;
     let first = m.mesh.positions.len();
-    sweep(
-        m,
-        w,
-        &path,
-        &orders(GREAT_ORDERS, GREAT_WIDE, [GREAT_D, WING_D]),
-    );
+    let profile = orders(GREAT_ORDERS, GREAT_WIDE, [GREAT_D, WING_D]);
+    drums(m, w, &path, &profile, 0.62, 3);
     shade(m, w, first, |p| {
-        0.58 + 0.42 * ((p.z - GREAT_D + 0.06) / 0.4).clamp(0., 1.)
+        0.62 + 0.38 * ((p.z - GREAT_D + 0.05) / 0.3).clamp(0., 1.)
     });
-    // Imposts where the arch springs, on the side that still shows.
     for i in 0..GREAT_ORDERS {
         let r = GREAT.u - GREAT.half - i as f32 * GREAT_WIDE;
         let d = GREAT_D + i as f32 * (WING_D - GREAT_D) / GREAT_ORDERS as f32;
-        let y = [GREAT.spring - 0.24, GREAT.spring + 0.03];
-        moulding(m, w, [r - GREAT_WIDE, r + 0.05], y, d - 0.04, 0.2, CORNICE);
-        let foot = [SOIL, 0.46 - 0.05 * i as f32];
-        footed(
-            m,
-            w,
-            [r - GREAT_WIDE, r + 0.03],
-            foot,
-            [GREAT_D - 0.1, d + 0.13],
-        );
+        let high = 0.40 - 0.05 * i as f32;
+        let u = [r - GREAT_WIDE + 0.01, r];
+        stone(m, w, u, [SOIL, high], [GREAT_D - 0.1, d + 0.10], 40 + i);
     }
     // The first filling, up to the point of the arch.
     let m = &mut b.rubble;
@@ -165,117 +163,128 @@ fn wing(b: &mut Works, w: &Wall) {
         walled(m, w, size, GREAT_D, hole, |u| crown(&GREAT, u));
     }
     shade(m, w, first, |p| {
-        let near = line.windows(2).map(|s| near(p.xy(), s[0], s[1]));
-        let open = (near.fold(9., f32::min) / 0.7).clamp(0., 1.);
-        0.5 + 0.5 * open * (2. - open)
+        let open = (near(p.xy(), &line) / 0.6).clamp(0., 1.);
+        0.60 + 0.40 * open * (2. - open)
     });
-}
-
-fn near(p: Vec2, a: Vec2, b: Vec2) -> f32 {
-    let step = b - a;
-    let share = ((p - a).dot(step) / step.dot(step).max(1e-9)).clamp(0., 1.);
-    p.distance(a + step * share)
 }
 
 /// The doorway in the filling, and the wicket in the doorway, each shut in its turn.
 fn doorway(b: &mut Works, w: &Wall) {
-    b.ashlar.brush(ARCH);
-    voussoirs(
-        &mut b.ashlar,
-        w,
-        &DOOR.curve(0., 12),
-        0.25,
-        [DOOR_D, GREAT_D + 0.10],
-        0.33,
-        11,
-    );
-    // Its left jamb leans on the old shafts, its right one is a pier of its own.
     let m = &mut b.ashlar;
-    m.brush([0.6, 0.6, 0.6]);
+    m.brush(ARCH);
+    let ring = DOOR.curve(0., 12);
+    voussoirs(m, w, &ring, 0.25, [DOOR_D, GREAT_D + 0.08], 0.33, 11);
+    // Its left jamb leans on the old shafts, its right one is a pier of its own.
+    m.brush([0.7, 0.69, 0.67]);
     for side in [-1., 1.] {
+        let u = DOOR.u + side * (DOOR.half + 0.005);
         cheek(
             m,
             w,
-            DOOR.u + side * (DOOR.half + 0.005),
+            u,
             [SOIL, DOOR.spring + 0.02],
             [DOOR_D, GREAT_D],
             -side,
         );
     }
     m.brush(OLD);
-    for (u, seed) in [([4.40, 4.76], 40), ([7.83, 8.15], 60)] {
+    for (u, seed) in [([4.44, 4.76], 40), ([7.83, 8.15], 60)] {
         let right = seed == 60;
-        let out = if right { 0.05 } else { GREAT_D + 0.08 };
+        let out = if right { 0.045 } else { GREAT_D + 0.06 };
         let mut y = SOIL;
         let mut i = 0;
         while y < DOOR.spring - 0.3 {
-            let high = (0.44 + 0.10 * chance(seed, i)).min(DOOR.spring - 0.2 - y);
-            let step = 0.012 * chance(seed + 1, i);
-            stone(
-                m,
-                w,
-                u,
-                [y + 0.004, y + high - 0.004],
-                [DOOR_D, out + step],
-                seed + i,
-            );
+            let high = (0.42 + 0.10 * chance(seed, i)).min(DOOR.spring - 0.16 - y);
+            let step = 0.010 * chance(seed + 1, i);
+            stone(m, w, u, [y, y + high], [DOOR_D, out + step], seed + i);
             y += high;
             i += 1;
         }
-        let cap = [DOOR.spring - 0.21, DOOR.spring + 0.02];
-        moulding(
+        // One dark block for a capital.
+        m.brush([0.66, 0.63, 0.58]);
+        let cap = [DOOR.spring - 0.16, DOOR.spring + 0.01];
+        stone(
             m,
             w,
-            [u[0] - 0.03, u[1] + 0.05],
+            [u[0] - 0.05, u[1] + 0.05],
             cap,
-            out - 0.03,
-            0.11,
-            CORNICE,
+            [DOOR_D, out + 0.055],
+            seed,
         );
+        m.brush(OLD);
     }
-    stone(m, w, [7.73, 8.23], [SOIL, 0.34], [DOOR_D, 0.13], 3);
-    stone(m, w, [7.78, 8.19], [0.345, 0.55], [DOOR_D, 0.09], 5);
+    stone(m, w, [7.78, 8.19], [SOIL, 0.33], [DOOR_D, 0.13], 3);
     let m = &mut b.rubble;
     m.brush(FILL);
     m.shift = vec2(0.67, 0.43);
     let hole = below(&WICKET.curve(0., 10), SOIL);
-    let span = [DOOR.u - DOOR.half, DOOR.u + DOOR.half];
-    let line = DOOR.curve(0., 10);
+    let line = stilted(&DOOR.curve(0., 10), SOIL);
     let first = m.mesh.positions.len();
-    walled(m, w, [span, [SOIL, SOIL], [0.3, 0.4]], DOOR_D, &hole, |u| {
-        crown(&DOOR, u)
-    });
+    let span = [DOOR.u - DOOR.half, DOOR.u + DOOR.half];
+    let size = [span, [SOIL, SOIL], [0.3, 0.4]];
+    walled(m, w, size, DOOR_D, &hole, |u| crown(&DOOR, u));
     shade(m, w, first, |p| {
-        let near = line.windows(2).map(|s| near(p.xy(), s[0], s[1]));
-        let open = (near.fold(9., f32::min) / 0.5).clamp(0., 1.);
-        0.42 + 0.58 * open
+        0.62 + 0.38 * (near(p.xy(), &line) / 0.4).clamp(0., 1.)
     });
-    b.ashlar.brush([0.92, 0.92, 0.92]);
+    let m = &mut b.ashlar;
+    m.brush([0.94, 0.94, 0.93]);
     let ring = WICKET.curve(0., 10);
-    voussoirs(
-        &mut b.ashlar,
-        w,
-        &ring,
-        0.17,
-        [WICKET_D, DOOR_D + 0.075],
-        0.27,
-        23,
-    );
+    voussoirs(m, w, &ring, 0.17, [WICKET_D, DOOR_D + 0.06], 0.27, 23);
     for side in [-1., 1.] {
         let u = beside(WICKET.u, side, [WICKET.half, WICKET.half + 0.17]);
-        let m = &mut b.ashlar;
-        cheek(
-            m,
-            w,
-            WICKET.u + side * WICKET.half,
-            [SOIL, WICKET.spring],
-            [WICKET_D, DOOR_D + 0.06],
-            -side,
-        );
-        panel(m, w, u, [SOIL, WICKET.spring], DOOR_D + 0.06, 0.5);
+        let edge = WICKET.u + side * WICKET.half;
+        let mut y = SOIL;
+        let mut i = 0;
+        while y < WICKET.spring - 0.02 {
+            let high = (0.33 + 0.09 * chance(24, i)).min(WICKET.spring - y);
+            stone(m, w, u, [y, y + high], [WICKET_D, DOOR_D + 0.05], 24 + i);
+            y += high;
+            i += 1;
+        }
+        cheek(m, w, edge, [SOIL, WICKET.spring], [WICKET_D, DOOR_D], -side);
     }
     b.rubble.shift = vec2(0.13, 0.71);
-    sealed(&mut b.rubble, w, &WICKET, SOIL, WICKET_D, 0.5);
+    sealed(&mut b.rubble, w, &WICKET, SOIL, WICKET_D, 0.36);
+}
+
+/// Long and short stones at a corner, worn round. The wall ends at `u[0]`, and the long
+/// ones reach in to `u[1]`.
+fn corner(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, seed: usize) {
+    let at = u[0];
+    let side = (u[0] - u[1]).signum();
+    let mut low = y[0];
+    let mut i = 0;
+    while low < y[1] - 0.1 {
+        let high = (0.285 + 0.04 * chance(seed, i)).min(y[1] - low);
+        let long = (u[0] - u[1]).abs() * if i % 2 == 0 { 0.9 } else { 0.5 };
+        let long = long * (1. + 0.1 * chance(seed + 2, i));
+        let out = d[1] + 0.006 * chance(seed + 1, i);
+        // The corner of each has worn away by its own measure, and some have broken.
+        let worn = 0.018 + 0.016 * chance(seed + 3, i);
+        let broken = if chance(seed + 4, i) > 0.72 { 0.07 } else { 0. };
+        let edge = at - side * worn;
+        let points = [
+            vec2(at - side * long, low),
+            vec2(edge - side * broken, low),
+            vec2(edge, low + high),
+            vec2(at - side * long, low + high),
+        ];
+        // The mortar beside it and under it, and the stone.
+        let brush = m.mesh.brush;
+        m.mesh.brush = brush.map(|c| c * 0.5);
+        let end = at - side * (long + 0.008);
+        let joint = [
+            vec2(end, low - 0.005),
+            vec2(edge, low - 0.005),
+            vec2(edge, low + high),
+            vec2(end, low + high),
+        ];
+        m.flat(w, joint, d[1] - 0.008);
+        m.mesh.brush = brush;
+        dressed(m, w, points, [d[0], out], seed + i);
+        low += high;
+        i += 1;
+    }
 }
 
 /// The ashlar that carries the squint and the cross. It hides one leg of the great arch
@@ -286,40 +295,19 @@ fn last_wall(b: &mut Works, w: &Wall) {
     m.shift = vec2(0.37, 0.58);
     let part = 9.66;
     let first = m.mesh.positions.len();
-    walled(
-        m,
-        w,
-        [[LAST[0], part], [SOIL, SOIL], [0.45, 0.6]],
-        0.,
-        &square(LOFT[0], LOFT[1]),
-        |_| LAST_TOP,
-    );
-    walled(
-        m,
-        w,
-        [[part, LAST[1]], [SOIL, SOIL], [0.45, 0.6]],
-        0.,
-        &square(SQUINT[0], SQUINT[1]),
-        |_| LAST_TOP,
-    );
+    let size = |u: Span| [u, [SOIL, SOIL], [0.45, 0.6]];
+    let hole = square(LOFT[0], LOFT[1]);
+    walled(m, w, size([LAST[0], part]), 0., &hole, |_| LAST_TOP);
+    let hole = square(SQUINT[0], SQUINT[1]);
+    walled(m, w, size([part, LAST[1] - 0.04]), 0., &hole, |_| LAST_TOP);
     shade(m, w, first, |p| {
-        0.80 + 0.20 * ((p.y + 0.1) / 1.2).clamp(0., 1.)
+        0.84 + 0.16 * ((p.y + 0.1) / 1.2).clamp(0., 1.)
     });
     m.shift = Vec2::ZERO;
     cheek(m, w, LAST[0], [SOIL, LAST_TOP], [GREAT_D, 0.], -1.);
     torn(m, w, LAST, LAST_TOP, [GREAT_D, 0.01], 31);
-    // The corner towards the shed, in stones no larger than the others and worn round.
-    let mut y = SOIL;
-    let mut i = 0;
-    while y < LAST_TOP - 0.1 {
-        let high = 0.235 + 0.035 * chance(77, i);
-        let long = if i % 2 == 0 { 0.43 } else { 0.25 } + 0.05 * chance(79, i);
-        let out = 0.006 + 0.005 * chance(78, i);
-        let u = [LAST[1] - long, LAST[1] + 0.012];
-        stone(m, w, u, [y, y + high], [SHED_D, out], 80 + i);
-        y += high;
-        i += 1;
-    }
+    let u = [LAST[1], LAST[1] - 0.6];
+    corner(m, w, u, [SOIL, LAST_TOP], [SHED_D, 0.010], 77);
     // The window of the loft. The boards in it are as black as what is behind them.
     let [u, y] = LOFT;
     m.brush([0.5, 0.49, 0.47]);
@@ -329,33 +317,19 @@ fn last_wall(b: &mut Works, w: &Wall) {
     shelf(m, w, u, y[1], [-0.36, 0.], -1.);
     shelf(m, w, u, y[0], [-0.36, 0.], 1.);
     m.brush(ARCH);
-    stone(
-        m,
-        w,
-        [u[0] - 0.13, u[1] + 0.15],
-        [y[0] - 0.13, y[0]],
-        [-0.1, 0.09],
-        8,
-    );
-    stone(
-        m,
-        w,
-        [u[0] - 0.16, u[1] + 0.12],
-        [y[1], y[1] + 0.27],
-        [-0.1, 0.02],
-        9,
-    );
+    let sill = [y[0] - 0.13, y[0]];
+    stone(m, w, [u[0] - 0.13, u[1] + 0.15], sill, [-0.1, 0.08], 8);
+    let head = [y[1], y[1] + 0.27];
+    stone(m, w, [u[0] - 0.16, u[1] + 0.12], head, [-0.1, 0.008], 9);
     let m = &mut b.wood;
     m.brush([0.22, 0.22, 0.22]);
     panel(m, w, u, y, -0.36, 1.);
     m.brush(TARRED);
     for i in 0..3 {
-        let x = u[0] + 0.1 + 0.21 * i as f32;
-        let (low, high) = (
-            w.at(x, y[0], -0.24),
-            w.at(x + 0.03, y[1] - 0.1 * i as f32, -0.24),
-        );
-        beam(m, [low, high], [0.07, 0.014], w.out, 50 + i);
+        let x = u[0] + 0.1 + 0.24 * i as f32;
+        let low = w.at(x, y[0], -0.24);
+        let high = w.at(x + 0.03, y[1] - 0.1 * i as f32, -0.24);
+        beam(m, [low, high], [0.08, 0.014], w.out, 50 + i);
     }
 }
 
@@ -386,58 +360,65 @@ fn squint(b: &mut Works, w: &Wall) {
             let j = (i + 1) % 4;
             let inward = [w.up, -w.along, -w.up, w.along][i];
             let long = near[i].distance(near[j]);
+            let deep = near[i].distance(far[i]);
+            // The joints of the wall go on into it.
+            let from = vec2(0.7 * i as f32, 0.3);
             m.face(
                 [near[i], near[j], far[j], far[i]],
                 inward,
                 [
-                    vec2(0.9, 1.95),
-                    vec2(0.9 + long * 0.6, 1.95),
-                    vec2(0.9 + long * 0.6, 2.1),
-                    vec2(0.9, 2.1),
+                    from,
+                    from + vec2(long, 0.),
+                    from + vec2(long, deep),
+                    from + vec2(0., deep),
                 ],
             );
         }
     }
-    // One long stone over it, and a longer one over that.
+    // Long cracked stones over it, in the face of the wall.
     let [u, y] = SQUINT;
     let m = &mut b.ashlar;
-    m.brush(ARCH);
-    stone(
-        m,
-        w,
-        [u[0] - 0.12, u[1] + 0.16],
-        [y[1], y[1] + 0.15],
-        [-0.05, 0.02],
-        1,
-    );
-    m.brush([1.04, 1.03, 1.]);
-    stone(
-        m,
-        w,
-        [u[0] - 0.24, u[0] + 0.45],
-        [y[1] + 0.156, y[1] + 0.41],
-        [-0.05, 0.012],
-        2,
-    );
-    stone(
-        m,
-        w,
-        [u[0] + 0.456, u[1] + 0.22],
-        [y[1] + 0.156, y[1] + 0.40],
-        [-0.05, 0.016],
-        4,
-    );
+    m.brush([1.04, 1.03, 1.01]);
+    let [low, middle, high] = [y[1] + 0.008, y[1] + 0.165, y[1] + 0.35];
+    for (i, [a, z, foot, head, dip]) in [
+        [u[0] - 0.14, u[0] + 0.395, low, middle, 0.010],
+        [u[0] + 0.41, u[1] + 0.17, low, middle - 0.004, -0.006],
+        [u[0] - 0.28, u[0] + 0.29, middle + 0.014, high, -0.008],
+        [
+            u[0] + 0.305,
+            u[1] + 0.05,
+            middle + 0.012,
+            high - 0.012,
+            0.012,
+        ],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let corners = [
+            vec2(a, foot),
+            vec2(z, foot + dip * 0.4),
+            vec2(z - 0.004, head + dip),
+            vec2(a + 0.003, head),
+        ];
+        bedded(
+            m,
+            w,
+            corners,
+            0.,
+            0.006 + 0.002 * (i % 2) as f32,
+            [1, 6, 3, 9][i],
+        );
+    }
     worn_shelf(m, w);
     let m = &mut b.iron;
     m.brush([2.4, 1.9, 1.5]);
     let [u, y] = THROAT;
-    for i in 0..3 {
-        let x = u[0] + (u[1] - u[0]) * (i as f32 + 1.) / 4.;
-        let ends = [
-            w.at(x, y[0] - 0.02, GRILLE_D),
-            w.at(x, y[1] + 0.02, GRILLE_D),
-        ];
-        beam(m, ends, [0.010, 0.010], w.out, i);
+    for i in 0..5 {
+        let x = u[0] + (u[1] - u[0]) * (i as f32 + 1.) / 6.;
+        let foot = w.at(x, y[0] - 0.02, GRILLE_D);
+        let head = w.at(x + 0.004 * chance(6, i), y[1] + 0.02, GRILLE_D);
+        beam(m, [foot, head], [0.007, 0.007], w.out, i);
     }
     for i in 0..2 {
         let at = y[0] + (y[1] - y[0]) * (i as f32 + 1.) / 3.;
@@ -445,58 +426,64 @@ fn squint(b: &mut Works, w: &Wall) {
             w.at(u[0] - 0.02, at, GRILLE_D + 0.012),
             w.at(u[1] + 0.02, at, GRILLE_D + 0.012),
         ];
-        beam(m, ends, [0.0085, 0.0085], w.out, 4 + i);
+        beam(m, ends, [0.006, 0.006], w.out, 4 + i);
     }
 }
 
-/// Elbows and bowls have worn a hollow in the shelf.
+/// Elbows and bowls have worn a hollow in the shelf. It is one stone of the wall that was
+/// left a hand further out.
 fn worn_shelf(m: &mut Carving, w: &Wall) {
-    const PARTS: usize = 12;
+    const PARTS: usize = 14;
+    const EDGE: usize = 8;
     let [u, y, d] = SHELF;
-    let bed = vec2(0.80, 5.25);
-    m.brush([1.34, 1.32, 1.26]);
+    m.brush([1.16, 1.15, 1.11]);
+    let shift = m.shift;
+    m.shift = Vec2::ZERO;
+    let bed = vec2(1.83, 4.27);
     let at = |i: usize, k: usize| {
         let s = i as f32 / PARTS as f32;
         let x = (s - 0.5) / 0.27;
-        let dip = 0.034 * (-x * x).exp();
+        let dip = (-x * x).exp();
         // From the wall over the hollow, round the edge and in under it.
-        let [out, high] = [
-            [0., 1.],
-            [0.5, 1.02 - 6. * dip],
-            [0.90, 0.97 - 9. * dip],
-            [1., 0.82 - 7. * dip],
-            [0.94, 0.25],
-            [0.55, 0.],
-            [0., 0.],
+        let [out, high, low] = [
+            [0., 1., 0.10],
+            [0.55, 1., 0.24],
+            [0.86, 0.95, 0.27],
+            [0.97, 0.80, 0.22],
+            [1., 0.56, 0.10],
+            [0.97, 0.28, 0.02],
+            [0.86, 0.08, 0.],
+            [0.55, 0., 0.],
+            [0., 0., 0.],
         ][k];
-        let deep = d[1] - 0.25 * dip + 0.006 * chance(5, i);
+        let deep = d[1] - 0.010 * dip + 0.004 * chance(5, i);
+        let high = high - low * dip + 0.02 * chance(8 + k, i);
         w.at(
             u[0] + (u[1] - u[0]) * s,
             y[0] + (y[1] - y[0]) * high,
             d[0] + (deep - d[0]) * out,
         )
     };
+    let normal = |i: usize, k: usize| {
+        let (a, z) = (i.max(1) - 1, (i + 1).min(PARTS));
+        let (e, f) = (k.max(1) - 1, (k + 1).min(EDGE));
+        let n = (at(z, k) - at(a, k)).cross(at(i, f) - at(i, e));
+        let out = w.out + w.up * (1. - k as f32 / 4.);
+        let n = if n.dot(out) < 0. { -n } else { n };
+        n.normalize_or(w.out)
+    };
     for i in 0..PARTS {
-        for k in 0..6 {
-            let corners = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
-            let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
-            let out = if k < 3 { w.out + w.up } else { w.out - w.up };
-            let normal = if normal.dot(out) < 0. {
-                -normal
-            } else {
-                normal
-            };
-            let uv =
-                |i: usize, k: usize| bed + vec2(0.055 * i as f32 - 0.33, 0.045 * k as f32 - 0.13);
-            m.face(
-                corners,
-                normal,
-                [uv(i, k), uv(i + 1, k), uv(i + 1, k + 1), uv(i, k + 1)],
+        for k in 0..EDGE {
+            let knots = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)];
+            m.smooth(
+                knots.map(|(i, k)| at(i, k)),
+                knots.map(|(i, k)| normal(i, k)),
+                knots.map(|(i, k)| bed + vec2(0.04 * i as f32 - 0.28, 0.028 * k as f32 - 0.11)),
             );
         }
     }
     for (i, side) in [(0, -1.), (PARTS, 1.)] {
-        for k in 1..5 {
+        for k in 1..EDGE {
             m.face(
                 [at(i, 0), at(i, k), at(i, k + 1)],
                 w.along * side,
@@ -504,18 +491,7 @@ fn worn_shelf(m: &mut Carving, w: &Wall) {
             );
         }
     }
-    // Two small corbels carry it.
-    m.brush(OLD);
-    for x in [u[0] + 0.14, u[1] - 0.14] {
-        stone(
-            m,
-            w,
-            [x - 0.06, x + 0.06],
-            [y[0] - 0.13, y[0]],
-            [-0.05, 0.075],
-            7,
-        );
-    }
+    m.shift = shift;
 }
 
 /// Four walls that only the candle lights, a board for it to stand on and nothing else to
@@ -532,84 +508,77 @@ fn room(b: &mut Works, w: &Wall) {
     // The inside of the front wall, round the squint.
     let back = Wall::new(w.at(0., 0., d[1]), -w.out);
     let hole = square([-10.72, -9.92], [1.26, 1.95]);
-    let foot = [y[0], y[0]];
-    walled(
-        m,
-        &back,
-        [[-u[1], -u[0]], foot, [1.3, 1.3]],
-        0.,
-        &hole,
-        |_| y[1],
-    );
+    let size = [[-u[1], -u[0]], [y[0], y[0]], [1.3, 1.3]];
+    walled(m, &back, size, 0., &hole, |_| y[1]);
     let [x, high, deep] = CANDLE;
-    let at = w.at(x, high - 0.165, deep);
-    lathe(
-        m,
-        at,
-        &[
-            [0.05, 0.],
-            [0.055, 0.02],
-            [0.016, 0.03],
-            [0.015, 0.16],
-            [0., 0.165],
-        ],
-        8,
-    );
+    let stick = [
+        [0.05, 0.],
+        [0.055, 0.02],
+        [0.016, 0.03],
+        [0.015, 0.16],
+        [0., 0.165],
+    ];
+    lathe(m, w.at(x, high - 0.165, deep), &stick, 8);
     let m = &mut b.wood;
     m.brush([0.35, 0.33, 0.3]);
-    let from = w.at(u[0], high - 0.19, deep);
-    beam(
-        m,
-        [from, w.at(x + 0.15, high - 0.19, deep)],
-        [0.10, 0.018],
-        w.up,
-        9,
-    );
+    let ends = [
+        w.at(u[0], high - 0.19, deep),
+        w.at(x + 0.15, high - 0.19, deep),
+    ];
+    beam(m, ends, [0.10, 0.018], w.up, 9);
 }
 
-/// Wrought iron, let into the wall over the squint.
+/// Wrought iron, let into the wall over the squint. The smith drew every arm to a point,
+/// and none of them straight.
 fn cross(b: &mut Works, w: &Wall) {
-    const FOOT: Vec2 = vec2(10.30, 2.42);
-    const HEAD: Vec2 = vec2(10.22, 3.84);
+    const FOOT: Vec2 = vec2(10.32, 2.42);
+    const HEAD: Vec2 = vec2(10.24, 3.82);
     let m = &mut b.iron;
-    m.brush([1.7, 1.35, 1.1]);
+    m.brush([1.9, 1.5, 1.2]);
     let knot = FOOT.lerp(HEAD, 0.66);
     let across = (HEAD - FOOT).perp().normalize();
     let arms = [
-        (FOOT, knot, [0.006, 0.026]),
-        (HEAD, knot, [0.017, 0.030]),
-        (knot + across * 0.27, knot, [0.014, 0.024]),
-        (knot - across * 0.25 + vec2(0., 0.02), knot, [0.009, 0.024]),
+        (FOOT, [0.007, 0.034]),
+        (HEAD, [0.012, 0.034]),
+        (knot + across * 0.27 + vec2(0., 0.022), [0.013, 0.029]),
+        (knot - across * 0.25 - vec2(0., 0.004), [0.008, 0.029]),
     ];
-    for (tip, root, half) in arms {
-        let side = (root - tip).perp().normalize();
-        let root = root + (root - tip).normalize() * 0.024;
-        let at = |p: Vec2, r: f32, d: f32| w.at(p.x + side.x * r, p.y + side.y * r, d);
-        let edge = |r: f32| (at(tip, half[0] * r, 0.028), at(root, half[1] * r, 0.028));
-        let foot = |r: f32| (at(tip, half[0] * r, -0.01), at(root, half[1] * r, -0.01));
-        let ridge = (at(tip, 0., 0.043), at(root, 0., 0.05));
-        for r in [-1., 1.] {
-            let away = w.along * side.x * r + w.up * side.y * r;
-            let ((a, b), (c, d)) = (edge(r), foot(r));
-            m.face(
-                [a, b, ridge.1, ridge.0],
-                w.out + away * 0.5,
-                [Vec2::ZERO; 4],
-            );
-            m.face([a, b, d, c], away, [Vec2::ZERO; 4]);
+    for (arm, (tip, half)) in arms.into_iter().enumerate() {
+        const PARTS: usize = 6;
+        let side = (knot - tip).perp().normalize();
+        let end = knot + (knot - tip).normalize() * 0.03;
+        let at = |k: usize, r: f32, d: f32| {
+            let s = k as f32 / PARTS as f32;
+            let hand = if k == 0 { 0. } else { 0.0045 };
+            let middle = tip.lerp(end, s) + side * (hand * chance(90 + arm, k));
+            let wide = half[0] + (half[1] - half[0]) * s.sqrt() + hand * chance(95 + arm, k);
+            let p = middle + side * (r * wide);
+            w.at(p.x, p.y, d)
+        };
+        for k in 0..PARTS {
+            for r in [-1., 1.] {
+                let away = (w.along * side.x + w.up * side.y) * r;
+                let edge = [at(k, r, 0.026), at(k + 1, r, 0.026)];
+                let ridge = [at(k, 0.15, 0.044), at(k + 1, 0.15, 0.047)];
+                let foot = [at(k, r, -0.01), at(k + 1, r, -0.01)];
+                let face = [edge[0], edge[1], ridge[1], ridge[0]];
+                m.face(face, w.out + away * 0.5, [Vec2::ZERO; 4]);
+                let flank = [edge[0], edge[1], foot[1], foot[0]];
+                m.face(flank, away, [Vec2::ZERO; 4]);
+            }
         }
     }
-    // Rust has run down from it.
     for p in [
         knot + across * 0.2,
-        knot - across * 0.18,
-        FOOT + vec2(0.0, 0.15),
+        knot - across * 0.17,
+        FOOT + vec2(0.0, 0.2),
+        HEAD - vec2(0., 0.16),
     ] {
         let nail = w.at(p.x, p.y, 0.05);
         beam(
             m,
-            [nail - w.out * 0.05, nail + w.out * 0.012],
-            [0.016, 0.016],
+            [nail - w.out * 0.05, nail + w.out * 0.010],
+            [0.017, 0.016],
             w.up,
             3,
         );
@@ -621,55 +590,76 @@ fn low_wall(b: &mut Works, w: &Wall) {
     const GATE: Arch = Arch {
         u: 1.46,
         half: 1.08,
-        spring: 2.3,
-        rise: 1.65,
+        spring: 2.05,
+        rise: 1.5,
     };
+    const GATE_D: f32 = -0.24;
     let m = &mut b.ashlar;
-    m.brush([0.94, 0.92, 0.88]);
+    m.brush([0.97, 0.95, 0.91]);
     m.shift = vec2(0.71, 0.21);
     let first = m.mesh.positions.len();
     let hole = below(&GATE.curve(0., 9), SOIL);
-    walled(m, w, [LOW, [SOIL, SOIL], [0.6, 0.6]], WING_D, &hole, |_| {
-        STOREY[0]
-    });
+    // The corner is all of its own stones.
+    let u = [LOW[0] + 0.05, LOW[1]];
+    let size = [u, [SOIL, SOIL], [0.6, 0.6]];
+    walled(m, w, size, WING_D, &hole, |_| STOREY[0]);
     shade(m, w, first, |p| {
         0.55 + 0.45 * ((STOREY[0] - p.y) / 1.2).clamp(0., 1.)
     });
     m.shift = Vec2::ZERO;
     m.brush(ARCH);
-    voussoirs(m, w, &GATE.curve(0., 10), 0.19, [-0.34, 0.02], 0.27, 5);
+    voussoirs(m, w, &GATE.curve(0., 10), 0.19, [GATE_D, 0.015], 0.27, 5);
     for side in [-1., 1.] {
         let u = GATE.u + side * GATE.half;
-        cheek(m, w, u, [SOIL, GATE.spring], [-0.34, WING_D], -side);
-        moulding(
+        cheek(m, w, u, [SOIL, GATE.spring], [GATE_D, WING_D], -side);
+        let u = beside(GATE.u, side, [GATE.half - 0.03, GATE.half + 0.22]);
+        stone(
             m,
             w,
-            beside(GATE.u, side, [GATE.half - 0.03, GATE.half + 0.24]),
-            [2.19, 2.35],
-            WING_D,
-            0.08,
-            STRING,
+            u,
+            [GATE.spring - 0.15, GATE.spring + 0.01],
+            [GATE_D, 0.045],
+            7,
         );
     }
+    // The arch leaves little room beside it.
+    let u = [LOW[0], LOW[0] + 0.37];
+    let y = [SOIL, STOREY[0]];
+    corner(m, w, u, y, [-0.5, WING_D + 0.012], 57);
     b.rubble.brush(FILL);
     b.rubble.shift = vec2(0.52, 0.05);
-    sealed(&mut b.rubble, w, &GATE, SOIL, -0.34, 0.5);
-    // Old planks somebody has leaned there.
+    sealed(&mut b.rubble, w, &GATE, SOIL, GATE_D, 0.36);
+    // Rotten planks somebody has leaned there, one of them as broad as a door.
     let m = &mut b.wood;
-    m.brush([1.35, 1.55, 1.35]);
-    for (i, [foot, head, tall]) in [
-        [2.72, 2.96, 2.05],
-        [2.94, 3.08, 1.82],
-        [3.16, 3.21, 2.2],
-        [3.34, 3.30, 1.6],
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let out = 0.23 - 0.02 * i as f32;
-        let ends = [w.at(foot, -0.2, out), w.at(head, tall, 0.05)];
-        beam(m, ends, [0.1, 0.022], w.out, 60 + i);
+    let planks = [
+        [2.66, 2.86, 1.95, 0.085, 0.23],
+        [2.98, 3.02, 2.12, 0.165, 0.20],
+        [3.24, 3.10, 1.72, 0.07, 0.235],
+        [3.42, 3.36, 1.5, 0.09, 0.17],
+    ];
+    for (i, [foot, head, tall, half, out]) in planks.into_iter().enumerate() {
+        let green = if i == 1 { 1.2 } else { 1. };
+        m.brush([1.7, 2.0 * green, 1.95]);
+        let ends = [w.at(foot, -0.2, out), w.at(head, tall, 0.045)];
+        beam(m, ends, [half, 0.019], w.out, 60 + i);
     }
+    // The roof of boards over the arch, on a ledge of stone.
+    let m = &mut b.wood;
+    m.brush([1.5, 1.65, 1.8]);
+    for i in 0..9 {
+        let x = LOW[0] - 0.12 + 0.35 * i as f32;
+        let slip = 0.03 * chance(66, i);
+        let ends = [
+            w.at(x + 0.16, PENTICE[1] + 0.02, -0.03),
+            w.at(x + 0.16, PENTICE[0] + slip, 0.30 + slip),
+        ];
+        beam(m, ends, [0.168, 0.013], w.up + w.out * 0.7, 66 + i);
+    }
+    let ends = [
+        w.at(LOW[0] - 0.1, PENTICE[0] - 0.03, 0.2),
+        w.at(LOW[1], PENTICE[0] - 0.05, 0.2),
+    ];
+    beam(m, ends, [0.05, 0.045], w.out, 65);
 }
 
 /// The low shed on the other side of the corner, of field stones, and what props it.
@@ -685,72 +675,83 @@ fn shed(b: &mut Works, w: &Wall) {
     m.shift = vec2(0.05, 0.33);
     let hole = below(&HATCH.curve(0., 8), SOIL);
     let first = m.mesh.positions.len();
-    walled(
-        m,
-        w,
-        [SHED, [SOIL, SOIL], [0.6, 0.6]],
-        SHED_D,
-        &hole,
-        |_| SHED_EAVES + 0.25,
-    );
+    let size = [SHED, [SOIL, SOIL], [0.6, 0.6]];
+    walled(m, w, size, SHED_D, &hole, |_| SHED_EAVES + 0.25);
     shade(m, w, first, |p| {
         let corner = ((p.x - SHED[0]) / 1.2).clamp(0., 1.);
         let roof = ((SHED_EAVES + 0.2 - p.y) / 1.2).clamp(0., 1.);
-        (0.5 + 0.5 * corner) * (0.45 + 0.55 * roof)
+        (0.6 + 0.4 * corner) * (0.5 + 0.5 * roof)
     });
-    sealed(m, w, &HATCH, SOIL, SHED_D - 0.2, 0.5);
+    sealed(m, w, &HATCH, SOIL, SHED_D - 0.16, 0.4);
     let m = &mut b.ashlar;
-    m.brush([0.9, 0.9, 0.9]);
-    voussoirs(
+    m.brush([0.88, 0.88, 0.87]);
+    let deep = [SHED_D - 0.16, SHED_D + 0.04];
+    voussoirs(m, w, &HATCH.curve(0., 9), 0.2, deep, 0.28, 41);
+    for side in [-1., 1.] {
+        let u = beside(HATCH.u, side, [HATCH.half, HATCH.half + 0.2]);
+        let mut y = SOIL;
+        let mut i = 0;
+        while y < HATCH.spring - 0.02 {
+            let high = (0.34 + 0.08 * chance(44, i)).min(HATCH.spring - y);
+            stone(m, w, u, [y, y + high], [deep[0], deep[1] - 0.01], 44 + i);
+            y += high;
+            i += 1;
+        }
+    }
+    // The end of the last wall, and a buttress built against it. It is wetter there.
+    cheek(
         m,
         w,
-        &HATCH.curve(0., 9),
-        0.2,
-        [SHED_D - 0.2, SHED_D + 0.05],
-        0.28,
-        41,
+        SHED[0] - 0.05,
+        [SOIL, EAVES],
+        [SHED_D - 0.1, WING_D],
+        1.,
     );
-    for side in [-1., 1.] {
-        cheek(
-            m,
-            w,
-            HATCH.u + side * HATCH.half,
-            [SOIL, HATCH.spring],
-            [SHED_D - 0.2, SHED_D],
-            -side,
-        );
-    }
-    // The end of the last wall, and a buttress built against it.
-    cheek(m, w, SHED[0], [SOIL, EAVES], [SHED_D - 0.1, WING_D], 1.);
-    m.brush([0.94, 0.93, 0.90]);
+    m.brush([0.84, 0.84, 0.82]);
     m.shift = vec2(0.27, 0.61);
-    let u = [SHED[0], SHED[0] + 0.78];
-    panel(m, w, u, [SOIL, 3.], -0.1, 0.5);
-    cheek(m, w, u[1], [SOIL, 3.], [SHED_D, -0.1], 1.);
-    slope(m, w, u, [3., 3.5], [SHED_D, -0.05], SHED_D);
+    let u = [SHED[0] - 0.05, SHED[0] + 0.78];
+    panel(m, w, u, [SOIL, 3.1], -0.1, 0.5);
+    cheek(m, w, u[1], [SOIL, 3.1], [SHED_D, -0.1], 1.);
     m.shift = Vec2::ZERO;
-    // Boulders at the foot of the corner.
-    m.brush([0.72, 0.72, 0.70]);
-    for (i, [u, wide, high, out]) in [
-        [11.52, 0.42, 0.33, 0.13],
-        [11.95, 0.5, 0.46, 0.06],
-        [12.45, 0.4, 0.3, 0.02],
+    corner(m, w, [u[1], u[1] - 0.6], [SOIL, 3.], [SHED_D, -0.09], 87);
+    // Two heavy slabs keep the rain off it. The upper one has slid.
+    m.brush([0.60, 0.59, 0.50]);
+    let plate = |[a, z]: Span, [low, high]: Span, [out, back]: Span| {
+        [
+            w.at(a, low, out),
+            w.at(z, low + 0.02, out + 0.015),
+            w.at(z, high, back),
+            w.at(a, high - 0.02, back),
+        ]
+    };
+    slab(
+        m,
+        plate([u[0], u[1] + 0.06], [3.12, 3.42], [0.0, -0.3]),
+        0.11,
+        5,
+    );
+    slab(
+        m,
+        plate([u[0], u[1] - 0.05], [3.36, 3.74], [-0.14, -0.46]),
+        0.10,
+        8,
+    );
+    // Field stones at the foot of the corner, half sunk.
+    m.brush([0.52, 0.51, 0.47]);
+    for (i, [u, d, wide, high, deep]) in [
+        [11.42, 0.03, 0.22, 0.24, 0.12],
+        [11.70, 0.00, 0.26, 0.40, 0.16],
+        [11.98, -0.02, 0.21, 0.27, 0.17],
+        [11.62, 0.05, 0.14, 0.52, 0.08],
+        [12.26, -0.05, 0.24, 0.33, 0.18],
+        [12.52, -0.12, 0.17, 0.20, 0.2],
+        [12.10, 0.06, 0.15, 0.15, 0.12],
+        [12.78, -0.24, 0.20, 0.24, 0.17],
     ]
     .into_iter()
     .enumerate()
     {
-        dressed(
-            m,
-            w,
-            [
-                vec2(u - wide * 0.55, SOIL),
-                vec2(u + wide * 0.6, SOIL),
-                vec2(u + wide * 0.36, high),
-                vec2(u - wide * 0.3, high * 0.9),
-            ],
-            [SHED_D, out],
-            20 + i,
-        );
+        boulder(m, w, w.at(u, 0.02, d), Vec3::new(wide, high, deep), 20 + i);
     }
     shores(b, w);
 }
@@ -761,216 +762,180 @@ fn shores(b: &mut Works, w: &Wall) {
     let m = &mut b.wood;
     // From the corner.
     let at = |u: f32, y: f32, d: f32| w.at(SHED[0] + u, y, d);
-    m.brush(WEATHERED);
-    let mut lay = |ends: [Vec3; 2], half: Span, face: Vec3, seed: usize| {
-        beam(m, ends, half, face, seed);
-    };
     let out = w.out;
-    lay(
-        [at(-0.36, 1.24, 0.12), at(3.35, 3.1, 0.05)],
-        [0.14, 0.09],
-        out,
-        1,
-    );
-    lay(
-        [at(0.0, -0.4, 0.11), at(-0.03, 1.22, 0.11)],
-        [0.115, 0.095],
-        out,
+    m.brush(WEATHERED);
+    let shore = [at(-0.36, 1.27, 0.12), at(3.35, 3.1, 0.05)];
+    beam(m, shore, [0.105, 0.09], out, 1);
+    // Its end is split, and a long shake runs up it.
+    let way = (shore[1] - shore[0]).normalize();
+    let across = way.cross(out).normalize();
+    for (i, [from, long, aside]) in [
+        [-0.09, 0.5, 0.062],
+        [-0.05, 0.42, -0.05],
+        [0.02, 0.3, 0.005],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let foot = shore[0] + way * from + across * aside;
+        beam(m, [foot, foot + way * long], [0.034, 0.085], out, 5 + i);
+    }
+    m.brush([0.35, 0.36, 0.38]);
+    for (i, [from, long, aside]) in [[0.35, 1.5, 0.02], [1.3, 1.7, -0.035], [2.5, 1.2, 0.03]]
+        .into_iter()
+        .enumerate()
+    {
+        let foot = shore[0] + way * from + across * aside + out * 0.0935;
+        let bend = across * (0.02 * chance(7, i));
+        beam(
+            m,
+            [foot, foot + way * long + bend],
+            [0.006, 0.002],
+            out,
+            8 + i,
+        );
+    }
+    m.brush(WEATHERED);
+    trunk(
+        m,
+        [at(0.02, -0.4, 0.08), at(-0.04, 1.32, 0.09)],
+        [0.14, 0.115],
         2,
     );
-    lay(
-        [at(-0.22, 1.25, 0.11), at(0.2, 1.27, 0.11)],
-        [0.10, 0.045],
-        w.up,
-        3,
-    );
     for (i, u) in [1.5, 3.1, 5.6].into_iter().enumerate() {
-        let lean = 0.05 * chance(12, i);
-        let ends = [at(u, -0.4, -0.12), at(u + lean, SHED_EAVES - 0.25, -0.18)];
-        lay(ends, [0.09, 0.085], out, 10 + i);
+        let lean = 0.07 * chance(12, i);
+        let ends = [at(u, -0.4, -0.14), at(u + lean, SHED_EAVES - 0.2, -0.18)];
+        trunk(m, ends, [0.11, 0.085], 10 + i);
     }
     let plate = [
-        at(0.1, SHED_EAVES - 0.16, -0.18),
-        at(7.15, SHED_EAVES - 0.2, -0.18),
+        at(0.1, SHED_EAVES - 0.12, -0.18),
+        at(7.15, SHED_EAVES - 0.16, -0.18),
     ];
-    lay(plate, [0.10, 0.09], out, 14);
-    lay(
-        [at(0.8, 2.95, -0.05), at(3.9, 2.86, -0.04)],
-        [0.075, 0.05],
-        out,
-        15,
-    );
-    lay(
-        [at(7., -0.3, 0.06), at(5.6, 2.9, -0.06)],
-        [0.10, 0.08],
+    beam(m, plate, [0.09, 0.09], out, 14);
+    let rail = [at(0.8, 2.95, -0.05), at(3.9, 2.86, -0.04)];
+    beam(m, rail, [0.07, 0.045], out, 15);
+    beam(
+        m,
+        [at(7., -0.3, 0.05), at(5.6, 2.9, -0.06)],
+        [0.085, 0.07],
         out,
         16,
     );
-    let strut = [at(2.25, SHED_EAVES - 0.3, -0.16), at(1.55, 3.1, -0.14)];
-    lay(strut, [0.06, 0.05], out, 17);
+    let strut = [at(2.25, SHED_EAVES - 0.25, -0.16), at(1.55, 3.1, -0.14)];
+    beam(m, strut, [0.055, 0.045], out, 17);
 }
 
-/// A timbered storey over the low wall: posts, rails and lime, on brackets over the lane.
-/// Its one window is boarded up.
+/// How high the timbered storey is. It is lower at its west end, for its roof leans on the
+/// wing.
+fn storey_top(u: f32) -> f32 {
+    STOREY[1] + 0.30 * (u - LOW[0])
+}
+
+/// A timbered storey over the low wall: close posts, rails and grey lime, on crooked
+/// brackets over the lane. Its one window is boarded up.
 fn storey(b: &mut Works, w: &Wall, west: &Wall) {
-    let [y0, y1] = STOREY;
+    let y0 = STOREY[0];
     let u = [LOW[0] - JETTY, LOW[1]];
-    // Lower at its west end: the roof leans on the wing.
-    let top = |u: f32| y1 + 0.35 * (u - LOW[0]);
+    let end = storey_top(u[0]);
     let m = &mut b.plaster;
-    m.brush([0.80, 0.77, 0.71]);
+    m.brush([0.66, 0.65, 0.61]);
     let first = m.mesh.positions.len();
-    walled(m, w, [u, [y0, y0], [0.8, 0.8]], JETTY, &[], top);
+    let size = [u, [y0, y0], [0.8, 0.5]];
+    walled(m, w, size, JETTY, &[], storey_top);
     // The end wall is seen from the west. It stands out as far.
     let deep = [2., 8. + JETTY];
-    panel(m, west, deep, [y0, top(u[0])], JETTY, 0.9);
+    panel(m, west, deep, [y0, end], JETTY, 0.6);
+    // Black under the eaves and under every rail.
+    let rail = y0 + 1.34;
     shade(m, w, first, |p| {
-        0.62 + 0.38 * ((top(p.x.clamp(u[0], u[1])) - p.y) / 1.).clamp(0., 1.)
+        let top = storey_top(p.x.clamp(u[0], u[1]));
+        let under = |y: f32| ((y - p.y) / 0.9).clamp(0., 1.);
+        let low = if p.y < rail { under(rail) } else { 1. };
+        (0.6 + 0.4 * under(top)) * (0.8 + 0.2 * low)
     });
     m.brush([0.3, 0.29, 0.27]);
     shelf(m, w, u, y0, [-6., JETTY], -1.);
+    timbers(b, w, [u, [0.08, 0.1]], storey_top, 30);
+    timbers(b, west, [deep, [0.1, 0.09]], |_| end, 70);
     let m = &mut b.wood;
-    m.brush([0.95, 0.95, 0.95]);
-    let at = |u: f32, y: f32| w.at(u, y, JETTY + 0.01);
-    let rails = [y0 + 0.12, y0 + 1.42];
-    beam(
-        m,
-        [at(u[0] - 0.05, rails[0]), at(u[1], rails[0])],
-        [0.14, 0.09],
-        w.out,
-        30,
-    );
-    beam(
-        m,
-        [at(u[0], rails[1]), at(u[1], rails[1])],
-        [0.075, 0.045],
-        w.out,
-        31,
-    );
-    beam(
-        m,
-        [at(u[0] - 0.05, top(u[0]) - 0.1), at(u[1], top(u[1]) - 0.1)],
-        [0.1, 0.06],
-        w.out,
-        32,
-    );
-    for (i, x) in [u[0] + 0.09, 0.72, 1.62, 2.42, 2.92]
-        .into_iter()
-        .enumerate()
-    {
-        beam(
-            m,
-            [at(x, y0 + 0.2), at(x, top(x) - 0.1)],
-            [0.08, 0.05],
-            w.out,
-            33 + i,
-        );
-    }
-    beam(
-        m,
-        [at(0.05, y0 + 0.25), at(0.66, rails[1] - 0.05)],
-        [0.065, 0.04],
-        w.out,
-        39,
-    );
-    beam(
-        m,
-        [at(2.86, y0 + 0.25), at(2.48, rails[1] - 0.05)],
-        [0.065, 0.04],
-        w.out,
-        40,
-    );
+    // Boards over the window.
     for i in 0..4 {
-        let x = 1.76 + 0.18 * i as f32;
-        beam(
-            m,
-            [
-                at(x, rails[1] + 0.1),
-                at(x + 0.01, top(x) - 0.22 - 0.04 * (i % 2) as f32),
-            ],
-            [0.082, 0.05],
-            w.out,
-            41 + i,
-        );
+        let x = 1.74 + 0.17 * i as f32;
+        let short = 0.04 * (i % 2) as f32;
+        let ends = [
+            w.at(x, rail + 0.1, JETTY + 0.03),
+            w.at(x + 0.01, storey_top(x) - 0.22 - short, JETTY + 0.03),
+        ];
+        beam(m, ends, [0.078, 0.03], w.out, 41 + i);
     }
-    // Brackets, from the wall out to the foot of the storey.
-    for (i, x) in [0.12, 1.06, 2.0, 2.88].into_iter().enumerate() {
-        beam(
-            m,
-            [w.at(x, y0 - 0.72, 0.02), w.at(x, y0 - 0.02, JETTY - 0.04)],
-            [0.06, 0.07],
-            w.along,
-            46 + i,
-        );
-        beam(
-            m,
-            [w.at(x, y0 - 0.07, -0.1), w.at(x, y0 - 0.07, JETTY + 0.07)],
-            [0.07, 0.07],
-            w.up,
-            50 + i,
-        );
+    for (i, x) in [0.10, 0.66, 1.22, 1.78, 2.34, 2.86].into_iter().enumerate() {
+        bracket(m, w, x, 46 + i);
     }
-    let at = |u: f32, y: f32| west.at(u, y, JETTY + 0.01);
-    let end = top(u[0]);
-    beam(
-        m,
-        [at(deep[0], rails[0]), at(deep[1] + 0.05, rails[0])],
-        [0.14, 0.09],
-        west.out,
-        54,
-    );
-    beam(
-        m,
-        [at(deep[0], rails[1]), at(deep[1], rails[1])],
-        [0.075, 0.045],
-        west.out,
-        55,
-    );
-    beam(
-        m,
-        [at(deep[0], end - 0.1), at(deep[1] + 0.05, end - 0.1)],
-        [0.1, 0.06],
-        west.out,
-        56,
-    );
-    for (i, x) in [2.1, 3.3, 4.5, 5.7, 6.9, deep[1] - 0.09]
-        .into_iter()
-        .enumerate()
-    {
-        beam(
-            m,
-            [at(x, y0 + 0.2), at(x, end - 0.1)],
-            [0.08, 0.05],
-            west.out,
-            57 + i,
-        );
-        if i > 0 {
-            beam(
-                m,
-                [
-                    west.at(x, y0 - 0.72, 0.02),
-                    west.at(x, y0 - 0.02, JETTY - 0.04),
-                ],
-                [0.06, 0.07],
-                west.along,
-                64 + i,
-            );
-        }
+    for i in 0..10 {
+        bracket(m, west, 2.35 + 0.605 * i as f32, 56 + i);
     }
+}
+
+/// The frame on one face of the storey, posts and all, leaning a little every way.
+fn timbers(b: &mut Works, w: &Wall, [u, ends]: [Span; 2], top: impl Fn(f32) -> f32, seed: usize) {
+    let m = &mut b.wood;
+    m.brush([1.25, 1.3, 1.35]);
+    let y0 = STOREY[0];
+    let at = |u: f32, y: f32| w.at(u, y, JETTY + 0.01);
+    let [a, z] = u;
+    let rails = [y0 + 0.11, y0 + 1.34];
     beam(
         m,
-        [at(2.2, y0 + 0.25), at(3.22, end - 0.2)],
-        [0.065, 0.04],
-        west.out,
-        70,
+        [at(a - 0.06, rails[0]), at(z + 0.06, rails[0])],
+        [0.13, 0.085],
+        w.out,
+        seed,
     );
     beam(
         m,
-        [at(6.98, end - 0.2), at(8.2, y0 + 0.25)],
-        [0.065, 0.04],
-        west.out,
-        71,
+        [at(a, rails[1]), at(z, rails[1] + 0.02)],
+        [0.07, 0.04],
+        w.out,
+        seed + 1,
     );
+    let heads = [at(a - 0.06, top(a) - 0.09), at(z, top(z) - 0.09)];
+    beam(m, heads, [0.09, 0.06], w.out, seed + 2);
+    let n = ((z - a) / 0.44).round() as usize;
+    for i in 0..n + 1 {
+        let x = a + ends[0] + (z - a - ends[0] - ends[1]) * i as f32 / n as f32;
+        let lean = if i == 0 || i == n {
+            0.
+        } else {
+            0.035 * chance(seed + 5, i)
+        };
+        let post = [at(x - lean, y0 + 0.2), at(x + lean, top(x) - 0.1)];
+        beam(m, post, [0.068, 0.045], w.out, seed + 3 + i);
+    }
+    // A brace at either end of the lower row.
+    let low = y0 + 0.24;
+    let high = rails[1] - 0.06;
+    for (x, side) in [(a + 0.16, 1.), (z - 0.16, -1.)] {
+        let brace = [at(x, low), at(x + side * 0.62, high)];
+        beam(m, brace, [0.06, 0.05], w.out, seed + 4);
+    }
+}
+
+/// A crooked bracket from the wall out to the foot of the storey, with the joist on it.
+fn bracket(m: &mut Carving, w: &Wall, u: f32, seed: usize) {
+    let y = STOREY[0];
+    let bow = [
+        w.at(u, y - 0.72, 0.03),
+        w.at(u, y - 0.40, 0.09),
+        w.at(u, y - 0.17, 0.20),
+        w.at(u, y - 0.06, JETTY + 0.01),
+    ];
+    for (i, pair) in bow.windows(2).enumerate() {
+        let long = (pair[1] - pair[0]).normalize() * 0.02;
+        let ends = [pair[0] - long, pair[1] + long];
+        beam(m, ends, [0.062, 0.058], w.along, seed + i);
+    }
+    let joist = [w.at(u, y - 0.02, -0.1), w.at(u, y - 0.02, JETTY + 0.09)];
+    beam(m, joist, [0.068, 0.068], w.up, seed + 3);
 }
 
 /// The walls on either side, back to the chapel.
@@ -978,66 +943,49 @@ fn ends(b: &mut Works, east: &Wall, west: &Wall) {
     const BLIND: Arch = Arch {
         u: 4.9,
         half: 0.75,
-        spring: 1.95,
-        rise: 1.15,
+        spring: 1.85,
+        rise: 1.1,
     };
     let m = &mut b.ashlar;
-    m.brush([0.94, 0.92, 0.88]);
+    m.brush([0.97, 0.95, 0.91]);
     m.shift = vec2(0.44, 0.83);
     let first = m.mesh.positions.len();
     let hole = below(&BLIND.curve(0., 8), SOIL);
-    walled(
-        m,
-        west,
-        [[0., 8.], [SOIL, SOIL], [0.8, 0.8]],
-        WING_D,
-        &hole,
-        |_| STOREY[0],
-    );
+    let size = [[0., 8.], [SOIL, SOIL], [0.8, 0.8]];
+    let short = [[0., 7.95], size[1], size[2]];
+    walled(m, west, short, WING_D, &hole, |_| STOREY[0]);
     shade(m, west, first, |p| {
         0.55 + 0.45 * ((STOREY[0] - p.y) / 1.2).clamp(0., 1.)
     });
     m.shift = Vec2::ZERO;
+    let y = [SOIL, STOREY[0]];
+    corner(m, west, [8., 7.4], y, [-0.5, WING_D + 0.012], 58);
     m.brush(ARCH);
-    voussoirs(m, west, &BLIND.curve(0., 9), 0.2, [-0.3, 0.03], 0.27, 17);
+    voussoirs(m, west, &BLIND.curve(0., 9), 0.2, [-0.24, 0.02], 0.27, 17);
     for side in [-1., 1.] {
-        cheek(
-            m,
-            west,
-            BLIND.u + side * BLIND.half,
-            [SOIL, BLIND.spring],
-            [-0.3, WING_D],
-            -side,
-        );
+        let u = BLIND.u + side * BLIND.half;
+        cheek(m, west, u, [SOIL, BLIND.spring], [-0.24, WING_D], -side);
     }
     b.rubble.brush(FILL);
     b.rubble.shift = vec2(0.22, 0.5);
-    sealed(&mut b.rubble, west, &BLIND, SOIL, -0.3, 0.5);
+    sealed(&mut b.rubble, west, &BLIND, SOIL, -0.24, 0.4);
     // The gable of the shed. The lane sees two thirds of it.
     let m = &mut b.rubble;
     m.brush(ROUGH);
     m.shift = vec2(0.77, 0.11);
     let first = m.mesh.positions.len();
     let top = |u: f32| SHED_RIDGE - 0.1 - (SHED_RIDGE - SHED_EAVES) * (u - 4.2).abs() / 4.2;
-    walled(
-        m,
-        east,
-        [[0., 8.], [SOIL, SOIL], [0.8, 0.8]],
-        WING_D,
-        &[],
-        top,
-    );
+    walled(m, east, size, WING_D, &[], top);
     shade(m, east, first, |p| {
         0.62 + 0.38 * ((top(p.x) - p.y) / 1.).clamp(0., 1.)
     });
     let m = &mut b.wood;
     m.brush(WEATHERED);
     let at = |u: f32, y: f32, d: f32| east.at(u, y, d);
-    beam(
+    trunk(
         m,
-        [at(5.6, -0.3, 0.12), at(3.1, 3.4, 0.06)],
-        [0.11, 0.09],
-        east.out,
+        [at(5.6, -0.3, 0.11), at(3.1, 3.4, 0.05)],
+        [0.10, 0.08],
         90,
     );
     beam(
@@ -1051,72 +999,73 @@ fn ends(b: &mut Works, east: &Wall, west: &Wall) {
 
 fn roofs(b: &mut Works, w: &Wall) {
     // The wing, behind a gable that has lost half its coping.
-    let m = &mut b.slate;
-    m.brush([0.9, 0.91, 0.93]);
     for side in [-1., 1.] {
-        let half = (WING[1] - WING[0]) / 2.;
-        let eaves = MIDDLE + side * (half + 0.28);
+        let eaves = MIDDLE + side * ((WING[1] - WING[0]) / 2. + 0.28);
         let low = gable(eaves) - 0.12;
-        pitch(
-            m,
-            [w.at(eaves, low, -0.3), w.at(eaves, low, WING_BACK)],
-            [
+        let roof = Slope {
+            eaves: [w.at(eaves, low, -0.3), w.at(eaves, low, WING_BACK)],
+            ridge: [
                 w.at(MIDDLE, RIDGE - 0.12, -0.3),
                 w.at(MIDDLE, RIDGE - 0.12, WING_BACK),
             ],
-            0.18,
-            21,
-        );
+            sag: 0.24,
+            seed: 21,
+        };
+        b.slate.brush(SLATES);
+        roof.lay(&mut b.slate);
+        roof.gaps(&mut b.slate, 5);
+        b.wood.brush([1.6, 1.8, 2.]);
+        roof.mend(&mut b.wood, [0.2, 0.3], [1.9, 1.5], 12);
     }
     // The storey leans on the wing.
-    let roof = |u: f32| STOREY[1] + 0.35 * (u - LOW[0]);
-    let m = &mut b.slate;
-    m.brush([1.05, 0.96, 0.88]);
-    let [low, high] = [LOW[0] - JETTY - 0.3, LOW[1] + 0.02];
-    pitch(
-        m,
-        [w.at(low, roof(low), JETTY + 0.3), w.at(low, roof(low), -6.)],
-        [
-            w.at(high, roof(high), JETTY + 0.3),
-            w.at(high, roof(high), -6.),
+    let [low, high] = [LOW[0] - JETTY - 0.28, LOW[1] + 0.02];
+    let front = JETTY + 0.26;
+    let roof = Slope {
+        eaves: [
+            w.at(low, storey_top(low), front),
+            w.at(low, storey_top(low), -6.),
         ],
-        0.05,
-        25,
-    );
-    b.wood.brush([0.9, 0.9, 0.9]);
-    let verge = [
-        w.at(low, roof(low) - 0.09, JETTY + 0.27),
-        w.at(high, roof(high) - 0.09, JETTY + 0.27),
-    ];
-    beam(&mut b.wood, verge, [0.09, 0.02], w.out, 95);
-    // The shed: field stones under more boards than slates.
-    let m = &mut b.slate;
-    m.brush([0.82, 0.86, 0.82]);
-    let (ridge, back) = (-4.2, -8.);
-    for [d, y] in [[-0.02, SHED_EAVES], [back, SHED_EAVES + 0.5]] {
-        pitch(
-            m,
-            [w.at(SHED[0], y, d), w.at(SHED[1] + 0.2, y, d)],
-            [
-                w.at(SHED[0], SHED_RIDGE, ridge),
-                w.at(SHED[1] + 0.2, SHED_RIDGE, ridge),
-            ],
-            0.14,
-            27,
-        );
-    }
+        ridge: [
+            w.at(high, storey_top(high), front),
+            w.at(high, storey_top(high), -6.),
+        ],
+        sag: 0.06,
+        seed: 25,
+    };
+    b.slate.brush([1.35, 1.12, 0.92]);
+    roof.lay(&mut b.slate);
     let m = &mut b.wood;
-    m.brush([1.6, 1.7, 1.8]);
-    let up = (w.at(0., SHED_RIDGE, ridge) - w.at(0., SHED_EAVES, -0.02)).normalize();
-    for (i, [u, t]) in [[12.8, 0.12], [15.9, 0.42]].into_iter().enumerate() {
-        let foot = w
-            .at(u, SHED_EAVES, -0.02)
-            .lerp(w.at(u, SHED_RIDGE, ridge), t);
-        mended(m, foot, [w.along, up], [2.1, 1.7], 25 + i);
+    m.brush([1.2, 1.25, 1.3]);
+    let verge = [
+        w.at(low, storey_top(low) - 0.08, front - 0.03),
+        w.at(high, storey_top(high) - 0.08, front - 0.03),
+    ];
+    beam(m, verge, [0.08, 0.02], w.out, 95);
+    // The shed: field stones under more boards than slates.
+    let (ridge, back) = (-4.2, -8.);
+    let span = [SHED[0] - 0.02, SHED[1] + 0.2];
+    for (i, [d, y]) in [[-0.02, SHED_EAVES], [back, SHED_EAVES + 0.9]]
+        .into_iter()
+        .enumerate()
+    {
+        let roof = Slope {
+            eaves: span.map(|u| w.at(u, y, d)),
+            ridge: span.map(|u| w.at(u, SHED_RIDGE, ridge)),
+            sag: 0.18,
+            seed: 27,
+        };
+        b.slate.brush([1.0, 0.98, 0.84]);
+        roof.lay(&mut b.slate);
+        if i == 0 {
+            roof.gaps(&mut b.slate, 4);
+            b.wood.brush([1.7, 1.95, 2.2]);
+            roof.mend(&mut b.wood, [0.13, 0.10], [2., 1.6], 25);
+            roof.mend(&mut b.wood, [0.56, 0.42], [1.5, 1.9], 26);
+        }
     }
     // The flue, of the same field stones.
     let m = &mut b.rubble;
-    m.brush([0.7, 0.68, 0.66]);
+    m.brush([0.50, 0.49, 0.48]);
     let [u, y, d] = STACK;
     let at = w.at((u[0] + u[1]) / 2., 0., (d[0] + d[1]) / 2.);
     let half = (u[1] - u[0]) / 2.;
@@ -1126,101 +1075,96 @@ fn roofs(b: &mut Works, w: &Wall) {
         let cap = half + 0.07;
         panel(m, &side, [-cap, cap], [y[1] - 0.12, y[1]], cap, 0.9);
     }
-    shelf(
-        m,
-        w,
-        [u[0] - 0.07, u[1] + 0.07],
-        y[1],
-        [d[0] - 0.07, d[1] + 0.07],
-        1.,
-    );
-    shelf(
-        m,
-        w,
-        [u[0] - 0.07, u[1] + 0.07],
-        y[1] - 0.12,
-        [d[0] - 0.07, d[1] + 0.07],
-        -1.,
-    );
+    let rim = [u[0] - 0.07, u[1] + 0.07];
+    let deep = [d[0] - 0.07, d[1] + 0.07];
+    shelf(m, w, rim, y[1], deep, 1.);
+    shelf(m, w, rim, y[1] - 0.12, deep, -1.);
     // The sides of the wing over the lower roofs.
     let m = &mut b.ashlar;
-    m.brush([0.9, 0.89, 0.86]);
+    m.brush([0.92, 0.91, 0.88]);
     m.shift = vec2(0.09, 0.66);
-    for (u, foot, side) in [(WING[0], STOREY[0], -1.), (WING[1], SHED_EAVES - 0.4, 1.)] {
+    for (u, foot, side) in [
+        (WING[0], STOREY[0], -1.),
+        (WING[1] - 0.01, SHED_EAVES - 0.4, 1.),
+    ] {
         let wall = Wall::new(w.at(u, 0., 0.), w.along * side);
-        let back = -WING_BACK;
         let span = if side < 0. {
-            [-back, WING_D]
+            [WING_BACK, WING_D]
         } else {
-            [-WING_D, back]
+            [-WING_D, -WING_BACK]
         };
         panel(m, &wall, span, [foot, EAVES - 0.05], 0., 1.6);
     }
     m.shift = Vec2::ZERO;
+    let u = [WING[1], WING[1] - 0.4];
+    let y = [LAST_TOP + 0.2, EAVES - 0.5];
+    corner(m, w, u, y, [-0.5, WING_D + 0.012], 59);
     // Coping up the gable, and the stones it started from.
-    m.brush([0.97, 0.97, 0.95]);
+    m.brush([0.95, 0.95, 0.92]);
     for side in [-1., 1.] {
         let foot = vec2(MIDDLE + side * 4.52, EAVES - 0.2);
         let tip = vec2(MIDDLE + side * 0.02, RIDGE + 0.02);
-        let n = 10;
+        let n = 13;
         for i in 0..n {
-            // On the west side a run of them has fallen into the valley.
-            if side < 0. && (3..6).contains(&i) {
+            // On the west side a run of them has fallen into the valley, and one on the east.
+            if side < 0. && (4..8).contains(&i) || side > 0. && i == 9 {
                 continue;
             }
-            let (p, q) = (
-                foot.lerp(tip, i as f32 / n as f32),
-                foot.lerp(tip, (i as f32 + 0.985) / n as f32),
-            );
-            let up = vec2(0., 0.24 + 0.03 * chance(33, i));
-            dressed(
-                m,
-                w,
-                [p, q, q + up, p + up],
-                [-0.42, 0.07 + 0.02 * chance(34, i)],
-                i + 3,
-            );
+            let p = foot.lerp(tip, i as f32 / n as f32);
+            let q = foot.lerp(tip, (i as f32 + 0.985) / n as f32);
+            let up = vec2(0., 0.24 + 0.04 * chance(33, i));
+            let turn = vec2(0., 0.025 * chance(35, i));
+            let out = 0.06 + 0.03 * chance(34, i);
+            dressed(m, w, [p, q, q + up, p + up + turn], [-0.42, out], i + 3);
         }
-        stone(
-            m,
-            w,
-            beside(MIDDLE, side, [4.22, 4.67]),
-            [EAVES - 0.55, EAVES - 0.05],
-            [-0.42, 0.09],
-            7,
-        );
+        let u = beside(MIDDLE, side, [4.22, 4.67]);
+        stone(m, w, u, [EAVES - 0.55, EAVES - 0.05], [-0.42, 0.08], 7);
     }
-    stone(
-        m,
-        w,
-        [MIDDLE - 0.16, MIDDLE + 0.16],
-        [RIDGE + 0.1, RIDGE + 0.62],
-        [-0.36, 0.05],
-        2,
-    );
+    let u = [MIDDLE - 0.16, MIDDLE + 0.13];
+    stone(m, w, u, [RIDGE + 0.1, RIDGE + 0.52], [-0.36, 0.05], 2);
 }
 
 /// What four hundred years have done to the wall: cracks, and black under every ledge.
 fn age(b: &mut Works, w: &Wall, east: &Wall, west: &Wall) {
     let m = &mut b.rubble;
     m.shift = Vec2::ZERO;
-    crack(m, w, vec2(11.2, LAST_TOP), 3.3, 0.003, -1., 61);
-    crack(m, w, vec2(9.05, LOFT[1][0] - 0.13), 2.3, 0.003, -1., 64);
-    crack(m, w, vec2(6.4, 9.6), 6.6, GREAT_D + 0.004, 1., 67);
-    putlogs(m, w, &[[8.5, 3.05], [11.3, 2.95], [9.75, 4.75]], 0.004);
+    crack(m, w, vec2(9.9, LAST_TOP), 3.5, 0.003, 1., 61);
+    crack(m, w, vec2(6.4, 9.3), 6.7, GREAT_D + 0.004, 1., 67);
+    crack(m, west, vec2(6.4, 4.9), 3.3, WING_D + 0.003, -1., 71);
+    putlogs(m, w, &[[9.35, 2.72], [11.32, 2.6], [11.1, 4.6]], 0.003);
     let m = &mut b.soot;
     m.brush([1., 1., 1.]);
-    for (u, y, d) in [
-        ([8.45, 9.6], [2.1, LOFT[1][0] - 0.1], 0.),
-        ([10.3, 11.7], [2.7, LAST_TOP], 0.),
-        ([9.7, 10.95], [-0.1, SHELF[1][0]], 0.),
-        ([0.1, 2.9], [2.9, STOREY[0]], WING_D + 0.02),
-        ([12.6, 15.1], [0.4, SHED_EAVES], SHED_D),
-        ([15.6, 18.9], [1.2, SHED_EAVES], SHED_D),
-    ] {
-        stain(m, w, u, y, d);
-    }
-    stain(m, east, [0.3, 3.2], [0.3, 4.6], WING_D);
-    stain(m, west, [2.2, 4.3], [1., STOREY[0]], WING_D);
-    stain(m, west, [5.8, 7.9], [1.6, STOREY[0]], WING_D);
+    // The sill of the loft, the torn top, the shelf and the foot of the cross.
+    runs(
+        m,
+        w,
+        [LOFT[0][0] - 0.1, LOFT[0][1] + 0.15],
+        LOFT[1][0] - 0.13,
+        2.4,
+        0.,
+        3,
+    );
+    runs(m, w, [9.45, 11.7], LAST_TOP, 2.6, 0., 5);
+    runs(m, w, [LAST[0], 8.6], LAST_TOP, 1.5, 0., 7);
+    runs(m, w, [9.8, 10.8], SHELF[1][0], 1.3, 0., 9);
+    streak(m, w, [10.2, 10.42], [1.98, 2.55], 0.012, 4);
+    streak(m, w, [10.0, 10.6], [2.9, 3.6], 0., 6);
+    runs(m, w, [LOW[0], LOW[1]], PENTICE[0], 0.6, WING_D + 0.002, 36);
+    runs(
+        m,
+        w,
+        [LOW[0], LOW[1]],
+        STOREY[0] - 0.1,
+        0.8,
+        WING_D + 0.002,
+        37,
+    );
+    runs(m, west, [2., 8.], STOREY[0] - 0.1, 2.4, WING_D + 0.002, 38);
+    runs(m, w, [SHED[0] + 0.8, 15.1], SHED_EAVES, 3., SHED_D, 15);
+    runs(m, w, [17.1, SHED[1]], SHED_EAVES, 3., SHED_D, 17);
+    runs(m, east, [0.2, 5.8], 4.4, 3., WING_D, 19);
+    // The lime under the rails.
+    runs(m, w, [-0.3, 2.9], STOREY[0] + 1.27, 0.9, JETTY, 21);
+    runs(m, west, [2.1, 8.3], STOREY[0] + 1.27, 0.9, JETTY, 23);
+    runs(m, west, [2.1, 8.3], storey_top(-0.36) - 0.18, 1., JETTY, 25);
 }

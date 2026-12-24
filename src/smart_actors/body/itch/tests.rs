@@ -262,8 +262,8 @@ fn staggered_30s_and_120s_beats_rotate_sites_and_pinches() {
     assert!(groups.iter().all(|phases| phases.len() > 5));
 }
 
-// Measure the mounted mesh. The nail vertices are the pale, outermost
-// points of the two thumb plates. The fingertip is the lowest ring.
+// Measure the mounted mesh. The middle of a thumbnail is the outermost of
+// the pale points. The fingertip is the lowest one.
 fn finger(w: &World, frame: Entity, palm: Entity) -> Vec3 {
     let v = vertices(mesh(w, palm))
         .min_by(|a, b| a.y.total_cmp(&b.y))
@@ -281,7 +281,7 @@ fn nails(w: &World, rig: &BodyRig) -> f32 {
         };
         let (v, _) = vertices(hand)
             .zip(colors)
-            .filter(|(_, color)| color[0] > 1.)
+            .filter(|(_, color)| color[0] > 1.1)
             .max_by(|(a, _), (b, _)| (side * a.x).total_cmp(&(side * b.x)))
             .unwrap();
         assert!(v.distance(fingers::nail(side)) < 0.001);

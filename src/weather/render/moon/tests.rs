@@ -1,12 +1,14 @@
 use super::{
-    super::{DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
+    super::{
+        CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light, veil_mesh,
+    },
     *,
 };
 use crate::{
     controller::PlayerCamera,
     scene::Sun,
     smart_actors::saving::WorldLoaded,
-    weather::{WeatherPlugin, WeatherSettings, WorldWeatherState},
+    weather::{WeatherPlugin, WeatherReactiveMaterials, WeatherSettings, WorldWeatherState},
 };
 use bevy::{
     camera::Exposure,
@@ -351,11 +353,17 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             );
             let sky = app.world().resource::<GlobalAmbientLight>().brightness;
             assert!(sky <= 110.0, "others read this as the sky, {hour}: {sky}");
-            assert!(level < 1.02 * DUSK_SHADE, "{name} {hour}: {level}");
-            // The clouds do not light the streets of the day.
             let day = (8.0..=17.0).contains(&hour);
-            assert!(!day || level < 1.05 * DAY_SHADE, "{name} {hour}: {level}");
-            if name == "clear" {
+            if name == "overcast" {
+                // The clouds light the streets of the day, from every side: with no sun it is
+                // still far from night. They add nothing to the evening.
+                assert!(!day || level > 2.0 * NIGHT_SHADE, "{hour}: {level}");
+                assert!(level < 1.05 * CLOUD_SHADE, "{hour}: {level}");
+                let evening = !(5.0..20.0).contains(&hour);
+                assert!(!evening || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+            } else {
+                assert!(level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+                assert!(!day || level < 1.05 * DAY_SHADE, "{hour}: {level}");
                 // It never comes or goes at one stroke.
                 let change = level / last;
                 let slow = (0.85..1.15).contains(&change);
@@ -378,7 +386,7 @@ fn the_dusk_is_no_darker_than_the_night_after_it() {
     let street = |hour: f64| {
         let clock = clock(2, hour);
         let lit = ((clock.brightness - 0.05) / 0.95) as f32;
-        let shade = shade_light(clock.fraction as f32, lit, lit, 0.0).luminance();
+        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, 0.0).luminance();
         let moon = Moon::at(clock, &sky).map_or(0.0, |moon| {
             FULL_MOON_LUX * moon.strength * moon.direction.y / std::f32::consts::PI
         });
@@ -458,6 +466,139 @@ fn the_light_of_the_night_stays_in_the_street() {
     app.insert_resource(clock(17, 12.0));
     let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
     assert!(alike(inside, outside), "{inside} {outside}");
+    // But the clouds do not shine through its roof.
+    let [inside, outside] = [1.0, 0.0].map(|indoors| {
+        let sun = 0.19;
+        shade_light(0.5, 1.0, sun, 1.0, indoors).luminance()
+    });
+    assert!(
+        inside > NIGHT_SHADE && inside < 0.6 * outside,
+        "{inside} {outside}"
+    );
+}
+
+/// Behind the holes in the clouds there is no blue sky when it rains, but the haze in which
+/// the far houses stand. Before the moon is up, and all night when there is none, there is a
+/// little of the dusk low over the roofs. By day in fair weather there is neither.
+#[test]
+fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let shown = |app: &mut App, day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut veils = world.query::<(Entity, &Veil, &Visibility)>();
+        [Veil::Closed, Veil::Dark].map(|kind| {
+            let (entity, _, visibility) = veils
+                .iter(world)
+                .find(|(_, veil, _)| **veil == kind)
+                .unwrap();
+            let look = material(world, entity);
+            assert!(look.unlit && !look.fog_enabled);
+            // It is drawn before the sheets, whichever way one looks, but after the moon.
+            assert!((-1_500.0..-1_000.0).contains(&look.depth_bias));
+            (*visibility == Visibility::Inherited).then_some(look.base_color)
+        })
+    };
+    // Bevy sorts by the middle of a mesh, and that is to be in the eye.
+    for kind in [Veil::Closed, Veil::Dark] {
+        let mesh = veil_mesh(kind);
+        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        for axis in 0..3 {
+            let along = places.as_float3().unwrap().iter().map(|place| place[axis]);
+            let (low, high) = along.fold((0.0_f32, 0.0_f32), |(low, high), at| {
+                (low.min(at), high.max(at))
+            });
+            assert!((low + high).abs() < 1.0, "{low} {high}");
+        }
+    }
+    assert_eq!(shown(&mut app, 2, 12.0), [None, None]);
+    assert_eq!(shown(&mut app, 2, 19.0), [None, None]);
+    // Full moon on the second, and none on the sixteenth.
+    let [closed, dusk] = shown(&mut app, 2, 20.9);
+    assert!(closed.is_none() && dusk.unwrap().alpha() > 0.9);
+    let moonlit = shown(&mut app, 2, 22.0)[1];
+    assert!(moonlit.is_none_or(|sky| sky.alpha() < 0.2));
+    let moonless = shown(&mut app, 16, 22.0)[1].unwrap();
+    assert!(moonless.alpha() > 0.9);
+    assert!(moonless.to_linear().luminance() < 0.5 * dusk.unwrap().to_linear().luminance());
+
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    let [grey, dark] = shown(&mut app, 16, 12.0);
+    assert!(grey.unwrap().alpha() > 0.95 && dark.is_none());
+    let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+    assert_eq!(grey.unwrap().with_alpha(1.0), haze.with_alpha(1.0));
+}
+
+/// What water shows is the light in the shade, and the clouds give twice as much of that as a
+/// clear day. Even seen along the street it is not to be lighter than the sky over it, or a
+/// puddle looks like snow.
+#[test]
+fn water_is_no_lighter_than_a_closed_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    let camera = app
+        .world_mut()
+        .spawn((
+            PlayerCamera,
+            Camera3d::default(),
+            DistanceFog::default(),
+            // In the street. The clouds do not shine into the cathedral.
+            GlobalTransform::from_xyz(0.0, 1.6, 200.0),
+        ))
+        .id();
+    let waters = [0.5, 0.25].map(|reflectance| {
+        app.world_mut()
+            .resource_scope(|world, mut reactive: Mut<WeatherReactiveMaterials>| {
+                let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+                let water = materials.add(StandardMaterial {
+                    reflectance,
+                    ..default()
+                });
+                reactive.mirror_by_day(&materials, &water);
+                water
+            })
+    });
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.0);
+    app.insert_resource(clock(2, 12.0));
+    for _ in 0..3 {
+        app.update();
+    }
+    let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+    let sky = haze.to_linear().luminance();
+    let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
+    // The most of it that comes back, as Bevy reckons it.
+    let shown =
+        |reflectance: f32| light * (3.0 * 50.0 * 0.33 * 0.16 * reflectance.powi(2)).min(1.0);
+    assert!(shown(0.25) > sky, "as by a clear day: {light} and {sky}");
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+    for water in &waters {
+        let seen = shown(materials.get(water).unwrap().reflectance);
+        assert!((0.6..1.0).contains(&(seen / sky)), "{seen} and {sky}");
+    }
 }
 
 #[test]

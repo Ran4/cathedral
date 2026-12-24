@@ -23,10 +23,10 @@ use std::sync::LazyLock;
 static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
 const MAGIC: &[u8] = b"BODIES\x01\0";
 /// Two builds of seven classes in three details, for each of the three shapes. Then the two hands
-/// in two details.
+/// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
 const SHAPES: usize = 3;
-const BLOCKS: usize = SHAPES * BODIES + 4;
+const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 4;
 /// The sitters with the broadest faces. They have bodies to match.
 const BROAD: [usize; 3] = [7, 14, 18];
 const METRES: f32 = 1e-3 / 30.0;
@@ -38,6 +38,8 @@ const PLAIN: u8 = 0;
 /// A body shows its folds and its shoes out to here, and its shape out to there.
 const NEAR_M: f32 = 14.0;
 const MID_M: f32 = 40.0;
+/// How many may take a new shape in one frame.
+const AT_ONCE: usize = 8;
 
 /// Parts of a mesh, in the order of `PIECES` in clothes.py.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -504,10 +506,34 @@ pub(super) fn in_sleeve_cloth(mesh: &mut Mesh) {
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, dyed);
 }
 
-/// A hand at rest, with its fingers, and the shade between them as vertex colours.
+/// What a hand can be busy with. The order is that of `BUSY` in hand.py.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Doing {
+    /// The forefinger out.
+    Scratching,
+    /// A louse between the thumb and the forefinger.
+    Pinching,
+    /// Two fingers for an eyelid, and the thumb on the others.
+    Blessing,
+    /// Flat under a child.
+    Holding,
+}
+
+/// A hand at rest.
 pub(super) fn hand_mesh(side: BodySide, far: bool) -> Mesh {
+    shaped_hand(usize::from(far), side)
+}
+
+/// A hand with something to do. There is only the one detail: they are seen near by.
+pub(super) fn busy_hand(doing: Doing, side: BodySide) -> Mesh {
+    shaped_hand(2 + doing as usize, side)
+}
+
+/// A hand with its fingers, and the shade between them as vertex colours. The back of it looks
+/// along +Z, and the thumb stands on the outside.
+fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
     const STRIDE: usize = 14;
-    let at = at_block(SHAPES * BODIES + usize::from(far) * 2 + usize::from(side == BodySide::Right));
+    let at = at_block(SHAPES * BODIES + shape * 2 + usize::from(side == BodySide::Right));
     let (count, indices) = (word(at), word(at + 4));
     let points = &PACK[at + 8..][..count * STRIDE];
     let each = points.chunks_exact(STRIDE);
@@ -720,11 +746,22 @@ pub(crate) fn pick_detail(
     let eye = camera.translation();
     // Each frame looks at a sixth of the town. Nobody walks a detail's width in six frames.
     *turn = (*turn + 1) % heads::SHARE;
-    for (at, rig) in people.iter().skip(*turn).step_by(heads::SHARE) {
-        let distance = eye.distance(at.translation());
+    let mut share: Vec<_> = people
+        .iter()
+        .skip(*turn)
+        .step_by(heads::SHARE)
+        .map(|(at, rig)| (eye.distance(at.translation()), rig))
+        .collect();
+    // The renderer has to look again at whoever takes a new shape. After a leap across the city
+    // that is everybody, so the nearest go first and the rest wait for their next turn.
+    share.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = AT_ONCE;
+    for (distance, rig) in share {
+        let mut changed = false;
         if let Ok(mut form) = heads.get_mut(rig.head) {
             let detail = form.detail.at(distance, heads::NEAR_M, heads::MID_M);
-            if detail != form.detail {
+            if detail != form.detail && left > 0 {
+                changed = true;
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.head) {
                     mesh.0 = assets.heads.mesh(*form);
@@ -740,13 +777,14 @@ pub(crate) fn pick_detail(
         }
         if let Ok(mut form) = bodies.get_mut(rig.body) {
             let detail = form.detail.at(distance, NEAR_M, MID_M);
-            if detail != form.detail {
+            if detail != form.detail && left > 0 {
+                changed = true;
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.body) {
                     mesh.0 = assets.figures.mesh(*form);
                 }
             }
-            let far = detail != heads::Detail::Near;
+            let far = form.detail != heads::Detail::Near;
             if let Some(hat) = rig.headgear
                 && let (Ok(kind), Ok(mut mesh)) = (hats.get(hat), meshes.get_mut(hat))
             {
@@ -762,6 +800,7 @@ pub(crate) fn pick_detail(
                 }
             }
         }
+        left -= usize::from(changed);
     }
 }
 

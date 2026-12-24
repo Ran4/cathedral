@@ -168,6 +168,10 @@ impl Habit {
         dt: f32,
         rest: f32,
     ) {
+        if self.praying && !self.active() {
+            // Loose hands are halfway to a prayer already. They need not go by way of a stance.
+            self.prayer = self.prayer.max(0.5);
+        }
         if rest > 0. && self.hands_free {
             // A scheduled scratch gives the clasp time to unfold first.
             self.blend = (self.blend + dt / 0.95).min(rest);

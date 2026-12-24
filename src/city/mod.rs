@@ -137,6 +137,7 @@ impl Plugin for CityPlugin {
                 (
                     build_city,
                     ilvane::stand,
+                    ilvane::wet,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -886,10 +887,10 @@ fn create_materials(
     let mut church_stone = materials.get(&fieldstone).unwrap().clone();
     let lighter = church_stone.base_color.to_linear() * HOUSE_STONE;
     church_stone.base_color = lighter.with_alpha(1.0).into();
-    // Clearest within 12 m at alpha 0.06, fully opaque again past
-    // 22 m. Even 0.12 veiled the recess in sky sheen at arm's length.
+    // Clearest within 12 m, fully opaque again past 22 m. At an alpha of 0.06 there was no
+    // glass to be seen, only the flat brown wall of the room behind it.
     let glass = WindowGlassExtension {
-        fade: Vec4::new(12.0, 22.0, 0.06, 0.0),
+        fade: Vec4::new(12.0, 22.0, 0.6, 0.0),
         candles: default(), // Bound once the last pane has its index.
     };
     CityMaterials {
@@ -995,7 +996,7 @@ fn create_materials(
                 // atmosphere environment map lands on the panes as a sky sheen
                 // instead of leaving black holes; still rough enough not to
                 // become a flat sky-mirror. Alpha rides the distance fade in
-                // `window_glass.wgsl`: see-through up close, opaque at range —
+                // `window_glass.wgsl`: half clear up close, opaque at range —
                 // past the fade nothing behind a pane is ever on screen.
                 base_color: Color::srgb(0.08, 0.10, 0.115),
                 emissive: LinearRgba::rgb(0.018, 0.021, 0.024),

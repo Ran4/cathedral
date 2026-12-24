@@ -1,8 +1,9 @@
-// Ombreval window panes: leaded glass that goes see-through up close.
-// Extends the StandardMaterial fragment: within `fade.y` metres of the
-// camera the pane's alpha slides down toward `fade.z`, so the room shell
-// behind the glass reads. Past `fade.y` the opaque pane carries the same
-// candlelight by itself and the hollow buildings are never on screen.
+// Ombreval window panes: small quarries of old glass in lead, each a little
+// askew and with a tone of its own. Extends the StandardMaterial fragment:
+// within `fade.y` metres of the camera the pane's alpha slides down toward
+// `fade.z`, so the dark room behind the glass is seen as well as the sky in
+// it. Past `fade.y` the opaque pane carries the same candlelight by itself
+// and the hollow buildings are never on screen.
 
 #import bevy_pbr::{
     pbr_fragment::pbr_input_from_standard_material,
@@ -55,6 +56,42 @@ fn candlelight(point: vec3<f32>, slot: u32) -> vec3<f32> {
     return flame * (amber * (0.085 + 1.55 * pool) + core * (1.3 * pool * pool));
 }
 
+struct Quarry {
+    // Three numbers of its own, from 0 to 1.
+    own: vec3<f32>,
+    // How much of the lead round it is in this pixel.
+    lead: f32,
+}
+
+// `at` is in metres from the middle of the window, and `pixel` is as wide as
+// one there. Upright quarries in two windows of three, lozenges in the third.
+fn quarry(at: vec2<f32>, slot: u32, pixel: f32) -> Quarry {
+    var spacing = vec2<f32>(0.135, 0.17);
+    var place = at / spacing;
+    if slot % 3u == 0u {
+        let across = at / vec2<f32>(0.17, 0.24);
+        place = vec2<f32>(across.x + across.y, across.x - across.y);
+        spacing = vec2<f32>(0.1387);
+    }
+    let to_lead = (0.5 - abs(fract(place) - 0.5)) * spacing;
+    let seen = clamp((0.0045 - min(to_lead.x, to_lead.y)) / pixel + 0.5, 0.0, 1.0);
+    // Where a quarry is a pixel or two, the mean of glass and lead.
+    let far = smoothstep(0.04, 0.10, pixel);
+    let seed = vec3<f32>(floor(place), f32(slot % 512u));
+    var out: Quarry;
+    out.lead = mix(seen, 0.12, far);
+    out.own = mix(
+        fract(sin(vec3<f32>(
+            dot(seed, vec3<f32>(127.1, 311.7, 74.7)),
+            dot(seed, vec3<f32>(269.5, 183.3, 246.1)),
+            dot(seed, vec3<f32>(113.5, 271.9, 124.6)),
+        )) * 43758.547),
+        vec3<f32>(0.5),
+        far,
+    );
+    return out;
+}
+
 @fragment
 fn fragment(
     in: VertexOutput,
@@ -84,15 +121,37 @@ fn fragment(
 
     var out: FragmentOutput;
     if room {
+        // The day comes in by the window alone, and falls to the floor.
+#ifdef VERTEX_UVS_B
+        daylight *= exp(-0.5 * in.uv_b.y) * mix(1.0, 0.45, smoothstep(-0.6, 0.9, in.uv.y));
+#endif
         out.color = vec4<f32>(pbr_input.material.base_color.rgb * daylight, 1.0);
     } else {
         let dist = distance(in.world_position.xyz, view.world_position);
-        let opacity = mix(
-            window_glass.fade.z,
-            1.0,
-            smoothstep(window_glass.fade.x, window_glass.fade.y, dist),
+        let far = smoothstep(window_glass.fade.x, window_glass.fade.y, dist);
+        var clear = window_glass.fade.z;
+#ifdef VERTEX_UVS_B
+        let pixel = 2.0 * dist / (view.clip_from_view[1][1] * view.viewport.w)
+            / max(abs(dot(pbr_input.world_normal, pbr_input.V)), 0.15);
+        let glass = quarry(in.uv, u32(round(in.uv_b.x)), pixel);
+        clear *= 0.7 + 0.6 * glass.own.x;
+        pbr_input.N = normalize(pbr_input.N + (glass.own - 0.5) * 0.1);
+        pbr_input.material.base_color = vec4<f32>(
+            mix(
+                pbr_input.material.base_color.rgb * (0.7 + 0.6 * glass.own.y),
+                vec3<f32>(0.012, 0.012, 0.014),
+                glass.lead,
+            ),
+            pbr_input.material.base_color.a,
         );
-        pbr_input.material.base_color.a *= opacity;
+        pbr_input.material.perceptual_roughness =
+            mix(pbr_input.material.perceptual_roughness, 0.75, glass.lead);
+        pbr_input.material.reflectance *= 1.0 - 0.6 * glass.lead;
+        pbr_input.material.emissive *= vec4<f32>(vec3<f32>(1.0 - glass.lead), 1.0);
+        glow *= 1.0 - glass.lead;
+        clear = mix(clear, 1.0, glass.lead);
+#endif
+        pbr_input.material.base_color.a *= mix(clear, 1.0, far);
         pbr_input.material.base_color =
             alpha_discard(pbr_input.material, pbr_input.material.base_color);
         pbr_input.material.emissive *= vec4<f32>(vec3<f32>(daylight), 1.0);
