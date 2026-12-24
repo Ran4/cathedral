@@ -48,7 +48,8 @@ Specen skrevs 2026-12-19, före terrasserna. Den här delen är ny 2026-12-24.
 * **Fönster** som hamnade bakom bron, porthuset eller loftet är igenmurade.
 * **Kod:** `src/city/alder.rs` och `src/city/alder/`. Virket är Coswalds ek, stenen Ilvanes och korgarna Wickmarkets flätning, så inga nya texturer behövs.
 * **Solider** ställs dit efter att gångnätet är räknat, som i `maren::stand`. Bron själv byts i `build_buildings`.
-* **Regnet:** seglens, porthusets och galleriets tak är föreslagna till bild, som äger `src/weather/cover.rs`.
+* **Regnet:** bron, dess segel, porthuset och lastgalleriet är inlagda av bild i `src/weather/cover.rs` på `vertical/t0-regn-alder`. De två nya seglen över gården är föreslagna till bild.
+* **Galleriet nås inte till fots.** Stegen är bara att se på. Den som flyger upp kan gå hela vägen till loftet, i båda städerna.
 
 ### Vad som skulle fälla det
 

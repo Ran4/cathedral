@@ -218,8 +218,9 @@ pub(super) fn overhead(floors: Floors) -> Vec<Solid> {
             }
         }
     }
-    // The gallery that goes on, in pieces that climb with it, and its turn round the corner.
-    for [from, to] in split(TURN, 2.) {
+    // The gallery that goes on, in pieces no higher than a step where it climbs, and its turn
+    // round the corner.
+    for [from, to] in split(TURN, 0.7) {
         let (low, high) = (floors.deck(from), floors.deck(to));
         all.push(solid(w, [run([from, to]), [low - 0.45, high], TURN_V]));
         let rail = [TURN_V[1] - 0.14, TURN_V[1] - 0.02];

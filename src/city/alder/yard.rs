@@ -921,7 +921,8 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
             933,
         );
     }
-    for [a, _] in split([u0 + 0.05, open], 1.2) {
+    let posts = split([u0 + 0.05, open], 1.2);
+    for a in posts.into_iter().map(|[a, _]| a).chain([open]) {
         beam(
             m,
             [

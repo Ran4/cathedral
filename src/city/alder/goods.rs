@@ -146,7 +146,10 @@ fn crate_box(
     ];
     let heart = stand.at(a, low, c);
     for (i, (out, far, half)) in faces.into_iter().enumerate() {
-        let w = &Wall::new(heart + out * far, out.with_y(0.).normalize());
+        let mut w = Wall::new(heart + out * far, out.with_y(0.).normalize());
+        // The boards follow the ground as the lid does.
+        w.along = faces[(i + 3) % 4].0;
+        let w = &w;
         m.brush(GREY.map(|c| c * tone));
         boarded(m, w, [[-half, half], [0.02, tall]], 0., WHOLE, seed + i);
         m.brush(GREY.map(|c| c * tone * 0.75));
