@@ -269,13 +269,12 @@ def plinth(k, f):
 # Goods.
 
 
-def bundle(k, f, size, base=SACKING, seed=1, cords=(2, 2), soft=0.07, m=None):
+def bundle(k, f, size, base=SACKING, seed=1, cords=(2, 2), soft=0.07, m=None, n=8):
     """A bale: cloth or wool sewn into canvas and corded hard, so that it swells between the cords. Its
     ends are folded in like those of a parcel."""
     m = m or k.sack
     w, h, d = size
     k.tint(m, base, 0.08)
-    n = 8
     faces = [((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 0, 1), (1, 0, 0)), ((0, 0, -1), (1, 0, 0)), ((0, 1, 0), (1, 0, 0))]
     across = [w * (i + 1) / (cords[0] + 1) - w / 2 for i in range(cords[0])]
     deep = [d * (i + 1) / (cords[1] + 1) - d / 2 for i in range(cords[1])]

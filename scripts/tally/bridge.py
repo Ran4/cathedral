@@ -394,9 +394,9 @@ def water_door(k, mason, s):
     awning(k, s, 8.9, 14.0, 4.25, 2.72, 1.9)
 
 
-def awning(k, s, u0, u1, top, low, out, base=RED):
+def awning(k, s, u0, u1, top, low, out, base=RED, foot=3.0):
     for u in (u0 + 0.1, (u0 + u1) / 2, u1 - 0.1):
-        k.pole(s.at(u, 3.0, 0.02), s.at(u, low - 0.06, out - 0.04), 0.035, OLD, n=6)
+        k.pole(s.at(u, foot, 0.02), s.at(u, low - 0.06, out - 0.04), 0.035, OLD, n=6)
     k.pole(s.at(u0 - 0.15, low, out), s.at(u1 + 0.15, low, out), 0.04, OLD, n=6)
     us, ts = np.linspace(u0, u1, 11), np.linspace(0, 1, 6)
     grid = np.array([[s.at(u, top + (low + 0.03 - top) * t - 0.16 * sin(pi * t) * (0.6 + 0.4 * sin(i * 1.9)) - (0.05 * abs(sin(i * 1.57)) if t == 1 else 0), 0.03 + (out - 0.02) * t) for t in ts] for i, u in enumerate(us)])
