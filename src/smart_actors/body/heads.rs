@@ -229,6 +229,7 @@ impl Hat {
             },
         };
         Some(match choice[figures::draw(look, 0x5851_F42D, choice.len())] {
+            Self::Veil if look.stature() < 1.0 => Self::Knotted,
             // A cape or a collar would lie on the ends of an open one.
             Self::Veil if figures::covers_shoulders(look) => Self::Wrapped,
             hat => hat,

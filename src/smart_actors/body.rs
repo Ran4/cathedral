@@ -162,49 +162,49 @@ const OUTFIT_TINT_BAND: usize = 8;
 const HOSE_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
 
-/// Skin tone of each painted head (`tone` in scripts/figures/paint.py). The neck,
-/// the hands and bare forearms take their colour from here and match whichever
-/// face the actor drew — a mismatched hand is the single most
-/// obvious tell that a body is assembled from parts.
+/// The skin of each painted face as it reads in the game's own picture of the head: the middle two of
+/// four patches, on the brow, down the nose and under the eyes (portrait_tests.rs). The neck, the
+/// hands and bare forearms take their colour from here and match whichever face the actor drew — a
+/// mismatched hand is the single most obvious tell that a body is assembled from parts.
 const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
-    [0.533, 0.418, 0.288],
-    [0.578, 0.456, 0.331],
-    [0.599, 0.469, 0.327],
-    [0.557, 0.443, 0.309],
-    [0.594, 0.465, 0.331],
-    [0.582, 0.452, 0.309],
-    [0.594, 0.469, 0.336],
-    [0.640, 0.499, 0.357],
-    [0.537, 0.426, 0.305],
-    [0.603, 0.473, 0.340],
-    [0.586, 0.452, 0.327],
-    [0.632, 0.499, 0.349],
-    [0.537, 0.401, 0.257],
-    [0.561, 0.443, 0.296],
-    [0.561, 0.435, 0.296],
-    [0.561, 0.439, 0.305],
-    [0.594, 0.465, 0.322],
-    [0.578, 0.452, 0.322],
-    [0.533, 0.401, 0.279],
-    [0.594, 0.469, 0.331],
-    [0.619, 0.490, 0.344],
-    [0.533, 0.396, 0.257],
-    [0.545, 0.431, 0.309],
-    [0.594, 0.473, 0.340],
-    [0.623, 0.486, 0.344],
-    [0.640, 0.494, 0.349],
-    [0.632, 0.490, 0.344],
-    [0.636, 0.494, 0.357],
-    [0.632, 0.490, 0.349],
-    [0.640, 0.499, 0.357],
-    [0.627, 0.490, 0.344],
-    [0.603, 0.473, 0.340],
-    [0.590, 0.460, 0.327],
-    [0.619, 0.482, 0.340],
-    [0.566, 0.443, 0.301],
-    [0.553, 0.426, 0.292],
-    [0.574, 0.448, 0.314],
-    [0.553, 0.422, 0.283],
+    [0.624, 0.496, 0.363],
+    [0.663, 0.535, 0.404],
+    [0.682, 0.550, 0.404],
+    [0.633, 0.514, 0.382],
+    [0.679, 0.543, 0.400],
+    [0.676, 0.537, 0.394],
+    [0.645, 0.509, 0.371],
+    [0.712, 0.591, 0.446],
+    [0.655, 0.543, 0.406],
+    [0.674, 0.548, 0.410],
+    [0.651, 0.511, 0.382],
+    [0.688, 0.551, 0.394],
+    [0.645, 0.511, 0.372],
+    [0.677, 0.551, 0.394],
+    [0.666, 0.531, 0.410],
+    [0.647, 0.527, 0.388],
+    [0.660, 0.528, 0.385],
+    [0.669, 0.545, 0.406],
+    [0.606, 0.455, 0.318],
+    [0.667, 0.535, 0.394],
+    [0.710, 0.578, 0.427],
+    [0.616, 0.476, 0.350],
+    [0.606, 0.488, 0.361],
+    [0.686, 0.563, 0.422],
+    [0.732, 0.576, 0.419],
+    [0.751, 0.587, 0.425],
+    [0.751, 0.598, 0.433],
+    [0.724, 0.569, 0.422],
+    [0.722, 0.569, 0.418],
+    [0.713, 0.567, 0.415],
+    [0.742, 0.594, 0.433],
+    [0.708, 0.563, 0.420],
+    [0.690, 0.555, 0.414],
+    [0.694, 0.553, 0.420],
+    [0.698, 0.565, 0.414],
+    [0.648, 0.514, 0.376],
+    [0.665, 0.537, 0.395],
+    [0.657, 0.529, 0.392],
 ];
 
 // ---------------------------------------------------------------------------
@@ -238,11 +238,12 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// Hands and arms see more sun and more work than a face: a little darker, and a little greyer.
+/// Hands and arms see more sun and more work than a face, and no painter has put light on them: a fifth
+/// darker, and a little greyer.
 fn bare_skin(portrait: usize) -> Color {
     let tone = FACE_SKIN_TONES[portrait];
     let grey = tone[0] * 0.30 + tone[1] * 0.59 + tone[2] * 0.11;
-    let [r, g, b] = tone.map(|v| (v + (grey - v) * 0.08) * 0.90);
+    let [r, g, b] = tone.map(|v| (v + (grey - v) * 0.08) * 0.82);
     Color::srgb(r, g, b)
 }
 
@@ -834,7 +835,7 @@ pub(super) fn spawn_body(
 
 /// Set `CATHEDRAL_BODY_LINEUP=1` to stand four ranks of puppets on the paving
 /// north of the cathedral's doors, for eyeballing the models themselves: every
-/// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
+/// (outfit class × build), then all 38 heads bare in two ranks, then two of each hat.
 /// The clothes face the doors (`tp 0 0.95 96.6 180`), the heads and hats the noon
 /// sun (`tp <x> 0.95 <z + 1.8> 0`). `tp` sets the body; the eyes are 0.65 m higher.
 /// A higher number, up to 6, stands more ranks of clothes behind the first, 4 m
@@ -865,6 +866,8 @@ const LINEUP_CLASSES: [OutfitClass; 7] = [
 /// These puppets carry no [`ActorView`], so reconcile never sees them and the
 /// pose pipeline never animates them: they hold the authored rest pose, which
 /// is exactly what a model review wants. Nothing about them reaches the sim.
+///
+/// Everybody in one rank wears the same cut of their class.
 fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
     const HEADGEAR: [Headgear; 5] = [
         Headgear::Hood,
@@ -876,7 +879,9 @@ fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
     let mut cast = Vec::new();
     for (index, class) in LINEUP_CLASSES.into_iter().enumerate() {
         for (build_index, build) in [Build::Female, Build::Male].into_iter().enumerate() {
-            cast.push(AppearanceSnapshot {
+            // Spread over the tint band and the face set deterministically.
+            let nth = index as u32 * 2 + build_index as u32;
+            let mut looks = (rank..).map(|k| AppearanceSnapshot {
                 build,
                 outfit: class,
                 // A cleric's cap, and the kerchiefs of the women who trade and work.
@@ -885,12 +890,11 @@ fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
                 } else {
                     HEADGEAR[(index * 2 + build_index) % HEADGEAR.len()]
                 },
-                // Spread over the tint band and the face set deterministically.
-                palette_seed: (index as u32 * 2 + build_index as u32 + 14 * rank)
-                    .wrapping_mul(0x27D4_EB2D)
-                    .wrapping_add(0x1234_5678),
+                palette_seed: (nth + 14 * k).wrapping_mul(0x27D4_EB2D).wrapping_add(0x1234_5678),
                 ..Default::default()
             });
+            let of_this_cut = |look: &AppearanceSnapshot| figures::cut(look) == Some(rank as usize);
+            cast.extend(looks.find(of_this_cut));
         }
     }
     cast
@@ -919,17 +923,40 @@ fn lineup_sitter(portrait: usize, headgear: Headgear) -> AppearanceSnapshot {
     unreachable!("nobody has face_{portrait:02}")
 }
 
+/// Two people who chose this hat, with faces of their own.
+fn lineup_wearers(hat: heads::Hat) -> Vec<AppearanceSnapshot> {
+    use Headgear::{Brim, Coif, Hood, KettleHelm};
+    let mut found: Vec<AppearanceSnapshot> = Vec::new();
+    for outfit in LINEUP_CLASSES {
+        for (build, headgear) in [Build::Female, Build::Male]
+            .into_iter()
+            .flat_map(|build| [Hood, Coif, Brim, KettleHelm].map(|gear| (build, gear)))
+        {
+            for seed in 0..64_u32 {
+                let look = AppearanceSnapshot {
+                    outfit,
+                    build,
+                    headgear,
+                    palette_seed: seed.wrapping_mul(0x9E37_79B1),
+                    ..Default::default()
+                };
+                if found.len() < 2
+                    && heads::Hat::of(&look) == Some(hat)
+                    && found.iter().all(|other| face_index(other) != face_index(&look))
+                {
+                    found.push(look);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Each rank: how far north it stands, how close together, and who is in it.
 fn lineup_ranks(clothes: u32) -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
     let bare = |portraits: std::ops::Range<usize>| {
         portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
     };
-    let hats = [
-        Headgear::Hood,
-        Headgear::Coif,
-        Headgear::Brim,
-        Headgear::KettleHelm,
-    ];
     let half = FACE_COUNT / 2;
     let mut ranks = vec![
         (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast(0)),
@@ -938,9 +965,7 @@ fn lineup_ranks(clothes: u32) -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
         (
             LINEUP_HATS_Z,
             LINEUP_HEAD_SPACING_M,
-            hats.into_iter()
-                .flat_map(|hat| [22, 12, 5, 4].map(|p| lineup_sitter(p, hat)))
-                .collect(),
+            heads::Hat::ALL.into_iter().flat_map(lineup_wearers).collect(),
         ),
     ];
     ranks.extend((1..clothes).map(|k| {
@@ -3138,9 +3163,10 @@ pub(crate) fn animate_body_pose(
                     .idle_arms
                     .apply(&mut pose, rig, &mut parts, now, dt, rest);
                 if let Some(beat) = scratch {
+                    let bare = state.idle_arms.bareheaded();
                     state
                         .itch
-                        .apply(beat, &mut pose, &state.rest, rig, &mut palms, &mut parts);
+                        .apply(beat, bare, &mut pose, &state.rest, rig, &mut palms, &mut parts);
                 }
             }
             let offer_at = state.right_arm_target(now);
@@ -3717,18 +3743,18 @@ mod tests {
             .map(face_index)
             .collect();
         assert_eq!(faces, (0..FACE_COUNT).collect::<Vec<_>>());
-        for hat in [
-            Headgear::Hood,
-            Headgear::Coif,
-            Headgear::Brim,
-            Headgear::KettleHelm,
-        ] {
-            assert_eq!(ranks[3].2.iter().filter(|look| look.headgear == hat).count(), 4);
+        for hat in heads::Hat::ALL {
+            let wearers = ranks[3].2.iter().filter(|look| heads::Hat::of(look) == Some(hat));
+            assert_eq!(wearers.count(), 2, "{hat:?}");
         }
         assert_eq!(ranks[0].2.len(), 14);
-        // Nobody in the ranks of clothes has a twin.
+        // Every class shows all its cuts, and nobody has a twin.
         let clothes = [&ranks[..1], &ranks[4..]].concat();
         assert_eq!(clothes.len(), 6);
+        for (rank, (_, _, cast)) in clothes.iter().enumerate() {
+            assert_eq!(cast.len(), 14);
+            assert!(cast.iter().all(|look| figures::cut(look) == Some(rank)));
+        }
         let seeds: HashSet<_> = clothes.iter().flat_map(|(_, _, cast)| cast).map(|l| l.palette_seed).collect();
         assert_eq!(seeds.len(), 6 * 14);
     }
