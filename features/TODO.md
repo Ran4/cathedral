@@ -4,6 +4,7 @@
 features/katedralen.md [klar i develop, kvar: fartmätning]
 features/figurerna.md [F1, F2 och F4 i develop, pågår: axlar, hattar och mer variation]
 features/forsamlingen_i_katedralen.md [klar i develop, kvar: fartmätning]
+features/statyerna.md [pågår på vertical/t10-statyer]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
 features/vertikalitet/M12_gator_och_puts.md [pågår på vertical/t10-gator]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
