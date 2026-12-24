@@ -2941,11 +2941,6 @@ impl Engine {
         self.sight.as_mut()
     }
 
-    /// Owned by the engine so P6's router can reach it without a re-plumb.
-    pub fn transcription_mut(&mut self) -> &mut dyn Transcription {
-        self.transcription.as_mut()
-    }
-
     /// Stop submitting new turns. An in-flight result is still applied.
     pub fn close(&mut self) {
         self.scheduler.close();

@@ -1569,11 +1569,6 @@ impl World {
         }
     }
 
-    /// The catalog display name of a stack, e.g. `broadcloth bolt of cloth`.
-    pub fn item_display_name(&self, item: &Item) -> String {
-        self.item_catalog.display_name(item)
-    }
-
     /// A stack for a world dump: `spark (c0prs) ×3`, or `herring (fzbn9)` at 1.
     pub fn item_dump_label(&self, item: &Item) -> String {
         let display = self.item_catalog.display_name(item);

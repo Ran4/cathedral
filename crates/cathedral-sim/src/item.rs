@@ -169,13 +169,6 @@ impl Item {
         self.metadata.insert(key.into(), value.into());
         self
     }
-
-    /// Whether two stacks are **the same stuff** — same kind and byte-equal
-    /// metadata. The precondition for a merge (which also requires the kind be
-    /// stackable, checked against the catalog by the caller).
-    pub fn same_stuff_as(&self, other: &Item) -> bool {
-        self.kind == other.kind && self.metadata == other.metadata
-    }
 }
 
 // ---------------------------------------------------------------- the catalog
