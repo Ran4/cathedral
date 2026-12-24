@@ -102,8 +102,8 @@ def tangents(a):
     return np.concatenate([t, hand[:, None]], 1)
 
 
-def write(meshes, solids):
-    out = [MAGIC, pack("<2I", len(meshes), len(solids))]
+def batches(meshes):
+    out = []
     for name, a in meshes.items():
         out.append(name.encode().ljust(8, b"\0"))
         out.append(pack("<2I", len(a["p"]), a["i"].size))
@@ -113,6 +113,22 @@ def write(meshes, solids):
         out.append(a["uv"].astype("<f4").tobytes())
         out.append(np.uint8(np.clip(a["c"] / BRIGHT * 255 + 0.5, 0, 255)).tobytes())
         out.append(a["i"].astype("<u4").tobytes())
+    return out
+
+
+def write_fronts(made):
+    """The fronts along the Cut: the id of a house in 16 bytes, the cities that have the front, and
+    its meshes as in the other file."""
+    out = [b"THECUT01", pack("<I", len(made))]
+    for house, cities, meshes in made:
+        out += [house.id.encode().ljust(16, b"\0"), pack("<2I", cities, len(meshes)), *batches(meshes)]
+    file = OUT.with_name("the_cut.bin")
+    file.write_bytes(b"".join(out))
+    print("packed", file.stat().st_size, "bytes,", sum(len(a["i"]) for _, _, m in made for a in m.values()), "triangles")
+
+
+def write(meshes, solids):
+    out = [MAGIC, pack("<2I", len(meshes), len(solids)), *batches(meshes)]
     for ring, low, high in solids:
         out.append(pack("<I2f", len(ring), low, high))
         out.append(np.array(ring, "<f4").tobytes())
@@ -121,7 +137,14 @@ def write(meshes, solids):
     print("packed", OUT.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and "--cut" in sys.argv:
+    import cut
+
+    made = [piece for piece in cut.build() if piece[2]]
+    for _, _, meshes in made:
+        shade(meshes, 12 if "--draft" in sys.argv else 72)
+    write_fronts(made)
+elif __name__ == "__main__":
     meshes, solids = form.build()
     # The arm of the balance gets its shade where it hangs, and counts from its pivot.
     arm = {"a_" + name: a for name, a in form.swinging().items()}
