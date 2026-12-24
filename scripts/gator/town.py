@@ -225,6 +225,31 @@ class Town:
                           (1,) * 4 if self.new else [grime(y) for y in (y0, y0, y1, y1)],
                           list(zip((y0, y0, y1, y1), runs)))
 
+    def terrace(self, eye, yaw):
+        """A stair of seven steps, the wall beside it with its coping and its rail."""
+        a = np.radians(yaw)
+        way, side = np.array([-np.sin(a), -np.cos(a)]), np.array([np.cos(a), -np.sin(a)])
+        at = lambda ahead, right, up: (*(lambda p: (p[0], up, p[1]))(np.array(eye) + way * ahead + side * right),)
+        stone, wall, rail = self.mesh("worked"), self.mesh("fieldstone"), self.mesh("rail")
+        r = np.random.default_rng(3)
+        for k in range(7):
+            for i in range(3):
+                shade = 0.74 + 0.10 * r.random() if self.new else 0.6 * (0.74 + 0.10 * r.random())
+                stone.colour = (shade, shade, shade, 1)
+                stone.box(at(4.0 + 0.38 * k, -0.9 + 0.8 * i, 0.085 + 0.17 * k), (0.397, 0.085, 0.195), side)
+        wall.colour = (3.5, 3.5, 3.5, 0.5)
+        first = len(wall.rows)
+        wall.box(at(6.2, -1.75, 1.0), (3.2, 1.0, 0.25), way)
+        wall.rows[first:] = [(*v[:8], v[1], 0, *v[10:]) for v in wall.rows[first:]]
+        for i in range(6):
+            shade = 0.90 + 0.12 * r.random()
+            stone.colour = (shade, shade, shade, 1)
+            stone.box(at(3.55 + 1.07 * i, -1.75, 2.07), (0.53, 0.07, 0.31), way)
+        rail.colour = tuple(o * g for o, g in zip((2.35, 2.10, 1.80), (1.2, 2.0, 3.5) if self.new else (1, 1, 1))) + (0.5,)
+        for i in range(17):
+            rail.box(at(3.2 + 0.375 * i, -1.75, 2.6), (0.05, 0.46, 0.05), way)
+        rail.box(at(6.2, -1.75, 3.08), (3.2, 0.05, 0.07), way)
+
     def course(self, ring, top, holes, paint):
         """`add_course` of gator.rs, without the ends beside a door."""
         mesh = self.mesh("fieldstone")

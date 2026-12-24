@@ -23,7 +23,8 @@
 
 struct Walls {
     // How much of the wash can come off: all of it on plaster, none on stone. The second is 1
-    // for tiles, slates and straw. The third is how wet the city is, and the last is free.
+    // for tiles, slates and straw. The third is how wet the city is, and the last
+    // how much of its colour the picture keeps.
     washed: vec4<f32>,
 }
 
@@ -43,8 +44,7 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     let far = textureSample(weather, weather_sampler, at.yx * vec2(0.9, 1.0) / 23.0 + 0.37);
     let washed = walls.washed.x;
     let wet = walls.washed.z;
-    // The picture of the stone is redder than the stone of the city.
-    let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, mix(0.66, 1.0, washed));
+    let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, walls.washed.w);
 
     // A slow change of tone, as no wall is of one colour.
     var colour = plain * (0.74 + 0.52 * mix(near.a, far.a, 0.5));
@@ -99,10 +99,12 @@ fn grit(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel: f32) -> vec3<f32> {
     let here = grain(at, dx, dy);
     let along = grain(at + vec2(step_, 0.0), dx, dy);
     let up = grain(at + vec2(0.0, step_), dx, dy);
-    // So many metres high is the coarsest of it: stone is rougher than plaster.
-    let rise = mix(0.0040, 0.0014, walls.washed.x);
+    // So many metres high is the coarsest of it: stone is rougher than plaster and oak, which
+    // keep all of their colour.
+    let smooth_ = step(0.9, walls.washed.w);
+    let rise = mix(0.0040, 0.0014, smooth_);
     let lean = clamp(vec2(along - here, up - here) * rise / step_, vec2(-0.7), vec2(0.7));
-    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, walls.washed.x) * seen, lean * seen);
+    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, smooth_) * seen, lean * seen);
 }
 
 fn grain(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
