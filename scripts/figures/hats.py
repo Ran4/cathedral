@@ -36,17 +36,20 @@ def cap(field, edge, pole, rows, ease=1.0):
         t = (k / rows) ** ease
         d = (np.sin((1 - t) * angle)[:, None] * a + np.sin(t * angle)[:, None] * b) / np.sin(angle)[:, None]
         P.append(CORE + d * cast(field, np.tile(CORE, (len(d), 1)), d, 230, 5, 80)[:, None])
-    tip = CORE + b * cast(field, CORE[None], b[None], 230, 5, 80)[0]
+    tip = P[-1].mean(0) + b * 0.8
     n = len(edge)
     V = np.concatenate(P + [tip[None]])
     T = grid(rows, n, wrap=True)
     last = (rows - 1) * n
-    T = np.concatenate([T, [[last + i, last + (i + 1) % n, rows * n] for i in range(n)]])
+    T = np.concatenate([T, [[last + i, rows * n, last + (i + 1) % n] for i in range(n)]])
     return V, T
 
 
 def finish(V, T, tile=0.35):
-    T = orient(V, T, V - CORE)
+    # A sheet is turned as a whole: piece by piece its folds would come out inside out.
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    if (n * (V[T].mean(1) - CORE)).sum() < 0:
+        T = T[:, ::-1]
     N = face_normals(V, T)
     # The weave runs round and up, in metres, like all other cloth.
     around = np.arctan2(V[:, 0], V[:, 2])
@@ -58,7 +61,14 @@ def hem(V, n, field, turn=2.2):
     """Fold the edge in under itself, so that cloth has a thickness."""
     N = gradient(field, V[:n], 0.6)
     inner = V[:n] - N * turn + (V[n : 2 * n] - V[:n]) * 0.12
-    return np.concatenate([inner, V[:n]]), grid(2, n, wrap=True)
+    return np.concatenate([V[:n], inner]), grid(2, n, wrap=True)
+
+
+def outward(V, T):
+    """One sheet from the under side over the edge to the crown: turn it as a whole, not in pieces."""
+    crown = V[T].mean(1)[:, 1] > np.percentile(V[:, 1], 80)
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    return T if n[crown][:, 1].sum() > 0 else T[:, ::-1]
 
 
 def coif():
@@ -66,10 +76,10 @@ def coif():
     def field(P):
         x, y, f = P.T
         a = np.arctan2(np.abs(x), f)
-        ears = 9.0 * np.exp(-(((a - 1.75) / 0.42) ** 2) - ((y + 22) / 34) ** 2)
+        ears = 4.5 * np.exp(-(((a - 1.75) / 0.42) ** 2) - ((y + 22) / 34) ** 2)
         tuck = 0.8 * np.sin(np.arctan2(x, y - 20) * 17) * smoothstep(20, -60, f) * smoothstep(-70, 20, y)
         seam = 0.9 * np.exp(-((x / 3.0) ** 2)) * smoothstep(70, 95, y)
-        return block(P, 4.2) - ears - tuck - seam
+        return block(P, 4.2 + 3.0 * smoothstep(60, 95, y)) - ears - tuck - seam
 
     edge = loop([(0, 56, 95), (30, 54, 90), (54, 44, 66), (68, 22, 38), (73, -12, 20), (70, -46, 10), (60, -72, 2),
                  (56, -80, -22), (40, -82, -52), (0, -82, -66)], 36)
@@ -94,12 +104,11 @@ def hood():
         x, y, f = P.T
         d = union(block(P, 9.0), ellipsoid(P, (0, 6, -58), (62, 72, 62)), 30)
         d = union(d, ellipsoid(P, (0, 78, -70), (28, 26, 42)), 34)  # the slack point
-        for s in (-1, 1):
-            d = union(d, ellipsoid(P, (s * 66, -24, -14), (17, 40, 30)), 20)  # room for the ears
-        r = np.hypot(x / 70, (f + 18) / 66)
-        for level, thick in ((-130, 11), (-148, 13)):
-            lie = level - 7 * smoothstep(-40, 50, f) + 3 * np.sin(np.arctan2(x, f) * 3 + level)
-            d = union(d, np.hypot((r - 1) * 66, y - lie) - thick, 8)
+        # Two soft folds where it gathers round the neck.
+        a = np.arctan2(x, f + 15)
+        for level, thick in ((-122, 9), (-146, 13)):
+            lie = level - 6 * smoothstep(-40, 50, f) + 3 * np.sin(a * 3 + level)
+            d = d - thick * np.exp(-(((y - lie) / 11) ** 2))
         turn = np.arctan2(x, y + 30)
         slack = smoothstep(50, -30, f)
         return d - (1.8 * np.sin(turn * 8 + f * 0.05) + 1.2 * np.sin(turn * 5 - f * 0.09)) * slack
@@ -113,17 +122,17 @@ def hood():
     for y, gap in rows:
         a = gap + t * (2 * np.pi - 2 * gap)
         D = np.column_stack([np.sin(a), np.zeros(n), np.cos(a)])
-        O = np.column_stack([np.zeros(n), np.full(n, float(y)), np.full(n, AXIS_F - 10.0 * (y < -100))])
+        O = np.column_stack([np.zeros(n), np.full(n, float(y)), np.full(n, AXIS_F - 10.0 * float(smoothstep(-60, -140, y)))])
         P.append(O + D * cast(field, O, D, 200, 5, 80)[:, None])
     a = t * 2 * np.pi
-    for lift in (0.62, 0.85, 1.12, 1.4):
+    for lift in (0.76, 0.95, 1.18, 1.40):
         D = np.column_stack([np.cos(lift) * np.sin(a), np.full(n, np.sin(lift)), np.cos(lift) * np.cos(a)])
         O = np.tile([0, 20.0, AXIS_F], (n, 1))
         P.append(O + D * cast(field, O, D, 200, 5, 80)[:, None])
-    tip = np.array([0, 20.0, AXIS_F]) + np.array([0, 1.0, 0]) * cast(field, np.array([[0, 20.0, AXIS_F]]), np.array([[0, 1.0, 0]]), 200, 5, 80)[0]
+    tip = P[-1].mean(0) + [0, 0.8, 0]
     V = np.concatenate(P + [tip[None]])
     m = len(P)
-    T = np.concatenate([grid(m, n), [[(m - 1) * n + i, (m - 1) * n + i + 1, m * n] for i in range(n - 1)]])
+    T = np.concatenate([grid(m, n), [[(m - 1) * n + i, m * n, (m - 1) * n + i + 1] for i in range(n - 1)]])
     parts = [finish(V, T)]
     # The rolled edge round the face.
     open_rows = [k for k, (_, gap) in enumerate(rows) if gap > 0]
@@ -157,9 +166,8 @@ def brimmed():
     n = len(under) + len(brim) + len(crown)
     T = grid(n, 36, wrap=True)
     last = (n - 1) * 36
-    T = np.concatenate([T, [[last + i, last + (i + 1) % 36, n * 36] for i in range(36)]])
-    want = np.concatenate([np.tile([0, -1.0, 0], (4 * 36, 1)), np.tile([0, 1.0, 0], (5 * 36, 1)), V[9 * 36 :] - [0, 40, -4]])
-    T = orient(V, T, want)
+    T = np.concatenate([T, [[last + i, n * 36, last + (i + 1) % 36] for i in range(36)]])
+    T = outward(V, T)
     tilt = np.radians(-5)
     c, s = np.cos(tilt), np.sin(tilt)
     y, f = V[:, 1] - low, V[:, 2] + 4
@@ -183,9 +191,8 @@ def kettle():
     n = len(under) + len(brim) + len(rows)
     T = grid(n, 32, wrap=True)
     last = (n - 1) * 32
-    T = np.concatenate([T, [[last + i, last + (i + 1) % 32, n * 32] for i in range(32)]])
-    want = np.concatenate([np.tile([0, -1.0, 0], (3 * 32, 1)), ring[np.tile(np.arange(32), 4)] * 0.4 + [0, 1.0, 0], V[7 * 32 :] - [0, 20, -4]])
-    T = orient(V, T, want)
+    T = np.concatenate([T, [[last + i, n * 32, last + (i + 1) % 32] for i in range(32)]])
+    T = outward(V, T)
     return Mesh(V, T, face_normals(V, T), np.column_stack([np.append(np.tile(turn, n), 0) * 0.3, np.append(np.repeat(np.arange(n), 32), n) * 0.08]))
 
 

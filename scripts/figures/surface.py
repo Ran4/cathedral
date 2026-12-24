@@ -208,12 +208,13 @@ class Skin:
         y0, foot = h.tip[1], h.nose_foot
         if near:
             # Two lines along its edge, one on the nose and one on the face, make the edge clean.
-            turns = np.radians(np.linspace(-192, 12, 21))
-            centre, reach = h.nose_edge(turns)
-            reach = np.median(np.stack([np.roll(np.pad(reach, 1, "edge"), k)[1:-1] for k in (-1, 0, 1)]), axis=0)
-            out = np.column_stack([np.cos(turns), np.sin(turns)])
+            edge = h.nose_edge()
+            along = np.gradient(edge, axis=0)
+            along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-6)
+            out = np.column_stack([along[:, 1], -along[:, 0]])
+            out *= np.sign((out * (edge - [h.nose_x, h.wing_y + 3])).sum())
             for off in (-1.1, 0.9):
-                self.ring(self.front(centre + out * (reach + off)[:, None], 0.5), closed=False)
+                self.ring(self.front(edge + out * off, 0.5), closed=False)
             rows = [9, 3, -4, -11, -18, y0 + 7, y0 + 3, y0 - 0.5, y0 - 3.5, (y0 + h.nostril_y) / 2 - 1.5, h.nostril_y - 0.3]
             cols = np.array([0, 0.2, 0.42, 0.64, 0.82, 0.98, 1.16])
         elif mid:

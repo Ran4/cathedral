@@ -228,21 +228,20 @@ class Head:
 
     def _skull(self, P):
         x, y, f = P.T
-        t = np.clip((y - 40) / (self.top - 40), 0, 0.9999)
-        dome = lambda p: (1 - t**p) ** (1 / p)
-        up = y > 40
-        half = np.where(up, self.width * dome(2.08), self.half(y))
-        front = np.where(up, -8 + (self.front_top + 8) * dome(2.25), self.front(y))
-        back = np.where(up, -8 + (self.back_top + 8) * dome(2.05), self.back(y))
-        mid = np.where(up, -8.0, self.widest(y))
-        n = np.where(up, 2.2, self.square(y))
-        half = np.maximum(half, 0.5)
-        depth = np.maximum(np.where(f > mid, front - mid, mid - back), 0.5)
+        # Below the temples, level by level.
+        half = np.maximum(self.half(y), 0.5)
+        mid, n = self.widest(y), self.square(y)
+        depth = np.maximum(np.where(f > mid, self.front(y) - mid, mid - self.back(y)), 0.5)
         q = (np.abs(x / half) ** n + np.abs((f - mid) / depth) ** n) ** (1 / n)
         d = np.hypot(x, f - mid) * (1 - 1 / np.maximum(q, 1e-6))
         d = np.where(q < 1e-6, -np.minimum(half, depth), d)
-        d = -union(-d, self.top - y, 6)
-        return -union(-d, y - self.chin * 1.03, 5)
+        # Above them a dome, measured from its own middle so that a hat can stand off it evenly.
+        reach = np.where(f > -8, self.front_top + 8, self.back_top + 8)
+        q = (np.abs(x / self.width) ** 2.2 + np.abs((f + 8) / reach) ** 2.2) ** (2.1 / 2.2)
+        q = (q + np.abs(np.maximum(y - 40, 0) / (self.top - 40)) ** 2.1) ** (1 / 2.1)
+        dome = np.linalg.norm(P - [0, 40, -8], axis=1) * (1 - 1 / np.maximum(q, 1e-6))
+        dome = np.where(q < 1e-6, -50.0, dome)
+        return -union(-np.where(y > 40, dome, d), y - self.chin * 1.03, 5)
 
     def _neck(self, P):
         x, y, f = P.T
@@ -310,23 +309,49 @@ class Head:
         d = union(d, ellipsoid(P, (x, tip_y + 0.6, reach - r), (r + 0.8, r, r)), 5.0)
         for s, wing in zip((-1, 1), self.wings):
             d = union(d, ellipsoid(P, (wing - s * 5.6, self.wing_y + 0.8, 91.0), (6.0, 6.2, 11.0)), 5.0)
+            # Flesh between the tip and the wing, over the nostril.
+            d = union(d, ellipsoid(P, (x + s * 0.52 * w, self.wing_y + 1.6, 95.0), (0.30 * w, 5.4, 8.0)), 4.0)
         d = union(d, capsule(P, (x, self.nose_foot + 4.6, 91), (x, tip_y - 2, reach - 8), 3.0, 3.8), 5)
         for s in (-1, 1):
             d = carve(d, ellipsoid(P, (x + s * 0.42 * w, self.nostril_y - 2.6, 96.0), (2.8, 2.0, 4.5)), 4.0)
         return d
 
-    def nose_edge(self, turns):
-        """Where the nose leaves the face, round its wings and foot: a radius for each angle."""
-        centre = np.array([self.nose_x, self.wing_y + 3.0])
-        r = np.arange(4.0, 30.0, 0.3)
-        A, R = np.meshgrid(turns, r, indexing="ij")
-        O = np.column_stack([(centre[0] + R * np.cos(A)).ravel(), (centre[1] + R * np.sin(A)).ravel(), np.zeros(A.size)])
-        ahead = np.tile([0, 0, 1.0], (len(O), 1))
-        with_it = cast(self._face, O, ahead, 125, 50, 50, 8)
-        without = cast(lambda P: self._face(P, False), O, ahead, 125, 50, 40, 8)
-        on = (with_it - without).reshape(A.shape) > 2.5
-        last = np.array([r[row][-1] if row.any() else r[0] for row in on])
-        return centre, last
+    def nose_edge(self):
+        """Where the nose leaves the face: from the bridge down one side, round the foot and up the other."""
+        r = np.arange(3.0, 30.0, 0.3)
+
+        def last(centre, way):
+            """How far from each centre the nose reaches along each way."""
+            P = centre[:, None] + way[:, None] * r[None, :, None]
+            O = np.column_stack([P.reshape(-1, 2), np.zeros(P.shape[0] * len(r))])
+            ahead = np.tile([0, 0, 1.0], (len(O), 1))
+            with_it = cast(self._face, O, ahead, 125, 50, 50, 8)
+            without = cast(lambda p: self._face(p, False), O, ahead, 125, 50, 40, 8)
+            on = (with_it - without).reshape(len(centre), -1) > 2.5
+            return np.array([r[row][-1] if row.any() else r[0] for row in on])
+
+        hub = np.array([self.nose_x, self.wing_y + 3.0])
+        turns = np.radians(np.linspace(-180, 0, 17))
+        way = np.column_stack([np.cos(turns), np.sin(turns)])
+        reach = last(np.tile(hub, (len(turns), 1)), way)
+        reach = np.median(np.stack([np.roll(np.pad(reach, 1, "edge"), k)[1:-1] for k in (-1, 0, 1)]), axis=0)
+        foot = hub + way * reach[:, None]
+        ys = np.linspace(-7.0, hub[1], 7)[:-1]
+        sides = []
+        for s, end in ((-1, foot[0]), (1, foot[-1])):
+            k = np.clip((9 - ys) / (9 - self.wing_y), 0, 1)
+            middle = np.column_stack([self.nose_x * k, ys])
+            x = last(middle, np.tile([float(s), 0.0], (len(ys), 1)))
+            x = np.maximum.accumulate(x)  # it only widens on the way down
+            sides.append(middle + np.column_stack([s * np.minimum(x, abs(end[0] - self.nose_x) + 1), 0 * ys]))
+        edge = np.concatenate([sides[0], foot, sides[1][::-1]])
+        # Evenly spaced and a little smoothed, or the corners over the wings would cross themselves.
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))])
+        t = np.linspace(0, s[-1], int(s[-1] / 2.3))
+        edge = np.column_stack([np.interp(t, s, edge[:, k]) for k in (0, 1)])
+        for _ in range(2):
+            edge[1:-1] = 0.25 * edge[:-2] + 0.5 * edge[1:-1] + 0.25 * edge[2:]
+        return edge
 
     def gap_at(self, x):
         """Height of the line between the lips."""
