@@ -135,13 +135,13 @@ def glazing(k, f, points, sill, half):
         return points[0][1]
 
     for x in np.arange(-half + 0.24, half - 0.1, 0.24):
-        k.beam(f.at(x, sill, 0.03), f.at(x, height(x), 0.03), 0.022, 0.02, (1.0, 0.95, 0.9), up=f.z, chip=0, m=k.iron, ends=False, spread=0.05)
+        k.beam(f.at(x, sill, 0.03), f.at(x, height(x), 0.03), 0.032, 0.02, (0.6, 0.6, 0.6), up=f.z, chip=0, m=k.iron, ends=False, spread=0.05)
     for y in np.arange(sill + 0.31, top - 0.1, 0.31):
         x = half
         while x > 0.05 and y > height(-x + 1e-3):
             x -= 0.03
-        thick = 0.045 if round((y - sill) / 0.31) % 3 == 0 else 0.02
-        k.beam(f.at(-x, y, 0.045), f.at(x, y, 0.045), thick, 0.02, (1.0, 0.95, 0.9), up=f.z, chip=0, m=k.iron, ends=False, spread=0.05)
+        thick = 0.05 if round((y - sill) / 0.31) % 3 == 0 else 0.032
+        k.beam(f.at(-x, y, 0.045), f.at(x, y, 0.045), thick, 0.02, (0.6, 0.6, 0.6), up=f.z, chip=0, m=k.iron, ends=False, spread=0.05)
 
 
 def tracery(k, f, points, sill, half):

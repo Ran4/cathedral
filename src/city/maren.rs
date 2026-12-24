@@ -10,10 +10,10 @@
 mod bell;
 mod charnel;
 mod church;
-mod shape;
+pub(super) mod shape;
 #[cfg(test)]
 mod tests;
-mod worn;
+pub(super) mod worn;
 mod yard;
 
 use super::{
@@ -83,8 +83,20 @@ fn carved(street: &dyn Fn(Vec2) -> f32, base: f32) -> Batches {
     for stone in [&mut b.wall, &mut b.stone, &mut b.blocks, &mut b.rubble] {
         weather(&mut stone.mesh, &[5.2, 13.6]);
         moss(&mut stone.mesh);
+        dull(&mut stone.mesh);
     }
     b
+}
+
+/// What lies level has the sun full on it, and with its moss it would shine as yellow as straw
+/// among the stones. It is dark with wet and lichen.
+fn dull(mesh: &mut MeshData) {
+    for (n, colour) in mesh.normals.iter().zip(&mut mesh.colors) {
+        let level = ((n[1] - 0.35) / 0.4).clamp(0., 1.);
+        colour[0] *= 1. - 0.52 * level;
+        colour[1] *= 1. - 0.48 * level;
+        colour[2] *= 1. - 0.32 * level;
+    }
 }
 
 fn upright([x0, z0, x1, z1]: [f32; 4], y: Span) -> Solid {

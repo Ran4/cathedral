@@ -127,8 +127,10 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Händer och armar är målade**: knogar, senor, ådror, naglar och handens linjer i en liten bild för alla händer,
   `skin.ktx2` (`skin_paint.py`). Hudens färg tas ur de målade huvudena och inte ur porträtten. Ett barn hade händer som var en tredjedel
   mörkare än ansiktet.
-- **Barhuvade har hår i lockar** (`scripts/figures/hair.py`): omkring 200 små lockar per huvud, i egna former och med hårets
-  egen bild. Männen har rufsig lugg, page, bakåtkammat eller lockigt, och tre är tunnhåriga. Kvinnorna har knut eller en
+- **Barhuvade har hår i lockar** (`scripts/figures/hair.py`): omkring 300 lockar per huvud. De flesta ligger i håret som
+  smala band utan höjd, och syns bara i ljuset, för de tar sin färg ur bilden just där de ligger. De andra växer ut över
+  hårfästet och tar färgen från håret bakom sig. På kvinnorna och de bakåtkammade är även stråna i bilden målade längs kamningen,
+  in mot knuten eller flätorna (`combed` i `paint.py`). Männen har rufsig lugg, page, bakåtkammat eller lockigt, och tre är tunnhåriga. Kvinnorna har knut eller en
   fläta runt huvudet, och flickorna två flätor. Under hattar är håret slätt som förut. Ett nära huvud får ha 8 600 trianglar mot 4 500 förut och
   ett på mellanavstånd 1 700 mot 1 200, för hälften av dem är hår. På långt håll är inget ändrat.
 - **De fyra mödrarna bär den öppna slöjan** i kapellet, samma som andra kvinnor har på gatan, och håret ligger slätt under den.

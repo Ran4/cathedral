@@ -25,15 +25,21 @@ pub(crate) fn impact_point() -> Vec3 {
 }
 
 type Tint = [f32; 3];
-const OAK: Tint = [0.29, 0.147, 0.067];
-const END_GRAIN: Tint = [0.128, 0.060, 0.026];
-const IRON: Tint = [0.052, 0.045, 0.041];
-const WORN: Tint = [0.192, 0.159, 0.123];
+// All of it has the picture of the oak, which is about as dark as a seventh of white. The iron is
+// tinted against that.
+const OAK: Tint = bell_square::OAK;
+const LOWER: Tint = [0.64, 0.60, 0.56];
+const END_GRAIN: Tint = [0.36, 0.32, 0.28];
+const IRON: Tint = [0.35, 0.39, 0.49];
+const WORN: Tint = [1.29, 1.38, 1.48];
 
+/// A face of the stock, whose grain runs from post to post.
 fn face(mesh: &mut MeshData, tint: Tint, points: [Vec3; 4]) {
     mesh.set_brush(tint);
     let normal = (points[1] - points[0]).cross(points[2] - points[0]);
-    mesh.quad(points, normal, [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y]);
+    let first = mesh.positions.len();
+    mesh.quad(points, normal, [Vec2::ZERO; 4]);
+    bell_square::grain(mesh, first..first + 4, Vec3::X);
 }
 
 // Extrude each strip between the split (or the chisel cut) and
@@ -41,7 +47,7 @@ fn face(mesh: &mut MeshData, tint: Tint, points: [Vec3; 4]) {
 // backs and the darker edges inside the stock.
 fn plank(mesh: &mut MeshData, upper: bool) {
     let sign = if upper { 1.0 } else { -1.0 };
-    let tint = if upper { OAK } else { [0.239, 0.118, 0.051] };
+    let tint = if upper { OAK } else { LOWER };
     let edge = SEAM + sign * 0.225;
     let seam = SEAM + sign * 0.004;
     let mut line = vec![vec2(-END, seam)];
@@ -81,7 +87,17 @@ fn plank(mesh: &mut MeshData, upper: bool) {
 
 fn block(mesh: &mut MeshData, tint: Tint, centre: Vec3, size: Vec3) {
     mesh.set_brush(tint);
+    let first = mesh.positions.len();
     add_oriented_box(mesh, centre, size * 0.5, Vec2::X);
+    let along = if size.x >= size.max_element() {
+        Vec3::X
+    } else if size.y >= size.max_element() {
+        Vec3::Y
+    } else {
+        Vec3::Z
+    };
+    let corners = first..mesh.positions.len();
+    bell_square::grain(mesh, corners, along);
 }
 
 fn stock() -> MeshData {
@@ -98,6 +114,7 @@ fn stock() -> MeshData {
             vec3(0.116, 1.648, 0.142),
         );
         mesh.set_brush(OAK);
+        let tip = mesh.positions.len();
         for i in 0..4 {
             let corner = |k| {
                 post + vec3(
@@ -112,6 +129,8 @@ fn stock() -> MeshData {
                 true,
             );
         }
+        let corners = tip..mesh.positions.len();
+        bell_square::grain(&mut mesh, corners, Vec3::Y);
         // Splayed feet, each braced in two directions.
         block(
             &mut mesh,
@@ -288,10 +307,12 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
     shapes: &CityMeshes,
-    materials: &CityMaterials,
+    oak: &Handle<StandardMaterial>,
     trial: Option<&terrain_trial::View>,
 ) {
     let pose = frame();
+    let mesh = stock().into_mesh().with_generated_tangents();
+    let mesh = mesh.expect("every corner has its place on the picture");
     let pose = pose.with_translation(
         pose.translation + Vec3::Y * trial.map_or(0., |view| view.ground(pose.translation.xz())),
     );
@@ -304,8 +325,8 @@ pub(super) fn spawn(
     commands
         .spawn((
             Name::new("The Bellstand pillory"),
-            Mesh3d(meshes.add(stock().into_mesh())),
-            MeshMaterial3d(materials.stall_goods.clone()),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(oak.clone()),
             pose,
         ))
         .with_children(|stock| {
