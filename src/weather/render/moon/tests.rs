@@ -1,5 +1,5 @@
 use super::{
-    super::{CLOUD_SHADE, CloudCeiling, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
+    super::{CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light},
     *,
 };
 use crate::{
@@ -476,9 +476,10 @@ fn the_light_of_the_night_stays_in_the_street() {
 }
 
 /// Behind the holes in the clouds there is no blue sky when it rains, but the haze in which
-/// the far houses stand. In fair weather there is nothing before the blue.
+/// the far houses stand. Before the moon is up, and all night when there is none, there is a
+/// little of the dusk low over the roofs. By day in fair weather there is neither.
 #[test]
-fn a_closed_sky_is_as_grey_as_the_haze() {
+fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
     let mut app = under_the_sky(Duration::from_millis(250));
     let camera = app
         .world_mut()
@@ -487,14 +488,33 @@ fn a_closed_sky_is_as_grey_as_the_haze() {
     app.world_mut()
         .resource_mut::<WorldWeatherState>()
         .receive(WeatherSample::CLEAR, 0.0);
-    app.insert_resource(clock(2, 12.0));
-    app.update();
-    let world = app.world_mut();
-    let ceiling = world
-        .query_filtered::<Entity, With<CloudCeiling>>()
-        .single(world)
-        .unwrap();
-    assert_eq!(world.get::<Visibility>(ceiling), Some(&Visibility::Hidden));
+    let shown = |app: &mut App, day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut veils = world.query::<(Entity, &Veil, &Visibility)>();
+        [Veil::Closed, Veil::Dark].map(|kind| {
+            let (entity, _, visibility) = veils
+                .iter(world)
+                .find(|(_, veil, _)| **veil == kind)
+                .unwrap();
+            let look = material(world, entity);
+            assert!(look.unlit && !look.fog_enabled);
+            // It is drawn before the sheets, whichever way one looks, but after the moon.
+            assert!((-1_500.0..-300.0).contains(&look.depth_bias));
+            (*visibility == Visibility::Inherited).then_some(look.base_color)
+        })
+    };
+    assert_eq!(shown(&mut app, 2, 12.0), [None, None]);
+    assert_eq!(shown(&mut app, 2, 19.0), [None, None]);
+    // Full moon on the second, and none on the sixteenth.
+    let [closed, dusk] = shown(&mut app, 2, 20.9);
+    assert!(closed.is_none() && dusk.unwrap().alpha() > 0.9);
+    let moonlit = shown(&mut app, 2, 22.0)[1];
+    assert!(moonlit.is_none_or(|sky| sky.alpha() < 0.2));
+    let moonless = shown(&mut app, 16, 22.0)[1].unwrap();
+    assert!(moonless.alpha() > 0.9);
+    assert!(moonless.to_linear().luminance() < 0.5 * dusk.unwrap().to_linear().luminance());
 
     let overcast = WeatherTimeline::new(WeatherConfig {
         mode: WeatherMode::Forced(WeatherKind::Overcast),
@@ -507,17 +527,10 @@ fn a_closed_sky_is_as_grey_as_the_haze() {
     for _ in 0..80 {
         app.update();
     }
-    let world = app.world();
-    assert_eq!(
-        world.get::<Visibility>(ceiling),
-        Some(&Visibility::Inherited)
-    );
-    let grey = material(world, ceiling);
-    assert!(grey.base_color.alpha() > 0.95 && grey.unlit && !grey.fog_enabled);
-    // It is drawn before the sheets, whichever way one looks, but after the moon.
-    assert!((-1_500.0..-200.0).contains(&grey.depth_bias));
-    let haze = world.get::<DistanceFog>(camera).unwrap().color;
-    assert_eq!(grey.base_color.with_alpha(1.0), haze.with_alpha(1.0));
+    let [grey, dark] = shown(&mut app, 16, 12.0);
+    assert!(grey.unwrap().alpha() > 0.95 && dark.is_none());
+    let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+    assert_eq!(grey.unwrap().with_alpha(1.0), haze.with_alpha(1.0));
 }
 
 #[test]
