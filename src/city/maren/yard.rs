@@ -190,9 +190,9 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
     let places = m.mesh.positions[first..].iter();
     for (p, colour) in places.zip(&mut m.mesh.colors[first..]) {
         let dry = 0.5 + 0.5 * (p[0] * 0.55 + (p[2] * 0.4).sin() * 2.).sin();
-        colour[0] = 0.38 + 0.16 * dry;
-        colour[1] = 0.84 + 0.04 * dry;
-        colour[2] = 0.62 + 0.04 * dry;
+        colour[0] = 0.11 + 0.07 * dry;
+        colour[1] = 0.22 + 0.04 * dry;
+        colour[2] = 0.19 + 0.03 * dry;
     }
 }
 
@@ -229,7 +229,7 @@ fn tufts(
         let tall = 0.21 + 0.25 * scatter(i, 2) + 0.24 * (1. - near / 0.7).clamp(0., 1.);
         let foot = vec3(p.x, ground(p) + (TURF + swell(p)) * raised(p), p.y);
         let dry = scatter(i, 3);
-        let colour = [0.05 + 0.045 * dry, 0.105 + 0.025 * dry, 0.06 + 0.012 * dry];
+        let colour = [0.04 + 0.035 * dry, 0.08 + 0.02 * dry, 0.045 + 0.01 * dry];
         for blade in 0..4 {
             let turn = TAU * scatter(i + 31 * blade, 4);
             let way = vec3(turn.cos(), 0., turn.sin());
