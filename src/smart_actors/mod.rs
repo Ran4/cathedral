@@ -1330,7 +1330,10 @@ fn drain_bridge_messages(
                 spatial.await_restored_position(position, hot.time.elapsed_secs_f64());
             }
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
-            bridge::BridgeEvent::Loaded(Err(reason)) => hud.toast(truncate_owned(reason, 300)),
+            // It may tell how to start the city that has the save.
+            bridge::BridgeEvent::Loaded(Err(reason)) => {
+                hud.toast_for(truncate_owned(reason, 300), 10);
+            }
             bridge::BridgeEvent::Loaded(Ok(message)) => {
                 // A load replaced the engine (D06). The new world's first
                 // messages follow in this same drain and rebuild the mirror,

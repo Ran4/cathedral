@@ -39,6 +39,7 @@ use cathedral_backends::{
     BackendEvent, BackendRuntime, BackendsConfig, BackendsHandle, BackendsOptions, Environment,
     HttpCognition, LlmClient, LlmError, UsageLedger,
     config::{DEFAULT_DOTENV_PATH, DEFAULT_WORKERS_DIR},
+    save,
     world_data::load_world_seed_with_knowledge,
 };
 use cathedral_sim::{
@@ -604,7 +605,15 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
     let (engine, now) = match &args.load {
         Some(slot) => {
             let saves = args.city.below(Path::new("saves"));
-            let game = cathedral_backends::save::read_slot(&saves, slot)?;
+            let game = save::read_slot(&saves, slot).map_err(|error| {
+                // Here a flag chooses the city.
+                save::saved_elsewhere(&saves, slot).map_or(error, |other| {
+                    format!(
+                        "slot {slot} was saved in {}: add `--city {}`",
+                        other.told, other.name
+                    )
+                })
+            })?;
             let (now, label) = (game.checkpoint.now, game.checkpoint.label.clone());
             let engine = Engine::restore(
                 game.checkpoint,

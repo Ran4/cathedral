@@ -171,13 +171,18 @@ impl Default for SmartActorHudState {
 
 impl SmartActorHudState {
     pub fn toast(&mut self, message: impl Into<String>) {
+        self.toast_for(message, 4);
+    }
+
+    /// A toast that takes longer to read than most.
+    pub fn toast_for(&mut self, message: impl Into<String>, seconds: u64) {
         let text = message.into();
         if text.is_empty() {
             return;
         }
         self.transient = Some(TimedMessage {
             text,
-            remaining: Duration::from_secs(4),
+            remaining: Duration::from_secs(seconds),
         });
     }
 

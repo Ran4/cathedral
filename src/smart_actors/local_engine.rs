@@ -360,8 +360,9 @@ struct EngineSeed {
     transcription: Box<dyn Transcription>,
     tts: Box<dyn Tts>,
     /// `CATHEDRAL_LOAD`'s slot, read and verified at build time — never in the
-    /// pump. `Hello` then restores it instead of building a fresh world.
-    loaded: Option<SaveGame>,
+    /// pump. `Hello` then restores it instead of building a fresh world, or tells
+    /// the player why it could not.
+    loaded: Option<Result<SaveGame, String>>,
 }
 
 /// The authority. A `NonSend` resource: `Engine` owns `Box<dyn Cognition>` and
@@ -547,7 +548,7 @@ pub fn spawn_in(
             seed.loaded = saves
                 .boot_slot
                 .as_deref()
-                .and_then(|slot| load_slot(&saves.dir, slot, &seed.config, &seed.areas));
+                .map(|slot| load_slot(&saves.dir, slot, &seed.config, &seed.areas));
             engine.completions = Some(backends.events().clone());
             engine.seed = Some(seed);
             engine.minter = Some(minter);
@@ -810,8 +811,14 @@ fn build(
 
 /// `CATHEDRAL_LOAD=<slot>`: read, decode and verify the slot now, at engine
 /// build time. A slot that cannot be read or does not fit this city is an
-/// error in the log and a fresh world, never a dead cast.
-fn load_slot(dir: &Path, slot: &str, config: &EngineConfig, areas: &AreaMap) -> Option<SaveGame> {
+/// error in the log and a fresh world, never a dead cast. The error here is what
+/// the player is told.
+fn load_slot(
+    dir: &Path,
+    slot: &str,
+    config: &EngineConfig,
+    areas: &AreaMap,
+) -> Result<SaveGame, String> {
     let started = Instant::now();
     let loaded = save::read_slot(dir, slot).and_then(|game| {
         game.checkpoint
@@ -828,13 +835,13 @@ fn load_slot(dir: &Path, slot: &str, config: &EngineConfig, areas: &AreaMap) -> 
             );
             info!("{line}");
             crate::session_log::log_line("engine", "INFO", &line);
-            Some(game)
+            Ok(game)
         }
         Err(error) => {
             let line = format!("[save] cannot load slot {slot}: {error}; starting a fresh world");
             error!("{line}");
             crate::session_log::log_line("engine", "ERROR", &line);
-            None
+            Err(format!("Could not load slot {slot}: {error}"))
         }
     }
 }
@@ -1258,7 +1265,10 @@ impl LocalEngine {
             inner: tts,
             generation: self.generation.clone(),
         });
-        if let Some(SaveGame { checkpoint, host }) = loaded {
+        if let Some(Err(refusal)) = &loaded {
+            self.send(BridgeEvent::Loaded(Err(refusal.clone())));
+        }
+        if let Some(Ok(SaveGame { checkpoint, host })) = loaded {
             // The saved city, not a new one: no seeding, and the clock carries
             // on from where it stopped. `load_slot` verified it under this very
             // config and map, so nothing past here can refuse it.
@@ -1806,15 +1816,18 @@ mod tests {
         }
 
         fn in_city(city: City, dir: PathBuf) -> Self {
-            let (handle, inbox, guard, engine) = spawn_in(
+            Self::with_saves(
                 city,
-                &fake_config(),
-                &WeatherSettings::default(),
                 &SaveSettings {
                     dir,
                     boot_slot: None,
                 },
-            );
+            )
+        }
+
+        fn with_saves(city: City, saves: &SaveSettings) -> Self {
+            let (handle, inbox, guard, engine) =
+                spawn_in(city, &fake_config(), &WeatherSettings::default(), saves);
             Self {
                 handle,
                 inbox,
@@ -2131,6 +2144,39 @@ mod tests {
             assert_eq!(slot(dir, "carried.save"), saved[1 - i]);
             assert!(harness.engine.world().is_some());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `CATHEDRAL_LOAD` with a slot of the other city opens a new world, and the player
+    /// is told why.
+    #[test]
+    fn a_run_from_a_slot_of_the_other_city_starts_anew_and_says_so() {
+        let dir = std::env::temp_dir().join(format!("cathedral-test-boot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // It is not read, only found.
+        std::fs::write(dir.join("old.save"), "").unwrap();
+        let settings = SaveSettings {
+            dir: dir.clone(),
+            boot_slot: Some("old".into()),
+        };
+        let mut harness = Harness::with_saves(City::Terraces, &settings.in_city(City::Terraces));
+        harness.send(BridgeCommand::Hello {
+            position_m: player_position(),
+            spatial_seq: 0,
+        });
+        let mut told = None;
+        harness.wait_for("the refusal", |event| {
+            if let BridgeEvent::Loaded(result) = event {
+                told = Some(result.clone().expect_err("another city"));
+            }
+            told.is_some()
+        });
+        assert_eq!(
+            told.unwrap(),
+            "Could not load slot old: it was saved in the level city, so start the game with \
+             CATHEDRAL_CITY=level to play it"
+        );
+        assert!(harness.engine.world().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
