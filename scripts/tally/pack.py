@@ -50,12 +50,13 @@ def shade(meshes, n):
         if name == "glow":
             continue
         # Corners at one place with one normal get the same light.
-        key = np.round(np.concatenate([a["p"] * 100, a["n"] * 12], 1)).astype(np.int64)
+        places = a.get("s", a["p"])
+        key = np.round(np.concatenate([places * 100, a["n"] * 12], 1)).astype(np.int64)
         _, at, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
         light = np.ones(len(at))
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
-            p, up = a["p"][v].astype(float), a["n"][v].astype(float)
+            p, up = places[v].astype(float), a["n"][v].astype(float)
             if p[1] < -0.25:
                 light[k] = 0.4
                 continue

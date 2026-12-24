@@ -195,7 +195,7 @@ own = dict(
     plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
     sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
-    dark=material("dark", (0.08, 0.07, 0.06)),
+    dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.105, 0.120, 0.140), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
 )
 # Where the arm of the balance hangs.

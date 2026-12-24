@@ -67,12 +67,15 @@ class Batch:
     def __init__(self, tile):
         self.tile = tile
         self.p, self.n, self.uv, self.c, self.i = [], [], [], [], []
+        # Where the shade of a corner is measured, if not in the corner itself.
+        self.s, self.moved = [], False
         self.brush = vec(1, 1, 1)
         self.shift = np.zeros(2)
 
-    def face(self, points, normal, uv, normals=None, tones=None):
+    def face(self, points, normal, uv, normals=None, tones=None, probes=None):
         """A flat piece with three corners or more. It turns the way `normal` points. `tones` makes
-        each corner lighter or darker."""
+        each corner lighter or darker, and `probes` are places near by to measure its shade in."""
+        self.moved |= probes is not None
         points = [np.asarray(q, float) for q in points]
         turn = sum((np.cross(a - points[0], b - points[0]) for a, b in zip(points[1:], points[2:])), np.zeros(3))
         if np.linalg.norm(turn) < 1e-7:
@@ -81,6 +84,7 @@ class Batch:
         first, normal = len(self.p), unit(np.asarray(normal, float))
         for k in order:
             self.p.append(points[k])
+            self.s.append(points[k] if probes is None else probes[k])
             self.n.append(normal if normals is None else unit(normals[k]))
             self.uv.append(self.shift + np.asarray(uv[k], float) / self.tile)
             self.c.append(self.brush if tones is None else self.brush * tones[k])
@@ -99,7 +103,7 @@ class Batch:
         p, i = np.array(self.p).reshape(-1, 3), np.array(self.i, int).reshape(-1, 3)
         a, b, c = (p[i[:, k]] for k in range(3))
         i = i[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-7]
-        return dict(
+        return (dict(s=np.array(self.s, np.float32).reshape(-1, 3)) if self.moved else {}) | dict(
             p=np.array(self.p, np.float32).reshape(-1, 3),
             n=np.array(self.n, np.float32).reshape(-1, 3),
             uv=np.array(self.uv, np.float32).reshape(-1, 2),
