@@ -245,8 +245,9 @@ def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 
 def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
+    """A piece of level ground. Its corners can be under the bank, but it does not climb."""
     ring = np.array(ring, float)
-    p = np.stack([ring[:, 0] - PLACE[0], ground(ring[:, 0], ring[:, 1]) - BASE + lift, ring[:, 1] - PLACE[1]], 1)
+    p = np.stack([ring[:, 0] - PLACE[0], np.full(len(ring), lift), ring[:, 1] - PLACE[1]], 1)
     i = np.array([(0, k + 1, k) for k in range(1, len(ring) - 1)])
     mesh(name, p, None, ring / tile, np.ones_like(p) * tint, i, m)
 

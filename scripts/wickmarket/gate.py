@@ -108,7 +108,7 @@ def build(k):
 
 
 def corner(k):
-    """The dipping house in the corner of the square: three narrow storeys, black below, on posts over the
+    """The dipping house in the corner of the square: two narrow storeys, black below, on posts over the
     fire of a chandler. The puppets play before it on Highmarkets."""
     r = k.r
     w, d = 4.6, 3.8
@@ -126,18 +126,17 @@ def corner(k):
     for x in np.arange(0.0, w + 0.1, 0.575):
         k.beam(f.at(x, 3.36, -d), f.at(x, 3.36, 0.5), 0.14, 0.17, BLACK, chip=0.01, cut=2.0)
     between_floors(k, f, w, d, 3.3, 3.6, BOARD * 0.2)
-    one, two, three = (0.55, 0.1, 0.0, 0.5), (0.8, 0.1, 0.0, 0.8), (0.95, 0.1, 0.0, 1.0)
+    one, two = (0.55, 0.1, 0.0, 0.5), (0.85, 0.1, 0.0, 0.9)
     # The smoke of the kettle has blackened the lowest walls, and less of it reaches the upper ones.
     storey(k, f, w, d, 3.55, 2.55, one, (0, 0, 0, 0), UMBER * 0.62, BLACK * 1.3, lit=0.6, stud=0.9, grime=1.3)
     storey(k, f, w, d, 6.3, 2.45, two, one, UMBER * 0.85, OAK * 0.8, lit=0.5, stud=0.9)
-    storey(k, f, w, d, 8.95, 2.35, three, two, UMBER, OAK, lit=0.5, stud=0.9)
-    for out, y, back in ((one, 3.42, 0.45), (two, 6.18, 0.3), (three, 8.8, 0.25)):
+    for out, y, back in ((one, 3.42, 0.45), (two, 6.18, 0.3)):
         for side in ("front", "left"):
             wall, long = sides(f, w, d, out)[side]
             brackets(k, wall, (0.25, long - 0.25), y, back, BLACK * 1.4, drop=0.75)
-    eave, rise = 11.3, 4.4
-    gables(k, f, w, d, three, eave, rise, UMBER * 1.05)
-    k.gable_roof(f, (-three[0], w + three[1]), (-d - three[2], three[3]), eave, rise, 0.35, 0.5, MOSS)
+    eave, rise = 8.75, 4.4
+    gables(k, f, w, d, two, eave, rise, UMBER * 1.05)
+    k.gable_roof(f, (-two[0], w + two[1]), (-d - two[2], two[3]), eave, rise, 0.35, 0.5, MOSS)
     k.chimney(f, w / 2 + 0.6, -2.6, (eave + rise - 2.0, eave + rise + 0.9), 0.7, 0.6)
     k.solid(f, (-0.55, w + 0.1), (-d, 0.5), (3.3, 6.2))
     k.solid(f, (-0.8, w + 0.1), (-d, 0.9), (6.2, eave + 0.8))

@@ -55,7 +55,7 @@ const ROOFS: [Roof; 7] = [
     // The gate, the roof over the bench that leans on it, and the dipping house in the corner.
     Roof(vec2(-17.5, 281.1), vec2(5.3, 4.1), 0.0, 10.5),
     Roof(vec2(-21.15, 275.6), vec2(1.65, 1.9), 0.0, 3.3),
-    Roof(vec2(-25.5, 271.4), vec2(3.2, 3.0), 0.0, 16.0),
+    Roof(vec2(-25.5, 271.4), vec2(3.2, 3.0), 0.0, 13.4),
     // The shelter over the kettle behind the row.
     Roof(vec2(-34.45, 260.9), vec2(2.75, 2.0), 0.0, 3.6),
 ];

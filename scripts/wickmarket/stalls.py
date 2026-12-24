@@ -4,7 +4,7 @@ from math import cos, pi, radians, sin
 import numpy as np
 
 from houses import ASH, BROWN, CREAM, MOSS, UMBER, goods
-from works import BLACK, BOARD, HEMP, HONEY, IRON, OAK, STONE, TALLOW, UP, WAX, at, unit, vec
+from works import BLACK, BOARD, CANVAS, HEMP, HONEY, IRON, OAK, STONE, TALLOW, UP, WAX, at, unit, vec
 
 # As `stand_pose` in market_stalls.rs: the middle, the turn, and the room of each along its long side and
 # its short one, where two of them share ground.
@@ -37,9 +37,9 @@ def posts(k, f, wide, deep, high, back=None, r=0.13):
 
 
 def cover(k, f, wide, deep, low, high):
-    """Nobody who stands below sees the sky through it, and nobody flies through. The counters have the
+    """Nobody who stands below or before the counter sees the sky through it, and nobody flies through. The counters have the
     solids of the plan."""
-    k.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (low, high))
+    k.solid(f, (-wide / 2 - 0.1, wide / 2 + 0.1), (-deep / 2 - 0.1, deep / 2 + 0.35), (low, high))
 
 
 def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
@@ -229,7 +229,7 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
     goods(k, t, wide - 0.3, 0.58, 0.86, ware, lit=0.4)
     k.broach(f.at(-wide / 2 + 0.1, high - 0.1, deep / 2 - 0.12), f.at(wide / 2 - 0.1, high - 0.1, deep / 2 - 0.12), int(wide / 0.12), 0.5, 0.018)
     # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
-    k.tint(k.cloth, dye * 0.55, 0.1)
+    k.tint(k.cloth, dye * CANVAS * 0.55, 0.1)
     for z, way in ((-deep / 2 + 0.05, 1), (-deep / 2 + 0.04, -1)):
         k.cloth.quad(f.at(-wide / 2 + 0.07, 0.5, z), f.at(wide / 2 - 0.07, 0.5, z), f.at(wide / 2 - 0.07, high + 0.3, z), f.at(-wide / 2 + 0.07, high + 0.3, z), normal=f.z * way)
     k.barrel(f.on(-wide / 2 + 0.42, 0, -deep / 2 + 0.42), 0.27, 0.72, OAK, full=TALLOW * 0.85, solid=False)

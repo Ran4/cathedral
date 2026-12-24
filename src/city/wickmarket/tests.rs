@@ -186,8 +186,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     }
     // The place may cost a fifth of a millisecond.
     println!("WICKMARKET triangles={faces} shadows={shadows}");
-    assert!((80_000..225_000).contains(&faces), "{faces} triangles");
-    assert!(shadows < 120_000, "{shadows} in the shadow map");
+    assert!((80_000..215_000).contains(&faces), "{faces} triangles");
+    assert!(shadows < 115_000, "{shadows} in the shadow map");
 }
 
 #[test]

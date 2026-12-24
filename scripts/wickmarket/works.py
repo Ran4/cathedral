@@ -18,6 +18,8 @@ from kit import UP, Batch, Frame, Kit, noise, unit, vec  # noqa: E402
 PLACE = (-17.5, 248.5)
 
 # Tints. The oak has seen eighty years of tallow smoke.
+# The canvas of the city is yellow. Weather has bleached this to grey.
+CANVAS = vec(0.74, 0.88, 1.45)
 OAK = vec(0.56, 0.54, 0.51)
 BLACK = vec(0.33, 0.31, 0.29)
 GREY = vec(0.98, 0.93, 0.86)
@@ -416,7 +418,7 @@ class Works(Kit):
     def awning(self, f, wide, deep, high, low, base=(1, 1, 1), sag=0.16, poles=True, torn=0.12, post=2.2, side=0.0, n=(9, 5), patch=True):
         """A sheet of canvas from a wall at `high` out to a spar at `low`. The rows between its ropes hang."""
         r = self.r
-        self.tint(self.cloth, base, 0.05)
+        self.tint(self.cloth, np.asarray(base) * CANVAS, 0.05)
         seed = int(r.integers(1 << 30))
         bays = max(1, round(wide / 1.7))
 
@@ -607,7 +609,7 @@ class Works(Kit):
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
 
-    def drips(self, f, wide, high, z, base=TALLOW * 0.9, share=0.45):
+    def drips(self, f, wide, high, z, base=TALLOW * 0.7, share=0.4):
         """Runs of wax down a front edge."""
         r = self.r
         x = -wide / 2

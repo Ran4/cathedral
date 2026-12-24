@@ -126,7 +126,7 @@ def spill():
         way = np.arctan2(dy, dx)
         d = np.hypot(dx, dy) / (size * (1 + 0.07 * np.sin(3 * way + own * 40) + 0.05 * np.sin(5 * way + own * 9)))
         on = step(1 - d, 0.0, 0.22)
-        tone = np.array((196, 172, 118) if own < 0.55 else (206, 194, 160), F) * (0.72 + 0.3 * np.clip(1.2 - d, 0, 1))[..., None]
+        tone = np.array((196, 172, 118) if own < 0.55 else (206, 194, 160), F) * (0.46 + 0.2 * np.clip(1.2 - d, 0, 1))[..., None]
         rgb[at] = rgb[at] + (tone - rgb[at]) * on[..., None]
         left[at] = np.maximum(left[at], on * 0.94)
     for x, y, size, own in s.dots(420, 0.03, 0.11):
@@ -137,7 +137,7 @@ def spill():
         a = own * 60
         u, v = dx * np.cos(a) + dy * np.sin(a), dy * np.cos(a) - dx * np.sin(a)
         on = step(size - np.abs(u), 0, 0.01) * step(0.0024 - np.abs(v), 0, 0.0015)
-        rgb[at] = rgb[at] + (np.array((168, 140, 82), F) * (0.6 + 0.6 * ((own * 31) % 1)) - rgb[at]) * on[..., None]
+        rgb[at] = rgb[at] + (np.array((168, 140, 82), F) * (0.42 + 0.36 * ((own * 31) % 1)) - rgb[at]) * on[..., None]
         left[at] = np.maximum(left[at], on * 0.85)
     left *= step(1.0 - far, 0.0, 0.16)
     return np.dstack([rgb, left * 255]), None, None
