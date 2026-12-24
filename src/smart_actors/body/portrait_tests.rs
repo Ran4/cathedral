@@ -205,6 +205,16 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
     }
     let [r, g, b] = skin_in(&hand, HAND);
     let hand = Color::srgb(r, g, b).to_linear();
+    // The hand of each sitter as it is drawn: the picture under their colour.
+    let hands: Vec<[f32; 3]> = assets
+        .portraits
+        .iter()
+        .map(|portrait| {
+            let dye = materials.get(&portrait.skin).unwrap().base_color.to_linear();
+            let drawn = LinearRgba::rgb(hand.red * dye.red, hand.green * dye.green, hand.blue * dye.blue);
+            Srgba::from(drawn).to_f32_array_no_alpha()
+        })
+        .collect();
     let mut paintings = HashSet::new();
     for (index, tone) in FACE_SKIN_TONES.iter().enumerate() {
         let portrait = open(format!("face_{index:02}.png"), "png");
@@ -221,16 +231,15 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
             );
         }
 
-        // The hand as it is drawn: its picture under the colour of this sitter. It is as much darker
-        // and greyer than the face on every one of them.
-        let dye = materials.get(&assets.portraits[index].skin).unwrap().base_color.to_linear();
-        let drawn = LinearRgba::rgb(hand.red * dye.red, hand.green * dye.green, hand.blue * dye.blue);
-        let drawn = Srgba::from(drawn);
+        // The hand that goes with this face is a fifth darker, and a little greyer.
         let grey = face[0] * 0.30 + face[1] * 0.59 + face[2] * 0.11;
-        for (seen, face) in [drawn.red, drawn.green, drawn.blue].into_iter().zip(face) {
-            let expected = 0.791 * (face + (grey - face) * 0.08);
-            assert!((seen - expected).abs() < 0.003, "hands of face_{index:02}: {drawn:?}");
-        }
+        let expected = face.map(|v| 0.791 * (v + (grey - v) * 0.08));
+        let fitting: Vec<usize> = (0..FACE_COUNT)
+            .filter(|&k| hands[k].iter().zip(expected).all(|(seen, v)| (seen - v).abs() < 0.003))
+            .collect();
+        assert!(fitting.contains(&index), "face_{index:02}: {:?} for {expected:?}", hands[index]);
+        // Anybody else's is seen not to belong. A few have a double.
+        assert!(fitting.len() <= 2, "face_{index:02} could have the hands of {fitting:?}");
     }
 }
 
