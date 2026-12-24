@@ -208,6 +208,66 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     assert!(through[1] > 100, "{through:?}");
 }
 
+/// Where a row of stones ends beside a stair, what is drawn of it comes down to the kerb
+/// there. What stops a body does not.
+#[test]
+fn a_row_of_stones_comes_down_to_the_kerb_at_its_ends() {
+    const RIGHT_THERE_M: f64 = 0.01;
+    let (field, ground, mesh) = town();
+    let street = |at: Vec2| drawn(&field, &mesh, at);
+    let (mut asked, mut lower, mut worst) = (0, 0, f64::MIN);
+    for (number, row) in shoulders().iter().enumerate() {
+        let mut stone = StepStone::default();
+        shoulder(&mut stone, number, row, &street, ground.walls());
+        let corners = stone.light.positions.iter().chain(&stone.paving.positions);
+        let corners: Vec<[f64; 3]> = corners.map(|p| p.map(f64::from)).collect();
+        let solids = [stone.solids.first(), stone.solids.last()];
+        let solids = solids.map(|solid| f64::from(solid.unwrap().1[1]));
+        let [a, b, c, d] = row.outline;
+        for (end, solid) in solids.into_iter().enumerate() {
+            let [p, q] = [[a, d], [b, c]][end];
+            let meets = |other: &Shoulder| {
+                let [a, b, c, d] = other.outline;
+                [[b, c], [a, d]][end] == [p, q]
+            };
+            // The stairs that it lies along, on either side.
+            let steps = [[a, b], [d, c]].into_iter().filter_map(|side| {
+                let middle = [0, 1].map(|k| (side[0][k] + side[1][k]) * 0.5);
+                let stair = stairs().iter().find(|stair| stair.holds(middle))?;
+                let [along, out] = stair.local(side[end]);
+                let up = (along / stair.length()).clamp(0.0, 1.0);
+                Some(Flight::new(stair, &street).slope(up, out))
+            });
+            let Some(steps) = steps.reduce(f64::max) else {
+                continue;
+            };
+            if shoulders().iter().any(meets) {
+                continue;
+            }
+            let [x, z] = [q[0] - p[0], q[1] - p[1]];
+            let off = |at: &[f64; 3]| (x * (at[2] - p[1]) - z * (at[0] - p[0])).abs();
+            let there = corners
+                .iter()
+                .filter(|at| off(at) < RIGHT_THERE_M * x.hypot(z));
+            let top = there.map(|at| at[1]).fold(f64::MIN, f64::max);
+            let across = (0..=8).map(|k| f64::from(k) / 8.0);
+            let across = across.map(|share| [p[0] + x * share, p[1] + z * share]);
+            let open = across.filter(|&at| !ground.walls().iter().any(|wall| within(wall, at)));
+            let paving = open.map(|at| street(Vec2::from_array(at.map(|v| v as f32))) + PAVING_M);
+            let kerb = paving.map(|y| f64::from(y + PROUD_M));
+            let kerb = kerb.fold(steps + f64::from(KERB_OVER_M), f64::max);
+            asked += 1;
+            worst = worst.max(top - kerb);
+            lower += usize::from(solid - top > 0.2);
+        }
+    }
+    eprintln!("T1B_ENDS asked={asked} lower={lower} worst={worst:.3}");
+    assert!(asked > 20, "{asked}");
+    assert!(worst < f64::from(LEAST_FALL_M) + 0.01, "{worst}");
+    // Control: the solids end as high as the rows did.
+    assert!(lower > 10, "{lower}");
+}
+
 /// The kerb beside a flight covers the edge of the street, however high that is, and lies
 /// before the end of no other stair.
 #[test]

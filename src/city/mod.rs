@@ -1194,12 +1194,13 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    match trial {
+    let banks = match trial {
         Some(view) => view.trim_roads(&mut cobbles, &mut cut),
-        None => [&mut cobbles, &mut cut]
-            .into_iter()
-            .for_each(terrain_trial::hem_level),
-    }
+        None => {
+            terrain_trial::level_roads(&mut cobbles, &mut cut);
+            MeshData::default()
+        }
+    };
     spawn_batch(
         commands,
         meshes,
@@ -1208,6 +1209,13 @@ fn build_sites_and_roads(
         "The forty-eight streets of Ombreval",
     );
     spawn_batch(commands, meshes, &materials.dry_cut, cut, "The dry Cut");
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.cut_margin,
+        banks,
+        "The banks of the Cut",
+    );
 }
 
 /// The building → door-edge map baked into `navigation.json`. The renderer draws
@@ -6123,17 +6131,19 @@ fn add_kerbstone_run(mesh: &mut MeshData, run: CutKerbRun) {
 
 /// A marked stretch: the same line, flush. One block per `CUT_MARKER_PITCH_M`,
 /// snapped to the pitch so the two squares' markings share one grid and the
-/// line reads as continuous with the reaches either end of it.
+/// line reads as continuous with the reaches either end of it. The blocks are
+/// short, and a little darker than the sand round them. Long pale ones look
+/// like the dashes of a painted road.
 fn add_kerb_marking(mesh: &mut MeshData, run: CutKerbRun) {
     let first = (run.z0 / CUT_MARKER_PITCH_M).ceil() * CUT_MARKER_PITCH_M;
     let mut z = first;
     while z <= run.z1 - 0.9 {
         let seed = stable_hash(&format!("cut-mark-{:.1}-{z:.1}", run.x));
-        mesh.set_brush([0.84 + (seed % 11) as f32 * 0.01; 3]);
+        mesh.set_brush([0.40 + (seed % 11) as f32 * 0.01; 3]);
         add_dressed_stone(
             mesh,
             Vec3::new(run.x, CUT_MARKER_TOP_Y * 0.5, z + 0.45),
-            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.45),
+            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.21),
         );
         z += CUT_MARKER_PITCH_M;
     }

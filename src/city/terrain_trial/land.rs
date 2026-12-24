@@ -42,6 +42,11 @@ const UNDER_STONE_M: f64 = 0.04;
 /// that nobody sees in under it.
 const HEM_M: f64 = 0.1;
 const HEM_DEEP_M: f32 = 0.09;
+/// The pattern goes this much faster out over that edge than over the plan. The edge is seen
+/// nearly straight on and the paving inside it aslant, so its stones looked drawn out.
+const HEM_PATTERN: f32 = 2.;
+/// In the level city the Cut lies so much over the streets that cross it.
+const CUT_OVER_M: f32 = 0.002;
 
 pub(super) type Outline = &'static [[f32; 2]];
 /// Cobbles of the level city that lead nowhere between the terraces: Cinder Row beyond its
@@ -382,7 +387,11 @@ fn leave_out(paving: &mut MeshData, places: &[Outline], uv_span: f32) -> f64 {
 /// the dry bed goes on between them. It ends with the Cut itself, and a street
 /// round its end is whole. Today's city draws both ribbons through each other at
 /// one height.
-pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f32) {
+///
+/// Returns the stone of the banks where a kerb is laid, from there to the houses. The flags
+/// cover it, but they end in steps beside a street that comes in aslant, and sand lay
+/// between them and the cobbles.
+pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f32) -> MeshData {
     let half = f64::from(CUT_KERB_OFFSET_M - city::CUT_KERB_WIDTH_M * 0.5);
     let centre = f64::from(CUT_CENTRE_X);
     let city = plan::load();
@@ -414,10 +423,23 @@ pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f3
         );
     }
     let street = trim(cobbles, &bed, uv_span);
-    let dry = trim(cut, cobbles, uv_span);
+    let mut banks = MeshData::default();
+    let [west, east] = [centre - half, centre + half].map(|x| x as f32);
+    for [x0, x1] in [
+        [city::CUT_FACADE_WEST_X, west],
+        [east, city::CUT_FACADE_EAST_X],
+    ] {
+        for (z0, z1) in city::CUT_LAID_REACHES {
+            let ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+            city::add_polygon_surface(&mut banks, &ring, cut.positions[0][1], uv_span);
+        }
+    }
+    trim(&mut banks, cobbles, uv_span);
+    let dry = trim(cut, cobbles, uv_span) + trim(cut, &banks, uv_span);
     if cfg!(test) {
         eprintln!("M2_LAYERS cobbles={street:.1} cut={dry:.1} m2");
     }
+    banks
 }
 
 /// The triangles of a level layer.
@@ -442,7 +464,16 @@ fn plan_of(data: &MeshData) -> MeshData {
     }
 }
 
-/// The edge of the stone all round a layer of the level city, which has no view.
+/// The streets and the Cut of the level city, which has no view. At one height it would be
+/// up to the rounding of each triangle which of them is seen where they cross.
+pub(in crate::city) fn level_roads(cobbles: &mut MeshData, cut: &mut MeshData) {
+    for point in &mut cut.positions {
+        point[1] += CUT_OVER_M;
+    }
+    [cobbles, cut].into_iter().for_each(hem_level);
+}
+
+/// The edge of the stone all round a layer of the level city.
 pub(in crate::city) fn hem_level(paving: &mut MeshData) {
     let level = plan_of(paving);
     let whole = |triangle: [Point; 3]| vec![triangle.map(|[x, z]| DVec3::new(x, 0., z)).to_vec()];
@@ -464,10 +495,12 @@ fn hem(
         ends.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[2].total_cmp(&b[2])));
         ends.map(|p| p.map(f32::to_bits))
     };
-    let mut add = |points: [Vec3; 3]| {
+    // Each point comes with the place on the edge that it goes out from.
+    let mut add = |edge: [Vec3; 3], points: [Vec3; 3]| {
         let face = (points[1] - points[0]).cross(points[2] - points[0]);
         if face.y != 0. {
-            laid.triangle(points, points.map(|p| p.xz() / span), true);
+            let uv = |i: usize| edge[i].xz().lerp(points[i].xz(), HEM_PATTERN) / span;
+            laid.triangle(points, std::array::from_fn(uv), true);
         }
     };
     // What meets at each corner of the layer: the corner and the foot of an edge there.
@@ -499,8 +532,11 @@ fn hem(
                     let [head, foot] = [over, over - HEM_DEEP_M].map(|y| Vec3::Y * y);
                     let heads = [p, q].map(|p| p.as_vec3() + head);
                     let feet = [p, q].map(|p| (p + out).as_vec3() + foot);
-                    add([heads[0], heads[1], feet[1]]);
-                    add([heads[0], feet[1], feet[0]]);
+                    add(
+                        [heads[0], heads[1], heads[1]],
+                        [heads[0], heads[1], feet[1]],
+                    );
+                    add([heads[0], heads[1], heads[0]], [heads[0], feet[1], feet[0]]);
                     for (at, end) in [(k, a), ((k + 1) % 3, b)] {
                         let corner = level.positions[t[at] as usize].map(f32::to_bits);
                         for (p, met) in [p, q].into_iter().zip(heads.into_iter().zip(feet)) {
@@ -517,7 +553,7 @@ fn hem(
     for met in corners.values() {
         for (i, &[head, foot]) in met.iter().enumerate() {
             for &[_, other] in &met[i + 1..] {
-                add([head, foot, other]);
+                add([head; 3], [head, foot, other]);
             }
         }
     }
@@ -543,22 +579,20 @@ impl View {
         if cfg!(test) {
             eprintln!("M2_LAYERS squares={removed:.1} m2");
         }
-        self.lay([squares, yards], &NO_FLAGS);
+        self.lay(squares, &NO_FLAGS);
+        self.lay(yards, &[]);
     }
 
-    /// Lay two level layers on the ground. In the terraced city the first gives up some
-    /// places.
-    pub(super) fn lay(&self, layers: [&mut MeshData; 2], places: &[Outline]) {
+    /// Lay a level layer on the ground. In the terraced city it gives up these places.
+    pub(super) fn lay(&self, paving: &mut MeshData, places: &[Outline]) {
         let span = city::FLOOR_TEXTURE_SPAN_METERS;
-        for (paving, places) in layers.into_iter().zip([places, &[]]) {
-            if self.profile == Profile::City {
-                leave_out(paving, places, span);
-            }
-            let level = plan_of(paving);
-            self.drape(paving, span);
-            let cut = |triangle| self.land().cut(triangle).collect::<Vec<_>>();
-            hem(&level, paving, cut, |x, z| self.normal(x, z));
+        if self.profile == Profile::City {
+            leave_out(paving, places, span);
         }
+        let level = plan_of(paving);
+        self.drape(paving, span);
+        let cut = |triangle| self.land().cut(triangle).collect::<Vec<_>>();
+        hem(&level, paving, cut, |x, z| self.normal(x, z));
     }
 
     /// Upright on the regional ground. The small levels at the doors would
