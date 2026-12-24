@@ -722,6 +722,9 @@ pub(super) fn compose_environment(
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
+        // The atmosphere is black as soon as the sun is well down. What is behind it keeps
+        // the blue of the dusk until the moon lights it, and some of it when there is none.
+        let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
         clear.0 = sky.tint(
             Color::srgb(
                 0.52 - cloud * 0.28,
@@ -729,9 +732,9 @@ pub(super) fn compose_environment(
                 0.76 - cloud * 0.29,
             ),
             Color::srgb(
-                0.13 + silver * 0.04,
-                0.17 + silver * 0.06,
-                0.24 + silver * 0.09 - cloud * 0.04,
+                0.13 + silver * 0.04 + glow * 0.11,
+                0.17 + silver * 0.06 + glow * 0.16,
+                0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
             ),
         );
     }
@@ -874,6 +877,8 @@ const INDOORS: f32 = 0.25;
 /// far away between two frames.
 const TO_COME_IN_SECONDS: f32 = 1.5;
 const SET_DOWN_M: f32 = 5.0;
+/// How much of the blue of the dusk is left behind the stars on a night with no moon.
+const MOONLESS_GLOW: f32 = 0.2;
 /// The colour of the light of the day and that of the dark. The luminance of each is one.
 const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
