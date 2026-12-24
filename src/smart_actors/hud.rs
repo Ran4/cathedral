@@ -292,13 +292,20 @@ impl SmartActorHudState {
         if !self.microphone_unavailable || self.microphone_problem.is_empty() {
             return state.into();
         }
-        // The words of the sound system can be many, and the panel is small.
-        let mut problem = self.microphone_problem.clone();
-        if let Some((end, _)) = problem.char_indices().nth(MICROPHONE_PROBLEM_CHARS) {
-            problem.truncate(end);
-            problem.push('…');
+        // The words of the sound system can be many, and the panel is small. The cause comes
+        // last, so it is their beginning that is left out, to the end of a word.
+        let problem = self.microphone_problem.trim_end();
+        let too_many = problem
+            .chars()
+            .count()
+            .saturating_sub(MICROPHONE_PROBLEM_CHARS);
+        if too_many == 0 {
+            return format!("{state} — {problem}");
         }
-        format!("{state} — {problem}")
+        let (start, _) = problem.char_indices().nth(too_many).unwrap_or_default();
+        let end = &problem[start..];
+        let end = end.split_once(' ').map_or(end, |(_, words)| words);
+        format!("{state} — … {end}")
     }
 
     fn set_player_transcript(&mut self, text: String) {
@@ -1140,10 +1147,18 @@ mod tests {
         assert!(panel.lines().any(|found| found == line), "{panel}");
 
         let mut state = world.resource_mut::<SmartActorHudState>();
-        // Without a reason it is as it was, and a microphone that is there has none.
+        // The cause stands last in a long one, and that is what the player can do something
+        // about.
+        state.microphone_problem = "could not open microphone: A backend-specific error has \
+             occurred: ALSA function 'snd_pcm_open' failed with error 'Permission denied (13)'"
+            .into();
+        let long = "UNAVAILABLE — … has occurred: ALSA function 'snd_pcm_open' failed with \
+             error 'Permission denied (13)'";
+        assert_eq!(state.microphone_text(), long);
         state.microphone_problem = "å".repeat(300);
         let long = state.microphone_text();
-        assert!(long.ends_with("å…") && long.chars().count() < 110, "{long}");
+        assert!(long.ends_with('å') && long.chars().count() < 110, "{long}");
+        // Without a reason it is as it was, and a microphone that is there has none.
         state.microphone_problem.clear();
         assert_eq!(state.microphone_text(), "UNAVAILABLE");
         state.microphone_problem = "an old one".into();

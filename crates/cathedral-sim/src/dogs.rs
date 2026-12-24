@@ -215,8 +215,10 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        z: 63.0,
-        leash_m: 28.0,
+        // The street net does not know the bridge's pier, the balance or the goods. This much
+        // of the square is clear of them.
+        z: 58.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_coswald",
@@ -339,6 +341,21 @@ pub fn seed_pack(nav: &NavData) -> Vec<Dog> {
             }
         })
         .collect()
+}
+
+/// Read again where each dog of a loaded save belongs. The save holds its place and its
+/// leash with the rest of it, so a dog that has been given others since would keep to the
+/// old ones for good. It begins at its new place, as on the first morning: from where it
+/// stood, that can be further off than it ever walks. The others go on as they were.
+pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
+    for home in seed_pack(nav) {
+        let old = dogs.iter_mut().find(|dog| dog.id == home.id);
+        if let Some(dog) = old
+            && (dog.base, dog.leash_m) != (home.base, home.leash_m)
+        {
+            *dog = home;
+        }
+    }
 }
 
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose

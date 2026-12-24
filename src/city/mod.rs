@@ -35,6 +35,7 @@ mod monuments;
 mod morris;
 mod north_tower;
 mod oven;
+mod pack;
 pub(crate) mod pillory;
 mod plan;
 mod post_mill;
@@ -55,6 +56,7 @@ mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
+pub(crate) mod tally;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -204,6 +206,7 @@ impl Plugin for CityPlugin {
         puppet_booth::install(app);
         scold::install(app);
         sluice::install(app);
+        tally::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -472,7 +475,9 @@ fn build_city(
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     let masonry = coswald::Stuff::new(&asset_server, &mut materials);
-    commands.insert_resource(reactive_materials(&city_materials, &masonry, &materials));
+    let bridge = tally::Stuff::new(&asset_server, &mut materials);
+    let reactive = reactive_materials(&city_materials, &masonry, &bridge, &materials);
+    commands.insert_resource(reactive);
     commands.insert_resource(gator::Sources::of(&city_materials));
 
     build_ground_context(
@@ -586,6 +591,15 @@ fn build_city(
         &city_materials,
         &masonry,
         &mut collision_world,
+        trial,
+    );
+    tally::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &bridge,
         trial,
     );
     build_named_details(
@@ -812,6 +826,7 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
 fn reactive_materials(
     city: &CityMaterials,
     masonry: &coswald::Stuff,
+    bridge: &tally::Stuff,
     materials: &Assets<StandardMaterial>,
 ) -> WeatherReactiveMaterials {
     let mut reactive = WeatherReactiveMaterials::capture(
@@ -831,7 +846,8 @@ fn reactive_materials(
             (city.canvas.clone(), WetResponse::CANVAS),
         ]
         .into_iter()
-        .chain(masonry.wet()),
+        .chain(masonry.wet())
+        .chain(bridge.wet()),
     );
     for water in [&city.water, &city.river, &city.well_water, &masonry.mud] {
         reactive.mirror_by_day(materials, water);
@@ -1393,6 +1409,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        tally::wall_up(building, &mut openings);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1407,6 +1424,7 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
+        let is_tally = building.id == tally::HOUSE;
         if is_sluice {
             sluice::keep_door(&mut openings);
         } else if !carved {
@@ -1438,8 +1456,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved => building.polygon.clone(),
-            // Its walls and roofs are `sluice`'s own.
-            None if is_sluice => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s and `tally`'s own.
+            None if is_sluice || is_tally => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1461,6 +1479,9 @@ fn build_buildings(
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
+            0.0
+        } else if is_tally {
+            chimney_anchors.extend(tally::chimneys());
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1577,6 +1598,8 @@ fn build_buildings(
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);
+        } else if is_tally {
+            tally::stand(collision_world, trial);
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -3455,7 +3478,7 @@ fn build_fixtures(
     trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
-        if fixture.kind == "statue" {
+        if fixture.kind == "statue" || tally::STANDS.contains(&fixture.id.as_str()) {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);
@@ -3547,7 +3570,8 @@ fn build_fixtures(
                     0.8,
                 );
             }
-            "weighbeam" => spawn_weighbeam(commands, meshes, materials, position, angle, &name),
+            // `tally` builds it, a few steps from its place in the plan.
+            "weighbeam" => trade_props::keep_assets(commands, meshes, materials),
             "tracing" => spawn_rotated_box_named(
                 commands,
                 meshes,
@@ -3613,37 +3637,6 @@ fn spawn_smoke_rack(
         angle,
         "Smoke rack beam",
     );
-}
-
-fn spawn_weighbeam(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    position: Vec3,
-    angle: f32,
-    name: &str,
-) {
-    let right = Quat::from_rotation_y(angle) * Vec3::X;
-    for side in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.timber,
-            position + right * side * 5.8 + Vec3::Y * 2.6,
-            Vec3::new(0.45, 5.2, 0.45),
-            name,
-        );
-    }
-    spawn_rotated_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        position + Vec3::Y * 5.0,
-        Vec3::new(14.0, 0.5, 0.5),
-        angle,
-        "Tallage weighing beam",
-    );
-    trade_props::spawn_weighbeam_rig(commands, meshes, materials, position, angle);
 }
 
 fn spawn_yard_crane(
@@ -9372,9 +9365,13 @@ mod tests {
                 }
             }
         }
-        // The masons' yard was open ground when the streets were baked. What has been put there
-        // since stands clear of every way over it: `coswald::tests` holds it to that.
-        violations.retain(|&(x, z)| !coswald::tests::stands_at(x as f32, z as f32));
+        // The masons' yard and the Tallage were open ground when the streets were baked. What
+        // has been put there since stands clear of every way over them: `coswald::tests` and
+        // `tally::tests` hold it to that.
+        violations.retain(|&(x, z)| {
+            let (x, z) = (x as f32, z as f32);
+            !coswald::tests::stands_at(x, z) && !tally::tests::stands_at(x, z)
+        });
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9409,6 +9406,7 @@ mod tests {
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
+        let built = tally::tests::before_the_bridge(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -11601,7 +11599,9 @@ mod tests {
             let server = world.resource::<AssetServer>();
             let city = create_materials(server, &mut materials, &mut Assets::default());
             let masonry = coswald::Stuff::new(server, &mut materials);
-            world.insert_resource(reactive_materials(&city, &masonry, &materials));
+            let bridge = tally::Stuff::new(server, &mut materials);
+            let reactive = reactive_materials(&city, &masonry, &bridge, &materials);
+            world.insert_resource(reactive);
             city
         });
         let grounds = [
