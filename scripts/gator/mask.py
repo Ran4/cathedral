@@ -179,6 +179,8 @@ def town(terraced):
     # What nobody walks on takes the stone of its neighbours, so that it goes to the wall itself.
     beside = ndimage.distance_transform_edt(wall.d <= 0.05, return_distances=False, return_indices=True)
     stone = ndimage.gaussian_filter(stone[tuple(beside)], 0.8)
+    at = np.meshgrid(*[CORNER[k] + (np.arange(SIZE[k]) + 0.5) * PIXEL_M for k in range(2)], indexing="ij")
+    stone = stone * (1 - calm(*at))
 
     flags = Field(4.0)
     for house in plan["buildings"]:
@@ -204,6 +206,52 @@ def town(terraced):
     apart = (from_square - from_street)[tuple(beside)]
     flag = np.maximum(np.minimum(flags.d, apart), -street.d - 0.1)
     return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses)
+
+
+def calm(x, z):
+    """Where Ilvane Chapel has its own flags over the ground, and Coswald's Yard its own mud
+    (`src/city/ilvane/lane.rs`, `src/city/coswald.rs`). There the picture has no stone."""
+    way = [(149.2, -79.5, 0.6), (147.9, -75.5, 1.7), (147.3, -70.0, 2.3), (147.3, -64.0, 2.2), (147.0, -58.0, 1.9),
+           (145.2, -52.9, 2.4), (141.6, -50.4, 2.4), (140.6, -45.0, 1.5), (139.9, -39.6, 0.9)]
+    out = np.full(x.shape, 9.0)
+    for (ax, az, a), (bx, bz, b) in zip(way, way[1:]):
+        t = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
+        out = np.minimum(out, np.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) - a - t * (b - a) - 0.8)
+    corners, triangles = mud()
+    for tri in triangles:
+        a, b, c = corners[tri]
+        lo, hi = corners[tri][:, :2].min(0) - 0.4, corners[tri][:, :2].max(0) + 0.4
+        here = (x >= lo[0]) & (x <= hi[0]) & (z >= lo[1]) & (z <= hi[1])
+        whole = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if abs(whole) < 1e-6 or not here.any():
+            continue
+        u = ((x[here] - a[0]) * (c[1] - a[1]) - (z[here] - a[1]) * (c[0] - a[0])) / whole
+        v = ((b[0] - a[0]) * (z[here] - a[1]) - (b[1] - a[1]) * (x[here] - a[0])) / whole
+        inside = (u > -0.02) & (v > -0.02) & (u + v < 1.02)
+        thick = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+        out[here] = np.where(inside & (thick > 0.4), -1.0, out[here])
+    return 1 - step(out, -0.4, 0.4)
+
+
+def mud():
+    """The corners of Coswald's mud in the plan, with how thick it lies, and its triangles."""
+    blob, at = (ROOT / "assets/places/coswald.bin").read_bytes(), 8
+    if blob[:8] != b"COSWALD2":
+        sys.exit("assets/places/coswald.bin: git lfs pull?")
+    batches, _ = np.frombuffer(blob, "<u4", 2, at)
+    at += 8
+    for _ in range(batches):
+        name = blob[at:at + 8].rstrip(b"\0")
+        corners, indices = (int(v) for v in np.frombuffer(blob, "<u4", 2, at + 8))
+        at += 16
+        places = np.frombuffer(blob, "<f4", 3 * corners, at).reshape(-1, 3)
+        # Normals and tangents of four bytes, and the places in the picture, two floats.
+        colours = np.frombuffer(blob, "u1", 4 * corners, at + (12 + 4 + 4 + 8) * corners).reshape(-1, 4)
+        faces = np.frombuffer(blob, "<u4", indices, at + 32 * corners).reshape(-1, 3)
+        if name == b"mud":
+            return np.column_stack([places[:, 0] + 207.8, places[:, 2] + 118.3, colours[:, 3] * 4 / 255]), faces
+        at += 32 * corners + 4 * indices
+    sys.exit("assets/places/coswald.bin has no mud")
 
 
 def picture(made):

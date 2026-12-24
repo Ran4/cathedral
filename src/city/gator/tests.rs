@@ -445,6 +445,15 @@ fn the_pictures_of_the_streets_fit_the_plan() {
                 house.id
             );
         }
+        // Two places have their own ground over this one: Ilvane Chapel its flags and Coswald's
+        // Yard its mud. There it is bare.
+        for at in [Vec2::new(147.0, -60.0), Vec2::new(147.3, -68.0)] {
+            assert!(said(&picture, at).stone < 0.1, "{path}: {at}");
+        }
+        let own_ground = |at: Vec2| {
+            at.distance(Vec2::new(145.0, -60.0)) < 25.0
+                || at.distance(Vec2::new(200.0, 125.0)) < 45.0
+        };
         let (mut stone, mut earth) = (0, 0);
         for x in (-300..300).step_by(3) {
             for z in (-400..320).step_by(3) {
@@ -453,7 +462,8 @@ fn the_pictures_of_the_streets_fit_the_plan() {
                     let there = said(&picture, at);
                     stone += usize::from(there.stone > 0.9);
                     earth += usize::from(there.stone < 0.1);
-                    assert!(there.street > -0.5 || there.stone > 0.5, "{path}: {at}");
+                    let laid = there.street > -0.5 || there.stone > 0.5 || own_ground(at);
+                    assert!(laid, "{path}: {at}");
                 }
             }
         }
@@ -467,7 +477,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 7], CityMaterials) {
+fn laid() -> (App, [Entity; 9], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -493,6 +503,8 @@ fn laid() -> (App, [Entity; 7], CityMaterials) {
         ("The dry Cut [0,0]", &city.dry_cut),
         ("Country wheel tracks [0,0]", &city.dry_cut),
         ("Clay-tiled roofs [0,0]", &city.terracotta),
+        ("Named paved places [0,0]", &city.paving),
+        ("Stone House floor", &city.paving),
     ]
     .map(|(name, material)| {
         world
@@ -505,7 +517,8 @@ fn laid() -> (App, [Entity; 7], CityMaterials) {
 
 #[test]
 fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
-    let (app, [street, house, thing, soil, cut, tracks, roof], _) = laid();
+    let (app, things, _) = laid();
+    let [street, house, thing, soil, cut, tracks, roof, square, floor] = things;
     let world = app.world();
     let old = |entity| {
         world
@@ -521,6 +534,9 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(kind(street), Some(Laid::Cobbles as u8 as f32));
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
     assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
+    assert_eq!(kind(square), Some(Laid::Flags as u8 as f32));
+    // No grass in the gaol.
+    assert_eq!(kind(floor), Some(Laid::Dressed as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
     let washed = |entity| {
         let own = world.get::<MeshMaterial3d<Walls>>(entity).unwrap();
@@ -540,7 +556,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
 
 #[test]
 fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
-    let (mut app, [street, ..], city) = laid();
+    let (mut app, [street, house, ..], city) = laid();
     let now = |app: &App| {
         let own = app.world().get::<MeshMaterial3d<Ground>>(street).unwrap();
         let material = app
@@ -573,6 +589,9 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     app.update();
     app.update();
     let wet = now(&app);
+    let own = app.world().get::<MeshMaterial3d<Walls>>(house).unwrap();
+    let walls = app.world().resource::<Assets<Walls>>().get(&own.0).unwrap();
+    assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 0.0));
     assert!((wet.0 / dry.0 - 0.6).abs() < 0.01, "{wet:?} {dry:?}");
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
 }
@@ -585,6 +604,7 @@ fn the_shader_has_the_same_numbers() {
         ("COBBLES", Laid::Cobbles),
         ("FLAGS", Laid::Flags),
         ("CUT", Laid::Cut),
+        ("DRESSED", Laid::Dressed),
     ] {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");

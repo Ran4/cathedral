@@ -42,35 +42,35 @@ type Choice = (Colour, f32);
 
 /// What a washed wall gives back of the light.
 const WASHES: [Choice; 9] = [
-    ([0.285, 0.248, 0.190], 5.0), // old white lime
-    ([0.245, 0.198, 0.132], 6.0), // cream, yellowed
-    ([0.235, 0.160, 0.078], 4.0), // ochre
-    ([0.170, 0.112, 0.056], 4.0), // dark ochre
-    ([0.205, 0.188, 0.155], 4.0), // grey lime
-    ([0.150, 0.110, 0.070], 4.0), // umber
-    ([0.200, 0.122, 0.082], 2.0), // brick dust in the lime
-    ([0.115, 0.098, 0.078], 3.0), // smoke
-    ([0.155, 0.150, 0.105], 2.0), // green earth
+    ([0.285, 0.252, 0.200], 7.0), // old white lime
+    ([0.240, 0.202, 0.148], 6.0), // cream, yellowed
+    ([0.225, 0.172, 0.108], 3.0), // ochre
+    ([0.160, 0.122, 0.080], 3.0), // dark ochre
+    ([0.205, 0.190, 0.162], 6.0), // grey lime
+    ([0.150, 0.118, 0.084], 4.0), // umber
+    ([0.195, 0.138, 0.102], 2.0), // brick dust in the lime
+    ([0.115, 0.100, 0.083], 3.0), // smoke
+    ([0.155, 0.150, 0.112], 2.0), // green earth
 ];
 /// What the material of the plaster gives back: its picture, on average, times its colour.
 const PLASTER: Colour = [0.370, 0.297, 0.178];
 /// Tarred, brown, weathered and silver grey.
 const OAKS: [Choice; 4] = [
-    ([0.034, 0.024, 0.017], 4.0),
-    ([0.062, 0.040, 0.025], 5.0),
-    ([0.098, 0.080, 0.062], 5.0),
-    ([0.135, 0.120, 0.100], 3.0),
+    ([0.034, 0.026, 0.020], 4.0),
+    ([0.058, 0.043, 0.031], 5.0),
+    ([0.092, 0.080, 0.066], 5.0),
+    ([0.128, 0.118, 0.103], 3.0),
 ];
 /// The same for the material of the timber.
 const TIMBER: Colour = [0.0270, 0.0160, 0.0090];
 /// Times the tiles as they are: red, brown, faded, grey green, black with smoke, and new.
 const ROOFS: [Choice; 6] = [
-    ([1.20, 1.05, 0.95], 4.0),
-    ([0.95, 1.30, 1.55], 4.0),
-    ([1.55, 2.10, 2.50], 3.0),
-    ([0.80, 1.45, 1.55], 3.0),
-    ([0.55, 0.72, 0.90], 3.0),
-    ([1.90, 1.55, 1.25], 2.0),
+    ([1.00, 1.02, 1.02], 4.0),
+    ([0.90, 1.25, 1.50], 4.0),
+    ([1.45, 2.00, 2.40], 3.0),
+    ([0.78, 1.40, 1.50], 3.0),
+    ([0.52, 0.70, 0.88], 3.0),
+    ([1.40, 1.35, 1.25], 2.0),
 ];
 /// So many houses are looked after: washed not long ago, light and nearly whole.
 const KEPT: f32 = 0.32;
@@ -96,6 +96,10 @@ fn share(hash: u32, salt: u32) -> f32 {
     v = (v ^ (v >> 15)).wrapping_mul(0x85EB_CA6B);
     v = (v ^ (v >> 13)).wrapping_mul(0xC2B2_AE35);
     ((v ^ (v >> 16)) & 0xFFFF) as f32 / 65536.0
+}
+
+fn luminance([red, green, blue]: Colour) -> f32 {
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 fn pick(choices: &[Choice], share: f32) -> Colour {
@@ -129,7 +133,10 @@ impl Look {
         let kept = of(12) < KEPT;
         let light = 0.86 + 0.28 * of(2) + if kept { 0.14 } else { 0.0 };
         let wash = pick(&WASHES, of(1));
-        let oak = pick(&OAKS, of(3));
+        // Grey timber in a grey wall would not be seen.
+        let oak = Some(pick(&OAKS, of(3)))
+            .filter(|oak| luminance(*oak) < 0.5 * light * luminance(wash))
+            .unwrap_or(OAKS[0].0);
         let old = 0.85 + 0.30 * of(9);
         let (stone, warm) = (0.80 + 0.32 * of(5), 0.94 + 0.12 * of(6));
         let roof = pick(&ROOFS, of(7));
@@ -140,7 +147,7 @@ impl Look {
         );
         Self {
             wash: std::array::from_fn(|k| light * wash[k] / PLASTER[k]),
-            stone: [stone * 1.10 * warm, stone, stone * 0.86 / warm]
+            stone: [stone * 1.04 * warm, stone, stone * 0.94 / warm]
                 .map(|channel| channel * super::HOUSE_STONE),
             oak: std::array::from_fn(|k| old * oak[k] / TIMBER[k]),
             roof: roof.map(|channel| channel * dim),
@@ -423,7 +430,7 @@ impl MaterialExtension for GroundExtension {
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub(crate) struct WallExtension {
     /// How much of the wash can come off, in the first place: all of it on plaster and none on
-    /// stone. In the second, 1 for a roof.
+    /// stone. In the second, 1 for a roof, and in the third how wet the city is.
     #[uniform(100)]
     washed: Vec4,
     #[texture(101)]
@@ -445,6 +452,8 @@ enum Laid {
     Cobbles = 1,
     Flags = 2,
     Cut = 3,
+    /// Flags that are no floor of a street: copings, plinths, stairs and floors indoors.
+    Dressed = 4,
 }
 
 /// The corner of the pictures of the streets and their size, in metres of the plan. CORNER,
@@ -455,11 +464,11 @@ const STREETS_M: Vec2 = Vec2::new(800.0, 896.0);
 const PUDDLE_REFLECTANCE: f32 = 0.30;
 
 /// One of the materials that the streets were built in, and what is seen instead.
+#[derive(Clone)]
 struct Paving {
     source: Handle<StandardMaterial>,
-    /// Only the meshes that begin with this. The wheel tracks and the hedgerows outside the
-    /// walls are of the dust of the Cut too, and stay so.
-    only: &'static str,
+    /// Only the meshes that begin with one of these, or all of them if there are none.
+    only: &'static [&'static str],
     laid: Laid,
     /// The colour it is seen in, times the pictures of the stones.
     colour: Colour,
@@ -472,7 +481,8 @@ struct Paving {
 /// The materials of the streets and walls that the builders used.
 #[derive(Resource)]
 pub(super) struct Sources {
-    streets: [Paving; 6],
+    /// The first that a mesh fits is its own.
+    streets: [Paving; 7],
     houses: [Face; 10],
 }
 
@@ -488,17 +498,25 @@ struct Face {
     dirt: Colour,
 }
 
+impl Paving {
+    fn fits(&self, material: &Handle<StandardMaterial>, name: &str) -> bool {
+        let named = |only: &&str| name.starts_with(*only);
+        self.source == *material && (self.only.is_empty() || self.only.iter().any(named))
+    }
+}
+
 impl Sources {
     pub fn of(city: &CityMaterials) -> Self {
         // As light on average as bare earth and cobbles were made in `create_materials`, or
         // they are black in the shade.
         let earth = [0.603, 0.571, 0.508];
-        let cobbles = [0.857, 0.827, 0.758];
+        let cobbles = [0.760, 0.755, 0.730];
+        let flags = [0.460, 0.450, 0.430];
         let clean = [1.0; 3];
         let worn = [0.45, 0.44, 0.42];
         let paving = |source: &Handle<StandardMaterial>, laid, colour, response| Paving {
             source: source.clone(),
-            only: "",
+            only: &[],
             laid,
             colour,
             dirt: 1.0,
@@ -516,26 +534,29 @@ impl Sources {
                 paving(&city.yard, Laid::Asked, earth, WetResponse::GROUND),
                 paving(&city.cobbles, Laid::Cobbles, cobbles, WetResponse::GROUND),
                 Paving {
-                    dirt: 0.9,
+                    only: &["Named paved places", "Old Sluice paving"],
+                    dirt: 1.15,
+                    ..paving(&city.paving, Laid::Flags, flags, WetResponse::PAVING)
+                },
+                paving(&city.paving, Laid::Dressed, flags, WetResponse::PAVING),
+                // The carts throw the dirt of the Cut over its banks.
+                Paving {
+                    dirt: 1.35,
                     ..paving(
-                        &city.paving,
+                        &city.cut_margin,
                         Laid::Flags,
-                        [0.580, 0.553, 0.505],
+                        [0.420, 0.410, 0.385],
                         WetResponse::PAVING,
                     )
                 },
-                paving(
-                    &city.cut_margin,
-                    Laid::Flags,
-                    [0.460, 0.434, 0.390],
-                    WetResponse::PAVING,
-                ),
+                // The wheel tracks and the hedgerows outside the walls are of its dust too, and
+                // stay so.
                 Paving {
-                    only: "The dry Cut",
+                    only: &["The dry Cut"],
                     ..paving(
                         &city.dry_cut,
                         Laid::Cut,
-                        [0.540, 0.505, 0.440],
+                        [0.470, 0.450, 0.410],
                         WetResponse::GROUND,
                     )
                 },
@@ -566,7 +587,7 @@ impl Sources {
 /// the night change that one (`weather/materials.rs`), and [`follow_the_weather`] these.
 #[derive(Resource)]
 struct Streets {
-    laid: Vec<(Handle<StandardMaterial>, Handle<Ground>, Dry)>,
+    laid: Vec<(Paving, Handle<Ground>, Dry)>,
     houses: Vec<(Face, Handle<Walls>)>,
     puddle: Handle<StandardMaterial>,
 }
@@ -706,7 +727,7 @@ fn lay(
                 relief: relief.clone(),
             },
         });
-        laid.push((paving.source.clone(), material, dry));
+        laid.push((paving.clone(), material, dry));
     }
     let mut houses = Vec::new();
     for face in &sources.houses {
@@ -726,14 +747,11 @@ fn lay(
     for (thing, material, name) in &drawn {
         let mut thing = commands.entity(thing);
         let name = name.map_or("", Name::as_str);
-        let paving =
-            |paving: &&Paving| paving.source == material.0 && name.starts_with(paving.only);
+        let paving = |(paving, ..): &&(Paving, Handle<Ground>, Dry)| paving.fits(&material.0, name);
         let face = |(face, _): &&(Face, Handle<Walls>)| {
             face.source == material.0 && name.starts_with(face.name)
         };
-        if let Some(paving) = sources.streets.iter().find(paving)
-            && let Some((_, own, _)) = laid.iter().find(|(source, ..)| *source == paving.source)
-        {
+        if let Some((_, own, _)) = laid.iter().find(paving) {
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
                 .insert(MeshMaterial3d(own.clone()));
@@ -774,11 +792,13 @@ fn follow_the_weather(
     let puddle = standard
         .get(&streets.puddle)
         .map_or(PUDDLE_REFLECTANCE, |puddle| puddle.reflectance);
-    for (source, own, dry) in &streets.laid {
-        if !night && !changed.contains(&source.id()) {
+    let mut wet = None;
+    for (paving, own, dry) in &streets.laid {
+        if !night && !changed.contains(&paving.source.id()) {
             continue;
         }
-        let (Some(now), Some(mut own)) = (standard.get(source), grounds.get_mut(own)) else {
+        let (Some(now), Some(mut own)) = (standard.get(&paving.source), grounds.get_mut(own))
+        else {
             continue;
         };
         own.base.base_color = dry.colour(now);
@@ -786,12 +806,35 @@ fn follow_the_weather(
         own.base.reflectance = now.reflectance;
         own.extension.now.y = dry.wetness(now);
         own.extension.now.z = puddle;
+        wet = Some(dry.wetness(now));
     }
     for (face, own) in &streets.houses {
-        if changed.contains(&face.source.id())
-            && let (Some(now), Some(mut own)) = (standard.get(&face.source), walls.get_mut(own))
-        {
+        let now = standard.get(&face.source);
+        let now = now.filter(|_| changed.contains(&face.source.id()));
+        if now.is_none() && wet.is_none() {
+            continue;
+        }
+        let Some(mut own) = walls.get_mut(own) else {
+            continue;
+        };
+        if let Some(now) = now {
             own.base = soiled(now, face.dirt);
         }
+        // The rain wets the walls with the streets.
+        own.extension.washed.z = wet.unwrap_or(own.extension.washed.z);
     }
+}
+
+/// The pictures that only the streets and the walls have, for whoever has to wait until the
+/// whole city can be drawn.
+#[cfg(test)]
+pub(crate) fn pictures(world: &World) -> Vec<Handle<Image>> {
+    let grounds = world.resource::<Assets<Ground>>().iter();
+    let grounds = grounds.map(|(_, own)| &own.extension);
+    let walls = world.resource::<Assets<Walls>>().iter();
+    grounds
+        .flat_map(|own| [&own.streets, &own.stone, &own.relief])
+        .chain(walls.map(|(_, own)| &own.extension.weather))
+        .cloned()
+        .collect()
 }

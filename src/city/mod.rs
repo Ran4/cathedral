@@ -22,7 +22,7 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
-mod gator;
+pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;

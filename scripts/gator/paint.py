@@ -68,13 +68,14 @@ class Sheet:
             parts.append(self.r.uniform(*sizes))
         return np.concatenate([[0], np.cumsum(np.array(parts) * self.span / sum(parts))])
 
-    def stones(self, courses, lengths, wobble, round_m):
+    def stones(self, courses, lengths, wobble, round_m, sway=0.0):
         """Stones in courses: the way to the nearest joint, the number of the stone at each
-        pixel and how many there are."""
+        pixel and how many there are. The courses swing `sway` metres to both sides."""
         edge = self.cut(courses)
         bend = self.noise(1.5, 0.9) * 0.6 + self.noise(0.5) * 0.4
         X = (self.at[None] + wobble * (self.noise(0.2) + 0.5 * self.noise(0.07))) % self.span
-        Y = (self.at[:, None] + wobble * (1.6 * bend + self.noise(0.22) + 0.5 * self.noise(0.07))) % self.span
+        swing = sway * (self.noise(3.0, 3.0) + 0.5 * self.noise(1.2, 1.2))
+        Y = (self.at[:, None] + swing + wobble * (1.6 * bend + self.noise(0.22) + 0.5 * self.noise(0.07))) % self.span
         row = np.clip(np.searchsorted(edge, Y, side="right") - 1, 0, len(edge) - 2)
         up = np.minimum(Y - edge[row], edge[row + 1] - Y)
         near, sid, count = np.empty((self.n, self.n), F), np.empty((self.n, self.n), np.int32), 0
@@ -124,18 +125,20 @@ def straws(s, number, longs, where):
 
 def cobbles():
     s = Sheet(4101)
-    joint, sid, count = s.stones((0.125, 0.185), (0.15, 0.31), 0.016, 0.055)
+    joint, sid, count = s.stones((0.090, 0.205), (0.095, 0.34), 0.026, 0.055, 0.16)
     joint = joint + 0.006 * s.noise(0.05) + 0.003 * s.noise(0.02)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.6, 0.6, 0.25)
     of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]
-    face = step(joint, 0.007, 0.026)
-    dome = np.sqrt(np.clip(joint / 0.062, 0, 1))
+    # Here and there one has gone, and others have sunk.
+    there = (of(0, 1) > 0.025).astype(F)
+    face = step(joint, 0.007, 0.026) * there
+    dome = np.sqrt(np.clip(joint / 0.062, 0, 1)) * (0.25 + 0.75 * there)
     x, y = np.meshgrid(s.at, s.at)
     lean = of(-1, 1) * np.sin(2 * np.pi * x / s.span * 5) + of(-1, 1) * np.sin(2 * np.pi * y / s.span * 5)
-    height = dome * (0.021 + of(-0.007, 0.006)) + 0.0032 * lean * face
+    height = dome * (0.021 + of(-0.010, 0.006)) + 0.0045 * lean * face
     height += face * (0.0022 * s.noise(0.07) + 0.0012 * s.noise(0.026) + 0.0006 * s.noise(0.011))
     height += 0.004 * cloud
-    rgb = tones(s, count, [(95, 87, 76), (90, 84, 75), (99, 90, 77), (85, 79, 71), (93, 83, 72)], 0.048, 0.010)[sid].astype(F)
+    rgb = tones(s, count, [(91, 87, 80), (88, 84, 78), (95, 89, 80), (83, 80, 75), (90, 83, 74)], 0.055, 0.010)[sid].astype(F)
     rgb *= (1 + 0.20 * grain + 0.14 * s.drift(1.6, 0.05, 0.8))[..., None]
     # Feet and wheels have rubbed the tops pale, and the sides are dark with old dirt.
     rgb *= (0.80 + 0.26 * step(dome, 0.45, 1.0))[..., None]
@@ -150,7 +153,7 @@ def cobbles():
 
 def flags():
     s = Sheet(4207)
-    joint, sid, count = s.stones((0.40, 0.68), (0.46, 1.10), 0.017, 0.035)
+    joint, sid, count = s.stones((0.27, 0.54), (0.30, 0.82), 0.020, 0.040, 0.05)
     joint = joint + 0.005 * s.noise(0.06) + 0.003 * s.noise(0.022)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.4, 0.5, 0.2)
     of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]
@@ -164,7 +167,7 @@ def flags():
     fault = np.abs(s.noise(2.0) + 0.20 * s.noise(0.45) + 0.05 * s.noise(0.08) + 0.02 * s.noise(0.03))
     crack = (1 - step(fault, 0.002, 0.008)) * (of(0, 1) > 0.6) * face
     height -= 0.008 * crack
-    rgb = tones(s, count, [(114, 104, 89), (107, 99, 87), (119, 106, 88), (98, 91, 81), (109, 97, 81)], 0.065, 0.010)[sid].astype(F)
+    rgb = tones(s, count, [(107, 101, 91), (102, 97, 89), (111, 103, 91), (97, 92, 85), (104, 96, 85)], 0.040, 0.010)[sid].astype(F)
     rgb *= (1 + 0.17 * grain + 0.13 * cloud + 0.07 * s.noise(0.3))[..., None]
     rgb *= (1 - 0.18 * (1 - step(joint, 0.012, 0.06)) * face)[..., None]
     pit = step(s.clouds(0.05, 0.03, 0.017, 0.009), 0.30, 0.60) * step(s.noise(0.5), -0.4, 0.4) * face
