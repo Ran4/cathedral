@@ -176,17 +176,17 @@ def long_range(k):
     f = side((x0 + x1) / 2, z0, SOUTH)
     c = (x0 + x1) / 2
     span = (x1 - x0) / 2
-    door = arch(0.72, 1.95, 0.55, 8)
-    d = c - DOOR
-    k.wall(k.rubble, f, (d - 1.2, d + 1.2), (-0.3, 3.4), RUBBLE, hole=(d, door, 0.0))
-    k.reveal(k.rubble, f, d, door, 0.0, 0.42, RUBBLE, floor=False)
-    k.voussoirs(f, d, door, 0.34, 0.05, PALE, jambs=0.0)
-    g = f.on(z=-0.40)
-    for i in range(6):
-        x = d - 0.72 + 0.24 * (i + 0.5)
-        k.beam(g.at(x, 0.02, 0), g.at(x, 2.5, 0), 0.232, 0.05, np.array(OAK) * k.r.uniform(0.6, 0.8), up=f.z, chip=0)
-    for y in (0.55, 1.75):
-        k.beam(g.at(d - 0.7, y, 0.04), g.at(d + 0.55, y, 0.04), 0.07, 0.015, (1.4, 1.1, 0.9), up=f.z, chip=0, m=k.iron)
+    # The leaf, its frame and the step are the city's own (`home_doors`), in a hole of this size.
+    d, w = c - DOOR, 0.675
+    k.wall(k.rubble, f, (d - 1.2, d + 1.2), (-0.3, 3.4), RUBBLE, holes=[(d - w, d + w, -0.3, 2.5)])
+    for s in (-1, 1):
+        y, i = 0.12, 0
+        while y < 2.5:
+            high = min(2.56, y + k.r.uniform(0.32, 0.5))
+            a, b = sorted((s * (w + 0.07), s * (w + (0.50 if i % 2 else 0.34))))
+            k.brick(f, (d + a, d + b), (y, high - 0.012), (-0.02, 0.05), np.array(PALE) * k.r.uniform(0.75, 0.95))
+            y, i = high, i + 1
+    k.brick(f, (d - w - 0.45, d + w + 0.45), (2.62, 3.05), (-0.02, 0.07), np.array(PALE) * 0.85)
     small = [(-8.6, -7.8, 1.6, 2.4), (-5.2, -4.4, 1.6, 2.4), (6.6, 7.4, 1.6, 2.4)]
     k.wall(k.rubble, f, (-span, d - 1.2), (-0.3, 3.4), RUBBLE, holes=[w for w in small if w[1] < d - 1.2])
     k.wall(k.rubble, f, (d + 1.2, span), (-0.3, 3.4), RUBBLE, holes=[w for w in small if w[0] > d + 1.2])

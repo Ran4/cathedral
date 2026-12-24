@@ -276,39 +276,47 @@ fn a_body_finds_its_way_out_from_between_the_buttresses() {
     assert!(shut_in(&all) > 50);
 }
 
-/// From the paving to the boards, and from the boards to the stand where the crier has his place,
-/// there is no step higher than one that a body takes.
-#[test]
-fn the_platform_has_steps_all_the_way() {
-    let mut all = solids();
-    let [x0, z0, x1, z1] = BOARDS;
-    all.push(boxed([x0, z0, x1, z1], 0.0, STEP_M));
-    // The top that carries a body, where nothing is in its way over that.
-    let top = |at: Vec2, from: f32| -> Option<f32> {
-        let under = |solid: &&Solid| meets(&solid.ring, at) && solid.low < from + 1.8;
-        let tops = all.iter().filter(under).map(|solid| solid.high);
-        let top = tops.fold(0.0, f32::max);
-        (top <= from + STEP_UP_M).then_some(top)
-    };
-    let climb = |way: &[Vec2]| -> f32 {
-        let mut feet = 0.0;
-        for pair in way.windows(2) {
-            let steps = (pair[0].distance(pair[1]) / 0.05).ceil() as usize;
-            for k in 0..=steps {
-                let at = pair[0].lerp(pair[1], k as f32 / steps as f32);
-                feet = top(at, feet).unwrap_or_else(|| panic!("shut at {at}, {feet} m up"));
-            }
-        }
-        feet
-    };
-    let up = [
+/// How high one comes on the way up to the stand where the crier has his place, from paving that is
+/// `street` over the floor of the tower. `None` if a step is higher than one that a body takes.
+fn climb(street: f32) -> Option<f32> {
+    const UP: [Vec2; 5] = [
         vec2(12.15, -172.2),
         vec2(12.15, -169.2),
         vec2(14.0, -169.2),
         vec2(17.4, -169.2),
         vec2(17.4, -166.4),
     ];
-    assert!((climb(&up) - 1.9).abs() < 0.01);
+    let mut all = solids();
+    // The plan's own box stands on the paving, and the pack on the floor of the tower.
+    all.push(boxed(BOARDS, street, street + STEP_M));
+    let mut feet = street;
+    for pair in UP.windows(2) {
+        let steps = (pair[0].distance(pair[1]) / 0.05).ceil() as usize;
+        for k in 0..=steps {
+            let at = pair[0].lerp(pair[1], k as f32 / steps as f32);
+            let under = |solid: &&Solid| meets(&solid.ring, at) && solid.low < feet + 1.8;
+            let tops = all.iter().filter(under).map(|solid| solid.high);
+            let top = tops.fold(street, f32::max);
+            if top > feet + STEP_UP_M {
+                return None;
+            }
+            feet = top;
+        }
+    }
+    Some(feet)
+}
+
+#[test]
+fn the_platform_has_steps_all_the_way() {
+    let view = View::terraces();
+    let foot = view.ground(vec2(12.15, -171.5)) - view.town_lift(HOUSE);
+    assert!(foot < -0.02, "the paving is {foot} m over the floor");
+    for street in [0.0, foot] {
+        let top = climb(street).unwrap_or_else(|| panic!("shut from {street}"));
+        assert!((top - 1.9).abs() < 0.01, "{top}");
+    }
+    // Control: paving a hand lower.
+    assert_eq!(climb(-0.1), None);
 }
 
 /// The hen of tomorrow stands on a corner of the boards (`missing_hen`), under the open sky.
@@ -337,8 +345,7 @@ fn the_scold_swings_clear_of_her_tower() {
     assert!(hits(&world) > 0);
 }
 
-/// The street of the square and the floor of the tower are one height, and what hangs on the
-/// houses hangs at their walls.
+/// The street of the square and the floor of the tower are one height.
 #[test]
 fn the_square_is_level_in_both_cities() {
     let view = View::terraces();
@@ -359,6 +366,36 @@ fn the_square_is_level_in_both_cities() {
             "{x} {z}: {street}, not {floor}"
         );
     }
+}
+
+/// The galleries hang at the height of the tower, and their houses stand lower in the city that
+/// climbs. No roof of a gallery comes over the eaves there.
+#[test]
+fn the_galleries_stay_under_the_eaves() {
+    let view = View::terraces();
+    let houses = plan::load().buildings;
+    let over = |raise: f32| {
+        let mut over = Vec::new();
+        for id in ["omb_i0217", "omb_f0213", "omb_f0200", "omb_f0197"] {
+            let house = houses.iter().find(|house| house.id == id).unwrap();
+            let eave = crate::city::building_verticals(house).1;
+            let lower = (view.town_lift(id) - view.town_lift(HOUSE)).min(0.0);
+            let at_the_wall = |solid: &Solid| {
+                let mut ring = solid.ring.iter();
+                solid.low > HEAD_M && ring.all(|&at| away(&house.polygon, at.into()) < 2.2)
+            };
+            let hung: Vec<_> = solids().into_iter().filter(at_the_wall).collect();
+            assert!(!hung.is_empty(), "{id} has no gallery");
+            let top = hung.iter().map(|solid| solid.high).fold(f32::MIN, f32::max);
+            if top + raise > eave + lower {
+                over.push((id, top, eave + lower));
+            }
+        }
+        over
+    };
+    assert_eq!(over(0.0), []);
+    // Control: a storey higher.
+    assert!(!over(3.0).is_empty());
 }
 
 #[test]

@@ -319,7 +319,6 @@ def solids(k):
         west(a, b, BACK, 5.55, STEPS[0], STEPS[2])
     box(TX - 4.95, TX + 4.95, TZ - 4.95, TZ + 4.95, STEPS[2], FLOOR)
     west(-2.45, 2.45, BACK, BACK + 1.9, 22.2, 22.75)
-    west(-2.45, 2.45, BACK + 1.68, BACK + 1.82, 22.75, 23.78)
     # The stage: its piers, the low walls and what is over the arches.
     for turn, half, crown in ((WEST, 2.42, 31.5), (NORTH, 1.55, 31.3), (EAST, 1.55, 31.3), (SOUTH, 1.55, 31.3)):
         g = Frame(TX, TZ, turn)

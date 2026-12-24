@@ -9,7 +9,7 @@
 //! The plan has one great block for the tower, and the streets were baked round that. The tower
 //! is a narrow one in its north-west corner now, and nothing of it is outside the block lower
 //! than a man can reach. Where its walls stand back there is room that nobody walks in
-//! ([`OPEN`]). The arch comes down on two houses and not in the street.
+//! (`OPEN`). The arch comes down on two houses and not in the street.
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -31,9 +31,10 @@ use bevy::{
 pub(super) const HOUSE: &str = "named_bellstand_tower";
 /// The first of the steps of the crier's platform, which keeps the place that the plan gives it.
 /// All of its plan is as high as that, and the rest is in the pack.
-pub(super) const STEP_M: f32 = 0.2;
+pub(super) const STEP_M: f32 = 0.16;
 /// Where the block of the plan is open now: between the buttresses of the tower, before the
 /// watch-house, and before the gable to the north.
+#[cfg(test)]
 pub(super) const OPEN: [[f32; 4]; 3] = [
     [33.8, -190.25, 35.3, -176.5],
     [33.8, -201.5, 34.9, -190.25],

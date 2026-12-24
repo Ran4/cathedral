@@ -1416,10 +1416,8 @@ fn build_buildings(
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
-        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The walls, the
-        // door and the roofs of the tower are `bell_square`'s own.
-        let is_tower = building.id == bell_square::HOUSE;
-        let carved = is_tower || ilvane::carves(&building.id);
+        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
+        let carved = ilvane::carves(&building.id);
         if carved {
             openings.iter_mut().for_each(Vec::clear);
         }
@@ -1433,7 +1431,8 @@ fn build_buildings(
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
-        if is_sluice {
+        let is_tower = building.id == bell_square::HOUSE;
+        if is_sluice || is_tower {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1464,8 +1463,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved => building.polygon.clone(),
-            // Their walls and roofs are `sluice`'s and `tally`'s own.
-            None if is_sluice || is_tally => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
+            None if is_sluice || is_tally || is_tower => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1483,9 +1482,9 @@ fn build_buildings(
         };
 
         let roof_height = if carved {
-            if is_tower {
-                chimney_anchors.extend(bell_square::chimneys());
-            }
+            0.0
+        } else if is_tower {
+            chimney_anchors.extend(bell_square::chimneys());
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));

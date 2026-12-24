@@ -54,8 +54,10 @@ Räknat från gångnätets noder med en höjdkarta över husen och katedralen.
 * Spelaren kan gå in mellan strävpelarna och ut igen. Det finns ingen ficka att fastna i.
 * Ett lass på 3,0 m går under bågen där Harne Road går, i båda städerna.
 * Klockan rör varken sten eller timmer i hela sin gungning. Den syns från torget i vila och i alla nio slag, som förut.
+* Utroparens plattform kan gås upp på från torget i båda städerna. Torget ligger 4 cm under tornets golv i den klättrande.
+* Dörren vid nod 656 är stadens egen, med samma blad som i de andra husen.
 * Klockan hörs därifrån den syns.
-* Högst 0,2 ms mer per bildruta än i dag. **Inte mätt.** Nätet har 61 557 trianglar, varav 55 986 i skuggan.
+* Högst 0,2 ms mer per bildruta än i dag. **Inte mätt.** Nätet har 61 370 trianglar, varav 55 878 i skuggan.
 
 Proven ligger i `src/city/bell_square/tests.rs` och `src/city/scold/tests.rs`.
 

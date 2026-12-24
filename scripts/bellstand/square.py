@@ -30,7 +30,7 @@ GALLERIES = [
     dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(0.8, 13.6), y=5.75, deep=1.45, bays=6, out=0.40),
     dict(a=(-0.36, -199.01), b=(6.70, -212.36), span=(2.0, 13.4), y=6.55, deep=1.35, bays=5, out=0.02),
     dict(a=(-0.63, -155.40), b=(-6.33, -170.22), span=(2.0, 13.8), y=5.9, deep=1.35, bays=5, out=0.40),
-    dict(a=(-10.95, -177.44), b=(-16.52, -191.93), span=(1.6, 13.4), y=5.8, deep=1.35, bays=5, out=0.40),
+    dict(a=(-10.95, -177.44), b=(-16.52, -191.93), span=(1.6, 13.4), y=5.0, deep=1.35, bays=5, out=0.40),
 ]
 
 
@@ -246,8 +246,10 @@ def platform(k):
     deck(k, step, (z[0] + 0.96, z[1]), y)
     deck(k, (step[1], x[1]), z, y)
     trestle(k, x, z, 0.0, y)
+    # The first is lower, for the paving of the city that climbs is 4 cm under the floor of the tower.
+    tops = [0.16, 0.373, 0.587]
     for i in range(3):
-        k.plain(k.oak, Frame(), step, (0.0, 0.2 * (i + 1)), (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1) + 0.02), np.array(OAK) * (1.0 + 0.05 * i), skip="d")
+        k.plain(k.oak, Frame(), step, (0.0, tops[i]), (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1) + 0.02), np.array(OAK) * (1.0 + 0.05 * i), skip="d")
     # What lies under it is dark.
     k.plain(k.oak, Frame(), (x[0] + 0.5, x[1] - 0.5), (0.0, y - 0.10), (z[0] + 1.1, z[1] - 0.5), np.array(OAK) * 0.34, skip="du", spread=0)
     a, b, h = STAND["x"], STAND["z"], STAND["y"]
@@ -275,7 +277,7 @@ def platform(k):
     solid((step[1], x[1]), z, 0, y)
     solid(step, (z[0] + 0.96, z[1]), 0, y)
     for i in range(3):
-        solid(step, (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1)), 0, 0.2 * (i + 1))
+        solid(step, (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1)), 0, tops[i])
     solid(a, b, y, h)
     for i in range(5):
         solid((a[0] - tread * (5 - i), a[0] - tread * (4 - i)), (b[0] + 0.1, b[0] + 1.2), y, y + rise * (i + 1))
