@@ -225,10 +225,11 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Grey,
         build: 1.15,
         // The corner of the yard where the masons have nothing: the street net does not
-        // know what they have built since, and a longer leash leads through it.
+        // know what they have built since, and a longer leash leads through it. In the
+        // level city it would also lead round half the town, from one node to the next.
         x: 252.4,
         z: 128.5,
-        leash_m: 12.0,
+        leash_m: 8.0,
     },
     DogSeedRow {
         id: "dog_green",

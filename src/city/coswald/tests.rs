@@ -330,10 +330,9 @@ fn everybody_walks_where_they_did() {
 fn the_dog_of_the_yard_goes_through_nothing() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
     for (city, _, nav) in cities() {
-        // The way of some hundred strolls.
-        let through = |dog: Dog| {
+        let through = |dog: Dog, steps: usize| {
             let mut dog = [dog];
-            (0..80_000).any(|_| {
+            (0..steps).any(|_| {
                 step_dogs(&mut dog, 0.25, &nav);
                 let at = dog[0].position_m;
                 let at = vec2(at.x as f32, at.z as f32);
@@ -342,10 +341,11 @@ fn the_dog_of_the_yard_goes_through_nothing() {
         };
         let mut pack = seed_pack(&nav).into_iter();
         let mut dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
-        assert!(!through(dog.clone()), "{city:?}");
+        // Some hundred strolls.
+        assert!(!through(dog.clone(), 80_000), "{city:?}");
         // Control: the leash it had before.
         dog.leash_m = 32.0;
-        assert!(through(dog), "{city:?}");
+        assert!(through(dog, 400_000), "{city:?}");
     }
 }
 

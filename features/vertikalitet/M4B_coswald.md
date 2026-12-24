@@ -1,4 +1,4 @@
-Status: LEVERERAD FÖR BYGGE 2026-12-24 · gren vertical/t10-coswald. Räknad och läst, inte byggd och inte sedd i spelet. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
+Status: ANDRA OMGÅNGEN LEVERERAD FÖR BYGGE 2026-12-24 · gren vertical/t10-coswald. Första omgången är byggd, sedd i spelet och med i 37. Den andra är räknad och läst, inte byggd. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
 
 # M4B · Coswalds gård, stenhuggarnas arbetsplats
 
@@ -46,7 +46,8 @@ torn i kilen till höger.
 * Trampkranen, kapitälen, stånden och ritgolvet är stadens egna och rörs inte. Upplagens släta lådor får ett skal av
   riktiga block.
 * Marken har lera, flis, stenskrot, småblock och blöta hjulspår där arbetet pågår. Småblocken är lägre än ett trappsteg och
-  stoppar ingen. Pölarna speglar himlen på dagen och nästan inget på natten.
+  stoppar ingen. Pölarna speglar himlen på dagen och nästan inget på natten. Under
+  verkstadens tak är golvet jord utan vatten, för skuggljuset som en pöl speglar vet inget om tak.
 
 Formen görs i `scripts/coswald` (se dess README) och ligger packad i `assets/places/coswald.bin`. `src/city/coswald.rs`
 läser den.
@@ -64,7 +65,7 @@ läser den.
 
 Näten är bakade när gården var tom och är frysta. Den som går längs gatorna går fri, men den som väljer en slumpad
 gångbar punkt kan gå rakt genom en ny sak. Det gjorde hunden på gården (`dog_coswald`). Den har nu sin plats i gårdens
-fria hörn, (252,4; 128,5), med 12 m koppel. En gammal sparning har kvar hundens gamla plats. Vid nästa bakning ska
+fria hörn, (252,4; 128,5), med 8 m koppel. En gammal sparning har kvar hundens gamla plats. Vid nästa bakning ska
 gårdens solider med. Då kan undantagen för gården i `no_walkable_cell_is_solid` och `before_the_work` tas bort.
 
 ## Prov
