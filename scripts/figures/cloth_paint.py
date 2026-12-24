@@ -12,9 +12,10 @@ from field import smoothstep
 from paint import blur, grain, resize
 
 NEUTRAL = 182.0
-LEATHER = np.array([104, 74, 50.0])
-DARK_LEATHER = np.array([66, 48, 36.0])
-LINEN = np.array([186, 174, 150.0])
+# The sun of the game draws colours out: these are paler than they should look.
+LEATHER = np.array([92, 74, 58.0])
+DARK_LEATHER = np.array([62, 50, 41.0])
+LINEN = np.array([156, 146, 127.0])
 ROPE = np.array([150, 126, 88.0])
 FUR = np.array([150, 134, 112.0])
 MUD = np.array([0.62, 0.53, 0.42])
@@ -171,6 +172,7 @@ class Cloth:
         grime = 0.25 * np.exp(-(((s - UPPER) / 60) ** 2)) * (np.cos(turn) < 0) + 0.35 * smoothstep(480, 548, s)
         base = np.full(3, NEUTRAL) if not c.shirt else LINEN
         picture = k[..., None] * base * self.dirt(u.shape, grime * (0.5 if c.name in ("notable", "cleric", "merchant") else 1) + 0.05)
+        picture *= (1 - 0.55 * smoothstep(549, 553, s))[..., None]  # the last strip is the inside
         self.put("sleeve", picture)
         u, v = self.frame("roll")
         k = self.light(3 * np.sin(u * 60 + 3 * np.sin(v * 9)) * np.sin(v * np.pi), 6, 0.05) * self.weave(u.shape) * (1 - 0.35 * np.abs(v - 0.5) * 2)
@@ -276,6 +278,7 @@ class Cloth:
         shade = self.light(relief, 13, 0.034) * self.weave((h, w)) * self.seam((0.95 - v) * h - 9, 1.3)
         if c.name == "poor":
             shade *= self.patches(u, v, 3, 34)
+        shade = shade * (1 - 0.45 * smoothstep(0.985, 0.995, v))  # and here
         p = shade[..., None] * NEUTRAL * self.dirt((h, w), 0.30 * k + 0.04 if c.name == "poor" else 0.05 * k)
         if c.cape == "fur":
             tuft = blur(self.r.normal(0, 1, (h, w)), 1.0) * 3.2 + blur(self.r.normal(0, 1, (h, w)), 3) * 5

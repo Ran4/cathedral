@@ -568,6 +568,10 @@ impl Plugin for SmartActorsPlugin {
             // storage used by the presentation systems.
             app.init_asset::<speech::StreamingPcmSource>();
         }
+        // A bare test has no renderer, and then nobody asks how the clothes look.
+        if app.is_plugin_added::<bevy::pbr::PbrPlugin>() {
+            app.add_plugins(MaterialPlugin::<body::figures::ClothesMaterial>::default());
+        }
         app.init_resource::<hud::SmartActorHudState>()
             // Soundscape systems can always read this seam, including when
             // smart actors are disabled in config.ron.
@@ -958,8 +962,8 @@ impl Plugin for SmartActorsPlugin {
                         (
                             body::track_reflex_signals,
                             body::animate_body_pose,
-                            // A finer head for whoever comes close.
-                            body::heads::pick_head_detail,
+                            // A finer body, head and hands for whoever comes close.
+                            body::figures::pick_detail,
                             // The dogs' trot/wag — same cosmetics-only contract.
                             dogs::animate_dog_gait,
                         )
@@ -1059,6 +1063,7 @@ impl Plugin for SmartActorsPlugin {
         body::pillory::install(app);
         body::seated::install(app);
         body::wall_rest::install(app);
+        body::idle_arms::install(app);
         body::spare_shadow::install(app);
         hands::pie_basket::install(app);
         hands::procession::install(app);

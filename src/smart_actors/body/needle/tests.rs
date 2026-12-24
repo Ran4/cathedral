@@ -278,9 +278,10 @@ fn full_opening_walks_bow_in_both_directions_and_release_their_hands() {
             } else if covered[i] && !released[i] && along > 1.25 {
                 plain_hand(&app, root);
                 assert_eq!(head.rotation, state.rest.head.rotation);
+                let ease = state.resting_pose();
                 assert_eq!(
                     w.get::<Transform>(rig.left_forearm).unwrap().rotation,
-                    state.rest.left_forearm.rotation
+                    ease.left_forearm.over(&state.rest.left_forearm).rotation
                 );
                 released[i] = true;
             }

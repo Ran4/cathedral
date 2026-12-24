@@ -1,4 +1,4 @@
-Status: 2026-12-24 · kod, prov och texturer finns på `vertical/t10-ilvane`, sedda bara i Blender. Bygge, prov och bilder i spelet återstår.
+Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Himmelsblå hål längs hällarna rättas i bygge 37 på `vertical/t10-ilvane`.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
