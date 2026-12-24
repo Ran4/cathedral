@@ -1,64 +1,55 @@
-Status: Köad 2026-12-19 · ⟨par 31⟩ · sektion och avstämning före kod.
+Status: ARBETAR 2026-12-24 · ⟨par 31⟩ · gren vertical/t10-coswald, från develop 717bb64. Ersätter den gamla modulen på vertical/m4b-coswald, som aldrig byggdes in.
 
-# M4B · Stenhuggarnas arbetsgård
+# M4B · Coswalds gård, stenhuggarnas arbetsplats
 
-Se `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/coswalds_yard/coswalds_yard_001.png`.
-Ett hugget block och en lyftlina nära kroppen leder upp i en öppen
-arbetsvåning, en hög gavel och ställningar. Bakom allt syns katedralen i en
-ljus kil. I Y01–Y03 i `/tmp/cathedral-vertical-20261219-smRFIY/dev/day01`
-finns redan lyft och arbete. Mellan enstaka stenupplag, ett stort ljust
-ämne och utspridda stånd dominerar plan öppen mark och låga avlägsna hus.
+Facit: `lore/inspiration_images/places/coswalds_yard/coswalds_yard_001.png`. Den som kommer in på gården ska känna igen
+bilden: en stor öppen verkstad i två våningar av grovt timmer, med tegeltak, brädgavel och ställningar bakom, en handkran
+med talja och ett hugget block nära kroppen, bänken med rosettstenen, kärran med ljusa block, kalkgropen, stenflis och
+pölar, och katedralen i en ljus kil till höger.
 
-**Leverans.** Forma arbetsgårdens kanter på djupet och höjden. Gör det
-möjligt att uppleva en följd av stora och små arbetsrum på vägen mellan
-öppet lass, skyddad huggning och ritgolv. Visa vad som bär upp arbetet och
-vad som hanteras under tak. Låt hjul, hissat block, ställningar och
-takresning ge olika kontur när man passerar. Det ska gå att se hur
-lasten kommer in och vidare, var man kan stå i skydd och varifrån
-torntoppen återkommer. Låt markens slitage, stenflis och trösklar följa
-användningen. Välj omfattning efter riktiga vyer. Inga nya personer,
-arbetsmoment i simuleringen, kanaler eller allmänna butikssystem.
+## Specen mot koden i dag (2026-12-24)
 
-**Gräns.** Äg nya egna verkstadsvolymer, deras väggar, tak, öppningar och
-gårdsytor innanför `coswalds_yard`. Utgå från kant 0 (181,50, 78,40) →
-(262, 75,60) in mot upplag 04 och kant 3 (249,40, 142,10) → (194,80,
-139,30) in mot ritgolvets bortre sida. Lås verkliga intervall på plats.
-Kranens sida kan användas upp till kant 1 inom polygonen. Behåll
-anslutningarna öppna. Inga fasader på grannhus, lodge eller malthus.
-Läs `/home/ran/src/rust/cathedralbevy/lore/places/02_canonical_gazetteer.md` och
-`/home/ran/src/rust/cathedralbevy/lore/places/04_routes_and_sightlines.md`.
+**Gäller:** gårdens polygon, Fabric Way 7 m genom (252; 101,5) → (223,5; 108,5) → (168; 72), trampkranen, ritgolvet,
+veckans kapitäl på upplag 03, stånden 06–09, inga nya personer eller arbetsmoment.
 
-* Fabric Way är 7 m bred via (252, 101,50) → (223,50, 108,50) → (168, 72).
-  Prova lång last i svängen, även från Stone Gate. Skydda befintlig fri
-  bredd och höjd, noder 22/23/24, 606, vagnar, sikt till tornets ställning
-  från logen och försvinnande/återkomst vid nästa krök.
-* `coswald_crane` (244,50, 99,40) har 8 × 8 m planmärke. Mät verkligt svep
-  med roterad ram, hjulradie 1,84, linor, arbetare och last i båda lägen.
-  Behåll `coswald_tracing` 32 × 21 m runt (225,60, 117,60), veckans
-  kapitäl på `coswald_fixture_03` (244,355, 115,520), övriga stackar,
-  stånd inklusive 08, kunder och fåglar. Redovisa behövliga byten av
-  befintliga fält till M2 före kod. Inga dubbla tak eller dolda passager.
+**Överspelat:** bildmapparna under /tmp, `coswald::build` med den gamla signaturen, verkstaden vid X 234–250 Z 80–92 (den
+stod till höger om katedralen, spegelvänt mot bilden) och kravet på ny bakning. Näten är frysta.
 
-**Ägare och anrop.** Samma ägare från analys till verifierat resultat har denna
-spec, `/home/ran/src/rust/cathedralbevy/src/city/coswald.rs` och egen undermapp med tester.
-M2 anropar `coswald::build` en gång i `build_named_details` med den riktiga
-planen. Kranen och befintliga aktiviteter byggs fortfarande av värden.
+**Marken:** gården är plan på 15,50 m i den klättrande staden, på centimetern när, från X 184 till 250 och Z 80 till 138.
+Först vid X 182 och Z 141 börjar den luta. Samma modell passar alltså i båda städerna.
 
-```rust
-pub(super) fn build(commands: &mut Commands, city_meshes: &CityMeshes,
-    meshes: &mut Assets<Mesh>, materials: &CityMaterials, plan: &CityPlan,
-    collision_world: &mut CollisionWorld) -> ()
-```
+**Den klättrande stadens nät har fler linjer över gården:** 606 → 3251, (216; 108) → 3183, (180; 131) → 3183,
+(256; 101) → 3033 och en återvändslinje (213; 116) → (192; 114) som bara fångar upp den som står utanför gatorna.
 
-Ange egna avtryck, ytor över huvudet och behov av regnskydd separat.
-Nya markhinder eller byte av befintlig modell kräver avtal med M2 och egen
-senare kontroll av navigeringen. Ingen ändring av par 29–30:s bakning.
+## Platsen
 
-**Prov.** Y01 (216, 110), −71°/+8° och Y02 i morgonserien. Y05 i
-`/tmp/cathedral-vertical-20261219-smRFIY/dev/narrow01`. Följ lastvägen i båda
-riktningarna i ögonhöjd. Gå in mot arbetet och titta ned och upp, med
-rörlig och vilande kran. Kontrollera fötter, höjd, stöd, väta, skugga,
-materialbatcher, sikt och kostnad. Låt annan granskare använda Y03 i morgonserien, Y04 i
-`/tmp/cathedral-vertical-20261219-smRFIY/dev/noon01` och en egen passage från sidan.
-M2 äger anrop, export, helstad, väder och tjänstejobb. Rätta fynd efter
-bildjämförelsen. Lämna slutsträckorna fria.
+Verkstaden står på den västra delen av gården, mellan Fabric Way och logen, där ingen gata går. Närmaste hörn är
+(207,8; 118,3). Gaveln, 13,5 m, går därifrån mot (196,1; 111,5) och långsidan mot (198,8; 133,9). Från ritgolvets
+nordöstra hörn (234,8; 112,4) blir utsnittet bildens: verkstadens hörn 5° till vänster om mitten, gaveln till 9° höger och
+Lanthorns norra torn 19° till höger.
+
+| Del | Mått |
+|---|---|
+| Verkstaden | 13,5 × 18 m, bjälklag 3,5 m, takfot 7,4 m, nock 12,6 m |
+| Ställningarna | bakom bortre långsidan och bakre gaveln, 15–16,5 m |
+| Handkranen | fot (227,5; 113,9), arm över upplag 01 |
+| Bänken med rosetten, kärran, kalkgropen | på var sin fri plats, minst 0,5 m från varje gångfil |
+
+* Bottenvåningen är öppen. Återvändslinjen går genom mittfacket i gaveln och ut genom första facket i bortre långsidan.
+* Trampkranen, kapitälen, stånden och ritgolvet är stadens egna och rörs inte. Upplagens släta lådor får ett skal av
+  riktiga block.
+* Marken får lera, flis och pölar där arbetet pågår.
+
+## Krav
+
+* Varje gånglinje i båda näten är fri för en kropp i hela sin längd, och genomfarterna i hela sin bredd. Post 24 med 5,9 m
+  runt om, ståndens köpare och trampkranens svep är orörda.
+* Allt fast under 2,5 m har kollision. Spelaren kan gå in under loftet från alla öppna fack och ut igen, och det finns
+  ingen ficka att fastna i.
+* Högst 0,2 ms mer per bildruta. Skugga bara från stomme, tak och sten.
+* Regn faller inte genom taket.
+
+## Prov
+
+`city::coswald::tests` håller måtten ovan i båda städerna, med ett motfall för gånglinjerna. Bilder tas i ögonhöjd från
+Stone Gate, ritgolvet, Fabric Way, logen, Draper's Reach och inne under loftet, dag och kväll, i båda städerna.
