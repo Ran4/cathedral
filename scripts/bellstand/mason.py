@@ -26,7 +26,7 @@ def arch(half, spring, rise, n=14):
 
 
 class Mason(kit.Kit):
-    TILES = dict(stone=6.2, rubble=5.2, fine=1.6, oak=2.0, slate=4.6, tile=2.4, iron=1.0, glass=1.0, glow=1.0, paper=1.0, rope=0.6)
+    TILES = dict(stone=6.2, rubble=5.2, fine=1.6, lime=3.4, oak=2.0, slate=4.6, tile=2.4, iron=1.0, glass=1.0, glow=1.0, paper=1.0, rope=0.6)
 
     def __init__(self, seed=12):
         super().__init__(seed)

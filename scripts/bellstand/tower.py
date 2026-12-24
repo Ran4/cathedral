@@ -14,8 +14,8 @@ from mason import UP, Frame, arch, noise, vec
 TX, TZ = 40.4, -183.375
 # The ways that its walls look, as one walks round it with the wall at the right: the turn of a frame.
 WEST, NORTH, EAST, SOUTH = -90, 0, 90, 180
-STONE = (2.35, 2.22, 2.04)
-PALE = (2.62, 2.50, 2.32)
+STONE = (1.72, 1.58, 1.36)
+PALE = (1.92, 1.78, 1.55)
 OAK = (0.78, 0.74, 0.70)
 # Half the breadth of the bay between the buttresses, and where these end.
 BAY, SIDE = 2.45, 3.75

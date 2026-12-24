@@ -1,0 +1,326 @@
+"""What stands on the square itself: the great arch with the covered way on it, the platform of the crier
+and the wall where the edicts are posted."""
+from math import atan2, cos, degrees, pi, sin, sqrt
+
+import numpy as np
+
+from mason import UP, Frame, noise, unit, vec
+from tower import OAK, PALE, WEST
+from watch import RUBBLE, TILE, pitch
+
+# The corner of the watch-house and the corner of the house over the road (omb_i0217). The way goes from one to
+# the other, and nothing of it comes down into the street.
+FROM, TO = (34.9, -201.5), (27.57, -212.06)
+BREADTH = 2.9
+SPRING, RISE = 2.75, 3.75
+DECK, HEAD, EAVES = 7.35, 9.55, 10.0
+
+
+# The houses round the square stand higher than in the old plan of the city: how many storeys they have. Those by
+# the mouth of the south lane (f0199, f0200) do not, for the tower is seen from far down it.
+STOREYS = dict(
+    omb_i0217=5, omb_f0213=5, omb_f0212=4, omb_f0197=5, omb_f0196=4, omb_i0215=5, omb_i0180=3, omb_i0061=5,
+    omb_i0176=4, omb_f0097=4, omb_i0350=5, omb_i0377=4, omb_f0095=4, omb_i0104=4, omb_i0055=4,
+)
+
+
+def build(k):
+    way(k)
+    platform(k)
+    posted(k)
+    for work in GALLERIES:
+        gallery(k, **work)
+
+
+# Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners
+# of the plan with the house at the right hand, from where to where along it, and the floor.
+GALLERIES = [
+    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(1.2, 9.4), y=6.55, deep=1.35, bays=4, out=0.70),
+    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(3.4, 8.2), y=9.75, deep=1.05, bays=3, out=0.70, roof=False),
+    dict(a=(-0.36, -199.01), b=(6.70, -212.36), span=(3.0, 11.0), y=6.55, deep=1.30, bays=4, out=0.02),
+    dict(a=(-0.63, -155.40), b=(-6.33, -170.22), span=(2.4, 11.6), y=6.55, deep=1.25, bays=4, out=0.70),
+]
+
+
+def gallery(k, a, b, span, y, deep, bays, out, roof=True):
+    """A gallery on brackets along the wall of a house. `out` is how far the wall itself leans over its corner."""
+    a, b = vec(a[0], 0, a[1]), vec(b[0], 0, b[1])
+    d = unit(b - a)
+    f = Frame(*(a + d * (span[0] + span[1]) / 2)[[0, 2]], degrees(atan2(-d[2], d[0])))
+    f = f.on(z=out)
+    half = (span[1] - span[0]) / 2
+    oak = np.array(OAK) * k.r.uniform(0.55, 0.8)
+    step = 2 * half / bays
+    head = y + 2.25
+    # The brackets and the floor.
+    for i in range(bays + 1):
+        x = -half + i * step
+        k.beam(f.at(x, y - 0.12, -0.3), f.at(x, y - 0.12, deep + 0.16), 0.17, 0.22, oak)
+        p = [(-0.02, y - 1.35), (0.18, y - 0.80), (0.55, y - 0.42), (deep - 0.05, y - 0.22)]
+        for u, v in zip(p, p[1:]):
+            k.beam(f.at(x, u[1], u[0]), f.at(x, v[1], v[0]), 0.15, 0.16, oak * 0.95, chip=0.006)
+        k.beam(f.at(x, y, deep), f.at(x, head, deep), 0.17, 0.17, oak * k.r.uniform(0.9, 1.1), up=f.z)
+    k.slab(k.oak, f.at(-half - 0.1, y - 0.02, 0), f.at(half + 0.1, y - 0.02, 0), f.at(half + 0.1, y - 0.02, deep + 0.1), f.at(-half - 0.1, y - 0.02, deep + 0.1), -UP, oak * 0.5, 2, None)
+    k.slab(k.oak, f.at(-half - 0.1, y + 0.04, 0), f.at(half + 0.1, y + 0.04, 0), f.at(half + 0.1, y + 0.04, deep + 0.1), f.at(-half - 0.1, y + 0.04, deep + 0.1), UP, oak * 0.9, 2, None)
+    k.beam(f.at(-half - 0.1, y + 0.02, deep + 0.05), f.at(half + 0.1, y + 0.02, deep + 0.05), 0.12, 0.20, oak)
+    k.beam(f.at(-half - 0.1, y + 1.02, deep + 0.02), f.at(half + 0.1, y + 1.02, deep + 0.02), 0.17, 0.11, oak * 1.15)
+    k.beam(f.at(-half - 0.1, head + 0.08, deep), f.at(half + 0.1, head + 0.08, deep), 0.18, 0.2, oak)
+    # A breast of boards, and low arches between the posts.
+    count = int(2 * half / 0.2)
+    for i in range(count):
+        x = -half + (i + 0.5) * 2 * half / count
+        k.beam(f.at(x, y + 0.1, deep + 0.04), f.at(x, y + 0.98, deep + 0.04), 0.188, 0.03, oak * k.r.uniform(0.7, 1.2), up=f.z, chip=0)
+    for x in (-half, half):
+        for z in np.arange(0.12, deep, 0.2):
+            k.beam(f.at(x, y + 0.1, z), f.at(x, y + 0.98, z), 0.03, 0.188, oak * k.r.uniform(0.7, 1.1), up=f.z, chip=0)
+        k.beam(f.at(x, y + 1.02, 0), f.at(x, y + 1.02, deep), 0.12, 0.1, oak)
+        k.beam(f.at(x, head + 0.08, 0), f.at(x, head + 0.08, deep), 0.15, 0.18, oak)
+    for i in range(bays):
+        c = -half + (i + 0.5) * step
+        for e in (-1, 1):
+            p = [(c + e * step / 2, head - 0.72), (c + e * (step / 2 - 0.16), head - 0.30), (c + e * step / 4, head - 0.06), (c, head)]
+            for u, v in zip(p, p[1:]):
+                k.beam(f.at(*u, deep), f.at(*v, deep), 0.13, 0.12, oak * 0.95, up=f.z, chip=0.005)
+    # The dark behind it, with a door.
+    k.slab(k.oak, f.at(-half, y, 0.03), f.at(half, y, 0.03), f.at(half, head, 0.03), f.at(-half, head, 0.03), f.z, oak * 0.42, 1.5, None)
+    if roof:
+        up = 0.95
+        q = [f.at(-half - 0.3, head + 0.06, deep + 0.42), f.at(half + 0.3, head + 0.06, deep + 0.42), f.at(half + 0.3, head + 0.06 + up, 0), f.at(-half - 0.3, head + 0.06 + up, 0)]
+        long, run = 2 * half + 0.6, np.hypot(up, deep + 0.42)
+        k.grid(k.tile, q, f.way(0, deep + 0.42, up), (int(long / 0.8), 3), [(0, 0), (long, 0), (long, -run), (0, -run)], np.array(TILE) * k.r.uniform(0.8, 1.1), None,
+               lambda p: 1 - 0.3 * np.clip(noise(p * 0.7, 41), 0, 1), 0.05)
+        k.slab(k.oak, *(v - UP * 0.07 for v in q), f.way(0, -1, 0), oak * 0.45, 2, None)
+        k.beam(q[0] - UP * 0.05, q[1] - UP * 0.05, 0.04, 0.13, oak, chip=0)
+        for s in (-1, 1):
+            k.oak.face([f.at(s * half, head + 0.15, 0), f.at(s * half, head + 0.15, deep), f.at(s * half, head + 0.12 + up, 0)], f.x * s, [(0, 0), (deep, 0), (0, -up)])
+    else:
+        k.slab(k.oak, f.at(-half - 0.2, head + 0.2, 0), f.at(half + 0.2, head + 0.2, 0), f.at(half + 0.2, head + 0.2, deep + 0.2), f.at(-half - 0.2, head + 0.2, deep + 0.2), UP, oak * 0.7, 2, None)
+        k.slab(k.oak, f.at(-half - 0.2, head + 0.14, 0), f.at(half + 0.2, head + 0.14, 0), f.at(half + 0.2, head + 0.14, deep + 0.2), f.at(-half - 0.2, head + 0.14, deep + 0.2), -UP, oak * 0.45, 2, None)
+    ring = [f.at(x, 0, z)[[0, 2]] for x, z in ((-half - 0.1, 0), (half + 0.1, 0), (half + 0.1, deep + 0.1), (-half - 0.1, deep + 0.1))]
+    k.solids.append((ring, y - 0.24, y + 1.1))
+    k.solids.append((ring, head, head + 0.4))
+
+
+def way(k):
+    a, b = vec(FROM[0], 0, FROM[1]), vec(TO[0], 0, TO[1])
+    long = np.linalg.norm(b - a)
+    d = (b - a) / long
+    middle = (a + b) / 2
+    half, w = long / 2, BREADTH / 2
+    turn = degrees(atan2(-d[2], d[0]))
+    # Z of this frame looks to the square.
+    f = Frame(middle[0], middle[2], turn)
+    if f.z[0] > 0:
+        f = Frame(middle[0], middle[2], turn + 180)
+    n = 26
+    open_ = half - 0.35
+    curve = [(-open_ * cos(pi * i / n), SPRING + RISE * sin(pi * i / n)) for i in range(n + 1)]
+    k.ledges.append((DECK - 0.1, 1.2))
+    for s in (1, -1):
+        g = f.on(z=w) if s > 0 else f.on(z=-w, turn=180)
+        # The wall over the arch goes on into both houses.
+        k.wall(k.rubble, g, (-half - 1.5, half + 1.5), (SPRING, DECK - 0.1), np.array(RUBBLE) * 1.05, hole=(0, curve, SPRING))
+        k.voussoirs(g, 0, curve, 0.55, 0.06, np.array(PALE) * 0.86)
+        # The stones that carry it, out from the corners by steps.
+        for e in (-1, 1):
+            for i, out in enumerate((0.05, 0.30, 0.62)):
+                x0, x1 = sorted((e * (half + 1.2), e * (half + 0.27 - out)))
+                k.brick(g, (x0, x1), (SPRING - 0.95 + 0.32 * i, SPRING - 0.63 + 0.32 * i), (-w - 0.01, 0.05), np.array(PALE) * k.r.uniform(0.7, 0.85))
+        k.band([(g.at(-half - 1.2, 0, 0)[0], g.at(-half - 1.2, 0, 0)[2]), (g.at(half + 1.2, 0, 0)[0], g.at(half + 1.2, 0, 0)[2])], DECK - 0.14,
+               [(0, -0.12), (0.12, 0), (0.12, 0.14), (0, 0.2)], PALE, closed=False)
+    # Under the arch.
+    for (x0, y0), (x1, y1) in zip(curve, curve[1:]):
+        q = [f.at(x0, y0, -w), f.at(x1, y1, -w), f.at(x1, y1, w), f.at(x0, y0, w)]
+        k.grid(k.rubble, q, f.way(y1 - y0, -(x1 - x0), 0), (1, 5), [(0, x0), (0, x1), (2 * w, x1), (2 * w, x0)], np.array(RUBBLE) * 0.92, 0.5)
+    # The gallery: a breast of boards, posts with curved braces that make small arches, and tiles.
+    oak = np.array(OAK) * 0.72
+    k.slab(k.oak, f.at(-half - 1, DECK, w), f.at(half + 1, DECK, w), f.at(half + 1, DECK, -w), f.at(-half - 1, DECK, -w), UP, oak * 0.7, 2, None)
+    k.slab(k.oak, f.at(-half - 1, HEAD + 0.36, w), f.at(half + 1, HEAD + 0.36, w), f.at(half + 1, HEAD + 0.36, -w), f.at(-half - 1, HEAD + 0.36, -w), -UP, oak * 0.4, 2, None)
+    bays = 6
+    pitch_ = 2 * half / bays
+    for s in (1, -1):
+        g = f.on(z=w) if s > 0 else f.on(z=-w, turn=180)
+        k.beam(g.at(-half - 1, DECK + 0.10, 0.02), g.at(half + 1, DECK + 0.10, 0.02), 0.22, 0.24, oak)
+        k.beam(g.at(-half - 1, DECK + 1.08, 0.03), g.at(half + 1, DECK + 1.08, 0.03), 0.20, 0.13, oak * 1.1)
+        k.beam(g.at(-half - 1, HEAD + 0.24, 0.0), g.at(half + 1, HEAD + 0.24, 0.0), 0.24, 0.26, oak)
+        for i in range(bays + 1):
+            x = -half + i * pitch_
+            k.beam(g.at(x, DECK + 0.2, 0.0), g.at(x, HEAD + 0.15, 0.0), 0.20, 0.20, oak * k.r.uniform(0.9, 1.1), up=g.z)
+            for e in (-1, 1):
+                if abs(x + e * 0.4) > half + 0.1:
+                    continue
+                # A brace in three pieces, bent like an arch.
+                p = [(x + e * 0.10, HEAD - 0.62), (x + e * 0.24, HEAD - 0.22), (x + e * 0.55, HEAD + 0.04), (x + e * pitch_ / 2, HEAD + 0.12)]
+                for u, v in zip(p, p[1:]):
+                    k.beam(g.at(*u, 0.0), g.at(*v, 0.0), 0.15, 0.13, oak, up=g.z, chip=0.006)
+        count = int(2 * half / 0.21)
+        for i in range(count):
+            x = -half + (i + 0.5) * 2 * half / count
+            k.beam(g.at(x, DECK + 0.2, 0.035), g.at(x, DECK + 1.02, 0.035), 0.195, 0.03, oak * k.r.uniform(0.75, 1.2), up=g.z, chip=0)
+        # Struts from the stone up to the plate.
+        for x in np.arange(-half + 0.4, half, pitch_):
+            k.beam(g.at(x, DECK - 0.55, 0.05), g.at(x, DECK + 0.05, 0.30), 0.14, 0.14, oak * 0.9)
+    a2, b2 = f.at(-half - 1.0, 0, 0), f.at(half + 1.0, 0, 0)
+    pitch(k, (a2[0], a2[2]), (b2[0], b2[2]), w, EAVES, 1.75, over=0.42, ends=(0, 0), base=np.array(TILE) * (0.9, 0.86, 0.84), seed=9)
+    # A lantern under the crown of the arch, for the road.
+    k.lantern(f.on(y=SPRING + RISE + 0.02), 0.3)
+    ring = lambda x0, x1, z0, z1: [f.at(x, 0, z)[[0, 2]] for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+    for x0, x1 in zip(np.linspace(-half, half, 9), np.linspace(-half, half, 9)[1:]):
+        near = max(abs(x0), abs(x1))
+        under = SPRING + RISE * sqrt(max(0, 1 - (min(near, open_) / open_) ** 2)) if near < half else SPRING - 0.6
+        k.solids.append((ring(x0, x1, -w, w), under, DECK))
+    for s in (-1, 1):
+        z0, z1 = sorted((s * (w - 0.06), s * (w + 0.1)))
+        k.solids.append((ring(-half, half, z0, z1), DECK, DECK + 1.15))
+    k.solids.append((ring(-half, half, -w - 0.3, w + 0.3), HEAD + 0.1, EAVES + 0.9))
+
+
+# The platform keeps the place that the city gives it, and its height, for the hen sleeps on a corner of it.
+STAGE = dict(x=(10.3, 23.3), z=(-171.0, -163.0), y=0.8)
+STAND = dict(x=(16.2, 22.4), z=(-169.9, -164.7), y=1.9)
+
+
+def deck(k, x, z, y, tone=0.85, wide=0.27):
+    oak = np.array(OAK) * tone
+    for a in np.arange(x[0], x[1] - 0.02, wide):
+        reach = k.r.uniform(-0.03, 0.05, 2)
+        b = min(a + wide - 0.012, x[1])
+        k.beam(vec((a + b) / 2, y - 0.035 - k.r.uniform(0, 0.006), z[0] - reach[0]), vec((a + b) / 2, y - 0.035 - k.r.uniform(0, 0.006), z[1] + reach[1]), b - a, 0.07, oak * k.r.uniform(0.75, 1.15), chip=0.008, cut=2.0)
+
+
+def rail(k, a, b, y, tone=0.8, high=1.05):
+    a, b = vec(a[0], y, a[1]), vec(b[0], y, b[1])
+    oak = np.array(OAK) * tone
+    n = max(1, round(np.linalg.norm(b - a) / 1.75))
+    for i in range(n + 1):
+        p = a + (b - a) * i / n
+        k.beam(p - UP * 0.35, p + UP * (high + k.r.uniform(0.06, 0.30)), 0.12, 0.12, oak * k.r.uniform(0.85, 1.1), up=unit(b - a))
+    side = np.cross(unit(b - a), UP) * 0.075
+    for h in (high, high * 0.52):
+        k.beam(a + UP * h + side - unit(b - a) * 0.15, b + UP * (h + k.r.uniform(-0.03, 0.03)) + side + unit(b - a) * 0.15, 0.05, 0.12, oak * k.r.uniform(0.85, 1.1))
+
+
+def trestle(k, x, z, y0, y1, tone=0.7):
+    """Posts and crossed braces under the edge of a deck."""
+    oak = np.array(OAK) * tone
+    corners = [vec(x[0], 0, z[0]), vec(x[0], 0, z[1]), vec(x[1], 0, z[1]), vec(x[1], 0, z[0])]
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        long = np.linalg.norm(b - a)
+        n = max(2, round(long / 1.9))
+        way = (b - a) / long
+        inn = np.cross(UP, way) * 0.10
+        for i in range(n):
+            p, q = a + (b - a) * i / n + inn * -1, a + (b - a) * (i + 1) / n + inn * -1
+            k.beam(p + UP * y0, p + UP * (y1 - 0.07), 0.17, 0.17, oak * k.r.uniform(0.85, 1.15), up=way)
+            if y1 - y0 > 0.5 and i % 2 == 0:
+                k.beam(p + UP * (y0 + 0.12), q + UP * (y1 - 0.25), 0.06, 0.12, oak * 0.95)
+                if y1 - y0 > 0.9:
+                    k.beam(q + UP * (y0 + 0.12), p + UP * (y1 - 0.25), 0.06, 0.12, oak * 0.85)
+        k.beam(a + UP * (y1 - 0.17), b + UP * (y1 - 0.17), 0.14, 0.2, oak)
+
+
+def platform(k):
+    x, z, y = STAGE["x"], STAGE["z"], STAGE["y"]
+    # Steps cut into the side towards the watch-house.
+    step = (11.4, 12.9)
+    deck(k, (x[0], step[0]), z, y)
+    deck(k, step, (z[0] + 0.96, z[1]), y)
+    deck(k, (step[1], x[1]), z, y)
+    trestle(k, x, z, 0.0, y)
+    for i in range(3):
+        k.plain(k.oak, Frame(), step, (0.0, 0.2 * (i + 1)), (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1) + 0.02), np.array(OAK) * (0.72 + 0.05 * i), skip="d")
+    # What lies under it is dark.
+    k.plain(k.oak, Frame(), (x[0] + 0.5, x[1] - 0.5), (0.0, y - 0.10), (z[0] + 1.1, z[1] - 0.5), np.array(OAK) * 0.10, skip="du", spread=0)
+    a, b, h = STAND["x"], STAND["z"], STAND["y"]
+    deck(k, a, b, h)
+    trestle(k, a, b, y, h)
+    k.plain(k.oak, Frame(), (a[0] + 0.35, a[1] - 0.35), (y, h - 0.10), (b[0] + 0.35, b[1] - 0.35), np.array(OAK) * 0.12, skip="du", spread=0)
+    for i in range(5):
+        k.plain(k.oak, Frame(), (a[0] - 0.30 * (5 - i), a[0] - 0.30 * (4 - i) + 0.02), (y, y + 0.22 * (i + 1)), (b[0] + 0.1, b[0] + 1.2), np.array(OAK) * (0.70 + 0.04 * i), skip="d")
+    # The crier faces the crowd over an open edge. Behind there is a rail.
+    rail(k, (a[1], b[0]), (a[1], b[1]), h)
+    rail(k, (a[1], b[1]), (a[0] + 2.4, b[1]), h)
+    rail(k, (a[1], b[0]), (a[0], b[0]), h)
+    rail(k, (x[1] - 0.1, z[0] + 0.1), (x[1] - 0.1, z[1] - 0.1), y)
+    rail(k, (step[1] + 0.2, z[0] + 0.1), (x[1] - 0.1, z[0] + 0.1), y)
+    # A post with a lantern, for what is cried after dark, and a chest for the rolls.
+    p = Frame(a[1] - 0.25, b[1] - 0.25)
+    k.beam(p.at(0, h, 0), p.at(0, h + 2.9, 0), 0.15, 0.15, np.array(OAK) * 0.8, up=p.z)
+    k.beam(p.at(0.05, h + 2.7, 0), p.at(-0.75, h + 2.7, 0), 0.09, 0.11, np.array(OAK) * 0.8)
+    k.lantern(p.on(x=-0.65, y=h + 2.62), 0.24)
+    k.plain(k.oak, Frame(20.9, -169.2, 8), (-0.55, 0.55), (h, h + 0.52), (-0.3, 0.3), np.array(OAK) * 0.7, skip="d")
+    k.plain(k.oak, Frame(20.9, -169.2, 8), (-0.58, 0.58), (h + 0.52, h + 0.58), (-0.33, 0.33), np.array(OAK) * 0.85, skip="")
+    solid = lambda u, v, lo, hi: k.solids.append(([vec(u[0], v[0]), vec(u[1], v[0]), vec(u[1], v[1]), vec(u[0], v[1])], lo, hi))
+    solid((x[0], step[0]), z, 0, y)
+    solid((step[1], x[1]), z, 0, y)
+    solid(step, (z[0] + 0.96, z[1]), 0, y)
+    for i in range(3):
+        solid(step, (z[0] + 0.32 * i, z[0] + 0.32 * (i + 1)), 0, 0.2 * (i + 1))
+    solid(a, b, y, h)
+    for i in range(4):
+        solid((a[0] - 0.30 * (5 - i), a[0] - 0.30 * (4 - i)), (b[0] + 0.1, b[0] + 1.2), y, y + 0.22 * (i + 1))
+    solid((a[0] - 0.30, a[0]), (b[0] + 0.1, b[0] + 1.2), y, h)
+    r = 0.07
+    solid((a[1] - r, a[1] + r), b, h, h + 1.1)
+    solid((a[0] + 2.4, a[1]), (b[1] - r, b[1] + r), h, h + 1.1)
+    solid(a, (b[0] - r, b[0] + r), h, h + 1.1)
+    solid((x[1] - 0.17, x[1] - 0.03), z, y, y + 1.1)
+    solid((step[1] + 0.2, x[1]), (z[0] + 0.03, z[0] + 0.17), y, y + 1.1)
+    solid((20.3, 21.5), (-169.55, -168.85), h, h + 0.58)
+
+
+def sheet(k, f, x, y, w, h, tilt=0.0):
+    """A posted edict: old paper, a little loose at a corner, with rows that nobody can read from here."""
+    r = k.r
+    tone = np.array([(1.0, 0.98, 0.93), (0.88, 0.82, 0.70), (0.96, 0.90, 0.78), (0.74, 0.66, 0.54)][r.integers(4)]) * r.uniform(0.85, 1.05)
+    k.tint(k.paper, tone, 0)
+    c, s = cos(tilt), sin(tilt)
+    curl = r.uniform(0.01, 0.07, 4) * (r.random(4) < 0.6)
+    nu, nv = 3, 4
+
+    def at(u, v, off=0.0):
+        lift = 0.012 + curl[0] * max(0, 1 - u * 2.2) * max(0, 1 - v * 2.2) + curl[1] * max(0, u * 2.2 - 1.2) * max(0, 1 - v * 2.2)
+        a, b = (u - 0.5) * w, (v - 0.5) * h
+        return f.at(x + a * c - b * s, y + a * s + b * c, lift + off)
+
+    for i in range(nu):
+        for j in range(nv):
+            q = [at(u, v) for u, v in ((i / nu, j / nv), ((i + 1) / nu, j / nv), ((i + 1) / nu, (j + 1) / nv), (i / nu, (j + 1) / nv))]
+            k.paper.quad(*q, normal=f.z)
+    ink = np.array((0.16, 0.13, 0.10))
+    k.tint(k.paper, tone * 0.42 + ink, 0)
+    rows = int(h / 0.085)
+    for j in range(1, rows):
+        v = 1 - (j + 0.4) / (rows + 0.6)
+        if j == 2:
+            continue
+        end = r.uniform(0.6, 0.9) if j in (1, rows - 1) else 0.9
+        thick = 0.012 if j > 1 else 0.026
+        for u0, u1 in ((0.1, (0.1 + end) / 2), ((0.1 + end) / 2, end)):
+            a, b = at(u0, v, 0.004), at(u1, v, 0.004)
+            up = f.y * thick
+            k.paper.quad(a, b, b + up, a + up, normal=f.z)
+
+
+def posted(k):
+    """The west wall of the porch, in rough stone, and what the city has nailed to it."""
+    f = Frame(34.45 - 0.05, -170.0, WEST)
+    ends = (-6.5, 6.5)
+    k.ledges.append((3.95, 0.9))
+    k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, step=0.5)
+    k.brick(f, (ends[1] - 0.001, ends[1]), (0, 3.95), (-0.05, 0.0), RUBBLE)
+    # Its cap is broken, a stone here and a stone there.
+    x = ends[0]
+    while x < ends[1] - 0.2:
+        w = k.r.uniform(0.35, 0.8)
+        if not -4.75 < x < 2.2:
+            k.block(f, (x, min(x + w, ends[1]) - 0.01), (3.95, 3.95 + k.r.uniform(0.10, 0.24)), (-0.62, 0.05), (0.8, 0.76, 0.70), m=k.fine)
+        x += w
+    sheets = [(5.55, 2.45, 0.85, 1.25), (4.75, 2.15, 0.80, 1.20), (4.9, 3.15, 0.6, 0.7), (3.95, 2.55, 0.95, 1.35), (3.05, 2.2, 0.80, 1.15), (3.2, 3.15, 0.7, 0.75), (2.2, 2.5, 0.85, 1.2),
+              (5.5, 1.25, 0.6, 0.75), (3.75, 1.3, 0.62, 0.8), (1.25, 2.2, 0.62, 0.9), (0.4, 1.9, 0.7, 1.0), (-0.5, 2.4, 0.55, 0.8), (-1.6, 2.05, 0.7, 1.0), (-2.9, 2.25, 0.55, 0.8), (-4.2, 1.9, 0.6, 0.85)]
+    for x, y, w, h in sheets:
+        sheet(k, f, x, y, w, h, k.r.uniform(-0.09, 0.09))
+    # And two on the tower, where the crier has done with them.
+    g = Frame(33.8, -183.375, WEST)
+    for x, y, w, h in ((3.1, 1.9, 0.6, 0.85), (-3.1, 2.05, 0.55, 0.8), (3.05, 2.95, 0.5, 0.6)):
+        sheet(k, g, x, y, w, h, k.r.uniform(-0.08, 0.08))

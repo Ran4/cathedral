@@ -42,8 +42,8 @@ def towards(eye, there, pitch, angle, high=None):
 
 
 VIEWS = {
-    "lore": towards((6.6, -157.6), (35.0, -186.0), 21, 62),
-    "lore2": towards((9.6, -153.2), (33.8, -186.5), 24, 62),
+    "lore": towards((6.6, -157.6), (33.4, -187.0), 22, 52),
+    "lore2": towards((9.6, -153.2), (33.8, -186.5), 24, 48),
     "square": towards((8.1, -174.9), (36.0, -184.0), 26, 62),
     "far": towards((-97.9, -143.6), (38.0, -183.0), 7, 30),
     "farther": towards((-150.0, -150.0), (38.0, -183.0), 5, 30),
@@ -221,6 +221,7 @@ own = dict(
     tile=material("tile", (0.62, 0.72, 0.82), raw("coswald_tile"), raw("coswald_tile_relief"), mirror=0.1),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glass=material("glass", linear((0.05, 0.06, 0.065)), rough=0.3),
     glow=material("glow", (1.0, 0.62, 0.25), glow=2.5), paper=material("paper", (0.60, 0.53, 0.40)), rope=city["linen"],
+    lime=material("lime", linear((0.86, 0.81, 0.70)), T / "ombreval_plaster.png"),
 )
 
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
@@ -267,6 +268,7 @@ for _ in range(batches):
 
 
 # ---------------------------------------------------------------- the town, by scripts/gator
+import square  # noqa: E402
 import town as gators  # noqa: E402
 
 MIDDLE = np.mean([VIEWS[n][0] for n in NAMES], axis=0) * 0.5 + np.array((36.0, -183.0)) * 0.5
@@ -277,6 +279,8 @@ class Town(gators.Town):
     def house(self, house):
         if house["id"] == "named_bellstand_tower":
             return
+        # The houses round the square are higher than in the old plan.
+        house = dict(house, levels=square.STOREYS.get(house["id"], house["levels"]))
         first = {k: len(m.rows) for k, m in self.m.items()}
         super().house(house)
         lift = LIFTS.get(house["id"], 0.0) if grid is not None else 0.0
@@ -308,7 +312,14 @@ for name, m in town.m.items():
 
 
 # ---------------------------------------------------------------- the ground, a metre at a time
-from matplotlib.path import Path as Ring  # noqa: E402
+def inside(ring, spot):
+    """Which of the points lie in a polygon."""
+    out = np.zeros(len(spot), bool)
+    for (x0, z0), (x1, z1) in zip(ring, ring[1:] + ring[:1]):
+        cross = (spot[:, 1] < z0) != (spot[:, 1] < z1)
+        out ^= cross & (spot[:, 0] < (x1 - x0) * (spot[:, 1] - z0) / ((z1 - z0) or 1e-9) + x0)
+    return out
+
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 xs, zs = np.arange(-240, 140, 1.0), np.arange(-330, -60, 1.0)
@@ -317,7 +328,7 @@ spot = np.stack([X.ravel(), Z.ravel()], 1)
 kind = np.zeros(len(spot), int)
 for s in plan["sites"]:
     if s["kind"] in ("square", "monument", "precinct") and s["id"] != "lanthorn_precinct":
-        kind[Ring(s["polygon"]).contains_points(spot)] = 2
+        kind[inside(s["polygon"], spot)] = 2
 for r in plan["roads"]:
     for a, b in zip(r["points"], r["points"][1:]):
         a, b = np.array(a, float), np.array(b, float)
@@ -350,7 +361,7 @@ def box(x, y, z, m, tint=(1, 1, 1), tile=5.0, lift=None):
 
 
 # What the city has here already: the porch with the stairs of the watch (src/city/walking_levels), Colm's
-# stone, the gaol, the pillory and, until this place has its own, the platform of the crier.
+# stone, the gaol and the pillory.
 PORCH = material("porch", (1, 1, 1), raw("ilvane_ashlar"), raw("ilvane_ashlar_relief"), both=True)
 grey = (1.7, 1.6, 1.45)
 for x, y, z in (((34.45, 35.15), (0, 3.95), (-176.5, -163.5)), ((39.95, 40.65), (0, 2.45), (-176.5, -163.5)), ((34.45, 38.72), (3.8, 4.5), (-163.7, -163.32)),
@@ -376,8 +387,6 @@ box((39.0, 50.0), (0, 4.2), (-211.2, -203.2), PORCH, (1.4, 1.35, 1.25))
 box((31.8, 33.8), (0, 0.5), (-178.0, -176.0), PORCH, grey)
 box((32.3, 33.3), (0.5, 2.6), (-177.5, -176.5), PORCH, (2, 1.9, 1.7))
 box((24.3, 24.6), (0, 1.7), (-172.0, -170.2), wood, (0.6, 0.55, 0.5), 2.0)
-if not any("platform" in w for w in OPT):
-    box((10.3, 23.3), (0, 0.8), (-171.0, -163.0), PORCH, grey) if OPT.get("platform", "old") == "old" else None
 
 # The Scold, by src/city/scold.rs: her profile, and where she hangs.
 AXLE = tuple(float(v) for v in OPT.get("axle", "36.9,29.55,-183.375").split(","))
@@ -410,9 +419,10 @@ if OPT["church"]:
 
 # People, for the scale of it, and one on the platform.
 folk = material("folk", (0.10, 0.075, 0.055))
+CRIER = (17.0, -166.4)
 crowd = [(12.5, -161.0), (14.0, -160.2), (16.2, -160.8), (18.4, -159.6), (9.0, -166.2), (8.4, -168.6), (27.0, -175.0), (28.4, -186.0), (20.4, -161.0), (30.0, -196.0), (36.9, -160.0), (31.0, -170.0), (-60, -150), (-40, -161), (24.0, -190.0)]
-for x, z in crowd + [(17.4, -166.0)]:
-    y = float(ground(x, z)) + (float(OPT.get("stand", 0.8)) if (x, z) == (17.4, -166.0) else 0)
+for x, z in crowd + [CRIER]:
+    y = float(ground(x, z)) + (1.9 if (x, z) == CRIER else 0)
     for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=place((x, y + up, z)), vertices=12)
         bpy.context.object.data.materials.append(folk)

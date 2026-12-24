@@ -4,13 +4,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
+import square  # noqa: E402
 import tower  # noqa: E402
+import watch  # noqa: E402
 from mason import Mason  # noqa: E402
 
 
 def build():
     k = Mason()
     tower.build(k)
+    watch.build(k)
+    square.build(k)
     return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids
 
 
