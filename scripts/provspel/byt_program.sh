@@ -44,6 +44,11 @@ printf '%s  %s\n' "$summa" "$bin" | sha256sum --quiet --check
 [[ ($plats == "$yta"/* || $plats == "$egna") && $plats != *..* ]] || { echo "Programmet är byggt i $plats, och det klarar inte spela.sh."; exit 1; }
 # Mappen är inbyggd i programmet. Stämmer den inte hittar spelet varken assets eller sin sparmapp.
 grep -aFq "$plats" "$bin" || { echo "Programmet är inte byggt i $plats."; exit 1; }
+# Texten finns också i ett program från en mapp bredvid vars namn börjar likadant.
+for annan in "$plats"?*/; do
+    [[ -d $annan ]] || continue
+    ! grep -aFq "${annan%/}" "$bin" || { echo "Programmet är byggt i ${annan%/}, inte i $plats."; exit 1; }
+done
 
 # Aldrig medan någon spelar: då försvinner assets under fötterna på spelet.
 command -v pgrep > /dev/null

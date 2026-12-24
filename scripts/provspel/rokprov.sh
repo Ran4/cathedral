@@ -13,7 +13,7 @@ hem=${PROVSPEL:-${PROVSPEL_YTA:-/home/ran/tmp/cathedralbevy}/provspel}
 egna=${PROVSPEL_EGNA:-/home/ran/src/rust/cathedralbevy}
 plats=$(sed -n 's/^plats=//p' "$hem/program/INFO")
 ut="$hem/rokprov-$(date '+%Y%m%d-%H%M%S')"
-mkdir "$ut"
+mkdir -p "$ut/arbete/logs"
 
 # Namn, storlek och tid för allt som spelet skulle kunna skriva. Inget innehåll läses.
 avtryck() {
@@ -31,8 +31,8 @@ upp='tp -13.2 1 224 -12.1 8; key Quote; sleep 1; shot upp-1-foten; hold KeyW 1.1
 emellan='tp -9.4 1 205.9 -17.3 4; key Quote; sleep 1; hold KeyW 2.8; sleep 0.5; shot upp-2-foten'
 topp='tp -1.4 1 180.4 -1 8; key Quote; sleep 1; hold KeyW 1.5; sleep 0.5; shot upp-2-mitten; hold KeyW 2.2; sleep 0.5; shot upp-2-toppen'
 svep='tp -1.4 1 180.4 -1 8; key Quote; sleep 1; hold KeyW 3.6; sleep 0.5; shot svep-2-toppen'
-ner='tp -1 1 155.1 179 -8; key Quote; sleep 1; shot ner-2-toppen; hold KeyW 1.6; sleep 0.5; shot ner-2-mitten; hold KeyW 1.7; sleep 0.5; shot ner-2-foten'
-sist='tp -9.4 1 205.9 167.9 -8; key Quote; sleep 1; hold KeyW 1.2; sleep 0.5; shot ner-1-mitten; hold KeyW 1.2; sleep 0.5; shot ner-1-foten'
+ner='tp -1 1 155.1 179 -8; key Quote; sleep 1; shot ner-2-toppen; hold KeyW 1.6; sleep 0.5; shot ner-2-mitten; hold KeyW 1.5; sleep 0.5; shot ner-2-foten'
+sist='tp -9.4 1 205.9 167.9 -8; key Quote; sleep 1; hold KeyW 0.7; sleep 0.5; shot ner-1-mitten; hold KeyW 1.7; sleep 0.5; shot ner-1-foten'
 allt="$upp; $emellan; $topp; $svep; $ner; $sist; "
 platser=$(grep -oP 'shot \K[a-z0-9-]+' <<< "$allt")
 # Spelaren står still vid bilden, så sparfilen strax efter har samma plats.
@@ -59,10 +59,10 @@ star_ratt() {
         dx = t[3] - t[1]; dz = t[4] - t[2]; hel = sqrt(dx * dx + dz * dz)
         upp = (($1 - t[1]) * dx + ($3 - t[2]) * dz) / hel
         sida = (($3 - t[2]) * dx - ($1 - t[1]) * dz) / hel
-        if (var == "foten") ratt = upp > -15 && upp < 2
+        if (var == "foten") ratt = upp > -15 && upp < 0
         if (var == "mitten") ratt = upp > 1 && upp < hel - 1
         if (var == "toppen") ratt = upp > hel && upp < hel + 15
-        ratt = ratt && sida > -6 && sida < 6 && $2 > 0.7 && $2 < 1.1 && $4 == "false"
+        ratt = ratt && sida > -4 && sida < 4 && $2 > 0.7 && $2 < 1.1 && $4 == "false"
         printf "ROKPROV %-13s x=%.1f z=%.1f y=%.2f, %.1f m uppför av %.1f: %s\n", namn, $1, $3, $2, upp, hel,
             ratt ? "rätt plats" : "FEL PLATS"
         exit !ratt
@@ -90,7 +90,7 @@ for val in nya platt; do
     PROVSPEL_DOLT=1 PROVSPEL_ARBETE="$ut/arbete" CATHEDRAL_DRIVE_TIMEOUT=900 CATHEDRAL_DRIVE_RES=1920x1080 \
         CATHEDRAL_DRIVE="$dag; shot rok-$val; ${vag[$val]}save rok$val; sleep 8; $ladda; save laddad$val; sleep 8; quit" \
         timeout --kill-after=30 1000 bash "$hem/spela.sh" "$val" > "$ut/$val.log" 2>&1 < /dev/null || rc=$?
-    bild=$(find "$ut/arbete/logs" -name "rok-$val.png" | head -1)
+    bild=$(find "$ut/arbete/logs" -name "rok-$val.png" -size +0 | head -1)
     if [[ $val == nya ]]; then
         for namn in $platser; do
             [[ -n $(find "$ut/arbete/logs" -name "$namn.png" -size +0) ]] || { echo "ROKPROV $namn: bilden saknas"; fel=1; }
@@ -105,7 +105,12 @@ for val in nya platt; do
     echo "ROKPROV $val kod=$rc bild=${bild:-saknas} sparfil=$([[ -s $spar ]] && echo ja || echo nej)"
     [[ $rc == 0 && -n $bild && -s $spar ]] || fel=1
     samma_plats "$val" "$spar" "$ut/arbete/$undermapp/laddad$val.save" || fel=1
-    if grep -Eiq 'panicked at|wgpu error|shader.*(validation|compilation) error|Could not parse' "$ut/$val.log"; then echo "ROKPROV $val har fel i $ut/$val.log"; fel=1; fi
+    [[ $rc == 0 ]] || echo "ROKPROV $val slutade med: $(tail -1 "$ut/$val.log" | cut -c1-300)"
+    # Varje rad som spelet loggar som fel är röd, utom muspekaren och ljuden, som en dold körning
+    # alltid klagar på. Bevy spelar vidare när en shader eller en textur saknas.
+    rader=$(sed 's/\x1b\[[0-9;]*m//g' "$ut/$val.log" | grep -E ' ERROR |panicked at|Could not parse' |
+        grep -vE 'Unable to grab cursor|Could not find an asset loader matching.*sounds/' | cut -c1-300 || true)
+    [[ -z $rader ]] || { echo "ROKPROV $val har fel i $ut/$val.log:"$'\n'"$rader"; fel=1; }
 done
 # Användarens fil kan sakna radbrytning sist. sed lägger till den i läsningen, inte i filen. Raden
 # city finns där om någon har ändrat en inställning i spelet, och den ska skilja.

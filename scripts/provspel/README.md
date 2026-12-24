@@ -23,7 +23,7 @@ version som programmet, för gångvägarna i röktestet hör ihop med stadens tr
 |---|---|
 | `prova.sh` | lägger programmet i `kandidat/` och kör röktestet på det |
 | `byt_program.sh` | lägger in programmet med assets, lore, startaren och anvisningen |
-| `spela.sh` | startar spelet i en låda där bara provspelets egen mapp `arbete/` går att skriva i |
+| `spela.sh` | startar spelet i en låda där bara provspelets egen mapp `arbete/`, `/tmp`, `/run/user/…` och `~/.cache` går att skriva i |
 | `rokprov.sh` | röktestet |
 | `test_provspel.py` | prövar skripten med ett låtsasspel, utan fönster och bygge |
 
@@ -34,7 +34,8 @@ ner igen. Spelet sparar vid varje bild, och platsen läses ur sparfilen. Det bli
 
 - spelaren inte står vid foten, mitt i trappan eller på toppen när det ska vara så, eller flyger
 - en bild eller sparfil saknas, eller en sparning inte går att ladda
-- gången nekar ett steg, spelet kraschar eller en shader inte går att bygga
+- gången nekar ett steg, spelet kraschar eller loggar ett fel, till exempel om en shader eller textur
+  inte går att läsa
 - något av användarens eget har ändrats, eller fler rader än `city` skiljer mot hens `config.ron`.
 
 Det finns för att alla prov en gång var gröna medan spelaren fastnade i den stora trappan.

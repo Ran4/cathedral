@@ -14,6 +14,9 @@ SPEL = r'''#!/usr/bin/python3 -IB
 import gzip, json, math, os
 from pathlib import Path
 fall, nya = os.environ.get("FALL", ""), os.environ["CATHEDRAL_CITY"] == "terraces"
+dolt = [os.environ.get(namn) for namn in ("CATHEDRAL_HEADLESS", "CATHEDRAL_FAKE_BACKEND", "UTAN_NAT")]
+if "shot rok-" in os.environ["CATHEDRAL_DRIVE"] and dolt != ["1", "1", "1"]:
+    raise SystemExit("röktestet är inte dolt")
 bilder = Path("logs/session_1_" + ("nya" if nya else "platt"), "screenshots")
 bilder.mkdir(parents=True)
 sparat = Path("saves/terraces" if nya else "saves")
@@ -28,13 +31,19 @@ for steg in os.environ["CATHEDRAL_DRIVE"].split(";"):
     elif ord_[0] == "hold":
         for _ in range(round(float(ord_[2]) * 100)):
             fart = 1.2 if fall == "fastnar" and yaw < 90 and 156 < z < 168 else 8.3
+            if fall == "gar inte":
+                fart = 0
+            if fall == "fastnar pa vag ner" and yaw > 90 and 178 < z < 180:
+                fart = 0
             x -= math.sin(math.radians(yaw)) * fart / 100
             z -= math.cos(math.radians(yaw)) * fart / 100
     elif ord_[0] == "shot" and (fall, ord_[1]) != ("utan bild", "svep-2-toppen"):
-        (bilder / (ord_[1] + ".png")).write_text("bild")
-    elif ord_[0] == "save" and (fall, ord_[1]) != ("utan sparfil", "upp-2-toppen"):
-        spelare = {"state": {"position_m": [x, y + (fall == "for hogt"), z]}}
-        allt = {"checkpoint": {"state": {"world": {"characters": {"player": spelare}}}}, "host": {"flying": flyger}}
+        (bilder / (ord_[1] + ".png")).write_text("" if fall == "tom bild" else "bild")
+    elif ord_[0] == "save" and (fall, ord_[1]) not in (("utan sparfil", "upp-2-toppen"), ("utan laddad", "laddadnya")):
+        hojd = {"for hogt": 1.2, "for lagt": 0.5}.get(fall, y)
+        spelare = {"state": {"position_m": [x + 7 * (fall == "bredvid"), hojd, z]}}
+        host = {"flying": flyger or fall == "flyger"}
+        allt = {"checkpoint": {"state": {"world": {"characters": {"player": spelare}}}}, "host": host}
         (sparat / (ord_[1] + ".save")).write_bytes(b"{}\n" + gzip.compress(json.dumps(allt).encode()))
     elif ord_[0] == "load" and fall != "laddar inte":
         allt = json.loads(gzip.decompress((sparat / (ord_[1] + ".save")).read_bytes()[3:]))
@@ -44,11 +53,21 @@ if fall == "nekat steg":
     print("WARN [walk] Held at 1 2 3")
 if fall == "panik":
     print("thread 'main' panicked at src/main.rs:1")
+if fall == "shader":
+    print("\x1b[2m2026-12-24T00:00:00Z\x1b[0m \x1b[31mERROR\x1b[0m bevy_render: failed to process shader error:")
+if fall == "textur":
+    print("2026-12-24T00:00:00Z ERROR bevy_asset::server: Path not found: textures/limestone.png")
+if fall == "":
+    print("2026-12-24T00:00:00Z ERROR bevy_winit::winit_windows: Unable to grab cursor: not viewable")
 if fall == "annan installning":
     with open("config.ron", "a") as fil:
         fil.write("// ny rad\n")
 if fall == "ror anvandarens":
     Path(os.environ["PROVSPEL_EGNA"], "saves", "quick.save").write_text("nytt")
+if fall == "skriver over":
+    Path(os.environ["PROVSPEL_EGNA"], "saves", "min.save").write_text("GAMMAL")
+if fall == "andrar anvandarens val":
+    Path(os.environ["PROVSPEL_EGNA"], "cathedral_meta.json").write_text("{}")
 raise SystemExit(fall == "slutkod")
 '''
 
@@ -56,6 +75,7 @@ raise SystemExit(fall == "slutkod")
 BWRAP = """#!/usr/bin/python3 -IB
 import os, sys
 os.chdir(sys.argv[sys.argv.index("--chdir") + 1])
+os.environ["UTAN_NAT"] = str(sys.argv.count("--unshare-net"))
 os.execv(sys.argv[-1], sys.argv[-1:])
 """
 
@@ -71,6 +91,7 @@ class Provspel(unittest.TestCase):
             (self.egna / mapp).mkdir(parents=True)
         # Användarens fil kan sakna radbrytning sist.
         (self.egna / "config.ron").write_text("(\n    fullscreen: true,\n)")
+        (self.egna / "saves/min.save").write_text("gammal")
         self.bygg(self.trad, self.trad / "target/debug/cathedralbevy", self.trad)
         for mapp in ("bin", "run", "hemma"):
             (self.yta / mapp).mkdir()
@@ -116,15 +137,23 @@ class Provspel(unittest.TestCase):
     def test_varje_fel_ar_rott_och_sager_vad(self):
         for fall, rader in {
             "fastnar": ["upp-2-toppen", "svep-2-toppen"],
+            "fastnar pa vag ner": ["ner-2-foten"],
+            "gar inte": ["upp-1-mitten", "ner-1-mitten"],
+            "for hogt": [], "for lagt": [], "bredvid": [], "flyger": [],
             "utan bild": ["svep-2-toppen: bilden saknas"],
+            "tom bild": ["svep-2-toppen: bilden saknas", "platt kod=0 bild=saknas"],
             "utan sparfil": ["upp-2-toppen: ingen sparfil"],
-            "for hogt": ["upp-1-foten", "FEL PLATS"],
+            "utan laddad": ["nya laddning: ingen sparfil"],
             "laddar inte": ["nya laddning: x=0.0", "platt laddning: x=0.0"],
+            "shader": ["nya har fel i", "platt har fel i", "failed to process shader"],
+            "textur": ["nya har fel i", "platt har fel i", "Path not found"],
             "nekat steg": ["nya nekade steg: 1", "platt nekade steg: 1"],
             "panik": ["nya har fel i", "platt har fel i"],
             "slutkod": ["nya kod=1", "platt kod=1"],
             "annan installning": ["inställningarna skiljer", "> // ny rad"],
             "ror anvandarens": ["något ändrades under tiden"],
+            "skriver over": ["något ändrades under tiden"],
+            "andrar anvandarens val": ["något ändrades under tiden"],
         }.items():
             with self.subTest(fall):
                 shutil.rmtree(self.hem, ignore_errors=True)
@@ -133,8 +162,15 @@ class Provspel(unittest.TestCase):
                 self.assertIn("ROKPROV=rött", ut)
                 for rad in rader:
                     self.assertIn(rad, ut)
-                if fall in ("fastnar", "laddar inte"):
-                    self.assertEqual(ut.count("FEL PLATS"), 2, ut)
+                fel = {"fastnar": 2, "fastnar pa vag ner": 1, "gar inte": 10, "laddar inte": 2,
+                       "for hogt": 12, "for lagt": 12, "bredvid": 14, "flyger": 14}
+                self.assertEqual(ut.count("FEL PLATS"), fel.get(fall, 0), ut)
+
+    def test_ett_spel_som_inte_startar_sager_varfor(self):
+        kod, ut = self.kor(HAR / "prova.sh", "--trad", self.trad, DISPLAY="")
+        self.assertEqual(kod, 1, ut)
+        self.assertIn("nya slutade med: Provspelet startade inte: DISPLAY är inte satt", ut)
+        self.assertIn("ROKPROV=rött", ut)
 
     def test_ett_jobb_laggs_in_med_startaren_och_anvisningen(self):
         integr = self.yta / "underlag/evidence/integr"
@@ -177,6 +213,13 @@ class Provspel(unittest.TestCase):
         kod, ut = self.kor(HAR / "byt_program.sh", "--trad", annat)
         self.assertEqual(kod, 1, ut)
         self.assertIn("inte byggt i", ut)
+        self.assertFalse((self.hem / "program").exists())
+        # En mapp vars namn börjar likadant.
+        granne = self.yta / "trad-annat"
+        self.bygg(granne, granne / "target/debug/cathedralbevy", granne)
+        kod, ut = self.kor(HAR / "byt_program.sh", "--trad", self.trad, granne / "target/debug/cathedralbevy")
+        self.assertEqual(kod, 1, ut)
+        self.assertIn(f"byggt i {granne}, inte i", ut)
         self.assertFalse((self.hem / "program").exists())
 
 
