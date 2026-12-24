@@ -114,7 +114,8 @@ pub(super) fn dress(
             rig.torso,
         )
     });
-    // Open, as many women wear it in the street. It hangs clear of the priest's stole.
+    // Open, as many women wear it in the street. One drawn under the chin would lie across the
+    // priest's stole. The hem of this one sinks a little into her cape.
     let hat = heads::Hat::Veil;
     let wimple = commands
         .spawn((

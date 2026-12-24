@@ -3,6 +3,8 @@
 use super::*;
 
 type Dye = [u8; 3];
+// Washed as often as what is carried: the light of the game draws colours out.
+const FLAX: Dye = [168, 155, 129];
 
 fn painted(pieces: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
     let mut colours = Vec::new();
@@ -12,6 +14,14 @@ fn painted(pieces: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
         piece
     }));
     mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+}
+
+fn oval(at: Vec3, radii: Vec3) -> Mesh {
+    Sphere::new(1.0)
+        .mesh()
+        .uv(16, 10)
+        .scaled_by(radii)
+        .translated_by(at)
 }
 
 /// A hand that lies flat along the cloth.
