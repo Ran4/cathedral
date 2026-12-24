@@ -1,0 +1,122 @@
+"""Everything a statue is made of, as named meshes in the millimetres of body.py. Runs in Blender."""
+
+from pathlib import Path
+
+import numpy as np
+
+import body
+import cloth
+import dress
+import gold
+import volume
+import wings
+from field import cast, smoothstep
+
+
+def cord(line, thick, turns, strands=2, sides=6):
+    """A rope along a line of points: strands wound round each other."""
+    line = np.asarray(line, float)
+    way = wings.unit(np.gradient(line, axis=0))
+    x = wings.unit(np.cross(way, [0.13, 1.0, 0.21]))
+    z = np.cross(way, x)
+    t = np.linspace(0, 1, len(line))
+    out = []
+    for k in range(strands):
+        a = 2 * np.pi * (turns * t + k / strands)
+        out.append(wings.tube(line + (np.cos(a)[:, None] * x + np.sin(a)[:, None] * z) * thick * 0.52, np.full(len(line), thick * 0.56), sides))
+    return wings.join(out)
+
+
+def girdle(V, height, thick=7.5):
+    """Round the waist of a finished gown, tied in front with two ends that hang."""
+    a = np.linspace(0, 2 * np.pi, 97)
+    ring = V[np.abs(V[:, 1] - height) < 16]
+    turn = np.arctan2(ring[:, 0], ring[:, 2])
+    far = np.hypot(ring[:, 0], ring[:, 2])
+    r = np.array([np.percentile(far[np.cos(turn - q) > 0.985], 70) for q in a])
+    r = np.convolve(np.pad(r[:-1], 5, "wrap"), np.ones(11) / 11, "valid")
+    r = np.append(r, r[0]) + 3
+    parts = []
+    for up in (-7.0, 7.0):
+        line = np.column_stack([np.sin(a) * r, height + up + 3 * np.sin(a * 2 + up), np.cos(a) * r])
+        parts.append(cord(line, thick, 34))
+    front = np.array([0.0, height, r[0] + 6])
+    parts.append(gold.ball(front, 15.0, 9))
+    for s, long in ((-1, 250.0), (1, 205.0)):
+        y = np.linspace(0, -long, 24)
+        x = s * (6 + 16 * np.linspace(0, 1, 24) ** 0.7)
+        z = np.array([np.percentile(V[(np.abs(V[:, 1] - height - q) < 25) & (np.abs(V[:, 0] - p) < 22) & (V[:, 2] > 0), 2], 92) for p, q in zip(x, y)])
+        z = np.convolve(np.pad(z, 3, "edge"), np.ones(7) / 7, "valid") + 5
+        line = np.column_stack([x, height + y, z])
+        parts.append(cord(line, thick * 0.86, 9))
+        end = line[-1]
+        parts.append(gold.lathe([(end[1] - 46, 13), (end[1] - 30, 11), (end[1] - 12, 9), (end[1] - 4, 11), (end[1] + 3, 6)], 9, (end[0], end[2]), ribs=lambda q, h: 1 + 0.12 * np.cos(q * 9)))
+    return wings.join(parts)
+
+
+def brooch(at, face, r=17.0):
+    z = wings.unit(face)
+    x = wings.unit(np.cross((0, 1, 0), z))
+    y = np.cross(z, x)
+    a = np.linspace(0, 2 * np.pi, 18, endpoint=False)
+    rows = [(1.0, -5), (1.0, 2.5), (0.86, 5), (0.70, 3), (0.52, 3), (0.40, 6.5), (0.05, 8)]
+    return wings.skin(np.array([np.asarray(at, float) + (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y) * r * q + z * h for q, h in rows]))
+
+
+def quads(Q):
+    return np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+
+
+def thickened(V, Q, thick, keep=None):
+    """Gives cloth an inside, and an edge where it ends."""
+    T = quads(Q)
+    N = np.zeros_like(V)
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    for k in range(3):
+        np.add.at(N, T[:, k], n)
+    N = wings.unit(N + 1e-12)
+    E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])
+    key = np.sort(E, 1)
+    _, first, count = np.unique(key, axis=0, return_index=True, return_counts=True)
+    rim = E[first[count == 1]]
+    m = len(V)
+    side = np.concatenate([np.column_stack([rim[:, 1], rim[:, 0], rim[:, 0] + m]), np.column_stack([rim[:, 1], rim[:, 0] + m, rim[:, 1] + m])])
+    return np.concatenate([V, V - N * thick]), np.concatenate([T, T[:, ::-1] + m, side])
+
+
+def outward(V, T, centre=(0.0, None, 0.0)):
+    """Turns cloth so that its face looks away from the body."""
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    way = V[T].mean(1) * [1, 0, 1]
+    return T if (n * way).sum() > 0 else T[:, ::-1]
+
+
+def cloths(folder, name, times=3, thick=5.0):
+    z = np.load(Path(folder) / f"{name}.npz")
+    V, Q = z["V"], z["Q"]
+    if outward(V, quads(Q)) is not None:
+        T = quads(Q)
+        n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        if (n * (V[T].mean(1) * [1, 0, 1])).sum() < 0:
+            Q = Q[:, ::-1]
+    V = cloth.smoothed(V, Q, times)
+    return V, Q, thickened(V, Q, thick)
+
+
+BOX = ((-330, -20, -330), (330, 2110, 330))
+
+
+def dawn(folder, step=3.0, fine=1.0):
+    d = body.Dawn()
+    head = volume.mesh(lambda P: np.minimum(d.bare(P), d.hair(P)), (-215, 1390, -200), (300, 2060, 190), step)
+    feet = volume.mesh(d.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
+    low = volume.mesh(d.arms, (150, 1000, -110), (300, 1396, 330), step)
+    gown, _, sheet = cloths(folder, "dawn-gown")
+    cloak = cloths(folder, "dawn-cloak")[2]
+    fall = cloths(folder, "dawn-fall")[2]
+    pins = wings.join([brooch((100, 1380, 60), (0.35, 0.25, 0.9)), brooch((-88, 1420, 64), (-0.3, 0.3, 0.9))])
+    return {
+        "bronze": {"head": head, "arm": low, "feet": feet, "gown": sheet, "cloak": cloak, "fall": fall, "girdle": girdle(gown, dress.WAIST), "pins": pins, "wings": wings.join(wings.dawn(fine))},
+        "gold": {"lantern": gold.lantern(fine > 0.6)},
+        "light": {"flame": gold.flame()},
+    }

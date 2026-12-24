@@ -150,3 +150,39 @@ def fall(top, out, long, cols, seed, folds=6, deep=20.0, slant=0.0):
     held = np.zeros((rows, cols))
     held[0] = 1
     return P.reshape(-1, 3), cloth.sheet(rows, cols, False), held.ravel()
+
+
+def sleeve(arm, radii, cols, seed, folds=7, long=1.0, deep=8.0):
+    """A wide sleeve round an arm, from the shoulder to past the wrist."""
+    line, way = along(arm, int(long * np.linalg.norm(np.diff(arm, axis=0), axis=1).sum() / 10.5))
+    n = len(line)
+    a = np.linspace(0, 2 * np.pi, cols, endpoint=False)
+    wave = cloth.pleats(folds, seed)(a / (2 * np.pi))
+    x = np.array([0.0, 0.0, 1.0])
+    P = np.empty((n, cols, 3))
+    for k in range(n):
+        x = x - way[k] * (x @ way[k])
+        x /= np.linalg.norm(x)
+        y = np.cross(way[k], x)
+        t = k / (n - 1)
+        r = np.interp(t, np.linspace(0, 1, len(radii)), radii) + deep * (0.4 + 0.6 * t) * wave
+        P[k] = line[k] + (np.cos(a) * r)[:, None] * x + (np.sin(a) * r)[:, None] * y
+    held = np.zeros((n, cols))
+    held[:3] = 1
+    return P.reshape(-1, 3), cloth.sheet(n, cols, True), held.ravel()
+
+
+def veil(over, front, side, back, step=9.0):
+    """A square of thin cloth with one corner before the breast, dropped on the head."""
+    n = int((front + back) / 1.3 / step)
+    a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing="ij")
+    F, L, B, R = (0, front), (side, 0), (0, -back), (-side, 0)
+    P = np.empty((n, n, 3))
+    for k, axis in ((0, 0), (1, 2)):
+        P[..., axis] = (1 - a) * (1 - b) * F[k] + a * (1 - b) * L[k] + a * b * B[k] + (1 - a) * b * R[k]
+    P[..., 0] += over[0]
+    P[..., 2] += over[2]
+    r = np.hypot(P[..., 0] - over[0], P[..., 2] - over[2])
+    P[..., 1] = over[1] - 0.25 * np.maximum(r - 60, 0)
+    held = np.where(r < 14, 1.0, 0.0)
+    return P.reshape(-1, 3), cloth.sheet(n, n, False), held.ravel()
