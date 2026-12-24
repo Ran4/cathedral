@@ -24,7 +24,7 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 
 | | Ställe | Titta på | På kartan, från vänster och uppifrån |
 |---|---|---|---|
-| 1 | **Katedralplanen**, 30 m upp. Här börjar du | vänd dig om och se kyrkan, som är helt ny utifrån. Gå sedan fram till räcket åt andra hållet och se ut över taken | 28 %, 50 % |
+| 1 | **Katedralplanen**, 30 m upp. Här börjar du | vänd dig om och se kyrkan, och gå in. Den är helt ny, både utanpå och inuti. Gå sedan till räcket åt andra hållet och se ut över taken | 28 %, 50 % |
 | 2 | **Trapporna ner mot Wickmarket**, rakt fram | den övre i ljus sten, den nedre mellan höga murar | 24 %, 50 % |
 | 3 | **Wickmarket**, 14 m | vänd dig om och se upp mot katedralen. Det är stadens bästa vy | 15 %, 48 % |
 | 4 | **Seraph**, 20 m, till vänster om trapporna på väg ner | statyn på sin egen bastion | 21 %, 60 % |
@@ -42,19 +42,18 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 | **W A S D**, mus | gå och se dig om |
 | **Skift** / **mellanslag** | spring / hoppa |
 | **Ä** (till höger om Ö) | flyg av och på. Mellanslag stiger, Ctrl sjunker |
-| **M** | karta |
+| **M** | karta. I den nya staden är trapporna guld, ljusast där de är högst, och murarna grå |
 | **T** | tidens fart: 1, 10 och 60 gånger |
 | **Enter** / **V** | skriv / mikrofon av och på |
 | **F5** | skärmbild, hamnar i `arbete/logs/latest_session/screenshots` |
-| **F6** / **F9** | spara / ladda. Den nya staden har egna sparningar, och de kan sluta gälla när en ny version läggs in (se nedan) |
+| **F6** / **F9** | spara / ladda. Varje stad har egna sparningar. Murar och gator är låsta nu, så de ska gälla i nästa version också. Går en inte att ladda säger spelet varför |
 | **Esc** | inställningar |
 
 ## Det som inte är klart
 
-- **Sparningar i den nya staden kan sluta gälla när nästa version läggs in**, för de slutar fungera varje gång murar eller gator ändras. Spelet säger till om en sparning inte går att ladda. I dagens stad fungerar de som vanligt.
-- **Kyrkan är inte klar inuti.** Golvet är blått, fönstren enfärgade och taket svart.
-- **Mark i djup skugga är nästan svart**, också mitt på dagen.
-- **Kartan visar varken trappor eller murar.** Den är densamma för båda städerna.
+- **Kvällen och natten är för mörka.** Från omkring klockan 20 är marken svart och trapporna syns inte. Mark i djup skugga är också nästan svart, även mitt på dagen. Ett ljusare ljus är klart och kommer i nästa version, i båda städerna.
+- **Folk har fått nya huvuden, men kropparna är de gamla.** Några av de yngsta har en brun ring runt halsen.
+- **Kyrkan har småfel kvar på nära håll:** rutiga stenblock i valven, och figurerna vid huvudporten saknar ansikten.
 - **Den korta sidotrappan nära toppen av den övre stora trappan** ser lite vriden ut nerifrån. De översta stegen lutar åt sidan för att möta den stora trappan.
 - **I pantbankens trappa ner mot gården slår man huvudet i taket**, så det går ryckigt. Så är det i dagens stad också.
 - **Programmet är ett provbygge**, så det kan gå lite segare än ditt vanliga.

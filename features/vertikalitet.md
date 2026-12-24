@@ -37,10 +37,10 @@ utfall åt. Ingen bestämd höjd eller teknik är vald.
 
 ## Var arbetet ligger
 
-2026-12-24: bygge 29 (`7add870`) finns i develop, med katedralens utsida. Berättelsen är spelad från början till
+2026-12-24: bygge 30 (`65a2793`) finns i develop, och därmed är provkoden borta. Berättelsen är spelad från början till
 slut i den klättrande staden och godkänd. Nät och tabeller är frysta från och med 29, så stadens egna sparningar
-ska hålla framöver. Bygge 30 städar bort provkoden (grenarna `vertical/*-till-30`, `*-stad*`).
-Kvar innan den blir förval: kväll, natt och regn granskade i bild. Grenarna heter `vertical/*` och arbetskopiorna ligger i
+ska hålla framöver. Med 1 000 extra invånare är den 1 % långsammare än den platta.
+Kvar innan den blir förval: ljuset på kvällen och natten (`vertical/t0-ljus-dygnet`). Grenarna heter `vertical/*` och arbetskopiorna ligger i
 `~/tmp/cathedralbevy/vertikalitet`. Körläget, besluten och varje överlämning mellan sessionerna finns i
 `~/tmp/cathedralbevy/underlag/state/opus-orkester` (börja med `ORKESTRATOR.md`).
 
@@ -76,7 +76,6 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
 
 - Kvällen och natten är för mörka: från omkring klockan 20 är marken svart, och trapporna syns inte. Ljuset
   ses över i båda städerna innan den klättrande staden kan bli förval.
-- Spelets karta visar varken murar eller trappor.
 
 ### Beslut
 

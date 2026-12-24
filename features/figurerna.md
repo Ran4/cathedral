@@ -1,5 +1,5 @@
 Status: 2026-12-24 · Pågår på grenen `vertical/t9-figurer`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t9-figurer`.
-Inget i develop än. F1 är byggd och godkänd av bild, och får gå till develop. F2 är skriven men inte byggd än.
+F1, huvudena, finns i develop (`a8945d1`). F2, kroppen, är skriven men inte byggd än.
 
 # Figurerna ska se ut som människor
 
@@ -12,7 +12,7 @@ kroppen är stela delar i leder, och händerna är klossar.
 
 ## Vad som ska komma
 
-- **F1 Huvudet** (byggd 2026-12-24; så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
+- **F1 Huvudet** (klar 2026-12-24, så här blev den nedan): riktigt modellerat med näsa, ögonhålor, ögonlock, läppar, käke, öron och nacke. De 38
   porträtten i `assets/textures/npc` är bra och behålls, så att alla går att känna igen, men formen
   under dem följer varje ansikte. Hår, skägg och huvudbonader som egna former.
 - **F2 Kroppen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
@@ -42,6 +42,7 @@ kroppen är stela delar i leder, och händerna är klossar.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
 - Efter första bygget rättades halsen på det yngsta barnet, Ilses mungipa, fläckarna på kinderna snett från sidan och
   huvud 19, som såg sjukt ut.
+- Farten med 1 000 extra invånare är densamma som före (median 10,8 mot 10,9 ms).
 
 ## Så är F2 gjord
 
