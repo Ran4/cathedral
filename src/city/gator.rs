@@ -1031,12 +1031,11 @@ fn stone_by_stone(mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
     else {
         return;
     };
-    // The coping lies on the line between two streets. The higher of them counts.
+    // A coping lies on the line between two streets, with a lip on either side. So each of its
+    // corners has the street of its own side below it.
     let trodden = |corner: &[f32; 3]| {
         let at = Vec3::from_array(*corner) + place;
-        let beside = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].map(|way| way * 0.45);
-        let streets = beside.map(|way| ground(at.xz() + way));
-        let high = at.y - streets.into_iter().fold(f32::NEG_INFINITY, f32::max);
+        let high = at.y - ground(at.xz());
         0.6 + 0.4 * ((high - 0.12) / 0.33).clamp(0.0, 1.0)
     };
     let mut colours: Vec<_> = positions
@@ -1047,7 +1046,13 @@ fn stone_by_stone(mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
     let mut done = vec![false; colours.len()];
     for corners in faces.chunks_exact(3) {
         let [u, v] = pictures[corners[0]].map(f32::to_bits);
-        let shade = 0.84 + 0.30 * share(u ^ v.rotate_left(16), 13);
+        // The slopes on the head of a post begin at the same four places on every post, each
+        // as far along as down.
+        let shade = if u == v {
+            1.0
+        } else {
+            0.84 + 0.30 * share(u ^ v.rotate_left(16), 13)
+        };
         for &corner in corners {
             if !std::mem::replace(&mut done[corner], true) {
                 colours[corner] = colours[corner].map(|channel| channel * shade);

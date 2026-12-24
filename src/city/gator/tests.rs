@@ -695,13 +695,18 @@ fn a_wall_between_two_streets_knows_how_high_it_is_over_each() {
     assert!(colours.iter().all(|colour| *colour == [3.5, 3.5, 3.5, 0.5]));
 }
 
-/// Two stones on a parapet and one in the street, each with a top and a side.
+/// Two stones on a parapet and one in the street, each with a top and a side, and then the head
+/// of a post. The street before the parapet is three metres down.
 #[test]
 fn every_stone_of_a_coping_has_a_shade_of_its_own() {
     let mut stones = MeshData::default();
-    for (number, height) in [1.2, 1.2, 0.08].into_iter().enumerate() {
+    for (number, height) in [1.2, 1.2, 0.08, 1.4].into_iter().enumerate() {
         let from = number as f32;
-        let part = Vec2::new(0.35, 0.85) * (from + 1.0);
+        let part = if number == 3 {
+            Vec2::splat(2.0)
+        } else {
+            Vec2::new(0.35, 0.85) * (from + 1.0)
+        };
         let corner = |x: f32, z: f32, up: f32| Vec3::new(from + x, height + up, z);
         let top = [
             corner(0.0, 0.4, 0.0),
@@ -723,7 +728,8 @@ fn every_stone_of_a_coping_has_a_shade_of_its_own() {
     }
     let mut mesh = stones.into_mesh();
     assert!(mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none());
-    stone_by_stone(&mut mesh, Vec3::new(40.0, 5.0, 7.0), &|_| 5.0);
+    let ground = |at: Vec2| if at.x < 41.95 { 2.0 } else { 5.0 };
+    stone_by_stone(&mut mesh, Vec3::new(40.0, 5.0, 7.0), &ground);
     let Some(VertexAttributeValues::Float32x4(colours)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
     else {
         panic!("no shade");
@@ -736,7 +742,7 @@ fn every_stone_of_a_coping_has_a_shade_of_its_own() {
             "{shade:?}"
         );
     }
-    let [first, second, kerb] = [0, 1, 2].map(|stone| shades[stone][0][0]);
+    let [first, second, kerb, head] = [0, 1, 2, 3].map(|stone| shades[stone][0][0]);
     assert!((first - second).abs() > 0.01, "{first} {second}");
     assert!(
         [first, second]
@@ -744,6 +750,7 @@ fn every_stone_of_a_coping_has_a_shade_of_its_own() {
             .all(|shade| (0.84..=1.14).contains(shade))
     );
     assert!((0.50..0.69).contains(&kerb), "{kerb}");
+    assert_eq!(head, 1.0);
 }
 
 /// The meshes of the houses are most of the city. The renderer goes over all of them again
