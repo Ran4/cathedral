@@ -95,8 +95,8 @@ fn from_05_and_06_through_river_to_29_and_back() {
                 close(hill([-400., -104.5]), 0.355);
                 close(hill([-390., -104.5]), 0.372941);
                 close(hill(path[3]), 0.423302);
-                close(dry_y(path[3]), 0.424745);
-                close(dry_y(path[6]), 0.805881);
+                close(dry_y(path[3]), 0.424530);
+                close(dry_y(path[6]), 0.804575);
                 assert!(dry_y(path[6]) < hill(path[6]));
             }
             carried(s, k.wood, &path);

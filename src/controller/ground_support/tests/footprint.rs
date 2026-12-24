@@ -129,7 +129,8 @@ fn a_short_tick_hits_a_ceiling_on_an_interior_crest_that_all_corners_miss() {
     let ring = rectangle([-2., -2.], [2., 2.]);
     let mut world = CollisionWorld::default();
     world.add_box(vec3(-1., 4.803, -1.), vec3(1., 5., 1.));
-    let f = Fixture::new(tile(&ring, 1., ridge), world);
+    // Both crests are edges of the mesh with this spacing.
+    let f = Fixture::new(tile(&ring, 2., ridge), world);
     let scene = f.scene();
     let a = vec2(0.375, 0.3125);
     let b = vec2(a.y, a.x);
