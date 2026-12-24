@@ -2,8 +2,9 @@
 
     blender -b -t 2 --python scripts/gaunt/build_gaunt.py -- [--samples N]
 
-Writes assets/places/gaunt.bin: every batch with its corners, and with each corner how much of
-the sky it sees, which Blender works out (the game's light from the sky knows of no roof).
+Writes assets/places/gaunt.bin: every batch with its corners. Each corner has how much of the
+sky reaches it, for the game's light from the sky knows of no roof, and how much light of the
+lanterns the walls throw back at it, for the game has no such light. Blender works both out.
 The pictures come from paint.py. Nothing is downloaded.
 """
 import argparse
@@ -17,6 +18,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import plan as P  # noqa: E402
+from lamps import FILL, LAMPS  # noqa: E402
 from shapes import Batch, unit  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/places/gaunt.bin"
@@ -157,6 +159,7 @@ def walls():
     for y in (0.35, 1.10, 1.70):
         b["iron"].block((back + 0.055, y, (z0 + z1) / 2 - 0.08), np.eye(3), (0.008, 0.028, (z1 - z0) / 2 - 0.12), 1, IRON, 0.003)
     b["iron"].rope([(back + 0.07 + 0.03 * np.sin(t), 1.02 - 0.07 * np.cos(t), z1 - 0.2 + 0.07 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)], 0.009, 1, IRON, 5, True)
+    b["stone"].block(((P.LEFT + back) / 2 + 0.02, -0.02, (z0 + z1) / 2), np.eye(3), (0.14, 0.05, (z1 - z0) / 2), 14, (0.9, 0.87, 0.8), 0.015)
     b["timber"].beam((P.LEFT + 0.02, door[3] + 0.10, z0 - 0.28), (P.LEFT + 0.02, door[3] + 0.10, z1 + 0.28), 0.16, 0.24, colour=OAK, seed=9)
     # The arch to the street, and the one from the yard.
     middle, half, spring = P.ARCH
@@ -190,10 +193,10 @@ def timber():
         # Corbels in the left wall, and curved braces where there is head room.
         if z < 9.0:
             s = left_x(z) + 0.035
-            curve = [(s + 0.03 + 0.80 * k**1.6, 2.62 + (P.BEAMS - 2.62) * k**0.75, z) for k in np.linspace(0, 1, 6)]
+            curve = [(s + 0.03 + 0.80 * k**1.6, 2.72 + (P.BEAMS - 2.72) * k**0.75, z) for k in np.linspace(0, 1, 6)]
             for q, w in zip(curve, curve[1:]):
                 t.beam(q, w, 0.15, 0.13, colour=np.array(OAK) * 0.85, seed=140 + i, wane=0.004, ends=False)
-            t.block((s + 0.05, 2.66, z), np.eye(3), (0.06, 0.16, 0.10), 2.4, np.array(OAK) * 0.8, 0.015, 0.004, 160 + i)
+            t.block((s + 0.05, 2.74, z), np.eye(3), (0.06, 0.16, 0.10), 2.4, np.array(OAK) * 0.8, 0.015, 0.004, 160 + i)
     # Joists over them, and boards.
     for k, x in enumerate((-160.6, -159.5, -158.6, -157.0, -156.3)):
         z1 = P.COVER_Z if x > -159.4 else (6.5 if x < -160 else 14.0)
@@ -217,6 +220,9 @@ def timber():
     boards(P.LEFT - 0.6, float(P.right_x(0)) + 0.1, P.ARCH_Z - 0.02, P.COVER_Z, 60)
     boards(P.GAUNT_X, -156.6, P.COVER_Z, P.BACK_Z, 61)
     boards(P.GATE_X - 0.05, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z, 62)
+    # The house above is a shell without a floor.
+    for x0, x1, z0, z1 in ((-162.1, P.GAUNT_X, P.STREET_Z, P.WING_Z), (P.GAUNT_X, -155.4, P.STREET_Z, P.BACK_Z + 0.2), (P.YARD_X, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z + 0.2)):
+        t.facet([(x0, 3.88, z0), (x1, 3.88, z0), (x1, 3.88, z1), (x0, 3.88, z1)], -UP, [(0, 0), (1, 0), (1, 1), (0, 1)], np.array(DARK) * 0.5)
     # What carries the wall of the house over the room.
     t.beam((P.GAUNT_X + 0.17, 3.62, P.ARCH_Z), (P.GAUNT_X + 0.17, 3.62, 26.45), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=70, wane=0.016)
     t.beam((P.GAUNT_X + 0.34, 3.62, P.BLOCK_Z + 0.17), (P.GATE_X - 0.1, 3.62, P.BLOCK_Z + 0.17), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=71, wane=0.016)
@@ -228,8 +234,8 @@ def timber():
     t.beam((x - 0.05, 2.15, z), (x - 1.15, P.BEAMS + 0.02, z), 0.20, 0.22, colour=OAK, seed=95, ends=False)
     t.beam((x, 2.25, z + 0.05), (x + 0.02, P.BEAMS + 0.1, z + 1.05), 0.16, 0.18, colour=OAK, seed=96, ends=False)
     x, z, _ = POSTS[2]
-    t.beam((x, 2.45, z - 0.05), (x, P.BEAMS + 0.02, z - 1.0), 0.16, 0.18, colour=OAK, seed=97, ends=False)
-    t.beam((x - 0.05, 2.45, z), (x - 1.0, P.BEAMS + 0.02, z), 0.16, 0.18, colour=OAK, seed=98, ends=False)
+    t.beam((x, 2.55, z - 0.05), (x, P.BEAMS + 0.02, z - 1.0), 0.16, 0.18, colour=OAK, seed=97, ends=False)
+    t.beam((x - 0.05, 2.55, z), (x - 1.0, P.BEAMS + 0.02, z), 0.16, 0.18, colour=OAK, seed=98, ends=False)
     # The roof over the lane, and the board that closes its end.
     z = np.array([P.WING_Z, -5.45, 0, 5, 10, 15, P.COVER_Z + 0.25])
     lo = np.where(z < -5.46, -161.95, P.ferrant_x(np.maximum(z, -5.491)) - 0.0)
@@ -363,7 +369,7 @@ def wheel(at, radius, seed):
         t.beam(at + way * 0.07, at + way * (radius - 0.07), 0.045, 0.035, colour=tone * rng.uniform(0.85, 1.1), up=axis, seed=200 + k, wane=0.002, ends=False)
 
 
-CART = (-157.62, -6.55)      # its middle; src/city/gaunt.rs has its solid
+CART = (-157.45, -6.75)      # its middle; src/city/gaunt.rs has its solid
 CART_TURN = np.radians(17)   # its tail towards who comes from the yard
 
 
@@ -477,19 +483,19 @@ def gate():
         iron.rope([q + np.array([0.027 * np.cos(c), 0, 0]) + side * 0.013 * np.sin(c) for c in np.linspace(0, 2 * np.pi, 9)], 0.004, 1, tone * 1.4, 4, True)
 
 
-# What shines, with the game's lamps in src/city/gaunt.rs at the same places.
-LAMPS = [(-156.35, 2.06, -3.05), (-160.72, 1.86, -5.98), (-157.15, 2.72, 8.2), (-157.35, 2.62, 25.2)]
+# Their lamps, in lamps.py, burn a hand beside them, or the iron would stand in their light.
+LANTERNS = [(-156.35, 2.06, -3.05), (-160.72, 1.86, -6.08), (-157.15, 2.80, 8.2), (-157.35, 2.80, 25.2)]
 
 
 def things():
-    lamp = [np.array(v) for v in LAMPS]
+    lamp = [np.array(v) for v in LANTERNS]
     hang = bracket((float(P.right_x(-3.05)), 2.56, -3.05), (-1, 0, 0), abs(lamp[0][0] - float(P.right_x(-3.05))))
     lantern(lamp[0], 1.0, hang)
-    hang = bracket((-161.04, 2.22, -5.98), (1, 0, 0), lamp[1][0] + 161.04)
+    hang = bracket((-161.04, 2.22, -6.08), (1, 0, 0), lamp[1][0] + 161.04)
     lantern(lamp[1], 0.62, hang)
     lantern(lamp[2], 0.75, (lamp[2][0], P.BOARDS, lamp[2][2]))
     lantern(lamp[3], 0.75, (lamp[3][0], P.BOARDS, lamp[3][2]))
-    for i, (x, z, low, long, wide) in enumerate(((-157.36, -8.25, 2.52, 0.82, 0.18), (-157.12, -7.15, 2.72, 0.72, 0.19), (-157.50, -7.05, 2.46, 0.86, 0.19),
+    for i, (x, z, low, long, wide) in enumerate(((-157.36, -8.25, 2.52, 0.82, 0.18), (-157.12, -7.15, 2.72, 0.72, 0.19), (-157.50, -7.05, 2.54, 0.80, 0.19),
                                                  (-157.22, -5.05, 2.74, 0.66, 0.20), (-157.55, -9.95, 2.55, 0.80, 0.18), (-157.25, 5.6, 2.62, 0.74, 0.19))):
         hanging(x, z, low, long, wide, 320 + i)
     cart()
@@ -534,8 +540,9 @@ def floor():
 
 # ---------------------------------------------------------------- Blender
 
-def sky(batches, samples):
-    """How much of an even sky reaches every corner, bounces and all: 1 in the open."""
+def light(batches, samples):
+    """For every corner: how much of an even sky reaches it, bounces and all, 1 in the open. Then
+    how bright a white thing there is in cd/m2 from the light of the lanterns that has bounced."""
     scene = bpy.context.scene
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -543,6 +550,7 @@ def sky(batches, samples):
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 5
+    scene.cycles.sample_clamp_indirect = 0      # or Blender cuts off what is brighter than 10
     scene.render.threads_mode, scene.render.threads = "FIXED", 2
     world = bpy.data.worlds.new("sky")
     scene.world = world
@@ -581,17 +589,32 @@ def sky(batches, samples):
     bake.use_pass_direct = bake.use_pass_indirect = True
     bake.use_pass_color = False
     bake.target = "VERTEX_COLORS"
-    result = {}
-    for name, o in objects.items():
-        bpy.ops.object.select_all(action="DESELECT")
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-        data = np.empty(len(o.data.vertices) * 4, np.float32)
-        o.data.color_attributes["sky"].data.foreach_get("color", data)
-        result[name] = np.clip(data.reshape(-1, 4)[:, :3].mean(1), 0, 1)
-        print("sky", name, len(result[name]), "mean", round(float(result[name].mean()), 3), flush=True)
-    return result
+    result = {name: [] for name in objects}
+    # The lanterns themselves shine in the game. The fill is only ever here.
+    both = {"DIRECT", "INDIRECT"}
+    for what, parts, lamps, soft in (("sky", both, [], 0), ("glow", {"INDIRECT"}, [v[:2] for v in LAMPS], 0.06), ("fill", both, FILL, 0.6)):
+        if what != "sky":
+            world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
+        for old in [o for o in scene.objects if o.type == "LIGHT"]:
+            bpy.data.objects.remove(old)
+        for (x, y, z), lumens in lamps:
+            lamp = bpy.data.lights.new("lamp", "POINT")
+            lamp.energy, lamp.shadow_soft_size = lumens, soft
+            o = bpy.data.objects.new("lamp", lamp)
+            o.location = (x, -z, y)
+            scene.collection.objects.link(o)
+        for name, o in objects.items():
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.bake(type="DIFFUSE", pass_filter=parts, target="VERTEX_COLORS")
+            data = np.empty(len(o.data.vertices) * 4, np.float32)
+            o.data.color_attributes["sky"].data.foreach_get("color", data)
+            value = data.reshape(-1, 4)[:, :3].mean(1)
+            # The eye gets used to the dark in there, and the game's camera does not.
+            result[name].append(np.clip(value, 0, 1)**0.7 if what == "sky" else np.clip(value, 0, 6000))
+            print(what, name, len(value), "mean", round(float(value.mean()), 3), "most", round(float(value.max()), 2), flush=True)
+    return {name: np.stack([sky, glow + fill], 1) for name, (sky, glow, fill) in result.items()}
 
 
 def surroundings():
@@ -637,14 +660,14 @@ def tangents(p, n, uv, t):
     return np.concatenate([ta, up[:, None]], 1)
 
 
-def write(batches, light):
-    """GAUNT, the number of batches, then for each its name (8 bytes), the counts, and the
-    corners: place, normal, tangent and picture as f32, colour and sky as f32; then u32 triangles."""
-    data = b"GAUNT\x01\0\0" + pack("<I", len(batches))
+def write(batches, lit):
+    """GAUNT, the number of batches, then for each its name in 8 bytes, how many corners and
+    triangles, the corners as f32 (place 3, normal 3, tangent 4, picture 2, colour 3, sky, glow)
+    and the triangles as u32."""
+    data = b"GAUNT\x02\0\0" + pack("<I", len(batches))
     for batch in batches:
         p, n, uv, c, t = batch.arrays()
-        # From the plan's metres to the corner of the lane, for the sake of precision.
-        rows = np.concatenate([p, n, tangents(p, n, uv, t), uv, c, light[batch.name][:, None]], 1).astype("<f4")
+        rows = np.concatenate([p, n, tangents(p, n, uv, t), uv, c, lit[batch.name]], 1).astype("<f4")
         data += batch.name.encode().ljust(8, b"\0") + pack("<II", len(p), len(t)) + rows.tobytes() + t.astype("<u4").tobytes()
         print("batch", batch.name, "corners", len(p), "triangles", len(t), flush=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -661,4 +684,4 @@ if __name__ == "__main__":
     things()
     floor()
     done = [batch for batch in b.values() if batch.count]
-    write(done, sky(done, options.samples))
+    write(done, light(done, options.samples))
