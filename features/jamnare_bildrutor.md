@@ -17,6 +17,10 @@ världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En
   första 12:14, oftast med 4,05 s mellanrum. De nio stegen är de enda med kopior av världen, två i varje, och de
   tyngsta av 2 002: 244 000 minnestilldelningar mot som mest 42 000 i något annat. Efter rättningen är det noll
   kopior och 28 000 tilldelningar, som i varje steg med en ögonblicksbild, och hela staden är densamma.
+* **Räknat i cathedral-headless, ett helt dygn** (den klättrande staden, 1 000 extra invånare, 72 000 steg):
+  133 steg gjorde kopior av världen, 123 av dem två. Lagerpåfyllningen klockan 5 gjorde fjorton i samma steg,
+  med 1 575 000 tilldelningar. Efter rättningen är det noll kopior och som mest 44 000 tilldelningar i ett
+  steg. Staden är densamma hela dygnet, och allt annat i utskriften också.
 * **Prövat, men inte visat:** att just köpen är hacken i mätningen. Den körningen var på dag 0, mätningen på
   dag 2 med ärendet i sten. En körning med rätt dag skulle ge köp inom en halv sekund från hacken i ett av
   varven. Det gjorde den inte:
