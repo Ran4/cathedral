@@ -16,7 +16,6 @@ const TOP: f32 = 1.30;
 pub(super) enum Rail {
     Watch,
     Turn,
-    Gallery,
     Truss,
 }
 

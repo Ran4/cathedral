@@ -3664,14 +3664,6 @@ impl Round {
         &self.stalls
     }
 
-    /// The current queue at a named stall, front first — for tests/tracing.
-    pub fn stall_queue(&self, name: &str) -> Option<&[ActorId]> {
-        self.stalls
-            .iter()
-            .find(|stall| stall.name == name)
-            .map(|stall| stall.queue.as_slice())
-    }
-
     /// Drain the `--trace-food` log the round has buffered since the last poll:
     /// restock, sales, production, road transitions, and settlement. The game host
     /// never calls this, so the buffer stays capped and never grows.
