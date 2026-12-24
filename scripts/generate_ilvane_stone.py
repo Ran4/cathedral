@@ -3,7 +3,8 @@
 # dependencies = ["numpy==2.5.5", "pillow", "scipy"]
 # ///
 """Make the stone of the Ilvane Chapel: old ashlar, the rubble its arches were shut with
-and the wet flags of the lane. Every picture is seamless both ways, with a relief beside it."""
+and the wet flags of the lane. Every picture is seamless both ways, with a relief beside it.
+Without --png it also writes `src/city/ilvane/courses.rs`, which says where each flag lies."""
 import argparse, subprocess
 from pathlib import Path
 from struct import pack
@@ -379,7 +380,6 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     p.add_argument("--png", type=Path, help="write plain pictures there instead")
-    p.add_argument("--courses", type=Path, help="write the table of the flags there")
     p.add_argument("--only", choices=["ashlar", "rubble", "flags", "growth"])
     a = p.parse_args()
     if a.only in (None, "growth"):
@@ -398,10 +398,12 @@ def main():
         pictures = [("", bytes_(rgb), False), ("_relief", bytes_((bumps * 0.5 + 0.5) * 255), True)]
         if more:
             rough, laid = more
-            if a.courses:
-                a.courses.write_text(courses(laid))
-            table = half(np.dstack([np.ones_like(rough), rough, np.zeros_like(rough)]))
-            pictures.append(("_wet", bytes_(table * 255), True))
+            if not a.png:
+                table = Path(__file__).parent.parent / "src/city/ilvane/courses.rs"
+                table.write_text(courses(laid))
+                subprocess.run(["rustfmt", "--edition", "2024", table], check=True)
+            wet = half(np.dstack([np.ones_like(rough), rough, np.zeros_like(rough)]))
+            pictures.append(("_wet", bytes_(wet * 255), True))
         print(name, "mean", rgb.reshape(-1, 3).mean(0).round(1))
         for end, data, linear in pictures:
             if a.png:

@@ -406,7 +406,7 @@ fn squint(b: &mut Works, w: &Wall) {
             w,
             corners,
             0.,
-            0.009 + 0.002 * (i % 2) as f32,
+            0.006 + 0.002 * (i % 2) as f32,
             [1, 6, 3, 9][i],
         );
     }
@@ -599,7 +599,9 @@ fn low_wall(b: &mut Works, w: &Wall) {
     m.shift = vec2(0.71, 0.21);
     let first = m.mesh.positions.len();
     let hole = below(&GATE.curve(0., 9), SOIL);
-    let size = [LOW, [SOIL, SOIL], [0.6, 0.6]];
+    // The corner is all of its own stones.
+    let u = [LOW[0] + 0.05, LOW[1]];
+    let size = [u, [SOIL, SOIL], [0.6, 0.6]];
     walled(m, w, size, WING_D, &hole, |_| STOREY[0]);
     shade(m, w, first, |p| {
         0.55 + 0.45 * ((STOREY[0] - p.y) / 1.2).clamp(0., 1.)
@@ -622,7 +624,7 @@ fn low_wall(b: &mut Works, w: &Wall) {
     }
     // The arch leaves little room beside it.
     let u = [LOW[0], LOW[0] + 0.37];
-    let y = [SOIL, STOREY[0] - 0.2];
+    let y = [SOIL, STOREY[0]];
     corner(m, w, u, y, [-0.5, WING_D + 0.012], 57);
     b.rubble.brush(FILL);
     b.rubble.shift = vec2(0.52, 0.05);
@@ -950,12 +952,13 @@ fn ends(b: &mut Works, east: &Wall, west: &Wall) {
     let first = m.mesh.positions.len();
     let hole = below(&BLIND.curve(0., 8), SOIL);
     let size = [[0., 8.], [SOIL, SOIL], [0.8, 0.8]];
-    walled(m, west, size, WING_D, &hole, |_| STOREY[0]);
+    let short = [[0., 7.95], size[1], size[2]];
+    walled(m, west, short, WING_D, &hole, |_| STOREY[0]);
     shade(m, west, first, |p| {
         0.55 + 0.45 * ((STOREY[0] - p.y) / 1.2).clamp(0., 1.)
     });
     m.shift = Vec2::ZERO;
-    let y = [SOIL, STOREY[0] - 0.2];
+    let y = [SOIL, STOREY[0]];
     corner(m, west, [8., 7.4], y, [-0.5, WING_D + 0.012], 58);
     m.brush(ARCH);
     voussoirs(m, west, &BLIND.curve(0., 9), 0.2, [-0.24, 0.02], 0.27, 17);
@@ -1093,7 +1096,7 @@ fn roofs(b: &mut Works, w: &Wall) {
         panel(m, &wall, span, [foot, EAVES - 0.05], 0., 1.6);
     }
     m.shift = Vec2::ZERO;
-    let u = [WING[1], WING[1] - 0.6];
+    let u = [WING[1], WING[1] - 0.4];
     let y = [LAST_TOP + 0.2, EAVES - 0.5];
     corner(m, w, u, y, [-0.5, WING_D + 0.012], 59);
     // Coping up the gable, and the stones it started from.
@@ -1146,7 +1149,7 @@ fn age(b: &mut Works, w: &Wall, east: &Wall, west: &Wall) {
     runs(m, w, [9.8, 10.8], SHELF[1][0], 1.3, 0., 9);
     streak(m, w, [10.2, 10.42], [1.98, 2.55], 0.012, 4);
     streak(m, w, [10.0, 10.6], [2.9, 3.6], 0., 6);
-    runs(m, w, [LOW[0], LOW[1]], PENTICE[0], 1.6, WING_D + 0.002, 36);
+    runs(m, w, [LOW[0], LOW[1]], PENTICE[0], 0.6, WING_D + 0.002, 36);
     runs(
         m,
         w,

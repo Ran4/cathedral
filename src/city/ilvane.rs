@@ -233,7 +233,7 @@ impl Stuff {
             flags: materials.add(StandardMaterial {
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
-                reflectance: 0.35,
+                reflectance: 0.25,
                 ..stone(
                     "textures/ilvane_flags.ktx2",
                     "textures/ilvane_flags_relief.ktx2",

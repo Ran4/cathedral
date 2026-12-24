@@ -853,7 +853,7 @@ pub(super) fn crack(m: &mut Carving, w: &Wall, from: Vec2, to: f32, d: f32, way:
     while at.y > to {
         // Widest in the middle of its way.
         let share = ((from.y - at.y) / long).clamp(0., 1.);
-        let half = 0.004 + 0.016 * (4. * share * (1. - share)) + 0.003 * chance(seed, i);
+        let half = 0.003 + 0.009 * (4. * share * (1. - share)) + 0.002 * chance(seed, i);
         let down = 0.21 + 0.06 * chance(seed + 1, i);
         let aside = (0.13 + 0.17 * chance(seed + 2, i)) * way;
         let turn = vec2(at.x + 0.02 * chance(seed + 3, i), at.y - down);

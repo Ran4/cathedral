@@ -108,11 +108,19 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
                     let middle = (low + high) / 2.;
                     // A stone is there or it is not. None is cut, and none fades.
                     let out = beyond(middle);
-                    let luck = chance(row * 17 + j, i * 9 + k);
-                    if out > 0.72 + 0.30 * luck || hidden(middle) {
+                    let seed = row * 17 + j;
+                    let place = i * 9 + k;
+                    if out > 0.70 + 0.42 * chance(seed, place) || hidden(middle) {
                         continue;
                     }
-                    flag(m, [low, high], out > 0.35, ground, &light);
+                    // By the edge they have sunk, and carts have broken their corners.
+                    let loose = ((out - 0.3) / 0.45).clamp(0., 1.);
+                    let corners = [low, vec2(low.x, high.y), high, vec2(high.x, low.y)];
+                    let corners = [0_usize, 1, 2, 3].map(|c| {
+                        let pull = 0.055 + 0.045 * chance(seed + 41 * c, place + 3);
+                        corners[c] + (middle - corners[c]).normalize() * pull * loose
+                    });
+                    flag(m, corners, OVER - 0.015 * loose, out > 0., ground, &light);
                 }
             }
         }
@@ -122,20 +130,20 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
 /// One flag, with its sides where the next one may be missing.
 fn flag(
     m: &mut Carving,
-    [low, high]: [Vec2; 2],
+    corners: [Vec2; 4],
+    over: f32,
     sides: bool,
     ground: &dyn Fn(Vec2) -> f32,
     light: &dyn Fn(Vec2) -> f32,
 ) {
-    let corners = [low, vec2(low.x, high.y), high, vec2(high.x, low.y)];
-    let top = corners.map(|p| p.extend(ground(p) + OVER).xzy());
+    let top = corners.map(|p| p.extend(ground(p) + over).xzy());
     let first = m.mesh.positions.len();
     m.face(top, Vec3::Y, corners);
     if sides {
         let ways = [Vec3::NEG_X, Vec3::Z, Vec3::X, Vec3::NEG_Z];
         for (i, way) in ways.into_iter().enumerate() {
             let (a, b) = (top[i], top[(i + 1) % 4]);
-            let down = Vec3::Y * 0.055;
+            let down = Vec3::Y * (over + 0.02);
             // The corners of a stone in the picture are mud.
             m.face([a, b, b - down, a - down], way, [corners[i]; 4]);
         }
@@ -143,9 +151,7 @@ fn flag(
     let places = m.mesh.positions[first..].iter();
     for (place, colour) in places.zip(&mut m.mesh.colors[first..]) {
         let light = light(Vec3::from_array(*place).xz());
-        for value in &mut colour[..3] {
-            *value = light;
-        }
+        colour[..3].fill(light);
     }
 }
 

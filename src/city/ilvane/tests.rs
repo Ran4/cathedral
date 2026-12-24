@@ -364,7 +364,7 @@ fn the_flags_lie_on_the_street_and_leave_the_houses() {
     // a stone that only the colour leaves out is a hole down to the sky.
     assert!(mesh.colors.iter().all(|c| c[3] == 1.));
     let small = lane.growth.mesh.indices.len() / 3 + mesh.indices.len() / 3;
-    assert!(small < 12_000, "{small}");
+    assert!(small < 14_000, "{small}");
 
     // The basket stands on them.
     let mut works = Works::new();
