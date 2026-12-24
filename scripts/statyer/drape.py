@@ -54,13 +54,13 @@ def dawn(folder, wanted):
         room.dress("gown")
         cloth.wind((-0.10, 0.05, -1), 5.5, 1.2, 4)
         top = [(100, 1384, 52), (114, 1424, -6), (80, 1444, -72), (0, 1440, -98), (-78, 1454, -74), (-106, 1452, -10), (-86, 1424, 58)]
-        C, Q, held = dress.mantle(top, dress.reach_of(room.worn("gown")[0]), 176, 11, folds=12, hem=225.0)
+        C, Q, held = dress.mantle(top, dress.reach_of(room.worn("gown")[0]), 176, 11, folds=12, hem=202.0, open_from=112.0, open_to=250.0)
         room.keep("cloak", cloth.drape("cloak", C, Q, held, 55, mass=0.4, bend=4.0), Q)
     if "fall" in wanted:
         room.dress("gown", "cloak")
         cloth.wind((-0.1, 0, -1), 2.5, 0.5, 2)
-        F, Q, held = dress.fall([(236, 1166, -58), (241, 1164, 20), (233, 1132, 110), (222, 1110, 186)], (1, 0, 0.1), 620.0, 72, 7, 4, 17.0, 0.35)
-        room.keep("fall", cloth.drape("fall", F, Q, held, 40, mass=0.4, bend=6.0), Q)
+        F, Q, held = dress.fall([(236, 1166, -58), (241, 1164, 20), (233, 1132, 110), (222, 1110, 186)], (1, 0, 0.1), 500.0, 60, 7, 3, 20.0, 0.30)
+        room.keep("fall", cloth.drape("fall", F, Q, held, 36, mass=0.4, bend=20.0, tension=30.0), Q)
 
 
 def seraph(folder, wanted):

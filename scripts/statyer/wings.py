@@ -155,7 +155,7 @@ def wing(arm, tips, width, cup=0.00036, seed=0, between=1, fine=1.0, turned=0.0)
     steps = 16
     line = mix(arm, steps)
     s = np.linspace(0, 1, steps)
-    parts.append(tube(line, ARM(s), 10, 0.85))
+    parts.append(tube(line, ARM(s), 10, 0.92))
     if fine > 0.7:
         for ring in range(steps - 2):
             p, w = line[ring + 1], unit(line[min(ring + 2, steps - 1)] - line[ring])
@@ -167,7 +167,7 @@ def wing(arm, tips, width, cup=0.00036, seed=0, between=1, fine=1.0, turned=0.0)
                 o = x * np.cos(a) + z * np.sin(a) * 0.85
                 down = unit(w * 0.30 + unit(ends[n // 2] - p) * 0.9)
                 go = unit(down - o * (down @ o) * 0.8)
-                parts.append(feather(p + o * thick * 0.96 - go * thick * 0.4, p + o * thick * 0.80 + go * thick * 1.9, thick * 1.35, o, 6, 5, 3.0, 0, 0.0, 0, 1, 0, ring * 7 + j, True))
+                parts.append(feather(p + o * thick * 1.0 - go * thick * 0.4, p + o * thick * 0.96 + go * thick * 1.8, thick * 1.35, o, 6, 5, 3.0, 0, 0.0, 0, 1, 0, ring * 7 + j, True))
     # The long feathers of the shoulder, over the place where the wing leaves the back.
     inner = ends[-1]
     for face in (1, -1):

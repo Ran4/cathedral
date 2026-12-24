@@ -108,9 +108,9 @@ BOX = ((-330, -20, -330), (330, 2110, 330))
 
 def dawn(folder, step=3.0, fine=1.0):
     d = body.Dawn()
-    head = volume.mesh(lambda P: np.minimum(d.bare(P), d.hair(P)), (-215, 1390, -200), (300, 2060, 190), step)
+    head = volume.mesh(lambda P: np.minimum(d.bare(P), d.hair(P)), (-262, 1250, -200), (200, 2060, 190), step)
     feet = volume.mesh(d.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
-    low = volume.mesh(d.arms, (150, 1000, -110), (300, 1396, 330), step)
+    low = volume.mesh(d.arms, (120, 1000, -110), (300, 1420, 330), step)
     gown, _, sheet = cloths(folder, "dawn-gown", 5)
     cloak = cloths(folder, "dawn-cloak", 6)[2]
     fall = cloths(folder, "dawn-fall", 14)[2]
@@ -146,7 +146,7 @@ def depth_at(mesh, x, y, front=True):
 
 def seraph(folder, step=3.0, fine=0.75):
     s = body.Seraph()
-    hands = volume.mesh(s.bare, (-240, 1040, -110), (240, 1420, 240), step)
+    hands = volume.mesh(s.bare, (-240, 1040, -150), (240, 1780, 240), step)
     feet = volume.mesh(s.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
     gown, _, sheet = cloths(folder, "seraph-gown", 5)
     sleeves = cloths(folder, "seraph-sleeves", 14)[2]

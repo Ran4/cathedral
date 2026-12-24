@@ -90,8 +90,10 @@ class Hand:
 class Face:
     """A head of the town, with open eyes, set on its neck and turned."""
 
-    def __init__(self, index, turned, eyes=EYES, forward=6.0, open_eyes=True):
+    def __init__(self, index, turned, eyes=EYES, forward=6.0, open_eyes=True, age=None, full=None):
         self.head = Head(index)
+        if age is not None:
+            self.head.age, self.head.full = age, full
         self.turned, self.pivot = turned, np.array([0.0, eyes - 95.0, forward - 14.0])
         self.lift, self.open_eyes = np.array([0.0, eyes, forward]), open_eyes
 
@@ -162,7 +164,7 @@ class Hair:
         d = h.field(Q) - thick
         # The waves over the ears.
         for s in (-1, 1):
-            d = union(d, ellipsoid(Q, (s * 70, -10, -4), (17, 36, 34)), 16)
+            d = union(d, ellipsoid(Q, (s * 70, -12, -6), (13, 34, 38)), 18)
             d = union(d, ellipsoid(Q, (s * 56, -34, -58), (22, 24, 40)), 18)
         # Locks: each a round roll of its own, waving on its way back to the knot.
         round_it = np.arctan2(x, y - self.KNOT[1] * smoothstep(20, -105, f))
@@ -172,6 +174,7 @@ class Hair:
         roll = 1 - 2 * np.abs(((lock / np.pi) % 1.0) - 0.5)
         strands = 1 - 2 * np.abs(((fine / np.pi) % 1.0) - 0.5)
         on = smoothstep(0, 14, deep) * smoothstep(-108, -88, f)
+        on = np.maximum(on, np.exp(-(((y + 14) / 34) ** 4)) * smoothstep(50, 62, np.abs(x)) * smoothstep(42, 24, f))
         d = d - on * (3.6 * np.sqrt(np.clip(roll, 0, 1)) + 1.1 * strands - 2.6)
         # The knot, wound round itself.
         q = Q - self.KNOT
@@ -184,7 +187,7 @@ class Hair:
         # The band, twisted, round the whole head: over the brow and above the knot.
         n = np.array([0.0, 0.914, -0.406])
         off = Q @ n - 37.0
-        skull = h.plain(Q) - 18.5 - 5 * smoothstep(20, -70, f)
+        skull = h.plain(Q) - 14.5 - 8 * smoothstep(40, -70, f)
         d = d + 4.0 * np.exp(-((off / 9.0) ** 2))  # it sinks into the hair
         a = np.arctan2(x, f + 10)
         band = (np.hypot(off / 8.0, (skull - 1.5) / 6.5) - 1) * 6.5 - 1.5 * np.abs(np.sin(a * 21 + off / 5.0))
@@ -195,6 +198,7 @@ class Hair:
 class Dawn:
     """She strides into the wind, the lantern on her right hand, and looks after its light."""
 
+    SITTER = 9
     LANTERN = (-137.5, 2000.0, 16.7)
     SHOULDERS = np.array([[-140.0, 1392.0, -4.0], [142.0, 1362.0, -6.0]])
     RIGHT = np.array([[-140.0, 1392.0, -4.0], [-203.0, 1672.0, 26.0], [-108.0, 1938.0, 44.0]])
@@ -205,7 +209,8 @@ class Dawn:
     )
 
     def __init__(self):
-        self.face = Face(36, turn("y", -17) @ turn("x", -9) @ turn("f", 4))
+        # Young and round of cheek: she is seen from far below, where a face looks its hardest.
+        self.face = Face(self.SITTER, turn("y", -17) @ turn("x", -7) @ turn("f", 4), EYES - 15, age=0.0, full=0.35)
         self.hair = Hair(self.face)
         out = np.array([-0.80, 0.16, -0.58])
         # Flat under the lantern, the fingers up round its foot.
@@ -258,8 +263,11 @@ class Dawn:
 
     def bare(self, P):
         """What is seen of her: the head, the neck, the arms and the feet."""
-        chest = np.maximum(self.torso(P) + 3, 1240 - P[:, 1])
-        neck = chain(P, [(0, 1440, -18), (0, 1500, -12), (-4, 1572, -8)], [52, 45, 45], 10)
+        # Under the gown it is drawn in, so that it never comes through the cloth.
+        chest = np.maximum(self.torso(P) + 3 + 13 * smoothstep(1398, 1350, P[:, 1]) * smoothstep(118, 96, np.abs(P[:, 0])), 1240 - P[:, 1])
+        neck = chain(P, [(0, 1432, -18), (0, 1486, -13), (-4, 1560, -8)], [66, 53, 51], 12)
+        for s, joint in zip((-1, 1), self.SHOULDERS):
+            neck = union(neck, capsule(P, (s * 22, 1482, -24), joint + [s * -34, 20, -14], 30, 32), 26)
         skin = union(union(self.face(P), neck, 14), chest, 18)
         return np.minimum(np.minimum(skin, self.arms(P)), self.feet(P))
 
@@ -316,5 +324,6 @@ class Seraph:
 
     def bare(self, P):
         neck = chain(P, [(0, 1440, -18), (0, 1572, -4)], [52, 46], 10)
-        chest = np.maximum(self.torso(P) + 3, 1240 - P[:, 1])
+        # Under the gown it is drawn in, so that it never comes through the cloth.
+        chest = np.maximum(self.torso(P) + 3 + 13 * smoothstep(1398, 1350, P[:, 1]) * smoothstep(118, 96, np.abs(P[:, 0])), 1240 - P[:, 1])
         return np.minimum(np.minimum(self.arms(P), union(union(neck, self.skull(P), 14), chest, 18)), self.feet(P))
