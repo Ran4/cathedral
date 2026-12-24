@@ -816,9 +816,13 @@ fn a_long_gap_poll_caps_the_catch_up_and_snaps_the_clock_forward() {
 /// is drafted to keep a well) and nothing but the round and the test moves the
 /// world.
 fn round_engine() -> Engine {
+    round_engine_on(real_nav())
+}
+
+fn round_engine_on(nav: Arc<NavData>) -> Engine {
     Engine::new(
         EngineConfig {
-            nav: Some(real_nav()),
+            nav: Some(nav),
             ..EngineConfig::default()
         },
         &seed(),
@@ -835,6 +839,45 @@ fn round_engine() -> Engine {
         0.0,
     )
     .expect("the seeded world has a player")
+}
+
+/// Everybody steps twenty times a second and the round runs twenty times a second, and in one
+/// frame the two make a long one. A game that draws more than forty frames a second has them
+/// in different ones, and the round comes as often as it did when it never waited. A host that
+/// polls once a slice has room for both nowhere else.
+#[test]
+fn a_host_that_polls_often_never_has_the_round_in_the_poll_of_a_step() {
+    let four_seconds = |rate: u32| {
+        let clocks = |engine: &Engine, now: f64| {
+            let saved = serde_json::to_value(engine.checkpoint(now)).expect("a checkpoint encodes");
+            ["movement_now", "next_round_tick_at"]
+                .map(|clock| saved["state"][clock].as_f64().expect("a time in seconds"))
+        };
+        let mut engine = round_engine_on(timing_nav());
+        engine.poll(0.0, Vec::new());
+        let mut before = clocks(&engine, 0.0);
+        let [mut steps, mut rounds, mut both] = [0; 3];
+        for poll in 1..=4 * rate {
+            let now = f64::from(poll) / f64::from(rate);
+            engine.poll(now, Vec::new());
+            let after = clocks(&engine, now);
+            let [step, round] = [0, 1].map(|clock| after[clock] != before[clock]);
+            before = after;
+            steps += u32::from(step);
+            rounds += u32::from(round);
+            both += u32::from(step && round);
+        }
+        [steps, rounds, both]
+    };
+    // So many rounds each had without a wait. One can still be due at the end.
+    for (rate, wanted) in [(45, 60), (60, 74), (116, 77), (144, 72)] {
+        let [steps, rounds, both] = four_seconds(rate);
+        assert_eq!(both, 0, "at {rate} polls a second");
+        assert!((78..=80).contains(&steps), "{steps} steps at {rate}");
+        assert!((wanted - 1..=wanted).contains(&rounds), "{rounds} at {rate}");
+    }
+    let [_, rounds, both] = four_seconds(20);
+    assert!(rounds >= 70 && both == rounds, "{both} of {rounds} at 20");
 }
 
 /// M5: a `go_to` ending — here a lapse — hands the walker the scheduler's
