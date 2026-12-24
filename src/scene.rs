@@ -4,6 +4,7 @@
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
 pub(crate) mod nave;
+mod veil;
 
 use std::f32::consts::PI;
 
@@ -46,6 +47,7 @@ impl Plugin for CathedralPlugin {
                     nave::follow_sun,
                     add_fog_to_new_cameras,
                     gate_interior_shadow_lights,
+                    veil::follow_fog,
                 ),
             );
     }
@@ -225,6 +227,7 @@ fn build_cathedral(
     build_piers(&mut commands, &mesh, &material, &mut collision_world);
     build_apse_and_altar(&mut commands, &mesh, &material, &mut collision_world);
     build_west_end(&mut commands, &mesh, &material);
+    veil::hang_veil(&mut commands, &mut meshes, &mut materials);
     build_lighting(&mut commands, &mesh, &material);
     commands.insert_resource(PaintedWindows(material.window.clone()));
     if let Some(view) = trial {
@@ -255,7 +258,8 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
 /// A surface under the roof. The sky's environment map and the ambient light know of no
 /// roof and laid the blue of the sky on everything that faces up: a flat picture of
 /// occlusion lets an eighth of them in, and without reflectance the sky is not mirrored
-/// either. The city's fog stands outside, though the church is longer than its reach.
+/// either. The city's fog stands outside, though the church is longer than its reach:
+/// `veil.rs` hangs it in the west door.
 fn indoors(shade: &Handle<Image>, material: StandardMaterial) -> StandardMaterial {
     StandardMaterial {
         occlusion_texture: Some(shade.clone()),
@@ -1180,6 +1184,42 @@ mod tests {
             "expected a navigable structural shell, got {} colliders",
             collision_world.len()
         );
+    }
+
+    #[test]
+    fn nothing_without_fog_stands_before_the_veil_in_the_west_door() {
+        let mut app = built_cathedral();
+        let world = app.world_mut();
+        let mut drawn = world.query::<(&Mesh3d, &MeshMaterial3d<StandardMaterial>, &Transform)>();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let materials = world.resource::<Assets<StandardMaterial>>();
+        let [low, high] = inside::VEIL;
+        let mut bare = 0;
+        let mut before = [0; 2];
+        for (mesh, material, pose) in drawn.iter(world) {
+            if materials.get(&material.0).unwrap().fog_enabled {
+                continue;
+            }
+            bare += 1;
+            let mesh = meshes.get(&mesh.0).unwrap();
+            let corners = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+            let corners = corners.as_float3().unwrap();
+            let order: Vec<usize> = mesh.indices().unwrap().iter().collect();
+            for t in order.chunks_exact(3) {
+                let t = [t[0], t[1], t[2]].map(|i| pose.transform_point(corners[i].into()));
+                let least = t[0].min(t[1]).min(t[2]);
+                let most = t[0].max(t[1]).max(t[2]);
+                let in_door =
+                    most.x > low.x && least.x < high.x && most.y > 0.05 && least.y < high.y;
+                // Half a metre further in stands the frame of the door.
+                for (count, z) in before.iter_mut().zip([high.z, high.z - 0.5]) {
+                    *count += usize::from(in_door && most.z > z);
+                }
+            }
+        }
+        assert!(bare > 50, "{bare}");
+        assert_eq!(before[0], 0);
+        assert!(before[1] > 0);
     }
 
     /// Boxes of the church that lie flush with its floor in the west door, outside the

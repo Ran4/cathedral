@@ -68,6 +68,10 @@ const CHOIR_AISLE_LIGHTS: [f32; 6] = [-42.75, -50.25, -58., -66., -73., -79.];
 /// The side altars, each between two windows.
 pub(crate) const CHAPELS: [f32; 5] = [64., 32., 0.5, -46.5, -62.];
 
+/// Where the fog of the town ends in the west door, from corner to corner: before all of the
+/// room and behind the edge of the stone round the door. `scene/veil.rs` hangs there.
+pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.), vec3(5.7, 8.5, 78.)];
+
 /// Gold leaf and blue paint, laid on the stone.
 const GILT: [f32; 3] = [1.75, 1.28, 0.58];
 const NIGHT: [f32; 3] = [0.20, 0.31, 0.78];

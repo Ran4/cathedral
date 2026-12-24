@@ -346,6 +346,47 @@ fn nothing_of_the_outside_stands_in_the_room_and_the_dome_is_open_to_the_floor()
 }
 
 #[test]
+fn from_the_town_the_room_is_seen_behind_the_veil_in_the_west_door_alone() {
+    const LOOKS: usize = 40;
+    let room = inside::cut();
+    let works = carved();
+    let without = batches(&works);
+    let mut within = batches(&room.works).to_vec();
+    within.push(("floor", &room.floor.mesh));
+    let [low, high] = inside::VEIL;
+    // Where the looks that meet the room first go through the plane of the veil.
+    let mut seen = Vec::new();
+    for eye in [
+        vec3(0., 1.6, 110.),
+        vec3(-20., 26., 330.),
+        vec3(13., 1.6, 84.),
+        vec3(-5., 14., 90.),
+    ] {
+        for i in 0..LOOKS {
+            // Over the door and the stone round it.
+            let x = (i as f32 * 0.618_034).fract() * 15. - 7.5;
+            let y = (i as f32 + 0.5) / LOOKS as f32 * 9.6;
+            let at = vec3(x, y, low.z);
+            let Some((name, far)) = meet(&within, eye, at - eye) else {
+                continue;
+            };
+            if meet(&without, eye, at - eye).is_none_or(|(_, near)| far < near) {
+                assert!(far > eye.distance(at), "{name} before the veil at {at}");
+                seen.push(at);
+            }
+        }
+    }
+    let bare = |edge: f32| {
+        let past = |p: &&Vec3| p.x.abs() > high.x - edge || p.y > high.y - edge;
+        seen.iter().filter(past).count()
+    };
+    assert!(seen.len() > 40, "{}", seen.len());
+    assert_eq!(bare(0.), 0, "{seen:?}");
+    // A veil a metre smaller would leave a brown rim in the fog.
+    assert!(bare(1.) > 4, "{}", bare(1.));
+}
+
+#[test]
 fn every_window_within_lies_behind_one_without() {
     let room = inside::cut();
     let works = carved();
