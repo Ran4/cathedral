@@ -20,7 +20,9 @@ use super::{
     terrain_trial::View,
     trade_props,
 };
-use crate::{materials::load_repeating_texture, smart_actors::WorldClockState};
+use crate::{
+    materials::load_repeating_texture, smart_actors::WorldClockState, weather::WetResponse,
+};
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
@@ -196,12 +198,68 @@ fn burn(
     }
 }
 
+/// The surfaces that only this place has and that the rain changes.
+pub(super) struct Stuff {
+    oak: Handle<StandardMaterial>,
+    tile: Handle<StandardMaterial>,
+}
+
+impl Stuff {
+    pub(super) fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
+        Self {
+            oak: materials.add(rough(
+                assets,
+                "textures/coswald_oak.ktx2",
+                Some("textures/coswald_oak_relief.ktx2"),
+                [0.78, 0.82, 0.90],
+            )),
+            // As the other roofs: a smooth one shines white against the sun.
+            tile: materials.add(StandardMaterial {
+                reflectance: 0.1,
+                ..rough(
+                    assets,
+                    "textures/coswald_tile.ktx2",
+                    Some("textures/coswald_tile_relief.ktx2"),
+                    [0.46, 0.56, 0.66],
+                )
+            }),
+        }
+    }
+
+    /// What the rain does to them.
+    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 2] {
+        [
+            (self.oak.clone(), WetResponse::TIMBER),
+            (self.tile.clone(), WetResponse::ROOF),
+        ]
+    }
+}
+
+/// A dull surface with a picture and its relief. `scripts/tally/look.py` has the same tints.
+fn rough(
+    assets: &AssetServer,
+    face: &'static str,
+    relief: Option<&'static str>,
+    [r, g, b]: [f32; 3],
+) -> StandardMaterial {
+    let relief = relief.map(|path| assets.load_builder().with_settings(numbers).load(path));
+    StandardMaterial {
+        base_color: Color::linear_rgb(r, g, b),
+        base_color_texture: Some(load_repeating_texture(assets, face)),
+        normal_map_texture: relief,
+        perceptual_roughness: 0.92,
+        reflectance: 0.2,
+        ..default()
+    }
+}
+
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     assets: &AssetServer,
     materials: &mut Assets<StandardMaterial>,
     city: &CityMaterials,
+    stuff: &Stuff,
     trial: Option<&View>,
 ) {
     let place = Transform::from_xyz(PLACE.x, level(trial), PLACE.y);
@@ -211,40 +269,19 @@ pub(super) fn spawn(
         perceptual_roughness: 0.4,
         ..default()
     });
-    let mut own =
-        |face: &'static str, bumps: Option<&'static str>, [r, g, b]: [f32; 3], shine: f32| {
-            let bumps = bumps.map(|path| assets.load_builder().with_settings(numbers).load(path));
-            materials.add(StandardMaterial {
-                base_color: Color::linear_rgb(r, g, b),
-                base_color_texture: Some(load_repeating_texture(assets, face)),
-                normal_map_texture: bumps,
-                perceptual_roughness: 0.92,
-                reflectance: shine,
-                ..default()
-            })
-        };
-    // `scripts/tally/look.py` has the same tints.
-    let stone = [0.62, 0.60, 0.57];
-    let wall = own("textures/ombreval_limestone.png", None, stone, 0.2);
-    let cut = own(
+    const STONE: [f32; 3] = [0.62, 0.60, 0.57];
+    let wall = materials.add(rough(
+        assets,
+        "textures/ombreval_limestone.png",
+        None,
+        STONE,
+    ));
+    let cut = materials.add(rough(
+        assets,
         "textures/coswald_stone.ktx2",
         Some("textures/coswald_stone_relief.ktx2"),
-        stone,
-        0.2,
-    );
-    let oak = own(
-        "textures/coswald_oak.ktx2",
-        Some("textures/coswald_oak_relief.ktx2"),
-        [0.78, 0.82, 0.90],
-        0.2,
-    );
-    // As the other roofs: a smooth one shines white against the sun.
-    let tile = own(
-        "textures/coswald_tile.ktx2",
-        Some("textures/coswald_tile_relief.ktx2"),
-        [0.46, 0.56, 0.66],
-        0.1,
-    );
+        STONE,
+    ));
     let dark = materials.add(StandardMaterial {
         base_color: Color::linear_rgb(0.08, 0.07, 0.06),
         perceptual_roughness: 1.0,
@@ -288,9 +325,9 @@ pub(super) fn spawn(
         let (material, title, shadow, far) = match swings.unwrap_or(name) {
             "wall" => (&wall, "Tally Bridge walls", true, true),
             "cut" => (&cut, "Tally Bridge cut stones", true, true),
-            "oak" => (&oak, "Tally Bridge oak", true, true),
+            "oak" => (&stuff.oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
-            "tile" => (&tile, "Tally Bridge tiles", true, true),
+            "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
             "hide" => (&hide, "Tallage oxen", true, false),
             "clay" => (&clay, "Tallage jars", true, false),
             "plain" => (&plain, "Tallage horns", false, false),

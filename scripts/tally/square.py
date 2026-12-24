@@ -178,7 +178,8 @@ def booth(k, wood):
     x0, x1, z0, z1 = x0 - PLACE[0], x1 - PLACE[0], z0 - PLACE[1], z1 - PLACE[1]
     mason = wood.mason
     f = Frame()
-    k.solid(f, (x0, x1), (z0, z1), (-0.1, 1.06))
+    # Nobody reaches in over the board, to the shelf and the lamp.
+    k.solid(f, (x0 - 0.05, x1 + 0.05), (z0 - 0.05, z1 + 0.05), (-0.1, 2.4))
     sides = [
         (Side((0, 0, z0), (1, 0, 0), (0, 0, -1)), (x0, x1)), (Side((0, 0, z1), (1, 0, 0), (0, 0, 1)), (x0, x1)),
         (Side((x0, 0, 0), (0, 0, 1), (-1, 0, 0)), (z0, z1)), (Side((x1, 0, 0), (0, 0, 1), (1, 0, 0)), (z0, z1)),
@@ -195,7 +196,6 @@ def booth(k, wood):
     for x in (x0 + 0.13, (x0 + x1) / 2, x1 - 0.13):
         for z in (z0 + 0.13, z1 - 0.13):
             k.beam((x, 1.04, z), (x, 2.40, z), 0.24, 0.24, OAK * 0.85, up=vec(0, 0, 1), chip=0.025)
-            k.solid(f, (x - 0.12, x + 0.12), (z - 0.12, z + 0.12), (1.0, 2.5))
     # The roof: hipped and steep, with a short ridge and boards over its corners.
     e, eave, rise = 0.5, 2.38, 2.2
     a, b, c, d = vec(x0 - e, eave, z0 - e), vec(x1 + e, eave, z0 - e), vec(x1 + e, eave, z1 + e), vec(x0 - e, eave, z1 + e)
@@ -426,7 +426,7 @@ def cart(k, f, base=OLD):
     for s in (-1, 1):
         k.wheel(f.on(-0.25, 0.62, s * 0.82), 0.58, base * 0.95)
     k.pole(f.at(-0.25, 0.62, -0.9), f.at(-0.25, 0.62, 0.9), 0.06, base * 0.8, n=8, thin=1.0)
-    k.solid(f, (-1.55, 1.4), (-0.95, 0.95), (0, 1.3))
+    k.solid(f, (-1.55, 1.4), (-0.95, 0.95), (0, 2.15))
     k.solid(f, (1.4, 3.05), (-0.6, 0.6), (0, 0.7))
 
 
@@ -504,13 +504,13 @@ def goods(k):
         sack(k, g.on(x, 0, z, turn=80 * x), rad, high, LINEN * r.uniform(0.75, 1.0), int(97 + 10 * x))
     k.solid(g, (-0.92, 0.86), (-0.72, 0.48), (0, 0.9))
     # Under the lofts of the warehouse.
-    h = here(-226.6, 62.2, 80)
+    h = here(-229.2, 67.3, 80)
     crate(k, h.on(-0.75, 0, 0), (1.4, 0.85, 1.0), OLD * 0.8)
     bundle(k, h.on(-0.7, 0.88, 0, turn=5), (1.2, 0.55, 0.85), LINEN * 0.9, 95)
     bundle(k, h.on(0.72, 0, 0.03, turn=-4), (1.25, 0.76, 1.0), SACKING, 96)
     bundle(k, h.on(0.8, 0.75, 0, turn=8), (1.0, 0.5, 0.8), brown * 1.2, 97)
     k.solid(h, (-1.48, 1.4), (-0.55, 0.58), (0, 1.38))
-    for x, z in ((-226.3, 60.0), (-227.1, 59.75)):
+    for x, z in ((-229.0, 65.2), (-229.8, 64.95)):
         k.barrel(here(x, z), 0.36, 0.92, OLD * 0.9)
     # North of the street: a loaded cart, and what has come off the last one.
     c = here(-208.1, 29.6, -90)
@@ -649,6 +649,7 @@ def ox(k, f, colour, seed):
 
 def yoke(k, f):
     """The bar over both necks, with its bows and the chain that goes back to a ring in the ground."""
+    k.solid(f, (-1.1, 1.1), (-1.3, 1.75), (0, 1.5))
     k.beam(f.at(-1.05, 1.56, 1.02), f.at(1.05, 1.56, 1.02), 0.13, 0.15, OAK, chip=0.02, cut=0.7)
     for s in (-1, 1):
         for e in (-0.2, 0.2):

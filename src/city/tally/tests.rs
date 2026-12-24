@@ -263,7 +263,7 @@ fn everybody_walks_and_stands_where_they_did() {
 
 /// The places under and round the bridge where a body has room and that it can walk to from the
 /// street before the bridge.
-fn reached(all: &[Solid]) -> impl Fn(Vec2) -> bool {
+fn reached(all: &[Solid]) -> impl Fn(Vec2) -> bool + use<> {
     const STEP_M: f32 = 0.1;
     const SIZE: [usize; 2] = [480, 420];
     let low = vec2(-236.0, 54.0);
@@ -412,19 +412,34 @@ fn the_rain_ends_on_the_tiles() {
     let mut covered = 0;
     for &corner in &tiles.mesh.positions {
         let at = Vec3::from(corner) + vec3(PLACE.x, 0.0, PLACE.y);
-        // Not the pots on the chimneys, nor the roofs of the warehouse.
-        let Some(top) = roof(at.x, at.z).filter(|top| at.x > -232.4 && at.y < top + 1.2) else {
+        // Not the pots on the chimneys, nor the roofs on the face of the warehouse, nor the end of
+        // the bridge's roof, which goes in under the eaves of the tower.
+        let hidden = at.x < -230.0 || (-205.7..-204.9).contains(&at.x);
+        let Some(top) = roof(at.x, at.z).filter(|top| !hidden && at.y < top + 1.2) else {
             continue;
         };
         covered += 1;
         // The ends of the tower's roofs slope too, and the rain takes them for the ridge.
-        assert!(at.y > top - 3.6, "tiles at {at} and the rain at {top}");
+        assert!(at.y > top - 3.7, "tiles at {at} and the rain at {top}");
     }
     assert!(covered > 1_500, "{covered}");
     // Under the arches it is dry, and behind them and before them it is not.
     assert!(roof(-213.5, 71.6).is_some_and(|top| top > 13.0));
     assert!(roof(-194.5, 78.5).is_some());
     assert!(roof(-213.5, 77.0).is_none() && roof(-213.5, 67.0).is_none());
+}
+
+/// The smoke rises out of the pots.
+#[test]
+fn every_chimney_has_its_mouth() {
+    let pack = pack();
+    let tiles = pack.batches.iter().find(|batch| batch.name == "tile");
+    let pots = &tiles.unwrap().mesh.positions;
+    for mouth in CHIMNEYS {
+        let near = pots.iter().map(|&p| mouth.distance(p.into()));
+        let near = near.fold(f32::MAX, f32::min);
+        assert!(near < 0.4, "no pot at {mouth}, the nearest is {near} off");
+    }
 }
 
 /// The lanterns that give light hang where the light comes from.

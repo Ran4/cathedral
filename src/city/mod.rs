@@ -55,10 +55,10 @@ mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
+pub(crate) mod tally;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
-pub(crate) mod tally;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
@@ -472,7 +472,9 @@ fn build_city(
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     let masonry = coswald::Stuff::new(&asset_server, &mut materials);
-    commands.insert_resource(reactive_materials(&city_materials, &masonry, &materials));
+    let bridge = tally::Stuff::new(&asset_server, &mut materials);
+    let reactive = reactive_materials(&city_materials, &masonry, &bridge, &materials);
+    commands.insert_resource(reactive);
 
     build_ground_context(
         &mut commands,
@@ -593,6 +595,7 @@ fn build_city(
         &asset_server,
         &mut materials,
         &city_materials,
+        &bridge,
         trial,
     );
     build_named_details(
@@ -819,6 +822,7 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
 fn reactive_materials(
     city: &CityMaterials,
     masonry: &coswald::Stuff,
+    bridge: &tally::Stuff,
     materials: &Assets<StandardMaterial>,
 ) -> WeatherReactiveMaterials {
     let mut reactive = WeatherReactiveMaterials::capture(
@@ -838,7 +842,8 @@ fn reactive_materials(
             (city.canvas.clone(), WetResponse::CANVAS),
         ]
         .into_iter()
-        .chain(masonry.wet()),
+        .chain(masonry.wet())
+        .chain(bridge.wet()),
     );
     for water in [&city.water, &city.river, &city.well_water, &masonry.mud] {
         reactive.mirror_by_day(materials, water);
@@ -11548,7 +11553,9 @@ mod tests {
             let server = world.resource::<AssetServer>();
             let city = create_materials(server, &mut materials, &mut Assets::default());
             let masonry = coswald::Stuff::new(server, &mut materials);
-            world.insert_resource(reactive_materials(&city, &masonry, &materials));
+            let bridge = tally::Stuff::new(server, &mut materials);
+            let reactive = reactive_materials(&city, &masonry, &bridge, &materials);
+            world.insert_resource(reactive);
             city
         });
         let grounds = [
