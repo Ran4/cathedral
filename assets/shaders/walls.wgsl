@@ -23,7 +23,7 @@
 
 struct Walls {
     // How much of the wash can come off: all of it on plaster, none on stone. The second is 1
-    // for tiles, slates and straw. The rest is free.
+    // for tiles, slates and straw. The third is how wet the city is, and the last is free.
     washed: vec4<f32>,
 }
 
@@ -37,11 +37,14 @@ const SPLASH = vec3<f32>(0.085, 0.060, 0.038);
 
 // The colour of a wall at a place along it and up it, both in metres. `plain` is its colour
 // with no weather.
-fn weathered(plain: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f32) -> vec3<f32> {
+fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f32) -> vec3<f32> {
     let at = vec2(along, -up);
     let near = textureSample(weather, weather_sampler, at / SPAN);
     let far = textureSample(weather, weather_sampler, at.yx * vec2(0.9, 1.0) / 23.0 + 0.37);
     let washed = walls.washed.x;
+    let wet = walls.washed.z;
+    // The picture of the stone is redder than the stone of the city.
+    let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, mix(0.66, 1.0, washed));
 
     // A slow change of tone, as no wall is of one colour.
     var colour = plain * (0.74 + 0.52 * mix(near.a, far.a, 0.5));
@@ -57,22 +60,28 @@ fn weathered(plain: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f3
     colour = mix(colour, daub, gone);
     colour *= 1.0 - 0.20 * lip;
     // Mended with new lime, paler and greyer than the old.
-    let mend = 1.0 - smoothstep(0.13 + 0.10 * age, 0.15 + 0.10 * age, 0.40 * near.r + 0.60 * far.r);
+    let fresh = 0.40 * near.r + 0.60 * far.r - 0.13 - 0.10 * age;
+    let mend = 1.0 - smoothstep(0.0, 0.02, fresh);
+    // Its edge stands out from the old and throws a line of shadow.
+    colour *= 1.0 - 0.30 * washed * (1.0 - mend) * (1.0 - smoothstep(0.02, 0.05, fresh));
     let pale = dot(plain, vec3(0.30, 0.59, 0.11)) * vec3(1.24, 1.08, 0.86);
     colour = mix(colour, pale, 0.55 * washed * mend);
     colour *= 1.0 - 0.45 * near.b * (0.35 + 0.65 * washed);
 
     // Rain: thin runs everywhere on an old wall, and dark ones below an edge that drips.
-    let thread = smoothstep(0.42, 0.78, near.g);
-    let runs = clamp(run * (0.30 + 0.95 * thread) + 0.26 * age * thread * far.a, 0.0, 0.85);
+    // They begin broad and close together, and end one by one.
+    let hang = clamp(run * (0.55 + 0.9 * near.a), 0.0, 1.0);
+    let thread = smoothstep(0.62 - 0.45 * hang, 0.80, near.g);
+    let runs = clamp(hang * (0.30 + 0.80 * thread) * (1.0 + 0.4 * wet) + 0.26 * age * thread * far.a, 0.0, 0.85);
     colour = mix(colour, colour * 0.30 + SOOT * 0.35, mix(0.55, 0.80, washed) * runs);
 
     // The street climbs the wall, higher here and lower there.
     let reach = 0.45 + 1.5 * near.r * far.a + 0.45 * age;
     let splashed = 1.0 - smoothstep(0.05, reach, high + 0.25 * (near.g - 0.5));
-    colour = mix(colour, SPLASH * (0.7 + 0.6 * near.a), 0.72 * splashed);
-    // Right at the ground it is always damp.
+    colour = mix(colour, SPLASH * (0.7 + 0.6 * near.a), 0.80 * splashed);
+    // Right at the ground it is always damp, and in the rain up to the knee.
     colour *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.28, high));
+    colour *= 1.0 - wet * (0.08 + 0.34 * (1.0 - smoothstep(0.3, 1.5, high + 0.8 * (far.a - 0.5))));
     return colour;
 }
 

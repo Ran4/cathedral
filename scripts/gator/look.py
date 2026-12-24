@@ -278,9 +278,10 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3)
         if self.new and name in kinds:
-            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.935, 0.920, 0.885), paving=(0.785, 0.77, 0.74), margin=(0.71, 0.69, 0.66), cut=(0.76, 0.74, 0.695))[name]
+            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.911, 0.906, 0.892), paving=(0.709, 0.702, 0.688), margin=(0.681, 0.674, 0.655), cut=(0.716, 0.702, 0.674))[name]
+            dirt = self.muck * dict(paving=1.15, margin=1.35).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.3, self.muck))}},
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
             return self.ground, "fragment", (*linear(tint), 1), (0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet, 0, 0), None, own
@@ -289,7 +290,7 @@ class Artist:
             if self.new:
                 tint = [v * f for v, f in zip(tint, (0.70, 0.69, 0.67))]
         if self.new and name in ("plaster", "fieldstone", "limestone", "kerb", "terracotta", "slate"):
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), 0, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 

@@ -22,7 +22,7 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
-mod gator;
+pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;
@@ -9096,7 +9096,7 @@ fn spawn_batch<M: Material>(
         return;
     }
     let name = name.into();
-    let fade = detail_fade_range(&name);
+    let mut fade = detail_fade_range(&name);
     // The room shells sit inside the building shells: no shadow view can see
     // them, so keep their vertices out of every shadow cascade.
     let no_shadow = name.starts_with("Ombreval window rooms");
@@ -9115,6 +9115,16 @@ fn spawn_batch<M: Material>(
         for position in &mut tile.positions {
             position[0] -= center.x;
             position[2] -= center.z;
+        }
+        if let Some(far) = gator::from_afar(&name, &tile) {
+            commands.spawn((
+                Name::new(format!("{name} [{tile_x},{tile_z}] from afar")),
+                Mesh3d(meshes.add(far.into_mesh())),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(center),
+                VisibilityRange::abrupt(gator::FAR_M, f32::INFINITY),
+            ));
+            fade = Some(VisibilityRange::abrupt(0.0, gator::FAR_M));
         }
         let mut entity = commands.spawn((
             Name::new(format!("{name} [{tile_x},{tile_z}]")),

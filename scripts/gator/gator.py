@@ -2,22 +2,22 @@
 
 # What a plastered wall gives back, in linear light, and how many of ten houses have it.
 WASHES = [
-    ((0.285, 0.248, 0.190), 5),     # old white lime
-    ((0.245, 0.198, 0.132), 6),     # cream, yellowed
-    ((0.235, 0.160, 0.078), 4),     # ochre
-    ((0.170, 0.112, 0.056), 4),     # dark ochre
-    ((0.205, 0.188, 0.155), 4),     # grey lime
-    ((0.150, 0.110, 0.070), 4),     # umber
-    ((0.200, 0.122, 0.082), 2),     # brick dust in the lime
-    ((0.115, 0.098, 0.078), 3),     # smoke
-    ((0.155, 0.150, 0.105), 2),     # green earth
+    ((0.285, 0.252, 0.200), 7),     # old white lime
+    ((0.240, 0.202, 0.148), 6),     # cream, yellowed
+    ((0.225, 0.172, 0.108), 3),     # ochre
+    ((0.160, 0.122, 0.080), 3),     # dark ochre
+    ((0.205, 0.190, 0.162), 6),     # grey lime
+    ((0.150, 0.118, 0.084), 4),     # umber
+    ((0.195, 0.138, 0.102), 2),     # brick dust in the lime
+    ((0.115, 0.100, 0.083), 3),     # smoke
+    ((0.155, 0.150, 0.112), 2),     # green earth
 ]
 # The plaster as it is, its picture times its colour.
 PLASTER = (0.370, 0.297, 0.178)
-OAKS = [((0.034, 0.024, 0.017), 4), ((0.062, 0.040, 0.025), 5), ((0.098, 0.080, 0.062), 5), ((0.135, 0.120, 0.100), 3)]
+OAKS = [((0.034, 0.026, 0.020), 4), ((0.058, 0.043, 0.031), 5), ((0.092, 0.080, 0.066), 5), ((0.128, 0.118, 0.103), 3)]
 TIMBER = (0.0270, 0.0160, 0.0090)
 # Times the tiles as they are.
-ROOFS = [((1.20, 1.05, 0.95), 4), ((0.95, 1.30, 1.55), 4), ((1.55, 2.10, 2.50), 3), ((0.80, 1.45, 1.55), 3), ((0.55, 0.72, 0.90), 3), ((1.90, 1.55, 1.25), 2)]
+ROOFS = [((1.00, 1.02, 1.02), 4), ((0.90, 1.25, 1.50), 4), ((1.45, 2.00, 2.40), 3), ((0.78, 1.40, 1.50), 3), ((0.52, 0.70, 0.88), 3), ((1.40, 1.35, 1.25), 2)]
 KEPT = 0.32
 U32 = 0xFFFFFFFF
 
@@ -46,12 +46,18 @@ def pick(table, u):
     return table[-1][0]
 
 
+def luminance(colour):
+    return 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2]
+
+
 def look(house):
     h = stable(house["id"])
     kept = share(h, 12) < KEPT
     light = 0.86 + 0.28 * share(h, 2) + (0.14 if kept else 0)
     wash = pick(WASHES, share(h, 1))
     oak = pick(OAKS, share(h, 3))
+    if luminance(oak) >= 0.5 * light * luminance(wash):
+        oak = OAKS[0][0]
     stone, warm = 0.80 + 0.32 * share(h, 5), 0.94 + 0.12 * share(h, 6)
     roof, dim = pick(ROOFS, share(h, 7)), 0.85 + 0.35 * share(h, 8)
     working = house["use"] in ("storage", "workshop", "industrial")
@@ -59,7 +65,7 @@ def look(house):
     return dict(
         wash=tuple(light * w / p for w, p in zip(wash, PLASTER)),
         oak=tuple((0.85 + 0.3 * share(h, 9)) * o / t for o, t in zip(oak, TIMBER)),
-        stone=(stone * 1.10 * warm, stone, stone * 0.86 / warm),
+        stone=(stone * 1.04 * warm, stone, stone * 0.94 / warm),
         roof=tuple(dim * r for r in roof),
         age=age)
 
