@@ -1552,13 +1552,7 @@ fn build_buildings(
         rooms,
         "Ombreval window rooms",
     );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        doors,
-        "Ombreval doors",
-    );
+    spawn_batch(commands, meshes, &materials.timber, doors, "Ombreval doors");
     homes.spawn(commands, meshes, &materials.door_timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
@@ -3178,6 +3172,9 @@ fn add_door_module(
     if opening.kind == OpeningKind::HomeDoor {
         home_doors::recess(doors, seat, foot_y, normal, width, leaf_height);
     } else {
+        // Four or five planks to a door. As one dark board it looked like a slab.
+        const TIMBER_M: f32 = 2.0;
+        doors.set_brush([0.75; 3]);
         add_facade_panel(
             doors,
             seat,
@@ -3187,6 +3184,11 @@ fn add_door_module(
             width + 0.06,
             leaf_height + 0.04,
         );
+        doors.reset_brush();
+        for uv in doors.uvs.iter_mut().rev().take(4) {
+            uv[0] *= width / TIMBER_M;
+            uv[1] *= leaf_height / TIMBER_M;
+        }
     }
     add_reveal(
         frames,
