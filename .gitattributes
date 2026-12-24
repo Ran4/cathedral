@@ -21,4 +21,6 @@ assets/textures/npc/heads/*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/figures/*.bin filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/clothes/*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/things.ktx2 filter=lfs diff=lfs merge=lfs -text
+assets/textures/npc/hats.ktx2 filter=lfs diff=lfs merge=lfs -text
+assets/textures/npc/skin.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/fonts/EBGaramond* filter=lfs diff=lfs merge=lfs -text

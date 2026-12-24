@@ -1,4 +1,4 @@
-Status: DEL 1–6 LEVERERADE TILL BYGGE 2026-12-24 på vertical/t10-tally (roll tally). Inget byggt och inget sett i spelet än. Del 7, trappans tak, levererad för sig samma dag.
+Status: 2026-12-24 · Del 1–7 finns i develop (40) och är sedda i spelet. Kvar: magasinets gavel (42) och fartmätning.
 
 # M7A · Tally Bridge och Tallage
 

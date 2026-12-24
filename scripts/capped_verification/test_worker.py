@@ -140,6 +140,30 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue((queue / "pending/a-fresh/job.json").exists())
         self.assertEqual(list((queue / "claimed").iterdir()), [])
 
+    def test_the_folder_of_a_sandbox_is_no_job(self):
+        queue = self.submitted()
+        for state in ("staging", "pending", "claimed"):
+            (queue / state / ".claude/.cc-writes").mkdir(parents=True)
+        claimed = worker.claim_next(queue)
+        self.assertEqual(claimed.name, self.job["run_name"])
+        self.assertEqual(worker.execute(self.root, claimed, self.worker_hash, self.cap), 0)
+        self.assertIsNone(worker.claim_next(queue))
+        with worker.lock(queue / "queue.lock"):
+            worker.write_new(queue / "STOP", {})
+        self.assertTrue(worker.should_stop(queue))
+        self.assertTrue((queue / "pending/.claude/.cc-writes").is_dir())
+
+    def test_other_strangers_in_the_queue_are_still_refused(self):
+        queue = self.submitted()
+        for stranger in (".hidden", "with space"):
+            (queue / "pending" / stranger).mkdir()
+            with self.assertRaises(ValueError):
+                worker.claim_next(queue)
+            (queue / "pending" / stranger).rmdir()
+        (queue / "pending/.claude").symlink_to(self.root)
+        with self.assertRaises(ValueError):
+            worker.claim_next(queue)
+
     def test_stop_rechecks_work_accepted_after_empty_poll(self):
         queue = worker.setup(self.root)
         self.assertIsNone(worker.claim_next(queue))

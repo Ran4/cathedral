@@ -1,6 +1,4 @@
-Status: 2026-12-24 · F1 (`a8945d1`) och F2 (`75aeca7`) finns i develop. F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör något,
-bönen och taket på formbyten är levererade till 38 och inte byggda än. Därefter är specen färdig. Det som medvetet
-lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-24 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Härnäst: hästen, oxarna och duvorna (42), sedan håret på barhuvade. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -33,11 +31,11 @@ kroppen var stela delar i leder, och händerna var klossar.
 ## Så är F1 gjord
 
 - `scripts/figures/trace_portraits.py` mäter de 38 målningarna (ögon, näsa, mun, öron, hårfäste, käklinje) och skriver
-  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` de sex huvudbonaderna och
+  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` huvudbonaderna och
   `paint.py` bilden runt huvudet. `build_heads.py` kör alltihop i Blender och skriver `assets/figures/heads.bin` och
   `assets/textures/npc/heads/head_XX.ktx2`. Målningarna `face_XX.png` är fortfarande källan.
 - Varje huvud finns barhuvat och under hatt, i tre detaljnivåer (byts vid 10 och 32 m). Alla under hatt har samma
-  skalle ovanför brynen, så att sex hattar passar alla.
+  skalle ovanför brynen, så att samma hattar passar alla.
 - Hår och skägg hör till huvudet. Hårfärgen är målningens egen och lottas inte längre.
 - Ögonen är egna ytor. Filen har med hur lock och käke rör sig, och det använder F4.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
@@ -107,6 +105,36 @@ kroppen var stela delar i leder, och händerna var klossar.
 - Den som täcker ögonen vid nålsögat har handflatan mot ansiktet och tummen uppåt. Förut var det handens baksida.
 - Den som kommer in för att be för händerna raka vägen till bröstet, inte via sin vanliga ställning.
 
+## Så är 40 gjord
+
+- **Sex snitt per klädslag och kön** (tre för barn och kraftiga): kjolar från 0,86 till 1,30 av den modellerade längden, rockens
+  egna ärmar eller skjortans, kåpa, krage, förkläde, läderbälte, rep eller skärp, pung, och ärmar, kjol eller kåpa i den
+  andra färgen. Tabellen är `WORN` i `clothes.py`. Den följer med i `bodies.bin`, så att Python och Rust inte kan säga olika.
+- **Fortfarande ett nät per person.** Filen har varje kropp med allting på, och `figures::tailor` syr snitten när spelet
+  startar. Det blir 588 nät i minnet i stället för 210. Vakten är med flit nästan lika klädd.
+- **Vem som bär vad följer av `palette_seed`** (`figures::draw`) och är detsamma i varje körning. Sven, Conny och Ilse har
+  alltid det första av allt, och de som arbetar sittande har det första snittet.
+- **Huvudbonaderna har väv, sömmar och egna färger.** De delar en bild, `assets/textures/npc/hats.ktx2`, som `hat_paint.py`
+  målar i millimeter på varje hatt. Brättet är tjockt som filt. De går genom klädernas material, så att linne, ylle och filt
+  får en färg per person. Tre nya: halmhatt, tygrulle med snibb och öppen slöja.
+  Slöjan bärs inte över kåpa eller krage, för då försvinner dess ändar i tyget.
+- **Männen tar av sig hatten i Lanthorns skepp** (`idle_arms::hear_prayers`) och får den tillbaka utanför. Huvudet har redan
+  en barhuvad form, så inget nät tillkommer. Kvinnorna behåller sina dukar.
+- **Bål och ärm hänger ihop.** Bålen har två ärmhål, och ärmens första varv är hålets kant med samma ledvikter. En skjorta
+  kommer fram under rockens invikta kant. Kåpan får sina ledvikter av tyget närmast under, och överarmen är smalare
+  där kåpan döljer den. Armarna sticker inte längre igenom i vila, bakom ryggen eller på magen, men 10 till 30 mm syns
+  fortfarande med korsade armar och upp till 50 mm när en arm sträcks rakt fram.
+- **Händer och armar är målade**: knogar, senor, ådror, naglar och handens linjer i en liten bild för alla händer,
+  `skin.ktx2` (`skin_paint.py`). Hudens färg tas ur de målade huvudena och inte ur porträtten. Ett barn hade händer som var en tredjedel
+  mörkare än ansiktet.
+- **De gamlas hår är grått.** Målningarna är bruna överallt, och två hade hår i hudens färg och såg flintskalliga ut.
+- **Bysten är lägre och bredare**, och tyget faller från den i stället för att krypa in under.
+- Huvudets bild upprepas runt nacken. Förut smetades en remsa där ut.
+- **Lindan och stolan är tvättade** som allt annat som bärs, och stolan lutar efter prästinnans kåpa.
+- **Talen som lottar snitt och hattar är valda** så att Renna får kåpan under stolan, Tobin bara handleder under sina manschetter
+  och Osanne en duk som lämnar nacken fri. Prov vaktar det.
+- `CATHEDRAL_BODY_LINEUP=6` ställer upp sex led kläder framför västporten i stället för ett.
+
 ## Farten
 
 - Wickmarket kl. 12 med 1 000 extra invånare: medianen är oförändrad med F2 (8,57 mot 8,62 ms), och grafikkortet
@@ -132,15 +160,12 @@ kroppen var stela delar i leder, och händerna var klossar.
 
 ## Det som ser sämst ut än
 
-I den ordning jag skulle ta det, efter bilderna ur 36:
+I den ordning jag skulle ta det, efter förhandsbilderna till 40:
 
-1. **Huvudbonaderna ser ut som plast på nära håll.** Linnet, filten och huvan har ingen väv och inga sömmar, och brättet
-   är tunt som papper. En grå bild som den för sakerna i händerna räcker, och hattarna har redan rätt form.
-2. **Folk är för lika varandra.** Det finns ett snitt per klädslag och kön, så i en grupp ser man tvillingar. Två, tre
-   snitt till i de vanligaste klasserna och lite olika kroppsbredd skulle göra mest för hela stadsbilden.
-3. **Axlarna när armen rör sig.** Ärmen är en egen form som sticker in i bålen, och när armen går framåt syns en kant och
-   en bula. Ärm och bål behöver sitta ihop i nätet.
-4. **Bara armar och händer är släta och lite orangea** bredvid de målade ansiktena. De behöver målad hud: ådror, knogar,
-   smuts och solbränna.
-5. **Kvinnornas byst är spetsig från sidan**, tydligast på dem med mörk klänning. Det är en ändring i formen i
-   `clothes.py`.
+1. **Alla står likadant**, med fötterna brett isär och raka ben. Lite olika fotställning och tyngd på ena benet skulle märkas i
+   varje grupp.
+2. **Skorna är ett enda par** för hela staden, från prästen till dagkarlen.
+3. **Handen är kantig där fingrarna lämnar den.** De sticker in i handflatan som egna rör, så som ärmarna gjorde i axeln.
+4. **Alla är lika långa och breda** så när som på barn och kraftiga. Längden bestäms i simuleringen, men några procents bredd
+   kan ritas.
+5. **Kjolen veckas lika** i alla snitt i ett klädslag, eftersom de skärs ur samma form.

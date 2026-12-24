@@ -49,23 +49,24 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     // A slow change of tone, as no wall is of one colour.
     var colour = plain * (0.74 + 0.52 * mix(near.a, far.a, 0.5));
 
-    // Where the wash is gone there is brown daub, a little darker at the edge of the hole. It
-    // goes in a few places at a time: low down where the street splashes, and where water runs.
+    // Where the wash is gone there is brown daub, with a sharp edge that the wash throws a line
+    // of shadow over. It goes in a few places at a time: low down where the street splashes, and
+    // where water runs.
     let torn = 0.44 * near.r + 0.42 * far.r + 0.05 * (near.g - 0.5) + 0.24 * run
         + 0.30 * (1.0 - smoothstep(0.2, 2.4, high));
     let hole = mix(1.12, 0.64, age);
-    let gone = washed * smoothstep(hole, hole + 0.014, torn);
-    let lip = washed * smoothstep(hole - 0.045, hole, torn) * (1.0 - gone);
-    let daub = plain * vec3(0.66, 0.575, 0.475) * (0.72 + 0.56 * near.a);
+    let gone = washed * smoothstep(hole, hole + 0.007, torn);
+    let lip = washed * smoothstep(hole - 0.030, hole, torn) * (1.0 - gone);
+    // Straw and pebbles show in it.
+    let daub = plain * vec3(0.70, 0.585, 0.455) * (0.50 + 1.0 * near.a) * (1.0 - 0.35 * near.b);
     colour = mix(colour, daub, gone);
-    colour *= 1.0 - 0.20 * lip;
-    // Mended with new lime, paler and greyer than the old.
+    colour *= 1.0 - 0.38 * lip;
+    // Mended with new lime. It is the same lime, only cleaner, and lies a little proud of the old.
     let fresh = 0.40 * near.r + 0.60 * far.r - 0.13 - 0.10 * age;
-    let mend = 1.0 - smoothstep(0.0, 0.02, fresh);
-    // Its edge stands out from the old and throws a line of shadow.
-    colour *= 1.0 - 0.30 * washed * (1.0 - mend) * (1.0 - smoothstep(0.02, 0.05, fresh));
-    let pale = dot(plain, vec3(0.30, 0.59, 0.11)) * vec3(1.24, 1.08, 0.86);
-    colour = mix(colour, pale, 0.55 * washed * mend);
+    let mend = washed * (1.0 - smoothstep(0.0, 0.010, fresh));
+    colour *= 1.0 - 0.34 * (washed - mend) * (1.0 - smoothstep(0.010, 0.030, fresh));
+    let pale = mix(vec3(dot(plain, vec3(0.30, 0.59, 0.11))), plain, 0.62) * vec3(1.20, 1.13, 1.02);
+    colour = mix(colour, pale * (0.86 + 0.28 * near.a), 0.75 * mend);
     colour *= 1.0 - 0.45 * near.b * (0.35 + 0.65 * washed);
 
     // Rain: thin runs everywhere on an old wall, and dark ones below an edge that drips.
@@ -83,6 +84,31 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     colour *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.28, high));
     colour *= 1.0 - wet * (0.08 + 0.34 * (1.0 - smoothstep(0.3, 1.5, high + 0.8 * (far.a - 0.5))));
     return colour;
+}
+
+// What one sees of a wall within a few steps of it, where the picture of the stone has no more
+// to show: grit and pits a few millimetres wide. The first is a shade, the others how the
+// surface leans along the wall and up it. `pixel` is how many metres one pixel takes.
+fn grit(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel: f32) -> vec3<f32> {
+    let seen = 1.0 - smoothstep(0.0012, 0.0050, pixel);
+    if seen <= 0.0 {
+        return vec3(1.0, 0.0, 0.0);
+    }
+    // The picture of the weather again, over one metre and over a third of one.
+    let step_ = max(pixel, 0.0015);
+    let here = grain(at, dx, dy);
+    let along = grain(at + vec2(step_, 0.0), dx, dy);
+    let up = grain(at + vec2(0.0, step_), dx, dy);
+    // So many metres high is the coarsest of it: stone is rougher than plaster.
+    let rise = mix(0.0040, 0.0014, walls.washed.x);
+    let lean = clamp(vec2(along - here, up - here) * rise / step_, vec2(-0.7), vec2(0.7));
+    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, walls.washed.x) * seen, lean * seen);
+}
+
+fn grain(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let coarse = textureSampleGrad(weather, weather_sampler, at / 1.10, dx / 1.10, dy / 1.10).r;
+    let fine = textureSampleGrad(weather, weather_sampler, at.yx / 0.31, dx.yx / 0.31, dy.yx / 0.31).r;
+    return 0.6 * coarse + 0.4 * fine;
 }
 
 // The same for a roof. `at` is a place on it in metres, along the eaves and down the slope.
@@ -125,6 +151,11 @@ fn fragment(
 #endif
     // Along the wall. Under a floor that juts out it is any way at all.
     let way = normalize(vec2(-face.z, face.x) + vec2(1e-4, 0.0));
+    // The top of a kerb and the underside of a floor lie flat in the plan.
+    let lies = abs(face.y) > 0.7;
+    let at = select(vec2(dot(p.xz, way), p.y), p.xz, lies);
+    let dx = dpdx(at);
+    let dy = dpdy(at);
     let plain = pbr_input.material.base_color.rgb;
     var colour = plain;
 #ifdef VERTEX_UVS_A
@@ -133,6 +164,11 @@ fn fragment(
         colour = mossy(plain, in.uv * 7.0, age);
     } else {
         colour = weathered(plain, dot(p.xz, way), p.y, age, high, run);
+        let gritty = grit(at, dx, dy, max(length(dx), length(dy)));
+        colour *= gritty.x;
+        let right = select(vec3(way.x, 0.0, way.y), vec3(1.0, 0.0, 0.0), lies);
+        let up = select(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), lies);
+        pbr_input.N = normalize(pbr_input.N - right * gritty.y - up * gritty.z);
     }
 #endif
     pbr_input.material.base_color = vec4(colour, 1.0);

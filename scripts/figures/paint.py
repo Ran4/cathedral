@@ -96,6 +96,9 @@ def grain(r, h, w, size):
 # The people of the city, on the whole: the skin the sitters are drawn towards, and the colours
 # of eyes among them, for every painting has the same grey-brown.
 SKIN = np.array([150.0, 117.0, 84.0])
+# The old paintings are brown all over, and so is the hair of the old in them. How far each has
+# gone grey: hair the colour of the skin looks like no hair at all.
+GREY = {2: 1.0, 6: 1.0, 11: 1.0, 19: 0.6, 37: 0.6, 16: 0.5, 22: 0.55}
 EYES = [(92, 70, 46), (84, 88, 84), (104, 84, 52), (70, 86, 100), (72, 54, 38), (98, 96, 70)]
 
 
@@ -134,6 +137,15 @@ def even_light(portrait, head):
         calm = np.median(chroma[skin > 0], axis=0)
         out = out * (1 + 0.6 * soft[..., None] * (calm / np.maximum(wide, 0.2) - 1))
     return np.clip(0.6 * out + 0.4 * blur(out, 0.8), 0, 255)
+
+
+def hoary(colour, how_far, tone):
+    """The same light and dark, without the brown. What would still pass for skin goes a little darker."""
+    light = colour @ [0.30, 0.59, 0.11]
+    skin = tone @ [0.30, 0.59, 0.11]
+    lift = 0.98 if np.median(light) > 0.95 * skin else 0.92
+    grey = light[..., None] * np.array([1.015, 1.0, 0.965]) * lift
+    return colour + (grey - colour) * np.asarray(how_far)[..., None]
 
 
 def paint(index, folder):
@@ -210,6 +222,8 @@ def paint(index, folder):
     if h.beard:
         chin = src((beard > 0.6) * 1.0)
         bristle = streaks(r, SKIN_ROWS, SIZE, 2.6, 8)
+        # It thins out down the throat, and is gone before the collar.
+        beard = beard * smoothstep(h.chin - 24, h.chin - 5, P[..., 1])
         b = (beard * min(1.0, 0.55 + h.beard * 0.5))[..., None]
         fill = fill * (1 - b) + chin * (1 + 0.10 * np.clip(bristle, -2, 2))[..., None] * b
     # Old men's crowns show through; the parting does too.
@@ -220,6 +234,13 @@ def paint(index, folder):
         line = (np.exp(-((P[..., 0] / 1.5) ** 2)) * smoothstep(-40, -15, P[..., 2]) * (hairy > 0.5))[..., None] * (1 - known[..., None])
         fill = fill * (1 - 0.6 * line) + tone * 0.85 * 0.6 * line
     body = shown * known[..., None] + fill * (1 - known[..., None])
+    grey = GREY.get(index, 0.0)
+    if np.linalg.norm(mid - tone) < 40:
+        grey = max(grey, 0.8)
+    if grey:
+        old = np.maximum(hairy, smoothstep(0.15, 0.6, beard) if h.beard else 0)
+        body = hoary(body, grey * old, tone)
+        dark, mid, light = (hoary(c[None], np.array([grey]), tone)[0] for c in (dark, mid, light))
 
     out = np.zeros((SIZE, SIZE, 3))
     out[:SKIN_ROWS] = body

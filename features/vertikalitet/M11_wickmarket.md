@@ -1,4 +1,4 @@
-Status: första omgången sedd i spelet och godkänd i 40 (608 och 620). Andra omgången skickas till 41, 2026-12-24 · gren vertical/t10-wickmarket. Den är inte byggd eller sedd i spelet.
+Status: 2026-12-24 · Första omgången finns i develop (40) och är sedd i spelet. Andra omgången, med torgets högra sida, är levererad på vertical/t10-wickmarket men inte byggd eller sedd i spelet. Kvar: fartmätning.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 

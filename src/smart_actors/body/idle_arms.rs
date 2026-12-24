@@ -47,15 +47,29 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
 
 fn hear_prayers(
     at_prayer: Res<AtPrayer>,
-    mut people: Query<(&ActorId, &mut BodyPoseState)>,
+    assets: Option<Res<BodyAssets>>,
+    mut people: Query<(&ActorId, &BodyRig, &mut BodyPoseState)>,
+    mut heads: Query<(&mut heads::HeadForm, &mut Mesh3d)>,
+    mut hats: Query<&mut Visibility, With<heads::Hat>>,
 ) {
     if at_prayer.0.is_empty() && !at_prayer.is_changed() {
         return;
     }
-    for (id, mut state) in &mut people {
+    for (id, rig, mut state) in &mut people {
         let praying = at_prayer.0.contains(id);
-        if state.idle_arms.praying != praying {
-            state.idle_arms.praying = praying;
+        if state.idle_arms.praying == praying {
+            continue;
+        }
+        state.idle_arms.praying = praying;
+        // Men bare their heads in church, and women keep theirs covered.
+        if state.idle_arms.build == Build::Male
+            && let Some(hat) = rig.headgear
+            && let (Ok(mut hat), Ok((mut form, mut mesh))) = (hats.get_mut(hat), heads.get_mut(rig.head))
+            && let Some(assets) = &assets
+        {
+            *hat = if praying { Visibility::Hidden } else { Visibility::Inherited };
+            form.covered = !praying;
+            mesh.0 = assets.heads.mesh(*form);
         }
     }
 }

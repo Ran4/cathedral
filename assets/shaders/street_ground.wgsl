@@ -47,6 +47,11 @@ const SPAN = 6.0;
 // The slabs of the Cut are larger.
 const SLABS = 6.6;
 const CUT_X = -213.5;
+// How low the ground has to be for water to stand there, in dry weather and right after rain.
+const DRY_POOLS = 0.98;
+const WET_POOLS = 0.82;
+// EARTH in scripts/gator/mask.py.
+const EARTH = 0.2;
 
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
 const STRAW = vec3<f32>(0.255, 0.190, 0.100);
@@ -73,9 +78,18 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
     return textureSample(relief, relief_sampler, p, layer).a;
 }
 
+// How much water stands on ground that is so low, and how damp it is there.
+fn water_on(low: f32, wet: f32) -> vec2<f32> {
+    return vec2(
+        smoothstep(0.0, 0.08, low - mix(DRY_POOLS, WET_POOLS, wet)),
+        smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)),
+    );
+}
+
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
-// kerb a place on that side. `flat_` is 1 on the ground and 0 on a side.
-fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32) -> Laid {
+// kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
+// where water would not run off.
+fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -84,9 +98,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     let middle = clouds(p.yx / 13.0, 1);
     let fine = clouds(p / 3.7, 0);
 
-    // Where another place has its own dirt or its own flags over the ground, the picture has
-    // no stone, and the streets there are clean.
-    let calm = select(0.0, 1.0 - smoothstep(0.10, 0.35, near.b), kind != 0u);
+    // How much stone there is. Below bare earth the picture says that another place has its own
+    // dirt or its own flags over the ground. There this one is clean.
+    let paved = clamp((near.b - EARTH) / (1.0 - EARTH), 0.0, 1.0);
+    let calm = 1.0 - smoothstep(0.04, 0.18, near.b);
     // In the level city the ground is the floor of some houses too. No wall is near there, but
     // the picture says that all of it is one.
     let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
@@ -97,6 +112,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     if kind < CUT && flat_ > 0.5 && piece < 0.0 {
         way = OTHER_WAY;
     }
+    // How many metres of the ground one pixel takes, the long way.
+    let coarse = max(length(dpdx(p)), length(dpdy(p)));
     // Only what is to be seen at a place is read from the pictures there.
     let size = select(SPAN, SLABS, kind == CUT);
     let dx = way * dpdx(face) / size;
@@ -106,7 +123,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // Where the stone ends the earth first fills its joints and then closes over it.
     var bare = 0.0;
     if kind == 0u {
-        bare = 1.0 - near.b;
+        bare = 1.0 - paved;
         bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
     }
 
@@ -186,8 +203,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     if soiled > 0.02 {
         let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
-        // Mud is the same earth, trodden wet and dark.
-        out.colour = mix(laid.rgb * shade, earth * vec3(0.60, 0.585, 0.575) * (0.72 + 0.56 * fine), mud);
+        // Mud is the same earth, trodden wet and dark. On the Cut it dries in the wind between
+        // the banks, and as dark as in the lanes it was black in their shade.
+        let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.89, 0.865, 0.84), kind == CUT);
+        out.colour = mix(laid.rgb * shade, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
@@ -205,12 +224,15 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
-    // a hundred of the streets. Right after rain it is one part in twenty.
-    let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.30 * rut + 0.10 * track + 0.06 * foot
+    // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
+    // Far away their water would be a row of dashes, all as long, so it fades and leaves the mud.
+    let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    out.pool = smoothstep(0.0, 0.08, low - mix(0.96, 0.80, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
-        * mix(1.0, wet, f32(kind == DRESSED));
-    let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));
+    let lower = low + 0.34 * gutter + 0.30 * rut + 0.10 * track;
+    let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
+    out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
+        * mix(1.0, wet, f32(kind == DRESSED)) * level;
+    let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
@@ -235,15 +257,19 @@ fn fragment(
     let flat_ = step(0.6, abs(up.y));
     let along = normalize(vec2(-up.z, up.x) + vec2(1e-4, 0.0));
     let face = mix(vec2(dot(p.xz, along), -p.y), p.xz, flat_);
-    let laid = lay(p.xz, face, flat_, u32(ground.now.x), wet, ground.now.w);
+    // From eight in a hundred it runs off, and on fourteen none is left.
+    let level = smoothstep(0.990, 0.997, up.y);
+    let laid = lay(p.xz, face, flat_, level, u32(ground.now.x), wet, ground.now.w);
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
-        laid.rough * mix(1.0, pbr_input.material.perceptual_roughness, step(laid.pool, 0.5)), 0.09, 1.0);
+        laid.rough * mix(pbr_input.material.perceptual_roughness, 1.0, laid.pool), 0.09, 1.0);
     pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
     let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
     let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
-    pbr_input.N = normalize(up + right * laid.lean.x + down * laid.lean.y);
+    // Water lies level, whatever is under it.
+    let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
+    pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
     pbr_input.diffuse_occlusion *= laid.open;
     pbr_input.specular_occlusion *= laid.open;
 

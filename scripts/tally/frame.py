@@ -12,6 +12,9 @@ LIME = vec(0.82, 0.82, 0.92)
 
 
 class Carpenter:
+    # How far apart the corners of the plaster are, which carry its dirt.
+    grid = 0.62
+
     def __init__(self, k, mason):
         self.k, self.mason = k, mason
 
@@ -29,7 +32,7 @@ class Carpenter:
         of a rail and `braces` are (u0, y0, u1, y1)."""
         k = self.k
         holes = [(c - w / 2, c + w / 2, f, f + h) for c, f, w, h, _ in windows]
-        self.mason.wall(k.plaster, s, u, y, holes, 0.62, d=-0.055, base=lime, top=y[1], seed=seed, shift=(seed * 0.37 % 1, seed * 0.61 % 1))
+        self.mason.wall(k.plaster, s, u, y, holes, self.grid, d=-0.055, base=lime, top=y[1], seed=seed, shift=(seed * 0.37 % 1, seed * 0.61 % 1))
         if sill:
             self.rail(s, u, y[0] + 0.11, 0.24, 0.22, base, 0.015)
         if plate:

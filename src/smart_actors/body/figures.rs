@@ -18,10 +18,10 @@ use bevy::{
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
-const MAGIC: &[u8] = b"BODIES\x01\0";
+const MAGIC: &[u8] = b"BODIES\x02\0";
 /// Two builds of seven classes in three details, for each of the three shapes. Then the two hands
 /// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
@@ -30,10 +30,27 @@ const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 4;
 /// The sitters with the broadest faces. They have bodies to match.
 const BROAD: [usize; 3] = [7, 14, 18];
 const METRES: f32 = 1e-3 / 30.0;
+/// How many ways of dressing there are in each class, and how many of them for the small and the stout.
+/// Those who sit at their work have the first.
+const CUTS: usize = 6;
+const FEW: usize = 3;
+/// What some wear and others do not, in the order of `OPTIONS` in clothes.py.
+const OPTIONS: usize = 10;
+const ALWAYS: usize = 0;
+const SLEEVES: usize = 1;
+const OTHERS: usize = 2;
+const APRON: usize = 3;
+const CAPE: usize = 4;
+const COLLAR: usize = 5;
 /// How far out from the body the arms were modelled.
 const RAISED: f32 = 0.55;
-/// The region of a vertex, its low three bits, when its colour is as painted.
+/// Where the belt lies, over the root of the figure.
+const BELT_Y: f32 = 0.045;
+/// The region of a vertex, its low three bits: its colour is as painted, the coat's or the legs'.
+/// There are the skin's and the linen's too.
 const PLAIN: u8 = 0;
+const DYE_A: u8 = 1;
+const DYE_B: u8 = 2;
 
 /// A body shows its folds and its shoes out to here, and its shape out to there.
 const NEAR_M: f32 = 14.0;
@@ -101,6 +118,14 @@ impl Tailoring {
         }
     }
 
+    fn cuts(self) -> usize {
+        match self {
+            Self::Plain => CUTS,
+            Self::Seated | Self::Peg => 1,
+            Self::Child | Self::Stout => FEW,
+        }
+    }
+
     /// Which of the modelled shapes it is cut from.
     fn shape(self) -> usize {
         match self {
@@ -122,6 +147,8 @@ pub(crate) struct BodyForm {
     class: usize,
     male: bool,
     pub(super) tailoring: Tailoring,
+    /// Which of the ways of dressing in this class. Everybody has their own for good.
+    cut: usize,
     pub(super) detail: heads::Detail,
 }
 
@@ -131,24 +158,64 @@ impl BodyForm {
             class: class_index(appearance.outfit),
             male: appearance.build == Build::Male,
             tailoring,
+            // This salt gives Renna the cape under her stole, and Tobin rolled sleeves for the cuffs
+            // he wears over them.
+            cut: draw(appearance, 0x0019_660D, tailoring.cuts()),
             detail: heads::Detail::Mid,
         }
     }
 
+    /// Among the bodies of one shape.
+    fn body(self) -> usize {
+        (self.class * 2 + usize::from(self.male)) * 3 + self.detail as usize
+    }
+
     fn block(self) -> usize {
-        self.tailoring.shape() * BODIES
-            + (self.class * 2 + usize::from(self.male)) * 3
-            + self.detail as usize
+        self.tailoring.shape() * BODIES + self.body()
+    }
+
+    /// Among everything that is sewn: every cut of every tailoring.
+    fn garment(self) -> usize {
+        let earlier = Tailoring::ALL
+            .into_iter()
+            .take_while(|&tailoring| tailoring != self.tailoring)
+            .map(Tailoring::cuts)
+            .sum::<usize>();
+        (earlier + self.cut) * BODIES + self.body()
+    }
+
+    fn is_long(self) -> bool {
+        match self.class {
+            0 | 5 => true,
+            4 => false,
+            _ => !self.male,
+        }
     }
 }
 
 /// Whose skirts reach the shins. They take shorter steps.
 pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
-    match appearance.outfit {
-        OutfitClass::Cleric | OutfitClass::Notable => true,
-        OutfitClass::Watch => false,
-        _ => appearance.build == Build::Female,
+    BodyForm::of(appearance, Tailoring::Plain).is_long()
+}
+
+/// Whether a cape or a broad collar lies over their shoulders, on top of what hangs from the head.
+pub(super) fn covers_shoulders(appearance: &AppearanceSnapshot) -> bool {
+    let cut = Cut::of(BodyForm::of(appearance, Tailoring::of(appearance)));
+    cut.wears(CAPE) || cut.wears(COLLAR)
+}
+
+/// One of `count` things for each person, for good and the same in every run. The few with a dress
+/// of their own have the first of everything. The salt keeps their choices apart.
+pub(super) fn draw(appearance: &AppearanceSnapshot, salt: u32, count: usize) -> usize {
+    if appearance.bespoke.is_some() {
+        return 0;
     }
+    (appearance.palette_seed.wrapping_mul(salt) >> 20) as usize % count
+}
+
+/// The linen of a shirt, a collar, and a cap or kerchief.
+fn linen(appearance: &AppearanceSnapshot) -> usize {
+    FIRST_LINEN + draw(appearance, 0x85EB_CA6B, LINEN.len())
 }
 
 // ---------------------------------------------------------------------------
@@ -190,14 +257,24 @@ const SVEN: Dye = [69, 80, 90];
 const CONNY: Dye = [72, 91, 95];
 const ILSE: Dye = [102, 73, 65];
 
-const COLOURS: usize = 128;
+/// What hats are made of: linen from the wash, wool, and felt. Whoever wears one has a dye of their own.
+const LINEN: [Dye; 4] = [[158, 148, 128], [140, 130, 110], [168, 161, 145], [128, 120, 105]];
+const WOOL: [Dye; 6] = [
+    [77, 69, 61], [61, 71, 82], [92, 64, 51], [69, 77, 56], [51, 48, 48], [102, 87, 66],
+];
+const FELT: [Dye; 5] = [[43, 40, 36], [69, 59, 48], [84, 74, 61], [54, 56, 48], [38, 38, 43]];
+
+const COLOURS: usize = 192;
 const FIRST_LEGS: usize = 7 * 8;
 const FIRST_MAJOR: usize = FIRST_LEGS + 7 * 4;
 const FIRST_SKIN: usize = FIRST_MAJOR + 3;
+const FIRST_LINEN: usize = FIRST_SKIN + FACE_COUNT;
+const FIRST_WOOL: usize = FIRST_LINEN + LINEN.len();
+const FIRST_FELT: usize = FIRST_WOOL + WOOL.len();
 /// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
 const NEUTRAL: u8 = 182;
 
-/// Coat, legs and skin of one person, seven bits each.
+/// Coat, legs, skin and linen of one person, eight bits each.
 pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     let class = class_index(appearance.outfit);
     let coat = match appearance.bespoke.as_deref() {
@@ -208,7 +285,19 @@ pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     };
     let legs = FIRST_LEGS + class * 4 + hose_index(appearance.palette_seed);
     let skin = FIRST_SKIN + face_index(appearance);
-    MeshTag((coat | legs << 7 | skin << 14) as u32)
+    MeshTag((coat | legs << 8 | skin << 16 | linen(appearance) << 24) as u32)
+}
+
+/// The one dye of a hat. The majors wear the first of its kind, the same as ever.
+pub(super) fn hat_dye(hat: heads::Hat, appearance: &AppearanceSnapshot) -> MeshTag {
+    use heads::Hat::*;
+    let of = |first: usize, dyes: &[Dye]| first + draw(appearance, 0xC2B2_AE3D, dyes.len());
+    MeshTag(match hat {
+        Coif | Knotted | Wrapped | Veil => linen(appearance),
+        Hood | Rolled => of(FIRST_WOOL, &WOOL),
+        Brim => of(FIRST_FELT, &FELT),
+        Kettle | Straw => 0,
+    } as u32)
 }
 
 /// Every dye and every sitter's skin, over the neutral grey they are painted on.
@@ -217,12 +306,18 @@ struct Palette {
     colours: [Vec4; COLOURS],
 }
 
+/// What to lay over the neutral grey of a picture for this colour to come out.
+pub(super) fn undyed(colour: Color) -> Color {
+    let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+    let c = colour.to_linear();
+    Color::linear_rgb(c.red / neutral, c.green / neutral, c.blue / neutral)
+}
+
 impl Default for Palette {
     fn default() -> Self {
-        let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
         let over = |colour: Color| {
-            let c = colour.to_linear();
-            Vec4::new(c.red / neutral, c.green / neutral, c.blue / neutral, 1.0)
+            let c = undyed(colour).to_linear();
+            Vec4::new(c.red, c.green, c.blue, 1.0)
         };
         let dye = |[r, g, b]: Dye| over(Color::srgb_u8(r, g, b));
         let mut colours = [Vec4::ONE; COLOURS];
@@ -234,9 +329,12 @@ impl Default for Palette {
         for (slot, &colour) in colours.iter_mut().zip(cloth) {
             *slot = dye(colour);
         }
-        for (slot, tone) in colours[FIRST_SKIN..].iter_mut().zip(FACE_SKIN_TONES) {
-            let [r, g, b] = tone.map(|v| v * SKIN_SHADE);
-            *slot = over(Color::srgb(r, g, b));
+        for (portrait, slot) in colours[FIRST_SKIN..][..FACE_COUNT].iter_mut().enumerate() {
+            *slot = over(bare_skin(portrait));
+        }
+        let hats = LINEN.iter().chain(&WOOL).chain(&FELT);
+        for (slot, &colour) in colours[FIRST_LINEN..].iter_mut().zip(hats) {
+            *slot = dye(colour);
         }
         Self { colours }
     }
@@ -280,8 +378,59 @@ pub(super) struct Vertex {
 }
 
 impl Vertex {
+    fn read(b: &[u8]) -> Self {
+        Self {
+            at: point(b),
+            normal: direction(b),
+            kind: b[9],
+            uv: Vec2::from([10, 12].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0)),
+            joints: [14, 15, 16, 17].map(|k| u16::from(b[k])),
+            weights: [18, 19, 20, 21].map(|k| f32::from(b[k]) / 255.0),
+        }
+    }
+
     pub(super) fn piece(&self) -> Piece {
         Piece::of(self.kind)
+    }
+
+    /// Hang it on the four of these joints that count for most.
+    fn hang(&mut self, mut parts: [(Joint, f32); 5]) {
+        parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let sum: f32 = parts[..4].iter().map(|p| p.1).sum();
+        for k in 0..4 {
+            self.joints[k] = parts[k].0 as u16;
+            self.weights[k] = parts[k].1 / sum;
+        }
+    }
+
+    /// Under a cape the upper arm is thinner than it would be, where no one sees it, so that it does
+    /// not come through when it moves (`slimmer` in clothes.py).
+    fn slim(&mut self) {
+        let side = self.at.x.signum();
+        let root = Vec3::new(side * SHOULDER_X, SHOULDER_ROOT_Y, 0.0);
+        let down = Vec3::new(side * RAISED.sin(), -RAISED.cos(), 0.0);
+        let s = (self.at - root).dot(down);
+        let axis = root + s * down;
+        let hidden = smoothstep(0.0, 0.070, s) * (1.0 - smoothstep(0.190, 0.290, s));
+        self.at = axis + (self.at - axis) * (1.0 - 0.30 * hidden);
+    }
+
+    /// How the cloth of a skirt goes with the legs beneath it (`skirt_weights` in clothes.py).
+    fn swing(&mut self, long: bool) {
+        let Vec3 { x, y, .. } = self.at;
+        let t = ((BELT_Y - y) / (BELT_Y + 0.440)).clamp(0.0, 1.0);
+        let pushed = if long { 0.80 } else { 0.62 } * smoothstep(0.0, 0.85, t);
+        // The wearer's left is at -X.
+        let left = 1.0 - smoothstep(-0.095, 0.095, x);
+        let knee = HIP_Y + KNEE_Y;
+        let low = if long { 0.72 } else { 0.45 } * (1.0 - smoothstep(knee - 0.200, knee + 0.060, y));
+        self.hang([
+            (Joint::Skirt, 1.0 - pushed),
+            (Joint::LeftThigh, pushed * left * (1.0 - low)),
+            (Joint::RightThigh, pushed * (1.0 - left) * (1.0 - low)),
+            (Joint::LeftShin, pushed * left * low),
+            (Joint::RightShin, pushed * (1.0 - left) * low),
+        ]);
     }
 }
 
@@ -300,24 +449,94 @@ fn direction(b: &[u8]) -> Vec3 {
     Vec3::from([6, 7, 8].map(|k| f32::from(b[k] as i8))).normalize_or(Vec3::Y)
 }
 
+/// One way of dressing (`WORN` in clothes.py): a bit for each of the options, how long the skirt is
+/// beside the one that was modelled, and a bit for each thing that takes the other of its colours.
+#[derive(Debug, Clone, Copy)]
+struct Cut {
+    worn: u16,
+    length: f32,
+    swapped: u8,
+    long: bool,
+}
+
+impl Cut {
+    fn of(form: BodyForm) -> Self {
+        let row = (form.class * 2 + usize::from(form.male)) * CUTS + form.cut;
+        let b = &PACK[at_block(BLOCKS) + 4 * row..][..4];
+        Self {
+            worn: u16::from_le_bytes([b[0], b[1]]),
+            length: f32::from(b[2]) / 100.0,
+            swapped: b[3],
+            long: form.is_long(),
+        }
+    }
+
+    fn wears(self, option: usize) -> bool {
+        self.worn >> option & 1 != 0
+    }
+
+    /// A vertex of one of the options, as this cut has it.
+    fn sew(self, option: usize, mut v: Vertex) -> Vertex {
+        let swaps = |what: u8| self.swapped >> what & 1 != 0;
+        let other = match option {
+            SLEEVES | OTHERS => swaps(0) && matches!(v.piece(), Piece::LeftArm | Piece::RightArm),
+            ALWAYS => swaps(1) && v.piece() == Piece::Skirt,
+            CAPE => swaps(2),
+            COLLAR => swaps(3),
+            _ => false,
+        };
+        if other {
+            let region = match v.kind & 7 {
+                DYE_A => DYE_B,
+                DYE_B => DYE_A,
+                _ if option == COLLAR => DYE_B,
+                as_painted => as_painted,
+            };
+            v.kind = v.kind & !7 | region;
+        }
+        if matches!(option, SLEEVES | OTHERS)
+            && self.wears(CAPE)
+            && matches!(v.piece(), Piece::LeftArm | Piece::RightArm)
+        {
+            v.slim();
+        }
+        if matches!(option, ALWAYS | APRON) && v.piece() == Piece::Skirt && v.at.y < BELT_Y {
+            v.at.y = BELT_Y + (v.at.y - BELT_Y) * self.length;
+            v.normal = (v.normal / Vec3::new(1.0, self.length, 1.0)).normalize_or(Vec3::Y);
+            v.swing(self.long);
+        }
+        v
+    }
+}
+
 /// The vertices and triangles of a body, cut for whoever wears it.
 pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
     const STRIDE: usize = 22;
+    const HEAD: usize = 8 + 2 * OPTIONS;
     let at = at_block(form.block());
     let (count, indices) = (word(at), word(at + 4));
-    let points = &PACK[at + 8..][..count * STRIDE];
-    let mut vertices: Vec<_> = points
-        .chunks_exact(STRIDE)
-        .map(|b| Vertex {
-            at: point(b),
-            normal: direction(b),
-            kind: b[9],
-            uv: Vec2::from([10, 12].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0)),
-            joints: [14, 15, 16, 17].map(|k| u16::from(b[k])),
-            weights: [18, 19, 20, 21].map(|k| f32::from(b[k]) / 255.0),
-        })
-        .collect();
-    let mut triangles = corners(&PACK[at + 8 + count * STRIDE..][..indices * 2]);
+    let of_each = corners(&PACK[at + 8..][..2 * OPTIONS]);
+    let points = &PACK[at + HEAD..][..count * STRIDE];
+    let everything = corners(&PACK[at + HEAD + count * STRIDE..][..indices * 2]);
+    let cut = Cut::of(form);
+    let mut vertices = Vec::with_capacity(count);
+    let mut triangles = Vec::with_capacity(indices);
+    let mut place = vec![u16::MAX; count];
+    let mut rest = &everything[..];
+    for (option, &triangles_of_it) in of_each.iter().enumerate() {
+        let (mine, others) = rest.split_at(3 * usize::from(triangles_of_it));
+        rest = others;
+        if !cut.wears(option) {
+            continue;
+        }
+        for k in mine.iter().map(|&k| usize::from(k)) {
+            if place[k] == u16::MAX {
+                place[k] = vertices.len() as u16;
+                vertices.push(cut.sew(option, Vertex::read(&points[k * STRIDE..][..STRIDE])));
+            }
+            triangles.push(place[k]);
+        }
+    }
     if matches!(form.tailoring, Tailoring::Seated | Tailoring::Peg) {
         let hem = vertices
             .iter()
@@ -340,7 +559,6 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
 /// Lay the cloth below the belt on the legs, as `seat` in clothes.py does. An apron lies on the
 /// skirt, and on the thighs where that ends.
 fn sit(v: &mut Vertex, hem: f32) {
-    const BELT: f32 = 0.045;
     if v.piece() != Piece::Skirt {
         return;
     }
@@ -354,27 +572,21 @@ fn sit(v: &mut Vertex, hem: f32) {
     let press = |v: f32, edge: f32, give: f32| {
         v.signum() * (v.abs().min(edge) + give * (v.abs() - edge).max(0.0))
     };
-    let down = 1.0 - smoothstep(BELT - 0.120, BELT, y);
+    let down = 1.0 - smoothstep(BELT_Y - 0.120, BELT_Y, y);
     v.at.z += (press(v.at.z, deep, 0.12) - v.at.z) * down;
     v.at.x += (press(v.at.x, 0.180, 0.3) - v.at.x) * down;
-    let cloth = 1.0 - smoothstep(BELT - 0.090, BELT - 0.005, y);
+    let cloth = 1.0 - smoothstep(BELT_Y - 0.090, BELT_Y - 0.005, y);
     // The wearer's left is at -X.
     let left = 1.0 - smoothstep(-0.095, 0.095, v.at.x);
     let knee = HIP_Y + KNEE_Y;
     let low = 1.0 - smoothstep(knee - 0.060, knee + 0.060, y);
-    let mut parts = [
+    v.hang([
         (Joint::Skirt, 1.0 - cloth),
         (Joint::LeftThigh, cloth * left * (1.0 - low)),
         (Joint::RightThigh, cloth * (1.0 - left) * (1.0 - low)),
         (Joint::LeftShin, cloth * left * low),
         (Joint::RightShin, cloth * (1.0 - left) * low),
-    ];
-    parts.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let sum: f32 = parts[..4].iter().map(|p| p.1).sum();
-    for k in 0..4 {
-        v.joints[k] = parts[k].0 as u16;
-        v.weights[k] = parts[k].1 / sum;
-    }
+    ]);
 }
 
 /// The joints a body hangs on, in the order of `JOINTS` in clothes.py.
@@ -473,7 +685,7 @@ fn dress_mesh(form: BodyForm) -> Mesh {
             Mesh::ATTRIBUTE_UV_0,
             vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
         )
-        // Which dye: none, the coat's, the legs' or the skin's.
+        // Which dye: none, the coat's, the legs', the skin's or the linen's.
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_UV_1,
             vertices.iter().map(|v| [f32::from(v.kind & 7), 0.0]).collect::<Vec<_>>(),
@@ -532,7 +744,7 @@ pub(super) fn busy_hand(doing: Doing, side: BodySide) -> Mesh {
 /// A hand with its fingers, and the shade between them as vertex colours. The back of it looks
 /// along +Z, and the thumb stands on the outside.
 fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
-    const STRIDE: usize = 14;
+    const STRIDE: usize = 18;
     let at = at_block(SHAPES * BODIES + shape * 2 + usize::from(side == BodySide::Right));
     let (count, indices) = (word(at), word(at + 4));
     let points = &PACK[at + 8..][..count * STRIDE];
@@ -553,7 +765,12 @@ fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
             Mesh::ATTRIBUTE_NORMAL,
             each.clone().map(|b| direction(b).to_array()).collect::<Vec<_>>(),
         )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0_f32; 2]; count])
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_UV_0,
+            each.clone()
+                .map(|b| [14, 16].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0))
+                .collect::<Vec<_>>(),
+        )
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_COLOR,
             each.map(|b| [10, 11, 12, 13].map(|k| f32::from(b[k]) / 127.0))
@@ -569,6 +786,8 @@ fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
 pub(super) struct Figures {
     meshes: Vec<Handle<Mesh>>,
     materials: Vec<Handle<ClothesMaterial>>,
+    /// Cloth and iron, for the hats.
+    hats: [Handle<ClothesMaterial>; 2],
     bind: Handle<SkinnedMeshInverseBindposes>,
     /// Near and further off, left and right.
     pub(super) hands: [[Handle<Mesh>; 2]; 2],
@@ -583,31 +802,52 @@ impl Figures {
         poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
     ) -> Self {
         assert_eq!(&PACK[..MAGIC.len()], MAGIC, "assets/figures/bodies.bin: git lfs pull?");
-        assert_eq!(word(MAGIC.len()), BLOCKS);
+        // The last block is the list of cuts.
+        assert_eq!(word(MAGIC.len()), BLOCKS + 1);
         const CLASSES: [&str; 7] = [
             "cleric", "merchant", "craftsman", "laborer", "watch", "notable", "poor",
         ];
         const DETAILS: [heads::Detail; 3] =
             [heads::Detail::Near, heads::Detail::Mid, heads::Detail::Far];
         let mut bodies = Vec::new();
+        // In the order of `BodyForm::garment`.
         for tailoring in Tailoring::ALL {
-            for class in 0..CLASSES.len() {
-                for male in [false, true] {
-                    for detail in DETAILS {
-                        bodies.push(meshes.add(dress_mesh(BodyForm {
-                            class,
-                            male,
-                            tailoring,
-                            detail,
-                        })));
+            for cut in 0..tailoring.cuts() {
+                for class in 0..CLASSES.len() {
+                    for male in [false, true] {
+                        for detail in DETAILS {
+                            bodies.push(meshes.add(dress_mesh(BodyForm {
+                                class,
+                                male,
+                                tailoring,
+                                cut,
+                                detail,
+                            })));
+                        }
                     }
                 }
             }
         }
-        let materials = clothes.map_or_else(
-            || vec![Handle::default(); CLASSES.len() * 2],
+        let (materials, hats) = clothes.map_or_else(
+            || (vec![Handle::default(); CLASSES.len() * 2], default()),
             |mut clothes| {
-                CLASSES
+                let picture =
+                    load_figure_texture(assets, "textures/npc/hats.ktx2".into(), ImageAddressMode::ClampToEdge);
+                // Hats are open below, so both sides are drawn.
+                let hats = [(0.90, 0.0), (0.52, 0.32)].map(|(roughness, metallic)| {
+                    clothes.add(ExtendedMaterial {
+                        base: StandardMaterial {
+                            base_color_texture: Some(picture.clone()),
+                            perceptual_roughness: roughness,
+                            metallic,
+                            double_sided: true,
+                            cull_mode: None,
+                            ..default()
+                        },
+                        extension: Dyed::default(),
+                    })
+                });
+                let materials = CLASSES
                     .iter()
                     .flat_map(|class| ["f", "m"].map(|build| (class, build)))
                     .map(|(class, build)| {
@@ -625,7 +865,8 @@ impl Figures {
                             extension: Dyed::default(),
                         })
                     })
-                    .collect()
+                    .collect();
+                (materials, hats)
             },
         );
         let bind = poses.map_or_else(Handle::default, |mut poses| {
@@ -635,6 +876,7 @@ impl Figures {
         Self {
             meshes: bodies,
             materials,
+            hats,
             bind,
             hands: [false, true].map(|far| {
                 [BodySide::Left, BodySide::Right].map(|side| meshes.add(hand_mesh(side, far)))
@@ -643,12 +885,16 @@ impl Figures {
     }
 
     pub(super) fn mesh(&self, form: BodyForm) -> Handle<Mesh> {
-        self.meshes[form.tailoring as usize * BODIES + form.block() % BODIES].clone()
+        self.meshes[form.garment()].clone()
     }
 
     pub(super) fn material(&self, appearance: &AppearanceSnapshot) -> Handle<ClothesMaterial> {
         let male = appearance.build == Build::Male;
         self.materials[class_index(appearance.outfit) * 2 + usize::from(male)].clone()
+    }
+
+    pub(super) fn hat_material(&self, hat: heads::Hat) -> Handle<ClothesMaterial> {
+        self.hats[usize::from(hat == heads::Hat::Kettle)].clone()
     }
 
     /// Everything the clothed body itself needs, on an entity right under the root.
@@ -682,26 +928,21 @@ impl Figures {
 /// Which point of a clothed back meets a wall when the body leans on it: height over the waist
 /// and depth, for each shape, class and build. Whatever lies furthest back once the chest is tipped.
 pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
-    static BACKS: LazyLock<Vec<Vec<Vec2>>> = LazyLock::new(|| {
-        [Tailoring::Plain, Tailoring::Child, Tailoring::Stout]
-            .into_iter()
-            .flat_map(|tailoring| (0..14).map(move |k| (tailoring, k)))
-            .map(|(tailoring, k)| {
-                let (vertices, _) = tailor(BodyForm {
-                    class: k / 2,
-                    male: k % 2 == 1,
-                    tailoring,
-                    detail: heads::Detail::Near,
-                });
-                vertices
-                    .iter()
-                    .filter(|v| v.at.z > 0.05 && v.share(Joint::Torso) > 0.98)
-                    .map(|v| Vec2::new(v.at.y - TORSO_JOINT_Y, v.at.z))
-                    .collect()
-            })
+    /// One for each cut of each tailoring, class and build.
+    static BACKS: [OnceLock<Vec<Vec2>>; (CUTS + 1 + 1 + 2 * FEW) * BODIES / 3] =
+        [const { OnceLock::new() }; (CUTS + 1 + 1 + 2 * FEW) * BODIES / 3];
+    let form = BodyForm {
+        detail: heads::Detail::Near,
+        ..BodyForm::of(appearance, Tailoring::of(appearance))
+    };
+    let back = BACKS[form.garment() / 3].get_or_init(|| {
+        let (vertices, _) = tailor(form);
+        vertices
+            .iter()
+            .filter(|v| v.at.z > 0.05 && v.share(Joint::Torso) > 0.90)
+            .map(|v| Vec2::new(v.at.y - TORSO_JOINT_Y, v.at.z))
             .collect()
     });
-    let form = BodyForm::of(appearance, Tailoring::of(appearance));
     let chest = rest_pose(&figure_scales(appearance), 1.0).torso.scale;
     let (sin, cos) = pitch.sin_cos();
     let depth = |p: &Vec2| p.x * chest.y * sin + p.y * chest.z * cos;
@@ -712,7 +953,7 @@ pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
         Some(heads::Hat::Wrapped) => &LINEN,
         _ => &[],
     };
-    *BACKS[(form.tailoring.shape() * 7 + form.class) * 2 + usize::from(form.male)]
+    *back
         .iter()
         .chain(linen)
         .max_by(|a, b| depth(a).total_cmp(&depth(b)))

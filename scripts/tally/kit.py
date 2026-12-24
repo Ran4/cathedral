@@ -573,6 +573,7 @@ class Mason:
         k = self.k
         m = m or k.cut
         turn = np.linspace(pi, 0, n + 1)
+        self.mortar(m, s, arch, r, d, turn, np.asarray(base, float) * 0.34, uneven, legs, back)
         parts = [([arch.at(a, r[0]), arch.at(a, r[1]), arch.at(b, r[1]), arch.at(b, r[0])], None) for a, b in zip(turn, turn[1:])]
         for e in (0, 1):
             for y0, y1 in zip(spread_down(legs), spread_down(legs)[1:]):
@@ -599,6 +600,30 @@ class Mason:
                     # The next stone stands against this side.
                     continue
                 m.face([s.at(*a, d[0]), s.at(*b, d[0]), s.at(*b, out - c), s.at(*a, out - c)], s.way(way[0], way[1], 0), [(0, 0), (long, 0), (long, d[0] - out), (0, d[0] - out)])
+
+    def mortar(self, m, s, arch, r, d, turn, base, uneven, legs, back):
+        """What lies in the joints of a ring, 3 cm in. The wall behind the stones is hollow, and
+        without it the sky is seen through them."""
+        m.brush, m.shift = base, np.zeros(2)
+        if len(turn) > 30:
+            # The stones of the great arches are short. Every other joint is enough to follow them.
+            turn = [*turn[:-1:2], turn[-1]]
+        into, out = r[0] + 0.03, r[1] - 0.03
+        front, rear = d[1] - uneven - 0.03, d[0] + (0.03 if back else 0.0)
+        line = [(arch.at(t, into), arch.at(t, out)) for t in turn]
+        lines = [line]
+        if legs:
+            for a, b in (line[0], line[-1]):
+                lines.append([((a[0], arch.y - y), (b[0], arch.y - y)) for y in spread_down(legs)])
+        for line in lines:
+            for (a, b), (c, e) in zip(line, line[1:]):
+                mid = (np.array(a) + b + c + e) / 4
+                m.quad(s.at(*a, front), s.at(*b, front), s.at(*e, front), s.at(*c, front), normal=s.out)
+                if back:
+                    m.quad(s.at(*a, rear), s.at(*b, rear), s.at(*e, rear), s.at(*c, rear), normal=-s.out)
+                # Outside it the wall goes on, but its inner side is seen from below.
+                way = (np.array(a) + c) / 2 - mid
+                m.quad(s.at(*a, rear), s.at(*c, rear), s.at(*c, front), s.at(*a, front), normal=s.way(way[0], way[1], 0))
 
     def barrel(self, m, s, arch, d, n=24, grow=0.0, base=(1, 1, 1), seed=8, step=0.9):
         """The underside of an arch, from `d[0]` to `d[1]`."""

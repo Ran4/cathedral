@@ -32,6 +32,7 @@ while ARGS:
     else:
         NAMES.append(word)
 OUT = Path(NAMES.pop(0))
+ON_CUT = any(name.startswith("cut-") for name in NAMES)
 OUT.mkdir(parents=True, exist_ok=True)
 PLACE = (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
@@ -56,6 +57,12 @@ VIEWS = {
     "lofts": ((-222.0, 52.0), (128.0, 22.0), 70),
     "corner": ((-226.0, 95.0), (-30.0, 12.0), 65),
     "over": ((-200.0, 30.0), (165.0, -18.0), 60, 34.0),
+    # The rest of the Cut.
+    "cut-lore": ((-215.5, -166.0), (180.0, 7.0), 50),
+    "cut-back": ((-212.0, -4.0), (0.0, 6.0), 50),
+    "cut-bank": ((-206.0, -132.0), (163.0, 15.0), 65),
+    "cut-mid": ((-216.0, -78.0), (20.0, 14.0), 65),
+    "cut-shop": ((-210.5, -139.5), (-118.0, 9.0), 65),
 }
 
 for old in list(bpy.data.objects):
@@ -235,6 +242,25 @@ for _ in range(batches):
     mesh(name, p, n, uv, c, i, own[name])
 
 
+fronts = ROOT / "assets/places/the_cut.bin"
+if ON_CUT and fronts.exists():
+    data, at = fronts.read_bytes(), 12
+    for _ in range(unpack_from("<I", data, 8)[0]):
+        house_id = take("S16", 1)[0].decode()
+        cities, parts = take("<u4", 2)
+        for _ in range(parts):
+            name = take("S8", 1)[0].decode()
+            count, corners = take("<u4", 2)
+            p = take("<f4", count, 3).copy()
+            n = take("i1", count, 4)[:, :3] / 127
+            take("i1", count, 4)
+            uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
+            i = take("<u4", corners // 3, 3)
+            if cities & (1 if grid is None else 2):
+                p += np.float32((0, 0.0 if grid is None else float(LIFTS[house_id]) - BASE, -PLACE[1]))
+                mesh(house_id, p, n, uv, c, i, own[name])
+
+
 def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
     """A piece of level or climbing ground, by the plan."""
     X, Z = np.meshgrid(xs, zs, indexing="ij")
@@ -254,9 +280,9 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
-sheet("soil", line(-290, -140), line(-60, 330), -0.03, city["yard_ground"])
+sheet("soil", line(-290, -140), line(-260, 330), -0.03, city["yard_ground"])
 polygon("square", next(s["polygon"] for s in plan["sites"] if s["id"] == "tallage"), 0.012, city["paving"])
-for z0 in np.arange(-60, 325, 5.0):
+for z0 in np.arange(-260, 325, 5.0):
     polygon("cut", [(-218.5, z0), (-208.5, z0), (-208.5, z0 + 5), (-218.5, z0 + 5)], 0.024, city["yard_ground"], tint=(1.5, 1.45, 1.35))
 
 
@@ -309,7 +335,7 @@ for x, way, runs in ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1, [(53.5, 66.8), (8
 
 def house(b):
     q = np.array(b["polygon"]) - PLACE
-    if b["id"] in ("named_lanthorn", "named_tally_bridge") or np.abs(q.mean(0) - (0, -10)).max() > 170:
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
     area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
@@ -350,6 +376,7 @@ for b in plan["buildings"]:
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
 for x, z in ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
+             *(((-216.0, -140.0), (-211.5, -120.0), (-214.0, -96.0), (-205.0, -112.0), (-203.8, -84.0), (-214.5, -60.0), (-222.0, -128.0)) if ON_CUT else ()),
              (-226.0, 71.0), (-227.4, 74.5), (-231.1, 59.6), (-231.1, 61.6), (-205.0, 47.0), (-217.6, 52.5), (-212.0, 101.0), (-216.4, 110.0)):
     y = float(ground(x, z)) - BASE
     for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):

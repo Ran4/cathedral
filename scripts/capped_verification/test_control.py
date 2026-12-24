@@ -125,6 +125,13 @@ class ControlTests(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):
                     control.fcntl.flock(other, control.fcntl.LOCK_EX | control.fcntl.LOCK_NB)
 
+    def test_idle_queue_passes_over_the_folder_of_a_sandbox(self):
+        for state in ('pending', 'staging', 'claimed'):
+            (self.queue / state / '.claude/.cc-writes').mkdir(parents=True)
+        with control.idle_queue():
+            pass
+        self.assertTrue((self.queue / 'pending/.claude').is_dir())
+
     def test_stop_marker_is_never_removed(self):
         (self.queue / 'STOP').write_text('preserve')
         with patch.object(control, 'require_installed'), patch.object(control, 'show', return_value=INACTIVE):

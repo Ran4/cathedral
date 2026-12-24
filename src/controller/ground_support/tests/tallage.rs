@@ -25,8 +25,10 @@ fn court_full_footprint_and_the_legacy_parallel_boundary() {
         .unwrap();
     near(s.body_y - expansion().y, 0.525, 0.000001);
     let room = headroom(&scene, centre(q, s.body_y)).unwrap();
-    near(room + expansion().y, 2.60, 0.000002);
-    near(room - s.body_y, 0.271, 0.000002);
+    // The lowest roof over the body is that before the foot of the stair, a tread's depth out.
+    let roof = crate::city::tallage::court_stair_roof_y(26.16_f32 - 0.28);
+    near(room + expansion().y, roof, 0.000002);
+    near(room - s.body_y, roof - 0.525 - 2. * expansion().y, 0.000002);
     let centre_top = f
         .world
         .boxes

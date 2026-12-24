@@ -48,6 +48,7 @@ def build(k):
     roof(k, wood)
     tower(k, mason, wood)
     lofts(k, mason, wood)
+    passage(k, mason)
 
 
 def arches(k, mason):
@@ -368,6 +369,16 @@ def hall(k, mason, wood, walls):
         k.plain(k.cloth, s.frame(11.55 + 0.45 * i, 1.45, 0.075), (-0.17, 0.17), (0, 0.3 + 0.12 * (i % 2) + 0.2), (0, 0.004), vec(0.72, 0.66, 0.52), spread=0.12)
 
 
+def passage(k, mason):
+    """The arches of the passage as the hall sees them. They close what is open between the vault and
+    the wall over it."""
+    keep, k.r = k.r, np.random.default_rng(1259)
+    arch = Arch((PASSAGE + TOLL) / 2, 2.55, (TOLL - PASSAGE) / 2, 1.0)
+    for z, way in zip(HALL, (1, -1)):
+        mason.ring(Side((0, 0, z), (1, 0, 0), (0, 0, way)), arch, (0.0, 0.34), (-0.14, 0.045), 13, CUT * 0.8)
+    k.r = keep
+
+
 def lantern(k, at, top):
     k.pole(at + UP * 0.2, vec(at[0], top, at[2]), 0.012, (1.2, 1.1, 1.0), k.iron, 5, 1.0, ends=False)
     f = Frame(at[0], at[2], 0, at[1])
@@ -394,9 +405,9 @@ def water_door(k, mason, s):
     awning(k, s, 8.9, 14.0, 4.25, 2.72, 1.9)
 
 
-def awning(k, s, u0, u1, top, low, out, base=RED):
+def awning(k, s, u0, u1, top, low, out, base=RED, foot=3.0):
     for u in (u0 + 0.1, (u0 + u1) / 2, u1 - 0.1):
-        k.pole(s.at(u, 3.0, 0.02), s.at(u, low - 0.06, out - 0.04), 0.035, OLD, n=6)
+        k.pole(s.at(u, foot, 0.02), s.at(u, low - 0.06, out - 0.04), 0.035, OLD, n=6)
     k.pole(s.at(u0 - 0.15, low, out), s.at(u1 + 0.15, low, out), 0.04, OLD, n=6)
     us, ts = np.linspace(u0, u1, 11), np.linspace(0, 1, 6)
     grid = np.array([[s.at(u, top + (low + 0.03 - top) * t - 0.16 * sin(pi * t) * (0.6 + 0.4 * sin(i * 1.9)) - (0.05 * abs(sin(i * 1.57)) if t == 1 else 0), 0.03 + (out - 0.02) * t) for t in ts] for i, u in enumerate(us)])
