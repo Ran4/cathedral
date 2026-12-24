@@ -22,6 +22,8 @@ ARCH = arch(HALF, SPRING, RISE, 18)
 # Where the low wall is open, between the bents of the stair at Z -171.40 and -167.72.
 GATE = (-171.26, -167.86)
 BENTS = (-171.40, -167.72)
+# The table with baskets.
+TABLE = (35.15, 35.49, -172.30, -169.95)
 WALL = np.array(RUBBLE) * 0.92
 FLAG = np.array((0.62, 0.55, 0.47))
 LIME = np.array((1.16, 1.00, 0.96))
@@ -416,20 +418,31 @@ def goods(k):
     basket(k, 35.65, -171.1, 0.29, 0.36)
     oak = np.array(OAK) * 0.72 * INDOORS
     crate(k, Frame(35.55, -172.65), (-0.35, 0.35), (0.0, 0.64), (-0.25, 0.25), oak * 1.2)
-    # A bench along the low wall, with what was not sold.
-    f = Frame(39.77, -173.7, 0)
-    k.beam(f.at(0, 0.45, -1.7), f.at(0, 0.45, 1.7), 0.31, 0.055, oak * 1.1, chip=0.012, cut=1.2)
-    for z in (-1.45, 0.0, 1.45):
-        k.plain(k.oak, f, (-0.13, 0.13), (0.03, 0.425), (z - 0.035, z + 0.035), oak * 0.8, skip="ud")
-    basket(k, 39.77, -174.7, 0.15, 0.24, y=0.478, full=(0.34, 0.42, 0.52), stakes=14)
-    basket(k, 39.77, -173.75, 0.15, 0.20, y=0.478, full=(0.9, 0.78, 0.55), stakes=14)
-    basket(k, 39.77, -172.75, 0.14, 0.26, y=0.478, stakes=14)
-    k.solids.append(([vec(39.61, -175.4), vec(39.95, -175.4), vec(39.95, -172.0), vec(39.61, -172.0)], 0.0, 0.48))
+    # A table along the wall with the papers, no deeper than the strip where nobody walks. Whoever waits for the rain
+    # keeps away from the baskets and the crate, and those stand before it.
+    x0, x1, z0, z1 = TABLE
+    f = Frame((x0 + x1) / 2, (z0 + z1) / 2, 0)
+    half = (z1 - z0) / 2
+    for n, x in enumerate((-0.088, 0.088)):
+        k.beam(f.at(x, 0.742, -half + 0.02 * n), f.at(x + 0.002, 0.745, half - 0.03 * n), 0.166, 0.045, oak * (1.25, 1.05)[n], chip=0.010, cut=1.2)
+    k.plain(k.oak, f, (-0.02, 0.02), (0.60, 0.655), (-0.75, 0.66), oak * 0.8)
+    for z in (-0.72, 0.56):
+        k.plain(k.oak, f, (-0.150, 0.150), (0.655, 0.718), (z - 0.035, z + 0.035), oak * 0.9)
+        for s in (-1, 1):
+            k.beam(f.at(s * 0.155, 0.04, z), f.at(s * 0.05, 0.66, z), 0.055, 0.055, oak * k.r.uniform(0.8, 1.0), up=f.z, chip=0.006)
+        k.plain(k.oak, f, (-0.125, 0.125), (0.20, 0.245), (z - 0.018, z + 0.018), oak * 0.75)
+    for z, r, high, full, cloth in ((-0.96, 0.150, 0.21, (0.72, 0.60, 0.42), None), (-0.56, 0.140, 0.17, (0.34, 0.42, 0.52), (0.30, 0.33, 0.40)),
+                                    (-0.14, 0.150, 0.24, None, None), (0.52, 0.150, 0.19, (0.90, 0.78, 0.55), None), (0.93, 0.135, 0.22, (0.50, 0.34, 0.24), None)):
+        basket(k, f.o[0], f.o[2] + z, r, high, y=0.768, full=full, stakes=14, cloth=cloth)
+    # Folded cloth between them.
+    for n in range(3):
+        k.plain(k.paper, f, (-0.12, 0.13 - 0.01 * n), (0.768 + 0.028 * n, 0.794 + 0.028 * n), (0.09 + 0.01 * n, 0.31), ((0.34, 0.24, 0.20), (0.56, 0.49, 0.38), (0.27, 0.31, 0.37))[n])
+    k.solids.append(([vec(x0, z0), vec(x1, z0), vec(x1, z1), vec(x0, z1)], 0.0, 0.77))
     # Planks and poles that lean in the corner by the tower.
     for i in range(7):
         x = 38.55 + 0.17 * i + k.r.uniform(-0.03, 0.03)
-        k.beam(vec(x, 0.03, -176.25 + 0.02 * (i % 2)), vec(x + k.r.uniform(-0.12, 0.12), k.r.uniform(1.9, 2.75), -176.46), 0.15, 0.035, oak * k.r.uniform(0.7, 1.25), up=vec(0, 0, 1), chip=0.006)
-    k.solids.append(([vec(38.45, -176.5), vec(39.75, -176.5), vec(39.75, -176.22), vec(38.45, -176.22)], 0.0, 2.3))
+        k.beam(vec(x, 0.03, -176.31 + 0.02 * (i % 2)), vec(x + k.r.uniform(-0.12, 0.12), k.r.uniform(1.9, 2.75), -176.46), 0.15, 0.035, oak * k.r.uniform(0.7, 1.25), up=vec(0, 0, 1), chip=0.006)
+    k.solids.append(([vec(38.45, -176.5), vec(39.75, -176.5), vec(39.75, -176.27), vec(38.45, -176.27)], 0.0, 2.3))
     # Rope on a peg, by the crate.
     for j in range(4):
         r = 0.17 + 0.012 * j
@@ -445,7 +458,7 @@ def goods(k):
     k.rope([vec(40.76, 1.84, z + 0.35), vec(40.735, 1.86, z - 0.55)], 0.011, slack=0.16, parts=9)
     k.rope([vec(40.76, 1.66, z + 0.36), vec(40.72, 1.05, z + 0.42)], 0.011)
     straw(k, (35.2, 36.3), (-173.4, -169.5), 60)
-    straw(k, (39.2, 39.9), (-175.6, -171.9), 40)
+    straw(k, (39.2, 39.9), (-175.6, -171.9), 25)
     straw(k, (35.2, 39.8), (-176.4, -175.6), 40)
 
 

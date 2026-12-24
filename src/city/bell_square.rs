@@ -3,8 +3,12 @@
 //! the edicts are posted, and the galleries on the houses.
 //!
 //! `scripts/bellstand` makes the form after `the_bellstand_001.png` and packs it with its
-//! solids. The bell in it is `scold`'s, and the porch and the stairs on its north side are
-//! `walking_levels`'. The square is level in both cities, and all of it is as high as the tower.
+//! solids. The bell in it is `scold`'s, and the stairs on its north side are `walking_levels`'.
+//! The square is level in both cities, and all of it is as high as the tower.
+//!
+//! Under those stairs is Bellfoot Passage, after `bellfoot_passage_001.png`. It has an arch to the
+//! square, and the low wall on its other side is open between two posts. Whoever plays goes through
+//! both. The streets were baked with two whole walls, so townspeople do not until the next bake.
 //!
 //! The plan has one great block for the tower, and the streets were baked round that. The tower
 //! is a narrow one in its north-west corner now, and nothing of it is outside the block lower
@@ -57,6 +61,28 @@ const CHIMNEYS: [Vec3; 3] = [
 ];
 /// The lanterns that light something: on the platform, and under the arch.
 const LAMPS: [Vec3; 2] = [vec3(21.5, 4.2, -164.95), vec3(31.235, 5.2, -206.78)];
+/// The lights of the porch at its foot, which burn day and night: how bright, and how far they reach.
+/// Their lanterns are in the pack, by `scripts/bellstand/porch.py`.
+pub(super) const PORCH_LAMPS: [(Vec3, &str, f32, f32); 3] = [
+    (
+        vec3(36.825, 2.2, -166.8),
+        "Bellfoot passage lantern",
+        22_000.0,
+        12.0,
+    ),
+    (
+        vec3(36.825, 2.2, -172.2),
+        "Bellfoot passage lantern",
+        22_000.0,
+        12.0,
+    ),
+    (
+        vec3(35.73, 2.71, -164.7),
+        "Bellfoot mouth lantern",
+        18_000.0,
+        10.0,
+    ),
+];
 /// Small things are gone where the haze has them.
 const FAR_M: std::ops::Range<f32> = 150.0..180.0;
 

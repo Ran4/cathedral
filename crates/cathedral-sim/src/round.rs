@@ -8729,7 +8729,7 @@ fn decide_with_clock(
         && !resident
         && !escorting
         && let Some(home) = hangman::lodging(id, person, time)
-            .map(|leg| leg.at)
+            .map(|_| hangman::BED)
             .or(person.home)
     {
         if position.distance(home) > HOME_ARRIVE_RADIUS_M {
@@ -9399,7 +9399,7 @@ fn apply_decision(
                 || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
-                || hangman::local_walk(id, &round.people[id], target)
+                || hangman::local_walk(id, target)
             {
                 route_path_to_point(nav, id, position, target)
             } else {

@@ -30,6 +30,20 @@ const BURDEN_M: f32 = 2.5;
 /// The platform of the crier in the plan.
 const BOARDS: [f32; 4] = [10.3, -171.0, 23.3, -163.0];
 
+/// Bellfoot Passage, and its two walls as the streets were baked round them.
+const PORCH: [f32; 4] = [34.45, -176.5, 40.65, -163.5];
+const WALLS: [[f32; 4]; 2] = [
+    [34.45, -176.5, 35.15, -163.5],
+    [39.95, -176.5, 40.65, -163.5],
+];
+/// From where to where along Z each of them is open: the arch to the square, and the gate.
+const OPENINGS: [[f32; 2]; 2] = [[-169.1, -164.9], [-171.26, -167.86]];
+/// The table and the planks in there. They stand where the walls keep everybody away.
+const ASIDE: [[f32; 4]; 2] = [
+    [35.15, -172.3, 35.49, -169.95],
+    [38.45, -176.5, 39.75, -176.27],
+];
+
 fn streets() -> [(&'static str, NavData); 2] {
     let level = NavData::from_parts(
         include_str!("../../../assets/world/navigation.json"),
@@ -72,6 +86,54 @@ fn on_the_platform(ring: &[[f32; 2]]) -> bool {
         (x0 - 0.01..=x1 + 0.01).contains(&x) && (z0 - 0.01..=z1 + 0.01).contains(&z)
     };
     ring.iter().all(within)
+}
+
+/// Is all of a solid on this plan?
+fn on(ring: &[[f32; 2]], [x0, z0, x1, z1]: [f32; 4]) -> bool {
+    let within = |&[x, z]: &[f32; 2]| {
+        (x0 - 0.002..=x1 + 0.002).contains(&x) && (z0 - 0.002..=z1 + 0.002).contains(&z)
+    };
+    ring.iter().all(within)
+}
+
+/// The solids of Bellfoot Passage without its stairs, which are not in the pack.
+pub(in crate::city) fn porch() -> Vec<Solid> {
+    let mut solids = solids();
+    solids.retain(|solid| solid.low < 4.0 && on(&solid.ring, PORCH));
+    solids
+}
+
+fn by_the_walls(solid: &Solid) -> bool {
+    let mut plans = WALLS.iter().chain(&ASIDE);
+    plans.any(|plan| on(&solid.ring, *plan))
+}
+
+fn meets_a_body(solid: &Solid) -> bool {
+    solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
+}
+
+/// The solids of the level city as they were baked, with the two whole walls of the porch where they
+/// were in the list and without what is there now, once each. When the streets are baked anew the
+/// file has the openings, and nothing is changed.
+pub(in crate::city) fn before_the_arch(mut built: Footprints, baked: &Footprints) -> Footprints {
+    let old = |wall: [f32; 4]| {
+        let whole = boxed(wall, 0.0, 1.0).ring;
+        baked.iter().position(|ring| {
+            let mut corners = ring.iter().zip(&whole);
+            ring.len() == 4 && corners.all(|(&a, &b)| Vec2::from(a).distance(b.into()) < 0.001)
+        })
+    };
+    let [Some(south), Some(north)] = WALLS.map(old) else {
+        return built;
+    };
+    for solid in porch().into_iter().filter(meets_a_body) {
+        let at = built.iter().position(|ring| *ring == solid.ring);
+        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
+    }
+    for at in [south, north] {
+        built.insert(at, baked[at].clone());
+    }
+    built
 }
 
 /// The solids of the level city as they were baked. What stands on the platform of the crier is
@@ -128,18 +190,20 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
         }
     }
     eprintln!("BELLSTAND faces={faces} shadows={shadows}");
-    assert!((40_000..90_000).contains(&faces), "{faces} faces");
+    // A third of them are the porch.
+    assert!((40_000..95_000).contains(&faces), "{faces} faces");
     assert!(shadows < 75_000, "{shadows} in the shadow map");
 }
 
-/// The streets were baked round the block of the plan and round the platform. Nothing that
-/// stops a body is anywhere else, so nobody has less room than before.
+/// The streets were baked round the block of the plan, the platform and the walls of the porch.
+/// Nothing that stops a body is anywhere else but what stands close by those walls, so nobody has
+/// less room than before.
 #[test]
 fn nothing_low_stands_outside_the_old_plan() {
     let block = block();
     let stray = |all: &[Solid]| -> Vec<[f32; 2]> {
         let low = all.iter().filter(|solid| solid.low < 2.5);
-        low.filter(|solid| !on_the_platform(&solid.ring))
+        low.filter(|solid| !on_the_platform(&solid.ring) && !by_the_walls(solid))
             .flat_map(|solid| solid.ring.clone())
             .filter(|&[x, z]| away(&block, vec2(x, z)) > 0.002)
             .collect()
@@ -150,6 +214,65 @@ fn nothing_low_stands_outside_the_old_plan() {
     // Control: a buttress one foot out in the street.
     all.push(boxed([33.5, -186.0, 34.0, -185.0], 0.0, 9.0));
     assert_eq!(stray(&all).len(), 2);
+}
+
+/// The walls of the porch are whole but for the arch and the gate, and people go upright through
+/// those.
+#[test]
+fn the_porch_is_open_at_the_arch_and_at_the_gate_only() {
+    let porch = porch();
+    for ([x0, z0, x1, z1], [from, to]) in WALLS.into_iter().zip(OPENINGS) {
+        let count = ((z1 - z0) / 0.1) as usize;
+        let mut open = 0;
+        for k in 0..count {
+            let z = z0 + (k as f32 + 0.43) * 0.1;
+            let lowest = |x: f32| {
+                let over = porch
+                    .iter()
+                    .filter(|s| point_in_polygon([x, z].into(), &s.ring));
+                over.map(|solid| solid.low).fold(f32::MAX, f32::min)
+            };
+            let way = (from..to).contains(&z);
+            for x in [x0 + 0.02, (x0 + x1) * 0.5, x1 - 0.02] {
+                assert_eq!(lowest(x) > 0.0, way, "{x} {z}");
+            }
+            // Out in the middle of an opening there is room for the head.
+            if (from + 0.9..to - 0.9).contains(&z) {
+                let head = lowest((x0 + x1) * 0.5);
+                assert!((HEAD_M..3.0).contains(&head), "{z}: {head}");
+                open += 1;
+            }
+        }
+        assert!(open > 10, "{open}");
+    }
+}
+
+/// The table and the planks are no nearer than the walls are to where people walk, in both cities.
+#[test]
+fn nobody_walks_into_what_stands_in_the_porch() {
+    let [x0, z0, x1, z1] = PORCH;
+    for (city, nav) in streets() {
+        let walked_into = |bodies: &[Solid]| {
+            let mut hits = 0;
+            for i in 0..((x1 - x0) / 0.05) as usize {
+                for j in 0..((z1 - z0) / 0.05) as usize {
+                    let at = vec2(x0, z0) + (vec2(i as f32, j as f32) + 0.47) * 0.05;
+                    hits += usize::from(
+                        nav.is_walkable(at.x.into(), at.y.into())
+                            && bodies.iter().any(|s| point_in_polygon(at, &s.ring)),
+                    );
+                }
+            }
+            hits
+        };
+        let mut bodies = porch();
+        bodies.retain(meets_a_body);
+        assert_eq!(walked_into(&bodies), 0, "{city}");
+        // Control: a table of the usual breadth.
+        let [x, from, _, to] = ASIDE[0];
+        bodies.push(boxed([x, from, x + 0.65, to], 0.0, 0.8));
+        assert!(walked_into(&bodies) > 100, "{city}");
+    }
 }
 
 /// Carts with their loads go under the arch by the road, and everybody else along the ways of

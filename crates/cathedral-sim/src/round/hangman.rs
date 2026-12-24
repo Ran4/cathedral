@@ -14,6 +14,11 @@ const PLACES: [Vec3; 2] = [
     Vec3::new(26.375, WALK_Y, -179.875),
 ];
 
+/// His bed, on the straw under the stair of the watch, against the low wall by the mouth of the porch
+/// (`scripts/bellstand/porch.py`). The street node of Bellfoot Passage lies before the arch to the
+/// square, where everybody goes through.
+pub const BED: Vec3 = Vec3::new(39.2, WALK_Y, -165.4);
+
 fn evening(leg: &RoundLeg, time: WorldTime) -> bool {
     time.office == Office::Lamplight
         && leg.from == Office::Lamplight
@@ -47,11 +52,8 @@ fn is_bed(leg: &RoundLeg) -> bool {
 
 /// Both short walks start on open paving. Joining the nearest street
 /// node on the way home would send him back through the counter.
-pub(super) fn local_walk(id: &ActorId, person: &Townsperson, to: Vec3) -> bool {
-    id.as_str() == GILE
-        && (to == pillory::ATTENDANT
-            || PLACES.contains(&to)
-            || person.legs.iter().any(|leg| leg.at == to && is_bed(leg)))
+pub(super) fn local_walk(id: &ActorId, to: Vec3) -> bool {
+    id.as_str() == GILE && (to == pillory::ATTENDANT || to == BED || PLACES.contains(&to))
 }
 
 /// Approach in the last half hour of the morning's work. A well

@@ -614,6 +614,50 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
     }
 }
 
+/// Bellfoot Passage has an arch to the square and a gate to the yard, by X and Z. Townspeople do
+/// not know them until the next bake, but whoever plays goes through.
+const OPENINGS: [[f64; 4]; 2] = [
+    [34.45, -169.1, 35.15, -164.9],
+    [39.95, -171.26, 40.65, -167.86],
+];
+
+/// Gile goes home under the stair of the watch, by streets that are open, and sleeps clear of both
+/// openings, of the walls and of whoever waits there for the rain to end.
+#[test]
+fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
+    let gile = ActorId::from_raw(hangman::GILE);
+    let bed = hangman::BED;
+    let off = |at: Vec3| {
+        let from = |[x0, z0, x1, z1]: [f64; 4]| {
+            Vec3::new(at.x.clamp(x0, x1), at.y, at.z.clamp(z0, z1)).distance(at)
+        };
+        OPENINGS.map(from).into_iter().fold(f64::INFINITY, f64::min)
+    };
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        assert!(hangman::local_walk(&gile, bed));
+        // From the square at Lamplight, and from the node where an old save has him asleep.
+        let node = nav.node_point(nav.place("Bellfoot Passage").unwrap().node);
+        for from in [Vec3::new(26.375, WALK_Y, -177.375), node] {
+            let path = route_path_to_point(&nav, &gile, from, bed).expect("a way to bed");
+            assert!(planar_close(*path.last().unwrap(), bed), "{path:?}");
+            let mut at = from;
+            for next in path {
+                assert!(nav.segment_walkable_exact(at, next), "{at:?} {next:?}");
+                at = next;
+            }
+        }
+        // The curfew sends whoever is not at home there.
+        assert!(node.distance(bed) > HOME_ARRIVE_RADIUS_M);
+        assert!(node.distance(bed) < ROUND_ARRIVE_RADIUS_M);
+        assert!(off(bed) > 2.0, "{}", off(bed));
+        for slot in &nav.resident_places().shelter_spots {
+            assert!(slot.spot.position().distance(bed) > 0.7);
+        }
+        // Control: the node itself, where he used to sleep.
+        assert!(off(node) < 0.8);
+    }
+}
+
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
 /// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
 mod slow {
