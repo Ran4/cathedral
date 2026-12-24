@@ -2547,7 +2547,8 @@ impl Round {
         };
         let leg_lead = |leg: &RoundLeg| {
             let label = if leg.is_home { "their home" } else { leg.label.as_str() };
-            (leg.at, label.to_string())
+            let at = self.prayer_place(id, leg.at).unwrap_or(leg.at);
+            (at, label.to_string())
         };
         let home = person.home.map(|home| (home, "their home".to_string()));
         let current = self
@@ -2927,8 +2928,13 @@ impl Round {
                 *census.by_place.entry(name.to_owned()).or_insert(0) += 1;
                 continue;
             }
-            if let Some(leg) = active_leg(&person.legs, leg_time.office, leg_time.weekday)
-                && position.distance(leg.at) <= post_radius
+            let at_post = |leg: &&RoundLeg| {
+                let inside = self.prayer_place(id, leg.at);
+                let mut posts = std::iter::once(leg.at).chain(inside);
+                posts.any(|at| position.distance(at) <= post_radius)
+            };
+            if let Some(leg) =
+                active_leg(&person.legs, leg_time.office, leg_time.weekday).filter(at_post)
             {
                 if leg.is_home || leg.doing == Arrival::Sleep {
                     census.at_home += 1;
@@ -6461,6 +6467,16 @@ fn tick_intents(
         // The verb has no clock, so the first tick that sees the intent stamps
         // its expiry — and, below, sets the feet moving in the same breath.
         let fresh = intent.deadline.is_none();
+        if fresh
+            && let IntentTarget::Place { point, .. } = &intent.target
+            && round.goes_in(&id, *point).is_some()
+            && let Some(doors) = nav.place("The Great Rose and eye")
+        {
+            // The verb reckoned the way to the street node on the far side of the church.
+            let doors = nav.node_point(doors.node);
+            let budget = crate::actions::route_budget_for(world, &id, doors);
+            intent.budget_seconds = intent.budget_seconds.max(budget);
+        }
         let deadline = *intent.deadline.get_or_insert(now + intent.budget_seconds);
 
         // The endings, in order: arrival first (an errand that arrives on its
@@ -6471,7 +6487,8 @@ fn tick_intents(
         let mut notice: Option<String> = None;
         match &mut intent.target {
             IntentTarget::Place { name, point, .. } => {
-                if position.distance(*point) <= PLACE_ARRIVE_RADIUS_M {
+                let mut ends = std::iter::once(*point).chain(round.goes_in(&id, *point));
+                if ends.any(|at| position.distance(at) <= PLACE_ARRIVE_RADIUS_M) {
                     ending = Some(format!("You have arrived at {name}."));
                 }
             }
@@ -6575,7 +6592,7 @@ fn tick_intents(
         // this very target — it honours the intent above the trading leg — and
         // there is no `people` entry to keep a phase in. Everything above (the
         // deadline, the arrival, the follow's last-seen) is still owed to them.
-        let (target, there) = aim(world, position, &intent.target);
+        let (target, there) = aim_inside(round, world, &id, position, &intent.target);
         let tracking = matches!(&intent.target, IntentTarget::Person { visible: true, .. });
         if residents::is_resident(&world.characters[&id])
             && !fresh
@@ -6631,6 +6648,24 @@ fn aim(world: &World, from: Vec3, target: &IntentTarget) -> (Vec3, bool) {
             (*point, from.distance(*point) <= PLACE_ARRIVE_RADIUS_M)
         }
         IntentTarget::Person { last_seen, .. } => (*last_seen, caught_up(world, from, *last_seen)),
+    }
+}
+
+/// [`aim`] for somebody of the city: an errand to the Lanthorn ends in its nave.
+fn aim_inside(
+    round: &Round,
+    world: &World,
+    id: &ActorId,
+    from: Vec3,
+    target: &IntentTarget,
+) -> (Vec3, bool) {
+    let (point, there) = aim(world, from, target);
+    match target {
+        IntentTarget::Place { .. } if !there => {
+            let point = round.goes_in(id, point).unwrap_or(point);
+            (point, from.distance(point) <= PLACE_ARRIVE_RADIUS_M)
+        }
+        _ => (point, there),
     }
 }
 
@@ -7969,10 +8004,11 @@ fn service_sources(
         let target = round
             .people
             .get(&drawer)
-            .map(|person| delivery_point(person, time.office, time.weekday));
+            .map(|person| delivery_point(person, time.office, time.weekday))
+            .map(|at| round.prayer_place(&drawer, at).unwrap_or(at));
         let position = world.characters.get(&drawer).map(Character::position_m);
         if let (Some(target), Some(position)) = (target, position) {
-            let path = if seated::is_pitch(&drawer, target) {
+            let path = if seated::is_pitch(&drawer, target) || nav.nave_door(target).is_some() {
                 route_path_to_point(nav, &drawer, position, target)
             } else {
                 route_path(nav, &drawer, position, target)
@@ -8769,7 +8805,10 @@ fn decide_with_clock(
             && !person.curfew_exempt
             && let Some(home) = person.home
         {
-            return if position.distance(home) <= HOME_ARRIVE_RADIUS_M {
+            // Most of the congregation is famished by noon, and leaves by rows all the same.
+            let stays = position.distance(home) <= HOME_ARRIVE_RADIUS_M
+                || round.waits_to_leave(id, position, time);
+            return if stays {
                 (Decision::Stay, None)
             } else {
                 (Decision::Travel(home), Some(FAMISHED_PRESSURE))
@@ -8788,6 +8827,8 @@ fn decide_with_clock(
         && let Some((thirst, queue_len)) = water
         && one_shadow::refill_due(world, character, person, time, thirst)
         && queue_len < WELL_QUEUE_SHORT
+        // The trades are shut on a Bellday: nobody leaves the prayers for a vessel at work.
+        && (person.is_household || !round.is_called_in(id, time))
         && !clock.is_some_and(|clock| seated::can_keep_sewing(round, world, nav, character, clock))
     {
         return (Decision::ApproachWell, None);
@@ -8838,7 +8879,7 @@ fn decide_with_clock(
     // rung only aims the feet. Deferrable: a conversation holds it, and the
     // clock on the intent keeps running while it does.
     if let Some(intent) = &character.state.intent {
-        let (target, there) = aim(world, position, &intent.target);
+        let (target, there) = aim_inside(round, world, id, position, &intent.target);
         if !there {
             return (Decision::TravelIntent(target), None);
         }
@@ -8998,6 +9039,8 @@ fn decide_with_clock(
     } else if !herding
         && !world.shelters.waiting_cover(position)
         && nav.rooms().space_of(position).is_none()
+        // The church is a roof too, for whoever is on the way there.
+        && !round.is_called_in(id, time)
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
         && let Some(intent) =
@@ -9030,6 +9073,9 @@ fn decide_with_clock(
     // off long before anyone is yanked back.
     let leg = round_leg(person, time);
     if let Some(leg) = leg {
+        if leg.at != crate::nav::LANTHORN && round.waits_to_leave(id, position, time) {
+            return (Decision::Stay, None);
+        }
         if let Some(decision) = round.pie_dinner(character, person, leg, time) {
             return (decision, None);
         }
@@ -9176,7 +9222,7 @@ fn decide_with_clock(
     let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
     let allowed = |target| {
         let open = |space: hangman::Space| space.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
+        local(target).is_none_or(open) && (!apart || round.is_free(world, id, target))
     };
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {
@@ -9249,7 +9295,13 @@ fn apply_decision(
             let base = world.characters[id].position_m();
             let source = seated::needlework_trip(round, world, nav, id, base)
                 .map(|(index, _)| index)
-                .or_else(|| tallied_source(round, world, base))
+                .or_else(|| match nav.nave_door(base) {
+                    // As the crow flies the nearest lies across the wall of the church.
+                    Some(door) => tallied_source_by(round, world, |source| {
+                        nav.cached_distance_m(door, nav.place(&source.name)?.node)
+                    }),
+                    None => tallied_source(round, world, base),
+                })
                 .unwrap_or(bound);
             if source != bound
                 && let Some(person) = round.people.get_mut(id)
@@ -9760,7 +9812,12 @@ fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<V
     let mut path = nav.offset_route(&route, lane_fraction(id));
     let first = *path.first()?;
     if nav.on_layer(from).is_none() {
-        match nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT) {
+        let near = match nav.nave_door(from) {
+            // The one way out of the nave is by its aisle.
+            Some(_) => None,
+            None => nav.local_route(from, first, crate::nav::LocalPathBudget::VISIT),
+        };
+        match near {
             Some(connector) => {
                 path.splice(0..1, connector.points.into_iter().skip(1));
             }
@@ -9771,7 +9828,11 @@ fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<V
                     return None;
                 }
                 let mut points = connector.points;
-                points.extend(lane);
+                if nav.nave_door(from).is_some() {
+                    nav.out_to_the_street(&mut points, lane);
+                } else {
+                    points.extend(lane);
+                }
                 points.dedup();
                 path = points.into_iter().skip(1).collect();
             }
@@ -9800,13 +9861,15 @@ fn route_path_to_point(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Opt
     }
     // An approach from a room still ends on the street at the west doors.
     // Never accept a snapped endpoint on the far side of the nave wall.
-    if let Some(door) = nav.nave_door(to) {
+    if nav.nave_door(to).is_some() {
+        let (door, way) = nav.nave_way(to)?;
         let entrance = nav.node_point(door);
         let mut path = route_path(nav, id, from, entrance)?;
-        if *path.last()? != entrance || !nav.segment_walkable_exact(entrance, to) {
+        let sill = *way.points.last()?;
+        if *path.last()? != entrance || !nav.segment_walkable_exact(entrance, sill) {
             return None;
         }
-        path.push(to);
+        path.extend(way.points.into_iter().rev());
         return Some(path);
     }
     let to = Vec3::new(to.x, WALK_Y, to.z);

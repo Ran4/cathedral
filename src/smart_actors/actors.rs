@@ -674,7 +674,7 @@ pub(crate) fn position_actor_name_labels(
         .iter()
         .map(|&(actor_id, position, ..)| (actor_id, position))
         .collect();
-    let shown = sight.look(
+    let mut shown = sight.look(
         &people,
         seconds,
         |name| between.hides(camera_position, name),
@@ -685,6 +685,13 @@ pub(crate) fn position_actor_name_labels(
             reflex.is_some_and(|reflex| reflex.talks_with_player(id, focus, already, now))
         },
     );
+    let aimed = focus.as_ref().and_then(|focus| focus.actor.as_ref());
+    let aimed = aimed.map(|actor| &actor.actor_id);
+    let ahead = camera_transform.forward();
+    sight.thin_out(&people, &mut shown, seconds, aimed, |name| {
+        // Half of the picture is less than sixty degrees wide.
+        (name - camera_position).normalize_or_zero().dot(*ahead) > 0.5
+    });
     let visible: HashMap<&ActorId, (Vec3, bool, f32)> = nearest
         .iter()
         .zip(shown)
