@@ -1,5 +1,5 @@
 use super::*;
-use crate::city::{building_verticals, plan};
+use crate::{city::building_verticals, controller::WALK_BAND_HI};
 use bevy::math::vec2;
 use cathedral_sim::NavData;
 
@@ -43,14 +43,26 @@ fn meets(from: Vec3, way: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     let q = t.cross(ab);
     let v = way.dot(q) / det;
     let far = ac.dot(q) / det;
-    (u >= 0. && v >= 0. && u + v <= 1. && far > 1e-4).then_some(far)
+    // A ray along a joint meets one side of it at least.
+    (u > -1e-4 && v > -1e-4 && u + v < 1.0001 && far > 1e-4).then_some(far)
+}
+
+type Piece = (&'static str, [Vec3; 3]);
+
+/// Every triangle with the name of its batch, but for the soot, which is no thicker than
+/// paint.
+fn pieces(works: &mut Works) -> Vec<Piece> {
+    let all = batches(works).into_iter();
+    all.filter(|(name, _)| *name != "soot")
+        .flat_map(|(name, mesh)| corners(mesh).map(move |piece| (name, piece)))
+        .collect()
 }
 
 /// The first thing on the way: the name of its batch and how far it is.
-fn first<'a>(all: &[(&'a str, &MeshData)], from: Vec3, way: Vec3) -> Option<(&'a str, f32)> {
-    let hits = all.iter().flat_map(|(name, mesh)| {
-        corners(mesh).filter_map(move |t| Some((*name, meets(from, way, t)?)))
-    });
+fn first(all: &[Piece], from: Vec3, way: Vec3) -> Option<(&'static str, f32)> {
+    let hits = all
+        .iter()
+        .filter_map(|(name, piece)| Some((*name, meets(from, way, *piece)?)));
     hits.min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
@@ -123,9 +135,7 @@ fn every_face_is_sound_and_turned_the_way_it_is_lit() {
 #[test]
 fn the_squint_is_the_only_opening() {
     let plan = plan::load();
-    let mut works = carved(&plan, 0.);
-    works.soot.mesh = MeshData::default();
-    let all = batches(&mut works);
+    let all = pieces(&mut carved(&plan, 0.));
     let [chapel, cell] = houses(&plan).map(walls);
     let sides = [
         (&chapel[0], [0.6, 33.4]),
@@ -140,12 +150,20 @@ fn the_squint_is_the_only_opening() {
     let mut open = Vec::new();
     for (w, u) in sides {
         let parts = ((u[1] - u[0]) / 0.21) as usize;
+        let origin = w.at(0., 0., 0.);
         for i in 0..=parts {
+            let x = u[0] + (u[1] - u[0]) * i as f32 / parts as f32;
+            // Only what the rays of this column can meet.
+            let beside = |(_, piece): &Piece| {
+                let along = piece.map(|p| (p - origin).dot(w.along));
+                let out = piece.map(|p| (p - origin).dot(w.out));
+                out.iter().any(|d| *d > -6.)
+                    && along.iter().any(|u| *u > x - 0.1)
+                    && along.iter().any(|u| *u < x + 0.1)
+            };
+            let all: Vec<Piece> = all.iter().filter(|piece| beside(piece)).copied().collect();
             for k in 0..24 {
-                let (x, y) = (
-                    u[0] + (u[1] - u[0]) * i as f32 / parts as f32,
-                    0.1 + 0.171 * k as f32,
-                );
+                let y = 0.1 + 0.171 * k as f32;
                 // A little askew, or a ray would run along a joint.
                 let from = w.at(x + 0.013, y + 0.007, 2.);
                 let way = (w.at(x, y, 0.) - from).normalize();
@@ -216,12 +234,12 @@ fn nothing_before_the_walls_is_in_the_way() {
             (b - a).perp_dot(p - a) * turn >= 0.
         })
     };
-    let low: Vec<Solid> = solids(&plan)
-        .into_iter()
-        .flatten()
-        .filter(|(_, y)| y[0] < 2.5)
-        .collect();
-    assert!(low.len() >= 7);
+    let low = low_solids(&plan);
+    assert_eq!(low.len(), lane::LOW_SOLIDS.len() + lane::EAST_SOLIDS.len());
+    // The net knows nothing of these, so none of the others may reach down to people.
+    for (_, y) in high_solids(&plan).iter().flatten() {
+        assert!(y[0] > WALK_BAND_HI + 1., "{y:?}");
+    }
     for (city, json, bits) in NETS {
         let nav = NavData::from_parts(json, bits).unwrap();
         let grid = nav.grid();
@@ -291,9 +309,7 @@ fn nothing_before_the_walls_is_in_the_way() {
 #[test]
 fn chalk_lies_on_stone() {
     let plan = plan::load();
-    let mut works = carved(&plan, 0.);
-    works.soot.mesh = MeshData::default();
-    let all = batches(&mut works);
+    let all = pieces(&mut carved(&plan, 0.));
     let [chapel, cell] = houses(&plan).map(walls);
     // From the nodes of the door of the cell, the cell, the chapel and its walled door.
     let nodes = [

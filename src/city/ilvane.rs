@@ -16,7 +16,8 @@ mod tests;
 use super::{
     Building, CityMaterials, MeshData,
     cathedral::carve::{Span, Wall, lathe, weather},
-    plan::CityPlan,
+    plan::{self, CityPlan},
+    terrain_trial,
 };
 use crate::{controller::CollisionWorld, materials::load_repeating_texture};
 use bevy::{
@@ -108,9 +109,18 @@ fn solid(w: &Wall, [u, y, d]: [Span; 3]) -> Solid {
     (ring, y)
 }
 
-/// What the plan does not have: whatever stands before the walls, and all over the eaves
-/// of the two plain houses that the plan knows. Those of the chapel come first.
-fn solids(plan: &CityPlan) -> [Vec<Solid>; 2] {
+/// What stands before the walls of the cell at the height of people. It is all within the
+/// quarter of a metre by the wall that the walking net leaves free.
+fn low_solids(plan: &CityPlan) -> Vec<Solid> {
+    let cell = walls(houses(plan)[1]);
+    let north = lane::LOW_SOLIDS.map(|part| solid(&cell[1], part));
+    let east = lane::EAST_SOLIDS.map(|part| solid(&cell[0], part));
+    north.into_iter().chain(east).collect()
+}
+
+/// All over the eaves of the two plain houses that the plan knows. Those of the chapel come
+/// first.
+fn high_solids(plan: &CityPlan) -> [Vec<Solid>; 2] {
     let [chapel, cell] = houses(plan).map(walls);
     let west = &chapel[2];
     let long = [-chapel::LONG, 0.];
@@ -128,9 +138,8 @@ fn solids(plan: &CityPlan) -> [Vec<Solid>; 2] {
         let reach = half - inset;
         high.push(up(reach, reach, [6., top]));
     }
-    let [north, east] = [&cell[1], &cell[0]];
-    let mut low: Vec<Solid> = lane::LOW_SOLIDS.map(|part| solid(north, part)).into();
-    low.extend(lane::EAST_SOLIDS.map(|part| solid(east, part)));
+    let north = &cell[1];
+    let mut low = Vec::new();
     let storey = [cell::LOW[0] - cell::JETTY, cell::LOW[1]];
     let floor = [cell::STOREY[0] - 0.1, cell::STOREY[1]];
     low.push(solid(north, [cell::LOW, [3., floor[0]], [-6., 0.]]));
@@ -244,6 +253,18 @@ fn embossed(data: MeshData) -> Mesh {
     mesh.expect("every corner has its place on the picture")
 }
 
+/// The walking net is baked from the solids of `build_city`, less a margin round each. These
+/// stand in that margin already, so they come afterwards and leave the net as it is.
+pub(super) fn stand(
+    mut collision_world: ResMut<CollisionWorld>,
+    trial: Option<Res<terrain_trial::View>>,
+) {
+    let floor = trial.map_or(0., |view| view.town_lift(CELL));
+    for (ring, y) in low_solids(&plan::load()) {
+        collision_world.add_convex_prism(&ring, y[0] + floor, y[1] + floor);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn spawn(
     commands: &mut Commands,
@@ -257,7 +278,7 @@ pub(super) fn spawn(
     lift: &dyn Fn(&str) -> f32,
 ) {
     let [floor, low] = [CHAPEL, CELL].map(lift);
-    for (all, floor) in solids(plan).into_iter().zip([floor, low]) {
+    for (all, floor) in high_solids(plan).into_iter().zip([floor, low]) {
         for (ring, y) in all {
             collision_world.add_convex_prism(&ring, y[0] + floor, y[1] + floor);
         }

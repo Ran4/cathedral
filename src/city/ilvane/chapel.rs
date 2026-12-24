@@ -5,6 +5,7 @@
 use super::stone::*;
 use crate::city::cathedral::carve::*;
 use bevy::{math::vec2, prelude::*};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 pub(super) const WIDE: f32 = 34.;
 pub(super) const LONG: f32 = 51.;
@@ -314,7 +315,7 @@ fn portal(b: &mut Works, w: &Wall) {
         &bead(0.09, [PORTAL_D, PORTAL_D + 0.10]),
     );
     for i in 0..4 {
-        let way = Vec2::from_angle(0.785 + 1.5708 * i as f32);
+        let way = Vec2::from_angle(FRAC_PI_4 + FRAC_PI_2 * i as f32);
         hoop(
             m,
             w,

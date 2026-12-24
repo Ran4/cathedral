@@ -127,7 +127,13 @@ impl Plugin for CityPlugin {
             // city build just populated.
             .add_systems(
                 Startup,
-                (build_city, vermin::spawn_vermin, marks::spawn_marks).chain(),
+                (
+                    build_city,
+                    ilvane::stand,
+                    vermin::spawn_vermin,
+                    marks::spawn_marks,
+                )
+                    .chain(),
             )
             .add_systems(
                 Update,
