@@ -360,7 +360,10 @@ fn the_actual_eight_rigs_support_their_weight_and_work_then_release_their_joints
             assert_eq!(w.get::<Visibility>(part), Some(&Visibility::Hidden));
         }
         let form = w.get::<figures::BodyForm>(rig.body).unwrap();
-        assert_ne!(form.tailoring, figures::Tailoring::Plain);
+        assert!(matches!(
+            form.tailoring,
+            figures::Tailoring::Seated | figures::Tailoring::Peg
+        ));
         for part in [seat.feet[0], seat.feet[1], rig.left_hand] {
             assert_eq!(w.get::<Transform>(part).unwrap().rotation, Quat::IDENTITY);
         }

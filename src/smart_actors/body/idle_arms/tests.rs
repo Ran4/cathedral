@@ -424,6 +424,7 @@ fn six_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
                 assert!(l.y.min(r.y) > 0.05 && (l.y - r.y).abs() > 0.12);
             }
             Sleeves => check_cuffs(w, rig),
+            Prayer => unreachable!("nobody's habit"),
         }
     }
     let father = root(&mut app, "bd7hb");
@@ -437,6 +438,44 @@ fn six_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
                 .any(|e| w.get::<ActorOutfit>(e).is_some())
         );
     }
+}
+
+#[test]
+fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
+    let mut app = present(&scene(&["p0017", TOBIN]));
+    app.init_resource::<AtPrayer>()
+        .add_systems(Update, hear_prayers.before(animate_body_pose));
+    let e = root(&mut app, "p0017");
+    let tobin = root(&mut app, TOBIN);
+    let upright = app.world().get::<BodyRig>(e).unwrap().head;
+    let upright = app.world().get::<Transform>(upright).unwrap().rotation;
+    app.world_mut()
+        .resource_mut::<AtPrayer>()
+        .0
+        .insert(ActorId("p0017".into()));
+    frames(&mut app, 60);
+    let w = app.world();
+    let rig = w.get::<BodyRig>(e).unwrap();
+    for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
+        let wrist = point(w, rig.torso, hand, Vec3::ZERO);
+        let tips = point(w, rig.torso, hand, Vec3::NEG_Y * 0.15);
+        assert!((0.02..0.05).contains(&(side * wrist.x)) && tips.x.abs() < 0.05, "{wrist} {tips}");
+        assert!(tips.y > wrist.y + 0.12 && tips.z < wrist.z - 0.03, "{wrist} {tips}");
+        assert!(wrist.y > 0.08 && wrist.z < -0.17, "{wrist}");
+    }
+    // The palms face each other: their thumbs are both towards the breast.
+    for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
+        let thumb = point(w, rig.torso, hand, vec3(side * 0.045, -0.075, 0.));
+        let middle = point(w, rig.torso, hand, vec3(0., -0.075, 0.));
+        assert!(thumb.z > middle.z + 0.02, "{thumb} {middle}");
+    }
+    let bowed = w.get::<Transform>(rig.head).unwrap().rotation;
+    assert!((bowed * Vec3::NEG_Z).y < (upright * Vec3::NEG_Z).y - 0.12);
+    check_cuffs(w, w.get::<BodyRig>(tobin).unwrap());
+    app.world_mut().resource_mut::<AtPrayer>().0.clear();
+    frames(&mut app, 60);
+    let arms = &state(&app, e).idle_arms;
+    assert!(!arms.praying && arms.prayer == 0. && arms.blend == 1.);
 }
 
 // Skip only the middle of a long hold. The real 50 ms presentation

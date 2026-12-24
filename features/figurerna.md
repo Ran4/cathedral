@@ -65,5 +65,13 @@ kroppen är stela delar i leder, och händerna är klossar.
   huvudet vrids. Prästinnor bär alltid den svepta, flickor alltid den knutna. Männen har kvar mössan.
 - **Alla huvudbonader har en enkel form** för den som står mer än 14 m bort, och skuggan i vecken följer med som färg.
 - De som sitter har en egen kropp där kjolen ligger över låren, och Cobb en där höger smalben saknas.
-- Kvar: egna proportioner för barn, gamla och kraftiga. Några särskilda handformer (nålen, kliandet, mödrarnas händer)
+- **Tre kroppsformer** i samma kläder och med samma bilder. Barn under tolv har ingen midja, rock till knäet eller vaden och
+  inget förkläde. De med de tre bredaste ansiktena (7, 14 och 18, Conny bland dem) är kraftiga: mage och bredare rygg i
+  nätet, och 5 % bredare i lederna så att händerna hamnar där kläderna är. De över 55 är lite framåtböjda och svänger
+  mindre med armarna, och de över 65 mer.
+- **Färgerna är dämpade** sedan första bygget, för spelets ljus drar fram dem: tyget 40 % gråare, linne och läder mörkare.
+- **Bönehänder** (`idle_arms::Prayer`): handflata mot handflata och böjt huvud, för dem som står i resursen `AtPrayer`. Den
+  som vet vilka som ber fyller den.
+- Sillen i händerna är 30 cm lång och silvergrå (`hands.rs`, `herring`).
+- Kvar: några särskilda handformer (nålen, kliandet, mödrarnas händer)
   är fortfarande de gamla.

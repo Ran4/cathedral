@@ -7,6 +7,7 @@
 
 use super::*;
 use bevy::{
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
     mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
 };
@@ -73,6 +74,8 @@ pub(super) struct Landmarks {
     pub(super) crown: f32,
     /// Behind it, the knot of a woman's hair included.
     pub(super) back: f32,
+    #[cfg(test)]
+    pub(super) chin: f32,
 }
 
 fn word(at: usize) -> usize {
@@ -86,6 +89,8 @@ pub(super) fn landmarks(portrait: usize) -> Landmarks {
     Landmarks {
         crown: metres(0),
         back: metres(1),
+        #[cfg(test)]
+        chin: metres(4),
     }
 }
 
@@ -271,10 +276,25 @@ impl Heads {
     }
 
     /// What lies on the shoulders stays there when the head turns.
-    pub(super) fn drape(&self, hat: Hat, head: Entity, torso: Entity) -> Option<SkinnedMesh> {
-        (hat == Hat::Wrapped).then(|| SkinnedMesh {
-            inverse_bindposes: self.binds.clone(),
-            joints: vec![head, torso],
+    pub(super) fn drape(
+        &self,
+        hat: Hat,
+        head: Entity,
+        torso: Entity,
+    ) -> Option<impl Bundle + use<>> {
+        (hat == Hat::Wrapped).then(|| {
+            (
+                SkinnedMesh {
+                    inverse_bindposes: self.binds.clone(),
+                    joints: vec![head, torso],
+                },
+                // Bevy would turn a measured box with the head, away from the end on the back.
+                Aabb {
+                    center: Vec3::new(0.0, -0.18, 0.01).into(),
+                    half_extents: Vec3::new(0.28, 0.32, 0.30).into(),
+                },
+                NoAutoAabb,
+            )
         })
     }
 }

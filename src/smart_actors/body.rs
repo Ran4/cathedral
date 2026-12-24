@@ -8,7 +8,7 @@
 //! The clothed body is one skinned mesh that hangs on them ([`figures`]). Only
 //! the head, the hat and the hands are meshes of their own.
 //!
-//! Everything visual is a **shared handle**: 14 dressed bodies in three details,
+//! Everything visual is a **shared handle**: 14 dressed bodies in three shapes and details,
 //! 38 modelled heads with their portraits and matching skin ([`heads`]), 6 hats
 //! and a pair of hands. The entire cast draws from that fixed set; the colours
 //! of a person's clothes are a number on the mesh.
@@ -48,7 +48,7 @@ pub(super) mod awning;
 pub(super) mod figures;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
-mod idle_arms;
+pub(super) mod idle_arms;
 pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
@@ -475,7 +475,7 @@ pub(crate) fn setup_body_assets(
         itching: itch::Hands::new(&mut meshes),
         portraits,
         hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
-        coif_material: materials.add(shell(Color::srgb(0.78, 0.74, 0.66), 0.90, 0.0)),
+        coif_material: materials.add(shell(Color::srgb(0.62, 0.58, 0.50), 0.90, 0.0)),
         felt_material: materials.add(shell(Color::srgb(0.16, 0.15, 0.14), 0.85, 0.0)),
         iron_material: materials.add(shell(Color::srgb(0.33, 0.335, 0.345), 0.52, 0.32)),
     });
@@ -499,6 +499,9 @@ fn load_figure_texture(asset_server: &AssetServer, path: String) -> Handle<Image
 // ---------------------------------------------------------------------------
 // Spawning
 // ---------------------------------------------------------------------------
+
+/// How much broader the stout are than others of their build, over the belly that is modelled.
+const STOUT_BREADTH: f32 = 1.05;
 
 /// Per-build silhouette scaling (§2: Female/Male ±5% height/shoulder/hip).
 ///
@@ -524,6 +527,17 @@ fn build_scales(build: Build) -> BuildScales {
             hip: 1.05,
         },
     }
+}
+
+/// The same for one person. Whoever is stout is so in the joints as well, so that their hands
+/// hang and rest where their clothes are.
+fn figure_scales(look: &AppearanceSnapshot) -> BuildScales {
+    let mut scales = build_scales(look.build);
+    if figures::is_stout(look) {
+        scales.shoulder *= STOUT_BREADTH;
+        scales.hip *= STOUT_BREADTH;
+    }
+    scales
 }
 
 /// The authored joint-local transforms every pose is expressed against.
@@ -620,8 +634,7 @@ pub(super) fn spawn_body(
     appearance: &AppearanceSnapshot,
     fade: &VisibilityRange,
 ) -> BodyRig {
-    let scales = build_scales(appearance.build);
-    let rest = rest_pose(&scales, appearance.stature());
+    let rest = rest_pose(&figure_scales(appearance), appearance.stature());
     let mut state = BodyPoseState::new(actor_id, rest, appearance);
     let ease = state.resting_pose();
     let Portrait { face, skin } = assets.portrait(appearance);
@@ -799,7 +812,7 @@ pub(super) fn spawn_body(
     let tailoring = match (job, appearance.limp) {
         (_, Some(cathedral_sim::gait::Limp::Peg)) => figures::Tailoring::Peg,
         (Some(_), _) => figures::Tailoring::Seated,
-        _ => figures::Tailoring::Plain,
+        _ => figures::Tailoring::of(appearance),
     };
     commands.entity(rig.body).insert((
         Name::new("Body in its clothes"),
@@ -1060,6 +1073,9 @@ const DRUNK_ROLL_MAX_RAD: f32 = 0.35;
 /// forward into a stoop (a negative X-rotation, like the bow).
 const WEARY_ARM_DROP: f32 = 0.7;
 const WEARY_STOOP_RAD: f32 = 0.30;
+/// The old are never quite rested: a little bent, and with less swing in the arms.
+const OLDER_WEARINESS: f32 = 0.16;
+const ELDER_WEARINESS: f32 = 0.40;
 /// Urgency (`features/extra_pockets.md` M3's poop clock) presses the walk into
 /// a mincing hurry: the visual cadence quickens by up to 40 %. Like the drunk
 /// stagger this reshapes only the phase the sim already advanced — the root
@@ -1447,6 +1463,8 @@ pub(crate) struct BodyPoseState {
     // L0/L1 (Present). Applied directly, no blend — the debug hooks step them,
     // and a future ale would ramp its own float sim-side.
     carriage: Carriage,
+    /// The weariness that age alone gives, whatever the snapshot says.
+    frailty: f32,
     /// The stride phase urgency's quickened cadence has wound on ahead of the
     /// sim's own, in cycles, integrated frame by frame by
     /// [`advance_urgent_phase`] and wrapped into one cycle. It lives here rather
@@ -1514,6 +1532,11 @@ impl BodyPoseState {
 
     fn new(actor_id: &ActorId, rest: RestPose, appearance: &AppearanceSnapshot) -> Self {
         let seed = fnv1a(actor_id.0.as_bytes());
+        let frailty = match appearance.face_age {
+            FaceAge::Older => OLDER_WEARINESS,
+            FaceAge::Elder => ELDER_WEARINESS,
+            _ => 0.0,
+        };
         Self {
             rest,
             seed,
@@ -1544,7 +1567,11 @@ impl BodyPoseState {
             gaze_blend: 0.0,
             gaze_yaw: 0.0,
             gaze_pitch: 0.0,
-            carriage: Carriage::default(),
+            carriage: Carriage {
+                weariness: frailty,
+                ..default()
+            },
+            frailty,
             urgent_phase: 0.0,
             long_dress: figures::is_long(appearance),
         }
@@ -1630,6 +1657,7 @@ impl BodyPoseState {
     /// (a body can only render what it has a pose for).
     pub(super) fn set_carriage(&mut self, statuses: &[(cathedral_sim::StatusKind, f32)]) {
         self.carriage = Carriage::from_statuses(statuses);
+        self.carriage.weariness = self.carriage.weariness.max(self.frailty);
     }
 }
 
@@ -5155,11 +5183,12 @@ mod tests {
         assert_eq!(materials.len(), 6 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
-        // both builds, standing, sitting and on a peg: all in three details. Then
+        // both builds, standing, sitting, on a peg, for a child and for the
+        // stout: all in three details. Then
         // 2 hands and 6 hats near and far, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 28);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + 5 * 3 * 14 + 28);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

@@ -131,7 +131,8 @@ def coif():
     parts = [finish(V, T), finish(H, HT)]
     for s in (-1, 1):
         k = np.linspace(0, 1, 7)
-        mid = np.stack([s * (61 - 5 * k + 3 * np.sin(k * 5)), -70 - 62 * k, 6 + 16 * k - 9 * k * k], 1)
+        # Sewn on inside the edge, a little over its lowest point.
+        mid = np.stack([s * (66 - 9 * k + 3 * np.sin(k * 5)), -46 - 84 * k, 4 + 16 * k - 9 * k * k], 1)
         wide = np.stack([0 * k, 0 * k + 1.5, 0 * k + 4.5 - k], 1)
         ribbon = np.concatenate([mid - wide, mid + wide])
         Tn = grid(2, 7)

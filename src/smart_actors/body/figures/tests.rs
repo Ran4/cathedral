@@ -2,16 +2,36 @@ use super::*;
 use bevy::ecs::system::RunSystemOnce;
 use heads::Detail::{Far, Mid, Near};
 
-const TAILORINGS: [Tailoring; 3] = [Tailoring::Plain, Tailoring::Seated, Tailoring::Peg];
-
+/// Everybody there is a body for: seven classes, two builds, grown, small and stout.
 fn looks() -> impl Iterator<Item = AppearanceSnapshot> {
-    LINEUP_CLASSES.into_iter().flat_map(|outfit| {
-        [Build::Female, Build::Male].map(|build| AppearanceSnapshot {
-            outfit,
-            build,
-            ..default()
+    let shapes = [Tailoring::Plain, Tailoring::Child, Tailoring::Stout];
+    shapes.into_iter().flat_map(|shape| {
+        LINEUP_CLASSES.into_iter().flat_map(move |outfit| {
+            [Build::Female, Build::Male].map(|build| {
+                let (face_age, stature_pct) = match shape {
+                    Tailoring::Child => (FaceAge::Child, Some(75)),
+                    Tailoring::Stout => (FaceAge::MiddleAged, None),
+                    _ => (FaceAge::Adult, None),
+                };
+                (0..64)
+                    .map(|palette_seed| AppearanceSnapshot {
+                        outfit,
+                        build,
+                        face_age,
+                        stature_pct,
+                        palette_seed,
+                        ..default()
+                    })
+                    .find(|look| Tailoring::of(look) == shape)
+                    .unwrap()
+            })
         })
     })
+}
+
+/// The cuts one of them can wear.
+fn cuts(look: &AppearanceSnapshot) -> [Tailoring; 3] {
+    [Tailoring::of(look), Tailoring::Seated, Tailoring::Peg]
 }
 
 fn near(look: &AppearanceSnapshot, tailoring: Tailoring) -> BodyForm {
@@ -99,9 +119,17 @@ fn skirt(vertices: &[Vertex], triangles: &[u16]) -> Vec<u16> {
 /// Soles on the ground, a collar under the chin, whole weights and cloth that faces outwards.
 #[test]
 fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
-    let chin = TORSO_JOINT_Y + NECK_JOINT_Y + HEAD_CENTER_ABOVE_NECK - HEAD_HALF_HEIGHT;
     for look in looks() {
-        for tailoring in TAILORINGS {
+        // A child's head is large for its body, and its chin is small.
+        let chin = TORSO_JOINT_Y
+            + NECK_JOINT_Y
+            + if look.stature() < 1.0 {
+                let larger = head_scale(look.stature()) / look.stature();
+                heads::landmarks(face_index(&look)).chin * larger
+            } else {
+                HEAD_CENTER_ABOVE_NECK - HEAD_HALF_HEIGHT
+            };
+        for tailoring in cuts(&look) {
             for detail in [Near, Mid, Far] {
                 let form = BodyForm {
                     detail,
@@ -143,7 +171,7 @@ fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
         let count = |detail| {
             let form = BodyForm {
                 detail,
-                ..BodyForm::of(&look, Tailoring::Plain)
+                ..BodyForm::of(&look, Tailoring::of(&look))
             };
             tailor(form).1.len() / 3
         };
@@ -152,7 +180,7 @@ fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
             fine < 8_000 && middling < 2_600 && coarse < 560,
             "{look:?}: {fine} {middling} {coarse}"
         );
-        let hem = tailor(near(&look, Tailoring::Plain))
+        let hem = tailor(near(&look, Tailoring::of(&look)))
             .0
             .iter()
             .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
@@ -167,8 +195,8 @@ fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
 #[test]
 fn sleeves_follow_the_arm_to_the_hand() {
     for look in looks() {
-        let (vertices, _) = tailor(near(&look, Tailoring::Plain));
-        let rest = rest_pose(&build_scales(look.build), 1.0);
+        let (vertices, _) = tailor(near(&look, Tailoring::of(&look)));
+        let rest = rest_pose(&figure_scales(&look), 1.0);
         let mut pose = PoseDeltas::at_ease(&rest, 3);
         apply_offer(&mut pose, 1.0, 0.3, 0.1);
         let joints = stand(&rest, &pose);
@@ -196,9 +224,9 @@ fn sleeves_follow_the_arm_to_the_hand() {
 #[test]
 fn the_legs_stay_inside_the_cloth_through_a_stride() {
     for look in looks() {
-        let (vertices, triangles) = tailor(near(&look, Tailoring::Plain));
+        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
         let hem = skirt(&vertices, &triangles);
-        let rest = rest_pose(&build_scales(look.build), 1.0);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
         for step in 0..8 {
             let mut pose = PoseDeltas::default();
             let phase = step as f32 / 8.0;
@@ -234,9 +262,9 @@ fn the_legs_stay_inside_the_cloth_through_a_stride() {
 #[test]
 fn idle_hands_clear_the_skirts() {
     for look in looks() {
-        let (vertices, triangles) = tailor(near(&look, Tailoring::Plain));
+        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
         let hem = skirt(&vertices, &triangles);
-        let rest = rest_pose(&build_scales(look.build), 1.0);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
         for seed in 0..6 {
             let joints = stand(&rest, &PoseDeltas::at_ease(&rest, seed));
             let points = skin(&vertices, joints);
