@@ -251,34 +251,28 @@ fn nothing_before_the_walls_is_in_the_way() {
         assert!(caught, "{city}: the test sees nothing");
     }
     // And what is drawn there has a solid, or is thinner than a hand.
+    let outside = |walls: &[Wall], p: Vec3| {
+        let far = walls.iter().map(|w| (p - w.at(0., 0., 0.)).dot(w.out));
+        far.fold(f32::MIN, f32::max)
+    };
     let mut works = carved(&plan, 0.);
-    let long = [chapel::WIDE, chapel::LONG, chapel::WIDE, chapel::LONG];
-    let sides = chapel
-        .iter()
-        .zip(long)
-        .chain(cell.iter().zip([8., 19., 8., 19.]));
-    let sides: Vec<_> = sides.collect();
     let mut bare = Vec::new();
     for (name, mesh) in batches(&mut works) {
         for p in mesh.positions.iter().map(|p| Vec3::from_array(*p)) {
-            if !(0.05..2.5).contains(&p.y) {
+            let out = outside(&chapel, p).min(outside(&cell, p));
+            if !(0.05..2.5).contains(&p.y) || out < 0.09 {
                 continue;
             }
-            for (w, long) in &sides {
-                let from = p - w.at(0., 0., 0.);
-                let (u, d) = (from.dot(w.along), from.dot(w.out));
-                let own = (0.0..*long).contains(&u) && (0.05..0.6).contains(&d);
-                let within = |(ring, y): &Solid| {
-                    let wide = ring.map(|c| {
-                        let c = Vec2::from_array(c);
-                        let middle = ring.iter().map(|c| Vec2::from_array(*c)).sum::<Vec2>() / 4.;
-                        (c + (c - middle).normalize() * 0.12).to_array()
-                    });
-                    y[0] <= p.y && p.y <= y[1] + 0.1 && blocked(&wide, p.xz())
-                };
-                if own && !low.iter().any(within) {
-                    bare.push((name, u, p.y, d));
-                }
+            let within = |(ring, y): &Solid| {
+                let middle = ring.iter().map(|c| Vec2::from_array(*c)).sum::<Vec2>() / 4.;
+                let wide = ring.map(|c| {
+                    let c = Vec2::from_array(c);
+                    (c + (c - middle).normalize() * 0.12).to_array()
+                });
+                y[0] <= p.y && p.y <= y[1] + 0.05 && blocked(&wide, p.xz())
+            };
+            if !low.iter().any(within) {
+                bare.push((name, p, out));
             }
         }
     }

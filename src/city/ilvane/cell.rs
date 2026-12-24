@@ -153,16 +153,17 @@ fn wing(b: &mut Works, w: &Wall) {
     m.shift = vec2(0.31, 0.12);
     let hole = below(&DOOR.curve(0., 10), SOIL);
     let first = m.mesh.positions.len();
-    let span = [GREAT.u - GREAT.half, GREAT.u + GREAT.half];
     let line = stilted(&GREAT.curve(0., 10), SOIL);
-    walled(
-        m,
-        w,
-        [span, [SOIL, SOIL], [0.3, 0.45]],
-        GREAT_D,
-        &hole,
-        |u| crown(&GREAT, u),
-    );
+    // The last wall took the lower part of it away on the right, where the cell is.
+    let [from, to] = beside(GREAT.u, 1., [-GREAT.half, GREAT.half]);
+    let part = LAST[0] + 0.05;
+    for (u, foot, hole) in [
+        ([from, part], SOIL, &hole[..]),
+        ([part, to], LAST_TOP - 0.3, &[]),
+    ] {
+        let size = [u, [foot, foot], [0.3, 0.45]];
+        walled(m, w, size, GREAT_D, hole, |u| crown(&GREAT, u));
+    }
     shade(m, w, first, |p| {
         let near = line.windows(2).map(|s| near(p.xy(), s[0], s[1]));
         let open = (near.fold(9., f32::min) / 0.7).clamp(0., 1.);

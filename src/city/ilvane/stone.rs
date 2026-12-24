@@ -147,7 +147,10 @@ pub(super) fn walled(
         }
         let (left, right) = (top(a), top(b));
         for ([y0, y1], [z0, z1]) in [
-            ([foot[0], lo0.min(left)], [foot[1], lo1.min(right)]),
+            (
+                [foot[0], lo0.min(left).max(foot[0])],
+                [foot[1], lo1.min(right).max(foot[1])],
+            ),
             ([hi0.min(left), left], [hi1.min(right), right]),
         ] {
             let tall = (y1 - y0).max(z1 - z0);
