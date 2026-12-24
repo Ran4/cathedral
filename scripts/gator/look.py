@@ -226,7 +226,9 @@ class Artist:
             required_features=["float32-filterable"] if False else [], required_limits={})
         self.tex, self.new, self.wet, self.hour, self.muck = tex, new, wet, hour, muck
         d = self.device
-        self.repeat = d.create_sampler(address_mode_u="repeat", address_mode_v="repeat", mag_filter="linear", min_filter="linear", mipmap_filter="linear", max_anisotropy=8)
+        # Not aslant, as the game does: for stone that lies askew the processor would read a whole
+        # square of the picture for every pixel, and a drawing took half an hour.
+        self.repeat = d.create_sampler(address_mode_u="repeat", address_mode_v="repeat", mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.clamp = d.create_sampler(mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.compare = d.create_sampler(compare="less-equal", mag_filter="linear", min_filter="linear")
         self.plain = d.create_shader_module(code=PRELUDE)
@@ -281,7 +283,7 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, worked=5)
         if self.new and name in kinds:
-            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.911, 0.906, 0.892), paving=(0.709, 0.702, 0.688), margin=(0.681, 0.674, 0.655), cut=(0.716, 0.702, 0.674), worked=(1, 1, 1))[name]
+            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.911, 0.906, 0.892), paving=(0.709, 0.702, 0.688), margin=(0.681, 0.674, 0.655), cut=(0.716, 0.702, 0.674), worked=(0.876, 0.871, 0.866))[name]
             dirt = self.muck * dict(paving=1.15, margin=1.35).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},

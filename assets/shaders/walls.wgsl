@@ -99,10 +99,12 @@ fn grit(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel: f32) -> vec3<f32> {
     let here = grain(at, dx, dy);
     let along = grain(at + vec2(step_, 0.0), dx, dy);
     let up = grain(at + vec2(0.0, step_), dx, dy);
-    // So many metres high is the coarsest of it: stone is rougher than plaster.
-    let rise = mix(0.0040, 0.0014, walls.washed.x);
+    // So many metres high is the coarsest of it: stone is rougher than plaster and oak, which
+    // keep all of their colour.
+    let smooth_ = step(0.9, walls.washed.w);
+    let rise = mix(0.0040, 0.0014, smooth_);
     let lean = clamp(vec2(along - here, up - here) * rise / step_, vec2(-0.7), vec2(0.7));
-    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, walls.washed.x) * seen, lean * seen);
+    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, smooth_) * seen, lean * seen);
 }
 
 fn grain(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {

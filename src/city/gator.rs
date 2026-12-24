@@ -597,7 +597,8 @@ enum Laid {
     Cobbles = 1,
     Flags = 2,
     Cut = 3,
-    /// Flags that are no floor of a street: copings, plinths, stairs and floors indoors.
+    /// Flags that are no floor of a street: the walk on the city wall, the plinths of the wells
+    /// and the drains, and floors indoors.
     Dressed = 4,
     /// Stones cut one by one, with their joints in the mesh.
     Worked = 5,
@@ -621,8 +622,10 @@ struct Paving {
     laid: Laid,
     /// The colour it is seen in, times the pictures of the stones.
     colour: Colour,
-    /// How much dirt lies there.
+    /// How much dirt lies there. On worked stone it is lichen.
     dirt: f32,
+    /// Its stones have no shade of their own yet.
+    alike: bool,
     /// What the rain does to the source.
     response: WetResponse,
 }
@@ -631,7 +634,7 @@ struct Paving {
 #[derive(Resource)]
 pub(super) struct Sources {
     /// The first that a mesh fits is its own.
-    streets: [Paving; 8],
+    streets: [Paving; 9],
     houses: [Face; 13],
 }
 
@@ -676,6 +679,7 @@ impl Sources {
             laid,
             colour,
             dirt: 1.0,
+            alike: false,
             response,
         };
         let face = |source: &Handle<StandardMaterial>, name, washed, dirt| Face {
@@ -696,8 +700,20 @@ impl Sources {
                     ..paving(&city.paving, Laid::Flags, flags, WetResponse::PAVING)
                 },
                 Paving {
-                    only: &["Terrace coping", "Terrace stairs"],
+                    only: &["Terrace coping"],
+                    alike: true,
                     ..paving(&city.paving, Laid::Worked, [1.0; 3], WetResponse::PAVING)
+                },
+                // Feet keep them dark and bare.
+                Paving {
+                    only: &["Terrace stairs"],
+                    dirt: 0.0,
+                    ..paving(
+                        &city.paving,
+                        Laid::Worked,
+                        [0.72, 0.71, 0.70],
+                        WetResponse::PAVING,
+                    )
                 },
                 paving(
                     &city.paving,
@@ -932,6 +948,7 @@ fn lay(
         houses.push((face.clone(), material));
     }
 
+    let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
     for (thing, material, name, shape) in &drawn {
         let mut thing = commands.entity(thing);
         let name = name.map_or("", Name::as_str);
@@ -939,17 +956,23 @@ fn lay(
         let face = |(face, _): &&(Face, Handle<Walls>)| {
             face.source == material.0 && name.starts_with(face.name)
         };
-        if let Some((_, own, _)) = laid.iter().find(paving) {
+        let mut reshape = |change: &dyn Fn(&mut Mesh, Vec3)| {
+            if let Some((mesh, place)) = shape
+                && let Some(mut mesh) = meshes.as_mut().and_then(|all| all.get_mut(&mesh.0))
+            {
+                change(&mut mesh, place.translation);
+            }
+        };
+        if let Some((paving, own, _)) = laid.iter().find(paving) {
+            if paving.alike {
+                reshape(&|mesh: &mut Mesh, place| stone_by_stone(mesh, place, &ground));
+            }
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
                 .insert(MeshMaterial3d(own.clone()));
         } else if let Some((face, own)) = houses.iter().find(face) {
-            if face.stands
-                && let Some((mesh, place)) = shape
-                && let Some(mut mesh) = meshes.as_mut().and_then(|all| all.get_mut(&mesh.0))
-            {
-                let ground = |at| view.as_ref().map_or(0.0, |view| view.ground(at));
-                over_the_street(&mut mesh, place.translation, &ground);
+            if face.stands {
+                reshape(&|mesh: &mut Mesh, place| over_the_street(mesh, place, &ground));
             }
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
@@ -991,6 +1014,52 @@ fn over_the_street(mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
             *age = 0.5;
         }
     }
+}
+
+/// Give each stone of a coping a shade of its own. The picture begins at another place on every
+/// stone, in the first corner of each of its faces, and tells them apart. A kerb in the street
+/// is of the same stones. Feet have made it as dark as the stairs, like the foot of a post.
+fn stone_by_stone(mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
+    let (
+        Some(VertexAttributeValues::Float32x3(positions)),
+        Some(VertexAttributeValues::Float32x2(pictures)),
+        Some(faces),
+    ) = (
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION),
+        mesh.attribute(Mesh::ATTRIBUTE_UV_0),
+        mesh.indices(),
+    )
+    else {
+        return;
+    };
+    // The coping lies on the line between two streets. The higher of them counts.
+    let trodden = |corner: &[f32; 3]| {
+        let at = Vec3::from_array(*corner) + place;
+        let beside = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].map(|way| way * 0.45);
+        let streets = beside.map(|way| ground(at.xz() + way));
+        let high = at.y - streets.into_iter().fold(f32::NEG_INFINITY, f32::max);
+        0.6 + 0.4 * ((high - 0.12) / 0.33).clamp(0.0, 1.0)
+    };
+    let mut colours: Vec<_> = positions
+        .iter()
+        .map(|corner| [trodden(corner); 3])
+        .collect();
+    let faces: Vec<usize> = faces.iter().collect();
+    let mut done = vec![false; colours.len()];
+    for corners in faces.chunks_exact(3) {
+        let [u, v] = pictures[corners[0]].map(f32::to_bits);
+        let shade = 0.84 + 0.30 * share(u ^ v.rotate_left(16), 13);
+        for &corner in corners {
+            if !std::mem::replace(&mut done[corner], true) {
+                colours[corner] = colours[corner].map(|channel| channel * shade);
+            }
+        }
+    }
+    let colours: Vec<[f32; 4]> = colours
+        .into_iter()
+        .map(|[r, g, b]| [r, g, b, 1.0])
+        .collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
 }
 
 /// Take over what the rain and the night have just done to the materials of the city. They

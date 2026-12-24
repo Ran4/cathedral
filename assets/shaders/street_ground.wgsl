@@ -31,7 +31,8 @@ struct StreetGround {
 const COBBLES = 1u;
 const FLAGS = 2u;
 const CUT = 3u;
-// Copings, plinths, stairs and floors indoors. Nothing grows there, and no street ends there.
+// The walk on the city wall, plinths and floors indoors. Nothing grows there, and no street
+// ends there.
 const DRESSED = 4u;
 // Stones that the mason cut one by one: the copings and the steps of the terraces. The mesh has
 // their joints and gives each its shade.
@@ -91,7 +92,7 @@ fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
 }
 
 // A stone with no joint in it, rough from the chisel. `face` and `flat_` are those of `lay`.
-fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, wet: f32) -> Laid {
+fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, wet: f32, muck: f32) -> Laid {
     let broad = clouds(face / 6.7, 0);
     let grown = clouds(p.yx / 2.9 + face.y * 0.13, 1);
     let dx = dpdx(face);
@@ -102,8 +103,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, wet: f32) -> Laid {
 
     var out: Laid;
     out.colour = CUT_STONE * (0.66 + 0.30 * broad + 0.38 * here);
-    // Lichen likes the top of a wall, where nobody treads for long.
-    let lichen = flat_ * smoothstep(0.60, 0.74, 0.7 * grown + 0.3 * here);
+    // Lichen likes the top of a wall, where nobody treads. `muck` is 0 on a stair.
+    let lichen = muck * flat_ * smoothstep(0.60, 0.74, 0.7 * grown + 0.3 * here);
     out.colour = mix(out.colour, LICHEN * (0.75 + 0.5 * here), 0.45 * lichen);
     out.colour *= 1.0 - 0.25 * wet * smoothstep(0.35, 0.65, broad);
     out.lean = vec2(0.0);
@@ -133,7 +134,7 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
     if kind == WORKED {
-        return worked(p, face, flat_, wet);
+        return worked(p, face, flat_, wet, muck);
     }
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
