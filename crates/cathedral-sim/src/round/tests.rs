@@ -6412,18 +6412,27 @@ fn the_lantern_merchant_buys_where_the_cart_stands_and_goes_to_no_counter() {
             let counter = "ewart_cloth_drapers_reach";
             let pitch = round.counters[counter].pitch;
             let stand = nav.node_point(nav.place(stand).unwrap().node);
-            for (id, at) in [(&merchant, stand), (&draper, pitch)] {
-                world.characters.get_mut(id).unwrap().state.position_m = at;
-            }
+            world.characters.get_mut(&draper).unwrap().state.position_m = pitch;
             let waning = clock_on(Office::Waning, day).at(0.0);
             assert!(round.counter_binding(&world, counter, waning).is_some());
 
-            round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
-            assert!(!world.characters[&merchant].is_walking(), "day {day}");
-            let errand = round.market_errands.get(&merchant);
-            let phase = errand.map(|errand| errand.phase);
-            let trade = buys.then_some(MarketErrandPhase::AtCounter);
-            assert_eq!(phase, trade, "day {day}");
+            // So far short of the stand and on the way there, or at it.
+            let mut trade = |short: f64| {
+                let state = &mut world.characters.get_mut(&merchant).unwrap().state;
+                state.position_m = stand + Vec3::X * short;
+                state.movement = None;
+                if short > 0.0 {
+                    set_route(&mut world, &merchant, vec![stand]);
+                }
+                round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
+                let walks = world.characters[&merchant].is_walking();
+                assert_eq!(walks, short > 0.0, "day {day}");
+                let errand = round.market_errands.get(&merchant);
+                errand.map(|errand| errand.phase)
+            };
+            assert_eq!(trade(7.0), None, "day {day}, before the cart stands");
+            let bought = buys.then_some(MarketErrandPhase::AtCounter);
+            assert_eq!(trade(0.0), bought, "day {day}");
         }
     }
 }
