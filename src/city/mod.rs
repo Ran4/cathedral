@@ -8402,7 +8402,12 @@ fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool)
         [0.96, 0.21, 0.28, 0.55],
     ];
     const CORD: [[f32; 4]; 2] = [[0.93, 0.26, 0.0, 0.30], [1.0, 0.26, 0.0, 0.36]];
-    const MOUTH: [[f32; 4]; 2] = [[0.98, 0.20, 0.20, 0.55], [1.17, 0.45, 0.30, 1.0]];
+    // Shut across the neck, or one would see the street through a sack from above.
+    const MOUTH: [[f32; 4]; 3] = [
+        [0.98, 0.0, 0.0, 0.30],
+        [0.98, 0.20, 0.20, 0.55],
+        [1.17, 0.45, 0.30, 1.0],
+    ];
     let body = &BODY[usize::from(!hangs)..];
     let girth = PI * (size.x + size.z) / SACKING_M;
     let strips: [&[[f32; 4]]; 3] = [body, &CORD, &MOUTH];
@@ -10368,7 +10373,8 @@ mod tests {
             let size = Vec3::new(0.27, 0.46, 0.25);
             add_sack(&mut round, Vec3::new(6.0, 1.0, -2.5), size, 0.7, hangs);
         }
-        // Half of the triangles at the foot of a sack that hangs are nothing but a line.
+        // Half of the triangles across the neck of a sack, and at the foot of one that hangs, are
+        // nothing but a line.
         let mut inside_out = inverted(&round);
         inside_out.retain(|face| {
             let corner =
