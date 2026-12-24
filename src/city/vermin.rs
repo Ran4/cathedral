@@ -156,8 +156,8 @@ const COLONIES: [ColonySpec; 8] = [
         // shell* — `areas.json: old_sluice` is a solid block from z −448 to
         // z −406 and there is no walkable ground anywhere inside it. The
         // colony belongs where the doc says it does, at the dry grate: the
-        // blocked dry arches face north at `z −405.86`
-        // (`build_old_sluice_face`), so the anchor sits just off them
+        // blocked dry arch faces the Cut at `z −406`
+        // (`sluice`), so the anchor sits just off it
         // on the Cut's own centreline (`CUT_CENTRE_X`), in the street's
         // southernmost laid reach.
         anchor: Vec2::new(-213.5, -400.0),
