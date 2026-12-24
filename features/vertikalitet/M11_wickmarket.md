@@ -31,18 +31,32 @@ arbetsplats, fri riktning mot Gradine, kvällsljus från arbetet och inte från 
 | Del | Var |
 |---|---|
 | Vaxporten, ett hus över gatan | X −22,7..−12,3, Z 278..284,5, fri höjd minst 3,6 m |
-| Ljusstöparens hörn | bord och gryta vid porten, eldstad vid (−25; 272) |
-| Våghuset | X −10..−1,2, Z 231,4..238,1. Stenkärna och öppna stolpar, tre våningar och brant gavel |
+| Ljusstöparens plats | eldstad och bänk under ett skärmtak norr om porten, X −22,8..−19,6, Z 273,8..277,5. I den klättrande staden 1,05 m längre in |
+| Hörnhuset | vid (−25,5; 271,4), två utkragade våningar över en eldstad på stolpar |
+| Våghuset | mitt (−4,0; 234,7), 7,0 × 7,2 m och vridet 28°. Stenkammare och öppna stolpar, tre våningar, brant gavel och tre takkupor |
 | Ljusstöparraden | norra huset X −35..−25, Z 237..244, öppet i botten. Södra huset X −38,5..−28,6, Z 246..257,4 |
-| Gångbron | mellan raden och våghuset, underkant 5,6 m |
+| Gångbron | mellan raden och våghuset, däcket på 6,5 m |
 | Stånden | dagens tolv och Osannes, samma fotavtryck och kollision, olika tak och varor |
+| Mellan stånden | fem bodar utan egen plats i planen, två vagnar, tunnor, korgar, och spillt vax och strå på stenen |
+| Rök | skorstenarna, och ånga från fem grytor |
 
-Formen görs i `scripts/wickmarket` och ligger packad i `assets/places/wickmarket.bin`. `src/city/wickmarket.rs` läser den.
+Formen görs i `scripts/wickmarket` och ligger packad i `assets/places/wickmarket.bin`, med ljus och rökhål i
+`wickmarket.tsv` bredvid. `src/city/wickmarket.rs` läser dem.
 
 ## Krav
 
 * Varje gata i båda näten är fri i den bredd folk går, och varje ståplats ovan är fri. Allt fast under 2,5 m har kollision.
 * Inget under 2,6 m hänger ut över gångväg.
-* Från nod 14 och från Vaxporten syns trappan upp mot Gradine och hela rosen.
+* Från nod 14 syns trappan upp mot Gradine och hela rosen i båda städerna.
 * Högst 0,2 ms mer per bildruta. Skugga bara från stomme, tak och väggar.
 * Gatans sten och husens puts hör till `M12_gator_och_puts.md`.
+
+## Avvikelser
+
+* Under Vaxporten skymmer våghuset och ett stånd en del av trappan i den klättrande staden. I den platta täcker gångbron
+  nederkanten av rosen därifrån.
+
+## Kvar
+
+* Markiser, bodar och burspråk på husen runt torget, när en bild ur spelet har visat hur de ser ut i dag.
+* Hunden Bracken går genom det nya tills hans hemplats i `dogs.rs` är flyttad.

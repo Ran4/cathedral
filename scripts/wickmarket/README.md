@@ -5,13 +5,13 @@ the Wool Gate, the pound-house, the chandlers' row with the bridge between them,
 
 | File | What it does |
 |---|---|
-| `paint.py` | the plaster, the roof tiles and the willow with their reliefs, as `assets/textures/wickmarket_*.ktx2` |
+| `paint.py` | the plaster, the roof tiles and the willow with their reliefs, and the spilt wax, as `assets/textures/wickmarket_*.ktx2` |
 | `works.py` | the tools: walls of oak and plaster, tiled roofs, awnings, candles, kettles, baskets and carts. It builds on `../coswald/kit.py` |
 | `houses.py` | the pound-house, the two houses of the row and the bridge |
-| `gate.py` | the gate, the chandler's bench under it, and the shed in the corner |
+| `gate.py` | the gate, the chandler's fire and bench before it, and the dipping house in the corner |
 | `stalls.py` | the thirteen stalls, each where the plan has it, and what stands between them |
 | `form.py` | puts them together, and counts them |
-| `pack.py` | shades the corners and writes `assets/places/wickmarket.bin`, which `src/city/wickmarket.rs` reads |
+| `pack.py` | shades the corners and writes `assets/places/wickmarket.bin`, and `wickmarket.tsv` with the lights and flues. `src/city/wickmarket.rs` reads both |
 | `look.py` | draws that file in its square, in either city, about as the game lights it |
 
 The oak and the dressed stone are the pictures of Coswald's Yard, and the rubble is that of the Ilvane.
