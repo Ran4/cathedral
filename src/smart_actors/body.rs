@@ -331,10 +331,6 @@ pub(crate) struct BodyAssets {
     right_hand_mesh: Handle<Mesh>,
     itching: itch::Hands,
     portraits: [Portrait; FACE_COUNT],
-    hood_material: Handle<StandardMaterial>,
-    coif_material: Handle<StandardMaterial>,
-    felt_material: Handle<StandardMaterial>,
-    iron_material: Handle<StandardMaterial>,
 }
 
 impl BodyAssets {
@@ -353,22 +349,14 @@ impl BodyAssets {
         &self.portraits[face_index(appearance)]
     }
 
-    /// Shape + material of the appearance's headgear, if any. The hood wears
-    /// its own neutral cloth (not the outfit band): the shell is open-bottomed
-    /// and needs a double-sided material.
+    /// Shape, dye and material of the appearance's headgear, if any. Its dye is
+    /// its own and not the outfit band's.
     fn headgear_visual(
         &self,
         appearance: &AppearanceSnapshot,
-    ) -> Option<(heads::Hat, Handle<StandardMaterial>)> {
-        use heads::Hat::*;
+    ) -> Option<(heads::Hat, MeshTag, Handle<figures::ClothesMaterial>)> {
         let hat = heads::Hat::of(appearance)?;
-        let material = match hat {
-            Hood => &self.hood_material,
-            Coif | Knotted | Wrapped => &self.coif_material,
-            Brim => &self.felt_material,
-            Kettle => &self.iron_material,
-        };
-        Some((hat, material.clone()))
+        Some((hat, figures::hat_dye(hat, appearance), self.figures.hat_material(hat)))
     }
 }
 
@@ -454,16 +442,6 @@ pub(crate) fn setup_body_assets(
         }
     });
 
-    // Open shells (caps, brims) need both faces drawn.
-    let shell = |color: Color, roughness: f32, metallic: f32| StandardMaterial {
-        base_color: color,
-        perceptual_roughness: roughness,
-        metallic,
-        double_sided: true,
-        cull_mode: None,
-        ..default()
-    };
-
     let heads = heads::Heads::new(&mut meshes, poses.as_deref_mut());
     let figures = figures::Figures::new(&asset_server, &mut meshes, clothes, poses);
     let [left_hand_mesh, right_hand_mesh] = figures.hands[0].clone();
@@ -478,10 +456,6 @@ pub(crate) fn setup_body_assets(
         right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
         portraits,
-        hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
-        coif_material: materials.add(shell(Color::srgb(0.62, 0.58, 0.50), 0.90, 0.0)),
-        felt_material: materials.add(shell(Color::srgb(0.16, 0.15, 0.14), 0.85, 0.0)),
-        iron_material: materials.add(shell(Color::srgb(0.33, 0.335, 0.345), 0.52, 0.32)),
     });
 }
 
@@ -708,12 +682,13 @@ pub(super) fn spawn_body(
         .id();
     let headgear = assets
         .headgear_visual(appearance)
-        .map(|(hat, material)| {
+        .map(|(hat, dye, material)| {
             let mut worn = commands.spawn((
                 Name::new("Body headgear"),
                 hat,
                 Mesh3d(assets.heads.hat(hat, false).clone()),
                 MeshMaterial3d(material),
+                dye,
                 Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
                 fade.clone(),
                 ChildOf(head),
@@ -5197,9 +5172,9 @@ mod tests {
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        // A face and skin per portrait + 4 headgear + 1 for the swaddles and stole.
+        // A face and skin per portrait, the swaddles and stole, and the wimple.
         // Gile's stick and Cobb's wooden leg share one vertex-colour material.
-        assert_eq!(materials.len(), 6 + 2 * FACE_COUNT);
+        assert_eq!(materials.len(), 3 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
         // both builds, standing, sitting, on a peg, for a child and for the

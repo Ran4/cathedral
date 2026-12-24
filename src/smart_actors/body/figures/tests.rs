@@ -379,9 +379,9 @@ fn a_seated_dress_goes_with_the_legs() {
 
 #[test]
 fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
-    assert!(FIRST_SKIN + FACE_COUNT <= COLOURS);
+    assert!(FIRST_FELT + FELT.len() <= COLOURS && COLOURS <= 256);
     let palette = Palette::default();
-    let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (7 * which) & 127) as usize];
+    let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (8 * which) & 255) as usize];
     let over = |r: f32, g: f32, b: f32| {
         let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
         let c = Color::srgb(r, g, b).to_linear();
@@ -396,7 +396,7 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             };
             let class = class_index(look.outfit);
             let tag = dyes(&look);
-            coats.insert((class, tag.0 & 127));
+            coats.insert((class, tag.0 & 255));
             let part = |[r, g, b]: Dye| over(r as f32 / 255., g as f32 / 255., b as f32 / 255.);
             let coat = part(COATS[class][tint_index(look.palette_seed)]);
             let legs = part(LEGS[class][hose_index(look.palette_seed)]);
@@ -413,9 +413,41 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             bespoke: Some(name.into()),
             ..default()
         })
-        .0 & 127
+        .0 & 255
     });
     assert_eq!(majors.map(|slot| slot as usize - FIRST_MAJOR), [0, 1, 2]);
+}
+
+/// Linen, wool and felt come in several colours, all of them worn. A helmet is left as painted.
+#[test]
+fn hats_have_dyes_of_their_own() {
+    let palette = Palette::default();
+    for hat in heads::Hat::ALL {
+        let (first, dyes): (usize, &[Dye]) = match hat {
+            heads::Hat::Hood => (FIRST_WOOL, &WOOL[..]),
+            heads::Hat::Brim => (FIRST_FELT, &FELT[..]),
+            heads::Hat::Kettle => (0, &[]),
+            _ => (FIRST_LINEN, &LINEN[..]),
+        };
+        let worn: HashSet<u32> = (0..200_u32)
+            .map(|seed| {
+                let look = AppearanceSnapshot {
+                    palette_seed: seed.wrapping_mul(0x9E37_79B9),
+                    ..default()
+                };
+                assert_eq!(hat_dye(hat, &look), hat_dye(hat, &look.clone()));
+                hat_dye(hat, &look).0
+            })
+            .collect();
+        assert_eq!(worn.len(), dyes.len().max(1), "{hat:?}");
+        for (k, &[r, g, b]) in dyes.iter().enumerate() {
+            assert!(worn.contains(&((first + k) as u32)), "{hat:?} {k}");
+            let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+            let c = Color::srgb_u8(r, g, b).to_linear();
+            let expected = Vec4::new(c.red / grey, c.green / grey, c.blue / grey, 1.0);
+            assert!(palette.colours[first + k].distance(expected) < 1e-4, "{hat:?} {k}");
+        }
+    }
 }
 
 #[test]

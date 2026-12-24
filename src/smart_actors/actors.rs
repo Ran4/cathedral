@@ -1284,10 +1284,10 @@ mod tests {
             .collect();
         // Three bodies, one sitter bare and covered, two hats and two hands.
         assert_eq!(distinct_meshes.len(), 3 + 2 + 2 + 2);
-        // One face, its skin, the cloth of the hood and the iron.
-        assert_eq!(distinct_materials.len(), 4);
+        // One face and its skin.
+        assert_eq!(distinct_materials.len(), 2);
         let dyes: HashSet<u32> = world
-            .query::<&MeshTag>()
+            .query_filtered::<&MeshTag, With<ActorOutfit>>()
             .iter(world)
             .map(|tag| tag.0)
             .collect();

@@ -1,6 +1,6 @@
-// Clothes and bare arms, dyed for each person. The picture is painted in neutral grey wherever
+// Clothes, hats and bare arms, dyed for each person. The picture is painted in neutral grey wherever
 // a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's. The
-// person's three colours are packed in the mesh tag, seven bits each (figures.rs, `dyes`).
+// person's three colours are packed in the mesh tag, eight bits each (figures.rs, `dyes`).
 
 #import bevy_pbr::{
     mesh_functions::get_tag,
@@ -24,7 +24,7 @@
 #endif
 
 struct Palette {
-    colours: array<vec4<f32>, 128>,
+    colours: array<vec4<f32>, 192>,
 }
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100)
@@ -41,7 +41,7 @@ fn fragment(
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     let which = u32(round(in.uv_b.x));
     if which > 0u {
-        let slot = (get_tag(in.instance_index) >> (7u * (which - 1u))) & 127u;
+        let slot = (get_tag(in.instance_index) >> (8u * (which - 1u))) & 255u;
         pbr_input.material.base_color *= palette.colours[slot];
     }
 #endif

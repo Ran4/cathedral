@@ -190,14 +190,24 @@ const SVEN: Dye = [69, 80, 90];
 const CONNY: Dye = [72, 91, 95];
 const ILSE: Dye = [102, 73, 65];
 
-const COLOURS: usize = 128;
+/// What hats are made of: linen from the wash, wool, and felt. Whoever wears one has a dye of their own.
+const LINEN: [Dye; 4] = [[158, 148, 128], [140, 130, 110], [168, 161, 145], [128, 120, 105]];
+const WOOL: [Dye; 6] = [
+    [77, 69, 61], [61, 71, 82], [92, 64, 51], [69, 77, 56], [51, 48, 48], [102, 87, 66],
+];
+const FELT: [Dye; 5] = [[43, 40, 36], [69, 59, 48], [84, 74, 61], [54, 56, 48], [38, 38, 43]];
+
+const COLOURS: usize = 192;
 const FIRST_LEGS: usize = 7 * 8;
 const FIRST_MAJOR: usize = FIRST_LEGS + 7 * 4;
 const FIRST_SKIN: usize = FIRST_MAJOR + 3;
+const FIRST_LINEN: usize = FIRST_SKIN + FACE_COUNT;
+const FIRST_WOOL: usize = FIRST_LINEN + LINEN.len();
+const FIRST_FELT: usize = FIRST_WOOL + WOOL.len();
 /// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
 const NEUTRAL: u8 = 182;
 
-/// Coat, legs and skin of one person, seven bits each.
+/// Coat, legs and skin of one person, eight bits each.
 pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     let class = class_index(appearance.outfit);
     let coat = match appearance.bespoke.as_deref() {
@@ -208,7 +218,24 @@ pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
     };
     let legs = FIRST_LEGS + class * 4 + hose_index(appearance.palette_seed);
     let skin = FIRST_SKIN + face_index(appearance);
-    MeshTag((coat | legs << 7 | skin << 14) as u32)
+    MeshTag((coat | legs << 8 | skin << 16) as u32)
+}
+
+/// The one dye of a hat. The majors wear the first of its kind, the same as ever.
+pub(super) fn hat_dye(hat: heads::Hat, appearance: &AppearanceSnapshot) -> MeshTag {
+    use heads::Hat::*;
+    let (first, count) = match hat {
+        Coif | Knotted | Wrapped => (FIRST_LINEN, LINEN.len()),
+        Hood => (FIRST_WOOL, WOOL.len()),
+        Brim => (FIRST_FELT, FELT.len()),
+        Kettle => return MeshTag(0),
+    };
+    let draw = if appearance.bespoke.is_some() {
+        0
+    } else {
+        (appearance.palette_seed.wrapping_mul(0x85EB_CA6B) >> 20) as usize % count
+    };
+    MeshTag((first + draw) as u32)
 }
 
 /// Every dye and every sitter's skin, over the neutral grey they are painted on.
@@ -237,6 +264,10 @@ impl Default for Palette {
         for (slot, tone) in colours[FIRST_SKIN..].iter_mut().zip(FACE_SKIN_TONES) {
             let [r, g, b] = tone.map(|v| v * SKIN_SHADE);
             *slot = over(Color::srgb(r, g, b));
+        }
+        let hats = LINEN.iter().chain(&WOOL).chain(&FELT);
+        for (slot, &colour) in colours[FIRST_LINEN..].iter_mut().zip(hats) {
+            *slot = dye(colour);
         }
         Self { colours }
     }
@@ -569,6 +600,8 @@ fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
 pub(super) struct Figures {
     meshes: Vec<Handle<Mesh>>,
     materials: Vec<Handle<ClothesMaterial>>,
+    /// Cloth and iron, for the hats.
+    hats: [Handle<ClothesMaterial>; 2],
     bind: Handle<SkinnedMeshInverseBindposes>,
     /// Near and further off, left and right.
     pub(super) hands: [[Handle<Mesh>; 2]; 2],
@@ -604,10 +637,26 @@ impl Figures {
                 }
             }
         }
-        let materials = clothes.map_or_else(
-            || vec![Handle::default(); CLASSES.len() * 2],
+        let (materials, hats) = clothes.map_or_else(
+            || (vec![Handle::default(); CLASSES.len() * 2], default()),
             |mut clothes| {
-                CLASSES
+                let picture =
+                    load_figure_texture(assets, "textures/npc/hats.ktx2".into(), ImageAddressMode::ClampToEdge);
+                // Hats are open below, so both sides are drawn.
+                let hats = [(0.90, 0.0), (0.52, 0.32)].map(|(roughness, metallic)| {
+                    clothes.add(ExtendedMaterial {
+                        base: StandardMaterial {
+                            base_color_texture: Some(picture.clone()),
+                            perceptual_roughness: roughness,
+                            metallic,
+                            double_sided: true,
+                            cull_mode: None,
+                            ..default()
+                        },
+                        extension: Dyed::default(),
+                    })
+                });
+                let materials = CLASSES
                     .iter()
                     .flat_map(|class| ["f", "m"].map(|build| (class, build)))
                     .map(|(class, build)| {
@@ -625,7 +674,8 @@ impl Figures {
                             extension: Dyed::default(),
                         })
                     })
-                    .collect()
+                    .collect();
+                (materials, hats)
             },
         );
         let bind = poses.map_or_else(Handle::default, |mut poses| {
@@ -635,6 +685,7 @@ impl Figures {
         Self {
             meshes: bodies,
             materials,
+            hats,
             bind,
             hands: [false, true].map(|far| {
                 [BodySide::Left, BodySide::Right].map(|side| meshes.add(hand_mesh(side, far)))
@@ -649,6 +700,10 @@ impl Figures {
     pub(super) fn material(&self, appearance: &AppearanceSnapshot) -> Handle<ClothesMaterial> {
         let male = appearance.build == Build::Male;
         self.materials[class_index(appearance.outfit) * 2 + usize::from(male)].clone()
+    }
+
+    pub(super) fn hat_material(&self, hat: heads::Hat) -> Handle<ClothesMaterial> {
+        self.hats[usize::from(hat == heads::Hat::Kettle)].clone()
     }
 
     /// Everything the clothed body itself needs, on an entity right under the root.
