@@ -18,7 +18,7 @@ pub(super) const PALE: [f32; 3] = [1.12, 1.11, 1.08];
 pub(super) const DEEP: [f32; 3] = [0.68, 0.66, 0.63];
 pub(super) const SHADE: [f32; 3] = [0.40, 0.385, 0.37];
 /// The paving round the church, worn darker than the walls.
-pub(super) const FLAGS: [f32; 3] = [0.46, 0.44, 0.415];
+pub(super) const FLAGS: [f32; 3] = [0.50, 0.445, 0.385];
 
 /// Side views of two mouldings, from the bottom up: the share of the reach, the share
 /// of the height.

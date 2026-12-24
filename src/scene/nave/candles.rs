@@ -132,11 +132,11 @@ impl Lamp {
         }
     }
 
-    /// Along the nave and the choir and in the arms: a pool of light at every pier, and
-    /// then the dark before the next. None of it may reach the street through the walls.
-    const fn way(x: f32, z: f32, vault: f32, lumens: f32, range: f32) -> Self {
+    /// Along the nave and the choir, across the crossing and out in the arms. None of it may
+    /// reach the street through the walls.
+    const fn way(x: f32, y: f32, z: f32, vault: f32, lumens: f32, range: f32) -> Self {
         Self {
-            at: Vec3::new(x, 4.9, z),
+            at: Vec3::new(x, y, z),
             vault,
             lumens,
             range,
@@ -144,32 +144,43 @@ impl Lamp {
     }
 
     const fn pier(x: f32, z: f32) -> Self {
-        Self::way(x, z, 36.7, 2_800_000.0, 19.0)
+        Self::way(x, 6.5, z, 37.9, 4_200_000.0, 21.0)
+    }
+
+    /// Four on the arches of the crossing, which light the wide floor between them.
+    const fn crossing(x: f32, z: f32) -> Self {
+        Self::way(x, 6.5, z, 37.4, 9_000_000.0, 32.0)
     }
 }
 
 /// Three before the high altar, for two alone would be a scandal here, a pair under the
-/// organ inside the door, five along the nave and the choir and one lamp in either arm.
-/// Nobody puts these out: after the last stroke they and the altar candle are all the light
-/// in the church, enough to find the way by.
-pub(in crate::scene) const LAMPS: [Lamp; 17] = [
+/// organ inside the door, one at every pier along the way to the altar, and two in either
+/// arm. Nobody puts these out: after the last stroke they and the altar candle are all the
+/// light in the church, enough to find the way by. The aisles stay dark.
+pub(in crate::scene) const LAMPS: [Lamp; 23] = [
     Lamp::sanctuary(-6.2, 7.4, -74.0),
     Lamp::sanctuary(0.0, 8.8, -70.4),
     Lamp::sanctuary(6.2, 7.4, -74.0),
-    Lamp::way(-9.0, 74.4, 14.5, 900_000.0, 8.5),
-    Lamp::way(9.0, 74.4, 14.5, 900_000.0, 8.5),
-    Lamp::pier(-9.5, 56.0),
-    Lamp::pier(9.5, 56.0),
-    Lamp::pier(-9.5, 40.0),
-    Lamp::pier(9.5, 40.0),
-    Lamp::pier(-9.5, 24.0),
-    Lamp::pier(9.5, 24.0),
-    Lamp::pier(-9.5, 8.0),
-    Lamp::pier(9.5, 8.0),
-    Lamp::pier(-9.5, -54.0),
-    Lamp::pier(9.5, -54.0),
-    Lamp::way(-27.0, -23.0, 40.6, 3_000_000.0, 24.0),
-    Lamp::way(27.0, -23.0, 40.6, 3_000_000.0, 24.0),
+    Lamp::way(-8.6, 4.9, 74.4, 14.5, 1_600_000.0, 8.5),
+    Lamp::way(8.6, 4.9, 74.4, 14.5, 1_600_000.0, 8.5),
+    Lamp::pier(-8.0, 56.0),
+    Lamp::pier(8.0, 56.0),
+    Lamp::pier(-8.0, 40.0),
+    Lamp::pier(8.0, 40.0),
+    Lamp::pier(-8.0, 24.0),
+    Lamp::pier(8.0, 24.0),
+    Lamp::pier(-8.0, 8.0),
+    Lamp::pier(8.0, 8.0),
+    Lamp::crossing(-8.0, -7.4),
+    Lamp::crossing(8.0, -7.4),
+    Lamp::crossing(-8.0, -38.6),
+    Lamp::crossing(8.0, -38.6),
+    Lamp::pier(-8.0, -54.0),
+    Lamp::pier(8.0, -54.0),
+    Lamp::way(-32.8, 8.0, -23.0, 40.6, 8_000_000.0, 30.0),
+    Lamp::way(32.8, 8.0, -23.0, 40.6, 8_000_000.0, 30.0),
+    Lamp::way(-50.4, 8.0, -23.0, 40.6, 7_000_000.0, 17.0),
+    Lamp::way(50.4, 8.0, -23.0, 40.6, 7_000_000.0, 17.0),
 ];
 
 pub(in crate::scene) fn hang_lamp(

@@ -291,14 +291,15 @@ fn roofs(b: &mut Works, side: f32) {
 fn aisle_wall(b: &mut Works, side: f32) {
     let w = &Wall::new(vec3(side * AISLE_WALL, 0., 0.), Vec3::X * side);
     const TOP: f32 = 16.9;
-    let nave = [78.2, 70., 48., 24., -7.];
-    let choir = [-39., -62., -86., AISLES_END];
+    // The bays of the vaults within, so that no pier there stands before a window.
+    let nave = [78.2, 72., 56., 40., 24., 8., -7.];
+    let choir = [-39., -54., -70., -82., AISLES_END];
     for ends in [&nave[..], &choir[..]] {
         for pair in ends.windows(2) {
             let bay = stretch(side, [pair[0], pair[1]]);
             let middle = (bay[0] + bay[1]) / 2.;
             let mut piers = vec![-side * pair[1].max(AISLES_END + 0.65)];
-            if bay[1] - bay[0] > 12. {
+            if bay[1] - bay[0] > 11. {
                 piers.push(middle);
                 for u in [[bay[0], middle], [middle, bay[1]]] {
                     let window = Lancet {

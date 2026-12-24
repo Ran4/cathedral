@@ -55,7 +55,7 @@ pub(super) const DOOR: Arch = Arch {
     rise: 8.6,
 };
 /// The two heads over its leaves meet in a boss that hangs in the middle, over everybody.
-const HEAD: Arch = Arch {
+pub(super) const HEAD: Arch = Arch {
     u: 2.75,
     half: 2.75,
     spring: 5.,
@@ -876,7 +876,7 @@ fn tympanum(b: &mut Works, w: &Wall, inner: &[Vec2]) {
 }
 
 /// The height of a curve at `x`.
-fn height(curve: &[Vec2], x: f32) -> f32 {
+pub(super) fn height(curve: &[Vec2], x: f32) -> f32 {
     let i = curve.partition_point(|p| p.x < x).clamp(1, curve.len() - 1);
     let (a, b) = (curve[i - 1], curve[i]);
     a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x)).clamp(0., 1.)

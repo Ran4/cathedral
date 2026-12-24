@@ -12,7 +12,7 @@ use super::{
     rose::{GREAT_ROSE, pane, wheel},
     uncut,
     vault::{arch, bay, circle, cord, height, leap, web},
-    west_front::{DOOR, FLOOR_END, Lancet, framed},
+    west_front::{self, DOOR, FLOOR_END, HEAD, Lancet, framed},
 };
 use crate::{city::MeshData, materials::FLOOR_TEXTURE_SPAN_METERS};
 use bevy::{
@@ -63,10 +63,10 @@ const NAVE_LIGHTS: [f32; 8] = [60.55, 52., 44., 36., 28., 20., 12., 4.];
 const NAVE_BLIND: [f32; 3] = [74.7, 67.45, -3.];
 const CHOIR_LIGHTS: [f32; 5] = [-50., -58., -66., -73., -79.];
 const CHOIR_BLIND: [f32; 1] = [-43.];
-const NAVE_AISLE_LIGHTS: [f32; 6] = [64.5, 53.5, 42., 30., 16.25, 0.75];
-const CHOIR_AISLE_LIGHTS: [f32; 4] = [-44.75, -56.25, -68., -80.];
+const NAVE_AISLE_LIGHTS: [f32; 10] = [68., 60., 52., 44., 36., 28., 20., 12., 4.25, -3.25];
+const CHOIR_AISLE_LIGHTS: [f32; 6] = [-42.75, -50.25, -58., -66., -73., -79.];
 /// The side altars, each between two windows.
-pub(crate) const CHAPELS: [f32; 5] = [60., 36., 12., -50., -74.];
+pub(crate) const CHAPELS: [f32; 5] = [64., 32., 0.5, -46.5, -62.];
 
 /// Gold leaf and blue paint, laid on the stone.
 const GILT: [f32; 3] = [1.75, 1.28, 0.58];
@@ -662,6 +662,25 @@ fn west_wall(b: &mut Works) {
         &stilted(&door, 0.),
         &roll(0.04, 0.4, -0.02, 0.3),
     );
+    // Over the two heads of the door the outer stone shows its back. It stands in the fog of
+    // the town, so the room has a face of its own before it.
+    let outer = DOOR.curve(0., 16);
+    let right = HEAD.curve(0., 8);
+    let left = Arch::new(-HEAD.u, HEAD.half, HEAD.spring, HEAD.rise).curve(0., 8);
+    let d = -0.48;
+    for head in [&left, &right] {
+        for pair in head.windows(2) {
+            let (p, q) = (pair[0], pair[1]);
+            let [y, z] = [p, q].map(|p| west_front::height(&outer, p.x).max(p.y));
+            for [s, t] in split([0., 1.], 0.25) {
+                let at = |p: Vec2, y: f32, share: f32| vec2(p.x, p.y + (y - p.y) * share);
+                let field = [at(p, y, s), at(q, z, s), at(q, z, t), at(p, y, t)];
+                b.fine.flat(w, field, d);
+            }
+        }
+        sweep(&mut b.fine, w, head, &roll(0.02, 0.24, d - 0.02, 0.16));
+    }
+
     // Under the rose there is room for a row of blind arches, but not for the gallery.
     let (at, r, glass) = GREAT_ROSE;
     let sill = 24.4;
@@ -1046,7 +1065,8 @@ fn door_leaf(b: &mut Works, side: f32) {
         let w = &Wall::new(Vec3::ZERO, Vec3::X * face);
         let u = beside(0., -face, [71.6, 77.3]);
         for (i, board) in split(u, 0.52).into_iter().enumerate() {
-            let shade = 1.25 + ((i * 7) % 5) as f32 * 0.09;
+            // No light falls on their flat sides, so the wood itself is pale.
+            let shade = 2.3 + ((i * 7) % 5) as f32 * 0.16;
             b.wood.brush([shade * 1.1, shade * 0.86, shade * 0.62]);
             let lift = if i % 2 == 0 { 0. } else { 0.02 };
             footed(&mut b.wood, w, board, [0.04, TALL], [d - 0.15, d + lift]);
