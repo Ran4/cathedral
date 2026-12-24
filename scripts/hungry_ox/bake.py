@@ -1,0 +1,187 @@
+"""Work out the light in the Hungry Ox and keep it for pack.py and look.py.
+
+    blender --background --threads 2 --python scripts/hungry_ox/bake.py -- OUT.npz [--samples 96] [--tex DIRECTORY]
+
+The fire and every candle shine here with their shadows, and the walls throw the light on. A probe stands before
+each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. There are two lights: the
+warm one of the flames, and the day, with a white sky outside the doors and the windows. Both are as the camera
+of the game sees them, times pi over what the thing itself gives back.
+"""
+import sys
+from math import pi
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+import form  # noqa: E402
+from room import BAYS, CEIL, CUT, HOUSE, LANE, SIDE_WINDOWS, U0, V1, WALL, across  # noqa: E402
+
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = Path(ARGS[0])
+want = lambda name, other: ARGS[ARGS.index(name) + 1] if name in ARGS else other
+SAMPLES = int(want("--samples", "96"))
+EXPOSED = 1 / (1.2 * 2**12.8)
+WARM = (1.0, 0.62, 0.30)
+# What the materials give back on the whole, with the picture that lies on them.
+ALBEDO = dict(oak=(0.32, 0.25, 0.18), stone=(0.17, 0.165, 0.16), plaster=(0.42, 0.39, 0.34), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28))
+
+for old in list(bpy.data.objects):
+    bpy.data.objects.remove(old)
+scene = bpy.context.scene
+place = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
+
+
+def add(name, p, i, m=None, c=None):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(place(np.asarray(p, float)).tolist(), [], np.asarray(i, int).tolist())
+    if c is not None:
+        me.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([c[:, :3], np.ones((len(c), 1))], 1).astype(np.float32).ravel())
+    o = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(o)
+    if m:
+        me.materials.append(m)
+    return o
+
+
+def dull(name, colour, corner=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    d, out = n.new("ShaderNodeBsdfDiffuse"), n.new("ShaderNodeOutputMaterial")
+    d.inputs[0].default_value = (*colour, 1)
+    if corner:
+        v, x = n.new("ShaderNodeVertexColor"), n.new("ShaderNodeMix")
+        v.layer_name = "Col"
+        x.data_type, x.blend_type = "RGBA", "MULTIPLY"
+        x.inputs["Factor"].default_value = 1
+        x.inputs["B"].default_value = (*colour, 1)
+        l.new(v.outputs[0], x.inputs["A"])
+        l.new(x.outputs["Result"], d.inputs[0])
+    l.new(d.outputs[0], out.inputs[0])
+    return m
+
+
+meshes, _, lights, _ = form.build()
+for name, a in meshes.items():
+    if name in ("glow", "pane", "wax"):
+        continue
+    add(name, a["p"], a["i"], dull(name, ALBEDO.get(name, (0.8, 0.8, 0.8)), True), a["c"])
+
+# The house round the room, black, with its holes.
+f = HOUSE
+black = dull("black", (0.05, 0.05, 0.05))
+shell = []
+
+
+def slab(a, b, c, d):
+    shell.append([f.at(*q) for q in (a, b, c, d)])
+
+
+def pierced(at, long, holes, high=3.4):
+    """The outside of a wall, in upright strips between its holes. `at` is a place along it and up."""
+    cuts = sorted({0.0, long, *(e for h in holes for e in h[:2])})
+    for x0, x1 in zip(cuts, cuts[1:]):
+        ys = [(-0.1, high)]
+        for h in holes:
+            if h[0] <= x0 and x1 <= h[1]:
+                ys = [(-0.1, h[2]), (h[3], high)] if h[2] > 0 else [(h[3], high)]
+        for y0, y1 in ys:
+            slab(at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1))
+
+
+end = V1 + WALL
+pierced(lambda x, y: (20.0, y, x), end, [CUT, *((s - 0.39, s + 0.39, 1.50, 2.52) for s in SIDE_WINDOWS)])
+pierced(lambda x, y: (x, y, end), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), *BAYS])
+slab((U0 - 0.3, -0.1, 0), (20, -0.1, 0), (20, 3.4, 0), (U0 - 0.3, 3.4, 0))
+slab((U0 - 0.3, -0.1, 0), (U0 - 0.3, -0.1, end), (U0 - 0.3, 3.4, end), (U0 - 0.3, 3.4, 0))
+slab((U0 - 0.3, 3.4, 0), (20, 3.4, 0), (20, 3.4, end), (U0 - 0.3, 3.4, end))
+slab((U0 - 0.3, -0.12, 0), (20, -0.12, 0), (20, -0.12, end), (U0 - 0.3, -0.12, end))
+p = np.array(shell).reshape(-1, 3)
+add("shell", p, [(k, k + 1, k + 2, k + 3) for k in range(0, len(p), 4)], black)
+# The warehouse over the lane, the upper floors of this house, the streets, and what stands beyond the Cut.
+wall = dull("lane", (0.35, 0.31, 0.25))
+add("warehouse", [f.at(20, 0, end + across(20)), f.at(-6, 0, end + across(-6)), f.at(-6, 10, end + across(-6)), f.at(20, 10, end + across(20))], [(0, 1, 2, 3)], wall)
+add("above", [f.at(0, 3.4, end), f.at(20, 3.4, end), f.at(20, 10, end), f.at(0, 10, end), f.at(20, 3.4, -17), f.at(20, 10, -17)], [(0, 1, 2, 3), (1, 4, 5, 2)], wall)
+add("street", [f.at(*q) for q in ((-8, -0.03, end), (20, -0.03, end), (60, -0.03, end), (60, -0.03, 60), (-8, -0.03, 60), (20, -0.03, -40), (60, -0.03, -40))], [(0, 2, 3, 4), (5, 6, 2, 1)], dull("ground", (0.12, 0.11, 0.10)))
+add("cut", [f.at(*q) for q in ((46, 0, -40), (46, 0, 60), (46, 8, 60), (46, 8, -40))], [(0, 1, 2, 3)], wall)
+
+# The probes: a leaf of a millimetre before every corner, a little in on its triangle.
+where, face, count = [], [], {}
+for name, a in meshes.items():
+    q, n, i = a["p"].astype(float), a["n"].astype(float), a["i"].astype(int)
+    middle, share = np.zeros_like(q), np.zeros(len(q))
+    for k in range(3):
+        np.add.at(middle, i[:, k], q[i].mean(1))
+        np.add.at(share, i[:, k], 1)
+    middle /= np.maximum(share, 1)[:, None]
+    into = middle - q
+    long = np.linalg.norm(into, axis=1, keepdims=True)
+    into *= np.minimum(1, 0.035 / np.maximum(long, 1e-9))
+    where.append(q + into + n * 0.006)
+    face.append(n)
+    count[name] = len(q)
+q, n = np.concatenate(where), np.concatenate(face)
+x = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
+x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+y = np.cross(n, x)
+e = 0.0006
+probes = np.stack([q + x * e, q - x * e / 2 + y * e, q - x * e / 2 - y * e], 1).reshape(-1, 3)
+turned = np.einsum("ij,ij->i", np.cross(probes[1::3] - probes[::3], probes[2::3] - probes[::3]), n) < 0
+i = np.arange(len(probes)).reshape(-1, 3)
+i[turned] = i[turned][:, ::-1]
+leaves = add("probes", probes, i, dull("white", (1, 1, 1)))
+leaves.data.color_attributes.new("light", "FLOAT_COLOR", "POINT")
+leaves.data.color_attributes.active_color = leaves.data.color_attributes["light"]
+leaves.visible_diffuse = leaves.visible_shadow = leaves.visible_glossy = False
+
+lamps = []
+for x0, y0, z0, size, lumens, _ in lights:
+    lamp = bpy.data.lights.new("flame", "POINT")
+    lamp.energy, lamp.color, lamp.shadow_soft_size = lumens * EXPOSED, WARM, size
+    o = bpy.data.objects.new("flame", lamp)
+    o.location = (x0, -z0, y0)
+    scene.collection.objects.link(o)
+    lamps.append(o)
+world = bpy.data.worlds.new("sky")
+scene.world = world
+world.use_nodes = True
+sky = world.node_tree.nodes["Background"].inputs[0]
+
+scene.render.engine = "CYCLES"
+scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", SAMPLES, False
+scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
+scene.cycles.sample_clamp_indirect = 4.0
+scene.render.bake.use_pass_direct = scene.render.bake.use_pass_indirect = True
+scene.render.bake.use_pass_color = False
+scene.render.bake.target = "VERTEX_COLORS"
+for o in scene.objects:
+    o.select_set(False)
+leaves.select_set(True)
+bpy.context.view_layer.objects.active = leaves
+
+
+def bake():
+    bpy.ops.object.bake(type="DIFFUSE")
+    c = np.empty(len(probes) * 4, np.float32)
+    leaves.data.color_attributes["light"].data.foreach_get("color", c)
+    return c.reshape(-1, 3, 4)[:, :, :3].mean(1)
+
+
+sky.default_value = (0, 0, 0, 1)
+warm = bake()
+for o in lamps:
+    o.hide_render = True
+sky.default_value = (1, 1, 1, 1)
+day = bake()
+OUT.parent.mkdir(parents=True, exist_ok=True)
+at, keep = 0, {}
+for name, size in count.items():
+    keep["warm_" + name], keep["day_" + name] = warm[at:at + size], day[at:at + size]
+    at += size
+np.savez_compressed(OUT, **keep)
+print("baked", len(q), "corners, warm", warm.mean(0).round(4), "day", day.mean(0).round(4), flush=True)

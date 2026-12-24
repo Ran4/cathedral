@@ -1,0 +1,205 @@
+"""Draw the Hungry Ox from within, in either city, about as the game would light it.
+
+    blender --background --threads 2 --python scripts/hungry_ox/look.py -- OUT picture door [--city terraces]
+        [--sun dusk|noon] [--tex DIRECTORY] [--ground FILE.npz] [--half] [--light FILE.npz] [--day 0.1]
+
+It has the materials, the tone curve and the plan of `scripts/wickmarket/look.py`. The room itself comes straight
+from form.py, and the light in it from bake.py. `--day` is how much of the noon is left outside.
+"""
+import json
+import sys
+from math import cos, pi, radians, sin
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.dont_write_bytecode = True
+SOURCE = (HERE.parent / "wickmarket/look.py").read_text()
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+MORE = dict(light="", day="0.08", samples="16", warm="1.0")
+for word in list(MORE):
+    if "--" + word in ARGS:
+        k = ARGS.index("--" + word)
+        MORE[word] = ARGS[k + 1]
+        del ARGS[k:k + 2]
+sys.argv = ["look", "--", *ARGS]
+
+
+def part(first, last):
+    a = SOURCE.index(first)
+    return SOURCE[a:SOURCE.index(last, a)]
+
+
+exec(part("import json", "PLACE = (-17.5"))
+sys.path.insert(0, str(HERE))
+import form  # noqa: E402
+from room import BAYS, CUT, HOUSE, INTO, V1, WALL, across  # noqa: E402
+from tools import CORNER, vec  # noqa: E402
+
+PLACE = CORNER
+# Eye in the house (along the front, into it), its height, where it looks, and the angle from top to bottom.
+VIEWS = {
+    "picture": ((18.35, 2.75), 1.55, (17.25, 9.6, 1.42), 66),
+    "passage": ((10.0, 0.9), 1.62, (13.6, 9.6, 1.35), 70),
+    "fire": ((12.6, 7.6), 1.62, (17.6, 1.2, 1.4), 70),
+    "crowd": ((14.4, 4.6), 1.62, (16.6, 11.6, 1.4), 70),
+    "west": ((13.0, 2.4), 1.62, (8.6, 8.6, 1.3), 70),
+    "out": ((15.6, 5.0), 1.62, (20.6, 5.55, 1.5), 70),
+    "lane": ((22.6, 12.6), 1.62, (15.0, 12.2, 1.5), 70),
+    "cut": ((25.5, 2.4), 1.62, (20.0, 5.9, 1.5), 70),
+}
+# How far the room lies over the floor of the house in the city that climbs, to meet the lane behind it.
+RISE = 0.57
+exec(part("for old in list(bpy", "T = ROOT / "))
+SKY_OUT = SKY
+T = ROOT / "assets/textures"
+RAW = Path(OPT["tex"] or OUT.parent / "tex")
+raw = lambda name: RAW / f"{name}.png"
+city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
+    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
+    paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), limestone=(0.90, 0.87, 0.80)).items()}
+# Within, the light of every corner is in its colour.
+SKY = (1.0, 1.0, 1.0)
+own = dict(
+    oak=material("in oak", (2.10, 1.96, 1.80), raw("coswald_oak"), raw("coswald_oak_relief"), rough=0.75),
+    stone=material("in stone", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief"), rough=0.6),
+    plaster=material("in plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
+    wicker=material("in wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
+    rope=material("in rope", linear((0.93, 0.92, 0.88)), T / "ombreval_linen.png", both=True),
+    cloth=material("in cloth", linear((0.92, 0.90, 0.86)), T / "ombreval_canvas.png", both=True),
+    clay=material("clay", (1.0, 1.0, 1.0), rough=0.35), straw=material("straw", (1.0, 1.0, 1.0), rough=0.8, both=True),
+    wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", (0.016, 0.0125, 0.010), rough=0.6),
+    pane=material("pane", (0.05, 0.075, 0.12), rough=0.2) if OPT["sun"] != "dusk" else material("pane", (0.10, 0.16, 0.28), glow=0.30),
+    lit=material("lit", (1.0, 0.56, 0.20), glow=3.0), glow=material("glow", (1.0, 0.52, 0.16), glow=5.0),
+)
+grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
+LIFTS = dict(row.split("\t")[:2] for row in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
+exec(part("def ground(x, z):", "BASE = "))
+BASE = float(LIFTS["named_hungry_ox"]) + RISE if grid is not None else 0.0
+
+# The room, in the light of bake.py.
+DAY = np.array([0.74, 0.87, 1.0]) * float(MORE["day"]) * 3.0
+meshes, _, lights, _ = form.build()
+light = np.load(MORE["light"])
+for name, a in meshes.items():
+    c = a["c"].copy()
+    if name not in ("glow", "lit", "pane"):
+        c[:, :3] *= np.maximum(light["warm_" + name] * float(MORE["warm"]) + light["day_" + name].mean(1, keepdims=True) * DAY, 0)
+    mesh(name, a["p"], a["n"], a["uv"], c, a["i"], own[name])
+
+exec(part("def sheet(", "plan = json"))
+plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
+exec(part("def box(", "# What the city has in the square"))
+line = lambda a, b, s: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
+if grid is not None:
+    # The street comes to the walls of the house and no farther.
+    keep = lambda x, z: None
+    for xs, zs in ((line(-262, -249.2, 0.5), line(-372, -304, 0.5)), (line(-249.2, -225.4, 0.4), line(-372, -353.6, 0.4)), (line(-228.0, -181, 0.5), line(-353.6, -304, 0.5)), (line(-225.4, -181, 0.5), line(-372, -353.6, 0.5)), (line(-249.2, -228.0, 0.4), line(-323.6, -304, 0.4))):
+        sheet("street", xs, zs, 0.0, city["cobbles"], tint=(0.62, 0.60, 0.58))
+else:
+    sheet("street", line(-300, -150, 2), line(-420, -260, 2), -0.03, city["cobbles"], tint=(0.62, 0.60, 0.58))
+source = part("def house(b):", "for b in plan").replace('"named_lanthorn"', '"named_hungry_ox"').replace("(0, -40)", "(0, 0)").replace("> 190", "> 110")
+exec(source)
+for b in plan["buildings"]:
+    house(b)
+# The outside of the house, with the holes to the lane and to the Cut.
+END = V1 + WALL
+
+
+def outside(at, long, holes, y0, y1, kind):
+    cuts = sorted({0.0, long, *(e for h in holes for e in h[:2])})
+    for a, b in zip(cuts, cuts[1:]):
+        low = max([h[3] for h in holes if h[0] <= a and b <= h[1]], default=y0)
+        if low < y1:
+            k = 3.5 if kind == "fieldstone" else 1.0
+            mesh("outside", np.array([at(a, low), at(b, low), at(b, y1), at(a, y1)]), None, np.array([(a, -low), (b, -low), (b, -y1), (a, -y1)]) / 7, np.full((4, 3), k), np.array([(0, 1, 2), (0, 2, 3)]), city[kind])
+
+
+o = HOUSE
+for y0, y1, kind in ((-0.9, 3.0, "fieldstone"), (3.0, 10.0, "plaster")):
+    outside(lambda x, y: o.at(20, y, x - INTO), INTO + END, [(CUT[0] + INTO, CUT[1] + INTO, 0, CUT[3] + 0.05)] if y0 < 0 else [], y0, y1, kind)
+    outside(lambda x, y: o.at(x, y, END), 20.0, list(BAYS) if y0 < 0 else [], y0, y1, kind)
+    outside(lambda x, y: o.at(x, y, -INTO), 20.0, [], y0, y1, kind)
+
+# Those who stand in the lane from the forenoon until two at night, where the game has them: along the wall from its
+# corner at the Cut, and out from it. They are dolls here, for the scale and the light.
+FOLK = ((0.73, 0.96), (1.08, 1.65), (1.82, 0.79), (1.84, 0.41), (2.16, 1.37), (2.48, 1.34), (3.47, 1.97), (3.83, 2.19), (4.32, 2.90), (4.47, 1.40), (4.50, 1.11), (4.51, 0.30), (4.61, 1.47), (4.96, 2.40), (5.08, 2.13), (5.10, 1.32), (5.59, 0.16), (6.12, 1.16), (6.46, 0.92), (6.68, 1.69), (6.85, 1.40), (6.99, 2.05), (7.39, 1.90), (7.63, 1.85))
+WARM = np.array([1.0, 0.62, 0.30])
+EXPOSED = 1 / (1.2 * 2**12.8)
+some = np.random.default_rng(4)
+
+
+def doll(u, w, turn, coat, face, tall):
+    """A body in a coat with a head, arms and hair, in the light of the lamps round it."""
+    f = HOUSE.on(u, 0, w, turn=turn)
+    f.o[1] = float(ground(f.o[0] + PLACE[0], f.o[2] + PLACE[1])) - BASE
+    P, C, I = [], [], []
+
+    def lathe(g, rings, colour, wide=1.0, n=12):
+        first = len(P)
+        for r, y in rings:
+            for k in range(n):
+                a = 2 * pi * k / n
+                P.append(g.at(r * wide * cos(a), y * tall, r * 0.72 * sin(a)))
+                C.append(colour)
+        for j in range(len(rings) - 1):
+            for k in range(n):
+                a, b = first + j * n + k, first + j * n + (k + 1) % n
+                I.extend([(a, a + n, b), (b, a + n, b + n)])
+
+    lathe(f, ((0.15, 0.02), (0.19, 0.5), (0.20, 0.95), (0.23, 1.25), (0.235, 1.38), (0.13, 1.46), (0.06, 1.49)), coat)
+    lathe(f.on(0, 0, 0.01), ((0.055, 1.46), (0.075, 1.53), (0.095, 1.60), (0.09, 1.68), (0.05, 1.745), (0.0, 1.76)), face, 0.85)
+    lathe(f.on(0, 0, -0.022), ((0.10, 1.60), (0.105, 1.69), (0.06, 1.765), (0.0, 1.785)), coat * 0.5, 0.88)
+    for s in (-1, 1):
+        lathe(f.on(s * 0.26, 0, 0.05, roll=s * 4), ((0.045, 0.82), (0.055, 1.05), (0.06, 1.34), (0.03, 1.40)), coat * 0.9)
+    p, c, i = np.array(P), np.array(C, float), np.array(I)
+    n = np.zeros_like(p)
+    t = p[i]
+    flat = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    for k in range(3):
+        np.add.at(n, i[:, k], flat)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    middle = p - f.o * (1, 0, 1)
+    if (n[:, [0, 2]] * middle[:, [0, 2]]).sum() < 0:
+        n, i = -n, i[:, ::-1]
+    lit = np.full((len(p), 1), 0.012) * np.array([0.6, 0.8, 1.2])
+    for x, y, z, _, lumens, _ in lights:
+        d = np.array([x, y, z]) - p
+        far = np.linalg.norm(d, axis=1)
+        lit = lit + (lumens * EXPOSED / (4 * pi**2) * np.clip((n * d).sum(1) / far, 0, 1) / np.maximum(far, 0.3) ** 2)[:, None] * WARM
+    mesh("doll", p, n, np.zeros((len(p), 2)), c * lit * float(MORE["warm"]), i, dolls)
+
+
+dolls = material("dolls", (1.0, 1.0, 1.0), rough=0.9)
+for s, n in FOLK:
+    u, w = 20 - s, END + n
+    to = some.uniform(-60, 60) + (180 if some.random() < 0.6 else 0)
+    coat = np.array([(0.10, 0.075, 0.055), (0.06, 0.065, 0.075), (0.13, 0.10, 0.07), (0.09, 0.05, 0.04), (0.16, 0.14, 0.11)][int(some.integers(5))])
+    doll(u, w, to if s != 5.59 else 180, coat, np.array([0.42, 0.27, 0.19]), some.uniform(0.94, 1.05))
+
+exec(part("def sunlight(hour):", "# The lights beside the pack"))
+scene.cycles.samples = int(MORE["samples"])
+for name in NAMES:
+    (u, v), high, (tu, tv, ty), angle = VIEWS[name]
+    eye, to = HOUSE.at(u, high, v), HOUSE.at(tu, ty, tv)
+    if not (0 < u < 20 and 0 < v < END):
+        x, z = eye[0] + PLACE[0], eye[2] + PLACE[1]
+        eye[1] = float(ground(x, z)) - BASE + high
+        to[1] += eye[1] - high
+    cam = bpy.data.cameras.new(name)
+    o = bpy.data.objects.new(name, cam)
+    scene.collection.objects.link(o)
+    scene.camera = o
+    o.location, o.rotation_euler = place(eye), place(to - eye).to_track_quat("-Z", "Y").to_euler()
+    cam.sensor_fit, cam.angle, cam.clip_start, cam.clip_end = "VERTICAL", radians(angle), 0.05, 2000
+    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name == "picture" else (1280, 720)
+    scene.render.resolution_percentage = 70 if OPT["half"] else 100
+    path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}")
+    exec(part('    scene.render.filepath = path + ".exr"', "    done.save()").replace("\n    ", "\n").strip())
+    done.save()
+    Path(path + ".exr").unlink()
+    print("drew", path + ".png", flush=True)
