@@ -419,9 +419,12 @@ fn furnish(
         // The walls and the roof keep the sun out. All else is in their shade.
         let casts = matches!(batch.name, "stone" | "field" | "slate");
         let far = if casts { 420.0 } else { 150.0 };
+        // The wall of the house is lifted as one, and this goes on in it.
+        let bends = batch.name != "field";
+        let rise = rise.as_ref().filter(|_| bends);
         let mut part = commands.spawn((
             Name::new(name),
-            Mesh3d(meshes.add(batch.mesh(|at| rise.as_ref().map_or(0.0, |rise| rise.at(at))))),
+            Mesh3d(meshes.add(batch.mesh(|at| rise.map_or(0.0, |rise| rise.at(at))))),
             MeshMaterial3d(materials.add(Roofed {
                 base,
                 extension: RoofedExtension {
