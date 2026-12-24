@@ -4,6 +4,7 @@ from math import atan2, cos, degrees, pi, sin, sqrt
 
 import numpy as np
 
+import porch
 from mason import UP, Frame, noise, unit, vec
 from tower import OAK, PALE, STONE, WEST
 from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
@@ -58,6 +59,7 @@ def build(k):
         gallery(k, **work)
     flags(k)
     newel(k)
+    porch.build(k, sheet)
 
 
 # Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners
@@ -381,7 +383,10 @@ def posted(k):
     f = Frame(34.45 - 0.05, -170.0, WEST)
     ends = (-6.5, 6.5)
     k.ledges.append((3.95, 0.9))
-    k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, step=0.5)
+    hole = porch.along(f, porch.MID)
+    k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, hole=(hole, porch.ARCH, -0.2), step=0.5)
+    k.voussoirs(f, hole, porch.ARCH, 0.36, 0.05, np.array(PALE) * 0.92, jambs=0.0)
+    k.reveal(k.stone, f, hole, porch.ARCH, -0.2, 0.76, np.array(PALE) * 0.78, floor=False)
     k.brick(f, (ends[1] - 0.001, ends[1]), (0, 3.95), (-0.05, 0.0), RUBBLE)
     # Its cap is broken, a stone here and a stone there.
     x = ends[0]
@@ -391,7 +396,7 @@ def posted(k):
             k.block(f, (x, min(x + w, ends[1]) - 0.01), (3.95, 3.95 + k.r.uniform(0.06, 0.38)), (-0.62, 0.05), (0.8, 0.76, 0.70), m=k.fine)
         x += w
     # In three heaps, each new one over the old.
-    heaps = [(5.0, 2.25, 11, 1.25), (2.6, 2.3, 9, 1.05), (-0.6, 2.1, 8, 1.15), (-3.6, 2.05, 5, 0.9)]
+    heaps = [(-0.75, 2.25, 9, 0.75), (-2.7, 2.2, 10, 1.05), (-4.7, 2.1, 7, 0.95), (6.0, 2.1, 2, 0.05)]
     for middle, up, many, wide in heaps:
         for i in range(many):
             w, h = (k.r.uniform(0.62, 0.95), k.r.uniform(0.85, 1.30)) if i % 3 else (k.r.uniform(0.42, 0.6), k.r.uniform(0.5, 0.75))
