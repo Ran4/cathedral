@@ -317,6 +317,50 @@ fn there_are_flags_between_the_buttresses() {
     assert!(bare(&[]) > 400);
 }
 
+/// The flags carry whoever steps in there, level with the street to a few centimetres. In the
+/// level city the ground goes on under all of it.
+#[test]
+fn the_open_parts_have_a_floor_in_the_city_that_climbs() {
+    let view = View::terraces();
+    let walls = solids();
+    let falls = |world: &CollisionWorld| {
+        let solids = world.solids();
+        let (mut places, mut falls) = (0, 0);
+        for [x0, z0, x1, z1] in OPEN {
+            let count = |from: f32, to: f32| ((to - from) / 0.1) as usize;
+            for i in 0..count(x0, x1) {
+                for j in 0..count(z0, z1) {
+                    let at = vec2(x0, z0) + (vec2(i as f32, j as f32) + 0.47) * 0.1;
+                    let mut low = walls.iter().filter(|solid| solid.low <= 0.0);
+                    if low.any(|solid| point_in_polygon(at, &solid.ring)) {
+                        continue;
+                    }
+                    places += 1;
+                    let street = view.ground(at);
+                    let over = solids.iter().filter(|(ring, ..)| {
+                        let ring: Vec<_> = ring.iter().map(|p| p.to_array()).collect();
+                        point_in_polygon(at, &ring)
+                    });
+                    let over = over.map(|(.., top)| top - street).filter(|top| *top < 0.5);
+                    let floor = over.fold(f32::NEG_INFINITY, f32::max);
+                    falls += usize::from(!(-0.08..0.075).contains(&floor));
+                }
+            }
+        }
+        (places, falls)
+    };
+    let mut world = CollisionWorld::default();
+    stand(&mut world, Some(&view));
+    let (places, bare) = falls(&world);
+    assert!(places > 2_000, "only {places} places");
+    assert_eq!(bare, 0);
+    // Control: the walls alone, at their height.
+    let mut world = CollisionWorld::default();
+    stand(&mut world, None);
+    world.trial_lift([0, 0], view.town_lift(HOUSE));
+    assert_eq!(falls(&world), (places, places));
+}
+
 /// How high one comes on the way up to the stand where the crier has his place, from paving that is
 /// `street` over the floor of the tower. `None` if a step is higher than one that a body takes.
 fn climb(street: f32) -> Option<f32> {
@@ -358,6 +402,27 @@ fn the_platform_has_steps_all_the_way() {
     }
     // Control: paving a hand lower.
     assert_eq!(climb(-0.1), None);
+}
+
+/// The rail at the back of the landing of the watch ends short of the tower, 8.71 m up. A pier
+/// stands in the gap.
+#[test]
+fn nobody_falls_between_the_landing_and_the_tower() {
+    let open = |all: &[Solid]| {
+        (0..=12)
+            .map(|k| vec2(33.8 + k as f32 * 0.05, -176.42))
+            .filter(|&at| {
+                !all.iter().any(|solid| {
+                    solid.low < 8.8 && solid.high > 9.9 && point_in_polygon(at, &solid.ring)
+                })
+            })
+            .count()
+    };
+    let mut all = solids();
+    assert_eq!(open(&all), 0);
+    // Control: without the pier.
+    all.retain(|solid| (solid.low - 8.16).abs() > 0.01);
+    assert!(open(&all) > 8);
 }
 
 /// The hen of tomorrow stands on a corner of the boards (`missing_hen`), under the open sky.
