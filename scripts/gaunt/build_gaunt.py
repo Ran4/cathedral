@@ -162,7 +162,7 @@ def walls():
     middle, half, spring = P.ARCH
     arch((middle, 0), (1, 0), half, spring, half, (P.STREET_Z - 0.03, P.ARCH_Z), (middle + 162.0, P.RIGHT - middle), P.HOUSE, seed=21)
     z0, z1 = float(P.ferrant_z(P.YARD_X)) + 0.02, 27.20
-    arch((0, (z0 + z1) / 2), (0, 1), (z1 - z0) / 2, 2.35, 0.78, (P.YARD_X - 0.03, P.GATE_X), ((z1 - z0) / 2, P.BACK_Z + 0.06 - (z0 + z1) / 2), P.HOUSE,
+    arch((0, (z0 + z1) / 2), (0, 1), (z1 - z0) / 2, 2.35, 0.78, (-P.GATE_X, 0.03 - P.YARD_X), ((z1 - z0) / 2, P.BACK_Z + 0.06 - (z0 + z1) / 2), P.HOUSE,
          ring=0.32, legs=(False, True), seed=22, stones=13)
     b["slate"].facet([(P.YARD_X - 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, P.BLOCK_Z), (P.YARD_X - 0.12, 3.96, P.BLOCK_Z)],
                      UP, [(0, 0), (0.3, 0), (0.3, 0.3), (0, 0.3)])
@@ -242,7 +242,7 @@ def timber():
 
 BOARDS_TO_BEAM = P.BOARDS - P.BEAMS
 # x, z, half the width: by the bellies, at the end of the painted salt, at the corner, along the arcade.
-POSTS = [(-156.10, -4.35, 0.16), (-156.12, 2.05, 0.14), (-157.58, 26.32, 0.17), (-162.0, 26.30, 0.15)]
+POSTS = [(-156.10, -4.35, 0.16), (-156.12, 2.05, 0.14), (-157.58, 26.32, 0.17), (-162.0, 26.30, 0.15), (-161.20, -6.10, 0.16)]
 
 
 # ---------------------------------------------------------------- things
@@ -252,7 +252,9 @@ def lantern(at, size, hook):
     at = np.asarray(at, float)
     s, iron = size, b["iron"]
     turn = np.linspace(0, 2 * np.pi, 7)
-    b["glass"].turned(at - UP * 0.30 * s, UP, [(0.0, 0.0), (0.115 * s, 0.0), (0.155 * s, 0.50 * s), (0.0, 0.50 * s)], 6, colour=(1, 1, 1))
+    b["glass"].turned(at - UP * 0.30 * s, UP, [(0.0, 0.0), (0.115 * s, 0.0), (0.155 * s, 0.50 * s), (0.0, 0.50 * s)], 6, colour=(0.060, 0.050, 0.040))
+    b["glass"].turned(at - UP * 0.20 * s, UP, [(0.0, 0.0), (0.020 * s, 0.03 * s), (0.026 * s, 0.07 * s), (0.012 * s, 0.13 * s), (0.0, 0.17 * s)], 8, colour=(1, 1, 1))
+    b["plain"].turned(at - UP * 0.31 * s, UP, [(0.030 * s, 0.0), (0.030 * s, 0.10 * s), (0.0, 0.11 * s)], 8, colour=(0.75, 0.68, 0.52))
     for y, r in ((-0.33, 0.150), (0.0, 0.158), (0.21, 0.185)):
         ring = [at + UP * y * s + s * r * np.array([np.cos(t), 0, np.sin(t)]) for t in turn]
         iron.rope(ring, 0.012 * s, 1, IRON, 5, True)
@@ -316,24 +318,28 @@ def hanging(x, z, bottom, long, wide, seed):
 
 
 def sack(at, half, turn, seed, colour=(0.62, 0.54, 0.42), lie=0.0, tile=0.9):
-    """A full sack lying down, slumped, with its corners sticking out."""
+    """A full sack lying down, slumped, sewn flat at both ends with the corners sticking out."""
     r = np.random.default_rng(seed)
-    n, m = 30, 18
-    a, c = np.meshgrid(np.linspace(0, 2 * np.pi, n + 1), np.linspace(-np.pi / 2, np.pi / 2, m), indexing="ij")
+    a, s = np.meshgrid(np.linspace(0, 2 * np.pi, 27), np.linspace(-1, 1, 25), indexing="ij")
+    phase = r.uniform(0, 6.28, 5)
+    high = (1 - np.abs(s)**3.2)**0.62 + 0.03
+    wide = 0.80 + 0.20 * np.sqrt(np.clip(1 - s**2, 0, 1)) + 0.10 * np.clip(np.abs(s) - 0.82, 0, 1) / 0.18
     power = lambda v, e: np.sign(v) * np.abs(v)**e
-    q = np.stack([power(np.cos(c), 0.62) * power(np.cos(a), 0.72), power(np.sin(c), 0.80), power(np.cos(c), 0.62) * power(np.sin(a), 0.72)], -1)
-    phase = r.uniform(0, 6.28, 4)
-    bump = 1 + 0.045 * np.sin(4 * a + 3 * c + phase[0]) + 0.035 * np.sin(7 * a - 2 * c + phase[1]) + 0.05 * np.sin(2 * a + phase[2])
-    q = q * bump[..., None] * np.asarray(half)
-    ears = np.clip(np.abs(q[..., 0]) / half[0] - 0.80, 0, 1) * np.clip(np.abs(q[..., 2]) / half[2] - 0.55, 0, 1)
-    q[..., 0] += np.sign(q[..., 0]) * ears * 0.9 * half[0]
-    q[..., 1] = np.where(q[..., 1] < 0, q[..., 1] * 0.75, q[..., 1]) + lie * q[..., 0]
-    q[..., 1] += 0.02 * np.sin(13 * a + phase[3]) * np.clip(np.abs(q[..., 0]) / half[0], 0, 1)
+    up, out = power(np.sin(a), 0.85) * high, power(np.cos(a), 0.80) * wide
+    fold = 0.030 * np.sin(9 * a + phase[0]) * np.clip(np.abs(s) * 1.6 - 0.6, 0, 1) + 0.05 * np.sin(2 * a + 3 * s + phase[1]) + 0.035 * np.sin(5 * s + 3 * a + phase[2])
+    up, out = up * (1 + fold), out * (1 + fold)
+    up = np.where(up < 0, up * 0.72, up) + lie * s
+    bend = 0.06 * np.sin(2.2 * s + phase[3])
+    x, y, z = s * half[0] * (1 + 0.03 * np.cos(a)), (0.72 + up) * half[1], (out + bend) * half[2]
+    y -= 0.10 * half[1] * np.clip(np.abs(s) - 0.5, 0, 1)
     cos, sin = np.cos(turn), np.sin(turn)
-    p = np.stack([at[0] + q[..., 0] * cos + q[..., 2] * sin, at[1] + 0.75 * half[1] + q[..., 1], at[2] - q[..., 0] * sin + q[..., 2] * cos], -1)
-    uv = np.stack([a / (2 * np.pi) * 2 * round((half[0] + half[2]) * 2 / tile + 0.5), c / np.pi * 2 * half[1] / tile * 1.6], -1)
-    dust = np.clip(q[..., 1:2] / half[1], 0, 1) * 0.22
-    b["cloth"].grid(p, uv, np.array([at[0], at[1] + 0.75 * half[1], at[2]]), np.asarray(colour) * (1 + dust), close=True)
+    p = np.stack([at[0] + x * cos + z * sin, at[1] + np.maximum(y, 0.0), at[2] - x * sin + z * cos], -1)
+    uv = np.stack([a / (2 * np.pi) * max(1, round(2.6 * (half[1] + half[2]) / tile)), s * half[0] / tile], -1)
+    dust = np.clip(up, 0, 1)[..., None] * 0.22
+    middle = np.stack([at[0] + x * cos, np.full_like(x, at[1] + 0.72 * half[1]), at[2] - x * sin], -1)
+    b["cloth"].grid(p, uv, middle, np.asarray(colour) * (1 + dust), close=True)
+    for e in (0, -1):       # the sewn ends
+        b["cloth"].facet(p[:-1, e], (p[:, e] - middle[:, 12]).mean(0), uv[:-1, e], np.asarray(colour) * 0.8)
 
 
 def wheel(at, radius, seed):
@@ -357,11 +363,19 @@ def wheel(at, radius, seed):
         t.beam(at + way * 0.07, at + way * (radius - 0.07), 0.045, 0.035, colour=tone * rng.uniform(0.85, 1.1), up=axis, seed=200 + k, wane=0.002, ends=False)
 
 
-CART = (-157.34, -8.95)      # its middle; src/city/gaunt.rs has its solid
+CART = (-157.62, -6.55)      # its middle; src/city/gaunt.rs has its solid
+CART_TURN = np.radians(17)   # its tail towards who comes from the yard
 
 
 def cart():
     x, z = CART
+    marks = {name: batch.mark() for name, batch in b.items()}
+    cart_parts(x, z)
+    for name, batch in b.items():
+        batch.turn(marks[name], CART, CART_TURN)
+
+
+def cart_parts(x, z):
     t, iron = b["timber"], b["iron"]
     for k, zz in enumerate((z - 0.86, z + 0.82)):
         for s in (-1, 1):
@@ -387,9 +401,9 @@ def cart():
         for k in (-0.33, 0.33):
             for j in (0.15, 0.45):
                 iron.block((x + s * (wide + 0.09), lo + j, z + k * (long - 0.05)), np.eye(3), (0.006, 0.014, 0.014), 1, IRON, 0.003)
-    pale = np.array([0.78, 0.84, 0.95])
-    for i, (dx, dy, dz, a) in enumerate(((-0.24, 0.16, -0.78, 0.2), (0.24, 0.16, -0.62, -0.1), (-0.22, 0.16, 0.0, 0.05), (0.26, 0.17, 0.15, 0.3), (0.0, 0.40, -0.40, 1.2), (-0.05, 0.38, 0.35, 0.5), (0.05, 0.16, 0.86, 1.5))):
-        sack((x + dx, lo + dy, z + dz), (0.40, 0.19, 0.29), a, 270 + i, pale * rng.uniform(0.85, 1.05))
+    pale = np.array([0.66, 0.74, 0.90])
+    for i, (dx, dy, dz, a) in enumerate(((-0.27, 0.07, -0.80, 1.52), (0.27, 0.07, -0.72, 1.62), (-0.27, 0.07, 0.08, 1.60), (0.27, 0.07, 0.12, 1.50), (0.0, 0.30, -0.42, 0.15), (-0.04, 0.29, 0.20, -0.12), (-0.26, 0.07, 0.92, 1.57), (0.02, 0.45, -0.12, 1.3))):
+        sack((x + dx, lo + dy, z + dz), (0.44 if abs(a) > 1 else 0.48, 0.17, 0.26), a, 270 + i, pale * rng.uniform(0.85, 1.05))
     coil = [np.array([x + 0.30 + (0.17 + 0.012 * np.sin(5 * a)) * np.cos(a), lo + 0.60 + 0.010 * a / 6.28 * 2.2 + 0.012 * np.sin(3.3 * a), z + 1.10 + 0.15 * np.sin(a)]) for a in np.linspace(0, 6.28 * 5, 90)]
     b["cloth"].rope(coil, 0.018, 0.25, (0.58, 0.46, 0.29), 6)
     b["cloth"].rope([coil[-1], (x + 0.45, lo + 0.64, z + 1.34), (x + 0.47, lo + 0.42, z + 1.40), (x + 0.44, lo + 0.12, z + 1.40)], 0.018, 0.25, (0.58, 0.46, 0.29), 6)
@@ -464,27 +478,27 @@ def gate():
 
 
 # What shines, with the game's lamps in src/city/gaunt.rs at the same places.
-LAMPS = [(-156.45, 2.02, -3.35), (-160.50, 1.92, -4.95), (-157.15, 2.72, 8.2), (-157.35, 2.62, 25.2)]
+LAMPS = [(-156.35, 2.06, -3.05), (-160.72, 1.86, -5.98), (-157.15, 2.72, 8.2), (-157.35, 2.62, 25.2)]
 
 
 def things():
     lamp = [np.array(v) for v in LAMPS]
-    hang = bracket((float(P.right_x(-3.35)) + 0.0, 2.52, -3.35), (-1, 0, 0), abs(lamp[0][0] - float(P.right_x(-3.35))))
+    hang = bracket((float(P.right_x(-3.05)), 2.56, -3.05), (-1, 0, 0), abs(lamp[0][0] - float(P.right_x(-3.05))))
     lantern(lamp[0], 1.0, hang)
-    hang = bracket((left_x(-4.95) + 0.03, 2.28, -4.95), (1, 0, 0), lamp[1][0] - left_x(-4.95) - 0.03)
+    hang = bracket((-161.04, 2.22, -5.98), (1, 0, 0), lamp[1][0] + 161.04)
     lantern(lamp[1], 0.62, hang)
     lantern(lamp[2], 0.75, (lamp[2][0], P.BOARDS, lamp[2][2]))
     lantern(lamp[3], 0.75, (lamp[3][0], P.BOARDS, lamp[3][2]))
-    for i, (x, z, low, long, wide) in enumerate(((-157.42, -6.55, 2.50, 0.80, 0.19), (-157.18, -7.45, 2.66, 0.74, 0.20), (-157.55, -7.75, 2.44, 0.88, 0.20),
-                                                 (-157.30, -5.55, 2.72, 0.70, 0.215), (-157.62, -9.75, 2.55, 0.80, 0.19), (-157.25, 5.6, 2.62, 0.74, 0.19))):
+    for i, (x, z, low, long, wide) in enumerate(((-157.36, -8.25, 2.52, 0.82, 0.18), (-157.12, -7.15, 2.72, 0.72, 0.19), (-157.50, -7.05, 2.46, 0.86, 0.19),
+                                                 (-157.22, -5.05, 2.74, 0.66, 0.20), (-157.55, -9.95, 2.55, 0.80, 0.18), (-157.25, 5.6, 2.62, 0.74, 0.19))):
         hanging(x, z, low, long, wide, 320 + i)
     cart()
     # By the post: full sacks, a shovel and a plank against the wall, a tub.
-    sack((-156.55, 0.0, -2.35), (0.52, 0.42, 0.42), 1.75, 340, (0.60, 0.60, 0.62))
-    sack((-156.88, 0.0, -3.22), (0.36, 0.25, 0.30), 0.5, 341, (0.64, 0.64, 0.66))
-    sack((-156.35, 0.0, -3.55), (0.34, 0.24, 0.27), 1.3, 342, (0.58, 0.58, 0.60))
-    tub((-156.42, 0.0, -1.35), 0.30, 0.46, 5)
-    tub((-161.02, 0.0, -7.3), 0.27, 0.42, 6)
+    sack((-156.52, 0.0, -2.65), (0.62, 0.30, 0.40), 1.95, 340, (0.46, 0.50, 0.58))
+    sack((-156.95, 0.0, -3.52), (0.42, 0.20, 0.29), 0.35, 341, (0.50, 0.54, 0.62))
+    sack((-156.50, 0.42, -2.75), (0.50, 0.22, 0.33), 1.35, 342, (0.45, 0.49, 0.56))
+    tub((-156.72, 0.0, -1.85), 0.30, 0.46, 5)
+    tub((-161.00, 0.0, -7.0), 0.27, 0.42, 6)
     t = b["timber"]
     t.block((-156.22, 0.62, -5.05), (unit((0.24, 1, 0.06)), (0, 0, 1), unit((1, -0.24, 0))), (0.66, 0.085, 0.014), 2.4, np.array(OAK) * 1.05, 0.005, 0.003, 350)
     t.beam((-156.62, 0.12, -5.42), (-156.08, 1.42, -5.28), 0.035, 0.035, colour=np.array(OAK) * 1.3, seed=351, wane=0.002)

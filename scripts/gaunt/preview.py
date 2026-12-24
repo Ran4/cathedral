@@ -21,7 +21,7 @@ from lamps import LAMPS, SPOTS  # noqa: E402
 
 EXPOSURE = 1 / (1.2 * 2**12.8)
 CAMERAS = {      # eye, turn from -Z to the left and up in degrees, height of the field of view
-    "lore": ((-158.85, 1.62, -0.95), -13.0, 1.5, 45),
+    "lore": ((-158.75, 1.60, 0.15), -11.5, 1.5, 45),
     "midja": ((-158.6, 1.55, 6.5), -2, 1, 50),
     "gallret": ((-158.4, 1.55, 13.0), -8, 0, 55),
     "knaet": ((-158.1, 1.55, 23.6), 0, 2, 55),
@@ -114,9 +114,8 @@ def material(name, png, colour, rough, spec, scale=(1, 1), relief=None, wet=None
     link(lit.outputs[2], tone.inputs[6])
     link(tone.outputs[2], shine.inputs[0])
     if glow:
-        shine.inputs[0].default_value = (*glow, 1)
-        for l in list(shine.inputs[0].links):
-            mat.node_tree.links.remove(l)
+        tone.inputs[7].default_value = (*glow, 1)
+        link(base.outputs[0], tone.inputs[6])
     link(body.outputs[0], add.inputs[0]), link(shine.outputs[0], add.inputs[1]), link(add.outputs[0], out.inputs[0])
     return mat
 

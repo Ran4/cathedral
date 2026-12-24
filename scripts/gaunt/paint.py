@@ -53,8 +53,11 @@ class Sheet:
         while sum(hs) < self.high - courses[0] * 0.6:
             hs.append(self.r.uniform(*courses))
         edge = np.concatenate([[0], np.cumsum(np.array(hs) * self.high / sum(hs))])
-        X = (self.x[None] + wobble * (self.noise(0.22) + 0.5 * self.noise(0.09))) % self.wide
-        Y = (self.y[:, None] + wobble * (self.noise(0.30, 0.12) + 0.5 * self.noise(0.08))) % self.high
+        X, Y = self.x[None], self.y[:, None]
+        if hasattr(self, "place"):      # upright courses whatever the wall does
+            X, Y = self.place[..., 2] - self.place[..., 2].min(), self.high - 0.6 - self.place[..., 1]
+        X = (X + wobble * (self.noise(0.26) + 0.6 * self.noise(0.10) + 0.35 * self.noise(0.04))) % self.wide
+        Y = (Y + wobble * (self.noise(0.34, 0.15) + 0.6 * self.noise(0.09) + 0.35 * self.noise(0.04))) % self.high
         row = np.clip(np.searchsorted(edge, Y, side="right") - 1, 0, len(hs) - 1)
         up = np.minimum(Y - edge[row], edge[row + 1] - Y)
         near, sid, count = np.full(X.shape, 9.0, F), np.zeros(X.shape, np.int32), 0
@@ -74,6 +77,32 @@ class Sheet:
         k = 0.045
         joint = np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0)**2 / (4 * k)
         return joint, sid, count
+
+
+class Hull(Sheet):
+    """A sheet spread over a bulging wall. Its noise is that of the places in the room, so
+    nothing is drawn out where the wall turns away. `place` is [row, column, 3] in metres."""
+
+    def __init__(self, w, h, wide, high, seed, place):
+        super().__init__(w, h, wide, high, seed)
+        self.place = place.astype(F)
+
+    def noise(self, across, down=None):
+        down = down or across
+        n = 32      # after so many waves it begins again
+        a = self.r.uniform(-1, 1, (n, n, n)).astype(F)
+        at = self.place / np.array([across, down, across], F) + self.r.uniform(0, n, 3).astype(F)
+        i = np.floor(at).astype(np.int32)
+        t = at - i
+        t = t * t * (3 - 2 * t)
+        out = np.zeros(t.shape[:2], F)
+        for c in range(8):
+            k = [(c >> b) & 1 for b in range(3)]
+            w = np.ones(t.shape[:2], F)
+            for b in range(3):
+                w *= t[..., b] if k[b] else 1 - t[..., b]
+            out += w * a[(i[..., 0] + k[0]) % n, (i[..., 1] + k[1]) % n, (i[..., 2] + k[2]) % n]
+        return out
 
 
 def step(x, lo, hi):
@@ -98,31 +127,34 @@ def relief(height, sheet, wraps=(True, True)):
     return np.uint8(np.clip(n * 127.5 + 128, 0, 255))
 
 
-def rubble(sheet, joint, sid, count, proud=0.016):
+def rubble(sheet, joint, sid, count, proud=0.011):
     """Colour and height of ochre rubble in lime."""
     r = sheet.r
-    face = step(joint, 0.004, 0.030)
-    light = np.clip(r.normal(0, 0.13, count), -0.28, 0.3)
+    ragged = joint + 0.010 * sheet.noise(0.035) + 0.006 * sheet.noise(0.014)
+    face = step(ragged, 0.001, 0.022)
+    light = np.clip(r.normal(0, 0.11, count), -0.24, 0.24)
     warm = np.clip(r.normal(0, 0.03, count), -0.07, 0.07)
-    tone = np.array([122, 98, 71], F) * (1 + light[:, None]) * np.stack(
+    tone = np.array([118, 100, 78], F) * (1 + light[:, None]) * np.stack(
         [1 + warm, np.ones(count), 1 - 1.5 * warm], 1)
     grain = sheet.clouds(0.05, 0.022, 0.011)
     cloud = sheet.clouds(1.3, 0.5, 0.2)
-    rgb = tone[sid].astype(F) * (1 + 0.26 * grain + 0.17 * cloud)[..., None]
-    lime = np.array([134, 118, 94], F) * (1 + 0.20 * grain + 0.12 * cloud)[..., None]
+    rgb = tone[sid].astype(F) * (1 + 0.30 * grain + 0.24 * cloud)[..., None]
+    lime = np.array([128, 111, 88], F) * (1 + 0.20 * grain + 0.12 * cloud)[..., None]
     gone = step(sheet.clouds(0.7, 0.25), -0.05, 0.45)
-    lime *= (1 - 0.55 * gone)[..., None]
+    lime *= (1 - 0.42 * gone)[..., None]
     rgb = mix(lime, rgb, face)
-    rgb *= (1 - 0.30 * (1 - step(joint, 0.012, 0.060)) * face)[..., None]
+    rgb *= (1 - 0.13 * (1 - step(joint, 0.012, 0.050)) * face)[..., None]
+    pock = step(sheet.noise(0.045) * 0.6 + sheet.noise(0.018) * 0.6, 0.42, 0.80) * face
+    rgb *= (1 - 0.30 * pock)[..., None]
     tilt = r.normal(0, 0.007, count).astype(F)[sid]
     height = face * (proud + tilt) + 0.0045 * grain * (0.4 + face) - 0.006 * gone * (1 - face)
-    height += 0.004 * sheet.noise(0.12) * face
+    height += 0.006 * sheet.noise(0.12) * face + 0.003 * sheet.noise(0.05) * face - 0.005 * pock
     return rgb, height
 
 
 def stone():
     s = Sheet(2048, 2048, 5.0, 5.0, 811)
-    joint, sid, count = s.stones((0.12, 0.23), (0.17, 0.46), 0.017)
+    joint, sid, count = s.stones((0.15, 0.30), (0.22, 0.62), 0.024)
     rgb, height = rubble(s, joint, sid, count)
     # A breath of salt here and there, as in every wall of this house.
     bloom = step(s.clouds(1.4, 0.5, 0.16, 0.05), 0.12, 0.55) * 0.42
@@ -146,8 +178,9 @@ def salt():
     Y, D = np.empty((s.h, len(zz)), F), np.empty((s.h, len(zz)), F)
     for i in range(len(zz)):
         Y[:, i], D[:, i] = np.interp(up, arc[i], y), np.interp(up, arc[i], out[i])
+    s = Hull(s.w, s.h, s.wide, s.high, 47, np.stack([D, Y, np.broadcast_to(z, Y.shape)], -1))
 
-    joint, sid, count = s.stones((0.12, 0.21), (0.17, 0.44), 0.017)
+    joint, sid, count = s.stones((0.14, 0.26), (0.20, 0.55), 0.022)
     rgb, height = rubble(s, joint, sid, count)
     grain = s.clouds(0.045, 0.02, 0.01)
     cloud = s.clouds(1.1, 0.45, 0.18, 0.07)
@@ -155,26 +188,29 @@ def salt():
     render = step(D + 0.10 * cloud, 0.10, 0.30)
     flaked = step(s.clouds(0.8, 0.3, 0.1), 0.26, 0.40)
     render *= 1 - 0.85 * flaked
-    earth = np.array([117, 91, 60], F) * (1 + 0.24 * cloud + 0.20 * grain)[..., None]
+    earth = np.array([146, 119, 84], F) * (1 + 0.26 * cloud + 0.20 * grain)[..., None]
     earth *= (1 + 0.10 * s.noise(0.35, 0.9))[..., None]
     pit = step(s.noise(0.035) * 0.6 + s.noise(0.016) * 0.6, 0.36, 0.72)
-    earth *= (1 - 0.42 * pit)[..., None]
+    pit *= 0.35 + 0.65 * step(s.noise(0.5), -0.3, 0.4)
+    earth *= (1 - 0.24 * pit)[..., None]
     fault = np.abs(s.noise(0.9) + 0.45 * s.noise(0.3) + 0.16 * s.noise(0.08))
     crack = (1 - step(fault, 0.004, 0.022)) * step(s.noise(1.6), -0.1, 0.35)
-    earth *= (1 - 0.62 * crack)[..., None]
+    earth *= (1 - 0.38 * crack)[..., None]
+    # Where it is thin the stones beneath still show.
+    earth *= (1 - 0.13 * (1 - step(joint, 0.0, 0.035)) * step(s.noise(0.7), -0.2, 0.3))[..., None]
     rgb = mix(rgb, earth, render)
-    height = height * (1 - 0.72 * render) + render * (0.012 + 0.004 * cloud - 0.007 * pit - 0.012 * crack + 0.002 * grain)
+    height = height * (1 - 0.60 * render) + render * (0.012 + 0.004 * cloud - 0.007 * pit - 0.012 * crack + 0.002 * grain)
 
     # The salt comes out where the wall is wet and runs down from there.
     under = np.gradient(D, axis=0)          # grows downwards: the wall leans in
     under = step(-under * s.h / s.high, 0.15, 0.9) * step(D, 0.03, 0.2)
-    low = step(2.15 - Y + 0.6 * cloud, 0.0, 1.0) * step(Y - 0.10 + 0.25 * cloud, 0.0, 0.5)
-    source = 0.85 * step(cloud + 0.55 * under + 0.10 * s.noise(0.05), 0.30, 0.85)
+    low = step(2.35 - Y + 0.7 * cloud, 0.0, 0.9) * step(Y - 0.02 + 0.25 * cloud, 0.0, 0.5)
+    source = 0.9 * step(cloud + 0.75 * under + 0.10 * s.noise(0.05), 0.28, 0.80)
     # Between the bellies it is thickest.
     lobes = np.sort([d * np.clip(1 - ((z - zc) / a)**2, 0, 1) for zc, _, a, _, d in plan.BELLIES], 0)
     crease = step(lobes[-2] / np.maximum(lobes[-1], 0.2), 0.55, 1.0).astype(F)[None] * step(D, 0.1, 0.3)
     source = np.maximum(source, 0.8 * crease * step(cloud + 0.3, 0.0, 0.6))
-    source = np.maximum(source, step(low + 0.50 * s.clouds(0.6, 0.2, 0.07), 0.45, 1.25))
+    source = np.maximum(source, step(low + 0.50 * s.clouds(0.6, 0.2, 0.07), 0.18, 1.05))
     run = s.noise(0.055, 3.0) * 0.6 + s.noise(0.021, 1.2) * 0.5
     fade = 0.015 * np.exp(-3.6 * np.clip(run, -0.6, 1.0)) + 0.0004
     wet = np.empty_like(source)
@@ -184,13 +220,14 @@ def salt():
         wet[j] = level
     crust = np.clip(wet * (0.82 + 0.75 * s.clouds(0.13, 0.05, 0.018)), 0, 1)
     crust = step(crust, 0.12, 0.95) * (1 - 0.35 * (1 - step(joint, 0.0, 0.03)) * (1 - render))
-    white = np.array([214, 209, 197], F) * (1 + 0.10 * grain + 0.07 * cloud)[..., None]
-    grey = np.array([160, 150, 132], F) * (1 + 0.12 * grain)[..., None]
+    white = np.array([222, 218, 208], F) * (1 + 0.10 * grain + 0.07 * cloud)[..., None]
+    grey = np.array([176, 167, 150], F) * (1 + 0.12 * grain)[..., None]
     rgb = mix(rgb, grey, step(crust, 0.05, 0.55) * 0.60)
     rgb = mix(rgb, white, step(crust, 0.35, 1.0) * 0.92)
     height += 0.010 * crust * (0.7 + 0.6 * s.noise(0.03))
     # Damp and dark along the foot, and in the shade right under the bellies.
-    rgb *= (1 - 0.45 * step(0.42 - Y + 0.12 * cloud, 0, 0.4) * (1 - 0.5 * crust))[..., None]
+    damp = step(0.42 - Y + 0.12 * cloud, 0, 0.4) * (1 - 0.6 * crust)
+    rgb *= 1 - np.array([0.40, 0.44, 0.50], F) * damp[..., None]
     return {"gaunt_salt_wall": (rgb, True), "gaunt_salt_wall_relief": (relief(height, s, (False, False)), False)}
 
 
@@ -208,7 +245,7 @@ def floor():
     grain, cloud = s.clouds(0.05, 0.02, 0.01), s.clouds(1.5, 0.5, 0.2)
     light = np.clip(r.normal(0, 0.15, count), -0.3, 0.32)
     warm = np.clip(r.normal(0, 0.035, count), -0.08, 0.08)
-    tone = np.array([92, 84, 74], F) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
+    tone = np.array([112, 105, 95], F) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
     rgb = tone[sid].astype(F) * (1 + 0.20 * grain + 0.14 * cloud)[..., None]
     mud = np.array([58, 47, 35], F) * (1 + 0.25 * grain)[..., None]
     rgb = mix(mud, rgb, face)
@@ -218,9 +255,9 @@ def floor():
     across = s.y[:, None] / s.high        # 0 at the wall with the salt, 1 at the other
     # Wear: feet and wheels keep the middle clean and hollow.
     worn = np.exp(-((across - 0.55) / 0.26)**2)
-    rough = 0.36 + 0.10 * grain + 0.10 * cloud - 0.13 * worn
+    rough = 0.42 + 0.10 * grain + 0.10 * cloud - 0.13 * worn
     puddle = step(cloud + 0.25 * worn - 0.35 * dome * 0.4, 0.12, 0.42)
-    rough = rough * (1 - puddle) + 0.09 * puddle
+    rough = rough * (1 - puddle) + 0.17 * puddle
     rough = np.where(face < 0.5, np.maximum(rough, 0.30), rough)
     height *= 1 - 0.55 * puddle
     rgb *= (1 - 0.30 * puddle)[..., None]
@@ -237,7 +274,7 @@ def floor():
         straw[ys[ok], xs[ok]] = r.uniform(0.5, 1)
     straw *= step(dirt + 0.18, 0.2, 0.6)
     rgb = mix(rgb, np.array([150, 122, 74], F), 0.8 * straw)
-    spilt = step(0.13 - across + 0.20 * s.clouds(1.1, 0.4, 0.13, 0.05), 0.0, 0.16)
+    spilt = step(0.19 - across + 0.24 * s.clouds(1.1, 0.4, 0.13, 0.05), 0.0, 0.16)
     crumbs = step(s.noise(0.03) + 0.5 * s.noise(0.014), 0.42, 0.8) * step(0.52 - across + 0.2 * cloud, 0, 0.25)
     white = np.clip(spilt * (0.72 + 0.5 * s.clouds(0.12, 0.04)) + 0.6 * crumbs, 0, 1)
     rgb = mix(rgb, np.array([205, 201, 190], F) * (1 + 0.10 * grain)[..., None], white)

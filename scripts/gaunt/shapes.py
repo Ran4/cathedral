@@ -22,6 +22,18 @@ class Batch:
         self.t.append(np.asarray(tri, int).reshape(-1, 3) + self.count)
         self.count += len(p)
 
+    def mark(self):
+        return len(self.p)
+
+    def turn(self, mark, about, angle):
+        """Turn everything added since `mark` about an upright line at `about` (x, z)."""
+        cos, sin = np.cos(angle), np.sin(angle)
+        spin = np.array([[cos, 0, -sin], [0, 1, 0], [sin, 0, cos]])
+        middle = np.array([about[0], 0, about[1]])
+        for i in range(mark, len(self.p)):
+            self.p[i] = (self.p[i] - middle) @ spin + middle
+            self.n[i] = self.n[i] @ spin
+
     def arrays(self):
         return [np.concatenate(a) for a in (self.p, self.n, self.uv, self.c, self.t)]
 
