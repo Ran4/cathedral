@@ -1,8 +1,8 @@
 # Folk går ur vägen för vagnar
 
 Status: klar i develop sedan 2026-12-24 (steg 1 i 40, steg 2 i 41, köpmännens inköp i 43). Över sex dagar har 219 möten mellan
-folk och vagnar blivit 7, räknat i cathedral-headless på 43. Steg 3, att vagnen väntar, behövs inte för folkets skull. Kvar:
-fartmätning, och frågan om vagnen ska stanna för spelaren.
+folk och vagnar blivit 7, räknat i cathedral-headless på 43. Att vagnen stannar för spelaren (steg 3) är skrivet till 44, inte
+byggt. Kvar: att bygga och se det, och fartmätning.
 
 ## Vad som hände
 
@@ -96,10 +96,12 @@ ingen av 3 241 med den (`08-jamna-rutor/kurvor.mjs`). I staden finns väggar, s�
 
 Den som står stilla flyttas inte av steg 2. Det rör sju möten på sex dagar, och två av dem är annat än en snudd.
 
-**3. Vagnen väntar om det inte går. Behövs inte för folket.** Tanken var att köpmannen stannar när någon är kvar framför
-hästen, och kör vidare efter 10 s så att en vagn aldrig blir stående. Efter steg 2 går ingen längre in i en vagn som kör.
-Kvar är spelaren: vagnen vet inte om hen och har ingen kropp, så den kör rakt igenom den som står i vägen. **Att stanna för
-bara spelaren är en egen, mindre sak som inte är beslutad.**
+**3. Vagnen stannar för spelaren. Skrivet.** Folket behöver det inte: efter steg 2 går ingen längre in i en vagn som kör. Men
+spelaren styr sina egna fötter, och vagnen har ingen kropp, så den körde rakt igenom den som stod i vägen. Nu stannar
+köpmannen och medhjälparna när spelaren är inom 1,5 m från köpmannen eller hästen, fram till där vagnen börjar. De går vidare
+så snart spelaren har gått undan, och efter 10 s även om hen står kvar, så att en vagn aldrig blir stängd inne. Står spelaren
+vid sidan om vagnens väg, eller flyger, händer ingenting. Går spelaren ur vägen och in i den igen börjar tiden om. Tiden
+finns i en sparning bara medan spelaren står i vägen.
 
 ## Vagnarna och det som byggs på gatorna
 

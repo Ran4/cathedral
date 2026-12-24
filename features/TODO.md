@@ -31,7 +31,7 @@ features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar v�
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10a-norrport]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [i develop, kvar: fartmätning]
-features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop, kvar: fartmätning och om vagnen ska stanna för spelaren]
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop, kvar: fartmätning och att vagnen stannar för spelaren, skrivet till 44]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [planerad, bakas när Bellfoot, Eel Bridge, The Cut och Draper's Reach är inne, steg 0a skrivet]
 
 # Vänta med dessa tills användaren säger till
