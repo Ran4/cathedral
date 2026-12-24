@@ -842,6 +842,10 @@ fn lay(
 
 /// Take over what the rain and the night have just done to the materials of the city. They
 /// touch them only when something is to be seen of it.
+///
+/// Whatever is written here makes the renderer go over every mesh with that material again, in
+/// one frame. So what stays as it was is not written, and the small steps of the light are
+/// taken a few at a time.
 fn follow_the_weather(
     mut changes: MessageReader<AssetEvent<StandardMaterial>>,
     streets: Option<Res<Streets>>,
@@ -862,7 +866,9 @@ fn follow_the_weather(
     let night = changed.contains(&streets.puddle.id());
     let puddle = standard
         .get(&streets.puddle)
-        .map_or(PUDDLE_REFLECTANCE, |puddle| puddle.reflectance);
+        .map_or(PUDDLE_REFLECTANCE, |puddle| {
+            in_steps(puddle.reflectance, 100.0)
+        });
     let mut wet = None;
     for (paving, own, dry) in &streets.laid {
         if !night && !changed.contains(&paving.source.id()) {
@@ -872,19 +878,25 @@ fn follow_the_weather(
         else {
             continue;
         };
-        own.base.base_color = dry.colour(now);
-        own.base.perceptual_roughness = now.perceptual_roughness;
-        own.base.reflectance = now.reflectance;
-        own.extension.now.y = dry.wetness(now);
-        own.extension.now.z = puddle;
-        wet = Some(dry.wetness(now));
+        let wetness = dry.wetness(now);
+        let colour = dry.colour(now);
+        let laid = own.extension.now.with_y(wetness).with_z(puddle);
+        // Reading what is behind `own` does not count as a change, but writing does.
+        if own.extension.now != laid
+            || own.base.base_color != colour
+            || own.base.perceptual_roughness != now.perceptual_roughness
+            || own.base.reflectance != now.reflectance
+        {
+            own.base.base_color = colour;
+            own.base.perceptual_roughness = now.perceptual_roughness;
+            own.base.reflectance = now.reflectance;
+            own.extension.now = laid;
+        }
+        wet = Some(in_steps(wetness, 32.0));
     }
     for (face, own) in &streets.houses {
         let now = standard.get(&face.source);
         let now = now.filter(|_| changed.contains(&face.source.id()));
-        if now.is_none() && wet.is_none() {
-            continue;
-        }
         let Some(mut own) = walls.get_mut(own) else {
             continue;
         };
@@ -892,8 +904,15 @@ fn follow_the_weather(
             own.base = soiled(now, face.dirt);
         }
         // The rain wets the walls with the streets.
-        own.extension.washed.z = wet.unwrap_or(own.extension.washed.z);
+        if let Some(wet) = wet.filter(|wet| *wet != own.extension.washed.z) {
+            own.extension.washed.z = wet;
+        }
     }
+}
+
+/// The nearest of so many steps to one.
+fn in_steps(value: f32, steps: f32) -> f32 {
+    (value * steps).round() / steps
 }
 
 /// The pictures that only the streets and the walls have, for whoever has to wait until the

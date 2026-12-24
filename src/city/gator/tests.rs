@@ -607,6 +607,32 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
 }
 
+/// The meshes of the houses are most of the city. The renderer goes over all of them again
+/// when a material of theirs is written, so the slow steps of the light must not do that.
+#[test]
+fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
+    fn written<M: Asset>(app: &mut App) -> usize {
+        let mut events = app.world_mut().resource_mut::<Messages<AssetEvent<M>>>();
+        let modified = |event: &AssetEvent<M>| matches!(event, AssetEvent::Modified { .. });
+        events.drain().filter(modified).count()
+    }
+    let (mut app, ..) = laid();
+    app.update();
+    let puddle = app.world().resource::<Streets>().puddle.clone();
+    let streets = app.world().resource::<Streets>().laid.len();
+    // One small step of the sky, then a sky that is really darker, then a small one again.
+    for (mirrors, wanted) in [(0.199, 0), (0.15, streets), (0.151, 0)] {
+        written::<Ground>(&mut app);
+        written::<Walls>(&mut app);
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        materials.get_mut(&puddle).unwrap().reflectance = mirrors;
+        app.update();
+        app.update();
+        assert_eq!(written::<Ground>(&mut app), wanted, "{mirrors}");
+        assert_eq!(written::<Walls>(&mut app), 0, "{mirrors}");
+    }
+}
+
 /// The shader counts the kinds of ground as [`Laid`] does.
 #[test]
 fn the_shader_has_the_same_numbers() {
