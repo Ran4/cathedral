@@ -241,6 +241,10 @@ for _ in range(batches):
     i = take("<u4", corners // 3, 3)
     if name.startswith("a_"):
         name, p = name[2:], p + PIVOT
+    elif name.startswith("h_"):
+        name = name[2:]
+        if grid is not None:
+            p[:, 1] += float(LIFTS["named_bonded_warehouse"]) - BASE
     mesh(name, p, n, uv, c, i, own[name])
 
 

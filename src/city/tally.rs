@@ -74,6 +74,9 @@ const BALANCE: Vec3 = vec3(-214.2, 0.0, 45.5);
 const PIVOT: Vec3 = vec3(-11.5, 3.28, -30.9);
 /// What the names of the parts that swing begin with.
 const SWINGS: &str = "a_";
+/// And of those that go up and down with the warehouse, whose floor is lower than the square in the
+/// city that climbs.
+const HANGS: &str = "h_";
 /// Small things are gone where the haze has them.
 const FAR_M: std::ops::Range<f32> = 190.0..220.0;
 
@@ -86,6 +89,14 @@ fn pack() -> Pack {
 
 fn level(trial: Option<&View>) -> f32 {
     trial.map_or(0.0, |view| view.town_lift(HOUSE))
+}
+
+/// How high the batch `name` stands, but for what swings, and the name of its material.
+fn stands<'a>(name: &'a str, trial: Option<&View>) -> (f32, &'a str) {
+    match name.strip_prefix(HANGS) {
+        Some(name) => (trial.map_or(0.0, |view| view.town_lift(WAREHOUSE)), name),
+        None => (level(trial), name.strip_prefix(SWINGS).unwrap_or(name)),
+    }
 }
 
 /// The solids, in the place of the floor in the air.
@@ -336,9 +347,10 @@ pub(super) fn spawn(
         tangents,
     } in pack().batches
     {
+        let swings = name.starts_with(SWINGS);
+        let (high, name) = stands(name, trial);
         // Whether it throws a shadow, and whether it is seen from far away.
-        let swings = name.strip_prefix(SWINGS);
-        let (material, title, shadow, far) = match swings.unwrap_or(name) {
+        let (material, title, shadow, far) = match name {
             "wall" => (&wall, "Tally Bridge walls", true, true),
             "cut" => (&cut, "Tally Bridge cut stones", false, true),
             "pier" => (&cut, "Tally Bridge pier", true, true),
@@ -361,13 +373,13 @@ pub(super) fn spawn(
             Name::new(title),
             Mesh3d(meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents))),
             MeshMaterial3d(material.clone()),
-            if swings.is_some() {
+            if swings {
                 Transform::default()
             } else {
-                place
+                Transform::from_xyz(PLACE.x, high, PLACE.y)
             },
         ));
-        if swings.is_some() {
+        if swings {
             batch.insert(ChildOf(balance));
         }
         if !shadow {
