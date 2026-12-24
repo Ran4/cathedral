@@ -161,6 +161,7 @@ struct CathedralMeshes {
 struct CathedralMaterials {
     floor: Handle<StandardMaterial>,
     stone: Handle<StandardMaterial>,
+    vault: Handle<StandardMaterial>,
     /// For the unit boxes and cylinders of the small columns. Their pictures run from 0 to 1
     /// whatever their size, and the stone would lie on them in miniature.
     pale_stone: Handle<StandardMaterial>,
@@ -279,6 +280,13 @@ fn create_materials(
     let limestone = crate::city::cathedral::limestone(asset_server);
     let picture = |path: &'static str| load_repeating_texture(asset_server, path);
     let shade = picture("textures/indoors_shade.png");
+    // Under a roof the stones are larger and more even than outside, and a wash of lime all
+    // but hides the joints of the vaults.
+    let within = |path: &'static str| StandardMaterial {
+        base_color_texture: Some(picture(path)),
+        ..limestone.clone()
+    };
+    let stone = within("textures/lanthorn_within.ktx2");
     let plain = |color: Color, perceptual_roughness: f32| {
         indoors(
             &shade,
@@ -316,23 +324,23 @@ fn create_materials(
                 ..default()
             },
         )),
-        // The stone of the front, inside and out.
-        stone: materials.add(indoors(&shade, limestone.clone())),
+        vault: materials.add(indoors(&shade, within("textures/lanthorn_vault.ktx2"))),
         pale_stone: materials.add(indoors(
             &shade,
             StandardMaterial {
                 base_color: Color::linear_rgb(0.76, 0.71, 0.63),
                 uv_transform: Affine2::from_scale(Vec2::new(0.17, 0.1)),
-                ..limestone.clone()
+                ..stone.clone()
             },
         )),
         shaft: materials.add(indoors(
             &shade,
             StandardMaterial {
                 uv_transform: Affine2::from_scale(Vec2::new(0.33, 1.2)),
-                ..limestone.clone()
+                ..stone.clone()
             },
         )),
+        stone: materials.add(indoors(&shade, stone)),
         dark_stone: materials.add(plain(Color::srgb(0.19, 0.17, 0.16), 0.84)),
         marble_light: materials.add(plain(Color::srgb(0.70, 0.66, 0.59), 0.7)),
         marble_dark: materials.add(plain(Color::srgb(0.30, 0.25, 0.21), 0.62)),
@@ -387,6 +395,7 @@ fn build_room(
             Mesh3d(meshes.add(batch)),
             MeshMaterial3d(match surface {
                 inside::Surface::Stone => material.stone.clone(),
+                inside::Surface::Vault => material.vault.clone(),
                 inside::Surface::Glass => material.window.clone(),
                 inside::Surface::Oak => material.oak.clone(),
                 inside::Surface::Floor => material.floor.clone(),

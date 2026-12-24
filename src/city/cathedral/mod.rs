@@ -38,6 +38,8 @@ struct Works {
     /// Blind arches and other relief of a hand's breadth. It casts no shadow: that would be
     /// thinner than the grain of the shadow map.
     thin: Carving,
+    /// The faces of the vaults within, washed with lime.
+    webs: Carving,
     glass: Carving,
     lead: Carving,
     wood: Carving,
@@ -162,6 +164,7 @@ fn uncut() -> Works {
         stone: Carving::new(LIMESTONE_M),
         fine: Carving::new(LIMESTONE_M),
         thin: Carving::new(LIMESTONE_M),
+        webs: Carving::new(LIMESTONE_M),
         glass: Carving::new(1.),
         lead: Carving::new(SLATE_M),
         wood: Carving::new(TIMBER_M),
@@ -170,6 +173,7 @@ fn uncut() -> Works {
     works.stone.brush(WARM);
     works.fine.brush(WARM);
     works.thin.brush(WARM);
+    works.webs.brush(WARM);
     works.thin.soft = 0.6;
     works
 }

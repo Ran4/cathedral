@@ -6,11 +6,12 @@ use bevy::{
 };
 use cathedral_sim::NavData;
 
-fn batches(works: &Works) -> [(&'static str, &crate::city::MeshData); 7] {
+fn batches(works: &Works) -> [(&'static str, &crate::city::MeshData); 8] {
     [
         ("masonry", &works.stone.mesh),
         ("carving", &works.fine.mesh),
         ("blind arches", &works.thin.mesh),
+        ("webs", &works.webs.mesh),
         ("glass", &works.glass.mesh),
         ("roofs", &works.lead.mesh),
         ("doors and louvres", &works.wood.mesh),
@@ -198,7 +199,7 @@ fn escapes(room: &inside::Room, without_vaults: bool) -> Vec<(Vec3, Vec3)> {
     let works = &room.works;
     let mut shell = vec![&works.stone.mesh, &works.glass.mesh, &room.floor.mesh];
     if !without_vaults {
-        shell.push(&works.fine.mesh);
+        shell.extend([&works.fine.mesh, &works.webs.mesh]);
     }
     let mut lost = Vec::new();
     for eye in [

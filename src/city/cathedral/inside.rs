@@ -104,6 +104,7 @@ pub(super) fn cut() -> Room {
     wear(&mut works.stone.mesh);
     wear(&mut works.fine.mesh);
     wear(&mut works.thin.mesh);
+    wear(&mut works.webs.mesh);
     let mut floor = Carving::new(FLOOR_TEXTURE_SPAN_METERS);
     pave(&mut floor);
     wear(&mut floor.mesh);
@@ -375,10 +376,11 @@ fn long_side(b: &mut Works, side: f32) {
 }
 
 fn high_vaults(b: &mut Works) {
-    let g = &mut b.fine;
+    let (webs, g) = (&mut b.webs, &mut b.fine);
     for bays in [&NAVE_BAYS[..], &CHOIR_BAYS[..]] {
         for pair in bays.windows(2) {
-            bay(g, [-NAVE, NAVE], [pair[1], pair[0]], [SPRING, CROWN], 0.2);
+            let z = [pair[1], pair[0]];
+            bay(webs, g, [-NAVE, NAVE], z, [SPRING, CROWN], 0.2);
         }
         for &z in &bays[1..] {
             cord(g, &across([-NAVE, NAVE], z), 0.36);
@@ -389,7 +391,7 @@ fn high_vaults(b: &mut Works) {
         let z = [MIDDLE.z - ARM, MIDDLE.z + ARM];
         for pair in ends.windows(2) {
             let x = [pair[0].min(pair[1]), pair[0].max(pair[1])];
-            bay(g, x, z, [SPRING, CROWN], 0.2);
+            bay(webs, g, x, z, [SPRING, CROWN], 0.2);
         }
         for &x in &ends[1..4] {
             let feet = z.map(|z| vec3(x, SPRING, z));
@@ -456,11 +458,11 @@ fn aisles(b: &mut Works, side: f32) {
                 false,
             );
         }
-        let g = &mut b.fine;
+        let (webs, g) = (&mut b.webs, &mut b.fine);
         for pair in bays.windows(2) {
             let z = [pair[1], pair[0]];
             for x in cells {
-                bay(g, x, z, AISLE, 0.15);
+                bay(webs, g, x, z, AISLE, 0.15);
             }
             let feet = z.map(|z| vec3(side * ROW, AISLE[0], z));
             let crown = vec3(side * ROW, AISLE[1], (z[0] + z[1]) / 2.);
@@ -799,12 +801,12 @@ fn crossing_and_dome(b: &mut Works) {
             })
             .collect()
     };
-    let g = &mut b.fine;
     for corner in 0..4 {
         for [s, t] in split([0., 1.], 0.125) {
-            web(g, &column(corner, s), &column(corner, t), eye);
+            web(&mut b.webs, &column(corner, s), &column(corner, t), eye);
         }
     }
+    let g = &mut b.fine;
     g.brush(GILT);
     cord(g, &circle(MIDDLE.with_y(RING), SQUARE - 0.05, 64), 0.3);
     g.brush(WARM);
@@ -850,8 +852,9 @@ fn crossing_and_dome(b: &mut Works) {
             CORNICE,
         );
         let [a, c] = [2 * i, 2 * i + 2].map(|i| leap(foot + way(i) * corner, crown));
-        g.brush(NIGHT);
-        web(g, &a, &c, foot);
+        b.webs.brush(NIGHT);
+        web(&mut b.webs, &a, &c, foot);
+        b.webs.brush(WARM);
         g.brush(GILT);
         cord(g, &a, 0.2);
         stars(g, &a, &c, i);
@@ -940,7 +943,7 @@ fn apse(b: &mut Works) {
         for end in u {
             let corner = w.at(end, SPRING, 0.);
             let rib = leap(corner, key);
-            web(g, &rib, &leap(corner, head), eye);
+            web(&mut b.webs, &rib, &leap(corner, head), eye);
             if end < 0. {
                 cord(g, &rib, 0.24);
             }
@@ -971,7 +974,7 @@ fn apse(b: &mut Works) {
         let [a, c] = [i, i + 1].map(|i| walk_way(PI * i as f32 / PARTS as f32));
         let eye = ((a[2] + c[2]) / 2.).with_y(WALK[0]);
         for k in 0..2 {
-            web(g, &leap(a[k], a[2]), &leap(c[k], c[2]), eye);
+            web(&mut b.webs, &leap(a[k], a[2]), &leap(c[k], c[2]), eye);
         }
         if i % 2 == 0 && i > 0 {
             cord(g, &arch(a[0], a[1], a[2]), 0.18);
@@ -1282,6 +1285,7 @@ fn pave(m: &mut Carving) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Surface {
     Stone,
+    Vault,
     Glass,
     Oak,
     Floor,
@@ -1299,7 +1303,8 @@ pub(crate) fn batches() -> (Vec<Batch>, Vec<(Vec3, Vec2, Vec3)>) {
     };
     let batches = vec![
         batch("Lanthorn piers", works.stone, Surface::Stone, true),
-        batch("Lanthorn vaults", works.fine, Surface::Stone, false),
+        batch("Lanthorn carving within", works.fine, Surface::Stone, false),
+        batch("Lanthorn vaults", works.webs, Surface::Vault, false),
         batch("Lanthorn wall arches", works.thin, Surface::Stone, false),
         batch(
             "Lanthorn windows within",
