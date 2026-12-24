@@ -370,3 +370,52 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
         }
     }
 }
+
+#[test]
+fn the_sun_is_not_seen_through_a_closed_sky() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            250,
+        )))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
+    let rain = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    app.insert_resource(clock(2, 18.5));
+    app.update();
+    assert!(app.world().get::<SunDisk>(key).is_none());
+
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(rain, 0.25);
+    // The sky closes over ten seconds, and the disc fades with it.
+    let mut last = 1.0;
+    for _ in 0..60 {
+        app.update();
+        let disc = app.world().get::<SunDisk>(key).map_or(1.0, |d| d.intensity);
+        assert!(disc <= last);
+        last = disc;
+    }
+    assert_eq!(last, 0.0);
+    let light = app.world().get::<DirectionalLight>(key).unwrap();
+    assert!(light.illuminance > 0.0, "the day itself goes on");
+}

@@ -664,7 +664,14 @@ pub(super) fn compose_environment(
                 .looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y);
             light.illuminance = lux::RAW_SUNLIGHT * lit * direct_light_transmission(cloud, storm);
             light.color = Color::srgb(1.0 - 0.18 * cloud, 1.0 - 0.12 * cloud, 1.0 - 0.03 * cloud);
-            if has_disk_override {
+            // A closed sky hides the sun, as it does the moon.
+            let open = 1.0 - smoothstep((cloud - 0.34) / (0.62 - 0.34));
+            if open < 1.0 {
+                commands.entity(sun_entity).insert(SunDisk {
+                    intensity: open,
+                    ..SunDisk::EARTH
+                });
+            } else if has_disk_override {
                 commands.entity(sun_entity).remove::<SunDisk>();
             }
         }
