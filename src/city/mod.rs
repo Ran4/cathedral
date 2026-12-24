@@ -43,6 +43,7 @@ mod rye;
 mod scold;
 mod shop_signs;
 mod shutters;
+mod sluice;
 mod smoke;
 mod spans;
 mod street_ground;
@@ -531,6 +532,14 @@ fn build_city(
         trial,
     );
     cathedral::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
+    sluice::spawn(
         &mut commands,
         &mut meshes,
         &asset_server,
@@ -1289,8 +1298,13 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        // The base is fieldstone, whatever the house is of.
-        foot.draw(&mut bases, &openings, house_stone(tint));
+        let is_sluice = building.id == sluice::HOUSE;
+        if is_sluice {
+            sluice::keep_door(&mut openings);
+        } else {
+            // The base is fieldstone, whatever the house is of.
+            foot.draw(&mut bases, &openings, house_stone(tint));
+        }
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1314,6 +1328,8 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
+            // Its walls and roofs are `sluice`'s own.
+            None if is_sluice => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1332,6 +1348,9 @@ fn build_buildings(
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
         let roof_height = if building.id == "named_bellstand_tower" {
+            0.0
+        } else if is_sluice {
+            chimney_anchors.extend(sluice::chimneys(trial));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1427,14 +1446,18 @@ fn build_buildings(
             );
         }
         let solids = collision_world.trial_count();
-        add_footprint_colliders(
-            collision_world,
-            &building.polygon,
-            base_y + foot.depth(),
-            eave_y + roof_height,
-        );
-        if let Some(view) = trial {
-            collision_world.trial_lift(solids, view.town_lift(&building.id));
+        if is_sluice {
+            sluice::stand(collision_world, trial);
+        } else {
+            add_footprint_colliders(
+                collision_world,
+                &building.polygon,
+                base_y + foot.depth(),
+                eave_y + roof_height,
+            );
+            if let Some(view) = trial {
+                collision_world.trial_lift(solids, view.town_lift(&building.id));
+            }
         }
         rendered += 1;
 
@@ -3515,7 +3538,6 @@ fn build_named_details(
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_old_sluice_face(commands, meshes, materials, trial);
     build_charnel_and_ilvane_details(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
@@ -4632,46 +4654,6 @@ fn build_parish_towers(
         collision_world.add_box(
             center + Vec3::new(-3.25, -6.7, -3.25),
             center + Vec3::new(3.25, 13.5, 3.25),
-        );
-    }
-}
-
-fn build_old_sluice_face(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let at = Vec3::new;
-    let lift = trial.map_or(0., |view| view.town_lift("named_old_sluice"));
-    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
-    let face_z = -405.86;
-    for x in [-226.5, -200.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.iron,
-            at(x, 3.4, face_z),
-            Vec3::new(16.0, 6.2, 0.18),
-            "Blocked dry arch of the Old Sluice",
-        );
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 7.0, face_z + 0.1),
-            Vec3::new(18.0, 1.0, 0.75),
-            "Old Sluice arch lintel",
-        );
-    }
-    for x in [-237.5, -213.5, -189.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 3.5, face_z + 0.1),
-            Vec3::new(2.0, 7.0, 0.8),
-            "Old Sluice arch pier",
         );
     }
 }

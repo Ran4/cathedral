@@ -22,7 +22,7 @@ CENTRE, FRONT = -213.5, -406.0
 VIEWS = {
     "cut38": ((0.0, 38.0), (0, 6), 70), "cut60": ((0.0, 60.0), (0, 4), 70), "cut18": ((0.0, 17.5), (0, 14), 70),
     "cut90": ((0.0, 90.0), (0, 3), 70),
-    "lore": ((-2.2, 17.0), (-3, 11), 52), "left": ((-6.5, 9.0), (6, 14), 70), "right": ((9.5, 12.0), (24, 12), 70),
+    "lore": ((-3.4, 21.5), (-7, 14), 46), "left": ((-6.5, 9.0), (6, 14), 70), "right": ((9.5, 12.0), (24, 12), 70),
     "s02": ((18.5, 26.0), (30, 8), 70), "wheel": ((-3.0, 6.5), (22, 42), 70), "arch": ((-9.5, 5.0), (18, 2), 70),
     "bend": ((6.5, 3.2), (-62, 8), 70), "near": ((0.4, 5.0), (0, 22), 70), "lane": ((25.7, -30.0), (178, 6), 70),
     "back": ((-9.0, -46.5), (222, 10), 70), "west": ((-31.5, 4.0), (-32, 8), 70), "over": ((-40.0, 42.0), (-40, -24), 60),
@@ -76,7 +76,11 @@ def material(name, tint, picture=None, relief=None, rough=0.9, alpha=False, glow
         t.image = bpy.data.images.load(str(picture))
         last = mix(last, t.outputs[0])
         if alpha:
-            l.new(t.outputs["Alpha"], p.inputs["Alpha"])
+            seen = n.new("ShaderNodeMath")
+            seen.operation = "MULTIPLY"
+            l.new(t.outputs["Alpha"], seen.inputs[0])
+            l.new(corner.outputs["Alpha"], seen.inputs[1])
+            l.new(seen.outputs[0], p.inputs["Alpha"])
     if relief:
         t = n.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(str(relief))
@@ -111,7 +115,7 @@ def mesh(name, p, n, uv, c, i, m):
     t[:, 1] = 1 - t[:, 1]
     me.uv_layers.new(name="UV").data.foreach_set("uv", t.ravel())
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-    col.data.foreach_set("color", np.pad(c, ((0, 0), (0, 1)), constant_values=1).astype(np.float32).ravel())
+    col.data.foreach_set("color", (c if c.shape[1] == 4 else np.pad(c, ((0, 0), (0, 1)), constant_values=1)).astype(np.float32).ravel())
     if n is not None:
         me.normals_split_custom_set_from_vertices(np.stack([n[:, 0], -n[:, 2], n[:, 1]], 1).tolist())
     o = bpy.data.objects.new(name, me)
@@ -132,6 +136,7 @@ own = dict(
     wood=city["timber"], plaster=city["plaster"], tile=city["terracotta"], slate=city["slate"], cloth=city["linen"],
     iron=material("iron", linear((0.13, 0.125, 0.12)), rough=0.62),
 )
+own["lime"] = material("lime", (0.86, 0.84, 0.80), RAW / "sluice_lime.png", alpha=True)
 soot = RAW / "soot.png"
 if soot.exists():
     own["soot"] = material("soot", (1, 1, 1), soot, alpha=True)
@@ -172,7 +177,7 @@ for _ in range(batches):
 
     p = take("<f4", (count, 3)).copy()
     n = take("<i2", (count, 4))[:, :3] / 32767
-    uv, c = take("<f4", (count, 2)), take("<f2", (count, 4))[:, :3].astype(np.float32)
+    uv, c = take("<f4", (count, 2)), take("<f4", (count, 4))
     i = take("<u4", (corners // 3, 3))
     p[front:, 1] += FLOOR - BASE
     if name in own and count:
@@ -205,7 +210,7 @@ for a, b in ((-11.7, -5.15), (5.15, 11.7)):
             k = np.arange(len(zs) - 1)
             i = np.concatenate([np.stack([k, k + 1, k + 1 + len(zs)], 1), np.stack([k, k + 1 + len(zs), k + len(zs)], 1)])
             mesh("riser", p, None, p[:, [2, 1]] / 7, np.ones_like(p), i, city["limestone"])
-sheet("corners", line(-15.5, 17), line(-17, 0.0), 0.015, city["cobbles"], tint=(1.5, 1.35, 1.1))
+sheet("corners", line(-21, 25), line(-15, 0.0), 0.015, city["cobbles"], tint=(1.5, 1.35, 1.1))
 
 
 def house(b):

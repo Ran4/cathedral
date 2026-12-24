@@ -34,7 +34,7 @@ def rays(n):
 def shade(meshes, n):
     """How much of the sky each corner sees, near things only. It is darker where walls meet,
     under the eaves and deep in a hole."""
-    solid = [a for name, a in meshes.items() if name != "soot"]
+    solid = [a for name, a in meshes.items() if name not in ("soot", "lime")]
     corners, faces, first = [], [], 0
     for a in solid:
         corners.append(a["p"])
@@ -71,7 +71,7 @@ def shade(meshes, n):
                     dark += (1 - far / REACH) ** 0.7
             light[k] = 1 - dark / n
         # The game adds the sky's light everywhere, so the corners have to be darker than they are.
-        a["c"] *= (0.16 + 0.84 * light[back.reshape(-1)] ** 1.15)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (0.16 + 0.84 * light[back.reshape(-1)] ** 1.15)[:, None].astype(np.float32)
 
 
 def write(meshes, fronts, solids, front_solids):
@@ -82,7 +82,7 @@ def write(meshes, fronts, solids, front_solids):
         out.append(a["p"].astype("<f4").tobytes())
         out.append(np.int16(np.round(np.pad(a["n"], ((0, 0), (0, 1))) * 32767)).astype("<i2").tobytes())
         out.append(a["uv"].astype("<f4").tobytes())
-        out.append(np.pad(a["c"], ((0, 0), (0, 1)), constant_values=1).astype("<f2").tobytes())
+        out.append(a["c"].astype("<f4").tobytes())
         out.append(a["i"].astype("<u4").tobytes())
     for plan, low, high in solids:
         out.append(pack("<I2f", len(plan), low, high))

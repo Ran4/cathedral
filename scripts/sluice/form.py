@@ -18,25 +18,25 @@ DEEP = -1.5
 WIDE, LONG = 25.0, 42.0
 
 # The gatehouse in plan: half its front, how far back the front lies, half its breadth.
-FOOT, WAIST, HEAD = (5.30, 0.0, 10.40), (5.18, 0.13, 10.27), (4.60, 0.52, 9.88)
+FOOT, WAIST, HEAD = (5.30, 0.0, 10.40), (5.14, 0.17, 10.23), (4.52, 0.66, 9.74)
 BACK = -21.0
 # Its set-offs and its eaves.
-STEP, LEDGE, EAVES = 4.4, 9.15, 13.8
-RIDGE = 16.3
+STEP, LEDGE, EAVES = 4.8, 10.0, 15.2
+RIDGE = 17.7
 # The bay between the two lifting slots, and the slots: from, to, along the front.
 BAY, SLOT = 2.85, (2.85, 3.75)
-BAY_BACK = -0.34
+BAY_BACK = -0.50
 
 # Either side of it: the wall with the low arch, and the two timber houses.
-LEFT_Z, SHED_X, SHED_Z = -3.4, -15.5, -0.4
+LEFT_Z, SHED_X, SHED_Z = -2.7, -15.5, -0.4
 ARCH = dict(middle=-12.15, half=1.45, spring=1.5, rise=1.2)
-LEFT_BACK, YARD_BACK = -9.2, -17.0
-RIGHT_Z, RIGHT_X, CORNER_Z = -3.0, 17.0, -0.8
-RANGE_BACK, REAR = -27.5, -28.0
+LEFT_BACK, YARD_BACK, YARD_X = -5.6, -15.0, -21.0
+RIGHT_Z, RIGHT_X, CORNER_Z = -2.6, 17.0, -0.8
+REAR = -28.0
 
 WARM, PALE, DARK = vec(1.0, 0.98, 0.95), vec(1.28, 1.25, 1.18), vec(0.62, 0.60, 0.58)
 HOLE = vec(0.10, 0.095, 0.09)
-OAK, GREY_OAK, TAR = vec(1.9, 1.95, 2.0), vec(3.4, 3.9, 4.4), vec(0.8, 0.8, 0.85)
+OAK, GREY_OAK, TAR = vec(3.7, 4.1, 4.7), vec(7.0, 8.4, 10.4), vec(1.3, 1.35, 1.45)
 RUST = vec(2.2, 1.35, 0.95)
 
 
@@ -50,9 +50,9 @@ def ring(plan):
 
 class Works:
     def __init__(self):
-        self.rough, self.cut = Batch(6.4), Batch(2.4)
+        self.rough, self.cut = Batch(7.2), Batch(2.4)
         self.wood, self.plaster, self.tile, self.slate = (Batch(7.0) for _ in range(4))
-        self.iron, self.cloth, self.soot = Batch(1.0), Batch(2.0), Batch(1.0)
+        self.iron, self.cloth, self.soot, self.lime = Batch(1.0), Batch(2.0), Batch(1.0), Batch(3.0)
         self.mason = Mason(self.rough, self.cut, 1744)
         self.joiner = Carpenter(self.wood, 1745)
         self.smith = Carpenter(self.iron, 1746)
@@ -69,7 +69,7 @@ class Works:
         """What the rain has washed down from a ledge."""
         start = (u[0] * 0.37 + y[1] * 0.61) % 1.0
         m = self.soot
-        m.brush = vec(1, 1, 1)
+        m.brush = (1.0, 1.0, 1.0, 1.9)
         m.face([wall.at(a, b, d + 0.03) for a, b in ((u[0], y[0]), (u[1], y[0]), (u[1], y[1]), (u[0], y[1]))], wall.out,
                [(start + (a - u[0]) / 7.0, b) for a, b in ((u[0], 1), (u[1], 1), (u[1], 0), (u[0], 0))])
 
@@ -90,16 +90,16 @@ def gatehouse(w):
             if seen:
                 s.slope(low, (0, n), (STEP, STEP + 0.22), (-0.14, 0.0), WARM)
                 s.slope(mid, (0, mid.length), (LEDGE, LEDGE + 0.50), (-0.80, 0.02), WARM)
-                s.row(mid, (0, mid.length), (LEDGE - 0.20, LEDGE + 0.02), (-0.1, 0.07), base=WARM, reach=0.05, missing=0.13)
+                band(w, mid, (0, mid.length), LEDGE, 0.0)
             else:
                 s.slope(mid, (0, mid.length), (LEDGE, LEDGE + 0.4), (-0.42, 0.02), WARM, long=(1.2, 1.8))
     upper(w, head)
     front_wall(w, foot[2], waist[2])
-    for low, high, y, reach in ((foot, foot, (DEEP, STEP), (0.30, 0.66)), (waist, waist, (STEP + 0.1, LEDGE - 0.2), (0.28, 0.6)),
-                                (head, head, (LEDGE + 0.3, EAVES - 0.12), (0.26, 0.55))):
+    for low, high, y, reach in ((foot, foot, (DEEP, STEP), (0.34, 0.60)), (waist, waist, (STEP + 0.1, LEDGE - 0.2), (0.30, 0.54)),
+                                (head, head, (LEDGE + 0.3, EAVES - 0.12), (0.26, 0.48))):
         for k in range(4):
             here = low[k].moved(low[k].length)
-            s.quoins(here, low[k + 1], y, base=WARM * 1.04, reach=reach)
+            s.quoins(here, low[k + 1], y, base=WARM * 0.93, reach=reach)
     # The back above the yards.
     back = Wall.between((HEAD[2], BACK), (-HEAD[2], BACK))
     s.panel(back, (0, back.length), (4.0, EAVES), 0, cell=1.6, uneven=0, base=WARM)
@@ -108,11 +108,25 @@ def gatehouse(w):
     w.solid([(-half, 0), (half, 0), (side, -leg), (side, BACK), (-side, BACK), (-side, -leg)], (DEEP, EAVES))
 
 
-def slit(w, wall, u, y, d=0.0, wide=0.26, base=WARM):
-    """A narrow light with worn jambs. Gives the hole to leave in the masonry."""
+def band(w, wall, u, y, d):
+    """Rough stones along a ledge. In places they have come down, and no two lie quite level."""
+    s, a = w.mason, u[0]
+    while a < u[1] - 0.1:
+        b = min(u[1], a + s.r.uniform(1.1, 2.6))
+        if s.r.random() > 0.16:
+            lift = s.r.uniform(-0.045, 0.035)
+            s.row(wall, (a, b), (y - 0.21 + lift, y + 0.02 + lift), (d - 0.1, d + 0.09), long=(0.4, 1.0), base=WARM * 0.92, reach=0.04, chip=0.04)
+        a = b + s.r.uniform(0.0, 0.12)
+
+
+def slit(w, wall, u, y, d=0.0, wide=0.26, base=WARM, dressed=False):
+    """A narrow light in the wall. Gives the hole to leave in the masonry."""
     s = w.mason
     a, b = u - wide / 2, u + wide / 2
     s.reveal(wall, (a, b), y, (d - 0.62, d), DARK, back=HOLE * 0.5)
+    if not dressed:
+        s.block(wall, (a - 0.20, b + 0.16), (y[1], y[1] + 0.17), (d - 0.12, d + 0.012), base * 0.93, spread=0.05)
+        return (a, b, y[0], y[1])
     at = y[0]
     while at < y[1] - 0.05:
         to = min(y[1], at + s.r.uniform(0.24, 0.42))
@@ -144,31 +158,34 @@ def upper(w, head):
             s.panel(wall, (0, n), (4.0, EAVES), 0, cell=1.5, uneven=0, base=WARM)
             continue
         if k == 2:
-            at = [(n / 2 + u, (10.75, 11.95)) for u in (-2.84, 0.0, 2.82)]
-            holes = [socket(w, wall, n / 2 + u, y, 0, 0.17) for u, y in ((-2.35, 13.05), (-0.45, 13.12), (1.55, 13.0), (3.4, 12.6), (-3.7, 10.1))]
+            at = [(n / 2 + u, (11.9, 13.2)) for u in (-2.84, 0.0, 2.82)]
+            holes = [socket(w, wall, n / 2 + u, y, 0, 0.17) for u, y in ((-2.35, 14.3), (1.55, 14.3), (-0.45, 14.42))]
         elif k == 1:
-            at = [(n - 2.0, (10.6, 11.7)), (n - 5.2, (10.7, 11.75))]
-            holes = [socket(w, wall, n - 3.5, 12.9, 0, 0.17), socket(w, wall, n - 1.0, 12.4, 0, 0.17)]
+            at = [(n - 2.0, (11.8, 13.0)), (n - 5.2, (11.8, 12.9))]
+            holes = [socket(w, wall, n - 3.5, 14.2, 0, 0.17)]
         else:
-            at = [(1.35, (10.8, 12.0)), (4.0, (10.75, 11.9)), (6.4, (10.8, 11.9))]
-            holes = [socket(w, wall, 2.7, 13.0, 0, 0.17)]
+            at = [(1.35, (11.9, 13.2)), (4.0, (11.85, 13.1)), (6.4, (11.9, 13.1))]
+            holes = [socket(w, wall, 2.7, 14.3, 0, 0.17)]
         holes += [slit(w, wall, u, y) for u, y in at]
         s.panel(wall, (0, n), (foot, EAVES), 0, holes=holes, base=WARM * (1.05 if k == 2 else 1.0))
-        proud(w, wall, (0.6, n - 0.6), (foot + 0.6, EAVES - 0.5), 0, 0.5, holes)
+        proud(w, wall, (0.6, n - 0.6), (foot + 0.6, EAVES - 0.5), 0, 0.3, holes)
         # Rain comes over the eaves in the same places every year.
         for u, long, wide in {
-            1: ((1.2, 3.4, 0.5), (4.1, 2.2, 0.4), (6.2, 3.0, 0.45)),
-            2: ((1.25, 3.7, 0.42), (2.6, 2.3, 0.3), (3.35, 4.2, 0.46), (5.3, 3.2, 0.36), (6.05, 4.3, 0.5), (8.1, 2.6, 0.35)),
-            3: ((0.9, 3.0, 0.4), (2.4, 3.9, 0.5), (4.9, 2.7, 0.5)),
+            1: ((1.2, 3.4, 0.7), (4.1, 2.6, 0.6), (6.2, 3.6, 0.7)),
+            2: ((0.7, 2.4, 0.5), (1.75, 4.3, 0.6), (3.0, 3.0, 0.5), (3.75, 4.8, 0.62), (5.3, 3.6, 0.5), (6.15, 4.9, 0.7), (8.3, 3.2, 0.6)),
+            3: ((0.9, 3.4, 0.6), (2.4, 4.4, 0.7), (5.1, 3.1, 0.7)),
         }[k]:
             w.stain(wall, (u - wide / 2, u + wide / 2), (EAVES - long, EAVES), 0)
-    front = head[2]
-    keep = lambda u, y: 0.55 - abs(u - 6.1) / 1.5 - abs(y - 12.3) / 1.35
-    broken(w.plaster, front, (4.2, 8.6), (10.6, 13.6), 0.035, keep, 11, base=vec(0.86, 0.80, 0.70))
-    keep = lambda u, y: 0.25 + (u - 2.0) / 9 - abs(y - 11.2) / 3.1
-    broken(w.plaster, head[3], (0.5, head[3].length - 0.1), (9.75, 13.6), 0.035, keep, 23, base=vec(0.80, 0.74, 0.64))
-    keep = lambda u, y: -0.12 - abs(u - 3.4) / 5 - abs(y - 12.4) / 2.2
-    broken(w.plaster, head[1], (0.3, head[1].length - 0.4), (9.9, 13.5), 0.035, keep, 31, base=vec(0.74, 0.68, 0.58))
+    # Of the lime-wash there is most where the eaves shelter it.
+    coat = lambda x, y, at, wide, high: max(0.0, 1.25 - ((x - at[0]) / wide) ** 2 - ((y - at[1]) / high) ** 2)
+    n = head[2].length
+    w.lime.brush = vec(0.95, 0.94, 0.92)
+    s.lime(w.lime, head[2], (0.4, n - 0.1), (LEDGE + 0.8, EAVES - 0.3), 0.022,
+           lambda u, y: 0.8 * coat(u, y, (6.6, 13.3), 2.6, 2.0) + 0.25 * coat(u, y, (2.6, 12.0), 2.6, 1.6))
+    s.lime(w.lime, head[1], (1.0, head[1].length - 0.2), (LEDGE + 0.8, EAVES - 0.3), 0.022,
+           lambda u, y: 0.55 * coat(u, y, (4.4, 13.7), 3.0, 1.5))
+    s.lime(w.lime, head[3], (0.1, head[3].length - 0.1), (LEDGE + 0.6, EAVES - 0.2), 0.022,
+           lambda u, y: 1.1 * coat(u, y, (4.0, 12.9), 4.4, 2.7))
 
 
 def proud(w, wall, u, y, d, per_m2, holes=(), base=WARM):
@@ -182,7 +199,7 @@ def proud(w, wall, u, y, d, per_m2, holes=(), base=WARM):
         if any(here[0] < t[1] and here[1] > t[0] and here[2] < t[3] and here[3] > t[2] for t in taken):
             continue
         taken.append(here)
-        s.block(wall, here[:2], here[2:], (d - 0.05, d + s.r.uniform(0.016, 0.05)), base * 0.98, chip=0.03, spread=0.17)
+        s.block(wall, here[:2], here[2:], (d - 0.05, d + s.r.uniform(0.008, 0.026)), base * 0.93, chip=0.025, spread=0.07)
 
 
 def front_wall(w, foot, waist):
@@ -196,19 +213,19 @@ def front_wall(w, foot, waist):
         low, high = [], []
         if side < 0:
             # The niche with what is left of a wheel, a small light and the socket of a chain.
-            low += [slit(w, wall, -4.35, (3.05, 3.65), 0, 0.3), socket(w, wall, -4.25, 1.75, 0, 0.42)]
-            niche = (-5.02, -4.22, 5.0, 7.5)
+            low += [slit(w, wall, -4.35, (3.3, 4.0), 0, 0.3, dressed=True), socket(w, wall, -4.25, 1.9, 0, 0.42)]
+            niche = (-5.02, -4.22, 5.5, 8.2)
             high += [niche]
         else:
-            low += [socket(w, wall, 4.35, 2.55, 0, 0.36), socket(w, wall, 4.3, 0.85, 0, 0.30)]
-            high += [slit(w, wall, 4.75, (5.35, 6.95), back, 0.24), slit(w, wall, 4.2, (7.35, 7.9), back, 0.24)]
+            low += [socket(w, wall, 4.35, 2.75, 0, 0.36)]
+            high += [slit(w, wall, 4.7, (6.1, 7.7), back, 0.26)]
         s.panel(wall, span, (DEEP, STEP), 0, holes=low, base=WARM, cell=0.34)
         s.panel(wall, span, (STEP, LEDGE), back, holes=high, base=WARM, cell=0.34)
-        proud(w, wall, (span[0] + 0.1, span[1] - 0.45), (0.3, STEP - 0.3), -0.03, 0.8, low)
-        proud(w, wall, (span[0] + 0.1, span[1] - 0.45), (STEP + 0.4, LEDGE - 0.5), back, 0.8, high)
+        proud(w, wall, (span[0] + 0.1, span[1] - 0.45), (0.3, STEP - 0.3), -0.028, 0.4, low)
+        proud(w, wall, (span[0] + 0.1, span[1] - 0.45), (STEP + 0.4, LEDGE - 0.5), back, 0.4, high)
         s.slope(wall, span, (STEP, STEP + 0.20), (back, -0.05), WARM)
         s.slope(wall, (span[0] - 0.05, span[1] + 0.05), (LEDGE, LEDGE + 0.34), (-HEAD[1] - 0.02, back + 0.02), WARM, long=(0.3, 0.7))
-        s.row(wall, span, (LEDGE - 0.22, LEDGE), (back - 0.1, back + 0.10), base=WARM, reach=0.06)
+        band(w, wall, span, LEDGE, back)
         # The side of the pier towards the slot.
         flank = side * SLOT[1]
         for (y0, y1), out in (((DEEP, STEP), 0.0), ((STEP, LEDGE), back)):
@@ -228,16 +245,16 @@ def niche_wheel(w, wall, hole, d):
     a, b, lo, hi = hole
     mid, half = (a + b) / 2, (b - a) / 2
     s.reveal(wall, (a, b), (lo, hi), (d - 0.55, d), DARK, back=HOLE * 1.6)
-    curve = s.arch(wall, mid, half, hi - half, half * 0.98, 0.26, (d - 0.12, d + 0.02), 7, WARM * 1.05)
+    curve = s.arch(wall, mid, half, hi - half, half * 0.98, 0.22, (d - 0.12, d + 0.008), 7, WARM * 0.93, uneven=0.006)
     s.spandrel(wall, curve, hi, d - 0.004, WARM)
-    y = lo
-    while y < hi - half - 0.05:
-        to = min(hi - half, y + s.r.uniform(0.26, 0.44))
-        for e, way in ((a, -1), (b, 1)):
-            long = s.r.uniform(0.16, 0.32)
-            s.block(wall, (e - long, e) if way < 0 else (e, e + long), (y + 0.004, to - 0.004), (d - 0.12, d + s.r.uniform(0.01, 0.03)), WARM * 1.05)
-        y = to
-    s.block(wall, (a - 0.16, b + 0.14), (lo - 0.2, lo), (d - 0.3, d + 0.09), WARM * 1.05)
+    for e, way in ((a, -1), (b, 1)):
+        s.cut.brush = WARM * 0.85
+        rows = np.linspace(lo, hi - half, 5)
+        for y0, y1 in zip(rows, rows[1:]):
+            # The edge is bevelled all the way up.
+            s.cut.face([wall.at(e, y0, d - 0.06), wall.at(e, y1, d - 0.06), wall.at(e + way * 0.06, y1, d + 0.004), wall.at(e + way * 0.06, y0, d + 0.004)],
+                       wall.out - wall.along * way, [(0, -y0), (0, -y1), (0.08, -y1), (0.08, -y0)])
+    s.block(wall, (a - 0.16, b + 0.14), (lo - 0.2, lo), (d - 0.3, d + 0.09), WARM * 0.95)
     hub = (mid, lo + 1.0)
     for k in range(14):
         t, u = 2 * pi * k / 14, 2 * pi * (k + 1) / 14
@@ -249,8 +266,8 @@ def niche_wheel(w, wall, hole, d):
 def bay(w, wall):
     """The water gate. Its arch was filled in when the river was led round the walls."""
     s = w.mason
-    half, spring, rise = 2.12, 6.15, 0.78
-    top = 7.75
+    half, spring, rise = 2.14, 7.0, 0.43
+    top = 8.20
     d = BAY_BACK
     s.panel(wall, (-BAY, BAY), (top, LEDGE), d, base=WARM * 1.02)
     for side in (-1, 1):
@@ -262,37 +279,36 @@ def bay(w, wall):
             to = min(spring, y + s.r.uniform(0.34, 0.6))
             wide = s.r.choice([0.42, 0.55])
             a = side * half
-            s.block(wall, tuple(sorted((a, a + side * wide))), (y + 0.005, to - 0.005), (d - 0.3, d + s.r.uniform(0.03, 0.055)), PALE * 0.92)
+            s.block(wall, tuple(sorted((a, a + side * wide))), (y + 0.005, to - 0.005), (d - 0.3, d + s.r.uniform(0.012, 0.03)), WARM * 1.0, spread=0.06)
             y = to
-        for y in (1.45, 2.65, 3.8, 4.95, 5.85):
+        for y in (1.5, 2.8, 4.1, 5.35, 6.4):
             at = wall.at(side * (half + 0.22), y, d + 0.05)
             w.smith.round(at, at + wall.out * 0.10, 0.085, 0.06, n=8, base=RUST * 0.7)
             w.smith.round(at + wall.out * 0.07, at + wall.out * 0.19, 0.03, n=6, base=RUST * 0.8)
         s.panel(wall, span, (top - 0.02, top), d, base=WARM)
-    curve = s.arch(wall, 0, half, spring, rise, 0.46, (d - 0.3, d + 0.035), 17, PALE * 0.9, uneven=0.022)
+    curve = s.arch(wall, 0, half, spring, rise, 0.36, (d - 0.3, d + 0.012), 15, WARM * 0.95, uneven=0.01)
     s.spandrel(wall, [(max(-half, min(half, a)), b) for a, b in curve], top, d - 0.004, WARM)
     # The filling: smaller stone, lime-washed once, and set back a hand's breadth.
-    fill = d - 0.17
-    m = Mason(Batch(6.4), s.cut, 9)
-    m.rough = s.rough
-    s.rough.tile = 7.6
+    fill = d - 0.16
     s.rough.shift = vec(0.31, 0.47)
-    s.panel(wall, (-half, half), (DEEP, spring + rise), fill, base=PALE, cell=0.36, uneven=0.03)
-    s.rough.tile = 6.4
+    s.panel(wall, (-half, half), (DEEP, spring + rise), fill, base=PALE * 1.08, cell=0.3, uneven=0.025)
     s.rough.shift = np.zeros(2)
-    proud(w, wall, (-half + 0.1, half - 0.1), (0.4, 5.9), fill, 0.7, base=PALE * 0.92)
-    keep = lambda u, y: 0.42 - abs(u + 0.1) / 2.6 - abs(y - 5.0) / 1.9
-    broken(w.plaster, wall, (-half + 0.05, half - 0.05), (3.0, 6.6), fill + 0.05, keep, 47, base=vec(0.98, 0.92, 0.80))
+    proud(w, wall, (-half + 0.1, half - 0.1), (0.4, 6.4), fill, 0.25, base=PALE * 0.98)
+    w.lime.brush = vec(1.0, 0.985, 0.95)
+    s.lime(w.lime, wall, (-half + 0.02, half - 0.02), (0.9, spring + rise), fill + 0.032,
+           lambda u, y: 0.62 * max(0.0, min(1.0, 1.5 - (u / 2.6) ** 2 - ((y - 5.0) / 3.1) ** 2)))
     # A sill of long worn stones where the water ran over.
     s.row(wall, (-half - 0.1, half + 0.1), (-0.4, 0.17), (fill - 0.1, d + 0.24), long=(0.8, 1.5), base=WARM * 0.85, reach=0.03, chip=0.05)
     for u, long in ((-1.5, 2.2), (0.5, 1.7), (1.4, 2.6)):
         w.stain(wall, (u - 0.2, u + 0.2), (spring + 0.4 - long, spring + 0.4), fill + 0.03)
     # Broken bearers of the lifting floor, and the flat stones that kept the rain off it.
-    s.row(wall, (-3.9, -0.35), (LEDGE - 0.17, LEDGE + 0.04), (d - 0.1, 0.02), long=(0.9, 1.7), base=WARM * 0.95, reach=0.07, chip=0.05)
-    s.row(wall, (0.55, 3.85), (LEDGE - 0.20, LEDGE), (d - 0.1, 0.04), long=(0.8, 1.6), base=WARM * 0.95, reach=0.07, chip=0.05)
+    s.row(wall, (-2.6, -0.35), (LEDGE - 0.17, LEDGE + 0.03), (d - 0.1, -0.10), long=(0.7, 1.4), base=WARM * 0.92, reach=0.06, chip=0.05)
+    s.row(wall, (0.75, 2.7), (LEDGE - 0.21, LEDGE - 0.01), (d - 0.1, -0.12), long=(0.6, 1.3), base=WARM * 0.92, reach=0.06, chip=0.05)
+    for a, b, y in ((-4.0, -2.55, LEDGE - 0.12), (2.5, 4.05, LEDGE - 0.15)):
+        w.joiner.beam(wall.at(a, y, -0.12), wall.at(b, y + 0.03, -0.10), 0.36, 0.24, GREY_OAK * 0.8, chip=0.05)
     s.slope(wall, (-BAY, BAY), (LEDGE + 0.02, LEDGE + 0.2), (-HEAD[1] - 0.02, d + 0.05), WARM)
     j = w.joiner
-    for u, y, lean in ((-1.95, 8.15, -0.45), (-1.45, 8.35, -0.40), (0.1, 8.05, 0.0), (2.0, 7.95, 0.5)):
+    for u, y, lean in ((-1.95, 8.95, -0.45), (-1.45, 9.15, -0.40), (0.1, 8.85, 0.0), (2.0, 8.75, 0.5)):
         a = wall.at(u, y, d - 0.2)
         j.beam(a, a + wall.out * 0.62 + wall.along * lean * 0.9 + UP * (-0.42 if lean else -0.05), 0.15, 0.17, GREY_OAK * 0.55, chip=0.02)
 
@@ -302,12 +318,12 @@ def slots(w, wall):
     s, j = w.mason, w.joiner
     a, b = SLOT
     front, deep = -0.10, -1.0
-    for side, foot in ((-1, 3.6), (1, 0.3)):
+    for side, foot in ((-1, 3.95), (1, 0.3)):
         mid = side * (a + b) / 2
         low, high = mid - 0.17, mid + 0.17
         top = LEDGE - 0.24
         for x in (low - 0.14, high + 0.14):
-            j.beam(wall.at(x, foot, front - 0.13), wall.at(x + s.r.uniform(-0.02, 0.02), top + 0.1, front - 0.13), 0.27, 0.27, GREY_OAK * 0.5, up=wall.out, chip=0.03)
+            j.beam(wall.at(x, foot, front - 0.13), wall.at(x + s.r.uniform(-0.02, 0.02), top + 0.1, front - 0.13), 0.27, 0.27, GREY_OAK * 0.75, up=wall.out, chip=0.03)
         # Within it is as good as black.
         rows = np.linspace(foot, top, 10)
         for y0, y1 in zip(rows, rows[1:]):
@@ -323,18 +339,18 @@ def slots(w, wall):
         # A block of oak with an iron shoe where the gate came to rest.
         j.beam(wall.at(mid - 0.42, foot + 0.05, front - 0.05), wall.at(mid + 0.42, foot + 0.05, front - 0.05), 0.34, 0.24, OAK * 0.8, chip=0.03)
         if side > 0:
-            y = 3.62
+            y = 3.95
             j.beam(wall.at(mid - 0.4, y, -0.16), wall.at(mid + 0.46, y, -0.16), 0.30, 0.17, OAK * 0.8, chip=0.03)
             j.beam(wall.at(mid - 0.38, 1.75, -0.2), wall.at(mid + 0.42, 1.75, -0.2), 0.3, 0.13, OAK * 0.8, chip=0.03)
         else:
             span = tuple(sorted((-a, -b)))
-            hole = (mid - 0.25, mid + 0.25, 2.5, 3.2)
+            hole = (mid - 0.25, mid + 0.25, 2.7, 3.45)
             s.reveal(wall, hole[:2], hole[2:], (-0.8, -0.03), DARK * 0.7, back=HOLE * 0.5)
             s.panel(wall, span, (DEEP, foot), -0.03, holes=[hole], base=WARM, cell=0.34)
-        for u, y, to in ((4.35, 2.75, (4.35, 5.4)), ) if side > 0 else ((-4.25, 1.9, (-4.3, 3.0)), ):
-            chain(w.smith, w.iron, wall.at(to[0], to[1], 0.015), wall.at(u, y, -0.02), link=0.15, bar=0.016, base=RUST * 0.75)
-        for y0, y1 in ((-0.6, LEDGE),):
-            s.panel(wall, tuple(sorted((side * a, side * b))), (DEEP, 0.3), -0.03, base=WARM, cell=0.4) if side > 0 else None
+        u, y, high = (4.35, 2.95, STEP) if side > 0 else (-4.25, 2.1, 3.25)
+        chain(w.smith, w.iron, wall.at(u, high, 0.0), wall.at(u, y, -0.03), link=0.15, bar=0.016, base=RUST * 0.75)
+        if side > 0:
+            s.panel(wall, (a, b), (DEEP, foot), -0.03, base=WARM, cell=0.4)
 
 
 def roof_of_slate(w):
@@ -364,43 +380,42 @@ def roof_of_slate(w):
         p, q = eave[k], eave[k + 1]
         x, n = unit(q - p), float(np.linalg.norm(q - p))
         inward = unit(a * vec(1, 0, 1) - (p + q) / 2 * vec(1, 0, 1))
-        u = 0.0
-        while u < n:
-            wide = w.mason.r.uniform(0.2, 0.36)
-            drop, lift = w.mason.r.uniform(0.0, 0.10), w.mason.r.uniform(0.012, 0.035)
-            if w.mason.r.random() > 0.06:
-                c = [p + x * (u + 0.006) - inward * drop, p + x * min(n, u + wide - 0.006) - inward * drop]
-                rise = UP * 0.09 + inward * 0.4
-                s.shift = w.mason.r.uniform(0, 1, 2)
-                s.brush = vec(1, 0.98, 0.94) * w.mason.r.uniform(0.7, 1.25)
-                s.face([c[0] + UP * lift, c[1] + UP * lift, c[1] + rise + UP * lift, c[0] + rise + UP * lift], UP - inward * 0.2, [(0, 0), (wide, 0), (wide, -0.4), (0, -0.4)])
-                s.face([c[0] - UP * 0.01, c[1] - UP * 0.01, c[1] + UP * lift, c[0] + UP * lift], -inward, [(0, 0), (wide, 0), (wide, -0.03), (0, -0.03)])
-                s.face([c[0] - UP * 0.01, c[1] - UP * 0.01, c[1] + rise - UP * 0.01, c[0] + rise - UP * 0.01], -UP, [(0, 0), (wide, 0), (wide, -0.4), (0, -0.4)])
-            u += wide
-        s.shift = np.zeros(2)
+        # The edge sags a little between the corners and has a thickness of a few slates.
+        dip = lambda t: -0.05 * sin(pi * t / n) + 0.012 * sin(5.1 * t + k)
+        cuts = np.linspace(0, n, max(3, round(n / 0.32)) + 1)
+        s.brush = vec(1.15, 1.12, 1.08)
+        for t0, t1 in zip(cuts, cuts[1:]):
+            c0, c1 = (p + x * t + UP * dip(t) - inward * w.mason.r.uniform(0.02, 0.045) for t in (t0, t1))
+            rise = UP * 0.14 + inward * 0.6
+            s.face([c0 + UP * 0.04, c1 + UP * 0.04, c1 + rise + UP * 0.02, c0 + rise + UP * 0.02], UP - inward * 0.2, [(t0, 0), (t1, 0), (t1, -0.6), (t0, -0.6)])
+            s.face([c0 - UP * 0.035, c1 - UP * 0.035, c1 + UP * 0.04, c0 + UP * 0.04], -inward, [(t0, 0), (t1, 0), (t1, -0.07), (t0, -0.07)])
+            s.face([c0 - UP * 0.035, c1 - UP * 0.035, c1 + rise - UP * 0.05, c0 + rise - UP * 0.05], -UP, [(t0, 0), (t1, 0), (t1, -0.6), (t0, -0.6)])
         # Boards close the eaves from below.
-        w.wood.brush = TAR * 0.7
-        w.wood.face([p, q, q + inward * 0.7, p + inward * 0.7], -UP, [(0, 0), (0, -n), (0.7, -n), (0.7, 0)])
-        for t in np.arange(0.3, n, 0.62):
-            foot = p + x * t - UP * 0.10
-            j.beam(foot + inward * 0.75 + UP * 0.03, foot + inward * 0.05 - UP * 0.03, 0.10, 0.15, OAK * 0.8)
+        w.wood.brush = TAR * 0.8
+        w.wood.face([p - UP * 0.08, q - UP * 0.08, q + inward * 0.7 - UP * 0.02, p + inward * 0.7 - UP * 0.02], -UP, [(0, 0), (0, -n), (0.7, -n), (0.7, 0)])
+        for t in np.arange(0.35, n, 0.95):
+            t += w.mason.r.uniform(-0.12, 0.12)
+            foot = p + x * t - UP * 0.17
+            j.beam(foot + inward * 0.75 + UP * 0.03, foot + inward * 0.10 - UP * 0.03, 0.14, 0.17, GREY_OAK * 0.55, chip=0.02)
         lay = lambda t, y, d: p + x * t + inward * (out - d) + UP * (y - p[1])
-        j.beam(lay(-0.25, EAVES - 0.10, 0.02), lay(n * 0.52, EAVES - 0.10, 0.02), 0.26, 0.27, GREY_OAK * 0.5, chip=0.03)
-        j.beam(lay(n * 0.525, EAVES - 0.13, 0.0), lay(n + 0.1, EAVES - 0.11, 0.02), 0.26, 0.25, GREY_OAK * 0.42, chip=0.03)
-
+        ends = np.linspace(-0.2, n + 0.15, 4 if n > 8.5 else 3)
+        for t0, t1 in zip(ends, ends[1:]):
+            y0, y1 = (EAVES - 0.20 + 0.9 * dip(max(0, min(n, t))) + w.mason.r.uniform(-0.02, 0.02) for t in (t0, t1))
+            j.beam(lay(t0, y0, 0.09), lay(t1 - 0.02, y1, 0.09), 0.34, 0.30, GREY_OAK * w.mason.r.uniform(0.85, 1.1), chip=0.045)
 
 def wheel(w):
     """The lifting wheel on its beam, out over the corner. Nobody has turned it for seventy years."""
     j, i = w.joiner, w.smith
-    root, tip = vec(-3.4, 13.10, -1.35), vec(-7.75, 13.45, 0.32)
+    root, tip = vec(-3.4, 14.45, -1.35), vec(-7.75, 14.80, 0.32)
     way = unit(tip - root)
-    j.beam(root, tip, 0.40, 0.46, GREY_OAK * 0.62, chip=0.05)
-    j.beam(vec(-5.15, 11.25, -0.75), root + way * 2.9 - UP * 0.2, 0.20, 0.24, GREY_OAK * 0.5, chip=0.03)
+    j.beam(root, tip, 0.46, 0.50, GREY_OAK * 0.75, chip=0.06)
+    j.beam(tip, tip + way * 0.02, 0.44, 0.48, GREY_OAK * 1.5, chip=0.06)
+    j.beam(vec(-5.15, 12.5, -0.75), root + way * 2.9 - UP * 0.2, 0.24, 0.28, GREY_OAK * 0.65, chip=0.04)
     for t in (2.2, 4.55):
         at = root + way * t
         for y in (-0.25, 0.25):
             i.beam(at + UP * y - np.cross(way, UP) * 0.24, at + UP * y + np.cross(way, UP) * 0.24, 0.10, 0.03, RUST * 0.8)
-    hub = vec(-7.35, 12.02, -0.10)
+    hub = vec(-7.35, 13.12, -0.10)
     # Seen from the street it hangs a little askew.
     face = unit(vec(0.22, 0.05, 1.0))
     x = unit(np.cross(UP, face))
@@ -409,31 +424,31 @@ def wheel(w):
     for d in (-0.17, 0.17):
         n = 20
         for k in range(n):
-            j.beam(on(0.98, 2 * pi * k / n, d), on(0.98, 2 * pi * (k + 1.04) / n, d), 0.09, 0.17, TAR * 1.5, up=face * 0 + unit(on(1, 2 * pi * (k + 0.5) / n) - hub), chip=0.01)
+            j.beam(on(1.14, 2 * pi * k / n, d), on(1.14, 2 * pi * (k + 1.04) / n, d), 0.13, 0.26, TAR * 1.7, up=face * 0 + unit(on(1, 2 * pi * (k + 0.5) / n) - hub), chip=0.01)
         for k in range(4):
             t = pi * k / 4 + 0.2
-            j.beam(on(-0.95, t, d), on(0.95, t, d), 0.08, 0.13, TAR * 1.5, up=face, chip=0.01)
+            j.beam(on(-1.08, t, d), on(1.08, t, d), 0.10, 0.16, TAR * 1.7, up=face, chip=0.01)
     for k in range(16):
         t = 2 * pi * k / 16
-        j.beam(on(0.97, t, -0.17), on(0.97, t, 0.17), 0.06, 0.06, TAR * 1.4)
+        j.beam(on(1.14, t, -0.17), on(1.14, t, 0.17), 0.10, 0.10, TAR * 1.4)
     for k, t in enumerate((0.5, 2.05, 3.65, 5.2)):
-        j.beam(on(0.9, t), on(1.52, t), 0.13, 0.13, OAK * 0.75, up=face, chip=0.03)
-        j.beam(on(1.36, t), on(1.56, t), 0.19, 0.19, GREY_OAK * 0.45 if k == 1 else OAK * 0.7, up=face, chip=0.04)
+        j.beam(on(1.0, t), on(1.78, t), 0.16, 0.16, OAK * 0.75, up=face, chip=0.03)
+        j.beam(on(1.54, t), on(1.80, t), 0.24, 0.24, GREY_OAK * 0.45 if k == 1 else OAK * 0.7, up=face, chip=0.04)
     i.round(on(0, 0, -0.36), on(0, 0, 0.36), 0.13, n=10, base=RUST * 0.7)
     i.round(on(0, 0, -0.42), on(0, 0, 0.42), 0.055, n=8, base=RUST)
     for d in (-0.33, 0.33):
-        i.beam(on(0, 0, d), vec(hub[0], 13.35, hub[2]) + face * d, 0.09, 0.03, RUST * 0.8, up=x)
+        i.beam(on(0, 0, d), vec(hub[0], 14.7, hub[2]) + face * d, 0.09, 0.03, RUST * 0.8, up=x)
     # The chain over the drum: one end loose, the other made fast to a ring in the wall.
     for dx, foot in ((-0.28, 2.75), (0.26, 3.1)):
         for d in (-0.09, 0.10):
             top = hub + x * dx + face * d
-            chain(i, w.iron, top, vec(top[0] + 0.05, foot + (0.35 if d > 0 else 0.0), top[2] - 0.12), link=0.21, bar=0.022, base=RUST * 0.8)
+            chain(i, w.iron, top, vec(top[0] + 0.05, foot + (0.35 if d > 0 else 0.0), top[2] - 0.12), link=0.16, bar=0.018, base=RUST * 0.8)
     hook = vec(hub[0] - 0.25, 2.7, hub[2] - 0.2)
     i.round(hook, hook + vec(0.0, -0.18, 0.0), 0.045, 0.03, n=6, base=RUST)
 
 
-def boards(w, wall, u, y, d, base, wide=(0.17, 0.30)):
-    """Upright planks, none quite like the next."""
+def boards(w, wall, u, y, d, base, wide=(0.17, 0.30), top=None):
+    """Upright planks, none quite like the next. `top` says how high they go at a point."""
     r, a = w.mason.r, u[0]
     while a < u[1] - 1e-3:
         b = min(u[1], a + r.uniform(*wide))
@@ -442,10 +457,12 @@ def boards(w, wall, u, y, d, base, wide=(0.17, 0.30)):
         lo, out = y[0] - r.uniform(0, 0.07), d + r.uniform(0, 0.03)
         w.wood.brush = np.asarray(base) * r.uniform(0.7, 1.25)
         w.wood.shift = r.uniform(0, 1, 2)
-        w.wood.flat(wall, [(a + 0.004, lo), (b - 0.004, lo), (b - 0.004, y[1]), (a + 0.004, y[1])], out)
+        ha, hb = (top(a), top(b)) if top else (y[1], y[1])
+        w.wood.flat(wall, [(a + 0.004, lo), (b - 0.004, lo), (b - 0.004, hb), (a + 0.004, ha)], out)
         for x, way in ((a + 0.004, -1), (b - 0.004, 1)):
-            w.wood.face([wall.at(x, lo, d - 0.03), wall.at(x, lo, out), wall.at(x, y[1], out), wall.at(x, y[1], d - 0.03)], wall.along * way,
-                        [(0, 0), (0.05, 0), (0.05, -y[1] + lo), (0, -y[1] + lo)])
+            high = ha if way < 0 else hb
+            w.wood.face([wall.at(x, lo, d - 0.03), wall.at(x, lo, out), wall.at(x, high, out), wall.at(x, high, d - 0.03)], wall.along * way,
+                        [(0, 0), (0.05, 0), (0.05, lo - high), (0, lo - high)])
         a = b
     w.wood.shift = np.zeros(2)
 
@@ -500,10 +517,10 @@ def framed(w, wall, u, y, d, posts, base, windows=(), braces=(), rails=(), wood=
 def jetty(w, wall, u, y, d, step, wood=OAK * 0.6):
     """The ends of the floor beams under a storey that stands out by `step`, and the beam they carry."""
     j = w.joiner
-    n = max(2, round((u[1] - u[0]) / 0.55))
+    n = max(2, round((u[1] - u[0]) / 0.95))
     for k in range(n + 1):
-        x = u[0] + 0.1 + (u[1] - u[0] - 0.2) * k / n
-        j.beam(wall.at(x, y - 0.12, d - 0.5), wall.at(x, y - 0.12, d + step + 0.05), 0.15, 0.20, wood * 0.9, chip=0.02)
+        x = u[0] + 0.14 + (u[1] - u[0] - 0.28) * k / n + (j.r.uniform(-0.13, 0.13) if 0 < k < n else 0)
+        j.beam(wall.at(x, y - 0.13, d - 0.5), wall.at(x + j.r.uniform(-0.02, 0.02), y - 0.14, d + step - j.r.uniform(0.0, 0.10)), 0.21, 0.23, wood * 0.8, chip=0.03)
     j.beam(wall.at(u[0] - 0.04, y + 0.08, d + step - 0.02), wall.at(u[1] + 0.04, y + 0.08, d + step - 0.02), 0.24, 0.24, wood, chip=0.025)
     w.wood.brush = TAR * 0.6
     w.wood.face([wall.at(u[0], y, d - 0.1), wall.at(u[1], y, d - 0.1), wall.at(u[1], y, d + step), wall.at(u[0], y, d + step)], -UP,
@@ -562,7 +579,7 @@ def left(w):
     front = Wall.between((SHED_X, LEFT_Z), (end, LEFT_Z))
     n = front.length
     x = lambda v: v - SHED_X
-    top, loft, upper_top = 3.75, 6.35, 8.5
+    top, loft, upper_top = 3.75, 6.5, 10.6
     mid, half, spring, rise = ARCH["middle"], ARCH["half"], ARCH["spring"], ARCH["rise"]
     crown = spring + rise
     hole = (x(mid - half), x(mid + half), DEEP, crown)
@@ -579,9 +596,9 @@ def left(w):
     proud(w, front, (0.1, n - 0.2), (0.4, top - 0.4), 0, 0.6, [(hole[0] - 0.4, hole[1] + 0.4, DEEP, crown + 0.4)], DARK * 1.4)
     # The passage: walls and a barrel vault, dark but for what falls in from the yard.
     deep = LEFT_BACK - LEFT_Z
-    cuts = np.linspace(-0.4, deep, 7)
+    cuts = np.linspace(-0.3, deep, 5)
     for d0, d1 in zip(cuts, cuts[1:]):
-        k = 0.30 + 0.5 * abs((d0 + d1) / 2 / deep - 0.5)
+        k = 0.55 + 0.6 * abs((d0 + d1) / 2 / deep - 0.5)
         for e, way in ((hole[0], 1), (hole[1], -1)):
             s.rough.brush = DARK * k
             for y0, y1 in ((DEEP, 0.4), (0.4, spring)):
@@ -592,7 +609,7 @@ def left(w):
             mean = front.at(x(mid), spring, 0) - front.at((a + b) / 2, (y0 + y1) / 2, 0)
             s.rough.face([front.at(a, y0, d0), front.at(b, y1, d0), front.at(b, y1, d1), front.at(a, y0, d1)], mean, [(a, d0), (b, d0), (b, d1), (a, d1)])
     # A grate of iron, dry and worn, with the stubs of a few candles at its foot.
-    at = -0.85
+    at = -0.28
     for u in np.arange(hole[0] + 0.12, hole[1], 0.17):
         high = spring + rise * max(0.0, 1 - ((u - x(mid)) / half) ** 2) ** 0.5 - 0.03
         w.smith.round(front.at(u, -0.2, at), front.at(u, high, at), 0.019, n=6, base=RUST * 0.8)
@@ -605,7 +622,7 @@ def left(w):
     # Over the arch a loft of planks, then a band of masonry with one little window.
     jetty(w, front, (0, n + 1.2), top, 0, 0.36)
     loft_wall = front.moved(d=0.36)
-    boards(w, loft_wall, (0, n + 1.2), (top + 0.1, loft), 0, GREY_OAK * 0.42)
+    boards(w, loft_wall, (0, n + 1.2), (top + 0.1, loft), 0, GREY_OAK * 0.6)
     for u in (0.1, 2.3, 4.6, n + 1.0):
         j.beam(loft_wall.at(u, top + 0.1, 0.06), loft_wall.at(u, loft, 0.06), 0.2, 0.16, OAK * 0.55, up=front.out)
     for v in (top + 1.0, loft - 0.12):
@@ -615,27 +632,38 @@ def left(w):
         boards(w, loft_wall, span, (top + 1.15, loft - 0.3), 0.07, OAK * 0.5, (0.2, 0.3))
         for v in (top + 1.4, loft - 0.55):
             j.beam(loft_wall.at(span[0] + 0.05, v, 0.13), loft_wall.at(span[1] - 0.05, v, 0.13), 0.03, 0.11, OAK * 0.5)
-    pane = (2.6, 3.05, 7.15, 7.75)
-    s.panel(front, (0, n + 1.2), (loft, upper_top), 0.2, holes=[pane], base=WARM * 0.8)
-    s.reveal(front, pane[:2], pane[2:], (-0.2, 0.2), DARK, back=HOLE)
-    keep = lambda u, y: 0.2 - abs(y - 7.4) / 2.4
-    broken(w.plaster, front, (0.1, n + 1.1), (loft + 0.1, upper_top - 0.1), 0.235, keep, 71, base=vec(0.70, 0.64, 0.54))
+    # The window sits where it is seen from far down the Cut.
+    pane = (3.3, 4.2, 7.75, 9.3)
+    s.panel(front, (0, n + 1.2), (loft, upper_top), 0.2, holes=[pane], base=WARM * 0.86)
+    s.reveal(front, pane[:2], pane[2:], (-0.35, 0.2), DARK, back=HOLE)
+    bow = s.arch(front, (pane[0] + pane[1]) / 2, 0.45, pane[3] - 0.45, 0.445, 0.24, (0.0, 0.215), 7, WARM * 0.95, uneven=0.008)
+    s.spandrel(front, bow, pane[3], 0.196, WARM * 0.86)
+    s.block(front, (pane[0] - 0.15, pane[1] + 0.15), (pane[2] - 0.18, pane[2]), (0.0, 0.29), WARM * 0.95)
+    j.beam(front.at((pane[0] + pane[1]) / 2, pane[2], 0.0), front.at((pane[0] + pane[1]) / 2, pane[3], 0.0), 0.07, 0.07, OAK * 0.7, up=front.out)
+    j.beam(front.at(pane[0], 8.55, 0.0), front.at(pane[1], 8.55, 0.0), 0.07, 0.07, OAK * 0.7)
+    w.lime.brush = vec(0.98, 0.965, 0.93)
+    s.lime(w.lime, front, (0.1, n + 1.1), (loft + 0.15, upper_top - 0.1), 0.222,
+           lambda u, y: 0.0 if pane[0] - 0.35 < u < pane[1] + 0.35 and pane[2] - 0.25 < y < pane[3] + 0.3 else 1.25 - abs(y - 9.2) / 3.2)
+    for u, long in ((1.1, 2.6), (2.5, 1.9), (5.3, 3.0), (6.5, 2.2)):
+        w.stain(front, (u - 0.3, u + 0.3), (upper_top - long, upper_top), 0.2)
     j.beam(front.at(-0.1, loft + 0.02, 0.34), front.at(n + 1.2, loft + 0.02, 0.34), 0.3, 0.22, OAK * 0.6)
     s.row(front, (0, n + 1.2), (upper_top - 0.05, upper_top + 0.16), (-0.1, 0.33), base=WARM * 0.8)
-    inner = Wall.between((-FOOT[2] + 0.4, LEFT_BACK), (SHED_X, LEFT_BACK))
+    inner = Wall.between((end, LEFT_BACK), (SHED_X, LEFT_BACK))
     s.panel(inner, (0, inner.length), (crown, upper_top), 0, cell=1.2, uneven=0, base=WARM * 0.85)
-    for a, b in ((0, inner.length - x(mid + half)), (inner.length - x(mid - half), inner.length)):
+    for a, b in ((0, end - mid - half), (end - mid + half, inner.length)):
         s.panel(inner, (a, b), (DEEP, crown), 0, cell=1.2, uneven=0, base=WARM * 0.85)
-    lean = [(SHED_X - 0.2, upper_top + 0.1, LEFT_Z + 0.55), (-9.6, upper_top + 0.1, LEFT_Z + 0.55), (-9.6, upper_top + 1.7, LEFT_BACK - 0.2), (SHED_X - 0.2, upper_top + 1.7, LEFT_BACK - 0.2)]
+    lean = [(SHED_X - 0.2, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 1.0, LEFT_BACK - 0.2), (SHED_X - 0.2, upper_top + 1.0, LEFT_BACK - 0.2)]
     w.slate.brush = vec(0.95, 0.93, 0.9)
     w.slate.quad(*lean)
-    s.panel(inner, (0, inner.length), (upper_top, upper_top + 1.68), 0, cell=2, uneven=0, base=WARM * 0.85)
+    s.panel(inner, (0, inner.length), (upper_top, upper_top + 0.98), 0, cell=2, uneven=0, base=WARM * 0.85)
     # The solids. The grate is as shut as the wall it stands in.
     x0, x1 = mid - half, mid + half
     w.box((SHED_X, x0), (LEFT_BACK, LEFT_Z), (DEEP, upper_top))
-    w.box((x1, -FOOT[2] + 1.7), (LEFT_BACK, LEFT_Z), (DEEP, upper_top))
+    w.box((x1, end), (LEFT_BACK, LEFT_Z), (DEEP, upper_top))
     w.box((x0, x1), (LEFT_BACK, LEFT_Z), (crown - 0.05, upper_top))
-    w.box((x0, x1), (LEFT_Z - 0.9, LEFT_Z - 0.8), (DEEP, crown - 0.05))
+    # Nobody gets past the grate, so the yard behind is as good as solid.
+    w.box((x0, x1), (LEFT_BACK, LEFT_Z - 0.25), (DEEP, crown - 0.05))
+    w.box((YARD_X, -FOOT[2]), (YARD_BACK, LEFT_BACK), (DEEP, 2.4))
     shed(w)
 
 
@@ -657,70 +685,119 @@ def shed(w):
     j.beam(front.at(-0.05, 3.02, 0.06), front.at(n + 0.05, 3.02, 0.06), 0.2, 0.2, OAK * 0.6)
     flank = Wall.between((SHED_X, SHED_Z), (SHED_X, LEFT_Z))
     s.panel(flank, (0, flank.length), (DEEP, 3.0), 0, base=WARM * 0.82)
-    boards(w, flank, (0, flank.length), (3.0, 7.0), 0.02, GREY_OAK * 0.45)
+    # The gable goes up to its roof and no further.
+    half = (SHED_Z - LEFT_BACK) / 2
+    pitch = lambda t: top + (6.8 - top) * max(0.0, 1 - abs(t - half) / half) - 0.05
+    boards(w, flank, (0, flank.length), (3.0, top), 0.02, GREY_OAK * 0.5, top=pitch)
     s.quoins(front.moved(n), flank, (DEEP, 2.9), base=WARM * 0.88)
-    west = Wall.between((-WIDE, RANGE_BACK), (-WIDE, SHED_Z))
-    s.panel(west, (0, west.length), (DEEP, 3.4), 0, holes=[slit(w, west, u, (1.6, 2.5)) for u in (6.0, 11.0, 15.5)], base=WARM * 0.82, cell=0.7)
-    s.quoins(west.moved(west.length), front, (DEEP, 2.9), base=WARM * 0.88)
-    boards(w, west, (0, 17.4), (3.4, 5.4), 0.02, GREY_OAK * 0.42)
-    boards(w, west, (17.4, west.length), (3.0, 7.0), 0.02, GREY_OAK * 0.45)
-    # Two roofs: a gable of its own for the shed, and one along the wall behind it.
-    saddle(w.tile, (-WIDE, SHED_X), (-10.0, SHED_Z), top, 7.2, "x", wood=w.wood, joiner=j, base=vec(0.82, 0.8, 0.78))
-    saddle(w.slate, (-WIDE, SHED_X), (RANGE_BACK, -10.0), 5.4, 8.6, "z", wood=w.wood, joiner=j, ends=0.02)
-    east = Wall.between((SHED_X, LEFT_BACK), (SHED_X, YARD_BACK))
-    s.panel(east, (0, east.length), (DEEP, 5.4), 0, cell=1.0, uneven=0, base=WARM * 0.95)
-    end = Wall.between((SHED_X, YARD_BACK), (-FOOT[2], YARD_BACK))
-    s.panel(end, (0, end.length), (DEEP, 6.0), 0, cell=0.9, uneven=0, base=WARM * 1.05)
-    s.row(end, (0, end.length), (5.9, 6.1), (-0.4, 0.08), base=WARM * 0.9)
-    w.slate.brush = vec(0.95, 0.93, 0.9)
-    w.slate.quad(vec(SHED_X, 6.0, YARD_BACK), vec(-HEAD[2], 6.0, YARD_BACK), vec(-HEAD[2], 7.6, RANGE_BACK), vec(SHED_X, 7.6, RANGE_BACK))
-    w.box((-WIDE, SHED_X), (LEFT_BACK, SHED_Z), (DEEP, 6.0))
-    w.box((-WIDE, SHED_X), (RANGE_BACK, LEFT_BACK), (DEEP, 6.8))
-    w.box((SHED_X, -FOOT[2]), (RANGE_BACK, YARD_BACK), (DEEP, 6.0))
+    # The range along the west lane goes on behind it, and closes the yard on two sides.
+    west = Wall.between((-WIDE, REAR), (-WIDE, SHED_Z))
+    n, turn = west.length, LEFT_BACK - REAR
+    s.panel(west, (0, n), (DEEP, 3.4), 0, holes=[slit(w, west, u, (1.6, 2.5)) for u in (5.0, 10.5, 16.0, 21.0)], base=WARM * 0.82, cell=0.7)
+    proud(w, west, (0.3, n - 0.6), (0.3, 3.0), 0, 0.3, [(u - 0.3, u + 0.3, 1.5, 2.6) for u in (5.0, 10.5, 16.0, 21.0)], WARM * 0.85)
+    s.quoins(west.moved(n), front, (DEEP, 2.9), base=WARM * 0.88)
+    boards(w, west, (0, turn), (3.4, 5.4), 0.02, GREY_OAK * 0.42)
+    boards(w, west, (turn, n), (3.0, top), 0.02, GREY_OAK * 0.45, top=lambda t: pitch(n - t))
+    saddle(w.tile, (-WIDE, SHED_X), (LEFT_BACK, SHED_Z), top, 6.8, "x", over=0.3, wood=w.wood, joiner=j, base=vec(0.82, 0.8, 0.78))
+    saddle(w.slate, (-WIDE, YARD_X), (REAR, LEFT_BACK), 5.4, 7.4, "z", over=0.0, wood=w.wood, joiner=j, ends=0.02)
+    for a, b, high, tone in (((YARD_X, LEFT_BACK), (YARD_X, YARD_BACK), 5.4, 1.15), ((YARD_X, YARD_BACK), (-FOOT[2], YARD_BACK), 6.0, 1.25), ((SHED_X, LEFT_BACK), (YARD_X, LEFT_BACK), 4.4, 1.0)):
+        wall = Wall.between(a, b)
+        s.panel(wall, (0, wall.length), (DEEP, high), 0, cell=0.9, uneven=0.01, base=WARM * tone)
+        s.row(wall, (0, wall.length), (high - 0.1, high + 0.1), (-0.4, 0.08), base=WARM * 0.9, long=(0.6, 1.2))
+    m = w.slate
+    m.brush = vec(0.95, 0.93, 0.9)
+    m.quad(vec(YARD_X, 6.05, YARD_BACK), vec(-HEAD[2], 6.05, YARD_BACK), vec(-HEAD[2], 6.9, REAR), vec(YARD_X, 6.9, REAR))
+    m.quad(vec(-FOOT[2], 6.5, BACK), vec(FOOT[2], 6.5, BACK), vec(FOOT[2], 6.9, REAR), vec(-FOOT[2], 6.9, REAR))
+    w.box((-WIDE, SHED_X), (LEFT_BACK, SHED_Z), (DEEP, 5.6))
+    w.box((-WIDE, YARD_X), (REAR, LEFT_BACK), (DEEP, 6.4))
+    w.box((YARD_X, -FOOT[2]), (REAR, YARD_BACK), (DEEP, 6.0))
+    w.box((-FOOT[2], FOOT[2]), (REAR, BACK), (DEEP, 6.5))
 
 
 def right(w):
-    """Two timber houses that lean on the gate where the street bends away."""
-    s, j = w.mason, w.joiner
-    x0 = FOOT[0] - RIGHT_Z
-    lime = vec(0.80, 0.755, 0.66)
-    # The taller one stands against the gate itself, three storeys and its eaves to the street.
-    front = Wall.between((x0, RIGHT_Z), (RIGHT_X, RIGHT_Z))
-    n = front.length
-    one, two, eave, ridge = 3.15, 5.95, 8.55, 11.3
-    pane = (3.1, 3.75, 1.35, 2.1)
-    s.panel(front, (0, n), (DEEP, one), 0, holes=[pane], base=WARM * 0.9)
-    s.reveal(front, pane[:2], pane[2:], (-0.35, 0), DARK, back=HOLE)
-    for u in np.arange(pane[0] + 0.12, pane[1], 0.14):
-        w.smith.round(front.at(u, pane[2], -0.1), front.at(u, pane[3], -0.1), 0.014, n=5, base=RUST)
-    s.block(front, (pane[0] - 0.25, pane[1] + 0.25), (pane[3], pane[3] + 0.26), (-0.2, 0.05), WARM)
-    s.block(front, (pane[0] - 0.15, pane[1] + 0.18), (pane[2] - 0.16, pane[2]), (-0.2, 0.08), WARM)
-    proud(w, front, (0.2, n - 0.2), (0.3, one - 0.5), 0, 0.6, [pane], WARM * 0.92)
-    out = 0.0
-    for lo, hi, step, spots, braces in (
-        (one, two, 0.46, [((1.5, 2.3), (4.15, 5.25), (-1, 1)), ((5.7, 6.7), (4.15, 5.25), (1,))],
-         [((0.2, two - 0.2), (1.1, one + 0.2)), ((4.9, two - 0.2), (4.0, one + 0.2)), ((8.5, two - 0.2), (7.6, one + 0.2))]),
-        (two, eave, 0.40, [((2.9, 3.8), (6.95, 7.95)), ((6.0, 6.8), (6.95, 7.95), (-1, 1))],
-         [((0.2, two + 0.2), (1.2, eave - 0.2)), ((5.0, two + 0.2), (4.3, eave - 0.2)), ((8.5, two + 0.2), (7.7, eave - 0.2))]),
-    ):
-        jetty(w, front, (0, n), lo, out, step)
-        out += step
-        framed(w, front, (0, n), (lo + 0.05, hi), out, (0.1, 1.3, 2.6, 4.0, 5.2, 7.0, n - 0.1), lime, spots, braces, (lo + 0.95,))
-        side = Wall.between((x0, RIGHT_Z - 6.0), (x0, RIGHT_Z + out))
-        k = side.length
-        framed(w, side, (0, k), (lo + 0.05, hi), 0, (k - 0.1, k - 1.5, k - 3.0), lime * 0.95, (), [((k - 1.3, hi - 0.2), (k - 0.2, lo + 0.3))], (lo + 0.95,))
-    z = (RIGHT_Z - 8.2, RIGHT_Z + out)
-    saddle(w.tile, (x0 + 0.3, RIGHT_X), z, eave, ridge, "x", over=0.42, wood=w.wood, joiner=j, base=vec(1.0, 0.95, 0.9), sag=0.16)
-    for x, facing in ((x0, -1), (RIGHT_X, 1)):
-        wall = Wall.between((x, z[0]), (x, z[1])) if facing < 0 else Wall.between((x, z[1]), (x, z[0]))
-        gable(w.plaster, wall, (0, wall.length), eave, ridge - 0.05, 0.02, lime * 0.9)
-        for t in (0.25, 0.5, 0.75):
-            j.beam(wall.at(wall.length * t, eave, 0.05), wall.at(wall.length * t, eave + (ridge - eave) * (1 - abs(2 * t - 1)) - 0.1, 0.05), 0.18, 0.12, OAK * 0.6, up=wall.out)
-        j.beam(wall.at(0, eave + 0.05, 0.05), wall.at(wall.length, eave + 0.05, 0.05), 0.14, 0.2, OAK * 0.6)
-    chimney(w, vec(12.6, 10.2, -7.4), 14.2)
-    lantern(w, front, out)
+    """What leans on the gate where the street bends away: a tall narrow house almost as high as
+    the gate, a lower one beside it, and the house at the corner of the lane."""
+    lime = vec(0.93, 0.90, 0.83)
+    x0, x1 = FOOT[0] - RIGHT_Z, 12.6
+    tall = Wall.between((x0, RIGHT_Z), (x1, RIGHT_Z))
+    n = tall.length
+    stone_foot(w, tall, 3.3, [(1.9, 2.5, 1.35, 2.1)])
+    storeys(w, tall, x0, x1, lime, [
+        (3.3, 6.0, 0.42, (0.1, 1.2, 2.5, 3.6, n - 0.1), [((1.35, 2.35), (4.4, 5.5), "shut")], [((3.5, 3.6), (2.6, 5.8))]),
+        (6.0, 8.8, 0.42, (0.1, 1.5, 3.2, n - 0.1), [((1.7, 2.9), (7.0, 8.1), (-1, 1))], [((0.2, 6.3), (1.4, 8.6)), ((n - 0.2, 6.3), (3.4, 8.6))]),
+        (8.8, 12.4, 0.0, (0.1, n - 0.1), [((2.0, 2.7), (10.4, 11.4), "shut")], []),
+    ], 12.4, 14.9, vec(1.12, 1.0, 0.93))
+    for u, long in ((0.8, 2.4), (3.4, 3.0), (4.3, 1.8)):
+        w.stain(tall, (u - 0.25, u + 0.25), (12.3 - long, 12.3), 0.84)
+    low = Wall.between((x1, RIGHT_Z), (RIGHT_X, RIGHT_Z))
+    n = low.length
+    stone_foot(w, low, 3.0, [])
+    storeys(w, low, x1, RIGHT_X, lime * 0.93, [
+        (3.0, 5.7, 0.70, (0.1, 1.4, 2.9, n - 0.1), [((1.55, 2.75), (4.0, 5.1), (-1, 1))], [((n - 0.2, 3.3), (3.1, 5.5))]),
+        (5.7, 8.3, 0.38, (0.1, 1.1, 2.2, 3.3, n - 0.1), [((0.0, 0.0), (0, 0), "none")], [((0.2, 8.1), (1.0, 5.9)), ((n - 0.2, 8.1), (3.4, 5.9))]),
+    ], 8.3, 10.9, vec(1.0, 0.92, 0.86))
+    # The upper storey of the low house is planked from the middle to its corner.
+    boards(w, low.moved(d=1.08), (2.25, n), (5.95, 8.2), 0.03, GREY_OAK * 0.55)
+    chimney(w, vec(11.4, 13.0, -7.4), 16.1)
+    lantern(w, tall)
     corner(w, lime)
-    w.box((x0, RIGHT_X), (RIGHT_Z - 8.2, RIGHT_Z), (DEEP, 9.6))
+    w.box((x0, x1), (RIGHT_Z - 8.2, RIGHT_Z), (DEEP, 13.0))
+    w.box((x1, RIGHT_X), (RIGHT_Z - 8.2, RIGHT_Z), (DEEP, 9.2))
+
+
+def stone_foot(w, front, high, panes):
+    """The ground floor of a timber house. Its few windows are barred."""
+    s, n = w.mason, front.length
+    s.panel(front, (0, n), (DEEP, high), 0, holes=panes, base=WARM * 0.9)
+    for pane in panes:
+        s.reveal(front, pane[:2], pane[2:], (-0.35, 0), DARK, back=HOLE)
+        for u in np.arange(pane[0] + 0.12, pane[1], 0.14):
+            w.smith.round(front.at(u, pane[2], -0.1), front.at(u, pane[3], -0.1), 0.014, n=5, base=RUST)
+        s.block(front, (pane[0] - 0.25, pane[1] + 0.25), (pane[3], pane[3] + 0.26), (-0.2, 0.03), WARM * 0.95)
+        s.block(front, (pane[0] - 0.15, pane[1] + 0.18), (pane[2] - 0.16, pane[2]), (-0.2, 0.06), WARM * 0.95)
+    proud(w, front, (0.2, n - 0.2), (0.3, high - 0.5), 0, 0.4, panes, WARM * 0.92)
+
+
+def storeys(w, front, x0, x1, base, levels, eave, ridge, tiles):
+    """Timber storeys that step out over the street, under a roof with its eaves towards it."""
+    j, n, out = w.joiner, front.length, 0.0
+    for lo, hi, step, posts, spots, braces in levels:
+        if step:
+            jetty(w, front, (0, n), lo, out, step)
+        out += step
+        seen = [spot for spot in spots if spot[2] not in ("shut", "none")]
+        framed(w, front, (0, n), (lo + 0.05, hi), out, posts, base, seen, braces, (lo + 0.95,) if len(posts) > 2 else ())
+        for u, y, kind in spots:
+            if kind == "shut":
+                hatch(w, front, u, y, out)
+        for x, facing in ((x0, -1), (x1, 1)):
+            a, b = (x, RIGHT_Z - 8.2), (x, RIGHT_Z + out)
+            side = Wall.between(a, b) if facing < 0 else Wall.between(b, a)
+            k = side.length
+            near = lambda t: k - t if facing < 0 else t
+            framed(w, side, (0, k), (lo + 0.05, hi), 0, [near(t) for t in (0.1, 1.6, 3.3)], base * 0.96, (),
+                   [((near(1.4), hi - 0.2), (near(0.2), lo + 0.3))] if len(posts) > 2 else (), (lo + 0.95,) if len(posts) > 2 else ())
+    z = (RIGHT_Z - 8.2, RIGHT_Z + out)
+    saddle(w.tile, (x0 + 0.1, x1 - 0.1), z, eave, ridge, "x", over=0.44, ends=0.22, wood=w.wood, joiner=j, base=tiles, sag=0.14)
+    for x, facing in ((x0, -1), (x1, 1)):
+        wall = Wall.between((x, z[0]), (x, z[1])) if facing < 0 else Wall.between((x, z[1]), (x, z[0]))
+        k = wall.length
+        gable(w.plaster, wall, (0, k), eave, ridge - 0.05, 0.02, base * 0.92)
+        for t in (0.3, 0.5, 0.7):
+            j.beam(wall.at(k * t, eave, 0.05), wall.at(k * t, eave + (ridge - eave) * (1 - abs(2 * t - 1)) - 0.1, 0.05), 0.18, 0.12, OAK * 0.75, up=wall.out)
+        j.beam(wall.at(0, eave + 0.05, 0.05), wall.at(k, eave + 0.05, 0.05), 0.14, 0.2, OAK * 0.75)
+
+
+def hatch(w, wall, u, y, d):
+    """A window behind closed shutters."""
+    j = w.joiner
+    boards(w, wall, u, y, d + 0.05, GREY_OAK * 0.5, (0.13, 0.22))
+    for v in (y[0] + 0.18, y[1] - 0.18):
+        j.beam(wall.at(u[0] + 0.03, v, d + 0.10), wall.at(u[1] - 0.03, v, d + 0.10), 0.03, 0.10, OAK * 0.7)
+    for x in u:
+        j.beam(wall.at(x, y[0] - 0.08, d + 0.04), wall.at(x, y[1] + 0.08, d + 0.04), 0.11, 0.14, OAK * 0.75, up=wall.out)
+    for v in y:
+        j.beam(wall.at(u[0] - 0.12, v, d + 0.05), wall.at(u[1] + 0.12, v, d + 0.05), 0.15, 0.11, OAK * 0.75)
 
 
 def chimney(w, at, top):
@@ -736,28 +813,29 @@ def chimney(w, at, top):
     s.rough.face([vec(x, top + 0.1, z) for x, z in ring_], UP, [(0, 0)] * 4)
 
 
-def lantern(w, front, out):
-    """An iron cage on a long arm of oak, a storey over the heads of people."""
+def lantern(w, front):
+    """A great iron cage on an arm of oak, a storey over the heads of people."""
     j, i = w.joiner, w.smith
-    root, tip = front.at(0.75, 5.75, out - 1.0), front.at(-0.75, 5.86, out + 0.95)
-    j.beam(root, tip, 0.17, 0.2, GREY_OAK * 0.55, chip=0.03)
-    j.beam(front.at(0.62, 4.7, out - 0.45), root + (tip - root) * 0.72, 0.13, 0.14, OAK * 0.7)
-    top = tip * vec(1, 0, 1) + (root * vec(1, 0, 1) - tip * vec(1, 0, 1)) * 0.06 + UP * 5.68
-    chain(i, w.iron, top, top - UP * 0.55, link=0.12, bar=0.012, base=RUST * 0.8)
-    c = top - UP * 0.55
+    out = 0.42
+    root, tip = front.at(0.55, 6.62, out - 0.9), front.at(0.35, 6.72, out + 1.72)
+    j.beam(root, tip, 0.21, 0.24, GREY_OAK * 0.8, chip=0.04)
+    j.beam(front.at(0.52, 5.35, out + 0.02), root + (tip - root) * 0.78, 0.15, 0.17, GREY_OAK * 0.65, chip=0.03)
+    top = root + (tip - root) * 0.93 - UP * 0.12
+    chain(i, w.iron, top, top - UP * 0.42, link=0.13, bar=0.014, base=RUST * 0.8)
+    c = top - UP * 0.42
     six = [vec(cos(pi * k / 3), 0, sin(pi * k / 3)) for k in range(7)]
-    for r, y in ((0.10, -0.06), (0.24, -0.24), (0.21, -0.82), (0.10, -0.95)):
+    hoops = ((0.13, -0.08), (0.30, -0.30), (0.26, -1.0), (0.12, -1.17))
+    for r, y in hoops:
         for a, b in zip(six, six[1:]):
-            i.round(c + a * r + UP * y, c + b * r + UP * y, 0.017, n=5, base=RUST * 0.8)
+            i.round(c + a * r + UP * y, c + b * r + UP * y, 0.021, n=5, base=RUST * 0.8)
     for a in six[:6]:
-        i.round(c + a * 0.10 - UP * 0.06, c + a * 0.24 - UP * 0.24, 0.013, n=5, base=RUST * 0.8)
-        i.round(c + a * 0.24 - UP * 0.24, c + a * 0.21 - UP * 0.82, 0.013, n=5, base=RUST * 0.8)
-        i.round(c + a * 0.21 - UP * 0.82, c + a * 0.10 - UP * 0.95, 0.013, n=5, base=RUST * 0.8)
+        for (r0, y0), (r1, y1) in zip(hoops, hoops[1:]):
+            i.round(c + a * r0 + UP * y0, c + a * r1 + UP * y1, 0.017, n=5, base=RUST * 0.8)
     for a, b in zip(six, six[1:]):
         w.iron.brush = RUST * 0.7
-        w.iron.face([c - UP * 0.02, c + a * 0.27 - UP * 0.23, c + b * 0.27 - UP * 0.23], UP * 0.3 + (a + b) / 2, [(0, 0)] * 3)
-    i.round(c, c - UP * 0.05, 0.05, n=6, base=RUST)
-    j.round(c - UP * 0.93, c - UP * 0.62, 0.035, n=7, base=vec(1.2, 1.12, 0.9), batch=w.plaster)
+        w.iron.face([c - UP * 0.02, c + a * 0.33 - UP * 0.29, c + b * 0.33 - UP * 0.29], UP * 0.3 + (a + b) / 2, [(0, 0)] * 3)
+    i.round(c, c - UP * 0.05, 0.06, n=6, base=RUST)
+    j.round(c - UP * 1.15, c - UP * 0.75, 0.045, n=7, base=vec(1.2, 1.12, 0.9), batch=w.plaster)
 
 
 def corner(w, lime):
@@ -805,15 +883,15 @@ def corner(w, lime):
 def ranges(w):
     """What lies along the lane behind the timber houses, down to the keeper's rooms."""
     s, j = w.mason, w.joiner
-    lane = Wall.between((WIDE, -10.0), (WIDE, RANGE_BACK))
+    lane = Wall.between((WIDE, -10.0), (WIDE, REAR))
     holes = [slit(w, lane, u, (1.7, 2.6)) for u in (2.5, 7.0, 12.5)]
     s.panel(lane, (0, lane.length), (DEEP, 5.6), 0, holes=holes, base=WARM * 0.9, cell=0.7)
     proud(w, lane, (0.3, lane.length - 0.3), (0.2, 5.2), 0, 0.3, holes)
     for u in (4.6, 10.2):
         s.panel(lane, (u, u + 0.9), (DEEP, 3.6), 0.0, base=WARM * 0.95, uneven=0)
         s.slope(lane, (u, u + 0.9), (4.0, 4.4), (0.0, 0.02), WARM)
-    saddle(w.slate, (FOOT[2] - 0.6, WIDE - 0.36), (RANGE_BACK, -10.0), 5.6, 9.0, "z", wood=w.wood, joiner=j, ends=0.02)
-    w.box((FOOT[2], WIDE), (RANGE_BACK, RIGHT_Z - 8.2), (DEEP, 7.4))
+    saddle(w.slate, (FOOT[2] - 0.6, WIDE - 0.36), (REAR, -10.0), 5.6, 9.0, "z", wood=w.wood, joiner=j, ends=0.02)
+    w.box((FOOT[2], WIDE), (REAR, RIGHT_Z - 8.2), (DEEP, 7.4))
     w.box((RIGHT_X, WIDE), (RIGHT_Z - 8.2, -10.0), (DEEP, 7.2))
 
 
@@ -866,26 +944,26 @@ def goods(w):
     foot = ring(FOOT)
     # Two ladders against the slanting wall on the left.
     slant = foot[1]
-    for u, out, high, wide, lean in ((3.35, 1.15, 5.2, 0.44, 0.16), (4.35, 0.95, 4.3, 0.40, -0.10)):
+    for u, out, high, wide, lean in ((4.3, 1.35, 5.3, 0.50, 0.5), (5.25, 1.15, 4.2, 0.46, -0.05)):
         rails = []
         for side in (-1, 1):
             a = slant.at(u + side * wide / 2, -0.1, out)
             b = slant.at(u + lean + side * wide / 2 * 0.9, high, 0.10)
             rails.append((a, b))
-            j.round(a, b, 0.042, 0.036, n=7, base=GREY_OAK * 0.6)
+            j.round(a, b, 0.058, 0.048, n=7, base=GREY_OAK * 0.7)
         for t in np.arange(0.07, 0.98, 0.31 / high):
             p, q = (a + (b - a) * t for a, b in rails)
-            j.round(p, q, 0.02, n=6, base=GREY_OAK * 0.55)
-    a, b = slant.at(2.6, 0, 1.45), slant.at(5.0, 0, 1.45)
-    c, d = slant.at(5.0, 0, 0.0), slant.at(2.6, 0, 0.0)
+            j.round(p, q, 0.027, n=6, base=GREY_OAK * 0.65)
+    a, b = slant.at(4.0, 0, 1.4), slant.at(5.55, 0, 1.4)
+    c, d = slant.at(5.55, 0, 0.0), slant.at(4.0, 0, 0.0)
     w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 2.4))
     cart(w)
     # Sawn timber and a few squared stones that were never used.
     for k in range(9):
         y = 0.12 + 0.17 * (k // 4)
         x = -10.35 + 0.23 * (k % 4) + 0.1 * (k // 4)
-        j.beam(vec(x, y, -3.25 + 0.06 * (k % 3)), vec(x + 0.05 * (k % 2), y + 0.01, -1.55 + 0.11 * (k % 4)), 0.19, 0.15, GREY_OAK * 0.55, chip=0.015)
-    w.box((-10.5, -9.35), (-3.4, -1.35), (DEEP, 0.62))
+        j.beam(vec(x, y, -2.6 + 0.06 * (k % 3)), vec(x + 0.05 * (k % 2), y + 0.01, -1.05 + 0.11 * (k % 4)), 0.19, 0.15, GREY_OAK * 0.55, chip=0.015)
+    w.box((-10.5, -9.35), (LEFT_Z, -0.85), (DEEP, 0.62))
     # On the right: stakes in a bundle, barrels, a basket and firewood under the jetty.
     side = foot[3]
     for k in range(15):
@@ -894,16 +972,16 @@ def goods(w):
         j.round(base, side.at(t + s.r.uniform(-0.08, 0.10), s.r.uniform(1.35, 1.9), 0.07 + 0.07 * (k // 8)), 0.032, 0.018, n=6, base=GREY_OAK * s.r.uniform(0.4, 0.75))
     a, b, c, d = side.at(0.4, 0, 0.05), side.at(0.4, 0, 0.5), side.at(1.15, 0, 0.5), side.at(1.15, 0, 0.05)
     w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 1.7))
-    for x, z, r, h in ((16.35, -2.35, 0.36, 0.95), (15.5, -2.45, 0.34, 0.9), (16.45, -1.45, 0.33, 0.86)):
+    for x, z, r, h in ((16.35, -1.95, 0.36, 0.95), (15.5, -2.05, 0.34, 0.9), (16.45, -1.15, 0.33, 0.86)):
         barrel(w, vec(x, 0, z), r, h)
         w.box((x - r, x + r), (z - r, z + r), (DEEP, h))
-    basket(w, vec(14.75, 0, -2.5), 0.33, 0.5)
-    w.box((14.4, 15.1), (-2.9, -2.15), (DEEP, 0.55))
+    basket(w, vec(14.75, 0, -2.15), 0.33, 0.5)
+    w.box((14.4, 15.1), (-2.55, -1.8), (DEEP, 0.55))
     for k in range(34):
         row = k // 8
         x = 9.55 + 0.17 * (k % 8) + 0.085 * (row % 2) + 0.03 * row
-        j.round(vec(x, 0.08 + 0.145 * row, -2.95), vec(x, 0.08 + 0.145 * row, -2.42 + s.r.uniform(-0.05, 0.05)), s.r.uniform(0.06, 0.085), n=7, base=GREY_OAK * s.r.uniform(0.35, 0.8))
-    w.box((9.4, 11.0), (-3.0, -2.35), (DEEP, 0.75))
+        j.round(vec(x, 0.08 + 0.145 * row, -2.55), vec(x, 0.08 + 0.145 * row, -2.02 + s.r.uniform(-0.05, 0.05)), s.r.uniform(0.06, 0.085), n=7, base=GREY_OAK * s.r.uniform(0.35, 0.8))
+    w.box((9.4, 11.0), (RIGHT_Z, -1.95), (DEEP, 0.75))
 
 
 def barrel(w, at, r, h):
@@ -929,7 +1007,7 @@ def basket(w, at, r, h):
 def cart(w):
     """A handcart with a full sack, pushed in out of the way of the others."""
     j, i = w.joiner, w.smith
-    x0, x1, z0, z1, bed = -15.25, -14.15, -3.1, -1.15, 0.72
+    x0, x1, z0, z1, bed = -15.22, -14.12, -2.45, -0.5, 0.72
     for x in (x0 + 0.08, x1 - 0.08):
         j.beam(vec(x, bed, z0), vec(x, bed - 0.02, z1 + 0.0), 0.09, 0.12, OAK * 0.8)
         for z in np.linspace(z0 + 0.15, z1 - 0.45, 6):
@@ -969,30 +1047,30 @@ def cart(w):
             q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
             mean = sum(q) / 4
             m.face([c + p for p in q], mean, [(b * 0.2, a * 0.2), (b * 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2)])
-    w.box((x0 - 0.2, x1 + 0.2), (z0 - 0.2, z1), (DEEP, 1.3))
+    w.box((x0 - 0.2, x1 + 0.2), (z0 - 0.2, z1 + 0.05), (DEEP, 1.3))
 
 
 def weather(name, a):
     """Rain, soot and hands, painted into the corners of the stone and the plaster."""
     p, n, c = a["p"].astype(float), a["n"].astype(float), a["c"].astype(float)
-    if name not in ("rough", "cut", "plaster"):
+    if name not in ("rough", "cut", "plaster", "lime"):
         return
     up = n[:, 1]
     cloud = noise(p * vec(0.13, 0.11, 0.13), 1)
-    light = 1 + 0.15 * cloud + 0.09 * noise(p * 0.52, 2)
+    light = 1 + 0.19 * cloud + 0.11 * noise(p * 0.40, 2)
     run = noise(p * vec(1.35, 0.055, 1.35), 3) * 0.6 + noise(p * vec(3.4, 0.12, 3.4), 4) * 0.4
     side = np.abs(up) < 0.4
     soot = np.zeros(len(p))
     gate = np.hypot(p[:, 0], p[:, 2] + 8) < 14.5
-    for ledge, long in ((EAVES, 3.6), (LEDGE, 2.6), (STEP, 1.4)):
+    for ledge, long in ((EAVES, 4.4), (LEDGE, 3.0), (STEP, 1.5)):
         below = ledge - p[:, 1]
-        soot = np.maximum(soot, np.where((below > 0) & (below < long) & side & gate, (1 - below / long) * (0.42 + 0.95 * run), 0))
+        soot = np.maximum(soot, np.where((below > 0) & (below < long) & side & gate, (1 - below / long) * (0.46 + 1.15 * run), 0))
     light = np.where(side, light + 0.08 * run, light)
     foot = np.where(p[:, 1] < 3.2, (1 - p[:, 1] / (2.9 + 0.8 * cloud)), 0).clip(0, 1)
-    light -= 0.27 * foot
+    light -= 0.20 * foot + 0.26 * np.where(p[:, 1] < 1.7, 1 - p[:, 1] / 1.7, 0).clip(0, 1)
     light = np.where(up > 0.4, light - 0.12 + 0.05 * run, light)
     light = np.where(up < -0.5, light - 0.28, light)
-    light = np.maximum(light - 0.46 * soot.clip(0, 1), 0.24)
+    light = np.maximum(light - 0.55 * soot.clip(0, 1), 0.20)
     moss = np.where(up > 0.4, 0.08, 0)
     c[:, 0] *= light
     c[:, 1] *= light * (1 + 0.6 * moss - 0.03 * foot)
@@ -1005,7 +1083,7 @@ def build():
     w = Works()
     for part in (gatehouse, roof_of_slate, wheel, left, right, ranges, goods):
         part(w)
-    names = ("rough", "cut", "wood", "plaster", "tile", "slate", "iron", "cloth", "soot")
+    names = ("rough", "cut", "wood", "plaster", "tile", "slate", "iron", "cloth", "soot", "lime")
     fronts = {k: (len(getattr(w, k).p), len(getattr(w, k).i)) for k in names}
     solids = len(w.solids)
     rear(w)

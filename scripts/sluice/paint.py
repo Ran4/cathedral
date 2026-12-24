@@ -3,7 +3,8 @@
 # dependencies = ["numpy==2.5.5", "pillow"]
 # ///
 """Paint the stone of the Old Sluice: the rubble of its walls with the relief of it, and the
-plain face of a dressed block, for what is cut one stone at a time. Nothing is downloaded.
+plain face of a dressed block, for what is cut one stone at a time, and what is left of a coat of
+lime. Nothing is downloaded.
 
     uv run --script scripts/sluice/paint.py [--png DIRECTORY]
 """
@@ -16,8 +17,9 @@ import numpy as np
 
 OUT = Path(__file__).resolve().parents[2] / "assets/textures"
 F = np.float32
-# Metres across each picture. `form.py` lays its stone by the same numbers.
-WALL_M, BLOCK_M = 6.4, 2.4
+# Metres across each picture.
+# The wall is drawn at 6.4 m and laid at 7.2, for the stones of a water gate are large.
+WALL_M, BLOCK_M, LIME_M = 6.4, 2.4, 3.0
 
 
 class Sheet:
@@ -62,7 +64,7 @@ def mix(a, b, t):
 def rubble(s):
     """Squared blocks in uneven courses, patched for four hundred years: the way to the nearest
     joint, the number of the stone and how many there are."""
-    courses = s.cuts(0.19, 0.34, s.span)
+    courses = s.cuts(0.19, 0.28, s.span)
     wob = lambda k: k * (s.noise(0.33) + 0.55 * s.noise(0.12) + 0.3 * s.noise(0.05))
     x = (s.at[None] + wob(0.012)) % s.span
     y = (s.at[:, None] + wob(0.011) + 0.020 * s.noise(2.1, 0.8)) % s.span
@@ -90,7 +92,7 @@ def rubble(s):
         stone[here] = count + 2 * c + upper
         count += 2 * len(ends)
     # Worn corners: near both joints counts as nearer.
-    k = 0.034
+    k = 0.05
     joint = np.minimum(near, up) - np.maximum(k - np.abs(near - up), 0) ** 2 / (4 * k)
     return joint, stone, count
 
@@ -103,9 +105,9 @@ def wall():
     cloud = s.clouds(1.6, 0.6, 0.24)
     ragged = joint + 0.0045 * s.noise(0.03) + 0.003 * s.noise(0.0125)
     face = step(ragged, 0.002, 0.014)
-    light = np.clip(r.normal(0, 0.105, count), -0.27, 0.2)
-    warm = np.clip(r.normal(0.004, 0.016, count), -0.028, 0.05)
-    tone = np.array([156, 143, 120], F) * (1 + light[:, None])
+    light = np.clip(r.normal(0, 0.055, count), -0.16, 0.12)
+    warm = np.clip(r.normal(0, 0.008, count), -0.016, 0.022)
+    tone = np.array([153, 143, 126], F) * (1 + light[:, None])
     tone *= np.stack([1 + warm, np.ones(count), 1 - 1.7 * warm], 1)
     rgb = tone[stone].astype(F) * (1 + 0.21 * grain + 0.11 * cloud)[..., None]
     # Tool marks and the bedding of the stone.
@@ -117,12 +119,12 @@ def wall():
     rgb *= (1 - 0.20 * (1 - step(joint, 0.010, 0.060)) * face)[..., None]
     # The lime of the joints is paler than the stone where it holds, and gone in places.
     gone = step(s.clouds(0.8, 0.27, 0.1), -0.26, 0.20)
-    lime = np.array([171, 157, 131], F) * (1 + 0.14 * grain + 0.09 * cloud)[..., None]
+    lime = np.array([156, 143, 119], F) * (1 + 0.14 * grain + 0.09 * cloud)[..., None]
     lime *= (1 - 0.63 * gone)[..., None]
     rgb = mix(lime, rgb, face)
     # Smeared over the edges by those who pointed the wall anew.
     smear = step(s.clouds(0.55, 0.19, 0.06), 0.20, 0.55) * (1 - step(joint, 0.012, 0.075))
-    rgb = mix(rgb, np.array([165, 151, 126], F) * (1 + 0.13 * grain)[..., None], 0.7 * smear)
+    rgb = mix(rgb, np.array([158, 146, 124], F) * (1 + 0.13 * grain)[..., None], 0.7 * smear)
     # Soot in the pores, a little lichen, faint runs of water.
     soot = np.clip(s.clouds(0.5, 0.17, 0.05) + 0.35 * grain - 0.18, 0, 1)
     rgb *= (1 - 0.50 * soot)[..., None]
@@ -145,16 +147,31 @@ def block():
     grain = s.clouds(0.05, 0.021, 0.0095)
     cloud = s.clouds(0.8, 0.31, 0.12)
     bed = s.noise(0.6, 0.025) * 0.6 + s.noise(0.24, 0.012) * 0.4
-    rgb = np.array([158, 143, 118], F) * (1 + 0.20 * grain + 0.15 * cloud + 0.05 * bed)[..., None]
+    rgb = np.array([139, 130, 114], F) * (1 + 0.20 * grain + 0.15 * cloud + 0.05 * bed)[..., None]
     pits = np.clip(s.noise(0.024) * 0.6 + s.noise(0.0105) * 0.6 - 0.44, 0, 1) * 2.0
     soot = np.clip(s.clouds(0.4, 0.13, 0.05) + 0.3 * grain - 0.15, 0, 1)
     rgb *= (1 - 0.40 * pits)[..., None] * (1 - 0.42 * soot)[..., None]
     return np.uint8(np.clip(rgb + 0.5, 0, 255))
 
 
+def lime():
+    """Lime-wash that has come off in flakes, thin at its edges. It is laid before the stone."""
+    s = Sheet(1024, LIME_M, 1618)
+    grain = s.clouds(0.05, 0.021, 0.0095)
+    cloud = s.clouds(0.9, 0.35, 0.12)
+    holds = s.clouds(0.7, 0.26, 0.10, 0.042, 0.018)
+    # It wore off the courses first where they stand out.
+    holds += 0.10 * s.noise(0.5, 0.11)
+    alpha = step(holds, -0.16, 0.20) * (0.80 + 0.12 * grain)
+    rgb = np.array([184, 174, 153], F) * (1 + 0.09 * grain + 0.12 * cloud)[..., None]
+    rgb *= (1 - 0.25 * (1 - step(holds, -0.05, 0.30)))[..., None]
+    return np.uint8(np.clip(np.dstack([rgb, alpha * 255]) + 0.5, 0, 255))
+
+
 def relief(high, s):
-    """The normals of a height in metres. Green points up in the picture."""
-    k = s.n / (2 * s.span)
+    """The normals of a height in metres, at half the size. Green points up in the picture."""
+    high = high.reshape(s.n // 2, 2, s.n // 2, 2).mean(axis=(1, 3))
+    k = s.n / (4 * s.span)
     dx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) * k
     dy = (np.roll(high, -1, 0) - np.roll(high, 1, 0)) * k
     n = np.stack([-dx, dy, np.ones_like(dx)], -1)
@@ -164,7 +181,7 @@ def relief(high, s):
 
 def ktx2(rgb, colour):
     """RGBA8 with every smaller level. A colour is averaged in linear light, a relief as it is."""
-    rgba = np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
+    rgba = rgb if rgb.shape[2] == 4 else np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
     level = rgba.astype(F) / 255
     if colour:
         level[..., :3] **= 2.2
@@ -206,6 +223,7 @@ if __name__ == "__main__":
         ("sluice_stone", colour, True),
         ("sluice_stone_relief", height, False),
         ("sluice_block", block(), True),
+        ("sluice_lime", lime(), True),
     ]:
         if a.png:
             from PIL import Image
@@ -213,4 +231,4 @@ if __name__ == "__main__":
             Image.fromarray(picture).save(a.png / f"{name}.png")
         data = ktx2(picture, is_colour)
         (OUT / f"{name}.ktx2").write_bytes(data)
-        print(name, picture.shape[0], "mean", picture.reshape(-1, 3).mean(0).round(), len(data), "bytes")
+        print(name, picture.shape[0], "mean", picture.reshape(-1, picture.shape[2]).mean(0).round(), len(data), "bytes")

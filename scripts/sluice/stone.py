@@ -100,7 +100,7 @@ class Batch:
             p=np.array(self.p, np.float32).reshape(-1, 3),
             n=np.array(self.n, np.float32).reshape(-1, 3),
             uv=np.array(self.uv, np.float32).reshape(-1, 2),
-            c=np.array(self.c, np.float32).reshape(-1, 3),
+            c=np.array([(*c, 1.0)[:4] for c in self.c], np.float32).reshape(-1, 4),
             i=np.array(self.i, np.uint32).reshape(-1, 3),
         )
 
@@ -113,8 +113,8 @@ class Mason:
         self.r = np.random.default_rng(seed)
 
     def tint(self, batch, base, spread=0.12):
-        k = 1 + self.r.uniform(-spread, spread)
-        warm = self.r.uniform(-0.02, 0.03)
+        k = 1 + self.r.uniform(-spread, spread) * 0.6
+        warm = self.r.uniform(-0.01, 0.015)
         batch.brush = np.asarray(base, float) * k * vec(1 + warm, 1, 1 - 1.5 * warm)
         batch.shift = self.r.uniform(0, 1, 2)
 
@@ -220,6 +220,23 @@ class Mason:
                        wall.along * way, [(0, 0), (0, -0.1), (0.4, -run), (0.4, 0)])
             a = b
 
+    def lime(self, m, wall, u, y, d, holds, cell=0.3):
+        """A thin coat before the wall. `holds` says from 0 to 1 how much of it is left at a point."""
+        us, ys = (np.linspace(a, b, max(2, round((b - a) / cell)) + 1) for a, b in (u, y))
+        first = len(m.p)
+        for a in us:
+            for b in ys:
+                m.p.append(wall.at(a, b, d))
+                m.n.append(wall.out)
+                m.uv.append(m.shift + vec(a, -b) / m.tile)
+                m.c.append((*m.brush, float(np.clip(holds(a, b), 0, 1))))
+        n = len(ys)
+        for i in range(len(us) - 1):
+            for j in range(n - 1):
+                k = first + i * n + j
+                if max(m.c[v][3] for v in (k, k + 1, k + n, k + n + 1)) > 0:
+                    m.i += [(k, k + n, k + n + 1), (k, k + n + 1, k + 1)]
+
     def quoins(self, left, right, y, d=(0.0, 0.0), base=(1, 1, 1), reach=(0.24, 0.55)):
         """The corner where the end of one wall meets the start of the next, bonded in long and
         short. The two walls keep their own planes, `d` out from the lines of the plan."""
@@ -227,13 +244,13 @@ class Mason:
         lo, long = y[0], r.random() < 0.5
         turn = np.cross(left.along, right.along) @ UP
         while lo < y[1] - 0.05:
-            hi = min(lo + r.uniform(0.22, 0.40), y[1])
+            hi = min(lo + r.uniform(0.19, 0.33), y[1])
             if y[1] - hi < 0.12:
                 hi = y[1]
-            a = r.uniform(0.75, 1.0) * reach[1] if long else r.uniform(1.0, 1.4) * reach[0]
-            b = r.uniform(1.0, 1.4) * reach[0] if long else r.uniform(0.75, 1.0) * reach[1]
-            out = r.uniform(0.008, 0.035)
-            self.tint(m, base, 0.13)
+            a = r.uniform(0.6, 1.0) * reach[1] if long else r.uniform(0.7, 1.4) * reach[0]
+            b = r.uniform(0.7, 1.4) * reach[0] if long else r.uniform(0.6, 1.0) * reach[1]
+            out = r.uniform(0.004, 0.03)
+            self.tint(m, base, 0.07)
             corner = right.at(0, 0, 0)
             # Where the two faces meet, each moved out by its own share.
             e = [d[0] + out, d[1] + out]
@@ -255,7 +272,7 @@ class Mason:
                 run += w
             for h, way in ((hi - 0.005, UP), (lo + 0.005, -UP)):
                 m.face([q + UP * h for q in ring], way, [(q[0], q[2]) for q in ring])
-            lo, long = hi, not long
+            lo, long = hi, r.random() < 0.5
 
     def arch(self, wall, middle, half, spring, rise, ring, d, n, base=(1, 1, 1), uneven=0.03, chip=0.015):
         """Voussoirs over an opening. A flat arch has a small `rise`; `rise` = `half` is round."""

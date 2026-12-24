@@ -22,7 +22,10 @@ pub(super) struct Carved {
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
-pub(super) const CARVED: &[Carved] = &[];
+pub(super) const CARVED: &[Carved] = &[Carved {
+    house: super::sluice::HOUSE,
+    free: &super::sluice::OPEN,
+}];
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
