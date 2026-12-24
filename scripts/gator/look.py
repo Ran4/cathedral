@@ -43,6 +43,10 @@ def towards(eye, there, pitch):
 VIEWS |= {
     # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
     "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
+    # A stair of Crookneck from its foot, and the tops of three walls: over Cinder Row,
+    # a low one at the Wickmarket and one on the Tallage.
+    "stair": ((104.68, -8.21), (24.7, 14.1)), "coping": ((-60.41, 177.26), (127.1, -18)), "low": ((37.11, 233.45), (129.1, -25)),
+    "tallage": ((-234.82, 22.63), (-27.0, -14)),
     "cut": towards((-216.6, 262), (-214.5, 200), 6), "cinder": towards((-60, 193), (-87.5, 168), 5),
     "cinder2": towards((-88.6, 160), (-94.5, 115.5), 5), "needle": towards((-100, 178), (-113.4, 161), 4),
     "crook": towards((170, 30.3), (100, -14), 4), "bell": towards((-150, -150), (-98, -143.5), 4),
@@ -289,7 +293,7 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, coping=5, stairs=5)
         if self.new and name in kinds:
-            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(1.043, 1.017, 0.977)).get(name, (1, 1, 1))
+            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
