@@ -51,7 +51,7 @@ pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
 #[cfg(test)]
-mod inside_out;
+pub(super) mod inside_out;
 pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
@@ -435,6 +435,7 @@ pub(crate) fn setup_body_assets(
         let texture = load_figure_texture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
+            ImageAddressMode::ClampToEdge,
         );
         let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
         Portrait {
@@ -484,14 +485,18 @@ pub(crate) fn setup_body_assets(
     });
 }
 
-/// Heads and clothes bring their own mip chain, and nothing on the processor reads them.
-fn load_figure_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
+/// Heads, clothes and things bring their own mip chain, and nothing on the processor reads them.
+pub(super) fn load_figure_texture(
+    asset_server: &AssetServer,
+    path: String,
+    edges: ImageAddressMode,
+) -> Handle<Image> {
     asset_server
         .load_builder()
-        .with_settings(|settings: &mut ImageLoaderSettings| {
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
             let mut sampler = ImageSamplerDescriptor::linear();
             sampler
-                .set_address_mode(ImageAddressMode::ClampToEdge)
+                .set_address_mode(edges)
                 .set_anisotropic_filter(4);
             settings.sampler = ImageSampler::Descriptor(sampler);
             settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
