@@ -471,9 +471,9 @@ fn hats_have_dyes_of_their_own() {
     let palette = Palette::default();
     for hat in heads::Hat::ALL {
         let (first, dyes): (usize, &[Dye]) = match hat {
-            heads::Hat::Hood => (FIRST_WOOL, &WOOL[..]),
+            heads::Hat::Hood | heads::Hat::Rolled => (FIRST_WOOL, &WOOL[..]),
             heads::Hat::Brim => (FIRST_FELT, &FELT[..]),
-            heads::Hat::Kettle => (0, &[]),
+            heads::Hat::Kettle | heads::Hat::Straw => (0, &[]),
             _ => (FIRST_LINEN, &LINEN[..]),
         };
         let worn: HashSet<u32> = (0..200_u32)

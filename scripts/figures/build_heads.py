@@ -1,4 +1,4 @@
-"""Model, paint and pack the 38 heads and the six hats of the town.
+"""Model, paint and pack the 38 heads and the hats of the town.
 
     nice blender --background --threads 4 --python scripts/figures/build_heads.py
     nice blender --background --threads 4 --python scripts/figures/build_heads.py -- --only 4,7 --no-pack
@@ -99,9 +99,10 @@ def main(argv):
                 if detail == "near" and not covered:
                     marks.append(landmarks(h, mesh))
         print("modelled", index, flush=True)
-    for name in ("hood", "coif", "brim", "kettle", "knotted", "wrapped"):
-        near = hats.HATS[name]()
-        for mesh in (near, hats.simpler(near, 420 if name == "wrapped" else 260)):
+    # In the order of `Hat` in the game (heads.rs).
+    for name, make in hats.HATS.items():
+        near = make()
+        for mesh in (near, hats.simpler(near, 420 if name in ("wrapped", "veil") else 260)):
             blocks.append(block(mesh, 119.0, hats.hollows(mesh)))
             print(name, len(mesh.P), "vertices", len(mesh.T), "triangles", flush=True)
     at = len(MAGIC) + 8 + 20 * COUNT + 4 * (len(blocks) + 1)

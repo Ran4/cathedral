@@ -281,8 +281,9 @@ def hood():
     return joined(parts)
 
 
-def brimmed():
-    """Felt, pulled down and worn soft: a low crown with a dent in it, and a brim that no longer lies flat."""
+def broad(name, rows, breadth, sag, thick, dent=0.0, worn=1.0):
+    """A crown, in rows of how wide it is there and how high over the band, and a brim that is no
+    longer flat."""
     n = 40
     turn = np.linspace(0, 2 * np.pi, n + 1)[:-1]
     low = 58.0
@@ -290,19 +291,17 @@ def brimmed():
     base = lambda P: block(P, 5.0)
     O = np.tile([0, low, -4.0], (n, 1))
     r = cast(base, O, ring, 150, 20, 60)
-    # It bulges over the band, and has been taken off by the crown ten thousand times.
-    rows = [(1.0, 1), (1.005, 6), (1.005, 15), (1.035, 19), (1.03, 30), (0.97, 43), (0.85, 53), (0.66, 58), (0.42, 57), (0.2, 55)]
-    worn = lambda k, h: 2.2 * np.sin(turn * 3 + h * 0.09) * smoothstep(12, 30, h) + 1.4 * np.sin(turn * 7 - h * 0.05) * smoothstep(20, 40, h)
-    crown = [O + ring * (r * k + worn(k, h))[:, None] + np.column_stack([0 * turn, h - 6 * smoothstep(0.9, 0.4, k) * np.cos(turn) ** 2 * (np.abs(np.sin(turn)) < 0.8), 0 * turn]) for k, h in rows]
-    wide = 60 + 8 * np.sin(turn) ** 2 - 6 * np.cos(turn) + 1.5 * np.sin(turn * 5 + 2)
-    drop = 5 * np.cos(turn * 2 + 0.6) + 3.5 * np.sin(turn * 3 + 1) - 5
+    # It has been taken off by the crown ten thousand times.
+    bent = lambda k, h: worn * (2.2 * np.sin(turn * 3 + h * 0.09) * smoothstep(12, 30, h) + 1.4 * np.sin(turn * 7 - h * 0.05) * smoothstep(20, 40, h))
+    crown = [O + ring * (r * k + bent(k, h))[:, None] + np.column_stack([0 * turn, h - dent * smoothstep(0.9, 0.4, k) * np.cos(turn) ** 2 * (np.abs(np.sin(turn)) < 0.8), 0 * turn]) for k, h in rows]
+    wide = breadth + 8 * np.sin(turn) ** 2 - 6 * np.cos(turn) + 1.5 * np.sin(turn * 5 + 2)
+    drop = 5 * np.cos(turn * 2 + 0.6) + 3.5 * np.sin(turn * 3 + 1) - sag
     lie = lambda k: drop * k**1.5 - 6 * np.sin(k * np.pi) + 4 * k**6
     at = lambda k, up: O + ring * (r + wide * k)[:, None] + np.column_stack([0 * turn, lie(min(k, 1.0)) + up, 0 * turn])
-    # Felt is as thick as a finger is broad at the nail, and rounded off at the edge.
-    thick = 5.4
-    brim = [at(1.025, -0.3), at(1.02, 1.7), at(0.985, 2.7), at(0.66, 2.7), at(0.33, 2.7), at(0.06, 2.7)]
-    under = [at(0.0, 2.7 - thick), at(0.4, 2.7 - thick), at(0.75, 2.7 - thick), at(0.985, 2.7 - thick), at(1.02, -1.9)]
-    V = np.concatenate(under + brim + crown + [[[0, low + 53, -4.0]]])
+    # As thick as it is, and rounded off at the edge.
+    brim = [at(1.025, -0.3), at(1.02, thick * 0.31), at(0.985, thick / 2), at(0.66, thick / 2), at(0.33, thick / 2), at(0.06, thick / 2)]
+    under = [at(0.0, -thick / 2), at(0.4, -thick / 2), at(0.75, -thick / 2), at(0.985, -thick / 2), at(1.02, -thick * 0.35)]
+    V = np.concatenate(under + brim + crown + [[[0, low + rows[-1][1] - 2, -4.0]]])
     m = len(under) + len(brim) + len(crown)
     T = grid(m, n, wrap=True)
     last = (m - 1) * n
@@ -312,7 +311,19 @@ def brimmed():
     c, s = np.cos(tilt), np.sin(tilt)
     y, f = V[:, 1] - low, V[:, 2] + 4
     V = np.column_stack([V[:, 0], low + c * y + s * f, -4 - s * y + c * f])
-    return hard("brim", V, T, n, len(under), len(under) + len(brim))
+    return hard(name, V, T, n, len(under), len(under) + len(brim))
+
+
+def brimmed():
+    """Felt, pulled down and worn soft: it bulges over the band and has a dent in the crown."""
+    rows = [(1.0, 1), (1.005, 6), (1.005, 15), (1.035, 19), (1.03, 30), (0.97, 43), (0.85, 53), (0.66, 58), (0.42, 57), (0.2, 55)]
+    return broad("brim", rows, 60, 5, 5.4, dent=6)
+
+
+def straw():
+    """Plaited straw, for those who work in the sun."""
+    rows = [(1.0, 1), (1.01, 9), (1.01, 20), (0.99, 32), (0.92, 45), (0.80, 55), (0.61, 62), (0.38, 65), (0.17, 66)]
+    return broad("straw", rows, 68, 12, 3.4, worn=0.7)
 
 
 def hard(name, V, T, n, edge, foot):
@@ -615,4 +626,66 @@ def wrapped():
     return whole
 
 
-HATS = dict(hood=hood, coif=coif, brim=brimmed, kettle=kettle, knotted=knotted, wrapped=wrapped)
+def rolled():
+    """A stuffed roll of cloth round the head, with the rest of the cloth hanging down on one side."""
+    n = 40
+    turn = np.linspace(0, 2 * np.pi, n + 1)[:-1]
+    low = 58.0
+    ring = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], 1)
+    up = np.array([0, 1.0, 0])
+    O = np.tile([0, low, -4.0], (n, 1))
+    r = cast(lambda P: block(P, 4.0), O, ring, 150, 20, 60)
+    lie = 3.0 * np.cos(turn) + 2.0 * np.sin(turn * 2 + 1)
+    P = []
+    for q in np.radians([-160, -125, -85, -45, -5, 35, 75, 115, 150]):
+        thick = 15.5 * (1 + 0.05 * np.sin(turn * 13 + q * 1.6) + 0.06 * np.sin(turn * 2 + 0.5))
+        P.append(O + ring * (r + 10 + thick * np.cos(q))[:, None] + up * (2 + lie + thick * np.sin(q))[:, None])
+    # Inside it the cloth is gathered, and rises a little.
+    for k, h in ((0.97, 22), (0.93, 38), (0.82, 52), (0.62, 61), (0.36, 64), (0.15, 62)):
+        pucker = 2.6 * np.sin(turn * 9 + 1.5 * np.sin(turn * 2)) * smoothstep(0.15, 0.6, k)
+        P.append(O + ring * (r * k + pucker)[:, None] + up * (h + 2.5 * np.sin(turn * 3 + 2) * k)[:, None])
+    V = np.concatenate(P + [[[0, low + 60, -4.0]]])
+    m = len(P)
+    T = np.concatenate([grid(m, n, wrap=True), [[(m - 1) * n + i, m * n, (m - 1) * n + (i + 1) % n] for i in range(n)]])
+    parts = [crowned("rolled", V, outward(V, T), n)]
+    # What hangs: from the crown over the roll, behind the left ear and down.
+    side = 2.05
+    out, along = np.array([np.sin(side), 0, np.cos(side)]), np.array([np.cos(side), 0, -np.sin(side)])
+    over = np.interp(side, turn, r) + 10
+    way = np.array([(over - 34, 108), (over - 14, 82), (over + 6, 79), (over + 20, 64), (over + 19, 36), (over + 10, 0), (over + 1, -40), (over - 2, -78), (over + 2, -108)], float)
+    c = np.linspace(-1, 1, 7)
+    half = np.interp(np.arange(len(way)), [0, 2, 8], [20, 24, 40])
+    Q = np.array([O[0] * [1, 0, 1] + along * (h * q) + out * (w + (4 + 3 * k / 8) * np.sin(q * 5.5 + 0.5)) + up * y - along * 4 * k for k, ((w, y), h) in enumerate(zip(way, half)) for q in c]).reshape(len(way), 7, 3)
+    W, F = Q.reshape(-1, 3), grid(len(way), 7)
+    N = face_normals(W, F)
+    if (N @ out).sum() < 0:
+        F, N = F[:, ::-1], -N
+    down = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))])
+    uv = scraps("rolled", np.repeat(down, 7), np.tile((c + 1) / 2, len(way)))
+    parts += [Mesh(W, F, N, uv), Mesh(W - N * 1.4, F[:, ::-1], -N, uv)]
+    return joined(parts)
+
+
+def veil():
+    """A length of linen laid over the hair and falling open to the shoulders."""
+    def field(P):
+        x, y, f = P.T
+        around = np.arctan2(x, f + 18)
+        fall = smoothstep(35, -120, y)
+        flutes = fall * (4.5 * np.sin(around * 8 + 0.8 * np.sin(y / 40)) + 2.5 * np.sin(around * 13 + 2))
+        wide = np.hypot(x, (f + 18) * 0.93) - (85 + 13 * smoothstep(30, -150, y)) - flutes
+        return union(block(P, 6.0), np.maximum(np.maximum(wide, y - 60), -190 - y), 24)
+
+    n = 64
+    edge = loop([(0, 60, 97), (30, 57, 93), (56, 46, 72), (76, 14, 44), (86, -46, 32), (94, -108, 24),
+                 (92, -146, 2), (70, -154, -62), (36, -156, -98), (0, -156, -106)], n)
+    V, T = cap(field, edge, (0, 0.94, -0.34), 13, 1.0)
+    H, HT = hem(V, n, field)
+    parts = [crowned("veil", V, T, n), turned_in("veil", H, HT, n)]
+    return joined(parts)
+
+
+HATS = dict(
+    hood=hood, coif=coif, brim=brimmed, kettle=kettle, knotted=knotted, wrapped=wrapped,
+    straw=straw, rolled=rolled, veil=veil,
+)

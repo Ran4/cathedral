@@ -53,7 +53,7 @@ impl Habit {
     pub(super) fn new(look: &AppearanceSnapshot, seed: u32) -> Self {
         Self {
             gear: look.headgear,
-            wrapped: heads::Hat::of(look) == Some(heads::Hat::Wrapped),
+            wrapped: matches!(heads::Hat::of(look), Some(heads::Hat::Wrapped | heads::Hat::Veil)),
             crown: heads::landmarks(face_index(look)).crown,
             poor: look.outfit == OutfitClass::Poor,
             phase: hash01(seed, 93),

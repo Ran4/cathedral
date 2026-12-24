@@ -146,6 +146,23 @@ def iron(r, p, brim):
     return c * (1 + 0.5 * scratch)[..., None]
 
 
+def plaited(r, p, band_at):
+    """Straw plaited in one long ribbon and sewn round and round, sun-bleached, broken here and there."""
+    pitch = 9.0
+    turn = p.up / pitch
+    ribbon = turn - np.floor(turn)
+    k = 1 - 0.34 * np.exp(-((np.minimum(ribbon, 1 - ribbon) / 0.10) ** 2))
+    slant = np.where(ribbon < 0.5, ribbon, 1 - ribbon) * 9 + p.along
+    k *= 1 + 0.13 * np.sin(slant * 2 * np.pi / 7.5) + 0.05 * r.normal(0, 1, p.u.shape)
+    tone = r.normal(0, 1, int(turn.max()) + 2)[turn.astype(int)]
+    k *= 1 + 0.05 * tone + 0.09 * clouds(r, p, 40)
+    c = k[..., None] * STRAW * (1 + np.clip(clouds(r, p, 30), -1, 1)[..., None] * np.array([0.00, -0.03, -0.08]))
+    above = p.up - band_at
+    c = stained(c, 0.40 * np.exp(-((above - 6) / 12) ** 2), np.array([0.52, 0.42, 0.30]))
+    cord = np.exp(-(((above - 5) / 3.2) ** 2))[..., None]
+    return c * (1 - 0.75 * cord) + 0.75 * cord * np.array([70, 58, 46.0]) * (1 + 0.2 * np.sin(p.along * 1.4))[..., None]
+
+
 class Picture:
     def __init__(self):
         self.out = np.full((SIZE, SIZE, 3), NEUTRAL)
@@ -188,6 +205,13 @@ def paint_hats():
         elif name == "hood":
             kind = "wool"
             c = wool(r, p, p.along, foot=p.up)
+        elif name == "veil":
+            c = linen(r, p, hem=10.0, sweat=0.30)
+        elif name == "rolled":
+            kind = "wool"
+            c = wool(r, p, p.along + 99)
+        elif name == "straw":
+            c = plaited(r, p, make().marks[0])
         elif name == "brim":
             kind = "wool"
             c = felt(r, p, *make().marks)
@@ -195,7 +219,7 @@ def paint_hats():
             kind = "iron"
             c = iron(r, p, make().marks[0])
         canvas.put(p, c)
-        if kind != "iron":
+        if name not in ("straw", "kettle"):
             canvas.put(*turned_strip(r, name, kind))
     return np.clip(canvas.out, 0, 255).astype(np.uint8)
 

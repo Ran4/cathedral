@@ -198,7 +198,7 @@ pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
 
 /// One of `count` things for each person, for good and the same in every run. The few with a dress
 /// of their own have the first of everything. The salt keeps their choices apart.
-fn draw(appearance: &AppearanceSnapshot, salt: u32, count: usize) -> usize {
+pub(super) fn draw(appearance: &AppearanceSnapshot, salt: u32, count: usize) -> usize {
     if appearance.bespoke.is_some() {
         return 0;
     }
@@ -285,10 +285,10 @@ pub(super) fn hat_dye(hat: heads::Hat, appearance: &AppearanceSnapshot) -> MeshT
     use heads::Hat::*;
     let of = |first: usize, dyes: &[Dye]| first + draw(appearance, 0xC2B2_AE3D, dyes.len());
     MeshTag(match hat {
-        Coif | Knotted | Wrapped => linen(appearance),
-        Hood => of(FIRST_WOOL, &WOOL),
+        Coif | Knotted | Wrapped | Veil => linen(appearance),
+        Hood | Rolled => of(FIRST_WOOL, &WOOL),
         Brim => of(FIRST_FELT, &FELT),
-        Kettle => 0,
+        Kettle | Straw => 0,
     } as u32)
 }
 
