@@ -34,6 +34,7 @@ mod monuments;
 mod morris;
 mod north_tower;
 mod oven;
+mod pack;
 pub(crate) mod pillory;
 mod plan;
 mod post_mill;

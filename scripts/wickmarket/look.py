@@ -208,9 +208,10 @@ def ground(x, z):
 
 
 BASE = float(ground(*PLACE))
-data = (Path(OPT["pack"] or ROOT / "assets/places/wickmarket.bin")).read_bytes()
-batches, solids, lights, flues = unpack_from("<4I", data, 8)
-at = 24
+PACK = Path(OPT["pack"] or ROOT / "assets/places/wickmarket.bin")
+data = PACK.read_bytes()
+batches, _ = unpack_from("<2I", data, 8)
+at = 16
 
 
 def take(kind, *shape):
@@ -382,10 +383,11 @@ scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 8
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
-# The lights of the pack: where, how far, how strong, and whether it is a fire that burns by day too.
-at = len(data) - lights * 24 - flues * 16
-for k in range(lights):
-    x, y, z, reach, strong, fire = take("<f4", 6)
+# The lights beside the pack: where, how far, how strong, and whether it is a fire that burns by day too.
+for row in PACK.with_suffix(".tsv").read_text().splitlines():
+    if not row.startswith("light"):
+        continue
+    x, y, z, reach, strong, fire = map(float, row.split("\t")[1:])
     if not fire and OPT["sun"] not in ("dusk", "evening"):
         continue
     lamp = bpy.data.lights.new("lamp", "POINT")

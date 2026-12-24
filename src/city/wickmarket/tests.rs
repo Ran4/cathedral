@@ -3,6 +3,7 @@ use crate::{
     city::{
         carved::Footprints,
         coswald::tests::{BODY_M, away, beside, cities, meets},
+        pack::Solid,
         plan,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
@@ -187,14 +188,6 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     println!("WICKMARKET triangles={faces} shadows={shadows}");
     assert!((80_000..225_000).contains(&faces), "{faces} triangles");
     assert!(shadows < 120_000, "{shadows} in the shadow map");
-}
-
-#[test]
-fn a_relief_is_read_as_numbers() {
-    let mut settings = ImageLoaderSettings::default();
-    assert!(settings.is_srgb, "nobody has to say it any more");
-    numbers(&mut settings);
-    assert!(!settings.is_srgb);
 }
 
 #[test]
@@ -522,17 +515,18 @@ fn the_rain_ends_on_the_roofs() {
 #[test]
 fn every_light_has_its_flame() {
     let pack = pack();
-    let kettles = pack.flues.iter().filter(|(_, size)| *size < 1.0).count();
-    assert!(kettles >= 5 && pack.flues.len() - kettles >= 5);
+    let kettles = flues().filter(|(_, size)| *size < 1.0).count();
+    assert!(kettles >= 5 && flues().count() - kettles >= 5);
+    let lights: Vec<_> = lights().collect();
     let corners = |name: &str| {
         let batch = pack.batches.iter().find(|batch| batch.name == name);
         &batch.unwrap().mesh.positions
     };
     let (glass, embers) = (corners("lit"), corners("glow"));
-    let fires = pack.lights.iter().filter(|light| light.fire).count();
-    assert!(fires >= 3 && pack.lights.len() - fires >= 8);
-    assert!(pack.lights.len() <= 16, "{} lights", pack.lights.len());
-    for light in &pack.lights {
+    let fires = lights.iter().filter(|light| light.fire).count();
+    assert!(fires >= 3 && lights.len() - fires >= 8);
+    assert!(lights.len() <= 16, "{} lights", lights.len());
+    for light in &lights {
         let (flames, reach) = if light.fire {
             (embers, 1.2)
         } else {

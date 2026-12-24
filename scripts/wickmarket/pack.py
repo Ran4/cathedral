@@ -2,7 +2,8 @@
 
     blender --background --threads 2 --python scripts/wickmarket/pack.py [-- --draft] [--out FILE]
 
-Writes assets/places/wickmarket.bin, which src/city/wickmarket.rs and look.py read. `--draft` casts few
+Writes assets/places/wickmarket.bin, and wickmarket.tsv beside it with the lights and the flues, which
+src/city/wickmarket.rs and look.py read. `--draft` casts few
 rays, for a quick look.
 """
 import sys
@@ -20,7 +21,7 @@ sys.dont_write_bytecode = True
 import form  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/places/wickmarket.bin"
-MAGIC = b"WICKMKT2"
+MAGIC = b"WICKMKT3"
 # Shade comes from what is this near, and from the ground only at the foot of things.
 REACH, GROUND_REACH = 5.5, 1.2
 # The largest colour that a corner can have.
@@ -105,7 +106,7 @@ def tangents(a):
 
 
 def write(out, meshes, solids, lights, flues):
-    data = [MAGIC, pack("<4I", len(meshes), len(solids), len(lights), len(flues))]
+    data = [MAGIC, pack("<2I", len(meshes), len(solids))]
     for name, a in meshes.items():
         data.append(name.encode().ljust(8, b"\0"))
         data.append(pack("<2I", len(a["p"]), a["i"].size))
@@ -118,10 +119,11 @@ def write(out, meshes, solids, lights, flues):
     for ring, low, high in solids:
         data.append(pack("<I2f", len(ring), low, high))
         data.append(np.array(ring, "<f4").tobytes())
-    data.append(np.array(lights, "<f4").tobytes())
-    data.append(np.array(flues, "<f4").tobytes())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"".join(data))
+    rows = [("light", *row) for row in lights] + [("flue", *row) for row in flues]
+    lines = ("\t".join((row[0], *(f"{v:.3f}" for v in row[1:]))) for row in rows)
+    out.with_suffix(".tsv").write_text("".join(line + "\n" for line in lines))
     print("packed", out.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles")
 
 

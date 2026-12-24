@@ -12,13 +12,17 @@
 #[cfg(test)]
 pub(super) mod tests;
 
-use super::{CityMaterials, CollisionWorld, MeshData, smoke, terrain_trial::View};
+use super::{
+    CityMaterials, CollisionWorld,
+    pack::{self, Batch, Pack, numbers},
+    smoke,
+    terrain_trial::View,
+};
 use crate::{
     materials::load_repeating_texture, smart_actors::WorldClockState, weather::WetResponse,
 };
 use bevy::{
     camera::visibility::VisibilityRange,
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     math::{Rect, vec2, vec3},
     prelude::*,
@@ -57,9 +61,9 @@ const ROOFS: [Roof; 7] = [
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
-const MAGIC: &[u8] = b"WICKMKT2";
-/// The largest colour of a corner.
-const BRIGHT: f32 = 4.0;
+const MAGIC: &[u8] = b"WICKMKT3";
+/// The lights and the flues, which `scripts/wickmarket/pack.py` writes beside it.
+const LIGHTS: &str = include_str!("../../assets/places/wickmarket.tsv");
 
 /// The glass of the windows and the lanterns when the candles behind it burn.
 const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
@@ -74,18 +78,8 @@ const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     }
 }
 
-/// An upright prism with a convex plan.
-struct Solid {
-    ring: Vec<[f32; 2]>,
-    low: f32,
-    high: f32,
-}
-
-/// The mesh of one material.
-struct Batch {
-    name: &'static str,
-    mesh: MeshData,
-    tangents: Vec<[f32; 4]>,
+fn pack() -> Pack {
+    pack::read(PACK, MAGIC, "wickmarket.bin")
 }
 
 /// Where a light is, how far it reaches, how strong it is, and whether it burns by day too.
@@ -96,111 +90,28 @@ struct Light {
     fire: bool,
 }
 
-struct Pack {
-    batches: Vec<Batch>,
-    solids: Vec<Solid>,
-    lights: Vec<Light>,
-    /// Where smoke comes out, and how much: 1 is a chimney, and less the steam of a kettle.
-    flues: Vec<(Vec3, f32)>,
+/// The numbers after a word, of every line that begins with it.
+fn told<const N: usize>(what: &str) -> impl Iterator<Item = [f32; N]> {
+    let lines = LIGHTS.lines().map(|line| line.split('\t'));
+    let lines = lines.filter_map(move |mut line| (line.next() == Some(what)).then_some(line));
+    lines.map(|line| {
+        let numbers: Vec<f32> = line.map(|n| n.parse().unwrap()).collect();
+        numbers.try_into().expect("a line of wickmarket.tsv")
+    })
 }
 
-/// What is left of the pack to read.
-struct Rest(&'static [u8]);
-
-impl Rest {
-    fn bytes(&mut self, count: usize) -> &'static [u8] {
-        let (part, after) = self.0.split_at(count);
-        self.0 = after;
-        part
-    }
-
-    fn word(&mut self) -> usize {
-        u32::from_le_bytes(self.bytes(4).try_into().unwrap()) as usize
-    }
-
-    fn floats<const N: usize>(&mut self, count: usize) -> Vec<[f32; N]> {
-        let float = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
-        let rows = self.bytes(count * N * 4).chunks_exact(N * 4);
-        rows.map(|row| std::array::from_fn(|k| float(&row[4 * k..4 * k + 4])))
-            .collect()
-    }
-
-    /// Four small numbers to a corner, each a byte.
-    fn quads<T>(&mut self, count: usize, read: impl Fn([u8; 4]) -> T) -> Vec<T> {
-        let rows = self.bytes(count * 4).chunks_exact(4);
-        rows.map(|row| read(row.try_into().unwrap())).collect()
-    }
-}
-
-/// A direction and a hand, from -127 to 127.
-fn way(b: [u8; 4]) -> [f32; 4] {
-    let [x, y, z, hand] = b.map(|b| f32::from(i8::from_le_bytes([b])));
-    let way = vec3(x, y, z).normalize_or(Vec3::Y);
-    way.extend(hand.signum()).to_array()
-}
-
-fn pack() -> Pack {
-    let mut rest = Rest(PACK);
-    let magic = rest.bytes(MAGIC.len());
-    assert_eq!(magic, MAGIC, "assets/places/wickmarket.bin: git lfs pull?");
-    let [batches, solids, lights, flues] = std::array::from_fn(|_| rest.word());
-    let batches = (0..batches).map(|_| {
-        let name = std::str::from_utf8(rest.bytes(8)).unwrap();
-        let [corners, indices] = std::array::from_fn(|_| rest.word());
-        let positions = rest.floats(corners);
-        let normals = rest.quads(corners, |b| {
-            let [x, y, z, _] = way(b);
-            [x, y, z]
-        });
-        let tangents = rest.quads(corners, way);
-        let uvs = rest.floats(corners);
-        let colors = rest.quads(corners, |b| b.map(|b| f32::from(b) * (BRIGHT / 255.0)));
-        let indices = (0..indices).map(|_| rest.word() as u32).collect();
-        Batch {
-            name: name.trim_end_matches('\0'),
-            mesh: MeshData {
-                positions,
-                normals,
-                uvs,
-                colors,
-                indices,
-                ..default()
-            },
-            tangents,
-        }
-    });
-    let batches = batches.collect();
-    let solids = (0..solids).map(|_| {
-        let corners = rest.word();
-        let [low, high] = rest.floats(1)[0];
-        Solid {
-            ring: rest.floats(corners),
-            low,
-            high,
-        }
-    });
-    let solids = solids.collect();
-    let lights = rest.floats::<6>(lights).into_iter();
-    let lights = lights.map(|[x, y, z, reach, strong, fire]| Light {
+fn lights() -> impl Iterator<Item = Light> {
+    told("light").map(|[x, y, z, reach, strong, fire]| Light {
         at: vec3(x, y, z),
         reach,
         strong,
         fire: fire > 0.5,
-    });
-    let lights = lights.collect();
-    let flues = rest.floats::<4>(flues).into_iter();
-    let flues = flues.map(|[x, y, z, size]| (vec3(x, y, z), size));
-    let flues = flues.collect();
-    assert!(
-        rest.0.is_empty(),
-        "assets/places/wickmarket.bin is too long"
-    );
-    Pack {
-        batches,
-        solids,
-        lights,
-        flues,
-    }
+    })
+}
+
+/// Where smoke comes out, and how much: 1 is a chimney, and less the steam of a kettle.
+fn flues() -> impl Iterator<Item = (Vec3, f32)> {
+    told("flue").map(|[x, y, z, size]| (vec3(x, y, z), size))
 }
 
 /// How far something is moved that stands here in the level city, with the height of the street
@@ -240,8 +151,7 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
 /// lit.
 pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::ChimneyAnchor> {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
-    let flues = pack().flues.into_iter().enumerate();
-    flues.map(move |(k, (top, size))| {
+    flues().enumerate().map(move |(k, (top, size))| {
         let by = moved(trial, top.x, top.y, top.z);
         smoke::ChimneyAnchor {
             top: top + by + vec3(PLACE.x, level, PLACE.y),
@@ -297,16 +207,6 @@ fn burn(
         light.intensity = LANTERN * strong * flame;
     }
     *last = Some(flame);
-}
-
-/// A relief is numbers and no colour. Read as a colour, every face leans down and gets no sun.
-fn numbers(settings: &mut ImageLoaderSettings) {
-    let mut sampler = ImageSamplerDescriptor::linear();
-    sampler
-        .set_address_mode(ImageAddressMode::Repeat)
-        .set_anisotropic_filter(8);
-    settings.sampler = ImageSampler::Descriptor(sampler);
-    settings.is_srgb = false;
 }
 
 /// The surfaces of this square. The oak and the dressed stone are those of Coswald's Yard, and
@@ -423,12 +323,7 @@ pub(super) fn spawn(
 ) {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
     let place = Transform::from_xyz(PLACE.x, level, PLACE.y);
-    let Pack {
-        batches,
-        solids,
-        lights,
-        ..
-    } = pack();
+    let Pack { batches, solids } = pack();
     for solid in solids {
         let count = solid.ring.len() as f32;
         let middle = solid.ring.iter().map(|&p| Vec2::from(p)).sum::<Vec2>() / count;
@@ -492,7 +387,7 @@ pub(super) fn spawn(
         }
     }
     commands.insert_resource(Glass(stuff.lit.clone()));
-    for light in lights {
+    for light in lights() {
         let mut lamp = commands.spawn((
             Name::new(if light.fire {
                 "Wickmarket fire"
