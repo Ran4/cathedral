@@ -50,6 +50,8 @@ pub(super) mod figures;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
+#[cfg(test)]
+mod inside_out;
 pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
