@@ -2154,9 +2154,11 @@ impl Engine {
             }
         }
 
-        // Whether this host polls so often that no other step is due in the next poll.
+        // Whether this host polls so often that no other step is due in the next poll. A
+        // little under half a step: a host that polls twice a step would be on either side
+        // of the half by how its clock is rounded, and it has the round where it had it.
         let last_poll = self.last_clock_now;
-        let polls_often = now - last_poll < MOVEMENT_TICK_SECONDS * 0.5;
+        let polls_often = now - last_poll < MOVEMENT_TICK_SECONDS * 0.46;
 
         // Ring the offices before commands, so a `CycleTimeScale` this same poll
         // cannot retroactively move the bell span already tested here. The clock
