@@ -7,16 +7,19 @@
 //! first line lists the systems and the others have the time of each.
 //!
 //! A frame goes from its first schedule to the first of the next one, so what lies between
-//! the two is the end of the first.
+//! the two is the end of the first. It is told of in three parts too: the wait for the thread
+//! of the renderer to be done with the frame before, the hand-over to it, and the rest.
 
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::iter;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use bevy::app::MainScheduleOrder;
 use bevy::ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use bevy::prelude::*;
+use bevy::render::RenderApp;
 use serde_json::{Map, Value, json};
 
 use super::systems::{Costs, cpu_time};
@@ -26,6 +29,26 @@ const WINDOW: Duration = Duration::from_secs(if cfg!(test) { 3600 } else { 2 });
 /// A frame that takes longer is slow, as for the `[spike]` lines.
 const SLOW: Duration = Duration::from_millis(super::SPIKE_MS as u64);
 
+/// When the last hand-over to the renderer began and when it was done.
+static HAND_OVER: Mutex<Option<[Instant; 2]>> = Mutex::new(None);
+const BETWEEN: [&str; 3] = ["wait for the renderer", "hand-over", "rest"];
+
+/// Put a clock on the hand-over to the renderer. The renderer has to be here still: it goes
+/// to a thread of its own when the plugins clean up.
+pub(super) fn time_hand_over(app: &mut App) {
+    let Some(renderer) = app.get_sub_app_mut(RenderApp) else {
+        return;
+    };
+    let Some(mut hand_over) = renderer.take_extract() else {
+        return;
+    };
+    renderer.set_extract(move |main, render| {
+        let began = Instant::now();
+        hand_over(main, render);
+        *HAND_OVER.lock().unwrap() = Some([began, Instant::now()]);
+    });
+}
+
 /// A small schedule between two others. A schedule is done before the next begins, so it
 /// sees the whole of each.
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -34,6 +57,8 @@ struct Mark(usize);
 #[derive(Resource)]
 struct Stages {
     stages: Vec<Stage>,
+    /// The first of those in its three parts.
+    between: Vec<Stage>,
     /// None before the first frame.
     passed: Option<Instant>,
     frames: u32,
@@ -56,17 +81,23 @@ struct Stage {
     slow: Duration,
 }
 
+impl Stage {
+    fn new(name: String) -> Self {
+        Self {
+            name,
+            now: Duration::ZERO,
+            all: Duration::ZERO,
+            slow: Duration::ZERO,
+        }
+    }
+}
+
 pub(super) fn split(app: &mut App, costs: Option<Costs>) {
     let steps = app.world().resource::<MainScheduleOrder>().labels.clone();
     let names = steps.iter().map(|step| format!("{step:?}"));
     let names = iter::once("between frames".to_owned()).chain(names);
-    let stages = names.map(|name| Stage {
-        name,
-        now: Duration::ZERO,
-        all: Duration::ZERO,
-        slow: Duration::ZERO,
-    });
-    let stages: Vec<_> = stages.collect();
+    let stages: Vec<_> = names.map(Stage::new).collect();
+    let between = BETWEEN.map(|name| Stage::new(name.to_owned())).into();
     for stage in 0..stages.len() {
         let mut mark = Schedule::new(Mark(stage));
         mark.set_executor(SingleThreadedExecutor::new());
@@ -80,6 +111,7 @@ pub(super) fn split(app: &mut App, costs: Option<Costs>) {
     let now = Instant::now();
     app.insert_resource(Stages {
         stages,
+        between,
         passed: None,
         frames: 0,
         slow_frames: 0,
@@ -107,6 +139,8 @@ impl Stages {
         if stage > 0 {
             return;
         }
+        let hand_over = HAND_OVER.lock().unwrap().take();
+        self.part(passed, hand_over, now);
         self.end_frame();
         if now - self.window >= WINDOW {
             let line = self.take(now);
@@ -116,9 +150,20 @@ impl Stages {
         self.passed = Some(Instant::now());
     }
 
+    /// What lies between two frames, from `passed` until `now`, in its three parts.
+    fn part(&mut self, passed: Instant, hand_over: Option<[Instant; 2]>, now: Instant) {
+        // Without a renderer, or with one that was handed an older frame, all of it is rest.
+        let hand_over = hand_over.filter(|[began, _]| *began >= passed);
+        let [began, done] = hand_over.unwrap_or([passed; 2]);
+        let parts = [began - passed, done - began, now - done];
+        for (stage, time) in self.between.iter_mut().zip(parts) {
+            stage.now += time;
+        }
+    }
+
     fn end_frame(&mut self) {
         let slow = self.stages.iter().map(|stage| stage.now).sum::<Duration>() > SLOW;
-        for stage in &mut self.stages {
+        for stage in self.stages.iter_mut().chain(&mut self.between) {
             let spent = std::mem::take(&mut stage.now);
             stage.all += spent;
             if slow {
@@ -138,12 +183,17 @@ impl Stages {
             [self.frames, self.slow_frames].map(|count| f64::from(count.max(1)));
         let ms = |time: Duration, frames: f64| time.as_secs_f64() * 1e3 / frames;
         let cpu = cpu_time(libc::CLOCK_PROCESS_CPUTIME_ID);
-        let (mut stages, mut slow) = (Map::new(), Map::new());
-        for stage in &mut self.stages {
-            let [all, slowly] = [&mut stage.all, &mut stage.slow].map(std::mem::take);
-            stages.insert(stage.name.clone(), ms(all, frames).into());
-            slow.insert(stage.name.clone(), ms(slowly, slow_frames).into());
-        }
+        let told = |stages: &mut [Stage]| {
+            let (mut told, mut slow) = (Map::new(), Map::new());
+            for stage in stages {
+                let [all, slowly] = [&mut stage.all, &mut stage.slow].map(std::mem::take);
+                told.insert(stage.name.clone(), ms(all, frames).into());
+                slow.insert(stage.name.clone(), ms(slowly, slow_frames).into());
+            }
+            [told, slow]
+        };
+        let [stages, slow] = told(&mut self.stages);
+        let [between, slow_between] = told(&mut self.between);
         let mut line = json!({
             "from": (self.window - self.started).as_secs_f64(),
             "to": (now - self.started).as_secs_f64(),
@@ -151,7 +201,8 @@ impl Stages {
             "frames": self.frames,
             "cpu": ms(cpu.saturating_sub(self.cpu), frames),
             "stages": stages,
-            "slow": {"frames": self.slow_frames, "stages": slow},
+            "between": between,
+            "slow": {"frames": self.slow_frames, "stages": slow, "between": slow_between},
         });
         if let Some(costs) = &mut self.costs {
             let [all, slow] = costs.take([frames, slow_frames]);
@@ -227,6 +278,24 @@ mod tests {
             (&json!(0), &json!(0.))
         );
         assert!(line.get("systems").is_none());
+    }
+
+    #[test]
+    fn what_lies_between_two_frames_has_three_parts() {
+        let mut app = App::new();
+        split(&mut app, None);
+        let mut stages = app.world_mut().resource_mut::<Stages>();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        stages.part(at(10), Some([at(13), at(15)]), at(16));
+        stages.end_frame();
+        // One that was not handed over, and one after an older hand-over.
+        stages.part(at(20), None, at(25));
+        stages.part(at(30), Some([at(26), at(27)]), at(31));
+        stages.end_frame();
+        let line = stages.take(at(40));
+        let parts = BETWEEN.map(|name| line["between"][name].as_f64().unwrap() * 2.);
+        assert_eq!(parts.map(f64::round), [3., 2., 7.], "{line}");
     }
 
     /// The wait after a frame makes that frame long, not the next one. What was done in the

@@ -39,14 +39,16 @@ VIEWS = {
     "lore": ((238.5, 110.4), (99.0, 3.0), 42),
     "gate": ((262.0, 101.0), (103.0, 5), 55),
     "way": ((178.0, 80.0), (-142.0, 7), 60),
-    "gable": ((210.5, 104.5), (150.0, 14), 62),
+    "gable": ((208.3, 102.9), (152.0, 13), 62),
     "south": ((214.0, 139.0), (58.0, 12), 60),
     "lodge": ((178.0, 128.0), (-100.0, 12), 65),
     "under": ((203.6, 113.2), (165.0, 4), 70),
     "side": ((219.0, 127.0), (92.0, 10), 60),
     "bench": ((237.3, 111.2), (128.0, -16), 50),
     "high": ((246.0, 98.0), (120.0, -18), 55, 17.0),
-    "lime": ((212.6, 107.0), (112.0, -8), 55),
+    "lime": ((208.6, 113.4), (34.0, -14), 60),
+    "tracks": ((233.0, 107.6), (96.0, -10), 60),
+    "heaps": ((239.2, 122.6), (39.0, -8), 60),
     "shed": ((218.0, 98.0), (23.0, 3), 60),
     "floor": ((216.4, 131.0), (0.0, -20), 60),
     "plan": ((216.4, 134.0), (0.0, -52), 60, 14.0),
@@ -80,13 +82,23 @@ def linear(c):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False):
+def mirrored(slope, reflectance, rough):
+    """The share of the light in the shade that a surface mirrors to an eye: `ambient_light` and `F_AB` of
+    `bevy_pbr`. `slope` is the sine of the angle that the eye sees it at."""
+    x, y, z, w = 1 - rough, 0.0425 - 0.0275 * rough, 1.04 - 0.572 * rough, 0.022 * rough - 0.04
+    a = min(x * x, 2 ** (-9.28 * slope)) * x + y
+    front = 0.16 * reflectance**2
+    return (front * max(z - 1.04 * a, 5e-5) + max(w + 1.04 * a, 5e-5)) * min(1, 3 * 50 * 0.33 * front)
+
+
+def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False, mirror=0.2):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
     p = n["Principled BSDF"]
     p.inputs["Roughness"].default_value = rough
-    p.inputs["Specular IOR Level"].default_value = 0.5 if wet else 0.2
+    # `mirror` is the reflectance of the material in the game.
+    p.inputs["Specular IOR Level"].default_value = 2 * mirror**2
     colour = n.new("ShaderNodeRGB")
     colour.outputs[0].default_value = (*tint, 1)
     corner = n.new("ShaderNodeVertexColor")
@@ -129,6 +141,27 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
     l.new(last, p.inputs["Base Color"])
     sky = n.new("ShaderNodeRGB")
     sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
+    if wet:
+        # What is smooth mirrors the light of the shade, and the more the flatter one looks at it.
+        there, dot, ramp, share = (n.new("ShaderNode" + kind) for kind in ("NewGeometry", "VectorMath", "ValToRGB", "Math"))
+        dot.operation, share.operation = "DOT_PRODUCT", "LESS_THAN"
+        l.new(there.outputs["Normal"], dot.inputs[0])
+        l.new(there.outputs["Incoming"], dot.inputs[1])
+        l.new(dot.outputs["Value"], ramp.inputs[0])
+        stops = ramp.color_ramp.elements
+        for x in (0.02, 0.05, 0.09, 0.14, 0.2, 0.3, 0.45, 0.7):
+            stops.new(x)
+        for stop in stops:
+            v = mirrored(stop.position, mirror, 0.045)
+            stop.color = (v, v, v, 1)
+        l.new(part.outputs[1], share.inputs[0])
+        share.inputs[1].default_value = 0.3
+        sum_ = n.new("ShaderNodeMix")
+        sum_.data_type, sum_.blend_type, sum_.clamp_result = "RGBA", "ADD", False
+        l.new(share.outputs[0], sum_.inputs["Factor"])
+        l.new(last, sum_.inputs["A"])
+        l.new(ramp.outputs[0], sum_.inputs["B"])
+        last = sum_.outputs["Result"]
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 1
     if not both:
@@ -173,11 +206,12 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
 raw = lambda name: RAW / f"coswald_{name}.png"
 # As in coswald.rs.
 own = dict(
-    oak=material("oak", (0.78, 0.82, 0.90), raw("oak"), raw("oak_relief")),
+    oak=material("oak", (0.98, 0.91, 0.83), raw("oak"), raw("oak_relief")),
     stone=material("stone", (0.56, 0.555, 0.57), raw("stone"), raw("stone_relief")),
     tile=material("tile", (0.62, 0.72, 0.82), raw("tile"), raw("tile_relief")),
-    mud=material("mud", (0.80, 0.89, 1.0), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True),
-    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.50, 0.49, 0.47)),
+    mud=material("mud", (0.80, 0.89, 1.0), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True, mirror=0.2),
+    earth=material("earth", (0.80, 0.89, 1.0), raw("mud"), raw("mud_relief"), rough=0.95, mirror=0.1),
+    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.40, 0.385, 0.36)),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
 )
 own["fine"] = own["stone"]
@@ -220,7 +254,7 @@ for _ in range(batches):
     take("i1", count, 4)
     uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
     i = take("<u4", corners // 3, 3)
-    if name == "mud":
+    if name in ("mud", "earth"):
         p[:, 1] += ground(p[:, 0] + PLACE[0], p[:, 2] + PLACE[1]) - BASE
     mesh(name, p, n, uv, c, i, own[name])
 

@@ -261,6 +261,8 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     follow("Old Sluice walls", &|_| gate);
     follow("Ilvane ashlar", &on_house("named_ilvane_chapel"));
     follow("Ilvane candle", &on_house("named_anchorhold"));
+    follow("Tally Bridge walls", &on_house("named_tally_bridge"));
+    follow("Tallage balance mechanism", &on_house("named_tally_bridge"));
     eprintln!("M2_TOWN City names={}", raised.len());
 }
 

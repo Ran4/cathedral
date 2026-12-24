@@ -4,7 +4,7 @@ use super::{Ground, Lift, footing};
 use crate::city::{
     CityMaterials, MeshData, add_oriented_box, building_tint, building_verticals,
     plan::{self, CityPlan, Site},
-    point_in_polygon, spawn_batch,
+    point_in_polygon, spawn_batch, tally,
 };
 use bevy::prelude::*;
 use std::collections::HashMap;
@@ -132,11 +132,16 @@ pub(super) fn square_arcades(
             woodwork.set_brush(tint);
             hoods.set_brush(tint);
             let door_here = door_edge == Some(edge_index);
+            // The toll tower stands before a part of its house.
+            let runs = tally::arcade(building, edge_index, length);
             let count = ((length - 1.6) / 2.4).floor().max(1.0) as usize;
             for index in 0..count {
                 let along = length * (index as f32 + 1.0) / (count as f32 + 1.0);
                 // Never plant a post in front of the doorway.
                 if door_here && (along - length * 0.5).abs() < 1.6 {
+                    continue;
+                }
+                if !runs.iter().any(|run| (run[0]..=run[1]).contains(&along)) {
                     continue;
                 }
                 let foot = a2 + direction * along + normal2 * 1.35;
@@ -151,43 +156,46 @@ pub(super) fn square_arcades(
                 #[cfg(test)]
                 posts.push([bottom, lift + HEAD].map(|y| Vec3::new(foot.x, y, foot.y)));
             }
-            // The beam the posts carry.
-            let beam_center = a2 + direction * (length * 0.5) + normal2 * 1.35;
-            add_oriented_box(
-                woodwork,
-                Vec3::new(beam_center.x, lift + BEAM, beam_center.y),
-                Vec3::new(length * 0.5 - 0.55, 0.09, 0.11),
-                direction,
-            );
-            woodwork.reset_brush();
+            for [from, to] in runs {
+                let long = to - from;
+                // The beam the posts carry.
+                let beam_center = a2 + direction * ((from + to) * 0.5) + normal2 * 1.35;
+                add_oriented_box(
+                    woodwork,
+                    Vec3::new(beam_center.x, lift + BEAM, beam_center.y),
+                    Vec3::new(long * 0.5 - 0.55, 0.09, 0.11),
+                    direction,
+                );
 
-            // The pentice: a slate strip pitched off the façade over the walk.
-            let inner_a = a2 + direction * 0.25;
-            let inner_b = a2 + direction * (length - 0.25);
-            let outer_a = inner_a + normal2 * 1.62;
-            let outer_b = inner_b + normal2 * 1.62;
-            let slope = Vec3::new(normal2.x * 1.62, -0.45, normal2.y * 1.62);
-            let mut roof_normal = slope
-                .cross(Vec3::new(direction.x, 0.0, direction.y))
-                .normalize_or(Vec3::Y);
-            if roof_normal.y < 0.0 {
-                roof_normal = -roof_normal;
+                // The pentice: a slate strip pitched off the façade over the walk.
+                let inner_a = a2 + direction * (from + 0.25);
+                let inner_b = a2 + direction * (to - 0.25);
+                let outer_a = inner_a + normal2 * 1.62;
+                let outer_b = inner_b + normal2 * 1.62;
+                let slope = Vec3::new(normal2.x * 1.62, -0.45, normal2.y * 1.62);
+                let mut roof_normal = slope
+                    .cross(Vec3::new(direction.x, 0.0, direction.y))
+                    .normalize_or(Vec3::Y);
+                if roof_normal.y < 0.0 {
+                    roof_normal = -roof_normal;
+                }
+                hoods.quad(
+                    [
+                        Vec3::new(inner_a.x, lift + HOOD, inner_a.y),
+                        Vec3::new(inner_b.x, lift + HOOD, inner_b.y),
+                        Vec3::new(outer_b.x, lift + BEAM, outer_b.y),
+                        Vec3::new(outer_a.x, lift + BEAM, outer_a.y),
+                    ],
+                    roof_normal,
+                    [
+                        Vec2::ZERO,
+                        Vec2::new(long / 7.0, 0.0),
+                        Vec2::new(long / 7.0, 0.25),
+                        Vec2::new(0.0, 0.25),
+                    ],
+                );
             }
-            hoods.quad(
-                [
-                    Vec3::new(inner_a.x, lift + HOOD, inner_a.y),
-                    Vec3::new(inner_b.x, lift + HOOD, inner_b.y),
-                    Vec3::new(outer_b.x, lift + BEAM, outer_b.y),
-                    Vec3::new(outer_a.x, lift + BEAM, outer_a.y),
-                ],
-                roof_normal,
-                [
-                    Vec2::ZERO,
-                    Vec2::new(length / 7.0, 0.0),
-                    Vec2::new(length / 7.0, 0.25),
-                    Vec2::new(0.0, 0.25),
-                ],
-            );
+            woodwork.reset_brush();
             hoods.reset_brush();
             *strips += 1;
         }

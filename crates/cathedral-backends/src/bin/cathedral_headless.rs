@@ -25,13 +25,18 @@
 //! produced, one turn at a time.
 
 use std::{
+    alloc::{GlobalAlloc, Layout, System},
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher},
     fs,
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
     process::ExitCode,
     rc::Rc,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -58,8 +63,12 @@ use cathedral_sim::{
     llm_turn_order,
     orders::OrderState,
     rooms::ROOMS_JSON,
+    work::Work,
 };
 use clap::{Parser, ValueEnum};
+
+#[path = "cathedral_headless/carts.rs"]
+mod carts;
 
 /// The player id every seed world must carry.
 const PLAYER_ID: &str = "player";
@@ -210,6 +219,12 @@ struct Args {
     #[arg(long, default_value_t = 0.0, value_name = "DAYS")]
     watch_clock: f64,
 
+    /// with `--watch-clock`, press the game's T key at these seconds of the run
+    /// (1x, 10x, 60x, and 1x again): `--press-time 2.1,2.6,14.9` goes through a
+    /// morning as a drive script of the game does
+    #[arg(long, value_delimiter = ',', value_name = "SECONDS")]
+    press_time: Vec<f64>,
+
     /// directory holding prompts/, sounds/ and world/
     #[arg(long, default_value = "assets", value_name = "DIR")]
     assets: PathBuf,
@@ -251,6 +266,23 @@ struct Args {
     /// clock relationship); does not shorten the game day or enable debug scale.
     #[arg(long)]
     trace_motion: bool,
+
+    /// with `--watch-clock`, count what each poll does, in 0.05 s polls: a `[work]` line
+    /// with the copies made of the world, the searches for a way, and the allocations
+    ///
+    /// Counts and not times, so a poll that would be a long frame in the game is found on
+    /// a busy machine too. A `[work-state]` line with a hash of the whole city, every ten
+    /// seconds, shows whether two builds play the same one.
+    #[arg(long)]
+    trace_work: bool,
+
+    /// with `--watch-clock`, tell whom the wagon of a road party goes through, in 0.05 s
+    /// polls: a `[cart]` line for each, and a `[carts]` line at the end with how many
+    ///
+    /// Brede's wagon is in the city on a Highmarket (day 2) and a Fourth, the Lantern
+    /// Road's on a Second, a Fifth and a Lowmarket (day 5), from Dayspring to Lamplight.
+    #[arg(long)]
+    trace_carts: bool,
 
     /// how many `--census-by-area` samples a watched game day takes (default 16).
     ///
@@ -412,6 +444,39 @@ struct Args {
     /// `[coherence]` line and up to ten `[coherence] FAULT` lines.
     #[arg(long)]
     coherence: bool,
+}
+
+/// Counts what is allocated, for `--trace-work`: most of what a needless copy costs.
+struct Counting;
+static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+// SAFETY: every call goes on to the system's own allocator as it came.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.alloc_zeroed(layout) }
+    }
+    unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.realloc(at, layout, size) }
+    }
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(at, layout) }
+    }
+}
+
+/// The whole city in one number, as a save would keep it.
+fn state_hash(engine: &Engine, now: f64) -> u64 {
+    let saved = serde_json::to_vec(&engine.checkpoint(now)).expect("a checkpoint encodes");
+    let mut hasher = DefaultHasher::new();
+    saved.hash(&mut hasher);
+    hasher.finish()
 }
 
 fn main() -> ExitCode {
@@ -665,6 +730,9 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
         trace_water: args.trace_water,
         census_by_area: args.census_by_area,
         trace_motion: args.trace_motion,
+        trace_work: args.trace_work,
+        trace_carts: args.trace_carts,
+        press_time: args.press_time.clone(),
         coherence: args.coherence,
         census_per_day: args.census_per_day,
         trace_food: args.trace_food,
@@ -902,6 +970,12 @@ struct Runner {
     /// `--census-by-area`: echo a behavioural census as each office rings.
     census_by_area: bool,
     trace_motion: bool,
+    /// `--trace-work`: count what every poll of a watched clock does.
+    trace_work: bool,
+    /// `--trace-carts`: tell whom the wagons go through.
+    trace_carts: bool,
+    /// `--press-time`: when to press T, in seconds since the run began.
+    press_time: Vec<f64>,
     /// `--coherence`: check the city after every poll of a watched clock.
     coherence: bool,
     /// `--census-per-day`: how many census samples a watched game day takes.
@@ -1007,7 +1081,7 @@ impl Runner {
         if self.coherence {
             step = step.min(MAX_MOVEMENT_CATCHUP_SLICES as f64 * MOVEMENT_TICK_SECONDS);
         }
-        if self.trace_motion {
+        if self.trace_motion || self.trace_work || self.trace_carts {
             step = 0.05;
         }
         println!(
@@ -1044,6 +1118,12 @@ impl Runner {
             .then(|| cathedral_sim::round::motion::MotionProbe::new(self.engine.world()));
         let mut next_motion = self.now;
         let mut coherence = self.coherence.then(|| Coherence::new(self.engine.world()));
+        let mut carts = self.trace_carts.then(carts::Carts::default);
+        let start = self.now;
+        let mut presses = std::mem::take(&mut self.press_time);
+        presses.sort_by(f64::total_cmp);
+        let mut presses = presses.into_iter().peekable();
+        let mut next_state = 10.0;
         let mut pump_seconds = 0.0;
         let mut pump_count = 0u64;
         let mut snapshot_count = 0u64;
@@ -1068,12 +1148,47 @@ impl Runner {
             // the tick loop — so without this a watched night submits one
             // reflection and then waits forever for an answer nobody handed
             // back (M6).
-            let commands = self.collect_completions(false)?;
+            let mut commands = self.collect_completions(false)?;
+            while presses.next_if(|at| start + at <= self.now).is_some() {
+                commands.push(EngineCommand::CycleTimeScale);
+            }
             let before = (self.trace_motion
                 && (self.now + 1e-6 >= next_motion || self.now + 1e-6 >= end))
                 .then(|| self.engine.motion_positions());
             let pump_start = self.trace_motion.then(std::time::Instant::now);
-            for message in self.engine.poll(self.now, commands) {
+            let done = (Work::done(), ALLOCATIONS.load(Ordering::Relaxed));
+            let messages = self.engine.poll(self.now, commands);
+            let work = Work::since(done.0);
+            let allocations = ALLOCATIONS.load(Ordering::Relaxed) - done.1;
+            if self.trace_work {
+                let snapshots = messages
+                    .iter()
+                    .filter(|message| matches!(message, EngineMessage::Snapshot(_)))
+                    .count();
+                let clock = messages.iter().find_map(|message| match message {
+                    EngineMessage::Clock { day_fraction, .. } => Some(day_fraction * 24.0),
+                    _ => None,
+                });
+                println!(
+                    "[work] {{\"second\":{:.2},\"clock\":{:.4},\"world_copies\":{},\"walks\":{},\"walks_lost\":{},\"cells\":{},\"routes\":{},\"nodes\":{},\"snapshots\":{snapshots},\"allocations\":{allocations}}}",
+                    self.now - start,
+                    clock.unwrap_or_default(),
+                    work.world_copies,
+                    work.walks,
+                    work.walks_lost,
+                    work.cells,
+                    work.routes,
+                    work.nodes,
+                );
+                if self.now - start + 1e-6 >= next_state {
+                    println!(
+                        "[work-state] {{\"second\":{next_state},\"hash\":\"{:016x}\"}}",
+                        state_hash(&self.engine, self.now)
+                    );
+                    next_state += 10.0;
+                }
+            }
+            for message in messages {
                 match &message {
                     EngineMessage::Ready { .. } | EngineMessage::Snapshot(_) => snapshot_count += 1,
                     EngineMessage::ResidentStates { residents } => {
@@ -1089,6 +1204,11 @@ impl Runner {
             }
             if let Some(coherence) = coherence.as_mut() {
                 coherence.observe(self.engine.world());
+            }
+            if let Some(carts) = carts.as_mut() {
+                let time = self.engine.world().current_time;
+                let clock = time.map_or(0.0, |time| time.fraction * 24.0);
+                carts.observe(&self.engine, self.now - start, clock, step);
             }
             if let (Some(probe), Some(before)) = (motion_probe.as_mut(), before.as_ref()) {
                 let census = self.engine.motion_census(probe, before, self.now);
@@ -1127,6 +1247,9 @@ impl Runner {
                 "[motion-cost] {{\"pump_seconds\":{pump_seconds},\"polls\":{pump_count},\"snapshots\":{snapshot_count},\"resident_status_updates\":{resident_update_count},\"mean_pump_ms\":{}}}",
                 pump_seconds * 1000.0 / pump_count.max(1) as f64
             );
+        }
+        if let Some(mut carts) = carts {
+            carts.finish();
         }
         if let Some(mut coherence) = coherence {
             let world = self.engine.world();
@@ -2309,6 +2432,9 @@ mod tests {
             trace_water: false,
             census_by_area: false,
             trace_motion: false,
+            trace_work: false,
+            trace_carts: false,
+            press_time: Vec::new(),
             coherence: false,
             census_per_day: 16.0,
             trace_food: false,

@@ -220,10 +220,11 @@ pub fn accept(world: &mut World, id: &str) -> Result<String, ActionError> {
     // Paid while the row is still only offered, so nothing it puts by stands
     // in the way of its own payment.
     if upfront {
-        let mut staged = world.clone();
-        transfer(&mut staged, id, &payer, &payee, &reserved)
+        world
+            .all_or_nothing(&[&payer, &payee], |world| {
+                transfer(world, id, &payer, &payee, &reserved)
+            })
             .map_err(actions::inventory_action_error)?;
-        *world = staged;
     }
 
     let agreement = &mut world.agreements[index];
@@ -675,14 +676,15 @@ fn decide(world: &mut World, index: usize, time: WorldTime) -> String {
         agreement.ended = Some(format!("paid when it was made, and kept until {office}"));
         return format!("[agreement] {} kept", agreement.id);
     }
-    let mut staged = world.clone();
-    match pay(&mut staged, index) {
-        Ok(()) => {
-            *world = staged;
-            format!("[agreement] {} kept", world.agreements[index].id)
-        }
+    let agreement = agreement.clone();
+    let paid = world.all_or_nothing(&[&agreement.payer, &agreement.payee], |world| {
+        pay(world, index)
+    });
+    match paid {
+        Ok(()) => format!("[agreement] {} kept", agreement.id),
         Err(error) => {
             let payer = agreement.payer.clone();
+            world.agreements[index] = agreement;
             let ended = format!("the sparks were not there to pay at {office}");
             format!("{} ({error})", broken(world, index, &payer, ended, time))
         }
@@ -690,7 +692,7 @@ fn decide(world: &mut World, index: usize, time: WorldTime) -> String {
 }
 
 /// Pay over everything `world.agreements[index]` has put by, and mark it kept.
-/// The caller stages it on a clone, so one stack that will not move fails the
+/// The caller undoes it if it fails, so one stack that will not move fails the
 /// whole payment.
 fn pay(world: &mut World, index: usize) -> Result<(), InventoryError> {
     let agreement = &mut world.agreements[index];
@@ -722,7 +724,7 @@ fn pay(world: &mut World, index: usize) -> Result<(), InventoryError> {
 }
 
 /// Move `stacks`, so much of each of the payer's, to the payee of the
-/// agreement `id`. The caller stages it on a clone.
+/// agreement `id`. The caller undoes it if it fails.
 fn transfer(
     world: &mut World,
     id: &str,

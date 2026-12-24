@@ -215,8 +215,10 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        z: 63.0,
-        leash_m: 28.0,
+        // The street net does not know the bridge's pier, the balance or the goods. This much
+        // of the square is clear of them.
+        z: 58.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_coswald",
@@ -224,9 +226,12 @@ const PACK: &[DogSeedRow] = &[
         description: "a smoke-grey wolfhound",
         coat: DogCoat::Grey,
         build: 1.15,
-        x: 249.4,
-        z: 129.5,
-        leash_m: 32.0,
+        // The corner of the yard where the masons have nothing: the street net does not
+        // know what they have built since, and a longer leash leads through it. In the
+        // level city it would also lead round half the town, from one node to the next.
+        x: 252.4,
+        z: 128.5,
+        leash_m: 8.0,
     },
     DogSeedRow {
         id: "dog_green",

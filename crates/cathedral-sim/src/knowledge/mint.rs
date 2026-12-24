@@ -60,7 +60,7 @@ pub struct MintKind {
 ///
 /// **A large accepted sale is not used at all**: `inventory.rs` emits `"sale"` with
 /// empty recipients, the price never reaches the event, and a mint inside
-/// `market_sale`'s staged clone is silently discarded when the transaction errors —
+/// `market_sale` would outlive a transaction that errors, which undoes only goods —
 /// the riskiest of the three candidate sites and the least anchored in the
 /// schedule.
 ///

@@ -582,7 +582,7 @@ mod tests {
     use crate::city::{
         CityMeshes, ROOM_DEPTH, build_fixtures, build_osanne_stall, build_square_arcades,
         building_verticals, create_materials, create_meshes, door_edges, plan, point_in_polygon,
-        wickmarket,
+        tally, wickmarket,
     };
     use crate::controller::CollisionWorld;
     use std::collections::BTreeSet;
@@ -619,10 +619,12 @@ mod tests {
 
     /// Thirteen of them are drawn by the Wickmarket, and have only a name and a solid here.
     #[test]
-    fn all_45_stands_share_meshes_and_keep_the_baked_obstacles() {
+    fn all_43_stands_share_meshes_and_keep_the_baked_obstacles() {
         let mut fixtures = plan::load().fixtures;
         fixtures.retain(|f| f.kind == "stall");
         assert_eq!(fixtures.len(), 44);
+        // Two have given way to the Tally Bridge.
+        fixtures.retain(|f| !tally::STANDS.contains(&f.id.as_str()));
 
         let (mut app, mut assets, meshes, materials) = scene();
         let world = app.world_mut();
@@ -653,8 +655,8 @@ mod tests {
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .unwrap();
         let footprints = solids.solid_footprints_in_band(0.0, 0.0);
-        assert_eq!(solids.len(), 45);
-        assert_eq!(footprints.len(), 45);
+        assert_eq!(solids.len(), 43);
+        assert_eq!(footprints.len(), 43);
         assert_eq!(footprints, solids.solid_footprints_in_band(1.35, 1.35));
         assert!(solids.solid_footprints_in_band(1.351, 3.0).is_empty());
         for polygon in &footprints {
@@ -679,8 +681,8 @@ mod tests {
                 (name.as_str().to_owned(), *pose, mesh.0.id(), mat.0.id())
             })
             .collect();
-        assert_eq!(parts.len(), 32 * 3);
-        // The bread counter has a sheet of its own outside the 45 plots.
+        assert_eq!(parts.len(), 30 * 3);
+        // The bread counter has a sheet of its own outside the 43 plots.
         let mut roofs = vec![("Averil's bread awning", bread_awning::cloth_pose())];
         let mut maren = BTreeSet::new();
         let plots = fixtures
@@ -797,7 +799,7 @@ mod tests {
             .filter(|(_, _, mesh)| mesh.0 == meshes.stalls.frame)
             .map(|(name, pose, _)| (name.as_str(), *pose))
             .collect();
-        assert_eq!(stands.len(), 32);
+        assert_eq!(stands.len(), 30);
         stands.push(("Averil's bread awning", bread_awning::cloth_pose()));
 
         // Three old Tallage plots fall inside closed shells. No stand may

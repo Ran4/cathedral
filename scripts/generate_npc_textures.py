@@ -3,20 +3,12 @@
 # requires-python = ">=3.11"
 # dependencies = ["openai", "python-dotenv", "pillow", "numpy", "scipy"]
 # ///
-"""Generate NPC body textures for features/npc_bodies.md (M0).
+"""Generate the painted faces of the NPCs, assets/textures/npc/face_00.png .. face_23.png.
 
-Two families under assets/textures/npc/:
-
-* outfit_<class>.png - seven seamless 1024x1024 tiling cloth textures, one per
-  OutfitClass (Cleric | Merchant | Craftsman | Laborer | Watch | Notable | Poor),
-  same gpt-image-2 pipeline + offset-and-blend seamless post-process as
-  generate_cloth_textures.py.
-* face_00.png .. face_23.png - 24 distinct painted faces, each a head centred on
-  a plain skin-tone background. Generated at 1024 quality "medium", downscaled to
-  256x256, then reframed by reframe_faces.frame_head_portrait (cropped tight to
-  the head, the background faded to a shaded periphery) so the head-sphere
-  projection reads as a head instead of a small face on a pale ball. NOT run
-  through the seamless pass (a face must not be rolled).
+24 distinct portraits, each a head centred on a plain skin-tone background. Generated at 1024
+quality "medium", downscaled to 256x256, then reframed by reframe_faces.frame_head_portrait
+(cropped tight to the head, the background faded to a shaded periphery). The heads themselves and
+the clothes are made from there on by the scripts in scripts/figures/.
 
 The other portraits (24–37) are derived offline by derive_npc_portraits.py.
 Regenerate them locally after changing any source paintings and before
@@ -66,52 +58,6 @@ _model = PRIMARY_MODEL
 _model_lock = threading.Lock()
 _print_lock = threading.Lock()
 
-CLOTH_COMMON = (
-    "Seamless tileable material texture, photographed perfectly flat-on, even diffuse "
-    "overcast lighting, no shadows, no vignette, no border, the weave fills the entire "
-    "frame edge to edge at consistent scale. Muted late-medieval palette matching aged "
-    "plaster and timber, desaturated engraving-adjacent tones. No text, no objects, no "
-    "folds of a finished garment - only the flat woven material surface."
-)
-
-CLOTHS: dict[str, str] = {
-    "outfit_cleric.png": (
-        "Dark wool cassock cloth for a cleric: dense fine twill weave in near-black "
-        "charcoal-brown wool, matte with a slightly worn nap, faint dust caught along the "
-        "weave lines, sober and unadorned. " + CLOTH_COMMON
-    ),
-    "outfit_merchant.png": (
-        "Fine dyed wool broadcloth for a prosperous merchant: tight even weave with a "
-        "soft low sheen, deep muted madder-and-murrey tone with subtle tonal richness, "
-        "gentle dye variation across the cloth, well kept. " + CLOTH_COMMON
-    ),
-    "outfit_craftsman.png": (
-        "Sturdy craftsman's work cloth: medium-weight wool twill in muted grey-brown, "
-        "hard-wearing and slightly abraded, with one or two flat stitched leather trim "
-        "reinforcement strips lying flush with the weave. " + CLOTH_COMMON
-    ),
-    "outfit_laborer.png": (
-        "Coarse undyed homespun wool for a laborer: loose uneven tabby weave, natural "
-        "oatmeal and ash-grey fleece tones mixed thread by thread, slubs, small burrs "
-        "and thin worn patches where the weave opens. " + CLOTH_COMMON
-    ),
-    "outfit_watch.png": (
-        "Padded gambeson weave for the town watch: vertically quilted linen-canvas "
-        "channels with flat stitched seams, dull ash-grey fabric, slight batting swell "
-        "between the quilting lines, scuffed and serviceable. " + CLOTH_COMMON
-    ),
-    "outfit_notable.png": (
-        "Rich wool cloth for a town notable, brocade-adjacent: fine dense weave carrying "
-        "a subtle woven damask figure in tone-on-tone dark murrey and umber, restrained "
-        "and heavy, still muted and desaturated. " + CLOTH_COMMON
-    ),
-    "outfit_poor.png": (
-        "Patched threadbare sackcloth for the very poor: coarse jute-like weave worn "
-        "thin and faded to grey-brown, several flat mismatched patches crudely stitched "
-        "on, frayed threads lying flat, old stains. " + CLOTH_COMMON
-    ),
-}
-
 FACE_COMMON = (
     "Painted portrait face in the muted tones of an old engraving-inspired oil study: "
     "desaturated warm greys, umber and pale ochre skin tones, soft painterly brushwork, "
@@ -156,30 +102,6 @@ assert len(FACE_VARIANTS) == FACE_COUNT
 def log(message: str) -> None:
     with _print_lock:
         print(message, flush=True)
-
-
-def make_seamless(image: Image.Image, feather: int = 96) -> Image.Image:
-    """Hide border seams: roll half a tile, feather the original over the seam cross."""
-
-    width, height = image.size
-    rolled = Image.new("RGB", (width, height))
-    rolled.paste(image, (-width // 2, -height // 2))
-    rolled.paste(image, (width // 2, -height // 2))
-    rolled.paste(image, (-width // 2, height // 2))
-    rolled.paste(image, (width // 2, height // 2))
-
-    mask = Image.new("L", (width, height), 0)
-    pixels = mask.load()
-    for y in range(height):
-        for x in range(width):
-            # Weight peaks on the centre cross (the rolled image's seam) and
-            # falls to zero within `feather` px, so the borders stay untouched.
-            dx = abs(x - width // 2)
-            dy = abs(y - height // 2)
-            distance = min(dx, dy)
-            if distance < feather:
-                pixels[x, y] = int(255 * (1.0 - distance / feather))
-    return Image.composite(image, rolled, mask)
 
 
 def load_api_key() -> None:
@@ -248,13 +170,6 @@ def save_atomic(image: Image.Image, target: Path) -> None:
     temporary.replace(target)
 
 
-def produce_cloth(client, name: str, prompt: str) -> None:
-    target = OUTPUT_DIR / name
-    raw = generate_image(client, prompt, quality="high", label=name)
-    save_atomic(make_seamless(raw.convert("RGB")), target)
-    log(f"wrote {target} ({target.stat().st_size:,} bytes)")
-
-
 def produce_face(client, index: int) -> None:
     target = OUTPUT_DIR / f"face_{index:02d}.png"
     prompt = f"{FACE_COMMON} The subject: {FACE_VARIANTS[index]}."
@@ -268,16 +183,16 @@ def produce_face(client, index: int) -> None:
 
 
 def contact_sheet(path: Path) -> None:
-    """All 24 faces (6x4) plus the 7 cloths in a bottom row, labeled thumbnails."""
+    """All 24 faces (6x4), labeled thumbnails."""
 
     thumb = 144
     pad = 8
     label_h = 18
     cell_w = thumb + pad
     cell_h = thumb + label_h + pad
-    columns = 7
+    columns = 6
     face_rows = 4  # 24 faces at 6 per row
-    sheet = Image.new("RGB", (columns * cell_w + pad, (face_rows + 1) * cell_h + pad), (34, 32, 30))
+    sheet = Image.new("RGB", (columns * cell_w + pad, face_rows * cell_h + pad), (34, 32, 30))
     draw = ImageDraw.Draw(sheet)
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
@@ -297,8 +212,6 @@ def contact_sheet(path: Path) -> None:
 
     for index in range(FACE_COUNT):
         place(OUTPUT_DIR / f"face_{index:02d}.png", index % 6, index // 6, f"face_{index:02d}")
-    for column, name in enumerate(CLOTHS):
-        place(OUTPUT_DIR / name, column, face_rows, Path(name).stem)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(path, format="PNG")
@@ -324,11 +237,6 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     jobs: list[tuple[str, object]] = []
-    for name, prompt in CLOTHS.items():
-        if not args.force and (OUTPUT_DIR / name).exists():
-            log(f"skip {name} (exists)")
-            continue
-        jobs.append((name, lambda n=name, p=prompt: produce_cloth(client, n, p)))
     for index in range(FACE_COUNT):
         name = f"face_{index:02d}.png"
         if not args.force and (OUTPUT_DIR / name).exists():
@@ -364,13 +272,12 @@ def main() -> None:
     for path in written:
         log(f"  {path.relative_to(REPO_ROOT)}  {path.stat().st_size:,} bytes")
     missing = [f"face_{i:02d}" for i in range(FACE_COUNT) if not (OUTPUT_DIR / f"face_{i:02d}.png").exists()]
-    missing += [Path(n).stem for n in CLOTHS if not (OUTPUT_DIR / n).exists()]
     if failures:
         log(f"failed this run: {', '.join(sorted(failures))}")
     if missing:
         log(f"still missing: {', '.join(missing)}")
         sys.exit(1)
-    log("all 31 textures present")
+    log("all 24 faces present")
 
 
 if __name__ == "__main__":

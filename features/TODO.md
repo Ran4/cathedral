@@ -5,6 +5,7 @@ features/katedralen.md [klar i develop, kvar: fartmätning]
 features/figurerna.md [F1, F2 och F4 i develop, pågår: axlar, hattar och mer variation]
 features/forsamlingen_i_katedralen.md [klar i develop, kvar: fartmätning]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
+features/vertikalitet/M12_gator_och_puts.md [pågår på vertical/t10-gator]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
@@ -25,6 +26,8 @@ features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [pågår]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩
+features/jamnare_bildrutor.md ⟨solo⟩
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
