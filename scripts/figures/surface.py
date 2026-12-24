@@ -325,7 +325,7 @@ def build(index, detail="near", covered=False):
         P, raised, N, uv = (np.concatenate([a, a[inner]]) for a in (P, raised, N, uv))
         move = np.concatenate([move, move[inner]])
         move[inner, 2] = 0.0
-        move[len(P) - len(inner) :, 2] = 1.0
+        move[len(P) - len(inner) :, 2] = parted(h, P[inner, 0])
     # Hair has its own shading; bare skin takes the normal of the field itself.
     smooth = face_normals(raised, T)
     hairy = np.concatenate([lift, lift[s.slit[1:-1]]]) if len(lift) < len(P) else lift
@@ -386,9 +386,17 @@ def jaw_weight(h, P):
     turn = np.degrees(np.arctan2(-(y + 15), np.maximum(f - 2, 1)))
     gap = np.degrees(np.arctan2(-(h.gap_at(x) + 15), 86))
     soft = smoothstep(gap - 12, gap + 15, turn)
-    hard = (y < h.gap_at(x)).astype(float)
+    # The lips part in the middle and hold together at the corners.
+    part = parted(h, x)
+    below = h.gap_at(x) - y
+    hard = (below > 0) * (part + (1 - part) * smoothstep(0, 26, below))
     beside = smoothstep(0.85, 1.6, np.abs(x - h.mouth_x) / h.mouth_w)
     return (hard * (1 - beside) + soft * beside) * smoothstep(10, 55, f)
+
+
+def parted(h, x):
+    """How far the lower lip follows the jaw, along the mouth."""
+    return np.sqrt(np.clip(1 - ((x - h.mouth_x) / (0.99 * h.mouth_w)) ** 2, 0, 1))
 
 
 def lid_f(h, eye, x, y):

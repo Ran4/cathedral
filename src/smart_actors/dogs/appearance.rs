@@ -145,7 +145,12 @@ fn coat(coat: DogCoat, p: Vec3) -> Vec3 {
             )
         }
     };
-    (color + Vec3::splat(grain * 0.008 + soft * 0.010)).clamp(Vec3::splat(0.02), Vec3::splat(0.92))
+    let color = color + Vec3::splat(grain * 0.008 + soft * 0.010);
+    // Out in all weathers. The light of the game draws colours out, so they are greyer than they
+    // look, and a white dog is never quite white.
+    let grey = color.dot(Vec3::new(0.30, 0.59, 0.11));
+    let color = grey + (color - grey) * 0.62;
+    (color * (1.02 - 0.22 * grey)).clamp(Vec3::splat(0.02), Vec3::splat(0.92))
 }
 
 fn body_mesh(kind: DogCoat, width: f32, length: f32) -> Mesh {

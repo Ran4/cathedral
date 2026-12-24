@@ -45,12 +45,13 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod averted_gaze;
 pub(super) mod awning;
+pub(super) mod faces;
 pub(super) mod figures;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
 #[cfg(test)]
-mod inside_out;
+pub(super) mod inside_out;
 pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
@@ -434,6 +435,7 @@ pub(crate) fn setup_body_assets(
         let texture = load_figure_texture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
+            ImageAddressMode::ClampToEdge,
         );
         let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
         Portrait {
@@ -483,14 +485,18 @@ pub(crate) fn setup_body_assets(
     });
 }
 
-/// Heads and clothes bring their own mip chain, and nothing on the processor reads them.
-fn load_figure_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
+/// Heads, clothes and things bring their own mip chain, and nothing on the processor reads them.
+pub(super) fn load_figure_texture(
+    asset_server: &AssetServer,
+    path: String,
+    edges: ImageAddressMode,
+) -> Handle<Image> {
     asset_server
         .load_builder()
-        .with_settings(|settings: &mut ImageLoaderSettings| {
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
             let mut sampler = ImageSamplerDescriptor::linear();
             sampler
-                .set_address_mode(ImageAddressMode::ClampToEdge)
+                .set_address_mode(edges)
                 .set_anisotropic_filter(4);
             settings.sampler = ImageSampler::Descriptor(sampler);
             settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
@@ -845,12 +851,12 @@ pub(super) fn spawn_body(
 /// The clothes face the doors (`tp 0 0.95 96.6 180`), the heads and hats the noon
 /// sun (`tp <x> 0.95 <z + 1.8> 0`). `tp` sets the body; the eyes are 0.65 m higher.
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
-/// Where the clothes stand: on the open paving north of the player spawn
-/// (`PLAYER_SPAWN` = (0, 0.91, 95)), so a `tp 0 0.95 <z> 180` looks straight
-/// down it. Root y matches the sim's walk plane so the feet land on the ground.
+/// Where the clothes stand: on the open paving before the west doors, so a
+/// `tp 0 0.95 <z> 180` looks straight down it. Root y matches the sim's walk
+/// plane so the feet land on the ground.
 const LINEUP_CENTER: Vec3 = Vec3::new(0.0, 0.91, 100.0);
 const LINEUP_SPACING_M: f32 = 1.25;
-/// The heads stand closer, between the spawn and the doors.
+/// The heads stand closer to the doors.
 const LINEUP_HEADS_Z: [f32; 2] = [93.0, 89.5];
 const LINEUP_HATS_Z: f32 = 86.0;
 const LINEUP_HEAD_SPACING_M: f32 = 0.62;
@@ -1177,9 +1183,9 @@ const GAZE_GIVE_UP_RAD: f32 = 2.4;
 /// The gaze layer's weight ramp and the head's tracking rate (the "slerp").
 const GAZE_BLEND_SECONDS: f32 = 0.25;
 const GAZE_TRACK_PER_S: f32 = 7.0;
-/// Adult gaze height over the actor root. Both ends of a conversation
-/// follow the head down on a shorter rig.
-const GAZE_EYE_OFFSET_Y: f32 = 0.60;
+/// How high over the actor root a grown person has the pupils. Both ends of a
+/// conversation follow the head down on a shorter rig.
+const GAZE_EYE_OFFSET_Y: f32 = TORSO_JOINT_Y + NECK_JOINT_Y + HEAD_CENTER_ABOVE_NECK + 0.005;
 /// Listeners this close to a live speaker glance at them — the social radius
 /// speech itself uses.
 const LISTEN_RADIUS_M: f32 = super::HEARING_RADIUS_M;

@@ -139,6 +139,9 @@ pub struct SmartActorHudState {
     local_voice: VoiceBackendUi,
     voice_loader_phase: f32,
     transient: Option<TimedMessage>,
+    /// Why a save was not loaded. It stands over the toast on its own clock, for the toast
+    /// has other words at every start, such as what is wrong with the microphone.
+    notice: Option<TimedMessage>,
     player_transcript: Option<TimedMessage>,
 }
 
@@ -164,6 +167,7 @@ impl Default for SmartActorHudState {
             local_voice: VoiceBackendUi::checking(),
             voice_loader_phase: 0.0,
             transient: None,
+            notice: None,
             player_transcript: None,
         }
     }
@@ -171,17 +175,20 @@ impl Default for SmartActorHudState {
 
 impl SmartActorHudState {
     pub fn toast(&mut self, message: impl Into<String>) {
-        self.toast_for(message, 4);
-    }
-
-    /// A toast that takes longer to read than most.
-    pub fn toast_for(&mut self, message: impl Into<String>, seconds: u64) {
         let text = message.into();
         if text.is_empty() {
             return;
         }
         self.transient = Some(TimedMessage {
             text,
+            remaining: Duration::from_secs(4),
+        });
+    }
+
+    /// Words that no toast may take the place of. Only the next notice does.
+    pub fn notice(&mut self, message: impl Into<String>, seconds: u64) {
+        self.notice = Some(TimedMessage {
+            text: message.into(),
             remaining: Duration::from_secs(seconds),
         });
     }
@@ -229,11 +236,13 @@ impl SmartActorHudState {
             .map(|message| message.text.as_str())
     }
 
-    /// The transient toast still on screen, if any. The inventory overlay sits
-    /// *above* the HUD, so it mirrors this into its own feedback line rather
+    /// The notice and the toast still on screen, one line each, if any. The inventory
+    /// overlay sits *above* the HUD, so it mirrors this into its own feedback line rather
     /// than letting the engine's refusal ("your mouth is full") hide behind it.
-    pub(super) fn transient_text(&self) -> Option<&str> {
-        self.transient.as_ref().map(|message| message.text.as_str())
+    pub(super) fn transient_text(&self) -> Option<String> {
+        let shown = [&self.notice, &self.transient].into_iter().flatten();
+        let lines: Vec<&str> = shown.map(|message| message.text.as_str()).collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     pub fn show_player_transcript(&mut self, transcript: &str) {
@@ -296,6 +305,7 @@ impl SmartActorHudState {
         self.subtitle.clear();
         self.player_transcript = None;
         self.transient = None;
+        self.notice = None;
     }
 
     pub fn set_transcription_capabilities(&mut self, cloud: bool, local: bool) {
@@ -792,6 +802,12 @@ pub fn update_smart_actor_hud(
             state.transient = None;
         }
     }
+    if let Some(message) = state.notice.as_mut() {
+        message.remaining = message.remaining.saturating_sub(time.delta());
+        if message.remaining.is_zero() {
+            state.notice = None;
+        }
+    }
     if let Some(message) = state.player_transcript.as_mut() {
         message.remaining = message.remaining.saturating_sub(time.delta());
         if message.remaining.is_zero() {
@@ -856,10 +872,7 @@ pub fn update_smart_actor_hud(
             color.0 = next_color;
         }
     }
-    let toast_text = state
-        .transient
-        .as_ref()
-        .map_or("", |message| message.text.as_str());
+    let toast_text = state.transient_text().unwrap_or_default();
     let player_transcript_text = state
         .player_transcript
         .as_ref()
@@ -924,7 +937,7 @@ pub fn update_smart_actor_hud(
             }
             set_optional_text(&voice_panel_text, &mut text, node.as_mut());
         } else if toast.is_some() {
-            set_optional_text(toast_text, &mut text, node.as_mut());
+            set_optional_text(&toast_text, &mut text, node.as_mut());
         }
     }
 }
@@ -1033,8 +1046,56 @@ mod tests {
             state.offer_outcome_text(),
             Some("OFFER LAPSED\nYou and Ilse drifted more than 20 m apart")
         );
-        assert_eq!(state.transient_text(), Some("Ilse eats the loaf of bread"));
+        assert_eq!(
+            state.transient_text().as_deref(),
+            Some("Ilse eats the loaf of bread")
+        );
         assert!(OFFER_OUTCOME_LIFETIME > Duration::from_secs(4));
+    }
+
+    /// A machine without a microphone says so in the same second as a run that could not
+    /// start from its save. The player reads both, and the reason for the longer time.
+    #[test]
+    fn why_a_save_was_not_loaded_stands_over_what_the_microphone_says() {
+        const REASON: &str = "Could not load slot old: it was saved in the level city";
+        const MICROPHONE: &str = "microphone configuration failed";
+        fn after(app: &mut App, seconds: u64) -> String {
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(seconds));
+            app.update();
+            let world = app.world_mut();
+            let mut toast = world.query_filtered::<(&Text, &Node), With<ToastText>>();
+            let (text, node) = toast.single(world).expect("the toast exists");
+            assert_eq!(node.display == Display::None, text.0.is_empty());
+            text.0.clone()
+        }
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<SmartActorHudState>()
+            .add_systems(Startup, spawn_smart_actor_hud)
+            .add_systems(Update, update_smart_actor_hud);
+        app.update();
+        let both = format!("{REASON}\n{MICROPHONE}");
+        assert_eq!(after(&mut app, 0), "");
+        // Whichever of them comes first.
+        for notice_first in [true, false] {
+            let mut state = app.world_mut().resource_mut::<SmartActorHudState>();
+            if notice_first {
+                state.notice(REASON, 10);
+                state.toast(MICROPHONE);
+            } else {
+                state.toast(MICROPHONE);
+                state.notice(REASON, 10);
+            }
+            assert_eq!(after(&mut app, 3), both);
+            assert_eq!(after(&mut app, 3), REASON);
+            assert_eq!(after(&mut app, 5), "");
+        }
+        // Another world has nothing to do with it.
+        let mut state = SmartActorHudState::default();
+        state.notice(REASON, 10);
+        state.clear_world_transients();
+        assert_eq!(state.transient_text(), None);
     }
 
     #[test]

@@ -8,6 +8,8 @@ use bevy::{math::vec2, prelude::*};
 /// Metres in the picture of the flags. That of the leaves is four to the square, and has
 /// the creeper on its left half, the litter over the weeds on its right.
 const FLAGS_M: f32 = 5.6;
+/// How much of its alpha the material of the flags lets through. The corners make up for it.
+pub(super) const FAINT: f32 = 0.4;
 /// The flags lie so far over the street, to be clear of the roads that are drawn on it.
 const OVER: f32 = 0.035;
 /// How far the floor goes in under the walls that stand back. The street has a hole the
@@ -122,7 +124,7 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
                 colour[0] = light;
                 colour[1] = light;
                 colour[2] = light;
-                colour[3] = 0.5 / beyond(p).clamp(0.01, 1.2);
+                colour[3] = 0.5 / beyond(p).clamp(0.01, 1.2) / FAINT;
             }
         }
     }
@@ -146,7 +148,7 @@ fn threshold(m: &mut Carving, w: &Wall, long: f32, ground: &dyn Fn(Vec2) -> f32)
         colour[0] = 0.44;
         colour[1] = 0.43;
         colour[2] = 0.40;
-        colour[3] = 9.;
+        colour[3] = 9. / FAINT;
     }
 }
 
@@ -222,7 +224,7 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
         colour[0] = 1.15;
         colour[1] = 1.12;
         colour[2] = 1.05;
-        colour[3] = 9.;
+        colour[3] = 9. / FAINT;
     }
 }
 

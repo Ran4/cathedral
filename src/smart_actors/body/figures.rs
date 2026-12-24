@@ -10,7 +10,10 @@ use super::*;
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
-    mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    mesh::{
+        morph::MeshMorphWeights,
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
     pbr::{ExtendedMaterial, MaterialExtension},
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -179,10 +182,11 @@ const LEGS: [[Dye; 4]; 7] = [
     [[53, 54, 60], [61, 50, 50], [48, 50, 48], [71, 65, 59]],
     [[71, 67, 61], [65, 64, 60], [79, 74, 67], [59, 56, 54]],
 ];
-/// The three majors keep the colours they have always worn, washed as everybody else's.
-const SVEN: Dye = [64, 79, 93];
-const CONNY: Dye = [65, 100, 108];
-const ILSE: Dye = [114, 69, 58];
+/// The three majors keep the colours they have always worn, washed as everybody else's: known
+/// across a square, but no brighter than cloth gets.
+const SVEN: Dye = [69, 80, 90];
+const CONNY: Dye = [72, 91, 95];
+const ILSE: Dye = [102, 73, 65];
 
 const COLOURS: usize = 128;
 const FIRST_LEGS: usize = 7 * 8;
@@ -586,6 +590,7 @@ impl Figures {
                                 base_color_texture: Some(load_figure_texture(
                                     assets,
                                     format!("textures/npc/clothes/{class}_{build}.ktx2"),
+                                    ImageAddressMode::ClampToEdge,
                                 )),
                                 perceptual_roughness: 0.88,
                                 reflectance: 0.24,
@@ -699,6 +704,7 @@ impl Vertex {
 
 /// Show each person as finely as their distance deserves: body, head and hands together.
 pub(crate) fn pick_detail(
+    mut commands: Commands,
     mut turn: Local<usize>,
     assets: Option<Res<BodyAssets>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -722,6 +728,13 @@ pub(crate) fn pick_detail(
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.head) {
                     mesh.0 = assets.heads.mesh(*form);
+                }
+                // Only the finest head moves its face. The body may be on its way out of the world.
+                let mut head = commands.entity(rig.head);
+                if detail == heads::Detail::Near {
+                    head.try_insert(heads::calm());
+                } else {
+                    head.try_remove::<MeshMorphWeights>();
                 }
             }
         }

@@ -3,10 +3,13 @@ use crate::{
     city::{
         add_rotated_box_collider, building_verticals,
         carved::{Footprints, footprints},
-        door_edges, plan, plan_facade_openings, point_in_polygon, segment_distance_squared,
+        door_edges,
+        pack::Solid,
+        plan, plan_facade_openings, point_in_polygon, segment_distance_squared,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
+use bevy::image::ImageLoaderSettings;
 use cathedral_sim::NavData;
 use std::collections::VecDeque;
 
@@ -138,7 +141,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        if ["wall", "cut", "oak", "plaster", "tile", "sack", "cloth"].contains(name) {
+        let flat = ["rope", "iron", "dark", "glow"];
+        if !flat.contains(&name.strip_prefix(SWINGS).unwrap_or(name)) {
             shadows += mesh.indices.len() / 3;
         }
     }
