@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Skrivet på `vertical/t10-gator`, med prov. Inget är byggt eller sett i spelet.
+Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna. Farten mäts natten till 2026-12-25.
 
 # M12 · Gator och puts
 

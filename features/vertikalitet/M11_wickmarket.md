@@ -1,4 +1,4 @@
-Status: första omgången levererad 2026-12-24 · gren vertical/t10-wickmarket. Inget är byggt eller sett i spelet.
+Status: 2026-12-24 · Första omgången finns i develop (40) och är sedd i spelet. Kvar: torgets högra sida, småfel och fartmätning.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 
