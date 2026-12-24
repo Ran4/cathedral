@@ -138,6 +138,14 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     assert!(shadows < 105_000, "{shadows} in the shadow map");
 }
 
+#[test]
+fn a_relief_is_read_as_numbers() {
+    let mut settings = ImageLoaderSettings::default();
+    assert!(settings.is_srgb, "nobody has to say it any more");
+    numbers(&mut settings);
+    assert!(!settings.is_srgb);
+}
+
 /// The links of the street net near the yard, each with how much of its breadth has to be open.
 /// People walk beside a link as far out as its half width. One way ends at nothing: it is only
 /// there for whoever stands off the net in the west of the yard to find. It goes in at the gable

@@ -15,6 +15,7 @@ use super::{CityMaterials, CollisionWorld, MeshData, terrain_trial::View};
 use crate::{materials::load_repeating_texture, weather::WetResponse};
 use bevy::{
     camera::visibility::VisibilityRange,
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     math::{vec2, vec3},
     prelude::*,
@@ -144,6 +145,17 @@ fn pack() -> Pack {
     Pack { batches, solids }
 }
 
+/// A relief is numbers and no colour, and so is how wet the mud is. Read as a colour, every
+/// face leans down and gets no sun.
+fn numbers(settings: &mut ImageLoaderSettings) {
+    let mut sampler = ImageSamplerDescriptor::linear();
+    sampler
+        .set_address_mode(ImageAddressMode::Repeat)
+        .set_anisotropic_filter(8);
+    settings.sampler = ImageSampler::Descriptor(sampler);
+    settings.is_srgb = false;
+}
+
 /// The surfaces that only this yard has.
 pub(super) struct Stuff {
     oak: Handle<StandardMaterial>,
@@ -155,10 +167,13 @@ pub(super) struct Stuff {
 
 impl Stuff {
     pub(super) fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
-        let picture = |path: &'static str| Some(load_repeating_texture(assets, path));
+        let table = |path: &'static str| {
+            let load = assets.load_builder().with_settings(numbers);
+            Some(load.load(path))
+        };
         let rough = |face, relief| StandardMaterial {
-            base_color_texture: picture(face),
-            normal_map_texture: picture(relief),
+            base_color_texture: Some(load_repeating_texture(assets, face)),
+            normal_map_texture: table(relief),
             perceptual_roughness: 0.92,
             reflectance: 0.2,
             ..default()
@@ -188,7 +203,7 @@ impl Stuff {
             }),
             // Water stands in its hollows, dry weather or not. It thins out over the paving.
             mud: materials.add(StandardMaterial {
-                metallic_roughness_texture: picture("textures/coswald_mud_wet.ktx2"),
+                metallic_roughness_texture: table("textures/coswald_mud_wet.ktx2"),
                 perceptual_roughness: 1.0,
                 reflectance: 0.5,
                 alpha_mode: AlphaMode::Blend,

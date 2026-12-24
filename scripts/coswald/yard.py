@@ -549,8 +549,9 @@ def mud():
                         x, z = xs[key[0]], zs[key[1]]
                         p.append((x - PLACE[0], (TRACING_TOP + 0.008) if on_slab else 0.036, z - PLACE[1]))
                         tone = 1 + 0.10 * float(noise([(x / 3.1, 0, z / 3.1)], 21)[0])
-                        t = np.clip(1.1 - beyond(x, z), 0, 1)
-                        c.append((tone, tone, tone, 1.2 * float(t * t * (3 - 2 * t))))
+                        # Never over 1: the camera of the game does not clip it.
+                        t = min(1.0, max(0.0, 1.25 - 1.15 * beyond(x, z)))
+                        c.append((tone, tone, tone, t * t * (3 - 2 * t)))
                 q = [first[key] for key in corners]
                 i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
     p = np.array(p, np.float32)

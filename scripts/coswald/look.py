@@ -7,7 +7,7 @@
 x0, z0, step and h in rows along X, and `--church` the meshes of the Lanthorn, if somebody has them.
 The houses round the yard are boxes and the people are posts: only the yard itself is as in the game.
 The light is about that of the game: a sky that no roof keeps out, but for the shade that pack.py put in
-the corners, no light from one thing to another, and the exposure and the tone curve of the game.
+the corners, no light from one thing to another, no face from behind, and the tone curve of the game.
 """
 import json
 import sys
@@ -58,9 +58,10 @@ def place(p):
     return Vector((p[0], -p[2], p[1]))
 
 
-# What the game's camera makes of a lux, and the light of the sky with that.
-EXPOSURE = 1 / (1.2 * 2**12.8)
-SKY = dict(morning=(1.1, 1.3, 1.65), noon=(1.25, 1.5, 1.95), evening=(0.95, 0.95, 1.1), grey=(2.0, 2.2, 2.5))[OPT["sun"]]
+# The light of the sun on a wall that looks south at noon, and of the sky on any wall. Both were
+# measured in a picture from the game (scripts/sluice/look.py).
+SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05))[OPT["sun"]]
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2))[OPT["sun"]]
 
 
 def curve(x):
@@ -76,7 +77,7 @@ def linear(c):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0):
+def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
@@ -124,9 +125,16 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
         l.new(part.outputs[1], p.inputs["Roughness"])
     l.new(last, p.inputs["Base Color"])
     sky = n.new("ShaderNodeRGB")
-    sky.outputs[0].default_value = (*(np.array((glow,) * 3 if glow else SKY) / (1 if glow else pi)), 1)
+    sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 1
+    if not both:
+        # The game leaves out the backs of faces.
+        side, none, pick = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+        l.new(side.outputs["Backfacing"], pick.inputs[0])
+        l.new(p.outputs[0], pick.inputs[1])
+        l.new(none.outputs[0], pick.inputs[2])
+        l.new(pick.outputs[0], n["Material Output"].inputs[0])
     return m
 
 
@@ -155,7 +163,7 @@ def mesh(name, p, n, uv, c, i, m):
 
 T = ROOT / "assets/textures"
 RAW = Path(OPT["tex"] or OUT.parent / "tex")
-city = {k: material(k, linear(c), T / f"ombreval_{k}.png") for k, c in dict(
+city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
     timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
@@ -349,11 +357,10 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour, lux, tone, back_ = dict(
-    morning=(8.2, 70_000, (1, 0.90, 0.76), (0.62, 0.84, 1.2)), noon=(12.6, 100_000, (1, 0.93, 0.82), (0.62, 0.86, 1.25)),
-    evening=(17.6, 55_000, (1, 0.74, 0.50), (0.75, 0.72, 0.85)), grey=(13.5, 9_000, (1, 0.97, 0.93), (1.5, 1.65, 1.85)))[OPT["sun"]]
+hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
 lamp = bpy.data.lights.new("sun", "SUN")
-lamp.energy, lamp.color, lamp.angle = lux * EXPOSURE, tone, 0.009 if OPT["sun"] != "grey" else 0.3
+# The noon sun stands so high that a wall gets no more than this share of it.
+lamp.energy, lamp.color, lamp.angle = pi / 0.416, SUN, 0.009 if OPT["sun"] != "grey" else 0.3
 o = bpy.data.objects.new("sun", lamp)
 scene.collection.objects.link(o)
 o.rotation_euler = place(sunlight(hour)).to_track_quat("Z", "Y").to_euler()
@@ -361,7 +368,7 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value = (*back_, 1)
+back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["sun"] != "grey" else (0.9, 0.95, 1.0))), 1)
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True

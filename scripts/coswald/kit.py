@@ -69,8 +69,9 @@ class Batch:
         self.brush = vec(1, 1, 1)
         self.shift = np.zeros(2)
 
-    def face(self, points, normal, uv, normals=None):
-        """A flat piece with three corners or more. It turns the way `normal` points."""
+    def face(self, points, normal, uv, normals=None, tones=None):
+        """A flat piece with three corners or more. It turns the way `normal` points. `tones` makes
+        each corner lighter or darker."""
         points = [np.asarray(q, float) for q in points]
         turn = sum((np.cross(a - points[0], b - points[0]) for a, b in zip(points[1:], points[2:])), np.zeros(3))
         if np.linalg.norm(turn) < 1e-7:
@@ -81,7 +82,7 @@ class Batch:
             self.p.append(points[k])
             self.n.append(normal if normals is None else unit(normals[k]))
             self.uv.append(self.shift + np.asarray(uv[k], float) / self.tile)
-            self.c.append(self.brush)
+            self.c.append(self.brush if tones is None else self.brush * tones[k])
         self.i += [(first, first + k - 1, first + k) for k in range(2, len(points))]
 
     def quad(self, a, b, c, d, normal=None, normals=None, long=1):
@@ -356,6 +357,8 @@ class Kit:
         us, vs = (np.linspace(-s / 2, s / 2, n + 1) for s, n in zip(size, count))
         h = np.array([[high(u, v) for v in vs] for u in us])
         du, dv = np.gradient(h, us, vs)
+        # Dust lies in what is cut deep.
+        dust = 0.42 + 0.58 * np.clip((h - h.min()) / max(np.ptp(h), 1e-6), 0, 1)
         full = np.array([[holds((a + b) / 2, (c + d) / 2) for c, d in zip(vs, vs[1:])] for a, b in zip(us, us[1:])])
         for i in range(count[0]):
             for j in range(count[1]):
@@ -363,7 +366,7 @@ class Kit:
                     continue
                 k = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 m.face([f.at(us[a], vs[b], h[a, b]) for a, b in k], f.z, [(us[a], -vs[b]) for a, b in k],
-                       [f.way(-du[a, b], -dv[a, b], 1) for a, b in k])
+                       [f.way(-du[a, b], -dv[a, b], 1) for a, b in k], [dust[a, b] for a, b in k])
                 for (a, b), step, way in (((0, 1), (0, -1), -f.y), ((1, 2), (1, 0), f.x), ((2, 3), (0, 1), f.y), ((3, 0), (-1, 0), -f.x)):
                     x, y = i + step[0], j + step[1]
                     if 0 <= x < count[0] and 0 <= y < count[1] and full[x, y]:
@@ -381,17 +384,22 @@ class Kit:
         share = np.linspace(0, 1, rings + 1)
         at = [[(edge(a) * t * cos(a), edge(a) * t * sin(a)) for a in way] for t in share]
         h = [[high(u, v) for u, v in ring] for ring in at]
+        # Dust lies in what is cut deep.
+        low, top = min(map(min, h)), max(map(max, h))
+        dust = [[0.40 + 0.60 * (v - low) / (top - low) for v in ring] for ring in h]
         e = 0.004
         slope = lambda u, v: f.way((high(u - e, v) - high(u + e, v)) / (2 * e), (high(u, v - e) - high(u, v + e)) / (2 * e), 1)
         n = [[slope(u, v) for u, v in ring] for ring in at]
         for i in range(rings):
             for k in range(spokes):
                 c = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)] if i else [(0, 0), (1, k), (1, k + 1)]
-                m.face([f.at(*at[a][b], h[a][b]) for a, b in c], f.z, [(at[a][b][0], -at[a][b][1]) for a, b in c], [n[a][b] for a, b in c])
+                m.face([f.at(*at[a][b], h[a][b]) for a, b in c], f.z, [(at[a][b][0], -at[a][b][1]) for a, b in c], [n[a][b] for a, b in c],
+                       [dust[a][b] for a, b in c])
         for k in range(spokes):
             p, q = at[rings][k], at[rings][k + 1]
             out = f.way(p[0] + q[0], p[1] + q[1], 0)
             m.quad(f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep), normal=out)
+        m.face([f.at(*p, -deep) for p in at[rings][:-1]], -f.z, at[rings][:-1])
 
     # Things.
 
@@ -443,8 +451,8 @@ class Kit:
         """A horn lantern that hangs by the top of its frame."""
         s = size / 2
         self.pole(f.at(0, 0, 0), f.at(0, -0.22, 0), 0.008, (1.3, 1.1, 1.0), self.iron, 4, 1.0, ends=False)
-        self.lathe(self.iron, f, [(0.012, -0.20), (s * 1.6, -0.29), (s * 1.5, -0.30)], 8)
-        self.lathe(self.iron, f, [(s * 1.5, -0.30 - size * 1.7), (s * 1.6, -0.34 - size * 1.7), (0.0, -0.34 - size * 1.7)], 8)
+        self.lathe(self.iron, f, [(0.0, -0.20), (s * 1.6, -0.29), (0.0, -0.30)], 8)
+        self.lathe(self.iron, f, [(0.0, -0.34 - size * 1.7), (s * 1.6, -0.34 - size * 1.7), (0.0, -0.30 - size * 1.7)], 8)
         for k in range(4):
             a = pi / 4 + k * pi / 2
             self.pole(f.at(s * 1.4 * cos(a), -0.30, s * 1.4 * sin(a)), f.at(s * 1.4 * cos(a), -0.32 - size * 1.7, s * 1.4 * sin(a)), 0.009, (1.3, 1.1, 1.0), self.iron, 4, 1.0, ends=False)
