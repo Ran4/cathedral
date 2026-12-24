@@ -631,6 +631,8 @@ fn men_bare_their_heads_in_the_nave_and_women_do_not() {
             assert_eq!(hat == Visibility::Hidden, bare, "{id}");
             let form = *w.get::<heads::HeadForm>(rig.head).unwrap();
             assert_eq!(form.covered, !bare, "{id}");
+            // So whoever scratches their head reaches down to the hair.
+            assert_eq!(state(&app, e).idle_arms.bareheaded(), bare, "{id}");
             let head = &w.get::<Mesh3d>(rig.head).unwrap().0;
             assert_eq!(*head, w.resource::<BodyAssets>().heads.mesh(form), "{id}");
         }

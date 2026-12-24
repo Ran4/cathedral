@@ -137,19 +137,25 @@ fn portraits_follow_the_real_families_and_generated_households_into_the_mirror()
     }
 }
 
-/// The middle two of the medians of four patches, 14 × 14 dots each, in sRGB.
-fn skin_in(image: &Image, patches: [(u32, u32); 4]) -> [f32; 3] {
+/// The median of a patch of 14 × 14 dots, in sRGB bytes.
+fn patch(image: &Image, (x, y): (u32, u32)) -> [f32; 3] {
     std::array::from_fn(|channel| {
-        let mut medians = patches.map(|(x, y)| {
-            let mut patch = Vec::new();
-            for v in y - 7..y + 7 {
-                for u in x - 7..x + 7 {
-                    patch.push(image.pixel_bytes(UVec3::new(u, v, 0)).unwrap()[channel]);
-                }
+        let mut patch = Vec::new();
+        for v in y - 7..y + 7 {
+            for u in x - 7..x + 7 {
+                patch.push(image.pixel_bytes(UVec3::new(u, v, 0)).unwrap()[channel]);
             }
-            patch.sort_unstable();
-            (f32::from(patch[97]) + f32::from(patch[98])) * 0.5
-        });
+        }
+        patch.sort_unstable();
+        (f32::from(patch[97]) + f32::from(patch[98])) * 0.5
+    })
+}
+
+/// The middle two of four patches, in sRGB from 0 to 1.
+fn skin_in(image: &Image, patches: [(u32, u32); 4]) -> [f32; 3] {
+    let patches = patches.map(|at| patch(image, at));
+    std::array::from_fn(|channel| {
+        let mut medians = patches.map(|colour| colour[channel]);
         medians.sort_by(f32::total_cmp);
         (medians[1] + medians[2]) / 510.0
     })
@@ -164,6 +170,14 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
     const FACE: [(u32, u32); 4] = [(256, 140), (256, 196), (212, 216), (300, 216)];
     // The back of the hand, the palm, and the back of a finger, below its first joint and its last.
     const HAND: [(u32, u32); 4] = [(74, 72), (22, 120), (202, 60), (202, 165)];
+    // Each of them for itself. The back is the darkest and the palm the lightest, so that neither of
+    // the two would show among the middle ones.
+    const PAINTED: [[f32; 3]; 4] = [
+        [163.0, 166.5, 166.0],
+        [193.0, 188.0, 187.0],
+        [177.0, 175.0, 174.0],
+        [175.0, 177.0, 177.0],
+    ];
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/textures/npc");
     let open = |name: String, kind| {
         let file = dir.join(name);
@@ -184,6 +198,11 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
 
     let hand = open("skin.ktx2".into(), "ktx2");
     assert_eq!(hand.size(), UVec2::splat(256));
+    for (at, painted) in HAND.into_iter().zip(PAINTED) {
+        let seen = patch(&hand, at);
+        let off = seen.iter().zip(painted).map(|(s, p)| (s - p).abs()).fold(0.0, f32::max);
+        assert!(off <= 0.5, "the hand at {at:?}: {seen:?}");
+    }
     let [r, g, b] = skin_in(&hand, HAND);
     let hand = Color::srgb(r, g, b).to_linear();
     let mut paintings = HashSet::new();
