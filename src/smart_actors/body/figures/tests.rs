@@ -543,3 +543,74 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
     }
     assert!(before.iter().all(|detail| *detail == Near));
 }
+
+/// A body without its skin would be drawn on the joints of somebody else.
+#[test]
+fn a_skin_is_laid_by_out_of_sight_and_worn_in_the_frame_it_shows() {
+    use bevy::camera::visibility::{NoFrustumCulling, VisibilityPlugin, VisibilityRangePlugin};
+
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::asset::AssetPlugin::default(),
+        bevy::transform::TransformPlugin,
+        VisibilityPlugin,
+        VisibilityRangePlugin,
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<Image>()
+    .init_asset::<StandardMaterial>()
+    .init_asset::<SkinnedMeshInverseBindposes>()
+    .add_systems(Startup, setup_body_assets);
+    install(&mut app);
+    app.update();
+    // Her linen lies on the shoulders, so it has a skin too.
+    let look = AppearanceSnapshot {
+        build: Build::Female,
+        outfit: OutfitClass::Cleric,
+        headgear: Headgear::Coif,
+        ..default()
+    };
+    let person = stand(&mut app, &look, &[Vec3::ZERO])[0];
+    let rig = app.world().get::<BodyRig>(person).unwrap();
+    let parts = [rig.body, rig.headgear.unwrap()];
+    let joints = |app: &App| {
+        parts.map(|part| {
+            let skin = app.world().get::<SkinnedMesh>(part);
+            skin.map(|skin| skin.joints.clone())
+        })
+    };
+    let worn = joints(&app);
+    assert_eq!(worn.each_ref().map(|j| j.as_ref().unwrap().len()), [14, 2]);
+    for part in parts {
+        app.world_mut().entity_mut(part).insert(NoFrustumCulling);
+    }
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Camera::default(), Transform::default()))
+        .id();
+    for (metres, shows, skinned) in [
+        (5.0, true, true),
+        (155.0, false, true),
+        (200.0, false, false),
+        (155.0, false, false),
+        (100.0, true, true),
+        (900.0, false, false),
+        (2.0, true, true),
+    ] {
+        app.world_mut()
+            .get_mut::<Transform>(camera)
+            .unwrap()
+            .translation
+            .z = metres;
+        // One frame, as after a leap.
+        app.update();
+        for part in parts {
+            let shown = app.world().get::<ViewVisibility>(part).unwrap().get();
+            assert_eq!(shown, shows, "at {metres} m");
+            assert_eq!(app.world().get::<LaidBy>(part).is_none(), skinned);
+        }
+        let expected = if skinned { worn.clone() } else { [None, None] };
+        assert_eq!(joints(&app), expected, "at {metres} m");
+    }
+}
