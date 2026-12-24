@@ -34,8 +34,13 @@ const ROOMS: [([f32; 4], f32); 4] = [
     ([-196.2, 29.8, -181.4, 46.5], 6.5),
     ([38.75, -210.6, 49.5, -203.8], 4.4),
 ];
-/// The hall under the old Gaunt house and the lane beside it, open to the street at both ends.
-const GAUNT_HALL: ([f32; 4], f32) = ([-161.4, -15.9, -155.9, 20.5], 3.9);
+/// The hall under the old Gaunt house and as much of the lane beside it as has a roof, the end
+/// of the hall beyond that, and the arcade to the yard. It is open to the street at both ends.
+const GAUNT_HALL: [([f32; 4], f32); 3] = [
+    ([-161.4, -15.9, -155.9, 20.5], 3.9),
+    ([-157.8, 20.5, -155.9, 27.3], 3.9),
+    ([-166.8, 26.1, -155.9, 27.3], 3.9),
+];
 /// The ambulatory goes round behind the high altar.
 const LANTHORN_APSE: Vec2 = Vec2::new(0.0, -82.0);
 const LANTHORN_APSE_M: f32 = 23.0;
@@ -394,7 +399,7 @@ impl PrecipitationOcclusionMap {
     /// street goes on at both ends of it, and in the rain or by night that is not to grow dark
     /// for who comes in.
     pub fn is_in_deep_shade(&self, position: Vec3) -> bool {
-        self.is_indoors(position) || self.is_in(&GAUNT_HALL, position)
+        self.is_indoors(position) || GAUNT_HALL.iter().any(|part| self.is_in(part, position))
     }
 
     fn is_in(&self, &([x0, z0, x1, z1], top): &([f32; 4], f32), position: Vec3) -> bool {
@@ -767,11 +772,19 @@ mod tests {
                 assert!(map.is_indoors(there(point)), "{name}");
             }
             for (name, point) in [
+                ("by the last Gaunt lantern", Vec3::new(-157.2, 1.5, 25.2)),
+                ("its arcade", Vec3::new(-163.0, 1.5, 26.7)),
+            ] {
+                assert!(map.is_in_deep_shade(there(point)), "{name}");
+                assert!(!map.is_indoors(there(point)), "{name}");
+            }
+            for (name, point) in [
                 ("before the west door", Vec3::new(0.0, 1.5, 84.0)),
                 ("beside the apse", Vec3::new(35.0, 1.5, -100.0)),
                 ("before the pawnshop", Vec3::new(-197.9, 1.5, 35.0)),
                 ("before the Gaunt arch", Vec3::new(-160.0, 1.5, -17.0)),
                 ("over its lane", Vec3::new(-159.0, 5.0, 5.0)),
+                ("where the lane has no roof", Vec3::new(-158.4, 1.5, 23.0)),
                 ("over the roof of an aisle", Vec3::new(30.0, 25.0, 40.0)),
                 ("over the dome", Vec3::new(0.0, 90.0, -23.0)),
             ] {
