@@ -3,13 +3,17 @@
 
 use bevy::prelude::*;
 
-use super::{SmoothedWeather, render::daylight};
+use super::{
+    SmoothedWeather,
+    render::{closed, daylight},
+};
 use crate::smart_actors::WorldClockState;
 
 /// How much a smooth surface mirrors, as the `reflectance` of its material. It shows the
 /// sky, but also the light in the shade (`render.rs`), which comes from everywhere. By day
 /// the sky is about as light. By night it is not: with as much as by day a wet street looked
-/// snowed over, and the river shone.
+/// snowed over, and the river shone. Nor is a closed sky as light as what its clouds throw
+/// into the street, and the river was lighter than the sky over it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Mirrors {
     pub by_day: f32,
@@ -17,11 +21,41 @@ pub(crate) struct Mirrors {
 }
 
 impl Mirrors {
-    pub(super) fn at(self, lit: f32) -> f32 {
+    fn at(self, lit: f32) -> f32 {
         self.by_night + (self.by_day - self.by_night) * lit
+    }
+
+    /// Wet stone shows too little of the sky for the clouds to matter.
+    pub(super) fn of_water(self, sky: Overhead) -> f32 {
+        let closed = self.by_day.min(UNDER_CLOUDS);
+        let by_day = self.by_day + (closed - self.by_day) * sky.clouds;
+        Self { by_day, ..self }.at(sky.lit)
     }
 }
 
+/// How light the day is and how closed the sky, in steps: each of them touches the materials
+/// that mirror.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Overhead {
+    pub lit: f32,
+    clouds: f32,
+}
+
+impl Overhead {
+    pub(super) fn now(clock: Option<&WorldClockState>, weather: &SmoothedWeather) -> Self {
+        let brightness = clock
+            .filter(|clock| clock.present)
+            .map_or(1.0, |clock| clock.brightness as f32);
+        let step = |share: f32| (share * 32.0).round() / 32.0;
+        Self {
+            lit: step(daylight(brightness)),
+            clouds: step(closed(weather.cloud_cover)),
+        }
+    }
+}
+
+/// The most that water mirrors under a closed sky.
+const UNDER_CLOUDS: f32 = 0.17;
 const WATER_BY_NIGHT: f32 = 0.1;
 
 #[derive(Debug, Clone, Copy)]
@@ -94,7 +128,7 @@ pub(crate) struct WeatherReactiveMaterials {
     /// The river and the wells.
     water: Vec<(Handle<StandardMaterial>, Mirrors)>,
     last_wetness: Option<f32>,
-    last_lit: Option<f32>,
+    last_sky: Option<Overhead>,
     next_update_at: f64,
 }
 
@@ -135,17 +169,9 @@ impl WeatherReactiveMaterials {
                 by_night: WATER_BY_NIGHT,
             };
             self.water.push((water.clone(), mirrors));
-            self.last_lit = None;
+            self.last_sky = None;
         }
     }
-}
-
-/// How light the day is, in steps: each of them touches the materials that mirror.
-pub(super) fn daylight_in_steps(clock: Option<&WorldClockState>) -> f32 {
-    let brightness = clock
-        .filter(|clock| clock.present)
-        .map_or(1.0, |clock| clock.brightness as f32);
-    (daylight(brightness) * 32.0).round() / 32.0
 }
 
 pub(super) fn update_wet_materials(
@@ -165,30 +191,37 @@ pub(super) fn update_wet_materials(
     let wetted = registry
         .last_wetness
         .is_none_or(|last| (last - wetness).abs() >= 1.0 / 255.0);
-    let lit = daylight_in_steps(clock.as_deref());
-    let darkened = registry.last_lit != Some(lit);
-    // Touch the shared city materials only when one of the two truly moved, and at
+    let sky = Overhead::now(clock.as_deref(), &weather);
+    let lit = sky.lit;
+    let turned = registry.last_sky != Some(sky);
+    let darkened = registry.last_sky.is_none_or(|last| last.lit != lit);
+    // Touch the shared city materials only when what they show truly moved, and at
     // most 10×/s: every `get_mut` marks the material Modified, which
     // re-prepares it and re-bins every batched mesh bound to it. (An earlier
     // `&&` here made the steady state fall through every 100 ms forever — the
     // single largest stutter source the 2026-07 profiling night found.)
-    if !(wetted || darkened) || time.elapsed_secs_f64() < registry.next_update_at {
+    if !(wetted || turned) || time.elapsed_secs_f64() < registry.next_update_at {
         return;
     }
     if wetted {
         registry.last_wetness = Some(wetness);
     }
-    registry.last_lit = Some(lit);
+    registry.last_sky = Some(sky);
     registry.next_update_at = time.elapsed_secs_f64() + 0.1;
 
-    if darkened {
+    if turned {
         for (handle, mirrors) in &registry.water {
-            if let Some(mut material) = materials.get_mut(handle) {
-                material.reflectance = mirrors.at(lit);
+            let mirrored = mirrors.of_water(sky);
+            if materials
+                .get(handle)
+                .is_some_and(|water| water.reflectance != mirrored)
+                && let Some(mut water) = materials.get_mut(handle)
+            {
+                water.reflectance = mirrored;
             }
         }
     }
-    if !wetted && wetness == 0.0 {
+    if !wetted && (wetness == 0.0 || !darkened) {
         return;
     }
     for entry in &registry.entries {

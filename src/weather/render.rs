@@ -30,7 +30,7 @@ use crate::{
 use super::{
     PrecipitationOcclusionMap, SmoothedWeather, WeatherLightning, WeatherQuality,
     WeatherRoseWindow, WeatherSettings,
-    materials::{Mirrors, daylight_in_steps},
+    materials::{Mirrors, Overhead},
 };
 
 const NIGHT_FLOOR: f32 = 0.05;
@@ -838,7 +838,7 @@ pub(super) fn compose_environment(
         );
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
-        let clouds = smoothstep((cloud - 0.34) / (0.92 - 0.34)) * (1.0 - storm * 0.35);
+        let clouds = closed(cloud) * (1.0 - storm * 0.35);
         let shade = shade_light(fraction, lit, sun, clouds, indoors) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
@@ -1048,6 +1048,11 @@ fn smoothstep(value: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The sim calls a sky clear up to the first cover, and its overcast has the other.
+pub(super) fn closed(cloud_cover: f32) -> f32 {
+    smoothstep((cloud_cover - 0.34) / (0.92 - 0.34))
+}
+
 /// The sight before the mist is dealt out over the heights. The city that climbs has a
 /// longer one in clear weather. It shrinks as the sky closes, and nothing is left of it
 /// under a closed sky, in a grown fog or in rain: there the two cities are the same.
@@ -1056,9 +1061,8 @@ fn clear_sight(city: City, weather: &SmoothedWeather) -> f32 {
     if city == City::Level {
         return seen;
     }
-    // The sim calls a sky clear up to the first cover, and its overcast has the other.
     // No fog of its own is thinner than 0.45 once it has grown, and no drizzle than 0.1.
-    let open = 1.0 - smoothstep((weather.cloud_cover - 0.34) / (0.92 - 0.34));
+    let open = 1.0 - closed(weather.cloud_cover);
     let dry = 1.0 - smoothstep(weather.precipitation / 0.1);
     let bright = 1.0 - smoothstep(weather.fog / 0.45);
     seen + (TERRACES_SIGHT_M - seen).max(0.0) * open * dry * bright
@@ -1693,8 +1697,8 @@ pub(super) fn update_weather_materials(
         &state.puddle_material,
         Color::srgba(0.10, 0.17, 0.20, weather.standing_water * 0.72),
     );
-    let lit = daylight_in_steps(clock.as_deref());
-    let mirrored = PUDDLES.at(lit);
+    let sky = Overhead::now(clock.as_deref(), &weather);
+    let mirrored = PUDDLES.of_water(sky);
     if materials
         .get(&state.puddle_material)
         .is_some_and(|puddle| puddle.reflectance != mirrored)
@@ -1714,7 +1718,7 @@ pub(super) fn update_weather_materials(
     }
     // Nothing lights the rain. In the dark it would shine by itself. Half the colour is a
     // fifth of the light.
-    let seen = 0.5 + 0.5 * lit;
+    let seen = 0.5 + 0.5 * sky.lit;
     set_base_color_if_changed(
         &mut materials,
         &state.rain_material,
