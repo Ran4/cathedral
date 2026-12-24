@@ -179,6 +179,10 @@ impl PrecipitationOcclusionMap {
         }
 
         for building in plan.buildings {
+            // Its roofs are narrower than its plan: see `sample`.
+            if building.id == "named_tally_bridge" {
+                continue;
+            }
             let material = roof_material(&building.material);
             let impact_y = if building.id == "named_lanthorn" {
                 84.0
@@ -350,7 +354,8 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Slate;
             sample.sheltered_listener = true;
         }
-        if let Some(y) = crate::city::coswald::roof(x, z) {
+        let tiles = crate::city::coswald::roof(x, z).or_else(|| crate::city::tally::roof(x, z));
+        if let Some(y) = tiles {
             sample.impact_y = street + y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
@@ -573,7 +578,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 13] = [
+    const COVERED: [(&str, Vec3); 15] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -587,6 +592,8 @@ mod tests {
         ("Gaunt salt hall", Vec3::new(-159.0, 1.5, -10.0)),
         ("the masons' workshop", Vec3::new(200.6, 1.5, 119.4)),
         ("its loft", Vec3::new(203.0, 5.0, 118.6)),
+        ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
+        ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
     ];
 
     #[test]
@@ -597,6 +604,8 @@ mod tests {
             assert!(map.sample(point.x, point.z).impact_y > point.y);
         }
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
+        // Beside the arches, where the plan still has the bridge.
+        assert!(!map.is_sheltered(Vec3::new(-213.4, 1.5, 78.5)));
     }
 
     /// The same roofs, squares and open streets at both heights. In both the rain ends on
