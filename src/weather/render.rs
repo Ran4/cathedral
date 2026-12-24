@@ -145,7 +145,8 @@ pub(super) fn setup_weather_rendering(
         alpha_mode: AlphaMode::Blend,
         metallic: 0.08,
         perceptual_roughness: 0.16,
-        reflectance: 0.72,
+        // As much as the river (`WATER_REFLECTANCE` in `city/mod.rs`).
+        reflectance: 0.25,
         double_sided: true,
         cull_mode: None,
         ..default()
