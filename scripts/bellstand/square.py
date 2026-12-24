@@ -5,7 +5,7 @@ from math import atan2, cos, degrees, pi, sin, sqrt
 import numpy as np
 
 from mason import UP, Frame, noise, unit, vec
-from tower import OAK, PALE, WEST
+from tower import OAK, PALE, STONE, WEST
 from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
 
 # The corner of the watch-house and the corner of the house over the road (omb_i0217). The way goes from one to
@@ -16,12 +16,36 @@ SPRING, RISE = 3.6, 2.1
 DECK, HEAD, EAVES = WALK, 8.75, 9.2
 
 
+# Where the block that the city has for the tower is open: between the buttresses, before the watch-house
+# and before its gable to the north. `OPEN` in `src/city/bell_square.rs` has the same.
+OPEN = [(33.8, -190.25, 35.3, -176.5), (33.8, -201.5, 34.9, -190.25), (46.5, -177.1, 55.8, -176.5)]
+
+
+def flags(k):
+    """Worn flags there. The street stops at the block, and in the city that climbs the soil lies a metre down."""
+    for x0, z0, x1, z1 in OPEN:
+        k.plain(k.stone, Frame(), (x0 + 0.01, x1), (-0.3, -0.025), (z0, z1 - 0.01), np.array(STONE) * 0.34, skip="d", spread=0)
+        long = z1 - z0 > x1 - x0
+        a, end = (z0, z1) if long else (x0, x1)
+        while a < end - 0.01:
+            b = min(end, a + k.r.uniform(0.55, 1.05))
+            b = end if end - b < 0.35 else b
+            c, d = (x0, x1) if long else (z0, z1)
+            cut = [c, c + (d - c) * k.r.uniform(0.38, 0.62), d] if d - c > 0.8 else [c, d]
+            for c0, c1 in zip(cut, cut[1:]):
+                # Nothing comes in front of the buttresses.
+                u, v = (a + 0.012, b - 0.012), (c0 + 0.012, c1 - 0.012)
+                k.brick(Frame(), v if long else u, (-0.2, -0.008 + k.r.uniform(-0.006, 0.006)), u if long else v, np.array(STONE) * k.r.uniform(0.50, 0.68), skip="d")
+            a = b
+
+
 def build(k):
     way(k)
     platform(k)
     posted(k)
     for work in GALLERIES:
         gallery(k, **work)
+    flags(k)
 
 
 # Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners

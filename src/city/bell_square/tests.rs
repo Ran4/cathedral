@@ -276,6 +276,47 @@ fn a_body_finds_its_way_out_from_between_the_buttresses() {
     assert!(shut_in(&all) > 50);
 }
 
+/// The street has a hole as large as the block of the plan, and the soil in it lies a metre down in
+/// the city that climbs. Where the walls stand back there are flags, so nobody looks into it.
+#[test]
+fn there_are_flags_between_the_buttresses() {
+    let pack = pack();
+    let stone = pack.batches.iter().find(|batch| batch.name == "stone");
+    let mesh = &stone.unwrap().mesh;
+    let corners = |face: &[u32]| [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
+    let flat: Vec<[Vec2; 3]> = mesh
+        .indices
+        .chunks_exact(3)
+        .map(corners)
+        .filter(|face| face.iter().all(|p| (-0.04..0.03).contains(&p.y)))
+        .map(|face| face.map(|p| p.xz() + PLACE))
+        .collect();
+    let walls = solids();
+    // The places in the open parts that see the soil, if the first `flags` were not there.
+    let bare = |flags: &[[Vec2; 3]]| {
+        let mut bare = 0;
+        for [x0, z0, x1, z1] in OPEN {
+            let count = |from: f32, to: f32| ((to - from) / 0.2) as usize;
+            for i in 0..count(x0, x1) {
+                for j in 0..count(z0, z1) {
+                    let at = vec2(x0, z0) + (vec2(i as f32, j as f32) + 0.47) * 0.2;
+                    let built = walls
+                        .iter()
+                        .any(|solid| solid.low <= 0.0 && point_in_polygon(at, &solid.ring));
+                    let paved = flags
+                        .iter()
+                        .any(|face| point_in_polygon(at, &face.map(|p| p.to_array())));
+                    bare += usize::from(!built && !paved);
+                }
+            }
+        }
+        bare
+    };
+    assert_eq!(bare(&flat), 0);
+    // Control: without them.
+    assert!(bare(&[]) > 400);
+}
+
 /// How high one comes on the way up to the stand where the crier has his place, from paving that is
 /// `street` over the floor of the tower. `None` if a step is higher than one that a body takes.
 fn climb(street: f32) -> Option<f32> {
@@ -393,7 +434,8 @@ fn the_galleries_stay_under_the_eaves() {
         }
         over
     };
-    assert_eq!(over(0.0), []);
+    let high = over(0.0);
+    assert!(high.is_empty(), "{high:?}");
     // Control: a storey higher.
     assert!(!over(3.0).is_empty());
 }

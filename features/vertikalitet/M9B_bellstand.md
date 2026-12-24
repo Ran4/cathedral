@@ -55,9 +55,11 @@ Räknat från gångnätets noder med en höjdkarta över husen och katedralen.
 * Ett lass på 3,0 m går under bågen där Harne Road går, i båda städerna.
 * Klockan rör varken sten eller timmer i hela sin gungning. Den syns från torget i vila och i alla nio slag, som förut.
 * Utroparens plattform kan gås upp på från torget i båda städerna. Torget ligger 4 cm under tornets golv i den klättrande.
+* Där väggarna är indragna ligger slitna stenplattor. Gatan har ett hål för hela grunden, och i den klättrande staden
+  ligger jorden en meter ner.
 * Dörren vid nod 656 är stadens egen, med samma blad som i de andra husen.
 * Klockan hörs därifrån den syns.
-* Högst 0,2 ms mer per bildruta än i dag. **Inte mätt.** Nätet har 61 370 trianglar, varav 55 878 i skuggan.
+* Högst 0,2 ms mer per bildruta än i dag. **Inte mätt.** Nätet har 62 200 trianglar, varav 56 708 i skuggan.
 
 Proven ligger i `src/city/bell_square/tests.rs` och `src/city/scold/tests.rs`.
 
