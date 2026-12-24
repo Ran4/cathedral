@@ -127,18 +127,18 @@ def cobbles():
     joint = joint + 0.006 * s.noise(0.05) + 0.003 * s.noise(0.02)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.6, 0.6, 0.25)
     of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]
-    face = step(joint, 0.004, 0.017)
+    face = step(joint, 0.007, 0.026)
     dome = np.sqrt(np.clip(joint / 0.062, 0, 1))
     x, y = np.meshgrid(s.at, s.at)
     lean = of(-1, 1) * np.sin(2 * np.pi * x / s.span * 5) + of(-1, 1) * np.sin(2 * np.pi * y / s.span * 5)
     height = dome * (0.021 + of(-0.007, 0.006)) + 0.0032 * lean * face
     height += face * (0.0022 * s.noise(0.07) + 0.0012 * s.noise(0.026) + 0.0006 * s.noise(0.011))
     height += 0.004 * cloud
-    rgb = tones(s, count, [(98, 90, 79), (91, 85, 77), (103, 93, 79), (82, 76, 69), (95, 84, 72)], 0.075, 0.012)[sid].astype(F)
+    rgb = tones(s, count, [(95, 87, 76), (90, 84, 75), (99, 90, 77), (85, 79, 71), (93, 83, 72)], 0.048, 0.010)[sid].astype(F)
     rgb *= (1 + 0.20 * grain + 0.14 * s.drift(1.6, 0.05, 0.8))[..., None]
     # Feet and wheels have rubbed the tops pale, and the sides are dark with old dirt.
-    rgb *= (0.70 + 0.40 * step(dome, 0.45, 1.0))[..., None]
-    earth = np.array([66, 55, 43], F) * (1 + 0.32 * grain)[..., None]
+    rgb *= (0.80 + 0.26 * step(dome, 0.45, 1.0))[..., None]
+    earth = np.array([68, 58, 46], F) * (1 + 0.32 * grain)[..., None]
     rgb = mix(rgb, earth, 1 - face)
     silt = step(s.drift(1.4, 0.06, 0.8), -0.05, 0.45) * (1 - step(dome, 0.6, 1.05))
     rgb = mix(rgb, np.array([80, 67, 51], F) * (1 + 0.25 * grain)[..., None], 0.7 * silt)

@@ -142,7 +142,7 @@ class Town:
             fieldstone=tuple(3.5 * v for v in (look["stone"] if look else old)) + (look["age"] if look else 0.5,),
             limestone=(*(look["stone"] if look else old), look["age"] if look else 0.5),
             timber=(*look["oak"], 1) if look else (*old, 1),
-            roof=(*look["roof"], 1) if look else (*old, 1))
+            roof=(*(look["roof"] if house["material"] != "limestone" else (look["stone"][1],) * 3), look["age"]) if look else (*old, 1))
         holes = openings(house, DOORS.get(house["id"]) if base < 0.1 else None, eave)
         timbered = material in ("half_timber", "stone_timber")
         bands = None

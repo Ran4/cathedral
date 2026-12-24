@@ -48,6 +48,10 @@ const CUT_X = -213.5;
 
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
 const STRAW = vec3<f32>(0.255, 0.190, 0.100);
+const GRASS = vec3<f32>(0.052, 0.068, 0.022);
+// The wheels of the Cut have worn two tracks each way, so far from its middle and so broad.
+const RUTS = vec2<f32>(1.05, 2.70);
+const RUT = 0.17;
 
 struct Laid {
     colour: vec3<f32>,
@@ -117,25 +121,35 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // wheels keep the middle of the street clean.
     let foot = 1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall);
     var gutter = exp(-pow((side - 0.12) / 0.26, 2.0));
+    var rut = 0.0;
+    var rut_lean = 0.0;
     var filth = 0.02 + 0.52 * foot + 0.60 * gutter + 0.85 * (broad - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5);
     if kind == CUT {
         gutter = 0.0;
-        // Mud lies in long tongues between the tracks of the carts.
-        let tongue = clouds(vec2(p.x / 9.0, p.y / 71.0), 1);
-        let across = abs(p.x - CUT_X);
-        let track = exp(-pow((across - 1.05) / 0.30, 2.0)) + exp(-pow((across - 2.75) / 0.34, 2.0));
-        filth = 0.24 + 1.3 * (tongue - 0.5) + 0.9 * (middle - 0.5) + 0.4 * (fine - 0.5) - 0.22 * track
-            + 0.35 * smoothstep(3.6, 4.8, across);
+        // Earth is trodden hard over the old stone, which shows only here and there. The carts
+        // wander a little from side to side.
+        let tongue = clouds(vec2(p.x / 9.0, p.y / 53.0), 1);
+        let wander = 0.55 * (clouds(vec2(0.31, p.y / 83.0), 0) - 0.5);
+        let off = p.x - CUT_X - wander;
+        let to_rut = vec2(abs(off)) - RUTS;
+        let ruts = exp(-(to_rut * to_rut) / (RUT * RUT)) * (0.45 + 0.75 * vec2(tongue, middle));
+        rut = clamp(ruts.x + ruts.y, 0.0, 1.0);
+        // How the ground falls into them, five centimetres deep.
+        rut_lean = sign(off) * dot(ruts * to_rut, vec2(-2.0 * 0.05 / (RUT * RUT)));
+        filth = 0.80 + 0.95 * (tongue - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5) + 0.35 * rut;
     } else if kind == FLAGS {
         gutter = 0.0;
         filth -= 0.04;
     }
     filth = clamp(filth * muck, 0.0, 0.92);
     let mud = smoothstep(-0.16, 0.20, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
+    // Grass and weeds grow at the foot of a wall, where nobody treads.
+    let weeds = flat_ * (1.0 - smoothstep(0.10, 0.42, wall + 0.25 * (fine - 0.5)))
+        * smoothstep(0.38, 0.62, 0.6 * middle + 0.4 * broad);
 
     var out: Laid;
     out.colour = laid.rgb * (0.80 + 0.40 * middle);
-    let soiled = max(covered, 0.9 * mud);
+    let soiled = max(max(covered, 0.9 * mud), weeds);
     if soiled > 0.02 {
         let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
@@ -148,14 +162,16 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
         let straw = textureSampleGrad(relief, relief_sampler, turned * at + 0.31, 2, turned * dx, turned * dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot) * straw;
         out.colour = mix(out.colour, STRAW, 0.75 * littered);
+        out.colour = mix(out.colour, GRASS * (0.55 + 0.9 * fine + 1.1 * straw), 0.85 * weeds);
     }
-    out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud);
+    out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud) - vec2(rut_lean, 0.0);
+    out.colour *= 1.0 - 0.28 * rut;
     out.open = bumps.b * mix(0.62, 1.0, smoothstep(0.0, 0.8, wall));
     // The tops of the stones are rubbed smooth.
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
 
     // Slops stand in the gutter in any weather, and the rain fills the hollows.
-    let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.06 * foot
+    let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.30 * rut + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
     out.pool = smoothstep(0.0, 0.05, low - mix(0.90, 0.70, wet)) * (1.0 - 0.6 * covered);
     let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));

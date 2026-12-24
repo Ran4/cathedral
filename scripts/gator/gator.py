@@ -17,7 +17,8 @@ PLASTER = (0.370, 0.297, 0.178)
 OAKS = [((0.034, 0.024, 0.017), 4), ((0.062, 0.040, 0.025), 5), ((0.098, 0.080, 0.062), 5), ((0.135, 0.120, 0.100), 3)]
 TIMBER = (0.0270, 0.0160, 0.0090)
 # Times the tiles as they are.
-ROOFS = [((1.20, 1.05, 0.95), 4), ((0.95, 1.25, 1.45), 4), ((0.72, 1.05, 1.15), 3), ((0.62, 0.72, 0.85), 3), ((1.55, 1.35, 1.15), 2)]
+ROOFS = [((1.20, 1.05, 0.95), 4), ((0.95, 1.30, 1.55), 4), ((1.55, 2.10, 2.50), 3), ((0.80, 1.45, 1.55), 3), ((0.55, 0.72, 0.90), 3), ((1.90, 1.55, 1.25), 2)]
+KEPT = 0.32
 U32 = 0xFFFFFFFF
 
 
@@ -47,12 +48,14 @@ def pick(table, u):
 
 def look(house):
     h = stable(house["id"])
-    light = 0.86 + 0.28 * share(h, 2)
+    kept = share(h, 12) < KEPT
+    light = 0.86 + 0.28 * share(h, 2) + (0.14 if kept else 0)
     wash = pick(WASHES, share(h, 1))
     oak = pick(OAKS, share(h, 3))
     stone, warm = 0.80 + 0.32 * share(h, 5), 0.94 + 0.12 * share(h, 6)
     roof, dim = pick(ROOFS, share(h, 7)), 0.85 + 0.35 * share(h, 8)
-    age = 0.12 + 0.72 * share(h, 4) + (0.14 if house["use"] in ("storage", "workshop", "industrial") else 0)
+    working = house["use"] in ("storage", "workshop", "industrial")
+    age = 0.02 + 0.14 * share(h, 4) if kept else (0.46 if working else 0.34) + 0.52 * share(h, 4)
     return dict(
         wash=tuple(light * w / p for w, p in zip(wash, PLASTER)),
         oak=tuple((0.85 + 0.3 * share(h, 9)) * o / t for o, t in zip(oak, TIMBER)),

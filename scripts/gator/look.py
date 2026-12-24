@@ -288,8 +288,8 @@ class Artist:
             picture, tint, rough = old["limestone"]
             if self.new:
                 tint = [v * f for v, f in zip(tint, (0.70, 0.69, 0.67))]
-        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb"):
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", 0, 0, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
+        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb", "terracotta", "slate"):
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), 0, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 

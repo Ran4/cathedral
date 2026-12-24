@@ -395,7 +395,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 4], CityMaterials) {
+fn laid() -> (App, [Entity; 6], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -418,6 +418,8 @@ fn laid() -> (App, [Entity; 4], CityMaterials) {
         ("Plastered buildings [0,0]", &city.plaster),
         ("A thing of plaster", &city.plaster),
         ("Ombreval ground [0,0]", &city.ground),
+        ("The dry Cut [0,0]", &city.dry_cut),
+        ("Country wheel tracks [0,0]", &city.dry_cut),
     ]
     .map(|(name, material)| {
         world
@@ -430,7 +432,7 @@ fn laid() -> (App, [Entity; 4], CityMaterials) {
 
 #[test]
 fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
-    let (app, [street, house, thing, soil], _) = laid();
+    let (app, [street, house, thing, soil, cut, tracks], _) = laid();
     let world = app.world();
     let old = |entity| world.get::<MeshMaterial3d<StandardMaterial>>(entity).is_some();
     let kind = |entity| {
@@ -441,6 +443,8 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     };
     assert_eq!(kind(street), Some(Laid::Cobbles as u8 as f32));
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
+    assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
+    assert!(old(tracks) && kind(tracks).is_none());
     assert!(world.get::<MeshMaterial3d<Walls>>(house).is_some());
     assert!(!old(street) && !old(house) && !old(soil));
     assert!(old(thing) && world.get::<MeshMaterial3d<Walls>>(thing).is_none());
