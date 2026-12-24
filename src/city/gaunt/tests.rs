@@ -282,7 +282,9 @@ fn houses(carved: bool) -> CollisionWorld {
 
 /// Whoever is in the room sees no more of the street in the east than through the old wall,
 /// and is seen no more from there. The people and the places of the case see each other
-/// exactly as before. Hearing asks for the distance and for the rooms, and this is none.
+/// exactly as before, and the middle of the lane is as hidden from them as it was. One thing
+/// is new: past the wider arch from the yard they see the bend at the end of the lane.
+/// Hearing asks for the distance and for the rooms, and this is none.
 #[test]
 fn the_case_next_door_sees_and_hears_what_it_did() {
     let (now, before) = (houses(true), houses(false));
@@ -304,6 +306,10 @@ fn the_case_next_door_sees_and_hears_what_it_did() {
     ] {
         places.push(vec3(x, WALK_Y as f32, z));
     }
+    // The nodes "The old Gaunt house" and "Gaunt Passage", in the lane.
+    for z in [8.125, 15.125] {
+        places.push(vec3(-158.375, WALK_Y as f32, z));
+    }
     assert!(places.len() > 15, "only {} places", places.len());
     for &a in &places {
         for &b in places.iter().filter(|b| b.distance(a) > 0.1) {
@@ -313,6 +319,10 @@ fn the_case_next_door_sees_and_hears_what_it_did() {
             }
         }
     }
+
+    let writer = vec3(-171.0, WALK_Y as f32, 27.0);
+    let bend = vec3(-158.625, WALK_Y as f32 + 0.3, 24.875);
+    assert!(open(&now, writer, bend) && !open(&before, writer, bend));
 
     let (mut looks, mut across) = (0, 0);
     for z in -14..=24 {
@@ -413,7 +423,7 @@ fn the_pack_is_whole_and_of_a_size_for_the_street() {
             );
             assert!((0.0..=1.0).contains(&light.x), "{name} at {place}");
             assert!((0.0..=1e5).contains(&light.y) && (0.0..=1e5).contains(&day));
-            let (low, high) = (vec3(-167.1, -0.8, -16.3), vec3(-155.1, 4.6, 27.6));
+            let (low, high) = (vec3(-167.1, -0.8, -16.3), vec3(-155.1, 4.6, 27.7));
             assert!(
                 place.cmpge(low).all() && place.cmple(high).all(),
                 "{name} at {place}"

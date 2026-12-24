@@ -105,7 +105,7 @@ fn ferrant_x(z: f32) -> f32 {
 
 /// How high over the street the rain ends in the lane. Beside it the house keeps it out.
 pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
-    let left = if z < -5.4 { -161.95 } else { ferrant_x(z) };
+    let left = if z < -5.45 { -161.95 } else { ferrant_x(z) };
     let under = (ROOFED_Z[0]..=ROOFED_Z[1]).contains(&z) && (left..=WALL_X).contains(&x);
     under.then(|| 3.99 + 0.37 * (x - left) / (WALL_X - left))
 }
