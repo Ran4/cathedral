@@ -1,4 +1,4 @@
-Status: ARBETE PÅGÅR 2026-12-24, roll tally på vertical/t10-tally. En första förhandsbild av fronterna är ritad. Inget är byggt.
+Status: ARBETE PÅGÅR 2026-12-24, roll tally på vertical/t10-tally. Förslaget är ritat i båda städerna och granskat en gång (`underlag/evidence/tally/granskning-cut-1.md`). Ingen Rust är skriven.
 
 # M7A · The Cut, resten av gatan
 
@@ -85,3 +85,24 @@ trianglar för 26 hus.
 3. Fronterna i spelet, med prov och leverans.
 4. Lastarmar, markiser och broar.
 5. Z 106 till 180.
+
+## Beslut efter första granskningen, 2026-12-24
+
+**Spelet i dag, räknat:** 13 av de 26 husen kragar redan ut runt om, med tak på den översta ringen. 91 av 101 fönster mot gatan
+hamnar bakom en front. Fyra balkonger (`f0011` två, `f0017`, `f0037`), en markis (`f0018`) och en skylt (`f0010`) sitter i vägen.
+Lastarmar, tvättlinor, katter, fåglar, lyktor och skorstenar träffar inget av husen på gatusidan.
+
+1. **Husen med front får inga egna utkragningar.** Då är taket det som formen räknar med, och aldrig högre än i dag.
+2. **En modul, `src/city/cut_fronts.rs`,** svarar på tre frågor: bär huset en front, vilken vägg är gatans, och vilka fönster är täckta.
+   Utkragningar, halmtak, skyltar, markiser, balkonger, fönster och regnkarta frågar den.
+3. **Marken är terräng och bank.** `cut_ground.json` saknade banken på 0,25 m i den klättrande staden. Provet i Rust mäter mot
+   stadens egna höjder och inte mot filen.
+4. **Broarna hålls 5,5 m över körbanan och 5,0 m över bankerna,** med en dörr i var ände och 1,9 m fritt över däcket. Båda
+   hamnar mellan hus med fyra våningar, Z −124 till −95. Går det inte blir det en bro.
+5. **Det som följer huset lyfts med huset, det som står vid marken lyfts med marken.** Portar och bodar blir egna stycken.
+6. **Grannars tak får inte gå genom varandra.** Varje sida får sitt eget utsprång.
+7. **Fönstren lyser på natten.** Frontens fönster skrivs i filen och byggs med stadens eget fönster, så att ljusen följer med.
+
+**I bilden, i den här ordningen:** ljusare stolpar (skuggan mäts en bit in från ändarna), mörk botten bakom bräder och bjälkar,
+utkragning på olika höjd med grova knän på de höga husen, breda hus som två smala, lastarmar mot himlen på båda sidor,
+grå markiser mitt över bodarna, och färre luckor och kryss.
