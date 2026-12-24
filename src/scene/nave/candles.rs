@@ -187,7 +187,7 @@ pub(in crate::scene) fn hang_lamp(
     commands.spawn((
         Name::new("Lamp"),
         PointLight {
-            color: Color::srgb(1.0, 0.70, 0.40),
+            color: Color::srgb(1.0, 0.76, 0.50),
             intensity: lamp.lumens,
             range: lamp.range,
             radius: 0.2,

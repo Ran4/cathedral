@@ -59,7 +59,8 @@ pub(super) fn pane(w: &Wall, at: Vec2, radius: f32, d: f32) -> Transform {
     }
 }
 
-/// The stone, from `d[0]` at the glass to its flat face at `d[1]`.
+/// The stone, from `d[0]` at the glass to its flat face at `d[1]`. If they are the same it is
+/// the face alone.
 pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
     let drawing = drawing();
     let points: Vec<Vec2> = drawing
@@ -69,6 +70,9 @@ pub(super) fn wheel(m: &mut Carving, w: &Wall, at: Vec2, radius: f32, d: Span) {
         .collect();
     for face in drawing.faces.chunks_exact(3) {
         m.flat(w, [points[face[0]], points[face[1]], points[face[2]]], d[1]);
+    }
+    if d[0] == d[1] {
+        return;
     }
     let mut start = 0;
     for &end in &drawing.outlines {

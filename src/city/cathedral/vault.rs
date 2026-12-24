@@ -86,7 +86,7 @@ pub(super) fn web(m: &mut Carving, a: &[Vec3], b: &[Vec3], eye: Vec3) {
     }
 }
 
-/// A round rib through a row of points.
+/// A round rib through a row of points. What of it lies against the vault is left out.
 pub(super) fn cord(m: &mut Carving, path: &[Vec3], r: f32) {
     const SIDES: usize = 6;
     let n = path.len();
@@ -105,6 +105,9 @@ pub(super) fn cord(m: &mut Carving, path: &[Vec3], r: f32) {
             let [s, t] = [k, k + 1].map(|k| Vec2::from_angle(TAU * k as f32 / SIDES as f32));
             let way = |over: Vec3, turn: Vec2| across * turn.x + over * turn.y;
             let normals = [way(p, s), way(p, t), way(q, t), way(q, s)];
+            if normals.iter().all(|n| n.y > 0.4) {
+                continue;
+            }
             let (u, v) = (k as f32 * r, (k + 1) as f32 * r);
             m.smooth(
                 [

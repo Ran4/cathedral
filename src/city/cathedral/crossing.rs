@@ -353,13 +353,30 @@ fn dome(b: &mut Works) {
                 framed(b, w, field, [28.6, 37.8], BASE, false);
             }
         }
-        let g = &mut b.fine;
-        let wide = [-BASE - 0.5, BASE + 0.5];
-        moulding(g, w, wide, [BASE_TOP - 1.6, BASE_TOP], BASE, 0.6, CORNICE);
+        // Between the roofs alone: behind them it would run through the vaults.
+        for side in [-1., 1.] {
+            let u = beside(0., side, [14.6, BASE + 0.5]);
+            let y = [BASE_TOP - 1.6, BASE_TOP];
+            moulding(&mut b.fine, w, u, y, BASE, 0.6, CORNICE);
+        }
     }
-    let flat = Wall::new(MIDDLE, Vec3::Z);
-    let wide = [-BASE, BASE];
-    shelf(&mut b.stone, &flat, wide, BASE_TOP, wide, 1.);
+    // Its flat top is seen only round the foot of the drum. The room within goes on up
+    // through the middle.
+    let turn = DRUM * (PI / 8.).tan();
+    let edge = DRUM - 0.1;
+    for out in [Vec3::Z, Vec3::X, Vec3::NEG_Z, Vec3::NEG_X] {
+        let w = &Wall::new(MIDDLE, out);
+        let m = &mut b.stone;
+        shelf(m, w, [-turn, turn], BASE_TOP, [edge, BASE], 1.);
+        let corner = [
+            vec2(BASE, BASE),
+            vec2(turn, BASE),
+            vec2(turn, edge),
+            vec2(edge, turn),
+            vec2(BASE, turn),
+        ];
+        m.face(corner.map(|p| w.at(p.x, BASE_TOP, p.y)), Vec3::Y, corner);
+    }
     for (x, z) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
         Pinnacle {
             half: 1.7,

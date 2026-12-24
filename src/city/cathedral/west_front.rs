@@ -942,7 +942,7 @@ impl Gable {
             let away = w.along * out.x + Vec3::Y * out.y;
             for i in 0..self.buds {
                 let p = foot.lerp(top, (i as f32 + 0.7) / (self.buds as f32 + 0.4));
-                let at = w.at(p.x, p.y, middle + 0.1) + away * 1.05 * t;
+                let at = w.at(p.x, p.y, middle + 0.1) + away * 0.7 * t;
                 bud(g, at, away, t * 1.25);
             }
         }
@@ -1161,7 +1161,7 @@ fn rose(b: &mut Works) {
     g.brush(WARM);
     for i in 0..48 {
         let way = Vec2::from_angle(TAU * (i as f32 + 0.5) / 48.);
-        let at = ROSE + way * (r + 1.42);
+        let at = ROSE + way * (r + 1.32);
         bud(g, w.at(at.x, at.y, FIELD + 0.02), way.extend(0.7), 0.24);
     }
     // A round arch on two long legs down to the gallery.

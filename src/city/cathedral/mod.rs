@@ -92,7 +92,11 @@ impl Stuff {
         Self {
             stone,
             glass: materials.add(window("textures/lanthorn_glass.ktx2")),
-            rose: materials.add(window("textures/lanthorn_rose.ktx2")),
+            // The small one in the gable lies in the full sun, which would bleach it.
+            rose: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.45, 0.45, 0.45),
+                ..window("textures/lanthorn_rose.ktx2")
+            }),
             slate: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.72, 0.75, 0.78),
                 base_color_texture: Some(picture("textures/lanthorn_slate.ktx2")),
@@ -200,7 +204,8 @@ pub(super) fn spawn(
         (works.stone, &stuff.stone, "Lanthorn masonry", true),
         (works.fine, &stuff.stone, "Lanthorn carving", true),
         (works.thin, &stuff.stone, "Lanthorn blind arches", false),
-        (works.glass, &stuff.glass, "Lanthorn painted glass", false),
+        // The glass keeps the sun out. What of its light comes in is laid by `scene.rs`.
+        (works.glass, &stuff.glass, "Lanthorn painted glass", true),
         (works.lead, &stuff.slate, "Lanthorn roofs", true),
         (works.wood, &city.timber, "Lanthorn doors and louvres", true),
         (works.soot, &stuff.soot, "Lanthorn soot", false),
@@ -222,7 +227,6 @@ pub(super) fn spawn(
             Mesh3d(disc.clone()),
             MeshMaterial3d(stuff.rose.clone()),
             pane.with_translation(pane.translation + lift),
-            NotShadowCaster,
         ));
     }
     commands.insert_resource(stuff);

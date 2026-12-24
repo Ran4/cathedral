@@ -20,10 +20,18 @@ fn batches(works: &Works) -> [(&'static str, &crate::city::MeshData); 7] {
 
 /// The first thing a look meets: which batch, and how far off.
 fn look(works: &Works, eye: Vec3, aim: Vec3) -> Option<(&'static str, f32)> {
-    let ray = Ray3d::new(eye, Dir3::new(aim - eye).unwrap());
-    batches(works)
-        .into_iter()
-        .filter_map(|(name, mesh)| {
+    meet(&batches(works), eye, aim - eye)
+}
+
+fn meet(
+    meshes: &[(&'static str, &crate::city::MeshData)],
+    eye: Vec3,
+    way: Vec3,
+) -> Option<(&'static str, f32)> {
+    let ray = Ray3d::new(eye, Dir3::new(way).unwrap());
+    meshes
+        .iter()
+        .filter_map(|&(name, mesh)| {
             let hit = ray_mesh_intersection(
                 ray,
                 &Affine3A::IDENTITY,
@@ -268,6 +276,73 @@ fn the_room_within_is_closed_and_leaves_the_procession_its_way() {
         cells().iter().filter(|&&p| world.contains_point(p)).count(),
         0
     );
+}
+
+/// From the floor and from under the vaults: looks that meet something of the outside of the
+/// church before the room. Through the west door and the round windows they may.
+fn intruders(
+    room: &inside::Room,
+    without: &[(&'static str, &crate::city::MeshData)],
+) -> Vec<(&'static str, Vec3)> {
+    const LOOKS: usize = 40;
+    let mut within = batches(&room.works).to_vec();
+    within.push(("floor", &room.floor.mesh));
+    let mut found = Vec::new();
+    for eye in [
+        vec3(0., 1.65, -23.),
+        vec3(0., 30., 12.),
+        vec3(0., 30., -44.),
+        vec3(30., 30., -23.),
+        vec3(-30., 30., -23.),
+        vec3(0., 50., -14.),
+        vec3(22., 1.65, 62.),
+    ] {
+        for i in 0..LOOKS {
+            // Up, for that is where the roofs are.
+            let y = 1. - (i as f32 + 0.5) / LOOKS as f32;
+            let (sin, cos) = (i as f32 * 2.399_963).sin_cos();
+            let way = vec3((1. - y * y).sqrt() * cos, y, (1. - y * y).sqrt() * sin);
+            let Some((name, far)) = meet(without, eye, way) else {
+                continue;
+            };
+            let at = eye + way * far;
+            let round_window = at.x.abs() > 66. || at.z > 77.;
+            let own = meet(&within, eye, way);
+            if !round_window && own.is_none_or(|(_, near)| far < near) {
+                found.push((name, at));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn nothing_of_the_outside_stands_in_the_room_and_the_dome_is_open_to_the_floor() {
+    let room = inside::cut();
+    let works = carved();
+    let without = batches(&works);
+    let mut all = batches(&room.works).to_vec();
+    all.push(("floor", &room.floor.mesh));
+    all.extend(without);
+    // Straight up from the crossing, and from twelve places round its middle, there is
+    // nothing before the dome or the wall of its drum.
+    let middle = vec3(0., 1.65, -23.);
+    let mut places = vec![middle];
+    places.extend((0..12).map(|i| {
+        let way = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.);
+        middle + vec3(way.x, 0., way.y) * if i % 2 == 0 { 6. } else { 11.5 }
+    }));
+    for eye in places {
+        let (name, far) = meet(&all, eye, Vec3::Y).unwrap();
+        assert!(far > 60., "{name} hangs {far} m over {eye}");
+    }
+    let found = intruders(&room, &without);
+    assert!(found.is_empty(), "{found:?}");
+    // The slab that once closed the crossing would be seen at once.
+    let mut slab = Carving::new(LIMESTONE_M);
+    let flat = carve::Wall::new(vec3(0., 0., -23.), Vec3::Z);
+    carve::shelf(&mut slab, &flat, [-24., 24.], 41., [-24., 24.], 1.);
+    assert!(intruders(&room, &[("slab", &slab.mesh)]).len() > 10);
 }
 
 #[test]

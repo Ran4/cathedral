@@ -65,7 +65,8 @@ fn west_block(b: &mut Works, side: f32) {
         (flank, stretch(side, BLOCK), 19.5, 8),
         (back, stretch(side, [HIGH_WALL - 0.3, B2[1]]), 27.5, 5),
     ] {
-        panel(&mut b.stone, &w, u, [17., BLOCK_TOP], 0., 1.6);
+        // Clear of the vaults of the aisle.
+        panel(&mut b.stone, &w, u, [17.3, BLOCK_TOP], 0., 1.6);
         let g = &mut b.fine;
         moulding(g, &w, u, [39., BLOCK_TOP], 0., 0.5, CORNICE);
         parapet(g, &w, u, [BLOCK_TOP, BLOCK_TOP + 1.35], 0.3, arches);
@@ -238,7 +239,8 @@ pub(super) fn flyer(b: &mut Works, w: &Wall, side: f32, ends: [Vec2; 2], half: f
 fn roofs(b: &mut Works, side: f32) {
     let lead = &mut b.lead;
     let (reach, rise) = (15.6, 15.6);
-    let nave = split([78.75, DRUM_Z - 2.], 22.);
+    // It ends within the walls of the drum, short of the dome over the crossing.
+    let nave = split([78.75, DRUM_Z + 2.], 22.);
     let choir = split([CHOIR[0], CHOIR[1]], 22.);
     for [z0, z1] in nave.into_iter().chain(choir) {
         sheet(

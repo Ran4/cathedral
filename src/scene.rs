@@ -13,6 +13,7 @@ use bevy::{
         Atmosphere, CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster,
         atmosphere::ScatteringMedium, light_consts::lux,
     },
+    math::Affine2,
     prelude::*,
 };
 
@@ -155,7 +156,10 @@ struct CathedralMeshes {
 struct CathedralMaterials {
     floor: Handle<StandardMaterial>,
     stone: Handle<StandardMaterial>,
+    /// For the unit boxes and cylinders of the small columns. Their pictures run from 0 to 1
+    /// whatever their size, and the stone would lie on them in miniature.
     pale_stone: Handle<StandardMaterial>,
+    shaft: Handle<StandardMaterial>,
     /// The flat ceilings over the aisles, hidden between their vaults and the roofs.
     dark_stone: Handle<StandardMaterial>,
     marble_light: Handle<StandardMaterial>,
@@ -164,6 +168,8 @@ struct CathedralMaterials {
     oak: Handle<StandardMaterial>,
     gold: Handle<StandardMaterial>,
     bronze: Handle<StandardMaterial>,
+    /// The pipes of the organ.
+    tin: Handle<StandardMaterial>,
     rose: Handle<StandardMaterial>,
     window: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
@@ -308,13 +314,21 @@ fn create_materials(
             &shade,
             StandardMaterial {
                 base_color: Color::linear_rgb(0.76, 0.71, 0.63),
+                uv_transform: Affine2::from_scale(Vec2::new(0.17, 0.1)),
+                ..limestone.clone()
+            },
+        )),
+        shaft: materials.add(indoors(
+            &shade,
+            StandardMaterial {
+                uv_transform: Affine2::from_scale(Vec2::new(0.33, 1.2)),
                 ..limestone.clone()
             },
         )),
         dark_stone: materials.add(plain(Color::srgb(0.19, 0.17, 0.16), 0.84)),
         marble_light: materials.add(plain(Color::srgb(0.70, 0.66, 0.59), 0.7)),
         marble_dark: materials.add(plain(Color::srgb(0.30, 0.25, 0.21), 0.62)),
-        wood: materials.add(plain(Color::srgb(0.30, 0.17, 0.09), 0.6)),
+        wood: materials.add(plain(Color::srgb(0.50, 0.34, 0.21), 0.7)),
         oak: materials.add(indoors(
             &shade,
             StandardMaterial {
@@ -331,6 +345,10 @@ fn create_materials(
         bronze: materials.add(StandardMaterial {
             metallic: 0.3,
             ..plain(Color::srgb(0.24, 0.15, 0.075), 0.55)
+        }),
+        tin: materials.add(StandardMaterial {
+            metallic: 0.3,
+            ..plain(Color::srgb(0.62, 0.59, 0.54), 0.45)
         }),
         rose: materials.add(glass("textures/lanthorn_rose.ktx2")),
         window: materials.add(glass("textures/lanthorn_glass.ktx2")),
@@ -612,36 +630,13 @@ fn build_apse_and_altar(
     for x in [-4.4, 4.4] {
         for z in [PREDELLA_CENTER_Z - 2.7, PREDELLA_CENTER_Z + 2.7] {
             spawn_compound_column(commands, mesh, material, Vec3::new(x, 1.1, z), 0.62, 10.0);
-            spawn_cylinder(
-                commands,
-                mesh,
-                &material.gold,
-                Vec3::new(x, 7.2, z),
-                0.72,
-                0.28,
-            );
         }
     }
 
-    // Altar table and luminous tabernacle.
-    spawn_box(
-        commands,
-        mesh,
-        &material.marble_light,
-        Vec3::new(0.0, 2.15, -76.1),
-        Vec3::new(7.2, 1.2, 2.3),
-        Quat::IDENTITY,
-    );
+    // The altar and the gilt tabernacle on it are carved with the canopy. The great candle
+    // stands on top.
     let tabernacle = Vec3::new(0.0, 3.35, -76.2);
     let size = Vec3::new(1.8, 1.65, 1.1);
-    spawn_box(
-        commands,
-        mesh,
-        &material.gold,
-        tabernacle,
-        size,
-        Quat::IDENTITY,
-    );
     nave::altar_candle(
         commands,
         mesh,
@@ -693,7 +688,7 @@ fn build_west_end(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
         spawn_cylinder(
             commands,
             mesh,
-            &material.bronze,
+            &material.tin,
             Vec3::new(i as f32 * 0.66, LOFT_Y + 0.9 + height * 0.5, 76.3),
             0.24,
             height,
@@ -877,29 +872,33 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
 }
 
 const DAY_COLOR: Color = Color::srgb(1.0, 0.95, 0.87);
-const CANDLE_COLOR: Color = Color::srgb(1.0, 0.70, 0.40);
+const CANDLE_COLOR: Color = Color::srgb(1.0, 0.76, 0.50);
 const DOME_SHAFT_LUMENS: f32 = 350_000_000.0;
 const ALTAR_SPOT_LUMENS: f32 = 25_000_000.0;
 
 /// Where the daylight of the windows gathers: under the vaults of the nave, the choir and
 /// the arms, in the dome, in the aisles and in the ambulatory. The camera is set for the
 /// open street, so a room of this size takes millions of lumens to be seen at all.
-const WINDOW_LIGHT: [(Vec3, f32, f32); 15] = [
-    (Vec3::new(0.0, 31.0, 62.0), 80.0e6, 46.0),
-    (Vec3::new(0.0, 31.0, 30.0), 80.0e6, 46.0),
-    (Vec3::new(0.0, 31.0, -1.0), 80.0e6, 46.0),
-    (Vec3::new(0.0, 50.0, -23.0), 150.0e6, 60.0),
-    (Vec3::new(0.0, 31.0, -62.0), 82.0e6, 46.0),
-    (Vec3::new(42.0, 30.0, -23.0), 82.0e6, 42.0),
-    (Vec3::new(-42.0, 30.0, -23.0), 82.0e6, 42.0),
-    (Vec3::new(28.7, 11.0, 48.0), 30.0e6, 27.0),
-    (Vec3::new(-28.7, 11.0, 48.0), 30.0e6, 27.0),
-    (Vec3::new(28.7, 11.0, 16.0), 30.0e6, 27.0),
-    (Vec3::new(-28.7, 11.0, 16.0), 30.0e6, 27.0),
-    (Vec3::new(28.7, 11.0, -62.0), 30.0e6, 27.0),
-    (Vec3::new(-28.7, 11.0, -62.0), 30.0e6, 27.0),
-    (Vec3::new(13.0, 10.0, -95.0), 12.0e6, 20.0),
-    (Vec3::new(-13.0, 10.0, -95.0), 12.0e6, 20.0),
+const WINDOW_LIGHT: [(Vec3, f32, f32); 19] = [
+    (Vec3::new(0.0, 31.0, 58.0), 90.0e6, 55.0),
+    (Vec3::new(0.0, 31.0, 29.0), 90.0e6, 55.0),
+    (Vec3::new(0.0, 31.0, 0.0), 90.0e6, 55.0),
+    (Vec3::new(0.0, 56.0, -23.0), 170.0e6, 80.0),
+    (Vec3::new(0.0, 31.0, -62.0), 95.0e6, 55.0),
+    (Vec3::new(34.0, 27.0, -23.0), 95.0e6, 58.0),
+    (Vec3::new(-34.0, 27.0, -23.0), 95.0e6, 58.0),
+    (Vec3::new(56.0, 13.0, -23.0), 40.0e6, 42.0),
+    (Vec3::new(-56.0, 13.0, -23.0), 40.0e6, 42.0),
+    (Vec3::new(28.7, 11.0, 62.0), 28.0e6, 38.0),
+    (Vec3::new(-28.7, 11.0, 62.0), 28.0e6, 38.0),
+    (Vec3::new(28.7, 11.0, 34.0), 28.0e6, 38.0),
+    (Vec3::new(-28.7, 11.0, 34.0), 28.0e6, 38.0),
+    (Vec3::new(28.7, 11.0, 6.0), 28.0e6, 38.0),
+    (Vec3::new(-28.7, 11.0, 6.0), 28.0e6, 38.0),
+    (Vec3::new(28.7, 11.0, -62.0), 34.0e6, 42.0),
+    (Vec3::new(-28.7, 11.0, -62.0), 34.0e6, 42.0),
+    (Vec3::new(13.0, 10.0, -95.0), 14.0e6, 26.0),
+    (Vec3::new(-13.0, 10.0, -95.0), 14.0e6, 26.0),
 ];
 
 /// A light that comes in through the windows: its lumens at noon.
@@ -997,7 +996,7 @@ fn spawn_compound_column(
     spawn_cylinder(
         commands,
         mesh,
-        &material.stone,
+        &material.shaft,
         foot + Vec3::Y * (1.32 * scale + shaft_height * 0.5),
         0.82 * scale,
         shaft_height,

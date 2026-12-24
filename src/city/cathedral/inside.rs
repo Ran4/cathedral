@@ -12,7 +12,7 @@ use super::{
     rose::{GREAT_ROSE, pane, wheel},
     uncut,
     vault::{arch, bay, circle, cord, height, leap, web},
-    west_front::{DOOR, FLOOR_END, Lancet, framed, tabernacle},
+    west_front::{DOOR, FLOOR_END, Lancet, framed},
 };
 use crate::{city::MeshData, materials::FLOOR_TEXTURE_SPAN_METERS};
 use bevy::{
@@ -69,8 +69,9 @@ const CHOIR_AISLE_LIGHTS: [f32; 4] = [-44.75, -56.25, -68., -80.];
 pub(crate) const CHAPELS: [f32; 5] = [60., 36., 12., -50., -74.];
 
 /// Gold leaf and blue paint, laid on the stone.
-const GILT: [f32; 3] = [1.9, 1.22, 0.4];
+const GILT: [f32; 3] = [1.75, 1.28, 0.58];
 const NIGHT: [f32; 3] = [0.20, 0.31, 0.78];
+const OXBLOOD: [f32; 3] = [0.72, 0.20, 0.13];
 
 /// The room, and the floor apart from it, for that has a picture of its own.
 pub(super) struct Room {
@@ -94,6 +95,7 @@ pub(super) fn cut() -> Room {
     west_wall(b);
     crossing_and_dome(b);
     apse(b);
+    high_altar(b);
     ciborium(b);
     wear(&mut works.stone.mesh);
     wear(&mut works.fine.mesh);
@@ -304,7 +306,7 @@ fn gallery(b: &mut Works, w: &Wall, u: Span, piers: &[f32]) {
     for run in ends.chunks_exact(2) {
         for cell in split([run[0], run[1]], 2.4) {
             let (c, s) = ((cell[0] + cell[1]) / 2., (cell[1] - cell[0]) / 2. - 0.28);
-            let shape = Arch::new(c, s, 22.8, s * 1.7).curve(0., 5);
+            let shape = Arch::new(c, s, 22.8, s * 1.7).curve(0., 4);
             let g = &mut b.fine;
             pierced(g, w, [cell, [TOP, SPRING]], 0., &below(&shape, 18.7));
             let inner = [c - s, c + s];
@@ -317,7 +319,8 @@ fn gallery(b: &mut Works, w: &Wall, u: Span, piers: &[f32]) {
             );
             shelf(g, w, inner, 18.7, [-0.8, 0.], 1.);
             g.brush(SHADE);
-            panel(g, w, inner, [18.7, 22.8 + s * 1.7], -0.8, 3.);
+            let back = [c - s - 0.05, c + s + 0.05];
+            panel(g, w, back, [18.6, 22.9 + s * 1.7], -0.8, 3.);
             g.brush(WARM);
             block(g, w, inner, [19.6, 19.78], [-0.34, -0.16]);
             for x in split(inner, 0.62).iter().skip(1) {
@@ -482,21 +485,21 @@ fn aisles(b: &mut Works, side: f32) {
     let west = &Wall::new(Vec3::Z * WEST, Vec3::NEG_Z);
     for cell in cells {
         let u = [-cell[1], -cell[0]];
-        panel(&mut b.fine, west, u, [0., TOP], 0., 1.8);
-        framed(b, west, [u[0] + 1.4, u[1] - 1.4], [1.2, 15.2], 0., true);
+        let c = (u[0] + u[1]) / 2.;
+        let seed = (c.abs() + side + 1.) as usize;
+        painted_bay(b, west, u, c, 2.6, seed);
+        for s in [-1., 1.] {
+            framed(b, west, beside(c, s, [3.4, 6.2]), [4.9, 11.4], 0., true);
+        }
     }
     let east = &Wall::new(Vec3::Z * APSE, Vec3::Z);
-    let foot = beside(0., side, [22.4, WALL]);
-    panel(&mut b.fine, east, foot, [0., TOP], 0., 1.8);
-    for cell in split([foot[0] + 0.6, foot[1] - 0.6], 6.5) {
-        framed(
-            b,
-            east,
-            [cell[0] + 0.3, cell[1] - 0.3],
-            [1.2, 12.6],
-            0.,
-            true,
-        );
+    let cells = [[22.4, 29.35], [29.35, 36.], [36., WALL]];
+    // The first is slender: the outer wall of the ambulatory runs close behind it.
+    let bays = [(26.4, 1.9), (32.7, 2.25), (39.3, 2.25)];
+    for (i, (cell, (c, half))) in cells.into_iter().zip(bays).enumerate() {
+        let u = beside(0., side, cell);
+        let seed = 2 * i + usize::from(side > 0.);
+        painted_bay(b, east, u, side * c, half, seed);
     }
     // Over the way into the ambulatory the wall follows its vault.
     let way = walk_way(side * PI / 2. - PI / 2.);
@@ -508,6 +511,67 @@ fn aisles(b: &mut Works, side: f32) {
     let field = [beside(0., side, [NAVE + THICK, 22.4]), [0., TOP]];
     pierced(&mut b.fine, east, field, 0., &hole);
     cord(&mut b.fine, &line, 0.26);
+}
+
+/// A tall blind window with painted ground and gold stars behind its tracery, a saint on a
+/// bracket before it and small arches at the foot of the wall.
+fn painted_bay(b: &mut Works, w: &Wall, u: Span, c: f32, half: f32, seed: usize) {
+    const DEEP_IN: f32 = 0.6;
+    let light = Light {
+        c,
+        half,
+        sill: 5.,
+        spring: 10.,
+        rise: half * 1.65,
+        deep: DEEP_IN,
+        open: false,
+    };
+    light.cut(b, w, [u, [0., TOP]]);
+    let g = &mut b.fine;
+    let shape = Arch::new(c, half, light.spring, light.rise).curve(0., 7);
+    g.brush(if seed % 2 == 0 { OXBLOOD } else { NIGHT });
+    fill(g, w, &shape, light.sill, 0.03 - DEEP_IN);
+    g.brush(GILT);
+    for (row, y) in split([light.sill, light.spring + 1.2], 0.95)
+        .iter()
+        .enumerate()
+    {
+        for x in split([c - half, c + half], 0.75).iter().skip(row % 2) {
+            let u = (x[0] + if row % 2 == 0 { x[1] } else { x[0] }) / 2.;
+            let size = 0.13 + ((row * 3 + seed) % 4) as f32 * 0.02;
+            star(
+                g,
+                w.at(u, y[1] - 0.4, 0.06 - DEEP_IN),
+                w.along,
+                w.up,
+                w.out,
+                size,
+            );
+        }
+    }
+    g.brush(WARM);
+    let bracket = [
+        [0.08, -1.],
+        [0.3, -0.6],
+        [0.36, -0.3],
+        [0.62, -0.08],
+        [0.62, 0.3],
+        [0., 0.3],
+    ];
+    lathe(g, w.at(c, light.sill, 0.1), &bracket, 10);
+    saint(g, w, vec2(c, light.sill + 0.3), 0.1, 3.3, seed);
+    moulding(g, w, u, [0., 0.5], 0., 0.25, STRING);
+    moulding(g, w, u, [4.1, 4.45], 0., 0.2, STRING);
+    for cell in split([u[0] + 0.3, u[1] - 0.3], 2.1) {
+        framed(
+            b,
+            w,
+            [cell[0] + 0.12, cell[1] - 0.12],
+            [0.6, 3.9],
+            0.,
+            false,
+        );
+    }
 }
 
 /// One arm of the transept.
@@ -526,7 +590,7 @@ fn arm(b: &mut Works, side: f32) {
         moulding(&mut b.fine, w, shut, [4.1, 4.45], 0., 0.2, STRING);
         let piers = ribs.map(|x| turn * x);
         for c in piers {
-            respond(b, w, c, TOP + 0.5);
+            respond(b, w, c, TOP);
         }
         let u = beside(0., turn, [SQUARE, ARM_END]);
         gallery(b, w, u, &piers);
@@ -580,7 +644,8 @@ fn eye(b: &mut Works, w: &Wall, field: [Span; 2], at: Vec2, r: f32, deep: f32) {
     let rim = ring(at, r + splay, 40);
     hoop(g, w, &rim, &roll(0., 0.4, -0.02, 0.3));
     hoop(g, w, &ring(at, r, 40), &roll(-0.12, 0.26, 0.1 - deep, 0.2));
-    wheel(g, w, at, r - 0.02, [-deep, 0.22 - deep]);
+    // High up and far off: the flat of the stone is enough.
+    wheel(g, w, at, r - 0.02, [0.12 - deep; 2]);
 }
 
 /// The wall behind the west front, with the great door and the Great Rose.
@@ -641,9 +706,10 @@ fn crossing_and_dome(b: &mut Works) {
         for out in [Vec3::Z, Vec3::X, Vec3::NEG_Z, Vec3::NEG_X] {
             let w = &Wall::new(at, out);
             let m = &mut b.stone;
-            panel(m, w, [-2.1, 2.1], [0., SPRING + 0.6], 2.1, 1.8);
-            panel(m, w, [-2.5, 2.5], [0., 0.9], 2.5, 1.7);
-            shelf(m, w, [-2.5, 2.5], 0.9, [2.1, 2.5], 1.);
+            // A little wider than its solid, to hide the ends of the ceilings over the aisles.
+            panel(m, w, [-2.25, 2.25], [0., SPRING + 0.6], 2.25, 1.8);
+            panel(m, w, [-2.65, 2.65], [0., 0.9], 2.65, 1.7);
+            shelf(m, w, [-2.65, 2.65], 0.9, [2.25, 2.65], 1.);
             for (u, r) in [
                 (-1.55, 0.24),
                 (-0.8, 0.18),
@@ -651,10 +717,18 @@ fn crossing_and_dome(b: &mut Works) {
                 (0.8, 0.18),
                 (1.55, 0.24),
             ] {
-                colonnette(m, w.at(u, 0., 2.12), r, [0.9, SPRING - 0.3], 8);
+                colonnette(m, w.at(u, 0., 2.27), r, [0.9, SPRING - 0.3], 8);
             }
             let g = &mut b.fine;
-            moulding(g, w, [-2.2, 2.2], [SPRING - 0.5, SPRING], 2.1, 0.5, CORNICE);
+            moulding(
+                g,
+                w,
+                [-2.35, 2.35],
+                [SPRING - 0.5, SPRING],
+                2.25,
+                0.5,
+                CORNICE,
+            );
         }
     }
     // Over the arches the wall goes up to four round lines, the feet of the pendentives.
@@ -766,7 +840,21 @@ fn crossing_and_dome(b: &mut Works) {
     g.brush(WARM);
 }
 
-/// Gold stars of eight points on one side of the dome, between two ribs.
+/// A star of eight points.
+fn star(g: &mut Carving, at: Vec3, side: Vec3, up: Vec3, normal: Vec3, size: f32) {
+    for turn in 0..4 {
+        let (sin, cos) = (PI * turn as f32 / 4.).sin_cos();
+        let long = (side * cos + up * sin) * size * if turn % 2 == 0 { 1.7 } else { 1. };
+        let thin = (up * cos - side * sin) * size * 0.24;
+        g.face(
+            [at - long, at - thin, at + long, at + thin],
+            normal,
+            [Vec2::ZERO; 4],
+        );
+    }
+}
+
+/// Gold stars on one side of the dome, between two ribs.
 fn stars(g: &mut Carving, a: &[Vec3], b: &[Vec3], seed: usize) {
     for i in 1..a.len() - 1 {
         let n = if i < 4 { 3 } else { 2 };
@@ -781,17 +869,7 @@ fn stars(g: &mut Carving, a: &[Vec3], b: &[Vec3], seed: usize) {
             let normal = side.cross(up);
             let normal = if normal.y > 0. { -normal } else { normal };
             let size = 0.42 + (odd % 4) as f32 * 0.09;
-            for turn in 0..4 {
-                let (sin, cos) = (PI * turn as f32 / 4.).sin_cos();
-                let long = (side * cos + up * sin) * size * if turn % 2 == 0 { 1.7 } else { 1. };
-                let thin = (up * cos - side * sin) * size * 0.24;
-                let at = at + normal * 0.07;
-                g.face(
-                    [at - long, at - thin, at + long, at + thin],
-                    normal,
-                    [Vec2::ZERO; 4],
-                );
-            }
+            star(g, at + normal * 0.07, side, up, normal, size);
         }
     }
 }
@@ -924,18 +1002,40 @@ fn chapel(b: &mut Works, side: f32, z: f32) {
     let rear = &Wall::new(w.at(0., 0., table[0]), -w.out);
     panel(m, rear, [-u - 2.6, -u + 2.6], [0.98, 1.14], 0., 6.);
     m.brush(WARM);
-    footed(m, w, [u - 1.5, u + 1.5], [0., 2.2], [0., 0.5]);
-    moulding(
-        &mut b.fine,
-        w,
-        [u - 1.6, u + 1.6],
-        [2.1, 2.4],
-        0.4,
-        0.3,
-        CORNICE,
-    );
+    footed(m, w, [u - 1.7, u + 1.7], [0., 2.2], [0., 0.62]);
     let seed = (z.abs() + side + 1.) as usize;
-    tabernacle(b, w, vec2(u, 2.45), 0.1, seed, 2.3);
+    // Three painted niches under gables: a tall one for the saint, a low one on either side.
+    let ground = if seed % 2 == 0 { NIGHT } else { OXBLOOD };
+    for (c, half, spring) in [(0., 0.72, 4.7), (-1.15, 0.36, 3.9), (1.15, 0.36, 3.9)] {
+        let c = u + c;
+        let rise = half * 1.6;
+        let edge = half + 0.1;
+        let top = spring + rise + 0.25;
+        let shape = Arch::new(c, half, spring, rise).curve(0., 6);
+        let g = &mut b.fine;
+        let field = [[c - edge, c + edge], [2.2, top]];
+        pierced(g, w, field, 0.55, &below(&shape, 2.4));
+        for (x, s) in [(c - edge, -1.), (c + edge, 1.)] {
+            cheek(g, w, x, [2.2, top], [0., 0.55], s);
+        }
+        sweep(
+            g,
+            w,
+            &stilted(&shape, 2.4),
+            &[vec2(0., 0.08), vec2(0., 0.55)],
+        );
+        shelf(g, w, [c - half, c + half], 2.4, [0.08, 0.55], 1.);
+        g.brush(ground);
+        fill(g, w, &shape, 2.4, 0.08);
+        g.brush(GILT);
+        gablet(g, w, c, edge, [top, top + half * 2.6], 0.2, 0.35);
+        sweep(g, w, &shape, &roll(0.02, 0.12, 0.53, 0.1));
+        for y in [3., 3.6, 4.2] {
+            star(g, w.at(c, y, 0.1), w.along, w.up, w.out, 0.09);
+        }
+        g.brush(WARM);
+    }
+    saint(&mut b.fine, w, vec2(u, 2.42), 0.36, 2.3, seed);
 }
 
 /// One leaf of the great door, folded back along the wall of the nave.
@@ -945,7 +1045,7 @@ fn door_leaf(b: &mut Works, side: f32) {
         let w = &Wall::new(Vec3::ZERO, Vec3::X * face);
         let u = beside(0., -face, [71.6, 77.3]);
         for (i, board) in split(u, 0.52).into_iter().enumerate() {
-            let shade = 0.62 + ((i * 7) % 5) as f32 * 0.05;
+            let shade = 1.25 + ((i * 7) % 5) as f32 * 0.09;
             b.wood.brush([shade * 1.1, shade * 0.86, shade * 0.62]);
             let lift = if i % 2 == 0 { 0. } else { 0.02 };
             footed(&mut b.wood, w, board, [0.04, TALL], [d - 0.15, d + lift]);
@@ -955,6 +1055,69 @@ fn door_leaf(b: &mut Works, side: f32) {
             block(&mut b.wood, w, u, [y - 0.11, y + 0.11], [d, d + 0.06]);
         }
     }
+}
+
+/// Four sides and the top of a block that stands free.
+fn chest(m: &mut Carving, low: Vec3, high: Vec3) {
+    let middle = (low + high) / 2.;
+    let half = (high - low) / 2.;
+    for out in [Vec3::Z, Vec3::X, Vec3::NEG_Z, Vec3::NEG_X] {
+        let w = &Wall::new(middle.with_y(0.), out);
+        let (wide, deep) = if out.x == 0. {
+            (half.x, half.z)
+        } else {
+            (half.z, half.x)
+        };
+        panel(m, w, [-wide, wide], [low.y, high.y], deep, 1.6);
+        if out == Vec3::Z {
+            shelf(m, w, [-wide, wide], high.y, [-deep, deep], 1.);
+        }
+    }
+}
+
+/// The high altar before the steps: a red front under gilt arches, a table of pale stone and
+/// the gilt house of the sacrament, which carries the great candle: `scene.rs`.
+fn high_altar(b: &mut Works) {
+    let m = &mut b.stone;
+    m.brush(OXBLOOD);
+    chest(m, vec3(-3.2, 0., -76.95), vec3(3.2, 2.5, -75.25));
+    m.brush(PALE);
+    chest(m, vec3(-3.45, 0., -77.1), vec3(3.45, 0.22, -75.05));
+    chest(m, vec3(-3.6, 2.45, -77.25), vec3(3.6, 2.75, -74.95));
+    shelf(
+        m,
+        &Wall::new(Vec3::ZERO, Vec3::Z),
+        [-3.6, 3.6],
+        2.45,
+        [-77.25, -74.95],
+        -1.,
+    );
+    m.brush(GILT);
+    chest(m, vec3(-0.8, 2.75, -76.7), vec3(0.8, 4., -75.7));
+    chest(m, vec3(-0.92, 4., -76.82), vec3(0.92, 4.175, -75.58));
+    m.brush(WARM);
+    b.fine.brush(GILT);
+    b.thin.brush(GILT);
+    let front = &Wall::new(Vec3::Z * -75.25, Vec3::Z);
+    for cell in split([-3.1, 3.1], 1.05) {
+        framed(
+            b,
+            front,
+            [cell[0] + 0.06, cell[1] - 0.06],
+            [0.3, 2.4],
+            0.,
+            false,
+        );
+    }
+    let face = &Wall::new(Vec3::Z * -75.7, Vec3::Z);
+    framed(b, face, [-0.42, 0.42], [2.8, 3.95], 0., false);
+    let g = &mut b.fine;
+    for x in [-0.62, 0.62] {
+        colonnette(g, face.at(x, 0., 0.05), 0.07, [2.75, 4.], 6);
+        gablet(g, face, x, 0.2, [4.175, 4.7], -0.12, 0.2);
+    }
+    b.fine.brush(WARM);
+    b.thin.brush(WARM);
 }
 
 /// A gilded canopy of stone over the high altar, on the four columns that stand there.
@@ -1100,8 +1263,7 @@ pub(crate) enum Surface {
 /// A name, the mesh, what it is made of and whether it casts shadows.
 pub(crate) type Batch = (&'static str, Mesh, Surface, bool);
 
-/// The room, ready to be set up by `scene.rs`, and the corners of its low glass. That
-/// casts shadows, or the sun would pour in white through every window.
+/// The room, ready to be set up by `scene.rs`, and the corners of its low glass.
 pub(crate) fn batches() -> (Vec<Batch>, Vec<(Vec3, Vec2, Vec3)>) {
     let Room { works, floor } = cut();
     let glass = low_glass(&works.glass.mesh);
@@ -1112,7 +1274,12 @@ pub(crate) fn batches() -> (Vec<Batch>, Vec<(Vec3, Vec2, Vec3)>) {
         batch("Lanthorn piers", works.stone, Surface::Stone, true),
         batch("Lanthorn vaults", works.fine, Surface::Stone, false),
         batch("Lanthorn wall arches", works.thin, Surface::Stone, false),
-        batch("Lanthorn windows within", works.glass, Surface::Glass, true),
+        batch(
+            "Lanthorn windows within",
+            works.glass,
+            Surface::Glass,
+            false,
+        ),
         batch("Lanthorn great door", works.wood, Surface::Oak, true),
         batch("Lanthorn floor", floor, Surface::Floor, false),
     ];
@@ -1172,6 +1339,8 @@ pub(crate) fn solids() -> Vec<[Vec3; 2]> {
         for z in [-7.45, -38.55] {
             post(side * 28.87, z, vec2(1.1, 0.7), TOP);
         }
+        // Half of the high altar.
+        post(side * 1.8, -76.1, vec2(1.8, 1.15), 2.75);
         // From the last pier of the nave to the west wall, and beside the ambulatory.
         post(side * (NAVE + THICK / 2.), 76.9, vec2(THICK / 2., 0.6), TOP);
         post(
