@@ -5,7 +5,7 @@
 use super::*;
 use crate::city::{
     CollisionWorld, add_extruded_walls, add_jettied_walls, build_city, building_verticals,
-    built_terraces, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
+    built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
     reactive_materials,
 };
 use crate::materials::WindowGlassMaterial;
@@ -400,7 +400,8 @@ fn laid() -> (App, [Entity; 4], CityMaterials) {
     let city = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
         let server = world.resource::<AssetServer>();
         let city = create_materials(server, &mut materials, &mut Assets::default());
-        world.insert_resource(reactive_materials(&city, &materials));
+        let masonry = coswald::Stuff::new(server, &mut materials);
+        world.insert_resource(reactive_materials(&city, &masonry, &materials));
         city
     });
     world.insert_resource(Sources::of(&city));

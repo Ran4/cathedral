@@ -1,7 +1,7 @@
 //! The bodies of the town in their clothes (`features/figurerna.md` F2 and F3).
 //!
-//! `scripts/figures/build_bodies.py` models seven classes of dress for women and men, in three
-//! details, and packs them into `assets/figures/bodies.bin`. One skinned mesh per person hangs on
+//! `scripts/figures/build_bodies.py` models seven classes of dress for women and men, grown, under
+//! twelve and stout, in three details, and packs them into `assets/figures/bodies.bin`. One skinned mesh per person hangs on
 //! the joints of [`BodyRig`], which are the entities the limbs used to be: everything that poses a
 //! figure still turns the same transforms. A person's own colours are a number, read by
 //! `shaders/clothes.wgsl`, so the whole town shares fourteen materials.
@@ -11,7 +11,7 @@ use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
     mesh::{
-        MeshTag,
+        morph::MeshMorphWeights,
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -22,12 +22,18 @@ use std::sync::LazyLock;
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
 const MAGIC: &[u8] = b"BODIES\x01\0";
-/// Two builds of seven classes in three details, then the two hands in two.
+/// Two builds of seven classes in three details, for each of the three shapes. Then the two hands
+/// in two details.
 const BODIES: usize = 7 * 2 * 3;
-const BLOCKS: usize = BODIES + 4;
+const SHAPES: usize = 3;
+const BLOCKS: usize = SHAPES * BODIES + 4;
+/// The sitters with the broadest faces. They have bodies to match.
+const BROAD: [usize; 3] = [7, 14, 18];
 const METRES: f32 = 1e-3 / 30.0;
 /// How far out from the body the arms were modelled.
 const RAISED: f32 = 0.55;
+/// The region of a vertex, its low three bits, when its colour is as painted.
+const PLAIN: u8 = 0;
 
 /// A body shows its folds and its shoes out to here, and its shape out to there.
 const NEAR_M: f32 = 14.0;
@@ -67,6 +73,45 @@ pub(super) enum Tailoring {
     Seated,
     /// Sits too, and has a peg below the right knee.
     Peg,
+    /// Under twelve: no waist, and the coat to the knee.
+    Child,
+    /// Round before and broad behind.
+    Stout,
+}
+
+impl Tailoring {
+    const ALL: [Self; 5] = [
+        Self::Plain,
+        Self::Seated,
+        Self::Peg,
+        Self::Child,
+        Self::Stout,
+    ];
+
+    /// The cut for somebody on their feet.
+    pub(super) fn of(look: &AppearanceSnapshot) -> Self {
+        if matches!(look.face_age, FaceAge::SmallChild | FaceAge::Child) {
+            Self::Child
+        } else if is_stout(look) {
+            Self::Stout
+        } else {
+            Self::Plain
+        }
+    }
+
+    /// Which of the modelled shapes it is cut from.
+    fn shape(self) -> usize {
+        match self {
+            Self::Plain | Self::Seated | Self::Peg => 0,
+            Self::Child => 1,
+            Self::Stout => 2,
+        }
+    }
+}
+
+/// Whoever has a broad face is broad all over.
+pub(super) fn is_stout(look: &AppearanceSnapshot) -> bool {
+    BROAD.contains(&face_index(look))
 }
 
 /// Which of the bodies a person has.
@@ -79,7 +124,7 @@ pub(crate) struct BodyForm {
 }
 
 impl BodyForm {
-    pub(super) fn of(appearance: &AppearanceSnapshot, tailoring: Tailoring) -> Self {
+    fn of(appearance: &AppearanceSnapshot, tailoring: Tailoring) -> Self {
         Self {
             class: class_index(appearance.outfit),
             male: appearance.build == Build::Male,
@@ -89,7 +134,18 @@ impl BodyForm {
     }
 
     fn block(self) -> usize {
-        (self.class * 2 + usize::from(self.male)) * 3 + self.detail as usize
+        self.tailoring.shape() * BODIES
+            + (self.class * 2 + usize::from(self.male)) * 3
+            + self.detail as usize
+    }
+}
+
+/// Whose skirts reach the shins. They take shorter steps.
+pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
+    match appearance.outfit {
+        OutfitClass::Cleric | OutfitClass::Notable => true,
+        OutfitClass::Watch => false,
+        _ => appearance.build == Build::Female,
     }
 }
 
@@ -97,38 +153,40 @@ impl BodyForm {
 // Dyes
 // ---------------------------------------------------------------------------
 
-/// Cloth in the colours of madder, woad, weld, walnut and undyed wool. The first of a pair is the
-/// tunic or bodice, the second the hose, the skirt or the cape.
+/// Cloth in the colours of madder, woad, weld, walnut and undyed wool, all of it worn and washed.
+/// The sun and the tone curve of the game draw colours out, so these are greyer than they look.
+/// The first of a pair is the tunic or bodice, the second the hose, the skirt or the cape.
 type Dye = [u8; 3];
 const COATS: [[Dye; 8]; 7] = [
     // Cleric
-    [[54, 49, 46], [66, 58, 50], [46, 47, 52], [78, 70, 60], [58, 44, 38], [50, 52, 48], [70, 62, 58], [42, 40, 40]],
+    [[52, 49, 48], [63, 59, 54], [47, 47, 50], [75, 71, 65], [54, 45, 42], [50, 52, 49], [68, 63, 60], [41, 40, 40]],
     // Merchant
-    [[104, 60, 48], [70, 82, 94], [112, 88, 50], [84, 92, 66], [92, 52, 56], [62, 78, 80], [118, 94, 70], [80, 64, 78]],
+    [[91, 65, 58], [74, 81, 88], [104, 89, 66], [85, 90, 74], [81, 57, 59], [67, 76, 77], [110, 96, 81], [76, 67, 75]],
     // Craftsman
-    [[96, 84, 60], [80, 86, 74], [104, 78, 56], [74, 80, 88], [112, 98, 74], [90, 70, 58], [70, 76, 66], [100, 90, 80]],
+    [[92, 84, 70], [81, 85, 78], [96, 80, 67], [76, 80, 84], [107, 99, 84], [84, 72, 65], [71, 75, 69], [97, 91, 85]],
     // Laborer
-    [[102, 86, 64], [88, 84, 74], [112, 96, 72], [82, 78, 66], [94, 76, 58], [78, 84, 84], [118, 104, 84], [86, 72, 60]],
+    [[97, 87, 74], [86, 84, 78], [106, 97, 82], [80, 78, 71], [88, 77, 67], [80, 83, 83], [113, 105, 93], [82, 73, 66]],
     // Watch
-    [[82, 88, 100], [76, 82, 92], [90, 94, 104], [84, 86, 90], [78, 86, 102], [88, 90, 96], [74, 80, 94], [92, 92, 98]],
+    [[84, 88, 95], [78, 82, 88], [92, 94, 100], [85, 86, 88], [81, 86, 95], [89, 90, 94], [76, 80, 88], [92, 92, 96]],
     // Notable
-    [[90, 48, 48], [48, 58, 78], [74, 52, 66], [56, 70, 60], [104, 74, 44], [60, 44, 50], [44, 64, 74], [84, 60, 48]],
+    [[78, 53, 53], [52, 58, 70], [68, 55, 64], [59, 68, 62], [94, 76, 58], [56, 46, 50], [50, 62, 68], [77, 62, 55]],
     // Poor
-    [[92, 82, 68], [80, 74, 66], [100, 88, 70], [74, 70, 60], [86, 74, 62], [96, 90, 82], [70, 64, 56], [88, 80, 72]],
+    [[89, 83, 74], [78, 74, 70], [96, 89, 78], [72, 70, 64], [82, 75, 68], [94, 90, 86], [68, 64, 60], [85, 81, 76]],
 ];
 const LEGS: [[Dye; 4]; 7] = [
-    [[84, 74, 62], [70, 66, 60], [92, 84, 72], [62, 58, 56]],
-    [[68, 78, 90], [74, 66, 56], [58, 64, 62], [96, 74, 58]],
-    [[72, 68, 62], [62, 70, 78], [84, 74, 60], [58, 56, 54]],
-    [[84, 86, 84], [74, 68, 60], [66, 72, 80], [92, 82, 66]],
-    [[66, 60, 54], [58, 60, 64], [72, 66, 58], [54, 52, 52]],
-    [[52, 54, 64], [66, 48, 48], [48, 50, 48], [74, 64, 54]],
-    [[74, 66, 56], [66, 64, 58], [82, 74, 62], [60, 56, 52]],
+    [[81, 75, 67], [69, 66, 63], [89, 84, 77], [61, 58, 57]],
+    [[71, 77, 85], [71, 67, 61], [60, 63, 62], [89, 76, 66]],
+    [[71, 68, 65], [65, 69, 74], [81, 75, 66], [57, 56, 55]],
+    [[84, 86, 84], [72, 68, 64], [68, 72, 76], [88, 82, 73]],
+    [[64, 60, 57], [59, 60, 62], [70, 66, 62], [53, 52, 52]],
+    [[53, 54, 60], [61, 50, 50], [48, 50, 48], [71, 65, 59]],
+    [[71, 67, 61], [65, 64, 60], [79, 74, 67], [59, 56, 54]],
 ];
-/// The three majors keep the colours they have always worn.
-const SVEN: Dye = [60, 80, 98];
-const CONNY: Dye = [54, 104, 116];
-const ILSE: Dye = [122, 66, 52];
+/// The three majors keep the colours they have always worn, washed as everybody else's: known
+/// across a square, but no brighter than cloth gets.
+const SVEN: Dye = [69, 80, 90];
+const CONNY: Dye = [72, 91, 95];
+const ILSE: Dye = [102, 73, 65];
 
 const COLOURS: usize = 128;
 const FIRST_LEGS: usize = 7 * 8;
@@ -258,8 +316,13 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
         })
         .collect();
     let mut triangles = corners(&PACK[at + 8 + count * STRIDE..][..indices * 2]);
-    if form.tailoring != Tailoring::Plain {
-        vertices.iter_mut().for_each(sit);
+    if matches!(form.tailoring, Tailoring::Seated | Tailoring::Peg) {
+        let hem = vertices
+            .iter()
+            .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
+            .map(|v| v.at.y)
+            .fold(f32::MAX, f32::min);
+        vertices.iter_mut().for_each(|v| sit(v, hem));
     }
     if form.tailoring == Tailoring::Peg {
         triangles = triangles
@@ -272,20 +335,26 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
     (vertices, triangles)
 }
 
-/// Lay the cloth below the belt on the legs, as `seat` in clothes.py does.
-fn sit(v: &mut Vertex) {
+/// Lay the cloth below the belt on the legs, as `seat` in clothes.py does. An apron lies on the
+/// skirt, and on the thighs where that ends.
+fn sit(v: &mut Vertex, hem: f32) {
     const BELT: f32 = 0.045;
-    const PLAIN: u8 = 0;
     if v.piece() != Piece::Skirt {
         return;
     }
     let y = v.at.y;
-    let deep = if v.kind & 7 == PLAIN { 0.116 } else { 0.106 };
+    let over = v.kind & 7 == PLAIN && y > hem + 0.020;
+    let deep = if over { 0.102 } else { 0.088 };
+    // Over the outside of the thighs it falls away as they do; between them it spans.
+    let out = ((v.at.x.abs() - HIP_X) / 0.085).clamp(0.0, 1.0);
+    let deep = deep * (1.0 - 0.93 * out * out).sqrt();
     // Pressed flat, but in order: what lay outside stays outside.
-    let press = |v: f32, edge: f32| v.signum() * (v.abs().min(edge) + 0.3 * (v.abs() - edge).max(0.0));
+    let press = |v: f32, edge: f32, give: f32| {
+        v.signum() * (v.abs().min(edge) + give * (v.abs() - edge).max(0.0))
+    };
     let down = 1.0 - smoothstep(BELT - 0.120, BELT, y);
-    v.at.z += (press(v.at.z, deep) - v.at.z) * down;
-    v.at.x += (press(v.at.x, 0.180) - v.at.x) * down;
+    v.at.z += (press(v.at.z, deep, 0.12) - v.at.z) * down;
+    v.at.x += (press(v.at.x, 0.180, 0.3) - v.at.x) * down;
     let cloth = 1.0 - smoothstep(BELT - 0.090, BELT - 0.005, y);
     // The wearer's left is at -X.
     let left = 1.0 - smoothstep(-0.095, 0.095, v.at.x);
@@ -417,10 +486,28 @@ fn dress_mesh(form: BodyForm) -> Mesh {
         )
 }
 
+/// Lay a plain cuff in the cloth of the coat: its own picture coordinates run round and along
+/// it, and the sleeve's part of the picture is no larger than this.
+pub(super) fn in_sleeve_cloth(mesh: &mut Mesh) {
+    // `BOXES["sleeve"]` in clothes.py, a little inside its edges, over 1024.
+    const CORNER: Vec2 = Vec2::new(640.0, 560.0);
+    const SIZE: Vec2 = Vec2::new(200.0, 120.0);
+    let Some(VertexAttributeValues::Float32x2(uvs)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!("a cuff without picture coordinates")
+    };
+    let wide = uvs.iter().map(|uv| Vec2::from(*uv)).fold(Vec2::splat(1e-3), Vec2::max);
+    for uv in uvs.iter_mut() {
+        *uv = ((CORNER + Vec2::from(*uv) / wide * SIZE) / 1024.0).to_array();
+    }
+    let dyed = vec![[1.0_f32, 0.0]; mesh.count_vertices()];
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, dyed);
+}
+
 /// A hand at rest, with its fingers, and the shade between them as vertex colours.
 pub(super) fn hand_mesh(side: BodySide, far: bool) -> Mesh {
     const STRIDE: usize = 14;
-    let at = at_block(BODIES + usize::from(far) * 2 + usize::from(side == BodySide::Right));
+    let at = at_block(SHAPES * BODIES + usize::from(far) * 2 + usize::from(side == BodySide::Right));
     let (count, indices) = (word(at), word(at + 4));
     let points = &PACK[at + 8..][..count * STRIDE];
     let each = points.chunks_exact(STRIDE);
@@ -477,7 +564,7 @@ impl Figures {
         const DETAILS: [heads::Detail; 3] =
             [heads::Detail::Near, heads::Detail::Mid, heads::Detail::Far];
         let mut bodies = Vec::new();
-        for tailoring in [Tailoring::Plain, Tailoring::Seated, Tailoring::Peg] {
+        for tailoring in Tailoring::ALL {
             for class in 0..CLASSES.len() {
                 for male in [false, true] {
                     for detail in DETAILS {
@@ -503,6 +590,7 @@ impl Figures {
                                 base_color_texture: Some(load_figure_texture(
                                     assets,
                                     format!("textures/npc/clothes/{class}_{build}.ktx2"),
+                                    ImageAddressMode::ClampToEdge,
                                 )),
                                 perceptual_roughness: 0.88,
                                 reflectance: 0.24,
@@ -529,34 +617,36 @@ impl Figures {
     }
 
     pub(super) fn mesh(&self, form: BodyForm) -> Handle<Mesh> {
-        self.meshes[form.tailoring as usize * BODIES + form.block()].clone()
+        self.meshes[form.tailoring as usize * BODIES + form.block() % BODIES].clone()
     }
 
-    pub(super) fn material(&self, form: BodyForm) -> Handle<ClothesMaterial> {
-        self.materials[form.class * 2 + usize::from(form.male)].clone()
+    pub(super) fn material(&self, appearance: &AppearanceSnapshot) -> Handle<ClothesMaterial> {
+        let male = appearance.build == Build::Male;
+        self.materials[class_index(appearance.outfit) * 2 + usize::from(male)].clone()
     }
 
     /// Everything the clothed body itself needs, on an entity right under the root.
     pub(super) fn body(
         &self,
-        form: BodyForm,
+        tailoring: Tailoring,
         appearance: &AppearanceSnapshot,
         rig: &BodyRig,
     ) -> impl Bundle + use<> {
+        let form = BodyForm::of(appearance, tailoring);
         (
             form,
             Mesh3d(self.mesh(form)),
-            MeshMaterial3d(self.material(form)),
+            MeshMaterial3d(self.material(appearance)),
             dyes(appearance),
             SkinnedMesh {
                 inverse_bindposes: self.bind.clone(),
                 joints: JOINTS.iter().map(|joint| joint.entity(rig)).collect(),
             },
             // Bevy would measure the mesh as modelled. This box holds whoever waves, sits, bows
-            // or leans on a wall, and costs nothing.
+            // or leans on a wall a stride and a half from where the simulation has them.
             Aabb {
                 center: Vec3::ZERO.into(),
-                half_extents: Vec3::new(1.15, 1.25, 1.15).into(),
+                half_extents: Vec3::new(1.6, 1.25, 1.6).into(),
             },
             NoAutoAabb,
         )
@@ -564,15 +654,17 @@ impl Figures {
 }
 
 /// Which point of a clothed back meets a wall when the body leans on it: height over the waist
-/// and depth, for each class and build. Whatever lies furthest back once the chest is tipped.
-pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32, chest: Vec3) -> Vec2 {
+/// and depth, for each shape, class and build. Whatever lies furthest back once the chest is tipped.
+pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
     static BACKS: LazyLock<Vec<Vec<Vec2>>> = LazyLock::new(|| {
-        (0..14)
-            .map(|k| {
+        [Tailoring::Plain, Tailoring::Child, Tailoring::Stout]
+            .into_iter()
+            .flat_map(|tailoring| (0..14).map(move |k| (tailoring, k)))
+            .map(|(tailoring, k)| {
                 let (vertices, _) = tailor(BodyForm {
                     class: k / 2,
                     male: k % 2 == 1,
-                    tailoring: Tailoring::Plain,
+                    tailoring,
                     detail: heads::Detail::Near,
                 });
                 vertices
@@ -583,11 +675,20 @@ pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32, chest: Vec3)
             })
             .collect()
     });
-    let form = BodyForm::of(appearance, Tailoring::Plain);
+    let form = BodyForm::of(appearance, Tailoring::of(appearance));
+    let chest = rest_pose(&figure_scales(appearance), 1.0).torso.scale;
     let (sin, cos) = pitch.sin_cos();
     let depth = |p: &Vec2| p.x * chest.y * sin + p.y * chest.z * cos;
-    *BACKS[form.class * 2 + usize::from(form.male)]
+    // The end of a linen thrown over the shoulder comes between.
+    static LINEN: LazyLock<Vec<Vec2>> =
+        LazyLock::new(|| heads::linen_on_the_back().iter().map(|p| p.yz()).collect());
+    let linen: &[Vec2] = match heads::Hat::of(appearance) {
+        Some(heads::Hat::Wrapped) => &LINEN,
+        _ => &[],
+    };
+    *BACKS[(form.tailoring.shape() * 7 + form.class) * 2 + usize::from(form.male)]
         .iter()
+        .chain(linen)
         .max_by(|a, b| depth(a).total_cmp(&depth(b)))
         .unwrap()
 }
@@ -603,12 +704,14 @@ impl Vertex {
 
 /// Show each person as finely as their distance deserves: body, head and hands together.
 pub(crate) fn pick_detail(
+    mut commands: Commands,
     mut turn: Local<usize>,
     assets: Option<Res<BodyAssets>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
-    mut people: Query<(&GlobalTransform, &BodyRig)>,
+    people: Query<(&GlobalTransform, &BodyRig)>,
     mut bodies: Query<&mut BodyForm>,
     mut heads: Query<&mut heads::HeadForm>,
+    hats: Query<&heads::Hat>,
     mut meshes: Query<&mut Mesh3d>,
 ) {
     let (Some(assets), Ok(camera)) = (assets, cameras.single()) else {
@@ -617,7 +720,7 @@ pub(crate) fn pick_detail(
     let eye = camera.translation();
     // Each frame looks at a sixth of the town. Nobody walks a detail's width in six frames.
     *turn = (*turn + 1) % heads::SHARE;
-    for (at, rig) in people.iter_mut().skip(*turn).step_by(heads::SHARE) {
+    for (at, rig) in people.iter().skip(*turn).step_by(heads::SHARE) {
         let distance = eye.distance(at.translation());
         if let Ok(mut form) = heads.get_mut(rig.head) {
             let detail = form.detail.at(distance, heads::NEAR_M, heads::MID_M);
@@ -626,19 +729,31 @@ pub(crate) fn pick_detail(
                 if let Ok(mut mesh) = meshes.get_mut(rig.head) {
                     mesh.0 = assets.heads.mesh(*form);
                 }
+                // Only the finest head moves its face. The body may be on its way out of the world.
+                let mut head = commands.entity(rig.head);
+                if detail == heads::Detail::Near {
+                    head.try_insert(heads::calm());
+                } else {
+                    head.try_remove::<MeshMorphWeights>();
+                }
             }
         }
         if let Ok(mut form) = bodies.get_mut(rig.body) {
             let detail = form.detail.at(distance, NEAR_M, MID_M);
-            if detail == form.detail {
-                continue;
+            if detail != form.detail {
+                form.detail = detail;
+                if let Ok(mut mesh) = meshes.get_mut(rig.body) {
+                    mesh.0 = assets.figures.mesh(*form);
+                }
             }
-            form.detail = detail;
-            if let Ok(mut mesh) = meshes.get_mut(rig.body) {
-                mesh.0 = assets.figures.mesh(*form);
+            let far = detail != heads::Detail::Near;
+            if let Some(hat) = rig.headgear
+                && let (Ok(kind), Ok(mut mesh)) = (hats.get(hat), meshes.get_mut(hat))
+            {
+                mesh.set_if_neq(Mesh3d(assets.heads.hat(*kind, far).clone()));
             }
             // A hand that is doing something has a shape of its own. Leave it.
-            let far = usize::from(detail != heads::Detail::Near);
+            let far = usize::from(far);
             for (side, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
                 if let Ok(mut mesh) = meshes.get_mut(palm)
                     && mesh.0 == assets.figures.hands[1 - far][side]
@@ -650,7 +765,25 @@ pub(crate) fn pick_detail(
     }
 }
 
-/// Where the vertices of a figure stand in the world, moved by its joints as the renderer does.
+/// The vertices of a body moved by its joints as the renderer moves them.
+#[cfg(test)]
+fn skin(vertices: &[Vertex], joints: [Affine3A; 14]) -> Vec<Vec3> {
+    let moved: Vec<_> = JOINTS
+        .iter()
+        .zip(joints)
+        .map(|(joint, at)| at * joint.bind().inverse())
+        .collect();
+    vertices
+        .iter()
+        .map(|v| {
+            (0..4)
+                .map(|k| v.weights[k] * moved[usize::from(v.joints[k])].transform_point3(v.at))
+                .sum()
+        })
+        .collect()
+}
+
+/// Where every part of a figure stands in the world, at its finest.
 #[cfg(test)]
 pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
     let rig = world.get::<BodyRig>(root).unwrap();
@@ -658,13 +791,8 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
         detail: heads::Detail::Near,
         ..*world.get::<BodyForm>(rig.body).unwrap()
     };
-    let joints = JOINTS.map(|joint| {
-        world
-            .get::<GlobalTransform>(joint.entity(rig))
-            .unwrap()
-            .affine()
-            * joint.bind().inverse()
-    });
+    let joints =
+        JOINTS.map(|joint| world.get::<GlobalTransform>(joint.entity(rig)).unwrap().affine());
     let (vertices, triangles) = tailor(form);
     let mut used = vec![false; vertices.len()];
     for &corner in &triangles {
@@ -672,14 +800,10 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
     }
     vertices
         .iter()
+        .zip(skin(&vertices, joints))
         .zip(used)
         .filter(|(_, used)| *used)
-        .map(|(v, _)| {
-            let at = (0..4)
-                .map(|k| v.weights[k] * joints[usize::from(v.joints[k])].transform_point3(v.at))
-                .sum();
-            (v.piece(), at)
-        })
+        .map(|((v, at), _)| (v.piece(), at))
         .collect()
 }
 

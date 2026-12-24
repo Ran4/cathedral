@@ -15,22 +15,26 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bevy::{
     camera::visibility::NoCpuCulling,
+    core_pipeline::blit::{BlitPipeline, BlitPipelineKey},
     ecs::system::SystemParam,
     light::AtmosphereEnvironmentMapLight,
     pbr::{PreparedMaterial, RenderMaterialInstances},
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
+        camera::ExtractedCamera,
         erased_render_asset::ErasedRenderAssets,
-        render_resource::PipelineCache,
-        view::{ColorGrading, ColorGradingGlobal},
+        render_resource::{PipelineCache, SpecializedRenderPipelines, TextureFormat},
+        view::{ColorGrading, ColorGradingGlobal, ExtractedView},
     },
+    shader::Shader,
     text::LetterSpacing,
+    ui_render::{UiPipeline, UiPipelineKey},
 };
 
 use crate::{
@@ -47,6 +51,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const FADE_SECONDS: f32 = 1.0;
 /// Stops of exposure that leave nothing of the brightest sky.
 const BLACK: f32 = -40.0;
+/// How a finished frame is laid on the window. The renderer does not read this before it
+/// starts, and then the first frames have nothing to show themselves with.
+const TO_THE_WINDOW: &str = "embedded://bevy_core_pipeline/blit/blit.wgsl";
 
 const GROUND: Color = Color::srgb(0.025, 0.03, 0.045);
 const TITLE: Color = Color::srgb(0.94, 0.92, 0.84);
@@ -168,15 +175,87 @@ fn count_what_is_missing(
     missing.0.programs.store(waiting, Ordering::Release);
 }
 
+/// Builds the two programs of the picture, the one that draws it and the one that lays the
+/// frame on the window, before the city asks for its own. They would wait in one line with
+/// those, which is served in no order, and the title would come when the city was nearly
+/// ready. So the first frame waits for these two, and shows the title.
+fn build_the_title_first(
+    mut frame: Local<u32>,
+    mut built: Local<bool>,
+    views: Query<(&ExtractedView, &ExtractedCamera)>,
+    mut programs: ResMut<PipelineCache>,
+    (ui, mut for_ui): (
+        Res<UiPipeline>,
+        ResMut<SpecializedRenderPipelines<UiPipeline>>,
+    ),
+    (blit, mut for_blit): (
+        Res<BlitPipeline>,
+        ResMut<SpecializedRenderPipelines<BlitPipeline>>,
+    ),
+) {
+    *frame += 1;
+    if *built || views.is_empty() {
+        return;
+    }
+    let started = Instant::now();
+    let mut wanted = Vec::new();
+    for (view, camera) in &views {
+        let key = UiPipelineKey {
+            target_format: view.target_format,
+            anti_alias: true,
+        };
+        wanted.push(for_ui.specialize(&programs, &ui, key));
+        // Which of them the window has is not known before its first frame.
+        for target_format in [TextureFormat::Bgra8UnormSrgb, TextureFormat::Rgba8UnormSrgb] {
+            let key = BlitPipelineKey {
+                target_format,
+                blend_state: None,
+                samples: 1,
+                source_space: camera.compositing_space,
+            };
+            wanted.push(for_blit.specialize(&programs, &blit, key));
+        }
+    }
+    for &program in &wanted {
+        programs.block_on_render_pipeline(program);
+    }
+    *built = wanted
+        .iter()
+        .all(|&program| programs.get_render_pipeline(program).is_some());
+    if *built {
+        info!(
+            "[opening] the title can be drawn from frame {} on, after {} ms for its programs",
+            *frame,
+            started.elapsed().as_millis()
+        );
+    }
+}
+
+/// Keeps what was read early until the renderer asks for it.
+#[derive(Resource)]
+struct ReadEarly(#[allow(dead_code)] Handle<Shader>);
+
+fn read_early(assets: &AssetServer) -> ReadEarly {
+    ReadEarly(assets.load(TO_THE_WINDOW))
+}
+
 pub struct OpeningPlugin;
 
 impl Plugin for OpeningPlugin {
     fn build(&self, app: &mut App) {
         let missing = Missing::unknown();
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render
-                .insert_resource(missing.clone())
-                .add_systems(Render, count_what_is_missing.in_set(RenderSystems::Cleanup));
+            render.insert_resource(missing.clone()).add_systems(
+                Render,
+                (
+                    build_the_title_first
+                        .after(RenderSystems::ExtractCommands)
+                        .before(RenderSystems::PrepareAssets),
+                    count_what_is_missing.in_set(RenderSystems::Cleanup),
+                ),
+            );
+            let early = read_early(app.world().resource::<AssetServer>());
+            app.insert_resource(early);
         }
         app.insert_resource(missing)
             .init_resource::<Opening>()

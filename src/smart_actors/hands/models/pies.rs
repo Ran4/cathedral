@@ -1,14 +1,12 @@
 //! All lengths are relative to the fingers at the crown of the bow.
 use super::*;
-use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology};
 
-const WILLOW: Dye = [226, 172, 91];
 const RIM: f32 = -0.205;
 const BASE: f32 = -0.385;
 
 pub(super) fn basket() -> Mesh {
     let mut parts = vec![(
-        [154, 91, 40],
+        OAK,
         solid(&[
             Ring::new(BASE, 0.212, 0.127),
             Ring::new(BASE + 0.02, 0.231, 0.138),
@@ -128,10 +126,9 @@ fn drape(amount: f32) -> Mesh {
                 16 => [133, 31, 25],
                 _ => [193, 46, 36],
             };
-            let [r, g, b] = dye;
-            colours.push(Color::srgb_u8(r, g, b).to_linear().to_f32_array());
+            colours.push(worn(dye));
             points.push([x * (0.266 + fall * 0.021), y, z]);
-            uvs.push([u, row as f32 / 16.]);
+            uvs.push(Stuff::Cloth.picture([row as f32 * 0.024, x * 0.27], 0.));
             if col + 1 < ACROSS && row < 16 {
                 let i = row as u32 * ACROSS + col;
                 let n = i + ACROSS;

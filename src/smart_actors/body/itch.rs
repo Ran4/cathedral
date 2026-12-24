@@ -30,6 +30,8 @@ enum Target {
 #[derive(Debug)]
 pub(super) struct Habit {
     gear: Headgear,
+    /// In linen that leaves no way in at the nape.
+    wrapped: bool,
     /// Over the hair of this head, from the joint of the neck.
     crown: f32,
     poor: bool,
@@ -51,6 +53,7 @@ impl Habit {
     pub(super) fn new(look: &AppearanceSnapshot, seed: u32) -> Self {
         Self {
             gear: look.headgear,
+            wrapped: heads::Hat::of(look) == Some(heads::Hat::Wrapped),
             crown: heads::landmarks(face_index(look)).crown,
             poor: look.outfit == OutfitClass::Poor,
             phase: hash01(seed, 93),
@@ -82,6 +85,11 @@ impl Habit {
         }
         let target =
             [Target::Armpit, Target::Crown, Target::Nape][((cycle + (seed >> 24)) % 3) as usize];
+        let target = if self.wrapped && target == Target::Nape {
+            Target::Crown
+        } else {
+            target
+        };
         let t = (age - CONTACT).clamp(0., RUB);
         let rate = 3.88 + 0.24 * hash01(seed ^ cycle, 94);
         let stroke = (t * TAU * rate).sin() * smoothstep(0., 0.10, t.min(RUB - t));
@@ -133,6 +141,16 @@ impl Habit {
         let head = bow.slerp(Quat::from_rotation_x(-0.67 - 0.06 * close), gather);
         pose.head.blend_over(JointDelta::from_rotation(head), lift);
 
+        let hanging_left = Arm::hanging(
+            (rest.left_upper_arm, rest.left_forearm),
+            &pose.left_upper_arm,
+            &pose.left_forearm,
+        );
+        let hanging_right = Arm::hanging(
+            (rest.right_upper_arm, rest.right_forearm),
+            &pose.right_upper_arm,
+            &pose.right_forearm,
+        );
         // The left elbow leads the cross-body reach. Otherwise that arm
         // only comes up if the right hand has brought something back.
         let left = if beat.target == Target::Armpit {
@@ -142,9 +160,9 @@ impl Habit {
                 hand: Quat::from_rotation_x(2.55) * Quat::from_rotation_z(0.42),
             }
             .towards(Arm::pinch(-1., close), gather, vec3(-0.08, 0., -0.14))
-            .lift(-1., (lift * 1.25).min(1.), vec3(-0.18, 0., -0.12))
+            .lift(hanging_left, (lift * 1.25).min(1.), vec3(-0.18, 0., -0.12))
         } else {
-            Arm::pinch(-1., close).lift(-1., lift * gather, vec3(-0.06, 0., -0.13))
+            Arm::pinch(-1., close).lift(hanging_left, lift * gather, vec3(-0.06, 0., -0.13))
         };
         let arc = match beat.target {
             Target::Crown => vec3(0.15, 0., -0.18),
@@ -153,7 +171,7 @@ impl Habit {
         };
         let right = right
             .towards(Arm::pinch(1., close), gather, arc)
-            .lift(1., lift, arc);
+            .lift(hanging_right, lift, arc);
         let shape = if lift <= 0.18 {
             fingers::Shape::Loose
         } else if gather > 0.38 {
@@ -288,17 +306,24 @@ impl Arm {
         }
     }
 
-    fn lift(self, side: f32, t: f32, arc: Vec3) -> Self {
-        let upper = Quat::from_rotation_z(side * ARM_HANG_TILT_RAD);
-        let hand = upper * Quat::from_rotation_x(ELBOW_BEND_RAD);
+    /// The arm as the layers below left it, so that a reach starts and ends there.
+    fn hanging(
+        (shoulder, elbow): (Transform, Transform),
+        upper: &JointDelta,
+        fore: &JointDelta,
+    ) -> Self {
+        let up = shoulder.rotation * upper.rotation;
+        let hand = up * elbow.rotation * fore.rotation;
+        let bent = up * elbow.translation;
         Self {
-            wrist: vec3(side * SHOULDER_X, SHOULDER_Y, 0.)
-                + upper * Vec3::Y * ELBOW_Y
-                + hand * Vec3::Y * WRIST_Y,
-            pole: Vec3::Z,
+            wrist: shoulder.translation + bent + hand * Vec3::Y * WRIST_Y,
+            pole: bent,
             hand,
         }
-        .towards(self, t, arc)
+    }
+
+    fn lift(self, from: Self, t: f32, arc: Vec3) -> Self {
+        from.towards(self, t, arc)
     }
 
     fn solve(self, shoulder: Transform, upper: &mut JointDelta, fore: &mut JointDelta) -> Quat {

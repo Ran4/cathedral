@@ -171,10 +171,31 @@ fn four_pairs_turn_outward_in_a_crowd_and_release_both_heads_at_six_metres() {
         let rig = app.world().get::<BodyRig>(root).unwrap();
         let state = pose(&app, root);
         assert_eq!(get(root), original);
-        assert_eq!(get(rig.left_upper_arm), state.rest.left_upper_arm);
-        assert_eq!(get(rig.right_upper_arm), state.rest.right_upper_arm);
-        assert_eq!(get(rig.left_forearm), state.rest.left_forearm);
-        assert_eq!(get(rig.right_forearm), state.rest.right_forearm);
+        let ease = state.resting_pose();
+        for (joint, delta, rest) in [
+            (
+                rig.left_upper_arm,
+                ease.left_upper_arm,
+                state.rest.left_upper_arm,
+            ),
+            (
+                rig.right_upper_arm,
+                ease.right_upper_arm,
+                state.rest.right_upper_arm,
+            ),
+            (
+                rig.left_forearm,
+                ease.left_forearm,
+                state.rest.left_forearm,
+            ),
+            (
+                rig.right_forearm,
+                ease.right_forearm,
+                state.rest.right_forearm,
+            ),
+        ] {
+            assert_eq!(get(joint), delta.over(&rest));
+        }
     }
     for separation in [5.999, 6., 6.001] {
         for &[a, b] in roots[..8].as_chunks::<2>().0 {
