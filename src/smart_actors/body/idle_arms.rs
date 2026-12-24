@@ -58,8 +58,6 @@ pub(super) struct Habit {
     // Wait for the first hand reconciliation. A newly made rig alone
     // says nothing about whether an item or a sale occupies either hand.
     pub(super) hands_free: bool,
-    /// In the nave of the Lanthorn the hands are folded, whatever the habit.
-    pub(super) prays: bool,
     blend: f32,
 }
 
@@ -79,16 +77,11 @@ impl Habit {
             offset,
             left_over: hash01(seed, 44) < 0.5,
             hands_free: false,
-            prays: false,
             blend: 0.0,
         }
     }
 
     fn sample(&self, now: f64) -> (Stance, bool, f32) {
-        // Tobin's are up his sleeves already.
-        if self.prays && self.pair[0] != Sleeves {
-            return (Belly, self.left_over, 1.0);
-        }
         let cycles = now / f64::from(self.period) + f64::from(self.offset);
         let second = cycles as u64 % 2 == 1;
         // Release *outside* the hips before crossing from front to back.

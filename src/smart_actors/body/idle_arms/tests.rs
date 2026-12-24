@@ -779,21 +779,3 @@ fn the_stamping_pair_the_ox_and_the_distance_cut_leave_no_twisted_wrists() {
         check_cuffs(app.world(), app.world().get::<BodyRig>(tobin).unwrap());
     }
 }
-
-/// In the nave of the Lanthorn everybody's hands are folded, over the minute too where the
-/// habit would have changed. Tobin has his up his sleeves there as well.
-#[test]
-fn hands_are_folded_at_prayer_whatever_the_habit() {
-    for id in ["p009x", WEIGHER, "bd7hb", "p0002", "p003s", TOBIN] {
-        let mut at_prayer = habit(id);
-        at_prayer.prays = true;
-        for step in 0..40 {
-            let now = 6.1 * f64::from(step);
-            if id == TOBIN {
-                assert_eq!(at_prayer.sample(now), habit(id).sample(now));
-            } else {
-                assert_eq!(at_prayer.sample(now), (Belly, at_prayer.left_over, 1.0));
-            }
-        }
-    }
-}

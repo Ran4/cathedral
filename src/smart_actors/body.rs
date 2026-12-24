@@ -1817,14 +1817,6 @@ impl BodyPoseState {
         }
     }
 
-    pub(super) fn prays(&self) -> bool {
-        self.idle_arms.prays
-    }
-
-    pub(super) fn set_praying(&mut self, prays: bool) {
-        self.idle_arms.prays = prays;
-    }
-
     /// The carried load sets the left arm. Only an offer extends the right.
     pub(super) fn set_hand_activity(&mut self, carry: Option<CarryGrip>, offer_at: Option<Vec3>) {
         self.idle_arms.hands_free = carry.is_none() && offer_at.is_none();

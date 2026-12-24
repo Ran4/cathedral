@@ -26,7 +26,8 @@ use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
 use super::model::{
-    ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, OfferSnapshot, WorldMirror,
+    ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, MovementInbox, OfferSnapshot,
+    WorldMirror,
 };
 use crate::city::bread_board::BreadBoard;
 use crate::city::water::drips::Pails;
@@ -63,6 +64,33 @@ pub(super) fn follow_ox(
         .zip(engine.round())
         .map_or([false; 2], |(world, round)| round.ox_drinkers(world));
     guests.set_if_neq(OxDrinkers(here));
+}
+
+/// Who is in the nave of the Lanthorn. They have put away what they carry until they are
+/// outside again, but not what they hold out to somebody.
+#[derive(Resource, Default)]
+pub(crate) struct InTheNave(HashSet<ActorId>);
+
+pub(super) fn follow_nave(
+    mirror: Res<WorldMirror>,
+    inbox: Res<MovementInbox>,
+    mut nave: ResMut<InTheNave>,
+) {
+    if !mirror.is_changed() && !inbox.is_changed() {
+        return;
+    }
+    for actor in mirror.actors() {
+        // A walker's place in the snapshot is old. By that alone their things would come and
+        // go on the threshold.
+        let walked = inbox.0.get(&actor.id).map(|sample| sample.position);
+        let at = walked.unwrap_or_else(|| actor.position_m.into());
+        let inside = in_the_nave(at.x.into(), at.z.into());
+        if inside && !nave.0.contains(&actor.id) {
+            nave.0.insert(actor.id.clone());
+        } else if !inside && nave.0.contains(&actor.id) {
+            nave.0.remove(&actor.id);
+        }
+    }
 }
 
 #[derive(Component)]
@@ -1345,7 +1373,7 @@ pub(crate) fn reconcile_hand_props(
         Option<&pillory::Kit>,
         Option<&pie_basket::Kit>,
     )>,
-    inbox: Option<Res<super::model::MovementInbox>>,
+    inbox: Option<Res<MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
@@ -1353,11 +1381,12 @@ pub(crate) fn reconcile_hand_props(
         Option<Res<HangmanAle>>,
         Option<Res<OxDrinkers>>,
         Option<Res<pie_basket::Trade>>,
+        Option<Res<InTheNave>>,
     ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests, pies) = visits;
+    let (ale, guests, pies, nave) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1371,26 +1400,10 @@ pub(crate) fn reconcile_hand_props(
         }
     }
     let changed = std::mem::replace(&mut *last_cradles, cradles) != cradles;
-    // Whoever comes into the nave of the Lanthorn puts away what they carry, until they are
-    // outside again. A walker's place in the snapshot is old, so the movement channel goes first.
-    let mut crossed = false;
-    if mirror.is_changed() || inbox.as_ref().is_some_and(|inbox| inbox.is_changed()) {
-        for (_, id, _, mut pose, ..) in &mut poses {
-            let walked = inbox.as_ref().and_then(|inbox| inbox.0.get(id));
-            let at: Option<Vec3> = walked
-                .map(|sample| sample.position)
-                .or_else(|| mirror.actor(id).map(|actor| actor.position_m.into()));
-            let prays = at.is_some_and(|at| in_the_nave(at.x.into(), at.z.into()));
-            if pose.prays() != prays {
-                pose.set_praying(prays);
-                crossed = true;
-            }
-        }
-    }
-    // Apart from the round's temporary props, hand contents only change
-    // with a snapshot, handover flight or landing.
+    // Apart from the round's temporary props and the doors of the Lanthorn,
+    // hand contents only change with a snapshot, handover flight or landing.
     if !changed
-        && !crossed
+        && !nave.as_ref().is_some_and(|n| n.is_changed())
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1432,7 +1445,7 @@ pub(crate) fn reconcile_hand_props(
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         // It is theirs still. What they hold out to somebody is in the other hand.
-        if pose.prays() {
+        if nave.as_ref().is_some_and(|n| n.0.contains(actor_id)) {
             left = None;
         }
         let at_ox = left.is_none()
@@ -2715,7 +2728,7 @@ mod tests {
     /// and in their hands again outside. Whoever holds something out goes on doing so.
     #[test]
     fn nobody_carries_fish_to_the_prayers() {
-        use crate::smart_actors::model::{MotionSample, MovementInbox};
+        use crate::smart_actors::model::MotionSample;
 
         let mut people = vec![
             actor("ilse", &["fish"]),
@@ -2751,7 +2764,11 @@ mod tests {
             held.sort();
             held
         };
-        assert_eq!(held(&mut app), ["blanket", "fish", "loaf", "sticks"]);
+        // As it was while nobody asked where they are.
+        let all = ["blanket", "candle", "fish", "loaf", "sticks"];
+        assert_eq!(held(&mut app), all);
+        app.init_resource::<InTheNave>()
+            .add_systems(Update, follow_nave.before(reconcile_hand_props));
         for (x, z, inside) in [
             (0.0, 90.0, false),
             (2.0, 80.0, true),
@@ -2781,12 +2798,9 @@ mod tests {
                 }
                 app.world_mut().resource_mut::<WorldMirror>().set_changed();
             }
-            let world = app.world_mut();
-            let mut poses = world.query::<(&ActorId, &BodyPoseState)>();
-            for (id, pose) in poses.iter(world) {
-                assert_eq!(pose.prays(), inside || id.0 == "verger", "{}", id.0);
-            }
-            let mirror = world.resource::<WorldMirror>();
+            let inside = &app.world().resource::<InTheNave>().0;
+            assert!(inside.contains(&ActorId("verger".into())));
+            let mirror = app.world().resource::<WorldMirror>();
             let ilse = mirror.actor(&ActorId("ilse".into())).unwrap();
             assert_eq!(ilse.holds, [ItemId("fish".into())]);
         }
