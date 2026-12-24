@@ -58,16 +58,16 @@ def bronze(P, N, open_, edge, perches, seed, darker=0.0):
     long = noise(P * [2.4, 0.16, 2.4]) + 0.6 * noise(P * [5.5, 0.35, 5.5] + 3)
     cloud = noise.rough(P * 0.55, 3)
     wet = 0.80 * open_ + 0.26 * N[:, 1] + 0.26 * long + 0.16 * cloud
-    c = np.tile([0.030, 0.026, 0.019], (len(P), 1))
-    c = mixed(c, [0.088, 0.074, 0.050], smoothstep(0.10, 0.55, open_))
-    c = mixed(c, [0.120, 0.178, 0.143], 0.92 * smoothstep(0.42 + darker, 0.80 + darker, wet))
-    c = mixed(c, [0.235, 0.345, 0.285], 0.75 * smoothstep(0.78 + darker, 1.18 + darker, wet))
+    c = np.tile([0.052, 0.045, 0.032], (len(P), 1))
+    c = mixed(c, [0.135, 0.112, 0.074], smoothstep(0.08, 0.45, open_))
+    c = mixed(c, [0.165, 0.248, 0.200], 0.92 * smoothstep(0.32 + darker, 0.70 + darker, wet))
+    c = mixed(c, [0.290, 0.420, 0.348], 0.78 * smoothstep(0.66 + darker, 1.08 + darker, wet))
     runs = smoothstep(0.30, 0.75, noise(P * [7.0, 0.22, 7.0] + 9) + 0.35 * long) * smoothstep(0.35, 0.7, open_) * smoothstep(0.9, 0.2, N[:, 1])
-    c = mixed(c, [0.300, 0.420, 0.355], 0.55 * runs)
+    c = mixed(c, [0.375, 0.515, 0.435], 0.62 * runs)
     black = smoothstep(0.35, 0.80, noise(P * [6.0, 0.25, 6.0] + 21) - 0.25 * long) * smoothstep(0.9, 0.2, N[:, 1])
-    c = mixed(c, [0.045, 0.043, 0.034], 0.50 * black)
+    c = mixed(c, [0.070, 0.066, 0.050], 0.55 * black)
     # Rubbed by wind and rain: the edges show the metal.
-    c = mixed(c, [0.330, 0.335, 0.235], 0.62 * smoothstep(0.10, 0.34, edge) * smoothstep(0.2, 0.6, open_))
+    c = mixed(c, [0.430, 0.430, 0.300], 0.66 * smoothstep(0.10, 0.34, edge) * smoothstep(0.2, 0.6, open_))
     c = mixed(c, [0.62, 0.61, 0.55], 0.80 * droppings(P, N, perches, seed + 5))
     return np.clip(c, 0, 1)
 
@@ -89,14 +89,15 @@ def stone(P, N, open_, edge, tint, use, seed):
     c = mixed(c, [0.60, 0.555, 0.455], 0.45 * smoothstep(0.08, 0.30, edge) * smoothstep(0.4, 0.8, open_))
     runs = noise(np.column_stack([turn * 9, y * 0.35, 0 * y])) + 0.6 * noise(np.column_stack([turn * 23, y * 0.6, 0 * y + 5]))
     c = mixed(c, [0.135, 0.120, 0.092], 0.80 * smoothstep(0.62, 0.18, open_))  # soot where no rain comes
-    c = mixed(c, [0.165, 0.150, 0.120], 0.62 * smoothstep(0.15, 0.75, runs) * smoothstep(0.6, 2.4, y))
+    c = mixed(c, [0.150, 0.135, 0.105], 0.74 * smoothstep(0.02, 0.62, runs) * smoothstep(0.5, 2.3, y))
+    c = mixed(c, [0.220, 0.195, 0.150], 0.55 * smoothstep(0.05, 0.55, noise.rough(P * 2.4 + 31, 3)))
     # Copper from the bronze, down over the cap and the die.
     copper = smoothstep(0.10, 0.70, noise(np.column_stack([turn * 6.5, y * 0.12, 0 * y + 11])) + 0.45 * noise(np.column_stack([turn * 17, y * 0.3, 0 * y + 17])))
     copper *= smoothstep(0.7, 2.2, y) * (0.55 + 0.45 * smoothstep(2.5, 2.95, y))
-    c = mixed(c, [0.205, 0.350, 0.285], 0.66 * copper)
+    c = mixed(c, [0.190, 0.355, 0.285], 0.80 * copper)
     # Moss on ledges, in joints and low down, most on the north side, which is towards +x.
     damp = 0.30 * smoothstep(0.35, 0.95, N[:, 1]) + 0.42 * smoothstep(0.75, 0.30, open_) + 0.35 * smoothstep(0.55, -0.05, y) + 0.16 * x / 4.5 + 0.55 * noise.rough(P * 1.5 + 4, 3)
-    c = mixed(c, np.array([0.092, 0.118, 0.034]), 0.85 * smoothstep(0.58, 0.86, damp) * (1 - 0.9 * use))
+    c = mixed(c, np.array([0.092, 0.118, 0.034]), 0.90 * smoothstep(0.44, 0.74, damp) * (1 - 0.9 * use))
     c = mixed(c, [0.20, 0.165, 0.115], 0.55 * smoothstep(0.42, 0.0, y))  # splashed from the street
     c = mixed(c, np.array([0.385, 0.325, 0.235]), 0.72 * use * smoothstep(0.35, 0.5, y))  # sat smooth
     ring = [(np.cos(a) * 3.86, 2.58, np.sin(a) * 3.52, 0.20, 1.7) for a in np.random.default_rng(seed).uniform(0, 2 * np.pi, 13)]

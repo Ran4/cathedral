@@ -111,9 +111,9 @@ def dawn(folder, step=3.0, fine=1.0):
     head = volume.mesh(lambda P: np.minimum(d.bare(P), d.hair(P)), (-215, 1390, -200), (300, 2060, 190), step)
     feet = volume.mesh(d.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
     low = volume.mesh(d.arms, (150, 1000, -110), (300, 1396, 330), step)
-    gown, _, sheet = cloths(folder, "dawn-gown")
-    cloak = cloths(folder, "dawn-cloak")[2]
-    fall = cloths(folder, "dawn-fall")[2]
+    gown, _, sheet = cloths(folder, "dawn-gown", 5)
+    cloak = cloths(folder, "dawn-cloak", 6)[2]
+    fall = cloths(folder, "dawn-fall", 14)[2]
     pins = wings.join([brooch((100, 1380, 60), (0.35, 0.25, 0.9)), brooch((-88, 1420, 64), (-0.3, 0.3, 0.9))])
     return {
         "bronze": {"head": head, "arm": low, "feet": feet, "gown": sheet, "cloak": cloak, "fall": fall, "girdle": girdle(gown, dress.WAIST), "pins": pins, "wings": wings.join(wings.dawn(fine))},
@@ -148,8 +148,8 @@ def seraph(folder, step=3.0, fine=0.75):
     s = body.Seraph()
     hands = volume.mesh(s.bare, (-240, 1040, -110), (240, 1420, 240), step)
     feet = volume.mesh(s.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
-    gown, _, sheet = cloths(folder, "seraph-gown")
-    sleeves = cloths(folder, "seraph-sleeves")[2]
+    gown, _, sheet = cloths(folder, "seraph-gown", 5)
+    sleeves = cloths(folder, "seraph-sleeves", 14)[2]
     veil = cloths(folder, "seraph-veil", 2, 3.5)[2]
     flock = wings.seraph(fine)
     eyes = []

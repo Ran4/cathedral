@@ -37,7 +37,7 @@ def bronze():
     c = mix(c, ones * [0.52, 0.47, 0.40], 0.55 * step(-runs, 0.22, 0.70))
     c = mix(c, ones * [1.02, 1.16, 1.10], 0.34 * crust)
     c = mix(c, ones * [0.40, 0.36, 0.30], 0.60 * pits)
-    height = 0.0022 * crust + 0.0040 * s.clouds(0.16, 0.08) + 0.0010 * s.noise(0.012) - 0.0030 * pits + 0.0012 * step(runs, 0.1, 0.6)
+    height = 0.0013 * crust + 0.0013 * s.clouds(0.16, 0.08) + 0.0010 * s.noise(0.012) - 0.0028 * pits + 0.0012 * step(runs, 0.1, 0.6)
     return {"statue_bronze": (toned(c, 0.78), True), "statue_bronze_relief": (relief(height, s), False)}
 
 
@@ -53,7 +53,7 @@ def stone():
     lean = np.random.default_rng(3).choice([-1, 1, 2, -2], 16)[band % 16] * 0.5
     stroke = np.sin(2 * np.pi * (np.round(2.0 / 0.032) * X / 2.0 + np.round(8 * lean) * Y / 0.125 / 16) + 1.2 * s.noise(0.2))
     left = step(s.clouds(0.5, 0.2), -0.25, 0.30)  # where the weather has left them
-    pores = step(s.noise(0.020) + 0.45 * s.noise(0.010), 0.66, 1.0)
+    pores = step(s.noise(0.0115) + 0.5 * s.noise(0.007) + 0.45 * s.noise(0.35), 0.88, 1.30)
     shells = step(s.noise(0.055, 0.016) + 0.3 * grain, 0.80, 1.05)
     lichen = step(s.clouds(0.16, 0.07, 0.03) + 0.25 * s.noise(0.9), 0.26, 0.40)
     c = ones * [0.84, 0.82, 0.77] * (1 + 0.15 * cloud + 0.07 * grain + 0.05 * stroke * left)[..., None]
@@ -62,7 +62,7 @@ def stone():
     c = mix(c, ones * [0.42, 0.38, 0.31], 0.75 * pores)
     c = mix(c, ones * [1.05, 1.02, 0.95], 0.40 * shells)
     c = mix(c, ones * [0.66, 0.68, 0.60], 0.42 * lichen)
-    height = 0.0012 * stroke * left + 0.0050 * cloud + 0.0010 * grain - 0.0060 * pores + 0.0010 * shells
+    height = 0.0012 * stroke * left + 0.0050 * cloud + 0.0013 * grain - 0.0040 * pores + 0.0010 * shells
     return {"statue_stone": (toned(c, 0.78), True), "statue_stone_relief": (relief(height, s), False)}
 
 

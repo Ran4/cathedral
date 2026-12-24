@@ -17,8 +17,8 @@ from mathutils.kdtree import KDTree
 
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
+import body  # noqa: E402, first, for it knows the way to scripts/figures
 import age  # noqa: E402
-import body  # noqa: E402
 import parts  # noqa: E402
 import plinth  # noqa: E402
 
@@ -130,12 +130,14 @@ def packed(V, T, C, angle, tile):
 
 
 def borrowed(V, source, colours):
-    """The colour of the nearest point of the full model."""
+    """The colour of the points of the full model nearest to each, of those that can be seen."""
+    seen = colours[:, 3] > 0.10
+    source, colours = source[seen], colours[seen]
     tree = KDTree(len(source))
     for k, p in enumerate(source):
         tree.insert(p, k)
     tree.balance()
-    return colours[[tree.find(p)[1] for p in V]]
+    return np.array([colours[[q[1] for q in tree.find_n(p, 5)]].mean(0) for p in V])
 
 
 def main(folder, who):
@@ -183,7 +185,7 @@ def main(folder, who):
         # What no light reaches nobody sees.
         keep = (o[T].max(1) > 0.012) if material in ("bronze", "gold", "stone") else np.ones(len(T), bool)
         # The occlusion goes with the colour: the game has none of its own at this size.
-        shade = 1.0 if material in ("light", "mortar") else (0.42 + 0.58 * np.clip(o * 1.25, 0, 1))[:, None]
+        shade = 1.0 if material in ("light", "mortar") else (0.52 + 0.48 * np.clip(o * 1.25, 0, 1))[:, None]
         whole.setdefault(material, []).append((V, T[keep], np.column_stack([C, np.ones(len(V))]) if np.isscalar(shade) else np.column_stack([C * shade, o])))
     angle = {"bronze": 58, "gold": 38, "light": 80, "stone": 44, "mortar": 30}
     for material, group in whole.items():

@@ -172,17 +172,34 @@ def sleeve(arm, radii, cols, seed, folds=7, long=1.0, deep=8.0):
     return P.reshape(-1, 3), cloth.sheet(n, cols, True), held.ravel()
 
 
-def veil(over, front, side, back, step=9.0):
-    """A square of thin cloth with one corner before the breast, dropped on the head."""
-    n = int((front + back) / 1.3 / step)
-    a, b = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing="ij")
-    F, L, B, R = (0, front), (side, 0), (0, -back), (-side, 0)
-    P = np.empty((n, n, 3))
-    for k, axis in ((0, 0), (1, 2)):
-        P[..., axis] = (1 - a) * (1 - b) * F[k] + a * (1 - b) * L[k] + a * b * B[k] + (1 - a) * b * R[k]
-    P[..., 0] += over[0]
-    P[..., 2] += over[2]
-    r = np.hypot(P[..., 0] - over[0], P[..., 2] - over[2])
-    P[..., 1] = over[1] - 0.25 * np.maximum(r - 60, 0)
-    held = np.where(r < 14, 1.0, 0.0)
-    return P.reshape(-1, 3), cloth.sheet(n, n, False), held.ravel()
+def veil(body, reach, cols, seed, crown=1764.0, folds=13, front=1428.0, side=1335.0, back=1235.0, step=8.0):
+    """A thin cloth over the head, close to the face and in folds beside and behind it."""
+    turns = np.linspace(0, 2 * np.pi, cols, endpoint=False)
+    wave = cloth.pleats(folds, seed)(turns / (2 * np.pi))
+    ahead = np.maximum(np.cos(turns), 0)
+    calm = smoothstep(0.55, 0.90, np.cos(turns))  # no folds before the face
+    end = np.where(np.cos(turns) > 0, side + (front - side) * smoothstep(0.35, 0.80, ahead), side + (back - side) * smoothstep(0, 0.8, -np.cos(turns)))
+    end = end - 42 * np.exp(-((np.sin(turns) / 0.26) ** 2)) * (np.cos(turns) > 0)
+    heights = np.arange(crown - 46, back - 8, -step)
+    still = lambda P: np.minimum(body.skull(P), body.torso(P))
+    r = round_radius(still, heights, turns, (0.0, -6.0), 300.0)
+    worn = np.array([reach(np.full(cols, y), turns) for y in heights])
+    r = np.where(heights[:, None] < 1470, np.maximum(r, worn + 12), r)
+    r = np.maximum.accumulate(r, axis=0)
+    low = np.clip((crown - heights) / 330, 0, 1)[:, None]
+    deep = (3 + 19 * smoothstep(0.15, 0.9, low)) * (1 - 0.93 * calm)
+    r = r + 5 + deep * (1 + wave)
+    rows = len(heights)
+    q = np.linspace(0, 1, rows)[:, None]
+    y = heights[0] - (heights[0] - end) * q  # each line of the cloth has its own length
+    R = np.empty((rows, cols))
+    for k in range(cols):
+        R[:, k] = np.interp(-y[:, k], -heights, r[:, k])
+    P = np.stack([np.sin(turns) * R, y, -6 + np.cos(turns) * R], -1)
+    held = np.zeros((rows, cols))
+    held[0] = 1
+    # The crown lies still on the head. So close together its points could not be simulated.
+    top = np.array([crown + 4, crown + 1, crown - 5, crown - 13, crown - 23, crown - 34])
+    on = np.sqrt(np.clip((crown + 5 - top) / (crown + 5 - heights[0]), 0, 1))
+    cap = np.stack([np.column_stack([P[0, :, 0] * s, np.full(cols, h), -6 + (P[0, :, 2] + 6) * s]) for s, h in zip(on, top)])
+    return P.reshape(-1, 3), cloth.sheet(rows, cols, True), held.ravel(), cap.reshape(-1, 3)

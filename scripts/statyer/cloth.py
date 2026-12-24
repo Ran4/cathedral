@@ -88,7 +88,10 @@ def drape(name, V, Q, held, frames, mass=0.25, bend=0.4, tension=20.0, quality=8
     e.data.vertices.foreach_get("co", out)
     print(name, len(V), "points,", frames, "frames,", round(time.time() - t, 1), "s", flush=True)
     bpy.data.objects.remove(o)
-    return from_blender(out.reshape(-1, 3).astype(float))
+    out = from_blender(out.reshape(-1, 3).astype(float))
+    if np.abs(out - V).max() > 900:
+        raise SystemExit(f"{name} flew apart: it began inside something it lies on")
+    return out
 
 
 def pleats(count, seed, uneven=0.45):

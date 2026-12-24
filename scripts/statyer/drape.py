@@ -76,15 +76,19 @@ def seraph(folder, wanted):
         V, F = [], []
         for k, (arm, seed) in enumerate(((s.LEFT, 5), (s.RIGHT, 9))):
             line = np.vstack([arm[0] + [0, 14, 0], arm[1], arm[1] * 0.12 + arm[2] * 0.88 + [0, 0, 4]])
-            S, Q, held = dress.sleeve(line, [58, 62, 66, 74, 92], 64, seed, 6, 1.0, 9.0)
+            S, Q, held = dress.sleeve(line, [60, 64, 66, 72, 88], 56, seed, 4, 0.94, 8.0)
             F.append(Q + sum(len(v) for v in V))
-            V.append(cloth.drape("sleeve", S, Q, held, 40, mass=0.4, bend=3.0))
+            V.append(cloth.drape("sleeve", S, Q, held, 36, mass=0.4, bend=14.0, tension=30.0))
         room.keep("sleeves", np.concatenate(V), np.concatenate(F))
     if "veil" in wanted:
         room.dress("gown", "sleeves")
-        cloth.wind((0, 0, -1), 2.0, 0.3, 6)
-        P, Q, held = dress.veil((0, 1768, 8), 372.0, 430.0, 520.0)
-        room.keep("veil", cloth.drape("veil", P, Q, held, 60, mass=0.3, bend=1.2, apart=0.003), Q)
+        cloth.wind((0, 0, -1), 1.6, 0.0, 6)
+        V = np.concatenate([room.worn("gown")[0], room.worn("sleeves")[0]])
+        cols = 150
+        P, Q, held, cap = dress.veil(s, dress.reach_of(V[V[:, 1] > 1200]), cols, 17)
+        P = cloth.drape("veil", P, Q, held, 45, mass=0.35, bend=1.0, apart=0.0025)
+        P = np.concatenate([cap, P])
+        room.keep("veil", P, cloth.sheet(len(P) // cols, cols, True))
 
 
 {"dawn": dawn, "seraph": seraph}[sys.argv[sys.argv.index("--") + 2]](sys.argv[sys.argv.index("--") + 1], sys.argv[sys.argv.index("--") + 3 :])

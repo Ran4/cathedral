@@ -83,7 +83,7 @@ def build(seed, inner=0.30):
         joints = np.array(joints)
         for a, b in zip(joints, np.append(joints[1:], joints[0] + 12)):
             wide = 2 * np.sin(np.pi / 12) * w.max()
-            bevel = r.uniform(0.016, 0.030) * (1.7 if level == 0 else 1.0)
+            bevel = r.uniform(0.010, 0.020) * (2.0 if level == 0 else 1.0)
             s = lines((b - a) * wide - 2 * JOINT, inner, JOINT, bevel) / wide + a + JOINT / wide
             for k in range(int(np.ceil(a)), int(np.floor(b)) + 1):  # the corners of the twelve
                 near = np.abs(s - k) * wide < 0.045
@@ -115,7 +115,7 @@ def build(seed, inner=0.30):
             down += arris * (0.012 + 0.016 * np.clip(noise(P * 1.7 + 11), 0, 1) + (0.020 if level == 0 else 0))
             down += 0.007 * noise.rough(P * 2.1) + 0.0035 * noise.rough(P * 8.0)
             # Chips out of the edges, a few to a stone.
-            for _ in range(r.integers(1, 5)):
+            for _ in range(r.integers(2, 7)):
                 at = (r.uniform(s[0], s[-1]), r.choice([t[0], t[-1]])) if r.random() < 0.75 else (r.choice([s[0], s[-1]]), r.uniform(t[0], t[-1]))
                 size = r.uniform(0.03, 0.10) * (1.4 if level in (0, 4) else 1)
                 far = np.hypot((S - at[0]) * wide, Tt - at[1])
@@ -169,7 +169,7 @@ def core(inward=0.0, courses=COURSES, per=None):
     return V, T
 
 
-def slab(top=3.0, low=2.90, half=(3.06, 2.78), sides=48):
+def slab(top=3.0, low=2.86, half=(3.12, 2.98), sides=48):
     """The bronze plate the figure is cast on."""
     a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     squarer = 1 + 0.035 * np.cos(4 * a)

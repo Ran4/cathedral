@@ -147,28 +147,40 @@ def wing(arm, tips, width, cup=0.00036, seed=0, between=1, fine=1.0, turned=0.0)
                 parts.append(feather(a + lay, tip, broad * r.uniform(0.94, 1.06), (0, 0, face), max(5, int(round(9 * fine))), 5, thick, 0.03 * face, -0.03, 8 * face, face, 0, long_seed + k, True))
 
     count = int(round(1.25 * n))
-    row(count, 0.52, width * 0.80, 9.0, seed + 1000, 0.05, 0, 0.0, 0.97)
-    row(count + 1, 0.31, width * 0.70, 15.0, seed + 2000, 0.07, 0, 0.0, 0.98)
+    row(count, 0.50, width * 0.76, 9.0, seed + 1000, 0.05, 0, 0.10, 0.97)
+    row(count + 1, 0.30, width * 0.66, 14.0, seed + 2000, 0.07, 0, 0.07, 0.98)
     if fine > 0.6:
-        row(count + 3, 0.165, width * 0.56, 20.0, seed + 3000, 0.09, 0, 0.0, 1.0)
+        row(count + 3, 0.165, width * 0.52, 18.0, seed + 3000, 0.09, 0, 0.04, 1.0)
     # The arm itself, with scales of small feathers over it.
     steps = 16
     line = mix(arm, steps)
     s = np.linspace(0, 1, steps)
-    parts.append(tube(line, curve([0, 0.2, 0.45, 0.62, 0.85, 1.0], [34, 31, 25, 23, 17, 7])(s), 10, 0.85))
-    if fine > 0.8:
+    parts.append(tube(line, ARM(s), 10, 0.85))
+    if fine > 0.7:
         for ring in range(steps - 2):
             p, w = line[ring + 1], unit(line[min(ring + 2, steps - 1)] - line[ring])
-            thick = curve([0, 0.2, 0.45, 0.62, 0.85, 1.0], [34, 31, 25, 23, 17, 7])(s[ring + 1])
+            thick = ARM(s[ring + 1])
             for j in range(7):
                 a = 2 * np.pi * (j + 0.5 * (ring % 2)) / 7
                 x = unit(np.cross(w, [0, 0, 1.0]))
                 z = np.cross(x, w)
                 o = x * np.cos(a) + z * np.sin(a) * 0.85
-                down = unit(-w * 0.35 + unit(ends[n // 2] - p) * 0.9)
+                down = unit(w * 0.30 + unit(ends[n // 2] - p) * 0.9)
                 go = unit(down - o * (down @ o) * 0.8)
-                parts.append(feather(p + o * thick * 0.92, p + o * (thick + 4) + go * thick * 1.55, thick * 1.15, o, 5, 5, 4.0, 0, 0.02, 0, 1, 0, ring * 7 + j, True))
+                parts.append(feather(p + o * thick * 0.96 - go * thick * 0.4, p + o * thick * 0.80 + go * thick * 1.9, thick * 1.35, o, 6, 5, 3.0, 0, 0.0, 0, 1, 0, ring * 7 + j, True))
+    # The long feathers of the shoulder, over the place where the wing leaves the back.
+    inner = ends[-1]
+    for face in (1, -1):
+        for k in range(5):
+            q = k / 4
+            a = line[1] * (1 - q) + line[4] * q + [0, 0, face * 30]
+            go = unit(inner * (1 - 0.35 * q) + ends[n // 2] * 0.35 * q - a)
+            tip = a + go * (150 - 20 * abs(k - 2)) + [0, 0, -face * 14]
+            parts.append(feather(a, tip, width * 0.78, (0, 0, face), max(6, int(10 * fine)), 5, 5.0, 0.02 * face, -0.03, 6 * face, face, 0, seed + 4000 + k, True))
     return join(parts)
+
+
+ARM = curve([0, 0.12, 0.3, 0.5, 0.65, 0.85, 1.0], [46, 43, 34, 27, 24, 17, 7])
 
 
 def mirrored(mesh):
@@ -190,10 +202,10 @@ def dawn(fine=1.0):
 def seraph(fine=1.0):
     upper = spots([(1.72, 29.8), (2.45, 29.2), (3.1, 28.35), (3.65, 27.2), (3.9, 25.9)])
     middle = spots([(4.15, 25.3), (4.72, 24.2), (4.95, 22.85), (4.78, 21.45), (4.35, 20.2)])
-    lower = spots([(4.25, 16.4), (4.3, 14.4), (4.05, 12.2), (3.6, 10.15), (2.9, 8.3)])
+    lower = spots([(2.9, 8.3), (3.6, 10.15), (4.05, 12.2), (4.3, 14.4), (4.25, 16.4)])
     parts = [
         wing([(44, 1470, -84), (100, 1580, -104), (126, 1780, -98), (138, 1930, -92)], upper, 86, seed=11, fine=fine, cup=0.00016),
         wing([(54, 1400, -74), (130, 1430, -98), (214, 1560, -92), (262, 1660, -86)], middle, 84, seed=12, fine=fine, cup=0.00026),
-        wing([(58, 1330, -64), (150, 1290, -84), (232, 1190, -70), (266, 1090, -58)], lower, 88, seed=13, fine=fine, cup=0.00020),
+        wing([(56, 1345, -72), (112, 1250, -98), (164, 1040, -92), (186, 890, -84)], lower, 88, seed=13, fine=fine, cup=0.00010),
     ]
     return parts + [mirrored(p) for p in parts]
