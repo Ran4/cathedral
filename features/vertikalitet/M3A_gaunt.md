@@ -72,8 +72,9 @@ med tolv platser, saltbäraren Cobb Hobbe och hörseln på 20 m.
 
 ## Kvar
 
-1. **Farten.** 107 000 trianglar i tio nät, varav tre kastar skugga, och fem ljus utan skugga. Gränsen är
+1. **Farten.** 108 000 trianglar i tio nät, varav tre kastar skugga, och fem ljus utan skugga. Gränsen är
    0,2 ms per bildruta på platsen. Är det för dyrt är säckarna det första att förenkla.
-2. **Se strecken och kedjan i spelet:** `G02` och `G07` i bygge 39.
+2. **Se strecken och kedjan i spelet:** `G02` och `G06` i bygge 39. Kedjan hänger på hallens sida av grinden.
+   På nära håll syns den från (−159,85, 1,50, −14,35), vriden 8 grader åt vänster och 19 nedåt.
 3. **Om någon vill närmare loren:** saltmuren och golvet vid valvet är mörkare än i bilden. Ett starkare
    dagsljus i bakningen är provat och gav nästan ingenting.
