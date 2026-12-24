@@ -2154,6 +2154,9 @@ impl Engine {
             }
         }
 
+        // How often this host polls.
+        let since_last_poll = now - self.last_clock_now;
+
         // Ring the offices before commands, so a `CycleTimeScale` this same poll
         // cannot retroactively move the bell span already tested here. The clock
         // itself is published at the end of the poll, where it reflects that
@@ -2165,7 +2168,7 @@ impl Engine {
         // computed, so `context_hash` and `characters_within` see where everyone
         // stands right now. Positions ride the hot channel below, never the cold
         // snapshot the scheduler block emits.
-        self.tick_movement(now, &mut out);
+        let stepped = self.tick_movement(now, &mut out);
         done(PollPart::Movement);
 
         // The ward's word (law_and_order.md M3): drop notices whose life has
@@ -2299,7 +2302,14 @@ impl Engine {
         // slice for nothing. The real elapsed span is preserved — `round::tick`
         // reads game-days and office crossings off its own stored anchors — so a
         // skipped poll costs no simulated time, only a re-evaluation.
+        //
+        // The movement has the same rate on a clock of its own, and in one poll the two
+        // make a long frame. A host that polls so often that the next poll has no slice
+        // gets the round there. One that polls once a slice or less, as the headless
+        // runner does, has both in every poll as before.
+        let poll_after = stepped && since_last_poll < MOVEMENT_TICK_SECONDS * 0.5;
         if now >= self.next_round_tick_at
+            && !poll_after
             && let Some(nav) = self.config.nav.clone()
         {
             self.next_round_tick_at = now + MOVEMENT_TICK_SECONDS;
@@ -4122,9 +4132,10 @@ impl Engine {
     /// Fixed slices, not the poll's variable span, so a slow frame or a fast one
     /// never changes how far anyone walks; [`MAX_MOVEMENT_CATCHUP_SLICES`] bounds
     /// a resume-from-pause so a huge `now` jump snaps forward instead of spinning.
-    fn tick_movement(&mut self, now: f64, out: &mut Vec<EngineMessage>) {
+    /// Returns whether a slice was due.
+    fn tick_movement(&mut self, now: f64, out: &mut Vec<EngineMessage>) -> bool {
         let Some(nav) = self.config.nav.clone() else {
-            return;
+            return false;
         };
 
         // Where the player stands, for the on-stage separation steering — the
@@ -4219,7 +4230,7 @@ impl Engine {
         }
 
         if moved_ids.is_empty() {
-            return;
+            return slices > 0;
         }
         let moved = moved_ids
             .into_iter()
@@ -4242,6 +4253,7 @@ impl Engine {
             })
             .collect();
         out.push(EngineMessage::Movement { moved });
+        slices > 0
     }
 
     /// Republish the clock for the host's sun and HUD — a handful of scalars,
