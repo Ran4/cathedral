@@ -47,7 +47,7 @@ const MOVED: [(Rect, f32, Vec2); 3] = [
 /// degrees, and its height over the street.
 struct Roof(Vec2, Vec2, f32, f32);
 
-const ROOFS: [Roof; 7] = [
+const ROOFS: [Roof; 9] = [
     // The pound-house, which stands askew, and both houses of the row with their awnings.
     Roof(vec2(-4.2, 235.3), vec2(5.2, 5.3), -28.0, 18.5),
     Roof(vec2(-29.55, 240.6), vec2(6.05, 4.7), 0.0, 14.5),
@@ -58,6 +58,9 @@ const ROOFS: [Roof; 7] = [
     Roof(vec2(-25.5, 271.4), vec2(3.2, 3.0), 0.0, 13.4),
     // The shelter over the kettle behind the row.
     Roof(vec2(-34.45, 260.9), vec2(2.75, 2.0), 0.0, 3.6),
+    // The two houses on the eastern side.
+    Roof(vec2(-6.6, 262.75), vec2(3.1, 3.1), 0.0, 13.5),
+    Roof(vec2(-1.0, 262.55), vec2(2.95, 2.5), 0.0, 9.9),
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
@@ -225,6 +228,7 @@ pub(super) struct Stuff {
     tile: Handle<StandardMaterial>,
     wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
+    iron: Handle<StandardMaterial>,
     pane: Handle<StandardMaterial>,
     lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,
@@ -285,6 +289,13 @@ impl Stuff {
                 base_color: Color::linear_rgb(0.80, 0.80, 0.80),
                 perceptual_roughness: 0.42,
                 reflectance: 0.25,
+                ..default()
+            }),
+            // Kettles under their soot. The iron of the city is smoother, and blue from the evening sky.
+            iron: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.016, 0.0125, 0.010),
+                perceptual_roughness: 0.85,
+                reflectance: 0.12,
                 ..default()
             }),
             pane: materials.add(glass([0.012, 0.016, 0.022])),
@@ -370,7 +381,7 @@ pub(super) fn spawn(
             "wicker" => (&stuff.wicker, "Wickmarket baskets", false, false),
             "wax" => (&stuff.wax, "Wickmarket candles", false, false),
             "rope" => (&city.linen, "Wickmarket ropes", false, false),
-            "iron" => (&city.iron, "Wickmarket ironwork", false, false),
+            "iron" => (&stuff.iron, "Wickmarket ironwork", false, false),
             "pane" => (&stuff.pane, "Wickmarket dark windows", false, true),
             "lit" => (&stuff.lit, "Wickmarket windows and lanterns", false, true),
             "glow" => (&stuff.ember, "Wickmarket embers", false, false),

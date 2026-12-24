@@ -63,9 +63,22 @@ class Works(Kit):
         """The oak of the houses is bleached. What is moved about and handled is darker: `wood` says how much."""
         super().tint(m, np.asarray(base, float) * (self.wood if m is self.oak else 1.0), spread)
 
-    def barrel(self, *a, **more):
-        old, self.wood = self.wood, 0.5
-        super().barrel(*a, **more)
+    def barrel(self, f, r, high, base=(0.8, 0.72, 0.6), full=None, solid=True):
+        """A tub with its hoops, `full` of something or empty. Those by the gate, where one stands close, are rounder."""
+        near = self.wood == 1.0
+        n, old, self.wood = 16 if near else 12, self.wood, 0.5
+        belly = lambda t: r * (0.93 + 0.09 * sin(pi * t))
+        self.tint(self.oak, base, 0.1)
+        brim = belly(1)
+        self.lathe(self.oak, f, [(belly(t), high * t) for t in np.linspace(0, 1, 6 if near else 4)] + [(brim - 0.035, high), (brim - 0.05, high * 0.8), (0.0, high * 0.8)], n)
+        for t in (0.13, 0.36, 0.86):
+            self.tint(self.iron, (1.6, 1.3, 1.1), 0.1)
+            self.lathe(self.iron, f, [(belly(t) + 0.009, high * t - 0.02), (belly(t) + 0.009, high * t + 0.02)], n)
+        if full is not None:
+            self.tint(self.wax, full, 0.03)
+            self.lathe(self.wax, f, [(r - 0.045, high * 0.86), (0.0, high * 0.87)], n)
+        if solid:
+            self.drum(f, r, (0, high))
         self.wood = old
 
     def light(self, p, reach, strong, fire=False):
@@ -75,7 +88,7 @@ class Works(Kit):
     def beam(self, a, b, wide, high, base, up=UP, chip=0.014, cut=0.0, **more):
         """High over the street nobody sees whether an edge is broken, and the shade is even."""
         low = min(a[1], b[1])
-        super().beam(a, b, wide, high, base, up, chip if low < 3.6 else 0, cut=cut if low < 5.0 else 2 * cut, **more)
+        super().beam(a, b, wide, high, base, up, chip if low < 3.3 else 0, cut=cut if low < 5.0 else 2 * cut, **more)
 
     def flue(self, p, size=1.0):
         """Where smoke comes out. Over a kettle it is less, and only steam."""
@@ -537,7 +550,7 @@ class Works(Kit):
     def cake(self, f, r, high, base=WAX):
         """A round of wax as it left the pan."""
         self.tint(self.wax, base, 0.10)
-        self.lathe(self.wax, f, [(r * 0.97, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 10 if r > 0.12 else 7)
+        self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 9 if r > 0.12 else 6)
 
     def pan(self, f, r, high, full=WAX, n=18, soot=1.0):
         """A wide pan or a deep kettle with wax in it."""
@@ -616,7 +629,7 @@ class Works(Kit):
             for _ in range(16):
                 a, d = self.r.uniform(0, 2 * pi), r * 0.75 * self.r.random() ** 0.5
                 p = f.at(d * cos(a), high * 0.5, d * sin(a))
-                self.pole(p, p + f.way(cos(a) * 0.16, 0.5, sin(a) * 0.16), 0.016, WAX * self.r.uniform(0.85, 1.1), self.wax, 5, 0.8)
+                self.pole(p, p + f.way(cos(a) * 0.16, 0.5, sin(a) * 0.16), 0.016, WAX * self.r.uniform(0.85, 1.1), self.wax, 4, 0.8)
 
     def spilt(self, x, z, size, turn):
         """Grease, wax and straw on the paving round a place where they dip. The square is level there."""

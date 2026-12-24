@@ -26,6 +26,8 @@ MAGIC = b"WICKMKT3"
 REACH, GROUND_REACH = 5.5, 1.2
 # The largest colour that a corner can have.
 BRIGHT = 4.0
+# Lines from a face to find out whether it is seen, and how many of them have to come out.
+LINES, SLIT = 224, 3
 SHINE = ("glow", "lit", "pane")
 
 
@@ -34,6 +36,74 @@ def rays(n):
     k = np.arange(n) + 0.5
     r, t = np.sqrt(k / n), pi * (1 + 5**0.5) * k
     return np.stack([r * np.cos(t), np.sqrt(1 - r * r), r * np.sin(t)], 1)
+
+
+def leave_out_unseen(meshes):
+    """Drop the faces that no eye can come to: the backs of timbers in a wall, and what is in the shut houses.
+    A face is seen when a line of a hand or more goes from it to the sky, or to the front of a face that is
+    seen. Below the paving all is kept, for the street of the city that climbs lies lower at some feet."""
+    corners, faces, first = [], [], 0
+    both = []
+    for name, a in meshes.items():
+        corners.append(a["p"].astype(float))
+        faces.append(a["i"].astype(int) + first)
+        both += [name in ("cloth", "spill")] * len(a["i"])
+        first += len(a["p"])
+    # The paving, in pieces, for what stands on it within the walls of a house is not seen either.
+    p = np.concatenate(corners)
+    lo, hi = np.floor(p[:, [0, 2]].min(0)) - 1, np.ceil(p[:, [0, 2]].max(0)) + 1
+    xs, zs = np.arange(lo[0], hi[0], 0.5), np.arange(lo[1], hi[1], 0.5)
+    count = sum(len(f) for f in faces)
+    ground = [[(x, 0, z), (x, 0, z + 0.5), (x + 0.5, 0, z + 0.5), (x + 0.5, 0, z)] for x in xs for z in zs]
+    faces.append(np.array([(first + 4 * k + a, first + 4 * k + b, first + 4 * k + c) for k in range(len(ground)) for a, b, c in ((0, 1, 2), (0, 2, 3))]))
+    p = np.concatenate([p, np.array(ground, float).reshape(-1, 3)])
+    i = np.concatenate(faces)
+    both = np.array(both + [False] * (len(i) - count))
+    t = p[i]
+    out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    tree = BVHTree.FromPolygons(p.tolist(), i.tolist())
+    seen = (t[:, :, 1].min(1) < -0.01) & (np.arange(len(i)) < count)
+    # Each line goes from a place of its own, for a wall may show only between two timbers.
+    r = np.random.default_rng(LINES)
+    fan, (u, v) = rays(LINES)[r.permutation(LINES)], r.random((2, LINES))
+    u, v = np.where(u + v > 1, 1 - u, u), np.where(u + v > 1, 1 - v, v)
+    spots = np.stack([1 - u - v, u, v], 1)
+    # How many of its lines come to the sky, or to a face that is seen. One or two are only a slit.
+    open_, links = np.zeros(len(i), int), [[] for _ in i]
+    for k in np.flatnonzero(~seen):
+        for way in (out[k], -out[k]) if both[k] else (out[k],):
+            x = np.cross(way, (0.0, 1.0, 0.0) if abs(way[1]) < 0.9 else (1.0, 0.0, 0.0))
+            x /= np.linalg.norm(x)
+            z = np.cross(x, way)
+            lines = fan[:, :1] * x + fan[:, 1:2] * way + fan[:, 2:] * z
+            starts = [Vector(s) for s in spots @ t[k] + way * 0.003]
+            for n, d in enumerate(lines):
+                _, _, hit, far = tree.ray_cast(starts[n], Vector(d))
+                if hit is None:
+                    open_[k] += d[1] > 0
+                    if open_[k] >= SLIT:
+                        break
+                elif far > 0.15 and (both[hit] or out[hit] @ d < 0):
+                    links[hit].append(k)
+    todo = list(np.flatnonzero(seen | (open_ >= SLIT)))
+    seen[todo] = True
+    while todo:
+        for q in links[todo.pop()]:
+            open_[q] += 1
+            if not seen[q] and open_[q] >= SLIT:
+                seen[q] = True
+                todo.append(q)
+    at = 0
+    for name, a in meshes.items():
+        keep = a["i"][seen[at:at + len(a["i"])]]
+        at += len(a["i"])
+        used, back = np.unique(keep, return_inverse=True)
+        print("   ", name, len(a["i"]), "->", len(keep))
+        for part in "pnuc":
+            part = "uv" if part == "u" else part
+            a[part] = a[part][used]
+        a["i"] = back.reshape(-1, 3).astype(np.uint32)
 
 
 def shade(meshes, n):
@@ -129,5 +199,6 @@ def write(out, meshes, solids, lights, flues):
 
 if __name__ == "__main__":
     meshes, solids, lights, flues = form.build()
+    leave_out_unseen(meshes)
     shade(meshes, 10 if "--draft" in sys.argv else 64)
     write(Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT, meshes, solids, lights, flues)

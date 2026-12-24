@@ -234,12 +234,31 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True, lit=False):
     if lit:
         k.lamp(f.on(wide * 0.3, high - 0.08, deep / 2 - 0.45), 0.17)
     # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
-    k.tint(k.cloth, dye * CANVAS * 0.9, 0.1)
-    for z, way in ((-deep / 2 + 0.05, 1), (-deep / 2 + 0.04, -1)):
-        k.cloth.quad(f.at(-wide / 2 + 0.07, 0.5, z), f.at(wide / 2 - 0.07, 0.5, z), f.at(wide / 2 - 0.07, high + 0.3, z), f.at(-wide / 2 + 0.07, high + 0.3, z), normal=f.z * way)
+    curtain(k, f.on(0, 0, -deep / 2 + 0.05), (-wide / 2 + 0.06, wide / 2 - 0.06), (0.42, high + 0.3), dye)
     k.barrel(f.on(-wide / 2 + 0.42, 0, -deep / 2 + 0.42), 0.27, 0.72, OAK, full=TALLOW * 0.85, solid=False)
     if solid:
         k.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, 1.9))
+
+
+def curtain(k, f, x, y, dye):
+    """A sheet of sacking that hangs from a line in folds, sewn of two widths. Its foot is dirty from the street."""
+    r, m = k.r, k.cloth
+    k.tint(m, dye * CANVAS * 1.35, 0.08)
+    wide, high = x[1] - x[0], y[1] - y[0]
+    n, seam, turn = max(8, round(wide / 0.14)), r.uniform(0.35, 0.65), r.uniform(0, 6)
+    fold = lambda s: sin(s * wide * 13 + turn + 1.3 * sin(s * wide * 3.1 + turn))
+    ts, tones = (0.0, 0.12, 0.55, 1.0), (0.80, 1.0, 1.0, 0.62)
+
+    def spot(s, t):
+        drop = 0.05 * abs(sin(pi * s * n / 4)) * (1 - t) + t * 0.05 * sin(s * wide * 4 + turn)
+        return f.at(x[0] + wide * s, y[1] - high * t - drop, -0.05 * fold(s) * (0.35 + 0.65 * t) - 0.05 * t)
+
+    for i in range(n):
+        a, b = i / n, (i + 1) / n
+        for (s, u), (t, v) in zip(zip(ts, tones), zip(ts[1:], tones[1:])):
+            q = [spot(a, s), spot(b, s), spot(b, t), spot(a, t)]
+            shade = lambda e: (1 + 0.22 * fold(e)) * (0.84 if a > seam else 1.0)
+            m.face(q, -f.z, [(a * wide, s * high), (b * wide, s * high), (b * wide, t * high), (a * wide, t * high)], tones=[shade(a) * u, shade(b) * u, shade(b) * v, shade(a) * v])
 
 
 def heap(k, places):
