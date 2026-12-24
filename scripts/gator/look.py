@@ -41,6 +41,8 @@ def towards(eye, there, pitch):
 
 
 VIEWS |= {
+    # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
+    "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
     "cut": towards((-216.6, 262), (-214.5, 200), 6), "cinder": towards((-60, 193), (-87.5, 168), 5),
     "cinder2": towards((-88.6, 160), (-94.5, 115.5), 5), "needle": towards((-100, 178), (-113.4, 161), 4),
     "crook": towards((170, 30.3), (100, -14), 4), "bell": towards((-150, -150), (-98, -143.5), 4),
@@ -65,6 +67,9 @@ struct PbrInput {
 }
 struct View { clip: mat4x4<f32>, light: mat4x4<f32>, eye: vec4<f32>, sun: vec4<f32>, sun_colour: vec4<f32>, shade: vec4<f32>, sky: vec4<f32>, fog: vec4<f32>, }
 struct Base { base_color: vec4<f32>, rough: vec4<f32>, }
+struct Lights { ambient_color: vec4<f32>, }
+// The colour of the shade by day, which Artist changes for the night.
+const lights = Lights(vec4<f32>(1.121, 0.986, 0.762, 1.0));
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var shadows: texture_depth_2d;
 @group(0) @binding(2) var shadow_sampler: sampler_comparison;
@@ -230,10 +235,11 @@ class Artist:
         self.repeat = d.create_sampler(address_mode_u="repeat", address_mode_v="repeat", mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.clamp = d.create_sampler(mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.compare = d.create_sampler(compare="less-equal", mag_filter="linear", min_filter="linear")
-        self.plain = d.create_shader_module(code=PRELUDE)
+        prelude = PRELUDE.replace("1.121, 0.986, 0.762", "0.62, 1.02, 1.87") if night else PRELUDE
+        self.plain = d.create_shader_module(code=prelude)
         self.pictures = {}
         if new:
-            shader = lambda name: d.create_shader_module(code=PRELUDE + preprocess((ROOT / "assets/shaders" / name).read_text()))
+            shader = lambda name: d.create_shader_module(code=prelude + preprocess((ROOT / "assets/shaders" / name).read_text()))
             self.ground, self.walls = shader("street_ground.wgsl"), shader("walls.wgsl")
             self.stone = self.texture([Image.open(tex / f"street_stone_{k}.png") for k in range(3)], True)
             self.relief = self.texture([Image.open(tex / f"street_relief_{k}.png") for k in range(3)], False)
@@ -318,8 +324,9 @@ class Artist:
             (project @ see).T.ravel(), (ortho @ cast).T.ravel(), [*eye, 1], [*sun, 0],
             # Lux of the sun through the air, as the camera takes them in.
             [(0.02 if self.night else 12.9 * low) * v for v in (1.0, 0.945, 0.86)] + [0],
-            [0.58 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.75 * v for v in (1.121, 0.986, 0.762)] + [0],
-            [0.004 if self.night else 0.55, 0, 0, 0],
+            [0.58 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.66 * v for v in (1.121, 0.986, 0.762)] + [0],
+            # Both as light as the lane at Ilvane Chapel is in the game at four o'clock.
+            [0.004 if self.night else 0.34, 0, 0, 0],
             [*linear((0.23, 0.29, 0.38) if self.night else (0.67, 0.75, 0.79)), 1.731 / 420]]).astype(np.float32)
         d.queue.write_buffer(self.frame, 0, view.tobytes())
         layout = [{"array_stride": 56, "attributes": [{"format": f"float32x{n}", "offset": o * 4, "shader_location": k}

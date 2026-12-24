@@ -16,6 +16,7 @@
 #else
 #import bevy_pbr::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::lights,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
 #endif
@@ -64,6 +65,15 @@ const EARTH = 0.2;
 const STREET = vec3<f32>(0.810, 0.800, 0.770);
 const YARD = vec3<f32>(0.603, 0.571, 0.508);
 const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
+// Earth and worn stone are darker than any wall, and by day a street in the shade was as black as
+// by night. So many times more does the ground give back of the light there, that from the sky and
+// from the walls round it. Where it is damp it needs more, and a stair has edges to go by.
+const LIFT = 2.0;
+const LIFT_DAMP = 0.5;
+const LIFT_STAIR = 1.4;
+// That much of the light on the ground in the sun is the same. There the stones are darker again
+// by what they get more of it, so that a square in the sun stays as it is.
+const SHADE_IN_SUN = 0.13;
 // So far do the stones of a street and of a square reach in between each other.
 const TEETH = 0.30;
 
@@ -86,6 +96,8 @@ struct Laid {
     open: f32,
     // How much of it is under water.
     pool: f32,
+    // How many times the light of the shade it gives back by day.
+    lift: f32,
 }
 
 fn clouds(p: vec2<f32>, layer: i32) -> f32 {
@@ -214,6 +226,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
     out.rough = 0.92;
     out.open = (0.80 + 0.20 * here) * (1.0 - 0.45 * seam) * (1.0 - 0.25 * corner);
     out.pool = 0.0;
+    out.lift = mix(1.0, LIFT_STAIR, stair);
     return out;
 }
 
@@ -395,6 +408,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
     out.open = mix(out.open, 1.0, 0.7 * out.pool);
+    // A floor has the lamps of its room.
+    out.lift = mix(1.0, LIFT + LIFT_DAMP * damp, f32(kind != DRESSED) * (1.0 - indoors));
     return out;
 }
 
@@ -431,7 +446,12 @@ fn fragment(
     } else {
         laid = lay(p.xz, face, flat_, level, kind, wet, ground.now.w);
     }
-    pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
+    // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
+    // ground stays as dark as the night is meant to be.
+    let day = smoothstep(0.5, 1.0, lights.ambient_color.r / max(lights.ambient_color.b, 1e-6));
+    let lift = mix(1.0, laid.lift, day);
+    let colour = laid.colour / (1.0 + SHADE_IN_SUN * (lift - 1.0));
+    pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
         laid.rough * mix(pbr_input.material.perceptual_roughness, 1.0, laid.pool), 0.09, 1.0);
@@ -441,7 +461,7 @@ fn fragment(
     // Water lies level, whatever is under it.
     let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
-    pbr_input.diffuse_occlusion *= laid.open;
+    pbr_input.diffuse_occlusion *= laid.open * lift;
     pbr_input.specular_occlusion *= laid.open;
 
     var out: FragmentOutput;
