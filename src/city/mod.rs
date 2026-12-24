@@ -56,6 +56,7 @@ pub(crate) mod tallage;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
+pub(crate) mod tally;
 mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
@@ -200,6 +201,7 @@ impl Plugin for CityPlugin {
         puppet_booth::install(app);
         scold::install(app);
         sluice::install(app);
+        tally::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -567,6 +569,14 @@ fn build_city(
         &lift,
     );
     sluice::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
+    tally::spawn(
         &mut commands,
         &mut meshes,
         &asset_server,
@@ -1374,6 +1384,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        tally::wall_up(building, &mut openings);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1388,6 +1399,7 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
+        let is_tally = building.id == tally::HOUSE;
         if is_sluice {
             sluice::keep_door(&mut openings);
         } else if !carved {
@@ -1419,8 +1431,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved => building.polygon.clone(),
-            // Its walls and roofs are `sluice`'s own.
-            None if is_sluice => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s and `tally`'s own.
+            None if is_sluice || is_tally => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1442,6 +1454,9 @@ fn build_buildings(
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
+            0.0
+        } else if is_tally {
+            chimney_anchors.extend(tally::chimneys());
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1548,6 +1563,8 @@ fn build_buildings(
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);
+        } else if is_tally {
+            tally::stand(collision_world, trial);
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -3405,7 +3422,7 @@ fn build_fixtures(
     trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
-        if fixture.kind == "statue" {
+        if fixture.kind == "statue" || tally::STANDS.contains(&fixture.id.as_str()) {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);
@@ -9312,6 +9329,9 @@ mod tests {
                 }
             }
         }
+        // The tower of the toll came after the bake. Nobody walks or stands there, which
+        // `tally::tests` holds it to.
+        violations.retain(|&(x, z)| !tally::tests::stands_at(x as f32, z as f32));
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9345,6 +9365,7 @@ mod tests {
         let committed: Vec<Vec<[f32; 2]>> =
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
+        let built = tally::tests::before_the_bridge(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
