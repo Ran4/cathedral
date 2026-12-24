@@ -281,8 +281,8 @@ fn meets(ring: &[[f32; 2]], at: Vec2) -> bool {
 /// from the middle of the yard.
 fn pockets(all: &[Solid]) -> (Vec<Vec2>, usize) {
     const STEP_M: f32 = 0.1;
-    const SIZE: [usize; 2] = [660, 460];
-    let at = |i: usize, j: usize| vec2(178.0, 98.0) + vec2(i as f32, j as f32) * STEP_M;
+    const SIZE: [usize; 2] = [660, 680];
+    let at = |i: usize, j: usize| vec2(178.0, 76.0) + vec2(i as f32, j as f32) * STEP_M;
     let mut free = vec![true; SIZE[0] * SIZE[1]];
     for solid in all {
         if solid.high < WALK_BAND_LO + STEP_UP_M || solid.low > WALK_BAND_HI {
@@ -298,7 +298,7 @@ fn pockets(all: &[Solid]) -> (Vec<Vec2>, usize) {
             }
         }
     }
-    let start = 410 * SIZE[1] + 140;
+    let start = 410 * SIZE[1] + 360;
     assert!(free[start]);
     let mut reached = vec![false; free.len()];
     reached[start] = true;

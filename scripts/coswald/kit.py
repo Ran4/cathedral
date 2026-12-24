@@ -217,7 +217,7 @@ class Kit:
                 m.face(q, sum(nn), [(k * wide, -run), (k * wide + wide, -run), (k * wide + wide, -run - step), (k * wide, -run - step)], nn)
             run += step
 
-    def rope(self, points, r=0.018, base=(0.62, 0.47, 0.30), n=5, slack=0.0, parts=8):
+    def rope(self, points, r=0.018, base=(0.70, 0.50, 0.32), n=5, slack=0.0, parts=8):
         """Hemp from point to point. With `slack` it hangs down that far between two of them."""
         way = [np.asarray(points[0], float)]
         for a, b in zip(points, points[1:]):
@@ -232,7 +232,7 @@ class Kit:
     def rope_batch(self):
         return self.batches["rope"]
 
-    def lashing(self, at, axis, r, wide=0.1, base=(0.52, 0.40, 0.27)):
+    def lashing(self, at, axis, r, wide=0.1, base=(0.58, 0.42, 0.28)):
         axis = unit(np.asarray(axis, float))
         self.pole(at - axis * wide / 2, at + axis * wide / 2, r, base, self.rope_batch, 6, 1.0, ends=False, spread=0.1)
 

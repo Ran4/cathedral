@@ -32,13 +32,15 @@ def here(x, z, turn=0.0, y=None):
 
 
 def build(k):
-    crane(k, here(228.4, 114.1, turn=10))
+    crane(k, here(228.4, 114.1, turn=-35))
     bench(k, here(235.6, 112.4, turn=150))
     trolley(k, here(231.4, 111.4, turn=-68))
     screen(k, here(231.9, 114.75, turn=118))
     lime_pit(k)
     cart(k, here(200.6, 107.2, turn=-9))
     stage(k)
+    timber_shed(k, here(212.5, 83.0))
+    drawing(k)
     for name, (x, z, turn) in STACKS.items():
         # The capital of the week lies on 03, and a stall stands half in 05.
         heap_of_stone(k, here(x, z, turn, y=0.0), top=name not in ("03", "05"))
@@ -53,6 +55,7 @@ def build(k):
     timber_pile(k, here(230.0, 114.75, turn=7), 1.5, 0.8, 3, thick=0.2)
     for x, z, turn in ((209.4, 110.4, 12), (207.0, 105.9, -8)):
         trestle(k, here(x, z, turn))
+    rubble(k)
     chips(k)
 
 
@@ -99,10 +102,11 @@ def crane(k, f):
             up = unit(np.cross(tip - back, f.z)) * -1
             k.pole(c + f.z * 0.155 * a[0] + up * 0.185 * a[1], c + f.z * 0.155 * b[0] + up * 0.185 * b[1], 0.03, (0.55, 0.43, 0.29), k.rope_batch, 5, 1.0, ends=False)
     # The tackle: a block with its wheel under the jib, and one that carries the stone.
-    hook = f.at(2.45, 6.13, 0)
-    stone_y = 0.88 - f.o[1]
-    over = f.on(2.45, 5.95, 0)
-    under = f.on(2.45, 2.95, 0)
+    reach = 2.1
+    hook = f.at(reach, 5.96, 0)
+    stone_y = 1.72 - f.o[1]
+    over = f.on(reach, 5.78, 0)
+    under = f.on(reach, 3.75, 0)
     for a in (0.02, -0.02):
         k.rope([hook + f.x * a + UP * 0.2, over.at(0, 0.08, 0)], 0.022)
     k.pulley(over, 0.21, OLD * 0.8)
@@ -117,23 +121,19 @@ def crane(k, f):
     for a in (0.4, 2.0):
         k.pole(f.at(-0.05 - 0.5 * cos(a), 1.3 - 0.5 * sin(a), -0.66), f.at(-0.05 + 0.5 * cos(a), 1.3 + 0.5 * sin(a), -0.66), 0.024, OAK, n=6, thin=1.0)
     k.solid(f, (-0.5, 0.4), (-0.74, -0.2), (0.75, 1.8))
-    # The stone hangs by two slings, a hand's breadth over those that it is to lie on.
-    g = f.on(2.45, 0, 0, turn=24)
-    pile = f.on(2.45, 0, 0, turn=31)
-    k.block(pile, (-0.62, 0.55), (-0.02, 0.36), (-0.46, 0.44), PALE * 0.95, 0.02)
-    k.block(pile.on(0.03, 0, 0, turn=-4), (-0.55, 0.52), (0.37, 0.71), (-0.42, 0.42), PALE, 0.02)
-    k.solid(pile, (-0.62, 0.55), (-0.46, 0.44), (0, 0.72))
-    y0, y1 = stone_y, stone_y + 0.62
+    # The stone hangs by two slings, a hand's breadth over the heap that it is to lie on.
+    g = f.on(reach, 0, 0, turn=24)
+    y0, y1 = stone_y, stone_y + 0.6
     k.block(g, (-0.44, 0.44), (y0, y1), (-0.36, 0.36), PALE * 1.06, 0.02)
-    k.solid(g, (-0.46, 0.46), (-0.38, 0.38), (y0, 2.0))
-    knot = g.at(0, 2.42, 0)
+    k.solid(g, (-0.46, 0.46), (-0.38, 0.38), (y0, y1))
+    knot = g.at(0, y1 + 0.82, 0)
     for x in (-0.24, 0.24):
         ring = [g.at(x, y1 + 0.012, -0.36), g.at(x, y0 - 0.012, -0.372), g.at(x, y0 - 0.012, 0.372), g.at(x, y1 + 0.012, 0.372)]
         k.rope([knot, *ring, knot], 0.022)
     k.rope([knot, under.at(0, -0.42, 0)], 0.035)
     for i in range(3):
         k.lashing(knot - UP * (0.03 + 0.05 * i), UP, 0.06 - 0.008 * i, 0.05)
-    k.rope([g.at(0.3, y0 + 0.2, 0.38), g.at(0.9, 0.5, 0.8), g.at(1.0, 0.03, 0.9)], 0.014, slack=0.05, parts=4)
+    k.rope([g.at(0.3, y0 + 0.2, 0.38), g.at(0.62, 0.9, 0.62), g.at(0.8, 0.02, 0.5)], 0.014, slack=0.05, parts=4)
 
 
 def bench(k, f):
@@ -154,10 +154,10 @@ def bench(k, f):
     # The round leans on a chip, towards whoever stands before the bench.
     size = 0.72
     edge, height = rosette(size)
-    g = f.on(-0.02, high + 0.235, 0.06, turn=-24, pitch=-56)
+    g = f.on(0.2, high + 0.235, 0.06, turn=-24, pitch=-56)
     k.carved_round(g, edge, height, 40, 96, 0.05, PALE * 1.12)
-    k.block(f.on(0.06, high, -0.16, turn=-24), (-0.2, 0.2), (0, 0.25), (-0.08, 0.07), PALE, 0.014)
-    k.solid(f, (-0.38, 0.38), (-0.34, 0.38), (high, high + 0.4))
+    k.block(f.on(0.28, high, -0.16, turn=-24), (-0.2, 0.2), (0, 0.25), (-0.08, 0.07), PALE, 0.014)
+    k.solid(f, (-0.16, 0.6), (-0.34, 0.38), (high, high + 0.4))
     tools(k, f.on(0, high, 0))
     # A mould of the same round, cut out of a thin board, and a cup.
     k.barrel(f.on(-0.98, high, 0.30), 0.06, 0.13, (0.75, 0.62, 0.48), full=(0.25, 0.2, 0.15), n=10, solid=False)
@@ -184,13 +184,13 @@ def tools(k, f):
         k.pole(g.at(0.09, 0.005, 0), g.at(0.27, -0.025, 0), 0.017, OAK * 1.2, n=6, thin=1.1)
     for i in range(9):
         x, z, turn = r.uniform(-0.55, 0.95), r.uniform(0.22, 0.48) * r.choice([-1, 1]), r.uniform(-30, 50)
-        if abs(x) < 0.4:
-            x = 0.48 + 0.05 * i if i % 2 else -0.62 - 0.03 * i
+        if -0.2 < x < 0.62:
+            x = 0.68 + 0.03 * i if i % 2 else -0.62 - 0.03 * i
         g = f.on(x, 0.012, z, turn=turn)
         long = r.uniform(0.17, 0.26)
         k.pole(g.at(0, 0, 0), g.at(long, 0, 0), 0.009, (2.4, 2.2, 2.0), k.iron, 5, 1.0)
         k.beam(g.at(long, 0, 0), g.at(long + 0.045, 0, 0), 0.028, 0.006, (3.0, 2.8, 2.6), chip=0, m=k.iron)
-    g = f.on(0.5, 0.01, -0.36, turn=-15)
+    g = f.on(0.62, 0.01, -0.36, turn=-15)
     for s in (-1, 1):
         k.pole(g.at(0, 0.004, 0), g.at(0.42, 0.004, s * 0.11), 0.008, (2.2, 2.0, 1.8), k.iron, 5, 0.5)
     g = f.on(-0.85, 0.008, -0.38, turn=8)
@@ -348,6 +348,92 @@ def stage(k):
         k.beam(f.at(-1.2, high + 0.07, z + 0.35), f.at(-1.95, 3.62, z - 0.85), 0.28, 0.05, OAK, chip=0)
 
 
+def timber_shed(k, f):
+    """An open shed on the north side of the yard, where long timber dries, and what leans on it."""
+    r = k.r
+    w, back, front = 6.5, -2.3, 2.2
+    rise = lambda z: 3.35 + (4.35 - 3.35) * (z - back) / (front - back)
+    for x in np.linspace(-w, w, 5):
+        for z in (back, front):
+            k.block(f, (x - 0.24, x + 0.24), (-0.3, 0.16), (z - 0.24, z + 0.24), PALE * 0.85, 0.025)
+            k.post(f, x, z, (0.14, rise(z) - 0.14), 0.24, OLD, lean=0.03, chip=0.02, cut=1.4)
+            k.solid(f, (x - 0.19, x + 0.19), (z - 0.19, z + 0.19), (-0.3, 3.0))
+            for s in (-1, 1):
+                if abs(x + s) < w:
+                    k.beam(f.at(x + s * 0.08, rise(z) - 1.0, z), f.at(x + s * 0.8, rise(z) - 0.2, z), 0.12, 0.13, OLD, chip=0.008)
+        k.beam(f.at(x, rise(back - 0.3), back - 0.3), f.at(x, rise(front + 0.6), front + 0.6), 0.16, 0.18, OLD, chip=0.012, cut=1.5)
+    for z in (back, front):
+        k.beam(f.at(-w - 0.4, rise(z) - 0.12, z), f.at(w + 0.4, rise(z) - 0.12, z), 0.18, 0.2, OLD, chip=0.014, cut=1.6)
+    # Its roof is of boards, two deep, with a stone here and there against the wind.
+    x = -w - 0.6
+    while x < w + 0.6:
+        b = r.uniform(0.24, 0.36)
+        for y, a, c in ((0.13, back - 0.55, 0.3), (0.17, 0.0, front + 0.85)):
+            tail = r.uniform(-0.1, 0.1)
+            k.beam(f.at(x + b / 2, rise(a) + y, a), f.at(x + b / 2, rise(c + tail) + y, c + tail), b - 0.012, 0.035, OLD * r.uniform(0.9, 1.25), chip=0)
+        x += b
+    for _ in range(9):
+        x, z = r.uniform(-w, w), r.uniform(back, front)
+        k.block(f.on(x, rise(z) + 0.19, z, turn=r.uniform(0, 90), pitch=-12.5), (-0.17, 0.17), (0, 0.13), (-0.13, 0.13), PALE * 0.75, 0.03)
+    for i in range(int(2 * w / 0.3)):
+        x = -w + 0.15 + i * 0.3
+        k.beam(f.at(x, 0.25, back - 0.14), f.at(x, 2.3 + r.uniform(-0.05, 0.05), back - 0.14), 0.285, 0.03, OLD * r.uniform(0.85, 1.15), up=f.z, chip=0)
+    k.solid(f, (-w, w), (back - 0.2, back - 0.05), (-0.3, 2.35))
+    # Baulks in three bays and planks in the fourth, and bent timber for the next arch before them.
+    for x, long, wide, rows, thick in ((-4.75, 2.9, 1.9, 4, 0.3), (-1.55, 2.9, 1.9, 5, 0.24), (1.7, 2.8, 1.8, 3, 0.34), (4.9, 2.8, 1.7, 7, 0.09)):
+        timber_pile(k, f.on(x, 0, -1.0), long, wide, rows, thick)
+    k.solid(f, (-w, w), (back - 0.1, 0.05), (0, 1.2))
+    timber_pile(k, f.on(-3.2, 0, 3.7, turn=3), 7.4, 1.3, 2, 0.32)
+    for i in range(9):
+        x = 6.75 + 0.05 * (i % 3)
+        k.pole(f.at(x + 0.5, 0, -1.9 + i * 0.32), f.at(x, 4.6 + r.uniform(-0.5, 0.9), -1.5 + i * 0.26), 0.055, OAK * r.uniform(0.8, 1.1), n=6)
+    k.solid(f, (6.6, 7.35), (-2.05, 0.8), (0, 3.0))
+
+
+def drawing(k):
+    """The next window, drawn out in its full size on the masons' slab, where nothing stands on it."""
+    f = here(216.4, 122.6, turn=180, y=TRACING_TOP + 0.005)
+    k.tint(k.lime, (0.95, 0.93, 0.88), 0.0)
+
+    def line(p, q, wide=0.028):
+        p, q = vec(p[0], 0, p[1]), vec(q[0], 0, q[1])
+        side = unit(np.cross(q - p, UP)) * wide / 2
+        k.lime.quad(*(f.at(*v) for v in (p - side, q - side, q + side, p + side)), normal=UP)
+
+    def arc(x, z, r, a, b, wide=0.028):
+        t = np.linspace(a, b, max(3, int(abs(b - a) * r / 0.22)))
+        for s, e in zip(t, t[1:]):
+            line((x + r * cos(s), z + r * sin(s)), (x + r * cos(e), z + r * sin(e)), wide)
+
+    half, foot, spring = 2.6, 3.4, -0.4
+    radius = 1.62 * half
+    end = float(np.arccos((radius - half) / radius))
+    for more, wide in ((0.0, 0.034), (0.3, 0.024)):
+        for s in (-1, 1):
+            line((s * (half + more), foot), (s * (half + more), spring), wide)
+            c = s * (half - radius)
+            stop = float(np.arccos((radius - half) / (radius + more)))
+            t = np.linspace(0, stop, 18)
+            at = [(c + s * (radius + more) * cos(v), spring - (radius + more) * sin(v)) for v in t]
+            for p, q in zip(at, at[1:]):
+                line(p, q, wide)
+    line((-half - 1.0, foot), (half + 1.0, foot), 0.022)
+    line((-half - 0.7, spring), (half + 0.7, spring), 0.016)
+    line((0, foot + 0.5), (0, spring - radius * sin(end) - 0.7), 0.016)
+    third = half * 2 / 3
+    for x in (-third / 2, third / 2):
+        for d in (-0.08, 0.08):
+            line((x + d, foot), (x + d, spring - 0.2))
+    for c in (-third, 0, third):
+        arc(c - third * 0.25, spring - 0.1, third * 0.75, -1.23, 0)
+        arc(c + third * 0.25, spring - 0.1, third * 0.75, pi, pi + 1.23)
+    arc(0, spring - 2.15, 1.0, 0, 2 * pi, 0.034)
+    arc(0, spring - 2.15, 0.84, 0, 2 * pi)
+    for i in range(6):
+        a = 2 * pi * i / 6
+        arc(0.48 * cos(a), spring - 2.15 + 0.48 * sin(a), 0.25, 0, 2 * pi, 0.022)
+
+
 def heap_of_stone(k, f, top):
     """Real stones round the plain box that the city puts there. Its solid is the city's too."""
     r = k.r
@@ -407,6 +493,25 @@ def chips(k):
             ring = [g.at(s * r.uniform(0.7, 1.25) * cos(t), 0.004, s * r.uniform(0.6, 1.0) * sin(t)) for t in np.arange(n) * 2 * pi / n]
             for p, q in zip(ring, ring[1:] + ring[:1]):
                 k.fine.face([p, q, tip], (p + q) / 2 - g.o + UP * 0.02, [(0, 0), (s, 0), (s / 2, -s)])
+
+
+def rubble(k):
+    """Broken pieces as large as a fist or a loaf, in drifts beside the stones that they came from."""
+    r = k.r
+    for x, z, reach, count in ((229.6, 112.7, 2.4, 46), (233.4, 111.4, 2.0, 34), (232.6, 116.4, 1.6, 26), (227.2, 112.6, 1.8, 24), (206.9, 112.9, 2.6, 34),
+                               (202.2, 110.2, 2.0, 24), (198.6, 106.0, 2.4, 18), (209.4, 108.8, 1.6, 18), (205.6, 119.6, 2.2, 22), (212.6, 118.0, 3.0, 14)):
+        for _ in range(count):
+            a, d = r.uniform(0, 2 * pi), reach * r.power(1.2)
+            s = 0.03 + 0.10 * r.power(0.5)
+            g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-16, 16), roll=r.uniform(-16, 16))
+            k.tint(k.fine, PALE * r.uniform(0.6, 1.05), 0.08)
+            high = s * r.uniform(0.45, 0.9)
+            low = [g.at(p * s * r.uniform(0.75, 1.2), -0.02, q * s * r.uniform(0.6, 1.0)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            top = [g.at(p * s * r.uniform(0.3, 0.95), high * r.uniform(0.7, 1.1), q * s * r.uniform(0.3, 0.85)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            k.fine.quad(*top, normal=g.y)
+            for i in range(4):
+                j = (i + 1) % 4
+                k.fine.quad(low[i], low[j], top[j], top[i], normal=(low[i] + low[j]) / 2 - g.at(0, 0, 0))
 
 
 def beyond(x, z):

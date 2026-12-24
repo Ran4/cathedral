@@ -470,7 +470,8 @@ def timber_pile(k, f, long, wide, rows, thick=0.24, base=OAK):
         for j in range(n):
             z = (j - (n - 1) / 2) * thick * 1.03 + r.uniform(-0.015, 0.015)
             a, b = -long / 2 + r.uniform(-0.25, 0.35), long / 2 + r.uniform(-0.45, 0.25)
-            k.beam(f.at(a, y + thick / 2, z), f.at(b, y + thick / 2, z + r.uniform(-0.03, 0.03)), thick * 0.96, thick * 0.95, base * r.uniform(0.85, 1.1), chip=0.02, cut=2.0)
+            seen = thick > 0.15 and (i == rows - 1 or j in (0, n - 1))
+            k.beam(f.at(a, y + thick / 2, z), f.at(b, y + thick / 2, z + r.uniform(-0.03, 0.03)), thick * 0.96, thick * 0.95, base * r.uniform(0.85, 1.1), chip=0.02 if seen else 0, cut=2.0 if seen else 0)
         y += thick * 0.97
     k.solid(f, (-long / 2 - 0.2, long / 2 + 0.25), (-wide / 2 - 0.05, wide / 2 + 0.05), (0, y))
 
