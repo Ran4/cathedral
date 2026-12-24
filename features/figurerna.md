@@ -1,6 +1,6 @@
 Status: 2026-12-24 · F1 (`a8945d1`) och F2 (`75aeca7`) finns i develop. F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör
-något, bönen och taket på formbyten ligger i 38. Huvudbonader, hud, axlar, byst och olika snitt per person är skrivna till 39
-(så här blev det nedan). Det som medvetet lämnas, och det som ser sämst ut, står sist.
+något, bönen och taket på formbyten ligger i 38. Huvudbonader, hud, axlar, byst och olika snitt per person är levererade till 40
+(så här blev det nedan) och inte byggda än. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -107,7 +107,7 @@ kroppen var stela delar i leder, och händerna var klossar.
 - Den som täcker ögonen vid nålsögat har handflatan mot ansiktet och tummen uppåt. Förut var det handens baksida.
 - Den som kommer in för att be för händerna raka vägen till bröstet, inte via sin vanliga ställning.
 
-## Så är 39 gjord
+## Så är 40 gjord
 
 - **Sex snitt per klädslag och kön** (tre för barn och kraftiga): kjolar från 0,86 till 1,30 av den modellerade längden, rockens
   egna ärmar eller skjortans, kåpa, krage, förkläde, läderbälte, rep eller skärp, pung, och ärmar, kjol eller kåpa i den
@@ -119,16 +119,23 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Huvudbonaderna har väv, sömmar och egna färger.** De delar en bild, `assets/textures/npc/hats.ktx2`, som `hat_paint.py`
   målar i millimeter på varje hatt. Brättet är tjockt som filt. De går genom klädernas material, så att linne, ylle och filt
   får en färg per person. Tre nya: halmhatt, tygrulle med snibb och öppen slöja.
+  Slöjan bärs inte över kåpa eller krage, för då försvinner dess ändar i tyget.
 - **Männen tar av sig hatten i Lanthorns skepp** (`idle_arms::hear_prayers`) och får den tillbaka utanför. Huvudet har redan
   en barhuvad form, så inget nät tillkommer. Kvinnorna behåller sina dukar.
 - **Bål och ärm hänger ihop.** Bålen har två ärmhål, och ärmens första varv är hålets kant med samma ledvikter. En skjorta
-  kommer fram under rockens invikta kant. Kåpan får sina ledvikter av tyget närmast under, så att ingen arm sticker igenom.
+  kommer fram under rockens invikta kant. Kåpan får sina ledvikter av tyget närmast under, och överarmen är smalare
+  där kåpan döljer den. Armarna sticker inte längre igenom i vila, bakom ryggen eller på magen, men 10 till 30 mm syns
+  fortfarande med korsade armar och upp till 50 mm när en arm sträcks rakt fram.
 - **Händer och armar är målade**: knogar, senor, ådror, naglar och handens linjer i en liten bild för alla händer,
   `skin.ktx2` (`skin_paint.py`). Hudens färg tas ur de målade huvudena och inte ur porträtten. Ett barn hade händer som var en tredjedel
   mörkare än ansiktet.
 - **De gamlas hår är grått.** Målningarna är bruna överallt, och två hade hår i hudens färg och såg flintskalliga ut.
 - **Bysten är lägre och bredare**, och tyget faller från den i stället för att krypa in under.
 - Huvudets bild upprepas runt nacken. Förut smetades en remsa där ut.
+- **Lindan och stolan är tvättade** som allt annat som bärs, och stolan lutar efter prästinnans kåpa.
+- **Talen som lottar snitt och hattar är valda** så att Renna får kåpan under stolan, Tobin bara handleder under sina manschetter
+  och Osanne en duk som lämnar nacken fri. Prov vaktar det.
+- `CATHEDRAL_BODY_LINEUP=6` ställer upp sex led kläder framför västporten i stället för ett.
 
 ## Farten
 
@@ -155,7 +162,7 @@ kroppen var stela delar i leder, och händerna var klossar.
 
 ## Det som ser sämst ut än
 
-I den ordning jag skulle ta det, efter förhandsbilderna till 39:
+I den ordning jag skulle ta det, efter förhandsbilderna till 40:
 
 1. **Alla står likadant**, med fötterna brett isär och raka ben. Lite olika fotställning och tyngd på ena benet skulle märkas i
    varje grupp.
