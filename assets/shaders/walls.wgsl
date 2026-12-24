@@ -151,7 +151,9 @@ fn fragment(
 #endif
     // Along the wall. Under a floor that juts out it is any way at all.
     let way = normalize(vec2(-face.z, face.x) + vec2(1e-4, 0.0));
-    let at = vec2(dot(p.xz, way), p.y);
+    // The top of a kerb and the underside of a floor lie flat in the plan.
+    let lies = abs(face.y) > 0.7;
+    let at = select(vec2(dot(p.xz, way), p.y), p.xz, lies);
     let dx = dpdx(at);
     let dy = dpdy(at);
     let plain = pbr_input.material.base_color.rgb;
@@ -164,7 +166,9 @@ fn fragment(
         colour = weathered(plain, dot(p.xz, way), p.y, age, high, run);
         let gritty = grit(at, dx, dy, max(length(dx), length(dy)));
         colour *= gritty.x;
-        pbr_input.N = normalize(pbr_input.N - vec3(way.x, 0.0, way.y) * gritty.y - vec3(0.0, 1.0, 0.0) * gritty.z);
+        let right = select(vec3(way.x, 0.0, way.y), vec3(1.0, 0.0, 0.0), lies);
+        let up = select(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), lies);
+        pbr_input.N = normalize(pbr_input.N - right * gritty.y - up * gritty.z);
     }
 #endif
     pbr_input.material.base_color = vec4(colour, 1.0);
