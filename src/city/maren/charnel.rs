@@ -16,9 +16,9 @@ use std::f32::consts::TAU;
 /// The corners of its plan that lie nearest the Green and furthest from it.
 pub(super) const PLAN: [[f32; 2]; 2] = [[-189.5, -257.6], [-177.5, -239.6]];
 /// The low house behind: the gable to the west, half its breadth, the eaves and the ridge.
-const HOUSE: [f32; 2] = [-183., -239.65];
+const HOUSE: [f32; 2] = [-183., -239.6];
 const HOUSE_HALF: f32 = 5.5;
-const HOUSE_LONG: f32 = 15.75;
+const HOUSE_LONG: f32 = 15.8;
 const EAVES: f32 = 3.05;
 const RIDGE: f32 = 5.7;
 /// How thick the burnt walls are.

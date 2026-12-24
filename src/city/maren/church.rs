@@ -10,17 +10,17 @@ use bevy::{
 };
 
 /// The middles of the four gables in the plan. The church stands well within its old walls,
-/// but for the south gable: that is on the old line, for the door to the Green is in it.
-pub(super) const NAVE: [f32; 2] = [-140.5, -236.75];
-pub(super) const SOUTH: [f32; 2] = [-175.5, -262.05];
-pub(super) const NORTH: [f32; 2] = [-106.65, -263.4];
-pub(super) const CHANCEL: [f32; 2] = [-140.5, -298.45];
+/// but wherever it comes out to them it stands on the old line: the streets of the city that
+/// climbs end there, and the soil under its houses lies deeper.
+pub(super) const NAVE: [f32; 2] = [-140.5, -236.6];
+pub(super) const SOUTH: [f32; 2] = [-175.5, -262.];
+pub(super) const NORTH: [f32; 2] = [-106.5, -263.35];
+pub(super) const CHANCEL: [f32; 2] = [-140.5, -298.6];
 /// Half the breadth of each.
-pub(super) const HALF: [f32; 4] = [7.2, 7.35, 5.7, 5.6];
+pub(super) const HALF: [f32; 4] = [7.2, 7.4, 5.75, 5.6];
 /// The buttresses at the corners stand with their middles so far from the gables.
 const CORNER: f32 = 0.62;
-/// Each of them with its walls, as a box [x0, z0, x1, z1] in the plan. Where a gable stands a
-/// hand behind the old wall, the box still goes out to that.
+/// Each of them with its walls, as a box [x0, z0, x1, z1] in the plan.
 pub(super) const BLOCKS: [[f32; 4]; 4] = [
     [-147.7, -275., -133.3, -236.6],
     [-175.5, -269.4, -147.7, -254.6],
@@ -37,7 +37,7 @@ pub(super) const CHAMBER: Span = [15.35, 19.4];
 pub(super) const CAP: f32 = 21.6;
 /// The door to the Green: its middle on the gable, its breadth and its head. The city puts
 /// the leaf in it.
-pub(super) const GREEN_DOOR: f32 = -5.55;
+pub(super) const GREEN_DOOR: f32 = -5.6;
 const GREEN_DOOR_WIDE: f32 = 1.35;
 const GREEN_DOOR_HEAD: f32 = 2.5;
 /// The door in the south arm that the gate of the churchyard leads to, in the plan.

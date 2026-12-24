@@ -22,18 +22,19 @@ Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står e
 
 | Del | Plats | Mått |
 |---|---|---|
-| Långhus | X −147,7 till −133,3, Z −236,75 till −275 | takfot 5,3 m, nock 13,6 m |
-| Södra armen, gaveln mot torget | gavel vid X −175,5, Z −269,4 till −254,7 | takfot 5,0 m, nock 13,4 m |
-| Norra armen med taket över regnskyddet | gavel vid X −106,65, taket vid (−115,5, −254) | takfot 5,0 m, nock 11,7 m |
-| Kor | Z −275 till −298,45 | takfot 4,6 m, nock 10,9 m |
+| Långhus | X −147,7 till −133,3, Z −236,6 till −275 | takfot 5,3 m, nock 13,6 m |
+| Södra armen, gaveln mot torget | gavel vid X −175,5, Z −269,4 till −254,6 | takfot 5,0 m, nock 13,4 m |
+| Norra armen med taket över regnskyddet | gavel vid X −106,5, taket vid (−115,5, −254) | takfot 5,0 m, nock 11,7 m |
+| Kor | Z −275 till −298,6 | takfot 4,6 m, nock 10,9 m |
 | Klockstapel | (−140,5, −275,6), klockan på ljudets höjd | 3,4 m bred, korset vid 23 m |
 | Stiglucka | X −176, Z −271,75 | skiffertak på fyra stolpar |
 | Kyrkogård | allt inom de gamla väggarna som inte är kyrka | 84 gravar, mur 0,46 m, järnstaket till 1,2 m |
-| Benhus | sin gamla plan | raserad mur mot torget, upp till 8,2 m, med dörr, lykta, skiffertavla och kvast |
+| Benhus | sin gamla plan | raserad mur av natursten mot torget, upp till 8,2 m, med dörr, lykta, skiffertavla och kvast |
 
 * **Dörr 731** sitter i gaveln på sin gamla plats. Den som går in försvinner i ett 1,7 m djupt mörker bakom dörrbladet, så dörren måste ha en vägg runt sig.
+* **Väggarna går ut till grundplanens linje** där de möter gatan. I den klättrande staden slutar gatan där, och jorden under husen ligger en dryg meter lägre.
 * **Klockan svänger** med slagen när hon ringer för de döda (`bell knell` i drive).
-* **Kyrkogården** kan spelaren gå in på genom stigluckan. Ingen annan går dit.
+* **Kyrkogården** kan spelaren gå in på genom stigluckan. **Känd begränsning:** ingen annan kan gå dit förrän gångvägarna räknas om, så en vakt som följer efter blir stående vid muren.
 * **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
 * **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
 * **Regnet** faller på kyrkogården och inte på dem som står vid norra porten eller i stigluckan (`src/weather/cover.rs`, leverans 625 och 635). Ändras kyrkans rutor, porten eller grinden måste samma tal ändras där.
