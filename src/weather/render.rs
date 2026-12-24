@@ -27,9 +27,16 @@ use crate::{
 use super::{
     PrecipitationOcclusionMap, SmoothedWeather, WeatherLightning, WeatherQuality,
     WeatherRoseWindow, WeatherSettings,
+    materials::{Mirrors, daylight_in_steps},
 };
 
 const NIGHT_FLOOR: f32 = 0.05;
+/// Lighter than the wet stone round them when seen along the street, and no lighter from
+/// above.
+const PUDDLES: Mirrors = Mirrors {
+    by_day: 0.5,
+    by_night: 0.12,
+};
 const NIGHT_AMBIENT: f32 = 14.0;
 const DAY_AMBIENT: f32 = 110.0;
 const SUN_LATITUDE_DEG: f32 = 48.0;
@@ -145,9 +152,7 @@ pub(super) fn setup_weather_rendering(
         alpha_mode: AlphaMode::Blend,
         metallic: 0.08,
         perceptual_roughness: 0.16,
-        // As much as the panes (`GLASS_REFLECTANCE` in `city/mod.rs`): lighter than the wet
-        // stone when seen along the street, and no lighter from above.
-        reflectance: 0.5,
+        reflectance: PUDDLES.by_day,
         double_sided: true,
         cull_mode: None,
         ..default()
@@ -639,7 +644,7 @@ pub(super) fn compose_environment(
     } else {
         (17.0 / 24.0, 1.0)
     };
-    let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
+    let lit = daylight(brightness);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
     let sky = Sky {
@@ -1012,6 +1017,11 @@ pub(super) fn animate_sky(
             ),
         );
     }
+}
+
+/// 1 by day and 0 by night, of the brightness of the clock.
+pub(super) fn daylight(brightness: f32) -> f32 {
+    ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0)
 }
 
 /// Writes a material's base color only when it actually differs:
@@ -1463,6 +1473,7 @@ fn puddle_location_is_clear(nav: &cathedral_sim::NavData, center: Vec2) -> bool 
 }
 
 pub(super) fn update_weather_materials(
+    clock: Option<Res<WorldClockState>>,
     weather: Res<SmoothedWeather>,
     state: Option<Res<WeatherMeshes>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1474,6 +1485,14 @@ pub(super) fn update_weather_materials(
         &state.puddle_material,
         Color::srgba(0.10, 0.17, 0.20, weather.standing_water * 0.72),
     );
+    let mirrored = PUDDLES.at(daylight_in_steps(clock.as_deref()));
+    if materials
+        .get(&state.puddle_material)
+        .is_some_and(|puddle| puddle.reflectance != mirrored)
+        && let Some(mut puddle) = materials.get_mut(&state.puddle_material)
+    {
+        puddle.reflectance = mirrored;
+    }
     for mut visibility in &mut puddles {
         let next = if state.quality != WeatherQuality::Low && weather.standing_water > 0.015 {
             Visibility::Inherited
