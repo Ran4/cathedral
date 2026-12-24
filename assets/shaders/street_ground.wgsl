@@ -33,6 +33,9 @@ const FLAGS = 2u;
 const CUT = 3u;
 // Copings, plinths, stairs and floors indoors. Nothing grows there, and no street ends there.
 const DRESSED = 4u;
+// Stones that the mason cut one by one: the copings and the steps of the terraces. The mesh has
+// their joints and gives each its shade.
+const WORKED = 5u;
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ground: StreetGround;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
@@ -78,6 +81,45 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
     return textureSample(relief, relief_sampler, p, layer).a;
 }
 
+const CUT_STONE = vec3<f32>(0.160, 0.147, 0.127);
+const LICHEN = vec3<f32>(0.190, 0.186, 0.140);
+
+fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let coarse = textureSampleGrad(relief, relief_sampler, at.yx / 0.93, 1, dx.yx / 0.93, dy.yx / 0.93).a;
+    let fine = textureSampleGrad(relief, relief_sampler, at / 0.31, 0, dx / 0.31, dy / 0.31).a;
+    return 0.62 * coarse + 0.38 * fine;
+}
+
+// A stone with no joint in it, rough from the chisel. `face` and `flat_` are those of `lay`.
+fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, wet: f32) -> Laid {
+    let broad = clouds(face / 6.7, 0);
+    let grown = clouds(p.yx / 2.9 + face.y * 0.13, 1);
+    let dx = dpdx(face);
+    let dy = dpdy(face);
+    let pixel = max(length(dx), length(dy));
+    let near = 1.0 - smoothstep(0.002, 0.009, pixel);
+    let here = chipped(face, dx, dy);
+
+    var out: Laid;
+    out.colour = CUT_STONE * (0.66 + 0.30 * broad + 0.38 * here);
+    // Lichen likes the top of a wall, where nobody treads for long.
+    let lichen = flat_ * smoothstep(0.60, 0.74, 0.7 * grown + 0.3 * here);
+    out.colour = mix(out.colour, LICHEN * (0.75 + 0.5 * here), 0.45 * lichen);
+    out.colour *= 1.0 - 0.25 * wet * smoothstep(0.35, 0.65, broad);
+    out.lean = vec2(0.0);
+    if near > 0.0 {
+        let step_ = max(pixel, 0.0015);
+        let rise = 0.0045 / step_;
+        let right = chipped(face + vec2(step_, 0.0), dx, dy) - here;
+        let down = chipped(face + vec2(0.0, step_), dx, dy) - here;
+        out.lean = clamp(-vec2(right, down) * rise, vec2(-0.6), vec2(0.6)) * near;
+    }
+    out.rough = 0.90;
+    out.open = 0.80 + 0.20 * here;
+    out.pool = 0.0;
+    return out;
+}
+
 // How much water stands on ground that is so low, and how damp it is there.
 fn water_on(low: f32, wet: f32) -> vec2<f32> {
     return vec2(
@@ -90,6 +132,9 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
+    if kind == WORKED {
+        return worked(p, face, flat_, wet);
+    }
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;

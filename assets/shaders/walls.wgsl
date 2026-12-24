@@ -23,7 +23,8 @@
 
 struct Walls {
     // How much of the wash can come off: all of it on plaster, none on stone. The second is 1
-    // for tiles, slates and straw. The third is how wet the city is, and the last is free.
+    // for tiles, slates and straw. The third is how wet the city is, and the last
+    // how much of its colour the picture keeps.
     washed: vec4<f32>,
 }
 
@@ -43,8 +44,7 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     let far = textureSample(weather, weather_sampler, at.yx * vec2(0.9, 1.0) / 23.0 + 0.37);
     let washed = walls.washed.x;
     let wet = walls.washed.z;
-    // The picture of the stone is redder than the stone of the city.
-    let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, mix(0.66, 1.0, washed));
+    let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, walls.washed.w);
 
     // A slow change of tone, as no wall is of one colour.
     var colour = plain * (0.74 + 0.52 * mix(near.a, far.a, 0.5));

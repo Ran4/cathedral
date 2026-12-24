@@ -532,7 +532,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 9], CityMaterials) {
+fn laid() -> (App, [Entity; 11], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -560,6 +560,8 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
         ("Clay-tiled roofs [0,0]", &city.terracotta),
         ("Named paved places [0,0]", &city.paving),
         ("Stone House floor", &city.paving),
+        ("Terrace coping [0,0]", &city.paving),
+        ("Terrace wall [0,0]", &city.fieldstone),
     ]
     .map(|(name, material)| {
         world
@@ -573,7 +575,19 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
 #[test]
 fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     let (app, things, _) = laid();
-    let [street, house, thing, soil, cut, tracks, roof, square, floor] = things;
+    let [
+        street,
+        house,
+        thing,
+        soil,
+        cut,
+        tracks,
+        roof,
+        square,
+        floor,
+        coping,
+        terrace,
+    ] = things;
     let world = app.world();
     let old = |entity| {
         world
@@ -592,6 +606,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(kind(square), Some(Laid::Flags as u8 as f32));
     // No grass in the gaol.
     assert_eq!(kind(floor), Some(Laid::Dressed as u8 as f32));
+    assert_eq!(kind(coping), Some(Laid::Worked as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
     let washed = |entity| {
         let own = world.get::<MeshMaterial3d<Walls>>(entity).unwrap();
@@ -603,8 +618,9 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
             .washed
     };
     // The wash comes off a wall and moss grows on a roof.
-    assert_eq!(washed(house), Vec4::X);
-    assert_eq!(washed(roof), Vec4::Y);
+    assert_eq!(washed(house), Vec4::new(1.0, 0.0, 0.0, 1.0));
+    assert_eq!(washed(roof), Vec4::new(0.0, 1.0, 0.0, 1.0));
+    assert_eq!(washed(terrace), Vec4::new(0.0, 0.0, 0.0, 0.66));
     assert!(!old(street) && !old(house) && !old(soil));
     assert!(old(thing) && world.get::<MeshMaterial3d<Walls>>(thing).is_none());
 }
@@ -646,9 +662,37 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     let wet = now(&app);
     let own = app.world().get::<MeshMaterial3d<Walls>>(house).unwrap();
     let walls = app.world().resource::<Assets<Walls>>().get(&own.0).unwrap();
-    assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 0.0));
+    assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 1.0));
     assert!((wet.0 / dry.0 - 0.6).abs() < 0.01, "{wet:?} {dry:?}");
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
+}
+
+/// A wall of a terrace has a street on either side of it, one of them two metres down.
+#[test]
+fn a_wall_between_two_streets_knows_how_high_it_is_over_each() {
+    let ground = |at: Vec2| if at.x > 5.0 { 1.0 } else { 3.0 };
+    let mut faces = MeshData::default();
+    faces.set_brush([3.5; 3]);
+    for (x, way) in [(5.1, Vec3::X), (4.9, Vec3::NEG_X)] {
+        let ring = [(0.5, 0.0), (4.0, 0.0), (4.0, 2.0), (0.5, 2.0)];
+        let ring = ring.map(|(y, z)| Vec3::new(x - 5.0, y, z));
+        faces.quad(ring, way, [Vec2::ZERO; 4]);
+    }
+    let mut mesh = faces.into_mesh();
+    over_the_street(&mut mesh, Vec3::new(5.0, 0.0, 0.0), &ground);
+    let (
+        Some(VertexAttributeValues::Float32x2(high)),
+        Some(VertexAttributeValues::Float32x4(colours)),
+    ) = (
+        mesh.attribute(Mesh::ATTRIBUTE_UV_1),
+        mesh.attribute(Mesh::ATTRIBUTE_COLOR),
+    )
+    else {
+        panic!("no height or no age");
+    };
+    let wanted = [-0.5, 3.0, 3.0, -0.5, -2.5, 1.0, 1.0, -2.5].map(|high| [high, 0.0]);
+    assert_eq!(high[..], wanted);
+    assert!(colours.iter().all(|colour| *colour == [3.5, 3.5, 3.5, 0.5]));
 }
 
 /// The meshes of the houses are most of the city. The renderer goes over all of them again
@@ -686,6 +730,7 @@ fn the_shader_has_the_same_numbers() {
         ("FLAGS", Laid::Flags),
         ("CUT", Laid::Cut),
         ("DRESSED", Laid::Dressed),
+        ("WORKED", Laid::Worked),
     ] {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");

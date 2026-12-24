@@ -32,6 +32,8 @@ VIEWS = {
     "T08": ((26, 239.3), (-70.24, 2)), "T14": ((-213.5, 215), (0, 3)), "T09": ((-251, 32), (-112.4, 1)),
     "wick": ((17, 273), (59.2, 1)), "maren": ((-178, -221), (45.7, 2)), "over": ((-20, 330), (0, -22), 40),
     "down": ((26, 239.3), (-70.24, -32)),
+    # A stair beside the wall of a terrace, put before the eye. The level city has none.
+    "steps": ((17, 273), (59.2, -9)),
 }
 
 
@@ -277,9 +279,9 @@ class Artist:
         if self.new and name == "framing":
             picture, tint, rough = old["sills"]
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
-        kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3)
+        kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, worked=5)
         if self.new and name in kinds:
-            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.911, 0.906, 0.892), paving=(0.709, 0.702, 0.688), margin=(0.681, 0.674, 0.655), cut=(0.716, 0.702, 0.674))[name]
+            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.911, 0.906, 0.892), paving=(0.709, 0.702, 0.688), margin=(0.681, 0.674, 0.655), cut=(0.716, 0.702, 0.674), worked=(1, 1, 1))[name]
             dirt = self.muck * dict(paving=1.15, margin=1.35).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
@@ -290,8 +292,11 @@ class Artist:
             picture, tint, rough = old["limestone"]
             if self.new:
                 tint = [v * f for v, f in zip(tint, (0.70, 0.69, 0.67))]
-        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb", "terracotta", "slate"):
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
+        if name == "rail":
+            picture, tint, rough = old["sills"]
+        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb", "terracotta", "slate", "rail"):
+            keeps = 0.66 if name in ("fieldstone", "limestone", "kerb") else 1.0
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, keeps))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 
@@ -375,7 +380,9 @@ def main():
     artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night)
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
-        town = Town((x, z), 170, not a.old)
+        town = Town((x, z), 40 if name == "steps" else 170, not a.old)
+        if name == "steps":
+            town.terrace((x, z), yaw)
         path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}.png"
         artist.draw(town, (x, high[0] if high else 1.65, z), yaw, pitch, tuple(map(int, a.size.split("x"))), path)
         print(path, {k: len(m.rows) // 3 for k, m in town.m.items()}, flush=True)

@@ -4,13 +4,13 @@
 WASHES = [
     ((0.285, 0.252, 0.200), 7),     # old white lime
     ((0.240, 0.202, 0.148), 6),     # cream, yellowed
-    ((0.225, 0.172, 0.108), 3),     # ochre
-    ((0.160, 0.122, 0.080), 3),     # dark ochre
     ((0.205, 0.190, 0.162), 6),     # grey lime
     ((0.150, 0.118, 0.084), 4),     # umber
-    ((0.195, 0.138, 0.102), 2),     # brick dust in the lime
+    ((0.160, 0.122, 0.080), 3),     # dirty yellow
     ((0.115, 0.100, 0.083), 3),     # smoke
-    ((0.155, 0.150, 0.112), 2),     # green earth
+    ((0.240, 0.158, 0.070), 2.4),     # ochre
+    ((0.205, 0.112, 0.072), 1.6),     # brick dust in the lime
+    ((0.138, 0.152, 0.090), 1.6),     # green earth
 ]
 # The plaster as it is, its picture times its colour.
 PLASTER = (0.370, 0.297, 0.178)
