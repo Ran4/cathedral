@@ -4760,6 +4760,10 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| lamp.keeper.is_some()),
         "every square is on an authored beat"
     );
+    let belwyns = |round: &Round| -> Vec<usize> {
+        (0..total).filter(|&index| round.is_belwyns_lamp(index)).collect()
+    };
+    assert!(belwyns(&round).is_empty(), "none before the bell");
     let squares: BTreeSet<String> = round
         .lamps()
         .iter()
@@ -4802,7 +4806,12 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
             1,
             "{square} keeps exactly one dark lamp — Belwyn's"
         );
+        assert!(
+            round.is_belwyns_lamp(unlit[0]),
+            "{square}: it is the one that the game is told of"
+        );
     }
+    assert_eq!(belwyns(&round).len(), squares.len());
     assert!(round.lamp_revision() > revision_dark);
     // Each keeper remembers the act in their own words, so the player who
     // stops one can ask what they are doing (the M3 drawer's pattern).
@@ -4826,6 +4835,7 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| !lamp.lit),
         "the Kindling snuffs every lamp"
     );
+    assert!(belwyns(&round).is_empty(), "by day none is Belwyn's");
 }
 
 /// Delay a lamplighter with conversation and their whole quarter stays dark
