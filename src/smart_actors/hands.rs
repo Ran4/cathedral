@@ -813,7 +813,7 @@ pub(super) mod models {
     /// A blanket over the forearm: one thick cloth that hangs in soft waves, unequally on the two
     /// sides, with two stripes and a fringe at either end.
     fn blanket(wool: Dye) -> Mesh {
-        const OVER: f32 = 0.098;
+        const OVER: f32 = 0.101;
         const THICK: f32 = 0.030;
         const HALF: f32 = 0.147;
         const HEMS: [f32; 2] = [-0.312, -0.246];
@@ -2749,10 +2749,17 @@ mod tests {
         let mesh = world.resource::<Assets<Mesh>>().get(&handle).unwrap();
         let board = crate::city::bread_board::loaf_mesh();
         assert_eq!(mesh.indices(), board.indices());
-        assert_eq!(
-            mesh.attribute(Mesh::ATTRIBUTE_COLOR),
-            board.attribute(Mesh::ATTRIBUTE_COLOR)
-        );
+        // The same crust, laid over the grey of the picture.
+        let crust = |mesh: &Mesh| match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x4(colors)) => colors.clone(),
+            _ => panic!("a loaf without colours"),
+        };
+        let grey = Color::srgb_u8(182, 182, 182).to_linear().red;
+        let (carried, baked) = (crust(mesh), crust(&board));
+        assert_eq!(carried.len(), baked.len());
+        for (c, b) in carried.iter().zip(&baked) {
+            assert!((0..3).all(|i| (c[i] * grey - b[i]).abs() < 1e-4), "{c:?} {b:?}");
+        }
         let bounds = mesh.compute_aabb().unwrap();
         assert!(bounds.center.length() < 1e-5);
         let size = Vec3::from(bounds.half_extents) * 2.0;

@@ -493,7 +493,7 @@ pub(super) fn load_figure_texture(
 ) -> Handle<Image> {
     asset_server
         .load_builder()
-        .with_settings(|settings: &mut ImageLoaderSettings| {
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
             let mut sampler = ImageSamplerDescriptor::linear();
             sampler
                 .set_address_mode(edges)
