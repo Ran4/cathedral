@@ -8161,7 +8161,7 @@ fn add_hoist_load(
         0 => {
             rope(dark_wood, bottom_y + 0.55);
             sacks.set_brush(SACKING[(hash >> 8) as usize % 2]);
-            let (foot, turn) = (center(bottom_y + 0.04), hash as f32 % 6.0);
+            let (foot, turn) = (center(bottom_y + 0.04), (hash % 628) as f32 * 0.01);
             add_sack(sacks, foot, Vec3::new(0.21, 0.50, 0.19), turn, true);
         }
         // A corded bale: cloth block with dark straps crossing it.
