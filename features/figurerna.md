@@ -78,6 +78,12 @@ kroppen är stela delar i leder, och händerna är klossar.
   ihåliga i det första bygget fast bilderna såg rätt ut. Provet `no_part_of_a_body_or_a_hand_is_inside_out` räknar
   volymen på varje del, och det finns ett likadant för huvuden och hattar.
 
+- **Högst åtta personer byter form i samma bildruta**, de närmaste först (`figures::pick_detail`). Efter en förflyttning
+  tvärs över staden ska alla byta på en gång, och renderaren får titta om på var och en.
+- **Den som är utom synhåll har inget skinn på** (`figures::lay_skins_by`). Bevy går igenom alla skinn i världen varje
+  bildruta, sedda eller inte. Bortom 160 m läggs skinnet undan i `LaidBy`, och det är tillbaka samma bildruta som kroppen
+  syns för kameran eller solen. Utan skinn ritas en kropp på någon annans leder, så ordningen i `install` är viktig.
+
 ## Sakerna i händerna och hundarna
 
 - **Allt som bärs delar en grå bild**, `assets/textures/npc/things.ktx2`, med tre band: vävt ylle, ådrat trä och resten.
@@ -100,5 +106,7 @@ kroppen är stela delar i leder, och händerna är klossar.
   hinner vänta in dem.
 - Blicken utgår från pupillerna, 0,69 m över figurens mitt. Förut var den 9 cm för låg, så folk såg lite över den
   de tittade på.
-- Kvar: några särskilda handformer (nålen, kliandet, mödrarnas händer)
-  är fortfarande de gamla.
+- **Händer som gör något har egna former** (`BUSY` i `scripts/figures/hand.py`, `figures::busy_hand`): pekfingret som kliar,
+  nypet om en lus, två fingrar mot ögonlocket och handen under ett lindebarn. De finns bara i den finaste formen.
+- Den som täcker ögonen vid nålsögat har handflatan mot ansiktet och tummen uppåt. Förut var det handens baksida.
+- Den som kommer in för att be för händerna raka vägen till bröstet, inte via sin vanliga ställning.

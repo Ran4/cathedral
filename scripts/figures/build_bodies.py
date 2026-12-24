@@ -88,6 +88,10 @@ def main(argv):
         # The wearer's left is on the picture's right. The game wants left first.
         left, colour = hand.hand(detail)
         blocks += [rigid(left, colour), rigid(hand.mirror(left), colour)]
+    # And at work, for those who stand near: `Doing` in the game has the same order.
+    for doing in hand.BUSY:
+        left, colour = hand.hand("near", doing=doing)
+        blocks += [rigid(left, colour), rigid(hand.mirror(left), colour)]
     offsets = [len(MAGIC) + 4 + 4 * (len(blocks) + 1)]
     for b in blocks:
         offsets.append(offsets[-1] + len(b))
