@@ -483,10 +483,10 @@ fn aisles(b: &mut Works, side: f32) {
     }
     // The aisles end at the west wall, and in the choir where the ambulatory begins.
     let west = &Wall::new(Vec3::Z * WEST, Vec3::NEG_Z);
-    for cell in cells {
+    for (i, cell) in cells.into_iter().enumerate() {
         let u = [-cell[1], -cell[0]];
         let c = (u[0] + u[1]) / 2.;
-        let seed = (c.abs() + side + 1.) as usize;
+        let seed = i + usize::from(side > 0.);
         painted_bay(b, west, u, c, 2.6, seed);
         for s in [-1., 1.] {
             framed(b, west, beside(c, s, [3.4, 6.2]), [4.9, 11.4], 0., true);
