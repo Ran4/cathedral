@@ -145,7 +145,7 @@ pub(super) struct Stuff {
     pub(super) stone: Handle<StandardMaterial>,
     rubble: Handle<StandardMaterial>,
     cut: Handle<StandardMaterial>,
-    oak: Handle<StandardMaterial>,
+    pub(super) oak: Handle<StandardMaterial>,
     tile: Handle<StandardMaterial>,
     slate: Handle<StandardMaterial>,
     lime: Handle<StandardMaterial>,
@@ -196,8 +196,9 @@ impl Stuff {
                 ..rough("textures/ombreval_plaster.png", None)
             }),
             paper: materials.add(plain([0.40, 0.345, 0.255], 0.95, 0.15)),
-            // Old glass before a dark stair. It is no window of a room, and nobody lights it.
-            glass: materials.add(plain([0.004, 0.005, 0.0055], 0.3, 0.35)),
+            // Old glass before a dark stair. It is no window of a room, and nobody lights it. Smooth
+            // panes were all white against the low sun.
+            glass: materials.add(plain([0.004, 0.005, 0.0055], 0.6, 0.35)),
         }
     }
 
@@ -217,6 +218,58 @@ pub(super) fn porch(mut stone: MeshData) -> Mesh {
         [*r, *g, *b] = [*r * 0.78, *g * 0.76, *b * 0.76];
     }
     let mesh = stone.into_mesh().with_generated_tangents();
+    mesh.expect("every corner has its place on the picture")
+}
+
+/// The oak of the platform, of the stairs of the watch and of the pillory, as `scripts/bellstand`
+/// has it, and how much of a timber its picture covers.
+pub(super) const OAK: [f32; 3] = [0.78, 0.74, 0.70];
+const OAK_M: f32 = 2.0;
+
+/// Lay the picture of the oak on some corners of a mesh, with its grain `along` the timber.
+pub(super) fn grain(mesh: &mut MeshData, corners: impl IntoIterator<Item = usize>, along: Vec3) {
+    let (one, other) = along.any_orthonormal_pair();
+    for k in corners {
+        let at = Vec3::from(mesh.positions[k]);
+        let side = Vec3::from(mesh.normals[k]).cross(along);
+        // The grain goes up the picture. A sawn end shows another cut of it.
+        let uv = if side.length_squared() > 0.1 {
+            vec2(at.dot(side.normalize()), at.dot(along))
+        } else {
+            vec2(at.dot(one), at.dot(other))
+        };
+        mesh.uvs[k] = (uv / OAK_M).to_array();
+    }
+}
+
+/// The timber of the stairs in that oak. It was made for a plain and nearly black material, with
+/// colours that brought out its edges.
+pub(super) fn boards(mut wood: MeshData) -> Mesh {
+    const TAR: [f32; 3] = [5.6, 4.7, 3.8];
+    // The sides of a face follow each other, all from one corner. The grain goes with the longest.
+    let mut faces = wood.indices.clone().into_iter().peekable();
+    while let (Some(first), Some(second), Some(third)) = (faces.next(), faces.next(), faces.next())
+    {
+        let mut ring = vec![first as usize, second as usize, third as usize];
+        while faces.next_if_eq(&first).is_some() {
+            faces.next();
+            ring.extend(faces.next().map(|corner| corner as usize));
+        }
+        let at = |k: usize| Vec3::from(wood.positions[k]);
+        let sides = ring.iter().zip(ring.iter().cycle().skip(1));
+        let sides = sides.map(|(&a, &b)| at(b) - at(a));
+        let long = sides.max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+        let along = long.unwrap_or(Vec3::X).normalize_or(Vec3::X);
+        // The two long sides of a board run opposite ways.
+        let along = along * along.dot(vec3(1.0, 1.1, 1.2)).signum();
+        grain(&mut wood, ring, along);
+    }
+    for [r, g, b, _] in &mut wood.colors {
+        for ((v, tar), oak) in [r, g, b].into_iter().zip(TAR).zip(OAK) {
+            *v = 0.85 * oak * (*v / tar).powf(0.7);
+        }
+    }
+    let mesh = wood.into_mesh().with_generated_tangents();
     mesh.expect("every corner has its place on the picture")
 }
 

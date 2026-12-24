@@ -655,6 +655,24 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
         }
         // Control: the node itself, where he used to sleep.
         assert!(off(node) < 0.8);
+
+        // Somebody talks to him two metres from it, where another would be at home. He still goes
+        // to bed.
+        let clock = clock_on(Office::Snuffing, 2);
+        let mut world = base_world();
+        let start = Vec3::new(37.4, WALK_Y, -166.2);
+        assert!(start.distance(bed) < HOME_ARRIVE_RADIUS_M);
+        world.add_character(person(hangman::GILE, start, None, Significance::Minor));
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock);
+        world.characters.get_mut(&gile).unwrap().state.position_m = start;
+        for step in 1..=120 {
+            world.characters.get_mut(&gile).unwrap().state.needs = Default::default();
+            let now = f64::from(step) * 0.5;
+            beat(&mut round, &mut world, &nav, &clock, now, 0.5);
+        }
+        let at = world.characters[&gile].position_m();
+        assert!(at.distance(bed) <= hangman::AT_BED, "{at:?}");
     }
 }
 

@@ -9,6 +9,7 @@ and h in rows along X, `--church` the meshes of the Lanthorn, and `--town` is sc
 houses. The people are posts. The light is about that of the game, as in scripts/coswald/look.py.
 """
 import json
+import re
 import sys
 from math import atan2, cos, degrees, hypot, pi, radians, sin
 from pathlib import Path
@@ -20,7 +21,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(axle="36.4,29.55,-183.375", city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
+OPT = dict(scold="", axle="36.4,29.55,-183.375", city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -53,6 +54,7 @@ VIEWS = {
     "maren": towards((-20.0, -205.0), (36.0, -186.0), 16, 55),
     "east": towards((72.0, -186.0), (44.0, -184.0), 20, 65),
     "foot": towards((24.0, -183.4), (35.0, -183.4), 12, 65),
+    "under": ((15.0, -176.5), (-72.13, 49), 45, None),
     "belly": towards((27.5, -181.0), (35.4, -183.4), 62, 60),
     "stage": towards((24.0, -178.0), (36.0, -183.4), 0, 45, 27.0),
     "over": towards((-25.0, -130.0), (36.0, -186.0), -14, 55, 38.0),
@@ -474,19 +476,36 @@ box((24.3, 24.6), (0, 1.7), (-172.0, -170.2), wood, (0.6, 0.55, 0.5), 2.0)
 
 # The Scold, by src/city/scold.rs: her profile, and where she hangs.
 AXLE = tuple(float(v) for v in OPT["axle"].split(","))
-bronze = material("bronze", linear((0.27, 0.235, 0.165)), rough=0.5, both=True)
-profile = [(0.32, 0.20), (0.32, 0.41), (0.73, 0.53), (0.88, 0.73), (0.92, 0.86), (0.89, 0.89), (0.92, 1.50), (1.01, 2.03), (1.08, 2.14), (1.20, 2.47), (1.43, 2.69), (1.46, 2.80),
-           (1.40, 2.85), (1.10, 2.76), (1.10, 2.46), (0.79, 1.60), (0.72, 0.85), (0.08, 0.62)]
-v, idx = [], []
-for r, y in profile:
-    v += [(AXLE[0] + r * cos(2 * pi * s / 32), AXLE[1] - y + BASE, AXLE[2] + r * sin(2 * pi * s / 32)) for s in range(32)]
-for a in range(len(profile) - 1):
+scold = Path(OPT["scold"]).read_text() if OPT["scold"] else (ROOT / "src/city/scold.rs").read_text()
+number = {"SOUND_BOW": 1.10, "HINGE": 0.62}
+row = lambda text: [number.get(v.strip()) or float(v) for v in text.split(",")]
+bronze = material("bronze", linear(row(re.search(r"let bronze.*?srgb\((.*?)\)", scold, re.S)[1])), rough=0.62, both=True)
+profile = [row(v) for v in re.findall(r"\(([^()]+)\)", re.search(r"let profile = \[(.*?)\];", scold, re.S)[1])]
+old = "1.15 - shine" in scold
+
+
+def weathered(shine, side, drop):
+    a = side * 2 * pi / 32
+    run = 0.5 + 0.25 * sin(3 * a + 0.7) + 0.25 * sin(7 * a + 2 * drop)
+    if old:
+        green = min(max(1.15 - shine, 0), 1) * run
+        c = (1 - 0.52 * green, 1 - 0.12 * green, 1 + 0.10 * green)
+    else:
+        green = min(max(1.7 - shine, 0), 1) * 0.95 * run
+        c = (1 - 0.48 * green, 1 + 0.08 * green, 1 + 0.28 * green)
+        shine = min(shine, 1 + 0.6 * (shine - 1))
+    return [q * shine * (0.86 + 0.22 * run) for q in c]
+
+
+v, c, idx = [], [], []
+for (r, y, shine), (r1, y1, _) in zip(profile, profile[1:]):
     for s in range(32):
-        q = [a * 32 + s, a * 32 + (s + 1) % 32, (a + 1) * 32 + (s + 1) % 32, (a + 1) * 32 + s]
-        idx += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
-o = mesh("bell", np.array(v), None, np.zeros((len(v), 2)), np.ones((len(v), 3)), np.array(idx), bronze)
-for q in o.data.polygons:
-    q.use_smooth = True
+        first = len(v)
+        for rr, yy, t in ((r, y, s), (r, y, s + 1), (r1, y1, s + 1), (r1, y1, s)):
+            v.append((AXLE[0] + rr * cos(2 * pi * t / 32), AXLE[1] - yy + BASE, AXLE[2] + rr * sin(2 * pi * t / 32)))
+            c.append(weathered(shine, s, y))
+        idx += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
+o = mesh("bell", np.array(v), None, np.zeros((len(v), 2)), np.array(c), np.array(idx), bronze)
 box((AXLE[0] - 0.41, AXLE[0] + 0.41), (AXLE[1] - 0.33, AXLE[1] + 0.33), (AXLE[2] - 1.82, AXLE[2] + 1.82), wood, (0.5, 0.46, 0.42), 2.0)
 for s in (-1, 1):
     lo, hi = sorted((AXLE[2] + s * 1.85, AXLE[2] + s * 3.9))

@@ -18,6 +18,8 @@ const PLACES: [Vec3; 2] = [
 /// (`scripts/bellstand/porch.py`). The street node of Bellfoot Passage lies before the arch to the
 /// square, where everybody goes through.
 pub const BED: Vec3 = Vec3::new(39.2, WALK_Y, -165.4);
+/// Three metres from it, where anybody else would be at home, he can stand in the way.
+pub(super) const AT_BED: f64 = 0.5;
 
 fn evening(leg: &RoundLeg, time: WorldTime) -> bool {
     time.office == Office::Lamplight

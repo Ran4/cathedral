@@ -568,7 +568,7 @@ fn build_city(
         &mut meshes,
         &mut materials,
         &city_meshes,
-        &city_materials,
+        &bells.oak,
         trial,
     );
     cathedral::spawn(
@@ -4174,13 +4174,12 @@ fn build_bellfoot_passage(
         MeshMaterial3d(bells.stone.clone()),
         Transform::default(),
     ));
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        boards,
-        "Bellfoot boards",
-    );
+    commands.spawn((
+        Name::new("Bellfoot boards"),
+        Mesh3d(meshes.add(bell_square::boards(boards))),
+        MeshMaterial3d(bells.oak.clone()),
+        Transform::default(),
+    ));
     spawn_batch(commands, meshes, &materials.iron, iron, "Bellfoot ironwork");
     spawn_batch(
         commands,
@@ -8941,9 +8940,9 @@ mod tests {
         let built = coswald::tests::before_the_work(built, &committed);
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
-        // Its two walls stood before those stands in the list.
-        let built = bell_square::tests::before_the_arch(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);
+        // Those stands come before the two walls in the list, so they go back first.
+        let built = bell_square::tests::before_the_arch(built, &committed);
         let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),

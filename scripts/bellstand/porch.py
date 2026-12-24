@@ -414,8 +414,8 @@ def crate(k, f, x, y, z, base):
 def goods(k):
     """The two baskets and the crate stand where they always did, for whoever waits for the rain walks round them
     (`src/city/bellfoot_wait.rs`). The rest is along the walls, no further out than a body comes."""
-    basket(k, 35.70, -170.0, 0.32, 0.42, full=(0.72, 0.60, 0.42), cloth=(0.30, 0.33, 0.40))
-    basket(k, 35.65, -171.1, 0.29, 0.36)
+    basket(k, 35.70, -170.0, 0.32, 0.42, base=WICKER * 1.35, full=(0.72, 0.60, 0.42), cloth=(0.30, 0.33, 0.40))
+    basket(k, 35.65, -171.1, 0.29, 0.36, base=WICKER * 1.45)
     oak = np.array(OAK) * 0.72 * INDOORS
     crate(k, Frame(35.55, -172.65), (-0.35, 0.35), (0.0, 0.64), (-0.25, 0.25), oak * 1.2)
     # A table along the wall with the papers, no deeper than the strip where nobody walks. Whoever waits for the rain
@@ -424,16 +424,16 @@ def goods(k):
     f = Frame((x0 + x1) / 2, (z0 + z1) / 2, 0)
     half = (z1 - z0) / 2
     for n, x in enumerate((-0.088, 0.088)):
-        k.beam(f.at(x, 0.742, -half + 0.02 * n), f.at(x + 0.002, 0.745, half - 0.03 * n), 0.166, 0.045, oak * (1.25, 1.05)[n], chip=0.010, cut=1.2)
-    k.plain(k.oak, f, (-0.02, 0.02), (0.60, 0.655), (-0.75, 0.66), oak * 0.8)
+        k.beam(f.at(x, 0.742, -half + 0.02 * n), f.at(x + 0.002, 0.745, half - 0.03 * n), 0.166, 0.045, oak * (2.0, 1.7)[n], chip=0.010, cut=1.2)
+    k.plain(k.oak, f, (-0.02, 0.02), (0.60, 0.655), (-0.75, 0.66), oak * 1.3)
     for z in (-0.72, 0.56):
-        k.plain(k.oak, f, (-0.150, 0.150), (0.655, 0.718), (z - 0.035, z + 0.035), oak * 0.9)
+        k.plain(k.oak, f, (-0.150, 0.150), (0.655, 0.718), (z - 0.035, z + 0.035), oak * 1.5)
         for s in (-1, 1):
-            k.beam(f.at(s * 0.155, 0.04, z), f.at(s * 0.05, 0.66, z), 0.055, 0.055, oak * k.r.uniform(0.8, 1.0), up=f.z, chip=0.006)
-        k.plain(k.oak, f, (-0.125, 0.125), (0.20, 0.245), (z - 0.018, z + 0.018), oak * 0.75)
+            k.beam(f.at(s * 0.155, 0.04, z), f.at(s * 0.05, 0.66, z), 0.055, 0.055, oak * k.r.uniform(1.4, 1.7), up=f.z, chip=0.006)
+        k.plain(k.oak, f, (-0.125, 0.125), (0.20, 0.245), (z - 0.018, z + 0.018), oak * 1.25)
     for z, r, high, full, cloth in ((-0.96, 0.150, 0.21, (0.72, 0.60, 0.42), None), (-0.56, 0.140, 0.17, (0.34, 0.42, 0.52), (0.30, 0.33, 0.40)),
                                     (-0.14, 0.150, 0.24, None, None), (0.52, 0.150, 0.19, (0.90, 0.78, 0.55), None), (0.93, 0.135, 0.22, (0.50, 0.34, 0.24), None)):
-        basket(k, f.o[0], f.o[2] + z, r, high, y=0.768, full=full, stakes=14, cloth=cloth)
+        basket(k, f.o[0], f.o[2] + z, r, high, y=0.768, base=WICKER * k.r.uniform(1.3, 1.7), full=None if full is None else np.array(full) * 1.5, stakes=14, cloth=None if cloth is None else np.array(cloth) * 1.6)
     # Folded cloth between them.
     for n in range(3):
         k.plain(k.paper, f, (-0.12, 0.13 - 0.01 * n), (0.768 + 0.028 * n, 0.794 + 0.028 * n), (0.09 + 0.01 * n, 0.31), ((0.34, 0.24, 0.20), (0.56, 0.49, 0.38), (0.27, 0.31, 0.37))[n])

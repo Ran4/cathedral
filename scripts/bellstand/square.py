@@ -25,7 +25,7 @@ OPEN = [(33.8, -190.25, 35.3, -176.5), (33.8, -201.5, 34.9, -190.25), (46.5, -17
 def flags(k):
     """Worn flags there. The street stops at the block, and in the city that climbs the soil lies a metre down."""
     for x0, z0, x1, z1 in OPEN:
-        k.plain(k.stone, Frame(), (x0 + 0.01, x1), (-0.3, -0.025), (z0, z1 - 0.01), np.array(STONE) * 0.34, skip="d", spread=0)
+        k.plain(k.stone, Frame(), (x0 + 0.01, x1), (-0.3, -0.025), (z0, z1 - 0.01), np.array(STONE) * 0.60, skip="d", spread=0)
         long = z1 - z0 > x1 - x0
         a, end = (z0, z1) if long else (x0, x1)
         while a < end - 0.01:
@@ -36,7 +36,8 @@ def flags(k):
             for c0, c1 in zip(cut, cut[1:]):
                 # Nothing comes in front of the buttresses.
                 u, v = (a + 0.012, b - 0.012), (c0 + 0.012, c1 - 0.012)
-                k.brick(Frame(), v if long else u, (-0.2, -0.008 + k.r.uniform(-0.006, 0.006)), u if long else v, np.array(STONE) * k.r.uniform(0.50, 0.68), skip="d")
+                # From far away broken edges would be a row of bright dots.
+                k.plain(k.stone, Frame(), v if long else u, (-0.2, -0.008 + k.r.uniform(-0.006, 0.006)), u if long else v, np.array(STONE) * k.r.uniform(1.0, 1.3), skip="d", spread=0)
             a = b
 
 
