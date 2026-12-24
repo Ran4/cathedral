@@ -626,7 +626,16 @@ fn the_sun_goes_down_in_gold() {
     for hour in [2.0, 12.0, 18.5] {
         let (_, low) = shown(&mut app, Veil::Low, hour).unwrap();
         let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
-        assert_eq!(low.with_alpha(1.0), haze, "{hour}");
+        // As the land there: by day the air before it makes it bluer, and never by much.
+        let [low_down, haze] = [low, haze].map(|color| color.to_linear());
+        let share = |of: fn(LinearRgba) -> f32| of(low_down) / of(haze) - 1.0;
+        let [red, blue] = [share(|c| c.red), share(|c| c.blue)];
+        assert!(red > -1e-4 && red <= blue + 1e-4, "{hour}: {red} {blue}");
+        let most = if hour == 2.0 { 2e-4 } else { 0.13 };
+        assert!(blue.abs() < most, "{hour}: {blue}");
+        if hour == 12.0 {
+            assert!(red > 0.03 && blue > 0.08, "{red} {blue}");
+        }
         assert!(low.alpha() > 0.8, "{hour}: {low:?}");
     }
     // Before the moon it would lie as a dark band before the last blue.
