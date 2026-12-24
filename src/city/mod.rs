@@ -869,6 +869,7 @@ fn reactive_materials(
     for smooth in waters.into_iter().chain(chandlery.glass()) {
         reactive.mirror_by_day(materials, smooth);
     }
+    reactive.mirror_in_windows(&city.window);
     reactive
 }
 
@@ -923,7 +924,7 @@ fn create_materials(
     // Clearest within 12 m, fully opaque again past 22 m. At an alpha of 0.06 there was no
     // glass to be seen, only the flat brown wall of the room behind it.
     let glass = WindowGlassExtension {
-        fade: Vec4::new(12.0, 22.0, 0.6, 0.0),
+        fade: Vec4::new(12.0, 22.0, 0.6, 1.0),
         candles: default(), // Bound once the last pane has its index.
     };
     CityMaterials {
