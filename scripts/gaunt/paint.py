@@ -115,13 +115,22 @@ def mix(a, b, t):
 
 
 def relief(height, sheet, wraps=(True, True)):
-    """The picture of the normals of a height in metres: green is up in the picture."""
+    """The picture of the normals of a height in metres: green is up in the picture. Edges are
+    worn round and never steep, or every stone has a black line drawn round it."""
+    reach = max(1, round(0.006 * sheet.w / sheet.wide))
+    for axis in (0, 1):
+        for _ in range(2):
+            height = sum(np.roll(height, k, axis) if wraps[1 - axis] else
+                         np.take(height, np.clip(np.arange(height.shape[axis]) - k, 0, height.shape[axis] - 1), axis)
+                         for k in range(-reach, reach + 1)) / (2 * reach + 1)
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * sheet.w / (2 * sheet.wide)
     dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * sheet.h / (2 * sheet.high)
     if not wraps[0]:
         dx[:, [0, -1]] = 0
     if not wraps[1]:
         dy[[0, -1]] = 0
+    soft = 1 / np.sqrt(1 + (dx * dx + dy * dy) / 0.50**2)
+    dx, dy = dx * soft, dy * soft
     n = np.stack([-dx, dy, np.ones_like(dx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     return np.uint8(np.clip(n * 127.5 + 128, 0, 255))
@@ -207,8 +216,8 @@ def salt():
     pit *= 0.35 + 0.65 * step(s.noise(0.5), -0.3, 0.4)
     earth *= (1 - 0.24 * pit)[..., None]
     fault = np.abs(s.noise(0.9) + 0.45 * s.noise(0.3) + 0.16 * s.noise(0.08))
-    crack = (1 - step(fault, 0.004, 0.022)) * step(s.noise(1.6), -0.1, 0.35)
-    earth *= (1 - 0.38 * crack)[..., None]
+    crack = (1 - step(fault, 0.003, 0.018)) * step(s.noise(0.8), 0.15, 0.55)
+    earth *= (1 - 0.26 * crack)[..., None]
     # Where it is thin the stones beneath still show.
     earth *= (1 - 0.13 * (1 - step(joint, 0.0, 0.035)) * step(s.noise(0.7), -0.2, 0.3))[..., None]
     rgb = mix(rgb, earth, render)
@@ -281,9 +290,9 @@ def floor():
     # The slabs are split, not sawn: they ripple, and some have cracked across.
     height += (0.006 * s.noise(0.24) + 0.0045 * s.noise(0.085, 0.06) + 0.0022 * s.noise(0.035)) * face
     fault = np.abs(s.noise(0.8) + 0.4 * s.noise(0.25) + 0.15 * s.noise(0.07))
-    crack = (1 - step(fault, 0.004, 0.018)) * step(s.noise(1.3), 0.0, 0.4) * face
-    height -= 0.010 * crack
-    rgb *= (1 - 0.45 * crack)[..., None]
+    crack = (1 - step(fault, 0.003, 0.014)) * step(s.noise(0.7), 0.25, 0.6) * face
+    height -= 0.006 * crack
+    rgb *= (1 - 0.28 * crack)[..., None]
     across = s.y[:, None] / s.high        # 0 at the wall with the salt, 1 at the other
     # Wear: feet and wheels keep the middle clean and hollow.
     worn = np.exp(-((across - 0.55) / 0.26)**2)

@@ -1,5 +1,5 @@
 Status: 2026-12-24 · Pågår på grenen `vertical/t9-figurer`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t9-figurer`.
-F1, huvudena, finns i develop (`a8945d1`). F2, kroppen, är skriven men inte byggd än.
+F1, huvudena, finns i develop (`a8945d1`). F2, kropparna och kläderna, finns i develop (`75aeca7`). F4, ansikten som rör sig, kommer i bygge 37.
 
 # Figurerna ska se ut som människor
 
