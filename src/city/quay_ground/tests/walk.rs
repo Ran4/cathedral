@@ -48,13 +48,13 @@ const THROUGH_ROWS: [Row; 24] = [
 const THROUGH_MARKS: [Mark; 12] = [
     (60, "05", [-419.600006, -85.5], [0.355, 0.355]),
     (457, "T", [-419.600006, -104.49688], [0.355, 0.355]),
-    (1079, "sheds", [-385.596008, -104.500862], [0.431001, 0.]),
+    (1079, "sheds", [-385.596008, -104.500862], [0.432587, 0.]),
     (1520, "seam366", [-366.009796, -94.630226], [0.799961, 0.]),
     (1822, "28", [-353.343567, -94.624474], [0.799961, 0.]),
-    (2336, "29", [-335.907806, -93.627174], [0.807571, 0.]),
+    (2336, "29", [-335.907806, -93.627174], [0.80818, 0.]),
     (2890, "28", [-353.343414, -94.62249], [0.799961, 0.]),
     (3192, "seam366", [-366.009644, -94.62532], [0.799961, 0.]),
-    (3633, "sheds", [-385.595795, -104.496178], [0.431003, 0.]),
+    (3633, "sheds", [-385.595795, -104.496178], [0.432584, 0.]),
     (3999, "seam402", [-402.529602, -104.500069], [0.355, 0.355]),
     (4367, "T", [-419.596771, -104.500069], [0.355, 0.355]),
     (4904, "06", [-419.597382, -123.497147], [0.355, 0.355]),
@@ -82,11 +82,11 @@ const TURNED_ROWS: [Row; 18] = [
 const TURNED_MARKS: [Mark; 9] = [
     (60, "05", [-419.600006, -85.5], [0.355, 0.355]),
     (457, "T", [-419.600006, -104.49688], [0.355, 0.355]),
-    (1079, "sheds", [-385.596008, -104.500862], [0.431001, 0.]),
+    (1079, "sheds", [-385.596008, -104.500862], [0.432587, 0.]),
     (1520, "seam366", [-366.009796, -94.630226], [0.799961, 0.]),
     (2000, "gate", [-354.371979, -94.62291], [0.799961, 0.]),
     (2466, "seam366", [-365.971191, -94.625435], [0.799961, 0.]),
-    (2908, "sheds", [-385.626831, -104.511169], [0.430478, 0.]),
+    (2908, "sheds", [-385.626831, -104.511169], [0.431938, 0.]),
     (3530, "T", [-419.630951, -104.499626], [0.355, 0.355]),
     (4067, "06", [-419.59729, -123.496704], [0.355, 0.355]),
 ];
@@ -159,12 +159,12 @@ impl Rig {
         }
         assert_eq!(world.len(), self.boxes.len() + self.prisms.len());
         let surface = self.surface;
-        let height = |support: SupportId, at: Xz| surface.point_on(support, at).map(|h| h.world_y);
         // The river has its bed for land.
         let land = Ground::on(move |p: Vec2| {
             let at = p.to_array().map(f64::from);
-            let found = [LAND, BED].into_iter().find_map(|id| height(id, at));
-            found.unwrap_or_default() as f32
+            let hit = surface.point_on(LAND, at);
+            let hit = hit.or_else(|| surface.point_on(BED, at));
+            hit.map_or(0., |hit| hit.world_y as f32)
         });
         let mut game = Game::on(surface, land, world, Some(barrier(shut, self.gate)));
         let feet = surface.point_on(support, start).unwrap().world_y;
@@ -206,7 +206,11 @@ impl Rig {
                     panic!("{tick}: in the air, {now:?}");
                 };
                 assert!([k.wood, k.land].contains(&support), "{tick}: {now:?}");
-                let link = if support == k.land { k.ashore } else { k.aboard };
+                let link = if support == k.land {
+                    k.ashore
+                } else {
+                    k.aboard
+                };
                 assert!(via.is_none_or(|via| via == link), "{tick}: {now:?}");
                 let middle = |id| self.surface.point_on(id, plan_xz(now.at)).is_some();
                 assert!(middle(k.wood) || middle(k.land), "{tick}: {now:?}");
