@@ -37,10 +37,10 @@ utfall åt. Ingen bestämd höjd eller teknik är vald.
 
 ## Var arbetet ligger
 
-2026-12-23: bygge 28 och katedralens utsida finns i develop. Bygge 29 slås ihop på grenen
-`vertical/t0-integration`: gångnätet bakat en sista gång, folk som står i varandra, murkrön och räcken.
-Efter 29 är nät och tabeller frysta. Sedan städas provkoden bort (bygge 30), och därefter blir den
-klättrande staden förval. Grenarna heter `vertical/*` och arbetskopiorna ligger i
+2026-12-24: bygge 29 (`7add870`) finns i develop, med katedralens utsida. Berättelsen är spelad från början till
+slut i den klättrande staden och godkänd. Nät och tabeller är frysta från och med 29, så stadens egna sparningar
+ska hålla framöver. Bygge 30 städar bort provkoden (grenarna `vertical/*-till-30`, `*-stad*`).
+Kvar innan den blir förval: kväll, natt och regn granskade i bild. Grenarna heter `vertical/*` och arbetskopiorna ligger i
 `~/tmp/cathedralbevy/vertikalitet`. Körläget, besluten och varje överlämning mellan sessionerna finns i
 `~/tmp/cathedralbevy/underlag/state/opus-orkester` (börja med `ORKESTRATOR.md`).
 
@@ -69,13 +69,13 @@ Simuleringen är platt i båda. Den räknar höjden över gatan, och spelet lyft
 ### Avviker från beställningen
 
 **Äldre sparningar fungerar bara i den platta staden.** Den nya nekar dem och säger varför:
-samma koordinat kan ligga på andra sidan av en mur där. Så länge staden byggs slutar också
-dess egna sparningar att gälla varje gång murar eller gator ändras.
+samma koordinat kan ligga på andra sidan av en mur där. Från
+och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna sparningar håller.
 
 ### Kända brister
 
-- Berättelsen är inte spelad från början till slut i den nya staden, och kväll och natt är
-  inte granskade i bild. Det görs innan den kan bli förval.
+- Kvällen och natten är för mörka: från omkring klockan 20 är marken svart, och trapporna syns inte. Ljuset
+  ses över i båda städerna innan den klättrande staden kan bli förval.
 - Spelets karta visar varken murar eller trappor.
 
 ### Beslut
