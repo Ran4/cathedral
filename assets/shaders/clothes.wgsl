@@ -1,6 +1,6 @@
 // Clothes, hats and bare arms, dyed for each person. The picture is painted in neutral grey wherever
-// a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's. The
-// person's three colours are packed in the mesh tag, eight bits each (figures.rs, `dyes`).
+// a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's, 4 the
+// linen's. The person's four colours are packed in the mesh tag, eight bits each (figures.rs, `dyes`).
 
 #import bevy_pbr::{
     mesh_functions::get_tag,

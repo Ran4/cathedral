@@ -272,6 +272,7 @@ fn everybody_has_a_hat_of_their_own() {
             };
             let hat = Hat::of(&look).unwrap();
             assert_eq!(Hat::of(&look.clone()), Some(hat));
+            assert!(hat != Veil || !figures::covers_shoulders(&look));
             worn.push(hat);
         }
         // No choice is only somebody's.
@@ -288,7 +289,7 @@ fn everybody_has_a_hat_of_their_own() {
     assert_eq!(wear(woman, OutfitClass::Cleric, linen, Some(70)), [Knotted]);
     assert_eq!(wear(woman, OutfitClass::Laborer, linen, None), [Knotted, Wrapped, Veil]);
     assert_eq!(wear(man, OutfitClass::Notable, brim, None), [Brim, Rolled]);
-    assert_eq!(wear(woman, OutfitClass::Merchant, brim, None), [Brim, Veil]);
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, None), [Brim, Wrapped, Veil]);
     assert_eq!(wear(man, OutfitClass::Craftsman, brim, None), [Brim, Straw]);
     assert_eq!(wear(man, OutfitClass::Watch, Headgear::KettleHelm, None), [Kettle]);
     assert_eq!(wear(woman, OutfitClass::Poor, Headgear::Hood, None), [Hood]);

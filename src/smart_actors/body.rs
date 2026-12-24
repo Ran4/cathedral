@@ -9,8 +9,8 @@
 //! the head, the hat and the hands are meshes of their own.
 //!
 //! Everything visual is a **shared handle**: 14 dressed bodies in three shapes and details,
-//! 38 modelled heads with their portraits and matching skin ([`heads`]), 6 hats
-//! and a pair of hands. The entire cast draws from that fixed set; the colours
+//! each in up to six cuts, 38 modelled heads with their portraits and matching skin
+//! ([`heads`]), 9 hats and a pair of hands. The entire cast draws from that fixed set; the colours
 //! of a person's clothes are a number on the mesh.
 //!
 //! The pose pipeline (M1) lives at the bottom of this module:
@@ -5205,10 +5205,10 @@ mod tests {
         // Each sitter's head, bare and under a hat, and each class of dress for
         // both builds: six cuts standing, one sitting, one on a peg, three for
         // a child and three for the stout, all in three details. Then
-        // 2 hands and 6 hats near and far, swaddle, wimple, stole, 2 palms,
+        // 2 hands and 9 hats near and far, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 28);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 34);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

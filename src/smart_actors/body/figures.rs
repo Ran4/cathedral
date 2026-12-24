@@ -158,7 +158,9 @@ impl BodyForm {
             class: class_index(appearance.outfit),
             male: appearance.build == Build::Male,
             tailoring,
-            cut: draw(appearance, 0x27D4_EB2F, tailoring.cuts()),
+            // This salt gives Renna the cape under her stole, and Tobin rolled sleeves for the cuffs
+            // he wears over them.
+            cut: draw(appearance, 0x0019_660D, tailoring.cuts()),
             detail: heads::Detail::Mid,
         }
     }
@@ -194,6 +196,12 @@ impl BodyForm {
 /// Whose skirts reach the shins. They take shorter steps.
 pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
     BodyForm::of(appearance, Tailoring::Plain).is_long()
+}
+
+/// Whether a cape or a broad collar lies over their shoulders, on top of what hangs from the head.
+pub(super) fn covers_shoulders(appearance: &AppearanceSnapshot) -> bool {
+    let cut = Cut::of(BodyForm::of(appearance, Tailoring::of(appearance)));
+    cut.wears(CAPE) || cut.wears(COLLAR)
 }
 
 /// One of `count` things for each person, for good and the same in every run. The few with a dress
@@ -677,7 +685,7 @@ fn dress_mesh(form: BodyForm) -> Mesh {
             Mesh::ATTRIBUTE_UV_0,
             vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
         )
-        // Which dye: none, the coat's, the legs' or the skin's.
+        // Which dye: none, the coat's, the legs', the skin's or the linen's.
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_UV_1,
             vertices.iter().map(|v| [f32::from(v.kind & 7), 0.0]).collect::<Vec<_>>(),

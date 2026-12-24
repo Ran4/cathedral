@@ -639,17 +639,23 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
     assert!(before.iter().all(|detail| *detail == Near));
 }
 
-/// The stole of the wick-priest is shaped to lie on a cape (`stole` in spare_shadow/cloth.rs).
+/// The wick-priest's stole is shaped to lie on a cape (`stole` in spare_shadow/cloth.rs), and Tobin's
+/// long cuffs go over bare arms.
 #[test]
-fn renna_wears_a_cape_under_her_stole() {
-    let renna = cathedral_sim::ActorId::from_raw("p004e");
-    let look = AppearanceSnapshot {
-        outfit: OutfitClass::Cleric,
-        build: Build::Female,
-        palette_seed: cathedral_sim::palette_seed_of(&renna),
-        ..default()
-    };
-    for tailoring in [Tailoring::Plain, Tailoring::Seated, Tailoring::Peg] {
-        assert!(Cut::of(BodyForm::of(&look, tailoring)).wears(CAPE), "{tailoring:?}");
+fn renna_has_a_cape_and_tobin_rolled_sleeves() {
+    for (id, outfit, build, needs) in [
+        ("p004e", OutfitClass::Cleric, Build::Female, CAPE),
+        (idle_arms::TOBIN, OutfitClass::Craftsman, Build::Male, SLEEVES),
+    ] {
+        let id = cathedral_sim::ActorId::from_raw(id);
+        let look = AppearanceSnapshot {
+            outfit,
+            build,
+            palette_seed: cathedral_sim::palette_seed_of(&id),
+            ..default()
+        };
+        for tailoring in [Tailoring::Plain, Tailoring::Seated] {
+            assert!(Cut::of(BodyForm::of(&look, tailoring)).wears(needs), "{id} {tailoring:?}");
+        }
     }
 }

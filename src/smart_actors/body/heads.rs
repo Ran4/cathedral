@@ -228,7 +228,11 @@ impl Hat {
                 (false, _) => &[Self::Brim, Self::Veil],
             },
         };
-        Some(choice[figures::draw(look, 0x1656_67B1, choice.len())])
+        Some(match choice[figures::draw(look, 0x5851_F42D, choice.len())] {
+            // A cape or a collar would lie on the ends of an open one.
+            Self::Veil if figures::covers_shoulders(look) => Self::Wrapped,
+            hat => hat,
+        })
     }
 }
 
