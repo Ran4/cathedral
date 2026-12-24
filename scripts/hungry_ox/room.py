@@ -21,6 +21,7 @@ HOUSE = WHOLE.on(0, 0, INTO)
 U0, U1, V0, V1, CEIL = 8.9, 19.55, 1.6, 10.9, 3.10
 WALL = 0.45
 PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
+HALL = (9.02, 10.98)  # How wide the way in from there is, behind its door.
 CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
 HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
 SIDE_WINDOWS = (8.35, 10.05)
@@ -354,7 +355,7 @@ def furniture(k):
     k.flags(f, (U0, HEARTH - 1.5), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
     k.flags(f, (HEARTH + 1.5, U1), (8.7, V1), 0.0, 0.6, FLAG * 0.9)
     k.flags(f.on(U1, 0, 0), (0, WALL + 0.02), (CUT[0], CUT[1]), 0.0, 0.5, FLAG * 0.8, ((0.2, 5.6, 2.0),))
-    k.flags(f, (PASSAGE[0], PASSAGE[1]), (0, V0), 0.0, 0.5, FLAG * 0.8)
+    k.flags(f, (PASSAGE[0], PASSAGE[1]), (V0 - WALL, V0), 0.0, 0.5, FLAG * 0.8)
     for a, b in ((11.3, 15.05), (17.75, U1)):
         k.flags(f, (a, b), (V1, V1 + WALL - 0.02), 0.0, 0.5, FLAG * 0.8)
     for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 700), ((14.6, 18.9), (4.9, 8.2), 1500), ((13.8, 17.6), (2.6, 5.2), 600)):
@@ -507,11 +508,77 @@ def rag(k, f):
             m.face(q, way, [(i / n * 0.4, j / n * 0.3), ((i + 1) / n * 0.4, j / n * 0.3), ((i + 1) / n * 0.4, (j + 1) / n * 0.3), (i / n * 0.4, (j + 1) / n * 0.3)])
 
 
-def build(k):
+def passage(k, drop):
+    """The way in from under the painted ox: low and dark, with benches for those who wait, and the room at the end
+    of it. The house stands lower than the lane behind it in the city that climbs, by `drop`, and there four steps go
+    up into the room. It is wider than its two doors, so that one does not have to go sideways past a cask."""
+    f, r = HOUSE, k.r
+    a, b = HALL
+    v0, v1, head = -INTO + WALL, V0 - WALL, 2.56
+    steps = round(drop / 0.15)
+    foot = v1 - 0.25 - 0.30 * steps
+    k.flags(f, (a, b), (v0, foot), -drop, 0.55, FLAG * 0.8, ((10.0, v0 + 0.6, 1.3),))
+    k.flags(f, PASSAGE[:2], (-INTO + 0.02, v0), -drop, 0.5, FLAG * 0.7)
+    for j in range(steps):
+        z = foot + 0.30 * j
+        k.block(f, (a, b), (-drop - 0.05, -drop + drop / steps * (j + 1)), (z, z + 0.32), FLAG * 0.95, 0.02)
+    k.flags(f, (a, b), (foot + 0.30 * steps, v1), 0.0, 0.5, FLAG * 0.8)
+    long = v1 - v0
+    posts = [0.12, *np.arange(2.3, long - 1.0, 2.3), long - 0.12]
+    right, left = f.on(b, -drop, v0, turn=-90), f.on(a, -drop, v1, turn=90)
+    for w, boards in ((right, ((0.0, 6.0),)), (left, ((long - 6.0, long),))):
+        wall(k, w, long, (), posts if w is right else [long - p for p in posts], boards=boards, base=LIME * 0.9, high=head + drop)
+    # The two ends, each with its door.
+    for w, up in ((f.on(a, -drop, v0), 0.0), (f.on(b, -drop, v1, turn=180), drop)):
+        x0, x1 = (PASSAGE[0] - a, PASSAGE[1] - a) if up == 0 and w.z @ f.z > 0 else (b - PASSAGE[1], b - PASSAGE[0])
+        hole = (x0, x1, up, up + (2.28 if w.z @ f.z > 0 else PASSAGE[3]))
+        k.panel(w, b - a, head + drop, [hole], LIME * 0.8, z=0.0, step=0.55, grime=1.3)
+        reveal(k, w, hole)
+        frame(k, w, hole, 0.15)
+    n = 7
+    for j in range(n):
+        u0, u1 = (a + (b - a) * (j + e) / n for e in (0, 1))
+        k.tint(k.oak, TIMBER * 0.42, 0.25)
+        k.oak.shift = r.uniform(0, 1, 2)
+        k.oak.quad(f.at(u0 + 0.003, head, v0), f.at(u1 - 0.003, head, v0), f.at(u1 - 0.003, head, v1), f.at(u0 + 0.003, head, v1), normal=-UP, long=1)
+    k.tint(k.oak, BLACK * 0.1, 0.0)
+    k.oak.quad(f.at(a - 0.1, head + 0.02, v0 - 0.1), f.at(b + 0.1, head + 0.02, v0 - 0.1), f.at(b + 0.1, head + 0.02, v1 + 0.1), f.at(a - 0.1, head + 0.02, v1 + 0.1), normal=-UP)
+    for p in posts[1:-1]:
+        k.beam(f.at(a, head - 0.10, v0 + p), f.at(b, head - 0.10, v0 + p), 0.22, 0.20, TIMBER * 0.75, chip=0.02, cut=0.8, ends=False)
+        for u, s in ((a, 1), (b, -1)):
+            k.knee(f.at(u + s * 0.10, head - 0.62, v0 + p), f.at(u + s * 0.52, head - 0.19, v0 + p), TIMBER * 0.8, 0.12, 0.13, bow=0.07, parts=3)
+    # Two doors that are shut, and a dip on its bracket wherever the last one no longer reaches.
+    for w, x in ((right, 7.95), (left, long - 10.2)):
+        hole = (x - 0.42, x + 0.42, 0.0, 1.92)
+        frame(k, w, hole, 0.14)
+        door(k, w, hole, 0, deep=0.03)
+    for w, x in ((right, 5.6), (left, long - 8.7), (right, 12.6), (left, long - 3.4)):
+        k.beam(w.at(x, 1.535, 0.0), w.at(x, 1.535, 0.24), 0.10, 0.025, WORN * 0.6, chip=0)
+        k.dip(w.on(x, 1.55, 0.15), r.uniform(0.07, 0.11), 0.018)
+    # The lantern that says that they are at home.
+    k.lamp(f.on(10.0, head - 0.02, v0 + 1.15), 0.15, strong=0)
+    k.light(f.at(10.0, head - 0.42, v0 + 1.15), 0.04, 700_000, True)
+    for w, x in ((left, long - 2.6), (right, 14.2)):
+        k.bench(w.on(x, 0, 0.22), 1.5, high=0.45, deep=0.26)
+    for w, x, tone in ((right, 13.7, vec(0.20, 0.155, 0.11)), (left, long - 6.0, vec(0.13, 0.15, 0.16))):
+        cloak(k, w.on(x, 1.88, 0.06), long=r.uniform(1.0, 1.2), base=tone)
+    k.barrel(f.on(b - 0.30, -drop, v0 + 6.9), 0.25, 0.68, WORN * 0.5)
+    door(k, f.on(PASSAGE[0], -drop, v0), (0.0, PASSAGE[1] - PASSAGE[0], 0, 2.26), 96, side=-1, deep=0.03)
+
+
+def threshold(k, drop):
+    """The yard before the Cut lies a step over the floor in the city that climbs."""
+    if drop:
+        k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
+
+
+def build(k, drop=0.0):
     shell(k)
     hearth(k)
     furniture(k)
     lane(k)
+    passage(k, drop)
+    threshold(k, drop)
     # A lantern on a hook in the reveal of the door, against the farther post, for those who come from the Cut.
     k.lamp(HOUSE.on(U1 + 0.24, 2.27, CUT[1] - 0.17), 0.11, strong=0)
     k.light(HOUSE.at(U1 + 0.24, 1.96, CUT[1] - 0.17), 0.03, 350_000, True)

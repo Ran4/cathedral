@@ -2,7 +2,7 @@
 
     uv run --no-project --with numpy python scripts/hungry_ox/form.py
 
-prints how much there is of each material. pack.py shades it and writes it for the game.
+prints how much there is of each material. bake.py works out the light in it, and look.py draws it.
 """
 import sys
 from pathlib import Path
@@ -16,6 +16,8 @@ import room  # noqa: E402
 from tools import Inn  # noqa: E402
 
 
+# How far the room lies over the floor of the house, to meet the lane behind it.
+DROP = dict(level=0.0, terraces=0.60)
 # The light lies in the corners of the meshes, so no side may be longer than this.
 FINE = dict(stone=0.30, plaster=0.34, oak=0.50, cloth=0.3)
 
@@ -43,10 +45,10 @@ def divide(a, most):
         a["i"] = np.concatenate([i[~cut], np.stack([x, new, z], 1), np.stack([new, y, z], 1)]).astype(np.uint32)
 
 
-def build():
+def build(city="level"):
     """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues."""
     k = Inn(1887)
-    room.build(k)
+    room.build(k, DROP[city])
     meshes = {name: b.arrays() for name, b in k.batches.items() if b.i}
     for name, most in FINE.items():
         divide(meshes[name], most)
@@ -54,5 +56,6 @@ def build():
 
 
 if __name__ == "__main__":
-    meshes, solids, lights, flues = build()
-    print({n: len(a["i"]) for n, a in meshes.items()}, "sum", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "lights", len(lights))
+    for city in DROP:
+        meshes, solids, lights, flues = build(city)
+        print(city, {n: len(a["i"]) for n, a in meshes.items()}, "sum", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "lights", len(lights))

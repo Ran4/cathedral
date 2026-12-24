@@ -131,8 +131,8 @@ class Inn(Works):
         r, m = self.r, self.straw
         for _ in range(count):
             u, v, a, long = r.uniform(*x), r.uniform(*z), r.uniform(0, pi), r.uniform(0.18, 0.55)
-            m.brush = vec(0.36, 0.25, 0.11) * r.uniform(0.35, 1.15)
-            d, w, h = vec(cos(a), 0, sin(a)) * long / 2, vec(-sin(a), 0, cos(a)) * r.uniform(0.0035, 0.007), r.uniform(0.003, 0.03)
+            m.brush = vec(0.22, 0.165, 0.09) * r.uniform(0.3, 1.1)
+            d, w, h = vec(cos(a), 0, sin(a)) * long / 2, vec(-sin(a), 0, cos(a)) * r.uniform(0.0025, 0.005), r.uniform(0.003, 0.03)
             c = vec(u, y + h, v)
             tip = r.uniform(-0.012, 0.02)
             p = [c - d - w, c + d - w + UP * tip, c + d + w + UP * tip, c - d + w]

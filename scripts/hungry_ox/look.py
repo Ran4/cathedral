@@ -37,7 +37,7 @@ def part(first, last):
 exec(part("import json", "PLACE = (-17.5"))
 sys.path.insert(0, str(HERE))
 import form  # noqa: E402
-from room import BAYS, CUT, HOUSE, INTO, V1, WALL, across  # noqa: E402
+from room import BAYS, CUT, HOUSE, INTO, PASSAGE, V1, WALL, across  # noqa: E402
 from tools import CORNER, vec  # noqa: E402
 
 PLACE = CORNER
@@ -46,14 +46,15 @@ VIEWS = {
     "picture": ((15.25, 2.4), 1.60, (17.67, 6.77, 1.26), 46),
     "played": ((15.25, 2.4), 1.55, (16.95, 7.2, 1.35), 70),
     "passage": ((10.0, 1.2), 1.55, (13.4, 9.6, 1.35), 70),
+    "way": ((9.8, -14.4), 1.55, (10.1, 2.0, 1.3), 70),
+    "front": ((11.6, -18.9), 1.55, (9.9, -13.0, 1.4), 70),
     "fire": ((13.0, 9.6), 1.55, (17.2, 2.6, 1.4), 70),
     "crowd": ((15.0, 7.6), 1.55, (13.4, 11.6, 1.45), 60),
     "out": ((16.2, 4.9), 1.55, (20.6, 5.7, 1.5), 70),
     "lane": ((22.6, 12.6), 1.55, (15.0, 12.0, 1.5), 70),
     "cut": ((25.5, 2.4), 1.55, (20.0, 5.9, 1.5), 70),
 }
-# How far the room lies over the floor of the house in the city that climbs, to meet the lane behind it.
-RISE = 0.57
+RISE = form.DROP[OPT["city"]]
 exec(part("for old in list(bpy", "T = ROOT / "))
 # On a wall, and the sky itself.
 if OPT["sun"] == "dusk":
@@ -76,7 +77,7 @@ own = dict(
     clay=material("clay", (1.0, 1.0, 1.0), rough=0.35), straw=material("straw", (1.0, 1.0, 1.0), rough=0.8, both=True),
     wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", (0.016, 0.0125, 0.010), rough=0.6),
     pane=material("pane", (0.05, 0.075, 0.12), rough=0.2) if OPT["sun"] != "dusk" else material("pane", (0.10, 0.16, 0.28), glow=0.30),
-    lit=material("lit", (1.0, 0.56, 0.20), glow=3.0), glow=material("glow", (1.0, 0.52, 0.16), glow=5.0),
+    lit=material("lit", (1.0, 0.56, 0.20), glow=3.0), glow=material("glow", (1.0, 0.50, 0.15), glow=2.6),
 )
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
 LIFTS = dict(row.split("\t")[:2] for row in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
@@ -86,7 +87,7 @@ BASE = float(LIFTS["named_hungry_ox"]) + RISE if grid is not None else 0.0
 # The room, in the light of bake.py.
 DAY = np.array((0.25, 0.34, 0.52) if OPT["sun"] == "dusk" else (1.8, 1.7, 1.5))
 BLUE = float(OPT["sun"] == "dusk")
-meshes, _, lights, _ = form.build()
+meshes, _, lights, _ = form.build(OPT["city"])
 light = np.load(MORE["light"])
 for name, a in meshes.items():
     c = a["c"].copy()
@@ -101,14 +102,62 @@ line = lambda a, b, s: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
 if grid is not None:
     # The street comes to the walls of the house and no farther.
     keep = lambda x, z: None
-    for xs, zs in ((line(-262, -249.2, 0.5), line(-372, -304, 0.5)), (line(-249.2, -225.4, 0.4), line(-372, -353.6, 0.4)), (line(-228.0, -181, 0.5), line(-353.6, -304, 0.5)), (line(-225.4, -181, 0.5), line(-372, -353.6, 0.5)), (line(-249.2, -228.0, 0.4), line(-323.6, -304, 0.4))):
+    for xs, zs in ((line(-262, -249.2, 0.5), line(-372, -304, 0.5)), (line(-249.2, -225.4, 0.4), line(-372, -353.6, 0.4)), (line(-225.4, -181, 0.5), line(-372, -353.6, 0.5)), (line(-249.2, -228.0, 0.4), line(-323.6, -304, 0.4))):
         sheet("street", xs, zs, 0.0, city["cobbles"], tint=(0.62, 0.60, 0.58))
+    # Along the side to the Cut, that stands five degrees askew.
+    for z in np.arange(-353.6, -304.0, 1.0):
+        x = max(float(HOUSE.at(20, 0, 0)[0] + PLACE[0] + (z + e - HOUSE.at(20, 0, 0)[2] - PLACE[1]) * 0.0875) for e in (0, 1)) + 0.01
+        sheet("street", np.concatenate([[x], np.arange(np.floor(x) + 1.0, -181, 0.5)]), np.array([z, z + 0.5, z + 1.0]), 0.0, city["cobbles"], tint=(0.62, 0.60, 0.58))
 else:
     sheet("street", line(-300, -150, 2), line(-420, -260, 2), -0.03, city["cobbles"], tint=(0.62, 0.60, 0.58))
 source = part("def house(b):", "for b in plan").replace('"named_lanthorn"', '"named_hungry_ox"').replace("(0, -40)", "(0, 0)").replace("> 190", "> 110")
 exec(source)
 for b in plan["buildings"]:
     house(b)
+# The Cut: ten metres of beaten earth between two kerbs, with flags to either side of it. In the city that climbs it lies
+# over the yard of the inn, behind a wall with a rail on it. As src/city/mod.rs and terrain/walls.tsv have them.
+def strip(x0, x1, y, kind, tint, z0=-372, z1=-262):
+    xs, zs = line(x0, x1, 1.0), line(z0, z1, 1.0)
+    gx, gz = np.meshgrid(xs, zs, indexing="ij")
+    p = np.stack([gx - PLACE[0], ground(gx, gz) - BASE + y, gz - PLACE[1]], -1).reshape(-1, 3)
+    i = [q for a in range(len(xs) - 1) for b in range(len(zs) - 1) for k in [a * len(zs) + b] for q in ((k, k + 1, k + len(zs)), (k + len(zs), k + 1, k + len(zs) + 1))]
+    mesh("street", p, None, np.stack([gx, gz], -1).reshape(-1, 2) / 4, np.tile(np.array(tint, float), (len(p), 1)), np.array(i), city[kind])
+
+
+strip(-218.5, -208.5, 0.16, "cobbles", (1.9, 1.35, 0.85))
+strip(-208.5, -201.8, 0.28, "paving", (0.8, 0.72, 0.62))
+if grid is None:
+    strip(-225.2, -218.5, 0.28, "paving", (0.8, 0.72, 0.62))
+    for x in (-225.2, -218.5):
+        z0, z1 = -372 - PLACE[1], -262 - PLACE[1]
+        mesh("kerb", np.array([(x - PLACE[0], -0.05, z0), (x - PLACE[0], -0.05, z1), (x - PLACE[0], 0.28, z1), (x - PLACE[0], 0.28, z0)]), None, np.array([(0, 0), (30, 0), (30, 0.1), (0, 0.1)], float), np.full((4, 3), 1.0), np.array([(0, 1, 2), (0, 2, 3)]), city["limestone"])
+else:
+    a, b = np.array([-221.56, -302.06]), np.array([-219.0, -336.0])
+    n = 34
+    at = [a + (b - a) * j / n for j in range(n + 1)]
+    for j in range(n):
+        p, q = at[j], at[j + 1]
+        rail = min(p[1], q[1]) > -329.2
+        P = []
+        for c in (p, q):
+            low, high = float(ground(c[0] - 0.6, c[1])) - BASE, float(ground(c[0] + 0.8, c[1])) - BASE
+            top = high + (0.30 if rail else 0.12)
+            P.append((c, low - 0.3, top))
+        for side in (-0.25, 0.25):
+            w = np.array([(P[0][0][0] + side - PLACE[0], P[0][1], P[0][0][1] - PLACE[1]), (P[1][0][0] + side - PLACE[0], P[1][1], P[1][0][1] - PLACE[1]), (P[1][0][0] + side - PLACE[0], P[1][2], P[1][0][1] - PLACE[1]), (P[0][0][0] + side - PLACE[0], P[0][2], P[0][0][1] - PLACE[1])])
+            mesh("wall", w, None, np.array([(j, 0), (j + 1, 0), (j + 1, P[1][2] - P[1][1]), (j, P[0][2] - P[0][1])], float) / 5, np.full((4, 3), 2.2), np.array([(0, 1, 2), (0, 2, 3)]), city["fieldstone"])
+        w = np.array([(c[0] + s - PLACE[0], t, c[1] - PLACE[1]) for (c, _, t), s in ((P[0], -0.25), (P[1], -0.25), (P[1], 0.25), (P[0], 0.25))])
+        mesh("wall", w, None, np.array([(0, 0), (1, 0), (1, 0.5), (0, 0.5)], float) / 5, np.full((4, 3), 2.2), np.array([(0, 1, 2), (0, 2, 3)]), city["fieldstone"])
+        if rail:
+            for t in np.arange(0.05, 1.0, 0.17):
+                c = p + (q - p) * t
+                y = P[0][2] + (P[1][2] - P[0][2]) * t
+                for s in ((0.03, 0), (0, 0.03)):
+                    w = np.array([(c[0] - s[0] - PLACE[0], y, c[1] - s[1] - PLACE[1]), (c[0] + s[0] - PLACE[0], y, c[1] + s[1] - PLACE[1]), (c[0] + s[0] - PLACE[0], y + 0.95, c[1] + s[1] - PLACE[1]), (c[0] - s[0] - PLACE[0], y + 0.95, c[1] - s[1] - PLACE[1])])
+                    mesh("rail", w, None, np.array([(0, 0), (0.1, 0), (0.1, 1), (0, 1)], float), np.full((4, 3), 0.8), np.array([(0, 1, 2), (0, 2, 3)]), city["timber"])
+            w = np.array([(P[0][0][0] - PLACE[0], P[0][2] + 0.92, P[0][0][1] - PLACE[1]), (P[1][0][0] - PLACE[0], P[1][2] + 0.92, P[1][0][1] - PLACE[1]), (P[1][0][0] - PLACE[0], P[1][2] + 1.02, P[1][0][1] - PLACE[1]), (P[0][0][0] - PLACE[0], P[0][2] + 1.02, P[0][0][1] - PLACE[1])])
+            mesh("rail", w, None, np.array([(0, 0), (1, 0), (1, 0.1), (0, 0.1)], float), np.full((4, 3), 0.8), np.array([(0, 1, 2), (0, 2, 3)]), city["timber"])
+
 # The outside of the house, with the holes to the lane and to the Cut.
 END = V1 + WALL
 
@@ -123,10 +172,10 @@ def outside(at, long, holes, y0, y1, kind):
 
 
 o = HOUSE
-for y0, y1, kind in ((-0.9, 3.0, "fieldstone"), (3.0, 10.0, "plaster")):
+for y0, y1, kind in ((-1.3, 3.0, "fieldstone"), (3.0, 10.0, "plaster")):
     outside(lambda x, y: o.at(20, y, x - INTO), INTO + END, [(CUT[0] + INTO, CUT[1] + INTO, 0, CUT[3] + 0.05)] if y0 < 0 else [], y0, y1, kind)
     outside(lambda x, y: o.at(x, y, END), 20.0, list(BAYS) if y0 < 0 else [], y0, y1, kind)
-    outside(lambda x, y: o.at(x, y, -INTO), 20.0, [], y0, y1, kind)
+    outside(lambda x, y: o.at(x, y, -INTO), 20.0, [(*PASSAGE[:2], 0, 2.32 - RISE)] if y0 < 0 else [], y0, y1, kind)
 
 # Those who stand in the lane from the forenoon until two at night, where the game has them: along the wall from its
 # corner at the Cut, and out from it. They are dolls here, for the scale and the light.
@@ -193,10 +242,14 @@ if OPT["sun"] == "dusk":
 for name in NAMES:
     (u, v), high, (tu, tv, ty), angle = VIEWS[name]
     eye, to = HOUSE.at(u, high, v), HOUSE.at(tu, ty, tv)
-    if not (0 < u < 20 and 0 < v < END):
+    if v < -INTO + 0.5:
+        eye[1], to[1] = eye[1] - RISE, to[1] - RISE
+    elif not (0 < u < 20 and v < END):
         x, z = eye[0] + PLACE[0], eye[2] + PLACE[1]
         eye[1] = float(ground(x, z)) - BASE + high
         to[1] += eye[1] - high
+    if name == "way":
+        eye[1] -= RISE
     cam = bpy.data.cameras.new(name)
     o = bpy.data.objects.new(name, cam)
     scene.collection.objects.link(o)

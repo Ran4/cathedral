@@ -1,6 +1,6 @@
 """Work out the light in the Hungry Ox and keep it for pack.py and look.py.
 
-    blender --background --threads 2 --python scripts/hungry_ox/bake.py -- OUT.npz [--samples 96] [--tex DIRECTORY]
+    blender --background --threads 2 --python scripts/hungry_ox/bake.py -- OUT.npz [--city level|terraces] [--samples 96]
 
 The fire and every candle shine here with their shadows, and the walls throw the light on. A probe stands before
 each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. There are three lights: the
@@ -19,17 +19,19 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
-from room import BAYS, CEIL, CUT, HOUSE, LANE, SIDE_WINDOWS, U0, V1, WALL, across  # noqa: E402
+from room import BAYS, CUT, HALL, HOUSE, INTO, PASSAGE, SIDE_WINDOWS, U0, V1, WALL, across  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(ARGS[0])
 want = lambda name, other: ARGS[ARGS.index(name) + 1] if name in ARGS else other
-SAMPLES = int(want("--samples", "96"))
+SAMPLES, CITY = int(want("--samples", "96")), want("--city", "level")
+DROP = form.DROP[CITY]
 EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.62, 0.30)
 # What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
 # Along the front, up and into the room, as in room.py.
 FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 300_000
+HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 150_000
 # The evening in the door: where it shines from, how strongly, and its colour.
 BLUE, BLUE_LUMENS, BLUE_COLOUR = (20.3, 1.75, 5.6), 1_600_000, (0.40, 0.62, 1.0)
 # What the materials give back on the whole, with the picture that lies on them.
@@ -72,7 +74,7 @@ def dull(name, colour, corner=False):
     return m
 
 
-meshes, _, lights, _ = form.build()
+meshes, _, lights, _ = form.build(CITY)
 for name, a in meshes.items():
     if name in ("glow", "pane", "wax"):
         continue
@@ -103,7 +105,18 @@ def pierced(at, long, holes, high=3.4):
 end = V1 + WALL
 pierced(lambda x, y: (20.0, y, x), end, [CUT, *((s - 0.39, s + 0.39, 1.50, 2.52) for s in SIDE_WINDOWS)])
 pierced(lambda x, y: (x, y, end), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), *BAYS])
-slab((U0 - 0.3, -0.1, 0), (20, -0.1, 0), (20, 3.4, 0), (U0 - 0.3, 3.4, 0))
+pierced(lambda x, y: (x, y, 0.0), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), (PASSAGE[0] - 0.02, PASSAGE[1] + 0.02, -0.1, 2.6)])
+# The passage, as far as the front, which is open.
+a, b, low = HALL[0] - 0.02, HALL[1] + 0.02, -DROP - 0.1
+for u in (a, b):
+    slab((u, low, -INTO), (u, low, 0), (u, 2.6, 0), (u, 2.6, -INTO))
+for y in (low, 2.6):
+    slab((a, y, -INTO), (b, y, -INTO), (b, y, 0), (a, y, 0))
+slab((a, low, 0), (b, low, 0), (b, -0.1, 0), (a, -0.1, 0))
+for u0, u1 in ((a, PASSAGE[0]), (PASSAGE[1], b)):
+    slab((u0, low, -INTO), (u1, low, -INTO), (u1, 2.6, -INTO), (u0, 2.6, -INTO))
+add("alley", [f.at(*q) for q in ((0, 0, -INTO - 3.3), (20, 0, -INTO - 3.3), (20, 9.5, -INTO - 3.3), (0, 9.5, -INTO - 3.3))], [(0, 1, 2, 3)], dull("alley", (0.35, 0.31, 0.25)))
+add("alley floor", [f.at(*q) for q in ((0, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO), (0, -DROP - 0.03, -INTO))], [(0, 1, 2, 3)], dull("alley floor", (0.12, 0.11, 0.10)))
 slab((U0 - 0.3, -0.1, 0), (U0 - 0.3, -0.1, end), (U0 - 0.3, 3.4, end), (U0 - 0.3, 3.4, 0))
 slab((U0 - 0.3, 3.4, 0), (20, 3.4, 0), (20, 3.4, end), (U0 - 0.3, 3.4, end))
 slab((U0 - 0.3, -0.12, 0), (20, -0.12, 0), (20, -0.12, end), (U0 - 0.3, -0.12, end))
@@ -153,9 +166,9 @@ for x0, y0, z0, size, lumens, _ in lights:
     o.location = (x0, -z0, y0)
     scene.collection.objects.link(o)
     lamps.append(o)
-for u, y, v in FILL:
+for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, HALL_FILLED) for p in HALL_FILL)):
     lamp = bpy.data.lights.new("fill", "POINT")
-    lamp.energy, lamp.color, lamp.shadow_soft_size = FILLED * EXPOSED, (1.0, 0.66, 0.36), 0.5
+    lamp.energy, lamp.color, lamp.shadow_soft_size = much * EXPOSED, (1.0, 0.66, 0.36), 0.5
     o = bpy.data.objects.new("fill", lamp)
     p = HOUSE.at(u, y, v)
     o.location = (p[0], -p[2], p[1])
