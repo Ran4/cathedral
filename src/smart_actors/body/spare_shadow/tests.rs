@@ -176,16 +176,25 @@ fn check_carrying_clothes(world: &World) {
     let assets = world.resource::<BodyAssets>();
     let meshes = world.resource::<Assets<Mesh>>();
     let veil = meshes.get(&assets.chapel.wimple).unwrap();
-    for head in [&assets.head_mesh, &assets.hair_mesh] {
-        for &vertex in points(meshes.get(head).unwrap()) {
-            let p = Vec3::from_array(vertex) - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
-            // Offset the vertical ray a fraction of a millimetre so it
-            // doesn't lie exactly on a shared edge of the two meshes.
-            let probe = p + Vec3::new(0.0003, 0.0, 0.0007);
-            assert!(
-                surface(veil, probe, Vec3::Y) > 0.002,
-                "exposed scalp at {p:?}"
-            );
+    // All four mothers, with their hair up and as they look under a hat.
+    for portrait in [9, 35, 15, 36] {
+        for covered in [false, true] {
+            let form = heads::HeadForm {
+                portrait,
+                covered,
+                detail: heads::Detail::Near,
+            };
+            let head = assets.heads.mesh(form);
+            for &vertex in points(meshes.get(&head).unwrap()) {
+                let p = Vec3::from_array(vertex) - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
+                // Offset the vertical ray a fraction of a millimetre so it
+                // doesn't lie exactly on a shared edge of the two meshes.
+                let probe = p + Vec3::new(0.0003, 0.0, 0.0007);
+                assert!(
+                    surface(veil, probe, Vec3::Y) > 0.002,
+                    "exposed scalp at {p:?} on face_{portrait:02}"
+                );
+            }
         }
     }
     for (mesh, joint) in [

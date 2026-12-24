@@ -160,7 +160,7 @@ type OutfitParts<'w, 's> = Query<
 ///
 /// Player-controlled records are represented by the controller's existing root
 /// and therefore never get a duplicate primitive body here.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn reconcile_actor_views(
     mut commands: Commands,
     mirror: Res<WorldMirror>,
@@ -173,7 +173,14 @@ pub(crate) fn reconcile_actor_views(
     indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
     mut faces: Query<
-        (&super::body::ActorFace, &mut MeshMaterial3d<StandardMaterial>),
+        (
+            &super::body::ActorFace,
+            (
+                &mut MeshMaterial3d<StandardMaterial>,
+                &mut super::body::heads::HeadForm,
+                &mut Mesh3d,
+            ),
+        ),
         Without<ActorOutfit>,
     >,
     // The two UI layers the labels hang from. They are created on the frame
@@ -296,8 +303,8 @@ pub(crate) fn reconcile_actor_views(
 
     // Appearance hot-swap: every cloth part of a body shares the actor's
     // outfit material, except the legs, which share its hose; the head carries
-    // its face. Meshes (headgear, build) are spawn-time — appearances never
-    // restructure after creation today.
+    // its face, and with it its shape. The other meshes (headgear, build) are
+    // spawn-time — appearances never restructure after creation today.
     for (outfit, is_hose, mut material) in &mut outfits {
         if let Some(actor) = desired_by_id.get(&outfit.0) {
             let desired = if is_hose {
@@ -310,9 +317,9 @@ pub(crate) fn reconcile_actor_views(
             }
         }
     }
-    for (face, material) in &mut faces {
+    for (face, head) in &mut faces {
         if let Some(actor) = desired_by_id.get(&face.actor) {
-            face.refresh(&mut commands, material, &body_assets, &actor.appearance);
+            face.refresh(&mut commands, head, &body_assets, &actor.appearance);
         }
     }
 }
@@ -1268,11 +1275,11 @@ mod tests {
             .collect();
         // 18 always-present parts — pelvis, skirt, belt, torso, neck, head,
         // and (upper arm, forearm, hand) / (thigh, shin, foot) per side —
-        // plus the optional hair, headgear and rank mantle:
-        //   plain  laborer, bare-headed: 18 + hair                = 19
-        //   watch  helmed (helm hides hair): 18 + headgear        = 19
+        // plus the optional headgear and rank mantle (hair is part of the head):
+        //   plain  laborer, bare-headed                           = 18
+        //   watch  helmed: 18 + headgear                          = 19
         //   cleric hooded, mantled:  18 + headgear + mantle       = 20
-        assert_eq!(parts.len(), 19 + 19 + 20, "the per-actor part budget");
+        assert_eq!(parts.len(), 18 + 19 + 20, "the per-actor part budget");
         assert!(
             parts.iter().all(|(_, _, fade)| *fade),
             "every mesh part carries the VisibilityRange fade"
@@ -1281,12 +1288,12 @@ mod tests {
         let distinct_materials: HashSet<_> =
             parts.iter().map(|(_, material, _)| material.clone()).collect();
         assert!(
-            distinct_meshes.len() <= 21,
+            distinct_meshes.len() <= 23,
             "meshes are shared handles: {}",
             distinct_meshes.len()
         );
         assert!(
-            (6..=16).contains(&distinct_materials.len()),
+            (6..=15).contains(&distinct_materials.len()),
             "bounded but varied material set: {}",
             distinct_materials.len()
         );
