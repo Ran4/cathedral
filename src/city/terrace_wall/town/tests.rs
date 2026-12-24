@@ -2,7 +2,8 @@
 //! does there is with the tests of the single walls.
 use super::*;
 
-/// Stones of a metre each: k is low, s has a parapet and r a view as well.
+/// Stones of a metre each: k is low, s has a parapet, f could have a rail and r has a view
+/// as well.
 fn chosen(stones: &str) -> String {
     let place = |stone: char| Place {
         leg: 0,
@@ -11,8 +12,10 @@ fn chosen(stones: &str) -> String {
         fall: [0.0; 2],
         step: 0.0,
         ground: [0.0; 2],
+        fits: matches!(stone, 'f' | 'r'),
         open: stone == 'r',
         height: PARAPET_M,
+        low: PLINTH_M,
         over: f32::MIN,
         edge: if stone == 'k' {
             Edge::Kerb
@@ -51,6 +54,11 @@ fn nothing_along_a_wall_is_too_short() {
         ("sssrrrsss", "sssssssss"),
         ("sssrrrrsss", "sssrrrrsss"),
         ("krrrrk", "srrrrs"),
+        // What is left between two of them.
+        ("rrrrfrrrr", "rrrrrrrrr"),
+        ("rrrrsrrrr", "rrrrsrrrr"),
+        ("rrrrffrrrr", "rrrrssrrrr"),
+        ("rrrrfsss", "rrrrssss"),
     ] {
         assert_eq!(chosen(stones), built, "from {stones}");
     }
@@ -229,5 +237,77 @@ fn no_solid_of_a_steep_kerb_is_a_step() {
         let low = outline.iter().map(|&[x, _]| x).fold(f32::MAX, f32::min);
         let over = top - ground(Vec2::new(low, 0.0));
         assert!(over < KERB_M + 2.0 * KERB_PLAY_M, "{over} at {low}");
+    }
+}
+
+/// Each stone lies on the ground under it, and the next one would begin higher or lower.
+/// Along the city their copings and rails are one line, up to where a parapet ends.
+#[test]
+fn copings_and_rails_run_on_from_stone_to_stone() {
+    let houses = houses(&crate::city::plan::load());
+    let terrain = terrain::Terrain::new(terrain::Profile::City).unwrap();
+    let ground = |at: Vec2| terrain.sample(at.as_dvec2().to_array()).unwrap()[0] as f32;
+    let town = Town::new(&houses, &ground).with(terrain::stairs(), terrain::shoulders());
+    let walls = walls(terrain::walls(), &houses);
+    let legs: Vec<Vec<Leg>> = walls.iter().map(TerraceWall::legs).collect();
+    let steps = |pieces: &[Vec<Piece>]| {
+        let (mut seen, mut steps) = (0, 0);
+        for pair in pieces.iter().flat_map(|pieces| pieces.windows(2)) {
+            let [a, b] = [&pair[0], &pair[1]];
+            if a.edge == b.edge && !a.apart(b) {
+                let coping = (a.coping[1] - b.coping[0]).abs();
+                let top = (a.top[1] - b.top[0]).abs();
+                seen += 1;
+                steps += usize::from(coping.max(top) > 0.02);
+            }
+        }
+        [seen, steps]
+    };
+    let measured = measure(&walls, &legs, &town).into_iter();
+    let mut pieces: Vec<Vec<Piece>> = measured.map(|(pieces, _)| pieces).collect();
+    let before = steps(&pieces);
+    let tops = pieces.clone();
+    for (pieces, legs) in pieces.iter_mut().zip(&legs) {
+        even(pieces, legs);
+    }
+    let after = steps(&pieces);
+    eprintln!("TERRACE_JOINTS before={before:?} after={after:?}");
+    assert!(before[1] > 500, "{before:?}");
+    assert_eq!(after, [before[0], 0]);
+    // No jump gets up on the low stone of a rail, from the street or from steps below.
+    let reach = |least: f32| {
+        let mut within = 0;
+        for (pieces, legs) in pieces.iter().zip(&legs) {
+            for piece in pieces.iter().filter(|piece| piece.edge == Edge::Rail) {
+                let leg = &legs[piece.leg];
+                let low = |share: f64| {
+                    let street = leg.beside(share, -1.0, &ground).into_iter();
+                    let steps = CLIMB_M.map(|out| town.stone(leg.at(share, -HALF_M - out)));
+                    let below = street.chain(steps.into_iter().flatten());
+                    let part = (share - piece.span[0]) / (piece.span[1] - piece.span[0]);
+                    let [a, b] = piece.coping;
+                    a + (b - a) * part as f32 - below.fold(f32::MIN, f32::max)
+                };
+                let lows = samples(leg.length(), piece.span).into_iter().map(low);
+                within += usize::from(lows.fold(f32::MAX, f32::min) < least);
+            }
+        }
+        within
+    };
+    eprintln!(
+        "TERRACE_LOW within={} near={}",
+        reach(PARAPET_M),
+        reach(1.35)
+    );
+    assert_eq!(reach(PARAPET_M - 0.01), 0);
+    assert!(reach(1.35) > 20);
+    // None has got lower, nor much higher.
+    for (old, new) in tops.iter().flatten().zip(pieces.iter().flatten()) {
+        for (old, new) in old.top.into_iter().zip(new.top) {
+            assert!(
+                (0.0..JUMP_M + FILL_M + 0.001).contains(&(new - old)),
+                "{old} {new}"
+            );
+        }
     }
 }

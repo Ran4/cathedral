@@ -1056,10 +1056,29 @@ pub fn seed_authored_inmates(world: &mut World) -> Vec<ActorId> {
     inmates
 }
 
+/// Where the watch of a station stand: round its place point, between the first ring of
+/// [`cell_standings`] and the second, and well inside [`STATION_ARRIVE_RADIUS_M`]. The
+/// middle is for whoever is kept there. The next one stands on another side of them, and
+/// each in sight of the middle.
+pub(crate) fn guard_standings(
+    nav: &crate::nav::NavData,
+    center: Vec3,
+) -> impl Iterator<Item = Vec3> {
+    const SIDES: usize = 12;
+    let side = move |k: usize| {
+        // Five twelfths of the way round from the one before, so that all twelve are used.
+        let angle = std::f64::consts::TAU * (k * 5 % SIDES) as f64 / SIDES as f64;
+        let radius = 1.5 * INMATE_SPACING_M;
+        center + Vec3::new(angle.cos() * radius, 0.0, angle.sin() * radius)
+    };
+    let open = move |stand: &Vec3| nav.segment_walkable_exact(center, *stand);
+    (0..SIDES).map(side).filter(open)
+}
+
 /// Where the inmates stand: concentric rings around the room's own place point,
 /// keeping only walkable ground, so nobody is seeded inside a wall and a
 /// released prisoner is never stranded off the graph.
-fn cell_standings(world: &World, center: Vec3, count: usize) -> Vec<Vec3> {
+pub(crate) fn cell_standings(world: &World, center: Vec3, count: usize) -> Vec<Vec3> {
     let mut stands = Vec::with_capacity(count);
     let walkable = |point: Vec3| {
         world

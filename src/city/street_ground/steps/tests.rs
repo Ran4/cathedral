@@ -28,24 +28,32 @@ fn top_of(stone: &StepStone, p: Xz) -> Option<f64> {
     tops.map(|(_, [_, top])| f64::from(*top)).reduce(f64::max)
 }
 
+/// The ground of the terraced city and the surface of its streets.
+fn town() -> (Terrain, StreetGround, StreetSurface) {
+    let field = Terrain::new(Model::City).unwrap();
+    let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
+    let ground = StreetGround::terraced(&plan::load(), LAND, ramps, &[]).unwrap();
+    let mesh = ground.build(|p| field.sample(p), &StreetInput::default());
+    (field, ground, mesh.unwrap())
+}
+
+/// As in the game: the drawn street, and the terrain where there is none.
+fn drawn(field: &Terrain, mesh: &StreetSurface, at: Vec2) -> f32 {
+    let p = at.to_array().map(f64::from);
+    let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
+    hit.unwrap_or_else(|| field.sample(p).unwrap()[0]) as f32
+}
+
 /// The player steps up 0.22 m. Whatever part of a body meets a riser, it stands on what is
 /// right before it, so no place may climb farther than that from one tread to the next.
 #[test]
 fn a_body_can_step_from_every_tread_to_the_next() {
     const HAIR_M: f64 = 0.002;
-    let field = Terrain::new(Model::City).unwrap();
-    let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-    let ground = StreetGround::terraced(&plan::load(), LAND, ramps, &[]).unwrap();
-    let mesh = ground.build(|p| field.sample(p), &StreetInput::default());
-    let mesh = mesh.unwrap();
-    let street = |at: Vec2| {
-        let p = at.to_array().map(f64::from);
-        let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
-        hit.unwrap_or_else(|| field.sample(p).unwrap()[0]) as f32
-    };
+    let (field, ground, mesh) = town();
+    let street = |at: Vec2| drawn(&field, &mesh, at);
     let mut rows = StepStone::default();
     for (number, row) in shoulders().iter().enumerate() {
-        shoulder(&mut rows, number, row, &street);
+        shoulder(&mut rows, number, row, &street, ground.walls());
     }
 
     let (mut risers, mut solids, mut highest) = (0, 0, (0.0, [0.0; 2]));
@@ -84,11 +92,7 @@ fn a_body_can_step_from_every_tread_to_the_next() {
 
 #[test]
 fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
-    let field = Terrain::new(Model::City).unwrap();
-    let ramps = std::array::from_fn(|i| SupportId(21 + i as u32));
-    let ground = StreetGround::terraced(&plan::load(), LAND, ramps, &[]).unwrap();
-    let mesh = ground.build(|p| field.sample(p), &StreetInput::default());
-    let mesh = mesh.unwrap();
+    let (field, ground, mesh) = town();
     let height = |p: Xz| Some(field.sample(p)?[0]);
 
     let (mut asked, mut met) = (0, 0);
@@ -96,12 +100,7 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     let (mut worst, mut table, mut faults) = (0.0_f64, 0.0_f64, Vec::new());
     for (number, stair) in stairs().iter().enumerate() {
         let mut stone = StepStone::default();
-        // As in the game: the drawn street, and the terrain where there is none.
-        let street = |at: Vec2| {
-            let p = at.to_array().map(f64::from);
-            let hit = mesh.point_on(LAND, p).map(|hit| hit.world_y);
-            hit.unwrap_or_else(|| height(p).unwrap()) as f32
-        };
+        let street = |at: Vec2| drawn(&field, &mesh, at);
         raise(&mut stone, number, stair, &street, ground.walls());
         let flight = Flight::new(stair, &street);
         assert_eq!(stone.light.is_empty(), stair.at(1.0, 0.0) <= CHURCH_Y);
@@ -169,10 +168,11 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     // The rows beside them lie on the street, and it comes up through none of the stones.
     let mut stone = StepStone::default();
     for (number, row) in shoulders().iter().enumerate() {
-        shoulder(&mut stone, number, row, &|at| {
+        let street = |at: Vec2| {
             let p = at.to_array().map(f64::from);
             ground.street_y(height, p).unwrap() as f32
-        });
+        };
+        shoulder(&mut stone, number, row, &street, ground.walls());
     }
     let (mut asked, mut through) = (0, [0; 2]);
     let mut covers = [f64::INFINITY, f64::NEG_INFINITY];
@@ -206,4 +206,68 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
     );
     assert_eq!(through[0], 0);
     assert!(through[1] > 100, "{through:?}");
+}
+
+/// The kerb beside a flight covers the edge of the street, however high that is, and lies
+/// before the end of no other stair.
+#[test]
+fn the_kerb_covers_the_edge_of_the_street() {
+    let (field, ground, mesh) = town();
+    let street = |at: Vec2| drawn(&field, &mesh, at);
+    let (mut stones, mut asked, mut low) = (0, 0, 0);
+    let mut through = (f32::MIN, [0.0; 2]);
+    let mut plans: Vec<(usize, Quad)> = Vec::new();
+    let flights = || stairs().iter().enumerate().filter(|(_, s)| s.steps > 0);
+    for (number, stair) in flights() {
+        let flight = Flight::new(stair, &street);
+        for right in [false, true] {
+            let side = Side::new(number, &flight, right, ground.walls());
+            for stone in side.kerb(&street).iter().flatten() {
+                stones += 1;
+                let [from, to] = stone.reach;
+                assert!(to - from > 0.1, "{number} {stone:?}");
+                for along in (0..=8).map(|i| from + (to - from) * (0.02 + 0.12 * f64::from(i))) {
+                    let over = stone.between(stone.over.map(f64::from), along) as f32;
+                    let top = side.slope(along) + over;
+                    for share in [0.2, 0.5, 0.8] {
+                        let p = side.place(along, stone.between(stone.wide, along) * share);
+                        let Some(hit) = mesh.point_on(LAND, p) else {
+                            continue;
+                        };
+                        asked += 1;
+                        let y = hit.world_y as f32;
+                        assert!(stone.bottom < y, "nothing under it at {p:?}");
+                        if y + PAVING_M - top > through.0 {
+                            through = (y + PAVING_M - top, p);
+                        }
+                        // Control: a kerb as high over the steps everywhere would not do.
+                        low += usize::from(y + PAVING_M > side.slope(along) + KERB_OVER_M);
+                    }
+                }
+                let [a, b] = stone.wide;
+                plans.push((
+                    number,
+                    [
+                        side.place(from, 0.0),
+                        side.place(to, 0.0),
+                        side.place(to, b),
+                        side.place(from, a),
+                    ],
+                ));
+            }
+        }
+    }
+    eprintln!("T1B_KERB stones={stones} asked={asked} through={through:.3?} low={low}");
+    assert!(stones > 500 && low > 500, "{stones} {low}");
+    assert!(through.0 < 0.03, "{through:?}");
+    for (number, stair) in flights() {
+        for (along, share) in [(-0.2, 0.0), (stair.length() + 0.2, 1.0)] {
+            let [middle] = across(stair, share, [0.5]);
+            let p = stair.place(along, middle);
+            let shut = plans
+                .iter()
+                .find(|(i, plan)| *i != number && within(plan, p));
+            assert!(shut.is_none(), "{number} at {p:?}: {shut:?}");
+        }
+    }
 }

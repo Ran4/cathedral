@@ -66,7 +66,7 @@ pub(in crate::city) fn level_street(yards: &[street::Pad<'_>]) -> StreetSurface 
     ground.build(|q| terrain.sample(q), &others).unwrap()
 }
 
-fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
+pub(super) fn chains<'a>(p: &FoundationPlan, s: &'a StreetSurface) -> Vec<&'a BoundaryChain> {
     let lines = p.boundaries.iter().map(|line| line.key);
     lines
         .map(|key| s.boundary(key.support, key.id).unwrap())
@@ -100,10 +100,10 @@ fn in_a_terrace_wall(p: Xz) -> bool {
 }
 
 /// The tallest base that a house may show.
-const PLINTH_M: f64 = 1.80;
+pub(super) const PLINTH_M: f64 = 1.80;
 /// These stand on the edge of a terrace and show a whole cellar storey to the lower one.
-const TALL: [&str; 3] = ["named_masons_lodge", "named_moorings_3", "omb_f0137"];
-const TALLEST_M: f64 = 3.32;
+pub(super) const TALL: [&str; 3] = ["named_masons_lodge", "named_moorings_3", "omb_f0137"];
+pub(super) const TALLEST_M: f64 = 3.32;
 
 #[test]
 fn every_house_stands_on_the_ground_of_the_whole_city() {

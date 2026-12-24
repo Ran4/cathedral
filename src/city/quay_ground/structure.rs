@@ -240,7 +240,7 @@ pub(super) fn place(
             Part::Shed(n) => {
                 let base = sheds.get(&n).copied().ok_or(QuayFault::Obstruction(part))?;
                 // Keep the original coarse 8.5 m collision cap. The actual
-                // roof is the four-sided cone, not the top of this box.
+                // roof falls to all four sides, not the top of this box.
                 (bottom, base + 8.5, Lid::Solid)
             }
             Part::Post(n, end) => {

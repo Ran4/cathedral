@@ -41,22 +41,31 @@ const PLACES: usize = 17;
 const MEETS_M: f64 = 0.25;
 /// Along the sides of a stair the street is asked about this often.
 const EDGE_M: f64 = 0.25;
-/// A stair in a street has the street at its sides, no farther below than this, or a wall
-/// no farther away than the second.
-const OPEN_M: f32 = 0.36;
-const WALL_M: f64 = 0.22;
-/// The stones along its sides: how wide, how far in over the treads, how far over the
-/// slope, how tall and about how long.
-const STRING_M: f64 = 0.30;
+/// The kerb along either side of a flight: how far in over the treads, how far over the
+/// slope, how much of a stone is below that at least, and about how long one is. No part
+/// of a side shorter than the last has any.
 const INTO_M: f64 = 0.05;
-const STRING_OVER_M: f32 = 0.13;
-const STRING_TALL_M: f32 = 0.55;
-const STRING_LONG_M: f64 = 1.2;
+const KERB_OVER_M: f32 = 0.13;
+const KERB_DEEP_M: f32 = 0.42;
+const KERB_LONG_M: f64 = 1.2;
+const LEAST_KERB_M: f64 = 0.15;
+/// It is so wide, or goes so far into the wall that stands no farther out than the second.
+/// It is asked for this often along the side.
+const KERB_M: f64 = 0.25;
+const REACH_M: f64 = 0.45;
+const INTO_WALL_M: f64 = 0.06;
+const KERB_STEP_M: f64 = 0.1;
+/// No stone goes down to a street that is farther below than this.
+const DEEP_M: f32 = 1.5;
+/// So much of it is over the street, where that is the higher one.
+const PROUD_M: f32 = 0.03;
 /// Behind every joint is dark stone, so much lower and farther in.
 const SUNK_M: f64 = 0.012;
-const DARK: [f32; 3] = [0.45; 3];
-/// About how wide one stone is in a row beside a stair.
+const DARK: [f32; 3] = [0.6; 3];
+/// About how wide one stone is in a row beside a stair, and how high the steps are that
+/// carry a body on its slope.
 const SHOULDER_M: f64 = 1.1;
+const LEVEL_M: f32 = 0.12;
 /// A tread that falls to one side has level solids no wider than this. No solid has the
 /// tread fall farther than the second from one side of it to the other. They are parted
 /// at some of so many places across.
@@ -245,18 +254,13 @@ fn raise(
         to: stair.head,
     };
     let long = stair.length();
-    // How far the street beside it is below the slope of the stair, for each side.
-    let falls = [0, 1].map(|k| {
-        let out = [-BESIDE_M, BESIDE_M][k];
-        [0.02, 0.25, 0.5, 0.75, 0.98].map(|share| {
-            let side = stair.reach(share)[k];
-            let at = axis.at(long * share, side + out).map(|v| v as f32);
-            let y = stair.at(share, side) as f32;
-            [y, y - street(Vec2::from_array(at))]
-        })
-    });
     let lowest = stair.heights[0][0].min(stair.heights[0][1]) as f32;
-    let beside = falls.iter().flatten().map(|[y, fall]| y - fall);
+    let beside = [0.02, 0.25, 0.5, 0.75, 0.98].into_iter().flat_map(|share| {
+        let [left, right] = stair.reach(share);
+        [left - BESIDE_M, right + BESIDE_M].map(|side| (share, side))
+    });
+    let beside = beside.map(|(share, side)| axis.at(long * share, side).map(|v| v as f32));
+    let beside = beside.map(|at| street(Vec2::from_array(at)));
     let bottom = beside.fold(lowest, f32::min) - BELOW_M;
     let light = stair.at(1.0, 0.0) > CHURCH_Y;
     let mesh = if light {
@@ -268,16 +272,9 @@ fn raise(
         landing(mesh, number, stair, &axis);
     } else {
         draw_treads(mesh, number, &flight, &axis);
-        for (k, falls) in falls.iter().enumerate() {
-            // A stair that comes out from a wall has nothing beside it. Right beside a wall
-            // there is a narrow gap, however deep.
-            let open = falls[2..].iter().all(|[_, fall]| *fall < OPEN_M);
-            let beside = |share: f64| {
-                let side = stair.reach(share)[k] + [-WALL_M, WALL_M][k];
-                let p = axis.at(long * share, side);
-                open || walls.iter().any(|wall| within(wall, p))
-            };
-            string(mesh, number * 2 + k, &flight, &axis, k, &beside);
+        for right in [false, true] {
+            let side = Side::new(number, &flight, right, walls);
+            draw_kerb(mesh, &side, &side.kerb(street));
         }
     }
 
@@ -489,59 +486,288 @@ fn draw_treads(mesh: &mut MeshData, number: usize, flight: &Flight, axis: &Axis)
     mesh.reset_brush();
 }
 
-/// A row of stones along one side of a stair in a street. It goes from the ends of the
-/// treads over the gap to the wall or the house, and into that. `beside` tells after what
-/// share of the way up there is a stone.
-fn string(
-    mesh: &mut MeshData,
-    row: usize,
-    flight: &Flight,
-    axis: &Axis,
-    k: usize,
-    beside: &dyn Fn(f64) -> bool,
-) {
-    let stair = flight.stair;
-    let long = stair.length();
-    let count = (long / STRING_LONG_M).round().max(1.0) as usize;
-    let along = joints([0.0, long], count, "string", row);
-    let lies: Vec<bool> = along
-        .windows(2)
-        .map(|reach| {
-            // Near both its ends, so that none hangs out past a wall.
-            let into = 0.35_f64.min((reach[1] - reach[0]) * 0.5);
-            beside((reach[0] + into) / long) && beside((reach[1] - into) / long)
-        })
-        .collect();
-    let edge = |s: f64| stair.reach((s / long).clamp(0.0, 1.0))[k];
-    let sides = |s: f64| match k {
-        0 => [edge(s) + INTO_M - STRING_M, edge(s) + INTO_M],
-        _ => [edge(s) - INTO_M, edge(s) - INTO_M + STRING_M],
-    };
-    let y = |s: f64, _: f64, up: bool| {
-        let y = flight.slope((s / long).clamp(0.0, 1.0), edge(s)) as f32 + STRING_OVER_M;
-        if up { y } else { y - STRING_TALL_M }
-    };
-    for (i, reach) in along.windows(2).enumerate().filter(|&(i, _)| lies[i]) {
-        // The dark stone goes on behind the joint to the next one.
-        let on = if lies.get(i + 1) == Some(&true) {
-            SUNK_M
-        } else {
-            -SUNK_M
+/// One side of a flight, with what stands near it.
+struct Side<'a> {
+    flight: &'a Flight<'a>,
+    number: usize,
+    right: bool,
+    walls: Vec<&'a Quad>,
+    others: Vec<(usize, &'a Stair)>,
+    rows: Vec<&'a Shoulder>,
+}
+
+/// A stone of the kerb. Its two ends are so far up the stair, and each has its own width out
+/// from the steps and its own height over their slope.
+#[derive(Clone, Copy, Debug)]
+struct KerbStone {
+    reach: Xz,
+    wide: Xz,
+    over: [f32; 2],
+    bottom: f32,
+}
+
+impl KerbStone {
+    /// A value that changes evenly from one end to the other.
+    fn between(&self, [a, b]: Xz, along: f64) -> f64 {
+        a + (b - a) * (along - self.reach[0]) / (self.reach[1] - self.reach[0])
+    }
+}
+
+impl<'a> Side<'a> {
+    fn new(number: usize, flight: &'a Flight<'a>, right: bool, walls: &'a [Quad]) -> Self {
+        let [lo, hi] = bounds(&flight.stair.outline());
+        let near = |ring: &Quad| {
+            let [low, high] = bounds(ring);
+            (0..2).all(|k| low[k] < hi[k] + 1.0 && lo[k] - 1.0 < high[k])
         };
-        mesh.set_brush(DARK);
-        let dark = [reach[0] + SUNK_M, reach[1] + on];
-        fitted(
-            mesh,
-            axis,
-            dark,
-            STRING_TALL_M,
-            |s| farther_in(sides(s)),
-            |s, part, up| y(s, part, up) - SUNK_M as f32,
-        );
-        let shade = 0.70 + 0.10 * grain("string shade", row, i) as f32;
-        mesh.set_brush([shade; 3]);
-        let reach = [reach[0] + 0.003, reach[1] - 0.003];
-        fitted(mesh, axis, reach, STRING_TALL_M, sides, y);
+        let others = stairs().iter().enumerate();
+        Self {
+            flight,
+            number,
+            right,
+            walls: walls.iter().filter(|wall| near(wall)).collect(),
+            others: others
+                .filter(|&(i, other)| i != number && near(&other.outline()))
+                .collect(),
+            rows: shoulders()
+                .iter()
+                .filter(|row| near(&row.outline))
+                .collect(),
+        }
+    }
+
+    fn share(&self, along: f64) -> f64 {
+        (along / self.flight.stair.length()).clamp(0.0, 1.0)
+    }
+
+    fn edge(&self, along: f64) -> f64 {
+        self.flight.stair.reach(self.share(along))[usize::from(self.right)]
+    }
+
+    fn slope(&self, along: f64) -> f32 {
+        self.flight.slope(self.share(along), self.edge(along)) as f32
+    }
+
+    /// A place so far up the stair and so far out from its steps.
+    fn place(&self, along: f64, out: f64) -> Xz {
+        let along = along.clamp(BESIDE_M, self.flight.stair.length() - BESIDE_M);
+        let out = if self.right { out } else { -out };
+        self.flight.stair.place(along, self.edge(along) + out)
+    }
+
+    fn in_a_wall(&self, p: Xz) -> bool {
+        self.walls.iter().any(|wall| within(wall, p))
+    }
+
+    /// Does a stair that goes another way end at this place, about as high as this one?
+    fn leads_on(&self, along: f64) -> bool {
+        let (p, y) = (self.place(along, 0.12), f64::from(self.slope(along)));
+        let way = |stair: &Stair| [0, 1].map(|k| (stair.head[k] - stair.foot[k]) / stair.length());
+        let own = way(self.flight.stair);
+        self.others.iter().any(|(_, other)| {
+            let [x, z] = way(other);
+            let [up, side] = other.local(p);
+            let ends = [(0.0, -up), (1.0, up - other.length())];
+            let meets = ends.into_iter().any(|(share, past)| {
+                let [left, right] = other.reach(share);
+                (-0.15..0.5).contains(&past)
+                    && left < side
+                    && side < right
+                    && (other.at(share, side) - y).abs() < 0.35
+            });
+            other.steps > 0 && (x * own[0] + z * own[1]).abs() < 0.7 && meets
+        })
+    }
+
+    /// How wide the kerb is there. There is none before the end of another stair or where a
+    /// row of stones lies, and two stairs side by side have one between them.
+    fn wide(&self, along: f64) -> Option<f64> {
+        if self.leads_on(along) {
+            return None;
+        }
+        for i in 0..=14 {
+            let out = 0.02 + (REACH_M - 0.03) / 14.0 * f64::from(i);
+            let (p, wide) = (self.place(along, out), (out + INTO_WALL_M).max(0.15));
+            if self.rows.iter().any(|row| row.holds(p)) {
+                return (out > 0.1).then_some(wide);
+            }
+            if let Some((other, _)) = self.others.iter().find(|(_, other)| other.holds(p)) {
+                return (*other > self.number).then_some(wide);
+            }
+            if self.in_a_wall(p) {
+                return Some(wide);
+            }
+        }
+        Some(KERB_M)
+    }
+
+    /// The stones of the kerb, in one row or more. They cover the edge of the street, and
+    /// where that is higher than the steps they go up with it.
+    fn kerb(&self, street: &dyn Fn(Vec2) -> f32) -> Vec<Vec<KerbStone>> {
+        let long = self.flight.stair.length();
+        let count = (long / KERB_STEP_M).round().max(4.0) as usize;
+        let along = |i: usize| long * i as f64 / count as f64;
+        let ground = |p: Xz| street(Vec2::from_array(p.map(|v| v as f32)));
+        let walled = |s: f64| {
+            let mut outs = (1..=9).map(|k| REACH_M / 9.0 * f64::from(k));
+            outs.any(|out| self.in_a_wall(self.place(s, out)))
+        };
+        let deep = |i: &usize| {
+            let s = along(*i);
+            !walled(s) && self.slope(s) - ground(self.place(s, KERB_M)) > DEEP_M
+        };
+        // A high side with nothing beside it stays as it is, up to its rail.
+        if (0..=count).filter(deep).count() as f64 * KERB_STEP_M > 1.0 {
+            return Vec::new();
+        }
+        let wide = |i| if deep(&i) { None } else { self.wide(along(i)) };
+        let mut wide: Vec<Option<f64>> = (0..=count).map(wide).collect();
+        // A bit with nothing beside it, before or past a wall, is no wider than the stones
+        // along the wall. They would end in a point there.
+        let mut i = 0;
+        while i <= count {
+            let free = wide[i..].iter().take_while(|w| **w == Some(KERB_M));
+            let free = free.count();
+            let beside = [
+                i.checked_sub(1).and_then(|k| wide[k]),
+                wide.get(i + free).copied().flatten(),
+            ];
+            let wall = beside.into_iter().flatten().reduce(f64::max);
+            if let (1..=5, Some(wall)) = (free, wall) {
+                wide[i..i + free].fill(Some(wall.min(KERB_M)));
+            }
+            i += free.max(1);
+        }
+        let wide = wide;
+        // Half a stone to either side the widest counts, so that no gap is left.
+        let widest = |i: usize| {
+            let near = &wide[i.saturating_sub(5)..(i + 6).min(wide.len())];
+            near.iter().flatten().copied().fold(0.0, f64::max)
+        };
+        let mut rows = Vec::new();
+        let mut from = 0;
+        while from <= count {
+            let run = wide[from..].iter().take_while(|w| w.is_some()).count();
+            let last = from + run.max(1) - 1;
+            if along(last) - along(from) >= LEAST_KERB_M {
+                // The highest and the lowest street under it at every place.
+                let under = (from..=last).map(|i| {
+                    let outs = (0..8).map(|k| BESIDE_M + 0.06 * f64::from(k));
+                    let places = outs.take_while(|&out| out < widest(i));
+                    let places = places.map(|out| self.place(along(i), out));
+                    let open = places.filter(|&p| !self.in_a_wall(p));
+                    let ys = open.map(ground);
+                    let ends = ys
+                        .map(|y| [y; 2])
+                        .reduce(|a, b| [a[0].max(b[0]), a[1].min(b[1])]);
+                    ends.unwrap_or([self.slope(along(i)) - PAVING_M; 2])
+                });
+                let under: Vec<[f32; 2]> = under.collect();
+                rows.push(self.row(from, last, &along, &widest, &under, last == count));
+            }
+            from += run + 1;
+        }
+        rows
+    }
+
+    /// One unbroken row of it, between two of the places.
+    fn row(
+        &self,
+        from: usize,
+        last: usize,
+        along: &dyn Fn(usize) -> f64,
+        widest: &dyn Fn(usize) -> f64,
+        under: &[[f32; 2]],
+        to_the_head: bool,
+    ) -> Vec<KerbStone> {
+        let ends = [along(from), along(last)];
+        let stones = ((ends[1] - ends[0]) / KERB_LONG_M).round().max(1.0) as usize;
+        let row = self.number * 2 + usize::from(self.right);
+        let joints = joints(ends, stones, "string", row);
+        let step = along(1);
+        let index = |s: f64| ((s / step).round() as usize).clamp(from, last);
+        let street = |i: usize| under[i - from][0] + PAVING_M - self.slope(along(i));
+        // Both stones at a joint are as high there as the street needs beside either.
+        let mut over: Vec<f32> = (0..=stones)
+            .map(|j| {
+                let near = index(joints[j.saturating_sub(1)])..=index(joints[(j + 1).min(stones)]);
+                near.map(|i| street(i) + PROUD_M)
+                    .fold(KERB_OVER_M, f32::max)
+            })
+            .collect();
+        // At the head the last one comes down to the street, but covers it all the way.
+        if to_the_head {
+            let first = index(joints[stones - 1]);
+            let least = (first + 1..last).filter_map(|i| {
+                let part = (i - first) as f32 / (last - first) as f32;
+                let over = street(i) + 0.02 - over[stones - 1] * (1.0 - part);
+                (part > 0.3).then_some(over / part)
+            });
+            over[stones] = least.fold((street(last) + 0.01).max(0.012), f32::max);
+        }
+        let stone = |i: usize| {
+            let reach = [joints[i], joints[i + 1]];
+            let [a, b] = reach.map(index);
+            let lowest = under[a - from..=b - from].iter().map(|ys| ys[1]);
+            let deep = reach.map(|s| self.slope(s) - KERB_DEEP_M);
+            KerbStone {
+                reach,
+                wide: [a, b].map(widest),
+                over: [over[i], over[i + 1]],
+                bottom: lowest.fold(deep[0].min(deep[1]), f32::min) - 0.1,
+            }
+        };
+        (0..stones).map(stone).collect()
+    }
+}
+
+/// The kerb goes from the ends of the treads over the gap to the wall, and into that.
+fn draw_kerb(mesh: &mut MeshData, side: &Side, rows: &[Vec<KerbStone>]) {
+    let stair = side.flight.stair;
+    let axis = Axis {
+        from: stair.foot,
+        to: stair.head,
+    };
+    for (row, stones) in rows.iter().enumerate() {
+        for (i, stone) in stones.iter().enumerate() {
+            let sides = |s: f64| {
+                let (edge, wide) = (side.edge(s), stone.between(stone.wide, s));
+                if side.right {
+                    [edge - INTO_M, edge + wide]
+                } else {
+                    [edge - wide, edge + INTO_M]
+                }
+            };
+            let y = |s: f64, _: f64, up: bool| {
+                let over = stone.between(stone.over.map(f64::from), s) as f32;
+                if up {
+                    side.slope(s) + over
+                } else {
+                    stone.bottom
+                }
+            };
+            let tall = KERB_OVER_M + KERB_DEEP_M;
+            // The dark stone goes on behind the joint to the next one.
+            let on = if i + 1 < stones.len() {
+                SUNK_M
+            } else {
+                -SUNK_M
+            };
+            let [from, to] = stone.reach;
+            mesh.set_brush(DARK);
+            fitted(
+                mesh,
+                &axis,
+                [from + SUNK_M, to + on],
+                tall,
+                |s| farther_in(sides(s)),
+                |s, part, up| y(s, part, up) - SUNK_M as f32,
+            );
+            let seed = side.number * 2 + usize::from(side.right);
+            let shade = 0.70 + 0.10 * grain("string shade", seed, row * 100 + i) as f32;
+            mesh.set_brush([shade; 3]);
+            fitted(mesh, &axis, [from + 0.003, to - 0.003], tall, sides, y);
+        }
     }
     mesh.reset_brush();
 }
@@ -551,8 +777,15 @@ fn farther_in([left, right]: Xz) -> Xz {
     [left + SUNK_M, right - SUNK_M]
 }
 
-/// The stones of one row beside a stair, each from below the street to its own level.
-fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(Vec2) -> f32) {
+/// The stones of one row beside a stair, from below the street up to one even slope. A body
+/// that has jumped up on them stands on low steps along it.
+fn shoulder(
+    out: &mut StepStone,
+    number: usize,
+    row: &Shoulder,
+    street: &dyn Fn(Vec2) -> f32,
+    walls: &[Quad],
+) {
     let [a, b, c, d] = row.outline;
     // Up along the left side, straight across the beginning.
     let axis = Axis {
@@ -561,6 +794,37 @@ fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(
     };
     let ([long, to_left], [_, to_right], [_, wide]) = (axis.local(b), axis.local(c), axis.local(d));
     let sides = |s: f64| [to_left * s / long, wide + (to_right - wide) * s / long];
+    let place = |s: f64, share: f64| {
+        let [left, right] = sides(s);
+        axis.at(s, left + (right - left) * share)
+    };
+    let ground = |p: Xz| street(Vec2::from_array(p.map(|v| v as f32)));
+    // The slope is that of the table, but over the street everywhere.
+    let table = |s: f64| (row.tops[0] + (row.tops[1] - row.tops[0]) * s / long) as f32;
+    let spots = (0..=8 * row.stones).flat_map(|i| (1..8).map(move |k| (i, k)));
+    let spots = spots.map(|(i, k)| {
+        let s = long * f64::from(i) / f64::from(8 * row.stones);
+        (s, place(s, f64::from(k) / 8.0))
+    });
+    let spots = spots.filter(|&(_, p)| {
+        !walls.iter().any(|wall| within(wall, p)) && !stairs().iter().any(|stair| stair.holds(p))
+    });
+    // Another row can go on right where this one ends.
+    let mut others = shoulders().iter();
+    let goes_on = others.any(|next| [next.outline[0], next.outline[3]] == [b, c]);
+    // There it is as high as the table says again, for the other to meet it.
+    let left = |s: f64| {
+        if goes_on {
+            (1.0 - s / long) as f32
+        } else {
+            1.0
+        }
+    };
+    let low = spots.map(|(s, p)| (ground(p) + PROUD_M + LEVEL_M * 0.5 - table(s), left(s)));
+    let low = low.filter(|&(need, left)| need > 0.0 && left > 0.0);
+    let lift = low.map(|(need, left)| need / left).fold(0.0, f32::max);
+    let top = |s: f64| table(s) + lift * left(s);
+
     // It goes a little way in over the treads of its stair.
     let middle = |p: Xz, q: Xz| [0, 1].map(|k| (p[k] + q[k]) * 0.5);
     let inner = [middle(a, b), middle(c, d)];
@@ -572,30 +836,32 @@ fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(
     } else {
         &mut out.paving
     };
-    // Another row can go on right where this one ends.
-    let mut others = shoulders().iter();
-    let goes_on = others.any(|next| [next.outline[0], next.outline[3]] == [b, c]);
+    // On to the next row.
     let end = if goes_on {
         long + SUNK_M
     } else {
         long - SUNK_M
     };
+    let bottom = |[from, to]: Xz| {
+        let corners = [(from, 0.0), (to, 0.0), (to, 1.0), (from, 1.0)];
+        let beside = corners.map(|(s, share)| ground(place(s, share)));
+        beside.into_iter().fold(top(from).min(top(to)), f32::min) - BELOW_M
+    };
+    let rise = (row.tops[1] - row.tops[0]).abs() as f32;
+    let levels = row.stones.max((rise / LEVEL_M).ceil() as u32);
+    for i in 0..levels {
+        let reach = [i, i + 1].map(|i| long * f64::from(i) / f64::from(levels));
+        let [from, to] = reach;
+        let corners = [(from, 0.0), (to, 0.0), (to, 1.0), (from, 1.0)];
+        let outline = corners.map(|(s, share)| place(s, share).map(|v| v as f32));
+        let level = top((from + to) * 0.5);
+        out.solids.push((outline, [bottom(reach), level]));
+    }
     for i in 0..row.stones {
         let reach = [i, i + 1].map(|i| long * f64::from(i) / f64::from(row.stones));
-        let ([l0, r0], [l1, r1]) = (sides(reach[0]), sides(reach[1]));
-        let corners = [
-            (reach[0], l0),
-            (reach[1], l1),
-            (reach[1], r1),
-            (reach[0], r0),
-        ];
-        let outline = corners.map(|(s, side)| axis.at(s, side).map(|v| v as f32));
-        let beside = outline.map(|p| street(Vec2::from_array(p)));
-        let top = row.top(i) as f32;
-        let bottom = beside.into_iter().fold(top, f32::min) - BELOW_M;
-        out.solids.push((outline, [bottom, top]));
-        let tall = top + PAVING_M - bottom;
-        let y = |_: f64, _: f64, up: bool| if up { bottom + tall } else { bottom };
+        let bottom = bottom(reach);
+        let tall = top(reach[0]).max(top(reach[1])) + PAVING_M - bottom;
+        let y = |s: f64, _: f64, up: bool| if up { top(s) + PAVING_M } else { bottom };
         // On to the next one, so that nobody sees through between the two.
         let dark = [reach[0] + SUNK_M, (reach[1] + SUNK_M).min(end)];
         mesh.set_brush(DARK);
@@ -607,11 +873,12 @@ fn shoulder(out: &mut StepStone, number: usize, row: &Shoulder, street: &dyn Fn(
             |s| farther_in(sides(s)),
             |s, part, up| y(s, part, up) - SUNK_M as f32,
         );
-        let place = number * 16 + i as usize;
+        let ([l0, r0], [l1, r1]) = (sides(reach[0]), sides(reach[1]));
+        let seed = number * 16 + i as usize;
         let count = (((r0 - l0 + r1 - l1) * 0.5) / SHOULDER_M).round().max(1.0) as usize;
-        let parts = joints([0.0, 1.0], count, "shoulder", place);
+        let parts = joints([0.0, 1.0], count, "shoulder", seed);
         for (k, part) in parts.windows(2).enumerate() {
-            let shade = 0.70 + 0.10 * grain("shoulder shade", place, k) as f32;
+            let shade = 0.70 + 0.10 * grain("shoulder shade", seed, k) as f32;
             mesh.set_brush([shade; 3]);
             let reach = [reach[0] + 0.003, reach[1] - 0.003];
             let between = |s: f64| {
@@ -675,7 +942,7 @@ pub(super) fn step_stone(street: &dyn Fn(Vec2) -> f32, walls: &[Quad]) -> StepSt
         raise(&mut stone, number, stair, street, walls);
     }
     for (number, row) in shoulders().iter().enumerate() {
-        shoulder(&mut stone, number, row, street);
+        shoulder(&mut stone, number, row, street, walls);
     }
     stone
 }
@@ -695,12 +962,6 @@ pub(in crate::city) fn build_steps(
         return;
     }
     let stone = step_stone(street, &ground.walls);
-    eprintln!(
-        "T1B_STEPS stairs={} shoulders={} solids={}",
-        stairs().len(),
-        shoulders().len(),
-        stone.solids.len()
-    );
     for (outline, [bottom, top]) in stone.solids {
         collision_world.add_convex_prism(&outline, bottom, top);
     }

@@ -10,7 +10,8 @@ use cathedral_sim::terrain::{Profile, Terrain};
 use std::f32::consts::PI;
 
 use super::super::{
-    CityMaterials, CityMeshes, MeshData, gates, spawn_batch, spawn_box_named, spawn_mesh_named,
+    CityMaterials, CityMeshes, MeshData, ROOF_LAP, TOWER_EAVES, TOWER_RISE, gates, hip_roof,
+    spawn_batch, spawn_mesh_named, spawn_upper_store,
 };
 use super::{
     Barrier, CityPlan, Face, Form, Gate, GateRequest, Masonry, Part, Rect, SolidId, SupportId,
@@ -238,6 +239,7 @@ pub(in crate::city) fn build(
         walk,
         "Ombreval wall walk",
     );
+    let tower_roof = hip_roof(assets, TOWER_EAVES, TOWER_RISE);
     for solid in &fit.solids {
         let area = Rect::bounds(&solid.footprint);
         let [lo, hi] = [area.min, area.max].map(flat);
@@ -245,11 +247,10 @@ pub(in crate::city) fn build(
             let center = (lo + hi) * 0.5;
             spawn_mesh_named(
                 commands,
-                &meshes.pyramid,
+                &tower_roof,
                 &materials.slate,
-                Transform::from_xyz(center.x, eave + 3.1, center.y)
-                    .with_rotation(Quat::from_rotation_y(PI * 0.25))
-                    .with_scale(Vec3::new(9.4, 5.2, 9.4)),
+                Transform::from_xyz(center.x, eave - ROOF_LAP, center.y)
+                    .with_rotation(Quat::from_rotation_y(PI * 0.25)),
                 format!("Wall tower {n:02} roof"),
             );
             collision.add_convex_prism(
@@ -263,18 +264,7 @@ pub(in crate::city) fn build(
             let size = Vec3::new(hi.x - lo.x, eave - solid.bottom_y, hi.y - lo.y);
             let center = Vec3::new(lo.x, solid.bottom_y, lo.y) + size * 0.5;
             let name = format!("{gate:?} Gate upper store");
-            spawn_mesh_named(
-                commands,
-                &meshes.pyramid,
-                &materials.slate,
-                Transform::from_translation(center + Vec3::Y * 5.7).with_scale(Vec3::new(
-                    size.x * 0.72,
-                    3.2,
-                    size.z * 0.72,
-                )),
-                format!("{name} roof"),
-            );
-            spawn_box_named(commands, meshes, &materials.limestone, center, size, name);
+            spawn_upper_store(commands, assets, materials, center, size, &name);
         }
         collision.add_box(
             Vec3::new(lo.x, solid.bottom_y, lo.y),

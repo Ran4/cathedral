@@ -9,6 +9,7 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+pub(crate) mod cathedral;
 mod cats;
 mod crew;
 pub(crate) mod dev_house;
@@ -68,7 +69,7 @@ pub(crate) use tests::{built_collision_world, built_terraces};
 
 use std::{
     collections::{BTreeMap, HashMap},
-    f32::consts::{PI, SQRT_2},
+    f32::consts::{FRAC_1_SQRT_2, PI, SQRT_2},
 };
 
 use bevy::{
@@ -172,6 +173,7 @@ impl Plugin for CityPlugin {
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
+        cathedral::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
         dung_heap::install(app);
@@ -231,7 +233,11 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
+    /// The fieldstone of the houses, for the parts of the churches that are boxes and
+    /// have no brush.
+    church_stone: Handle<StandardMaterial>,
     plaster: Handle<StandardMaterial>,
     half_timber: Handle<StandardMaterial>,
     terracotta: Handle<StandardMaterial>,
@@ -424,7 +430,8 @@ fn build_city(
     );
     let city_meshes = create_meshes(&mut meshes);
     let city_materials = create_materials(&asset_server, &mut materials, &mut glass_materials);
-    water::drips::spawn(&mut commands, &mut meshes, &plan, &city_materials.water);
+    let wet = materials.add(water::drips::wet_ground());
+    water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     commands.insert_resource(WeatherReactiveMaterials::capture(
         &materials,
         [
@@ -521,6 +528,14 @@ fn build_city(
         &city_materials,
         trial,
     );
+    cathedral::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -542,6 +557,7 @@ fn build_city(
     );
     build_street_galleries(
         &mut commands,
+        &mut meshes,
         &city_meshes,
         &city_materials,
         &plan,
@@ -658,6 +674,7 @@ fn build_city(
     } else {
         build_fortifications(
             &mut commands,
+            &mut meshes,
             &city_meshes,
             &city_materials,
             &plan,
@@ -712,12 +729,21 @@ fn build_city(
     });
 }
 
+/// The pointed roof that the small towers, the wells and the lanterns share. Its corners stand over
+/// the corners of what it covers, √½ out along both axes, so a scale of √2 puts its eaves 1 m out.
+fn pyramid_mesh() -> Mesh {
+    let mut roof = MeshData::default();
+    let half = Vec2::splat(FRAC_1_SQRT_2);
+    add_hip_roof(&mut roof, Vec3::NEG_Y * 0.5, half, 1.0, FRAC_1_SQRT_2);
+    roof.into_mesh()
+}
+
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     CityMeshes {
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(16).build()),
         sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
-        pyramid: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4).build()),
+        pyramid: meshes.add(pyramid_mesh()),
         curb_ring: meshes.add(water::curb_ring_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
     }
@@ -750,6 +776,15 @@ fn create_materials(
         0.88,
     );
     let door_timber = home_doors::leaf_material(materials.get(&timber).unwrap());
+    let fieldstone = textured(
+        materials,
+        "textures/ombreval_fieldstone.png",
+        Color::srgb(0.72, 0.69, 0.65),
+        0.91,
+    );
+    let mut church_stone = materials.get(&fieldstone).unwrap().clone();
+    let lighter = church_stone.base_color.to_linear() * HOUSE_STONE;
+    church_stone.base_color = lighter.with_alpha(1.0).into();
     // Clearest within 12 m at alpha 0.06, fully opaque again past
     // 22 m. Even 0.12 veiled the recess in sky sheen at arm's length.
     let glass = WindowGlassExtension {
@@ -799,12 +834,9 @@ fn create_materials(
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
         ),
-        fieldstone: textured(
-            materials,
-            "textures/ombreval_fieldstone.png",
-            Color::srgb(0.72, 0.69, 0.65),
-            0.91,
-        ),
+        lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
+        fieldstone,
+        church_stone: materials.add(church_stone),
         plaster: textured(
             materials,
             "textures/ombreval_plaster.png",
@@ -1035,6 +1067,7 @@ fn build_ground_context(
     // The SVG includes eleven individual wharf sheds and quay reaches outside
     // the machine-readable urban-building inventory.  They are nevertheless
     // authored map buildings and therefore belong in the 3D context.
+    let shed_roof = hip_roof(meshes, SHED_EAVES, SHED_RISE);
     for index in 0_usize..11 {
         let z = 66.5 - index as f32 * 38.0;
         let center = Vec3::new(-397.6, 3.0, z);
@@ -1052,9 +1085,9 @@ fn build_ground_context(
         );
         spawn_mesh_named(
             commands,
-            &primitives.pyramid,
+            &shed_roof,
             &materials.terracotta,
-            Transform::from_xyz(-397.6, 7.3, z).with_scale(Vec3::new(18.5, 3.0, 20.5)),
+            Transform::from_xyz(-397.6, SHED_EAVE_Y, z),
             format!("Outer wharf shed {:02} roof", index + 1),
         );
         collision_world.add_box(
@@ -1082,6 +1115,14 @@ fn build_ground_context(
         }
     }
 }
+
+/// The paving before the west doors, from the Gradine to the doorstep of the church, and
+/// beside that on to the corners of its front: X from and to, then Z.
+const FORECOURT: [[f32; 4]; 3] = [
+    [-50.0, 50.0, 84.4, 105.0],
+    [-50.0, -42.9, 81.0, 84.4],
+    [42.9, 50.0, 81.0, 84.4],
+];
 
 fn build_sites_and_roads(
     commands: &mut Commands,
@@ -1111,8 +1152,15 @@ fn build_sites_and_roads(
         };
         add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
     }
-    if let Some(view) = trial {
-        view.lay_sites(&mut paved_sites, &mut yard_sites);
+    for [x0, x1, z0, z1] in FORECOURT {
+        let ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        add_polygon_surface(&mut paved_sites, &ring, 0.012, FLOOR_TEXTURE_SPAN_METERS);
+    }
+    match trial {
+        Some(view) => view.lay_sites(&mut paved_sites, &mut yard_sites),
+        None => [&mut paved_sites, &mut yard_sites]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1146,8 +1194,11 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    if let Some(view) = trial {
-        view.trim_roads(&mut cobbles, &mut cut);
+    match trial {
+        Some(view) => view.trim_roads(&mut cobbles, &mut cut),
+        None => [&mut cobbles, &mut cut]
+            .into_iter()
+            .for_each(terrain_trial::hem_level),
     }
     spawn_batch(
         commands,
@@ -1200,6 +1251,7 @@ fn build_buildings(
     // `build_kerb`'s resource because the two run in no fixed order and the
     // construction is a one-off pass over the plan.
     let cut_profile = cut_margin_profile(plan);
+    let junctions = spans::junctions(plan, ground, lift);
 
     for building in &plan.buildings {
         // The fixed Lanthorn shell is built by `scene.rs`, with the authored
@@ -1232,12 +1284,11 @@ fn build_buildings(
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
         });
-        // The base is one with the stone above it.
-        let stone = match dominant_wall {
-            WallKind::Plaster | WallKind::HalfTimber => house_stone(tint),
-            WallKind::Limestone | WallKind::Fieldstone => tint,
-        };
-        foot.draw(&mut bases, &openings, stone);
+        for junction in junctions.iter().filter(|j| j.house == building.id) {
+            junction.clear(&mut openings);
+        }
+        // The base is fieldstone, whatever the house is of.
+        foot.draw(&mut bases, &openings, house_stone(tint));
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1270,7 +1321,6 @@ fn build_buildings(
                     base_y,
                     eave_y,
                     foot.plinth(),
-                    foot.bottom_rail(),
                     tint,
                     &openings,
                 );
@@ -1292,7 +1342,7 @@ fn build_buildings(
             let roof_mesh = roofs.entry(roof_kind).or_default();
             roof_mesh.set_brush(tint);
             let gable_mesh = walls.entry(gable_kind).or_default();
-            gable_mesh.set_brush(tint);
+            gable_mesh.set_brush(wall_tint(gable_kind, tint));
             let (roof_height, ridge) =
                 add_building_roof(roof_mesh, gable_mesh, &roof_polygon, eave_y);
             roofs.entry(roof_kind).or_default().reset_brush();
@@ -1477,13 +1527,20 @@ fn building_tint(building: &Building) -> [f32; 3] {
     [value * warmth, value, value / warmth]
 }
 
-/// Fieldstone gives back 3 % of the light, about as much as coal, and the ground
-/// floors of the city were black in the shade. The stone under plaster or timber
-/// is so much lighter. That makes it as light as the paving, and the joints show.
+/// Fieldstone gives back 3 % of the light, about as much as coal, and what is built of
+/// it was black in the shade. The stone of the houses and the churches is so much
+/// lighter. That makes it as light as the paving, and the joints show.
 const HOUSE_STONE: f32 = 3.5;
 
 fn house_stone(tint: [f32; 3]) -> [f32; 3] {
     tint.map(|channel| channel * HOUSE_STONE)
+}
+
+fn wall_tint(kind: WallKind, tint: [f32; 3]) -> [f32; 3] {
+    match kind {
+        WallKind::Fieldstone => house_stone(tint),
+        _ => tint,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1626,8 +1683,14 @@ struct StoreyBand {
 const JETTY_STEP: f32 = 0.34;
 /// Half the height of a rail in a timber frame.
 const RAIL_HALF: f32 = 0.075;
-/// The middle of the lowest rail of a storey over its foot.
-const BOTTOM_RAIL: f32 = 0.09;
+/// The middle of the lowest rail of a storey over its foot. The rail goes down over the edge of the
+/// stone, so that no line of pale plaster shows between the two.
+const BOTTOM_RAIL: f32 = RAIL_HALF - 0.01;
+/// How far the timber of the top storey ends below the eaves. The steepest roof of a timber house
+/// falls 0.83 m for each metre outwards.
+const UNDER_ROOF: f32 = 0.13;
+/// How far the rails of a frame stand out from the plaster.
+const PLATE_OUT: f32 = 0.13;
 
 /// Offset a convex polygon outward by `distance`, mitring the corners. Returns
 /// the new ring and, per edge, how far its start vertex slid backward along
@@ -1678,7 +1741,12 @@ fn jetty_bands(building: &Building, base_y: f32, eave_y: f32) -> Option<Vec<Stor
     let mut bottom = base_y;
     let mut storey = 0;
     while bottom < eave_y - 0.05 {
-        let top = (bottom + BUILDING_FLOOR_HEIGHT).min(eave_y);
+        let mut top = (bottom + BUILDING_FLOOR_HEIGHT).min(eave_y);
+        // Where the last half metre does not step out, it is one with the
+        // storey below and has no rail of its own.
+        if storey >= 2 && eave_y - top < 0.5 {
+            top = eave_y;
+        }
         // Ground floor sits on the cadastral line; each storey above steps out
         // one jetty, capped after two steps so alleys stay passable.
         let offset = JETTY_STEP * storey.min(2) as f32;
@@ -1727,7 +1795,6 @@ fn add_building_walls(
     base_y: f32,
     eave_y: f32,
     plinth: f32,
-    bottom_rail: f32,
     tint: [f32; 3],
     openings: &[Vec<FacadeOpening>],
 ) {
@@ -1739,9 +1806,7 @@ fn add_building_walls(
                   top: f32,
                   edge_openings: &[Vec<FacadeOpening>]| {
         let mesh = walls.entry(kind).or_default();
-        // A house that is stone all the way up keeps its own.
-        let below = kind == WallKind::Fieldstone && dominant != kind;
-        mesh.set_brush(if below { house_stone(tint) } else { tint });
+        mesh.set_brush(wall_tint(kind, tint));
         add_extruded_walls(mesh, polygon, bottom, top, base_y, edge_openings);
         mesh.reset_brush();
     };
@@ -1775,8 +1840,8 @@ fn add_building_walls(
                     openings,
                     hash,
                     tint,
-                    Some(bottom_rail),
-                    true,
+                    Some(BOTTOM_RAIL),
+                    Some(UNDER_ROOF),
                 );
             }
         }
@@ -1819,7 +1884,7 @@ fn add_building_walls(
                     hash,
                     tint,
                     Some(BOTTOM_RAIL),
-                    true,
+                    Some(UNDER_ROOF),
                 );
             }
         }
@@ -1841,14 +1906,14 @@ fn add_jettied_walls(
     openings: &[Vec<FacadeOpening>],
 ) {
     for (index, band) in bands.iter().enumerate() {
-        let (kind, brush) = if index == 0 {
-            (WallKind::Fieldstone, house_stone(tint))
+        let kind = if index == 0 {
+            WallKind::Fieldstone
         } else {
-            (WallKind::Plaster, tint)
+            WallKind::Plaster
         };
         let scoped = band_openings(openings, band);
         let mesh = walls.entry(kind).or_default();
-        mesh.set_brush(brush);
+        mesh.set_brush(wall_tint(kind, tint));
         add_extruded_walls(mesh, &band.polygon, band.bottom, band.top, base_y, &scoped);
         mesh.reset_brush();
 
@@ -1869,7 +1934,7 @@ fn add_jettied_walls(
             hash.wrapping_add(index as u32),
             tint,
             (!stepped).then_some(BOTTOM_RAIL),
-            index + 1 == bands.len(),
+            (index + 1 == bands.len()).then_some(UNDER_ROOF),
         );
         if !stepped {
             continue;
@@ -1919,7 +1984,8 @@ fn add_jettied_walls(
             let center = (a2 + b2) * 0.5;
             add_oriented_box(
                 frames,
-                Vec3::new(center.x, band.bottom + 0.1, center.y),
+                // A little below the soffit. In one plane the two flicker.
+                Vec3::new(center.x, band.bottom + 0.09, center.y),
                 Vec3::new(length * 0.5, 0.1, 0.085),
                 (b2 - a2) / length,
             );
@@ -2198,7 +2264,7 @@ fn add_building_roof(
             a,
             b,
             [(p[0], p[3]), (p[1], p[2])],
-            [(p[0], p[1], a), (p[3], p[2], b)],
+            [(p[0], p[1], a), (p[2], p[3], b)],
         )
     } else {
         let a = (p[1] + p[2]) * 0.5;
@@ -2207,7 +2273,7 @@ fn add_building_roof(
             a,
             b,
             [(p[1], p[0]), (p[2], p[3])],
-            [(p[1], p[2], a), (p[0], p[3], b)],
+            [(p[1], p[2], a), (p[3], p[0], b)],
         )
     };
 
@@ -2238,7 +2304,8 @@ fn add_building_roof(
         if turned {
             normal = -normal;
         }
-        // Tile courses run with the pitch: u along the eave, v up the slope —
+        // Tile courses run with the pitch: u along the eave, v down the slope,
+        // because the picture has the lower edge of each tile at the higher v —
         // the old top-down planar map stretched tiles on every steep roof.
         let eave_dir = (e_far - e_near).normalize_or_zero();
         let slope_len =
@@ -2247,8 +2314,8 @@ fn add_building_roof(
         let mut uvs = [
             Vec2::new(u(e_near), 0.0),
             Vec2::new(u(e_far), 0.0),
-            Vec2::new(u(r_far), slope_len / 7.0),
-            Vec2::new(u(r_near), slope_len / 7.0),
+            Vec2::new(u(r_far), -slope_len / 7.0),
+            Vec2::new(u(r_near), -slope_len / 7.0),
         ];
         // The two planes are listed in opposite turns. A two-sided material
         // lights the one that is wound against its normal from below.
@@ -2292,14 +2359,20 @@ fn add_building_roof(
         roof.quad(points, normal, uvs);
     }
 
+    // The stone and the plaster go on from the wall below at the same scale.
     for (a, b, ridge) in gables {
+        let uv = |along: f32, y: f32| Vec2::new(along, y) / 7.0;
         gable_wall.triangle(
             [
                 Vec3::new(a.x, eave_y, a.y),
                 Vec3::new(b.x, eave_y, b.y),
                 Vec3::new(ridge.x, y_ridge, ridge.y),
             ],
-            [Vec2::ZERO, Vec2::X, Vec2::new(0.5, roof_height / 4.0)],
+            [
+                uv(0.0, eave_y),
+                uv(a.distance(b), eave_y),
+                uv(a.distance(ridge), y_ridge),
+            ],
             false,
         );
     }
@@ -2518,11 +2591,56 @@ fn add_face_member(
     }
 }
 
+/// A sloping piece of timber on the wall plate, from its front edge at `head` to the wall right
+/// under the tiles at `top`. It falls more steeply than any roof, so it stays below the tiles, and
+/// it leaves none of the plaster that would be a line of bright dots from the street.
+fn add_eaves_fillet(
+    timber: &mut MeshData,
+    origin: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    length: f32,
+    head: f32,
+    top: f32,
+) {
+    let at = |along: f32, out: f32, y: f32| {
+        let flat = origin + direction * along + normal2 * out;
+        Vec3::new(flat.x, y, flat.y)
+    };
+    let [near, far] = [0.0, length].map(|along| {
+        [
+            at(along, PLATE_OUT, head),
+            // A hair below the edge of the tiles. A millimetre of plaster would still be
+            // a line of dots.
+            at(along, 0.0, top - 0.0001),
+            at(along, 0.0, head),
+        ]
+    });
+    let outward = Vec3::new(normal2.x, 0.0, normal2.y) + Vec3::Y;
+    let along = Vec3::new(direction.x, 0.0, direction.y);
+    for (mut face, facing) in [
+        ([near[0], far[0], far[1]], outward),
+        ([near[0], far[1], near[1]], outward),
+        (near, -along),
+        (far, along),
+        // The plate and the posts do not cover its underside at the corners.
+        ([near[0], far[0], far[2]], Vec3::NEG_Y),
+        ([near[0], far[2], near[2]], Vec3::NEG_Y),
+    ] {
+        if (face[1] - face[0]).cross(face[2] - face[0]).dot(facing) < 0.0 {
+            face.swap(1, 2);
+        }
+        let uvs = face.map(|p| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5);
+        timber.triangle(face, uvs, false);
+    }
+}
+
 /// The structural skeleton of a half-timber storey band, drawn as real
 /// geometry instead of a painted grid: corner posts, rails on the storey
 /// lines, hash-jittered studs that step around the openings, and a diagonal
 /// brace where a corner leaves room for one. `bottom_rail` is the middle of the
-/// lowest rail over the foot of the band, if it has one.
+/// lowest rail over the foot of the band, if it has one. `top_rail` is how far
+/// the timber ends below the top of the band, if a rail closes it there.
 #[allow(clippy::too_many_arguments)]
 fn add_timber_framing(
     timber: &mut MeshData,
@@ -2534,12 +2652,13 @@ fn add_timber_framing(
     hash: u32,
     tint: [f32; 3],
     bottom_rail: Option<f32>,
-    top_rail: bool,
+    top_rail: Option<f32>,
 ) {
     let height = top - bottom;
     if height < 0.4 {
         return;
     }
+    let head = top - top_rail.unwrap_or(0.0);
     timber.set_brush(tint);
     let orientation = plan::signed_area(polygon).signum();
     for (edge_index, (a, b)) in polygon
@@ -2562,10 +2681,11 @@ fn add_timber_framing(
         let edge_hash = hash ^ (edge_index as u32).wrapping_mul(0x9E37_79B9);
 
         // Corner post on the shared vertex, proud of both meeting faces.
+        let foot = bottom + bottom_rail.map_or(0.0, |middle| middle - RAIL_HALF);
         add_oriented_box(
             timber,
-            Vec3::new(a2.x, (bottom + top) * 0.5, a2.y),
-            Vec3::new(0.11, height * 0.5, 0.11),
+            Vec3::new(a2.x, (foot + head) * 0.5, a2.y),
+            Vec3::new(0.11, (head - foot) * 0.5, 0.11),
             direction,
         );
 
@@ -2579,7 +2699,9 @@ fn add_timber_framing(
             .collect();
 
         // Rails: the sill beam over the masonry, one on every storey line the
-        // band crosses, and the wall plate under the eaves. The storey lines
+        // band crosses, and the wall plate under the eaves. The plate serves
+        // for a storey line right below it too: the plaster between two beams
+        // that close is a line of dots from the street. The storey lines
         // thread between the window rows by construction, so rails never cross
         // glass.
         let mut rail_ys = Vec::new();
@@ -2589,14 +2711,14 @@ fn add_timber_framing(
         let mut line = (((bottom - ground) / BUILDING_FLOOR_HEIGHT).floor() + 1.0)
             * BUILDING_FLOOR_HEIGHT
             + ground;
-        while line < top - 0.45 {
+        while line < head - 0.45 {
             if line > bottom + 0.45 {
                 rail_ys.push(line);
             }
             line += BUILDING_FLOOR_HEIGHT;
         }
-        if top_rail {
-            rail_ys.push(top - 0.10);
+        if top_rail.is_some() {
+            rail_ys.push(head - RAIL_HALF);
         }
         for y in rail_ys {
             add_face_member(
@@ -2607,9 +2729,12 @@ fn add_timber_framing(
                 Vec2::new(0.10, y),
                 Vec2::new(length - 0.10, y),
                 RAIL_HALF,
-                0.13,
+                PLATE_OUT,
                 false,
             );
+        }
+        if top_rail == Some(UNDER_ROOF) {
+            add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
         if height < 1.1 {
@@ -2630,7 +2755,8 @@ fn add_timber_framing(
                     direction,
                     normal2,
                     Vec2::new(along, bottom + 0.06),
-                    Vec2::new(along, top - 0.06),
+                    // Into the plate, or up to the storey above.
+                    Vec2::new(along, head - top_rail.map_or(0.0, |_| 0.06)),
                     0.055,
                     0.12,
                     false,
@@ -3562,6 +3688,8 @@ fn build_stone_house(
     let ridge = wall_top + 1.9;
     for sz in [-1.0_f32, 1.0] {
         let pitch = 0.42_f32 * sz;
+        // The lower edges of the slates point to the eaves on both pitches.
+        let turn = if sz < 0.0 { PI } else { 0.0 };
         spawn_mesh_named(
             commands,
             &meshes.cube,
@@ -3571,7 +3699,7 @@ fn build_stone_house(
                 (wall_top + 0.4 + ridge) * 0.5,
                 (z0 + z1) * 0.5 + sz * (z1 - z0) * 0.25,
             ))
-            .with_rotation(Quat::from_rotation_x(pitch))
+            .with_rotation(Quat::from_rotation_x(pitch) * Quat::from_rotation_y(turn))
             .with_scale(Vec3::new(x1 - x0 + 0.6, 0.24, (z1 - z0) * 0.58)),
             "Stone House roof",
         );
@@ -3917,13 +4045,14 @@ fn build_bellstand_belfry(
         }
     }
 
-    // Slate spire and finial.
+    // Slate spire and finial. The spire closes the ring from inside and leaves
+    // the corners to the pinnacles.
     spawn_mesh_named(
         commands,
         &meshes.pyramid,
         &materials.slate,
         Transform::from_xyz(center.x, stage_top + 1.0 + 4.5, center.y)
-            .with_scale(Vec3::new(15.5, 9.0, 17.5)),
+            .with_scale(Vec3::new(13.6, 9.0, 15.7)),
         "Bellstand spire",
     );
     collision_world.add_box(
@@ -4367,7 +4496,7 @@ fn build_saint_maren_tower(
     spawn_box_named(
         commands,
         meshes,
-        &materials.fieldstone,
+        &materials.church_stone,
         center,
         Vec3::new(8.5, 17.0, 8.5),
         "Saint Maren's modest bell tower",
@@ -4408,7 +4537,7 @@ fn add_open_bell_stage(
             spawn_box_named(
                 commands,
                 meshes,
-                &materials.fieldstone,
+                &materials.church_stone,
                 Vec3::new(
                     center.x + sx * (half_width - post_inset),
                     base_y + stage_height * 0.5,
@@ -4424,7 +4553,7 @@ fn add_open_bell_stage(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             Vec3::new(center.x, base_y + 0.45, center.y + sz * (half_width - 0.35)),
             Vec3::new(half_width * 2.0 - 1.0, 0.9, 0.35),
             format!("{name} bell-stage rail"),
@@ -4434,7 +4563,7 @@ fn add_open_bell_stage(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             Vec3::new(center.x + sx * (half_width - 0.35), base_y + 0.45, center.y),
             Vec3::new(0.35, 0.9, half_width * 2.0 - 1.0),
             format!("{name} bell-stage rail"),
@@ -4448,15 +4577,13 @@ fn add_open_bell_stage(
         bell_scale,
         name,
     );
+    let eaves = (half_width + EAVES_OVERHANG) * SQRT_2;
     spawn_mesh_named(
         commands,
         &meshes.pyramid,
         &materials.slate,
-        Transform::from_xyz(center.x, base_y + stage_height + 1.9, center.y).with_scale(Vec3::new(
-            half_width * 2.0 - 0.6,
-            4.0,
-            half_width * 2.0 - 0.6,
-        )),
+        Transform::from_xyz(center.x, base_y + stage_height + 1.9, center.y)
+            .with_scale(Vec3::new(eaves, 4.0, eaves)),
         format!("{name} tower roof"),
     );
 }
@@ -4485,7 +4612,7 @@ fn build_parish_towers(
         spawn_box_named(
             commands,
             meshes,
-            &materials.fieldstone,
+            &materials.church_stone,
             center,
             Vec3::new(6.5, 13.4, 6.5),
             format!("{name} parish tower reserve"),
@@ -4593,7 +4720,7 @@ fn build_charnel_and_ilvane_details(
     spawn_box_named(
         commands,
         meshes,
-        &materials.fieldstone,
+        &materials.church_stone,
         chapel_door,
         Vec3::new(2.6, 3.4, 0.22),
         "Mortared Ilvane Chapel door",
@@ -5741,6 +5868,11 @@ fn cut_stair_ground(u: f32) -> f32 {
     }
 }
 
+/// The margin of the level city, for the rain. That is made before the city is built.
+pub(crate) fn cut_margin() -> CutMarginProfile {
+    cut_margin_profile(&plan::load())
+}
+
 /// Build the profile the same way the renderer builds the street, so the two
 /// can never disagree: the strips are `cut_margin_strips`' own output and the
 /// stair spans reuse the seeded head width `add_water_stair` draws.
@@ -6553,7 +6685,6 @@ fn build_street_props_for(
             if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
                 continue;
             }
-            let hill = trial.is_some_and(|view| view.town_lift(&building.id) != 0.0);
             let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
@@ -6598,10 +6729,10 @@ fn build_street_props_for(
                     } else {
                         &mut russet
                     };
-                    add_sack_pair(cloth, position, direction, normal, hill);
+                    add_sack_pair(cloth, position, direction, normal);
                 }
                 // A firewood rick: split logs against the plinth.
-                _ => add_firewood(&mut dark_wood, position, direction, normal, hill),
+                _ => add_firewood(&mut dark_wood, position, direction, normal),
             }
             if let Some(view) = trial {
                 let ground = |at: Vec2| view.ground(at);
@@ -8111,30 +8242,28 @@ fn firewood_log_center(base: Vec2, normal: Vec2, row: usize, column: usize) -> V
     Vec3::new(stacked.x, 0.14 + row as f32 * 0.24, stacked.y)
 }
 
-/// How deep sacks and firewood sit in a street on a hill, which is not quite even.
+/// How deep sacks and firewood sit in the street, which is not quite even.
 const SETTLED_M: f32 = 0.03;
 
 /// The whole rick on the ground at `base`, with its logs along `direction`.
-fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, hill: bool) {
-    let lift = if hill { base.y - SETTLED_M } else { base.y };
+fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) {
     for row in 0..3 {
         for column in 0..2 {
             let center = firewood_log_center(base.xz(), normal, row, column);
-            add_log(mesh, center + Vec3::Y * lift, 0.115, 1.05, direction);
+            let center = center + Vec3::Y * (base.y - SETTLED_M);
+            add_log(mesh, center, 0.115, 1.05, direction);
         }
     }
 }
 
 /// Two sacks beside each other against the wall. Each is the upper half of an
-/// egg. The level city draws it as if it were a whole one, so there its flat
-/// side hangs up to 19 cm over the street.
-fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2, hill: bool) {
+/// egg, with its flat side on the ground.
+fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) {
     for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
         let sack2 = base.xz() + direction * offset.x + normal * offset.y;
-        let over = if hill { -SETTLED_M } else { squash * 0.8 };
         add_sack(
             cloth,
-            Vec3::new(sack2.x, base.y + over, sack2.y),
+            Vec3::new(sack2.x, base.y - SETTLED_M, sack2.y),
             Vec3::new(0.30, squash, 0.27),
         );
     }
@@ -8200,6 +8329,7 @@ const WALL_OPENINGS: [(Vec2, f32); 5] = [
 
 fn build_fortifications(
     commands: &mut Commands,
+    assets: &mut Assets<Mesh>,
     meshes: &CityMeshes,
     materials: &CityMaterials,
     plan: &CityPlan,
@@ -8215,7 +8345,7 @@ fn build_fortifications(
         for (segment_start, segment_end) in wall_ranges_around_gates(start, end, &WALL_OPENINGS) {
             spawn_wall_segment(
                 commands,
-                meshes,
+                assets,
                 materials,
                 collision_world,
                 segment_start,
@@ -8262,6 +8392,7 @@ fn build_fortifications(
     // surviving tower keeps the number — and the height — the bird's-eye map
     // gives it as `wall-tower-NN`.
     let arches = gate_arches(&plan.wall_polygon_xz, &WALL_OPENINGS);
+    let tower_roof = hip_roof(assets, TOWER_EAVES, TOWER_RISE);
     for (index, point) in tower_points.into_iter().enumerate() {
         if arches.iter().any(|(arch_start, arch_end)| {
             segment_distance_squared(point, *arch_start, *arch_end) < tower_reach * tower_reach
@@ -8269,10 +8400,11 @@ fn build_fortifications(
             continue;
         }
         let height = 18.0 + (stable_hash(&format!("wall-tower-{index}")) % 500) as f32 / 100.0;
-        spawn_rotated_box_named(
+        spawn_masonry(
             commands,
-            meshes,
+            assets,
             &materials.limestone,
+            7.0,
             Vec3::new(point.x, height * 0.5, point.y),
             Vec3::new(12.0, height, 12.0),
             PI * 0.25,
@@ -8280,11 +8412,10 @@ fn build_fortifications(
         );
         spawn_mesh_named(
             commands,
-            &meshes.pyramid,
+            &tower_roof,
             &materials.slate,
-            Transform::from_xyz(point.x, height + 3.1, point.y)
-                .with_rotation(Quat::from_rotation_y(PI * 0.25))
-                .with_scale(Vec3::new(9.4, 5.2, 9.4)),
+            Transform::from_xyz(point.x, height - ROOF_LAP, point.y)
+                .with_rotation(Quat::from_rotation_y(PI * 0.25)),
             format!("Wall tower {:02} roof", index + 1),
         );
         // The masonry is a diamond, so give it the diamond: its four corners lie
@@ -8305,7 +8436,7 @@ fn build_fortifications(
         );
     }
 
-    build_gatehouses(commands, meshes, materials, collision_world);
+    build_gatehouses(commands, assets, materials, collision_world);
     gates::spawn_gate_mechanisms(
         commands,
         &meshes.cube,
@@ -8378,7 +8509,7 @@ fn gate_arches(polygon: &[[f32; 2]], openings: &[(Vec2, f32)]) -> Vec<(Vec2, Vec
 
 fn spawn_wall_segment(
     commands: &mut Commands,
-    meshes: &CityMeshes,
+    assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
     start: Vec2,
@@ -8391,19 +8522,21 @@ fn spawn_wall_segment(
     }
     let center = (start + end) * 0.5;
     let yaw = -edge.y.atan2(edge.x);
-    spawn_rotated_box_named(
+    spawn_masonry(
         commands,
-        meshes,
+        assets,
         &materials.limestone,
+        7.0,
         Vec3::new(center.x, WALL_HEIGHT * 0.5, center.y),
         Vec3::new(length, WALL_HEIGHT, WALL_THICKNESS),
         yaw,
         "Ombreval city wall",
     );
-    spawn_rotated_box_named(
+    spawn_masonry(
         commands,
-        meshes,
+        assets,
         &materials.paving,
+        4.0,
         Vec3::new(center.x, WALL_HEIGHT + 0.12, center.y),
         Vec3::new(length, 0.24, WALL_THICKNESS + 1.5),
         yaw,
@@ -8425,7 +8558,7 @@ fn spawn_wall_segment(
 
 fn build_gatehouses(
     commands: &mut Commands,
-    meshes: &CityMeshes,
+    assets: &mut Assets<Mesh>,
     materials: &CityMaterials,
     collision_world: &mut CollisionWorld,
 ) {
@@ -8452,20 +8585,132 @@ fn build_gatehouses(
         ),
     ];
     for (name, center, size) in houses {
-        spawn_box_named(commands, meshes, &materials.limestone, center, size, name);
-        spawn_mesh_named(
-            commands,
-            &meshes.pyramid,
-            &materials.slate,
-            Transform::from_translation(center + Vec3::Y * 5.7).with_scale(Vec3::new(
-                size.x * 0.72,
-                3.2,
-                size.z * 0.72,
-            )),
-            format!("{name} roof"),
-        );
+        spawn_upper_store(commands, assets, materials, center, size, name);
         collision_world.add_box(center - size * 0.5, center + size * 0.5 + Vec3::Y * 3.5);
     }
+}
+
+/// The store over the passage of a gate, of the same stone as the towers beside it. It is as long
+/// as the two towers and the passage together, so both its ends are drawn inside the towers.
+fn spawn_upper_store(
+    commands: &mut Commands,
+    assets: &mut Assets<Mesh>,
+    materials: &CityMaterials,
+    center: Vec3,
+    mut size: Vec3,
+    name: &str,
+) {
+    if size.x > size.z {
+        size.x -= STORE_END * 2.0;
+    } else {
+        size.z -= STORE_END * 2.0;
+    }
+    spawn_masonry(
+        commands,
+        assets,
+        &materials.limestone,
+        7.0,
+        center,
+        size,
+        0.0,
+        name,
+    );
+    let eaves = Vec2::new(size.x, size.z) * 0.5 + Vec2::splat(STORE_OVERHANG);
+    spawn_mesh_named(
+        commands,
+        &hip_roof(assets, eaves, 3.2),
+        &materials.slate,
+        Transform::from_translation(center + Vec3::Y * (size.y * 0.5 - ROOF_LAP)),
+        format!("{name} roof"),
+    );
+}
+
+/// A box of stone or paving where one picture covers `span` metres. The shared cube draws one over
+/// each side, which pulls the stones out on anything longer than a room.
+#[allow(clippy::too_many_arguments)]
+fn spawn_masonry(
+    commands: &mut Commands,
+    assets: &mut Assets<Mesh>,
+    material: &Handle<StandardMaterial>,
+    span: f32,
+    center: Vec3,
+    size: Vec3,
+    yaw: f32,
+    name: impl Into<String>,
+) {
+    let mut stone = MeshData::default();
+    add_oriented_box(&mut stone, Vec3::ZERO, size * 0.5, Vec2::X);
+    for uv in &mut stone.uvs {
+        *uv = uv.map(|v| v * 7.0 / span);
+    }
+    spawn_mesh_named(
+        commands,
+        &assets.add(stone.into_mesh()),
+        material,
+        Transform::from_translation(center).with_rotation(Quat::from_rotation_y(yaw)),
+        name,
+    );
+}
+
+/// Half the size of a wharf shed's roof at the eaves, its rise, and how high over the floor it
+/// starts.
+const SHED_EAVES: Vec2 = Vec2::new(13.1, 14.5);
+const SHED_RISE: f32 = 3.0;
+const SHED_EAVE_Y: f32 = 5.8;
+/// The same for a tower of the city wall. Its roof starts at the top of the stone.
+const TOWER_EAVES: Vec2 = Vec2::splat(6.65);
+const TOWER_RISE: f32 = 5.2;
+/// How far the roof of a gate's store oversails its walls, and how far inside the outer face of a
+/// gate tower its stone ends.
+const STORE_OVERHANG: f32 = 0.35;
+const STORE_END: f32 = 0.7;
+/// How far a slate roof is set down over the stone, so that no light comes in between.
+const ROOF_LAP: f32 = 0.05;
+
+fn hip_roof(assets: &mut Assets<Mesh>, half: Vec2, rise: f32) -> Handle<Mesh> {
+    let mut roof = MeshData::default();
+    add_hip_roof(&mut roof, Vec3::ZERO, half, rise, 7.0);
+    assets.add(roof.into_mesh())
+}
+
+/// A roof that falls to all four sides of a rectangle at one pitch, from a ridge along its longer
+/// axis or from a point over a square. `foot` is the middle of its base and `half` half its size
+/// at the eaves. The courses run along the eaves, and one picture covers `span` metres.
+fn add_hip_roof(mesh: &mut MeshData, foot: Vec3, half: Vec2, rise: f32, span: f32) {
+    const CORNERS: [Vec2; 4] = [
+        Vec2::new(1.0, 1.0),
+        Vec2::new(-1.0, 1.0),
+        Vec2::new(-1.0, -1.0),
+        Vec2::new(1.0, -1.0),
+    ];
+    let ridge = half - Vec2::splat(half.min_element());
+    let point = |corner: Vec2, size: Vec2, y: f32| {
+        let flat = corner * size;
+        foot + Vec3::new(flat.x, y, flat.y)
+    };
+    for side in 0..4 {
+        let ends = [CORNERS[(side + 1) % 4], CORNERS[side]];
+        let [a, b] = ends.map(|corner| point(corner, half, 0.0));
+        let [d, c] = ends.map(|corner| point(corner, ridge, rise));
+        let along = (b - a).normalize();
+        let slope = (c - b).reject_from_normalized(along).length() / span;
+        let u = |p: Vec3| (p - a).dot(along) / span;
+        // The picture has the lower edge of each tile at the higher V.
+        let uvs = [
+            Vec2::new(u(a), 0.0),
+            Vec2::new(u(b), 0.0),
+            Vec2::new(u(c), -slope),
+            Vec2::new(u(d), -slope),
+        ];
+        if c == d {
+            mesh.triangle([a, b, c], [uvs[0], uvs[1], uvs[2]], false);
+        } else {
+            mesh.quad([a, b, c, d], (b - a).cross(c - a).normalize(), uvs);
+        }
+    }
+    let under = CORNERS.map(|corner| point(corner, half, 0.0));
+    let uvs = under.map(|p| Vec2::new(p.x, p.z) / span);
+    mesh.quad(under, Vec3::NEG_Y, uvs);
 }
 
 fn spawn_place_markers(commands: &mut Commands, plan: &CityPlan) {
@@ -8918,6 +9163,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bevy::asset::{AssetApp, AssetPlugin};
+    use bevy::mesh::VertexAttributeValues;
 
     use super::*;
     use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
@@ -10434,7 +10680,8 @@ mod tests {
     ///
     /// Run when scene collision changes:
     ///   cargo test export_collision_footprints -- --ignored --nocapture
-    /// then re-run `scripts/bake_navigation.py`.
+    /// then re-run `scripts/bake_navigation.py` and what follows on it, down to the
+    /// streets of the city that climbs: "After a change" in `scripts/terrain/README.md`.
     #[test]
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
@@ -11139,8 +11386,8 @@ mod tests {
 
     /// The grime is laid on top of the brush, so a wall without it is the brush.
     #[test]
-    fn only_the_stone_under_plaster_and_timber_is_lighter() {
-        let mut under = 0;
+    fn all_fieldstone_of_the_houses_is_lighter() {
+        let mut stone = 0;
         for house in &plan::load().buildings {
             let (base_y, eave_y) = building_verticals(house);
             let dominant = wall_kind(&house.material);
@@ -11166,14 +11413,13 @@ mod tests {
                     base_y,
                     eave_y,
                     0.65,
-                    BOTTOM_RAIL,
                     [1.0; 3],
                     &blind,
                 ),
             }
             for (kind, mesh) in &walls {
-                let lighter = *kind == WallKind::Fieldstone && dominant != *kind;
-                under += usize::from(lighter);
+                let lighter = *kind == WallKind::Fieldstone;
+                stone += usize::from(lighter);
                 let brush = if lighter { 3.5 } else { 1.0 };
                 let vertices = mesh.positions.iter().zip(&mesh.normals).zip(&mesh.colors);
                 for ((position, normal), color) in vertices {
@@ -11190,9 +11436,298 @@ mod tests {
                 }
             }
         }
-        // All of plaster or timber but two bridges, the malt-house and the
-        // pawnshop, which stand on other stone or on none.
-        assert_eq!(under, 913);
+        // The ground floor or the plinth of 913 houses, 167 that are stone all the way
+        // up, and eight that belong to the churches.
+        assert_eq!(stone, 913 + 167 + 8);
+    }
+
+    /// The Masons' Lodge is limestone and stood on a black base.
+    #[test]
+    fn the_base_of_every_house_is_of_the_lighter_stone() {
+        let mut app = built_terraces();
+        app.update();
+        let mut named = app.world_mut().query::<(&Name, &Mesh3d)>();
+        let world = app.world();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let mut stone = 0;
+        for (name, mesh) in named.iter(world) {
+            if !name.starts_with("House footings") {
+                continue;
+            }
+            let colors = meshes.get(&mesh.0).unwrap().attribute(Mesh::ATTRIBUTE_COLOR);
+            let Some(VertexAttributeValues::Float32x4(colors)) = colors else {
+                panic!("{name} has no brush");
+            };
+            for &[red, ..] in colors {
+                // The holes and the bars of the cellar's lights are dark. Fieldstone that is
+                // not lighter lies between the two.
+                assert!(red < 0.25 || red > 1.9, "{name}: {red}");
+                stone += usize::from(red > 1.9);
+            }
+        }
+        assert!(stone > 5_000, "{stone}");
+    }
+
+    /// They are boxes, with a material and no brush.
+    #[test]
+    fn the_towers_of_the_churches_have_the_stone_of_the_houses() {
+        let mut app = built_terraces();
+        app.update();
+        let mut named = app
+            .world_mut()
+            .query::<(&Name, &MeshMaterial3d<StandardMaterial>)>();
+        let world = app.world();
+        let materials = world.resource::<Assets<StandardMaterial>>();
+        let things = named.iter(world).map(|(name, material)| {
+            let color = materials.get(&material.0).unwrap().base_color;
+            (name.to_string(), color.to_linear().red)
+        });
+        let things = things.collect::<Vec<_>>();
+        let walls = things
+            .iter()
+            .find(|(name, _)| name.starts_with("Fieldstone buildings"))
+            .unwrap()
+            .1;
+        let mut parts = 0;
+        for (name, red) in &things {
+            let church = [
+                "modest bell tower",
+                "parish tower reserve",
+                "bell-stage",
+                "Mortared Ilvane Chapel",
+            ];
+            if church.iter().any(|part| name.contains(part)) {
+                assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
+                parts += 1;
+            }
+        }
+        // Five towers with four posts and four rails each, and the chapel's walled door.
+        assert_eq!(parts, 5 * 9 + 1);
+    }
+
+    /// The highest face of a mesh over a place, if it has one there.
+    fn top_at(mesh: &MeshData, at: Vec2) -> Option<f32> {
+        let faces = mesh.indices.chunks_exact(3).filter_map(|t| {
+            let [a, b, c] =
+                [t[0], t[1], t[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+            let [ab, ac, ap] = [(b - a).xz(), (c - a).xz(), at - a.xz()];
+            let area = ab.perp_dot(ac);
+            if area.abs() < 1e-6 {
+                return None;
+            }
+            let [v, w] = [ap.perp_dot(ac) / area, ab.perp_dot(ap) / area];
+            let inside = v >= -1e-4 && w >= -1e-4 && v + w <= 1.0 + 1e-4;
+            inside.then(|| a.y + (b.y - a.y) * v + (c.y - a.y) * w)
+        });
+        faces.max_by(f32::total_cmp)
+    }
+
+    /// The four-sided roofs used to be turned by 45° over towers, sheds, wells and gates, so that
+    /// the corners of the walls stood bare and the roof hung out over the middle of each side.
+    #[test]
+    fn a_roof_of_four_sides_stands_square_over_its_walls() {
+        let store = Vec2::new(29.0 - STORE_END, 3.5);
+        for (half, rise, walls) in [
+            (SHED_EAVES, SHED_RISE, Vec2::new(12.0, 13.5)),
+            (TOWER_EAVES, TOWER_RISE, Vec2::splat(6.0)),
+            (store + Vec2::splat(STORE_OVERHANG), 3.2, store),
+        ] {
+            let mut roof = MeshData::default();
+            add_hip_roof(&mut roof, Vec3::ZERO, half, rise, 7.0);
+            let corners = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+            for corner in corners.map(Vec2::from_array) {
+                assert!(top_at(&roof, corner * walls).is_some(), "{half} {corner}");
+                assert!(top_at(&roof, corner * half * 1.01).is_none(), "{half}");
+            }
+            assert!((top_at(&roof, Vec2::ZERO).unwrap() - rise).abs() < 0.001);
+            for t in roof.indices.chunks_exact(3) {
+                let [a, b, c] =
+                    [t[0], t[1], t[2]].map(|i| Vec3::from_array(roof.positions[i as usize]));
+                let normal = Vec3::from_array(roof.normals[t[0] as usize]);
+                assert!(
+                    (b - a).cross(c - a).dot(normal) > 0.0,
+                    "{half} is inside out or has an empty triangle"
+                );
+                let outward = (a + b + c) / 3.0 - Vec3::Y * rise * 0.3;
+                assert!(outward.dot(normal) > 0.0, "{half} is lit from inside");
+            }
+        }
+
+        // The shared roof, at the scale that puts its eaves 1 m out.
+        let square = |mesh: &Mesh| {
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+            let mut eaves = points.as_float3().unwrap().iter().filter(|p| p[1] < 0.0);
+            eaves.all(|p| {
+                [p[0], p[2]]
+                    .map(|v| v.abs() * SQRT_2 - 1.0)
+                    .iter()
+                    .all(|v| v.abs() < 1e-4)
+            })
+        };
+        assert!(square(&pyramid_mesh()));
+        // Control: the cone of four sides that it replaces.
+        assert!(!square(&Cone::new(1.0, 1.0).mesh().resolution(4).build()));
+    }
+
+    /// The narrow gap between two beams that run along the same wall, if there is one.
+    fn slit(mut beams: Vec<[f32; 2]>) -> Option<f32> {
+        beams.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let mut top = f32::NEG_INFINITY;
+        beams.into_iter().find_map(|[low, high]| {
+            let gap = low - top;
+            top = top.max(high);
+            (0.001..0.1).contains(&gap).then_some(gap)
+        })
+    }
+
+    /// A beam that comes up through the tiles is a black line on the roof, and the plaster between
+    /// two beams that nearly meet is a line of dots from the street.
+    #[test]
+    fn no_timber_comes_up_through_a_roof_or_leaves_a_slit_below_it() {
+        let mut houses = 0;
+        for house in &plan::load().buildings {
+            if wall_kind(&house.material) != WallKind::HalfTimber {
+                continue;
+            }
+            houses += 1;
+            let (base_y, eave_y) = building_verticals(house);
+            let blind = vec![Vec::new(); house.polygon.len()];
+            let mut walls = BTreeMap::new();
+            let [mut frames, mut timber, mut roof, mut gables] =
+                [(); 4].map(|_| MeshData::default());
+            let polygon = match jetty_bands(house, base_y, eave_y) {
+                Some(bands) => {
+                    add_jettied_walls(
+                        &mut walls,
+                        &mut frames,
+                        &mut timber,
+                        stable_hash(&house.id),
+                        &bands,
+                        [1.0; 3],
+                        base_y,
+                        &blind,
+                    );
+                    bands.last().unwrap().polygon.clone()
+                }
+                None => {
+                    add_building_walls(
+                        &mut walls,
+                        &mut timber,
+                        house,
+                        WallKind::HalfTimber,
+                        base_y,
+                        eave_y,
+                        0.65,
+                        [1.0; 3],
+                        &blind,
+                    );
+                    house.polygon.clone()
+                }
+            };
+            add_building_roof(&mut roof, &mut gables, &polygon, eave_y);
+            let over = |point: Vec3| top_at(&roof, point.xz()).map(|tiles| point.y - tiles);
+            for point in timber.positions.iter().chain(&frames.positions) {
+                let over = over(Vec3::from_array(*point));
+                assert!(over.is_none_or(|over| over < 0.0), "{}: {over:?}", house.id);
+            }
+            let mut through = false;
+            for edge in 0..4 {
+                let [a, b] = [polygon[edge], polygon[(edge + 1) % 4]].map(Vec2::from_array);
+                let way = (b - a).normalize();
+                let outward = -way.perp() * plan::signed_area(&polygon).signum();
+                // The fronts of the beams that run along the wall, and what lies on the plate.
+                let (mut beams, mut covered) = (Vec::new(), false);
+                for mesh in [&timber, &frames] {
+                    for t in mesh.indices.chunks_exact(3) {
+                        let points = [t[0], t[1], t[2]]
+                            .map(|i| Vec3::from_array(mesh.positions[i as usize]));
+                        let normal = Vec3::from_array(mesh.normals[t[0] as usize]);
+                        let range = |of: &dyn Fn(Vec3) -> f32| {
+                            points
+                                .map(of)
+                                .into_iter()
+                                .fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], v| {
+                                    [low.min(v), high.max(v)]
+                                })
+                        };
+                        let along = range(&|p| (p.xz() - a).dot(way));
+                        let out = range(&|p| (p.xz() - a).dot(outward));
+                        let y = range(&|p| p.y);
+                        if along[1] - along[0] < a.distance(b) * 0.5
+                            || !(-0.01..0.2).contains(&out[0])
+                        {
+                            continue;
+                        }
+                        let facing = normal.xz().dot(outward);
+                        if facing > 0.99 {
+                            beams.push(y);
+                        }
+                        // From the front of the plate to the wall, up to the edge of the tiles.
+                        covered |= (0.5..0.9).contains(&facing)
+                            && normal.y > 0.5
+                            && out[0].abs() < 0.001
+                            && (0.0..0.0002).contains(&(eave_y - y[1]))
+                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001);
+                    }
+                }
+                assert!(!beams.is_empty(), "{}", house.id);
+                assert_eq!(slit(beams), None, "{}", house.id);
+                assert!(covered, "{}: plaster shows over the plate", house.id);
+                // Control: the front of the wall plate where it used to end, 2.5 cm below the
+                // eaves.
+                let front = (a + b) * 0.5 + outward * 0.13;
+                let plate = over(Vec3::new(front.x, eave_y - 0.025, front.y));
+                through |= plate.is_some_and(|over| over > 0.0);
+            }
+            assert!(through, "{}", house.id);
+        }
+        assert!(houses > 500, "{houses}");
+        // Control: a storey line right below the plate, as a house of three storeys had it.
+        assert!(slit(vec![[9.62, 9.77], [9.44, 9.59]]).is_some());
+    }
+
+    /// One picture covers 7 m of a wall, a gable or a roof, whatever the size of it.
+    #[test]
+    fn no_stone_or_slate_is_pulled_out() {
+        let off = |mesh: &MeshData| {
+            let edges = mesh.indices.chunks_exact(3);
+            let edges = edges.flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]);
+            let off = edges.map(|edge| {
+                let [a, b] = edge.map(|i| Vec3::from_array(mesh.positions[i as usize]));
+                let [u, v] = edge.map(|i| Vec2::from_array(mesh.uvs[i as usize]));
+                (a.distance(b) - u.distance(v) * 7.0).abs()
+            });
+            off.fold(0.0, f32::max)
+        };
+        let [mut store, mut slates] = [(); 2].map(|_| MeshData::default());
+        add_oriented_box(&mut store, Vec3::ZERO, Vec3::new(29.0, 3.5, 3.5), Vec2::X);
+        add_hip_roof(&mut slates, Vec3::ZERO, Vec2::new(28.65, 3.85), 3.2, 7.0);
+        assert!(off(&store) < 0.01 && off(&slates) < 0.01);
+        // The lower edge of a tile is at the higher V of its picture.
+        let upright = |mesh: &MeshData| {
+            let edges = mesh.indices.chunks_exact(3);
+            let mut edges = edges.flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]);
+            edges.all(|edge| {
+                let [a, b] = edge.map(|i| mesh.positions[i as usize][1]);
+                let [u, v] = edge.map(|i| mesh.uvs[i as usize][1]);
+                (a - b).abs() < 0.01 || (a > b) == (u < v)
+            })
+        };
+        assert!(upright(&slates));
+        for house in &plan::load().buildings {
+            let [mut roof, mut gables] = [(); 2].map(|_| MeshData::default());
+            add_building_roof(&mut roof, &mut gables, &house.polygon, 6.75);
+            assert!(off(&gables) < 0.01, "{}", house.id);
+            assert!(upright(&roof), "{}: the tiles lie upside down", house.id);
+        }
+        // Control: one picture over a whole gable, as they used to have.
+        let mut gable = MeshData::default();
+        gable.triangle(
+            [Vec3::ZERO, Vec3::X * 9.0, Vec3::new(4.5, 3.5, 0.0)],
+            [Vec2::ZERO, Vec2::X, Vec2::new(0.5, 3.5 / 4.0)],
+            false,
+        );
+        assert!(off(&gable) > 1.0);
     }
 
     /// A firewood rick is three courses high by two deep, so its six logs stand

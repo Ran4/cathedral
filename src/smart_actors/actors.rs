@@ -17,7 +17,8 @@ use crate::{controller::PlayerCamera, fonts::CathedralFonts, ground::Land};
 use super::body::averted_gaze::{LANTHORN, Visitors, clear_lanthorn_at};
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
-use super::targeting::ActorTarget;
+use super::name_sight::{Between, NameSight};
+use super::targeting::{ActorFocus, ActorTarget};
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
 
 pub(super) const NAME_ANCHOR_Y: f32 = 0.9;
@@ -67,7 +68,7 @@ pub struct NpcMotion {
 pub struct SpeechAnchor(pub ActorId);
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NameAnchor(ActorId);
+pub(crate) struct NameAnchor(pub(super) ActorId);
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorNameLabel(pub(super) ActorId);
@@ -587,10 +588,17 @@ fn spawn_actor(
     ));
 }
 
-/// Projects actor name anchors to screen space, producing billboarded labels.
+/// Projects actor name anchors to screen space, producing billboarded labels. Only who
+/// the player sees or has just talked with has one.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn position_actor_name_labels(
+    time: Option<Res<Time>>,
     mirror: Res<WorldMirror>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
+    reflex: Option<Res<super::body::ReflexState>>,
+    focus: Option<Res<ActorFocus>>,
+    between: Between,
+    mut sight: Local<NameSight>,
     land: Land,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
@@ -650,10 +658,34 @@ pub(crate) fn position_actor_name_labels(
     nearest.sort_unstable_by(|left, right| {
         left.3.total_cmp(&right.3).then_with(|| left.0.cmp(right.0))
     });
-    nearest.truncate(MAX_VISIBLE_NAME_LABELS);
-    let visible: HashMap<&ActorId, (Vec3, bool)> = nearest
+    // The walls are asked before the cap too, for the same reason. A test without a clock
+    // has no fading.
+    let (now, seconds) = time.map_or((0.0, f32::INFINITY), |time| {
+        (time.elapsed_secs_f64(), time.delta_secs())
+    });
+    let people: Vec<(&ActorId, Vec3)> = nearest
         .iter()
-        .map(|(actor_id, position, stranger, _)| (*actor_id, (*position, *stranger)))
+        .map(|&(actor_id, position, ..)| (actor_id, position))
+        .collect();
+    let shown = sight.look(
+        &people,
+        seconds,
+        |name| between.hides(camera_position, name),
+        |id, already| {
+            let focus = focus.as_ref().and_then(|focus| focus.actor.as_ref());
+            let focus = focus.is_some_and(|actor| actor.actor_id == *id);
+            let reflex = reflex.as_ref();
+            reflex.is_some_and(|reflex| reflex.talks_with_player(id, focus, already, now))
+        },
+    );
+    let visible: HashMap<&ActorId, (Vec3, bool, f32)> = nearest
+        .iter()
+        .zip(shown)
+        .filter(|(_, shown)| *shown > 0.0)
+        .take(MAX_VISIBLE_NAME_LABELS)
+        .map(|((actor_id, position, stranger, _), shown)| {
+            (*actor_id, (*position, *stranger, shown))
+        })
         .collect();
 
     for (
@@ -668,7 +700,7 @@ pub(crate) fn position_actor_name_labels(
         // Every write below is compare-guarded: ~500 resident labels are
         // hidden on any given frame, and re-flagging their UI components
         // would keep taffy busy for nothing.
-        let Some((world_position, stranger)) = visible.get(&label.0).copied() else {
+        let Some((world_position, stranger, shown)) = visible.get(&label.0).copied() else {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
@@ -688,11 +720,12 @@ pub(crate) fn position_actor_name_labels(
             node.left = left;
             node.top = top;
         }
-        let opacity = if stranger {
+        let near = if stranger {
             stranger_name_label_opacity(camera_position.distance(world_position))
         } else {
             1.0
         };
+        let opacity = near * shown;
         let color = Color::linear_rgba(1.0, 1.0, 1.0, opacity);
         if text_color.0 != color {
             text_color.0 = color;
@@ -717,13 +750,19 @@ pub(crate) fn position_actor_name_labels(
 }
 
 /// Shows an animated ellipsis above the actor whose LLM request is in flight.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn update_thinking_indicators(
     time: Res<Time>,
     runtime: Res<SmartActorRuntime>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
-    mut indicators: Query<(&ThinkingIndicator, &mut Text, &mut Node, &mut Visibility)>,
+    between: Between,
+    names: Query<(&ActorNameLabel, &Visibility), Without<ThinkingIndicator>>,
+    mut indicators: Query<
+        (&ThinkingIndicator, &mut Text, &mut Node, &mut Visibility),
+        Without<ActorNameLabel>,
+    >,
 ) {
     let Ok((camera, camera_transform)) = cameras.single() else {
         for (_, _, _, mut visibility) in &mut indicators {
@@ -743,6 +782,13 @@ pub(crate) fn update_thinking_indicators(
             .iter()
             .find(|(anchor, _)| &anchor.0 == actor_id)
             .map(|(_, transform)| transform.translation())
+            // Behind a wall the dots stay only by a name that does.
+            .filter(|&at| {
+                !between.hides(camera_transform.translation(), at)
+                    || names.iter().any(|(name, visibility)| {
+                        name.0 == *actor_id && *visibility != Visibility::Hidden
+                    })
+            })
     });
     let dots = thinking_dots(time.elapsed_secs());
 

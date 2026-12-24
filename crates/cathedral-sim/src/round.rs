@@ -42,6 +42,7 @@ pub mod procession;
 pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
+pub mod standing;
 mod waiting;
 
 use crate::{
@@ -975,8 +976,8 @@ struct Townsperson {
     phase: Phase,
     /// The destination of the current [`Phase::Travelling`] walk, so a mid-walk
     /// re-decision can tell a genuinely new destination from the journey already
-    /// under way (the routed path ends at a snapped nav node, not the target,
-    /// so the path itself cannot be compared).
+    /// under way (the routed path ends at a snapped nav node or on a place of
+    /// their own, not at the target, so the path itself cannot be compared).
     travel_target: Option<Vec3>,
     /// Whether the current walk serves the character's `go_to` intent (M5), so
     /// a `stop {}` — or the intent ending any other way — halts exactly this
@@ -8471,6 +8472,8 @@ fn choose_weather_shelter(
         {
             continue;
         }
+        let kept = round.keeps_dry(world, &shelter.id);
+        let hers = kept && id.as_str() == pie_basket::IDONEA;
         let refined = world.shelters.waiting_ground(index).is_some();
         if refined {
             // A full list of claims is enough to decline without routing.
@@ -8502,7 +8505,8 @@ fn choose_weather_shelter(
                             .is_none_or(|actor| !shelter.contains(actor.position_m()))
                 })
                 .count();
-            if occupants_here + occupants_en_route >= shelter.capacity {
+            let taken = occupants_here + occupants_en_route + usize::from(kept);
+            if !hers && taken >= shelter.capacity {
                 continue;
             }
         }
@@ -8520,7 +8524,11 @@ fn choose_weather_shelter(
         let Some(target) = target else {
             continue;
         };
-        let score = route.length_m + hash01("weather_shelter_choice", id, index as u64) * 2.0;
+        let score = if hers {
+            0.0
+        } else {
+            route.length_m + hash01("weather_shelter_choice", id, index as u64) * 2.0
+        };
         let intent = WeatherShelterIntent {
             shelter: index,
             target,
@@ -9072,6 +9080,14 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(post), None)
             };
         }
+        // The watch of a station and the congregation stay on a place of their own.
+        if let Some(place) = round.fixed_place(world, nav, id, leg.at) {
+            return if position.distance(place) <= standing::AT_PLACE_M {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(leg.at), None)
+            };
+        }
         let radius = if leg.is_home {
             HOME_ARRIVE_RADIUS_M
         } else if person.leash_m <= 0.0
@@ -9119,9 +9135,9 @@ fn decide_with_clock(
 
     // Rung 10½ — the leash is a leash (M3). Every *aim* below is already inside
     // it (`clamp_to_leash`, and `wander_target` draws inside it), but the
-    // *walking* leaks: [`route_path`] snaps both endpoints to the nearest nav
+    // *walking* leaked: [`route_path`] snaps both endpoints to the nearest nav
     // node, and M1 stands the crowd up to 12 m off the graph, so a target 8 m
-    // away can route out of the lane and back — and a `Wander`/`Stay` never
+    // away could route out of the lane and back — and a `Wander`/`Stay` never
     // diverts a walk already under way. Measured before this rung at
     // `--extra-ambient 400`: the median legless generated citizen ended the day
     // 6.7 m from where they were stood, but p90 was 61 m and the worst 122 m,
@@ -9129,13 +9145,8 @@ fn decide_with_clock(
     // M3 **bounds** the leak rather than leaving it: one distance check per
     // poll, and anybody who has drifted off their patch walks back onto it.
     //
-    // Bounded, not fixed. The snapping itself is untouched — the honest repair
-    // is for a wander to walk to its own target rather than to the nearest node
-    // of it, and the only tool for that ([`route_path_to_point`]) appends an
-    // unvalidated final stride that would put a body through a wall corner
-    // across a 40 m leash. That is a navigation change with its own risks and
-    // its own verification, and it does not belong inside a milestone about how
-    // far people stand from their post.
+    // A wander about a post goes to its own target since then
+    // ([`Round::stands_apart`]). For a citizen with no legs it still snaps.
     //
     // Deliberately narrowed to citizens with **no legs at all** — the cohort the
     // leak was measured on. A generated tradesman is already recalled by rung 9
@@ -9145,10 +9156,9 @@ fn decide_with_clock(
     // is for.
     //
     // The walk back always exists, which is why this cannot pin anybody where
-    // it found them: a drifter is standing on a nav node (route endpoints are
-    // nodes), and M1 stands every base within 12 m of *its* node, so a body
-    // more than 15 m — the narrowest leash — from base is never on base's own
-    // nearest node, and [`route_path`] therefore returns a real path.
+    // it found them: it ends on the node nearest base, M1 stands every base within
+    // 12 m of *its* node, and so nobody who is more than 15 m — the narrowest
+    // leash — from base stands on that node already.
     if generated && person.legs.is_empty() && position.distance(person.base) > person.leash_m {
         return (Decision::Travel(person.base), None);
     }
@@ -9163,7 +9173,16 @@ fn decide_with_clock(
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
     let local = |target| space.filter(|s| s.near(position) || s.near(target));
-    let allowed = |target| local(target).is_none_or(|s| s.allows(nav, position, target));
+    let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
+    let allowed = |target| {
+        let open = |space: hangman::Space| space.allows(nav, position, target);
+        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
+    };
+    // Whoever goes to the very point stays near enough not to be called back at once.
+    let reach = match apart {
+        true => person.leash_m.min(ROUND_ARRIVE_RADIUS_M - 0.1),
+        false => person.leash_m,
+    };
     let wander = |target| {
         if local(target).is_some() {
             Decision::LocalWander(target)
@@ -9174,7 +9193,7 @@ fn decide_with_clock(
 
     // Rung 11 — the social pull: drift toward a known, settled neighbour.
     if let Some(friend) = nearest_known_settled(world, id, position) {
-        let toward = drift_target(anchor, position, friend, person.leash_m);
+        let toward = drift_target(anchor, position, friend, reach);
         if nav.is_walkable(toward.x, toward.z) && allowed(toward) {
             return (wander(toward), None);
         }
@@ -9187,8 +9206,7 @@ fn decide_with_clock(
         WANDER_ATTEMPTS
     };
     if hash01("round_wander_gate", id, epoch) < 0.35
-        && let Some(target) =
-            wander_target(nav, id, epoch, anchor, person.leash_m, attempts, allowed)
+        && let Some(target) = wander_target(nav, id, epoch, anchor, reach, attempts, allowed)
     {
         return (wander(target), None);
     }
@@ -9324,7 +9342,10 @@ fn apply_decision(
             {
                 route_path_to_point(nav, id, position, target)
             } else {
-                route_path(nav, id, position, target)
+                round
+                    .own_place(world, nav, id, target)
+                    .and_then(|place| route_path_to_point(nav, id, position, place))
+                    .or_else(|| route_path(nav, id, position, target))
             };
             if let Some(path) = path {
                 set_route(world, id, path);
@@ -9419,6 +9440,11 @@ fn apply_decision(
             let local = matches!(decision, Decision::LocalWander(_));
             let path = if local {
                 (!planar_close(position, target)).then(|| vec![target])
+            } else if round.wanders_apart(nav, id, target) {
+                let there = planar_close(position, target);
+                (!there)
+                    .then(|| route_path_to_point(nav, id, position, target))
+                    .flatten()
             } else {
                 route_path(nav, id, position, target)
             };

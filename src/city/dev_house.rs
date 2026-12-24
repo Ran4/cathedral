@@ -443,6 +443,11 @@ pub(super) fn build_dev_house(
     let ridge_rise = 1.5_f32;
     let pitch = ridge_rise.atan2(half_depth);
     for side in [-1.0_f32, 1.0] {
+        let turn = if side < 0.0 {
+            std::f32::consts::PI
+        } else {
+            0.0
+        };
         spawn_mesh_named(
             commands,
             &meshes.cube,
@@ -452,7 +457,7 @@ pub(super) fn build_dev_house(
                 hi.y + 0.25 + ridge_rise * 0.5,
                 (lo.z + hi.z) * 0.5 + side * half_depth * 0.5,
             )
-            .with_rotation(Quat::from_rotation_x(pitch * side))
+            .with_rotation(Quat::from_rotation_x(pitch * side) * Quat::from_rotation_y(turn))
             .with_scale(Vec3::new(
                 hi.x - lo.x + WALL_M + 0.4,
                 0.2,

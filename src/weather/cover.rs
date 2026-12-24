@@ -10,7 +10,10 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::{
-    city::tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
+    city::{
+        CutMarginProfile, cut_margin,
+        tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
+    },
     ground::{City, Ground},
 };
 
@@ -19,9 +22,7 @@ const MIN_X: f32 = -620.0;
 const MIN_Z: f32 = -700.0;
 const MAX_X: f32 = 550.0;
 const MAX_Z: f32 = 520.0;
-/// Where the rain ends in the level city.
-const GROUND_Y: f32 = 0.72;
-/// The paving of the terraced city over its ground. The rain ends on it.
+/// The paving over the ground. The rain ends on it.
 const PAVING_M: f32 = 0.024;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -55,8 +56,8 @@ pub struct CoverSample {
 impl Default for CoverSample {
     fn default() -> Self {
         Self {
-            impact_y: GROUND_Y,
-            ground_y: GROUND_Y,
+            impact_y: PAVING_M,
+            ground_y: PAVING_M,
             material: CoverMaterial::Open,
             sheltered_listener: false,
             puddle_surface: false,
@@ -72,8 +73,9 @@ pub struct PrecipitationOcclusionMap {
     /// drop, since two metres can hold both streets of a terrace wall.
     cells: Vec<CoverSample>,
     ground: Ground,
-    /// How far over the ground the rain ends.
-    paving_m: f32,
+    /// The raised margin of the Cut in the level city. The streets of the terraces have
+    /// theirs in `ground`.
+    margin: CutMarginProfile,
 }
 
 /// The rain of the level city.
@@ -134,9 +136,9 @@ impl PrecipitationOcclusionMap {
             height,
             cells: vec![CoverSample::default(); width * height],
             ground,
-            paving_m: match city {
-                City::Level => GROUND_Y,
-                City::Terraces => PAVING_M,
+            margin: match city {
+                City::Level => cut_margin(),
+                City::Terraces => CutMarginProfile::default(),
             },
         };
         let plan: Plan =
@@ -313,8 +315,8 @@ impl PrecipitationOcclusionMap {
             return CoverSample::default();
         };
         let mut sample = self.cells[index];
-        let street = self.ground.y(Vec2::new(x, z));
-        sample.ground_y = street + self.paving_m;
+        let street = self.ground.y(Vec2::new(x, z)) + self.margin.ground_lift(x, z);
+        sample.ground_y = street + PAVING_M;
         if sample.material == CoverMaterial::Open {
             sample.impact_y = sample.ground_y;
         }
@@ -554,14 +556,15 @@ mod tests {
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
     }
 
-    /// The same roofs, squares and open streets at both heights. In the level city
-    /// the rain ends where it always did.
+    /// The same roofs, squares and open streets at both heights. In both the rain ends on
+    /// the paving, and in the level city on the raised flags of the Cut as well.
     #[test]
-    fn the_rain_goes_up_with_the_terraces_and_stays_in_the_level_city() {
+    fn the_rain_ends_on_the_streets_of_both_cities() {
         let ground = Ground::of(City::Terraces);
+        let margin = cut_margin();
         let level = PrecipitationOcclusionMap::of(City::Level, Ground::of(City::Level));
         let terraces = PrecipitationOcclusionMap::of(City::Terraces, ground.clone());
-        let (mut roofs, mut sunk, mut open) = (0, 0, 0);
+        let (mut roofs, mut sunk, mut open, mut flags) = (0, 0, 0, 0);
         let mut lowest = f32::INFINITY;
         for row in (0..level.height).step_by(3) {
             for col in (0..level.width).step_by(3) {
@@ -569,7 +572,9 @@ mod tests {
                 let z = MIN_Z + (row as f32 + 0.6) * CELL_M;
                 let street = ground.y(Vec2::new(x, z));
                 let [low, high] = [&level, &terraces].map(|map| map.sample(x, z));
-                assert_eq!(low.ground_y, GROUND_Y);
+                let kerb = margin.ground_lift(x, z);
+                flags += usize::from(kerb > 0.2);
+                assert_eq!(low.ground_y, kerb + PAVING_M);
                 assert_eq!(high.ground_y, street + PAVING_M);
                 assert_eq!(high.material, low.material, "{x}, {z}");
                 assert_eq!(high.sheltered_listener, low.sheltered_listener);
@@ -583,13 +588,16 @@ mod tests {
                     lowest = lowest.min(high.impact_y - street);
                 } else {
                     open += 1;
-                    assert_eq!(low.impact_y, GROUND_Y);
+                    assert_eq!(low.impact_y, low.ground_y);
                     assert_eq!(high.impact_y, high.ground_y);
                 }
             }
         }
-        eprintln!("KAJ_RAIN roofs={roofs} sunk={sunk} open={open} lowest={lowest:.2}");
+        eprintln!(
+            "KAJ_RAIN roofs={roofs} sunk={sunk} open={open} flags={flags} lowest={lowest:.2}"
+        );
         assert!(lowest > 2.5, "a roof {lowest} m over the street");
+        assert!(flags > 20, "only {flags} places on the margin of the Cut");
         // The roofs of the level city are below half of these streets.
         assert!(open > 10_000 && roofs > 4_000 && sunk * 5 > roofs * 2);
 

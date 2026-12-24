@@ -1,5 +1,43 @@
 use super::*;
 use cathedral_sim::terrain::walls;
+use std::{f64::consts::PI, time::Instant};
+
+/// The finer table finds the very triangle that the surface does, or none where it has none.
+#[test]
+fn the_street_is_found_by_the_metre_as_by_the_surface() {
+    let town = View::town(Profile::City, false);
+    let land = town.land();
+    let steps = |lo: f32, hi: f32| (0..((hi - lo + 20.) / 1.7) as i32).map(move |i| (i, lo - 10.));
+    let xs = steps(GROUND_MIN_X, GROUND_MAX_X);
+    let points = xs.flat_map(|(i, x)| {
+        let zs = steps(GROUND_MIN_Z, GROUND_MAX_Z);
+        zs.map(move |(j, z)| [x + i as f32 * 1.7, z + j as f32 * 1.7].map(f64::from))
+    });
+    let points: Vec<Point> = points.collect();
+
+    let start = Instant::now();
+    let was = points
+        .iter()
+        .map(|&p| Some(land.surface.point_on(ROAD, p)?.triangle));
+    let was: Vec<Option<u32>> = was.collect();
+    let (was_took, start) = (start.elapsed(), Instant::now());
+    let now = points.iter().map(|&p| {
+        let mut near = land.metres.at(p).iter().copied();
+        near.find(|&id| land.surface.hit_on(id, p).is_some())
+    });
+    let now: Vec<Option<u32>> = now.collect();
+    let now_took = start.elapsed();
+
+    let found = was.iter().flatten().count();
+    let most = land.metres.first.windows(2).map(|w| w[1] - w[0]).max();
+    println!(
+        "M2_METRES points={} found={found} was={was_took:?} now={now_took:?} ids={} most={most:?}",
+        points.len(),
+        land.metres.ids.len()
+    );
+    assert!(found > 50_000 && found < points.len(), "{found}");
+    assert_eq!(was, now);
+}
 
 #[test]
 fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
@@ -117,6 +155,174 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     // The heights do not change the plan. What is gone is under the walls and the stairs.
     let left = plans[1] / plans[0];
     assert!((0.95..0.99).contains(&left), "{plans:?}");
+}
+
+/// Is there stone at a place of the plan? Right on the joint of two triangles there is, but
+/// not beyond their corners.
+fn paved(layer: &MeshData, p: Point) -> bool {
+    const EDGE: f64 = 0.0001;
+    triangles(layer).into_iter().any(|[a, b, c]| {
+        let near = (0..2).all(|k| {
+            let [low, high] = [a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k])];
+            low - EDGE < p[k] && p[k] < high + EDGE
+        });
+        let sides = [turn([a, b, p]), turn([b, c, p]), turn([c, a, p])];
+        near && (sides.iter().all(|s| *s > -EDGE) || sides.iter().all(|s| *s < EDGE))
+    })
+}
+
+/// Nobody sees in under the edge of the paving, and no street or court of the level city
+/// goes on where a terrace wall has cut it off.
+#[test]
+fn the_edge_of_the_paving_goes_down_into_the_soil() {
+    let town = View::town(Profile::City, false);
+    let city = plan::load();
+    let [mut cobbles, mut cut, mut flags, mut yards] = std::array::from_fn(|_| MeshData::default());
+    for road in &city.roads {
+        let layer = match road.tier.as_str() {
+            "cut" => &mut cut,
+            _ => &mut cobbles,
+        };
+        city::add_road_ribbon(layer, road, 0.024);
+    }
+    let court = city.sites.iter().find(|site| site.id == "seraph_court");
+    city::add_polygon_surface(&mut flags, &court.unwrap().polygon, 0.012, 4.);
+    // Where Cinder Row, Needle, West Approach and the court of the Seraph go on, and where
+    // they did.
+    let streets = [
+        ("Cinder Row", [-83.8, 171.4], [-55., 197.6]),
+        ("Needle", [-96.87, 181.66], [-70., 204.3]),
+        ("West Approach", [-3.9, 190.], [0.7, 155.2]),
+    ];
+    let court = ("the court of the Seraph", [70.5, 191.5], [70., 200.]);
+    let places = |cobbles: &MeshData, flags: &MeshData| {
+        let streets = streets.map(|place| (place, cobbles)).into_iter();
+        let all = streets.chain([(court, flags)]);
+        all.map(|((name, stays, goes), layer)| (name, paved(layer, stays), paved(layer, goes)))
+            .collect::<Vec<_>>()
+    };
+    let before = places(&cobbles, &flags);
+    assert!(before.iter().all(|(_, _, goes)| *goes), "{before:?}");
+    town.trim_roads(&mut cobbles, &mut cut);
+    town.lay_sites(&mut flags, &mut yards);
+    let after = places(&cobbles, &flags);
+    eprintln!("M2_PAVED (place, still there, still where it led nowhere): {after:?}");
+    assert!(
+        after.iter().all(|(_, stays, goes)| *stays && !goes),
+        "{after:?}"
+    );
+
+    let soil = town.soil(-0.035, 9.);
+    let soil = highest(&soil);
+    let (mut feet, mut proud) = (0, 0);
+    for p in cobbles.positions.iter().copied().map(Vec3::from_array) {
+        // On the bank of the Cut the cobbles themselves lie nearer to the soil.
+        let over = p.y - soil(p.xz());
+        if over < 0.05 && (p.x - CUT_CENTRE_X).abs() > 14. {
+            feet += 1;
+            proud += usize::from(over > 0.);
+        }
+    }
+    eprintln!(
+        "M2_HEM triangles={} feet={feet} proud={proud}",
+        cobbles.indices.len() / 3
+    );
+    // Only where the ground falls by a third right there.
+    assert!(feet > 5_000 && proud * 50 < feet, "{proud} of {feet}");
+}
+
+/// The same in the level city, which has no view.
+#[test]
+fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
+    const SOIL_M: f32 = -0.035;
+    let feet = |data: &MeshData| {
+        let feet = data.positions.iter().filter(|p| p[1] < SOIL_M);
+        feet.copied().collect::<Vec<_>>()
+    };
+    let mut court = MeshData::default();
+    let ring = [[0., 0.], [4., 0.], [4., 3.], [0., 3.]];
+    city::add_polygon_surface(&mut court, &ring, 0.012, 4.);
+    hem_level(&mut court);
+    // Two triangles, two more along each of the four sides, a hand out from it, and one in
+    // every corner between them.
+    assert_eq!(court.indices.len(), 3 * (2 + 4 * 2 + 4));
+    let out = |x: f32, z: f32| (x - x.clamp(0., 4.)).abs().max((z - z.clamp(0., 3.)).abs());
+    let around = feet(&court);
+    assert_eq!(around.len(), 4 * 3 + 4 * 2);
+    assert!(
+        around
+            .iter()
+            .all(|&[x, _, z]| (out(x, z) - 0.1).abs() < 1e-5)
+    );
+
+    // All round the end of a street, which has twelve corners, there is no crack.
+    let mut end = MeshData::default();
+    let (middle, radius) = (Vec2::new(10., 20.), 3.);
+    city::add_disc_surface(&mut end, middle, radius, 0.024, 12);
+    let bare = |end: &MeshData| {
+        let ways = (0..360).map(|i| f64::from(i).to_radians());
+        let places = ways.map(|way| {
+            // So far out a side of twelve is, and a little farther.
+            let from_middle = way.rem_euclid(PI / 6.) - PI / 12.;
+            let side = f64::from(radius) * (PI / 12.).cos() / from_middle.cos();
+            let far = side + 0.05;
+            [
+                f64::from(middle.x) + way.cos() * far,
+                f64::from(middle.y) + way.sin() * far,
+            ]
+        });
+        places.filter(|&p| !paved(end, p)).count()
+    };
+    assert_eq!(bare(&end), 360);
+    hem_level(&mut end);
+    assert_eq!(bare(&end), 0);
+
+    let mut cobbles = MeshData::default();
+    for road in plan::load().roads.iter().filter(|road| road.tier != "cut") {
+        city::add_road_ribbon(&mut cobbles, road, 0.024);
+    }
+    let level = cobbles.indices.len();
+    assert!(feet(&cobbles).is_empty());
+    hem_level(&mut cobbles);
+    let added = (cobbles.indices.len() - level) / 3;
+    eprintln!("M2_LEVEL_HEM triangles={} added={added}", level / 3);
+    assert!(added > 2_000, "{added}");
+    // Three feet for the two triangles of a side, and two for that of a corner.
+    assert!(feet(&cobbles).len() > added, "{added}");
+}
+
+/// Whoever comes from the Gradine walks on stone up to the west doors, in both cities.
+#[test]
+fn the_paving_goes_on_to_the_front_of_the_church() {
+    let city = plan::load();
+    let square = city.sites.iter().find(|site| site.id == "gradine").unwrap();
+    let covers = |[x0, x1, z0, z1]: [f32; 4], [x, z]: [f32; 2]| {
+        (x0..x1).contains(&x) && (z0..z1).contains(&z)
+    };
+    // The doorstep of the church lies there. Its stone is part of the west front.
+    const STEP: [f32; 4] = [-43.0, 43.0, 81.0, 84.6];
+    let mut bare = 0;
+    for i in 0..200 {
+        for k in 0..60 {
+            let at = [-49.75 + 0.5 * i as f32, 81.1 + 0.5 * k as f32];
+            let stones = city::FORECOURT.into_iter().filter(|&rect| covers(rect, at));
+            let stones =
+                stones.count() + usize::from(city::point_in_polygon(at.into(), &square.polygon));
+            // Two at one height would tear each other apart in the picture.
+            assert!(stones < 2, "{stones} at {at:?}");
+            bare += usize::from(stones == 0 && !covers(STEP, at) && at[1] < 105.0);
+            let built = city
+                .buildings
+                .iter()
+                .find(|house| stones == 1 && city::point_in_polygon(at.into(), &house.polygon));
+            assert!(
+                built.is_none(),
+                "{:?} at {at:?}",
+                built.map(|house| &house.id)
+            );
+        }
+    }
+    assert_eq!(bare, 0);
 }
 
 /// The walls of the level city end at its ground, so there must be soil below

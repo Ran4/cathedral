@@ -1,3 +1,5 @@
+Status: 2026-12-23 · Staden som klättrar finns i develop som ett val. Den platta är förval. Husens och platsernas delar (M3–M10) återstår.
+
 The current game doesn't exactly look anything like the
 inspirational images at lore/inspiration_images - there's
 no verticality and there's not as many things and the game is mostly just "the same houses
@@ -18,3 +20,68 @@ The parts I really quite like are:
 
 Split this up into as many subfeatures as you want (you're probably going to want to use
 dozens of subagent at the same time).
+
+## Tillägg 2026-12-20 · Stadens terräng
+
+Användaren vill att själva staden stiger från låga kajer genom
+kvarter på olika nivåer till en högre katedral. Gator ska växla
+mellan uppgång och vila. Behåll i stort nuvarande XZ, gjorda insatser
+och Bellfoot som verifierad bas. Helheten får ta cirka 7–15 dagar.
+
+T1A och T1B jämför först mätbara förslag. Stäm av terrängen innan
+fler hus, Gradine, mark eller platser kopplas in. Pröva därefter en
+första sammanhängande spelbar sträcka i båda riktningarna och bygg
+vidare till hela staden med framkomliga, läsbara gator, invånare
+och fungerande äldre sparningar. Skilj mål, kandidater och godkänt
+utfall åt. Ingen bestämd höjd eller teknik är vald.
+
+## Var arbetet ligger
+
+2026-12-23: bygge 28 och katedralens utsida finns i develop. Bygge 29 slås ihop på grenen
+`vertical/t0-integration`: gångnätet bakat en sista gång, folk som står i varandra, murkrön och räcken.
+Efter 29 är nät och tabeller frysta. Sedan städas provkoden bort (bygge 30), och därefter blir den
+klättrande staden förval. Grenarna heter `vertical/*` och arbetskopiorna ligger i
+`~/tmp/cathedralbevy/vertikalitet`. Körläget, besluten och varje överlämning mellan sessionerna finns i
+`~/tmp/cathedralbevy/underlag/state/opus-orkester` (börja med `ORKESTRATOR.md`).
+
+## Vad det blev: staden som klättrar
+
+Starta den med `CATHEDRAL_CITY=terraces`, eller `city: "terraces"` i `config.ron`.
+
+**Lika i båda städerna:** stadsplanen, gatorna, husen och deras dörrar, invånarna, platserna
+och berättelsen. Gångnätet har samma nodnummer. En ändring i planen, husen eller kollisionen
+måste därför hålla i båda.
+
+**Annorlunda i den nya:**
+
+- Marken stiger från under en meter vid River Gate till 30 m vid katedralen.
+- Nivåerna hålls uppe av omkring 250 stödmurar, och omkring 80 trappor går mellan dem.
+  Vagnarna har egna vägar som är högst omkring 12 % branta.
+- Gångnätet är eget och bakas för sig (`scripts/terrain/README.md`). Folk går hälften så
+  långt som i den platta staden, för där har nätet luckor.
+- En stödmur stoppar händer, gripanden och varor mellan två personer, men inte prat och ljud.
+- Ett stånd på Wickmarket står sex meter åt sidan, för den stora trappan kommer ner där.
+- Den har egna sparningar, i `saves/terraces`.
+
+Simuleringen är platt i båda. Den räknar höjden över gatan, och spelet lyfter det som ritas
+(`src/ground.rs`).
+
+### Avviker från beställningen
+
+**Äldre sparningar fungerar bara i den platta staden.** Den nya nekar dem och säger varför:
+samma koordinat kan ligga på andra sidan av en mur där. Så länge staden byggs slutar också
+dess egna sparningar att gälla varje gång murar eller gator ändras.
+
+### Kända brister
+
+- Berättelsen är inte spelad från början till slut i den nya staden, och kväll och natt är
+  inte granskade i bild. Det görs innan den kan bli förval.
+- Spelets karta visar varken murar eller trappor.
+
+### Beslut
+
+- 2026-12-22: 30 m, med trappor och stödmurar i stället för jämn lutning. Vid jämn lutning
+  hade 147 hus behövt byggas om.
+- 2026-12-23: Den platta staden finns kvar som val.
+- 2026-12-23: Den platta stadens gångnät lagas inte nu. Det skulle göra användarens sparningar
+  oladdbara.

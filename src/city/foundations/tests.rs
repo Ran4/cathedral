@@ -8,6 +8,7 @@ use cathedral_sim::terrain::{Profile as GroundProfile, Terrain};
 use std::sync::LazyLock;
 
 mod addresses;
+mod bake;
 mod contacts;
 pub(in crate::city) mod delivered;
 mod landings;

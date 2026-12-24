@@ -2076,6 +2076,48 @@ mod tests {
         assert_eq!(assets.seed.characters.len(), in_seed + in_lore);
     }
 
+    /// `--city terraces` has the streets of the city that climbs. There is room on them
+    /// for a thousand generated citizens, and open ground near everybody's start.
+    #[test]
+    fn the_terraced_city_loads_by_its_name() {
+        let load = |city: &[&str]| {
+            let shared = ["cathedral-headless", "--extra-ambient", "1000"];
+            let args = Args::parse_from(shared.iter().chain(city));
+            let [assets, lore] = ["assets", "lore"].map(|name| Path::new("../..").join(name));
+            Assets::load(args.city, &assets, &lore, false, args.extra_ambient)
+                .expect("the shipped assets load")
+        };
+        let [level, city] = [load(&[]), load(&["--city", "terraces"])];
+        let streets = |assets: &Assets| assets.nav.clone().expect("the city has streets");
+        assert!(!streets(&level).is_terraced() && streets(&city).is_terraced());
+
+        let crowd = |assets: &Assets| {
+            let cast = assets.seed.characters.iter();
+            cast.filter(|c| c.lore.as_ref().is_some_and(|lore| lore.generated))
+                .count()
+        };
+        assert_eq!([crowd(&level), crowd(&city)], [1000; 2]);
+
+        let mut world = cathedral_sim::build_world(
+            &city.seed,
+            cathedral_sim::WorldConfig {
+                area_map: city.areas.clone(),
+                ..Default::default()
+            },
+        );
+        world.shelters = city.shelters.clone();
+        let clock = WorldClock::new(3600.0, Office::Dayspring, 2, 0.0);
+        let said =
+            cathedral_sim::round::Round::new().seed(&mut world, &streets(&city), 0.0, &clock);
+        let moved = |line: &&String| line.starts_with("[initial-surface]");
+        let moved: Vec<_> = said.iter().filter(moved).collect();
+        assert!(!moved.is_empty());
+        assert!(
+            !moved.iter().any(|line| line.contains("unresolved")),
+            "{moved:?}"
+        );
+    }
+
     #[test]
     fn corrected_authored_starts_are_clear_of_residents_and_keep_outward_lanthorn_work() {
         let assets = Assets::load(

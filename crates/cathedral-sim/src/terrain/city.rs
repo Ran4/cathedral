@@ -237,6 +237,7 @@ struct City {
     /// Two bits to a square.
     numbers: &'static [u8],
     /// Every line where the ground steps, a stair there or not.
+    #[cfg(test)]
     edges: Vec<Vec<Xz>>,
     boxes: Vec<Vec<Way>>,
 }
@@ -264,6 +265,7 @@ impl City {
             nets: nets.chunks_exact(NZ * 2).map(row).collect(),
             numbers,
             boxes: boxes(&edges),
+            #[cfg(test)]
             edges,
         }
     }

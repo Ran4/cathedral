@@ -197,6 +197,8 @@ Actions (each fires ~0.5 s after the previous):
   captures a body from every side without knowing which way it happens to be
   turned. The cast walks, so expect ~1 m of drift per action gap: shoot from
   4 m+ and skip the `sleep`. A handle matching nobody is logged and skipped.
+  The name over them is drawn only where the camera sees them past the walls and
+  the shut doors, or within some ten seconds of words between them and the player.
 - `frame @resident-moving`, `frame @resident-lingering`,
   `frame @resident-sheltered`, and `frame @resident-resting` select the nearest
   present resident in that authoritative state; `frame @last` follows the actor last framed. These use

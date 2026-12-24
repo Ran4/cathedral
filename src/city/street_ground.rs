@@ -360,6 +360,7 @@ impl StreetGround {
 
     /// The height of the street: the regional ground with the five levels, without
     /// the bank of the Cut and without any pad of the other owners.
+    #[cfg(test)]
     pub fn street_y(&self, terrain: impl Fn(Xz) -> Option<f64>, p: Xz) -> Option<f64> {
         let levels = self.levels.iter();
         let shifts = levels.map(|level| level.shift_between(&self.walls, p, &terrain));
@@ -414,16 +415,19 @@ impl StreetGround {
         &self.walls
     }
 
+    #[cfg(test)]
     pub fn margin(&self) -> &Margin {
         &self.margin
     }
 
+    #[cfg(test)]
     pub fn ramps(&self) -> &[CutRamp] {
         &self.ramps
     }
 
     /// Level ground under the monuments and wells. `build` makes a pad of each, with its
     /// `reach_m` as the blend, and weighs it together with the other pads.
+    #[cfg(test)]
     pub fn levels(&self) -> &[Platform; LEVELS.len()] {
         &self.levels
     }

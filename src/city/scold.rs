@@ -6,7 +6,7 @@ use super::{
 };
 use crate::soundscape::CivicBellState;
 use bevy::{prelude::*, transform::TransformSystems};
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[cfg(test)]
 mod tests;
@@ -301,9 +301,7 @@ fn lantern(
         commands,
         &shapes.pyramid,
         &materials.iron,
-        Transform::from_translation(wick + Vec3::Y * 0.54)
-            .with_rotation(Quat::from_rotation_y(FRAC_PI_4))
-            .with_scale(Vec3::new(0.46, 0.30, 0.46)),
+        Transform::from_translation(wick + Vec3::Y * 0.54).with_scale(Vec3::new(0.46, 0.30, 0.46)),
         "The Scold lantern hood",
     );
     commands.spawn((
