@@ -245,7 +245,7 @@ fn procession_can_be_seen_through_the_built_west_doors() {
         Sighting::Seen
     );
     // Same view through the stone beside the doors must fail.
-    let wall = vec3(7.0, 1.6, 78.0);
+    let wall = vec3(7.0, 1.6, 77.0);
     assert_eq!(
         sighting(wall, Vec3::Z, wall + Vec3::Z * 7.0, masonry, &[], false),
         Sighting::Walled

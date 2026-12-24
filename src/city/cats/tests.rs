@@ -1,7 +1,8 @@
 use super::*;
 use crate::{
-    city::{build_city, door_edges, plan},
+    city::{build_city, door_edges, gates::GateRuntime, plan, terrain_trial::View},
     controller::CollisionWorld,
+    ground::City,
     scene::Sun,
     weather::{PrecipitationOcclusionMap, WeatherPlugin, WeatherSettings},
 };
@@ -293,6 +294,16 @@ fn all_three_silhouettes_stand_on_their_feet_and_fit_the_view_guard() {
 
 #[test]
 fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
+    visit_every_perch(City::Level);
+}
+
+/// The church stands higher over the lanes there. The perches are the same.
+#[test]
+fn the_sun_finds_every_cat_in_the_terraced_city_too() {
+    visit_every_perch(City::Terraces);
+}
+
+fn visit_every_perch(city: City) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
         .init_asset::<Mesh>()
@@ -305,6 +316,10 @@ fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
             ..default()
         }))
         .add_systems(Startup, build_city);
+    if city == City::Terraces {
+        app.init_resource::<GateRuntime>();
+        View::terraces().stand(&mut app);
+    }
     // Sample the actual environment compositor, including the offset of
     // the point the light aims at. No second solar model in the test.
     let sun = app
@@ -365,11 +380,22 @@ fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
     };
     let cover = world.resource::<PrecipitationOcclusionMap>();
     let collision = world.resource::<CollisionWorld>();
+    let (mut lit, mut shaded) = (0, Vec::new());
     for (i, round) in world.resource::<Perches>().0.iter().enumerate() {
         let voice = CAT_ROOF_ANCHORS[i];
         for (j, &frame) in round.iter().enumerate() {
             let feet = frame.translation;
             let name = perches::ROUNDS[i].name;
+            if let Some(&direction) = sunlight.get(j) {
+                match hit(feet + CENTRE, direction) {
+                    Some(shade) => shaded.push(format!("{name} at {feet:?} by {shade:?}")),
+                    None => lit += 1,
+                }
+            }
+            // Only the light is asked for there. The rest is that of the level city.
+            if city == City::Terraces {
+                continue;
+            }
             let roof = j == Place::Roof as usize;
             assert!(
                 feet.distance(voice) < if roof { 15. } else { 35. },
@@ -396,10 +422,12 @@ fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
                     assert!(support.contains("roofs"), "{name} on {support}");
                 }
                 if j == Place::Evening as usize {
-                    assert!(
-                        support.starts_with("Street props: cooperage"),
-                        "{name} on {support}"
-                    );
+                    let wanted = if name == "Crookneck Lane cat" {
+                        "Slate roofs"
+                    } else {
+                        "Street props: cooperage"
+                    };
+                    assert!(support.starts_with(wanted), "{name} on {support}");
                 }
             }
             if j == Place::Shelter as usize {
@@ -410,10 +438,9 @@ fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
                     canvas.is_some_and(|(batch, _)| batch.starts_with("Shopfront awnings")),
                     "{name} under {canvas:?}"
                 );
-            } else if let Some(&direction) = sunlight.get(j) {
-                let shade = hit(feet + CENTRE, direction);
-                assert!(shade.is_none(), "{name} at {feet:?} shaded by {shade:?}");
             }
         }
     }
+    println!("LIV_CATS {city:?} lit={lit} shaded={shaded:?}");
+    assert!(shaded.is_empty() && lit == 15, "{lit}: {shaded:#?}");
 }

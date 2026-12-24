@@ -47,6 +47,14 @@ struct Reading {
 }
 
 impl NaveRite {
+    /// The share of the lights that still burns: all of them by day, none after the last
+    /// evening stroke.
+    pub(crate) fn burning(&self) -> f32 {
+        self.previous
+            .as_ref()
+            .map_or(1.0, |reading| 1.0 - reading.dark as f32 / SPOTS.0 as f32)
+    }
+
     fn observe(&mut self, clock: &WorldClockState) -> usize {
         let days = clock.day as f64 + clock.fraction;
         let night = matches!(clock.office, Office::Snuffing | Office::Watch);
