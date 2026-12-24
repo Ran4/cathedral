@@ -20,9 +20,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-from bridge import awning  # noqa: E402
+from bridge import awning, gate  # noqa: E402
 from frame import DARK, LIME, OAK, OLD, Carpenter  # noqa: E402
-from kit import UP, Arch, Kit, Mason, Side, unit, vec  # noqa: E402
+from kit import UP, Kit, Mason, Side, unit, vec  # noqa: E402
 from square import SACKING, bundle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -337,33 +337,12 @@ def below(k, h, r):
             lo, hi = (a, b) if b - a <= 7.5 else ((a, (a + b) / 2) if n == 0 else ((a + b) / 2, b))
             u = (lo + hi) / 2 + r.uniform(-0.3, 0.3) * (hi - lo > 3.6)
             if h.use in ("storage", "workshop", "industrial") or r.random() < 0.3:
-                gate(k, mason, s, u, r)
+                gate(k, mason, s, u, r, base=STONE * 0.9)
                 h.covered.append((u - 1.4, u + 1.4))
             else:
                 wide = min(hi - lo - 0.5, r.uniform(2.2, 3.0))
                 stall(k, s, u, wide, r)
                 h.covered.append((u - wide / 2 - 0.2, u + wide / 2 + 0.2))
-
-
-def gate(k, mason, s, u, r):
-    """The gate of a warehouse, shut, under a round arch of cut stone."""
-    arch = Arch(u, 1.55, 1.05, 1.02)
-    mason.ring(s, arch, (0.0, 0.29), (0.0, 0.12), 11, STONE * 0.9, legs=1.55)
-    tone = OAK * r.uniform(0.4, 0.6)
-    edge = np.linspace(-1.05, 1.05, 10)
-    high = lambda x: 1.55 + 1.02 * max(0.0, 1 - (x / 1.05) ** 2) ** 0.5
-    for x0, x1 in zip(edge, edge[1:]):
-        k.tint(k.oak, tone, 0.2)
-        ring = [(x0 + 0.006, 0.03), (x1 - 0.006, 0.03), (x1 - 0.006, high(x1)), ((x0 + x1) / 2, high((x0 + x1) / 2)), (x0 + 0.006, high(x0))]
-        k.oak.face([s.at(u + x, y, 0.035) for x, y in ring], s.out, [(x, -y) for x, y in ring])
-    f = s.frame(u, 0, 0)
-    k.plain(k.dark, f, (-0.012, 0.012), (0.03, 2.5), (0.0, 0.04), (0.05, 0.045, 0.04), skip="b")
-    for way in (-1, 1):
-        for y in (0.42, 1.5):
-            x = sorted((way * 0.06, way * 1.0))
-            k.plain(k.oak, f, x, (y, y + 0.17), (0.03, 0.075), tone * 0.85, skip="b", grain=0)
-            x = sorted((way * 0.25, way * 1.03))
-            k.plain(k.iron, f, x, (y + 0.22, y + 0.275), (0.03, 0.05), (1.0, 0.85, 0.75), skip="b", grain=0)
 
 
 def stall(k, s, u, wide, r):

@@ -49,6 +49,7 @@ def build(k):
     tower(k, mason, wood)
     lofts(k, mason, wood)
     passage(k, mason)
+    gable(k, mason, wood)
 
 
 def arches(k, mason):
@@ -488,6 +489,109 @@ def lofts(k, mason, wood):
         wood.slope(p, q, s.at(u[1], eave + 1.25, 0.0), s.at(u[0], eave + 1.25, 0.0), sag=0.05, seed=83, verge="lr")
         wood.rafters(p, q, vec(-2.35, 1.27, 0), 0.7, 0.55)
     hoist(k, mason, wood, s, house, upper, 14.6)
+
+
+# The side of the warehouse towards the square, and the windows that the game puts in it: (u, y).
+GABLE_Z = -25.5
+CORNERS = (-61.0, WAREHOUSE)
+PANES = [(-52.44, 2.05), (-44.33, 2.05), (-35.93, 2.05), (-52.36, 5.2), (-35.5, 5.2), (-27.3, 5.2), (-52.34, 8.35), (-44.49, 8.35), (-35.54, 8.35), (-27.45, 8.35), (-44.28, 11.5), (-35.64, 11.5)]
+
+
+def gable(k, mason, wood):
+    """What the long side to the square has on its bare wall: strips of cut stone, a gate, hatches one
+    over the other under a beam, frames round the windows and the irons that hold the floors. People
+    stand along it, so what is lower than 2.5 m lies within 16 cm of the wall."""
+    keep, k.r = k.r, np.random.default_rng(1277)
+    r = k.r
+    s = Side((0, 0, GABLE_Z), (1, 0, 0), (0, 0, -1))
+    f = s.frame()
+    tone = CUT * 0.62
+    stone = lambda x, y, d, base=tone: k.plain(k.cut, f, x, y, (-0.02, d), base * r.uniform(0.82, 1.12), skip="b", spread=0.08)
+    # Strips that carry the wall, stone by stone, between the windows.
+    for u in (-59.9, -48.4, -40.0, -23.4):
+        y = 0.0
+        while y < 12.6:
+            h = min(r.uniform(0.5, 0.72), 12.7 - y)
+            w = (0.62 if len(k.cut.i) % 4 else 0.54) + r.uniform(-0.05, 0.05)
+            stone((u - w, u + w), (y + 0.005, y + h - 0.005), 0.13 + r.uniform(-0.012, 0.012))
+            y += h
+        stone((u - 0.72, u + 0.72), (12.7, 12.98), 0.24, tone * 0.9)
+    # Two strings of stone along the floors.
+    for y, high, deep in ((3.72, 0.19, 0.13), (10.02, 0.17, 0.11)):
+        x = CORNERS[0] + 0.1
+        while x < CORNERS[1] - 0.2:
+            to = min(x + r.uniform(1.2, 2.1), CORNERS[1] - 0.1)
+            stone((x + 0.004, to - 0.004), (y, y + high), deep + r.uniform(-0.01, 0.01), tone * 0.88)
+            x = to
+    for u, y in PANES:
+        w, h = (0.39, 0.51) if y < 3 else (0.5, 0.675)
+        stone((u - w - 0.26, u + w + 0.26), (y + h, y + h + 0.27), 0.10)
+        stone((u - w - 0.2, u + w + 0.2), (y - h - 0.17, y - h), 0.14, tone * 0.9)
+        for way in (-1, 1):
+            for i in range(3):
+                x = sorted((u + way * w, u + way * (w + (0.24 if i % 2 else 0.15))))
+                stone(x, (y - h + 2 * h * i / 3 + 0.004, y - h + 2 * h * (i + 1) / 3 - 0.004), 0.07)
+    # The gate, with a roof of tiles over it, and the hatches.
+    c = -31.5
+    gate(k, mason, s, c, r, (1.45, 1.75, 1.35), tone)
+    for x in (c - 2.0, c + 2.0):
+        wood.knee(s, x, 4.12, 1.0, 0.72, OLD * 0.8)
+    wood.rail(s, (c - 2.2, c + 2.2), 4.2, 0.16, 0.16, OLD * 0.8, 1.02)
+    wood.slope(s.at(c - 2.4, 4.24, 1.3), s.at(c + 2.4, 4.24, 1.3), s.at(c + 2.4, 5.0, 0.0), s.at(c - 2.4, 5.0, 0.0), sag=0.03, seed=91, verge="lr")
+    for y, h, shut in ((5.55, 1.9, True), (8.1, 1.75, False)):
+        k.plain(k.dark, f, (c - 0.8, c + 0.8), (y, y + h), (0.0, 0.012), (0.25, 0.22, 0.19), skip="lrdub")
+        for way in (-1, 1):
+            leaf = f.on(c + way * 0.8, y, 0.02, turn=0 if shut else way * 128)
+            for i in range(3):
+                x = sorted((-way * 0.265 * i, -way * (0.265 * (i + 1) - 0.008)))
+                k.plain(k.oak, leaf, x, (0.02, h - 0.02), (0.0, 0.045), OLD * 0.62, spread=0.2, skip="du")
+            for t in (0.16, 0.78):
+                k.plain(k.oak, leaf, sorted((0.0, -way * 0.77)), (h * t, h * t + 0.13), (0.045, 0.08), OLD * 0.5, skip="b", grain=0)
+            for i in range(4):
+                x = sorted((c + way * 0.82, c + way * (1.2 if i % 2 else 1.08)))
+                stone(x, (y + h * i / 4 + 0.004, y + h * (i + 1) / 4 - 0.004), 0.09)
+        stone((c - 1.28, c + 1.28), (y + h, y + h + 0.3), 0.12)
+        stone((c - 1.15, c + 1.15), (y - 0.2, y), 0.2, tone * 0.9)
+    k.beam(s.at(c, 11.55, -0.3), s.at(c, 11.75, 1.95), 0.24, 0.28, OLD * 0.8, chip=0.02)
+    k.beam(s.at(c, 10.45, 0.02), s.at(c, 11.6, 1.2), 0.16, 0.18, OLD * 0.75, chip=0.015)
+    k.pulley(s.frame(c, 11.6, 1.75), 0.15, OLD * 0.7)
+    k.rope([s.at(c, 11.45, 1.75), s.at(c + 0.5, 6.2, 0.16)], 0.02, slack=0.35, parts=6)
+    # A small arched light in the gable itself, shut, with a slit on either side.
+    top = -40.0
+    stone((top - 0.95, top + 0.95), (13.2, 13.42), 0.16, tone * 0.9)
+    mason.ring(s, Arch(top, 14.4, 0.62, 0.6), (0.0, 0.26), (0.0, 0.1), 9, tone, legs=0.98)
+    k.plain(k.oak, f, (top - 0.62, top + 0.62), (13.42, 14.9), (0, 0.03), OLD * 0.5, skip="b")
+    for u in (top - 6.0, top + 6.0):
+        k.plain(k.dark, f, (u - 0.12, u + 0.12), (13.3, 14.2), (0, 0.012), (0.2, 0.18, 0.16), skip="lrdub")
+        for x in ((u - 0.3, u - 0.12), (u + 0.12, u + 0.3)):
+            stone(x, (13.2, 14.3), 0.06)
+    # Crossed irons at the ends of the beams inside.
+    for y in (6.55, 9.72):
+        for u in (-56.2, -46.4, -37.9, -29.3, -21.4):
+            for way in (-1, 1):
+                a, b = s.at(u - 0.15, y - 0.24 * way, 0.035), s.at(u + 0.15, y + 0.24 * way, 0.035)
+                k.beam(a, b, 0.045, 0.03, (2.2, 1.5, 1.1), up=s.out, chip=0, m=k.iron, ends=False)
+    k.r = keep
+
+
+def gate(k, mason, s, u, r, size=(1.05, 1.55, 1.02), base=CUT):
+    """The gate of a warehouse, shut, under a round arch of cut stone. `size` is half its breadth, where
+    the arch begins and how much it rises. It stands out 13 cm."""
+    a, foot, rise = size
+    mason.ring(s, Arch(u, foot, a, rise), (0.0, 0.29 * a / 1.05), (0.0, 0.12), 11, base, legs=foot)
+    tone = vec(1.55, 1.42, 1.24) * r.uniform(0.4, 0.6)
+    edge = np.linspace(-a, a, 10)
+    high = lambda x: foot + rise * max(0.0, 1 - (x / a) ** 2) ** 0.5
+    for x0, x1 in zip(edge, edge[1:]):
+        k.tint(k.oak, tone, 0.2)
+        ring = [(x0 + 0.006, 0.03), (x1 - 0.006, 0.03), (x1 - 0.006, high(x1)), ((x0 + x1) / 2, high((x0 + x1) / 2)), (x0 + 0.006, high(x0))]
+        k.oak.face([s.at(u + x, y, 0.035) for x, y in ring], s.out, [(x, -y) for x, y in ring])
+    f = s.frame(u, 0, 0)
+    k.plain(k.dark, f, (-0.012, 0.012), (0.03, foot + rise * 0.98), (0.0, 0.04), (0.05, 0.045, 0.04), skip="b")
+    for way in (-1, 1):
+        for y in (0.42, foot - 0.05):
+            k.plain(k.oak, f, sorted((way * 0.06, way * (a - 0.05))), (y, y + 0.17), (0.03, 0.075), tone * 0.85, skip="b", grain=0)
+            k.plain(k.iron, f, sorted((way * a * 0.25, way * (a - 0.02))), (y + 0.22, y + 0.275), (0.03, 0.05), (1.0, 0.85, 0.75), skip="b", grain=0)
 
 
 def hoist(k, mason, wood, s, u, foot, eave):

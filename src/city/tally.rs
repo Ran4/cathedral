@@ -204,6 +204,7 @@ fn burn(
 pub(super) struct Stuff {
     oak: Handle<StandardMaterial>,
     tile: Handle<StandardMaterial>,
+    sacking: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -225,14 +226,21 @@ impl Stuff {
                     [0.46, 0.56, 0.66],
                 )
             }),
+            sacking: materials.add(rough(
+                assets,
+                "textures/tally_sacking.ktx2",
+                Some("textures/tally_sacking_relief.ktx2"),
+                [0.95, 0.95, 0.95],
+            )),
         }
     }
 
     /// What the rain does to them.
-    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 2] {
+    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 3] {
         [
             (self.oak.clone(), WetResponse::TIMBER),
             (self.tile.clone(), WetResponse::ROOF),
+            (self.sacking.clone(), WetResponse::CANVAS),
         ]
     }
 }
@@ -334,7 +342,7 @@ pub(super) fn spawn(
             "hide" => (&hide, "Tallage oxen", true, false),
             "clay" => (&clay, "Tallage jars", true, false),
             "plain" => (&plain, "Tallage horns", false, false),
-            "sack" => (&city.linen, "Tally Bridge sacking", true, false),
+            "sack" => (&stuff.sacking, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),
             "iron" => (&city.iron, "Tally Bridge ironwork", false, false),
