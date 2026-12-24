@@ -83,7 +83,7 @@ def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
     k.broach(f.at(-wide / 2 + 0.25, high - 0.12, deep / 2 - 0.2), f.at(wide / 2 - 0.25, high - 0.12, deep / 2 - 0.2), int(wide / 0.13), 0.55, 0.018)
 
 
-def sheet(k, f, wide, deep, dye, ware="wax", front=2.62, back=3.15, low=False):
+def sheet(k, f, wide, deep, dye, ware="wax", front=2.62, back=3.15, lit=False):
     """A counter below one sloping sheet of canvas on spars."""
     r = k.r
     posts(k, f, wide, deep, front, back, 0.10)
@@ -95,6 +95,8 @@ def sheet(k, f, wide, deep, dye, ware="wax", front=2.62, back=3.15, low=False):
     t = f.on(0, 0, deep / 2 - 0.62)
     k.table(t, wide - 0.45, 0.85, 0.88, solid=False)
     goods(k, t, wide - 0.6, 0.8, 0.88, ware, lit=0.35)
+    if lit:
+        k.lamp(f.on(wide * 0.28, front, deep / 2 - 0.55), 0.17)
     b = f.on(0, 0, -deep / 2 + 0.42)
     k.table(b, wide * 0.55, 0.55, 0.62, solid=False, drips=False)
     goods(k, b, wide * 0.5, 0.5, 0.62, "wax")
@@ -105,7 +107,8 @@ def island(k, f, wide, deep, tiles=BROWN):
     """A hot-work island: the fire, the kettle and the rack of the dipper, now and then below a roof."""
     if tiles is not None:
         shelter(k, f, wide, deep, tiles)
-    dipping(k, f, wide, deep)
+    # The one below a roof stands behind the row, where its light is not seen.
+    dipping(k, f, wide, deep, 1.2 if tiles is None else 0)
 
 
 def shelter(k, f, wide, deep, tiles):
@@ -123,8 +126,8 @@ def shelter(k, f, wide, deep, tiles):
     k.broach(f.at(-wide / 2 + 0.4, 2.62, deep / 2 - 0.12), f.at(wide / 2 - 0.4, 2.62, deep / 2 - 0.12), 26, 0.6, 0.02)
 
 
-def dipping(k, f, wide, deep):
-    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False)
+def dipping(k, f, wide, deep, strong=1.2):
+    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False, strong=strong)
     # The frame that the dipper turns: every arm carries a rod of tapers.
     k.pole(f.at(1.25, 0, 0), f.at(1.25, 2.0, 0), 0.06, OAK, n=8)
     for a in range(6):
@@ -181,7 +184,7 @@ def build(k):
     f, w, d = spot("06")
     island(k, f, w, d, None)
     f, w, d = spot("01")
-    sheet(k, f.on(turn=180), w, d, vec(0.68, 0.70, 0.73), "tapers")
+    sheet(k, f.on(turn=180), w, d, vec(0.68, 0.70, 0.73), "tapers", lit=True)
     f, w, d = spot("02")
     booth(k, f.on(turn=180), w, d, BROWN, "wax")
     f, w, d = spot("10")
@@ -211,7 +214,7 @@ def moved(k):
     fruit(k, f, w, d, vec(0.62, 0.58, 0.54))
 
 
-def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
+def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True, lit=False):
     """A seller who has no licence for a stall has a counter and a roof all the same."""
     r = k.r
     high = r.uniform(2.62, 2.72)
@@ -228,8 +231,10 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True):
     k.table(t, wide - 0.2, 0.62, 0.86, solid=False)
     goods(k, t, wide - 0.3, 0.58, 0.86, ware, lit=0.4)
     k.broach(f.at(-wide / 2 + 0.1, high - 0.1, deep / 2 - 0.12), f.at(wide / 2 - 0.1, high - 0.1, deep / 2 - 0.12), int(wide / 0.12), 0.5, 0.018)
+    if lit:
+        k.lamp(f.on(wide * 0.3, high - 0.08, deep / 2 - 0.45), 0.17)
     # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
-    k.tint(k.cloth, dye * CANVAS * 0.55, 0.1)
+    k.tint(k.cloth, dye * CANVAS * 0.9, 0.1)
     for z, way in ((-deep / 2 + 0.05, 1), (-deep / 2 + 0.04, -1)):
         k.cloth.quad(f.at(-wide / 2 + 0.07, 0.5, z), f.at(wide / 2 - 0.07, 0.5, z), f.at(wide / 2 - 0.07, high + 0.3, z), f.at(-wide / 2 + 0.07, high + 0.3, z), normal=f.z * way)
     k.barrel(f.on(-wide / 2 + 0.42, 0, -deep / 2 + 0.42), 0.27, 0.72, OAK, full=TALLOW * 0.85, solid=False)
@@ -255,8 +260,8 @@ def between(k):
     CLOTHS = vec(0.60, 0.58, 0.56), vec(0.74, 0.76, 0.78), vec(0.52, 0.48, 0.42), vec(0.66, 0.62, 0.52)
     # Two of them before the square opens, one on either side of the street from the gate, two more by the
     # cistern, and one against the wall of the workshop at the gate.
-    bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax")
-    bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers")
+    bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax", lit=True)
+    bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers", lit=True)
     bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
     bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
     bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")

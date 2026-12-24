@@ -554,7 +554,8 @@ class Works(Kit):
         for z in (-0.2, 0.2):
             self.beam(f.at(-wide / 2, high + 0.02, z), f.at(wide / 2, high + 0.02, z), 0.04, 0.03, IRON, chip=0, m=self.iron)
         self.pan(f.on(0, high + 0.03, 0), pot, pot * 0.85, wax)
-        self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 7.0, strong, True)
+        if strong:
+            self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 7.0, strong, True)
         self.flue(f.at(0, high + pot * 0.85, 0), 0.34)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, high + 0.4))
