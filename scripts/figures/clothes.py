@@ -1,0 +1,637 @@
+"""Bodies in their clothes: one mesh per class of dress and build, hung on the joints of the rig.
+
+Millimetres from the root of a figure (the hip joints' height), x to the right of the picture
+(the wearer's left), y up, f forward. The ground is at -910. The arms are modelled a little
+raised and straight; `joints` tells the game where, so that it can lower them.
+"""
+
+import numpy as np
+
+from field import capsule, carve, curve, ellipsoid, gradient, smoothstep, union
+from surface import Mesh, face_normals, grid
+
+GROUND = -910.0
+WAIST = 120.0  # the joint of the chest
+SHOULDER = np.array([160.0, 465.0, 0.0])
+UPPER, FORE = 300.0, 260.0
+HIP = np.array([93.0, -20.0, 0.0])
+KNEE, ANKLE = -440.0, -830.0
+RAISED = 0.55  # how far out from the body the arms are modelled, radians
+BELT = 45.0
+
+JOINTS = ("pelvis", "torso", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "skirt")
+J = {name: k for k, name in enumerate(JOINTS)}
+# What a part of the mesh is, so that the game can leave it out for the few who need their own.
+PIECES = ("trunk", "l_arm", "r_arm", "skirt", "l_leg", "r_leg", "r_shin")
+# Where its colour comes from: the picture, the first dye, the second, or the skin.
+PLAIN, DYE_A, DYE_B, SKIN = range(4)
+
+SIZE = 1024
+# Boxes in the picture, x0 y0 x1 y1.
+BOXES = dict(
+    skirt=(4, 4, 1020, 404), trunk=(4, 412, 620, 676), sleeve=(628, 412, 852, 700), forearm=(860, 412, 1020, 560),
+    leg=(4, 684, 200, 1020), shoe=(208, 684, 400, 860), belt=(208, 868, 620, 892), apron=(408, 708, 620, 860),
+    cape=(628, 708, 1020, 900), shaft=(208, 900, 400, 1020), pouch=(408, 900, 520, 1020), roll=(628, 908, 852, 940),
+)
+
+
+class Cut:
+    """The measures of one dress."""
+
+    def __init__(self, name, male):
+        self.name, self.male = name, male
+        self.seed = 17 * sorted(CUTS).index(name) + (0 if male else 7)
+        spec = dict(hem=-300, flare=205, sleeves="long", apron=None, cape=None, collar="plain", shirt=False, two=False, ragged=0.0, quilt=False, pouch=False, rope=False)
+        spec.update(CUTS[name][0 if male else 1])
+        self.__dict__.update(spec)
+        self.long = self.hem < -600
+
+
+CUTS = {
+    "cleric": (
+        dict(hem=-812, flare=262, cape="short", rope=True),
+        dict(hem=-818, flare=268, cape="short", rope=True),
+    ),
+    "merchant": (
+        dict(hem=-375, flare=222, pouch=True, collar="high"),
+        dict(hem=-812, flare=285, two=True, pouch=True, apron="linen"),
+    ),
+    "craftsman": (
+        dict(hem=-268, flare=200, sleeves="rolled", apron="leather", shirt=True),
+        dict(hem=-790, flare=275, sleeves="rolled", apron="linen", two=True, shirt=True),
+    ),
+    "laborer": (
+        dict(hem=-232, flare=196, sleeves="rolled", shirt=True),
+        dict(hem=-770, flare=268, sleeves="rolled", apron="linen", two=True, shirt=True),
+    ),
+    "watch": (
+        dict(hem=-312, flare=212, quilt=True, collar="high"),
+        dict(hem=-330, flare=218, quilt=True, collar="high"),
+    ),
+    "notable": (
+        dict(hem=-640, flare=255, cape="fur", collar="high", sleeves="wide"),
+        dict(hem=-820, flare=300, cape="fur", sleeves="wide"),
+    ),
+    "poor": (
+        dict(hem=-330, flare=206, cape="rag", ragged=26.0),
+        dict(hem=-745, flare=262, cape="rag", ragged=30.0),
+    ),
+}
+
+
+# --- Forms ---------------------------------------------------------------------------------------
+
+
+def trunk(P, male):
+    """The clothed chest and hips, without folds."""
+    x, y, f = P.T
+    S = np.column_stack([np.abs(x), y, f])
+    if male:
+        d = ellipsoid(P, (0, 345, 2), (158, 180, 111))
+        d = union(d, ellipsoid(P, (0, 165, 6), (139, 150, 106)), 60)
+        d = union(d, ellipsoid(P, (0, 0, 2), (160, 122, 117)), 60)
+        d = union(d, ellipsoid(S, (66, 392, 52), (66, 58, 56)), 45)
+    else:
+        d = ellipsoid(P, (0, 350, -4), (146, 172, 100))
+        d = union(d, ellipsoid(P, (0, 165, 2), (120, 150, 92)), 60)
+        d = union(d, ellipsoid(P, (0, -5, 0), (170, 128, 121)), 70)
+        d = union(d, ellipsoid(S, (60, 360, 60), (55, 56, 52)), 38)
+    d = union(d, ellipsoid(S, (72, 415, -52), (66, 88, 47)), 45)
+    reach = 160 if male else 152
+    d = union(d, capsule(S, (95, 482, -8), (reach, 466, -3), 50 if male else 46, 52 if male else 47), 45)
+    d = union(d, capsule(S, (0, 528, -16), (105, 492, -10), 36, 34), 40)
+    return union(d, capsule(P, (0, 500, -16), (0, 575, -14), 58), 30)
+
+
+def first_exit(field, origin, direction, far, steps=46, halvings=12):
+    """From inside, out to where the field first ends."""
+    n = len(origin)
+    lo, hi = np.zeros(n), np.full(n, far)
+    active = np.arange(n)
+    for t in np.linspace(0, far, steps)[1:]:
+        out = field(origin[active] + direction[active] * t) > 0
+        hi[active[out]] = t
+        lo[active[~out]] = t
+        active = active[~out]
+        if len(active) == 0:
+            break
+    for _ in range(halvings):
+        mid = (lo + hi) / 2
+        out = field(origin + direction * mid[:, None]) > 0
+        hi, lo = np.where(out, mid, hi), np.where(out, lo, mid)
+    return (lo + hi) / 2
+
+
+def waves(turn, seed, counts, sharp=1.0):
+    """Folds round a skirt: ridges broad and rounded, valleys narrow, no two alike."""
+    r = np.random.default_rng(seed)
+    out = np.zeros_like(turn)
+    for n in counts:
+        bend = 0.35 * np.sin(turn * r.integers(2, 4) + r.uniform(0, 6.3))
+        s = np.sin(turn * n + r.uniform(0, 6.3) + bend)
+        out += (np.sign(s) * np.abs(s) ** sharp) / len(counts) * r.uniform(0.8, 1.2)
+    return out
+
+
+class Figure:
+    def __init__(self, cut, detail):
+        self.cut, self.detail = cut, detail
+        self.near = detail == "near"
+        self.pick = lambda near, mid, far: near if detail == "near" else mid if detail == "mid" else far
+        self.parts = []
+
+    # Relief, also asked for by the painter, over the turn round the piece (radians from the
+    # front, towards the wearer's left) and the height.
+
+    def trunk_relief(self, turn, y):
+        c = self.cut
+        r = 9.0 + 0 * y
+        r += 9.0 * np.exp(-(((y - 92) / 26) ** 2)) - 6.0 * np.exp(-(((y - BELT) / 20) ** 2))  # it sags over the belt
+        blouse = smoothstep(260, 90, y) * smoothstep(30, 70, y)
+        r += 3.2 * blouse * waves(turn, c.seed + 1, (7, 11, 16))
+        if c.quilt:  # sewn channels
+            r += 3.0 * np.abs(np.sin(turn * 13)) ** 0.6 * smoothstep(20, 60, y) * smoothstep(545, 500, y) + 4
+        else:
+            pull = np.exp(-(((np.abs(turn) - 1.25) / 0.5) ** 2)) * smoothstep(250, 420, y) * smoothstep(520, 450, y)
+            r += 2.6 * pull * np.sin(y / 17 + np.abs(turn) * 5)
+            r += 1.8 * smoothstep(120, 260, y) * waves(turn + y * 0.0012, c.seed + 2, (4, 6))
+        return r
+
+    def skirt_radius(self, turn, y):
+        """Half width, half depth at a height, then the folds."""
+        c = self.cut
+        t = np.clip((BELT - y) / (BELT - c.hem), 0, 1)
+        top = np.array([153.0, 121.0]) if c.male else np.array([146.0, 116.0])
+        hip = np.array([186.0, 158.0]) if c.male else np.array([196.0, 166.0])
+        at_hip = np.clip((BELT + 60) / (BELT - c.hem), 0.05, 0.9)
+        width = curve([0, at_hip, 1], [top[0], hip[0], max(c.flare, hip[0] + 6)])
+        depth = curve([0, at_hip, 1], [top[1], hip[1], max(c.flare * 0.93, hip[1] + 6)])
+        deep = (4 + 15 * (1 if c.long else 0.62)) * t**0.75
+        folds = deep * waves(turn, c.seed, (8, 11) if c.long else (7, 10), 0.8)
+        gather = 2.4 * smoothstep(0.30, 0.03, t) * waves(turn, c.seed + 3, (19, 26))
+        if c.quilt:
+            folds = folds * 0.35 + 3.0 * np.abs(np.sin(turn * 13)) ** 0.6
+        return width(t), depth(t), folds + gather
+
+    def skirt_point(self, turn, y, out=0.0):
+        a, b, folds = self.skirt_radius(turn, y)
+        s, k = np.sin(turn), np.cos(turn)
+        n = 2.25
+        r = (np.abs(s / a) ** n + np.abs(k / b) ** n) ** (-1 / n) + folds + out
+        return np.stack([r * s, y + 0 * turn, r * k], -1)
+
+    def hem(self, turn):
+        c = self.cut
+        y = c.hem + 6 * np.sin(turn * 3 + c.seed) + 4 * np.sin(turn * 5 + 1)
+        if c.ragged:
+            r = np.random.default_rng(c.seed + 9)
+            bites = np.interp((turn / (2 * np.pi) + 0.5) % 1, np.linspace(0, 1, 34), np.append(v := r.uniform(0, 1, 33), v[0]))
+            y = y + c.ragged * (bites - 0.3)
+        return y
+
+    # --- Pieces ---------------------------------------------------------------------------------
+
+    def add(self, P, T, uv, weights, piece, region, N=None, smooth=None):
+        P = np.asarray(P, float)
+        N = face_normals(P, T) if N is None else N
+        w = np.zeros((len(P), len(JOINTS)))
+        for name, value in weights.items():
+            w[:, J[name]] = value
+        self.parts.append((P, T, N, uv, w, piece, region))
+
+    @staticmethod
+    def picture(box, u, v):
+        x0, y0, x1, y1 = BOXES[box]
+        return np.stack([x0 + np.clip(u, 0, 1) * (x1 - x0), y0 + np.clip(v, 0, 1) * (y1 - y0)], -1) / SIZE
+
+    def sheet(self, P, uv, weights, piece, region, flip=False):
+        """A grid of points, rows by columns; the first and last column may be the same seam."""
+        rows, cols = P.shape[:2]
+        T = grid(rows, cols)
+        if flip:
+            T = T[:, ::-1]
+        V = P.reshape(-1, 3)
+        N = face_normals(V, T)
+        if np.allclose(P[:, 0], P[:, -1], atol=1e-6):  # closed round: shade the seam as one
+            n = N.reshape(rows, cols, 3)
+            both = n[:, 0] + n[:, -1]
+            n[:, 0] = n[:, -1] = both / np.maximum(np.linalg.norm(both, axis=1, keepdims=True), 1e-9)
+            N = n.reshape(-1, 3)
+        self.add(V, T, uv.reshape(-1, 2), {k: np.broadcast_to(v, (rows, cols)).ravel() for k, v in weights.items()}, piece, region, N)
+
+    def body(self):
+        c = self.cut
+        self.trunk()
+        self.skirt()
+        self.belt()
+        for side in (1, -1):
+            self.arm(side)
+            self.leg(side)
+        if c.apron:
+            self.apron()
+        if c.cape:
+            self.cape()
+        return self
+
+    def trunk(self):
+        c = self.cut
+        cols = self.pick(33, 19, 11)
+        ys = {
+            "near": [-10, 20, 45, 66, 84, 102, 130, 170, 215, 265, 315, 360, 400, 435, 465, 490, 512, 532, 548],
+            "mid": [10, 45, 88, 150, 240, 330, 400, 455, 500, 545],
+            "far": [20, 90, 260, 400, 470, 540],
+        }[self.detail]
+        turn = np.linspace(-np.pi, np.pi, cols)
+        # The collar lies lower in front.
+        Y = np.array(ys, float)[:, None] - smoothstep(470, 548, np.array(ys, float))[:, None] * 13 * (1 + np.cos(turn)) / 2
+        A = np.broadcast_to(turn, Y.shape)
+        D = np.stack([np.sin(A), 0 * A, np.cos(A)], -1).reshape(-1, 3)
+        O = np.stack([0 * A, Y, -4 + 0 * A], -1).reshape(-1, 3)
+        r = first_exit(lambda P: trunk(P, c.male), O, D, 260).reshape(Y.shape) + self.trunk_relief(A, Y)
+        P = O.reshape(*Y.shape, 3) + D.reshape(*Y.shape, 3) * r[..., None]
+        P[:, 0] = P[:, -1] = (P[:, 0] + P[:, -1]) / 2
+        # The collar's edge, turned in, so that no one looks down an open tube.
+        high = 22.0 if c.collar == "high" else 4.0
+        rim = P[-1] + np.array([0, high, 0])
+        rim[:, [0, 2]] *= 0.97
+        inner = rim * [0.88, 1, 0.88] + [0, -3, -1.5]
+        deep = inner * [0.98, 1, 0.98] - [0, 40, 0]
+        rows = [P, rim[None], inner[None], deep[None]] if self.detail != "far" else [P, inner[None]]
+        P = np.concatenate(rows)
+        v = 1 - np.clip((np.concatenate([Y] + [np.full((1, cols), 548.0 + k) for k in (12, 18, 24)][: len(rows) - 1]) + 10) / 590, 0, 1)
+        u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
+        self.sheet(P, self.picture("trunk", u, v), self.trunk_weights(P), "trunk", DYE_A, flip=True)
+
+    @staticmethod
+    def trunk_weights(P):
+        x, y = P[..., 0], P[..., 1]
+        up = smoothstep(20, 190, y)
+        arm = 0.42 * smoothstep(118, 205, np.abs(x)) * smoothstep(330, 440, y)
+        left = np.where(x > 0, arm, 0)
+        right = np.where(x < 0, arm, 0)
+        return dict(pelvis=1 - up, torso=up * (1 - left - right), l_upper=up * left, r_upper=up * right)
+
+    @staticmethod
+    def skirt_weights(P, hem):
+        """Cloth is pushed by the thigh beneath it and hangs back from the belt."""
+        x, y = P[..., 0], P[..., 1]
+        t = np.clip((BELT - y) / (BELT + 440), 0, 1)
+        pushed = 0.62 * smoothstep(0.0, 0.85, t)
+        left = smoothstep(-95, 95, x)
+        low = smoothstep(KNEE + 60, KNEE - 260, y) * 0.45
+        return dict(
+            skirt=1 - pushed,
+            l_thigh=pushed * left * (1 - low), r_thigh=pushed * (1 - left) * (1 - low),
+            l_shin=pushed * left * low, r_shin=pushed * (1 - left) * low,
+        )
+
+    def skirt(self):
+        c = self.cut
+        cols = self.pick(49 if c.long else 45, 27, 13)
+        n = self.pick(11 if c.long else 8, 6 if c.long else 5, 3)
+        turn = np.linspace(-np.pi, np.pi, cols)
+        k = np.linspace(0, 1, n) ** 0.9
+        end = self.hem(turn)
+        Y = BELT + 14 + (end - BELT - 14) * k[:, None]
+        A = np.broadcast_to(turn, Y.shape)
+        P = self.skirt_point(A, Y)
+        rows = [P]
+        if self.detail != "far":
+            edge = self.skirt_point(turn, end - 3, -3.5)
+            inside = self.skirt_point(turn, end + 4, -8.0)
+            up = self.skirt_point(turn, end + (110 if c.long else 90), -11.0)
+            rows += [edge[None], inside[None], up[None]]
+        P = np.concatenate(rows)
+        P[:, 0] = P[:, -1] = (P[:, 0] + P[:, -1]) / 2
+        v = np.concatenate([np.broadcast_to(k[:, None], Y.shape) * 0.97] + [np.full((1, cols), q) for q in (0.98, 0.99, 0.90)][: len(rows) - 1])
+        u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
+        self.sheet(P, self.picture("skirt", u, v), self.skirt_weights(P, c.hem), "skirt", DYE_B if c.two else DYE_A)
+
+    def belt(self):
+        c = self.cut
+        if self.detail == "far":
+            return
+        cols = self.pick(29, 17, 0)
+        turn = np.linspace(-np.pi, np.pi, cols)
+        rows = [(-17, 1.0), (-15, 5.5), (15, 5.5), (17, 1.0)] if not c.rope else [(-9, 0.5), (-5, 7.5), (5, 7.5), (9, 0.5)]
+        base = np.linalg.norm(self.skirt_point(turn, np.full(cols, BELT + 0.0))[:, [0, 2]], axis=1)
+        chest = first_exit(lambda P: trunk(P, c.male), np.tile([0, BELT, -4.0], (cols, 1)), np.column_stack([np.sin(turn), 0 * turn, np.cos(turn)]), 260) + self.trunk_relief(turn, np.full(cols, BELT))
+        r = np.maximum(base, chest) + 1.5
+        lie = 3.0 * np.cos(turn) - 2
+        P = np.stack([np.stack([(r + o) * np.sin(turn), BELT + dy - lie, (r + o) * np.cos(turn)], -1) for dy, o in rows])
+        P[:, 0] = P[:, -1]
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        v = np.broadcast_to(np.linspace(1, 0, len(rows))[:, None], P.shape[:2])
+        self.sheet(P, self.picture("belt", u, v), dict(skirt=1.0), "trunk", PLAIN, flip=True)
+        if self.near:
+            self.dangling(r)
+
+    def dangling(self, r):
+        """The end of the belt, or of the cord, and a pouch for those who have something to put in it."""
+        c = self.cut
+        front = r[len(r) // 2]
+        x = 26.0 if c.rope else 34.0
+        k = np.linspace(0, 1, 6)
+        wide = 5.0 if c.rope else 11.0
+        long = 330.0 if c.rope else 150.0
+        for shift in ((0.0, 14.0) if c.rope else (0.0,)):
+            y = BELT + 6 - long * (1 - shift / 60) * k
+            turn = np.arctan2(x + shift, front)
+            mid = self.skirt_point(np.full(6, turn), np.maximum(y, c.hem + 20), 9.0)
+            mid[:, 1] = y
+            P = np.stack([mid + [-wide, 0, 0], mid + [0, 0, 4.0], mid + [wide, 0, 0]], 1)
+            uv = self.picture("belt", np.broadcast_to(np.array([0.02, 0.03, 0.04]) + 0.03 * k[:, None], (6, 3)), np.broadcast_to([0.1, 0.5, 0.9], (6, 3)))
+            self.sheet(P, uv, self.skirt_weights(P, c.hem), "skirt", PLAIN)
+        if c.pouch:
+            turn = 0.95
+            at = self.skirt_point(np.array(turn), np.array(BELT - 62.0), 22.0)
+            a = np.linspace(0, 2 * np.pi, 11)
+            b = np.array([0.0, 0.5, 1.0, 1.5, 2.1, 2.7, np.pi])
+            B, A = np.meshgrid(b, a, indexing="ij")
+            local = np.stack([44 * np.sin(B) * np.cos(A), 52 * np.cos(B) + 6 * np.cos(B) ** 2, 21 * np.sin(B) * np.sin(A)], -1)
+            s, k = np.sin(turn), np.cos(turn)
+            P = np.stack([local[..., 0] * k + local[..., 2] * s, local[..., 1], -local[..., 0] * s + local[..., 2] * k], -1) + at
+            self.sheet(P, self.picture("pouch", A / (2 * np.pi), B / np.pi), self.skirt_weights(P, c.hem), "skirt", PLAIN)
+
+    # --- Limbs ----------------------------------------------------------------------------------
+
+    def arm_frame(self, side):
+        s, k = np.sin(RAISED), np.cos(RAISED)
+        down = np.array([side * s, -k, 0.0])
+        out = np.array([side * k, s, 0.0])
+        root = SHOULDER * [side, 1, 1] - np.array([side * (0 if self.cut.male else 7), 0, 0])
+        return root, down, out
+
+    def sleeve_relief(self, turn, s):
+        """Creases: rings at the crook of the elbow, slanting folds from the armpit."""
+        c = self.cut
+        elbow = np.exp(-(((s - UPPER) / 62) ** 2)) * (0.55 + 0.45 * np.cos(turn))
+        r = 4.2 * elbow * np.sin(s / 7.2 + 0.7 * np.sin(turn))
+        r += 2.6 * smoothstep(-10, 60, s) * smoothstep(240, 140, s) * np.sin(s / 21 + 2.2 * turn + c.seed)
+        r += 2.4 * smoothstep(400, 470, s) * np.sin(s / 9 + 0.8 * np.sin(turn + 1))
+        if c.quilt:
+            r = 0.4 * r + 2.6 * np.abs(np.sin(s / 13)) ** 0.6
+        return r
+
+    def arm(self, side):
+        c = self.cut
+        root, down, out = self.arm_frame(side)
+        piece = "l_arm" if side > 0 else "r_arm"
+        up, fore = ("l_upper", "l_fore") if side > 0 else ("r_upper", "r_fore")
+        slim = 1.0 if c.male else 0.88
+        rolled = c.sleeves == "rolled"
+        cols = self.pick(17, 11, 7)
+        turn = np.linspace(-np.pi, np.pi, cols)
+
+        def tube(s, r, relief, squash=0.96):
+            """Rings along the arm; turn 0 is the front of it."""
+            S = np.asarray(s, float)[:, None]
+            R = np.asarray(r, float)[:, None] * slim + relief
+            return root + S[..., None] * down + (R * np.sin(turn))[..., None] * out + (R * np.cos(turn) * squash)[..., None] * np.array([0, 0, 1.0])
+
+        def weigh(P):
+            s = (P - root) @ down
+            top = 0.55 * smoothstep(34, -40, s)
+            low = smoothstep(UPPER - 46, UPPER + 46, s)
+            return dict(torso=top, **{up: (1 - top) * (1 - low), fore: (1 - top) * low})
+
+        end = 238.0 if rolled else 548.0
+        s = {"near": [-52, -40, -22, 0, 26, 56, 90, 128, 166, 202, 232, 254, 268, 282, 296, 310, 324, 340, 362, 392, 428, 466, 504, 532, 548],
+             "mid": [-50, -25, 10, 70, 150, 230, 280, 310, 350, 430, 510, 548], "far": [-48, 0, 150, 300, 430, 548]}[self.detail]
+        s = np.array([v for v in s if v <= end] + ([end] if rolled else []), float)
+        wide = curve([-52, -40, -20, 5, 60, 150, 250, 300, 380, 470, 548],
+                     [14, 40, 56, 63, 62, 56, 50, 49, 46, 40, 36] if c.sleeves != "wide" else [14, 40, 57, 65, 66, 64, 63, 66, 78, 96, 112])
+        r = wide(s)
+        relief = self.sleeve_relief(turn[None], s[:, None]) * smoothstep(-52, 10, s)[:, None]
+        P = tube(s, r, relief)
+        if self.detail != "far":  # the edge of the cuff
+            lip = tube([end + 2, end - 1, end - 26], [wide(end) - 3, wide(end) - 7, wide(end) - 8], 0 * turn[None])
+            P = np.concatenate([P, lip])
+        v = np.clip((np.concatenate([s, [end + 2, end + 3, end + 4]][: 1 + (self.detail != "far")]) + 52) / 610, 0, 1)
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        uv = self.picture("sleeve", u, np.broadcast_to(v[:, None], P.shape[:2]))
+        self.sheet(P, uv, weigh(P), piece, PLAIN if c.shirt else DYE_A, flip=side > 0)
+        if rolled:
+            if self.detail != "far":  # linen rolled up over the elbow
+                b = np.linspace(-0.4, 2 * np.pi - 1.6, self.pick(7, 5, 0))
+                ring = [tube([end - 14 + 17 * np.sin(q)], [wide(end) + 2 + 9 * np.cos(q)], 1.6 * np.sin(turn[None] * 5 + q)) for q in b]
+                P = np.concatenate(ring)
+                u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+                v = np.broadcast_to(np.linspace(0, 1, len(b))[:, None], P.shape[:2])
+                self.sheet(P, self.picture("roll", u, v), weigh(P), piece, PLAIN, flip=side < 0)
+            s = np.array({"near": [215, 250, 280, 305, 330, 360, 400, 450, 500, 540, 566, 578], "mid": [215, 290, 340, 430, 540, 575], "far": [215, 320, 560]}[self.detail], float)
+            # Bare: the swell of the muscle under the elbow, then lean to the wrist.
+            r = curve([215, 280, 300, 345, 400, 480, 545, 578], [43, 41, 42, 46, 43, 33, 28, 26])(s)
+            flat = 3.0 * smoothstep(420, 540, s)[:, None] * np.abs(np.sin(turn[None])) + 2.0 * np.exp(-(((s - 300) / 22) ** 2))[:, None] * np.maximum(-np.cos(turn[None]), 0)
+            P = tube(s, r, flat, 0.93)
+            u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+            v = np.broadcast_to(((s - 215) / 365)[:, None], P.shape[:2])
+            self.sheet(P, self.picture("forearm", u, v), weigh(P), piece, SKIN, flip=side > 0)
+
+    def leg(self, side):
+        c = self.cut
+        x0 = side * HIP[0]
+        thigh, shin, foot = ("l_thigh", "l_shin", "l_foot") if side > 0 else ("r_thigh", "r_shin", "r_foot")
+        cols = self.pick(15, 9, 7)
+        turn = np.linspace(-np.pi, np.pi, cols)
+        ys = {"near": [-40, -110, -190, -270, -340, -385, -415, -440, -465, -495, -540, -600, -670, -740, -800, -822],
+              "mid": [-40, -180, -320, -420, -465, -560, -700, -815], "far": [-60, -300, -440, -590, -815]}[self.detail]
+        if c.long:
+            ys = [v for v in ys if v <= -380]
+        y = np.array(ys, float)
+        slim = 1.0 if c.male else 0.94
+        half = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [33, 34, 42, 53, 51, 50, 55, 68, 80, 83])(y) * slim
+        deep = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [36, 37, 47, 62, 58, 55, 60, 74, 88, 92])(y) * slim
+        back = curve([-840, -690, -560, -470, -430, -300, -40], [0, -6, -13, -4, 3, 4, 0])(y)
+        knee = np.exp(-(((y + 432) / 30) ** 2))
+        wrinkle = 1.7 * (np.exp(-(((y + 475) / 40) ** 2)) + np.exp(-(((y + 790) / 40) ** 2)))[:, None] * np.sin(y[:, None] / 7 + np.sin(turn) * 1.5)
+        r = wrinkle + 4.5 * knee[:, None] * np.maximum(np.cos(turn), 0) ** 3
+        P = np.stack([x0 + (half[:, None] + r) * np.sin(turn), np.broadcast_to(y[:, None], (len(y), cols)), back[:, None] + (deep[:, None] + r) * np.cos(turn)], -1)
+        P[:, 0] = P[:, -1]
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        v = np.broadcast_to(((-40 - y) / 790)[:, None], P.shape[:2])
+
+        def weigh(P):
+            y = P[..., 1]
+            top = smoothstep(-150, 10, y) * 0.35
+            low = smoothstep(KNEE + 48, KNEE - 48, y)
+            toe = smoothstep(ANKLE + 34, ANKLE - 8, y)
+            return dict(pelvis=top, **{thigh: (1 - top) * (1 - low), shin: low * (1 - toe), foot: low * toe})
+
+        # Two pieces, cut at the knee: one man in the town has only the upper of the right.
+        at = int(np.argmin(np.abs(y - KNEE)))
+        for rows, name in ((slice(0, at + 1), "l_leg" if side > 0 else "r_leg"), (slice(at, None), "l_leg" if side > 0 else "r_shin")):
+            if P[rows].shape[0] > 1:
+                self.sheet(P[rows], self.picture("leg", u[rows], v[rows]), weigh(P[rows]), name, DYE_B if not (c.long and not c.male) else PLAIN)
+        self.shoe(side, foot, shin)
+
+    def shoe(self, side, foot, shin):
+        c = self.cut
+        name = "l_leg" if side > 0 else "r_shin"
+        x0 = side * HIP[0]
+        cols = self.pick(15, 9, 7)
+        # Along the foot: how far forward, half width, the height of the instep over the ground,
+        # and how the toe swings in towards the other foot.
+        rows = [(-58, 21, 40, 0), (-52, 30, 62, 0), (-30, 38, 84, 0), (0, 41, 88, 0), (32, 42, 74, 0), (64, 45, 58, 1), (98, 47, 45, 2), (128, 43, 36, 5), (152, 32, 28, 9), (168, 14, 17, 12)]
+        if self.detail != "near":
+            rows = [rows[k] for k in ((0, 2, 4, 7, 9) if self.detail == "mid" else (0, 3, 9))]
+        a = np.linspace(0, 2 * np.pi, cols)
+        P = []
+        for f, half, high, swing in rows:
+            s, k = np.sin(a), np.cos(a)
+            x = half * np.sign(s) * np.abs(s) ** 0.72
+            y = np.where(k > 0, high * np.abs(k) ** 0.80, 0.0)
+            y = np.where(k > 0, np.maximum(y, 7 * (np.abs(s) > 0.3)), y)
+            P.append(np.column_stack([x0 + x - side * swing, GROUND + y, np.full(cols, float(f))]))
+        P = np.array(P)
+        ends = [P[0].mean(0), P[-1].mean(0)]
+        P = np.concatenate([np.tile(ends[0], (1, cols, 1)), P, np.tile(ends[1], (1, cols, 1))])
+        P[0, :, 2], P[-1, :, 2] = -58, 168
+        P[0, :, 1], P[-1, :, 1] = GROUND + 16, GROUND + 7
+        u = np.broadcast_to(a / (2 * np.pi), P.shape[:2])
+        v = np.broadcast_to(np.linspace(0, 1, len(P))[:, None], P.shape[:2])
+        self.sheet(P, self.picture("shoe", u, v), {foot: 1.0}, name, PLAIN)
+        if self.detail == "far":
+            return
+        # The shaft round the ankle, its top turned down.
+        turn = np.linspace(-np.pi, np.pi, cols)
+        rings = [(-846, 38, 46, 2), (-815, 38, 43, 0), (-785, 40, 45, -2), (-764, 43, 48, -4), (-757, 45, 50, -4), (-762, 48, 53, -4), (-782, 48, 53, -3)]
+        if not self.near:
+            rings = [rings[k] for k in (0, 2, 4)]
+        P = np.stack([np.stack([x0 + (h + 1.5 * np.sin(turn * 3 + y)) * np.sin(turn), np.full(cols, float(y)), f + (d + 1.5 * np.sin(turn * 2 + y)) * np.cos(turn)], -1) for y, h, d, f in rings])
+        P[:, 0] = P[:, -1]
+        low = smoothstep(ANKLE + 34, ANKLE - 8, P[..., 1])
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        v = np.broadcast_to(np.linspace(1, 0, len(P))[:, None], P.shape[:2])
+        self.sheet(P, self.picture("shaft", u, v), {shin: 1 - low, foot: low}, name, PLAIN, flip=True)
+
+    # --- What is worn on top --------------------------------------------------------------------
+
+    def front_radius(self, turn, y):
+        """The outermost cloth of chest and skirt, for what lies upon it."""
+        c = self.cut
+        shape = np.broadcast(turn, y).shape
+        A, Y = np.broadcast_to(turn, shape), np.broadcast_to(y, shape)
+        D = np.stack([np.sin(A), 0 * A, np.cos(A)], -1).reshape(-1, 3)
+        O = np.stack([0 * A, np.maximum(Y, -5), -4 + 0 * A], -1).reshape(-1, 3)
+        chest = first_exit(lambda P: trunk(P, c.male), O, D, 260).reshape(shape) + self.trunk_relief(A, Y)
+        P = self.skirt_point(A, np.minimum(Y, BELT + 14))
+        skirt = np.hypot(P[..., 0], P[..., 2])
+        k = smoothstep(BELT + 26, BELT + 4, Y)
+        return np.maximum(chest * (1 - k), skirt * k) * (k < 1) + skirt * (k >= 1)
+
+    def apron(self):
+        c = self.cut
+        bib = c.apron == "leather"
+        top = 372.0 if bib else BELT + 16
+        foot = max(c.hem + (150 if c.long else -60), -640.0)
+        rows, cols = self.pick(15 if bib else 11, 8 if bib else 6, 4), self.pick(13, 7, 5)
+        y = np.linspace(top, foot, rows)
+        half = np.interp(y, [-700, -300, 0, BELT, 120, 260, 372], [0.84, 0.92, 1.0, 1.0, 0.86, 0.66, 0.60])
+        k = np.linspace(-1, 1, cols)
+        A = half[:, None] * k
+        Y = y[:, None] - 12 * (1 - np.abs(k) ** 3) * smoothstep(-100, foot, y)[:, None]
+        # It spans the valleys of the cloth beneath and hangs straight below the hem.
+        held = np.maximum(Y, c.hem + 4)
+        spread_ = [self.front_radius(A + q, held) for q in (-0.16, 0.0, 0.16)]
+        r = np.max(spread_, axis=0) + 7 + 2.2 * np.sin(A * 9 + 1) * smoothstep(0, -250, Y)
+        P = np.stack([r * np.sin(A), Y, r * np.cos(A)], -1)
+        uv = self.picture("apron", np.broadcast_to((k + 1) / 2, A.shape), np.broadcast_to(np.linspace(0, 1, rows)[:, None], A.shape))
+        w = self.skirt_weights(P, c.hem)
+        t = self.trunk_weights(P)
+        up = smoothstep(BELT - 5, BELT + 40, P[..., 1])
+        weights = {n: v * (1 - up) for n, v in w.items()}
+        for n, v in t.items():
+            weights[n] = weights.get(n, 0) + v * up
+        self.sheet(P, uv, weights, "skirt", PLAIN)
+
+    def cape(self):
+        c = self.cut
+        rag = c.cape == "rag"
+        foot = {"short": 268.0, "fur": 240.0, "rag": 300.0}[c.cape]
+        cols, rows = self.pick(41, 23, 13), self.pick(10, 6, 4)
+        turn = np.linspace(-np.pi, np.pi, cols)
+        k = np.linspace(0, 1, rows)
+        root = [self.arm_frame(s) for s in (1, -1)]
+
+        def under(P):
+            d = trunk(P, c.male) - 12
+            for r, down, _ in root:
+                # Over arms that hang, not over the raised ones they are modelled with.
+                hang = np.array([np.sign(r[0]) * 0.20, -0.98, 0.0])
+                d = union(d, capsule(P, r, r + hang * 250, 64, 55), 34)
+            return d
+
+        # Laid along the slope of the shoulders: directions from the middle of the chest.
+        high = np.array([0, 330.0, -6.0])
+        steep = np.radians(np.interp(k, [0, 0.25, 0.5, 1.0], [74, 52, 26, -14]))[:, None]
+        steep = steep - np.radians(6) * np.cos(turn) * (k[:, None] > 0.8)
+        D = np.stack([np.cos(steep) * np.sin(turn), np.sin(steep) + 0 * turn, np.cos(steep) * np.cos(turn)], -1)
+        O = np.tile(high, (D.size // 3, 1))
+        r = first_exit(under, O, D.reshape(-1, 3), 420).reshape(D.shape[:2])
+        fold = (3 + 9 * k[:, None]) * waves(turn, c.seed + 5, (7, 11), 0.8) * smoothstep(0.1, 0.7, k)[:, None]
+        r = r + 6 + fold
+        P = high + D * r[..., None]
+        if rag:
+            r0 = np.random.default_rng(c.seed + 4)
+            bites = np.interp(turn, np.linspace(-np.pi, np.pi, 24), np.append(v := r0.uniform(-1, 1, 23), v[0]))
+            P[-1, :, 1] += 16 * bites
+        P[:, 0] = P[:, -1] = (P[:, 0] + P[:, -1]) / 2
+        if self.detail != "far":
+            P = np.concatenate([P, (P[-1] - D[-1] * 5 - [0, 2, 0])[None], (P[-1] - D[-1] * 9 + [0, 16, 0])[None]])
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        v = np.concatenate([k * 0.95, [0.98, 1.0]])[: len(P)]
+        x, y = P[..., 0], P[..., 1]
+        arm = 0.62 * smoothstep(105, 215, np.abs(x)) * smoothstep(520, 400, y)
+        left, right = np.where(x > 0, arm, 0), np.where(x < 0, arm, 0)
+        self.sheet(P, self.picture("cape", u, np.broadcast_to(v[:, None], P.shape[:2])), dict(torso=1 - left - right, l_upper=left, r_upper=right), "trunk", DYE_B)
+        if c.cape == "fur" and self.detail != "far":  # a roll of fur round the neck
+            b = np.linspace(0, 2 * np.pi, self.pick(8, 5, 0))
+            lie = 532 - 26 * (1 + np.cos(turn)) / 2
+            ring = np.stack([(86 + 21 * np.cos(q)) * np.sin(turn) for q in b])
+            deep = np.stack([-8 + (82 + 21 * np.cos(q)) * np.cos(turn) for q in b])
+            tall = np.stack([lie + 17 * np.sin(q) for q in b])
+            P = np.stack([ring, tall, deep], -1)
+            u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+            v = np.broadcast_to(0.0 + 0.12 * np.linspace(0, 1, len(b))[:, None], P.shape[:2])
+            self.sheet(P, self.picture("cape", u, v), dict(torso=1.0), "trunk", PLAIN)
+
+    def join(self):
+        base = np.cumsum([0] + [len(p[0]) for p in self.parts])
+        P = np.concatenate([p[0] for p in self.parts])
+        T = np.concatenate([p[1] + b for p, b in zip(self.parts, base)])
+        N = np.concatenate([p[2] for p in self.parts])
+        uv = np.concatenate([p[3] for p in self.parts])
+        w = np.concatenate([p[4] for p in self.parts])
+        kind = np.concatenate([np.full(len(p[0]), PIECES.index(p[5]) * 8 + p[6]) for p in self.parts])
+        a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+        T = T[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 0.5]
+        return P, T, N, uv, w / w.sum(1, keepdims=True), kind
+
+
+def pose(P, N, w, lower=RAISED - 0.10, bend=0.16):
+    """Hang the arms as the game does at rest: for pictures and checks, never for the file."""
+    out, turn_ = np.zeros_like(P), np.zeros_like(N)
+    for name, k in J.items():
+        R, at, move = np.eye(3), np.zeros(3), np.zeros(3)
+        if name[2:] in ("upper", "fore"):
+            side = 1 if name[0] == "l" else -1
+            q = -side * lower
+            Rz = np.array([[np.cos(q), -np.sin(q), 0], [np.sin(q), np.cos(q), 0], [0, 0, 1]])
+            root = SHOULDER * [side, 1, 1]
+            R, at, move = Rz, root, root
+            if name[2:] == "fore":
+                d = np.array([side * np.sin(RAISED), -np.cos(RAISED), 0])
+                elbow = root + d * UPPER
+                axis = Rz @ np.array([side * np.cos(RAISED), np.sin(RAISED), 0]) * side
+                c, s = np.cos(-bend), np.sin(-bend)
+                K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+                Rx = np.eye(3) + s * K + (1 - c) * K @ K
+                R, at, move = Rx @ Rz, elbow, root + Rz @ (elbow - root)
+        out += w[:, k : k + 1] * ((P - at) @ R.T + move)
+        turn_ += w[:, k : k + 1] * (N @ R.T)
+    return out, turn_ / np.maximum(np.linalg.norm(turn_, axis=1, keepdims=True), 1e-9)
+
+
+def build(name, male, detail):
+    return Figure(Cut(name, male), detail).body().join()
