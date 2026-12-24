@@ -115,7 +115,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, clay=0.9, pier=3.0)
+    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, clay=0.9, pier=3.0, stone=7.0, paint=1.0)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
@@ -687,13 +687,15 @@ class Mason:
         self.hollow(s, (x0, x1), (y0, y1), deep)
 
     def hollow(self, s, u, y, deep, sides=None, back=0.10):
-        """The reveals of a hole and the dark behind it."""
+        """The reveals of a hole and the dark behind it, unless `back` is None."""
         k = self.k
         m = sides or k.wall
         m.brush, m.shift = vec(1, 1, 1) * 0.75, vec(0.3, 0.6)
         a, b, c, d = u[0], u[1], y[0], y[1]
         for p, q, way in (((a, c), (a, d), (1, 0)), ((b, c), (b, d), (-1, 0)), ((a, c), (b, c), (0, 1)), ((a, d), (b, d), (0, -1))):
             m.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -deep), s.at(*p, -deep), normal=s.way(*way, 0))
+        if back is None:
+            return
         k.dark.brush = vec(back, back * 0.85, back * 0.7)
         k.dark.quad(s.at(a, c, -deep), s.at(b, c, -deep), s.at(b, d, -deep), s.at(a, d, -deep), normal=s.out)
 

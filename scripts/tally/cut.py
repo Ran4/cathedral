@@ -39,14 +39,23 @@ EAST = [f"omb_f{n:04}" for n in range(37, 49)]
 LEVEL, TERRACES = 1, 2
 # How far the game's own roof sails past its walls, and how far these do beside a near neighbour.
 EAVES, VERGE = 0.55, 0.32
+# The rain map of the game has squares of two metres. The row at the wall reaches this far in.
+BEHIND = -0.9
 # These begin a storey up, over a wall of stone or plaster, on long knees.
 HIGH = {"omb_f0007", "omb_f0012", "omb_f0014", "omb_f0019", "omb_f0039", "omb_f0043", "omb_f0047"}
 # A closed bay stands out from these, and these have a roof with its eaves to the street.
 BAYS = {"omb_f0008", "omb_f0010", "omb_f0011", "omb_f0013", "omb_f0037", "omb_f0041", "omb_f0043", "omb_f0039"}
 PENTS = {"omb_f0009", "omb_f0011", "omb_f0042", "omb_f0043", "omb_f0019"}
 # A beam with a load: where along the house, and what hangs in it.
-ARMS = {"omb_f0017": (0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"), "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
+ARMS = {"omb_f0018": (-0.24, "cask"), "omb_f0017": (0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"), "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
         "omb_f0047": (0.22, "bale"), "omb_f0046": (-0.24, "basket"), "omb_f0044": (0.25, "cask"), "omb_f0041": (0.1, "bale"), "omb_f0039": (0.0, "basket"), "omb_f0037": (-0.1, "bale")}
+# Painted boards: where along the house, how high over its eaves the middle is, and the picture, by its
+# row and column in `ombreval_shop_signs.png`. Most hang on the west side, which is the lower one in the
+# city that climbs.
+SIGNS = {"omb_f0018": [(0.27, 1.55, (2, 1))], "omb_f0017": [(-0.27, 1.75, (1, 3))], "omb_f0016": [(-0.24, 1.55, (2, 2))], "omb_f0014": [(0.0, 1.0, (2, 3))], "omb_f0013": [(-0.36, -1.2, (1, 2))],
+         "omb_f0012": [(-0.25, 0.9, (0, 1))], "omb_f0010": [(-0.33, -1.3, (2, 0))], "omb_f0019": [(0.0, -1.15, (1, 0))], "omb_f0044": [(-0.3, 0.7, (0, 3))], "omb_f0041": [(-0.28, 0.9, (1, 1))]}
+# The plaster is old where a wall is seen from far away: this end of the house, from the street.
+BARE = {"omb_f0047": 1}
 # The bridge of timber: its houses, where it goes over, and its deck over the floor of the first.
 WEST_END, EAST_END, BRIDGE_Z, DECK = "omb_f0015", "omb_f0045", -119.0, 10.15
 # Great beams that hold two houses apart.
@@ -55,6 +64,8 @@ SHORES = [("omb_f0010", "omb_f0039", -48.2, 8.9), ("omb_f0017", "omb_f0047", -14
 SHOPS = {"omb_f0045", "omb_f0046", "omb_f0038"}
 # The great gate: half its breadth, where its arch begins and how much it rises.
 GREAT = (1.42, 1.85, 1.35)
+# A window in the wall under a high front: its foot over the floor, its breadth and its height.
+WALL_PANE = (4.35, 0.84, 1.12)
 # A block of stone with a grating stands before the wall here.
 TAKEN = {"omb_f0046": (-4.2, -2.9)}
 # What the pictures of the city have for a mean, so that a colour can be asked for as it will be seen.
@@ -72,7 +83,7 @@ class House:
     def __init__(self, plan):
         p = np.array(plan["polygon"], float)
         (x0, z0), (x1, z1) = p.min(0), p.max(0)
-        self.id, self.levels, self.use = plan["id"], plan["levels"], plan["use"]
+        self.id, self.levels, self.use, self.plan = plan["id"], plan["levels"], plan["use"], plan
         self.west = (x0 + x1) / 2 < MIDDLE
         self.wide, self.deep = z1 - z0, x1 - x0
         self.face = x1 if self.west else x0
@@ -88,8 +99,10 @@ class House:
         self.side = Side((self.face - MIDDLE, 0, self.mid), (0, 0, self.way), (self.way, 0, 0))
         self.goods = self.use in ("storage", "trade", "workshop", "industrial")
         # What is covered of the wall below, as (u0, u1, y0, y1), and the windows of the front, as
-        # (u, foot, breadth, height, how far out).
-        self.covered, self.panes = [], []
+        # (u, foot, breadth, height, how far out). Those that are not out at all are in the wall itself.
+        # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
+        # the ridge, over the floor of the house.
+        self.covered, self.panes, self.tents = [], [], []
         self.gap = [0.42, 0.42]
 
     def foot(self, u, city):
@@ -97,6 +110,39 @@ class House:
         if city == LEVEL:
             return BANK
         return float(np.interp(u, np.linspace(-self.wide / 2 + 0.1, self.wide / 2 - 0.1, 9), self.under["foot"]))
+
+
+def stable(text):
+    """As stable_hash in src/city/mod.rs."""
+    h = 2166136261
+    for c in text.encode():
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def city_windows(plan, edge, door=False):
+    """The windows that the game sets in a wall of a house (`plan_facade_openings`), as (metres from the
+    first corner of the wall, middle, breadth, height)."""
+    p = np.array(plan["polygon"], float)
+    long = float(np.linalg.norm(p[(edge + 1) % len(p)] - p[edge]))
+    made, own, eave = [], stable(plan["id"]), plan["levels"] * STOREY + 0.45
+    if long < 3.2:
+        return made
+    count = int(min(4, max(1, (long - 1.0) // 4.2)))
+    for floor in range(int(min(4, max(1, eave // STOREY)))):
+        y = 2.05 + floor * STOREY
+        if y + 0.75 >= eave:
+            continue
+        for n in range(count):
+            h = own ^ (edge * 0x9E3779B9 & 0xFFFFFFFF) ^ (floor * 0x85EBCA6B & 0xFFFFFFFF) ^ (n * 0xC2B2AE35 & 0xFFFFFFFF)
+            if h % 9 == 0:
+                continue
+            along = min(max(long * (n + 1) / (count + 1) + (((h >> 4) % 61) / 60 - 0.5) * 0.7, 0.9), long - 0.9)
+            w, t = (0.78, 1.02) if floor == 0 else (1.0, 1.35)
+            if door and floor == 0 and abs(along - long / 2) < (1.35 + w) / 2 + 0.3:
+                continue
+            made.append((along, y, w, t))
+    return made
 
 
 def houses():
@@ -120,7 +166,7 @@ class Framer(Carpenter):
 
     def __init__(self, k, mason):
         super().__init__(k, mason)
-        mason.clear, self.studs = 0.08, []
+        mason.clear, self.studs, self.knees = 0.08, [], []
 
     def timber(self, a, b, wide, deep, base, out, ends=False, cut=0.0, inset=0.0, spread=0.14):
         """`inset` is how far in from its ends the shade is measured: they go into other timbers."""
@@ -170,26 +216,14 @@ class Framer(Carpenter):
         if kind == "open":
             return super().window(s, c, f, w, h, "open" if self.fine else "bare", base)
         a, b = c - w / 2, c + w / 2
-        self.mason.hollow(s, (a, b), (f, f + h), 0.07, sides=k.oak, back=0.05)
-        # Small panes with the sky in them, and the leads paler than the glass.
-        k.glass.brush = vec(1, 1, 1) * k.r.uniform(0.75, 1.25)
-        k.glass.quad(s.at(a, f, -0.065), s.at(b, f, -0.065), s.at(b, f + h, -0.065), s.at(a, f + h, -0.065), normal=s.out)
-        k.glass.s[-4:], k.glass.moved = [s.at(c, f + h * 0.5, 0.16)] * 4, True
+        # The glass and the room behind it are those of the city (`window_candles.rs` lights them).
+        self.mason.hollow(s, (a, b), (f, f + h), 0.08, sides=k.oak, back=None)
         if kind == "shutters":
             self.shutter(s, a, f, w * 0.5, h, -1, k.r.uniform(130, 170), base * 0.85)
             self.shutter(s, b, f, w * 0.5, h, 1, k.r.uniform(130, 170) if k.r.random() < 0.7 else k.r.uniform(8, 25), base * 0.85)
-        k.tint(k.oak, base * 0.9, 0.1)
-        n, m, t = max(2, round(w / 0.21)), max(2, round(h / 0.27)), 0.012
-        first = len(k.oak.s)
-        for i in range(1, n):
-            x = a + w * i / n
-            k.oak.quad(s.at(x - t, f, -0.055), s.at(x + t, f, -0.055), s.at(x + t, f + h, -0.055), s.at(x - t, f + h, -0.055), normal=s.out)
-        for j in range(1, m):
-            y = f + h * j / m
-            k.oak.quad(s.at(a, y - t, -0.054), s.at(b, y - t, -0.054), s.at(b, y + t, -0.054), s.at(a, y + t, -0.054), normal=s.out)
-        k.oak.s[first:], k.oak.moved = [s.at(c, f + h * 0.5, 0.16)] * (len(k.oak.s) - first), True
 
     def knee(self, s, u, y, out, drop, base=OLD, wide=0.15):
+        self.knees.append((u, drop))
         tone = base * self.k.r.uniform(0.85, 1.15)
         if drop > 1.0:
             # A long one is nearly straight, as thick as a man's thigh, and stands on a block in the wall.
@@ -282,7 +316,8 @@ def front(k, h, r):
     s = h.side
     first = 2 if h.id in HIGH and h.levels > 2 else 1
     oak = OLD * r.uniform(0.52, 0.72) * vec(1, 0.98, 0.94)
-    tiles = vec(0.70, 0.78, 0.82) * r.uniform(0.80, 1.08)
+    # The game gives the tiles the colour of the roof behind them.
+    tiles = vec(1, 1, 1) * r.uniform(0.92, 1.06)
     pick = lambda: LIMES[int(r.choice(5, p=[0.27, 0.25, 0.2, 0.14, 0.14]))] / PLASTER * r.uniform(0.9, 1.08)
     h.parts = [Part(-h.half, h.half, 0.0, 0.0, pick(), oak, tiles)]
     if h.wide > 10.3:
@@ -348,6 +383,21 @@ def front(k, h, r):
         else:
             gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1], below=[(a, b) for a, b, lo, hi in below if hi > h.eave - 0.85])
     wood.fine = True
+    h.long_knees = sorted({round(u, 2) for u, drop in wood.knees if drop > 1.0})
+    if first == 2:
+        wall_windows(h, h.long_knees)
+
+
+def wall_windows(h, knees):
+    """The storey under a high front keeps its wall. Its windows are where no knee comes down."""
+    ends = [-h.half + 0.5, *knees, h.half - 0.5]
+    last = -99.0
+    for a, b in zip(ends, ends[1:]):
+        u = (a + b) / 2
+        crown = [max(h.foot(u, c) for c in (LEVEL, TERRACES)) + (GREAT[1] + GREAT[2] + 0.4 if kind == "great" else 3.0) for v, w, kind in h.openings if abs(u - v) < w + 0.75]
+        if b - a > 1.35 and u - last > 2.0 and max(crown, default=0) < WALL_PANE[0] - 0.12:
+            h.panes.append((u, WALL_PANE[0], WALL_PANE[1], WALL_PANE[2], 0.0))
+            last = u
 
 
 def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
@@ -432,9 +482,11 @@ def closed_bay(k, wood, face, c, half, deep, foot, head, p, h, r):
 def pent(k, wood, h, p, ends, r):
     """A roof with its eaves to the street, that leans on the gable of the house itself."""
     s = h.side
+    p.front = p.top
     a, b = p.a - ends[0], p.b + ends[1]
     low, top = h.eave - 0.32, h.eave + 0.62
     wood.slope(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.at(b, top, 0.0), s.at(a, top, 0.0), sag=0.05, step=1.3, rolls=0.4, base=p.tiles, seed=int(r.integers(90)), verge="lr")
+    h.tents.append((a, b, (a + b) / 2, BEHIND, p.top + 0.52, (low + top) / 2, 0.0))
     wood.rafters(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.way(0, top - low, -p.top - 0.45), 0.6, 0.8, base=p.oak * 0.8)
 
 
@@ -442,6 +494,7 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     """A gable of its own under the ridge of the house, with a roof that goes back into the old one."""
     s = h.side
     out = min(p.top + r.uniform(0.28, 0.42), 2.75)
+    p.front = out
     rise = h.rise if single else min(p.wide / 2 * 1.12, h.rise - 0.3)
     wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.2, base=p.oak * 0.9, high=0.2, drop=0.4, avoid=below)
     face = Side(s.at(p.mid, 0, out), s.along, s.out)
@@ -492,14 +545,15 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     ridge = 0.06
     for way, end in ((-1, ends[0]), (1, ends[1])):
         near, far = out + 0.42, (VERGE - 0.12 if single else -1.2)
-        # The tiles take over from those of the house where these end, and draw in towards the gable
-        # where the neighbour is near.
-        e0, e1 = way * (half + end), way * ((h.wide / 2 + EAVES) if single else half + end)
+        # The tiles take over from those of the house where these end. Where a neighbour is near they
+        # stay on their own side all the way.
+        e0, e1 = way * (half + end), way * ((h.wide / 2 + EAVES) if single and end > 0.41 else half + end)
         low = lambda e: h.eave - (abs(e) - (h.wide / 2 if single else half)) * slope
         c = p.mid
         wood.slope(s.at(c + e0, low(e0) + 0.05, near), s.at(c + e1, low(e1) + 0.05, far), s.at(c, peak + ridge, far), s.at(c, peak + ridge, near), sag=0.02, step=1.4, rolls=0.4, base=p.tiles, seed=int(r.integers(90)), verge="l")
         wood.brace(face.moved(0.33), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
     wood.ridge(s.at(p.mid, peak + 0.07, out + 0.42), s.at(p.mid, peak + 0.07, VERGE - 0.12 if single else -1.2), sag=0.02, base=p.tiles)
+    h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
     if not single:
         # Behind it goes down into the old roof.
         k.tile.brush = p.tiles * 0.8
@@ -651,17 +705,20 @@ def arm(k, h, where, what, r):
     """A beam out over the street, up from the gable, with a load that has stopped on its way."""
     s = h.side
     part = min(h.parts, key=lambda p: abs(p.mid - where * h.wide))
-    out, u = part.top + 0.3, part.mid
+    out, u = part.front, part.mid
+    # The gable stands farther out than the wall under it.
+    wall = lambda y: part.front if y > h.eave else part.top
     reach = 5.3
     floor = h.under["street"] + 3.6
     # Where the street lies high over the house the beam has to begin high in the gable.
-    root, up = (h.eave + 1.3, 1.9) if h.levels == 2 and h.west else (h.eave + (1.0 if h.levels == 2 else 0.45), 1.55)
+    # On that side, which is the lower one, the beams reach up for the height that the houses lack.
+    root, up = (h.eave + (1.3 if h.levels == 2 else 0.9), 2.6) if h.west else (h.eave + (1.0 if h.levels == 2 else 0.45), 1.55)
     tip = root + up
     tone = OAK * 0.42
     k.beam(s.at(u, root - 0.1, out - 0.5), s.at(u, tip, reach), 0.24, 0.30, tone, chip=0.025, cut=1.5)
     for y, far in ((1.75, 0.66), (0.85, 0.30)):
         t = far
-        k.beam(s.at(u, root - y, out + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
+        k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
     size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8))[what]
@@ -698,8 +755,125 @@ def arm(k, h, where, what, r):
     # In three lengths, so that only its ends are dark.
     head = end.at(0, -0.3, 0)
     k.rope([head, head - UP * 0.35, knot + UP * 0.3, knot], 0.030, base=(0.30, 0.22, 0.145), n=4)
-    k.rope([end.at(0, -0.1, -0.15), s.at(u, root - 0.6, out + 0.05)], 0.022, base=(0.30, 0.22, 0.145), slack=0.15, n=4, parts=4)
+    k.rope([end.at(0, -0.1, -0.15), s.at(u, root - 0.6, wall(root - 0.6) + 0.05)], 0.022, base=(0.30, 0.22, 0.145), slack=0.15, n=4, parts=4)
     return True
+
+
+def sign(k, h, where, over, picture, r):
+    """A board as broad as a door on an arm of oak, with the picture of the trade on both its sides."""
+    s, u, wide, high = h.side, where * h.wide, 1.15, 1.3
+    middle = max(h.eave + over, h.under["street"] + 3.6 + high / 2)
+    part = next((p for p in h.parts if p.a <= u <= p.b), h.parts[0])
+    arm_y = middle + high / 2 + 0.24
+    wall = lambda y: part.front if y > h.eave - 0.2 else part.top
+    out, tone = wall(arm_y), OAK * 0.42
+    if out == part.top:
+        # Not before a window.
+        free = lambda v: all(abs(v - c) > w / 2 + 0.22 or not f - 0.3 < arm_y < f + t + 0.3 for c, f, w, t, d in h.panes)
+        u = min((v for v in np.linspace(part.a + 0.3, part.b - 0.3, 60) if free(v)), key=lambda v: abs(v - u))
+    near = out + 0.42
+    k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0.014)
+    k.beam(s.at(u, arm_y - 0.75, wall(arm_y - 0.75) + 0.03), s.at(u, arm_y - 0.05, near + 0.06), 0.10, 0.11, tone, chip=0.01)
+    k.pole(s.at(u, arm_y + 0.75, wall(arm_y + 0.75)), s.at(u, arm_y + 0.12, near + wide + 0.1), 0.014, (1.2, 1.0, 0.9), k.iron, 4, 1.0, ends=False)
+    for d in (0.2, wide - 0.2):
+        k.pole(s.at(u, arm_y - 0.05, near + d), s.at(u, middle + high / 2 - 0.04, near + d), 0.018, (1.2, 1.0, 0.9), k.iron, 4, 1.0, ends=False)
+    k.plain(k.oak, s.frame(u, middle, 0), (-0.035, 0.035), (-high / 2, high / 2), (near, near + wide), tone * 0.8, skip="")
+    # Sun and rain have been at the paint.
+    row, column = picture
+    top, foot = ((0, 361), (361, 703), (703, 1086))[row]
+    left = column * 362 + 5
+    for way in (-1, 1):
+        k.paint.brush, k.paint.shift = vec(0.44, 0.40, 0.35) * r.uniform(0.85, 1.1), np.zeros(2)
+        # To the right as one reads it.
+        right = s.out if np.cross(s.out, UP) @ (s.along * way) > 0 else -s.out
+        c = s.at(u + way * 0.040, middle, near + wide / 2)
+        a, b = right * (wide / 2 - 0.05), UP * (high / 2 - 0.05)
+        ring = [(c - a - b, left, foot - 5), (c + a - b, left + 352, foot - 5), (c + a + b, left + 352, top + 5), (c - a + b, left, top + 5)]
+        k.paint.face([q[0] for q in ring], s.along * way, [(x / 1448, y / 1086) for _, x, y in ring], tones=[0.8, 0.85, 1.05, 1.0])
+
+
+def flake(k, s, u, y, wide, high, r, foot=None):
+    """Where the plaster has come off the stones, in tongues and bays. Over `foot` it goes on into the
+    stones that the wall stands on."""
+    n = 26
+    turn = np.linspace(0, 2 * pi, n + 1)[:-1]
+    a, b, c = r.uniform(0, 2 * pi, 3)
+    far = 0.74 + 0.15 * np.sin(2 * turn + a) + 0.11 * np.sin(5 * turn + b) + 0.07 * np.sin(9 * turn + c) + r.uniform(-0.05, 0.05, n)
+    ring = [(u + wide / 2 * f * cos(t), y + high / 2 * f * sin(t)) for f, t in zip(far, turn)]
+    if foot is not None:
+        ring = [(p, max(q, foot)) for p, q in ring]
+    k.stone.brush, k.stone.shift = vec(1.0, 0.97, 0.92) * r.uniform(1.0, 1.2), r.uniform(0, 1, 2)
+    k.plaster.brush, k.plaster.shift = vec(0.25, 0.222, 0.175) / PLASTER, r.uniform(0, 1, 2)
+    # The plaster over it throws a little shade on the stones, and catches the light below them.
+    edge = [0.55 if sin(t) > 0.25 else 0.95 for t in turn]
+    thick = r.uniform(0.008, 0.03, n)
+    lip = [(p + w * cos(t), q + w * sin(t)) for (p, q), w, t in zip(ring, thick, turn)]
+    for i in range(n):
+        j = (i + 1) % n
+        tri = [(u, y), ring[i], ring[j]]
+        k.stone.face([s.at(*q, 0.012) for q in tri], s.out, [(q[0], -q[1]) for q in tri], tones=[1.0, edge[i], edge[j]], probes=[s.at(*q, 0.2) for q in tri])
+        if foot is None or max(ring[i][1], ring[j][1]) > foot + 0.01:
+            four = [ring[i], ring[j], lip[j], lip[i]]
+            k.plaster.face([s.at(*q, d) for q, d in zip(four, (0.022, 0.022, 0.008, 0.008))], s.out, [(q[0], -q[1]) for q in four], probes=[s.at(*q, 0.2) for q in four])
+
+
+def hatch(k, s, u, foot, wide, high, r, leaves=2):
+    """Shutters of boards in a frame of oak, over a hole that goods come in by."""
+    f, a, tone = s.frame(u, foot, 0), wide / 2, OAK * r.uniform(0.36, 0.46)
+    k.plain(k.dark, f, (-a, a), (0, high), (0.0, 0.015), NIGHT, skip="lrdub")
+    for x in (-a - 0.07, a + 0.07):
+        k.plain(k.oak, f, (x - 0.07, x + 0.07), (-0.1, high + 0.1), (0, 0.11), tone, skip="b")
+    for y in (-0.07, high + 0.07):
+        k.plain(k.oak, f, (-a - 0.2, a + 0.2), (y - 0.07, y + 0.07), (0, 0.13), tone * 1.1, skip="b", grain=0)
+    n = max(3, round(wide / 0.24))
+    for i in range(n):
+        k.plain(k.oak, f, (-a + wide * i / n + 0.005, -a + wide * (i + 1) / n - 0.005), (0.01, high - 0.01), (0.02, 0.055), tone * 0.9, spread=0.2, skip="bdu")
+    for y in (high * 0.2, high * 0.78):
+        k.plain(k.oak, f, (-a + 0.02, a - 0.02), (y - 0.06, y + 0.06), (0.055, 0.085), tone, skip="b", grain=0)
+        for way in (-1, 1)[:leaves]:
+            k.plain(k.iron, f, sorted((way * a, way * a * 0.45)), (y - 0.022, y + 0.022), (0.085, 0.095), (1.4, 1.2, 1.1), skip="b", grain=0)
+
+
+def old_plaster(k, h, r):
+    """The bare walls under a high front, and the one that is seen from far away down the street."""
+    s = h.side
+    if h.id in HIGH and h.plan["material"] == "plaster":
+        busy = [(u - w - 0.6, u + w + 0.6, 4.3) for u, w, _ in h.openings] + [(u - w / 2 - 0.2, u + w / 2 + 0.2, 9) for u, f, w, t, d in h.panes if d == 0]
+        busy += [(u - 0.22, u + 0.22, 9) for u in h.long_knees] + [(-1.3, 1.3, 3.3)] * h.under["door"]
+        for _ in range(60):
+            wide, high = r.uniform(0.5, 1.7), r.uniform(0.5, 1.4)
+            u, y = r.uniform(-h.half + 0.8, h.half - 0.8), r.uniform(1.3 + high / 2, 5.6 - high / 2)
+            if all(u + wide / 2 < a or u - wide / 2 > b or y - high / 2 > top for a, b, top in busy):
+                flake(k, s, u, y, wide, high, r)
+                busy.append((u - wide / 2 - 0.3, u + wide / 2 + 0.3, 9))
+    if h.id in BARE:
+        # The wall round the corner, in metres from the street.
+        end = BARE[h.id]
+        side = Side(s.at(end * h.wide / 2, 0, 0), -s.out, s.along * end)
+        p = np.array(h.plan["polygon"], float)
+        z = side.at(0, 0, 0)[2]
+        edge = next(e for e in range(4) if abs(p[e][1] - z) < 0.01 and abs(p[(e + 1) % 4][1] - z) < 0.01)
+        away = [(abs(along - (0 if abs(p[edge][0] - h.face) < 0.01 else h.deep)), y, w, t) for along, y, w, t in city_windows(h.plan, edge)]
+        busy = [(u - w / 2 - 0.62, u + w / 2 + 0.62, y - t / 2 - 0.25, y + t / 2 + 0.22) for u, y, w, t in away]
+        clear = lambda a, b, lo, hi: all(b < q[0] or a > q[1] or hi < q[2] or lo > q[3] for q in busy)
+        # One for casks by the ground, and one under the eaves.
+        for foot, wide, high in ((0.78, 1.5, 1.5), (7.55, 1.1, 1.45)):
+            for u in np.arange(1.6, h.deep - 1.5, 0.1):
+                if clear(u - wide / 2 - 0.35, u + wide / 2 + 0.35, foot - 0.3, foot + high + 0.3):
+                    hatch(k, side, u, foot, wide, high, r)
+                    busy.append((u - wide / 2 - 0.4, u + wide / 2 + 0.4, foot - 0.35, foot + high + 0.35))
+                    break
+        # The rain has taken most by the corner and over the stones of the foot.
+        spots = [(0.85, 1.15, 1.6, 1.7, 0.6), (0.62, 4.0, 1.15, 2.1, None), (3.4, 3.6, 2.2, 1.3, None), (6.6, 3.5, 1.5, 1.0, None), (1.5, 6.7, 1.5, 0.9, None)]
+        spots += [(r.uniform(1.2, h.deep - 1.2), 0.8, r.uniform(1.4, 3.2), r.uniform(0.7, 1.4), 0.6) for _ in range(12)]
+        spots += [(r.uniform(1.0, h.deep - 1.0), r.uniform(3.0, 8.6), r.uniform(0.8, 2.4), r.uniform(0.6, 1.4), None) for _ in range(40)]
+        count = 0
+        for u, y, wide, high, foot in spots:
+            low = y - high / 2 if foot is None else foot
+            if count < 13 and u - wide / 2 > 0.02 and clear(u - wide / 2, u + wide / 2, low, y + high / 2):
+                flake(k, side, u, y, wide, high, r, foot)
+                busy.append((u - wide / 2 - 0.35, u + wide / 2 + 0.35, low - 0.3, y + high / 2 + 0.3))
+                count += 1
 
 
 def crossing(k, west, east, city, r):
@@ -761,7 +935,7 @@ def crossing(k, west, east, city, r):
         k.beam(face.at(u - 1.15, deck + 2.08, 0.12), face.at(u + 1.15, deck + 2.08, 0.12), 0.2, 0.2, tone, chip=0.014)
         # A small roof over it.
         wood = Framer(k, Mason(k))
-        wood.slope(face.at(u - 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.62, 0.0), face.at(u - 1.25, deck + 2.62, 0.0), sag=0.02, step=1.4, rolls=0.4, base=vec(0.62, 0.70, 0.75), seed=5, verge="lr")
+        wood.slope(face.at(u - 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.62, 0.0), face.at(u - 1.25, deck + 2.62, 0.0), sag=0.02, step=1.4, rolls=0.4, base=vec(1, 1, 1), seed=5, verge="lr")
 
 
 def shore(k, west, east, z, y, city, r):
@@ -788,9 +962,9 @@ def shore(k, west, east, z, y, city, r):
 
 
 def build():
-    """The house, the cities that have the piece, and its meshes by material."""
+    """The house, the cities that have the piece, its meshes by material, and what it covers of the wall,
+    its windows and its roofs."""
     made, by_id = [], {}
-    Kit.TILES.setdefault("glass", 1.0)
     every = houses()
     for n, h in enumerate(every):
         r = np.random.default_rng(760 + n)
@@ -811,31 +985,33 @@ def build():
                     h.sails.append((u, half, top, near + 0.1, int(r.integers(9999))))
         if h.id in ARMS and not arm(k, h, *ARMS[h.id], r):
             print("no room for a load at", h.id)
-        made.append((h, LEVEL | TERRACES, k))
+        for where, over, picture in SIGNS.get(h.id, ()):
+            sign(k, h, where, over, picture, r)
+        old_plaster(k, h, np.random.default_rng(820 + n))
+        made.append((h, LEVEL | TERRACES, k, (), h.panes, h.tents))
         for city in (LEVEL, TERRACES):
             k = Kit(5000 + n)
             below(k, h, city, np.random.default_rng(790 + n))
             for u, half, top, near, seed in h.sails:
                 sail(k, h, u, half, top, near, city, np.random.default_rng(seed))
-            if city == LEVEL:
-                h.covered_level, h.covered = h.covered, []
-            made.append((h, city, k))
+            made.append((h, city, k, h.covered, (), ()))
+            h.covered = []
     for city in (LEVEL, TERRACES):
         k = Kit(17)
         crossing(k, by_id[WEST_END], by_id[EAST_END], city, np.random.default_rng(17))
-        made.append((by_id[WEST_END], city, k))
+        made.append((by_id[WEST_END], city, k, (), (), ()))
         for a, b, z, y in SHORES:
             if y:
                 k = Kit(int(-z))
                 shore(k, by_id[a], by_id[b], z, y, city, np.random.default_rng(int(-z)))
-                made.append((by_id[a], city, k))
-    return [(h, cities, {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}) for h, cities, k in made]
+                made.append((by_id[a], city, k, (), (), ()))
+    return [(h, cities, {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}, *more) for h, cities, k, *more in made]
 
 
 def checks(made):
     """What breaks the rules of the street."""
     wrong = []
-    for h, cities, meshes in made:
+    for h, cities, meshes, *_ in made:
         if not meshes:
             continue
         if cities == LEVEL | TERRACES:
@@ -885,7 +1061,7 @@ if __name__ == "__main__":
     count = {LEVEL: 0, TERRACES: 0}
     kinds, by_house = {}, {}
     made = build()
-    for h, cities, meshes in made:
+    for h, cities, meshes, *_ in made:
         n = sum(len(a["i"]) for a in meshes.values())
         by_house[h.id] = by_house.get(h.id, 0) + n * (1 if cities == 3 else 0.5)
         for city in count:

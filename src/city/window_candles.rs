@@ -2,7 +2,8 @@
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
 
 use super::{
-    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, stable_hash,
+    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, cut_fronts,
+    stable_hash,
 };
 use crate::{
     controller::PlayerCamera,
@@ -52,6 +53,15 @@ impl Layout {
     pub(super) fn record(&mut self, building: &Building, base_y: f32, lift: f32, glass: &MeshData) {
         // Look at the actual quads, after jetty offsets, skipped openings
         // and the doorway cut. Jitter is at most 0.7 m between two rows.
+        // A front over the Cut stands out from the wall, and its windows are over those of the wall.
+        let fronted = cut_fronts::fronted(&building.id);
+        let over = |p: Vec2, at: Vec2, out: Vec2| {
+            if fronted {
+                (at - p).perp_dot(out).abs() < 1.0
+            } else {
+                p.distance_squared(at) < 1.0
+            }
+        };
         let mut columns: Vec<(Vec2, Vec2, Bay)> = Vec::new();
         let count = glass.positions.len() / 4;
         for i in self.panes..count {
@@ -66,7 +76,7 @@ impl Layout {
             let out = Vec3::from_array(glass.normals[first]).xz();
             let index = columns
                 .iter()
-                .position(|(p, n, _)| out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < 1.0)
+                .position(|(p, n, _)| out.dot(*n) > 0.999 && over(*p, at.xz(), out))
                 .unwrap_or_else(|| {
                     columns.push((at.xz(), out, Bay::default()));
                     columns.len() - 1

@@ -20,6 +20,11 @@ import numpy as np
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+import cut  # noqa: E402
+
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", half=False)
 NAMES = []
@@ -64,6 +69,8 @@ VIEWS = {
     "cut-bank": ((-206.0, -132.0), (163.0, 15.0), 65),
     "cut-mid": ((-216.0, -78.0), (20.0, 14.0), 65),
     "cut-shop": ((-210.5, -139.5), (-118.0, 9.0), 65),
+    "cut-wall": ((-207.5, -157.0), (-148.0, 8.0), 60),
+    "cut-signs": ((-209.5, -160.0), (157.0, 14.0), 60),
 }
 
 for old in list(bpy.data.objects):
@@ -197,6 +204,7 @@ own = dict(
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
     dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.044, 0.048, 0.052), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
+    stone=city["fieldstone"], paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
 )
 # Where the arm of the balance hangs.
 PIVOT = np.float32((-11.5, 3.28, -30.9))
@@ -253,7 +261,19 @@ if ON_CUT and fronts.exists():
     data, at = fronts.read_bytes(), 12
     for _ in range(unpack_from("<I", data, 8)[0]):
         house_id = take("S16", 1)[0].decode()
-        cities, parts = take("<u4", 2)
+        cities, parts, covered, panes, tents = take("<u4", 5)
+        face, middle = take("<f4", 2)
+        take("<f4", covered, 4)
+        way = 1 if face < PLACE[0] else -1
+        lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
+        # The windows, which the game makes. A pane in the wall has a frame round it.
+        for u, foot, wide, high, out in take("<f4", panes, 5):
+            for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
+                if out > 0 and more:
+                    continue
+                q = [(face + way * (out + d) - PLACE[0], foot + y + lift, middle + way * (u + x) - PLACE[1]) for x, y in ((-wide / 2 - more, -more), (wide / 2 + more, -more), (wide / 2 + more, high + more), (-wide / 2 - more, high + more))]
+                mesh(house_id, np.array(q, np.float32), None, np.zeros((4, 2)), np.full((4, 4), tone), np.array([(0, 2, 1), (0, 3, 2)]), m)
+        take("<f4", tents, 7)
         for _ in range(parts):
             name = take("S8", 1)[0].decode()
             count, corners = take("<u4", 2)
@@ -262,6 +282,12 @@ if ON_CUT and fronts.exists():
             take("i1", count, 4)
             uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
             i = take("<u4", corners // 3, 3)
+            if name == "tile":
+                # The roofs of the city as they are on average (`cut_fronts.rs`).
+                c = c * np.array((0.363, 0.496, 0.498, 1.0), np.float32)
+            if name == "stone":
+                # `gator::Look::stone` on average.
+                c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
             if cities & (1 if grid is None else 2):
                 p += np.float32((0, 0.0 if grid is None else float(LIFTS[house_id]) - BASE, -PLACE[1]))
                 mesh(house_id, p, n, uv, c, i, own[name])
@@ -382,7 +408,8 @@ def house(b):
     top = low + b["levels"] * 3.15 + 0.45
     kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
-    for y0, y1, kind in ((low - 3, low + 2.9, under), (low + 2.9, top, over)):
+    # The foot of stone of `footings.rs`.
+    for y0, y1, kind in ((low - 3, low + 0.65, "fieldstone"), (low + 0.65, low + 2.9, under), (low + 2.9, top, over)):
         if y1 <= y0:
             continue
         k = 3.5 if kind == "fieldstone" else 1.0
@@ -394,6 +421,21 @@ def house(b):
         r = np.arange(len(q)) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
         mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
+    if ON_CUT and len(b["polygon"]) == 4:
+        ring = np.array(b["polygon"], float)
+        for e in range(4):
+            a, z = ring[e], ring[(e + 1) % 4]
+            if b["id"] in cut.WEST + cut.EAST and abs(a[0] - z[0]) < 0.01 and abs(abs(a[0] - PLACE[0]) - 11.7) < 0.01:
+                continue
+            way = (z - a) / np.linalg.norm(z - a)
+            out = np.array((way[1], -way[0]))
+            out = out if out @ (a - ring.mean(0)) > 0 else -out
+            for along, y, wide, high in cut.city_windows(b, e):
+                for more, depth, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.35)):
+                    p = [(*(a + way * (along + x) + out * depth - PLACE), low + y + t) for x, t in ((-wide / 2 - more, -high / 2 - more), (wide / 2 + more, -high / 2 - more), (wide / 2 + more, high / 2 + more), (-wide / 2 - more, high / 2 + more))]
+                    p = np.array([(x, t, v) for x, v, t in p], np.float32)
+                    turned = np.cross(p[1] - p[0], p[2] - p[0]) @ (out[0], 0, out[1]) < 0
+                    mesh(b["id"], p, None, np.zeros((4, 2)), np.full((4, 4), tone), np.array([(0, 2, 1), (0, 3, 2)] if turned else [(0, 1, 2), (0, 2, 3)]), m)
     if len(q) == 4:
         a, b2, c, d = q if np.linalg.norm(q[1] - q[0]) <= np.linalg.norm(q[2] - q[1]) else np.roll(q, -1, 0)
         rise = min(max(np.linalg.norm(b2 - a) * 0.32 + 0.65, 1.25), 4.2)

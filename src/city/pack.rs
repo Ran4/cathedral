@@ -30,6 +30,26 @@ pub(super) struct Pack {
     pub solids: Vec<Solid>,
 }
 
+/// A piece of what the houses along the Cut carry over the street (`cut_fronts.rs`). It counts
+/// from the middle of the street and the floor of its house, and has its Z in the city.
+pub(super) struct Front {
+    /// The house in the plan.
+    pub house: &'static str,
+    /// The cities that have the piece, a bit for each.
+    pub cities: u32,
+    /// The X of the wall that it stands before, and the middle of that wall.
+    pub face: f32,
+    pub middle: f32,
+    /// What it covers of the wall: from and to along it, and from and to over the floor.
+    pub covered: Vec<[f32; 4]>,
+    /// Its windows: the middle along the wall, the foot, the breadth, the height, and how far out.
+    pub panes: Vec<[f32; 5]>,
+    /// Its roofs: from and to along the wall and where the ridge is, from and to out from it, how
+    /// high the ridge is, and how the roof falls beside it.
+    pub tents: Vec<[f32; 7]>,
+    pub batches: Vec<Batch>,
+}
+
 /// What is left of the pack to read.
 struct Rest(&'static [u8]);
 
@@ -56,6 +76,64 @@ impl Rest {
         let rows = self.bytes(count * 4).chunks_exact(4);
         rows.map(|row| read(row.try_into().unwrap())).collect()
     }
+
+    fn name(&mut self, count: usize) -> &'static str {
+        let name = std::str::from_utf8(self.bytes(count)).unwrap();
+        name.trim_end_matches('\0')
+    }
+
+    fn batch(&mut self) -> Batch {
+        let name = self.name(8);
+        let [corners, indices] = std::array::from_fn(|_| self.word());
+        let positions = self.floats(corners);
+        let normals = self.quads(corners, |b| {
+            let [x, y, z, _] = way(b);
+            [x, y, z]
+        });
+        let tangents = self.quads(corners, way);
+        let uvs = self.floats(corners);
+        let colors = self.quads(corners, |b| b.map(|b| f32::from(b) * (BRIGHT / 255.0)));
+        let indices = (0..indices).map(|_| self.word() as u32).collect();
+        Batch {
+            name,
+            mesh: MeshData {
+                positions,
+                normals,
+                uvs,
+                colors,
+                indices,
+                ..default()
+            },
+            tangents,
+        }
+    }
+}
+
+/// Read the fronts of the Cut.
+pub(super) fn fronts(bytes: &'static [u8]) -> Vec<Front> {
+    const MAGIC: &[u8] = b"THECUT02";
+    let mut rest = Rest(bytes);
+    let first = rest.bytes(MAGIC.len());
+    assert_eq!(first, MAGIC, "assets/places/the_cut.bin: git lfs pull?");
+    let count = rest.word();
+    let fronts = (0..count).map(|_| {
+        let house = rest.name(16);
+        let [cities, batches, covered, panes, tents] = std::array::from_fn(|_| rest.word());
+        let [face, middle] = rest.floats(1)[0];
+        Front {
+            house,
+            cities: cities as u32,
+            face,
+            middle,
+            covered: rest.floats(covered),
+            panes: rest.floats(panes),
+            tents: rest.floats(tents),
+            batches: (0..batches).map(|_| rest.batch()).collect(),
+        }
+    });
+    let fronts = fronts.collect();
+    assert!(rest.0.is_empty(), "assets/places/the_cut.bin is too long");
+    fronts
 }
 
 /// A direction and a hand, from -127 to 127.
@@ -71,32 +149,7 @@ pub(super) fn read(bytes: &'static [u8], magic: &[u8], name: &str) -> Pack {
     let first = rest.bytes(magic.len());
     assert_eq!(first, magic, "assets/places/{name}: git lfs pull?");
     let [batches, solids] = std::array::from_fn(|_| rest.word());
-    let batches = (0..batches).map(|_| {
-        let name = std::str::from_utf8(rest.bytes(8)).unwrap();
-        let [corners, indices] = std::array::from_fn(|_| rest.word());
-        let positions = rest.floats(corners);
-        let normals = rest.quads(corners, |b| {
-            let [x, y, z, _] = way(b);
-            [x, y, z]
-        });
-        let tangents = rest.quads(corners, way);
-        let uvs = rest.floats(corners);
-        let colors = rest.quads(corners, |b| b.map(|b| f32::from(b) * (BRIGHT / 255.0)));
-        let indices = (0..indices).map(|_| rest.word() as u32).collect();
-        Batch {
-            name: name.trim_end_matches('\0'),
-            mesh: MeshData {
-                positions,
-                normals,
-                uvs,
-                colors,
-                indices,
-                ..default()
-            },
-            tangents,
-        }
-    });
-    let batches = batches.collect();
+    let batches = (0..batches).map(|_| rest.batch()).collect();
     let solids = (0..solids).map(|_| {
         let corners = rest.word();
         let [low, high] = rest.floats(1)[0];
