@@ -41,3 +41,18 @@ kroppen är stela delar i leder, och händerna är klossar.
 - Ögonen är egna ytor. Filen har redan med hur lock och käke rör sig, men inget i spelet läser det förrän i F4.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
 - Kroppen blir ett skinnat nät på dagens leder (F2 och F3). Antalet nät bromsar, inte posen.
+
+## Plan för F2 och F3 (kroppen)
+
+- **Ett skinnat nät per person** på dagens delar som leder (`BodyRig` är oförändrad: samma entiteter, vila och kedja).
+  Därtill huvudet, hatten och två händer som egna stela nät. 4–5 nät per person i stället för 18–20.
+- **Klädslag:** sju klasser gånger man och kvinna. Män i skärptuckad tunika till knäet eller låret, kvinnor i lång
+  kjol till ankeln, förkläde för hantverk och arbete, uppkavlade ärmar som i dag, kåpa och krage för präst och
+  notabel, trasig fåll för fattig. Förlaga: lore/inspiration_images/places (Wickmarket, Drapers' Reach).
+- **En målad bild per klädslag** med veck, sömmar, slitage och smuts i neutral ton. Färgen på tyg, hosor och hud
+  väljs per person med ett tal (`MeshTag`) i ett litet bildpunktsprogram, så att materialen blir 14 och inte 146.
+- **Undantag som behåller stela delar:** de fyra mödrarna (armar, kjol), de åtta sittande (kjol), Cobb (träbenet),
+  Tobin (ärmarna). De får en kropp utan just den delen, så att dagens byten av nät fungerar som förut.
+- **Tre detaljnivåer** som huvudet. Fast låda för beskärningen, för den räknas annars om varje bildruta.
+- Kroppens ytor hålls inom dagens mått där händerna vilar (bål 0,19 × 0,114, bälte 0,176 × 0,144), så att korslagda
+  armar, käppen, korgen och väggvilan passar.
