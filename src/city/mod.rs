@@ -45,6 +45,7 @@ mod smoke;
 mod spans;
 mod stair_lanterns;
 mod street_ground;
+pub(crate) mod street_lantern;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
@@ -680,6 +681,7 @@ fn build_city(
                 &mut commands,
                 &mut meshes,
                 &mut materials,
+                &asset_server,
                 &city_materials,
                 &posts,
             );
