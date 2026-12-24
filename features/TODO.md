@@ -2,7 +2,7 @@
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/katedralen.md [pågår: småfelen, K4]
-features/figurerna.md [pågår: kropparna, F2]
+features/figurerna.md [pågår: väntar på 38]
 features/forsamlingen_i_katedralen.md [i develop, kvar: knäppta händer]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
