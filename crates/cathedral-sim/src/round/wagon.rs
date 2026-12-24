@@ -15,9 +15,13 @@ use std::collections::VecDeque;
 #[cfg(test)]
 mod tests;
 
-/// The horse, and then the wagon: how far its middle is behind the merchant, how far before
-/// and behind that on his walk it takes its direction, and half its length and its breadth.
-const PARTS: [(f64, f64, [f64; 2]); 2] = [(2.12, 1.2, [1.2, 0.35]), (5.55, 1.0, [1.6, 1.2])];
+/// A part of the team: how far its middle is behind the merchant, how far before and behind
+/// that on his walk it takes its direction, and half its length and its breadth.
+type Part = (f64, f64, [f64; 2]);
+/// The horse, and then the wagon.
+const PARTS: [Part; 2] = [(2.12, 1.2, [1.2, 0.35]), (5.55, 1.0, [1.6, 1.2])];
+/// The merchant himself and those who walk on either side of the horse's head.
+const CREW: Part = (0.8, 0.6, [0.6, 1.4]);
 /// The end of the wagon is so far behind him.
 const LENGTH_M: f64 = 7.2;
 /// His walk is kept in points so far apart, for a little longer than that.
@@ -96,22 +100,33 @@ impl Wagon {
         points.map(|(_, &point)| point).collect()
     }
 
-    /// The outline of horse and wagon with so much room about them.
-    pub(super) fn outline(&self, room: f64) -> Vec<Vec3> {
+    /// The plans of some parts of the team, each with so much room about it.
+    fn bodies<const N: usize>(&self, parts: [Part; N], room: f64) -> [[Vec3; 4]; N] {
         let behind = |metres| {
             let rest = self.walk.iter().skip(1).copied();
             let walked = along(self.walk[0], rest, metres);
             walked.last().copied().unwrap_or(self.walk[0])
         };
-        let corners = PARTS.iter().flat_map(|&(middle, half, [long, broad])| {
+        parts.map(|(middle, half, [long, broad])| {
             let [fore, aft] = [middle - half, middle + half].map(behind);
             let ahead = (fore - aft).normalize_or(Vec3::NEG_Z);
             let side = ahead.cross(Vec3::Y);
-            let ends = [1.0, -1.0].map(|end| (fore + aft) / 2.0 + ahead * (end * (long + room)));
-            ends.into_iter()
-                .flat_map(move |end| [1.0, -1.0].map(|out| end + side * (out * (broad + room))))
-        });
-        hull(corners.collect())
+            let corner = |end: f64, out: f64| {
+                let end = (fore + aft) / 2.0 + ahead * (end * (long + room));
+                end + side * (out * (broad + room))
+            };
+            [
+                corner(1.0, 1.0),
+                corner(1.0, -1.0),
+                corner(-1.0, -1.0),
+                corner(-1.0, 1.0),
+            ]
+        })
+    }
+
+    /// The outline of horse and wagon with so much room about them.
+    pub(super) fn outline(&self, room: f64) -> Vec<Vec3> {
+        hull(self.bodies(PARTS, room).concat())
     }
 
     /// The street that it takes as it drives, from before the merchant to the end of the
@@ -348,6 +363,25 @@ fn nearest(way: &[Vec3], p: Vec3) -> (f64, Vec3, usize) {
     });
     legs.min_by(|a, b| a.0.total_cmp(&b.0))
         .expect("a way has two points")
+}
+
+/// What a team takes up of the street on a walk of its merchant, step by step: the plans of
+/// those who lead the horse, of the horse and of the wagon, each with so much room about it.
+/// At first they come straight behind him.
+pub fn drive(walk: &[Vec3], room: f64) -> Vec<[Vec3; 4]> {
+    const STEP_M: f64 = 0.2;
+    let parts = [CREW, PARTS[0], PARTS[1]];
+    let ahead = walk[1] - walk[0];
+    let mut wagon = Wagon::new(walk[0], (-ahead.x).atan2(-ahead.z));
+    let mut all = wagon.bodies(parts, room).to_vec();
+    for leg in walk.windows(2) {
+        let steps = (leg[0].distance(leg[1]) / STEP_M).ceil();
+        for step in 1..=steps as usize {
+            wagon.follow(leg[0].lerp(leg[1], step as f64 / steps), 0.0, 0.0);
+            all.extend(wagon.bodies(parts, room));
+        }
+    }
+    all
 }
 
 /// The outline of the points on the ground, counterclockwise with x to the right and z up.
