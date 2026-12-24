@@ -6395,6 +6395,39 @@ fn the_lantern_cart_stands_at_the_tallage_on_the_lowmarket() {
     assert_eq!(at(Office::Waning, 4), Some("The Draper's Reach"));
 }
 
+/// Lantern Road buys kersey of Ewart Skell at the Draper's Reach, where the cart stands
+/// through the Waning on two days. On the Lowmarket it is at the Tallage. The merchant once
+/// left for the counter from there, with the cart, down thirty-four steps in the city that
+/// climbs. Ewart is at his counter on both days here.
+#[test]
+fn the_lantern_merchant_buys_where_the_cart_stands_and_goes_to_no_counter() {
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        for (day, stand, buys) in [(5, "The Tallage", false), (4, "The Draper's Reach", true)] {
+            let mut world = road_party_world();
+            let draper = person("e1skl", Vec3::ZERO, Some("merchant"), Significance::Minor);
+            world.add_character(draper);
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, day));
+            let [merchant, draper] = ["rlant", "e1skl"].map(ActorId::from_raw);
+            let counter = "ewart_cloth_drapers_reach";
+            let pitch = round.counters[counter].pitch;
+            let stand = nav.node_point(nav.place(stand).unwrap().node);
+            for (id, at) in [(&merchant, stand), (&draper, pitch)] {
+                world.characters.get_mut(id).unwrap().state.position_m = at;
+            }
+            let waning = clock_on(Office::Waning, day).at(0.0);
+            assert!(round.counter_binding(&world, counter, waning).is_some());
+
+            round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
+            assert!(!world.characters[&merchant].is_walking(), "day {day}");
+            let errand = round.market_errands.get(&merchant);
+            let phase = errand.map(|errand| errand.phase);
+            let trade = buys.then_some(MarketErrandPhase::AtCounter);
+            assert_eq!(phase, trade, "day {day}");
+        }
+    }
+}
+
 #[test]
 fn return_mode_clears_competing_state_and_the_next_boundary_unloads_every_member() {
     let nav = nav();
