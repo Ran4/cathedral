@@ -208,7 +208,7 @@ def idle_queue():
             directory = queue / state
             if directory.is_symlink() or not directory.is_dir():
                 raise ValueError(f'Invalid queue directory: {directory}')
-            for job in directory.iterdir():
+            for job in receipts.entries(directory):
                 if job.is_symlink() or not job.is_dir():
                     raise ValueError(f'Invalid job directory: {job}')
                 if state != 'claimed':
@@ -275,10 +275,10 @@ def record_abort(job_id, authorization_path, authorization_sha256):
             directory = queue / name
             if directory.is_symlink() or not directory.is_dir():
                 raise ValueError('Invalid queue directory')
-            if name != 'claimed' and any(directory.iterdir()):
+            if name != 'claimed' and receipts.entries(directory):
                 raise ValueError('Queued work prevents abort recording')
         unresolved = []
-        for index, prior in enumerate((queue / 'claimed').iterdir()):
+        for index, prior in enumerate(receipts.entries(queue / 'claimed')):
             command_timeout()
             if index >= 4096:
                 raise ValueError('Claimed-history inspection bound exceeded; review required')
