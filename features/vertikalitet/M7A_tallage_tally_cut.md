@@ -58,7 +58,8 @@ och bron är smalare än i planen: taket går från Z 68,2 till 75,2. Det här �
    över huvudhöjd.
 4. **Vågen:** en stolpe med arm, balken med två skålar i kedjor, småvikter, och stenblocket med stadens vikter.
 5. **Vågboden** med spåntak, disk runt om, böcker, rullar och en lykta.
-6. **Varorna:** balar, säckar, krukor, korgar, kistor, fat och en lastad kärra, och oxparet.
+6. **Varorna:** balar, säckar, krukor, korgar, kistor, fat och en lastad kärra, och oket. Oxarna under det rör sig sedan 42 och är figurers
+   (`src/smart_actors/oxen.rs`).
 7. **Gårdstrappans tak** i pantbanken, där man slog i huvudet på väg ner. Det sitter 3,3 m över stegen och 3,0 m över
    avsatsen, mot 2,6 förut. Över räcket är det fortfarande bara 1,63 m fritt, så ingen kan ta sig ut den vägen.
 

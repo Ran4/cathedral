@@ -37,10 +37,10 @@ def swinging():
 
 def arrays(k):
     meshes = {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i}
-    for name in {"plain", "hide", "clay"} & set(meshes):
-        # A corner has its colour in 255 steps up to 4. Dark hides need finer ones, so their material
+    if "clay" in meshes:
+        # A corner has its colour in 255 steps up to 4. Dark clay needs finer ones, so its material
         # is dark and the corners are light.
-        meshes[name]["c"][:, :3] /= DIM
+        meshes["clay"]["c"][:, :3] /= DIM
     return meshes
 
 

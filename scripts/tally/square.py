@@ -1,4 +1,4 @@
-"""What is on the Tallage: the great balance and its house, the goods that wait for it, and two oxen.
+"""What is on the Tallage: the great balance and its house, the goods that wait for it, and the yoke of two oxen.
 
 All of it stands where no street goes (`features/vertikalitet/M7A_tallage_tally_cut.md`). What moves
 of the balance is made by itself, round its pivot, and src/city/tally.rs hangs it up.
@@ -42,8 +42,9 @@ def build(k):
     plinth(k, here(-229.5, 40.9, 100))
     goods(k)
     pair = here(-223.6, 31.7, -25)
-    ox(k, pair.on(-0.65, 0, 0, turn=4), (0.050, 0.037, 0.028), 11, nod=0.05, look=-0.16)
-    ox(k, pair.on(0.65, 0, -0.12, turn=-3), (0.165, 0.112, 0.072), 12, nod=0.42, look=0.06)
+    # The two oxen move, and src/smart_actors/oxen.rs has them. What stops people there is here.
+    for stand in (pair.on(-0.65, 0, 0, turn=4), pair.on(0.65, 0, -0.12, turn=-3)):
+        k.solid(stand, (-0.40, 0.40), (-1.15, 1.72), (0, 1.5))
     yoke(k, pair)
 
 
@@ -411,6 +412,12 @@ def sack(k, f, r, h, base=LINEN, seed=3):
             nn = [f.way(*side[v]) for v in c]
             way_ = way_ if way_ @ sum(unit(v) for v in nn) > 0 else -way_
             k.sack.face(q, way_, [(a[v] * r, -t[v] * h) for v in c], nn, [dark[v] for v in c])
+    # It is dark down in the mouth, where the cloth has the light of its outer side.
+    k.dark.brush = vec(0.30, 0.24, 0.17)
+    # From the middle out, for the mouth is pleated.
+    mouth = [f.at(*p[9 * (n + 1) + j]) for j in range(n + 1)]
+    for a, b in zip(mouth, mouth[1:]):
+        k.dark.face([sum(mouth[:-1]) / n, a, b], UP, [(0, 0)] * 3)
     neck = r * slump * 0.86**2.2
     k.lashing(f.at(neck * cos(way), h * 0.86, neck * sin(way)), UP, r * 0.34, 0.05, CORD * 1.3)
     k.r = keep
@@ -605,133 +612,6 @@ def goods(k):
     bundle(k, s.on(1.35, 0, 0.1, turn=12), (1.1, 0.68, 0.95), SACKING, 87, n=6)
     bundle(k, s.on(0.1, 0.74, 0, turn=-9), (1.0, 0.5, 0.7), LINEN * 0.92, 88, n=6)
     k.solid(s, (-0.65, 1.95), (-0.45, 0.62), (0, 1.22))
-
-
-# Oxen.
-
-
-def loft(k, m, f, rings, n=12, base=(1, 1, 1), tone=None, caps=True, parts=1, swell=None):
-    """A skin over rings. A ring is (centre, half breadth, half height, along) with `along` the way out.
-    Between two rings it is drawn in `parts`, and `swell` says how far bones and flesh lift it. The
-    hair runs along the rings' way."""
-    rows = np.array([(*c, w, h, *unit(vec(*axis))) for c, w, h, axis in rings], float)
-    if parts > 1:
-        # A smooth line through every ring.
-        slope = np.gradient(rows, axis=0)
-        fine = []
-        for i in range(len(rows) - 1):
-            for t in np.arange(parts) / parts:
-                fine.append((2 * t**3 - 3 * t**2 + 1) * rows[i] + (t**3 - 2 * t**2 + t) * slope[i] + (3 * t**2 - 2 * t**3) * rows[i + 1] + (t**3 - t**2) * slope[i + 1])
-        rows = np.array([*fine, rows[-1]])
-    turn = 2 * pi * np.arange(n) / n
-    grid = np.empty((len(rows), n, 3))
-    for i, row in enumerate(rows):
-        axis = unit(row[5:])
-        side = unit(np.cross(UP if abs(axis[1]) < 0.95 else vec(0, 0, 1), axis))
-        up = np.cross(axis, side)
-        w, h = np.maximum(row[3:5], 0.004)
-        grid[i] = row[:3] + np.outer(w * np.cos(turn), side) + np.outer(h * np.sin(turn), up)
-    away = grid - rows[:, None, :3]
-    if swell:
-        far = np.linalg.norm(away, axis=2, keepdims=True)
-        grid = grid + away / far * np.array([[swell(p) for p in ring] for ring in grid])[..., None]
-    along = np.gradient(grid, axis=0)
-    around = np.roll(grid, -1, 1) - np.roll(grid, 1, 1)
-    normals = np.cross(around, along)
-    normals *= np.sign(np.sum(normals * away, 2, keepdims=True))
-    m.brush, m.shift = np.asarray(base, float), k.r.uniform(0, 1, 2)
-    shade = tone or (lambda p: 1.0)
-    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(rows[:, :3], axis=0), axis=1))])
-    girth = max(1, round(pi * float(np.mean(rows[:, 3:5].sum(1))) / m.tile)) * m.tile
-    for i in range(len(rows) - 1):
-        for j in range(n):
-            t = (j + 1) % n
-            c = [(i, j), (i, t), (i + 1, t), (i + 1, j)]
-            nn = [normals[a] for a in c]
-            u = (j / n * girth, (j + 1) / n * girth)
-            uv = [(u[0], run[i]), (u[1], run[i]), (u[1], run[i + 1]), (u[0], run[i + 1])]
-            axis = unit(rows[i, 5:])
-            if abs(unit(sum(nn)) @ axis) > 0.6 and abs(axis[1]) < 0.5:
-                # Where it closes behind, the hair hangs straight down.
-                uv = [(grid[a][0], -grid[a][1]) for a in c]
-            m.face([f.at(*grid[a]) for a in c], f.way(*sum(nn)), uv,
-                   [f.way(*v) for v in nn], [shade(grid[a]) for a in c])
-    if caps:
-        for ring, row, s in ((grid[0], rows[0], -1), (grid[-1], rows[-1], 1)):
-            m.face([f.at(*p) for p in ring], f.way(*unit(row[5:]) * s), [(p[0], -p[1]) for p in ring], tones=[shade(p) for p in ring])
-
-
-class Bent:
-    """A frame where what is before the shoulders hangs down by `nod` and goes aside by `look`."""
-
-    def __init__(self, f, nod, look):
-        self.f, self.nod, self.look, self.way = f, nod, look, f.way
-
-    def at(self, x, y, z):
-        far = min(max((z - 0.85) / 0.85, 0), 1.2) ** 1.25
-        return self.f.at(x + self.look * far, y - self.nod * far, z - 0.18 * self.nod * far)
-
-
-def ox(k, stand, colour, seed, nod=0.0, look=0.0):
-    """A heavy ox at rest. Z is the way it looks."""
-    f = Bent(stand, nod, look)
-    colour = np.asarray(colour, float)
-    m = k.hide
-
-    def swell(p):
-        """The bones under the skin: hips, shoulder blades, ribs, the ridge of the back, and folds."""
-        x, y, z = abs(p[0]), p[1], p[2]
-        lump = lambda a, b, c, wide, high: high * np.exp(-(((x - a) / wide[0]) ** 2 + ((y - b) / wide[1]) ** 2 + ((z - c) / wide[2]) ** 2))
-        out = lump(0.26, 1.36, -0.60, (0.085, 0.08, 0.075), 0.095) + lump(0.12, 1.36, -0.97, (0.06, 0.08, 0.06), 0.06)
-        out -= lump(0.20, 1.40, -0.80, (0.09, 0.09, 0.08), 0.035)
-        out += lump(0.33, 1.15, 0.60, (0.2, 0.26, 0.15), 0.045) + lump(0.0, 1.5, 0.62, (0.12, 0.2, 0.22), 0.04)
-        out -= lump(0.34, 1.22, -0.36, (0.2, 0.13, 0.12), 0.06) + lump(0.33, 1.12, 0.36, (0.2, 0.3, 0.08), 0.025)
-        out += 0.010 * sin(z * 34) * np.exp(-(((z - 0.05) / 0.28) ** 2) - ((y - 1.02) / 0.22) ** 2)
-        return out + 0.012 * float(noise([(p[0] * 7, p[1] * 7, p[2] * 5)], seed + 3)[0])
-
-    def tone(p):
-        spot = float(noise([(p[0] * 2.2, p[1] * 2.2, p[2] * 1.6)], seed)[0])
-        return (1.0 + 0.22 * spot) * (0.72 + 0.28 * min(max((p[1] - 0.45) / 0.9, 0), 1))
-
-    ahead = (0, 0, 1)
-    body = [((0, 1.13, -1.03), 0.10, 0.16, ahead), ((0, 1.12, -0.98), 0.24, 0.28, ahead), ((0, 1.09, -0.80), 0.345, 0.37, ahead), ((0, 1.05, -0.50), 0.365, 0.375, ahead),
-            ((0, 0.99, -0.12), 0.40, 0.415, ahead), ((0, 0.99, 0.25), 0.395, 0.425, ahead), ((0, 1.07, 0.58), 0.355, 0.50, ahead), ((0, 1.12, 0.82), 0.29, 0.44, ahead),
-            ((0, 1.18, 1.00), 0.21, 0.32, (0, 0.18, 1)), ((0, 1.25, 1.20), 0.145, 0.215, (0, 0.2, 1)), ((0, 1.29, 1.34), 0.12, 0.16, (0, 0.1, 1))]
-    loft(k, m, f, body, 22, colour, tone, parts=3, swell=swell)
-    # A short head with a broad brow and a broad muzzle.
-    head = [((0, 1.39, 1.25), 0.115, 0.09, (0, -0.55, 0.85)), ((0, 1.34, 1.35), 0.150, 0.145, (0, -0.65, 0.75)), ((0, 1.25, 1.44), 0.128, 0.140, (0, -0.72, 0.7)),
-            ((0, 1.15, 1.52), 0.098, 0.112, (0, -0.74, 0.68)), ((0, 1.06, 1.59), 0.108, 0.100, (0, -0.74, 0.68)), ((0, 1.015, 1.625), 0.085, 0.075, (0, -0.74, 0.68))]
-    loft(k, m, f, head, 14, colour * 0.92, tone, parts=2)
-    loft(k, m, f, [((0, 1.045, 1.615), 0.100, 0.082, (0, -0.7, 0.7)), ((0, 1.005, 1.655), 0.075, 0.055, (0, -0.7, 0.7))], 10, colour * 0.3 + 0.03)
-    for s in (-1, 1):
-        # Horns out, forwards and up at the tip.
-        p = [(0.09, 1.415, 1.27), (0.22, 1.44, 1.28), (0.35, 1.44, 1.33), (0.44, 1.49, 1.42), (0.475, 1.60, 1.48)]
-        for i, (a, b) in enumerate(zip(p, p[1:])):
-            r0 = 0.046 * (1 - i * 0.22)
-            k.pole(f.at(s * a[0], a[1], a[2]), f.at(s * b[0], b[1], b[2]), r0, (0.27, 0.22, 0.145) if i < 3 else (0.06, 0.05, 0.045), k.plain_, 7, 0.76, ends=i == 3, spread=0.02)
-        loft(k, m, f, [((s * 0.12, 1.35, 1.25), 0.03, 0.045, (s, -0.1, -0.1)), ((s * 0.20, 1.335, 1.235), 0.028, 0.06, (s, -0.1, -0.1)), ((s * 0.27, 1.31, 1.22), 0.01, 0.02, (s, -0.1, -0.1))], 7, colour * 0.8, tone)
-        k.pole(f.at(s * 0.128, 1.29, 1.415), f.at(s * 0.146, 1.29, 1.418), 0.022, (0.02, 0.018, 0.015), k.plain_, 7, 1.0, spread=0.0)
-        # Legs: the joints of the fore ones bend forwards and those of the hind ones back.
-        step = 0.07 * s
-        fore = [((s * 0.22, 0.92, 0.66), 0.125, 0.19), ((s * 0.215, 0.70, 0.68), 0.092, 0.125), ((s * 0.205, 0.47, 0.70 + step), 0.066, 0.075), ((s * 0.205, 0.40, 0.705 + step), 0.062, 0.070),
-                ((s * 0.205, 0.17, 0.69 + step), 0.040, 0.047), ((s * 0.205, 0.10, 0.70 + step), 0.056, 0.062), ((s * 0.205, 0.075, 0.71 + step), 0.066, 0.078), ((s * 0.205, 0.0, 0.725 + step), 0.074, 0.092)]
-        hind = [((s * 0.22, 1.00, -0.74), 0.14, 0.26), ((s * 0.23, 0.78, -0.78), 0.110, 0.175), ((s * 0.225, 0.56, -0.90 - step), 0.058, 0.100), ((s * 0.22, 0.47, -0.93 - step), 0.048, 0.078),
-                ((s * 0.22, 0.18, -0.83 - step), 0.038, 0.047), ((s * 0.22, 0.10, -0.81 - step), 0.058, 0.064), ((s * 0.22, 0.075, -0.80 - step), 0.066, 0.078), ((s * 0.22, 0.0, -0.785 - step), 0.074, 0.092)]
-        for leg in (fore, hind):
-            # It begins inside the body, so that the flesh of the thigh has no edge.
-            (x, y, z), w, d = leg[0]
-            root = ((x * 0.62, y + 0.24, z), w * 0.45, d * 0.45)
-            loft(k, m, f, [(c, w, d, (0, -1, 0.0)) for c, w, d in (root, *leg[:7])], 10, colour * 0.80, tone, caps=False, parts=2)
-            loft(k, m, f, [(c, w, d, (0, -1, 0.0)) for c, w, d in leg[6:]], 9, (0.07, 0.06, 0.05))
-    for i in range(9):
-        a = -0.08 + 0.02 * i
-        k.pole(f.at(a, 1.455, 1.27), f.at(a * 1.5 + k.r.uniform(-0.02, 0.02), 1.31 + k.r.uniform(-0.03, 0.03), 1.44), 0.022, colour * k.r.uniform(0.7, 1.2), m, 5, 0.3, spread=0.1)
-    # The tail with its tuft, and the loose skin under the neck.
-    p = [(0, 1.28, -1.02), (0, 1.16, -1.10), (0.02, 0.85, -1.12), (0.03, 0.62, -1.11), (0.03, 0.38, -1.12)]
-    for i, (a, b) in enumerate(zip(p, p[1:])):
-        k.pole(f.at(*a), f.at(*b), 0.026 if i < 3 else 0.055, colour * (0.8 if i < 3 else 0.35), m, 6, 0.85 if i < 3 else 0.35, spread=0.02)
-    loft(k, m, f, [((0, 0.98, 1.16), 0.022, 0.12, ahead), ((0, 0.86, 0.98), 0.035, 0.16, ahead), ((0, 0.74, 0.78), 0.04, 0.12, ahead), ((0, 0.70, 0.6), 0.02, 0.05, ahead)], 8, colour * 0.8, tone)
-    k.solid(stand, (-0.40, 0.40), (-1.15, 1.72), (0, 1.5))
 
 
 def yoke(k, f):

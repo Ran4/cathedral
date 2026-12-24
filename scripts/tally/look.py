@@ -46,7 +46,7 @@ VIEWS = {
     "balance": ((-225.6, 35.6), (184.0, 3.0), 62),
     "booth": ((-224.9, 31.0), (225.0, 4.0), 55),
     "goods": ((-225.6, 27.4), (150.0, -4.0), 55),
-    "oxen": ((-226.6, 35.2), (-42.0, -5.0), 50),
+    "yoke": ((-226.6, 35.2), (-42.0, -5.0), 50),
     "west": ((-213.5, 101.0), (0.0, 8.0), 60),
     "d03": ((-213.5, 96.0), (0.0, 6.0), 70),
     "cut": ((-213.5, 179.0), (0.0, 4.0), 55),
@@ -195,8 +195,8 @@ own = dict(
     plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
     sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
-    dark=material("dark", (0.08, 0.07, 0.06)), plain=material("plain", (0.1, 0.1, 0.1), rough=0.75),
-    hide=material("hide", (0.1, 0.1, 0.1), T / "tally_hide.png", rough=0.85), clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
+    dark=material("dark", (0.08, 0.07, 0.06)),
+    clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
 )
 # Where the arm of the balance hangs.
 PIVOT = np.float32((-11.5, 3.28, -30.9))

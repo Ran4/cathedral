@@ -3,7 +3,9 @@
 //! that wait for it.
 //!
 //! `scripts/tally` makes the form and packs it with its solids. The ground under all of it is
-//! level in both cities, so it stands on one height.
+//! level in both cities, so it stands on one height. Only what is on the side of the warehouse
+//! towards the square goes with the floor of that house ([`HANGS`]). The oxen under the yoke are
+//! those of `smart_actors/oxen.rs`.
 //!
 //! The streets were baked when the bridge was a floor in the air, and they stay as they were.
 //! The pier stands where a stall was, and the tower and the goods where nobody walks
@@ -315,19 +317,17 @@ pub(super) fn spawn(
         reflectance: 0.0,
         ..default()
     });
-    // Hides, horn and burnt clay: the colour is in the corners, ten times as light (`form.py`).
-    let mut dim = |face: Option<&'static str>| {
-        materials.add(StandardMaterial {
-            base_color: Color::linear_rgb(0.1, 0.1, 0.1),
-            base_color_texture: face.map(|path| load_repeating_texture(assets, path)),
-            perceptual_roughness: 0.85,
-            reflectance: 0.2,
-            ..default()
-        })
-    };
-    let hide = dim(Some("textures/tally_hide.png"));
-    let clay = dim(Some("textures/coswald_stone.ktx2"));
-    let plain = dim(None);
+    // Burnt clay: the colour is in the corners, ten times as light (`form.py`).
+    let clay = materials.add(StandardMaterial {
+        base_color: Color::linear_rgb(0.1, 0.1, 0.1),
+        base_color_texture: Some(load_repeating_texture(
+            assets,
+            "textures/coswald_stone.ktx2",
+        )),
+        perceptual_roughness: 0.85,
+        reflectance: 0.2,
+        ..default()
+    });
     let level = level(trial);
     let balance = commands
         .spawn(trade_props::balance(
@@ -357,9 +357,7 @@ pub(super) fn spawn(
             "oak" => (&stuff.oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
-            "hide" => (&hide, "Tallage oxen", true, false),
             "clay" => (&clay, "Tallage jars", true, false),
-            "plain" => (&plain, "Tallage horns", false, false),
             "sack" => (&stuff.sacking, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),

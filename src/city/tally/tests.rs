@@ -144,7 +144,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        let flat = ["cut", "rope", "iron", "dark", "glow", "plain"];
+        let flat = ["cut", "rope", "iron", "dark", "glow"];
         if !flat.contains(&stands(name, None).1) {
             shadows += mesh.indices.len() / 3;
         }
@@ -505,6 +505,8 @@ fn the_lantern_burns_in_the_evening() {
 /// before the glass: also where the house is lower than the square.
 #[test]
 fn the_frames_on_the_warehouse_fit_its_windows_in_both_cities() {
+    /// The lower and the upper corner of each.
+    type Parts = Vec<(Vec2, Vec2)>;
     let plan = plan::load();
     let house = plan.buildings.iter().find(|house| house.id == WAREHOUSE);
     let house = house.unwrap();
@@ -534,7 +536,7 @@ fn the_frames_on_the_warehouse_fit_its_windows_in_both_cities() {
         }
         (all, stones)
     };
-    let misfits = |lift: f32, (all, stones): (Vec<(Vec2, Vec2)>, Vec<(Vec2, Vec2)>)| {
+    let misfits = |lift: f32, (all, stones): (Parts, Parts)| {
         let rows = plan_facade_openings(house, None, base + lift, eaves + lift);
         assert_eq!(rows[0].len(), 12);
         let bad = rows[0].iter().filter(|pane| {
