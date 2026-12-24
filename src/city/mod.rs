@@ -242,7 +242,7 @@ struct CityMeshes {
     pyramid: Handle<Mesh>,
     /// A cylinder with its middle taken out: the hollow mouth of a well.
     curb_ring: Handle<Mesh>,
-    /// The walls of a cistern and of its settling box, in metres.
+    /// The walls of a cistern and of its settling box, each in a cube of one metre.
     cistern_rim: Handle<Mesh>,
     settling_rim: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,

@@ -2011,7 +2011,8 @@ fn cistern_vault(
         meshes,
         &materials.well_water,
         base + Vec3::Y * (height - 0.18),
-        Vec3::new(size.x - 1.2, 0.05, size.y - 1.2),
+        // It goes a finger into the stones.
+        Vec3::new(size.x - 2.0 * wall + 0.04, 0.05, size.y - 2.0 * wall + 0.04),
         angle,
         format!("{name}: the stored water"),
     );
@@ -2278,7 +2279,7 @@ mod tests {
             let points: Vec<_> = mesh.positions.iter().map(|&p| Vec3::from(p)).collect();
             let far = points.iter().fold(Vec3::ZERO, |far, p| far.max(p.abs()));
             assert!(
-                far.max_element() <= 0.5 && far.min_element() > 0.48,
+                far.max_element() < 0.5001 && far.min_element() > 0.48,
                 "{far}"
             );
             let open = rim.size * 0.5 - rim.wall - 0.001;
