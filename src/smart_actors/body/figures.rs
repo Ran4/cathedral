@@ -418,7 +418,7 @@ impl Vertex {
         let s = (self.at - root).dot(down);
         let axis = root + s * down;
         let hidden = smoothstep(0.0, 0.070, s) * (1.0 - smoothstep(0.190, 0.290, s));
-        self.at = axis + (self.at - axis) * (1.0 - 0.30 * hidden);
+        self.at = axis + (self.at - axis) * (1.0 - 0.40 * hidden);
     }
 
     /// How the cloth of a skirt goes with the legs beneath it (`skirt_weights` in clothes.py).
