@@ -65,8 +65,15 @@ pub(crate) fn iron(post: &[Ring], middle: f32) -> Mesh {
     let foot = middle - 0.5 * HIGH_M;
     let mut mesh = MeshData::default();
     turned(&mut mesh, 8, 0.0, post);
-    // The plate that the glass stands on.
-    let plate = [[0.045, -0.055], [0.125, -0.02], [0.125, 0.0], [0.09, 0.0]];
+    // The plate that the glass stands on. It goes in over the top of the post, or one sees into
+    // the lantern past its corners.
+    let plate = [
+        [0.03, -0.055],
+        [0.045, -0.055],
+        [0.125, -0.02],
+        [0.125, 0.0],
+        [0.09, 0.0],
+    ];
     turned(&mut mesh, 4, foot, &plate);
     for side in 0..4 {
         bar(&mut mesh, FRAC_PI_2 * side as f32, foot);
@@ -129,13 +136,15 @@ fn bar(mesh: &mut MeshData, turn: f32, foot: f32) {
     for k in 0..4 {
         let [a, b] = [section[k], section[(k + 1) % 4]];
         let out = 0.5 * (a + b) - middle;
+        // The panes lean out, and the bars with them.
+        let lean = (out.x + out.y) * (FOOT_M - TOP_M) / HIGH_M;
         let corners = [
             place(a, FOOT_M, foot),
             place(b, FOOT_M, foot),
             place(b, TOP_M, foot + HIGH_M),
             place(a, TOP_M, foot + HIGH_M),
         ];
-        mesh.facing_quad(corners, turn * vec3(out.x, 0.0, out.y), [Vec2::ZERO; 4]);
+        mesh.facing_quad(corners, turn * vec3(out.x, lean, out.y), [Vec2::ZERO; 4]);
     }
 }
 
