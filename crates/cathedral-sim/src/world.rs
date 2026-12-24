@@ -288,6 +288,8 @@ pub struct World {
     /// Drained by every poll's flush, so empty whenever a checkpoint is taken.
     #[serde(skip)]
     events: Vec<DomainEvent>,
+    #[serde(skip)]
+    copies: crate::work::CountsCopies,
 }
 
 fn unsequenced() -> i64 {
@@ -340,6 +342,7 @@ impl Default for World {
             agreements: Vec::new(),
             pollen_no_salience: false,
             events: Vec::new(),
+            copies: crate::work::CountsCopies,
         }
     }
 }

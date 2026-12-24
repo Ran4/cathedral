@@ -63,6 +63,7 @@ pub mod terrain;
 pub mod things;
 pub mod traits;
 pub mod weather;
+pub mod work;
 pub mod world;
 
 pub use actions::{apply_action, apply_action_at};
