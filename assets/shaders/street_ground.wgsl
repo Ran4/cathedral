@@ -71,6 +71,8 @@ const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
 // from the walls round it. Where it is damp it needs more, and a stair has edges to go by.
 const LIFT = 2.0;
 const LIFT_DAMP = 0.9;
+// In the dark only earth and mud need it. A street in the shade of the moon can be seen.
+const LIFT_DARK = 2.2;
 const LIFT_STAIR = 1.4;
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
 // the stones are darker again by what they get more of it, so that a square stays as it is.
@@ -102,8 +104,9 @@ struct Laid {
     open: f32,
     // How much of it is under water.
     pool: f32,
-    // How many times the light of the shade it gives back by day.
+    // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
+    lift_dark: f32,
 }
 
 // What a wheel has worn: how much of the depth of the rut there is at a place, how much its
@@ -163,6 +166,7 @@ const COURSE = 0.36;
 const UNDER_NEXT = 0.06;
 const UNDER_TREAD = 0.10;
 const TREAD = 0.62;
+const LAST_TREAD = 0.36;
 
 // A line so broad along an edge, or as much of a pixel as it fills.
 fn line(from_edge: f32, broad: f32, pixel: f32) -> f32 {
@@ -179,7 +183,7 @@ fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
 // A stone that the mason cut, rough from the chisel and worn since. `face` and `flat_` are those
 // of `lay`. `given` is how far it is to the left, the lower, the right and the upper edge of this
 // side of it. On a tread the left one is at the back. `muck` is 0 where feet keep it bare.
-fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32, muck: f32) -> Laid {
+fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32>, wet: f32, muck: f32) -> Laid {
     let dx = dpdx(face);
     let dy = dpdy(face);
     let pixel = max(length(dx), length(dy));
@@ -211,7 +215,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         shade = 0.80 + 0.38 * fract(sin(number * 12.9898) * 437.58);
     }
     // At its ends lies the next one. The corners of a post are free, and so is the front of a tread.
-    let tread = stair * flat_ * step(size.x, TREAD);
+    // The stones beside a stair are as short here and there, but they lie on a slope.
+    let tread = stair * flat_ * step(size.x, TREAD) * step(0.5, level);
     if size.x > TALL || stair > 0.5 {
         joint = min(joint, select(min(edges.x, edges.z), min(edges.y, edges.w), tread > 0.5));
     }
@@ -249,7 +254,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         let up = given.y - UNDER_TREAD;
         let back = given.x - UNDER_NEXT;
         let riser = stands * (1.0 - smoothstep(0.0, 0.15, up + 2.0 * ragged));
-        let behind = tread * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
+        // The last tread is only half as deep, and no step comes after it.
+        let behind = tread * step(LAST_TREAD, size.x) * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
         corner = mix(max(riser, behind), 0.45, smoothstep(0.08, 0.30, pixel));
         out.colour *= 1.0 - 0.62 * corner;
     }
@@ -271,6 +277,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
     out.open = (0.80 + 0.20 * here) * (1.0 - 0.45 * seam) * (1.0 - 0.25 * corner);
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
+    out.lift_dark = 1.0;
     return out;
 }
 
@@ -435,7 +442,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
         filth = 0.12 + 0.5 * (broad - 0.5) + 0.4 * (middle - 0.5);
     }
     // Wheels throw the mud to the side and rub the stone bare between.
-    filth += 0.30 * rut.verge + 0.14 * rut.deep - 0.34 * rut.rubbed + 0.95 * foul;
+    filth += 0.20 * rut.verge + 0.12 * rut.deep - 0.20 * rut.rubbed + 0.95 * foul;
     filth = clamp(filth * muck, 0.0, 0.92) * (1.0 - 0.85 * calm);
     let thick = mix(0.35 + 0.65 * filth, 1.0, max(foul, 0.55 * f32(kind == CUT)));
     let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * thick;
@@ -467,10 +474,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     // The stones in a rut are ground flat, and it has sides that lean in.
     out.lean = transpose(way) * out.lean * (1.0 - 0.6 * rut.rubbed)
         + RUT_DEEP * rut.slope * aside * close;
-    out.colour *= 1.0 - 0.58 * rut.deep + 0.14 * rut.rubbed;
+    out.colour *= 1.0 - 0.60 * rut.deep + 0.06 * rut.rubbed;
     out.open = bumps.b * mix(0.62, 1.0, max(indoors, smoothstep(0.0, 0.8, wall)));
     // The tops of the stones are rubbed smooth.
-    out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered) - 0.26 * rut.rubbed;
+    out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered) - 0.12 * rut.rubbed;
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
     // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
@@ -487,7 +494,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     out.lean *= 1.0 - 0.94 * out.pool;
     out.open = mix(out.open, 1.0, 0.7 * out.pool);
     // Water shows the sky as it is.
-    out.lift = mix(1.0, LIFT + LIFT_DAMP * max(damp, wet), f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool));
+    let lifted = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool);
+    out.lift = mix(1.0, LIFT + LIFT_DAMP * max(damp, wet), lifted);
+    out.lift_dark = mix(1.0, LIFT_DARK, lifted * max(mud, covered));
     return out;
 }
 
@@ -520,15 +529,16 @@ fn fragment(
         edges = vec4(in.uv, in.uv_b);
 #endif
 #endif
-        laid = worked(p.xz, face, flat_, edges, wet, ground.now.w);
+        laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, ground.now.w);
     } else {
         laid = lay(p.xz, face, flat_, level, kind, wet, ground.now.w);
     }
-    // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
-    // ground stays as dark as the night is meant to be.
+    // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and
+    // there is hardly any other.
     let warm = lights.ambient_color.r / max(lights.ambient_color.b, 1e-6);
-    let lift = mix(1.0, laid.lift, smoothstep(0.5, 1.0, warm));
-    let share = mix(SHADE_IN_CLOUDS, SHADE_IN_SUN, smoothstep(1.08, 1.35, warm));
+    let day = smoothstep(0.5, 1.0, warm);
+    let lift = mix(laid.lift_dark, laid.lift, day);
+    let share = day * mix(SHADE_IN_CLOUDS, SHADE_IN_SUN, smoothstep(1.08, 1.35, warm));
     let colour = laid.colour / (1.0 + share * (lift - 1.0));
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
