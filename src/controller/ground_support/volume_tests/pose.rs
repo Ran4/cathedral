@@ -214,9 +214,10 @@ fn a_level_neighbour_of_another_support_stops_the_walk() {
 #[test]
 fn spawn_has_real_air_before_contact_even_when_both_y_values_are_low() {
     use crate::controller::{FIXED_HZ, GRAVITY, PLAYER_SPAWN};
-    let h = Host::boxes(&[(vec3(-10., -1., 90.), vec3(10., 0., 100.), Some(ROAD))]);
-    let scene = h.scene();
     let mut at = PLAYER_SPAWN;
+    let road = [vec3(-10., -1., at.z - 5.), vec3(10., 0., at.z + 5.)];
+    let h = Host::boxes(&[(road[0], road[1], Some(ROAD))]);
+    let scene = h.scene();
     let floor = rest(&scene, at.xz(), ROAD).body_y;
     assert_eq!(floor.to_bits(), 0x3f66e978);
     let mut scratch = Scratch::default();

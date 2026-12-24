@@ -236,7 +236,8 @@ fn game() -> App {
     // game's startup only, so no test ever boots from the developer's slot.
     .add_plugins(
         SmartActorsPlugin::with_weather(smart_actors, weather)
-            .booting_from(std::env::var("CATHEDRAL_LOAD").ok()),
+            .booting_from(std::env::var("CATHEDRAL_LOAD").ok())
+            .opening_on(&smart_actors::first_scene::FIRST_SCENE),
     );
     if let Some(drive) = drive {
         app.add_plugins(drive);

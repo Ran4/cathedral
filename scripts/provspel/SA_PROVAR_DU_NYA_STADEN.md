@@ -36,8 +36,8 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 
 | | Ställe | Titta på | På kartan, från vänster och uppifrån |
 |---|---|---|---|
-| 1 | **Katedralplanen**, 30 m upp. Här börjar du | vänd dig om och se kyrkan, och gå in. Den är helt ny, både utanpå och inuti. Gå sedan till räcket åt andra hållet och se ut över taken | 28 %, 50 % |
-| 2 | **Trapporna ner mot Wickmarket**, rakt fram | den övre i ljus sten, den nedre mellan höga murar | 24 %, 50 % |
+| 1 | **Katedralplanen**, 30 m upp. Här börjar du, med kyrkan framför dig | kyrkan, och gå in. Den är helt ny, både utanpå och inuti. Gå sedan till räcket åt andra hållet och se ut över taken | 28 %, 50 % |
+| 2 | **Trapporna ner mot Wickmarket**, rakt bakom dig när du börjar | den övre i ljus sten, den nedre mellan höga murar | 24 %, 50 % |
 | 3 | **Wickmarket**, 14 m | vänd dig om och se upp mot katedralen. Det är stadens bästa vy | 15 %, 48 % |
 | 4 | **Seraph**, 20 m, till vänster om trapporna på väg ner | statyn på sin egen bastion | 21 %, 60 % |
 | 5 | **Three-Curb**, 22 m, till höger om trapporna på väg ner | brunnarna, och trapporna upp och ner i kvarteret | 30 %, 38 % |

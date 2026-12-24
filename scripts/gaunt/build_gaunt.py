@@ -195,13 +195,6 @@ def walls():
     z0, z1 = float(P.ferrant_z(P.YARD_X)) + 0.02, 27.20
     arch((0, (z0 + z1) / 2), (0, 1), (z1 - z0) / 2, 2.35, 0.78, (-P.GATE_X, -P.YARD_X), ((z1 - z0) / 2, P.BACK_Z + 0.06 - (z0 + z1) / 2), P.HOUSE,
          ring=0.32, legs=(False, True), seed=22, stones=13, street=(1, ((z1 - z0) / 2, 27.28 - (z0 + z1) / 2), lambda p: 32.1 - p[..., 2]))
-    # The door of the house beside it: the city has a bare board there.
-    for i in range(6):
-        w = 1.35 / 6
-        b["timber"].block((P.YARD_X + 0.075, 1.20, 29.1 - 0.675 + w * (i + 0.5)), np.eye(3), (0.022, 1.30, w / 2 - 0.003), 2.4, np.array(OAK) * rng.uniform(0.7, 1.05), 0.006, 0.002, 400 + i)
-    for y in (0.42, 2.05):
-        b["iron"].block((P.YARD_X + 0.048, y, 29.1 - 0.12), np.eye(3), (0.006, 0.030, 0.50), 1, IRON, 0.003)
-    b["iron"].rope([(P.YARD_X + 0.030, 1.10 - 0.07 * np.cos(t), 29.1 + 0.48 + 0.07 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)], 0.009, 1, IRON, 5, True)
     b["slate"].facet([(P.YARD_X - 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, P.BLOCK_Z), (P.YARD_X - 0.12, 3.96, P.BLOCK_Z)],
                      UP, [(0, 0), (0.3, 0), (0.3, 0.3), (0, 0.3)])
     for x, out in ((P.YARD_X - 0.12, -1), (P.GATE_X + 0.12, 1)):
@@ -255,12 +248,13 @@ def timber():
     boards(P.LEFT - 0.6, float(P.right_x(0)) + 0.1, P.ARCH_Z - 0.02, P.COVER_Z, 60)
     boards(P.GAUNT_X, -156.6, P.COVER_Z, P.BACK_Z, 61)
     boards(P.GATE_X - 0.05, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z, 62)
-    # The house above is a shell without a floor.
+    # The house above is a shell without a floor, and the sun comes in under its eaves. These are
+    # of the stone, for the boards throw no shadow.
     for x0, x1, z0, z1 in ((-162.1, P.GAUNT_X, P.STREET_Z, P.WING_Z), (P.GAUNT_X, -155.4, P.STREET_Z, P.BACK_Z + 0.2), (P.YARD_X, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z + 0.2)):
-        t.facet([(x0, 3.88, z0), (x1, 3.88, z0), (x1, 3.88, z1), (x0, 3.88, z1)], -UP, [(0, 0), (1, 0), (1, 1), (0, 1)], np.array(DARK) * 0.5)
+        b["stone"].facet([(x0, 3.88, z0), (x1, 3.88, z0), (x1, 3.88, z1), (x0, 3.88, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
     # Under the slates it is dark, or the day would show between the boards.
     z0, z1 = P.WING_Z, P.COVER_Z + 0.15
-    t.facet([(float(P.ferrant_x(z0)) - 1.1, 3.86, z0), (P.GAUNT_X, 3.86, z0), (P.GAUNT_X, 3.86, z1), (float(P.ferrant_x(z1)) - 0.02, 3.86, z1)], -UP, [(0, 0), (1, 0), (1, 1), (0, 1)], np.array(DARK) * 0.4)
+    b["stone"].facet([(float(P.ferrant_x(z0)) - 1.1, 3.86, z0), (P.GAUNT_X, 3.86, z0), (P.GAUNT_X, 3.86, z1), (float(P.ferrant_x(z1)) - 0.02, 3.86, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
     # What carries the wall of the house over the room.
     t.beam((P.GAUNT_X + 0.17, 3.62, P.ARCH_Z), (P.GAUNT_X + 0.17, 3.62, 26.45), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=70, wane=0.016)
     t.beam((P.GAUNT_X + 0.34, 3.62, P.BLOCK_Z + 0.17), (P.GATE_X - 0.1, 3.62, P.BLOCK_Z + 0.17), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=71, wane=0.016)

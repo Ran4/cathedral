@@ -69,6 +69,7 @@ use super::{
         BridgeCommand, BridgeEvent, BridgeHandle, BridgeInbox, COMMAND_QUEUE_CAPACITY,
         STREAM_SAMPLE_RATE, TranscriptionBackend, TtsBackend,
     },
+    first_scene::{self, Standing},
     model::Position,
 };
 use crate::{
@@ -409,6 +410,13 @@ impl LocalEngine {
     /// Play in the city on this ground. Until somebody says so, it is the level one.
     pub(super) fn stand_on(&mut self, ground: Ground) {
         self.ground = ground;
+    }
+
+    /// Set the first scene of a new city. One from a save never reads the seed.
+    pub(super) fn open_on(&mut self, scene: &[Standing]) {
+        if let Some(seed) = &mut self.seed {
+            first_scene::set(scene, &mut seed.seed);
+        }
     }
 
     /// Street geometry is built before the handshake. Borrow the very
@@ -2191,6 +2199,38 @@ mod tests {
         assert!(second > first);
         let [before, after] = [second - first, third - second];
         assert!((after - before).abs() < 1e-9, "{before} {after}");
+    }
+
+    /// Whoever starts the game meets the three of the first scene on the flags of the
+    /// Gradine, in both cities, and is heard by them.
+    #[test]
+    fn a_new_city_opens_on_the_first_scene() {
+        use crate::controller::PLAYER_SPAWN;
+        use first_scene::FIRST_SCENE;
+
+        let dir = std::env::temp_dir().join(format!("cathedral-test-scene-{}", std::process::id()));
+        for city in [City::Level, City::Terraces] {
+            let mut harness = Harness::in_city(city, dir.clone());
+            harness.engine.open_on(&FIRST_SCENE);
+            harness.send(BridgeCommand::Hello {
+                position_m: Position::try_from(PLAYER_SPAWN).unwrap(),
+                spatial_seq: 0,
+            });
+            harness.step();
+            let world = harness.engine.world().expect("the city is live");
+            let nav = world.nav.as_deref().expect("its streets");
+            let player = world.characters[&SimActorId::from_raw("player")].position_m();
+            for who in &FIRST_SCENE {
+                let at = world.characters[&SimActorId::from_raw(who.id)].position_m();
+                let [x, z] = who.at;
+                assert!((at.x - x).hypot(at.z - z) < 0.01, "{} at {at:?}", who.id);
+                assert!(nav.is_walkable(x, z), "{} in {city:?}", who.id);
+                let area = world.area_map.containing_area(at).expect("a named place");
+                assert_eq!(area.id, "gradine", "{}", who.id);
+                assert!(at.distance(player) <= cathedral_sim::HEARING_RADIUS_M);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `CATHEDRAL_LOAD` with a slot of the other city opens a new world, and the player

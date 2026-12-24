@@ -73,12 +73,13 @@ bara de tre närmaste sina, och den man tittar på eller talar med.** Resten ton
 
 ## Händerna
 
-Den som är inne i långhuset har tomma händer (`InTheNave` i `src/smart_actors/hands.rs`). Varan ligger kvar hos
-hen och syns igen utanför porten. Det man räcker fram till någon syns som vanligt. Mödrarnas barn, käpparna och
-processionens bördor kommer inte ur fickorna och rörs inte.
+Den som är inne i långhuset har tomma händer. Varan ligger kvar hos hen och syns igen utanför porten. Det man
+räcker fram till någon syns som vanligt. Mödrarnas barn, käpparna och processionens bördor kommer inte ur
+fickorna och rörs inte.
 
-Gesten, handflata mot handflata, hör till figurerna (`features/figurerna.md`). När den är byggd får den samma
-lista över vilka som är inne.
+Den som står stilla därinne knäpper händerna och böjer huvudet. Gesten hör till figurerna
+(`features/figurerna.md`). Vilka det är står i `AtPrayer`, och `follow_nave` i `src/smart_actors/hands.rs` fyller
+den med alla som är inne, utom mödrarna medan de har ett barn i famnen.
 
 ## Mätt
 

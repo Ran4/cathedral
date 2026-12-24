@@ -6,7 +6,7 @@
 use super::*;
 
 /// The triangles of a mesh, sorted into the parts that hang together.
-pub(super) fn parts(
+pub(in crate::smart_actors) fn parts(
     count: usize,
     corners: impl IntoIterator<Item = usize>,
 ) -> Vec<Vec<[usize; 3]>> {
@@ -35,7 +35,7 @@ pub(super) fn parts(
 }
 
 /// The points of a mesh, and its parts.
-pub(super) fn parts_of(mesh: &Mesh) -> (Vec<Vec3>, Vec<Vec<[usize; 3]>>) {
+pub(in crate::smart_actors) fn parts_of(mesh: &Mesh) -> (Vec<Vec3>, Vec<Vec<[usize; 3]>>) {
     let Some(VertexAttributeValues::Float32x3(at)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
     else {
         panic!("a mesh without points")
@@ -47,7 +47,7 @@ pub(super) fn parts_of(mesh: &Mesh) -> (Vec<Vec3>, Vec<Vec<[usize; 3]>>) {
 
 /// Whether a part shows its front to its own middle. The volume it holds is then below zero, an
 /// open one shut from every edge to the middle.
-pub(super) fn faces_in(at: &[Vec3], part: &[[usize; 3]]) -> bool {
+pub(in crate::smart_actors) fn faces_in(at: &[Vec3], part: &[[usize; 3]]) -> bool {
     let middle = part.iter().flatten().map(|&k| at[k]).sum::<Vec3>() / (3 * part.len()) as f32;
     let (mut volume, mut area) = (0.0_f32, 0.0_f32);
     for t in part {
