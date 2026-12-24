@@ -331,12 +331,13 @@ def hairline(index, image, iris, edges):
         if y < line - 3:
             begin.append(0.0)
             continue
-        span = np.arange(0, 80)
+        span = np.arange(0, 92)
         hit = mask[y, np.clip((cx + side * span).astype(int), 0, 255)]
         d = float(span[hit][0]) if hit.any() else last
-        if y > brow - 9:  # an eyebrow is not hair
-            d = max(last, min(last + 0.35, 66.0))
-        last = min(max(last, d), 66.0)
+        if y > brow - 9:  # an eyebrow is not hair, and none reaches out this far
+            beyond = span[hit & (span >= max(last, 62))]
+            d = min(float(beyond[0]), last + 1.6) if len(beyond) else last + 0.35
+        last = min(max(last, d), 90.0)
         begin.append(last)
     begin = np.maximum.accumulate(gaussian_filter1d(np.array(begin), 1.5))
     return int(top), [round(float(v), 1) for v in begin]

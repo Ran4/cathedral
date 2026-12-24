@@ -124,6 +124,7 @@ class Head:
         m = MEASURES[index]
         self.index, self.covered = index, covered
         self.male = 1.0 if m["sex"] == "m" else 0.0
+        self.grown = self.male * (0.25 if index in CHILDREN else 0.7 if index in (23, 34) else 1.0)
         self.age, self.full, self.beard, self.cut = m["age"], m["full"], m["beard"], m["cut"]
         self.child = index in CHILDREN
         (lx, ly, lr), (rx, ry, rr) = m["iris"]
@@ -238,9 +239,9 @@ class Head:
 
     def _neck(self, P):
         x, y, f = P.T
-        size = 0.92 if self.child else 1.0
-        half = ((54 if self.male else 46.5) + 4 * self.full) * size
-        depth = ((46 if self.male else 42) + 4 * self.full) * size
+        size = 0.80 if self.child else 1.0
+        half = (46.5 + 7.5 * self.grown + 4 * self.full * (not self.child)) * size
+        depth = (42 + 4 * self.grown + 4 * self.full * (not self.child)) * size
         middle = np.interp(-y, [40, 60, 110, 175], [-14, -15, -19, -30])
         half = half + np.clip((-y - 140) / 40, 0, 1) * 8
         q = np.hypot(x / half, (f - middle) / depth)
@@ -249,28 +250,34 @@ class Head:
 
     # --- The face ---------------------------------------------------------------------------
 
-    def _face(self, P):
-        a, full, male = self.age, self.full, self.male
+    def plain(self, P):
+        """The head without a face: the skull, the neck and the fullness of the cheeks and chin."""
+        full, male = self.full, self.grown
         d = union(self._skull(P), self._neck(P), 14 + 8 * max(full, 0))
-        if full > 0.3:
+        if full > 0.3 and not self.child:
             d = union(d, ellipsoid(P, (0, self.chin + 2, 42), (40 + 8 * full, 15 + 6 * full, 40)), 16)
         for s in (-1, 1):
-            b, r = self.brow, 3.0 + 3.2 * male
-            d = union(d, capsule(P, (s * 9, b - 3, 85 + 2 * male), (s * 30, b + 1, 81 + 1.5 * male), r + 3, r + 2.5), 12)
-            d = union(d, capsule(P, (s * 30, b + 1, 81 + 1.5 * male), (s * 49, b - 5, 64), r + 2.5, r), 12)
             d = union(d, ellipsoid(P, (s * 43, -22, 53), (19, 13, 14.5)), 24)
-        for eye in self.eyes:
-            x, y = eye["centre"]
-            d = carve(d, ellipsoid(P, (x - np.sign(x), y + 3, 92), (19, 13.5, 14.5 + 1.5 * a)), 13)
-        for s in (-1, 1):
             if full >= 0:
                 r = (20 + 4 * full, 20 + 4 * full, 20 + 5 * full)
                 d = union(d, ellipsoid(P, (s * 38, 0.42 * self.chin, 50 + 4 * full), r), 18)
             elif full < -0.25:
                 d = carve(d, ellipsoid(P, (s * 51, 0.52 * self.chin, 73), (15, 19, 17)), 20)
         d = union(d, ellipsoid(P, (self.mouth_x, self.gap + 2, 58), (33, 22, 27)), 14)
-        d = union(d, ellipsoid(P, (0, 0.885 * self.chin, 72), (15 + 3 * male, 11, 15)), 10)
-        d = self._nose(P, d)
+        return union(d, ellipsoid(P, (0, 0.885 * self.chin, 72), (15 + 3 * male, 11, 15)), 10)
+
+    def _face(self, P, nose=True):
+        a, male = self.age, self.grown
+        d = self.plain(P)
+        for s in (-1, 1):
+            b, r = self.brow, 3.0 + 3.2 * male
+            d = union(d, capsule(P, (s * 9, b - 3, 85 + 2 * male), (s * 30, b + 1, 81 + 1.5 * male), r + 3, r + 2.5), 12)
+            d = union(d, capsule(P, (s * 30, b + 1, 81 + 1.5 * male), (s * 49, b - 5, 64), r + 2.5, r), 12)
+        for eye in self.eyes:
+            x, y = eye["centre"]
+            d = carve(d, ellipsoid(P, (x - np.sign(x), y + 3, 92), (19, 13.5, 14.5 + 1.5 * a)), 13)
+        if nose:
+            d = self._nose(P, d)
         d = d - self._lips(P)
         for s, wing, corner in zip((-1, 1), self.wings, self.corners):
             # The fold from the nose past the corner of the mouth, deeper with the years.
@@ -286,16 +293,29 @@ class Head:
 
     def _nose(self, P, d):
         x, tip_y, w = self.nose_x, self.tip[1], self.nose_w
-        reach = 109 + 2.0 * self.male + 1.5 * self.age - (5 if self.child else 0)
-        r = float(min(0.46 * w + 1.0, 0.72 * (tip_y - self.nose_foot)))
-        d = union(d, capsule(P, (x * 0.3, 5.0, 84 + 1.5 * self.male), (x, tip_y + 4, reach - r + 0.5), 5.2 + 0.6 * self.male, r - 1.2), 7)
+        reach = 109 + 2.0 * self.grown + 1.5 * self.age - (8.5 if self.child else 0)
+        r = float(min(0.46 * w + 1.0, 0.72 * (tip_y - self.nose_foot))) * (0.88 if self.child else 1.0)
+        d = union(d, capsule(P, (x * 0.3, 5.0, 84 + 1.5 * self.grown - 2.5 * self.child), (x, tip_y + 4, reach - r + 0.5), 5.2 + 0.6 * self.grown, r - 1.2), 7)
         d = union(d, ellipsoid(P, (x, tip_y, reach - r - 1), (r + 0.6, r - 0.2, r + 1.0)), 4.5)
         for s, wing in zip((-1, 1), self.wings):
             d = union(d, ellipsoid(P, (wing - s * 6.0, self.wing_y + 0.3, 90.5), (6.0, 6.6, 11.0)), 5.5)
         d = union(d, capsule(P, (x, self.nose_foot + 4.2, 90), (x, tip_y - 3, reach - 9), 3.0, 3.8), 4)
         for s in (-1, 1):
-            d = carve(d, ellipsoid(P, (x + s * 0.43 * w, self.nostril_y - 1.6, 97.5), (3.2, 2.5, 6.5)), 1.8)
+            d = carve(d, ellipsoid(P, (x + s * 0.43 * w, self.nostril_y - 2.0, 97.0), (3.0, 2.2, 6.0)), 3.0)
         return d
+
+    def nose_edge(self, turns):
+        """Where the nose leaves the face, round its wings and foot: a radius for each angle."""
+        centre = np.array([self.nose_x, self.wing_y + 3.0])
+        r = np.arange(4.0, 30.0, 0.3)
+        A, R = np.meshgrid(turns, r, indexing="ij")
+        O = np.column_stack([(centre[0] + R * np.cos(A)).ravel(), (centre[1] + R * np.sin(A)).ravel(), np.zeros(A.size)])
+        ahead = np.tile([0, 0, 1.0], (len(O), 1))
+        with_it = cast(self._face, O, ahead, 125, 50, 50, 8)
+        without = cast(lambda P: self._face(P, False), O, ahead, 125, 50, 40, 8)
+        on = (with_it - without).reshape(A.shape) > 2.5
+        last = np.array([r[row][-1] if row.any() else r[0] for row in on])
+        return centre, last
 
     def gap_at(self, x):
         """Height of the line between the lips."""
@@ -355,11 +375,14 @@ class Head:
     def trace_hairline(self):
         """The painted hairline, then on past the ear to the nape where no portrait shows it."""
         x, y = self.hairline.T
+        x = np.minimum(x, 0.97 * np.where(y < 40, self.half(y), self.width))
         O = np.stack([x, y, np.zeros(len(x))], 1)
         f = cast(self.field, O, np.tile([0, 0, 1.0], (len(x), 1)), 130, 2, 65)
         a = self.turn(np.stack([x, y, f], 1))
-        points = [(0.0, self.hair_y)] + [(p, q) for p, q in zip(a, y) if p > 4 and q > 4]
-        end = max(points[-1][0], 74.0)
+        # The hair rises just behind its painted edge, so that the brow stays clear of the step.
+        up = 3.0 if self.cut in ("short", "fringe") else 1.0
+        points = [(0.0, self.hair_y + up)] + [(p + 0.6 * up, q + up) for p, q in zip(a, y) if p > 4 and q > 4]
+        end = max(points[-1][0], 72.0)
         burn = -16.0 if self.male and not self.child else 0.0
         nape = -58.0 if self.male else -50.0
         points += [
@@ -395,8 +418,10 @@ class Head:
         w = np.stack([up**2, out**2, behind**2, np.maximum(f + 8, 0) ** 2 / r**2], 1)
         w /= w.sum(1, keepdims=True)
         thick = w @ np.array([crown, 0, back, crown]) + w[:, 1] * painted
-        t = np.clip(self.hair_depth(P) / rise, 0, 1)
-        thick = thick * np.sqrt(1 - (1 - t) ** 2)
+        # Full almost at once over the brow, but thinned out down the sides and to the nape.
+        low = smoothstep(62, 95, self.turn(P)) * smoothstep(45, 10, y)
+        t = np.clip(self.hair_depth(P) / (rise * (1 - low) + max(34.0, rise) * low), 0, 1)
+        thick = thick * (np.sqrt(1 - (1 - t) ** 2) * (1 - low) + smoothstep(0, 1, t) * low)
         if self.cut == "parted":
             thick = thick * (1 - 0.6 * np.exp(-((x / 3.0) ** 2)) * smoothstep(-45, -20, f))
         if self.covered:

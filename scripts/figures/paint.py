@@ -29,7 +29,6 @@ def blur(a, sigma, wrap=False):
         i = np.arange(-r, n + r)
         i = i % n if wrap and axis == 1 else np.clip(i, 0, n - 1)
         b = np.take(a, i, axis=axis)
-        c = np.cumsum(b, axis=axis) if False else None
         out = np.zeros_like(a)
         for j, w in enumerate(k):
             out += w * np.take(b, np.arange(j, j + n), axis=axis)
@@ -142,20 +141,22 @@ def paint(index, folder):
     ys, ws = h.outline
     edge = np.interp(y, ys, ws, left=0, right=0)
     edge = np.where((y < h.ear_top + 5) & (y > h.ear_foot - 5), np.minimum(edge, h.cheek + 1), edge)
-    known = smoothstep(0.10, 0.45, facing) * smoothstep(2.0, 7.0, edge - np.abs(x)) * (Q[..., 2] > 0)
+    known = smoothstep(0.10, 0.45, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
     known *= smoothstep(h.chin - 4, h.chin + 5, y)
     nose = (np.abs(x - h.nose_x) < h.nose_w + 3) & (y < 4) & (y > h.nose_foot - 3) & (Q[..., 2] > 70)
     known = np.where(nose, 1.0, known)
 
     # What the rest is made of.
-    hairy = smoothstep(-1.5, 2.5, depth)
+    ragged = (0.5 if h.cut in ("parted", "back") else 1.3) * streaks(r, SKIN_ROWS, SIZE, 3.0, 10)  # no hairline is drawn with a ruler
+    hairy = smoothstep(-2.0, 3.5, depth + ragged)
     src = lambda m: spread_colour(shown, known * m)
     skin = src((depth < -4) * (beard < 0.15) * 1.0)
-    tone = np.average(shown[(known > 0.9) & (depth < -4) & (beard < 0.1)], axis=0)
+    cheeks = (known > 0.9) & (depth < -4) & (beard < 0.1) & (np.abs(x) > 22) & (y < -10)
+    tone = np.median(shown[cheeks], axis=0) * 0.6 + np.average(shown[(known > 0.9) & (depth < -4) & (beard < 0.1)], axis=0) * 0.4
     # Away from the face the skin settles to the sitter's own tone, a shade darker in the neck.
     far = smoothstep(55, 95, 70 * np.abs(np.arctan2(P[..., 0], P[..., 2] + 5))) * 0.5
     far = np.maximum(far, 0.8 * smoothstep(h.chin + 12, h.chin - 25, P[..., 1]))
-    skin = skin * (1 - far[..., None]) + tone * [0.93, 0.90, 0.88] * far[..., None]
+    skin = skin * (1 - far[..., None]) + tone * [0.93, 0.925, 0.92] * far[..., None]
     mottle = grain(r, SKIN_ROWS, SIZE, 1.1) * 0.020 + grain(r, SKIN_ROWS, SIZE, 5) * 0.018
     skin = skin * (1 + mottle)[..., None]
 
@@ -170,14 +171,14 @@ def paint(index, folder):
         bend = 26 * np.sin(np.abs(xx / SIZE - 0.5) * 2 * np.pi) - 5 * np.sin(xx / SIZE * 34)
         lines = sample(turned, xx.astype(float), np.clip(yy + bend, 0, SKIN_ROWS - 1))
     else:
-        lines = streaks(r, SKIN_ROWS, SIZE, 5.0, 22 if h.cut == "cropped" else 40)
+        lines = streaks(r, SKIN_ROWS, SIZE, 2.8, 9 if h.cut == "cropped" else 20)
     tint = np.where(lines[..., None] < 0, (dark - mid) * -np.clip(lines, -1.6, 0)[..., None], (light - mid) * np.clip(lines, 0, 1.6)[..., None])
-    hair = hair + tint * 0.75
+    hair = hair + tint * (0.8 if h.cut in ("parted", "back") else 0.6)
 
     fill = skin * (1 - hairy[..., None]) + hair * hairy[..., None]
     if h.beard:
         chin = src((beard > 0.6) * 1.0)
-        bristle = streaks(r, SKIN_ROWS, SIZE, 4.0, 14)
+        bristle = streaks(r, SKIN_ROWS, SIZE, 2.6, 8)
         b = (beard * min(1.0, 0.55 + h.beard * 0.5))[..., None]
         fill = fill * (1 - b) + chin * (1 + 0.10 * np.clip(bristle, -2, 2))[..., None] * b
     # Old men's crowns show through; the parting does too.
@@ -218,8 +219,8 @@ def paint(index, folder):
     t = np.hypot(q[..., 0], q[..., 1]) / reach
     rt, _, rd = np.array(EAR_RINGS)[::-1].T
     shade = blur(np.interp(t, rt, rd), 1.6)
-    ear = tone * [1.02, 0.90, 0.84]
-    put(ear * shade[..., None] ** [0.85, 1.05, 1.1] * (1 + 0.03 * r.normal(0, 1, shade.shape))[..., None])
+    ear = tone * [1.0, 0.94, 0.90]
+    put(ear * shade[..., None] ** [0.62, 0.78, 0.84] * (1 + 0.02 * r.normal(0, 1, shade.shape))[..., None])
 
     # The eye: white, iris, pupil and one small light, in the portrait's own colours.
     cx, cy, ir = zip(*[(h.cx + e["centre"][0] / h.sx, h.ey - e["centre"][1] / h.sy, e["iris"] / h.sx) for e in h.eyes])
@@ -228,16 +229,17 @@ def paint(index, folder):
          for q in np.linspace(a, b, 4) for w in np.radians(np.linspace(lo, hi, 9))], axis=0)
     iris = np.mean([ring(k, 0.45, 0.75, 20, 160) for k in (0, 1)], axis=0)
     white = np.max([ring(0, 1.35, 1.7, 160, 185), ring(1, 1.35, 1.7, -5, 20)], axis=0)
-    white = 0.6 * white + 0.4 * np.array([178, 164, 140.0])
+    white = 0.4 * white + 0.6 * np.array([186, 172, 150.0])
     u, v, put = patch(EYE_BOX)
     ex, ey = (u - 0.5) * 40, (0.5 - v) * 24
     rad = np.mean([e["iris"] for e in h.eyes])
     d = np.hypot(ex, ey) / rad
     turn = np.arctan2(ey, ex)
     rays = np.interp(turn, np.linspace(-np.pi, np.pi, 90), np.append(w := r.normal(0, 1, 89), w[0]))
-    c = white * (1 - 0.10 * smoothstep(1.0, 3.0, d))[..., None]
-    c = c * (1 - 0.30 * smoothstep(2, 11, ey) - 0.08 * smoothstep(0, -9, ey))[..., None]
-    inner = iris * (1.18 + 0.10 * rays * smoothstep(0.35, 0.8, d) - 0.25 * smoothstep(0.75, 1.0, d) + 0.18 * smoothstep(0, -4, ey))[..., None]
+    c = white * (1 - 0.22 * smoothstep(1.2, 2.7, d))[..., None]
+    c = c * (1 - 0.42 * smoothstep(0.5, 6.5, ey) - 0.12 * smoothstep(-3, -9, ey))[..., None]
+    c = c * (1 + np.array([0.04, -0.05, -0.05]) * smoothstep(1.6, 2.8, d)[..., None])  # red towards the corners
+    inner = (0.75 * iris + 0.25 * iris.mean()) * (0.90 + 0.09 * rays * smoothstep(0.35, 0.8, d) - 0.25 * smoothstep(0.75, 1.0, d) + 0.18 * smoothstep(0, -4, ey))[..., None]
     c = c + (inner - c) * smoothstep(1.06, 0.92, d)[..., None]
     c = c * (1 - 0.35 * np.exp(-(((d - 0.98) / 0.09) ** 2)))[..., None]
     c = c + (np.array([22, 18, 16.0]) - c) * smoothstep(0.46, 0.34, d)[..., None]

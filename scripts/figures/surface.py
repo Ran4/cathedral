@@ -113,17 +113,26 @@ class Skin:
 
     def __init__(self, head, detail):
         self.head, self.near, self.mid = head, detail == "near", detail == "mid"
-        self.P, self.flat, self.edges = [], [], []
-        self.count = 0
+        self.P, self.flat, self.edges, self.seen = [], [], [], []
+        self.count, self.openings = 0, []
 
-    def _keep(self, P):
+    def _keep(self, P, seen=None):
         self.P.append(P)
+        self.seen.append(P if seen is None else seen)
         ids = np.arange(self.count, self.count + len(P))
         self.count += len(P)
         return ids
 
     def front(self, xy, apart=0.0):
         xy = np.asarray(xy, float).reshape(-1, 2)
+        for _, eye in self.openings:
+            (ox, oy), (ix, iy) = eye["outer"], eye["inner"]
+            t = np.clip((xy[:, 0] - ox) / (ix - ox), 0, 1)
+            line, bend = oy + (iy - oy) * t, 1 - np.abs(2 * t - 1) ** 2.2
+            up, low = (line + (eye[k] - (oy + iy) / 2) * bend for k in ("up", "low"))
+            xy = xy[~((t > 0) & (t < 1) & (xy[:, 1] < up) & (xy[:, 1] > low))]
+            if len(xy) == 0:
+                return np.zeros(0, int)
         if apart and self.flat:
             old = np.concatenate(self.flat)
             keep = [np.min(np.hypot(old[:, 0] - x, old[:, 1] - y)) > apart for x, y in xy]
@@ -131,9 +140,13 @@ class Skin:
         if len(xy) == 0:
             return np.zeros(0, int)
         O = np.column_stack([xy, np.zeros(len(xy))])
-        f = cast(self.head.field, O, np.tile([0, 0, 1.0], (len(xy), 1)), 130, 2, 65)
+        ahead = np.tile([0, 0, 1.0], (len(xy), 1))
+        f = cast(self.head.field, O, ahead, 130, 2, 65)
+        # Lips and nose fold back on themselves as seen from the core. For the triangulation the
+        # points stand on a head without a face instead, where neighbours keep their order.
+        plain = cast(self.head.plain, O, ahead, 130, 2, 45)
         self.flat.append(xy)
-        return self._keep(np.column_stack([xy, f]))
+        return self._keep(np.column_stack([xy, f]), np.column_stack([xy, plain]))
 
     def edge_points(self, around, y):
         O = np.column_stack([np.zeros(len(y)), y, np.full(len(y), AXIS_F)])
@@ -152,7 +165,6 @@ class Skin:
 
     def gather(self):
         h, near, mid = self.head, self.near, self.mid
-        self.openings = []
         if near:
             for eye in h.eyes:
                 c = np.array(eye["centre"])
@@ -195,7 +207,14 @@ class Skin:
         # The nose, row by row.
         y0, foot = h.tip[1], h.nose_foot
         if near:
-            rows = [9, 3, -4, -11, -18, y0 + 7, y0 + 3, y0 - 0.5, y0 - 3.5, (y0 + h.nostril_y) / 2 - 1.5, h.nostril_y - 0.3, foot + 1.2, foot - 1.3]
+            # Two lines along its edge, one on the nose and one on the face, make the edge clean.
+            turns = np.radians(np.linspace(-192, 12, 21))
+            centre, reach = h.nose_edge(turns)
+            reach = np.median(np.stack([np.roll(np.pad(reach, 1, "edge"), k)[1:-1] for k in (-1, 0, 1)]), axis=0)
+            out = np.column_stack([np.cos(turns), np.sin(turns)])
+            for off in (-1.1, 0.9):
+                self.ring(self.front(centre + out * (reach + off)[:, None], 0.5), closed=False)
+            rows = [9, 3, -4, -11, -18, y0 + 7, y0 + 3, y0 - 0.5, y0 - 3.5, (y0 + h.nostril_y) / 2 - 1.5, h.nostril_y - 0.3]
             cols = np.array([0, 0.2, 0.42, 0.64, 0.82, 0.98, 1.16])
         elif mid:
             rows, cols = [8, -8, y0 + 6, y0, h.nostril_y, foot - 1], np.array([0, 0.5, 1.08])
@@ -207,7 +226,7 @@ class Skin:
             if y < h.wing_y - 3:
                 w = h.nose_w * (1 - 0.25 * np.clip((h.wing_y - 3 - y) / 8, 0, 1))
             xs = np.concatenate([-cols[::-1], cols[1:]]) * w + h.nose_x * k
-            self.front(np.column_stack([xs, np.full(len(xs), float(y))]), 0.9 if near else 2.0)
+            self.front(np.column_stack([xs, np.full(len(xs), float(y))]), 1.7 if near else 2.0)
         # The rest of the face, evenly.
         space = 7.6 if near else 14.5 if mid else 26.0
         top, y, row, even = h.hair_y + 10, h.chin + 2.5, 0, []
@@ -256,7 +275,7 @@ class Skin:
     def triangulate(self):
         """Delaunay on the sphere of directions, by way of its stereographic picture from the neck."""
         P = np.concatenate(self.P)
-        D = P - CORE
+        D = np.concatenate(self.seen) - CORE
         D /= np.linalg.norm(D, axis=1, keepdims=True)
         pole = np.array([0, NECK_Y, -29.0]) - CORE
         pole /= np.linalg.norm(pole)
@@ -473,12 +492,12 @@ def ear(h, side, detail):
     y = np.array([h.ear_top - 4, h.ear_foot + 8])
     O = np.column_stack([np.zeros(2), y, [-9.0, -3.0]])
     halves = cast(h.field, O, np.tile([1.0, 0, 0], (2, 1)), 100, 5, 60)
-    reach = np.clip(h.ear_reach - h.half(np.array([(h.ear_top + h.ear_foot) / 2]))[0], 9, 19)
+    reach = np.clip(h.ear_reach - h.half(np.array([(h.ear_top + h.ear_foot) / 2]))[0], 8, 16)
     if h.cut in ("parted", "back"):
         reach = min(reach, 13.0)
     if h.covered:
         reach *= 0.55
-    wide = 0.60 * tall
+    wide = 0.56 * tall
     out = np.clip(reach / wide, 0.15, 0.75)
     back = np.array([out, 0, -np.sqrt(1 - out**2)])
     top, foot = np.array([halves[0], h.ear_top, -7.0]), np.array([halves[1], h.ear_foot, 0.0])
@@ -495,7 +514,7 @@ def ear(h, side, detail):
     for t, high, _ in rings:
         p = EAR_MIDDLE + (rim - EAR_MIDDLE) * t
         lift = high * (1 - 0.8 * lobe * (t > 0.4)) * (1 - 0.7 * front * (high > 0)) + 3.0 * front * (0.6 < t < 0.95)
-        V.append(foot + back * (p[:, :1] * wide / 0.63) + up * (p[:, 1:] * tall) + face * lift[:, None] - np.array([1.5, 0, 0]))
+        V.append(foot + back * (p[:, :1] * wide / 0.63) + up * (p[:, 1:] * tall) + face * lift[:, None] - np.array([3.0, 0, 0]))
         U.append(p)
     # Its back, in to the skull.
     for t, high in ((0.95, -2.5), (0.55, -15.0)) if detail != "far" else ((0.6, -13.0),):
@@ -520,7 +539,7 @@ def ear(h, side, detail):
 def bun(h, detail):
     """A woman's hair wound up at the back of the head."""
     big = h.cut == "parted"
-    r = np.array([31.0, 25.0, 19.0]) if big else np.array([24.0, 21.0, 16.0])
+    r = np.array([37.0, 31.0, 23.0]) if big else np.array([28.0, 25.0, 19.0])
     if h.child:
         r = r * 0.85
     centre = np.array([0.0, 2.0 if big else 12.0, h.back(np.array([0.0]))[0] - r[2] * 0.45 - 4])
