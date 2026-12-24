@@ -155,9 +155,16 @@ fn spare_shadow_whole_town_walks_in_lifts_once_and_walks_out() {
         }
     }
 
+    // The runner, and the floor from pier to pier where the congregation stands. After the
+    // lifts they pray there with the others, until the bell at noon.
+    let inside = |p: Vec3| {
+        p.x.abs() < 3.75 && (29.0..81.5).contains(&p.z)
+            || p.x.abs() < 11.5 && (34.0..71.5).contains(&p.z)
+    };
+
     // Poll at the catch-up bound while crossing the city. The engine
     // still walks each 50 ms slice. Sample faster once the group settles.
-    while city.now < 810.0 && !left.iter().all(|&b| b) {
+    while city.now < 840.0 && !left.iter().all(|&b| b) {
         let messages = city.step(vec![]);
         lifts(&messages, &mut arms);
         let mut here = [false; 4];
@@ -168,7 +175,7 @@ fn spare_shadow_whole_town_walks_in_lifts_once_and_walks_out() {
             assert!(step < 1.3, "{id} skipped from {:?} to {p:?}", previous[i]);
             strides[i] += step;
             assert!(nav.is_walkable(p.x, p.z), "{id} at {p:?}");
-            if p.x.abs() < 3.75 && (29.0..81.5).contains(&p.z) {
+            if inside(p) {
                 if !entered[i] {
                     assert!(
                         p.z >= 80.0 && previous[i].z >= 81.5,
@@ -213,6 +220,7 @@ fn spare_shadow_whole_town_walks_in_lifts_once_and_walks_out() {
                 assert!(previous[i].z > 80.0 && p.z >= 81.5 && p.x.abs() < 3.75);
                 assert_eq!(arms[i], Some(0.0), "child missing at exit for {id}");
                 assert!(cradled_again[i]);
+                assert_eq!(clock(&city).office, Office::HighWick);
                 left[i] = true;
             }
             here[i] = p.distance(marks[i]) <= 0.08 && !actor.is_walking();
@@ -268,6 +276,9 @@ fn spare_shadow_whole_town_walks_in_lifts_once_and_walks_out() {
             }
         }
         assert!(raised <= 1);
+        if cradled_again == [true; 4] {
+            city.step_seconds = WALK_STEP;
+        }
     }
     assert_eq!(entered, [true; 4], "last positions {previous:?}");
     assert!(

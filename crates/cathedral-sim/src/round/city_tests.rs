@@ -1,7 +1,7 @@
 //! The days of the authored cast on the streets of the terraced city.
 
 use super::*;
-use crate::nav::{off_plane, terraces};
+use crate::nav::{LANTHORN, off_plane, terraces};
 
 /// The sheets of the authored cast. The road parties start outside the gates and have a
 /// road of their own.
@@ -247,6 +247,203 @@ fn the_cast_stand_apart_at_their_posts() {
             assert!(legs.iter().any(|leg| leg.at == lanthorn), "{id}");
             assert_eq!(round.own_place(&world, &nav, &id, lanthorn), None, "{id}");
         }
+    }
+}
+
+/// So far is `p` from the walk between `a` and `b`.
+fn off_the_walk(p: Vec3, a: Vec3, b: Vec3) -> f64 {
+    let along = b - a;
+    let part = (p - a).dot(along) / along.length_squared();
+    p.distance(a + along * part.clamp(0.0, 1.0))
+}
+
+/// Everybody has a place in the nave of the Lanthorn, by the order of the whole cast. The
+/// aisle between them is two metres wide, nobody stands in a pier or by the leaves of the
+/// doors, and the way there leads through nobody and ends with a step towards the altar.
+#[test]
+fn everybody_has_a_place_in_the_nave_and_a_way_to_it() {
+    let sheets = sheets();
+    let ids = sheets.iter().map(|sheet| sheet["id"].as_str());
+    let mut ids: Vec<_> = ids
+        .map(|id| ActorId::from_raw(id.expect("an id")))
+        .collect();
+    ids.sort();
+    assert!(ids.len() > 500, "{}", ids.len());
+    let ranked = ids.iter().enumerate();
+    let places: Vec<Vec3> = ranked
+        .map(|(rank, id)| standing::in_the_nave(id, rank).expect("room for everybody"))
+        .collect();
+    assert_eq!(standing::in_the_nave(&ids[0], 520), None);
+    for (k, at) in places.iter().enumerate() {
+        assert!((1.34..11.3).contains(&at.x.abs()), "{at:?}");
+        assert!((35.0..71.0).contains(&at.z), "{at:?}");
+        let mut before = places[..k].iter();
+        assert!(before.all(|other| at.distance(*other) >= 0.8), "{at:?}");
+    }
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        let doors = nav.place("The Great Rose and eye").unwrap().node;
+        for at in &places {
+            let (node, way) = nav.nave_way(*at).expect("a way out");
+            assert_eq!(node, doors);
+            assert!(way.points.last().unwrap().x.abs() <= 3.0);
+            let [spot, gap] = [way.points[0], way.points[1]];
+            assert!(spot.x == gap.x && gap.z - spot.z > 0.5, "{at:?}");
+            for walk in way.points.windows(2) {
+                let mut others = places.iter().filter(|other| *other != at);
+                assert!(
+                    others.all(|other| off_the_walk(*other, walk[0], walk[1]) >= 0.4),
+                    "{at:?} {walk:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A Bellday as a save from before the nave was open left it, with the congregation in the
+/// corner outside. They come in and face the altar. At noon they go out by the whole width
+/// of the doors, first the row that is nearest them, and it takes about a minute, whether the
+/// round or hunger calls them. One of the eight who are drawn at the corner stays there.
+#[test]
+fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
+    let clock = clock_on(Office::Dayspring, 0);
+    let ids: Vec<_> = (0..200)
+        .map(|n| ActorId::from_raw(format!("flock{n:03}")))
+        .collect();
+    let visitor = ActorId::from_raw("c5tbo");
+    let has_a_home = |id: &ActorId| id.as_str().ends_with(['1', '3', '5', '7', '9']);
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let corner = Vec3::new(-48.0, WALK_Y, -1.0);
+        assert!(nav.is_walkable(corner.x, corner.z));
+        let mut world = base_world();
+        world.nav = Some(std::sync::Arc::new(nav.clone()));
+        for id in ids.iter().chain([&visitor]) {
+            let one = person(id.as_str(), corner, Some("mason"), Significance::Ambient);
+            world.add_character(one);
+        }
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock);
+        let [gradine, home] = ["The Gradine", "Maren's Green"]
+            .map(|name| nav.node_point(nav.place(name).unwrap().node));
+        for (id, one) in &mut round.people {
+            let prayer = leg(Office::Dayspring, "The Lanthorn", None);
+            let dinner = leg(Office::HighWick, "The Gradine", None);
+            one.legs = vec![
+                RoundLeg {
+                    at: LANTHORN,
+                    doing: Arrival::Pray,
+                    ..prayer
+                },
+                RoundLeg {
+                    at: gradine,
+                    ..dinner
+                },
+            ];
+            one.source = None;
+            one.home = has_a_home(id).then_some(home);
+        }
+        let half_a_second = |round: &mut Round, world: &mut World, now: f64| {
+            for (id, one) in &mut world.characters {
+                one.state.needs = Default::default();
+                // By noon whoever has a hearth goes to it.
+                if now > 700.0 && has_a_home(id) {
+                    one.state.needs.hunger = 0.5 * HUNGER_FAMISHED;
+                }
+            }
+            beat(round, world, &nav, &clock, now, 0.5);
+        };
+        for step in 1..=440 {
+            half_a_second(&mut round, &mut world, f64::from(step) * 0.5);
+        }
+        let place = |round: &Round, id: &ActorId| round.nave_place(id).unwrap();
+        for id in &ids {
+            let one = &world.characters[id];
+            let off = one.position_m().distance(place(&round, id));
+            assert!(off <= standing::AT_PLACE_M, "{city} {id}: {off}");
+            let yaw = one.facing_yaw();
+            assert!(
+                yaw.sin().abs() < 0.1 && yaw.cos() > 0.9,
+                "{city} {id}: {yaw}"
+            );
+        }
+        let outside = world.characters[&visitor].position_m();
+        assert!(nav.nave_door(outside).is_none(), "{outside:?}");
+        let morning = round.census(&world, &clock, 220.0);
+        assert!(morning.by_place["The Lanthorn"] >= ids.len(), "{city}");
+        // The law looks for them where they are.
+        let lead = &round.leads_of(&ids[7], clock.at(220.0))[0];
+        assert_eq!(lead.at, place(&round, &ids[7]));
+        assert_eq!(lead.label, "The Lanthorn");
+
+        // An hour of the game takes two and a half minutes, so the bell rings at 750 s.
+        let mut out: BTreeMap<ActorId, (f64, f64)> = BTreeMap::new();
+        for step in 1..=220 {
+            let after = f64::from(step) * 0.5;
+            half_a_second(&mut round, &mut world, 750.0 + after);
+            for id in &ids {
+                let at = world.characters[id].position_m();
+                if at.z > 80.5 {
+                    out.entry(id.clone()).or_insert((after, at.x));
+                }
+            }
+        }
+        assert_eq!(out.len(), ids.len(), "{city}");
+        let row = |ids: &[ActorId]| -> Vec<f64> { ids.iter().map(|id| out[id].0).collect() };
+        let [altar, doors] = [row(&ids[..20]), row(&ids[180..])];
+        let latest = |row: &[f64]| row.iter().copied().fold(0.0, f64::max);
+        let first = altar.iter().copied().fold(f64::INFINITY, f64::min);
+        eprintln!(
+            "CITY_CONGREGATION {city} doors={:.0} altar={first:.0}..{:.0}",
+            latest(&doors),
+            latest(&altar)
+        );
+        assert!(latest(&doors) < first && first > 60.0, "{city}");
+        assert!(latest(&altar) <= 110.0, "{city}");
+        assert!(out.values().any(|(_, x)| *x < -1.5) && out.values().any(|(_, x)| *x > 1.5));
+    }
+}
+
+/// Whoever says that they are off to the Lanthorn ends in the nave too, even from so near
+/// the corner that the way round the church is many times longer than the way there.
+#[test]
+fn an_errand_to_the_lanthorn_ends_in_its_nave() {
+    use crate::character::IntentTarget;
+    let clock = clock_on(Office::Dayspring, 1);
+    let id = ActorId::from_raw("flock");
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        let mut nodes = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
+        let start = nodes.find(|at| (30.0..60.0).contains(&at.distance(LANTHORN)));
+        let mut world = base_world();
+        world.nav = Some(std::sync::Arc::new(nav.clone()));
+        let one = person(
+            id.as_str(),
+            start.unwrap(),
+            Some("mason"),
+            Significance::Ambient,
+        );
+        world.add_character(one);
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, 0.0, &clock);
+        world.characters.get_mut(&id).unwrap().state.intent = Some(TravelIntent {
+            target: IntentTarget::Place {
+                place_id: crate::ids::PlaceId::from_raw("lanthorn"),
+                name: "The Lanthorn".into(),
+                point: LANTHORN,
+            },
+            budget_seconds: crate::GO_TO_MIN_BUDGET_SECONDS,
+            deadline: None,
+        });
+        let mut now = 0.0;
+        while world.characters[&id].state.intent.is_some() {
+            world.characters.get_mut(&id).unwrap().state.needs = Default::default();
+            now += 0.5;
+            beat(&mut round, &mut world, &nav, &clock, now, 0.5);
+        }
+        let one = &world.characters[&id];
+        let told = one.inbox().iter();
+        let arrived = told.filter(|line| line.as_str() == "You have arrived at The Lanthorn.");
+        assert_eq!(arrived.count(), 1, "{:?}", one.inbox());
+        let inside = round.nave_place(&id).unwrap();
+        assert!(one.position_m().distance(inside) <= crate::PLACE_ARRIVE_RADIUS_M);
     }
 }
 

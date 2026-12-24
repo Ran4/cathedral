@@ -63,27 +63,43 @@ fn navigation_loads_with_a_plausible_shape() {
 }
 
 #[test]
-fn navigation_spare_shadow_runner_has_one_checked_way_out() {
+fn navigation_the_nave_has_one_checked_way_out() {
     let nav = nav().with_rooms(crate::rooms::ROOMS_JSON).unwrap();
     let side = nav.node_point(nav.place("The Lanthorn").unwrap().node);
     let gate = nav.node_point(nav.place("The Great Rose and eye").unwrap().node);
     assert_eq!(side, point([-44.375, -6.625]));
     assert_eq!(gate, point([0.125, 81.625]));
     assert!(!nav.is_walkable(0.0, 28.5));
-    assert!(!nav.is_walkable(4.0, 44.0));
-    for inside in [point([-2.3, 32.5]), point([2.3, 32.5]), point([1.0, 46.0])] {
+    // Open between the piers, and not in one, past them, by the leaves of the doors, or
+    // beside the runner nearer the altar.
+    assert!(nav.is_walkable(4.0, 44.0) && nav.is_walkable(-11.0, 64.0));
+    for [x, z] in [[12.0, 56.0], [20.0, 50.0], [5.2, 74.0], [-8.0, 30.0]] {
+        assert!(!nav.is_walkable(x, z), "{x} {z}");
+    }
+    for inside in [
+        point([-2.3, 32.5]),
+        point([2.3, 32.5]),
+        point([1.0, 46.0]),
+        point([9.0, 50.0]),
+    ] {
         assert!(
             nav.local_route(inside, gate, LocalPathBudget::VISIT)
                 .is_none()
         );
-        let (_, walk) = nav.street_connector(inside).unwrap();
-        assert_eq!(walk.points, [inside, gate]);
+        let (node, walk) = nav.street_connector(inside).unwrap();
+        assert_eq!(nav.node_point(node), gate);
+        assert_eq!(walk.points[0], inside);
+        let sill = *walk.points.last().unwrap();
+        assert!(sill.x.abs() <= 3.0 && sill.distance(gate) < 3.0);
+        // By the gap behind the row, and then along the aisle.
+        let mut aisle = walk.points.iter().filter(|p| p.x != inside.x && p.z < 80.0);
+        assert!(aisle.all(|p| p.x.abs() <= 0.5), "{:?}", walk.points);
         assert_eq!(walk.expanded_cells, 0);
         for (start, end) in [(inside, side), (side, inside)] {
             let route = nav.connected_route(start, end, 0.6).unwrap();
             assert_eq!(route.points[0], start);
             assert_eq!(route.points.last(), Some(&end));
-            assert!(route.points.contains(&gate));
+            assert!(route.points.contains(&sill));
             assert!(
                 route
                     .points
@@ -102,6 +118,25 @@ fn navigation_spare_shadow_runner_has_one_checked_way_out() {
         let outside = nav.initial_surface_position(start, 40.0, &[]).unwrap();
         assert!(outside.distance(start) > 20.0);
         assert!(nav.street_start(outside));
+    }
+}
+
+/// What a save holds for its city, read out of one from each of 2026-12-24. The game refuses
+/// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game
+/// that somebody has saved.
+#[test]
+fn navigation_the_saves_of_both_cities_still_load() {
+    let areas = include_str!("../../../../assets/world/areas.json");
+    let areas = crate::AreaMap::from_json_str(areas).unwrap();
+    let shelters = include_str!("../../../../assets/world/shelters.json");
+    let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
+    for (nav, saved) in [
+        (nav(), 1941529049057589207),
+        (NavData::terraced().unwrap(), 12185805165568703594),
+    ] {
+        let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
+        let now: u64 = crate::geometry_fingerprint(Some(&nav), &areas, &shelters);
+        assert_eq!(now, saved);
     }
 }
 
@@ -513,6 +548,9 @@ fn the_node_index_agrees_with_the_sweep_everywhere() {
     }
 
     for (x, z) in probes {
+        if nav.nave_door(Vec3::new(x, WALK_Y, z)).is_some() {
+            continue; // the node by the doors, and not the nearest
+        }
         assert_eq!(
             nav.nearest_node(x, z),
             nav.nearest_node_by_sweep(x, z),

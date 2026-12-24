@@ -66,9 +66,8 @@ fn seated(city: &City, job: Work) -> Option<Vec3> {
 // the saved Dayspring workplace differs from the present town.
 fn old_lanthorn_stop(city: &City) -> City {
     let job = Work::Needlework;
-    let id = ActorId::from_raw(job.who());
-    let dawn = WorldTime::at_office(OPENING_DAY, Office::Kindling);
-    let wall = city.engine.round().leads_of(&id, dawn)[0].at;
+    let nav = &assets().nav;
+    let wall = nav.node_point(nav.place("The Lanthorn").unwrap().node);
     assert_ne!(wall, job.pitch());
     let mut saved = serde_json::to_value(city.engine.checkpoint(city.now)).unwrap();
     let leg = saved["state"]["round"]["people"][job.who()]["legs"]

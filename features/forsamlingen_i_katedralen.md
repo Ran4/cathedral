@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Beslutad, pågår på grenen `vertical/t3c-langhuset`. Inget är byggt än.
+Status: 2026-12-24 · F1–F4 är skrivna på grenen `vertical/t3c-langhuset`, lästa men inte byggda. F5 återstår.
 
 # Församlingen i katedralen
 
@@ -38,7 +38,19 @@ staden även länkar och murar. **Bitkartan ingår inte, och inte heller var kod
   mot altaret, och ingen går genom någon annan.
 - Vid z 71 slutar raderna, för portens öppna dörrblad står vid x ±5 mellan z 71,6 och 77,3.
 - De sju som vänder sig från varandra (`averted_gaze.rs`) står kvar i hörnet ute, för de ritas ut därifrån.
-- Mödrarnas stund vid z 32 och de två som sitter vid z 29,6 är orörda.
+- Mödrarnas stund vid z 32 och de två som sitter vid z 29,6 är orörda. Efter lyftet ställer sig mödrarna bland
+  de andra och går ut klockan 12.
+
+## Det som följer med
+
+- **Närmaste gatunod inifrån är alltid den vid porten** (`nearest_node`). Annars mäter allt genom väggen: vägar,
+  tidsgränser för ärenden, valet av brunn och uppskattningarna i prompten.
+- **Hungern:** de flesta är utsvultna klockan 12 och skulle gå hem alla på en gång. De väntar också på sin rad.
+- **Vattnet:** den som bär vatten till sitt arbete går inte från bönen för att fylla på, bara när det är slut.
+  Hen bär det till sin plats inne.
+- **Regnet:** den som är på väg till bönen söker inget annat tak.
+- **Prompten:** den som står inne är framme vid The Lanthorn, och den som är på väg in är på väg dit.
+- **Vakterna** letar efter den som ber på hens plats inne.
 
 ## Delar
 
