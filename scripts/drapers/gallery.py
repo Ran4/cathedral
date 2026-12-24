@@ -91,7 +91,7 @@ class Roof:
             # The tie grew with a little bend upwards.
             up = rnd.uniform(0.03, 0.10)
             y = tie - 0.02
-            ends = [(d0 + 0.02, y), (d0 + self.half * 0.7, y + up), (d1 - self.half * 0.7, y + up), (d1 + 0.34, y - 0.01)]
+            ends = [(d0 + 0.02, y), (d0 + self.half * 0.7, y + up), (d1 - self.half * 0.7, y + up), (d1 + 0.12, y - 0.04)]
             wide, high = (0.34, 0.40) if mended else (0.28, rnd.uniform(0.32, 0.38))
             k.bent([g.at(x, v, s) for x, v in ends], wide, high, wood * 0.96, chip=0.035)
             self.truss(s, wood * 0.92, y + up + high / 2, mended)
@@ -108,8 +108,9 @@ class Roof:
             wood = POST * rnd.uniform(0.85, 1.1)
             k.beam(g.at(outer(s0), tie - 0.33, s0), g.at(outer(s1), tie - 0.33, s1), 0.30, 0.30, wood, chip=0.03, cut=1.2)
             k.beam(g.at(d0 + 0.2, tie - 0.33, s0), g.at(d0 + 0.2, tie - 0.33, s1), 0.24, 0.26, wood * 0.85, chip=0.02, cut=1.6)
-            # Another lies out on the ends of the ties, and bears the rafters.
-            k.beam(g.at(outer(s0) + 0.42, tie + 0.22, s0), g.at(outer(s1) + 0.42, tie + 0.22, s1), 0.20, 0.18, wood, chip=0.02, cut=1.6)
+            # Another lies out by the ends of the ties, under the rafters.
+            low = self.under(d1 + 0.22) - 0.27
+            k.beam(g.at(d1 + 0.22, low, s0), g.at(d1 + 0.22, low, s1), 0.18, 0.18, wood, chip=0.02, cut=1.6)
         self.rafters()
 
     def truss(self, s, wood, y, mended=False):

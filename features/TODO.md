@@ -23,7 +23,7 @@ features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [ett längre utkast finn
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [i develop, kvar: magasinets gavel]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [pågår på vertical/t10-tally: förslaget är ritat]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [ett längre utkast finns på grenen vertical/m7b-skinners]
-features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8a-drapers]
+features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [pågår på vertical/t10-drapers: formen är ritad]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8b-oxhallen]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren är skriven till bygge 42, sedan Eel Bridge]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klocktornet är i bygge 41, sedan Bellfoot-gången]
