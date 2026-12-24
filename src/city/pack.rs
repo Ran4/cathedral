@@ -42,8 +42,9 @@ pub(super) struct Front {
     pub middle: f32,
     /// What it covers of the wall: from and to along it, and from and to over the floor.
     pub covered: Vec<[f32; 4]>,
-    /// Its windows: the middle along the wall, the foot, the breadth, the height, and how far out.
-    pub panes: Vec<[f32; 5]>,
+    /// Its windows: the middle along the wall, the foot, the breadth, the height, how far out they
+    /// are, and how deep a room can be behind them.
+    pub panes: Vec<[f32; 6]>,
     /// Its roofs: from and to along the wall and where the ridge is, from and to out from it, how
     /// high the ridge is, and how the roof falls beside it.
     pub tents: Vec<[f32; 7]>,

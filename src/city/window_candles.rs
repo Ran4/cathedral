@@ -53,15 +53,6 @@ impl Layout {
     pub(super) fn record(&mut self, building: &Building, base_y: f32, lift: f32, glass: &MeshData) {
         // Look at the actual quads, after jetty offsets, skipped openings
         // and the doorway cut. Jitter is at most 0.7 m between two rows.
-        // A front over the Cut stands out from the wall, and its windows are over those of the wall.
-        let fronted = cut_fronts::fronted(&building.id);
-        let over = |p: Vec2, at: Vec2, out: Vec2| {
-            if fronted {
-                (at - p).perp_dot(out).abs() < 1.0
-            } else {
-                p.distance_squared(at) < 1.0
-            }
-        };
         let mut columns: Vec<(Vec2, Vec2, Bay)> = Vec::new();
         let count = glass.positions.len() / 4;
         for i in self.panes..count {
@@ -74,9 +65,16 @@ impl Layout {
                 continue;
             }
             let out = Vec3::from_array(glass.normals[first]).xz();
+            // The fronts over the Cut have their windows in pairs, and seldom one under them. The
+            // first of a pair is that of the hall, and the other that of the chamber.
+            let front = floor == 1 && cut_fronts::over_the_street(&building.id, at.xz());
+            let reach = if front { 1.2 } else { 1.0 };
             let index = columns
                 .iter()
-                .position(|(p, n, _)| out.dot(*n) > 0.999 && over(*p, at.xz(), out))
+                .position(|(p, n, bay)| {
+                    let free = !front || bay.downstairs.is_none() || bay.upstairs.is_none();
+                    out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < reach && free
+                })
                 .unwrap_or_else(|| {
                     columns.push((at.xz(), out, Bay::default()));
                     columns.len() - 1
@@ -88,7 +86,7 @@ impl Layout {
                 at: at + Vec3::Y * lift,
                 out: Vec3::from_array(glass.normals[first]),
             });
-            if floor == 0 {
+            if floor == 0 || (front && bay.downstairs.is_none()) {
                 bay.downstairs = Some(slot);
             } else {
                 bay.upstairs = Some(slot);

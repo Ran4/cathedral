@@ -267,7 +267,7 @@ if ON_CUT and fronts.exists():
         way = 1 if face < PLACE[0] else -1
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
-        for u, foot, wide, high, out in take("<f4", panes, 5):
+        for u, foot, wide, high, out, _ in take("<f4", panes, 6):
             for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
                 if out > 0 and more:
                     continue

@@ -14,8 +14,8 @@
 mod tests;
 
 use super::{
-    Building, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind,
-    ROOM_DEPTH, add_pane,
+    Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,
+    OpeningKind, ROOM_DEPTH, add_pane,
     foundations::{FLOORS, TERRACED, column},
     gator::Look,
     pack::{self, Batch, Front},
@@ -104,6 +104,11 @@ pub(super) fn on_street(building: &Building, edge: usize) -> bool {
         .is_some_and(|front| corner(0) == front.face && corner(1) == front.face)
 }
 
+/// Does a window here look out over the street, from a house with a front?
+pub(super) fn over_the_street(id: &str, at: Vec2) -> bool {
+    (at.x - MIDDLE_X).abs() < 12.0 && fronted(id)
+}
+
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
     building.id == SIGNLESS
@@ -139,7 +144,7 @@ pub(super) fn wall_up(
         });
     }
     for front in of(&building.id) {
-        for (k, &[along, foot, width, height, out]) in front.panes.iter().enumerate() {
+        for (k, &[along, foot, width, height, out, _]) in front.panes.iter().enumerate() {
             if out == 0.0 {
                 row.push(FacadeOpening {
                     along: (front.place(along, 0.0) - corner).dot(on),
@@ -158,11 +163,10 @@ pub(super) fn wall_up(
 /// frames are in the pack.
 pub(super) fn glaze(windows: &mut MeshData, rooms: &mut MeshData, building: &Building) {
     for front in of(&building.id) {
-        for (k, &[along, foot, width, height, out]) in front.panes.iter().enumerate() {
+        for (k, &[along, foot, width, height, out, room]) in front.panes.iter().enumerate() {
             if out == 0.0 {
                 continue;
             }
-            // The rooms of a pair do not go into each other, and end before the wall of the house.
             let opening = FacadeOpening {
                 along,
                 center_y: foot + height * 0.5,
@@ -179,14 +183,19 @@ pub(super) fn glaze(windows: &mut MeshData, rooms: &mut MeshData, building: &Bui
                 front.way() * Vec2::Y,
                 front.way() * Vec2::X,
                 &opening,
-                0.08,
-                ROOM_DEPTH.min(face - 0.05),
+                // The rooms of a pair do not go into each other. They end before the wall behind, and
+                // over the boards that one sees from the bank.
+                Chamber {
+                    beside: 0.08,
+                    below: 0.5,
+                    depth: ROOM_DEPTH.min(OPENING_DEPTH + room),
+                },
             );
         }
     }
 }
 
-/// The roof of a front, as the rain meets it.
+/// The roof of a front or the deck of the bridge, as the rain meets it.
 #[derive(Clone, Copy)]
 pub(crate) struct Tent {
     min: Vec2,
@@ -207,9 +216,10 @@ impl Tent {
 
 /// All of them, in the level city or in the one that climbs.
 pub(crate) fn roofs(terraced: bool) -> Vec<Tent> {
+    let city = if terraced { TERRACES } else { LEVEL };
     let lifts = terraced.then(|| column(TERRACED, "floor", FLOORS));
     let mut roofs = Vec::new();
-    for front in FRONTS.iter() {
+    for front in FRONTS.iter().filter(|front| front.cities & city != 0) {
         let floor = lifts
             .as_ref()
             .map_or(0.0, |lifts| lifts[front.house] as f32);

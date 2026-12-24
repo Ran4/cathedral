@@ -3194,7 +3194,7 @@ fn add_window_module(
     } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
     add_pane(
-        windows, rooms, wall_point, direction, normal2, opening, 0.45, ROOM_DEPTH,
+        windows, rooms, wall_point, direction, normal2, opening, CHAMBER,
     );
     add_reveal(
         frames,
@@ -3244,9 +3244,23 @@ fn add_window_module(
     );
 }
 
-/// The glass of a window, sunk behind the wall face, and the room behind it, which is `beside` wider
-/// on each side and `depth` deep.
-#[allow(clippy::too_many_arguments)]
+/// The room behind a window: how much wider it is on each side, how far its floor is below the
+/// sill, and how far its back is from the wall face.
+#[derive(Clone, Copy)]
+struct Chamber {
+    beside: f32,
+    below: f32,
+    depth: f32,
+}
+
+/// Those of the houses.
+const CHAMBER: Chamber = Chamber {
+    beside: 0.45,
+    below: 0.75,
+    depth: ROOM_DEPTH,
+};
+
+/// The glass of a window, sunk behind the wall face, and the room behind it.
 fn add_pane(
     windows: &mut MeshData,
     rooms: &mut MeshData,
@@ -3254,8 +3268,7 @@ fn add_pane(
     direction: Vec2,
     normal2: Vec2,
     opening: &FacadeOpening,
-    beside: f32,
-    depth: f32,
+    chamber: Chamber,
 ) {
     let FacadeOpening {
         center_y,
@@ -3268,7 +3281,7 @@ fn add_pane(
     // One quad per pane. Reserve slot zero for the available daylight.
     let slot = (windows.positions.len() / 4 + 1) as f32;
     add_window_room(
-        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, beside, depth,
+        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, chamber,
     );
     // The glass slightly overlaps the hole so no slit into the hollow shell
     // survives at the reveal borders.
@@ -3312,16 +3325,15 @@ fn add_window_room(
     height: f32,
     hash: u32,
     slot: f32,
-    beside: f32,
-    depth: f32,
+    chamber: Chamber,
 ) {
     let along = Vec3::new(direction.x, 0.0, direction.y);
     let inward = -Vec3::new(normal2.x, 0.0, normal2.y);
     let anchor = Vec3::new(wall_point.x, 0.0, wall_point.y);
     let near = anchor + inward * (OPENING_DEPTH + 0.02);
-    let far = anchor + inward * depth;
-    let half = width * 0.5 + beside;
-    let floor_y = center_y - height * 0.5 - 0.75;
+    let far = anchor + inward * chamber.depth;
+    let half = width * 0.5 + chamber.beside;
+    let floor_y = center_y - height * 0.5 - chamber.below;
     let ceil_y = center_y + height * 0.5 + 0.45;
     // A stable warm shade per room, so a terrace of panes doesn't read as one
     // repeated cell; always darker than any daylit surface outside.

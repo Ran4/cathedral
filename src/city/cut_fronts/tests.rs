@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
     city::{
-        add_building_roof, building_verticals, cut_margin_profile, door_edges, jetty_bands, plan,
-        plan_facade_openings, shop_signs,
+        CHAMBER, add_building_roof, building_verticals, cut_margin_profile, door_edges,
+        jetty_bands, plan, plan_facade_openings, shop_signs,
     },
     controller::WALK_BAND_HI,
 };
@@ -75,7 +75,7 @@ fn free(trial: Option<&View>, ground: &dyn Fn(Vec2) -> f32) -> [f32; 4] {
 #[test]
 fn nothing_hangs_where_anybody_walks_or_drives() {
     const LEAST: [f32; 4] = [CLEAR_M, LOAD_M, OVER_CARTS_M, OVER_BANKS_M];
-    assert!(CLEAR_M > WALK_BAND_HI);
+    const { assert!(CLEAR_M > WALK_BAND_HI) };
     let margin = cut_margin_profile(&plan::load());
     for (city, view) in cities() {
         let ground = |at: Vec2| match &view {
@@ -226,7 +226,7 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
     println!("CUT_FRONTS gone={gone} set={set}");
     assert!(gone > 120 && set > 8);
     for front in pack::fronts(PACK) {
-        for &[along, foot, width, height, out] in &front.panes {
+        for &[along, foot, width, height, out, _] in &front.panes {
             assert!(foot > 3.0 && width > 0.4 && height > 0.5);
             let middle = [along, foot + height * 0.5, out];
             if out > 0.0 {
@@ -242,6 +242,64 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
     assert!(panes > 150 && walls * 3 > panes * 2, "{panes} {walls}");
 }
 
+/// The boards under a window of a front that are seen from the bank: the lowest of them, straight
+/// under a place, no farther down than a storey.
+fn boards_under(front: &Front, [along, high, out]: [f32; 3]) -> Option<f32> {
+    let oak = front.batches.iter().filter(|batch| batch.name == "oak");
+    let mut lowest = None::<f32>;
+    for Batch { mesh, .. } in oak {
+        for face in mesh.indices.chunks_exact(3) {
+            let corners = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
+            let y = corners[0].y;
+            // They lie level, and look down.
+            let level = corners.iter().all(|corner| (corner.y - y).abs() < 0.001);
+            let down = mesh.normals[face[0] as usize][1] < -0.99;
+            if !(level && down && (high - 1.2..high).contains(&y)) {
+                continue;
+            }
+            let ring = corners
+                .map(|corner| Vec2::from(front.along_and_out(vec2(MIDDLE_X + corner.x, corner.z))));
+            // The joists are narrow, and between them one sees the boards.
+            let wide = ring.iter().map(|at| at.x).fold(f32::MIN, f32::max)
+                - ring.iter().map(|at| at.x).fold(f32::MAX, f32::min);
+            let at = vec2(along, out);
+            let side = |k: usize| (ring[(k + 1) % 3] - ring[k]).perp_dot(at - ring[k]);
+            let sides = [side(0), side(1), side(2)];
+            let over = sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0);
+            if over && wide > 0.5 {
+                lowest = Some(lowest.map_or(y, |low| low.min(y)));
+            }
+        }
+    }
+    lowest
+}
+
+#[test]
+fn nobody_sees_a_room_from_under_it() {
+    let plan = plan::load();
+    let (mut found, mut old) = (0, 0);
+    for front in pack::fronts(PACK) {
+        if front.panes.is_empty() {
+            continue;
+        }
+        let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+        glaze(&mut windows, &mut rooms, house(&plan, &front));
+        let panes = front.panes.iter().filter(|pane| pane[4] > 0.0);
+        for (&[along, foot, _, _, out, _], room) in panes.zip(rooms.positions.chunks_exact(20)) {
+            let floor = room.iter().map(|at| at[1]).fold(f32::MAX, f32::min);
+            let Some(boards) = boards_under(&front, [along, foot, out - 0.15]) else {
+                continue;
+            };
+            found += 1;
+            assert!(floor > boards, "{}: {floor} under {boards}", front.house);
+            // Control: as deep as the rooms of the houses some of them came out below.
+            old += usize::from(foot - CHAMBER.below < boards);
+        }
+    }
+    println!("CUT_FRONTS boards={found} old={old}");
+    assert!(found > 100 && old > 50, "{found} {old}");
+}
+
 /// Every window of a front has its glass where the frame is, and its room ends before the house.
 #[test]
 fn the_glass_is_in_the_frames() {
@@ -252,7 +310,7 @@ fn the_glass_is_in_the_frames() {
         let panes: Vec<_> = front.panes.iter().filter(|pane| pane[4] > 0.0).collect();
         assert_eq!(windows.positions.len(), 4 * panes.len());
         assert_eq!(rooms.positions.len(), 20 * panes.len());
-        for (k, &&[along, foot, _, height, out]) in panes.iter().enumerate() {
+        for (k, &&[along, foot, _, height, out, _]) in panes.iter().enumerate() {
             let corners = windows.positions[4 * k..4 * k + 4].iter();
             let middle = corners.map(|&p| Vec3::from(p)).sum::<Vec3>() / 4.0;
             let wanted = front.place(along, out);
@@ -262,7 +320,8 @@ fn the_glass_is_in_the_frames() {
         }
         for &[x, _, z] in &rooms.positions {
             let [_, out] = front.along_and_out(vec2(x, z));
-            assert!(out > 0.0, "{} has a room in its wall", front.house);
+            // The frame of a house of timber stands 0.13 m out of its wall.
+            assert!(out > 0.13, "{} has a room in its wall", front.house);
         }
     }
 }
@@ -315,7 +374,12 @@ fn the_rain_ends_on_the_fronts() {
         println!("CUT_FRONTS terraced={terraced} rain={met} of {all}");
         assert!(all > 5_000 && met * 10 > all * 7, "{met} of {all}");
         // The street itself lies in the rain.
-        assert!((-170..0).all(|z| top(MIDDLE_X, z as f32).is_none()));
+        // But for the deck of the bridge.
+        let dry = |z: &i32| top(MIDDLE_X, *z as f32).is_some();
+        assert_eq!(
+            (-170..0).filter(dry).collect::<Vec<_>>(),
+            [-120, -119, -118]
+        );
     }
 }
 

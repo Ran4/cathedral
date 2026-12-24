@@ -99,7 +99,8 @@ class House:
         self.side = Side((self.face - MIDDLE, 0, self.mid), (0, 0, self.way), (self.way, 0, 0))
         self.goods = self.use in ("storage", "trade", "workshop", "industrial")
         # What is covered of the wall below, as (u0, u1, y0, y1), and the windows of the front, as
-        # (u, foot, breadth, height, how far out). Those that are not out at all are in the wall itself.
+        # (u, foot, breadth, height, how far out, how deep a room can be behind it). Those that are not out
+        # at all are in the wall itself.
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents = [], [], []
@@ -396,7 +397,7 @@ def wall_windows(h, knees):
         u = (a + b) / 2
         crown = [max(h.foot(u, c) for c in (LEVEL, TERRACES)) + (GREAT[1] + GREAT[2] + 0.4 if kind == "great" else 3.0) for v, w, kind in h.openings if abs(u - v) < w + 0.75]
         if b - a > 1.35 and u - last > 2.0 and max(crown, default=0) < WALL_PANE[0] - 0.12:
-            h.panes.append((u, WALL_PANE[0], WALL_PANE[1], WALL_PANE[2], 0.0))
+            h.panes.append((u, WALL_PANE[0], WALL_PANE[1], WALL_PANE[2], 0.0, 1.5))
             last = u
 
 
@@ -434,7 +435,8 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
             windows.append((u + (j - (group - 1) / 2) * (w + 0.17), foot + sill, w, high, kind if kind == "lattice" or group == 2 and j == 0 else "lattice"))
     windows = [v for v in windows if p.a + 0.3 < v[0] - v[2] / 2 and v[0] + v[2] / 2 < p.b - 0.3]
     out = float((face.o - h.side.o) @ h.side.out)
-    h.panes += [(u, f, w, t, out - 0.065) for u, f, w, t, kind in windows if kind != "open"]
+    # The timbers of the wall of the house stand out from it.
+    h.panes += [(u, f, w, t, out - 0.065, out - 0.065 - 0.15) for u, f, w, t, kind in windows if kind != "open"]
     holes = [(c_ - w / 2, c_ + w / 2, f, f + t) for c_, f, w, t, _ in windows]
     if boarded:
         wood.boards(face, (p.a, p.b), (foot - 0.12, head), holes, p.oak * r.uniform(0.75, 0.95))
@@ -470,7 +472,8 @@ def closed_bay(k, wood, face, c, half, deep, foot, head, p, h, r):
     out = float((box.o - h.side.o) @ h.side.out)
     w, sill, high = 0.62, low + 0.62, max(0.6, top - low - 0.95)
     windows = [(c + (j - 1) * (w + 0.16), sill, w, high, "lattice") for j in range(3)]
-    h.panes += [(u, f, a, b, out - 0.065) for u, f, a, b, _ in windows]
+    # Behind it is the wall that the bay hangs on.
+    h.panes += [(u, f, a, b, out - 0.065, deep - 0.065 - 0.17) for u, f, a, b, _ in windows]
     wood.framed(box, (c - half, c + half), (low, top), windows, 0.8, base=p.oak, lime=p.lime * 1.05, seed=int(r.integers(90)))
     for e, way in ((c - half, -1), (c + half, 1)):
         end = Side(face.at(e, 0, 0), face.out, face.along * way)
@@ -769,7 +772,7 @@ def sign(k, h, where, over, picture, r):
     out, tone = wall(arm_y), OAK * 0.42
     if out == part.top:
         # Not before a window.
-        free = lambda v: all(abs(v - c) > w / 2 + 0.22 or not f - 0.3 < arm_y < f + t + 0.3 for c, f, w, t, d in h.panes)
+        free = lambda v: all(abs(v - c) > w / 2 + 0.22 or not f - 0.3 < arm_y < f + t + 0.3 for c, f, w, t, d, _ in h.panes)
         u = min((v for v in np.linspace(part.a + 0.3, part.b - 0.3, 60) if free(v)), key=lambda v: abs(v - u))
     near = out + 0.42
     k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0.014)
@@ -838,7 +841,7 @@ def old_plaster(k, h, r):
     """The bare walls under a high front, and the one that is seen from far away down the street."""
     s = h.side
     if h.id in HIGH and h.plan["material"] == "plaster":
-        busy = [(u - w - 0.6, u + w + 0.6, 4.3) for u, w, _ in h.openings] + [(u - w / 2 - 0.2, u + w / 2 + 0.2, 9) for u, f, w, t, d in h.panes if d == 0]
+        busy = [(u - w - 0.6, u + w + 0.6, 4.3) for u, w, _ in h.openings] + [(u - w / 2 - 0.2, u + w / 2 + 0.2, 9) for u, f, w, t, d, _ in h.panes if d == 0]
         busy += [(u - 0.22, u + 0.22, 9) for u in h.long_knees] + [(-1.3, 1.3, 3.3)] * h.under["door"]
         for _ in range(60):
             wide, high = r.uniform(0.5, 1.7), r.uniform(0.5, 1.4)
@@ -937,6 +940,10 @@ def crossing(k, west, east, city, r):
         wood = Framer(k, Mason(k))
         wood.slope(face.at(u - 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.2, 0.85), face.at(u + 1.25, deck + 2.62, 0.0), face.at(u - 1.25, deck + 2.62, 0.0), sag=0.02, step=1.4, rolls=0.4, base=vec(1, 1, 1), seed=5, verge="lr")
 
+    # Its deck keeps the rain off.
+    u = ends[0][3]
+    return u - 1.12, u + 1.12, u, ends[0][1], east.face - west.face - ends[1][1], y, 0.0
+
 
 def shore(k, west, east, z, y, city, r):
     """A great beam that holds two old houses apart."""
@@ -998,8 +1005,8 @@ def build():
             h.covered = []
     for city in (LEVEL, TERRACES):
         k = Kit(17)
-        crossing(k, by_id[WEST_END], by_id[EAST_END], city, np.random.default_rng(17))
-        made.append((by_id[WEST_END], city, k, (), (), ()))
+        deck = crossing(k, by_id[WEST_END], by_id[EAST_END], city, np.random.default_rng(17))
+        made.append((by_id[WEST_END], city, k, (), (), (deck,)))
         for a, b, z, y in SHORES:
             if y:
                 k = Kit(int(-z))
