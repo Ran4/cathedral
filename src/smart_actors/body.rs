@@ -1605,6 +1605,7 @@ impl BodyPoseState {
         if self.carry_target {
             apply_carry(&mut pose, 1.0, self.carry_grip);
         }
+        self.idle_arms.fold_far(&mut pose);
         pose
     }
 
@@ -2833,7 +2834,14 @@ pub(crate) fn animate_body_pose(
                 wall_rest::restore(rig, &mut parts);
             }
             state.itch.release(rig, &mut palms, &mut parts);
-            state.idle_arms.release(rig, &mut parts);
+            // Who prays goes on praying, once laid down for as long as they stand there.
+            let still = state.walk_blend <= 1e-3 && seated.is_none() && wall.is_none();
+            if state
+                .idle_arms
+                .pray_far(rig, &mut parts, time.delta_secs(), still)
+            {
+                state.at_rest = false;
+            }
             palms.leave(&mut state.needle, rig, &mut parts);
             // A carried object is visible in every tier. Preserve contact when
             // crossing the tier boundary in either direction.
@@ -3041,6 +3049,9 @@ pub(crate) fn animate_body_pose(
                     state.carriage.urgency,
                 );
             }
+        }
+        if tier != PoseTier::A {
+            state.idle_arms.fold_far(&mut pose);
         }
         if idle_weight > 1e-3 {
             apply_idle(&mut pose, idle_weight, now, state.seed, state.carriage);

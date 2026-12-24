@@ -456,6 +456,8 @@ fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
     frames(&mut app, 60);
     let w = app.world();
     let rig = w.get::<BodyRig>(e).unwrap();
+    let pressed = [rig.left_palm, rig.right_palm].map(|palm| rotation(w, palm));
+    let elbows = [rig.left_forearm, rig.right_forearm].map(|arm| rotation(w, arm));
     for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
         let wrist = point(w, rig.torso, hand, Vec3::ZERO);
         let tips = point(w, rig.torso, hand, Vec3::NEG_Y * 0.15);
@@ -472,6 +474,50 @@ fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
     let bowed = w.get::<Transform>(rig.head).unwrap().rotation;
     assert!((bowed * Vec3::NEG_Z).y < (upright * Vec3::NEG_Z).y - 0.12);
     check_cuffs(w, w.get::<BodyRig>(tobin).unwrap());
+
+    // From the other end of the church the same hands are seen, and nobody else's stance.
+    let w = app.world_mut();
+    let camera = w
+        .query_filtered::<Entity, With<PlayerCamera>>()
+        .single(w)
+        .unwrap();
+    let step = |app: &mut App, z: f32| {
+        app.world_mut()
+            .get_mut::<Transform>(camera)
+            .unwrap()
+            .translation
+            .z = z;
+        frames(app, 3);
+    };
+    let folded = |app: &App| {
+        let w = app.world();
+        let rig = w.get::<BodyRig>(e).unwrap();
+        [rig.left_palm, rig.right_palm].map(|palm| rotation(w, palm)) == pressed
+            && [rig.left_forearm, rig.right_forearm]
+                .into_iter()
+                .zip(elbows)
+                .all(|(arm, near)| rotation(w, arm).abs_diff_eq(near, 1e-4))
+    };
+    for z in [-60., -150., -60.] {
+        step(&mut app, z);
+        assert!(folded(&app), "at {z} m");
+        assert!(state(&app, e).at_rest, "laid down once at {z} m");
+        free_wrists(&app, tobin);
+    }
+    // Whoever comes to pray over there folds them without being near.
+    app.world_mut().resource_mut::<AtPrayer>().0.clear();
+    frames(&mut app, 60);
+    free_wrists(&app, e);
+    assert!(!folded(&app));
+    app.world_mut()
+        .resource_mut::<AtPrayer>()
+        .0
+        .insert(ActorId("p0017".into()));
+    frames(&mut app, 60);
+    assert!(folded(&app));
+
+    step(&mut app, -3.);
+    assert!(folded(&app));
     app.world_mut().resource_mut::<AtPrayer>().0.clear();
     frames(&mut app, 60);
     let arms = &state(&app, e).idle_arms;
