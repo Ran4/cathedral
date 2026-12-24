@@ -249,12 +249,13 @@ def timber():
     boards(P.GAUNT_X, -156.6, P.COVER_Z, P.BACK_Z, 61)
     boards(P.GATE_X - 0.05, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z, 62)
     # The house above is a shell without a floor, and the sun comes in under its eaves. These are
-    # of the stone, for the boards throw no shadow.
+    # of the stone, for the boards throw no shadow. The rooms that are painted behind the windows
+    # up there begin at 3.775, and between the boards one would see them shine.
     for x0, x1, z0, z1 in ((-162.1, P.GAUNT_X, P.STREET_Z, P.WING_Z), (P.GAUNT_X, -155.4, P.STREET_Z, P.BACK_Z + 0.2), (P.YARD_X, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z + 0.2)):
-        b["stone"].facet([(x0, 3.88, z0), (x1, 3.88, z0), (x1, 3.88, z1), (x0, 3.88, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
+        b["stone"].facet([(x0, SHEET, z0), (x1, SHEET, z0), (x1, SHEET, z1), (x0, SHEET, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
     # Under the slates it is dark, or the day would show between the boards.
     z0, z1 = P.WING_Z, P.COVER_Z + 0.15
-    b["stone"].facet([(float(P.ferrant_x(z0)) - 1.1, 3.86, z0), (P.GAUNT_X, 3.86, z0), (P.GAUNT_X, 3.86, z1), (float(P.ferrant_x(z1)) - 0.02, 3.86, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
+    b["stone"].facet([(float(P.ferrant_x(z0)) - 1.1, SHEET, z0), (P.GAUNT_X, SHEET, z0), (P.GAUNT_X, SHEET, z1), (float(P.ferrant_x(z1)) - 0.02, SHEET, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
     # What carries the wall of the house over the room.
     t.beam((P.GAUNT_X + 0.17, 3.62, P.ARCH_Z), (P.GAUNT_X + 0.17, 3.62, 26.45), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=70, wane=0.016)
     t.beam((P.GAUNT_X + 0.34, 3.62, P.BLOCK_Z + 0.17), (P.GATE_X - 0.1, 3.62, P.BLOCK_Z + 0.17), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=71, wane=0.016)
@@ -278,6 +279,7 @@ def timber():
 
 
 BOARDS_TO_BEAM = P.BOARDS - P.BEAMS
+SHEET = P.BOARDS + 0.016    # just over the highest of the boards
 # x, z, half the width: by the bellies, in the lane, at the corner, along the arcade, on the
 # left, and where the wing meets the next house.
 POSTS = [(-156.03, -4.30, 0.11), (-156.12, 2.05, 0.14), (-157.58, 26.32, 0.17), (-162.0, 26.30, 0.15), (-161.21, -6.95, 0.15), (-161.20, -6.10, 0.16)]
@@ -567,12 +569,26 @@ def gate():
             iron.block((middle + s * half / 2, y, GATE_Z), np.eye(3), (half / 2 - 0.015, 0.016, 0.012), 1, tone, 0.003)
     a = np.linspace(0, np.pi, 25)
     iron.rope([(middle + (half - 0.02) * np.cos(t), spring + (half - 0.02) * np.sin(t), GATE_Z) for t in a], 0.014, 1, tone, 5)
-    iron.block((middle + 0.07, 1.06, GATE_Z + 0.03), np.eye(3), (0.055, 0.075, 0.022), 1, tone * 1.3, 0.005)
-    for k in range(9):      # the chain of the toll-house over the lock
-        t = k / 8
-        q = np.array([middle - 0.16 + 0.32 * t, 1.17 - 0.09 * np.sin(np.pi * t), GATE_Z + 0.035])
-        side = np.array([0, 0, 1.0]) if k % 2 else UP
-        iron.rope([q + np.array([0.027 * np.cos(c), 0, 0]) + side * 0.013 * np.sin(c) for c in np.linspace(0, 2 * np.pi, 9)], 0.004, 1, tone * 1.4, 4, True)
+    # The chain of the toll-house, round a bar on each side, and a lock that hangs in it.
+    span, sag = 2 * half / n, 0.075
+    path = lambda k: np.array([middle + span * k, 1.20 - sag * (1 - k * k), GATE_Z + 0.030 - 0.012 * k**4])
+    fine = np.array([path(k) for k in np.linspace(-1, 1, 400)])
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))])
+    count = round(run[-1] / 0.030)
+    at = np.stack([np.interp(np.linspace(0, run[-1], count + 1), run, fine[:, k]) for k in range(3)], 1)
+    turn = np.linspace(0, 2 * np.pi, 11)
+    for k in range(count):      # each goes through the next, a quarter turn from it
+        way = unit(at[k + 1] - at[k])
+        flat = np.cross(way, (0, 0, 1.0))
+        side = flat if k % 2 else np.array([0, 0, 1.0])
+        mid = (at[k] + at[k + 1]) / 2
+        iron.rope([mid + way * 0.0225 * np.cos(c) + side * 0.0115 * np.sin(c) for c in turn], 0.0040, 1, tone * 1.4, 4, True)
+    for s in (-1, 1):
+        iron.rope([(middle + s * span + 0.021 * np.cos(c), 1.20 + 0.006 * np.sin(c), GATE_Z + 0.021 * np.sin(c)) for c in turn], 0.0045, 1, tone * 1.4, 5, True)
+    low = path(0)
+    iron.rope([low + (x, y, 0.004) for x, y in ((-0.022, -0.075), (-0.022, -0.022), (-0.012, -0.004), (0.012, -0.004), (0.022, -0.022), (0.022, -0.075))], 0.0055, 1, tone * 1.3, 6)
+    iron.block(low + (0, -0.115, 0.004), np.eye(3), (0.044, 0.050, 0.017), 1, tone * 1.3, 0.006)
+    iron.block(low + (0, -0.122, 0.022), np.eye(3), (0.007, 0.015, 0.003), 1, tone * 0.4, 0.002)
 
 
 # Their lamps, in lamps.py, burn a hand beside them, or the iron would stand in their light.

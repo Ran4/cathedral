@@ -434,6 +434,42 @@ fn the_pack_is_whole_and_of_a_size_for_the_street() {
     assert!(triangles < 115_000, "{triangles} triangles");
 }
 
+/// Over the boards of the ceiling lies a dark sheet, and over that the rooms that are painted
+/// behind the windows of the next floor. Were it over them, they would shine between the boards.
+#[test]
+fn nothing_of_the_rooms_above_is_seen_between_the_boards() {
+    let plan = plan::load().buildings;
+    let house = plan.iter().find(|house| house.id == HOUSE).unwrap();
+    let (base, eaves) = building_verticals(house);
+    // As `add_window_room` has it: so far below its window.
+    let rooms = plan_facade_openings(house, None, base, eaves)
+        .iter()
+        .flatten()
+        .map(|window| window.min_y() - 0.75)
+        .filter(|floor| *floor > BEAMS)
+        .fold(f32::INFINITY, f32::min);
+    let batches = unpack();
+    let ceiling = |name: &str| -> Vec<f32> {
+        let batch = batches.iter().find(|batch| batch.name == name).unwrap();
+        // The boards lie flat. The joists are crooked, and one goes up through the boards.
+        let corners = batch
+            .corners
+            .iter()
+            .filter(|corner| corner.normal == Vec3::NEG_Y);
+        let heights = corners.map(|corner| corner.place.y);
+        heights.filter(|y| (3.73..HEAD).contains(y)).collect()
+    };
+    let (boards, sheet) = (ceiling("timber"), ceiling("stone"));
+    assert!(boards.len() > 100 && sheet.len() == 16);
+    let highest = boards.into_iter().fold(0.0, f32::max);
+    for y in sheet {
+        assert!(
+            highest < y && y < rooms,
+            "boards {highest}, sheet {y}, rooms {rooms}"
+        );
+    }
+}
+
 /// The lamps of the game are those whose light was baked.
 #[test]
 fn the_lanterns_burn_where_the_scripts_have_them() {
