@@ -601,6 +601,42 @@ fn a_load_is_put_away_in_the_nave_and_the_empty_hands_fold() {
     }
 }
 
+/// He takes his hat off at the door of the church and has his own hair there. She keeps her linen on.
+#[test]
+fn men_bare_their_heads_in_the_nave_and_women_do_not() {
+    let mut people = scene(&["p0036", "p0017"]);
+    for (actor, (build, headgear)) in people
+        .actors
+        .iter_mut()
+        .filter(|actor| actor.id.0 != "player")
+        .zip([(Build::Male, Headgear::Brim), (Build::Female, Headgear::Coif)])
+    {
+        actor.appearance.build = build;
+        actor.appearance.headgear = headgear;
+    }
+    let mut app = present(&people);
+    app.init_resource::<AtPrayer>()
+        .add_systems(Update, hear_prayers.before(animate_body_pose));
+    let folk = ["p0036", "p0017"].map(|id| (id, root(&mut app, id)));
+    for praying in [false, true, false, true] {
+        let list = folk.iter().map(|(id, _)| ActorId((*id).into()));
+        app.world_mut().resource_mut::<AtPrayer>().0 = list.filter(|_| praying).collect();
+        frames(&mut app, 2);
+        let w = app.world();
+        for (id, e) in folk {
+            let look = &w.resource::<WorldMirror>().actor(&ActorId(id.into())).unwrap().appearance;
+            let bare = praying && look.build == Build::Male;
+            let rig = w.get::<BodyRig>(e).unwrap();
+            let hat = *w.get::<Visibility>(rig.headgear.unwrap()).unwrap();
+            assert_eq!(hat == Visibility::Hidden, bare, "{id}");
+            let form = *w.get::<heads::HeadForm>(rig.head).unwrap();
+            assert_eq!(form.covered, !bare, "{id}");
+            let head = &w.get::<Mesh3d>(rig.head).unwrap().0;
+            assert_eq!(*head, w.resource::<BodyAssets>().heads.mesh(form), "{id}");
+        }
+    }
+}
+
 // Skip only the middle of a long hold. The real 50 ms presentation
 // updates immediately on either side of each change still run.
 fn seek(app: &mut App, seconds: f64) {
