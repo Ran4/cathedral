@@ -199,14 +199,20 @@ fn material_of(name: &str, assets: &AssetServer) -> StandardMaterial {
             perceptual_roughness: 0.12,
             ..default()
         },
+        // Down to the tone of the walls round it: in the sun it was white, and the lightest thing in
+        // the city. What the birds left lies on it with its back to the street.
         "stone" => StandardMaterial {
+            base_color: Color::linear_rgb(0.50, 0.475, 0.44),
             base_color_texture: Some(load_repeating_texture(assets, "textures/statue_stone.ktx2")),
             normal_map_texture: relief("textures/statue_stone_relief.ktx2"),
             perceptual_roughness: 0.9,
             reflectance: 0.2,
+            double_sided: true,
+            cull_mode: None,
             ..default()
         },
         "mortar" => StandardMaterial {
+            base_color: Color::linear_rgb(0.55, 0.52, 0.48),
             perceptual_roughness: 1.0,
             reflectance: 0.1,
             ..default()
