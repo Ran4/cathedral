@@ -527,6 +527,9 @@ def soiled(tone):
 class Mason:
     """Walls, arches and frames on a `Side`, for a `Kit`."""
 
+    # How much farther out than the wall its shade is measured, past the timbers that stand out of it.
+    clear = 0.0
+
     def __init__(self, k):
         self.k = k
 
@@ -547,7 +550,8 @@ class Mason:
                 if open((us[i] + us[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2):
                     continue
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-                m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c])
+                m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c],
+                       probes=[grid[a, b] + s.out * self.clear for a, b in c] if self.clear else None)
 
     def wall(self, m, s, u, y, holes=(), step=0.6, drips=(), **more):
         """A wall from `u[0]` to `u[1]` with square holes (u0, u1, y0, y1) in it."""

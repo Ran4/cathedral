@@ -45,12 +45,16 @@ HIGH = {"omb_f0007", "omb_f0012", "omb_f0014", "omb_f0019", "omb_f0039", "omb_f0
 BAYS = {"omb_f0008", "omb_f0010", "omb_f0011", "omb_f0013", "omb_f0037", "omb_f0041", "omb_f0043", "omb_f0039"}
 PENTS = {"omb_f0009", "omb_f0011", "omb_f0042", "omb_f0043", "omb_f0019"}
 # A beam with a load: where along the house, and what hangs in it.
-ARMS = {"omb_f0018": (-0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"), "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
+ARMS = {"omb_f0017": (0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"), "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
         "omb_f0047": (0.22, "bale"), "omb_f0046": (-0.24, "basket"), "omb_f0044": (0.25, "cask"), "omb_f0041": (0.1, "bale"), "omb_f0039": (0.0, "basket"), "omb_f0037": (-0.1, "bale")}
 # The bridge of timber: its houses, where it goes over, and its deck over the floor of the first.
 WEST_END, EAST_END, BRIDGE_Z, DECK = "omb_f0015", "omb_f0045", -119.0, 10.15
 # Great beams that hold two houses apart.
 SHORES = [("omb_f0010", "omb_f0039", -48.2, 8.9), ("omb_f0017", "omb_f0047", -141.5, 0.0)]
+# Shops stand on these walls whatever the dice say: they are in the middle of the old picture.
+SHOPS = {"omb_f0045", "omb_f0046", "omb_f0038"}
+# The great gate: half its breadth, where its arch begins and how much it rises.
+GREAT = (1.42, 1.85, 1.35)
 # A block of stone with a grating stands before the wall here.
 TAKEN = {"omb_f0046": (-4.2, -2.9)}
 # What the pictures of the city have for a mean, so that a colour can be asked for as it will be seen.
@@ -114,6 +118,10 @@ class Framer(Carpenter):
 
     fine = True
 
+    def __init__(self, k, mason):
+        super().__init__(k, mason)
+        mason.clear, self.studs = 0.08, []
+
     def timber(self, a, b, wide, deep, base, out, ends=False, cut=0.0, inset=0.0, spread=0.14):
         """`inset` is how far in from its ends the shade is measured: they go into other timbers."""
         k, m = self.k, self.k.oak
@@ -141,6 +149,7 @@ class Framer(Carpenter):
                 m.face([e + across * x + out * y for x, y in ((-w, -h), (-w, h), (w, h), (w, -h))], way, [(-w, -h), (-w, h), (w, h), (w, -h)])
 
     def stud(self, s, u, y, wide=0.19, deep=0.16, base=OLD, d=0.0, chip=0.0, cut=0.0):
+        self.studs.append((u, *y))
         self.timber(s.at(u, y[0], d), s.at(u + self.k.r.uniform(-0.015, 0.015), y[1], d), wide, deep, base, s.out, inset=0.34)
 
     def rail(self, s, u, y, high=0.20, deep=0.18, base=OLD, d=0.0, chip=0.0, ends=True, cut=3.4):
@@ -165,17 +174,20 @@ class Framer(Carpenter):
         # Small panes with the sky in them, and the leads paler than the glass.
         k.glass.brush = vec(1, 1, 1) * k.r.uniform(0.75, 1.25)
         k.glass.quad(s.at(a, f, -0.065), s.at(b, f, -0.065), s.at(b, f + h, -0.065), s.at(a, f + h, -0.065), normal=s.out)
+        k.glass.s[-4:], k.glass.moved = [s.at(c, f + h * 0.5, 0.16)] * 4, True
         if kind == "shutters":
             self.shutter(s, a, f, w * 0.5, h, -1, k.r.uniform(130, 170), base * 0.85)
             self.shutter(s, b, f, w * 0.5, h, 1, k.r.uniform(130, 170) if k.r.random() < 0.7 else k.r.uniform(8, 25), base * 0.85)
         k.tint(k.oak, base * 0.9, 0.1)
         n, m, t = max(2, round(w / 0.21)), max(2, round(h / 0.27)), 0.012
+        first = len(k.oak.s)
         for i in range(1, n):
             x = a + w * i / n
             k.oak.quad(s.at(x - t, f, -0.055), s.at(x + t, f, -0.055), s.at(x + t, f + h, -0.055), s.at(x - t, f + h, -0.055), normal=s.out)
         for j in range(1, m):
             y = f + h * j / m
             k.oak.quad(s.at(a, y - t, -0.054), s.at(b, y - t, -0.054), s.at(b, y + t, -0.054), s.at(a, y + t, -0.054), normal=s.out)
+        k.oak.s[first:], k.oak.moved = [s.at(c, f + h * 0.5, 0.16)] * (len(k.oak.s) - first), True
 
     def knee(self, s, u, y, out, drop, base=OLD, wide=0.15):
         tone = base * self.k.r.uniform(0.85, 1.15)
@@ -183,7 +195,7 @@ class Framer(Carpenter):
             # A long one is nearly straight, as thick as a man's thigh, and stands on a block in the wall.
             wide = 0.25
             p = [(0.10, y - drop), (0.10 + (out - 0.10) * 0.42, y - drop * 0.44), (out - 0.04, y)]
-            self.timber(s.at(u, y - drop - 0.35, 0.09), s.at(u, y, 0.09), wide * 0.9, 0.18, tone, s.out, ends=True, inset=0.3)
+            self.timber(s.at(u, y - drop - 0.35, 0.09), s.at(u, y, 0.09), wide * 0.9, 0.18, tone, s.out, ends=True, inset=0.08)
             self.k.plain(self.k.cut, s.frame(u, 0, 0), (-0.19, 0.19), (y - drop - 0.6, y - drop - 0.33), (-0.02, 0.22), STONE * 0.7, skip="b")
         else:
             n = 3
@@ -307,9 +319,20 @@ def front(k, h, r):
             if out - before > 0.05:
                 long = first == 2 and storey == 2
                 drop = 1.9 if long else 0.55 if storey == first else 0.72
-                gates = [(u - w - 0.1, u + w + 0.1) for u, w, *_ in h.openings] if storey == first else []
+                gates = [(u - w - (0.55 if long else 0.1), u + w + (0.55 if long else 0.1)) for u, w, *_ in h.openings] if storey == first else []
                 windows = [(a, b) for a, b, lo, hi in below if hi > foot - drop - 0.2]
-                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 0.9 if long else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *([] if long else gates)])
+                # In the seam between two halves the one that reaches farther out has the knee.
+                seam = p.b if p.a < -h.half + 0.01 else p.a
+                shared = [(seam - 0.35, seam + 0.35)] if other is not None and p.more < other.more else []
+                if long:
+                    # Over a gate they are shorter, or gone where there is no room for them.
+                    drop = r.uniform(1.6, 2.05)
+                    for u, w, kind in h.openings:
+                        crown = max(h.foot(e, city) for e in (u - w, u + w) for city in (LEVEL, TERRACES)) + (GREAT[1] + GREAT[2] + 0.42 if kind == "great" else 2.75)
+                        if foot - crown - 0.65 > 1.15:
+                            drop = min(drop, foot - crown - 0.65)
+                            gates = [q for q in gates if not q[0] < u < q[1]]
+                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared])
             bay = h.id in BAYS and n == 0 and storey == h.levels - 1 and p.wide > 6
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             for e, way in ((p.a, -1), (p.b, 1)):
@@ -323,7 +346,7 @@ def front(k, h, r):
         if h.id in PENTS and other is None:
             pent(k, wood, h, p, ends, r)
         else:
-            gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1])
+            gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1], below=[(a, b) for a, b, lo, hi in below if hi > h.eave - 0.85])
     wood.fine = True
 
 
@@ -375,22 +398,24 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
             if not any(a - 0.1 < e + way * reach and e < b + 0.1 or a - 0.1 < e and e + way * reach < b + 0.1 for a, b, *_ in holes):
                 braces.append((e, head - 0.95, e + way * reach, head - 0.18) if r.random() < 0.5 else (e + way * reach, foot + 0.2, e, foot + 1.15))
     near = -168 < h.mid < -95
+    wood.studs = []
     wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 0.95, mid=foot + 0.62 if r.random() < 0.6 and tall > 2.2 else None, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
-    # A panel here and there has lost its plaster and got boards.
-    for _ in range(int(p.wide / 3.5)):
-        u, w = r.uniform(p.a + 0.3, p.b - 0.9), 0.55
-        if r.random() < 0.55 and not any(a - 0.2 < u + w and u - 0.2 < b for a, b, *_ in holes):
-            for j in range(3):
-                k.tint(k.oak, p.oak * 0.8, 0.2)
-                x0, x1 = u + w * j / 3 + 0.004, u + w * (j + 1) / 3 - 0.004
-                q = ((x0, foot + 0.22), (x1, foot + 0.22), (x1, foot + tall * 0.55), (x0, foot + tall * 0.55))
-                k.oak.face([face.at(*e, -0.03) for e in q], face.out, [(e[0], -e[1]) for e in q], probes=[face.at(e[0], foot + tall * 0.35, 0.05) for e in q])
+    # A panel here and there has lost its plaster and got boards, from stud to stud.
+    tall_ones = sorted(u for u, lo, hi in wood.studs if hi - lo > tall * 0.7)
+    for a, b in zip(tall_ones, tall_ones[1:]):
+        if 0.45 < b - a < 1.2 and r.random() < 0.13 and not any(e < b and a < f for e, f, *_ in holes):
+            x = np.linspace(a + 0.08, b - 0.08, 4)
+            for x0, x1 in zip(x, x[1:]):
+                k.tint(k.oak, p.oak * 0.85, 0.2)
+                q = ((x0 + 0.004, foot + 0.2), (x1 - 0.004, foot + 0.2), (x1 - 0.004, head - 0.18), (x0 + 0.004, head - 0.18))
+                k.oak.face([face.at(*e, -0.03) for e in q], face.out, [(e[0], -e[1]) for e in q], probes=[face.at(e[0], foot + tall * 0.5, 0.16) for e in q])
     return holes
 
 
 def closed_bay(k, wood, face, c, half, deep, foot, head, p, h, r):
     low, top = foot + 0.05, head - 0.55
-    wood.jetty(face, (c - half, c + half), low - 0.16, deep, 0.9, base=p.oak, high=0.16, drop=0.5)
+    # Its joists go on from those of the floor. A knee would come down over the window below.
+    wood.jetty(face, (c - half, c + half), low - 0.16, deep, 0.9, base=p.oak, high=0.16, knees=False)
     box = face.moved(deep)
     out = float((box.o - h.side.o) @ h.side.out)
     w, sill, high = 0.62, low + 0.62, max(0.6, top - low - 0.95)
@@ -413,12 +438,12 @@ def pent(k, wood, h, p, ends, r):
     wood.rafters(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.way(0, top - low, -p.top - 0.45), 0.6, 0.8, base=p.oak * 0.8)
 
 
-def gable(k, wood, h, p, ends, r, single, boarded):
+def gable(k, wood, h, p, ends, r, single, boarded, below):
     """A gable of its own under the ridge of the house, with a roof that goes back into the old one."""
     s = h.side
     out = min(p.top + r.uniform(0.28, 0.42), 2.75)
     rise = h.rise if single else min(p.wide / 2 * 1.12, h.rise - 0.3)
-    wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.2, base=p.oak * 0.9, high=0.2, drop=0.4)
+    wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.2, base=p.oak * 0.9, high=0.2, drop=0.4, avoid=below)
     face = Side(s.at(p.mid, 0, out), s.along, s.out)
     half = p.wide / 2
     peak = h.eave + rise
@@ -444,13 +469,21 @@ def gable(k, wood, h, p, ends, r, single, boarded):
         for y0, y1 in zip(ys, ys[1:]):
             for a, b in zip(across, across[1:]):
                 ring = [(a * half * share(y0), y0), (b * half * share(y0), y0), (b * half * share(y1), y1), (a * half * share(y1), y1)]
-                k.plaster.face([face.at(u, y, -0.055) for u, y in ring], s.out, [(u, -y) for u, y in ring], tones=[0.78 + 0.22 * share(y) for _, y in ring])
-        for t in (0.0, -0.26, 0.26, -0.5, 0.5, -0.74, 0.74):
-            wood.stud(face, half * t, (h.eave, h.eave + top * (1 - abs(t)) - 0.08), 0.15, 0.15, p.oak)
-        y = h.eave + top * 0.47
-        wood.rail(face, (-half * share(y), half * share(y)), y, 0.15, 0.14, p.oak, -0.004)
+                k.plaster.face([face.at(u, y, -0.055) for u, y in ring], s.out, [(u, -y) for u, y in ring], tones=[0.78 + 0.22 * share(y) for _, y in ring], probes=[face.at(u, y, 0.03) for u, y in ring])
+        up = lambda t: h.eave + top * (1 - abs(t)) + 0.05
+        if r.random() < 0.5:
+            for t in (0.0, -0.26, 0.26, -0.5, 0.5, -0.74, 0.74):
+                wood.stud(face, half * t, (h.eave, up(t)), 0.15, 0.15, p.oak)
+            y = h.eave + top * 0.47
+            wood.rail(face, (-half * share(y), half * share(y)), y, 0.15, 0.14, p.oak, -0.004)
+        else:
+            # A post under the ridge, and struts that lean on it.
+            for t in (0.0, -0.36, 0.36, -0.68, 0.68):
+                wood.stud(face, half * t, (h.eave, up(t)), 0.17, 0.15, p.oak)
+            for way in (-1, 1):
+                wood.brace(face, (way * half * 0.62, h.eave + 0.15), (way * 0.06, h.eave + top * 0.62), 0.16, 0.13, p.oak, -0.012)
     wood.rail(face, (-half, half), h.eave + 0.10, 0.2, 0.2, p.oak, 0.015)
-    if top > 2.0:
+    if top > 2.0 and r.random() < 0.4:
         hatch = face.moved(0.07).frame(0, h.eave + 0.42, 0)
         w, t = 0.38, min(1.05, top * 0.36)
         k.plain(k.oak, hatch, (-w, w), (0, t), (-0.05, 0.03), p.oak * 0.7, skip="b")
@@ -484,13 +517,15 @@ def rooms(h, r):
     made = []
     great = h.id in HIGH and not h.under["door"]
     for a, b in spans:
-        if b - a < 2.3 or h.use == "residential" and r.random() < 0.35 and not great:
+        if b - a < 2.3 or h.use == "residential" and r.random() < 0.35 and not great and h.id not in SHOPS:
             continue
         while b - a >= 2.3:
             room = b - a
             if great:
                 w, kind = 1.5, "great"
                 great = False
+            elif h.id in SHOPS and room >= 3.0:
+                w, kind = min(room - 0.6, r.uniform(3.4, 4.2)) / 2, "stall"
             elif h.use in ("storage", "workshop", "industrial") and r.random() < 0.7 or room < 3.0:
                 w, kind = (1.2 if room > 3.2 and r.random() < 0.6 else 0.9), "gate"
             else:
@@ -522,9 +557,14 @@ def below(k, h, city, r):
             stall(k, at, u, 2 * w, r)
             h.covered.append((u - w - 0.2, u + w + 0.2, ground, ground + 2.75))
         elif kind == "great":
-            behind(k, at, u, 1.42, 2.15, 1.55)
-            gate(k, mason, at, u, r, (1.42, 2.15, 1.55), STONE)
-            h.covered.append((u - 2.0, u + 2.0, ground, ground + 4.2))
+            behind(k, at, u, *GREAT)
+            gate(k, mason, at, u, r, GREAT, STONE)
+            if h.id == "omb_f0047":
+                # One leaf stands a little open.
+                k.dark.brush = NIGHT * 0.4
+                k.dark.quad(at.at(u + 0.02, 0.03, 0.082), at.at(u + 0.44, 0.03, 0.082), at.at(u + 0.44, 3.06, 0.082), at.at(u + 0.02, 3.15, 0.082), normal=s.out)
+                k.plain(k.oak, at.frame(u, 0, 0), (0.42, 0.49), (0.03, 3.05), (0.03, 0.155), OAK * 0.55, skip="b")
+            h.covered.append((u - 2.0, u + 2.0, ground, ground + 3.7))
         else:
             behind(k, at, u, w, 1.62, w * 0.92)
             gate(k, mason, at, u, r, (w, 1.62, w * 0.92), STONE)
@@ -544,7 +584,10 @@ def stall(k, s, u, wide, r):
     f = s.frame(u, 0, 0)
     a, foot, head = wide / 2, 0.92, 2.42
     tone = OAK * r.uniform(0.38, 0.52)
-    k.plain(k.dark, f, (-a, a), (foot, head), (0.0, 0.012), (0.55, 0.36, 0.20), skip="lrdub")
+    # Warm dark inside, and dark behind the boards of the counter.
+    for lo, hi, tones in ((-0.3, foot, (0.3, 0.3)), (foot, head, (1.0, 0.55))):
+        k.dark.brush = vec(0.62, 0.42, 0.25)
+        k.dark.face([s.at(u + x, y, 0.012) for x, y in ((-a, lo), (a, lo), (a, hi), (-a, hi))], s.out, [(0, 0)] * 4, tones=[tones[0], tones[0], tones[1], tones[1]], probes=[s.at(u + x, 1.7, 0.30) for x in (-a, a, a, -a)])
     count = 3 if wide > 3.4 else 2
     for x in np.linspace(-a, a, count + 1):
         k.plain(k.oak, f, (x - 0.08, x + 0.08), (-0.3 if abs(x) > a - 0.01 else foot, head + 0.12), (0, 0.15), tone, skip="bd")
@@ -565,11 +608,11 @@ def stall(k, s, u, wide, r):
             x += r.uniform(0.34, 0.75)
 
 
-def sail(k, h, u, half, top, near, r):
+def sail(k, h, u, half, top, near, city, r):
     """An awning over a stall: canvas that hangs from the front of the jetty to a bar on two arms, with
     ropes up to the wall."""
     s = h.side
-    hem = h.under["cloth"] + CLEAR + 0.17
+    hem = (BANK if city == LEVEL else h.under["cloth"]) + CLEAR + 0.17
     out = near + r.uniform(1.15, 1.45)
     u0, u1 = u - half, u + half
     striped = r.random() < 0.16
@@ -599,8 +642,9 @@ def sail(k, h, u, half, top, near, r):
             k.cloth.face([a, b, b - UP * deep[1], a - UP * deep[0]], s.out * way, [(us[i], 0), (us[i + 1], 0), (us[i + 1], 0.12), (us[i], 0.12)])
     k.pole(s.at(u0 - 0.12, hem, out), s.at(u1 + 0.12, hem, out), 0.035, OLD * 0.5, n=5)
     for v in (u0 + 0.15, u1 - 0.15):
-        k.pole(s.at(v, hem + 0.02, near - 0.1), s.at(v, hem, out), 0.032, OLD * 0.5, n=5, ends=False)
-        k.pole(s.at(v, hem, out), s.at(v, top + 0.85, near + 0.05), 0.011, vec(0.30, 0.22, 0.15), k.batches["rope"], 4, 1.0, ends=False)
+        # The arms come out of the wall itself, and the ropes go up to the sill over the joists.
+        k.pole(s.at(v, hem + 0.02, 0.02), s.at(v, hem, out), 0.034, OLD * 0.5, n=5, ends=False)
+        k.pole(s.at(v, hem, out), s.at(v, top + 0.25, near + 0.04), 0.011, vec(0.30, 0.22, 0.15), k.batches["rope"], 4, 1.0, ends=False)
 
 
 def arm(k, h, where, what, r):
@@ -610,8 +654,9 @@ def arm(k, h, where, what, r):
     out, u = part.top + 0.3, part.mid
     reach = 5.3
     floor = h.under["street"] + 3.6
-    root = h.eave + (1.15 if h.levels == 2 else 0.45)
-    tip = root + 1.55
+    # Where the street lies high over the house the beam has to begin high in the gable.
+    root, up = (h.eave + 1.3, 1.9) if h.levels == 2 and h.west else (h.eave + (1.0 if h.levels == 2 else 0.45), 1.55)
+    tip = root + up
     tone = OAK * 0.42
     k.beam(s.at(u, root - 0.1, out - 0.5), s.at(u, tip, reach), 0.24, 0.30, tone, chip=0.025, cut=1.5)
     for y, far in ((1.75, 0.66), (0.85, 0.30)):
@@ -644,12 +689,16 @@ def arm(k, h, where, what, r):
         size = (0.80, 1.05, 0.80)
     # The ropes go down along the sides and cross under it, and meet in an iron ring.
     knot = load.at(0, size[1] + sling, 0)
+    # Round loads have them on their own round, and the bale on its rounded corners.
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)))[what]
     for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
-        x, z = a * size[0] * 0.5, b * size[2] * 0.5
-        k.rope([knot, load.at(x * 1.02, size[1] * 0.97, z * 1.02), load.at(x * 1.02, 0.02, z * 1.02), load.at(0, -0.03, 0)], 0.030, base=(0.42, 0.31, 0.20), n=4)
+        top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
+        k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
-    k.rope([end.at(0, -0.3, 0), knot], 0.033, base=(0.42, 0.31, 0.20), n=5)
-    k.rope([end.at(0, -0.1, -0.15), s.at(u, root - 0.6, out + 0.05)], 0.024, base=(0.42, 0.31, 0.20), slack=0.15, n=4)
+    # In three lengths, so that only its ends are dark.
+    head = end.at(0, -0.3, 0)
+    k.rope([head, head - UP * 0.35, knot + UP * 0.3, knot], 0.030, base=(0.30, 0.22, 0.145), n=4)
+    k.rope([end.at(0, -0.1, -0.15), s.at(u, root - 0.6, out + 0.05)], 0.022, base=(0.30, 0.22, 0.145), slack=0.15, n=4, parts=4)
     return True
 
 
@@ -678,9 +727,15 @@ def crossing(k, west, east, city, r):
         for i, x in enumerate(posts):
             k.beam(s.at(x, y - 0.4 + sag(x), d + way * 0.17), s.at(x, y + 1.1 + sag(x), d + way * 0.17), 0.14, 0.12, tone * 1.05, up=s.out, chip=0.01)
         # The rail is boarded close, so it carries as the web of a girder does.
-        for a in np.arange(x0, x1 - 0.1, 1.25):
+        for a in np.arange(x0 - (0.0 if d > 0 else 0.6), x1 - 0.1, 1.25):
+            lo_, hi_ = max(a, x0) + 0.008, min(a + 1.24, x1)
             for lo in (0.05, 0.38, 0.70):
-                k.plain(k.oak, s.frame(0, y + sag(a + 0.6), d), (a + 0.008, min(a + 1.24, x1)), (lo, lo + r.uniform(0.29, 0.325)), (-0.025, 0.025), tone * r.uniform(0.7, 1.1), grain=0, skip="lr")
+                k.plain(k.oak, s.frame(0, y + sag(a + 0.6), d), (lo_, hi_), (lo, lo + r.uniform(0.29, 0.325)), (-0.025, 0.025), tone * r.uniform(0.7, 1.1), grain=0, skip="lr")
+        # Something dark in the middle of it, or the sky shows between the boards.
+        for a, b in zip(knots, knots[1:]):
+            for side in (-1, 1):
+                k.dark.brush = NIGHT * 0.6
+                k.dark.quad(s.at(a, y - 0.05 + sag(a), d + 0.004 * side), s.at(b, y - 0.05 + sag(b), d + 0.004 * side), s.at(b, y + 1.05 + sag(b), d + 0.004 * side), s.at(a, y + 1.05 + sag(a), d + 0.004 * side), normal=s.out * side)
     for x in np.arange(x0 - 0.2, x1 + 0.1, 0.4):
         k.plain(k.oak, s.frame(0, y + sag(x), 0), (x + 0.008, x + 0.392), (-0.03, 0.03), (-1.12, 1.12), tone * r.uniform(0.7, 1.15), grain=0, spread=0.15, skip="lr")
     for h, out, deck, u in ends:
@@ -693,7 +748,7 @@ def crossing(k, west, east, city, r):
             k.beam(face.at(u + e, foot, 0.10), face.at(u + e, deck + 2.05, 0.10), 0.28, 0.2, tone * 0.95, up=face.out, chip=0.02)
             long = min(3.6, (deck - foot) * 1.5)
             start = max(foot + 0.35, deck - 2.5)
-            k.beam(face.at(u + e, start, 0.2), face.at(u + e, deck - 0.52, 0.2 + long), 0.22, 0.26, tone * 0.9, chip=0.02)
+            Framer(k, Mason(k)).timber(face.at(u + e, start, 0.2), face.at(u + e, deck - 0.52, 0.2 + long), 0.24, 0.28, tone * 1.1, face.out - UP, inset=0.6)
             k.plain(k.oak, face.frame(u + e, 0, 0), (-0.16, 0.16), (start - 0.42, start - 0.02), (0.16, 0.42), tone * 0.8, skip="b")
         # The door stands before the rail of the storey, a step in from the deck.
         k.plain(k.dark, f, (-0.62, 0.62), (deck, deck + 1.95), (0.0, 0.10), (0.2, 0.17, 0.14), skip="lrdub")
@@ -743,21 +798,25 @@ def build():
         k = Kit(4000 + n)
         front(k, h, r)
         by_id[h.id] = h
-        if h.id not in HIGH and h.id not in (WEST_END, EAST_END):
+        h.sails = []
+        if h.id not in HIGH and h.id != WEST_END:
             for u, w, kind in h.openings:
                 part = next((p for p in h.parts if p.a <= u <= p.b), None)
-                if part is None or kind == "gate" and r.random() < 0.6 or r.random() < 0.12:
+                if part is None or kind == "gate" and r.random() < 0.6 or kind == "stall" and h.id not in SHOPS and r.random() < 0.12:
                     continue
                 near, top = part.outs[1], part.feet[1] + 0.12
                 half = min(w + r.uniform(0.2, 0.4), u - part.a, part.b - u)
-                if top - (h.under["cloth"] + CLEAR + 0.17) > 0.28 and half > 0.9:
-                    sail(k, h, u, half, top, near + 0.1, r)
+                bridge = h.id == EAST_END and abs(u - h.side.along[2] * (BRIDGE_Z - h.mid)) < half + 1.2
+                if top - (h.under["cloth"] + CLEAR + 0.17) > 0.28 and half > 0.9 and not bridge:
+                    h.sails.append((u, half, top, near + 0.1, int(r.integers(9999))))
         if h.id in ARMS and not arm(k, h, *ARMS[h.id], r):
             print("no room for a load at", h.id)
         made.append((h, LEVEL | TERRACES, k))
         for city in (LEVEL, TERRACES):
             k = Kit(5000 + n)
             below(k, h, city, np.random.default_rng(790 + n))
+            for u, half, top, near, seed in h.sails:
+                sail(k, h, u, half, top, near, city, np.random.default_rng(seed))
             if city == LEVEL:
                 h.covered_level, h.covered = h.covered, []
             made.append((h, city, k))
@@ -779,13 +838,29 @@ def checks(made):
     for h, cities, meshes in made:
         if not meshes:
             continue
+        if cities == LEVEL | TERRACES:
+            # No timber before the opening of a gate.
+            for u, w, kind in h.openings:
+                foot, rise, half = (GREAT[1], GREAT[2], GREAT[0]) if kind == "great" else (1.62, w * 0.92, w)
+                for city in (LEVEL, TERRACES) if kind != "stall" else ():
+                    ground = min(h.foot(u - w, city), h.foot(u + w, city))
+                    for name in ("oak", "cut"):
+                        a = meshes.get(name)
+                        if a is None:
+                            continue
+                        q = (a["p"][a["i"]].astype(float) - h.side.o)
+                        x, y, out = (q @ h.side.along).mean(1) - u, q[..., 1].min(1), (q @ h.side.out).min(1)
+                        arch = ground + foot + rise * np.sqrt(np.maximum(0, 1 - (x / half) ** 2))
+                        if ((np.abs(x) < half - 0.05) & (y < arch - 0.05) & (out < 0.5)).any():
+                            wrong.append((h.id, city, "before the gate", kind, name))
         p = np.concatenate([a["p"] for a in meshes.values()]).astype(float)
         d = (p - h.side.o) @ h.side.out
         inside = np.abs((p - h.side.o) @ h.side.along) < h.wide / 2 + 0.6
         for near, limit, name in ((FLAT, "reach", "by the wall"), (3.0, "cloth", "by the front")):
-            low = p[(d > near + 0.005) & (d < 4.2) & inside & (p[:, 1] < h.under[limit] + CLEAR - 0.005)]
+            least = CLEAR + (BANK if cities == LEVEL else h.under[limit])
+            low = p[(d > near + 0.005) & (d < 4.2) & inside & (p[:, 1] < least - 0.005)]
             if len(low):
-                wrong.append((h.id, cities, name, len(low), round(float((h.under[limit] + CLEAR - low[:, 1]).max()), 2)))
+                wrong.append((h.id, cities, name, len(low), round(float((least - low[:, 1]).max()), 2)))
         far = p[(d > 4.2) & (p[:, 1] < h.eave - 0.6)]
         if cities == LEVEL | TERRACES:
             if len(far) and far[:, 1].min() - h.under["street"] < 3.5:
