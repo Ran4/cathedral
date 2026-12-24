@@ -550,7 +550,10 @@ class Works(Kit):
     def cake(self, f, r, high, base=WAX):
         """A round of wax as it left the pan."""
         self.tint(self.wax, base, 0.10)
-        self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 9 if r > 0.12 else 6)
+        if r > 0.15:
+            self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.72), (r * 0.965, high * 0.90), (r * 0.86, high), (0, high * 0.985)], 14)
+        else:
+            self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 9 if r > 0.12 else 6)
 
     def pan(self, f, r, high, full=WAX, n=18, soot=1.0):
         """A wide pan or a deep kettle with wax in it."""
@@ -715,7 +718,7 @@ class Works(Kit):
                 for j in range(3):
                     for y in range(2 if (i + j) % 3 else 3):
                         self.block(f, (-1.02 + i * 0.41, -1.02 + i * 0.41 + 0.37), (0.75 + y * 0.2, 0.75 + y * 0.2 + 0.185), (-0.6 + j * 0.41, -0.6 + j * 0.41 + 0.37),
-                                   (TALLOW if r.random() < 0.7 else WAX) * r.uniform(0.85, 1.05), 0.02, self.wax)
+                                   (WAX if r.random() < 0.7 else TALLOW * vec(0.95, 0.88, 0.72)) * r.uniform(0.85, 1.05), 0.02, self.wax)
         elif load == "sacks":
             for i in range(4):
                 for j in range(2):
