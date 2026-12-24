@@ -26,7 +26,7 @@ Det är det vanliga spelet med ljud, mikrofon, röster och riktiga svar, så det
 CATHEDRAL_CITY=level cargo run --release
 ```
 
-Vill du alltid ha den platta, skriv raden `city: "level",` i din `config.ron`.
+Vill du alltid ha den platta, skriv `city: "level",` på en egen rad i din `config.ron`, direkt under den första raden, som bara är en parentes.
 
 **Dina gamla sparningar finns kvar, men de hör till den platta staden.** Därför hittar F9 och Esc-menyn dem inte i den nya. Spelet säger då hur du startar den stad där de ligger.
 

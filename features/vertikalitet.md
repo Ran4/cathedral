@@ -70,8 +70,8 @@ Simuleringen är platt i båda. Den räknar höjden över gatan, och spelet lyft
 
 ### Avviker från beställningen
 
-**Äldre sparningar fungerar bara i den platta staden.** Den nya nekar dem och säger varför:
-samma koordinat kan ligga på andra sidan av en mur där. Från
+**Äldre sparningar fungerar bara i den platta staden**, för samma koordinat kan ligga på andra
+sidan av en mur i den nya. Där säger spelet hur man startar den platta. Från
 och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna sparningar håller.
 
 ### Kända brister

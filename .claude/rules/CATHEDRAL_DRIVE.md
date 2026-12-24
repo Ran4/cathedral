@@ -20,9 +20,9 @@ CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 \
 A run opens in the city that climbs to the cathedral, unless `config.ron` names the
 level one. The heights in a `tp` are over the street, so the places in this file hold
 in both. Where an example needs the level city, `CATHEDRAL_CITY=level` stands before
-it. The times of day that people do things at were read there too: their ways are up
-to twice as long in it, so they may come and go at other hours in the one that climbs.
-Name the city yourself in a script whose pictures or times are to be compared.
+it. The times of day given for what people do were read in the level city. Ways there
+are up to twice as long, so people may come and go at other hours in the one that
+climbs. Name the city yourself in a script whose pictures or times are to be compared.
 
 What headless changes, and why:
 

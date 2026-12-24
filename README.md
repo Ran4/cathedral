@@ -176,8 +176,9 @@ CATHEDRAL_CITY=level cargo run --release
 
 Each city has its own saves: those of the climbing one are in `saves/terraces/`, and
 those of the level one in `saves/`, where every save from before there were two is
-as well. A save opens only in the city it was made in. In the other one `F9` and
-the `Esc` menu tell how to start the city that has it. A change to a city's walls or
+as well. A save opens only in the city it was made in. The `Esc` menu tells how many
+the other city has and how to start it, and so does the game when it is asked for a
+save that only the other one has. A change to a city's walls or
 streets ends the saves made in it before, and the game then says that the city has
 been rebuilt.
 
@@ -202,8 +203,9 @@ been rebuilt.
   (`nn` counts up when several captures land in the same second)
 - `F6` - quicksave the whole city to `saves/terraces/quick.save`, or to
   `saves/quick.save` in the level one; start a later run from
-  it with `CATHEDRAL_LOAD=quick` (the city resumes at the saved time - no time
-  passes while the game is closed)
+  it with `CATHEDRAL_LOAD=quick`, and with `CATHEDRAL_CITY=level` too if it is
+  one of the level city (the city resumes at the saved time - no time passes
+  while the game is closed)
 - `F9` - quickload that save into the running game; the `Esc` menu
   lists every slot with a Load button. A slot that cannot be read leaves the
   current city running and says why
