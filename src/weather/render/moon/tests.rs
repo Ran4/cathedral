@@ -1,5 +1,7 @@
 use super::{
-    super::{CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light},
+    super::{
+        CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light, veil_mesh,
+    },
     *,
 };
 use crate::{
@@ -501,10 +503,22 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
             let look = material(world, entity);
             assert!(look.unlit && !look.fog_enabled);
             // It is drawn before the sheets, whichever way one looks, but after the moon.
-            assert!((-1_500.0..-300.0).contains(&look.depth_bias));
+            assert!((-1_500.0..-1_000.0).contains(&look.depth_bias));
             (*visibility == Visibility::Inherited).then_some(look.base_color)
         })
     };
+    // Bevy sorts by the middle of a mesh, and that is to be in the eye.
+    for kind in [Veil::Closed, Veil::Dark] {
+        let mesh = veil_mesh(kind);
+        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        for axis in 0..3 {
+            let along = places.as_float3().unwrap().iter().map(|place| place[axis]);
+            let (low, high) = along.fold((0.0_f32, 0.0_f32), |(low, high), at| {
+                (low.min(at), high.max(at))
+            });
+            assert!((low + high).abs() < 1.0, "{low} {high}");
+        }
+    }
     assert_eq!(shown(&mut app, 2, 12.0), [None, None]);
     assert_eq!(shown(&mut app, 2, 19.0), [None, None]);
     // Full moon on the second, and none on the sixteenth.

@@ -52,7 +52,8 @@ const CLOUD_TILE_M: f32 = 190.0;
 const CLOUD_SHEET_M: f32 = 1_900.0;
 const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
 const CLOUD_CURTAIN_M: f32 = 240.0;
-/// How far off the veils of the sky are: behind all land and houses, before the far plane.
+/// How far off the veils of the sky are: behind all houses and whatever land is seen through
+/// the haze, before the far plane.
 const VEIL_M: f32 = 2_300.0;
 /// From about this height one looks out over the terraced city.
 const TERRACES_EYE_M: f32 = 20.0;
@@ -294,9 +295,12 @@ pub(super) fn setup_weather_rendering(
                 unlit: true,
                 // It is all behind the haze, and has its colours without it.
                 fog_enabled: false,
-                // Drawn before the sheets, whose centres are never 260 m from its own, but
-                // after the moon.
-                depth_bias: -400.0,
+                // Drawn before the sheets, the rain and the smoke. Bevy keeps the place it had
+                // when its colour last changed, so the bias is to reach across the city.
+                depth_bias: match veil {
+                    Veil::Closed => -1_400.0,
+                    Veil::Dark => -1_410.0,
+                },
                 double_sided: true,
                 cull_mode: None,
                 ..default()
@@ -649,6 +653,10 @@ fn veil_mesh(veil: Veil) -> Mesh {
             colors.push(color);
         }
     }
+    // No face has this corner. It puts the middle of the mesh, by which it is sorted, in the
+    // eye and not a thousand metres over it.
+    positions.push([0.0, -VEIL_M, 0.0]);
+    colors.push([0.0; 4]);
     let row = AROUND + 1;
     let indices = (0..HEIGHTS_DEG.len() as u32 - 1).flat_map(|height| {
         (0..AROUND).flat_map(move |step| {
@@ -837,20 +845,20 @@ pub(super) fn compose_environment(
     // The atmosphere is black as soon as the sun is well down. What is behind it keeps the
     // blue of the dusk until the moon lights it, and some of it when there is none.
     let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
-    let behind = sky.tint(
-        Color::srgb(
-            0.52 - cloud * 0.28,
-            0.67 - cloud * 0.31,
-            0.76 - cloud * 0.29,
-        ),
-        Color::srgb(
-            0.13 + silver * 0.04 + glow * 0.11,
-            0.17 + silver * 0.06 + glow * 0.16,
-            0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
-        ),
+    let night_sky = Color::srgb(
+        0.13 + silver * 0.04 + glow * 0.11,
+        0.17 + silver * 0.06 + glow * 0.16,
+        0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
     );
     if let Some(mut clear) = clear_color {
-        clear.0 = behind;
+        clear.0 = sky.tint(
+            Color::srgb(
+                0.52 - cloud * 0.28,
+                0.67 - cloud * 0.31,
+                0.76 - cloud * 0.29,
+            ),
+            night_sky,
+        );
     }
 
     let city = city.map_or_else(City::default, |city| *city);
@@ -867,10 +875,12 @@ pub(super) fn compose_environment(
             0.24 + silver * 0.14 - cloud * 0.03,
         ),
     );
-    let closed = smoothstep((cloud - 0.6) / 0.35);
+    // A thick fog closes the sky too, for whoever stands in it.
+    let mist = eye.map_or(0.0, |eye| fog_response(weather.fog, sight, eye.y, false).0);
+    let closed = smoothstep((cloud - 0.6) / 0.35).max(smoothstep(mist / 0.45));
     // The moon lights the low sky itself.
-    let dark = smoothstep((sky.night - 0.3) / 0.7) * (1.0 - silver) * (1.0 - closed);
-    sky.veils = [haze.with_alpha(closed), behind.with_alpha(dark)];
+    let dark = smoothstep((sky.night - 0.1) / 0.7) * (1.0 - silver) * (1.0 - closed);
+    sky.veils = [haze.with_alpha(closed), night_sky.with_alpha(dark)];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
