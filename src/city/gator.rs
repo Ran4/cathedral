@@ -364,10 +364,10 @@ impl Before {
 pub(super) const FAR_M: f32 = 190.0;
 
 /// The walls of a tile as they are seen from far away: without the runs below the sills, which
-/// take half of all their triangles. It covers exactly what the tile does. Only with
-/// CATHEDRAL_FAR_WALLS, until it is known whether the runs cost anything there.
+/// cut a wall with windows into half as many pieces again. It covers exactly what the tile
+/// does. Only with CATHEDRAL_FAR_WALLS, until it is known whether the runs cost anything there.
 pub(super) fn from_afar(name: &str, near: &MeshData) -> Option<MeshData> {
-    let wall = name.ends_with(" buildings") || name == "House footings";
+    let wall = name.ends_with(" buildings");
     (wall && std::env::var_os("CATHEDRAL_FAR_WALLS").is_some()).then(|| without_runs(near))
 }
 
@@ -382,29 +382,38 @@ fn without_runs(near: &MeshData) -> MeshData {
             && place(a).distance_squared(place(b)) < 1e-6
             && picture(a).distance_squared(picture(b)) < 1e-6
     };
-    let (mut pieces, mut rest) = (Vec::<[u32; 4]>::new(), Vec::new());
+    let (mut pieces, mut rest) = (Vec::<([u32; 4], bool)>::new(), Vec::new());
     let mut left = near.indices.as_slice();
     while let &[a, b, c, ref after @ ..] = left {
         left = after;
-        if let &[d, e, f, ref after @ ..] = after
-            && [d, e] == [a, c]
-        {
-            left = after;
-            match pieces.last_mut() {
-                Some(last) if joined(last[1], a) && joined(last[2], f) => {
-                    [last[1], last[2]] = [b, c];
-                }
-                _ => pieces.push([a, b, c, f]),
+        // Most walls are wound the other way (`add_extruded_walls`).
+        let (piece, turned) = match *after {
+            [d, e, f, ..] if [d, e] == [a, c] => ([a, b, c, f], false),
+            [d, e, f, ..] if [d, f] == [a, b] => ([a, c, b, e], true),
+            _ => {
+                rest.extend([a, b, c]);
+                continue;
             }
-        } else {
-            rest.extend([a, b, c]);
+        };
+        left = &after[3..];
+        match pieces.last_mut() {
+            Some((last, way))
+                if *way == turned && joined(last[1], piece[0]) && joined(last[2], piece[3]) =>
+            {
+                [last[1], last[2]] = [piece[1], piece[2]];
+            }
+            _ => pieces.push((piece, turned)),
         }
     }
     let mut far = MeshData::default();
     let mut places = BTreeMap::new();
-    let pieces = pieces
-        .into_iter()
-        .flat_map(|[a, b, c, d]| [a, b, c, a, c, d]);
+    let pieces = pieces.into_iter().flat_map(|([a, b, c, d], turned)| {
+        if turned {
+            [a, c, b, a, d, c]
+        } else {
+            [a, b, c, a, c, d]
+        }
+    });
     for corner in pieces.chain(rest) {
         let own = *places.entry(corner).or_insert_with(|| {
             let from = corner as usize;

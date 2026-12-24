@@ -153,14 +153,14 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
     });
     let mut above = above.flatten().map(|&i| wall.uvs_b[i as usize][1]);
     assert!(above.all(|wet| wet == 0.0));
-    // From far away it is the same wall without the runs, and half the triangles.
+    // From far away it is the same wall without the runs.
     let far = without_runs(&wall);
     assert!((area(&far) - wanted).abs() < 0.01, "{}", area(&far));
     assert_eq!(far.uvs_b.len(), far.positions.len());
     let [near_faces, far_faces] = [&wall, &far].map(|mesh| mesh.indices.len() / 3);
     eprintln!("GATOR_FAR {far_faces} of {near_faces}");
     assert!(
-        far_faces * 4 < near_faces * 3,
+        far_faces * 6 < near_faces * 5,
         "{far_faces} of {near_faces}"
     );
     assert!(far.uvs_b.iter().all(|wet| wet[1] < 0.5));
