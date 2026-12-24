@@ -283,7 +283,7 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, coping=5, stairs=5)
         if self.new and name in kinds:
-            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(0.881, 0.855, 0.809)).get(name, (1, 1, 1))
+            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(1.043, 1.017, 0.977)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
@@ -376,6 +376,8 @@ def main():
     p.add_argument("--night", action="store_true", help="in the light that the game has by night, without lamps")
     p.add_argument("--muck", type=float, default=1.0)
     p.add_argument("--size", default="1280x720")
+    p.add_argument("--fov", type=float, default=70, help="less brings a place nearer")
+    p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -383,10 +385,10 @@ def main():
     artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night, a.city)
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
-        town = Town((x, z), 170, not a.old, land)
+        town = Town((x, z), a.far, not a.old, land)
         street = land.ground(complex(x, z)) if land else 0.0
         path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}{'' if land else '-platt'}.png"
-        artist.draw(town, (x, street + (high[0] if high else 1.65), z), yaw, pitch, tuple(map(int, a.size.split("x"))), path)
+        artist.draw(town, (x, street + (high[0] if high else 1.65), z), yaw, pitch, tuple(map(int, a.size.split("x"))), path, a.fov)
         print(path, {k: len(m.array()) // 3 for k, m in town.m.items()}, flush=True)
 
 

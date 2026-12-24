@@ -1515,6 +1515,25 @@ def stone_by_stone(mesh, ground):
     return corners(p, n, uv, np.zeros((*high.shape, 2)) + (3, 0), (trodden * shade[:, None])[..., None].repeat(3, -1), 1.0)
 
 
+def edges(mesh, rows):
+    """How far each corner of a worked stone is from the edges of its side, as `edges` in gator.rs."""
+    p, normal = mesh[0], mesh[1]
+    side = np.roll(p, -1, 1) - p
+    long = np.linalg.norm(side, axis=-1)
+    steep = np.abs(side[..., 1]) / np.maximum(long, 1e-9)
+    first = (steep[:, 0] + steep[:, 2] > steep[:, 1] + steep[:, 3]).astype(int)
+    n, mean = np.arange(len(p)), p[..., 1] + np.roll(p[..., 1], -1, 1)
+    first = np.where(mean[n, first] <= mean[n, first + 2], first, first + 2)
+    first = np.where(np.abs(normal[:, 1]) < 0.6, first, 0)
+    at = lambda k: (first + k) % 4
+    lower, right, upper, left = (long[n, at(k)] for k in range(4))
+    zero, four = 0 * lower, np.zeros((len(p), 4, 4))
+    for k, values in enumerate(((zero, zero, lower, left), (lower, zero, zero, right), (upper, right, zero, zero), (zero, left, upper, zero))):
+        four[n, at(k)] = np.stack(values, -1)
+    rows[:, 6:10] = four[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 4)
+    return rows
+
+
 def as_built(mesh):
     p, n, uv, colour = mesh
     return corners(p, n, uv, np.zeros((*p.shape[:2], 2)) + (3, 0), np.repeat(colour[:, None], 4, 1), 1.0)
@@ -1600,8 +1619,9 @@ class Terraces:
         if new:
             rail[:, 10:13] *= 1.2, 2.0, 3.5
         walls = [over_the_street(p[name], g) for name in ("faces", "sides")]
-        return dict(terrace=np.concatenate(walls), rail=rail, coping=stone_by_stone(p["copings"], g) if new else as_built(p["copings"]),
-                    stairs=as_built(p["paving"]), church=as_built(p["light"]))
+        return dict(terrace=np.concatenate(walls), rail=rail, church=as_built(p["light"]),
+                    coping=edges(p["copings"], stone_by_stone(p["copings"], g)) if new else as_built(p["copings"]),
+                    stairs=edges(p["paving"], as_built(p["paving"])) if new else as_built(p["paving"]))
 
 
 def check():
