@@ -57,6 +57,16 @@ class Works(Kit):
         super().__init__(seed)
         self.lights = []
         self.flues = []
+        self.wood = 1.0
+
+    def tint(self, m, base, spread=0.12):
+        """The oak of the houses is bleached. What is moved about and handled is darker: `wood` says how much."""
+        super().tint(m, np.asarray(base, float) * (self.wood if m is self.oak else 1.0), spread)
+
+    def barrel(self, *a, **more):
+        old, self.wood = self.wood, 0.5
+        super().barrel(*a, **more)
+        self.wood = old
 
     def light(self, p, reach, strong, fire=False):
         """Where it shines from, how far, how strongly, and whether it burns by day as well."""
@@ -319,7 +329,7 @@ class Works(Kit):
         n = max(2, round(abs(z[1] - z[0]) / 0.42))
         spot = lambda s: f.at(x, y + 0.02 - sag * 4 * s * (1 - s), z[0] + (z[1] - z[0]) * s)
         for k in range(n):
-            self.pole(spot(k / n), spot((k + 1) / n) + UP * 0.02, 0.105, base, self.tile, 6, 0.9, ends=False, spread=0.16)
+            self.pole(spot(k / n), spot((k + 1) / n) + UP * 0.02, 0.105, base, self.tile, 6, 0.9, ends=k in (0, n - 1), spread=0.16)
 
     def rafters(self, f, eave, ridge, z, base=OAK, step=0.62, inner=0.9):
         """The feet of the rafters under the eaves."""

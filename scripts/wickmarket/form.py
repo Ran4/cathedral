@@ -23,6 +23,7 @@ def build(only=None):
     parts = ("houses", houses.build), ("gate", gate.build), ("stalls", stalls.build), ("moved", stalls.moved), ("east", east.build)
     for name, part in parts:
         if only is None or name in only:
+            k.wood = 0.5 if name in ("stalls", "moved") else 1.0
             part(k)
     return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids, k.lights, k.flues
 

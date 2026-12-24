@@ -176,7 +176,7 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
 raw = lambda name: RAW / f"{name}.png"
 GLOWS = {"noon": 0.06, "morning": 0.12, "grey": 0.10, "evening": 0.5, "dusk": 5.0}[OPT["sun"]]
 own = dict(
-    oak=material("oak", (0.78, 0.80, 0.86), raw("coswald_oak"), raw("coswald_oak_relief")),
+    oak=material("oak", (2.10, 1.96, 1.80), raw("coswald_oak"), raw("coswald_oak_relief")),
     stone=material("stone", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief")),
     rubble=material("rubble", (0.80, 0.80, 0.82), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
     plaster=material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),

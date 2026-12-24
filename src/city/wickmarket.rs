@@ -254,7 +254,7 @@ impl Stuff {
             oak: materials.add(rough(
                 "textures/coswald_oak.ktx2",
                 Some("textures/coswald_oak_relief.ktx2"),
-                [0.78, 0.80, 0.86],
+                [2.10, 1.96, 1.80],
             )),
             plaster: materials.add(rough(
                 "textures/wickmarket_plaster.ktx2",
