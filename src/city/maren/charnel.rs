@@ -232,8 +232,8 @@ fn weed(m: &mut Carving, at: Vec3, tall: f32, seed: usize) {
         let side = vec3(-way.z, 0., way.x) * 0.012;
         let tip = at + way * (tall * 0.6) + Vec3::Y * tall * (0.7 + 0.12 * blade as f32);
         let dry = 0.5 + 0.5 * chance(seed, 2);
-        m.brush([0.12 + 0.08 * dry, 0.125 + 0.03 * dry, 0.05 + 0.02 * dry]);
-        m.face([at - side, at + side, tip], Vec3::Y, [Vec2::ZERO; 3]);
+        m.brush([0.06 + 0.05 * dry, 0.095 + 0.02 * dry, 0.05 + 0.01 * dry]);
+        grass_blade(m, at, side, tip);
     }
 }
 
@@ -497,7 +497,7 @@ fn house(b: &mut Batches, base: f32) {
     roofed(b, &hall, [-0.12, HOUSE_LONG + 0.12], 0.14, true, 61);
     // Between the house and the burnt end the fallen stones lie high, and are overgrown.
     let m = &mut b.turf;
-    m.brush([0.42, 0.44, 0.24]);
+    m.brush([0.34, 0.62, 0.42]);
     let heap = Wall::new(w.at(0., 0., -HOUSE_LONG), -w.out);
     shelf(
         m,
