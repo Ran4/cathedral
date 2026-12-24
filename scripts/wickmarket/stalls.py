@@ -1,4 +1,5 @@
 """The stalls of the Wickmarket, each where it always stood, and what lies between them."""
+import os
 from math import cos, pi, radians, sin
 
 import numpy as np
@@ -262,8 +263,9 @@ def between(k):
     # cistern, and one against the wall of the workshop at the gate.
     bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax", lit=True)
     bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers", lit=True)
-    bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
-    bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
+    if "WICKMARKET_EAST" not in os.environ:  # east.py has counters there instead.
+        bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
+        bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
     bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")
     k.cart(at(-24.4, 261.9, 197), "wax")
     for x, z, size in ((-15.6, 265.2, 5.2), (-16.2, 261.4, 4.2), (-19.8, 268.5, 2.8), (-26.0, 268.6, 4.2), (-26.9, 251.4, 4.0), (-27.0, 247.8, 3.2), (-35.0, 259.0, 4.4), (-24.6, 257.2, 3.6),
