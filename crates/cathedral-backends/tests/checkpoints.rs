@@ -7452,6 +7452,37 @@ fn a_reflection_out_at_the_save_happens_once_and_nobody_reflects_twice() {
     assert_eq!(a.engine.night().totals().0, c.engine.night().totals().0);
 }
 
+// -------------------------------------------------------------- Belwyn's lamp
+
+/// The game is told which lamp of each square stays dark tonight as soon as the bell has
+/// opened the night, before any other is lit, and a save keeps it.
+#[test]
+fn the_lamps_left_dark_for_belwyn_are_told_and_kept_by_a_save() {
+    fn dark(city: &mut City) -> Vec<(String, Vec3)> {
+        let mut sets = Vec::new();
+        for _ in 0..3 {
+            for message in city.step(Vec::new()) {
+                if let EngineMessage::Lamps { lamps } = message {
+                    sets.push(lamps);
+                }
+            }
+        }
+        let set = sets.pop().expect("the lamps are told of");
+        assert!(set.len() > 15 && set.iter().all(|lamp| !lamp.lit));
+        let dark = set.into_iter().filter(|lamp| lamp.belwyn);
+        dark.map(|lamp| (lamp.square, lamp.position_m)).collect()
+    }
+    let mut a = City::new(Office::Lamplight, FAR_CORNER);
+    let told = dark(&mut a);
+    let squares: BTreeSet<&String> = told.iter().map(|(square, _)| square).collect();
+    assert_eq!((told.len(), squares.len()), (5, 5), "{told:?}");
+    let mut c = City::restored(&a.capture(), a.spatial_seq).expect("restores");
+    assert_eq!(dark(&mut c), told);
+    // By day all of them are alike.
+    let mut morning = City::new(Office::Dayspring, FAR_CORNER);
+    assert!(dark(&mut morning).is_empty());
+}
+
 // -------------------------------------------------------------- an older save
 
 /// A save holds where each dog belongs. One that has been given another place since, or
