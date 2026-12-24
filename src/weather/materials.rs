@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::{
     SmoothedWeather,
-    render::{closed, daylight},
+    render::{DAY_SHADE, closed, daylight},
 };
 use crate::smart_actors::WorldClockState;
 
@@ -27,8 +27,13 @@ impl Mirrors {
 
     /// Wet stone shows too little of the sky for the clouds to matter.
     pub(super) fn of_water(self, sky: Overhead) -> f32 {
-        let closed = self.by_day.min(UNDER_CLOUDS);
-        let by_day = self.by_day + (closed - self.by_day) * sky.clouds;
+        // So much of what shines from everywhere comes back from a surface seen along it, as
+        // Bevy reckons it, but never more than all.
+        const SHARE: f32 = 3.0 * 50.0 * 0.33 * 0.16;
+        let share = (SHARE * self.by_day.powi(2)).min(1.0);
+        let clear = (share * CHOSEN_IN_A_SHADE_OF / DAY_SHADE / SHARE).sqrt();
+        let closed = clear.min(UNDER_CLOUDS);
+        let by_day = clear + (closed - clear) * sky.clouds;
         Self { by_day, ..self }.at(sky.lit)
     }
 }
@@ -54,6 +59,10 @@ impl Overhead {
     }
 }
 
+/// The numbers for the river, the wells and the puddles were chosen by eye beside a shade as
+/// light as this, in candela per square metre. The sky did not grow lighter with the shade, so
+/// they are to show as much light as they did then.
+const CHOSEN_IN_A_SHADE_OF: f32 = 6_400.0;
 /// The most that water mirrors under a closed sky.
 const UNDER_CLOUDS: f32 = 0.17;
 const WATER_BY_NIGHT: f32 = 0.1;

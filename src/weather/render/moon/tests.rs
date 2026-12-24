@@ -632,57 +632,65 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
-/// What water shows is the light in the shade, and the clouds give twice as much of that as a
-/// clear day. Even seen along the street it is not to be lighter than the sky over it, or a
-/// puddle looks like snow.
+/// What water shows is the light in the shade. Even seen along the street it is not to be
+/// lighter than the sky over it, or a puddle looks like snow and the river is white.
 #[test]
-fn water_is_no_lighter_than_a_closed_sky() {
-    let mut app = under_the_sky(Duration::from_millis(250));
-    let camera = app
-        .world_mut()
-        .spawn((
-            PlayerCamera,
-            Camera3d::default(),
-            DistanceFog::default(),
-            // In the street. The clouds do not shine into the cathedral.
-            GlobalTransform::from_xyz(0.0, 1.6, 200.0),
-        ))
-        .id();
-    let waters = [0.5, 0.25].map(|reflectance| {
-        app.world_mut()
-            .resource_scope(|world, mut reactive: Mut<WeatherReactiveMaterials>| {
-                let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
-                let water = materials.add(StandardMaterial {
-                    reflectance,
-                    ..default()
-                });
-                reactive.mirror_by_day(&materials, &water);
-                water
-            })
-    });
+fn water_is_no_lighter_than_the_sky() {
     let overcast = WeatherTimeline::new(WeatherConfig {
         mode: WeatherMode::Forced(WeatherKind::Overcast),
         ..default()
     })
     .sample(2.9);
-    app.world_mut()
-        .resource_mut::<WorldWeatherState>()
-        .receive(overcast, 0.0);
-    app.insert_resource(clock(2, 12.0));
-    for _ in 0..3 {
-        app.update();
-    }
-    let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
-    let sky = haze.to_linear().luminance();
-    let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
-    // The most of it that comes back, as Bevy reckons it.
-    let shown =
-        |reflectance: f32| light * (3.0 * 50.0 * 0.33 * 0.16 * reflectance.powi(2)).min(1.0);
-    assert!(shown(0.25) > sky, "as by a clear day: {light} and {sky}");
-    let materials = app.world().resource::<Assets<StandardMaterial>>();
-    for water in &waters {
-        let seen = shown(materials.get(water).unwrap().reflectance);
-        assert!((0.6..1.0).contains(&(seen / sky)), "{seen} and {sky}");
+    // A puddle, and the river.
+    for (name, weather, most) in [
+        ("clear", WeatherSample::CLEAR, [1.6, 0.8]),
+        ("overcast", overcast, [1.0, 1.0]),
+    ] {
+        let mut app = under_the_sky(Duration::from_millis(250));
+        let camera = app
+            .world_mut()
+            .spawn((
+                PlayerCamera,
+                Camera3d::default(),
+                DistanceFog::default(),
+                // In the street. The clouds do not shine into the cathedral.
+                GlobalTransform::from_xyz(0.0, 1.6, 200.0),
+            ))
+            .id();
+        let waters = [0.5, 0.25].map(|reflectance| {
+            app.world_mut()
+                .resource_scope(|world, mut reactive: Mut<WeatherReactiveMaterials>| {
+                    let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+                    let water = materials.add(StandardMaterial {
+                        reflectance,
+                        ..default()
+                    });
+                    reactive.mirror_by_day(&materials, &water);
+                    water
+                })
+        });
+        app.world_mut()
+            .resource_mut::<WorldWeatherState>()
+            .receive(weather, 0.0);
+        app.insert_resource(clock(2, 12.0));
+        for _ in 0..3 {
+            app.update();
+        }
+        let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+        let sky = haze.to_linear().luminance();
+        let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
+        // The most of it that comes back, as Bevy reckons it.
+        let shown =
+            |reflectance: f32| light * (3.0 * 50.0 * 0.33 * 0.16 * reflectance.powi(2)).min(1.0);
+        assert!(
+            shown(0.25) > sky,
+            "{name}, as they are chosen: {light} and {sky}"
+        );
+        let materials = app.world().resource::<Assets<StandardMaterial>>();
+        for (water, most) in waters.iter().zip(most) {
+            let seen = shown(materials.get(water).unwrap().reflectance) / sky;
+            assert!((0.6..most).contains(&seen), "{name}: {seen}");
+        }
     }
 }
 

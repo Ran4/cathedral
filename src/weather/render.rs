@@ -1024,7 +1024,7 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// has grown used to it. The camera stays at daylight exposure, where a street under the
 /// evening sky is as black as a cellar and its stairs are not seen. In between the sky
 /// still glows, and as no moon is up yet its glow has to do for one.
-const DAY_SHADE: f32 = 9_600.0;
+pub(super) const DAY_SHADE: f32 = 9_600.0;
 /// The rooms with lamps keep a deeper shade by day. Their windows and candles are set against it.
 const DAY_SHADE_INDOORS: f32 = 6_400.0;
 const DUSK_SHADE: f32 = 8_000.0;
