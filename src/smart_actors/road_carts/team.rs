@@ -47,24 +47,36 @@ fn settle(mut pose: Transform, out: f32, half: f32, street: &impl Fn(Vec2) -> f3
 }
 
 impl Team {
-    /// A team that stands straight behind its merchant. `street` is how high the
-    /// ground of the city lies.
-    pub fn new(leader: &Transform, street: &impl Fn(Vec2) -> f32) -> Self {
+    /// A team that comes after its merchant on the walk that he has had, the newest point
+    /// first, or straight behind him if nobody tells of one. `street` is how high the ground
+    /// of the city lies.
+    pub fn new(leader: &Transform, walk: &[Vec3], street: &impl Fn(Vec2) -> f32) -> Self {
         let start = ground(leader);
         let back = leader.rotation * Vec3::Z;
         let foot = street(start.xz());
-        let on_street = |behind: f32| {
-            let at = start + back * behind;
-            at.with_y(at.y + (street(at.xz()) - foot))
-        };
+        let on_street = |at: Vec3| at.with_y(start.y + (street(at.xz()) - foot));
         let mut trail = VecDeque::with_capacity(128);
         trail.push_back(start);
+        // A walk that ends somewhere else is not his.
+        let had = walk
+            .first()
+            .is_some_and(|at| at.xz().distance(start.xz()) <= JUMP);
         // A slope bends more than one straight can follow.
         let slopes = (1..=8).any(|m| street((start + back * m as f32).xz()) != foot);
-        if slopes {
-            trail.extend((1..8).map(|m| on_street(m as f32)));
+        if had {
+            let mut from = start;
+            for &to in walk.iter().skip(1) {
+                let metres = from.xz().distance(to.xz()).ceil().max(1.);
+                let pieces = (1..=metres as usize).map(|m| from.lerp(to, m as f32 / metres));
+                trail.extend(pieces.map(on_street));
+                from = to;
+            }
+        } else if slopes {
+            trail.extend((1..8).map(|m| on_street(start + back * m as f32)));
         }
-        trail.push_back(on_street(8.0));
+        if trail.len() == 1 || !had {
+            trail.push_back(on_street(start + back * 8.0));
+        }
         let pose = |behind: f32| {
             Transform::from_translation(start + back * behind).with_rotation(leader.rotation)
         };
@@ -77,7 +89,7 @@ impl Team {
             walk: 0.,
             still: 1.,
         };
-        if slopes {
+        if had || slopes {
             (team.horse, team.bed) = team.on_trail(street);
         }
         team
@@ -115,7 +127,7 @@ impl Team {
         let point = ground(leader);
         let step = point.distance(self.trail[0]);
         if step > JUMP {
-            *self = Self::new(leader, street);
+            *self = Self::new(leader, &[], street);
             return;
         }
         if step == 0. {
