@@ -18,8 +18,8 @@ kroppen är stela delar i leder, och händerna är klossar.
 - **F2 Kroppen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** axlar, midja, knän och riktiga händer med fingrar. Kläder med fall, veck, skärp och
   fållar för varje klädslag. Barn, kvinnor, gamla och kraftiga ska ha egna proportioner.
 - **F3 Folkmassan:** samma figurer på håll med färre trianglar, utan synliga hopp.
-- **F4 Rörelsen:** mjuka leder i stället för delar som går isär, blinkningar och en mun som rör sig när
-  någon talar.
+- **F4 Rörelsen** (skriven 2026-12-24, inte byggd än; så här blev den nedan)**:** mjuka leder i stället för delar som går
+  isär, blinkningar och en mun som rör sig när någon talar.
 
 ## Krav
 
@@ -38,7 +38,7 @@ kroppen är stela delar i leder, och händerna är klossar.
 - Varje huvud finns barhuvat och under hatt, i tre detaljnivåer (byts vid 10 och 32 m). Alla under hatt har samma
   skalle ovanför brynen, så att sex hattar passar alla.
 - Hår och skägg hör till huvudet. Hårfärgen är målningens egen och lottas inte längre.
-- Ögonen är egna ytor. Filen har redan med hur lock och käke rör sig, men inget i spelet läser det förrän i F4.
+- Ögonen är egna ytor. Filen har med hur lock och käke rör sig, och det använder F4.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
 - Efter första bygget rättades halsen på det yngsta barnet, Ilses mungipa, fläckarna på kinderna snett från sidan och
   huvud 19, som såg sjukt ut.
@@ -73,5 +73,19 @@ kroppen är stela delar i leder, och händerna är klossar.
 - **Bönehänder** (`idle_arms::Prayer`): handflata mot handflata och böjt huvud, för dem som står i resursen `AtPrayer`. Den
   som vet vilka som ber fyller den.
 - Sillen i händerna är 30 cm lång och silvergrå (`hands.rs`, `herring`).
+
+## Så är F4 gjord
+
+- **Mjuka leder** kom med det skinnade nätet i F2.
+- **Alla inom 10 m blinkar** var tredje till var femte sekund, ibland två gånger i rad. Trötta och fulla har tunga
+  ögonlock, och den som ber blundar.
+- **Den som säger något rör munnen** så länge repliken varar: fyra, fem ojämna stavelser i sekunden med andhämtningar.
+  Rörelsen följer inte ljudet. Munnen öppnas högst halvvägs.
+- **Bara den finaste formen av huvudet kan röra sig** (två morfmål i nätet, `heads::calm`). Längre bort kostar det
+  inget. `src/smart_actors/body/faces.rs` räknar ut lock och käke.
+- Rörliga ansikten ritas av egna skuggarprogram. Därför ligger ett ansikte under staden från start, så att startbilden
+  hinner vänta in dem.
+- Blicken utgår från pupillerna, 0,69 m över figurens mitt. Förut var den 9 cm för låg, så folk såg lite över den
+  de tittade på.
 - Kvar: några särskilda handformer (nålen, kliandet, mödrarnas händer)
   är fortfarande de gamla.
