@@ -24,7 +24,9 @@ use super::{
     },
     terrain_trial,
 };
-use crate::{controller::CollisionWorld, soundscape::SMALLVOICE_TOWER};
+use crate::{
+    controller::CollisionWorld, materials::load_repeating_texture, soundscape::SMALLVOICE_TOWER,
+};
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
@@ -34,6 +36,10 @@ use bevy::{
 use shape::{Batches, Hall};
 
 pub(super) use yard::GARTHS;
+
+/// The zero of what fades with the distance: the shader measures from there, and not from
+/// where the thing is seen.
+const HEART: Vec3 = Vec3::new(-150., 0., -267.);
 
 pub(super) const CHURCH: &str = "named_saint_marens";
 pub(super) const CHARNEL: &str = "named_charnel_house";
@@ -289,13 +295,29 @@ pub(super) fn spawn(
         cull_mode: None,
         ..default()
     });
+    // The yard of the city lies on its streets, and is drawn as they are. This is grass.
+    let turf = materials.add(StandardMaterial {
+        base_color_texture: Some(load_repeating_texture(
+            assets,
+            "textures/ombreval_yard_ground.png",
+        )),
+        perceptual_roughness: 1.,
+        reflectance: 0.1,
+        ..default()
+    });
     let place = Transform::from_xyz(0., floor, 0.);
     let flat = |part: MeshData| part.into_mesh();
+    let around = |mut part: MeshData| {
+        for p in &mut part.positions {
+            *p = (Vec3::from_array(*p) - HEART).to_array();
+        }
+        part.into_mesh()
+    };
     // From up in the city nobody sees a blade of grass or the bars of a fence.
     let near = VisibilityRange {
         start_margin: 0.0..0.0,
         end_margin: 125.0..145.0,
-        use_aabb: true,
+        use_aabb: false,
     };
     let [shadow, bare] = [true, false];
     for (mesh, material, name, shadow, far) in [
@@ -348,22 +370,16 @@ pub(super) fn spawn(
             bare,
             true,
         ),
+        (flat(b.turf.mesh), &turf, "Saint Maren's turf", bare, true),
         (
-            flat(b.turf.mesh),
-            &city.yard,
-            "Saint Maren's turf",
-            bare,
-            true,
-        ),
-        (
-            flat(b.iron.mesh),
+            around(b.iron.mesh),
             &city.iron,
             "Saint Maren's ironwork",
             bare,
             false,
         ),
         (
-            flat(b.plain.mesh),
+            around(b.plain.mesh),
             &plain,
             "Saint Maren's grass",
             bare,
@@ -380,7 +396,8 @@ pub(super) fn spawn(
             batch.insert(NotShadowCaster);
         }
         if !far {
-            batch.insert(near.clone());
+            let place = Transform::from_translation(HEART + Vec3::Y * floor);
+            batch.insert((near.clone(), place));
         }
     }
     lantern(commands, meshes, city, threshold(&street) + floor);

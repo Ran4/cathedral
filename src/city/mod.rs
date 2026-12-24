@@ -11718,18 +11718,14 @@ mod tests {
             .1;
         let mut parts = 0;
         for (name, red) in &things {
-            let church = [
-                "modest bell tower",
-                "parish tower reserve",
-                "bell-stage",
-            ];
+            let church = ["parish tower reserve", "bell-stage"];
             if church.iter().any(|part| name.contains(part)) {
                 assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
                 parts += 1;
             }
         }
-        // Five towers with four posts and four rails each.
-        assert_eq!(parts, 5 * 9);
+        // Four towers with four posts and four rails each. That of Saint Maren's is carved.
+        assert_eq!(parts, 4 * 9);
     }
 
     /// The highest face of a mesh over a place, if it has one there.

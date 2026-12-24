@@ -1,6 +1,8 @@
 use super::*;
 use crate::{
-    city::{plan, point_in_polygon, segment_distance_squared, terrain_trial::View},
+    city::{
+        create_materials, plan, point_in_polygon, segment_distance_squared, terrain_trial::View,
+    },
     controller::WALK_BAND_HI,
     ground::Ground,
 };
@@ -319,4 +321,42 @@ fn every_grave_has_its_place() {
             assert!(far > 1., "{p} stands {far} from the next");
         }
     }
+}
+
+/// The grass and the fence fade far away, and the shader measures that from their zero.
+#[test]
+fn whoever_stands_at_the_gate_sees_all_of_it() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    let world = app.world_mut();
+    let assets = world.resource::<AssetServer>().clone();
+    let city = create_materials(&assets, &mut Assets::default(), &mut Assets::default());
+    spawn(
+        &mut world.commands(),
+        &mut Assets::default(),
+        &assets,
+        &mut Assets::default(),
+        &city,
+        &mut CollisionWorld::default(),
+        &|_| 0.,
+        &|_| 0.,
+    );
+    world.flush();
+    let eye = vec3(-190., 1.65, -271.75);
+    let (mut names, mut fading) = (Vec::new(), 0);
+    let mut all = world.query::<(&Name, &Transform, Option<&VisibilityRange>)>();
+    for (name, place, fade) in all.iter(world) {
+        if let Some(fade) = fade {
+            let far = place.translation.distance(eye);
+            assert!(far < fade.end_margin.start, "{name} is gone at {far} m");
+            fading += 1;
+        }
+        names.push(name.as_str().to_owned());
+    }
+    assert_eq!(fading, 2);
+    for part in ["walls", "blocks", "tiles", "turf", "ironwork", "grass"] {
+        assert!(names.contains(&format!("Saint Maren's {part}")), "{part}");
+    }
+    assert!(names.contains(&"Maren Smallvoice".to_owned()));
 }

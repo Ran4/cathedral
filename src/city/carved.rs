@@ -19,6 +19,8 @@ pub(super) struct Carved {
     /// Where the house may be open now, as boxes [x0, z0, x1, z1] in the plan. It is solid
     /// in the rest of its plan, and what stands in the room stands within the old walls.
     pub free: &'static [[f32; 4]],
+    /// A tower that the bake had in the house as well, and the box that came after it.
+    pub gone: Option<[[f32; 4]; 2]>,
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
@@ -31,15 +33,23 @@ pub(super) const CARVED: &[Carved] = &[
             [-157.8, -5.9, -155.9, 27.3],
             [-166.8, 26.1, -157.8, 27.3],
         ],
+        gone: None,
     },
     Carved {
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
+        gone: None,
     },
     Carved {
         house: super::maren::CHURCH,
         // The churchyard round the smaller church.
         free: &super::maren::GARTHS,
+        // The old bell tower stood in the way of nobody. The first of the parish towers
+        // came after it.
+        gone: Some([
+            [-162.75, -289.85, -154.25, -281.35],
+            [70.25, 297.75, 76.75, 304.25],
+        ]),
     },
 ];
 
@@ -82,6 +92,12 @@ pub(super) fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Foot
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
+        if let Some([gone, next]) = row.gone {
+            let ring = |[x0, z0, x1, z1]: [f32; 4]| vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+            let next = all.iter().position(|solid| *solid == ring(next));
+            let next = next.ok_or_else(|| format!("nothing comes after the tower of {name}"))?;
+            all.insert(next, ring(gone));
+        }
     }
     Ok(all)
 }
@@ -176,7 +192,13 @@ mod tests {
     #[test]
     fn a_carved_house_is_whole_again_and_nothing_else_is_forgiven() {
         let baked = footprints(&town(None));
-        let list = |free| [Carved { house: HOUSE, free }];
+        let list = |free| {
+            [Carved {
+                house: HOUSE,
+                free,
+                gone: None,
+            }]
+        };
         // The two wings, the long side, and a cart in the room.
         let shell = [
             [-166.8, -15.9, -121.8, -5.9],
@@ -205,6 +227,7 @@ mod tests {
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
+            gone: None,
         }];
         assert!(
             as_baked(&carved, &nobody)
