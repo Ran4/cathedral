@@ -604,10 +604,11 @@ the way),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving
 before the west front, in the authored rest pose and untouched by the sim, for
 A/B-ing the NPC models themselves: 14 for the clothes at z 100, 7 outfit
-classes × 2 builds, viewed with `tp 0 1.35 96.6 180` or from behind with
-`tp 0 1.35 103.4 0`; the 38 heads bare at z 93 (`face_00`–`18`) and 89.5
+classes × 2 builds, viewed with `tp 0 0.95 96.6 180` or from behind with
+`tp 0 0.95 103.4 0`; the 38 heads bare at z 93 (`face_00`–`18`) and 89.5
 (`19`–`37`), 0.62 m apart from x −5.58, and the four hats on four heads each at
 z 86. Heads and hats face the noon sun, so stand at z + 1.8 with yaw 0:
-`tp -4.34 1.6 94.6 0` has the first five). NOTE: drive scripts exercise
+`tp -4.34 0.95 94.6 0` has the first five. `tp` sets the body, and the eyes are
+0.65 m above it, so 0.95 looks a grown person in the eye). NOTE: drive scripts exercise
 the real handlers, so e.g. clicking a backend pill persists to config.ron —
 back it up first if that matters.

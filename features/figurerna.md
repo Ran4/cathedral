@@ -44,3 +44,18 @@ kroppen är stela delar i leder, och händerna är klossar.
 - Kvar att rätta: brun ring med strimmor på de yngstas halsar (24 med flera), en fläck vid Ilses mungipa, inmålade
   skuggor på kinder, porträtt 19 är för insjunket, och halsen är ett rakt rör i en vid krage (rättas i F2).
 - Kroppen blir ett skinnat nät på dagens leder (F2 och F3). Antalet nät bromsar, inte posen.
+
+## Plan för F2 och F3 (kroppen)
+
+- **Ett skinnat nät per person** på dagens delar som leder (`BodyRig` är oförändrad: samma entiteter, vila och kedja).
+  Därtill huvudet, hatten och två händer som egna stela nät. 4–5 nät per person i stället för 18–20.
+- **Klädslag:** sju klasser gånger man och kvinna. Män i skärptuckad tunika till knäet eller låret, kvinnor i lång
+  kjol till ankeln, förkläde för hantverk och arbete, uppkavlade ärmar som i dag, kåpa och krage för präst och
+  notabel, trasig fåll för fattig. Förlaga: lore/inspiration_images/places (Wickmarket, Drapers' Reach).
+- **En målad bild per klädslag** med veck, sömmar, slitage och smuts i neutral ton. Färgen på tyg, hosor och hud
+  väljs per person med ett tal (`MeshTag`) i ett litet bildpunktsprogram, så att materialen blir 14 och inte 146.
+- **Undantag som behåller stela delar:** de fyra mödrarna (armar, kjol), de åtta sittande (kjol), Cobb (träbenet),
+  Tobin (ärmarna). De får en kropp utan just den delen, så att dagens byten av nät fungerar som förut.
+- **Tre detaljnivåer** som huvudet. Fast låda för beskärningen, för den räknas annars om varje bildruta.
+- Kroppens ytor hålls inom dagens mått där händerna vilar (bål 0,19 × 0,114, bälte 0,176 × 0,144), så att korslagda
+  armar, käppen, korgen och väggvilan passar.
