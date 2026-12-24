@@ -28,13 +28,16 @@ att platsen inte döljer något. Därför finns ingen lucka, inget tecken och in
 | Valvet mot torget | södra muren, X 34,45–35,15, Z −169,1 till −164,9. 4,2 m brett, anfang 1,85 m, 2,85 m högt i mitten |
 | Öppningen mellan stolparna | norra muren, X 39,95–40,65, Z −171,26 till −167,86. 3,4 m bred, ekbjälke på 2,46 m |
 | Muren mot torget | sten som förut, 28 papper på de 7,4 m närmast tornet och vid mynningen |
-| Insidan | flagnande puts över grov sten, 50 mindre papper (17 till på sidan mot gården), brunt brädtak på bjälkar, slitna stenplattor utan vatten |
+| Insidan | flagnande puts över grov sten, 88 små papper (37 till på sidan mot gården), brunt brädtak på bjälkar, småsten packad med torr jord, inget vatten |
 | Varorna | de två korgarna och lådan står kvar på sina ställen. Bänk längs norra muren, plankor i hörnet vid tornet |
 | Giles läger | halm och filt under trappan, mot norra muren vid mynningen, (39,2; −165,4) |
 | Dörren i tornets vägg | samma plats som förut, nu med planklås, bom och stenram |
 
-Lamporna hänger där de hängde. Inga nya ljus. Formen görs i `scripts/bellstand/porch.py` och ligger i samma fil som tornet,
-`assets/places/bellstand.bin`.
+Från gården ser man också en list med järntrissa och rep, som i loren. Lamporna hänger där de hängde. Inga nya ljus. Formen görs i `scripts/bellstand/porch.py` och ligger i samma fil som tornet,
+`assets/places/bellstand.bin`. Den växer från 62 260 till 92 099 trianglar, och skuggan från 56 768 till 73 939. **Farten är
+inte mätt.** Gränsen är 0,2 ms.
+
+Uppmätt mot loren på kvällen, av 255: golvet i skugga 47 mot 51, putsen 48 mot 44.
 
 ## Att göra i Rust
 
@@ -43,6 +46,8 @@ Lamporna hänger där de hängde. Inga nya ljus. Formen görs i `scripts/bellsta
 * **Kollisionsexporten:** en hjälpare i provet sätter tillbaka de två hela murarna på samma plats i ordningen (326 och 327),
   och tar bort bänken och plankorna. Den ska kräva att murarna är öppna bara i de två öppningarna. Samma hjälpare i
   `export_collision_footprints`, annars öppnar nästa export gången av misstag.
+* **`bell_square/tests.rs`:** gränsen på 90 000 trianglar höjs, och `nothing_low_stands_outside_the_old_plan` får känna till de två
+  murarna, bänken och plankorna.
 * **`walking_levels/tests.rs`, `bell_geometry`:** bygger hela murar ur `PORCH`. Gångproven ska gå mot de riktiga kropparna.
 * **Kritan (`src/city/marks.rs`):** från platsens nod 562 når ingen av de åtta strålarna en vägg längre. Platsen får en egen
   punkt att leta från, (35,875; −164,25). Då hamnar märket på muren mellan mynningen och valvet, X 35,15.

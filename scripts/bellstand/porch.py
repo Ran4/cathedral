@@ -207,7 +207,7 @@ def walls(k):
     k.wall(k.rubble, f, span(f, BACK, MOUTH), (-0.3, 3.16), WALL * 0.9 * INDOORS, hole=(along(f, MID), ARCH, -0.3), step=0.3, wet=0.6, tone=washed(3))
     flaked(k, f, span(f, BACK, MOUTH), (0.45, 3.14), lambda u, v: np.minimum(0.16 + 0.10 * (v - 1.6), by_the_arch(f, u, v, 0.40) * 2.2), LIME * INDOORS * 0.9, 4)
     # The low wall, to the porch and to the yard, and its worn top.
-    for f, tone, seed in ((SHADE, 0.88 * INDOORS, 7), (YARD, 1.0, 9)):
+    for f, tone, seed in ((SHADE, 0.88 * INDOORS, 7), (YARD, 1.22, 9)):
         for z0, z1 in ((BACK, GATE[0] - 0.30), (GATE[1] + 0.30, MOUTH)):
             u = span(f, z0, z1)
             k.wall(k.rubble, f, u, (-0.3, NORTH[2] - 0.12), WALL * tone, step=0.3, tone=washed(seed))
@@ -313,7 +313,7 @@ def floor(k):
     k.rubble.p += list(p)
     k.rubble.n += list(np.repeat(UP[None], len(p), 0))
     k.rubble.uv += list(np.stack([p[:, 0], p[:, 2]], 1) / k.rubble.tile * 1.25)
-    k.rubble.c += list(WALL * earth * 0.80 * tone[:, None])
+    k.rubble.c += list(WALL * earth * 1.12 * tone[:, None])
     at = np.arange(a.size).reshape(a.shape)
     for i in range(nu):
         for j in range(nv):
