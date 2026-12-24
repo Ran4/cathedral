@@ -233,7 +233,7 @@ def locks(h, detail):
         edge = smoothstep(1.35 * long + 1, 0.5 * long, depth)
         share = np.where(zone == 1, 0.34, 0.30) * (1 - edge) + 0.80 * edge
         if way == "wisps":
-            share = np.where(zone == 0, 0, np.where(zone == 1, 0.07, 0.85 * smoothstep(34, 8, depth)))
+            share = np.where(zone < 2, 0, 0.85 * smoothstep(34, 8, depth))
         if way == "curls":
             share = 0.50 + 0.30 * edge
         # Down the nape and at the ears they begin where the hair is thick, and hang over its edge.
@@ -241,7 +241,7 @@ def locks(h, detail):
         pick = few((depth > begins) & (long > 0) & (chance < share), 0.5 * chance + np.clip(depth, 0, 60) / 60, most)
         free = np.where((edge > 0.35) | (way in ("curls", "wisps")), 1.0, rng.uniform(0, 1, len(D)) < 0.05 + 0.03 * stands)[pick]
         long = (long * rng.uniform(0.70, 1.25, len(D)))[pick] * np.where(free > 0, 1.0, 1.35)
-        wide = np.clip(long * 0.34, 4.0, 10.0) * rng.uniform(0.6, 1.3, len(long)) * much * np.where(free > 0, 1.0, 1.6)
+        wide = np.clip(long * 0.34, 4.0, np.where(zone[pick] == 0, 7.0, 10.0)) * rng.uniform(0.6, 1.3, len(long)) * much * np.where(free > 0, 1.0, 1.6)
         # Nobody has it in the eyes.
         ahead = smoothstep(5, 35, f[pick])
         long = long * (1 - ahead) + np.minimum(long, np.maximum(1.05 * (y[pick] - 20), 7)) * ahead

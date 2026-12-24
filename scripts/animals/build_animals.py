@@ -2,9 +2,9 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "scipy", "pillow"]
 # ///
-"""Model, paint and pack the horse of the road parties, the oxen of the Tallage and the wagon.
+"""Model, paint and pack the horse of the road parties, the oxen of the Tallage, the wagon and a child.
 
-    uv run scripts/animals/build_animals.py [--skins DIR] [--wagon]
+    uv run scripts/animals/build_animals.py [--skins DIR] [--forms]
 
 Writes assets/figures/animals.bin and assets/textures/npc/animals/{horse,ox}.ktx2. Blender takes out
 the triangles that a flat side does not need; its result is kept in DIR, and used if it is there.
@@ -18,9 +18,10 @@ The pack, little endian:
                            2 u16 picture, 4 u8 joints, 4 u8 weights
               3 u16 for each triangle
 
-With --wagon it writes assets/figures/wagon.bin and nothing else, for the wagon has no picture of its own:
+With --forms it writes assets/figures/wagon.bin and child.bin and nothing else, for they have no picture of
+their own:
 
-    "WAGON001", then for each part (`PARTS` in wagon.py) u32 where its block begins
+    "WAGON001" or "CHILD001", then for each part (`PARTS` in wagon.py) u32 where its block begins
     a block:  u32 corners, u32 triangles
               each corner: 3 i16 place in tenths of a millimetre, 3 i8 normal, a byte for nothing,
                            2 i16 picture in 4096ths, 3 u8 colour, a byte for nothing
@@ -81,7 +82,7 @@ def block(mesh, animal):
     return pack("<3I", len(rest), count, len(mesh.T)) + rest.tobytes() + fetlocks.tobytes() + corners.tobytes() + mesh.T.astype("<u2").tobytes()
 
 
-def wagon_block(P, T, N, uv, colour):
+def form_block(P, T, N, uv, colour):
     assert len(P) < 65536 and np.abs(P).max() < 3.27 and np.abs(uv).max() < 7.99
     corners = np.zeros(len(P), [("at", "<i2", 3), ("up", "i1", 3), ("_", "u1"), ("uv", "<i2", 2), ("colour", "u1", 3), ("__", "u1")])
     corners["at"], corners["up"] = np.round(P * 10000), np.round(N * 127)
@@ -101,14 +102,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--skins", type=Path, default=ROOT / "target" / "animals")
     p.add_argument("--no-pictures", action="store_true")
-    p.add_argument("--wagon", action="store_true")
+    p.add_argument("--forms", action="store_true")
     a = p.parse_args()
-    if a.wagon:
+    if a.forms:
+        import child
         import wagon
 
-        blocks = [wagon_block(*make()) for make in wagon.PARTS.values()]
-        (ROOT / "assets/figures/wagon.bin").write_bytes(packed(b"WAGON001", blocks))
-        print("wagon", sum(map(len, blocks)), "bytes")
+        for name, parts in ("wagon", wagon.PARTS), ("child", {"child": child.child}):
+            pack = packed(f"{name.upper()}001".encode(), [form_block(*make()) for make in parts.values()])
+            (ROOT / f"assets/figures/{name}.bin").write_bytes(pack)
+            print(name, len(pack), "bytes")
         return
     a.skins.mkdir(parents=True, exist_ok=True)
     pictures = ROOT / "assets/textures/npc/animals"

@@ -48,6 +48,9 @@ mod actors {
 #[path = "../src/smart_actors/animals.rs"]
 #[allow(dead_code)]
 mod animals;
+#[path = "../src/smart_actors/forms.rs"]
+#[allow(dead_code)]
+mod forms;
 #[path = "../src/smart_actors/model.rs"]
 #[allow(dead_code)]
 mod model;

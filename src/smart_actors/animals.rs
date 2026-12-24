@@ -4,10 +4,11 @@
 //! The measures are in metres from the street, and they face -Z. A joint stands without any turn when
 //! the animal is at rest, so a pose is where the joints are and how far they have turned.
 
+use super::forms::picture;
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    image::ImageAddressMode,
     math::Affine2,
     mesh::{
         Indices, PrimitiveTopology, VertexAttributeValues,
@@ -112,24 +113,6 @@ impl Block {
             .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights.collect::<Vec<_>>())
             .with_inserted_indices(Indices::U16(triangles.collect()))
     }
-}
-
-/// A picture with its own smaller copies. The same as `load_figure_texture` in body.rs, for whoever
-/// asks first for a picture decides how it is read.
-pub(crate) fn picture(
-    server: &AssetServer,
-    path: String,
-    edges: ImageAddressMode,
-) -> Handle<Image> {
-    server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            let mut sampler = ImageSamplerDescriptor::linear();
-            sampler.set_address_mode(edges).set_anisotropic_filter(4);
-            settings.sampler = ImageSampler::Descriptor(sampler);
-            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        })
-        .load(path)
 }
 
 /// An animal, ready to be put in the world as often as one likes.

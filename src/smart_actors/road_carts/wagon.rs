@@ -1,18 +1,9 @@
 //! The wagon itself: the bed with its sides, a wheel, the bar and the shafts before it, and the load.
-//! `scripts/animals/wagon.py` makes them, and `build_animals.py --wagon` says how they are packed.
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+//! `scripts/animals/wagon.py` makes them, and `build_animals.py --forms` says how they are packed.
+use super::super::forms::Form;
+use bevy::prelude::*;
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/wagon.bin");
-const MAGIC: &[u8] = b"WAGON001";
-/// Bytes to a corner.
-const CORNER: usize = 18;
-/// The grey of the picture that they share with what people carry (`thing_paint.py`). The colour of
-/// each corner is laid over it.
-const NEUTRAL: u8 = 182;
 
 /// In the order of `PARTS` in wagon.py.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,41 +34,12 @@ impl Part {
         Self::Cloth,
     ];
 
-    /// Its corners, and three numbers for each triangle.
-    fn read(self) -> (std::slice::ChunksExact<'static, u8>, Vec<u16>) {
-        assert!(PACK.starts_with(MAGIC), "wagon.bin is not checked out");
-        let word = |at: usize| u32::from_le_bytes(PACK[at..at + 4].try_into().unwrap()) as usize;
-        let at = word(MAGIC.len() + 4 * self as usize);
-        let [corners, triangles] = [at, at + 4].map(word);
-        let first = at + 8;
-        let last = first + corners * CORNER;
-        let numbers = PACK[last..last + triangles * 6].chunks_exact(2);
-        (
-            PACK[first..last].chunks_exact(CORNER),
-            numbers.map(|b| u16::from_le_bytes([b[0], b[1]])).collect(),
-        )
+    fn form(self) -> Form {
+        Form::of(PACK, b"WAGON001", self as usize)
     }
 
     pub fn mesh(self) -> Mesh {
-        let (corners, triangles) = self.read();
-        let part = |b: &[u8], k: usize| f32::from(i16::from_le_bytes([b[k], b[k + 1]]));
-        let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
-        let (mut places, mut normals) = (Vec::new(), Vec::new());
-        let (mut picture, mut colours) = (Vec::new(), Vec::new());
-        for b in corners {
-            places.push([0, 2, 4].map(|k| part(b, k) / 1e4));
-            let up = Vec3::from([6, 7, 8].map(|k| f32::from(b[k] as i8)));
-            normals.push(up.normalize_or(Vec3::Y).to_array());
-            picture.push([10, 12].map(|k| part(b, k) / 4096.0));
-            let c = Color::srgb_u8(b[14], b[15], b[16]).to_linear();
-            colours.push([c.red / grey, c.green / grey, c.blue / grey, 1.0]);
-        }
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, picture)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-            .with_inserted_indices(Indices::U16(triangles))
+        self.form().mesh()
     }
 }
 
@@ -88,10 +50,7 @@ mod tests {
     use std::f32::consts::TAU;
 
     fn points(part: Part) -> (Vec<Vec3>, Vec<u16>) {
-        let (corners, triangles) = part.read();
-        let half = |b: &[u8], k: usize| f32::from(i16::from_le_bytes([b[k], b[k + 1]])) / 1e4;
-        let points = corners.map(|b| Vec3::from([0, 2, 4].map(|k| half(b, k))));
-        (points.collect(), triangles)
+        (part.form().places(), part.form().triangles())
     }
 
     #[test]

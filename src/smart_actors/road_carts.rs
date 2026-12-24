@@ -8,13 +8,12 @@ mod team;
 #[path = "road_carts/wagon.rs"]
 mod wagon;
 
-use bevy::{
-    image::ImageAddressMode, mesh::skinning::SkinnedMeshInverseBindposes, prelude::*,
-};
+use bevy::{mesh::skinning::SkinnedMeshInverseBindposes, prelude::*};
 
 use super::{
     actors::ActorView,
     animals::{self, Animal, JOINTS},
+    forms,
     model::{ActorId, RoadCartSnapshot, WorldMirror},
 };
 use crate::ground::Land;
@@ -79,19 +78,9 @@ pub fn setup_road_cart_assets(
         &mut materials,
         server,
     );
-    // The same picture as what people carry.
-    let grain = server.map(|server| {
-        let path = "textures/npc/things.ktx2".into();
-        animals::picture(server, path, ImageAddressMode::Repeat)
-    });
     commands.insert_resource(RoadCartAssets {
         parts: Part::ALL.map(|part| meshes.add(part.mesh())),
-        stuff: materials.add(StandardMaterial {
-            base_color_texture: grain,
-            perceptual_roughness: 0.88,
-            reflectance: 0.3,
-            ..default()
-        }),
+        stuff: materials.add(forms::stuff(server)),
         horse,
     });
 }

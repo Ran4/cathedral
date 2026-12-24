@@ -1,15 +1,8 @@
-//! Shared meshes for the child, the veil, the priest's stole and the
+//! Shared meshes for the child, the priest's stole and the
 //! carrying pose. No inventory props, extra lights or per-family materials.
 use super::*;
 
 type Dye = [u8; 3];
-// Washed as often as what is carried (`worn` in hands.rs): the light of the game draws colours out.
-const MADDER: Dye = [122, 60, 48];
-const HEM: Dye = [84, 44, 38];
-const FLAX: Dye = [168, 155, 129];
-const LINING: Dye = [138, 114, 84];
-const SKIN: Dye = [205, 154, 118];
-const LID: Dye = [83, 45, 37];
 
 fn painted(pieces: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
     let mut colours = Vec::new();
@@ -19,55 +12,6 @@ fn painted(pieces: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
         piece
     }));
     mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-}
-
-fn oval(at: Vec3, radii: Vec3) -> Mesh {
-    Sphere::new(1.0)
-        .mesh()
-        .uv(16, 10)
-        .scaled_by(radii)
-        .translated_by(at)
-}
-
-pub(super) fn wimple() -> Mesh {
-    // Fit the crown over the head and its knot of hair before the cloth
-    // falls to the shoulder blades. Shearing from the very top exposes the
-    // nape. Each ring gives radius, height over the brow and drop at the back.
-    const SECTORS: usize = 32;
-    const KNOT: f32 = 1.12;
-    let profile = [
-        (0.145, 0.048, 0.280),
-        (0.138, 0.056, 0.220),
-        (0.133, 0.060, 0.120),
-        (0.129, 0.064, 0.060),
-        (0.125, 0.072, 0.029),
-        (0.115, 0.090, 0.012),
-        (0.093, 0.117, 0.003),
-        (0.054, 0.139, 0.000),
-        (0.000, 0.146, 0.000),
-    ];
-    let mut veil = loft(
-        &profile.map(|(r, y, _)| Ring::new(y, r, r)),
-        SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    );
-    let Some(VertexAttributeValues::Float32x3(points)) =
-        veil.attribute_mut(Mesh::ATTRIBUTE_POSITION)
-    else {
-        unreachable!()
-    };
-    for (ring, (radius, _, drop)) in points.chunks_exact_mut(SECTORS + 1).zip(profile) {
-        for [_, y, z] in ring {
-            if radius > 0.0 {
-                *y -= drop * 0.5 * (1.0 + *z / radius);
-            }
-            if *z > 0.0 {
-                *z *= KNOT;
-            }
-        }
-    }
-    veil.with_computed_area_weighted_normals()
 }
 
 /// A hand that lies flat along the cloth.
@@ -80,101 +24,10 @@ pub(super) fn palm(side: f32) -> Mesh {
     figures::busy_hand(figures::Doing::Holding, side)
 }
 
-const WRAP: [Ring; 9] = [
-    Ring::new(-0.261, 0.004, 0.004),
-    Ring::new(-0.249, 0.048, 0.042),
-    Ring::new(-0.215, 0.073, 0.064),
-    Ring::new(-0.138, 0.089, 0.079),
-    Ring::new(-0.045, 0.101, 0.088),
-    Ring::new(0.045, 0.104, 0.091),
-    Ring::new(0.100, 0.098, 0.087),
-    Ring::new(0.127, 0.081, 0.075),
-    Ring::new(0.138, 0.056, 0.052),
-];
-
-/// Trace a bias-cut band around the actual changing section of the
-/// swaddle. Each edge has a turned hem and each crossing its own depth.
-fn band(y: f32, slope: f32, half_width: f32, offset: f32) -> Mesh {
-    let (mut positions, mut normals, mut uvs, mut indices) = (vec![], vec![], vec![], vec![]);
-    let edges = [(-1.0, 0.0), (-0.84, 0.002), (0.84, 0.002), (1.0, 0.0)];
-    for j in 0..=32u32 {
-        let angle = std::f32::consts::TAU * j as f32 / 32.0;
-        let (sin, cos) = angle.sin_cos();
-        let normal = Vec3::new(cos, 0.0, sin);
-        for (i, (edge, turn)) in edges.into_iter().enumerate() {
-            let at = y + slope * cos + edge * half_width;
-            let [a, b] = WRAP
-                .windows(2)
-                .find(|pair| (pair[0].y..=pair[1].y).contains(&at))
-                .unwrap()
-            else {
-                unreachable!()
-            };
-            let t = (at - a.y) / (b.y - a.y);
-            let p = a.point(angle).lerp(b.point(angle), t) + normal * (offset + turn);
-            positions.push(p.to_array());
-            normals.push(normal.to_array());
-            uvs.push([j as f32 / 32.0, edge]);
-            if i < 3 && j < 32 {
-                let v = 4 * j + i as u32;
-                indices.extend([v, v + 1, v + 4, v + 4, v + 1, v + 5]);
-            }
-        }
-    }
-    mesh_from_parts(positions, normals, uvs, indices)
-}
-
+/// The child, wound in linen and asleep. `scripts/animals/child.py` makes it.
 pub(super) fn swaddle() -> Mesh {
-    let mut pieces = vec![
-        (MADDER, loft(&WRAP, 32, Caps::BOTH, 0.3)),
-        (HEM, band(-0.209, 0.005, 0.012, 0.001)),
-        (LINING, band(-0.151, 0.037, 0.014, 0.002)),
-        (FLAX, band(-0.083, -0.068, 0.017, 0.005)),
-        (FLAX, band(0.003, 0.067, 0.017, 0.009)),
-        (LINING, band(0.078, -0.031, 0.014, 0.013)),
-        // Hood, folded rim, face, nose and a sleeping mouth.
-        (
-            HEM,
-            oval(Vec3::new(0.0, 0.171, 0.014), Vec3::new(0.097, 0.102, 0.081)),
-        ),
-        (
-            FLAX,
-            oval(
-                Vec3::new(0.0, 0.177, -0.015),
-                Vec3::new(0.081, 0.091, 0.076),
-            ),
-        ),
-        (
-            SKIN,
-            oval(
-                Vec3::new(0.0, 0.169, -0.047),
-                Vec3::new(0.065, 0.067, 0.060),
-            ),
-        ),
-        (
-            SKIN,
-            oval(
-                Vec3::new(0.0, 0.163, -0.105),
-                Vec3::new(0.010, 0.008, 0.008),
-            ),
-        ),
-        (
-            HEM,
-            oval(
-                Vec3::new(0.0, 0.144, -0.103),
-                Vec3::new(0.012, 0.003, 0.002),
-            ),
-        ),
-    ];
-    for side in [-1.0, 1.0] {
-        pieces.push((
-            LID,
-            oval(Vec3::ZERO, Vec3::new(0.011, 0.002, 0.0025))
-                .rotated_by(Quat::from_rotation_y(-side * 0.31))
-                .translated_by(Vec3::new(0.022 * side, 0.176, -0.103)),
-        ));
-    }
-    painted(pieces)
+    static PACK: &[u8] = include_bytes!("../../../../assets/figures/child.bin");
+    forms::Form::of(PACK, b"CHILD001", 0).mesh()
 }
 
 /// Two long ochre-edged panels over Renna's mantle. A small pale wick
