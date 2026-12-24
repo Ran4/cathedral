@@ -43,6 +43,10 @@ def build(k):
         k.beam(p(x, 3.96, 278.0), p(x, 3.96, 284.5), 0.15, 0.19, BLACK, chip=0.01, ends=False, cut=2.2)
     k.tint(k.oak, BLACK * 0.7, 0.05)
     k.oak.quad(p(WEST, 4.06, 278), p(EAST, 4.06, 278), p(EAST, 4.06, 284.5), p(WEST, 4.06, 284.5), normal=-UP)
+    # And on either side a board from the ceiling up behind the foot of the wall, or the sky shines through.
+    k.oak.brush = BOARD * 0.28
+    for z, way in ((278.02, -1), (284.48, 1)):
+        k.oak.quad(p(WEST, 3.95, z), p(EAST, 3.95, z), p(EAST, 4.22, z), p(WEST, 4.22, z), normal=vec(0, 0, way))
     # The vault that is seen against the light: a face of old plaster cut to the curve, over the mouth.
     for z, way, tone in ((278.02, -1, CREAM * 0.62), (278.40, 1, UMBER * 0.34), (284.12, -1, UMBER * 0.34), (284.48, 1, CREAM * 0.6)):
         xs = np.linspace(PIER + 0.4, EAST, 29)

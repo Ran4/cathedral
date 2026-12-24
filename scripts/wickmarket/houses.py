@@ -37,6 +37,7 @@ def sides(f, w, d, out):
 
 def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(), lit=0.4, stud=1.05, shutters=0.25, grime=1.0, joist=0.19):
     """Four walls of oak and plaster on the ends of the beams of the floor below."""
+    shut(k, f, w, d, y, below, out)
     for n, (name, (wall, long)) in enumerate(sides(f, w, d, out).items()):
         past = out[("left", "right", "back", "front").index(name)] - below[("left", "right", "back", "front").index(name)]
         g = wall.on(0, y, 0)
@@ -45,6 +46,18 @@ def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(
         if name in skip:
             continue
         k.frame_wall(g, long, high, (windows or {}).get(name, lights(k, long, high)), base, wash, stud=stud, lit=lit, shutters=shutters, grime=grime)
+
+
+def shut(k, f, w, d, y, below, out):
+    """Dark boards behind the ends of the floor beams at `y`. The walls have no insides, so one would see the
+    sky through a house between the head of one storey and the foot of the next. They go round on the lines
+    of the storey below, and lie over the whole of the one above, for its beams stop short of its corners."""
+    m = k.oak
+    m.brush = BOARD * 0.28
+    for g, long in sides(f, w, d, tuple(v - 0.05 for v in below)).values():
+        m.quad(g.at(0, y - 0.30, 0), g.at(long, y - 0.30, 0), g.at(long, y + 0.02, 0), g.at(0, y + 0.02, 0), normal=g.z, long=0)
+    l, r, b, t = (v - 0.03 for v in out)
+    m.quad(f.at(-l, y + 0.01, -d - b), f.at(w + r, y + 0.01, -d - b), f.at(w + r, y + 0.01, t), f.at(-l, y + 0.01, t), normal=-UP)
 
 
 def between_floors(k, f, w, d, y0, y1, base=BOARD * 0.35):
@@ -95,9 +108,9 @@ def pound_house(k):
             else:
                 for i in range(5):
                     a = hx0 + (hx1 - hx0) * i / 5
-                    k.plain(k.oak, g, (a + 0.005, a + (hx1 - hx0) / 5 - 0.005), (0.02, hy1), (-0.2, -0.13), BOARD * 0.6, spread=0.2)
+                    k.plain(k.oak, g, (a + 0.005, a + (hx1 - hx0) / 5 - 0.005), (0.02, hy1), (-0.06, 0.02), BOARD * 0.6, spread=0.2)
                 for y in (0.5, 1.7):
-                    k.beam(g.at(hx0, y, -0.11), g.at(hx1, y, -0.11), 0.02, 0.07, IRON, chip=0, m=k.iron, ends=False)
+                    k.beam(g.at(hx0, y, 0.03), g.at(hx1, y, 0.03), 0.02, 0.07, IRON, chip=0, m=k.iron, ends=False)
         for a in np.arange(-0.02, 3.3, 0.36):
             q = 0.42 if round(a / 0.36) % 2 else 0.26
             k.block(g, (-0.03, q), (a, a + 0.35), (-0.2, 0.05), STONE * 1.06, 0.025, spread=0.08, skip="b")
@@ -265,9 +278,15 @@ def row_south(k):
             y = -0.4
             while y < 3.0:
                 h = min(r.uniform(0.3, 0.45), 3.02 - y)
-                k.block(f, (x0, x1), (y, y + h - 0.006), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="b")
+                # At either end the first of them stand out of the wall, as its corner stones, and those
+                # behind lie in it. In the plane of the wall the two would flicker.
+                out = 0.03 if z1 == 0.0 else -0.03
+                left, right = x0 - out * (x0 == 0.0), x1 + out * (x1 == w)
+                k.block(f, (left, right), (y, y + h - 0.006), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="b")
                 y += h
         k.solid(f, (x0, x1), (back, 0.0), (-0.4, 3.05))
+    for a, b in ((-0.03, 0.0), (w, w + 0.03)):
+        k.stone.quad(f.at(a, -0.4, -0.895), f.at(b, -0.4, -0.895), f.at(b, 3.02, -0.895), f.at(a, 3.02, -0.895), normal=-f.z)
     k.beam(f.at(-0.1, 3.2, -0.2), f.at(w + 0.1, 3.2, -0.2), 0.34, 0.34, OAK, chip=0.03, cut=1.6)
     between_floors(k, f, w, d, 3.2, 3.6, BOARD * 0.28)
     for x in np.arange(0.4, w, 0.62):
