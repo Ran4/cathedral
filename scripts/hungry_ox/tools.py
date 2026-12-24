@@ -27,7 +27,7 @@ FLAG = vec(0.30, 0.27, 0.23)
 CLAY = vec(0.30, 0.13, 0.055)
 PEWTER = vec(0.20, 0.20, 0.19)
 # What a tallow flame gives, in lumens. The camera is set for the street at noon.
-CANDLE = 95_000
+CANDLE = 70_000
 
 
 class Inn(Works):

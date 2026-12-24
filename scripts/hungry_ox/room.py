@@ -231,7 +231,7 @@ def hearth(k):
         x = r.normal(0, 0.23)
         z, high = mid + r.uniform(-0.2, 0.22), r.uniform(0.15, 0.58) * max(0.25, 1 - (abs(x) / 0.62) ** 2)
         tongue(k, f.on(max(-0.54, min(0.54, x)), foot + r.uniform(0.12, 0.34), z), r.uniform(0.03, 0.075), high)
-    k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 12_000_000, True)
+    k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 3_200_000, True)
     # A crane with a kettle on its hook.
     k.pole(f.at(-0.84, foot, z0 + 0.35), f.at(-0.84, top - 0.12, z0 + 0.35), 0.024, IRON, k.iron, 6, 1.0)
     k.pole(f.at(-0.84, top - 0.2, z0 + 0.35), f.at(0.22, top - 0.2, z0 + 0.6), 0.02, IRON, k.iron, 6, 1.0)
@@ -384,7 +384,7 @@ def furniture(k):
     ware(k, d, 2.5, 0.74, 2, 5)
     # Nearest to the eye: the jug, the mug, the cloth and the candle in its dish.
     top = 0.76
-    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.36, 0.13, 0.05))
+    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.21, 0.075, 0.032))
     k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
     k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
     rag(k, b.on(0.02, top + 0.004, -0.08))
@@ -432,7 +432,7 @@ def furniture(k):
     k.lathe(k.clay, p.on(0, 0.34, 0), [(0.29, 0.33), (0.0, 0.34)], 14)
     k.pole(p.at(0.1, 0.62, 0.0), p.at(0.34, 1.12, -0.1), 0.014, WORN * 0.7, n=6)
     k.fire(p, 0.4, 0.4, 0.08, 14)
-    k.light(p.at(0, 0.16, 0), 0.10, 400_000, True)
+    k.light(p.at(0, 0.16, 0), 0.10, 300_000, True)
     k.drum(p, 0.36, (0, 0.78))
 
 
@@ -479,7 +479,7 @@ def lane(k):
         k.beam(f.at(u, top(0) - 0.08, w0), f.at(u, top(1) - 0.08, w0 + across(u)), 0.10, 0.26, TIMBER * 0.7, chip=0.015, cut=1.2)
     for u in (12.4, 15.4, 18.5):
         k.lamp(f.on(u, 2.84, w0 + 1.7), 0.17, strong=0)
-        k.light(f.at(u, 2.84 - 0.50, w0 + 1.7), 0.04, 2_400_000, True)
+        k.light(f.at(u, 2.84 - 0.50, w0 + 1.7), 0.04, 1_300_000, True)
 
 
 def ware(k, f, long, deep, dips, mugs):
@@ -512,4 +512,7 @@ def build(k):
     hearth(k)
     furniture(k)
     lane(k)
+    # A lantern on a hook in the reveal of the door, against the farther post, for those who come from the Cut.
+    k.lamp(HOUSE.on(U1 + 0.24, 2.27, CUT[1] - 0.17), 0.11, strong=0)
+    k.light(HOUSE.at(U1 + 0.24, 1.96, CUT[1] - 0.17), 0.03, 350_000, True)
     door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)

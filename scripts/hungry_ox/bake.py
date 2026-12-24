@@ -3,9 +3,10 @@
     blender --background --threads 2 --python scripts/hungry_ox/bake.py -- OUT.npz [--samples 96] [--tex DIRECTORY]
 
 The fire and every candle shine here with their shadows, and the walls throw the light on. A probe stands before
-each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. There are two lights: the
-warm one of the flames, and the day, with a white sky outside the doors and the windows. Both are as the camera
-of the game sees them, times pi over what the thing itself gives back.
+each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. There are three lights: the
+warm one of the flames, the day, with a white sky outside the doors and the windows, and the blue of the evening in
+the door to the Cut, which is a lamp of its own in the game. All are as the camera of the game sees them, times pi
+over what the thing itself gives back.
 """
 import sys
 from math import pi
@@ -26,6 +27,11 @@ want = lambda name, other: ARGS[ARGS.index(name) + 1] if name in ARGS else other
 SAMPLES = int(want("--samples", "96"))
 EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.62, 0.30)
+# What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
+# Along the front, up and into the room, as in room.py.
+FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 300_000
+# The evening in the door: where it shines from, how strongly, and its colour.
+BLUE, BLUE_LUMENS, BLUE_COLOUR = (20.3, 1.75, 5.6), 1_600_000, (0.40, 0.62, 1.0)
 # What the materials give back on the whole, with the picture that lies on them.
 ALBEDO = dict(oak=(0.32, 0.25, 0.18), stone=(0.17, 0.165, 0.16), plaster=(0.42, 0.39, 0.34), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28))
 
@@ -147,6 +153,22 @@ for x0, y0, z0, size, lumens, _ in lights:
     o.location = (x0, -z0, y0)
     scene.collection.objects.link(o)
     lamps.append(o)
+for u, y, v in FILL:
+    lamp = bpy.data.lights.new("fill", "POINT")
+    lamp.energy, lamp.color, lamp.shadow_soft_size = FILLED * EXPOSED, (1.0, 0.66, 0.36), 0.5
+    o = bpy.data.objects.new("fill", lamp)
+    p = HOUSE.at(u, y, v)
+    o.location = (p[0], -p[2], p[1])
+    scene.collection.objects.link(o)
+    lamps.append(o)
+evening = bpy.data.lights.new("evening", "SPOT")
+evening.energy, evening.color, evening.shadow_soft_size, evening.spot_size, evening.spot_blend = BLUE_LUMENS * EXPOSED, BLUE_COLOUR, 0.35, 2.4, 0.6
+o = blue_lamp = bpy.data.objects.new("evening", evening)
+a, b = HOUSE.at(*BLUE), HOUSE.at(16.8, 0.0, 5.3)
+o.location = (a[0], -a[2], a[1])
+from mathutils import Vector  # noqa: E402
+o.rotation_euler = Vector((b[0] - a[0], -(b[2] - a[2]), b[1] - a[1])).to_track_quat("-Z", "Y").to_euler()
+scene.collection.objects.link(o)
 world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
@@ -173,15 +195,20 @@ def bake():
 
 
 sky.default_value = (0, 0, 0, 1)
+blue_lamp.hide_render = True
 warm = bake()
 for o in lamps:
     o.hide_render = True
+blue_lamp.hide_render = False
+blue = bake()
+blue_lamp.hide_render = True
 sky.default_value = (1, 1, 1, 1)
 day = bake()
 OUT.parent.mkdir(parents=True, exist_ok=True)
 at, keep = 0, {}
 for name, size in count.items():
-    keep["warm_" + name], keep["day_" + name] = warm[at:at + size], day[at:at + size]
+    keep["warm_" + name], keep["day_" + name], keep["blue_" + name] = warm[at:at + size], day[at:at + size], blue[at:at + size]
+    print(f"{name:8} warm median {np.median(warm[at:at + size], 0).round(3)} upper tenth {np.percentile(warm[at:at + size], 90, 0).round(2)}", flush=True)
     at += size
 np.savez_compressed(OUT, **keep)
 print("baked", len(q), "corners, warm", warm.mean(0).round(4), "day", day.mean(0).round(4), flush=True)

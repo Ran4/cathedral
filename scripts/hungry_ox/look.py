@@ -1,10 +1,10 @@
 """Draw the Hungry Ox from within, in either city, about as the game would light it.
 
     blender --background --threads 2 --python scripts/hungry_ox/look.py -- OUT picture door [--city terraces]
-        [--sun dusk|noon] [--tex DIRECTORY] [--ground FILE.npz] [--half] [--light FILE.npz] [--day 0.1]
+        [--sun dusk|noon] [--tex DIRECTORY] [--ground FILE.npz] [--half] [--light FILE.npz] [--samples 16]
 
 It has the materials, the tone curve and the plan of `scripts/wickmarket/look.py`. The room itself comes straight
-from form.py, and the light in it from bake.py. `--day` is how much of the noon is left outside.
+from form.py, and the light in it from bake.py. The dusk was measured in a picture from the game at 20:12.
 """
 import json
 import sys
@@ -20,7 +20,7 @@ ROOT = HERE.parents[1]
 sys.dont_write_bytecode = True
 SOURCE = (HERE.parent / "wickmarket/look.py").read_text()
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-MORE = dict(light="", day="0.08", samples="16", warm="1.0")
+MORE = dict(light="", samples="16", warm="1.0")
 for word in list(MORE):
     if "--" + word in ARGS:
         k = ARGS.index("--" + word)
@@ -55,7 +55,9 @@ VIEWS = {
 # How far the room lies over the floor of the house in the city that climbs, to meet the lane behind it.
 RISE = 0.57
 exec(part("for old in list(bpy", "T = ROOT / "))
-SKY_OUT = SKY
+# On a wall, and the sky itself.
+if OPT["sun"] == "dusk":
+    SKY = (0.25, 0.34, 0.52)
 T = ROOT / "assets/textures"
 RAW = Path(OPT["tex"] or OUT.parent / "tex")
 raw = lambda name: RAW / f"{name}.png"
@@ -82,13 +84,14 @@ exec(part("def ground(x, z):", "BASE = "))
 BASE = float(LIFTS["named_hungry_ox"]) + RISE if grid is not None else 0.0
 
 # The room, in the light of bake.py.
-DAY = np.array([0.74, 0.87, 1.0]) * float(MORE["day"]) * 3.0
+DAY = np.array((0.25, 0.34, 0.52) if OPT["sun"] == "dusk" else (1.8, 1.7, 1.5))
+BLUE = float(OPT["sun"] == "dusk")
 meshes, _, lights, _ = form.build()
 light = np.load(MORE["light"])
 for name, a in meshes.items():
     c = a["c"].copy()
     if name not in ("glow", "lit", "pane"):
-        c[:, :3] *= np.maximum(light["warm_" + name] * float(MORE["warm"]) + light["day_" + name].mean(1, keepdims=True) * DAY, 0)
+        c[:, :3] *= np.maximum(light["warm_" + name] * float(MORE["warm"]) + light["day_" + name].mean(1, keepdims=True) * DAY + light["blue_" + name] * BLUE, 0)
     mesh(name, a["p"], a["n"], a["uv"], c, a["i"], own[name])
 
 exec(part("def sheet(", "plan = json"))
@@ -166,8 +169,10 @@ def doll(u, w, turn, coat, face, tall):
     middle = p - f.o * (1, 0, 1)
     if (n[:, [0, 2]] * middle[:, [0, 2]]).sum() < 0:
         n, i = -n, i[:, ::-1]
-    lit = np.full((len(p), 1), 0.012) * np.array([0.6, 0.8, 1.2])
+    lit = np.full((len(p), 1), 0.35) * DAY
     for x, y, z, _, lumens, _ in lights:
+        if lumens > 2_000_000:  # The fire is behind the wall.
+            continue
         d = np.array([x, y, z]) - p
         far = np.linalg.norm(d, axis=1)
         lit = lit + (lumens * EXPOSED / (4 * pi**2) * np.clip((n * d).sum(1) / far, 0, 1) / np.maximum(far, 0.3) ** 2)[:, None] * WARM
@@ -183,6 +188,8 @@ for s, n in FOLK:
 
 exec(part("def sunlight(hour):", "# The lights beside the pack"))
 scene.cycles.samples = int(MORE["samples"])
+if OPT["sun"] == "dusk":
+    back.inputs[0].default_value = (0.10, 0.14, 0.175, 1)
 for name in NAMES:
     (u, v), high, (tu, tv, ty), angle = VIEWS[name]
     eye, to = HOUSE.at(u, high, v), HOUSE.at(tu, ty, tv)
