@@ -837,6 +837,8 @@ pub(super) fn spawn_body(
 /// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
 /// The clothes face the doors (`tp 0 0.95 96.6 180`), the heads and hats the noon
 /// sun (`tp <x> 0.95 <z + 1.8> 0`). `tp` sets the body; the eyes are 0.65 m higher.
+/// A higher number, up to 6, stands more ranks of clothes behind the first, 4 m
+/// apart, for the ways in which people of one class dress.
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
 /// Where the clothes stand: on the open paving before the west doors, so a
 /// `tp 0 0.95 <z> 180` looks straight down it. Root y matches the sim's walk
@@ -863,7 +865,7 @@ const LINEUP_CLASSES: [OutfitClass; 7] = [
 /// These puppets carry no [`ActorView`], so reconcile never sees them and the
 /// pose pipeline never animates them: they hold the authored rest pose, which
 /// is exactly what a model review wants. Nothing about them reaches the sim.
-fn lineup_cast() -> Vec<AppearanceSnapshot> {
+fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
     const HEADGEAR: [Headgear; 5] = [
         Headgear::Hood,
         Headgear::None,
@@ -884,7 +886,7 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
                     HEADGEAR[(index * 2 + build_index) % HEADGEAR.len()]
                 },
                 // Spread over the tint band and the face set deterministically.
-                palette_seed: (index as u32 * 2 + build_index as u32)
+                palette_seed: (index as u32 * 2 + build_index as u32 + 14 * rank)
                     .wrapping_mul(0x27D4_EB2D)
                     .wrapping_add(0x1234_5678),
                 ..Default::default()
@@ -918,7 +920,7 @@ fn lineup_sitter(portrait: usize, headgear: Headgear) -> AppearanceSnapshot {
 }
 
 /// Each rank: how far north it stands, how close together, and who is in it.
-fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
+fn lineup_ranks(clothes: u32) -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
     let bare = |portraits: std::ops::Range<usize>| {
         portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
     };
@@ -929,8 +931,8 @@ fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
         Headgear::KettleHelm,
     ];
     let half = FACE_COUNT / 2;
-    vec![
-        (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast()),
+    let mut ranks = vec![
+        (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast(0)),
         (LINEUP_HEADS_Z[0], LINEUP_HEAD_SPACING_M, bare(0..half)),
         (LINEUP_HEADS_Z[1], LINEUP_HEAD_SPACING_M, bare(half..FACE_COUNT)),
         (
@@ -940,7 +942,12 @@ fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
                 .flat_map(|hat| [22, 12, 5, 4].map(|p| lineup_sitter(p, hat)))
                 .collect(),
         ),
-    ]
+    ];
+    ranks.extend((1..clothes).map(|k| {
+        let z = LINEUP_CENTER.z + 4.0 * k as f32;
+        (z, LINEUP_SPACING_M, lineup_cast(k))
+    }));
+    ranks
 }
 
 /// Spawns the lineup when its env var is set; a no-op otherwise (and always in
@@ -953,14 +960,16 @@ pub(crate) fn spawn_body_lineup(
     let Some(assets) = assets else {
         return;
     };
-    if std::env::var(BODY_LINEUP_ENV).is_err() {
+    let Ok(clothes) = std::env::var(BODY_LINEUP_ENV) else {
         return;
-    }
+    };
+    let clothes = clothes.parse::<u32>().unwrap_or(1).min(6);
     let fade = crowd_fade();
-    for (rank, (z, spacing, cast)) in lineup_ranks().into_iter().enumerate() {
+    for (rank, (z, spacing, cast)) in lineup_ranks(clothes).into_iter().enumerate() {
         let span = (cast.len() as f32 - 1.0) * spacing;
         // The clothes have always faced the doors. A face wants the sun on it.
-        let (turn, from, yaw) = if rank == 0 { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
+        let clothes = spacing == LINEUP_SPACING_M;
+        let (turn, from, yaw) = if clothes { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
         for (index, appearance) in cast.iter().enumerate() {
             let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * spacing;
             let actor_id = ActorId(format!("lineup{rank}{index:02}"));
@@ -3700,7 +3709,7 @@ mod tests {
     /// The lineup shows every head once and every hat, and nobody twice.
     #[test]
     fn the_lineup_has_every_sitter_and_every_hat() {
-        let ranks = lineup_ranks();
+        let ranks = lineup_ranks(6);
         let faces: Vec<_> = ranks[1..3]
             .iter()
             .flat_map(|(_, _, cast)| cast)
@@ -3717,6 +3726,11 @@ mod tests {
             assert_eq!(ranks[3].2.iter().filter(|look| look.headgear == hat).count(), 4);
         }
         assert_eq!(ranks[0].2.len(), 14);
+        // Nobody in the ranks of clothes has a twin.
+        let clothes = [&ranks[..1], &ranks[4..]].concat();
+        assert_eq!(clothes.len(), 6);
+        let seeds: HashSet<_> = clothes.iter().flat_map(|(_, _, cast)| cast).map(|l| l.palette_seed).collect();
+        assert_eq!(seeds.len(), 6 * 14);
     }
 
     /// The variety axes are deterministic and bounded: every seed lands in
