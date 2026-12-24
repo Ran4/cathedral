@@ -49,6 +49,16 @@ def kerb(k, h, s, d, wide=0.34, gaps=()):
         at += long
 
 
+def sill(k, h, s, d, wide=0.34):
+    """The same across an open end."""
+    at = d[0]
+    while at < d[1] - 0.2:
+        long = min(k.r.uniform(0.7, 1.25), d[1] - at)
+        with k.on(s, at + long / 2):
+            k.block(h.g, (at + 0.008, at + long - 0.008), (-0.35, 0.040 + k.r.uniform(-0.006, 0.006)), (s - wide / 2, s + wide / 2), STONE * 0.50, 0.022, worn=0.3, skip="d")
+        at += long
+
+
 class Roof:
     """A gallery with an open roof, from `a` to `b` along the hall and from `d0` out to `d1`."""
 

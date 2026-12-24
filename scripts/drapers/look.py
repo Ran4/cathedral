@@ -210,9 +210,9 @@ own = dict(
     roll=material("roll", (1.25, 1.25, 1.25), raw("drapers_roll"), rough=0.95, shine=0.1),
     rope=city["linen"], iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.5, shine=0.4),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
-    lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS),
+    lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("rain", "evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
 )
-soil = material("street", (1.55, 1.42, 1.25), raw("street_stone_0"), raw("street_relief_0"), both=True)
+soil = material("street", (2.5, 2.3, 2.05), raw("street_stone_0"), raw("street_relief_0"), both=True)
 bank = material("bank", (0.7, 0.7, 0.7), raw("ilvane_rubble"), both=True)
 
 if not OPT["today"]:
@@ -227,6 +227,23 @@ if not OPT["today"]:
                 p[:, 1] += a["h"]
             mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name])
 
+
+# What the city itself hangs on the halls: the leaves of the doors, and the map of the roads.
+if not OPT["today"]:
+    leaf = material("leaf", (0.055, 0.040, 0.028), both=True)
+    chart = material("chart", (0.9, 0.9, 0.9), T / "road_supply_routes.png", both=True)
+
+    def pane(h, corners, m, d=0.0):
+        lift = (h.lift - BASE) if CLIMBS else 0.0
+        p = np.array([h.at(s, y, w + d) for s, y, w in corners]) + (h.place[0] - O[0], lift, h.place[1] - O[1])
+        mesh("pane", p, None, np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float), np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), m)
+
+    for n, s, w in ((1, (24.0, 24.0), (-6.825, -8.175)), (2, (14.175, 12.825), (0, 0)), (3, (0, 0), (-7.325, -8.675)), (4, (13.825, 15.175), (-16, -16)), (5, (27.0, 27.0), (-7.325, -8.675)), (6, (10.825, 12.175), (-15, -15))):
+        h = HALLS[n]
+        inward = (-0.10 if s[0] > 20 else 0.10) if s[0] == s[1] else 0.0
+        back = -0.10 if w[0] == 0 else 0.10 if w[0] == w[1] else 0.0
+        pane(h, [(s[0] + inward, 0, w[0] + back), (s[1] + inward, 0, w[1] + back), (s[1] + inward, 2.5, w[1] + back), (s[0] + inward, 2.5, w[0] + back)], leaf)
+    pane(HALLS[4], [(17.45, 1.0, 0.2), (11.55, 1.0, 0.2), (11.55, 5.5, 0.2), (17.45, 5.5, 0.2)], chart)
 
 # The other houses.
 names = dict(roofs="terracotta")

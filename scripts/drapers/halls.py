@@ -4,9 +4,10 @@ from math import cos, pi, sin
 import numpy as np
 
 import gallery
-from gallery import OUTER, POST, Roof, floor, kerb, post, tackle
+from gallery import OUTER, POST, Roof, floor, kerb, post, sill, tackle
 from houses import gables, lights, sides
 from kit import UP, vec
+from reach import HALLS
 from tools import BOARD, CREAM, DARK, DYES, GOLD, GREY, HEMP, IRON, MADDER, MOSS, NAVY, OAK, OAT, OCHRE, RUSSET, STONE, WINE, WOAD
 
 WASH = {1: vec(0.93, 0.87, 0.76), 2: vec(0.98, 0.96, 0.90), 3: vec(0.86, 0.80, 0.68), 4: vec(0.96, 0.92, 0.82), 5: vec(0.84, 0.82, 0.78), 6: vec(0.94, 0.88, 0.74)}
@@ -24,14 +25,14 @@ def corner(k, w, x, high, side):
     n = 0
     while y < high - 0.05:
         h = min(k.r.uniform(0.30, 0.42), high - y)
-        long = 0.62 if n % 2 else 0.36
-        a, b = (x - 0.04, x + long) if side > 0 else (x - long, x + 0.04)
-        k.block(w, (a, b), (y + 0.004, y + h - 0.006), (-0.2, 0.045), STONE * k.r.uniform(0.62, 0.86), 0.025, spread=0.05, skip="bud", worn=0.2)
+        long = 0.56 if n % 2 else 0.32
+        a, b = (x - 0.02, x + long) if side > 0 else (x - long, x + 0.02)
+        k.block(w, (a, b), (y + 0.003, y + h - 0.004), (-0.2, 0.024), STONE * k.r.uniform(0.60, 0.76), 0.018, spread=0.04, skip="bud", worn=0.2)
         y += h
         n += 1
 
 
-def house(k, h, front, door=None, shut=(), openings=None, open_front=False, dormers=(), chimney=0.7, eave=9.75, rise=None, loft=False, ends=(0.6, 0.6)):
+def house(k, h, front, door=None, blank=None, openings=None, open_front=False, dormers=(), chimney=0.7, eave=9.75, rise=None, loft=False, ends=(0.6, 0.6)):
     """The house behind the gallery, from `front` back to the wall of the plan. `door` is (wall, from, to)
     in the plain way of each wall, and `openings` are holes in its stone, by wall."""
     r = k.r
@@ -65,6 +66,8 @@ def house(k, h, front, door=None, shut=(), openings=None, open_front=False, dorm
             rows = lights(k, n, high, gap=3.1 if name != "back" else 4.2, wide=(0.85, 1.2), foot=0.95, head=2.15, edge=1.0)
             if loft and storey == 1 and name == "front":
                 rows = []
+            if blank and storey == 0 and name == "front":
+                rows = [q for q in rows if not blank[0] < q[0] < blank[1]]
             g = w.on(0, y, 0)
             k.frame_wall(g, n, high, rows, OAK * 0.85, wash, stud=1.35, lit=0.35, shutters=0.4 if storey == 0 else 0.15, braces=name != "back")
             if loft and storey == 1 and name == "front":
@@ -241,6 +244,8 @@ def first(k, h):
     roof.solids()
     floor(k, h, (-0.7, 24.6), (d0, 0.32))
     kerb(k, h, (-0.7, 24.6), 0.48)
+    for s in (-0.7, 24.6):
+        sill(k, h, s, (d0, 0.48 - 0.17))
     wall_of(k, h, d0, h.L, ((8.6, "window"), (15.4, "door"), (18.8, "window")), tie)
     kinds = ("table hang", "shelves pile", "table hang", "shelves", "empty", "table hang", "bales")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
@@ -316,15 +321,18 @@ def second(k, h):
         k.solid(h.g, (-deep, 0), (s0, s1), (-1, 3.3))
 
 
-def band(k, h):
-    """The beam at the foot of the timbered storeys, along the front."""
-    k.beam(h.g.at(0.03, FLOOR + 0.04, -0.02), h.g.at(0.03, FLOOR + 0.04, h.L + 0.02), 0.26, 0.3, OAK * 0.8, chip=0.025, cut=1.8)
+def band(k, h, gap=None):
+    """The beam at the foot of the timbered storeys, along the front. The map of the roads hangs in the gap."""
+    ends = (-0.02, *(gap or ()), h.L + 0.02)
+    for a, b in zip(ends[::2], ends[1::2]):
+        k.beam(h.g.at(0.03, FLOOR + 0.04, a), h.g.at(0.03, FLOOR + 0.04, b), 0.26, 0.3, OAK * 0.9, chip=0.025, cut=1.8)
 
 
 def third(k, h):
     """Where cloth is measured. The iron ell stands under the first bays, for everybody to use."""
     d0, d1, tie = -3.0, 3.4, 4.1
     house(k, h, d0, door=("right", 7.325 - 3.0, 8.675 - 3.0), dormers=((8.0, 1.7), (20.0, 1.9)), rise=4.7)
+    k.turn = -1
     roof = Roof(k, h, 0.2, 26.6, d0, d1, tie, 8)
     roof.frame(stout=(3, 6))
     roof.tiles([(-9, 9.9, TILE[3]), (9.9, 13.2, SLATE), (13.2, 20.0, TILE[3] * 0.95), (20.0, 99, NEW * 0.92)], light=(3.8, 9.6))
@@ -333,6 +341,8 @@ def third(k, h):
     roof.solids()
     floor(k, h, (-0.5, 27.1), (d0, d1 + 0.05))
     kerb(k, h, (-0.5, 27.1), d1 + 0.2)
+    for s in (-0.5, 27.1):
+        sill(k, h, s, (d0, d1 + 0.2 - 0.17))
     wall_of(k, h, d0, h.L, ((5.2, "window"), (16.7, "window"), (22.0, "door")), tie)
     kinds = ("hang", "shelves", "table hang", "table hang", "shelves pile", "table hang", "empty", "bales")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
@@ -357,7 +367,7 @@ def third(k, h):
 def fourth(k, h):
     """The hall with the map of the roads. An arcade on either side of it."""
     deep, ceiling = 5.0, 3.0
-    house(k, h, 0.0, open_front=True, dormers=((5.0, 1.8), (24.0, 1.8)), rise=4.4,
+    house(k, h, 0.0, open_front=True, blank=(h.L - 18.6, h.L - 10.4), dormers=((5.0, 1.8), (24.0, 1.8)), rise=4.4,
           openings=dict(right=((1.5, 4.0, 0.0, 2.75),), left=((h.W - 4.0, h.W - 1.5, 0.0, 2.75),)), door=("back", h.L - 15.175, h.L - 13.825))
     k.solids.pop()
     a, b = (0.4, 10.0), (19.0, 28.6)
@@ -369,7 +379,7 @@ def fourth(k, h):
     pillar_wall(k, h, a[1], b[0], FLOOR)
     for s0, s1 in ((0.0, a[0]), (b[1], h.L)):
         k.panel(h.f.on(h.L - s1, 0, 0), s1 - s0, FLOOR, (), WALLING, m=k.rubble, z=0.0, foot=DEEP, step=1.2)
-    band(k, h)
+    band(k, h, (11.2, 17.8))
     lamps(k, h, ((3.4, -1.6), (22.2, -1.6)), ceiling - 0.05)
     k.solid(h.g, (-h.W, -deep), (0, h.L), (-1, 9.8))
     k.solid(h.g, (-deep, 0), (0, h.L), (3.3, 9.8))
@@ -391,6 +401,8 @@ def fifth(k, h):
     roof.solids()
     floor(k, h, (-0.5, 27.4), (d0, d1 + 0.05))
     kerb(k, h, (-0.5, 27.4), d1 + 0.2)
+    for s in (-0.5, 27.4):
+        sill(k, h, s, (d0, d1 + 0.2 - 0.17))
     wall_of(k, h, d0, h.L, ((8.5, "window"), (11.9, "door"), (21.9, "window")), tie)
     kinds = ("table hang", "shelves pile", "table hang", "empty", "table hang", "shelves", "table hang", "table hang")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
@@ -417,11 +429,14 @@ def sixth(k, h):
     roof.solids()
     floor(k, h, (-0.4, 23.1), (d0, d1 + 0.05))
     kerb(k, h, (-0.4, 23.1), d1 + 0.2)
+    for s in (-0.4, 23.1):
+        sill(k, h, s, (d0, d1 + 0.2 - 0.17))
     wall_of(k, h, d0, h.L, ((5.0, "window"), (11.4, "window")), tie)
     kinds = ("table hang", "shelves pile", "table hang", "shelves", "bales")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
     stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie)
+    bridge(k, h, HALLS[5])
     low_table(k, h, 3.6, -1.0, 1.7, 3, 0.17, (WOAD, CREAM, OAT))
     lamps(k, h, ((roof.ss[1], -1.0), (roof.ss[4], -1.0), (roof.ss[6], -1.0)), tie - 0.2)
 
@@ -447,6 +462,33 @@ def stair(k, h, s0, s1, d0, top):
     k.beam(end.at(0.55, 0, -1.1), end.at(0.55, 1.0, -1.1), 0.07, 0.07, OAK * 0.8, up=end.z, chip=0)
     k.beam(end.at(0.55, 1.0, 0), end.at(0.55, 1.0, -1.1), 0.07, 0.08, OAK * 0.8, chip=0)
     k.beam(end.at(0.5, -0.08, -1.05), end.at(0.5, -rise * n - 0.4, -1.05), 0.14, 0.14, OAK * 0.75, up=end.z, chip=0.01)
+
+
+def bridge(k, h, other, d=-6.3, wide=2.1, y=3.62, high=2.35):
+    """The bridge from the loft of this hall to that of the one before it, over the lane between them."""
+    here = h.at(0.0, 0, d)
+    q = other.plan(other.L, -5.6) - h.place
+    there = vec(q[0], 0, q[1])
+    way = there - here
+    long = float(np.linalg.norm(way)) + 0.2
+    # X runs over the lane, and Z out to the street.
+    f = h.g.on(d, y, 0.1, turn=90)
+    turn = float(np.degrees(np.arctan2(-(way @ f.z), way @ f.x)))
+    f = f.on(0, 0, 0, turn=turn)
+    wash = WASH[6] * 0.95
+    for z in (-wide / 2, wide / 2):
+        k.beam(f.at(-0.1, -0.14, z), f.at(long + 0.1, -0.14, z), 0.24, 0.30, OAK, chip=0.03, cut=1.2)
+        for x, back in ((0.15, 1), (long - 0.15, -1)):
+            k.strut(f.at(x, -1.35, z), f.at(x + back * 1.0, -0.26, z), 0.18, 0.22, OAK, bow=0.14, ends=(False, False))
+    for x in np.arange(0.1, long, 0.26):
+        k.plain(k.oak, f, (x - 0.125, x + 0.125), (-0.05, 0.0), (-wide / 2, wide / 2), BOARD * 0.5, spread=0.2)
+    for turn, z in ((0, wide / 2), (180, -wide / 2)):
+        w = f.on(0 if turn == 0 else long, 0, z, turn=turn)
+        k.frame_wall(w, long, high, [(long / 2, min(1.5, long - 1.2), 0.95, 1.9)], OAK * 0.9, wash, lit=1.0, shutters=0, braces=True, stud=0.8)
+    for side in (-1, 1):
+        k.slope(f.on(0, 0, 0, turn=-90), (side * (wide / 2 + 0.35), high - 0.22), (0, high + 0.95), (-0.05, long + 0.05), TILE[6], sag=0.02, thick=0.06, boards=0.3)
+    k.ridge(f.on(0, 0, 0, turn=-90), 0, high + 0.97, (0, long), sag=0.0)
+    k.solid(f, (0.05, long - 0.25), (-wide / 2 - 0.1, wide / 2 + 0.1), (-0.3, high + 0.6))
 
 
 ALL = {1: first, 2: second, 3: third, 4: fourth, 5: fifth, 6: sixth}
