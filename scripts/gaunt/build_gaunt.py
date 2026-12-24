@@ -409,7 +409,7 @@ def cart_parts(x, z):
             for j in (0.15, 0.45):
                 iron.block((x + s * (wide + 0.09), lo + j, z + k * (long - 0.05)), np.eye(3), (0.006, 0.014, 0.014), 1, IRON, 0.003)
     # Sacks of salt, heaped higher than the sides.
-    pale = np.array([0.80, 0.90, 1.12])
+    pale = np.array([0.78, 0.98, 1.45])      # linen, bleached: the canvas itself is yellow
     heap = [(-0.29, 0.10, -0.98, 1.55), (0.29, 0.10, -0.94, 1.60), (-0.29, 0.10, -0.12, 1.60), (0.29, 0.10, -0.08, 1.52), (-0.28, 0.10, 0.78, 1.54), (0.28, 0.10, 0.80, 1.62),
             (-0.02, 0.36, -0.92, 0.10), (0.05, 0.37, -0.42, -0.14), (-0.06, 0.36, 0.10, 0.12), (0.03, 0.37, 0.60, -0.08), (-0.03, 0.33, 1.02, 0.05),
             (-0.10, 0.60, -0.62, 1.35), (0.12, 0.60, 0.02, 1.80), (0.0, 0.58, 0.55, 0.35)]
@@ -461,15 +461,17 @@ def grate():
 
 def drift():
     """The salt that has run down the wall lies along its foot."""
-    z, s = np.linspace(P.ARCH_Z + 0.05, -4.65, 150), np.linspace(0, 1, 14)
+    z, s = np.linspace(P.ARCH_Z + 0.05, -4.65, 230), np.linspace(0, 1, 18)
     zz, ss = np.meshgrid(z, s, indexing="ij")
     wide = 0.75 + 0.22 * P.lumps(zz, 0 * zz, 51)
     under = np.max([np.exp(-((zz - c) / (0.9 * a))**2) for c, _, a, _, d in P.BELLIES[:5]], 0)
-    high = (0.05 + 0.13 * under) * (1 + 0.45 * P.lumps(2 * zz, ss, 52))
-    y = high * (1 - ss)**1.7 + 0.022 * P.lumps(5 * zz, 5 * wide * ss, 53) * (0.3 + ss) + 0.012 - 0.05 * ss**2
+    high = (0.03 + 0.10 * under) * (1 + 0.55 * P.lumps(2 * zz, ss, 52))
+    y = high * (1 - ss)**1.9 + 0.020 * P.lumps(6 * zz, 6 * wide * ss, 53) * (0.4 + ss) + 0.008 * P.lumps(17 * zz, 17 * wide * ss, 55) + 0.006 - 0.050 * ss**1.6
     x = P.right_x(zz) - 0.02 - wide * ss
-    tone = 0.62 + 0.10 * P.lumps(3 * zz, 3 * wide * ss, 54)
-    b["plain"].grid(np.stack([x, y, zz], -1), np.zeros((*zz.shape, 2)), UP, tone[..., None] * np.array([1.0, 0.985, 0.94]))
+    # White by the wall, trodden and dirty farther out.
+    tone = 0.56 - 0.26 * ss + 0.12 * P.lumps(3 * zz, 3 * wide * ss, 54) + 0.08 * P.lumps(11 * zz, 11 * wide * ss, 56)
+    warm = np.stack([np.ones_like(ss), 0.97 - 0.05 * ss, 0.90 - 0.14 * ss], -1)
+    b["plain"].grid(np.stack([x, y, zz], -1), np.zeros((*zz.shape, 2)), UP, np.clip(tone, 0.12, 0.7)[..., None] * warm)
 
 
 GATE_Z = -15.45
@@ -519,9 +521,9 @@ def things():
         hanging(x, z, low, long, wide, 320 + i)
     cart()
     # By the post: full sacks, a shovel and a plank against the wall, a tub.
-    sack((-156.52, 0.0, -2.65), (0.62, 0.30, 0.40), 1.95, 340, (0.46, 0.50, 0.58))
-    sack((-156.95, 0.0, -3.52), (0.42, 0.20, 0.29), 0.35, 341, (0.50, 0.54, 0.62))
-    sack((-156.50, 0.42, -2.75), (0.50, 0.22, 0.33), 1.35, 342, (0.45, 0.49, 0.56))
+    sack((-156.52, 0.0, -2.65), (0.62, 0.30, 0.40), 1.95, 340, (0.52, 0.64, 0.92))
+    sack((-156.95, 0.0, -3.52), (0.42, 0.20, 0.29), 0.35, 341, (0.56, 0.69, 0.98))
+    sack((-156.50, 0.42, -2.75), (0.50, 0.22, 0.33), 1.35, 342, (0.50, 0.62, 0.88))
     tub((-156.72, 0.0, -1.85), 0.30, 0.46, 5)
     tub((-161.00, 0.0, -7.0), 0.27, 0.42, 6)
     t = b["timber"]

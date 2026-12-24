@@ -223,6 +223,9 @@ def salt():
     source = np.maximum(source, step(low + 0.50 * s.clouds(0.6, 0.2, 0.07), 0.18, 1.05))
     run = s.noise(0.15, 5.0) * 0.55 + s.noise(0.05, 3.0) * 0.5 + s.noise(0.02, 1.2) * 0.35
     fade = 0.006 * np.exp(-4.2 * np.clip(run, -0.6, 1.0)) + 0.0003
+    # A few thin runs start high on the bellies.
+    spots = step(s.noise(0.09), 0.62, 0.8) * step(D, 0.15, 0.4) * step(s.noise(0.7), 0.0, 0.4)
+    source = np.maximum(source, 0.75 * spots)
     wet = np.empty_like(source)
     level = np.zeros(s.w, F)
     for j in range(s.h):
