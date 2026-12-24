@@ -18,6 +18,8 @@ const FEET_M: f32 = 0.902;
 /// Higher than any street of the city, so that f32 is no finer here than there.
 const BASE_M: f64 = 60.0;
 
+/// An end with nothing beside it.
+const CUT: End = End::On(0.0);
 /// Where the bent wall starts.
 const BENT: [f64; 2] = [-230.0, -175.0];
 
@@ -26,27 +28,75 @@ fn at_bent([x, z]: Xz) -> DVec2 {
     DVec2::from_array(BENT) + DVec2::new(x, z)
 }
 
+/// A wall that stands by itself, in no town, and the straight parts of it that have a
+/// rail. No jump from the lower street may reach the stone there.
+struct Alone {
+    wall: TerraceWall,
+    open: Vec<usize>,
+}
+
+impl Alone {
+    /// The stone on the ground as it is with the wall in it.
+    fn raise(&self, ground: Ground) -> Stone {
+        let legs = self.wall.legs();
+        let mut pieces: Vec<Piece> = Vec::new();
+        for (i, leg) in legs.iter().enumerate() {
+            let open = self.open.contains(&i);
+            let edge = if open { Edge::Rail } else { Edge::Stone };
+            let spans = divide(i, leg, &[]).into_iter();
+            pieces.extend(spans.map(|span| Piece::new(i, leg, span, edge, PARAPET_M, [ground; 2])));
+            if open {
+                clear_of_jumps(leg, ground);
+            }
+        }
+        let mut stone = Stone::default();
+        even(&mut pieces, &legs);
+        self.wall.build(&mut stone, &legs, &pieces, [false; 2]);
+        for &(leg, along) in &self.wall.buttresses {
+            stone.buttress(&legs[leg], along, BUTTRESS_M, ground);
+        }
+        stone
+    }
+}
+
+/// The low stone below a rail is out of reach from the lower street.
+fn clear_of_jumps(leg: &Leg, ground: Ground) {
+    for share in samples(leg.length(), [0.0, 1.0]) {
+        let [low, up] = [-1.0, 1.0].map(|side| {
+            let beside = leg.beside(share, side, ground);
+            beside.into_iter().fold(f32::MIN, f32::max)
+        });
+        assert!(
+            up + PLINTH_M - low >= PARAPET_M,
+            "a jump from {low} gets up on the open part at {:?}",
+            leg.at(share, 0.0)
+        );
+    }
+}
+
 /// Three parts with one turn each way, the first along an axis and the others
 /// not, from a house that does not stand square to it.
-fn bent() -> TerraceWall {
+fn bent() -> Alone {
     let at = |place: Xz| at_bent(place).to_array();
-    TerraceWall {
+    let wall = TerraceWall {
         line: [[0.3, 0.0], [9.0, 0.0], [13.0, 6.0], [21.0, 4.0]]
             .map(at)
             .to_vec(),
-        ends: [End::House([at([0.5, -5.0]), at([-0.5, 5.0])]), End::Open],
+        ends: [End::House([at([0.5, -5.0]), at([-0.5, 5.0])]), CUT],
         buttresses: vec![(0, 4.0), (1, 3.6)],
+    };
+    Alone {
+        wall,
         open: Vec::new(),
     }
 }
 
 /// The same with a rail on its oblique middle part.
-fn bent_open() -> TerraceWall {
-    TerraceWall {
-        buttresses: Vec::new(),
-        open: vec![1],
-        ..bent()
-    }
+fn bent_open() -> Alone {
+    let mut alone = bent();
+    alone.wall.buttresses.clear();
+    alone.open.push(1);
+    alone
 }
 
 /// The rail of an open part, and not the stone under it.
@@ -132,10 +182,10 @@ fn face_at(mesh: &MeshData, p: DVec2, away: DVec2) -> Option<[f32; 2]> {
 /// Every 5 cm along a wall and at its corners: is the parapet high enough, is the
 /// solid as high as what is drawn, and does the stone go down into the ground on
 /// both sides?
-fn faults(wall: &TerraceWall, stone: &Stone, ground: Ground) -> Vec<String> {
+fn faults(alone: &Alone, stone: &Stone, ground: Ground) -> Vec<String> {
     let mut list = Vec::new();
     let mut seen = 0;
-    let legs = wall.legs();
+    let legs = alone.wall.legs();
     for (number, leg) in legs.iter().enumerate() {
         let length = leg.length();
         // The faces at a corner end within this.
@@ -144,8 +194,8 @@ fn faults(wall: &TerraceWall, stone: &Stone, ground: Ground) -> Vec<String> {
             .map(|k| (0.35 + 0.05 * k as f64) / length)
             .collect();
         // A post hides the corner between stone and rail.
-        let open = wall.open.contains(&number);
-        let alike = |other: usize| wall.open.contains(&other) == open;
+        let open = alone.open.contains(&number);
+        let alike = |other: usize| alone.open.contains(&other) == open;
         if number > 0 && alike(number - 1) {
             shares.push(0.0);
         }
@@ -236,30 +286,30 @@ fn beams(name: &str, oak: &MeshData) -> Vec<(Vec3, [f32; 2])> {
 }
 
 /// The bent wall and the ground it stands on, as stone and with a rail.
-fn all(check: &mut dyn FnMut(&str, &TerraceWall, Ground)) {
+fn all(check: &mut dyn FnMut(&str, &Alone, Ground)) {
     check("bent", &bent(), &uneven);
     check("bent open", &bent_open(), &uneven);
 }
 
 #[test]
 fn the_stone_follows_the_ground_on_both_sides() {
-    all(&mut |name, wall, ground| {
-        let stone = wall.raise(ground);
-        let list = faults(wall, &stone, ground);
+    all(&mut |name, alone, ground| {
+        let stone = alone.raise(ground);
+        let list = faults(alone, &stone, ground);
         eprintln!(
             "TERRACE_STONE {name} legs={} solids={} sides={} faults={}",
-            wall.legs().len(),
+            alone.wall.legs().len(),
             stone.solids.len(),
             sides(&stone.faces).count() + sides(&stone.copings).count(),
             list.len()
         );
         assert!(list.is_empty(), "{name} {list:#?}");
         // Made for other ground the same wall is too low, or hangs over it.
-        let sunk = wall.raise(&|at| ground(at) - 0.3);
-        let list = faults(wall, &sunk, ground);
+        let sunk = alone.raise(&|at| ground(at) - 0.3);
+        let list = faults(alone, &sunk, ground);
         assert!(list.iter().any(|fault| fault.contains("parapet")), "{name}");
-        let hung = wall.raise(&|at| ground(at) + 0.5);
-        let list = faults(wall, &hung, ground);
+        let hung = alone.raise(&|at| ground(at) + 0.5);
+        let list = faults(alone, &hung, ground);
         assert!(list.iter().any(|fault| fault.contains("stone")), "{name}");
     });
 }
@@ -279,15 +329,15 @@ fn look(name: &str, mesh: &MeshData, solids: &[Solid]) {
 
 #[test]
 fn every_side_looks_out_of_the_stone() {
-    all(&mut |name, wall, ground| {
-        let stone = wall.raise(ground);
+    all(&mut |name, alone, ground| {
+        let stone = alone.raise(ground);
         look(name, &stone.faces, &stone.solids);
         look(name, &stone.copings, &stone.solids);
         let light = |color: &[f32; 4]| color[..3] == FIELDSTONE;
         assert!(stone.faces.colors.iter().all(light), "{name}");
         // A rail, a post and two rods to a coping stone.
         let oak = beams(name, &stone.oak);
-        assert_eq!(oak.is_empty(), wall.open.is_empty(), "{name}");
+        assert_eq!(oak.is_empty(), alone.open.is_empty(), "{name}");
         assert_eq!(oak.len() % 4, 0, "{name}");
         for (number, (heart, [low, high])) in oak.into_iter().enumerate() {
             if number % 4 == 0 {
@@ -300,10 +350,10 @@ fn every_side_looks_out_of_the_stone() {
             assert!(low < bed && high > rail, "{name} {low}..{high} at {at}");
         }
         // Between stone and rail stands a post, higher than both.
-        let legs = wall.legs();
-        for &number in &wall.open {
+        let legs = alone.wall.legs();
+        for &number in &alone.open {
             for (end, next) in [(0, number.checked_sub(1)), (1, Some(number + 1))] {
-                if next.is_none_or(|i| i >= legs.len() || wall.open.contains(&i)) {
+                if next.is_none_or(|i| i >= legs.len() || alone.open.contains(&i)) {
                     continue;
                 }
                 let leg = legs[number];
@@ -886,20 +936,20 @@ fn scene(which: &str, change: Change) -> Scene {
     let built = |stone: Stone| stone.solids.into_iter().map(|solid| (solid, false));
     let (walls, solids): (_, Vec<(Solid, bool)>) = match which {
         "bent" => {
-            let mut wall = bent();
-            wall.buttresses.clear();
-            let solids = built(wall.raise(&plain)).collect();
-            (vec![wall], solids)
+            let mut alone = bent();
+            alone.wall.buttresses.clear();
+            let solids = built(alone.raise(&plain)).collect();
+            (vec![alone.wall], solids)
         }
         "bent from below" => {
             let step = |at: Vec2| if above_bent(at) { 2.5_f32 } else { 0.0 };
             let stone = bent().raise(&|at| plain(at) + step(at));
-            (vec![bent()], built(stone).collect())
+            (vec![bent().wall], built(stone).collect())
         }
         "bent open" => {
             let step = |at: Vec2| if above_bent(at) { 0.0_f32 } else { 2.5 };
             let stone = bent_open().raise(&|at| plain(at) - step(at));
-            (vec![bent_open()], built(stone).collect())
+            (vec![bent_open().wall], built(stone).collect())
         }
         "town" => {
             let mut walls = town::walls(&lines(), &[]);
@@ -910,13 +960,12 @@ fn scene(which: &str, change: Change) -> Scene {
             // The long one is there on both sides of the bastion.
             let part = |from: f64, to: f64, end: End| TerraceWall {
                 line: vec![[from, -170.0], [to, -170.0]],
-                ends: [end, End::Open],
+                ends: [end, CUT],
                 buttresses: Vec::new(),
-                open: Vec::new(),
             };
             let mut long = part(-240.0, -232.5, End::Post);
             long.buttresses = walls[0].buttresses.clone();
-            let short = part(-227.5, -224.5, End::Open);
+            let short = part(-227.5, -224.5, CUT);
             walls[0] = long;
             walls.insert(1, short);
             (walls, solids)
@@ -1059,7 +1108,7 @@ fn stretches(scene: &Scene) -> Vec<Stretch> {
                 // corner it would slip round it.
                 let end = |end: End| match end {
                     End::House(_) => INTO_M + 0.6,
-                    End::Post | End::On(_) | End::Open => 0.4,
+                    End::Post | End::On(_) => 0.4,
                 };
                 let turn = |a: &Leg, b: &Leg| {
                     let inner = a.way().perp_dot(b.way()) * side > 0.0;
@@ -1325,7 +1374,7 @@ fn no_jump_along_a_falling_street_gets_over() {
         }
         (over, highest)
     };
-    let off = bent().legs()[1].way().perp() * (RAIL[0] + RAIL[1]) * 0.5;
+    let off = bent().wall.legs()[1].way().perp() * (RAIL[0] + RAIL[1]) * 0.5;
     let off = off.as_vec2();
     let aside = |solid: Solid| {
         let (outline, y) = solid;
