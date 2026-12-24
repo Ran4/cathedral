@@ -1,5 +1,5 @@
-Status: Koden och proven är skrivna 2026-12-24 på `vertical/t10-sluice` (`src/city/sluice.rs`). Inte byggda och inte
-sedda i spelet.
+Status: 2026-12-24 · Finns i develop (`cff0df0`), sedd i spelet i båda städerna och godkänd. Kvar på `vertical/t10-sluice`:
+en bakvägg i lyftspåren, ljusare sten, en lykta som följer klockan och hällarna i sanden.
 
 # M4A · När den långa gatan tar slut
 

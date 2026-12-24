@@ -37,10 +37,10 @@ utfall åt. Ingen bestämd höjd eller teknik är vald.
 
 ## Var arbetet ligger
 
-2026-12-24: bygge 30 (`65a2793`) finns i develop, och därmed är provkoden borta. Berättelsen är spelad från början till
+2026-12-24: bygge 35 (`cff0df0`) finns i develop, med slusshuset (M4A) och församlingen i katedralen. Berättelsen är spelad från början till
 slut i den klättrande staden och godkänd. Nät och tabeller är frysta från och med 29, så stadens egna sparningar
 ska hålla framöver. Med 1 000 extra invånare är den 1 % långsammare än den platta.
-När kvällen och natten hade fått ljus blev den förval (`vertical/t6c-forval`). Grenarna heter `vertical/*` och arbetskopiorna ligger i
+När kvällen och natten hade fått ljus blev den förval (`7e3c956`). Grenarna heter `vertical/*` och arbetskopiorna ligger i
 `~/tmp/cathedralbevy/vertikalitet`. Körläget, besluten och varje överlämning mellan sessionerna finns i
 `~/tmp/cathedralbevy/underlag/state/opus-orkester` (börja med `ORKESTRATOR.md`).
 
