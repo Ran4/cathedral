@@ -10,7 +10,7 @@ mod cell;
 mod chapel;
 mod courses;
 mod lane;
-mod stone;
+pub(super) mod stone;
 #[cfg(test)]
 mod tests;
 
