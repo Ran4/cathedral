@@ -35,6 +35,15 @@ vidare till hela staden med framkomliga, läsbara gator, invånare
 och fungerande äldre sparningar. Skilj mål, kandidater och godkänt
 utfall åt. Ingen bestämd höjd eller teknik är vald.
 
+## Var arbetet ligger
+
+2026-12-23: bygge 28 och katedralens utsida finns i develop. Bygge 29 slås ihop på grenen
+`vertical/t0-integration`: gångnätet bakat en sista gång, folk som står i varandra, murkrön och räcken.
+Efter 29 är nät och tabeller frysta. Sedan städas provkoden bort (bygge 30), och därefter blir den
+klättrande staden förval. Grenarna heter `vertical/*` och arbetskopiorna ligger i
+`~/tmp/cathedralbevy/vertikalitet`. Körläget, besluten och varje överlämning mellan sessionerna finns i
+`~/tmp/cathedralbevy/underlag/state/opus-orkester` (börja med `ORKESTRATOR.md`).
+
 ## Vad det blev: staden som klättrar
 
 Starta den med `CATHEDRAL_CITY=terraces`, eller `city: "terraces"` i `config.ron`.

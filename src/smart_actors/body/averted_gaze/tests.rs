@@ -17,6 +17,17 @@ use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
 use cathedral_sim as sim;
 use std::{path::Path, sync::OnceLock, time::Duration};
 
+/// Everybody else goes to a place of their own at the Lanthorn. The places of these eight
+/// are reckoned from its street node, so the sim has to send them there.
+#[test]
+fn the_sim_knows_the_same_eight_visitors() {
+    let mut drawn: Vec<&str> = PAIRS.iter().flatten().map(|(id, ..)| *id).collect();
+    let mut sent = sim::round::standing::LANTHORN_VISITORS.to_vec();
+    drawn.sort_unstable();
+    sent.sort_unstable();
+    assert_eq!(drawn, sent);
+}
+
 fn stand(x: f32, z: f32, degrees: f32) -> Transform {
     Transform::from_xyz(x, 0.91, z).with_rotation(Quat::from_rotation_y(degrees.to_radians()))
 }

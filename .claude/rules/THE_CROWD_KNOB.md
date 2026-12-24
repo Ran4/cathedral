@@ -26,7 +26,7 @@ a promise that 20,000 people fit. Exhausting safe capacity leaves excess
 actors unspawned. The current bake places all 1,000/2,000 requests and about
 9,000 of a 20,000 request after accounting for the authored starting bodies.
 That and the measurements below are for the level city. The city that climbs
-has a bake of its own in `terraces/navigation.json`, with 7,274 places against
+has a bake of its own in `terraces/navigation.json`, with 7,281 places against
 9,154: it has more streets, where nobody may stand in the way, and nobody
 chooses to stand on a steep one. All of 1,000 or 2,000 requests fit there too,
 by count.

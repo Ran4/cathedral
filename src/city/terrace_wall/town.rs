@@ -18,8 +18,9 @@ mod tests;
 const FALL_M: f32 = 1.0;
 /// So far out over the lower street the view has to go for a rail.
 const VIEW_M: usize = 6;
-/// Ground so much higher than the upper street shuts it.
-const SHUT_M: f32 = 0.6;
+/// Ground so much higher than the upper street shuts it, and so does the parapet of another
+/// wall whose top is the second over it.
+const SHUT_M: [f32; 2] = [0.6, 1.0];
 
 /// A kerb between two parapets, a parapet and a rail are no shorter than this.
 const LEAST_KERB_M: f64 = 1.8;
@@ -29,8 +30,11 @@ const LEAST_RAIL_M: f64 = 3.3;
 /// On a street that falls more than 4 % along the wall a jump gets higher over it.
 /// The highest parapet is enough for 15 % at a walk and for 11 % at a run.
 const RUN_M: [f32; 2] = [1.12, 4.2];
-/// The height changes so much from stone to stone at most.
-const CHANGE_M: f32 = 0.1;
+/// The height changes so much from stone to stone at most, and that of the low stone.
+const CHANGE_M: [f32; 2] = [0.1, 0.05];
+/// Where the street below is not deep enough, the low stone of a rail is as much higher as
+/// it takes to be out of reach of a jump from there. It goes no higher than this.
+const LOW_M: f32 = 0.45;
 /// Lower than this under both its ends a short piece of a parapet is a notch.
 const NOTCH_M: f32 = 0.05;
 /// The fall of a street is taken over so far to both sides.
@@ -162,7 +166,7 @@ impl<'a> Town<'a> {
     fn view(&self, from: DVec2, out: DVec2, upper: f32, most: usize) -> usize {
         let shut = (1..=most).find(|&metres| {
             let p = from + out * metres as f64;
-            self.built(p) || (self.ground)(p.as_vec2()) > upper + SHUT_M
+            self.built(p) || (self.ground)(p.as_vec2()) > upper + SHUT_M[0]
         });
         shut.map_or(most, |metres| metres - 1)
     }
@@ -336,9 +340,12 @@ struct Place {
     step: f32,
     /// The highest ground beside it, at both ends.
     ground: [f32; 2],
-    /// Does a rail do, and has it a view?
+    /// Does a rail do? And has it a view too?
+    fits: bool,
     open: bool,
     height: f32,
+    /// The low stone of the rail.
+    low: f32,
     /// Its top is no lower than this, for whoever stands on the kerb of another wall.
     over: f32,
     edge: Edge,
@@ -391,14 +398,17 @@ impl Place {
             (up[1] - low[1]).abs()
         });
         let step_up = steps.fold(0.0, f32::max);
-        // From high steps beside it a jump from a stand gets up on the low stone of a rail.
-        // One down the stair still can, and that only leads to where the stair goes.
-        let climbed = at.iter().any(|&share| {
-            let low = sides(share)[1][1] + PLINTH_M;
+        // No jump may get up on the low stone of a rail, be it from the lower street or from
+        // the steps of a stair there. One down the stair still can, and that only leads to
+        // where the stair goes.
+        let lows = at.iter().map(|&share| {
+            let [low, up] = sides(share);
             let treads = CLIMB_M.map(|out| town.stone(leg.at(share, -HALF_M - out)));
-            let highest = treads.into_iter().flatten().reduce(f32::max);
-            highest.is_some_and(|tread| low - tread < PARAPET_M)
+            let below = treads.into_iter().flatten().fold(low[1], f32::max);
+            PARAPET_M - (up[1] - below)
         });
+        let low = lows.fold(PLINTH_M, f32::max);
+        let fits = low <= LOW_M && !stepped(&highest);
         Self {
             leg: number,
             span,
@@ -406,8 +416,10 @@ impl Place {
             fall: [least, most],
             step: step_up,
             ground: [highest[0], highest[highest.len() - 1]],
-            open: least + PLINTH_M >= PARAPET_M && view == VIEW_M && !stepped(&highest) && !climbed,
+            fits,
+            open: fits && view == VIEW_M,
             height: (RUN_M[0] + RUN_M[1] * slope).clamp(PARAPET_M, HIGHEST_M),
+            low,
             over: f32::MIN,
             edge: if most < FALL_M {
                 Edge::Kerb
@@ -465,28 +477,86 @@ fn choose(places: &mut [Place]) {
     }
 }
 
-/// A rail where it is long enough.
+/// A rail where it is long enough, and on what is left between two of them if that is
+/// short.
 fn rails(places: &mut [Place]) {
     let open = |place: &Place| place.edge != Edge::Kerb && place.open;
+    let rail = |place: &mut Place| place.edge = Edge::Rail;
     for ([from, to], open) in runs(places, open) {
         if open && length(&places[from..to]) >= LEAST_RAIL_M {
-            places[from..to]
-                .iter_mut()
-                .for_each(|place| place.edge = Edge::Rail);
+            places[from..to].iter_mut().for_each(rail);
+        }
+    }
+    let count = places.len();
+    for ([from, to], stone) in runs(places, |place| place.edge == Edge::Stone) {
+        let between = from > 0 && to < count && {
+            let beside = [&places[from - 1], &places[to]];
+            beside.into_iter().all(|place| place.edge == Edge::Rail)
+        };
+        let part = &mut places[from..to];
+        let fit = part
+            .iter()
+            .all(|place| place.fits && place.over == f32::MIN);
+        if stone && between && fit && length(part) < NARROW_M {
+            part.iter_mut().for_each(rail);
         }
     }
 }
 
-/// Let the height of a parapet change little by little. A stone over a step of the ground
-/// is level and high over the lower side of it already.
+/// Behind the stone parapet of another wall, as high as its own, a rail has no view.
+fn hide(plans: &mut [Vec<Place>], legs: &[Vec<Leg>]) {
+    let ends = |wall: usize, place: &Place| {
+        let leg = &legs[wall][place.leg];
+        place.span.map(|share| leg.at(share, 0.0))
+    };
+    let mut stones = Vec::new();
+    for (wall, places) in plans.iter().enumerate() {
+        let open = |place: &Place| place.edge != Edge::Kerb && place.open;
+        for ([from, to], open) in runs(places, open) {
+            let part = &places[from..to];
+            // One sees through a rail.
+            if open && length(part) >= LEAST_RAIL_M {
+                continue;
+            }
+            let high = part.iter().filter(|place| place.edge != Edge::Kerb);
+            stones.extend(high.map(|place| {
+                let top = place.ground[0].max(place.ground[1]) + PARAPET_M;
+                (wall, ends(wall, place), top)
+            }));
+        }
+    }
+    for (wall, places) in plans.iter_mut().enumerate() {
+        for place in places.iter_mut().filter(|place| place.open) {
+            let leg = &legs[wall][place.leg];
+            let from = leg.at((place.span[0] + place.span[1]) * 0.5, 0.0);
+            let sight = [from, from - leg.way().perp() * VIEW_M as f64];
+            let least = place.ground[0].max(place.ground[1]) + SHUT_M[1];
+            let shut = stones.iter().any(|&(other, stone, top)| {
+                let far = 2.0 * VIEW_M as f64;
+                top > least
+                    && other != wall
+                    && stone[0].distance_squared(from) < far * far
+                    && cross(sight, stone)
+            });
+            place.open = !shut;
+        }
+    }
+}
+
+/// Let the height of a parapet change little by little, and that of the low stone. A stone
+/// over a step of the ground is level and high over the lower side of it already.
 fn ease(places: &mut [Place]) {
     let last = places.len() - 1;
     let mut follow = |i: usize, before: usize| {
-        let parapet = |place: &Place| place.edge != Edge::Kerb;
+        let edges = [i, before].map(|i| places[i].edge);
         let [a, b] = places[i].ground;
-        if parapet(&places[i]) && parapet(&places[before]) && (b - a).abs() <= JUMP_M {
-            let least = places[before].height - CHANGE_M;
+        if !edges.contains(&Edge::Kerb) && (b - a).abs() <= JUMP_M {
+            let least = places[before].height - CHANGE_M[0];
             places[i].height = places[i].height.max(least);
+        }
+        if edges == [Edge::Rail; 2] {
+            let least = places[before].low - CHANGE_M[1];
+            places[i].low = places[i].low.max(least);
         }
     };
     (1..=last).for_each(|i| follow(i, i - 1));
@@ -600,14 +670,25 @@ fn plan(walls: &[TerraceWall], number: usize, legs: &[Leg], town: &Town) -> Vec<
     places
 }
 
-/// The highest top of the other walls that come so near a place.
-fn beside(pieces: &[Vec<Piece>], legs: &[Vec<Leg>], number: usize, at: DVec2, reach: f64) -> f32 {
+/// The highest top of the other walls that come so near a place. `from` is the way back
+/// along the wall that ends there. From its lower side a wall with a rail has only the low
+/// stone to end at.
+fn beside(
+    pieces: &[Vec<Piece>],
+    legs: &[Vec<Leg>],
+    number: usize,
+    [at, from]: [DVec2; 2],
+    reach: f64,
+) -> f32 {
     let mut highest = f32::MIN;
     for (other, (pieces, legs)) in pieces.iter().zip(legs).enumerate() {
         for piece in pieces.iter().filter(|_| other != number) {
-            let [a, b] = piece.span.map(|share| legs[piece.leg].at(share, 0.0));
+            let leg = &legs[piece.leg];
+            let [a, b] = piece.span.map(|share| leg.at(share, 0.0));
             if away(at, a, b) < reach {
-                highest = highest.max(piece.top[0]).max(piece.top[1]);
+                let below = from.dot(leg.way().perp()) < 0.0;
+                let [y, z] = if below { piece.coping } else { piece.top };
+                highest = highest.max(y).max(z);
             }
         }
     }
@@ -625,7 +706,7 @@ fn notches(pieces: &mut [Vec<Piece>], legs: &[Vec<Leg>]) {
             let from = to;
             to += run.len();
             let long: f64 = run.iter().map(|piece| piece.length(&legs[number])).sum();
-            if run[0].edge == Edge::Kerb || long >= PIER_M {
+            if run[0].edge == Edge::Kerb || long >= NARROW_M {
                 continue;
             }
             let next = [from.checked_sub(1), Some(to)].map(|i| own.get(i?));
@@ -636,7 +717,8 @@ fn notches(pieces: &mut [Vec<Piece>], legs: &[Vec<Leg>]) {
                 None => {
                     let leg = &legs[number][ends[end].leg];
                     let at = leg.at(ends[end].span[end], 0.0);
-                    beside(pieces, legs, number, at, HALF_M + INTO_M)
+                    let from = if end == 0 { leg.way() } else { -leg.way() };
+                    beside(pieces, legs, number, [at, from], HALF_M + INTO_M)
                 }
             });
             let level = stands[0].min(stands[1]);
@@ -647,8 +729,7 @@ fn notches(pieces: &mut [Vec<Piece>], legs: &[Vec<Leg>]) {
         }
         for (run, level) in found {
             for piece in &mut pieces[number][run] {
-                piece.edge = Edge::Stone;
-                piece.top = [level; 2];
+                piece.raise(level);
                 piece.course = false;
             }
         }
@@ -656,7 +737,7 @@ fn notches(pieces: &mut [Vec<Piece>], legs: &[Vec<Leg>]) {
 }
 
 /// Would the end of a parapet be in the air? It is neither at a house nor at anything
-/// nearly as high.
+/// nearly as high. Where stone ends in the face of a lower wall, that is no fault.
 fn free(
     walls: &[TerraceWall],
     pieces: &[Vec<Piece>],
@@ -664,19 +745,20 @@ fn free(
     [number, end]: [usize; 2],
     town: &Town,
 ) -> bool {
+    let own = &pieces[number];
+    let piece = &own[if end == 0 { 0 } else { own.len() - 1 }];
     match walls[number].ends[end] {
         End::Post => true,
-        End::House(_) | End::Open => false,
-        End::On(_) => {
-            let own = &pieces[number];
-            let piece = &own[if end == 0 { 0 } else { own.len() - 1 }];
+        End::Open => false,
+        End::House(_) if piece.edge != Edge::Rail => false,
+        End::House(_) | End::On(_) => {
             let leg = &legs[number][piece.leg];
             let at = leg.at(piece.span[end], 0.0);
-            let out = if end == 0 { -leg.way() } else { leg.way() };
-            // This end goes on past the middle of the other wall, and that one may only
+            let from = if end == 0 { leg.way() } else { -leg.way() };
+            // This end can go on past the middle of the other wall, and that one may only
             // begin at the side of this.
-            !town.built(at + out * INTO_M)
-                && beside(pieces, legs, number, at, 2.0 * HALF_M) < piece.top[end] - JUMP_M
+            !town.built(at - from * INTO_M)
+                && beside(pieces, legs, number, [at, from], 2.0 * HALF_M) < piece.top[end] - JUMP_M
         }
     }
 }
@@ -689,6 +771,7 @@ fn measure(walls: &[TerraceWall], legs: &[Vec<Leg>], town: &Town) -> Vec<(Vec<Pi
     let count = walls.len();
     let mut plans = Threads.each(count, |number| plan(walls, number, &legs[number], town));
     over_kerbs(&mut plans, legs);
+    hide(&mut plans, legs);
     for places in &mut plans {
         rails(places);
         ease(places);
@@ -704,9 +787,14 @@ fn measure(walls: &[TerraceWall], legs: &[Vec<Leg>], town: &Town) -> Vec<(Vec<Pi
             let street = |at: Vec2| town.street(at);
             let grounds: [Ground; 2] = [town.ground, &street];
             let mut piece = Piece::new(place.leg, leg, place.span, place.edge, height, grounds);
-            let lifted = place.over > piece.top[0].min(piece.top[1]);
-            piece.top = piece.top.map(|y| y.max(place.over));
-            piece.course = !kerb && !lifted && place.fall[0] >= GREAT_M;
+            if place.edge == Edge::Rail {
+                piece.coping = piece.street.map(|y| y + place.low);
+            }
+            piece.course = !kerb && place.fall[0] >= GREAT_M;
+            if place.over > piece.top[0].min(piece.top[1]) {
+                piece.raise(place.over);
+                piece.course = false;
+            }
             piece
         };
         let pieces: Vec<Piece> = places.iter().map(piece).collect();
@@ -750,7 +838,7 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
             let [inside, room] = BY_POST_M;
             let near = inside..(size[0] + POST_M) * 0.5 + room;
             let mut posts = stone.posts[others..].iter();
-            if !posts.any(|post| near.contains(&post.distance(middle))) {
+            if !posts.any(|(post, _)| near.contains(&post.distance(middle))) {
                 stone.buttress(leg, along, size, town.ground);
                 wall.buttresses.push((part, along));
             }
