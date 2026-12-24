@@ -554,7 +554,8 @@ pub(crate) struct GroundExtension {
     /// and how much dirt there is.
     #[uniform(100)]
     now: Vec4,
-    #[texture(101)]
+    /// What the place is, and as a second layer the traffic on it.
+    #[texture(101, dimension = "2d_array")]
     #[sampler(102)]
     streets: Handle<Image>,
     #[texture(103, dimension = "2d_array")]
@@ -740,7 +741,7 @@ impl Sources {
                     ..paving(
                         &city.dry_cut,
                         Laid::Cut,
-                        [0.470, 0.450, 0.410],
+                        [0.540, 0.520, 0.480],
                         WetResponse::GROUND,
                     )
                 },
