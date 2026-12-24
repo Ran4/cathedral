@@ -478,10 +478,12 @@ fn two_pavings_never_share_their_ground() {
     eprintln!("M2_LAYERS points before={before:?} after={after:?} sand beside a kerb={sandy:?}");
     assert_eq!(after, [0; 4]);
     assert!(sandy[0] > 20_000 && sandy[1] == 0, "{sandy:?}");
-    // Every paved place is still paved.
+    let boards = frames(span);
+    assert_eq!(shared(&banks, &boards) + shared(&cut, &boards), 0);
+    // Every paved place is still paved, or has a cellar hatch.
     let left = |a: &MeshData, b: &MeshData| &within(a, -0.001) | &within(b, -0.001);
     assert_eq!(sites.difference(&left(&squares, &yards)).count(), 0);
-    let streets = &left(&cobbles, &cut) | &within(&banks, -0.001);
+    let streets = &left(&cobbles, &cut) | &left(&banks, &boards);
     assert_eq!(roads.difference(&streets).count(), 0);
 
     // Below the River Cartway, round the end of the Cut and on Maren's Green.

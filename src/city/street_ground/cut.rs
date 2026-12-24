@@ -113,6 +113,11 @@ fn frame(bank: CutBank, z: f32) -> [Vec2; 2] {
     [at - HATCH_HALF_M, at + HATCH_HALF_M]
 }
 
+/// The places of all the hatches. No flag and no other stone lies there.
+pub(in crate::city) fn hatches() -> impl Iterator<Item = [Vec2; 2]> {
+    furniture(CutProp::CellarHatch).map(|(bank, z)| frame(bank, z))
+}
+
 struct Place<'a> {
     ground: &'a StreetGround,
     street: &'a dyn Fn(Vec2) -> f32,
@@ -291,10 +296,7 @@ impl Place<'_> {
     /// they end at a terrace wall.
     fn flags(&self, stone: &mut CutStone, [x0, z0, x1, z1]: [f32; 4]) {
         let west = |x: f32| x < CUT_CENTRE_X;
-        let frames: Vec<[Vec2; 2]> = furniture(CutProp::CellarHatch)
-            .map(|(bank, z)| frame(bank, z))
-            .filter(|[lo, _]| west(lo.x) == west(x0))
-            .collect();
+        let frames: Vec<[Vec2; 2]> = hatches().filter(|[lo, _]| west(lo.x) == west(x0)).collect();
         let cut = |from: f32, to: f32, mut stops: Vec<f32>| {
             stops.retain(|at| from + 0.01 < *at && *at < to - 0.01);
             stops.extend([from, to]);

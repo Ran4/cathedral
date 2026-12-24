@@ -12,7 +12,7 @@ use crate::city::{
     MeshData,
     foundations::{Place, ROAD, terraced_street},
     plan,
-    street_ground::StreetGround,
+    street_ground::{StreetGround, hatches},
     wall_ground::stand::River,
 };
 use bevy::{math::DVec3, prelude::*};
@@ -383,10 +383,22 @@ fn leave_out(paving: &mut MeshData, places: &[Outline], uv_span: f32) -> f64 {
     trim(paving, &gone, uv_span)
 }
 
+/// The places of the cellar hatches on the banks of the Cut. The bank bends below their
+/// flat boards, and its stone could come up through them.
+fn frames(uv_span: f32) -> MeshData {
+    let mut frames = MeshData::default();
+    for [lo, hi] in hatches() {
+        let ring = [lo, Vec2::new(hi.x, lo.y), hi, Vec2::new(lo.x, hi.y)];
+        let ring = ring.map(|p| p.to_array());
+        city::add_polygon_surface(&mut frames, &ring, 0., uv_span);
+    }
+    frames
+}
+
 /// The streets that cross the Cut run on their cobbles as far as its kerbs, and
 /// the dry bed goes on between them. It ends with the Cut itself, and a street
-/// round its end is whole. Today's city draws both ribbons through each other at
-/// one height.
+/// round its end is whole. The level city has the Cut over the streets, see
+/// [`level_roads`].
 ///
 /// Returns the stone of the banks where a kerb is laid, from there to the houses. The flags
 /// cover it, but they end in steps beside a street that comes in aslant, and sand lay
@@ -436,6 +448,7 @@ pub(super) fn part_roads(cobbles: &mut MeshData, cut: &mut MeshData, uv_span: f3
     }
     trim(&mut banks, cobbles, uv_span);
     let dry = trim(cut, cobbles, uv_span) + trim(cut, &banks, uv_span);
+    trim(&mut banks, &frames(uv_span), uv_span);
     if cfg!(test) {
         eprintln!("M2_LAYERS cobbles={street:.1} cut={dry:.1} m2");
     }
