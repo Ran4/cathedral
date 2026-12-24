@@ -1,7 +1,43 @@
 # Jämnare bildrutor: simuleringens tick och hacket i den klättrande staden
 
-Status: inte påbörjad. Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`, när figurernas
-nya kroppar mättes. Allt nedan gäller spelet både med och utan dem.
+Status: pågår. Punkt 1 till 3 är skrivna 2026-12-24 men inte provade i spelet. Att rättningen av hacket ger
+samma stad är visat i cathedral-headless. **Att det var köpen som var hacket i mätningen är inte visat:** en
+förutsägelse om det höll inte, och natten till 2026-12-25 avgör. Hittad samma dag i integrs fartmätning
+`measure-1d-f2-36e`, när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
+
+## Hackets orsak
+
+**Varje matköp kopierade hela världen två gånger**, med alla 1 500 personer och allt de bär, vet och minns.
+Ett köp ska gå igenom helt eller inte alls, och därför gjordes det på en kopia som sedan bytte plats med
+världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En kund betjänas på 4,0 s.
+
+* **Läst i loggarna:** hacken börjar klockan 12:08 i spelet och kommer sedan oftast med 4,0 s mellanrum i alla
+  fyra varven. I 26 av de 27 hacken skickas också en ny ögonblicksbild av staden, som efter ett köp.
+* **Räknat i cathedral-headless** (100 s, 1 000 extra invånare, Bellday): nio köp i den klättrande staden, det
+  första 12:14, oftast med 4,05 s mellanrum. De nio stegen är de enda med kopior av världen, två i varje, och de
+  tyngsta av 2 002: 244 000 minnestilldelningar mot som mest 42 000 i något annat. Efter rättningen är det noll
+  kopior och 28 000 tilldelningar, som i varje steg med en ögonblicksbild, och hela staden är densamma.
+* **Prövat, men inte visat:** att just köpen är hacken i mätningen. Den körningen var på dag 0, mätningen på
+  dag 2 med ärendet i sten. En körning med rätt dag skulle ge köp inom en halv sekund från hacken i ett av
+  varven. Det gjorde den inte:
+
+  | Förutsagt | 44,7 | 51,0 | 55,0 | 59,0 | 63,0 | 67,0 | 71,1 |
+  |---|---|---|---|---|---|---|---|
+  | Köp | 43,75 | 49,95 | inget | 58,45 | 62,50 | 66,55 | 70,60 |
+
+  Två saker sågs först efteråt och räknas därför inte som bevis. Tiderna var omräknade en sekund fel, för staden
+  står still tills startbilden har tonat bort (`FADE_SECONDS` i `src/opening.rs`). Med det rättat ligger alla sex
+  köpen inom 0,4 s från de sex hacken i ett annat av varven, `nya-med-2`, som inte heller har något vid 55.
+* **Avgörs i natt, i spelet,** med samma manus före (`ba834f0`) och efter (`4c17b33`). Visat om hacken på över
+  25 ms finns i den klättrande staden före och är borta efter. Finns de kvar är orsaken en annan.
+* **Läst i koden:** samma kopia gjordes vid varuköp, färdigt arbete, hushållens avräkning, vagnarnas last och
+  avtalens betalning, och vid lagerpåfyllningen klockan 5 en gång per stånd i samma bildruta.
+* **Den platta staden är inte fri från det.** Under samma 100 s såldes ingenting där, varken på dag 0 eller dag 2,
+  och då finns inga kopior. Men koden är densamma, så varje köp där borde ge samma hack.
+* **Uteslutet:** gissningen om misslyckade vägsökningar. Hundarna, som vilar just 4 s efter en, är räknade mot
+  de riktiga näten: de söker högst 1 100 rutor åt gången de första 90 sekunderna.
+
+Nu läggs bara det som de inblandade bär undan, och läggs tillbaka om köpet faller (`World::all_or_nothing`).
 
 ## Vad som händer
 
@@ -39,15 +75,13 @@ klockslaget lika gärna som på platsen. I den platta staden finns det inte alls
 
 ## Förslag till ordning
 
-1. **Hacket först.** Det är det enda här som säkert tappar bildrutor vid 60 Hz. Sök efter något som kommer
-   tillbaka efter 4 till 6 s och är dyrt bara i den klättrande staden. En gissning att börja med är någon som
-   om och om igen söker en väg som inte finns, för en sådan sökning går igenom hela gångnätet, och
-   `LADDER_DECISION_MAX_SECONDS` är 6. Det är inte prövat.
-2. **Ta tid på delarna av en tick:** rörelsen (`tick_movement`), rundan (`round::tick`), lagen, ryktena och
-   scenen. I dag finns bara summan. Dela också upp steget "between frames" i `src/perf/stages.rs` i väntan på
-   renderartråden och själva överlämningen. Utan det går det inte att säga vilken tråd som bromsar.
-3. **Låt inte rörelsen och rundan hamna i samma bildruta.** Båda går 20 gånger i sekunden men på var sin klocka
-   (`movement_now` och `next_round_tick_at`), så ibland sammanfaller de och ibland inte.
+1. **Hacket.** Skrivet, se ovan.
+2. **Tid på delarna av en tick.** Skrivet. Med `CATHEDRAL_PERF` har varje del en egen prob (`pump: movement`,
+   `law`, `rumours`, `round`, `turns`, `publishing`, `hand-over`), och `perf_frames.jsonl` har dem för varje
+   bildruta. Tiden mellan två bildrutor delas i väntan på renderartråden, överlämningen och resten.
+3. **Rörelsen och rundan i var sin bildruta.** Skrivet. Efter ett steg väntar rundan till nästa bildruta, när
+   spelet ritar fler än 43 i sekunden. Räknat vid 116: förut 69 av 386 rundor i samma bildruta som ett steg,
+   nu ingen, och lika många rundor.
 4. **Räcker inte det:** flytta ticken från huvudtråden, eller dela rundans genomgångar av alla invånare på
    flera bildrutor. Det är ett större ingrepp. Simuleringen har ingen egen klocka, inga trådar och inga
    filer, vilket talar för det första.
@@ -57,9 +91,17 @@ klockslaget lika gärna som på platsen. I den platta staden finns det inte alls
 * Ingen bildruta på Wickmarket i den klättrande staden får mer än 12 ms från pumpen efter de första 20 s.
 * Den tyngsta sjättedelen av bildrutorna ligger högst 2 ms över medianen i den platta staden.
 * Samma simulering som förut: `cathedral-headless --fake` ger samma utskrift för samma start, eller så står det
-  i specen vad som ändrats och varför.
+  i specen vad som ändrats och varför. **Ändrat med avsikt:** i spelet kommer rundan ibland en bildruta senare
+  (punkt 3). `cathedral-headless` går i steg om 0,05 s och ska ge exakt samma stad.
 
 Gränserna är ett förslag från den som mätte. Sätt om dem när delarna är kända.
+
+## Så räknas det utan att ta tid
+
+`cathedral-headless --watch-clock 0.0278 --press-time 2.1,2.6,14.9 --extra-ambient 1000 --weather clear --trace-work`
+går igenom samma förmiddag som mätningens manus. Varje steg får en `[work]`-rad: kopior av världen, vägsökningar
+och vad de öppnade, och minnestilldelningar. `[work-state]` är en summa av hela staden var tionde sekund. Är de
+lika i två byggen spelar de samma stad.
 
 ## Så räknades det
 
