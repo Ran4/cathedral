@@ -187,11 +187,7 @@ impl Drips {
         });
         let sill = |opening: &FacadeOpening| {
             let half = opening.width * 0.5;
-            [
-                opening.along - half,
-                opening.along + half,
-                opening.min_y(),
-            ]
+            [opening.along - half, opening.along + half, opening.min_y()]
         };
         Self(windows.map(sill).collect())
     }
@@ -274,8 +270,14 @@ impl Before {
     ) -> Self {
         let count = |mesh: &MeshData| mesh.positions.len();
         Self {
-            walls: walls.iter().map(|(kind, mesh)| (*kind, count(mesh))).collect(),
-            roofs: roofs.iter().map(|(kind, mesh)| (*kind, count(mesh))).collect(),
+            walls: walls
+                .iter()
+                .map(|(kind, mesh)| (*kind, count(mesh)))
+                .collect(),
+            roofs: roofs
+                .iter()
+                .map(|(kind, mesh)| (*kind, count(mesh)))
+                .collect(),
             base: count(bases),
             frames: count(frames),
             framing: count(framing),
@@ -546,7 +548,12 @@ impl Sources {
                 face(&city.limestone, "Limestone buildings", Vec2::ZERO, clean),
                 // Every foot and wheel goes over the kerb of the Cut.
                 face(&city.limestone, "The Cut kerb", Vec2::ZERO, worn),
-                face(&city.limestone, "The Cut margin furniture", Vec2::ZERO, worn),
+                face(
+                    &city.limestone,
+                    "The Cut margin furniture",
+                    Vec2::ZERO,
+                    worn,
+                ),
                 face(&city.terracotta, "Clay-tiled roofs", Vec2::Y, clean),
                 face(&city.slate, "Slate roofs", Vec2::Y, clean),
                 face(&city.thatch, "Thatch roofs", Vec2::Y, clean),
@@ -685,7 +692,9 @@ fn lay(
                 ..given.clone()
             },
             extension: GroundExtension {
-                streets_at: STREETS_FROM.extend(1.0 / STREETS_M.x).extend(1.0 / STREETS_M.y),
+                streets_at: STREETS_FROM
+                    .extend(1.0 / STREETS_M.x)
+                    .extend(1.0 / STREETS_M.y),
                 now: Vec4::new(
                     paving.laid as u8 as f32,
                     0.0,
@@ -717,9 +726,8 @@ fn lay(
     for (thing, material, name) in &drawn {
         let mut thing = commands.entity(thing);
         let name = name.map_or("", Name::as_str);
-        let paving = |paving: &&Paving| {
-            paving.source == material.0 && name.starts_with(paving.only)
-        };
+        let paving =
+            |paving: &&Paving| paving.source == material.0 && name.starts_with(paving.only);
         let face = |(face, _): &&(Face, Handle<Walls>)| {
             face.source == material.0 && name.starts_with(face.name)
         };

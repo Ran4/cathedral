@@ -137,12 +137,14 @@ class Town:
         warm = 0.965 + (h >> 8) % 41 / 40 * 0.07
         old = (value * warm, value, value / warm)
         look = gator.look(house) if self.new else None
+        slate = house["use"] in ("ecclesiastical", "fortification", "civic", "guild", "bridge") or house["material"] == "limestone"
+        roof = look and ([look["stone"][1] * v for v in (1.40, 1.10, 0.80)] if slate else look["roof"])
         paint = dict(
             plaster=(*look["wash"], look["age"]) if look else (*old, 0.5),
             fieldstone=tuple(3.5 * v for v in (look["stone"] if look else old)) + (look["age"] if look else 0.5,),
             limestone=(*(look["stone"] if look else old), look["age"] if look else 0.5),
             timber=(*look["oak"], 1) if look else (*old, 1),
-            roof=(*(look["roof"] if house["material"] != "limestone" else [look["stone"][1] * v for v in (1.40, 1.10, 0.80)]), look["age"]) if look else (*old, 1))
+            roof=(*roof, look["age"]) if look else (*old, 1))
         holes = openings(house, DOORS.get(house["id"]) if base < 0.1 else None, eave)
         timbered = material in ("half_timber", "stone_timber")
         bands = None
@@ -175,7 +177,6 @@ class Town:
                 if timbered:
                     self.framing(ring, base, eave, holes, h, paint, True, True)
             self.fittings(ring, holes, look)
-        slate = house["use"] in ("ecclesiastical", "fortification", "civic", "guild", "bridge") or material == "limestone"
         self.roof(top, eave, "slate" if slate else "terracotta", "plaster" if timbered else material, paint)
 
     def bands(self, ring, eave):

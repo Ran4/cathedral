@@ -9,11 +9,12 @@ the walls. Nothing is downloaded.
 
 `street_stone.ktx2` has the three as layers, colour with the height of the surface as its
 opacity (black is the lowest). `street_relief.ktx2` has their normals, with how open the place
-is to the sky in blue, and noise for the shader as its opacity. `wall_weather.ktx2` has what `walls.wgsl` lays over every wall.
-All of them repeat both ways, over SPAN metres.
+is to the sky in blue, and noise for the shader as its opacity. `wall_weather.ktx2` has what
+`walls.wgsl` lays over every wall. All of them repeat both ways, over SPAN metres.
 """
 import argparse
 import subprocess
+from itertools import islice
 from pathlib import Path
 from struct import pack
 
@@ -303,7 +304,9 @@ def main():
         print(made.__name__, "mean", rgb.mean((0, 1)).round(), "high", np.quantile(height, [0.5, 0.95, 0.999]).round(4))
         ground.append(np.dstack([np.clip(rgb, 0, 255), np.clip(height / HIGH, 0, 1) * 255]))
         bumps.append(np.dstack([relief(height, SPAN), noise * 255]))
-    files = {"street_stone": (ground, True), "street_relief": (bumps, False), "wall_weather": ([weather()], False)}
+    # Half the size is enough for these two: six and eight millimetres to a pixel.
+    bumps, walls = [[list(islice(halves(np.asarray(layer, F)), 2))[1] for layer in layers] for layers in (bumps, [weather()])]
+    files = {"street_stone": (ground, True), "street_relief": (bumps, False), "wall_weather": (walls, False)}
     for name, (layers, colour) in files.items():
         if a.png:
             from PIL import Image
