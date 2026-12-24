@@ -98,34 +98,46 @@ fn the_portrait_is_upright_unmirrored_and_shaded_from_outside() {
     }
 }
 
-/// Under a hat everybody has the same skull, and all four hats cover it.
+/// Under a hat everybody has the same skull, and all six hats cover it, near and far.
 #[test]
-fn four_hats_cover_every_covered_head() {
-    let hats = [
-        (Headgear::Hood, 0.070),
-        (Headgear::Coif, 0.070),
-        (Headgear::Brim, 0.072),
-        (Headgear::KettleHelm, 0.072),
-    ];
-    for (gear, above) in hats {
-        let mesh = hat(gear);
-        let hat = points(&mesh, Mesh::ATTRIBUTE_POSITION);
-        // The furthest of the hat in each of 24 directions round the skull, level by level.
-        let bin = |v: &Vec3| (((v.x.atan2(v.z) / TAU + 0.5) * 24.0) as usize).min(23);
-        let top = hat.iter().map(|v| v.y).fold(f32::MIN, f32::max);
-        let mut round = vec![vec![]; 24];
-        for h in &hat {
-            round[bin(h)].push(*h);
-        }
-        for portrait in 0..FACE_COUNT {
-            for detail in [Detail::Near, Detail::Mid, Detail::Far] {
+fn six_hats_cover_every_covered_head() {
+    for hat in Hat::ALL {
+        let above = if matches!(hat, Hat::Brim | Hat::Kettle) { 0.072 } else { 0.070 };
+        for far in [false, true] {
+            let mesh = hat_mesh(hat, far);
+            let mut cloth = points(&mesh, Mesh::ATTRIBUTE_POSITION);
+            if far {
+                // Its corners lie far apart. Look at the cloth between them as well.
+                let Some(Indices::U16(corners)) = mesh.indices() else {
+                    panic!("no triangles")
+                };
+                for t in corners.chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|k| cloth[usize::from(k)]);
+                    for (i, j) in (0..=4).flat_map(|i| (0..=4 - i).map(move |j| (i, j))) {
+                        cloth.push(a + (b - a) * i as f32 / 4.0 + (c - a) * j as f32 / 4.0);
+                    }
+                }
+            }
+            // The furthest of the hat in each of 24 directions round the skull, level by level.
+            let bin = |v: &Vec3| (((v.x.atan2(v.z) / TAU + 0.5) * 24.0) as usize).min(23);
+            let top = cloth.iter().map(|v| v.y).fold(f32::MIN, f32::max);
+            let mut round = vec![vec![]; 24];
+            for h in &cloth {
+                round[bin(h)].push(*h);
+            }
+            let details: &[Detail] = if far {
+                &[Detail::Mid, Detail::Far]
+            } else {
+                &[Detail::Near, Detail::Mid, Detail::Far]
+            };
+            for (portrait, detail) in (0..FACE_COUNT).flat_map(|p| details.iter().map(move |d| (p, *d))) {
                 let head = block(portrait, true, detail);
                 for v in points(&head, Mesh::ATTRIBUTE_POSITION) {
                     let v = v - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
                     if v.y < above {
                         continue;
                     }
-                    assert!(v.y < top, "face_{portrait:02} stands out of the {gear:?} at {v:?}");
+                    assert!(v.y < top, "face_{portrait:02} stands out of the {hat:?} at {v:?}");
                     let wide = round[bin(&v)]
                         .iter()
                         .filter(|h| (h.y - v.y).abs() < 0.030)
@@ -133,12 +145,57 @@ fn four_hats_cover_every_covered_head() {
                         .fold(0.0, f32::max);
                     assert!(
                         v.xz().length() < wide + 0.004,
-                        "face_{portrait:02} stands out of the {gear:?} at {v:?}, {wide}"
+                        "face_{portrait:02} stands out of the {hat:?} at {v:?}, {wide}"
                     );
                 }
             }
         }
     }
+}
+
+/// The linen drawn under the chin goes with the head above the jaw and with the chest below the
+/// throat, and lies outside the clothes of everybody who wears it.
+#[test]
+fn a_wrapped_linen_stays_on_the_shoulders_when_the_head_turns() {
+    for far in [false, true] {
+        let shares: Vec<_> = points(&hat_mesh(Hat::Wrapped, far), Mesh::ATTRIBUTE_POSITION)
+            .into_iter()
+            .zip(on_shoulders(Hat::Wrapped, far))
+            .collect();
+        assert!(shares.iter().filter(|(p, _)| p.y > -0.080).all(|(_, s)| *s == 0.0));
+        assert!(shares.iter().filter(|(p, _)| p.y < -0.180).all(|(_, s)| *s > 0.98));
+        assert!(shares.iter().any(|(p, _)| p.y < -0.40), "no end down the back");
+    }
+    for hat in Hat::ALL {
+        let skinned = hat_mesh(hat, false).contains_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
+        assert_eq!(skinned, hat == Hat::Wrapped);
+    }
+}
+
+/// Who wears what: men caps, the sisters veils, and girls never the long one.
+#[test]
+fn a_womans_linen_is_a_kerchief() {
+    let wears = |build, outfit, age: Option<u8>, palette_seed| {
+        Hat::of(&AppearanceSnapshot {
+            build,
+            outfit,
+            stature_pct: age,
+            headgear: Headgear::Coif,
+            palette_seed,
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    let mut seen = vec![];
+    for seed in (0..64_u32).map(|k| k.wrapping_mul(0x9E37_79B1)) {
+        assert_eq!(wears(Build::Male, OutfitClass::Merchant, None, seed), Hat::Coif);
+        assert_eq!(wears(Build::Female, OutfitClass::Cleric, None, seed), Hat::Wrapped);
+        assert_eq!(wears(Build::Female, OutfitClass::Cleric, Some(70), seed), Hat::Knotted);
+        seen.push(wears(Build::Female, OutfitClass::Laborer, None, seed));
+    }
+    let wrapped = seen.iter().filter(|hat| **hat == Hat::Wrapped).count();
+    assert!((16..48).contains(&wrapped), "{wrapped} of 64");
+    assert!(seen.iter().all(|hat| matches!(hat, Hat::Wrapped | Hat::Knotted)));
 }
 
 #[test]
@@ -153,7 +210,7 @@ fn details_get_cheaper_and_change_without_flicker() {
     // Up to the face and away again: four changes, and none for a sway on the line.
     for step in (0..=400).rev().chain(0..=400) {
         for sway in [-0.2, 0.0, 0.2] {
-            let next = detail.at((step as f32 * 0.1 + sway).max(0.0));
+            let next = detail.at((step as f32 * 0.1 + sway).max(0.0), NEAR_M, MID_M);
             if next != detail {
                 seen.push(next);
                 detail = next;
@@ -162,43 +219,4 @@ fn details_get_cheaper_and_change_without_flicker() {
     }
     use Detail::*;
     assert_eq!(seen, [Far, Mid, Near, Mid, Far]);
-}
-
-#[test]
-fn a_head_follows_the_camera_through_its_details() {
-    let mut app = App::new();
-    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
-        .init_asset::<Mesh>()
-        .init_asset::<Image>()
-        .init_asset::<StandardMaterial>()
-        .add_systems(Startup, setup_body_assets)
-        .add_systems(Update, pick_head_detail);
-    app.update();
-    let look = AppearanceSnapshot::default();
-    let form = HeadForm::of(&look);
-    let mesh = app.world().resource::<BodyAssets>().heads.mesh(form);
-    let heads: Vec<_> = (0..20)
-        .map(|_| {
-            app.world_mut()
-                .spawn((GlobalTransform::IDENTITY, form, Mesh3d(mesh.clone())))
-                .id()
-        })
-        .collect();
-    let camera = app
-        .world_mut()
-        .spawn((PlayerCamera, GlobalTransform::IDENTITY))
-        .id();
-    for (metres, detail) in [(2.0, Detail::Near), (20.0, Detail::Mid), (60.0, Detail::Far)] {
-        *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() =
-            GlobalTransform::from_xyz(0.0, 0.0, metres);
-        for _ in 0..SHARE {
-            app.update();
-        }
-        let world = app.world();
-        let expected = world.resource::<BodyAssets>().heads.mesh(HeadForm { detail, ..form });
-        for &head in &heads {
-            assert_eq!(world.get::<HeadForm>(head).unwrap().detail, detail);
-            assert_eq!(world.get::<Mesh3d>(head).unwrap().0, expected);
-        }
-    }
 }

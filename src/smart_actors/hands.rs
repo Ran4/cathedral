@@ -323,12 +323,9 @@ pub(crate) struct ItemPropAssets {
     models: HashMap<&'static str, Handle<Mesh>>,
     pie_cloth: Vec<Handle<Mesh>>,
     pub(super) painted: Handle<StandardMaterial>,
-    fish_body_mesh: Handle<Mesh>,
-    fish_tail_mesh: Handle<Mesh>,
+    ball_mesh: Handle<Mesh>,
     coin_mesh: Handle<Mesh>,
     generic_item_mesh: Handle<Mesh>,
-    fish: Handle<StandardMaterial>,
-    fish_fin: Handle<StandardMaterial>,
     copper: Handle<StandardMaterial>,
     generic_item: Handle<StandardMaterial>,
     apple_red: Handle<StandardMaterial>,
@@ -353,17 +350,9 @@ pub(crate) fn setup_item_prop_assets(
         models: models::build(&mut meshes),
         pie_cloth: models::pies::linen(&mut meshes),
         painted: materials.add(matte(Color::WHITE)),
-        fish_body_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
-        fish_tail_mesh: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4)),
+        ball_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
         generic_item_mesh: meshes.add(Cuboid::new(0.30, 0.30, 0.30)),
-        fish: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.35, 0.61, 0.64),
-            metallic: 0.12,
-            perceptual_roughness: 0.42,
-            ..default()
-        }),
-        fish_fin: materials.add(matte(Color::srgb(0.20, 0.39, 0.45))),
         copper: materials.add(StandardMaterial {
             base_color: Color::srgb(0.76, 0.34, 0.12),
             metallic: 0.72,
@@ -394,24 +383,6 @@ fn spawn_prop_root(
     commands
         .entity(root)
         .with_children(|prop| match visual_key {
-            "fish" => {
-                prop.spawn((
-                    Name::new("Fish body"),
-                    Mesh3d(assets.fish_body_mesh.clone()),
-                    MeshMaterial3d(assets.fish.clone()),
-                    Transform::from_scale(Vec3::new(0.30, 0.13, 0.12)),
-                    fade.clone(),
-                ));
-                prop.spawn((
-                    Name::new("Fish tail"),
-                    Mesh3d(assets.fish_tail_mesh.clone()),
-                    MeshMaterial3d(assets.fish_fin.clone()),
-                    Transform::from_xyz(-0.31, 0.0, 0.0)
-                        .with_rotation(Quat::from_rotation_z(-FRAC_PI_2))
-                        .with_scale(Vec3::new(0.13, 0.19, 0.13)),
-                    fade.clone(),
-                ));
-            }
             "copper_coin" | "coin" => {
                 prop.spawn((
                     Name::new("Coin"),
@@ -435,7 +406,7 @@ fn spawn_prop_root(
             "apple" => {
                 prop.spawn((
                     Name::new("Apple"),
-                    Mesh3d(assets.fish_body_mesh.clone()),
+                    Mesh3d(assets.ball_mesh.clone()),
                     MeshMaterial3d(assets.apple_red.clone()),
                     Transform::from_scale(Vec3::splat(0.05)),
                     fade.clone(),
@@ -554,6 +525,41 @@ pub(super) mod models {
             .major_resolution(16)
             .minor_resolution(6)
             .build()
+    }
+
+    /// A herring, a foot long and as grey as the sea it came from: silver sides, a dark back and a
+    /// forked tail. It lies across the hand, its head to the right.
+    fn herring() -> Mesh {
+        const SIDE: Dye = [158, 163, 163];
+        const BACK: Dye = [78, 87, 93];
+        const FIN: Dye = [104, 110, 112];
+        // From the root of the tail to the snout: how high and how thick.
+        let rings = [
+            Ring::new(-0.118, 0.007, 0.0035),
+            Ring::new(-0.085, 0.014, 0.0075),
+            Ring::new(-0.030, 0.026, 0.0135),
+            Ring::new(0.030, 0.029, 0.0155),
+            Ring::new(0.085, 0.025, 0.0140),
+            Ring::new(0.120, 0.016, 0.0100),
+            Ring::new(0.140, 0.006, 0.0040),
+        ];
+        let along = Quat::from_rotation_z(-FRAC_PI_2);
+        let body = solid(&rings).rotated_by(along);
+        let fork = |up: f32| {
+            oval(vec3(0.026, 0.008, 0.0018), Vec3::NEG_X * 0.022)
+                .rotated_by(Quat::from_rotation_z(-up * 0.62))
+                .translated_by(Vec3::NEG_X * 0.112)
+        };
+        painted([
+            (SIDE, body.clone()),
+            // The same fish a little higher and narrower, so that only its back shows.
+            (BACK, body.scaled_by(vec3(0.985, 0.90, 0.93)).translated_by(Vec3::Y * 0.0042)),
+            (FIN, fork(1.0)),
+            (FIN, fork(-1.0)),
+            (FIN, oval(vec3(0.017, 0.010, 0.0016), vec3(-0.004, 0.030, 0.0))),
+            (FIN, oval(vec3(0.012, 0.007, 0.0016), vec3(0.030, -0.030, 0.0))),
+            (IRON, oval(vec3(0.0042, 0.0042, 0.0118), vec3(0.116, 0.004, 0.0))),
+        ])
     }
 
     /// Glazed stoneware with a dark foot, rolled lip and a little
@@ -1000,6 +1006,7 @@ pub(super) mod models {
         add("liars_stone", pillory::whetstone());
         add("walking_stick", walking_stick());
         add("foot_wrap", foot_wrap());
+        add("fish", herring());
         add("loaf", loaf());
         add("firewood", firewood());
         add("blanket", blanket(RED));
@@ -2111,8 +2118,7 @@ mod tests {
             let key = prop_key(&item);
             if matches!(
                 key,
-                "fish"
-                    | "copper_coin"
+                "copper_coin"
                     | "stew"
                     | "ale_pot"
                     | "cup"
@@ -2164,6 +2170,7 @@ mod tests {
             sizes.insert(key, max - min);
         }
         assert!(sizes["firewood"].z > 0.90 && sizes["firewood"].x < 0.25);
+        assert!((0.27..0.32).contains(&sizes["fish"].x) && sizes["fish"].yz().max_element() < 0.08);
         assert!(sizes["blanket"].y > 0.40 && sizes["blanket"].z > 0.25);
         assert!(sizes["knife"].y > 0.22 && sizes["knife"].z < 0.17);
         assert!(sizes["bundle"].max_element() < 0.27);

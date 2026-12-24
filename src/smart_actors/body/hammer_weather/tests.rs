@@ -354,7 +354,11 @@ fn one_observer_then_a_chandler_then_the_square_and_back_to_work() {
                 transform(rig.torso).rotation,
                 state.rest.torso.rotation * idle.torso.rotation
             );
-            assert_eq!(transform(rig.left_upper_arm), state.rest.left_upper_arm);
+            let ease = state.resting_pose();
+            assert_eq!(
+                transform(rig.left_upper_arm),
+                ease.left_upper_arm.over(&state.rest.left_upper_arm)
+            );
             assert_eq!(transform(rig.right_thigh), state.rest.right_thigh);
             if now < start || now > end + 0.3 {
                 assert!(state.gaze_blend < 0.001);

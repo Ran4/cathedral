@@ -1,0 +1,419 @@
+use super::*;
+use bevy::ecs::system::RunSystemOnce;
+use heads::Detail::{Far, Mid, Near};
+
+/// Everybody there is a body for: seven classes, two builds, grown, small and stout.
+fn looks() -> impl Iterator<Item = AppearanceSnapshot> {
+    let shapes = [Tailoring::Plain, Tailoring::Child, Tailoring::Stout];
+    shapes.into_iter().flat_map(|shape| {
+        LINEUP_CLASSES.into_iter().flat_map(move |outfit| {
+            [Build::Female, Build::Male].map(|build| {
+                let (face_age, stature_pct) = match shape {
+                    Tailoring::Child => (FaceAge::Child, Some(75)),
+                    Tailoring::Stout => (FaceAge::MiddleAged, None),
+                    _ => (FaceAge::Adult, None),
+                };
+                (0..64)
+                    .map(|palette_seed| AppearanceSnapshot {
+                        outfit,
+                        build,
+                        face_age,
+                        stature_pct,
+                        palette_seed,
+                        ..default()
+                    })
+                    .find(|look| Tailoring::of(look) == shape)
+                    .unwrap()
+            })
+        })
+    })
+}
+
+/// The cuts one of them can wear. No child works sitting or has a peg.
+fn cuts(look: &AppearanceSnapshot) -> Vec<Tailoring> {
+    match Tailoring::of(look) {
+        Tailoring::Child => vec![Tailoring::Child],
+        own => vec![own, Tailoring::Seated, Tailoring::Peg],
+    }
+}
+
+fn near(look: &AppearanceSnapshot, tailoring: Tailoring) -> BodyForm {
+    BodyForm {
+        detail: Near,
+        ..BodyForm::of(look, tailoring)
+    }
+}
+
+/// The joints of a standing or walking figure, composed as the hierarchy does it.
+fn stand(rest: &RestPose, pose: &PoseDeltas) -> [Affine3A; 14] {
+    let at = |delta: &JointDelta, rest: &Transform| delta.over(rest).compute_affine();
+    let pelvis = at(&pose.pelvis, &rest.pelvis);
+    let torso = pelvis * at(&pose.torso, &rest.torso);
+    let upper = [
+        torso * at(&pose.left_upper_arm, &rest.left_upper_arm),
+        torso * at(&pose.right_upper_arm, &rest.right_upper_arm),
+    ];
+    let thigh = [
+        pelvis * at(&pose.left_thigh, &rest.left_thigh),
+        pelvis * at(&pose.right_thigh, &rest.right_thigh),
+    ];
+    let shin = [
+        thigh[0] * at(&pose.left_shin, &rest.left_shin),
+        thigh[1] * at(&pose.right_shin, &rest.right_shin),
+    ];
+    let ankle = Affine3A::from_translation(Vec3::Y * ANKLE_Y);
+    [
+        pelvis,
+        torso,
+        upper[0],
+        upper[1],
+        upper[0] * at(&pose.left_forearm, &rest.left_forearm),
+        upper[1] * at(&pose.right_forearm, &rest.right_forearm),
+        thigh[0],
+        thigh[1],
+        shin[0],
+        shin[1],
+        shin[0] * ankle,
+        shin[1] * ankle,
+        pelvis,
+        torso,
+    ]
+}
+
+/// How far out from the middle of the figure the cloth stands, in the direction of a point.
+fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
+    let way = p.xz().normalize().extend(0.0).xzy();
+    let from = Vec3::Y * p.y;
+    triangles
+        .chunks_exact(3)
+        .filter_map(|t| {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|k| points[usize::from(k)]);
+            let (e1, e2) = (b - a, c - a);
+            let h = way.cross(e2);
+            let det = e1.dot(h);
+            if det.abs() < 1e-9 {
+                return None;
+            }
+            let s = from - a;
+            let u = s.dot(h) / det;
+            let q = s.cross(e1);
+            let v = way.dot(q) / det;
+            let t = e2.dot(q) / det;
+            (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0).then_some(t)
+        })
+        .reduce(f32::max)
+}
+
+/// The triangles of the skirt or the tunic below the belt, without what hangs on it.
+fn skirt(vertices: &[Vertex], triangles: &[u16]) -> Vec<u16> {
+    triangles
+        .chunks_exact(3)
+        .filter(|t| {
+            t.iter().all(|&k| {
+                let v = vertices[usize::from(k)];
+                v.piece() == Piece::Skirt && v.kind & 7 != PLAIN
+            })
+        })
+        .flatten()
+        .copied()
+        .collect()
+}
+
+/// Soles on the ground, a collar under the chin, whole weights and cloth that faces outwards.
+#[test]
+fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
+    for look in looks() {
+        // A child's head is large for its body, and its chin is small.
+        let chin = TORSO_JOINT_Y
+            + NECK_JOINT_Y
+            + if look.stature() < 1.0 {
+                let larger = head_scale(look.stature()) / look.stature();
+                heads::landmarks(face_index(&look)).chin * larger
+            } else {
+                HEAD_CENTER_ABOVE_NECK - HEAD_HALF_HEIGHT
+            };
+        for tailoring in cuts(&look) {
+            for detail in [Near, Mid, Far] {
+                let form = BodyForm {
+                    detail,
+                    ..BodyForm::of(&look, tailoring)
+                };
+                let (vertices, triangles) = tailor(form);
+                let sole = vertices.iter().map(|v| v.at.y).fold(f32::MAX, f32::min);
+                assert!((sole - GROUND_Y).abs() < 0.002, "{form:?} stands at {sole}");
+                let collar = vertices
+                    .iter()
+                    .filter(|v| v.piece() == Piece::Trunk && v.kind & 7 != 3)
+                    .map(|v| v.at.y)
+                    .fold(f32::MIN, f32::max);
+                assert!((0.0..0.05).contains(&(chin - collar)), "{form:?}: {collar}");
+                for v in &vertices {
+                    assert!((v.weights.iter().sum::<f32>() - 1.0).abs() < 0.01, "{v:?}");
+                    assert!(v.joints.iter().all(|&j| usize::from(j) < JOINTS.len()));
+                    assert!((v.normal.length() - 1.0).abs() < 1e-4);
+                }
+                let mut inward = 0;
+                for t in triangles.chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|k| vertices[usize::from(k)]);
+                    let face = (b.at - a.at).cross(c.at - a.at);
+                    inward += usize::from(face.dot(a.normal + b.normal + c.normal) < 0.0);
+                }
+                assert!(inward * 40 < triangles.len() / 3, "{form:?}: {inward} turned in");
+                let right_shoe = triangles
+                    .iter()
+                    .any(|&k| vertices[usize::from(k)].piece() == Piece::RightShin);
+                assert_eq!(right_shoe, tailoring != Tailoring::Peg);
+            }
+        }
+    }
+}
+
+#[test]
+fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
+    for look in looks() {
+        let count = |detail| {
+            let form = BodyForm {
+                detail,
+                ..BodyForm::of(&look, Tailoring::of(&look))
+            };
+            tailor(form).1.len() / 3
+        };
+        let [fine, middling, coarse] = [Near, Mid, Far].map(count);
+        assert!(
+            fine < 8_000 && middling < 2_600 && coarse < 560,
+            "{look:?}: {fine} {middling} {coarse}"
+        );
+        let hem = tailor(near(&look, Tailoring::of(&look)))
+            .0
+            .iter()
+            .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
+            .map(|v| v.at.y)
+            .fold(f32::MAX, f32::min);
+        assert_eq!(is_long(&look), hem < -0.6, "{look:?}: {hem}");
+    }
+}
+
+/// The sleeve ends round the wrist that the hand hangs on, however the arm is bent, or the joints
+/// here and in clothes.py have come apart.
+#[test]
+fn sleeves_follow_the_arm_to_the_hand() {
+    for look in looks() {
+        let (vertices, _) = tailor(near(&look, Tailoring::of(&look)));
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        let mut pose = PoseDeltas::at_ease(&rest, 3);
+        apply_offer(&mut pose, 1.0, 0.3, 0.1);
+        let joints = stand(&rest, &pose);
+        let points = skin(&vertices, joints);
+        for (piece, forearm) in [(Piece::LeftArm, 4), (Piece::RightArm, 5)] {
+            let local = joints[forearm].inverse();
+            let end: Vec<_> = vertices
+                .iter()
+                .zip(&points)
+                .filter(|(v, _)| v.piece() == piece)
+                .map(|(_, &p)| local.transform_point3(p))
+                .filter(|p| p.y < -0.20)
+                .collect();
+            assert!(end.len() >= 8);
+            let middle = end.iter().sum::<Vec3>() / end.len() as f32;
+            assert!(middle.xz().length() < 0.012, "{look:?} {piece:?}: {middle}");
+            let reach = end.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            assert!((reach - WRIST_Y).abs() < 0.03, "{look:?} {piece:?}: {reach}");
+        }
+    }
+}
+
+/// A thigh swings `THIGH_SWING_RAD` either way and the trailing shin kicks up behind. Whatever is
+/// covered stays covered.
+#[test]
+fn the_legs_stay_inside_the_cloth_through_a_stride() {
+    for look in looks() {
+        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
+        let hem = skirt(&vertices, &triangles);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        for step in 0..8 {
+            let mut pose = PoseDeltas::default();
+            let phase = step as f32 / 8.0;
+            apply_locomotion(&mut pose, 1.0, phase, 0.0, Carriage::default(), 0.0, 0);
+            if is_long(&look) {
+                pose.shorten_stride();
+            }
+            let points = skin(&vertices, stand(&rest, &pose));
+            let low = hem
+                .iter()
+                .map(|&k| points[usize::from(k)].y)
+                .fold(f32::MAX, f32::min);
+            for (v, &p) in vertices.iter().zip(&points).step_by(7) {
+                let leg = matches!(
+                    v.piece(),
+                    Piece::LeftLeg | Piece::RightLeg | Piece::RightShin
+                );
+                if !leg || p.y < low + 0.045 {
+                    continue;
+                }
+                if let Some(out) = cloth(&points, &hem, p) {
+                    assert!(
+                        out > p.xz().length() - 0.006,
+                        "{look:?} at {phase}: {p} outside {out}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Idle hands hang beside the skirts and not inside them.
+#[test]
+fn idle_hands_clear_the_skirts() {
+    for look in looks() {
+        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
+        let hem = skirt(&vertices, &triangles);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        for seed in 0..6 {
+            let joints = stand(&rest, &PoseDeltas::at_ease(&rest, seed));
+            let points = skin(&vertices, joints);
+            for (side, forearm) in [(BodySide::Left, 4), (BodySide::Right, 5)] {
+                let hand = hand_mesh(side, false);
+                let Some(VertexAttributeValues::Float32x3(skin)) =
+                    hand.attribute(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    panic!("no hand")
+                };
+                for &p in skin.iter().step_by(5) {
+                    let p = joints[forearm].transform_point3(Vec3::from(p) + Vec3::Y * WRIST_Y);
+                    if let Some(out) = cloth(&points, &hem, p) {
+                        assert!(p.xz().length() > out - 0.004, "{look:?}: {p} inside {out}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whoever works sitting has the cloth lying on the legs: nothing of it hangs from the belt.
+#[test]
+fn a_seated_dress_goes_with_the_legs() {
+    for look in looks() {
+        let (vertices, _) = tailor(near(&look, Tailoring::Seated));
+        for v in vertices.iter().filter(|v| v.piece() == Piece::Skirt && v.at.y < -0.05) {
+            let legs = [
+                Joint::LeftThigh,
+                Joint::RightThigh,
+                Joint::LeftShin,
+                Joint::RightShin,
+            ]
+            .map(|joint| v.share(joint));
+            assert!((legs.iter().sum::<f32>() - 1.0).abs() < 1e-4, "{look:?}: {v:?}");
+            assert!(v.at.z.abs() < 0.13, "{look:?}: {v:?}");
+        }
+    }
+}
+
+#[test]
+fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
+    assert!(FIRST_SKIN + FACE_COUNT <= COLOURS);
+    let palette = Palette::default();
+    let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (7 * which) & 127) as usize];
+    let over = |r: f32, g: f32, b: f32| {
+        let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+        let c = Color::srgb(r, g, b).to_linear();
+        Vec4::new(c.red / grey, c.green / grey, c.blue / grey, 1.0)
+    };
+    let mut coats = HashSet::new();
+    for look in looks() {
+        for seed in 0..200_u32 {
+            let look = AppearanceSnapshot {
+                palette_seed: seed.wrapping_mul(0x9E37_79B9),
+                ..look.clone()
+            };
+            let class = class_index(look.outfit);
+            let tag = dyes(&look);
+            coats.insert((class, tag.0 & 127));
+            let part = |[r, g, b]: Dye| over(r as f32 / 255., g as f32 / 255., b as f32 / 255.);
+            let coat = part(COATS[class][tint_index(look.palette_seed)]);
+            let legs = part(LEGS[class][hose_index(look.palette_seed)]);
+            let [r, g, b] = FACE_SKIN_TONES[face_index(&look)].map(|v| v * SKIN_SHADE);
+            for (which, expected) in [coat, legs, over(r, g, b)].into_iter().enumerate() {
+                let found = shown(&tag, which as u32);
+                assert!(found.distance(expected) < 1e-3, "{look:?} {which}: {found}");
+            }
+        }
+    }
+    assert_eq!(coats.len(), 7 * OUTFIT_TINT_BAND, "every dye is worn by somebody");
+    let majors = ["sven", "conny", "ilse"].map(|name| {
+        dyes(&AppearanceSnapshot {
+            bespoke: Some(name.into()),
+            ..default()
+        })
+        .0 & 127
+    });
+    assert_eq!(majors.map(|slot| slot as usize - FIRST_MAJOR), [0, 1, 2]);
+}
+
+#[test]
+fn a_person_follows_the_camera_through_the_details() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .add_systems(Startup, setup_body_assets)
+        .add_systems(Update, pick_detail);
+    app.update();
+    let world = app.world_mut();
+    let people = world
+        .run_system_once(|mut commands: Commands, assets: Res<BodyAssets>| {
+            (0..20)
+                .map(|k| {
+                    let root = commands
+                        .spawn((Transform::default(), Visibility::default()))
+                        .id();
+                    let id = ActorId(format!("person{k}"));
+                    let look = AppearanceSnapshot::default();
+                    let rig =
+                        spawn_body(&mut commands, root, &assets, &id, &look, &crowd_fade());
+                    commands.entity(root).insert(rig);
+                    root
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    let camera = world.spawn((PlayerCamera, GlobalTransform::IDENTITY)).id();
+    // One of them holds something small between two fingers.
+    let busy = world.get::<BodyRig>(people[0]).unwrap().left_palm;
+    let fingers = world.resource::<BodyAssets>().two_fingers_mesh.clone();
+    world.get_mut::<Mesh3d>(busy).unwrap().0 = fingers.clone();
+    for (metres, head, body) in [
+        (2.0, Near, Near),
+        (12.5, Mid, Near),
+        (25.0, Mid, Mid),
+        (38.0, Far, Mid),
+        (70.0, Far, Far),
+        (12.5, Mid, Near),
+        (2.0, Near, Near),
+    ] {
+        *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() =
+            GlobalTransform::from_xyz(0.0, 0.0, metres);
+        for _ in 0..heads::SHARE {
+            app.update();
+        }
+        let world = app.world();
+        let assets = world.resource::<BodyAssets>();
+        for &person in &people {
+            let rig = world.get::<BodyRig>(person).unwrap();
+            let mesh = |part| &world.get::<Mesh3d>(part).unwrap().0;
+            let form = *world.get::<BodyForm>(rig.body).unwrap();
+            assert_eq!(form.detail, body, "at {metres} m");
+            assert_eq!(*mesh(rig.body), assets.figures.mesh(form));
+            let form = *world.get::<heads::HeadForm>(rig.head).unwrap();
+            assert_eq!(form.detail, head, "at {metres} m");
+            assert_eq!(*mesh(rig.head), assets.heads.mesh(form));
+            let hands = &assets.figures.hands[usize::from(body != Near)];
+            assert_eq!(*mesh(rig.right_palm), hands[1], "at {metres} m");
+            if rig.left_palm == busy {
+                assert_eq!(*mesh(busy), fingers);
+            } else {
+                assert_eq!(*mesh(rig.left_palm), hands[0], "at {metres} m");
+            }
+        }
+    }
+}
