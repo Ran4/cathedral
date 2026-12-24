@@ -23,7 +23,8 @@ pub type WindowGlassMaterial = ExtendedMaterial<StandardMaterial, WindowGlassExt
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct WindowGlassExtension {
     /// x: metres where the pane is at its clearest, y: metres where it is
-    /// fully opaque again, z: the mean point-blank alpha, w: padding.
+    /// fully opaque again, z: the mean point-blank alpha, w: how much of the light in the
+    /// shade a pane mirrors by day (`weather/materials.rs`).
     #[uniform(100)]
     pub fade: Vec4,
     /// One shared, fixed-size table for the entire town. The opaque room

@@ -977,7 +977,7 @@ def slimmer(P, those):
         root, down = SHOULDER * [side, 1, 1], np.array([side * np.sin(RAISED), -np.cos(RAISED), 0])
         s = (P[mine] - root) @ down
         axis = root + s[:, None] * down
-        P[mine] = axis + (P[mine] - axis) * (1 - 0.30 * smoothstep(0, 70, s) * smoothstep(290, 190, s))[:, None]
+        P[mine] = axis + (P[mine] - axis) * (1 - 0.40 * smoothstep(0, 70, s) * smoothstep(290, 190, s))[:, None]
     return P
 
 

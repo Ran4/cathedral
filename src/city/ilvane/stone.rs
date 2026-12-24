@@ -6,15 +6,15 @@ use bevy::{math::vec2, prelude::*};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Metres of surface in one tile of each picture.
-const ASHLAR_M: f32 = 5.4;
-const RUBBLE_M: f32 = 4.8;
-const TIMBER_M: f32 = 3.5;
+pub(in crate::city) const ASHLAR_M: f32 = 5.4;
+pub(in crate::city) const RUBBLE_M: f32 = 4.8;
+pub(in crate::city) const TIMBER_M: f32 = 3.5;
 const PLASTER_M: f32 = 7.;
-const SLATE_M: f32 = 7.;
+pub(in crate::city) const SLATE_M: f32 = 7.;
 
 /// Walls go on down into the soil. The ground round the chapel lies up to 0.7 m over its
 /// floor on one side and as much under it on another.
-pub(super) const SOIL: f32 = -1.;
+pub(in crate::city) const SOIL: f32 = -1.;
 
 /// The middles of the largest stones in the picture of the ashlar, in metres, and how pale
 /// each came out beside the whole wall. The script that makes the picture prints them.
@@ -35,39 +35,39 @@ const BLOCKS: [[f32; 3]; 12] = [
 
 /// One of them, with the light that makes it as pale as its neighbours. Something of the
 /// difference is left.
-pub(super) fn block(seed: usize) -> (Vec2, f32) {
+pub(in crate::city) fn block(seed: usize) -> (Vec2, f32) {
     let [x, y, tone] = BLOCKS[seed % 12];
     (vec2(x, y), tone.powf(-0.85))
 }
 
 /// Old stone, and the paler one of the arches.
-pub(super) const OLD: [f32; 3] = [1., 1., 1.];
-pub(super) const ARCH: [f32; 3] = [1.03, 1.04, 1.05];
+pub(in crate::city) const OLD: [f32; 3] = [1., 1., 1.];
+pub(in crate::city) const ARCH: [f32; 3] = [1.03, 1.04, 1.05];
 /// The rubble in the arches, and the darker one of the low walls.
-pub(super) const FILL: [f32; 3] = [1.06, 1.06, 1.05];
-pub(super) const ROUGH: [f32; 3] = [1.05, 1.03, 1.01];
+pub(in crate::city) const FILL: [f32; 3] = [1.06, 1.06, 1.05];
+pub(in crate::city) const ROUGH: [f32; 3] = [1.05, 1.03, 1.01];
 /// Oak that has stood out in the rain.
-pub(super) const WEATHERED: [f32; 3] = [2.3, 2.9, 3.7];
-pub(super) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
+pub(in crate::city) const WEATHERED: [f32; 3] = [2.3, 2.9, 3.7];
+pub(in crate::city) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
 /// Slates gone brown.
-pub(super) const SLATES: [f32; 3] = [1.18, 1.10, 0.98];
+pub(in crate::city) const SLATES: [f32; 3] = [1.18, 1.10, 0.98];
 
 /// Everything under the chisel, one batch to a material.
-pub(super) struct Works {
-    pub(super) ashlar: Carving,
-    pub(super) rubble: Carving,
-    pub(super) wood: Carving,
-    pub(super) plaster: Carving,
-    pub(super) slate: Carving,
-    pub(super) iron: Carving,
+pub(in crate::city) struct Works {
+    pub(in crate::city) ashlar: Carving,
+    pub(in crate::city) rubble: Carving,
+    pub(in crate::city) wood: Carving,
+    pub(in crate::city) plaster: Carving,
+    pub(in crate::city) slate: Carving,
+    pub(in crate::city) iron: Carving,
     /// The inside of the cell, which has a material of its own.
-    pub(super) room: Carving,
+    pub(in crate::city) room: Carving,
     /// Dark runs, laid a hair before the stone.
-    pub(super) soot: Carving,
+    pub(in crate::city) soot: Carving,
 }
 
 impl Works {
-    pub(super) fn new() -> Self {
+    pub(in crate::city) fn new() -> Self {
         Self {
             ashlar: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
@@ -80,7 +80,7 @@ impl Works {
         }
     }
 
-    pub(super) fn batches(&mut self) -> [&mut Carving; 8] {
+    pub(in crate::city) fn batches(&mut self) -> [&mut Carving; 8] {
         [
             &mut self.ashlar,
             &mut self.rubble,
@@ -95,12 +95,12 @@ impl Works {
 }
 
 /// A number from -1 to 1 that is always the same for the same stone.
-pub(super) fn chance(seed: usize, i: usize) -> f32 {
+pub(in crate::city) fn chance(seed: usize, i: usize) -> f32 {
     ((seed * 7919 + i * 3571 + seed * i * 31) % 2003) as f32 / 1001. - 1.
 }
 
 /// Paints what has been carved since `first`, by its place on the wall: along, up and out.
-pub(super) fn shade(m: &mut Carving, w: &Wall, first: usize, light: impl Fn(Vec3) -> f32) {
+pub(in crate::city) fn shade(m: &mut Carving, w: &Wall, first: usize, light: impl Fn(Vec3) -> f32) {
     let foot = w.at(0., 0., 0.);
     let places = m.mesh.positions[first..].iter();
     for (place, colour) in places.zip(&mut m.mesh.colors[first..]) {
@@ -125,14 +125,14 @@ fn away(p: Vec2, line: &[Vec2]) -> f32 {
 }
 
 /// The height of an arch over a place in it.
-pub(super) fn crown(arch: &Arch, u: f32) -> f32 {
+pub(in crate::city) fn crown(arch: &Arch, u: f32) -> f32 {
     let radius = (arch.half * arch.half + arch.rise * arch.rise) / (2. * arch.half);
     let from = radius - arch.half + (u - arch.u).abs();
     arch.spring + (radius * radius - from * from).max(0.).sqrt()
 }
 
 /// A wall from `foot` to `top`, which may slope or be torn, with a hole in it.
-pub(super) fn walled(
+pub(in crate::city) fn walled(
     m: &mut Carving,
     w: &Wall,
     [u, foot, cell]: [Span; 3],
@@ -190,12 +190,19 @@ pub(super) fn walled(
 }
 
 /// A square hole.
-pub(super) fn square(u: Span, y: Span) -> Hole {
+pub(in crate::city) fn square(u: Span, y: Span) -> Hole {
     vec![[u[0], y[0], y[1]], [u[1], y[0], y[1]]]
 }
 
 /// The rubble that shuts an arch, darkest in its corners.
-pub(super) fn sealed(m: &mut Carving, w: &Wall, arch: &Arch, foot: f32, d: f32, deep: f32) {
+pub(in crate::city) fn sealed(
+    m: &mut Carving,
+    w: &Wall,
+    arch: &Arch,
+    foot: f32,
+    d: f32,
+    deep: f32,
+) {
     let curve = arch.curve(0., 9);
     let line = stilted(&curve, foot - 9.);
     let first = m.mesh.positions.len();
@@ -228,7 +235,13 @@ pub(super) fn sealed(m: &mut Carving, w: &Wall, arch: &Arch, foot: f32, d: f32, 
 
 /// One dressed stone. The corners stand in the plane of the wall. Its face is `d[1]` out,
 /// its edge is worn and its sides go back to `d[0]`.
-pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, seed: usize) {
+pub(in crate::city) fn dressed(
+    m: &mut Carving,
+    w: &Wall,
+    corners: [Vec2; 4],
+    d: Span,
+    seed: usize,
+) {
     const WORN: f32 = 0.009;
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let face = corners.map(|p| p + (middle - p).normalize_or_zero() * WORN * 1.4);
@@ -287,7 +300,14 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
 }
 
 /// One stone in the face of a wall at `d`, with the mortar round it.
-pub(super) fn bedded(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: f32, out: f32, seed: usize) {
+pub(in crate::city) fn bedded(
+    m: &mut Carving,
+    w: &Wall,
+    corners: [Vec2; 4],
+    d: f32,
+    out: f32,
+    seed: usize,
+) {
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let brush = m.mesh.brush;
     m.mesh.brush = brush.map(|c| c * 0.66);
@@ -298,7 +318,7 @@ pub(super) fn bedded(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: f32, out:
 }
 
 /// The same for an upright one.
-pub(super) fn stone(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, seed: usize) {
+pub(in crate::city) fn stone(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, seed: usize) {
     let corners = [
         vec2(u[0], y[0]),
         vec2(u[1], y[0]),
@@ -327,7 +347,7 @@ fn paces(path: &[Vec2], n: usize) -> Vec<(Vec2, Vec2)> {
 
 /// An arch of single stones, `wide` from the opening outward and about `each` along it.
 /// They have moved a little since they were set, and a few are gone.
-pub(super) fn voussoirs(
+pub(in crate::city) fn voussoirs(
     m: &mut Carving,
     w: &Wall,
     path: &[Vec2],
@@ -367,7 +387,7 @@ pub(super) fn voussoirs(
 
 /// The mouldings of an old doorway, one order behind the other: `n` of them from the
 /// opening at depth `d[0]` outward to the wall at `d[1]`, each `wide`.
-pub(super) fn orders(n: usize, wide: f32, d: Span) -> Vec<Vec2> {
+pub(in crate::city) fn orders(n: usize, wide: f32, d: Span) -> Vec<Vec2> {
     let rise = (d[1] - d[0]) / n as f32;
     let mut profile = Vec::new();
     for i in 0..n {
@@ -383,7 +403,7 @@ pub(super) fn orders(n: usize, wide: f32, d: Span) -> Vec<Vec2> {
 }
 
 /// Loose stones along the top of a wall, some of them gone.
-pub(super) fn torn(m: &mut Carving, w: &Wall, u: Span, y: f32, d: Span, seed: usize) {
+pub(in crate::city) fn torn(m: &mut Carving, w: &Wall, u: Span, y: f32, d: Span, seed: usize) {
     let mut at = u[0];
     let mut i = 0;
     while at < u[1] - 0.12 {
@@ -407,7 +427,13 @@ pub(super) fn torn(m: &mut Carving, w: &Wall, u: Span, y: f32, d: Span, seed: us
 
 /// An old beam from `a` to `b`. `half` is half its breadth and half its depth, and the
 /// broad side looks along `face`. It was hewn by hand and is nowhere quite straight.
-pub(super) fn beam(m: &mut Carving, [a, b]: [Vec3; 2], half: Span, face: Vec3, seed: usize) {
+pub(in crate::city) fn beam(
+    m: &mut Carving,
+    [a, b]: [Vec3; 2],
+    half: Span,
+    face: Vec3,
+    seed: usize,
+) {
     let long = a.distance(b);
     let axis = (b - a) / long;
     let side = axis.cross(face).normalize_or(Vec3::X);
@@ -457,11 +483,11 @@ const ROWS: usize = 5;
 /// One side of a roof, from the eaves up to a ridge that has sunk by `sag` in the middle.
 /// Both run the same way.
 #[derive(Clone, Copy)]
-pub(super) struct Slope {
-    pub(super) eaves: [Vec3; 2],
-    pub(super) ridge: [Vec3; 2],
-    pub(super) sag: f32,
-    pub(super) seed: usize,
+pub(in crate::city) struct Slope {
+    pub(in crate::city) eaves: [Vec3; 2],
+    pub(in crate::city) ridge: [Vec3; 2],
+    pub(in crate::city) sag: f32,
+    pub(in crate::city) seed: usize,
 }
 
 impl Slope {
@@ -481,7 +507,7 @@ impl Slope {
     }
 
     /// A place on it: `s` of the way along and `t` of the way up.
-    pub(super) fn at(&self, s: f32, t: f32) -> Vec3 {
+    pub(in crate::city) fn at(&self, s: f32, t: f32) -> Vec3 {
         let (x, y) = (s * self.parts() as f32, t * ROWS as f32);
         let i = (x as usize).min(self.parts() - 1);
         let k = (y as usize).min(ROWS - 1);
@@ -498,7 +524,7 @@ impl Slope {
     }
 
     /// The slates, brown with moss where the wet stays longest.
-    pub(super) fn lay(&self, m: &mut Carving) {
+    pub(in crate::city) fn lay(&self, m: &mut Carving) {
         let long = self.eaves[0].distance(self.eaves[1]);
         let tall = self.eaves[0].distance(self.ridge[0]);
         let n = self.parts();
@@ -542,7 +568,7 @@ impl Slope {
     }
 
     /// Slates have slid away in `n` places, and the dark shows between the laths.
-    pub(super) fn gaps(&self, m: &mut Carving, n: usize) {
+    pub(in crate::city) fn gaps(&self, m: &mut Carving, n: usize) {
         let brush = m.mesh.brush;
         m.brush([0.10, 0.095, 0.09]);
         let long = self.eaves[0].distance(self.eaves[1]);
@@ -571,7 +597,13 @@ impl Slope {
     }
 
     /// Boards nailed flat over a hole, from `s` and `t` on. One of them has slid down.
-    pub(super) fn mend(&self, m: &mut Carving, [s, t]: Span, [wide, tall]: Span, seed: usize) {
+    pub(in crate::city) fn mend(
+        &self,
+        m: &mut Carving,
+        [s, t]: Span,
+        [wide, tall]: Span,
+        seed: usize,
+    ) {
         let long = self.eaves[0].distance(self.eaves[1]);
         let high = self.eaves[0].distance(self.ridge[0]);
         let out = self.out();
@@ -603,7 +635,7 @@ impl Slope {
 /// Draws a profile along an arch and its legs as `sweep` does, but in drums about `each`
 /// long, one hardly paler than the next. The picture lies on it as on the wall beside it: its
 /// courses go through from shaft to shaft, and the rain has run down along them.
-pub(super) fn drums(
+pub(in crate::city) fn drums(
     m: &mut Carving,
     w: &Wall,
     path: &[Vec2],
@@ -664,7 +696,7 @@ pub(super) fn drums(
 }
 
 /// A trunk with its bark off, as thick as `r[0]` at the foot and `r[1]` at the head.
-pub(super) fn trunk(m: &mut Carving, [a, b]: [Vec3; 2], r: Span, seed: usize) {
+pub(in crate::city) fn trunk(m: &mut Carving, [a, b]: [Vec3; 2], r: Span, seed: usize) {
     const SIDES: usize = 9;
     let axis = (b - a).normalize();
     let across = axis.any_orthonormal_vector();
@@ -715,7 +747,7 @@ pub(super) fn trunk(m: &mut Carving, [a, b]: [Vec3; 2], r: Span, seed: usize) {
 }
 
 /// A field stone half sunk in the ground, `size` along the wall, up and out.
-pub(super) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, seed: usize) {
+pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, seed: usize) {
     const SIDES: usize = 8;
     const TIERS: usize = 4;
     let knot = |i: usize, k: usize| {
@@ -764,7 +796,7 @@ pub(super) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, seed: usi
 }
 
 /// One thick slab that lies askew: the corners of its upper side, in either turn.
-pub(super) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: usize) {
+pub(in crate::city) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: usize) {
     let out = (top[2] - top[0]).cross(top[3] - top[1]).normalize();
     let out = if out.y < 0. { -out } else { out };
     let middle = (top[0] + top[1] + top[2] + top[3]) / 4.;
@@ -800,7 +832,15 @@ pub(super) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: usize) {
 
 /// What the rain has washed down from a ledge: thin black runs of all lengths. They fade
 /// to either side. The picture of the soot fades downwards.
-pub(super) fn runs(m: &mut Carving, w: &Wall, u: Span, y: f32, long: f32, d: f32, seed: usize) {
+pub(in crate::city) fn runs(
+    m: &mut Carving,
+    w: &Wall,
+    u: Span,
+    y: f32,
+    long: f32,
+    d: f32,
+    seed: usize,
+) {
     let mut at = u[0];
     let mut i = 0;
     while at < u[1] - 0.08 {
@@ -815,7 +855,7 @@ pub(super) fn runs(m: &mut Carving, w: &Wall, u: Span, y: f32, long: f32, d: f32
 }
 
 /// One such run.
-pub(super) fn streak(m: &mut Carving, w: &Wall, u: Span, y: Span, d: f32, seed: usize) {
+pub(in crate::city) fn streak(m: &mut Carving, w: &Wall, u: Span, y: Span, d: f32, seed: usize) {
     const PICTURE: f32 = 7.;
     let start = 0.5 + 0.49 * chance(seed, 17);
     let middle = (u[0] + u[1]) / 2.;
@@ -846,7 +886,15 @@ pub(super) fn streak(m: &mut Carving, w: &Wall, u: Span, y: Span, d: f32, seed: 
 
 /// A crack that runs down through the joints from `from` to the height `to`, and leans to
 /// one side (`way` -1 or 1). It is a line of black laid on the stone.
-pub(super) fn crack(m: &mut Carving, w: &Wall, from: Vec2, to: f32, d: f32, way: f32, seed: usize) {
+pub(in crate::city) fn crack(
+    m: &mut Carving,
+    w: &Wall,
+    from: Vec2,
+    to: f32,
+    d: f32,
+    way: f32,
+    seed: usize,
+) {
     let before = m.mesh.brush;
     m.brush([0.05, 0.048, 0.045]);
     let mut at = from;
@@ -888,7 +936,7 @@ pub(super) fn crack(m: &mut Carving, w: &Wall, from: Vec2, to: f32, d: f32, way:
 }
 
 /// An iron tie through the wall, with a cross on its end that holds the crack together.
-pub(super) fn tie(m: &mut Carving, w: &Wall, at: Vec2, d: f32, lean: f32) {
+pub(in crate::city) fn tie(m: &mut Carving, w: &Wall, at: Vec2, d: f32, lean: f32) {
     m.brush([1.6, 1.25, 1.]);
     for turn in [lean, lean + 1.45] {
         let way = Vec2::from_angle(turn) * 0.34;
@@ -898,7 +946,7 @@ pub(super) fn tie(m: &mut Carving, w: &Wall, at: Vec2, d: f32, lean: f32) {
 }
 
 /// Holes where the masons' scaffold went into the wall. Nobody filled them.
-pub(super) fn putlogs(m: &mut Carving, w: &Wall, places: &[[f32; 2]], d: f32) {
+pub(in crate::city) fn putlogs(m: &mut Carving, w: &Wall, places: &[[f32; 2]], d: f32) {
     let before = m.mesh.brush;
     for (i, [u, y]) in places.iter().enumerate() {
         let corner = |k: usize, x: f32, z: f32| {
@@ -923,7 +971,7 @@ pub(super) fn putlogs(m: &mut Carving, w: &Wall, places: &[[f32; 2]], d: f32) {
 }
 
 /// Green by the foot of the walls and on every ledge, where the wet stays.
-pub(super) fn moss(mesh: &mut MeshData) {
+pub(in crate::city) fn moss(mesh: &mut MeshData) {
     let normals = mesh.normals.iter();
     for ((p, n), colour) in mesh.positions.iter().zip(normals).zip(&mut mesh.colors) {
         // Unevenly, but the same at the same place.
@@ -938,7 +986,7 @@ pub(super) fn moss(mesh: &mut MeshData) {
 }
 
 /// Moves what was carved in the city of its own floor up to that floor, into one batch.
-pub(super) fn join(all: &mut MeshData, part: MeshData, lift: f32) {
+pub(in crate::city) fn join(all: &mut MeshData, part: MeshData, lift: f32) {
     let first = all.positions.len() as u32;
     all.positions
         .extend(part.positions.iter().map(|p| [p[0], p[1] + lift, p[2]]));

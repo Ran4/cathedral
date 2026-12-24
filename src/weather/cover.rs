@@ -34,6 +34,13 @@ const ROOMS: [([f32; 4], f32); 4] = [
     ([-196.2, 29.8, -181.4, 46.5], 6.5),
     ([38.75, -210.6, 49.5, -203.8], 4.4),
 ];
+/// The hall under the old Gaunt house and as much of the lane beside it as has a roof, the end
+/// of the hall beyond that, and the arcade to the yard. It is open to the street at both ends.
+const GAUNT_HALL: [([f32; 4], f32); 3] = [
+    ([-161.4, -15.9, -155.9, 20.5], 3.9),
+    ([-157.8, 20.5, -155.9, 27.3], 3.9),
+    ([-166.8, 26.1, -155.9, 27.3], 3.9),
+];
 /// The ambulatory goes round behind the high altar.
 const LANTHORN_APSE: Vec2 = Vec2::new(0.0, -82.0);
 const LANTHORN_APSE_M: f32 = 23.0;
@@ -183,6 +190,10 @@ impl PrecipitationOcclusionMap {
             if building.id == "named_tally_bridge" {
                 continue;
             }
+            // The most of its plan is a churchyard now. The roofs of the church come below.
+            if building.id == "named_saint_marens" {
+                continue;
+            }
             let material = roof_material(&building.material);
             let impact_y = if building.id == "named_lanthorn" {
                 84.0
@@ -251,6 +262,27 @@ impl PrecipitationOcclusionMap {
                 CoverMaterial::Slate,
                 true,
             );
+        }
+
+        // Saint Maren's: the nave, its two arms and the chancel (`BLOCKS` in
+        // `city/maren/church.rs`), each as high as the middle of its slopes.
+        for ([x0, z0, x1, z1], height) in [
+            ([-147.7, -275.0, -133.3, -236.6], 9.5),
+            ([-175.5, -269.4, -147.7, -254.6], 9.2),
+            ([-133.3, -269.1, -106.5, -257.6], 8.4),
+            ([-146.1, -298.6, -134.9, -275.0], 7.8),
+        ] {
+            let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+            map.rasterize_rect(min, max, height, CoverMaterial::Tile, false);
+        }
+        // The roof on posts at its north door, where people wait out the rain, and that of the
+        // gate to its yard.
+        for ([x0, z0, x1, z1], height) in [
+            ([-119.07, -257.7, -111.93, -250.98], 3.6),
+            ([-176.62, -273.69, -172.85, -269.81], 3.6),
+        ] {
+            let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+            map.rasterize_rect(min, max, height, CoverMaterial::Slate, true);
         }
 
         // Social market roofs. Only their small pitch is covered; the square
@@ -385,13 +417,20 @@ impl PrecipitationOcclusionMap {
     /// Is this a room with walls round it? Not an awning, a well house or the vault of a gate,
     /// where the light of the street comes in from the sides.
     pub fn is_indoors(&self, position: Vec3) -> bool {
-        let at = position.xz();
-        let over = self.ground.level(position).y;
-        let within = |&([x0, z0, x1, z1], top): &([f32; 4], f32)| {
-            over < top && Rect::new(x0, z0, x1, z1).contains(at)
-        };
-        let apse = at.distance(LANTHORN_APSE) < LANTHORN_APSE_M;
-        (apse && over < LANTHORN_M) || ROOMS.iter().any(within)
+        let apse = position.xz().distance(LANTHORN_APSE) < LANTHORN_APSE_M;
+        (apse && self.ground.level(position).y < LANTHORN_M)
+            || ROOMS.iter().any(|room| self.is_in(room, position))
+    }
+
+    /// Is the shade of the day as deep here as in a room? It is in Gaunt Passage too. But the
+    /// street goes on at both ends of it, and in the rain or by night that is not to grow dark
+    /// for who comes in.
+    pub fn is_in_deep_shade(&self, position: Vec3) -> bool {
+        self.is_indoors(position) || GAUNT_HALL.iter().any(|part| self.is_in(part, position))
+    }
+
+    fn is_in(&self, &([x0, z0, x1, z1], top): &([f32; 4], f32), position: Vec3) -> bool {
+        self.ground.level(position).y < top && Rect::new(x0, z0, x1, z1).contains(position.xz())
     }
 
     pub fn bounds(&self) -> (Vec2, Vec2) {
@@ -585,7 +624,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 18] = [
+    const COVERED: [(&str, Vec3); 20] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -602,6 +641,8 @@ mod tests {
         ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
         ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
         ("the arch at the Bellstand", Vec3::new(31.2, 1.5, -206.8)),
+        ("Saint Maren's north door", Vec3::new(-115.4, 1.5, -254.0)),
+        ("the gate of her yard", Vec3::new(-174.6, 1.5, -271.8)),
         ("the Wax Gate", Vec3::new(-17.0, 1.5, 281.0)),
         ("the chandlers' pound-house", Vec3::new(-8.5, 1.5, 237.0)),
     ];
@@ -671,6 +712,35 @@ mod tests {
         }
         assert!(wet > 3, "the old roofs cover all but {wet} of them up there too");
         assert!(!terraces.is_sheltered(ground.over(Vec3::new(-17.5, 1.5, 241.5))));
+    }
+
+    /// The plan has the church and its yard as one house. It rains on the graves, and not in
+    /// the air over them.
+    #[test]
+    fn the_churchyard_of_saint_maren_lies_under_the_open_sky() {
+        for city in [City::Level, City::Terraces] {
+            let map = PrecipitationOcclusionMap::of(city, Ground::of(city));
+            for (x, z) in [
+                (-150.0, -290.0),
+                (-160.0, -280.0),
+                (-125.0, -285.0),
+                (-160.0, -245.0),
+            ] {
+                let sample = map.sample(x, z);
+                assert_eq!(sample.material, CoverMaterial::Open, "{x}, {z}");
+                assert_eq!(sample.impact_y, sample.ground_y);
+            }
+            for (x, z) in [
+                (-140.5, -250.0),
+                (-160.0, -262.0),
+                (-120.0, -263.0),
+                (-140.0, -290.0),
+            ] {
+                let sample = map.sample(x, z);
+                assert_eq!(sample.material, CoverMaterial::Tile, "{x}, {z}");
+                assert!(sample.impact_y > sample.ground_y + 6.0, "{sample:?}");
+            }
+        }
     }
 
     /// The Stone House from wall to wall, and the rooms of the dev building. Outside the
@@ -747,6 +817,8 @@ mod tests {
             for (name, point) in COVERED {
                 let room = ["Lanthorn nave", "Stone House"].contains(&name);
                 assert_eq!(map.is_indoors(there(point)), room, "{name}");
+                let deep = room || name.starts_with("Gaunt");
+                assert_eq!(map.is_in_deep_shade(there(point)), deep, "{name}");
             }
             for (name, point) in [
                 ("the south aisle", Vec3::new(-41.0, 1.5, 40.0)),
@@ -759,13 +831,23 @@ mod tests {
                 assert!(map.is_indoors(there(point)), "{name}");
             }
             for (name, point) in [
+                ("by the last Gaunt lantern", Vec3::new(-157.2, 1.5, 25.2)),
+                ("its arcade", Vec3::new(-163.0, 1.5, 26.7)),
+            ] {
+                assert!(map.is_in_deep_shade(there(point)), "{name}");
+                assert!(!map.is_indoors(there(point)), "{name}");
+            }
+            for (name, point) in [
                 ("before the west door", Vec3::new(0.0, 1.5, 84.0)),
                 ("beside the apse", Vec3::new(35.0, 1.5, -100.0)),
                 ("before the pawnshop", Vec3::new(-197.9, 1.5, 35.0)),
+                ("before the Gaunt arch", Vec3::new(-160.0, 1.5, -17.0)),
+                ("over its lane", Vec3::new(-159.0, 5.0, 5.0)),
+                ("where the lane has no roof", Vec3::new(-158.4, 1.5, 23.0)),
                 ("over the roof of an aisle", Vec3::new(30.0, 25.0, 40.0)),
                 ("over the dome", Vec3::new(0.0, 90.0, -23.0)),
             ] {
-                assert!(!map.is_indoors(there(point)), "{name}");
+                assert!(!map.is_in_deep_shade(there(point)), "{name}");
             }
         }
     }

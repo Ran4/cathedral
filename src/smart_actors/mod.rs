@@ -7,6 +7,7 @@
 //! into HUD toasts, speech bubbles and sound effects.
 
 pub mod actors;
+mod animals;
 pub mod body;
 pub mod bridge;
 pub mod dogs;
@@ -33,6 +34,7 @@ mod journal_ui;
 mod lamps;
 mod microphone;
 mod name_sight;
+mod oxen;
 mod pigeons;
 mod sound;
 mod speech;
@@ -593,6 +595,9 @@ impl Plugin for SmartActorsPlugin {
         // resource exists unconditionally because `controller.rs` reads its
         // tether every fixed step; with no engine it is simply always empty.
         app.add_plugins(custody::PlayerCustodyPlugin);
+
+        // The oxen are a part of the square, whether or not anybody is about.
+        oxen::install(app);
 
         // The Esc settings menu exists even when smart actors are disabled;
         // its rows then report the disabled state instead of toggling.

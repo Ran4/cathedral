@@ -28,6 +28,7 @@ pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;
 mod laundry;
+mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
@@ -54,6 +55,7 @@ mod smoke;
 mod spans;
 mod stair_lanterns;
 mod street_ground;
+pub(crate) mod street_lantern;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
@@ -142,6 +144,7 @@ impl Plugin for CityPlugin {
                     build_city,
                     ilvane::stand,
                     ilvane::wet,
+                    maren::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -200,6 +203,7 @@ impl Plugin for CityPlugin {
         gator::install(app);
         gaunt::install(app);
         laundry::install(app);
+        maren::install(app);
         missing_hen::install(app);
         morris::install(app);
         ravens::install(app);
@@ -243,6 +247,9 @@ struct CityMeshes {
     pyramid: Handle<Mesh>,
     /// A cylinder with its middle taken out: the hollow mouth of a well.
     curb_ring: Handle<Mesh>,
+    /// The walls of a cistern and of its settling box, each in a cube of one metre.
+    cistern_rim: Handle<Mesh>,
+    settling_rim: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
 
@@ -264,6 +271,8 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    /// Hewn stone that shows no joints, for blocks that are built one by one.
+    hewn_stone: Handle<StandardMaterial>,
     lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     /// The fieldstone of the houses, for the parts of the churches that are boxes and
@@ -590,6 +599,16 @@ fn build_city(
         &ground,
         &lift,
     );
+    maren::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &mut collision_world,
+        &ground,
+        &lift,
+    );
     sluice::spawn(
         &mut commands,
         &mut meshes,
@@ -763,6 +782,7 @@ fn build_city(
                 &mut commands,
                 &mut meshes,
                 &mut materials,
+                &asset_server,
                 &city_materials,
                 &posts,
             );
@@ -796,6 +816,7 @@ fn build_city(
     build_approach_monuments(
         &mut commands,
         &mut meshes,
+        &asset_server,
         &mut materials,
         &mut collision_world,
         trial,
@@ -841,6 +862,8 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
         sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         pyramid: meshes.add(pyramid_mesh()),
         curb_ring: meshes.add(water::curb_ring_mesh()),
+        cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
+        settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
     }
 }
@@ -880,6 +903,7 @@ fn reactive_materials(
     for smooth in waters.into_iter().chain(chandlery.glass()) {
         reactive.mirror_by_day(materials, smooth);
     }
+    reactive.mirror_in_windows(&city.window);
     reactive
 }
 
@@ -934,7 +958,7 @@ fn create_materials(
     // Clearest within 12 m, fully opaque again past 22 m. At an alpha of 0.06 there was no
     // glass to be seen, only the flat brown wall of the room behind it.
     let glass = WindowGlassExtension {
-        fade: Vec4::new(12.0, 22.0, 0.6, 0.0),
+        fade: Vec4::new(12.0, 22.0, 0.6, 1.0),
         candles: default(), // Bound once the last pane has its index.
     };
     CityMaterials {
@@ -980,6 +1004,12 @@ fn create_materials(
             "textures/ombreval_limestone.png",
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
+        ),
+        hewn_stone: textured(
+            materials,
+            "textures/coswald_stone.ktx2",
+            Color::linear_rgb(0.56, 0.555, 0.57),
+            0.92,
         ),
         lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
         fieldstone,
@@ -1454,7 +1484,9 @@ fn build_buildings(
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
-        if is_sluice || is_tower {
+        // Saint Maren's and its charnel house are `maren`'s own, but for their doors.
+        let at_marens = maren::carves(&building.id);
+        if is_sluice || is_tower || at_marens {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1484,7 +1516,7 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
-            None if carved => building.polygon.clone(),
+            None if carved || at_marens => building.polygon.clone(),
             // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
             None if is_sluice || is_tally || is_tower => building.polygon.clone(),
             None => {
@@ -1503,7 +1535,7 @@ fn build_buildings(
             }
         };
 
-        let roof_height = if carved {
+        let roof_height = if carved || at_marens {
             0.0
         } else if is_tower {
             chimney_anchors.extend(bell_square::chimneys());
@@ -1634,6 +1666,8 @@ fn build_buildings(
             tally::stand(collision_world, trial);
         } else if is_tower {
             bell_square::stand(collision_world, trial);
+        } else if building.id == maren::CHURCH {
+            maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -3721,9 +3755,7 @@ fn build_named_details(
 ) {
     north_tower::spawn(commands, mesh_assets, materials, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
-    build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
         meshes,
@@ -4498,42 +4530,6 @@ fn build_bellfoot_passage(
     );
 }
 
-fn build_saint_maren_tower(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    collision_world: &mut CollisionWorld,
-    trial: Option<&terrain_trial::View>,
-) {
-    let center = Vec3::new(-158.5, 8.5, -285.6);
-    let [foot_y, stage_y, solid_top] = [0.0, 17.0, 24.5];
-    let lift = trial.map_or(0., |view| view.town_lift("named_saint_marens"));
-    let center = center + Vec3::Y * lift;
-    let [foot_y, stage_y, solid_top] = [foot_y, stage_y, solid_top].map(|y| y + lift);
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.church_stone,
-        center,
-        Vec3::new(8.5, 17.0, 8.5),
-        "Saint Maren's modest bell tower",
-    );
-    add_open_bell_stage(
-        commands,
-        meshes,
-        materials,
-        Vec2::new(center.x, center.z),
-        stage_y,
-        4.25,
-        0.62,
-        "Saint Maren's",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - 4.25, foot_y, center.z - 4.25),
-        Vec3::new(center.x + 4.25, solid_top, center.z + 4.25),
-    );
-}
-
 /// A small open lantern for the parish landmarks: corner posts, a visible
 /// swinging bell, and the slate pyramid lifted back on top.
 #[allow(clippy::too_many_arguments)]
@@ -4649,33 +4645,6 @@ fn build_parish_towers(
             center + Vec3::new(3.25, 13.5, 3.25),
         );
     }
-}
-
-fn build_charnel_door(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let door = Vec3::new(-189.58, 1.35, -248.6);
-    let lintel = Vec3::new(-189.7, 2.95, -248.6);
-    let lift = Vec3::Y * trial.map_or(0., |view| view.town_lift("named_charnel_house"));
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        door + lift,
-        Vec3::new(0.16, 2.7, 1.65),
-        "Saint Maren's charnel door",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.limestone,
-        lintel + lift,
-        Vec3::new(0.5, 0.45, 2.4),
-        "Saint Maren's worn charnel lintel",
-    );
 }
 
 /// One segmental arch dressing half a bridge-mouth, in mouth-local
@@ -11639,18 +11608,14 @@ mod tests {
             .1;
         let mut parts = 0;
         for (name, red) in &things {
-            let church = [
-                "modest bell tower",
-                "parish tower reserve",
-                "bell-stage",
-            ];
+            let church = ["parish tower reserve", "bell-stage"];
             if church.iter().any(|part| name.contains(part)) {
                 assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
                 parts += 1;
             }
         }
-        // Five towers with four posts and four rails each.
-        assert_eq!(parts, 5 * 9);
+        // Four towers with four posts and four rails each. That of Saint Maren's is carved.
+        assert_eq!(parts, 4 * 9);
     }
 
     /// The highest face of a mesh over a place, if it has one there.

@@ -6,10 +6,11 @@ mod horse;
 #[path = "road_carts/team.rs"]
 mod team;
 
-use bevy::prelude::*;
+use bevy::{mesh::skinning::SkinnedMeshInverseBindposes, prelude::*};
 
 use super::{
     actors::ActorView,
+    animals::{self, Animal, JOINTS},
     model::{ActorId, RoadCartSnapshot, WorldMirror},
 };
 use crate::ground::Land;
@@ -47,6 +48,7 @@ pub struct RoadCartAssets {
     axle: Handle<Mesh>,
     bar: Handle<Mesh>,
     forms: horse::Forms,
+    horse: Animal,
     painted: Handle<StandardMaterial>,
     sack: Handle<Mesh>,
     bale: Handle<Mesh>,
@@ -62,7 +64,16 @@ pub fn setup_road_cart_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    server: Option<Res<AssetServer>>,
 ) {
+    let horse = Animal::new(
+        animals::Kind::Horse,
+        &mut meshes,
+        &mut binds,
+        &mut materials,
+        server.as_deref(),
+    );
     let matte = |color: Color| StandardMaterial {
         base_color: color,
         perceptual_roughness: 0.88,
@@ -74,6 +85,7 @@ pub fn setup_road_cart_assets(
         axle: meshes.add(Cuboid::new(TRACK * 2., 0.12, 0.12)),
         bar: meshes.add(Cuboid::new(0.14, 0.12, 1.)),
         forms: horse::Forms::new(&mut meshes),
+        horse,
         painted: materials.add(matte(Color::WHITE)),
         sack: meshes.add(Sphere::new(0.42).mesh().uv(12, 8)),
         bale: meshes.add(Cuboid::new(0.72, 0.48, 0.55)),
@@ -98,11 +110,29 @@ pub(crate) enum Joint {
     Drawbar,
     Shafts,
     Body,
+    Neck,
     Head,
     Jaw,
+    Ear(usize),
     Tail,
+    Switch,
+    /// Left fore, right fore, left hind and right hind: the upper part, the lower, the hoof and the
+    /// cannon between them.
     Leg(usize, usize),
 }
+
+/// Those of the horse, in the order in which `animals.rs` has them.
+#[rustfmt::skip]
+const HORSE: [Joint; JOINTS] = {
+    use Joint::*;
+    [
+        Body, Neck, Head, Jaw, Ear(0), Ear(1), Tail, Switch,
+        Leg(0, 0), Leg(0, 1), Leg(0, 2), Leg(0, 3),
+        Leg(1, 0), Leg(1, 1), Leg(1, 2), Leg(1, 3),
+        Leg(2, 0), Leg(2, 1), Leg(2, 2), Leg(2, 3),
+        Leg(3, 0), Leg(3, 1), Leg(3, 2), Leg(3, 3),
+    ]
+};
 
 #[derive(Component)]
 pub(crate) struct CartPart {
@@ -114,15 +144,15 @@ pub(crate) struct CartPart {
 // cart never spends its first frame with the horse inside the load.
 struct Pose<'a> {
     team: &'a Team,
-    horse: horse::Pose,
+    horse: [Transform; JOINTS],
     shafts: Transform,
 }
 
 impl<'a> Pose<'a> {
-    fn new(team: &'a Team, now: f32) -> Self {
+    fn new(team: &'a Team, horse: &Animal, now: f32) -> Self {
         Self {
             team,
-            horse: horse::Pose::new(team.phase, team.walk, now),
+            horse: horse::pose(&horse.rest, team.phase, team.walk, now),
             shafts: team.horse_in_cart(),
         }
     }
@@ -143,11 +173,7 @@ impl<'a> Pose<'a> {
                     .with_scale(Vec3::new(1., 1., pin.distance(tree)))
             }
             Joint::Shafts => self.shafts,
-            Joint::Body => self.horse.body,
-            Joint::Head => self.horse.head,
-            Joint::Jaw => self.horse.jaw,
-            Joint::Tail => self.horse.tail,
-            Joint::Leg(i, j) => self.horse.legs[i][j],
+            bone => self.horse[HORSE.iter().position(|&own| own == bone).unwrap()],
         }
     }
 }
@@ -195,7 +221,7 @@ pub(crate) fn reconcile_road_carts(
             view.load.clone_from(&cart.load);
         }
         rig.team.follow(&leader, time.delta_secs(), &street);
-        let pose = Pose::new(&rig.team, now);
+        let pose = Pose::new(&rig.team, &assets.horse, now);
         transform.set_if_neq(rig.team.bed);
         for (part, mut local) in &mut parts {
             if part.cart == entity {
@@ -218,7 +244,8 @@ fn spawn_cart(
     now: f32,
     street: &impl Fn(Vec2) -> f32,
 ) {
-    let team = Team::new(leader, street);
+    let walk: Vec<Vec3> = cart.walk.iter().map(Vec3::from).collect();
+    let team = Team::new(leader, &walk, street);
     let root = commands
         .spawn((
             Name::new(format!("Road cart: {}", cart.party_id)),
@@ -255,7 +282,7 @@ fn spawn_cart(
         ));
     }
 
-    let pose = Pose::new(&team, now);
+    let pose = Pose::new(&team, &assets.horse, now);
     let mut part = |parent, joint, mesh: &Handle<Mesh>| {
         let material = if joint == Joint::Drawbar {
             &assets.wood
@@ -280,16 +307,17 @@ fn spawn_cart(
     }
     part(root, Joint::Drawbar, &assets.bar);
     let shafts = part(root, Joint::Shafts, &forms.shafts);
-    let body = part(shafts, Joint::Body, &forms.body);
-    let head = part(body, Joint::Head, &forms.head);
-    part(head, Joint::Jaw, &forms.jaw);
-    part(body, Joint::Tail, &forms.tail);
-    for leg in 0..4 {
-        let rear = leg / 2;
-        part(shafts, Joint::Leg(leg, 0), &forms.upper[rear]);
-        part(shafts, Joint::Leg(leg, 1), &forms.lower[rear]);
-        part(shafts, Joint::Leg(leg, 2), &forms.hoof);
-    }
+    let joints = HORSE.map(|joint| {
+        let bone = (ChildOf(shafts), CartPart { cart: root, joint }, pose.local(joint));
+        commands.spawn(bone).id()
+    });
+    // The team of the Lantern Road has a grey.
+    let coat = usize::from(cart.party_id.starts_with("lantern"));
+    commands.spawn((
+        ChildOf(shafts),
+        Transform::default(),
+        assets.horse.skin(coat, joints.to_vec()),
+    ));
     commands.entity(root).insert(CartRig { team, cargo });
 }
 

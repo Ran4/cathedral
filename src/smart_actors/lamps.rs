@@ -5,13 +5,34 @@
 //! republishes the whole set on `EngineMessage::Lamps` whenever anything
 //! changes. This module stands the posts up once and, on each update, swaps the
 //! head glass between its dark and burning materials and gates each post's
-//! point light. Nothing here decides when a lamp burns; delaying the
+//! point light. The lamp that each square leaves dark for Saint Belwyn has his closed eye on
+//! its glass. Nothing here decides when a lamp burns; delaying the
 //! lamplighter in conversation visibly delays these lights, which is the
 //! feature (`features/50_cool_suggestions.md` #21).
 
 use bevy::prelude::*;
 
-use crate::ground::Land;
+use crate::{
+    city::street_lantern::{self, Ring},
+    ground::Land,
+};
+
+/// From the street, or a little under it where that slopes, up to the lantern.
+const POST: [Ring; 11] = [
+    [0.10, -0.3],
+    [0.10, 0.2],
+    [0.082, 0.24],
+    [0.082, 0.32],
+    [0.06, 0.4],
+    [0.05, 1.0],
+    [0.042, 2.72],
+    [0.062, 2.76],
+    [0.062, 2.8],
+    [0.042, 2.84],
+    [0.045, 3.045],
+];
+/// The middle of the glass over the street.
+const GLASS_M: f32 = 3.28;
 
 /// Lamp glow reaches this far; well under the chandelier's 23 m so the light
 /// budget stays sane with four posts to a square, and hardly to the far side of
@@ -35,12 +56,12 @@ pub struct LampState {
     pub position: Vec3,
     pub lit: bool,
     /// Left dark tonight for Saint Belwyn, one in each square, from the Lamplight bell to
-    /// the Kindling. It is another one from night to night, and none by day.
+    /// the Kindling. It is drawn anew every night, and there is none by day.
     pub belwyn: bool,
     pub square: String,
 }
 
-/// A spawned post's head glass, indexed into [`CityLamps::lamps`].
+/// A spawned post's four panes, indexed into [`CityLamps::lamps`].
 #[derive(Component)]
 pub struct LampHead(usize);
 
@@ -50,8 +71,20 @@ pub struct LampGlow(usize);
 
 /// Shared handles, built on the first spawn.
 pub struct LampAssets {
-    pub dark_glass: Handle<StandardMaterial>,
-    pub lit_glass: Handle<StandardMaterial>,
+    dark_glass: Handle<StandardMaterial>,
+    lit_glass: Handle<StandardMaterial>,
+    /// Horn with a closed eye on it, for the lamp that stays dark all night.
+    belwyns_glass: Handle<StandardMaterial>,
+}
+
+impl LampAssets {
+    fn glass(&self, lamp: &LampState) -> &Handle<StandardMaterial> {
+        match lamp {
+            LampState { lit: true, .. } => &self.lit_glass,
+            LampState { belwyn: true, .. } => &self.belwyns_glass,
+            _ => &self.dark_glass,
+        }
+    }
 }
 
 /// Stand the posts up on the first (dark) set, then mirror lit-state changes
@@ -63,6 +96,7 @@ pub fn sync_lamp_props(
     lamps: Res<CityLamps>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut heads: Query<(&LampHead, &mut MeshMaterial3d<StandardMaterial>)>,
     mut glows: Query<(&LampGlow, &mut PointLight)>,
     mut assets: Local<Option<LampAssets>>,
@@ -74,18 +108,24 @@ pub fn sync_lamp_props(
     }
     *synced = lamps.revision;
 
-    let shared = assets.get_or_insert_with(|| LampAssets {
-        dark_glass: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.16, 0.17, 0.20),
-            perceptual_roughness: 0.35,
+    let shared = assets.get_or_insert_with(|| {
+        let horn = StandardMaterial {
+            base_color_texture: Some(images.add(street_lantern::horn())),
+            perceptual_roughness: 0.4,
             ..default()
-        }),
-        lit_glass: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.85, 0.55),
-            emissive: LinearRgba::rgb(7.0, 3.6, 1.1),
-            perceptual_roughness: 0.3,
-            ..default()
-        }),
+        };
+        LampAssets {
+            dark_glass: materials.add(horn.clone()),
+            belwyns_glass: materials.add(StandardMaterial {
+                base_color_texture: Some(images.add(street_lantern::horn_with_an_eye())),
+                ..horn.clone()
+            }),
+            lit_glass: materials.add(StandardMaterial {
+                emissive: street_lantern::GLOW,
+                emissive_texture: Some(images.add(street_lantern::flame())),
+                ..horn
+            }),
+        }
     });
 
     // First non-empty set: spawn the rigs. The set's size and positions are
@@ -93,14 +133,12 @@ pub fn sync_lamp_props(
     // flip lit-state.
     if heads.is_empty() {
         let iron = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.10, 0.10, 0.11),
-            perceptual_roughness: 0.85,
-            metallic: 0.4,
+            base_color: Color::srgb(0.10, 0.10, 0.10),
+            perceptual_roughness: 0.7,
             ..default()
         });
-        let post_mesh = meshes.add(Cylinder::new(0.055, 3.1));
-        let head_mesh = meshes.add(Cuboid::new(0.30, 0.36, 0.30));
-        let cap_mesh = meshes.add(Cuboid::new(0.38, 0.06, 0.38));
+        let iron_mesh = meshes.add(street_lantern::iron(&POST, GLASS_M));
+        let glass_mesh = meshes.add(street_lantern::panes());
         for (index, lamp) in lamps.lamps.iter().enumerate() {
             let base = land.over(lamp.position.with_y(0.0));
             commands
@@ -111,24 +149,15 @@ pub fn sync_lamp_props(
                 ))
                 .with_children(|rig| {
                     rig.spawn((
-                        Mesh3d(post_mesh.clone()),
+                        Mesh3d(iron_mesh.clone()),
                         MeshMaterial3d(iron.clone()),
-                        Transform::from_xyz(0.0, 1.55, 0.0),
+                        Transform::default(),
                     ));
                     rig.spawn((
                         LampHead(index),
-                        Mesh3d(head_mesh.clone()),
-                        MeshMaterial3d(if lamp.lit {
-                            shared.lit_glass.clone()
-                        } else {
-                            shared.dark_glass.clone()
-                        }),
-                        Transform::from_xyz(0.0, 3.28, 0.0),
-                    ));
-                    rig.spawn((
-                        Mesh3d(cap_mesh.clone()),
-                        MeshMaterial3d(iron.clone()),
-                        Transform::from_xyz(0.0, 3.49, 0.0),
+                        Mesh3d(glass_mesh.clone()),
+                        MeshMaterial3d(shared.glass(lamp).clone()),
+                        Transform::from_xyz(0.0, GLASS_M, 0.0),
                     ));
                     rig.spawn((
                         LampGlow(index),
@@ -149,11 +178,7 @@ pub fn sync_lamp_props(
 
     for (head, mut material) in heads.iter_mut() {
         if let Some(lamp) = lamps.lamps.get(head.0) {
-            let wanted = if lamp.lit {
-                &shared.lit_glass
-            } else {
-                &shared.dark_glass
-            };
+            let wanted = shared.glass(lamp);
             if material.0 != *wanted {
                 material.0 = wanted.clone();
             }

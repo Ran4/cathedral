@@ -309,11 +309,6 @@ impl SpeechRouter {
         self.parked.len()
     }
 
-    /// Utterances submitted to a transcription backend and not yet resolved.
-    pub fn pending_transcription_count(&self) -> usize {
-        self.recording_jobs.len()
-    }
-
     /// The player is mid-utterance: the microphone is streaming, a recording is
     /// waiting out the grace window, or a transcription is in flight.
     ///

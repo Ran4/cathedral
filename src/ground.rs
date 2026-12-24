@@ -229,6 +229,9 @@ impl Ground {
                 for mark in &mut city.marks {
                     mark.point = self.raise(mark.point.into()).into();
                 }
+                for cart in &mut city.road_carts {
+                    cart.walk.iter_mut().for_each(raise);
+                }
             }
             EngineMessage::Movement { moved } => {
                 for actor in moved {

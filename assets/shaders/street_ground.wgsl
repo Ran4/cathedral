@@ -31,8 +31,12 @@ struct StreetGround {
 const COBBLES = 1u;
 const FLAGS = 2u;
 const CUT = 3u;
-// Copings, plinths, stairs and floors indoors. Nothing grows there, and no street ends there.
+// The walk on the city wall, plinths and floors indoors. Nothing grows there, and no street
+// ends there.
 const DRESSED = 4u;
+// Stones that the mason cut one by one: the copings and the steps of the terraces. The mesh has
+// their joints and gives each its shade.
+const WORKED = 5u;
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ground: StreetGround;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
@@ -52,6 +56,16 @@ const DRY_POOLS = 0.98;
 const WET_POOLS = 0.82;
 // EARTH in scripts/gator/mask.py.
 const EARTH = 0.2;
+
+// Times their pictures, so light are the cobbles of a street, those of a yard with the earth
+// round them, and flags. On average they are as light as the ground was before it had these
+// pictures, or they are black in the shade. The mesh of a street ends in a straight line, so
+// the first goes over into the second across it.
+const STREET = vec3<f32>(0.810, 0.800, 0.770);
+const YARD = vec3<f32>(0.603, 0.571, 0.508);
+const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
+// So far do the stones of a street and of a square reach in between each other.
+const TEETH = 0.30;
 
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
 const STRAW = vec3<f32>(0.255, 0.190, 0.100);
@@ -78,6 +92,45 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
     return textureSample(relief, relief_sampler, p, layer).a;
 }
 
+const CUT_STONE = vec3<f32>(0.160, 0.147, 0.127);
+const LICHEN = vec3<f32>(0.190, 0.186, 0.140);
+
+fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let coarse = textureSampleGrad(relief, relief_sampler, at.yx / 0.93, 1, dx.yx / 0.93, dy.yx / 0.93).a;
+    let fine = textureSampleGrad(relief, relief_sampler, at / 0.31, 0, dx / 0.31, dy / 0.31).a;
+    return 0.62 * coarse + 0.38 * fine;
+}
+
+// A stone with no joint in it, rough from the chisel. `face` and `flat_` are those of `lay`.
+fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, wet: f32, muck: f32) -> Laid {
+    let broad = clouds(face / 6.7, 0);
+    let grown = clouds(p.yx / 2.9 + face.y * 0.13, 1);
+    let dx = dpdx(face);
+    let dy = dpdy(face);
+    let pixel = max(length(dx), length(dy));
+    let near = 1.0 - smoothstep(0.002, 0.009, pixel);
+    let here = chipped(face, dx, dy);
+
+    var out: Laid;
+    out.colour = CUT_STONE * (0.66 + 0.30 * broad + 0.38 * here);
+    // Lichen likes the top of a wall, where nobody treads. `muck` is 0 on a stair.
+    let lichen = muck * flat_ * smoothstep(0.60, 0.74, 0.7 * grown + 0.3 * here);
+    out.colour = mix(out.colour, LICHEN * (0.75 + 0.5 * here), 0.45 * lichen);
+    out.colour *= 1.0 - 0.25 * wet * smoothstep(0.35, 0.65, broad);
+    out.lean = vec2(0.0);
+    if near > 0.0 {
+        let step_ = max(pixel, 0.0015);
+        let rise = 0.0045 / step_;
+        let right = chipped(face + vec2(step_, 0.0), dx, dy) - here;
+        let down = chipped(face + vec2(0.0, step_), dx, dy) - here;
+        out.lean = clamp(-vec2(right, down) * rise, vec2(-0.6), vec2(0.6)) * near;
+    }
+    out.rough = 0.90;
+    out.open = 0.80 + 0.20 * here;
+    out.pool = 0.0;
+    return out;
+}
+
 // How much water stands on ground that is so low, and how damp it is there.
 fn water_on(low: f32, wet: f32) -> vec2<f32> {
     return vec2(
@@ -90,6 +143,9 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
+    if kind == WORKED {
+        return worked(p, face, flat_, wet, muck);
+    }
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -127,43 +183,63 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
         bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
     }
 
-    // Which stone. A joint full of earth runs between the two.
-    let joint = near.a * 4.0 - 2.0;
-    var flags = 1.0 - smoothstep(-0.02, 0.02, joint);
-    var seam = 1.0 - smoothstep(0.03, 0.09, abs(joint));
+    // Which stone. The picture says how far it is to the joint between cobbles and flags, which
+    // wanders. The mesh of a street or a square says what it is laid with, but close to the edge
+    // of a street the stones of the other come in over it.
+    let wander = 0.8 * (middle - 0.5) + 0.6 * (fine - 0.5);
+    var joint = near.a * 4.0 - 2.0 + wander;
     if kind == COBBLES {
-        flags = 0.0;
-        seam = 0.0;
-    } else if kind >= FLAGS {
-        flags = 1.0;
-        seam = 0.0;
+        joint = max(joint, -side - 0.5);
+    } else if kind == FLAGS {
+        joint = min(joint, 0.5 - side);
     }
+    var flags = 1.0;
+    var seam = 0.0;
+    var meet = false;
     if kind < CUT {
-        // Between two pieces, and where the street ends.
-        let ragged = 0.10 * (fine - 0.5);
-        seam = max(seam, 1.0 - smoothstep(0.012, 0.034, abs(piece + 0.3 * ragged)));
-        seam = max(seam, 1.0 - smoothstep(0.03, 0.11, abs(side + ragged)));
+        flags = step(joint, 0.0);
+        meet = abs(joint) < TEETH;
+        // Between two pieces.
+        seam = 1.0 - smoothstep(0.012, 0.034, abs(piece + 0.03 * (fine - 0.5)));
     }
     var laid = vec4(MUD, 0.3);
     var bumps = vec3(0.5, 0.5, 1.0);
     if bare < 1.0 {
-        if flags < 1.0 {
+        var flag = laid;
+        var flag_bumps = bumps;
+        if flags < 1.0 || meet {
             laid = textureSampleGrad(stone, stone_sampler, at, 0, dx, dy);
             bumps = textureSampleGrad(relief, relief_sampler, at, 0, dx, dy).rgb;
         }
-        if flags > 0.0 {
-            laid = mix(laid, textureSampleGrad(stone, stone_sampler, at, 1, dx, dy), flags);
-            bumps = mix(bumps, textureSampleGrad(relief, relief_sampler, at, 1, dx, dy).rgb, flags);
+        if flags > 0.0 || meet {
+            flag = textureSampleGrad(stone, stone_sampler, at, 1, dx, dy);
+            flag_bumps = textureSampleGrad(relief, relief_sampler, at, 1, dx, dy).rgb;
         }
+        if meet {
+            // The higher stone of the two is whole, with earth round it.
+            let higher = flag.a - laid.a - joint / TEETH;
+            flags = smoothstep(-0.06, 0.06, higher);
+            seam = max(seam, 0.8 * (1.0 - smoothstep(0.05, 0.30, abs(higher))));
+        }
+        laid = mix(laid, flag, flags);
+        bumps = mix(bumps, flag_bumps, flags);
+    }
+    // The Cut and what lies in a house have the colour of their material.
+    var soil = vec3(1.0);
+    var tone = vec3(1.0);
+    if kind < CUT {
+        soil = mix(STREET, YARD, smoothstep(-1.0, 1.6, side + wander));
+        tone = mix(soil, SQUARE, flags);
     }
     laid = vec4(mix(laid.rgb, MUD, 0.8 * seam), laid.a * (1.0 - 0.8 * seam));
     let covered = smoothstep(-0.05, 0.05, bare * 1.3 - 0.15 - laid.a * 0.9);
 
     // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
-    // wheels keep the middle of the street clean.
+    // wheels keep the middle of the street clean. The gutter wanders, and is trodden full here
+    // and there.
     let foot = (1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall)) * (1.0 - 0.7 * indoors);
-    let from_edge = (side - 0.12) / 0.26;
-    var gutter = exp(-from_edge * from_edge);
+    let from_edge = (side - 0.12 + wander) / 0.26;
+    var gutter = exp(-from_edge * from_edge) * smoothstep(0.42, 0.56, broad);
     var rut = 0.0;
     var rut_lean = 0.0;
     // Feet keep the middle of a street clean, and handcarts have worn two tracks along it.
@@ -177,8 +253,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
         // Earth is trodden hard over the old stone, which shows only here and there. The carts
         // wander a little from side to side.
         let tongue = clouds(vec2(p.x / 9.0, p.y / 53.0), 1);
-        let wander = 0.30 * (clouds(vec2(0.31, p.y / 83.0), 0) - 0.5);
-        let off = p.x - CUT_X - wander;
+        let off = p.x - CUT_X - 0.30 * (clouds(vec2(0.31, p.y / 83.0), 0) - 0.5);
         let to_rut = vec2(abs(off)) - RUTS;
         let ruts = (1.0 - smoothstep(vec2(RUT - 0.03), vec2(RUT + 0.05), abs(to_rut) + 0.05 * (fine - 0.5)))
             * (0.75 + 0.5 * vec2(tongue, middle));
@@ -198,23 +273,23 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
 
     var out: Laid;
     let shade = (0.80 + 0.40 * middle) * (1.0 + 0.10 * trod) * (1.0 - 0.24 * track);
-    out.colour = laid.rgb * shade;
+    out.colour = laid.rgb * shade * tone;
     let soiled = max(max(covered, 0.9 * mud), weeds);
     if soiled > 0.02 {
-        let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
+        let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb * soil;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
         // Mud is the same earth, trodden wet and dark. On the Cut it dries in the wind between
         // the banks, and as dark as in the lanes it was black in their shade.
         let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.89, 0.865, 0.84), kind == CUT);
-        out.colour = mix(laid.rgb * shade, earth * trodden * (0.72 + 0.56 * fine), mud);
+        out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
         let straw = textureSampleGrad(relief, relief_sampler, turned * at + 0.31, 2, turned * dx, turned * dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot) * straw;
-        out.colour = mix(out.colour, STRAW, 0.75 * littered);
-        out.colour = mix(out.colour, GRASS * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
+        out.colour = mix(out.colour, STRAW * soil, 0.75 * littered);
+        out.colour = mix(out.colour, GRASS * soil * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
     }
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud) * (1.0 - 0.4 * trod);
     out.lean = transpose(way) * out.lean - vec2(rut_lean, 0.0);

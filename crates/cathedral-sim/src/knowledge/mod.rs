@@ -842,11 +842,6 @@ impl Knowledge {
         true
     }
 
-    #[doc(hidden)]
-    pub fn rewind_hearsay_beat(&mut self, game_days: f64) {
-        self.last_hearsay_beat_game_days = game_days;
-    }
-
     pub fn occasion(&self, actor: &ActorId) -> Option<&Occasion> {
         self.occasions.get(actor)
     }

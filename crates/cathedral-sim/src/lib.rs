@@ -386,8 +386,6 @@ pub const NEEDLE_REROUTE_SECONDS: f64 = 18.0;
 
 /// Rung 11 — the social pull reaches a known, settled neighbour within this.
 pub const SOCIAL_PULL_RADIUS_M: f64 = 8.0;
-/// Rung 12 — an idle actor wanders no further than this from its home/post.
-pub const WANDER_LEASH_M: f64 = 6.0;
 /// Bounds the per-poll movement catch-up. A huge `now` jump — a resume from a
 /// long pause, or a frame hitch — must not spin through hundreds of slices in
 /// one poll and amplify the very stall it is recovering from: past this many,

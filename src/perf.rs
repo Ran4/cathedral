@@ -65,12 +65,9 @@ pub enum Probe {
     Dogs,
     Marks,
     Smoke,
-    Weather,
     Soundscape,
-    Hud,
     Map,
     Controller,
-    Interaction,
     Water,
     Lamps,
 }
@@ -91,18 +88,15 @@ pub const PROBE_NAMES: [&str; Probe::COUNT] = [
     "dogs",
     "marks",
     "smoke",
-    "weather",
     "soundscape",
-    "hud",
     "map",
     "controller",
-    "interaction",
     "water",
     "lamps",
 ];
 
 impl Probe {
-    pub const COUNT: usize = 23;
+    pub const COUNT: usize = 20;
 }
 
 /// The pump and its parts, which are written down for every frame. The simulation steps in

@@ -17,7 +17,7 @@ use crate::{
     NEEDLE_REROUTE_SECONDS, WALK_SPEED_MPS,
     areas::AreaMap,
     attention::DEFAULT_STAGE_RADIUS_M,
-    character::{Character, Control, Presence, StatusKind},
+    character::{Character, Control, EconomicClass, Presence, StatusKind},
     clock::WorldTime,
     error::{SpatialUpdateError, SpatialUpdateErrorCode},
     event::DomainEvent,
@@ -1073,6 +1073,7 @@ impl World {
         let mut unlocked: Vec<(ActorId, Option<ItemId>, Vec3, &Threshold)> = Vec::new();
 
         let crew_pace = crate::round::cart_road::crew_pace(self);
+        let wagons = round.map_or_else(Vec::new, |round| round.wagons(self));
         let mut moved: Vec<ActorId> = Vec::new();
         for (rank, (id, character)) in self.characters.iter_mut().enumerate() {
             if character.state.presence != Presence::InCity || character.state.movement.is_none() {
@@ -1138,6 +1139,22 @@ impl World {
                 if let Some((None, _)) = door_ahead {
                     movement.speed = 0.0;
                     turned_back.push(id.clone());
+                    continue;
+                }
+
+                // Round a wagon that stands in the street, and by the side of one that
+                // drives until it has gone by. An exact local walk keeps to its points.
+                if !movement.exact_local
+                    && character.state.economic_class != EconomicClass::RoadParty
+                    && wagons
+                        .iter()
+                        .any(|wagon| wagon.holds_up(nav, start, &mut movement.path))
+                {
+                    // The game hears of the stop at once.
+                    if movement.speed != 0.0 {
+                        movement.speed = 0.0;
+                        moved.push(id.clone());
+                    }
                     continue;
                 }
 
@@ -1550,11 +1567,6 @@ impl World {
                 .map(|(id, state)| (id.clone(), *state))
                 .collect(),
         }
-    }
-
-    /// The catalog display name of a stack, e.g. `broadcloth bolt of cloth`.
-    pub fn item_display_name(&self, item: &Item) -> String {
-        self.item_catalog.display_name(item)
     }
 
     /// A stack for a world dump: `spark (c0prs) ×3`, or `herring (fzbn9)` at 1.

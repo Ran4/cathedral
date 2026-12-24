@@ -2941,11 +2941,6 @@ impl Engine {
         self.sight.as_mut()
     }
 
-    /// Owned by the engine so P6's router can reach it without a re-plumb.
-    pub fn transcription_mut(&mut self) -> &mut dyn Transcription {
-        self.transcription.as_mut()
-    }
-
     /// Stop submitting new turns. An in-flight result is still applied.
     pub fn close(&mut self) {
         self.scheduler.close();
@@ -4173,6 +4168,7 @@ impl Engine {
             ) {
                 moved_ids.insert(id);
             }
+            self.round.pull_wagons(&self.world, MOVEMENT_TICK_SECONDS);
             dogs_moved |= crate::dogs::step_with_carrier(
                 &mut self.world.dogs,
                 MOVEMENT_TICK_SECONDS,

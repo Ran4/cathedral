@@ -1,4 +1,6 @@
-Status: 2026-12-24 · Skrivet på `vertical/t10-gator`, med prov. Inget är byggt eller sett i spelet.
+Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna.
+Terrassernas sten, stenarna som griper in i varandra vid gatans kant och de starkare färgerna på vart
+femte hus är skrivna till 42, med prov, men inte byggda. Farten mäts natten till 2026-12-25.
 
 # M12 · Gator och puts
 
@@ -31,22 +33,35 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 | Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
 | Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
 
+Där gatsten möter hällar är den högsta stenen av de två hel, så att de griper in i varandra upp till
+en halv meter på var sida om nätets raka kant. Grundtonerna för gata, gård och torg står i shadern, och
+gatans går över i gårdens tvärs över kanten.
+
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
-väggfoten. Pölar står i rännstenen
-och blir fler när det regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
+väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
+regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
 
 ## Putsen och timret
 
 * **En ton per hus** ur husets id: gammal vit kalk, grädde, ockra, grå kalk, umbra, tegeldamm, sot
-  och grön jord. Listan står i `src/city/gator.rs`. Ungefär var tredje hus är omskött: ljusare
-  och nästan helt.
+  och grön jord. Listan står i `src/city/gator.rs`. Ockra, tegel och grönt är de starka, på vart
+  femte putsat hus. Ungefär var tredje hus är omskött: ljusare och nästan helt.
 * **Väder på väggen** (`assets/shaders/walls.wgsl`): puts som släppt eller lagats, rinnmärken under
   fönster och takfot, stänk från gatan. Putsen släpper mest nedtill och där vatten rinner. Hur
   mycket beror på husets ålder, också ur dess id.
 * **Timret** får träets ådring och fyra åldrar, från tjärat till silvergrått. I dag är det helt svart.
 * **Taken** får sex toner, sot, mossa på de gamla och nylagda pannor här och där. Skiffern är
   gråare än förut.
+
+## Terrasserna
+
+I staden som klättrar har murarna, trapporna och räckena samma väder som husen:
+
+* **Krön och trappor** är huggen sten utan målade fogar, för fogarna finns i nätet. Varje krönsten
+  har sin egen ton. Trappor, kantstenar i gatan och stolparnas fötter är mörka av fötter.
+* **Murarna** får stänk och smuts efter höjden över gatan på sin egen sida.
+* **Räckena** är grå ek som husens timmer.
 
 ## Gränser
 
