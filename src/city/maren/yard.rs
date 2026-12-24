@@ -13,7 +13,7 @@ use bevy::{
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Where there is grass, as boxes [x0, z0, x1, z1] in the plan.
-pub(super) const GARTHS: [[f32; 4]; 6] = [
+pub(in crate::city) const GARTHS: [[f32; 4]; 6] = [
     [-175.5, -280.6, -147.7, -269.4],
     [-163.5, -298.6, -146.1, -275.],
     [-163.5, -254.7, -147.7, -236.6],
@@ -49,9 +49,14 @@ pub(super) const FENCE_TOP: f32 = 1.20;
 const TURF: f32 = 0.07;
 
 /// The gate: the middle of its outer gable in the plan, half its breadth and its depth. The
-/// lane passes 0.7 m from the outer posts.
-pub(super) const GATE: [f32; 2] = [-176.35, -271.75];
+/// lanes that people walk in pass half a metre from the outer posts.
+pub(super) const GATE: [f32; 2] = [-176., -271.75];
 pub(super) const GATE_SIZE: Span = [1.32, 2.7];
+/// Its posts, along the gable and out from it. The first two stand in the street.
+pub(super) const GATE_POSTS: [[f32; 2]; 4] =
+    [[-1.32, -0.3], [1.32, -0.3], [-1.32, -2.6], [1.32, -2.6]];
+/// Half as thick as a post of a gate or a porch.
+pub(super) const POST_HALF: f32 = 0.125;
 /// The stone post at the end of the wall, where the gate is hung.
 pub(super) const PIER: [f32; 2] = [-175.2, -273.62];
 pub(super) const PIER_HALF: f32 = 0.29;
@@ -107,6 +112,9 @@ pub(super) const GRAVES: [[f32; 6]; 46] = [
     [-121.3, -243.6, 2.05, 1.3, 0.62, 0.],
     [-121.6, -248.2, 1.94, 1.1, 0.58, 2.],
 ];
+
+/// The shape of a cross of stone. What comes after that lies down.
+pub(super) const CROSS: f32 = 4.;
 
 /// Where the other graves are looked for, clear of the walls and the buttresses.
 const PLOTS: [[f32; 4]; 4] = [
@@ -473,12 +481,17 @@ impl Stand {
     }
 }
 
+/// The way a stone looks: 0 to the south, 1 to the west.
+pub(super) fn facing(turn: f32) -> Vec3 {
+    let (sin, cos) = (turn * FRAC_PI_2).sin_cos();
+    vec3(-cos, 0., sin)
+}
+
 /// A slab on end that has sunk to one side, with a cross that the rain has nearly taken; a
 /// cross of stone; or a slab that lies on its grave.
 fn headstone(b: &mut Batches, grave: &[f32; 6], ground: &dyn Fn(Vec2) -> f32, seed: usize) {
     let [x, z, turn, tall, wide, shape] = *grave;
-    let (sin, cos) = (turn * FRAC_PI_2).sin_cos();
-    let out = vec3(-cos, 0., sin);
+    let out = facing(turn);
     // It leans to the side, and forward or back.
     let lean = [0.17 * chance(seed + 1, 3), 0.20 * chance(seed + 2, 5)];
     let along = Vec3::Y.cross(out);
@@ -496,7 +509,7 @@ fn headstone(b: &mut Batches, grave: &[f32; 6], ground: &dyn Fn(Vec2) -> f32, se
     let green = 0.06 * chance(seed + 6, 2);
     m.brush([tone * (1. - green), tone, tone * (0.92 - green)]);
     let half = 0.055 + 0.012 * chance(seed + 5, 1);
-    if shape > 4.5 {
+    if shape > CROSS {
         // Sunk so far that the grass closes over its corners.
         let corner = |a: f32, c: f32| {
             let p = vec2(x, z) + stand.out.xz() * (a * 0.88) + stand.along.xz() * (c * 0.40);
@@ -547,23 +560,17 @@ fn headstone(b: &mut Batches, grave: &[f32; 6], ground: &dyn Fn(Vec2) -> f32, se
     }
 }
 
+pub(super) fn gate_front() -> Wall {
+    Wall::new(vec3(GATE[0], 0., GATE[1]), Vec3::NEG_X)
+}
+
 /// The gate where the bearers wait with the dead: a roof of slates on four posts, a stone at
 /// the end of the wall, and flags on to the door.
 fn gate(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
-    let front = Wall::new(vec3(GATE[0], 0., GATE[1]), Vec3::NEG_X);
-    let [half, deep] = GATE_SIZE;
-    let post = |side: f32, d: f32| {
-        let u = side * half;
-        [u, d, ground(front.at(u, 0., d).xz())]
-    };
-    let posts = [
-        post(-1., -0.3),
-        post(1., -0.3),
-        post(-1., 0.1 - deep),
-        post(1., 0.1 - deep),
-    ];
+    let front = gate_front();
+    let posts = GATE_POSTS.map(|[u, d]| [u, d, ground(front.at(u, 0., d).xz())]);
     let low = ground(front.at(0., 0., -1.).xz()) + 2.42;
-    hood(b, &front, [half, deep], [low, low + 1.95], &posts, 131);
+    hood(b, &front, GATE_SIZE, [low, low + 1.95], &posts, 131);
     let foot = ground(PIER.into());
     let w = Wall::new(vec3(PIER[0] - PIER_HALF, 0., PIER[1]), Vec3::NEG_X);
     let m = &mut b.stone;

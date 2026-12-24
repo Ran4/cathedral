@@ -27,6 +27,7 @@ pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;
 mod laundry;
+mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
@@ -138,6 +139,7 @@ impl Plugin for CityPlugin {
                     build_city,
                     ilvane::stand,
                     ilvane::wet,
+                    maren::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -196,6 +198,7 @@ impl Plugin for CityPlugin {
         gator::install(app);
         gaunt::install(app);
         laundry::install(app);
+        maren::install(app);
         missing_hen::install(app);
         morris::install(app);
         ravens::install(app);
@@ -568,6 +571,16 @@ fn build_city(
         &mut materials,
         &city_materials,
         &plan,
+        &mut collision_world,
+        &ground,
+        &lift,
+    );
+    maren::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
         &mut collision_world,
         &ground,
         &lift,
@@ -1407,7 +1420,9 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
-        if is_sluice {
+        // Saint Maren's and its charnel house are `maren`'s own, but for their doors.
+        let at_marens = maren::carves(&building.id);
+        if is_sluice || at_marens {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1437,7 +1452,7 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
-            None if carved => building.polygon.clone(),
+            None if carved || at_marens => building.polygon.clone(),
             // Its walls and roofs are `sluice`'s own.
             None if is_sluice => building.polygon.clone(),
             None => {
@@ -1457,7 +1472,7 @@ fn build_buildings(
         };
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
-        let roof_height = if building.id == "named_bellstand_tower" || carved {
+        let roof_height = if building.id == "named_bellstand_tower" || carved || at_marens {
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
@@ -1577,6 +1592,8 @@ fn build_buildings(
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);
+        } else if building.id == maren::CHURCH {
+            maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -3696,9 +3713,7 @@ fn build_named_details(
     north_tower::spawn(commands, mesh_assets, materials, trial);
     build_bellstand_belfry(commands, meshes, materials, collision_world, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
-    build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
         meshes,
@@ -4666,42 +4681,6 @@ fn build_bellfoot_passage(
     );
 }
 
-fn build_saint_maren_tower(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    collision_world: &mut CollisionWorld,
-    trial: Option<&terrain_trial::View>,
-) {
-    let center = Vec3::new(-158.5, 8.5, -285.6);
-    let [foot_y, stage_y, solid_top] = [0.0, 17.0, 24.5];
-    let lift = trial.map_or(0., |view| view.town_lift("named_saint_marens"));
-    let center = center + Vec3::Y * lift;
-    let [foot_y, stage_y, solid_top] = [foot_y, stage_y, solid_top].map(|y| y + lift);
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.church_stone,
-        center,
-        Vec3::new(8.5, 17.0, 8.5),
-        "Saint Maren's modest bell tower",
-    );
-    add_open_bell_stage(
-        commands,
-        meshes,
-        materials,
-        Vec2::new(center.x, center.z),
-        stage_y,
-        4.25,
-        0.62,
-        "Saint Maren's",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - 4.25, foot_y, center.z - 4.25),
-        Vec3::new(center.x + 4.25, solid_top, center.z + 4.25),
-    );
-}
-
 /// A small open lantern for the parish landmarks: corner posts, a visible
 /// swinging bell, and the slate pyramid lifted back on top.
 #[allow(clippy::too_many_arguments)]
@@ -4817,33 +4796,6 @@ fn build_parish_towers(
             center + Vec3::new(3.25, 13.5, 3.25),
         );
     }
-}
-
-fn build_charnel_door(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let door = Vec3::new(-189.58, 1.35, -248.6);
-    let lintel = Vec3::new(-189.7, 2.95, -248.6);
-    let lift = Vec3::Y * trial.map_or(0., |view| view.town_lift("named_charnel_house"));
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        door + lift,
-        Vec3::new(0.16, 2.7, 1.65),
-        "Saint Maren's charnel door",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.limestone,
-        lintel + lift,
-        Vec3::new(0.5, 0.45, 2.4),
-        "Saint Maren's worn charnel lintel",
-    );
 }
 
 /// One segmental arch dressing half a bridge-mouth, in mouth-local

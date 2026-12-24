@@ -36,6 +36,11 @@ pub(super) const CARVED: &[Carved] = &[
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
     },
+    Carved {
+        house: super::maren::CHURCH,
+        // The churchyard round the smaller church.
+        free: &super::maren::GARTHS,
+    },
 ];
 
 /// The solids that a standing body meets, as the export writes them.

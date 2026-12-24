@@ -22,7 +22,7 @@ const HOUSE_LONG: f32 = 15.75;
 const EAVES: f32 = 3.05;
 const RIDGE: f32 = 5.7;
 /// How thick the burnt walls are.
-const THICK: f32 = 1.05;
+pub(super) const THICK: f32 = 1.05;
 
 /// How high the burnt wall along the Green still stands, from its left end: places along it
 /// and heights over the street. 0 is the middle of the door.
@@ -147,13 +147,13 @@ fn burnt(
     let door = [-1.12, SOIL, 1.12, foot + 3.24];
     let gaps: &[[f32; 4]] = if gap.is_empty() { &[] } else { &[door] };
     let span = [line[0][0], line[line.len() - 1][0]];
-    b.stone.brush([0.70, 0.68, 0.64]);
+    b.blocks.brush([0.70, 0.68, 0.64]);
     let how = Courses {
         size: 0.78,
         rows: 31,
         seed: seed * 11,
     };
-    laid(&mut b.stone, w, [span, [SOIL, foot + 9.]], gaps, edge, how);
+    laid(&mut b.blocks, w, [span, [SOIL, foot + 9.]], gaps, edge, how);
     let back = Wall::new(w.at(0., 0., -THICK), -w.out);
     for (i, [a, z, high]) in steps.iter().enumerate() {
         let (u, y) = ([*a, *z], foot + high);
@@ -405,16 +405,21 @@ fn tools(b: &mut Batches, w: &Wall, foot: f32) {
     }
 }
 
-/// The house behind the burnt walls, with the door that the city puts in its north side.
-fn house(b: &mut Batches, base: f32) {
-    let hall = Hall {
+/// The house behind the burnt walls, with its floor at `base`.
+pub(super) fn hall(base: f32) -> Hall {
+    Hall {
         front: Wall::new(vec3(HOUSE[0], base, HOUSE[1]), Vec3::Z),
         half: HOUSE_HALF,
         eaves: EAVES,
         ridge: RIDGE,
         long: HOUSE_LONG,
         rows: 11,
-    };
+    }
+}
+
+/// Its walls and its roof, with the door that the city puts in its north side.
+fn house(b: &mut Batches, base: f32) {
+    let hall = hall(base);
     let w = &hall.front;
     let foot = SOIL - base;
     let verge = |u: f32| hall.roof(u) + 0.08;

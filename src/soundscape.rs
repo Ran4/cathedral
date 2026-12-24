@@ -138,7 +138,7 @@ const SAINT_MARENS_CHURCH: Vec3 = Vec3::new(-140.5, 3.0, -275.6);
 /// Maren Smallvoice hangs in Saint Maren's own small tower, lifted to the
 /// louvres so the knell carries over the Reed Ward roofs rather than out of a
 /// doorway at street level (`saint_marens_church` in `areas.json`).
-const SMALLVOICE_TOWER: Vec3 = Vec3::new(-140.5, 17.0, -275.6);
+pub(crate) const SMALLVOICE_TOWER: Vec3 = Vec3::new(-140.5, 17.0, -275.6);
 /// The Scold hangs in the Bellstand's watch-bell tower — the civic bell, east
 /// of the Lanthorn (`bellstand_tower`, whose box rises to y = 30).
 const SCOLD_TOWER: Vec3 = Vec3::new(44.8, 24.0, -189.0);
@@ -1648,6 +1648,7 @@ fn ingest_soundscape_cues(
     mut cooldowns: ResMut<CueCooldowns>,
     mut wells: ResMut<WellSoundState>,
     mut work: ResMut<WorkSoundState>,
+    mut civic: ResMut<CivicBellState>,
     bridge: Option<Res<BridgeHandle>>,
     land: Land,
 ) {
@@ -1748,12 +1749,17 @@ fn ingest_soundscape_cues(
                 // rings between these strokes.
                 let (key, occupies) = bell_occupancy(&plan);
                 if cooldowns.allow(key, now, occupies) {
+                    let start = scheduled.0.len();
                     let plan = schedule_bell_pattern(
                         plan,
                         now,
                         &format!("cue:{:.0}", now * 10.0),
                         &mut scheduled,
                     );
+                    if matches!(pattern, BellPattern::NameKnell { .. }) {
+                        civic.knell_strokes =
+                            scheduled.0[start..].iter().map(|sound| sound.at).collect();
+                    }
                     log_bell_peal(&plan, "");
                     send_bell_to_sim(pattern, &plan, bridge.as_deref());
                 }
@@ -1933,6 +1939,8 @@ pub(crate) struct CivicBellState {
     observed_office: Option<Office>,
     curfew_day: Option<i64>,
     pub(crate) curfew_strokes: Vec<f64>,
+    /// The latest knell of Maren Smallvoice, for the bell that is seen to swing.
+    pub(crate) knell_strokes: Vec<f64>,
 }
 
 fn schedule_clock_sounds(
@@ -4314,6 +4322,7 @@ mod tests {
             .init_resource::<CueCooldowns>()
             .init_resource::<WellSoundState>()
             .init_resource::<WorkSoundState>()
+            .init_resource::<CivicBellState>()
             .add_message::<SoundscapeCue>()
             .add_systems(
                 Update,
@@ -5343,6 +5352,11 @@ mod tests {
             }));
         app.update();
         assert_eq!(strokes(&app, SoundscapeSound::SmallvoiceStroke), 3);
+        // The bell on the church is seen to swing with these.
+        assert_eq!(
+            app.world().resource::<CivicBellState>().knell_strokes.len(),
+            3
+        );
     }
 
     #[test]
@@ -5354,6 +5368,7 @@ mod tests {
             .init_resource::<CueCooldowns>()
             .init_resource::<WellSoundState>()
             .init_resource::<WorkSoundState>()
+            .init_resource::<CivicBellState>()
             .add_systems(Update, ingest_soundscape_cues);
         let (sender, receiver) = crossbeam_channel::bounded(8);
         app.insert_resource(BridgeHandle::new(sender, std::path::PathBuf::from("/tmp")));

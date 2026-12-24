@@ -18,7 +18,7 @@ pub(super) const STONE: [f32; 3] = [1., 0.985, 0.95];
 /// The small stones and the mortar behind the blocks.
 pub(super) const BED: [f32; 3] = [0.66, 0.645, 0.61];
 /// Thin tiles gone grey and brown with moss and soot.
-pub(super) const TILES: [f32; 3] = [1.45, 1.75, 2.05];
+pub(super) const TILES: [f32; 3] = [1.32, 1.80, 2.25];
 pub(super) const SLATES: [f32; 3] = [1.25, 1.18, 1.02];
 pub(super) const OAK: [f32; 3] = [0.95, 0.98, 1.02];
 
@@ -38,6 +38,8 @@ pub(super) struct Batches {
     pub(super) wall: Carving,
     /// Single stones: arches, corners, copings and graves.
     pub(super) stone: Carving,
+    /// The faces of the large blocks. The wall behind them throws the shadow.
+    pub(super) blocks: Carving,
     pub(super) rubble: Carving,
     pub(super) wood: Carving,
     pub(super) tile: Carving,
@@ -54,6 +56,7 @@ impl Batches {
         Self {
             wall: Carving::new(WALL_M),
             stone: Carving::new(ASHLAR_M),
+            blocks: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
             wood: Carving::new(TIMBER_M),
             tile: Carving::new(TILE_M),
@@ -185,6 +188,9 @@ pub(super) fn door(b: &mut Batches, w: &Wall, arch: &Arch, foot: f32, seed: usiz
     // A step worn hollow by six hundred years of coffins.
     let u = [arch.u - arch.half - 0.3, arch.u + arch.half + 0.3];
     stone(m, w, u, [foot - 0.3, foot + 0.09], [LEAF_D, 0.12], seed);
+    // It is dark between the planks.
+    b.wood.brush([0.12, 0.12, 0.12]);
+    fill(&mut b.wood, w, &arch.curve(0., 7), foot, LEAF_D - 0.02);
     const PLANKS: usize = 6;
     let wide = 2. * arch.half / PLANKS as f32;
     for i in 0..PLANKS {
@@ -237,7 +243,7 @@ pub(super) fn buttress(b: &mut Batches, w: &Wall, [u, y]: [Span; 2], out: f32, s
             if stage == 1 && k > 0 {
                 continue;
             }
-            let m = &mut b.stone;
+            let m = &mut b.blocks;
             m.brush([0.97, 0.955, 0.92]);
             let how = Courses {
                 size: 0.86,
@@ -392,19 +398,19 @@ pub(super) fn gable(
     let holes = parts.iter().filter(|part| !part.1.is_empty());
     let mut gaps: Vec<[f32; 4]> = holes.map(|part| frame(&part.1)).collect();
     gaps.extend_from_slice(more);
-    b.stone.brush(STONE);
+    b.blocks.brush(STONE);
     let mut how = Courses {
         size: 1.,
         rows: hall.rows,
         seed,
     };
     let low = [foot, hall.eaves - 0.1];
-    laid(&mut b.stone, w, [[-half, half], low], &gaps, top, how);
+    laid(&mut b.blocks, w, [[-half, half], low], &gaps, top, how);
     // Over the eaves the blocks are smaller, and paler.
     how.size = 0.8;
-    b.stone.brush(STONE.map(|c| c * 1.06));
+    b.blocks.brush(STONE.map(|c| c * 1.06));
     let high = [hall.eaves + 0.1, hall.ridge];
-    laid(&mut b.stone, w, [[-half, half], high], &gaps, top, how);
+    laid(&mut b.blocks, w, [[-half, half], high], &gaps, top, how);
     let m = &mut b.wall;
     m.shift = Vec2::ZERO;
     let m = &mut b.stone;
@@ -495,6 +501,19 @@ fn pans(m: &mut Carving, slope: &Slope, seed: usize) {
         .normalize();
     let out = if out.y < 0. { -out } else { out };
     let brush = m.mesh.brush;
+    // Boards below them, or one would see through where two do not meet.
+    m.mesh.brush = brush.map(|c| c * 0.3);
+    for i in 0..n {
+        let [s, z] = [i, i + 1].map(|i| i as f32 / n as f32);
+        let down = out * 0.012;
+        let points = [
+            slope.at(s, 0.) - down,
+            slope.at(z, 0.) - down,
+            slope.at(z, 1.) - down,
+            slope.at(s, 1.) - down,
+        ];
+        m.face(points, out, [Vec2::ZERO; 4]);
+    }
     for k in 0..rows {
         for i in 0..n {
             let [s, z] = [i, i + 1].map(|i| i as f32 / n as f32);
@@ -653,14 +672,14 @@ pub(super) fn hood(
         beam(m, tie, [0.12, 0.09], w.out, seed + 21 + i);
         beam(
             m,
-            [at(0., low + 0.3), at(0., ridge - 0.1)],
+            [at(0., low + 0.3), at(0., ridge - 0.2)],
             [0.09, 0.08],
             w.out,
             seed + 24 + i,
         );
         for side in [-1_f32, 1.] {
             let foot = side * (half + 0.34);
-            let rafter = [at(foot, line(foot) - 0.1), at(0., ridge - 0.1)];
+            let rafter = [at(foot, line(foot) - 0.22), at(0., ridge - 0.22)];
             beam(m, rafter, [0.085, 0.075], w.out, seed + 27 + i);
             let strut = side * half * 0.52;
             let brace = [at(0., low + 0.42), at(strut, line(strut) - 0.14)];
@@ -679,7 +698,7 @@ pub(super) fn hood(
         // Boards under the slates, dark from below.
         let m = &mut b.wood;
         m.brush([0.42, 0.43, 0.45]);
-        let drop = Vec3::Y * 0.05;
+        let drop = Vec3::Y * 0.17;
         let points = [
             slope.eaves[0] - drop,
             slope.eaves[1] - drop,
@@ -697,7 +716,7 @@ pub(super) fn hood(
         m.face(points, Vec3::NEG_Y - w.along * side * 0.3, uv);
         // A board along the edge of the gable.
         m.brush([0.8, 0.82, 0.85]);
-        let edge = [slope.eaves[0], slope.ridge[0]].map(|p| p - Vec3::Y * 0.1);
+        let edge = [slope.eaves[0], slope.ridge[0]].map(|p| p - Vec3::Y * 0.12);
         beam(m, edge, [0.09, 0.025], w.out, seed + 40);
         let m = &mut b.slate;
         m.brush(SLATES);
