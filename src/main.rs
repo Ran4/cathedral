@@ -9,6 +9,7 @@ mod map;
 mod materials;
 mod mesh_batch;
 mod nav_overlay;
+mod opening;
 mod perf;
 mod scene;
 mod screenshot;
@@ -218,6 +219,7 @@ fn game() -> App {
     }
     app.add_plugins((
         CathedralFontsPlugin,
+        opening::OpeningPlugin,
         ControllerPlugin,
         art_style::ArtStylePlugin,
         CathedralPlugin,

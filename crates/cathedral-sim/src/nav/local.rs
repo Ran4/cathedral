@@ -59,16 +59,21 @@ const DOORS_Z: [f64; 2] = [72.0, 81.25];
 /// So near the doors the street graph is a line as narrow as a body.
 const NARROW_M: f64 = 6.0;
 
+/// On the floor of the Lanthorn that people walk on: the runner from the west doors to the
+/// middle bay, and the nave between its piers. Keep this in step with NAVE_FLOORS in
+/// bake_navigation.py.
+pub fn in_the_nave(x: f64, z: f64) -> bool {
+    let floors = [(3.75, 29.0..=81.5), (11.5, 34.0..=71.5)];
+    let mut floors = floors.iter();
+    floors.any(|(half, along)| x.abs() <= *half && along.contains(&z))
+}
+
 impl NavData {
-    /// The nave of the Lanthorn is a cul-de-sac behind the open west doors: the
-    /// runner to its middle bay, and the floor between its piers. It has no
+    /// The nave of the Lanthorn is a cul-de-sac behind the open west doors. It has no
     /// street vertices of its own. The nearest one in plan may be on the wrong
-    /// side of a wall. Keep this in step with NAVE_FLOORS in bake_navigation.py.
+    /// side of a wall.
     pub(crate) fn nave_door(&self, point: Vec3) -> Option<usize> {
-        let floors = [(3.75, 29.0..=81.5), (11.5, 34.0..=71.5)];
-        let mut floors = floors.iter();
-        floors
-            .any(|(half, z)| point.x.abs() <= *half && z.contains(&point.z))
+        in_the_nave(point.x, point.z)
             .then(|| self.place("The Great Rose and eye").map(|place| place.node))
             .flatten()
     }

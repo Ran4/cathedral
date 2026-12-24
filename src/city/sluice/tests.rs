@@ -4,6 +4,7 @@ use crate::{
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
 };
+use cathedral_sim::{Office, WorldClock};
 use std::collections::VecDeque;
 
 /// Under this nothing may pass the old line of the wall but the grain of the stone. A node of
@@ -70,6 +71,37 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     }
     // The place may cost a fifth of a millisecond.
     assert!((40_000..110_000).contains(&faces), "{faces} triangles");
+}
+
+/// The first pictures from the game had the relief as a colour. The walls got no sun at noon,
+/// and only the upper edge of each stone was lit.
+#[test]
+fn the_relief_is_read_as_numbers() {
+    let mut settings = ImageLoaderSettings::default();
+    assert!(settings.is_srgb, "nobody has to say it any more");
+    relief(&mut settings);
+    assert!(!settings.is_srgb);
+}
+
+#[test]
+fn the_lantern_is_dark_by_day_and_burns_all_night() {
+    let clock = WorldClock::new(86_400.0, Office::HighWick, 2, 0.05);
+    let at = |hour: f64| {
+        let now = (hour - 12.0) * 3_600.0;
+        flame(Some(&WorldClockState {
+            present: true,
+            fraction: clock.at(now).fraction,
+            brightness: clock.brightness(now),
+            ..default()
+        }))
+    };
+    for hour in [12.0, 17.0, 17.9, 30.25] {
+        assert_eq!(at(hour), 0.0, "{hour}");
+    }
+    for hour in [19.6, 21.0, 24.0, 28.9] {
+        assert_eq!(at(hour), 1.0, "{hour}");
+    }
+    assert_eq!(flame(None), 0.0);
 }
 
 #[test]

@@ -89,6 +89,13 @@ impl Street {
         self.app.insert_resource(solids);
     }
 
+    /// Somebody else with a name is there too.
+    fn stand(&mut self, x: f32, z: f32) {
+        let name = NameAnchor(ActorId(format!("{x} {z}")));
+        let at = GlobalTransform::from_xyz(x, NAME_M, z);
+        self.app.world_mut().spawn((name, at));
+    }
+
     /// How much of the name there is so many ticks later.
     fn after(&mut self, ticks: u32) -> f32 {
         for _ in 0..ticks {
@@ -298,6 +305,33 @@ fn a_crowd_has_only_the_names_that_there_is_room_for() {
         sight.thin_out(&around, &mut shown, 0.05, None, |name| name.z > 0.0);
     }
     assert_eq!(shown[10..], [1.0; 5]);
+
+    // Whoever turns round to a crowd sees three names, and not first all of them.
+    let mut sight = NameSight::default();
+    let mut shown = Vec::new();
+    for turned in [false, false, false, false, false, true] {
+        shown = sight.look(&people, 0.05, |_| false, |_, _| false);
+        sight.thin_out(&people, &mut shown, 0.05, None, |_| turned);
+    }
+    let left: Vec<usize> = (0..40).filter(|&i| shown[i] > 0.0).collect();
+    assert_eq!(left, [0, 1, 2]);
+}
+
+/// The crowd is who is in the picture. Two just beside it are nearer than anybody in it, and
+/// yet the resident is one of the nearest three.
+#[test]
+fn whoever_stands_beside_the_picture_takes_no_name_from_the_crowd_in_it() {
+    let mut street = Street::new();
+    for z in 11..21 {
+        street.stand(0.5, z as f32);
+    }
+    for side in [-1.0, 1.0] {
+        street.stand(side * 3.3, 2.3);
+        street.stand(side, 8.5);
+    }
+    assert_eq!(street.after(6), 1.0);
+    street.stand(0.0, 7.0);
+    assert_eq!(street.after(6), 0.0);
 }
 
 /// Along a free way in the street nobody's name is hidden by something that is not drawn

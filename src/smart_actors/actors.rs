@@ -687,10 +687,10 @@ pub(crate) fn position_actor_name_labels(
     );
     let aimed = focus.as_ref().and_then(|focus| focus.actor.as_ref());
     let aimed = aimed.map(|actor| &actor.actor_id);
-    let ahead = camera_transform.forward();
     sight.thin_out(&people, &mut shown, seconds, aimed, |name| {
-        // Half of the picture is less than sixty degrees wide.
-        (name - camera_position).normalize_or_zero().dot(*ahead) > 0.5
+        // Behind the camera the depth is negative.
+        let place = camera.world_to_ndc(camera_transform, name);
+        place.is_some_and(|at| at.z > 0.0 && at.x.abs().max(at.y.abs()) < 1.0)
     });
     let visible: HashMap<&ActorId, (Vec3, bool, f32)> = nearest
         .iter()

@@ -722,7 +722,7 @@ fn main_portal(b: &mut Works) {
             footed(&mut b.stone, w, [x - 0.25, x + 0.25], [GROUND, 1.2], foot);
             colonnette(g, w.at(x, 0., d + 0.2), 0.145, [1.2, DOOR.spring], 6);
             let seed = 2 * i + if side > 0. { 1 } else { 0 };
-            saint(g, w, vec2(x, 2.1), d + 0.27, 2.6, seed);
+            saint(g, w, vec2(x, 2.1), d + 0.24, 2.6, seed);
             lathe(g, w.at(x, 2.11, d + 0.3), &BRACKET, 7);
         }
     }
@@ -809,7 +809,7 @@ fn main_portal(b: &mut Works) {
     round_light(b, w, vec2(0., 19.9), 0.8, PORCH - 0.05);
 }
 
-/// Under the feet of a saint against a shaft, down from its top.
+/// Under the feet of a saint against a shaft or a flat wall, down from its top.
 const BRACKET: [Span; 5] = [
     [0.08, -0.46],
     [0.2, -0.21],
@@ -881,8 +881,9 @@ fn tympanum(b: &mut Works, w: &Wall, inner: &[Vec2]) {
         .collect();
     hoop(g, w, &glory, &roll(0., 0.15, D, 0.2));
     saint(g, w, vec2(0., 9.05), D + 0.2, 2.1, 6);
-    for side in [-1., 1.] {
-        saint(g, w, vec2(side * 1.6, 10.6), D + 0.14, 1.1, 5);
+    for x in [-1.6, 1.6] {
+        lathe(g, w.at(x, 10.61, D + 0.12), &BRACKET, 7);
+        saint(g, w, vec2(x, 10.6), D + 0.14, 1.1, 5);
     }
     saint(g, w, vec2(0., 12.05), D + 0.16, 1.35, 9);
 }

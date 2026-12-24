@@ -29,6 +29,7 @@ use cathedral_sim::{StatusKind, WeatherKind};
 
 use crate::controller::{EYE_OFFSET, PlayerController, TeleportPlayer};
 use crate::ground::Land;
+use crate::opening::Opening;
 use crate::session_log;
 use crate::smart_actors::SmartActorRuntime;
 use crate::smart_actors::WorldClockState;
@@ -384,7 +385,13 @@ impl Action {
 }
 
 pub fn shot_shorthand(name: &str) -> String {
-    format!("sleep 2; shot {name}; quit")
+    format!("wait-online; sleep 2; shot {name}; quit")
+}
+
+/// What `wait-online` waits for: the cast, where there is one, and that the opening
+/// picture has gone, with or without a cast.
+fn online(picture_is_up: bool, cast: Option<bool>) -> Option<bool> {
+    if picture_is_up { Some(false) } else { cast }
 }
 
 fn parse_script(source: &str) -> Result<Vec<Action>, String> {
@@ -1177,6 +1184,7 @@ fn run_drive_script(
         Option<Res<SmartActorRuntime>>,
         Option<Res<WorldClockState>>,
         Land,
+        Option<Res<Opening>>,
     ),
     engine: Option<NonSend<LocalEngine>>,
     bridge: Option<Res<BridgeHandle>>,
@@ -1217,10 +1225,13 @@ fn run_drive_script(
             }
         }
     }
-    let online = runtime
-        .0
-        .as_ref()
-        .map(|runtime| runtime.interactions_enabled());
+    let online = online(
+        runtime.3.as_ref().is_some_and(|opening| opening.is_up()),
+        runtime
+            .0
+            .as_ref()
+            .map(|runtime| runtime.interactions_enabled()),
+    );
     let shot_saved = state
         .shot_saved
         .as_ref()
@@ -2012,6 +2023,7 @@ mod tests {
         assert_eq!(
             parse_script(&shot_shorthand("smoke")),
             Ok(vec![
+                Action::WaitOnline,
                 Action::Sleep(2.0),
                 Action::Shot("smoke".into()),
                 Action::Quit,
@@ -2124,6 +2136,14 @@ mod tests {
             log.iter().any(|line| line == "[drive] 6.0s online"),
             "was: {log:?}"
         );
+    }
+
+    #[test]
+    fn wait_online_holds_until_the_opening_picture_has_gone() {
+        for cast in [Some(true), Some(false), None] {
+            assert_eq!(online(true, cast), Some(false));
+            assert_eq!(online(false, cast), cast);
+        }
     }
 
     #[test]

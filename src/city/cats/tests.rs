@@ -423,7 +423,8 @@ fn visit_every_perch(city: City) {
                 }
                 if j == Place::Evening as usize {
                     let wanted = if name == "Crookneck Lane cat" {
-                        "Slate roofs"
+                        // The stone on the tip of the chapel's gable.
+                        "Ilvane ashlar"
                     } else {
                         "Street props: cooperage"
                     };

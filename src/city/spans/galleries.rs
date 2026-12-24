@@ -6,7 +6,7 @@ use super::{Ground, Lift};
 use crate::city::{
     CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind,
     plan::{self, Building, CityPlan},
-    point_in_polygon, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
+    point_in_polygon, sluice, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
 use crate::controller::CollisionWorld;
 use bevy::prelude::*;
@@ -111,6 +111,16 @@ pub(super) fn plan_galleries(plan: &CityPlan) -> Vec<GallerySpan<'_>> {
             });
         }
     }
+    galleries
+}
+
+/// Those that are built. One inside a solid house is never seen, but the Old Sluice is cut back
+/// at the front now, and the hood of the one inside it lay across the gate like a bar.
+pub(super) fn standing<'a>(plan: &'a CityPlan, ground: Ground, lift: Lift) -> Vec<GallerySpan<'a>> {
+    let mut galleries = plan_galleries(plan);
+    galleries.retain(|gallery| {
+        gallery.headroom(ground, lift) >= HEADROOM && gallery.homes != [sluice::HOUSE; 2]
+    });
     galleries
 }
 
@@ -464,8 +474,7 @@ pub(in crate::city) fn build_street_galleries(
     ground: Ground,
     lift: Lift,
 ) {
-    let mut galleries = plan_galleries(plan);
-    galleries.retain(|gallery| gallery.headroom(ground, lift) >= HEADROOM);
+    let galleries = standing(plan, ground, lift);
     for gallery in &galleries {
         let yaw = (-gallery.across.y).atan2(gallery.across.x);
         for piece in gallery.deck(lift).pieces() {
