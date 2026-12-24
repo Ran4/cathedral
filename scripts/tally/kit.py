@@ -111,7 +111,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0, hide=0.7, clay=0.9, pier=3.0)
+    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, clay=0.9, pier=3.0)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
