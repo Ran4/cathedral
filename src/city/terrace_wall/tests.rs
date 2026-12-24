@@ -748,6 +748,32 @@ fn a_lantern_stands_at_both_ends_of_the_great_stairs() {
     assert!(lanterns.len() <= 24, "{}", lanterns.len());
 }
 
+/// What is short has to fit in with what it stands at. The single stone that is left of a
+/// wall beside a stair is level, and without a coping. A wall that is no more than a pier is
+/// the post of the rail that comes to it. And what fills a notch goes on in the line of the
+/// wall beside it.
+#[test]
+fn short_walls_fit_in_with_what_they_stand_at() {
+    let (_, stone) = city(0.0, terrain::stairs());
+    let top = |mesh: &MeshData, at: [f32; 2]| top_at(mesh, Vec2::from_array(at), f32::max);
+    // In the corner between the stair and the high wall along it.
+    let ends = [[74.4, -12.0], [74.9, -12.0]];
+    assert!(ends.iter().all(|&at| top(&stone.copings, at).is_none()));
+    let [a, b] = ends.map(|at| top(&stone.faces, at).unwrap());
+    assert!((a - b).abs() < 0.001, "{a} {b}");
+    // Up beside the great stair.
+    let pier = DVec2::new(-6.0, 217.0);
+    let near = |p: &DVec2| p.distance(pier) < 1.0;
+    let oak = stone.oak.positions.iter();
+    let mut oak = oak.map(|p| Vec2::new(p[0], p[2]).as_dvec2());
+    assert!(oak.any(|p| near(&p)));
+    assert!(!stone.posts.iter().any(|(post, _)| near(post)));
+    // Between a rail and the corner of a lower wall.
+    let [fill, beside] =
+        [[-255.2, -290.6], [-255.0, -291.5]].map(|at| top(&stone.copings, at).unwrap());
+    assert!((fill - beside).abs() < 0.03, "{fill} {beside}");
+}
+
 /// The paths over the streets go round the buttresses of a table that is not made here.
 #[test]
 fn the_table_of_the_paths_has_the_buttresses_that_stand() {

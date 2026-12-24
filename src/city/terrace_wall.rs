@@ -172,6 +172,9 @@ struct Stone {
     floors: Vec<Solid>,
     /// The middle of every post along the walls, and how high the parapet there is.
     posts: Vec<(DVec2, f32)>,
+    /// The ends of the walls that are no longer than a pier, and how high they are. A rail
+    /// that comes to one has its post there.
+    piers: Vec<(DVec2, f32)>,
 }
 
 /// A place where a straight part ends. `across` leads along the cut there, one
@@ -269,6 +272,8 @@ struct Piece {
     top: [f32; 2],
     /// Has the lower face a course at the level of the upper street?
     course: bool,
+    /// Is it of the stone of its faces up to the top, without a coping?
+    bare: bool,
     /// Where the lower and the upper face end in the ground.
     foot: [f32; 2],
 }
@@ -315,6 +320,7 @@ impl Piece {
             },
             top,
             course: false,
+            bare: false,
             foot,
         }
     }
@@ -362,6 +368,20 @@ impl Piece {
         self.edge = Edge::Stone;
         self.top = self.top.map(|y| y.max(level));
         self.coping = self.top;
+    }
+
+    /// A single stone that is left of a wall. With a coping of its own that slopes it would
+    /// look like a wedge stuck in what it stands at.
+    fn alone(&mut self) {
+        self.top = [self.top[0].max(self.top[1]); 2];
+        self.coping = self.top;
+        self.bare = true;
+    }
+
+    /// Where its faces end, below the coping if it has one.
+    fn bed(&self) -> [f32; 2] {
+        let coping = if self.bare { 0.0 } else { COPING_M };
+        self.coping.map(|y| y - coping)
     }
 
     /// Does the coping step where the next piece begins?
@@ -559,7 +579,8 @@ impl TerraceWall {
                     };
                     let leg = &legs[piece.leg];
                     let joint = leg.at(piece.span[end], 0.0);
-                    let other = stone.has_post(others, joint, BY_OTHER_M[1], f32::MIN);
+                    let other = stone.has_post(others, joint, BY_OTHER_M[1], f32::MIN)
+                        || stone.has_pier(joint, rail.top[1 - end]);
                     if wanted && !other {
                         stone.post(&legs[rail.leg], 1 - end, rail, Stand::Joint);
                     } else {
@@ -782,7 +803,7 @@ impl Stone {
     fn lay(&mut self, leg: &Leg, piece: &Piece, number: usize) {
         let [s, t] = piece.span;
         let [c, d] = piece.coping;
-        let [a, b] = [c - COPING_M, d - COPING_M];
+        let [a, b] = piece.bed();
         let sides = [(-HALF_M, [t, s], [b, a]), (HALF_M, [s, t], [a, b])];
         for ((out, [from, to], [y, z]), foot) in sides.into_iter().zip(piece.foot) {
             // The courses run on from piece to piece.
@@ -804,6 +825,9 @@ impl Stone {
             leg.spot(s, -HALF_M, a),
         ];
         flat(&mut self.faces, bed, FIELDSTONE_M, Vec2::ZERO);
+        if piece.bare {
+            return;
+        }
 
         let joint = JOINT_M * 0.5 / leg.length();
         let from = if s > 0.0 { s + joint } else { s };
@@ -835,7 +859,7 @@ impl Stone {
     /// The end of the wall, as far up as the bed of the coping.
     fn close(&mut self, leg: &Leg, end: usize, piece: &Piece) {
         let (share, foot) = (piece.span[end], piece.deepest());
-        let head = piece.coping[end] - COPING_M;
+        let head = piece.bed()[end];
         let out = if end == 0 { HALF_M } else { -HALF_M };
         let corners = [
             leg.spot(share, -out, foot),
@@ -945,6 +969,12 @@ impl Stone {
     fn has_post(&self, others: usize, at: DVec2, near: f64, top: f32) -> bool {
         let mut posts = self.posts[..others].iter();
         posts.any(|&(post, y)| post.distance(at) < near && y > top - JUMP_M)
+    }
+
+    /// Does a wall that is itself a pier end at a place, and no lower than that?
+    fn has_pier(&self, at: DVec2, top: f32) -> bool {
+        let mut piers = self.piers.iter();
+        piers.any(|&(pier, y)| pier.distance(at) < HALF_M && y > top - JUMP_M)
     }
 
     /// The post where a parapet ends, or between a rail and stone.
