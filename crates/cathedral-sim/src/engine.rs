@@ -799,6 +799,23 @@ pub struct LampView {
     pub square: String,
 }
 
+/// The parts of a poll, as [`Engine::poll_in_parts`] tells of them. One can come twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollPart {
+    /// The bells, the weather, and everybody's next step.
+    Movement,
+    /// Notices, orders, errands, agreements, custody and the chalk.
+    Law,
+    /// What the city knows and is saying.
+    Rumours,
+    /// The daily round, with its queues and its trade.
+    Round,
+    /// What the host has asked for, who is near the player, and whose turn it is to think.
+    Turns,
+    /// The messages to the host, with the snapshot of the city if it has changed.
+    Publishing,
+}
+
 /// Everything the engine tells the host.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineMessage {
@@ -2088,6 +2105,17 @@ impl Engine {
 
     /// The single pump (`server.py:726-739`).
     pub fn poll(&mut self, now: f64, commands: Vec<EngineCommand>) -> Vec<EngineMessage> {
+        self.poll_in_parts(now, commands, &mut |_| {})
+    }
+
+    /// [`Self::poll`], which says `done` as each part of it ends, for a host that wants to
+    /// know where the time goes. The sim has no clock to tell it with.
+    pub fn poll_in_parts(
+        &mut self,
+        now: f64,
+        commands: Vec<EngineCommand>,
+        done: &mut dyn FnMut(PollPart),
+    ) -> Vec<EngineMessage> {
         let mut out: Vec<EngineMessage> = Vec::new();
 
         if !self.ready_emitted {
@@ -2138,6 +2166,7 @@ impl Engine {
         // stands right now. Positions ride the hot channel below, never the cold
         // snapshot the scheduler block emits.
         self.tick_movement(now, &mut out);
+        done(PollPart::Movement);
 
         // The ward's word (law_and_order.md M3): drop notices whose life has
         // run out, then serve the face-to-face percept to any law-cast carrier
@@ -2198,6 +2227,7 @@ impl Engine {
         if crate::marks::sweep(&mut self.world, self.clock.game_days(now)) {
             self.world.touch_public_state();
         }
+        done(PollPart::Law);
         // The ward's air, on the same clock and for the same reason: the sim
         // itself has none (`features/knowledge_and_rumor/`, M2). Cooling is
         // self-gated to the stir grid inside, so all but one of the ~60 polls a
@@ -2251,10 +2281,12 @@ impl Engine {
                 self.clock.game_days(now),
             );
         }
+        done(PollPart::Rumours);
         // …and the law's hands, whose every clock is a way custody ends: the
         // dead-man timer, the station's four minutes, walking off, and the
         // officer closing on a broken leash (M4).
         self.tick_custody(now, &mut out);
+        done(PollPart::Law);
 
         // Drive the water round on the same beat: decay thirst, run the ladder,
         // work the queues at the wells. It sets the routes the *next*
@@ -2329,6 +2361,8 @@ impl Engine {
                 });
             }
         }
+
+        done(PollPart::Round);
 
         let mut completions: Vec<Completion> = Vec::new();
         for command in commands {
@@ -2522,6 +2556,7 @@ impl Engine {
         // poop clock lapses here (`extra_pockets.md` M3) and the urgency it
         // ramps rides the very next snapshot.
         self.digest(now);
+        done(PollPart::Turns);
 
         // The scheduler's turn produced domain events in this same poll; the
         // floor they acquire here gates the *next* one.
@@ -2537,6 +2572,7 @@ impl Engine {
         self.publish_case(&mut out);
         self.publish_things(&mut out);
         self.publish_ward_heat(&mut out);
+        done(PollPart::Publishing);
         out
     }
 

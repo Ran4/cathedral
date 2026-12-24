@@ -5,7 +5,8 @@
 //! - vsync is switched off so frame times reflect real cost, not pacing
 //!   (`CATHEDRAL_PERF=vsync` keeps vsync to observe pacing instead);
 //! - every second, the frame times of that second are appended to
-//!   `<session>/perf_frames.jsonl`;
+//!   `<session>/perf_frames.jsonl`, with what the simulation and each of its parts took
+//!   in every frame;
 //! - every 5 seconds, percentiles are logged to `logs.jsonl` (source "perf")
 //!   and a cumulative `<session>/perf_summary.json` is rewritten, so the data
 //!   survives a crash or a watchdog kill;
@@ -49,6 +50,14 @@ mod systems;
 #[repr(usize)]
 pub enum Probe {
     EnginePump,
+    // The parts of the pump, which count in it too.
+    PumpMovement,
+    PumpLaw,
+    PumpRumours,
+    PumpRound,
+    PumpTurns,
+    PumpPublishing,
+    PumpHandOver,
     BridgeDrain,
     BodyPose,
     ActorViews,
@@ -68,6 +77,13 @@ pub enum Probe {
 
 pub const PROBE_NAMES: [&str; Probe::COUNT] = [
     "engine pump",
+    "pump: movement",
+    "pump: law",
+    "pump: rumours",
+    "pump: round",
+    "pump: turns",
+    "pump: publishing",
+    "pump: hand-over",
     "bridge drain",
     "body pose",
     "actor views",
@@ -86,8 +102,13 @@ pub const PROBE_NAMES: [&str; Probe::COUNT] = [
 ];
 
 impl Probe {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 23;
 }
+
+/// The pump and its parts, which are written down for every frame. The simulation steps in
+/// one frame of three or six, and a mean over frames does not show what such a step takes.
+/// They are the first of the probes, so many of them.
+const PUMP: usize = Probe::PumpHandOver as usize + 1;
 
 /// Nanoseconds charged to each probe so far this frame. Systems run on the
 /// scheduler's thread pool, so this has to be shared state rather than a
@@ -134,6 +155,28 @@ impl Drop for Span {
     }
 }
 
+/// The clock of one long job that is probed part by part. Without `CATHEDRAL_PERF` it
+/// stands still, as [`span`] does.
+pub struct Laps(Option<Instant>);
+
+pub fn laps() -> Laps {
+    let on = PROBES_ENABLED.load(Ordering::Relaxed);
+    Laps(on.then(Instant::now))
+}
+
+impl Laps {
+    /// Charges the time since the part before this one to `probe`.
+    pub fn done(&mut self, probe: Probe) {
+        if let Some(started) = self.0 {
+            drop(Span {
+                slot: probe as usize,
+                started,
+            });
+            self.0 = Some(Instant::now());
+        }
+    }
+}
+
 /// Reads and zeroes every slot. Called once per frame, from `Last`.
 fn take_probes() -> [(f32, u64); Probe::COUNT] {
     std::array::from_fn(|slot| {
@@ -177,6 +220,12 @@ impl Plugin for PerfPlugin {
             .add_systems(Last, record_frame);
     }
 
+    fn finish(&self, app: &mut App) {
+        if std::env::var_os("CATHEDRAL_PERF").is_some() {
+            stages::time_hand_over(app);
+        }
+    }
+
     /// Every plugin has added its systems by now, and none of them has run.
     fn cleanup(&self, app: &mut App) {
         let Ok(mode) = std::env::var("CATHEDRAL_PERF") else {
@@ -192,6 +241,8 @@ struct PerfRecorder {
     keep_vsync: bool,
     /// (elapsed seconds at frame end, frame ms) for every frame since start.
     samples: Vec<(f32, f32)>,
+    /// What the pump and each of its parts took in each frame since the last flush.
+    pumps: Vec<[f32; PUMP]>,
     /// Index into `samples` of the first frame not yet appended to disk.
     flushed: usize,
     last_flush: f32,
@@ -224,6 +275,7 @@ impl PerfRecorder {
         Self {
             keep_vsync,
             samples: Vec::with_capacity(120_000),
+            pumps: Vec::with_capacity(1_000),
             flushed: 0,
             last_flush: 0.0,
             last_summary: 0.0,
@@ -251,7 +303,7 @@ fn attribution(per_probe: &[(f32, u64)], floor_ms: f32) -> String {
         .map(|(slot, &(ms, hits))| (slot, ms, hits))
         .collect();
     ranked.sort_by(|a, b| f32::total_cmp(&b.1, &a.1));
-    ranked.truncate(6);
+    ranked.truncate(8);
     if ranked.is_empty() {
         return "nothing probed".into();
     }
@@ -317,6 +369,7 @@ fn record_frame(
     }
     let elapsed = time.elapsed_secs();
     recorder.samples.push((elapsed, delta.as_secs_f32() * 1000.0));
+    recorder.pumps.push(std::array::from_fn(|slot| per_probe[slot].0));
 
     // Not the delta: Bevy takes that from the renderer, which works on the frame
     // before while this one is under way.
@@ -357,13 +410,19 @@ fn flush_frames(recorder: &mut PerfRecorder) {
     let Some(paths) = session_log::paths() else {
         return;
     };
+    let pumps = std::mem::take(&mut recorder.pumps);
     let fresh = &recorder.samples[recorder.flushed..];
     if fresh.is_empty() {
         return;
     }
+    let of = |slot: usize| {
+        let frames = pumps.iter().map(|frame| round2(f64::from(frame[slot])));
+        (PROBE_NAMES[slot].to_owned(), frames.collect())
+    };
     let line = json!({
         "t": fresh[0].0,
         "frames_ms": fresh.iter().map(|(_, ms)| (ms * 100.0).round() / 100.0).collect::<Vec<_>>(),
+        "pump_ms": (0..PUMP).map(of).collect::<Map<String, Value>>(),
     });
     let path = paths.root.join("perf_frames.jsonl");
     let mut body = line.to_string();
@@ -531,6 +590,9 @@ mod tests {
     fn every_probe_has_a_name() {
         assert_eq!(PROBE_NAMES.len(), Probe::COUNT);
         assert_eq!(PROBE_NAMES[Probe::EnginePump as usize], "engine pump");
+        assert_eq!(PROBE_NAMES[PUMP - 1], "pump: hand-over");
+        let parts = PROBE_NAMES.iter().filter(|name| name.contains("pump"));
+        assert_eq!(parts.count(), PUMP);
         // The last variant must land on the last name, which is what catches a
         // variant added without its name (or the other way round).
         assert_eq!(PROBE_NAMES[Probe::Lamps as usize], "lamps");
@@ -566,6 +628,21 @@ mod tests {
         let before = PROBE_HITS[Probe::Smoke as usize].load(Ordering::Relaxed);
         drop(span(Probe::Smoke));
         assert_eq!(PROBE_HITS[Probe::Smoke as usize].load(Ordering::Relaxed), before);
+    }
+
+    #[test]
+    fn each_part_of_a_job_is_charged_from_the_end_of_the_one_before() {
+        // Going, whatever the other tests make of the switch.
+        let mut laps = Laps(Some(Instant::now()));
+        let pause = Duration::from_millis(20);
+        std::thread::sleep(pause);
+        laps.done(Probe::PumpLaw);
+        laps.done(Probe::PumpRumours);
+        let of = |probe: Probe| PROBE_NS[probe as usize].load(Ordering::Relaxed);
+        assert!(of(Probe::PumpLaw) >= pause.as_nanos() as u64);
+        assert!(of(Probe::PumpRumours) < of(Probe::PumpLaw));
+        let hits = &PROBE_HITS[Probe::PumpRumours as usize];
+        assert_eq!(hits.load(Ordering::Relaxed), 1);
     }
 
     /// The slots are process-wide, so this test owns `Probe::Water` alone —

@@ -96,7 +96,7 @@ pub use engine::{
     ActorMotion, Capabilities, CaseAccount, CaseAgreement, CaseExamination, CaseExaminationState,
     CaseFinding, CaseInquiry, CaseOrder, CaseWarrant, CivicRope, Engine, EngineCommand,
     EngineConfig, EngineMessage, EngineParts, EngineState, FurnitureHere, JournalEntry, Paper,
-    WardHeatRow,
+    PollPart, WardHeatRow,
 };
 pub use error::{
     ActionError, ActionErrorCode, CommandError, CommandErrorCode, EngineInitError, PromptError,
