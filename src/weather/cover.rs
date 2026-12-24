@@ -195,8 +195,9 @@ impl PrecipitationOcclusionMap {
             if building.id == "named_tally_bridge" {
                 continue;
             }
-            // The most of its plan is a churchyard now. The roofs of the church come below.
-            if building.id == "named_saint_marens" {
+            // The most of its plan is a churchyard now. The roofs of the church come below, and
+            // so do those of the Eel Bridge, which is much narrower than its plan.
+            if ["named_saint_marens", "named_eel_bridge"].contains(&building.id.as_str()) {
                 continue;
             }
             let material = roof_material(&building.material);
@@ -285,6 +286,20 @@ impl PrecipitationOcclusionMap {
         ] {
             let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
             map.rasterize_rect(min, max, height, CoverMaterial::Slate, true);
+        }
+
+        // The Eel Bridge, and the sails on both sides of it over those who wait out the rain there,
+        // as far as the wall of the warehouse. Then the gatehouse and the loading gallery of the
+        // Alder Moorings.
+        for ([x0, z0, x1, z1], height, material) in [
+            ([-251.4, -257.3, -245.6, -241.3], 7.3, CoverMaterial::Timber),
+            ([-254.5, -257.3, -250.8, -249.9], 3.8, CoverMaterial::Canvas),
+            ([-246.2, -257.3, -242.5, -249.9], 3.8, CoverMaterial::Canvas),
+            ([-284.6, -310.1, -271.8, -304.8], 8.5, CoverMaterial::Timber),
+            ([-285.1, -304.9, -281.8, -289.2], 3.9, CoverMaterial::Timber),
+        ] {
+            let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+            map.rasterize_rect(min, max, height, material, true);
         }
 
         // Social market roofs. Only their small pitch is covered; the square
@@ -634,7 +649,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 20] = [
+    const COVERED: [(&str, Vec3); 24] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -655,6 +670,10 @@ mod tests {
         ("the gate of her yard", Vec3::new(-174.6, 1.5, -271.8)),
         ("the Wax Gate", Vec3::new(-17.0, 1.5, 281.0)),
         ("the chandlers' pound-house", Vec3::new(-8.5, 1.5, 237.0)),
+        ("the Eel Bridge", Vec3::new(-248.5, 1.5, -243.0)),
+        ("the sail beside it", Vec3::new(-253.0, 1.5, -254.0)),
+        ("the gate of the Moorings", Vec3::new(-278.0, 1.5, -307.5)),
+        ("their loading gallery", Vec3::new(-283.0, 1.5, -297.0)),
     ];
 
     #[test]
@@ -752,6 +771,46 @@ mod tests {
                 let sample = map.sample(x, z);
                 assert_eq!(sample.material, CoverMaterial::Tile, "{x}, {z}");
                 assert!(sample.impact_y > sample.ground_y + 6.0, "{sample:?}");
+            }
+        }
+    }
+
+    /// The plan has the bridge as broad as the shelter under it. Now it is dry under the sails, up
+    /// to the wall of the warehouse, and beyond them it rains on both sides of the bridge.
+    #[test]
+    fn it_rains_beside_the_eel_bridge_and_not_under_its_sails() {
+        use CoverMaterial::{Canvas, Open, Timber};
+        for city in [City::Level, City::Terraces] {
+            let ground = Ground::of(city);
+            let map = PrecipitationOcclusionMap::of(city, ground.clone());
+            for (x, z, material, height) in [
+                (-248.5, -256.4, Timber, 7.3),
+                (-248.5, -243.0, Timber, 7.3),
+                (-253.0, -251.0, Canvas, 3.8),
+                (-244.0, -251.0, Canvas, 3.8),
+                (-253.0, -245.0, Open, 0.0),
+                (-244.0, -245.0, Open, 0.0),
+                // The stair down from its outer end, and the yard of the Moorings.
+                (-250.0, -238.0, Open, 0.0),
+                (-275.0, -295.0, Open, 0.0),
+            ] {
+                let sample = map.sample(x, z);
+                assert_eq!(sample.material, material, "{x}, {z}");
+                if material == Open {
+                    assert_eq!(sample.impact_y, sample.ground_y, "{x}, {z}");
+                } else {
+                    let over = sample.impact_y - ground.y(Vec2::new(x, z));
+                    assert!((over - height).abs() < 0.1, "{x}, {z}: {over} m");
+                }
+            }
+            // Where the simulation lets people wait: from the wall to seven metres out from the
+            // middle of the shelter, between the outer edges of the sails.
+            for i in 0..=22 {
+                for j in 0..=11 {
+                    let at = Vec3::new(-253.75 + 0.5 * i as f32, 1.5, -256.4 + 0.5 * j as f32);
+                    let there = ground.raise(at.as_dvec3()).as_vec3();
+                    assert!(map.is_sheltered(there), "{at}");
+                }
             }
         }
     }
