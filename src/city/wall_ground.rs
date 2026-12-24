@@ -1,45 +1,32 @@
-//! Fit the city curtain and its five entrances once, when building the street.
+//! The city curtain with its towers and its five entrances.
 //!
-//! The first pass reads the host's cadastral plan. Its pads, footprints and
-//! ordered sides are constraints for the street builder. The second pass reads
-//! the delivered f32 mesh, including every extra vertex on a shared edge.
-//! It never samples terrain, advances the office clock or moves an actor.
-//!
-//! The host owns the actual solids, allocation of stable keys, partitioning
-//! where buildings overlap, and registration of the moving mechanisms.
-//! WallPlan::tower_chains supplies the local partition where the curtain
-//! enters a gate tower, before the host adds street and material seams.
+//! `plan` reads the cadastral plan and a height at each corner. `stand` seats the
+//! ring on the ground of a city, draws it and lets it stop whoever comes. The gate
+//! towers themselves are houses, and the city clock moves the leaves.
 
-// The game stands the ring on ground that runs on beneath it. Welding it to the cut edge
-// of a street is only tested.
+// The passages of the gates are only read by the tests.
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 mod entrance;
-mod gear;
 mod mesh;
 mod passage;
 mod ring;
 mod sides;
 pub(crate) mod stand;
-mod surface;
 #[cfg(test)]
 mod tests;
-mod towers;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cathedral_sim::street_surface::{EdgeSlot, Pad, StreetSurface, SupportId, Xz};
+use cathedral_sim::street_surface::Xz;
 
 use super::plan::CityPlan;
 
 pub(crate) use entrance::{Gate, GatePlan, GateRequest};
-pub(crate) use gear::MovingPart;
-pub(crate) use passage::{Bar, Barrier, Drive, Envelope, GateFit, Opening, Rect, Travel};
+pub(crate) use passage::{Barrier, GateFit, Opening, Rect};
 pub(crate) use ring::{Form, Masonry};
-pub(crate) use sides::{Contact, Face, Frontage, Inset, Panel, SolidFit, WalkCap};
+pub(crate) use sides::{Face, SolidFit, WalkCap};
 pub(crate) use stand::Skirt;
-pub(crate) use surface::handoff;
-pub(crate) use towers::{TowerChain, TowerChains, TowerFault, TowerSpan};
 
 /// Supplied by the host. A collision footprint's index in an export is never
 /// a persistent key. Optional pieces keep their original numbers when skipped.
@@ -73,92 +60,20 @@ pub(super) struct WallInput<'a> {
 pub(crate) struct WallPlan {
     pub gates: Vec<GatePlan>,
     pub masonry: Vec<Masonry>,
-    pub height_samples: usize,
 }
 
-impl WallPlan {
-    /// Allocated vector buffers, excluding the allocator and the borrowed
-    /// host geometry. No triangle index or copy of the street is retained.
-    pub fn buffer_bytes(&self) -> usize {
-        self.gates.capacity() * size_of::<GatePlan>()
-            + self.masonry.capacity() * size_of::<Masonry>()
-    }
-
-    pub fn pads(&self) -> impl Iterator<Item = Pad<'_>> {
-        self.gates.iter().map(|gate| gate.seat.pad())
-    }
-
-    /// The host partitions each supplied face exactly once. A covered piece
-    /// must still appear in the ledger with the solid hiding it.
-    pub fn faces(&self) -> impl Iterator<Item = Face> + '_ {
-        self.masonry.iter().flat_map(Masonry::faces)
-    }
-}
-
-/// All references point into one build. The host can hand back different
-/// supports on the two sides of the same stretch of wall.
-pub(crate) struct SurfaceView<'a> {
-    pub surface: &'a StreetSurface,
-    pub frontages: &'a [Frontage],
-}
-
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct WallFit {
     pub gates: Vec<GateFit>,
-    pub panels: Vec<Panel>,
-    pub insets: Vec<Inset>,
-    /// Only where the ground runs on beneath the stone. See [`stand`].
     pub skirts: Vec<Skirt>,
     pub caps: Vec<WalkCap>,
     pub solids: Vec<SolidFit>,
-    pub stats: FitStats,
 }
 
 impl WallFit {
-    fn new(plan: &WallPlan) -> Self {
-        Self {
-            gates: Vec::new(),
-            panels: Vec::new(),
-            insets: Vec::new(),
-            skirts: Vec::new(),
-            caps: Vec::new(),
-            solids: Vec::new(),
-            stats: FitStats {
-                height_samples: plan.height_samples,
-                ..Default::default()
-            },
-        }
-    }
-
     fn place(&mut self, gate: &GatePlan) {
-        let placed = gate.place();
-        if let Some(store) = placed.store {
-            self.solids.push(store);
-        }
-        if placed.barrier.is_some() {
-            self.stats.leaves += 2;
-            self.stats.barriers += 1;
-        }
-        self.stats.passages += usize::from(gate.opening.is_some());
-        self.gates.push(placed);
-    }
-
-    fn tally(&mut self) {
-        self.stats.static_solids = self.solids.len();
-        self.stats.panel_triangles = self.panels.iter().map(Panel::triangle_count).sum();
-        self.stats.inset_triangles = 2 * self.insets.len();
-        self.stats.skirt_triangles = 2 * self.skirts.len();
-        self.stats.cap_triangles = self
-            .caps
-            .iter()
-            .map(|cap| 8 + 2 * cap.ends.iter().filter(|&&end| end).count())
-            .sum::<usize>()
-            + 2 * self
-                .solids
-                .iter()
-                .filter(|s| matches!(s.part, Part::Tower(_)))
-                .count();
-        self.stats.contacts = self.panels.len();
+        self.solids.extend(gate.store);
+        self.gates.push(gate.place());
     }
 
     /// Append to the host's existing material batches before tiling. The host
@@ -172,81 +87,16 @@ impl WallFit {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct FitStats {
-    pub height_samples: usize,
-    pub static_solids: usize,
-    pub barriers: usize,
-    pub leaves: usize,
-    pub passages: usize,
-    pub candidates: usize,
-    pub tested_triangles: usize,
-    pub contacts: usize,
-    pub covered_intervals: usize,
-    pub panel_triangles: usize,
-    pub inset_triangles: usize,
-    pub skirt_triangles: usize,
-    /// Additional walk and tower lid triangles in append_mesh.
-    pub cap_triangles: usize,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WallFault {
     InvalidPlan,
     InvalidGate(Gate),
     UnknownSolid(Part),
     DuplicateSolid(SolidId),
-    MissingHeight {
-        part: Part,
-        xz: Xz,
-    },
-    InvalidHeight {
-        part: Part,
-        xz: Xz,
-    },
-    InvalidFace(Face),
-    Partition {
-        face: Face,
-        at: f64,
-    },
-    InvalidContact {
-        face: Face,
-        boundary: u32,
-        support: SupportId,
-    },
-    ClaimedTwice(EdgeSlot),
-    Mismatch {
-        face: Face,
-        slot: EdgeSlot,
-        expected: Xz,
-        actual: Xz,
-    },
-    Buried {
-        face: Face,
-        slot: EdgeSlot,
-        point: [f32; 3],
-        top: f32,
-    },
-    Obstruction {
-        gate: Gate,
-        part: Part,
-    },
-    MissingFloor {
-        gate: Gate,
-        support: SupportId,
-        area: Rect,
-        missing_m2: f64,
-    },
-    UnevenFloor {
-        gate: Gate,
-        support: SupportId,
-        triangle: u32,
-        xz: Xz,
-        expected: f32,
-        actual: f64,
-    },
+    MissingHeight { part: Part, xz: Xz },
+    InvalidHeight { part: Part, xz: Xz },
+    Obstruction { gate: Gate, part: Part },
     InvalidMotion,
-    NoHandoff(EdgeSlot),
 }
 
 impl std::fmt::Display for WallFault {
@@ -269,9 +119,7 @@ pub(super) fn plan(
         }
         Ok(id)
     };
-    let mut height_samples = 0;
     let mut height = |part, xz| {
-        height_samples += 1;
         let v = sample(xz).ok_or(WallFault::MissingHeight { part, xz })?;
         let y = v[0] as f32;
         if !v.into_iter().all(f64::is_finite) || !y.is_finite() || y + 0.24 <= y {
@@ -281,9 +129,8 @@ pub(super) fn plan(
     };
 
     let mut requests = BTreeMap::new();
-    let mut pad_ids = BTreeSet::new();
     for &request in input.gates {
-        if requests.insert(request.gate, request).is_some() || !pad_ids.insert(request.pad_id) {
+        if requests.insert(request.gate, request).is_some() {
             return Err(WallFault::InvalidGate(request.gate));
         }
     }
@@ -310,20 +157,5 @@ pub(super) fn plan(
         ring::prepare(layout, &gates, &mut bind, &mut height, &mut masonry)?;
     }
     masonry.sort_by_key(|m| m.part);
-    Ok(WallPlan {
-        gates,
-        masonry,
-        height_samples,
-    })
-}
-
-pub(crate) fn fit(plan: &WallPlan, view: &SurfaceView<'_>) -> Result<WallFit, WallFault> {
-    let mut fit = WallFit::new(plan);
-    for gate in &plan.gates {
-        surface::check_gate(gate, view.surface, &mut fit.stats)?;
-        fit.place(gate);
-    }
-    sides::fit(plan, view, &mut fit)?;
-    fit.tally();
-    Ok(fit)
+    Ok(WallPlan { gates, masonry })
 }

@@ -1,12 +1,13 @@
 //! One pass over the whole ring. Every fault is listed with its place, its
 //! measure and its limits, and only then does the test fail.
 
-use super::{Rect, *};
+use super::{Rect, mechanisms::Works, *};
 use crate::{
     city::{self, WindowGlassMaterial, gates::GateLeaf},
     controller::CollisionWorld,
 };
 use bevy::prelude::*;
+use cathedral_sim::Office;
 use std::fmt::Debug;
 
 /// The slope the footing solver counts as too steep for a street.
@@ -234,15 +235,12 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
         for [x, y, z] in gear.hinges().map(|p| p.map(f64::from)) {
             out.check("threshold", (id, x, z), y - land(x, z), [-0.01, 0.01]);
         }
-        for travel in [Travel::IntoCity, Travel::OutOfCity] {
-            let wagon = load(line);
-            let open = gate.crossing(wagon, travel, OPEN).unwrap();
-            let least = open.side_m.min(open.leaf_m).min(open.overhead_m);
-            out.check("open gate", (id, travel), least, [0.1, 20.]);
-            let shut = gate.crossing(wagon, travel, SHUT).unwrap();
-            let holds = !shut.fits_pose() && shut.barrier_active;
-            out.check("shut gate", (id, travel), holds.into(), [1.; 2]);
+        let [mut open, mut shut] = [Office::Dayspring, Office::Kindling].map(Works::at);
+        for load in [wagon(line), timber(line)] {
+            out.check("open gate", (id, load), open.clear(gear, load), [0.1, 20.]);
         }
+        let holds = shut.clear(gear, foot(line)) < 0. && shut.barred(gear) && !open.barred(gear);
+        out.check("shut gate", id, holds.into(), [1.; 2]);
     }
     out
 }
@@ -272,9 +270,11 @@ fn the_whole_ring_stands_and_every_fault_is_listed() {
         let [mut stone, mut walk] = [(); 2].map(|()| city::MeshData::default());
         fit.append_mesh(&mut stone, &mut walk);
         // Each of the 24 towers has a stone lid of two triangles.
+        let ends = |cap: &WalkCap| cap.ends.iter().filter(|&&end| end).count();
+        let walks: usize = fit.caps.iter().map(|cap| 8 + 2 * ends(cap)).sum();
         for (what, mesh, triangles) in [
-            ("drawn stone", &stone, fit.stats.skirt_triangles + 48),
-            ("drawn walk", &walk, fit.stats.cap_triangles - 48),
+            ("drawn stone", &stone, 2 * fit.skirts.len() + 48),
+            ("drawn walk", &walk, walks),
         ] {
             let drawn = mesh.indices.len() as f64 / 3.;
             result.check(what, "ring", drawn, [triangles as f64; 2]);

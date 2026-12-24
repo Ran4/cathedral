@@ -20,14 +20,13 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
     let requests = Gate::ALL.map(request);
     let mut reversed = requests;
     reversed.reverse();
-    let mut counts = Vec::new();
     for model in PROFILES {
         let terrain = Terrain::new(model).unwrap();
         let p = plan(&input(&reversed, true), |xz| terrain.sample(xz)).unwrap();
-        counts.push(p.height_samples);
         assert_eq!(p.gates.len(), 5);
         assert_eq!(p.masonry.len(), 358 + 24 + 9);
-        assert_eq!(p.faces().count(), 2 * 358 + 2 * 10 + 4 * (24 + 9));
+        let faces = p.masonry.iter().flat_map(Masonry::faces).count();
+        assert_eq!(faces, 2 * 358 + 2 * 10 + 4 * (24 + 9));
         let mut omitted: BTreeSet<_> = (1..=28).collect();
         let mut previous = None;
         for (body, expected) in p.masonry.iter().zip(geometry.clone()) {
@@ -75,8 +74,6 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
             close(entrance.seat.world_y, y);
         }
     }
-    assert!(counts.windows(2).all(|pair| pair[0] == pair[1]));
-    assert!(counts[0] < 358 + 10 + 24 + 5);
 }
 
 #[test]
@@ -195,67 +192,62 @@ fn no_fallback_for_missing_or_duplicate_identity_or_unknown_height() {
     ));
 }
 
+/// One bay alone, on ground that falls along it and across it.
 #[test]
-fn actual_defence_tower_keeps_its_shaft_and_lid_when_the_curtain_enters() {
-    let gates = Gate::ALL.map(request);
-    let terrain = Terrain::new(Model::City).unwrap();
-    let full = plan(&input(&gates, true), |q| terrain.sample(q)).unwrap();
-    let tower = *full
-        .masonry
-        .iter()
-        .find(|m| m.part == Part::Tower(1))
-        .unwrap();
-    let local = WallPlan {
-        masonry: vec![tower],
-        gates: vec![],
-        height_samples: 1,
+fn the_stone_of_a_bay_is_drawn_outwards_from_its_foot_to_its_walk() {
+    let long = |half: f64| {
+        let (min, max) = ([-4., -half], [4., half]);
+        Rect { min, max }.corners()
     };
-    let (street, mut rows) = around(&local, square([332.5, 339.5], 13.), 2., false, |q| {
-        terrain.sample(q)
-    });
-    let chain = street.boundary(STREET, 2).unwrap();
-    let part = chain.parts.iter().find(|p| p.segment == 3).unwrap();
-    let split = part.t1;
-    assert!((0.0..1.0).contains(&split));
-    let by = key(Part::Curtain {
-        edge: 0,
-        run: 0,
-        bay: 1,
-    })
-    .unwrap();
-    let mut inset = rows[0];
-    inset.along[1] = split;
-    inset.contact = Contact::Covered { by };
-    rows[0].along[0] = split;
-    if let Contact::Street { interval, .. } = &mut rows[0].contact {
-        interval[0] = split;
+    let part = Part::Curtain {
+        edge: 2,
+        run: 1,
+        bay: 0,
+    };
+    let bay = WallPlan {
+        gates: vec![],
+        masonry: vec![Masonry {
+            part,
+            solid: key(part).unwrap(),
+            outline: long(1.6),
+            footprint: long(1.6),
+            datum: [2.84, 3.16, 3.16, 2.84],
+            form: Form::Curtain {
+                ends: [true, true],
+                walk: long(2.35),
+            },
+        }],
+    };
+    let out = stand::raise(&bay, &|p| 3. + 0.04 * p.x - 0.02 * p.y);
+    assert_eq!(
+        (out.solids.len(), out.caps.len(), out.skirts.len()),
+        (1, 1, 4)
+    );
+    let foot = 2.808 - f64::from(stand::FOOT_M);
+    close(out.solids[0].bottom_y.into(), foot);
+    close(out.solids[0].top_y.into(), 17.66);
+    let cap = out.caps[0];
+    assert_eq!(cap.solid, out.solids[0].solid);
+    for (top, bottom) in cap.top.iter().zip(&cap.bottom) {
+        close(f64::from(top[1] - bottom[1]), 0.24);
+        close(top[1].into(), 17.24 + 0.04 * f64::from(top[0]));
     }
-    rows.push(inset);
-    let out = fit(
-        &local,
-        &SurfaceView {
-            surface: &street,
-            frontages: &rows,
-        },
-    )
-    .unwrap();
-    let lid = out.solids[0].eave_y.unwrap();
-    let high = out.insets[0];
-    assert_eq!(high.top[0][1], lid);
-    assert_eq!(
-        high.top[1],
-        out.panels.iter().find(|p| p.face.edge == 3).unwrap().top[0]
-    );
-    assert!(high.top[0][1] - high.bottom[0][1] > 17.9);
-    assert_eq!(out.stats.contacts + 1, chain.parts.len());
-    assert_eq!(out.stats.cap_triangles, 2);
-    let mut stone = crate::city::MeshData::default();
+    for wall in &out.skirts {
+        for ([_, low, _], [x, high, _]) in wall.bottom.into_iter().zip(wall.top) {
+            close(low.into(), foot);
+            close(high.into(), 17. + 0.04 * f64::from(x));
+        }
+    }
+    let mut limestone = crate::city::MeshData::default();
     let mut paving = crate::city::MeshData::default();
-    out.append_mesh(&mut stone, &mut paving);
-    assert!(stone.positions.iter().rev().take(6).all(|p| p[1] == lid));
-    assert!(paving.indices.is_empty());
-    assert_eq!(
-        stone.indices.len(),
-        3 * (out.stats.panel_triangles + out.stats.inset_triangles + 2)
-    );
+    out.append_mesh(&mut limestone, &mut paving);
+    assert_eq!((limestone.indices.len(), paving.indices.len()), (24, 36));
+    for (&[x, _, z], &[nx, ny, nz]) in limestone.positions.iter().zip(&limestone.normals) {
+        assert_eq!(ny, 0.);
+        assert!(nx * x + nz * z > 0.);
+    }
+    assert!(paving.normals[0][1] > 0.);
+    assert!(paving.normals[6][1] < 0.);
+    let mut uvs = paving.uvs.iter().chain(&limestone.uvs).flatten();
+    assert!(uvs.all(|x| x.is_finite()));
 }
