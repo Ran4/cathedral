@@ -9,7 +9,10 @@ use crate::{
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
 };
-use cathedral_sim::{NavData, Office, WorldClock};
+use cathedral_sim::{
+    Dog, NavData, Office, WorldClock,
+    dogs::{seed_pack, step_dogs},
+};
 use std::collections::VecDeque;
 
 /// The heads of the tallest people.
@@ -480,6 +483,33 @@ fn the_square_still_looks_up_to_the_lanthorn() {
         }
         // Control: the pound-house does hide what is behind it.
         assert!(hides(eye(-17.3, 262.0), vec3(8.0, 12.0, 205.0)));
+    }
+}
+
+/// A dog goes wherever the street net is open, and it was baked when the square was empty.
+#[test]
+fn the_dog_of_the_square_goes_through_nothing() {
+    for (city, view, nav) in cities() {
+        let standing: Vec<_> = solids(view.as_ref())
+            .into_iter()
+            .filter(|s| s.low < 1.0)
+            .collect();
+        // The way of some hundred strolls.
+        let through = |dog: Dog| {
+            let mut dog = [dog];
+            (0..80_000).any(|_| {
+                step_dogs(&mut dog, 0.25, &nav);
+                let at = dog[0].position_m;
+                let at = vec2(at.x as f32, at.z as f32);
+                dog[0].is_moving() && standing.iter().any(|s| away(&s.ring, at) == 0.0)
+            })
+        };
+        let mut pack = seed_pack(&nav).into_iter();
+        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_wick").unwrap();
+        assert!(!through(dog.clone()), "{city:?}");
+        // Control: the leash it had before.
+        dog.leash_m = 30.0;
+        assert!(through(dog), "{city:?}");
     }
 }
 

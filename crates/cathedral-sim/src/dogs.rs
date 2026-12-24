@@ -204,9 +204,11 @@ const PACK: &[DogSeedRow] = &[
         description: "a rangy brindle dog",
         coat: DogCoat::Brindle,
         build: 1.0,
-        x: -43.4,
-        z: 248.5,
-        leash_m: 30.0,
+        // In the open middle of the square. The street net does not know the houses and the
+        // stalls round it, and a longer leash leads through them.
+        x: -14.0,
+        z: 245.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_tallage",
