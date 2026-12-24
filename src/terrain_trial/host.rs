@@ -13,7 +13,10 @@ use super::{
     output, xyz,
 };
 use crate::{
-    city::terrain_trial::{self as city, View},
+    city::{
+        gaunt::Roofed,
+        terrain_trial::{self as city, View},
+    },
     controller::{EYE_OFFSET, PlayerCamera, TeleportPlayer},
     materials::WindowGlassMaterial,
 };
@@ -421,9 +424,11 @@ fn textures(world: &World) -> bool {
     let server = world.resource::<AssetServer>();
     let plain = world.resource::<Assets<StandardMaterial>>().iter();
     let glass = world.resource::<Assets<WindowGlassMaterial>>().iter();
+    let roofed = world.resource::<Assets<Roofed>>().iter();
     plain
         .map(|(_, material)| material)
         .chain(glass.map(|(_, material)| &material.base))
+        .chain(roofed.map(|(_, material)| &material.base))
         .all(|material| {
             [
                 &material.base_color_texture,

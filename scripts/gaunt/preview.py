@@ -17,7 +17,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
-from lamps import LAMPS, SPOTS, WARM  # noqa: E402
+from lamps import DAY, LAMPS, SPOTS, WARM  # noqa: E402
 
 EXPOSURE = 1 / (1.2 * 2**12.8)
 CAMERAS = {      # eye, turn from -Z to the left and up in degrees, height of the field of view
@@ -34,14 +34,14 @@ CAMERAS = {      # eye, turn from -Z to the left and up in degrees, height of th
 
 def unpack(path):
     raw = path.read_bytes()
-    assert raw[:8] == b"GAUNT\x02\0\0"
+    assert raw[:8] == b"GAUNT\x03\0\0"
     count, at = struct.unpack_from("<I", raw, 8)[0], 12
     for _ in range(count):
         name = raw[at:at + 8].rstrip(b"\0").decode()
         n, m = struct.unpack_from("<II", raw, at + 8)
-        rows = np.frombuffer(raw, "<f4", n * 17, at + 16).reshape(n, 17)
-        tri = np.frombuffer(raw, "<u4", m * 3, at + 16 + n * 68).reshape(m, 3)
-        at += 16 + n * 68 + m * 12
+        rows = np.frombuffer(raw, "<f4", n * 18, at + 16).reshape(n, 18)
+        tri = np.frombuffer(raw, "<u4", m * 3, at + 16 + n * 72).reshape(m, 3)
+        at += 16 + n * 72 + m * 12
         yield name, rows, tri
 
 
@@ -123,15 +123,15 @@ def material(name, png, colour, rough, spec, scale=(1, 1), relief=None, wet=None
 SKY_NOW = [np.ones(3)]
 
 
-def mesh(name, p, t, uv, tone, sky, mat, n=None, glow=0.0):
-    glow = np.broadcast_to(glow, len(p))
+def mesh(name, p, t, uv, tone, sky, mat, n=None, glow=0.0, day=0.0):
+    glow, day = np.broadcast_to(glow, len(p)), np.broadcast_to(day, len(p))
     m = bpy.data.meshes.new(name)
     m.from_pydata(turn(p).tolist(), [], t.tolist())
     layer = m.uv_layers.new(name="UVMap")
     corners = np.asarray(uv)[t.reshape(-1)].copy()
     corners[:, 1] = 1 - corners[:, 1]
     layer.data.foreach_set("uv", corners.reshape(-1).astype(np.float32))
-    for key, value in (("tone", tone), ("sky", (np.asarray(sky)[:, None] * SKY_NOW[0] + np.asarray(glow)[:, None] * np.array(WARM) * EXPOSURE * np.pi))):
+    for key, value in (("tone", tone), ("sky", (np.asarray(sky)[:, None] * SKY_NOW[0] + (np.asarray(glow)[:, None] * np.array(WARM) + np.asarray(day)[:, None] * np.array(DAY)) * EXPOSURE * np.pi))):
         a = m.color_attributes.new(key, "FLOAT_COLOR", "POINT")
         a.data.foreach_set("color", np.concatenate([value, np.ones((len(p), 1))], 1).reshape(-1).astype(np.float32))
     m.polygons.foreach_set("use_smooth", np.ones(len(t), bool))
@@ -236,7 +236,7 @@ def main(options):
         "glass": material("glass", None, (1.0, 0.7, 0.35), 0.3, 0.3, glow=(9.0, 4.4, 1.3)),
     }
     for name, rows, tri in unpack(ROOT / "assets/places/gaunt.bin"):
-        o = mesh(name, rows[:, :3], tri, rows[:, 10:12], rows[:, 12:15], rows[:, 15], mats[name], rows[:, 3:6], rows[:, 16])
+        o = mesh(name, rows[:, :3], tri, rows[:, 10:12], rows[:, 12:15], rows[:, 15], mats[name], rows[:, 3:6], rows[:, 16], rows[:, 17] * (0.0 if night else 1.0))
         o.visible_shadow = name != "glass"
     town(png, night)
     if not night:

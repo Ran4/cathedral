@@ -21,6 +21,7 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
+pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod laundry;
 mod market_stalls;
@@ -180,6 +181,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        gaunt::install(app);
         laundry::install(app);
         missing_hen::install(app);
         morris::install(app);
@@ -1282,6 +1284,7 @@ fn build_buildings(
             .copied()
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        gaunt::wall_up(building, &mut openings);
         let foot = footings::Foot::new(building, lift(&building.id), ground);
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
@@ -1290,7 +1293,8 @@ fn build_buildings(
             junction.clear(&mut openings);
         }
         // The base is fieldstone, whatever the house is of.
-        foot.draw(&mut bases, &openings, house_stone(tint));
+        let cut = gaunt::cut(building, &openings);
+        foot.draw(&mut bases, cut.as_ref().unwrap_or(&openings), house_stone(tint));
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1324,7 +1328,7 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    &openings,
+                    cut.as_ref().unwrap_or(&openings),
                 );
                 building.polygon.clone()
             }
@@ -1427,12 +1431,12 @@ fn build_buildings(
             );
         }
         let solids = collision_world.trial_count();
-        add_footprint_colliders(
-            collision_world,
-            &building.polygon,
-            base_y + foot.depth(),
-            eave_y + roof_height,
-        );
+        let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
+        let rise = |at: Vec2| ground(at) - lift(&building.id);
+        let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
+        if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+            add_footprint_colliders(collision_world, &building.polygon, bottom, top);
+        }
         if let Some(view) = trial {
             collision_world.trial_lift(solids, view.town_lift(&building.id));
         }

@@ -154,8 +154,15 @@ def rubble(sheet, joint, sid, count, proud=0.011):
 
 def stone():
     s = Sheet(2048, 2048, 5.0, 5.0, 811)
-    joint, sid, count = s.stones((0.15, 0.30), (0.22, 0.62), 0.024)
-    rgb, height = rubble(s, joint, sid, count)
+    joint, sid, count = s.stones((0.11, 0.27), (0.13, 0.55), 0.034)
+    rgb, height = rubble(s, joint, sid, count, 0.014)
+    # What is left of the old render: brown, and the stones are faint in it.
+    left = step(s.clouds(1.25, 0.45, 0.15, 0.05), 0.10, 0.24)
+    cloud, grain = s.clouds(0.9, 0.3, 0.1), s.clouds(0.05, 0.02, 0.01)
+    earth = np.array([124, 101, 73], F) * (1 + 0.24 * cloud + 0.24 * grain)[..., None]
+    earth *= (1 - 0.16 * (1 - step(joint, 0.0, 0.04)))[..., None]
+    rgb = mix(rgb, earth, 0.88 * left)
+    height = height * (1 - 0.62 * left) + left * (0.013 + 0.004 * cloud + 0.003 * grain)
     # A breath of salt here and there, as in every wall of this house.
     bloom = step(s.clouds(1.4, 0.5, 0.16, 0.05), 0.12, 0.55) * 0.42
     rgb = mix(rgb, np.array([176, 168, 152], F) * (1 + 0.1 * s.noise(0.02))[..., None], bloom)
@@ -206,13 +213,16 @@ def salt():
     under = step(-under * s.h / s.high, 0.15, 0.9) * step(D, 0.03, 0.2)
     low = step(2.35 - Y + 0.7 * cloud, 0.0, 0.9) * step(Y - 0.02 + 0.25 * cloud, 0.0, 0.5)
     source = 0.9 * step(cloud + 0.75 * under + 0.10 * s.noise(0.05), 0.28, 0.80)
+    # From the lowest part of every belly it runs all the way to the floor.
+    rim = step(under, 0.25, 0.8) * step(D, 0.02, 0.12) * step(2.35 - Y, 0.0, 0.5)
+    source = np.maximum(source, rim * step(s.clouds(0.30, 0.11), -0.25, 0.25))
     # Between the bellies it is thickest.
     lobes = np.sort([d * np.clip(1 - ((z - zc) / a)**2, 0, 1) for zc, _, a, _, d in plan.BELLIES], 0)
     crease = step(lobes[-2] / np.maximum(lobes[-1], 0.2), 0.55, 1.0).astype(F)[None] * step(D, 0.1, 0.3)
     source = np.maximum(source, 0.8 * crease * step(cloud + 0.3, 0.0, 0.6))
     source = np.maximum(source, step(low + 0.50 * s.clouds(0.6, 0.2, 0.07), 0.18, 1.05))
-    run = s.noise(0.055, 3.0) * 0.6 + s.noise(0.021, 1.2) * 0.5
-    fade = 0.015 * np.exp(-3.6 * np.clip(run, -0.6, 1.0)) + 0.0004
+    run = s.noise(0.15, 5.0) * 0.55 + s.noise(0.05, 3.0) * 0.5 + s.noise(0.02, 1.2) * 0.35
+    fade = 0.006 * np.exp(-4.2 * np.clip(run, -0.6, 1.0)) + 0.0003
     wet = np.empty_like(source)
     level = np.zeros(s.w, F)
     for j in range(s.h):
