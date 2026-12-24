@@ -1,0 +1,88 @@
+Status: PLANERAD 2026-12-24, roll tally på vertical/t10-tally. Inget ritat eller byggt än.
+
+# M7A · The Cut, resten av gatan
+
+Facit är `lore/inspiration_images/places/the_cut/the_cut_001.png`. Den som står på gatan och ser längs den ska känna
+igen den: en rak klyfta mellan utkragade korsvirkeshus på grova knän, lastarmar med hängande balar, markiser i låg höjd
+och en bro av timmer högt över vagnarna. Bron och torget är klara i `M7A_tallage_tally_cut.md`. Marken är gators
+(`M12_gator_och_puts.md`), med lera, hällar och hjulspår, och ändras inte.
+
+## Vad som skiljer i dag
+
+| | Loren | Spelet |
+|---|---|---|
+| Mellan husen | 12–14 m, och smalare uppåt | 23,4 m, lika brett uppåt. Halvtimmerhusen går ut 0,34 m per våning |
+| Fasaderna | djupa utkragningar på knän, gavlar mot gatan, burspråk | släta väggar med tunna reglar |
+| Över gatan | lastarmar, balar, två broar, markiser i rad | himmel |
+| Bottenvåningen | valvportar, bodar, öppna luckor | sten med små fönster |
+
+## Vad som inte får ändras
+
+* **Husen blir inte högre.** Användaren har sagt nej till fler våningar och vill ha liv ovanför huvudet i stället
+  (2026-07-18). Takfot och nock är husens egna. Klyftan får komma av bredden.
+* **Noder, dörrar, ramper, vattentrappor, kantsten, luckor och invånarnas platser.** Gångfilerna går 0–0,3 m från många
+  av fasaderna, så ingen stolpe får stå på banken. Allt nytt börjar 2,6 m över marken eller högre, eller är en list
+  närmare väggen än 16 cm.
+* **Långsikten.** Man ska se gatan i hela dess längd, och Tally Bridge i änden.
+* Högst 0,2 ms mer per bildruta från någon plats på gatan.
+
+## Två städer, två höjder
+
+I den platta staden står alla hus på gatans höjd. **I den klättrande ligger de västra husen vid Z −30 till 0 upp till 3,4 m
+under gatan,** bakom en stödmur, och de östra 0,1 till 1,2 m över den vid Z 106 till 220. Mellan Z −175 och −30 är höjderna
+inte mätta än. Samma front passar därför inte i båda. Varje front görs våning för våning, och spelet börjar utkragningen på
+den lägsta våning som har 2,6 m fritt under sig. Knäna sitter under den våningen, i båda städerna.
+
+## Var
+
+**Först Z −173 till 0**, 170 m med 26 hus och gatans högsta, fyra våningar vid Z −135 till −88:
+
+* västra sidan `omb_f0019` till `omb_f0006`, 14 hus med fasad på X −225,2
+* östra sidan `omb_f0048` till `omb_f0037`, 12 hus med fasad på X −201,8
+
+**Sedan Z 106 till 180**, `omb_f0005`–`0001` och `omb_f0036`–`0031`. De är lägre, en till tre våningar. Resten av gatan, mot
+Old Sluice och Chain Bridge, får vänta. Den hör ihop med Maren's Green och Hungry Ox.
+
+## Vad som byggs
+
+1. **Fronterna.** En utkragad front på varje hus med två våningar eller fler: 1,0 till 2,4 m ut på synliga knän, i ek och
+   putsade fack som på Tally Bridge, med gavel mot gatan där husets egen nock räcker till. Mellan överväggarna blir det
+   18 till 20 m i stället för 23,4.
+2. **Lastarmar.** Åtta till tio, 4 till 5 m ut, med balar, korgar och tunnor i nät. Lasten hänger minst 3,5 m över gatan,
+   som lastarmarna i resten av staden.
+3. **Markiser** av segelduk och grovt tyg i rad längs bodarna, med nederkanten minst 2,6 m över banken.
+4. **Två broar av timmer** tvärs över, minst 5,5 m över gatan, där husen på båda sidor har tre våningar eller fler.
+   Ungefärliga lägen är Z −118 och Z −50. I den klättrande staden är husen 4 m olika höga, så bron ligger rakt och
+   möter fasaderna där den kommer.
+5. **Bottenvåningen:** valv av huggen sten runt de portar som finns, bodluckor och lyktor, allt inom 16 cm från väggen.
+
+## Vad som måste lämna plats
+
+Markiser, balkonger, lastarmar, tvättlinor och skyltar sätts i dag ut av gemensamma byggare i `src/city/mod.rs`,
+`spans/hoists.rs`, `laundry.rs` och `shop_signs.rs`. På de här 26 husen ska de stå över, så att inget hamnar dubbelt.
+Fönster bakom en front muras igen som på magasinet (`tally::wall_up`). Då måste nattens ljus i fönstren följa med till
+fronten. Väggarna är gators och behåller sin puts och smuts.
+
+## Hur det görs
+
+Formen görs i `scripts/tally` med samma verktyg som bron och packas i en egen fil. Spelet lyfter varje hus front till husets
+golv och slår ihop dem till ett fåtal nät per 60 m gata. Bortom omkring 150 m räcker en enklare front. Budget: 110 000
+trianglar för 26 hus.
+
+## Prov
+
+* Allt nytt under 2,6 m över marken är inom 16 cm från väggen, i båda städerna, mätt mot marken under varje front.
+* Lasterna hänger minst 3,5 m över gatan och broarna minst 5,5 m.
+* Ingen front, arm eller markis går in i en annan, i grannhuset eller i en trappa över gården.
+* Varje fönster som lyser på natten finns på en vägg man ser.
+* Regnet slutar på fronternas tak.
+* De befintliga proven för gatan: `the_cut_*`, `every_cut_kerb_break_is_at_a_real_cut_facing_door`,
+  `everybody_walks_upright_under_the_bridges_of_the_city` och `every_load_hangs_clear_of_the_street_under_it`.
+
+## Ordning
+
+1. Mät marken från Z −175 och norrut i den klättrande staden, och pröva en front i tre bredder.
+2. Förhandsbild från (−213,5; −165) mot bron, bredvid loren, i båda städernas höjder.
+3. Fronterna i spelet, med prov och leverans.
+4. Lastarmar, markiser och broar.
+5. Z 106 till 180.
