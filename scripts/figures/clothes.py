@@ -113,7 +113,9 @@ def trunk(P, male, shape="grown"):
         d = ellipsoid(P, (0, 350, -4), (146, 172, 100))
         d = union(d, ellipsoid(P, (0, 165, 2), (120, 150, 92)), 60)
         d = union(d, ellipsoid(P, (0, -5, 0), (170, 128, 121)), 70)
-        d = union(d, ellipsoid(S, (60, 360, 60), (55, 56, 52)), 38)
+        # Wool bridges the bosom and falls from it. It does not creep in beneath.
+        d = union(d, ellipsoid(S, (47, 350, 44), (68, 70, 60)), 48)
+        d = union(d, ellipsoid(S, (34, 266, 12), (68, 96, 64)), 60)
     if shape == "stout":
         d = union(d - 5, ellipsoid(P, (0, 118, 44 if male else 38), (146, 122, 112 if male else 106)), 45)
     d = union(d, ellipsoid(S, (72, 415, -52), (66, 88, 47)), 45)
@@ -269,8 +271,9 @@ class Figure:
     def trunk(self):
         c = self.cut
         cols = self.pick(33, 19, 11)
+        bosom = [215, 265, 315, 360, 400, 435] if c.male or c.shape == "child" else [215, 262, 302, 335, 365, 396, 432]
         ys = {
-            "near": [-10, 20, 45, 66, 84, 102, 130, 170, 215, 265, 315, 360, 400, 435, 465, 490, 512, 532, 548],
+            "near": [-10, 20, 45, 66, 84, 102, 130, 170, *bosom, 465, 490, 512, 532, 548],
             "mid": [10, 45, 88, 150, 240, 330, 400, 455, 500, 545],
             "far": [20, 90, 260, 400, 470, 540],
         }[self.detail]
