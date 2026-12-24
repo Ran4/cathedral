@@ -1,4 +1,4 @@
-Status: ARBETAR 2026-12-24 · gren `vertical/t10-maren` · Saint Marens kyrka och kyrkogård först, därefter Maren's Green. **Eel Bridge ingår inte längre**, den tas senare. Inget är byggt än.
+Status: ARBETAR 2026-12-24 · gren `vertical/t10-maren` · Saint Marens kyrka och kyrkogård först, därefter Maren's Green. **Eel Bridge ingår inte längre**, den tas senare. Steg 1 är skrivet i Rust men inte byggt än.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
@@ -22,18 +22,22 @@ Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står e
 
 | Del | Plats | Mått |
 |---|---|---|
-| Långhus | X −147,7 till −133,3, Z −237,4 till −275 | takfot 5,3 m, nock 13,6 m |
-| Södra armen, gaveln mot torget | gavel vid X −174,55, Z −269,4 till −255,5 | takfot 5,0 m, nock 13,3 m |
-| Norra armen med porten över regnskyddet | gavel vid X −107,4, porten vid (−118, −257) | takfot 5,0 m |
-| Kor | Z −275 till −297,6 | takfot 4,6 m, nock 10,8 m |
+| Långhus | X −147,7 till −133,3, Z −236,75 till −275 | takfot 5,3 m, nock 13,6 m |
+| Södra armen, gaveln mot torget | gavel vid X −175,5, Z −269,4 till −254,7 | takfot 5,0 m, nock 13,4 m |
+| Norra armen med taket över regnskyddet | gavel vid X −106,65, taket vid (−115,5, −254) | takfot 5,0 m, nock 11,7 m |
+| Kor | Z −275 till −298,45 | takfot 4,6 m, nock 10,9 m |
 | Klockstapel | (−140,5, −275,6), klockan på ljudets höjd | 3,4 m bred, korset vid 23 m |
-| Stiglucka | vid muren, Z −271,4 | skiffertak på fyra stolpar |
-| Benhus | sin gamla plan | raserad mur mot torget med dörr, lykta, skiffertavla och kvast |
+| Stiglucka | X −176, Z −271,75 | skiffertak på fyra stolpar |
+| Kyrkogård | allt inom de gamla väggarna som inte är kyrka | 84 gravar, mur 0,46 m, järnstaket till 1,2 m |
+| Benhus | sin gamla plan | raserad mur mot torget, upp till 8,2 m, med dörr, lykta, skiffertavla och kvast |
 
 * **Dörr 731** sitter i gaveln på sin gamla plats. Den som går in försvinner i ett 1,7 m djupt mörker bakom dörrbladet, så dörren måste ha en vägg runt sig.
-* **Muren** är 0,7 m hög med järnstaket. Spelaren kan gå in genom stigluckan, och ingen annan går dit.
-* **Solider:** båda husen räknas som urholkade i `src/city/carved.rs`. Det som står utanför planen ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
-* **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet är Coswalds, så inga nya stora texturer behövs.
+* **Klockan svänger** med slagen när hon ringer för de döda (`bell knell` i drive).
+* **Kyrkogården** kan spelaren gå in på genom stigluckan. Ingen annan går dit.
+* **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
+* **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
+* **Regnet:** `src/weather/cover.rs` räknar hela grundplanen som tak. Ett förslag ligger hos `bild` (leverans 625).
+* **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet stadens, så inga nya texturer behövs.
 
 ## Steg 2 · Maren's Green
 
