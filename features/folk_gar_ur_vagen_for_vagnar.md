@@ -1,8 +1,8 @@
 # Folk går ur vägen för vagnar
 
-Status: steg 1 är byggt, provkört och räknat 2026-12-24 (i bygge 40). Steg 2 är skrivet samma dag (till bygge 41) men
-inte byggt. Räkningen efter det är beställd. Steg 3 behövs bara om den visar det. Räkneverket är `--trace-carts` i
-cathedral-headless.
+Status: steg 1 finns i develop sedan 2026-12-24 (40). Över sex dagar gick de som blir överkörda där de står från 15 till 2. Steg 2, att folk går runt vagnarna, är skrivet till bygge 41. Räkneverket finns (`--trace-carts` i
+cathedral-headless). Siffrorna nedan kommer ur en modell. Räkningen före och efter steg 1 är gjord (leverans 638). Steg 3,
+att vagnen väntar, görs bara om räkningen efter steg 2 visar att det behövs.
 
 ## Vad som händer
 
