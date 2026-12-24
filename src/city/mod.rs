@@ -1221,12 +1221,13 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    match trial {
+    let banks = match trial {
         Some(view) => view.trim_roads(&mut cobbles, &mut cut),
-        None => [&mut cobbles, &mut cut]
-            .into_iter()
-            .for_each(terrain_trial::hem_level),
-    }
+        None => {
+            terrain_trial::level_roads(&mut cobbles, &mut cut);
+            MeshData::default()
+        }
+    };
     spawn_batch(
         commands,
         meshes,
@@ -1235,6 +1236,13 @@ fn build_sites_and_roads(
         "The forty-eight streets of Ombreval",
     );
     spawn_batch(commands, meshes, &materials.dry_cut, cut, "The dry Cut");
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.cut_margin,
+        banks,
+        "The banks of the Cut",
+    );
 }
 
 /// The building → door-edge map baked into `navigation.json`. The renderer draws
@@ -2621,6 +2629,10 @@ fn add_face_member(
 /// A sloping piece of timber on the wall plate, from its front edge at `head` to the wall right
 /// under the tiles at `top`. It falls more steeply than any roof, so it stays below the tiles, and
 /// it leaves none of the plaster that would be a line of bright dots from the street.
+///
+/// Its normal looks down, so that it is as dark as the tiles are from below. The shadow of a
+/// point is asked for a little way out along the normal. With one that looked up that was over
+/// the tiles, and the noon sun made a bright line under every roof.
 fn add_eaves_fillet(
     timber: &mut MeshData,
     origin: Vec2,
@@ -2643,11 +2655,16 @@ fn add_eaves_fillet(
             at(along, 0.0, head),
         ]
     });
-    let outward = Vec3::new(normal2.x, 0.0, normal2.y) + Vec3::Y;
+    let outward = Vec3::new(normal2.x, 0.0, normal2.y);
     let along = Vec3::new(direction.x, 0.0, direction.y);
+    let uv = |p: Vec3| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5;
+    let mut front = [near[0], far[0], far[1], near[1]];
+    let turn = (front[1] - front[0]).cross(front[3] - front[0]);
+    if turn.dot(outward) < 0.0 {
+        front.swap(1, 3);
+    }
+    timber.quad(front, outward - Vec3::Y, front.map(uv));
     for (mut face, facing) in [
-        ([near[0], far[0], far[1]], outward),
-        ([near[0], far[1], near[1]], outward),
         (near, -along),
         (far, along),
         // The plate and the posts do not cover its underside at the corners.
@@ -2657,8 +2674,7 @@ fn add_eaves_fillet(
         if (face[1] - face[0]).cross(face[2] - face[0]).dot(facing) < 0.0 {
             face.swap(1, 2);
         }
-        let uvs = face.map(|p| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5);
-        timber.triangle(face, uvs, false);
+        timber.triangle(face, face.map(uv), false);
     }
 }
 
@@ -6151,17 +6167,19 @@ fn add_kerbstone_run(mesh: &mut MeshData, run: CutKerbRun) {
 
 /// A marked stretch: the same line, flush. One block per `CUT_MARKER_PITCH_M`,
 /// snapped to the pitch so the two squares' markings share one grid and the
-/// line reads as continuous with the reaches either end of it.
+/// line reads as continuous with the reaches either end of it. The blocks are
+/// short, and a little darker than the sand round them. Long pale ones look
+/// like the dashes of a painted road.
 fn add_kerb_marking(mesh: &mut MeshData, run: CutKerbRun) {
     let first = (run.z0 / CUT_MARKER_PITCH_M).ceil() * CUT_MARKER_PITCH_M;
     let mut z = first;
     while z <= run.z1 - 0.9 {
         let seed = stable_hash(&format!("cut-mark-{:.1}-{z:.1}", run.x));
-        mesh.set_brush([0.84 + (seed % 11) as f32 * 0.01; 3]);
+        mesh.set_brush([0.40 + (seed % 11) as f32 * 0.01; 3]);
         add_dressed_stone(
             mesh,
             Vec3::new(run.x, CUT_MARKER_TOP_Y * 0.5, z + 0.45),
-            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.45),
+            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.21),
         );
         z += CUT_MARKER_PITCH_M;
     }
@@ -11691,11 +11709,20 @@ mod tests {
                             beams.push(y);
                         }
                         // From the front of the plate to the wall, up to the edge of the tiles.
-                        covered |= (0.5..0.9).contains(&facing)
-                            && normal.y > 0.5
+                        let [p, q, r] = points;
+                        let drawn = (q - p).cross(r - p).normalize();
+                        if (0.5..0.9).contains(&drawn.xz().dot(outward))
+                            && drawn.y > 0.5
                             && out[0].abs() < 0.001
                             && (0.0..0.0002).contains(&(eave_y - y[1]))
-                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001);
+                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001)
+                        {
+                            covered = true;
+                            // The noon sun stands 65 degrees up. It lights no face whose
+                            // normal looks so far down.
+                            let dark = facing > 0.0 && normal.y < -0.5;
+                            assert!(dark, "{}: the sun shines on the plate", house.id);
+                        }
                     }
                 }
                 assert!(!beams.is_empty(), "{}", house.id);

@@ -76,7 +76,6 @@ och med bygge 29 är murar, gator och gångnät frysta, så att stadens egna spa
 
 - Kvällen och natten är för mörka: från omkring klockan 20 är marken svart, och trapporna syns inte. Ljuset
   ses över i båda städerna innan den klättrande staden kan bli förval.
-- Spelets karta visar varken murar eller trappor.
 
 ### Beslut
 

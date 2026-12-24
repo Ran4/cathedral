@@ -86,6 +86,15 @@ impl Flight {
         (ends.map(line), under)
     }
 
+    /// Where the posts of the handrail stand along the wall: one at each end of it, and the
+    /// others at most 1.2 m apart.
+    pub fn rail_posts(&self) -> impl Iterator<Item = f32> {
+        let [low, high] = self.stringers().0.map(|end| end.x);
+        let (first, last) = (low + 0.10, high - 0.10);
+        let gaps = ((last - first) / 1.2).ceil();
+        (0..=gaps as usize).map(move |post| first + (last - first) * post as f32 / gaps)
+    }
+
     /// How far a tread comes out below stringers between these two ends at the most.
     #[cfg(test)]
     pub fn sticks_out(&self, [low, high]: [Vec2; 2]) -> f32 {
@@ -376,8 +385,7 @@ fn add_yard_stair(
         0.05,
         true,
     );
-    let mut along = high.x - 0.8;
-    while along > low.x + 0.5 {
+    for along in flight.rail_posts() {
         let height = under + low.y + (along - low.x) / (high.x - low.x) * (high.y - low.y);
         let foot = at(along, 1.24);
         add_oriented_box(
@@ -386,7 +394,6 @@ fn add_yard_stair(
             Vec3::new(0.038, 0.48, 0.038),
             direction,
         );
-        along -= 1.2;
     }
 
     // The landing: platform, two full-height posts, rails, and the door it
