@@ -55,18 +55,6 @@ impl TradeWeighbeamRig {
     }
 }
 
-/// Inspectable semantic parts keep the authored apparatus understandable in
-/// entity inspection without coupling animation to child ordering.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code, reason = "semantic fixture metadata is read by inspectors")]
-enum WeighbeamPart {
-    BalanceArm,
-    Chain,
-    Pan,
-    Indicator,
-    Fulcrum,
-}
-
 #[derive(Resource, Clone)]
 pub(super) struct TradePropAssets {
     cube: Handle<Mesh>,
@@ -157,94 +145,20 @@ struct CargoPose {
     scale: Vec3,
 }
 
-pub(super) fn spawn_weighbeam_rig(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    position: Vec3,
-    angle: f32,
-) {
+/// What the handoffs are made of.
+pub(super) fn keep_assets(commands: &mut Commands, meshes: &CityMeshes, materials: &CityMaterials) {
     commands.insert_resource(TradePropAssets::from_city(meshes, materials));
-
-    // The existing fourteen-metre timber is the fixed gantry. This moving
-    // balance hangs immediately below and slightly forward of it, so its
-    // silhouette remains legible from the market floor.
-    let pivot =
-        position + Vec3::Y * 4.48 + Quat::from_rotation_y(angle) * Vec3::new(0.0, 0.0, 0.38);
-    commands
-        .spawn((
-            Name::new("Tallage balance mechanism"),
-            TradeWeighbeamRig::new(position, angle),
-            Transform::from_translation(pivot).with_rotation(Quat::from_rotation_y(angle)),
-            Visibility::default(),
-        ))
-        .with_children(|root| {
-            root.spawn((
-                Name::new("Tallage moving balance arm"),
-                WeighbeamPart::BalanceArm,
-                Mesh3d(meshes.cube.clone()),
-                MeshMaterial3d(materials.dark_wood.clone()),
-                Transform::from_scale(Vec3::new(8.8, 0.24, 0.28)),
-            ));
-            root.spawn((
-                Name::new("Tallage bronze fulcrum"),
-                WeighbeamPart::Fulcrum,
-                Mesh3d(meshes.cylinder.clone()),
-                MeshMaterial3d(materials.bronze.clone()),
-                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                    .with_scale(Vec3::new(0.23, 0.42, 0.23)),
-            ));
-            root.spawn((
-                Name::new("Tallage balance indicator"),
-                WeighbeamPart::Indicator,
-                Mesh3d(meshes.pyramid.clone()),
-                MeshMaterial3d(materials.bronze.clone()),
-                Transform::from_xyz(0.0, -0.68, 0.0)
-                    .with_rotation(Quat::from_rotation_z(std::f32::consts::PI))
-                    .with_scale(Vec3::new(0.13, 1.18, 0.13)),
-            ));
-
-            for side in [-1.0_f32, 1.0] {
-                let pan_center = Vec3::new(side * 3.55, -1.82, 0.0);
-                let chain_top = Vec3::new(side * 3.7, -0.12, 0.0);
-                for pan_edge in [
-                    Vec3::new(side * 3.55 - 0.55, -1.67, -0.38),
-                    Vec3::new(side * 3.55 + 0.55, -1.67, -0.38),
-                    Vec3::new(side * 3.55, -1.67, 0.48),
-                ] {
-                    root.spawn((
-                        Name::new("Tallage iron balance chain"),
-                        WeighbeamPart::Chain,
-                        Mesh3d(meshes.cylinder.clone()),
-                        MeshMaterial3d(materials.iron.clone()),
-                        segment_transform(chain_top, pan_edge, 0.025),
-                    ));
-                }
-                root.spawn((
-                    Name::new("Tallage bronze balance pan"),
-                    WeighbeamPart::Pan,
-                    Mesh3d(meshes.cylinder.clone()),
-                    MeshMaterial3d(materials.bronze.clone()),
-                    Transform::from_translation(pan_center)
-                        .with_scale(Vec3::new(0.88, 0.075, 0.88)),
-                ));
-                root.spawn((
-                    Name::new("Tallage iron pan rim"),
-                    WeighbeamPart::Pan,
-                    Mesh3d(meshes.cylinder.clone()),
-                    MeshMaterial3d(materials.iron.clone()),
-                    Transform::from_translation(pan_center + Vec3::Y * 0.055)
-                        .with_scale(Vec3::new(0.94, 0.035, 0.94)),
-                ));
-            }
-        });
 }
 
-fn segment_transform(from: Vec3, to: Vec3, radius: f32) -> Transform {
-    let delta = to - from;
-    Transform::from_translation((from + to) * 0.5)
-        .with_rotation(Quat::from_rotation_arc(Vec3::Y, delta.normalize()))
-        .with_scale(Vec3::new(radius, delta.length(), radius))
+/// The part of the great balance that swings, at its pivot. It answers to what is weighed near
+/// `anchor`, the place of the balance in the plan. Its shape is `tally`'s.
+pub(super) fn balance(anchor: Vec3, pivot: Vec3) -> impl Bundle {
+    (
+        Name::new("Tallage balance mechanism"),
+        TradeWeighbeamRig::new(anchor, 0.0),
+        Transform::from_translation(pivot),
+        Visibility::default(),
+    )
 }
 
 pub(super) fn handle_trade_cues(

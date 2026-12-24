@@ -1,58 +1,71 @@
-Status: Köad 2026-12-19 · ⟨par 31⟩ · sektion och avstämning före kod.
+Status: 2026-12-24 · Finns i develop (`cff0df0`), sedd i spelet i båda städerna och godkänd. Rättelserna efter de första
+bilderna ligger på `vertical/t10-sluice` och är inte byggda. Skymningen och farten är inte sedda.
 
 # M4A · När den långa gatan tar slut
 
-Studera `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/the_sluice/the_sluice_001.png`.
-Högt, utskjutande murverk pressar ihop gatan. Strimmor av ljus i djupa
-öppningar, vertikala lyftspår och ett lågt sidovalv leder blicken åt olika
-håll. S01 → S01_1 i `/tmp/cathedral-vertical-20261219-smRFIY/dev/day01`
-kommer 20,47 m närmare. Ändå förblir slutet två svarta plana rektanglar
-under raka balkar med vanliga fönster intill.
+Facit är `lore/inspiration_images/places/the_sluice/the_sluice_001.png`: ett åttkantigt gammalt slusshus i grov,
+lagad sten som stänger gatan. Mitt fram sitter en stor igenmurad valvöppning mellan två djupa lyftspår med trä och
+kedjor. Lyfthjulet hänger från en bjälke uppe till vänster. Springor i stället för fönster, ett lågt mörkt sidovalv
+till vänster, och till höger viker gatan av under utkragade hus.
 
-**Leverans.** Forma om mötet mellan Cut och porthuset i verklig sektion.
-Få valv, indragen tyngd, lagad sten, slitet torrt galler, spår av en borttagen
-lyftanordning och den högre väktardelen att höra ihop. Låt det vidsträckta
-stråket ta slut mot djup skugga. Låt ögat i stället hitta den gångbara
-sidovägen mot Harne när man kommer nära och vänder. Visa vad som bär över
-huvudet och hur den fyllda bädden möter muren vid fötterna. Välj själv
-form och djup efter prövning framifrån och snett. Behåll torr stad, Colms
-små spår och Alders hemlighet. Ingen ny mekanik.
+Förut var slutet på Cut en rak mur på 50 m med två svarta plana skivor.
 
-**Gräns.** Äg `named_old_sluice`, enbart kant 2 från (−188,50, −406)
-till (−238,50, −406), s 0–50, Y 0–12,50 och egna anslutningar till
-befintlig takfot. De två nuvarande fälten är 16 × 6,20 m vid X −226,50
-och −200,50. Förlägg djupa smygar inåt med tät rygg. Ersätt de gamla
-fronter som M2 tar bort. Övriga kanter, tak, grannhus, Cut, trottoarer,
-sonderingar och markkontur förblir hos värden. Nod 8 står endast 0,375 m
-framför muren vid X −213,375. Prova kropp med marginal 0,352 m per axel
-och frilägg även böjen. Inga nya markhinder utan separat beslut.
+## Vad som gäller (kontrollerat mot koden 2026-12-24)
 
-Läs `/home/ran/src/rust/cathedralbevy/lore/places/02_canonical_gazetteer.md` och
-`/home/ran/src/rust/cathedralbevy/lore/places/04_routes_and_sightlines.md` ihop med nätet.
-Textens gångvalv och dagens solida kvarter skiljer sig. Skydda den verkliga
-omvägen vid 398–400 längs sidan till 403 och dörr 730 på kant 0.
-Låt en öppning som ser genomgående ut leda till fri väg. Kräver förslaget
-en ny passage genom huset, redovisa den separat till M2 före ingrepp.
-Behåll råttornas torgpunkt vid (−213,50, −400).
+- Huset är `named_old_sluice`: X −238,5 till −188,5 och Z −448 till −406, solitt. Framsidan vetter mot Cut (+Z).
+- Nod 8 står 0,375 m framför framsidan vid X −213,375. Kroppen har 23 mm till godo. Inget under 2,5 m får gå
+  längre fram än Z −406.
+- Dörr 730 sitter mitt på baksidan (kant 0) och är kvar med sitt vanliga blad. Boende står 1,1 m framför framsidan
+  och västra sidan. Gränden längs östra sidan är 2,2 m bred. Råttorna samlas vid (−213,5, −400).
+- Allt är torrt. Alders hemlighet om det rätta valvet sägs inte ut. Ingen ny mekanik och inga nya personer.
+- I den klättrande staden faller Cut mot slussen, från 8,6 m vid Z −300 till 2,5 m vid porten. Marken står 0,6–1,0 m
+  över husets golv längs framsidan och i höjd med det på baksidan.
 
-**Ägare och anrop.** Samma ägare från analys till verifierat resultat har denna
-spec, `/home/ran/src/rust/cathedralbevy/src/city/sluice.rs` och egen undermapp med tester.
-M2 anropar följande bara på rätt hus, och `build` en gång i `build_named_details`
-i stället för `build_old_sluice_face`. Endast `wall_cuts` får en separat
-väggkopia efter filtrering. Ange exakta snitt och höjdsolider före kod.
+Överspelat: gränsen "enbart kant 2", den raka fronten, anropen `adapt_openings` och `wall_cuts`, M2 som byggare och
+bildmapparna under `/tmp`. `vertical/m4a-sluss` är en äldre rak front för den platta staden och byggdes aldrig in.
 
-```rust
-pub(super) fn adapt_openings(building: &Building, openings: &mut [Vec<FacadeOpening>]) -> ()
-pub(super) fn wall_cuts(building: &Building, cuts: &mut [Vec<FacadeOpening>]) -> ()
-pub(super) fn build(commands: &mut Commands, city_meshes: &CityMeshes,
-    meshes: &mut Assets<Mesh>, materials: &CityMaterials, plan: &CityPlan,
-    collision_world: &mut CollisionWorld) -> ()
-```
+## Vad som byggs
 
-**Prov.** S01 start (−213,50, −368), blick 0°/+6°, normal ögonhöjd.
-Fortsätt till vändningen på marken och gå tillbaka. Kontrollera sikt från
-långaxeln, valvets undersida, läsbara öppningar utan HUD, tät skarv med
-vägg och tak, regn vid kant, trafik, kollision och kostnad. Låt en annan
-granskare pröva S02 (−195, −380), 30°/+8°, och en ny sidogång från
-dörrsidan i lågt ljus. M2 äger anrop, export, helstad, väder och tjänstejobb.
-Redovisa avvikelser och rätta efter bildjämförelsen. Lämna slutsträckorna fria.
+1. **Slusshuset**, omkring 21 m brett vid foten och 15 m till takfoten, mitt i Cut. Tre murplan i höjdled med nötta
+   avsatser, valv, lyftspår, nisch, springor, bjälkhuvuden, lågt skiffertak.
+2. **Lyfthjulet** på en bjälke från det övre vänstra hörnet, med kedjor som slutar över huvudhöjd.
+3. **Till vänster** ett lågt mörkt valv i en länga med plankad övervåning. Ett galler stänger det, och bakom gallret
+   faller ljus in på en gård.
+4. **Till höger** ett smalt hus nästan lika högt som porten, två lägre med utkragade våningar, och en lykta på en arm.
+   Den tänds när dagsljuset går, som lyktorna vid de stora trapporna.
+5. **Sidorna och baksidan** i samma sten, med dörr 730 på sin plats.
+
+Slusshuset följer gatans höjd vid X −213,5. Baksidan följer husets golv, för där sitter dörren.
+
+## Hörnen
+
+De sneda sidorna lämnar en ficka på var sida, högst 3 m djup, där det i dag är solitt. Spelaren kan gå in dit. Inget
+i gångnätet ändras: det som är fast ligger alltid inom husets gamla grund, och folk går där de alltid har gått.
+Ingen ska kunna stå så djupt att en vakt på gatan inte når (`CUSTODY_REACH_M`, 3 m), så kärra, stege och virke står
+längst in. I den klättrande staden har marken hål under husen, och där får fickorna egna golv.
+
+## Formen
+
+`scripts/sluice` gör modellen och texturerna. Modellen packas i en fil som både spelet och förhandsvisningen i Blender
+läser. Se `scripts/sluice/README.md`.
+
+## Prov
+
+- Inget fast utanför husets gamla grund under 2,5 m, i båda städerna.
+- Kroppen kommer in i och ut ur fickorna, fastnar inte och kan inte gå igenom.
+- Kollisionen stämmer med `collision_footprints.json` överallt utom där hus har huggits ur efter bakningen.
+- Farten: högst 0,2 ms mer per bildruta framför porten.
+
+- Reliefen läses som tal och inte som färg. Annars får murarna ingen sol.
+- `pack.py` packar inget hus som man ser rakt igenom från gatan.
+
+Kameror: från Cut på 38, 60 och 90 m, lorens vinkel, snett från höger och vänster, uppåt mot hjulet, hällarna, vänstra
+lyftspåret, längs gränden i öster, baksidan med dörren. Båda städerna, dag, kväll och skymning.
+
+## Rättat efter de första bilderna
+
+- Stenen var mörk och varje kant lyste vit: reliefen laddades som färg, så varje sten lutade nedåt.
+- Man såg himlen genom vänstra lyftspåret. Spelet ritar inga baksidor, och det gjorde förhandsbilderna.
+- Plattorna framför porten såg ut som utspridda diamanter. Nu ligger slitna hällar i gatans riktning.
+- Stången tvärs över porten var kanten på en gatubro som staden alltid har lagt inne i det gamla solida huset. Den
+  byggs inte längre (`standing` i `src/city/spans/galleries.rs`).

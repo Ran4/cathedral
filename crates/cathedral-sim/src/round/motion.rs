@@ -342,6 +342,36 @@ impl MotionPopulation {
 impl Round {
     /// The controller of a committed journey, independent of whether its body
     /// moved in this slice. Custody followers have no path of their own.
+    /// Why somebody who stands is where they are, in the word of whatever has the first say
+    /// over their feet, for a host that counts them.
+    pub fn stands_for(&self, world: &World, id: &ActorId) -> &'static str {
+        if world.custody.holds(id) || world.custody.is_escorting(id) {
+            return "custody";
+        }
+        let keeps = |stall: &FoodStall| stall.vendor.as_ref() == Some(id);
+        if self.stalls.iter().any(keeps) {
+            return "keeps a stall";
+        }
+        let Some(person) = self.people.get(id) else {
+            return "no round";
+        };
+        match person.food.as_ref().map(|errand| &errand.phase) {
+            Some(FoodPhase::Queued) => return "stall queue",
+            Some(FoodPhase::Eating { .. }) => return "eats at a stall",
+            _ => {}
+        }
+        if matches!(person.phase, Phase::Queued | Phase::Drawing) {
+            return "well queue";
+        }
+        if person.leash_m <= 0.0 {
+            return "a mark of their own";
+        }
+        if world.characters.get(id).is_some_and(residents::is_resident) {
+            return "resident";
+        }
+        "a post or a wander"
+    }
+
     pub fn motion_cause(&self, world: &World, id: &ActorId) -> MotionCause {
         if !world.custody.is_empty() && (world.custody.holds(id) || world.custody.is_escorting(id))
         {

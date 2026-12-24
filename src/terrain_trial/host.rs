@@ -13,9 +13,14 @@ use super::{
     output, xyz,
 };
 use crate::{
-    city::terrain_trial::{self as city, View},
+    city::{
+        gator,
+        gaunt::Roofed,
+        terrain_trial::{self as city, View},
+    },
     controller::{EYE_OFFSET, PlayerCamera, TeleportPlayer},
     materials::WindowGlassMaterial,
+    opening::Opening,
 };
 use bevy::{
     asset::LoadState,
@@ -279,7 +284,8 @@ impl Host {
     }
 
     fn open(&mut self, world: &mut World) -> usize {
-        if world.resource::<Time>().elapsed_secs() >= OPENING_SECONDS && textures(world) {
+        let seen = !world.resource::<Opening>().is_dark();
+        if seen && world.resource::<Time>().elapsed_secs() >= OPENING_SECONDS && textures(world) {
             eprintln!(
                 "M2_HOST {} opened after {:?}",
                 self.label,
@@ -421,9 +427,17 @@ fn textures(world: &World) -> bool {
     let server = world.resource::<AssetServer>();
     let plain = world.resource::<Assets<StandardMaterial>>().iter();
     let glass = world.resource::<Assets<WindowGlassMaterial>>().iter();
-    plain
+    let roofed = world.resource::<Assets<Roofed>>().iter();
+    let loaded = |image: &Handle<Image>| match server.get_load_state(image.id()) {
+        // Pictures made in memory have no load to wait for.
+        None | Some(LoadState::Loaded) => true,
+        Some(LoadState::Failed(error)) => panic!("{:?}: {error}", image.path()),
+        Some(_) => false,
+    };
+    let standard = plain
         .map(|(_, material)| material)
         .chain(glass.map(|(_, material)| &material.base))
+        .chain(roofed.map(|(_, material)| &material.base))
         .all(|material| {
             [
                 &material.base_color_texture,
@@ -434,13 +448,9 @@ fn textures(world: &World) -> bool {
             ]
             .into_iter()
             .flatten()
-            .all(|image| match server.get_load_state(image.id()) {
-                // Pictures made in memory have no load to wait for.
-                None | Some(LoadState::Loaded) => true,
-                Some(LoadState::Failed(error)) => panic!("{:?}: {error}", image.path()),
-                Some(_) => false,
-            })
-        })
+            .all(loaded)
+        });
+    standard && gator::pictures(world).iter().all(loaded)
 }
 
 /// Never shown, never focused, and never holding anybody's pointer.
@@ -520,7 +530,7 @@ fn private_street_host() {
     assert_eq!(
         app.world().contains_resource::<View>(),
         profile == Some(Profile::City),
-        "CATHEDRAL_CITY=terraces belongs to C-stad and to no other"
+        "C-stad wants CATHEDRAL_CITY=terraces, and the others CATHEDRAL_CITY=level"
     );
     match profile {
         None => _ = app.insert_resource(city::clock_at(closed, None)),

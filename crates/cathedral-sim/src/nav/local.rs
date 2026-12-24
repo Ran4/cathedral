@@ -1,7 +1,7 @@
 //! Exact local routes. Separate from the street graph: no snapped endpoints,
 //! unvalidated final stride, widening search, or fallback city journey.
 use super::{HeapEntry, NavData, WALK_Y};
-use crate::{Movement, math::Vec3};
+use crate::{Movement, math::Vec3, work};
 use std::collections::BinaryHeap;
 
 #[derive(Debug, Clone, Copy)]
@@ -42,19 +42,101 @@ impl LocalRoute {
     }
 }
 
+/// The street node of the Lanthorn, in both cities. It lies outside, by the transept. Every
+/// save holds it as the place of the prayers there, so it stays where it is.
+pub(crate) const LANTHORN: Vec3 = Vec3::new(-44.375, WALK_Y, -6.625);
+/// Everybody who stands in its nave leaves this much free on either side of the axis.
+const AISLE_M: f64 = 1.0;
+/// The gaps between the rows there: the one before the first row, the one behind the last,
+/// and how far the next one lies from each.
+const GAPS_Z: [f64; 2] = [34.6, 71.0];
+const ROW_M: f64 = 1.4;
+/// Nearer the altar only the runner is open, and four mothers stand across it on a Bellday.
+/// Along here, at its edge, there is a way past them.
+const EDGE_M: f64 = 3.3;
+/// The leaves of the west doors begin here, and here is their sill.
+const DOORS_Z: [f64; 2] = [72.0, 81.25];
+/// So near the doors the street graph is a line as narrow as a body.
+const NARROW_M: f64 = 6.0;
+
+/// On the floor of the Lanthorn that people walk on: the runner from the west doors to the
+/// middle bay, and the nave between its piers. Keep this in step with NAVE_FLOORS in
+/// bake_navigation.py.
+pub fn in_the_nave(x: f64, z: f64) -> bool {
+    let floors = [(3.75, 29.0..=81.5), (11.5, 34.0..=71.5)];
+    let mut floors = floors.iter();
+    floors.any(|(half, along)| x.abs() <= *half && along.contains(&z))
+}
+
 impl NavData {
-    /// The runner from the middle bay to the open west doors is a cul-de-sac.
-    /// It has no street vertices of its own. The nearest one in plan may be
-    /// on the wrong side of a wall. Keep this in step with bake_navigation.py.
+    /// The nave of the Lanthorn is a cul-de-sac behind the open west doors. It has no
+    /// street vertices of its own. The nearest one in plan may be on the wrong
+    /// side of a wall.
     pub(crate) fn nave_door(&self, point: Vec3) -> Option<usize> {
-        if point.x.abs() <= 3.75 && (29.0..=81.5).contains(&point.z) {
-            return self.place("The Great Rose and eye").map(|place| place.node);
+        in_the_nave(point.x, point.z)
+            .then(|| self.place("The Great Rose and eye").map(|place| place.node))
+            .flatten()
+    }
+
+    /// From a point in the nave to its aisle, by the gap behind the row it is in, or by the
+    /// one it is in already. The other way round it ends with a step towards the altar, so
+    /// whoever comes in faces that.
+    fn nave_aisle(point: Vec3) -> Vec<Vec3> {
+        let at = |x: f64, z: f64| Vec3::new(x, WALK_Y, z);
+        let mut way = vec![at(point.x, point.z)];
+        if point.x.abs() <= AISLE_M || point.z >= DOORS_Z[0] {
+            return way;
         }
-        None
+        let row = ((point.z - GAPS_Z[0]) / ROW_M - 0.25).ceil().max(0.0);
+        let gap = (GAPS_Z[0] + row * ROW_M).min(GAPS_Z[1]);
+        let mut side = point.x;
+        if point.z < 34.0 {
+            side = EDGE_M.copysign(point.x);
+            way.push(at(side, point.z));
+        }
+        way.extend([at(side, gap), at(0.5_f64.copysign(point.x), gap)]);
+        way
+    }
+
+    /// From a point in the nave to the sill of the west doors, and the street node
+    /// beside it: along the aisle, and out over the whole width of the doors.
+    pub(crate) fn nave_way(&self, point: Vec3) -> Option<(usize, LocalRoute)> {
+        let node = self.nave_door(point)?;
+        let at = |x: f64, z: f64| Vec3::new(x, WALK_Y, z);
+        let mut way = Self::nave_aisle(point);
+        if point.z < DOORS_Z[0] {
+            way.push(at(point.x.clamp(-0.5, 0.5), DOORS_Z[0]));
+        }
+        way.push(at((point.x * 0.3).clamp(-3.0, 3.0), DOORS_Z[1]));
+        Some((node, self.straight_through(way)?))
+    }
+
+    /// Joins the way `out` of the nave, which ends on the sill, with the walk along the
+    /// `street` that goes on from its node. Whoever can goes straight on to where that is
+    /// wide, and not in file through the line before it.
+    pub(crate) fn out_to_the_street(&self, out: &mut Vec<Vec3>, street: Vec<Vec3>) {
+        let doors = Vec3::new(0.0, WALK_Y, DOORS_Z[1]);
+        let line = street.iter().take_while(|at| at.distance(doors) < NARROW_M);
+        let line = line.count();
+        let wide = street.get(line).zip(out.last());
+        let open = wide.is_some_and(|(at, sill)| self.segment_walkable_exact(*sill, *at));
+        out.extend(street.into_iter().skip(if open { line } else { 0 }));
+    }
+
+    /// The walk along `points`, if every stretch of it is open.
+    fn straight_through(&self, mut points: Vec<Vec3>) -> Option<LocalRoute> {
+        points.dedup();
+        let mut stretches = points.windows(2);
+        let open = stretches.all(|p| self.segment_walkable_exact(p[0], p[1]));
+        open.then(|| LocalRoute {
+            length_m: points.windows(2).map(|p| p[0].distance(p[1])).sum(),
+            points,
+            expanded_cells: 0,
+        })
     }
 
     /// Imported street workers, including the verger, still start on the
-    /// apron. Opening the runner must not move any of their starting places.
+    /// apron. Opening the nave must not move any of their starting places.
     pub(crate) fn street_start(&self, point: Vec3) -> bool {
         self.nave_door(point).is_none() && self.segment_walkable_exact(point, point)
     }
@@ -121,22 +203,12 @@ impl NavData {
     /// Where a walk across the plane from `point` joins the street graph: the
     /// first of the sixteen street nodes nearest it, within 30 m, that a
     /// local route reaches, and that route. Street nodes only: a connector is
-    /// a walk across the plane. The nave has a single, longer, straight
-    /// approach. Check every crossed cell without expanding the search budget.
+    /// a walk across the plane. The nave has a single, longer approach, which
+    /// ends beside its node. Check every crossed cell without expanding the
+    /// search budget.
     pub fn street_connector(&self, point: Vec3) -> Option<(usize, LocalRoute)> {
-        if let Some(node) = self.nave_door(point) {
-            let point = Vec3::new(point.x, WALK_Y, point.z);
-            let door = self.node_point(node);
-            return self.segment_walkable_exact(point, door).then(|| {
-                (
-                    node,
-                    LocalRoute {
-                        points: vec![point, door],
-                        length_m: point.distance(door),
-                        expanded_cells: 0,
-                    },
-                )
-            });
+        if self.nave_door(point).is_some() {
+            return self.nave_way(point);
         }
         let mut nearest: Vec<_> = (0..self.baked_node_count())
             .map(|n| (point.distance(self.node_point(n)), n))
@@ -153,33 +225,52 @@ impl NavData {
     /// end. Only graph search is city-wide; failed connectors do not widen the
     /// local search. Optional resident walks never call this method.
     pub fn connected_route(&self, from: Vec3, to: Vec3, lane: f64) -> Option<LocalRoute> {
-        if let Some(local) = self.local_route(from, to, LocalPathBudget::VISIT) {
+        let inside = [from, to].map(|end| self.nave_door(end).is_some());
+        if inside == [true, true] && from.distance(to) > 1.5 {
+            let [mut points, mut back] = [(from, to), (to, from)].map(|(end, other)| {
+                let mut way = Self::nave_aisle(end);
+                if end.z >= DOORS_Z[0] && other.z < DOORS_Z[0] {
+                    way.push(Vec3::new(end.x.clamp(-0.5, 0.5), WALK_Y, DOORS_Z[0]));
+                }
+                way
+            });
+            // Along one and the same gap nobody goes by the aisle.
+            if points.len() == 3 && back.len() == 3 && points[1].z == back[1].z {
+                points.pop();
+                back.pop();
+            }
+            points.extend(back.into_iter().rev());
+            return self.straight_through(points);
+        }
+        // Between the street and the nave the only way is by the aisle.
+        if inside[0] == inside[1]
+            && let Some(local) = self.local_route(from, to, LocalPathBudget::VISIT)
+        {
             return Some(local);
         }
-        if self.nave_door(from).is_some()
-            && self.nave_door(to).is_some()
-            && self.segment_walkable_exact(from, to)
-        {
-            let from = Vec3::new(from.x, WALK_Y, from.z);
-            let to = Vec3::new(to.x, WALK_Y, to.z);
-            return Some(LocalRoute {
-                points: vec![from, to],
-                length_m: from.distance(to),
-                expanded_cells: 0,
-            });
-        }
         let (start, mut first) = self.street_connector(from)?;
-        let (end, last) = self.street_connector(to)?;
+        let (end, mut last) = self.street_connector(to)?;
         let route = self.route_nodes(start, end)?;
-        let lane_path = self.offset_route(&route, lane);
-        let lane_start = *lane_path.first()?;
+        let mut street = self.offset_route(&route, lane);
+        let lane_start = *street.first()?;
         // The graph start may itself be shifted. This sideways connector is
         // checked independently, not assumed valid from the adjacent lane.
         if !self.segment_walkable_exact(self.node_point(start), lane_start) {
             return None;
         }
-        first.points.extend(lane_path);
-        first.points.extend(last.points.into_iter().rev());
+        if inside[1] {
+            street.reverse();
+            self.out_to_the_street(&mut last.points, street);
+            last.points.reverse();
+            street = last.points;
+        } else {
+            street.extend(last.points.into_iter().rev());
+        }
+        if inside[0] {
+            self.out_to_the_street(&mut first.points, street);
+        } else {
+            first.points.extend(street);
+        }
         first.points.dedup();
         if !first
             .points
@@ -254,6 +345,25 @@ impl NavData {
     /// budget includes both exact endpoint connectors. Failure is ordinary;
     /// callers retain their current spot and back off before another attempt.
     pub fn local_route(&self, from: Vec3, to: Vec3, budget: LocalPathBudget) -> Option<LocalRoute> {
+        let mut expanded = 0;
+        let route = self.search_surface(from, to, budget, &mut expanded);
+        if expanded > 0 {
+            work::count(|work| {
+                work.walks += 1;
+                work.walks_lost += u64::from(route.is_none());
+                work.cells += expanded as u64;
+            });
+        }
+        route
+    }
+
+    fn search_surface(
+        &self,
+        from: Vec3,
+        to: Vec3,
+        budget: LocalPathBudget,
+        expanded: &mut usize,
+    ) -> Option<LocalRoute> {
         let limit = budget.max_distance_m;
         // Public callers cannot accidentally request a city-sized grid search.
         if !limit.is_finite()
@@ -316,15 +426,14 @@ impl NavData {
             cost: costs[s] + start.distance(to),
             node: s,
         });
-        let mut expanded = 0;
         while let Some(HeapEntry { node, .. }) = open.pop() {
             if closed[node] {
                 continue;
             }
-            if expanded == budget.max_expansions {
+            if *expanded == budget.max_expansions {
                 return None;
             }
-            expanded += 1;
+            *expanded += 1;
             closed[node] = true;
             let (r, c) = cell(node);
             if node == goal {
@@ -356,7 +465,7 @@ impl NavData {
                 return (length_m <= limit).then_some(LocalRoute {
                     points,
                     length_m,
-                    expanded_cells: expanded,
+                    expanded_cells: *expanded,
                 });
             }
             for (dr, dc) in [

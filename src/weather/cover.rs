@@ -138,7 +138,8 @@ impl PrecipitationOcclusionMap {
         if world.contains_resource::<Self>() {
             return;
         }
-        let city = world.get_resource::<City>().copied().unwrap_or_default();
+        let city = world.get_resource::<City>().copied();
+        let city = city.unwrap_or(City::Level);
         let ground = world.get_resource::<Ground>().cloned().unwrap_or_default();
         world.insert_resource(Self::of(city, ground));
     }
@@ -178,6 +179,10 @@ impl PrecipitationOcclusionMap {
         }
 
         for building in plan.buildings {
+            // Its roofs are narrower than its plan: see `sample`.
+            if building.id == "named_tally_bridge" {
+                continue;
+            }
             let material = roof_material(&building.material);
             let impact_y = if building.id == "named_lanthorn" {
                 84.0
@@ -342,6 +347,23 @@ impl PrecipitationOcclusionMap {
             sample.impact_y = street + height;
             sample.material = material;
             sample.sheltered_listener = material != CoverMaterial::Open;
+        }
+        // The lane between the Gaunt house and Ferrant's is narrower than a cell.
+        if let Some(y) = crate::city::gaunt::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Slate;
+            sample.sheltered_listener = true;
+        }
+        let tiles = crate::city::coswald::roof(x, z).or_else(|| crate::city::tally::roof(x, z));
+        if let Some(y) = tiles {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
+        if let Some(y) = crate::city::wickmarket::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
         }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
@@ -561,7 +583,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 9] = [
+    const COVERED: [(&str, Vec3); 17] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -571,6 +593,14 @@ mod tests {
         ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
         ("Stone House", Vec3::new(44.5, 1.5, -207.2)),
         ("dev hall", Vec3::new(178.0, 4.65, -456.0)),
+        ("Gaunt Passage", Vec3::new(-158.4, 1.5, 15.0)),
+        ("Gaunt salt hall", Vec3::new(-159.0, 1.5, -10.0)),
+        ("the masons' workshop", Vec3::new(200.6, 1.5, 119.4)),
+        ("its loft", Vec3::new(203.0, 5.0, 118.6)),
+        ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
+        ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
+        ("the Wax Gate", Vec3::new(-17.0, 1.5, 281.0)),
+        ("the chandlers' pound-house", Vec3::new(-8.5, 1.5, 237.0)),
     ];
 
     #[test]
@@ -581,6 +611,8 @@ mod tests {
             assert!(map.sample(point.x, point.z).impact_y > point.y);
         }
         assert!(!map.is_sheltered(Vec3::new(-17.5, 1.5, 241.5)));
+        // Beside the arches, where the plan still has the bridge.
+        assert!(!map.is_sheltered(Vec3::new(-213.4, 1.5, 78.5)));
     }
 
     /// The same roofs, squares and open streets at both heights. In both the rain ends on

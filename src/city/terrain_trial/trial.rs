@@ -256,14 +256,13 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     follow("The Scold headstock", &on_house("named_bellstand_tower"));
     follow("Pawnshop hoist load", &on_house("named_copp_shop"));
     follow("Eel Bridge fishing rod", &on_house("named_eel_bridge"));
-    follow(
-        "Blocked dry arch of the Old Sluice",
-        &on_house("named_old_sluice"),
-    );
-    follow(
-        "Mortared Ilvane Chapel door",
-        &on_house("named_ilvane_chapel"),
-    );
+    // The gatehouse stands on the street before it, not on the floor of its house.
+    let gate = view.ground(Vec2::new(-213.5, -405.95));
+    follow("Old Sluice walls", &|_| gate);
+    follow("Ilvane ashlar", &on_house("named_ilvane_chapel"));
+    follow("Ilvane candle", &on_house("named_anchorhold"));
+    follow("Tally Bridge walls", &on_house("named_tally_bridge"));
+    follow("Tallage balance mechanism", &on_house("named_tally_bridge"));
     eprintln!("M2_TOWN City names={}", raised.len());
 }
 

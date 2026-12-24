@@ -14,6 +14,9 @@ TAG="${1:-run}"
 export DISPLAY="${DISPLAY:-:0}"
 xset s off -dpms 2>/dev/null # a blanked screen throttles the window to 1 fps
 export BEVY_ASSET_ROOT="$PWD"
+# The findings were measured in the level city. CATHEDRAL_CITY=terraces measures the
+# one that the game opens in.
+export CATHEDRAL_CITY="${CATHEDRAL_CITY:-level}"
 export CATHEDRAL_HEADLESS=1
 unset CATHEDRAL_HEADLESS_AUDIO
 BIN=./target/release/cathedralbevy

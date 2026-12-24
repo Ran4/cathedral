@@ -7,7 +7,13 @@
             "path": "features/figurerna.md"
         },
         {
+            "path": "features/forsamlingen_i_katedralen.md"
+        },
+        {
             "path": "features/vertikalitet.md"
+        },
+        {
+            "path": "features/vertikalitet/M12_gator_och_puts.md"
         },
         {
             "path": "features/vertikalitet/M1A_husformer.md"
@@ -28,6 +34,9 @@
             "path": "features/vertikalitet/M4B_coswald.md"
         },
         {
+            "path": "features/vertikalitet/M11_wickmarket.md"
+        },
+        {
             "path": "features/vertikalitet/M5A_ostra_husrader.md"
         },
         {
@@ -44,6 +53,9 @@
         },
         {
             "path": "features/vertikalitet/M7A_tallage_tally_cut.md"
+        },
+        {
+            "path": "features/vertikalitet/M7A_the_cut.md"
         },
         {
             "path": "features/vertikalitet/M7B_skinners_malt.md"
@@ -65,6 +77,12 @@
         },
         {
             "path": "features/vertikalitet/M10B_vastra_handelsgardar.md"
+        },
+        {
+            "path": "features/jamnare_bildrutor.md"
+        },
+        {
+            "path": "features/folk_gar_ur_vagen_for_vagnar.md"
         },
         {
             "path": "features/the_cut_improvements/"

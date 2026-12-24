@@ -795,8 +795,28 @@ pub struct ActorMotion {
 pub struct LampView {
     pub position_m: Vec3,
     pub lit: bool,
+    /// The one of its square that is left dark tonight, for Saint Belwyn the Unlit. It is
+    /// so from the Lamplight bell to the Kindling, before anybody has come with the taper.
+    pub belwyn: bool,
     /// The square the post stands in, e.g. `"The Wickmarket"`.
     pub square: String,
+}
+
+/// The parts of a poll, as [`Engine::poll_in_parts`] tells of them. One can come twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollPart {
+    /// The bells, the weather, and everybody's next step.
+    Movement,
+    /// Notices, orders, errands, agreements, custody and the chalk.
+    Law,
+    /// What the city knows and is saying.
+    Rumours,
+    /// The daily round, with its queues and its trade.
+    Round,
+    /// What the host has asked for, who is near the player, and whose turn it is to think.
+    Turns,
+    /// The messages to the host, with the snapshot of the city if it has changed.
+    Publishing,
 }
 
 /// Everything the engine tells the host.
@@ -1679,6 +1699,7 @@ impl Engine {
         world.nav = config.nav.clone();
         if let Some(nav) = &world.nav {
             round.lay_bread_line(nav);
+            crate::dogs::rehome(&mut world.dogs, nav);
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
@@ -2088,6 +2109,17 @@ impl Engine {
 
     /// The single pump (`server.py:726-739`).
     pub fn poll(&mut self, now: f64, commands: Vec<EngineCommand>) -> Vec<EngineMessage> {
+        self.poll_in_parts(now, commands, &mut |_| {})
+    }
+
+    /// [`Self::poll`], which says `done` as each part of it ends, for a host that wants to
+    /// know where the time goes. The sim has no clock to tell it with.
+    pub fn poll_in_parts(
+        &mut self,
+        now: f64,
+        commands: Vec<EngineCommand>,
+        done: &mut dyn FnMut(PollPart),
+    ) -> Vec<EngineMessage> {
         let mut out: Vec<EngineMessage> = Vec::new();
 
         if !self.ready_emitted {
@@ -2126,6 +2158,12 @@ impl Engine {
             }
         }
 
+        // Whether this host polls so often that no other step is due in the next poll. A
+        // little under half a step: a host that polls twice a step would be on either side
+        // of the half by how its clock is rounded, and it has the round where it had it.
+        let last_poll = self.last_clock_now;
+        let polls_often = now - last_poll < MOVEMENT_TICK_SECONDS * 0.46;
+
         // Ring the offices before commands, so a `CycleTimeScale` this same poll
         // cannot retroactively move the bell span already tested here. The clock
         // itself is published at the end of the poll, where it reflects that
@@ -2137,7 +2175,8 @@ impl Engine {
         // computed, so `context_hash` and `characters_within` see where everyone
         // stands right now. Positions ride the hot channel below, never the cold
         // snapshot the scheduler block emits.
-        self.tick_movement(now, &mut out);
+        let stepped = self.tick_movement(now, &mut out);
+        done(PollPart::Movement);
 
         // The ward's word (law_and_order.md M3): drop notices whose life has
         // run out, then serve the face-to-face percept to any law-cast carrier
@@ -2198,6 +2237,7 @@ impl Engine {
         if crate::marks::sweep(&mut self.world, self.clock.game_days(now)) {
             self.world.touch_public_state();
         }
+        done(PollPart::Law);
         // The ward's air, on the same clock and for the same reason: the sim
         // itself has none (`features/knowledge_and_rumor/`, M2). Cooling is
         // self-gated to the stir grid inside, so all but one of the ~60 polls a
@@ -2251,10 +2291,12 @@ impl Engine {
                 self.clock.game_days(now),
             );
         }
+        done(PollPart::Rumours);
         // …and the law's hands, whose every clock is a way custody ends: the
         // dead-man timer, the station's four minutes, walking off, and the
         // officer closing on a broken leash (M4).
         self.tick_custody(now, &mut out);
+        done(PollPart::Law);
 
         // Drive the water round on the same beat: decay thirst, run the ladder,
         // work the queues at the wells. It sets the routes the *next*
@@ -2267,10 +2309,18 @@ impl Engine {
         // slice for nothing. The real elapsed span is preserved — `round::tick`
         // reads game-days and office crossings off its own stored anchors — so a
         // skipped poll costs no simulated time, only a re-evaluation.
+        //
+        // The movement has the same rate on a clock of its own, and in one poll the two
+        // make a long frame. After a step the round waits for the next poll, and the one
+        // after it comes when it would have come without the wait. A host that polls once
+        // a slice or less, as the headless runner does, has both in a poll as before.
         if now >= self.next_round_tick_at
+            && !(stepped && polls_often)
             && let Some(nav) = self.config.nav.clone()
         {
-            self.next_round_tick_at = now + MOVEMENT_TICK_SECONDS;
+            let waited = polls_often && self.next_round_tick_at <= last_poll;
+            let was_due = if waited { last_poll } else { now };
+            self.next_round_tick_at = was_due + MOVEMENT_TICK_SECONDS;
             // Everyone in a warm exchange (each pair warm for the same 30 s the
             // stage reserves the player's partner a seat) keeps their round on
             // hold: no new errand walks them away mid-exchange.
@@ -2312,7 +2362,8 @@ impl Engine {
                 self.conversation.forget(&departed);
             }
             // The lamp channel (M7): republish the set exactly when a lamp
-            // changed — the seed, a lighting, the dawn snuff.
+            // changed — the seed, the dusk's choice of the dark ones, a lighting,
+            // the dawn snuff.
             if self.round.lamp_revision() != self.lamp_revision_sent {
                 self.lamp_revision_sent = self.round.lamp_revision();
                 out.push(EngineMessage::Lamps {
@@ -2320,15 +2371,19 @@ impl Engine {
                         .round
                         .lamps()
                         .iter()
-                        .map(|lamp| LampView {
+                        .enumerate()
+                        .map(|(index, lamp)| LampView {
                             position_m: lamp.position,
                             lit: lamp.lit,
+                            belwyn: self.round.is_belwyns_lamp(index),
                             square: lamp.square.clone(),
                         })
                         .collect(),
                 });
             }
         }
+
+        done(PollPart::Round);
 
         let mut completions: Vec<Completion> = Vec::new();
         for command in commands {
@@ -2522,6 +2577,7 @@ impl Engine {
         // poop clock lapses here (`extra_pockets.md` M3) and the urgency it
         // ramps rides the very next snapshot.
         self.digest(now);
+        done(PollPart::Turns);
 
         // The scheduler's turn produced domain events in this same poll; the
         // floor they acquire here gates the *next* one.
@@ -2537,6 +2593,7 @@ impl Engine {
         self.publish_case(&mut out);
         self.publish_things(&mut out);
         self.publish_ward_heat(&mut out);
+        done(PollPart::Publishing);
         out
     }
 
@@ -4086,9 +4143,10 @@ impl Engine {
     /// Fixed slices, not the poll's variable span, so a slow frame or a fast one
     /// never changes how far anyone walks; [`MAX_MOVEMENT_CATCHUP_SLICES`] bounds
     /// a resume-from-pause so a huge `now` jump snaps forward instead of spinning.
-    fn tick_movement(&mut self, now: f64, out: &mut Vec<EngineMessage>) {
+    /// Returns whether a slice was due.
+    fn tick_movement(&mut self, now: f64, out: &mut Vec<EngineMessage>) -> bool {
         let Some(nav) = self.config.nav.clone() else {
-            return;
+            return false;
         };
 
         // Where the player stands, for the on-stage separation steering — the
@@ -4183,7 +4241,7 @@ impl Engine {
         }
 
         if moved_ids.is_empty() {
-            return;
+            return slices > 0;
         }
         let moved = moved_ids
             .into_iter()
@@ -4206,6 +4264,7 @@ impl Engine {
             })
             .collect();
         out.push(EngineMessage::Movement { moved });
+        slices > 0
     }
 
     /// Republish the clock for the host's sun and HUD — a handful of scalars,

@@ -866,7 +866,7 @@ pub(super) fn compose_environment(
         );
     }
 
-    let city = city.map_or_else(City::default, |city| *city);
+    let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
     let haze = sky.tint(
         Color::srgb(

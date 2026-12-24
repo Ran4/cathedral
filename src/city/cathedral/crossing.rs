@@ -151,7 +151,7 @@ fn transept(b: &mut Works, side: f32) {
         footed(&mut b.stone, w, u, [GROUND, 40.4], [-0.6, 0.34]);
         let c = (u[0] + u[1]) / 2.;
         for at in [u[0] + 0.14, c, u[1] - 0.14] {
-            colonnette(&mut b.thin, w.at(at, 0., 0.36), 0.14, [1.4, 40.2], 5);
+            colonnette(&mut b.thin, w.at(at, 0., 0.36), 0.14, [0., 40.2], 5);
         }
         Pinnacle {
             half: 1.2,

@@ -39,6 +39,7 @@ use crate::{
     error::PromptError,
     ids::{ActorId, FactKey, ItemId, PlaceId},
     lore::PlanningWard,
+    nav::LANTHORN,
     offer::Offer,
     world::World,
 };
@@ -1740,6 +1741,9 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     // An empty path is an arrival, not a walk.
     let end = *movement.path.last()?;
     let planar = |target: crate::math::Vec3| f64::hypot(end.x - target.x, end.z - target.z);
+    // The place of the Lanthorn has its street node outside.
+    let nav = world.nav.as_deref();
+    let inside = nav.and_then(|nav| nav.nave_door(end)).map(|_| LANTHORN);
     if let Some(patrol) = &movement.patrol {
         let name = if patrol.heading_to_b {
             &patrol.b
@@ -1750,7 +1754,9 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     }
     if let Some(intent) = &actor.state.intent {
         match &intent.target {
-            IntentTarget::Place { name, point, .. } if planar(*point) <= PLACE_ARRIVE_RADIUS_M => {
+            IntentTarget::Place { name, point, .. }
+                if planar(*point) <= PLACE_ARRIVE_RADIUS_M || inside == Some(*point) =>
+            {
                 return Some(strings.walking_to.replacen("%s", name, 1));
             }
             IntentTarget::Person {
@@ -1768,7 +1774,7 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     }
     let name = world
         .places
-        .nearest(end, WALK_DESTINATION_SNAP_M)
+        .nearest(inside.unwrap_or(end), WALK_DESTINATION_SNAP_M)
         .map(|place| place.name.clone())
         .or_else(|| world.area_map.location_description(end))?;
     Some(strings.walking_to.replacen("%s", &name, 1))

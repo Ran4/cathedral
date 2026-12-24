@@ -89,6 +89,13 @@ impl Street {
         self.app.insert_resource(solids);
     }
 
+    /// Somebody else with a name is there too.
+    fn stand(&mut self, x: f32, z: f32) {
+        let name = NameAnchor(ActorId(format!("{x} {z}")));
+        let at = GlobalTransform::from_xyz(x, NAME_M, z);
+        self.app.world_mut().spawn((name, at));
+    }
+
     /// How much of the name there is so many ticks later.
     fn after(&mut self, ticks: u32) -> f32 {
         for _ in 0..ticks {
@@ -233,6 +240,98 @@ fn a_crowd_is_looked_for_a_few_at_a_time() {
     assert_eq!(sight.people.len(), 500);
     sight.look(&people[..3], 0.016, hides, |_, _| false);
     assert_eq!(sight.people.len(), 3, "who is gone is forgotten");
+}
+
+/// Where many are in the picture the three nearest keep their names, and whoever the player
+/// looks at or talks with. The others fade, and come back when most have gone. Whoever stands
+/// behind the player does not count.
+#[test]
+fn a_crowd_has_only_the_names_that_there_is_room_for() {
+    let ids: Vec<ActorId> = (0..40).map(|i| ActorId(format!("p{i:03}"))).collect();
+    let people = ids.iter().enumerate();
+    let people: Vec<(&ActorId, Vec3)> = people
+        .map(|(i, id)| (id, Vec3::Z * (1.0 + i as f32)))
+        .collect();
+    let frame = |sight: &mut NameSight, many: usize, aimed: Option<usize>, talks: Option<usize>| {
+        let people = &people[..many];
+        let talks = |id: &ActorId, _| talks.is_some_and(|i| *id == ids[i]);
+        let mut shown = sight.look(people, 0.05, |_| false, talks);
+        let ahead = |name: Vec3| name.z > 0.0;
+        sight.thin_out(people, &mut shown, 0.05, aimed.map(|i| &ids[i]), ahead);
+        shown
+    };
+    let named = |many, aimed, talks| {
+        let mut sight = NameSight::default();
+        for _ in 0..20 {
+            frame(&mut sight, many, aimed, talks);
+        }
+        let shown = frame(&mut sight, many, aimed, talks);
+        assert!(shown.iter().all(|shown| *shown == 0.0 || *shown == 1.0));
+        (0..many).filter(|&i| shown[i] > 0.0).collect::<Vec<_>>()
+    };
+    assert_eq!(named(CROWD, None, None).len(), CROWD);
+    assert_eq!(named(CROWD + 1, None, None), [0, 1, 2]);
+    assert_eq!(named(40, Some(30), Some(20)), [0, 1, 2, 20, 30]);
+
+    let mut sight = NameSight::default();
+    for _ in 0..5 {
+        frame(&mut sight, CROWD, None, None);
+    }
+    let fading = frame(&mut sight, CROWD + 1, None, None);
+    assert!(fading[5] > 0.5 && fading[5] < 1.0, "{fading:?}");
+    assert_eq!((fading[0], fading[CROWD]), (1.0, 0.0));
+    for (many, named) in [(CROWD_IS_OVER + 1, 3), (CROWD_IS_OVER, CROWD_IS_OVER)] {
+        let mut shown = Vec::new();
+        for _ in 0..5 {
+            shown = frame(&mut sight, many, None, None);
+        }
+        let left = shown.iter().filter(|shown| **shown > 0.0);
+        assert_eq!(left.count(), named, "of {many}");
+    }
+
+    // Ten behind the player, nearer than the five ahead.
+    let around: Vec<(&ActorId, Vec3)> = ids[..15]
+        .iter()
+        .zip(0..15)
+        .map(|(id, i)| {
+            let z = if i < 10 { -1.0 } else { 1.0 };
+            (id, Vec3::Z * z * (1.0 + i as f32))
+        })
+        .collect();
+    let mut sight = NameSight::default();
+    let mut shown = Vec::new();
+    for _ in 0..5 {
+        shown = sight.look(&around, 0.05, |_| false, |_, _| false);
+        sight.thin_out(&around, &mut shown, 0.05, None, |name| name.z > 0.0);
+    }
+    assert_eq!(shown[10..], [1.0; 5]);
+
+    // Whoever turns round to a crowd sees three names, and not first all of them.
+    let mut sight = NameSight::default();
+    let mut shown = Vec::new();
+    for turned in [false, false, false, false, false, true] {
+        shown = sight.look(&people, 0.05, |_| false, |_, _| false);
+        sight.thin_out(&people, &mut shown, 0.05, None, |_| turned);
+    }
+    let left: Vec<usize> = (0..40).filter(|&i| shown[i] > 0.0).collect();
+    assert_eq!(left, [0, 1, 2]);
+}
+
+/// The crowd is who is in the picture. Two just beside it are nearer than anybody in it, and
+/// yet the resident is one of the nearest three.
+#[test]
+fn whoever_stands_beside_the_picture_takes_no_name_from_the_crowd_in_it() {
+    let mut street = Street::new();
+    for z in 11..21 {
+        street.stand(0.5, z as f32);
+    }
+    for side in [-1.0, 1.0] {
+        street.stand(side * 3.3, 2.3);
+        street.stand(side, 8.5);
+    }
+    assert_eq!(street.after(6), 1.0);
+    street.stand(0.0, 7.0);
+    assert_eq!(street.after(6), 0.0);
 }
 
 /// Along a free way in the street nobody's name is hidden by something that is not drawn

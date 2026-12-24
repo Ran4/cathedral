@@ -1,0 +1,31 @@
+"""The form of the Wickmarket, put together from its houses, its gate and its stalls.
+
+    uv run --no-project --with numpy python scripts/wickmarket/form.py
+
+prints how much there is of each material. pack.py shades it and writes it for the game.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+import gate  # noqa: E402
+import houses  # noqa: E402
+import stalls  # noqa: E402
+from works import Works  # noqa: E402
+
+
+def build(only=None):
+    """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues."""
+    k = Works(1124)
+    for name, part in (("houses", houses.build), ("gate", gate.build), ("stalls", stalls.build), ("moved", stalls.moved)):
+        if only is None or name in only:
+            part(k)
+    return {name: b.arrays() for name, b in k.batches.items() if b.i}, k.solids, k.lights, k.flues
+
+
+if __name__ == "__main__":
+    for part in ("houses", "gate", "stalls", "moved"):
+        meshes, solids, lights, flues = build([part])
+        print(part, {n: len(a["i"]) for n, a in meshes.items()}, "sum", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "lights", len(lights), "flues", len(flues))

@@ -96,7 +96,8 @@ fn actual_hood_and_compositor_project_down_the_square_then_yield_to_the_moon() {
             world.get::<HandAnchor>(part).is_none() && world.get::<ActorOutfit>(part).is_none()
         );
     }
-    assert!(count >= 17);
+    // The clothed body, the head, its hood and two hands.
+    assert_eq!(count, 5);
     let distance = |world: &World| {
         let hat = world.get::<GlobalTransform>(hood).unwrap().translation();
         assert!((hat.y - 1.603).abs() < 0.004);

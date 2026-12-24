@@ -197,16 +197,6 @@ fn check_carrying_clothes(world: &World) {
             }
         }
     }
-    for (mesh, joint) in [
-        (&assets.chapel.sleeve, ELBOW_Y),
-        (&assets.chapel.forearm, WRIST_Y),
-    ] {
-        let at = Vec3::new(0.002, joint - 0.0007, 0.003);
-        let part = meshes.get(mesh).unwrap();
-        for side in [Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
-            assert!(surface(part, at, side) > 0.020, "open joint at {at:?}");
-        }
-    }
 }
 
 #[test]
@@ -234,17 +224,12 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
         let mut portraits = HashSet::new();
         for (id, rig, kit) in women.iter(world) {
             assert_eq!(kit.stole.is_some(), id.0 == "p004e");
-            let chapel = &assets.chapel;
-            for (part, worn, ordinary) in [
-                (rig.left_upper_arm, &chapel.sleeve, &assets.upper_arm_mesh),
-                (rig.right_upper_arm, &chapel.sleeve, &assets.upper_arm_mesh),
-                (rig.left_forearm, &chapel.forearm, &assets.forearm_mesh),
-                (rig.right_forearm, &chapel.forearm, &assets.forearm_mesh),
-                (kit.palms[0], &chapel.palms[0], &assets.left_hand_mesh),
-                (kit.palms[1], &chapel.palms[1], &assets.right_hand_mesh),
+            for (palm, worn, ordinary) in [
+                (kit.palms[0], &assets.chapel.palms[0], &assets.left_hand_mesh),
+                (kit.palms[1], &assets.chapel.palms[1], &assets.right_hand_mesh),
             ] {
                 let expected = if lift.is_some() { worn } else { ordinary };
-                assert_eq!(world.get::<Mesh3d>(part).unwrap().0.id(), expected.id());
+                assert_eq!(world.get::<Mesh3d>(palm).unwrap().0.id(), expected.id());
             }
             // Same face on the street, in the veil, through the lift and
             // on return. The two younger paintings have aged with the women.
@@ -262,19 +247,16 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
             for palm in kit.palms {
                 assert_eq!(material(palm), expected.skin.id(), "{}", id.0);
             }
-            for part in [kit.child, kit.gown, kit.wimple]
-                .into_iter()
-                .chain(kit.stole)
-            {
+            for part in [kit.child, kit.wimple].into_iter().chain(kit.stole) {
                 assert_eq!(
                     *world.get::<Visibility>(part).unwrap() == Visibility::Hidden,
                     lift.is_none()
                 );
                 assert!(world.get::<VisibilityRange>(part).is_some());
             }
-            for garment in std::iter::once(kit.work_skirt).chain(rig.headgear) {
+            if let Some(hat) = rig.headgear {
                 assert_eq!(
-                    *world.get::<Visibility>(garment).unwrap() == Visibility::Hidden,
+                    *world.get::<Visibility>(hat).unwrap() == Visibility::Hidden,
                     lift.is_some()
                 );
             }

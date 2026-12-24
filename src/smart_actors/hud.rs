@@ -24,6 +24,8 @@ const CONNECTION_FONT_SIZE: f32 = 21.0;
 const CONNECTION_DETAIL_FONT_SIZE: f32 = 15.75;
 const VOICE_PANEL_FONT_SIZE: f32 = 15.6;
 const VOICE_PANEL_CONTROLS_FONT_SIZE: f32 = 11.7;
+/// About two lines of the panel.
+const MICROPHONE_PROBLEM_CHARS: usize = 90;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum VoiceModelUiState {
@@ -129,6 +131,9 @@ pub struct SmartActorHudState {
     pub subtitle: String,
     pub microphone_available: bool,
     pub microphone_unavailable: bool,
+    /// Why there is no microphone, for as long as that is so. The voice panel tells it, and
+    /// not a toast: at the start that would lie across whoever stands before the player.
+    pub microphone_problem: String,
     /// Persistent user preference controlled by V, distinct from the temporary
     /// worker pauses an offline engine causes.
     pub microphone_enabled: bool,
@@ -139,6 +144,9 @@ pub struct SmartActorHudState {
     local_voice: VoiceBackendUi,
     voice_loader_phase: f32,
     transient: Option<TimedMessage>,
+    /// Why a save was not loaded. It stands over the toast on its own clock, for the toast
+    /// has other words before long.
+    notice: Option<TimedMessage>,
     player_transcript: Option<TimedMessage>,
 }
 
@@ -156,6 +164,7 @@ impl Default for SmartActorHudState {
             subtitle: String::new(),
             microphone_available: false,
             microphone_unavailable: false,
+            microphone_problem: String::new(),
             microphone_enabled: true,
             listening: false,
             transcription_backend: "CLOUD".into(),
@@ -164,6 +173,7 @@ impl Default for SmartActorHudState {
             local_voice: VoiceBackendUi::checking(),
             voice_loader_phase: 0.0,
             transient: None,
+            notice: None,
             player_transcript: None,
         }
     }
@@ -178,6 +188,14 @@ impl SmartActorHudState {
         self.transient = Some(TimedMessage {
             text,
             remaining: Duration::from_secs(4),
+        });
+    }
+
+    /// Words that no toast may take the place of. Only the next notice does.
+    pub fn notice(&mut self, message: impl Into<String>, seconds: u64) {
+        self.notice = Some(TimedMessage {
+            text: message.into(),
+            remaining: Duration::from_secs(seconds),
         });
     }
 
@@ -224,11 +242,13 @@ impl SmartActorHudState {
             .map(|message| message.text.as_str())
     }
 
-    /// The transient toast still on screen, if any. The inventory overlay sits
-    /// *above* the HUD, so it mirrors this into its own feedback line rather
+    /// The notice and the toast still on screen, one line each, if any. The inventory
+    /// overlay sits *above* the HUD, so it mirrors this into its own feedback line rather
     /// than letting the engine's refusal ("your mouth is full") hide behind it.
-    pub(super) fn transient_text(&self) -> Option<&str> {
-        self.transient.as_ref().map(|message| message.text.as_str())
+    pub(super) fn transient_text(&self) -> Option<String> {
+        let shown = [&self.notice, &self.transient].into_iter().flatten();
+        let lines: Vec<&str> = shown.map(|message| message.text.as_str()).collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     pub fn show_player_transcript(&mut self, transcript: &str) {
@@ -255,6 +275,39 @@ impl SmartActorHudState {
         self.set_player_transcript(format!("You: {transcript}  ·  {delivery}"));
     }
 
+    /// What the voice panel says of the microphone.
+    fn microphone_text(&self) -> String {
+        let state = match (
+            self.microphone_available,
+            self.microphone_unavailable,
+            self.microphone_enabled,
+            self.listening,
+        ) {
+            (_, true, _, _) => "UNAVAILABLE",
+            (true, false, true, true) => "VOICE DETECTION READY",
+            (true, false, true, false) => "PAUSED",
+            (true, false, false, _) => "OFF",
+            (false, false, _, _) => "CHECKING",
+        };
+        if !self.microphone_unavailable || self.microphone_problem.is_empty() {
+            return state.into();
+        }
+        // The words of the sound system can be many, and the panel is small. The cause comes
+        // last, so it is their beginning that is left out, to the end of a word.
+        let problem = self.microphone_problem.trim_end();
+        let too_many = problem
+            .chars()
+            .count()
+            .saturating_sub(MICROPHONE_PROBLEM_CHARS);
+        if too_many == 0 {
+            return format!("{state} — {problem}");
+        }
+        let (start, _) = problem.char_indices().nth(too_many).unwrap_or_default();
+        let end = &problem[start..];
+        let end = end.split_once(' ').map_or(end, |(_, words)| words);
+        format!("{state} — … {end}")
+    }
+
     fn set_player_transcript(&mut self, text: String) {
         self.player_transcript = Some(TimedMessage {
             text,
@@ -275,6 +328,7 @@ impl SmartActorHudState {
         self.clear_world_transients();
         self.microphone_available = false;
         self.microphone_unavailable = false;
+        self.microphone_problem.clear();
         self.listening = false;
         self.cloud_voice = VoiceBackendUi::checking();
         self.local_voice = VoiceBackendUi::checking();
@@ -291,6 +345,7 @@ impl SmartActorHudState {
         self.subtitle.clear();
         self.player_transcript = None;
         self.transient = None;
+        self.notice = None;
     }
 
     pub fn set_transcription_capabilities(&mut self, cloud: bool, local: bool) {
@@ -787,6 +842,12 @@ pub fn update_smart_actor_hud(
             state.transient = None;
         }
     }
+    if let Some(message) = state.notice.as_mut() {
+        message.remaining = message.remaining.saturating_sub(time.delta());
+        if message.remaining.is_zero() {
+            state.notice = None;
+        }
+    }
     if let Some(message) = state.player_transcript.as_mut() {
         message.remaining = message.remaining.saturating_sub(time.delta());
         if message.remaining.is_zero() {
@@ -802,18 +863,7 @@ pub fn update_smart_actor_hud(
 
     let selected_state = state.selected_voice().state;
     let selected_detail: String = state.selected_voice().detail.chars().take(58).collect();
-    let microphone = match (
-        state.microphone_available,
-        state.microphone_unavailable,
-        state.microphone_enabled,
-        state.listening,
-    ) {
-        (_, true, _, _) => "UNAVAILABLE",
-        (true, false, true, true) => "VOICE DETECTION READY",
-        (true, false, true, false) => "PAUSED",
-        (true, false, false, _) => "OFF",
-        (false, false, _, _) => "CHECKING",
-    };
+    let microphone = state.microphone_text();
     let voice_panel_text = format!(
         "VOICE INPUT\nMODEL   {}\nMIC     {microphone}\nNPC VOICES  {}\nSTATUS  {} — {selected_detail}",
         state.transcription_backend,
@@ -851,10 +901,7 @@ pub fn update_smart_actor_hud(
             color.0 = next_color;
         }
     }
-    let toast_text = state
-        .transient
-        .as_ref()
-        .map_or("", |message| message.text.as_str());
+    let toast_text = state.transient_text().unwrap_or_default();
     let player_transcript_text = state
         .player_transcript
         .as_ref()
@@ -919,7 +966,7 @@ pub fn update_smart_actor_hud(
             }
             set_optional_text(&voice_panel_text, &mut text, node.as_mut());
         } else if toast.is_some() {
-            set_optional_text(toast_text, &mut text, node.as_mut());
+            set_optional_text(&toast_text, &mut text, node.as_mut());
         }
     }
 }
@@ -1028,8 +1075,95 @@ mod tests {
             state.offer_outcome_text(),
             Some("OFFER LAPSED\nYou and Ilse drifted more than 20 m apart")
         );
-        assert_eq!(state.transient_text(), Some("Ilse eats the loaf of bread"));
+        assert_eq!(
+            state.transient_text().as_deref(),
+            Some("Ilse eats the loaf of bread")
+        );
         assert!(OFFER_OUTCOME_LIFETIME > Duration::from_secs(4));
+    }
+
+    /// A toast can come in the same second as a run that could not start from its save. The
+    /// player reads both, and the reason for the longer time.
+    #[test]
+    fn why_a_save_was_not_loaded_stands_over_any_toast() {
+        const REASON: &str = "Could not load slot old: it was saved in the level city";
+        const TOAST: &str = "Microphone on";
+        fn after(app: &mut App, seconds: u64) -> String {
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(seconds));
+            app.update();
+            let world = app.world_mut();
+            let mut toast = world.query_filtered::<(&Text, &Node), With<ToastText>>();
+            let (text, node) = toast.single(world).expect("the toast exists");
+            assert_eq!(node.display == Display::None, text.0.is_empty());
+            text.0.clone()
+        }
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<SmartActorHudState>()
+            .add_systems(Startup, spawn_smart_actor_hud)
+            .add_systems(Update, update_smart_actor_hud);
+        app.update();
+        let both = format!("{REASON}\n{TOAST}");
+        assert_eq!(after(&mut app, 0), "");
+        // Whichever of them comes first.
+        for notice_first in [true, false] {
+            let mut state = app.world_mut().resource_mut::<SmartActorHudState>();
+            if notice_first {
+                state.notice(REASON, 10);
+                state.toast(TOAST);
+            } else {
+                state.toast(TOAST);
+                state.notice(REASON, 10);
+            }
+            assert_eq!(after(&mut app, 3), both);
+            assert_eq!(after(&mut app, 3), REASON);
+            assert_eq!(after(&mut app, 5), "");
+        }
+        // Another world has nothing to do with it.
+        let mut state = SmartActorHudState::default();
+        state.notice(REASON, 10);
+        state.clear_world_transients();
+        assert_eq!(state.transient_text(), None);
+    }
+
+    #[test]
+    fn the_voice_panel_tells_why_there_is_no_microphone() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .insert_resource(SmartActorHudState {
+                microphone_unavailable: true,
+                microphone_problem: "no default microphone was found".into(),
+                ..default()
+            })
+            .add_systems(Startup, spawn_smart_actor_hud)
+            .add_systems(Update, update_smart_actor_hud);
+        app.update();
+        app.update();
+        let world = app.world_mut();
+        let mut panel = world.query_filtered::<&Text, With<VoicePanelText>>();
+        let panel = &panel.single(world).expect("the voice panel exists").0;
+        let line = "MIC     UNAVAILABLE — no default microphone was found";
+        assert!(panel.lines().any(|found| found == line), "{panel}");
+
+        let mut state = world.resource_mut::<SmartActorHudState>();
+        // The cause stands last in a long one, and that is what the player can do something
+        // about.
+        state.microphone_problem = "could not open microphone: A backend-specific error has \
+             occurred: ALSA function 'snd_pcm_open' failed with error 'Permission denied (13)'"
+            .into();
+        let long = "UNAVAILABLE — … has occurred: ALSA function 'snd_pcm_open' failed with \
+             error 'Permission denied (13)'";
+        assert_eq!(state.microphone_text(), long);
+        state.microphone_problem = "å".repeat(300);
+        let long = state.microphone_text();
+        assert!(long.ends_with('å') && long.chars().count() < 110, "{long}");
+        // Without a reason it is as it was, and a microphone that is there has none.
+        state.microphone_problem.clear();
+        assert_eq!(state.microphone_text(), "UNAVAILABLE");
+        state.microphone_problem = "an old one".into();
+        state.microphone_unavailable = false;
+        assert_eq!(state.microphone_text(), "CHECKING");
     }
 
     #[test]

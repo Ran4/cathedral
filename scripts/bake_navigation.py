@@ -60,6 +60,10 @@ AGENT_RADIUS = 0.35    # matches PLAYER_HALF_SIZE.x in controller.rs
 WELD_M = 0.75          # coincident graph vertices within this distance are one
 DOOR_STAND_M = 0.8     # how far outside the threshold a person waits at a door
 DOOR_MIN_EDGE_M = 3.2  # add_facade_openings skips edges shorter than this
+# Two corners of each floor in the Lanthorn that is open to local walks: the runner from
+# the west doors to the middle of the nave, and the nave between its piers, short of the
+# leaves of the doors. Both end between two cells. `nave_door` in the sim says the same.
+NAVE_FLOORS = [((-3.75, 29), (3.75, 81.5)), ((-11.5, 34), (11.5, 71.5))]
 FORECOURT_XZ = (0.0, 95.0)  # PLAYER_SPAWN — a guaranteed-walkable reference
 
 # Buildings add_facade_openings (city/mod.rs) renders NO door for, so the bake
@@ -180,12 +184,11 @@ def build_walkable(plan, grid, *, nave=False, footprints=None):
     # scene.rs: the 7.6 m processional runner, down to mid-nave, fits
     # between the leaves of the 10 m west opening at z=80. Preserve any
     # exported obstacles, then erode and flood-fill as for every other walk.
-    if nave:
-        box = tuple(map(int, (*grid.to_px((-3.75, 29)), *grid.to_px((3.75, 81.5)))))
-        aisle = img.crop(box)
+    boxes = [tuple(map(int, (*grid.to_px(a), *grid.to_px(b)))) for a, b in NAVE_FLOORS if nave]
+    floors = [img.crop(box) for box in boxes]
     draw.polygon([grid.to_px(p) for p in lanthorn["polygon"]], fill=0)
-    if nave:
-        img.paste(aisle, box)
+    for floor, box in zip(floors, boxes):
+        img.paste(floor, box)
 
     free = np.array(img) > 0
     log(f"free (inside wall minus {len(footprints)} collider footprints): "
@@ -626,8 +629,10 @@ def bake():
         doc = json.loads(OUT_JSON.read_text())
         raw, hashes = walkable_bitset(plan, grid)
         old = OUT_BIN.read_bytes()
-        street = np.packbits(build_walkable(plan, grid).reshape(-1)).tobytes()
-        if old not in (street, raw) or hashlib.sha256(old).hexdigest() != doc["grid"]["bitset_sha256"]:
+        new, was = (np.unpackbits(np.frombuffer(b, np.uint8), count=grid.w * grid.h) for b in (raw, old))
+        streets = build_walkable(plan, grid).reshape(-1)
+        nave = (new > 0) & ~streets
+        if ((was > 0) & ~nave != streets).any() or hashlib.sha256(old).hexdigest() != doc["grid"]["bitset_sha256"]:
             raise SystemExit("Street surface changed; run the full navigation bake")
         doc["grid"].update(hashes)
         OUT_BIN.write_bytes(raw)

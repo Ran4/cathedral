@@ -34,8 +34,6 @@ pub(super) struct ChapelAssets {
     swaddle: Handle<Mesh>,
     wimple: Handle<Mesh>,
     stole: Handle<Mesh>,
-    sleeve: Handle<Mesh>,
-    forearm: Handle<Mesh>,
     palms: [Handle<Mesh>; 2],
     linen: Handle<StandardMaterial>,
 }
@@ -46,8 +44,6 @@ impl ChapelAssets {
             swaddle: meshes.add(cloth::swaddle()),
             wimple: meshes.add(cloth::wimple()),
             stole: meshes.add(cloth::stole()),
-            sleeve: meshes.add(cloth::sleeve()),
-            forearm: meshes.add(cloth::forearm()),
             palms: [-1.0, 1.0].map(|side| meshes.add(cloth::palm(side))),
             linen: materials.add(StandardMaterial {
                 perceptual_roughness: 0.91,
@@ -64,14 +60,11 @@ impl ChapelAssets {
 pub(in crate::smart_actors) struct Cradle {
     child: Entity,
     palms: [Entity; 2],
-    work_skirt: Entity,
-    gown: Entity,
     wimple: Entity,
     stole: Option<Entity>,
     worn: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn dress(
     commands: &mut Commands,
     assets: &BodyAssets,
@@ -79,12 +72,10 @@ pub(super) fn dress(
     rig: &BodyRig,
     fade: &VisibilityRange,
     appearance: &AppearanceSnapshot,
-    work_skirt: Entity,
-    palms: [Entity; 2],
 ) {
     let kit = &assets.chapel;
-    for garment in std::iter::once(work_skirt).chain(rig.headgear) {
-        commands.entity(garment).insert(Visibility::Inherited);
+    if let Some(hat) = rig.headgear {
+        commands.entity(hat).insert(Visibility::Inherited);
     }
     let mut part = |name: &'static str,
                     mesh: &Handle<Mesh>,
@@ -110,13 +101,6 @@ pub(super) fn dress(
         bundle(0.0),
         rig.torso,
     );
-    let gown = part(
-        "Bellday gown",
-        &assets.skirt_meshes[0],
-        &assets.outfit_material(appearance),
-        Transform::from_xyz(0.0, -0.05, 0.0).with_scale(Vec3::new(1.02, 1.36, 1.14)),
-        rig.pelvis,
-    );
     let wimple = part(
         "Linen wimple",
         &kit.wimple,
@@ -135,9 +119,7 @@ pub(super) fn dress(
     });
     commands.entity(root).insert(Cradle {
         child,
-        palms,
-        work_skirt,
-        gown,
+        palms: [rig.left_palm, rig.right_palm],
         wimple,
         stole,
         worn: false,
@@ -217,26 +199,19 @@ fn cradle(
         ];
         if kit.worn != lift.is_some() {
             kit.worn = lift.is_some();
-            // Keep the rig, skin tones, sleeve materials and prop anchors.
-            // Only these four women change meshes, once at each transition.
-            let chapel = &assets.chapel;
+            // Keep the rig, the clothes, skin tones and prop anchors. Only
+            // the hands of these four women change, once at each transition.
             let hands = [&assets.left_hand_mesh, &assets.right_hand_mesh];
-            for (i, (_, upper, fore)) in arms.into_iter().enumerate() {
-                for (entity, carrying, ordinary) in [
-                    (upper, &chapel.sleeve, &assets.upper_arm_mesh),
-                    (fore, &chapel.forearm, &assets.forearm_mesh),
-                    (kit.palms[i], &chapel.palms[i], hands[i]),
-                ] {
-                    if let Ok(mut mesh) = meshes.get_mut(entity) {
-                        mesh.0
-                            .clone_from(if kit.worn { carrying } else { ordinary });
-                    }
+            for (i, palm) in kit.palms.into_iter().enumerate() {
+                if let Ok(mut mesh) = meshes.get_mut(palm) {
+                    mesh.0.clone_from(if kit.worn {
+                        &assets.chapel.palms[i]
+                    } else {
+                        hands[i]
+                    });
                 }
             }
-            for entity in [kit.child, kit.gown, kit.wimple]
-                .into_iter()
-                .chain(kit.stole)
-            {
+            for entity in [kit.child, kit.wimple].into_iter().chain(kit.stole) {
                 if let Ok(mut vis) = visible.get_mut(entity) {
                     *vis = if kit.worn {
                         Visibility::Inherited
@@ -245,14 +220,14 @@ fn cradle(
                     };
                 }
             }
-            for garment in std::iter::once(kit.work_skirt).chain(rig.headgear) {
-                if let Ok(mut vis) = visible.get_mut(garment) {
-                    *vis = if kit.worn {
-                        Visibility::Hidden
-                    } else {
-                        Visibility::Inherited
-                    };
-                }
+            if let Some(hat) = rig.headgear
+                && let Ok(mut vis) = visible.get_mut(hat)
+            {
+                *vis = if kit.worn {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                };
             }
             if !kit.worn {
                 // A distant puppet otherwise stays in the last written

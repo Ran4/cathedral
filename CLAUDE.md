@@ -65,9 +65,9 @@ open selectively into five town squares, markets, a canal and bridges, secondary
 cathedral's ceremonial forecourt. For developer playtesting, "flying" support makes the full skyline
 explorable.
 
-There are two cities on that one plan: the level one, which is the default, and one that climbs 30 m from the
-river to the cathedral on terraces, with retaining walls and stairs (`config.ron: city`, or
-`CATHEDRAL_CITY=terraces` for one run). A change to the plan, the houses or the colliders must hold in both.
+There are two cities on that one plan: one that climbs 30 m from the river to the cathedral on terraces, with
+retaining walls and stairs, which is the default, and one on level ground (`config.ron: city: "level"`, or
+`CATHEDRAL_CITY=level` for one run). A change to the plan, the houses or the colliders must hold in both.
 See `features/vertikalitet.md`.
 
 ## Smart actors
@@ -87,7 +87,7 @@ cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6    # off
 cargo run -p cathedral-backends --bin cathedral-headless -- -t 10 -v       # live provider, full prompts
 cargo run -p cathedral-backends --bin cathedral-headless -- --fake -t 6 --stage  # gate idle turns on proximity
 cargo run -p cathedral-backends --bin cathedral-headless -- --one-shot FILE  # send one file, print the reply
-cargo run -p cathedral-backends --bin cathedral-headless -- --fake --city terraces -t 6  # the city that climbs
+cargo run -p cathedral-backends --bin cathedral-headless -- --fake --city level -t 6  # the city on level ground
 # a whole game night in a few seconds: every major, 8 wards, the ambient roll
 cargo run -p cathedral-backends --bin cathedral-headless -- \
     --fake --night-office --start-office waning --seconds-per-day 300 --watch-clock 0.6

@@ -204,9 +204,11 @@ const PACK: &[DogSeedRow] = &[
         description: "a rangy brindle dog",
         coat: DogCoat::Brindle,
         build: 1.0,
-        x: -43.4,
-        z: 248.5,
-        leash_m: 30.0,
+        // In the open middle of the square. The street net does not know the houses and the
+        // stalls round it, and a longer leash leads through them.
+        x: -14.0,
+        z: 245.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_tallage",
@@ -215,8 +217,10 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        z: 63.0,
-        leash_m: 28.0,
+        // The street net does not know the bridge's pier, the balance or the goods. This much
+        // of the square is clear of them.
+        z: 58.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_coswald",
@@ -224,9 +228,12 @@ const PACK: &[DogSeedRow] = &[
         description: "a smoke-grey wolfhound",
         coat: DogCoat::Grey,
         build: 1.15,
-        x: 249.4,
-        z: 129.5,
-        leash_m: 32.0,
+        // The corner of the yard where the masons have nothing: the street net does not
+        // know what they have built since, and a longer leash leads through it. In the
+        // level city it would also lead round half the town, from one node to the next.
+        x: 252.4,
+        z: 128.5,
+        leash_m: 8.0,
     },
     DogSeedRow {
         id: "dog_green",
@@ -336,6 +343,21 @@ pub fn seed_pack(nav: &NavData) -> Vec<Dog> {
             }
         })
         .collect()
+}
+
+/// Read again where each dog of a loaded save belongs. The save holds its place and its
+/// leash with the rest of it, so a dog that has been given others since would keep to the
+/// old ones for good. It begins at its new place, as on the first morning: from where it
+/// stood, that can be further off than it ever walks. The others go on as they were.
+pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
+    for home in seed_pack(nav) {
+        let old = dogs.iter_mut().find(|dog| dog.id == home.id);
+        if let Some(dog) = old
+            && (dog.base, dog.leash_m) != (home.base, home.leash_m)
+        {
+            *dog = home;
+        }
+    }
 }
 
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose

@@ -139,7 +139,7 @@ fn belfry(b: &mut Works, w: &Wall) {
         let bar = roll(0., 0.24, HALF - 0.02, 0.26);
         sweep(g, w, &stilted(&hood, lo + 1.), &bar);
         for x in [c - 1.86, c + 1.86] {
-            colonnette(g, w.at(x, 0., HALF + 0.1), 0.17, [lo + 1.1, spring], 6);
+            hanging(g, w.at(x, 0., HALF + 0.1), 0.17, [lo + 1.5, spring], 6);
         }
         gablet(g, w, c, 2.2, [spring + 4.1, hi + 0.2], HALF - 0.02, 0.2);
     }
@@ -167,8 +167,8 @@ fn corners(b: &mut Works, w: &Wall) {
             let g = &mut b.fine;
             gablet(g, w, c, 0.84, [hi - 0.6, hi + 1.2], d - 0.12, 0.24);
             for x in [u[0] + 0.1, u[1] - 0.1] {
-                let shaft = [lo + 0.3, hi - 0.6];
-                colonnette(&mut b.thin, w.at(x, 0., d + 0.02), 0.12, shaft, 5);
+                let shaft = [lo + 0.8, hi - 0.6];
+                hanging(&mut b.thin, w.at(x, 0., d + 0.02), 0.12, shaft, 5);
             }
             let field = [u[0] + 0.32, u[1] - 0.32];
             framed(b, w, field, [lo + 0.8, hi - 1.2], d, false);

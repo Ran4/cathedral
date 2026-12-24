@@ -37,6 +37,7 @@ use bevy::{
 
 use crate::art_style::ArtStyle;
 use crate::map::MapState;
+use crate::opening;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
@@ -70,10 +71,12 @@ const FIXED_HZ: f64 = 120.0;
 /// nothing ever reads as slow motion. It only engages after a genuine freeze,
 /// and then the world advances 100 ms instead of the stall's full length.
 const MAX_FRAME_CATCHUP: Duration = Duration::from_millis(100);
-// Begin on the open west approach, facing the actor cluster. At 17–19 m the
-// whole initial cast is inside the settled 20 m hearing radius immediately.
-const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 95.0);
-const PLAYER_START_YAW: f32 = PI;
+/// A new game begins on the Gradine, with the west front ahead and the people of the
+/// [first scene](crate::smart_actors::first_scene) before its doors.
+pub(crate) const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 140.0);
+const PLAYER_START_YAW: f32 = 0.0;
+/// So far up that the tip of the gable is in the picture, and the people still are.
+const PLAYER_START_PITCH: f32 = 14.0_f32.to_radians();
 const PLAYER_HALF_SIZE: Vec3 = Vec3::new(0.35, 0.9, 0.35);
 /// How far the camera rides above the player root. [`TeleportPlayer::position`]
 /// names the *body*, and [`apply_teleports`] re-aims the camera without moving
@@ -155,7 +158,11 @@ impl Plugin for ControllerPlugin {
             .add_systems(
                 RunFixedMainLoop,
                 (
-                    (collect_input, mouse_look, apply_teleports)
+                    (
+                        collect_input,
+                        mouse_look.run_if(not(opening::is_up)),
+                        apply_teleports,
+                    )
                         .chain()
                         .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
                     interpolate_player.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
@@ -198,12 +205,13 @@ impl PlayerController {
     }
 }
 
+/// Level, and turned towards +Z. [`spawn_player`] turns the player to the first view.
 impl Default for PlayerController {
     fn default() -> Self {
         Self {
             flying: false,
             velocity: Vec3::ZERO,
-            yaw: PLAYER_START_YAW,
+            yaw: PI,
             pitch: 0.0,
             grounded: false,
             coyote_remaining: 0.0,
@@ -583,7 +591,11 @@ fn spawn_player(mut commands: Commands, ground: Option<Res<crate::ground::Ground
         .spawn((
             Name::new("Player"),
             ActorId("player".into()),
-            PlayerController::default(),
+            PlayerController {
+                yaw: PLAYER_START_YAW,
+                pitch: PLAYER_START_PITCH,
+                ..default()
+            },
             PhysicalPosition {
                 previous: place,
                 current: place,
@@ -625,7 +637,8 @@ fn spawn_player(mut commands: Commands, ground: Option<Res<crate::ground::Ground
                 // Subtle energy bleed for the sky, sunlit plaster, and the rose
                 // window; NATURAL keeps it below music-video threshold.
                 Bloom::NATURAL,
-                Transform::from_xyz(0.0, EYE_OFFSET, 0.0),
+                Transform::from_xyz(0.0, EYE_OFFSET, 0.0)
+                    .with_rotation(Quat::from_rotation_x(PLAYER_START_PITCH)),
             ));
         });
 }
@@ -724,6 +737,7 @@ fn collect_input(
     map: Res<MapState>,
     inventory: Option<Res<InventoryUiState>>,
     journal: Option<Res<crate::smart_actors::JournalUiState>>,
+    opening: Option<Res<opening::Opening>>,
     mut input: ResMut<ControllerInput>,
     mut controller: Single<&mut PlayerController>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
@@ -732,7 +746,10 @@ fn collect_input(
     // clicking; that overlay owns the cursor, and the player holds
     // still (movement, jump, the fly toggle, and click-to-recapture all pause).
     // Mouse-look already stops on its own once the cursor is unlocked.
-    if map.fullscreen_open
+    // Nor does anybody walk before the city is seen, not even who holds a key down
+    // while a load brings the opening picture back.
+    if opening::is_up(opening)
+        || map.fullscreen_open
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
     {
@@ -1696,17 +1713,69 @@ mod tests {
         assert_eq!(MAX_HORIZONTAL_SPEED, RUN_SPEED);
     }
 
+    /// The first picture of the game: the west front from its doors to the tip of its
+    /// gable, and three people near enough to be known, who leave the doors in sight.
     #[test]
-    fn player_starts_on_the_west_approach_facing_the_actor_cluster() {
-        assert_eq!(PLAYER_SPAWN, Vec3::new(0.0, 0.91, 95.0));
-        let initial_forward = Quat::from_rotation_y(PLAYER_START_YAW) * Vec3::NEG_Z;
-        assert!(initial_forward.dot(Vec3::Z) > 0.999);
-        for actor_position in [
-            Vec3::new(0.0, 0.91, 112.0),
-            Vec3::new(-1.8, 0.91, 114.0),
-            Vec3::new(1.8, 0.91, 114.0),
-        ] {
-            assert!(PLAYER_SPAWN.distance(actor_position) <= 20.0);
+    fn the_first_look_takes_in_the_west_front_and_the_people_before_it() {
+        use crate::smart_actors::first_scene::FIRST_SCENE;
+        use bevy::camera::CameraProjection;
+
+        let mut app = App::new();
+        app.add_plugins(TransformPlugin)
+            .add_systems(Startup, spawn_player);
+        app.update();
+        let world = app.world_mut();
+        let mut eyes =
+            world.query_filtered::<(&GlobalTransform, &Projection), With<PlayerCamera>>();
+        let (eyes, projection) = eyes.single(world).expect("the player has eyes");
+        let Projection::Perspective(lens) = projection else {
+            panic!("the game is seen in perspective");
+        };
+        for aspect_ratio in [16.0 / 10.0, 16.0 / 9.0, 21.0 / 9.0] {
+            let lens = PerspectiveProjection {
+                aspect_ratio,
+                ..lens.clone()
+            };
+            let onto_the_screen = lens.get_clip_from_view() * eyes.to_matrix().inverse();
+            let screen = |x: f32, y: f32, z: f32| {
+                let clip = onto_the_screen * Vec4::new(x, y, z, 1.0);
+                assert!(clip.w > 0.0, "({x}, {y}, {z}) is behind the player");
+                let at = clip.truncate() / clip.w;
+                // The clock stands along the upper edge.
+                let inside = at.x.abs() < 0.9 && (-0.9..0.9).contains(&at.y);
+                assert!(inside, "({x}, {y}, {z}) is at {at}");
+                at.xy()
+            };
+            screen(0.0, 32.5, 78.0); // the rose
+            screen(0.0, 61.6, 79.6); // the gable
+            // From tower to tower it fills much of the picture.
+            let width = screen(45.0, 20.0, 81.0).x - screen(-45.0, 20.0, 81.0).x;
+            assert!(width > 0.8, "{width} of 2");
+            let portal = [-9.0, 9.0].map(|x| screen(x, 0.0, 81.0).x);
+            for who in &FIRST_SCENE {
+                let [x, z] = who.at.map(|at| at as f32);
+                for y in [0.0, 1.8] {
+                    let body = [-0.35, 0.35].map(|side| screen(x + side, y, z).x);
+                    let aside = body[1] < portal[0] || portal[1] < body[0];
+                    assert!(aside, "{} stands before the doors: {body:?}", who.id);
+                }
+            }
+        }
+        for who in &FIRST_SCENE {
+            let [x, z] = who.at.map(|at| at as f32);
+            let to_the_player = PLAYER_SPAWN.xz() - Vec2::new(x, z);
+            let metres = to_the_player.length();
+            assert!(
+                (7.0..=9.0).contains(&metres),
+                "{} is {metres} m away",
+                who.id
+            );
+            let (sin, cos) = (who.yaw_degrees as f32).to_radians().sin_cos();
+            let face = Vec2::new(-sin, -cos);
+            let turned = face.dot(to_the_player / metres);
+            assert!(turned > 0.45, "{} looks away: {turned}", who.id);
+            // At seven the sun is over +X.
+            assert!(face.x > 0.5, "{} has the sun behind", who.id);
         }
     }
 
@@ -2352,6 +2421,33 @@ mod tests {
             yaw != rest.yaw && pitch != rest.pitch,
             "and a window somebody is looking at must still turn: got {yaw}, {pitch}"
         );
+    }
+
+    #[test]
+    fn a_key_held_down_walks_nobody_behind_the_opening_picture() {
+        let mut app = App::new();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::KeyW);
+        app.insert_resource(keys)
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ConfigMenuState>()
+            .init_resource::<MapState>()
+            .init_resource::<ControllerInput>()
+            .add_systems(Update, collect_input);
+        app.world_mut().spawn(PlayerController::default());
+        app.world_mut()
+            .spawn((PrimaryWindow, CursorOptions::default()));
+        for (picture, walks) in [
+            (opening::Opening::Gone, Vec2::Y),
+            (opening::Opening::default(), Vec2::ZERO),
+            (opening::Opening::Fading(0.5), Vec2::ZERO),
+            (opening::Opening::Gone, Vec2::Y),
+        ] {
+            app.insert_resource(picture);
+            app.update();
+            let input = app.world().resource::<ControllerInput>();
+            assert_eq!(input.movement, walks, "{picture:?}");
+        }
     }
 
     #[test]
