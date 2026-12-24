@@ -43,6 +43,7 @@ mod shop_signs;
 mod shutters;
 mod smoke;
 mod spans;
+mod stair_lanterns;
 mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
@@ -186,6 +187,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
@@ -662,13 +664,20 @@ fn build_city(
             &lift,
         );
         if view.profile == cathedral_sim::terrain::Profile::City {
-            terrace_wall::town::build(
+            let posts = terrace_wall::town::build(
                 &mut commands,
                 &mut meshes,
                 &city_materials,
                 &mut collision_world,
                 &plan,
                 &|at| ground(at) + view.bank(at),
+            );
+            stair_lanterns::spawn(
+                &mut commands,
+                &mut meshes,
+                &mut materials,
+                &city_materials,
+                &posts,
             );
         }
     } else {

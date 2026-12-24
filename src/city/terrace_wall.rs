@@ -934,6 +934,12 @@ impl Stone {
         }
     }
 
+    /// The level heads of the posts, where a lantern can stand.
+    fn heads(&self) -> Vec<Vec3> {
+        let head = |&(at, parapet): &(DVec2, f32)| at.as_vec2().extend(parapet + POST_TOP_M).xzy();
+        self.posts.iter().map(head).collect()
+    }
+
     /// Has another wall a post so near a place, and no lower than that? The posts of this
     /// one come after the first `others`.
     fn has_post(&self, others: usize, at: DVec2, near: f64, top: f32) -> bool {

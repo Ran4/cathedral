@@ -3,7 +3,7 @@
 use super::flights;
 use super::town::{self, Town};
 use super::*;
-use crate::city::plan;
+use crate::city::{plan, stair_lanterns};
 use crate::controller::{Game, compare_and_time};
 use cathedral_sim::street_surface::{
     Boundary, EdgeKind, EdgeRef, Patch, Profile, StreetInput, StreetSurface, SupportId,
@@ -722,6 +722,30 @@ fn posts_stand_alone_and_where_a_rail_ends() {
     };
     let rest: Vec<Solid> = solids.into_iter().filter(|solid| !post(solid)).collect();
     assert!(bare(&rest).len() > 2);
+}
+
+/// Whoever goes up or down the great stair, or the long one of the South Service with its two
+/// flights, has the light of a lantern on the first step. It reaches ten metres.
+#[test]
+fn a_lantern_stands_at_both_ends_of_the_great_stairs() {
+    let stairs = terrain::stairs();
+    let (_, stone) = city(0.0, stairs);
+    let lanterns = stair_lanterns::places(&stone.heads(), stairs);
+    eprintln!("STAIR_LANTERNS count={} at={lanterns:.1?}", lanterns.len());
+    let heads = [[0.0, 156.6], [-75.7, -59.0], [-75.3, -44.8]];
+    for head in heads.map(DVec2::from_array) {
+        let mut same = stairs.iter();
+        let same = same.find(|stair| DVec2::from_array(stair.head).distance(head) < 0.1);
+        let stair = same.expect("a great stair");
+        for (end, share) in [(stair.foot, 0.0), (stair.head, 1.0)] {
+            let tread = stair.at(share, 0.0) as f32;
+            let end = DVec2::from_array(end).as_vec2().extend(tread).xzy();
+            let away = lanterns.iter().map(|at| at.distance(end));
+            let away = away.fold(f32::MAX, f32::min);
+            assert!(away < 8.0, "{away} m from {end}");
+        }
+    }
+    assert!(lanterns.len() <= 24, "{}", lanterns.len());
 }
 
 /// The paths over the streets go round the buttresses of a table that is not made here.
