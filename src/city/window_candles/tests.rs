@@ -196,7 +196,11 @@ fn aperture_centres(app: &mut App) -> Vec<Vec3> {
         assert_eq!(mat.base.unlit, room);
         if !room {
             assert_eq!(mat.base.alpha_mode, AlphaMode::Blend);
-            assert_eq!(mat.extension.fade, Vec4::new(12., 22., 0.06, 0.));
+            // From 22 m the pane is all one sees. Within 12 m there is glass, but through the
+            // densest quarry (`window_glass.wgsl`) a fifth of the room and its candle as well.
+            let fade = mat.extension.fade;
+            assert_eq!((fade.x, fade.y), (12., 22.));
+            assert!(fade.z > 0.3 && 1.3 * fade.z < 0.8, "{fade}");
         }
         let mesh = ecs.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
         let Some(VertexAttributeValues::Float32x2(coords)) = mesh.attribute(Mesh::ATTRIBUTE_UV_1)
