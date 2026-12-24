@@ -1,4 +1,4 @@
-Status: PÅGÅR 2026-12-24 · gren vertical/t10-wickmarket. Inget är byggt eller sett i spelet.
+Status: första omgången levererad 2026-12-24 · gren vertical/t10-wickmarket. Inget är byggt eller sett i spelet.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 

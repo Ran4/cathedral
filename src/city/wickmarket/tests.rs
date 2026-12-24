@@ -397,12 +397,15 @@ fn all_of_it_stands_on_the_ground_of_both_cities() {
             let by = moved(trial, middle.x, solid.low, middle.y);
             let at = PLACE + middle + by.xz();
             let ground = trial.map_or(0.0, |view| view.ground(at)) - level;
-            // How far the street is over the foot of it. Stones and posts go a little into it.
+            // How far the street is over the foot of it. Stones and posts go a little into it,
+            // and the piers of the gate down past the terrace wall.
             let over = ground - (solid.low + by.y);
-            assert!(
-                (-0.06..0.12).contains(&over) || solid.low < -0.1 && over > -0.05,
-                "{city:?}: {over} at {at}"
-            );
+            let deepest = match solid.low {
+                low if low < -1.0 => 2.6,
+                low if low < -0.1 => 0.6,
+                _ => 0.12,
+            };
+            assert!((-0.06..deepest).contains(&over), "{city:?}: {over} at {at}");
         }
         // Whatever is moved is moved whole.
         for Batch { name, mesh, .. } in &pack.batches {
