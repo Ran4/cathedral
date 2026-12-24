@@ -611,7 +611,7 @@ pub(super) fn compose_environment(
             &mut Transform,
             &mut DirectionalLight,
             Has<VolumetricLight>,
-            Has<SunDisk>,
+            Option<&SunDisk>,
         ),
         With<Sun>,
     >,
@@ -645,17 +645,15 @@ pub(super) fn compose_environment(
     };
     let silver = sky.moon.map_or(0.0, |moon| moon.strength);
 
-    if let Ok((sun_entity, mut transform, mut light, volumetric, has_disk_override)) =
-        sun.single_mut()
-    {
+    if let Ok((sun_entity, mut transform, mut light, volumetric, disk)) = sun.single_mut() {
         if let Some(moon) = sky.moon {
             *transform = Transform::from_translation(moon.direction * 500.0)
                 .looking_to(-moon.direction, Vec3::Y);
             light.illuminance = moon::FULL_MOON_LUX * moon.strength;
             light.color = Color::srgb(0.65, 0.80, 1.0);
             // Otherwise the physical atmosphere draws a small, white sun
-            // through the unlit half of the moon.
-            if !has_disk_override {
+            // through the unlit half of the moon. Clouds can have left a faint one.
+            if disk.is_none_or(|disk| disk.intensity > 0.0) {
                 commands.entity(sun_entity).insert(SunDisk::OFF);
             }
         } else {
@@ -671,7 +669,7 @@ pub(super) fn compose_environment(
                     intensity: open,
                     ..SunDisk::EARTH
                 });
-            } else if has_disk_override {
+            } else if disk.is_some() {
                 commands.entity(sun_entity).remove::<SunDisk>();
             }
         }
