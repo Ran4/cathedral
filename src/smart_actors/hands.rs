@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use bevy::prelude::*;
+use bevy::{image::ImageAddressMode, prelude::*};
 use cathedral_sim::custody::CUSTODY_REACH_M;
 
 use super::body::pillory;
@@ -308,6 +308,7 @@ pub(crate) struct ItemPropAssets {
 /// itself draws from [`super::body::BodyAssets`].
 pub(crate) fn setup_item_prop_assets(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -320,7 +321,17 @@ pub(crate) fn setup_item_prop_assets(
     commands.insert_resource(ItemPropAssets {
         models: models::build(&mut meshes),
         pie_cloth: models::pies::linen(&mut meshes),
-        painted: materials.add(matte(Color::WHITE)),
+        // Wool, wood and the rest, in grey. Each model brings its colours (`models::painted`).
+        painted: materials.add(StandardMaterial {
+            base_color_texture: Some(body::load_figure_texture(
+                &asset_server,
+                "textures/npc/things.ktx2".into(),
+                ImageAddressMode::Repeat,
+            )),
+            perceptual_roughness: 0.88,
+            reflectance: 0.3,
+            ..default()
+        }),
         ball_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
         generic_item_mesh: meshes.add(Cuboid::new(0.30, 0.30, 0.30)),
@@ -428,28 +439,111 @@ pub(super) mod models {
     pub(super) mod pies;
     mod pillory;
     use super::body::{Caps, Ring, loft, merge_meshes};
-    use bevy::{camera::primitives::MeshAabb, mesh::Indices, prelude::*};
+    use bevy::{
+        asset::RenderAssetUsages,
+        camera::primitives::MeshAabb,
+        mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
+        prelude::*,
+    };
     use std::{
         collections::HashMap,
-        f32::consts::{FRAC_PI_2, PI},
+        f32::consts::{FRAC_PI_2, PI, TAU},
     };
 
-    type Dye = [u8; 3];
-    const BARK: Dye = [111, 63, 38];
-    const OAK: Dye = [170, 108, 61];
+    /// A colour as it was new. `worn` washes it.
+    pub(in crate::smart_actors) type Dye = [u8; 3];
+    pub(in crate::smart_actors) const BARK: Dye = [111, 63, 38];
+    pub(in crate::smart_actors) const OAK: Dye = [170, 108, 61];
+    pub(in crate::smart_actors) const PINE: Dye = [196, 142, 84];
+    const WILLOW: Dye = [206, 158, 92];
     const HEMP: Dye = [210, 165, 94];
-    const LINEN: Dye = [233, 217, 180];
-    const IRON: Dye = [63, 62, 62];
-    const STEEL: Dye = [186, 197, 194];
-    const RED: Dye = [162, 53, 38];
-    const BLUE: Dye = [55, 96, 116];
-    const BRASS: Dye = [202, 143, 63];
+    const SACKING: Dye = [163, 126, 81];
+    pub(in crate::smart_actors) const LINEN: Dye = [233, 217, 180];
+    const SOILED: Dye = [208, 192, 162];
+    pub(in crate::smart_actors) const RED: Dye = [146, 52, 40];
+    pub(in crate::smart_actors) const BLUE: Dye = [58, 92, 110];
+    /// The cut end of a stick.
+    const HEARTWOOD: Dye = [214, 176, 124];
+    /// As pale as linen, but not woven: bone, tallow, chalk, foam and eggs.
+    const BONE: Dye = [232, 216, 181];
+    pub(in crate::smart_actors) const IRON: Dye = [63, 62, 62];
+    const STEEL: Dye = [176, 184, 182];
+    const BRASS: Dye = [188, 140, 70];
+
+    /// The grey of the picture, over which a colour comes out as it is
+    /// (`NEUTRAL` in scripts/figures/thing_paint.py).
+    const NEUTRAL: u8 = 182;
+
+    /// What a part is made of, and so which band of the picture it shows.
+    #[derive(Clone, Copy)]
+    enum Stuff {
+        Cloth,
+        Wood,
+        Plain,
+    }
+
+    impl Stuff {
+        fn of(dye: Dye) -> Self {
+            match dye {
+                RED | BLUE | LINEN | SOILED | HEMP | SACKING => Self::Cloth,
+                BARK | OAK | PINE | WILLOW => Self::Wood,
+                _ => Self::Plain,
+            }
+        }
+
+        /// A place in the picture for a place on a part, both in metres: round it or across it, and
+        /// along it, as the grain runs. The bands repeat along the picture. Across, one turns back
+        /// at the edge of the band.
+        fn picture(self, [across, along]: [f32; 2], shift: f32) -> [f32; 2] {
+            const PIXEL: f32 = 0.0005;
+            const SIZE: f32 = 1024.0;
+            // Keeps the smaller copies of the picture from bleeding into each other.
+            const MARGIN: f32 = 8.0;
+            let (top, height) = match self {
+                Self::Cloth => (0.0, 512.0),
+                Self::Wood => (512.0, 256.0),
+                Self::Plain => (768.0, 256.0),
+            };
+            let turn = (across / (height * PIXEL)).rem_euclid(2.0);
+            let inside = turn.min(2.0 - turn) * (height - 2.0 * MARGIN);
+            [
+                along / (SIZE * PIXEL) + shift,
+                (top + MARGIN + inside) / SIZE,
+            ]
+        }
+    }
+
+    /// A dye after years of sun and washing, over the grey of the picture. The light of the game
+    /// draws colours out, so half of the colour is enough, and pale things are never white.
+    fn worn(dye: Dye) -> [f32; 4] {
+        let [r, g, b] = dye.map(|v| f32::from(v) / 255.0);
+        let grey = 0.30 * r + 0.59 * g + 0.11 * b;
+        let [r, g, b] = [r, g, b].map(|v| (grey + (v - grey) * 0.45) * (0.90 - 0.25 * grey));
+        over_the_grey(Color::srgb(r, g, b).to_linear().to_f32_array())
+    }
+
+    fn over_the_grey([r, g, b, a]: [f32; 4]) -> [f32; 4] {
+        let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+        [r / neutral, g / neutral, b / neutral, a]
+    }
+
+    fn for_each_uv(mesh: &mut Mesh, change: impl Fn([f32; 2]) -> [f32; 2]) {
+        if let Some(VertexAttributeValues::Float32x2(uvs)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+        {
+            for uv in uvs {
+                *uv = change(*uv);
+            }
+        }
+    }
 
     pub(in crate::smart_actors) fn painted(parts: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
         let mut colors = Vec::new();
-        let mesh = merge_meshes(parts.into_iter().map(|([r, g, b], mesh)| {
-            let rgba = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-            colors.resize(colors.len() + mesh.count_vertices(), rgba);
+        let mesh = merge_meshes(parts.into_iter().enumerate().map(|(k, (dye, mut mesh))| {
+            colors.resize(colors.len() + mesh.count_vertices(), worn(dye));
+            // No two parts show the same piece of the picture.
+            let (stuff, shift) = (Stuff::of(dye), k as f32 * 0.137);
+            for_each_uv(&mut mesh, |uv| stuff.picture(uv, shift));
             mesh
         }));
         mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
@@ -469,33 +563,39 @@ pub(super) mod models {
         mesh
     }
 
+    // The forms of Bevy number their pictures from 0 to 1. Ours are laid out in metres, round a part
+    // first and then along it, as `loft` does.
+
     pub(in crate::smart_actors) fn rod(a: Vec3, b: Vec3, radius: f32) -> Mesh {
-        Cylinder::new(radius, a.distance(b))
-            .mesh()
-            .resolution(8)
-            .build()
-            .rotated_by(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize()))
+        let length = a.distance(b);
+        let mut mesh = Cylinder::new(radius, length).mesh().resolution(8).build();
+        for_each_uv(&mut mesh, |[u, v]| [u * TAU * radius, v * length]);
+        mesh.rotated_by(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize()))
             .translated_by((a + b) * 0.5)
     }
 
     pub(in crate::smart_actors) fn block(size: Vec3, center: Vec3) -> Mesh {
-        Mesh::from(Cuboid::from_size(size)).translated_by(center)
+        let mut mesh = Mesh::from(Cuboid::from_size(size));
+        let side = size.max_element();
+        for_each_uv(&mut mesh, |[u, v]| [v * side, u * side]);
+        mesh.translated_by(center)
     }
 
     pub(in crate::smart_actors) fn oval(radii: Vec3, center: Vec3) -> Mesh {
-        Sphere::new(1.0)
-            .mesh()
-            .uv(12, 6)
-            .scaled_by(radii)
-            .translated_by(center)
+        let mut mesh = Sphere::new(1.0).mesh().uv(12, 6);
+        let radius = radii.element_sum() / 3.0;
+        for_each_uv(&mut mesh, |[u, v]| [u * TAU * radius, v * PI * radius]);
+        mesh.scaled_by(radii).translated_by(center)
     }
 
     pub(in crate::smart_actors) fn hoop(radius: f32, thickness: f32) -> Mesh {
-        Torus::new(radius - thickness, radius + thickness)
+        let mut mesh = Torus::new(radius - thickness, radius + thickness)
             .mesh()
             .major_resolution(16)
             .minor_resolution(6)
-            .build()
+            .build();
+        for_each_uv(&mut mesh, |[u, v]| [v * TAU * thickness, u * TAU * radius]);
+        mesh
     }
 
     /// A herring, a foot long and as grey as the sea it came from: silver sides, a dark back and a
@@ -556,7 +656,7 @@ pub(super) mod models {
                 hoop(0.063, 0.009).translated_by(centre - Vec3::Y * 0.088),
             ),
             (
-                LINEN,
+                BONE,
                 hoop(0.071, 0.007).translated_by(centre + Vec3::Y * 0.108),
             ),
             (
@@ -568,7 +668,7 @@ pub(super) mod models {
                 rod(centre + Vec3::Y * 0.086, centre + Vec3::Y * 0.101, 0.066),
             ),
             (
-                LINEN,
+                BONE,
                 hoop(0.058, 0.007).translated_by(centre + Vec3::Y * 0.102),
             ),
         ];
@@ -590,10 +690,10 @@ pub(super) mod models {
     fn rehearsal_broom() -> Mesh {
         let mut parts = vec![
             (
-                [229, 174, 76],
+                PINE,
                 rod(Vec3::NEG_Y * 0.37, Vec3::Y * 1.24, 0.023),
             ),
-            (LINEN, rod(Vec3::Y * 1.24, Vec3::Y * 1.25, 0.023)),
+            (HEARTWOOD, rod(Vec3::Y * 1.24, Vec3::Y * 1.25, 0.023)),
             (
                 BARK,
                 solid(&[
@@ -637,10 +737,32 @@ pub(super) mod models {
         painted((0..4).map(|i| {
             let z = -0.025 - 0.048 * i as f32;
             (
-                if i % 2 == 0 { LINEN } else { [208, 192, 162] },
+                if i % 2 == 0 { LINEN } else { SOILED },
                 oval(vec3(0.067, 0.055, 0.046), vec3(0.0, -0.404, z)),
             )
         }))
+    }
+
+    /// A stick from the wood, neither straight nor even, or a billet split from a thicker one.
+    fn stick(front: Vec3, back: Vec3, radius: f32, seed: usize) -> Mesh {
+        let length = front.distance(back);
+        let uneven = |k: usize| ((seed * 37 + k * 61) * 7919 % 101) as f32 / 101.0 - 0.5;
+        let split = seed % 3 == 2;
+        let rings = [0.0, 0.24, 0.5, 0.77, 1.0].map(|t| {
+            let k = (t * 5.0) as usize;
+            let bend = if t == 0.0 || t == 1.0 { 0.0 } else { 0.010 };
+            let deep = if split {
+                0.70 + 0.10 * uneven(k)
+            } else {
+                1.0 + 0.16 * uneven(k + 9)
+            };
+            Ring::new(t * length, radius * (1.0 + 0.16 * uneven(k)), radius * deep)
+                .at(bend * uneven(k + 20), bend * uneven(k + 30))
+                .boxy(if split { 3.2 } else { 2.2 })
+        });
+        solid(&rings)
+            .rotated_by(Quat::from_rotation_arc(Vec3::Y, (back - front).normalize()))
+            .translated_by(front)
     }
 
     fn firewood() -> Mesh {
@@ -661,24 +783,25 @@ pub(super) mod models {
             };
             let front = center - Vec3::Z * (0.413 + 0.037 * (i % 4) as f32);
             let back = center + Vec3::Z * (0.382 + 0.032 * ((i * 3) % 5) as f32);
-            let bark = [BARK, [142, 83, 42], OAK][i % 3];
-            pieces.push((bark, rod(front, back, radius)));
+            // A split one shows its pale inside.
+            let wood = if i % 3 == 2 { PINE } else { BARK };
+            pieces.push((wood, stick(front, back, radius, i)));
             for end in [front, back] {
                 pieces.push((
-                    LINEN,
-                    rod(end - Vec3::Z * 0.001, end + Vec3::Z * 0.001, radius * 0.83),
+                    HEARTWOOD,
+                    rod(end - Vec3::Z * 0.001, end + Vec3::Z * 0.001, radius * 0.66),
                 ));
             }
             if i == 1 || i == 3 {
                 let stub = center + Vec3::Z * if i == 1 { -0.365 } else { 0.30 };
-                pieces.push((bark, rod(stub, stub + center * 1.4 + Vec3::Z * 0.07, 0.009)));
+                pieces.push((BARK, rod(stub, stub + center * 1.4 + Vec3::Z * 0.07, 0.008)));
             }
         }
         for z in [-0.31, 0.232] {
-            for turn in [-0.008, 0.008] {
+            for turn in [-0.007, 0.007] {
                 pieces.push((
                     HEMP,
-                    hoop(0.074, 0.009)
+                    hoop(0.074, 0.006)
                         .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
                         .translated_by(Vec3::Z * (z + turn)),
                 ));
@@ -687,55 +810,134 @@ pub(super) mod models {
         painted(pieces)
     }
 
+    /// A blanket over the forearm: one thick cloth that hangs in soft waves, unequally on the two
+    /// sides, with two stripes and a fringe at either end.
     fn blanket(wool: Dye) -> Mesh {
-        // A rounded fold over the forearm with two unequal, flaring ends.
-        let fold = solid(&[
-            Ring::new(-0.141, 0.092, 0.037).boxy(3.0),
-            Ring::new(0.0, 0.105, 0.048).boxy(3.0),
-            Ring::new(0.141, 0.092, 0.037).boxy(3.0),
-        ])
-        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
-        .translated_by(Vec3::Y * 0.056);
-        let mut pieces = vec![(wool, fold)];
-        for (x, hem) in [(-0.070, -0.315), (0.070, -0.245)] {
-            let panel = solid(&[
-                Ring::new(hem, 0.026, 0.141).boxy(5.0),
-                Ring::new(hem + 0.025, 0.031, 0.146).boxy(5.0),
-                Ring::new(-0.075, 0.028, 0.139).boxy(4.0),
-                Ring::new(0.055, 0.030, 0.140).boxy(4.0),
-            ])
-            .translated_by(Vec3::X * x);
-            pieces.push((wool, panel));
-            for dy in [0.038, 0.066] {
-                pieces.push((
-                    LINEN,
-                    solid(&[
-                        Ring::new(hem + dy, 0.032, 0.148).boxy(5.0),
-                        Ring::new(hem + dy + 0.011, 0.032, 0.148).boxy(5.0),
-                    ])
-                    .translated_by(Vec3::X * x),
-                ));
+        const OVER: f32 = 0.098;
+        const THICK: f32 = 0.030;
+        const HALF: f32 = 0.147;
+        const HEMS: [f32; 2] = [-0.312, -0.246];
+        // Up from a hem. A stripe begins and ends within half a millimetre.
+        const CLIMB: [f32; 13] = [
+            0.0, 0.018, 0.036, 0.0365, 0.0475, 0.048, 0.066, 0.0665, 0.0775, 0.078, 0.130, 0.190,
+            0.250,
+        ];
+        const ACROSS: [f32; 13] = [
+            -0.147, -0.143, -0.125, -0.095, -0.062, -0.030, 0.0, 0.030, 0.062, 0.095, 0.125, 0.143,
+            0.147,
+        ];
+        let billow = |z: f32| 0.011 * (z * 41.0 + 1.1).sin();
+
+        // The way of the cloth from hem to hem: where, which way is out of it, and if in a stripe.
+        let side = |x: f32, hem: f32| {
+            CLIMB
+                .into_iter()
+                .filter(|up| *up < -hem - 0.03)
+                .map(|up| {
+                    let striped = (0.0364..0.0476).contains(&up) || (0.0664..0.0776).contains(&up);
+                    (vec2(x * OVER, hem + up), vec2(x, 0.0), striped)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut way = side(-1.0, HEMS[0]);
+        way.extend((0..=8).map(|k| {
+            let out = Vec2::from_angle(PI * (1.0 - k as f32 / 8.0));
+            (out * OVER, out, false)
+        }));
+        way.extend(side(1.0, HEMS[1]).into_iter().rev());
+
+        // Round the thickness of the cloth, out along its face and back along its inside, at each
+        // step across it. The two selvedges are thin.
+        let (mut points, mut uvs, mut stripes) = (Vec::new(), Vec::new(), Vec::new());
+        for z in ACROSS {
+            let thick = THICK * (0.12 + 0.88 * ((HALF - z.abs()) / 0.012).clamp(0.0, 1.0).sqrt());
+            let sunk = (THICK - thick) / 2.0;
+            let mut inside = Vec::new();
+            let (mut along, mut last) = (0.0, way[0].0);
+            for (k, &(at, out, striped)) in way.iter().enumerate() {
+                along += at.distance(last);
+                last = at;
+                let hang = (-at.y / 0.3).clamp(0.0, 1.0);
+                let wave = (billow(z) + 0.005 * (z * 83.0 + at.x * 30.0).sin()) * hang;
+                let sag = 0.006 * (z * 22.0).cos() * (1.0 - hang);
+                let drop = 0.010 * (z * 29.0 + at.x * 20.0).sin() * hang;
+                let face = at + out * vec2(wave - sunk, sag - sunk) + Vec2::Y * drop;
+                let hem = k == 0 || k == way.len() - 1;
+                let back = face - out * thick + Vec2::Y * if hem { 0.006 } else { 0.0 };
+                let z = z * (1.0 + 0.05 * hang);
+                points.push(face.extend(z).to_array());
+                uvs.push([z, along]);
+                stripes.push(striped);
+                inside.push((back.extend(z).to_array(), [z, along], striped));
             }
-            for i in -4..=4 {
-                let tip = vec3(x, hem, i as f32 * 0.029);
-                pieces.push((wool, rod(tip, tip - Vec3::Y * 0.022, 0.006)));
+            for (point, uv, striped) in inside.into_iter().rev() {
+                points.push(point);
+                uvs.push(uv);
+                stripes.push(striped);
             }
         }
-        painted(pieces)
+        let round = 2 * way.len() as u32;
+        let mut indices = Vec::new();
+        for ring in 0..ACROSS.len() as u32 - 1 {
+            for k in 0..round {
+                let (a, b) = (ring * round + k, ring * round + (k + 1) % round);
+                indices.extend([a, a + round, b, b, a + round, b + round]);
+            }
+        }
+        // The selvedges, from the face over to the inside.
+        let far = (ACROSS.len() as u32 - 1) * round;
+        for k in 0..round / 2 - 1 {
+            let [a, b, c, d] = [k, k + 1, round - 1 - k, round - 2 - k];
+            indices.extend([a, b, c, b, d, c]);
+            indices.extend([a, c, b, b, c, d].map(|corner| corner + far));
+        }
+        let cloth = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(indices))
+        .with_computed_area_weighted_normals();
+
+        let mut pieces = vec![(wool, cloth)];
+        for (side, hem) in [(-1.0, HEMS[0]), (1.0, HEMS[1])] {
+            for i in -6..=6 {
+                let z = i as f32 * 0.0232;
+                let root = vec3(
+                    side * (OVER - THICK / 2.0 + billow(z)),
+                    hem + 0.008,
+                    z * 1.05,
+                );
+                let lean = vec3(side * 0.002, -0.029, 0.003 * ((i + 6) % 3 - 1) as f32);
+                pieces.push((wool, rod(root, root + lean, 0.0032)));
+            }
+        }
+        let mut mesh = painted(pieces);
+        if let Some(VertexAttributeValues::Float32x4(colors)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+        {
+            for (color, striped) in colors.iter_mut().zip(stripes) {
+                if striped {
+                    *color = worn(LINEN);
+                }
+            }
+        }
+        mesh
     }
 
     fn knife() -> Mesh {
         let blade = solid(&[
             Ring::new(-0.251, 0.001, 0.001).at(0.018, 0.0),
-            Ring::new(-0.212, 0.015, 0.003).at(0.005, 0.0),
-            Ring::new(-0.164, 0.021, 0.004),
-            Ring::new(-0.060, 0.022, 0.004),
+            Ring::new(-0.212, 0.015, 0.0026).at(0.005, 0.0),
+            Ring::new(-0.164, 0.021, 0.0034),
+            Ring::new(-0.060, 0.022, 0.0034),
         ]);
         painted([
             (STEEL, blade),
-            (BARK, rod(-Vec3::Y * 0.064, Vec3::Y * 0.066, 0.017)),
-            (BRASS, block(vec3(0.057, 0.012, 0.034), -Vec3::Y * 0.063)),
-            (BRASS, rod(Vec3::Y * 0.058, Vec3::Y * 0.071, 0.019)),
+            (BARK, rod(-Vec3::Y * 0.064, Vec3::Y * 0.066, 0.0155)),
+            (BRASS, block(vec3(0.050, 0.010, 0.026), -Vec3::Y * 0.063)),
+            (BRASS, rod(Vec3::Y * 0.058, Vec3::Y * 0.071, 0.0175)),
         ])
         .rotated_by(Quat::from_rotation_z(-0.40) * Quat::from_rotation_x(0.48))
     }
@@ -898,7 +1100,7 @@ pub(super) mod models {
         let mut pieces = Vec::new();
         for side in [-1.0, 1.0] {
             let center = vec3(side * 0.024, 0.040, 0.0);
-            pieces.push((LINEN, block(Vec3::splat(0.042), center)));
+            pieces.push((BONE, block(Vec3::splat(0.042), center)));
             for pip in [-0.010, 0.010] {
                 pieces.push((
                     IRON,
@@ -957,7 +1159,23 @@ pub(super) mod models {
     fn loaf() -> Mesh {
         // The board uses the heel as its origin. Centre the same crust on
         // the grip and retain the carried loaf's dimensions before rig scale.
-        let mesh = crate::city::bread_board::loaf_mesh();
+        let mut mesh = crate::city::bread_board::loaf_mesh();
+        // It is baked in its own colours, but shows no picture on the board.
+        let crust: Vec<_> = match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            Some(VertexAttributeValues::Float32x3(points)) => points
+                .iter()
+                .map(|&[x, _, z]| Stuff::Plain.picture([x, z], 0.0))
+                .collect(),
+            _ => panic!("a loaf without points"),
+        };
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, crust);
+        if let Some(VertexAttributeValues::Float32x4(colors)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+        {
+            for color in colors {
+                *color = over_the_grey(*color);
+            }
+        }
         let bounds = mesh.compute_aabb().expect("board loaf has vertices");
         let size = Vec3::from(bounds.half_extents) * 2.0;
         mesh.translated_by(-Vec3::from(bounds.center))
@@ -1000,9 +1218,9 @@ pub(super) mod models {
         add("water_pail", pail(true, false));
         add("basket", pail(false, true));
         add("rope_coil", coil(HEMP));
-        add("grain_sack", sack([163, 126, 81], LINEN));
+        add("grain_sack", sack(SACKING, LINEN));
         add("flour_sack", sack(LINEN, RED));
-        add("salt_sack", sack([195, 176, 142], BLUE));
+        add("salt_sack", sack(SOILED, BLUE));
         add("cheese", cheese());
         add(
             "tool",
@@ -1106,9 +1324,9 @@ pub(super) mod models {
             ]),
         );
         for (key, color) in [
-            ("egg", LINEN),
+            ("egg", BONE),
             ("dough", [225, 188, 136]),
-            ("meat_cut", RED),
+            ("meat_cut", [140, 58, 50]),
             ("poop", [81, 57, 35]),
         ] {
             let size = match key {
@@ -1187,13 +1405,13 @@ pub(super) mod models {
                 (HEMP, block(vec3(0.024, 0.054, 0.101), Vec3::Y * 0.041)),
             ]),
         );
-        for (key, color) in [("tally_stick", OAK), ("chalk_pen", LINEN)] {
+        for (key, color) in [("tally_stick", OAK), ("chalk_pen", BONE)] {
             add(
                 key,
                 painted([(color, rod(-Vec3::Y * 0.067, Vec3::Y * 0.105, 0.012))]),
             );
         }
-        for (key, color) in [("wax_block", HEMP), ("tallow_block", LINEN)] {
+        for (key, color) in [("wax_block", [210, 165, 94]), ("tallow_block", BONE)] {
             add(
                 key,
                 painted([(color, block(vec3(0.130, 0.061, 0.093), Vec3::Y * 0.046))]),
@@ -2144,6 +2362,54 @@ mod tests {
             meshes.get(&models["water_pail"]).unwrap().count_vertices()
                 > meshes.get(&models["bucket"]).unwrap().count_vertices()
         );
+    }
+
+    /// Every part of every thing shows one band of the shared picture and never the edge of another,
+    /// and nothing is as bright or as strong in colour as when it was new.
+    #[test]
+    fn things_are_woven_grained_and_worn() {
+        use bevy::mesh::VertexAttributeValues;
+        let mut meshes = Assets::<Mesh>::default();
+        for (key, handle) in models::build(&mut meshes) {
+            let mesh = meshes.get(&handle).unwrap();
+            let Some(VertexAttributeValues::Float32x2(uvs)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+            else {
+                panic!("{key} shows no picture")
+            };
+            let band = |i: usize| match uvs[i][1] * 1024.0 {
+                8.0..=504.0 => 0,
+                520.0..=760.0 => 1,
+                776.0..=1016.0 => 2,
+                row => panic!("{key} at row {row}"),
+            };
+            let corners: Vec<_> = mesh.indices().unwrap().iter().collect();
+            for t in corners.chunks_exact(3) {
+                assert!(band(t[0]) == band(t[1]) && band(t[1]) == band(t[2]), "{key}");
+            }
+            let Some(VertexAttributeValues::Float32x4(colors)) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                panic!("{key} has no colours")
+            };
+            // The loaf keeps the crust it has on the board.
+            for [r, g, b, _] in colors.iter().filter(|_| key != "loaf") {
+                let (low, high) = (r.min(*g).min(*b), r.max(*g).max(*b));
+                assert!(high < 1.0 && low > 0.0 && high / low < 4.5, "{key}: {r} {g} {b}");
+            }
+        }
+    }
+
+    /// The cloth over an arm and the wood on a shoulder are whole, seen from outside.
+    #[test]
+    fn blankets_and_sticks_are_not_inside_out() {
+        let mut meshes = Assets::<Mesh>::default();
+        let models = models::build(&mut meshes);
+        for key in ["blanket", "coat", "firewood", "grain_sack", "bundle"] {
+            let (at, parts) = body::inside_out::parts_of(meshes.get(&models[key]).unwrap());
+            for part in &parts {
+                assert!(!body::inside_out::faces_in(&at, part), "{key}: {:?}", at[part[0][0]]);
+            }
+        }
     }
 
     pub(super) fn prop_app(mirror: WorldMirror) -> App {

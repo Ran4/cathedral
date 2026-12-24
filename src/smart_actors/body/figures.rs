@@ -590,6 +590,7 @@ impl Figures {
                                 base_color_texture: Some(load_figure_texture(
                                     assets,
                                     format!("textures/npc/clothes/{class}_{build}.ktx2"),
+                                    ImageAddressMode::ClampToEdge,
                                 )),
                                 perceptual_roughness: 0.88,
                                 reflectance: 0.24,

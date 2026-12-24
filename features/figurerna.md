@@ -74,6 +74,19 @@ kroppen är stela delar i leder, och händerna är klossar.
   som vet vilka som ber fyller den.
 - Sillen i händerna är 30 cm lång och silvergrå (`hands.rs`, `herring`).
 
+- **Ingen del är vänd ut och in.** Spelet ritar bara framsidan av en triangel men Blender visar båda, så ärmarna var
+  ihåliga i det första bygget fast bilderna såg rätt ut. Provet `no_part_of_a_body_or_a_hand_is_inside_out` räknar
+  volymen på varje del, och det finns ett likadant för huvuden och hattar.
+
+## Sakerna i händerna och hundarna
+
+- **Allt som bärs delar en grå bild**, `assets/textures/npc/things.ktx2`, med tre band: vävt ylle, ådrat trä och resten.
+  `scripts/figures/thing_paint.py` målar den. `models::painted` i `hands.rs` väljer band efter färgens namn och lägger
+  färgen över.
+- **Färgerna är tvättade** på ett ställe (`worn`): mindre än hälften av kulören är kvar, och inget är riktigt vitt.
+- Filten är ett tjockt vikt tyg i vågor i stället för tre klossar. Veden är krokiga pinnar och kluvna vedträn.
+- Hundarnas päls har hår i tovor, och deras färger är tvättade på samma sätt (`dogs/coat_surface.rs`, `appearance.rs`).
+
 ## Så är F4 gjord
 
 - **Mjuka leder** kom med det skinnade nätet i F2.

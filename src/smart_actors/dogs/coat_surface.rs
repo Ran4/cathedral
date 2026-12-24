@@ -1,5 +1,5 @@
-//! Two tiny shared pigment maps: short hair and broken brindle streaks.
-//! No fur geometry or custom shader; these are ordinary mipmapped albedo.
+//! Two small shared pigment maps: short hair in uneven locks, and the same with broken brindle
+//! streaks. No fur geometry or custom shader; these are ordinary mipmapped albedo.
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -33,17 +33,22 @@ fn field(u: f32, v: f32, nx: i32, ny: i32) -> f32 {
 }
 
 pub(super) fn image(brindle: bool) -> Image {
-    const SIZE: usize = 128;
+    const SIZE: usize = 256;
     let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
     for y in 0..SIZE {
         for x in 0..SIZE {
             let u = x as f32 / SIZE as f32;
             let v = y as f32 / SIZE as f32;
-            let fraction = (y % 4) as f32 / 4.0;
-            let fiber = noise(x as i32, (y / 4) as i32) * (1.0 - fraction)
-                + noise(x as i32, (y / 4 + 1) as i32) * fraction;
-            let fine = noise(x as i32, y as i32);
-            let mut value = 0.84 + fiber * 0.13 + fine * 0.03;
+            // Hair lies along the body, in locks that lean a little this way and that.
+            let lean = (field(u, v, 5, 4) - 0.5) * 0.030 + (field(u, v, 19, 16) - 0.5) * 0.012;
+            let lock = field(u + lean, v, 26, 12);
+            let hair = field(u + lean, v, 74, 27);
+            let fine = field(u + lean, v, 128, 53);
+            let worn = field(u, v, 5, 6);
+            let mut value = 0.50 + 0.13 * lock + 0.22 * hair + 0.20 * fine + 0.08 * worn;
+            // One sees in between the locks here and there.
+            let parting = ((0.42 - lock) / 0.42).max(0.0) * ((0.60 - hair) / 0.60).max(0.0);
+            value *= 1.0 - 0.34 * parting;
             if brindle {
                 let warp = field(u, v, 4, 5) - 0.5;
                 let streak = field(u + warp * 0.075, v + warp * 0.055, 7, 19);
@@ -92,7 +97,7 @@ pub(super) fn image(brindle: bool) -> Image {
         size = next;
     }
     image.data = Some(all_mips);
-    image.texture_descriptor.mip_level_count = 8;
+    image.texture_descriptor.mip_level_count = SIZE.ilog2() + 1;
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
         address_mode_v: ImageAddressMode::Repeat,
