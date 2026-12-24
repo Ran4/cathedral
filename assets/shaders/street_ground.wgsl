@@ -50,7 +50,7 @@ const STRAW = vec3<f32>(0.36, 0.25, 0.105);
 
 struct Laid {
     colour: vec3<f32>,
-    // How far the ground leans, towards X and towards Z.
+    // How far the surface leans, along the two ways of its picture.
     lean: vec2<f32>,
     rough: f32,
     // How much of the sky it sees.
@@ -63,7 +63,9 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
     return textureSample(relief, stone_sampler, p, layer).a;
 }
 
-fn lay(p: vec2<f32>, kind: u32, wet: f32, muck: f32) -> Laid {
+// `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
+// kerb a place on that side. `flat_` is 1 on the ground and 0 on a side.
+fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32) -> Laid {
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -72,7 +74,7 @@ fn lay(p: vec2<f32>, kind: u32, wet: f32, muck: f32) -> Laid {
     let middle = clouds(p.yx / 13.0, 1);
     let fine = clouds(p / 3.7, 0);
 
-    let at = select(p / SPAN, p / SLABS, kind == CUT);
+    let at = select(face / SPAN, face / SLABS, kind == CUT);
     let cobble = textureSample(stone, stone_sampler, at, 0);
     let cobble_relief = textureSample(relief, stone_sampler, at, 0);
     let flag = textureSample(stone, stone_sampler, at, 1);
@@ -137,9 +139,9 @@ fn lay(p: vec2<f32>, kind: u32, wet: f32, muck: f32) -> Laid {
 
     // Slops stand in the gutter in any weather, and the rain fills the hollows.
     let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.06 * foot
-        - 0.16 * mix(laid.a, 0.4, max(mud, covered));
-    out.pool = smoothstep(0.0, 0.05, low - mix(0.90, 0.58, wet)) * (1.0 - 0.6 * covered);
-    let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.50, wet)));
+        - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
+    out.pool = smoothstep(0.0, 0.05, low - mix(0.90, 0.70, wet)) * (1.0 - 0.6 * covered);
+    let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));
     out.colour *= 1.0 - 0.45 * damp;
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
@@ -158,15 +160,21 @@ fn fragment(
     let out = deferred_output(in, pbr_input);
 #else
     let wet = ground.now.y;
-    let laid = lay(in.world_position.xz, u32(ground.now.x), wet, ground.now.w);
+    let up = normalize(pbr_input.world_normal);
+    let p = in.world_position.xyz;
+    // The pictures lie flat on the ground, and stand on the side of a step.
+    let flat_ = step(0.6, abs(up.y));
+    let along = normalize(vec2(-up.z, up.x) + vec2(1e-4, 0.0));
+    let face = mix(vec2(dot(p.xz, along), -p.y), p.xz, flat_);
+    let laid = lay(p.xz, face, flat_, u32(ground.now.x), wet, ground.now.w);
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
         laid.rough * mix(1.0, pbr_input.material.perceptual_roughness, step(laid.pool, 0.5)), 0.09, 1.0);
     pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
-    // On a slope the relief leans with the ground.
-    let up = normalize(pbr_input.world_normal);
-    pbr_input.N = normalize(up + vec3(laid.lean.x, 0.0, laid.lean.y) * abs(up.y));
+    let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
+    let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
+    pbr_input.N = normalize(up + right * laid.lean.x + down * laid.lean.y);
     pbr_input.diffuse_occlusion *= laid.open;
     pbr_input.specular_occlusion *= laid.open;
 

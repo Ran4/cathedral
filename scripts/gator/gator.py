@@ -50,7 +50,7 @@ def look(house):
     light = 0.86 + 0.28 * share(h, 2)
     wash = pick(WASHES, share(h, 1))
     oak = pick(OAKS, share(h, 3))
-    stone, warm = 0.66 + 0.36 * share(h, 5), 0.94 + 0.12 * share(h, 6)
+    stone, warm = 0.74 + 0.30 * share(h, 5), 0.94 + 0.12 * share(h, 6)
     roof, dim = pick(ROOFS, share(h, 7)), 0.85 + 0.35 * share(h, 8)
     age = 0.12 + 0.72 * share(h, 4) + (0.14 if house["use"] in ("storage", "workshop", "industrial") else 0)
     return dict(

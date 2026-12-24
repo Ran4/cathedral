@@ -21,6 +21,7 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
+mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;
@@ -190,6 +191,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        gator::install(app);
         gaunt::install(app);
         laundry::install(app);
         missing_hen::install(app);
@@ -468,6 +470,7 @@ fn build_city(
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     commands.insert_resource(reactive_materials(&city_materials, &materials));
+    commands.insert_resource(gator::Sources::of(&city_materials));
 
     build_ground_context(
         &mut commands,
@@ -1364,6 +1367,7 @@ fn build_buildings(
                 &shutters,
             )
         });
+        let before = gator::Before::house(&walls, &roofs, [&bases, &frames, &timber_frames]);
         let (base_y, eave_y) = building_verticals(building);
         let dominant_wall = wall_kind(&building.material);
         let tint = building_tint(building);
@@ -1460,12 +1464,10 @@ fn build_buildings(
             roofs.entry(roof_kind).or_default().reset_brush();
             walls.entry(gable_kind).or_default().reset_brush();
             if let Some(ridge) = ridge {
-                add_chimneys(
-                    walls.entry(WallKind::Fieldstone).or_default(),
-                    building,
-                    ridge,
-                    &mut chimney_anchors,
-                );
+                let stacks = walls.entry(WallKind::Fieldstone).or_default();
+                stacks.set_brush(house_stone(tint));
+                add_chimneys(stacks, building, ridge, &mut chimney_anchors);
+                stacks.reset_brush();
             }
             roof_height
         };
@@ -1545,6 +1547,18 @@ fn build_buildings(
                 &mut shutters,
             );
         }
+        before.dress(
+            building,
+            lift(&building.id) + eave_y,
+            gator::Batches {
+                walls: &mut walls,
+                roofs: &mut roofs,
+                bases: &mut bases,
+                frames: &mut frames,
+                framing: &mut timber_frames,
+            },
+            ground,
+        );
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);
@@ -1629,7 +1643,7 @@ fn build_buildings(
     spawn_batch(
         commands,
         meshes,
-        &materials.dark_wood,
+        &materials.timber,
         timber_frames,
         "Ombreval timber framing",
     );
@@ -2245,6 +2259,9 @@ fn add_extruded_walls(
     }
 }
 
+/// No piece of a wall is narrower or lower than this.
+const SLIVER: f32 = 0.005;
+
 /// Emit one wall face as the rectangle complement of its openings: horizontal
 /// bands where nothing opens, vertical piers between openings where they do.
 /// The scanline is over the y-extents of the openings clipped to this band.
@@ -2274,9 +2291,10 @@ fn add_wall_face_with_holes(
         })
         .collect();
     cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let drips = gator::Drips::below(openings, bottom, top);
 
     let mut emit = |x0: f32, x1: f32, y0: f32, y1: f32| {
-        if x1 - x0 < 0.005 || y1 - y0 < 0.005 {
+        if x1 - x0 < SLIVER || y1 - y0 < SLIVER {
             return;
         }
         let shade0 = grime_shade(y0, ground);
@@ -2309,38 +2327,54 @@ fn add_wall_face_with_holes(
         );
         mesh.indices
             .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
+        // How much rain runs down here. Its height over the street comes last, see `gator`.
+        mesh.uvs_b.resize(first as usize, [0.0; 2]);
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        mesh.uvs_b
+            .extend(corners.map(|(along, y)| [0.0, drips.at(along, y)]));
     };
 
+    // Scanline over the distinct y-levels the openings introduce, and those between which
+    // the rain runs down the wall.
+    let mut levels: Vec<f32> = vec![bottom, top, top - gator::EAVES_RUN_M];
+    levels.extend(drips.levels());
     if cuts.is_empty() {
         // Blind wall: still split at the grime knee so the gradient keeps its
         // elbow instead of smearing evenly to the eaves.
-        let knee = (bottom + 2.8).min(top);
-        emit(0.0, length, bottom, knee);
-        emit(0.0, length, knee, top);
-        return;
+        levels.push(bottom + 2.8);
     }
-
-    // Scanline over the distinct y-levels the openings introduce.
-    let mut levels: Vec<f32> = vec![bottom, top];
     for &(_, _, y0, y1) in &cuts {
         levels.push(y0);
         levels.push(y1);
     }
+    levels.retain(|level| (bottom..=top).contains(level));
     levels.sort_by(f32::total_cmp);
-    levels.dedup_by(|a, b| (*a - *b).abs() < 0.005);
+    levels.dedup_by(|a, b| (*a - *b).abs() < SLIVER);
 
     for pair in levels.windows(2) {
         let (y0, y1) = (pair[0], pair[1]);
         let mid = (y0 + y1) * 0.5;
+        let marks = drips.marks(mid);
+        // One pier, in pieces where a run begins or ends on it.
+        let mut pier = |from: f32, to: f32| {
+            let mut from = from;
+            for &mark in &marks {
+                if mark - from >= SLIVER && to - mark >= SLIVER {
+                    emit(from, mark, y0, y1);
+                    from = mark;
+                }
+            }
+            emit(from, to, y0, y1);
+        };
         let mut cursor = 0.0_f32;
         for &(x0, x1, cy0, cy1) in &cuts {
             if cy0 > mid || cy1 < mid {
                 continue;
             }
-            emit(cursor, x0, y0, y1);
+            pier(cursor, x0);
             cursor = cursor.max(x1);
         }
-        emit(cursor, length, y0, y1);
+        pier(cursor, length);
     }
 }
 
