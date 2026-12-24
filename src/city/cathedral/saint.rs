@@ -29,10 +29,8 @@ impl Figure<'_> {
 }
 
 /// A saint `h` high. `seed` tells one from the next: a queen, an apostle with his staff, a nun
-/// with a book, a king, a bishop, a prophet.
+/// with a book, a king, a bishop, a prophet. The stone has the colour of the brush.
 pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f32, seed: usize) {
-    let before = m.mesh.brush;
-    m.brush(WARM);
     m.single = true;
     let k = h / 1.92;
     let hip = ((seed * 37) % 11) as f32 * 0.014 - 0.07;
@@ -57,20 +55,23 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
             let wrist = f.at(hand + side * 0.055, 1.17 + side * 0.03, 0.235);
             (wrist, f.at(hand, 1.25, 0.285))
         };
-        limb(m, shoulder, elbow, [0.05 * k, 0.078 * k]);
-        limb(m, elbow, wrist, [0.074 * k, 0.05 * k]);
-        limb(m, wrist, tip, [0.034 * k, 0.018 * k]);
+        if near {
+            sleeve(m, f, [shoulder, elbow, wrist, tip]);
+        } else {
+            limb(m, shoulder, elbow, [0.05 * k, 0.078 * k]);
+            limb(m, elbow, wrist, [0.074 * k, 0.05 * k]);
+            limb(m, wrist, tip, [0.034 * k, 0.018 * k]);
+        }
     }
     if large {
         halo(m, f);
         for side in [-1., 1.] {
-            let heel = f.at(side * 0.08, 0.035, 0.12);
-            limb(
-                m,
-                heel,
-                f.at(side * 0.1, 0.03, 0.28),
-                [0.055 * k, 0.024 * k],
-            );
+            let shoe = [
+                (f.at(side * 0.08, 0.05, 0.12), 0.05, 0.7),
+                (f.at(side * 0.095, 0.042, 0.23), 0.05, 1.),
+                (f.at(side * 0.102, 0.024, 0.295), 0.012, 0.95),
+            ];
+            tube(m, f, 5, &shoe.map(|(at, r, light)| (at, r, -0.4, light)));
         }
     }
     let staff = [0.02 * k, 0.02 * k];
@@ -100,7 +101,69 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
         _ => {}
     }
     m.single = false;
+}
+
+/// A rounded limb. With each place along it go how thick it is there, how much further its
+/// underside hangs down and how bright it is to look at. The seam is on the side of the wall.
+/// Gives back its last ring.
+fn tube(
+    m: &mut Carving,
+    f: &Figure,
+    sides: usize,
+    path: &[(Vec3, f32, f32, f32)],
+) -> Vec<(Vec3, f32)> {
+    let mut over = f.w.out;
+    let mut rows: Vec<Vec<(Vec3, f32)>> = Vec::new();
+    for (j, &(at, r, hang, light)) in path.iter().enumerate() {
+        let axis = path[(j + 1).min(path.len() - 1)].0 - path[j.saturating_sub(1)].0;
+        let axis = axis.normalize();
+        over = (over - axis * over.dot(axis)).normalize();
+        let across = axis.cross(over);
+        let row = (0..=sides).map(|i| {
+            let turn = PI * (2. * i as f32 / sides as f32 - 1.);
+            let (sin, cos) = turn.sin_cos();
+            let reach = (over * cos + across * sin) * (r * f.k);
+            let low = reach.dot(f.w.up).min(0.);
+            (at + reach + f.w.up * (low * hang), light)
+        });
+        rows.push(row.collect());
+    }
+    skin(m, &rows);
+    rows.pop().unwrap_or_default()
+}
+
+/// An arm in a wide sleeve that hangs open under the wrist, and the hand that comes out of it.
+fn sleeve(m: &mut Carving, f: &Figure, [shoulder, elbow, wrist, tip]: [Vec3; 4]) {
+    let up = f.w.up * f.k;
+    let arm = [
+        (shoulder, 0.055, 0., 0.9),
+        (
+            shoulder.lerp(elbow, 0.5) + f.w.out * (0.012 * f.k),
+            0.064,
+            0.,
+            1.,
+        ),
+        (elbow - up * 0.004, 0.048, 0.2, 0.95),
+        (elbow.lerp(wrist, 0.7), 0.052, 0.8, 0.9),
+        (wrist, 0.056, 1.7, 1.),
+    ];
+    let cuff = tube(m, f, 6, &arm);
+    // The dark of its inside.
+    let out = (wrist - elbow).normalize();
+    let middle = elbow.lerp(wrist, 0.9) - up * 0.03;
+    let before = m.mesh.brush;
+    m.brush(SHADE);
+    for pair in cuff.windows(2) {
+        m.face([middle, pair[0].0, pair[1].0], out, [Vec2::ZERO; 3]);
+    }
     m.mesh.brush = before;
+    let palm = wrist.lerp(tip, 0.45) + up * 0.006;
+    let hand = [
+        (wrist.lerp(elbow, 0.15), 0.026, 0., 0.7),
+        (palm, 0.033, 0., 1.),
+        (tip + up * 0.02, 0.007, 0., 0.95),
+    ];
+    tube(m, f, 5, &hand);
 }
 
 /// High up the robe, the head and the folds are flat faces, and nobody sees the back. The
@@ -150,10 +213,10 @@ fn block_figure(m: &mut Carving, f: &Figure, seed: usize) {
 /// Half the width of a clothed body at this height, half its depth and how deep the folds are.
 fn girth(y: f32) -> [f32; 3] {
     const BODY: [[f32; 4]; 13] = [
-        [0., 0.3, 0.23, 0.15],
-        [0.1, 0.285, 0.22, 0.16],
-        [0.35, 0.25, 0.195, 0.14],
-        [0.6, 0.228, 0.18, 0.12],
+        [0., 0.258, 0.2, 0.15],
+        [0.1, 0.25, 0.196, 0.16],
+        [0.35, 0.232, 0.184, 0.14],
+        [0.6, 0.22, 0.174, 0.12],
         [0.85, 0.212, 0.165, 0.09],
         [1.02, 0.192, 0.15, 0.05],
         [1.1, 0.186, 0.145, 0.03],
@@ -188,9 +251,8 @@ fn hem(turn: f32, turned: f32) -> f32 {
 fn robe(m: &mut Carving, f: &Figure, seed: usize) {
     let fat = 0.94 + ((seed * 53) % 7) as f32 * 0.02;
     let turned = if seed.is_multiple_of(2) { 1. } else { -1. };
-    let heights = [
-        0.02, 0.12, 0.35, 0.58, 0.82, 1.02, 1.1, 1.4, 1.5, 1.545, 1.62,
-    ];
+    // From the arms to the neck the mantle hides it.
+    let heights = [0.02, 0.12, 0.35, 0.58, 0.82, 1.02, 1.5, 1.545, 1.62];
     let rows = heights.map(|y| -> Vec<(Vec3, f32)> {
         let [wide, deep, fold] = girth(y);
         let columns = turns(16).into_iter().enumerate();
@@ -267,10 +329,10 @@ const FACE: [Row; 15] = [
         1.654, 0.081, 0.102, 0.003, 0.003, 0.001, 0., 0.8, 0.84, 0.92, 0.95,
     ],
     [
-        1.667, 0.084, 0.105, 0.013, 0.008, -0.001, 0., 1., 0.95, 0.85, 0.95,
+        1.667, 0.084, 0.105, 0.013, 0.008, 0.001, 0., 1., 0.95, 0.92, 0.95,
     ],
     [
-        1.676, 0.086, 0.106, 0.004, 0.003, -0.004, 0., 0.45, 0.5, 0.62, 0.95,
+        1.676, 0.086, 0.106, 0.005, 0.004, 0., 0., 0.55, 0.66, 0.9, 0.95,
     ],
     [
         1.686, 0.088, 0.107, 0.014, 0.009, 0., 0.003, 1., 0.95, 0.85, 0.95,
@@ -371,7 +433,8 @@ fn crown_row(f: &Figure, r: f32, y: f32, point: f32) -> Vec<(Vec3, f32)> {
     .collect()
 }
 
-/// Strands from the cheeks and the lip to a point on the breast.
+/// Strands from the cheeks and the lip to a point on the breast, and a moustache that falls
+/// into them on both sides of the mouth.
 fn beard(m: &mut Carving, f: &Figure, long: f32) {
     let rows = [1., 0.72, 0.36, 0.].map(|share: f32| -> Vec<(Vec3, f32)> {
         (0..9)
@@ -383,14 +446,26 @@ fn beard(m: &mut Carving, f: &Figure, long: f32) {
                 let low = 1.632 - long * (1. - 0.62 * (turn / 1.08).abs());
                 let y = top + (low - top) * share;
                 let r = 0.086 * (1. - 0.5 * share * share) + 0.018 * (PI * share).sin();
-                let lock = if i % 2 == 0 { 0.006 } else { -0.003 };
-                let light = if i % 2 == 0 { 0.95 } else { 0.6 };
+                let lock = if i % 2 == 0 { 0.005 } else { -0.003 };
+                let light = if i % 2 == 0 { 0.97 } else { 0.8 };
                 let z = cos * (r + lock) * 1.25 + 0.012 * share;
                 (f.at(sin * (r + lock), y, z), light)
             })
             .collect()
     });
     skin(m, &rows);
+    let lip = [[1.682, 1.669, 1.648], [1.698, 1.694, 1.672]].map(|[low, half, end]| {
+        [
+            (-0.052, end, 0.096),
+            (-0.027, half, 0.117),
+            (0., low, 0.126),
+            (0.027, half, 0.117),
+            (0.052, end, 0.096),
+        ]
+        .map(|(x, y, z)| (f.at(x, y, z), 0.93))
+        .to_vec()
+    });
+    skin(m, &lip);
 }
 
 /// A cloth over the head that falls on both shoulders and leaves the face free.
