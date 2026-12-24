@@ -5,9 +5,9 @@ use bevy::prelude::*;
 
 use super::{
     SmoothedWeather,
-    render::{closed, daylight},
+    render::{DAY_SHADE, closed, daylight},
 };
-use crate::smart_actors::WorldClockState;
+use crate::{materials::WindowGlassMaterial, smart_actors::WorldClockState};
 
 /// How much a smooth surface mirrors, as the `reflectance` of its material. It shows the
 /// sky, but also the light in the shade (`render.rs`), which comes from everywhere. By day
@@ -27,10 +27,31 @@ impl Mirrors {
 
     /// Wet stone shows too little of the sky for the clouds to matter.
     pub(super) fn of_water(self, sky: Overhead) -> f32 {
-        let closed = self.by_day.min(UNDER_CLOUDS);
-        let by_day = self.by_day + (closed - self.by_day) * sky.clouds;
+        let share = seen_along(self.by_day);
+        let clear = (share * CHOSEN_IN_A_SHADE_OF / DAY_SHADE / SHARE).sqrt();
+        let closed = clear.min(UNDER_CLOUDS);
+        let by_day = clear + (closed - clear) * sky.clouds;
         Self { by_day, ..self }.at(sky.lit)
     }
+}
+
+/// So much of what shines from everywhere comes back from a surface seen along it, as Bevy
+/// reckons it, but never more than all.
+fn seen_along(reflectance: f32) -> f32 {
+    (SHARE * reflectance.powi(2)).min(1.0)
+}
+const SHARE: f32 = 3.0 * 50.0 * 0.33 * 0.16;
+
+/// How much of the light in the shade a window is to mirror by day, so that it shows no more
+/// of it than water that is as smooth. The shader takes it out of that light alone, and the
+/// window goes on showing all of the sky. By night it takes out the rest as well.
+fn in_a_window(reflectance: f32, sky: Overhead) -> f32 {
+    let as_water = Mirrors {
+        by_day: reflectance,
+        by_night: reflectance,
+    };
+    let by_day = Overhead { lit: 1.0, ..sky };
+    seen_along(as_water.of_water(by_day)) / seen_along(reflectance)
 }
 
 /// How light the day is and how closed the sky, in steps: each of them touches the materials
@@ -54,6 +75,10 @@ impl Overhead {
     }
 }
 
+/// The numbers for the river, the wells and the puddles were chosen by eye beside a shade as
+/// light as this, in candela per square metre. The sky did not grow lighter with the shade, so
+/// they are to show as much light as they did then.
+const CHOSEN_IN_A_SHADE_OF: f32 = 6_400.0;
 /// The most that water mirrors under a closed sky.
 const UNDER_CLOUDS: f32 = 0.17;
 const WATER_BY_NIGHT: f32 = 0.1;
@@ -127,6 +152,7 @@ pub(crate) struct WeatherReactiveMaterials {
     entries: Vec<ReactiveMaterial>,
     /// The river and the wells.
     water: Vec<(Handle<StandardMaterial>, Mirrors)>,
+    windows: Option<Handle<WindowGlassMaterial>>,
     last_wetness: Option<f32>,
     last_sky: Option<Overhead>,
     next_update_at: f64,
@@ -172,6 +198,12 @@ impl WeatherReactiveMaterials {
             self.last_sky = None;
         }
     }
+
+    /// The windows of the houses.
+    pub(crate) fn mirror_in_windows(&mut self, windows: &Handle<WindowGlassMaterial>) {
+        self.windows = Some(windows.clone());
+        self.last_sky = None;
+    }
 }
 
 pub(super) fn update_wet_materials(
@@ -180,6 +212,7 @@ pub(super) fn update_wet_materials(
     weather: Res<SmoothedWeather>,
     registry: Option<ResMut<WeatherReactiveMaterials>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
+    glass: Option<ResMut<Assets<WindowGlassMaterial>>>,
 ) {
     let (Some(mut registry), Some(mut materials)) = (registry, materials) else {
         return;
@@ -218,6 +251,16 @@ pub(super) fn update_wet_materials(
                 && let Some(mut water) = materials.get_mut(handle)
             {
                 water.reflectance = mirrored;
+            }
+        }
+        if let (Some(windows), Some(mut glass)) = (&registry.windows, glass)
+            && let Some(pane) = glass.get(windows)
+        {
+            let shade = in_a_window(pane.base.reflectance, sky);
+            if pane.extension.fade.w != shade
+                && let Some(mut pane) = glass.get_mut(windows)
+            {
+                pane.extension.fade.w = shade;
             }
         }
     }

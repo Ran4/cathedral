@@ -1,6 +1,4 @@
-Status: 2026-12-24 · F1 (`a8945d1`) och F2 (`75aeca7`) finns i develop. F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör
-något, bönen och taket på formbyten ligger i 38. Huvudbonader, hud, axlar, byst och olika snitt per person är levererade till 40
-(så här blev det nedan) och inte byggda än. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-24 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Härnäst: hästen, oxarna och duvorna (42), sedan håret på barhuvade. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
