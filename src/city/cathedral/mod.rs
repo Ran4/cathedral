@@ -4,7 +4,7 @@
 //! Heights count from the church floor. In the terraced city the whole church is lifted.
 
 mod body;
-mod carve;
+pub(super) mod carve;
 mod crossing;
 pub(crate) mod inside;
 mod rose;
