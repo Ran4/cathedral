@@ -32,7 +32,8 @@ INDOORS = 1.55
 
 # The frames of the four faces. Along the first and the third X is Z + 170, along the others the other way.
 SQUARE = Frame(34.40, -170.0, -90)
-INNER = Frame(35.16, -170.0, 90)
+# Chalk is drawn 6 mm before the solid of a wall, so this one lies behind that with its plaster.
+INNER = Frame(35.128, -170.0, 90)
 SHADE = Frame(39.94, -170.0, -90)
 YARD = Frame(40.66, -170.0, 90)
 
@@ -49,7 +50,8 @@ def flaked(k, f, u, v, keep, base, seed, cell=0.165, thick=0.020):
     a, b = np.meshgrid(us, vs, indexing="ij")
     p = np.stack([a.ravel() * 0.62, b.ravel() * 0.75, np.full(a.size, 3.1 * seed)], 1)
     field = noise(p * 1.25, seed) * 0.62 + noise(p * 3.3, seed + 1) * 0.50 + noise(p * 8.0, seed + 2) * 0.34
-    field = (field + keep(a.ravel(), b.ravel())).reshape(a.shape)
+    # The foot of a wall has lost it to the damp, all of it and not in scraps.
+    field = (field + keep(a.ravel(), b.ravel()) - 2.4 * np.clip(0.95 + 0.25 * noise(p * 1.7, seed + 8) - b.ravel(), 0, 1)).reshape(a.shape)
     k.lime.brush = np.asarray(base, float)
     shift = f.o @ f.x
     for i in range(nu):
@@ -116,7 +118,7 @@ def walls(k):
             high = min(NORTH[2] - 0.13, y + k.r.uniform(0.28, 0.42))
             a, b = sorted((z + s * 0.02, z + s * k.r.uniform(0.42, 0.62)))
             for x0, x1 in ((NORTH[0] - 0.035, 40.15), (40.45, NORTH[1] + 0.035)):
-                k.block(Frame(), (x0, x1), (y + 0.006, high - 0.006), (a, b), np.array(PALE) * k.r.uniform(0.62, 0.82), chip=0.022, m=k.stone)
+                k.block(Frame(), (x0, x1), (y + 0.006, high - 0.006), (a, b), np.array(PALE) * k.r.uniform(0.50, 0.72), chip=0.022, m=k.stone)
             y = high
     k.wall(k.rubble, Frame(40.3, MOUTH - 0.01, 0), (-0.35, 0.35), (-0.3, NORTH[2] - 0.12), WALL, step=0.5)
     k.wall(k.rubble, Frame(34.8, MOUTH - 0.01, 0), (-0.40, 0.36), (-0.3, SOUTH[2]), WALL, step=0.5)
@@ -124,7 +126,7 @@ def walls(k):
 
 def gate(k):
     """The posts of the stair go on to the ground and carry a beam, so the wall between them could come down."""
-    oak = np.array(OAK) * 0.82
+    oak = np.array(OAK) * 0.95 * INDOORS
     for z in BENTS:
         k.block(Frame(), (40.07, 40.53), (-0.1, 0.16), (z - 0.21, z + 0.21), np.array(PALE) * 0.8, chip=0.03, m=k.stone, skip="d")
         k.beam(vec(40.3, 0.14, z), vec(40.3, 2.47, z), 0.28, 0.28, oak * k.r.uniform(0.9, 1.05), up=vec(0, 0, 1), chip=0.02)
@@ -311,10 +313,10 @@ def door(k):
 def lamps(k):
     # The lights are where they always hung (`build_bellfoot_passage`).
     for z in (-166.86, -172.2):
-        k.lantern(Frame(36.825, z).on(y=3.09), 0.21)
+        k.lantern(Frame(36.825, z).on(y=3.09), 0.17)
     k.beam(vec(35.13, 2.96, -164.7), vec(35.80, 2.96, -164.7), 0.035, 0.05, (1.5, 1.2, 1.0), chip=0, m=k.iron)
     k.beam(vec(35.14, 2.66, -164.7), vec(35.52, 2.94, -164.7), 0.028, 0.03, (1.5, 1.2, 1.0), chip=0, m=k.iron)
-    k.lantern(Frame(35.72, -164.7).on(y=2.95), 0.21)
+    k.lantern(Frame(35.72, -164.7).on(y=2.95), 0.17)
 
 
 def papers(k, sheet):
