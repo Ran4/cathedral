@@ -21,7 +21,6 @@ use super::{
 };
 use crate::{controller::CollisionWorld, materials::load_repeating_texture};
 use bevy::{
-    camera::visibility::VisibilityRange,
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     prelude::*,
@@ -79,6 +78,9 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     chapel::build(&mut all, &at_chapel);
     let mut low = Works::new();
     cell::build(&mut low, &at_cell);
+    // The lane has little sun, and in the picture its walls are as pale as the porch.
+    brighten(&mut low.ashlar.mesh, [1.30, 1.32, 1.50]);
+    brighten(&mut low.rubble.mesh, [1.45, 1.47, 1.65]);
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
         weather(&mut stone.mesh, &[chapel::LOW_EAVES, chapel::EAVES]);
@@ -92,6 +94,14 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
         join(&mut all.mesh, std::mem::take(&mut low.mesh), step);
     }
     all
+}
+
+fn brighten(mesh: &mut MeshData, by: [f32; 3]) {
+    for colour in &mut mesh.colors {
+        for (value, by) in colour.iter_mut().zip(by) {
+            *value *= by;
+        }
+    }
 }
 
 /// One solid: its corners in the plan, and from where to where it stands.
@@ -284,25 +294,19 @@ pub(super) fn spawn(
         }
     }
     let stuff = Stuff::new(assets, materials);
-    let works = carved(plan, low - floor);
+    let mut works = carved(plan, low - floor);
     let [at_chapel, at_cell] = houses(plan).map(walls);
     let street = |at: Vec2| ground(at) - floor;
     let lane = lane::build(&at_cell, &at_chapel, &street);
-    // The small things are gone from sight long before the wall is.
-    let near = VisibilityRange {
-        start_margin: 0.0..0.0,
-        end_margin: 130.0..160.0,
-        use_aabb: true,
-    };
+    lane::basket(&mut works, &at_cell[1], &street);
     let place = Transform::from_xyz(0., floor, 0.);
     let relief = |part: MeshData| embossed(part);
     let plain = |part: MeshData| part.into_mesh();
-    for (mesh, material, name, shadow, far) in [
+    for (mesh, material, name, shadow) in [
         (
             relief(works.ashlar.mesh),
             &stuff.ashlar,
             "Ilvane ashlar",
-            true,
             true,
         ),
         (
@@ -310,64 +314,25 @@ pub(super) fn spawn(
             &stuff.rubble,
             "Ilvane rubble",
             true,
-            true,
         ),
-        (
-            plain(works.wood.mesh),
-            &city.timber,
-            "Ilvane timber",
-            true,
-            true,
-        ),
+        (plain(works.wood.mesh), &city.timber, "Ilvane timber", true),
         (
             plain(works.plaster.mesh),
             &city.plaster,
             "Ilvane lime",
             true,
-            true,
         ),
-        (
-            plain(works.slate.mesh),
-            &city.slate,
-            "Ilvane slates",
-            true,
-            true,
-        ),
-        (
-            plain(works.iron.mesh),
-            &city.iron,
-            "Ilvane ironwork",
-            false,
-            false,
-        ),
-        (
-            relief(works.room.mesh),
-            &stuff.room,
-            "Ilvane cell",
-            false,
-            false,
-        ),
-        (
-            relief(lane.flags.mesh),
-            &stuff.flags,
-            "Ilvane flags",
-            false,
-            false,
-        ),
+        (plain(works.slate.mesh), &city.slate, "Ilvane slates", true),
+        (plain(works.iron.mesh), &city.iron, "Ilvane ironwork", false),
+        (relief(works.room.mesh), &stuff.room, "Ilvane cell", false),
+        (relief(lane.flags.mesh), &stuff.flags, "Ilvane flags", false),
         (
             plain(lane.growth.mesh),
             &stuff.growth,
             "Ilvane leaves",
             false,
-            false,
         ),
-        (
-            plain(works.soot.mesh),
-            &stuff.soot,
-            "Ilvane soot",
-            false,
-            true,
-        ),
+        (plain(works.soot.mesh), &stuff.soot, "Ilvane soot", false),
     ] {
         let mut batch = commands.spawn((
             Name::new(name),
@@ -377,9 +342,6 @@ pub(super) fn spawn(
         ));
         if !shadow {
             batch.insert(NotShadowCaster);
-        }
-        if !far {
-            batch.insert(near.clone());
         }
     }
     candle(commands, meshes, city, &at_cell[1], low);

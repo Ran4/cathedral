@@ -6731,6 +6731,11 @@ fn build_street_props_for(
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
             let position = Vec3::new(position2.x, lift, position2.y);
             perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
+            // Nobody sets anything down by a door that was walled up long ago. Its place is
+            // still counted, so that the hens and the people by the walls keep theirs.
+            if ilvane::carves(&building.id) {
+                continue;
+            }
             match spot_hash % 4 {
                 // A barrel, sometimes two.
                 0 => {

@@ -1,6 +1,9 @@
 use super::*;
-use crate::{city::building_verticals, controller::WALK_BAND_HI};
-use bevy::math::vec2;
+use crate::{
+    city::{building_verticals, create_materials},
+    controller::WALK_BAND_HI,
+};
+use bevy::{camera::visibility::VisibilityRange, math::vec2};
 use cathedral_sim::NavData;
 
 const NETS: [(&str, &str, &[u8]); 2] = [
@@ -277,6 +280,7 @@ fn nothing_before_the_walls_is_in_the_way() {
         far.fold(f32::MIN, f32::max)
     };
     let mut works = carved(&plan, 0.);
+    lane::basket(&mut works, &cell[1], &|_| 0.);
     let mut bare = Vec::new();
     for (name, mesh) in batches(&mut works) {
         for p in mesh.positions.iter().map(|p| Vec3::from_array(*p)) {
@@ -364,4 +368,52 @@ fn the_flags_lie_on_the_street_and_leave_the_houses() {
     );
     let small = lane.growth.mesh.indices.len() / 3 + mesh.indices.len() / 3;
     assert!(small < 6_000, "{small}");
+
+    // The basket stands on them.
+    let mut works = Works::new();
+    lane::basket(&mut works, &cell[1], &ground);
+    let over = |p: &[f32; 3]| p[1] - ground(vec2(p[0], p[2]));
+    let foot = works.wood.mesh.positions.iter().map(over);
+    let foot = foot.fold(f32::MAX, f32::min);
+    assert!((0.035..0.075).contains(&foot), "{foot}");
+}
+
+/// A mesh that fades is measured from its own zero by the shader, not from where it is
+/// seen. The cross, the room and the flags were gone from the lane for that reason: their
+/// zero is in the middle of the city.
+#[test]
+fn whoever_stands_in_the_lane_sees_all_of_it() {
+    let plan = plan::load();
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    let world = app.world_mut();
+    let assets = world.resource::<AssetServer>().clone();
+    let city = create_materials(&assets, &mut Assets::default(), &mut Assets::default());
+    spawn(
+        &mut world.commands(),
+        &mut Assets::default(),
+        &assets,
+        &mut Assets::default(),
+        &city,
+        &plan,
+        &mut CollisionWorld::default(),
+        &|_| 0.,
+        &|_| 0.,
+    );
+    world.flush();
+    let eye = Vec3::new(149.26, 1.55, -68.8);
+    let mut names = Vec::new();
+    let mut all = world.query::<(&Name, &Transform, Option<&VisibilityRange>)>();
+    for (name, place, fade) in all.iter(world) {
+        let far = place.translation.distance(eye);
+        assert!(
+            fade.is_none_or(|fade| far < fade.end_margin.start),
+            "{name} is gone at {far} m"
+        );
+        names.push(name.as_str().to_owned());
+    }
+    for part in ["ironwork", "cell", "flags", "leaves", "candle"] {
+        assert!(names.contains(&format!("Ilvane {part}")), "{part}");
+    }
 }
