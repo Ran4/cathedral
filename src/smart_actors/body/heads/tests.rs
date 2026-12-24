@@ -322,7 +322,7 @@ fn details_get_cheaper_and_change_without_flicker() {
     for portrait in 0..FACE_COUNT {
         let count = |detail| block(portrait, false, detail).indices().unwrap().len() / 3;
         let [near, mid, far] = [Detail::Near, Detail::Mid, Detail::Far].map(count);
-        // Half of the finest is hair: some two hundred locks, or a plait.
+        // Half of the finest is hair: some three hundred locks, or a plait.
         assert!(near < 8600 && mid < 1700 && far < 450, "{near} {mid} {far}");
     }
     let mut detail = Detail::Far;
