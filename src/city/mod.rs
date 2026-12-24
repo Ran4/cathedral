@@ -2344,8 +2344,9 @@ fn add_wall_face_with_holes(
         // How much rain runs down here. Its height over the street comes last, see `gator`.
         mesh.uvs_b.resize(first as usize, [0.0; 2]);
         let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let middle = (y0 + y1) * 0.5;
         mesh.uvs_b
-            .extend(corners.map(|(along, y)| [0.0, drips.at(along, y)]));
+            .extend(corners.map(|(along, y)| [0.0, drips.at(along, y, middle)]));
     };
 
     // Scanline over the distinct y-levels the openings introduce, and those between which

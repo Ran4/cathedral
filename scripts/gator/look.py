@@ -217,7 +217,8 @@ def look_to(eye, way, up=(0, 1, 0)):
 
 
 class Artist:
-    def __init__(self, tex, new, wet, hour, muck):
+    def __init__(self, tex, new, wet, hour, muck, night=False):
+        self.night = night
         self.device = wgpu.gpu.request_adapter_sync(power_preference="low-power", force_fallback_adapter=True).request_device_sync(
             required_features=["float32-filterable"] if False else [], required_limits={})
         self.tex, self.new, self.wet, self.hour, self.muck = tex, new, wet, hour, muck
@@ -278,11 +279,11 @@ class Artist:
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3)
         if self.new and name in kinds:
             tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.935, 0.920, 0.885), paving=(0.80, 0.77, 0.72), margin=(0.72, 0.69, 0.64), cut=(0.81, 0.77, 0.695))[name]
-            tint = wet(tone, 0.31)
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.14, self.muck))}},
+            tint = wet(tone, 0.155 if self.night else 0.31)
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.3, self.muck))}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
-            return self.ground, "fragment", (*linear(tint), 1), (0.97 + (0.34 - 0.97) * self.wet, 0.28 + (0.14 - 0.28) * self.wet, 0, 0), None, own
+            return self.ground, "fragment", (*linear(tint), 1), (0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet, 0, 0), None, own
         if name == "kerb":
             picture, tint, rough = old["limestone"]
             if self.new:
@@ -309,9 +310,10 @@ class Artist:
         view = np.concatenate([
             (project @ see).T.ravel(), (ortho @ cast).T.ravel(), [*eye, 1], [*sun, 0],
             # Lux of the sun through the air, as the camera takes them in.
-            [12.9 * low * v for v in (1.0, 0.945, 0.86)] + [0],
-            [0.75 * v for v in (1.121, 0.986, 0.762)] + [0], [0.55, 0, 0, 0],
-            [*linear((0.67, 0.75, 0.79)), 1.731 / 420]]).astype(np.float32)
+            [(0.02 if self.night else 12.9 * low) * v for v in (1.0, 0.945, 0.86)] + [0],
+            [0.58 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.75 * v for v in (1.121, 0.986, 0.762)] + [0],
+            [0.004 if self.night else 0.55, 0, 0, 0],
+            [*linear((0.23, 0.29, 0.38) if self.night else (0.67, 0.75, 0.79)), 1.731 / 420]]).astype(np.float32)
         d.queue.write_buffer(self.frame, 0, view.tobytes())
         layout = [{"array_stride": 56, "attributes": [{"format": f"float32x{n}", "offset": o * 4, "shader_location": k}
                                                        for k, (n, o) in enumerate(((3, 0), (3, 3), (2, 6), (2, 8), (4, 10)))]}]
@@ -332,7 +334,7 @@ class Artist:
                 go.set_vertex_buffer(0, buffer)
                 go.draw(count)
         go.end()
-        go = code.begin_render_pass(color_attachments=[{"view": colour.create_view(), "clear_value": (0.40, 0.56, 0.72, 1), "load_op": "clear", "store_op": "store"}],
+        go = code.begin_render_pass(color_attachments=[{"view": colour.create_view(), "clear_value": (0.01, 0.014, 0.022, 1) if self.night else (0.40, 0.56, 0.72, 1), "load_op": "clear", "store_op": "store"}],
                                     depth_stencil_attachment={"view": depth.create_view(), "depth_clear_value": 0.0, "depth_load_op": "clear", "depth_store_op": "discard"})
         for name, buffer, count in batches:
             module, entry, tint, rough, picture, own = self.surface(name)
@@ -363,15 +365,16 @@ def main():
     p.add_argument("--old", action="store_true")
     p.add_argument("--wet", type=float, default=0.0)
     p.add_argument("--hour", type=float, default=12.0)
+    p.add_argument("--night", action="store_true", help="in the light that the game has by night, without lamps")
     p.add_argument("--muck", type=float, default=1.0)
     p.add_argument("--size", default="1280x720")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck)
+    artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night)
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
         town = Town((x, z), 170, not a.old)
-        path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}.png"
+        path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}.png"
         artist.draw(town, (x, high[0] if high else 1.65, z), yaw, pitch, tuple(map(int, a.size.split("x"))), path)
         print(path, {k: len(m.rows) // 3 for k, m in town.m.items()}, flush=True)
 

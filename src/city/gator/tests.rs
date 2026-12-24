@@ -104,11 +104,12 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
     let wanted = 36.0 * (6.0 - 0.65) - holes;
     assert!((area(&wall) - wanted).abs() < 0.01, "{} {wanted}", area(&wall));
 
+    // The pieces that meet at a place can say different things. The wettest counts.
     let run = |x: f32, y: f32| {
-        let mut here = wall.positions.iter().zip(&wall.uvs_b).filter(|(p, _)| {
+        let here = wall.positions.iter().zip(&wall.uvs_b).filter(|(p, _)| {
             p[2].abs() < 1e-4 && (p[0] - x).abs() < 1e-3 && (p[1] - y).abs() < 1e-3
         });
-        here.next().map(|(_, wet)| wet[1])
+        here.map(|(_, wet)| wet[1]).reduce(f32::max)
     };
     let sill = 4.0 - 0.7;
     for x in [2.5, 3.5, 6.5, 7.5] {
@@ -119,6 +120,13 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
     for x in [2.5 - BESIDE_M, 3.5 + BESIDE_M] {
         assert!(run(x, sill).is_some_and(|wet| wet < 0.01), "{x}");
     }
+    // Beside a window the wall is dry right to the sill.
+    let above = wall.indices.chunks_exact(3).filter(|t| {
+        let heights = [t[0], t[1], t[2]].map(|i| wall.positions[i as usize][1]);
+        heights.iter().sum::<f32>() / 3.0 > sill
+    });
+    let mut above = above.flatten().map(|&i| wall.uvs_b[i as usize][1]);
+    assert!(above.all(|wet| wet == 0.0));
     // Nothing drips from a door, and nothing on a wall without windows.
     let elsewhere = wall.positions.iter().zip(&wall.uvs_b).filter(|(p, _)| p[2] > 0.1);
     assert!(elsewhere.map(|(_, wet)| wet[1]).all(|wet| wet == 0.0));

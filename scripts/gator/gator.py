@@ -2,8 +2,8 @@
 
 # What a plastered wall gives back, in linear light, and how many of ten houses have it.
 WASHES = [
-    ((0.330, 0.285, 0.215), 5),     # old white lime
-    ((0.265, 0.210, 0.135), 6),     # cream, yellowed
+    ((0.285, 0.248, 0.190), 5),     # old white lime
+    ((0.245, 0.198, 0.132), 6),     # cream, yellowed
     ((0.235, 0.160, 0.078), 4),     # ochre
     ((0.170, 0.112, 0.056), 4),     # dark ochre
     ((0.205, 0.188, 0.155), 4),     # grey lime
@@ -50,7 +50,7 @@ def look(house):
     light = 0.86 + 0.28 * share(h, 2)
     wash = pick(WASHES, share(h, 1))
     oak = pick(OAKS, share(h, 3))
-    stone, warm = 0.74 + 0.30 * share(h, 5), 0.94 + 0.12 * share(h, 6)
+    stone, warm = 0.80 + 0.32 * share(h, 5), 0.94 + 0.12 * share(h, 6)
     roof, dim = pick(ROOFS, share(h, 7)), 0.85 + 0.35 * share(h, 8)
     age = 0.12 + 0.72 * share(h, 4) + (0.14 if house["use"] in ("storage", "workshop", "industrial") else 0)
     return dict(
@@ -98,10 +98,10 @@ def plain_pieces(long, low, high, cuts):
 def wall_pieces(long, low, high, cuts, last):
     sills = [c for c in cuts if c[4] == "window" and c[2] > low + 0.05]
 
-    def run(x, y):
+    def run(x, y, middle):
         wet = 0.75 * min(1, max(0, 1 - (high - y) / EAVES_RUN)) if last else 0.0
         for x0, x1, sill, _, _ in sills:
-            if y < sill + 0.01:
+            if middle < sill:
                 side = min(1, max(0, 1 - max(x0 - x, x - x1) / BESIDE))
                 wet = max(wet, 0.95 * side * max(0, 1 - (sill - y) / SILL_RUN))
         return wet
@@ -118,5 +118,5 @@ def wall_pieces(long, low, high, cuts, last):
         for x0, x1 in zip(marks, marks[1:]):
             if x1 - x0 < 0.005 or any(c[0] - 1e-4 <= x0 and x1 <= c[1] + 1e-4 for c in here):
                 continue
-            out.append(((x0, x1, a, b), (run(x0, a), run(x1, a), run(x1, b), run(x0, b))))
+            out.append(((x0, x1, a, b), tuple(run(x, y, middle) for x, y in ((x0, a), (x1, a), (x1, b), (x0, b)))))
     return out

@@ -42,8 +42,8 @@ type Choice = (Colour, f32);
 
 /// What a washed wall gives back of the light.
 const WASHES: [Choice; 9] = [
-    ([0.330, 0.285, 0.215], 5.0), // old white lime
-    ([0.265, 0.210, 0.135], 6.0), // cream, yellowed
+    ([0.285, 0.248, 0.190], 5.0), // old white lime
+    ([0.245, 0.198, 0.132], 6.0), // cream, yellowed
     ([0.235, 0.160, 0.078], 4.0), // ochre
     ([0.170, 0.112, 0.056], 4.0), // dark ochre
     ([0.205, 0.188, 0.155], 4.0), // grey lime
@@ -127,7 +127,7 @@ impl Look {
         let wash = pick(&WASHES, of(1));
         let oak = pick(&OAKS, of(3));
         let old = 0.85 + 0.30 * of(9);
-        let (stone, warm) = (0.74 + 0.30 * of(5), 0.94 + 0.12 * of(6));
+        let (stone, warm) = (0.80 + 0.32 * of(5), 0.94 + 0.12 * of(6));
         let roof = pick(&ROOFS, of(7));
         let dim = 0.85 + 0.35 * of(8);
         let working = matches!(
@@ -201,10 +201,11 @@ impl Drips {
         marks
     }
 
-    /// How much runs down at a place, from 0 to 1.
-    pub fn at(&self, along: f32, y: f32) -> f32 {
+    /// How much runs down at a corner of a piece of the wall, from 0 to 1. The middle of the
+    /// piece says which side of a sill it is on: beside a window it is dry right to the sill.
+    pub fn at(&self, along: f32, y: f32, middle: f32) -> f32 {
         let run = |&[from, to, sill]: &[f32; 3]| {
-            if y > sill + 0.01 {
+            if middle > sill {
                 return 0.0;
             }
             let beside = (from - along).max(along - to).max(0.0);

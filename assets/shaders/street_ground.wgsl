@@ -47,7 +47,7 @@ const SLABS = 7.8;
 const CUT_X = -213.5;
 
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
-const STRAW = vec3<f32>(0.36, 0.25, 0.105);
+const STRAW = vec3<f32>(0.255, 0.190, 0.100);
 
 struct Laid {
     colour: vec3<f32>,
@@ -117,18 +117,18 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // wheels keep the middle of the street clean.
     let foot = 1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall);
     var gutter = exp(-pow((side - 0.12) / 0.26, 2.0));
-    var filth = 0.10 + 0.62 * foot + 0.75 * gutter + 1.1 * (broad - 0.5) + 0.8 * (middle - 0.5) + 0.35 * (fine - 0.5);
+    var filth = 0.02 + 0.52 * foot + 0.60 * gutter + 0.85 * (broad - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5);
     if kind == CUT {
         gutter = 0.0;
         // Mud lies in long tongues between the tracks of the carts.
         let tongue = clouds(vec2(p.x / 9.0, p.y / 71.0), 1);
         let across = abs(p.x - CUT_X);
         let track = exp(-pow((across - 1.05) / 0.30, 2.0)) + exp(-pow((across - 2.75) / 0.34, 2.0));
-        filth = 0.30 + 1.5 * (tongue - 0.5) + 0.9 * (middle - 0.5) + 0.4 * (fine - 0.5) - 0.22 * track
+        filth = 0.24 + 1.3 * (tongue - 0.5) + 0.9 * (middle - 0.5) + 0.4 * (fine - 0.5) - 0.22 * track
             + 0.35 * smoothstep(3.6, 4.8, across);
     } else if kind == FLAGS {
         gutter = 0.0;
-        filth -= 0.06;
+        filth -= 0.04;
     }
     filth = clamp(filth * muck, 0.0, 0.92);
     let mud = smoothstep(-0.16, 0.20, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
@@ -140,13 +140,13 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
         let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
         // Mud is the same earth, trodden wet and dark.
-        out.colour = mix(laid.rgb * (0.80 + 0.40 * middle), earth * vec3(0.66, 0.62, 0.58) * (0.72 + 0.56 * fine), mud);
+        out.colour = mix(laid.rgb * (0.80 + 0.40 * middle), earth * vec3(0.60, 0.585, 0.575) * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
         let straw = textureSampleGrad(relief, relief_sampler, turned * at + 0.31, 2, turned * dx, turned * dy).a;
-        let littered = max(mud, 0.7 * covered) * smoothstep(0.42, 0.72, middle + 0.25 * foot) * straw;
+        let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot) * straw;
         out.colour = mix(out.colour, STRAW, 0.75 * littered);
     }
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud);

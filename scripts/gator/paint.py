@@ -180,14 +180,14 @@ def soil():
     s = Sheet(4303)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.5, 0.55, 0.2)
     height = 0.010 * s.drift(1.2, 0.05, 0.9) + 0.009 * s.drift(0.28, 0.02, 1.0) + 0.003 * s.drift(0.05, 0.006, 1.2) + 0.010
-    rgb = np.array([93, 77, 59], F) * (1 + 0.24 * s.drift(1.5, 0.02, 0.9) + 0.20 * grain + 0.10 * s.drift(0.3, 0.02, 1.0))[..., None]
+    rgb = np.array([90, 78, 63], F) * (1 + 0.24 * s.drift(1.5, 0.02, 0.9) + 0.20 * grain + 0.10 * s.drift(0.3, 0.02, 1.0))[..., None]
     # Pebbles pressed into it.
     small = s.noise(0.034) * 0.75 + s.noise(0.021) * 0.35 + 0.35 * s.noise(0.6)
     stone = step(small, 0.62, 0.74)
     rgb = mix(rgb, np.array([116, 105, 90], F) * (1 + 0.25 * s.noise(0.1))[..., None], 0.75 * stone)
     height += 0.006 * stone
     straw = straws(s, 9000, (0.03, 0.16), 0.10 + 0.9 * step(s.clouds(1.2, 0.4, 0.15), 0.0, 0.5))
-    rgb = mix(rgb, np.array([168, 141, 92], F), 0.62 * straw)
+    rgb = mix(rgb, np.array([146, 126, 90], F), 0.55 * straw)
     height += 0.003 * straw
     return rgb, height
 
