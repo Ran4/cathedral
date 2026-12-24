@@ -125,7 +125,8 @@ def ashlar(n=2048, span=5.4, seed=29064, largest=False):
     grain = 0.45 * noise(128) + 0.35 * noise(400) + 0.35 * noise(1024)
     deep = np.clip(hollow(high, span, 0.02) / 0.008, -0.6, 1.4)
     shade = 1 + 0.13 * cloud + 0.10 * grain + 0.06 * bed - 0.24 * deep - 0.05 * worn - 0.20 * crumble + 0.10 * noise(60) * noise(14)
-    shade += 0.10 * np.clip(1 - np.abs(up - 0.022) / 0.014, 0, 1) * (1 - open_)  # light on the upper edge
+    shade += 0.20 * np.clip(1 - np.abs(up - 0.018) / 0.016, 0, 1) * (1 - open_) * (0.6 + 0.4 * noise(30))  # worn pale on the upper edge
+    shade -= 0.12 * np.clip(noise(110, 5) * 0.6 + noise(46, 3) * 0.6 - 0.1, 0, 1)  # rain runs down it
     rgb *= shade[..., None]
     lime = np.array([134, 124, 104], f32) * (1 + 0.10 * grain)[..., None]
     rgb = rgb * (1 - open_[..., None]) + lime * (1.02 - 0.75 * np.clip(lost * 1.7, 0, 1) - 0.14 * grain)[..., None] * open_[..., None]

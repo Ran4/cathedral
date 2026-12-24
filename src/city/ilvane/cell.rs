@@ -12,11 +12,11 @@ use bevy::{math::vec2, prelude::*};
 
 /// The wall is 19 m long. A low piece with a timbered storey on it, the wing, and a shed.
 pub(super) const LOW: Span = [0., 3.];
-pub(super) const WING: Span = [3., 12.3];
-pub(super) const SHED: Span = [12.3, 19.];
-pub(super) const MIDDLE: f32 = 7.65;
+pub(super) const WING: Span = [3., 11.75];
+pub(super) const SHED: Span = [11.75, 19.];
+pub(super) const MIDDLE: f32 = 7.375;
 pub(super) const EAVES: f32 = 8.6;
-pub(super) const RIDGE: f32 = 13.6;
+pub(super) const RIDGE: f32 = 13.4;
 /// How far the wing goes back, into the wall of the nave.
 pub(super) const WING_BACK: f32 = -15.2;
 /// The timbered storey stands on the low wall and leans out over it.
@@ -33,9 +33,9 @@ const WING_D: f32 = -0.02;
 /// The arch of the wing, and how deep its mouldings go.
 const GREAT: Arch = Arch {
     u: MIDDLE,
-    half: 3.4,
+    half: 3.1,
     spring: 5.,
-    rise: 4.7,
+    rise: 4.5,
 };
 const GREAT_D: f32 = -0.44;
 const GREAT_ORDERS: usize = 3;
@@ -56,7 +56,7 @@ const WICKET: Arch = Arch {
 };
 const WICKET_D: f32 = -0.86;
 /// The last wall: the ashlar with the squint, from the doorway to the corner.
-const LAST: Span = [8.15, 12.3];
+const LAST: Span = [8.15, 11.75];
 const LAST_TOP: f32 = 5.75;
 const LOFT: [Span; 2] = [[8.62, 9.36], [4.05, 5.35]];
 
@@ -66,7 +66,7 @@ pub(super) const SQUINT: [Span; 2] = [[9.95, 10.69], [1.40, 1.74]];
 const GRILLE_D: f32 = -0.17;
 const THROAT: [Span; 2] = [[10.05, 10.59], [1.43, 1.715]];
 /// The room behind, seen only through the squint. The anchoress stands 3.5 m in.
-pub(super) const ROOM: [Span; 3] = [[8.3, 12.], [-0.1, 2.5], [-4.4, -0.62]];
+pub(super) const ROOM: [Span; 3] = [[8.3, 11.7], [-0.1, 2.5], [-4.4, -0.62]];
 /// The candle in it: along the wall, up and in.
 pub(super) const CANDLE: [f32; 3] = [10.12, 1.62, -2.45];
 /// The one flue of the place, on the ridge of the shed.
@@ -98,6 +98,7 @@ pub(super) fn build(b: &mut Works, walls: &[Wall]) {
     storey(b, w, &west);
     ends(b, &east, &west);
     roofs(b, w);
+    age(b, w, &east, &west);
     super::lane::basket(b, w);
 }
 
@@ -308,21 +309,15 @@ fn last_wall(b: &mut Works, w: &Wall) {
     m.shift = Vec2::ZERO;
     cheek(m, w, LAST[0], [SOIL, LAST_TOP], [GREAT_D, 0.], -1.);
     torn(m, w, LAST, LAST_TOP, [GREAT_D, 0.01], 31);
-    // The corner towards the shed, in long and short stones.
+    // The corner towards the shed, in stones no larger than the others and worn round.
     let mut y = SOIL;
     let mut i = 0;
-    while y < LAST_TOP - 0.2 {
-        let high = 0.40 + 0.08 * chance(77, i);
-        let long = if i % 2 == 0 { 0.66 } else { 0.40 };
-        let out = 0.016 + 0.012 * chance(78, i);
-        stone(
-            m,
-            w,
-            [LAST[1] - long, LAST[1] + 0.02],
-            [y + 0.005, y + high - 0.005],
-            [SHED_D, out],
-            80 + i,
-        );
+    while y < LAST_TOP - 0.1 {
+        let high = 0.235 + 0.035 * chance(77, i);
+        let long = if i % 2 == 0 { 0.43 } else { 0.25 } + 0.05 * chance(79, i);
+        let out = 0.006 + 0.005 * chance(78, i);
+        let u = [LAST[1] - long, LAST[1] + 0.012];
+        stone(m, w, u, [y, y + high], [SHED_D, out], 80 + i);
         y += high;
         i += 1;
     }
@@ -681,7 +676,7 @@ fn low_wall(b: &mut Works, w: &Wall) {
 /// The low shed on the other side of the corner, of field stones, and what props it.
 fn shed(b: &mut Works, w: &Wall) {
     const HATCH: Arch = Arch {
-        u: 16.35,
+        u: 16.1,
         half: 0.85,
         spring: 1.55,
         rise: 1.05,
@@ -728,29 +723,19 @@ fn shed(b: &mut Works, w: &Wall) {
     }
     // The end of the last wall, and a buttress built against it.
     cheek(m, w, SHED[0], [SOIL, EAVES], [SHED_D - 0.1, WING_D], 1.);
-    let mut y = SOIL;
-    let mut i = 0;
-    while y < 3. {
-        let high = 0.42 + 0.07 * chance(90, i);
-        let long = 0.62 + 0.16 * chance(91, i);
-        stone(
-            m,
-            w,
-            [12.32, 12.32 + long],
-            [y + 0.006, y + high - 0.006],
-            [SHED_D - 0.05, -0.10 + 0.02 * chance(92, i)],
-            90 + i,
-        );
-        y += high;
-        i += 1;
-    }
-    slope(m, w, [12.3, 13.1], [y, y + 0.5], [SHED_D, -0.06], SHED_D);
+    m.brush([0.94, 0.93, 0.90]);
+    m.shift = vec2(0.27, 0.61);
+    let u = [SHED[0], SHED[0] + 0.78];
+    panel(m, w, u, [SOIL, 3.], -0.1, 0.5);
+    cheek(m, w, u[1], [SOIL, 3.], [SHED_D, -0.1], 1.);
+    slope(m, w, u, [3., 3.5], [SHED_D, -0.05], SHED_D);
+    m.shift = Vec2::ZERO;
     // Boulders at the foot of the corner.
     m.brush([0.72, 0.72, 0.70]);
     for (i, [u, wide, high, out]) in [
-        [12.02, 0.5, 0.36, 0.16],
-        [12.5, 0.56, 0.5, 0.08],
-        [13., 0.4, 0.3, 0.02],
+        [11.52, 0.42, 0.33, 0.13],
+        [11.95, 0.5, 0.46, 0.06],
+        [12.45, 0.4, 0.3, 0.02],
     ]
     .into_iter()
     .enumerate()
@@ -775,71 +760,55 @@ fn shed(b: &mut Works, w: &Wall) {
 /// the eaves for longer than anybody remembers.
 fn shores(b: &mut Works, w: &Wall) {
     let m = &mut b.wood;
+    // From the corner.
+    let at = |u: f32, y: f32, d: f32| w.at(SHED[0] + u, y, d);
     m.brush(WEATHERED);
-    let at = |u: f32, y: f32, d: f32| w.at(u, y, d);
-    beam(
-        m,
-        [at(12.58, 1.18, 0.10), at(15.8, 2.95, 0.02)],
-        [0.115, 0.10],
-        w.out,
+    let mut lay = |ends: [Vec3; 2], half: Span, face: Vec3, seed: usize| {
+        beam(m, ends, half, face, seed);
+    };
+    let out = w.out;
+    lay(
+        [at(-0.36, 1.24, 0.12), at(3.35, 3.1, 0.05)],
+        [0.14, 0.09],
+        out,
         1,
     );
-    beam(
-        m,
-        [at(13.02, -0.4, 0.09), at(13.0, 1.30, 0.09)],
-        [0.10, 0.095],
-        w.out,
+    lay(
+        [at(0.0, -0.4, 0.11), at(-0.03, 1.22, 0.11)],
+        [0.115, 0.095],
+        out,
         2,
     );
-    beam(
-        m,
-        [at(12.82, 1.33, 0.09), at(13.22, 1.33, 0.09)],
-        [0.09, 0.05],
+    lay(
+        [at(-0.22, 1.25, 0.11), at(0.2, 1.27, 0.11)],
+        [0.10, 0.045],
         w.up,
         3,
     );
-    m.brush([1.3, 1.35, 1.45]);
-    for (i, u) in [13.9, 15.35, 17.6].into_iter().enumerate() {
+    for (i, u) in [1.5, 3.1, 5.6].into_iter().enumerate() {
         let lean = 0.05 * chance(12, i);
-        beam(
-            m,
-            [at(u, -0.4, -0.12), at(u + lean, SHED_EAVES - 0.25, -0.18)],
-            [0.09, 0.085],
-            w.out,
-            10 + i,
-        );
+        let ends = [at(u, -0.4, -0.12), at(u + lean, SHED_EAVES - 0.25, -0.18)];
+        lay(ends, [0.09, 0.085], out, 10 + i);
     }
-    beam(
-        m,
-        [
-            at(12.4, SHED_EAVES - 0.16, -0.18),
-            at(18.9, SHED_EAVES - 0.2, -0.18),
-        ],
-        [0.10, 0.09],
-        w.out,
-        14,
-    );
-    beam(
-        m,
-        [at(13.2, 2.95, -0.05), at(16.1, 2.86, -0.04)],
+    let plate = [
+        at(0.1, SHED_EAVES - 0.16, -0.18),
+        at(7.15, SHED_EAVES - 0.2, -0.18),
+    ];
+    lay(plate, [0.10, 0.09], out, 14);
+    lay(
+        [at(0.8, 2.95, -0.05), at(3.9, 2.86, -0.04)],
         [0.075, 0.05],
-        w.out,
+        out,
         15,
     );
-    beam(
-        m,
-        [at(18.75, -0.3, 0.06), at(17.62, 2.9, -0.06)],
+    lay(
+        [at(7., -0.3, 0.06), at(5.6, 2.9, -0.06)],
         [0.10, 0.08],
-        w.out,
+        out,
         16,
     );
-    beam(
-        m,
-        [at(14.6, SHED_EAVES - 0.3, -0.16), at(13.92, 3.1, -0.14)],
-        [0.06, 0.05],
-        w.out,
-        17,
-    );
+    let strut = [at(2.25, SHED_EAVES - 0.3, -0.16), at(1.55, 3.1, -0.14)];
+    lay(strut, [0.06, 0.05], out, 17);
 }
 
 /// A timbered storey over the low wall: posts, rails and lime, on brackets over the lane.
@@ -1140,7 +1109,7 @@ fn roofs(b: &mut Works, w: &Wall) {
     let m = &mut b.wood;
     m.brush([1.6, 1.7, 1.8]);
     let up = (w.at(0., SHED_RIDGE, ridge) - w.at(0., SHED_EAVES, -0.02)).normalize();
-    for (i, [u, t]) in [[13.2, 0.12], [16.1, 0.42]].into_iter().enumerate() {
+    for (i, [u, t]) in [[12.8, 0.12], [15.9, 0.42]].into_iter().enumerate() {
         let foot = w
             .at(u, SHED_EAVES, -0.02)
             .lerp(w.at(u, SHED_RIDGE, ridge), t);
@@ -1192,7 +1161,7 @@ fn roofs(b: &mut Works, w: &Wall) {
     // Coping up the gable, and the stones it started from.
     m.brush([0.97, 0.97, 0.95]);
     for side in [-1., 1.] {
-        let foot = vec2(MIDDLE + side * 4.8, EAVES - 0.2);
+        let foot = vec2(MIDDLE + side * 4.52, EAVES - 0.2);
         let tip = vec2(MIDDLE + side * 0.02, RIDGE + 0.02);
         let n = 10;
         for i in 0..n {
@@ -1216,7 +1185,7 @@ fn roofs(b: &mut Works, w: &Wall) {
         stone(
             m,
             w,
-            beside(MIDDLE, side, [4.5, 4.95]),
+            beside(MIDDLE, side, [4.22, 4.67]),
             [EAVES - 0.55, EAVES - 0.05],
             [-0.42, 0.09],
             7,
@@ -1230,4 +1199,29 @@ fn roofs(b: &mut Works, w: &Wall) {
         [-0.36, 0.05],
         2,
     );
+}
+
+/// What four hundred years have done to the wall: cracks, and black under every ledge.
+fn age(b: &mut Works, w: &Wall, east: &Wall, west: &Wall) {
+    let m = &mut b.rubble;
+    m.shift = Vec2::ZERO;
+    crack(m, w, vec2(11.2, LAST_TOP), 3.3, 0.003, -1., 61);
+    crack(m, w, vec2(9.05, LOFT[1][0] - 0.13), 2.3, 0.003, -1., 64);
+    crack(m, w, vec2(6.4, 9.6), 6.6, GREAT_D + 0.004, 1., 67);
+    putlogs(m, w, &[[8.5, 3.05], [11.3, 2.95], [9.75, 4.75]], 0.004);
+    let m = &mut b.soot;
+    m.brush([1., 1., 1.]);
+    for (u, y, d) in [
+        ([8.45, 9.6], [2.1, LOFT[1][0] - 0.1], 0.),
+        ([10.3, 11.7], [2.7, LAST_TOP], 0.),
+        ([9.7, 10.95], [-0.1, SHELF[1][0]], 0.),
+        ([0.1, 2.9], [2.9, STOREY[0]], WING_D + 0.02),
+        ([12.6, 15.1], [0.4, SHED_EAVES], SHED_D),
+        ([15.6, 18.9], [1.2, SHED_EAVES], SHED_D),
+    ] {
+        stain(m, w, u, y, d);
+    }
+    stain(m, east, [0.3, 3.2], [0.3, 4.6], WING_D);
+    stain(m, west, [2.2, 4.3], [1., STOREY[0]], WING_D);
+    stain(m, west, [5.8, 7.9], [1.6, STOREY[0]], WING_D);
 }

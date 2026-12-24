@@ -242,8 +242,8 @@ fn card(m: &mut Carving, corners: [Vec3; 4], normal: Vec3, corner: Vec2, size: V
 fn leaves(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) -> f32) {
     m.brush([1., 1., 1.]);
     let runs: [(&Wall, Span, f32, f32); 6] = [
-        (&cell[1], [0., 12.3], 0., 0.95),
-        (&cell[1], [12.3, 19.], -0.4, 1.35),
+        (&cell[1], [0., 11.75], 0., 0.95),
+        (&cell[1], [11.75, 19.], -0.4, 1.35),
         (&cell[2], [2., 8.], 0., 1.1),
         (&cell[0], [0., 6.], 0., 0.9),
         (&chapel[1], [0., 16.5], -0.42, 1.2),
@@ -288,8 +288,8 @@ fn weeds(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) 
         }
     };
     let low = [
-        (&cell[1], 13.25, -0.2, 0.62),
-        (&cell[1], 14.5, -0.28, 0.48),
+        (&cell[1], 12.75, -0.2, 0.62),
+        (&cell[1], 14.1, -0.28, 0.48),
         (&cell[1], 17.3, -0.22, 0.72),
         (&cell[1], 18.7, -0.2, 0.55),
         (&cell[1], 2.62, 0.1, 0.4),
@@ -398,8 +398,8 @@ pub(super) const LOW_SOLIDS: [[Span; 3]; 6] = [
     ],
     [[9.80, 10.16], [SOIL, 0.48], [-0.1, 0.36]],
     [[2.62, 3.46], [SOIL, 2.25], [-0.1, 0.24]],
-    [[11.74, 15.9], [SOIL, 3.1], [-0.1, 0.21]],
-    [[17.5, 18.9], [SOIL, 3.], [-0.1, 0.15]],
+    [[11.2, 15.2], [SOIL, 3.15], [-0.1, 0.23]],
+    [[17.2, 18.95], [SOIL, 3.], [-0.1, 0.15]],
 ];
 /// The same on the short wall to the east.
 pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.4, 5.7], [SOIL, 3.5], [-0.1, 0.21]]];

@@ -41,6 +41,8 @@ const WINDOW: Arch = Arch {
     rise: 3.1,
 };
 const WINDOW_SILL: f32 = 7.9;
+/// A moulding ran across the ends of the nave at this height.
+const STRING_Y: f32 = 5.6;
 
 /// The walls as they are seen from outside: east, north, west, south.
 pub(super) fn build(b: &mut Works, walls: &[Wall]) {
@@ -56,6 +58,7 @@ pub(super) fn build(b: &mut Works, walls: &[Wall]) {
         &[0.65, 6.2, 11.7, 17.2, 22.7, 28.2, 33.7, 39.2, 44.7, 50.35],
     );
     roofs(b, &west);
+    age(b, walls);
 }
 
 /// The outline of the nave with its parapets, over the slopes of the aisles.
@@ -596,5 +599,97 @@ fn roofs(b: &mut Works, west: &Wall) {
                 ],
             );
         }
+    }
+}
+
+/// The chapel was shut because it might fall, and nobody has touched it since.
+fn age(b: &mut Works, walls: &[Wall]) {
+    let west = &walls[2];
+    let m = &mut b.rubble;
+    m.shift = Vec2::ZERO;
+    let d = FIELD + 0.004;
+    crack(m, west, vec2(21.2, 13.4), 6.9, d, 1., 5);
+    crack(m, west, vec2(12.1, 8.6), 3.2, d, -1., 9);
+    crack(m, west, vec2(28.4, 7.6), 4.9, d, 1., 14);
+    crack(m, &walls[0], vec2(12.4, 13.), 4.1, d, -1., 21);
+    crack(m, &walls[1], vec2(8.9, 6.6), 1.4, d, -1., 25);
+    crack(m, &walls[3], vec2(30.4, 6.6), 0.9, d, 1., 29);
+    // What is left of a string course. The rest of it lies under the leaves.
+    for w in [west, &walls[0]] {
+        let m = &mut b.ashlar;
+        m.brush([0.9, 0.89, 0.86]);
+        for u in [[9.3, 10.8], [11.1, 12.], [20.8, 22.9], [23.1, 24.7]] {
+            moulding(
+                m,
+                w,
+                u,
+                [STRING_Y - 0.02, STRING_Y + 0.16],
+                FIELD,
+                0.13,
+                STRING,
+            );
+        }
+    }
+    let m = &mut b.rubble;
+    let holes = [
+        [11.2, 5.1],
+        [13., 7.3],
+        [21.7, 5.],
+        [23.4, 7.2],
+        [10.6, 9.2],
+        [23.6, 10.4],
+        [13.4, 10.9],
+        [3., 6.4],
+        [31., 6.3],
+    ];
+    putlogs(m, west, &holes, d);
+    putlogs(m, &walls[0], &holes[..6], d);
+    for (at, lean) in [(vec2(22.3, 8.6), 0.6), (vec2(11.5, 6.4), 0.9)] {
+        tie(&mut b.iron, west, at, FIELD, lean);
+    }
+    let m = &mut b.soot;
+    m.brush([1., 1., 1.]);
+    // Under the great window, under the slopes of the gable, and beside the door.
+    for (u, y) in [
+        ([14.4, 19.6], [5.2, WINDOW_SILL - 0.16]),
+        ([9.4, 11.9], [1.6, STRING_Y]),
+        ([20.9, 24.6], [0.9, STRING_Y]),
+        ([1.4, 4.2], [3.4, 7.]),
+        ([29.4, 32.6], [3.2, 7.]),
+        ([3.6, 6.8], [-0.2, 2.1]),
+        ([27.2, 30.2], [-0.2, 2.1]),
+    ] {
+        stain(m, west, u, y, FIELD);
+        stain(m, &walls[0], u, y, FIELD);
+    }
+    // The barring wall is black from the top down.
+    stain(m, west, BARRED[0], [0.4, BARRED[1][1]], -0.01);
+    for (side, u) in [
+        (1, 0.65),
+        (1, 5.7),
+        (1, 10.81),
+        (1, 36.4),
+        (1, 41.1),
+        (1, 45.8),
+    ] {
+        stain(
+            m,
+            &walls[side],
+            [u + 0.8, u + 4.1],
+            [2.6, LOW_EAVES - 0.35],
+            FIELD,
+        );
+        stain(m, &walls[side], [u + 1.3, u + 3.9], [-0.3, 2.1], FIELD);
+    }
+    for i in 0..9 {
+        let u = 0.65 + 5.52 * i as f32;
+        stain(
+            m,
+            &walls[3],
+            [u + 0.8, u + 4.6],
+            [2.6, LOW_EAVES - 0.35],
+            FIELD,
+        );
+        stain(m, &walls[3], [u + 1.5, u + 4.2], [-0.3, 2.1], FIELD);
     }
 }

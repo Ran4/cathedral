@@ -37,7 +37,7 @@ pub(super) const ARCH: [f32; 3] = [1.16, 1.18, 1.2];
 pub(super) const FILL: [f32; 3] = [0.98, 0.98, 0.97];
 pub(super) const ROUGH: [f32; 3] = [0.80, 0.79, 0.78];
 /// Oak that has stood out in the rain.
-pub(super) const WEATHERED: [f32; 3] = [2.1, 2.4, 2.8];
+pub(super) const WEATHERED: [f32; 3] = [2.3, 2.9, 3.7];
 pub(super) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
 
 /// Everything under the chisel, one batch to a material.
@@ -50,6 +50,8 @@ pub(super) struct Works {
     pub(super) iron: Carving,
     /// The inside of the cell, which has a material of its own.
     pub(super) room: Carving,
+    /// Dark runs, laid a hair before the stone.
+    pub(super) soot: Carving,
 }
 
 impl Works {
@@ -62,10 +64,11 @@ impl Works {
             slate: Carving::new(SLATE_M),
             iron: Carving::new(1.),
             room: Carving::new(RUBBLE_M),
+            soot: Carving::new(1.),
         }
     }
 
-    pub(super) fn batches(&mut self) -> [&mut Carving; 7] {
+    pub(super) fn batches(&mut self) -> [&mut Carving; 8] {
         [
             &mut self.ashlar,
             &mut self.rubble,
@@ -74,6 +77,7 @@ impl Works {
             &mut self.slate,
             &mut self.iron,
             &mut self.room,
+            &mut self.soot,
         ]
     }
 }
@@ -234,6 +238,9 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
         }
         let out = w.along * out.x + w.up * out.y;
         let edge = d[1] - WORN;
+        // Worn pale where the weather and shoulders reach it.
+        let brush = m.mesh.brush;
+        m.mesh.brush = brush.map(|c| c * 1.24);
         m.face(
             [
                 w.at(face[i].x, face[i].y, d[1]),
@@ -244,6 +251,7 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
             w.out + out,
             [picture(face[i]), picture(face[j]), picture(b), picture(a)],
         );
+        m.mesh.brush = brush;
         let back = (edge - d[0]).min(0.3);
         let inward = vec2(0., back * 0.5);
         m.face(
@@ -493,6 +501,86 @@ pub(super) fn mended(
             out,
             seed + 3,
         );
+    }
+}
+
+/// A crack that runs down through the joints from `from` to the height `to`, and leans to
+/// one side (`way` -1 or 1). It is a line of black laid on the stone.
+pub(super) fn crack(m: &mut Carving, w: &Wall, from: Vec2, to: f32, d: f32, way: f32, seed: usize) {
+    let before = m.mesh.brush;
+    m.brush([0.05, 0.048, 0.045]);
+    let mut at = from;
+    let mut i = 0;
+    let long = from.y - to;
+    while at.y > to {
+        // Widest in the middle of its way.
+        let share = ((from.y - at.y) / long).clamp(0., 1.);
+        let half = 0.004 + 0.016 * (4. * share * (1. - share)) + 0.003 * chance(seed, i);
+        let down = 0.21 + 0.06 * chance(seed + 1, i);
+        let aside = (0.13 + 0.17 * chance(seed + 2, i)) * way;
+        let turn = vec2(at.x + 0.02 * chance(seed + 3, i), at.y - down);
+        let next = vec2(turn.x + aside, turn.y + 0.012 * chance(seed + 4, i));
+        let bed = half * 0.7;
+        m.flat(
+            w,
+            [
+                vec2(at.x - half, at.y + bed),
+                vec2(at.x + half, at.y + bed),
+                vec2(turn.x + half, turn.y - bed),
+                vec2(turn.x - half, turn.y - bed),
+            ],
+            d,
+        );
+        m.flat(
+            w,
+            [
+                vec2(turn.x, turn.y - bed),
+                vec2(next.x, next.y - bed),
+                vec2(next.x, next.y + bed),
+                vec2(turn.x, turn.y + bed),
+            ],
+            d,
+        );
+        at = next;
+        i += 1;
+    }
+    m.mesh.brush = before;
+}
+
+/// An iron tie through the wall, with a cross on its end that holds the crack together.
+pub(super) fn tie(m: &mut Carving, w: &Wall, at: Vec2, d: f32, lean: f32) {
+    m.brush([1.6, 1.25, 1.]);
+    for turn in [lean, lean + 1.45] {
+        let way = Vec2::from_angle(turn) * 0.34;
+        let ends = [at - way, at + way].map(|p| w.at(p.x, p.y, d + 0.022));
+        beam(m, ends, [0.032, 0.014], w.out, 2);
+    }
+}
+
+/// Holes where the masons' scaffold went into the wall. Nobody filled them.
+pub(super) fn putlogs(m: &mut Carving, w: &Wall, places: &[[f32; 2]], d: f32) {
+    let before = m.mesh.brush;
+    m.brush([0.07, 0.066, 0.06]);
+    for (i, [u, y]) in places.iter().enumerate() {
+        let half = 0.075 + 0.012 * chance(3, i);
+        let u = [u - half, u + half];
+        panel(m, w, u, [y - half, y + half * 0.8], d, 1.);
+    }
+    m.mesh.brush = before;
+}
+
+/// Green by the foot of the walls and on every ledge, where the wet stays.
+pub(super) fn moss(mesh: &mut MeshData) {
+    let normals = mesh.normals.iter();
+    for ((p, n), colour) in mesh.positions.iter().zip(normals).zip(&mut mesh.colors) {
+        // Unevenly, but the same at the same place.
+        let wave = (p[0] * 1.9 + p[2] * 1.3).sin() * (p[0] * 0.7 - p[2] * 2.3).sin();
+        let foot = ((0.75 + 0.45 * wave - p[1]) / 0.8).clamp(0., 1.);
+        let ledge = ((n[1] - 0.35) / 0.4).clamp(0., 1.);
+        let green = (0.62 * foot).max(ledge * (0.42 + 0.30 * wave));
+        colour[0] *= 1. - 0.30 * green;
+        colour[1] *= 1. - 0.14 * green;
+        colour[2] *= 1. - 0.42 * green;
     }
 }
 

@@ -17,7 +17,9 @@ const NETS: [(&str, &str, &[u8]); 2] = [
 ];
 
 fn batches(works: &mut Works) -> Vec<(&'static str, &MeshData)> {
-    let names = ["ashlar", "rubble", "wood", "lime", "slates", "iron", "room"];
+    let names = [
+        "ashlar", "rubble", "wood", "lime", "slates", "iron", "room", "soot",
+    ];
     let all = works.batches().into_iter().map(|batch| &batch.mesh);
     names.into_iter().zip(all).collect()
 }
@@ -122,6 +124,7 @@ fn every_face_is_sound_and_turned_the_way_it_is_lit() {
 fn the_squint_is_the_only_opening() {
     let plan = plan::load();
     let mut works = carved(&plan, 0.);
+    works.soot.mesh = MeshData::default();
     let all = batches(&mut works);
     let [chapel, cell] = houses(&plan).map(walls);
     let sides = [
@@ -289,6 +292,7 @@ fn nothing_before_the_walls_is_in_the_way() {
 fn chalk_lies_on_stone() {
     let plan = plan::load();
     let mut works = carved(&plan, 0.);
+    works.soot.mesh = MeshData::default();
     let all = batches(&mut works);
     let [chapel, cell] = houses(&plan).map(walls);
     // From the nodes of the door of the cell, the cell, the chapel and its walled door.

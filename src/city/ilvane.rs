@@ -25,7 +25,7 @@ use bevy::{
     light::NotShadowCaster,
     prelude::*,
 };
-use stone::{Works, join};
+use stone::{Works, join, moss};
 
 pub(super) const CHAPEL: &str = "named_ilvane_chapel";
 pub(super) const CELL: &str = "named_anchorhold";
@@ -81,9 +81,11 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
         weather(&mut stone.mesh, &[chapel::LOW_EAVES, chapel::EAVES]);
+        moss(&mut stone.mesh);
     }
     for stone in [&mut low.ashlar, &mut low.rubble] {
         weather(&mut stone.mesh, &[cell::STOREY[0], cell::EAVES]);
+        moss(&mut stone.mesh);
     }
     for (all, low) in all.batches().into_iter().zip(low.batches()) {
         join(&mut all.mesh, std::mem::take(&mut low.mesh), step);
@@ -158,6 +160,7 @@ struct Stuff {
     room: Handle<StandardMaterial>,
     flags: Handle<StandardMaterial>,
     growth: Handle<StandardMaterial>,
+    soot: Handle<StandardMaterial>,
 }
 
 /// A picture of numbers and not of colours: a relief, or how wet the flags are.
@@ -218,6 +221,15 @@ impl Stuff {
                 perceptual_roughness: 0.95,
                 reflectance: 0.1,
                 alpha_mode: AlphaMode::Mask(0.5),
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            }),
+            soot: materials.add(StandardMaterial {
+                base_color_texture: picture("textures/lanthorn_soot.ktx2"),
+                perceptual_roughness: 1.,
+                reflectance: 0.1,
+                alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
                 ..default()
@@ -327,6 +339,13 @@ pub(super) fn spawn(
             "Ilvane leaves",
             false,
             false,
+        ),
+        (
+            plain(works.soot.mesh),
+            &stuff.soot,
+            "Ilvane soot",
+            false,
+            true,
         ),
     ] {
         let mut batch = commands.spawn((
