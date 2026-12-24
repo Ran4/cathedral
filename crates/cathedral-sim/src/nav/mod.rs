@@ -36,7 +36,7 @@ pub(crate) mod local_tests;
 pub mod residents;
 pub(crate) mod terraces;
 pub(crate) use local::LANTHORN;
-pub use local::{LocalPathBudget, LocalRoute};
+pub use local::{LocalPathBudget, LocalRoute, in_the_nave};
 pub use residents::{ResidentPatch, ResidentPlaces, StandingSpot};
 
 /// The height every NPC walks at: `PLAYER_SPAWN.y` in `controller.rs`. Baked

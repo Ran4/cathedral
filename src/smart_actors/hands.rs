@@ -20,12 +20,14 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
+use cathedral_sim::nav::in_the_nave;
 
 use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
 use super::model::{
-    ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, OfferSnapshot, WorldMirror,
+    ActorControl, ActorId, ActorSnapshot, ItemId, ItemSnapshot, MovementInbox, OfferSnapshot,
+    WorldMirror,
 };
 use crate::city::bread_board::BreadBoard;
 use crate::city::water::drips::Pails;
@@ -62,6 +64,33 @@ pub(super) fn follow_ox(
         .zip(engine.round())
         .map_or([false; 2], |(world, round)| round.ox_drinkers(world));
     guests.set_if_neq(OxDrinkers(here));
+}
+
+/// Who is in the nave of the Lanthorn. They have put away what they carry until they are
+/// outside again, but not what they hold out to somebody.
+#[derive(Resource, Default)]
+pub(crate) struct InTheNave(HashSet<ActorId>);
+
+pub(super) fn follow_nave(
+    mirror: Res<WorldMirror>,
+    inbox: Res<MovementInbox>,
+    mut nave: ResMut<InTheNave>,
+) {
+    if !mirror.is_changed() && !inbox.is_changed() {
+        return;
+    }
+    for actor in mirror.actors() {
+        // A walker's place in the snapshot is old. By that alone their things would come and
+        // go on the threshold.
+        let walked = inbox.0.get(&actor.id).map(|sample| sample.position);
+        let at = walked.unwrap_or_else(|| actor.position_m.into());
+        let inside = in_the_nave(at.x.into(), at.z.into());
+        if inside && !nave.0.contains(&actor.id) {
+            nave.0.insert(actor.id.clone());
+        } else if !inside && nave.0.contains(&actor.id) {
+            nave.0.remove(&actor.id);
+        }
+    }
 }
 
 #[derive(Component)]
@@ -294,12 +323,9 @@ pub(crate) struct ItemPropAssets {
     models: HashMap<&'static str, Handle<Mesh>>,
     pie_cloth: Vec<Handle<Mesh>>,
     pub(super) painted: Handle<StandardMaterial>,
-    fish_body_mesh: Handle<Mesh>,
-    fish_tail_mesh: Handle<Mesh>,
+    ball_mesh: Handle<Mesh>,
     coin_mesh: Handle<Mesh>,
     generic_item_mesh: Handle<Mesh>,
-    fish: Handle<StandardMaterial>,
-    fish_fin: Handle<StandardMaterial>,
     copper: Handle<StandardMaterial>,
     generic_item: Handle<StandardMaterial>,
     apple_red: Handle<StandardMaterial>,
@@ -324,17 +350,9 @@ pub(crate) fn setup_item_prop_assets(
         models: models::build(&mut meshes),
         pie_cloth: models::pies::linen(&mut meshes),
         painted: materials.add(matte(Color::WHITE)),
-        fish_body_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
-        fish_tail_mesh: meshes.add(Cone::new(1.0, 1.0).mesh().resolution(4)),
+        ball_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
         generic_item_mesh: meshes.add(Cuboid::new(0.30, 0.30, 0.30)),
-        fish: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.35, 0.61, 0.64),
-            metallic: 0.12,
-            perceptual_roughness: 0.42,
-            ..default()
-        }),
-        fish_fin: materials.add(matte(Color::srgb(0.20, 0.39, 0.45))),
         copper: materials.add(StandardMaterial {
             base_color: Color::srgb(0.76, 0.34, 0.12),
             metallic: 0.72,
@@ -365,24 +383,6 @@ fn spawn_prop_root(
     commands
         .entity(root)
         .with_children(|prop| match visual_key {
-            "fish" => {
-                prop.spawn((
-                    Name::new("Fish body"),
-                    Mesh3d(assets.fish_body_mesh.clone()),
-                    MeshMaterial3d(assets.fish.clone()),
-                    Transform::from_scale(Vec3::new(0.30, 0.13, 0.12)),
-                    fade.clone(),
-                ));
-                prop.spawn((
-                    Name::new("Fish tail"),
-                    Mesh3d(assets.fish_tail_mesh.clone()),
-                    MeshMaterial3d(assets.fish_fin.clone()),
-                    Transform::from_xyz(-0.31, 0.0, 0.0)
-                        .with_rotation(Quat::from_rotation_z(-FRAC_PI_2))
-                        .with_scale(Vec3::new(0.13, 0.19, 0.13)),
-                    fade.clone(),
-                ));
-            }
             "copper_coin" | "coin" => {
                 prop.spawn((
                     Name::new("Coin"),
@@ -406,7 +406,7 @@ fn spawn_prop_root(
             "apple" => {
                 prop.spawn((
                     Name::new("Apple"),
-                    Mesh3d(assets.fish_body_mesh.clone()),
+                    Mesh3d(assets.ball_mesh.clone()),
                     MeshMaterial3d(assets.apple_red.clone()),
                     Transform::from_scale(Vec3::splat(0.05)),
                     fade.clone(),
@@ -525,6 +525,41 @@ pub(super) mod models {
             .major_resolution(16)
             .minor_resolution(6)
             .build()
+    }
+
+    /// A herring, a foot long and as grey as the sea it came from: silver sides, a dark back and a
+    /// forked tail. It lies across the hand, its head to the right.
+    fn herring() -> Mesh {
+        const SIDE: Dye = [158, 163, 163];
+        const BACK: Dye = [78, 87, 93];
+        const FIN: Dye = [104, 110, 112];
+        // From the root of the tail to the snout: how high and how thick.
+        let rings = [
+            Ring::new(-0.118, 0.007, 0.0035),
+            Ring::new(-0.085, 0.014, 0.0075),
+            Ring::new(-0.030, 0.026, 0.0135),
+            Ring::new(0.030, 0.029, 0.0155),
+            Ring::new(0.085, 0.025, 0.0140),
+            Ring::new(0.120, 0.016, 0.0100),
+            Ring::new(0.140, 0.006, 0.0040),
+        ];
+        let along = Quat::from_rotation_z(-FRAC_PI_2);
+        let body = solid(&rings).rotated_by(along);
+        let fork = |up: f32| {
+            oval(vec3(0.026, 0.008, 0.0018), Vec3::NEG_X * 0.022)
+                .rotated_by(Quat::from_rotation_z(-up * 0.62))
+                .translated_by(Vec3::NEG_X * 0.112)
+        };
+        painted([
+            (SIDE, body.clone()),
+            // The same fish a little higher and narrower, so that only its back shows.
+            (BACK, body.scaled_by(vec3(0.985, 0.90, 0.93)).translated_by(Vec3::Y * 0.0042)),
+            (FIN, fork(1.0)),
+            (FIN, fork(-1.0)),
+            (FIN, oval(vec3(0.017, 0.010, 0.0016), vec3(-0.004, 0.030, 0.0))),
+            (FIN, oval(vec3(0.012, 0.007, 0.0016), vec3(0.030, -0.030, 0.0))),
+            (IRON, oval(vec3(0.0042, 0.0042, 0.0118), vec3(0.116, 0.004, 0.0))),
+        ])
     }
 
     /// Glazed stoneware with a dark foot, rolled lip and a little
@@ -971,6 +1006,7 @@ pub(super) mod models {
         add("liars_stone", pillory::whetstone());
         add("walking_stick", walking_stick());
         add("foot_wrap", foot_wrap());
+        add("fish", herring());
         add("loaf", loaf());
         add("firewood", firewood());
         add("blanket", blanket(RED));
@@ -1344,7 +1380,7 @@ pub(crate) fn reconcile_hand_props(
         Option<&pillory::Kit>,
         Option<&pie_basket::Kit>,
     )>,
-    inbox: Option<Res<super::model::MovementInbox>>,
+    inbox: Option<Res<MovementInbox>>,
     mothers: Query<&ActorId, With<body::spare_shadow::Cradle>>,
     mut last_cradles: Local<u8>,
     practice: Option<Res<procession::Practice>>,
@@ -1352,11 +1388,12 @@ pub(crate) fn reconcile_hand_props(
         Option<Res<HangmanAle>>,
         Option<Res<OxDrinkers>>,
         Option<Res<pie_basket::Trade>>,
+        Option<Res<InTheNave>>,
     ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests, pies) = visits;
+    let (ale, guests, pies, nave) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1370,9 +1407,10 @@ pub(crate) fn reconcile_hand_props(
         }
     }
     let changed = std::mem::replace(&mut *last_cradles, cradles) != cradles;
-    // Apart from the round's temporary props, hand contents only change
-    // with a snapshot, handover flight or landing.
+    // Apart from the round's temporary props and the doors of the Lanthorn,
+    // hand contents only change with a snapshot, handover flight or landing.
     if !changed
+        && !nave.as_ref().is_some_and(|n| n.is_changed())
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1413,6 +1451,10 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        // It is theirs still. What they hold out to somebody is in the other hand.
+        if nave.as_ref().is_some_and(|n| n.0.contains(actor_id)) {
+            left = None;
+        }
         let at_ox = left.is_none()
             && guests.as_ref().and_then(|g| g.index(actor_id)).is_some()
             && !pails
@@ -2076,8 +2118,7 @@ mod tests {
             let key = prop_key(&item);
             if matches!(
                 key,
-                "fish"
-                    | "copper_coin"
+                "copper_coin"
                     | "stew"
                     | "ale_pot"
                     | "cup"
@@ -2129,6 +2170,7 @@ mod tests {
             sizes.insert(key, max - min);
         }
         assert!(sizes["firewood"].z > 0.90 && sizes["firewood"].x < 0.25);
+        assert!((0.27..0.32).contains(&sizes["fish"].x) && sizes["fish"].yz().max_element() < 0.08);
         assert!(sizes["blanket"].y > 0.40 && sizes["blanket"].z > 0.25);
         assert!(sizes["knife"].y > 0.22 && sizes["knife"].z < 0.17);
         assert!(sizes["bundle"].max_element() < 0.27);
@@ -2687,6 +2729,88 @@ mod tests {
             Some((ItemId("herrings".into()), "fish".into())),
             "one of two herrings is still in the open"
         );
+    }
+
+    /// At the doors of the Lanthorn they put away what they carry. It is theirs all the while,
+    /// and in their hands again outside. Whoever holds something out goes on doing so.
+    #[test]
+    fn nobody_carries_fish_to_the_prayers() {
+        use crate::smart_actors::model::MotionSample;
+
+        let mut people = vec![
+            actor("ilse", &["fish"]),
+            actor("hodge", &["sticks"]),
+            actor("gude", &["blanket", "loaf"]),
+            actor("verger", &["candle"]),
+        ];
+        // This one has not taken a step since the city was loaded.
+        people[3].position_m = Position::new(3.0, 0.91, 60.0).unwrap();
+        let mut app = prop_app(mirror_with(
+            people,
+            vec![
+                item("fish", "herring", "fish"),
+                item("sticks", "firewood", "firewood"),
+                item("blanket", "blanket", "blanket"),
+                item("loaf", "loaf", "loaf"),
+                item("candle", "candle", "candle"),
+            ],
+            vec![OfferSnapshot {
+                item_id: ItemId("loaf".into()),
+                giver_id: ActorId("gude".into()),
+                target_id: None,
+                created_seq: 1,
+            }],
+        ));
+        let held = |app: &mut App| {
+            let world = app.world_mut();
+            let mut props = world.query::<&HeldProp>();
+            let mut held: Vec<String> = props
+                .iter(world)
+                .map(|prop| prop.item_id.0.clone())
+                .collect();
+            held.sort();
+            held
+        };
+        // As it was while nobody asked where they are.
+        let all = ["blanket", "candle", "fish", "loaf", "sticks"];
+        assert_eq!(held(&mut app), all);
+        app.init_resource::<InTheNave>()
+            .add_systems(Update, follow_nave.before(reconcile_hand_props));
+        for (x, z, inside) in [
+            (0.0, 90.0, false),
+            (2.0, 80.0, true),
+            (-8.0, 50.0, true),
+            // Beside the church, as far from the altar.
+            (50.0, 50.0, false),
+            (8.0, 60.0, true),
+            (0.0, 82.0, false),
+        ] {
+            for id in ["ilse", "hodge", "gude"] {
+                app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                    ActorId(id.into()),
+                    MotionSample {
+                        position: Vec3::new(x, 0.91, z),
+                        ..default()
+                    },
+                );
+            }
+            // The second time with a snapshot that has them where they set out.
+            for _ in 0..2 {
+                app.update();
+                if inside {
+                    assert_eq!(held(&mut app), ["loaf"], "{x} {z}");
+                } else {
+                    let all = ["blanket", "fish", "loaf", "sticks"];
+                    assert_eq!(held(&mut app), all, "{x} {z}");
+                }
+                app.world_mut().resource_mut::<WorldMirror>().set_changed();
+            }
+            let inside = &app.world().resource::<InTheNave>().0;
+            assert!(inside.contains(&ActorId("verger".into())));
+            let mirror = app.world().resource::<WorldMirror>();
+            let ilse = mirror.actor(&ActorId("ilse".into())).unwrap();
+            assert_eq!(ilse.holds, [ItemId("fish".into())]);
+        }
     }
 
     /// The whole cast holds a spark wallet; it must never render as carry.

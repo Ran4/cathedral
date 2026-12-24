@@ -185,7 +185,7 @@ fn picture(city: City) -> (&'static str, &'static str) {
         City::Level => ("textures/city_map.png", ""),
         City::Terraces => (
             "textures/city_map_terraces.png",
-            "gold: stairs, bright at the top    ·    grey: walls    ·    ",
+            "gold: stairs, bright at the top    ·    white: walls    ·    ",
         ),
     }
 }

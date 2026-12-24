@@ -1,4 +1,5 @@
-"""Model, paint and pack the bodies: seven classes of dress for men and women, and their hands.
+"""Model, paint and pack the bodies: seven classes of dress for men and women, grown, under twelve
+and stout, and their hands.
 
     nice blender --background --threads 4 --python scripts/figures/build_bodies.py
     nice blender --background --threads 4 --python scripts/figures/build_bodies.py -- --no-paint
@@ -69,15 +70,20 @@ def main(argv):
     p.add_argument("--no-paint", action="store_true")
     a = p.parse_args(argv)
     blocks = []
-    for name in CLASSES:
-        for male in (False, True):
-            if not a.no_paint:
-                out = ROOT / "assets/textures/npc/clothes"
-                out.mkdir(parents=True, exist_ok=True)
+    if not a.no_paint:
+        out = ROOT / "assets/textures/npc/clothes"
+        out.mkdir(parents=True, exist_ok=True)
+        for name in CLASSES:
+            for male in (False, True):
                 (out / f"{name}_{'m' if male else 'f'}.ktx2").write_bytes(ktx2(cloth_paint.paint_clothes(name, male)))
-            for detail in DETAILS:
-                blocks.append(skinned(*clothes.build(name, male, detail)))
-        print("dressed", name, flush=True)
+            print("painted", name, flush=True)
+    # All three shapes of a class share its picture.
+    for shape in clothes.SHAPES:
+        for name in CLASSES:
+            for male in (False, True):
+                for detail in DETAILS:
+                    blocks.append(skinned(*clothes.build(name, male, detail, shape)))
+        print("dressed", shape, flush=True)
     for detail in ("near", "mid"):
         # The wearer's left is on the picture's right. The game wants left first.
         left, colour = hand.hand(detail)

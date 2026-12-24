@@ -18,7 +18,6 @@ const BLUE: Dye = [45, 84, 105];
 
 #[derive(Resource)]
 pub(super) struct Furniture {
-    pub(super) folded: [Handle<Mesh>; 3],
     pub(super) jobs: [Job; 8],
 }
 
@@ -51,29 +50,7 @@ pub(super) fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
             tool: meshes.add(painted(tool)),
         }
     });
-    let folded = [0.423, 0.254, 0.186].map(|hem| meshes.add(folded_skirt(hem)));
-    commands.insert_resource(Furniture { folded, jobs });
-}
-
-// Cloth over both knees, with a returned hem. The folds inherit the
-// existing skirt dye. The original tube would hang through the seat.
-fn folded_skirt(hem: f32) -> Mesh {
-    let section =
-        |z: f32, width, depth| Ring::new(z, width, depth).at(0., 0.02 - z * 0.11).boxy(3.);
-    loft(
-        &[
-            section(0.073, 0.146, 0.081),
-            section(-hem, 0.194, 0.068),
-            section(-hem - 0.005, 0.206, 0.078),
-            section(-hem * 0.5, 0.194, 0.095),
-            section(0., 0.168, 0.103),
-            section(0.073, 0.158, 0.092),
-        ],
-        GARMENT_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-    .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+    commands.insert_resource(Furniture { jobs });
 }
 
 fn stool(footrest: bool) -> Mesh {

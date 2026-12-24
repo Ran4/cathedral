@@ -118,11 +118,11 @@ fn pose(
     time: Res<Time>,
     practice: Res<Practice>,
     holds: Res<GripHolds>,
-    mut people: Query<(&ActorId, &BodyRig, &mut Kit)>,
+    mut people: Query<(&ActorId, &BodyRig, &body::BodyPoseState, &mut Kit)>,
     mut parts: Query<&mut Transform>,
 ) {
     let Some(state) = practice.0 else { return };
-    for (id, rig, mut kit) in &mut people {
+    for (id, rig, figure, mut kit) in &mut people {
         let free = !kit.offering && !holds.by_holder.contains_key(id);
         let mut turn = |part, rotation| {
             if let Ok(mut joint) = parts.get_mut(part)
@@ -162,14 +162,9 @@ fn pose(
             let u = kit.reach * kit.reach * (3.0 - 2.0 * kit.reach);
             let upper = Quat::from_rotation_arc(Vec3::NEG_Y, vec3(0.50, -0.32, -0.80).normalize());
             let fore = Quat::from_rotation_arc(Vec3::NEG_Y, vec3(0.78, 0.49, -0.50).normalize());
-            turn(
-                rig.right_upper_arm,
-                Quat::from_rotation_z(0.13).slerp(upper, u),
-            );
-            turn(
-                rig.right_forearm,
-                Quat::from_rotation_x(0.22).slerp(upper.inverse() * fore, u),
-            );
+            let [hanging, bent] = figure.idle_right_arm();
+            turn(rig.right_upper_arm, hanging.slerp(upper, u));
+            turn(rig.right_forearm, bent.slerp(upper.inverse() * fore, u));
         }
         if let Ok(torso) = parts.get(rig.torso) {
             let at = torso.compute_affine().inverse().transform_point3(CANE);

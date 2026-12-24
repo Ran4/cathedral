@@ -91,7 +91,7 @@ struct Person {
     talk_s: f32,
     /// From 0 to 1.
     shown: f32,
-    /// How much of that there is room for in a crowd, once somebody has asked.
+    /// How much of that there is room for in a crowd, while they are in the picture.
     room: Option<f32>,
 }
 
@@ -164,22 +164,25 @@ impl NameSight {
         in_view: impl Fn(Vec3) -> bool,
     ) {
         let named = people.iter().zip(shown.iter());
-        let named = named.filter(|((_, name), shown)| **shown > 0.0 && in_view(*name));
-        self.crowd = named.count() > if self.crowd { CROWD_IS_OVER } else { CROWD };
+        let named: Vec<bool> = named
+            .map(|(&(_, name), shown)| *shown > 0.0 && in_view(name))
+            .collect();
+        let many = named.iter().filter(|named| **named).count();
+        self.crowd = many > if self.crowd { CROWD_IS_OVER } else { CROWD };
         let step = seconds / FADE_S;
         let mut nearer = 0;
-        for (&(id, name), shown) in people.iter().zip(shown) {
+        for ((&(id, _), shown), named) in people.iter().zip(shown).zip(named) {
             let Some(person) = self.people.get_mut(id) else {
                 continue;
             };
-            let near = *shown > 0.0 && nearer < NEAREST_IN_A_CROWD && in_view(name);
+            let near = named && nearer < NEAREST_IN_A_CROWD;
             nearer += usize::from(near);
             let keeps = !self.crowd || near || aimed == Some(id) || person.talk_s > 0.0;
             let whole = f32::from(keeps);
-            // Whoever had no name until now has it at once, or not at all.
-            let before = person.room.filter(|_| *shown > 0.0).unwrap_or(whole);
+            // Whoever comes into the picture has the name at once, or not at all.
+            let before = person.room.unwrap_or(whole);
             let room = before + (whole - before).clamp(-step, step);
-            person.room = Some(room);
+            person.room = named.then_some(room);
             *shown *= room;
         }
     }

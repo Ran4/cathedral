@@ -71,6 +71,15 @@ hörnet utanför kyrkan låg de i en hög redan på 18 m. Nu gäller dessutom: *
 bara de tre närmaste sina, och den man tittar på eller talar med.** Resten tonas ut, tills högst nio är kvar
 (`NameSight::thin_out` i `src/smart_actors/name_sight.rs`). På en vanlig gata är allt som förut.
 
+## Händerna
+
+Den som är inne i långhuset har tomma händer (`InTheNave` i `src/smart_actors/hands.rs`). Varan ligger kvar hos
+hen och syns igen utanför porten. Det man räcker fram till någon syns som vanligt. Mödrarnas barn, käpparna och
+processionens bördor kommer inte ur fickorna och rörs inte.
+
+Gesten, handflata mot handflata, hör till figurerna (`features/figurerna.md`). När den är byggd får den samma
+lista över vilka som är inne.
+
 ## Mätt
 
 2026-12-24, före ändringen: de omkring 310 i hörnet utanför kostar omkring 0,5 ms på grafikkortet och inget mätbart

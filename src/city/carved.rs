@@ -22,17 +22,28 @@ pub(super) struct Carved {
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
-pub(super) const CARVED: &[Carved] = &[Carved {
-    house: super::sluice::HOUSE,
-    free: &super::sluice::OPEN,
-}];
+pub(super) const CARVED: &[Carved] = &[
+    Carved {
+        house: "named_gaunt_house",
+        // The wing to the street, the side of the lane, and the arcade to the yard.
+        free: &[
+            [-161.4, -15.9, -155.9, -5.9],
+            [-157.8, -5.9, -155.9, 27.3],
+            [-166.8, 26.1, -157.8, 27.3],
+        ],
+    },
+    Carved {
+        house: super::sluice::HOUSE,
+        free: &super::sluice::OPEN,
+    },
+];
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
 
 /// Distance between the places in a house that are asked whether they are solid.
 const GRAIN_M: f32 = 0.2;
-/// A corner so near a wall of the plan stands on it.
+/// What is so near a wall of the plan stands on it.
 const ON_THE_WALL_M: f32 = 0.002;
 
 pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
@@ -78,21 +89,24 @@ fn whole(house: &Building) -> Footprints {
     footprints(&world)
 }
 
-/// Does a solid stand within the walls of a house, or on them?
+/// Does a solid stand within the walls of a house, or on them? Its sides are followed, for
+/// one can cut across a corner of the yard though both its ends are in the house.
 fn within(ring: &[[f32; 2]], plan: &[[f32; 2]]) -> bool {
     let corners = || ring.iter().copied().map(Vec2::from_array);
-    let middles = corners()
-        .zip(corners().cycle().skip(1))
-        .map(|(a, b)| (a + b) * 0.5);
-    corners().chain(middles).all(|p| {
-        point_in_polygon(p, plan)
-            || plan
-                .iter()
-                .zip(plan.iter().cycle().skip(1))
-                .any(|(&a, &b)| {
-                    segment_distance_squared(p, a.into(), b.into()) <= ON_THE_WALL_M * ON_THE_WALL_M
-                })
-    })
+    let mut sides = corners().zip(corners().cycle().skip(1));
+    let walls = || plan.iter().zip(plan.iter().cycle().skip(1));
+    let inside = |p: Vec2| {
+        let beside = |(&a, &b): (&[f32; 2], &[f32; 2])| {
+            segment_distance_squared(p, a.into(), b.into()) <= ON_THE_WALL_M * ON_THE_WALL_M
+        };
+        point_in_polygon(p, plan) || walls().any(beside)
+    };
+    // Most of the city is somewhere else.
+    corners().all(inside)
+        && sides.all(|(a, b)| {
+            let steps = (a.distance(b) / GRAIN_M).ceil().max(1.0);
+            (1..steps as usize).all(|k| inside(a.lerp(b, k as f32 / steps)))
+        })
 }
 
 /// Outside its boxes the house is still solid, and in each of them there is room.

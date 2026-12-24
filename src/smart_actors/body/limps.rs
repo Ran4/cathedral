@@ -81,20 +81,15 @@ impl Walk {
         fade: &VisibilityRange,
     ) -> Box<Self> {
         if gait == Limp::Peg {
-            // Same knee pivot in the street and on the stool. Leave an
-            // ankle transform for poses that turn both feet. No second
-            // boot, and a change of hose must not repaint the timber.
-            commands
-                .entity(right_shin)
-                .remove::<(HosePart, ActorOutfit)>()
-                .insert((
-                    Name::new("Cobb's wooden leg"),
-                    Mesh3d(assets.wood.peg.clone()),
-                    MeshMaterial3d(assets.wood.material.clone()),
-                ));
-            commands
-                .entity(feet[1])
-                .remove::<(Mesh3d, MeshMaterial3d<StandardMaterial>)>();
+            // Same knee pivot in the street and on the stool. His body is
+            // cut without that shin and boot (`figures::Tailoring::Peg`).
+            // The ankle stays for poses that turn both feet.
+            commands.entity(right_shin).insert((
+                Name::new("Cobb's wooden leg"),
+                Mesh3d(assets.wood.peg.clone()),
+                MeshMaterial3d(assets.wood.material.clone()),
+                fade.clone(),
+            ));
         }
         Box::new(Self {
             gait,

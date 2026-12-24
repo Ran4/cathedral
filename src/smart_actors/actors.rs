@@ -9,12 +9,14 @@
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
+use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use cathedral_sim::MOVEMENT_TICK_SECONDS;
 
 use crate::{controller::PlayerCamera, fonts::CathedralFonts, ground::Land};
 
 use super::body::averted_gaze::{LANTHORN, Visitors, clear_lanthorn_at};
+use super::body::figures::ClothesMaterial;
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::name_sight::{Between, NameSight};
@@ -142,18 +144,15 @@ fn label_layer(
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorOutfit(pub(super) ActorId);
 
-/// Every dressed part of every body, and whether it wears hose rather than the
-/// tunic. Excludes the head, which carries its face instead — the two queries
-/// write the same component and so must stay disjoint.
+/// The clothes of every body: the cloth itself, and the number that dyes it.
 type OutfitParts<'w, 's> = Query<
     'w,
     's,
     (
         &'static ActorOutfit,
-        Has<super::body::HosePart>,
-        &'static mut MeshMaterial3d<StandardMaterial>,
+        &'static mut MeshTag,
+        &'static mut MeshMaterial3d<ClothesMaterial>,
     ),
-    Without<super::body::ActorFace>,
 >;
 
 /// Reconciles stationary NPC roots, primitive bodies, anchors, and name labels.
@@ -172,17 +171,14 @@ pub(crate) fn reconcile_actor_views(
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
     indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
-    mut faces: Query<
+    mut faces: Query<(
+        &super::body::ActorFace,
         (
-            &super::body::ActorFace,
-            (
-                &mut MeshMaterial3d<StandardMaterial>,
-                &mut super::body::heads::HeadForm,
-                &mut Mesh3d,
-            ),
+            &mut MeshMaterial3d<StandardMaterial>,
+            &mut super::body::heads::HeadForm,
+            &mut Mesh3d,
         ),
-        Without<ActorOutfit>,
-    >,
+    )>,
     // The two UI layers the labels hang from. They are created on the frame
     // the first actor appears rather than at startup, because this module
     // owns no `Startup` system of its own; `Commands::spawn` reserves the
@@ -301,20 +297,15 @@ pub(crate) fn reconcile_actor_views(
         }
     }
 
-    // Appearance hot-swap: every cloth part of a body shares the actor's
-    // outfit material, except the legs, which share its hose; the head carries
-    // its face, and with it its shape. The other meshes (headgear, build) are
-    // spawn-time — appearances never restructure after creation today.
-    for (outfit, is_hose, mut material) in &mut outfits {
+    // Appearance hot-swap: the body in its clothes carries the actor's dyes;
+    // the head carries its face, and with it its shape. The other meshes
+    // (headgear, the class of dress, build) are spawn-time — appearances never
+    // restructure after creation today.
+    for (outfit, mut dyes, mut cloth) in &mut outfits {
         if let Some(actor) = desired_by_id.get(&outfit.0) {
-            let desired = if is_hose {
-                body_assets.hose_material(&actor.appearance)
-            } else {
-                body_assets.outfit_material(&actor.appearance)
-            };
-            if material.0 != desired {
-                material.0 = desired;
-            }
+            let desired = body_assets.clothes(&actor.appearance);
+            dyes.set_if_neq(desired.0);
+            cloth.set_if_neq(desired.1);
         }
     }
     for (face, head) in &mut faces {
@@ -687,10 +678,10 @@ pub(crate) fn position_actor_name_labels(
     );
     let aimed = focus.as_ref().and_then(|focus| focus.actor.as_ref());
     let aimed = aimed.map(|actor| &actor.actor_id);
-    let ahead = camera_transform.forward();
     sight.thin_out(&people, &mut shown, seconds, aimed, |name| {
-        // Half of the picture is less than sixty degrees wide.
-        (name - camera_position).normalize_or_zero().dot(*ahead) > 0.5
+        // Behind the camera the depth is negative.
+        let place = camera.world_to_ndc(camera_transform, name);
+        place.is_some_and(|at| at.z > 0.0 && at.x.abs().max(at.y.abs()) < 1.0)
     });
     let visible: HashMap<&ActorId, (Vec3, bool, f32)> = nearest
         .iter()
@@ -1170,9 +1161,9 @@ mod tests {
                 world_revision: 1,
                 player_id: ActorId("player".into()),
                 actors: vec![
-                    // Bare-headed default: 11 mesh parts.
+                    // Bare-headed default: body, head and two hands.
                     actor("plain", AppearanceSnapshot::default()),
-                    // Helmed watch: 12 parts, iron headgear.
+                    // Helmed watch: one mesh more, of iron.
                     actor(
                         "watch",
                         AppearanceSnapshot {
@@ -1272,38 +1263,35 @@ mod tests {
         let parts: Vec<_> = world
             .query::<(
                 &Mesh3d,
-                &MeshMaterial3d<StandardMaterial>,
+                Option<&MeshMaterial3d<StandardMaterial>>,
                 Option<&VisibilityRange>,
             )>()
             .iter(world)
             .map(|(mesh, material, fade)| {
-                (mesh.0.clone(), material.0.clone(), fade.is_some())
+                (mesh.0.clone(), material.map(|m| m.0.clone()), fade.is_some())
             })
             .collect();
-        // 18 always-present parts — pelvis, skirt, belt, torso, neck, head,
-        // and (upper arm, forearm, hand) / (thigh, shin, foot) per side —
-        // plus the optional headgear and rank mantle (hair is part of the head):
-        //   plain  laborer, bare-headed                           = 18
-        //   watch  helmed: 18 + headgear                          = 19
-        //   cleric hooded, mantled:  18 + headgear + mantle       = 20
-        assert_eq!(parts.len(), 18 + 19 + 20, "the per-actor part budget");
+        // The body in its clothes, the head and two hands, and a hat if they wear one.
+        assert_eq!(parts.len(), 4 + 5 + 5, "the per-actor part budget");
         assert!(
             parts.iter().all(|(_, _, fade)| *fade),
             "every mesh part carries the VisibilityRange fade"
         );
-        let distinct_meshes: HashSet<_> = parts.iter().map(|(mesh, _, _)| mesh.clone()).collect();
-        let distinct_materials: HashSet<_> =
-            parts.iter().map(|(_, material, _)| material.clone()).collect();
-        assert!(
-            distinct_meshes.len() <= 23,
-            "meshes are shared handles: {}",
-            distinct_meshes.len()
-        );
-        assert!(
-            (6..=15).contains(&distinct_materials.len()),
-            "bounded but varied material set: {}",
-            distinct_materials.len()
-        );
+        let distinct_meshes: HashSet<_> = parts.iter().map(|(mesh, ..)| mesh.clone()).collect();
+        let distinct_materials: HashSet<_> = parts
+            .iter()
+            .filter_map(|(_, material, _)| material.clone())
+            .collect();
+        // Three bodies, one sitter bare and covered, two hats and two hands.
+        assert_eq!(distinct_meshes.len(), 3 + 2 + 2 + 2);
+        // One face, its skin, the cloth of the hood and the iron.
+        assert_eq!(distinct_materials.len(), 4);
+        let dyes: HashSet<u32> = world
+            .query::<&MeshTag>()
+            .iter(world)
+            .map(|tag| tag.0)
+            .collect();
+        assert_eq!(dyes.len(), 3, "everybody has dyes of their own");
 
         let hands: Vec<_> = world
             .query::<&HandAnchor>()

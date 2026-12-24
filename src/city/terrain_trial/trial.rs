@@ -259,10 +259,8 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     // The gatehouse stands on the street before it, not on the floor of its house.
     let gate = view.ground(Vec2::new(-213.5, -405.95));
     follow("Old Sluice walls", &|_| gate);
-    follow(
-        "Mortared Ilvane Chapel door",
-        &on_house("named_ilvane_chapel"),
-    );
+    follow("Ilvane ashlar", &on_house("named_ilvane_chapel"));
+    follow("Ilvane candle", &on_house("named_anchorhold"));
     eprintln!("M2_TOWN City names={}", raised.len());
 }
 

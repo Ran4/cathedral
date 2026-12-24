@@ -344,6 +344,12 @@ impl PrecipitationOcclusionMap {
             sample.material = material;
             sample.sheltered_listener = material != CoverMaterial::Open;
         }
+        // The lane between the Gaunt house and Ferrant's is narrower than a cell.
+        if let Some(y) = crate::city::gaunt::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Slate;
+            sample.sheltered_listener = true;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
@@ -562,7 +568,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 9] = [
+    const COVERED: [(&str, Vec3); 11] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -572,6 +578,8 @@ mod tests {
         ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
         ("Stone House", Vec3::new(44.5, 1.5, -207.2)),
         ("dev hall", Vec3::new(178.0, 4.65, -456.0)),
+        ("Gaunt Passage", Vec3::new(-158.4, 1.5, 15.0)),
+        ("Gaunt salt hall", Vec3::new(-159.0, 1.5, -10.0)),
     ];
 
     #[test]
