@@ -276,7 +276,7 @@ fn herring(m: &mut Carving, middle: Vec3, way: Vec3, roll: f32, long: f32, tone:
     };
     for i in 0..ROUND {
         let back = turn(i as f32 + 0.5).1;
-        let colour = if back > 0.5 {
+        let colour: [f32; 3] = if back > 0.5 {
             [0.024, 0.029, 0.035]
         } else if back > -0.5 {
             [0.054, 0.060, 0.064]
