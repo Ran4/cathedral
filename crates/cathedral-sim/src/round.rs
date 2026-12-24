@@ -9231,7 +9231,7 @@ fn decide_with_clock(
     let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
     let allowed = |target| {
         let open = |space: hangman::Space| space.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || round.is_free(world, id, target))
+        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
     };
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {
