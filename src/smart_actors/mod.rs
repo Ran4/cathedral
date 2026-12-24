@@ -1063,11 +1063,13 @@ impl Plugin for SmartActorsPlugin {
         hands::pie_basket::install(app);
         hands::procession::install(app);
         app.init_resource::<hands::OxDrinkers>();
+        app.init_resource::<hands::InTheNave>();
         app.init_resource::<hands::HangmanAle>().add_systems(
             PostUpdate,
             (
                 hands::follow_hangman,
                 hands::follow_ox,
+                hands::follow_nave,
                 drips::follow.run_if(resource_exists::<drips::Drips>),
             )
                 .before_ignore_deferred(hands::reconcile_hand_props)

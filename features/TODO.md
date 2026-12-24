@@ -3,7 +3,7 @@
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/katedralen.md [pågår: småfelen, K4]
 features/figurerna.md [pågår: kropparna, F2]
-features/forsamlingen_i_katedralen.md [pågår: F1–F4]
+features/forsamlingen_i_katedralen.md [pågår: farten inne och knäppta händer]
 features/vertikalitet.md ⟨par 34⟩ [pågår: den klättrande staden]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
