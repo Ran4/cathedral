@@ -84,6 +84,14 @@ impl Wagon {
         }
     }
 
+    /// The walk as the game is told of it: a point for every metre or so.
+    pub(super) fn told(&self) -> Vec<Vec3> {
+        let last = self.walk.len() - 1;
+        let points = self.walk.iter().enumerate();
+        let points = points.filter(|(i, _)| i % 3 == 0 || *i == last);
+        points.map(|(_, &point)| point).collect()
+    }
+
     /// The outline of horse and wagon with so much room about them.
     pub(super) fn outline(&self, room: f64) -> Vec<Vec3> {
         let behind = |metres| {

@@ -218,7 +218,8 @@ fn spawn_cart(
     now: f32,
     street: &impl Fn(Vec2) -> f32,
 ) {
-    let team = Team::new(leader, street);
+    let walk: Vec<Vec3> = cart.walk.iter().map(Vec3::from).collect();
+    let team = Team::new(leader, &walk, street);
     let root = commands
         .spawn((
             Name::new(format!("Road cart: {}", cart.party_id)),

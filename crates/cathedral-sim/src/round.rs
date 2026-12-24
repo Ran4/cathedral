@@ -666,11 +666,15 @@ pub enum CartLoadKind {
     ClothBolts,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoadCart {
     pub party_id: PartyId,
     pub leader_id: ActorId,
     pub load: Vec<CartLoadKind>,
+    /// The merchant's walk, the newest point first. A wagon that is first drawn in the middle
+    /// of it, as after a load, comes along behind him where the city has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walk: Vec<Vec3>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1458,6 +1462,7 @@ impl Round {
                 party_id: party.id.clone(),
                 leader_id: party.leader.clone(),
                 load: road_cart_load(party, world),
+                walk: party.wagon.as_ref().map_or_else(Vec::new, wagon::Wagon::told),
             })
             .collect()
     }
