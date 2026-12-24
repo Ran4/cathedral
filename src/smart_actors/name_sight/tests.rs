@@ -235,8 +235,9 @@ fn a_crowd_is_looked_for_a_few_at_a_time() {
     assert_eq!(sight.people.len(), 3, "who is gone is forgotten");
 }
 
-/// Where many are in sight the three nearest keep their names, and whoever the player looks
-/// at or talks with. The others fade.
+/// Where many are in the picture the three nearest keep their names, and whoever the player
+/// looks at or talks with. The others fade, and come back when most have gone. Whoever stands
+/// behind the player does not count.
 #[test]
 fn a_crowd_has_only_the_names_that_there_is_room_for() {
     let ids: Vec<ActorId> = (0..40).map(|i| ActorId(format!("p{i:03}"))).collect();
@@ -248,7 +249,8 @@ fn a_crowd_has_only_the_names_that_there_is_room_for() {
         let people = &people[..many];
         let talks = |id: &ActorId, _| talks.is_some_and(|i| *id == ids[i]);
         let mut shown = sight.look(people, 0.05, |_| false, talks);
-        sight.thin_out(people, &mut shown, 0.05, aimed.map(|i| &ids[i]));
+        let ahead = |name: Vec3| name.z > 0.0;
+        sight.thin_out(people, &mut shown, 0.05, aimed.map(|i| &ids[i]), ahead);
         shown
     };
     let named = |many, aimed, talks| {
@@ -271,6 +273,31 @@ fn a_crowd_has_only_the_names_that_there_is_room_for() {
     let fading = frame(&mut sight, CROWD + 1, None, None);
     assert!(fading[5] > 0.5 && fading[5] < 1.0, "{fading:?}");
     assert_eq!((fading[0], fading[CROWD]), (1.0, 0.0));
+    for (many, named) in [(CROWD_IS_OVER + 1, 3), (CROWD_IS_OVER, CROWD_IS_OVER)] {
+        let mut shown = Vec::new();
+        for _ in 0..5 {
+            shown = frame(&mut sight, many, None, None);
+        }
+        let left = shown.iter().filter(|shown| **shown > 0.0);
+        assert_eq!(left.count(), named, "of {many}");
+    }
+
+    // Ten behind the player, nearer than the five ahead.
+    let around: Vec<(&ActorId, Vec3)> = ids[..15]
+        .iter()
+        .zip(0..15)
+        .map(|(id, i)| {
+            let z = if i < 10 { -1.0 } else { 1.0 };
+            (id, Vec3::Z * z * (1.0 + i as f32))
+        })
+        .collect();
+    let mut sight = NameSight::default();
+    let mut shown = Vec::new();
+    for _ in 0..5 {
+        shown = sight.look(&around, 0.05, |_| false, |_, _| false);
+        sight.thin_out(&around, &mut shown, 0.05, None, |name| name.z > 0.0);
+    }
+    assert_eq!(shown[10..], [1.0; 5]);
 }
 
 /// Along a free way in the street nobody's name is hidden by something that is not drawn

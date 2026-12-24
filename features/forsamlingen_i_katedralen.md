@@ -66,8 +66,8 @@ staden även länkar och murar. **Bitkartan ingår inte, och inte heller var kod
 ## Namnskyltarna
 
 Förut visades högst 20 namn på en gång: bekanta inom 35 m och främlingar inom 15 m, och bara dem man ser. I
-hörnet utanför kyrkan låg de i en hög redan på 18 m. Nu gäller dessutom: **syns fler än tolv namn på en gång
-behåller bara de tre närmaste sina, och den man tittar på eller talar med.** Resten tonas ut
+hörnet utanför kyrkan låg de i en hög redan på 18 m. Nu gäller dessutom: **är fler än tolv namn i bild behåller
+bara de tre närmaste sina, och den man tittar på eller talar med.** Resten tonas ut, tills högst nio är kvar
 (`NameSight::thin_out` i `src/smart_actors/name_sight.rs`). På en vanlig gata är allt som förut.
 
 ## Mätt
